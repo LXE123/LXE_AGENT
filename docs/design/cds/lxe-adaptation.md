@@ -69,7 +69,7 @@
 | 暗色导航／内容 | `surface-1 = #151515`；`surface-2 = #1a1a19` | 使用这两个值 |
 | 暗色弹出层 | `surface-3 = #20201f` | `#232322` |
 | 主文字 | `text-primary → neutral-900`，按主题翻转 | 亮 `#0b0b0b`；暗 `#f5f4ed` |
-| 次要文字 | `text-secondary → neutral-600` | 亮 `#52514e`；暗 `#bfbdb5` |
+| 次要文字 | `text-secondary → neutral-600` | 亮 `#52514e`；暗 `#a6a6a6` |
 | 弱化文字 | `text-muted → neutral-400` | 亮 `#898781`；暗 `#9c9a92` |
 | 暗色 ghost 悬停 | 白 7.5% | 白 5% |
 | ghost 选中 | 亮 `alpha-2`；暗白 15% | 亮深色 10%；暗白 15% |
