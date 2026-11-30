@@ -1,5 +1,4 @@
 import { execFile } from "node:child_process";
-import { join } from "node:path";
 import { promisify } from "node:util";
 
 export interface ManualSystemProxy {
@@ -53,36 +52,10 @@ export function parseMacSystemProxy(output: string): ManualSystemProxy {
   return { ...(http && { http }), ...(https && { https }), bypass };
 }
 
-export function parseWindowsSystemProxy(output: string): ManualSystemProxy {
-  const settings = JSON.parse(output) as { ProxyEnable?: number; ProxyServer?: string; ProxyOverride?: string };
-  if (!settings.ProxyEnable) return { bypass: [] };
-  const value = settings.ProxyServer?.trim();
-  if (!value) throw new Error("Enabled Windows system proxy is missing ProxyServer");
-  const bypass = (settings.ProxyOverride ?? "").split(";").map(value => value.trim()).filter(Boolean);
-  if (!value.includes("=")) return { http: httpProxyUrl(value), https: httpProxyUrl(value), bypass };
-  const proxies = new Map(value.split(";").map(entry => {
-    const separator = entry.indexOf("=");
-    return [entry.slice(0, separator).trim().toLowerCase(), entry.slice(separator + 1).trim()];
-  }));
-  return { bypass, ...(proxies.has("http") && { http: httpProxyUrl(proxies.get("http")!) }),
-    ...(proxies.has("https") && { https: httpProxyUrl(proxies.get("https")!) }) };
-}
-
-// Fixed read-only command; JSON and UTF-8 avoid localized reg.exe output/code pages.
-const WINDOWS_PROXY_QUERY = `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new(); $ErrorActionPreference = 'Stop';
-$path = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings';
-if (Test-Path $path) { Get-ItemProperty -LiteralPath $path | Select-Object ProxyEnable, ProxyServer, ProxyOverride | ConvertTo-Json -Compress } else { '{}' }`;
-
 export async function readManualSystemProxy(): Promise<ManualSystemProxy> {
   if (process.platform === "darwin") {
     const { stdout } = await execute("/usr/sbin/scutil", ["--proxy"], { timeout: 3_000, maxBuffer: 128 * 1024 });
     return parseMacSystemProxy(stdout);
-  }
-  if (process.platform === "win32") {
-    const executable = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-    const { stdout } = await execute(executable, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", WINDOWS_PROXY_QUERY],
-      { timeout: 3_000, maxBuffer: 128 * 1024, windowsHide: true });
-    return parseWindowsSystemProxy(stdout.replace(/^\uFEFF/u, ""));
   }
   return { bypass: [] };
 }
