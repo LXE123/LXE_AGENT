@@ -8,7 +8,7 @@
 
 建立或更换受管连接仍需接入包：v5 用于受管 WireGuard，v4 用于已有手工隧道或更换凭据。Windows 通过 UAC 安装或复用隧道，关闭桌面不卸载系统隧道；macOS 源码环境见 [WireGuard 服务](macos-wireguard-service.md)。旧身份的恢复流程见 [身份迁移](identity-migration.md)。
 
-自动识别不会伪造接入配置、激活本目录或自动开启统计上传。统计启用仍由本目录接入配置决定；赛狐专用 MCP 已暂时撤下，已有配置的处理见[停用说明](../saihu-device-access.md)。各目录分别保存配置和缓存，不复制聊天、工作区、实例 ID 或上传进度。
+自动识别设备后，本目录仍需受管接入配置才能激活和定时上传 Agent 回合统计。各目录分别保存配置和缓存，不复制聊天、工作区、实例 ID 或上传进度。lxeskillCLI 的业务命令调用有独立的上传规则，见[业务命令调用统计](../lxeskill-cli/usage-statistics.md)。赛狐专用 MCP 已暂时撤下，已有配置的处理见[停用说明](../saihu-device-access.md)。
 
 ## 调用链与职责
 

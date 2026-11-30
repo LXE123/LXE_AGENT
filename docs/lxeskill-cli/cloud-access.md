@@ -9,7 +9,7 @@ lxeskill cloud-context --server http://10.88.0.1:8000
 lxeskill cloud-status --server http://10.88.0.1:8000
 ```
 
-源码环境可在仓库根使用 `uv run --frozen lxeskill ...`。省略 `--server` 时读取 `LXE_DATA_SERVER_URL`；CLI 不自行填入公司默认地址。地址只能是 HTTP(S) origin，不能包含凭据、路径、查询串或片段。
+源码环境可在仓库根使用 `uv run --frozen lxeskill ...`。这两条命令省略 `--server` 时，需要通过 `LXE_DATA_SERVER_URL` 指定地址。地址只能是 HTTP(S) origin，不能包含凭据、路径、查询串或片段。
 
 | 命令 | 请求与用途 |
 | --- | --- |

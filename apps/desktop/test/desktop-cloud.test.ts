@@ -734,7 +734,7 @@ describe("DesktopCloudService", () => {
       switch_in_progress: false,
     });
     expect(config.environment()).toMatchObject({
-      LXE_DATA_SERVER_ENABLED: "0",
+      LXE_DATA_SERVER_ENABLED: "1",
       LXE_MANAGED_LLM_API_KEY: "",
     });
     expect(config.cloudPermissionSnapshot()).toBeNull();
@@ -792,7 +792,7 @@ describe("DesktopCloudService", () => {
     expect(config.cloudConfiguration()).toMatchObject({ managed: false, switch_in_progress: false });
     expect(config.cloudPermissionSnapshot()).toBeNull();
     expect(config.environment()).toMatchObject({
-      LXE_DATA_SERVER_ENABLED: "0",
+      LXE_DATA_SERVER_ENABLED: "1",
     });
     await service.stop();
   });
@@ -1551,7 +1551,7 @@ describe("independent CLI skill permissions", () => {
       desktop_features: ["erp_dashboard"], device_context: { server_url: "http://10.88.0.1:8000", skill_types: ["replenishment"], server_capabilities: ["erp", "mabang_read"], erp_actions: ["purchase_import"] } });
     expect(f.config.cloudConfiguration().managed).toBe(false);
     expect(f.config.cloudIdentityCredential()).toBe("");
-    expect(f.config.environment()).toMatchObject({ LXE_DATA_SERVER_URL: "http://10.88.0.1:8000", LXE_DATA_SERVER_ENABLED: "0" });
+    expect(f.config.environment()).toMatchObject({ LXE_DATA_SERVER_URL: "http://10.88.0.1:8000", LXE_DATA_SERVER_ENABLED: "1" });
     await expect(service.erpDashboardUrl()).resolves.toContain("erp_handoff");
     await service.stop();
     f.setQuery(async () => { throw new CloudContextError("offline", "cloud_connection_failed"); });
