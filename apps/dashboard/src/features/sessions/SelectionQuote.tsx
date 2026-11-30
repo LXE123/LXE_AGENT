@@ -122,7 +122,7 @@ export function SelectionQuote({ root, quoteRef }: {
     {editing ? <div className="selection-quote-card" role="dialog" aria-label={labels.quote}>
       <blockquote>{excerpt.text}</blockquote>
       <div className="quote-comment-controls">
-        <textarea rows={1} autoFocus aria-label={labels.quoteComment} placeholder={labels.quoteComment} value={comment}
+        <textarea rows={1} autoFocus aria-label={labels.quoteComment} value={comment}
           onChange={event => { setComment(event.target.value); setError(""); }}
           onCompositionStart={() => { composing.current = true; }}
           onCompositionEnd={() => { composing.current = false; compositionEndedAt.current = Date.now(); }} />
