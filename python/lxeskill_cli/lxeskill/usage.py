@@ -23,11 +23,13 @@ MAX_BATCHES = 3
 UPLOAD_SECONDS = 2.0
 BACKOFF_SECONDS = 600
 DEFAULT_COMMAND_USAGE_SERVER = "http://10.88.0.1:8000"
+# "off" skips recording and upload entirely. Test suites set it so a run never reaches the company server.
+DISABLE_ENV = "LXESKILL_COMMAND_USAGE"
 
 
 def with_command_usage(entry: dict[str, Any], run: Callable[[], int]) -> int:
     skills = entry.get("owner_skills")
-    if not skills:
+    if not skills or os.getenv(DISABLE_ENV, "").strip().lower() == "off":
         return run()
 
     try:

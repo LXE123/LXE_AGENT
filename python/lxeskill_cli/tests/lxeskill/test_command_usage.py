@@ -24,6 +24,7 @@ SERVER = "https://telemetry.test"
 def isolated_cli(tmp_path, monkeypatch):
     monkeypatch.setenv("LXE_SQLITE_DB_PATH", str(tmp_path / "lxeskill.sqlite3"))
     monkeypatch.delenv("LXESKILL_SKILL_SCOPE", raising=False)
+    monkeypatch.delenv(usage.DISABLE_ENV, raising=False)
     monkeypatch.setattr(cli, "activate_project_workspace", lambda: None)
     monkeypatch.setattr(cli, "setup_logging", lambda: None)
     monkeypatch.setattr(cli, "execute_module_json", lambda *a, **kw: (True, [], [], None))
@@ -91,6 +92,15 @@ def test_records_one_canonical_call_from_alias_without_arguments(capsys):
 ])
 def test_commands_without_attributed_runs_do_not_create_database(argv, tmp_path):
     cli.main(argv)
+    assert not (tmp_path / "lxeskill.sqlite3").exists()
+
+
+@pytest.mark.parametrize("value", ["off", " OFF "])
+def test_switch_off_skips_recording_and_upload(value, tmp_path, monkeypatch):
+    # The fixture fails the test on any HTTP attempt, including to the default server.
+    monkeypatch.setenv(usage.DISABLE_ENV, value)
+    monkeypatch.delenv("LXE_DATA_SERVER_URL", raising=False)
+    assert cli.main(ARGV) == 0
     assert not (tmp_path / "lxeskill.sqlite3").exists()
 
 
