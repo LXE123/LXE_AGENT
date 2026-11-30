@@ -55,7 +55,7 @@ export function WorkspaceOpenButton({ directory }: { directory: string }) {
       </button>
       {hasMenu ? <button ref={arrow} type="button" disabled={!directory || snapshot.busy} title={copy.more} aria-label={copy.more} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><ChevronDown size={12} /></button> : null}
     </div>
-    {menu ? createPortal(<div className="workspace-open-menu" role="menu" aria-label={copy.more} ref={popup} style={{ position: 'fixed', ...position }}
+    {menu ? createPortal(<div className="workspace-open-menu tool-sidebar-theme" role="menu" aria-label={copy.more} ref={popup} style={{ position: 'fixed', ...position }}
       onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && !anchor.current?.contains(e.relatedTarget)) close(false); }}
       onKeyDown={e => {
         if (!['ArrowDown','ArrowUp','Home','End'].includes(e.key)) return;

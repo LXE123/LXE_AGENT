@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { Check, CornerUpLeft, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { useUiText } from "../../shared/i18n";
 import type { ComposerQuoteAction } from "./composer-quotes";
 
@@ -122,7 +122,7 @@ export function SelectionQuote({ root, quoteRef }: {
     {editing ? <div className="selection-quote-card" role="dialog" aria-label={labels.quote}>
       <blockquote>{excerpt.text}</blockquote>
       <div className="quote-comment-controls">
-        <textarea rows={1} autoFocus aria-label={labels.quoteComment} placeholder={labels.quoteComment} value={comment}
+        <textarea rows={1} autoFocus aria-label={labels.quoteComment} value={comment}
           onChange={event => { setComment(event.target.value); setError(""); }}
           onCompositionStart={() => { composing.current = true; }}
           onCompositionEnd={() => { composing.current = false; compositionEndedAt.current = Date.now(); }} />
@@ -133,6 +133,6 @@ export function SelectionQuote({ root, quoteRef }: {
     </div> : <button className="quote-trigger" type="button" onMouseDown={e => e.preventDefault()} onClick={() => {
       setEditing(true);
       document.getSelection()?.removeAllRanges();
-    }}><CornerUpLeft size={14} />{labels.quote}</button>}
+    }}>{labels.quote}</button>}
   </div>, document.body);
 }

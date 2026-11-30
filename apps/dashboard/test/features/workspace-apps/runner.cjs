@@ -68,6 +68,8 @@ app.whenReady().then(async()=>{
     await js(`document.documentElement.dataset.theme='${theme}';document.getElementById('root').style.width='420px'`);
     await click('#new .workspace-open-split button:last-child');
     assert.ok(await js("(()=>{const r=document.querySelector('[role=menu]').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})()"));
+    const menuColor=await js("getComputedStyle(document.querySelector('.workspace-open-menu')).backgroundColor");
+    assert.equal(menuColor,theme==='dark'?'rgb(35, 35, 34)':'rgb(255, 255, 255)',theme+' CDS popover background');
     if(process.env.LXE_WORKSPACE_SCREENSHOT){fs.mkdirSync(process.env.LXE_WORKSPACE_SCREENSHOT,{recursive:true});fs.writeFileSync(path.join(process.env.LXE_WORKSPACE_SCREENSHOT,theme+'.png'),(await win.webContents.capturePage()).toPNG());}
     await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
    }
