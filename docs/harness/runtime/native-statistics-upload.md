@@ -4,7 +4,7 @@
 
 ## 启用与数据范围
 
-三种启动模式都使用 agentcli 的定时上传服务。当前仍需本目录已配置受管接入、有服务器地址且未在切换绑定，Electron 才将 `LXE_DATA_SERVER_ENABLED` 设为 `1`。新目录即使通过 `LXE_DATA_SERVER_URL` 拿到了公司默认地址，也要等本目录启用后才会定时上传。切换绑定期间地址为空。见 [桌面云端接入](../../desktop/cloud-access.md)。
+安装版、预览版和开发版都自动上传，都使用 agentcli 的定时上传服务。只要有公司服务器地址，Electron 就把 `LXE_DATA_SERVER_ENABLED` 设为 `1`：导入过接入包的目录用接入包里的地址，其他目录用公司默认地址 `http://10.88.0.1:8000`。只有切换绑定期间地址为空，上传暂停。没连 WireGuard 时上传失败，回合留在本地，按退避间隔重试。见 [桌面云端接入](../../desktop/cloud-access.md)。
 
 agentcli 从自己的数据库读取回合，用原生 HTTP 直连服务器，请求头带 `X-LXE-Client: cli`。上传不需要 lxeskillCLI、身份文件、Authorization 或 Cookie，也不跟随重定向。
 

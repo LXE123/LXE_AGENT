@@ -131,6 +131,6 @@ try {
   const child = Bun.spawn([require("electron"), electronScript], { env, stdout: "inherit", stderr: "inherit" });
   const code = await child.exited;
   if (code) throw new Error(`Electron acceptance exited ${code}`);
-  if (config.cloudConfiguration().managed || config.cloudIdentityCredential() || config.environment().LXE_DATA_SERVER_ENABLED !== "0") throw new Error("Discovery changed enrollment or upload configuration");
+  if (config.cloudConfiguration().managed || config.cloudIdentityCredential() || config.environment().LXE_DATA_SERVER_URL !== "http://10.88.0.1:8000") throw new Error("Discovery changed enrollment or upload configuration");
   console.log(JSON.stringify({ context_requests: upstreamCalls.length, only_context: upstreamCalls.every(p => p === "/api/v1/device-context"), artifacts }));
 } finally { await cloud.stop(); page.stop(true); mock.stop(true); rmSync(temporary, { recursive: true, force: true }); }

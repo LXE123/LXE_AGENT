@@ -50,7 +50,7 @@ test.each(["packaged", "preview", "development"] as const)("%s schedules native 
     sourceEnvironment: { LXE_DATA_SERVER_API_KEY: managedSecret },
     managedEnvironment: config.environment(),
   });
-  expect(runtimeEnvironment()).toEqual({ LXE_DATA_SERVER_ENABLED: "0", LXE_DATA_SERVER_URL: "http://10.88.0.1:8000" });
+  expect(runtimeEnvironment()).toEqual({ LXE_DATA_SERVER_ENABLED: "1", LXE_DATA_SERVER_URL: "http://10.88.0.1:8000" });
   config.saveCloudEnrollment({
     deviceId: "test-device", deviceName: "Desktop", vpnIp: "10.88.0.2", tunnelName: "test-tunnel",
     dataServerUrl: `http://127.0.0.1:${server.port}`, apiKey,
