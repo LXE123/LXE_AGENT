@@ -42,6 +42,7 @@
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
   font-size: .75rem; line-height: 1.4;
 }
+:root[data-theme="dark"] .selection-quote-card blockquote { color: #a6a6a6; }
 .quote-comment-controls { display: flex; align-items: center; gap: 4px; }
 .selection-quote-card textarea {
   flex: 1; min-width: 0; box-sizing: border-box; field-sizing: content; resize: none;
