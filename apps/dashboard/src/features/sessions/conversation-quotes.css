@@ -28,6 +28,7 @@
 .selection-quote, .quote-preview { background: var(--cds-surface-popover); border: 1px solid var(--border); box-shadow: var(--shadow-card); }
 .selection-quote { position: fixed; z-index: 50; border-radius: 10px; overflow: auto; max-height: 60vh; font-size: .82rem; }
 .quote-trigger { padding: 6px 10px; border-radius: 7px; }
+:root[data-theme="dark"] .quote-trigger { color: #fff; }
 .selection-quote:has(.selection-quote-card) {
   width: 268px; box-sizing: border-box; border-radius: 12px;
   box-shadow: 0 2px 6px var(--shadow-soft), 0 8px 24px var(--shadow-medium);

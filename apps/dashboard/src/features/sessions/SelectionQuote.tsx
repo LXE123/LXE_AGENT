@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { Check, CornerUpLeft, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { useUiText } from "../../shared/i18n";
 import type { ComposerQuoteAction } from "./composer-quotes";
 
@@ -133,6 +133,6 @@ export function SelectionQuote({ root, quoteRef }: {
     </div> : <button className="quote-trigger" type="button" onMouseDown={e => e.preventDefault()} onClick={() => {
       setEditing(true);
       document.getSelection()?.removeAllRanges();
-    }}><CornerUpLeft size={14} />{labels.quote}</button>}
+    }}>{labels.quote}</button>}
   </div>, document.body);
 }
