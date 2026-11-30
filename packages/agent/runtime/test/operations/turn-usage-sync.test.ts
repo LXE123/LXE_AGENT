@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { existsSync, mkdtempSync } from "node:fs";
+import { hostname, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { SqliteRuntimeStore } from "../../src/state/storage";
 import { TurnUsageSyncService, type TurnUsageSyncClock } from "../../src/operations/turn-usage-sync";
 import { removeTemporaryRoot } from "../temp-directory";
@@ -235,18 +235,20 @@ describe("TurnUsageSyncService", () => {
     expect(uploads[0]?.url).toBe("https://cloud.example/api/v1/agent-data/turn-usage/batches");
     expect(uploads[0]?.authorization).toBeNull();
     expect(uploads[0]?.bytes).toBeLessThanOrEqual(1024 * 1024);
-    expect(uploads[0]?.body).toMatchObject({
+    expect(uploads[0]?.body).toEqual({
       protocol_version: 1,
       gateway_id: "gateway-one",
-      turns: [{
+      hostname: hostname(),
+      turns: [expect.objectContaining({
         sequence: 1,
         turn_id: "turn-private",
         platform: "feishu",
         bot_app_id: "cli_app",
         provider: "anthropic",
         model: "claude-test",
-      }],
+      })],
     });
+    expect(existsSync(join(dirname(store.path), "machine_identity.json"))).toBe(false);
     const serialized = JSON.stringify(uploads[0]?.body);
     for (const forbidden of [
       "messages",
@@ -308,6 +310,22 @@ describe("TurnUsageSyncService", () => {
     expect(uploads.map((upload) => upload.body.turns[0].turn_id)).toEqual(["turn-shared"]);
     await scheduler.stop();
     await store.stop();
+  });
+
+  test("keeps acknowledged and pending turns when an old server requires machine_id", async () => {
+    const store = await createStore("lxe-usage-sync-old-server-");
+    const url = "https://cloud.example";
+    try {
+      await recordTurn(store, "acknowledged");
+      await schedulerFor(store, ackingFetch([])).syncDataServer();
+      await recordTurn(store, "pending-1");
+      await recordTurn(store, "pending-2");
+      const scheduler = schedulerFor(store, async () => new Response("machine_id required", { status: 422 }));
+      await expect(scheduler.syncDataServer()).rejects.toThrow("HTTP 422: machine_id required");
+      expect(store.turnUsageAcknowledgedSequence(url)).toBe(1);
+      expect(store.exportTurnUsageBatch(url, 0, 10).turns.map(turn => turn.turn_id)).toEqual(["pending-1", "pending-2"]);
+      expect(store.usageOverview(30).totals).toMatchObject({ turns: 3 });
+    } finally { await store.stop(); }
   });
 
   test("does not advance after an invalid ACK or a non-retryable response", async () => {

@@ -42,7 +42,7 @@ JSON、JSONL 和业务文件按各自格式及目录规则管理。文件放在 
 | `db/sessions.json` | Gateway | 平台 source 到 session id 的稳定绑定 |
 | `db/session_transcripts/<session>.jsonl` | agentcli / Runtime | 原始消息、工具记录、turn metadata 和 `context_patch` |
 | `db/exec-sessions/<thread-id>/session_transcripts/<thread-id>.jsonl` | 一次性 `agent-cli exec` / Runtime | 独立 CLI thread 的会话记录 |
-| `db/machine_identity.json` | Desktop 与 agentcli 用量同步服务（共用 Core 实现） | Cloud、WireGuard 和可选 Data Server 共用的本机身份 |
+| `db/machine_identity.json` | Desktop（使用 Core 实现） | 桌面激活和身份验证使用的本地实例 ID |
 
 普通 user、assistant 和 tool 消息按顺序追加到 JSONL。压缩、修复或重置上下文时，Runtime 追加一个最小 `context_patch`，只说明当前模型视图中哪一段要删除、插入什么内容。
 

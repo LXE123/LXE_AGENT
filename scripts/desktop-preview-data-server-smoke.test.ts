@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { configureLogging } from "../packages/foundation/core/src/index";
 import { resolveDataServerRuntimeEnvironment } from "../apps/desktop/src/main/cloud/data-server-policy";
+import { usesPackagedRuntime } from "../apps/desktop/src/main/app-shell/launch-mode";
+import { DesktopConfigStore } from "../apps/desktop/src/main/config-store";
 import { TurnUsageSyncService } from "../packages/agent/runtime/src/operations/turn-usage-sync";
 import { SqliteRuntimeStore } from "../packages/agent/runtime/src/state/storage";
 
@@ -19,7 +21,7 @@ const serveOnAvailablePort = (fetch: (request: Request) => Promise<Response>) =>
   throw new Error("No available local port for Preview Data Server smoke test");
 };
 
-test("Scoped desktop environment uploads natively without sending or logging legacy credentials", async () => {
+test.each(["packaged", "preview", "development"] as const)("%s schedules native turn uploads with scoped desktop configuration", async (mode) => {
   const root = mkdtempSync(join(tmpdir(), "lxe-preview-data-server-smoke-"));
   const dataRoot = join(root, "var");
   const apiKey = "lxe_run_" + "t".repeat(43);
@@ -38,19 +40,22 @@ test("Scoped desktop environment uploads natively without sending or logging leg
       accepted_through_sequence: turns.at(-1)?.sequence ?? 0,
     });
   });
-  const sourceEnvironment = {
-    LXE_DATA_SERVER_ENABLED: "1",
-    LXE_DATA_SERVER_URL: `http://127.0.0.1:${server.port}`,
-    LXE_DATA_SERVER_API_KEY: apiKey,
-  };
-  const environment = {
-    ...resolveDataServerRuntimeEnvironment({
-      packaged: false,
-      sourceEnvironment: { LXE_DATA_SERVER_API_KEY: managedSecret },
-      managedEnvironment: sourceEnvironment,
-      machineIdentityPath: join(dataRoot, "db", "machine_identity.json"),
-    }),
-  };
+  const config = new DesktopConfigStore(dataRoot, root, {
+    isEncryptionAvailable: () => true,
+    encryptString: value => Buffer.from(value),
+    decryptString: value => value.toString(),
+  });
+  const runtimeEnvironment = () => resolveDataServerRuntimeEnvironment({
+    packaged: usesPackagedRuntime(mode),
+    sourceEnvironment: { LXE_DATA_SERVER_API_KEY: managedSecret },
+    managedEnvironment: config.environment(),
+  });
+  expect(runtimeEnvironment()).toEqual({ LXE_DATA_SERVER_ENABLED: "0", LXE_DATA_SERVER_URL: "http://10.88.0.1:8000" });
+  config.saveCloudEnrollment({
+    deviceId: "test-device", deviceName: "Desktop", vpnIp: "10.88.0.2", tunnelName: "test-tunnel",
+    dataServerUrl: `http://127.0.0.1:${server.port}`, apiKey,
+  });
+  const environment = runtimeEnvironment();
   const logging = configureLogging({
     projectRoot: root,
     stateRoot: dataRoot,

@@ -23,7 +23,6 @@ SERVER = "https://telemetry.test"
 @pytest.fixture(autouse=True)
 def isolated_cli(tmp_path, monkeypatch):
     monkeypatch.setenv("LXE_SQLITE_DB_PATH", str(tmp_path / "lxeskill.sqlite3"))
-    monkeypatch.delenv("LXE_DATA_SERVER_URL", raising=False)
     monkeypatch.delenv("LXESKILL_SKILL_SCOPE", raising=False)
     monkeypatch.setattr(cli, "activate_project_workspace", lambda: None)
     monkeypatch.setattr(cli, "setup_logging", lambda: None)
@@ -44,10 +43,16 @@ def rows():
         return [dict(row) for row in db.execute("SELECT * FROM command_calls ORDER BY occurred_at, rowid")]
 
 
-def http(monkeypatch, reply):
+def http(monkeypatch, reply, *, configured_url=SERVER + "/"):
+    if configured_url is None:
+        monkeypatch.delenv("LXE_DATA_SERVER_URL", raising=False)
+    else:
+        monkeypatch.setenv("LXE_DATA_SERVER_URL", configured_url)
+    expected_server = (configured_url or "http://10.88.0.1:8000").rstrip("/")
+
     class Opener:
         def open(self, req, *, timeout):
-            assert req.full_url == SERVER + "/api/v1/lxeskill/command-calls"
+            assert req.full_url == expected_server + "/api/v1/lxeskill/command-calls"
             assert req.get_method() == "POST"
             assert req.get_header("X-lxe-client") == "cli"
             assert 0 < timeout <= 2
@@ -60,7 +65,6 @@ def http(monkeypatch, reply):
             response.headers = {}
             return response
 
-    monkeypatch.setenv("LXE_DATA_SERVER_URL", SERVER + "/")
     monkeypatch.setattr(cloud_client, "build_opener", lambda *args: Opener())
 
 
@@ -109,8 +113,8 @@ def test_failed_commands_keep_their_result_and_record_failure(outcome, code, err
     assert [row["ok"] for row in rows()] == [0]
 
 
-@pytest.mark.parametrize("server", ["", "not-a-url", "https://user:private@telemetry.test"])
-def test_missing_or_invalid_url_keeps_rows(server, monkeypatch):
+@pytest.mark.parametrize("server", [" ", "not-a-url", "https://user:private@telemetry.test"])
+def test_invalid_url_keeps_rows_without_upload(server, monkeypatch):
     monkeypatch.setenv("LXE_DATA_SERVER_URL", server)
     assert cli.main(ARGV) == 0
     assert rows()[0]["uploaded_at"] is None
@@ -118,7 +122,8 @@ def test_missing_or_invalid_url_keeps_rows(server, monkeypatch):
         assert not db.execute("SELECT * FROM command_call_upload_state").fetchall()
 
 
-def test_valid_ack_sends_only_call_fields_oldest_first(monkeypatch):
+@pytest.mark.parametrize("configured_url", [None, "", SERVER + "/"], ids=["unset", "empty", "override"])
+def test_valid_ack_sends_only_call_fields_oldest_first(monkeypatch, configured_url):
     assert cli.main(ARGV) == 0
     first, = rows()
     batches = []
@@ -127,7 +132,7 @@ def test_valid_ack_sends_only_call_fields_oldest_first(monkeypatch):
         batches.append(calls)
         return 200, {"accepted": 1, "duplicates": 1}
 
-    http(monkeypatch, reply)
+    http(monkeypatch, reply, configured_url=configured_url)
     assert cli.main(ARGV) == 0
     batch, = batches
     first_sent, second_sent = batch
@@ -155,7 +160,7 @@ def test_failed_upload_backs_off_then_resends_the_same_ids(reply, monkeypatch, c
             return reply
         return 200, {"accepted": len(calls) - 1, "duplicates": 1}
 
-    http(monkeypatch, respond)
+    http(monkeypatch, respond, configured_url=None)
     before = time.time()
     assert cli.main(ARGV) == 0
     first_output = capsys.readouterr().out

@@ -239,7 +239,6 @@ export class DesktopGateway {
         packaged: this.options.packaged,
         sourceEnvironment: { ...configuredEnvironment, ...processEnvironment },
         managedEnvironment: configuredEnvironment,
-        machineIdentityPath: join(this.options.paths.dataRoot, "db", "machine_identity.json"),
       }),
     }), this.options.paths.managedPath);
     void this.lxeskillHealth?.stop();
