@@ -1,5 +1,5 @@
 // Run from the repository root. This uses only an in-memory automation store and fake execution.
-import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
@@ -36,6 +36,7 @@ try {
     "apps/dashboard/src/features/automations/form.ts", "apps/dashboard/src/features/automations/ScheduleFields.tsx", "apps/dashboard/src/features/automations/SchedulePickers.tsx",
     "apps/dashboard/src/features/automations/AutomationResumeDialog.tsx",
     "apps/dashboard/src/shared/cds-theme.css", "apps/dashboard/src/styles.css", "apps/dashboard/src/main.tsx",
+    ...readdirSync(resolve(root, "apps/dashboard/src/styles")).filter(file => file.endsWith(".css")).sort().map(file => `apps/dashboard/src/styles/${file}`),
     "apps/dashboard/src/features/capabilities/theme.css", "apps/dashboard/src/shared/navigation-rail.css",
     "apps/dashboard/test/behavior/renderer.tsx",
     "apps/dashboard/test/features/automations/fixture.tsx", "apps/dashboard/test/features/automations/fixture-server.ts",

@@ -62,7 +62,7 @@
 
 复用方式：**生产 SessionsIndex**。点击切换当前会话；悬停选中与未选中的行；用 Tab / Enter 导航。更多菜单沿用生产组件，动作只修改当前样本数据。
 
-源码：[view.tsx](../../../apps/dashboard/src/features/sessions/view.tsx)、[sidebar-theme.css](../../../apps/dashboard/src/features/sessions/sidebar-theme.css)、[use-sidebar-scrollbar.ts](../../../apps/dashboard/src/features/sessions/use-sidebar-scrollbar.ts)、[styles.css](../../../apps/dashboard/src/styles.css)
+源码：[view.tsx](../../../apps/dashboard/src/features/sessions/view.tsx)、[sidebar-theme.css](../../../apps/dashboard/src/features/sessions/sidebar-theme.css)、[use-sidebar-scrollbar.ts](../../../apps/dashboard/src/features/sessions/use-sidebar-scrollbar.ts)、[styles.css](../../../apps/dashboard/src/styles.css)、[sessions-index.css](../../../apps/dashboard/src/styles/sessions-index.css)、[workspace-sidebar.css](../../../apps/dashboard/src/styles/workspace-sidebar.css)、[conversation-extras.css](../../../apps/dashboard/src/styles/conversation-extras.css)
 
 | 状态 | CDS 依据 | LXE 当前实现 | 分类 |
 | --- | --- | --- | --- |
@@ -91,7 +91,7 @@ UnifiedConversationRow 的 tool 分支，置于生产 conversation-feed 作用�
 
 复用方式：**生产 UnifiedConversationRow**。五种执行状态均可悬停、用 Tab 聚焦和点击展开。示例命令只作为文本展示，不会执行。
 
-源码：[view.tsx](../../../apps/dashboard/src/features/sessions/view.tsx)、[conversation-theme.css](../../../apps/dashboard/src/features/sessions/conversation-theme.css)、[code-block.tsx](../../../apps/dashboard/src/shared/ui/code-block.tsx)、[styles.css](../../../apps/dashboard/src/styles.css)
+源码：[view.tsx](../../../apps/dashboard/src/features/sessions/view.tsx)、[conversation-theme.css](../../../apps/dashboard/src/features/sessions/conversation-theme.css)、[code-block.tsx](../../../apps/dashboard/src/shared/ui/code-block.tsx)、[styles.css](../../../apps/dashboard/src/styles.css)、[conversation.css](../../../apps/dashboard/src/styles/conversation.css)、[code-highlight.css](../../../apps/dashboard/src/styles/code-highlight.css)、[conversation-workspace.css](../../../apps/dashboard/src/styles/conversation-workspace.css)、[conversation-extras.css](../../../apps/dashboard/src/styles/conversation-extras.css)
 
 | 状态 | CDS 依据 | LXE 当前实现 | 分类 |
 | --- | --- | --- | --- |
