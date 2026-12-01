@@ -2,6 +2,7 @@ import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { McpServerAddInput } from "@lxe/desktop-protocol";
+import { ICON } from "../../shared/icon-size";
 import { addMcpServer } from "../../api/mcp-actions";
 import { queryError } from "../../api/queries";
 import { dashboardQueryKeys } from "../../api/query-keys";
@@ -17,10 +18,10 @@ function EntryList({ name, label, first, second }: { name: string; label: string
       <input name={name} aria-label={`${label} · ${first} ${index + 1}`} placeholder={first} required={name !== "args"} />
       {second && <input name={name + "-value"} aria-label={`${label} · ${second} ${index + 1}`} placeholder={second} required={name === "env_headers"} />}
       <button className="mcp-icon" type="button" onClick={() => setRows(rows.filter(row => row !== id))}
-        aria-label={`${mcp.remove} · ${label} ${index + 1}`}><Trash2 size={15} /></button>
+        aria-label={`${mcp.remove} · ${label} ${index + 1}`}><Trash2 size={ICON.md} /></button>
     </div>)}
     <button type="button" className="mcp-quiet" onClick={() => setRows([...rows, nextId.current++])}
-      aria-label={`${mcp.addRow} · ${label}`}><Plus size={14} />{mcp.addRow}</button>
+      aria-label={`${mcp.addRow} · ${label}`}><Plus size={ICON.sm} />{mcp.addRow}</button>
   </fieldset>;
 }
 
@@ -70,7 +71,7 @@ export function McpAddForm({ onClose }: { onClose: () => void }) {
     }
   }
   return <form className="mcp-form" onSubmit={save} autoComplete="off">
-    <button type="button" className="mcp-quiet" onClick={onClose} disabled={saving}><ArrowLeft size={15} />{mcp.back}</button>
+    <button type="button" className="mcp-quiet" onClick={onClose} disabled={saving}><ArrowLeft size={ICON.sm} />{mcp.back}</button>
     <h3>{mcp.newTitle}</h3>
     <fieldset className="mcp-form-fields" disabled={saving}>
       <div className="mcp-form-panel">

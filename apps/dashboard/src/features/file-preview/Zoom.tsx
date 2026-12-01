@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Minus, Plus, Maximize } from "lucide-react";
+import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 import type { ReadingState } from "./reading-state";
 export const clampZoom = (value: number) => Math.min(400, Math.max(25, value));
@@ -38,9 +39,9 @@ export function ZoomBar({ zoom, fitPercent, change }: { zoom: number; fitPercent
   const t = useUiText().filePreview, effective = zoom || fitPercent;
   const presets = [...new Set([25, 50, 75, 100, 125, 150, 200, 300, 400, ...(zoom ? [zoom] : [])])].sort((a, b) => a - b);
   return <div className="file-zoom-bar" role="toolbar" aria-label={t.zoom}>
-    <button aria-label={t.fit} title={t.fit} onClick={() => change(0)}><Maximize size={15} /></button>
-    <button aria-label={t.zoomOut} disabled={effective <= 25} onClick={() => change(effective - 25)}><Minus size={15} /></button>
+    <button aria-label={t.fit} title={t.fit} onClick={() => change(0)}><Maximize size={ICON.md} /></button>
+    <button aria-label={t.zoomOut} disabled={effective <= 25} onClick={() => change(effective - 25)}><Minus size={ICON.md} /></button>
     <select aria-label={t.zoom} value={zoom} onChange={e => change(Number(e.target.value))}><option value={0}>{t.fit}</option>{presets.map(z => <option key={z} value={z}>{Math.round(z)}%</option>)}</select>
-    <button aria-label={t.zoomIn} disabled={effective >= 400} onClick={() => change(effective + 25)}><Plus size={15} /></button>
+    <button aria-label={t.zoomIn} disabled={effective >= 400} onClick={() => change(effective + 25)}><Plus size={ICON.md} /></button>
   </div>;
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import { ChevronDown, ExternalLink, FolderOpen, LoaderCircle } from "lucide-react";
 import type { FileFailure, SessionFileRef } from "@lxe/desktop-protocol";
+import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 import { failureOf, filesApi } from "./api";
 import { reportFileFailure, useFileApplications } from "./application-state";
@@ -54,10 +55,10 @@ export function OpenFileButton({ file, label = false }: { file: SessionFileRef; 
   return <div className="file-open-control" ref={anchor}>
     <div className="file-open-split">
       <button type="button" disabled={missing || busy || !loaded || !!queryError} title={missing ? t.fileMissing : preferred ? `${t.open} · ${preferred.name}` : loaded && !error ? t.reveal : t.open} aria-label={missing || preferred || error ? t.open : t.reveal} onClick={() => void act(preferred?.default ? undefined : preferred?.id, !preferred && loaded && !error)}>
-        {busy ? <LoaderCircle className="conversation-spinner" size={15} /> : missing ? <ExternalLink size={15} /> : preferred?.icon ? <img src={preferred.icon} alt={preferred.name} /> : !preferred && loaded && !error ? <FolderOpen size={15} /> : <ExternalLink size={15} />}
+        {busy ? <LoaderCircle className="conversation-spinner" size={ICON.sm} /> : missing ? <ExternalLink size={ICON.sm} /> : preferred?.icon ? <img src={preferred.icon} alt={preferred.name} /> : !preferred && loaded && !error ? <FolderOpen size={ICON.sm} /> : <ExternalLink size={ICON.sm} />}
         {label ? <span>{missing || preferred ? t.open : t.reveal}</span> : null}
       </button>
-      {!missing && !(loaded && !error && !apps.length) ? <button ref={toggle} type="button" disabled={busy} aria-label={t.apps} aria-haspopup="menu" aria-expanded={menu} onClick={() => { setMenu(!menu); if (!menu) void load(); }}><ChevronDown size={12} /></button> : null}
+      {!missing && !(loaded && !error && !apps.length) ? <button ref={toggle} type="button" disabled={busy} aria-label={t.apps} aria-haspopup="menu" aria-expanded={menu} onClick={() => { setMenu(!menu); if (!menu) void load(); }}><ChevronDown size={ICON.xs} /></button> : null}
     </div>
     {menu ? createPortal(<div className="file-open-menu tool-sidebar-theme" role="menu" ref={menuRef} onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && !anchor.current?.contains(e.relatedTarget)) setMenu(false); }} style={{ position: "fixed", ...position }} onKeyDown={e => {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -65,10 +66,10 @@ export function OpenFileButton({ file, label = false }: { file: SessionFileRef; 
         const index = items.indexOf(document.activeElement as HTMLElement); items[(index + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
       }
     }}>
-      {apps.map(app => <button type="button" role="menuitem" key={app.id} onClick={() => void act(app.id)}>{app.icon ? <img src={app.icon} alt="" /> : <ExternalLink size={15} />}<span className="file-open-app-name">{app.name}</span>{app.default ? <span className="file-open-app-default">{t.defaultApp}</span> : null}</button>)}
+      {apps.map(app => <button type="button" role="menuitem" key={app.id} onClick={() => void act(app.id)}>{app.icon ? <img src={app.icon} alt="" /> : <ExternalLink size={ICON.sm} />}<span className="file-open-app-name">{app.name}</span>{app.default ? <span className="file-open-app-default">{t.defaultApp}</span> : null}</button>)}
       {error ? <div className="file-apps-failure"><p>{t.appsFailed}</p><button onClick={() => void check(true).catch(() => {}).then(() => load(true))}>{t.retry}</button><ErrorDetails failure={error} /></div> : null}
       <div className="file-open-menu-divider" role="separator" />
-      <button type="button" role="menuitem" onClick={() => void act(undefined, true)}><FolderOpen size={15} /><span className="file-open-app-name">{t.reveal}</span></button>
+      <button type="button" role="menuitem" onClick={() => void act(undefined, true)}><FolderOpen size={ICON.md} /><span className="file-open-app-name">{t.reveal}</span></button>
     </div>, document.body) : null}
     {actionError ? <FileActionNotice failure={actionError} close={dismiss} /> : null}
   </div>;

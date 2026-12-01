@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { DesktopAmazonV2Settings } from "@lxe/desktop-protocol";
+import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 import { WorkbenchPageHeader } from "./page-header";
 import "./detail-theme.css";
@@ -57,7 +58,7 @@ export function AmazonV2SettingsWorkbench({ onBack }: { onBack: () => void }) {
     <WorkbenchPageHeader title={copy.title} titleId="amazon-v2-settings-title" description={copy.subtitle} onBack={onBack} />
     {error ? <p className="workbench-error" role="alert">{error}</p> : null}
     {notice ? <p className="workbench-tool-status" role="status">{notice}</p> : null}
-    {loading ? <p className="workbench-loading" role="status"><LoaderCircle className="spin" size={16} />{copy.loading}</p> : null}
+    {loading ? <p className="workbench-loading" role="status"><LoaderCircle className="spin" size={ICON.md} />{copy.loading}</p> : null}
     {!loading && !settings ? <button className="workbench-refresh" type="button" onClick={() => void load()}>{copy.retry}</button> : null}
     {settings ? <article className="workbench-settings-card">
       <form className="workbench-settings-actions" onSubmit={event => { event.preventDefault(); void save(); }}>
@@ -76,7 +77,7 @@ export function AmazonV2SettingsWorkbench({ onBack }: { onBack: () => void }) {
           disabled={busy || (boostEnabled === settings.peak_boost_enabled && boostDays === (settings.peak_boost_days === null ? "" : String(settings.peak_boost_days)))}>{copy.save}</button>
       </form>
       <p className="workbench-note" id="amazon-peak-days-hint">{copy.daysHint}</p>
-      {busy ? <p role="status"><LoaderCircle className="spin" size={14} />{copy.saving}</p> : null}
+      {busy ? <p role="status"><LoaderCircle className="spin" size={ICON.sm} />{copy.saving}</p> : null}
     </article> : null}
   </section>;
 }

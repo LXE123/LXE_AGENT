@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Plus } from "lucide-react";
+import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 
 export function AddSkillMenu({ onAdd, disabled = false }: { onAdd: () => void; disabled?: boolean }) {
@@ -30,7 +31,7 @@ export function AddSkillMenu({ onAdd, disabled = false }: { onAdd: () => void; d
     <button className="icon-button" type="button" ref={trigger} disabled={disabled}
       aria-label={t.userSkills.add} title={t.userSkills.add} aria-haspopup="menu"
       aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={() => setOpen(!open)}>
-      <Plus size={18} />
+      <Plus size={ICON.md} />
     </button>
     {open ? <div className="skill-add-menu-popup" id={menuId} role="menu" aria-label={t.userSkills.add}>
       <button ref={item} role="menuitem" type="button" onClick={() => {

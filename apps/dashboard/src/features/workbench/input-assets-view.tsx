@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { FolderOpen, LoaderCircle, RefreshCw } from "lucide-react";
 import type { DesktopInputAssetSlot } from "@lxe/desktop-protocol";
+import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 import { WorkbenchPageHeader } from "./page-header";
 
@@ -67,7 +68,7 @@ export function InputAssetsWorkbench({
     <section className="workbench-tool-view workbench-detail input-assets-view" aria-labelledby="input-assets-title">
       <WorkbenchPageHeader title={copy.title} titleId="input-assets-title" description={copy.subtitle} onBack={onBack}
         actions={<button className="workbench-refresh" disabled={loading} onClick={() => void refresh()} type="button">
-          {loading ? <LoaderCircle className="spin" size={14} /> : <RefreshCw size={14} />}
+          {loading ? <LoaderCircle className="spin" size={ICON.sm} /> : <RefreshCw size={ICON.sm} />}
           {loading ? copy.loading : copy.refresh}
         </button>}
         metadata={slots?.length ? <p className="workbench-detail-meta">{copy.slotSummary(slots.filter(slot => slot.current && !slot.current_error && !slot.manifest_error).length, slots.length)}</p> : null} />
@@ -75,7 +76,7 @@ export function InputAssetsWorkbench({
       {error ? <p className="workbench-error" role="alert">{copy.loadError}: {error}</p> : null}
       {revealError ? <p className="workbench-error" role="alert">{revealError}</p> : null}
 
-      {loading && !slots ? <p className="workbench-loading" role="status"><LoaderCircle className="spin" size={16} />{copy.loading}</p> : null}
+      {loading && !slots ? <p className="workbench-loading" role="status"><LoaderCircle className="spin" size={ICON.md} />{copy.loading}</p> : null}
       {!loading && !error && slots?.length === 0 ? <p className="workbench-empty" role="status">{copy.noSlots}</p> : null}
       <div className="asset-slot-list" aria-busy={loading}>
         {(slots ?? []).map((slot) => {
@@ -87,7 +88,7 @@ export function InputAssetsWorkbench({
                   <code>{slot.slot}</code>
                 </div>
                 <button onClick={() => void reveal(slot.slot)} type="button">
-                  <FolderOpen size={14} />
+                  <FolderOpen size={ICON.sm} />
                   {copy.reveal}
                 </button>
               </header>

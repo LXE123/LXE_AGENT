@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Shield, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { PendingApproval, PermissionMode } from "@lxe/desktop-protocol";
+import { ICON } from "../../shared/icon-size";
 import { useApprovalActions, useSessionPermissionMutation, useSessionPermissionQuery } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
 import { useDialogFocus } from "../../shared/ui/use-dialog-focus";
@@ -40,7 +41,7 @@ export function PermissionPicker({ sessionId, initialMode, ready }: { sessionId:
   return <div className="conversation-model-picker permission-picker" ref={root}>
     <button type="button" ref={trigger} className="composer-toolbar-control conversation-model-trigger" disabled={!ready || saving || !sessionId}
       aria-label={`${t.mode}: ${labels[current]}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-      <Icon size={16} strokeWidth={1.75} /><span>{labels[current]}</span><ChevronDown size={12} />
+      <Icon size={ICON.md} strokeWidth={1.75} /><span>{labels[current]}</span><ChevronDown size={ICON.xs} />
     </button>
     {open ? <div role="menu" aria-label={t.mode} className="conversation-model-menu permission-menu">
       {modes.map(mode => { const ItemIcon = icons[mode]; return <button type="button" key={mode} role="menuitemradio" aria-checked={mode === current}
@@ -49,8 +50,8 @@ export function PermissionPicker({ sessionId, initialMode, ready }: { sessionId:
           if (mode === current) return;
           if (mode === "danger-full-access") { setError(""); setConfirm(true); } else void save(mode);
         }}>
-        <ItemIcon size={18} /><span className="conversation-model-option-copy"><strong>{labels[mode]}</strong><span>{descriptions[mode]}</span></span>
-        {mode === current ? <Check size={15} /> : null}
+        <ItemIcon size={ICON.md} /><span className="conversation-model-option-copy"><strong>{labels[mode]}</strong><span>{descriptions[mode]}</span></span>
+        {mode === current ? <Check size={ICON.sm} /> : null}
       </button>; })}
     </div> : null}
     {!confirm && (error || query.error) ? <p className="permission-error" role="alert">{error || (query.error instanceof Error ? query.error.message : String(query.error))}</p> : null}

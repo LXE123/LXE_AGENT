@@ -16,6 +16,7 @@ import type {
   DesktopSyntheticPerformerSourceSelection,
   DesktopSyntheticPerformerTask,
 } from "@lxe/desktop-protocol";
+import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 import { WorkbenchPageHeader } from "./page-header";
 
@@ -157,11 +158,11 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
   return (
     <section className="workbench-page workbench-detail" aria-labelledby="synthetic-performer-title">
       <WorkbenchPageHeader title={t.title} titleId="synthetic-performer-title" description={t.subtitle} onBack={onBack}
-        metadata={<div className="workbench-keyword"><Tag size={14} aria-hidden /><code>contains-synthetic-performer</code></div>} />
+        metadata={<div className="workbench-keyword"><Tag size={ICON.sm} aria-hidden /><code>contains-synthetic-performer</code></div>} />
 
       {!supported ? (
         <div className="workbench-platform-notice" role="status">
-          <ShieldAlert size={20} />
+          <ShieldAlert size={ICON.lg} />
           <div><strong>{t.windowsOnly}</strong><p>{t.windowsOnlyHint}</p></div>
         </div>
       ) : null}
@@ -175,15 +176,15 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
         </div>
         <div className="workbench-source-actions">
           <button disabled={!supported || busy} onClick={() => selectSources("files")} type="button">
-            <Files size={18} /><span><strong>{t.selectFiles}</strong><small>{t.selectFilesHint}</small></span>
+            <Files size={ICON.lg} /><span><strong>{t.selectFiles}</strong><small>{t.selectFilesHint}</small></span>
           </button>
           <button disabled={!supported || busy} onClick={() => selectSources("folder")} type="button">
-            <FolderOpen size={18} /><span><strong>{t.selectFolder}</strong><small>{t.selectFolderHint}</small></span>
+            <FolderOpen size={ICON.lg} /><span><strong>{t.selectFolder}</strong><small>{t.selectFolderHint}</small></span>
           </button>
         </div>
         {selection ? (
           <div className="workbench-selection">
-            <CheckCircle2 size={17} />
+            <CheckCircle2 size={ICON.md} />
             <span><strong>{selection.display_path}</strong><small>{t.selectionReady}</small></span>
           </div>
         ) : null}
@@ -204,7 +205,7 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
           onClick={scan}
           type="button"
         >
-          {busy && task?.action === "scan" ? <LoaderCircle className="spin" size={17} /> : <SearchCheck size={17} />}
+          {busy && task?.action === "scan" ? <LoaderCircle className="spin" size={ICON.md} /> : <SearchCheck size={ICON.md} />}
           {busy && task?.action === "scan" ? t.scanning : t.scan}
         </button>
       </section>
@@ -220,7 +221,7 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
               {task.total > 0 ? (
                 <div className="workbench-progress-track" role="progressbar" aria-label={t.progress(task.processed, task.total)} aria-valuemin={0} aria-valuemax={task.total} aria-valuenow={task.processed}><i style={{ width: `${progress}%` }} /></div>
               ) : <div />}
-              <button onClick={cancel} type="button"><Square size={13} />{t.cancel}</button>
+              <button onClick={cancel} type="button"><Square size={ICON.sm} />{t.cancel}</button>
             </div>
           ) : null}
           {countEntries.length ? (
@@ -237,7 +238,7 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
                 <tbody>
                   {task.items.map((item) => (
                     <tr key={item.relative_path}>
-                      <td><span className="workbench-file-name">{item.media_type === "video" ? <Video size={15} /> : <FileImage size={15} />}{item.relative_path}</span>{item.error ? <small>{item.error}</small> : null}</td>
+                      <td><span className="workbench-file-name">{item.media_type === "video" ? <Video size={ICON.sm} /> : <FileImage size={ICON.sm} />}{item.relative_path}</span>{item.error ? <small>{item.error}</small> : null}</td>
                       <td>{t.mediaTypes[item.media_type]}</td>
                       <td>{formatBytes(item.size_bytes)}</td>
                       <td><span className={`workbench-status status-${item.status}`}>{t.statuses[item.status]}</span></td>
@@ -258,21 +259,21 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
           {!applyComplete ? (
             <div className="workbench-output-actions">
               <button disabled={busy} onClick={selectOutput} type="button">
-                <FolderOpen size={17} />{output?.display_path || t.selectOutput}
+                <FolderOpen size={ICON.md} />{output?.display_path || t.selectOutput}
               </button>
               <button className="workbench-primary-button" disabled={!output || busy} onClick={apply} type="button">
-                {busy ? <LoaderCircle className="spin" size={17} /> : <Tag size={17} />}
+                {busy ? <LoaderCircle className="spin" size={ICON.md} /> : <Tag size={ICON.md} />}
                 {busy ? t.generating : t.generate}
               </button>
             </div>
           ) : (
             <div className={applyHasFailures ? "workbench-complete has-failures" : "workbench-complete"}>
-              {applyHasFailures ? <ShieldAlert size={22} /> : <CheckCircle2 size={22} />}
+              {applyHasFailures ? <ShieldAlert size={ICON.lg} /> : <CheckCircle2 size={ICON.lg} />}
               <div>
                 <strong>{applyHasFailures ? t.completeWithFailures : t.complete}</strong>
                 <p>{applyHasFailures ? t.completeWithFailuresHint : t.completeHint}</p>
               </div>
-              <button onClick={openOutput} type="button"><FolderOpen size={16} />{t.openOutput}</button>
+              <button onClick={openOutput} type="button"><FolderOpen size={ICON.md} />{t.openOutput}</button>
             </div>
           )}
         </section>

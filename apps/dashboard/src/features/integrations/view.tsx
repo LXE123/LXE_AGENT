@@ -1,5 +1,6 @@
 import { Plus, Plug } from "lucide-react";
 import { useState } from "react";
+import { ICON } from "../../shared/icon-size";
 import type { McpServerPayload } from "../../api/payloads";
 import { EmptyState } from "../../shared/components";
 import { useUiText } from "../../shared/i18n";
@@ -19,7 +20,7 @@ function McpServerRow({
   return (
     <article className="connection-row">
       <div className="connection-row-main">
-        <span className="connection-row-icon"><Plug size={16} /></span>
+        <span className="connection-row-icon"><Plug size={ICON.md} /></span>
         <div className="connection-row-copy">
           <strong>{title}</strong>
           {title !== server.name && <span>{server.name}</span>}
@@ -65,7 +66,7 @@ export function McpServicesView({
             <h3>{t.mcp.title}</h3>
             <p>{t.mcp.description}</p>
           </div>
-          <button type="button" className="mcp-primary" onClick={() => setAdding(true)}><Plus size={16} />{t.mcp.add}</button>
+          <button type="button" className="mcp-primary" onClick={() => setAdding(true)}><Plus size={ICON.md} />{t.mcp.add}</button>
         </div>
         {mcpError ? (
           <EmptyState label={t.common.errorPrefix(t.errors.api, mcpError)} />

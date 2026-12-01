@@ -15,77 +15,144 @@
   /* UI text uses --font-sans; code, commands, paths and technical values use
      this one stack. Document viewers keep the fonts declared by the file. */
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --bg: #fafaf9;
-  /* Shared canvas for chat content, composer dock and scroll-edge fades. */
-  --conversation-bg: var(--bg);
-  --bg-soft: #ffffff;
+  /* Type scale. Every font-size in the app uses one of these steps, and they
+     are rem so the appearance setting (root 15/16/18px) scales all text
+     together. Pixel values below are at the default 16px root. Headings that
+     share a size with text are set apart by weight, not by an extra step. */
+  --font-size-caption: 0.6875rem; /* 11px: badges, counts, fine print */
+  --font-size-small: 0.75rem; /* 12px: secondary text, meta lines, hints */
+  --font-size-ui: 0.8125rem; /* 13px: buttons, list rows, inputs, menus */
+  --font-size-body-sm: 0.875rem; /* 14px: descriptions, dialog copy, plain message text */
+  --font-size-body: 0.9375rem; /* 15px: conversation reading text; section headings at 600 */
+  --font-size-title-sm: 1.125rem; /* 18px: dialog, card and detail titles, key figures */
+  --font-size-title: 1.375rem; /* 22px: page titles */
+  --font-size-display: clamp(1.5rem, 3vw, 2rem); /* 24-32px: hero headings and headline numbers */
+  /* Unitless, so each follows its own element's font size. Use 1 directly for
+     single-line badges and icons that must not add vertical space. */
+  --line-height-tight: 1.25; /* titles and single-line labels */
+  --line-height-ui: 1.5; /* controls and short multi-line UI text */
+  --line-height-read: 1.6; /* paragraphs and conversation text */
+  /* Font weight. The bundled font is variable, so any value renders, but at UI
+     sizes neighbours closer than 100 look the same. There is no bold step:
+     700 is hard to tell from 600 here. */
+  --font-weight-read: 370; /* rendered Markdown body text, a touch lighter for long reading */
+  --font-weight-regular: 400; /* default text, rows, inputs */
+  --font-weight-medium: 500; /* emphasis inside a row: names, values, labels, markdown h6 */
+  --font-weight-semibold: 600; /* headings, buttons, table headers, bold text */
+  /* Corner radius. Pixels, not rem: corners stay the same when the text size
+     setting changes. A nested element can use calc(outer - inset) to keep its
+     corner concentric with its container. */
+  --radius-xs: 4px; /* badges, inline code, small marks */
+  --radius-sm: 6px; /* chips, compact buttons, menu items */
+  --radius-md: 8px; /* buttons, inputs, list rows */
+  --radius-lg: 12px; /* cards, popovers, panels */
+  --radius-xl: 16px; /* dialogs, large cards, the app panel */
+  --radius-full: 999px; /* pills, and circles on square elements */
+  /* Spacing: padding, margin and gap. A 4px grid with 2px half steps at the
+     small end. Pixels, so layout holds when the text size setting changes;
+     prose spacing in rendered markdown stays in rem to follow its text. Values
+     above 48px are clearances tied to other elements (page bottoms that clear
+     the composer, titlebar offsets) and stay as written, as do 1px hairlines. */
+  --space-2: 2px;
+  --space-4: 4px; /* icon to label, tight stacks */
+  --space-6: 6px;
+  --space-8: 8px; /* gaps between controls, compact padding */
+  --space-10: 10px;
+  --space-12: 12px; /* button and row padding, list gaps */
+  --space-16: 16px; /* card and dialog padding */
+  --space-20: 20px;
+  --space-24: 24px; /* section gaps */
+  --space-32: 32px; /* page padding */
+  --space-40: 40px;
+  --space-48: 48px;
+  /* Motion. Transitions and one-shot animations take one of three durations
+     and either a CSS keyword easing or --ease-out. Loops (spinners, skeleton
+     sweeps) keep their own period, and reduced-motion rules still turn motion off. */
+  --duration-fast: 120ms; /* hover, press, color and opacity changes */
+  --duration-base: 160ms; /* toggles, chevrons, knobs, popovers appearing */
+  --duration-slow: 240ms; /* expanding sections, panels, charts drawing in */
+  --ease-out: cubic-bezier(0.2, 0.75, 0.25, 1); /* things arriving or settling into place */
+  /* Stacking order across components. Offsets 1–9 order items within a layer. */
+  --layer-raised: 10; /* sticky headers, composer dock, inline notices */
+  --layer-frame: 20; /* window frame, navigation, sidebar and resize handles */
+  --layer-overlay: 30; /* menus, popovers and the full-screen preview sidebar */
+  --layer-dialog: 40; /* dialogs and their backdrops */
+  --layer-toast: 50; /* toast notifications */
+  --layer-system: 60; /* Windows titlebar menu and window controls */
+  /* Control heights. Text controls can grow above their minimum, while
+     square icon buttons use the same step for both dimensions. */
+  --control-xs: 28px;
+  --control-sm: 32px;
+  --control-md: 36px;
+  --control-lg: 40px;
+  /* Icon sizes stay fixed when the user changes the text size. */
+  --icon-xs: 12px; /* Chevrons and disclosure arrows in controls, badge marks, buttons under 28px. */
+  --icon-sm: 14px; /* Beside 11–13px text in small buttons, hints, copy buttons, stat labels and menu items. */
+  --icon-md: 16px; /* Default for 28–32px icon-only buttons, icons beside 14px+ text, tree and list rows. */
+  --icon-lg: 20px; /* Primary navigation rail, headings, categories, notices, confirmations and icon tiles. */
+  --icon-xl: 24px; /* Empty states and image or file placeholder tiles. */
+  /* Color. One neutral palette (CDS values) for the whole app, redefined for
+     dark below. Components use these purpose names; raw colors appear only here,
+     in the syntax theme (code-highlight.css) and in model brand colors
+     (models.css). Two roles that share a value keep separate names only when
+     they paint different things, e.g. --border and --fill-strong. */
+  /* Planes: the page sits on --bg; cards, panels and the conversation column on
+     --surface; menus and popovers float on --surface-popover. */
+  --bg: #fcfcfb;
   --surface: #ffffff;
-  --surface-muted: #f7f4f0;
-  --surface-subtle: #f5f2ee;
-  /* A neutral grey shared by conversation cells and user bubbles. Keeping it
-     independent prevents the warm page palette from tinting these surfaces. */
-  --conversation-muted-fill: #f4f4f4;
-  --mermaid-canvas: #f7f7f7;
-  --mermaid-frame: #e8e8e8;
-  --mermaid-stroke: #727272;
-  --table-header-fill: #f0f0f0;
-  --inline-code-fill: var(--table-header-fill);
-  --inline-code-text: #1f1f1f;
-  --row-hover: #f3efe9;
-  --border: #e3e3e3;
-  --border-strong: #d1d1d1;
-  --text: #2f2a24;
-  --text-strong: #221f1b;
-  --text-soft: #5d544a;
-  --muted: #7a7065;
-  --muted-light: #9b9083;
-  --accent: #b46a4d;
-  --accent-strong: #89513c;
-  --accent-soft: #faf4f1;
-  --accent-muted: #ecddd5;
-  --active-dot: #cf9a83;
-  --success: #746b5e;
-  --success-soft: #fbf7f1;
-  --success-border: #e7dccd;
-  --warning: #8c642b;
-  --warning-soft: #fffbf4;
-  --warning-border: #eee3d1;
-  --warning-border-strong: #c79a49;
-  --warning-strong-soft: #fff0cf;
-  --tool: #856943;
-  --tool-soft: #fffdf8;
-  --tool-muted: #fdf8f0;
-  --tool-border: #eee6d9;
-  --tool-border-strong: #e1d1b8;
-  --message-border: var(--border);
-  --message-border-user: #6f9fc0;
-  --message-border-assistant: #d59478;
-  --message-border-tool: #d9b56f;
-  --message-border-system: #c9c1b8;
-  --message-user-soft: #ebf6fc;
-  --message-user-text: #3f6f8e;
-  --message-assistant-soft: #fcf5f1;
-  --message-assistant-text: #985f48;
-  --message-tool-soft: #fffaf0;
-  --message-tool-text: #826238;
-  --message-system-soft: #f7f6f4;
-  --message-system-text: #6c635a;
+  --surface-popover: #ffffff;
+  --surface-chrome: #f7f7f6; /* opaque tint for diagram canvases and title bars */
+  /* Neutral overlays, translucent so they read the same on any plane. */
+  --fill: rgb(11 11 11 / 5%); /* hover, muted blocks, inline code, disabled controls */
+  --fill-strong: rgb(11 11 11 / 10%); /* table headers, tracks, pressed chips */
+  --fill-selected: rgb(11 11 11 / 10%); /* the selected row or option */
+  --field: rgb(255 255 255 / 50%); /* text inputs and selects */
+  --control-thumb: var(--surface-popover); /* switch knobs */
+  --border: rgb(11 11 11 / 10%);
+  --border-strong: rgb(11 11 11 / 20%);
+  --text: #0b0b0b;
+  --text-soft: #52514e; /* secondary copy and descriptions */
+  --text-muted: #898781; /* timestamps, placeholders, meta */
+  --text-disabled: rgb(11 11 11 / 40%);
+  --text-on-accent: #ffffff;
+  --accent: #184f95;
+  --accent-hover: #123e77;
+  --accent-soft: rgb(24 79 149 / 12%);
+  --focus-ring: var(--accent-soft);
+  --focus-shadow: 0 0 0 1px var(--surface), 0 0 0 3px var(--accent);
+  --success: #287342;
+  --success-soft: #eef7f0;
+  --success-border: #c9e2d0;
+  --warning: #805c13;
+  --warning-soft: #fbf5df;
+  --warning-border: #e9d9a4;
+  --danger: #b42318; /* error text and icons */
+  --danger-soft: #fef3f2;
+  --danger-border: #fecdca;
+  --danger-fill: #b42318; /* destructive buttons, white text on top */
+  --danger-fill-hover: #912018;
+  --scrim: rgb(0 0 0 / 40%);
+  --shadow-soft: rgb(0 0 0 / 5%);
+  --shadow-medium: rgb(0 0 0 / 10%);
+  --shadow-strong: rgb(0 0 0 / 18%);
+  /* Elevation. Three levels built from the shadow colors above, so dark mode
+     follows on its own. Pick by role, not by size: rings, focus outlines and
+     inset borders are not elevation and stay box-shadow lines of their own. */
+  --shadow-sm: 0 1px 2px var(--shadow-soft); /* resting: cards, active tabs and segments */
+  --shadow-md: 0 2px 6px var(--shadow-soft), 0 8px 24px var(--shadow-medium); /* floating: menus, popovers, tooltips, toasts, lifted cards */
+  --shadow-lg: 0 2px 8px var(--shadow-medium), 0 24px 64px var(--shadow-strong); /* over the page: dialogs, the peek sidebar, editors */
+  --scrollbar-thumb: var(--border-strong);
+  /* Data colors: activity charts and heatmaps. */
+  --chart-blue: #2a78d6;
+  --chart-grid: #e1e0d9;
+  --chart-baseline: #c3c2b7;
+  /* Fixed in both themes: document previews (PDF, sheets, HTML) render on paper,
+     destructive buttons keep white text, and the app mark keeps its own backing. */
+  --paper: #ffffff;
+  --paper-ink: #222222;
+  --text-on-danger: #ffffff;
+  --app-mark-backing: #f8f4f1;
   --assistant-content-width: 722px;
-  --danger: #a34d3d;
-  --danger-soft: #fff5f2;
-  --danger-border: #ecc7bf;
-  --info: #756a5d;
-  --info-soft: #fbf7f2;
-  --focus-ring: rgba(180, 106, 77, 0.2);
-  --scrim: rgba(47, 42, 36, 0.42);
-  --shadow-soft: rgba(0, 0, 0, 0.06);
-  --shadow-medium: rgba(0, 0, 0, 0.1);
-  --shadow-strong: rgba(0, 0, 0, 0.2);
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.05), 0 6px 20px rgba(0, 0, 0, 0.04);
-  --rate-good: #4e8a4e;
-  --rate-good-soft: #edf5ed;
-  --rate-bad: #b3422f;
-  --scrollbar-thumb: rgba(122, 112, 101, 0.26);
 
   /* Windows keeps a scrollbar on screen whether or not it is in use and gives it
      real width; macOS overlays one only while scrolling. Left at the platform
@@ -103,15 +170,21 @@
 }
 
 :root[data-font-size="small"] {
-  font-size: 15px;
+  font-size: var(--font-size-body);
 }
 
 :root[data-font-size="large"] {
-  font-size: 18px;
+  font-size: var(--font-size-title-sm);
 }
 
 * {
   box-sizing: border-box;
+}
+
+/* The browser draws these at 700, which is off the weight scale. :where()
+   keeps this at zero specificity so any component rule still wins. */
+:where(h1, h2, h3, h4, h5, h6, strong, b, th) {
+  font-weight: var(--font-weight-semibold);
 }
 
 body {
@@ -136,177 +209,46 @@ button {
 }
 
 /* --------------------------------------------------------------- dark theme
-   Not an inversion. The identity is warm, and the app already owned its dark:
-   the sidebar's graphite. That colour becomes the content plane here, and the
-   sidebar drops below it so the chrome still recedes and the plane still reads
-   as the stage.
-
-   One rule governs everything else: --surface stays LIGHTER than --bg in both
-   themes. Cards catch more light than the plane they sit on, so swapping the
-   two would turn every card into a dent. Shadows barely register on dark, so
-   that lightness step is what elevation is made of here. */
+   Same names, dark values. Planes get lighter as they rise (--bg, --surface,
+   --surface-popover), since shadows barely register on a dark plane and that
+   lightness step is what elevation is made of here. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #242322;
-  --conversation-bg: #151515;
-  --bg-soft: #2b2927;
-  --surface: #32302e;
-  --surface-muted: #2e2c2a;
-  --surface-subtle: #2a2827;
-  --conversation-muted-fill: #302f2e;
-  --mermaid-canvas: #181818;
-  --mermaid-frame: #252525;
-  --mermaid-stroke: #a1a1a1;
-  --table-header-fill: #2d2c2b;
-  --inline-code-text: #f3f3f3;
-  --row-hover: #3b3835;
-  --border: #47423e;
-  --border-strong: #5c554e;
-  --text: #ede7df;
-  --text-strong: #fbf7f0;
-  --text-soft: #cbc0b4;
-  --muted: #aaa095;
-  --muted-light: #8e857c;
-  --accent: #cf8664;
-  /* "strong" means more emphasis, which on a dark plane means lighter. */
-  --accent-strong: #efad8a;
-  --accent-soft: #3a2e29;
-  --accent-muted: #5a4338;
-  --active-dot: #dfa68a;
-  --success: #b3a797;
-  --success-soft: #2d2f29;
-  --success-border: #4b463e;
-  --warning: #dfb268;
-  --warning-soft: #302a21;
-  --warning-border: #554831;
-  --warning-border-strong: #c79a49;
-  --warning-strong-soft: #433724;
-  --tool: #cfad7c;
-  --tool-soft: #2d2923;
-  --tool-muted: #322d25;
-  --tool-border: #4d4435;
-  --tool-border-strong: #655943;
-  --message-border: #47423e;
-  --message-border-user: #7fb0d0;
-  --message-border-assistant: #d59478;
-  --message-border-tool: #d9b56f;
-  --message-border-system: #91877d;
-  --message-user-soft: #283640;
-  --message-user-text: #9bcbe8;
-  --message-assistant-soft: #382b26;
-  --message-assistant-text: #ecaa8c;
-  --message-tool-soft: #332c22;
-  --message-tool-text: #e1bd84;
-  --message-system-soft: #2e2b28;
-  --message-system-text: #b8aea4;
-  --danger: #ed9a83;
-  --danger-soft: #392823;
-  --danger-border: #68483d;
-  --info: #b3a797;
-  --info-soft: #2d2a27;
-  --focus-ring: rgba(239, 173, 138, 0.3);
-  --scrim: rgba(0, 0, 0, 0.56);
+  --bg: #151515;
+  --surface: #1a1a19;
+  --surface-popover: #232322;
+  --surface-chrome: #1a1a19;
+  --fill: rgb(255 255 255 / 5%);
+  --fill-strong: rgb(255 255 255 / 10%);
+  --fill-selected: rgb(255 255 255 / 15%);
+  --field: var(--fill);
+  --control-thumb: var(--fill-strong);
+  --border: rgb(255 255 255 / 10%);
+  --border-strong: rgb(255 255 255 / 20%);
+  --text: #f5f4ed;
+  --text-soft: #a6a6a6;
+  --text-muted: #9c9a92;
+  --text-disabled: rgb(255 255 255 / 40%);
+  --text-on-accent: #0b0b0b;
+  --accent: #6da7ec;
+  --accent-hover: #92bff2;
+  --accent-soft: rgb(109 167 236 / 14%);
+  --success: #8dca8d;
+  --success-soft: #253429;
+  --success-border: #3e5844;
+  --warning: #dec77f;
+  --warning-soft: #363022;
+  --warning-border: #685632;
+  --danger: #f28e85;
+  --danger-soft: #3d2827;
+  --danger-border: #693b38;
+  --scrim: rgb(0 0 0 / 50%);
   /* Restrained on purpose: a black shadow reads far more strongly against a
-     dark plane than against a light one, so matching the light theme's alpha
-     would smear a halo around every raised element. Elevation here comes from
-     the --bg / --surface step, and the shadow only softens its edge. */
-  --shadow-soft: rgba(0, 0, 0, 0.2);
-  --shadow-medium: rgba(0, 0, 0, 0.28);
-  --shadow-strong: rgba(0, 0, 0, 0.42);
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.24), 0 6px 20px rgba(0, 0, 0, 0.16);
-  --rate-good: #8dca8d;
-  --rate-good-soft: #29332b;
-  --rate-bad: #ed9a83;
-  --scrollbar-thumb: rgba(255, 255, 255, 0.22);
-}
-
-/* Decision A: the sidebar sits below the content plane rather than above it, so
-   the "chrome recedes, content is the stage" relationship survives the switch. */
-:root[data-theme="dark"] .app-shell,
-:root[data-theme="dark"] .desktop-platform-win32 {
-  --sidebar-bg: #1c1b1a;
-  --sidebar-border: rgba(255, 255, 255, 0.065);
-  --sidebar-ink: #eee8df;
-  --sidebar-ink-soft: #aaa095;
-  --sidebar-accent: #e3aa8d;
-  --sidebar-hover: rgba(255, 255, 255, 0.055);
-  --sidebar-active: rgba(255, 255, 255, 0.09);
-  --sidebar-action-bg: color-mix(in srgb, var(--sidebar-bg) 94%, white 6%);
-  --sidebar-shadow: rgba(0, 0, 0, 0.34);
-  border-right-color: #312e2b;
-}
-
-/* Keep each brand's dark surface subdued, with neutral text and brighter
-   accents for legibility. Kimi has a complete dark palette of its own. */
-:root[data-theme="dark"] .model-card:not([data-provider="kimi_coding"]) {
-  --model-soft: color-mix(in srgb, var(--model-hue) 10%, var(--model-dark-surface, var(--surface)));
-  --model-ring: color-mix(in srgb, var(--model-hue-strong) 42%, var(--model-dark-surface, var(--surface)));
-  --model-card-bg: var(--model-dark-surface, var(--surface));
-  --model-card-active-bg: var(--model-card-bg);
-  --model-card-text: #f1f2f4;
-  --model-card-muted: #a9adb5;
-  --model-card-soft-text: #c7cbd2;
-  --model-panel-bg: color-mix(in srgb, var(--model-dark-surface, var(--surface)) 82%, #000);
-  --model-panel-border: color-mix(in srgb, var(--model-hue-strong) 16%, var(--model-dark-surface, var(--surface)));
-  --model-input-bg: color-mix(in srgb, var(--model-dark-surface, var(--surface)) 65%, #000);
-  --model-input-disabled-bg: var(--model-panel-bg);
-  --model-input-text: var(--model-card-text);
-  border-color: var(--model-panel-border);
-  box-shadow: var(--shadow-card);
-}
-
-:root[data-theme="dark"] .model-card:not([data-provider="kimi_coding"]):hover {
-  border-color: var(--model-ring);
-}
-
-:root[data-theme="dark"] .model-card:not([data-provider="kimi_coding"]).item-active {
-  border-color: var(--model-ring);
-  box-shadow: 0 0 0 1px var(--model-ring), var(--shadow-card);
-}
-
-:root[data-theme="dark"] .model-card:not([data-provider="kimi_coding"])::after {
-  background: none;
-}
-
-:root[data-theme="dark"] .model-card:not([data-provider="kimi_coding"]) .model-brand-watermark {
-  opacity: 0.04;
-}
-
-:root[data-theme="dark"] .model-deepseek-waves {
-  opacity: 0.22;
-}
-
-:root[data-theme="dark"] .model-card[data-provider="deepseek"] {
-  --model-dark-surface: #242936;
-  --model-hue-strong: #9db4f5;
-}
-
-:root[data-theme="dark"] .model-card[data-provider="openrouter"] {
-  --model-dark-surface: #272a23;
-  --model-hue: #c8ff00;
-  --model-hue-strong: #c8df87;
-  --model-badge-bg: #c8ff00;
-  --model-badge-color: #171b0e;
-  --model-badge-border: #c8ff00;
-  --model-focus-ring: rgba(200, 255, 0, 0.2);
-}
-
-:root[data-theme="dark"] .model-card[data-provider="zhipuai"],
-:root[data-theme="dark"] .model-card[data-provider="zhipuai_coding_plan"] {
-  --model-dark-surface: #232e33;
-  --model-hue-strong: #8aa9f5;
-}
-
-:root[data-theme="dark"] .skills-catalog {
-  --catalog-hue: #a892c4;
-  --catalog-hue-strong: #c3b0da;
-  --catalog-soft: #272130;
-  --catalog-ring: #423851;
-}
-
-:root[data-theme="dark"] .tools-catalog {
-  --catalog-hue: #cf9a5f;
-  --catalog-hue-strong: #e2b783;
-  --catalog-soft: #2a2219;
-  --catalog-ring: #4a3b28;
+     dark plane than against a light one. */
+  --shadow-soft: rgb(0 0 0 / 20%);
+  --shadow-medium: rgb(0 0 0 / 28%);
+  --shadow-strong: rgb(0 0 0 / 42%);
+  --chart-blue: #3987e5;
+  --chart-grid: #2c2c2a;
+  --chart-baseline: #383835;
 }

@@ -1,11 +1,11 @@
 /* ---------------------------------------- Codex-style conversation workspace */
 
-/* Warm paper, not white: the cards (tool steps, tables, user bubbles) are the
+/* The page plane, not white: the cards (tool steps, tables, user bubbles) are the
    --surface plane, so they have to sit on something a shade below them or the
    whole transcript flattens into one sheet. */
 .sessions-focus .content-panel-fill {
   padding: 0;
-  background: var(--conversation-bg);
+  background: var(--bg);
 }
 
 .runtime-status-host {
@@ -14,13 +14,13 @@
 
 .sessions-focus .dashboard-query-notice {
   position: absolute;
-  z-index: 10;
+  z-index: calc(var(--layer-raised) + 2);
   top: 68px;
   left: 50%;
   width: min(620px, calc(100% - 32px));
   margin: 0;
   transform: translateX(-50%);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-sm);
 }
 
 .sessions-conversation-shell {
@@ -40,23 +40,23 @@
   display: flex;
   min-height: 0;
   flex: 1;
-  margin-top: 4px;
+  margin-top: var(--space-4);
   overflow: hidden;
 }
 
 .sidebar-session-section .session-index-panel {
-  gap: 7px;
+  gap: var(--space-8);
 }
 
 .sidebar-session-section .session-new-button {
   justify-content: flex-start;
-  min-height: 34px;
-  padding: 6px 8px;
+  min-height: var(--control-lg);
+  padding: var(--space-6) var(--space-8);
   border: 0;
   background: transparent;
   color: var(--sidebar-ink);
-  font-size: 0.8375rem;
-  font-weight: 450;
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-regular);
 }
 
 .sidebar-session-section .session-new-button:hover,
@@ -66,7 +66,7 @@
 }
 
 .sidebar-session-section .search-box {
-  min-height: 36px;
+  min-height: var(--control-md);
   border-color: var(--sidebar-border);
   background: var(--sidebar-hover);
   color: var(--sidebar-ink-soft);
@@ -87,12 +87,12 @@
 
 .session-search-close {
   display: grid;
-  width: 26px;
-  height: 26px;
+  width: var(--control-xs);
+  height: var(--control-xs);
   place-items: center;
   flex: 0 0 auto;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: currentColor;
   cursor: pointer;
@@ -100,20 +100,20 @@
 
 .session-search-close:hover,
 .session-search-close:focus-visible {
-  background: var(--sidebar-hover, var(--row-hover));
+  background: var(--sidebar-hover, var(--fill));
 }
 
 .session-index-heading {
-  padding: 5px 8px 2px;
-  color: color-mix(in srgb, var(--sidebar-ink-soft, var(--muted)) 68%, transparent);
-  font-size: 0.6875rem;
-  font-weight: 500;
+  padding: var(--space-4) var(--space-8) var(--space-2);
+  color: color-mix(in srgb, var(--sidebar-ink-soft, var(--text-soft)) 68%, transparent);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
   letter-spacing: 0.02em;
 }
 
 .sidebar-session-section .session-index-list {
   gap: 1px;
-  margin-right: -6px;
+  margin-right: calc(var(--space-6) * -1);
   overflow-x: hidden;
   overflow-y: scroll;
   padding: 0;
@@ -127,12 +127,12 @@
 }
 
 .sidebar-session-section .session-index-list::-webkit-scrollbar-track {
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: transparent;
 }
 
 .sidebar-session-section .session-index-list::-webkit-scrollbar-thumb {
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--scrollbar-thumb);
 }
 
@@ -144,7 +144,7 @@
 
 .sidebar-session-section .session-index-open {
   width: 100%;
-  padding: 5.5px 0 5.5px 8px;
+  padding: var(--space-6) 0 var(--space-6) var(--space-8);
 }
 
 .sidebar-session-section .session-index-actions {
@@ -188,8 +188,8 @@
   overflow: hidden;
   min-width: 0;
   color: inherit;
-  font-size: 0.8375rem;
-  font-weight: 400;
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-regular);
   text-overflow: clip;
   white-space: nowrap;
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 12px), transparent 100%);
@@ -215,32 +215,32 @@
 }
 
 .sidebar-session-section + .sidebar-status-card {
-  margin-top: 12px;
+  margin-top: var(--space-12);
 }
 
 .session-actions-menu {
   position: fixed;
-  z-index: 180;
+  z-index: var(--layer-overlay);
   display: grid;
-  gap: 1.6px;
-  padding: 4.8px;
+  gap: var(--space-2);
+  padding: var(--space-4);
   border: 1px solid var(--border);
-  border-radius: 9.6px;
+  border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 18px 42px var(--shadow-strong);
-  font-size: 0.79rem;
+  box-shadow: var(--shadow-md);
+  font-size: var(--font-size-small);
 }
 
 .session-actions-menu button {
   display: grid;
-  min-height: 27px;
+  min-height: var(--control-sm);
   grid-template-columns: 14.4px minmax(0, 1fr);
   align-items: center;
-  gap: 6.4px;
-  padding: 4.8px 7.2px;
+  gap: var(--space-6);
+  padding: var(--space-4) var(--space-8);
   border: 0;
-  border-radius: 6.4px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -249,7 +249,7 @@
 
 .session-actions-menu button:hover,
 .session-actions-menu button:focus-visible {
-  background: var(--row-hover);
+  background: var(--fill);
   outline: none;
 }
 
@@ -263,10 +263,10 @@
 }
 
 .session-actions-error {
-  margin: 3.1px 6.4px 2.4px;
-  color: var(--muted);
-  font-size: 0.54rem;
-  line-height: 1.4;
+  margin: var(--space-4) var(--space-6) var(--space-2);
+  color: var(--text-soft);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-ui);
 }
 
 .session-actions-error {
@@ -275,39 +275,39 @@
 
 .session-delete-backdrop {
   position: fixed;
-  z-index: 190;
+  z-index: calc(var(--layer-dialog) + 5);
   display: grid;
   inset: 0;
   place-items: center;
-  padding: 24px;
+  padding: var(--space-24);
   background: var(--scrim);
 }
 
 .session-delete-dialog {
   width: min(430px, 100%);
-  padding: 22px;
+  padding: var(--space-20);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-xl);
   background: var(--surface);
-  box-shadow: 0 30px 80px var(--shadow-strong);
+  box-shadow: var(--shadow-lg);
 }
 
 .session-delete-dialog h2 {
   margin: 0;
-  color: var(--text-strong);
-  font-size: 1.0625rem;
+  color: var(--text);
+  font-size: var(--font-size-title-sm);
 }
 
 .session-delete-dialog p {
-  margin: 9px 0 0;
+  margin: var(--space-8) 0 0;
   color: var(--text-soft);
-  font-size: 0.8125rem;
-  line-height: 1.55;
+  font-size: var(--font-size-ui);
+  line-height: var(--line-height-ui);
 }
 
 .session-delete-dialog .session-delete-note {
-  color: var(--muted);
-  font-size: 0.75rem;
+  color: var(--text-soft);
+  font-size: var(--font-size-small);
 }
 
 .session-delete-dialog .session-delete-error {
@@ -317,27 +317,27 @@
 .session-delete-dialog footer {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 18px;
+  gap: var(--space-8);
+  margin-top: var(--space-16);
 }
 
 .session-delete-dialog footer button {
   display: inline-flex;
-  min-height: 36px;
+  min-height: var(--control-md);
   align-items: center;
-  gap: 7px;
-  padding: 0 14px;
+  gap: var(--space-8);
+  padding: 0 var(--space-12);
   border: 1px solid var(--border-strong);
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: var(--surface);
   cursor: pointer;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .session-delete-dialog footer button.danger {
   border-color: var(--danger);
   background: var(--danger);
-  color: white;
+  color: var(--text-on-danger);
 }
 
 .session-delete-dialog footer button:disabled {

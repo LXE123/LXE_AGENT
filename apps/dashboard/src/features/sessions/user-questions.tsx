@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, Check, ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { PendingUserQuestion, UserQuestionAnswer } from "@lxe/desktop-protocol";
+import { ICON } from "../../shared/icon-size";
 import { useUserQuestionActions } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
 import { hasQuestionAnswer, nextUnansweredQuestion, questionAnswers, questionDraftComplete, restoreQuestionDrafts, type UserQuestionDraft } from "./user-question-drafts";
@@ -169,11 +170,11 @@ export function UserQuestionCard({ request, onAnswered, onBusy }: {
       <span className="user-question-progress" aria-label={t.pagination} aria-live="polite" aria-atomic="true">{page + 1} / {request.questions.length}</span>
       <h3 ref={heading} id={titleId} tabIndex={-1}>{question.question}</h3>
       <nav className="user-question-pagination" aria-label={t.pagination}>
-        <button type="button" aria-label={t.previous} title={t.previous} disabled={disabled || page === 0} onClick={() => setPage(page - 1)}><ChevronLeft size={17} /></button>
-        <button type="button" aria-label={t.next} title={t.next} disabled={disabled || page === request.questions.length - 1} onClick={() => setPage(page + 1)}><ChevronRight size={17} /></button>
+        <button type="button" aria-label={t.previous} title={t.previous} disabled={disabled || page === 0} onClick={() => setPage(page - 1)}><ChevronLeft size={ICON.md} /></button>
+        <button type="button" aria-label={t.next} title={t.next} disabled={disabled || page === request.questions.length - 1} onClick={() => setPage(page + 1)}><ChevronRight size={ICON.md} /></button>
       </nav>
       <button className="user-question-stop" type="button" onClick={() => void stop()} disabled={stopping || submitted}
-        aria-label={stopping ? t.stopping : t.stop} title={stopping ? t.stopping : t.stop}><X size={18} /></button>
+        aria-label={stopping ? t.stopping : t.stop} title={stopping ? t.stopping : t.stop}><X size={ICON.md} /></button>
     </header>
     <div className="user-question-fields" ref={fields}>
       {error ? <div className="user-question-error" role="alert">{error}</div> : null}
@@ -194,7 +195,7 @@ export function UserQuestionCard({ request, onAnswered, onBusy }: {
                 }
               }} />
             <span className="user-question-option-copy"><strong>{option.label}</strong>{option.description ? <small>{option.description}</small> : null}</span>
-            <span className="user-question-number" aria-hidden="true">{selected ? <Check size={13} /> : index + 1}</span>
+            <span className="user-question-number" aria-hidden="true">{selected ? <Check size={ICON.xs} /> : index + 1}</span>
           </label>;
         })}
         <label className="user-question-custom" htmlFor={customId}>
@@ -213,7 +214,7 @@ export function UserQuestionCard({ request, onAnswered, onBusy }: {
         <button className="user-question-skip" type="button" disabled={disabled} onClick={skip} aria-label={t.skipQuestion} title={t.skipQuestion}>{t.skip}</button>
         <button className="user-question-continue" type="submit" disabled={disabled || (!pageHasAnswer && !pageComplete)}>
           {submitting ? t.submitting : submitted ? t.received : submissionFailed ? t.retry : otherQuestionsComplete ? t.done : t.next}
-          {!otherQuestionsComplete && !submissionFailed ? <ArrowRight size={16} aria-hidden="true" /> : null}
+          {!otherQuestionsComplete && !submissionFailed ? <ArrowRight size={ICON.md} aria-hidden="true" /> : null}
         </button>
       </div>
     </footer>

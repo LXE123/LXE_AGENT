@@ -1,5 +1,6 @@
 import { ChevronDown, Monitor, RotateCcw } from "lucide-react";
 import type { DesktopCloudState } from "@lxe/desktop-protocol";
+import { ICON } from "../shared/icon-size";
 import { useUiText } from "../shared/i18n";
 import { skillTypeLabel } from "../shared/format";
 
@@ -25,7 +26,7 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
 
   return <section className={`desktop-cloud-permission desktop-device-context ${cloud.permission_status}`} aria-label={t.contextTitle}>
     <header className="device-permission-header">
-      <span className="device-permission-icon"><Monitor size={20} aria-hidden /></span>
+      <span className="device-permission-icon"><Monitor size={ICON.lg} aria-hidden /></span>
       <div className="device-permission-identity">
         {pending ? <span className="device-permission-eyebrow">{t.previousDevice}</span> : null}
         <div className="device-permission-title">
@@ -33,7 +34,7 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
           <span className={`device-permission-status ${cloud.permission_status}`}>{t.status[cloud.permission_status]}</span>
         </div>
       </div>
-      <button disabled={busy} onClick={onRefresh} type="button" className="device-permission-refresh"><RotateCcw size={14} aria-hidden />{t.refresh}</button>
+      <button disabled={busy} onClick={onRefresh} type="button" className="device-permission-refresh"><RotateCcw size={ICON.sm} aria-hidden />{t.refresh}</button>
     </header>
 
     {note ? <p className="device-permission-note" role={cloud.permission_status === "denied" ? "alert" : "status"}>{note}</p> : null}
@@ -52,7 +53,7 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
     <p className="device-permission-checked">{t.checked} · {cloud.permission_verified_at ? new Date(cloud.permission_verified_at * 1000).toLocaleString(t.labelLocale) : t.unknown}</p>
 
     <details className="device-permission-details">
-      <summary><ChevronDown size={15} aria-hidden />{t.details}</summary>
+      <summary><ChevronDown size={ICON.xs} aria-hidden />{t.details}</summary>
       <dl>
         <div><dt>{t.features}</dt><dd>{grantList("features", cloud.desktop_features, t.allFeatures)}</dd></div>
         <div><dt>{t.services}</dt><dd>{grantList("services", context?.server_capabilities, t.allServices)}</dd></div>
@@ -61,7 +62,7 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
       <p className="device-permission-versions">{t.assignmentVersion} · {known ? cloud.permission_version : "—"}<span aria-hidden> / </span>{t.profileRevision} · {known ? cloud.profile_revision : "—"}</p>
     </details>
     {cloud.permission_error ? <details className="device-permission-error">
-      <summary><ChevronDown size={15} aria-hidden />{t.errorDetails}</summary>
+      <summary><ChevronDown size={ICON.xs} aria-hidden />{t.errorDetails}</summary>
       <pre>{cloud.permission_error}</pre>
     </details> : null}
   </section>;

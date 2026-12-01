@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {Download,AlertCircle,RefreshCw,Check} from "lucide-react";
 import type {DesktopUpdateState} from "@lxe/desktop-protocol";
+import { ICON } from "../shared/icon-size";
 import {useDialogFocus} from "../shared/ui/use-dialog-focus";
 import {useUiText} from "../shared/i18n";
 
@@ -70,7 +71,7 @@ export function UpdateControl({manual=false,checkRequest=0}:{manual?:boolean;che
     {working?<svg aria-hidden="true" viewBox="0 0 32 32" className={"lxe-update-ring"+(percent===undefined?" is-spinning":"")}>
      <circle cx="16" cy="16" r="13" className="ring-track"/>
      <circle cx="16" cy="16" r="13" className="ring-progress" pathLength="100" strokeDasharray="100" strokeDashoffset={percent===undefined?72:100-percent}/>
-    </svg>:state.phase==="error"?<AlertCircle size={14}/>:noUpdate?<Check size={14}/>:<RefreshCw size={14}/>}
+    </svg>:state.phase==="error"?<AlertCircle size={ICON.sm}/>:noUpdate?<Check size={ICON.sm}/>:<RefreshCw size={ICON.sm}/>}
     <span>{manualLabel}</span>
    </button>
   </span>:!["idle","paused"].includes(state.phase)?
@@ -82,7 +83,7 @@ export function UpdateControl({manual=false,checkRequest=0}:{manual?:boolean;che
       <circle cx="16" cy="16" r="13" className="ring-progress" pathLength="100" strokeDasharray="100"
        strokeDashoffset={percent===undefined?72:100-percent}/>
      </svg>:null}
-     {state.phase==="error"?<AlertCircle size={16}/>:<Download size={16}/>}
+     {state.phase==="error"?<AlertCircle size={ICON.md}/>:<Download size={ICON.md}/>}
      {ready?<span className="lxe-update-label">{t.update}</span>:null}
     </button>
    </span>:null}

@@ -2,6 +2,7 @@
 // Source and license: THIRD_PARTY_NOTICES.md, public/legal/composer/DeepSeek-MIT.txt.
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight, File as FileIcon, Folder } from "lucide-react";
+import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 
 export type ComposerCandidate = { name: string; description?: string; path?: string; kind: "file" | "directory" | "skill" };
@@ -42,7 +43,7 @@ export function ComposerCandidateMenu(props: {
   return <div className="composer-candidates" ref={shell} style={{ maxHeight }} data-overflow-below={overflowBelow || undefined} onMouseDown={e => e.preventDefault()}>
     {hasCrumbs ? <nav className="composer-crumbs" aria-label={t.navigation}>
       {["", ...parts].map((name, i) => <Fragment key={i}>
-        {i > 0 ? <ChevronRight size={12} aria-hidden /> : null}
+        {i > 0 ? <ChevronRight size={ICON.xs} aria-hidden /> : null}
         <button type="button" disabled={i === parts.length} aria-current={i === parts.length ? "location" : undefined} title={name || t.workspace}
           onMouseDown={e => { if (e.button !== 0) return; e.preventDefault(); props.onChoose({ kind: "directory", name, path: parts.slice(0, i).join("/") }, true); }}>{name || t.workspace}</button>
       </Fragment>)}
@@ -58,12 +59,12 @@ export function ComposerCandidateMenu(props: {
         return <div id={"composer-candidate-" + i} key={item.path ?? item.name} role="option" aria-selected={i === props.selected} className="composer-candidate"
           onMouseMove={() => { if (i !== props.selected) props.onSelect(i); }}
           onMouseDown={e => { if (e.button !== 0) return; e.preventDefault(); if (!props.busy) props.onChoose(item); }}>
-          {item.kind !== "skill" ? <Icon size={14} aria-hidden /> : null}
+          {item.kind !== "skill" ? <Icon size={ICON.sm} aria-hidden /> : null}
           <span className="composer-candidate-name" title={name}>{name}</span>
           {description ? <span className="composer-candidate-description" title={description}>{description}</span> : null}
           {item.kind === "directory" ? <span className="composer-candidate-trailing">
             <span className="composer-drill-hint" aria-hidden>{t.browse}</span><kbd aria-hidden>Tab</kbd>
-            <button type="button" tabIndex={-1} aria-label={t.enter(item.name)} onMouseDown={e => { e.stopPropagation(); if (e.button !== 0) return; e.preventDefault(); if (!props.busy) props.onChoose(item, true); }}><ChevronRight size={12} /></button>
+            <button type="button" tabIndex={-1} aria-label={t.enter(item.name)} onMouseDown={e => { e.stopPropagation(); if (e.button !== 0) return; e.preventDefault(); if (!props.busy) props.onChoose(item, true); }}><ChevronRight size={ICON.xs} /></button>
           </span> : null}
         </div>;
       })}

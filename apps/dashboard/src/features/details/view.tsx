@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { X } from "lucide-react";
+import { ICON } from "../../shared/icon-size";
 import { queryError, useSkillContentQuery, useSkillReferenceQuery } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
 import type { SkillPayload } from "../../api/payloads";
@@ -94,7 +95,7 @@ function ToolDetail({ target, onClose, themeClassName = "" }: {
             ) : null}
           </div>
           <button className="icon-button" type="button" onClick={onClose} aria-label={t.detailModal.close}>
-            <X size={18} />
+            <X size={ICON.md} />
           </button>
         </div>
         <div className="modal-content"><div className="schema-block">

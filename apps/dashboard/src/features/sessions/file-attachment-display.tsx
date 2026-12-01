@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { File } from "lucide-react";
+import { ICON } from "../../shared/icon-size";
 import csvIcon from "../../assets/file-types/csv.png";
 import htmlIcon from "../../assets/file-types/html.png";
 import xlsIcon from "../../assets/file-types/xls.png";
@@ -21,7 +22,7 @@ export function attachmentSuffix(name: string): string {
 export function FileAttachmentIcon({ name }: { name: string }) {
   const icon = FILE_TYPE_ICONS[attachmentSuffix(name)];
   return <span className="input-attachment-file-icon" aria-hidden="true">
-    {icon ? <img src={icon} alt="" draggable={false} /> : <File size={28} />}
+    {icon ? <img src={icon} alt="" draggable={false} /> : <File size={ICON.lg} />}
   </span>;
 }
 

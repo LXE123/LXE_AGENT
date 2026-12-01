@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Check, X } from "lucide-react";
+import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 import type { ComposerQuoteAction } from "./composer-quotes";
 
@@ -126,8 +127,8 @@ export function SelectionQuote({ root, quoteRef }: {
           onChange={event => { setComment(event.target.value); setError(""); }}
           onCompositionStart={() => { composing.current = true; }}
           onCompositionEnd={() => { composing.current = false; compositionEndedAt.current = Date.now(); }} />
-        {comment && <button className="quote-icon" type="button" title={t.workspaces.cancel} aria-label={t.workspaces.cancel} onClick={dismiss}><X size={14} /></button>}
-        <button className="quote-confirm" type="button" title={labels.stageQuote} aria-label={labels.stageQuote} onClick={confirm}><Check size={16} /></button>
+        {comment && <button className="quote-icon" type="button" title={t.workspaces.cancel} aria-label={t.workspaces.cancel} onClick={dismiss}><X size={ICON.sm} /></button>}
+        <button className="quote-confirm" type="button" title={labels.stageQuote} aria-label={labels.stageQuote} onClick={confirm}><Check size={ICON.md} /></button>
       </div>
       {error && <div role="alert">{error}</div>}
     </div> : <button className="quote-trigger" type="button" onMouseDown={e => e.preventDefault()} onClick={() => {

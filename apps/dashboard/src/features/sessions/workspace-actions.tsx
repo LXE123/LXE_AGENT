@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Pencil, Trash2 } from "lucide-react";
+import { ICON } from "../../shared/icon-size";
 import { queryError } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
 import { useDialogFocus } from "../../shared/ui/use-dialog-focus";
@@ -44,8 +45,8 @@ export function WorkspaceActionsMenu({ anchor, onClose, onRename, onDelete }: {
       }
       if (event.key === "Tab") onClose(false);
     }}>
-    <button role="menuitem" type="button" onClick={onRename}><Pencil size={13} /><span>{t.workspaces.rename}</span></button>
-    <button className="danger" role="menuitem" type="button" onClick={onDelete}><Trash2 size={13} /><span>{t.workspaces.delete}</span></button>
+    <button role="menuitem" type="button" onClick={onRename}><Pencil size={ICON.sm} /><span>{t.workspaces.rename}</span></button>
+    <button className="danger" role="menuitem" type="button" onClick={onDelete}><Trash2 size={ICON.sm} /><span>{t.workspaces.delete}</span></button>
   </div>, document.body);
 }
 

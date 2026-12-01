@@ -2,6 +2,7 @@ import { Component, lazy, Suspense, type ReactNode, useEffect, useLayoutEffect, 
 import ReactMarkdown from "react-markdown";
 import { AlertTriangle, RefreshCw, WrapText } from "lucide-react";
 import type { PreparedPreview, SessionFileRef, FileMetadata, FileFailure } from "@lxe/desktop-protocol";
+import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 import { markdownComponents, markdownRemarkPlugins, markdownRehypePlugins } from "../../shared/ui/markdown";
 import { CodeBlock, languageForPath } from "../../shared/ui/code-block";
@@ -202,9 +203,9 @@ export function DocumentViewer({ file, name, state, resolved }: { file: SessionF
   return <section className="file-document">
     <header className="file-document-toolbar"><span className="file-display-path" title={path}><span>{path.slice(0, split + 1)}</span>{path.slice(split + 1)}</span>
       {modes.length > 1 ? <select aria-label={t.view} value={mode} onChange={e => { const value = e.target.value as ViewMode; state.mode = value; setMode(value); }}>{modes.map(value => <option key={value} value={value}>{labels[value]}</option>)}</select> : null}
-      {textMode && mode !== "rendered" ? <button title={t.wrap} aria-label={t.wrap} aria-pressed={wrap} onClick={() => { state.wrap = !wrap; setWrap(!wrap); }}><WrapText size={15} /></button> : null}
-      {preview?.missingFonts.length ? <button title={t.fonts} aria-label={t.fonts} aria-expanded={fonts} onClick={() => setFonts(!fonts)}><AlertTriangle size={15} /></button> : null}
-      <button type="button" data-preview-refresh title={t.refresh} aria-label={t.refresh} onClick={refresh}><RefreshCw size={15} /></button><OpenFileButton file={file} />
+      {textMode && mode !== "rendered" ? <button title={t.wrap} aria-label={t.wrap} aria-pressed={wrap} onClick={() => { state.wrap = !wrap; setWrap(!wrap); }}><WrapText size={ICON.md} /></button> : null}
+      {preview?.missingFonts.length ? <button title={t.fonts} aria-label={t.fonts} aria-expanded={fonts} onClick={() => setFonts(!fonts)}><AlertTriangle size={ICON.md} /></button> : null}
+      <button type="button" data-preview-refresh title={t.refresh} aria-label={t.refresh} onClick={refresh}><RefreshCw size={ICON.md} /></button><OpenFileButton file={file} />
     </header>
     {fonts && preview?.missingFonts.length ? <div className="file-preview-note" role="status">{t.fonts}{preview.missingFonts.join(", ")}</div> : null}
     {preview?.metadata.source === "history" ? <div className="file-preview-note">{t.history} <FileAvailabilityBadge file={file} history /></div> : null}
