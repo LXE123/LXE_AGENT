@@ -42,9 +42,14 @@ app.whenReady().then(async () => {
   async function point(selector) {
     return js(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw Error('Missing ' + ${JSON.stringify(selector)}); el.scrollIntoView({block:'nearest'}); const r = el.getBoundingClientRect(); return {x:Math.round(r.x+r.width/2), y:Math.round(r.y+r.height/2)}; })()`);
   }
+  // Layout can still be settling after a save or page change, so re-aim at the element's current center until :hover holds.
   async function hover(selector) {
-    win.webContents.sendInputEvent({ type: "mouseMove", ...await point(selector) }); await delay(65);
-    assert.equal(await js(`document.querySelector(${JSON.stringify(selector)}).matches(':hover')`), true);
+    const hovered = `document.querySelector(${JSON.stringify(selector)})?.matches(':hover')`;
+    for (let attempt = 0; attempt < 10; attempt++) {
+      win.webContents.sendInputEvent({ type: "mouseMove", ...await point(selector) });
+      for (let i = 0; i < 5; i++) { await delay(30); if (await js(hovered)) return; }
+    }
+    assert.fail(`Pointer never hovered ${selector}`);
   }
   async function click(selector) {
     await hover(selector); const p = await point(selector);
@@ -196,7 +201,7 @@ app.whenReady().then(async () => {
       passed.push(`${theme}: full-page empty view has one create action and no inactive list/filter`);
       await click(create); await wait("document.querySelector('dialog')?.open");
       await type(name, '第一个任务'); await type(prompt, '生成一份简报'); await chooseWorkspace(); await click(save);
-      await wait("document.querySelectorAll('.automation-row').length === 1");
+      await wait("!document.querySelector('dialog') && document.querySelectorAll('.automation-row').length === 1");
       assert.equal(await js("document.querySelector('.automation-detail h2').textContent"), '第一个任务');
       assert.equal(await js("!!document.querySelector('.automations-list input')"), true);
       await click("button[aria-label='删除任务']"); await click('.automation-danger');
