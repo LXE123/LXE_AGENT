@@ -1,0 +1,138 @@
+.connections-page {
+  display: grid;
+  width: 100%;
+  gap: 24px;
+}
+
+.connection-section {
+  display: grid;
+  gap: 12px;
+}
+
+.connection-section-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  min-width: 0;
+  gap: 16px;
+}
+
+.connection-section-heading h3 {
+  color: var(--text-strong);
+  font-size: 0.9375rem;
+  font-weight: 680;
+}
+
+.connection-section-heading p {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.connection-list {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.connection-row {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(220px, 1fr) auto auto;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.connection-row:last-child {
+  border-bottom: 0;
+}
+
+.connection-row-main {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.connection-row-icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 8px;
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.connection-row-copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.connection-row-copy strong,
+.connection-row-copy span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.connection-row-copy strong {
+  color: var(--text-strong);
+  font-size: 0.8125rem;
+}
+
+.connection-row-copy span,
+.connection-row-meta {
+  color: var(--muted);
+  font-size: 0.6875rem;
+}
+
+.connection-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.connection-row-meta span + span::before {
+  margin-right: 10px;
+  color: var(--border-strong);
+  content: "·";
+}
+
+.connection-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}
+
+.connection-state i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted-light);
+}
+
+.connection-state.on {
+  color: var(--rate-good);
+}
+
+.connection-state.on i {
+  background: var(--rate-good);
+}
+
+.connection-row-error {
+  grid-column: 1 / -1;
+  color: var(--danger);
+  font-size: 0.6875rem;
+  line-height: 1.45;
+}

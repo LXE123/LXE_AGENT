@@ -1,0 +1,319 @@
+.conversation-process-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.conversation-process-toggle > .live-progress-status {
+  width: auto;
+  padding: 0;
+}
+
+.process-thinking-paragraphs {
+  display: grid;
+  gap: 9px;
+}
+
+.input-attachment-preview {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+.input-attachment-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  text-align: left;
+}
+
+.input-attachment-info > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.input-attachment-suffix {
+  color: var(--muted);
+  font-size: 0.6875rem;
+  line-height: 1.3;
+}
+
+.input-attachment-draft {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  min-width: 0;
+  gap: 8px;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+.input-attachment-draft > .input-attachment-chip {
+  position: relative;
+  flex-shrink: 0;
+  height: 54px;
+  border-radius: 10px;
+}
+
+.input-attachment-image {
+  width: 54px;
+  overflow: hidden;
+}
+
+.input-attachment-file {
+  width: 224px;
+}
+
+.input-attachment-file .turn-file-chip {
+  width: 100%;
+  height: 100%;
+  gap: 8px;
+  padding: 6px 26px 6px 6px;
+}
+
+.input-attachment-file-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.input-attachment-file-icon > img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.input-attachment-file-icon > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.input-attachment-file .input-attachment-info,
+.sent-file-card .input-attachment-info {
+  flex: 1;
+  gap: 2px;
+  font-size: 0.8125rem;
+}
+
+.input-attachment-file .input-attachment-suffix,
+.sent-file-card .input-attachment-suffix {
+  font-size: 0.75rem;
+}
+
+.input-attachment-image .turn-file-chip {
+  cursor: zoom-in;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: inherit;
+}
+
+.input-attachment-image .input-attachment-preview {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.input-attachment-draft .input-attachment-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 4px #0003;
+}
+
+.input-attachment-draft .input-attachment-remove:hover {
+  background: var(--surface-subtle);
+}
+
+.input-attachment-draft .input-attachment-remove:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+/* Sent attachments sit above the text bubble, within the same message. */
+.conversation-feed .message-with-meta.role-user.has-sent-attachments {
+  width: 100%;
+  max-width: min(780px, 90%);
+  margin-top: 22px;
+  gap: 10px;
+}
+.conversation-feed .message-with-meta.role-user.has-sent-attachments > .message-card.role-user {
+  width: fit-content;
+  align-self: flex-end;
+  margin: 0;
+}
+.sent-attachments {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+.sent-image-list, .sent-file-list {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  padding-bottom: 4px;
+}
+.sent-image-item { flex: 0 0 96px; width: 96px; min-width: 0; }
+.sent-image-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--conversation-muted-fill);
+  color: var(--muted);
+  cursor: zoom-in;
+}
+.sent-image-tile > img { width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.sent-image-tile > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 8px; }
+.sent-image-tile:disabled { cursor: default; }
+.sent-file-with-actions {
+  display: flex;
+  position: relative;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  width: 224px;
+  min-height: 54px;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+}
+.sent-file-with-actions:has(> .sent-file-card:hover) { border-color: var(--border-strong); background: var(--surface-muted); }
+.sent-file-card {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  min-width: 0;
+  padding: 6px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+.sent-file-card:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sent-attachment-error { display: block; font-size: 0.75rem; overflow-wrap: anywhere; color: var(--muted); }
+.sent-image-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: var(--scrim);
+  backdrop-filter: blur(1.25px);
+  -webkit-app-region: no-drag;
+}
+.sent-image-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.image-preview-toolbar {
+  position: absolute;
+  inset: 8px 10px auto;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  pointer-events: none;
+}
+:root:has(.desktop-platform-darwin) .image-preview-toolbar {
+  inset-inline-start: 78px; /* Clear the native traffic lights. */
+}
+.image-preview-info,
+.image-preview-toolbar > button {
+  pointer-events: auto;
+  background: color-mix(in srgb, var(--cds-surface-popover) 94%, transparent);
+  border-radius: 999px;
+}
+.image-preview-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 32px;
+  padding-inline: 12px;
+}
+.image-preview-name {
+  display: flex;
+  min-width: 0;
+  font-size: .875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.image-preview-name > span { overflow: hidden; text-overflow: ellipsis; }
+.image-preview-name > span:nth-child(2) { flex-shrink: 0; max-width: 12ch; }
+.image-preview-source { flex: none; color: var(--muted); font-size: .75rem; }
+.image-preview-toolbar > button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  color: var(--muted);
+}
+.image-preview-toolbar > button:hover { background: var(--cds-surface-popover); color: var(--text); }
+.image-preview-toolbar > button:active { background: color-mix(in srgb, var(--cds-surface-popover) 85%, var(--text)); }
+.image-preview-toolbar > button:focus-visible { outline: 0; box-shadow: var(--cds-focus); }
+.image-preview-stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  padding: 52px 24px;
+}
+.image-preview-stage > img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+.image-preview-error {
+  align-self: center;
+  max-width: calc(100% - 32px);
+  margin: 0 0 16px;
+  padding: 8px 16px;
+  max-height: 30%;
+  border-radius: 8px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: .8125rem;
+}
