@@ -462,13 +462,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.home-empty {
-  padding: var(--space-20) 0;
-  text-align: center;
-  color: var(--text-muted);
-  font-size: var(--font-size-ui);
-}
-
 @container dashboard-main (max-width: 700px) {
   .home-columns {
     grid-template-columns: 1fr;

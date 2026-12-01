@@ -106,30 +106,6 @@
   content: "·";
 }
 
-.connection-state {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-6);
-  color: var(--text-soft);
-  font-size: var(--font-size-caption);
-  white-space: nowrap;
-}
-
-.connection-state i {
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-full);
-  background: var(--text-muted);
-}
-
-.connection-state.on {
-  color: var(--success);
-}
-
-.connection-state.on i {
-  background: var(--success);
-}
-
 .connection-row-error {
   grid-column: 1 / -1;
   color: var(--danger);

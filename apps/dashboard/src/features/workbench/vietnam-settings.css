@@ -6,10 +6,7 @@
   font-size: var(--font-size-body-sm);
   container-type: inline-size;
 }
-
-.vietnam-settings-view .workbench-tool-header { gap: var(--space-8); padding: 0 0 var(--space-6); }
 .vietnam-settings-view .workbench-back { margin-bottom: var(--space-6); font-size: var(--font-size-small); }
-.vietnam-settings-view .workbench-tool-header h2 { font-size: var(--font-size-title); line-height: var(--line-height-tight); }
 .vietnam-settings-view h3 { margin: 0; color: var(--text); font-size: var(--font-size-body-sm); font-weight: 600; }
 .vietnam-settings-view p { margin: 0; color: var(--text-soft); font-size: var(--font-size-ui); line-height: var(--line-height-read); }
 .vietnam-settings-view p.workbench-error {

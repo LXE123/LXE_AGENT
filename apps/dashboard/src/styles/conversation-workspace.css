@@ -120,14 +120,6 @@
   padding: var(--space-24) 0 var(--space-32);
 }
 
-.conversation-feed.is-empty {
-  margin-block: auto;
-}
-
-.conversation-feed.is-empty:has(.conversation-welcome) {
-  margin-block: 0;
-}
-
 /* The empty conversation shows what this agent has actually been doing, in the
    operator's own units: skill runs and their success, not model tokens. */
 /* Sized to its content rather than to the column it sits in: a panel wider
@@ -300,45 +292,6 @@
   color: var(--danger);
 }
 
-.conversation-history-sentinel {
-  display: flex;
-  min-height: 1px;
-  align-items: center;
-  justify-content: center;
-}
-
-.conversation-history-loading {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-4) var(--space-12);
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-  font-weight: 600;
-}
-
-.conversation-history-sentinel .message-page-error {
-  display: flex;
-  align-items: center;
-  gap: var(--space-10);
-}
-
-.conversation-feed .message-list {
-  display: flex;
-  min-width: 0;
-  max-width: 100%;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.response-group {
-  display: grid;
-  width: 100%;
-  min-width: 0;
-  gap: var(--space-4);
-  margin-top: var(--space-8);
-}
-
 .message-with-meta {
   display: flex;
   min-width: 0;
@@ -476,13 +429,6 @@
   outline-offset: 1px;
 }
 
-.turn-artifacts-with-meta {
-  display: grid;
-  width: 100%;
-  min-width: 0;
-  gap: var(--space-4);
-}
-
 @media (hover: none) {
   .message-meta.role-user,
   .message-meta.role-assistant {
@@ -497,43 +443,6 @@
   .message-meta.role-assistant {
     transition: none;
   }
-}
-
-.response-status {
-  display: flex;
-  width: min(100%, var(--assistant-content-width));
-  min-width: 0;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-4) 0;
-  color: var(--text-soft);
-  font: inherit;
-  font-size: var(--font-size-small);
-  font-weight: 600;
-  text-align: left;
-}
-
-.response-status > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.response-group.has-error .response-status,
-.live-response-group.state-error .live-progress-status {
-  color: var(--danger);
-}
-
-.response-timeline {
-  display: grid;
-  width: min(100%, var(--assistant-content-width));
-  min-width: 0;
-  gap: var(--space-6);
-  padding: var(--space-2) 0 var(--space-4);
-}
-
-.response-timeline-with-meta {
-  width: 100%;
 }
 
 .process-message-content {
@@ -584,18 +493,8 @@
   margin-top: 0;
 }
 
-.conversation-feed .message-card.role-assistant.assistant-chain-from-previous {
-  margin-top: var(--space-2);
-  padding-top: 0;
-}
-
 .conversation-feed .message-card.role-assistant::before,
 .conversation-feed .message-card.role-assistant::after {
-  display: none;
-}
-
-.conversation-feed .message-card.role-assistant .message-header,
-.conversation-feed .message-card.role-user .message-header {
   display: none;
 }
 
@@ -648,12 +547,6 @@
   line-height: var(--line-height-read);
 }
 
-.process-step {
-  gap: var(--space-4);
-  width: 100%;
-  margin: var(--space-4) 0 var(--space-8);
-}
-
 .conversation-feed .thinking-block {
   border-radius: var(--radius-md);
   background: transparent;
@@ -680,35 +573,6 @@
   width: 100%;
   border: 0;
   background: transparent;
-}
-
-.conversation-feed .tool-turn-group.has-error,
-.conversation-feed .tool-turn-group.embedded.has-error {
-  border: 0;
-  background: transparent;
-}
-
-.conversation-feed .tool-turn-summary,
-.conversation-feed .tool-turn-group.embedded .tool-turn-summary {
-  min-height: 27px;
-  gap: var(--space-6);
-  padding: var(--space-2);
-  border-radius: var(--radius-md);
-}
-
-.conversation-feed .tool-turn-title {
-  min-width: 0;
-  flex: 1 1 auto;
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-  font-weight: 500;
-}
-
-.conversation-feed .tool-turn-body,
-.conversation-feed .tool-turn-group.embedded .tool-turn-body {
-  margin-top: var(--space-2);
-  border-radius: var(--radius-md);
-  background: var(--bg);
 }
 
 .conversation-feed .tool-op-list {

@@ -7,33 +7,6 @@
   gap: var(--space-16);
 }
 
-.workbench-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-24);
-  padding: var(--space-6) var(--space-2) var(--space-2);
-}
-
-.workbench-header > div:first-child {
-  min-width: 0;
-}
-
-.workbench-header span:first-child {
-  color: var(--accent);
-  font-size: var(--font-size-small);
-  font-weight: 650;
-  letter-spacing: 0.04em;
-}
-
-.workbench-header h2 {
-  margin: var(--space-4) 0 var(--space-8);
-  color: var(--text);
-  font-size: var(--font-size-display);
-  line-height: var(--line-height-tight);
-}
-
-.workbench-header p,
 .workbench-step-heading p,
 .workbench-platform-notice p,
 .workbench-complete p {
@@ -460,10 +433,6 @@
 }
 
 @container dashboard-main (max-width: 680px) {
-  .workbench-header {
-    display: grid;
-  }
-
   .workbench-keyword {
     justify-self: start;
     margin-top: 0;
@@ -514,24 +483,14 @@
   gap: var(--space-16);
 }
 
-.workbench-index-header,
-.workbench-tool-header {
+.workbench-index-header {
   display: grid;
   gap: var(--space-6);
   padding: var(--space-6) var(--space-2) var(--space-2);
   justify-items: start;
 }
 
-.workbench-eyebrow {
-  margin: 0;
-  color: var(--accent);
-  font-size: var(--font-size-small);
-  font-weight: 650;
-  letter-spacing: 0.04em;
-}
-
-.workbench-index-header h2,
-.workbench-tool-header h2 {
+.workbench-index-header h2 {
   margin: 0;
   color: var(--text);
   font-size: var(--font-size-display);
@@ -784,44 +743,6 @@
 }
 
 .asset-slot-empty span {
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-}
-
-.asset-slot-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  border-top: 1px solid var(--border);
-  padding-top: var(--space-12);
-}
-
-.asset-slot-actions button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-6);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-full);
-  background: var(--surface);
-  padding: var(--space-8) var(--space-12);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--font-size-small);
-  cursor: pointer;
-}
-
-.asset-slot-actions button:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.asset-slot-actions button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.asset-slot-history {
-  margin: 0;
   color: var(--text-soft);
   font-size: var(--font-size-small);
 }

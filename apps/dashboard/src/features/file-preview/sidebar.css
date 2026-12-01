@@ -234,21 +234,6 @@
 .file-image img {
   display:block;
   margin:0 auto}
-.file-preview-zoom {
-  position:sticky;
-  top:8px;
-  z-index:4;
-  display:flex;
-  justify-content:flex-end;
-  margin-bottom:var(--space-12);
-  pointer-events:none}
-.file-preview-zoom select {
-  pointer-events:auto;
-  background:var(--bg);
-  color:inherit;
-  border:1px solid var(--border-strong);
-  border-radius:var(--radius-md);
-  padding:var(--space-4)}
 .file-pdf {
   padding:var(--space-12);
   min-height:100%;
@@ -374,21 +359,6 @@
   white-space:pre-wrap;
   overflow-wrap:anywhere;
   padding:var(--space-8)}
-.file-layout-error {
-  position:absolute;
-  bottom:12px;
-  right:16px;
-  max-width:420px;
-  background:var(--bg);
-  box-shadow:var(--shadow-md);
-  z-index:var(--layer-overlay);
-  padding:var(--space-12);
-  border:1px solid var(--danger-border);
-  border-radius:var(--radius-md);
-  font-size:var(--font-size-small);
-  overflow-wrap:anywhere}
-.file-layout-error button {
-  float:right}
 .turn-file-item>.file-open-control,.sent-file-with-actions>.file-open-control {
   position:static;
   align-self:center;

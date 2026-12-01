@@ -120,20 +120,15 @@
 .automation-editor-scroll { overflow: auto; min-height: 0; padding: var(--space-6); margin: calc(var(--space-6) * -1); scroll-padding-block: var(--space-6); }
 .automation-editor::backdrop { background: var(--scrim); }
 .automation-editor h2 { font-size: var(--font-size-title-sm); margin: 0; }
-.automation-editor-fields > label, .automation-fields > label { display: flex; flex-direction: column; gap: var(--space-8); font-size: var(--font-size-ui); margin-top: var(--space-16); }
+.automation-editor-fields > label { display: flex; flex-direction: column; gap: var(--space-8); font-size: var(--font-size-ui); margin-top: var(--space-16); }
 .automation-editor small { color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-read); }
 .automation-editor fieldset { margin: var(--space-20) 0 0; border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-12); min-width: 0; }
 .automation-editor .automation-editor-fields { margin: 0; padding: 0; border: 0; }
 .automation-editor legend { font-size: var(--font-size-ui); padding: 0 var(--space-4); }
-.automation-radio { display: grid; grid-template-columns: 18px 1fr; gap: var(--space-6) var(--space-8); align-items: center; font-size: var(--font-size-ui); margin: var(--space-4) 0 var(--space-12); }
-.automation-radio:last-child { margin-bottom: 0; }
-.automation-radio span { grid-column: 2; font-size: var(--font-size-small); color: var(--text-soft); line-height: var(--line-height-read); }
-.automation-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-12); }
 .automation-schedule-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 240px); align-items: center; gap: var(--space-16); padding: var(--space-10) 0; font-size: var(--font-size-ui); }
 .automation-schedule-row + .automation-schedule-row { border-top: 1px solid var(--border); }
 .automation-schedule-interval { display: flex; align-items: center; gap: var(--space-10); }
 .automation-schedule-interval > span { flex-shrink: 0; color: var(--text-soft); }
-.automation-schedule-summary { font-size: var(--font-size-ui); line-height: var(--line-height-read); color: var(--text-soft); margin: var(--space-12) 0 0; overflow-wrap: anywhere; }
 .automation-schedule > small { display: block; margin-top: var(--space-6); }
 .automation-editor .automation-weekdays { border: 0; padding: var(--space-10) 0; margin: var(--space-10) 0 0; }
 .automation-weekdays > legend { padding: 0; }
@@ -158,7 +153,6 @@
   .automations-body { display: block; }
   .automations-list { border-right: 0; border-bottom: 1px solid var(--border); padding-right: 0; max-height: 260px; overflow: auto; }
   .automation-detail { padding-left: 0; }
-  .automation-fields { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .automation-schedule-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
   .automations-page .automation-editor { padding: var(--space-16); }
   .automation-editor footer { gap: var(--space-10); flex-wrap: wrap; }

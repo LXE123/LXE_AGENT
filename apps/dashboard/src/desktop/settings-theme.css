@@ -134,9 +134,9 @@
 .desktop-settings-theme :is(button, summary, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .desktop-settings-theme :is(input, select, textarea):disabled { opacity: .4; cursor: not-allowed; }
 .desktop-settings-theme :is(.desktop-path-button, .desktop-path-input button, .desktop-restart-button,
-  .desktop-inline-settings, .desktop-log-directory button, .desktop-usage-refresh) { color: var(--text-soft); border-color: var(--border); background: transparent; }
+  .desktop-log-directory button, .desktop-usage-refresh) { color: var(--text-soft); border-color: var(--border); background: transparent; }
 .desktop-settings-theme :is(.desktop-close-button, .desktop-path-button, .desktop-path-input button,
-  .desktop-restart-button, .desktop-inline-settings, .desktop-log-directory button, .desktop-usage-refresh):hover:not(:disabled) { background: var(--fill); color: var(--text); }
+  .desktop-restart-button, .desktop-log-directory button, .desktop-usage-refresh):hover:not(:disabled) { background: var(--fill); color: var(--text); }
 
 .desktop-settings-theme .desktop-setting-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;

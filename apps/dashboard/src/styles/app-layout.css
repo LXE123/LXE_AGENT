@@ -244,38 +244,6 @@
   display: none;
 }
 
-.sidebar-header {
-  display: grid;
-  gap: var(--space-12);
-  margin-bottom: var(--space-12);
-}
-
-.agent-title {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  gap: var(--space-12);
-}
-
-.agent-avatar {
-  display: grid;
-  width: 52px;
-  height: 52px;
-  place-items: center;
-  flex: 0 0 auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  color: var(--accent);
-  box-shadow: var(--shadow-md);
-}
-
-.app-sidebar .agent-avatar {
-  width: 42px;
-  height: 42px;
-  box-shadow: none;
-}
-
 .eyebrow {
   margin-bottom: var(--space-4);
   color: var(--text-soft);
@@ -300,34 +268,6 @@ h1 {
 
 .app-sidebar h1 {
   font-size: var(--font-size-title-sm);
-}
-
-.agent-title p {
-  margin-top: var(--space-4);
-  color: var(--text-soft);
-  font-size: var(--font-size-body-sm);
-}
-
-.app-sidebar .agent-title p {
-  display: -webkit-box;
-  overflow: hidden;
-  font-size: var(--font-size-small);
-  line-height: var(--line-height-tight);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.top-actions,
-.sidebar-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-10);
-}
-
-.sidebar-actions {
-  justify-content: space-between;
 }
 
 .main-panel {
@@ -418,7 +358,6 @@ h1 {
   box-shadow: var(--shadow-sm);
 }
 
-.health-pill,
 .pill {
   display: inline-flex;
   align-items: center;
@@ -432,10 +371,6 @@ h1 {
   font-size: var(--font-size-small);
   font-weight: 600;
   white-space: nowrap;
-}
-
-.health-pill {
-  color: var(--success);
 }
 
 .pill.ok {
@@ -544,12 +479,6 @@ h1 {
   background: transparent;
 }
 
-.tab-list {
-  display: grid;
-  gap: 1px;
-  flex: 0 0 auto;
-}
-
 .tab {
   position: relative;
   display: flex;
@@ -593,14 +522,6 @@ h1 {
   border-radius: var(--radius-full);
   background: var(--sidebar-accent, var(--accent));
   content: "";
-}
-
-.sidebar-utility {
-  display: grid;
-  gap: var(--space-6);
-  margin-top: auto;
-  padding-top: var(--space-12);
-  border-top: 1px solid var(--sidebar-border, var(--border));
 }
 
 .content-panel {

@@ -528,19 +528,6 @@
   line-height: var(--line-height-read);
 }
 
-.desktop-required-badge {
-  flex: 0 0 auto;
-  padding: var(--space-4) var(--space-8);
-  border-radius: var(--radius-full);
-  font-size: var(--font-size-caption);
-  font-weight: 700;
-}
-
-.desktop-required-badge {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
 .desktop-settings-workspace {
   display: grid;
   min-width: 0;
@@ -1038,7 +1025,6 @@
 
 .desktop-primary-button,
 .desktop-onboarding-skip,
-.desktop-inline-settings,
 .desktop-restart-button,
 .desktop-settings-modal footer button {
   display: inline-flex;
@@ -1583,10 +1569,4 @@
   min-height: var(--control-md);
   justify-self: start;
   padding: 0 var(--space-12);
-}
-
-.desktop-inline-settings {
-  min-height: 32px;
-  padding: 0 var(--space-12);
-  white-space: nowrap;
 }
