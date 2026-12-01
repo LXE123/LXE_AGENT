@@ -18,7 +18,7 @@
 
 .conversation-header {
   position: relative;
-  z-index: 8;
+  z-index: calc(var(--layer-raised) + 1);
   display: grid;
   /* Keep the title row aligned with the sidebar while retaining 30px controls. */
   min-height: var(--app-titlebar-height);
@@ -35,7 +35,7 @@
 }
 
 .desktop-platform-darwin .sessions-focus .conversation-header {
-  z-index: 21;
+  z-index: calc(var(--layer-frame) + 2);
   background: var(--bg);
 }
 
@@ -907,7 +907,7 @@
 
 .conversation-composer-dock {
   position: relative;
-  z-index: 7;
+  z-index: var(--layer-raised);
   flex: 0 0 auto;
   padding: 0 var(--space-24) var(--space-16);
   background: linear-gradient(to bottom, transparent, var(--bg) 18px);
@@ -1159,7 +1159,7 @@
 
 .conversation-context-panel {
   position: absolute;
-  z-index: 30;
+  z-index: var(--layer-overlay);
   right: 0;
   bottom: calc(100% + 9px);
   display: grid;
@@ -1268,7 +1268,7 @@
 
 .conversation-model-menu {
   position: absolute;
-  z-index: 30;
+  z-index: var(--layer-overlay);
   right: 0;
   bottom: calc(100% + 9px);
   display: grid;
@@ -1398,7 +1398,7 @@
 
 .conversation-thinking-menu {
   position: absolute;
-  z-index: 30;
+  z-index: var(--layer-overlay);
   right: 0;
   bottom: calc(100% + 9px);
   display: grid;

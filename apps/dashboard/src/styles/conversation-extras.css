@@ -105,7 +105,7 @@
 /* Skill management uses the existing catalog and modal surfaces. */
 .workspace-header-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); min-width: 0; width: 100%; }
 .skill-add-menu { position: relative; flex-shrink: 0; }
-.skill-add-menu-popup { position: absolute; z-index: 30; top: calc(100% + 8px); right: 0; min-width: 9rem; padding: var(--space-6); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-md); }
+.skill-add-menu-popup { position: absolute; z-index: var(--layer-overlay); top: calc(100% + 8px); right: 0; min-width: 9rem; padding: var(--space-6); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-md); }
 .skill-add-menu-popup button { display: block; width: 100%; padding: var(--space-8) var(--space-12); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .skill-add-menu-popup button:hover, .skill-add-menu-popup button:focus-visible { background: var(--fill); }
 .skill-detail-header-actions { display: flex; align-items: center; gap: var(--space-10); flex-shrink: 0; }
@@ -132,7 +132,7 @@
 .skill-detail-body { padding: var(--space-20); border-radius: var(--radius-lg); background: transparent; }
 .skill-detail-body .skill-content-pre { margin: 0; }
 .skill-more-menu { position: relative; }
-.skill-more-menu .skill-add-menu-popup { z-index: 30; }
+.skill-more-menu .skill-add-menu-popup { z-index: var(--layer-overlay); }
 .skill-detail-info { padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow-wrap: anywhere; }
 .skill-detail-info h3, .skill-detail-info h4 { margin: 0 0 var(--space-10); }
 .skill-detail-info dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-6) var(--space-16); margin: 0 0 var(--space-12); }

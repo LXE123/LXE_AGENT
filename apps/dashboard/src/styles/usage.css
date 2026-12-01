@@ -384,7 +384,7 @@
 
 .usage-chart-tooltip {
   position: fixed;
-  z-index: 90;
+  z-index: var(--layer-overlay);
   transform: translate(-50%, calc(-100% - 10px));
   display: grid;
   min-width: 132px;

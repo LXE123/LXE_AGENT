@@ -12,7 +12,7 @@
   position: fixed;
   inset: 0 0 auto;
   height: var(--desktop-caption-height);
-  z-index: 19;
+  z-index: var(--layer-frame);
   background: var(--app-chrome-bg);
   /* Join the caption to the rail; the rounded sidebar owns its top edge. */
   pointer-events: none;
@@ -40,7 +40,7 @@
 .desktop-platform-win32 .app-shell .sidebar-window-controls {
   top: 6px;
   left: 12px;
-  z-index: 1101;
+  z-index: calc(var(--layer-system) + 1);
   color: var(--text-soft);
 }
 
@@ -69,7 +69,7 @@
 }
 
 .desktop-platform-win32 .app-shell.sessions-focus .conversation-header {
-  z-index: 8;
+  z-index: calc(var(--layer-raised) + 1);
   padding-inline: var(--space-16);
 }
 
@@ -78,7 +78,7 @@
   top: 0;
   left: 48px;
   height: var(--desktop-caption-height);
-  z-index: 1100;
+  z-index: var(--layer-system);
   display: flex;
   align-items: center;
   color: var(--text-soft);

@@ -14,7 +14,7 @@
 
 .sessions-focus .dashboard-query-notice {
   position: absolute;
-  z-index: 10;
+  z-index: calc(var(--layer-raised) + 2);
   top: 68px;
   left: 50%;
   width: min(620px, calc(100% - 32px));
@@ -220,7 +220,7 @@
 
 .session-actions-menu {
   position: fixed;
-  z-index: 180;
+  z-index: var(--layer-overlay);
   display: grid;
   gap: var(--space-2);
   padding: var(--space-4);
@@ -275,7 +275,7 @@
 
 .session-delete-backdrop {
   position: fixed;
-  z-index: 190;
+  z-index: calc(var(--layer-dialog) + 5);
   display: grid;
   inset: 0;
   place-items: center;

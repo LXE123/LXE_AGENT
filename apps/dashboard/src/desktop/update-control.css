@@ -13,7 +13,7 @@
 .ring-progress { stroke:currentColor; stroke-linecap:round; transition:stroke-dashoffset var(--duration-base) linear; }
 .lxe-update-ring.is-spinning { animation:lxe-update-spin 1s linear infinite; }
 @keyframes lxe-update-spin { to { transform:rotate(270deg); } }
-.lxe-update-backdrop { z-index:300; }
+.lxe-update-backdrop { z-index:calc(var(--layer-dialog) + 6); }
 .desktop-version-updates { display:flex; align-items:center; gap:var(--space-12); min-width:0; margin-right:auto; }
 .desktop-version-updates .desktop-version { flex:none; margin-right:0; }
 .lxe-update-manual { display:flex; min-width:0; }

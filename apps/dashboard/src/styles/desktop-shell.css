@@ -8,7 +8,7 @@
 
 .desktop-window-drag-region {
   position: fixed;
-  z-index: 20;
+  z-index: calc(var(--layer-frame) + 1);
   top: 0;
   left: env(titlebar-area-x, 0px);
   width: env(titlebar-area-width, 100%);
@@ -1230,15 +1230,15 @@
 }
 
 .desktop-settings-backdrop {
-  z-index: 100;
+  z-index: calc(var(--layer-dialog) + 2);
 }
 
 .desktop-cloud-binding-backdrop {
-  z-index: 130;
+  z-index: calc(var(--layer-dialog) + 3);
 }
 
 .desktop-confirm-backdrop {
-  z-index: 140;
+  z-index: calc(var(--layer-dialog) + 4);
 }
 
 .desktop-cloud-binding-dialog {
@@ -1444,7 +1444,7 @@
 
 .desktop-notice-toast {
   position: fixed;
-  z-index: 80;
+  z-index: var(--layer-toast);
   right: 18px;
   bottom: 18px;
   max-width: min(420px, calc(100vw - 36px));

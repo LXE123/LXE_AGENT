@@ -37,7 +37,7 @@
 
 .runtime-status-floating {
   position: fixed;
-  z-index: 12;
+  z-index: calc(var(--layer-raised) + 3);
   right: 24px;
   bottom: 24px;
   display: grid;

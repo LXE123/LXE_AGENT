@@ -65,6 +65,13 @@
   --duration-base: 160ms; /* toggles, chevrons, knobs, popovers appearing */
   --duration-slow: 240ms; /* expanding sections, panels, charts drawing in */
   --ease-out: cubic-bezier(0.2, 0.75, 0.25, 1); /* things arriving or settling into place */
+  /* Stacking order across components. Offsets 1–9 order items within a layer. */
+  --layer-raised: 10; /* sticky headers, composer dock, inline notices */
+  --layer-frame: 20; /* window frame, navigation, sidebar and resize handles */
+  --layer-overlay: 30; /* menus, popovers and the full-screen preview sidebar */
+  --layer-dialog: 40; /* dialogs and their backdrops */
+  --layer-toast: 50; /* toast notifications */
+  --layer-system: 60; /* Windows titlebar menu and window controls */
   /* Color. One neutral palette (CDS values) for the whole app, redefined for
      dark below. Components use these purpose names; raw colors appear only here,
      in the syntax theme (code-highlight.css) and in model brand colors

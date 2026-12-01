@@ -31,7 +31,7 @@
   position: absolute;
   grid-area: 2 / 2 / 3 / 3;
   inset: 1px;
-  z-index: 27;
+  z-index: calc(var(--layer-frame) + 8);
   border-radius: calc(var(--app-panel-radius) - 1px);
   box-shadow: 0 0 4px var(--shadow-medium), var(--shadow-sm);
   pointer-events: none;
@@ -70,7 +70,7 @@
   margin-left: var(--app-sidebar-track);
   padding-inline: 1px;
   position: relative;
-  z-index: 21;
+  z-index: calc(var(--layer-frame) + 2);
   transition: margin-left var(--duration-base) var(--ease-out);
 }
 .app-shell[data-sidebar-resizing] .app-caption { transition: none; }

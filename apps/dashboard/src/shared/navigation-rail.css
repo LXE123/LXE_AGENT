@@ -1,6 +1,6 @@
 .app-navigation {
   position: relative;
-  z-index: 26;
+  z-index: calc(var(--layer-frame) + 7);
   grid-column: 1;
   grid-row: 1;
   display: flex;
@@ -82,10 +82,10 @@
 
 .navigation-icon-team-skills { color: var(--text); }
 .navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-team-skills path {
-  animation: navigation-stack-lift var(--duration-slow) ease-in-out var(--layer-delay, 0ms);
+  animation: navigation-stack-lift var(--duration-slow) ease-in-out var(--navigation-stack-delay, 0ms);
 }
-.navigation-icon-team-skills path:nth-child(2) { --layer-delay: 40ms; }
-.navigation-icon-team-skills path:last-child { --layer-delay: 80ms; --layer-offset: -4px; }
+.navigation-icon-team-skills path:nth-child(2) { --navigation-stack-delay: 40ms; }
+.navigation-icon-team-skills path:last-child { --navigation-stack-delay: 80ms; --navigation-stack-offset: -4px; }
 
 @keyframes navigation-arrive { from { transform: scale(.97); } to { transform: scale(1); } }
 @keyframes navigation-light { 0% { opacity: .65; } 55% { opacity: 1; } }
@@ -94,7 +94,7 @@
 @keyframes navigation-clock { 45% { transform: rotate(12deg); } }
 @keyframes navigation-module { 45% { transform: rotate(8deg); } }
 @keyframes navigation-bar { 45% { transform: scaleY(.9); } }
-@keyframes navigation-stack-lift { 50% { transform: translateY(var(--layer-offset, 3px)); } }
+@keyframes navigation-stack-lift { 50% { transform: translateY(var(--navigation-stack-offset, 3px)); } }
 
 .navigation-rail-button:hover,
 .app-navigation .sidebar-settings-button:hover {

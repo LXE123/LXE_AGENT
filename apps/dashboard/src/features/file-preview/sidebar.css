@@ -26,7 +26,7 @@
   position:absolute;
   inset:0;
   width:100%;
-  z-index:30}
+  z-index:var(--layer-overlay)}
 .file-layout.preview-full.has-preview .file-layout-main {
   visibility:hidden;
   pointer-events:none}
@@ -340,7 +340,8 @@
   border:1px solid var(--border);
   box-shadow:var(--shadow-md);
   border-radius:var(--radius-md);
-  z-index:1000;
+  /* Also opens from the image viewer's toolbar, so it sits above every dialog. */
+  z-index:calc(var(--layer-dialog) + 8);
   padding:var(--space-4)}
 .file-open-menu button {
   display:flex;
@@ -380,7 +381,7 @@
   max-width:420px;
   background:var(--bg);
   box-shadow:var(--shadow-md);
-  z-index:50;
+  z-index:var(--layer-overlay);
   padding:var(--space-12);
   border:1px solid var(--danger-border);
   border-radius:var(--radius-md);
@@ -468,7 +469,7 @@
 .file-error-details summary { cursor:pointer; padding:var(--space-4) 0; }
 .file-error-details pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:200px; overflow:auto; font-size:var(--font-size-caption); user-select:text; }
 .file-error-details button { color:inherit; cursor:pointer; background:none; border:1px solid var(--border); border-radius:var(--radius-xs); padding:var(--space-4) var(--space-8); }
-.file-action-notice { position:fixed; bottom:24px; right:24px; z-index:2000; width:360px; max-width:calc(100vw - 48px); max-height:60vh; overflow:auto; padding:var(--space-12) var(--space-16); background:var(--surface-popover); color:var(--text); border:1px solid var(--border); border-radius:var(--radius-lg); box-shadow:var(--shadow-md); font-size:var(--font-size-ui); }
+.file-action-notice { position:fixed; bottom:24px; right:24px; z-index:calc(var(--layer-toast) + 1); width:360px; max-width:calc(100vw - 48px); max-height:60vh; overflow:auto; padding:var(--space-12) var(--space-16); background:var(--surface-popover); color:var(--text); border:1px solid var(--border); border-radius:var(--radius-lg); box-shadow:var(--shadow-md); font-size:var(--font-size-ui); }
 .file-action-notice>p { display:flex; align-items:center; justify-content:space-between; gap:var(--space-8); margin:0 0 var(--space-6); }
 .file-action-notice>p>button { background:none; border:0; cursor:pointer; color:inherit; font-size:var(--font-size-title-sm); }
 .file-apps-failure { padding:var(--space-6) var(--space-10); font-size:var(--font-size-small); }

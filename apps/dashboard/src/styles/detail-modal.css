@@ -5,7 +5,7 @@
   place-items: center;
   padding: var(--space-20);
   background: var(--scrim);
-  z-index: 30;
+  z-index: var(--layer-dialog);
 }
 
 .modal {
@@ -65,7 +65,7 @@
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
-  z-index: 20;
+  z-index: var(--layer-overlay);
   max-width: min(520px, 100%);
   max-height: 200px;
   padding: var(--space-8) var(--space-12);
@@ -443,7 +443,7 @@ pre {
   .sidebar-dismiss {
     display: block;
     position: fixed;
-    z-index: 22;
+    z-index: calc(var(--layer-frame) + 3);
     inset: 40px 0 0 var(--app-navigation-width);
     border: 0;
     background: var(--scrim);
@@ -451,7 +451,7 @@ pre {
 
   .app-sidebar.is-expanded {
     position: fixed;
-    z-index: 23;
+    z-index: calc(var(--layer-frame) + 4);
     top: 48px;
     left: calc(var(--app-navigation-width) + 8px);
     width: min(var(--app-sidebar-width), calc(100vw - var(--app-navigation-width) - 16px));

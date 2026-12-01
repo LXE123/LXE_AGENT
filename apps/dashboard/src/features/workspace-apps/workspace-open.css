@@ -6,7 +6,7 @@
 .workspace-open-split button:disabled,.workspace-open-menu button:disabled { opacity:.5; cursor:default }
 .workspace-open-control img,.workspace-open-menu img { width:16px; height:16px; object-fit:contain; flex-shrink:0 }
 .workspace-open-menu {
-  z-index:1000;
+  z-index:var(--layer-overlay);
   width:max-content;
   min-width:180px;
   max-width:min(320px,calc(100vw - 16px));

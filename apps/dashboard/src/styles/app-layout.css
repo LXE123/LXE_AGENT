@@ -34,7 +34,7 @@
 
 .sidebar-resizer {
   position: absolute;
-  z-index: 25;
+  z-index: calc(var(--layer-frame) + 6);
   inset-block: var(--app-titlebar-height) 0;
   left: calc(var(--app-navigation-width) + var(--app-sidebar-width) - 3px);
   width: 6px;
@@ -108,7 +108,7 @@
 
 .sidebar-window-controls {
   position: fixed;
-  z-index: 24;
+  z-index: calc(var(--layer-frame) + 5);
   top: 4px;
   left: var(--sidebar-control-left);
   display: flex;
@@ -202,7 +202,7 @@
 .app-sidebar.is-peek,
 .app-sidebar.is-collapsed {
   position: fixed;
-  z-index: 23;
+  z-index: calc(var(--layer-frame) + 4);
   top: 48px;
   left: calc(var(--app-navigation-width) + 8px);
   width: min(var(--app-sidebar-width), calc(100vw - var(--app-navigation-width) - 16px));

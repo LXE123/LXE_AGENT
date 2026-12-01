@@ -1,10 +1,10 @@
 # 设计变量
 
-dashboard 的字号、颜色、圆角、阴影、动效和间距都只在 [base.css](../../../../apps/dashboard/src/styles/base.css) 定义一次，组件按用途引用变量，不写具体数值。亮暗主题用同一组名称：暗色只在 `:root[data-theme="dark"]` 里改值，组件不用写暗色规则。变量都在根元素上，所以移到 portal 的弹层也能取到。
+dashboard 的字号、颜色、圆角、阴影、动效、间距和层级都只在 [base.css](../../../../apps/dashboard/src/styles/base.css) 定义一次，组件按用途引用变量。亮暗主题用同一组名称：暗色只在 `:root[data-theme="dark"]` 里改值，组件不用写暗色规则。变量都在根元素上，所以移到 portal 的弹层也能取到。
 
 每类变量各有一个测试，新代码写死数值时测试会失败并指出文件和行号。改值去 `base.css`；确实需要新的一档，先在 `base.css` 加变量，再在组件里用。
 
-## 六类变量
+## 七类变量
 
 | 类别 | 变量 | 怎么选 | 不受限的写法 | 测试 |
 | --- | --- | --- | --- | --- |
@@ -14,6 +14,9 @@ dashboard 的字号、颜色、圆角、阴影、动效和间距都只在 [base.
 | 阴影 | `--shadow-sm` / `md` / `lg` | 静置的卡片 sm；菜单、弹层、提示、悬停抬起的卡片 md；对话框和浮在页面上的面板 lg | 焦点环、`0 0 0 Npx` 描边、inset 边框不算阴影 | `shadow-scale.test.ts` |
 | 动效 | `--duration-fast` 120ms / `base` 160ms / `slow` 240ms，曲线 `--ease-out` | 悬停和颜色变化 fast；开关、箭头、弹层出现 base；展开区块、面板、图表入场 slow | 循环动画（加载转圈、骨架屏）的周期；100ms 以下的错开延迟 | `motion-scale.test.ts` |
 | 间距 | `--space-2/4/6/8/10/12/16/20/24/32/40/48` | 图标与文字 4，控件之间 8，按钮和行内边距 12，卡片和对话框 16，分区 24，页面边距 32 | 1px 细线；聊天 markdown 里的 rem 段距；`calc()` 对齐计算；48px 以上用于避让其他元素的距离 | `spacing-scale.test.ts` |
+| 层级 | `--layer-raised/frame/overlay/dialog/toast/system` | 吸顶栏和输入框底座用 raised，窗口外框和导航用 frame，菜单、候选列表和全屏预览侧栏用 overlay，对话框和遮罩用 dialog，提示消息用 toast，Windows 标题栏菜单和窗口按钮用 system | 组件内部的 0–5、`auto` | `layer-scale.test.ts` |
+
+同一层里需要分先后时，用 `calc(var(--layer-dialog) + 1)` 这样的写法，偏移可取 1–9。只给组件内部的元素排顺序时，可以直接写 0–5，比如让旋钮盖住轨道。
 
 圆角和间距用 px：用户调整文字大小时，界面外形和布局保持不变。字号用 rem，跟随文字大小设置一起缩放。
 
