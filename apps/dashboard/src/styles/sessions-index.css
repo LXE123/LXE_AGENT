@@ -117,17 +117,7 @@
 }
 
 .session-index-actions {
-  display: grid;
-  width: 26px;
-  height: var(--control-xs);
-  place-items: center;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: currentColor;
-  cursor: pointer;
   opacity: 0;
-  transition: opacity var(--duration-fast) ease, background var(--duration-fast) ease;
 }
 
 .session-index-item:hover .session-index-actions,
@@ -136,14 +126,7 @@
   opacity: 1;
 }
 
-.session-index-actions:hover,
-.session-index-actions:focus-visible,
-.session-index-item.menu-open .session-index-actions {
-  background: var(--fill);
-}
-
-.session-index-open:focus-visible,
-.session-index-actions:focus-visible {
+.session-index-open:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -1px;
 }

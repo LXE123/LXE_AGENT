@@ -6,7 +6,7 @@
   font-size: var(--font-size-body-sm);
   container-type: inline-size;
 }
-.vietnam-settings-view .workbench-back { margin-bottom: var(--space-6); font-size: var(--font-size-small); }
+.vietnam-settings-view .workbench-back { margin-bottom: var(--space-6); }
 .vietnam-settings-view h3 { margin: 0; color: var(--text); font-size: var(--font-size-body-sm); font-weight: var(--font-weight-semibold); }
 .vietnam-settings-view p { margin: 0; color: var(--text-soft); font-size: var(--font-size-ui); line-height: var(--line-height-read); }
 .vietnam-settings-view p.workbench-error {
@@ -27,15 +27,8 @@
 .vietnam-template-card { display: grid; gap: var(--space-10); }
 .vietnam-template-card .asset-slot-header { gap: var(--space-12); flex-wrap: wrap; }
 .vietnam-template-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); }
-.vietnam-template-card .asset-slot-header button {
+.vietnam-template-card .asset-slot-header :is(.vietnam-template-export, .vietnam-template-upload) {
   flex-shrink: 0;
-  min-height: var(--control-sm);
-  padding: var(--space-4) var(--space-10);
-  border-radius: var(--radius-md);
-  font-size: var(--font-size-small);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-6);
 }
 .vietnam-file-status {
   display: flex;

@@ -21,7 +21,7 @@ export function DraftImageAttachment({ attachment, onRemove }: {
         {url ? <img className="input-attachment-preview" src={url} alt={attachment.name} />
           : preview.isFetching ? <LoaderCircle className="conversation-spinner" size={ICON.md} /> : <ImageIcon size={ICON.md} />}
       </button>
-      {onRemove ? <button type="button" className="input-attachment-remove" aria-label={t.conversation.removeAttachment(attachment.name)}
+      {onRemove ? <button type="button" className="input-attachment-remove input-attachment-overlay-remove" aria-label={t.conversation.removeAttachment(attachment.name)}
         onClick={() => onRemove(attachment.attachment_id)}><X size={ICON.xs} /></button> : null}
     </span>
     {error ? <span className="turn-file-error" role="alert">{attachment.name}: {error}</span> : null}

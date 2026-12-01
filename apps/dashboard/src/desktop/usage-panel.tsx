@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/button";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { RefreshCw } from "lucide-react";
 import type { DesktopUsageBalance, LxeDesktopBridge } from "@lxe/desktop-protocol";
@@ -41,10 +42,9 @@ export function UsagePanel({ desktop, headingRef, language }: {
     <section className="desktop-settings-section desktop-usage-panel">
       <div className="desktop-section-heading">
         <h3 ref={headingRef} tabIndex={-1}>{t.desktop.sectionTitles.usage}</h3>
-        <button className="desktop-usage-refresh" disabled={loading} onClick={() => { void refresh(); }} type="button">
-          <RefreshCw aria-hidden="true" size={ICON.sm} />
+        <Button icon={RefreshCw} className="desktop-usage-refresh" disabled={loading} onClick={() => { void refresh(); }}>
           {loading ? t.desktop.usage.loading : t.desktop.usage.refresh}
-        </button>
+        </Button>
       </div>
       <div className="desktop-usage-card" aria-busy={loading}>
         <div className="desktop-usage-account">

@@ -44,7 +44,7 @@ export function ComposerCandidateMenu(props: {
     {hasCrumbs ? <nav className="composer-crumbs" aria-label={t.navigation}>
       {["", ...parts].map((name, i) => <Fragment key={i}>
         {i > 0 ? <ChevronRight size={ICON.xs} aria-hidden /> : null}
-        <button type="button" disabled={i === parts.length} aria-current={i === parts.length ? "location" : undefined} title={name || t.workspace}
+        <button className="composer-crumb" type="button" disabled={i === parts.length} aria-current={i === parts.length ? "location" : undefined} title={name || t.workspace}
           onMouseDown={e => { if (e.button !== 0) return; e.preventDefault(); props.onChoose({ kind: "directory", name, path: parts.slice(0, i).join("/") }, true); }}>{name || t.workspace}</button>
       </Fragment>)}
     </nav> : null}
@@ -64,7 +64,7 @@ export function ComposerCandidateMenu(props: {
           {description ? <span className="composer-candidate-description" title={description}>{description}</span> : null}
           {item.kind === "directory" ? <span className="composer-candidate-trailing">
             <span className="composer-drill-hint" aria-hidden>{t.browse}</span><kbd aria-hidden>Tab</kbd>
-            <button type="button" tabIndex={-1} aria-label={t.enter(item.name)} onMouseDown={e => { e.stopPropagation(); if (e.button !== 0) return; e.preventDefault(); if (!props.busy) props.onChoose(item, true); }}><ChevronRight size={ICON.xs} /></button>
+            <button className="composer-candidate-enter" type="button" tabIndex={-1} aria-label={t.enter(item.name)} onMouseDown={e => { e.stopPropagation(); if (e.button !== 0) return; e.preventDefault(); if (!props.busy) props.onChoose(item, true); }}><ChevronRight size={ICON.xs} /></button>
           </span> : null}
         </div>;
       })}

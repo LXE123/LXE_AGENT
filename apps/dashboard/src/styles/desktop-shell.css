@@ -20,8 +20,13 @@
 
 /* Scrolled-out controls can subtract from the native title bar even when
    clipped. The sidebar toggle is mounted in the frame but fixed in the caption. */
-.desktop-window-frame :is(button, input, select, summary, a):not(:where(.app-content-frame *)),
-.desktop-window-frame .sidebar-window-controls button {
+.desktop-window-frame :is(
+  input, select, summary, a, .desktop-settings-nav-item, .desktop-cloud-shortcut,
+  .desktop-appearance-option, .workspace-subnav-item, .language-option,
+  .lxe-update-button, .lxe-update-manual-button, .windows-titlebar-menu-item,
+  .navigation-rail-button, .sidebar-settings-button, .file-tab-control, .workspace-open-part, .file-open-part
+):not(:where(.app-content-frame *)),
+.desktop-window-frame .sidebar-window-controls .sidebar-toggle-button {
   app-region: no-drag;
   -webkit-app-region: no-drag;
 }
@@ -89,17 +94,7 @@
 .desktop-fatal-reload {
   justify-self: end;
   margin-top: var(--space-4);
-  padding: var(--space-8) var(--space-12);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: var(--accent);
-  color: var(--text-on-accent);
-  font: inherit;
-  font-size: var(--font-size-ui);
-  font-weight: var(--font-weight-semibold);
 }
-.desktop-fatal-reload:hover { background: var(--accent-hover); }
-.desktop-fatal-reload:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .desktop-onboarding-card,
 .desktop-settings-modal {
@@ -271,26 +266,12 @@
 }
 
 .desktop-path-button {
-  display: inline-flex;
-  min-height: var(--control-lg);
   min-width: 0;
-  align-items: center;
-  gap: var(--space-8);
-  padding: 0 var(--space-12);
-  overflow: hidden;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--fill);
-  color: var(--text-soft);
-  cursor: pointer;
-  font-size: var(--font-size-small);
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.desktop-path-button svg {
-  flex: 0 0 auto;
+.desktop-path-button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .desktop-cloud-activate {
@@ -322,23 +303,6 @@
 .desktop-cloud-dependencies span,
 .desktop-cloud-dependencies small { color: var(--text-soft); font-size: var(--font-size-caption); }
 .desktop-cloud-dependencies small { color: var(--danger); overflow-wrap: anywhere; }
-
-.desktop-cloud-dependencies button {
-  display: inline-flex;
-  min-height: var(--control-sm);
-  align-items: center;
-  gap: var(--space-6);
-  padding: 0 var(--space-10);
-  border: 1px solid var(--warning);
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--warning);
-  cursor: pointer;
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
-}
-
-.desktop-cloud-dependencies button:disabled { cursor: wait; opacity: 0.65; }
 
 .desktop-cloud-overview {
   display: grid;
@@ -395,21 +359,9 @@
   gap: var(--space-8);
 }
 
-.desktop-cloud-overview button,
-.desktop-device-context button {
-  display: inline-flex;
-  min-height: var(--control-sm);
+.desktop-cloud-overview .desktop-binding-action,
+.desktop-device-context :is(.device-permission-refresh, .device-permission-confirm, .native-cloud-clear) {
   flex: 0 0 auto;
-  align-items: center;
-  gap: var(--space-6);
-  padding: 0 var(--space-8);
-  border: 1px solid currentColor;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-cloud-shortcuts {
@@ -454,7 +406,7 @@
   gap: var(--space-10);
 }
 
-.desktop-cloud-shortcuts-grid > button {
+.desktop-cloud-shortcuts-grid > .desktop-cloud-shortcut {
   display: grid;
   min-width: 0;
   min-height: 76px;
@@ -471,15 +423,15 @@
   transition: border-color var(--duration-fast) ease, background var(--duration-fast) ease, box-shadow var(--duration-fast) ease, transform var(--duration-fast) ease;
 }
 
-.desktop-cloud-shortcuts-grid > button:hover:not(:disabled),
-.desktop-cloud-shortcuts-grid > button:focus-visible:not(:disabled) {
+.desktop-cloud-shortcuts-grid > .desktop-cloud-shortcut:hover:not(:disabled),
+.desktop-cloud-shortcuts-grid > .desktop-cloud-shortcut:focus-visible:not(:disabled) {
   border-color: var(--accent);
   background: var(--accent-soft);
   box-shadow: var(--shadow-md);
   transform: translateY(-1px);
 }
 
-.desktop-cloud-shortcuts-grid > button:disabled {
+.desktop-cloud-shortcuts-grid > .desktop-cloud-shortcut:disabled {
   cursor: not-allowed;
   opacity: 0.52;
 }
@@ -756,29 +708,6 @@
   gap: var(--space-8);
 }
 
-.desktop-local-model-actions button {
-  display: inline-flex;
-  min-height: var(--control-md);
-  align-items: center;
-  gap: var(--space-8);
-  padding: 0 var(--space-12);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-}
-
-.desktop-local-model-actions button:disabled {
-  cursor: not-allowed;
-  opacity: 0.62;
-}
-
-.desktop-local-model-delete {
-  border: 1px solid var(--danger-border);
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
 .desktop-local-model-warning {
   display: flex;
   align-items: flex-start;
@@ -839,16 +768,6 @@
   border-radius: var(--radius-md) 0 0 var(--radius-md);
 }
 
-.desktop-path-input button {
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--border-strong);
-  border-left: 0;
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
-  background: var(--fill);
-  cursor: pointer;
-}
-
 .desktop-integration-status {
   padding: var(--space-2) var(--space-8);
   border-radius: var(--radius-full);
@@ -887,19 +806,7 @@
 }
 
 .desktop-clear-integration {
-  display: inline-flex;
-  min-height: var(--control-sm);
-  align-items: center;
   justify-self: end;
-  gap: var(--space-6);
-  padding: 0 var(--space-8);
-  border: 1px solid var(--danger-border);
-  border-radius: var(--radius-md);
-  background: var(--danger-soft);
-  color: var(--danger);
-  cursor: pointer;
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-diagnostic-warning {
@@ -1010,62 +917,7 @@
   white-space: nowrap;
 }
 
-.desktop-log-directory button {
-  display: inline-flex;
-  min-height: var(--control-sm);
-  align-items: center;
-  gap: var(--space-6);
-  padding: 0 var(--space-8);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--fill);
-  cursor: pointer;
-  font-size: var(--font-size-caption);
-}
-
-.desktop-primary-button,
-.desktop-onboarding-skip,
-.desktop-restart-button,
-.desktop-settings-modal footer button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-8);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  cursor: pointer;
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-}
-
-.desktop-primary-button {
-  min-height: var(--control-lg);
-  padding: 0 var(--space-16);
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--text-on-accent);
-}
-
-.desktop-onboarding-skip {
-  min-height: var(--control-md);
-  padding: 0 var(--space-12);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  color: var(--text-soft);
-}
-
-.desktop-onboarding-skip:hover:not(:disabled),
-.desktop-onboarding-skip:focus-visible {
-  border-color: var(--border-strong);
-  color: var(--accent);
-}
-
-.desktop-primary-button:disabled,
-.desktop-onboarding-skip:disabled,
-.desktop-restart-button:disabled,
-.desktop-settings-modal button:disabled {
+.desktop-settings-modal :where(.desktop-settings-nav-item, .desktop-cloud-shortcut, .desktop-appearance-option, .workspace-subnav-item, .language-option, .lxe-update-button, .lxe-update-manual-button):disabled {
   cursor: wait;
   opacity: 0.62;
 }
@@ -1112,24 +964,6 @@
 
 .desktop-notice-message > span {
   flex: 1;
-}
-
-.desktop-notice-message > button {
-  display: inline-grid;
-  flex: 0 0 auto;
-  place-items: center;
-  width: var(--control-xs);
-  height: var(--control-xs);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: currentColor;
-  cursor: pointer;
-}
-
-.desktop-notice-message > button:hover {
-  background: var(--bg);
 }
 
 .desktop-maintenance-panel {
@@ -1258,19 +1092,6 @@
   line-height: var(--line-height-ui);
 }
 
-.desktop-cloud-binding-dialog > header > button {
-  display: grid;
-  width: var(--control-sm);
-  height: var(--control-sm);
-  flex: 0 0 auto;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: var(--fill);
-  cursor: pointer;
-}
-
 .desktop-cloud-binding-current {
   display: grid;
   gap: var(--space-4);
@@ -1333,28 +1154,6 @@
   gap: var(--space-8);
 }
 
-.desktop-cloud-binding-dialog > footer button {
-  min-height: var(--control-md);
-  padding: 0 var(--space-12);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  cursor: pointer;
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-}
-
-.desktop-cloud-binding-dialog > footer .desktop-primary-button {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--text-on-accent);
-}
-
-.desktop-cloud-binding-dialog button:disabled {
-  cursor: wait;
-  opacity: 0.62;
-}
-
 .desktop-confirm-dialog {
   display: grid;
   width: min(430px, 100%);
@@ -1373,16 +1172,13 @@
   height: 34px;
   place-items: center;
   border-radius: var(--radius-lg);
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .desktop-confirm-icon.warning {
   background: var(--warning-soft);
   color: var(--warning);
-}
-
-.desktop-confirm-icon.danger {
-  background: var(--danger-soft);
-  color: var(--danger);
 }
 
 .desktop-confirm-dialog h2 {
@@ -1404,28 +1200,6 @@
   justify-content: flex-end;
   gap: var(--space-8);
   margin-top: var(--space-4);
-}
-
-.desktop-confirm-dialog footer button {
-  min-height: var(--control-md);
-  padding: 0 var(--space-12);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  cursor: pointer;
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-}
-
-.desktop-confirm-dialog footer .desktop-primary-button {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--text-on-accent);
-}
-
-.desktop-confirm-dialog footer .desktop-danger-button {
-  border-color: var(--danger);
-  background: var(--danger);
 }
 
 .desktop-notice-toast {
@@ -1471,17 +1245,6 @@
 
 .desktop-settings-modal h2 {
   font-size: var(--font-size-title-sm);
-}
-
-.desktop-close-button {
-  display: grid;
-  width: var(--control-sm);
-  height: var(--control-sm);
-  place-items: center;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: var(--fill);
-  cursor: pointer;
 }
 
 .desktop-health-grid {
@@ -1532,17 +1295,6 @@
   background: var(--bg);
 }
 
-.desktop-settings-modal > footer button {
-  min-height: var(--control-md);
-  padding: 0 var(--space-12);
-}
-
-.desktop-settings-modal > footer .desktop-primary-button {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--text-on-accent);
-}
-
 .desktop-version {
   margin-right: auto;
   color: var(--text-soft);
@@ -1566,7 +1318,5 @@
 }
 
 .desktop-restart-button {
-  min-height: var(--control-md);
   justify-self: start;
-  padding: 0 var(--space-12);
 }

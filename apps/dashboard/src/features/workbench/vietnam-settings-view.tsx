@@ -1,3 +1,4 @@
+import { Button } from "../../shared/ui/button";
 import { useCallback, useEffect, useState } from "react";
 import { Download, FileSpreadsheet, Upload, Save, LoaderCircle } from "lucide-react";
 import type { DesktopVietnamParameters, DesktopVietnamSettingsState } from "@lxe/desktop-protocol";
@@ -106,12 +107,12 @@ export function VietnamSettingsWorkbench({ onBack }: { onBack: () => void }) {
     {error ? <p className="workbench-error" role="alert">{error}</p> : null}
     {notice ? <p className="workbench-tool-status" role="status">{notice}</p> : null}
     {loading ? <p className="workbench-loading" role="status"><LoaderCircle className="spin" size={ICON.md} />{copy.loading}</p> : null}
-    {!loading && !state ? <button className="workbench-refresh" type="button" onClick={() => void load()}>{copy.retry}</button> : null}
+    {!loading && !state ? <Button size="lg" className="workbench-refresh workbench-action" onClick={() => void load()}>{copy.retry}</Button> : null}
     <article className="workbench-settings-card vietnam-settings-card vietnam-template-card">
       <header className="asset-slot-header"><h3>{copy.template}</h3>
         <div className="vietnam-template-actions">
-          <button className="vietnam-template-export" type="button" disabled={busy || !state?.template || !!state.template_error} onClick={() => void exportTemplate()}><Download size={ICON.sm} />{copy.exportCurrent}</button>
-          <button className="vietnam-template-upload" type="button" disabled={busy} onClick={() => void upload()}><Upload size={ICON.sm} />{state?.template ? copy.replace : copy.upload}</button>
+          <Button size="lg" icon={Download} className="vietnam-template-export workbench-action" disabled={busy || !state?.template || !!state.template_error} onClick={() => void exportTemplate()}>{copy.exportCurrent}</Button>
+          <Button size="lg" icon={Upload} className="vietnam-template-upload workbench-action" disabled={busy} onClick={() => void upload()}>{state?.template ? copy.replace : copy.upload}</Button>
         </div>
       </header>
       <p>{copy.templateHint}</p>
@@ -142,7 +143,7 @@ export function VietnamSettingsWorkbench({ onBack }: { onBack: () => void }) {
               </label>)}</div>
             </section>
           </div>
-          <div className="workbench-settings-actions vietnam-save"><button className="desktop-primary-button" type="submit">{busy ? <LoaderCircle className="spin" size={ICON.sm} /> : <Save size={ICON.sm} />}{busy ? copy.saving : copy.save}</button><span>{copy.appliesNextRun}</span></div>
+          <div className="workbench-settings-actions vietnam-save"><Button variant="primary" size="lg" icon={Save} loading={busy} className="desktop-primary-button workbench-action" type="submit">{busy ? copy.saving : copy.save}</Button><span>{copy.appliesNextRun}</span></div>
         </fieldset>
       </form> : null}
     </> : null}

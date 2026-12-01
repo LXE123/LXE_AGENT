@@ -357,12 +357,6 @@
   transform: translateY(0);
 }
 
-.message-meta.role-assistant .message-meta-copy {
-  width: var(--control-xs);
-  height: var(--control-xs);
-  border-radius: var(--radius-sm);
-}
-
 .message-meta.role-user {
   position: absolute;
   right: 0;
@@ -385,38 +379,8 @@
   transform: translateY(0);
 }
 
-.message-meta.role-user .message-meta-copy {
-  width: var(--control-xs);
-  height: var(--control-xs);
-  border-radius: var(--radius-sm);
-}
-
 .message-meta time {
   white-space: nowrap;
-}
-
-.message-meta-action {
-  display: inline-flex;
-  width: var(--control-xs);
-  height: var(--control-xs);
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-
-.message-meta-action:hover:not(:disabled) {
-  background: var(--fill);
-  color: var(--text-soft);
-}
-
-.message-meta-action:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
 }
 
 @media (hover: none) {
@@ -683,37 +647,12 @@
 
 /* Sibling buttons share the outer card without nesting interactive controls. */
 .turn-file-reveal {
-  display: grid;
-  width: var(--control-xs);
-  height: var(--control-xs);
-  place-items: center;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--text-soft);
-  cursor: pointer;
   opacity: 0;
-  transition: opacity var(--duration-fast) ease, background var(--duration-fast) ease, color var(--duration-fast) ease;
 }
 
 .turn-file-item:hover .turn-file-reveal,
 .turn-file-reveal:focus-visible {
   opacity: 1;
-}
-
-.turn-file-reveal:hover:not(:disabled) {
-  background: var(--fill-strong);
-  color: var(--accent);
-}
-
-.turn-file-reveal:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.turn-file-reveal:disabled {
-  cursor: default;
-  opacity: 0;
 }
 
 /* Progress still belongs on the card itself. */

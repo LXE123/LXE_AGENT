@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/button";
 import {useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {Download,AlertCircle,RefreshCw,Check} from "lucide-react";
@@ -96,11 +97,11 @@ export function UpdateControl({manual=false,checkRequest=0}:{manual?:boolean;che
     {state.message?<p role={state.phase==="error"?"alert":"status"}>{state.message}</p>:null}
     {ready?<p>{t.confirm}</p>:null}
     <div className="lxe-update-actions">
-     <button type="button" onClick={close} disabled={installLocked}>{ready?t.later:t.close}</button>
-     {state.phase==="error"&&state.failedOperation!=="check"?<button type="button" disabled={busy||working} onClick={()=>void action("check")}>{t.check}</button>:null}
-     {ready||available||state.phase==="error"?<button type="button" className="lxe-update-primary" disabled={busy||working||installLocked} onClick={()=>void action(ready?"install":available?"download":state.failedOperation??"check")}>
-      {ready?t.restart:available?t.download:t.retry}
-     </button>:null}
+     <Button size="lg" onClick={close} disabled={installLocked}>{ready?t.later:t.close}</Button>
+     {state.phase==="error"&&state.failedOperation!=="check"?<Button size="lg" disabled={busy||working} onClick={()=>void action("check")}>{t.check}</Button>:null}
+     {ready||available||state.phase==="error"?<Button variant="primary" size="lg" className="lxe-update-primary" disabled={busy||working||installLocked} onClick={()=>void action(ready?"install":available?"download":state.failedOperation??"check")}>
+       {ready?t.restart:available?t.download:t.retry}
+     </Button>:null}
     </div>
    </div>
   </div>,document.body):null}

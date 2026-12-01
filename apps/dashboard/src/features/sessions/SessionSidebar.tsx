@@ -1,5 +1,5 @@
+import { IconButton } from "../../shared/ui/button";
 import { useEffect } from "react";
-import { ICON } from "../../shared/icon-size";
 import { SessionRenameDialog } from "./session-rename";
 import { PanelLeft, Search } from "lucide-react";
 import { useUiText } from "../../shared/i18n";
@@ -33,22 +33,18 @@ export function SessionSidebar({ sidebar, data, actions }: Props) {
       className={sidebarVisible ? "sidebar-window-controls sidebar-visible" : "sidebar-window-controls"}
       {...sidebar.controlProps}
     >
-      <button
+      <IconButton
+        icon={PanelLeft}
         aria-controls="app-sidebar"
         aria-expanded={sidebarVisible}
-        aria-label={sessionSidebarExpanded ? t.sidebar.collapse : t.sidebar.expand}
+        label={sessionSidebarExpanded ? t.sidebar.collapse : t.sidebar.expand}
         className={
           sidebarVisible
             ? "sidebar-icon-button sidebar-toggle-button is-open"
             : "sidebar-icon-button sidebar-toggle-button"
         }
         onClick={sidebar.toggle}
-        ref={sidebar.toggleRef}
-        title={sessionSidebarExpanded ? t.sidebar.collapse : t.sidebar.expand}
-        type="button"
-      >
-        <PanelLeft size={ICON.md} strokeWidth={1.5} aria-hidden="true" />
-      </button>
+        ref={sidebar.toggleRef} />
     </div>
     {sidebar.available && sessionSidebarExpanded ? <button
       className="sidebar-dismiss"
@@ -69,20 +65,16 @@ export function SessionSidebar({ sidebar, data, actions }: Props) {
     >
       <div className="sidebar-list-header">
         <span>{t.app.title}</span>
-        <button
-          aria-label={t.sessions.searchAria}
+        <IconButton
+          icon={Search}
+          label={t.sessions.searchAria}
           aria-pressed={data.searchOpen}
           className={
             data.searchOpen
               ? "sidebar-icon-button sidebar-search-button is-selected"
               : "sidebar-icon-button sidebar-search-button"
           }
-          onClick={actions.openSearch}
-          title={t.sessions.searchAria}
-          type="button"
-        >
-          <Search size={ICON.md} />
-        </button>
+          onClick={actions.openSearch} />
       </div>
       <div className="sidebar-session-section">
         <WorkspacesIndex

@@ -71,11 +71,6 @@
   font-weight: var(--font-weight-regular);
   line-height: var(--line-height-read);
 }
-.app-sidebar.conversation-chrome-theme .workspace-icon-button {
-  width: 28px;
-  height: var(--control-sm);
-  border-radius: var(--radius-sm);
-}
 .app-sidebar.conversation-chrome-theme .workspace-default-badge {
   padding: 0 var(--space-4);
   border-radius: var(--radius-xs);
@@ -134,20 +129,12 @@
   position: absolute;
   top: 50%;
   right: 0;
-  width: var(--control-xs);
-  height: var(--control-xs);
   transform: translateY(-50%);
   pointer-events: none;
-  background: transparent;
-  box-shadow: none;
 }
 .app-sidebar.conversation-chrome-theme .sidebar-session-section .session-index-item:is(:hover, :focus-within, .menu-open) .session-index-actions {
   pointer-events: auto;
 }
-.app-sidebar.conversation-chrome-theme .sidebar-session-section .session-index-item .session-index-actions:is(:hover, :focus-visible) {
-  background: var(--fill-strong);
-}
-.app-sidebar.conversation-chrome-theme .workspace-load-more,
 .app-sidebar.conversation-chrome-theme .workspace-empty {
   min-height: var(--control-sm);
   padding: var(--space-6) var(--space-8) var(--space-6) calc(var(--sidebar-row-pad) + var(--sidebar-icon-column) + 8px);
@@ -157,11 +144,6 @@
 }
 .app-sidebar.conversation-chrome-theme .workspace-load-more {
   justify-self: start;
-  border-radius: var(--radius-sm);
-}
-.app-sidebar.conversation-chrome-theme .workspace-load-more:hover:not(:disabled) {
-  background: var(--sidebar-hover);
-  color: var(--text);
 }
 .app-sidebar.conversation-chrome-theme .session-index-heading {
   padding: var(--space-4) var(--space-8) var(--space-4) calc(var(--sidebar-row-pad) + var(--sidebar-icon-column) + 8px);
@@ -171,10 +153,6 @@
 .app-sidebar.conversation-chrome-theme .session-index-item.active {
   --sidebar-action-bg: var(--sidebar-active);
   background: var(--sidebar-active);
-}
-.app-sidebar.conversation-chrome-theme .sidebar-search-button.is-selected {
-  background: var(--sidebar-active);
-  color: var(--sidebar-accent);
 }
 .app-sidebar.conversation-chrome-theme .search-box:focus-within {
   box-shadow: 0 0 0 2px var(--accent-soft);

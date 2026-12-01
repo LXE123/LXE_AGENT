@@ -94,18 +94,6 @@
   color: var(--sidebar-ink);
 }
 
-.app-sidebar .sidebar-icon-button {
-  border-color: transparent;
-  background: transparent;
-  color: var(--sidebar-ink-soft);
-}
-
-.app-sidebar .sidebar-icon-button:hover {
-  border-color: var(--sidebar-border);
-  background: var(--sidebar-hover);
-  color: var(--sidebar-ink);
-}
-
 .sidebar-window-controls {
   position: fixed;
   z-index: calc(var(--layer-frame) + 5);
@@ -117,71 +105,6 @@
   pointer-events: auto;
   app-region: no-drag;
   -webkit-app-region: no-drag;
-}
-
-.sidebar-icon-button {
-  display: grid;
-  width: var(--control-sm);
-  height: var(--control-sm);
-  place-items: center;
-  flex: 0 0 auto;
-  border-radius: var(--radius-md);
-}
-
-.sidebar-icon-button {
-  border: 0;
-  background: transparent;
-  color: var(--text-soft);
-  cursor: pointer;
-  transition:
-    background var(--duration-fast) ease,
-    color var(--duration-fast) ease,
-    transform var(--duration-fast) ease;
-}
-
-.sidebar-icon-button:hover {
-  background: var(--fill);
-  color: var(--accent);
-}
-
-.sidebar-icon-button:active {
-  transform: scale(0.94);
-}
-
-.sidebar-icon-button.is-open,
-.sidebar-icon-button.is-selected {
-  color: var(--accent);
-}
-
-.sidebar-icon-button:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
-
-.sidebar-window-controls.sidebar-visible .sidebar-icon-button {
-  color: var(--sidebar-ink-soft);
-}
-
-.sidebar-window-controls.sidebar-visible .sidebar-icon-button.is-open,
-.sidebar-window-controls.sidebar-visible .sidebar-icon-button.is-selected {
-  color: var(--sidebar-ink-soft);
-}
-
-.sidebar-window-controls.sidebar-visible .sidebar-icon-button:hover {
-  background: var(--sidebar-hover);
-  color: var(--sidebar-ink);
-}
-
-.sidebar-window-controls.sidebar-visible .sidebar-icon-button:active {
-  background: var(--sidebar-active);
-}
-
-.app-shell.sidebar-collapsed .sidebar-window-controls .sidebar-icon-button {
-  color: var(--text-soft);
-}
-
-.app-shell.sidebar-collapsed .sidebar-window-controls .sidebar-icon-button:hover {
-  background: var(--fill);
 }
 
 .app-sidebar.is-expanded {

@@ -766,44 +766,8 @@
 }
 
 .mcp-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   justify-self: start;
   min-width: 96px;
-  min-height: var(--control-sm);
-  padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-  cursor: pointer;
-  transition: border-color var(--duration-base) ease, background var(--duration-base) ease, color var(--duration-base) ease, opacity var(--duration-base) ease;
-}
-
-.mcp-toggle.on {
-  border-color: var(--border);
-  background: var(--fill);
-  color: var(--text-soft);
-}
-
-.mcp-toggle:hover:not(:disabled),
-.mcp-toggle:focus-visible:not(:disabled) {
-  border-color: var(--accent);
-  background: var(--fill-strong);
-  color: var(--accent);
-}
-
-.mcp-toggle:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-.mcp-toggle:disabled {
-  cursor: progress;
-  opacity: 0.64;
 }
 
 @container dashboard-main (max-width: 760px) {

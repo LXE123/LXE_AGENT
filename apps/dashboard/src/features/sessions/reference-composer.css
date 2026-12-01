@@ -21,8 +21,8 @@
 .composer-drill-hint, .composer-candidate-trailing kbd { display: none; color: var(--text-soft); font-family: inherit; font-size: var(--font-size-caption); line-height: var(--line-height-ui); white-space: nowrap; }
 .composer-candidate-trailing kbd { padding: 0 var(--space-4); border-radius: var(--radius-xs); background: var(--fill); }
 .composer-candidate[aria-selected="true"] .composer-drill-hint, .composer-candidate[aria-selected="true"] kbd { display: inline-flex; }
-.composer-candidate-trailing button { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: var(--radius-xs); color: var(--text-soft); background: transparent; cursor: pointer; }
-.composer-candidate-trailing button:hover { color: var(--text); background: var(--fill); }
+.composer-candidate-trailing .composer-candidate-enter { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: var(--radius-xs); color: var(--text-soft); background: transparent; cursor: pointer; }
+.composer-candidate-trailing .composer-candidate-enter:hover { color: var(--text); background: var(--fill); }
 .composer-candidate-heading { padding: var(--space-4) var(--space-8) var(--space-2); font-size: var(--font-size-caption); line-height: var(--line-height-ui); color: var(--text-soft); }
 .composer-candidate-status { padding: var(--space-6) var(--space-8); font-size: var(--font-size-small); color: var(--text-soft); }
 .composer-candidate-loading { display: flex; flex-direction: column; gap: var(--space-16); padding: var(--space-8); }
@@ -30,9 +30,9 @@
 .composer-candidate-loading span + span { width: 48%; }
 .composer-crumbs { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-4) var(--space-4) var(--space-4); margin-bottom: var(--space-2); border-bottom: 1px solid var(--border); color: var(--text-soft); }
 .composer-crumbs > svg { flex: none; }
-.composer-crumbs button { flex: 0 1 auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; border-radius: var(--radius-xs); background: transparent; color: inherit; padding: var(--space-2) var(--space-4); font: inherit; font-size: var(--font-size-caption); line-height: var(--line-height-ui); cursor: pointer; }
-.composer-crumbs button:hover { background: var(--fill); color: var(--text); }
-.composer-crumbs button:disabled { color: var(--text); background: transparent; cursor: default; }
+.composer-crumbs .composer-crumb { flex: 0 1 auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; border-radius: var(--radius-xs); background: transparent; color: inherit; padding: var(--space-2) var(--space-4); font: inherit; font-size: var(--font-size-caption); line-height: var(--line-height-ui); cursor: pointer; }
+.composer-crumbs .composer-crumb:hover { background: var(--fill); color: var(--text); }
+.composer-crumbs .composer-crumb:disabled { color: var(--text); background: transparent; cursor: default; }
 .message-reference { display: inline-flex; align-items: center; gap: var(--space-4); border: 0; border-radius: var(--radius-sm); padding: 0 var(--space-4); font: inherit; color: var(--accent); background: var(--fill); max-width: 100%; cursor: pointer; vertical-align: baseline; }
 .message-reference > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .user-reference-text { white-space: pre-wrap; overflow-wrap: anywhere; }

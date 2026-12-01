@@ -222,6 +222,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     assert.equal((await decoded('.desktop-fatal-mark img')).src, sidebar.src);
     for (const theme of ["light", "dark"]) {
       await js(`document.documentElement.dataset.theme = '${theme}'`); await settle();
+      // Buttons fade between theme colors; read them once the fade is over.
+      await js("Promise.all(document.getAnimations().map(animation => animation.finished))");
       const colors = await js(`[...document.querySelectorAll('.desktop-fatal-card, .desktop-fatal-reload')].map(el => getComputedStyle(el).backgroundColor)`);
       assert.deepEqual(colors, theme === "dark" ? ["rgb(35, 35, 34)", "rgb(109, 167, 236)"] : ["rgb(255, 255, 255)", "rgb(24, 79, 149)"]);
       if (process.env.LXE_OVERVIEW_SCREENSHOTS) {

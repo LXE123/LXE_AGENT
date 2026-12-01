@@ -16,10 +16,6 @@
   z-index: 2;
   top: 16px;
   right: 16px;
-  width: var(--control-sm);
-  height: var(--control-sm);
-  background: transparent;
-  color: var(--text-soft);
 }
 .desktop-settings-theme .desktop-settings-nav {
   gap: var(--space-16);
@@ -46,10 +42,6 @@
 }
 .desktop-settings-search input::-webkit-search-cancel-button { display: none; }
 .desktop-settings-search > svg { flex: none; }
-.desktop-settings-search button {
-  display: grid; place-items: center; flex: none; padding: var(--space-2); border: 0;
-  background: transparent; color: inherit; cursor: pointer;
-}
 .desktop-settings-theme .desktop-settings-nav-list { flex: 1; gap: var(--space-16); }
 .desktop-settings-nav-section { display: grid; align-content: start; gap: var(--space-4); }
 .desktop-settings-theme .desktop-settings-nav-group {
@@ -131,12 +123,8 @@
   outline: none; border-color: transparent; box-shadow: var(--focus-shadow);
 }
 .desktop-settings-theme :is(input, textarea)::placeholder { color: var(--text-muted); opacity: 1; }
-.desktop-settings-theme :is(button, summary, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.desktop-settings-theme :is(:where(.desktop-settings-nav-item, .desktop-cloud-shortcut, .desktop-appearance-option, .workspace-subnav-item, .language-option, .lxe-update-button, .lxe-update-manual-button), summary, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .desktop-settings-theme :is(input, select, textarea):disabled { opacity: .4; cursor: not-allowed; }
-.desktop-settings-theme :is(.desktop-path-button, .desktop-path-input button, .desktop-restart-button,
-  .desktop-log-directory button, .desktop-usage-refresh) { color: var(--text-soft); border-color: var(--border); background: transparent; }
-.desktop-settings-theme :is(.desktop-close-button, .desktop-path-button, .desktop-path-input button,
-  .desktop-restart-button, .desktop-log-directory button, .desktop-usage-refresh):hover:not(:disabled) { background: var(--fill); color: var(--text); }
 
 .desktop-settings-theme .desktop-setting-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
@@ -163,17 +151,6 @@
   box-shadow: inset 0 0 0 1px var(--border), var(--shadow-sm);
 }
 .desktop-settings-theme .desktop-appearance-badge { background: var(--fill); color: var(--text-soft); font-weight: var(--font-weight-regular); }
-.desktop-settings-theme .desktop-primary-button:not(.desktop-danger-button),
-.desktop-settings-theme .lxe-update-actions .lxe-update-primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
-.desktop-settings-theme .desktop-primary-button:not(.desktop-danger-button):hover:not(:disabled),
-.desktop-settings-theme .lxe-update-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
-.desktop-settings-theme .desktop-primary-button:not(.desktop-danger-button):disabled,
-.desktop-settings-theme .lxe-update-primary:disabled { background: var(--fill); border-color: var(--border); color: var(--text-muted); opacity: 1; }
-/* The footer owns the primary action; credential edits remain secondary. */
-.desktop-settings-theme .desktop-local-model-actions .desktop-primary-button:not(.desktop-danger-button):not(:disabled) { background: var(--field); border-color: var(--border); color: var(--text); }
-.desktop-settings-theme .desktop-local-model-actions .desktop-primary-button:not(.desktop-danger-button):hover:not(:disabled) { background: var(--fill); border-color: var(--border-strong); }
-.desktop-settings-theme .desktop-confirm-dialog footer .desktop-danger-button { background: var(--danger-fill); border-color: var(--danger-fill); color: var(--text-on-danger); }
-.desktop-settings-theme .desktop-confirm-dialog footer .desktop-danger-button:hover:not(:disabled) { background: var(--danger-fill-hover); border-color: var(--danger-fill-hover); }
 .desktop-settings-theme .lxe-update-dialog { box-shadow: var(--shadow-lg); }
 .desktop-settings-theme .device-permission-status.verified { color: var(--success); background: var(--success-soft); }
 .desktop-settings-theme .device-permission-status.cached { color: var(--warning); background: var(--warning-soft); }

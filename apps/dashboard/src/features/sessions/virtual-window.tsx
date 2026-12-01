@@ -1,3 +1,4 @@
+import { Button } from "../../shared/ui/button";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { elementScroll, useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown } from "lucide-react";
@@ -336,7 +337,7 @@ export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasN
       </div>
     </div>
     {loading ? <span className="conversation-window-loading" aria-live="polite">{t.sessionDetail.loading}</span> : null}
-    {pageError ? <div className="message-page-error" role="alert">{pageError}<button onClick={() => retryLatest ? jumpToLatest() : void load(retryDirection.current)}>{t.sessionDetail.retryEarlier}</button></div> : null}
+    {pageError ? <div className="message-page-error" role="alert">{pageError}<Button size="sm" onClick={() => retryLatest ? jumpToLatest() : void load(retryDirection.current)}>{t.sessionDetail.retryEarlier}</Button></div> : null}
     {!following || connection === "detached" ? <button className="conversation-jump-latest conversation-chrome-theme" type="button" onClick={() => {
       scrollInput.clear(); resumeFollowing(); jumpToLatest();
     }}><ChevronDown size={ICON.sm} />{t.conversation.jumpToLatest}</button> : null}

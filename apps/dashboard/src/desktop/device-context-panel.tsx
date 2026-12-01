@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/button";
 import { ChevronDown, Monitor, RotateCcw } from "lucide-react";
 import type { DesktopCloudState } from "@lxe/desktop-protocol";
 import { ICON } from "../shared/icon-size";
@@ -34,13 +35,13 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
           <span className={`device-permission-status ${cloud.permission_status}`}>{t.status[cloud.permission_status]}</span>
         </div>
       </div>
-      <button disabled={busy} onClick={onRefresh} type="button" className="device-permission-refresh"><RotateCcw size={ICON.sm} aria-hidden />{t.refresh}</button>
+      <Button icon={RotateCcw} disabled={busy} onClick={onRefresh} className="device-permission-refresh">{t.refresh}</Button>
     </header>
 
     {note ? <p className="device-permission-note" role={cloud.permission_status === "denied" ? "alert" : "status"}>{note}</p> : null}
     {pending ? <div className="device-permission-change" role="alert">
       <p>{t.changed}</p><strong>{pending.display_name} · {pending.wireguard_ip}</strong>
-      <button disabled={busy} onClick={onConfirm} type="button">{t.confirm}</button>
+      <Button className="device-permission-confirm" disabled={busy} onClick={onConfirm}>{t.confirm}</Button>
     </div> : null}
 
     <div className="device-permission-profile"><span>{t.profile}</span><span>{profile}</span></div>

@@ -1,3 +1,4 @@
+import { IconButton } from "../../shared/ui/button";
 import { ICON } from "../../shared/icon-size";
 import { AppCaption } from "../../shared/app-frame";
 import { tabFavicon } from "./browser-favicon";
@@ -36,7 +37,7 @@ function storage() { try { return window.localStorage; } catch { return undefine
 export function PreviewHeaderActions() {
   const panel = usePreviewSidebar(), t = useUiText().filePreview;
   if (!panel?.session || panel.shown) return null;
-  return <div className="file-header-actions"><button type="button" ref={panel.toggleRef} title={t.toggle} aria-label={t.toggle} aria-expanded={false} onClick={panel.toggle}><PanelRight size={ICON.md} strokeWidth={1.5} aria-hidden="true" /></button></div>;
+  return <div className="file-header-actions"><IconButton size="sm" icon={PanelRight} ref={panel.toggleRef} label={t.toggle} aria-expanded={false} onClick={panel.toggle} /></div>;
 }
 export function FilePreviewLayout({ sessionId, children }: { sessionId: string; children: ReactNode }) {
   const t = useUiText().filePreview, toolsText = useUiText().manualTools, sidebarText = useUiText().sidebar, frame = useRef<HTMLDivElement>(null), sessionNow = useRef(sessionId); sessionNow.current = sessionId;
@@ -195,10 +196,10 @@ export function FilePreviewLayout({ sessionId, children }: { sessionId: string; 
           const index = layout.tabs.findIndex(tab => tab.key === layout.active);
           const next = layout.tabs[e.key === "Home" ? 0 : e.key === "End" ? layout.tabs.length - 1 : (index + direction + layout.tabs.length) % layout.tabs.length];
           if (next) { update(l => ({ ...l, active: next.key })); requestAnimationFrame(() => tabsRef.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus()); }
-        }}>{layout.tabs.map(tab => <div className={`file-tab${layout.active === tab.key ? " active" : ""}`} key={tab.key}><button role="tab" tabIndex={layout.active === tab.key ? 0 : -1} aria-selected={layout.active === tab.key} title={label(tab)} onClick={() => { ++intent.current; update(l => ({ ...l, active: tab.key })); }}><TabIcon tab={tab} /><span>{label(tab)}</span></button><button aria-label={`${t.close} ${tab.name}`} onClick={() => close(tab.key)}><X size={ICON.xs} /></button></div>)}</div>
-          <button className="file-tab-new" aria-label={toolsText.newTab} title={toolsText.newTab} onClick={start}><Plus size={ICON.md} /></button>
-          <button className="file-panel-expand" aria-label={layout.expanded ? t.collapse : t.expand} title={layout.expanded ? t.collapse : t.expand} onClick={() => update(l => ({ ...l, expanded: !l.expanded }))}>{layout.expanded ? <Minimize2 size={ICON.md} /> : <Maximize2 size={ICON.md} />}</button>
-          <button className="file-panel-hide" ref={hideRef} aria-label={sidebarText.collapse} title={sidebarText.collapse} aria-expanded={true} onClick={controls.toggle}><PanelRight size={ICON.md} strokeWidth={1.5} aria-hidden="true" /></button>
+        }}>{layout.tabs.map(tab => <div className={`file-tab${layout.active === tab.key ? " active" : ""}`} key={tab.key}><button className="file-tab-control" role="tab" tabIndex={layout.active === tab.key ? 0 : -1} aria-selected={layout.active === tab.key} title={label(tab)} onClick={() => { ++intent.current; update(l => ({ ...l, active: tab.key })); }}><TabIcon tab={tab} /><span>{label(tab)}</span></button><button className="file-tab-control" aria-label={`${t.close} ${tab.name}`} onClick={() => close(tab.key)}><X size={ICON.xs} /></button></div>)}</div>
+          <IconButton size="sm" icon={Plus} className="file-tab-new" label={toolsText.newTab} onClick={start} />
+          <IconButton size="sm" icon={layout.expanded ? Minimize2 : Maximize2} className="file-panel-expand" label={layout.expanded ? t.collapse : t.expand} onClick={() => update(l => ({ ...l, expanded: !l.expanded }))} />
+          <IconButton size="sm" icon={PanelRight} className="file-panel-hide" ref={hideRef} label={sidebarText.collapse} aria-expanded={true} onClick={controls.toggle} />
         </div>
         </AppCaption>
         {toolError ? <div className="tool-error" role="alert">{toolError}</div> : null}

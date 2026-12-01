@@ -1,3 +1,4 @@
+import { Button } from "../../shared/ui/button";
 import React, { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Shield, ShieldAlert, ShieldCheck } from "lucide-react";
@@ -65,7 +66,7 @@ export function FullAccessConfirmation({ pending, ready, error, onCancel, onConf
   return createPortal(<div className="session-delete-backdrop permission-confirm-backdrop"><section role="dialog" aria-modal="true" aria-labelledby="permission-full-title" aria-describedby="permission-full-description" aria-busy={pending} className="session-delete-dialog permission-confirm-dialog" ref={ref} tabIndex={-1}>
     <h2 id="permission-full-title">{t.confirmTitle}</h2><p id="permission-full-description">{t.confirmBody}</p>
     {error ? <p role="alert" className="permission-confirm-error">{error}</p> : null}
-    <footer><button type="button" disabled={pending} onClick={onCancel}>{t.cancel}</button><button type="button" className="permission-confirm-primary" disabled={pending || !ready} onClick={onConfirm}>{t.confirm}</button></footer>
+    <footer><Button size="lg" className="permission-dialog-action" disabled={pending} onClick={onCancel}>{t.cancel}</Button><Button size="lg" className="permission-confirm-primary permission-dialog-action" disabled={pending || !ready} onClick={onConfirm}>{t.confirm}</Button></footer>
   </section></div>, document.body);
 }
 
@@ -99,7 +100,7 @@ export function ApprovalCard({ request, count, onChanged, onBusy }: { request: P
       <ApprovalOperation request={request} />
     </div>
     {error ? <p role="alert" className="permission-error">{error}</p> : null}
-    <footer><button type="button" disabled={busy} onClick={() => void decide("deny")}>{t.deny}</button><button type="button" disabled={busy} onClick={() => void decide("allow")}>{t.allow}</button></footer>
+    <footer><Button disabled={busy} onClick={() => void decide("deny")}>{t.deny}</Button><Button className="permission-allow" disabled={busy} onClick={() => void decide("allow")}>{t.allow}</Button></footer>
   </section>;
 }
 

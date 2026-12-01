@@ -1,3 +1,4 @@
+import { Button } from "../../shared/ui/button";
 import { useCallback, useEffect, useState } from "react";
 import { FolderOpen, LoaderCircle, RefreshCw } from "lucide-react";
 import type { DesktopInputAssetSlot } from "@lxe/desktop-protocol";
@@ -67,10 +68,9 @@ export function InputAssetsWorkbench({
   return (
     <section className="workbench-tool-view workbench-detail input-assets-view" aria-labelledby="input-assets-title">
       <WorkbenchPageHeader title={copy.title} titleId="input-assets-title" description={copy.subtitle} onBack={onBack}
-        actions={<button className="workbench-refresh" disabled={loading} onClick={() => void refresh()} type="button">
-          {loading ? <LoaderCircle className="spin" size={ICON.sm} /> : <RefreshCw size={ICON.sm} />}
+        actions={<Button size="lg" icon={RefreshCw} loading={loading} className="workbench-refresh workbench-action" disabled={loading} onClick={() => void refresh()}>
           {loading ? copy.loading : copy.refresh}
-        </button>}
+        </Button>}
         metadata={slots?.length ? <p className="workbench-detail-meta">{copy.slotSummary(slots.filter(slot => slot.current && !slot.current_error && !slot.manifest_error).length, slots.length)}</p> : null} />
 
       {error ? <p className="workbench-error" role="alert">{copy.loadError}: {error}</p> : null}
@@ -87,10 +87,7 @@ export function InputAssetsWorkbench({
                   <h3>{slot.display_name}</h3>
                   <code>{slot.slot}</code>
                 </div>
-                <button onClick={() => void reveal(slot.slot)} type="button">
-                  <FolderOpen size={ICON.sm} />
-                  {copy.reveal}
-                </button>
+                <Button className="workbench-action" size="lg" icon={FolderOpen} onClick={() => void reveal(slot.slot)}>{copy.reveal}</Button>
               </header>
               <p className="asset-slot-used-by">
                 <strong>{copy.usedBy}</strong>

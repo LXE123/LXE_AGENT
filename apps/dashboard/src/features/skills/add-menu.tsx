@@ -1,6 +1,6 @@
+import { IconButton } from "../../shared/ui/button";
 import { useEffect, useId, useRef, useState } from "react";
 import { Plus } from "lucide-react";
-import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 
 export function AddSkillMenu({ onAdd, disabled = false }: { onAdd: () => void; disabled?: boolean }) {
@@ -28,13 +28,11 @@ export function AddSkillMenu({ onAdd, disabled = false }: { onAdd: () => void; d
         event.preventDefault(); setOpen(true); item.current?.focus();
       }
     }}>
-    <button className="icon-button" type="button" ref={trigger} disabled={disabled}
-      aria-label={t.userSkills.add} title={t.userSkills.add} aria-haspopup="menu"
-      aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={() => setOpen(!open)}>
-      <Plus size={ICON.md} />
-    </button>
+    <IconButton variant="secondary" icon={Plus} className="icon-button" ref={trigger} disabled={disabled}
+      label={t.userSkills.add} aria-haspopup="menu"
+      aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={() => setOpen(!open)} />
     {open ? <div className="skill-add-menu-popup" id={menuId} role="menu" aria-label={t.userSkills.add}>
-      <button ref={item} role="menuitem" type="button" onClick={() => {
+      <button className="skill-menu-item" ref={item} role="menuitem" type="button" onClick={() => {
         setOpen(false); trigger.current?.focus(); onAdd();
       }}>{t.userSkills.add}</button>
     </div> : null}

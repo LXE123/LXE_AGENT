@@ -1,3 +1,4 @@
+import { IconButton } from "./button";
 import type { MouseEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { LoaderCircle, X } from "lucide-react";
@@ -28,7 +29,7 @@ export function ImagePreviewDialog({ attachment, url = "", error = "", loading =
           {note && <span className="image-preview-source">{note}</span>}
           {loading && <LoaderCircle className="conversation-spinner" role="status" aria-label={t.sessionDetail.loading} size={ICON.md} />}
         </span>
-        <button type="button" aria-label={t.detailModal.close} onClick={onClose}><X size={ICON.md} /></button>
+        <IconButton variant="secondary" icon={X} className="image-preview-close" label={t.detailModal.close} onClick={onClose} />
       </header>
       {children ?? <div className="image-preview-stage" onClick={closeOnEmptySpace}>
         {url && <img src={url} alt={name} aria-busy={loading} />}

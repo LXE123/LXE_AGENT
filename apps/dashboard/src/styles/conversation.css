@@ -236,22 +236,7 @@
 }
 
 .input-attachment-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--control-xs);
-  height: var(--control-xs);
   margin-right: var(--space-4);
-  border: 0;
-  border-radius: var(--radius-full);
-  background: transparent;
-  color: var(--text-soft);
-  cursor: pointer;
-}
-
-.input-attachment-remove:hover {
-  background: var(--fill);
-  color: var(--text);
 }
 
 .live-progress-status {
@@ -981,32 +966,6 @@
   align-items: center;
   flex: 0 0 auto;
   gap: var(--space-6);
-}
-
-.tool-result-button {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-xs);
-  gap: var(--space-4);
-  padding: var(--space-4) var(--space-8);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-soft);
-  cursor: pointer;
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-}
-
-.tool-result-button:hover,
-.tool-result-button:focus-visible {
-  border-color: var(--border-strong);
-  background: var(--fill);
-}
-
-.tool-result-button:focus-visible {
-  outline: 2px solid var(--border-strong);
-  outline-offset: 1px;
 }
 
 code {

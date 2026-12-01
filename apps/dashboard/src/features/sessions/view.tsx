@@ -1,3 +1,4 @@
+import { Button, IconButton } from "../../shared/ui/button";
 import { ICON } from "../../shared/icon-size";
 import { ForkMenu } from "./ForkMenu";
 import { useConversationLinkMenu } from "./use-conversation-link-menu";
@@ -163,15 +164,11 @@ function MessageMeta({
     }
   };
   const copyButton = text ? (
-    <button
-      aria-label={copyLabel}
+    <IconButton
+      size="sm" icon={copied ? Check : Copy}
+      label={copyLabel}
       className="message-meta-action message-meta-copy"
-      onClick={handleCopy}
-      title={copyLabel}
-      type="button"
-    >
-      {copied ? <Check aria-hidden="true" size={ICON.sm} /> : <Copy aria-hidden="true" size={ICON.sm} />}
-    </button>
+      onClick={handleCopy} />
   ) : null;
   const time = timestamp ? (
     <time dateTime={new Date(createdAt * 1000).toISOString()}>{timestamp}</time>
@@ -349,10 +346,7 @@ function ToolResultBlock({ block, language = "" }: { block: Record<string, unkno
               {String(block.tool_call_id)}
             </code>
           ) : null}
-          <button className="tool-result-button" type="button" onClick={handleCopy}>
-            {copied ? <CheckCircle2 size={ICON.sm} /> : <Copy size={ICON.sm} />}
-            <span>{copyLabel}</span>
-          </button>
+          <Button size="sm" icon={copied ? CheckCircle2 : Copy} className="tool-result-button" onClick={handleCopy}>{copyLabel}</Button>
         </div>
       </div>
       {truncation?.truncated === true ? (
@@ -607,16 +601,12 @@ function TurnFileList({
                   : null}
               </button>
               {/* Preview and native open are sibling buttons inside one card. */}
-              {panel && sessionId ? <OpenFileButton file={{ session_id: sessionId, kind: "artifact", id: file.artifact_id }} /> : <button
-                aria-label={t.conversation.revealFile(file.name)}
+              {panel && sessionId ? <OpenFileButton file={{ session_id: sessionId, kind: "artifact", id: file.artifact_id }} /> : <IconButton
+                size="sm" icon={FolderOpen}
+                label={t.conversation.revealFile(file.name)}
                 className="turn-file-reveal"
                 disabled={isOpening}
-                onClick={() => void reveal(file.artifact_id)}
-                title={t.conversation.revealFile(file.name)}
-                type="button"
-              >
-                <FolderOpen aria-hidden="true" size={ICON.sm} />
-              </button>}
+                onClick={() => void reveal(file.artifact_id)} />}
               {error ? (
                 <div className="turn-file-card-error" role="alert">{t.conversation.openFileFailed(error)}</div>
               ) : null}
@@ -682,14 +672,11 @@ function InputAttachmentList({
               <FileAttachmentInfo name={attachment.name} />
             </button>
             {onRemove ? (
-              <button
-                aria-label={t.conversation.removeAttachment(attachment.name)}
+              <IconButton
+                size="sm" icon={X}
+                label={t.conversation.removeAttachment(attachment.name)}
                 className="input-attachment-remove"
-                onClick={() => onRemove(attachment.attachment_id)}
-                type="button"
-              >
-                <X size={ICON.xs} />
-              </button>
+                onClick={() => onRemove(attachment.attachment_id)} />
             ) : null}
           </span>
         );
@@ -1751,14 +1738,14 @@ function SessionActionsMenu({
       role="menu"
       style={{ left, top, width }}
     >
-      {onRename && !session.blank ? <button disabled={pending} onClick={onRename} role="menuitem" type="button"><Pencil size={ICON.xs} /><span>{t.sessions.rename}</span></button> : null}
-      {onFork && <button disabled={pending || forkDisabled} onClick={onFork} role="menuitem" type="button"><GitFork size={ICON.xs} /><span>{t.sessions.createBranch}</span></button>}
-      <button disabled={pending} onClick={onPin} role="menuitem" type="button">
+      {onRename && !session.blank ? <button className="session-menu-item" disabled={pending} onClick={onRename} role="menuitem" type="button"><Pencil size={ICON.xs} /><span>{t.sessions.rename}</span></button> : null}
+      {onFork && <button className="session-menu-item" disabled={pending || forkDisabled} onClick={onFork} role="menuitem" type="button"><GitFork size={ICON.xs} /><span>{t.sessions.createBranch}</span></button>}
+      <button className="session-menu-item" disabled={pending} onClick={onPin} role="menuitem" type="button">
         {session.pinned_at > 0 ? <PinOff size={ICON.xs} /> : <Pin size={ICON.xs} />}
         <span>{session.pinned_at > 0 ? t.sessions.unpin : t.sessions.pin}</span>
       </button>
       <button
-        className="danger"
+        className="danger session-menu-item session-menu-delete"
         disabled={pending || deletingBlocked}
         onClick={onDelete}
         role="menuitem"
@@ -1806,11 +1793,10 @@ function SessionDeleteDialog({
         <p id="session-delete-note" className="session-delete-note">{t.sessions.deleteNote}</p>
         {error ? <p className="session-delete-error" role="alert">{error}</p> : null}
         <footer>
-          <button disabled={pending} onClick={onCancel} type="button">{t.sessions.cancelDelete}</button>
-          <button className="danger" disabled={pending} onClick={onConfirm} type="button">
-            {pending ? <LoaderCircle className="conversation-spinner" size={ICON.sm} /> : null}
-            <span>{pending ? t.sessions.deleting : t.sessions.deleteConfirm}</span>
-          </button>
+          <Button size="lg" className="session-delete-action" disabled={pending} onClick={onCancel}>{t.sessions.cancelDelete}</Button>
+          <Button variant="danger" size="lg" loading={pending} className="session-delete-action" disabled={pending} onClick={onConfirm}>
+            {pending ? t.sessions.deleting : t.sessions.deleteConfirm}
+          </Button>
         </footer>
       </section>
     </div>,
@@ -2014,21 +2000,17 @@ export const SessionsIndex = React.memo(function SessionsIndex({
           })}>
           {expanded ? <ChevronDown size={ICON.xs} aria-hidden="true" /> : <ChevronRight size={ICON.xs} aria-hidden="true" />}
         </button>}
-        <button
+        <IconButton
+          size="sm" icon={MoreVertical}
           aria-expanded={menuOpen}
           aria-haspopup="menu"
-          aria-label={t.sessions.actionsFor(sessionTitle)}
+          label={t.sessions.actionsFor(sessionTitle)}
           className="session-index-actions"
           onClick={(event) => {
             event.stopPropagation();
             setActionError("");
             setMenu(menuOpen ? null : { anchor: event.currentTarget, session });
-          }}
-          title={t.sessions.actionsFor(sessionTitle)}
-          type="button"
-        >
-          <MoreVertical size={ICON.md} />
-        </button>
+          }} />
       </div>
     );
   };
@@ -2059,14 +2041,11 @@ export const SessionsIndex = React.memo(function SessionsIndex({
             placeholder={t.sessions.searchPlaceholder}
             aria-label={t.sessions.searchAria}
           />
-          <button
-            aria-label={t.sessions.closeSearch}
+          <IconButton
+            size="sm" icon={X}
+            label={t.sessions.closeSearch}
             className="session-search-close"
-            onClick={onSearchClose}
-            type="button"
-          >
-            <X size={ICON.sm} />
-          </button>
+            onClick={onSearchClose} />
         </div>
       ) : null}
       {error ? <EmptyState label={t.common.errorPrefix(t.sessions.errorLabel, error)} /> : null}
@@ -2100,7 +2079,7 @@ export const SessionsIndex = React.memo(function SessionsIndex({
           {loadMoreError ? (
             <div className="session-load-more-error">{t.common.errorPrefix(t.sessions.errorLabel, loadMoreError)}</div>
           ) : null}
-          {embedded && hasMore ? <button type="button" className="workspace-load-more" disabled={loadingMore} onClick={onLoadMore}>{t.workspaces.loadMore}</button> : null}
+          {embedded && hasMore ? <Button variant="ghost" className="workspace-load-more" disabled={loadingMore} onClick={onLoadMore}>{t.workspaces.loadMore}</Button> : null}
         </div>
       ) : null}
       {menu ? (

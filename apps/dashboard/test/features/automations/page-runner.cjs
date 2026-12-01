@@ -188,7 +188,8 @@ app.whenReady().then(async () => {
 
       await load(theme, "offline");
       const disabled = await measure(create); assert.equal(disabled.opacity, "1"); assert.equal(disabled.disabled, true);
-      assert.equal(disabled.color, disabled.expected.disabledInk); assert.equal(disabled.background, disabled.expected.disabledFill);
+      // A disabled secondary Button keeps its outline and greys its label; only filled variants switch to the disabled fill.
+      assert.equal(disabled.color, disabled.expected.disabledInk); assert.equal(disabled.background, "rgba(0, 0, 0, 0)"); assert.equal(disabled.border, disabled.expected.border);
       await hover(create); const disabledHover = await measure(create);
       assert.equal(disabledHover.color, disabled.color); assert.equal(disabledHover.background, disabled.background);
       await click(create); assert.equal(await js("!!document.querySelector('dialog')"), false);
@@ -272,7 +273,9 @@ app.whenReady().then(async () => {
       await click("dialog footer > button"); await wait("document.querySelector('dialog').getAttribute('aria-busy') === 'true'");
       for (const selector of [name, prompt, "select[name=workspace]", "button[name=schedule]", "button[name=time]", "input[name=weekdays]:checked", "select[name=conversation]", save]) {
         const d = await measure(selector); assert.equal(d.disabled, true); assert.equal(d.opacity, "1");
-        assert.equal(d.color, d.expected.disabledInk); assert.equal(d.background, d.expected.disabledFill);
+        // The picker triggers are ghost Buttons: disabled, they grey their label without taking the field fill.
+        const ghost = selector.startsWith("button[name=");
+        assert.equal(d.color, d.expected.disabledInk); assert.equal(d.background, ghost ? "rgba(0, 0, 0, 0)" : d.expected.disabledFill);
         await hover(selector); assert.equal((await measure(selector)).background, d.background);
       }
       await key("Escape"); assert.equal(await js("document.querySelector('dialog').open"), true);
