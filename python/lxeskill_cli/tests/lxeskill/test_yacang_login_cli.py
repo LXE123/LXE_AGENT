@@ -7,7 +7,7 @@ from lxeskill import cli
 
 
 def test_yacang_login_discovery_matches_list_and_describe(monkeypatch, capsys):
-    monkeypatch.setenv("LXESKILL_SKILL_SCOPE", "shangman-login")
+    monkeypatch.setenv("LXESKILL_SKILL_SCOPE", "overseas-warehouse-reports")
     assert cli.main(["list"]) == 0
     result = json.loads(capsys.readouterr().out)
     entries = [entry for entry in result["data"]["commands"] if entry["command"].startswith("yacang login")]

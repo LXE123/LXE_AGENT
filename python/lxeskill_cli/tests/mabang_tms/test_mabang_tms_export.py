@@ -958,7 +958,7 @@ def test_invalid_scope_is_rejected_before_authentication(monkeypatch, arguments)
 
 
 def test_agent_scoped_invocation_requires_explicit_scope_before_authentication(monkeypatch):
-    monkeypatch.setenv('LXESKILL_SKILL_SCOPE', 'mabang-tms-products-export')
+    monkeypatch.setenv('LXESKILL_SKILL_SCOPE', 'overseas-warehouse-reports')
     client = Mock()
     monkeypatch.setattr(workflow, 'TmsClient', client)
     result = workflow.run({})
@@ -1026,7 +1026,7 @@ def test_cli_scope_dispatches_real_workflow_and_deliverable(monkeypatch, tmp_pat
     monkeypatch.setenv('LXE_MABANG_TMS_ACCOUNT', 'account')
     monkeypatch.setenv('LXE_MABANG_TMS_PASSWORD', 'password')
     if agent:
-        monkeypatch.setenv('LXESKILL_SKILL_SCOPE', 'mabang-tms-products-export')
+        monkeypatch.setenv('LXESKILL_SKILL_SCOPE', 'overseas-warehouse-reports')
     else:
         monkeypatch.delenv('LXESKILL_SKILL_SCOPE', raising=False)
     monkeypatch.setattr(workflow, 'TmsClient', lambda *args: client)
@@ -1049,7 +1049,7 @@ def test_cli_scope_dispatches_real_workflow_and_deliverable(monkeypatch, tmp_pat
 def test_agent_cli_missing_or_invalid_scope_never_authenticates(monkeypatch, capsys, warehouse):
     import json
     from lxeskill import cli
-    monkeypatch.setenv('LXESKILL_SKILL_SCOPE', 'mabang-tms-products-export')
+    monkeypatch.setenv('LXESKILL_SKILL_SCOPE', 'overseas-warehouse-reports')
     client = Mock()
     monkeypatch.setattr(workflow, 'TmsClient', client)
     args = ['mabang-tms', 'products', 'export'] + (['--warehouse', warehouse] if warehouse is not None else [])
@@ -1068,7 +1068,7 @@ def test_agent_cli_scoped_partial_delivers_only_verified_warehouse(monkeypatch, 
                          page([record(2, warehouseId=12107, warehouseName='PH1')] if failure == 'scope' else [], 2, 2)])
     monkeypatch.setenv('LXE_MABANG_TMS_ACCOUNT', 'account')
     monkeypatch.setenv('LXE_MABANG_TMS_PASSWORD', 'password')
-    monkeypatch.setenv('LXESKILL_SKILL_SCOPE', 'mabang-tms-products-export')
+    monkeypatch.setenv('LXESKILL_SKILL_SCOPE', 'overseas-warehouse-reports')
     monkeypatch.setattr(workflow, 'TmsClient', lambda *args: client)
     assert cli.main(['mabang-tms', 'products', 'export', '--warehouse', 'VN1']) != 0
     result = json.loads(capsys.readouterr().out.strip().splitlines()[-1])

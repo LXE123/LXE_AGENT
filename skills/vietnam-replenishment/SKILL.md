@@ -1,6 +1,6 @@
 ---
 name: vietnam-replenishment
-description: 计算越南补货量、生成东南亚越南完整九表备货清单，也用于查询已有结果或解释输入与参数。完整备货任务未指定 ERP 报表时先用 yacang-reports-export 取数；已有完整指定报表或同一任务的导出结果时直接计算。结果查询与流程咨询不重新生成。
+description: 计算越南补货量、生成东南亚越南完整九表备货清单，也用于查询已有结果或解释输入与参数。完整备货任务未指定 ERP 报表时先用 overseas-warehouse-reports 取数；已有完整指定报表或同一任务的导出结果时直接计算。结果查询与流程咨询不重新生成。
 type: replenishment
 commands:
   - lxeskill vietnam replenishment calculate
@@ -12,12 +12,12 @@ commands:
 
 ## 选择执行路径
 
-- **完整备货任务，未指定 ERP 报表**：直接读取 `yacang-reports-export`，导出 VN8806 库存动销、当前库存及全局产品资料，再执行计算。无需先读总 Map 或寻找历史文件。
+- **完整备货任务，未指定 ERP 报表**：直接读取 `overseas-warehouse-reports`，导出 VN8806 库存动销、当前库存及全局产品资料，再执行计算。无需先读总 Map 或寻找历史文件。
 - **用户指定完整三份报表，或同一任务已成功导出**：使用这些文件，不重复采集。同一任务重算时复用已确认的报表；用户明确要求更新数据时才重新导出。
 - **只指定部分报表、要求仅计算但缺输入，或来源范围不明确**：先澄清缺失文件或取数范围，不擅自混用新旧数据。明确指定的文件无效时报告实际错误，不改用历史文件。
 - 默认不搜索 Downloads、历史导出目录或按文件修改时间挑选数据。只有用户明确要求查找历史文件时，才在其指定范围内查找。
 - 本轮上传的完整九表模板直接使用附件提供的真实路径；全局参数由计算脚本自动读取，无需预先查询。裸上传但目的不明确时先澄清。
-- 查询已有备货结果时读取对应产物；无法确定是哪份时先确认。仅询问流程、参数或能力时回答问题，不启动导出或计算命令。明确只要原始报表时直接使用 `yacang-reports-export`。
+- 查询已有备货结果时读取对应产物；无法确定是哪份时先确认。仅询问流程、参数或能力时回答问题，不启动导出或计算命令。明确只要原始报表时直接使用 `overseas-warehouse-reports`。
 
 ## 输入与设置
 
@@ -44,7 +44,7 @@ commands:
 
 ## 获取数据（独立步骤）
 
-按上述执行路径确定需要取数后，读取 `yacang-reports-export`，执行：
+按上述执行路径确定需要取数后，读取 `overseas-warehouse-reports`，执行：
 
 ```sh
 lxeskill yacang reports export --report inventory-sales --report inventory --report products --warehouse VN8806

@@ -46,6 +46,8 @@ def test_commands_dispatch_with_flags_only(name, command, options, monkeypatch, 
     expected_owner = (
         "vietnam-replenishment"
         if command.startswith("vietnam")
+        else "overseas-warehouse-reports"
+        if name in {"yacang_export_run", "shangman_goods_export", "mabang_tms_export_run", "mabang_brazil_overseas_export"}
         else "mabang-delivery-data"
         if command.startswith("mabang delivery ")
         else command.replace(" ", "-")

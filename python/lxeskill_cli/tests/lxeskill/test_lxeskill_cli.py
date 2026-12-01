@@ -646,29 +646,34 @@ def test_skill_scope_filters_list_and_blocks_out_of_scope_commands(monkeypatch, 
     assert blocked["error"]["code"] == "skill_not_in_scope"
 
 
-def test_existing_login_skill_scope_exposes_both_platforms(monkeypatch, capsys) -> None:
-    monkeypatch.setenv("LXESKILL_SKILL_SCOPE", "shangman-login")
+def test_report_skill_scope_exposes_exports_and_both_logins(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("LXESKILL_SKILL_SCOPE", "overseas-warehouse-reports")
     assert lxeskill.main(["list"]) == 0
     (record,) = _records(capsys)
     commands = {item["command"] for item in record["data"]["commands"]}
-    expected = {f"shangman login {action}" for action in ("prepare", "submit", "status", "clear")} | {"yacang login"}
-    assert {command for command in commands if command.startswith(("shangman ", "yacang "))} == expected
+    expected = {f"shangman login {action}" for action in ("prepare", "submit", "status", "clear")} | {
+        "yacang login", "yacang reports export", "shangman products export",
+        "mabang-tms products export", "mabang brazil reports export",
+        "philippines reports export", "vietnam reports export",
+    }
+    assert expected <= commands
+    assert "vietnam replenishment calculate" not in commands
     for command in sorted(expected):
         assert lxeskill.main(["describe", *command.split()]) == 0
         (description,) = _records(capsys)
-        assert description["data"]["owner_skills"] == ["shangman-login"]
+        assert description["data"]["owner_skills"] == ["overseas-warehouse-reports"]
 
 
 def test_yacang_login_requires_enabled_login_skill(monkeypatch, capsys) -> None:
-    monkeypatch.setenv("LXESKILL_SKILL_SCOPE", "yacang-reports-export")
+    monkeypatch.setenv("LXESKILL_SKILL_SCOPE", "vietnam-replenishment")
     assert lxeskill.main(["describe", "yacang", "login"]) == lxeskill.EXIT_ENVIRONMENT
     (blocked,) = _records(capsys)
     assert blocked["error"]["code"] == "skill_not_in_scope"
 
-    monkeypatch.setenv("LXESKILL_SKILL_SCOPE", "yacang-reports-export,shangman-login")
+    monkeypatch.setenv("LXESKILL_SKILL_SCOPE", "overseas-warehouse-reports")
     assert lxeskill.main(["describe", "yacang", "login"]) == 0
     (allowed,) = _records(capsys)
-    assert allowed["data"]["owner_skills"] == ["shangman-login"]
+    assert allowed["data"]["owner_skills"] == ["overseas-warehouse-reports"]
 
 
 def test_empty_skill_scope_denies_business_commands_but_keeps_infrastructure(monkeypatch, capsys) -> None:
@@ -695,8 +700,8 @@ def test_export_catalog_exposes_warehouse_scope_and_erp_ownership(monkeypatch, c
     commands = record["data"]["commands"]
     (tms,) = [entry for entry in commands if entry["name"].startswith("mabang_tms_")]
     assert tms["command"] == "mabang-tms products export"
-    assert tms["owner_skills"] == ["mabang-tms-products-export"]
-    assert tms["attribution_skill"] == "mabang-tms-products-export"
+    assert tms["owner_skills"] == ["overseas-warehouse-reports"]
+    assert tms["attribution_skill"] == "overseas-warehouse-reports"
     assert tms["artifact_paths"] == [{"field": "artifacts[].path", "role": "deliverable"}]
     warehouse = tms["input_schema"]["properties"]["warehouse"]
     assert warehouse["type"] == "string"
@@ -704,8 +709,8 @@ def test_export_catalog_exposes_warehouse_scope_and_erp_ownership(monkeypatch, c
     # External CLI callers retain the optional all-warehouse invocation.
     assert "required" not in tms["input_schema"]
     yacang = next(entry for entry in commands if entry["command"] == "yacang reports export")
-    assert yacang["owner_skills"] == ["yacang-reports-export"]
-    assert yacang["attribution_skill"] == "yacang-reports-export"
+    assert yacang["owner_skills"] == ["overseas-warehouse-reports"]
+    assert yacang["attribution_skill"] == "overseas-warehouse-reports"
 
 
 def test_vietnam_has_one_ordinary_command_and_no_managed_contract() -> None:
