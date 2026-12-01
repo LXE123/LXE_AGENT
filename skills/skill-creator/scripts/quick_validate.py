@@ -4,7 +4,7 @@ import argparse
 import json
 import re
 import sys
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 
 import yaml
 
@@ -61,22 +61,6 @@ def validate(root: Path, *, compatibility: bool = False) -> dict:
             raise ValueError("description must not exceed 1024 characters")
         if not content[match.end():].strip():
             raise ValueError("skill instructions must not be empty")
-    references = metadata.get("references", [])
-    if isinstance(references, list):
-        for reference in references:
-            requested = reference if isinstance(reference, str) else reference.get("path", "") if isinstance(reference, dict) else ""
-            if not isinstance(requested, str):
-                raise ValueError("skill reference path must be a string")
-            requested = requested.replace("\\", "/")
-            if not requested or requested.startswith("~") or Path(requested).is_absolute() or PureWindowsPath(requested).drive:
-                raise ValueError(f"skill reference must be relative: {requested}")
-            target = (root / requested).resolve()
-            if not target.is_relative_to(root.resolve()):
-                raise ValueError(f"skill reference escapes its root: {requested}")
-            if not target.is_file():
-                raise ValueError(f"skill reference does not exist: {requested}")
-            if target.stat().st_size > 128 * 1024 * 1024:
-                raise ValueError(f"skill reference exceeds 134217728 bytes: {requested}")
     commands = metadata.get("commands", metadata.get("command", []))
     if not isinstance(commands, list):
         commands = [commands]

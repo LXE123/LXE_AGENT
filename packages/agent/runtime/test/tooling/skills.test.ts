@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   MAX_SKILL_MANIFEST_BYTES,
   SkillCatalog,
   buildSkillIndexPrompt,
+  safeSkillReference,
 } from "../../src/tooling/skills";
 
 const roots: string[] = [];
@@ -144,8 +145,7 @@ describe("skill context", () => {
     mkdirSync(join(userRoot, "demo"), { recursive: true });
     writeFileSync(join(root, "skills", "demo", "references", "help.md"), "help", "utf8");
     writeFileSync(join(root, "skills", "demo", "SKILL.md"), [
-      "---", "name: demo", "type: default", "description: Repository version",
-      "references:", "  - path: references/help.md", "---", "# Demo", "",
+      "---", "name: demo", "type: default", "description: Repository version", "---", "# Demo", "",
     ].join("\n"), "utf8");
     writeFileSync(join(userRoot, "demo", "SKILL.md"), "---\nname: demo\ndescription: User version\n---\n", "utf8");
     const catalog = new SkillCatalog(root, userRoot, { sharedSkillsRoot: false });
@@ -160,17 +160,44 @@ describe("skill context", () => {
     })]);
 
     writeFileSync(join(root, "skills", "demo", "SKILL.md"), [
-      "---", "name: demo", "type: default", "description: Repository version updated",
-      "references:", "  - path: references/help.md", "---", "# Demo", "",
+      "---", "name: demo", "type: default", "description: Repository version updated", "---", "# Demo", "",
     ].join("\n"), "utf8");
     catalog.forceRefresh();
     expect(catalog.get("demo")?.description).toBe("Repository version updated");
 
-    mkdirSync(join(root, "skills", "broken"), { recursive: true });
-    writeFileSync(join(root, "skills", "broken", "SKILL.md"), [
-      "---", "name: broken", "references:", "  - path: ../outside.md", "---", "",
+    mkdirSync(join(root, "skills", "legacy"), { recursive: true });
+    writeFileSync(join(root, "skills", "legacy", "SKILL.md"), [
+      "---", "name: legacy", "references:", "  - path: ../outside.md", "---", "Body", "",
     ].join("\n"), "utf8");
-    expect(() => catalog.forceRefresh()).toThrow("skill reference escapes its root");
+    catalog.forceRefresh();
+    expect(catalog.get("legacy")?.references).toEqual([]);
+  });
+
+  test("auto-discovers nested references directory and skips hidden or escaped entries", () => {
+    const root = mkdtempSync(join(tmpdir(), "lxe-skills-refs-"));
+    roots.push(root);
+    const skillRoot = join(root, "skills", "demo");
+    mkdirSync(join(skillRoot, "references", "nested"), { recursive: true });
+    mkdirSync(join(skillRoot, "references", ".hidden-dir"), { recursive: true });
+    mkdirSync(join(skillRoot, "references", "node_modules"), { recursive: true });
+    mkdirSync(join(skillRoot, "assets"), { recursive: true });
+    writeFileSync(join(skillRoot, "references", "b-guide.md"), "guide", "utf8");
+    writeFileSync(join(skillRoot, "references", "nested", "a-spec.md"), "spec", "utf8");
+    writeFileSync(join(skillRoot, "references", ".hidden.md"), "hidden", "utf8");
+    writeFileSync(join(skillRoot, "references", ".hidden-dir", "ignored.md"), "ignored", "utf8");
+    writeFileSync(join(skillRoot, "references", "node_modules", "ignored.md"), "ignored", "utf8");
+    writeFileSync(join(skillRoot, "assets", "template.txt"), "template", "utf8");
+    writeFileSync(join(root, "outside.md"), "secret", "utf8");
+    symlinkSync(join(root, "outside.md"), join(skillRoot, "references", "escaped.md"));
+    writeFileSync(join(skillRoot, "SKILL.md"), "---\nname: demo\ndescription: Demo\n---\n# Demo\n", "utf8");
+
+    const catalog = new SkillCatalog(root, join(root, "user-skills"), { sharedSkillsRoot: false });
+    catalog.forceRefresh();
+    expect(catalog.get("demo")?.references).toEqual([
+      { path: "references/b-guide.md", description: "" },
+      { path: "references/nested/a-spec.md", description: "" },
+    ]);
+    expect(() => safeSkillReference(skillRoot, "../outside.md")).toThrow("skill reference escapes its root");
   });
 
   test("reads plural commands, accepts legacy command, and rejects duplicate ownership", () => {

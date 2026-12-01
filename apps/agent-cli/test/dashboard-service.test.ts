@@ -195,8 +195,7 @@ describe("DashboardService", () => {
     roots.push(root);
     mkdirSync(join(root, "skills", "demo", "references"), { recursive: true });
     writeFileSync(join(root, "skills", "demo", "SKILL.md"), [
-      "---", "name: demo", "description: Demo skill", "type: default", "commands: [scripts.demo]", "references:",
-      "  - path: references/help.md", "    description: Help", "---", "# Demo", "",
+      "---", "name: demo", "description: Demo skill", "type: default", "commands: [scripts.demo]", "---", "# Demo", "",
     ].join("\n"), "utf8");
     writeFileSync(join(root, "skills", "demo", "references", "help.md"), "# Help", "utf8");
     mkdirSync(join(root, "user-skills", "demo"), { recursive: true });

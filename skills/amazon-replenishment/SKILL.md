@@ -7,11 +7,6 @@ commands:
   - lxeskill replenish store resolve
   - lxeskill replenish sales analyze
   - lxeskill replenish template
-references:
-  - references/report.md
-  - references/store-resolve.md
-  - references/sales-analyze.md
-  - references/algorithm-config-manage.md
 ---
 
 # Amazon 备货

@@ -4,8 +4,6 @@ description: 基于本地已下载的马帮 Amazon 店铺 MSKU 数据查询并�
 type: replenishment
 commands:
   - lxeskill mabang store shenzhen-inventory export
-references:
-  - references/report.md
 ---
 
 需要查询 lxeskill 产物目录时，运行 `lxeskill datasets list`；返回的 `dir` 相对于当前环境的 `artifact_root`。

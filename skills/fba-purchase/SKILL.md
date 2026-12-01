@@ -8,12 +8,6 @@ commands:
   - lxeskill fba purchase files-regenerate
   - lxeskill fba restock workbook-create
   - lxeskill fba erp packing-upload
-references:
-  - references/purchase-summary.md
-  - references/stock-shipment.md
-  - references/files-regenerate.md
-  - references/packing-upload.md
-  - references/restock-legacy.md
 ---
 
 需要查询 lxeskill 产物目录时，运行 `lxeskill datasets list`；返回的 `dir` 相对于当前环境的 `artifact_root`。

@@ -24,8 +24,9 @@ writeFileSync(join(weekly, "assets", "formatting.md"), [
   "```python", "print('hello')", "```", "", "用于验证长文滚动的正文段落。\n\n".repeat(12), "末尾段落。",
 ].join("\n"));
 const demo = writeSkill(official, "official-demo", "# Official workflow\n\n" + "Read the workflow before using the skill.\n\n".repeat(30));
-writeFileSync(join(demo, "reference.md"), "# Official reference\n\nReference instructions");
-writeFileSync(join(demo, "SKILL.md"), readFileSync(join(demo, "SKILL.md"), "utf8").replace("description:", "commands: [lxeskill fixture demo]\nreferences: [reference.md]\ndescription:"));
+mkdirSync(join(demo, "references"), { recursive: true });
+writeFileSync(join(demo, "references", "reference.md"), "# Official reference\n\nReference instructions");
+writeFileSync(join(demo, "SKILL.md"), readFileSync(join(demo, "SKILL.md"), "utf8").replace("description:", "commands: [lxeskill fixture demo]\ndescription:"));
 writeSkill(user, "official-demo", "Shadowed workflow");
 writeSkill(shared, "shared-demo", "Shared workflow");
 writeSkill(user, "disabled-demo", "Disabled workflow");

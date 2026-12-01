@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync, type Dirent } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync, type Dirent } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parse } from "yaml";
@@ -124,6 +124,40 @@ export const safeSkillReference = (root: string, requested: string): string => {
   return requested.replaceAll("\\", "/");
 };
 
+const isSkippedReferenceEntry = (name: string): boolean =>
+  name.startsWith(".") || name === "node_modules" || name === "__pycache__";
+
+/** Recursively discover regular reference files under `<skill>/references/`. */
+export const discoverSkillReferences = (root: string): SkillReference[] => {
+  const referencesRoot = join(root, "references");
+  if (!existsSync(referencesRoot)) return [];
+  const rootStat = lstatSync(referencesRoot);
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) return [];
+
+  const discovered: SkillReference[] = [];
+  const walk = (directory: string): void => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (isSkippedReferenceEntry(entry.name) || entry.isSymbolicLink()) continue;
+      const fullPath = join(directory, entry.name);
+      const entryStat = lstatSync(fullPath);
+      if (entryStat.isSymbolicLink()) continue;
+      if (entryStat.isDirectory()) {
+        walk(fullPath);
+        continue;
+      }
+      if (!entryStat.isFile() || entryStat.size > MAX_SKILL_REFERENCE_BYTES) continue;
+      const relativePath = relative(root, fullPath).replaceAll("\\", "/");
+      try {
+        discovered.push({ path: safeSkillReference(root, relativePath), description: "" });
+      } catch {
+        // Skip entries that fail containment checks without failing skill discovery.
+      }
+    }
+  };
+  walk(referencesRoot);
+  return discovered.sort((left, right) => left.path.localeCompare(right.path));
+};
+
 export const parseSkillManifest = (path: string, source: SkillManifest["source"]): SkillManifest => {
   const size = statSync(path).size;
   if (size > MAX_SKILL_MANIFEST_BYTES) {
@@ -145,18 +179,7 @@ export const parseSkillManifest = (path: string, source: SkillManifest["source"]
     throw new SkillCatalogError(`skill description is required: ${path}`);
   }
   const root = dirname(path);
-  const references = Array.isArray(metadata.references) ? metadata.references.map((raw) => {
-    const item = typeof raw === "string" ? { path: raw } : object(raw);
-    const requested = String(item.path ?? "").trim();
-    let referencePath: string;
-    try {
-      referencePath = safeSkillReference(root, requested);
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : String(cause);
-      throw new SkillCatalogError(`${message} (declared by ${path})`);
-    }
-    return { path: referencePath, description: String(item.description ?? "").trim() };
-  }) : [];
+  const references = discoverSkillReferences(root);
   const rawCommands = Array.isArray(metadata.commands)
     ? metadata.commands
     : metadata.commands !== undefined
