@@ -20,7 +20,7 @@ CDS 是 **Claude Design System**，即 Claude 设计系统。颜色是其中一�
 
 组件主要消费用途层，尺寸消费密度层。普通界面样式不应随手写一个固定灰色；应该表达它是“说明文字”还是“弱化元数据”。
 
-Vanilla 文档使用 `--text-primary` 等无前缀变量；桌面 React 打包资源中可见 `--cds-text-primary`。**LXE 的 `--cds-ink` 等变量是我们自己的命名，不是官方 API 名称。**
+Vanilla 文档使用 `--text-primary` 等无前缀变量；桌面 React 打包资源中可见 `--cds-text-primary`。**LXE 的 `--text`、`--surface` 等变量是我们自己的命名，不是官方 API 名称。**
 
 出处：[Token rule](sources/cds-tokens-vanilla.original.md#token-rule)、[The layer model](sources/cds-tokens-vanilla.original.md#the-layer-model)。
 
@@ -143,7 +143,7 @@ CDS 并非只有一张通用调色板。此次资料还包括图示、图表、�
 
 1. 先写出页面的信息层级和最主要的操作，再选布局。
 2. 给背景、文字、边界、字段和状态分配用途变量，不先挑一堆好看的 hex。
-3. 使用[现有生产主题](../../../apps/dashboard/src/shared/cds-theme.css)；已有类和继承关系要一起检查，尤其是移到 portal 的弹层。
+3. 使用[设计变量](tokens/README.md)（源码在 [base.css](../../../apps/dashboard/src/styles/base.css)）；变量定义在根元素上，移到 portal 的弹层也能直接使用。
 4. 对照[实现与适配说明](lxe-adaptation.md)，在实际页面检查是否重复嵌套卡片、过多彩色按钮、说明过淡。
 5. 实际查看亮暗主题和交互状态，记录验证范围与结果。没有检查过的行为标为未验证。
 

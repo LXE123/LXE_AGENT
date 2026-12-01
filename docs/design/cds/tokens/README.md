@@ -1,8 +1,90 @@
-# 色彩变量与使用方式
+# 设计变量
 
-这里保存两类数据：CDS 证据中的原始／派生变量，以及 **LXE 在提交 7e2bef2d 时采用的适配变量快照**。不要把它们混成同一份官方主题，或误认为历史快照覆盖了后续所有组件的局部样式。当前实现见[适配总表](../current-adaptation.md)与生产源码。
+dashboard 的字号、颜色、圆角、阴影、动效和间距都只在 [base.css](../../../../apps/dashboard/src/styles/base.css) 定义一次，组件按用途引用变量，不写具体数值。亮暗主题用同一组名称：暗色只在 `:root[data-theme="dark"]` 里改值，组件不用写暗色规则。变量都在根元素上，所以移到 portal 的弹层也能取到。
 
-## 文件入口
+每类变量各有一个测试，新代码写死数值时测试会失败并指出文件和行号。改值去 `base.css`；确实需要新的一档，先在 `base.css` 加变量，再在组件里用。
+
+## 六类变量
+
+| 类别 | 变量 | 怎么选 | 不受限的写法 | 测试 |
+| --- | --- | --- | --- | --- |
+| 字号 | `--font-size-caption/small/ui/body-sm/body/title-sm/title/display`，行高 `--line-height-tight/ui/read` | 按文字角色：徽标 caption，按钮和列表 ui，对话正文 body，页面标题 title | 无 | `type-scale.test.ts` |
+| 颜色 | 见下方颜色用途表 | 按用途，不按看起来的颜色 | 代码高亮的文字色（`code-highlight.css`）、模型品牌色（`models.css`）、遮罩 | `color-palette.test.ts` |
+| 圆角 | `--radius-xs` 4 / `sm` 6 / `md` 8 / `lg` 12 / `xl` 16 / `full` | 徽标 xs，按钮和输入框 md，卡片和弹层 lg，对话框 xl | 嵌套圆角用 `calc(外层 - 间距)` | `radius-scale.test.ts` |
+| 阴影 | `--shadow-sm` / `md` / `lg` | 静置的卡片 sm；菜单、弹层、提示、悬停抬起的卡片 md；对话框和浮在页面上的面板 lg | 焦点环、`0 0 0 Npx` 描边、inset 边框不算阴影 | `shadow-scale.test.ts` |
+| 动效 | `--duration-fast` 120ms / `base` 160ms / `slow` 240ms，曲线 `--ease-out` | 悬停和颜色变化 fast；开关、箭头、弹层出现 base；展开区块、面板、图表入场 slow | 循环动画（加载转圈、骨架屏）的周期；100ms 以下的错开延迟 | `motion-scale.test.ts` |
+| 间距 | `--space-2/4/6/8/10/12/16/20/24/32/40/48` | 图标与文字 4，控件之间 8，按钮和行内边距 12，卡片和对话框 16，分区 24，页面边距 32 | 1px 细线；聊天 markdown 里的 rem 段距；`calc()` 对齐计算；48px 以上用于避让其他元素的距离 | `spacing-scale.test.ts` |
+
+圆角和间距用 px：用户调整文字大小时，界面外形和布局保持不变。字号用 rem，跟随文字大小设置一起缩放。
+
+## 颜色用途
+
+| 用途 | 变量 | 说明 |
+| --- | --- | --- |
+| 页面底色 | `--bg` | 导航、会话列表等低层表面 |
+| 内容面 | `--surface` | 卡片、面板、对话栏 |
+| 浮层 | `--surface-popover` | 菜单、弹层；暗色下比内容面更亮，靠亮度表达层级 |
+| 外框 | `--surface-chrome` | 标题栏、图表画布等不透明浅色 |
+| 中性填充 | `--fill`（5%）/ `--fill-strong`（10%）/ `--fill-selected` | 悬停、静音块、轨道、表头、持续选中 |
+| 输入框 | `--field`，开关滑块 `--control-thumb` | 配合边界、焦点和错误状态 |
+| 边框 | `--border`（10%）/ `--border-strong`（20%） | 中性透明度色 |
+| 文字 | `--text` / `--text-soft` / `--text-muted` / `--text-disabled` | 主文字 / 必须读懂的说明 / 时间戳和占位符 / 禁用 |
+| 主操作 | `--accent`、`--accent-hover`、`--accent-soft`，上面的字 `--text-on-accent` | LXE 为蓝色方案，不等于原文 `fill-primary` |
+| 焦点 | `--focus-shadow`（字段的隔离环 + 蓝环）、`--focus-ring` | 按钮类另用 outline |
+| 状态 | `--success` / `--warning` / `--danger`，各带 `-soft` 底色和 `-border` 边界 | 浅底、文字、边界成组使用 |
+| 危险操作 | `--danger-fill` / `--danger-fill-hover`，上面的字 `--text-on-danger` | 与错误说明文字色分开 |
+| 遮罩与阴影色 | `--scrim`、`--shadow-soft/medium/strong` | 阴影色只用来组成 `--shadow-sm/md/lg`，组件直接用阴影档位 |
+| 图表 | `--chart-blue`、`--chart-grid`、`--chart-baseline` | 活动页图表和热力图 |
+| 两种主题都不变 | `--paper`、`--paper-ink`、`--app-mark-backing` | 文档预览始终是白纸黑字；应用图标保留自己的底色 |
+
+## 最小使用示例
+
+```css
+.connection-note {
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-soft);
+  font-size: var(--font-size-small);
+  transition: background var(--duration-fast) ease;
+}
+.connection-note:hover { background: var(--fill); }
+```
+
+亮暗切换不需要额外代码。字体、布局、输入错误及无障碍行为仍要页面自己实现。
+
+## 旧变量名对照
+
+2026 年 12 月起，原来的 `cds-theme.css` 和分散在各页面的别名合并进 `base.css`。阅读旧提交或下面的快照时可按此对照：
+
+| 旧名称 | 现名称 |
+| --- | --- |
+| `--cds-surface-nav`、`--surface-subtle` | `--bg` |
+| `--cds-surface-panel`、`--bg-soft` | `--surface` |
+| `--cds-surface-popover` | `--surface-popover` |
+| `--cds-alpha-1`、`--surface-muted`、`--row-hover` | `--fill` |
+| `--cds-alpha-2` | `--border` 或 `--fill-strong`（按用途） |
+| `--cds-alpha-3`、`--accent-muted` | `--border-strong` |
+| `--cds-selected` | `--fill-selected` |
+| `--cds-field` | `--field` |
+| `--cds-thumb` | `--control-thumb` |
+| `--cds-ink`、`--text-strong` | `--text` |
+| `--cds-secondary`、`--muted` | `--text-soft` |
+| `--cds-muted`、`--muted-light` | `--text-muted` |
+| `--cds-disabled-ink` | `--text-disabled` |
+| `--cds-accent`、`--cds-primary`、`--accent-strong`、`--info` | `--accent` |
+| `--cds-accent-hover`、`--cds-primary-hover` | `--accent-hover` |
+| `--cds-accent-tint`、`--info-soft` | `--accent-soft` |
+| `--cds-primary-ink` | `--text-on-accent` |
+| `--cds-danger-action` / `--cds-danger-hover` | `--danger-fill` / `--danger-fill-hover` |
+| `--cds-focus` | `--focus-shadow` |
+| `--rate-good` / `--rate-good-soft` | `--success` / `--success-soft` |
+| `--shadow-card` | `--shadow-sm` |
+
+## 历史快照
+
+下面保存两类历史数据：CDS 证据中的原始／派生变量，以及 **LXE 在提交 7e2bef2d 时采用的适配变量快照**。它们使用上表左列的旧名称，不要把它们当成当前实现或官方主题。
 
 | 文件 | 性质与用途 |
 | --- | --- |
@@ -10,46 +92,8 @@
 | [桌面声明 JSON](../sources/desktop-cds-declarations.json) / [TSV](../sources/desktop-cds-declarations.tsv) | 原样保留的静态解析结果，含选择器、偏移与内部变量 |
 | [LXE CSS 快照](lxe-theme.snapshot.css) | 与实现提交 7e2bef2d 中共享主题逐字相同，可查亮暗覆盖和别名 |
 | [LXE 变量 JSON](lxe-theme.tokens.json) | 从本快照派生的声明及别名解析结果，方便检索或转换 |
-| [当前生产源码](../../../../apps/dashboard/src/shared/cds-theme.css) | 后续开发应引用和维护的位置 |
 
-## LXE 的常用用途
-
-| 用途 | LXE 变量 | 使用说明 |
-| --- | --- | --- |
-| 导航／低层表面 | `--cds-surface-nav` | 与内容面区分，不用层层套卡片 |
-| 内容面／弹出层 | `--cds-surface-panel` / `--cds-surface-popover` | 按当前容器选择 |
-| 主文字 | `--text` / `--cds-ink` | 标题、标签、正文 |
-| 说明文字 | `--text-soft` / `--cds-secondary` | 必须读懂的解释 |
-| 元数据／占位符 | `--muted-light` / `--cds-muted` | 不替代普通说明文字 |
-| 普通／强调边框 | `--border` / `--border-strong` | 中性透明度色 |
-| 行悬停／选中 | `--row-hover` / `--cds-selected` | 持续选中和短暂悬停分别处理 |
-| 输入框 | `--cds-field` | 配合边界、焦点和错误状态 |
-| 主操作 | `--cds-primary` + `--cds-primary-ink` | LXE 为蓝色方案，不等于原文 `fill-primary` |
-| 错误提示 | `--danger-soft` + `--danger` + `--danger-border` | 浅底、文字、边界成组 |
-| 错误操作 | `--cds-danger-action` / `--cds-danger-hover` | 与错误说明文字色分开 |
-| 焦点 | `--cds-focus` | 字段的 box-shadow；按钮类另有 outline |
-
-## 最小使用示例
-
-先导入生产主题，并把容器放进已支持的作用域。这个例子只示范变量引用，不提供完整表单交互；别在任意不相关页面套这些类来绕过自己的主题设计。
-
-```html
-<div class="capabilities-theme">
-  <div class="connection-note">连接状态的说明文字</div>
-</div>
-```
-
-```css
-.connection-note {
-  background: var(--cds-surface-panel);
-  color: var(--text-soft);
-  border-bottom: 1px solid var(--border);
-}
-```
-
-亮暗主题由应用已有的 `:root[data-theme="dark"]` 切换，组件使用相同变量。字体、布局、输入错误及无障碍行为还需要页面自己的实现。弹层脱离容器时要检查主题继承。
-
-## 完整 LXE 变量表
+### 7e2bef2d 快照变量表
 
 下表由归档 CSS 自动整理。显示的是在该文件内递归展开别名后的值，**不是浏览器实际合成像素**；没有计算 alpha 与底色的混合，也没有包含其他文件的覆盖。原声明、暗色是否继承亮色表达式，见变量 JSON。
 

@@ -32,7 +32,7 @@
 
 | 职责 | 当前源码 |
 | --- | --- |
-| 共享色彩与亮暗主题 | [cds-theme.css](../../../apps/dashboard/src/shared/cds-theme.css) |
+| 设计变量（字号、颜色、圆角、阴影、动效、间距）与亮暗主题 | [base.css](../../../apps/dashboard/src/styles/base.css)，说明见[设计变量](tokens/README.md) |
 | 标题栏与主导航外框 | [app-chrome.css](../../../apps/dashboard/src/shared/app-chrome.css)、[navigation-rail.css](../../../apps/dashboard/src/shared/navigation-rail.css)、[window-options.ts](../../../apps/desktop/src/main/app-shell/window-options.ts) |
 | 设置页 | [settings-theme.css](../../../apps/dashboard/src/desktop/settings-theme.css) |
 | 能力页与详情 | [theme.css](../../../apps/dashboard/src/features/capabilities/theme.css) |
@@ -45,13 +45,13 @@
 | 首页 | [home/theme.css](../../../apps/dashboard/src/features/home/theme.css) |
 | 活动与工作台 | [stats/theme.css](../../../apps/dashboard/src/features/stats/theme.css)、[workbench/detail-theme.css](../../../apps/dashboard/src/features/workbench/detail-theme.css) |
 
-组件和页面样式只在生产代码中维护，历史版本由 Git 保存。[变量表](tokens/README.md)保留最初引入时的快照及其版本说明。
+组件和页面样式只在生产代码中维护，历史版本由 Git 保存。[设计变量](tokens/README.md)说明当前变量，末尾保留最初引入时的快照及其版本说明。
 
 ## 规则如何落地
 
 | CDS 原规则 | LXE 采用方式 | 哪部分属于我们的决定 |
 | --- | --- | --- |
-| 组件使用用途变量 | 设置和能力共用一套主题；兼容原有 `--text`、`--surface` 等名称 | `--cds-ink`、`--cds-surface-nav` 等命名与别名映射 |
+| 组件使用用途变量 | 全应用共用根元素上的一套用途变量，没有别名层 | `--text`、`--surface`、`--fill` 等命名 |
 | 表面表达层级 | 导航较暗、内容较亮、菜单独立表面 | 暗色弹层 `#232322`，并非 CDS `gray-800` |
 | 正文／说明／元数据分级 | 标题、标签用主文字；说明用 secondary；计数等用 muted | 暗色三档文字经 LXE 调整 |
 | alpha 边框与中性状态 | 细分隔线、导航选中、目录行悬停、字段边界 | 有些分隔线用更轻的 5%，不是所有边框都用 10% |
@@ -79,7 +79,7 @@
 | 主题入口 | vanilla 原文 `data-mode`／系统偏好 | LXE `:root[data-theme="dark"]` |
 | 禁用控件 | 专用 token；建议尽量避免禁用 | 保留既有禁用逻辑；设置输入仍有整体 opacity |
 
-同色不意味着同一用途。特别是 LXE 的 `--cds-primary` 映射 accent，而原文的 `--fill-primary` 是中性色；这两个名称不能互相替代。
+同色不意味着同一用途。特别是 LXE 的 `--accent` 是蓝色主操作色，而原文的 `--fill-primary` 是中性色；两者不能互相替代。
 
 ## 布局与作用域
 
@@ -87,7 +87,7 @@
 - 能力页：标题、下划线标签、内容区；最大内容宽度 1160px。技能／工具两列平面目录，MCP 连续服务行，模型平面卡片。
 - 能力详情：技能、工具和用户技能弹层继承同一配色，保留源码、参数和操作。
 - 当时仅作用于 `.desktop-settings-theme` 和 `.capabilities-theme`。后续覆盖范围见本页开头；引导流程没有因此整体换主题。
-- 新组件如果移到主题容器外的 portal，需要显式获得主题作用域；只复制一个 `var(--cds-*)` 引用不保证变量存在。
+- 设计变量定义在根元素上，移到 portal 的弹层同样能取到；页面局部变量（如 `--sidebar-*`）仍只在各自容器内有效。
 
 这些布局来自用户希望接近 Claude 设置页的方向和 LXE 自身的信息结构，不是 CDS 要求所有产品采用同一种排版。
 
