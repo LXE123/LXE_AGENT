@@ -18,13 +18,15 @@ app.whenReady().then(async () => {
   });
   win.webContents.on("console-message", event => { if (event.level === "error") errors.push(event.message); });
   win.webContents.on("render-process-gone", (_, details) => { console.error(details); app.exit(1); });
-  async function wait(code) {
-    for (let i = 0; i < 160; i++) { if (await js(`Boolean(${code})`)) return; await delay(30); }
+  // Polls every 30ms and returns as soon as the condition holds; `limit` only bounds how long a failure takes to report.
+  async function wait(code, limit = 4800) {
+    for (const end = Date.now() + limit; Date.now() < end; await delay(30)) if (await js(`Boolean(${code})`)) return;
     throw new Error(`Timed out: ${code}\n${await js("document.body.innerText.slice(0, 2500)")}`);
   }
   async function load(theme, scenario = "normal") {
     await win.loadURL(`${url}?theme=${theme}&scenario=${scenario}`);
-    await wait("document.querySelector('.automations-page')");
+    // A cold Vite dev server (fresh CI runner, no cache) transforms the whole app on first request.
+    await wait("document.querySelector('.automations-page')", 30_000);
     if (!win.webContents.debugger.isAttached()) win.webContents.debugger.attach("1.3");
     await win.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
     await js("document.fonts.ready");
