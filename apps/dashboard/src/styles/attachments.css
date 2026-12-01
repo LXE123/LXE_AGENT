@@ -43,8 +43,8 @@
 
 .input-attachment-suffix {
   color: var(--muted);
-  font-size: 0.6875rem;
-  line-height: 1.3;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-tight);
 }
 
 .input-attachment-draft {
@@ -104,12 +104,12 @@
 .sent-file-card .input-attachment-info {
   flex: 1;
   gap: 2px;
-  font-size: 0.8125rem;
+  font-size: var(--font-size-ui);
 }
 
 .input-attachment-file .input-attachment-suffix,
 .sent-file-card .input-attachment-suffix {
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
 }
 
 .input-attachment-image .turn-file-chip {
@@ -230,7 +230,7 @@
   text-align: left;
 }
 .sent-file-card:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.sent-attachment-error { display: block; font-size: 0.75rem; overflow-wrap: anywhere; color: var(--muted); }
+.sent-attachment-error { display: block; font-size: var(--font-size-small); overflow-wrap: anywhere; color: var(--muted); }
 .sent-image-backdrop {
   position: fixed;
   inset: 0;
@@ -275,13 +275,13 @@
 .image-preview-name {
   display: flex;
   min-width: 0;
-  font-size: .875rem;
+  font-size: var(--font-size-body-sm);
   font-weight: 500;
   white-space: nowrap;
 }
 .image-preview-name > span { overflow: hidden; text-overflow: ellipsis; }
 .image-preview-name > span:nth-child(2) { flex-shrink: 0; max-width: 12ch; }
-.image-preview-source { flex: none; color: var(--muted); font-size: .75rem; }
+.image-preview-source { flex: none; color: var(--muted); font-size: var(--font-size-small); }
 .image-preview-toolbar > button {
   flex: none;
   display: grid;
@@ -315,5 +315,5 @@
   overflow-wrap: anywhere;
   background: var(--danger-soft);
   color: var(--danger);
-  font-size: .8125rem;
+  font-size: var(--font-size-ui);
 }

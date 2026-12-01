@@ -5,7 +5,7 @@
   background: rgba(180, 106, 77, 0.08);
   color: #8f4b35;
   padding: 9px 12px;
-  font-size: 0.8125rem;
+  font-size: var(--font-size-ui);
 }
 
 .dashboard-refresh-indicator {
@@ -18,7 +18,7 @@
   background: rgba(250, 248, 245, 0.92);
   color: var(--muted);
   padding: 4px 9px;
-  font-size: 0.6875rem;
+  font-size: var(--font-size-caption);
   box-shadow: 0 4px 14px rgba(33, 29, 26, 0.06);
 }
 
@@ -50,7 +50,7 @@
   background: var(--accent-soft);
   border: 1px solid var(--accent-muted);
   color: var(--accent-strong);
-  font-size: 1.625rem;
+  font-size: var(--font-size-title);
   content: "✦";
 }
 
@@ -62,17 +62,17 @@
 
 .dashboard-home-copy h2 {
   color: var(--text-strong);
-  font-size: clamp(1.5rem, 3.2vw, 2.125rem);
+  font-size: var(--font-size-display);
   font-weight: 650;
   letter-spacing: -0.02em;
-  line-height: 1.16;
+  line-height: var(--line-height-tight);
 }
 
 .dashboard-home-copy p {
   max-width: 480px;
   color: var(--muted);
-  font-size: 0.875rem;
-  line-height: 1.6;
+  font-size: var(--font-size-body-sm);
+  line-height: var(--line-height-read);
 }
 
 .session-index-panel {
@@ -96,7 +96,7 @@
   color: var(--accent-strong);
   cursor: pointer;
   font: inherit;
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 650;
 }
 
@@ -208,18 +208,18 @@
 .session-index-item .primary-cell {
   display: block;
   max-width: 100%;
-  font-size: 0.8125rem;
+  font-size: var(--font-size-ui);
   font-weight: 450;
-  line-height: 1.28;
+  line-height: var(--line-height-tight);
 }
 
 .session-index-item .session-meta-line {
   overflow: hidden;
   flex-wrap: nowrap;
   gap: 5px;
-  font-size: 0.6875rem;
+  font-size: var(--font-size-caption);
   font-weight: 400;
-  line-height: 1.25;
+  line-height: var(--line-height-tight);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -279,20 +279,20 @@
 }
 
 .sessions-page .session-index-item .primary-cell {
-  font-size: 0.875rem;
+  font-size: var(--font-size-body-sm);
 }
 
 .sessions-page .session-index-item .session-meta-line {
   justify-self: end;
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
 }
 
 .session-load-more-error {
   padding: 8px 10px;
   color: var(--danger);
-  font-size: 0.6875rem;
+  font-size: var(--font-size-caption);
   font-weight: 500;
-  line-height: 1.4;
+  line-height: var(--line-height-ui);
 }
 
 .sidebar-status-card {
@@ -355,7 +355,7 @@
 
 .sidebar-status-title {
   color: var(--sidebar-ink, var(--text-strong));
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 
@@ -408,7 +408,7 @@
 
 .session-table th {
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 
@@ -494,7 +494,7 @@
   flex-wrap: wrap;
   gap: 6px;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 500;
 }
 
@@ -516,7 +516,7 @@
 
 .muted {
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
 }
 
 .mono {

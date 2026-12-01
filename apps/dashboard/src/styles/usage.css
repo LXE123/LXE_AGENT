@@ -20,7 +20,7 @@
   color: var(--text-soft);
   border-radius: 8px;
   padding: 5px 14px;
-  font-size: 0.78125rem;
+  font-size: var(--font-size-small);
   cursor: pointer;
   white-space: nowrap;
   transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
@@ -72,7 +72,7 @@
 .usage-summary-value {
   overflow: hidden;
   color: var(--text-strong);
-  font-size: 1.1875rem;
+  font-size: var(--font-size-title-sm);
   font-weight: 650;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
@@ -99,7 +99,7 @@
   gap: 5px;
   overflow: hidden;
   color: var(--muted);
-  font-size: 0.6875rem;
+  font-size: var(--font-size-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -145,7 +145,7 @@
 
 .usage-chart-head h3 {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: var(--font-size-body-sm);
   font-weight: 650;
   letter-spacing: -0.01em;
   color: var(--text-strong);
@@ -164,7 +164,7 @@
   padding: 0 18px;
   color: var(--text-strong);
   cursor: pointer;
-  font-size: 0.8125rem;
+  font-size: var(--font-size-ui);
   font-weight: 650;
   list-style: none;
 }
@@ -176,7 +176,7 @@
 .usage-breakdown > summary::after {
   color: var(--muted);
   content: "+";
-  font-size: 1.0625rem;
+  font-size: var(--font-size-title-sm);
   font-weight: 400;
 }
 
@@ -187,7 +187,7 @@
 .usage-breakdown > summary small {
   margin-left: auto;
   color: var(--muted);
-  font-size: 0.625rem;
+  font-size: var(--font-size-caption);
   font-weight: 500;
 }
 
@@ -225,7 +225,7 @@
   right: 0;
   transform: translateY(50%);
   color: var(--muted-light);
-  font-size: 0.59375rem;
+  font-size: var(--font-size-caption);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -352,7 +352,7 @@
   padding-top: 5px;
   overflow: visible;
   color: var(--muted-light);
-  font-size: 0.65625rem;
+  font-size: var(--font-size-caption);
   font-variant-numeric: tabular-nums;
   text-align: center;
   white-space: nowrap;
@@ -361,7 +361,7 @@
 .usage-chart-legend {
   display: flex;
   gap: 14px;
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   color: var(--muted);
 }
 
@@ -395,13 +395,13 @@
   background: var(--surface);
   box-shadow: 0 10px 28px var(--shadow-strong);
   color: var(--text-soft);
-  font-size: 0.71875rem;
+  font-size: var(--font-size-small);
   pointer-events: none;
 }
 
 .usage-chart-tooltip strong {
   color: var(--text-strong);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-variant-numeric: tabular-nums;
 }
 
@@ -520,7 +520,7 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  font-size: 0.6875rem;
+  font-size: var(--font-size-caption);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;

@@ -28,14 +28,14 @@
 .browser-toolbar-address { position: relative; min-width: 0; }
 .browser-toolbar input {
   box-sizing: border-box; width: 100%; min-width: 0; height: 32px; padding: 0 12px;
-  text-align: center; color: var(--cds-ink); font: inherit; font-size: .8125rem; text-overflow: ellipsis;
+  text-align: center; color: var(--cds-ink); font: inherit; font-size: var(--font-size-ui); text-overflow: ellipsis;
 }
 .browser-toolbar input:focus {
   padding-right: 34px; text-align: left; outline: 0; box-shadow: var(--cds-focus);
 }
 .browser-toolbar input:disabled { color: var(--cds-disabled-ink); background: var(--cds-disabled-fill); }
 .browser-toolbar-address button { position: absolute; top: 2px; right: 2px; }
-.browser-toolbar-error { padding: 4px 12px; color: var(--danger); overflow-wrap: anywhere; font-size: .8125rem; }
+.browser-toolbar-error { padding: 4px 12px; color: var(--danger); overflow-wrap: anywhere; font-size: var(--font-size-ui); }
 @container browser-controls (max-width: 620px) {
   .browser-toolbar { grid-template-columns: auto minmax(0, 1fr); padding-inline: 8px; }
   .browser-toolbar:has(.browser-toolbar-actions) { grid-template-columns: auto minmax(0, 1fr) auto; }

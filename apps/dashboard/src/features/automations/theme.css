@@ -16,15 +16,15 @@
   flex-direction: column;
   flex: 1;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--font-size-body-sm);
 }
 .automations-page *, .automations-page *::before, .automations-page *::after { box-sizing: border-box; }
 .automations-header, .automation-detail-heading, .automation-editor header, .automation-editor footer {
   display: flex; align-items: center; justify-content: space-between; gap: 20px;
 }
 .automations-header { align-items: flex-start; padding-bottom: 20px; border-bottom: 1px solid var(--border); }
-.automations-header h1 { font-size: 1.375rem; font-weight: 600; line-height: 1.5; margin: 0; }
-.automation-muted { color: var(--text-soft); font-size: 13px; line-height: 1.6; }
+.automations-header h1 { font-size: var(--font-size-title); font-weight: 600; line-height: var(--line-height-ui); margin: 0; }
+.automation-muted { color: var(--text-soft); font-size: var(--font-size-ui); line-height: var(--line-height-read); }
 .automation-muted:empty { display: none; }
 
 .automations-page button {
@@ -36,7 +36,7 @@
 .automations-page button:active:not(:disabled) { background: var(--cds-selected); }
 .automations-page button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .automations-page .automation-primary { background: var(--cds-primary); color: var(--cds-primary-ink); border-color: transparent; }
-.automations-header .automation-create { min-height: 32px; padding: 5px 10px; font-size: .8125rem; }
+.automations-header .automation-create { min-height: 32px; padding: 5px 10px; font-size: var(--font-size-ui); }
 .automations-page .automation-primary:is(:hover, :active):not(:disabled) { background: var(--cds-primary-hover); }
 .automations-page .automation-danger { color: var(--danger); border-color: var(--danger-border); }
 .automations-page .automation-danger:is(:hover, :active):not(:disabled) { background: var(--danger-soft); }
@@ -76,38 +76,38 @@
 .automations-list .automation-row { width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 10px; text-align: left; margin-bottom: 6px; padding: 14px 12px; border-color: transparent; }
 .automations-page .automations-list .automation-row.selected { background: var(--cds-selected); border-color: transparent; }
 .automation-row > span:first-child { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-.automation-row strong { overflow-wrap: anywhere; font-size: 14px; font-weight: 500; }
-.automation-row small { flex-shrink: 0; font-size: 11px; color: var(--text-soft); }
-.automation-row-time { color: var(--muted-light); font-size: 12px; }
+.automation-row strong { overflow-wrap: anywhere; font-size: var(--font-size-body-sm); font-weight: 500; }
+.automation-row small { flex-shrink: 0; font-size: var(--font-size-caption); color: var(--text-soft); }
+.automation-row-time { color: var(--muted-light); font-size: var(--font-size-small); }
 .automation-detail { padding: 24px 0 32px 32px; min-width: 0; }
 .automation-detail-heading > div { min-width: 0; }
 .automation-detail-heading > button { flex-shrink: 0; }
-.automation-detail h2 { margin: 8px 0 20px; font-size: 1.25rem; font-weight: 600; overflow-wrap: anywhere; }
-.automation-eyebrow { color: var(--text-soft); font-size: 12px; }
+.automation-detail h2 { margin: 8px 0 20px; font-size: var(--font-size-title-sm); font-weight: 600; overflow-wrap: anywhere; }
+.automation-eyebrow { color: var(--text-soft); font-size: var(--font-size-small); }
 .automation-next { display: flex; gap: 14px; padding: 20px 0; border-block: 1px solid var(--border); }
 .automation-next > svg { margin-top: 4px; flex-shrink: 0; color: var(--text-soft); }
 .automation-next div { display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; min-width: 0; }
-.automation-next small, .automation-next span { color: var(--text-soft); font-size: 12px; }
-.automation-next strong { font-size: 19px; font-weight: 500; }
-.automation-prompt { white-space: pre-wrap; line-height: 1.8; font-size: 14px; margin: 22px 0; overflow-wrap: anywhere; }
+.automation-next small, .automation-next span { color: var(--text-soft); font-size: var(--font-size-small); }
+.automation-next strong { font-size: var(--font-size-title-sm); font-weight: 500; }
+.automation-prompt { white-space: pre-wrap; line-height: var(--line-height-read); font-size: var(--font-size-body-sm); margin: 22px 0; overflow-wrap: anywhere; }
 .automation-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.automation-detail h3 { margin: 34px 0 8px; font-size: 15px; }
-.automation-notice, .automation-error { border-radius: 8px; padding: 12px 14px; font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
+.automation-detail h3 { margin: 34px 0 8px; font-size: var(--font-size-body); }
+.automation-notice, .automation-error { border-radius: 8px; padding: 12px 14px; font-size: var(--font-size-ui); line-height: var(--line-height-read); overflow-wrap: anywhere; }
 .automation-notice { background: var(--cds-alpha-1); color: var(--text-soft); }
 .automation-notice .automation-actions { margin-top: 12px; }
 .automation-error { color: var(--danger); background: var(--danger-soft); white-space: pre-wrap; }
 .automation-runs { list-style: none; padding: 0; margin: 18px 0; }
 .automation-runs li { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 16px 0; border-top: 1px solid var(--border); }
 .automation-runs li > div:first-child { min-width: 0; }
-.automation-runs strong { font-size: 13px; font-weight: 500; }
-.automation-runs span { display: block; font-size: 12px; color: var(--muted-light); margin-top: 7px; }
-.automation-runs button { font-size: 12px; white-space: nowrap; }
+.automation-runs strong { font-size: var(--font-size-ui); font-weight: 500; }
+.automation-runs span { display: block; font-size: var(--font-size-small); color: var(--muted-light); margin-top: 7px; }
+.automation-runs button { font-size: var(--font-size-small); white-space: nowrap; }
 .automation-empty { padding: 48px 16px; text-align: center; color: var(--text-soft); }
-.automation-empty h2 { color: var(--text); font-size: 1rem; font-weight: 600; margin: 16px 0 8px; }
-.automation-empty p { line-height: 1.7; font-size: .8125rem; margin: 0 0 24px; max-width: 360px; }
+.automation-empty h2 { color: var(--text); font-size: var(--font-size-body); font-weight: 600; margin: 16px 0 8px; }
+.automation-empty p { line-height: var(--line-height-read); font-size: var(--font-size-ui); margin: 0 0 24px; max-width: 360px; }
 .automation-empty-start { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; min-height: 320px; padding-bottom: 96px; }
 .automation-detail > .automation-empty p { margin-inline: auto; }
-.automation-loading { padding: 36px 0; color: var(--text-soft); font-size: .8125rem; }
+.automation-loading { padding: 36px 0; color: var(--text-soft); font-size: var(--font-size-ui); }
 
 .automations-page .automation-editor {
   --automation-focus-surface: var(--cds-surface-popover);
@@ -121,32 +121,32 @@
 .automation-editor form { display: flex; flex-direction: column; min-height: 0; }
 .automation-editor-scroll { overflow: auto; min-height: 0; padding: 6px; margin: -6px; scroll-padding-block: 6px; }
 .automation-editor::backdrop { background: var(--scrim); }
-.automation-editor h2 { font-size: 20px; margin: 0; }
-.automation-editor-fields > label, .automation-fields > label { display: flex; flex-direction: column; gap: 8px; font-size: 13px; margin-top: 18px; }
-.automation-editor small { color: var(--text-soft); font-size: 12px; line-height: 1.6; }
+.automation-editor h2 { font-size: var(--font-size-title-sm); margin: 0; }
+.automation-editor-fields > label, .automation-fields > label { display: flex; flex-direction: column; gap: 8px; font-size: var(--font-size-ui); margin-top: 18px; }
+.automation-editor small { color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-read); }
 .automation-editor fieldset { margin: 22px 0 0; border: 1px solid var(--border); border-radius: 8px; padding: 14px; min-width: 0; }
 .automation-editor .automation-editor-fields { margin: 0; padding: 0; border: 0; }
-.automation-editor legend { font-size: 13px; padding: 0 5px; }
-.automation-radio { display: grid; grid-template-columns: 18px 1fr; gap: 6px 9px; align-items: center; font-size: 13px; margin: 4px 0 14px; }
+.automation-editor legend { font-size: var(--font-size-ui); padding: 0 5px; }
+.automation-radio { display: grid; grid-template-columns: 18px 1fr; gap: 6px 9px; align-items: center; font-size: var(--font-size-ui); margin: 4px 0 14px; }
 .automation-radio:last-child { margin-bottom: 0; }
-.automation-radio span { grid-column: 2; font-size: 12px; color: var(--text-soft); line-height: 1.6; }
+.automation-radio span { grid-column: 2; font-size: var(--font-size-small); color: var(--text-soft); line-height: var(--line-height-read); }
 .automation-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
-.automation-schedule-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 240px); align-items: center; gap: 16px; padding: 10px 0; font-size: 13px; }
+.automation-schedule-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 240px); align-items: center; gap: 16px; padding: 10px 0; font-size: var(--font-size-ui); }
 .automation-schedule-row + .automation-schedule-row { border-top: 1px solid var(--border); }
 .automation-schedule-interval { display: flex; align-items: center; gap: 10px; }
 .automation-schedule-interval > span { flex-shrink: 0; color: var(--text-soft); }
-.automation-schedule-summary { font-size: 13px; line-height: 1.6; color: var(--text-soft); margin: 14px 0 0; overflow-wrap: anywhere; }
+.automation-schedule-summary { font-size: var(--font-size-ui); line-height: var(--line-height-read); color: var(--text-soft); margin: 14px 0 0; overflow-wrap: anywhere; }
 .automation-schedule > small { display: block; margin-top: 6px; }
 .automation-editor .automation-weekdays { border: 0; padding: 10px 0; margin: 10px 0 0; }
 .automation-weekdays > legend { padding: 0; }
 .automation-weekdays > div { display: flex; flex-wrap: wrap; gap: 8px; }
-.automation-weekdays label { display: flex; align-items: center; gap: 7px; padding: 8px; min-height: 36px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; cursor: pointer; }
+.automation-weekdays label { display: flex; align-items: center; gap: 7px; padding: 8px; min-height: 36px; border: 1px solid var(--border); border-radius: 6px; font-size: var(--font-size-ui); cursor: pointer; }
 .automation-weekdays label:has(input:checked) { background: var(--cds-selected); }
 .automation-weekdays label:hover:not(:has(input:disabled)):not(:has(input:checked)) { background: var(--row-hover); }
 .automation-weekdays label:has(input:disabled) { color: var(--cds-disabled-ink); background: var(--cds-disabled-fill); cursor: not-allowed; }
 .automation-weekdays label:has(input:user-invalid) { border-color: var(--danger); }
 .automation-preserved-schedule { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
-.automation-preserved-schedule p { margin: 0; font-size: 13px; }
+.automation-preserved-schedule p { margin: 0; font-size: var(--font-size-ui); }
 .automation-editor footer { flex-shrink: 0; border-top: 1px solid var(--border); margin-top: 22px; padding-top: 18px; }
 .automation-editor footer > div { display: flex; gap: 9px; }
 @media (max-width: 900px) {
@@ -170,7 +170,7 @@
 .automation-editor-fields > label:first-child { margin-top: 4px; }
 .automation-editor-fields > label:has(.automation-optional) { display: block; }
 .automation-editor-fields > label:has(.automation-optional) > input { display: block; margin-top: 8px; }
-.automation-optional { color: var(--muted-light); font-size: 12px; margin-left: 4px; }
+.automation-optional { color: var(--muted-light); font-size: var(--font-size-small); margin-left: 4px; }
 .automation-editor .automation-schedule { padding: 4px 16px; border-radius: 12px; }
 .automation-schedule-row { grid-template-columns: minmax(65px, 1fr) minmax(0, 280px); min-height: 52px; gap: 12px; padding: 6px 0; }
 .automation-editor .automation-schedule-row > select,
@@ -183,7 +183,7 @@
 .automation-basic-workspace { margin-top: 12px; padding: 0 16px; border: 1px solid var(--border); border-radius: 12px; }
 .automations-page .automation-advanced-toggle { margin: 16px 0 10px; padding: 6px 8px; border: 0; color: var(--text-soft); }
 .automation-advanced-toggle[aria-expanded=true] > svg { transform: rotate(180deg); }
-.automation-editor-note { margin: 14px 0 0; font-size: 12px; }
+.automation-editor-note { margin: 14px 0 0; font-size: var(--font-size-small); }
 .automation-sr-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
 .automation-picker { min-width: 0; justify-self: end; }
 .automations-page .automation-picker-trigger { border-color: transparent; color: var(--text-soft); justify-content: flex-end; max-width: 100%; text-align: right; }
@@ -193,15 +193,15 @@
 .automations-page .automation-picker-popup [aria-selected=true] { background: var(--cds-selected); }
 .automation-calendar-popup { width: min(292px, calc(100vw - 32px)); padding: 12px; }
 .automation-calendar-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 6px; }
-.automation-calendar-heading strong { font-size: 14px; font-weight: 500; }
+.automation-calendar-heading strong { font-size: var(--font-size-body-sm); font-weight: 500; }
 .automations-page .automation-calendar-heading button { padding: 4px; border: 0; min-height: 28px; }
 .automation-calendar-week, .automation-calendar [role=row] { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; text-align: center; }
-.automation-calendar-week { color: var(--muted-light); font-size: 12px; margin-bottom: 6px; }
+.automation-calendar-week { color: var(--muted-light); font-size: var(--font-size-small); margin-bottom: 6px; }
 .automations-page .automation-calendar [role=gridcell] { padding: 2px; min-height: 34px; border: 0; font-variant-numeric: tabular-nums; }
 .automation-calendar [data-outside=true] { color: var(--muted-light); }
 .automations-page .automation-calendar [aria-current=date] { box-shadow: inset 0 0 0 1px var(--border); }
 .automation-time-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.automation-time-columns > div > span { display: block; color: var(--text-soft); font-size: 12px; padding: 6px 8px; }
+.automation-time-columns > div > span { display: block; color: var(--text-soft); font-size: var(--font-size-small); padding: 6px 8px; }
 .automation-time-columns [role=listbox] { height: 220px; overflow: auto; padding: 4px; }
 .automations-page .automation-time-columns [role=option] { justify-content: center; font-variant-numeric: tabular-nums; }
 @media (max-width: 650px) {

@@ -13,16 +13,16 @@
   grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 0;
 }
 .workbench-theme .workbench-index-header h1 {
-  margin: 0; color: var(--text); font-size: 1.375rem; font-weight: 600; line-height: 1.5;
+  margin: 0; color: var(--text); font-size: var(--font-size-title); font-weight: 600; line-height: var(--line-height-ui);
 }
-.workbench-theme .workbench-index-subtitle { font-size: .875rem; color: var(--text-soft); }
+.workbench-theme .workbench-index-subtitle { font-size: var(--font-size-body-sm); color: var(--text-soft); }
 .workbench-theme .workbench-directory { min-width: 0; }
 .workbench-theme .workbench-directory-title {
   display: flex; align-items: center; gap: 10px;
-  margin: 0 0 16px; color: var(--text); font-size: .9375rem; font-weight: 600;
+  margin: 0 0 16px; color: var(--text); font-size: var(--font-size-body); font-weight: 600;
 }
 .workbench-theme .workbench-directory-title span {
-  color: var(--cds-muted); font-size: .75rem; font-weight: 400; font-variant-numeric: tabular-nums;
+  color: var(--cds-muted); font-size: var(--font-size-small); font-weight: 400; font-variant-numeric: tabular-nums;
 }
 .workbench-theme .workbench-tool-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
 .workbench-theme .workbench-tool-card {
@@ -41,12 +41,12 @@
   background: var(--cds-alpha-1); color: var(--text-soft);
 }
 .workbench-theme .workbench-tool-body { gap: 6px; }
-.workbench-theme .workbench-tool-name { font-size: .9375rem; font-weight: 500; line-height: 1.5; }
-.workbench-theme .workbench-tool-summary { max-width: 64ch; font-size: .8125rem; color: var(--text-soft); }
+.workbench-theme .workbench-tool-name { font-size: var(--font-size-body); font-weight: 500; line-height: var(--line-height-ui); }
+.workbench-theme .workbench-tool-summary { max-width: 64ch; font-size: var(--font-size-ui); color: var(--text-soft); }
 .workbench-theme .workbench-tool-card .workbench-tool-status {
   grid-column: 3; margin: 0; padding: 4px 8px; border-radius: 6px;
   background: var(--cds-alpha-1); color: var(--text-soft);
-  font-size: .75rem; font-weight: 400; white-space: nowrap;
+  font-size: var(--font-size-small); font-weight: 400; white-space: nowrap;
 }
 .workbench-theme .workbench-tool-chevron { grid-column: 4; margin: 0; color: var(--cds-muted); }
 @media (max-width: 800px) {

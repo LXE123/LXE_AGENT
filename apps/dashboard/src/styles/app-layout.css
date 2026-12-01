@@ -237,7 +237,7 @@
   min-height: 34px;
   padding-left: 8px;
   color: var(--sidebar-ink);
-  font-size: 0.875rem;
+  font-size: var(--font-size-body-sm);
   font-weight: 600;
 }
 
@@ -280,7 +280,7 @@
 .eyebrow {
   margin-bottom: 3px;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 600;
   letter-spacing: 0;
   text-transform: uppercase;
@@ -295,25 +295,25 @@ p {
 
 h1 {
   color: var(--text-strong);
-  font-size: 1.875rem;
-  line-height: 1.12;
+  font-size: var(--font-size-display);
+  line-height: var(--line-height-tight);
 }
 
 .app-sidebar h1 {
-  font-size: 1.25rem;
+  font-size: var(--font-size-title-sm);
 }
 
 .agent-title p {
   margin-top: 5px;
   color: var(--muted);
-  font-size: 0.875rem;
+  font-size: var(--font-size-body-sm);
 }
 
 .app-sidebar .agent-title p {
   display: -webkit-box;
   overflow: hidden;
-  font-size: 0.75rem;
-  line-height: 1.35;
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-tight);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
@@ -363,9 +363,9 @@ h1 {
 .main-title h2 {
   overflow: hidden;
   color: var(--text-strong);
-  font-size: 1.125rem;
+  font-size: var(--font-size-title-sm);
   font-weight: 600;
-  line-height: 1.25;
+  line-height: var(--line-height-tight);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -373,7 +373,7 @@ h1 {
 .main-title p {
   overflow: hidden;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -398,7 +398,7 @@ h1 {
   border-radius: 6px;
   background: transparent;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 600;
   cursor: pointer;
 }
@@ -430,7 +430,7 @@ h1 {
   border-radius: 999px;
   background: var(--surface);
   color: var(--text-soft);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -503,16 +503,16 @@ h1 {
 
 .stat-label {
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 500;
 }
 
 .stat-value {
   margin-top: 3px;
   overflow: hidden;
-  font-size: 1.1875rem;
+  font-size: var(--font-size-title-sm);
   font-weight: 700;
-  line-height: 1.15;
+  line-height: var(--line-height-tight);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -563,7 +563,7 @@ h1 {
   border-radius: 9px;
   background: transparent;
   color: var(--sidebar-ink, var(--text-strong));
-  font-size: 0.8375rem;
+  font-size: var(--font-size-ui);
   font-weight: 450;
   text-align: left;
   cursor: pointer;
@@ -640,7 +640,7 @@ h1 {
 
 .workspace-view-header h2 {
   color: var(--text-strong);
-  font-size: 1.25rem;
+  font-size: var(--font-size-title);
   font-weight: 700;
   letter-spacing: -0.02em;
 }

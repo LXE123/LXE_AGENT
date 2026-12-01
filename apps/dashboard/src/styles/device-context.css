@@ -3,38 +3,38 @@
 .device-permission-header { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .device-permission-icon { display: grid; place-items: center; flex-shrink: 0; width: 38px; height: 38px; border-radius: 10px; background: var(--surface-soft, var(--surface)); color: var(--muted); border: 1px solid var(--border); }
 .device-permission-identity { flex: 1; min-width: 0; }
-.device-permission-eyebrow, .device-permission-label, .device-permission-profile > span:first-child { color: var(--muted); font-size: .6875rem; }
+.device-permission-eyebrow, .device-permission-label, .device-permission-profile > span:first-child { color: var(--muted); font-size: var(--font-size-caption); }
 .device-permission-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .device-permission-eyebrow + .device-permission-title { margin-top: 4px; }
-.device-permission-title h4 { margin: 0; font-size: .875rem; font-weight: 650; overflow-wrap: anywhere; }
-.device-permission-status { display: inline-flex; padding: 3px 7px; border-radius: 5px; font-size: .625rem; color: var(--muted); background: color-mix(in srgb, var(--muted) 8%, transparent); }
+.device-permission-title h4 { margin: 0; font-size: var(--font-size-body-sm); font-weight: 650; overflow-wrap: anywhere; }
+.device-permission-status { display: inline-flex; padding: 3px 7px; border-radius: 5px; font-size: var(--font-size-caption); color: var(--muted); background: color-mix(in srgb, var(--muted) 8%, transparent); }
 .device-permission-status.verified { color: #437b50; background: color-mix(in srgb, #437b50 10%, transparent); }
 .device-permission-status.cached { color: #a27324; background: color-mix(in srgb, #a27324 10%, transparent); }
 .device-permission-status.denied, .device-permission-status.error { color: #b34c3d; background: color-mix(in srgb, #b34c3d 10%, transparent); }
 .desktop-device-context .device-permission-refresh { color: var(--muted); border-color: var(--border); margin-left: auto; }
 .desktop-device-context button:disabled { opacity: .5; cursor: default; }
-.device-permission-profile { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; font-size: .75rem; }
+.device-permission-profile { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; font-size: var(--font-size-small); }
 .device-permission-profile > span:last-child { overflow-wrap: anywhere; }
 .device-permission-skills { display: grid; gap: 8px; }
 .device-permission-skills ul { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
-.device-permission-skills li { padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; font-size: .75rem; font-weight: 450; overflow-wrap: anywhere; min-width: 0; }
-.device-permission-empty { font-size: .75rem; color: var(--muted); }
-.desktop-device-context .device-permission-checked, .desktop-device-context .device-permission-versions { margin: 0; font-size: .625rem; color: var(--muted); line-height: 1.7; }
-.desktop-device-context .device-permission-note { margin: 0; color: var(--muted); font-size: .75rem; line-height: 1.7; }
-.device-permission-change { display: grid; gap: 10px; padding: 12px; border-radius: 8px; background: color-mix(in srgb, #a27324 7%, var(--surface)); font-size: .75rem; line-height: 1.65; overflow-wrap: anywhere; }
+.device-permission-skills li { padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; font-size: var(--font-size-small); font-weight: 450; overflow-wrap: anywhere; min-width: 0; }
+.device-permission-empty { font-size: var(--font-size-small); color: var(--muted); }
+.desktop-device-context .device-permission-checked, .desktop-device-context .device-permission-versions { margin: 0; font-size: var(--font-size-caption); color: var(--muted); line-height: var(--line-height-read); }
+.desktop-device-context .device-permission-note { margin: 0; color: var(--muted); font-size: var(--font-size-small); line-height: var(--line-height-read); }
+.device-permission-change { display: grid; gap: 10px; padding: 12px; border-radius: 8px; background: color-mix(in srgb, #a27324 7%, var(--surface)); font-size: var(--font-size-small); line-height: var(--line-height-read); overflow-wrap: anywhere; }
 .device-permission-change p { margin: 0; }
 .device-permission-change button { justify-self: start; }
 .device-permission-details, .device-permission-error { border-top: 1px solid var(--border); padding-top: 12px; min-width: 0; }
-.desktop-device-context summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; font-size: .75rem; color: var(--muted); width: fit-content; }
+.desktop-device-context summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; font-size: var(--font-size-small); color: var(--muted); width: fit-content; }
 .desktop-device-context summary::-webkit-details-marker { display: none; }
 .desktop-device-context summary > svg { transition: transform .15s ease; transform: rotate(-90deg); }
 .desktop-device-context details[open] > summary > svg { transform: rotate(0); }
 .desktop-device-context :is(summary, button):focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 3px; }
 .device-permission-details dl { display: grid; gap: 12px; margin: 14px 0; }
-.device-permission-details dl > div { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 12px; font-size: .75rem; line-height: 1.7; }
+.device-permission-details dl > div { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 12px; font-size: var(--font-size-small); line-height: var(--line-height-read); }
 .device-permission-details dt { color: var(--muted); }
 .device-permission-details dd { margin: 0; overflow-wrap: anywhere; }
-.device-permission-error pre { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; max-height: 180px; overflow: auto; font: .6875rem/1.7 var(--font-mono); color: var(--muted); margin: 12px 0 0; }
+.device-permission-error pre { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; max-height: 180px; overflow: auto; font: var(--font-size-caption)/var(--line-height-read) var(--font-mono); color: var(--muted); margin: 12px 0 0; }
 @media (max-width: 640px) {
   .desktop-device-context { padding: 14px; }
   .device-permission-header { flex-wrap: wrap; }

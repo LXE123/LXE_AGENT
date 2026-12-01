@@ -19,14 +19,14 @@
 
 .connection-section-heading h3 {
   color: var(--text-strong);
-  font-size: 0.9375rem;
+  font-size: var(--font-size-body);
   font-weight: 680;
 }
 
 .connection-section-heading p {
   margin-top: 3px;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
 }
 
 .connection-list {
@@ -84,13 +84,13 @@
 
 .connection-row-copy strong {
   color: var(--text-strong);
-  font-size: 0.8125rem;
+  font-size: var(--font-size-ui);
 }
 
 .connection-row-copy span,
 .connection-row-meta {
   color: var(--muted);
-  font-size: 0.6875rem;
+  font-size: var(--font-size-caption);
 }
 
 .connection-row-meta {
@@ -111,7 +111,7 @@
   align-items: center;
   gap: 6px;
   color: var(--muted);
-  font-size: 0.6875rem;
+  font-size: var(--font-size-caption);
   white-space: nowrap;
 }
 
@@ -133,6 +133,6 @@
 .connection-row-error {
   grid-column: 1 / -1;
   color: var(--danger);
-  font-size: 0.6875rem;
-  line-height: 1.45;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-ui);
 }

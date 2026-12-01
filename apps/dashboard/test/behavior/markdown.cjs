@@ -124,9 +124,9 @@ module.exports = async ({ win, js, step, settle, waitFor, focus, key }) => {
       assert.deepEqual(headings.map(h => [h.tag, h.text, h.body]),
         Array.from({ length: 6 }, (_, i) => [`H${i + 1}`, `Heading ${i + 1}`, `Body ${i + 1}.`]));
       if (surface === "conversation") {
-        assert.deepEqual(headings.map(h => h.size), [22, 18, 16, 16, 14, 14]);
+        assert.deepEqual(headings.map(h => h.size), [22, 18, 15, 15, 14, 14]);
         assert.equal(headings[0].bodySize, 15);
-        for (const [lang, expected] of [["zh-CN", "24px"], ["en", "21px"]]) {
+        for (const [lang, expected] of [["zh-CN", "24px"], ["en", "22.5px"]]) {
           const lineHeight = await js(`(() => {
             document.documentElement.lang = ${JSON.stringify(lang)};
             return getComputedStyle(document.querySelector('.message-markdown p')).lineHeight;

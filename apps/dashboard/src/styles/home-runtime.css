@@ -18,7 +18,7 @@
 
 .home-hero h2 {
   margin: 0;
-  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-size: var(--font-size-display);
   font-weight: 650;
   letter-spacing: -0.02em;
   color: var(--text-strong);
@@ -26,7 +26,7 @@
 
 .home-hero p {
   margin: 6px 0 0;
-  font-size: 0.84375rem;
+  font-size: var(--font-size-body-sm);
   color: var(--muted);
 }
 
@@ -80,7 +80,7 @@
 .runtime-status-popover-heading h3 {
   margin: 0;
   color: var(--text-strong);
-  font-size: 0.84375rem;
+  font-size: var(--font-size-body-sm);
   font-weight: 650;
 }
 
@@ -290,7 +290,7 @@
 
 .runtime-status-label {
   color: var(--muted);
-  font-size: 0.6875rem;
+  font-size: var(--font-size-caption);
   line-height: 1;
 }
 
@@ -299,7 +299,7 @@
   min-width: 0;
   align-items: baseline;
   gap: 5px;
-  line-height: 1.2;
+  line-height: var(--line-height-tight);
 }
 
 .runtime-status-value-line strong {
@@ -307,7 +307,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--text-strong);
-  font-size: 0.8125rem;
+  font-size: var(--font-size-ui);
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -317,7 +317,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--muted-light);
-  font-size: 0.6875rem;
+  font-size: var(--font-size-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -366,7 +366,7 @@
 }
 
 .home-tile-value {
-  font-size: 1.625rem;
+  font-size: var(--font-size-title);
   font-weight: 650;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
@@ -382,7 +382,7 @@
 }
 
 .home-tile-label {
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   color: var(--muted);
 }
 
@@ -415,7 +415,7 @@
 
 .home-panel-heading h3 {
   margin: 0;
-  font-size: 0.84375rem;
+  font-size: var(--font-size-body-sm);
   font-weight: 650;
   color: var(--text-strong);
 }
@@ -424,7 +424,7 @@
   border: 0;
   background: transparent;
   color: var(--accent-strong);
-  font-size: 0.78125rem;
+  font-size: var(--font-size-small);
   font-weight: 600;
   cursor: pointer;
   padding: 2px 4px;
@@ -464,7 +464,7 @@
 }
 
 .home-session-title {
-  font-size: 0.84375rem;
+  font-size: var(--font-size-body-sm);
   font-weight: 550;
   color: var(--text-strong);
   overflow: hidden;
@@ -473,7 +473,7 @@
 }
 
 .home-session-meta {
-  font-size: 0.71875rem;
+  font-size: var(--font-size-small);
   color: var(--muted-light);
   font-variant-numeric: tabular-nums;
 }
@@ -492,7 +492,7 @@
 }
 
 .home-skill-name {
-  font-size: 0.8125rem;
+  font-size: var(--font-size-ui);
   font-weight: 550;
   color: var(--text-strong);
   overflow: hidden;
@@ -508,7 +508,7 @@
 }
 
 .home-skill-count {
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -517,7 +517,7 @@
   padding: 22px 0;
   text-align: center;
   color: var(--muted-light);
-  font-size: 0.8125rem;
+  font-size: var(--font-size-ui);
 }
 
 @container dashboard-main (max-width: 700px) {

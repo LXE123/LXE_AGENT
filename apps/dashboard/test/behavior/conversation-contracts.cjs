@@ -718,7 +718,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
     await load('?app=1&workspaces=1&section=sessions&forkFixture=1&quoteHistory=1');
     await click('[data-session-id="Shop chat 2"] .session-index-open');
     await waitFor(`document.querySelector('${bubble} .user-reference-text')?.textContent === 'final text'`, 'multiline quote from history');
-    for (const [lang, lineHeight] of [['en', '21px'], ['zh-CN', '24px']]) {
+    for (const [lang, lineHeight] of [['en', '22.5px'], ['zh-CN', '24px']]) {
       const typography = await js(`(() => {
         const card = document.querySelector('${bubble}');
         card.lang = '${lang}';

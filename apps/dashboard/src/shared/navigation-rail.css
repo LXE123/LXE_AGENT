@@ -123,9 +123,9 @@
   border-radius: 8px;
   background: var(--cds-surface-popover);
   color: var(--app-chrome-ink);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 500;
-  line-height: 1.4;
+  line-height: var(--line-height-ui);
   white-space: nowrap;
   box-shadow: var(--shadow-card);
   pointer-events: none;

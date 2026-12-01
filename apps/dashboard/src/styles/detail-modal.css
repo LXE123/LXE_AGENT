@@ -29,7 +29,7 @@
 
 .modal-header h2 {
   overflow-wrap: anywhere;
-  font-size: 1.25rem;
+  font-size: var(--font-size-title-sm);
 }
 
 .modal-header > div:first-child {
@@ -39,7 +39,7 @@
 .modal-kicker {
   margin-bottom: 4px;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 600;
   text-transform: uppercase;
 }
@@ -55,8 +55,8 @@
   margin: 6px 0 0;
   overflow: hidden;
   color: var(--muted);
-  font-size: 0.8125rem;
-  line-height: 1.55;
+  font-size: var(--font-size-ui);
+  line-height: var(--line-height-ui);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -75,8 +75,8 @@
   background: var(--surface);
   box-shadow: 0 10px 28px var(--shadow-strong);
   color: var(--text-soft);
-  font-size: 0.75rem;
-  line-height: 1.55;
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-ui);
   opacity: 0;
   transform: translateY(-3px);
   transition:
@@ -128,7 +128,7 @@
   overflow: auto;
   padding: 16px;
   color: var(--text-soft);
-  line-height: 1.6;
+  line-height: var(--line-height-read);
 }
 
 .schema-block {
@@ -143,7 +143,7 @@
   border-bottom: 1px solid var(--border);
   background: var(--surface-subtle);
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 
@@ -169,7 +169,7 @@
 
 .param-heading > .mono {
   color: var(--text-strong);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 650;
 }
 
@@ -178,7 +178,7 @@
   border-radius: 999px;
   background: var(--surface-muted);
   color: var(--muted);
-  font-size: 0.625rem;
+  font-size: var(--font-size-caption);
   font-weight: 650;
 }
 
@@ -190,14 +190,14 @@
 .param-type {
   margin-left: auto;
   color: var(--muted-light);
-  font-size: 0.6875rem;
+  font-size: var(--font-size-caption);
 }
 
 .param-row p {
   margin: 6px 0 0;
   color: var(--text-soft);
-  font-size: 0.75rem;
-  line-height: 1.55;
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-ui);
 }
 
 .param-empty {
@@ -238,7 +238,7 @@
   background: var(--surface);
   color: var(--text-soft);
   cursor: pointer;
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 
@@ -265,8 +265,8 @@ pre {
   overflow: auto;
   padding: 12px;
   color: var(--text);
-  font-size: 0.75rem;
-  line-height: 1.45;
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-ui);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -346,14 +346,14 @@ pre {
   background: var(--surface);
   color: var(--text-strong);
   font-family: var(--font-mono);
-  font-size: 0.71875rem;
+  font-size: var(--font-size-small);
 }
 
 .skill-file-subtitle {
   margin: 0;
   padding: 8px 12px 0;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
 }
 
 .skill-content-block {
@@ -398,7 +398,7 @@ pre {
   border-radius: 8px;
   background: var(--surface-subtle);
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: var(--font-size-ui);
   font-weight: 500;
 }
 
@@ -418,7 +418,7 @@ pre {
 .skill-content-status {
   padding: 14px 12px;
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: var(--font-size-ui);
   font-weight: 500;
 }
 
@@ -507,7 +507,7 @@ pre {
   }
 
   h1 {
-    font-size: 1.4375rem;
+    font-size: var(--font-size-title);
   }
 
   .app-sidebar {

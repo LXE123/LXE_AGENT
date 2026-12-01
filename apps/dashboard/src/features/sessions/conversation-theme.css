@@ -48,7 +48,7 @@
 
 .conversation-compaction-marker.conversation-chrome-theme {
   color: var(--cds-secondary);
-  font-size: .75rem;
+  font-size: var(--font-size-small);
 }
 
 /* Transcript disclosures share color feedback; process errors keep their status color. */
@@ -93,20 +93,20 @@
 }
 .session-delete-dialog.session-delete-confirm-dialog > h2 {
   color: var(--cds-ink);
-  font-size: 1.125rem;
+  font-size: var(--font-size-title-sm);
   font-weight: 500;
-  line-height: 1.4;
+  line-height: var(--line-height-ui);
 }
 .session-delete-dialog.session-delete-confirm-dialog > p {
   margin: 8px 0 0;
   color: var(--cds-ink);
-  font-size: .875rem;
-  line-height: 1.6;
+  font-size: var(--font-size-body-sm);
+  line-height: var(--line-height-read);
   overflow-wrap: anywhere;
 }
 .session-delete-dialog.session-delete-confirm-dialog > .session-delete-note {
   color: var(--cds-secondary);
-  font-size: .8125rem;
+  font-size: var(--font-size-ui);
 }
 .session-delete-dialog.session-delete-confirm-dialog > .session-delete-error {
   margin-top: 16px;
@@ -132,9 +132,9 @@
   border-radius: 8px;
   background: transparent;
   color: var(--cds-ink);
-  font-size: .8125rem;
+  font-size: var(--font-size-ui);
   font-weight: 400;
-  line-height: 1.5;
+  line-height: var(--line-height-ui);
 }
 .session-delete-dialog.session-delete-confirm-dialog > footer > button:hover:not(:disabled) { background: var(--cds-alpha-1); }
 .session-delete-dialog.session-delete-confirm-dialog > footer > button.danger {
@@ -164,8 +164,8 @@
   padding: 32px 24px;
   overflow: auto;
   color: var(--cds-secondary);
-  font-size: 0.875rem;
-  line-height: 1.6;
+  font-size: var(--font-size-body-sm);
+  line-height: var(--line-height-read);
   text-align: center;
 }
 .conversation-empty-state > p {
@@ -208,7 +208,7 @@
   background: transparent;
   color: var(--cds-ink);
   font: inherit;
-  font-size: .8125rem;
+  font-size: var(--font-size-ui);
   cursor: pointer;
 }
 .user-message-toggle:hover { text-decoration: underline; }

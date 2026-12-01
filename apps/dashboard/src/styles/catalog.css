@@ -70,7 +70,7 @@
 .catalog-section-toggle h2,
 .catalog-section-heading h2 {
   color: var(--text-strong);
-  font-size: 0.875rem;
+  font-size: var(--font-size-body-sm);
   font-weight: 680;
 }
 
@@ -78,7 +78,7 @@
 .catalog-section-heading p {
   margin-top: 3px;
   color: var(--muted);
-  font-size: 0.6875rem;
+  font-size: var(--font-size-caption);
   font-weight: 500;
 }
 
@@ -96,7 +96,7 @@
   border-radius: 999px;
   background: var(--surface-muted);
   color: var(--text-soft);
-  font-size: 0.65625rem;
+  font-size: var(--font-size-caption);
   font-weight: 650;
 }
 
@@ -207,7 +207,7 @@
   min-width: 0;
   color: var(--text-strong);
   font-family: var(--font-sans);
-  font-size: 0.8125rem;
+  font-size: var(--font-size-ui);
   font-weight: 680;
 }
 
@@ -219,8 +219,8 @@
   min-height: 0;
   margin-top: 8px;
   color: var(--text-soft);
-  font-size: 0.75rem;
-  line-height: 1.55;
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-ui);
 }
 
 .catalog-item .pill-row {
@@ -233,7 +233,7 @@
   gap: 5px;
   padding: 3px 8px;
   background: var(--surface-muted);
-  font-size: 0.65625rem;
+  font-size: var(--font-size-caption);
 }
 
 .catalog-item .pill svg {
@@ -250,5 +250,5 @@
 
 .catalog-item .item-heading .maintenance-command-name {
   font-family: var(--font-mono);
-  font-size: 0.75rem !important;
+  font-size: var(--font-size-small) !important;
 }

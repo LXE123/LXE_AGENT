@@ -20,11 +20,11 @@
   box-shadow:0 6px 24px var(--shadow-medium);
   -webkit-app-region:no-drag;
 }
-.workspace-open-menu button { display:flex; align-items:center; gap:9px; width:100%; border:0; border-radius:5px; padding:8px; background:transparent; color:inherit; font:inherit; font-size:.8rem; text-align:left; cursor:pointer }
+.workspace-open-menu button { display:flex; align-items:center; gap:9px; width:100%; border:0; border-radius:5px; padding:8px; background:transparent; color:inherit; font:inherit; font-size:var(--font-size-ui); text-align:left; cursor:pointer }
 .workspace-open-menu button:not(:disabled):hover,.workspace-open-menu button:focus-visible { background:var(--row-hover) }
 .workspace-open-menu button:focus-visible { outline:2px solid var(--cds-accent); outline-offset:-2px }
 .workspace-open-menu button>span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 .workspace-open-menu svg { flex-shrink:0 }
 .workspace-open-failure { padding:6px; border-top:1px solid var(--border); color:var(--danger,#c65050) }
-.workspace-open-failure pre { max-width:290px; max-height:180px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-size:.75rem }
+.workspace-open-failure pre { max-width:290px; max-height:180px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-size:var(--font-size-small) }
 .conversation-workspace.is-readonly { display:flex; align-items:center }

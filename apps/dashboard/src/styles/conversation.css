@@ -34,14 +34,14 @@
 
 .section-title-row h2,
 .section-title-button h2 {
-  font-size: 1rem;
+  font-size: var(--font-size-body);
 }
 
 .section-title-row p,
 .section-title-button p {
   margin-top: 2px;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
 }
 
 .status-dot {
@@ -172,7 +172,7 @@
   color: var(--text-soft);
   cursor: pointer;
   font: inherit;
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 
@@ -194,7 +194,7 @@
   color: var(--text-soft);
   cursor: pointer;
   font: inherit;
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 
@@ -236,7 +236,7 @@
 
 .conversation-turn-state {
   color: var(--muted);
-  font-size: 0.6875rem;
+  font-size: var(--font-size-caption);
   font-weight: 600;
 }
 
@@ -260,7 +260,7 @@
 
 .turn-file-label {
   color: var(--muted);
-  font-size: 0.6875rem;
+  font-size: var(--font-size-caption);
   font-weight: 600;
 }
 
@@ -274,7 +274,7 @@
   border-radius: 999px;
   background: var(--surface);
   color: var(--text);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   cursor: pointer;
 }
 
@@ -296,7 +296,7 @@
 .turn-file-error {
   flex-basis: 100%;
   color: var(--danger);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
 }
 
 .input-attachment-chip {
@@ -342,7 +342,7 @@
   padding: 5px 0;
   color: var(--muted);
   font-family: inherit;
-  font-size: 0.6875rem;
+  font-size: var(--font-size-caption);
   font-weight: 600;
   text-align: left;
 }
@@ -377,7 +377,7 @@
 
 .conversation-drop-hint {
   color: var(--accent);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 650;
   text-align: center;
 }
@@ -401,7 +401,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  line-height: 1.5;
+  line-height: var(--line-height-ui);
 }
 
 .conversation-compose-box textarea::placeholder {
@@ -414,12 +414,12 @@
   justify-content: space-between;
   gap: 12px;
   color: var(--muted-light);
-  font-size: 0.625rem;
+  font-size: var(--font-size-caption);
 }
 
 .conversation-compose-error {
   color: var(--danger);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   white-space: pre-wrap;
 }
 
@@ -461,7 +461,7 @@
 
 .message-page-count {
   color: var(--text-soft);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 500;
 }
 
@@ -472,14 +472,14 @@
 
 .message-page-index {
   color: var(--text);
-  font-size: 0.8125rem;
+  font-size: var(--font-size-ui);
   font-weight: 600;
 }
 
 .message-page-error {
   margin-top: 3px;
   color: var(--danger);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 
@@ -492,7 +492,7 @@
   background: var(--surface);
   color: var(--text-soft);
   cursor: pointer;
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 
@@ -687,7 +687,7 @@
   min-width: 0;
   flex: 1 1 auto;
   color: var(--text);
-  font-size: 0.8125rem;
+  font-size: var(--font-size-ui);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -756,7 +756,7 @@
   color: var(--text);
   cursor: pointer;
   font: inherit;
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   text-align: left;
 }
 
@@ -786,7 +786,7 @@
   flex: 0 0 auto;
   margin-left: auto;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
 }
 
 .tool-op-argument {
@@ -794,7 +794,7 @@
   min-width: 0;
   color: var(--muted);
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
+  font-size: var(--font-size-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -883,7 +883,7 @@
   border-radius: 999px;
   background: var(--surface-muted);
   color: var(--text-soft);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 
@@ -926,8 +926,8 @@
 
 .message-text {
   color: var(--text);
-  font-size: 0.8125rem;
-  line-height: 1.65;
+  font-size: var(--font-size-ui);
+  line-height: var(--line-height-read);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -935,9 +935,9 @@
 /* Shared Markdown typography for conversations and skill previews. */
 .message-markdown {
   color: var(--text);
-  font-size: 0.875rem;
+  font-size: var(--font-size-body-sm);
   font-weight: 370;
-  line-height: 1.7;
+  line-height: var(--line-height-read);
   overflow-wrap: anywhere;
 }
 
@@ -973,19 +973,19 @@
 .message-markdown h6 {
   margin: 12px 0 5px;
   color: var(--text-strong);
-  line-height: 1.28;
+  line-height: var(--line-height-tight);
 }
 
 .message-markdown h1 {
-  font-size: 1.125rem;
+  font-size: var(--font-size-title-sm);
 }
 
 .message-markdown h2 {
-  font-size: 1rem;
+  font-size: var(--font-size-body);
 }
 
 .message-markdown h3 {
-  font-size: 0.9375rem;
+  font-size: var(--font-size-body);
 }
 
 /* The ladder stops at body size. A heading set smaller than the text under it
@@ -994,7 +994,7 @@
 .message-markdown h4,
 .message-markdown h5,
 .message-markdown h6 {
-  font-size: 0.875rem;
+  font-size: var(--font-size-body-sm);
 }
 
 .message-markdown p,
@@ -1017,12 +1017,12 @@
 }
 
 .conversation-feed :is(.message-card.role-user, .message-card.role-assistant, .timeline-text.process-message-content) .message-markdown {
-  font-size: 0.9375rem;
+  font-size: var(--font-size-body);
   font-weight: 400;
-  line-height: 1.4;
+  line-height: var(--line-height-ui);
 
   &:lang(zh), &:lang(ja), &:lang(ko) {
-    line-height: 1.6;
+    line-height: var(--line-height-read);
   }
 }
 
@@ -1039,7 +1039,7 @@
 
   & :is(h1, h2, h3, h4, h5, h6) {
     margin-block: 0.5rem 0;
-    line-height: 1.5;
+    line-height: var(--line-height-ui);
   }
   /* Tighten the grid gap after a heading. Nested quotes and list items use
      normal block flow and have no grid gap to offset. */
@@ -1053,12 +1053,12 @@
     margin-top: 0.75rem;
   }
 
-  & h1 { font-size: 1.375rem; }
-  & h2 { font-size: 1.125rem; }
-  & :is(h3, h4) { font-size: 1rem; }
+  & h1 { font-size: var(--font-size-title); }
+  & h2 { font-size: var(--font-size-title-sm); }
+  & :is(h3, h4) { font-size: var(--font-size-body); }
   & :is(h5, h6) {
-    font-size: 0.875rem;
-    line-height: 1.25rem;
+    font-size: var(--font-size-body-sm);
+    line-height: var(--line-height-ui);
   }
   & h6 { font-weight: 580; }
 
@@ -1077,8 +1077,8 @@
   }
 
   & table {
-    font-size: 0.875rem;
-    line-height: 1.7;
+    font-size: var(--font-size-body-sm);
+    line-height: var(--line-height-read);
   }
   & th { font-size: inherit; }
 
@@ -1087,8 +1087,8 @@
     line-height: 1;
   }
   & pre, & pre code {
-    font-size: 0.875rem;
-    line-height: 1.625;
+    font-size: var(--font-size-body-sm);
+    line-height: var(--line-height-read);
   }
 
   & > :first-child, & blockquote > :first-child { margin-top: 0; }
@@ -1179,7 +1179,7 @@
   border-radius: 4px;
   background: var(--inline-code-fill);
   color: var(--inline-code-text);
-  font-size: 0.8125rem;
+  font-size: var(--font-size-ui);
 }
 
 .message-markdown pre {
@@ -1233,7 +1233,7 @@
 .message-markdown th {
   background: var(--table-header-fill);
   color: var(--text-strong);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 650;
 }
 
@@ -1276,7 +1276,7 @@
   gap: 7px;
   padding: 8px 10px;
   color: var(--text-soft);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 
@@ -1341,7 +1341,7 @@
   background: transparent;
   color: var(--tool);
   cursor: pointer;
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 
@@ -1356,7 +1356,7 @@
   background: var(--surface);
   color: var(--text-soft);
   cursor: pointer;
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 
@@ -1394,7 +1394,7 @@ code {
   background: var(--surface-muted);
   color: var(--text-soft);
   font-family: var(--font-mono);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   overflow-wrap: anywhere;
 }
 
@@ -1411,7 +1411,7 @@ code {
 
 .tool-result-truncation {
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   margin: 8px 0 0;
 }
 

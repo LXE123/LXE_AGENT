@@ -21,7 +21,7 @@
   border-radius: 0;
   background: transparent;
   color: var(--text-soft);
-  font-size: .875rem;
+  font-size: var(--font-size-body-sm);
   font-weight: 400;
   white-space: nowrap;
   cursor: pointer;
@@ -45,5 +45,5 @@
 }
 @media (max-width: 480px) {
   .workspace-subnav { gap: 12px; }
-  .workspace-subnav-item { font-size: .8125rem; }
+  .workspace-subnav-item { font-size: var(--font-size-ui); }
 }

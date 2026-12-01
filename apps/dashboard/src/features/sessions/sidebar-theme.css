@@ -27,7 +27,7 @@
 .app-sidebar.conversation-chrome-theme .sidebar-list-header {
   min-height: 40px;
   padding-inline: var(--sidebar-row-pad) 2px;
-  font-size: 0.875rem;
+  font-size: var(--font-size-body-sm);
   font-weight: 600;
 }
 .app-sidebar.conversation-chrome-theme .sidebar-session-section {
@@ -43,7 +43,7 @@
   flex-shrink: 0;
   gap: 8px;
   padding: 8px var(--sidebar-row-pad);
-  font-size: 0.8125rem;
+  font-size: var(--font-size-ui);
   font-weight: 400;
 }
 .app-sidebar.conversation-chrome-theme .workspace-index-heading {
@@ -51,7 +51,7 @@
   margin-top: 12px;
   padding-inline: var(--sidebar-row-pad) 4px;
   color: var(--sidebar-label);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 400;
 }
 .app-sidebar.conversation-chrome-theme .workspace-group {
@@ -70,9 +70,9 @@
   gap: 8px;
   padding: 5px var(--sidebar-row-pad);
   color: var(--sidebar-label);
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   font-weight: 400;
-  line-height: 20px;
+  line-height: var(--line-height-read);
 }
 .app-sidebar.conversation-chrome-theme .workspace-icon-button {
   width: 28px;
@@ -82,8 +82,8 @@
 .app-sidebar.conversation-chrome-theme .workspace-default-badge {
   padding: 0 4px;
   border-radius: 4px;
-  font-size: 0.625rem;
-  line-height: 16px;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-ui);
 }
 .app-sidebar.conversation-chrome-theme .sidebar-session-section .session-index-list {
   gap: 1px;
@@ -115,9 +115,9 @@
 }
 .app-sidebar.conversation-chrome-theme .session-index-item .primary-cell {
   color: var(--cds-secondary);
-  font-size: 0.8125rem;
+  font-size: var(--font-size-ui);
   font-weight: 400;
-  line-height: 20px;
+  line-height: var(--line-height-ui);
   text-overflow: clip;
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--sidebar-title-end) - 20px), transparent calc(100% - var(--sidebar-title-end)));
   mask-image: linear-gradient(to right, #000 calc(100% - var(--sidebar-title-end) - 20px), transparent calc(100% - var(--sidebar-title-end)));
@@ -127,7 +127,7 @@
 }
 .app-sidebar.conversation-chrome-theme .session-index-item.active .primary-cell {
   color: var(--cds-ink);
-  font-size: 0.8125rem;
+  font-size: var(--font-size-ui);
   font-weight: 400;
 }
 .app-sidebar.conversation-chrome-theme .session-workspace-result {
@@ -155,8 +155,8 @@
   min-height: 32px;
   padding: 6px 8px 6px calc(var(--sidebar-row-pad) + var(--sidebar-icon-column) + 8px);
   color: var(--cds-secondary);
-  font-size: 0.75rem;
-  line-height: 20px;
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-read);
 }
 .app-sidebar.conversation-chrome-theme .workspace-load-more {
   justify-self: start;
@@ -168,8 +168,8 @@
 }
 .app-sidebar.conversation-chrome-theme .session-index-heading {
   padding: 4px 8px 4px calc(var(--sidebar-row-pad) + var(--sidebar-icon-column) + 8px);
-  font-size: 0.6875rem;
-  line-height: 16px;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-ui);
 }
 .app-sidebar.conversation-chrome-theme .session-index-item.active {
   --sidebar-action-bg: var(--sidebar-active);
