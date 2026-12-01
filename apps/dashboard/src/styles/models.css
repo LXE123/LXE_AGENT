@@ -1,34 +1,34 @@
 /* Reserve empty columns so cloud and local cards have the same width. */
 .models-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .models-page {
   display: grid;
   width: min(1480px, 100%);
-  gap: 18px;
+  gap: var(--space-16);
   margin: 0 auto;
 }
 
 .models-source-section {
   display: grid;
   min-width: 0;
-  gap: 16px;
-  margin-top: 8px;
+  gap: var(--space-16);
+  margin-top: var(--space-8);
 }
 
 .models-source-heading-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  gap: var(--space-8) var(--space-16);
 }
 
 .models-source-heading h2 {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   margin: 0;
   color: var(--text);
   font-size: var(--font-size-title-sm);
@@ -41,7 +41,7 @@
 }
 
 .models-source-heading p {
-  margin: 6px 0 0;
+  margin: var(--space-6) 0 0;
   color: var(--text-soft);
   font-size: var(--font-size-small);
   line-height: var(--line-height-read);
@@ -50,7 +50,7 @@
 .models-source-heading .models-source-counts {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: var(--space-4) var(--space-12);
   margin: 0;
   color: var(--text-soft);
   font-size: var(--font-size-caption);
@@ -62,7 +62,7 @@
 }
 
 .models-source-empty {
-  padding: 24px;
+  padding: var(--space-24);
   border: 1px dashed var(--border);
   border-radius: var(--radius-xl);
   color: var(--text-soft);
@@ -103,7 +103,7 @@
   max-width: 420px;
   min-height: 365px;
   flex-direction: column;
-  padding: 19px;
+  padding: var(--space-20);
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
@@ -395,13 +395,13 @@
   align-items: flex-start;
   justify-content: space-between;
   min-width: 0;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .item-card {
   appearance: none;
   min-width: 0;
-  padding: 14px;
+  padding: var(--space-12);
   border: 0;
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -436,7 +436,7 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 .models-grid .item-heading {
@@ -533,8 +533,8 @@
   align-items: center;
   min-height: 25px;
   flex: 0 0 auto;
-  gap: 4px;
-  padding: 4px 8px;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-8);
   border: 1px solid var(--model-badge-border);
   border-radius: var(--radius-full);
   background: var(--model-badge-bg);
@@ -559,7 +559,7 @@
 .model-heading-copy {
   display: grid;
   min-width: 0;
-  gap: 5px;
+  gap: var(--space-4);
 }
 
 .models-grid .model-heading-copy h3 {
@@ -586,9 +586,9 @@
   min-height: 30px;
   align-items: center;
   flex-wrap: wrap;
-  gap: 7px;
-  margin-top: 15px;
-  padding-top: 12px;
+  gap: var(--space-8);
+  margin-top: var(--space-16);
+  padding-top: var(--space-12);
   border-top: 1px solid var(--model-panel-border);
   color: var(--model-card-muted);
   font-size: var(--font-size-caption);
@@ -598,8 +598,8 @@
   display: inline-flex;
   min-height: 22px;
   align-items: center;
-  gap: 5px;
-  padding: 3px 7px;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-8);
   border: 1px solid var(--model-panel-border);
   border-radius: var(--radius-full);
   background: var(--model-panel-bg);
@@ -607,8 +607,8 @@
 
 /* Availability belongs to the displayed target in this source section. */
 .model-source-chip {
-  padding-right: 3px;
-  padding-left: 6px;
+  padding-right: var(--space-4);
+  padding-left: var(--space-6);
   font-weight: 600;
   letter-spacing: 0.02em;
 }
@@ -616,9 +616,9 @@
 .model-source-chip-state {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 6px 0 5px;
-  margin-left: 2px;
+  gap: var(--space-4);
+  padding: 0 var(--space-6) 0 var(--space-4);
+  margin-left: var(--space-2);
   border-left: 1px solid color-mix(in srgb, currentColor 22%, transparent);
 }
 
@@ -641,14 +641,14 @@
 
 .model-showcase-variants {
   display: grid;
-  gap: 10px;
-  margin-top: 12px;
+  gap: var(--space-10);
+  margin-top: var(--space-12);
 }
 
 .model-showcase-variant {
   display: grid;
-  gap: 11px;
-  padding: 12px;
+  gap: var(--space-12);
+  padding: var(--space-12);
   overflow: hidden;
   border: 1px solid var(--model-panel-border);
   border-radius: var(--radius-lg);
@@ -666,7 +666,7 @@
   min-width: 0;
   align-items: center;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 6px 10px;
+  gap: var(--space-6) var(--space-10);
 }
 
 .model-showcase-variant-header > label {
@@ -685,7 +685,7 @@
   width: 100%;
   min-height: 34px;
   appearance: none;
-  padding: 6px 31px 6px 9px;
+  padding: var(--space-6) var(--space-32) var(--space-6) var(--space-8);
   overflow: hidden;
   border: 1px solid var(--model-panel-border);
   border-radius: var(--radius-md);
@@ -725,7 +725,7 @@
   display: flex;
   align-items: center;
   flex: 0 0 auto;
-  gap: 5px;
+  gap: var(--space-4);
 }
 
 .model-variant-flags:empty {
@@ -737,8 +737,8 @@
   min-height: 22px;
   align-items: center;
   flex: 0 0 auto;
-  gap: 4px;
-  padding: 3px 7px;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-8);
   border-radius: var(--radius-full);
   font-size: var(--font-size-caption);
 }
@@ -761,13 +761,13 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0;
-  padding: 9px 0;
+  padding: var(--space-8) 0;
   border-block: 1px solid var(--model-panel-border);
 }
 
 .model-showcase-metrics > div {
   min-width: 0;
-  padding: 0 9px;
+  padding: 0 var(--space-8);
 }
 
 .model-showcase-metrics > div:first-child {
@@ -794,7 +794,7 @@
 }
 
 .model-showcase-metrics dd {
-  margin-top: 3px;
+  margin-top: var(--space-4);
   color: var(--model-card-text);
   font-size: var(--font-size-ui);
   font-weight: 680;
@@ -811,14 +811,14 @@
   min-width: 0;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 .model-showcase-thinking-label {
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
-  gap: 5px;
+  gap: var(--space-4);
   color: var(--model-card-muted);
   font-size: var(--font-size-caption);
   font-weight: 650;
@@ -834,7 +834,7 @@
   align-items: center;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: var(--space-4);
 }
 
 .model-showcase-thinking-levels > span,
@@ -844,7 +844,7 @@
 }
 
 .model-showcase-thinking-levels > span {
-  padding: 3px 6px;
+  padding: var(--space-4) var(--space-6);
   border: 1px solid var(--model-panel-border);
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--model-panel-bg) 78%, transparent);
@@ -858,7 +858,7 @@
 }
 
 .model-showcase-empty {
-  padding: 20px 12px;
+  padding: var(--space-20) var(--space-12);
   border: 1px dashed var(--model-panel-border);
   border-radius: var(--radius-lg);
   color: var(--model-card-muted);
@@ -874,7 +874,7 @@
 .description {
   display: -webkit-box;
   min-height: 44px;
-  margin-top: 12px;
+  margin-top: var(--space-12);
   overflow: hidden;
   color: var(--text-soft);
   font-size: var(--font-size-ui);
@@ -890,7 +890,7 @@
   justify-self: start;
   min-width: 96px;
   min-height: 34px;
-  padding: 7px 12px;
+  padding: var(--space-8) var(--space-12);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--accent-soft);
@@ -927,12 +927,12 @@
 @container dashboard-main (max-width: 760px) {
   .connection-row {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 9px 12px;
+    gap: var(--space-8) var(--space-12);
   }
 
   .connection-row-meta {
     grid-column: 1;
-    padding-left: 40px;
+    padding-left: var(--space-40);
   }
 
   .connection-state {
@@ -949,15 +949,15 @@
 .pill-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 12px;
+  gap: var(--space-6);
+  margin-top: var(--space-12);
 }
 
 .model-select-panel {
   display: grid;
-  gap: 7px;
-  margin-top: 17px;
-  padding: 13px 0 0;
+  gap: var(--space-8);
+  margin-top: var(--space-16);
+  padding: var(--space-12) 0 0;
   border-top: 1px solid var(--model-panel-border);
 }
 
@@ -970,13 +970,13 @@
 .model-select-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .model-select {
   min-width: 0;
   height: 38px;
-  padding: 0 11px;
+  padding: 0 var(--space-12);
   border: 1px solid var(--model-panel-border);
   border-radius: var(--radius-md);
   background: var(--model-input-bg);
@@ -1009,8 +1009,8 @@
   justify-content: center;
   min-width: 112px;
   height: 38px;
-  gap: 6px;
-  padding: 0 12px;
+  gap: var(--space-6);
+  padding: 0 var(--space-12);
   border: 1px solid var(--model-ring);
   border-radius: var(--radius-md);
   background: var(--model-soft);
@@ -1052,7 +1052,7 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  gap: 6px;
+  gap: var(--space-6);
   overflow: hidden;
   color: var(--warning);
   font-size: var(--font-size-caption);
@@ -1071,7 +1071,7 @@
 }
 
 .model-capabilities-details {
-  margin-top: 12px;
+  margin-top: var(--space-12);
   color: var(--model-card-soft-text);
 }
 
@@ -1093,14 +1093,14 @@
 }
 
 .model-capabilities-details .compact-metrics {
-  margin-top: 9px;
+  margin-top: var(--space-8);
 }
 
 .compact-metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0;
-  margin: 15px 0 0;
+  margin: var(--space-16) 0 0;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -1109,7 +1109,7 @@
 
 .compact-metrics div {
   min-width: 0;
-  padding: 11px 12px;
+  padding: var(--space-12) var(--space-12);
 }
 
 .compact-metrics div + div {
@@ -1128,7 +1128,7 @@
 }
 
 .compact-metrics dd {
-  margin-top: 5px;
+  margin-top: var(--space-4);
   color: var(--text);
   font-size: var(--font-size-body);
   font-weight: 680;
@@ -1171,9 +1171,9 @@
 
 .model-thinking-panel {
   display: grid;
-  gap: 8px;
-  margin-top: 15px;
-  padding: 12px 0 0;
+  gap: var(--space-8);
+  margin-top: var(--space-16);
+  padding: var(--space-12) 0 0;
   border-top: 1px solid var(--model-panel-border);
 }
 
@@ -1181,7 +1181,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-10);
   color: var(--model-card-muted);
   font-size: var(--font-size-caption);
   font-weight: 650;
@@ -1190,7 +1190,7 @@
 .model-thinking-title > span {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-4);
 }
 
 .model-thinking-title svg {
@@ -1208,12 +1208,12 @@
 .thinking-level-control {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(54px, 1fr));
-  gap: 7px;
+  gap: var(--space-8);
 }
 
 .thinking-level-button {
   min-height: 34px;
-  padding: 7px 8px;
+  padding: var(--space-8) var(--space-8);
   border: 1px solid var(--model-panel-border);
   border-radius: var(--radius-md);
   background: var(--model-input-bg);
@@ -1251,7 +1251,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-6);
   color: var(--model-card-muted);
   font-size: var(--font-size-small);
 }
@@ -1263,12 +1263,12 @@
 
 .toolset-stack {
   display: grid;
-  gap: 18px;
+  gap: var(--space-16);
 }
 
 .toolset-section {
   display: grid;
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 /* Keep each brand's dark surface subdued, with neutral text and brighter

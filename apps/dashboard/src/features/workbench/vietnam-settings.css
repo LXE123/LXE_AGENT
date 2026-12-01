@@ -2,13 +2,13 @@
 
 .vietnam-settings-view {
   max-width: 840px;
-  gap: 16px;
+  gap: var(--space-16);
   font-size: var(--font-size-body-sm);
   container-type: inline-size;
 }
 
-.vietnam-settings-view .workbench-tool-header { gap: 8px; padding: 0 0 6px; }
-.vietnam-settings-view .workbench-back { margin-bottom: 6px; font-size: var(--font-size-small); }
+.vietnam-settings-view .workbench-tool-header { gap: var(--space-8); padding: 0 0 var(--space-6); }
+.vietnam-settings-view .workbench-back { margin-bottom: var(--space-6); font-size: var(--font-size-small); }
 .vietnam-settings-view .workbench-tool-header h2 { font-size: var(--font-size-title); line-height: var(--line-height-tight); }
 .vietnam-settings-view h3 { margin: 0; color: var(--text); font-size: var(--font-size-body-sm); font-weight: 600; }
 .vietnam-settings-view p { margin: 0; color: var(--text-soft); font-size: var(--font-size-ui); line-height: var(--line-height-read); }
@@ -25,51 +25,51 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  padding: 18px 20px;
+  padding: var(--space-16) var(--space-20);
 }
-.vietnam-template-card { display: grid; gap: 10px; }
-.vietnam-template-card .asset-slot-header { gap: 12px; flex-wrap: wrap; }
-.vietnam-template-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.vietnam-template-card { display: grid; gap: var(--space-10); }
+.vietnam-template-card .asset-slot-header { gap: var(--space-12); flex-wrap: wrap; }
+.vietnam-template-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); }
 .vietnam-template-card .asset-slot-header button {
   flex-shrink: 0;
   min-height: 32px;
-  padding: 5px 10px;
+  padding: var(--space-4) var(--space-10);
   border-radius: var(--radius-md);
   font-size: var(--font-size-small);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
 }
 .vietnam-file-status {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 8px;
+  gap: var(--space-6) var(--space-8);
   color: var(--text);
   font-size: var(--font-size-small);
   line-height: var(--line-height-ui);
 }
 .vietnam-file-status svg { color: var(--text-soft); flex-shrink: 0; }
-.vietnam-file-updated { margin-left: 4px; color: var(--text-soft); }
+.vietnam-file-updated { margin-left: var(--space-4); color: var(--text-soft); }
 
 .vietnam-parameters-card { padding-top: 0; padding-bottom: 0; }
 .vietnam-setting-row {
   display: grid;
   grid-template-columns: minmax(180px, 1fr) minmax(0, 1.65fr);
   align-items: center;
-  gap: 24px;
-  padding: 20px 0;
+  gap: var(--space-24);
+  padding: var(--space-20) 0;
 }
 .vietnam-setting-row + .vietnam-setting-row { border-top: 1px solid var(--border); }
-.vietnam-setting-copy { display: grid; gap: 6px; }
-.vietnam-parameter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.vietnam-parameter-grid label { display: grid; gap: 7px; color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-ui); }
-.vietnam-exchange { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: var(--font-size-ui); }
+.vietnam-setting-copy { display: grid; gap: var(--space-6); }
+.vietnam-parameter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-12); }
+.vietnam-parameter-grid label { display: grid; gap: var(--space-8); color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-ui); }
+.vietnam-exchange { display: flex; align-items: center; gap: var(--space-10); flex-wrap: wrap; font-size: var(--font-size-ui); }
 .vietnam-exchange input { width: 128px; }
 .vietnam-save span { color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-read); }
 
 @container (max-width: 620px) {
-  .vietnam-setting-row { grid-template-columns: 1fr; gap: 14px; padding: 16px 0; }
-  .vietnam-settings-card { padding-left: 16px; padding-right: 16px; }
-  .vietnam-file-updated { flex-basis: 100%; margin-left: 24px; }
+  .vietnam-setting-row { grid-template-columns: 1fr; gap: var(--space-12); padding: var(--space-16) 0; }
+  .vietnam-settings-card { padding-left: var(--space-16); padding-right: var(--space-16); }
+  .vietnam-file-updated { flex-basis: 100%; margin-left: var(--space-24); }
 }

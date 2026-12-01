@@ -41,6 +41,23 @@
   --radius-lg: 12px; /* cards, popovers, panels */
   --radius-xl: 16px; /* dialogs, large cards, the app panel */
   --radius-full: 999px; /* pills, and circles on square elements */
+  /* Spacing: padding, margin and gap. A 4px grid with 2px half steps at the
+     small end. Pixels, so layout holds when the text size setting changes;
+     prose spacing in rendered markdown stays in rem to follow its text. Values
+     above 48px are clearances tied to other elements (page bottoms that clear
+     the composer, titlebar offsets) and stay as written, as do 1px hairlines. */
+  --space-2: 2px;
+  --space-4: 4px; /* icon to label, tight stacks */
+  --space-6: 6px;
+  --space-8: 8px; /* gaps between controls, compact padding */
+  --space-10: 10px;
+  --space-12: 12px; /* button and row padding, list gaps */
+  --space-16: 16px; /* card and dialog padding */
+  --space-20: 20px;
+  --space-24: 24px; /* section gaps */
+  --space-32: 32px; /* page padding */
+  --space-40: 40px;
+  --space-48: 48px;
   /* Motion. Transitions and one-shot animations take one of three durations
      and either a CSS keyword easing or --ease-out. Loops (spinners, skeleton
      sweeps) keep their own period, and reduced-motion rules still turn motion off. */

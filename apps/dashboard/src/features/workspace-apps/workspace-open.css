@@ -1,7 +1,7 @@
 .workspace-open-control { flex:0 0 auto; position:relative; -webkit-app-region:no-drag }
 .workspace-open-split { display:flex; height:28px; border:1px solid var(--border); border-radius:var(--radius-md); overflow:hidden }
-.workspace-open-split button { display:flex; align-items:center; justify-content:center; padding:0 7px; border:0; background:transparent; color:var(--text-soft); cursor:pointer }
-.workspace-open-split button+button { border-left:1px solid var(--border); padding:0 4px }
+.workspace-open-split button { display:flex; align-items:center; justify-content:center; padding:0 var(--space-8); border:0; background:transparent; color:var(--text-soft); cursor:pointer }
+.workspace-open-split button+button { border-left:1px solid var(--border); padding:0 var(--space-4) }
 .workspace-open-split button:hover { background:var(--fill); color:var(--text) }
 .workspace-open-split button:disabled,.workspace-open-menu button:disabled { opacity:.5; cursor:default }
 .workspace-open-control img,.workspace-open-menu img { width:16px; height:16px; object-fit:contain; flex-shrink:0 }
@@ -12,7 +12,7 @@
   max-width:min(320px,calc(100vw - 16px));
   max-height:min(420px,calc(100vh - 16px));
   overflow:auto;
-  padding:5px;
+  padding:var(--space-4);
   background:var(--surface-popover);
   color:var(--text);
   border:1px solid var(--border);
@@ -20,11 +20,11 @@
   box-shadow:var(--shadow-md);
   -webkit-app-region:no-drag;
 }
-.workspace-open-menu button { display:flex; align-items:center; gap:9px; width:100%; border:0; border-radius:var(--radius-sm); padding:8px; background:transparent; color:inherit; font:inherit; font-size:var(--font-size-ui); text-align:left; cursor:pointer }
+.workspace-open-menu button { display:flex; align-items:center; gap:var(--space-8); width:100%; border:0; border-radius:var(--radius-sm); padding:var(--space-8); background:transparent; color:inherit; font:inherit; font-size:var(--font-size-ui); text-align:left; cursor:pointer }
 .workspace-open-menu button:not(:disabled):hover,.workspace-open-menu button:focus-visible { background:var(--fill) }
 .workspace-open-menu button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px }
 .workspace-open-menu button>span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 .workspace-open-menu svg { flex-shrink:0 }
-.workspace-open-failure { padding:6px; border-top:1px solid var(--border); color:var(--danger) }
+.workspace-open-failure { padding:var(--space-6); border-top:1px solid var(--border); color:var(--danger) }
 .workspace-open-failure pre { max-width:290px; max-height:180px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-size:var(--font-size-small) }
 .conversation-workspace.is-readonly { display:flex; align-items:center }

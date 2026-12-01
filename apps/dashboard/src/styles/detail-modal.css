@@ -3,7 +3,7 @@
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 20px;
+  padding: var(--space-20);
   background: var(--scrim);
   z-index: 30;
 }
@@ -22,8 +22,8 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
-  padding: 16px;
+  gap: var(--space-12);
+  padding: var(--space-16);
   border-bottom: 1px solid var(--border);
 }
 
@@ -37,7 +37,7 @@
 }
 
 .modal-kicker {
-  margin-bottom: 4px;
+  margin-bottom: var(--space-4);
   color: var(--text-soft);
   font-size: var(--font-size-small);
   font-weight: 600;
@@ -52,7 +52,7 @@
 
 .modal-subtitle p {
   max-width: 100%;
-  margin: 6px 0 0;
+  margin: var(--space-6) 0 0;
   overflow: hidden;
   color: var(--text-soft);
   font-size: var(--font-size-ui);
@@ -68,7 +68,7 @@
   z-index: 20;
   max-width: min(520px, 100%);
   max-height: 200px;
-  padding: 8px 11px;
+  padding: var(--space-8) var(--space-12);
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -124,9 +124,9 @@
 .modal-content {
   display: grid;
   max-height: 620px;
-  gap: 14px;
+  gap: var(--space-12);
   overflow: auto;
-  padding: 16px;
+  padding: var(--space-16);
   color: var(--text-soft);
   line-height: var(--line-height-read);
 }
@@ -139,7 +139,7 @@
 }
 
 .schema-title {
-  padding: 9px 12px;
+  padding: var(--space-8) var(--space-12);
   border-bottom: 1px solid var(--border);
   background: var(--bg);
   color: var(--text-soft);
@@ -149,12 +149,12 @@
 
 .param-list {
   display: grid;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: var(--space-8);
+  padding: var(--space-10) var(--space-12);
 }
 
 .param-row {
-  padding: 9px 10px;
+  padding: var(--space-8) var(--space-10);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -164,7 +164,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .param-heading > .mono {
@@ -174,7 +174,7 @@
 }
 
 .param-badge {
-  padding: 2px 7px;
+  padding: var(--space-2) var(--space-8);
   border-radius: var(--radius-full);
   background: var(--fill);
   color: var(--text-soft);
@@ -194,7 +194,7 @@
 }
 
 .param-row p {
-  margin: 6px 0 0;
+  margin: var(--space-6) 0 0;
   color: var(--text-soft);
   font-size: var(--font-size-small);
   line-height: var(--line-height-ui);
@@ -202,37 +202,37 @@
 
 .param-empty {
   margin: 0;
-  padding: 12px;
+  padding: var(--space-12);
 }
 
 .skill-content-title {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .skill-content-title > div:first-child {
   display: grid;
   min-width: 0;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 .skill-content-actions {
   display: flex;
   align-items: center;
   flex: 0 0 auto;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .skill-content-mode-row {
   display: inline-flex;
-  gap: 4px;
+  gap: var(--space-4);
 }
 
 .skill-mode-button {
   min-height: 28px;
-  padding: 4px 10px;
+  padding: var(--space-4) var(--space-10);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -263,7 +263,7 @@ pre {
   max-height: 360px;
   margin: 0;
   overflow: auto;
-  padding: 12px;
+  padding: var(--space-12);
   color: var(--text);
   font-size: var(--font-size-small);
   line-height: var(--line-height-ui);
@@ -273,14 +273,14 @@ pre {
 
 .detail-list {
   display: grid;
-  gap: 8px;
+  gap: var(--space-8);
   margin: 0;
 }
 
 .detail-list div {
   display: grid;
   grid-template-columns: 120px minmax(0, 1fr);
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .detail-list dt,
@@ -299,16 +299,16 @@ pre {
 
 .reference-list {
   display: grid;
-  gap: 8px;
+  gap: var(--space-8);
   margin: 0;
-  padding: 12px;
+  padding: var(--space-12);
 }
 
 .reference-button {
   display: grid;
   width: 100%;
-  gap: 4px;
-  padding: 9px 10px;
+  gap: var(--space-4);
+  padding: var(--space-8) var(--space-10);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -340,7 +340,7 @@ pre {
 
 .skill-file-select {
   max-width: 280px;
-  padding: 4px 8px;
+  padding: var(--space-4) var(--space-8);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -351,7 +351,7 @@ pre {
 
 .skill-file-subtitle {
   margin: 0;
-  padding: 8px 12px 0;
+  padding: var(--space-8) var(--space-12) 0;
   color: var(--text-soft);
   font-size: var(--font-size-small);
 }
@@ -368,11 +368,11 @@ pre {
 .skill-markdown {
   max-height: min(520px, 58vh);
   overflow: auto;
-  padding: 12px;
+  padding: var(--space-12);
 }
 
 .mermaid-block {
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-12);
   min-width: 0;
   padding: 1rem;
   overflow-x: auto;
@@ -392,8 +392,8 @@ pre {
 }
 
 .mermaid-block-status {
-  margin: 0 0 12px;
-  padding: 12px;
+  margin: 0 0 var(--space-12);
+  padding: var(--space-12);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg);
@@ -416,7 +416,7 @@ pre {
 }
 
 .skill-content-status {
-  padding: 14px 12px;
+  padding: var(--space-12) var(--space-12);
   color: var(--text-soft);
   font-size: var(--font-size-ui);
   font-weight: 500;
@@ -432,7 +432,7 @@ pre {
   }
 
   .desktop-onboarding {
-    padding: 52px 20px 24px;
+    padding: 52px var(--space-20) var(--space-24);
   }
 
   .desktop-onboarding-card,
@@ -457,7 +457,7 @@ pre {
     width: min(var(--app-sidebar-width), calc(100vw - var(--app-navigation-width) - 16px));
     height: calc(100vh - 64px);
     margin-top: 0;
-    padding-top: 12px;
+    padding-top: var(--space-12);
     border: 1px solid var(--sidebar-border);
     border-radius: var(--radius-xl);
     box-shadow: var(--shadow-lg);
@@ -477,7 +477,7 @@ pre {
 
   .main-header {
     min-height: 64px;
-    padding: 16px 20px;
+    padding: var(--space-16) var(--space-20);
   }
 
   .sessions-page {
@@ -492,7 +492,7 @@ pre {
 
 @media (max-width: 620px) {
   .desktop-onboarding {
-    padding-inline: 12px;
+    padding-inline: var(--space-12);
   }
 
   .desktop-log-directory {
@@ -511,15 +511,15 @@ pre {
   }
 
   .app-sidebar {
-    padding: 12px;
+    padding: var(--space-12);
   }
 
   .content-panel {
-    padding: 12px 12px 88px;
+    padding: var(--space-12) var(--space-12) 88px;
   }
 
   .main-header {
-    padding: 14px 12px;
+    padding: var(--space-12) var(--space-12);
   }
 
   .content-panel {
@@ -559,12 +559,12 @@ pre {
 
   .catalog-grid {
     grid-template-columns: 1fr;
-    padding: 10px;
+    padding: var(--space-10);
   }
 
   .detail-list div {
     grid-template-columns: 1fr;
-    gap: 2px;
+    gap: var(--space-2);
   }
 
 }

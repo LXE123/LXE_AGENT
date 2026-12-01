@@ -1,12 +1,12 @@
 .connections-page {
   display: grid;
   width: 100%;
-  gap: 24px;
+  gap: var(--space-24);
 }
 
 .connection-section {
   display: grid;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .connection-section-heading {
@@ -14,7 +14,7 @@
   align-items: flex-end;
   justify-content: space-between;
   min-width: 0;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .connection-section-heading h3 {
@@ -24,7 +24,7 @@
 }
 
 .connection-section-heading p {
-  margin-top: 3px;
+  margin-top: var(--space-4);
   color: var(--text-soft);
   font-size: var(--font-size-small);
 }
@@ -42,8 +42,8 @@
   min-width: 0;
   grid-template-columns: minmax(220px, 1fr) auto auto;
   align-items: center;
-  gap: 16px;
-  padding: 12px 14px;
+  gap: var(--space-16);
+  padding: var(--space-12) var(--space-12);
   border-bottom: 1px solid var(--border);
 }
 
@@ -55,7 +55,7 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 .connection-row-icon {
@@ -72,7 +72,7 @@
 .connection-row-copy {
   display: grid;
   min-width: 0;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 .connection-row-copy strong,
@@ -96,12 +96,12 @@
 .connection-row-meta {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   white-space: nowrap;
 }
 
 .connection-row-meta span + span::before {
-  margin-right: 10px;
+  margin-right: var(--space-10);
   color: var(--border-strong);
   content: "·";
 }
@@ -109,7 +109,7 @@
 .connection-state {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
   color: var(--text-soft);
   font-size: var(--font-size-caption);
   white-space: nowrap;

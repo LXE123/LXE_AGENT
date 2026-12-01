@@ -2,13 +2,13 @@
 
 .tool-call-args {
   display: grid;
-  gap: 6px;
-  margin-bottom: 6px;
+  gap: var(--space-6);
+  margin-bottom: var(--space-6);
 }
 
 .tool-call-path {
   overflow: hidden;
-  padding: 2px 2px 0;
+  padding: var(--space-2) var(--space-2) 0;
   color: var(--text-soft);
   font-family: var(--font-mono);
   font-size: var(--font-size-caption);
@@ -18,11 +18,11 @@
 
 .tool-call-rest {
   display: grid;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 .tool-call-rest-label {
-  padding-left: 2px;
+  padding-left: var(--space-2);
   color: var(--text-muted);
   font-size: var(--font-size-caption);
   font-weight: 600;
@@ -31,15 +31,15 @@
 .tool-call-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  padding-left: 2px;
+  gap: var(--space-4);
+  padding-left: var(--space-2);
 }
 
 .tool-call-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-8);
   border: 1px solid var(--border);
   border-radius: var(--radius-full);
   background: transparent;
@@ -57,8 +57,8 @@
 
 .tool-call-long-values {
   display: grid;
-  gap: 6px;
-  padding: 0 2px;
+  gap: var(--space-6);
+  padding: 0 var(--space-2);
 }
 
 .tool-call-long-value {
@@ -66,11 +66,11 @@
   min-width: 0;
   grid-template-columns: max-content minmax(0, 1fr);
   align-items: start;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .tool-call-long-value > .tool-call-rest-label {
-  padding: 2px 0 0;
+  padding: var(--space-2) 0 0;
 }
 
 .tool-call-long-value > .message-json {

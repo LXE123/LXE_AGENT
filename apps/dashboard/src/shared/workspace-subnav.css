@@ -2,7 +2,7 @@
 .workspace-subnav {
   display: flex;
   align-items: stretch;
-  gap: 24px;
+  gap: var(--space-24);
   width: 100%;
   min-width: 0;
   overflow-x: auto;
@@ -12,10 +12,10 @@
 .workspace-subnav-item {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
   flex: 0 0 auto;
   min-height: 40px;
-  padding: 8px 6px 12px;
+  padding: var(--space-8) var(--space-6) var(--space-12);
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;
@@ -41,9 +41,9 @@
 }
 
 @media (max-width: 800px) {
-  .workspace-subnav { gap: 18px; }
+  .workspace-subnav { gap: var(--space-16); }
 }
 @media (max-width: 480px) {
-  .workspace-subnav { gap: 12px; }
+  .workspace-subnav { gap: var(--space-12); }
   .workspace-subnav-item { font-size: var(--font-size-ui); }
 }

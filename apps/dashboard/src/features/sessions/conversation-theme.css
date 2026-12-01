@@ -76,13 +76,13 @@
 
 /* Session and workspace deletion share this CDS confirmation style.
    Rename and permission dialogs retain their own styles. */
-.session-delete-backdrop.session-delete-confirm-backdrop { padding: 16px; }
+.session-delete-backdrop.session-delete-confirm-backdrop { padding: var(--space-16); }
 .session-delete-dialog.session-delete-confirm-dialog {
   width: min(440px, 100%);
   max-height: calc(100dvh - 32px);
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 24px;
+  padding: var(--space-24);
   border-color: var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface-popover);
@@ -96,7 +96,7 @@
   line-height: var(--line-height-ui);
 }
 .session-delete-dialog.session-delete-confirm-dialog > p {
-  margin: 8px 0 0;
+  margin: var(--space-8) 0 0;
   color: var(--text);
   font-size: var(--font-size-body-sm);
   line-height: var(--line-height-read);
@@ -107,8 +107,8 @@
   font-size: var(--font-size-ui);
 }
 .session-delete-dialog.session-delete-confirm-dialog > .session-delete-error {
-  margin-top: 16px;
-  padding: 8px 12px;
+  margin-top: var(--space-16);
+  padding: var(--space-8) var(--space-12);
   border: 1px solid var(--danger-border);
   border-radius: var(--radius-md);
   background: var(--danger-soft);
@@ -117,15 +117,15 @@
 }
 .session-delete-dialog.session-delete-confirm-dialog > footer {
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 24px;
+  gap: var(--space-8);
+  margin-top: var(--space-24);
 }
 .session-delete-dialog.session-delete-confirm-dialog > footer > button {
   justify-content: center;
   min-width: 64px;
   min-height: 32px;
   max-width: 100%;
-  padding: 5px 12px;
+  padding: var(--space-4) var(--space-12);
   border-color: var(--border);
   border-radius: var(--radius-md);
   background: transparent;
@@ -159,7 +159,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: safe center;
-  padding: 32px 24px;
+  padding: var(--space-32) var(--space-24);
   overflow: auto;
   color: var(--text-soft);
   font-size: var(--font-size-body-sm);
@@ -197,8 +197,8 @@
 }
 .user-message-toggle {
   display: block;
-  margin-top: 6px;
-  padding: 3px 0;
+  margin-top: var(--space-6);
+  padding: var(--space-4) 0;
   border: 0;
   border-radius: var(--radius-xs);
   background: transparent;
@@ -282,9 +282,9 @@
   position-area: bottom span-left;
   justify-self: end;
   position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
-  margin: 4px 0;
+  margin: var(--space-4) 0;
   width: max-content;
-  padding: 3px;
+  padding: var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface-popover);
@@ -296,7 +296,7 @@
   position-area: top span-right;
   justify-self: start;
 }
-.conversation-fork-menu [role="menuitem"] { min-height: 30px; gap: 8px; padding-inline: 9px; border-radius: var(--radius-md); }
+.conversation-fork-menu [role="menuitem"] { min-height: 30px; gap: var(--space-8); padding-inline: var(--space-8); border-radius: var(--radius-md); }
 .conversation-header .message-meta-action,
 .answer-footer .message-meta.role-assistant { color: var(--text-muted); }
 .conversation-header .message-meta-action { flex: none; width: 28px; height: 28px; }
@@ -304,7 +304,7 @@
 :is(.conversation-header, .answer-footer) .message-meta-action:has(+ :popover-open) { background: var(--fill-selected); color: var(--text); }
 :is(.conversation-header, .answer-footer) .message-meta-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 :is(.conversation-header, .answer-footer) .message-meta-action:disabled { background: transparent; color: var(--text-disabled); cursor: default; }
-.answer-footer .message-meta.role-assistant { gap: 2px; min-height: 24px; }
+.answer-footer .message-meta.role-assistant { gap: var(--space-2); min-height: 24px; }
 .answer-footer .message-meta.role-assistant .message-meta-action { width: 24px; height: 24px; border-radius: var(--radius-md); }
 .answer-footer .message-meta.role-assistant .message-meta-copy svg { width: 14px; height: 14px; }
-.answer-footer .message-meta time { margin-inline-start: 5px; }
+.answer-footer .message-meta time { margin-inline-start: var(--space-4); }

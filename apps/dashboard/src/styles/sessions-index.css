@@ -1,10 +1,10 @@
 .dashboard-query-notice {
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-12);
   border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
   border-radius: var(--radius-lg);
   background: var(--accent-soft);
   color: var(--accent);
-  padding: 9px 12px;
+  padding: var(--space-8) var(--space-12);
   font-size: var(--font-size-ui);
 }
 
@@ -17,7 +17,7 @@
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--bg) 92%, transparent);
   color: var(--text-soft);
-  padding: 4px 9px;
+  padding: var(--space-4) var(--space-8);
   font-size: var(--font-size-caption);
   box-shadow: var(--shadow-md);
 }
@@ -31,8 +31,8 @@
   display: grid;
   width: min(760px, 100%);
   justify-items: center;
-  gap: 14px;
-  padding: 18px 24px;
+  gap: var(--space-12);
+  padding: var(--space-16) var(--space-24);
   color: var(--text);
   text-align: center;
 }
@@ -52,7 +52,7 @@
 
 .dashboard-home-copy {
   display: grid;
-  gap: 10px;
+  gap: var(--space-10);
   justify-items: center;
 }
 
@@ -76,7 +76,7 @@
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .session-new-button {
@@ -84,8 +84,8 @@
   align-items: center;
   justify-content: center;
   min-height: 36px;
-  gap: 7px;
-  padding: 7px 10px;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-10);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--accent-soft);
@@ -110,9 +110,9 @@
   display: grid;
   min-height: 0;
   align-content: start;
-  gap: 4px;
+  gap: var(--space-4);
   overflow: auto;
-  padding: 2px 2px 2px 0;
+  padding: var(--space-2) var(--space-2) var(--space-2) 0;
 }
 
 .session-index-item {
@@ -137,8 +137,8 @@
   min-width: 0;
   grid-template-columns: 5px minmax(0, 1fr);
   align-items: center;
-  gap: 9px;
-  padding: 9px 4px 9px 10px;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-4) var(--space-8) var(--space-10);
   border: 0;
   background: transparent;
   color: inherit;
@@ -212,7 +212,7 @@
 .session-index-item .session-meta-line {
   overflow: hidden;
   flex-wrap: nowrap;
-  gap: 5px;
+  gap: var(--space-4);
   font-size: var(--font-size-caption);
   font-weight: 400;
   line-height: var(--line-height-tight);
@@ -222,7 +222,7 @@
 
 .session-index-panel .empty-state {
   min-height: 104px;
-  padding: 12px;
+  padding: var(--space-12);
   text-align: center;
 }
 
@@ -236,7 +236,7 @@
 
 .sessions-page .session-index-panel {
   width: 100%;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .sessions-page .search-box {
@@ -247,7 +247,7 @@
   flex: 1;
   gap: 0;
   overflow: auto;
-  padding: 4px 12px;
+  padding: var(--space-4) var(--space-12);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
@@ -257,9 +257,9 @@
 .sessions-page .session-index-item {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 18px;
+  gap: var(--space-16);
   min-height: 54px;
-  padding: 13px 10px;
+  padding: var(--space-12) var(--space-10);
   border-bottom: 1px solid var(--fill);
   border-radius: 0;
 }
@@ -284,7 +284,7 @@
 }
 
 .session-load-more-error {
-  padding: 8px 10px;
+  padding: var(--space-8) var(--space-10);
   color: var(--danger);
   font-size: var(--font-size-caption);
   font-weight: 500;
@@ -297,9 +297,9 @@
   width: 100%;
   min-width: 0;
   flex: 0 0 auto;
-  gap: 10px;
+  gap: var(--space-10);
   margin-top: auto;
-  padding: 9px 10px;
+  padding: var(--space-8) var(--space-10);
   border: 1px solid var(--sidebar-border, var(--border));
   border-radius: var(--radius-lg);
   background: var(--sidebar-hover, var(--surface));
@@ -358,7 +358,7 @@
 .sessions-panel {
   display: grid;
   min-width: 0;
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 .sessions-load-more-indicator {
@@ -386,7 +386,7 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
-  padding: 6px 12px;
+  padding: var(--space-6) var(--space-12);
   box-shadow: var(--shadow-sm);
 }
 
@@ -397,7 +397,7 @@
 
 .session-table th,
 .session-table td {
-  padding: 12px 14px;
+  padding: var(--space-12) var(--space-12);
   text-align: left;
   vertical-align: top;
 }
@@ -413,7 +413,7 @@
 }
 
 .sessions-panel .session-table tbody td {
-  padding: 13px 8px;
+  padding: var(--space-12) var(--space-8);
   background: transparent;
   border-bottom: 1px solid var(--fill);
   border-radius: 0;
@@ -470,13 +470,13 @@
   align-items: center;
   justify-content: space-between;
   min-width: 0;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .session-row-copy {
   display: grid;
   min-width: 0;
-  gap: 4px;
+  gap: var(--space-4);
 }
 
 .session-row-copy .primary-cell {
@@ -488,7 +488,7 @@
   align-items: center;
   min-width: 0;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-6);
   color: var(--text-soft);
   font-size: var(--font-size-small);
   font-weight: 500;
@@ -503,7 +503,7 @@
   align-items: center;
   justify-content: space-between;
   min-width: 140px;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .row-action-cell svg {
@@ -522,5 +522,5 @@
 .grid-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 12px;
+  gap: var(--space-12);
 }

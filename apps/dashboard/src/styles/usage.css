@@ -2,13 +2,13 @@
 .usage-page {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--space-20);
 }
 
 .usage-range {
   display: inline-flex;
-  gap: 2px;
-  padding: 3px;
+  gap: var(--space-2);
+  padding: var(--space-4);
   background: var(--fill);
   border-radius: var(--radius-lg);
   width: fit-content;
@@ -19,7 +19,7 @@
   background: transparent;
   color: var(--text-soft);
   border-radius: var(--radius-md);
-  padding: 5px 14px;
+  padding: var(--space-4) var(--space-12);
   font-size: var(--font-size-small);
   cursor: pointer;
   white-space: nowrap;
@@ -55,8 +55,8 @@
 .usage-summary-item {
   display: grid;
   min-width: 0;
-  gap: 4px;
-  padding: 14px 16px 13px;
+  gap: var(--space-4);
+  padding: var(--space-12) var(--space-16) var(--space-12);
   border-right: 1px solid var(--border);
   transition: background var(--duration-fast) ease;
 }
@@ -96,7 +96,7 @@
 .usage-summary-label {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-4);
   overflow: hidden;
   color: var(--text-soft);
   font-size: var(--font-size-caption);
@@ -118,7 +118,7 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
-  padding: 16px 18px 18px;
+  padding: var(--space-16) var(--space-16) var(--space-16);
   box-shadow: var(--shadow-sm);
 }
 
@@ -131,7 +131,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px 16px;
+  gap: var(--space-10) var(--space-16);
 }
 
 .usage-chart-head {
@@ -139,8 +139,8 @@
   align-items: baseline;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px 12px;
-  margin-bottom: 14px;
+  gap: var(--space-8) var(--space-12);
+  margin-bottom: var(--space-12);
 }
 
 .usage-chart-head h3 {
@@ -160,8 +160,8 @@
   min-height: 46px;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 0 18px;
+  gap: var(--space-12);
+  padding: 0 var(--space-16);
   color: var(--text);
   cursor: pointer;
   font-size: var(--font-size-ui);
@@ -193,7 +193,7 @@
 
 .usage-chart-body {
   position: relative;
-  padding-left: 38px;
+  padding-left: var(--space-40);
   background-image: linear-gradient(
     to top,
     var(--border-strong) 0 1px,
@@ -232,7 +232,7 @@
 
 .usage-chart {
   display: flex;
-  gap: 4px;
+  gap: var(--space-4);
 }
 
 .usage-chart-lines,
@@ -313,7 +313,7 @@
 .usage-chart-bars {
   display: flex;
   align-items: flex-end;
-  gap: 2px;
+  gap: var(--space-2);
   justify-content: center;
   height: 180px;
 }
@@ -349,7 +349,7 @@
 .usage-chart-label {
   display: block;
   min-height: 15px;
-  padding-top: 5px;
+  padding-top: var(--space-4);
   overflow: visible;
   color: var(--text-muted);
   font-size: var(--font-size-caption);
@@ -360,7 +360,7 @@
 
 .usage-chart-legend {
   display: flex;
-  gap: 14px;
+  gap: var(--space-12);
   font-size: var(--font-size-small);
   color: var(--text-soft);
 }
@@ -368,7 +368,7 @@
 .usage-chart-legend span {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-4);
 }
 
 .usage-legend-dot {
@@ -388,8 +388,8 @@
   transform: translate(-50%, calc(-100% - 10px));
   display: grid;
   min-width: 132px;
-  gap: 4px;
-  padding: 8px 11px;
+  gap: var(--space-4);
+  padding: var(--space-8) var(--space-12);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -408,12 +408,12 @@
 .usage-chart-tooltip span {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .usage-chart-tooltip b {
   margin-left: auto;
-  padding-left: 14px;
+  padding-left: var(--space-12);
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
@@ -451,8 +451,8 @@
 
 .usage-skel-cell {
   display: grid;
-  gap: 8px;
-  padding: 16px 16px 15px;
+  gap: var(--space-8);
+  padding: var(--space-16) var(--space-16) var(--space-16);
   border-right: 1px solid var(--border);
 }
 
@@ -476,7 +476,7 @@
 
 .usage-skel-chart {
   display: grid;
-  gap: 18px;
+  gap: var(--space-16);
 }
 
 .usage-skel-title {
@@ -489,9 +489,9 @@
 .usage-skel-bars {
   display: flex;
   align-items: flex-end;
-  gap: 8px;
+  gap: var(--space-8);
   height: 180px;
-  padding-left: 38px;
+  padding-left: var(--space-40);
 }
 
 .usage-skel-bar {
@@ -527,24 +527,24 @@
   color: var(--text-soft);
   border-bottom: 1px solid var(--border);
   background: var(--surface);
-  padding: 8px 14px;
+  padding: var(--space-8) var(--space-12);
 }
 
 .usage-section .session-table th:first-child,
 .usage-section .session-table td:first-child {
-  padding-left: 18px;
+  padding-left: var(--space-16);
 }
 
 .usage-section .session-table th:last-child,
 .usage-section .session-table td:last-child {
-  padding-right: 18px;
+  padding-right: var(--space-16);
 }
 
 .usage-section .session-table tbody td {
   background: transparent;
   border-bottom: 1px solid var(--fill);
   border-radius: 0;
-  padding: 10px 14px;
+  padding: var(--space-10) var(--space-12);
   font-variant-numeric: tabular-nums;
 }
 

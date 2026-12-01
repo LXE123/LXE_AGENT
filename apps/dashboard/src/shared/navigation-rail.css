@@ -9,7 +9,7 @@
   width: var(--app-navigation-width);
   height: 100vh;
   min-height: 0;
-  padding: calc(var(--app-titlebar-height) + 6px) 6.6px 12px;
+  padding: calc(var(--app-titlebar-height) + 6px) var(--space-6) var(--space-12);
   background: var(--navigation-bg);
   color: var(--app-chrome-secondary);
 }
@@ -17,12 +17,12 @@
 .navigation-rail-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .navigation-rail-divider {
   width: 24px;
-  margin: 2px auto;
+  margin: var(--space-2) auto;
   border: 0;
   border-top: 1px solid var(--app-chrome-border);
 }
@@ -117,7 +117,7 @@
   position: absolute;
   top: 50%;
   left: calc(100% + 10px);
-  padding: 6px 10px;
+  padding: var(--space-6) var(--space-10);
   border: 1px solid var(--app-chrome-border);
   border-radius: var(--radius-md);
   background: var(--surface-popover);
@@ -140,9 +140,9 @@
 .app-navigation .sidebar-status-card {
   flex-direction: column-reverse;
   width: 40px;
-  gap: 10px;
+  gap: var(--space-10);
   margin-top: auto;
-  padding: 12px 0 0;
+  padding: var(--space-12) 0 0;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -173,9 +173,9 @@
 }
 
 @media (max-height: 430px) {
-  .app-navigation { padding-top: var(--app-titlebar-height); padding-bottom: 6px; }
-  .navigation-rail-list { gap: 2px; }
-  .app-navigation .sidebar-status-card { gap: 4px; padding-top: 4px; }
+  .app-navigation { padding-top: var(--app-titlebar-height); padding-bottom: var(--space-6); }
+  .navigation-rail-list { gap: var(--space-2); }
+  .app-navigation .sidebar-status-card { gap: var(--space-4); padding-top: var(--space-4); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -42,7 +42,7 @@
   width: 100%;
   min-height: 100vh;
   place-items: center;
-  padding: 32px;
+  padding: var(--space-32);
   background:
     radial-gradient(circle at 15% 15%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 32%),
     radial-gradient(circle at 85% 80%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 30%),
@@ -52,7 +52,7 @@
 .desktop-onboarding {
   align-items: start;
   overflow: auto;
-  padding-block: 64px 32px;
+  padding-block: 64px var(--space-32);
 }
 
 .desktop-loading {
@@ -64,7 +64,7 @@
   display: grid;
   min-height: 100vh;
   place-items: center;
-  padding: 20px;
+  padding: var(--space-20);
   background: var(--bg);
   color: var(--text);
 }
@@ -73,8 +73,8 @@
   display: grid;
   width: min(400px, 100%);
   justify-items: start;
-  gap: 12px;
-  padding: 24px;
+  gap: var(--space-12);
+  padding: var(--space-24);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--surface-popover);
@@ -88,8 +88,8 @@
 
 .desktop-fatal-reload {
   justify-self: end;
-  margin-top: 4px;
-  padding: 7px 14px;
+  margin-top: var(--space-4);
+  padding: var(--space-8) var(--space-12);
   border: 0;
   border-radius: var(--radius-md);
   background: var(--accent);
@@ -123,8 +123,8 @@
 .desktop-onboarding-header {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 24px 28px;
+  gap: var(--space-16);
+  padding: var(--space-24) var(--space-24);
   border-bottom: 1px solid var(--border);
 }
 
@@ -144,7 +144,7 @@
 }
 
 .desktop-eyebrow {
-  margin: 0 0 4px;
+  margin: 0 0 var(--space-4);
   color: var(--accent);
   font-size: var(--font-size-caption);
   font-weight: 700;
@@ -164,7 +164,7 @@
 }
 
 .desktop-onboarding-copy {
-  margin: 8px 0 0;
+  margin: var(--space-8) 0 0;
   color: var(--text-soft);
   font-size: var(--font-size-ui);
   line-height: var(--line-height-read);
@@ -172,14 +172,14 @@
 
 .desktop-settings-section {
   display: grid;
-  gap: 20px;
+  gap: var(--space-20);
 }
 
 .desktop-section-heading {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 14px;
+  gap: var(--space-12);
 }
 
 .desktop-section-heading h3 {
@@ -196,14 +196,14 @@
 }
 
 .desktop-section-heading p {
-  margin: 4px 0 0;
+  margin: var(--space-4) 0 0;
   color: var(--text-soft);
   font-size: var(--font-size-small);
   line-height: var(--line-height-ui);
 }
 
 .desktop-appearance-badge {
-  padding: 3px 8px;
+  padding: var(--space-4) var(--space-8);
   border-radius: var(--radius-full);
   background: var(--accent-soft);
   color: var(--accent);
@@ -214,14 +214,14 @@
 .desktop-appearance-options {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 .desktop-appearance-option {
   display: grid;
   min-height: 76px;
   place-content: center;
-  gap: 4px;
+  gap: var(--space-4);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -256,7 +256,7 @@
 
 .desktop-cloud-badge {
   flex: 0 0 auto;
-  padding: 3px 8px;
+  padding: var(--space-4) var(--space-8);
   border-radius: var(--radius-full);
   background: var(--fill);
   color: var(--text-soft);
@@ -267,7 +267,7 @@
 .desktop-cloud-activation {
   display: grid;
   max-width: 520px;
-  gap: 14px;
+  gap: var(--space-12);
 }
 
 .desktop-path-button {
@@ -275,8 +275,8 @@
   min-height: 42px;
   min-width: 0;
   align-items: center;
-  gap: 9px;
-  padding: 0 12px;
+  gap: var(--space-8);
+  padding: 0 var(--space-12);
   overflow: hidden;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
@@ -299,15 +299,15 @@
 }
 
 .desktop-cloud-panel {
-  gap: 14px;
+  gap: var(--space-12);
 }
 
 .desktop-cloud-dependencies {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-12);
   border: 1px solid var(--warning-border);
   border-radius: var(--radius-lg);
   background: var(--warning-soft);
@@ -315,7 +315,7 @@
 
 .desktop-cloud-dependencies > div {
   display: grid;
-  gap: 3px;
+  gap: var(--space-4);
 }
 
 .desktop-cloud-dependencies strong { font-size: var(--font-size-ui); }
@@ -327,8 +327,8 @@
   display: inline-flex;
   min-height: 32px;
   align-items: center;
-  gap: 6px;
-  padding: 0 10px;
+  gap: var(--space-6);
+  padding: 0 var(--space-10);
   border: 1px solid var(--warning);
   border-radius: var(--radius-md);
   background: transparent;
@@ -344,8 +344,8 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-12);
   border: 1px solid var(--warning-border);
   border-radius: var(--radius-lg);
   background: var(--warning-soft);
@@ -370,7 +370,7 @@
 .desktop-cloud-overview-copy {
   display: grid;
   min-width: 0;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 .desktop-cloud-overview-copy strong {
@@ -392,7 +392,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 7px;
+  gap: var(--space-8);
 }
 
 .desktop-cloud-overview button,
@@ -401,8 +401,8 @@
   min-height: 30px;
   flex: 0 0 auto;
   align-items: center;
-  gap: 6px;
-  padding: 0 9px;
+  gap: var(--space-6);
+  padding: 0 var(--space-8);
   border: 1px solid currentColor;
   border-radius: var(--radius-md);
   background: transparent;
@@ -414,19 +414,19 @@
 
 .desktop-cloud-shortcuts {
   display: grid;
-  gap: 9px;
+  gap: var(--space-8);
 }
 
 .desktop-cloud-shortcuts-heading {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .desktop-cloud-shortcuts-heading > div {
   display: grid;
-  gap: 3px;
+  gap: var(--space-4);
 }
 
 .desktop-cloud-shortcuts-heading strong,
@@ -451,7 +451,7 @@
 .desktop-cloud-shortcuts-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 .desktop-cloud-shortcuts-grid > button {
@@ -460,8 +460,8 @@
   min-height: 76px;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
-  gap: 9px;
-  padding: 12px;
+  gap: var(--space-8);
+  padding: var(--space-12);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -487,14 +487,14 @@
 .desktop-cloud-shortcut-copy {
   display: grid;
   min-width: 0;
-  gap: 5px;
+  gap: var(--space-4);
 }
 
 .desktop-cloud-shortcut-copy > strong {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
   color: var(--text);
   font-size: var(--font-size-small);
   line-height: var(--line-height-tight);
@@ -508,7 +508,7 @@
 
 .desktop-cloud-admin-badge {
   flex: 0 0 auto;
-  padding: 2px 5px;
+  padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-full);
   background: var(--accent-soft);
   color: var(--accent);
@@ -530,7 +530,7 @@
 
 .desktop-required-badge {
   flex: 0 0 auto;
-  padding: 3px 8px;
+  padding: var(--space-4) var(--space-8);
   border-radius: var(--radius-full);
   font-size: var(--font-size-caption);
   font-weight: 700;
@@ -554,8 +554,8 @@
   min-width: 0;
   min-height: 0;
   flex-direction: column;
-  gap: 10px;
-  padding: 10px;
+  gap: var(--space-10);
+  padding: var(--space-10);
   overflow: hidden;
   border-right: 1px solid var(--border);
   background: var(--bg);
@@ -565,20 +565,20 @@
   display: grid;
   min-height: 0;
   align-content: start;
-  gap: 4px;
+  gap: var(--space-4);
   overflow: auto;
 }
 
 .desktop-settings-nav-footer {
   display: grid;
   flex: 0 0 auto;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .desktop-settings-language {
   display: grid;
-  gap: 6px;
-  padding: 8px 9px;
+  gap: var(--space-6);
+  padding: var(--space-8) var(--space-8);
   border-top: 1px solid var(--border);
   color: var(--text-soft);
   font-size: var(--font-size-caption);
@@ -588,7 +588,7 @@
 .desktop-settings-language > span {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -619,8 +619,8 @@
 .desktop-settings-nav-item {
   min-height: 40px;
   justify-content: space-between;
-  gap: 8px;
-  padding: 5px 9px 5px 7px;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-8) var(--space-4) var(--space-8);
   border-left: 3px solid transparent;
 }
 
@@ -648,7 +648,7 @@
   display: grid;
   flex: 1 1 auto;
   min-width: 0;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 .desktop-settings-nav-item strong {
@@ -674,7 +674,7 @@
 }
 
 .desktop-settings-nav-group {
-  margin: 8px 10px 2px;
+  margin: var(--space-8) var(--space-10) var(--space-2);
   color: var(--text-soft);
   font-size: var(--font-size-caption);
   font-weight: 700;
@@ -692,20 +692,20 @@
 .desktop-settings-content {
   min-width: 0;
   min-height: 0;
-  padding: 20px 22px 24px;
+  padding: var(--space-20) var(--space-20) var(--space-24);
   overflow: auto;
   background: var(--surface);
 }
 
 .desktop-settings-content > .desktop-form-notice,
 .desktop-settings-content > .desktop-form-error {
-  margin-top: 18px;
+  margin-top: var(--space-16);
 }
 
 .desktop-field-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--space-12);
 }
 
 .desktop-field-wide {
@@ -714,9 +714,9 @@
 
 .desktop-local-model-card {
   display: grid;
-  gap: 14px;
-  margin-bottom: 20px;
-  padding: 16px;
+  gap: var(--space-12);
+  margin-bottom: var(--space-20);
+  padding: var(--space-16);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--bg);
@@ -726,12 +726,12 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .desktop-local-model-heading > div {
   display: grid;
-  gap: 4px;
+  gap: var(--space-4);
 }
 
 .desktop-local-model-heading strong {
@@ -747,7 +747,7 @@
 
 .desktop-local-model-heading > span {
   flex: 0 0 auto;
-  padding: 3px 8px;
+  padding: var(--space-4) var(--space-8);
   border-radius: var(--radius-full);
   font-size: var(--font-size-caption);
   font-weight: 700;
@@ -766,15 +766,15 @@
 .desktop-local-model-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .desktop-local-model-actions button {
   display: inline-flex;
   min-height: 36px;
   align-items: center;
-  gap: 7px;
-  padding: 0 12px;
+  gap: var(--space-8);
+  padding: 0 var(--space-12);
   border-radius: var(--radius-md);
   cursor: pointer;
   font-size: var(--font-size-small);
@@ -795,18 +795,18 @@
 .desktop-local-model-warning {
   display: flex;
   align-items: flex-start;
-  gap: 7px;
+  gap: var(--space-8);
   margin: 0;
 }
 
 .desktop-local-model-warning svg {
   flex: 0 0 auto;
-  margin-top: 2px;
+  margin-top: var(--space-2);
 }
 
 .desktop-local-auth-path {
   display: grid;
-  gap: 5px;
+  gap: var(--space-4);
   color: var(--text-soft);
   font-size: var(--font-size-caption);
 }
@@ -818,7 +818,7 @@
 
 .desktop-settings-content label {
   display: grid;
-  gap: 7px;
+  gap: var(--space-8);
   color: var(--text-soft);
   font-size: var(--font-size-small);
   font-weight: 600;
@@ -828,7 +828,7 @@
 .desktop-settings-content select {
   width: 100%;
   height: 42px;
-  padding: 0 12px;
+  padding: 0 var(--space-12);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   outline: none;
@@ -863,7 +863,7 @@
 }
 
 .desktop-integration-status {
-  padding: 2px 7px;
+  padding: var(--space-2) var(--space-8);
   border-radius: var(--radius-full);
   font-size: var(--font-size-caption);
 }
@@ -885,12 +885,12 @@
 
 .desktop-integration-fields {
   display: grid;
-  gap: 20px;
+  gap: var(--space-20);
 }
 
 .desktop-integration-issues {
   margin: 0;
-  padding: 9px 11px 9px 28px;
+  padding: var(--space-8) var(--space-12) var(--space-8) var(--space-24);
   border: 1px solid var(--warning-border);
   border-radius: var(--radius-md);
   background: var(--warning-soft);
@@ -904,8 +904,8 @@
   min-height: 30px;
   align-items: center;
   justify-self: end;
-  gap: 6px;
-  padding: 0 9px;
+  gap: var(--space-6);
+  padding: 0 var(--space-8);
   border: 1px solid var(--danger-border);
   border-radius: var(--radius-md);
   background: var(--danger-soft);
@@ -918,8 +918,8 @@
 .desktop-diagnostic-warning {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 10px 11px;
+  gap: var(--space-8);
+  padding: var(--space-10) var(--space-12);
   border: 1px solid var(--warning-border);
   border-radius: var(--radius-md);
   background: var(--warning-soft);
@@ -936,14 +936,14 @@
 .desktop-logging-sinks {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
+  gap: var(--space-8);
 }
 
 .desktop-logging-sink {
   display: grid;
   min-width: 0;
-  gap: 7px;
-  padding: 10px 11px;
+  gap: var(--space-8);
+  padding: var(--space-10) var(--space-12);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--fill);
@@ -953,7 +953,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .desktop-logging-sink span {
@@ -997,8 +997,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 11px;
+  gap: var(--space-12);
+  padding: var(--space-10) var(--space-12);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -1007,7 +1007,7 @@
 .desktop-log-directory > div {
   display: grid;
   min-width: 0;
-  gap: 3px;
+  gap: var(--space-4);
 }
 
 .desktop-log-directory span {
@@ -1027,8 +1027,8 @@
   display: inline-flex;
   min-height: 30px;
   align-items: center;
-  gap: 6px;
-  padding: 0 9px;
+  gap: var(--space-6);
+  padding: 0 var(--space-8);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--fill);
@@ -1044,7 +1044,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: var(--space-8);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -1055,7 +1055,7 @@
 
 .desktop-primary-button {
   min-height: 42px;
-  padding: 0 18px;
+  padding: 0 var(--space-16);
   border-color: var(--accent);
   background: var(--accent);
   color: var(--text-on-accent);
@@ -1063,7 +1063,7 @@
 
 .desktop-onboarding-skip {
   min-height: 36px;
-  padding: 0 13px;
+  padding: 0 var(--space-12);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -1087,7 +1087,7 @@
 .desktop-form-error,
 .desktop-health-message {
   margin: 0;
-  padding: 10px 12px;
+  padding: var(--space-10) var(--space-12);
   border: 1px solid var(--danger-border);
   border-radius: var(--radius-md);
   background: var(--danger-soft);
@@ -1098,7 +1098,7 @@
 
 .desktop-form-notice {
   margin: 0;
-  padding: 10px 12px;
+  padding: var(--space-10) var(--space-12);
   border: 1px solid var(--success-border);
   border-radius: var(--radius-md);
   background: var(--success-soft);
@@ -1121,7 +1121,7 @@
 .desktop-notice-message {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 .desktop-notice-message > span {
@@ -1157,13 +1157,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 11px 12px;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-12);
 }
 
 .desktop-maintenance-heading > div {
   display: grid;
-  gap: 3px;
+  gap: var(--space-4);
 }
 
 .desktop-maintenance-heading strong {
@@ -1187,7 +1187,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--bg);
-  padding: 10px 12px;
+  padding: var(--space-10) var(--space-12);
 }
 
 .desktop-diagnostics summary {
@@ -1199,14 +1199,14 @@
 
 .desktop-diagnostics dl {
   display: grid;
-  gap: 7px;
-  margin: 10px 0 0;
+  gap: var(--space-8);
+  margin: var(--space-10) 0 0;
 }
 
 .desktop-diagnostics dl div {
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr);
-  gap: 10px;
+  gap: var(--space-10);
   font-size: var(--font-size-small);
 }
 
@@ -1244,8 +1244,8 @@
 .desktop-cloud-binding-dialog {
   display: grid;
   width: min(560px, 100%);
-  gap: 16px;
-  padding: 24px;
+  gap: var(--space-16);
+  padding: var(--space-24);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--surface);
@@ -1256,17 +1256,17 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 18px;
+  gap: var(--space-16);
 }
 
 .desktop-cloud-binding-dialog > header h2 {
-  margin: 2px 0 0;
+  margin: var(--space-2) 0 0;
   color: var(--text);
   font-size: var(--font-size-title-sm);
 }
 
 .desktop-cloud-binding-dialog > header p:last-child {
-  margin: 7px 0 0;
+  margin: var(--space-8) 0 0;
   color: var(--text-soft);
   font-size: var(--font-size-small);
   line-height: var(--line-height-ui);
@@ -1287,8 +1287,8 @@
 
 .desktop-cloud-binding-current {
   display: grid;
-  gap: 4px;
-  padding: 11px 12px;
+  gap: var(--space-4);
+  padding: var(--space-12) var(--space-12);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg);
@@ -1307,7 +1307,7 @@
 
 .desktop-cloud-binding-warning {
   margin: 0;
-  padding: 10px 12px;
+  padding: var(--space-10) var(--space-12);
   border: 1px solid var(--warning-border);
   border-radius: var(--radius-md);
   background: var(--warning-soft);
@@ -1318,7 +1318,7 @@
 
 .desktop-cloud-binding-dialog label {
   display: grid;
-  gap: 7px;
+  gap: var(--space-8);
   color: var(--text-soft);
   font-size: var(--font-size-small);
   font-weight: 600;
@@ -1327,7 +1327,7 @@
 .desktop-cloud-binding-dialog input {
   width: 100%;
   height: 42px;
-  padding: 0 12px;
+  padding: 0 var(--space-12);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   outline: none;
@@ -1344,12 +1344,12 @@
 .desktop-cloud-binding-dialog > footer {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .desktop-cloud-binding-dialog > footer button {
   min-height: 38px;
-  padding: 0 14px;
+  padding: 0 var(--space-12);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -1373,8 +1373,8 @@
   display: grid;
   width: min(430px, 100%);
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 14px;
-  padding: 22px;
+  gap: var(--space-12);
+  padding: var(--space-20);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--surface);
@@ -1406,7 +1406,7 @@
 }
 
 .desktop-confirm-dialog p {
-  margin-top: 7px;
+  margin-top: var(--space-8);
   color: var(--text-soft);
   font-size: var(--font-size-small);
   line-height: var(--line-height-read);
@@ -1416,13 +1416,13 @@
   display: flex;
   grid-column: 1 / -1;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 4px;
+  gap: var(--space-8);
+  margin-top: var(--space-4);
 }
 
 .desktop-confirm-dialog footer button {
   min-height: 36px;
-  padding: 0 14px;
+  padding: 0 var(--space-12);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -1449,7 +1449,7 @@
   bottom: 18px;
   max-width: min(420px, calc(100vw - 36px));
   margin: 0;
-  padding: 11px 14px;
+  padding: var(--space-12) var(--space-12);
   border: 1px solid var(--success-border);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -1475,11 +1475,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .desktop-settings-modal > header {
-  padding: 12px 20px;
+  padding: var(--space-12) var(--space-20);
   border-bottom: 1px solid var(--border);
 }
 
@@ -1501,17 +1501,17 @@
 .desktop-health-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .desktop-status-panel {
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .desktop-health-card {
   display: grid;
-  gap: 4px;
-  padding: 9px 11px;
+  gap: var(--space-4);
+  padding: var(--space-8) var(--space-12);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--fill);
@@ -1525,7 +1525,7 @@
 .desktop-health-card strong {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
   color: var(--text);
   font-size: var(--font-size-small);
 }
@@ -1541,14 +1541,14 @@
 
 .desktop-settings-modal > footer {
   justify-content: flex-end;
-  padding: 9px 20px;
+  padding: var(--space-8) var(--space-20);
   border-top: 1px solid var(--border);
   background: var(--bg);
 }
 
 .desktop-settings-modal > footer button {
   min-height: 36px;
-  padding: 0 13px;
+  padding: 0 var(--space-12);
 }
 
 .desktop-settings-modal > footer .desktop-primary-button {
@@ -1567,8 +1567,8 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 16px;
-  padding: 14px 28px;
+  gap: var(--space-16);
+  padding: var(--space-12) var(--space-24);
   border-top: 1px solid var(--border);
   background: var(--bg);
 }
@@ -1582,11 +1582,11 @@
 .desktop-restart-button {
   min-height: 36px;
   justify-self: start;
-  padding: 0 13px;
+  padding: 0 var(--space-12);
 }
 
 .desktop-inline-settings {
   min-height: 32px;
-  padding: 0 11px;
+  padding: 0 var(--space-12);
   white-space: nowrap;
 }

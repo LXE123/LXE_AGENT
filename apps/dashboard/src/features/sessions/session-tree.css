@@ -7,7 +7,7 @@
 .app-sidebar.conversation-chrome-theme .session-index-item.has-branches {
   grid-template-columns: minmax(0, max-content) 24px;
   justify-content: start;
-  padding-right: 28px;
+  padding-right: var(--space-24);
 }
 .session-index-item.has-branches .session-index-actions { position: absolute; right: 0; }
 .app-sidebar.conversation-chrome-theme .session-index-item.has-branches .primary-cell {

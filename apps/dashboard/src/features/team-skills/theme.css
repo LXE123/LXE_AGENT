@@ -5,13 +5,13 @@
 .team-skills-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .team-skills-page[hidden] { display: none; }
 .team-skills-viewport button {
-  display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px; border: 0;
+  display: inline-flex; align-items: center; gap: var(--space-6); padding: var(--space-6) var(--space-8); border: 0;
   border-radius: var(--radius-sm); background: transparent; color: var(--text-soft); font: inherit; font-size: var(--font-size-ui);
 }
 .team-skills-viewport button:hover { background: var(--fill); }
 .team-skills-viewport {
   position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; gap: 12px; color: var(--text-soft); overflow-wrap: anywhere;
+  justify-content: center; gap: var(--space-12); color: var(--text-soft); overflow-wrap: anywhere;
 }
 .team-skills-loading { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .team-skills-viewport [role="alert"] { max-width: min(48ch, 90%); text-align: center; }

@@ -1,9 +1,9 @@
 .conversation-process-toggle {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   width: 100%;
-  padding: 4px 0;
+  padding: var(--space-4) 0;
   border: 0;
   background: transparent;
   color: inherit;
@@ -18,7 +18,7 @@
 
 .process-thinking-paragraphs {
   display: grid;
-  gap: 9px;
+  gap: var(--space-8);
 }
 
 .input-attachment-preview {
@@ -30,7 +30,7 @@
 
 .input-attachment-info {
   display: grid;
-  gap: 2px;
+  gap: var(--space-2);
   min-width: 0;
   text-align: left;
 }
@@ -51,7 +51,7 @@
   flex-wrap: nowrap;
   overflow-x: auto;
   min-width: 0;
-  gap: 8px;
+  gap: var(--space-8);
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
 }
@@ -75,8 +75,8 @@
 .input-attachment-file .turn-file-chip {
   width: 100%;
   height: 100%;
-  gap: 8px;
-  padding: 6px 26px 6px 6px;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-24) var(--space-6) var(--space-6);
 }
 
 .input-attachment-file-icon {
@@ -103,7 +103,7 @@
 .input-attachment-file .input-attachment-info,
 .sent-file-card .input-attachment-info {
   flex: 1;
-  gap: 2px;
+  gap: var(--space-2);
   font-size: var(--font-size-ui);
 }
 
@@ -152,8 +152,8 @@
 .conversation-feed .message-with-meta.role-user.has-sent-attachments {
   width: 100%;
   max-width: min(780px, 90%);
-  margin-top: 22px;
-  gap: 10px;
+  margin-top: var(--space-20);
+  gap: var(--space-10);
 }
 .conversation-feed .message-with-meta.role-user.has-sent-attachments > .message-card.role-user {
   width: fit-content;
@@ -164,20 +164,20 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 10px;
+  gap: var(--space-10);
   width: 100%;
   min-width: 0;
 }
 .sent-image-list, .sent-file-list {
   display: flex;
   flex-wrap: nowrap;
-  gap: 8px;
+  gap: var(--space-8);
   width: max-content;
   max-width: 100%;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
-  padding-bottom: 4px;
+  padding-bottom: var(--space-4);
 }
 .sent-image-item { flex: 0 0 96px; width: 96px; min-width: 0; }
 .sent-image-tile {
@@ -185,7 +185,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-8);
   width: 100%;
   aspect-ratio: 1;
   overflow: hidden;
@@ -197,14 +197,14 @@
   cursor: zoom-in;
 }
 .sent-image-tile > img { width: 100%; height: 100%; object-fit: cover; object-position: center; }
-.sent-image-tile > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 8px; }
+.sent-image-tile > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 var(--space-8); }
 .sent-image-tile:disabled { cursor: default; }
 .sent-file-with-actions {
   display: flex;
   position: relative;
   flex: 0 0 auto;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   width: 224px;
   min-height: 54px;
   min-width: 0;
@@ -218,10 +218,10 @@
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   min-height: 52px;
   min-width: 0;
-  padding: 6px;
+  padding: var(--space-6);
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
@@ -252,7 +252,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-16);
   pointer-events: none;
 }
 :root:has(.desktop-platform-darwin) .image-preview-toolbar {
@@ -267,10 +267,10 @@
 .image-preview-info {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   min-width: 0;
   min-height: 32px;
-  padding-inline: 12px;
+  padding-inline: var(--space-12);
 }
 .image-preview-name {
   display: flex;
@@ -301,14 +301,14 @@
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
-  padding: 52px 24px;
+  padding: 52px var(--space-24);
 }
 .image-preview-stage > img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
 .image-preview-error {
   align-self: center;
   max-width: calc(100% - 32px);
-  margin: 0 0 16px;
-  padding: 8px 16px;
+  margin: 0 0 var(--space-16);
+  padding: var(--space-8) var(--space-16);
   max-height: 30%;
   border-radius: var(--radius-md);
   overflow: auto;

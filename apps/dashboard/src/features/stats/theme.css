@@ -1,12 +1,12 @@
 /* CDS chart source: docs/design/cds/sources/embedded-text-8.original.md.
    Compact sans metrics and this page layout are LXE adaptations. */
 .content-panel.activity-theme {
-  padding: 32px 36px 80px; background: var(--surface);
+  padding: var(--space-32) var(--space-32) 80px; background: var(--surface);
 }
-.activity-theme .workspace-view { max-width: 1160px; gap: 20px; }
+.activity-theme .workspace-view { max-width: 1160px; gap: var(--space-20); }
 .activity-theme .workspace-view-header {
-  display: grid; justify-content: stretch; gap: 8px;
-  padding: 0 0 16px; border-bottom: 1px solid var(--border);
+  display: grid; justify-content: stretch; gap: var(--space-8);
+  padding: 0 0 var(--space-16); border-bottom: 1px solid var(--border);
 }
 .activity-theme .workspace-view-header h1 {
   margin: 0; color: var(--text); font-size: var(--font-size-title); font-weight: 600; line-height: var(--line-height-ui);
@@ -15,10 +15,10 @@
   margin: 0; font-size: var(--font-size-body-sm); color: var(--text-soft); line-height: var(--line-height-read);
 }
 .activity-theme .workspace-view-content { container: activity-content / inline-size; }
-.activity-theme .usage-page { gap: 20px; }
-.activity-theme .usage-range { background: var(--fill); border-radius: var(--radius-md); padding: 3px; }
+.activity-theme .usage-page { gap: var(--space-20); }
+.activity-theme .usage-range { background: var(--fill); border-radius: var(--radius-md); padding: var(--space-4); }
 .activity-theme .usage-range-button {
-  min-height: 30px; border-radius: var(--radius-sm); padding: 5px 14px;
+  min-height: 30px; border-radius: var(--radius-sm); padding: var(--space-4) var(--space-12);
   font-size: var(--font-size-ui); font-weight: 400; color: var(--text-soft);
 }
 .activity-theme .usage-range-button:hover { background: var(--fill); color: var(--text); }
@@ -31,10 +31,10 @@
 .activity-theme .usage-summary-strip {
   border: 0; border-bottom: 1px solid var(--border); border-radius: 0;
   background: transparent; box-shadow: none;
-  padding: 8px 0 20px; gap: 24px 0;
+  padding: var(--space-8) 0 var(--space-20); gap: var(--space-24) 0;
 }
 .activity-theme :is(.usage-summary-item, .usage-skel-cell) {
-  padding: 0 20px; gap: 10px; border-color: var(--border);
+  padding: 0 var(--space-20); gap: var(--space-10); border-color: var(--border);
 }
 .activity-theme :is(.usage-summary-item, .usage-skel-cell):first-child { padding-left: 0; }
 .activity-theme :is(.usage-summary-item, .usage-skel-cell):last-child { padding-right: 0; }
@@ -56,15 +56,15 @@
   --series-turns: var(--chart-blue);
   --series-turns-line: var(--chart-blue);
   --chart-height: 200px;
-  padding: 4px 0 16px;
+  padding: var(--space-4) 0 var(--space-16);
 }
-.activity-theme .usage-chart-head { align-items: center; margin-bottom: 20px; gap: 16px; }
+.activity-theme .usage-chart-head { align-items: center; margin-bottom: var(--space-20); gap: var(--space-16); }
 .activity-theme .usage-chart-head h3 { font-size: var(--font-size-body); font-weight: 600; }
-.activity-theme .usage-chart-side { gap: 16px 24px; }
+.activity-theme .usage-chart-side { gap: var(--space-16) var(--space-24); }
 .activity-theme .usage-chart-legend { color: var(--text-soft); }
 .activity-theme .usage-chart-body {
   --border-strong: var(--chart-baseline);
-  background-size: 100% var(--chart-height); margin-right: 14px;
+  background-size: 100% var(--chart-height); margin-right: var(--space-12);
 }
 .activity-theme :is(.usage-chart-yaxis, .usage-chart-lines, .usage-chart-points, .usage-chart-bars) {
   height: var(--chart-height);
@@ -78,7 +78,7 @@
 .activity-theme .usage-chart-day:focus-visible {
   background: var(--fill); outline-offset: 1px;
 }
-.activity-theme .usage-chart-label { font-size: var(--font-size-caption); padding-top: 10px; }
+.activity-theme .usage-chart-label { font-size: var(--font-size-caption); padding-top: var(--space-10); }
 .activity-theme .usage-chart-yaxis span { font-size: var(--font-size-caption); }
 .activity-theme .usage-chart-bar { min-width: 0; border-radius: var(--radius-xs) var(--radius-xs) 0 0; }
 .activity-theme .usage-chart-day:hover .usage-chart-bar { filter: none; }
@@ -86,7 +86,7 @@
   width: 8px; height: 8px; border: 2px solid var(--surface);
 }
 .activity-theme .usage-chart-tooltip {
-  min-width: 164px; padding: 12px; gap: 8px; border-radius: var(--radius-md);
+  min-width: 164px; padding: var(--space-12); gap: var(--space-8); border-radius: var(--radius-md);
   background: var(--surface-popover); box-shadow: var(--shadow-md);
   font-size: var(--font-size-small);
 }
@@ -94,7 +94,7 @@
 .activity-theme .usage-breakdowns:empty { display: none; }
 .activity-theme .usage-breakdown { border-bottom: 1px solid var(--border); }
 .activity-theme .usage-breakdown > summary {
-  min-height: 52px; padding: 12px 4px; font-size: var(--font-size-body); font-weight: 500;
+  min-height: 52px; padding: var(--space-12) var(--space-4); font-size: var(--font-size-body); font-weight: 500;
 }
 .activity-theme .usage-breakdown > summary:hover { background: var(--fill); }
 .activity-theme .usage-breakdown > summary small { font-size: var(--font-size-small); color: var(--text-muted); }
@@ -121,19 +121,19 @@
 @container activity-content (max-width: 520px) {
   .activity-theme .usage-summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .activity-theme :is(.usage-summary-item, .usage-skel-cell):nth-child(n) {
-    padding: 0 14px; border-right: 1px solid var(--border);
+    padding: 0 var(--space-12); border-right: 1px solid var(--border);
   }
   .activity-theme :is(.usage-summary-item, .usage-skel-cell):nth-child(2n) { padding-right: 0; border-right: 0; }
   .activity-theme :is(.usage-summary-item, .usage-skel-cell):nth-child(2n + 1) { padding-left: 0; }
   .activity-theme .usage-summary-value { font-size: var(--font-size-title); }
   .activity-theme .usage-chart-section { --chart-height: 200px; }
-  .activity-theme .usage-chart-side { width: 100%; justify-content: space-between; gap: 12px; }
+  .activity-theme .usage-chart-side { width: 100%; justify-content: space-between; gap: var(--space-12); }
 }
 @media (max-width: 800px) {
-  .content-panel.activity-theme { padding: 24px 20px 72px; }
+  .content-panel.activity-theme { padding: var(--space-24) var(--space-20) 72px; }
 }
 @media (max-width: 480px) {
-  .content-panel.activity-theme { padding: 20px 12px 72px; }
+  .content-panel.activity-theme { padding: var(--space-20) var(--space-12) 72px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .activity-theme :is(.usage-chart-bar, .usage-chart-day, .usage-range-button) { transition: none; }

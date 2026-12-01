@@ -82,7 +82,7 @@
   min-width: 0;
   height: 100vh;
   min-height: 0;
-  padding: 16px 14px 14px;
+  padding: var(--space-16) var(--space-12) var(--space-12);
   overflow: hidden;
   border-right: 1px solid var(--sidebar-border);
   background: var(--sidebar-bg);
@@ -113,7 +113,7 @@
   left: var(--sidebar-control-left);
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
   pointer-events: auto;
   app-region: no-drag;
   -webkit-app-region: no-drag;
@@ -192,7 +192,7 @@
   width: var(--app-sidebar-width);
   height: calc(100vh - var(--app-titlebar-height));
   margin-top: var(--app-titlebar-height);
-  padding-top: 8px;
+  padding-top: var(--space-8);
   border-top: 1px solid var(--sidebar-border);
   opacity: 1;
   transform: translateX(0);
@@ -208,7 +208,7 @@
   width: min(var(--app-sidebar-width), calc(100vw - var(--app-navigation-width) - 16px));
   height: min(78vh, 720px);
   max-height: calc(100vh - 64px);
-  padding: 12px 14px 14px;
+  padding: var(--space-12) var(--space-12) var(--space-12);
   border: 1px solid var(--sidebar-border);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg);
@@ -232,9 +232,9 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-8);
   min-height: 34px;
-  padding-left: 8px;
+  padding-left: var(--space-8);
   color: var(--sidebar-ink);
   font-size: var(--font-size-body-sm);
   font-weight: 600;
@@ -246,15 +246,15 @@
 
 .sidebar-header {
   display: grid;
-  gap: 12px;
-  margin-bottom: 14px;
+  gap: var(--space-12);
+  margin-bottom: var(--space-12);
 }
 
 .agent-title {
   display: flex;
   align-items: center;
   min-width: 0;
-  gap: 14px;
+  gap: var(--space-12);
 }
 
 .agent-avatar {
@@ -277,7 +277,7 @@
 }
 
 .eyebrow {
-  margin-bottom: 3px;
+  margin-bottom: var(--space-4);
   color: var(--text-soft);
   font-size: var(--font-size-small);
   font-weight: 600;
@@ -303,7 +303,7 @@ h1 {
 }
 
 .agent-title p {
-  margin-top: 5px;
+  margin-top: var(--space-4);
   color: var(--text-soft);
   font-size: var(--font-size-body-sm);
 }
@@ -323,7 +323,7 @@ h1 {
   align-items: center;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 .sidebar-actions {
@@ -347,8 +347,8 @@ h1 {
   align-items: center;
   justify-content: space-between;
   min-height: 74px;
-  gap: 16px;
-  padding: 18px 28px;
+  gap: var(--space-16);
+  padding: var(--space-16) var(--space-24);
   border-bottom: 1px solid var(--border);
   background: var(--bg);
 }
@@ -356,7 +356,7 @@ h1 {
 .main-title {
   display: grid;
   min-width: 0;
-  gap: 3px;
+  gap: var(--space-4);
 }
 
 .main-title h2 {
@@ -382,8 +382,8 @@ h1 {
   display: inline-flex;
   align-items: center;
   min-height: 30px;
-  gap: 2px;
-  padding: 3px;
+  gap: var(--space-2);
+  padding: var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg);
@@ -392,7 +392,7 @@ h1 {
 .language-option {
   min-width: 42px;
   height: 24px;
-  padding: 0 8px;
+  padding: 0 var(--space-8);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -423,8 +423,8 @@ h1 {
   display: inline-flex;
   align-items: center;
   min-height: 26px;
-  gap: 6px;
-  padding: 4px 9px;
+  gap: var(--space-6);
+  padding: var(--space-4) var(--space-8);
   border: 1px solid var(--border);
   border-radius: var(--radius-full);
   background: var(--surface);
@@ -466,8 +466,8 @@ h1 {
   display: flex;
   align-items: center;
   min-width: 0;
-  gap: 12px;
-  padding: 14px;
+  gap: var(--space-12);
+  padding: var(--space-12);
   border-radius: var(--radius-md);
   background: var(--surface);
   box-shadow: var(--shadow-md);
@@ -507,7 +507,7 @@ h1 {
 }
 
 .stat-value {
-  margin-top: 3px;
+  margin-top: var(--space-4);
   overflow: hidden;
   font-size: var(--font-size-title-sm);
   font-weight: 700;
@@ -520,8 +520,8 @@ h1 {
   display: flex;
   align-items: center;
   height: 38px;
-  gap: 8px;
-  padding: 0 12px;
+  gap: var(--space-8);
+  padding: 0 var(--space-12);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -556,8 +556,8 @@ h1 {
   align-items: center;
   width: 100%;
   min-height: 31px;
-  gap: 10px;
-  padding: 4px 8px;
+  gap: var(--space-10);
+  padding: var(--space-4) var(--space-8);
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
@@ -597,9 +597,9 @@ h1 {
 
 .sidebar-utility {
   display: grid;
-  gap: 6px;
+  gap: var(--space-6);
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: var(--space-12);
   border-top: 1px solid var(--sidebar-border, var(--border));
 }
 
@@ -609,7 +609,7 @@ h1 {
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: 24px 28px 92px;
+  padding: var(--space-24) var(--space-24) 92px;
   background: transparent;
 }
 
@@ -623,7 +623,7 @@ h1 {
 .workspace-view {
   display: grid;
   width: min(1480px, 100%);
-  gap: 18px;
+  gap: var(--space-16);
   margin: 0 auto;
 }
 
@@ -632,8 +632,8 @@ h1 {
   align-items: center;
   justify-content: space-between;
   min-width: 0;
-  gap: 20px;
-  padding-bottom: 12px;
+  gap: var(--space-20);
+  padding-bottom: var(--space-12);
   border-bottom: 1px solid var(--border);
 }
 

@@ -1,7 +1,7 @@
 /* Geometry belongs to the shell, not to individual pages. Only the rail and
    caption are outside this continuous four-corner canvas. */
 .app-shell {
-  --app-frame-inset: 4px;
+  --app-frame-inset: var(--space-4);
   --app-frame-caption-height: var(--app-titlebar-height);
   --app-sidebar-track: var(--app-sidebar-width);
   grid-template-columns: var(--app-navigation-width) minmax(0, 1fr);
