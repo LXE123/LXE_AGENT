@@ -25,7 +25,7 @@
   width: 48px;
   height: 48px;
   object-fit: contain;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 
 .input-attachment-info {
@@ -60,7 +60,7 @@
   position: relative;
   flex-shrink: 0;
   height: 54px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .input-attachment-image {
@@ -84,7 +84,7 @@
   place-items: center;
   flex: 0 0 40px;
   height: 40px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--text-soft);
 }
@@ -191,7 +191,7 @@
   overflow: hidden;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--fill);
   color: var(--text-soft);
   cursor: zoom-in;
@@ -210,7 +210,7 @@
   min-width: 0;
   max-width: 100%;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--bg);
 }
 .sent-file-with-actions:has(> .sent-file-card:hover) { border-color: var(--border-strong); background: var(--fill); }
@@ -223,7 +223,7 @@
   min-width: 0;
   padding: 6px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text);
   cursor: pointer;
@@ -262,7 +262,7 @@
 .image-preview-toolbar > button {
   pointer-events: auto;
   background: color-mix(in srgb, var(--surface-popover) 94%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
 }
 .image-preview-info {
   display: flex;
@@ -310,7 +310,7 @@
   margin: 0 0 16px;
   padding: 8px 16px;
   max-height: 30%;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   overflow: auto;
   overflow-wrap: anywhere;
   background: var(--danger-soft);

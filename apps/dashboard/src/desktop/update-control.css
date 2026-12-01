@@ -2,7 +2,7 @@
 .sidebar-settings-button { display:flex; align-items:center; gap:10px; flex:1; min-width:0; padding:0; border:0; background:none; color:inherit; text-align:left; cursor:pointer; }
 .sidebar-settings-button:focus-visible,.lxe-update-button:focus-visible { outline:2px solid var(--focus-ring); outline-offset:3px; }
 .lxe-update-slot { flex:0 0 58px; height:32px; display:flex; align-items:center; justify-content:flex-end; }
-.lxe-update-button { position:relative; display:flex; align-items:center; justify-content:center; flex:0 0 auto; width:28px; height:28px; padding:0; border:0; border-radius:999px; background:var(--accent); color:var(--text-on-accent); cursor:pointer; overflow:hidden; transition:width .16s ease; }
+.lxe-update-button { position:relative; display:flex; align-items:center; justify-content:center; flex:0 0 auto; width:28px; height:28px; padding:0; border:0; border-radius:var(--radius-full); background:var(--accent); color:var(--text-on-accent); cursor:pointer; overflow:hidden; transition:width .16s ease; }
 .lxe-update-button.is-working { width:32px; height:32px; color:var(--accent); background:transparent; }
 .lxe-update-button.is-ready:hover,.lxe-update-button.is-ready:focus-visible { width:56px; }
 .lxe-update-label { display:none; white-space:nowrap; font-size:var(--font-size-small); font-weight:600; }
@@ -19,7 +19,7 @@
 .lxe-update-manual { display:flex; min-width:0; }
 .desktop-settings-modal > footer .lxe-update-manual-button {
  display:inline-flex; align-items:center; gap:6px; min-width:0; min-height:28px; padding:4px 7px;
- border:0; border-radius:6px; background:transparent; color:var(--text-soft); font:inherit; font-size:var(--font-size-small);
+ border:0; border-radius:var(--radius-sm); background:transparent; color:var(--text-soft); font:inherit; font-size:var(--font-size-small);
  line-height:var(--line-height-read); text-align:left; cursor:pointer;
 }
 .lxe-update-manual-button > svg { flex:none; }
@@ -28,11 +28,11 @@
 .lxe-update-manual-button:disabled { cursor:default; opacity:1; }
 .lxe-update-manual-button .lxe-update-ring { position:static; width:16px; height:16px; color:var(--accent); }
 .desktop-settings-modal > footer > .desktop-primary-button { flex:none; }
-.lxe-update-dialog { width:min(440px,calc(100vw - 40px)); border:1px solid var(--border); border-radius:14px; padding:24px; background:var(--surface); color:var(--text); }
+.lxe-update-dialog { width:min(440px,calc(100vw - 40px)); border:1px solid var(--border); border-radius:var(--radius-xl); padding:24px; background:var(--surface); color:var(--text); }
 .lxe-update-dialog p { overflow-wrap:anywhere; }
 .lxe-update-dialog h2 { margin:0 0 16px; font-size:var(--font-size-title-sm); }
 .lxe-update-notes { white-space:pre-wrap; max-height:40vh; overflow:auto; }
 .lxe-update-actions { display:flex; gap:12px; justify-content:flex-end; margin-top:20px; }
-.lxe-update-actions button { border:1px solid var(--border); border-radius:8px; background:var(--surface); color:inherit; padding:8px 14px; cursor:pointer; }
+.lxe-update-actions button { border:1px solid var(--border); border-radius:var(--radius-md); background:var(--surface); color:inherit; padding:8px 14px; cursor:pointer; }
 .lxe-update-actions button:disabled { opacity:.5; cursor:default; }
 @media (prefers-reduced-motion:reduce) { .lxe-update-button,.ring-progress { transition:none; } .lxe-update-ring.is-spinning { animation:none; } }

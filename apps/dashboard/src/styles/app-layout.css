@@ -3,7 +3,7 @@
   --app-navigation-width: 53.2px;
   --app-titlebar-height: 42px;
   --app-sidebar-width: 256px;
-  --app-panel-radius: 14px;
+  --app-panel-radius: var(--radius-xl);
   --sidebar-control-left: calc(var(--app-navigation-width) + 8px);
   --sidebar-bg: var(--bg);
   --sidebar-border: var(--border);
@@ -126,7 +126,7 @@
   height: 34px;
   place-items: center;
   flex: 0 0 auto;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .sidebar-icon-button {
@@ -211,7 +211,7 @@
   max-height: calc(100vh - 64px);
   padding: 12px 14px 14px;
   border: 1px solid var(--sidebar-border);
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   box-shadow: 0 22px 52px var(--sidebar-shadow);
 }
 
@@ -265,7 +265,7 @@
   place-items: center;
   flex: 0 0 auto;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--accent);
   box-shadow: 0 12px 34px var(--shadow-soft);
@@ -386,7 +386,7 @@ h1 {
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--bg);
 }
 
@@ -395,7 +395,7 @@ h1 {
   height: 24px;
   padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-soft);
   font-size: var(--font-size-small);
@@ -427,7 +427,7 @@ h1 {
   gap: 6px;
   padding: 4px 9px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--surface);
   color: var(--text-soft);
   font-size: var(--font-size-small);
@@ -469,7 +469,7 @@ h1 {
   min-width: 0;
   gap: 12px;
   padding: 14px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--surface);
   box-shadow: 0 14px 34px var(--shadow-soft);
 }
@@ -481,7 +481,7 @@ h1 {
   height: 34px;
   place-items: center;
   flex: 0 0 auto;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -524,7 +524,7 @@ h1 {
   gap: 8px;
   padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
   color: var(--text-soft);
   box-shadow: 0 1px 2px var(--shadow-soft);
@@ -560,7 +560,7 @@ h1 {
   gap: 10px;
   padding: 4px 8px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--sidebar-ink, var(--text));
   font-size: var(--font-size-ui);
@@ -591,7 +591,7 @@ h1 {
   position: absolute;
   inset: 8px auto 8px 0;
   width: 2.5px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--sidebar-accent, var(--accent));
   content: "";
 }

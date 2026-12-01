@@ -90,7 +90,7 @@
 .conversation-transcript::-webkit-scrollbar-thumb {
   min-height: 44px;
   border: 3px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--border-strong);
   background-clip: padding-box;
 }
@@ -168,7 +168,7 @@
   gap: 12px;
   padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   background: var(--surface);
 }
 
@@ -189,7 +189,7 @@
   display: flex;
   gap: 2px;
   padding: 2px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--fill);
 }
 
@@ -197,7 +197,7 @@
   min-height: 24px;
   padding: 2px 10px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: transparent;
   color: var(--text-soft);
   font-size: var(--font-size-caption);
@@ -227,7 +227,7 @@
   min-width: 0;
   gap: 1px;
   padding: 4px 8px;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   background: var(--fill);
 }
 
@@ -281,7 +281,7 @@
 }
 
 .welcome-heatmap-cell {
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: var(--fill);
 }
 
@@ -407,7 +407,7 @@
 .message-meta.role-assistant .message-meta-copy {
   width: 19px;
   height: 19px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
 .message-meta.role-assistant .message-meta-copy svg {
@@ -440,7 +440,7 @@
 .message-meta.role-user .message-meta-copy {
   width: 25px;
   height: 25px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
 .message-meta.role-user .message-meta-copy svg {
@@ -460,7 +460,7 @@
   justify-content: center;
   padding: 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -607,7 +607,7 @@
   margin: 22px 0 1px;
   padding: 10px 14px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   background: var(--fill);
 }
 
@@ -655,14 +655,14 @@
 }
 
 .conversation-feed .thinking-block {
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   background: transparent;
 }
 
 .conversation-feed .thinking-block-toggle {
   min-height: 32px;
   padding: 5px 7px;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
 }
 
 .conversation-feed .thinking-block-toggle:hover:not(:disabled) {
@@ -693,7 +693,7 @@
   min-height: 27px;
   gap: 6px;
   padding: 2px;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
 }
 
 .conversation-feed .tool-turn-title {
@@ -707,7 +707,7 @@
 .conversation-feed .tool-turn-body,
 .conversation-feed .tool-turn-group.embedded .tool-turn-body {
   margin-top: 2px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--bg);
 }
 
@@ -760,7 +760,7 @@
   min-width: 0;
   gap: 4px 8px;
   padding-right: 8px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: 0 1px 2px var(--shadow-soft), 0 3px 8px var(--shadow-soft);
   transition: background-color 0.16s ease;
@@ -775,7 +775,7 @@
   gap: 9px;
   padding: 7px 10px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text);
   cursor: pointer;
@@ -834,7 +834,7 @@
   height: 26px;
   place-items: center;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text-soft);
   cursor: pointer;
@@ -897,7 +897,7 @@
 
 .turn-file-chip,
 .input-attachment-chip {
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--bg);
 }
 
@@ -934,7 +934,7 @@
   gap: 3px;
   padding: 7px;
   border: 0.5px solid var(--border-strong);
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   background: var(--surface);
   box-shadow: var(--shadow-card);
 }
@@ -1016,7 +1016,7 @@
 
 .composer-toolbar-control {
   gap: 5px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text-soft);
   font: inherit;
@@ -1088,7 +1088,7 @@
 }
 
 .conversation-send-button {
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   background: var(--accent);
   color: var(--text-on-accent);
 }
@@ -1167,7 +1167,7 @@
   gap: 7px;
   padding: 11px 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 13px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: 0 18px 50px var(--shadow-strong);
   font-size: var(--font-size-caption);
@@ -1199,14 +1199,14 @@
 .conversation-context-bar {
   overflow: hidden;
   height: 5px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: var(--fill);
 }
 
 .conversation-context-bar > span {
   display: block;
   height: 100%;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: var(--accent);
 }
 
@@ -1240,7 +1240,7 @@
   width: 7px;
   height: 7px;
   flex: 0 0 auto;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
 }
 
 .conversation-context-swatch.used {
@@ -1277,7 +1277,7 @@
   overflow: hidden;
   padding: 7px;
   border: 1px solid var(--border-strong);
-  border-radius: 13px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: 0 18px 50px var(--shadow-strong);
 }
@@ -1318,7 +1318,7 @@
   gap: 9px;
   padding: 6px 8px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text-soft);
   cursor: pointer;
@@ -1406,7 +1406,7 @@
   gap: 9px;
   padding: 10px 12px 9px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--surface-popover);
   box-shadow: 0 6px 24px var(--shadow-medium);
 }
@@ -1458,7 +1458,7 @@
   gap: 4px;
   padding: 8px 10px;
   border: 1px solid var(--fill);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--surface-popover);
   box-shadow: 0 2px 8px var(--shadow-soft);
   color: var(--text-soft);
@@ -1496,7 +1496,7 @@
   display: flex;
   align-items: center;
   padding: 2px 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--fill);
   touch-action: none;
   user-select: none;
@@ -1535,7 +1535,7 @@
   display: block;
   width: 4px;
   height: 4px;
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   background: var(--text-muted);
   transition: background 0.15s ease;
 }
@@ -1552,7 +1552,7 @@
   top: 50%;
   width: 12px;
   height: 12px;
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   background: var(--accent);
   pointer-events: none;
   transform: translate(-50%, -50%);
@@ -1582,7 +1582,7 @@
 
 .conversation-drop-hint {
   padding: 5px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--accent-soft);
 }
 
@@ -1660,7 +1660,7 @@
   width: 8px;
   height: 8px;
   flex: 0 0 auto;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: var(--module-hue, var(--accent));
   content: "";
 }

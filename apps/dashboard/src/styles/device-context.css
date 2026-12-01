@@ -1,13 +1,13 @@
 /* Device permission summary; details stay local to the renderer. */
-.desktop-device-context { display: grid; gap: 14px; padding: 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.desktop-device-context { display: grid; gap: 14px; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
 .device-permission-header { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.device-permission-icon { display: grid; place-items: center; flex-shrink: 0; width: 38px; height: 38px; border-radius: 10px; background: var(--surface); color: var(--text-soft); border: 1px solid var(--border); }
+.device-permission-icon { display: grid; place-items: center; flex-shrink: 0; width: 38px; height: 38px; border-radius: var(--radius-lg); background: var(--surface); color: var(--text-soft); border: 1px solid var(--border); }
 .device-permission-identity { flex: 1; min-width: 0; }
 .device-permission-eyebrow, .device-permission-label, .device-permission-profile > span:first-child { color: var(--text-soft); font-size: var(--font-size-caption); }
 .device-permission-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .device-permission-eyebrow + .device-permission-title { margin-top: 4px; }
 .device-permission-title h4 { margin: 0; font-size: var(--font-size-body-sm); font-weight: 650; overflow-wrap: anywhere; }
-.device-permission-status { display: inline-flex; padding: 3px 7px; border-radius: 5px; font-size: var(--font-size-caption); color: var(--text-soft); background: color-mix(in srgb, var(--text-soft) 8%, transparent); }
+.device-permission-status { display: inline-flex; padding: 3px 7px; border-radius: var(--radius-sm); font-size: var(--font-size-caption); color: var(--text-soft); background: color-mix(in srgb, var(--text-soft) 8%, transparent); }
 .device-permission-status.verified { color: var(--success); background: color-mix(in srgb, var(--success) 10%, transparent); }
 .device-permission-status.cached { color: var(--warning); background: color-mix(in srgb, var(--warning) 10%, transparent); }
 .device-permission-status.denied, .device-permission-status.error { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
@@ -17,11 +17,11 @@
 .device-permission-profile > span:last-child { overflow-wrap: anywhere; }
 .device-permission-skills { display: grid; gap: 8px; }
 .device-permission-skills ul { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
-.device-permission-skills li { padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; font-size: var(--font-size-small); font-weight: 450; overflow-wrap: anywhere; min-width: 0; }
+.device-permission-skills li { padding: 5px 9px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: var(--font-size-small); font-weight: 450; overflow-wrap: anywhere; min-width: 0; }
 .device-permission-empty { font-size: var(--font-size-small); color: var(--text-soft); }
 .desktop-device-context .device-permission-checked, .desktop-device-context .device-permission-versions { margin: 0; font-size: var(--font-size-caption); color: var(--text-soft); line-height: var(--line-height-read); }
 .desktop-device-context .device-permission-note { margin: 0; color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-read); }
-.device-permission-change { display: grid; gap: 10px; padding: 12px; border-radius: 8px; background: color-mix(in srgb, var(--warning) 7%, var(--surface)); font-size: var(--font-size-small); line-height: var(--line-height-read); overflow-wrap: anywhere; }
+.device-permission-change { display: grid; gap: 10px; padding: 12px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--warning) 7%, var(--surface)); font-size: var(--font-size-small); line-height: var(--line-height-read); overflow-wrap: anywhere; }
 .device-permission-change p { margin: 0; }
 .device-permission-change button { justify-self: start; }
 .device-permission-details, .device-permission-error { border-top: 1px solid var(--border); padding-top: 12px; min-width: 0; }

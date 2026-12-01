@@ -2,7 +2,7 @@
 .capabilities-theme .connection-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .capabilities-theme :is(.mcp-primary, .mcp-secondary, .mcp-quiet, .mcp-icon) {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: 32px; padding: 6px 12px; border: 1px solid transparent; border-radius: 8px;
+  min-height: 32px; padding: 6px 12px; border: 1px solid transparent; border-radius: var(--radius-md);
   font: inherit; font-size: var(--font-size-ui); line-height: var(--line-height-ui); cursor: pointer;
 }
 .capabilities-theme .mcp-primary { color: var(--text-on-accent); background: var(--accent); }
@@ -17,18 +17,18 @@
 .mcp-form .mcp-form-fields { display: grid; gap: 12px; }
 .mcp-form .mcp-form-panel {
   display: grid; gap: 16px; padding: 18px; border: 1px solid var(--border);
-  border-radius: 12px; background: var(--surface);
+  border-radius: var(--radius-lg); background: var(--surface);
 }
 .mcp-form .mcp-form-panel[hidden] { display: none; }
 .mcp-form-panel label, .mcp-form-panel legend { font-size: var(--font-size-ui); font-weight: 500; }
 .mcp-form-panel label { display: grid; gap: 6px; }
 .mcp-form-panel small { margin-top: -10px; color: var(--text-soft); font-size: var(--font-size-small); }
 .mcp-form-panel input:not([type=radio]) { width: 100%; min-width: 0; height: 36px; padding: 6px 10px; font-weight: 400; }
-.mcp-form .mcp-transport > div { display: inline-flex; padding: 3px; border-radius: 9px; background: var(--fill); }
+.mcp-form .mcp-transport > div { display: inline-flex; padding: 3px; border-radius: var(--radius-md); background: var(--fill); }
 .mcp-transport legend, .mcp-entry-list legend { margin-bottom: 6px; }
 .mcp-transport label { position: relative; }
 .mcp-transport input { position: absolute; opacity: 0; }
-.mcp-transport span { padding: 6px 12px; border-radius: 6px; color: var(--text-soft); cursor: pointer; }
+.mcp-transport span { padding: 6px 12px; border-radius: var(--radius-sm); color: var(--text-soft); cursor: pointer; }
 .mcp-transport input:checked + span { color: var(--text); background: var(--control-thumb); box-shadow: var(--shadow-card); }
 .mcp-transport input:focus-visible + span { box-shadow: var(--focus-shadow); }
 .mcp-form details { padding-top: 12px; border-top: 1px solid var(--border); }

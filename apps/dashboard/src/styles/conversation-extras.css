@@ -48,44 +48,44 @@
 .session-index-item .session-index-icon[data-session-state="unavailable"] { border-style: dotted; opacity: .8; }
 @keyframes session-status-breathe { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .session-index-item .session-index-icon[data-session-state] { animation: none; } }
-.user-question-summary { box-sizing: border-box; width: min(640px, 100%); margin: 0; padding: 12px 16px; border: 1px solid var(--border); border-radius: 12px; background: transparent; font-size: var(--font-size-body-sm); line-height: var(--line-height-read); }
+.user-question-summary { box-sizing: border-box; width: min(640px, 100%); margin: 0; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: transparent; font-size: var(--font-size-body-sm); line-height: var(--line-height-read); }
 .user-question-summary-item + .user-question-summary-item { margin-top: 14px; }
 .user-question-summary dt { color: var(--text-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
 .user-question-summary dd { margin: 3px 0 0; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 .user-question-summary-skipped { color: var(--text-soft); }
 /* Keep the header and actions visible while longer question content scrolls inside the card. */
 .conversation-compose-box:has(> .user-question-card) { padding: 0; border: 0; background: transparent; box-shadow: none; gap: 8px; }
-.user-question-card { --question-option-fill: var(--fill); --question-option-hover: var(--fill-strong); --question-option-selected: var(--accent-soft); width: min(var(--assistant-content-width, 780px), 100%); margin-inline: auto; box-sizing: border-box; border: 1px solid var(--border-strong); border-radius: 16px; background: var(--surface); padding: 12px; display: flex; flex-direction: column; gap: 12px; max-height: min(60dvh, 560px); font-size: var(--font-size-ui); }
+.user-question-card { --question-option-fill: var(--fill); --question-option-hover: var(--fill-strong); --question-option-selected: var(--accent-soft); width: min(var(--assistant-content-width, 780px), 100%); margin-inline: auto; box-sizing: border-box; border: 1px solid var(--border-strong); border-radius: var(--radius-xl); background: var(--surface); padding: 12px; display: flex; flex-direction: column; gap: 12px; max-height: min(60dvh, 560px); font-size: var(--font-size-ui); }
 .user-question-header { display: flex; align-items: flex-start; gap: 8px; padding: 2px 0; flex-shrink: 0; }
-.user-question-progress { flex-shrink: 0; margin-top: 3px; padding: 3px 7px; border-radius: 12px; background: var(--fill-strong); color: var(--text); font-size: var(--font-size-caption); line-height: var(--line-height-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.user-question-progress { flex-shrink: 0; margin-top: 3px; padding: 3px 7px; border-radius: var(--radius-lg); background: var(--fill-strong); color: var(--text); font-size: var(--font-size-caption); line-height: var(--line-height-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .user-question-header h3 { flex: 1; min-width: 0; margin: 4px 0 0; font-size: var(--font-size-small); font-weight: 600; line-height: var(--line-height-ui); white-space: pre-wrap; overflow-wrap: anywhere; max-height: min(8dvh, 3rem); overflow-y: auto; }
 .user-question-header h3:focus-visible { outline: none; }
 .user-question-card button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .user-question-pagination { display: flex; align-items: center; flex-shrink: 0; color: var(--text-soft); }
-.user-question-pagination button, .user-question-stop { display: grid; place-items: center; width: 28px; height: 30px; padding: 0; border-radius: 8px; flex-shrink: 0; }
+.user-question-pagination button, .user-question-stop { display: grid; place-items: center; width: 28px; height: 30px; padding: 0; border-radius: var(--radius-md); flex-shrink: 0; }
 .user-question-card .user-question-stop { color: var(--text-soft); margin-left: 2px; }
 .user-question-pagination button:hover:not(:disabled), .user-question-stop:hover:not(:disabled) { background: var(--bg); color: var(--text); }
 .user-question-fields { overflow-y: auto; min-height: 0; overscroll-behavior: contain; scrollbar-width: thin; }
 .user-question-card fieldset { min-width: 0; border: 0; margin: 0; padding: 0; display: grid; gap: 5px; }
 .user-question-hint { display: block; padding: 0 12px 4px; font-size: var(--font-size-caption); color: var(--text-soft); }
-.user-question-option { position: relative; display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 8px; background: var(--question-option-fill); cursor: pointer; overflow-wrap: anywhere; transition: background 120ms ease; }
+.user-question-option { position: relative; display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: var(--radius-md); background: var(--question-option-fill); cursor: pointer; overflow-wrap: anywhere; transition: background 120ms ease; }
 .user-question-option:hover { background: var(--question-option-hover); }
 .user-question-option[data-selected="true"] { background: var(--question-option-selected); box-shadow: inset 0 0 0 1px var(--accent); }
 .user-question-option input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
-.user-question-number { display: flex; align-items: center; justify-content: center; flex: 0 0 20px; width: 20px; height: 20px; border-radius: 5px; border: 1px solid var(--border-strong); color: var(--text-soft); font-size: var(--font-size-caption); box-sizing: border-box; }
+.user-question-number { display: flex; align-items: center; justify-content: center; flex: 0 0 20px; width: 20px; height: 20px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); color: var(--text-soft); font-size: var(--font-size-caption); box-sizing: border-box; }
 .user-question-option[data-selected="true"] .user-question-number { color: var(--text); border-color: var(--text-soft); }
 .user-question-option-copy { min-width: 0; flex: 1; line-height: var(--line-height-ui); }
 .user-question-option-copy strong { display: block; font-size: var(--font-size-small); font-weight: 500; }
 .user-question-option-copy small { display: block; margin-top: 3px; font-size: var(--font-size-caption); color: var(--text-soft); white-space: pre-wrap; }
 .user-question-option:has(input:focus-visible), .user-question-card button:focus-visible, .user-question-custom textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .user-question-card fieldset:disabled .user-question-option { cursor: default; opacity: .65; }
-.user-question-custom { display: grid; gap: 10px; min-width: 0; padding: 10px 12px; border-radius: 8px; background: var(--question-option-fill); font-size: var(--font-size-small); color: var(--text); }
+.user-question-custom { display: grid; gap: 10px; min-width: 0; padding: 10px 12px; border-radius: var(--radius-md); background: var(--question-option-fill); font-size: var(--font-size-small); color: var(--text); }
 .user-question-custom-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.user-question-custom textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--border-strong); border-radius: 7px; padding: 8px 10px; resize: none; overflow-y: auto; background: var(--surface); color: var(--text); font: inherit; font-size: var(--font-size-caption); line-height: var(--line-height-ui); min-height: 38px; max-height: 120px; }
+.user-question-custom textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: 8px 10px; resize: none; overflow-y: auto; background: var(--surface); color: var(--text); font: inherit; font-size: var(--font-size-caption); line-height: var(--line-height-ui); min-height: 38px; max-height: 120px; }
 .user-question-custom textarea::placeholder { color: var(--text-soft); }
 .user-question-actions { display: flex; align-items: center; gap: 12px; padding: 0; flex-shrink: 0; }
 .user-question-buttons { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0; }
-.user-question-card .user-question-continue, .user-question-card .user-question-skip { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 11px; border-radius: 7px; border: 1px solid var(--border-strong); font-size: var(--font-size-caption); font-weight: 500; white-space: nowrap; }
+.user-question-card .user-question-continue, .user-question-card .user-question-skip { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 11px; border-radius: var(--radius-md); border: 1px solid var(--border-strong); font-size: var(--font-size-caption); font-weight: 500; white-space: nowrap; }
 .user-question-card .user-question-continue { background: var(--text); color: var(--surface); border-color: transparent; }
 .user-question-card .user-question-skip { color: var(--text-soft); }
 .user-question-card .user-question-continue:hover:not(:disabled) { background: var(--text-soft); }
@@ -94,7 +94,7 @@
 .user-question-error { color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--font-size-caption); line-height: var(--line-height-ui); margin: 0 12px 8px; }
 .session-index-item .session-index-icon[data-session-state="waiting_input"] { color: var(--accent); background: currentColor; border-color: currentColor; opacity: 1; animation: none; }
 @media (max-width: 700px) {
-  .user-question-card { padding: 8px; border-radius: 12px; }
+  .user-question-card { padding: 8px; border-radius: var(--radius-lg); }
   .user-question-header { gap: 4px; }
   .user-question-header h3 { font-size: var(--font-size-caption); margin-right: 4px; }
   .user-question-option { padding: 8px; gap: 10px; }
@@ -105,8 +105,8 @@
 /* Skill management uses the existing catalog and modal surfaces. */
 .workspace-header-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; width: 100%; }
 .skill-add-menu { position: relative; flex-shrink: 0; }
-.skill-add-menu-popup { position: absolute; z-index: 30; top: calc(100% + 8px); right: 0; min-width: 9rem; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px var(--shadow-soft); }
-.skill-add-menu-popup button { display: block; width: 100%; padding: 8px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.skill-add-menu-popup { position: absolute; z-index: 30; top: calc(100% + 8px); right: 0; min-width: 9rem; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 8px 24px var(--shadow-soft); }
+.skill-add-menu-popup button { display: block; width: 100%; padding: 8px 12px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .skill-add-menu-popup button:hover, .skill-add-menu-popup button:focus-visible { background: var(--fill); }
 .skill-detail-header-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .skill-detail-footer.user-skill-actions { justify-content: space-between; flex-shrink: 0; margin: 0; padding: 16px 20px; border-top: 1px solid var(--border); }
@@ -117,7 +117,7 @@
   .workspace-header-actions { gap: 8px; }
 }
 .user-skill-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
-.user-skill-actions button, .user-skill-actions select { font: inherit; border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; color: inherit; background: var(--surface); cursor: pointer; }
+.user-skill-actions button, .user-skill-actions select { font: inherit; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 7px 10px; color: inherit; background: var(--surface); cursor: pointer; }
 .user-skill-actions button:disabled { opacity: .5; cursor: default; }
 .user-skill-location, .user-skill-error { overflow-wrap: anywhere; white-space: pre-wrap; font-size: var(--font-size-small); }
 .user-skill-error { color: var(--text-soft); }
@@ -129,11 +129,11 @@
 .skill-detail-description { margin: 10px 0 0; color: var(--text-soft); line-height: var(--line-height-read); white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Keep the file picker's outer focus ring inside the scroll viewport. */
 .skill-detail-modal .modal-content { display: flex; flex-direction: column; min-height: 0; padding: 4px 24px 24px; }
-.skill-detail-body { padding: 20px; border-radius: 12px; background: transparent; }
+.skill-detail-body { padding: 20px; border-radius: var(--radius-lg); background: transparent; }
 .skill-detail-body .skill-content-pre { margin: 0; }
 .skill-more-menu { position: relative; }
 .skill-more-menu .skill-add-menu-popup { z-index: 30; }
-.skill-detail-info { padding: 16px; border: 1px solid var(--border); border-radius: 10px; overflow-wrap: anywhere; }
+.skill-detail-info { padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow-wrap: anywhere; }
 .skill-detail-info h3, .skill-detail-info h4 { margin: 0 0 10px; }
 .skill-detail-info dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; margin: 0 0 12px; }
 .skill-detail-info dt { color: var(--text-soft); }

@@ -41,7 +41,7 @@
   gap: 5px;
   padding: 2px 8px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: transparent;
   font-family: var(--font-mono);
   font-size: var(--font-size-caption);
@@ -93,7 +93,7 @@
 }
 
 .code-block {
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
   /* Identifiers and paths break badly under `anywhere`; let a genuinely long
      token scroll instead of splitting mid-word. */

@@ -16,9 +16,9 @@
 }
 .activity-theme .workspace-view-content { container: activity-content / inline-size; }
 .activity-theme .usage-page { gap: 20px; }
-.activity-theme .usage-range { background: var(--fill); border-radius: 8px; padding: 3px; }
+.activity-theme .usage-range { background: var(--fill); border-radius: var(--radius-md); padding: 3px; }
 .activity-theme .usage-range-button {
-  min-height: 30px; border-radius: 6px; padding: 5px 14px;
+  min-height: 30px; border-radius: var(--radius-sm); padding: 5px 14px;
   font-size: var(--font-size-ui); font-weight: 400; color: var(--text-soft);
 }
 .activity-theme .usage-range-button:hover { background: var(--fill); color: var(--text); }
@@ -71,7 +71,7 @@
 }
 .activity-theme .usage-chart { gap: 0; }
 .activity-theme .usage-chart-day {
-  padding: 0; border: 0; border-radius: 4px; background: transparent; color: inherit;
+  padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: inherit;
   font: inherit; cursor: default; text-align: center;
 }
 .activity-theme .usage-chart-day:hover { background: var(--fill); }
@@ -80,13 +80,13 @@
 }
 .activity-theme .usage-chart-label { font-size: var(--font-size-caption); padding-top: 10px; }
 .activity-theme .usage-chart-yaxis span { font-size: var(--font-size-caption); }
-.activity-theme .usage-chart-bar { min-width: 0; border-radius: 4px 4px 0 0; }
+.activity-theme .usage-chart-bar { min-width: 0; border-radius: var(--radius-xs) var(--radius-xs) 0 0; }
 .activity-theme .usage-chart-day:hover .usage-chart-bar { filter: none; }
 .activity-theme .usage-chart-point {
   width: 8px; height: 8px; border: 2px solid var(--surface);
 }
 .activity-theme .usage-chart-tooltip {
-  min-width: 164px; padding: 12px; gap: 8px; border-radius: 8px;
+  min-width: 164px; padding: 12px; gap: 8px; border-radius: var(--radius-md);
   background: var(--surface-popover); box-shadow: 0 4px 16px var(--shadow-medium);
   font-size: var(--font-size-small);
 }
@@ -106,7 +106,7 @@
 .activity-theme .usage-section .session-table tbody td { font-size: var(--font-size-ui); }
 .activity-theme .empty-state {
   background: var(--bg); border: 1px solid var(--border);
-  border-radius: 8px; color: var(--text-soft); box-shadow: none;
+  border-radius: var(--radius-md); color: var(--text-soft); box-shadow: none;
 }
 .activity-theme .dashboard-query-notice {
   background: var(--danger-soft); color: var(--danger); border-color: var(--danger-border);

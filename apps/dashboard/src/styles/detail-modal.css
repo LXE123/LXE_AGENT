@@ -13,7 +13,7 @@
   max-height: min(720px, calc(100vh - 40px));
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--surface);
   box-shadow: 0 30px 80px var(--shadow-strong);
 }
@@ -71,7 +71,7 @@
   padding: 8px 11px;
   overflow: auto;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: 0 10px 28px var(--shadow-strong);
   color: var(--text-soft);
@@ -103,7 +103,7 @@
   place-items: center;
   flex: 0 0 auto;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--surface);
   cursor: pointer;
   transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease, transform 0.16s ease;
@@ -134,7 +134,7 @@
 .schema-block {
   min-width: 0;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 
@@ -156,7 +156,7 @@
 .param-row {
   padding: 9px 10px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--surface);
 }
 
@@ -175,7 +175,7 @@
 
 .param-badge {
   padding: 2px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--fill);
   color: var(--text-soft);
   font-size: var(--font-size-caption);
@@ -234,7 +234,7 @@
   min-height: 28px;
   padding: 4px 10px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text-soft);
   cursor: pointer;
@@ -310,7 +310,7 @@ pre {
   gap: 4px;
   padding: 9px 10px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--text);
   cursor: pointer;
@@ -342,7 +342,7 @@ pre {
   max-width: 280px;
   padding: 4px 8px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--text);
   font-family: var(--font-mono);
@@ -377,7 +377,7 @@ pre {
   padding: 1rem;
   overflow-x: auto;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--surface-chrome);
 }
 
@@ -395,7 +395,7 @@ pre {
   margin: 0 0 12px;
   padding: 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--bg);
   color: var(--text-soft);
   font-size: var(--font-size-ui);
@@ -437,7 +437,7 @@ pre {
 
   .desktop-onboarding-card,
   .desktop-settings-modal {
-    border-radius: 14px;
+    border-radius: var(--radius-xl);
   }
 
   .sidebar-dismiss {
@@ -459,7 +459,7 @@ pre {
     margin-top: 0;
     padding-top: 12px;
     border: 1px solid var(--sidebar-border);
-    border-radius: 14px;
+    border-radius: var(--radius-xl);
     box-shadow: 0 22px 52px var(--sidebar-shadow);
   }
 

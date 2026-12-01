@@ -1,7 +1,7 @@
 .dashboard-query-notice {
   margin: 0 0 12px;
   border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--accent-soft);
   color: var(--accent);
   padding: 9px 12px;
@@ -14,7 +14,7 @@
   top: 12px;
   right: 18px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--bg) 92%, transparent);
   color: var(--text-soft);
   padding: 4px 9px;
@@ -42,7 +42,7 @@
   place-items: center;
   width: 56px;
   height: 56px;
-  border-radius: 16px;
+  border-radius: var(--radius-xl);
   background: var(--accent-soft);
   border: 1px solid var(--border-strong);
   color: var(--accent);
@@ -87,7 +87,7 @@
   gap: 7px;
   padding: 7px 10px;
   border: 1px solid var(--border-strong);
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: var(--accent-soft);
   color: var(--accent);
   cursor: pointer;
@@ -124,7 +124,7 @@
   align-items: center;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -152,7 +152,7 @@
   width: 5px;
   height: 5px;
   border: 1.5px solid currentColor;
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   opacity: 0.4;
 }
 
@@ -166,7 +166,7 @@
   height: 28px;
   place-items: center;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: currentColor;
   cursor: pointer;
@@ -250,7 +250,7 @@
   padding: 4px 12px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   box-shadow: var(--shadow-card);
 }
 
@@ -271,7 +271,7 @@
 .sessions-page .session-index-item:hover,
 .sessions-page .session-index-item:focus-visible,
 .sessions-page .session-index-item.active {
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .sessions-page .session-index-item .primary-cell {
@@ -301,7 +301,7 @@
   margin-top: auto;
   padding: 9px 10px;
   border: 1px solid var(--sidebar-border, var(--border));
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--sidebar-hover, var(--surface));
   color: inherit;
   cursor: pointer;
@@ -326,7 +326,7 @@
   height: 30px;
   place-items: center;
   flex: 0 0 auto;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
   box-shadow: 0 4px 12px var(--shadow-strong);
 }
@@ -335,7 +335,7 @@
   display: block;
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .sidebar-status-copy {
@@ -385,7 +385,7 @@
 .sessions-panel .table-shell {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   padding: 6px 12px;
   box-shadow: var(--shadow-card);
 }
@@ -425,16 +425,16 @@
 }
 
 .session-table tbody td:first-child {
-  border-radius: 8px 0 0 8px;
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
 }
 
 .session-table tbody td:last-child {
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
 }
 
 .sessions-panel .session-table tbody td:first-child,
 .sessions-panel .session-table tbody td:last-child {
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .clickable-row {

@@ -29,7 +29,7 @@
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--sidebar-ink-soft, var(--text-soft));
   cursor: pointer;
@@ -53,5 +53,5 @@
   height: calc(50% + 1px);
   border-left: 1px solid var(--border-strong);
   border-bottom: 1px solid var(--border-strong);
-  border-bottom-left-radius: 8px;
+  border-bottom-left-radius: var(--radius-md);
 }

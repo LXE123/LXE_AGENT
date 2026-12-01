@@ -61,7 +61,7 @@
   overflow: auto;
   padding: 13px 15px;
   border: 1px solid var(--border-strong);
-  border-radius: 16px;
+  border-radius: var(--radius-xl);
   background: color-mix(in srgb, var(--surface) 96%, transparent);
   box-shadow: 0 18px 50px var(--shadow-strong), 0 2px 8px var(--shadow-soft);
   transform-origin: right bottom;
@@ -93,7 +93,7 @@
   place-items: center;
   padding: 0;
   border: 1px solid color-mix(in srgb, var(--surface) 14%, transparent);
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   background: var(--text);
   color: var(--surface);
   box-shadow: 0 12px 30px var(--shadow-strong), 0 2px 7px var(--shadow-medium);
@@ -163,7 +163,7 @@
   width: 9px;
   height: 9px;
   border: 2px solid var(--text);
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   background: var(--runtime-tone);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--runtime-tone) 22%, transparent);
 }
@@ -191,7 +191,7 @@
   margin: 0 -8px;
   border: 0;
   border-bottom: 1px solid var(--fill);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text);
   cursor: pointer;
@@ -226,7 +226,7 @@
   height: 30px;
   place-items: center;
   flex: 0 0 auto;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -283,7 +283,7 @@
   width: 7px;
   height: 7px;
   margin-right: 3px;
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   background: var(--runtime-tone);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--runtime-tone) 14%, transparent);
 }
@@ -301,7 +301,7 @@
   gap: 3px;
   padding: 16px 18px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   background: var(--surface);
   box-shadow: var(--shadow-card);
   cursor: pointer;
@@ -349,7 +349,7 @@
   flex-direction: column;
   padding: 16px 18px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   background: var(--surface);
   box-shadow: var(--shadow-card);
 }
@@ -377,7 +377,7 @@
   font-weight: 600;
   cursor: pointer;
   padding: 2px 4px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
 .home-panel-link:hover {
@@ -400,7 +400,7 @@
   background: transparent;
   cursor: pointer;
   text-align: left;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   transition: background 0.14s ease;
 }
 

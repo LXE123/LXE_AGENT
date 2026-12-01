@@ -10,7 +10,7 @@
   gap: 2px;
   padding: 3px;
   background: var(--fill);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   width: fit-content;
 }
 
@@ -18,7 +18,7 @@
   border: 0;
   background: transparent;
   color: var(--text-soft);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 5px 14px;
   font-size: var(--font-size-small);
   cursor: pointer;
@@ -47,7 +47,7 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-card);
 }
@@ -117,7 +117,7 @@
 .usage-section {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   padding: 16px 18px 18px;
   box-shadow: var(--shadow-card);
 }
@@ -265,7 +265,7 @@
   position: absolute;
   width: 5px;
   height: 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   transform: translate(-50%, -50%);
   animation: usage-point-pop 0.25s ease-out both;
   transition:
@@ -302,7 +302,7 @@
   min-width: 0;
   flex: 1 1 0;
   flex-direction: column;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   transition: background 0.14s ease;
 }
 
@@ -322,7 +322,7 @@
   display: inline-block;
   width: 38%;
   min-width: 2px;
-  border-radius: 3px 3px 0 0;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
   transform-origin: bottom;
   animation: usage-bar-rise 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) both;
   transition: filter 0.14s ease, height 0.25s ease;
@@ -375,7 +375,7 @@
   display: inline-block;
   width: 9px;
   height: 9px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
 }
 
 .usage-legend-dot.turns {
@@ -391,7 +391,7 @@
   gap: 4px;
   padding: 8px 11px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: 0 10px 28px var(--shadow-strong);
   color: var(--text-soft);
@@ -446,7 +446,7 @@
   display: block;
   width: 172px;
   height: 31px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .usage-skel-cell {
@@ -464,14 +464,14 @@
   display: block;
   width: 56%;
   height: 10px;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
 }
 
 .usage-skel-value {
   display: block;
   width: 34%;
   height: 18px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
 .usage-skel-chart {
@@ -483,7 +483,7 @@
   display: block;
   width: 96px;
   height: 13px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
 .usage-skel-bars {
@@ -496,7 +496,7 @@
 
 .usage-skel-bar {
   flex: 1;
-  border-radius: 4px 4px 0 0;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
 }
 
 .usage-table th,

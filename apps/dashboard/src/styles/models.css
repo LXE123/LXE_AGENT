@@ -64,7 +64,7 @@
 .models-source-empty {
   padding: 24px;
   border: 1px dashed var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   color: var(--text-soft);
   background: var(--bg);
   font-size: var(--font-size-ui);
@@ -106,7 +106,7 @@
   padding: 19px;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 15px;
+  border-radius: var(--radius-xl);
   background: var(--model-card-bg);
   box-shadow: var(--shadow-card);
   transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
@@ -403,7 +403,7 @@
   min-width: 0;
   padding: 14px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--surface);
   color: inherit;
   text-align: left;
@@ -447,7 +447,7 @@
   width: 44px;
   height: 44px;
   border: 1px solid var(--model-ring);
-  border-radius: 13px;
+  border-radius: var(--radius-lg);
   background: var(--model-soft);
   color: var(--model-hue-strong);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--model-hue) 8%, transparent);
@@ -511,7 +511,7 @@
 .model-card[data-provider="kimi_coding"] .item-icon {
   overflow: hidden;
   border-color: rgba(255, 255, 255, 0.16);
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   background: #000000;
   box-shadow:
     0 0 0 1px rgba(255, 255, 255, 0.04),
@@ -536,7 +536,7 @@
   gap: 4px;
   padding: 4px 8px;
   border: 1px solid var(--model-badge-border);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--model-badge-bg);
   color: var(--model-badge-color);
   font-size: var(--font-size-caption);
@@ -601,7 +601,7 @@
   gap: 5px;
   padding: 3px 7px;
   border: 1px solid var(--model-panel-border);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--model-panel-bg);
 }
 
@@ -626,7 +626,7 @@
   width: 5px;
   height: 5px;
   flex: 0 0 auto;
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   background: currentColor;
   content: "";
 }
@@ -651,7 +651,7 @@
   padding: 12px;
   overflow: hidden;
   border: 1px solid var(--model-panel-border);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--model-panel-bg);
   backdrop-filter: blur(8px);
 }
@@ -688,7 +688,7 @@
   padding: 6px 31px 6px 9px;
   overflow: hidden;
   border: 1px solid var(--model-panel-border);
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   outline: 0;
   background: var(--model-input-bg);
   color: var(--model-card-text);
@@ -739,7 +739,7 @@
   flex: 0 0 auto;
   gap: 4px;
   padding: 3px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   font-size: var(--font-size-caption);
 }
 
@@ -846,7 +846,7 @@
 .model-showcase-thinking-levels > span {
   padding: 3px 6px;
   border: 1px solid var(--model-panel-border);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--model-panel-bg) 78%, transparent);
 }
 
@@ -860,7 +860,7 @@
 .model-showcase-empty {
   padding: 20px 12px;
   border: 1px dashed var(--model-panel-border);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   color: var(--model-card-muted);
   font-size: var(--font-size-caption);
   text-align: center;
@@ -892,7 +892,7 @@
   min-height: 34px;
   padding: 7px 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   background: var(--accent-soft);
   color: var(--accent);
   font-size: var(--font-size-small);
@@ -978,7 +978,7 @@
   height: 38px;
   padding: 0 11px;
   border: 1px solid var(--model-panel-border);
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: var(--model-input-bg);
   color: var(--model-input-text);
   font: inherit;
@@ -1012,7 +1012,7 @@
   gap: 6px;
   padding: 0 12px;
   border: 1px solid var(--model-ring);
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: var(--model-soft);
   color: var(--model-hue-strong);
   font-size: var(--font-size-small);
@@ -1065,7 +1065,7 @@
   width: 5px;
   height: 5px;
   flex: 0 0 auto;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: currentColor;
   content: "";
 }
@@ -1103,7 +1103,7 @@
   margin: 15px 0 0;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: rgba(255, 255, 255, 0.5);
 }
 
@@ -1215,7 +1215,7 @@
   min-height: 34px;
   padding: 7px 8px;
   border: 1px solid var(--model-panel-border);
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: var(--model-input-bg);
   color: var(--model-card-soft-text);
   font-size: var(--font-size-small);

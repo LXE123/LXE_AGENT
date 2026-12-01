@@ -84,7 +84,7 @@
   overscroll-behavior: contain;
   padding: 24px;
   border-color: var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--surface-popover);
   color: var(--text);
   box-shadow: 0 16px 48px var(--shadow-medium), 0 2px 8px var(--shadow-soft);
@@ -110,7 +110,7 @@
   margin-top: 16px;
   padding: 8px 12px;
   border: 1px solid var(--danger-border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--danger-soft);
   color: var(--danger);
   white-space: pre-wrap;
@@ -127,7 +127,7 @@
   max-width: 100%;
   padding: 5px 12px;
   border-color: var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text);
   font-size: var(--font-size-ui);
@@ -202,7 +202,7 @@
   margin-top: 6px;
   padding: 3px 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -288,7 +288,7 @@
   width: max-content;
   padding: 3px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--surface-popover);
   color: var(--text);
   box-shadow: 0 3px 12px var(--shadow-soft);
@@ -298,7 +298,7 @@
   position-area: top span-right;
   justify-self: start;
 }
-.conversation-fork-menu [role="menuitem"] { min-height: 30px; gap: 8px; padding-inline: 9px; border-radius: 9px; }
+.conversation-fork-menu [role="menuitem"] { min-height: 30px; gap: 8px; padding-inline: 9px; border-radius: var(--radius-md); }
 .conversation-header .message-meta-action,
 .answer-footer .message-meta.role-assistant { color: var(--text-muted); }
 .conversation-header .message-meta-action { flex: none; width: 28px; height: 28px; }
@@ -307,6 +307,6 @@
 :is(.conversation-header, .answer-footer) .message-meta-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 :is(.conversation-header, .answer-footer) .message-meta-action:disabled { background: transparent; color: var(--text-disabled); cursor: default; }
 .answer-footer .message-meta.role-assistant { gap: 2px; min-height: 24px; }
-.answer-footer .message-meta.role-assistant .message-meta-action { width: 24px; height: 24px; border-radius: 7px; }
+.answer-footer .message-meta.role-assistant .message-meta-action { width: 24px; height: 24px; border-radius: var(--radius-md); }
 .answer-footer .message-meta.role-assistant .message-meta-copy svg { width: 14px; height: 14px; }
 .answer-footer .message-meta time { margin-inline-start: 5px; }

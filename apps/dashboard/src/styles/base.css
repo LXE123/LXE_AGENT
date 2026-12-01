@@ -32,6 +32,15 @@
   --line-height-tight: 1.25; /* titles and single-line labels */
   --line-height-ui: 1.5; /* controls and short multi-line UI text */
   --line-height-read: 1.6; /* paragraphs and conversation text */
+  /* Corner radius. Pixels, not rem: corners stay the same when the text size
+     setting changes. A nested element can use calc(outer - inset) to keep its
+     corner concentric with its container. */
+  --radius-xs: 4px; /* badges, inline code, small marks */
+  --radius-sm: 6px; /* chips, compact buttons, menu items */
+  --radius-md: 8px; /* buttons, inputs, list rows */
+  --radius-lg: 12px; /* cards, popovers, panels */
+  --radius-xl: 16px; /* dialogs, large cards, the app panel */
+  --radius-full: 999px; /* pills, and circles on square elements */
   /* Color. One neutral palette (CDS values) for the whole app, redefined for
      dark below. Components use these purpose names; raw colors appear only here,
      in the syntax theme (code-highlight.css) and in model brand colors

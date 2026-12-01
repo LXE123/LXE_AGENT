@@ -21,7 +21,7 @@
 .capabilities-theme .workspace-view-content { container: capabilities-content / inline-size; }
 .capabilities-theme .skill-add-menu { align-self: start; }
 .capabilities-theme .icon-button {
-  width: 32px; height: 32px; border: 1px solid var(--border); border-radius: 8px;
+  width: 32px; height: 32px; border: 1px solid var(--border); border-radius: var(--radius-md);
   background: transparent; color: var(--text-soft); box-shadow: none;
 }
 .capabilities-theme .icon-button:hover { background: var(--fill); color: var(--text); }
@@ -29,7 +29,7 @@
   outline: 2px solid var(--accent); outline-offset: 3px;
 }
 .capabilities-theme :is(input, select, textarea) {
-  border: 1px solid var(--border); border-radius: 8px;
+  border: 1px solid var(--border); border-radius: var(--radius-md);
   background: var(--field); color: var(--text); font: inherit;
 }
 .capabilities-theme :is(input, select, textarea):hover:not(:disabled) { border-color: var(--border-strong); }
@@ -40,7 +40,7 @@
 .capabilities-theme button:disabled { cursor: not-allowed; color: var(--text-muted); }
 .capabilities-theme .skill-add-menu-popup {
   padding: 6px; background: var(--surface-popover); border-color: var(--border);
-  box-shadow: 0 8px 24px var(--shadow-medium); border-radius: 10px;
+  box-shadow: 0 8px 24px var(--shadow-medium); border-radius: var(--radius-lg);
 }
 .capabilities-theme .skill-add-menu-popup button { font-size: var(--font-size-ui); color: var(--text); }
 .capabilities-theme .skill-add-menu-popup button:hover { background: var(--fill); }
@@ -57,7 +57,7 @@
 }
 .capabilities-theme .dashboard-refresh-indicator { background: var(--surface-popover); }
 .capabilities-theme .empty-state {
-  padding: 36px 20px; border: 1px solid var(--border); border-radius: 10px;
+  padding: 36px 20px; border: 1px solid var(--border); border-radius: var(--radius-lg);
   background: var(--bg); color: var(--text-soft); box-shadow: none;
 }
 
@@ -105,7 +105,7 @@
 .capabilities-theme .catalog-item .pill-row { gap: 6px; padding-top: 10px; }
 .capabilities-theme .catalog-item .pill svg { color: currentColor; }
 .capabilities-theme .catalog-item .pill {
-  min-height: 20px; padding: 2px 6px; border: 0; border-radius: 4px;
+  min-height: 20px; padding: 2px 6px; border: 0; border-radius: var(--radius-xs);
   background: var(--fill); color: var(--text-soft); font-size: var(--font-size-caption); font-weight: 400;
 }
 .capabilities-theme .catalog-item > .pill { margin-top: 10px; }
@@ -132,11 +132,11 @@
 .capabilities-theme .connection-state.error i { background: var(--danger); }
 .capabilities-theme .mcp-toggle {
   min-width: 64px; min-height: 32px; padding: 5px 12px;
-  border: 1px solid var(--border); border-radius: 7px;
+  border: 1px solid var(--border); border-radius: var(--radius-md);
   color: var(--text); background: transparent; font-weight: 400; font-size: var(--font-size-ui);
 }
 .capabilities-theme .mcp-toggle:hover:not(:disabled) { border-color: var(--border-strong); background: var(--fill); }
-.capabilities-theme .connection-row-error { padding: 10px 12px; border-radius: 6px; background: var(--danger-soft); font-size: var(--font-size-small); overflow-wrap: anywhere; }
+.capabilities-theme .connection-row-error { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--danger-soft); font-size: var(--font-size-small); overflow-wrap: anywhere; }
 
 /* Model comparison keeps a single flat tile per provider, with no inner card. */
 .capabilities-theme .models-page { gap: 36px; }
@@ -146,7 +146,7 @@
 .capabilities-theme .models-source-heading h2 svg { color: var(--text-soft); width: 17px; height: 17px; }
 .capabilities-theme .models-source-heading p { font-size: var(--font-size-ui); }
 .capabilities-theme .models-source-heading .models-source-counts { font-size: var(--font-size-small); color: var(--text-muted); }
-.capabilities-theme .models-source-empty { border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+.capabilities-theme .models-source-empty { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg); }
 .capabilities-theme .models-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 .capabilities-theme .models-grid .model-card[data-provider] {
   --model-hue: var(--accent);
@@ -163,13 +163,13 @@
   --model-badge-color: var(--accent);
   --model-badge-border: transparent;
   min-height: 0; max-width: none; padding: 24px; border: 1px solid var(--border);
-  border-radius: 12px; background: var(--bg); box-shadow: none; transform: none; transition: none;
+  border-radius: var(--radius-lg); background: var(--bg); box-shadow: none; transform: none; transition: none;
 }
 .capabilities-theme .models-grid .model-card[data-provider]::before,
 .capabilities-theme .models-grid .model-card[data-provider]::after { content: none; animation: none; }
 .capabilities-theme .models-grid .model-card[data-provider].item-active { border-color: var(--border-strong); }
 .capabilities-theme .models-grid .model-card[data-provider] .item-icon {
-  width: 36px; height: 36px; border: 0; border-radius: 8px;
+  width: 36px; height: 36px; border: 0; border-radius: var(--radius-md);
   background: transparent; color: var(--text); box-shadow: none;
 }
 .capabilities-theme .models-grid .model-card[data-provider] .item-icon .provider-brand-mark { filter: none; }
@@ -198,7 +198,7 @@
 .capabilities-theme .model-showcase-unavailable { color: var(--danger); }
 
 /* Detail dialogs share the palette without repainting dialogs opened elsewhere. */
-.capabilities-theme .modal { border: 1px solid var(--border); border-radius: 16px; background: var(--surface); box-shadow: 0 24px 80px var(--shadow-strong); }
+.capabilities-theme .modal { border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--surface); box-shadow: 0 24px 80px var(--shadow-strong); }
 .capabilities-theme .modal-header { padding: 28px 28px 20px; border-bottom-color: var(--fill); }
 .capabilities-theme .modal-header h2 { font-size: var(--font-size-title-sm); font-weight: 600; overflow-wrap: anywhere; }
 .capabilities-theme .modal-content { padding: 24px 28px 28px; }
@@ -214,7 +214,7 @@
 .capabilities-theme .skill-content-pre { background: var(--bg); border-color: var(--border); color: var(--text); }
 .capabilities-theme .skill-file-select { min-height: 36px; padding: 6px 10px; font-size: var(--font-size-ui); }
 .capabilities-theme .skill-detail-footer { border-top-color: var(--fill); padding: 16px 28px; }
-.capabilities-theme .skill-detail-footer > button { background: transparent; border: 1px solid var(--border); border-radius: 7px; color: var(--text); font-size: var(--font-size-ui); }
+.capabilities-theme .skill-detail-footer > button { background: transparent; border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--text); font-size: var(--font-size-ui); }
 .capabilities-theme .skill-detail-footer > button:last-child { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
 .capabilities-theme .skill-detail-footer > button:last-child:hover:not(:disabled) { background: var(--accent-hover); }
 .capabilities-theme .skill-detail-footer > button:last-child:disabled { background: var(--fill); border-color: var(--border); color: var(--text-muted); }
