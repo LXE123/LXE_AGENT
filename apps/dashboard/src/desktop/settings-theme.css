@@ -8,7 +8,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--surface);
-  box-shadow: 0 24px 80px var(--shadow-strong), 0 2px 8px var(--shadow-medium);
+  box-shadow: var(--shadow-lg);
 }
 .desktop-settings-theme .desktop-settings-workspace { grid-template-columns: 228px minmax(0, 1fr); }
 .desktop-settings-theme .desktop-settings-dismiss {
@@ -160,7 +160,7 @@
 .desktop-settings-theme .desktop-appearance-option:hover { background: transparent; color: var(--text); }
 .desktop-settings-theme .desktop-appearance-option.active {
   background: var(--control-thumb); color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--border), 0 1px 2px var(--shadow-soft);
+  box-shadow: inset 0 0 0 1px var(--border), var(--shadow-sm);
 }
 .desktop-settings-theme .desktop-appearance-badge { background: var(--fill); color: var(--text-soft); font-weight: 400; }
 .desktop-settings-theme .desktop-primary-button:not(.desktop-danger-button),
@@ -174,7 +174,7 @@
 .desktop-settings-theme .desktop-local-model-actions .desktop-primary-button:not(.desktop-danger-button):hover:not(:disabled) { background: var(--fill); border-color: var(--border-strong); }
 .desktop-settings-theme .desktop-confirm-dialog footer .desktop-danger-button { background: var(--danger-fill); border-color: var(--danger-fill); color: var(--text-on-danger); }
 .desktop-settings-theme .desktop-confirm-dialog footer .desktop-danger-button:hover:not(:disabled) { background: var(--danger-fill-hover); border-color: var(--danger-fill-hover); }
-.desktop-settings-theme .lxe-update-dialog { box-shadow: 0 16px 60px var(--shadow-strong); }
+.desktop-settings-theme .lxe-update-dialog { box-shadow: var(--shadow-lg); }
 .desktop-settings-theme .device-permission-status.verified { color: var(--success); background: var(--success-soft); }
 .desktop-settings-theme .device-permission-status.cached { color: var(--warning); background: var(--warning-soft); }
 .desktop-settings-theme :is(.device-permission-status.denied, .device-permission-status.error) { color: var(--danger); background: var(--danger-soft); }

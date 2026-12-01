@@ -136,7 +136,7 @@
   margin: 0;
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 1px 4px var(--shadow-strong);
+  box-shadow: var(--shadow-sm);
 }
 
 .input-attachment-draft .input-attachment-remove:hover {

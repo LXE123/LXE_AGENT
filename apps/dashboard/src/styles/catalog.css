@@ -19,7 +19,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--surface);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-sm);
 }
 
 .catalog-section-toggle {
@@ -155,14 +155,14 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: 0 1px 2px var(--shadow-soft);
+  box-shadow: var(--shadow-sm);
 }
 
 .catalog-item.item-button:hover,
 .catalog-item.item-button:focus-visible {
   border-color: var(--border-strong);
   background: var(--surface);
-  box-shadow: 0 10px 24px var(--shadow-soft);
+  box-shadow: var(--shadow-md);
   transform: translateY(-1px);
 }
 

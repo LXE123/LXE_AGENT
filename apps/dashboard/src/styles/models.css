@@ -108,7 +108,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--model-card-bg);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-sm);
   transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
   container-name: model-card;
   container-type: inline-size;
@@ -134,14 +134,14 @@
 
 .models-grid .model-card:hover {
   border-color: var(--model-ring);
-  box-shadow: 0 2px 4px var(--shadow-soft), 0 14px 32px var(--shadow-soft);
+  box-shadow: var(--shadow-md);
   transform: translateY(-1px);
 }
 
 .models-grid .model-card.item-active {
   border-color: var(--model-ring);
   background: var(--model-card-active-bg);
-  box-shadow: 0 0 0 1px var(--model-ring), 0 15px 34px var(--shadow-soft);
+  box-shadow: 0 0 0 1px var(--model-ring), var(--shadow-md);
 }
 
 .model-card[data-provider="kimi_coding"] {
@@ -419,7 +419,7 @@
 .item-button:focus-visible {
   border-color: var(--border-strong);
   background: var(--fill);
-  box-shadow: 0 12px 30px var(--shadow-soft);
+  box-shadow: var(--shadow-md);
 }
 
 .item-button:focus-visible {
@@ -1287,7 +1287,7 @@
   --model-input-disabled-bg: var(--model-panel-bg);
   --model-input-text: var(--model-card-text);
   border-color: var(--model-panel-border);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-sm);
 }
 
 :root[data-theme="dark"] .model-card:not([data-provider="kimi_coding"]):hover {
@@ -1296,7 +1296,7 @@
 
 :root[data-theme="dark"] .model-card:not([data-provider="kimi_coding"]).item-active {
   border-color: var(--model-ring);
-  box-shadow: 0 0 0 1px var(--model-ring), var(--shadow-card);
+  box-shadow: 0 0 0 1px var(--model-ring), var(--shadow-sm);
 }
 
 :root[data-theme="dark"] .model-card:not([data-provider="kimi_coding"])::after {

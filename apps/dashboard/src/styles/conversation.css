@@ -168,7 +168,7 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-full);
   background: var(--surface);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-sm);
   color: var(--text-soft);
   cursor: pointer;
   font: inherit;

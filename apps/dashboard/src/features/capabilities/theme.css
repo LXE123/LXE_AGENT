@@ -40,13 +40,13 @@
 .capabilities-theme button:disabled { cursor: not-allowed; color: var(--text-muted); }
 .capabilities-theme .skill-add-menu-popup {
   padding: 6px; background: var(--surface-popover); border-color: var(--border);
-  box-shadow: 0 8px 24px var(--shadow-medium); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md); border-radius: var(--radius-lg);
 }
 .capabilities-theme .skill-add-menu-popup button { font-size: var(--font-size-ui); color: var(--text); }
 .capabilities-theme .skill-add-menu-popup button:hover { background: var(--fill); }
 .capabilities-theme .skill-add-menu > .skill-add-menu-popup {
   border-color: var(--fill);
-  box-shadow: 0 3px 12px var(--shadow-soft);
+  box-shadow: var(--shadow-md);
 }
 .capabilities-theme .skill-add-menu > .skill-add-menu-popup button:is(:hover, :focus-visible) {
   background: var(--fill);
@@ -198,7 +198,7 @@
 .capabilities-theme .model-showcase-unavailable { color: var(--danger); }
 
 /* Detail dialogs share the palette without repainting dialogs opened elsewhere. */
-.capabilities-theme .modal { border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--surface); box-shadow: 0 24px 80px var(--shadow-strong); }
+.capabilities-theme .modal { border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow-lg); }
 .capabilities-theme .modal-header { padding: 28px 28px 20px; border-bottom-color: var(--fill); }
 .capabilities-theme .modal-header h2 { font-size: var(--font-size-title-sm); font-weight: 600; overflow-wrap: anywhere; }
 .capabilities-theme .modal-content { padding: 24px 28px 28px; }

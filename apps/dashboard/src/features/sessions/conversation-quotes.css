@@ -25,12 +25,12 @@
 .message-quote-open > :is(svg, small) { flex: none; }
 .message-quote-open small { margin-inline-start: auto; color: var(--text-soft); }
 .quote-icon { flex: none; width: 28px; height: 28px; border-radius: var(--radius-sm); }
-.selection-quote, .quote-preview { background: var(--surface-popover); border: 1px solid var(--border); box-shadow: var(--shadow-card); }
+.selection-quote, .quote-preview { background: var(--surface-popover); border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
 .selection-quote { position: fixed; z-index: 50; border-radius: var(--radius-lg); overflow: auto; max-height: 60vh; font-size: var(--font-size-ui); }
 .quote-trigger { padding: 6px 10px; border-radius: var(--radius-md); }
 .selection-quote:has(.selection-quote-card) {
   width: 268px; box-sizing: border-box; border-radius: var(--radius-lg);
-  box-shadow: 0 2px 6px var(--shadow-soft), 0 8px 24px var(--shadow-medium);
+  box-shadow: var(--shadow-md);
 }
 .selection-quote:has(textarea:focus-visible) { border-color: color-mix(in srgb, var(--accent) 55%, var(--surface-popover)); }
 ::highlight(lxe-quote-source) { background-color: Highlight; color: HighlightText; }

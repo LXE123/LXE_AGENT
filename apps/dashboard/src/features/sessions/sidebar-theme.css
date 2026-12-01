@@ -10,7 +10,6 @@
   --sidebar-hover: color-mix(in srgb, var(--sidebar-bg) 95%, var(--sidebar-ink));
   --sidebar-active: color-mix(in srgb, var(--sidebar-bg) 94%, var(--sidebar-ink));
   --sidebar-action-bg: var(--sidebar-hover);
-  --sidebar-shadow: var(--shadow-strong);
   --focus-ring: var(--accent);
   --sidebar-row-height: 30px;
   --sidebar-group-height: 30px;

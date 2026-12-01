@@ -78,7 +78,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--surface-popover);
-  box-shadow: 0 8px 24px var(--fill), 0 1px 3px var(--border);
+  box-shadow: var(--shadow-md);
 }
 
 .desktop-fatal-card h1, .desktop-fatal-card p { margin: 0; }
@@ -107,7 +107,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--surface);
-  box-shadow: 0 24px 80px var(--shadow-medium);
+  box-shadow: var(--shadow-lg);
 }
 
 .desktop-onboarding-card {
@@ -134,7 +134,7 @@
   height: 54px;
   place-items: center;
   border-radius: var(--radius-xl);
-  box-shadow: 0 8px 24px var(--shadow-soft);
+  box-shadow: var(--shadow-md);
 }
 
 .desktop-onboarding-mark img {
@@ -475,7 +475,7 @@
 .desktop-cloud-shortcuts-grid > button:focus-visible:not(:disabled) {
   border-color: var(--accent);
   background: var(--accent-soft);
-  box-shadow: 0 5px 14px var(--shadow-soft);
+  box-shadow: var(--shadow-md);
   transform: translateY(-1px);
 }
 
@@ -1249,7 +1249,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--surface);
-  box-shadow: 0 30px 80px var(--shadow-strong);
+  box-shadow: var(--shadow-lg);
 }
 
 .desktop-cloud-binding-dialog > header {
@@ -1378,7 +1378,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--surface);
-  box-shadow: 0 30px 80px var(--shadow-strong);
+  box-shadow: var(--shadow-lg);
 }
 
 .desktop-confirm-icon {
@@ -1453,7 +1453,7 @@
   border: 1px solid var(--success-border);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-sm);
   color: var(--success);
   font-size: var(--font-size-small);
 }

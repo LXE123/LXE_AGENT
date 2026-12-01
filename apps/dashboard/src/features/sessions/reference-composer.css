@@ -9,7 +9,7 @@
 .composer-reference-chip svg { flex-shrink: 0; align-self: center; }
 .composer-skill-reference { padding: 0 4px; color: var(--composer-reference-color); background: transparent; border-radius: var(--radius-xs); font: inherit; vertical-align: baseline; box-decoration-break: clone; -webkit-box-decoration-break: clone; cursor: pointer; }
 .composer-reference-chip:hover, .composer-skill-reference:hover { background: var(--composer-reference-hover); }
-.composer-candidates { position: absolute; z-index: 40; bottom: calc(100% + 4px); left: 0; right: 0; box-sizing: border-box; max-height: 400px; overflow: hidden; display: flex; flex-direction: column; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 6px 28px var(--shadow-medium); }
+.composer-candidates { position: absolute; z-index: 40; bottom: calc(100% + 4px); left: 0; right: 0; box-sizing: border-box; max-height: 400px; overflow: hidden; display: flex; flex-direction: column; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-md); }
 .composer-candidates[data-overflow-below]::after { content: ""; position: absolute; right: 14px; bottom: 4px; left: 4px; height: 16px; background: linear-gradient(to bottom, transparent, var(--surface)); pointer-events: none; }
 .composer-candidate-viewport { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .composer-candidate { display: flex; gap: 6px; align-items: center; box-sizing: border-box; min-height: 34px; padding: 6px 8px; border-radius: var(--radius-md); cursor: pointer; font-size: var(--font-size-ui); line-height: var(--line-height-ui); }

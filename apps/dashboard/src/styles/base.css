@@ -85,7 +85,12 @@
   --shadow-soft: rgb(0 0 0 / 5%);
   --shadow-medium: rgb(0 0 0 / 10%);
   --shadow-strong: rgb(0 0 0 / 18%);
-  --shadow-card: 0 1px 2px var(--shadow-soft);
+  /* Elevation. Three levels built from the shadow colors above, so dark mode
+     follows on its own. Pick by role, not by size: rings, focus outlines and
+     inset borders are not elevation and stay box-shadow lines of their own. */
+  --shadow-sm: 0 1px 2px var(--shadow-soft); /* resting: cards, active tabs and segments */
+  --shadow-md: 0 2px 6px var(--shadow-soft), 0 8px 24px var(--shadow-medium); /* floating: menus, popovers, tooltips, toasts, lifted cards */
+  --shadow-lg: 0 2px 8px var(--shadow-medium), 0 24px 64px var(--shadow-strong); /* over the page: dialogs, the peek sidebar, editors */
   --scrollbar-thumb: var(--border-strong);
   /* Data colors: activity charts and heatmaps. */
   --chart-blue: #2a78d6;

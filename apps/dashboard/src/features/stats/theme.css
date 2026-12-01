@@ -23,7 +23,7 @@
 }
 .activity-theme .usage-range-button:hover { background: var(--fill); color: var(--text); }
 .activity-theme .usage-range-button.active {
-  background: var(--control-thumb); color: var(--text); font-weight: 500; box-shadow: 0 1px 2px var(--shadow-soft);
+  background: var(--control-thumb); color: var(--text); font-weight: 500; box-shadow: var(--shadow-sm);
 }
 .activity-theme :is(button, summary):focus-visible {
   outline: 2px solid var(--accent); outline-offset: 3px; box-shadow: none;
@@ -87,7 +87,7 @@
 }
 .activity-theme .usage-chart-tooltip {
   min-width: 164px; padding: 12px; gap: 8px; border-radius: var(--radius-md);
-  background: var(--surface-popover); box-shadow: 0 4px 16px var(--shadow-medium);
+  background: var(--surface-popover); box-shadow: var(--shadow-md);
   font-size: var(--font-size-small);
 }
 .activity-theme .usage-breakdowns { border-top: 1px solid var(--border); }

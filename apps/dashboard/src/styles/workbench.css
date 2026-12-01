@@ -90,7 +90,7 @@
   border-radius: var(--radius-xl);
   background: var(--surface);
   padding: 20px;
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-sm);
 }
 
 .workbench-step-heading {
@@ -589,7 +589,7 @@
   border-radius: var(--radius-xl);
   background: var(--surface);
   padding: 18px;
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-sm);
   text-align: left;
   cursor: pointer;
 }
@@ -660,7 +660,7 @@
   border-radius: var(--radius-xl);
   background: var(--surface);
   padding: 18px;
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-sm);
 }
 
 .asset-slot-header {

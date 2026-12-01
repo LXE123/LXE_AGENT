@@ -19,7 +19,7 @@
   color: var(--text-soft);
   padding: 4px 9px;
   font-size: var(--font-size-caption);
-  box-shadow: 0 4px 14px var(--shadow-soft);
+  box-shadow: var(--shadow-md);
 }
 
 .dashboard-home-panel .content-panel {
@@ -251,7 +251,7 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-sm);
 }
 
 .sessions-page .session-index-item {
@@ -328,7 +328,7 @@
   flex: 0 0 auto;
   border-radius: var(--radius-md);
   background: transparent;
-  box-shadow: 0 4px 12px var(--shadow-strong);
+  box-shadow: var(--shadow-md);
 }
 
 .sidebar-status-icon img {
@@ -387,7 +387,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   padding: 6px 12px;
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-sm);
 }
 
 .sessions-panel .session-table {

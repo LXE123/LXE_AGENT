@@ -112,7 +112,7 @@
   border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--danger);
-  box-shadow: 0 4px 20px var(--shadow-medium);
+  box-shadow: var(--shadow-md);
 }
 
 :root:has(.desktop-platform-win32) :is(.modal-backdrop, .sent-image-backdrop, .session-delete-backdrop) {

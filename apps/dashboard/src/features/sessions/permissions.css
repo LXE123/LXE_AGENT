@@ -1,6 +1,6 @@
 .permission-picker .permission-menu { left: 0; right: auto; min-width: min(290px, calc(100vw - 96px)); max-width: calc(100vw - 96px); }
 .permission-error { color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--font-size-small); }
-.permission-picker > .permission-error { position: absolute; bottom: 100%; background: var(--surface); padding: 10px; width: 300px; box-shadow: 0 4px 20px var(--shadow-medium); border-radius: var(--radius-md); z-index: 10; }
+.permission-picker > .permission-error { position: absolute; bottom: 100%; background: var(--surface); padding: 10px; width: 300px; box-shadow: var(--shadow-md); border-radius: var(--radius-md); z-index: 10; }
 
 .session-delete-backdrop.permission-confirm-backdrop { background: var(--scrim); }
 .session-delete-dialog.permission-confirm-dialog {
@@ -18,7 +18,7 @@
   border-radius: var(--radius-xl);
   background: var(--confirm-surface);
   color: var(--confirm-ink);
-  box-shadow: 0 16px 48px var(--shadow-strong), 0 2px 8px var(--shadow-medium);
+  box-shadow: var(--shadow-lg);
 }
 .session-delete-dialog.permission-confirm-dialog > h2 { margin: 0; color: var(--confirm-ink); font-size: var(--font-size-title-sm); font-weight: 500; line-height: var(--line-height-ui); }
 .session-delete-dialog.permission-confirm-dialog > p { margin: 8px 0 0; color: var(--confirm-description); font-size: var(--font-size-body-sm); line-height: var(--line-height-read); overflow-wrap: anywhere; text-wrap: wrap; }
@@ -50,7 +50,7 @@
 }
 
 /* LXE adaptation of CDS surface, ink and state tokens; not an upstream approval-card spec. */
-.permission-approval { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 1px 2px var(--shadow-soft), 0 4px 12px var(--shadow-soft); }
+.permission-approval { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-sm); }
 .permission-approval-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; padding: 16px 16px 0; }
 .permission-approval-heading h3 { margin: 0; color: var(--text); font-size: var(--font-size-body); font-weight: 600; line-height: var(--line-height-ui); overflow-wrap: anywhere; }
 .permission-approval-count { margin-left: auto; color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-ui); }

@@ -211,7 +211,7 @@
 .welcome-range-button.is-active {
   background: var(--surface);
   color: var(--text);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-sm);
 }
 
 .welcome-metrics {
@@ -762,7 +762,7 @@
   padding-right: 8px;
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: 0 1px 2px var(--shadow-soft), 0 3px 8px var(--shadow-soft);
+  box-shadow: var(--shadow-sm);
   transition: background-color 0.16s ease;
 }
 
@@ -936,7 +936,7 @@
   border: 0.5px solid var(--border-strong);
   border-radius: var(--radius-xl);
   background: var(--surface);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-md);
 }
 
 .conversation-composer.drag-active .conversation-compose-box {
@@ -1169,7 +1169,7 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: 0 18px 50px var(--shadow-strong);
+  box-shadow: var(--shadow-md);
   font-size: var(--font-size-caption);
 }
 
@@ -1279,7 +1279,7 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: 0 18px 50px var(--shadow-strong);
+  box-shadow: var(--shadow-md);
 }
 
 .conversation-model-menu-heading {
@@ -1408,7 +1408,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface-popover);
-  box-shadow: 0 6px 24px var(--shadow-medium);
+  box-shadow: var(--shadow-md);
 }
 
 .conversation-thinking-heading,
@@ -1460,7 +1460,7 @@
   border: 1px solid var(--fill);
   border-radius: var(--radius-md);
   background: var(--surface-popover);
-  box-shadow: 0 2px 8px var(--shadow-soft);
+  box-shadow: var(--shadow-md);
   color: var(--text-soft);
   font-size: var(--font-size-caption);
   line-height: var(--line-height-ui);

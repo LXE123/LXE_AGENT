@@ -113,7 +113,7 @@
 .file-tab.active {
   background:var(--surface-popover);
   color:var(--text);
-  box-shadow:0 1px 2px var(--shadow-soft)}
+  box-shadow:var(--shadow-sm)}
 .file-tab button {
   border:0;
   background:none;
@@ -261,7 +261,7 @@
   max-width:none;
   margin:0 auto 12px;
   background:var(--paper);
-  box-shadow:0 2px 8px var(--shadow-medium)}
+  box-shadow:var(--shadow-sm)}
 .file-pdf-page canvas {
   display:block}
 .file-pdf-text {
@@ -338,7 +338,7 @@
   background:var(--surface-popover);
   color:var(--text);
   border:1px solid var(--border);
-  box-shadow:0 6px 24px var(--shadow-medium);
+  box-shadow:var(--shadow-md);
   border-radius:var(--radius-md);
   z-index:1000;
   padding:4px}
@@ -379,7 +379,7 @@
   right:16px;
   max-width:420px;
   background:var(--bg);
-  box-shadow:0 3px 15px var(--shadow-strong);
+  box-shadow:var(--shadow-md);
   z-index:50;
   padding:12px;
   border:1px solid var(--danger-border);
@@ -435,7 +435,7 @@
 .file-visual { flex:1; min-height:0; position:relative; display:flex; flex-direction:column }
 .file-image,.file-pdf { flex:1; min-height:0; height:100%; overflow:auto; padding:16px 16px 64px; position:relative; overflow-anchor:none }
 .file-image img { margin:0 auto; display:block }
-.file-zoom-bar { position:absolute; z-index:5; bottom:16px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:2px; padding:4px; border:1px solid var(--border); border-radius:var(--radius-lg); background:var(--surface-popover); color:var(--text); box-shadow:0 3px 14px var(--shadow-medium) }
+.file-zoom-bar { position:absolute; z-index:5; bottom:16px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:2px; padding:4px; border:1px solid var(--border); border-radius:var(--radius-lg); background:var(--surface-popover); color:var(--text); box-shadow:var(--shadow-md) }
 .file-zoom-bar button,.file-pdf-navigation button { display:flex; align-items:center; justify-content:center; padding:5px; border:0; border-radius:var(--radius-sm); background:transparent; color:inherit }
 .file-zoom-bar button:not(:disabled):hover { background:var(--fill) }
 .file-zoom-bar button:disabled { opacity:.35 }
@@ -468,7 +468,7 @@
 .file-error-details summary { cursor:pointer; padding:4px 0; }
 .file-error-details pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:200px; overflow:auto; font-size:var(--font-size-caption); user-select:text; }
 .file-error-details button { color:inherit; cursor:pointer; background:none; border:1px solid var(--border); border-radius:var(--radius-xs); padding:4px 8px; }
-.file-action-notice { position:fixed; bottom:24px; right:24px; z-index:2000; width:360px; max-width:calc(100vw - 48px); max-height:60vh; overflow:auto; padding:12px 16px; background:var(--surface-popover); color:var(--text); border:1px solid var(--border); border-radius:var(--radius-lg); box-shadow:0 6px 24px var(--shadow-medium); font-size:var(--font-size-ui); }
+.file-action-notice { position:fixed; bottom:24px; right:24px; z-index:2000; width:360px; max-width:calc(100vw - 48px); max-height:60vh; overflow:auto; padding:12px 16px; background:var(--surface-popover); color:var(--text); border:1px solid var(--border); border-radius:var(--radius-lg); box-shadow:var(--shadow-md); font-size:var(--font-size-ui); }
 .file-action-notice>p { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 6px; }
 .file-action-notice>p>button { background:none; border:0; cursor:pointer; color:inherit; font-size:var(--font-size-title-sm); }
 .file-apps-failure { padding:6px 10px; font-size:var(--font-size-small); }

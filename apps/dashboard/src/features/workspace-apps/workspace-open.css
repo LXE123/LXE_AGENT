@@ -17,7 +17,7 @@
   color:var(--text);
   border:1px solid var(--border);
   border-radius:var(--radius-md);
-  box-shadow:0 6px 24px var(--shadow-medium);
+  box-shadow:var(--shadow-md);
   -webkit-app-region:no-drag;
 }
 .workspace-open-menu button { display:flex; align-items:center; gap:9px; width:100%; border:0; border-radius:var(--radius-sm); padding:8px; background:transparent; color:inherit; font:inherit; font-size:var(--font-size-ui); text-align:left; cursor:pointer }

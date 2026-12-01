@@ -126,7 +126,7 @@
   font-weight: 500;
   line-height: var(--line-height-ui);
   white-space: nowrap;
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-sm);
   pointer-events: none;
   visibility: hidden;
   transform: translateY(-50%);

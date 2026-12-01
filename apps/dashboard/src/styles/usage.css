@@ -39,7 +39,7 @@
   background: var(--surface);
   color: var(--accent);
   font-weight: 600;
-  box-shadow: 0 1px 2px var(--shadow-medium);
+  box-shadow: var(--shadow-sm);
 }
 
 .usage-summary-strip {
@@ -49,7 +49,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-sm);
 }
 
 .usage-summary-item {
@@ -119,7 +119,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   padding: 16px 18px 18px;
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-sm);
 }
 
 .usage-chart-section {
@@ -393,7 +393,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: 0 10px 28px var(--shadow-strong);
+  box-shadow: var(--shadow-md);
   color: var(--text-soft);
   font-size: var(--font-size-small);
   pointer-events: none;

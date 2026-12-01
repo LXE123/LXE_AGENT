@@ -33,7 +33,7 @@
   inset: 1px;
   z-index: 27;
   border-radius: calc(var(--app-panel-radius) - 1px);
-  box-shadow: 0 0 4px var(--shadow-medium), 0 2px 6px var(--shadow-soft);
+  box-shadow: 0 0 4px var(--shadow-medium), var(--shadow-sm);
   pointer-events: none;
 }
 .app-shell[data-sidebar-resizing] .app-content-frame { transition: none; }
