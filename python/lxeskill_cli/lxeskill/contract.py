@@ -63,12 +63,12 @@ def _relative_path(path: Path, skills_root: Path) -> str:
 def _read_skill_commands(
     path: Path,
     skills_root: Path,
-) -> tuple[list[str], SkillContractViolation | None]:
+) -> tuple[str, list[str], SkillContractViolation | None]:
     relative_path = _relative_path(path, skills_root)
     try:
         content = path.read_text(encoding="utf-8")
     except OSError as exc:
-        return [], SkillContractViolation(
+        return "", [], SkillContractViolation(
             "skill_read_failed",
             relative_path,
             f"Could not read Skill manifest ({type(exc).__name__})",
@@ -76,7 +76,7 @@ def _read_skill_commands(
 
     match = _FRONTMATTER_PATTERN.match(content)
     if match is None:
-        return [], SkillContractViolation(
+        return "", [], SkillContractViolation(
             "skill_frontmatter_malformed",
             relative_path,
             "Skill manifest is missing valid YAML frontmatter",
@@ -88,9 +88,9 @@ def _read_skill_commands(
         message = "Skill YAML frontmatter could not be parsed"
         if isinstance(problem, str) and problem.strip():
             message = f"{message}: {problem.strip()}"
-        return [], SkillContractViolation("skill_yaml_invalid", relative_path, message)
+        return "", [], SkillContractViolation("skill_yaml_invalid", relative_path, message)
     if not isinstance(metadata, dict):
-        return [], SkillContractViolation(
+        return "", [], SkillContractViolation(
             "skill_frontmatter_invalid",
             relative_path,
             "Skill YAML frontmatter must be an object",
@@ -99,7 +99,8 @@ def _read_skill_commands(
     raw_commands = metadata.get("commands", metadata.get("command", []))
     values = raw_commands if isinstance(raw_commands, list) else [raw_commands]
     commands = [str(item or "").strip() for item in values if str(item or "").strip()]
-    return commands, None
+    name = str(metadata.get("name") or "").strip()
+    return name, commands, None
 
 
 def validate_skill_command_contract(
@@ -111,12 +112,14 @@ def validate_skill_command_contract(
     skill_paths = sorted(root.glob("**/SKILL.md"))
     violations: list[SkillContractViolation] = []
     parsed_commands: dict[str, set[str]] = {}
+    repository_paths_by_name: dict[str, Path] = {}
     invalid_skills: set[str] = set()
     command_declarations = 0
 
     for skill_path in skill_paths:
         skill_name = skill_path.parent.name
-        commands, violation = _read_skill_commands(skill_path, root)
+        name, commands, violation = _read_skill_commands(skill_path, root)
+        repository_paths_by_name[name or skill_name] = skill_path
         if violation is not None:
             violations.append(violation)
             invalid_skills.add(skill_name)
@@ -166,9 +169,20 @@ def validate_skill_command_contract(
         if attribution_skill in owners:
             canonical_owners[command] = attribution_skill
         owner_skills.update(owners)
+        user_skill_owner = entry.get("owner_skill_source") == "user"
         for owner in owners:
             owner_path = root / owner / "SKILL.md"
-            if not owner_path.is_file():
+            if user_skill_owner:
+                repository_path = repository_paths_by_name.get(owner, owner_path)
+                if repository_path.is_file():
+                    violations.append(
+                        SkillContractViolation(
+                            "catalog_user_skill_bundled",
+                            _relative_path(repository_path, root),
+                            f"User-installed owner Skill must not be bundled: {owner}",
+                        )
+                    )
+            elif not owner_path.is_file():
                 violations.append(
                     SkillContractViolation(
                         "catalog_owner_skill_missing",
@@ -215,7 +229,7 @@ def validate_skill_command_contract(
                 )
 
     for command, skill_name in canonical_owners.items():
-        if skill_name in invalid_skills:
+        if command_entries[command].get("owner_skill_source") == "user" or skill_name in invalid_skills:
             continue
         skill_path = root / skill_name / "SKILL.md"
         if not skill_path.is_file():
