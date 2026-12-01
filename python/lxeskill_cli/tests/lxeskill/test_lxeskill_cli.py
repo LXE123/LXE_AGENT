@@ -428,10 +428,10 @@ def test_legacy_alias_is_hidden_but_dispatches_same_command(monkeypatch, capsys)
 
     monkeypatch.setattr(lxeskill, "execute_module_json", fake_execute)
 
-    assert lxeskill.main(["mabang_resolve_fba_store", "--store-name", "Demo"]) == 0
+    assert lxeskill.main(["mabang_erp_packing_upload", "--ship-no", "SP260919007"]) == 0
     records = _records(capsys)
-    assert records[-1]["command"] == "replenish store resolve"
-    assert seen == ["mabang_resolve_fba_store"]
+    assert records[-1]["command"] == "fba erp packing-upload"
+    assert seen == ["mabang_erp_packing_upload"]
 
 
 @pytest.mark.parametrize("arguments", [
@@ -465,7 +465,7 @@ def test_terminal_failure_never_instructs_another_auth_refresh(monkeypatch, caps
         payload = {'success': False, 'auth_refresh_required': required}
         return False, [{'type': 'text', 'text': json.dumps(payload)}], [], {'code': 'business_cli_failed', 'message': '店铺匹配失败 profile_id=1403401 Cookie字段存在'}
     monkeypatch.setattr(lxeskill, 'execute_module_json', fake_execute)
-    assert lxeskill.main(["mabang", "store", "shenzhen-inventory", "export", '--store-name', 'shop']) == lxeskill.EXIT_BUSINESS
+    assert lxeskill.main(["mabang", "delivery", "export", "--delivery-no", "SP1"]) == lxeskill.EXIT_BUSINESS
     record = _records(capsys)[0]
     assert 'recovery' not in record
     assert '1403401' in record['error']['message']
@@ -627,11 +627,11 @@ def test_declared_artifact_rejects_missing_and_symlink_escape(tmp_path) -> None:
 
 
 def test_skill_scope_filters_list_and_blocks_out_of_scope_commands(monkeypatch, capsys) -> None:
-    monkeypatch.setenv("LXESKILL_SKILL_SCOPE", "amazon-replenishment")
+    monkeypatch.setenv("LXESKILL_SKILL_SCOPE", "mabang-brazil-reports-export")
     assert lxeskill.main(["list"]) == 0
     (record,) = _records(capsys)
     commands = {item["command"] for item in record["data"]["commands"]}
-    assert "replenish store resolve" in commands
+    assert "mabang brazil reports export" in commands
     # Maintenance commands remain callable for explicit troubleshooting.
     assert "mabang auth refresh" in commands
     assert all(not command.startswith("fba ") for command in commands)

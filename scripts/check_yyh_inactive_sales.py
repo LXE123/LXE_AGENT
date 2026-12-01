@@ -20,11 +20,13 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skill-packages/amazon-replenishment/scripts"))
+
 from openpyxl import load_workbook
 
 from services.mabang import official_api
-from services.mabang.amazon.fba import store_msku, store_resolver
-from services.mabang.amazon.fba.combo_sku import normalize_sku_key
+from amazon_replenishment import store_msku, store_resolver
+from amazon_replenishment.combo_sku import normalize_sku_key
 from services.mabang.auth import MabangAuthContext
 from shared.infra.net import close_all_network_clients
 from source_comparison_helpers import load_env, redact

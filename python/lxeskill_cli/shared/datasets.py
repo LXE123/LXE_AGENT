@@ -1,9 +1,8 @@
 """Artifact dataset registry — the single source of truth for artifact locations.
 
-The registry lives in ``lxeskill/catalog.json`` under the top-level ``datasets``
-key. Callers discover directories through ``lxeskill datasets list``.
-Business modules must resolve output directories through
-:func:`dataset_dir` instead of hardcoding directory names.
+The default registry lives in ``lxeskill/catalog.json``. Explicitly invoked
+Skill packages can supply a catalog with their own ``datasets`` registry.
+Each command entry point exposes its registry through ``datasets list``.
 """
 
 from __future__ import annotations
@@ -48,8 +47,9 @@ def _validate_relative_dir(value: str, *, dataset_id: str, field: str) -> str:
 
 
 @lru_cache(maxsize=1)
-def load_datasets() -> dict[str, Dataset]:
-    document = json.loads(_catalog_path().read_text(encoding="utf-8"))
+def load_datasets(path: Path | None = None) -> dict[str, Dataset]:
+    catalog = _catalog_path() if path is None else path
+    document = json.loads(catalog.read_text(encoding="utf-8"))
     raw = document.get("datasets")
     if not isinstance(raw, dict) or not raw:
         raise DatasetRegistryError("catalog.json has no datasets registry")
