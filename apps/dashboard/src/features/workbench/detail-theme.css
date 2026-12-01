@@ -84,17 +84,6 @@
   padding: 28px 0; border: 0; border-bottom: 1px solid var(--border);
   border-radius: 0; background: transparent; box-shadow: none;
 }
-.workbench-theme .vietnam-settings-view h3 { font-size: .9375rem; font-weight: 500; }
-.workbench-theme .vietnam-settings-view p { color: var(--text-soft); }
-.workbench-theme .vietnam-template-card { gap: 14px; }
-.workbench-theme .vietnam-file-status {
-  padding: 12px 14px; border-radius: 8px; background: var(--cds-alpha-1);
-  overflow-wrap: anywhere; color: var(--text); font-size: .8125rem;
-}
-.workbench-theme .vietnam-file-updated { margin-left: auto; font-size: .75rem; color: var(--text-soft); }
-.workbench-theme .vietnam-parameters-card { padding-block: 0; }
-.workbench-theme .vietnam-setting-row { padding-block: 28px; gap: 28px; }
-.workbench-theme .vietnam-parameter-grid label { color: var(--text-soft); font-size: .8125rem; }
 .workbench-theme .workbench-settings-input {
   height: 38px; border-radius: 8px; background: var(--cds-field); border-color: var(--border);
 }
@@ -103,9 +92,6 @@
   outline: 0; border-color: var(--cds-accent); box-shadow: var(--cds-focus);
 }
 .workbench-theme .workbench-settings-input:disabled { opacity: .45; }
-.workbench-theme .vietnam-exchange { justify-content: flex-end; }
-.workbench-theme .vietnam-advanced summary { padding-block: 20px; color: var(--text); }
-.workbench-theme .vietnam-advanced .vietnam-setting-row { padding-top: 0; }
 .workbench-theme .workbench-settings-actions { margin: 0; padding: 24px 0; }
 
 /* Media: restrained steps and status ink keep the files as the main content. */
@@ -178,9 +164,6 @@
 @container (max-width: 620px) {
   .workbench-theme .workbench-detail-heading { align-items: flex-start; flex-wrap: wrap; gap: 12px; }
   .workbench-theme .workbench-detail-heading h1 { font-size: 1.25rem; }
-  .workbench-theme .vietnam-setting-row { grid-template-columns: minmax(0, 1fr); gap: 16px; padding-block: 24px; }
-  .workbench-theme .vietnam-exchange { justify-content: flex-start; }
-  .workbench-theme .vietnam-file-updated { flex-basis: 100%; margin-left: 24px; }
   .workbench-theme .workbench-source-actions { grid-template-columns: minmax(0, 1fr); }
   .workbench-theme .workbench-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 0; }
   .workbench-theme .workbench-counts > div:nth-child(odd) { padding-left: 0; border-left: 0; }

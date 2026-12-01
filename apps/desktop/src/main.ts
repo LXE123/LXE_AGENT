@@ -1,4 +1,3 @@
-import { DesktopVietnamSettingsService } from "./main/vietnam-settings";
 import { DesktopAmazonV2SettingsService } from "./main/amazon-v2-settings";
 import { sendEditingShortcut, titlebarMenuTemplate } from "./main/titlebar-menu";
 import { WINDOWS_TITLEBAR_COLOURS } from "./main/window-options";
@@ -437,10 +436,6 @@ async function bootstrap(): Promise<void> {
     dataRoot: paths.dataRoot,
     managedPath: paths.managedPath,
   });
-  const vietnamSettings = new DesktopVietnamSettingsService({
-    platform: process.platform, executablePath: paths.lxeskillExecutablePath,
-    dataRoot: paths.dataRoot, managedPath: paths.managedPath,
-  });
   const amazonV2Settings = new DesktopAmazonV2SettingsService({
     platform: process.platform, executablePath: paths.lxeskillExecutablePath,
     dataRoot: paths.dataRoot, managedPath: paths.managedPath,
@@ -643,12 +638,8 @@ async function bootstrap(): Promise<void> {
     syntheticPerformerOutputPath: (taskId) => syntheticPerformer.outputPath(taskId),
     listInputAssets: () => inputAssets.list(),
     inputAssetSlotDirectory: (slot) => inputAssets.directoryFor(slot),
-    getVietnamSettings: () => vietnamSettings.read(),
     getAmazonV2Settings: () => amazonV2Settings.read(),
     saveAmazonV2Settings: input => amazonV2Settings.save(input),
-    saveVietnamParameters: input => vietnamSettings.save(input),
-    installVietnamTemplate: sourcePath => vietnamSettings.uploadTemplate(sourcePath),
-    exportVietnamTemplate: path => vietnamSettings.exportTemplate(path),
     registerConversationFiles: (selectedPaths) => conversationAttachments.register(selectedPaths),
     registerPastedConversationFiles: (input) => conversationAttachments.registerPaste(input),
     isTrustedFileSender: event => !!window && event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame,

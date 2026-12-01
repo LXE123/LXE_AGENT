@@ -1,4 +1,4 @@
-import { ChevronRight, FolderTree, Tag, SlidersHorizontal, CalendarDays } from "lucide-react";
+import { ChevronRight, FolderTree, Tag, CalendarDays } from "lucide-react";
 import type { ReactNode } from "react";
 import type { WorkbenchView } from "../../shared/navigation";
 import { useUiText } from "../../shared/i18n";
@@ -24,7 +24,6 @@ export function WorkbenchIndex({
   const t = useUiText();
   const copy = t.workbenchIndex;
   const tools: WorkbenchTool[] = [
-    { id: "vietnam-settings", icon: <SlidersHorizontal size={18} />, name: t.vietnamSettings.title, summary: t.vietnamSettings.subtitle, status: "" },
     { id: "amazon-v2-settings", icon: <CalendarDays size={18} />, name: t.amazonV2Settings.title, summary: t.amazonV2Settings.subtitle, status: "" },
     {
       id: "synthetic-performer",

@@ -52,10 +52,10 @@ JSON、JSONL 和业务文件按各自格式及目录规则管理。文件放在 
 
 | 类型 | 管理方式与阅读入口 |
 | --- | --- |
-| 配置与凭据 | Electron 管理 `config/` 下的设置、本地模型 Key 和加密凭据，见 [桌面配置](../desktop/README.md#桌面配置与安全)；lxeskillCLI 自行管理业务配置，例如 [越南备货参数](../lxeskill-cli/vietnam-replenishment.md#设置与本轮快照)。 |
+| 配置与凭据 | Electron 管理 `config/` 下的设置、本地模型 Key 和加密凭据，见 [桌面配置](../desktop/README.md#桌面配置与安全)；lxeskillCLI 按业务流程管理所需配置。 |
 | 日志 | 各模块输出诊断记录，托管日志位于数据目录的 `logs/` 下；级别、脱敏和保留规则见 [日志与诊断](../logging.md)。 |
 | 缓存与临时文件 | 例如 Electron 的 `cache/file-previews/`，以及命令执行的输出和临时目录；分别见 [文件预览](../desktop/file-preview.md)和 [执行路径与权限](../harness/runtime/permission-policy.md)。 |
-| 输入资料 | 业务模板、报表及本轮快照由 lxeskillCLI 的业务实现管理，例如 [越南备货](../lxeskill-cli/vietnam-replenishment.md)会为本轮计算复制输入快照，保留原文件。 |
+| 输入资料 | 业务模板、报表及本轮快照由 lxeskillCLI 的业务实现管理；需要快照时会复制本轮输入并保留原文件。 |
 | 产出文件 | 当前工作区的 `.lxeagent/artifacts/` 用于项目约定的产物；模型也可按任务在工作区中创建普通文件。路径与写入范围见 [权限专题](../harness/runtime/permission-policy.md#轻策略与路径属主)。 |
 
 ## 一致性与安全

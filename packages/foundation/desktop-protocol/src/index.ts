@@ -651,26 +651,6 @@ export interface DesktopInputAssetSlot {
   previous: DesktopInputAssetVersion | null;
 }
 
-export interface DesktopVietnamTemplateExportResult { path: string; }
-
-export interface DesktopVietnamParameters {
-  day_adjustment_7d: string;
-  day_adjustment_15d: string;
-  day_adjustment_30d: string;
-  sales_weight_7d: string;
-  sales_weight_15d: string;
-  sales_weight_30d: string;
-  exchange_rate: string;
-}
-
-export interface DesktopVietnamSettingsState {
-  directory: string;
-  parameters: DesktopVietnamParameters | null;
-  parameters_error: string | null;
-  template: DesktopInputAssetVersion | null;
-  template_error: string | null;
-}
-
 export interface DesktopAmazonV2Settings {
   peak_boost_enabled: boolean;
   peak_boost_days: number | null;
@@ -740,10 +720,6 @@ export interface LxeDesktopBridge {
     openSyntheticPerformerOutput(taskId: string): Promise<void>;
     listInputAssets(): Promise<DesktopInputAssetSlot[]>;
     revealInputAssetSlot(slot: string): Promise<void>;
-    getVietnamSettings(): Promise<DesktopVietnamSettingsState>;
-    saveVietnamParameters(input: DesktopVietnamParameters): Promise<DesktopVietnamSettingsState>;
-    uploadVietnamTemplate(): Promise<DesktopVietnamSettingsState | null>;
-    exportVietnamTemplate(): Promise<DesktopVietnamTemplateExportResult | null>;
     prepareTeamSkillsView(): Promise<string>;
     getAmazonV2Settings(): Promise<DesktopAmazonV2Settings>;
     saveAmazonV2Settings(input: DesktopAmazonV2Settings): Promise<DesktopAmazonV2Settings>;

@@ -23,7 +23,6 @@ CASES = [
     ('mabang_download_fba_delivery_csv', 'mabang delivery export', ['--delivery-no', 'SP123']),
     ('mabang_download_wms_consignment_excel', 'mabang delivery packing-list export', ['--delivery-no', 'SP123']),
     ('mabang_download_stock_sku_excel', 'mabang delivery inventory-sku export', ['--delivery-no', 'SP123']),
-    ('vietnam_replenishment_generate', 'vietnam replenishment calculate', ['--sales-file', 'C:/数据 源/销量.xlsx', '--inventory-file', 'C:/数据 源/库存.xlsx', '--products-file', 'C:/数据 源/产品.xlsx', '--template-file', 'C:/数据 源/完整模板.xlsx']),
 ]
 
 
@@ -43,7 +42,7 @@ def test_commands_dispatch_with_flags_only(name, command, options, monkeypatch, 
     entry = load_catalog()[name]
     assert entry["input_modes"] == ["flags"]
     assert not entry.get("legacy_aliases")
-    assert entry["owner_skills"] == ["vietnam-replenishment" if command.startswith("vietnam") else command.replace(" ", "-")]
+    assert entry["owner_skills"] == [command.replace(" ", "-")]
     assert cli.main([*command.split(), "--help"]) == 0
 
 

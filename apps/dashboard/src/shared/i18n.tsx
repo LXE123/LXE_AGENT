@@ -171,18 +171,6 @@ export const ZH_TEXT = {
     openOutput: "打开输出目录",
     disclaimer: "这个工具只负责添加并验证元数据，不会判断媒体是否真的包含 AI 生成人物，也不会检查视频分辨率、时长等其他亚马逊上传要求。"
   },
-  vietnamSettings: {
-    title: "越南备货设置", subtitle: "管理越南备货模板表、销量权重和人民币兑越南盾汇率。所有工作目录共用。",
-    template: "越南备货模板表", templateHint: "上传完整九表模板。模板中的越南备货清单提供热销标记、成本、跨境价和折扣价；雅仓中有而模板中没有的 SKU 仍会导出，相关价格和利润留空。聊天中指定的模板仅用于当次计算。",
-    upload: "上传模板表", replace: "替换模板表", uploaded: "越南备货模板表已保存。", noTemplate: "尚未上传模板表", updated: "更新于",
-    exportCurrent: "导出当前模板表", exported: (path: string) => `文件已保存至：${path}`,
-    weights: "销量权重", weightsHint: "将各周期日均销量合并，三个权重合计为 100%。", days: (day: number) => `${day} 天`,
-    weightNonNegative: "销量权重必须是非负数字。", weightOutOfRange: "销量权重超出数值范围。", weightTotal: "销量权重合计必须为 100%。",
-    exchange: "人民币 → 越南盾汇率", cny: "1 元人民币 =", vnd: "越南盾", adjustmentsTitle: "天数修正",
-    adjustment: (day: number) => `${day} 天天数修正`, adjustmentHint: "日均销量 = 该周期销量 ÷（周期天数 + 修正值）。默认 7、15、30 天分别为 0、0.8、0.8。",
-    save: "保存参数", saving: "正在保存…", saved: "参数已保存，下一次计算生效。", appliesNextRun: "保存后下一次计算生效，正在进行的计算不受影响。",
-    loading: "正在读取设置…", retry: "重试", unavailable: "请在桌面应用中打开越南备货设置。",
-  },
   amazonV2Settings: {
     title: "亚马逊备货旺季加成", subtitle: "适用于亚马逊备货 V2 模板。",
     enable: "启用旺季加成", days: "加成天数", daysHint: "开启时必填0～120天；聊天中指定的设置优先。",
@@ -1111,18 +1099,6 @@ export const UI_TEXT: Record<Language, UiText> = {
       completeWithFailuresHint: "Successful files are ready. Review the errors above before retrying the remaining files.",
       openOutput: "Open output folder",
       disclaimer: "This tool only adds and verifies metadata. It does not decide whether media contains an AI-generated performer, and it does not check resolution, duration, or other Amazon upload requirements."
-    },
-    vietnamSettings: {
-      title: "Vietnam replenishment settings", subtitle: "Manage the Vietnam replenishment template, sales weights and CNY to VND exchange rate. Shared across workspaces.",
-      template: "Vietnam replenishment template", templateHint: "Upload the complete nine-sheet workbook. The replenishment sheet supplies the hot-selling flag, cost, cross-border price, and discount price. ERP SKUs absent from the template are still exported, with dependent prices and profit left blank. A template specified in chat applies only to that run.",
-      upload: "Upload template", replace: "Replace template", uploaded: "Vietnam replenishment template saved.", noTemplate: "No template uploaded", updated: "Updated",
-      exportCurrent: "Export current template", exported: (path: string) => `File saved to: ${path}`,
-      weights: "Sales weights", weightsHint: "Combine daily sales across the three periods. Weights must total 100%.", days: (day: number) => `${day} days`,
-      weightNonNegative: "Sales weights must be non-negative numbers.", weightOutOfRange: "Sales weight is out of range.", weightTotal: "Sales weights must total 100%.",
-      exchange: "CNY → VND exchange rate", cny: "1 CNY =", vnd: "VND", adjustmentsTitle: "Day adjustments",
-      adjustment: (day: number) => `${day}-day adjustment`, adjustmentHint: "Daily sales = period sales ÷ (period days + adjustment). Defaults for 7, 15 and 30 days: 0, 0.8 and 0.8.",
-      save: "Save parameters", saving: "Saving…", saved: "Parameters saved for the next run.", appliesNextRun: "Changes apply to the next calculation. Running calculations keep their original inputs.",
-      loading: "Loading settings…", retry: "Retry", unavailable: "Open these settings in the desktop app.",
     },
     amazonV2Settings: {
       title: "Amazon replenishment seasonal boost", subtitle: "Applies to the Amazon V2 replenishment template.",

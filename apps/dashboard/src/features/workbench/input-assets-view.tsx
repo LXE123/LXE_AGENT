@@ -23,7 +23,7 @@ export function useInputAssetSlots() {
     setLoading(true);
     try {
       const assets = await desktop.listInputAssets();
-      // Vietnam templates are managed in their own settings page.
+      // Keep legacy Vietnam template assets stored, but hide their retired workbench slot.
       setSlots(assets.filter(asset => asset.slot !== "vietnam_full_workbook"));
       setError("");
     } catch (cause) {

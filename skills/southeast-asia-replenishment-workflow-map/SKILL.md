@@ -1,6 +1,6 @@
 ---
 name: southeast-asia-replenishment-workflow-map
-description: 介绍东南亚备货的能力、阶段关系，并在需求范围不明确时导航。菲律宾或雅仓菲律宾库存报表使用 philippines-reports-export，交付雅仓与 TMS 合并报表；明确马帮 TMS 时使用对应导出 Skill。越南备货使用 vietnam-replenishment。
+description: 介绍东南亚备货的能力、阶段关系，并在需求范围不明确时导航。菲律宾或雅仓菲律宾库存报表使用 philippines-reports-export，交付雅仓与 TMS 合并报表；明确马帮 TMS 时使用对应导出 Skill。越南备货由另行安装的 six-country-replenishment 承接。
 type: replenishment
 ---
 
@@ -10,7 +10,7 @@ type: replenishment
 
 | 需求 | Skill | 支持范围与产出 |
 |---|---|---|
-| 越南备货 | `vietnam-replenishment` | 使用雅仓报表和完整九表业务模板，按 SKU 从模板提取参数并完成计算、校验，交付九表备货清单 |
+| 越南备货 | `six-country-replenishment` | 通过六国统一备货入口，按本轮越南模板和当前数据计算并交付清单 |
 | 菲律宾库存动销与库存列表 | `philippines-reports-export` | 雅仓 PH8805 两份报表加马帮 TMS PH1，按 SKU 相加对应字段；一次交付两份 XLSX，各含雅仓原表和合并结果 |
 | 雅仓数据导出 | `yacang-reports-export` | 库存动销、当前库存及全局产品资料；可独立交付，也可提供越南计算输入 |
 | 上马 ERP 数据导出 | `shangman-products-export` | 当前账号可见的商品、库存和销量原始 XLSX；后续备货计算尚未接通 |
@@ -21,7 +21,7 @@ type: replenishment
 ## 技能选择
 
 - 用户要求菲律宾或雅仓菲律宾的库存动销、库存列表或仓库数据时，读取 `philippines-reports-export`，自动取得雅仓 PH8805 与马帮 TMS PH1 数据并交付完整两文件结果。明确要求马帮 TMS 时使用其独立导出 Skill；要求创建日期筛选或多个仓库时先确认需求。
-- 明确要计算或生成越南备货清单，直接读取 `vietnam-replenishment`。查询已有结果或解释参数也由该 Skill 说明，不能把查询当作重新生成。
+- 明确要计算或生成越南备货清单，在六国 Skill 和配套执行端已安装时，按 `six-country-replenishment` 的越南说明执行。查询已有结果或解释参数也由该 Skill 说明，不能把查询当作重新生成。
 - 除上述菲律宾合并流程外，明确要导出某个 ERP 的数据时读取对应导出 Skill；登录衔接由该 Skill 说明。
 - 雅仓菲律宾为 PH8805、越南为 VN8806；马帮 TMS 菲律宾为 PH1、越南为 VN1。除菲律宾合并流程外，各系统数据不互相替代，马帮 ERP 与 TMS 也不混用。
 - 普通越南仓库数据请求没有已确认来源时，先询问雅仓还是马帮 TMS。已明确来源后使用对应 Skill 的仓库与报表规则，不改变雅仓单仓、多仓、默认四仓和全局产品资料能力。
@@ -37,7 +37,7 @@ type: replenishment
 
 ## 阶段关系
 
-- **完整越南任务**：雅仓取数 → 越南独立计算与校验 → 交付最终清单。是否需要取数、如何复用指定文件或同一任务的产物，由 `vietnam-replenishment` 判断；导出和计算是可分别调用的步骤。
+- **完整越南任务**：按六国统一备货入口读取本轮模板、获取当前来源、核对头程与实发、计算并交付最终清单。细节由 `six-country-replenishment` 的越南说明决定。
 - **菲律宾库存动销与库存列表**：雅仓 PH8805 取数 → TMS PH1 取数 → 本地校验与按 SKU 合并 → 交付两份报表。具体字段对应和来源口径由 `philippines-reports-export` 说明。
 - **独立导出或数据准备**：所选 ERP 取数与校验 → 交付报表。除上述已定义流程外，其他东南亚来源目前到此为止，不套用 Amazon 或越南算法，也不自行跨来源合并。
 - 阶段之间使用命令返回的真实文件路径和来源信息。失败时保留已完成阶段及实际错误，按对应 Skill 处理；已经完成的执行和交付不重复。
