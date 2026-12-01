@@ -1,6 +1,6 @@
 /* Composer reference colors follow dsh (MIT; see THIRD_PARTY_NOTICES.md); typography uses the app font. */
 .reference-composer { --composer-reference-color: var(--accent); --composer-reference-hover: var(--accent-soft); position: relative; min-width: 0; width: 100%; }
-.reference-editor { width: 100%; min-height: 42px; max-height: 180px; padding: var(--space-8) var(--space-8); overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; font: inherit; font-family: var(--font-sans); font-size: var(--font-size-body-sm); font-weight: 400; line-height: var(--line-height-ui); color: var(--text); cursor: text; }
+.reference-editor { width: 100%; min-height: var(--control-lg); max-height: 180px; padding: var(--space-8) var(--space-8); overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; font: inherit; font-family: var(--font-sans); font-size: var(--font-size-body-sm); font-weight: 400; line-height: var(--line-height-ui); color: var(--text); cursor: text; }
 .reference-editor p { margin: 0; }
 .reference-editor[data-empty="true"]::before { content: attr(data-placeholder); color: var(--text-muted); pointer-events: none; position: absolute; }
 .composer-reference-chip { display: inline-flex; max-width: min(100%, 260px); align-items: baseline; gap: var(--space-4); padding: 0 var(--space-4); border-radius: var(--radius-xs); background: transparent; color: var(--composer-reference-color); font: inherit; vertical-align: baseline; cursor: pointer; }
@@ -12,7 +12,7 @@
 .composer-candidates { position: absolute; z-index: var(--layer-overlay); bottom: calc(100% + 4px); left: 0; right: 0; box-sizing: border-box; max-height: 400px; overflow: hidden; display: flex; flex-direction: column; padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-md); }
 .composer-candidates[data-overflow-below]::after { content: ""; position: absolute; right: 14px; bottom: 4px; left: 4px; height: 16px; background: linear-gradient(to bottom, transparent, var(--surface)); pointer-events: none; }
 .composer-candidate-viewport { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.composer-candidate { display: flex; gap: var(--space-6); align-items: center; box-sizing: border-box; min-height: 34px; padding: var(--space-6) var(--space-8); border-radius: var(--radius-md); cursor: pointer; font-size: var(--font-size-ui); line-height: var(--line-height-ui); }
+.composer-candidate { display: flex; gap: var(--space-6); align-items: center; box-sizing: border-box; min-height: var(--control-sm); padding: var(--space-6) var(--space-8); border-radius: var(--radius-md); cursor: pointer; font-size: var(--font-size-ui); line-height: var(--line-height-ui); }
 .composer-candidate[aria-selected="true"] { background: var(--fill); }
 .composer-candidate > svg { flex: none; color: var(--text-soft); }
 .composer-candidate-name { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

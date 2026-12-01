@@ -98,8 +98,8 @@
 
 .icon-button {
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: var(--control-sm);
+  height: var(--control-sm);
   place-items: center;
   flex: 0 0 auto;
   border: 1px solid var(--border);

@@ -121,8 +121,8 @@
 
 .sidebar-icon-button {
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: var(--control-sm);
+  height: var(--control-sm);
   place-items: center;
   flex: 0 0 auto;
   border-radius: var(--radius-md);
@@ -391,7 +391,7 @@ h1 {
 
 .language-option {
   min-width: 42px;
-  height: 24px;
+  min-height: var(--control-xs);
   padding: 0 var(--space-8);
   border: 0;
   border-radius: var(--radius-sm);
@@ -519,7 +519,7 @@ h1 {
 .search-box {
   display: flex;
   align-items: center;
-  height: 38px;
+  min-height: var(--control-md);
   gap: var(--space-8);
   padding: 0 var(--space-12);
   border: 1px solid var(--border);

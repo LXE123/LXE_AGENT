@@ -194,7 +194,7 @@
 }
 
 .welcome-range-button {
-  min-height: 24px;
+  min-height: var(--control-xs);
   padding: var(--space-2) var(--space-10);
   border: 0;
   border-radius: var(--radius-full);
@@ -405,8 +405,8 @@
 }
 
 .message-meta.role-assistant .message-meta-copy {
-  width: 19px;
-  height: 19px;
+  width: var(--control-xs);
+  height: var(--control-xs);
   border-radius: var(--radius-sm);
 }
 
@@ -438,8 +438,8 @@
 }
 
 .message-meta.role-user .message-meta-copy {
-  width: 25px;
-  height: 25px;
+  width: var(--control-xs);
+  height: var(--control-xs);
   border-radius: var(--radius-sm);
 }
 
@@ -454,8 +454,8 @@
 
 .message-meta-action {
   display: inline-flex;
-  width: 28px;
-  height: 28px;
+  width: var(--control-xs);
+  height: var(--control-xs);
   align-items: center;
   justify-content: center;
   padding: 0;
@@ -660,7 +660,7 @@
 }
 
 .conversation-feed .thinking-block-toggle {
-  min-height: 32px;
+  min-height: var(--control-sm);
   padding: var(--space-4) var(--space-8);
   border-radius: var(--radius-md);
 }
@@ -717,7 +717,7 @@
 }
 
 .conversation-feed .tool-op-summary {
-  min-height: 34px;
+  min-height: var(--control-sm);
   gap: var(--space-8);
   padding: var(--space-4) var(--space-8);
 }
@@ -830,8 +830,8 @@
 /* Sibling buttons share the outer card without nesting interactive controls. */
 .turn-file-reveal {
   display: grid;
-  width: 26px;
-  height: 26px;
+  width: var(--control-xs);
+  height: var(--control-xs);
   place-items: center;
   border: 0;
   border-radius: var(--radius-md);
@@ -950,7 +950,7 @@
 }
 
 .conversation-compose-box textarea {
-  min-height: 42px;
+  min-height: var(--control-lg);
   max-height: 200px;
   padding: var(--space-8) var(--space-8);
   font-size: var(--font-size-body-sm);
@@ -965,7 +965,7 @@
 }
 
 .conversation-compose-actions {
-  --composer-control-size: 30px;
+  --composer-control-size: var(--control-sm);
   flex-wrap: wrap;
   gap: var(--space-4) var(--space-8);
 }
@@ -989,8 +989,8 @@
 }
 
 .conversation-compose-trailing > .conversation-context-meter + .conversation-model-picker {
-  /* The visible ring already sits about 8px inside its button. */
-  margin-inline-start: calc(var(--picker-outer-gap) - 8px);
+  /* The painted ring is about 14px across and centered in the button. */
+  margin-inline-start: calc(var(--picker-outer-gap) - (var(--composer-control-size) - 14px) / 2);
 }
 
 .conversation-compose-trailing > :is(.conversation-model-picker, .conversation-thinking-picker) + .conversation-send-button {
@@ -1006,7 +1006,7 @@
 .composer-toolbar-control,
 .conversation-send-button {
   display: inline-flex;
-  height: var(--composer-control-size);
+  min-height: var(--composer-control-size);
   align-items: center;
   justify-content: center;
   padding: 0;
@@ -1029,6 +1029,7 @@
 .conversation-context-trigger,
 .conversation-send-button {
   width: var(--composer-control-size);
+  height: var(--composer-control-size);
   flex: none;
 }
 

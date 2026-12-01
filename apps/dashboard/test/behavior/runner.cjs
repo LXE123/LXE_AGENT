@@ -550,7 +550,7 @@ app.whenReady().then(async () => {
             });
           })()`);
           assert.ok(bounds.length >= 5);
-          assert.ok(bounds.every(button => button.inside && button.height === 30));
+          assert.ok(bounds.every(button => button.inside && button.height === 32));
           const modelName = await js(`(async () => {
             await document.fonts.ready;
             const label = document.querySelector('.conversation-model-name');
@@ -679,7 +679,7 @@ app.whenReady().then(async () => {
         await mount(); await type("@"); await options();
         assert.equal(await js("document.querySelectorAll('.composer-candidate').length"), 3);
         assert.equal(await js("document.querySelectorAll('.composer-candidate-description').length"), 0);
-        assert.equal(await js("document.querySelector('.composer-candidate').getBoundingClientRect().height"), 34);
+        assert.equal(await js("document.querySelector('.composer-candidate').getBoundingClientRect().height"), 32);
         assert.equal(await js("document.querySelector('.composer-candidate kbd').getBoundingClientRect().width > 0"), true);
         assert.equal(await js("Math.abs(document.querySelector('.composer-candidates').getBoundingClientRect().width - document.querySelector('.reference-composer').getBoundingClientRect().width) < 1"), true);
         await captureMenu("at-root-menu-fixture-light.png");

@@ -5,9 +5,9 @@
 
 .session-index-item.has-branches,
 .app-sidebar.conversation-chrome-theme .session-index-item.has-branches {
-  grid-template-columns: minmax(0, max-content) 24px;
+  grid-template-columns: minmax(0, max-content) var(--control-xs);
   justify-content: start;
-  padding-right: var(--space-24);
+  padding-right: var(--control-xs);
 }
 .session-index-item.has-branches .session-index-actions { position: absolute; right: 0; }
 .app-sidebar.conversation-chrome-theme .session-index-item.has-branches .primary-cell {
@@ -25,8 +25,8 @@
 .session-branch-toggle {
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: var(--control-xs);
+  height: var(--control-xs);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);

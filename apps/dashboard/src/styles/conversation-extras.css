@@ -62,7 +62,7 @@
 .user-question-header h3:focus-visible { outline: none; }
 .user-question-card button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .user-question-pagination { display: flex; align-items: center; flex-shrink: 0; color: var(--text-soft); }
-.user-question-pagination button, .user-question-stop { display: grid; place-items: center; width: 28px; height: 30px; padding: 0; border-radius: var(--radius-md); flex-shrink: 0; }
+.user-question-pagination button, .user-question-stop { display: grid; place-items: center; width: 28px; height: var(--control-sm); padding: 0; border-radius: var(--radius-md); flex-shrink: 0; }
 .user-question-card .user-question-stop { color: var(--text-soft); margin-left: var(--space-2); }
 .user-question-pagination button:hover:not(:disabled), .user-question-stop:hover:not(:disabled) { background: var(--bg); color: var(--text); }
 .user-question-fields { overflow-y: auto; min-height: 0; overscroll-behavior: contain; scrollbar-width: thin; }
@@ -81,7 +81,7 @@
 .user-question-card fieldset:disabled .user-question-option { cursor: default; opacity: .65; }
 .user-question-custom { display: grid; gap: var(--space-10); min-width: 0; padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); background: var(--question-option-fill); font-size: var(--font-size-small); color: var(--text); }
 .user-question-custom-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); }
-.user-question-custom textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: var(--space-8) var(--space-10); resize: none; overflow-y: auto; background: var(--surface); color: var(--text); font: inherit; font-size: var(--font-size-caption); line-height: var(--line-height-ui); min-height: 38px; max-height: 120px; }
+.user-question-custom textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: var(--space-8) var(--space-10); resize: none; overflow-y: auto; background: var(--surface); color: var(--text); font: inherit; font-size: var(--font-size-caption); line-height: var(--line-height-ui); min-height: var(--control-lg); max-height: 120px; }
 .user-question-custom textarea::placeholder { color: var(--text-soft); }
 .user-question-actions { display: flex; align-items: center; gap: var(--space-12); padding: 0; flex-shrink: 0; }
 .user-question-buttons { display: flex; align-items: center; gap: var(--space-8); margin-left: auto; flex-shrink: 0; }

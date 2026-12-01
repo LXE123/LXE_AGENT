@@ -44,7 +44,7 @@
 .fba-capacity-chip { position: relative; display: flex; min-width: 0; cursor: pointer; }
 .fba-capacity-chip input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .fba-capacity-chip span {
-  display: flex; align-items: center; gap: var(--space-6); width: 100%; min-width: 0; min-height: 34px; padding: var(--space-6) var(--space-10);
+  display: flex; align-items: center; gap: var(--space-6); width: 100%; min-width: 0; min-height: var(--control-sm); padding: var(--space-6) var(--space-10);
   border: 1px solid transparent; border-radius: var(--radius-md); background: transparent;
   color: var(--text-soft); font-size: var(--font-size-ui); line-height: var(--line-height-tight); overflow-wrap: anywhere;
   transition: border-color var(--duration-fast), background-color var(--duration-fast), color var(--duration-fast);
@@ -161,7 +161,7 @@
 }
 .fba-capacity-files li:first-child { border-top: 0; }
 .fba-capacity-files li > span { min-width: 0; overflow-wrap: anywhere; }
-.workbench-theme .workbench-detail .fba-capacity-files li button { min-height: 30px; padding-block: var(--space-4); }
+.workbench-theme .workbench-detail .fba-capacity-files li button { min-height: var(--control-sm); padding-block: var(--space-4); }
 
 .fba-capacity-empty {
   margin: var(--space-24) 0 0; padding: var(--space-48) var(--space-24); border: 1px dashed var(--border); border-radius: var(--radius-md);

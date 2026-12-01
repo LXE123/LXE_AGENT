@@ -27,7 +27,7 @@
 .session-delete-dialog.permission-confirm-dialog > footer > button {
   justify-content: center;
   min-width: 60px;
-  min-height: 32px;
+  min-height: var(--control-md);
   max-width: 100%;
   padding: var(--space-4) var(--space-12);
   border: 1px solid var(--confirm-border);
@@ -74,7 +74,7 @@
 .permission-edit > div > span { color: var(--text-soft); font-size: var(--font-size-small); }
 .permission-edit pre { margin-top: var(--space-2); }
 .permission-approval footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--space-8) var(--space-16); padding: var(--space-20) var(--space-16) var(--space-16); }
-.permission-approval footer button { min-height: 32px; padding: var(--space-4) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-md); background: transparent; color: var(--text); font-size: var(--font-size-ui); font-weight: 400; line-height: var(--line-height-ui); box-shadow: none; }
+.permission-approval footer button { min-height: var(--control-sm); padding: var(--space-4) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-md); background: transparent; color: var(--text); font-size: var(--font-size-ui); font-weight: 400; line-height: var(--line-height-ui); box-shadow: none; }
 .permission-approval footer button:first-child:hover:not(:disabled) { background: var(--fill); border-color: var(--border-strong); }
 .permission-approval footer button:last-child { margin-left: auto; background: var(--text); color: var(--surface); border-color: var(--text); }
 .permission-approval footer button:last-child:hover:not(:disabled) { background: var(--text-soft); border-color: var(--text-soft); }

@@ -14,7 +14,7 @@
   align-items: center;
   gap: var(--space-6);
   flex: 0 0 auto;
-  min-height: 40px;
+  min-height: var(--control-lg);
   padding: var(--space-8) var(--space-6) var(--space-12);
   border: 0;
   border-bottom: 2px solid transparent;

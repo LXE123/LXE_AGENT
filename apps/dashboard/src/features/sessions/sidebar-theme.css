@@ -11,8 +11,8 @@
   --sidebar-active: color-mix(in srgb, var(--sidebar-bg) 94%, var(--sidebar-ink));
   --sidebar-action-bg: var(--sidebar-hover);
   --focus-ring: var(--accent);
-  --sidebar-row-height: 30px;
-  --sidebar-group-height: 30px;
+  --sidebar-row-height: var(--control-sm);
+  --sidebar-group-height: var(--control-sm);
   --sidebar-row-pad: 8px;
   --sidebar-icon-column: 16px;
   padding-inline: var(--space-12);
@@ -36,7 +36,7 @@
   gap: var(--space-8);
 }
 .app-sidebar.conversation-chrome-theme .session-new-button {
-  min-height: 40px;
+  min-height: var(--control-lg);
   flex-shrink: 0;
   gap: var(--space-8);
   padding: var(--space-8) var(--sidebar-row-pad);
@@ -73,7 +73,7 @@
 }
 .app-sidebar.conversation-chrome-theme .workspace-icon-button {
   width: 28px;
-  height: 30px;
+  height: var(--control-sm);
   border-radius: var(--radius-sm);
 }
 .app-sidebar.conversation-chrome-theme .workspace-default-badge {
@@ -95,7 +95,7 @@
   border-radius: var(--radius-md);
 }
 .app-sidebar.conversation-chrome-theme .session-index-item:is(:hover, :focus-within, .menu-open) {
-  --sidebar-title-end: 32px;
+  --sidebar-title-end: calc(var(--control-xs) + var(--space-4));
 }
 .app-sidebar.conversation-chrome-theme .session-index-item.menu-open {
   background: var(--sidebar-hover);
@@ -134,8 +134,8 @@
   position: absolute;
   top: 50%;
   right: 0;
-  width: 28px;
-  height: 28px;
+  width: var(--control-xs);
+  height: var(--control-xs);
   transform: translateY(-50%);
   pointer-events: none;
   background: transparent;
@@ -149,7 +149,7 @@
 }
 .app-sidebar.conversation-chrome-theme .workspace-load-more,
 .app-sidebar.conversation-chrome-theme .workspace-empty {
-  min-height: 32px;
+  min-height: var(--control-sm);
   padding: var(--space-6) var(--space-8) var(--space-6) calc(var(--sidebar-row-pad) + var(--sidebar-icon-column) + 8px);
   color: var(--text-soft);
   font-size: var(--font-size-small);

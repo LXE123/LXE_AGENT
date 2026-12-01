@@ -18,7 +18,7 @@
 .activity-theme .usage-page { gap: var(--space-20); }
 .activity-theme .usage-range { background: var(--fill); border-radius: var(--radius-md); padding: var(--space-4); }
 .activity-theme .usage-range-button {
-  min-height: 30px; border-radius: var(--radius-sm); padding: var(--space-4) var(--space-12);
+  min-height: var(--control-sm); border-radius: var(--radius-sm); padding: var(--space-4) var(--space-12);
   font-size: var(--font-size-ui); font-weight: 400; color: var(--text-soft);
 }
 .activity-theme .usage-range-button:hover { background: var(--fill); color: var(--text); }

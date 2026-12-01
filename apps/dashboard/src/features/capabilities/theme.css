@@ -21,7 +21,7 @@
 .capabilities-theme .workspace-view-content { container: capabilities-content / inline-size; }
 .capabilities-theme .skill-add-menu { align-self: start; }
 .capabilities-theme .icon-button {
-  width: 32px; height: 32px; border: 1px solid var(--border); border-radius: var(--radius-md);
+  width: var(--control-sm); height: var(--control-sm); border: 1px solid var(--border); border-radius: var(--radius-md);
   background: transparent; color: var(--text-soft); box-shadow: none;
 }
 .capabilities-theme .icon-button:hover { background: var(--fill); color: var(--text); }
@@ -131,7 +131,7 @@
 .capabilities-theme .connection-state.error { color: var(--danger); }
 .capabilities-theme .connection-state.error i { background: var(--danger); }
 .capabilities-theme .mcp-toggle {
-  min-width: 64px; min-height: 32px; padding: var(--space-4) var(--space-12);
+  min-width: 64px; min-height: var(--control-sm); padding: var(--space-4) var(--space-12);
   border: 1px solid var(--border); border-radius: var(--radius-md);
   color: var(--text); background: transparent; font-weight: 400; font-size: var(--font-size-ui);
 }
@@ -183,7 +183,7 @@
 .capabilities-theme .model-showcase-variant,
 .capabilities-theme .model-showcase-variant.current { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; backdrop-filter: none; gap: var(--space-16); }
 .capabilities-theme .model-showcase-variant-header > label { font-size: var(--font-size-small); font-weight: 400; }
-.capabilities-theme .model-showcase-select { min-height: 36px; font-family: var(--font-mono); font-size: var(--font-size-small); font-weight: 400; }
+.capabilities-theme .model-showcase-select { min-height: var(--control-md); font-family: var(--font-mono); font-size: var(--font-size-small); font-weight: 400; }
 .capabilities-theme .model-showcase-metrics { padding: var(--space-16) 0; border-color: var(--fill); }
 .capabilities-theme .model-showcase-metrics > div + div { border-color: var(--fill); }
 .capabilities-theme .model-showcase-metrics dt { font-size: var(--font-size-caption); font-weight: 400; }
@@ -212,7 +212,7 @@
 .capabilities-theme .skill-markdown { padding-top: 0; }
 .capabilities-theme .skill-detail-info { padding: var(--space-16); border-color: var(--border); background: var(--bg); font-size: var(--font-size-ui); }
 .capabilities-theme .skill-content-pre { background: var(--bg); border-color: var(--border); color: var(--text); }
-.capabilities-theme .skill-file-select { min-height: 36px; padding: var(--space-6) var(--space-10); font-size: var(--font-size-ui); }
+.capabilities-theme .skill-file-select { min-height: var(--control-md); padding: var(--space-6) var(--space-10); font-size: var(--font-size-ui); }
 .capabilities-theme .skill-detail-footer { border-top-color: var(--fill); padding: var(--space-16) var(--space-24); }
 .capabilities-theme .skill-detail-footer > button { background: transparent; border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--text); font-size: var(--font-size-ui); }
 .capabilities-theme .skill-detail-footer > button:last-child { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }

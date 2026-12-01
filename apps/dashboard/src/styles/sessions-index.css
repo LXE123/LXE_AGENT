@@ -83,7 +83,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
+  min-height: var(--control-md);
   gap: var(--space-8);
   padding: var(--space-8) var(--space-10);
   border: 1px solid var(--border-strong);
@@ -163,7 +163,7 @@
 .session-index-actions {
   display: grid;
   width: 26px;
-  height: 28px;
+  height: var(--control-xs);
   place-items: center;
   border: 0;
   border-radius: var(--radius-md);

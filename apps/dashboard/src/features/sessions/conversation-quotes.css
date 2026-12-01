@@ -24,7 +24,7 @@
 .message-quote-open > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .message-quote-open > :is(svg, small) { flex: none; }
 .message-quote-open small { margin-inline-start: auto; color: var(--text-soft); }
-.quote-icon { flex: none; width: 28px; height: 28px; border-radius: var(--radius-sm); }
+.quote-icon { flex: none; width: var(--control-xs); height: var(--control-xs); border-radius: var(--radius-sm); }
 .selection-quote, .quote-preview { background: var(--surface-popover); border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
 .selection-quote { position: fixed; z-index: var(--layer-overlay); border-radius: var(--radius-lg); overflow: auto; max-height: 60vh; font-size: var(--font-size-ui); }
 .quote-trigger { padding: var(--space-6) var(--space-10); border-radius: var(--radius-md); }
@@ -49,9 +49,9 @@
   font: inherit; font-size: var(--font-size-ui); line-height: var(--line-height-ui);
 }
 .quote-comment-controls button { align-self: flex-end; }
-.quote-comment-controls .quote-icon { width: 24px; height: 24px; }
+.quote-comment-controls .quote-icon { width: var(--control-xs); height: var(--control-xs); }
 .selection-quote-card .quote-confirm {
-  flex: none; width: 26px; height: 26px; padding: 0; border-radius: var(--radius-full);
+  flex: none; width: var(--control-xs); height: var(--control-xs); padding: 0; border-radius: var(--radius-full);
   background: var(--text); color: var(--surface-popover);
 }
 .selection-quote-card .quote-confirm:hover {

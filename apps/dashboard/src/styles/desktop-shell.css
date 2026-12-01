@@ -219,7 +219,7 @@
 
 .desktop-appearance-option {
   display: grid;
-  min-height: 76px;
+  min-height: var(--control-lg);
   place-content: center;
   gap: var(--space-4);
   border: 1px solid var(--border-strong);
@@ -272,7 +272,7 @@
 
 .desktop-path-button {
   display: inline-flex;
-  min-height: 42px;
+  min-height: var(--control-lg);
   min-width: 0;
   align-items: center;
   gap: var(--space-8);
@@ -325,7 +325,7 @@
 
 .desktop-cloud-dependencies button {
   display: inline-flex;
-  min-height: 32px;
+  min-height: var(--control-sm);
   align-items: center;
   gap: var(--space-6);
   padding: 0 var(--space-10);
@@ -398,7 +398,7 @@
 .desktop-cloud-overview button,
 .desktop-device-context button {
   display: inline-flex;
-  min-height: 30px;
+  min-height: var(--control-sm);
   flex: 0 0 auto;
   align-items: center;
   gap: var(--space-6);
@@ -617,7 +617,7 @@
 }
 
 .desktop-settings-nav-item {
-  min-height: 40px;
+  min-height: var(--control-lg);
   justify-content: space-between;
   gap: var(--space-8);
   padding: var(--space-4) var(--space-8) var(--space-4) var(--space-8);
@@ -771,7 +771,7 @@
 
 .desktop-local-model-actions button {
   display: inline-flex;
-  min-height: 36px;
+  min-height: var(--control-md);
   align-items: center;
   gap: var(--space-8);
   padding: 0 var(--space-12);
@@ -827,7 +827,7 @@
 .desktop-settings-content input,
 .desktop-settings-content select {
   width: 100%;
-  height: 42px;
+  min-height: var(--control-lg);
   padding: 0 var(--space-12);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
@@ -845,7 +845,7 @@
 
 .desktop-path-input {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 42px;
+  grid-template-columns: minmax(0, 1fr) var(--control-lg);
 }
 
 .desktop-path-input input {
@@ -901,7 +901,7 @@
 
 .desktop-clear-integration {
   display: inline-flex;
-  min-height: 30px;
+  min-height: var(--control-sm);
   align-items: center;
   justify-self: end;
   gap: var(--space-6);
@@ -1025,7 +1025,7 @@
 
 .desktop-log-directory button {
   display: inline-flex;
-  min-height: 30px;
+  min-height: var(--control-sm);
   align-items: center;
   gap: var(--space-6);
   padding: 0 var(--space-8);
@@ -1054,7 +1054,7 @@
 }
 
 .desktop-primary-button {
-  min-height: 42px;
+  min-height: var(--control-lg);
   padding: 0 var(--space-16);
   border-color: var(--accent);
   background: var(--accent);
@@ -1062,7 +1062,7 @@
 }
 
 .desktop-onboarding-skip {
-  min-height: 36px;
+  min-height: var(--control-md);
   padding: 0 var(--space-12);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
@@ -1132,8 +1132,8 @@
   display: inline-grid;
   flex: 0 0 auto;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: var(--control-xs);
+  height: var(--control-xs);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -1274,8 +1274,8 @@
 
 .desktop-cloud-binding-dialog > header > button {
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: var(--control-sm);
+  height: var(--control-sm);
   flex: 0 0 auto;
   place-items: center;
   padding: 0;
@@ -1326,7 +1326,7 @@
 
 .desktop-cloud-binding-dialog input {
   width: 100%;
-  height: 42px;
+  min-height: var(--control-lg);
   padding: 0 var(--space-12);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
@@ -1348,7 +1348,7 @@
 }
 
 .desktop-cloud-binding-dialog > footer button {
-  min-height: 38px;
+  min-height: var(--control-md);
   padding: 0 var(--space-12);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
@@ -1421,7 +1421,7 @@
 }
 
 .desktop-confirm-dialog footer button {
-  min-height: 36px;
+  min-height: var(--control-md);
   padding: 0 var(--space-12);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
@@ -1489,8 +1489,8 @@
 
 .desktop-close-button {
   display: grid;
-  width: 32px;
-  height: 32px;
+  width: var(--control-sm);
+  height: var(--control-sm);
   place-items: center;
   border: 0;
   border-radius: var(--radius-md);
@@ -1547,7 +1547,7 @@
 }
 
 .desktop-settings-modal > footer button {
-  min-height: 36px;
+  min-height: var(--control-md);
   padding: 0 var(--space-12);
 }
 
@@ -1580,7 +1580,7 @@
 }
 
 .desktop-restart-button {
-  min-height: 36px;
+  min-height: var(--control-md);
   justify-self: start;
   padding: 0 var(--space-12);
 }

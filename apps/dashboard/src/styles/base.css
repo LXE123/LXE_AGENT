@@ -72,6 +72,12 @@
   --layer-dialog: 40; /* dialogs and their backdrops */
   --layer-toast: 50; /* toast notifications */
   --layer-system: 60; /* Windows titlebar menu and window controls */
+  /* Control heights. Text controls can grow above their minimum, while
+     square icon buttons use the same step for both dimensions. */
+  --control-xs: 28px;
+  --control-sm: 32px;
+  --control-md: 36px;
+  --control-lg: 40px;
   /* Color. One neutral palette (CDS values) for the whole app, redefined for
      dark below. Components use these purpose names; raw colors appear only here,
      in the syntax theme (code-highlight.css) and in model brand colors

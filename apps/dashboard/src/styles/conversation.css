@@ -161,7 +161,7 @@
   z-index: 4;
   display: inline-flex;
   align-items: center;
-  min-height: 30px;
+  min-height: var(--control-sm);
   gap: var(--space-6);
   padding: var(--space-4) var(--space-12);
   transform: translateX(-50%);
@@ -318,8 +318,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: var(--control-xs);
+  height: var(--control-xs);
   margin-right: var(--space-4);
   border: 0;
   border-radius: var(--radius-full);
@@ -392,7 +392,7 @@
   width: 100%;
   min-width: 0;
   flex: 1;
-  min-height: 38px;
+  min-height: var(--control-lg);
   max-height: 180px;
   resize: none;
   padding: var(--space-8) var(--space-10);
@@ -748,7 +748,7 @@
   width: 100%;
   max-width: 100%;
   gap: var(--space-8);
-  min-height: 38px;
+  min-height: var(--control-sm);
   padding: var(--space-8) var(--space-10);
   border: 0;
   border-radius: 0;
@@ -1330,7 +1330,7 @@
 .tool-result-button {
   display: inline-flex;
   align-items: center;
-  min-height: 26px;
+  min-height: var(--control-xs);
   gap: var(--space-4);
   padding: var(--space-4) var(--space-8);
   border: 1px solid var(--border);

@@ -74,9 +74,9 @@
   gap:var(--space-4);
   padding:0 var(--space-8)}
 .file-tab-strip>button {
-  flex:0 0 28px;
-  width:28px;
-  height:28px;
+  flex:0 0 var(--control-xs);
+  width:var(--control-xs);
+  height:var(--control-xs);
   padding:0;
   color:var(--text-soft)}
 .file-tab-strip>button:hover,.file-tab>button:last-child:hover {
@@ -103,7 +103,7 @@
   flex-shrink:0;
   max-width:min(210px,100%);
   min-width:70px;
-  height:30px;
+  min-height:var(--control-sm);
   border-radius:var(--radius-md);
   color:var(--text-soft);
   font-size:var(--font-size-body-sm)}
@@ -121,12 +121,12 @@
   display:flex;
   align-items:center;
   gap:var(--space-6);
-  height:100%;
   padding:0 var(--space-6);
   border-radius:var(--radius-sm);
   min-width:0}
 .file-tab [role=tab] {
   flex:1;
+  align-self:stretch;
   padding-left:var(--space-10)}
 .file-tab span {
   overflow:hidden;
@@ -348,7 +348,7 @@
   align-items:center;
   gap:var(--space-8);
   width:100%;
-  min-height:30px;
+  min-height:var(--control-sm);
   padding:var(--space-6) var(--space-8);
   border:0;
   border-radius:var(--radius-sm);

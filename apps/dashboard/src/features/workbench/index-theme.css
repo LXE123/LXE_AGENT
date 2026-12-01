@@ -73,7 +73,7 @@
 }
 .workbench-theme .workbench-layout-toggle button {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 30px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-sm);
+  width: 30px; height: var(--control-xs); padding: 0; border: 0; border-radius: var(--radius-sm);
   background: transparent; color: var(--text-soft); cursor: pointer;
 }
 .workbench-theme .workbench-layout-toggle button:hover { color: var(--text); }

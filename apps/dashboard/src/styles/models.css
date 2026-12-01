@@ -683,7 +683,7 @@
 
 .model-showcase-select {
   width: 100%;
-  min-height: 34px;
+  min-height: var(--control-md);
   appearance: none;
   padding: var(--space-6) var(--space-32) var(--space-6) var(--space-8);
   overflow: hidden;
@@ -889,7 +889,7 @@
   justify-content: center;
   justify-self: start;
   min-width: 96px;
-  min-height: 34px;
+  min-height: var(--control-sm);
   padding: var(--space-8) var(--space-12);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);

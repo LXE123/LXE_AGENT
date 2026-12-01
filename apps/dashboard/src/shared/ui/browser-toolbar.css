@@ -16,10 +16,10 @@
   content: ""; position: absolute; inset-inline-start: -3px; width: 1px; height: 14px; background: var(--fill-strong);
 }
 .browser-toolbar button {
-  box-sizing: border-box; display: grid; place-items: center; width: 32px; height: 32px;
+  box-sizing: border-box; display: grid; place-items: center; width: var(--control-sm); height: var(--control-sm);
   padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-soft); cursor: pointer;
 }
-.browser-toolbar-history button, .browser-toolbar-address button { width: 28px; height: 28px; border-radius: var(--radius-full); }
+.browser-toolbar-history button, .browser-toolbar-address button { width: var(--control-xs); height: var(--control-xs); border-radius: var(--radius-full); }
 .browser-toolbar button:enabled:hover { background: var(--fill); color: var(--text); }
 .browser-toolbar button:enabled:active { background: var(--fill-selected); color: var(--text); }
 .browser-toolbar button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -27,14 +27,15 @@
 .browser-toolbar-home:disabled svg { opacity: .4; filter: grayscale(1); }
 .browser-toolbar-address { position: relative; min-width: 0; }
 .browser-toolbar input {
-  box-sizing: border-box; width: 100%; min-width: 0; height: 32px; padding: 0 var(--space-12);
+  display: block;
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: var(--control-sm); padding: 0 var(--space-12);
   text-align: center; color: var(--text); font: inherit; font-size: var(--font-size-ui); text-overflow: ellipsis;
 }
 .browser-toolbar input:focus {
   padding-right: var(--space-32); text-align: left; outline: 0; box-shadow: var(--focus-shadow);
 }
 .browser-toolbar input:disabled { color: var(--text-disabled); background: var(--fill); }
-.browser-toolbar-address button { position: absolute; top: 2px; right: 2px; }
+.browser-toolbar-address button { position: absolute; inset-block: 0; margin-block: auto; right: 2px; }
 .browser-toolbar-error { padding: var(--space-4) var(--space-12); color: var(--danger); overflow-wrap: anywhere; font-size: var(--font-size-ui); }
 @container browser-controls (max-width: 620px) {
   .browser-toolbar { grid-template-columns: auto minmax(0, 1fr); padding-inline: var(--space-8); }
