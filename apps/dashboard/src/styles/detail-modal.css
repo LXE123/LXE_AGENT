@@ -40,7 +40,7 @@
   margin-bottom: var(--space-4);
   color: var(--text-soft);
   font-size: var(--font-size-small);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-transform: uppercase;
 }
 
@@ -144,7 +144,7 @@
   background: var(--bg);
   color: var(--text-soft);
   font-size: var(--font-size-small);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .param-list {
@@ -170,7 +170,7 @@
 .param-heading > .mono {
   color: var(--text);
   font-size: var(--font-size-small);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .param-badge {
@@ -179,7 +179,7 @@
   background: var(--fill);
   color: var(--text-soft);
   font-size: var(--font-size-caption);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .param-badge.required {
@@ -271,7 +271,7 @@ pre {
   background: var(--bg);
   color: var(--text-soft);
   font-size: var(--font-size-ui);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .mermaid-block-status.error {

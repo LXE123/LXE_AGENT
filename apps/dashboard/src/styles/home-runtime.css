@@ -19,7 +19,7 @@
 .home-hero h2 {
   margin: 0;
   font-size: var(--font-size-display);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: -0.02em;
   color: var(--text);
 }
@@ -81,7 +81,7 @@
   margin: 0;
   color: var(--text);
   font-size: var(--font-size-body-sm);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .runtime-status-trigger {
@@ -257,7 +257,7 @@
   overflow: hidden;
   color: var(--text);
   font-size: var(--font-size-ui);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -316,7 +316,7 @@
 
 .home-tile-value {
   font-size: var(--font-size-title);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   color: var(--text);
@@ -365,7 +365,7 @@
 .home-panel-heading h3 {
   margin: 0;
   font-size: var(--font-size-body-sm);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   color: var(--text);
 }
 
@@ -374,7 +374,7 @@
   background: transparent;
   color: var(--accent);
   font-size: var(--font-size-small);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   cursor: pointer;
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-sm);
@@ -414,7 +414,7 @@
 
 .home-session-title {
   font-size: var(--font-size-body-sm);
-  font-weight: 550;
+  font-weight: var(--font-weight-medium);
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -442,7 +442,7 @@
 
 .home-skill-name {
   font-size: var(--font-size-ui);
-  font-weight: 550;
+  font-weight: var(--font-weight-medium);
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;

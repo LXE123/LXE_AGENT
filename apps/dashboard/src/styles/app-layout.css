@@ -237,7 +237,7 @@
   padding-left: var(--space-8);
   color: var(--sidebar-ink);
   font-size: var(--font-size-body-sm);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .sidebar-dismiss {
@@ -248,7 +248,7 @@
   margin-bottom: var(--space-4);
   color: var(--text-soft);
   font-size: var(--font-size-small);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0;
   text-transform: uppercase;
 }
@@ -303,7 +303,7 @@ h1 {
   overflow: hidden;
   color: var(--text);
   font-size: var(--font-size-title-sm);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-tight);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -313,7 +313,7 @@ h1 {
   overflow: hidden;
   color: var(--text-soft);
   font-size: var(--font-size-small);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -338,7 +338,7 @@ h1 {
   background: transparent;
   color: var(--text-soft);
   font-size: var(--font-size-small);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   cursor: pointer;
 }
 
@@ -369,7 +369,7 @@ h1 {
   background: var(--surface);
   color: var(--text-soft);
   font-size: var(--font-size-small);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   white-space: nowrap;
 }
 
@@ -438,14 +438,14 @@ h1 {
 .stat-label {
   color: var(--text-soft);
   font-size: var(--font-size-small);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .stat-value {
   margin-top: var(--space-4);
   overflow: hidden;
   font-size: var(--font-size-title-sm);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-tight);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -492,7 +492,7 @@ h1 {
   background: transparent;
   color: var(--sidebar-ink, var(--text));
   font-size: var(--font-size-ui);
-  font-weight: 450;
+  font-weight: var(--font-weight-regular);
   text-align: left;
   cursor: pointer;
   transition: background var(--duration-base) ease, color var(--duration-base) ease;
@@ -512,7 +512,7 @@ h1 {
 .tab.active {
   background: var(--sidebar-active, var(--surface));
   color: var(--sidebar-ink, var(--text));
-  font-weight: 450;
+  font-weight: var(--font-weight-regular);
 }
 
 .tab.active::before {
@@ -561,7 +561,7 @@ h1 {
 .workspace-view-header h2 {
   color: var(--text);
   font-size: var(--font-size-title);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: -0.02em;
 }
 

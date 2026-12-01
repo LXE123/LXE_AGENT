@@ -272,7 +272,7 @@
   display: flex;
   min-width: 0;
   font-size: var(--font-size-body-sm);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   white-space: nowrap;
 }
 .image-preview-name > span { overflow: hidden; text-overflow: ellipsis; }

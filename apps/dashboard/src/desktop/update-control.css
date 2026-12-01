@@ -5,7 +5,7 @@
 .lxe-update-button { position:relative; display:flex; align-items:center; justify-content:center; flex:0 0 auto; width:var(--control-xs); height:var(--control-xs); padding:0; border:0; border-radius:var(--radius-full); background:var(--accent); color:var(--text-on-accent); cursor:pointer; overflow:hidden; transition:width var(--duration-base) ease; }
 .lxe-update-button.is-working { width:var(--control-sm); height:var(--control-sm); color:var(--accent); background:transparent; }
 .lxe-update-button.is-ready:hover,.lxe-update-button.is-ready:focus-visible { width:56px; }
-.lxe-update-label { display:none; white-space:nowrap; font-size:var(--font-size-small); font-weight:600; }
+.lxe-update-label { display:none; white-space:nowrap; font-size:var(--font-size-small); font-weight:var(--font-weight-semibold); }
 .lxe-update-button.is-ready:hover > svg,.lxe-update-button.is-ready:focus-visible > svg { display:none; }
 .lxe-update-button.is-ready:hover .lxe-update-label,.lxe-update-button.is-ready:focus-visible .lxe-update-label { display:block; }
 .lxe-update-ring { position:absolute; inset:0; width:32px; height:32px; transform:rotate(-90deg); fill:none; stroke-width:2; }

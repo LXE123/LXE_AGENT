@@ -26,7 +26,7 @@
   padding: var(--space-24) var(--space-12) var(--space-16);
   background: var(--bg);
 }
-.desktop-settings-theme .desktop-settings-nav-title { margin: 0 var(--space-12); font-size: var(--font-size-title-sm); font-weight: 600; }
+.desktop-settings-theme .desktop-settings-nav-title { margin: 0 var(--space-12); font-size: var(--font-size-title-sm); font-weight: var(--font-weight-semibold); }
 .desktop-settings-theme .desktop-settings-search {
   display: flex;
   align-items: center;
@@ -54,13 +54,13 @@
 .desktop-settings-nav-section { display: grid; align-content: start; gap: var(--space-4); }
 .desktop-settings-theme .desktop-settings-nav-group {
   margin: 0; padding: 0 var(--space-12) var(--space-4); color: var(--text-muted);
-  font-size: var(--font-size-caption); font-weight: 500; letter-spacing: normal;
+  font-size: var(--font-size-caption); font-weight: var(--font-weight-medium); letter-spacing: normal;
 }
 .desktop-settings-theme .desktop-settings-nav-item {
   min-height: var(--control-lg); justify-content: start; gap: var(--space-10); padding: var(--space-8) var(--space-12);
   border: 0; border-radius: var(--radius-md); color: var(--text-soft);
 }
-.desktop-settings-theme .desktop-settings-nav-item strong { font-size: var(--font-size-body-sm); font-weight: 400; }
+.desktop-settings-theme .desktop-settings-nav-item strong { font-size: var(--font-size-body-sm); font-weight: var(--font-weight-regular); }
 .desktop-settings-theme .desktop-settings-nav-item > svg { width: var(--icon-md); height: var(--icon-md); color: currentColor; }
 /* Status remains available to assistive technology and via the item tooltip. */
 .desktop-settings-theme .desktop-settings-nav-item small {
@@ -69,9 +69,9 @@
 }
 .desktop-settings-theme .desktop-settings-nav-item:hover { background: var(--fill); color: var(--text); }
 .desktop-settings-theme .desktop-settings-nav-item.active { background: var(--fill-selected); color: var(--text); }
-.desktop-settings-theme .desktop-settings-nav-item.active strong { font-weight: 600; }
+.desktop-settings-theme .desktop-settings-nav-item.active strong { font-weight: var(--font-weight-semibold); }
 .desktop-settings-theme .desktop-settings-nav-item.active > svg { color: inherit; }
-.desktop-settings-theme .desktop-settings-language { padding: var(--space-12) var(--space-10) 0; gap: var(--space-10); font-weight: 400; font-size: var(--font-size-small); }
+.desktop-settings-theme .desktop-settings-language { padding: var(--space-12) var(--space-10) 0; gap: var(--space-10); font-weight: var(--font-weight-regular); font-size: var(--font-size-small); }
 .desktop-settings-search-empty { margin: var(--space-8) var(--space-12); color: var(--text-soft); font-size: var(--font-size-ui); line-height: var(--line-height-read); }
 .desktop-settings-theme .desktop-settings-content {
   padding: var(--space-40) var(--space-40) var(--space-40);
@@ -80,7 +80,7 @@
 }
 .desktop-settings-theme .desktop-settings-section { gap: var(--space-24); }
 .desktop-settings-theme .desktop-section-heading { padding-right: var(--space-20); margin-bottom: var(--space-8); }
-.desktop-settings-theme .desktop-section-heading h3 { font-size: var(--font-size-title-sm); font-weight: 600; line-height: var(--line-height-ui); }
+.desktop-settings-theme .desktop-section-heading h3 { font-size: var(--font-size-title-sm); font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui); }
 .desktop-settings-theme .desktop-section-heading p { margin-top: var(--space-8); max-width: 60ch; color: var(--text-soft); font-size: var(--font-size-ui); line-height: var(--line-height-read); }
 .desktop-settings-theme .desktop-settings-modal > footer {
   min-height: 60px; padding: var(--space-12) var(--space-24); background: var(--surface);
@@ -94,7 +94,7 @@
 .desktop-settings-theme .desktop-field-grid > label {
   display: grid; grid-template-columns: minmax(130px, 1fr) minmax(0, 1.25fr);
   align-items: center; gap: var(--space-20); min-height: 80px; padding: var(--space-16) 0;
-  color: var(--text); font-size: var(--font-size-body-sm); font-weight: 400;
+  color: var(--text); font-size: var(--font-size-body-sm); font-weight: var(--font-weight-regular);
 }
 .desktop-settings-theme .desktop-field-grid > label + label { border-top: 1px solid var(--fill); }
 .desktop-settings-theme .desktop-field-grid > label > span:first-child { line-height: var(--line-height-read); overflow-wrap: anywhere; }
@@ -104,7 +104,7 @@
 }
 .desktop-settings-theme .desktop-local-model-card { margin-bottom: 0; padding-bottom: var(--space-24); border-bottom: 1px solid var(--fill); }
 .desktop-settings-theme .desktop-local-model-heading strong,
-.desktop-settings-theme .desktop-maintenance-heading strong { color: var(--text); font-size: var(--font-size-body-sm); font-weight: 500; }
+.desktop-settings-theme .desktop-maintenance-heading strong { color: var(--text); font-size: var(--font-size-body-sm); font-weight: var(--font-weight-medium); }
 .desktop-settings-theme .desktop-local-model-heading > div > span,
 .desktop-settings-theme .desktop-maintenance-heading span { color: var(--text-soft); font-size: var(--font-size-ui); }
 .desktop-settings-theme .desktop-form-hint { max-width: 65ch; font-size: var(--font-size-small); }
@@ -115,7 +115,7 @@
   border-radius: 0; background: transparent;
 }
 .desktop-settings-theme .desktop-health-card span { color: var(--text); font-size: var(--font-size-body-sm); }
-.desktop-settings-theme .desktop-health-card strong { font-size: var(--font-size-ui); font-weight: 400; }
+.desktop-settings-theme .desktop-health-card strong { font-size: var(--font-size-ui); font-weight: var(--font-weight-regular); }
 .desktop-settings-theme .desktop-health-dot { width: 6px; height: 6px; box-shadow: none; }
 .desktop-settings-theme .desktop-maintenance-heading { padding-top: var(--space-8); }
 .desktop-settings-theme :is(.desktop-usage-card, .desktop-logging-sink) { background: var(--bg); box-shadow: none; }
@@ -143,7 +143,7 @@
   gap: var(--space-24); min-height: 100px; padding: var(--space-20) 0;
   border-bottom: 1px solid var(--fill);
 }
-.desktop-setting-copy strong { color: var(--text); font-size: var(--font-size-body-sm); font-weight: 500; }
+.desktop-setting-copy strong { color: var(--text); font-size: var(--font-size-body-sm); font-weight: var(--font-weight-medium); }
 .desktop-setting-copy p { margin: var(--space-6) 0 0; color: var(--text-soft); font-size: var(--font-size-ui); line-height: var(--line-height-read); }
 .desktop-settings-theme .desktop-appearance-panel { gap: 0; }
 .desktop-settings-theme .desktop-appearance-panel .desktop-section-heading { margin-bottom: var(--space-24); }
@@ -156,13 +156,13 @@
   min-width: 60px; min-height: var(--control-sm); padding: var(--space-6) var(--space-12); border: 0; border-radius: var(--radius-sm);
   background: transparent; color: var(--text-soft); white-space: nowrap;
 }
-.desktop-settings-theme .desktop-appearance-option strong { font-size: var(--font-size-ui); font-weight: 400; }
+.desktop-settings-theme .desktop-appearance-option strong { font-size: var(--font-size-ui); font-weight: var(--font-weight-regular); }
 .desktop-settings-theme .desktop-appearance-option:hover { background: transparent; color: var(--text); }
 .desktop-settings-theme .desktop-appearance-option.active {
   background: var(--control-thumb); color: var(--text);
   box-shadow: inset 0 0 0 1px var(--border), var(--shadow-sm);
 }
-.desktop-settings-theme .desktop-appearance-badge { background: var(--fill); color: var(--text-soft); font-weight: 400; }
+.desktop-settings-theme .desktop-appearance-badge { background: var(--fill); color: var(--text-soft); font-weight: var(--font-weight-regular); }
 .desktop-settings-theme .desktop-primary-button:not(.desktop-danger-button),
 .desktop-settings-theme .lxe-update-actions .lxe-update-primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
 .desktop-settings-theme .desktop-primary-button:not(.desktop-danger-button):hover:not(:disabled),

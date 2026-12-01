@@ -38,7 +38,7 @@
 .usage-range-button.active {
   background: var(--surface);
   color: var(--accent);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   box-shadow: var(--shadow-sm);
 }
 
@@ -73,7 +73,7 @@
   overflow: hidden;
   color: var(--text);
   font-size: var(--font-size-title-sm);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
@@ -146,7 +146,7 @@
 .usage-chart-head h3 {
   margin: 0;
   font-size: var(--font-size-body-sm);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: -0.01em;
   color: var(--text);
 }
@@ -165,7 +165,7 @@
   color: var(--text);
   cursor: pointer;
   font-size: var(--font-size-ui);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   list-style: none;
 }
 
@@ -177,7 +177,7 @@
   color: var(--text-soft);
   content: "+";
   font-size: var(--font-size-title-sm);
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
 }
 
 .usage-breakdown[open] > summary::after {
@@ -188,7 +188,7 @@
   margin-left: auto;
   color: var(--text-soft);
   font-size: var(--font-size-caption);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .usage-chart-body {
@@ -521,7 +521,7 @@
   top: 0;
   z-index: 1;
   font-size: var(--font-size-caption);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-soft);
@@ -574,7 +574,7 @@
 
 .usage-num-danger {
   color: var(--danger);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .usage-num-zero {

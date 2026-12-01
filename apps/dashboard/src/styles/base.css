@@ -32,6 +32,13 @@
   --line-height-tight: 1.25; /* titles and single-line labels */
   --line-height-ui: 1.5; /* controls and short multi-line UI text */
   --line-height-read: 1.6; /* paragraphs and conversation text */
+  /* Font weight. The bundled font is variable, so any value renders, but at UI
+     sizes neighbours closer than 100 look the same. There is no bold step:
+     700 is hard to tell from 600 here. */
+  --font-weight-read: 370; /* rendered Markdown body text, a touch lighter for long reading */
+  --font-weight-regular: 400; /* default text, rows, inputs */
+  --font-weight-medium: 500; /* emphasis inside a row: names, values, labels, markdown h6 */
+  --font-weight-semibold: 600; /* headings, buttons, table headers, bold text */
   /* Corner radius. Pixels, not rem: corners stay the same when the text size
      setting changes. A nested element can use calc(outer - inset) to keep its
      corner concentric with its container. */
@@ -172,6 +179,12 @@
 
 * {
   box-sizing: border-box;
+}
+
+/* The browser draws these at 700, which is off the weight scale. :where()
+   keeps this at zero specificity so any component rule still wins. */
+:where(h1, h2, h3, h4, h5, h6, strong, b, th) {
+  font-weight: var(--font-weight-semibold);
 }
 
 body {

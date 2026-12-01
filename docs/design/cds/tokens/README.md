@@ -1,14 +1,15 @@
 # 设计变量
 
-dashboard 的字号、颜色、圆角、阴影、动效、间距、层级、控件高度和图标尺寸都只在 [base.css](../../../../apps/dashboard/src/styles/base.css) 定义一次，组件按用途引用变量。亮暗主题用同一组名称：暗色只在 `:root[data-theme="dark"]` 里改值，组件不用写暗色规则。变量都在根元素上，所以移到 portal 的弹层也能取到。图标尺寸另有一份 TS 常量 [icon-size.ts](../../../../apps/dashboard/src/shared/icon-size.ts)，给组件的 `size` 用。
+dashboard 的字号、字重、颜色、圆角、阴影、动效、间距、层级、控件高度和图标尺寸都只在 [base.css](../../../../apps/dashboard/src/styles/base.css) 定义一次，组件按用途引用变量。亮暗主题用同一组名称：暗色只在 `:root[data-theme="dark"]` 里改值，组件不用写暗色规则。变量都在根元素上，所以移到 portal 的弹层也能取到。图标尺寸另有一份 TS 常量 [icon-size.ts](../../../../apps/dashboard/src/shared/icon-size.ts)，给组件的 `size` 用。
 
 每类变量各有一个测试，新代码写死数值时测试会失败并指出文件和行号。控件高度例外：布局也用高度，测试只检查变量的定义和引用。改值去 `base.css`，图标尺寸还要同步改 `icon-size.ts`，测试会核对两处的值；确实需要新的一档，先在 `base.css` 加变量，再在组件里用。
 
-## 九类变量
+## 十类变量
 
 | 类别 | 变量 | 怎么选 | 不受限的写法 | 测试 |
 | --- | --- | --- | --- | --- |
 | 字号 | `--font-size-caption/small/ui/body-sm/body/title-sm/title/display`，行高 `--line-height-tight/ui/read` | 按文字角色：徽标 caption，按钮和列表 ui，对话正文 body，页面标题 title | 无 | `type-scale.test.ts` |
+| 字重 | `--font-weight-read` 370 / `regular` 400 / `medium` 500 / `semibold` 600 | 标题、按钮、表头、加粗 semibold；行内的名称、数值、标签 medium；其余 regular；渲染出来的 Markdown 正文 read | `inherit` | `font-weight-scale.test.ts` |
 | 颜色 | 见下方颜色用途表 | 按用途，不按看起来的颜色 | 代码高亮的文字色（`code-highlight.css`）、模型品牌色（`models.css`）、遮罩 | `color-palette.test.ts` |
 | 圆角 | `--radius-xs` 4 / `sm` 6 / `md` 8 / `lg` 12 / `xl` 16 / `full` | 徽标 xs，按钮和输入框 md，卡片和弹层 lg，对话框 xl | 嵌套圆角用 `calc(外层 - 间距)` | `radius-scale.test.ts` |
 | 阴影 | `--shadow-sm` / `md` / `lg` | 静置的卡片 sm；菜单、弹层、提示、悬停抬起的卡片 md；对话框和浮在页面上的面板 lg | 焦点环、`0 0 0 Npx` 描边、inset 边框不算阴影 | `shadow-scale.test.ts` |
@@ -46,6 +47,10 @@ dashboard 的字号、颜色、圆角、阴影、动效、间距、层级、控�
 | md | 16px | 默认档，适合 28–32px 的纯图标按钮、14px 及以上的文字、树和列表行 |
 | lg | 20px | 主导航栏、标题和分类、提示和确认弹窗、图标块 |
 | xl | 24px | 空状态、图片和文件占位图 |
+
+## 字重
+
+字体是可变字体，100 到 900 之间的任意值都能渲染。但在界面常用的 11–14px，相差不到 100 的两档肉眼分不出，600、650、700 看起来几乎一样，所以只留四档，也不设 700。浏览器默认把标题、`strong`、`b` 和表头画成 700，`base.css` 把它们统一成 semibold；这条规则不加权重，组件自己写的字重照样生效。Markdown 的标题和加粗也是 semibold，对话、文件预览和技能详情一致。
 
 ## 颜色用途
 

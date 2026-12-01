@@ -82,7 +82,7 @@
   background: var(--accent);
   color: var(--text-on-accent);
   font-size: var(--font-size-small);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .workbench-step-heading h3 {
@@ -190,7 +190,7 @@
   color: var(--text);
   padding: var(--space-8) var(--space-12);
   font-size: var(--font-size-small);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   cursor: pointer;
 }
 
@@ -314,7 +314,7 @@
   background: var(--fill);
   color: var(--text-soft);
   font-size: var(--font-size-caption);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .workbench-table tr:last-child td {
@@ -579,7 +579,7 @@
 .workbench-tool-name {
   color: var(--text);
   font-size: var(--font-size-body);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .workbench-tool-summary {
@@ -592,7 +592,7 @@
   margin-top: var(--space-2);
   color: var(--accent);
   font-size: var(--font-size-small);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .workbench-tool-chevron {
@@ -641,7 +641,7 @@
   margin: 0;
   color: var(--text);
   font-size: var(--font-size-body);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .asset-slot-title code {
@@ -680,7 +680,7 @@
 
 .asset-slot-used-by strong {
   color: var(--text-soft);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .asset-slot-versions {
@@ -739,7 +739,7 @@
 .asset-slot-empty strong {
   color: var(--text);
   font-size: var(--font-size-ui);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .asset-slot-empty span {

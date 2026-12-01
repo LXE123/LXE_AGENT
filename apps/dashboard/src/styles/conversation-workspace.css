@@ -61,7 +61,7 @@
   overflow: hidden;
   color: var(--text);
   font-size: var(--font-size-ui);
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
   letter-spacing: -0.005em;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -143,7 +143,7 @@
 .welcome-heading h2 {
   color: var(--text);
   font-size: var(--font-size-title);
-  font-weight: 680;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: -0.01em;
   line-height: var(--line-height-tight);
 }
@@ -174,7 +174,7 @@
 .welcome-panel-title {
   color: var(--text-soft);
   font-size: var(--font-size-small);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .welcome-range {
@@ -193,7 +193,7 @@
   background: transparent;
   color: var(--text-soft);
   font-size: var(--font-size-caption);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .welcome-range-button:hover {
@@ -243,7 +243,7 @@
   overflow: hidden;
   color: var(--text);
   font-size: var(--font-size-ui);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-tight);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -533,7 +533,7 @@
 
 .conversation-feed .message-text {
   font-size: var(--font-size-body-sm);
-  font-weight: 370;
+  font-weight: var(--font-weight-read);
   line-height: var(--line-height-read);
 }
 
@@ -583,7 +583,7 @@
   gap: var(--space-6);
   color: var(--text-soft);
   font-size: var(--font-size-caption);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .optimistic-message-state {
@@ -660,7 +660,7 @@
   place-items: center;
   color: var(--text-muted);
   font-size: var(--font-size-caption);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.03em;
 }
 
@@ -676,7 +676,7 @@
   min-width: 0;
   color: var(--text);
   font-size: var(--font-size-small);
-  font-weight: 550;
+  font-weight: var(--font-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -875,7 +875,7 @@
   color: var(--text-soft);
   font: inherit;
   font-size: var(--font-size-small);
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-ui);
 }
 
@@ -1034,7 +1034,7 @@
   justify-content: space-between;
   gap: var(--space-8);
   color: var(--text-soft);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .conversation-context-panel-head strong {
@@ -1048,7 +1048,7 @@
 .conversation-context-panel-head em {
   color: var(--text-soft);
   font-style: normal;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .conversation-context-bar {
@@ -1112,7 +1112,7 @@
   padding-top: var(--space-8);
   border-top: 1px solid var(--border);
   color: var(--text-soft);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .conversation-context-panel small {
@@ -1141,7 +1141,7 @@
   padding: var(--space-6) var(--space-8) var(--space-4);
   color: var(--text-soft);
   font-size: var(--font-size-caption);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .conversation-model-selector-menu {
@@ -1218,7 +1218,7 @@
 .conversation-model-option-copy strong {
   color: var(--text);
   font-size: var(--font-size-small);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .conversation-model-option.selected .conversation-model-option-copy strong {
@@ -1280,7 +1280,7 @@
 
 .conversation-thinking-heading strong {
   color: var(--text);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .conversation-thinking-help {

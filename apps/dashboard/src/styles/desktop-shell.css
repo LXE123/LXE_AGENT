@@ -82,7 +82,7 @@
 }
 
 .desktop-fatal-card h1, .desktop-fatal-card p { margin: 0; }
-.desktop-fatal-card h1 { font-size: var(--font-size-title-sm); font-weight: 600; line-height: var(--line-height-ui); }
+.desktop-fatal-card h1 { font-size: var(--font-size-title-sm); font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui); }
 .desktop-fatal-card p { color: var(--text-soft); font-size: var(--font-size-body-sm); line-height: var(--line-height-read); }
 .desktop-fatal-mark img { display: block; width: 32px; height: 32px; }
 
@@ -96,7 +96,7 @@
   color: var(--text-on-accent);
   font: inherit;
   font-size: var(--font-size-ui);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 .desktop-fatal-reload:hover { background: var(--accent-hover); }
 .desktop-fatal-reload:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -147,7 +147,7 @@
   margin: 0 0 var(--space-4);
   color: var(--accent);
   font-size: var(--font-size-caption);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -156,7 +156,7 @@
 .desktop-settings-modal h2 {
   margin: 0;
   color: var(--text);
-  font-weight: 680;
+  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-onboarding-card h1 {
@@ -186,7 +186,7 @@
   margin: 0;
   color: var(--text);
   font-size: var(--font-size-title-sm);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 /* The heading only receives programmatic focus to announce the new section
@@ -208,7 +208,7 @@
   background: var(--accent-soft);
   color: var(--accent);
   font-size: var(--font-size-caption);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-appearance-options {
@@ -245,13 +245,13 @@
 
 .desktop-appearance-option strong {
   font-size: var(--font-size-body-sm);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-appearance-option span {
   color: var(--text-soft);
   font-size: var(--font-size-caption);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .desktop-cloud-badge {
@@ -261,7 +261,7 @@
   background: var(--fill);
   color: var(--text-soft);
   font-size: var(--font-size-caption);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-cloud-activation {
@@ -335,7 +335,7 @@
   color: var(--warning);
   cursor: pointer;
   font-size: var(--font-size-caption);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-cloud-dependencies button:disabled { cursor: wait; opacity: 0.65; }
@@ -409,7 +409,7 @@
   color: inherit;
   cursor: pointer;
   font-size: var(--font-size-caption);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-cloud-shortcuts {
@@ -433,7 +433,7 @@
 .desktop-cloud-permission-heading {
   color: var(--text);
   font-size: var(--font-size-ui);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-cloud-shortcuts-heading span {
@@ -445,7 +445,7 @@
 .desktop-cloud-shortcuts-heading .desktop-cloud-shortcuts-unavailable {
   flex: 0 0 auto;
   color: var(--warning);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-cloud-shortcuts-grid {
@@ -513,7 +513,7 @@
   background: var(--accent-soft);
   color: var(--accent);
   font-size: var(--font-size-caption);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-cloud-shortcut-open {
@@ -569,7 +569,7 @@
   border-top: 1px solid var(--border);
   color: var(--text-soft);
   font-size: var(--font-size-caption);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-settings-language > span {
@@ -641,7 +641,7 @@
 .desktop-settings-nav-item strong {
   overflow: hidden;
   font-size: var(--font-size-small);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -650,7 +650,7 @@
   overflow: hidden;
   color: var(--text-soft);
   font-size: var(--font-size-caption);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -664,7 +664,7 @@
   margin: var(--space-8) var(--space-10) var(--space-2);
   color: var(--text-soft);
   font-size: var(--font-size-caption);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.08em;
 }
 
@@ -737,7 +737,7 @@
   padding: var(--space-4) var(--space-8);
   border-radius: var(--radius-full);
   font-size: var(--font-size-caption);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-local-model-heading > span.configured {
@@ -765,7 +765,7 @@
   border-radius: var(--radius-md);
   cursor: pointer;
   font-size: var(--font-size-small);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-local-model-actions button:disabled {
@@ -808,7 +808,7 @@
   gap: var(--space-8);
   color: var(--text-soft);
   font-size: var(--font-size-small);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-settings-content input,
@@ -899,7 +899,7 @@
   color: var(--danger);
   cursor: pointer;
   font-size: var(--font-size-caption);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-diagnostic-warning {
@@ -1036,7 +1036,7 @@
   background: var(--surface);
   cursor: pointer;
   font-size: var(--font-size-small);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-primary-button {
@@ -1180,7 +1180,7 @@
   cursor: pointer;
   color: var(--text-soft);
   font-size: var(--font-size-ui);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-diagnostics dl {
@@ -1307,7 +1307,7 @@
   gap: var(--space-8);
   color: var(--text-soft);
   font-size: var(--font-size-small);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-cloud-binding-dialog input {
@@ -1341,7 +1341,7 @@
   background: var(--surface);
   cursor: pointer;
   font-size: var(--font-size-small);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-cloud-binding-dialog > footer .desktop-primary-button {
@@ -1414,7 +1414,7 @@
   background: var(--surface);
   cursor: pointer;
   font-size: var(--font-size-small);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-confirm-dialog footer .desktop-primary-button {

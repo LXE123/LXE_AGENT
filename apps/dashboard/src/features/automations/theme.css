@@ -21,7 +21,7 @@
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-20);
 }
 .automations-header { align-items: flex-start; padding-bottom: var(--space-20); border-bottom: 1px solid var(--border); }
-.automations-header h1 { font-size: var(--font-size-title); font-weight: 600; line-height: var(--line-height-ui); margin: 0; }
+.automations-header h1 { font-size: var(--font-size-title); font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui); margin: 0; }
 .automation-muted { color: var(--text-soft); font-size: var(--font-size-ui); line-height: var(--line-height-read); }
 .automation-muted:empty { display: none; }
 
@@ -74,19 +74,19 @@
 .automations-list .automation-row { width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-10); text-align: left; margin-bottom: var(--space-6); padding: var(--space-12) var(--space-12); border-color: transparent; }
 .automations-page .automations-list .automation-row.selected { background: var(--fill-selected); border-color: transparent; }
 .automation-row > span:first-child { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-10); }
-.automation-row strong { overflow-wrap: anywhere; font-size: var(--font-size-body-sm); font-weight: 500; }
+.automation-row strong { overflow-wrap: anywhere; font-size: var(--font-size-body-sm); font-weight: var(--font-weight-medium); }
 .automation-row small { flex-shrink: 0; font-size: var(--font-size-caption); color: var(--text-soft); }
 .automation-row-time { color: var(--text-muted); font-size: var(--font-size-small); }
 .automation-detail { padding: var(--space-24) 0 var(--space-32) var(--space-32); min-width: 0; }
 .automation-detail-heading > div { min-width: 0; }
 .automation-detail-heading > button { flex-shrink: 0; }
-.automation-detail h2 { margin: var(--space-8) 0 var(--space-20); font-size: var(--font-size-title-sm); font-weight: 600; overflow-wrap: anywhere; }
+.automation-detail h2 { margin: var(--space-8) 0 var(--space-20); font-size: var(--font-size-title-sm); font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
 .automation-eyebrow { color: var(--text-soft); font-size: var(--font-size-small); }
 .automation-next { display: flex; gap: var(--space-12); padding: var(--space-20) 0; border-block: 1px solid var(--border); }
 .automation-next > svg { margin-top: var(--space-4); flex-shrink: 0; color: var(--text-soft); }
 .automation-next div { display: flex; flex-direction: column; gap: var(--space-8); overflow-wrap: anywhere; min-width: 0; }
 .automation-next small, .automation-next span { color: var(--text-soft); font-size: var(--font-size-small); }
-.automation-next strong { font-size: var(--font-size-title-sm); font-weight: 500; }
+.automation-next strong { font-size: var(--font-size-title-sm); font-weight: var(--font-weight-medium); }
 .automation-prompt { white-space: pre-wrap; line-height: var(--line-height-read); font-size: var(--font-size-body-sm); margin: var(--space-20) 0; overflow-wrap: anywhere; }
 .automation-actions { display: flex; gap: var(--space-8); flex-wrap: wrap; }
 .automation-detail h3 { margin: var(--space-32) 0 var(--space-8); font-size: var(--font-size-body); }
@@ -97,11 +97,11 @@
 .automation-runs { list-style: none; padding: 0; margin: var(--space-16) 0; }
 .automation-runs li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-16); padding: var(--space-16) 0; border-top: 1px solid var(--border); }
 .automation-runs li > div:first-child { min-width: 0; }
-.automation-runs strong { font-size: var(--font-size-ui); font-weight: 500; }
+.automation-runs strong { font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); }
 .automation-runs span { display: block; font-size: var(--font-size-small); color: var(--text-muted); margin-top: var(--space-8); }
 .automation-runs button { font-size: var(--font-size-small); white-space: nowrap; }
 .automation-empty { padding: var(--space-48) var(--space-16); text-align: center; color: var(--text-soft); }
-.automation-empty h2 { color: var(--text); font-size: var(--font-size-body); font-weight: 600; margin: var(--space-16) 0 var(--space-8); }
+.automation-empty h2 { color: var(--text); font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); margin: var(--space-16) 0 var(--space-8); }
 .automation-empty p { line-height: var(--line-height-read); font-size: var(--font-size-ui); margin: 0 0 var(--space-24); max-width: 360px; }
 .automation-empty-start { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; min-height: 320px; padding-bottom: 96px; }
 .automation-detail > .automation-empty p { margin-inline: auto; }
@@ -185,7 +185,7 @@
 .automations-page .automation-picker-popup [aria-selected=true] { background: var(--fill-selected); }
 .automation-calendar-popup { width: min(292px, calc(100vw - 32px)); padding: var(--space-12); }
 .automation-calendar-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-10); gap: var(--space-6); }
-.automation-calendar-heading strong { font-size: var(--font-size-body-sm); font-weight: 500; }
+.automation-calendar-heading strong { font-size: var(--font-size-body-sm); font-weight: var(--font-weight-medium); }
 .automations-page .automation-calendar-heading button { padding: var(--space-4); border: 0; min-height: var(--control-xs); }
 .automation-calendar-week, .automation-calendar [role=row] { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-2); text-align: center; }
 .automation-calendar-week { color: var(--text-muted); font-size: var(--font-size-small); margin-bottom: var(--space-6); }

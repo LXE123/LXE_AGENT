@@ -92,7 +92,7 @@
 .session-delete-dialog.session-delete-confirm-dialog > h2 {
   color: var(--text);
   font-size: var(--font-size-title-sm);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   line-height: var(--line-height-ui);
 }
 .session-delete-dialog.session-delete-confirm-dialog > p {
@@ -131,7 +131,7 @@
   background: transparent;
   color: var(--text);
   font-size: var(--font-size-ui);
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-ui);
 }
 .session-delete-dialog.session-delete-confirm-dialog > footer > button:hover:not(:disabled) { background: var(--fill); }

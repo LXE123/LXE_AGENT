@@ -22,7 +22,7 @@
   background: transparent;
   color: var(--text-soft);
   font-size: var(--font-size-body-sm);
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -31,7 +31,7 @@
 .workspace-subnav-item.active {
   color: var(--text);
   border-bottom-color: currentColor;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 /* Keep the focus ring inside the scroll area and clear of the selection underline. */

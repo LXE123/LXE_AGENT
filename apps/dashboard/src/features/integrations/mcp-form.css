@@ -12,7 +12,7 @@
 .capabilities-theme :is(.mcp-secondary, .mcp-quiet, .mcp-icon):hover { background: var(--fill); color: var(--text); }
 .capabilities-theme .mcp-form { width: min(100%, 680px); margin-inline: auto; display: grid; gap: var(--space-16); }
 .mcp-form > .mcp-quiet { justify-self: start; }
-.mcp-form h3 { margin: 0 0 var(--space-4); font-size: var(--font-size-title-sm); font-weight: 600; }
+.mcp-form h3 { margin: 0 0 var(--space-4); font-size: var(--font-size-title-sm); font-weight: var(--font-weight-semibold); }
 .mcp-form fieldset { min-width: 0; margin: 0; border: 0; padding: 0; }
 .mcp-form .mcp-form-fields { display: grid; gap: var(--space-12); }
 .mcp-form .mcp-form-panel {
@@ -20,10 +20,10 @@
   border-radius: var(--radius-lg); background: var(--surface);
 }
 .mcp-form .mcp-form-panel[hidden] { display: none; }
-.mcp-form-panel label, .mcp-form-panel legend { font-size: var(--font-size-ui); font-weight: 500; }
+.mcp-form-panel label, .mcp-form-panel legend { font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); }
 .mcp-form-panel label { display: grid; gap: var(--space-6); }
 .mcp-form-panel small { margin-top: calc(var(--space-10) * -1); color: var(--text-soft); font-size: var(--font-size-small); }
-.mcp-form-panel input:not([type=radio]) { width: 100%; min-width: 0; min-height: var(--control-md); padding: var(--space-6) var(--space-10); font-weight: 400; }
+.mcp-form-panel input:not([type=radio]) { width: 100%; min-width: 0; min-height: var(--control-md); padding: var(--space-6) var(--space-10); font-weight: var(--font-weight-regular); }
 .mcp-form .mcp-transport > div { display: inline-flex; padding: var(--space-4); border-radius: var(--radius-md); background: var(--fill); }
 .mcp-transport legend, .mcp-entry-list legend { margin-bottom: var(--space-6); }
 .mcp-transport label { position: relative; }

@@ -25,7 +25,7 @@
   min-height: 40px;
   padding-inline: var(--sidebar-row-pad) var(--space-2);
   font-size: var(--font-size-body-sm);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 .app-sidebar.conversation-chrome-theme .sidebar-session-section {
   margin-top: var(--space-8);
@@ -41,7 +41,7 @@
   gap: var(--space-8);
   padding: var(--space-8) var(--sidebar-row-pad);
   font-size: var(--font-size-ui);
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
 }
 .app-sidebar.conversation-chrome-theme .workspace-index-heading {
   min-height: 32px;
@@ -49,7 +49,7 @@
   padding-inline: var(--sidebar-row-pad) var(--space-4);
   color: var(--sidebar-label);
   font-size: var(--font-size-small);
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
 }
 .app-sidebar.conversation-chrome-theme .workspace-group {
   margin-bottom: var(--space-10);
@@ -68,7 +68,7 @@
   padding: var(--space-4) var(--sidebar-row-pad);
   color: var(--sidebar-label);
   font-size: var(--font-size-small);
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-read);
 }
 .app-sidebar.conversation-chrome-theme .workspace-icon-button {
@@ -113,7 +113,7 @@
 .app-sidebar.conversation-chrome-theme .session-index-item .primary-cell {
   color: var(--text-soft);
   font-size: var(--font-size-ui);
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-ui);
   text-overflow: clip;
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--sidebar-title-end) - 20px), transparent calc(100% - var(--sidebar-title-end)));
@@ -125,7 +125,7 @@
 .app-sidebar.conversation-chrome-theme .session-index-item.active .primary-cell {
   color: var(--text);
   font-size: var(--font-size-ui);
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
 }
 .app-sidebar.conversation-chrome-theme .session-workspace-result {
   text-overflow: clip;

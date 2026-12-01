@@ -20,7 +20,7 @@
 .connection-section-heading h3 {
   color: var(--text);
   font-size: var(--font-size-body);
-  font-weight: 680;
+  font-weight: var(--font-weight-semibold);
 }
 
 .connection-section-heading p {

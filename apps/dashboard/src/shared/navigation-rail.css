@@ -123,7 +123,7 @@
   background: var(--surface-popover);
   color: var(--app-chrome-ink);
   font-size: var(--font-size-small);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   line-height: var(--line-height-ui);
   white-space: nowrap;
   box-shadow: var(--shadow-sm);

@@ -147,7 +147,7 @@
   cursor: pointer;
   font: inherit;
   font-size: var(--font-size-small);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .conversation-jump-latest:hover {
@@ -182,7 +182,7 @@
 .turn-file-label {
   color: var(--text-soft);
   font-size: var(--font-size-caption);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .turn-file-chip {
@@ -264,7 +264,7 @@
   color: var(--text-soft);
   font-family: inherit;
   font-size: var(--font-size-caption);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-align: left;
 }
 
@@ -274,7 +274,7 @@
 
 .live-progress-elapsed {
   color: var(--text-muted);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .conversation-composer {
@@ -298,7 +298,7 @@
 .conversation-drop-hint {
   color: var(--accent);
   font-size: var(--font-size-small);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   text-align: center;
 }
 
@@ -338,7 +338,7 @@
   margin-top: var(--space-4);
   color: var(--danger);
   font-size: var(--font-size-small);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .message-card {
@@ -505,7 +505,7 @@
 .tool-op-name {
   flex: 0 0 auto;
   color: var(--text-soft);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .tool-op-argument {
@@ -541,7 +541,7 @@
   background: var(--fill);
   color: var(--text-soft);
   font-size: var(--font-size-small);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .role-badge svg {
@@ -587,7 +587,7 @@
 .message-markdown {
   color: var(--text);
   font-size: var(--font-size-body-sm);
-  font-weight: 370;
+  font-weight: var(--font-weight-read);
   line-height: var(--line-height-read);
   overflow-wrap: anywhere;
 }
@@ -648,6 +648,16 @@
   font-size: var(--font-size-body-sm);
 }
 
+/* Set here rather than left to the browser's bold, so every Markdown view
+   (conversation, file preview, skill details) uses the same weights. */
+.message-markdown :is(h1, h2, h3, h4, h5, strong, b, th) {
+  font-weight: var(--font-weight-semibold);
+}
+
+.message-markdown h6 {
+  font-weight: var(--font-weight-medium);
+}
+
 .message-markdown p,
 .message-markdown ul,
 .message-markdown ol,
@@ -669,7 +679,7 @@
 
 .conversation-feed :is(.message-card.role-user, .message-card.role-assistant, .timeline-text.process-message-content) .message-markdown {
   font-size: var(--font-size-body);
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-ui);
 
   &:lang(zh), &:lang(ja), &:lang(ko) {
@@ -696,10 +706,6 @@
      normal block flow and have no grid gap to offset. */
   & > :is(h1, h2, h3, h4, h5, h6) { margin-bottom: -0.25rem; }
 
-  & :is(h1, h2, h3, h4, h5, strong, b, th) {
-    font-weight: 600;
-  }
-
   & :is(h1, h2) {
     margin-top: 0.75rem;
   }
@@ -711,7 +717,6 @@
     font-size: var(--font-size-body-sm);
     line-height: var(--line-height-ui);
   }
-  & h6 { font-weight: 580; }
 
   & :is(ul, ol) {
     padding-inline-start: 2rem;
@@ -761,7 +766,7 @@
 .message-markdown a,
 .message-markdown .markdown-file-link {
   color: var(--accent);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
 }
 
@@ -789,7 +794,7 @@
 }
 
 .conversation-feed .message-markdown :is(a[href], .markdown-file-link) {
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   text-decoration-color: var(--markdown-link-underline, color-mix(in srgb, var(--accent) 40%, transparent));
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
@@ -882,7 +887,7 @@
   background: var(--fill-strong);
   color: var(--text);
   font-size: var(--font-size-small);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .message-block {
@@ -925,7 +930,7 @@
   padding: var(--space-8) var(--space-10);
   color: var(--text-soft);
   font-size: var(--font-size-small);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .block-title-split {
@@ -990,7 +995,7 @@
   color: var(--text-soft);
   cursor: pointer;
   font-size: var(--font-size-small);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .tool-result-button:hover,

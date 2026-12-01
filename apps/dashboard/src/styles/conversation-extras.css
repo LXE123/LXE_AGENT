@@ -58,7 +58,7 @@
 .user-question-card { --question-option-fill: var(--fill); --question-option-hover: var(--fill-strong); --question-option-selected: var(--accent-soft); width: min(var(--assistant-content-width, 780px), 100%); margin-inline: auto; box-sizing: border-box; border: 1px solid var(--border-strong); border-radius: var(--radius-xl); background: var(--surface); padding: var(--space-12); display: flex; flex-direction: column; gap: var(--space-12); max-height: min(60dvh, 560px); font-size: var(--font-size-ui); }
 .user-question-header { display: flex; align-items: flex-start; gap: var(--space-8); padding: var(--space-2) 0; flex-shrink: 0; }
 .user-question-progress { flex-shrink: 0; margin-top: var(--space-4); padding: var(--space-4) var(--space-8); border-radius: var(--radius-lg); background: var(--fill-strong); color: var(--text); font-size: var(--font-size-caption); line-height: var(--line-height-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.user-question-header h3 { flex: 1; min-width: 0; margin: var(--space-4) 0 0; font-size: var(--font-size-small); font-weight: 600; line-height: var(--line-height-ui); white-space: pre-wrap; overflow-wrap: anywhere; max-height: min(8dvh, 3rem); overflow-y: auto; }
+.user-question-header h3 { flex: 1; min-width: 0; margin: var(--space-4) 0 0; font-size: var(--font-size-small); font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui); white-space: pre-wrap; overflow-wrap: anywhere; max-height: min(8dvh, 3rem); overflow-y: auto; }
 .user-question-header h3:focus-visible { outline: none; }
 .user-question-card button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .user-question-pagination { display: flex; align-items: center; flex-shrink: 0; color: var(--text-soft); }
@@ -75,7 +75,7 @@
 .user-question-number { display: flex; align-items: center; justify-content: center; flex: 0 0 20px; width: 20px; height: 20px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); color: var(--text-soft); font-size: var(--font-size-caption); box-sizing: border-box; }
 .user-question-option[data-selected="true"] .user-question-number { color: var(--text); border-color: var(--text-soft); }
 .user-question-option-copy { min-width: 0; flex: 1; line-height: var(--line-height-ui); }
-.user-question-option-copy strong { display: block; font-size: var(--font-size-small); font-weight: 500; }
+.user-question-option-copy strong { display: block; font-size: var(--font-size-small); font-weight: var(--font-weight-medium); }
 .user-question-option-copy small { display: block; margin-top: var(--space-4); font-size: var(--font-size-caption); color: var(--text-soft); white-space: pre-wrap; }
 .user-question-option:has(input:focus-visible), .user-question-card button:focus-visible, .user-question-custom textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .user-question-card fieldset:disabled .user-question-option { cursor: default; opacity: .65; }
@@ -85,7 +85,7 @@
 .user-question-custom textarea::placeholder { color: var(--text-soft); }
 .user-question-actions { display: flex; align-items: center; gap: var(--space-12); padding: 0; flex-shrink: 0; }
 .user-question-buttons { display: flex; align-items: center; gap: var(--space-8); margin-left: auto; flex-shrink: 0; }
-.user-question-card .user-question-continue, .user-question-card .user-question-skip { display: flex; align-items: center; justify-content: center; gap: var(--space-6); padding: var(--space-8) var(--space-12); border-radius: var(--radius-md); border: 1px solid var(--border-strong); font-size: var(--font-size-caption); font-weight: 500; white-space: nowrap; }
+.user-question-card .user-question-continue, .user-question-card .user-question-skip { display: flex; align-items: center; justify-content: center; gap: var(--space-6); padding: var(--space-8) var(--space-12); border-radius: var(--radius-md); border: 1px solid var(--border-strong); font-size: var(--font-size-caption); font-weight: var(--font-weight-medium); white-space: nowrap; }
 .user-question-card .user-question-continue { background: var(--text); color: var(--surface); border-color: transparent; }
 .user-question-card .user-question-skip { color: var(--text-soft); }
 .user-question-card .user-question-continue:hover:not(:disabled) { background: var(--text-soft); }

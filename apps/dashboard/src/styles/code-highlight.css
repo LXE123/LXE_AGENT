@@ -25,7 +25,7 @@
   padding-left: var(--space-2);
   color: var(--text-muted);
   font-size: var(--font-size-caption);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .tool-call-chips {
@@ -163,7 +163,7 @@
 }
 
 .hljs-strong {
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 /* Shared code palette: conversation fences, tool commands, source results and

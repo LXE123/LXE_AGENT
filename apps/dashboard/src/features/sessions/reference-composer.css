@@ -1,6 +1,6 @@
 /* Composer reference colors follow dsh (MIT; see THIRD_PARTY_NOTICES.md); typography uses the app font. */
 .reference-composer { --composer-reference-color: var(--accent); --composer-reference-hover: var(--accent-soft); position: relative; min-width: 0; width: 100%; }
-.reference-editor { width: 100%; min-height: var(--control-lg); max-height: 180px; padding: var(--space-8) var(--space-8); overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; font: inherit; font-family: var(--font-sans); font-size: var(--font-size-body-sm); font-weight: 400; line-height: var(--line-height-ui); color: var(--text); cursor: text; }
+.reference-editor { width: 100%; min-height: var(--control-lg); max-height: 180px; padding: var(--space-8) var(--space-8); overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; font: inherit; font-family: var(--font-sans); font-size: var(--font-size-body-sm); font-weight: var(--font-weight-regular); line-height: var(--line-height-ui); color: var(--text); cursor: text; }
 .reference-editor p { margin: 0; }
 .reference-editor[data-empty="true"]::before { content: attr(data-placeholder); color: var(--text-muted); pointer-events: none; position: absolute; }
 .composer-reference-chip { display: inline-flex; max-width: min(100%, 260px); align-items: baseline; gap: var(--space-4); padding: 0 var(--space-4); border-radius: var(--radius-xs); background: transparent; color: var(--composer-reference-color); font: inherit; vertical-align: baseline; cursor: pointer; }

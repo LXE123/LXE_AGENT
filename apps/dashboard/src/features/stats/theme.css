@@ -9,7 +9,7 @@
   padding: 0 0 var(--space-16); border-bottom: 1px solid var(--border);
 }
 .activity-theme .workspace-view-header h1 {
-  margin: 0; color: var(--text); font-size: var(--font-size-title); font-weight: 600; line-height: var(--line-height-ui);
+  margin: 0; color: var(--text); font-size: var(--font-size-title); font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui);
 }
 .activity-theme .workspace-view-header p {
   margin: 0; font-size: var(--font-size-body-sm); color: var(--text-soft); line-height: var(--line-height-read);
@@ -19,11 +19,11 @@
 .activity-theme .usage-range { background: var(--fill); border-radius: var(--radius-md); padding: var(--space-4); }
 .activity-theme .usage-range-button {
   min-height: var(--control-sm); border-radius: var(--radius-sm); padding: var(--space-4) var(--space-12);
-  font-size: var(--font-size-ui); font-weight: 400; color: var(--text-soft);
+  font-size: var(--font-size-ui); font-weight: var(--font-weight-regular); color: var(--text-soft);
 }
 .activity-theme .usage-range-button:hover { background: var(--fill); color: var(--text); }
 .activity-theme .usage-range-button.active {
-  background: var(--control-thumb); color: var(--text); font-weight: 500; box-shadow: var(--shadow-sm);
+  background: var(--control-thumb); color: var(--text); font-weight: var(--font-weight-medium); box-shadow: var(--shadow-sm);
 }
 .activity-theme :is(button, summary):focus-visible {
   outline: 2px solid var(--accent); outline-offset: 3px; box-shadow: none;
@@ -41,7 +41,7 @@
 .activity-theme .usage-summary-item,
 .activity-theme .usage-summary-item:hover { background: transparent; }
 .activity-theme .usage-summary-value {
-  font-size: var(--font-size-title); font-weight: 500; line-height: var(--line-height-tight);
+  font-size: var(--font-size-title); font-weight: var(--font-weight-medium); line-height: var(--line-height-tight);
 }
 .activity-theme .usage-summary-label { font-size: var(--font-size-small); color: var(--text-soft); }
 .activity-theme .usage-summary-label svg { color: var(--text-muted); }
@@ -59,7 +59,7 @@
   padding: var(--space-4) 0 var(--space-16);
 }
 .activity-theme .usage-chart-head { align-items: center; margin-bottom: var(--space-20); gap: var(--space-16); }
-.activity-theme .usage-chart-head h3 { font-size: var(--font-size-body); font-weight: 600; }
+.activity-theme .usage-chart-head h3 { font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); }
 .activity-theme .usage-chart-side { gap: var(--space-16) var(--space-24); }
 .activity-theme .usage-chart-legend { color: var(--text-soft); }
 .activity-theme .usage-chart-body {
@@ -94,13 +94,13 @@
 .activity-theme .usage-breakdowns:empty { display: none; }
 .activity-theme .usage-breakdown { border-bottom: 1px solid var(--border); }
 .activity-theme .usage-breakdown > summary {
-  min-height: 52px; padding: var(--space-12) var(--space-4); font-size: var(--font-size-body); font-weight: 500;
+  min-height: 52px; padding: var(--space-12) var(--space-4); font-size: var(--font-size-body); font-weight: var(--font-weight-medium);
 }
 .activity-theme .usage-breakdown > summary:hover { background: var(--fill); }
 .activity-theme .usage-breakdown > summary small { font-size: var(--font-size-small); color: var(--text-muted); }
 .activity-theme .usage-breakdown .table-shell { border-radius: 0; box-shadow: none; }
 .activity-theme .usage-section .session-table th {
-  letter-spacing: normal; text-transform: none; font-weight: 500; font-size: var(--font-size-small);
+  letter-spacing: normal; text-transform: none; font-weight: var(--font-weight-medium); font-size: var(--font-size-small);
   background: var(--surface);
 }
 .activity-theme .usage-section .session-table tbody td { font-size: var(--font-size-ui); }

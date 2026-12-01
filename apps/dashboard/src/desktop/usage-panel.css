@@ -51,7 +51,7 @@
 .desktop-usage-amount { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-8); color: var(--text); }
 .desktop-usage-amount > span { font-size: var(--font-size-title-sm); }
 .desktop-usage-amount strong,
-.desktop-usage-placeholder { font-size: var(--font-size-display); font-weight: 600; line-height: var(--line-height-tight); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.desktop-usage-placeholder { font-size: var(--font-size-display); font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .desktop-usage-amount small { color: var(--text-soft); font-size: var(--font-size-caption); }
 .desktop-usage-hint { margin: var(--space-16) 0 0; }
 .desktop-usage-error { margin-top: var(--space-16); color: var(--text-soft); font-size: var(--font-size-small); }

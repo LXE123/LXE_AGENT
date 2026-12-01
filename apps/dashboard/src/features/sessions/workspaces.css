@@ -27,7 +27,7 @@
 .conversation-workspace-row > button:hover { background: var(--accent-soft); color: var(--accent); }
 .workspace-index button:focus-visible, .conversation-workspace button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .workspace-index button:disabled, .conversation-workspace button:disabled { opacity: .45; cursor: default; }
-.workspace-default-badge { flex: 0 0 auto; border: 1px solid var(--border); border-radius: var(--radius-xs); padding: 1px var(--space-4); color: var(--text-soft); font-size: var(--font-size-caption); font-weight: 400; white-space: nowrap; }
+.workspace-default-badge { flex: 0 0 auto; border: 1px solid var(--border); border-radius: var(--radius-xs); padding: 1px var(--space-4); color: var(--text-soft); font-size: var(--font-size-caption); font-weight: var(--font-weight-regular); white-space: nowrap; }
 .workspace-group .workspace-default-badge { color: var(--sidebar-ink-soft); }
 .workspace-rename-dialog .workspace-rename-path { overflow-wrap: anywhere; font-size: var(--font-size-ui); }
 .workspace-rename-dialog label { display: block; margin-top: var(--space-12); font-size: var(--font-size-ui); }

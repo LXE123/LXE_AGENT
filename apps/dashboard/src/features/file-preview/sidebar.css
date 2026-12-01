@@ -431,7 +431,7 @@
 /* File availability occupies the title row; diagnostics never change card height. */
 .file-card-title { display:flex; align-items:center; gap:var(--space-6); flex:1; min-width:0; }
 .file-card-title>span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
-.file-availability-badge { flex-shrink:0; display:inline-block; font-size:var(--font-size-caption); line-height:var(--line-height-read); padding:0 var(--space-4); border-radius:var(--radius-xs); color:var(--text-soft); background:var(--fill); font-weight:400; white-space:nowrap; }
+.file-availability-badge { flex-shrink:0; display:inline-block; font-size:var(--font-size-caption); line-height:var(--line-height-read); padding:0 var(--space-4); border-radius:var(--radius-xs); color:var(--text-soft); background:var(--fill); font-weight:var(--font-weight-regular); white-space:nowrap; }
 .file-failure-panel { display:flex; flex-direction:column; align-items:center; justify-content:safe center; min-height:0; flex:1; overflow:auto; padding:var(--space-32) var(--space-20); box-sizing:border-box; gap:var(--space-12); color:var(--text-soft); text-align:center; }
 .file-failure-panel p { margin:0; font-size:var(--font-size-ui); }
 .file-failure-panel>button { border:1px solid var(--border); border-radius:var(--radius-sm); padding:var(--space-6) var(--space-12); background:var(--surface); color:inherit; cursor:pointer; }
@@ -452,7 +452,7 @@
 .tools-start>button>svg { color:var(--text-soft); flex:none; }
 .tools-start>button:hover>svg { color:var(--text); }
 .tools-start span { min-width:0; display:flex; flex-direction:column; gap:var(--space-4); }
-.tools-start strong { font-size:var(--font-size-body); font-weight:500; }
+.tools-start strong { font-size:var(--font-size-body); font-weight:var(--font-weight-medium); }
 .tools-start small { font-size:var(--font-size-small); color:var(--text-soft); }
 .tool-terminal,.tool-browser { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0; }
 .tool-terminal { background:var(--bg); color:var(--text); }

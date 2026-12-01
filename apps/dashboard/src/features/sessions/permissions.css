@@ -20,7 +20,7 @@
   color: var(--confirm-ink);
   box-shadow: var(--shadow-lg);
 }
-.session-delete-dialog.permission-confirm-dialog > h2 { margin: 0; color: var(--confirm-ink); font-size: var(--font-size-title-sm); font-weight: 500; line-height: var(--line-height-ui); }
+.session-delete-dialog.permission-confirm-dialog > h2 { margin: 0; color: var(--confirm-ink); font-size: var(--font-size-title-sm); font-weight: var(--font-weight-medium); line-height: var(--line-height-ui); }
 .session-delete-dialog.permission-confirm-dialog > p { margin: var(--space-8) 0 0; color: var(--confirm-description); font-size: var(--font-size-body-sm); line-height: var(--line-height-read); overflow-wrap: anywhere; text-wrap: wrap; }
 .session-delete-dialog.permission-confirm-dialog > .permission-confirm-error { margin-top: var(--space-16); color: var(--danger); white-space: pre-wrap; font-size: var(--font-size-body-sm); }
 .session-delete-dialog.permission-confirm-dialog > footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-8); margin-top: var(--space-24); }
@@ -35,7 +35,7 @@
   background: var(--confirm-surface);
   color: var(--confirm-ink);
   font-size: var(--font-size-ui);
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-ui);
 }
 .session-delete-dialog.permission-confirm-dialog > footer > button:hover:not(:disabled) { background: var(--confirm-hover); }
@@ -52,14 +52,14 @@
 /* LXE adaptation of CDS surface, ink and state tokens; not an upstream approval-card spec. */
 .permission-approval { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-sm); }
 .permission-approval-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-6) var(--space-16); padding: var(--space-16) var(--space-16) 0; }
-.permission-approval-heading h3 { margin: 0; color: var(--text); font-size: var(--font-size-body); font-weight: 600; line-height: var(--line-height-ui); overflow-wrap: anywhere; }
+.permission-approval-heading h3 { margin: 0; color: var(--text); font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui); overflow-wrap: anywhere; }
 .permission-approval-count { margin-left: auto; color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-ui); }
 .permission-approval-body { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; max-height: min(320px, 45vh); overflow: auto; overscroll-behavior: contain; padding: var(--space-10) var(--space-16) 0; }
 .permission-approval-body p { margin: 0; overflow-wrap: anywhere; }
 .permission-approval > .permission-error { margin: var(--space-12) var(--space-16) 0; padding: var(--space-8) var(--space-12); border: 1px solid var(--danger-border); border-radius: var(--radius-md); background: var(--danger-soft); max-height: 100px; overflow: auto; }
 .permission-approval-mode { color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-ui); }
-.permission-approval-mode strong { color: var(--text); font-weight: 500; }
-.permission-approval-reason { color: var(--text-soft); font-size: var(--font-size-body-sm); font-weight: 400; line-height: var(--line-height-read); white-space: pre-wrap; }
+.permission-approval-mode strong { color: var(--text); font-weight: var(--font-weight-medium); }
+.permission-approval-reason { color: var(--text-soft); font-size: var(--font-size-body-sm); font-weight: var(--font-weight-regular); line-height: var(--line-height-read); white-space: pre-wrap; }
 .permission-operation { min-width: 0; color: var(--text-soft); font-size: var(--font-size-ui); line-height: var(--line-height-ui); }
 .permission-operation pre, .permission-operation code { margin: 0; font-family: var(--font-mono); font-size: var(--font-size-ui); line-height: var(--line-height-ui); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .permission-operation .permission-command { padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); background: var(--fill); color: var(--text-soft); }
@@ -74,7 +74,7 @@
 .permission-edit > div > span { color: var(--text-soft); font-size: var(--font-size-small); }
 .permission-edit pre { margin-top: var(--space-2); }
 .permission-approval footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--space-8) var(--space-16); padding: var(--space-20) var(--space-16) var(--space-16); }
-.permission-approval footer button { min-height: var(--control-sm); padding: var(--space-4) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-md); background: transparent; color: var(--text); font-size: var(--font-size-ui); font-weight: 400; line-height: var(--line-height-ui); box-shadow: none; }
+.permission-approval footer button { min-height: var(--control-sm); padding: var(--space-4) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-md); background: transparent; color: var(--text); font-size: var(--font-size-ui); font-weight: var(--font-weight-regular); line-height: var(--line-height-ui); box-shadow: none; }
 .permission-approval footer button:first-child:hover:not(:disabled) { background: var(--fill); border-color: var(--border-strong); }
 .permission-approval footer button:last-child { margin-left: auto; background: var(--text); color: var(--surface); border-color: var(--text); }
 .permission-approval footer button:last-child:hover:not(:disabled) { background: var(--text-soft); border-color: var(--text-soft); }

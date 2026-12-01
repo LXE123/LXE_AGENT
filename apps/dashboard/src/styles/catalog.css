@@ -56,14 +56,14 @@
 .catalog-section-toggle h2 {
   color: var(--text);
   font-size: var(--font-size-body-sm);
-  font-weight: 680;
+  font-weight: var(--font-weight-semibold);
 }
 
 .catalog-section-toggle p {
   margin-top: var(--space-4);
   color: var(--text-soft);
   font-size: var(--font-size-caption);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .catalog-count-badge {
@@ -81,7 +81,7 @@
   background: var(--fill);
   color: var(--text-soft);
   font-size: var(--font-size-caption);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .catalog-section.is-disabled {
@@ -177,7 +177,7 @@
   color: var(--text);
   font-family: var(--font-sans);
   font-size: var(--font-size-ui);
-  font-weight: 680;
+  font-weight: var(--font-weight-semibold);
 }
 
 .tools-catalog .catalog-item .item-heading h3 {
