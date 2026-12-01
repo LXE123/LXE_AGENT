@@ -753,6 +753,43 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
     await click('[data-session-id="Default chat"] .session-index-open');
     if (!wasExpanded) await click(shopToggle);
   });
+  await step('long composer quotes keep their remove buttons in view', async () => {
+    const quotes = [
+      {id: 'plain', text: '合同模板与系统记录的版本。'.repeat(60), comment: ''},
+      {id: 'reply', text: 'purchase_contract_'.repeat(70) + '.xlsx\nSecond line', comment: 'Check this version'},
+    ];
+    await js(`sessionStorage.setItem('lxe.composer-quotes.Default chat', ${JSON.stringify(JSON.stringify(quotes))})`);
+    await load('?app=1&workspaces=1&section=sessions&forkFixture=1');
+    await click('[data-session-id="Default chat"] .session-index-open');
+    const list = '.composer-quotes';
+    await waitFor(`document.querySelectorAll('${list} .message-quote-row').length === 2`, 'both quotes restored');
+    for (const width of ['', '320px']) {
+      await js(`document.querySelector('.conversation-composer').style.maxWidth = '${width}'`);
+      await settle();
+      const layout = await js(`(() => {
+        const list = document.querySelector('.composer-quotes');
+        return {
+          viewport: list.clientWidth, content: list.scrollWidth,
+          rows: [...list.children].map(row => {
+            const label = row.querySelector('.message-quote-open > span');
+            const button = row.querySelector('.quote-icon'), rect = button.getBoundingClientRect();
+            return { truncated: label.scrollWidth > label.clientWidth,
+              reachable: button.contains(document.elementFromPoint(rect.x + rect.width/2, rect.y + rect.height/2)) };
+          })
+        };
+      })()`);
+      assert.ok(layout.content <= layout.viewport + 1, `quote list overflows: ${JSON.stringify(layout)}`);
+      for (const row of layout.rows) assert.ok(row.truncated && row.reachable, JSON.stringify(row));
+    }
+    for (const quote of quotes) {
+      await click(list + ' .message-quote-open');
+      assert.equal(await js("document.querySelector('.quote-preview blockquote').textContent"), quote.text);
+      assert.equal(await js("document.querySelector('.quote-preview p')?.textContent ?? ''"), quote.comment);
+      await key('Escape');
+      await click(list + ' .quote-icon');
+    }
+    assert.equal(await js("!!document.querySelector('.composer-quotes')"), false);
+  });
   await step('assistant Markdown links open in the originating session file sidebar', async () => {
     await load('?app=1&workspaces=1&section=sessions&fileLinks=1');
     const report = '.conversation-feed .markdown-file-link[title="reports/测试 report.md"]';

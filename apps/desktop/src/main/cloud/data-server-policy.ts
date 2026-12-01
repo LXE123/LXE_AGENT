@@ -9,7 +9,6 @@ export interface DataServerRuntimeEnvironmentOptions {
   packaged: boolean;
   sourceEnvironment: Environment;
   managedEnvironment: Environment;
-  machineIdentityPath: string;
 }
 
 export function withoutDataServerEnvironment(environment: Environment): Record<string, string | undefined> {
@@ -31,6 +30,5 @@ export function resolveDataServerRuntimeEnvironment(
     const value = selected[name];
     if (value !== undefined) environment[name] = value;
   }
-  environment.LXE_DATA_SERVER_MACHINE_ID_PATH = options.machineIdentityPath;
   return environment;
 }

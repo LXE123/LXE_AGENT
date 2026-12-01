@@ -1,10 +1,8 @@
-import { dirname, join } from "node:path";
 import { hostname } from "node:os";
 import { nativeCloudFetch, readCloudReceipt } from "../tooling/cloud-http";
 import { createLogger, sanitizeLogValue } from "@lxe/core";
 import type { JsonObject } from "@lxe/protocol";
 import type { SqliteRuntimeStore } from "../state/storage";
-import { resolveMachineIdentity } from "@lxe/core/machine-identity";
 
 type Environment = Record<string, string | undefined>;
 type DataServerTargetName = "cloud";
@@ -159,7 +157,6 @@ export class TurnUsageSyncService {
   }
 
   private async syncTurnUsageTarget(target: DataServerTarget): Promise<JsonObject> {
-    const machineId = this.machineId();
     const cutoff = Date.now() / 1_000 - TURN_USAGE_RETENTION_SECONDS;
     let acceptedCount = 0;
     let acceptedThroughSequence = this.options.store.turnUsageAcknowledgedSequence(target.serverUrl) ?? 0;
@@ -177,7 +174,6 @@ export class TurnUsageSyncService {
         const candidate = [...turns, turn];
         const candidateBody = JSON.stringify({
           protocol_version: 1,
-          machine_id: machineId,
           gateway_id: this.options.gatewayId,
           hostname: hostname(),
           turns: candidate,
@@ -298,17 +294,6 @@ export class TurnUsageSyncService {
       this.backlogTimer = undefined;
       if (!this.stopped) void this.requestSingleFlight();
     }, delayMs);
-  }
-
-  private machineId(): string {
-    const path = envText(this.options.environment, "LXE_DATA_SERVER_MACHINE_ID_PATH")
-      || join(dirname(this.options.store.path), "machine_identity.json");
-    try {
-      return resolveMachineIdentity(path).machine_id;
-    } catch (error) {
-      this.logger.warn("machine_identity_unreadable", { path, error });
-      throw error;
-    }
   }
 
   private requestSingleFlight(): Promise<void> {

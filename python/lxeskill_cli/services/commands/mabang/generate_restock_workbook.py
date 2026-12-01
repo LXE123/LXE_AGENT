@@ -27,6 +27,7 @@ OUTPUT_DIR = dataset_dir("fba_purchase_summary")
 SOURCE = "fba_purchase_summary"
 
 MASTER_REQUIRED_HEADERS = ("库存sku", "产品名称", "型号", "原价", "厂家", "备用厂家")
+INVENTORY_ROW_FILL_COLOR = "FFFFFF00"
 MASTER_HEADER_ALIASES = {
     "库存SKU": "库存sku",
 }
@@ -864,6 +865,7 @@ def _write_rows(
     rows: list[list[Any]],
     *,
     append_total: bool = False,
+    inventory_only: bool = False,
 ) -> None:
     from openpyxl.styles import Alignment, PatternFill
     from openpyxl.utils import get_column_letter
@@ -903,12 +905,22 @@ def _write_rows(
             if row_index == total_row_index:
                 continue
             worksheet.cell(row=row_index, column=auxiliary_column).fill = auxiliary_fill
+    if inventory_only:
+        inventory_fill = PatternFill(fill_type="solid", fgColor=INVENTORY_ROW_FILL_COLOR)
+        for row in worksheet.iter_rows(min_row=2, max_row=1 + len(rows)):
+            for cell in row:
+                cell.fill = inventory_fill
+        if "总价（售价）" in columns and total_row_index:
+            amount = columns.index("总价（售价）")
+            if any(row[amount] in ("", None) for row in rows):
+                worksheet.cell(total_row_index, amount + 1).value = None
     worksheet.freeze_panes = "A2"
     wrap_alignment = Alignment(wrap_text=True, vertical="top")
     for text_column_name in (
         "库存sku",
         "产品名称",
         "来源SP单号",
+        "资料提示",
         "库存sku（第一行）",
         "产品名称（第一行）",
         "厂家",
@@ -970,6 +982,8 @@ def write_restock_workbook(
     *,
     delivery_nos: list[str],
     output_dir: str | Path | None = None,
+    columns: tuple[str, ...] = MANUFACTURER_COLUMNS,
+    inventory_only: bool = False,
 ) -> Path:
     directory = Path(OUTPUT_DIR if output_dir is None else output_dir)
     directory.mkdir(parents=True, exist_ok=True)
@@ -986,7 +1000,7 @@ def write_restock_workbook(
 
         used_titles = {SUMMARY_SHEET_NAME, UNMATCHED_SHEET_NAME}
         summary_sheet = workbook.create_sheet(SUMMARY_SHEET_NAME)
-        _write_rows(summary_sheet, MANUFACTURER_COLUMNS, summary_rows, append_total=True)
+        _write_rows(summary_sheet, columns, summary_rows, append_total=True, inventory_only=inventory_only)
 
         unmatched_sheet = workbook.create_sheet(UNMATCHED_SHEET_NAME)
         _write_rows(unmatched_sheet, UNMATCHED_COLUMNS, unmatched_rows)
@@ -994,7 +1008,7 @@ def write_restock_workbook(
         for manufacturer, rows in manufacturer_rows.items():
             sheet_title = _safe_sheet_title(manufacturer, used_titles)
             worksheet = workbook.create_sheet(sheet_title)
-            _write_rows(worksheet, MANUFACTURER_COLUMNS, rows, append_total=True)
+            _write_rows(worksheet, columns, rows, append_total=True, inventory_only=inventory_only)
 
         _save_workbook_atomically(workbook, output_path)
     finally:

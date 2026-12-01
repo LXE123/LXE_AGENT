@@ -34,7 +34,7 @@ UNMATCHED_CONFIRMATION_RESPONSE_SCHEMA = (
 )
 UNMATCHED_ISSUE_CODE = "export_tax_master_stock_sku_not_found"
 FORMAL_QUANTITY_COLUMNS = ("计划发货量", "本次采购量", "留存库存抵扣量")
-INVENTORY_ROW_FILL_COLOR = "FFFFFF00"
+INVENTORY_ROW_FILL_COLOR = purchase_summary.INVENTORY_ROW_FILL_COLOR
 CONTRACT_OUTPUT_DIR = dataset_dir("fba_purchase_contracts")
 _INVALID_FILE_NAME_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 
@@ -1509,6 +1509,7 @@ def _set_purchase_source_fields(
     *,
     details: list[Mapping[str, Any]],
     product_names: Mapping[tuple[str, str], str],
+    allow_empty_name: bool = False,
 ) -> None:
     if not details:
         raise _incomplete("采购汇总来源行为空", field="purchase_line.allocation_details")
@@ -1526,7 +1527,7 @@ def _set_purchase_source_fields(
             detail.get("quantity"), field=f"{field}.quantity", positive=True
         )
         product_name = product_names.get((sp_no, stock_sku))
-        if not product_name:
+        if product_name is None or (not product_name and not allow_empty_name):
             raise _incomplete(
                 f"SP={sp_no}, SKU={stock_sku} 缺少冻结产品名称",
                 field="request.sps[].planned_lines[].product_name",

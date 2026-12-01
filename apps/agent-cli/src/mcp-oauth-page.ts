@@ -47,7 +47,7 @@ export function sendMcpCallbackPage(response: ServerResponse, state: keyof typeo
         --cds-surface-nav: #151515;
         --cds-surface-panel: #1a1a19;
         --cds-ink: #f5f4ed;
-        --cds-secondary: #bfbdb5;
+        --cds-secondary: #a6a6a6;
         --cds-alpha-2: rgb(255 255 255 / 10%);
         --danger: #f28e85;
       }

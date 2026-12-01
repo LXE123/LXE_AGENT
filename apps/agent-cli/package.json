@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "bun src/main.ts",
-    "build": "bun build src/main.ts src/codemode-worker.ts --outdir dist --target bun",
-    "compile": "bun build --compile src/main.ts src/codemode-worker.ts --outfile ../../dist/agent-cli/agent-cli.exe",
+    "build": "bun build src/main.ts src/codemode-worker.ts src/winhttp-worker.ts --outdir dist --target bun",
+    "compile": "bun build --compile src/main.ts src/codemode-worker.ts src/winhttp-worker.ts --outfile ../../dist/agent-cli/agent-cli.exe",
     "typecheck": "tsc --noEmit",
     "test": "bun test test"
   },
