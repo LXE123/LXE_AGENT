@@ -3,6 +3,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { FolderOpen, Globe, TerminalSquare } from "lucide-react";
 import type { BrowserSnapshot, ManualToolEvent, TerminalSnapshot } from "@lxe/desktop-protocol";
+import { ICON } from "../../shared/icon-size";
 import { BrowserToolbar } from "../../shared/ui/browser-toolbar";
 import { showBrowserGuest } from "./browser-guests";
 import { useUiText } from "../../shared/i18n";
@@ -14,7 +15,7 @@ export function StartPanel({ open }: { open: (kind: "tree" | "terminal" | "brows
   const t = useUiText();
   return <div className="tools-start">
     {([ ["tree", FolderOpen, t.filePreview.files, t.manualTools.filesDescription], ["terminal", TerminalSquare, t.manualTools.newTerminal, t.manualTools.terminalDescription], ["browser", Globe, t.manualTools.browser, t.manualTools.browserDescription] ] as const).map(([kind, Icon, title, description]) =>
-      <button key={kind} onClick={() => open(kind)}><Icon size={24} /><span><strong>{title}</strong><small>{description}</small></span></button>)}
+      <button key={kind} onClick={() => open(kind)}><Icon size={ICON.xl} /><span><strong>{title}</strong><small>{description}</small></span></button>)}
   </div>;
 }
 export function TerminalPanel({ sessionId, tab, restart }: { sessionId: string; tab: PreviewTab; restart: () => void }) {

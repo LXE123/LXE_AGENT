@@ -9,6 +9,7 @@ import {
   Warehouse
 } from "lucide-react";
 
+import { ICON } from "../../shared/icon-size";
 import { EmptyState } from "../../shared/components";
 import { formatNumber, groupSkillsByType } from "../../shared/format";
 import { useUiText } from "../../shared/i18n";
@@ -70,7 +71,7 @@ export function SkillsView({
               type="button"
             >
               <span className="catalog-section-icon">
-                <TerminalSquare size={18} />
+                <TerminalSquare size={ICON.lg} />
               </span>
               <div>
                 <h2>{t.skills.maintenanceCommands}</h2>
@@ -79,7 +80,7 @@ export function SkillsView({
               <span className="catalog-count-badge">
                 {t.common.countItems(formatNumber(maintenanceCommands.length), t.skills.commandUnit)}
               </span>
-              <ChevronDown aria-hidden className="catalog-section-chevron" size={16} />
+              <ChevronDown aria-hidden className="catalog-section-chevron" size={ICON.md} />
             </button>
             <div className={maintenanceExpanded ? "catalog-collapsible expanded" : "catalog-collapsible"}>
               <div className="catalog-collapsible-inner">
@@ -88,7 +89,7 @@ export function SkillsView({
                     <article className="item-card catalog-item maintenance-command-card" key={command.command}>
                       <div className="item-heading">
                         <div className="item-icon">
-                          <TerminalSquare size={18} />
+                          <TerminalSquare size={ICON.lg} />
                         </div>
                         <div>
                           <h3 className="maintenance-command-name">{command.command}</h3>
@@ -114,7 +115,7 @@ export function SkillsView({
                 onClick={() => setSectionExpanded(group.type, !expanded)}
               >
                 <span className="catalog-section-icon">
-                  <GroupIcon size={18} />
+                  <GroupIcon size={ICON.lg} />
                 </span>
                 <div>
                   <h2>{group.label}</h2>
@@ -122,7 +123,7 @@ export function SkillsView({
                 <span className="catalog-count-badge">
                   {t.common.countItems(formatNumber(group.skills.length), t.skills.itemUnit)}
                 </span>
-                <ChevronDown aria-hidden className="catalog-section-chevron" size={16} />
+                <ChevronDown aria-hidden className="catalog-section-chevron" size={ICON.md} />
               </button>
               <div className={expanded ? "catalog-collapsible expanded" : "catalog-collapsible"}>
                 <div className="catalog-collapsible-inner">
@@ -147,13 +148,13 @@ export function SkillsView({
                               {skill.source === "shared" ? <span className="pill">{t.userSkills.shared}</span> : null}
                               {skill.commands.length ? (
                                 <span className="pill">
-                                  <TerminalSquare size={12} />
+                                  <TerminalSquare size={ICON.xs} />
                                   {t.skills.commands(formatNumber(skill.commands.length))}
                                 </span>
                               ) : null}
                               {skill.references.length ? (
                                 <span className="pill">
-                                  <BookOpen size={12} />
+                                  <BookOpen size={ICON.xs} />
                                   {t.skills.refs(formatNumber(skill.references.length))}
                                 </span>
                               ) : null}

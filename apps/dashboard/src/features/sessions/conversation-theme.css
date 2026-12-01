@@ -306,5 +306,4 @@
 :is(.conversation-header, .answer-footer) .message-meta-action:disabled { background: transparent; color: var(--text-disabled); cursor: default; }
 .answer-footer .message-meta.role-assistant { gap: var(--space-2); min-height: 24px; }
 .answer-footer .message-meta.role-assistant .message-meta-action { width: var(--control-xs); height: var(--control-xs); border-radius: var(--radius-md); }
-.answer-footer .message-meta.role-assistant .message-meta-copy svg { width: 14px; height: 14px; }
 .answer-footer .message-meta time { margin-inline-start: var(--space-4); }

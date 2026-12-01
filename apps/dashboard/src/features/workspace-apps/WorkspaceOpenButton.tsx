@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, ExternalLink, FolderOpen, LoaderCircle } from 'lucide-react';
+import { ICON } from '../../shared/icon-size';
 import { useUiText } from '../../shared/i18n';
 import { workspaceApplications as state } from './state';
 import './workspace-open.css';
 function Icon({ icon }: { icon: string | null }) {
   const [failed, setFailed] = useState(false);
-  return icon && !failed ? <img src={icon} alt="" onError={() => setFailed(true)} /> : <ExternalLink size={15} />;
+  return icon && !failed ? <img src={icon} alt="" onError={() => setFailed(true)} /> : <ExternalLink size={ICON.md} />;
 }
 export function WorkspaceOpenButton({ directory }: { directory: string }) {
   const t = useUiText(), copy = t.workspaceOpen;
@@ -51,9 +52,9 @@ export function WorkspaceOpenButton({ directory }: { directory: string }) {
   return <div ref={anchor} className="workspace-open-control">
     <div className="workspace-open-split">
       <button ref={primary} type="button" disabled={!directory || snapshot.busy} title={`${copy.openIn(name(preferred))}\n${directory}`} aria-label={copy.openIn(name(preferred))} onClick={() => void act(preferred.id, false)}>
-        {snapshot.busy ? <LoaderCircle className="conversation-spinner" size={15} /> : preferred.icon ? <Icon key={preferred.icon} icon={preferred.icon} /> : <FolderOpen size={15} />}
+        {snapshot.busy ? <LoaderCircle className="conversation-spinner" size={ICON.sm} /> : preferred.icon ? <Icon key={preferred.icon} icon={preferred.icon} /> : <FolderOpen size={ICON.sm} />}
       </button>
-      {hasMenu ? <button ref={arrow} type="button" disabled={!directory || snapshot.busy} title={copy.more} aria-label={copy.more} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><ChevronDown size={12} /></button> : null}
+      {hasMenu ? <button ref={arrow} type="button" disabled={!directory || snapshot.busy} title={copy.more} aria-label={copy.more} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><ChevronDown size={ICON.xs} /></button> : null}
     </div>
     {menu ? createPortal(<div className="workspace-open-menu tool-sidebar-theme" role="menu" aria-label={copy.more} ref={popup} style={{ position: 'fixed', ...position }}
       onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && !anchor.current?.contains(e.relatedTarget)) close(false); }}

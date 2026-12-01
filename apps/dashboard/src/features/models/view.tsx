@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, Cloud, HardDrive, Sparkles } from "lucide-react";
 
+import { ICON } from "../../shared/icon-size";
 import { formatCompactNumber, formatNumber } from "../../shared/format";
 import { ProviderBrandMark } from "../../shared/ui/provider-brand-mark";
 import {
@@ -24,8 +25,8 @@ function CompactTokenMetric({ value }: { value: number }) {
   );
 }
 
-function CredentialSourceIcon({ source }: { source: CredentialSource }) {
-  return source === "cloud" ? <Cloud aria-hidden size={11} /> : <HardDrive aria-hidden size={11} />;
+function CredentialSourceIcon({ source, size }: { source: CredentialSource; size: number }) {
+  return source === "cloud" ? <Cloud aria-hidden size={size} /> : <HardDrive aria-hidden size={size} />;
 }
 
 function credentialSourceName(t: UiText, source: CredentialSource): string {
@@ -39,7 +40,7 @@ function CredentialChip({ model }: { model: ModelPayload }) {
   return (
     <span className="model-source-chip" data-source={source}
       title={source === "cloud" ? t.models.credentialCloudHint : t.models.credentialLocalHint}>
-      <CredentialSourceIcon source={source} />
+      <CredentialSourceIcon source={source} size={ICON.xs} />
       {credentialSourceName(t, source)}
       <span className={`model-source-chip-state ${configured ? "configured" : "unconfigured"}`}>
         {source === "cloud"
@@ -60,7 +61,7 @@ function ThinkingSpec({ model, current }: { model: ModelPayload; current: boolea
   return (
     <div className="model-showcase-thinking">
       <div className="model-showcase-thinking-label">
-        <Sparkles aria-hidden size={13} />
+        <Sparkles aria-hidden size={ICON.sm} />
         <span>{t.models.thinking}</span>
       </div>
       {!model.capabilities.supports_thinking ? (
@@ -106,7 +107,7 @@ function ModelSourceSection({
     <section className="models-source-section" data-model-source={source} aria-labelledby={`models-${source}-title`}>
       <header className="models-source-heading">
         <div className="models-source-heading-row">
-          <h2 id={`models-${source}-title`}><CredentialSourceIcon source={source} />{title}</h2>
+          <h2 id={`models-${source}-title`}><CredentialSourceIcon source={source} size={ICON.lg} />{title}</h2>
           <p className="models-source-counts">
             <span><strong>{formatNumber(groups.length)}</strong> {t.models.providers}</span>
             <span><strong>{formatNumber(groups.reduce((count, group) => count + group.variants.length, 0))}</strong> {t.models.variants}</span>
@@ -138,13 +139,13 @@ function ModelSourceSection({
             >
               <div className="model-card-header">
                 <div className="item-heading">
-                  <div className="item-icon"><ProviderBrandMark provider={provider} size={23} /></div>
+                  <div className="item-icon"><ProviderBrandMark provider={provider} size={ICON.xl} /></div>
                   <div className="model-heading-copy">
                     <h3>{label}</h3>
                     <span>{displayedModel?.api_style}</span>
                   </div>
                 </div>
-                {providerActive ? <span className="model-current-badge"><Check aria-hidden size={13} />{t.models.inUse}</span> : null}
+                {providerActive ? <span className="model-current-badge"><Check aria-hidden size={ICON.xs} />{t.models.inUse}</span> : null}
               </div>
               {displayedModel ? <div className="model-showcase-provider-state"><CredentialChip model={displayedModel} /></div> : null}
               <div className="model-showcase-variants">
@@ -170,9 +171,9 @@ function ModelSourceSection({
                             </option>
                           ))}
                         </select>
-                        <ChevronDown aria-hidden size={15} />
+                        <ChevronDown aria-hidden size={ICON.xs} />
                       </div>
-                      {isCurrent ? <div className="model-variant-flags"><span className="model-variant-current"><Check aria-hidden size={12} />{t.models.current}</span></div> : null}
+                      {isCurrent ? <div className="model-variant-flags"><span className="model-variant-current"><Check aria-hidden size={ICON.xs} />{t.models.current}</span></div> : null}
                     </header>
                     {source === "cloud" && !displayedModel.selectable ? (
                       <p className="model-showcase-unavailable" role="status">

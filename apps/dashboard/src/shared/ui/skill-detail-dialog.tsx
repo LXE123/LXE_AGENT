@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { MoreHorizontal, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
+import { ICON } from "../icon-size";
 import type { SkillPayload } from "../../api/payloads";
 import { copyTextToClipboard } from "../content";
 import { skillTypeLabel } from "../format";
@@ -49,7 +50,7 @@ function SkillMoreMenu({ items }: { items: MenuItem[] }) {
     }}>
     <button className="icon-button" type="button" ref={trigger} aria-label={t.skillModal.more}
       aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
-      onClick={() => { initialIndex.current = 0; setOpen(!open); }}><MoreHorizontal size={18} /></button>
+      onClick={() => { initialIndex.current = 0; setOpen(!open); }}><MoreHorizontal size={ICON.md} /></button>
     {open ? <div className="skill-add-menu-popup" role="menu" id={menuId} aria-label={t.skillModal.more}>
       {items.map(item => <button key={item.label} type="button" role="menuitem" tabIndex={-1} disabled={item.disabled}
         onClick={() => { setOpen(false); trigger.current?.focus(); item.action(); }}>{item.label}</button>)}
@@ -111,7 +112,7 @@ export function SkillDetailDialog({ skill, title, close, files, selectedFile, on
             { label: t.skillModal.copySource, disabled: !readable, action: () => { void copy(); } },
             { label: info ? t.skillModal.hideInfo : t.skillModal.info, action: () => setInfo(!info) },
           ]} />
-          <button className="icon-button" type="button" onClick={close} aria-label={t.detailModal.close}><X size={18} /></button>
+          <button className="icon-button" type="button" onClick={close} aria-label={t.detailModal.close}><X size={ICON.md} /></button>
         </div>
       </div>
       <div className="modal-content">

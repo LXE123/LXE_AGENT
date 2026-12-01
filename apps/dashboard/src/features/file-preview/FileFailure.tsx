@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { File, FileText, FileSpreadsheet, Image } from "lucide-react";
 import type { FileFailure, SessionFileRef } from "@lxe/desktop-protocol";
+import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 import { useFileApplications } from "./application-state";
-export function FileTypeIcon({ name, size = 36 }: { name: string; size?: number }) {
+export function FileTypeIcon({ name, size = ICON.xl }: { name: string; size?: number }) {
   const extension = name.split(".").pop()?.toLowerCase() ?? "";
   const Icon = /^(xlsx?|csv|tsv)$/.test(extension) ? FileSpreadsheet : /^(png|jpg|jpeg|gif|svg|bmp|webp)$/.test(extension) ? Image : /^(docx?|pdf|txt|md)$/.test(extension) ? FileText : File;
   return <Icon size={size} aria-hidden="true" />;
@@ -18,7 +19,7 @@ export function useFailureSummary(failure: FileFailure) {
 }
 export function FileFailurePanel({ failure, name, retry }: { failure: FileFailure; name: string; retry(): void }) {
   const t = useUiText().filePreview, summary = useFailureSummary(failure);
-  return <div className="file-failure-panel" role="status"><FileTypeIcon name={name} /><p>{summary}</p><button type="button" onClick={retry}>{failure.kind === "not_found" ? t.recheck : t.retry}</button><ErrorDetails failure={failure} /></div>;
+  return <div className="file-failure-panel" role="status"><FileTypeIcon name={name} size={ICON.xl} /><p>{summary}</p><button type="button" onClick={retry}>{failure.kind === "not_found" ? t.recheck : t.retry}</button><ErrorDetails failure={failure} /></div>;
 }
 export function FileAvailabilityBadge({ file, history = false }: { file: SessionFileRef; history?: boolean }) {
   const value = useFileApplications(file), t = useUiText().filePreview;

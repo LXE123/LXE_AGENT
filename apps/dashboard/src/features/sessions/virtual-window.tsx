@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { elementScroll, useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown } from "lucide-react";
+import { ICON } from "../../shared/icon-size";
 import { useScrollFollowInput } from "./use-scroll-follow-input";
 import { processId } from "./process";
 import type { ConversationRow } from "./presentation";
@@ -338,6 +339,6 @@ export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasN
     {pageError ? <div className="message-page-error" role="alert">{pageError}<button onClick={() => retryLatest ? jumpToLatest() : void load(retryDirection.current)}>{t.sessionDetail.retryEarlier}</button></div> : null}
     {!following || connection === "detached" ? <button className="conversation-jump-latest conversation-chrome-theme" type="button" onClick={() => {
       scrollInput.clear(); resumeFollowing(); jumpToLatest();
-    }}><ChevronDown size={14} />{t.conversation.jumpToLatest}</button> : null}
+    }}><ChevronDown size={ICON.sm} />{t.conversation.jumpToLatest}</button> : null}
   </div>;
 }

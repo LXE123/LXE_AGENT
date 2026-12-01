@@ -78,6 +78,12 @@
   --control-sm: 32px;
   --control-md: 36px;
   --control-lg: 40px;
+  /* Icon sizes stay fixed when the user changes the text size. */
+  --icon-xs: 12px; /* Chevrons and disclosure arrows in controls, badge marks, buttons under 28px. */
+  --icon-sm: 14px; /* Beside 11–13px text in small buttons, hints, copy buttons, stat labels and menu items. */
+  --icon-md: 16px; /* Default for 28–32px icon-only buttons, icons beside 14px+ text, tree and list rows. */
+  --icon-lg: 20px; /* Primary navigation rail, headings, categories, notices, confirmations and icon tiles. */
+  --icon-xl: 24px; /* Empty states and image or file placeholder tiles. */
   /* Color. One neutral palette (CDS values) for the whole app, redefined for
      dark below. Components use these purpose names; raw colors appear only here,
      in the syntax theme (code-highlight.css) and in model brand colors

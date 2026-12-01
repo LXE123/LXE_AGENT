@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { Automation } from "@lxe/desktop-protocol";
+import { ICON } from "../../shared/icon-size";
 import { automationActions } from "../../api/automation-actions";
 import { queryError } from "../../api/queries";
 import { instant } from "./form";
@@ -41,7 +42,7 @@ export function AutomationResumeDialog({ task, onClose, onSaved }: {
       else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     }}>
-    <header><h2 id="automation-resume-title">恢复定时任务</h2><button aria-label="关闭" disabled={saving} onClick={onClose}><X size={18}/></button></header>
+    <header><h2 id="automation-resume-title">恢复定时任务</h2><button aria-label="关闭" disabled={saving} onClick={onClose}><X size={ICON.md}/></button></header>
     <form onSubmit={event => { event.preventDefault(); void submit(); }}>
       <div className="automation-editor-scroll">
         <p id="automation-resume-notice" className="automation-notice" role="status">原定时间已过，请重新选择执行时间。保存后恢复计划。</p>

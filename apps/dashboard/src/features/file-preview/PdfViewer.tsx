@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getDocument, GlobalWorkerOptions, TextLayer, type PDFDocumentProxy } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { RotateCw } from "lucide-react";
+import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 import type { ReadingState } from "./reading-state";
 import { useZoom, ZoomBar } from "./Zoom";
@@ -73,7 +74,7 @@ export default function PdfViewer({ bytes, state, failed }: { bytes: Uint8Array;
     const next = Math.max(1, Math.min(pdf.numPages, value)); ref.current?.querySelector(`[data-page="${next}"]`)?.scrollIntoView({ block: "start" });
   };
   return <div className="file-visual"><style>{`@scope (.file-pdf) { ${pdfCss} }`}</style>
-    <div className="file-pdf-navigation"><label>{t.page} <input aria-label={t.page} type="number" min={1} max={pdf?.numPages ?? 1} value={page} onChange={e => jump(Number(e.target.value))} /> / {pdf?.numPages ?? "…"}</label><button title={t.rotate} aria-label={t.rotate} onClick={() => { state.pdf.rotation = (rotation + 90) % 360; setRotation(state.pdf.rotation); }}><RotateCw size={15} /></button></div>
+    <div className="file-pdf-navigation"><label>{t.page} <input aria-label={t.page} type="number" min={1} max={pdf?.numPages ?? 1} value={page} onChange={e => jump(Number(e.target.value))} /> / {pdf?.numPages ?? "…"}</label><button title={t.rotate} aria-label={t.rotate} onClick={() => { state.pdf.rotation = (rotation + 90) % 360; setRotation(state.pdf.rotation); }}><RotateCw size={ICON.md} /></button></div>
     <div className="file-pdf" ref={ref} onScroll={e => {
       if (restoring.current) return;
       const element = e.currentTarget, pages = [...element.querySelectorAll<HTMLElement>("[data-page]")];

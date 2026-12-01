@@ -61,7 +61,7 @@
   border: 0; border-radius: var(--radius-md); color: var(--text-soft);
 }
 .desktop-settings-theme .desktop-settings-nav-item strong { font-size: var(--font-size-body-sm); font-weight: 400; }
-.desktop-settings-theme .desktop-settings-nav-item > svg { width: 18px; height: 18px; color: currentColor; }
+.desktop-settings-theme .desktop-settings-nav-item > svg { width: var(--icon-md); height: var(--icon-md); color: currentColor; }
 /* Status remains available to assistive technology and via the item tooltip. */
 .desktop-settings-theme .desktop-settings-nav-item small {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
@@ -196,7 +196,7 @@
   .desktop-settings-theme .desktop-settings-nav { padding-inline: var(--space-4); }
   .desktop-settings-theme .desktop-settings-nav-item { gap: var(--space-6); padding-inline: var(--space-8); }
   .desktop-settings-theme .desktop-settings-nav-item strong { font-size: var(--font-size-small); }
-  .desktop-settings-theme .desktop-settings-nav-item > svg { width: 15px; height: 15px; }
+  .desktop-settings-theme .desktop-settings-nav-item > svg { width: var(--icon-sm); height: var(--icon-sm); }
   .desktop-settings-theme .desktop-settings-content { padding: 52px var(--space-12) var(--space-20); }
   .desktop-settings-theme .desktop-settings-modal > footer { padding: var(--space-10) var(--space-12); gap: var(--space-8); flex-wrap: wrap; }
   .desktop-settings-theme .desktop-section-heading { flex-wrap: wrap; padding-right: 0; }

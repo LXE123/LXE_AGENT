@@ -60,8 +60,8 @@
 }
 
 .navigation-rail-button > svg {
-  width: 22px;
-  height: 22px;
+  width: var(--icon-lg);
+  height: var(--icon-lg);
 }
 
 .navigation-icon-glyph, .navigation-icon-clock-hand {

@@ -363,11 +363,6 @@
   border-radius: var(--radius-sm);
 }
 
-.message-meta.role-assistant .message-meta-copy svg {
-  width: 13px;
-  height: 13px;
-}
-
 .message-meta.role-user {
   position: absolute;
   right: 0;
@@ -394,11 +389,6 @@
   width: var(--control-xs);
   height: var(--control-xs);
   border-radius: var(--radius-sm);
-}
-
-.message-meta.role-user .message-meta-copy svg {
-  width: 14px;
-  height: 14px;
 }
 
 .message-meta time {

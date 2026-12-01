@@ -140,7 +140,7 @@
 .capabilities-theme .models-source-section { gap: var(--space-20); margin: 0; }
 .capabilities-theme .models-source-heading-row { justify-content: space-between; }
 .capabilities-theme .models-source-heading h2 { font-size: var(--font-size-body); font-weight: 600; }
-.capabilities-theme .models-source-heading h2 svg { color: var(--text-soft); width: 17px; height: 17px; }
+.capabilities-theme .models-source-heading h2 svg { color: var(--text-soft); }
 .capabilities-theme .models-source-heading p { font-size: var(--font-size-ui); }
 .capabilities-theme .models-source-heading .models-source-counts { font-size: var(--font-size-small); color: var(--text-muted); }
 .capabilities-theme .models-source-empty { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg); }

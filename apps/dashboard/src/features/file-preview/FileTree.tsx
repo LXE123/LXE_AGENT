@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight, File, Folder, RefreshCw } from "lucide-react";
 import type { DirectoryPage, SessionFileRef } from "@lxe/desktop-protocol";
+import { ICON } from "../../shared/icon-size";
 import { WorkspaceOpenButton } from "../workspace-apps/WorkspaceOpenButton";
 import { useUiText } from "../../shared/i18n";
 import { filesApi, errorText } from "./api";
@@ -53,7 +54,7 @@ function Directory({ session, path, open, refresh, state, rootChanged }: { sessi
     <button type="button" disabled={entry.kind === "other"} title={entry.path} aria-expanded={entry.kind === "directory" ? state.tree.expanded.has(entry.path) : undefined} onClick={() => {
       if (entry.kind !== "directory") { open({ session_id: session, kind: "workspace", path: entry.path }, entry.name); return; }
       if (state.tree.expanded.has(entry.path)) state.tree.expanded.delete(entry.path); else state.tree.expanded.add(entry.path); rerender(n => n + 1);
-    }}>{entry.kind === "directory" ? <><ChevronRight size={12} style={{ transform: state.tree.expanded.has(entry.path) ? "rotate(90deg)" : undefined }} /><Folder size={15} /></> : <File size={15} />}<span>{entry.name}</span></button>
+    }}>{entry.kind === "directory" ? <><ChevronRight size={ICON.xs} style={{ transform: state.tree.expanded.has(entry.path) ? "rotate(90deg)" : undefined }} /><Folder size={ICON.sm} /></> : <File size={ICON.sm} />}<span>{entry.name}</span></button>
     {entry.kind === "directory" && state.tree.expanded.has(entry.path) ? <Directory session={session} path={entry.path} open={open} refresh={refresh} state={state} rootChanged={rootChanged} /> : null}
   </li>)}{busy ? <li className={!page ? "file-preview-loading" : undefined} role="status">{t.loading}</li> : null}{!busy && page?.entries.length === 0 ? <li>{t.empty}</li> : null}{error ? <li role="alert">{error}<button onClick={() => void reload()}>{t.retry}</button></li> : null}{page?.next != null ? <li><button onClick={() => void reload(true)} disabled={busy}>{t.more}</button></li> : null}</ul>;
 }
@@ -61,5 +62,5 @@ export function FileTree({ session, open, state }: { session: string; open(file:
   const [refresh, setRefresh] = useState(0), [root, setRoot] = useState(state.tree.root), t = useUiText().filePreview;
   const scroll = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = state.scroll.tree?.top ?? 0; }, []);
-  return <section className="file-tree"><header className="file-document-toolbar"><span className="file-display-path" title={root}>{root || t.files}</span><WorkspaceOpenButton directory={root} /><button data-preview-refresh title={t.refresh} aria-label={t.refresh} onClick={() => setRefresh(n => n + 1)}><RefreshCw size={15} /></button></header><div className="file-tree-scroll" ref={scroll} onScroll={e => { state.scroll.tree = { top: e.currentTarget.scrollTop, left: 0 }; }}><Directory session={session} path="" open={open} refresh={refresh} state={state} rootChanged={setRoot} /></div></section>;
+  return <section className="file-tree"><header className="file-document-toolbar"><span className="file-display-path" title={root}>{root || t.files}</span><WorkspaceOpenButton directory={root} /><button data-preview-refresh title={t.refresh} aria-label={t.refresh} onClick={() => setRefresh(n => n + 1)}><RefreshCw size={ICON.md} /></button></header><div className="file-tree-scroll" ref={scroll} onScroll={e => { state.scroll.tree = { top: e.currentTarget.scrollTop, left: 0 }; }}><Directory session={session} path="" open={open} refresh={refresh} state={state} rootChanged={setRoot} /></div></section>;
 }

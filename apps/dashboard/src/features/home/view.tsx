@@ -1,5 +1,6 @@
 // Landing view: last-24h overview with recent activity.
 import { ChevronRight } from "lucide-react";
+import { ICON } from "../../shared/icon-size";
 import {
   flattenSessionPages,
   queryError,
@@ -103,7 +104,7 @@ export function DashboardHome({
           <div className="home-panel-heading">
             <h2 id="home-recent-title">{t.home.recentSessions}</h2>
             <button className="home-panel-link" type="button" onClick={onOpenSessions}>
-              {t.home.viewAllSessions}<ChevronRight aria-hidden="true" size={14} />
+              {t.home.viewAllSessions}<ChevronRight aria-hidden="true" size={ICON.sm} />
             </button>
           </div>
           {sessions.length ? (
@@ -132,7 +133,7 @@ export function DashboardHome({
           <div className="home-panel-heading">
             <h2 id="home-skills-title">{t.home.activeSkills}</h2>
             <button className="home-panel-link" type="button" onClick={onOpenStats}>
-              {t.home.viewStats}<ChevronRight aria-hidden="true" size={14} />
+              {t.home.viewStats}<ChevronRight aria-hidden="true" size={ICON.sm} />
             </button>
           </div>
           {activeSkills.length ? (

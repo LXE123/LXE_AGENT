@@ -96,11 +96,6 @@
   object-fit: contain;
 }
 
-.input-attachment-file-icon > svg {
-  width: 20px;
-  height: 20px;
-}
-
 .input-attachment-file .input-attachment-info,
 .sent-file-card .input-attachment-info {
   flex: 1;

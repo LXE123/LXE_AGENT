@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { ICON } from "../../shared/icon-size";
 import { SessionRenameDialog } from "./session-rename";
 import { PanelLeft, Search } from "lucide-react";
 import { useUiText } from "../../shared/i18n";
@@ -46,7 +47,7 @@ export function SessionSidebar({ sidebar, data, actions }: Props) {
         title={sessionSidebarExpanded ? t.sidebar.collapse : t.sidebar.expand}
         type="button"
       >
-        <PanelLeft size={17} strokeWidth={1.5} aria-hidden="true" />
+        <PanelLeft size={ICON.md} strokeWidth={1.5} aria-hidden="true" />
       </button>
     </div>
     {sidebar.available && sessionSidebarExpanded ? <button
@@ -80,7 +81,7 @@ export function SessionSidebar({ sidebar, data, actions }: Props) {
           title={t.sessions.searchAria}
           type="button"
         >
-          <Search size={17} />
+          <Search size={ICON.md} />
         </button>
       </div>
       <div className="sidebar-session-section">

@@ -1,3 +1,4 @@
+import { ICON } from "../shared/icon-size";
 import { NativeCloudPanel } from "./native-cloud-panel";
 import { WindowsTitlebar } from "./windows-titlebar";
 import { UsagePanel } from "./usage-panel";
@@ -181,7 +182,7 @@ function DesktopSettingsNavigation({
         title={`${label} · ${status}`}
         type="button"
       >
-        <Icon aria-hidden size={15} />
+        <Icon aria-hidden size={ICON.md} />
         <span>
           <strong>{label}</strong>
           <small>{status}</small>
@@ -197,11 +198,11 @@ function DesktopSettingsNavigation({
     <nav aria-label={t.desktop.menuAria} className="desktop-settings-nav">
       {showStatus ? <h2 className="desktop-settings-nav-title" id="desktop-settings-title">{t.desktop.settingsTitle}</h2> : null}
       {showStatus ? <div className="desktop-settings-search">
-        <Search aria-hidden size={17} />
+        <Search aria-hidden size={ICON.md} />
         <input aria-label={t.desktop.searchSettings} placeholder={t.desktop.searchSettings}
           value={search} onChange={event => setSearch(event.target.value)}
           onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }} type="search" />
-        {search ? <button aria-label={t.desktop.clearSearch} onClick={() => setSearch("")} type="button"><X aria-hidden size={14} /></button> : null}
+        {search ? <button aria-label={t.desktop.clearSearch} onClick={() => setSearch("")} type="button"><X aria-hidden size={ICON.sm} /></button> : null}
       </div> : null}
       <div className="desktop-settings-nav-list">
         {filteredGroups.map(group => <div className="desktop-settings-nav-section" key={group.label}>
@@ -212,7 +213,7 @@ function DesktopSettingsNavigation({
       </div>
       <div className="desktop-settings-nav-footer">
         <div className="desktop-settings-language">
-          <span><Languages aria-hidden size={15} />{t.desktop.interfaceLanguage}</span>
+          <span><Languages aria-hidden size={ICON.sm} />{t.desktop.interfaceLanguage}</span>
           <LanguageSwitch language={language} onLanguageChange={onLanguageChange} />
         </div>
       </div>
@@ -235,7 +236,7 @@ function DesktopNoticeMessage({
       <span>{notice.message}</span>
       {notice.dismissible ? (
         <button aria-label={t.desktop.closeNotice} onClick={onDismiss} title={t.desktop.closeNotice} type="button">
-          <X aria-hidden size={14} />
+          <X aria-hidden size={ICON.sm} />
         </button>
       ) : null}
     </div>
@@ -336,7 +337,7 @@ export function DesktopCloudPanel({
             {cloud.dependency_error ? <small role="alert">{cloud.dependency_error}</small> : null}
           </div>
           <button disabled={activating || dependenciesInstalling} onClick={onPrepareDependencies} type="button">
-            <Settings2 size={15} />
+            <Settings2 size={ICON.sm} />
             {dependenciesInstalling
               ? t.desktop.cloud.dependencies.installing
               : cloud.dependency_state === "homebrew_missing"
@@ -349,7 +350,7 @@ export function DesktopCloudPanel({
       ) : null}
       {cloud.configured ? (
         <div className={`desktop-cloud-overview ${cloud.connection}`}>
-          <span className="desktop-cloud-overview-icon"><Cloud aria-hidden size={18} /></span>
+          <span className="desktop-cloud-overview-icon"><Cloud aria-hidden size={ICON.lg} /></span>
           <div aria-live="polite" className="desktop-cloud-overview-copy">
             <strong>{connected ? t.desktop.cloud.connected : cloud.connection === "migrating" ? t.desktop.cloudStates.migrating : cloud.last_error || t.desktop.cloud.checking}</strong>
             {deviceIdentity ? <span>{deviceIdentity}</span> : null}
@@ -357,7 +358,7 @@ export function DesktopCloudPanel({
           <div className="desktop-cloud-overview-actions">
             {!connected ? (
               <button disabled={activating} onClick={onRetry} type="button">
-                <RotateCcw size={15} />
+                <RotateCcw size={ICON.sm} />
                 {window.lxe?.desktop.platform === "darwin"
                   ? t.desktop.cloud.reconnect
                   : t.desktop.cloud.retry}
@@ -365,7 +366,7 @@ export function DesktopCloudPanel({
             ) : null}
             {desktopCloudBindingSwitchAvailable(cloud) ? (
               <button disabled={activating} onClick={onSwitchBinding} type="button">
-                <FileKey2 size={15} />
+                <FileKey2 size={ICON.sm} />
                 {t.desktop.cloud.switchBinding}
               </button>
             ) : null}
@@ -377,7 +378,7 @@ export function DesktopCloudPanel({
       ) : supported && !cloud.configured && dependenciesReady ? (
         <div className="desktop-cloud-activation">
           <button className="desktop-path-button" disabled={activating} onClick={onSelect} type="button">
-            <FileKey2 size={17} />
+            <FileKey2 size={ICON.md} />
             {enrollment?.file_name || t.desktop.cloud.selectEnrollment}
           </button>
           <label>
@@ -397,7 +398,7 @@ export function DesktopCloudPanel({
             onClick={onActivate}
             type="button"
           >
-            <Cloud size={17} />
+            <Cloud size={ICON.md} />
             {activating ? t.desktop.cloud.activating : t.desktop.cloud.activate}
           </button>
         </div>
@@ -431,7 +432,7 @@ export function DesktopCloudPanel({
                   onClick={() => onOpenDestination(shortcut.destination)}
                   type="button"
                 >
-                  <Icon aria-hidden size={19} />
+                  <Icon aria-hidden size={ICON.lg} />
                   <span className="desktop-cloud-shortcut-copy">
                     <strong>
                       {shortcut.label}
@@ -443,7 +444,7 @@ export function DesktopCloudPanel({
                     </strong>
                     <span>{shortcut.description}</span>
                   </span>
-                  <ExternalLink aria-hidden className="desktop-cloud-shortcut-open" size={15} />
+                  <ExternalLink aria-hidden className="desktop-cloud-shortcut-open" size={ICON.md} />
                 </button>
               );
             })}
@@ -522,7 +523,7 @@ function DesktopStatusPanel({
             <span>{t.desktop.status.maintenanceHint}</span>
           </div>
           <button className="desktop-restart-button" disabled={restarting} onClick={onRestart} type="button">
-            <RotateCcw size={15} />
+            <RotateCcw size={ICON.sm} />
             {restarting ? t.desktop.status.restarting : t.desktop.status.restart}
           </button>
         </div>
@@ -698,7 +699,7 @@ function DesktopSettingsForm({
               onClick={onSaveLocalCredential}
               type="button"
             >
-              <FileKey2 size={15} />
+              <FileKey2 size={ICON.sm} />
               {credentialBusy ? t.desktop.base.savingLocalKey : t.desktop.base.saveLocalKey}
             </button>
             {selectedProviderConfigured ? (
@@ -708,12 +709,12 @@ function DesktopSettingsForm({
                 onClick={() => onDeleteLocalCredential(form.localProvider)}
                 type="button"
               >
-                <Trash2 size={15} />
+                <Trash2 size={ICON.sm} />
                 {t.desktop.base.deleteLocalKey}
               </button>
             ) : null}
           </div>
-          <p className="desktop-form-hint desktop-local-model-warning"><AlertTriangle size={14} />{t.desktop.base.plaintextWarning}</p>
+          <p className="desktop-form-hint desktop-local-model-warning"><AlertTriangle size={ICON.sm} />{t.desktop.base.plaintextWarning}</p>
           <div className="desktop-local-auth-path">
             <span>{t.desktop.base.localAuthPath}</span>
             <code title={setup.local_auth_path}>{setup.local_auth_path}</code>
@@ -725,7 +726,7 @@ function DesktopSettingsForm({
             <span>{t.desktop.base.workspace}</span>
             <span className="desktop-path-input">
               <input onChange={(event) => onChange({ workspaceRoot: event.target.value })} value={form.workspaceRoot} />
-              <button onClick={onSelectWorkspace} title={t.desktop.base.selectFolder} type="button"><FolderOpen size={17} /></button>
+              <button onClick={onSelectWorkspace} title={t.desktop.base.selectFolder} type="button"><FolderOpen size={ICON.md} /></button>
             </span>
           </label>
         </div>
@@ -794,7 +795,7 @@ function DesktopSettingsForm({
                   value={form.ziniaoAppPath}
                 />
                 <button onClick={onSelectZiniaoApp} title={t.desktop.ziniao.selectApp} type="button">
-                  <FolderOpen size={17} />
+                  <FolderOpen size={ICON.md} />
                 </button>
               </span>
             </label>
@@ -807,14 +808,14 @@ function DesktopSettingsForm({
                   value={form.ziniaoWebDriverPath}
                 />
                 <button onClick={onSelectZiniaoWebDriverDirectory} title={t.desktop.ziniao.selectWebdriver} type="button">
-                  <FolderOpen size={17} />
+                  <FolderOpen size={ICON.md} />
                 </button>
               </span>
             </label>
           </div>
           {setup.ziniao.managed ? (
             <button className="desktop-clear-integration" onClick={() => onClearIntegration("ziniao")} type="button">
-              <Trash2 size={14} />{t.desktop.clearIntegration}
+              <Trash2 size={ICON.sm} />{t.desktop.clearIntegration}
             </button>
           ) : null}
         </div>
@@ -838,7 +839,7 @@ function DesktopSettingsForm({
                 placeholder={setup.mabangTms.password_configured ? t.desktop.storedPlaceholder : ""}
                 onChange={event => onChange({ mabangTmsPassword: event.target.value })} /></label>
           </div>
-          {setup.mabangTms.managed ? <button className="desktop-clear-integration" onClick={() => onClearIntegration("mabangTms")} type="button"><Trash2 size={14} />{t.desktop.clearIntegration}</button> : null}
+          {setup.mabangTms.managed ? <button className="desktop-clear-integration" onClick={() => onClearIntegration("mabangTms")} type="button"><Trash2 size={ICON.sm} />{t.desktop.clearIntegration}</button> : null}
         </div>
       </section>
     );
@@ -860,7 +861,7 @@ function DesktopSettingsForm({
                 placeholder={setup.yacang.password_configured ? t.desktop.storedPlaceholder : ""}
                 onChange={event => onChange({ yacangPassword: event.target.value })} /></label>
           </div>
-          {setup.yacang.managed ? <button className="desktop-clear-integration" onClick={() => onClearIntegration("yacang")} type="button"><Trash2 size={14} />{t.desktop.clearIntegration}</button> : null}
+          {setup.yacang.managed ? <button className="desktop-clear-integration" onClick={() => onClearIntegration("yacang")} type="button"><Trash2 size={ICON.sm} />{t.desktop.clearIntegration}</button> : null}
         </div>
       </section>
     );
@@ -883,7 +884,7 @@ function DesktopSettingsForm({
                 placeholder={setup.shangman.password_configured ? t.desktop.storedPlaceholder : ""}
                 onChange={event => onChange({ shangmanPassword: event.target.value })} /></label>
           </div>
-          {setup.shangman.managed ? <button className="desktop-clear-integration" onClick={() => onClearIntegration("shangman")} type="button"><Trash2 size={14} />{t.desktop.clearIntegration}</button> : null}
+          {setup.shangman.managed ? <button className="desktop-clear-integration" onClick={() => onClearIntegration("shangman")} type="button"><Trash2 size={ICON.sm} />{t.desktop.clearIntegration}</button> : null}
         </div>
       </section>
     );
@@ -924,7 +925,7 @@ function DesktopSettingsForm({
           </div>
           {setup.mabang.managed ? (
             <button className="desktop-clear-integration" onClick={() => onClearIntegration("mabang")} type="button">
-              <Trash2 size={14} />{t.desktop.clearIntegration}
+              <Trash2 size={ICON.sm} />{t.desktop.clearIntegration}
             </button>
           ) : null}
         </div>
@@ -967,7 +968,7 @@ function DesktopSettingsForm({
           </div>
           {setup.feishu.managed ? (
             <button className="desktop-clear-integration" onClick={() => onClearIntegration("feishu")} type="button">
-              <Trash2 size={14} />{t.desktop.clearIntegration}
+              <Trash2 size={ICON.sm} />{t.desktop.clearIntegration}
             </button>
           ) : null}
         </div>
@@ -1004,7 +1005,7 @@ function DesktopSettingsForm({
       </div>
       {form.logProfile === "diagnostic" ? (
         <div className="desktop-diagnostic-warning">
-          <AlertTriangle size={16} />
+          <AlertTriangle size={ICON.md} />
           <span>{t.desktop.logging.diagnosticWarning}</span>
         </div>
       ) : null}
@@ -1014,7 +1015,7 @@ function DesktopSettingsForm({
       </div>
       <div className="desktop-log-directory">
         <div><span>{t.desktop.logging.directory}</span><code>{setup.logging.directory}</code></div>
-        <button onClick={onOpenLogsDirectory} type="button"><ExternalLink size={14} />{t.desktop.logging.openDirectory}</button>
+        <button onClick={onOpenLogsDirectory} type="button"><ExternalLink size={ICON.sm} />{t.desktop.logging.openDirectory}</button>
       </div>
     </section>
   );
@@ -1073,7 +1074,7 @@ function CloudBindingDialog({
             onClick={onCancel}
             type="button"
           >
-            <X size={18} />
+            <X size={ICON.md} />
           </button>
         </header>
         <div className="desktop-cloud-binding-current">
@@ -1087,7 +1088,7 @@ function CloudBindingDialog({
         </p>
         <div className="desktop-cloud-activation">
           <button className="desktop-path-button" disabled={activating} onClick={onSelect} type="button">
-            <FileKey2 size={17} />
+            <FileKey2 size={ICON.md} />
             {enrollment?.file_name || t.desktop.cloud.selectEnrollment}
           </button>
           <label>
@@ -1111,7 +1112,7 @@ function CloudBindingDialog({
             onClick={onActivate}
             type="button"
           >
-            <Cloud size={16} />
+            <Cloud size={ICON.md} />
             {activating
               ? t.desktop.cloud.bindingDialog.switching
               : window.lxe?.desktop.platform === "darwin"
@@ -1162,7 +1163,7 @@ function DesktopConfirmationDialog({
         tabIndex={-1}
       >
         <div className={diagnostic ? "desktop-confirm-icon warning" : "desktop-confirm-icon danger"}>
-          <AlertTriangle aria-hidden="true" size={18} />
+          <AlertTriangle aria-hidden="true" size={ICON.lg} />
         </div>
         <div>
           <h2 id="desktop-confirm-title">{title}</h2>
@@ -1819,7 +1820,7 @@ export function DesktopShell({
             tabIndex={-1}
           >
             <button aria-label={t.desktop.closeSettings} className="desktop-close-button desktop-settings-dismiss" onClick={closeSettings} type="button">
-              <X aria-hidden size={20} />
+              <X aria-hidden size={ICON.lg} />
             </button>
             <div className="desktop-settings-workspace">
               {settingsNavigation(true)}

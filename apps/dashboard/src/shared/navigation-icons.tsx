@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ICON } from "./icon-size";
 import type { DashboardSection } from "./navigation";
 
 // A shared 24-unit drawing grid; motion targets are semantic parts of each glyph.
@@ -34,7 +35,7 @@ const glyphs: Record<Exclude<DashboardSection, "team-skills">, ReactNode> = {
 export function NavigationIcon({ section }: { section: DashboardSection }) {
   if (section === "team-skills") {
     return <svg className="navigation-icon navigation-icon-team-skills" viewBox="0 -2 64 64"
-      width="22" height="22" fill="none" stroke="currentColor" strokeWidth="5"
+      width={ICON.lg} height={ICON.lg} fill="none" stroke="currentColor" strokeWidth="5"
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
       <path d="M8 40 32 52 56 40" />
       <path d="M8 30 32 42 56 30" />
@@ -42,7 +43,7 @@ export function NavigationIcon({ section }: { section: DashboardSection }) {
     </svg>;
   }
   return <svg className={`navigation-icon navigation-icon-${section}`} viewBox="0 0 24 24"
-    width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.65"
+    width={ICON.lg} height={ICON.lg} fill="none" stroke="currentColor" strokeWidth="1.65"
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
     <g className="navigation-icon-glyph">{glyphs[section]}</g>
   </svg>;
