@@ -39,6 +39,16 @@ flowchart TB
 
 agentcli 与 lxeskillCLI 分别管理自己的数据，通过 CLI 契约协作。对 agentcli 而言，`lxeskill` 与其他外部命令行工具一样，由模型通过 `exec` 调用；它的安装与运行不是 Agent Harness 自身成立的前提。
 
+[packages/foundation](packages/foundation) 下放着 Electron 和 agentcli 共用的 TypeScript 代码，打包时直接编进各自的程序里。它不是第四个模块：没有自己的进程，也不保存任何数据。lxeskillCLI 是 Python 写的，用不到这些代码。
+
+| 包 | 内容 |
+| --- | --- |
+| [protocol](packages/foundation/protocol) | 跨进程消息的格式定义，例如 Agent 任务和事件 |
+| [desktop-protocol](packages/foundation/desktop-protocol) | Electron 与 agentcli 之间 JSON-RPC 的类型 |
+| [core](packages/foundation/core) | 日志、环境变量、工作区路径等通用工具 |
+
+这里只放两类东西：多个模块都要用的通用工具，以及模块之间的协议定义。只有一个模块用到的代码，放回那个模块自己的目录；某个模块的业务逻辑和数据读写，也不要放进来。否则 Electron 和 agentcli 会经由这些共享代码绑在一起，模块之间的边界就看不清了。
+
 [skills/](skills) 存放通用和业务 Skill，为模型提供任务知识、工作上下文与操作指引，实际操作由工具或程序执行。Office 的三种调用方式见 [Office 文件能力](docs/office-runtime.md)。
 
 ## 安装与使用
@@ -72,7 +82,7 @@ bun run desktop:dev
 - **存储归属**：Electron 管理桌面配置、凭据、缓存及 Gateway 接入数据；agentcli 管理 Agent 会话和统计，消息及工具记录保存在 JSONL transcript；lxeskillCLI 管理业务数据和配置。
 - **数据位置**：源码开发和预览使用当前 checkout 的 `var/`；Windows 安装版默认使用 `%LOCALAPPDATA%\LXE Agent`。更换程序目录和卸载保留用户数据，迁移规则见 [程序与用户数据](docs/desktop/data-location.md)。
 - **凭据**：公司下发的模型密钥与桌面保存的业务集成凭证由 Electron 安全存储加密保存；用户自行配置的模型 Key 明文保存在数据目录的 `config/auth.json`，依靠当前用户的文件系统权限保护。
-- **统计同步**：按接入配置启用后，agentcli 独立上传回合、模型和工具用量，以及 Skill 读取与命令调用次数；通过公司网络按设备身份鉴权，不依赖 lxeskillCLI。详见 [统计上传](docs/harness/runtime/native-statistics-upload.md)。
+- **统计同步**按接入配置启用。agentcli 通过公司网络按设备身份上传回合、模型和工具用量。它根据 Skill 目录的注入、读取和脚本调用统计 Skill 使用，每回合每个 Skill 只计一次。lxeskillCLI 自行记录并上传业务命令调用，次数可在服务端看板查看。详见 [Agent 统计上传](docs/harness/runtime/native-statistics-upload.md) 和 [业务命令调用统计](docs/lxeskill-cli/usage-statistics.md)。
 - **安装包资源**：本地业务文件、认证信息、日志和 `.env` 不属于打包输入。
 
 ## 文档

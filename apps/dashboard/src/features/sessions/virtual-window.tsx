@@ -4,10 +4,60 @@ import { ChevronDown } from "lucide-react";
 import { useScrollFollowInput } from "./use-scroll-follow-input";
 import { processId } from "./process";
 import type { ConversationRow } from "./presentation";
+import { isRecord } from "../../shared/content";
 import { useUiText } from "../../shared/i18n";
 import "./conversation-theme.css";
 
-export function ConversationWindow({ rows, renderRow, hasOlder, hasNewer, loadOlder, loadNewer, jumpToLatest, onVisibleGroups, pageError, empty, connection = "attached", onFollowingChange, followingIntent = true, historyTarget, jumpVersion = 0, retryLatest = false }: {
+function toolCardGroup(row: ConversationRow | undefined) {
+  if (row?.kind !== "tool") return;
+  const tool = row.operation ?? row.liveTool;
+  // Questions can turn into a standalone answer summary when the user replies.
+  if (tool && tool.name !== "ask_user_question") return processId(row);
+}
+
+function rowBottomPadding(row: ConversationRow, next: ConversationRow | undefined) {
+  if (row.kind === "compaction" || next?.kind === "compaction") return 12;
+  // The label and the first answer line have different insets inside their rows.
+  if (row.kind === "process" && toolCardGroup(next) === row.id) return 14;
+  if (next?.presentation === "final" && toolCardGroup(row) === processId(next)) return 13;
+  // The status control and the first text line already have vertical insets.
+  if (next && row.turnId === next.turnId) {
+    if ((row.kind === "process" || row.kind === "status") && next.presentation === "final") return 6;
+    if (row.presentation === "final" && next.kind === "artifacts") return 14;
+  }
+  if (row.kind === "process" || row.presentation === "final") return 8;
+  return row.presentation === "process" ? 6 : 12;
+}
+
+function isBlankTextRow(row: ConversationRow) {
+  const message = row.message;
+  if (row.kind !== "message" || message?.role !== "assistant" || row.status === "error"
+    || message.attachments?.length || message.tool_calls) return false;
+  const content = message.content;
+  if (typeof content === "string") return !content.trim();
+  if (!Array.isArray(content) || content.length !== 1) return false;
+  const block = content[0];
+  if (!isRecord(block)) return false;
+  return block.type === "text" && !String(block.text ?? "").trim();
+}
+
+function omitBlankRowsAroundTools(source: ConversationRow[]) {
+  const rows: ConversationRow[] = [];
+  for (let i = 0; i < source.length; i++) {
+    const row = source[i]!;
+    rows.push(row);
+    const group = row.kind === "process" ? row.id : toolCardGroup(row);
+    if (!group) continue;
+    let next = i + 1;
+    while (next < source.length && isBlankTextRow(source[next]!) && processId(source[next]!) === group) next++;
+    const following = source[next];
+    if (toolCardGroup(following) === group ||
+      (row.kind === "tool" && following?.presentation === "final" && processId(following) === group)) i = next - 1;
+  }
+  return rows;
+}
+
+export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasNewer, loadOlder, loadNewer, jumpToLatest, onVisibleGroups, pageError, empty, connection = "attached", onFollowingChange, followingIntent = true, historyTarget, jumpVersion = 0, retryLatest = false }: {
   connection?: "attached" | "detached"; onFollowingChange?: (following: boolean) => void; jumpVersion?: number; retryLatest?: boolean;
   followingIntent?: boolean; historyTarget?: { turnId: string; version: number };
   rows: ConversationRow[]; renderRow: (row: ConversationRow) => React.ReactNode;
@@ -15,6 +65,7 @@ export function ConversationWindow({ rows, renderRow, hasOlder, hasNewer, loadOl
   jumpToLatest: () => void; onVisibleGroups: (groups: string[]) => void; pageError: string; empty?: React.ReactNode;
 }) {
   const t = useUiText();
+  const rows = React.useMemo(() => omitBlankRowsAroundTools(sourceRows), [sourceRows]);
   const root = useRef<HTMLDivElement>(null);
   const initial = useRef(false);
   const feed = useRef<HTMLDivElement>(null);
@@ -58,6 +109,11 @@ export function ConversationWindow({ rows, renderRow, hasOlder, hasNewer, loadOl
     getItemKey, estimateSize: () => 100, overscan: 5, anchorTo: "end", followOnAppend: false,
     // Keep prepend anchoring, but don't let proximity resume following on resize.
     scrollEndThreshold: following ? 80 : -1, useAnimationFrameWithResizeObserver: true,
+    // The fallback 150 ms debounce reports the offset cached at the last scroll
+    // event. Firing after a newer compensation, it made that compensation look
+    // like an upward user scroll, which skips the next resize compensation.
+    // scrollend reads the offset when it fires.
+    useScrollendEvent: true,
     // Include edge spacing in virtual measurements and scroll-to-end targets.
     // The bottom fade covers 26px; keep the last row above it.
     paddingStart: 24, paddingEnd: 40,
@@ -239,12 +295,17 @@ export function ConversationWindow({ rows, renderRow, hasOlder, hasNewer, loadOl
       onBlurCapture={(event) => setFocusedAnswer(answerAt(event.relatedTarget))}
       onClickCapture={(event) => {
       const target = event.target as HTMLElement;
-      const button = target.closest(".conversation-process-toggle");
+      const button = target.closest(".conversation-process-toggle, .user-message-toggle");
       const row = button?.closest<HTMLElement>("[data-conversation-row]");
-      if (row && root.current) {
+      if (button && row && root.current) {
         scrollInput.clear();
         stopFollowing();
-        manualAnchor.current = {id: row.dataset.conversationRow!, offset: row.getBoundingClientRect().top - root.current.getBoundingClientRect().top, bottom: false};
+        const offset = row.getBoundingClientRect().top - root.current.getBoundingClientRect().top;
+        if (button.matches(".conversation-process-toggle")) {
+          manualAnchor.current = {id: row.dataset.conversationRow!, offset, bottom: false};
+        } else if (offset < 0) {
+          virtual.scrollToIndex(Number(row.dataset.index), { align: "start" });
+        }
       }
     }} onScroll={(event) => {
       if (event.target !== root.current) return;
@@ -256,13 +317,21 @@ export function ConversationWindow({ rows, renderRow, hasOlder, hasNewer, loadOl
         : el.scrollHeight - el.scrollTop - el.clientHeight <= 120 ? "end" : null);
     }}>
       <div className="conversation-feed" ref={setFeed} style={{ position: "relative", paddingBlock: rows.length ? 0 : undefined, minHeight: rows.length ? undefined : "100%" }}>
-        {!rows.length ? empty : items.map((item) => <div key={item.key} ref={virtual.measureElement} data-index={item.index}
-          data-conversation-row={rows[item.index]!.id} data-display-group={rows[item.index]!.groupId}
-          data-answer-id={answerId(rows[item.index]!)}
-          data-answer-active={Boolean(answerId(rows[item.index]!) && (answerId(rows[item.index]!) === hoveredAnswer || answerId(rows[item.index]!) === focusedAnswer)) || undefined}
-          style={{ position: "absolute", left: 0, width: "100%", paddingBottom: rows[item.index]!.kind === "process" || rows[item.index]!.presentation === "final" ? 8 : rows[item.index]!.presentation === "process" ? 6 : 12 }}>
-          {renderRow(rows[item.index]!)}
-        </div>)}
+        {!rows.length ? empty : items.map((item) => {
+          const row = rows[item.index]!;
+          const group = toolCardGroup(row);
+          const joinsPrevious = group !== undefined && group === toolCardGroup(rows[item.index - 1]);
+          const joinsNext = group !== undefined && group === toolCardGroup(rows[item.index + 1]);
+          const answer = answerId(row);
+          const paddingBottom = joinsNext ? 0 : rowBottomPadding(row, rows[item.index + 1]);
+          return <div key={item.key} ref={virtual.measureElement} data-index={item.index}
+            data-conversation-row={row.id} data-display-group={row.groupId}
+            data-tool-joins-previous={joinsPrevious || undefined} data-tool-joins-next={joinsNext || undefined}
+            data-answer-id={answer} data-answer-active={Boolean(answer && (answer === hoveredAnswer || answer === focusedAnswer)) || undefined}
+            style={{ position: "absolute", left: 0, width: "100%", paddingBottom }}>
+            {renderRow(row)}
+          </div>;
+        })}
       </div>
     </div>
     {loading ? <span className="conversation-window-loading" aria-live="polite">{t.sessionDetail.loading}</span> : null}

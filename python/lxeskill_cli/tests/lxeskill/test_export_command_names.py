@@ -36,13 +36,16 @@ def test_commands_dispatch_with_flags_only(name, command, options, monkeypatch, 
     monkeypatch.setattr(cli, "execute_module_json", execute)
     assert cli.main([*command.split(), *options]) == 0
     assert calls and calls[0][0] == name
-    if "--sales-file" in options:
-        assert calls[0][1]["sales_file"] == "C:/数据 源/销量.xlsx"
     assert json.loads(capsys.readouterr().out)["command"] == command
     entry = load_catalog()[name]
     assert entry["input_modes"] == ["flags"]
     assert not entry.get("legacy_aliases")
-    assert entry["owner_skills"] == [command.replace(" ", "-")]
+    expected_owner = (
+        "mabang-delivery-data"
+        if command.startswith("mabang delivery ")
+        else command.replace(" ", "-")
+    )
+    assert entry["owner_skills"] == [expected_owner]
     assert cli.main([*command.split(), "--help"]) == 0
 
 

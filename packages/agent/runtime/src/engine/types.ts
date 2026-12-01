@@ -2,6 +2,7 @@ import type { AssistantMessage, AssistantMessageEvent } from "../messages/assist
 export type { AssistantMessage, AssistantMessageEvent } from "../messages/assistant-message";
 import type {
   AgentJob,
+  AgentSteeringMessage,
   DesktopStreamBatchRequest,
   EmitRequest,
   JsonObject,
@@ -115,6 +116,8 @@ export interface RuntimeSummaryResult {
 }
 
 export interface RuntimeProviderRequest {
+  /** Input tokens for this request, calibrated against provider usage when available. */
+  inputTokenEstimate?: number;
   currentMcpDirectory?: string;
   auxiliary?: { maxOutputTokens: number; reasoning: "minimum" };
   temperature?: number;
@@ -141,7 +144,7 @@ export interface RuntimeHandle {
   readonly signal: AbortSignal;
   readonly cancelled: boolean;
   readonly cancelReason?: "user_stop" | undefined;
-  drainSteering(): Array<{ text: string; response_route_id?: string; message_id?: string }>;
+  drainSteering(): AgentSteeringMessage[];
   registerProcess(process: { kill(): void | Promise<void>; forceKill(): void | Promise<void> }): () => void;
 }
 
@@ -175,12 +178,10 @@ export interface SkillActivationUsage extends JsonObject {
   module: string;
 }
 
-export interface SkillExecutionUsage extends JsonObject {
+export interface SkillUse extends JsonObject {
   skill: string;
   module: string;
-  command: string;
-  success?: boolean;
-  duration_ms?: number;
+  source: "explicit" | "implicit";
 }
 
 export interface RuntimeTurnUsageRecord extends JsonObject {
@@ -202,7 +203,7 @@ export interface RuntimeTurnUsageRecord extends JsonObject {
   api_calls: number;
   tools: ToolTurnUsage[];
   activations: SkillActivationUsage[];
-  executions: SkillExecutionUsage[];
+  uses?: SkillUse[];
 }
 
 export interface RuntimeTurnContextRecord extends JsonObject {

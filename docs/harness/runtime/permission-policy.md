@@ -33,6 +33,8 @@ Runtime 在 `agent_sessions.permission_mode` 保存会话权限模式，不写�
 
 宿主命令输出不单独授予工具写权限；如果它本来就在所选工作区或平台允许的临时区域内，就按该区域的普通内容处理。
 
+命令输出只是临时转储，保留 7 天。Runtime 第一次执行命令时扫一遍整个 `tmp/exec/`，之后执行命令时按间隔补扫，两次扫描至少相隔 1 小时。清理超过 7 天的 `.log`，包括旧版直接放在 `tmp/exec/` 下的文件。当前 Runtime 仍在运行的命令所持有的转储保留到命令结束。会话目录清理后为空，且清理前 7 天没有新增或删除文件，才删除该目录。清理从解析后的数据根出发，跳过下方各级的符号链接和 Windows junction。
+
 ## 临时目录与执行后端
 
 macOS Workspace Write 开放工作区、`/tmp` 和系统用户临时目录，执行时规范化真实路径并去重。使用系统临时环境，不清理系统共享临时区域。Read Only 不开放这些普通文件写入。
@@ -65,7 +67,7 @@ Runtime 的 `PermissionApprovalService` 管理审批，当前由桌面提供用�
 
 ## 历史数据
 
-这里说明 [旧产物目录迁移](../../../apps/desktop/src/main/migration.ts)；Windows 安装目录中的整套用户数据搬迁另见 [程序与用户数据](../../desktop/data-location.md#旧版第一次启动)。
+这里说明 [旧产物目录迁移](../../../apps/desktop/src/main/data/migration.ts)；Windows 安装目录中的整套用户数据搬迁另见 [程序与用户数据](../../desktop/data-location.md#旧版第一次启动)。
 
 Desktop 升级启动时，把实际数据目录下的旧 `<data-root>/artifacts/` 一次性复制到默认工作区的 `<data-root>/workspace/.lxeagent/artifacts/`，保持业务目录结构。已有目标文件优先，只补齐缺失项；目录与文件冲突也保留目标项，不沿目标符号链接写入。此迁移只处理默认工作区，外部工作区不自动导入旧数据。独立 CLI 不触发这项 Desktop 升级迁移。
 

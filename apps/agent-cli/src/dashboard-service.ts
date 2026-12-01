@@ -37,6 +37,8 @@ import {
   type PermissionApprovalService,
 } from "@lxe/runtime";
 
+import { TeamSkillInstaller } from "./team-skill-installer";
+
 type Environment = Record<string, string | undefined>;
 
 /** Agent-process dependencies required by the Dashboard query service. */
@@ -233,6 +235,7 @@ function rpcError(code: ConstructorParameters<typeof DashboardRpcError>[0], mess
 
 export class DashboardService {
   private readonly skillCatalog: SkillCatalog;
+  private readonly teamSkills: TeamSkillInstaller;
   private readonly userSkillFiles: UserSkillFiles;
   private readonly handlers: AgentDashboardRpcHandlers = {
     "sessions.turn.lookup": input => this.options.store.lookupTurn(input.session_id, input.turn_id),
@@ -301,6 +304,10 @@ export class DashboardService {
     "skills.user.content": input => this.userSkillFiles.content(input.id, this.skillOptions(), input.path),
     "skills.user.setEnabled": input => this.userSkillFiles.setEnabled(input.id, input.version, input.enabled, this.skillOptions()),
     "skills.user.delete": input => this.userSkillFiles.delete(input.id, input.version),
+    "skills.team.versions": input => this.teamSkills.versions(input.ids),
+    "skills.team.uninstallTarget": input => this.teamSkills.uninstallTarget(input.id, input.version),
+    "skills.team.useTarget": input => this.teamSkills.useTarget(input.id, () => this.userSkillFiles.list(this.skillOptions())),
+    "skills.team.install": input => this.teamSkills.install(input.ticket, input.replaceLocalName),
     "skills.list": async input => this.listPayload((await this.sessionSkills(input.session_id)).map(manifest => this.skillPayload(manifest))) as DashboardRpcResult<"skills.list">,
     "skills.content": async input => {
       const skill = (await this.sessionSkills(input.session_id)).find(item => item.name === input.name);
@@ -342,6 +349,7 @@ export class DashboardService {
       statePath: join(options.stateRoot, "config", "skill-states.local.json"),
     excludedRoots: [join(options.stateRoot, "trash", "skills")],
     });
+    this.teamSkills = new TeamSkillInstaller(this.skillCatalog);
     this.userSkillFiles = new UserSkillFiles(this.skillCatalog, options.stateRoot);
   }
 
@@ -551,6 +559,7 @@ export class DashboardService {
       default_model: provider.defaultModel,
       model_aliases: provider.modelAliases,
       models: Object.fromEntries(Object.values(provider.models).map((model) => [model.id, {
+        display_name: model.displayName,
         context_window_tokens: model.contextWindowTokens,
         max_tokens: model.maxTokens,
         supports_vision: model.supportsVision,
@@ -814,6 +823,7 @@ export class DashboardService {
       const modelLevels = Array.isArray(modelSpec.thinking_levels) ? modelSpec.thinking_levels.map(text) : [];
       return {
         model: modelName,
+        ...(credentialSource === "local" && modelSpec.display_name ? { display_name: text(modelSpec.display_name) } : {}),
         thinking_request_style: text(modelSpec.thinking_request_style),
         thinking_levels: modelLevels,
         thinking_level_labels: object(modelSpec.thinking_level_labels) as JsonObject,

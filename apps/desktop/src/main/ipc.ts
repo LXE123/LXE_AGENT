@@ -1,5 +1,6 @@
-import { validateTitlebarMenu } from "./titlebar-menu";
-import { isAmazonV2Settings } from "./amazon-v2-settings";
+import { validateTitlebarMenu } from "./app-shell/titlebar-menu";
+import { validateConversationLinkMenu } from "./conversations/conversation-link-menu";
+import { isAmazonV2Settings } from "./lxeskill/amazon-v2-settings";
 import { fileResult } from "./file-preview/errors";
 import { mkdirSync } from "node:fs";
 import { app, dialog, ipcMain, shell } from "electron";
@@ -30,7 +31,7 @@ import { IPC_CHANNELS } from "../ipc-channels";
 import { workspaceDirectory } from "./workspace-directory";
 import { WorkspaceApplications } from "./workspace-apps/service";
 import { bundleIconDataUrl } from "./workspace-apps/icons";
-import { readClipboardFilePaths } from "./clipboard-files";
+import { readClipboardFilePaths } from "./conversations/clipboard-files";
 import {
   validateDraftImagePreviewVariant,
   validateCloudActivationInput,
@@ -46,8 +47,10 @@ import {
 } from "./ipc-validation";
 
 export interface DesktopIpcApplication {
+  showConversationLinkMenu?(request: import("@lxe/desktop-protocol").ConversationLinkMenuRequest): Promise<import("@lxe/desktop-protocol").ConversationLinkMenuAction>;
   showTitlebarMenu?(request: import("@lxe/desktop-protocol").DesktopTitlebarMenuRequest): Promise<import("@lxe/desktop-protocol").DesktopTitlebarAction>;
-  isTrustedFileSender(event: import("electron").IpcMainInvokeEvent): boolean;
+  isTrustedFileSender(event: Pick<Electron.IpcMainInvokeEvent, "sender" | "senderFrame">): boolean;
+  clickedFileLink(session: string, path: string): void;
   fileCall?<K extends keyof import("@lxe/desktop-protocol").DesktopFileOperations>(call: import("@lxe/desktop-protocol").DesktopFileCall<K>): Promise<import("@lxe/desktop-protocol").DesktopFileOperations[K]["result"]>;
   fileRead?(handle: string, relativeImage?: string): Promise<Uint8Array>;
   fileReadText?(handle: string, range?: import("@lxe/desktop-protocol").TextPageRequest): Promise<import("@lxe/desktop-protocol").PreviewTextPage>;
@@ -88,6 +91,7 @@ export interface DesktopIpcApplication {
   getAmazonV2Settings(): Promise<DesktopAmazonV2Settings>;
   saveAmazonV2Settings(input: unknown): Promise<DesktopAmazonV2Settings>;
   registerConversationFiles(paths: string[]): DesktopInputAttachmentPayload[];
+  registerPastedConversationText(text: unknown, name: unknown): Promise<DesktopDraftAttachmentPayload>;
   registerPastedConversationFiles(input: unknown): DesktopDraftAttachmentPayload[];
   previewDraftConversationFile(attachmentId: string, variant?: "thumbnail" | "expanded"): Promise<{ data_url: string }>;
   discardConversationFiles(attachmentIds: string[]): void;
@@ -108,6 +112,10 @@ const stringArray = (value: unknown, label: string): string[] => {
 };
 
 export function registerDesktopIpc(application: DesktopIpcApplication): () => void {
+  const clickedFileLink = (event: Electron.IpcMainEvent, session: unknown, path: unknown) => {
+    if (application.isTrustedFileSender(event) && typeof session === "string" && typeof path === "string") application.clickedFileLink(session, path);
+  };
+  ipcMain.on(IPC_CHANNELS.clickedFileLink, clickedFileLink);
   const workspaceApps = new WorkspaceApplications({ openPath: path => shell.openPath(path), icon: path => process.platform === "darwin" ? bundleIconDataUrl(path) : app.getFileIcon(path, { size: "normal" }).then(image => image.toDataURL()) });
   const trustedWorkspaceSender = (event: Electron.IpcMainInvokeEvent) => { if (!application.isTrustedFileSender(event)) throw new Error("Workspace applications are only available to the desktop main frame"); };
   ipcMain.handle(IPC_CHANNELS.fileCall, (event, call) => fileResult(typeof call?.operation === "string" ? call.operation : "call", () => {
@@ -130,6 +138,10 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
     if (!application.fileRead) throw new Error("File previews are unavailable");
     return application.fileRead(handle, relativeImage);
   }));
+  ipcMain.handle(IPC_CHANNELS.conversationLinkMenu, (event, input: unknown) => {
+    if (!application.isTrustedFileSender(event) || !application.showConversationLinkMenu) throw new Error("Conversation menus require the desktop main frame");
+    return application.showConversationLinkMenu(validateConversationLinkMenu(input));
+  });
   ipcMain.handle(IPC_CHANNELS.showTitlebarMenu, (event, input: unknown) => {
     if (!application.isTrustedFileSender(event)) throw new Error("Titlebar menus are only available to the desktop main frame");
     if (!application.showTitlebarMenu) throw new Error("Windows titlebar menus are unavailable");
@@ -246,10 +258,14 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
   });
   ipcMain.handle(IPC_CHANNELS.stageDroppedConversationFiles, (_event, paths: unknown) =>
     application.registerConversationFiles(stringArray(paths, "dropped file paths")));
+  ipcMain.handle(IPC_CHANNELS.stagePastedConversationText, (event, text: unknown, name: unknown) => {
+    if (!application.isTrustedFileSender(event)) throw new Error("Text attachments are only available to the desktop main frame");
+    return application.registerPastedConversationText(text, name);
+  });
   ipcMain.handle(IPC_CHANNELS.stagePastedConversationFiles, (_event, input: unknown) =>
     application.registerPastedConversationFiles(input));
-  ipcMain.handle(IPC_CHANNELS.readClipboardConversationFiles, () =>
-    application.registerConversationFiles(readClipboardFilePaths()));
+  ipcMain.handle(IPC_CHANNELS.readClipboardConversationFiles, async () =>
+    application.registerConversationFiles(await readClipboardFilePaths()));
   ipcMain.handle(IPC_CHANNELS.previewDraftConversationFile, (_event, attachmentId: unknown, variant: unknown) => {
     if (typeof attachmentId !== "string" || !attachmentId.trim()) throw new Error("Invalid attachment ID");
     return application.previewDraftConversationFile(attachmentId, validateDraftImagePreviewVariant(variant));
@@ -284,6 +300,7 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
     if (error) throw new Error(error);
   });
   return () => {
+    ipcMain.removeListener(IPC_CHANNELS.clickedFileLink, clickedFileLink);
     for (const channel of Object.values(IPC_CHANNELS)) {
       if (channel !== IPC_CHANNELS.statusChanged
         && channel !== IPC_CHANNELS.cloudStateChanged

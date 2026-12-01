@@ -1,5 +1,5 @@
 import { directoryRevisions, latestPromptState, sameTools, withMcpDirectory } from "./prompt-state";
-import { TurnStatistics, type CommandSkill } from "../statistics/turn-statistics";
+import { TurnStatistics } from "../statistics/turn-statistics";
 import type { SessionTitleService } from "../state/session-title";
 import { ExecutionPaths } from "../permissions/execution-paths";
 import { workspaceArtifactRoot } from "@lxe/core";
@@ -36,7 +36,6 @@ import {
   ContextPipeline,
   DEFAULT_CONTEXT_WINDOW_TOKENS,
   estimateTokens,
-  requestContextTokenEstimate,
   isContextOverflowError,
   trimToolResultBlocks,
   type ContextCompactionResult,
@@ -93,7 +92,6 @@ export interface TypeScriptAgentRuntimeOptions {
   onToolResult?: (session: string) => void;
   skillSnapshot?: (workspace: WorkspaceContext) => RuntimeSkillSnapshot;
   workspaceInstances?: RuntimeWorkspaceInstanceProvider;
-  commandSkills?: () => Promise<readonly CommandSkill[]>;
   emitter: RuntimeEmitter;
   onSessionChanged?: (
     sessionId: string,
@@ -309,7 +307,6 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
     if (!provider) throw new Error("runtime provider is not configured");
     const statistics = new TurnStatistics({
       directory: workspace.directory,
-      ...(this.options.commandSkills ? { commandSkills: this.options.commandSkills } : {}),
       onError: error => this.logger.warn("turn_statistics_failed", { error }),
     });
     const descriptor = providerSnapshot?.descriptor;
@@ -327,6 +324,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
       provider,
       store: this.options.store,
       ...(contextWindowTokens === undefined ? {} : { contextWindowTokens }),
+      ...(descriptor?.apiStyle === "google_generative_ai" ? { reserveTokens: descriptor.maxTokens } : {}),
     });
     const turnPlatform = String(job.source.platform ?? session.source.platform ?? "").trim();
     const userIdentity = { platform: turnPlatform, userId: String(job.user_id ?? "") };
@@ -431,7 +429,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
           cache_creation_input_tokens: cacheCreationTokens,
           tool_calls: toolCalls,
           api_calls: apiCalls,
-          ...await statistics.snapshot(),
+          ...statistics.snapshot(),
         });
         await this.notifySessionChanged(job.session_id, "usage");
       } catch (cause) {
@@ -539,7 +537,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
         userMessage.promptState = { mcpDirectory: directory };
       }
       const loadInvokedSkills = async (names: readonly string[], seen = new Set<string>()): Promise<RuntimeMessage[]> => {
-        const injected: RuntimeMessage[] = [];
+        const injected = new Map<string, RuntimeMessage>();
         for (const name of names) {
           if (seen.has(name) || !toolExposure.allowsSkill(name)) continue;
           const skill = await this.options.resolveInvokedSkill?.(name, workspace);
@@ -547,9 +545,10 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
           if (!skill) continue;
           await toolExposure.activateSkill(name);
           seen.add(name);
-          injected.push({ role: "user", content: renderInvokedSkill(skill), invoked_skills: [name] });
+          injected.set(name, { role: "user", content: renderInvokedSkill(skill), invoked_skills: [name] });
         }
-        return injected;
+        for (const name of injected.keys()) statistics.recordUse(name, "explicit");
+        return [...injected.values()];
       };
       const instructions = await loadInvokedSkills(invokedSkillNames(job.user_input)).catch(async error => {
         // Keep the submitted input in history when skill selection or loading fails.
@@ -579,16 +578,21 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
         await this.notifySessionChanged(job.session_id, "attachments");
       }
 
-      const appendSteering = async (steeringMessages = handle.drainSteering()): Promise<number> => {
+      const appendSteering = async (): Promise<number> => {
         let appended = 0;
         const seen = new Set<string>();
-        for (const steering of steeringMessages) {
+        for (const steering of handle.drainSteering()) {
           const text = String(steering.text ?? "").trim();
-          if (!text) continue;
+          const blocks = steering.user_content_blocks ?? [];
+          if (!text && !blocks.length) continue;
           const instructions = await loadInvokedSkills(invokedSkillNames(text), seen);
-          const message: RuntimeMessage = { role: "user", content: text, ...(instructions.length ? { invoked_skills: instructions.flatMap(item => item.role === "user" ? item.invoked_skills ?? [] : []) } : {}) };
+          const message: RuntimeMessage = { role: "user", content: prepareUserContent(text, blocks),
+            ...(steering.message_id ? { message_id: steering.message_id } : {}),
+            ...(steering.client_message_id ? { client_message_id: steering.client_message_id } : {}),
+            ...(instructions.length ? { invoked_skills: instructions.flatMap(item => item.role === "user" ? item.invoked_skills ?? [] : []) } : {}) };
           messages.push(message, ...instructions);
           await this.appendMessage(job.session_id, message, "steering", job.job_id);
+          if (blocks.some(block => block.type === "local_file")) await this.notifySessionChanged(job.session_id, "attachments");
           for (const instruction of instructions) await this.appendMessage(job.session_id, instruction, "skill_invocation", job.job_id);
           appended += 1;
         }
@@ -622,6 +626,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
           observer.measurement(measurement);
           await saveDisplay(measurement);
           await finalAnswerStreamer?.updateContext(measurement);
+          return measurement;
         };
         const captureCurrentEnvironment = async () => {
           const current = await this.options.store.getSession(job.session_id);
@@ -631,7 +636,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
             permissions: permissionEnvironment(policy, executionPaths, this.options.approvalAvailable === true && job.source.platform === "desktop"),
             ...(this.options.userSkillsRoot ? { userSkillsRoot: this.options.userSkillsRoot } : {}) });
         };
-        const prepareRequestContext = async (): Promise<void> => {
+        const prepareRequestContext = async () => {
           let snapshot = await captureCurrentEnvironment();
           let environment = environmentMessage(snapshot);
           const prepared = await contextPipeline.prepare({
@@ -664,14 +669,14 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
             messages.push(environment);
             observer.context({ ...prepared, afterTokens: tokens });
           }
-          await updateContext();
+          return updateContext();
         };
         let providerAttemptOrdinal = 0;
         const invokeProvider = async (maximumAttempts = DEFAULT_PROVIDER_ATTEMPTS): Promise<AssistantMessage> => {
           let lastError: unknown;
           for (let attempt = 1; attempt <= maximumAttempts; attempt += 1) {
             snapshotToolsAndDirectory();
-            await prepareRequestContext();
+            const input = await prepareRequestContext();
             providerAttemptOrdinal += 1;
             apiCalls += 1;
             const attemptObserver = observer.providerAttempt(
@@ -692,6 +697,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
             try {
               await finalAnswerStreamer?.startWaitingModel();
               const request: RuntimeProviderRequest = {
+                inputTokenEstimate: input.tokens,
                 system: midConvo
                   ? withMcpDirectory(baseSystem, directoryRevisions(messages)[0]?.directory ?? directory)
                   : systemPrompt,
@@ -716,7 +722,6 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
                   if (!isCancelled(handle)) await finalAnswerStreamer?.pushEvent(event);
                 },
               };
-              const estimatedInput = requestContextTokenEstimate(systemPrompt, request.messages, request.tools, promptCapabilities);
               const requestId = randomUUID();
               if (!titleRequested && providerSnapshot) {
                 titleRequested = true;
@@ -733,7 +738,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
                 usage.status === "complete" && [usage.input_tokens, usage.output_tokens, usage.cache_read_input_tokens ?? 0, usage.cache_creation_input_tokens ?? 0]
                   .every(value => Number.isSafeInteger(value) && value >= 0) && Number.isSafeInteger(actualInput) && actualInput > 0 &&
                 (!response.responseModel || response.responseModel === systemPromptContext.model)) {
-                response.contextTokenAnchor = { version: 1, requestId, fingerprint, estimatedInput, actualInput };
+                response.contextTokenAnchor = { version: 1, requestId, fingerprint, estimatedInput: input.estimatedTokens, actualInput };
               }
               accountMessage(response);
               attemptObserver.succeed(response);
@@ -868,7 +873,6 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
         };
         const orderedResults = (): ToolResultBlock[] =>
           resultSlots.filter((result): result is ToolResultBlock => result !== undefined);
-        let interruptedBySteering = false;
         const executeToolCall = async (call: ToolCallBlock, callIndex: number): Promise<void> => {
           toolCalls += 1;
           const startedToolAt = Date.now();
@@ -995,23 +999,6 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
         };
 
         for (let callIndex = 0; callIndex < calls.length;) {
-          const steering = handle.drainSteering();
-          if (steering.some((item) => String(item.text ?? "").trim())) {
-            for (let pendingIndex = callIndex; pendingIndex < calls.length; pendingIndex += 1) {
-              const pending = calls[pendingIndex]!;
-              resultSlots[pendingIndex] = {
-                type: "tool_result",
-                tool_call_id: pending.id,
-                content: "Tool execution skipped because the user steered the active turn before dispatch.",
-                is_error: true,
-              };
-            }
-            await appendToolResults(orderedResults(), "tool_results_steered");
-            await updateContext();
-            await appendSteering(steering);
-            interruptedBySteering = true;
-            break;
-          }
           if (isCancelled(handle)) {
             for (let pendingIndex = callIndex; pendingIndex < calls.length; pendingIndex += 1) {
               const pending = calls[pendingIndex]!;
@@ -1040,7 +1027,6 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
             executeToolCall(call, callIndex + offset)));
           callIndex = waveEnd;
         }
-        if (interruptedBySteering) continue;
         const trimmedResults = trimToolResultBlocks(orderedResults(), contextPipeline.toolResultMaxTokens).results;
         await appendToolResults(trimmedResults, "tool_results");
         await updateContext();

@@ -3,8 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { queryLxeSkill } from "@lxe/core";
-import { DesktopLxeSkillHealth } from "../src/main/lxeskill-health";
-import { DesktopInputAssetsService } from "../src/main/input-assets";
+import { DesktopLxeSkillHealth } from "../src/main/lxeskill/lxeskill-health";
+import { DesktopInputAssetsService } from "../src/main/lxeskill/input-assets";
+import { LxeSkillClient } from "../src/main/lxeskill/lxeskill-client";
 
 for (const variable of ["PYTHONHOME", "PYTHONPATH"] as const) {
   test(`controlled source CLI launches ignore inherited ${variable}`, async () => {
@@ -15,19 +16,15 @@ for (const variable of ["PYTHONHOME", "PYTHONPATH"] as const) {
     const value = variable === "PYTHONPATH" ? foreign : join(root, "missing-python-home");
     const executablePath = join(process.cwd(), ".venv", process.platform === "win32" ? "Scripts/lxeskill.exe" : "bin/lxeskill");
     const environment = { ...process.env, [variable]: value, LXE_DATA_ROOT: root };
-    const health = new DesktopLxeSkillHealth({ executablePath, dataRoot: root, environment, recovery: "fixture" });
-    const previous = process.env[variable];
+    const client = new LxeSkillClient({ executablePath, dataRoot: root, managedPath: "", environment: () => environment });
+    const health = new DesktopLxeSkillHealth({ client, recovery: "fixture" });
     try {
       await health.check();
       expect(health.snapshot()).toEqual({ state: "ready", message: "" });
       const result = await queryLxeSkill("list", { executablePath, cwd: root, environment });
       expect((result.commands as unknown[]).length).toBeGreaterThan(0);
-      // These desktop services inherit the app environment themselves.
-      process.env[variable] = value;
-      const options = { executablePath, dataRoot: root, managedPath: "", platform: process.platform };
-      expect(Array.isArray(await new DesktopInputAssetsService(options).list())).toBe(true);
+      expect(Array.isArray(await new DesktopInputAssetsService(client).list())).toBe(true);
     } finally {
-      if (previous === undefined) delete process.env[variable]; else process.env[variable] = previous;
       await health.stop();
       rmSync(root, { recursive: true, force: true });
     }

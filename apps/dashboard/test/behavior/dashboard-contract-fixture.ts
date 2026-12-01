@@ -19,7 +19,7 @@ export function createDashboardContractFixture(calls: Call[]) {
   const models: ModelPayload[] = [
     modelRow("deepseek", "local", "DeepSeek", [modelOption("fixture-model"),
       ...Array.from({length: 14}, (_, i) => modelOption(`catalog-model-${i}`)), modelOption("next-model")]),
-    modelRow("kimi_coding", "local", "Kimi Coding", [modelOption("kimi-model")]),
+    modelRow("kimi_coding", "local", "Kimi Coding", [{ ...modelOption("k3"), display_name: "Kimi K3" }]),
     modelRow("openrouter", "cloud", "OpenRouter", [modelOption("unavailable-model")], false),
   ];
   let current = models[0]!;
@@ -78,7 +78,7 @@ export function createDashboardContractFixture(calls: Call[]) {
   } satisfies Partial<LxeDesktopBridge["desktop"]>;
   function rpc(call: { operation: string; input: Record<string, unknown> }): unknown {
     switch (call.operation) {
-      case "stats.skills.list": return { days: 7, items: Array.from({ length: 8 }, (_, i) => ({ name: `skill-${i}`, executions: i + 1, failures: 0, success_rate: 1 })) };
+      case "stats.skills.list": return { days: 7, items: Array.from({ length: 8 }, (_, i) => ({ name: `skill-${i}`, activations: i + 1, module: "default", last_used_at: 0 })) };
       case "models.current": return structuredClone(selectedModel(call.input.session_id));
       case "models.list": return { items: structuredClone(models) };
       case "models.update": return (async () => { await gate(call.operation); const row = models.find(m => m.provider === call.input.provider)!;

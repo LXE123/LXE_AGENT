@@ -1,5 +1,5 @@
 // Local Electron renderer only; this never connects to a store browser.
-const { app, BrowserWindow, session } = require("electron");
+const { app, BrowserWindow, clipboard, session } = require("electron");
 const assert = require("node:assert/strict");
 const [suite, profile, url] = process.argv.slice(2);
 // DOM/input regression tests must also run in remote Windows sessions without a GPU.
@@ -13,7 +13,8 @@ app.whenReady().then(async () => {
   // Caption focus ownership, restoration and chart tooltips need native focus.
   const nativeFocus = suite === 'windows-menu' || suite === 'overview-pages' || suite === 'app-frame';
   const catalog = suite === "overview-pages";
-  const win = new BrowserWindow({ width: 1200, height: 900, show: nativeFocus, alwaysOnTop: nativeFocus,
+  // macOS otherwise shrinks shown windows to small CI displays, moving layout under test.
+  const win = new BrowserWindow({ width: 1200, height: 900, show: nativeFocus, alwaysOnTop: nativeFocus, enableLargerThanScreen: true,
     webPreferences: { ...(catalog ? { webviewTag: true, preload: require.resolve("./catalog-preload.cjs") } : {}), offscreen: !nativeFocus, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
   if (catalog) {
     require(require("node:path").join(profile, "team-skills-view.cjs")).registerTeamSkillsGuest(win.webContents);
@@ -52,7 +53,12 @@ app.whenReady().then(async () => {
   };
   const focus = async selector => {
     win.webContents.focus();
-    await js(`document.querySelector(${JSON.stringify(selector)}).focus()`);
+    await waitFor(`(() => {
+      const element = document.querySelector(${JSON.stringify(selector)});
+      if (!element) return false;
+      element.focus();
+      return true;
+    })()`, `focus target: ${selector}`);
   };
   const click = async selector => {
     await focus(selector);
@@ -88,7 +94,7 @@ app.whenReady().then(async () => {
     } else if (suite === "streaming-markdown") {
       await require("./streaming-markdown.cjs")({win, js, step, settle, waitFor});
     } else if (suite === "markdown") {
-      await require("./markdown.cjs")({win, js, step, settle, waitFor});
+      await require("./markdown.cjs")({win, js, step, settle, waitFor, focus, key});
     } else if (suite === "conversation-content" || suite === "conversation-window") {
       await require("./conversation-contracts.cjs")({suite, win, url, js, step, load, waitFor, click, key, focus, settle, state});
     } else if (suite === "navigation-rail") {
@@ -224,6 +230,8 @@ app.whenReady().then(async () => {
         await waitFor("document.querySelector('.permission-approval')?.dataset.requestId === 'permission-1'", "next pending approval");
         await click(".permission-approval footer button:first-child");
         await waitFor("!document.querySelector('.permission-approval')", "requests rejected");
+        await click(".conversation-send-button[data-mode='send']");
+        assert.equal((await state()).sends.at(-1).text, "Keep this draft");
         await click(".conversation-send-button[data-mode='stop']");
         assert.equal((await state()).stops, 1, "normal stop is available after rejection");
       });
@@ -303,6 +311,7 @@ app.whenReady().then(async () => {
         const css = selector => getComputedStyle(document.querySelector(selector));
         return {
           node: css('#mermaid-fixture-0 .node rect').fill,
+          outline: css('#mermaid-fixture-0 .node rect').stroke,
           text: css('#mermaid-fixture-0 .nodeLabel').color,
           line: css('#mermaid-fixture-0 .flowchart-link').stroke,
           arrow: css('#mermaid-fixture-0 marker path').fill,
@@ -320,12 +329,15 @@ app.whenReady().then(async () => {
         return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
       };
       const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
+      const canvas = theme => theme === "dark" ? "rgb(24, 24, 24)" : "rgb(247, 247, 247)";
       const ready = theme => waitFor(`document.querySelectorAll('.mermaid-block svg').length === 2
-        && getComputedStyle(document.querySelector('#mermaid-fixture-0 .node rect')).fill === ${JSON.stringify(theme === "dark" ? "rgb(48, 47, 46)" : "rgb(244, 244, 244)")}`, `${theme} diagrams`);
+        && getComputedStyle(document.querySelector('#mermaid-fixture-0 .node rect')).fill === ${JSON.stringify(canvas(theme))}`, `${theme} diagrams`);
       await step("light and dark diagrams have neutral nodes and readable labels, arrows and sequence notes", async () => {
         for (const theme of ["light", "dark"]) {
           await setTheme(theme); await mount([chart, sequence]); await ready(theme);
           const colors = await palette();
+          assert.equal(colors.node, colors.background);
+          assert.ok(contrast(colors.outline, colors.background) >= 3);
           assert.equal(colors.actor, colors.node);
           assert.equal(colors.arrow, colors.line);
           assert.ok(contrast(colors.text, colors.node) >= 4.5, JSON.stringify(colors));
@@ -346,9 +358,9 @@ app.whenReady().then(async () => {
         await setTheme("dark"); await settle(); await setTheme("light"); await settle(); await setTheme("dark");
         await ready("dark");
         await js("document.documentElement.dataset.fontSize='large'");
-        await waitFor("document.querySelector('#mermaid-fixture-0 svg') && getComputedStyle(document.querySelector('#mermaid-fixture-0 svg')).fontSize === '18px'", "large diagram text");
+        await waitFor("document.querySelector('#mermaid-fixture-0 svg') && getComputedStyle(document.querySelector('#mermaid-fixture-0 svg')).fontSize === '16.875px'", "large diagram text");
         await js("document.documentElement.dataset.fontSize='standard'");
-        await waitFor("document.querySelector('#mermaid-fixture-0 svg') && getComputedStyle(document.querySelector('#mermaid-fixture-0 svg')).fontSize === '16px'", "standard diagram text");
+        await waitFor("document.querySelector('#mermaid-fixture-0 svg') && getComputedStyle(document.querySelector('#mermaid-fixture-0 svg')).fontSize === '15px'", "standard diagram text");
         assert.equal(await js("document.querySelectorAll('#mermaid-fixture-0 .node').length"), 7);
         assert.ok((await js("getComputedStyle(document.querySelector('#mermaid-fixture-0 svg')).fontFamily")).includes("HarmonyOS Sans SC"));
       });
@@ -357,10 +369,26 @@ app.whenReady().then(async () => {
         for (const theme of ["light", "dark"]) {
           await setTheme(theme);
           await waitFor(`document.querySelector('#mermaid-fixture-0 .node:not(.highlight) rect')
-            && getComputedStyle(document.querySelector('#mermaid-fixture-0 .node:not(.highlight) rect')).fill === ${JSON.stringify(theme === "dark" ? "rgb(48, 47, 46)" : "rgb(244, 244, 244)")}`, "custom diagram rendered in current theme");
+            && getComputedStyle(document.querySelector('#mermaid-fixture-0 .node:not(.highlight) rect')).fill === ${JSON.stringify(canvas(theme))}`, "custom diagram rendered in current theme");
           await settle();
           assert.equal(await js("getComputedStyle(document.querySelector('#mermaid-fixture-0 .highlight rect')).fill"), "rgb(52, 86, 120)");
         }
+      });
+      await step("short diagrams center at natural size and wide diagrams scroll inside the frame", async () => {
+        await mount(["flowchart LR\nA[开始] --> B[结束]", "flowchart LR\nA[开始] --> B[输入资料] --> C[登录验证] --> D[选择商品] --> E[确认订单] --> F[完成]"]);
+        await ready("dark");
+        const sizes = await js(`Array.from(document.querySelectorAll('.mermaid-block')).map(frame => {
+          frame.style.maxWidth = '420px';
+          const svg = frame.querySelector('svg');
+          const diagram = svg.getBoundingClientRect(), box = frame.getBoundingClientRect();
+          frame.scrollLeft = frame.scrollWidth;
+          return { width: diagram.width, natural: svg.viewBox.baseVal.width, scroll: frame.scrollLeft,
+            leftGap: diagram.left - box.left, rightGap: box.right - diagram.right };
+        })`);
+        for (const size of sizes) assert.ok(Math.abs(size.width - size.natural) <= 1);
+        assert.equal(sizes[0].scroll, 0);
+        assert.ok(Math.abs(sizes[0].leftGap - sizes[0].rightGap) <= 1);
+        assert.ok(sizes[1].scroll > 0 && sizes[1].leftGap >= 0);
       });
     } else if (suite === "dialog") {
       await step("focus enters the first visible control and wraps in both directions", async () => {
@@ -395,9 +423,67 @@ app.whenReady().then(async () => {
         await key("Escape"); assert.equal((await state()).active, "opener");
       });
     } else if (suite === "composer") {
+      await step("toolbar controls fit a narrow chat column and identify the open picker in both themes", async () => {
+        await js("behavior.mountComposer()");
+        const trigger = ".permission-picker .conversation-model-trigger";
+        for (const theme of ["light", "dark"]) {
+          await js(`document.documentElement.dataset.theme = '${theme}'; document.querySelector('.conversation-compose-box').style.width = '300px'`);
+          await settle();
+          const bounds = await js(`(() => {
+            const bar = document.querySelector('.conversation-compose-actions');
+            const rect = bar.getBoundingClientRect();
+            return Array.from(bar.querySelectorAll('button'), button => {
+              const {left, right, height} = button.getBoundingClientRect();
+              return {inside: left >= rect.left - 1 && right <= rect.right + 1, height};
+            });
+          })()`);
+          assert.ok(bounds.length >= 5);
+          assert.ok(bounds.every(button => button.inside && button.height === 30));
+          const modelName = await js(`(async () => {
+            await document.fonts.ready;
+            const label = document.querySelector('.conversation-model-name');
+            const box = label.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(label);
+            const text = range.getBoundingClientRect();
+            return { top: text.top - box.top, bottom: box.bottom - text.bottom, color: getComputedStyle(label).color };
+          })()`);
+          assert.ok(modelName.top >= -0.5 && modelName.bottom >= -0.5, `Model name clipped: ${JSON.stringify(modelName)}`);
+          assert.equal(modelName.color, theme === "dark" ? "rgb(255, 255, 255)" : "rgb(11, 11, 11)");
+          const gaps = await js(`(() => {
+            const bounds = selector => document.querySelector(selector).getBoundingClientRect();
+            const track = document.querySelector('.conversation-context-ring-track');
+            const halfStroke = parseFloat(getComputedStyle(track).strokeWidth) * track.getScreenCTM().a / 2;
+            const ringRight = track.getBoundingClientRect().right + halfStroke;
+            const modelButton = bounds('.conversation-compose-trailing .conversation-model-trigger');
+            const icon = bounds('.conversation-model-trigger > [data-provider-mark]');
+            const model = bounds('.conversation-model-name');
+            const thinking = bounds('.conversation-thinking-trigger > span');
+            const button = bounds('.conversation-thinking-trigger');
+            const send = bounds('.conversation-send-button');
+            return {
+              labels: thinking.left - model.right, send: send.left - thinking.right,
+              beforePickers: modelButton.left - ringRight, afterPickers: send.left - button.right,
+              modelLeft: icon.left - modelButton.left, modelRight: modelButton.right - model.right,
+              thinkingLeft: thinking.left - button.left, thinkingRight: button.right - thinking.right,
+            };
+          })()`);
+          assert.ok(gaps.labels >= 0 && gaps.labels <= 8 && gaps.send >= 16, `Toolbar spacing: ${JSON.stringify(gaps)}`);
+          assert.ok(Math.abs(gaps.beforePickers - gaps.afterPickers) <= 0.5, `Picker outer spacing: ${JSON.stringify(gaps)}`);
+          for (const inset of [gaps.modelLeft, gaps.modelRight, gaps.thinkingLeft, gaps.thinkingRight]) {
+            assert.ok(Math.abs(inset - 4) <= 0.5, `Picker padding: ${JSON.stringify(gaps)}`);
+          }
+          await click(trigger);
+          win.webContents.sendInputEvent({ type: "mouseMove", x: 0, y: 0 });
+          await settle();
+          const selected = await js(`getComputedStyle(document.querySelector('${trigger}')).backgroundColor`);
+          await key("Escape");
+          assert.equal(await js(`document.querySelector('${trigger}').getAttribute('aria-expanded')`), "false");
+          assert.notEqual(await js(`getComputedStyle(document.querySelector('${trigger}')).backgroundColor`), selected);
+        }
+      });
       await step("IME confirmation does not send; Shift+Enter inserts a line; Enter sends once", async () => {
         await js("behavior.mountComposer()"); await type("中文");
-        assert.equal(await js("Number(document.querySelector('.reference-editor').dataset.maxlength)"), 8192);
         // Synthetic composition metadata covers React's nativeEvent.isComposing;
         // normal Enter/Tab/Shift+Enter use Chromium native input below.
         await js("behavior.composeEnter()"); await settle();
@@ -415,13 +501,26 @@ app.whenReady().then(async () => {
         await js("behavior.releaseSend()"); await settle();
         assert.equal(await js("(sessionStorage.getItem('lxe.composer-draft.' + document.querySelector('.reference-editor').dataset.session) || '')"), "");
       });
-      await step("running work changes the action button to stop", async () => {
-        await js("behavior.mountComposer({running:true})"); await type("queued draft");
-        await click(".conversation-send-button");
-        assert.equal((await state()).stops, 1); assert.equal((await state()).sends.length, 0);
-        // Enter intentionally queues a new message during an existing turn.
-        await focus(".reference-editor"); await key("Enter");
-        assert.equal((await state()).sends.length, 1);
+      await step("a running turn accepts a draft from the button or Enter and stops with an empty draft", async () => {
+        await js("behavior.mountComposer({running:true})");
+        assert.match(await js("document.querySelector('.reference-editor').dataset.placeholder"), /插话|steer/i);
+        await type("steering draft");
+        await click(".conversation-send-button[data-mode='send']");
+        await type("keyboard draft"); await key("Enter");
+        assert.deepEqual((await state()).sends.map(input => input.text), ["steering draft", "keyboard draft"]);
+        assert.equal((await state()).stops, 0);
+        await click(".conversation-send-button[data-mode='stop']");
+        assert.equal((await state()).stops, 1);
+      });
+      await step("an attachment can be sent while stopping", async () => {
+        await js("behavior.mountComposer({running:true,stopping:true}); behavior.chooseFile('note.txt')");
+        assert.equal(await js("document.querySelector('.conversation-send-button').disabled"), true);
+        await click(".conversation-attach-button");
+        await click(".conversation-send-button[data-mode='send']");
+        assert.deepEqual((await state()).sends, [{ text: "", attachments: [
+          { attachment_id: "note.txt", name: "note.txt", media_type: "text/plain", size_bytes: 1 },
+        ] }]);
+        assert.equal((await state()).stops, 0);
       });
       await step("model/thinking saves block both click and keyboard submission", async () => {
         for (const flag of ["modelSaving", "thinkingSaving"]) {
@@ -447,6 +546,7 @@ app.whenReady().then(async () => {
         assert.deepEqual((await state()).calls.filter(call => !call.operation.includes(".")), [{ operation: "dropFiles", input: ["fixture.txt"] }], "drop listener is exercised after recovery");
       });
     } else if (suite === "references") {
+      const mod = process.platform === "darwin" ? "meta" : "control";
       const draft = () => js("sessionStorage.getItem('lxe.composer-draft.' + document.querySelector('.reference-editor').dataset.session) || ''");
       const mount = async () => { await js("behavior.mountReferences()"); await settle(); };
       const options = () => waitFor("document.querySelectorAll('.composer-candidate').length > 0 && document.querySelector('.composer-candidate-viewport').getAttribute('aria-busy') === 'false'", "candidates ready");
@@ -563,11 +663,13 @@ app.whenReady().then(async () => {
       });
       await step("atomic file references support undo, redo and plain-text copy", async () => {
         await mount(); await type("@销售"); await options(); await key("Enter");
-        const mod = process.platform === "darwin" ? "meta" : "control";
         await key("z", [mod]); assert.equal(await draft(), "@销售");
         await key("z", [mod, "shift"]); assert.equal(await draft(), "@销售.md ");
-        await key("a", [mod]); win.webContents.copy(); await settle();
-        assert.equal(require('electron').clipboard.readText(), "@销售.md ");
+        // copy() completes asynchronously in the renderer; slow hosts need more than two frames.
+        clipboard.clear();
+        await key("a", [mod]); win.webContents.copy();
+        for (let frame = 0; frame < 40 && !(await clipboard.readText()); frame++) await settle();
+        assert.equal(await clipboard.readText(), "@销售.md ");
         await key("Backspace"); assert.equal(await draft(), "");
       });
       await step("draft session switches and remount keep canonical references and preview actions", async () => {
@@ -578,9 +680,61 @@ app.whenReady().then(async () => {
         assert.equal(await js("document.querySelectorAll('[data-file-reference]').length"), 1);
         await click('.message-reference'); await waitFor("Boolean(document.querySelector('.file-sidebar'))", "history file preview");
       });
-      await step("serialized length never exceeds 8192 and emails/paths do not trigger menus", async () => {
+      await step("single large pastes become removable file references without editing the selection", async () => {
+        await mount();
+        const paste = async expression => {
+          await js(`(() => {
+            const data = new DataTransfer(); data.setData("text/plain", ${expression});
+            document.querySelector(".reference-editor").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, cancelable: true, bubbles: true }));
+          })()`);
+          await settle();
+        };
+        await type("keep draft");
+        await key("a", [mod]);
+        await paste("'😀'.repeat(5001)");
+        const chips = ".input-attachment-draft .input-attachment-file";
+        const cardCount = () => js(`document.querySelectorAll('${chips}').length`);
+        await waitFor(`Boolean(document.querySelector('${chips}'))`, "pasted text file card");
+        const card = await js(`(() => {
+          const button = document.querySelector('${chips} .turn-file-chip');
+          return { lines: button.innerText.trim().split(/\\s*\\n\\s*/), name: button.querySelector('.file-card-title').textContent };
+        })()`);
+        assert.deepEqual(card.lines, [card.name, "TXT"]);
+        assert.equal(await draft(), "keep draft");
+        assert.equal(await js("getSelection().toString()"), "keep draft");
+        await paste("'j'.repeat(480581)");
+        assert.equal(await cardCount(), 2);
+        await click(chips + " .turn-file-chip");
+        assert.equal(await js("document.querySelector('[role=dialog] pre').textContent"), '😀'.repeat(5001));
+        await key("Escape");
+        await click(chips + " .input-attachment-remove");
+        assert.equal(await cardCount(), 1);
+        await click(".conversation-send-button");
+        const sent = (await state()).sends.at(-1);
+        assert.equal(sent.text, "keep draft");
+        assert.equal(sent.attachments.length, 1);
+        assert.equal(sent.attachments[0].media_type, "text/plain");
+        assert.match(sent.attachments[0].name, / 2\.txt$/);
+        assert.equal(sent.attachments[0].size_bytes, 480581);
+        await mount(); await focus(".reference-editor");
+        await paste("'😀'.repeat(5000)");
+        for (let i = 0; i < 2; i++) await paste("'a'.repeat(2000)");
+        assert.equal(Array.from(await draft()).length, 9000);
+        assert.equal(await cardCount(), 0);
+        await paste("'b'.repeat(2000)");
+        assert.equal(Array.from(await draft()).length, 11000);
+        assert.equal(await cardCount(), 0);
+        await key("a", [mod]); await paste("'replacement'");
+        assert.equal(await draft(), "replacement");
+      });
+      await step("long plain drafts stay editable and emails/paths do not trigger menus", async () => {
         await mount(); await type("a@b.test /usr/bin 5/8"); assert.equal(await js("Boolean(document.querySelector('.composer-candidates'))"), false);
-        await mount(); await type("x".repeat(8192)); await win.webContents.insertText("y"); await settle(); assert.equal((await draft()).length, 8192);
+        await mount(); await type("文".repeat(460000)); await win.webContents.insertText("y"); await settle();
+        assert.equal((await draft()).length, 460001);
+        await key("Enter");
+        const sent = (await state()).sends.at(-1);
+        assert.equal(sent.text, "文".repeat(460000) + "y");
+        assert.equal(sent.attachments.length, 0);
       });
       await step("narrow/dark layouts retain candidate actions and file chip ellipsis", async () => {
         await mount(); win.setSize(420, 650); await js("document.documentElement.dataset.theme='dark'"); await type("@报"); await options();
@@ -776,8 +930,12 @@ app.whenReady().then(async () => {
               assert.ok((await rect(".navigation-rail-button")).top >= 44);
               assert.equal(await js("getComputedStyle(document.querySelector('.sidebar-toggle-button')).webkitAppRegion"), "no-drag");
               if (platform === "darwin") {
-                assert.equal(await js("getComputedStyle(document.querySelector('.conversation-header')).webkitAppRegion"), "no-drag");
-                assert.equal(await js("getComputedStyle(document.querySelector('.conversation-header-copy')).webkitAppRegion"), "drag");
+                const strip = await rect(".desktop-window-drag-region");
+                assert.equal(strip.left, 0);
+                assert.equal(strip.right, await js("innerWidth"));
+                assert.equal(strip.bottom, (await rect(".app-content-frame")).top);
+                assert.equal(await js("getComputedStyle(document.querySelector('.desktop-window-drag-region')).webkitAppRegion"), "drag");
+                assert.equal(await js("getComputedStyle(document.querySelector('.conversation-header')).webkitAppRegion"), "none");
                 assert.equal(await js("getComputedStyle(document.querySelector('.conversation-header button')).webkitAppRegion"), "no-drag");
               }
               if (platform === "win32") {

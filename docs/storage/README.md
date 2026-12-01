@@ -23,13 +23,15 @@ SQLite 保存适合查询和更新的状态、索引及统计，消息和工具�
 | `db/gateway.sqlite3` | Electron Main / Gateway | Gateway session、平台来源和 response route |
 | `db/agent.sqlite3` | 私有 `agent-cli` / Runtime | Agent session（含独立的 `permission_mode`）、usage、模型信息和 transcript 索引 |
 | `db/exec-sessions/<thread-id>/agent.sqlite3` | 一次性 `agent-cli exec` / Runtime | 单个 CLI thread 的 session、usage、模型信息和 transcript 索引 |
-| `db/lxeskill.sqlite3` | lxeskillCLI | 业务状态与可丢弃的紫鸟会话缓存；浏览器真实状态以紫鸟客户端实时接口为准 |
+| `db/lxeskill.sqlite3` | lxeskillCLI | 业务状态、业务命令调用记录及上传进度、可丢弃的紫鸟会话缓存 |
 
 session、route 和 usage 更新使用各自数据库事务。Gateway 创建 session 时，会同时让 Gateway store 和 Agent store 建立对应记录；response route 留在 Gateway，usage 留在 Agent。两边通过稳定的 session id 关联，不通过共享 SQLite 表通信。
 
 独立 CLI 为每个持久化 thread 使用单独的数据库，并用独占锁保证同一时刻只有一个 `exec resume` 写入。`--ephemeral` 改用临时存储并在结束时删除，具体规则见 [Agent CLI exec](../harness/runtime/agent_cli_exec.md#会话与存储)。
 
-测试 fixture 或旧源码环境里仍可能出现 `local_agent.sqlite3` 这个文件名；它不是 Desktop 当前默认的单库布局。
+独立运行 `lxeskill` 时，紫鸟会话缓存和雅仓导出状态默认共用数据目录下的 `db/lxeskill.sqlite3`，也可以通过 `LXE_SQLITE_DB_PATH` 指定数据库。旧版本独立运行时写入 `db/local_agent.sqlite3` 的紫鸟缓存，会在后续使用浏览器时按实际会话状态重新建立。
+
+桌面端和 agentcli 启动 `lxeskill` 时只传 `LXE_DATA_ROOT`，数据库文件名由 `lxeskill` 自己决定。这类受控启动会去掉继承来的 `LXE_SQLITE_DB_PATH`，保证桌面数据始终落在数据目录里；只有在终端里直接运行 `lxeskill` 时，这个变量才生效。
 
 ## 文件存储
 
@@ -40,7 +42,7 @@ JSON、JSONL 和业务文件按各自格式及目录规则管理。文件放在 
 | `db/sessions.json` | Gateway | 平台 source 到 session id 的稳定绑定 |
 | `db/session_transcripts/<session>.jsonl` | agentcli / Runtime | 原始消息、工具记录、turn metadata 和 `context_patch` |
 | `db/exec-sessions/<thread-id>/session_transcripts/<thread-id>.jsonl` | 一次性 `agent-cli exec` / Runtime | 独立 CLI thread 的会话记录 |
-| `db/machine_identity.json` | Desktop 与 agentcli 用量同步服务（共用 Core 实现） | Cloud、WireGuard 和可选 Data Server 共用的本机身份 |
+| `db/machine_identity.json` | Desktop（使用 Core 实现） | 桌面激活和身份验证使用的本地实例 ID |
 
 普通 user、assistant 和 tool 消息按顺序追加到 JSONL。压缩、修复或重置上下文时，Runtime 追加一个最小 `context_patch`，只说明当前模型视图中哪一段要删除、插入什么内容。
 
@@ -85,7 +87,7 @@ JSON、JSONL 和业务文件按各自格式及目录规则管理。文件放在 
 
 ## 排障顺序
 
-消息路由错误先看 `gateway.sqlite3` 和 `sessions.json`；模型历史错误看 transcript 与 `context_patch`；后台任务或 usage 错误看 `agent.sqlite3`；紫鸟会话状态错误再看 `lxeskill.sqlite3`。
+消息路由错误先看 `gateway.sqlite3` 和 `sessions.json`。模型历史错误看 transcript 与 `context_patch`，后台任务或回合用量错误看 `agent.sqlite3`。紫鸟会话缓存和业务命令统计看 `lxeskill.sqlite3`。见 [业务命令调用统计](../lxeskill-cli/usage-statistics.md)。
 
-当前路径装配见 [Desktop Gateway](../../apps/desktop/src/main/desktop-gateway.ts)，Transcript 实现见 [Runtime storage](../../packages/agent/runtime/src/state/storage.ts)。
+当前路径装配见 [Desktop Gateway](../../apps/desktop/src/main/gateway/desktop-gateway.ts)，Transcript 实现见 [Runtime storage](../../packages/agent/runtime/src/state/storage.ts)。
 Machine identity 的唯一实现见 [Core machine identity](../../packages/foundation/core/src/machine-identity.ts)；移动代码不会迁移或重写现有 JSON 文件。

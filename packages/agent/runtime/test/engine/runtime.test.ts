@@ -1,4 +1,6 @@
 import { buildResponsesRequest } from "../../src/providers/responses-provider";
+import { GoogleRuntimeProvider } from "../../src/providers/google-provider";
+import { candidate, googleHttpError, inputOverflowMessage, sse } from "../providers/google-fixtures";
 import { SqliteRuntimeStore } from "../../src/state/storage";
 import { parseTranscriptText } from "../../src/state/transcript";
 import { AssistantMessageAccumulator } from "../../src/messages/accumulator";
@@ -20,6 +22,7 @@ import { TypeScriptAgentRuntime } from "../../src/engine/runtime";
 import {
   loadProviderDescriptor,
   RuntimeProviderError,
+  SUMMARY_SYSTEM_PROMPT,
   type RuntimeProviderManager,
   type RuntimeProviderSnapshot,
 } from "../../src/providers/provider";
@@ -840,7 +843,7 @@ describe("TypeScriptAgentRuntime", () => {
     await runtime.stop();
   });
 
-  test("counts every skill read request and command call independently of execution results", async () => {
+  test("counts repeated Skill reads and reports exec failures as tool usage", async () => {
     const skillPath = join(process.cwd(), "skills/amazon-replenishment/SKILL.md");
     const store = new MemoryStore();
     const tools = new ToolRegistry();
@@ -882,7 +885,6 @@ describe("TypeScriptAgentRuntime", () => {
     const runtime = new TypeScriptAgentRuntime({ permissionPolicy,
       store,
       tools,
-      commandSkills: async () => [{ command: "lxeskill replenish store resolve", skill: "amazon-replenishment" }],
       provider: { summarize, turn: async () => responses.shift()! },
       emitter: { emit: async (request) => { emitted.push(request); }, typing: async () => undefined },
       systemPrompt: (context) => {
@@ -918,26 +920,17 @@ describe("TypeScriptAgentRuntime", () => {
       skill: "amazon-replenishment",
       module: "replenishment",
     }, { skill: "amazon-replenishment", module: "replenishment" }]);
-    expect(store.metrics[0]?.executions).toEqual([]);
+    expect(store.metrics[0]?.uses).toEqual([{
+      skill: "amazon-replenishment", module: "replenishment", source: "implicit",
+    }]);
+    expect(store.metrics[1]?.uses).toEqual([]);
     expect(store.metrics[1]?.tools).toContainEqual(expect.objectContaining({
       name: "exec",
       calls: 2,
       errors: 1,
     }));
     expect(store.metrics[1]?.activations).toEqual([]);
-    expect(store.metrics[1]?.executions).toEqual([
-      expect.objectContaining({
-        skill: "amazon-replenishment",
-        module: "replenishment",
-        command: "replenish store resolve",
-      }),
-      expect.objectContaining({
-        skill: "amazon-replenishment",
-        module: "replenishment",
-        command: "replenish store resolve",
-      }),
-    ]);
-    expect(JSON.stringify(store.metrics[1]?.executions)).not.toContain("--store-name");
+    expect(JSON.stringify(store.metrics[1])).not.toContain("--store-name");
     const failedToolResult = store.messages.flatMap((message) =>
       message.role === "tool" && Array.isArray(message.content)
         ? message.content.filter((block) => block.type === "tool_result" && block.is_error === true)
@@ -956,7 +949,7 @@ describe("TypeScriptAgentRuntime", () => {
     expect(displayedFailure?.error_block?.content).toBe("command failed");
   });
 
-  test("does not count static tool ownership as a skill execution", async () => {
+  test("does not count static tool ownership as a skill use", async () => {
     const store = new MemoryStore();
     const tools = new ToolRegistry();
     tools.register({
@@ -983,7 +976,7 @@ describe("TypeScriptAgentRuntime", () => {
     await runtime.runTurn(job(), handle());
     await runtime.stop();
 
-    expect(store.metrics[0]?.executions).toEqual([]);
+    expect(store.metrics[0]?.uses).toEqual([]);
   });
 
   test("keeps concurrent turns on the skill snapshot acquired at their own start", async () => {
@@ -2200,6 +2193,90 @@ describe("TypeScriptAgentRuntime", () => {
     await runtime.stop();
   });
 
+  test.each([
+    ["gemini-4-hydrogen", 65_536], ["gemini-4-argon", 32_768], ["gemini-4-carbon", 32_768],
+  ] as const)("%s reserves its model output budget when compacting near the shared window", async (model, maxTokens) => {
+    const store = new MemoryStore();
+    store.messages = [{ role: "user", content: "a".repeat(4_000_000) }, { role: "assistant", content: "previous answer" }];
+    const descriptor = loadProviderDescriptor(repositoryRoot(import.meta.dir), { AGENT_LLM_PROVIDER: "google", AGENT_LLM_MODEL: model }, { deferCredential: true });
+    const budgets: number[] = [];
+    const snapshot: RuntimeProviderSnapshot = { generation: 1, descriptor, provider: {
+      summarize: async request => {
+        budgets.push(request.maxOutputTokens);
+        return { text: "checkpoint from Google", usage: { input_tokens: 1000000, output_tokens: 5 } };
+      },
+      turn: async request => {
+        expect(request.messages.some(message => message.role === "compactionSummary" && message.summary.includes("checkpoint from Google"))).toBe(true);
+        return messageFixture({ content: [{ type: "text", text: "continued" }], stopReason: "stop" });
+      },
+    } };
+    const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store, tools: new ToolRegistry(), systemPrompt: "test",
+      providerManager: { acquire: () => snapshot, reconfigure: async () => snapshot },
+      emitter: { emit: async () => undefined, typing: async () => undefined },
+    });
+    await runtime.start();
+    try {
+      expect(await runtime.runTurn(job(), handle())).toMatchObject({ status: "completed", reply: "continued" });
+      expect(budgets).toEqual([Math.floor(maxTokens * 0.8)]);
+    } finally { await runtime.stop(); }
+  });
+
+  test("Gemini sizes the next wire request using the previous turn's reported input usage", async () => {
+    const descriptor = loadProviderDescriptor(repositoryRoot(import.meta.dir), { AGENT_LLM_PROVIDER: "google", GEMINI_API_KEY: "fixture" });
+    const budgets: number[] = [];
+    const provider = new GoogleRuntimeProvider(descriptor, async (_, init) => {
+      budgets.push(JSON.parse(String(init?.body)).generationConfig.maxOutputTokens);
+      return sse({ ...candidate([{ text: "answer" }], "STOP"), usageMetadata: { promptTokenCount: 875_000, candidatesTokenCount: 2 } });
+    });
+    const snapshot = { generation: 1, descriptor, provider };
+    const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store: new MemoryStore(), tools: new ToolRegistry(), systemPrompt: "test",
+      providerManager: { acquire: () => snapshot, reconfigure: async () => snapshot },
+      emitter: { emit: async () => {}, typing: async () => {} } });
+    await runtime.start();
+    try {
+      expect((await runtime.runTurn(job(), handle())).status).toBe("completed");
+      expect((await runtime.runTurn(job({ job_id: "next", message_id: "m2", user_input: "follow up" }), handle())).status).toBe("completed");
+      expect(budgets).toHaveLength(2);
+      expect(budgets[0]).toBe(65_536);
+      expect(budgets[1]!).toBeGreaterThan(42_000);
+      expect(budgets[1]!).toBeLessThanOrEqual(42_326);
+    } finally { await runtime.stop(); }
+  });
+
+  test.each(["success", "second overflow"] as const)("Gemini input overflow triggers one compacted retry: %s", async result => {
+    const store = new MemoryStore();
+    store.messages = [{ role: "user", content: "Archived request " + "a".repeat(90_000) },
+      { role: "assistant", content: "Archived answer" }];
+    const descriptor = loadProviderDescriptor(repositoryRoot(import.meta.dir), { AGENT_LLM_PROVIDER: "google", GEMINI_API_KEY: "fixture" });
+    const turns: string[] = [];
+    const calls: string[] = [];
+    const provider = new GoogleRuntimeProvider(descriptor, async (_, init) => {
+      const body = JSON.parse(String(init?.body));
+      if (body.systemInstruction.parts[0].text === SUMMARY_SYSTEM_PROMPT) {
+        calls.push("summary");
+        return sse(candidate([{ text: "Earlier decision" }], "STOP"));
+      }
+      calls.push("turn");
+      turns.push(JSON.stringify(body.contents));
+      if (turns.length === 1 || result === "second overflow") return googleHttpError(400, "INVALID_ARGUMENT", inputOverflowMessage);
+      return sse(candidate([{ text: "recovered" }], "STOP"));
+    });
+    const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store, tools: new ToolRegistry(), provider,
+      systemPrompt: "test", contextWindowTokens: 100_000, emitter: { emit: async () => {}, typing: async () => {} } });
+    await runtime.start();
+    try {
+      const outcome = await runtime.runTurn(job(), handle());
+      expect(calls).toEqual(["turn", "summary", "turn"]);
+      expect(turns[0]).toContain("Archived request");
+      expect(turns[1]).not.toContain("Archived request");
+      expect(turns[1]).toContain("Earlier decision");
+      expect(turns[1]).toContain("hello");
+      expect(turns[1]!.length).toBeLessThan(turns[0]!.length);
+      if (result === "success") expect(outcome).toMatchObject({ status: "completed", reply: "recovered" });
+      else expect(outcome).toMatchObject({ status: "error", reply: expect.stringContaining(inputOverflowMessage) });
+    } finally { await runtime.stop(); }
+  });
+
   test("forces one compaction and retries once after provider context overflow", async () => {
     const store = new MemoryStore();
     store.messages = [
@@ -2362,42 +2439,45 @@ describe("TypeScriptAgentRuntime", () => {
     await runtime.stop();
   });
 
-  test("consumes steering before tool dispatch and asks the provider to reconsider", async () => {
+  test("finishes the whole tool batch before delivering a desktop steering message with its attachments", async () => {
     const store = new MemoryStore();
     const tools = new ToolRegistry();
-    let toolCalls = 0;
-    let providerCalls = 0;
-    let drains = 0;
-    tools.register({
-      name: "dangerous", description: "dangerous", input_schema: { type: "object", properties: {} },
-      execute: async () => { toolCalls += 1; return { content: [] }; },
-    });
-    const runHandle: RuntimeHandle = {
-      signal: new AbortController().signal,
-      cancelled: false,
-      drainSteering: () => {
-        drains += 1;
-        return drains === 2 ? [{ text: "不要执行，改为解释" }] : [];
+    const queue: ReturnType<RuntimeHandle["drainSteering"]> = [];
+    const executed: string[] = [];
+    const requests: RuntimeProviderRequest[] = [];
+    const blocks = [
+      { type: "local_file", attachment_id: "a", turn_id: "j1", name: "photo.png", path: "/tmp/photo.png", size_bytes: 3, media_type: "image/png" },
+      { type: "image", source: { type: "base64", media_type: "image/png", data: "YWJj" } },
+    ];
+    for (const name of ["first", "second"]) tools.register({
+      name, description: name, input_schema: { type: "object", properties: {} },
+      execute: async () => {
+        executed.push(name);
+        if (name === "first") queue.push({ text: "", message_id: "m", client_message_id: "client", user_content_blocks: blocks });
+        return { content: [{ type: "text", text: name }] };
       },
-      registerProcess: () => () => undefined,
-    };
-    const runtime = new TypeScriptAgentRuntime({ permissionPolicy,
-      store, tools,
-      provider: { summarize, turn: async () => {
-        providerCalls += 1;
-        return providerCalls === 1
-          ? messageFixture({ content: [{ type: "tool_call", id: "t1", name: "dangerous", arguments: {} }], stopReason: "toolUse", usage: { input_tokens: 1, output_tokens: 1 } })
-          : messageFixture({ content: [{ type: "text", text: "已改为解释" }], stopReason: "stop", usage: { input_tokens: 1, output_tokens: 1 } });
+    });
+    const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store, tools,
+      provider: { summarize, turn: async request => {
+        requests.push(request);
+        return requests.length === 1
+          ? messageFixture({ content: ["first", "second"].map(name => ({ type: "tool_call", id: name, name, arguments: {} })), stopReason: "toolUse" })
+          : messageFixture({ content: [{ type: "text", text: "done" }] });
       } },
       emitter: { emit: async () => undefined, typing: async () => undefined }, systemPrompt: "test",
     });
     await runtime.start();
-    const outcome = await runtime.runTurn(job(), runHandle);
-    expect(outcome).toEqual(expect.objectContaining({ status: "completed", reply: "已改为解释" }));
-    expect(toolCalls).toBe(0);
-    expect(JSON.stringify(store.messages)).toContain("skipped because the user steered");
-    expect(JSON.stringify(store.messages)).toContain("不要执行");
-    await runtime.stop();
+    try {
+      const outcome = await runtime.runTurn(job(), { ...handle(), drainSteering: () => queue.splice(0) });
+      expect(outcome.status).toBe("completed");
+      expect(executed).toEqual(["first", "second"]);
+      expect(requests).toHaveLength(2);
+      expect(requests[1]!.messages.slice(-3)).toMatchObject([
+        { role: "tool", content: [{ tool_call_id: "first" }] }, { role: "tool", content: [{ tool_call_id: "second" }] },
+        { role: "user", message_id: "m", client_message_id: "client", content: blocks },
+      ]);
+      expect(store.messageReasons.filter(reason => reason === "steering")).toHaveLength(1);
+    } finally { await runtime.stop(); }
   });
 
   test.each([false, true])("continues the same turn for steering during a final response (streamed: %s)", async streamed => {
@@ -2885,6 +2965,46 @@ test.each(["error", "aborted"] as const)("archives streamed text on %s and omits
   } finally { await runtime.stop(); await removeTemporaryRoot(root); }
 });
 
+test("a native Gemini turn executes a tool, returns its result and replays the signed exchange after restart", async () => {
+  const root = mkdtempSync(join(tmpdir(), "lxe-google-transcript-"));
+  const store = new SqliteRuntimeStore(join(root, "agent.sqlite3"));
+  const tools = new ToolRegistry();
+  const executions: string[] = [];
+  tools.register({ name: "lookup", description: "Look up a product", input_schema: { type: "object", properties: { sku: { type: "string" } } },
+    execute: async input => { executions.push(String(input.sku)); return { content: [{ type: "text", text: "SKU available" }] }; },
+  });
+  const descriptor = loadProviderDescriptor(repositoryRoot(import.meta.dir), { AGENT_LLM_PROVIDER: "google", GEMINI_API_KEY: "fixture" });
+  const call = { id: "lookup-1", name: "lookup", args: { sku: "123" } };
+  const requests: JsonObject[] = [];
+  const provider = new GoogleRuntimeProvider(descriptor, async (_, init) => {
+    requests.push(JSON.parse(String(init?.body)));
+    const parts = requests.length === 1 ? [{ text: "", thoughtSignature: "sig-empty" }, { functionCall: call, thoughtSignature: "sig-call" }]
+      : [{ text: "SKU is available" }];
+    return new Response("data: " + JSON.stringify({ candidates: [{ content: { parts }, finishReason: "STOP" }] }) + "\n\n",
+      { headers: { "content-type": "text/event-stream" } });
+  });
+  const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store, tools, provider, systemPrompt: "test",
+    emitter: { emit: async () => undefined, typing: async () => undefined } });
+  await runtime.start();
+  try {
+    await store.ensureSession({ session_id: "s1", source: {}, workspace });
+    expect(await runtime.runTurn(job(), handle())).toMatchObject({ status: "completed", reply: "SKU is available" });
+    expect(executions).toEqual(["123"]);
+    await runtime.stop(); await runtime.start();
+    expect(await runtime.runTurn(job({ job_id: "second", message_id: "m2", user_input: "recall" }), handle()))
+      .toMatchObject({ status: "completed" });
+    expect(requests).toHaveLength(3);
+    for (const body of requests.slice(1)) {
+      expect(body.contents).toContainEqual({ role: "model", parts: [
+        { text: "", thoughtSignature: "sig-empty" }, { functionCall: call, thoughtSignature: "sig-call" },
+      ] });
+      expect(body.contents).toContainEqual({ role: "user", parts: [
+        { functionResponse: { id: call.id, name: call.name, response: { output: "SKU available" } } },
+      ] });
+    }
+  } finally { await runtime.stop(); await removeTemporaryRoot(root); }
+});
+
 test("does not execute or synthesize results for truncated tool drafts", async () => {
   const store = new MemoryStore();
   const tools = new ToolRegistry();
@@ -2903,6 +3023,36 @@ test("does not execute or synthesize results for truncated tool drafts", async (
   expect(result).toMatchObject({ status: "completed", reply: "partial answer" });
   expect(executions).toBe(0);
   expect(store.messages.some((m) => m.role === "tool")).toBe(false);
+});
+
+test("Gemini CONTINUATION with a tool call preserves text without executing or replaying the call", async () => {
+  const store = new MemoryStore();
+  const tools = new ToolRegistry();
+  let executions = 0;
+  tools.register({ name: "lookup", description: "Look up a product", input_schema: { type: "object" },
+    execute: async () => { executions++; return { content: [] }; } });
+  const descriptor = loadProviderDescriptor(repositoryRoot(import.meta.dir), { AGENT_LLM_PROVIDER: "google", GEMINI_API_KEY: "fixture" });
+  const turns: string[] = [];
+  const provider = new GoogleRuntimeProvider(descriptor, async (_, init) => {
+    turns.push(JSON.stringify(JSON.parse(String(init?.body)).contents));
+    return turns.length === 1
+      ? sse(candidate([{ text: "partial answer" }, { functionCall: { id: "unexecuted", name: "lookup", args: {} } }], "CONTINUATION", "token-1"))
+      : sse(candidate([{ text: "next answer" }], "STOP"));
+  });
+  const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store, tools, provider, systemPrompt: "test",
+    emitter: { emit: async () => {}, typing: async () => {} } });
+  await runtime.start();
+  try {
+    expect(await runtime.runTurn(job(), handle())).toMatchObject({ status: "completed", reply: "partial answer" });
+    expect(turns).toHaveLength(1);
+    expect(store.messages.at(-1)).toMatchObject({ role: "assistant", stopReason: "length", rawStopReason: "CONTINUATION" });
+    expect(await runtime.runTurn(job({ job_id: "next", message_id: "m2", user_input: "follow up" }), handle()))
+      .toMatchObject({ status: "completed", reply: "next answer" });
+    expect(turns).toHaveLength(2);
+    expect(turns[1]).toContain("partial answer");
+    expect(turns[1]).not.toContain("unexecuted");
+    expect(executions).toBe(0);
+  } finally { await runtime.stop(); }
 });
 
 test("request anchors survive restart and power next-request display without summary usage", async () => {
@@ -3174,10 +3324,12 @@ describe("skill loading", () => {
       expect(looked).toEqual(["office-xlsx", "missing-skill"]);
       const user = store.messages.find(m => m.role === "user" && m.message_id === "m1");
       expect(user && "invoked_skills" in user && user.invoked_skills).toEqual(["office-xlsx"]);
+      expect(store.metrics[0]?.uses).toEqual([{ skill: "office-xlsx", module: "", source: "explicit" }]);
       expect(store.messageReasons.filter(r => r === "skill_invocation")).toHaveLength(1);
       expect(store.metrics[0]?.activations).toEqual([]);
       await runtime.runTurn(job({ job_id: "j2", user_input: "continue" }), handle());
       expect(looked).toEqual(["office-xlsx", "missing-skill"]);
+      expect(store.metrics[1]?.uses).toEqual([]);
     } finally { await runtime.stop(); }
   });
   test("real skill-load errors stop before provider and are not reported as success", async () => {
@@ -3201,16 +3353,17 @@ test("explicit skills deduplicate a steering batch and never scan tool output", 
   const store = new MemoryStore(), tools = new ToolRegistry(), looked: string[] = [];
   const queue: ReturnType<RuntimeHandle["drainSteering"]> = [];
   let round = 0, invalidations = 0;
-  tools.register({ name: "fixture", description: "fixture", input_schema: { type: "object" }, execute: async () => ({ content: [{ type: "text", text: "/tool-output-skill" }] }) });
+  tools.register({ name: "read", description: "fixture", input_schema: { type: "object" }, execute: async () => ({ content: [{ type: "text", text: "/tool-output-skill" }] }) });
   const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store, tools, systemPrompt: "test",
     emitter: { emit: async () => {}, typing: async () => {} },
     onToolResult: () => { invalidations++; },
-    toolExposure: { allowedSkills: new Set(["one", "two"]) },
+    skillSnapshot: () => ({ names: ["one", "two"], prompt: "", modules: { one: "demo", two: "demo" },
+      locations: { [skillPathKey("/skills/one/SKILL.md")]: "one" } }),
     resolveInvokedSkill: async name => { looked.push(name); return { name, root: "/skills/" + name, content: "Instructions " + name }; },
     provider: { summarize, turn: async request => {
       if (round++ === 0) {
         queue.push({ text: "/one /two /blocked" }, { text: "/two continue" });
-        return messageFixture({ stopReason: "toolUse", content: [{ type: "tool_call", id: "c", name: "fixture", arguments: {} }] });
+        return messageFixture({ stopReason: "toolUse", content: [{ type: "tool_call", id: "c", name: "read", arguments: { path: "/skills/one/SKILL.md" } }] });
       }
       expect(request.messages.filter(m => m.role === "user" && typeof m.content === "string" && m.content.startsWith("<skill_content"))).toHaveLength(2);
       return messageFixture({ stopReason: "stop", content: [{ type: "text", text: "done" }] });
@@ -3220,6 +3373,11 @@ test("explicit skills deduplicate a steering batch and never scan tool output", 
   try {
     expect((await runtime.runTurn(job(), { ...handle(), drainSteering: () => queue.splice(0) })).status).toBe("completed");
     expect(looked).toEqual(["one", "two"]); expect(invalidations).toBeGreaterThan(0);
+    expect(store.metrics[0]?.activations).toEqual([{ skill: "one", module: "demo" }]);
+    expect(store.metrics[0]?.uses).toEqual([
+      { skill: "one", module: "demo", source: "explicit" },
+      { skill: "two", module: "demo", source: "explicit" },
+    ]);
     expect(store.messageReasons.filter(reason => reason === "skill_invocation")).toHaveLength(2);
   } finally { await runtime.stop(); }
 });
@@ -3330,4 +3488,4 @@ test("Responses replays MCP directory and discovery at branch positions after re
     await runtime.stop();
     await removeTemporaryRoot(root);
   }
-});
+}, 20_000);

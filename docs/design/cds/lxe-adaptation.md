@@ -18,11 +18,13 @@
 
 右侧工具侧栏通过 `tool-sidebar-theme` 接入共享 CDS 色板：侧栏底色、标签栏、开始页入口、文件树、阅读与浏览器工具栏统一表面、文字、alpha 边框、悬停、禁用与蓝色键盘焦点；文件打开菜单和错误通知在 portal 上显式接入主题。终端的底色、普通文字、光标与选区随主题更新，复用已有终端实例和输出缓冲，保留 ANSI 语义色。网页、PDF 和表格原始内容保留自身颜色。宽度、布局、字号、间距、圆角和操作流程沿用原实现；这些是 LXE 的配色适配，不是已取得 Claude 工具侧栏的完整规范。
 
-文件预览的源码与 Markdown 代码块和对话共用 `styles.css` 中的亮暗语法色板，包括注释样式、TypeScript 与 JSON 的专用 token 规则，不再借用界面的强调色、警告色等用途变量。预览的行号、字号、换行规则、背景和工具栏布局保持原样；纯文本仍不猜测语言。
+文件预览的源码与 Markdown 代码块和对话共用 [`styles/code-highlight.css`](../../../apps/dashboard/src/styles/code-highlight.css) 中的亮暗语法色板，包括注释样式、TypeScript 与 JSON 的专用 token 规则，不再借用界面的强调色、警告色等用途变量。预览的行号、字号、换行规则、背景和工具栏布局保持原样；纯文本仍不猜测语言。
 
 文件打开菜单另做了比例调整：portal 显式使用 0.8125rem（默认 13px）菜单字号，常规行高约 30px；“默认”在右侧用较小、较弱的文字显示，文件管理器入口用独立细线分组。菜单随内容定宽，最大 300px，长应用名可换行；保留原有打开、键盘导航和焦点行为。它是 LXE 的局部排版选择，其余工具侧栏布局不变。
 
 ## 实现入口
+
+工作台、能力页和 ERP 设置共用下划线页签。当前页签用主文字色和 2px 下划线标记，键盘焦点用蓝色轮廓标记，窄窗口允许横向滚动。见[公共页签样式](../../../apps/dashboard/src/shared/workspace-subnav.css)。
 
 顶部标题栏与最左侧主导航共用应用外框配色：浅色 `#f7f7f6`，暗色 `#1a1a19`，与会话列表保留轻微层次差。图标使用 CDS 主／次文字，悬停为 5% alpha，选中为浅色主文字 6%／暗色白色 10%，键盘焦点使用蓝色。Windows 原生标题栏同步同一底色与图标色。具体数值是 LXE 适配，不代表 Claude 标题栏的完整规范。
 
@@ -31,12 +33,13 @@
 | 职责 | 当前源码 |
 | --- | --- |
 | 共享色彩与亮暗主题 | [cds-theme.css](../../../apps/dashboard/src/shared/cds-theme.css) |
-| 标题栏与主导航外框 | [app-chrome.css](../../../apps/dashboard/src/shared/app-chrome.css)、[navigation-rail.css](../../../apps/dashboard/src/shared/navigation-rail.css)、[window-options.ts](../../../apps/desktop/src/main/window-options.ts) |
+| 标题栏与主导航外框 | [app-chrome.css](../../../apps/dashboard/src/shared/app-chrome.css)、[navigation-rail.css](../../../apps/dashboard/src/shared/navigation-rail.css)、[window-options.ts](../../../apps/desktop/src/main/app-shell/window-options.ts) |
 | 设置页 | [settings-theme.css](../../../apps/dashboard/src/desktop/settings-theme.css) |
 | 能力页与详情 | [theme.css](../../../apps/dashboard/src/features/capabilities/theme.css) |
 | 定时任务列表、详情与编辑器 | [AutomationsPage.tsx](../../../apps/dashboard/src/features/automations/AutomationsPage.tsx)、[theme.css](../../../apps/dashboard/src/features/automations/theme.css) |
 | 会话输入、文件、消息与空状态 | [conversation-theme.css](../../../apps/dashboard/src/features/sessions/conversation-theme.css) |
 | 会话侧栏 | [sidebar-theme.css](../../../apps/dashboard/src/features/sessions/sidebar-theme.css) |
+| 浏览器工具栏 | [browser-toolbar.tsx](../../../apps/dashboard/src/shared/ui/browser-toolbar.tsx)、[browser-toolbar.css](../../../apps/dashboard/src/shared/ui/browser-toolbar.css)。对话侧栏与团队技能页共用工具栏。导航按钮组和地址栏以无描边的圆角底色区分，键盘聚焦时显示蓝色焦点环。工具栏使用导航表面色，深色模式比窗口外框略深，浅色模式比外框略浅。团队技能页的目录 Logo 位于最右侧。 |
 | 右侧工具侧栏与文件打开菜单 | [sidebar.css](../../../apps/dashboard/src/features/file-preview/sidebar.css)、[Sidebar.tsx](../../../apps/dashboard/src/features/file-preview/Sidebar.tsx)、[ToolPanels.tsx](../../../apps/dashboard/src/features/file-preview/ToolPanels.tsx)、[OpenFileButton.tsx](../../../apps/dashboard/src/features/file-preview/OpenFileButton.tsx) |
 | 权限审批 | [permissions.tsx](../../../apps/dashboard/src/features/sessions/permissions.tsx)、[permissions.css](../../../apps/dashboard/src/features/sessions/permissions.css) |
 | 首页 | [home/theme.css](../../../apps/dashboard/src/features/home/theme.css) |
@@ -66,7 +69,7 @@
 | 暗色导航／内容 | `surface-1 = #151515`；`surface-2 = #1a1a19` | 使用这两个值 |
 | 暗色弹出层 | `surface-3 = #20201f` | `#232322` |
 | 主文字 | `text-primary → neutral-900`，按主题翻转 | 亮 `#0b0b0b`；暗 `#f5f4ed` |
-| 次要文字 | `text-secondary → neutral-600` | 亮 `#52514e`；暗 `#bfbdb5` |
+| 次要文字 | `text-secondary → neutral-600` | 亮 `#52514e`；暗 `#a6a6a6` |
 | 弱化文字 | `text-muted → neutral-400` | 亮 `#898781`；暗 `#9c9a92` |
 | 暗色 ghost 悬停 | 白 7.5% | 白 5% |
 | ghost 选中 | 亮 `alpha-2`；暗白 15% | 亮深色 10%；暗白 15% |

@@ -9,6 +9,7 @@ from typing import Any
 from lxeskill.business import ArtifactPathError, execute_module_json, load_catalog
 from lxeskill.browser import BrowserCliError, execute_browser_command
 from lxeskill.help import help_target, render_help
+from lxeskill.usage import with_command_usage
 from shared.infra.net import bootstrap_network_policy
 from shared.input_assets import InputAssetError, current_asset, promote_asset
 from shared.datasets import load_datasets
@@ -292,7 +293,7 @@ def _require_uploaded_file_inputs(entry: dict[str, Any], arguments: dict[str, An
     # when the slot has never been filled — ask for the upload just the same.
     for name in sorted(required | set(slots)):
         property_schema = dict(properties.get(name) or {})
-        if _field_is_conditionally_optional(property_schema, arguments):
+        if property_schema.get("x-lxe-defer-file-requirement") or _field_is_conditionally_optional(property_schema, arguments):
             continue
         upload = dict(property_schema.get("x-lxe-file-input") or {})
         if not upload:
@@ -422,6 +423,9 @@ def _run_entry(entry: dict[str, Any], argv: list[str]) -> int:
         )
         raw = str(content[0].get("text") or "{}") if content else "{}"
         data = json.loads(raw)
+        if isinstance(data, dict):
+            for unused in data.pop("unused_assets", []):
+                asset_sources.pop(unused, None)
         if asset_sources and isinstance(data, dict):
             data = {**data, "asset_sources": asset_sources}
         if not ok:
@@ -554,7 +558,7 @@ def _main(argv: list[str] | None = None) -> int:
         entry, remaining = _resolve_entry(arguments, catalog)
         activate_project_workspace()
         setup_logging()
-        return _run_entry(entry, remaining)
+        return with_command_usage(entry, lambda: _run_entry(entry, remaining))
     except LxeSkillError as exc:
         failure: dict[str, Any] = {
             "type": "result",

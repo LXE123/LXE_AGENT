@@ -1,22 +1,26 @@
-import { DesktopAmazonV2SettingsService } from "./main/amazon-v2-settings";
-import { sendEditingShortcut, titlebarMenuTemplate } from "./main/titlebar-menu";
-import { WINDOWS_TITLEBAR_COLOURS } from "./main/window-options";
+import { DesktopAmazonV2SettingsService } from "./main/lxeskill/amazon-v2-settings";
+import { sendEditingShortcut, titlebarMenuTemplate } from "./main/app-shell/titlebar-menu";
+import { conversationLinkMenuTemplate, type ConversationMenuCommand } from "./main/conversations/conversation-link-menu";
+import { WINDOWS_TITLEBAR_COLOURS } from "./main/app-shell/window-options";
 import type { DesktopTitlebarAction } from "@lxe/desktop-protocol";
-import { registerTeamSkillsGuest } from "./main/team-skills-view";
+import { registerTeamSkillsGuest } from "./main/app-shell/team-skills-view";
 import { ManualToolsService } from "./main/manual-tools/service";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DeepSeekBalanceService } from "./main/deepseek-balance";
-import { UpdateJournal } from "./main/update-journal";
+import { UpdateJournal } from "./main/updates/update-journal";
 import { readFileSync } from "node:fs";
-import { prepareUpdate } from "./main/update-preparation";
-import { DesktopUpdateService } from "./main/update-service";
-import { ElectronUpdateInstaller } from "./main/update-electron";
-import { DesktopUpdateApi, UpdateConnectionMonitor, updateConnectionReady } from "./main/update-api";
+import { prepareUpdate } from "./main/updates/update-preparation";
+import { DesktopUpdateService } from "./main/updates/update-service";
+import { ElectronUpdateInstaller } from "./main/updates/update-electron";
+import { cleanUpdateCache } from "./main/updates/update-cache";
+import { getAppCacheDir } from "electron-updater/out/AppAdapter";
+import { DesktopUpdateApi, UpdateConnectionMonitor, updateConnectionReady } from "./main/updates/update-api";
 import { join } from "node:path";
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   Menu,
   nativeTheme,
@@ -26,6 +30,7 @@ import {
   session,
   shell,
   Tray,
+  type MenuItemConstructorOptions,
 } from "electron";
 import { createLogger } from "@lxe/core";
 import type {
@@ -52,30 +57,30 @@ import {
   loadEnvironmentFiles,
 } from "@lxe/gateway/desktop";
 import { IPC_CHANNELS } from "./ipc-channels";
-import { registerDashboardProtocol } from "./main/app-protocol";
+import { registerDashboardProtocol } from "./main/app-shell/app-protocol";
 import { DASHBOARD_CSP, HTML_PREVIEW_SCHEME, registerHtmlPreviewProtocol } from "./main/file-preview/html-protocol";
 import { trackFilePreviewLifecycle } from "./main/file-preview/lifecycle";
-import { createTrayIcon } from "./main/brand";
-import { resolveDesktopBrandAssets } from "./main/brand-assets";
-import { DesktopConversationAttachmentService } from "./main/conversation-attachments";
-import { prepareClipboardScreenshot } from "./main/inbound-image";
-import { DesktopCloudEnrollmentManager } from "./main/cloud-enrollment";
-import { resolveCloudDestinationUrl } from "./main/cloud-destinations";
+import { createTrayIcon } from "./main/app-shell/brand";
+import { resolveDesktopBrandAssets } from "./main/app-shell/brand-assets";
+import { DesktopConversationAttachmentService } from "./main/conversations/conversation-attachments";
+import { prepareClipboardScreenshot } from "./main/conversations/inbound-image";
+import { DesktopCloudEnrollmentManager } from "./main/cloud/rules/cloud-enrollment";
+import { resolveCloudDestinationUrl } from "./main/cloud/cloud-destinations";
 import { DesktopConfigStore } from "./main/config-store";
-import { attachmentThumbnail } from "./main/attachment-thumbnail";
-import { DesktopCloudContextClient } from "./main/cloud-context";
-import { DesktopCloudService } from "./main/desktop-cloud";
+import { attachmentThumbnail } from "./main/conversations/attachment-thumbnail";
+import { DesktopCloudContextClient } from "./main/cloud/cloud-context";
+import { DesktopCloudService } from "./main/cloud/desktop-cloud";
 import {
   ALL_DASHBOARD_DATA_DOMAINS,
   DashboardInvalidationBatcher,
   dashboardDomainsForMutation,
-} from "./main/dashboard-invalidation";
-import { DesktopGateway } from "./main/desktop-gateway";
-import { AuthBrowserHost } from "./main/auth-browser-host";
-import { ElectronAuthBrowserSession } from "./main/auth-browser-session";
-import { editableContextMenuTemplate } from "./main/edit-context-menu";
+} from "./main/gateway/dashboard-invalidation";
+import { DesktopGateway } from "./main/gateway/desktop-gateway";
+import { AuthBrowserHost } from "./main/auth-browser/auth-browser-host";
+import { ElectronAuthBrowserSession } from "./main/auth-browser/auth-browser-session";
+import { editContextMenuTemplate } from "./main/app-shell/edit-context-menu";
 import { DesktopLoggingManager } from "./main/logging";
-import { MacOSWireGuardProvisioner } from "./main/macos-wireguard-provisioner";
+import { MacOSWireGuardProvisioner } from "./main/cloud/macos-wireguard-provisioner";
 import { registerDesktopIpc, type DesktopIpcApplication } from "./main/ipc";
 import {
   isAllowedDesktopNavigation,
@@ -83,23 +88,24 @@ import {
   resolveDesktopLaunchMode,
   usesPackagedRuntime,
   usesProductionRenderer,
-} from "./main/launch-mode";
-import { bootstrapDesktopState, migrateLegacyArtifacts } from "./main/migration";
+} from "./main/app-shell/launch-mode";
+import { migrateLegacyArtifacts } from "./main/data/migration";
 import { resolveDesktopPaths } from "./main/paths";
-import { configureElectronRuntimeState, prepareDesktopRuntimeState } from "./main/runtime-state";
-import { reportDesktopStartupFailure } from "./main/startup-failure";
-import { DesktopInputAssetsService } from "./main/input-assets";
-import { DesktopSyntheticPerformerService } from "./main/synthetic-performer";
+import { configureElectronRuntimeState, prepareDesktopRuntimeState } from "./main/data/runtime-state";
+import { reportDesktopStartupFailure } from "./main/app-shell/startup-failure";
+import { DesktopInputAssetsService } from "./main/lxeskill/input-assets";
+import { DesktopSyntheticPerformerService } from "./main/lxeskill/synthetic-performer";
+import { desktopLxeSkillClient } from "./main/lxeskill/lxeskill-client";
 import {
   DESKTOP_TITLEBAR_COLOURS,
   DESKTOP_TITLEBAR_HEIGHT,
   desktopWindowAppearance,
-} from "./main/window-options";
-import { WindowsWireGuardProvisioner } from "./main/wireguard-provisioner";
-import { acquireDataRootLock, dataRootInitialized } from "./main/data-migration";
-import { bootstrapUserData } from "./main/data-bootstrap";
+} from "./main/app-shell/window-options";
+import { WindowsWireGuardProvisioner } from "./main/cloud/wireguard-provisioner";
+import { acquireDataRootLock, dataRootInitialized } from "./main/data/data-migration";
+import { bootstrapUserData } from "./main/data/data-bootstrap";
 import { normalizeDesktopPlatform } from "./platform";
-import { MIGRATION_CREDENTIAL_ARGUMENT, runMigrationCredentialProbe, validateCredentialCopy } from "./main/data-credentials";
+import { MIGRATION_CREDENTIAL_ARGUMENT, runMigrationCredentialProbe, validateCredentialCopy } from "./main/data/data-credentials";
 
 const credentialProbe = process.argv.find(value => value.startsWith(MIGRATION_CREDENTIAL_ARGUMENT));
 if (credentialProbe !== undefined) {
@@ -254,7 +260,6 @@ async function bootstrap(): Promise<void> {
     resourcesPath: process.resourcesPath,
     sourceRoot: paths.sourceRoot,
   });
-  bootstrapDesktopState(paths.mcpDefaultPath, paths.dataRoot);
   await migrateLegacyArtifacts(paths.dataRoot);
   const sourceEnvironment = packagedRuntime
     ? {}
@@ -332,7 +337,7 @@ async function bootstrap(): Promise<void> {
   const conversationAttachments = new DesktopConversationAttachmentService({
     directory: join(paths.dataRoot, "attachments", "screenshots"),
     prepare: prepareClipboardScreenshot,
-  });
+  }, join(paths.dataRoot, "attachments", "pasted-text"));
   activeConversationAttachments = conversationAttachments;
   const authBrowserHost = new AuthBrowserHost(async headless => new ElectronAuthBrowserSession(headless));
   await authBrowserHost.start();
@@ -418,28 +423,19 @@ async function bootstrap(): Promise<void> {
     onStateChanged: broadcastCloudState,
   });
   activeCloud = cloud;
+  const lxeskill = desktopLxeSkillClient(paths);
   const syntheticPerformer = new DesktopSyntheticPerformerService({
     platform: process.platform,
-    executablePath: paths.lxeskillExecutablePath,
+    lxeskill,
     exifToolPath: paths.exifToolPath,
-    dataRoot: paths.dataRoot,
-    managedPath: paths.managedPath,
     onTaskChanged: broadcastSyntheticPerformerTask,
     onStderr: (line) => {
       if (line.trim()) process.stderr.write(`[lxeskill-media] ${line}\n`);
     },
   });
   activeSyntheticPerformer = syntheticPerformer;
-  const inputAssets = new DesktopInputAssetsService({
-    platform: process.platform,
-    executablePath: paths.lxeskillExecutablePath,
-    dataRoot: paths.dataRoot,
-    managedPath: paths.managedPath,
-  });
-  const amazonV2Settings = new DesktopAmazonV2SettingsService({
-    platform: process.platform, executablePath: paths.lxeskillExecutablePath,
-    dataRoot: paths.dataRoot, managedPath: paths.managedPath,
-  });
+  const inputAssets = new DesktopInputAssetsService(lxeskill);
+  const amazonV2Settings = new DesktopAmazonV2SettingsService(lxeskill);
   const checkCloudAfterResume = (): void => { void cloud.check(); activeUpdates?.wake(); };
   powerMonitor.on("resume", checkCloudAfterResume);
   removeCloudResumeListener = () => powerMonitor.removeListener("resume", checkCloudAfterResume);
@@ -447,6 +443,10 @@ async function bootstrap(): Promise<void> {
   const updateJournal = new UpdateJournal(join(paths.dataRoot, "updates", "last-attempt.json"));
   const installedBuild = updateSupported ? JSON.parse(readFileSync(join(app.getAppPath(), "package.json"), "utf8")).lxeBuildId as string | undefined : undefined;
   const lastAttempt = updateJournal.previous(app.getVersion(), installedBuild);
+  const updateCacheCleanup = updateSupported ? cleanUpdateCache(getAppCacheDir(), app.getVersion()).then(({removed, failed}) => {
+    if (removed.length) logger.info("desktop_update_cache_removed", {removed});
+    if (failed.length) logger.error("desktop_update_cache_cleanup_failed", {failed});
+  }) : Promise.resolve();
   let gatewayStopStarted = false;
   const updates = new DesktopUpdateService({
     ...(lastAttempt ? {lastAttempt} : {}),
@@ -455,7 +455,7 @@ async function bootstrap(): Promise<void> {
     supported: updateSupported,
     configured: () => updateConnectionReady(cloud.state()),
     api: new DesktopUpdateApi(() => cloud.state(), app.getVersion(), installedBuild),
-    installer: updateSupported ? new ElectronUpdateInstaller(error => activeUpdates?.recordFailure(error), message => logger.info("desktop_update_download", {message})) : {
+    installer: updateSupported ? new ElectronUpdateInstaller(error => activeUpdates?.recordFailure(error), message => logger.info("desktop_update_download", {message}), updateCacheCleanup) : {
       download: async () => { throw new Error("Updates unsupported"); },
       verify: async () => {}, install: () => {},
     },
@@ -500,7 +500,35 @@ async function bootstrap(): Promise<void> {
   activeUpdates = updates;
   updates.start();
   let captionMenuOpen = false;
+  let linkMenuGeneration = 0;
   const ipcApplication: DesktopIpcApplication = {
+    showConversationLinkMenu: async request => {
+      const owner = window;
+      if (!owner || owner.isDestroyed()) return null;
+      const frame = owner.webContents.mainFrame;
+      const generation = ++linkMenuGeneration;
+      const current = () => generation === linkMenuGeneration && window === owner && !owner.isDestroyed() && owner.webContents.mainFrame === frame;
+      // The first menu and any follow-up menu share one anchor and one generation.
+      const popup = async (build: (select: (command: ConversationMenuCommand) => void) => MenuItemConstructorOptions[] | Promise<MenuItemConstructorOptions[]>) => {
+        let choose: (command: ConversationMenuCommand | null) => void;
+        const selection = new Promise<ConversationMenuCommand | null>(resolve => { choose = resolve; });
+        const template = await build(command => choose(command));
+        if (!current()) return null;
+        const menu = Menu.buildFromTemplate(template);
+        const zoom = owner.webContents.getZoomFactor();
+        const cancel = () => choose(null);
+        owner.once("closed", cancel);
+        try {
+          menu.popup({ window: owner, x: Math.round(request.x * zoom), y: Math.round(request.y * zoom),
+            callback: () => setImmediate(cancel) });
+          const command = await selection;
+          return command && current() ? await command() : null;
+        } finally { owner.removeListener("closed", cancel); }
+      };
+      return popup(select => conversationLinkMenuTemplate(request, gateway, {
+        copy: text => clipboard.writeText(text), openUrl: url => shell.openExternal(url), platform: process.platform, popup,
+      }, select));
+    },
     showTitlebarMenu: async request => {
       const owner = window;
       if (desktopPlatform !== "win32" || !owner || owner.isDestroyed()) throw new Error("Windows titlebar menus are unavailable");
@@ -546,6 +574,7 @@ async function bootstrap(): Promise<void> {
     dashboardCall: async <O extends DashboardRpcOperation>(
       call: DashboardRpcCall<O>,
     ): Promise<DashboardRpcResult<O>> => {
+      if (call.operation === "skills.team.install") throw new Error("请从团队技能库卡片安装");
       const result = await gateway.dashboardCall(call);
       invalidations.push(dashboardDomainsForMutation(call.operation));
       return result;
@@ -641,9 +670,11 @@ async function bootstrap(): Promise<void> {
     getAmazonV2Settings: () => amazonV2Settings.read(),
     saveAmazonV2Settings: input => amazonV2Settings.save(input),
     registerConversationFiles: (selectedPaths) => conversationAttachments.register(selectedPaths),
+    registerPastedConversationText: (text, name) => conversationAttachments.registerTextPaste(text, name),
     registerPastedConversationFiles: (input) => conversationAttachments.registerPaste(input),
     isTrustedFileSender: event => !!window && event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame,
     fileCall: call => gateway.fileCall(call),
+    clickedFileLink: (session, path) => gateway.clickedFileLink(session, path),
     fileRead: (handle, relativeImage) => gateway.fileRead(handle, relativeImage),
     fileReadText: (handle, range) => gateway.fileReadText(handle, range),
     previewDraftConversationFile: async (attachmentId, variant = "expanded") => {
@@ -700,10 +731,31 @@ async function bootstrap(): Promise<void> {
     },
   });
   if (desktopPlatform !== "darwin") window.setMenuBarVisibility(false);
-  registerTeamSkillsGuest(window.webContents);
-  trackFilePreviewLifecycle(window.webContents, () => gateway.releaseFilePreviews());
+  const catalogWindow = window;
+  registerTeamSkillsGuest(catalogWindow.webContents, manualTools?.browsers, {
+    preload: join(import.meta.dirname, "team-skills-preload.cjs"),
+    versions: ids => gateway.dashboardCall({ operation: "skills.team.versions", input: { ids } }),
+    install: (ticket, replaceLocalName) => gateway.dashboardCall({ operation: "skills.team.install", input: { ticket, ...(replaceLocalName && { replaceLocalName }) } }),
+    uninstallTarget: (id, version) => gateway.dashboardCall({ operation: "skills.team.uninstallTarget", input: { id, version } }),
+    useTarget: id => gateway.dashboardCall({ operation: "skills.team.useTarget", input: { id } }),
+    confirmUninstall: async (name, version) => (await dialog.showMessageBox(catalogWindow, {
+      type: "question", title: "从本机卸载", message: `从这台电脑卸载「${name}」v${version}？`,
+      detail: "LXE 会将本机技能文件夹和其中的修改一起移入回收目录。团队成员仍可使用技能库中的版本。",
+      buttons: ["取消", "从本机卸载"], defaultId: 0, cancelId: 0, noLink: true,
+    })).response === 1,
+    recycle: async ({ id, version }) => {
+      await gateway.dashboardCall({ operation: "skills.user.delete", input: { id, version } });
+      invalidations.push(["skills"]);
+    },
+    confirmOverwrite: async name => (await dialog.showMessageBox(catalogWindow, {
+      type: "question", title: "覆盖安装", message: `用户 Skill 目录中已有同名技能「${name}」。`,
+      detail: `是否用飞书技能库版本替换整个「${name}/」文件夹？`,
+      buttons: ["取消", "覆盖安装"], defaultId: 0, cancelId: 0, noLink: true,
+    })).response === 1,
+  });
+  trackFilePreviewLifecycle(window.webContents, () => { ++linkMenuGeneration; gateway.releaseFilePreviews(); });
   window.webContents.on("context-menu", (_event, params) => {
-    const template = editableContextMenuTemplate(params);
+    const template = editContextMenuTemplate(params);
     const ownerWindow = window;
     if (!ownerWindow || !template.length) return;
     Menu.buildFromTemplate(template).popup({ window: ownerWindow });
@@ -725,8 +777,6 @@ async function bootstrap(): Promise<void> {
     event.preventDefault();
     window?.hide();
   });
-  window.on("hide", () => manualTools?.browsers.hide());
-  window.webContents.on("did-start-navigation", (_event, _url, _inPlace, main) => { if (main) manualTools?.browsers.hide(); });
   window.on("closed", () => { window = undefined; });
   window.once("ready-to-show", () => window?.show());
   await window.loadURL(

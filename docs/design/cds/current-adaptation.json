@@ -29,7 +29,7 @@
       "id": "navigation",
       "title": "导航行",
       "scope": "会话侧边栏的 SessionsIndex。30px 会话行、10px 工作区间距与文字层级是 LXE 适配；标题用满行宽，尾部以 20px 渐隐代替省略号。悬停、键盘聚焦或菜单打开时，菜单覆盖在右侧，渐隐终点内收 36px，文字位置不变。分组及搜索列表使用靠右的 8px 滚动条轨道，与行背景间隔 2px；滑块仅在滚动或拖动轨道时显示，停止约 800ms 后隐藏，鼠标移入及单纯聚焦不触发，拖动中保持显示，轨道宽度不变。这些尺寸与交互是 LXE 适配，不是已确认的 CDS 原始规则。当前实现见下方生产源码。组件状态实测见 showcase/verification.json，不是所有导航组件的完整审计。",
-      "implementation": ["apps/dashboard/src/features/sessions/view.tsx", "apps/dashboard/src/features/sessions/sidebar-theme.css", "apps/dashboard/src/features/sessions/use-sidebar-scrollbar.ts", "apps/dashboard/src/styles.css"],
+      "implementation": ["apps/dashboard/src/features/sessions/view.tsx", "apps/dashboard/src/features/sessions/sidebar-theme.css", "apps/dashboard/src/features/sessions/use-sidebar-scrollbar.ts", "apps/dashboard/src/styles.css", "apps/dashboard/src/styles/sessions-index.css", "apps/dashboard/src/styles/workspace-sidebar.css", "apps/dashboard/src/styles/conversation-extras.css"],
       "reuse": "生产 SessionsIndex",
       "instructions": "点击切换当前会话；悬停选中与未选中的行；用 Tab / Enter 导航。更多菜单沿用生产组件，动作只修改当前样本数据。",
       "states": [
@@ -44,7 +44,7 @@
       "id": "tool",
       "title": "工具调用条",
       "scope": "UnifiedConversationRow 的 tool 分支，置于生产 conversation-feed 作用域；生产组件自身接入 conversation-chrome-theme（2026-11-03 更新）。",
-      "implementation": ["apps/dashboard/src/features/sessions/view.tsx", "apps/dashboard/src/features/sessions/conversation-theme.css", "apps/dashboard/src/shared/ui/code-block.tsx", "apps/dashboard/src/styles.css"],
+      "implementation": ["apps/dashboard/src/features/sessions/view.tsx", "apps/dashboard/src/features/sessions/conversation-theme.css", "apps/dashboard/src/shared/ui/code-block.tsx", "apps/dashboard/src/styles.css", "apps/dashboard/src/styles/conversation.css", "apps/dashboard/src/styles/code-highlight.css", "apps/dashboard/src/styles/conversation-workspace.css", "apps/dashboard/src/styles/conversation-extras.css"],
       "reuse": "生产 UnifiedConversationRow",
       "instructions": "五种执行状态均可悬停、用 Tab 聚焦和点击展开。示例命令只作为文本展示，不会执行。",
       "states": [

@@ -20,10 +20,16 @@ stdout 只写协议消息，日志写 stderr。桌面 Renderer ↔ Electron 的 
 
 业务协议 v28 移除了后台任务唤醒接口。`run_turn` 只接受带有消息 ID 的普通回合。
 
-agent-cli 在创建 runtime host 前验证业务版本；Gateway 核对响应后才标记 ready。
+agent-cli 在创建 runtime host 前验证业务版本；Gateway 核对响应并完成产品 MCP 配置同步后才标记 ready。
 版本不匹配立即失败，不自动重启同一不兼容程序。初始化期间复用同一个 Promise，
 完成后重复初始化返回当前健康信息；初始化前只允许 `initialize` 与 `shutdown`。
 两端随桌面应用一起更新，不接收原来的 `version/command/payload/ok` wire 封装。
+
+桌面在每次 Harness 启动（包括重启）后调用 `sync_mcp_server_presets`，参数为 `{ servers: [...] }`。
+每项使用 MCP 添加接口的 `name`、`transport` 和连接字段，可用 `connector_description` 提供模型可见的服务简介。`enabled` 指定新条目的默认开关。
+Harness 在配置文件锁内补齐条目、更新传入的连接字段和简介，保留已有开关和未传入的用户字段，返回 `{ added: string[], updated: string[] }`。
+多个条目一起校验和写入，配置损坏或名称冲突时返回实际错误且不写文件。桌面记录该错误（`mcp_preset_sync_failed`）后继续启动，不因此阻止 Harness 就绪。接口只同步配置，不建立连接。
+产品服务清单由 Electron 提供，用户配置的读写归 Harness；未传预置清单的独立 Harness 不执行这一步。
 
 ## 请求、响应与通知
 
@@ -37,6 +43,8 @@ agent-cli 在创建 runtime host 前验证业务版本；Gateway 核对响应后
 MCP 设置页通过 `dashboard_call` 的 `mcp.servers.list/add/update` 查看配置、添加服务和切换开关，不建立连接或发起登录。登录由 Harness 的 `agent-cli mcp login <name>` 发起，Harness 负责打开授权页、处理回调、保存凭据、续期与重连。设置页配置变更通过原有 Dashboard 操作刷新列表，独立登录不发送连接状态事件。
 
 方法名、参数和通知列表统一以 [`AgentCommandPayloads` 与 `AgentEvent`](../../../packages/foundation/desktop-protocol/src/index.ts) 为准。执行与控制使用 `run_turn`、`cancel_turn`、`steer_turn`，会话状态使用 `session_status`；Dashboard 查询使用 `dashboard_call` 携带 `{ operation, input }`。方法只接受对象参数，省略 params 按空对象校验。
+
+永久删除会话前，桌面通过 `session_attachment_paths` 取得该会话的历史附件路径。删除成功后，通过 `unused_attachment_paths` 分批核对待清理的粘贴文件。agent-cli 只返回所有会话历史都没有引用、且桌面上报的接收会话都已删除的路径。文件由 Electron 清理。
 
 桌面问题通过 `sessions.questions` 查询当前快照、`sessions.answer` 提交答案，均由专用 Dashboard operation 到达 Runtime，不进入普通消息队列。`session.changed` 的 `questions` 变化只通知客户端重新查询，详见 [结构化提问](../../harness/runtime/tools/ask-user-question.md)。
 

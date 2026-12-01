@@ -7,7 +7,7 @@ import { MarkdownFixture, type MarkdownSurface } from "./markdown-fixture";
 import { createDashboardContractFixture } from "./dashboard-contract-fixture";
 import { activityFixture } from "./activity-fixture";
 import { createHomeFixture } from "./home-fixture";
-import { createWorkbenchDetailsFixture, workbenchMediaTask } from "./workbench-details-fixture";
+import { createWorkbenchDetailsFixture, createFbaCapacityFixture, workbenchMediaTask } from "./workbench-details-fixture";
 import { useApprovalsQuery } from "../../src/api/queries";
 import type { DesktopConversationActivityPayload, PendingApproval, PendingUserQuestion, PermissionMode } from "@lxe/desktop-protocol";
 import { FilePreviewLayout } from "../../src/features/file-preview/Sidebar";
@@ -38,11 +38,14 @@ const homeMode = new URLSearchParams(location.search).has("home-fixture");
 const homeFixture = createHomeFixture(new URLSearchParams(location.search).get("home-state") ?? "ready");
 const workbenchDetailsMode = new URLSearchParams(location.search).has("workbench-fixture");
 const workbenchDetailsFixture = createWorkbenchDetailsFixture(calls);
+const fbaCapacityFixture = createFbaCapacityFixture(calls);
 const contractFixture = createDashboardContractFixture(calls);
 const updateRelease: DesktopUpdateRelease = {version:"0.2.0",build_id:"renderer-build",file_name:"fixture.exe",size:100,sha512:"fixture",notes:"Renderer update"};
 let updateState: DesktopUpdateState = {phase:"unsupported"};
 let releaseUpdateDownload: (()=>void) | undefined;
 const forkFixture = new URLSearchParams(location.search).has("forkFixture");
+const quoteHistoryFixture = new URLSearchParams(location.search).has("quoteHistory");
+const fileLinksFixture = new URLSearchParams(location.search).has("fileLinks");
 const workspaceMode = new URLSearchParams(location.search).has("workspaces");
 let referenceMode = false;
 let slowCandidates = false;
@@ -159,13 +162,20 @@ function workspaceRpc(call: { operation: string; input: Record<string, unknown> 
     }
     case "sessions.detail": {
       const session = workspaceSessions.find(row => row.session_id === input.session_id);
-      if (forkFixture && session) {
+      if ((forkFixture || fileLinksFixture) && session) {
         const origin = session.source.fork as { turn_id: string } | undefined;
         const ids = origin?.turn_id === "one" ? ["one"] : ["one", "two"];
         const messages = ids.flatMap((id, index) => ["user", "assistant"].map((role, block) => ({
-          role, content: role + " " + id, display_id: id + role, display_group_id: id + block, created_at: index + 1,
+          role, content: fileLinksFixture && role === "assistant"
+            ? `[网站](https://example.com/docs) [查看完整分析](./reports/测试%20report.md) [Missing](./missing.txt)\n\n| 文件 | 位置 |\n| --- | --- |\n| [源文件](${session.workspace.directory}/scripts/source.ts) | [起点](${session.workspace.directory}/scripts/source.ts:42) · [终点](${session.workspace.directory}/scripts/source.ts:50) |\n\n[远处](./scripts/source.ts:6500) [越界行](./scripts/source.ts:9999) [对照](file:///fixture/shared/reference.ts#L42-L50)` : role + " " + id,
+          display_id: id + role, display_group_id: id + block, created_at: index + 1,
           turn: { turn_id: id, status: "completed", elapsed_ms: 1, forkable: block === 1 },
         })));
+        const sent = quoteHistoryFixture && sessionStorage.getItem("sent-quote-fixture." + session.session_id);
+        if (sent) messages.push({
+          role: "user", content: sent, display_id: "message", display_group_id: "sent-user", created_at: 3,
+          turn: { turn_id: "turn", status: "completed", elapsed_ms: 0, forkable: false },
+        });
         const groups = messages.map(m => m.display_group_id);
         return { session, has_forkable_turn: true, messages, messages_page: { group_cursors: groups, total: groups.length,
           raw_message_total: groups.length, limit: 10, fetched_at: 1, oldest_cursor: groups[0], newest_cursor: groups.at(-1),
@@ -187,6 +197,7 @@ function workspaceRpc(call: { operation: string; input: Record<string, unknown> 
       if (holdWorkspaceSend) await new Promise<void>(resolve => { releaseWorkspaceSend = resolve; });
       const row = workspaceSessions.find(row => row.session_id === input.session_id)!;
       if (!row) throw new Error("fixture session missing");
+      if (quoteHistoryFixture) sessionStorage.setItem("sent-quote-fixture." + row.session_id, String(input.text));
       row.blank = false; row.title = String(input.text);
       persistWorkspaces();
       return { session_id: row.session_id, turn_id: "turn", message_id: "message", created: false, state: "queued" };
@@ -268,6 +279,10 @@ const desktop = {
   stageDroppedConversationFiles: async (files: File[]) => {
     calls.push({ operation: "dropFiles", input: files.map(file => file.name) }); return [];
   },
+  stagePastedConversationText: async (text, name) => {
+    calls.push({ operation: "pasteText", input: { name, size: text.length } });
+    return { attachment_id: crypto.randomUUID(), name, media_type: "text/plain", size_bytes: new Blob([text]).size };
+  },
   stagePastedConversationFiles: async () => { calls.push({ operation: "pasteFiles" }); return []; },
   discardConversationFiles: async () => {},
   ...(contractMode ? contractFixture.desktop : {}),
@@ -284,6 +299,10 @@ let composerLanguage: "en" | "zh" = "en";
 const dashboard = {
   async call(call: { operation: string; input: Record<string, unknown> }) {
     calls.push(structuredClone(call));
+    if (workbenchDetailsMode) {
+      const result = fbaCapacityFixture.rpc(call);
+      if (result !== undefined) return result;
+    }
     if (call.operation === "automations.list" || call.operation === "skills.user.list") return { items: [], total: 0 };
     if (homeMode) {
       const result = homeFixture.rpc(call.operation, call.input, workspaceSessions);
@@ -348,9 +367,9 @@ const dashboard = {
       case "channels.health": return { items: {}, total: 0 };
       case "stats.skills.list": case "stats.tools.list": return { items: [], days: call.input.days };
       case "stats.overview": return {
-        days: call.input.days, peak_hour: null, modules: [], daily: [],
+        days: call.input.days, peak_hour: null, daily: [],
         totals: { turns: 7, error_turns: 0, tool_calls: 0, llm_calls: 0, input_tokens: 0,
-          output_tokens: 0, skill_executions: 0, skill_failures: 0 },
+          output_tokens: 0 },
       };
       default: throw new Error(`Unexpected fixture RPC: ${call.operation}`);
     }
@@ -359,21 +378,34 @@ const dashboard = {
 const files = {
   async call(call: { operation: string; input: any }) {
     if (["focus-preview", "release"].includes(call.operation)) return { ok: true, value: undefined };
-    if (!referenceMode) throw new Error(`Unexpected fixture file operation: ${call.operation}`);
+    if (workbenchDetailsMode) {
+      const result = fbaCapacityFixture.file(call);
+      if (result !== undefined) return result;
+    }
+    if (!referenceMode && !fileLinksFixture) throw new Error(`Unexpected fixture file operation: ${call.operation}`);
     calls.push(structuredClone(call));
     const ref = call.input.ref;
     if (ref?.path === "missing.txt") return { ok: false, error: { kind: "not_found", operation: call.operation, diagnostic: "ENOENT: fixture missing.txt" } };
     const metadata = { key: ref?.id ?? ref?.path, name: ref?.kind === "skill" ? "SKILL.md" : ref?.path, displayPath: "/fixture/" + (ref?.id ?? ref?.path), size: 20, version: "1", kind: "markdown", extension: ".md", source: "current_file" };
+    const sourceFile = ref?.path === "scripts/source.ts" || ref?.path === "/fixture/shared/reference.ts";
+    if (sourceFile) Object.assign(metadata, { kind: "text", extension: ".ts" });
     if (call.operation === "stat") return { ok: true, value: metadata };
     if (call.operation === "applications") return { ok: true, value: [] };
-    if (call.operation === "prepare") return { ok: true, value: { handle: "fixture-handle", metadata, missingFonts: [] } };
+    if (call.operation === "prepare") return { ok: true, value: { handle: sourceFile ? "fixture-source" : fileLinksFixture ? ref.session_id : "fixture-handle", metadata, missingFonts: [] } };
     throw new Error(`Unexpected fixture file operation: ${call.operation}`);
   },
-  async readText() { return { ok: true, value: { text: "# Reference preview content\n", page: 1, offset: 1, lines: 1, next: 2, eof: true, version: "1" } }; },
+  async readText(handle: string, { offset = 1 } = {}) {
+    if (handle === "fixture-source") {
+      const count = Math.max(0, Math.min(150, 7001 - offset));
+      const text = Array.from({ length: count }, (_, i) => `// source line ${offset + i}\n`).join("");
+      return { ok: true, value: { text, page: 1, offset, lines: count, next: offset + count, eof: offset + count > 7000, version: "1" } };
+    }
+    return { ok: true, value: { text: fileLinksFixture ? `# Report from ${handle}\n` : "# Reference preview content\n", page: 1, offset: 1, lines: 1, next: 2, eof: true, version: "1" } };
+  },
 };
 window.lxe = { desktop, dashboard, files } as unknown as LxeDesktopBridge;
 
-type ComposerOptions = { runtimeReady?: boolean; modelSaving?: boolean; thinkingSaving?: boolean; running?: boolean; holdSend?: boolean };
+type ComposerOptions = { runtimeReady?: boolean; modelSaving?: boolean; thinkingSaving?: boolean; running?: boolean; stopping?: boolean; holdSend?: boolean };
 let composerOptions: ComposerOptions = {};
 let conversationKey = "";
 function composer() { return <ComposerFixture />; }
@@ -382,9 +414,9 @@ function ComposerFixture() {
   return <ConversationComposer
     approvals={query.data?.items.filter(request => request.session_id === conversationKey) ?? []}
     onApprovalChanged={() => { void query.refetch(); }} question={fixtureQuestion}
-    contextDetail={null} activity={composerOptions.running ? { session_id: "fixture", active: null,
-      latest: null, queued: [{ turn_id: "queued", message_id: "queued-message", text: "queued",
-        state: "queued", started_at: 0, user_persisted_at: 0, settled_at: 0 }] } : null}
+    contextDetail={null} activity={composerOptions.running ? { session_id: "fixture", latest: null, queued: [],
+      active: { turn_id: "running", message_id: "running-message", text: "running",
+        state: composerOptions.stopping ? "stopping" : "running", started_at: 1, user_persisted_at: 1, settled_at: 0 } } : null}
     conversationKey={conversationKey} currentModel={currentModel} modelLoading={false} models={[currentModel]}
     modelSaving={composerOptions.modelSaving ?? false} thinkingSaving={composerOptions.thinkingSaving ?? false}
     runtimeReady={composerOptions.runtimeReady ?? true} runtimeUnavailableMessage="Fixture runtime unavailable"
@@ -485,13 +517,16 @@ const fixture = {
   },
   mountMermaid(charts: string[]) {
     reset();
-    flushSync(() => root!.render(<div className="message-markdown" style={{ padding: 24 }}>
-      {charts.map((chart, index) => <div id={`mermaid-fixture-${index}`} key={index}>
-        <MermaidBlock chart={chart} />
-      </div>)}
-    </div>));
+    flushSync(() => root!.render(<main className="conversation-feed"><article className="message-card role-assistant">
+      <div className="message-markdown" style={{ padding: 24 }}>
+        {charts.map((chart, index) => <div id={`mermaid-fixture-${index}`} key={index}>
+          <MermaidBlock chart={chart} />
+        </div>)}
+      </div>
+    </article></main>));
   },
   assets: workbenchDetailsFixture.controls,
+  fba: fbaCapacityFixture.controls,
   homeReady() { homeFixture.ready(); },
   workbenchMedia(mode: "scan" | "running" | "apply") { contractFixture.controls.task(workbenchMediaTask(mode)); },
   chooseFile(value: string) { chosenFile = value; },

@@ -1,9 +1,10 @@
-import React, { useEffect, useId, useMemo, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import rehypeKatex from "rehype-katex";
 import type { Components, Options } from "react-markdown";
 
 import "katex/dist/katex.min.css";
 import { useUiText } from "../i18n";
+import { workspaceFileLink, type WorkspaceFileLink } from "../markdown";
 import { CodeBlock } from "./code-block";
 
 export { markdownRemarkPlugins } from "../markdown-plugins";
@@ -25,38 +26,45 @@ export function loadMermaid(): Promise<MermaidApi> {
   return mermaidLoader;
 }
 
-function renderMermaidChart(id: string, chart: string) {
+function renderMermaidChart(id: string, chart: string, container: HTMLDivElement) {
   // initialize changes Mermaid's global configuration. Keep it and the entire
   // async render together so several diagrams cannot overwrite each other's theme.
   const render = mermaidRenderQueue.then(async () => {
     const mermaid = await loadMermaid();
     const root = document.documentElement;
-    const styles = getComputedStyle(root);
+    const styles = getComputedStyle(container.closest(".message-markdown") ?? root);
     const color = (token: string) => styles.getPropertyValue(token).trim();
-    const text = color("--text");
-    const border = color("--border-strong");
+    const text = styles.color;
+    const canvas = color("--mermaid-canvas");
+    const stroke = color("--mermaid-stroke");
+    const fontPixels = Number.parseFloat(styles.fontSize);
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: "strict",
       theme: "base",
+      sequence: {
+        actorFontSize: fontPixels,
+        messageFontSize: fontPixels,
+        noteFontSize: fontPixels,
+      },
       themeVariables: {
         darkMode: root.dataset.theme === "dark",
-        background: color("--surface"),
-        primaryColor: color("--conversation-muted-fill"),
+        background: canvas,
+        primaryColor: canvas,
         secondaryColor: color("--surface-subtle"),
-        tertiaryColor: color("--surface"),
+        tertiaryColor: canvas,
         primaryTextColor: text,
         secondaryTextColor: text,
         tertiaryTextColor: text,
-        primaryBorderColor: border,
-        secondaryBorderColor: border,
-        tertiaryBorderColor: border,
-        lineColor: color("--muted"),
-        arrowheadColor: color("--muted"),
-        edgeLabelBackground: color("--surface"),
+        primaryBorderColor: stroke,
+        secondaryBorderColor: stroke,
+        tertiaryBorderColor: stroke,
+        lineColor: stroke,
+        arrowheadColor: stroke,
+        edgeLabelBackground: canvas,
         noteBkgColor: color("--surface-subtle"),
         noteTextColor: text,
-        noteBorderColor: border,
+        noteBorderColor: stroke,
         fontFamily: color("--font-sans"),
         fontSize: styles.fontSize,
       },
@@ -69,28 +77,28 @@ function renderMermaidChart(id: string, chart: string) {
 }
 
 const EXTERNAL_LINK_PATTERN = /^https?:\/\//i;
+export const OpenMarkdownFileContext = React.createContext<{
+  sessionId: string;
+  directory?: string;
+  open(link: WorkspaceFileLink): void;
+} | null>(null);
 
 export const markdownComponents = {
-  // Only a plain web link is a link. It opens in the system browser, which the
-  // Main process arranges when it denies the window this target asks for.
-  //
-  // Everything else renders as text. An in-page anchor — a footnote marker, its
-  // back-reference — would otherwise navigate the single-page shell to a route
-  // it has no entry for, which drops the reader back on the home screen; and a
-  // link on any other scheme has nowhere to go that is worth going.
-  a({ href, children, ...props }) {
+  a: function MarkdownLink({ href, children, node: _node, ...props }) {
+    const openFile = React.useContext(OpenMarkdownFileContext);
     const target = String(href ?? "");
-    if (!EXTERNAL_LINK_PATTERN.test(target)) {
-      // The back-reference arrow is a navigation control and nothing else, so
-      // without the navigation there is nothing left of it to show.
-      if ("data-footnote-backref" in props) return null;
-      return <span className="markdown-inert-link">{children}</span>;
+    if (EXTERNAL_LINK_PATTERN.test(target)) {
+      return <a {...props} href={target} rel="noreferrer noopener" target="_blank">{children}</a>;
     }
-    return (
-      <a {...props} href={target} rel="noreferrer noopener" target="_blank">
-        {children}
-      </a>
-    );
+    const link = openFile && workspaceFileLink(target, openFile.directory);
+    if (openFile && link) return <button type="button" role="link" className="markdown-file-link" data-file-href={target} title={props.title ?? link.path + (link.line ? ":" + link.line : "") + (link.endLine ? "-" + link.endLine : "")}
+      data-linked-session={link.kind === "linked" ? openFile.sessionId : undefined} data-linked-path={link.kind === "linked" ? link.path : undefined}
+      onClick={event => {
+        if (event.detail > 0 && window.getSelection()?.isCollapsed === false) return;
+        openFile.open(link);
+      }}>{children}</button>;
+    if ("data-footnote-backref" in props) return null;
+    return <span className="markdown-inert-link">{children}</span>;
   },
   pre({ children, ...props }) {
     const child = React.Children.count(children) === 1 ? React.Children.only(children) : null;
@@ -112,9 +120,6 @@ export const markdownComponents = {
       </code>
     );
   },
-  // A bare <table> in a narrow column shrinks to fit and breaks names and dates
-  // mid-word. The wrapper takes the overflow so the table can stay at its
-  // natural width and scroll instead.
   table({ children, ...props }) {
     return (
       <div className="markdown-table-scroll">
@@ -127,6 +132,7 @@ export const markdownComponents = {
 
 export function MermaidBlock({ chart }: { chart: string }) {
   const t = useUiText();
+  const container = useRef<HTMLDivElement>(null);
   const reactId = useId();
   const mermaidId = useMemo(
     () => `skill-mermaid-${reactId.replace(/[^a-zA-Z0-9_-]/g, "-")}`,
@@ -136,6 +142,15 @@ export function MermaidBlock({ chart }: { chart: string }) {
   const [error, setError] = useState("");
   const chartText = chart.trim();
 
+  useLayoutEffect(() => {
+    const diagram = container.current?.querySelector("svg");
+    // Mermaid emits responsive SVGs with width="100%". Keep their drawing
+    // scale when the viewport narrows so labels stay legible while scrolling.
+    if (diagram?.getAttribute("width") === "100%" && diagram.viewBox.baseVal.width > 0) {
+      diagram.setAttribute("width", String(diagram.viewBox.baseVal.width));
+    }
+  }, [svg]);
+
   useEffect(() => {
     let cancelled = false;
     let revision = 0;
@@ -144,11 +159,11 @@ export function MermaidBlock({ chart }: { chart: string }) {
       const currentRevision = ++revision;
       setSvg("");
       setError("");
-      if (!chartText) {
+      if (!chartText || !container.current) {
         return;
       }
       try {
-        const result = await renderMermaidChart(mermaidId, chartText);
+        const result = await renderMermaidChart(mermaidId, chartText, container.current);
         if (!cancelled && currentRevision === revision) {
           setSvg(result.svg);
         }
@@ -173,7 +188,7 @@ export function MermaidBlock({ chart }: { chart: string }) {
 
   if (error) {
     return (
-      <div className="mermaid-block error">
+      <div ref={container} className="mermaid-block error">
         <div className="mermaid-block-status error">{t.mermaid.renderError(error)}</div>
         <pre className="mermaid-source-fallback">{chart}</pre>
       </div>
@@ -181,11 +196,12 @@ export function MermaidBlock({ chart }: { chart: string }) {
   }
 
   if (!svg) {
-    return <div className="mermaid-block-status">{t.mermaid.rendering}</div>;
+    return <div ref={container} className="mermaid-block-status">{t.mermaid.rendering}</div>;
   }
 
   return (
     <div
+      ref={container}
       className="mermaid-block"
       dangerouslySetInnerHTML={{ __html: svg }}
     />

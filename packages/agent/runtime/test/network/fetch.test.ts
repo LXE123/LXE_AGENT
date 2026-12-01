@@ -15,7 +15,7 @@ test("system proxy routes a real HTTP request without resolving its target local
     return new Response("proxy reached");
   } });
   try {
-    const fetch = createHarnessFetch({ environment: {}, logger,
+    const fetch = createHarnessFetch({ platform: "darwin", environment: {}, logger,
       systemProxy: async () => ({ http: server.url.origin, bypass: [] }) });
     const response = await fetch("http://does-not-resolve.invalid/test", { method: "POST", body: "payload" });
     expect(await response.text()).toBe("proxy reached");
@@ -24,7 +24,7 @@ test("system proxy routes a real HTTP request without resolving its target local
 });
 
 test("environment wins without querying OS settings; direct local calls also skip the query", async () => {
-  const fetch = createHarnessFetch({ environment: { HTTPS_PROXY: "http://explicit:9090" }, logger,
+  const fetch = createHarnessFetch({ platform: "darwin", environment: { HTTPS_PROXY: "http://explicit:9090" }, logger,
     systemProxy: async () => { throw new Error("must not read system settings"); },
     fetch: async (input, init) => Response.json({ url: String(input), proxy: proxy(init) }) });
   expect(await (await fetch("https://api.example.com")).json()).toEqual({ url: "https://api.example.com/", proxy: "http://explicit:9090/" });
@@ -53,12 +53,12 @@ test("actual direct transport ignores inherited proxies even when NO_PROXY is em
 
 test("redirects select the new route, strip cross-origin credentials and convert POST to GET", async () => {
   const requests: Array<{ url: string; init: RequestInit }> = [];
-  const fetch = createHarnessFetch({ environment: {}, systemProxy, logger, fetch: async (input, init) => {
+  const fetch = createHarnessFetch({ platform: "darwin", environment: {}, systemProxy, logger, fetch: async (input, init) => {
     requests.push({ url: String(input), init: init! });
     return requests.length === 1 ? new Response(null, { status: 302, headers: { location: "http://service.internal/next" } }) : new Response("done");
   } });
   const response = await fetch("https://public.example.com", { method: "POST", body: "secret body",
-    headers: { authorization: "Bearer test", "x-api-key": "key", cookie: "session=test", "content-type": "text/plain" } });
+    headers: { authorization: "Bearer test", "x-api-key": "key", "x-goog-api-key": "google-key", cookie: "session=test", "content-type": "text/plain" } });
   expect(proxy(requests[0]!.init)).toBe("http://manual:8080");
   expect(proxy(requests[1]!.init)).toBe(false);
   expect(requests[1]!.init.method).toBe("GET");
@@ -69,7 +69,7 @@ test("redirects select the new route, strip cross-origin credentials and convert
 
 test("307 preserves replayable body and same-origin headers; manual mode is left alone", async () => {
   let calls = 0;
-  const fetch = createHarnessFetch({ environment: {}, systemProxy, logger, fetch: async (_input, init) => {
+  const fetch = createHarnessFetch({ platform: "darwin", environment: {}, systemProxy, logger, fetch: async (_input, init) => {
     calls++;
     expect(init?.body).toBe("payload");
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer fixture");
@@ -84,7 +84,7 @@ test("307 preserves replayable body and same-origin headers; manual mode is left
 test("OAuth redirect:error and request cancellation remain effective with native fetch", async () => {
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response(null, { status: 302, headers: { location: "/next" } }) });
   try {
-    const fetch = createHarnessFetch({ environment: {}, systemProxy, logger });
+    const fetch = createHarnessFetch({ platform: "darwin", environment: {}, systemProxy, logger });
     await expect(fetch(server.url, { redirect: "error" })).rejects.toThrow();
     const cancel = new AbortController();
     const original = new Error("user cancelled"); cancel.abort(original);
@@ -97,7 +97,7 @@ test("direct SSE delivers partial output and can be cancelled while reading", as
     start(controller) { controller.enqueue(new TextEncoder().encode("data: first\n\n")); },
   }), { headers: { "content-type": "text/event-stream" } }) });
   try {
-    const fetch = createHarnessFetch({ environment: {}, systemProxy, logger });
+    const fetch = createHarnessFetch({ platform: "darwin", environment: {}, systemProxy, logger });
     const cancel = new AbortController();
     const response = await fetch(server.url, { signal: cancel.signal });
     const reader = response.body!.getReader();
@@ -109,7 +109,7 @@ test("direct SSE delivers partial output and can be cancelled while reading", as
 
 test("redirect loops are bounded and request bodies are not replayed after streaming", async () => {
   let calls = 0;
-  const fetch = createHarnessFetch({ environment: {}, systemProxy, logger, fetch: async () => {
+  const fetch = createHarnessFetch({ platform: "darwin", environment: {}, systemProxy, logger, fetch: async () => {
     calls++; return new Response(null, { status: 307, headers: { location: "/next" } });
   } });
   await expect(fetch("https://api.example.com")).rejects.toThrow("HTTP redirect limit exceeded");
@@ -120,7 +120,7 @@ test("redirect loops are bounded and request bodies are not replayed after strea
 
 test("cancellation while reading settings does not wait for the shared query", async () => {
   const deferred = Promise.withResolvers<{ bypass: string[] }>();
-  const fetch = createHarnessFetch({ environment: {}, logger, systemProxy: () => deferred.promise,
+  const fetch = createHarnessFetch({ platform: "darwin", environment: {}, logger, systemProxy: () => deferred.promise,
     fetch: async () => { throw new Error("must not send cancelled request"); } });
   const cancel = new AbortController();
   const request = fetch("https://api.example.com", { signal: cancel.signal });
@@ -132,17 +132,17 @@ test("cancellation while reading settings does not wait for the shared query", a
 test("transport failures keep the actual error and do not silently retry direct", async () => {
   let calls = 0;
   const reason = Object.assign(new Error("proxy socket closed"), { code: "ECONNRESET" });
-  const fetch = createHarnessFetch({ environment: {}, systemProxy, logger, fetch: async () => { calls++; throw reason; } });
+  const fetch = createHarnessFetch({ platform: "darwin", environment: {}, systemProxy, logger, fetch: async () => { calls++; throw reason; } });
   await expect(fetch("https://api.example.com")).rejects.toBe(reason);
   expect(calls).toBe(1);
 });
 
 test("proxy read errors stay visible; route logs omit proxy credentials and URL secrets", async () => {
   const failure = new Error("scutil exited with code 1");
-  const broken = createHarnessFetch({ environment: {}, logger, systemProxy: async () => { throw failure; } });
+  const broken = createHarnessFetch({ platform: "darwin", environment: {}, logger, systemProxy: async () => { throw failure; } });
   await expect(broken("https://api.example.com")).rejects.toBe(failure);
   const lines: string[] = [];
-  const fetch = createHarnessFetch({ environment: { HTTPS_PROXY: "http://alice:password@proxy.example:8080" },
+  const fetch = createHarnessFetch({ platform: "darwin", environment: { HTTPS_PROXY: "http://alice:password@proxy.example:8080" },
     logger: createLogger("route-test", { write: line => lines.push(line) }), fetch: async () => new Response("ok") });
   await fetch("https://api.example.com/private?token=secret");
   expect(lines.join()).toContain("http://proxy.example:8080");

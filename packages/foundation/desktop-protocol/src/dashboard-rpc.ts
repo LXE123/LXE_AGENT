@@ -1,3 +1,4 @@
+import { validTeamSkillId, validTeamVersion, parseTeamInstallTicket, type TeamInstallTicket, type TeamInstallResult, type TeamUninstallTarget, type TeamUseTarget } from "./team-skills";
 import { AUTOMATION_OPERATIONS, parseAutomationCall, type AutomationRpcSpec, type AutomationOperation } from "./automations";
 import { parsePermissionMode, type PermissionMode, type PendingApproval, type ApprovalDecision } from "@lxe/protocol";
 export type { PermissionMode, PendingApproval, ApprovalDecision } from "@lxe/protocol";
@@ -27,6 +28,7 @@ export type ThinkingStatePayload = {
 
 export type ModelOptionPayload = {
   model: string;
+  display_name?: string;
   thinking_request_style: string;
   thinking_levels: string[];
   thinking_level_labels: Record<string, string>;
@@ -189,8 +191,17 @@ export type DesktopConversationStreamPayload = {
   display_metrics: DisplayMetrics;
 };
 
+export type DesktopSteeringInput = {
+  client_message_id: string;
+  message_id: string;
+  text: string;
+  attachments?: DesktopInputAttachmentPayload[];
+  created_at: number;
+};
+
 /** Persistence timestamps are informational; display handoff uses message identity. */
 export type DesktopConversationTurnPayload = {
+  steering?: DesktopSteeringInput[];
   turn_id: string;
   message_id: string;
   client_message_id?: string;
@@ -235,7 +246,7 @@ export type DesktopConversationSendPayload = {
   message_id: string;
   client_message_id?: string;
   created: boolean;
-  state: "running" | "queued";
+  state: "running" | "queued" | "steered";
 };
 
 export type DesktopConversationStopPayload = {
@@ -360,6 +371,28 @@ export type McpServerAddInput =
   | { name: string; transport: "streamable-http"; url: string; headers?: Record<string, string>;
       env_headers?: Record<string, string>; bearer_token_env_var?: string };
 
+/** Host-defined connection and description; enabled is used only when adding a missing entry. */
+export type McpServerPreset = McpServerAddInput & { enabled: boolean; connector_description?: string };
+
+export function parseMcpServerPresets(value: unknown): McpServerPreset[] {
+  if (!Array.isArray(value)) return rpcError("MCP presets must be an array");
+  const names = new Set<string>();
+  return value.map(raw => {
+    const input = objectValue(raw, "MCP preset");
+    const { enabled, connector_description, ...definition } = input;
+    const description = textValue(connector_description, "MCP preset.connector_description", { optional: true });
+    const preset = {
+      ...parseMcpServerAdd(definition),
+      enabled: booleanValue(enabled, "MCP preset.enabled"),
+      ...(description && { connector_description: description }),
+    };
+    const namespace = preset.name.replaceAll("-", "_");
+    if (names.has(namespace)) return rpcError(`Duplicate MCP preset namespace: ${namespace}`);
+    names.add(namespace);
+    return preset;
+  });
+}
+
 export type McpServerPayload = {
   name: string;
   enabled: boolean;
@@ -405,10 +438,6 @@ export type SkillStatPayload = {
   name: string;
   module: string;
   activations: number;
-  executions: number;
-  failures: number;
-  execution_turns: number;
-  duration_ms: number;
   last_used_at: number;
 };
 
@@ -418,14 +447,6 @@ export type SkillUsageDetailPayload = {
   daily: Array<{
     day: string;
     activations: number;
-    executions: number;
-    failures: number;
-  }>;
-  recent_failures: Array<{
-    turn_id: string;
-    session_id: string;
-    started_at: number;
-    command: string;
   }>;
 };
 
@@ -450,23 +471,11 @@ export type StatsOverviewPayload = {
     input_tokens: number;
     output_tokens: number;
     skill_activations?: number;
-    skill_executions: number;
-    skill_failures: number;
   };
-  modules: Array<{
-    module: string;
-    skills: number;
-    turns: number;
-    executions: number;
-    failures: number;
-    duration_ms: number;
-  }>;
   daily: Array<{
     day: string;
     turns: number;
     tool_calls: number;
-    executions: number;
-    failures: number;
   }>;
 };
 
@@ -535,7 +544,7 @@ export interface DashboardRpcSpec extends AutomationRpcSpec {
     result: { session_id: string; deleted: true };
   };
   "sessions.send": {
-    input: { session_id?: string; directory?: string; text: string; attachment_ids?: string[]; client_message_id?: string };
+    input: { session_id?: string; directory?: string; text: string; attachment_ids?: string[]; client_message_id?: string; steer_turn_id?: string };
     result: DesktopConversationSendPayload;
   };
   "sessions.stop": {
@@ -573,6 +582,10 @@ export interface DashboardRpcSpec extends AutomationRpcSpec {
     input: { session_id: string };
     result: WorkspaceReloadPayload;
   };
+  "skills.team.versions": { input: { ids: string[] }; result: Record<string, string> };
+  "skills.team.uninstallTarget": { input: { id: string; version: string }; result: TeamUninstallTarget };
+  "skills.team.useTarget": { input: { id: string }; result: TeamUseTarget };
+  "skills.team.install": { input: { ticket: TeamInstallTicket; replaceLocalName?: string }; result: TeamInstallResult };
   "skills.user.list": { input: DashboardRpcEmptyInput; result: ApiList<UserSkillPayload> };
   "skills.user.content": { input: { id: string; path?: string }; result: UserSkillContentPayload };
   "skills.user.setEnabled": { input: { id: string; version: string; enabled: boolean }; result: UserSkillPayload };
@@ -677,11 +690,11 @@ const exactKeys = (value: Record<string, unknown>, allowed: readonly string[], l
 const textValue = (
   value: unknown,
   label: string,
-  options: { optional?: boolean; allowEmpty?: boolean } = {},
+  options: { optional?: boolean; allowEmpty?: boolean; conversation?: boolean } = {},
 ): string | undefined => {
   if (value === undefined && options.optional) return undefined;
   if (typeof value !== "string") throw new DashboardRpcError("invalid_request", `${label} must be a string`);
-  if (value.length > MAX_TEXT_LENGTH) rpcError(`${label} is too long`);
+  if (!options.conversation && value.length > MAX_TEXT_LENGTH) rpcError(`${label} is too long`);
   const normalized = value.trim();
   if (!normalized && !options.allowEmpty) rpcError(`${label} must be a non-empty string`);
   return normalized;
@@ -783,7 +796,8 @@ export function parseDashboardRpcCall(value: unknown): DashboardRpcCall {
   const input = objectValue(call.input, `${operation}.input`);
   let encoded: string;
   try {
-    encoded = JSON.stringify(input);
+    // Bound metadata independently of the user-authored message body.
+    encoded = JSON.stringify(operation === "sessions.send" && typeof input.text === "string" ? { ...input, text: "" } : input);
   } catch {
     return rpcError("Dashboard RPC input must be JSON serializable");
   }
@@ -887,9 +901,10 @@ export function parseDashboardRpcCall(value: unknown): DashboardRpcCall {
       exactKeys(input, ["session_id"], `${operation}.input`);
       return { operation, input: { session_id: textValue(input.session_id, `${operation}.session_id`)! } };
     case "sessions.send": {
-      exactKeys(input, ["session_id", "directory", "text", "attachment_ids", "client_message_id"], `${operation}.input`);
+      exactKeys(input, ["session_id", "directory", "text", "attachment_ids", "client_message_id", "steer_turn_id"], `${operation}.input`);
       if (input.session_id !== undefined && input.directory !== undefined) rpcError("Existing sessions cannot change workspace");
-      const text = textValue(input.text, `${operation}.text`, { allowEmpty: true })!;
+      const text = textValue(input.text, `${operation}.text`, { allowEmpty: true, conversation: true })!;
+      if (input.steer_turn_id !== undefined && !input.session_id) rpcError("Steering requires an existing session");
       const attachmentIds = attachmentIdsValue(input.attachment_ids, `${operation}.attachment_ids`);
       if (!text && !attachmentIds?.length) rpcError(`${operation} requires text or an attachment`);
       return { operation, input: {
@@ -899,6 +914,7 @@ export function parseDashboardRpcCall(value: unknown): DashboardRpcCall {
           : { session_id: textValue(input.session_id, `${operation}.session_id`)! }),
         text,
         ...(attachmentIds ? { attachment_ids: attachmentIds } : {}),
+        ...(input.steer_turn_id === undefined ? {} : { steer_turn_id: textValue(input.steer_turn_id, `${operation}.steer_turn_id`)! }),
         ...(input.client_message_id === undefined ? {} : { client_message_id: textValue(input.client_message_id, `${operation}.client_message_id`)! }),
       } };
     }
@@ -963,6 +979,25 @@ export function parseDashboardRpcCall(value: unknown): DashboardRpcCall {
     case "models.current":
       exactKeys(input, ["session_id"], `${operation}.input`);
       return { operation, input: input.session_id === undefined ? {} : { session_id: textValue(input.session_id, `${operation}.session_id`)! } };
+    case "skills.team.versions":
+      exactKeys(input, ["ids"], operation);
+      if (!Array.isArray(input.ids) || input.ids.length > 100 || !input.ids.every(validTeamSkillId)) return rpcError("Invalid team skill IDs");
+      return { operation, input: { ids: input.ids } };
+    case "skills.team.uninstallTarget":
+      exactKeys(input, ["id", "version"], operation);
+      if (!validTeamSkillId(input.id) || !validTeamVersion(input.version)) return rpcError("Invalid team skill ID or installed version");
+      return { operation, input: { id: input.id, version: input.version } };
+    case "skills.team.useTarget":
+      exactKeys(input, ["id"], operation);
+      if (!validTeamSkillId(input.id)) return rpcError("Invalid team skill ID");
+      return { operation, input: { id: input.id } };
+    case "skills.team.install": {
+      exactKeys(input, ["ticket", "replaceLocalName"], operation);
+      const ticket = parseTeamInstallTicket(input.ticket);
+      if (input.replaceLocalName === undefined) return { operation, input: { ticket } };
+      if (typeof input.replaceLocalName !== "string" || !input.replaceLocalName || input.replaceLocalName.length > 160) return rpcError("Invalid local skill name");
+      return { operation, input: { ticket, replaceLocalName: input.replaceLocalName } };
+    }
     case "skills.user.list":
     case "commands.list":
     case "toolsets.list":

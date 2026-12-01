@@ -2,6 +2,7 @@ import { takeDesktopMcpConfig } from "./desktop-mcp";
 import { McpAccess } from "./mcp-access";
 import { McpAuthStore } from "./mcp-auth-store";
 import { withMcpConfigLock } from "./mcp-config-lock";
+import { syncMcpServerPresets } from "./mcp-presets";
 import { registerMcpDiscoveryTools } from "./mcp-discovery";
 import { renderMcpServerDirectory } from "./mcp-server-directory";
 import { SessionMcpPool, sessionMcpConfig } from "./session-mcp";
@@ -24,6 +25,7 @@ import {
   type DashboardRpcResult,
   type ManagedLlmCredential,
   type ManagedLlmTarget,
+  type McpServerPreset,
 } from "@lxe/desktop-protocol";
 import { assertWorkspaceAvailable, createLogger, type Logger } from "@lxe/core";
 import {
@@ -33,7 +35,6 @@ import {
   createRuntimeProvider,
   DeepSeekFilesService,
   ExecShellAdapter,
-  queryLxeSkillCommandSkills,
   addMcpServer,
   loadMcpConfig,
   mcpNamespace,
@@ -83,6 +84,7 @@ export interface AgentRuntimeHostOptions {
 }
 
 export interface AgentRuntimeHost {
+  syncMcpServerPresets(servers: readonly McpServerPreset[]): Promise<{ added: string[]; updated: string[] }>;
   sessionStatus?: SqliteRuntimeStore["sessionStatus"];
   start(): Promise<void>;
   stop(): Promise<void>;
@@ -93,6 +95,8 @@ export interface AgentRuntimeHost {
   resolveImagePreview: SqliteRuntimeStore["resolveImagePreview"];
   resolveImageView(sessionId: string, viewId: string): Promise<{ path: string } | undefined>;
   resolveAttachment(sessionId: string, attachmentId: string): Promise<{ path: string } | undefined>;
+  sessionAttachmentPaths: SqliteRuntimeStore["attachmentPaths"];
+  unusedAttachmentPaths: SqliteRuntimeStore["unusedAttachmentPaths"];
   dashboardCall<O extends AgentDashboardRpcOperation>(
     call: AgentDashboardRpcCall<O>,
   ): Promise<DashboardRpcResult<O>>;
@@ -276,7 +280,6 @@ export function createAgentRuntimeHost(
   });
   const providerDescriptor = providerManager.acquire().descriptor;
   const runtime = new TypeScriptAgentRuntime({
-    commandSkills: () => queryLxeSkillCommandSkills({ cwd: options.dataRoot, environment }),
     permissionPolicy, executionPaths, approvalAvailable: true,
     store, sessionTitles,
     providerManager,
@@ -333,6 +336,14 @@ export function createAgentRuntimeHost(
   let started = false;
 
   return {
+    syncMcpServerPresets: async servers => {
+      if (desktopMcp && servers.some(server => mcpNamespace(server.name) === mcpNamespace(desktopMcp.name))) {
+        throw new Error("The mcp__lxe_desktop namespace is reserved for the app-managed MCP server");
+      }
+      const result = await syncMcpServerPresets(mcpConfigPath, servers);
+      refreshMcpConfig();
+      return result;
+    },
     start: async () => {
       await runtime.start();
       started = true;
@@ -355,6 +366,8 @@ export function createAgentRuntimeHost(
     },
     resolveImagePreview: (sessionId, kind, id) => store.resolveImagePreview(sessionId, kind, id),
     resolveImageView: (sessionId, viewId) => store.resolveImageView(sessionId, viewId),
+    sessionAttachmentPaths: id => store.attachmentPaths(id),
+    unusedAttachmentPaths: candidates => store.unusedAttachmentPaths(candidates),
     resolveAttachment: async (sessionId, attachmentId) => {
       const attachment = await store.resolveAttachment(sessionId, attachmentId);
       return attachment ? { path: attachment.path } : undefined;

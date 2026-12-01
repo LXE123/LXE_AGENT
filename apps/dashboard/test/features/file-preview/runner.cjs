@@ -82,9 +82,14 @@ app.whenReady().then(async () => {
       await delay(150);
       await capture("spreadsheet");
       clipboard.clear();
-      win.webContents.sendInputEvent({type:"keyDown",keyCode:"c",modifiers:[process.platform==="darwin"?"meta":"control"]});
-      win.webContents.sendInputEvent({type:"keyUp",keyCode:"c",modifiers:[process.platform==="darwin"?"meta":"control"]});
-      await delay(150); assert.ok(clipboard.readText().length > 0, "selection copies actual cell content");
+      // On slow hosts the cell selection and the asynchronous copy can each take
+      // longer than one 150 ms wait; repeat the shortcut until the copy lands.
+      for (let attempt = 0; attempt < 10 && !(await clipboard.readText()); attempt++) {
+        win.webContents.sendInputEvent({type:"keyDown",keyCode:"c",modifiers:[process.platform==="darwin"?"meta":"control"]});
+        win.webContents.sendInputEvent({type:"keyUp",keyCode:"c",modifiers:[process.platform==="darwin"?"meta":"control"]});
+        await delay(150);
+      }
+      assert.ok((await clipboard.readText()).length > 0, "selection copies actual cell content");
       await js("document.querySelector('[role=separator]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}))");
       await delay(200); assert.equal(await js("Math.round(document.querySelector('.file-sidebar').getBoundingClientRect().width)"),440);
       assert.equal(await js("document.querySelector('#draft').value"), "keep this draft");
@@ -112,7 +117,7 @@ app.whenReady().then(async () => {
       assert.ok(await js("previewFixture.calls.some(c=>c.includes('\"application\":\"editor\"'))"));
     });
     await step("File tree includes hidden files and session state stays isolated", async () => {
-      assert.equal(await js("document.querySelectorAll('.file-header-actions button').length"), 1);
+      assert.equal(await js("document.querySelectorAll('.file-header-actions button').length"), 0);
       await click(".file-tab-strip > button:first-of-type"); await wait("!!document.querySelector('.tools-start')", "Start page");
       await click(".tools-start button:first-of-type"); await wait("document.body.innerText.includes('.hidden')", "hidden file");
       assert.equal(await js("document.querySelector('.file-tree .file-display-path').textContent"), "/test/workspace");
@@ -149,12 +154,12 @@ app.whenReady().then(async () => {
       clipboard.clear(); await click(".file-text-actions button"); await wait("document.querySelector('.file-text-actions button')?.textContent.includes('已复制')", "copy completed");
       const partial = await js("window.copiedPreviewText");
       assert.ok(partial.startsWith('# Preview heading\n')); assert.equal(partial.includes('const last = 2;'),false);
-      assert.equal(clipboard.readText().replaceAll('\r\n', '\n'), partial);
+      assert.equal((await clipboard.readText()).replaceAll('\r\n', '\n'), partial);
       await click(".file-load-more"); await wait("document.querySelector('.file-text code')?.textContent.includes('const last = 2;')", "second page");
       await click(".file-text-actions button");
       const complete = await js("window.copiedPreviewText");
       assert.ok(complete.endsWith('const last = 2;\n' + String.fromCharCode(96).repeat(3) + '\n'));
-      assert.equal(clipboard.readText().replaceAll('\r\n', '\n'), complete);
+      assert.equal((await clipboard.readText()).replaceAll('\r\n', '\n'), complete);
       await js("var s=document.querySelector('.file-document-toolbar select');s.value='rendered';s.dispatchEvent(new Event('change',{bubbles:true}))");
       await wait("document.querySelector('.file-markdown pre')?.textContent.includes('const last = 2;')", "cross-page fence");
     });
@@ -452,6 +457,34 @@ app.whenReady().then(async () => {
       await delay(650);
       assert.equal(await js("!!document.querySelector('[role=dialog]') || !!document.querySelector('.file-sidebar')"), false, "late metadata cannot take over another session");
       await js("previewFixture.slow(false);previewFixture.images(false)");
+    });
+    await step("Code preview reuses highlighted nodes across checks and same-content reloads", async () => {
+      const path = require("node:path").join(output, "fixtures", "source.js");
+      const write = value => require("node:fs").writeFileSync(path, "const first = 1;\n" + "// line\n".repeat(4999) + value);
+      const reads = "previewFixture.calls.filter(c => c.startsWith('readText:source.js:')).length";
+      write("const last = 2;");
+      await click("#open-6");
+      await wait("!!document.querySelector('.numbered-code .hljs-keyword')", "code highlighted");
+      await click(".file-load-more");
+      await wait("document.querySelector('[data-line=\"5001\"]')?.textContent === 'const last = 2;'", "second page displayed");
+      const keyword = "document.querySelector('.numbered-code .hljs-keyword')";
+      await js(`window.originalKeyword = ${keyword}; void 0`);
+      const before = await js(reads);
+      const stats = await js("previewFixture.calls.filter(c => c === 'stat').length");
+      await click(".file-document-toolbar button[aria-pressed]");
+      await wait(`previewFixture.calls.filter(c => c === 'stat').length > ${stats}`, "active file checked again");
+      assert.equal(await js(reads), before, "unchanged checks skip file reads");
+      assert.ok(await js(`${keyword} === window.originalKeyword`), "wrapping and polling preserve mounted nodes");
+      await js("previewFixture.change(); window.dispatchEvent(new Event('focus'))");
+      await wait(`${reads} >= ${before + 2} && !document.querySelector('.file-preview-loading')`, "version change reread both pages");
+      assert.ok(await js(`${keyword} === window.originalKeyword`), "same text keeps the original highlighted node");
+      write("const last = 3;");
+      await js("previewFixture.change(); window.dispatchEvent(new Event('focus'))");
+      await wait("document.querySelector('[data-line=\"5001\"]')?.textContent === 'const last = 3;'", "edited second page refreshed");
+      await js("previewFixture.fault('source.js', 'permission_denied'); window.dispatchEvent(new Event('focus'))");
+      await wait("document.querySelector('.file-failure-panel')?.textContent.includes('没有权限') && !document.querySelector('.numbered-code')", "inaccessible code is removed");
+      await js("previewFixture.fault('source.js'); window.dispatchEvent(new Event('focus'))");
+      await wait("document.querySelector('[data-line=\"5001\"]')?.textContent === 'const last = 3;'", "code returns after access is restored");
     });
     console.log("LXE_PREVIEW_RESULT="+JSON.stringify({passed})); win.destroy(); app.exit(0);
   } catch(error) { console.error(error.stack||error); console.error(JSON.stringify({passed,errors})); console.error(await js("(()=>{const text=document.body.innerText;return text.length>2500?text.slice(0,800)+'\\n[truncated]\\n'+text.slice(-1400):text})()").catch(String)); console.error(await js("[...document.querySelectorAll('.file-error-details pre')].map(e=>e.textContent)").catch(String)); try {require('node:fs').writeFileSync(require('node:path').join(profile,'failure.png'),(await win.webContents.capturePage()).toPNG());}catch{} win.destroy(); app.exit(1); }

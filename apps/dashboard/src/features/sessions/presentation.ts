@@ -7,7 +7,7 @@ import { compactionBoundaries, restoreCompactionRows, type CompactionBoundary } 
 export interface PendingMessage {
   pendingId: string; sessionId: string; text: string; createdAt: number;
   attachments: NonNullable<SessionMessage["attachments"]>;
-  turnId?: string; messageId?: string; error?: string; draftKey?: string;
+  turnId?: string; messageId?: string; steering?: boolean; error?: string; draftKey?: string;
 }
 export interface ConversationRow {
   id: string; groupId: string; turnId: string; kind: "image_views" | "message" | "tool" | "status" | "artifacts" | "process" | "answer_meta" | "compaction";
@@ -43,6 +43,18 @@ export interface ConversationHistoryProjection {
   readonly answerRows: ReadonlyMap<string, ConversationRow | undefined>;
 }
 const answerRowId = (row: ConversationRow) => `answer-meta:${row.turnId ? `turn:${row.turnId}` : `group:${row.groupId}`}`;
+
+// Empty thinking can still anchor a transcript event or receive a later stream delta.
+// Filter it only when publishing rows to the UI.
+function hasVisibleRowContent(row: ConversationRow): boolean {
+  const message = row.message;
+  if (row.kind !== "message" || message?.role !== "assistant" || row.status === "error" || message.attachments?.length) return true;
+  const content = message.content;
+  if (!Array.isArray(content) || content.length !== 1) return true;
+  const block = content[0];
+  if (!isRecord(block) || block.type !== "thinking" || block.redacted) return true;
+  return String(block.thinking ?? "").trim().length > 0;
+}
 
 /** Preserve find() precedence when an ID and a block identify different operations. */
 function indexToolOperations(operations: ToolOperation[]) {
@@ -135,7 +147,7 @@ export function projectConversationHistory(source: readonly SessionMessage[]): C
   const ordered = restoreCompactionRows(appendAnswerMetadata(appendTurnArtifacts(orderRows(baseRows), artifacts)), compactions);
   const answerRows = new Map<string, ConversationRow | undefined>(rows.filter(row => row.presentation === "final").map(row => [answerRowId(row), undefined]));
   for (const row of ordered) if (row.kind === "answer_meta") answerRows.set(row.id, row);
-  return { source, baseRows, compactions, rows: ordered, byId: new Map(ordered.map(row => [row.id, row])), byTurn,
+  return { source, baseRows, compactions, rows: ordered.filter(hasVisibleRowContent), byId: new Map(ordered.map(row => [row.id, row])), byTurn,
     shownTurns: new Set(ordered.map(row => row.turnId)), savedStatus, artifacts,
     artifactRows: new Map(ordered.filter(row => row.kind === "artifacts").map(row => [row.id, row])),
     answerRows };
@@ -158,9 +170,13 @@ export function composeConversationRows(projection: ConversationHistoryProjectio
     const groupId = history.find((row) => row.message?.role === "assistant" || row.kind === "tool")?.groupId ?? `live:${turn.turn_id}`;
     const base = { groupId, turnId: turn.turn_id, createdAt: turn.created_at ?? turn.started_at };
     const userId = userDisplayId(turn);
-    if (!rows.some((row) => row.id === userId || (row.turnId === turn.turn_id && row.message?.role === "user"))) {
+    const userIndex = rows.findIndex((row) => row.id === userId || (row.turnId === turn.turn_id && row.message?.role === "user" && row.message.source_reason !== "steering"));
+    if (userIndex < 0) {
       rows.push({ ...base, id: userId, kind: "message", status: turn.state, message: { display_group_id: groupId, role: "user", content: turn.text, attachments: turn.attachments, created_at: base.createdAt / 1000 } });
+    } else if (turn.state === "queued") {
+      rows[userIndex] = { ...rows[userIndex]!, status: "queued" };
     }
+    if (turn.state === "queued") continue;
     const parts: ConversationRow[] = (turn.stream?.process_parts ?? []).map((part) => part.type === "tool"
       ? { ...base, id: toolDisplayId(turn.turn_id, groupId, part.tool_step.id), kind: "tool", presentation: "process", liveTool: part.tool_step }
       : { ...base, id: part.part_id, kind: "message", presentation: part.type === "text" && part.presentation === "final" ? "final" : "process", status: part.status, message: { display_group_id: groupId, role: "assistant", content: [part.type === "thinking" ? { type: "thinking", thinking: part.text, redacted: part.redacted_count > 0 } : { type: "text", text: part.text }] } });
@@ -181,10 +197,34 @@ export function composeConversationRows(projection: ConversationHistoryProjectio
           ? saved.operation : undefined };
       return { ...saved, presentation: part.presentation };
     });
-    const partIds = new Set(parts.map((part) => part.id));
-    const insertion = rows.findIndex((row) => row.turnId === turn.turn_id && row.message?.role !== "user");
-    for (let i = rows.length - 1; i >= 0; i--) if (partIds.has(rows[i]!.id)) rows.splice(i, 1);
-    if (insertion >= 0) rows.splice(Math.min(insertion, rows.length), 0, ...merged); else rows.push(...merged);
+    if (history.some(row => row.message?.source_reason === "steering")) {
+      // Transcript rows anchor consumed input between model steps. Overlay known stream parts
+      // in place and insert live-only parts up to the next matching transcript row.
+      const positions = new Map(merged.map((part, index) => [part.id, index]));
+      let next = 0;
+      for (let i = 0; i < rows.length; i++) {
+        const index = positions.get(rows[i]!.id);
+        if (index === undefined || index < next) continue;
+        rows.splice(i, 1, ...merged.slice(next, index + 1));
+        i += index - next;
+        next = index + 1;
+      }
+      rows.push(...merged.slice(next));
+    } else {
+      const partIds = new Set(parts.map(part => part.id));
+      const insertion = rows.findIndex(row => row.turnId === turn.turn_id && row.message?.role !== "user");
+      for (let i = rows.length - 1; i >= 0; i--) if (partIds.has(rows[i]!.id)) rows.splice(i, 1);
+      if (insertion >= 0) rows.splice(Math.min(insertion, rows.length), 0, ...merged); else rows.push(...merged);
+    }
+    for (const input of turn.steering ?? []) {
+      const id = userDisplayId(input);
+      if (projection.byId.has(id) || turns.some(other => other.client_message_id === input.client_message_id)) continue;
+      if (turn.state === "completed") continue;
+      rows.push({ ...base, id, kind: "message", createdAt: input.created_at,
+        status: turn.state === "cancelled" ? "cancelled" : turn.state === "error" ? "error" : "steering",
+        message: { role: "user", source_reason: "steering", content: input.text,
+          display_group_id: groupId, attachments: input.attachments, created_at: input.created_at / 1000 } });
+    }
     rows.push({ ...base, id: `status:${turn.turn_id}`, kind: "status", forkable: projection.byId.get(`status:${turn.turn_id}`)?.forkable, status: turn.state, phase: turn.stream?.display_metrics.phase, startedAt: turn.started_at, elapsedMs: turn.started_at > 0 && turn.settled_at > 0 ? turn.settled_at - turn.started_at : undefined });
   }
   for (const item of pending) {
@@ -199,9 +239,10 @@ export function composeConversationRows(projection: ConversationHistoryProjectio
       changedAnswers.add(answerRowId(existing));
       continue;
     }
-    rows.push({ id, groupId: `pending:${item.pendingId}`, turnId: item.turnId ?? "", createdAt: item.createdAt, kind: "message", status: item.error ? "error" : item.turnId ? "accepted" : "sending", error: item.error, message: { display_group_id: id, role: "user", content: item.text, attachments: item.attachments, created_at: item.createdAt / 1000 } });
+    rows.push({ id, groupId: `pending:${item.pendingId}`, turnId: item.turnId ?? "", createdAt: item.createdAt, kind: "message", status: item.error ? "error" : item.steering ? "steering" : item.turnId ? "accepted" : "sending", error: item.error, message: { display_group_id: id, role: "user", ...(item.steering ? { source_reason: "steering" } : {}), content: item.text, attachments: item.attachments, created_at: item.createdAt / 1000 } });
   }
-  return restoreCompactionRows(appendAnswerMetadata(appendTurnArtifacts(orderRows(rows), projection.artifacts, projection.artifactRows), projection.answerRows, changedAnswers), projection.compactions);
+  return restoreCompactionRows(appendAnswerMetadata(appendTurnArtifacts(orderRows(rows), projection.artifacts, projection.artifactRows), projection.answerRows, changedAnswers), projection.compactions)
+    .filter(hasVisibleRowContent);
 }
 
 /** Compatibility entry point for callers without a persistent display controller. */
@@ -219,8 +260,9 @@ function orderRows(rows: ConversationRow[]): ConversationRow[] {
     const time = (starts.get(a.turnId || a.groupId) ?? 0) - (starts.get(b.turnId || b.groupId) ?? 0);
     if (time) return time;
     if (a.turnId && a.turnId === b.turnId) {
-      if (a.message?.role === "user" && b.message?.role !== "user") return -1;
-      if (b.message?.role === "user" && a.message?.role !== "user") return 1;
+      const aInput = a.message?.role === "user" && a.message.source_reason !== "steering";
+      const bInput = b.message?.role === "user" && b.message.source_reason !== "steering";
+      if (aInput !== bInput) return aInput ? -1 : 1;
       // Process headers consume this row; direct answers keep it above the body.
       if (a.kind === "status" && b.kind !== "status") return -1;
       if (b.kind === "status" && a.kind !== "status") return 1;
@@ -305,6 +347,7 @@ function appendAnswerMetadata(rows: ConversationRow[], cached?: ReadonlyMap<stri
 
 export function acknowledgeConversationSend(current: DesktopConversationActivityPayload | undefined, result: DesktopConversationSendPayload, pendingMessage: PendingMessage): DesktopConversationActivityPayload {
 
+  if (result.state === "steered") return current ?? { session_id: result.session_id, active: null, latest: null, queued: [] };
   const optimisticTurn: DesktopConversationTurnPayload = {
     turn_id: result.turn_id,
     message_id: result.message_id,

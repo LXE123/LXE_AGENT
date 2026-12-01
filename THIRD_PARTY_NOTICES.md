@@ -159,8 +159,12 @@ required runtime is absent or older; Office operations do not download it.
 Source: https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist
 
 Python Office dependencies include python-docx 1.2.0 (MIT), python-pptx 1.0.2
-(MIT), lxml (BSD-3-Clause) and XlsxWriter (BSD-2-Clause). Their distribution
-metadata and license files remain in the packaged Python site-packages.
+(MIT), lxml (BSD-3-Clause) and XlsxWriter (BSD-2-Clause). PDF handling adds
+pypdf 7.1.0 (BSD-3-Clause), pdfplumber 0.11.10 (MIT), pdfminer.six (MIT),
+pypdfium2 5.15.2 (BSD-3-Clause / Apache-2.0, bundling PDFium and its listed
+dependency licenses) and cryptography (Apache-2.0 OR BSD-3-Clause). Their
+distribution metadata and license files remain in the packaged Python
+site-packages.
 
 ## Desktop file previews
 
@@ -206,4 +210,26 @@ commit `639ed015397290b3745d163aafe02ffee4aa3f84`, copyright (c) 2026 DeepSeek,
 licensed under MIT. The full license is retained in
 `packages/agent/runtime/native/windows-sandbox/LICENSE` and distributed as
 `runtime/exec-sandbox/DSH-LICENSE`. Koffi 3.1.1 and its license are distributed
-with the native launcher dependencies.
+with the native launcher dependencies. The standalone agent CLI also includes
+Koffi 3.1.1 for its Windows WinHTTP adapter, under the following license.
+
+Copyright (C) 2026 Niels Martignène <niels.martignene@protonmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the “Software”), to deal in
+the Software without restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the
+Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.

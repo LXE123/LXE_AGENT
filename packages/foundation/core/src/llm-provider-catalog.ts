@@ -5,14 +5,17 @@ import { join } from "node:path";
 export const PROVIDER_API_STYLE_ANTHROPIC_MESSAGES = "anthropic_messages" as const;
 export const PROVIDER_API_STYLE_OPENAI_COMPLETIONS = "openai_completions" as const;
 export const PROVIDER_API_STYLE_OPENAI_RESPONSES = "openai_responses" as const;
+export const PROVIDER_API_STYLE_GOOGLE_GENERATIVE_AI = "google_generative_ai" as const;
 
 export type LlmProviderApiStyle =
+  | typeof PROVIDER_API_STYLE_GOOGLE_GENERATIVE_AI
   | typeof PROVIDER_API_STYLE_ANTHROPIC_MESSAGES
   | typeof PROVIDER_API_STYLE_OPENAI_COMPLETIONS
   | typeof PROVIDER_API_STYLE_OPENAI_RESPONSES;
 
 export interface LlmProviderModelSpec {
   id: string;
+  displayName?: string;
   contextWindowTokens: number;
   maxTokens: number;
   supportsVision: boolean;
@@ -113,6 +116,7 @@ export const normalizeProviderKey = (value: unknown): string =>
 const normalizeApiStyle = (value: unknown, path: string): LlmProviderApiStyle => {
   const style = normalizeProviderKey(requiredString(value, path));
   if (style !== PROVIDER_API_STYLE_ANTHROPIC_MESSAGES
+    && style !== PROVIDER_API_STYLE_GOOGLE_GENERATIVE_AI
     && style !== PROVIDER_API_STYLE_OPENAI_COMPLETIONS
     && style !== PROVIDER_API_STYLE_OPENAI_RESPONSES) {
     throw new Error(`${path} is unsupported: ${String(value)}`);
@@ -146,6 +150,7 @@ const parseModel = (id: string, value: unknown, path: string): LlmProviderModelS
   );
   return {
     id,
+    ...(model.display_name === undefined ? {} : { displayName: requiredString(model.display_name, `${path}.${id}.display_name`) }),
     ...(compat ? { compat } : {}),
     contextWindowTokens: positiveInteger(model.context_window_tokens, `${path}.${id}.context_window_tokens`),
     maxTokens: positiveInteger(model.max_tokens, `${path}.${id}.max_tokens`),

@@ -1,5 +1,6 @@
 export * from "./manual-tools";
 export * from "./team-skills";
+import type { TeamSkillsBrowserCommand, TeamSkillsBrowserState, TeamUseRequest } from "./team-skills";
 export type * from "./file-preview";
 import { parseManagedState, type ManagedLlmState } from "@lxe/core/managed-llm";
 import { parseJsonRpcEnvelope, parseJsonRpcJson, JsonRpcError,
@@ -14,6 +15,7 @@ import {
   validateToolStep,
   type ToolStep,
   type AgentJob,
+  type AgentSteeringMessage,
   type DesktopStreamBatchRequest,
   type EmitRequest,
   type JsonObject,
@@ -23,6 +25,8 @@ import {
 } from "@lxe/protocol";
 import {
   parseAgentDashboardRpcCall,
+  parseMcpServerPresets,
+  type McpServerPreset,
   type AgentDashboardRpcCall,
   type DashboardTransport,
 } from "./dashboard-rpc";
@@ -43,7 +47,7 @@ export type DesktopDraftAttachmentPayload = DesktopInputAttachmentPayload & {
   reference_key?: string;
 };
 
-export const AGENT_PROTOCOL_VERSION = 30 as const;
+export const AGENT_PROTOCOL_VERSION = 33 as const;
 
 /** Bounded process preview, independent of model stream sequence and wait cursors. */
 export type ExecTaskSnapshotPayload = {
@@ -110,6 +114,7 @@ export type AgentInitializePayload = {
 
 export type AgentCommandPayloads = {
   initialize: AgentInitializePayload;
+  sync_mcp_server_presets: { servers: McpServerPreset[] };
   update_skill_permissions: { allowed_skill_types: string[] };
   update_managed_llm_credential: {
     credential: ManagedLlmCredential | null;
@@ -118,18 +123,15 @@ export type AgentCommandPayloads = {
   };
   run_turn: { job: AgentJob };
   cancel_turn: { run_id: string; reason?: "user_stop" };
-  steer_turn: {
-    run_id: string;
-    text: string;
-    response_route_id: string;
-    message_id: string;
-  };
+  steer_turn: AgentSteeringMessage & { run_id: string; response_route_id: string; message_id: string };
   ensure_session: { request: SessionWorkspaceRequest };
   resolve_workspace_directory: { session_id: string };
   resolve_artifact: { session_id: string; artifact_id: string };
   resolve_image_view: { session_id: string; view_id: string };
   resolve_image_preview: { session_id: string; kind: "attachment" | "image_view"; id: string };
   resolve_attachment: { session_id: string; attachment_id: string };
+  session_attachment_paths: { session_id: string };
+  unused_attachment_paths: { candidates: { path: string; session_ids: string[] }[] };
   dashboard_call: AgentDashboardRpcCall;
   session_status: SessionStatusRequest;
   shutdown: Record<string, never>;
@@ -141,11 +143,7 @@ export type ConversationImagePreviewSource =
 
 export type AgentCommand = keyof AgentCommandPayloads;
 
-export type AgentSteeringMessage = {
-  text: string;
-  response_route_id?: string;
-  message_id?: string;
-};
+export type { AgentSteeringMessage } from "@lxe/protocol";
 
 export type AgentRunTurnResult = {
   status: "completed" | "cancelled" | "error";
@@ -156,6 +154,23 @@ export type AgentRunTurnResult = {
   /** Steering messages the agent never consumed before the turn ended. */
   remaining_steering: AgentSteeringMessage[];
 };
+
+function steeringContentBlocks(value: unknown): JsonObject[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || !value.every(block => {
+    const part = objectValue(block);
+    if (part?.type === "text") return typeof part.text === "string" && part.text.trim().length > 0;
+    if (part?.type === "local_file") return [part.attachment_id, part.turn_id, part.path, part.media_type].every(
+      field => typeof field === "string" && field.trim().length > 0);
+    if (part?.type !== "image") return false;
+    const source = objectValue(part.source);
+    return source?.type === "base64" && typeof source.media_type === "string" && source.media_type.startsWith("image/")
+      && typeof source.data === "string" && source.data.length > 0;
+  })) {
+    throw new AgentProtocolError("agent protocol steering.user_content_blocks is invalid");
+  }
+  return value;
+}
 
 export function parseAgentRunTurnResult(value: unknown): AgentRunTurnResult {
   const object = objectValue(value);
@@ -187,7 +202,8 @@ export function parseAgentRunTurnResult(value: unknown): AgentRunTurnResult {
         `agent protocol run_turn result.remaining_steering[${index}] must be an object`,
       );
     }
-    if (typeof item.text !== "string" || !item.text.trim()) {
+    const blocks = steeringContentBlocks(item.user_content_blocks);
+    if (typeof item.text !== "string" || (!item.text.trim() && !blocks?.length)) {
       throw new AgentProtocolError(
         `agent protocol run_turn result.remaining_steering[${index}].text must be a non-empty string`,
       );
@@ -197,6 +213,7 @@ export function parseAgentRunTurnResult(value: unknown): AgentRunTurnResult {
     for (const [field, fieldValue] of [
       ["response_route_id", responseRouteId],
       ["message_id", messageId],
+      ["client_message_id", item.client_message_id],
     ] as const) {
       if (fieldValue !== undefined && typeof fieldValue !== "string") {
         throw new AgentProtocolError(
@@ -206,6 +223,8 @@ export function parseAgentRunTurnResult(value: unknown): AgentRunTurnResult {
     }
     return {
       text: item.text.trim(),
+      ...(blocks?.length ? { user_content_blocks: blocks } : {}),
+      ...(typeof item.client_message_id === "string" ? { client_message_id: item.client_message_id } : {}),
       ...(typeof responseRouteId === "string" ? { response_route_id: responseRouteId.trim() } : {}),
       ...(typeof messageId === "string" ? { message_id: messageId.trim() } : {}),
     };
@@ -667,6 +686,13 @@ export interface DesktopUsageBalance {
 export interface WorkspaceApplication { id: string; name: string; icon: string | null }
 
 export type { DesktopTitlebarAction, DesktopTitlebarMenuRequest } from "./titlebar";
+export type ConversationFileLinkRef = Extract<import("./file-preview").SessionFileRef, { path: string }>;
+export type ConversationLinkMenuRequest = { language: "zh" | "en"; x: number; y: number; selection?: "copy" | "copy-and-quote" } & (
+  | { kind: "message"; copyMessage: boolean; fork: boolean }
+  | { kind: "web"; url: string; copyMessage: boolean; fork: boolean }
+  | { kind: "file"; ref: ConversationFileLinkRef }
+);
+export type ConversationLinkMenuAction = "sidebar" | "preview" | "copy-message" | "copy-selection" | "quote-selection" | "fork" | null;
 
 export interface LxeDesktopBridge {
   tools?: import("./manual-tools").ManualToolsBridge;
@@ -675,6 +701,7 @@ export interface LxeDesktopBridge {
   desktop: {
     readonly platform: DesktopPlatform;
     showTitlebarMenu?(request: import("./titlebar").DesktopTitlebarMenuRequest): Promise<import("./titlebar").DesktopTitlebarAction>;
+    showConversationLinkMenu?(request: ConversationLinkMenuRequest): Promise<ConversationLinkMenuAction>;
     getUpdateState?(): Promise<import("./updates").DesktopUpdateState>;
     checkForUpdate?(): Promise<import("./updates").DesktopUpdateState>;
     downloadUpdate?(target: import("./updates").DesktopUpdateIdentity): Promise<import("./updates").DesktopUpdateState>;
@@ -709,6 +736,7 @@ export interface LxeDesktopBridge {
     selectSyntheticPerformerOutput(): Promise<DesktopSyntheticPerformerOutputSelection | null>;
     selectConversationFiles(): Promise<DesktopInputAttachmentPayload[]>;
     stageDroppedConversationFiles(files: File[]): Promise<DesktopInputAttachmentPayload[]>;
+    stagePastedConversationText(text: string, name: string): Promise<DesktopDraftAttachmentPayload>;
     stagePastedConversationFiles(files: File[]): Promise<DesktopDraftAttachmentPayload[]>;
     previewDraftConversationFile(attachmentId: string, variant?: "thumbnail" | "expanded"): Promise<{ data_url: string }>;
     discardConversationFiles(attachmentIds: string[]): Promise<void>;
@@ -720,7 +748,10 @@ export interface LxeDesktopBridge {
     openSyntheticPerformerOutput(taskId: string): Promise<void>;
     listInputAssets(): Promise<DesktopInputAssetSlot[]>;
     revealInputAssetSlot(slot: string): Promise<void>;
-    prepareTeamSkillsView(): Promise<string>;
+    teamSkillsBrowser(mountSrc: string, command: TeamSkillsBrowserCommand): Promise<TeamSkillsBrowserState | null>;
+    teamSkillsView(action: "show" | "hide" | "retry"): Promise<string | null>;
+    /** Answer a team catalog use request: no error once the draft is written, otherwise the actual error. */
+    teamSkillUseResult(requestId: string, error?: string): Promise<void>;
     getAmazonV2Settings(): Promise<DesktopAmazonV2Settings>;
     saveAmazonV2Settings(input: DesktopAmazonV2Settings): Promise<DesktopAmazonV2Settings>;
     onSyntheticPerformerTaskChanged(
@@ -732,6 +763,8 @@ export interface LxeDesktopBridge {
     onConversationStreamEvent(listener: (event: DesktopConversationStreamEvent) => void): () => void;
     onExecUpdate(listener: (update: BackgroundTaskChangedPayload) => void): () => void;
     onDashboardInvalidated(listener: (invalidation: DesktopDashboardInvalidation) => void): () => void;
+    /** A team catalog card asked to start a conversation with this installed skill. */
+    onTeamSkillUse(listener: (request: TeamUseRequest) => void): () => void;
     onStatusChanged(listener: (health: DesktopHealth) => void): () => void;
   };
 }
@@ -743,6 +776,7 @@ const objectValue = (value: unknown): Record<string, unknown> | undefined =>
 
 const agentCommands = new Set<AgentCommand>([
   "initialize",
+  "sync_mcp_server_presets",
   "update_skill_permissions",
   "update_managed_llm_credential",
   "run_turn",
@@ -754,6 +788,8 @@ const agentCommands = new Set<AgentCommand>([
   "resolve_image_view",
   "resolve_image_preview",
   "resolve_attachment",
+  "session_attachment_paths",
+  "unused_attachment_paths",
   "dashboard_call",
   "session_status",
   "shutdown",
@@ -800,6 +836,12 @@ const validateRequestPayload = (command: AgentCommand, payload: Record<string, u
     }
   };
   switch (command) {
+    case "sync_mcp_server_presets":
+      if (Object.keys(payload).some(key => key !== "servers")) {
+        throw new Error("agent protocol sync_mcp_server_presets has unsupported fields");
+      }
+      payload.servers = parseMcpServerPresets(payload.servers);
+      break;
     case "initialize":
       if (!Number.isSafeInteger(payload.protocol_version)) {
         throw new Error("agent protocol initialize.protocol_version must be an integer");
@@ -866,9 +908,13 @@ const validateRequestPayload = (command: AgentCommand, payload: Record<string, u
       requireText("run_id");
       if (payload.reason !== undefined && payload.reason !== "user_stop") throw new Error("agent protocol cancel_turn.reason is invalid");
       break;
-    case "steer_turn":
-      for (const name of ["run_id", "text", "response_route_id", "message_id"]) requireText(name);
+    case "steer_turn": {
+      for (const name of ["run_id", "response_route_id", "message_id"]) requireText(name);
+      const blocks = steeringContentBlocks(payload.user_content_blocks);
+      if (typeof payload.text !== "string" || (!payload.text.trim() && !blocks?.length)) requireText("text");
+      if (payload.client_message_id !== undefined) requireText("client_message_id");
       break;
+    }
     case "ensure_session":
       requireObject("request");
       requireWorkspace(objectValue(payload.request)?.workspace, `${command}.request.workspace`);
@@ -892,6 +938,16 @@ const validateRequestPayload = (command: AgentCommand, payload: Record<string, u
     case "resolve_attachment":
       requireText("session_id");
       requireText("attachment_id");
+      break;
+    case "session_attachment_paths":
+      requireText("session_id");
+      break;
+    case "unused_attachment_paths":
+      if (!Array.isArray(payload.candidates) || payload.candidates.length > 128 || !payload.candidates.every(value => {
+        const candidate = objectValue(value);
+        return typeof candidate?.path === "string" && candidate.path.length > 0 && Array.isArray(candidate.session_ids)
+          && candidate.session_ids.every(id => typeof id === "string" && id.length > 0);
+      })) throw new Error("unused_attachment_paths requires up to 128 paths with originating session IDs");
       break;
     case "dashboard_call":
       parseAgentDashboardRpcCall(payload);

@@ -1,4 +1,5 @@
 import { ForkMenu } from "./ForkMenu";
+import { useConversationLinkMenu } from "./use-conversation-link-menu";
 import { AppCaption } from "../../shared/app-frame";
 import { useAutomationEditing } from "./use-automation-editing";
 import { projectSessionTitle } from "../../api/session-titles";
@@ -9,14 +10,19 @@ import { Pencil } from "lucide-react";
 import { ApprovalGate, PermissionPicker } from "./permissions";
 import { ReferenceComposer } from "./ReferenceComposer";
 import { UserReferenceText } from "./UserReferenceText";
+import { UserMessagePreview } from "./UserMessagePreview";
 import { FileAvailabilityBadge } from "../file-preview/FileFailure";
 import { PreviewHeaderActions, usePreviewSidebar } from "../file-preview/Sidebar";
 import { OpenFileButton } from "../file-preview/OpenFileButton";
 import { UserQuestionGate } from "./user-questions";
 import { questionAnswerSummary, UserQuestionSummary } from "./user-question-summary";
 import type { PendingUserQuestion, PendingApproval, PermissionMode } from "@lxe/desktop-protocol";
-import type { DesktopDraftAttachmentPayload } from "@lxe/desktop-protocol";
-import { conversationAttachments } from "./attachment-draft";
+import { PastedTextPreview } from "./pasted-text-preview";
+import { conversationAttachments, type ComposerAttachment } from "./attachment-draft";
+import { ComposerQuotes } from "./ComposerQuotes";
+import { SelectionQuote } from "./SelectionQuote";
+import { composeQuotedMessage } from "./message-quotes";
+import { removeQuotes, useComposerQuotes, type ComposerQuoteAction } from "./composer-quotes";
 import { useComposerDraft } from "./composer-draft";
 import { SentAttachmentList } from "./sent-attachments";
 import { FILE_TYPE_ICONS, FileAttachmentIcon, FileAttachmentInfo } from "./file-attachment-display";
@@ -24,6 +30,8 @@ import { selectContextDisplay } from "./context-display";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { StreamingMarkdown as MessageMarkdown } from "../../shared/ui/streaming-markdown";
+import { OpenMarkdownFileContext } from "../../shared/ui/markdown";
+import type { WorkspaceFileLink } from "../../shared/markdown";
 import {
   ArrowUp,
   Brain,
@@ -41,7 +49,6 @@ import {
   GitFork,
   Info,
   LoaderCircle,
-  MessageSquareText,
   MoreVertical,
   PackageCheck,
   Paperclip,
@@ -86,6 +93,7 @@ import { useDialogFocus } from "../../shared/ui/use-dialog-focus";
 import { ProviderBrandMark } from "../../shared/ui/provider-brand-mark";
 import {
   conversationModelChoices,
+  currentModelDisplayName,
   modelDisabledReasonLabel,
   modelThinkingLevelLabel,
 } from "../models/model";
@@ -569,17 +577,15 @@ function TurnFileList({
   // it doubles as the anchor the eye lands on, and without it the list reads as
   // a wall of text. It earns that by being quiet - the extension itself still
   // leaves the name, which is where the width was going.
-  const heading = t.conversation.files(formatNumber(files.length));
   return (
-    <section className="turn-file-section" aria-label={heading}>
-      <div className="turn-file-heading">{heading}</div>
+    <section className="turn-file-section conversation-chrome-theme" aria-label={t.conversation.files(formatNumber(files.length))}>
       <div className="turn-file-grid">
         {files.map((file) => {
           const extension = fileExtensionLabel(file.name);
           const isOpening = opening.has(file.artifact_id);
           const error = errors.get(file.artifact_id) ?? "";
           return (
-            <div className={`turn-file-item conversation-chrome-theme${error ? " has-error" : ""}`} key={file.artifact_id}>
+            <div className="turn-file-item" key={file.artifact_id}>
               <button
                 aria-busy={isOpening}
                 aria-label={t.conversation.openFile(file.name)}
@@ -634,13 +640,15 @@ function InputAttachmentList({
   onOpen,
   onRemove,
 }: {
-  attachments: DesktopDraftAttachmentPayload[];
+  attachments: ComposerAttachment[];
   draft?: boolean;
   onOpen?: (attachmentId: string) => Promise<void>;
   onRemove?: (attachmentId: string) => void;
 }) {
   const t = useUiText();
   const [error, setError] = useState("");
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const preview = draft && previewId ? attachments.find(item => item.attachment_id === previewId) : undefined;
   const open = async (attachmentId: string) => {
     if (!onOpen) return;
     setError("");
@@ -653,32 +661,41 @@ function InputAttachmentList({
   return (
     <div className={`turn-file-list input-attachment-list${draft ? " input-attachment-draft" : ""}`} role="group" aria-label={t.conversation.attachments}>
       {!draft ? <span className="turn-file-label">{t.conversation.attachments}</span> : null}
-      {attachments.map((attachment) => draft && attachment.media_type.startsWith("image/") ? (
-        <DraftImageAttachment key={attachment.attachment_id} attachment={attachment} onRemove={onRemove} />
-      ) : (
-        <span className={`input-attachment-chip${draft ? " input-attachment-file" : ""}`} key={attachment.attachment_id}>
-          <button
-            className="turn-file-chip"
-            disabled={!onOpen}
-            onClick={() => void open(attachment.attachment_id)}
-            title={onOpen ? t.conversation.openFile(attachment.name) : attachment.name}
-            type="button"
-          >
-            {draft ? <FileAttachmentIcon name={attachment.name} /> : <Paperclip size={14} />}
-            <FileAttachmentInfo name={attachment.name} />
-          </button>
-          {onRemove ? (
+      {attachments.map((attachment) => {
+        if (draft && attachment.media_type.startsWith("image/")) {
+          return <DraftImageAttachment key={attachment.attachment_id} attachment={attachment} onRemove={onRemove} />;
+        }
+        const hasTextPreview = draft && attachment.pastedText !== undefined;
+        const canOpen = hasTextPreview || Boolean(onOpen);
+        return (
+          <span className={`input-attachment-chip${draft ? " input-attachment-file" : ""}`} key={attachment.attachment_id}>
             <button
-              aria-label={t.conversation.removeAttachment(attachment.name)}
-              className="input-attachment-remove"
-              onClick={() => onRemove(attachment.attachment_id)}
+              aria-haspopup={hasTextPreview ? "dialog" : undefined}
+              className="turn-file-chip"
+              disabled={!canOpen}
+              onClick={() => hasTextPreview ? setPreviewId(attachment.attachment_id) : void open(attachment.attachment_id)}
+              title={canOpen ? t.conversation.openFile(attachment.name) : attachment.name}
               type="button"
             >
-              <X size={12} />
+              {draft ? <FileAttachmentIcon name={attachment.name} /> : <Paperclip size={14} />}
+              <FileAttachmentInfo name={attachment.name} />
             </button>
-          ) : null}
-        </span>
-      ))}
+            {onRemove ? (
+              <button
+                aria-label={t.conversation.removeAttachment(attachment.name)}
+                className="input-attachment-remove"
+                onClick={() => onRemove(attachment.attachment_id)}
+                type="button"
+              >
+                <X size={12} />
+              </button>
+            ) : null}
+          </span>
+        );
+      })}
+      {preview?.pastedText !== undefined && (
+        <PastedTextPreview name={preview.name} text={preview.pastedText} onClose={() => setPreviewId(null)} />
+      )}
       {error ? <div className="turn-file-error" role="alert">{t.conversation.openFileFailed(error)}</div> : null}
     </div>
   );
@@ -706,7 +723,7 @@ export function ConversationModelPicker({
   const choices = useMemo(() => conversationModelChoices(models), [models]);
   const triggerLabel = loading
     ? t.common.loading
-    : current?.credential_source === "cloud" ? "云端" : current?.model || t.models.modelOptionUnavailable;
+    : current?.credential_source === "cloud" ? "云端" : currentModelDisplayName(current) || t.models.modelOptionUnavailable;
 
   useEffect(() => {
     if (!open) return;
@@ -746,15 +763,15 @@ export function ConversationModelPicker({
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label={`${t.models.currentModel}: ${triggerLabel}`}
-        className="conversation-model-trigger"
+        className="composer-toolbar-control conversation-model-trigger"
         disabled={disabled || loading || !current}
         onClick={() => setOpen((value) => !value)}
         ref={triggerRef}
         title={t.models.effectiveNextTurn}
         type="button"
       >
-        <ProviderBrandMark provider={current?.provider} size={15} />
-        <span>{triggerLabel}</span>
+        <ProviderBrandMark provider={current?.provider} size={13} />
+        <span className="conversation-model-name">{triggerLabel}</span>
         {saving ? <LoaderCircle aria-hidden className="conversation-spinner" size={13} /> : null}
       </button>
       {open ? (
@@ -817,6 +834,7 @@ function ConversationThinkingPicker({
   const [open, setOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [dragRatio, setDragRatio] = useState<number | null>(null);
+  const helpId = React.useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -919,7 +937,7 @@ function ConversationThinkingPicker({
         aria-expanded={editable ? open : undefined}
         aria-haspopup={editable ? "menu" : undefined}
         aria-label={`${t.models.thinkingEffort}: ${selectedLabel}`}
-        className="conversation-thinking-trigger"
+        className="composer-toolbar-control conversation-thinking-trigger"
         disabled={disabled || saving || !editable}
         onClick={() => setOpen((value) => !value)}
         ref={triggerRef}
@@ -936,13 +954,13 @@ function ConversationThinkingPicker({
               {t.models.thinkingEffort} <strong>{selectedLabel}</strong>
             </span>
             <button
-              aria-label={t.models.thinkingEffortHint}
+              aria-label={t.models.thinkingEffortHelp}
+              aria-describedby={helpId}
               className="conversation-thinking-help"
               type="button"
             >
               <CircleHelp aria-hidden size={13} />
-              <span className="conversation-thinking-tooltip" role="tooltip">
-                <strong>{t.models.thinkingEffort}</strong>
+              <span className="conversation-thinking-tooltip" id={helpId} role="tooltip">
                 <span>{t.models.thinkingEffortHint}</span>
                 <small>{t.models.thinkingEffectiveNextTurn}</small>
               </span>
@@ -1064,7 +1082,7 @@ function ConversationContextMeter({
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={label}
-        className="conversation-context-trigger"
+        className="composer-toolbar-control conversation-context-trigger"
         data-level={ratio >= 0.9 ? "critical" : ratio >= 0.7 ? "warn" : "normal"}
         onClick={() => setOpen((value) => !value)}
         ref={triggerRef}
@@ -1125,6 +1143,7 @@ function ConversationContextMeter({
 }
 
 export function ConversationComposer({
+  quoteRef,
   permissionMode = "workspace-write", permissionSessionId,
   question, onQuestionAnswered, approvals = [], onApprovalChanged,
   contextDetail,
@@ -1148,6 +1167,7 @@ export function ConversationComposer({
   onQuestionAnswered?: () => void;
   permissionMode?: PermissionMode;
   permissionSessionId?: string;
+  quoteRef?: React.RefObject<ComposerQuoteAction>;
   contextDetail: SessionDetailPayload | null;
   activity: DesktopConversationActivityPayload | null;
   conversationKey: string;
@@ -1178,17 +1198,22 @@ export function ConversationComposer({
     tooMany: () => callbacksRef.current.t.conversation.tooManyScreenshots,
   });
   const attachments = attachmentDraft.items;
-  useAutomationEditing(permissionSessionId, runtimeReady && (text.trim().length > 0 || attachments.length > 0));
+  const quotes = useComposerQuotes(conversationKey);
+  const composedText = composeQuotedMessage(quotes, text);
+  const message = composedText.trim();
+  const hasDraft = Boolean(message || attachments.length);
+  useAutomationEditing(permissionSessionId, runtimeReady && hasDraft);
   const [dragActive, setDragActive] = useState(false);
   const textareaRef = useRef<HTMLDivElement>(null);
   const previousConversationKey = useRef(conversationKey);
   const currentConversationKey = useRef(conversationKey);
   currentConversationKey.current = conversationKey;
   const hasWork = Boolean(activity?.active || activity?.queued.length);
-  const actionLabel = hasWork
-    ? stopping ? t.conversation.stopping : t.conversation.stop
+  const showStop = hasWork && (Boolean(question) || (!hasDraft && !attachmentDraft.pending));
+  const stopPending = stopping || activity?.active?.state === "stopping";
+  const actionLabel = showStop
+    ? stopPending ? t.conversation.stopping : t.conversation.stop
     : sending ? t.conversation.sending : t.conversation.send;
-  const showCharacterCount = text.length >= Math.floor(8192 * 0.75);
   const selectFiles = () => {
     setError("");
     return attachmentDraft.stage(async () => {
@@ -1242,7 +1267,6 @@ export function ConversationComposer({
     };
   }, [runtimeReady, question, stageDroppedFiles]);
   const submit = async () => {
-    const message = text.trim();
     if (!runtimeReady || question || modelSaving || thinkingSaving || sending || attachmentDraft.pending > 0 || (!message && attachments.length === 0)) return;
     setSending(true);
     setError("");
@@ -1252,6 +1276,7 @@ export function ConversationComposer({
       await onSend(message, submitted);
       attachmentDraft.sent(submitted.map((item) => item.attachment_id));
       clearSentDraft(target, text);
+      removeQuotes(target, quotes.map(q => q.id));
       if (currentConversationKey.current !== target) return;
       if (textareaRef.current) textareaRef.current.style.height = "auto";
     } catch (cause) {
@@ -1262,7 +1287,7 @@ export function ConversationComposer({
     }
   };
   const stop = async () => {
-    if (!hasWork || stopping) return;
+    if (!hasWork || stopPending) return;
     setStopping(true);
     setError("");
     try {
@@ -1283,8 +1308,16 @@ export function ConversationComposer({
           <InputAttachmentList draft attachments={attachments} onRemove={sending ? undefined : removeAttachment} />
         ) : null}
         {attachmentDraft.pending > 0 ? <span className="conversation-input-hint" role="status">{t.conversation.preparingAttachments}</span> : null}
+        <ComposerQuotes session={conversationKey} quotes={quotes} quoteRef={quoteRef} editorRef={textareaRef} disabled={!runtimeReady} />
         <ReferenceComposer ref={textareaRef} session={conversationKey} value={text} onChange={setText}
-          disabled={!runtimeReady} placeholder={runtimeReady ? t.conversation.placeholder : runtimeUnavailableMessage}
+          disabled={!runtimeReady} placeholder={runtimeReady ? (activity?.active?.state === "running" ? t.conversation.steerPlaceholder : t.conversation.placeholder) : runtimeUnavailableMessage}
+          onPasteText={pasted => {
+            setError("");
+            void attachmentDraft.stageText(pasted, t.conversation.pastedTextName, async (value, name) => {
+              if (!window.lxe) throw new Error(t.conversation.unavailable);
+              return window.lxe.desktop.stagePastedConversationText(value, name);
+            });
+          }}
           onSubmit={() => void submit()} onFiles={files => {
             if (!runtimeReady || sending) return;
             setError("");
@@ -1298,13 +1331,13 @@ export function ConversationComposer({
           <div className="conversation-compose-leading">
             <button
               aria-label={t.conversation.addFiles}
-              className="conversation-attach-button"
+              className="composer-toolbar-control conversation-attach-button"
               disabled={!runtimeReady || sending}
               onClick={() => void selectFiles()}
               title={t.conversation.addFiles}
               type="button"
             >
-              <Paperclip size={17} />
+              <Paperclip size={16} strokeWidth={1.75} />
             </button>
             <PermissionPicker key={conversationKey} sessionId={permissionSessionId ?? conversationKey} initialMode={permissionMode} ready={runtimeReady} />
             {!runtimeReady ? <span className="conversation-input-hint">{runtimeUnavailableMessage}</span> : null}
@@ -1325,38 +1358,26 @@ export function ConversationComposer({
               onChange={onThinkingLevelChange}
               saving={thinkingSaving}
             />
-            {showCharacterCount ? (
-              <span className="conversation-character-count">
-                {t.conversation.characterCount(formatNumber(text.length), formatNumber(8192))}
-              </span>
-            ) : null}
-            {/* One button, two modes: it stops the running turn while there is
-                work, and sends otherwise. Enter still queues a message mid-turn. */}
             <button
               aria-label={actionLabel}
               className="conversation-send-button"
-              data-mode={hasWork ? "stop" : "send"}
-              disabled={hasWork
-                ? stopping
-                : !runtimeReady || modelSaving || thinkingSaving || sending || attachmentDraft.pending > 0 || (!text.trim() && attachments.length === 0)}
-              onClick={() => void (hasWork ? stop() : submit())}
+              data-mode={showStop ? "stop" : "send"}
+              disabled={showStop
+                ? stopPending
+                : !runtimeReady || Boolean(question) || modelSaving || thinkingSaving || sending || attachmentDraft.pending > 0 || !hasDraft}
+              onClick={() => void (showStop ? stop() : submit())}
               title={actionLabel}
               type="button"
             >
-              {(hasWork ? stopping : sending)
+              {(showStop ? stopPending : sending)
                 ? <LoaderCircle className="conversation-spinner" size={17} />
-                : hasWork
+                : showStop
                   ? <Square aria-hidden fill="currentColor" size={13} strokeWidth={0} />
-                  : <ArrowUp aria-hidden size={18} strokeWidth={2.4} />}
+                  : <ArrowUp aria-hidden size={16} strokeWidth={2} />}
             </button>
           </div>
         </div>
       </div>
-      {activity?.queued.length ? (
-        <div className="conversation-queue-status" role="status">
-          {t.conversation.queuedCount(formatNumber(activity.queued.length))}
-        </div>
-      ) : null}
       {error ? <div className="conversation-compose-error" role="alert">{error}</div> : null}
       </ApprovalGate>
     </div>
@@ -1384,7 +1405,7 @@ function ConversationStatus({ row }: { row: ConversationRow }) {
     }
   };
   const label = row.status === "error" ? t.conversation.error : row.status === "cancelled" ? t.conversation.cancelled
-    : row.status === "completed" ? t.conversation.completed : row.status === "queued" ? t.conversation.queued
+    : row.status === "completed" ? t.conversation.completed
     : row.status === "stopping" ? t.conversation.stopping : phaseLabel();
   return <div aria-live={row.status === "error" ? "assertive" : "polite"} className={`live-progress-status conversation-chrome-theme state-${row.status}`}>
     {active ? <LoaderCircle className="conversation-spinner" size={13} /> : null}
@@ -1401,11 +1422,11 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
 }) {
   const t = useUiText();
   const stateLabel = row.status === "error" ? t.conversation.error : row.status === "cancelled" ? t.conversation.cancelled
-    : row.status === "completed" ? t.conversation.completed : row.status === "queued" ? t.conversation.queued : t.conversation.running;
+    : row.status === "completed" ? t.conversation.completed : row.status === "queued" ? t.conversation.queued : row.status === "steering" ? t.conversation.steering : t.conversation.running;
   if (row.kind === "status") return <ConversationStatus row={row} />;
   if (row.kind === "compaction") {
     const count = row.message?.context_marker?.compacted_count;
-    return <div className="conversation-compaction-marker">
+    return <div className="conversation-compaction-marker conversation-chrome-theme">
       <span>{t.conversation.contextCompacted(typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? count : undefined)}</span>
     </div>;
   }
@@ -1441,11 +1462,15 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
   const message = row.message!;
   const blocks = Array.isArray(message.content) ? message.content : [];
   const thinking = blocks.length === 1 && isRecord(blocks[0]) && ["thinking", "redacted_thinking"].includes(String(blocks[0].type)) ? blocks[0] : undefined;
-  if (thinking) return <div className="process-message-content">
-    {row.status === "error" ? <div className="process-thinking-text">{stateLabel}</div> : null}
-    <div className="process-thinking-paragraphs">{thinkingParagraphs(String(thinking.thinking ?? "")).map((paragraph, index) => <div className="process-thinking-text" key={index}>{paragraph}</div>)}</div>
-    {thinking.redacted || thinking.type === "redacted_thinking" ? <div className="process-thinking-text redacted">{t.message.redactedThinking}</div> : null}
-  </div>;
+  if (thinking) {
+    const paragraphs = thinkingParagraphs(String(thinking.thinking ?? ""));
+    return <div className="process-message-content">
+      {row.status === "error" ? <div className="process-thinking-text">{stateLabel}</div> : null}
+      {paragraphs.length > 0 && <div className="process-thinking-paragraphs">{paragraphs.map((paragraph, index) => <div className="process-thinking-text" key={index}>{paragraph}</div>)}</div>}
+      {thinking.redacted || thinking.type === "redacted_thinking" ? <div className="process-thinking-text redacted">{t.message.redactedThinking}</div> : null}
+      {message.attachments?.length ? <InputAttachmentList attachments={message.attachments} onOpen={onOpenAttachment} /> : null}
+    </div>;
+  }
   if (row.presentation === "process" && message.role === "assistant") return <div className="timeline-text process-message-content">
     <MessageContent content={message.content} message={message} isStreaming={isStreaming} />
     {row.status === "error" ? <div role="status">{stateLabel}</div> : null}
@@ -1453,23 +1478,30 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
   </div>;
   if (message.role !== "user" && message.role !== "assistant") return <article className="message-card role-system"><RoleBadge role={message.role} /><MessageContent content={message.content} message={message} isStreaming={isStreaming} /></article>;
   const role = message.role;
+  const deliveryStatus = role === "user" && ["sending", "queued", "steering", "cancelled"].includes(row.status ?? "")
+    ? <div className="optimistic-message-state" role="status">{stateLabel}</div> : null;
   if (role === "user" && message.attachments?.length) {
     const text = readerFacingMessageText(message);
     return <div className="message-with-meta role-user has-sent-attachments conversation-chrome-theme">
       <SentAttachmentList attachments={message.attachments} sessionId={attachmentSessionId}
         ready={row.status !== "sending" && !row.error} onOpen={onOpenAttachment} />
-      {text.trim() ? <article className="message-card role-user"><UserReferenceText text={text} skills={Array.isArray(message.invoked_skills) ? message.invoked_skills : []} /></article> : null}
+      {text.trim() ? <article className="message-card role-user">
+        <UserMessagePreview expanded={expanded} onToggle={() => onToggle(row.id)}>
+          <UserReferenceText text={text} skills={Array.isArray(message.invoked_skills) ? message.invoked_skills : []} />
+        </UserMessagePreview>
+        {deliveryStatus}
+      </article> : deliveryStatus}
       {row.error ? <div role="alert">{row.error}</div> : row.status === "error" ? <div role="status">{stateLabel}</div> : null}
-      {["sending", "queued"].includes(row.status ?? "") ? <div className="optimistic-message-state">{stateLabel}</div> : null}
       <MessageMeta createdAt={Number(message.created_at ?? row.createdAt / 1000)} role={role} text={text} />
     </div>;
   }
+  const content = <MessageContent content={message.content} message={message} isStreaming={isStreaming} />;
   return <div className={`message-with-meta role-${role}${role === "user" ? " conversation-chrome-theme" : ""}`}>
     <article className={`message-card role-${role}${row.presentation === "final" ? " response-final-answer" : ""}${message.attachments?.length ? " has-attachments" : ""}`}>
-      <MessageContent content={message.content} message={message} isStreaming={isStreaming} />
+      {role === "user" ? <UserMessagePreview expanded={expanded} onToggle={() => onToggle(row.id)}>{content}</UserMessagePreview> : content}
       {message.attachments?.length ? <InputAttachmentList attachments={message.attachments} onOpen={onOpenAttachment} /> : null}
       {row.error ? <div role="alert">{row.error}</div> : row.status === "error" ? <div role="status">{stateLabel}</div> : null}
-      {role === "user" && ["sending", "queued"].includes(row.status ?? "") ? <div className="optimistic-message-state">{stateLabel}</div> : null}
+      {deliveryStatus}
     </article>
     {row.presentation !== "final" ? <MessageMeta createdAt={Number(message.created_at ?? row.createdAt / 1000)} role={role} text={readerFacingMessageText(message)} /> : null}
   </div>;
@@ -1552,8 +1584,26 @@ export function SessionDetailView({
   const session = rawSession ? projectSessionTitle(rawSession) : rawSession;
   const messages = detail?.messages || [];
   const sessionKey = display?.viewKey ?? session?.session_id ?? "new";
+  const messageSessionId = display?.sessionId || session?.session_id;
+  const panel = usePreviewSidebar();
+  const openPreview = panel?.session === messageSessionId ? panel?.open : undefined;
+  const directory = session?.session_id === messageSessionId ? session?.workspace.directory : undefined;
+  const openMarkdownFile = useMemo(() => {
+    if (!messageSessionId || !openPreview) return null;
+    return { directory, sessionId: messageSessionId, open({ kind, path, line, endLine }: WorkspaceFileLink) {
+      void openPreview({ session_id: messageSessionId, kind, path }, undefined, "sidebar", line, endLine);
+    } };
+  }, [messageSessionId, openPreview, directory]);
   const rows = display?.rows ?? conversationRows(messages,
     [activity?.latest, activity?.active, ...(activity?.queued ?? [])].filter((turn): turn is DesktopConversationTurnPayload => Boolean(turn)), pendingMessages);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const quoteRef = useRef<ComposerQuoteAction>(null);
+  const linkMenu = useConversationLinkMenu({
+    quote: quoteRef,
+    rows, sessionId: messageSessionId, directory, openFile: openMarkdownFile?.open,
+    openBrowser: panel?.session === messageSessionId ? panel?.openBrowser : undefined,
+    fork: runtimeReady && !forking ? onFork : undefined, activeTurn: activity?.active?.turn_id,
+  });
   const process = useProcessRows(groupImageViewRows(rows), sessionKey);
   const [expandedRows, setExpandedRows] = useState<Map<string, boolean>>(() => new Map());
   useEffect(() => { setExpandedRows(new Map()); }, [sessionKey]);
@@ -1565,12 +1615,7 @@ export function SessionDetailView({
         {/* Keep title and actions in the two grid columns; a third sibling
             would create another row in the native title bar. */}
         <div className="conversation-header-copy">
-          {newConversation ? workspaceControl : (
-            <>
-              <MessageSquareText aria-hidden="true" className="conversation-header-icon" size={15} />
-              <h2 title={title}>{title}</h2>
-            </>
-          )}
+          {newConversation ? workspaceControl : <h2 title={title}>{title}</h2>}
         </div>
         <div className="conversation-header-actions">
           {newConversation ? null : workspaceControl}
@@ -1580,20 +1625,26 @@ export function SessionDetailView({
           <PreviewHeaderActions />
         </div>
       </header></AppCaption>
-      <div className="conversation-body">
-        <ConversationWindow key={sessionKey} rows={process.rows} hasOlder={hasOlder} hasNewer={hasNewer}
-          connection={display?.connection} jumpVersion={display?.jump} onFollowingChange={onFollowingChange}
-          followingIntent={display?.following} historyTarget={display?.historyTarget}
-          loadOlder={onLoadOlder} loadNewer={onLoadNewer} jumpToLatest={onJumpToLatest} onVisibleGroups={onVisibleGroups}
-          pageError={loadOlderError || display?.error || error} retryLatest={!loadOlderError}
-          empty={loading || display?.loadState === "loading" ? <EmptyState label={t.sessionDetail.loading} />
-            : error || display?.error ? <EmptyState label={t.common.errorPrefix(t.sessionDetail.errorLabel, display?.error || error)} />
-            : newConversation ? <ConversationWelcome enabled={runtimeReady} /> : <div className="conversation-empty" role="status">{t.sessionDetail.empty}</div>}
-          renderRow={(row) => <UnifiedConversationRow row={row} expanded={row.kind === "process" ? process.states.get(row.id)?.expanded ?? false : expandedRows.get(row.id) ?? false} onToggle={row.kind === "process" ? process.toggle : toggleRow}
-            onFork={onFork} forkDisabled={!!forking || !runtimeReady || row.turnId === activity?.active?.turn_id}
-            onOpenFile={onOpenFile} onRevealFile={onRevealFile} onOpenAttachment={onOpenAttachment} attachmentSessionId={display?.sessionId || session?.session_id} />} />
+      <div className="conversation-body" ref={bodyRef} onContextMenu={linkMenu.show}>
+        {linkMenu.error && <div className="conversation-compose-error" role="alert">{linkMenu.error}</div>}
+        <OpenMarkdownFileContext.Provider value={openMarkdownFile}>
+          <ConversationWindow key={sessionKey} rows={process.rows} hasOlder={hasOlder} hasNewer={hasNewer}
+            connection={display?.connection} jumpVersion={display?.jump} onFollowingChange={onFollowingChange}
+            followingIntent={display?.following} historyTarget={display?.historyTarget}
+            loadOlder={onLoadOlder} loadNewer={onLoadNewer} jumpToLatest={onJumpToLatest} onVisibleGroups={onVisibleGroups}
+            pageError={loadOlderError || display?.error || error} retryLatest={!loadOlderError}
+            empty={loading || display?.loadState === "loading" ? <EmptyState label={t.sessionDetail.loading} />
+              : error || display?.error ? <EmptyState label={t.common.errorPrefix(t.sessionDetail.errorLabel, display?.error || error)} />
+              : newConversation ? <ConversationWelcome enabled={runtimeReady} /> : <div className="conversation-empty" role="status">{t.sessionDetail.empty}</div>}
+            renderRow={(row) => <UnifiedConversationRow row={row} expanded={row.kind === "process" ? process.states.get(row.id)?.expanded ?? false : expandedRows.get(row.id) ?? false} onToggle={row.kind === "process" ? process.toggle : toggleRow}
+              onFork={onFork} forkDisabled={!!forking || !runtimeReady || row.turnId === activity?.active?.turn_id}
+              onOpenFile={onOpenFile} onRevealFile={onRevealFile} onOpenAttachment={onOpenAttachment} attachmentSessionId={messageSessionId} />} />
+        </OpenMarkdownFileContext.Provider>
+        {messageSessionId && runtimeReady && !question && !approvals.length &&
+          <SelectionQuote key={sessionKey} root={bodyRef} quoteRef={quoteRef} />}
         <div className="conversation-composer-dock">
           <ConversationComposer
+            quoteRef={quoteRef}
             permissionSessionId={session?.session_id ?? ""}
             permissionMode={session?.permission_mode ?? "workspace-write"}
             approvals={approvals} onApprovalChanged={onApprovalChanged}
@@ -1693,7 +1744,7 @@ function SessionActionsMenu({
   return createPortal(
     <div
       aria-label={t.sessions.actionsFor(session.title || t.common.unnamedSession)}
-      className="session-actions-menu"
+      className="session-actions-menu conversation-chrome-theme"
       onKeyDown={handleKeyDown}
       ref={menuRef}
       role="menu"

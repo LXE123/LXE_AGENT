@@ -4,9 +4,13 @@ import { createLogger, type Logger } from "@lxe/core";
 import { Agent, FormData as DirectFormData, fetch as directFetch, type RequestInit as DirectRequestInit } from "undici/index.js";
 import { cachedSystemProxy, type ManualSystemProxy } from "./system-proxy";
 import { environmentRoute, systemRoute } from "./proxy-route";
+import { createWindowsRouteResolver } from "./windows-proxy";
+import type { queryWinHttp } from "./winhttp-client";
 
 type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 interface FetchOptions {
+  platform?: NodeJS.Platform;
+  winHttp?: typeof queryWinHttp;
   environment?: Record<string, string | undefined>;
   systemProxy?: () => Promise<ManualSystemProxy>;
   fetch?: Fetch;
@@ -77,6 +81,8 @@ export function createHarnessFetch(options: FetchOptions = {}): Fetch {
   const systemProxy = options.systemProxy ?? cachedSystemProxy();
   const environment = options.environment ?? process.env;
   const logger = options.logger ?? createLogger("runtime.network");
+  const windowsRoute = (options.platform ?? process.platform) === "win32"
+    ? createWindowsRouteResolver(environment, logger, options.winHttp) : undefined;
   const send: Fetch = options.fetch ?? routedFetch;
   return async (input, init) => {
     let url = new URL(input instanceof Request ? input.url : input);
@@ -92,7 +98,10 @@ export function createHarnessFetch(options: FetchOptions = {}): Fetch {
     for (let count = 0; ; count++) {
       request.signal?.throwIfAborted();
       // Never retry a failed proxy via a direct connection: leave retry policy to the caller.
-      const route = environmentRoute(url, environment) ?? systemRoute(url, await abortable(systemProxy(), request.signal));
+      const route = windowsRoute
+        ? await abortable(windowsRoute(url), request.signal)
+        : environmentRoute(url, environment) ?? systemRoute(url, await abortable(systemProxy(), request.signal));
+      request.signal?.throwIfAborted();
       logger.debug("http_request_route", { destination: url.origin, source: route.source,
         proxy: route.proxy ? new URL(route.proxy).origin : undefined });
       const response = await send(url, { ...request, proxy: route.proxy, redirect: redirect === "follow" ? "manual" : redirect } as RequestInit);
@@ -114,7 +123,7 @@ export function createHarnessFetch(options: FetchOptions = {}): Fetch {
         throw new TypeError("Cannot replay a streaming request body after an HTTP redirect");
       }
       if (next.origin !== url.origin) {
-        for (const name of ["authorization", "x-api-key", "proxy-authorization", "www-authenticate", "cookie", "cookie2", "referer"]) headers.delete(name);
+        for (const name of ["authorization", "x-api-key", "x-goog-api-key", "proxy-authorization", "www-authenticate", "cookie", "cookie2", "referer"]) headers.delete(name);
       }
       headers.delete("host");
       request = { ...request, headers };

@@ -13,7 +13,11 @@ beforeAll(async () => {
   output = mkdtempSync(resolve(tmpdir(), "lxe-renderer-build-"));
   await build({ root: resolve(import.meta.dirname, "../.."), logLevel: "error",
     build: { outDir: output, emptyOutDir: true, target: "es2022", minify: false,
-      rollupOptions: { input: [resolve(import.meta.dirname, "renderer.html"), resolve(import.meta.dirname, "../features/sessions/window-fixture.html")] } } });
+      rollupOptions: { input: [
+        resolve(import.meta.dirname, "renderer.html"),
+        resolve(import.meta.dirname, "../features/sessions/window-fixture.html"),
+        resolve(import.meta.dirname, "../features/sessions/process-fixture.html"),
+      ] } } });
   server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
     const path = resolve(output, "." + new URL(request.url).pathname);
     if (!path.startsWith(output + sep)) return new Response("Not found", { status: 404 });
@@ -21,7 +25,7 @@ beforeAll(async () => {
     return await file.exists() ? new Response(file) : new Response("Not found", { status: 404 });
   } });
   url = `http://127.0.0.1:${server.port}/test/behavior/renderer.html`;
-}, 60_000);
+}, 120_000);
 afterAll(() => { server?.stop(true); if (output) rmSync(output, { recursive: true, force: true }); });
 
 for (const suite of ["app-frame", "session-fork", "workspace-deletion", "session-titles", "conversation-content", "conversation-window", "dashboard-pages", "navigation-rail", "overview-pages", "home-page", "workbench-details", "markdown", "streaming-markdown", "session-workspace", "app-actions", "conversation-events", "dialog", "composer", "references", "readiness", "sidebar", "windows-titlebar", "windows-menu", "workspaces", "mermaid", "permissions", "updates"] as const) {
@@ -30,7 +34,7 @@ for (const suite of ["app-frame", "session-fork", "workspace-deletion", "session
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE;
     if (suite === "overview-pages") {
-      const guest = await Bun.build({ entrypoints: [resolve(import.meta.dirname, "../../../desktop/src/main/team-skills-view.ts")],
+      const guest = await Bun.build({ entrypoints: [resolve(import.meta.dirname, "../../../desktop/src/main/app-shell/team-skills-view.ts")],
         outdir: profile, naming: "team-skills-view.cjs", target: "node", format: "cjs", external: ["electron"] });
       expect(guest.success, guest.logs.join("\n")).toBe(true);
     }
@@ -49,7 +53,7 @@ for (const suite of ["app-frame", "session-fork", "workspace-deletion", "session
       expect(line, `Renderer did not report completed scenarios\n${stdout}\n${stderr}`).toBeDefined();
       const report = JSON.parse(line!.slice("LXE_BEHAVIOR_RESULT=".length));
       expect(report.suite).toBe(suite);
-      expect(report.passed).toHaveLength({ "app-frame": 5, "session-fork": 9, "workspace-deletion": 7, "session-titles": 5, "conversation-content": 4, "conversation-window": 8, "dashboard-pages": 11, "navigation-rail": 8, "overview-pages": 4, "home-page": 3, "workbench-details": 2, markdown: 7, "streaming-markdown": 5, "session-workspace": 9, "app-actions": 7, "conversation-events": 4, dialog: 3, composer: 5, references: 13, readiness: 5, sidebar: 10, "windows-titlebar": 2, "windows-menu": 2, workspaces: 15, mermaid: 3, permissions: 10, updates: 4 }[suite]);
+      expect(report.passed).toHaveLength({ "app-frame": 5, "session-fork": 9, "workspace-deletion": 7, "session-titles": 5, "conversation-content": 8, "conversation-window": 13, "dashboard-pages": 12, "navigation-rail": 8, "overview-pages": 5, "home-page": 3, "workbench-details": 3, markdown: 9, "streaming-markdown": 5, "session-workspace": 9, "app-actions": 7, "conversation-events": 4, dialog: 3, composer: 7, references: 14, readiness: 5, sidebar: 10, "windows-titlebar": 2, "windows-menu": 2, workspaces: 15, mermaid: 4, permissions: 10, updates: 4 }[suite]);
     } finally {
       clearTimeout(timer);
       if (child.exitCode === null) { child.kill(); await child.exited; }

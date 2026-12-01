@@ -338,6 +338,23 @@ def write_fba_restock_workbook(
     output_dir: str | Path | None = None,
     allow_missing_zhengfei_average: bool = False,
 ) -> Path:
+    rows = _project_restock_rows(restock_rows, gross_margin=gross_margin, generated_date=today,
+                                 allow_missing_zhengfei_average=allow_missing_zhengfei_average)
+    return write_restock_rows(rows, unmatched_rows, delivery_no=delivery_no, country=country,
+                              today=today, output_dir=output_dir)
+
+
+def write_restock_rows(
+    rows: list[list[Any]],
+    unmatched_rows: list[list[Any]],
+    *,
+    delivery_no: str,
+    country: str,
+    today: date,
+    output_dir: str | Path | None = None,
+    columns: tuple[str, ...] = RESTOCK_COLUMNS,
+    inventory_only: bool = False,
+) -> Path:
     directory = Path(OUTPUT_DIR if output_dir is None else output_dir)
     directory.mkdir(parents=True, exist_ok=True)
     output_path = directory / _output_file_name(delivery_no, country=country, today=today)
@@ -354,13 +371,9 @@ def write_fba_restock_workbook(
         restock_sheet = workbook.create_sheet(RESTOCK_SHEET_NAME)
         _purchase._write_rows(
             restock_sheet,
-            RESTOCK_COLUMNS,
-            _project_restock_rows(
-                restock_rows,
-                gross_margin=gross_margin,
-                generated_date=today,
-                allow_missing_zhengfei_average=allow_missing_zhengfei_average,
-            ),
+            columns,
+            rows,
+            inventory_only=inventory_only,
             append_total=True,
         )
 

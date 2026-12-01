@@ -1,0 +1,329 @@
+/* ------------------------------------------------------ tool call detail */
+
+.tool-call-args {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.tool-call-path {
+  overflow: hidden;
+  padding: 2px 2px 0;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-call-rest {
+  display: grid;
+  gap: 2px;
+}
+
+.tool-call-rest-label {
+  padding-left: 2px;
+  color: var(--muted-light);
+  font-size: 0.625rem;
+  font-weight: 600;
+}
+
+.tool-call-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-left: 2px;
+}
+
+.tool-call-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+}
+
+.tool-call-chip-key {
+  color: var(--muted-light);
+}
+
+.tool-call-chip-value {
+  color: var(--text-soft);
+}
+
+.tool-call-long-values {
+  display: grid;
+  gap: 6px;
+  padding: 0 2px;
+}
+
+.tool-call-long-value {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+}
+
+.tool-call-long-value > .tool-call-rest-label {
+  padding: 2px 0 0;
+}
+
+.tool-call-long-value > .message-json {
+  min-width: 0;
+  padding: 0;
+}
+
+/* Present for log correlation, recessive so it never reads as the title. */
+.tool-call-id {
+  overflow: hidden;
+  max-width: 180px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted-light);
+  font-size: 0.625rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+}
+
+.code-block {
+  border-radius: 8px;
+  background: transparent;
+  /* Identifiers and paths break badly under `anywhere`; let a genuinely long
+     token scroll instead of splitting mid-word. */
+  overflow-wrap: normal;
+}
+
+.code-block > code {
+  display: block;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-mono);
+}
+
+/* highlight.js emits class names rather than inline colours, so the palette
+   below is the app's own — it follows the theme instead of fighting it. */
+.hljs-comment,
+.hljs-quote {
+  color: var(--muted-light);
+  font-style: italic;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-doctag {
+  color: var(--accent-strong);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-addition {
+  color: var(--rate-good);
+}
+
+.hljs-number,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-attr,
+.hljs-selector-attr {
+  color: var(--warning);
+}
+
+.hljs-title,
+.hljs-section,
+.hljs-name,
+.hljs-selector-id,
+.hljs-selector-class {
+  color: var(--message-user-text);
+}
+
+.hljs-type,
+.hljs-attribute,
+.hljs-meta,
+.hljs-built_in,
+.hljs-symbol {
+  color: var(--tool);
+}
+
+.hljs-deletion {
+  color: var(--danger);
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 650;
+}
+
+/* Shared code palette: conversation fences, tool commands, source results and
+   file previews use the same token colors. Prose and skill docs stay separate. */
+:root:not([data-theme="dark"]) .conversation-feed .message-markdown code:not(pre code) {
+  border: 1px solid #dadada;
+  background: #f0f0ef;
+  color: #8e2726;
+}
+
+:root:not([data-theme="dark"]) .conversation-feed .message-markdown pre.code-block {
+  border-color: var(--border);
+  background: #fff;
+  color: #1a1a1a;
+}
+
+:root:not([data-theme="dark"]) :is(.conversation-feed, .file-document) .code-block {
+  color: #1a1a1a;
+}
+
+:root:not([data-theme="dark"]) :is(.conversation-feed, .file-document) .code-block :is(.hljs-comment, .hljs-quote) {
+  color: #999;
+  font-style: normal;
+}
+
+:root:not([data-theme="dark"]) :is(.conversation-feed, .file-document) .code-block :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-doctag, .hljs-number, .hljs-function, .hljs-operator) {
+  color: #c6631b;
+}
+
+:root:not([data-theme="dark"]) :is(.conversation-feed, .file-document) .code-block :is(.hljs-string, .hljs-regexp, .hljs-addition) {
+  color: #1f9e3c;
+}
+
+:root:not([data-theme="dark"]) :is(.conversation-feed, .file-document) .code-block :is(.hljs-title, .hljs-section, .hljs-name, .hljs-selector-id, .hljs-selector-class, .hljs-built_in, .hljs-type) {
+  color: #0273e7;
+}
+
+:root:not([data-theme="dark"]) :is(.conversation-feed, .file-document) .code-block :is(.hljs-variable, .hljs-template-variable, .hljs-attr, .hljs-selector-attr, .hljs-attribute, .hljs-property, .hljs-params, .hljs-symbol) {
+  color: #1a1a1a;
+}
+
+:root:not([data-theme="dark"]) :is(.conversation-feed, .file-document) .code-block :is(.hljs-punctuation, .hljs-meta) {
+  color: #737373;
+}
+
+:root:not([data-theme="dark"]) :is(.conversation-feed, .file-document) .code-block .hljs-deletion {
+  color: #8e2726;
+}
+
+/* Pixel-checked dark chat colours. Prose rules stay on assistant messages;
+   syntax rules below also cover tool commands and source results. */
+:root[data-theme="dark"] :is(.conversation-scroll-area, .conversation-feed) {
+  background-color: var(--conversation-bg);
+}
+
+:root[data-theme="dark"] .conversation-feed :is(.message-card.role-assistant, .timeline-text.process-message-content) .message-markdown {
+  color: #f0efec;
+}
+
+:root[data-theme="dark"] .conversation-feed :is(.message-card.role-assistant, .timeline-text.process-message-content) .message-markdown :is(h1, h2, h3, h4, h5, h6) {
+  color: #f0efec;
+}
+
+:root[data-theme="dark"] .conversation-feed :is(.message-card.role-assistant, .timeline-text.process-message-content) .message-markdown code:not(pre code) {
+  color: #ed7e7e;
+  background: #212121;
+  /* An inset stroke preserves the existing inline box size and line wrapping. */
+  box-shadow: inset 0 0 0 1px #373737;
+}
+
+:root[data-theme="dark"] .conversation-feed :is(.message-card.role-assistant, .timeline-text.process-message-content) .message-markdown pre.code-block {
+  background: #1a1a19;
+  border-color: #2c2c2c;
+  color: #d3d7df;
+}
+
+:root[data-theme="dark"] .conversation-feed :is(.message-card.role-assistant, .timeline-text.process-message-content) .message-markdown hr {
+  background: #2d2d2d;
+}
+
+:root[data-theme="dark"] .conversation-feed :is(.message-card.role-assistant, .timeline-text.process-message-content) .message-markdown blockquote {
+  border-left-color: #2d2d2d;
+  color: #c3c2b7;
+}
+
+:root[data-theme="dark"] .conversation-feed :is(.message-card.role-assistant, .timeline-text.process-message-content) .message-markdown :is(a[href], .markdown-file-link) {
+  color: #6da8ed;
+  text-decoration-color: var(--markdown-link-underline, #39506a);
+}
+
+:root[data-theme="dark"] .conversation-feed :is(.message-card.role-assistant, .timeline-text.process-message-content) .message-markdown :is(th, td) {
+  color: #f0efec;
+  border-color: #373737;
+}
+
+:root[data-theme="dark"] .conversation-feed :is(.message-card.role-assistant, .timeline-text.process-message-content) .message-markdown th {
+  background: #1e1e1e;
+}
+
+:root[data-theme="dark"] .conversation-feed :is(.message-card.role-assistant, .timeline-text.process-message-content) .message-markdown td {
+  background: #1a1a1a;
+}
+
+/* Preserve the Markdown palette independently of enclosing UI theme aliases. */
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block {
+  color: #d3d7df;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block :is(.hljs-comment, .hljs-quote) {
+  color: #8e857c;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block :is(.hljs-selector-tag, .hljs-literal, .hljs-doctag) {
+  color: #efad8a;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block .hljs-regexp {
+  color: #8dca8d;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block :is(.hljs-variable, .hljs-template-variable, .hljs-attr, .hljs-selector-attr) {
+  color: #dfb268;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block :is(.hljs-section, .hljs-name, .hljs-selector-id, .hljs-selector-class) {
+  color: #9bcbe8;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block :is(.hljs-attribute, .hljs-meta, .hljs-symbol) {
+  color: #cfad7c;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block .hljs-keyword {
+  color: #cc7bf4;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block :is(.hljs-title, .hljs-built_in) {
+  color: #70b8ff;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block :is(.hljs-type, .hljs-params) {
+  color: #fbae60;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block.language-typescript :is(.hljs-built_in, .hljs-params .hljs-attr) {
+  color: #fbae60;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block :is(.hljs-string, .hljs-addition) {
+  color: #9ce963;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block .hljs-number {
+  color: #5eedee;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block.language-json .hljs-attr {
+  color: #ebecf0;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block .hljs-deletion {
+  color: #f57b85;
+}

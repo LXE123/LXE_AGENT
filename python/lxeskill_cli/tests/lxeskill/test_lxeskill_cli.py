@@ -238,13 +238,6 @@ def test_stdin_json_normalizes_progress_and_terminal_result(monkeypatch, capsys)
             ],
             "contract_template_xlsx",
         ),
-        (
-            [
-                "fba", "purchase", "files-regenerate",
-                "--batch-no", "PB20260723-0001",
-            ],
-            "contract_template_xlsx",
-        ),
     ],
 )
 def test_missing_user_workbook_returns_structured_input_required(
@@ -370,6 +363,21 @@ def test_purchase_file_regeneration_uses_stored_contract_template(
     source = _records(capsys)[-1]["data"]["asset_sources"]["contract_template_xlsx"]
     assert source["from"] == "stored"
     assert source["file_name"] == "合同模板当前版.xlsx"
+
+
+def test_regenerate_without_template_queries_batch_first(tmp_path, monkeypatch, capsys):
+    from shared import input_assets
+
+    monkeypatch.setattr(input_assets, "input_root", lambda: tmp_path / "inputs")
+
+    def execute(entry, arguments, session, *, on_event, on_text):
+        assert arguments["batch_no"] == "PB20260723-0001"
+        assert "contract_template_xlsx" not in arguments
+        return True, [{"type": "text", "text": '{"success":true}'}], [], None
+
+    monkeypatch.setattr(lxeskill, "execute_module_json", execute)
+    assert lxeskill.main(["fba", "purchase", "files-regenerate", "--batch-no", "PB20260723-0001"]) == 0
+    assert _records(capsys)[-1]["ok"]
 
 
 def test_supplied_asset_is_promoted_only_after_the_command_succeeds(
