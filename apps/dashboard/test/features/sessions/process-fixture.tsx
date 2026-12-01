@@ -9,6 +9,18 @@ import {compactionMessage} from "./compaction-fixture-data";
 import "../../../src/styles.css";
 const noop=async()=>{};
 const toolAnswer = new URLSearchParams(location.search).get("toolAnswer");
+// A finished turn shaped like a long real run: an answer taller than the viewport and a
+// process whose first row is taller still, followed by many short rows.
+const longProcess = new URLSearchParams(location.search).has("longProcess");
+const longProcessMessages = () => [
+  {role:"user",content:"Inspect the file",display_id:"u",client_message_id:"u"},
+  {role:"assistant",id:"a",content:[{type:"thinking",thinking:"Reading the request before choosing a tool.\n\n".repeat(60)}]},
+  ...Array.from({length:8},(_,i)=>[
+    {role:"assistant",id:`step-${i}`,content:[{type:"text",text:`Step ${i + 1}.`},{type:"tool_call",id:`call-${i}`,name:"read",arguments:{path:`part-${i}.md`}}]},
+    {role:"tool",content:[{type:"tool_result",tool_call_id:`call-${i}`,content:"Done"}]},
+  ]).flat(),
+  {role:"assistant",id:"b",content:[{type:"text",text:"The final answer is long enough to fill the window before the process opens.\n\n".repeat(30)}]},
+];
 function Fixture(){
   const [status,setStatus]=useState("running");
   const [tools,setTools]=useState(new Map<string,boolean>());
@@ -19,7 +31,7 @@ function Fixture(){
   const [moreTools,setMoreTools]=useState(false);
   const [visibleThinking,setVisibleThinking]=useState(false);
   const files=[{artifact_id:"sheet",turn_id:"t",tool_call_id:"c",name:"备货建议.xlsx"},...(extraFile?[{artifact_id:"notes",turn_id:"t",tool_call_id:"c",name:"补充说明.md"}]:[])];
-  const messages=(toolAnswer ? [
+  const messages=(longProcess ? longProcessMessages() : toolAnswer ? [
     {role:"assistant",id:"read-request",content:[
       ...(toolAnswer === "blank" ? [{type:"thinking",thinking:""}] : []),
       {type:"tool_call",id:"c",name:"read",arguments:{path:"progress.md"}},
