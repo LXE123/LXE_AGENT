@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 // skeleton sweeps) keep their own period, and a short stagger delay may stay as written.
 const src = resolve(import.meta.dirname, "../src");
 const strip = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, " "));
-const css = [...new Bun.Glob("**/*.css").scanSync(src)].map(path => ({ file: path, text: strip(readFileSync(resolve(src, path), "utf8")) }));
+const css = [...new Bun.Glob("**/*.css").scanSync(src)].map(path => ({ file: path.replaceAll("\\", "/"), text: strip(readFileSync(resolve(src, path), "utf8")) }));
 const base = css.find(({ file }) => file === "styles/base.css")!.text;
 
 function layers(value: string) {

@@ -20,7 +20,7 @@ function declarations() {
   for (const file of files) {
     const text = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, " "));
     for (const match of text.matchAll(/(?<![\w-])(font-size|line-height|font)\s*:\s*([^;}]+)/g)) {
-      found.push({ file: relative(src, file), line: text.slice(0, match.index).split("\n").length, property: match[1], value: match[2].replace(/!important/, "").trim() });
+      found.push({ file: relative(src, file).replaceAll("\\", "/"), line: text.slice(0, match.index).split("\n").length, property: match[1], value: match[2].replace(/!important/, "").trim() });
     }
   }
   return found;

@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 // elevation and stay as written. Model brand shadows in models.css keep their own colors.
 const src = resolve(import.meta.dirname, "../src");
 const strip = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, " "));
-const css = [...new Bun.Glob("**/*.css").scanSync(src)].map(path => ({ file: path, text: strip(readFileSync(resolve(src, path), "utf8")) }));
+const css = [...new Bun.Glob("**/*.css").scanSync(src)].map(path => ({ file: path.replaceAll("\\", "/"), text: strip(readFileSync(resolve(src, path), "utf8")) }));
 const base = css.find(({ file }) => file === "styles/base.css")!.text;
 const levels = new Set([...base.matchAll(/(--shadow-(?:sm|md|lg))\s*:/g)].map(match => match[1]));
 

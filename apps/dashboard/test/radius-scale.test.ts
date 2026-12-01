@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 // corners. A value may also derive from a radius token with calc(), e.g. a nested corner.
 const src = resolve(import.meta.dirname, "../src");
 const strip = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, " "));
-const css = [...new Bun.Glob("**/*.css").scanSync(src)].map(path => ({ file: path, text: strip(readFileSync(resolve(src, path), "utf8")) }));
+const css = [...new Bun.Glob("**/*.css").scanSync(src)].map(path => ({ file: path.replaceAll("\\", "/"), text: strip(readFileSync(resolve(src, path), "utf8")) }));
 const base = css.find(({ file }) => file === "styles/base.css")!.text;
 const defined = new Set([...base.matchAll(/(--radius-[a-z]+)\s*:/g)].map(match => match[1]));
 
