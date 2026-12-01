@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import sys
 
 import pytest
 from types import ModuleType
 from types import SimpleNamespace
 
+from lxeskill.cli import EXIT_ENVIRONMENT, run_packaged_commands
 from lxeskill.business import load_catalog
 from lxeskill.business import execute_module_json
 from services.browser.tools import client
@@ -47,8 +49,39 @@ def test_browser_client_exposes_async_tool_boundary(monkeypatch) -> None:
 
 def test_catalog_covers_active_business_skills() -> None:
     catalog = load_catalog()
-    assert catalog["mabang_resolve_fba_store"]["owner_skills"]
+    assert catalog["mabang_download_fba_delivery_csv"]["owner_skills"]
     assert catalog["mabang_auth_refresh"]["exposed"] is False
+
+
+def test_packaged_command_uses_its_own_catalog_and_checks_scope(tmp_path, monkeypatch, capsys) -> None:
+    name = "example_pack.commands.echo"
+    module = ModuleType(name)
+    module.run = lambda arguments: {"success": True, "label": arguments["label"]}  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, name, module)
+    monkeypatch.setattr("lxeskill.cli.activate_project_workspace", lambda: None)
+    monkeypatch.setattr("lxeskill.cli.setup_logging", lambda: None)
+    catalog = tmp_path / "catalog.json"
+    catalog.write_text(json.dumps({
+        "protocol_version": "1",
+        "entries": [{
+            "name": "example_echo", "module": name, "command_path": ["example", "echo"],
+            "visibility": "business", "session_mode": "none", "owner_skills": ["example-pack"],
+            "input_schema": {"type": "object", "properties": {"label": {"type": "string"}}, "required": ["label"]},
+        }],
+        "datasets": {"example_outputs": {"dir": "example/outputs", "holds": "Fixture output"}},
+    }), encoding="utf-8")
+    options = {
+        "module_namespace": "example_pack.commands", "program": "example-pack",
+        "argv": ["example", "echo", "--label", "test value"],
+    }
+
+    monkeypatch.setenv("LXESKILL_SKILL_SCOPE", "example-pack")
+    assert run_packaged_commands(catalog, **options) == 0
+    assert json.loads(capsys.readouterr().out)["data"]["label"] == "test value"
+
+    monkeypatch.setenv("LXESKILL_SKILL_SCOPE", "another-pack")
+    assert run_packaged_commands(catalog, **options) == EXIT_ENVIRONMENT
+    assert json.loads(capsys.readouterr().out)["error"]["code"] == "skill_not_in_scope"
 
 
 def test_business_adapter_requires_the_run_contract(monkeypatch) -> None:

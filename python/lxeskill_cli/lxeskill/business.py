@@ -24,13 +24,15 @@ class ArtifactPathError(ValueError):
     pass
 
 
-def load_catalog() -> dict[str, dict[str, Any]]:
-    path = Path(__file__).with_name("catalog.json")
+def load_catalog(
+    path: Path | None = None, *, module_namespace: str | None = None,
+) -> dict[str, dict[str, Any]]:
+    path = path if path is not None else Path(__file__).with_name("catalog.json")
     document = json.loads(path.read_text(encoding="utf-8"))
     if str(document.get("protocol_version") or "") != "1":
         raise RuntimeError("invalid script tool catalog protocol")
     # Fails loudly on a malformed dataset registry, same as the entry contract.
-    load_datasets()
+    load_datasets(path if module_namespace is not None else None)
     entries: dict[str, dict[str, Any]] = {}
     modules: set[str] = set()
     command_paths: set[tuple[str, ...]] = set()
@@ -44,6 +46,8 @@ def load_catalog() -> dict[str, dict[str, Any]]:
         handler = str(entry.get("handler") or "").strip()
         if not name or name in entries:
             raise RuntimeError(f"duplicate or empty script tool name: {name}")
+        if module_namespace is not None and (handler or not module.startswith(f"{module_namespace}.")):
+            raise RuntimeError(f"packaged command must use its own module: {name}")
         if not module and not handler:
             raise RuntimeError(f"script tool has no handler: {name}")
         command_path = tuple(str(item).strip() for item in list(entry.get("command_path") or []))
@@ -110,7 +114,7 @@ def load_catalog() -> dict[str, dict[str, Any]]:
                 if module.startswith("services.assets.")
                 else ""
             )
-            if expected != name:
+            if module_namespace is None and expected != name:
                 raise RuntimeError(f"script tool naming mismatch: {module} -> {name}")
         entries[name] = entry
     return entries

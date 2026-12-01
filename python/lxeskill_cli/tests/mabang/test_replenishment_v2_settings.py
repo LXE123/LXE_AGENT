@@ -2,10 +2,11 @@
 import errno
 import json
 import os
+import subprocess
+import sys
 
 import pytest
 
-from replenishment_cases import cli
 from services.mabang.amazon.fba import replenishment_v2_settings as settings
 
 
@@ -17,7 +18,14 @@ def isolated(tmp_path, monkeypatch):
 
 def command(action, parameters=None, expected=0):
     options = [] if parameters is None else ["--parameters", json.dumps(parameters)]
-    return cli("replenish", "v2", "settings", "--action", action, *options, expected=expected)
+    result = subprocess.run(
+        [sys.executable, "-I", "-B", "-m", "lxeskill", "replenish", "v2", "settings", "--action", action, *options],
+        capture_output=True, text=True, encoding="utf-8", timeout=30,
+    )
+    assert result.returncode == expected, result.stdout + result.stderr
+    terminal, = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+    assert terminal["type"] == "result"
+    return terminal
 
 
 def test_settings_survive_process_restart_and_keep_disabled_days():

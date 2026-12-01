@@ -6,9 +6,9 @@ V1 和 V2 由 `amazon-replenishment` 统一编排，分别计算和交付。V1 �
 
 两版复用同轮合格的 MSKU 源表、深圳真实库存报告和三类未关联货件快照。V2 生成阶段离线读取这三份文件，不重新获取数据。V1 的计算结果已经过滤过行，不能充当 V2 的原始输入。
 
-- `lxeskill replenish calculate --version v2`：统一生成命令，接受店铺名及三份文件路径；V1 使用相同参数并选择 `--version v1`；参数详情通过 `lxeskill describe replenish calculate` 查询。
+- 安装 [Amazon 备货技能包](../../../skill-packages/amazon-replenishment/SKILL.md)，使用包命令入口运行 `replenish calculate --version v2`，传入店铺名和三份文件。V1 选择 `--version v1`，用相同路径。包入口的 `describe replenish calculate` 可查参数。
 - `lxeskill replenish v2 settings`：供 Desktop 调用的 internal 命令，读写旺季设置。
-- 产物使用 `replenish_v2` dataset，目录为当前产物根下的 `replenish/v2/`；目录根由 lxeskillCLI 管理，可通过 `lxeskill datasets list` 查询。
+- 产物使用 `replenish_v2` dataset，目录为当前产物根下的 `replenish/v2/`；目录根由 lxeskillCLI 管理，可通过包入口的 `datasets list` 查询。
 
 来源校验复用原有来源指纹、店铺、批次，以及深圳库存报告对源表 MSKU 的覆盖检查。这些业务校验用于防止错店、错批次或漏库存数据。
 
@@ -42,7 +42,8 @@ V2 尚未发布，按首次发布设计：配置只存一份 `skill-data/amazon-
 从仓库根目录使用本 checkout 独立的 uv 环境执行：
 
 ```sh
-uv run --frozen pytest python/lxeskill_cli/tests/mabang/test_replenishment_v2_formulas.py python/lxeskill_cli/tests/mabang/test_replenishment_v2_settings.py python/lxeskill_cli/tests/mabang/test_replenishment_v2_workbook.py python/lxeskill_cli/tests/mabang/test_replenishment_inputs.py python/lxeskill_cli/tests/mabang/test_replenishment_http.py
+bun run test:amazon-skill
+uv run --frozen pytest python/lxeskill_cli/tests/mabang/test_replenishment_v2_settings.py
 bun test apps/desktop/test/amazon-v2-settings.test.ts
 ```
 

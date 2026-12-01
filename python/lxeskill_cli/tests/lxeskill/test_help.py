@@ -35,7 +35,7 @@ def test_help_never_initializes_runtime_or_executes_business(arguments, monkeypa
 
 @pytest.mark.parametrize('group,expected,excluded', [
     ('fba', ['mabang delivery export', 'fba customs fill'], ['mabang store msku export']),
-    ('replenishment', ['mabang store msku export', 'yacang reports export', 'shangman login prepare'], ['mabang delivery export']),
+    ('replenishment', ['yacang reports export', 'shangman login prepare'], ['mabang delivery export', 'mabang store msku export']),
     ('operations', ['amazon listing analyze', 'amazon reviews analyze'], ['mabang delivery export']),
 ])
 def test_business_navigation_keeps_collection_with_its_business(group, expected, excluded, capsys):
@@ -91,7 +91,7 @@ def test_help_and_discovery_work_without_a_writable_data_root(tmp_path):
     assert blocked.read_text() == 'sentinel'
 
 
-@pytest.mark.parametrize('arguments', [['help', '--help'], ['replenish', 'template', 'list', '--help']])
+@pytest.mark.parametrize('arguments', [['help', '--help'], ['yacang', 'login', 'status', '--help']])
 def test_help_command_and_positional_arguments_are_not_executed(arguments, monkeypatch, capsys):
     monkeypatch.setattr(cli, '_run_entry', lambda *args: pytest.fail('help cannot execute'))
     assert cli.main(arguments) == 0

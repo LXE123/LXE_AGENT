@@ -149,47 +149,6 @@ FAILURE_CASES = {
             "WMS failed for SP260226004",
         ),
     ),
-    "mabang store msku export": (
-        FailureCase(
-            {"store_id": "697456821", "id_type": "shopId"},
-            {"store_name": "", "store_id": "697456821", "id_type": "shopId"},
-            "store_name 不能为空",
-        ),
-        FailureCase(
-            {
-                "store_id": "697456821",
-                "id_type": "shopId",
-                "store_name": "Amazon-Lerxiuer-FR",
-            },
-            {
-                "store_name": "Amazon-Lerxiuer-FR",
-                "store_id": "697456821",
-                "id_type": "shopId",
-            },
-            "download failed for 697456821",
-            "download_store_msku_excel",
-            "download failed for 697456821",
-        ),
-    ),
-    "replenish calculate": (
-        FailureCase({}, {"store_name": "", "version": None}, "version 必须为 v1 或 v2"),
-    ),
-    "replenish sales analyze": (
-        FailureCase({}, {"store_name": ""}, "store_name 不能为空"),
-    ),
-    "mabang store shenzhen-inventory export": (
-        FailureCase({}, {"store_name": ""}, "store_name 不能为空"),
-    ),
-    "mabang store unlinked-shipments export": (
-        FailureCase({}, {"store_name": ""}, "store_name 不能为空"),
-        FailureCase(
-            {"store_name": "Amazon-Test-US"},
-            {"store_name": "Amazon-Test-US"},
-            "download failed for Amazon-Test-US",
-            "download_store_unlinked_shipments",
-            "download failed for Amazon-Test-US",
-        ),
-    ),
 }
 
 FAILURE_CASE_PARAMS = tuple(

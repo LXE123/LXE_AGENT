@@ -98,9 +98,26 @@ def _command_help(entry: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def render_help(target: list[str], catalog: dict[str, dict[str, Any]], *, business_navigation: bool = False) -> str:
+def render_help(
+    target: list[str], catalog: dict[str, dict[str, Any]], *,
+    business_navigation: bool = False, program: str = "lxeskill", packaged: bool = False,
+) -> str:
+    text = _render_help(target, catalog, business_navigation=business_navigation, packaged=packaged)
+    return text.replace("lxeskill ", f"{program} ") if packaged else text
+
+
+def _render_help(
+    target: list[str], catalog: dict[str, dict[str, Any]], *,
+    business_navigation: bool, packaged: bool,
+) -> str:
     entries = list(catalog.values())
     name = " ".join(target)
+    builtins = {key: BUILTINS[key] for key in ("list", "describe", "datasets list")} if packaged else BUILTINS
+    if not target and packaged:
+        return "\n".join([
+            *[usage for _, usage in builtins.values()],
+            "lxeskill <完整命令> --help",
+        ])
     if not target:
         return "\n".join([
             "LXE 业务命令行工具", "", "业务分组：",
@@ -112,7 +129,7 @@ def render_help(target: list[str], catalog: dict[str, dict[str, Any]], *, busine
             "  lxeskill <完整命令> --help    查看参数和示例",
             "", "帮助为只读查询，无需业务账号；list、describe 仍返回结构化 JSON。",
         ])
-    if business_navigation and name in GROUPS:
+    if business_navigation and not packaged and name in GROUPS:
         label, description = GROUPS[name]
         selected = [e for e in entries if e.get("visibility") != "internal" and e.get("help", {}).get("group") == name]
         sections: dict[str, list[tuple[str, str]]] = {}
@@ -125,11 +142,14 @@ def render_help(target: list[str], catalog: dict[str, dict[str, Any]], *, busine
         lines += ["", "以上为现有完整命令路径，执行时加 lxeskill 前缀；不需要再加业务分组名。",
                   "使用 lxeskill <完整命令> --help 查看参数和示例。"]
         return "\n".join(lines)
-    if name in BUILTINS:
-        description, usage = BUILTINS[name]
+    if name in builtins:
+        description, usage = builtins[name]
         lines = [description, "", "用法：", "  " + usage, "", "执行结果：stdout 返回结构化 JSON。"]
         if name == "describe":
-            lines += ["", "示例：", "  lxeskill describe mabang delivery export"]
+            example = (next((command_text(entry) for entry in entries if entry.get("visibility") == "business"), "")
+                       if packaged else "mabang delivery export")
+            if example:
+                lines += ["", "示例：", f"  lxeskill describe {example}"]
         if name.startswith("cloud-"):
             lines += ["", "参数：", "  --server <URL>  指定云端服务地址；省略时使用已配置地址。"]
         lines += ["", "-h, --help  只显示帮助，不执行查询或检查。"]
@@ -147,7 +167,7 @@ def render_help(target: list[str], catalog: dict[str, dict[str, Any]], *, busine
             continue
         child = " ".join(path[:len(target)+1])
         children[child] = entry.get("help", {}).get("summary", "") if len(path) == len(target)+1 else "命令组，追加 --help 继续查看"
-    for key, (description, _) in BUILTINS.items():
+    for key, (description, _) in builtins.items():
         if key.split()[:len(target)] == target and len(key.split()) > len(target):
             children[key] = description
     if children:

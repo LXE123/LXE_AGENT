@@ -4,10 +4,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import sys
 from collections import Counter
 from dataclasses import asdict
 from decimal import Decimal
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skill-packages/amazon-replenishment/scripts"))
 
 from source_comparison_helpers import keyed, quantity, save
 
@@ -59,7 +62,7 @@ def n(value):
 
 
 def replay(source, combos, stock, sales_source, unlinked, template=None):
-    from services.mabang.amazon.fba import store_msku_actual_inventory as inv, store_msku_sales_analysis as sales, store_msku_replenishment as rep
+    from amazon_replenishment import store_msku_actual_inventory as inv, store_msku_sales_analysis as sales, store_msku_replenishment as rep
     source_rows, details = [], {}
     for old, binding, metrics in source:
         values = [quantity((old if sales_source == 'mabang' else metrics)[label]) for label,_,_ in SALES[:3]]
@@ -134,10 +137,10 @@ def analyze(root):
         else: eligible.append((a,binding,met[key]))
         if b:
             source_new.append(dict(msku=key[0],asin=key[1],parent_asin=b.get('parentAsin'),local_sku=binding.get('local_sku') if binding and key not in bind_conflicts else None,stock_type=binding.get('stock_type') if binding and key not in bind_conflicts else None,sales=met.get(key),fba=stockrow,listing_quantity=b.get('quantity'),replenishment=None,blocked_reason='FBA口径与未关联货件重叠待确认'))
-    from services.mabang.amazon.fba.combo_sku import ComboSku, ComboComponent
+    from amazon_replenishment.combo_sku import ComboSku, ComboComponent
     combos = {k:ComboSku(x['combo_sku'],tuple(ComboComponent(y['stock_sku'],Decimal(y['quantity'])) for y in x['components'])) for k,x in read(root/'mabang-combos.json').items()}
     stock = {k:Decimal(v) for k,v in read(root/'warehouse.json')['stock'].items()}
-    from services.mabang.amazon.fba.unlinked_shipments import _raw_detail_rows, summarize_unlinked_shipment_details
+    from amazon_replenishment.unlinked_shipments import _raw_detail_rows, summarize_unlinked_shipment_details
     raw_unlinked = read(root/'unlinked.json')
     raw_files = [x['raw_file_path'] for x in raw_unlinked['status_results'] if x.get('raw_file_path')]
     detail = _raw_detail_rows(raw_files, store_name='Amazon-YYH-US')
@@ -145,7 +148,7 @@ def analyze(root):
     save(root/'unlinked-fixed-details.json',detail)
     save(root/'unlinked-fixed-summary.json',summary)
     unlinked = {x['MSKU']:float(x['未关联数量']) for x in summary}
-    from services.mabang.amazon.fba.replenishment_template import get_template, ReplenishmentTemplate
+    from amazon_replenishment.replenishment_template import get_template, ReplenishmentTemplate
     template_path=root/'fixed-template.json'
     if not template_path.exists(): save(template_path,get_template('默认').to_payload())
     template=ReplenishmentTemplate(**read(template_path))
