@@ -19,7 +19,7 @@
   color: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background 0.16s ease;
+  transition: background var(--duration-base) ease;
 }
 
 .section-title-button:hover,
@@ -710,7 +710,7 @@
   flex: 0 0 auto;
   margin-left: auto;
   color: var(--text-soft);
-  transition: transform 0.16s ease;
+  transition: transform var(--duration-base) ease;
 }
 
 /* A thinking-plus-tool-call step: no card, no badge, just the two rows. */

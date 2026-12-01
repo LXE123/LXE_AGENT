@@ -68,7 +68,7 @@
 .user-question-fields { overflow-y: auto; min-height: 0; overscroll-behavior: contain; scrollbar-width: thin; }
 .user-question-card fieldset { min-width: 0; border: 0; margin: 0; padding: 0; display: grid; gap: 5px; }
 .user-question-hint { display: block; padding: 0 12px 4px; font-size: var(--font-size-caption); color: var(--text-soft); }
-.user-question-option { position: relative; display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: var(--radius-md); background: var(--question-option-fill); cursor: pointer; overflow-wrap: anywhere; transition: background 120ms ease; }
+.user-question-option { position: relative; display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: var(--radius-md); background: var(--question-option-fill); cursor: pointer; overflow-wrap: anywhere; transition: background var(--duration-fast) ease; }
 .user-question-option:hover { background: var(--question-option-hover); }
 .user-question-option[data-selected="true"] { background: var(--question-option-selected); box-shadow: inset 0 0 0 1px var(--accent); }
 .user-question-option input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }

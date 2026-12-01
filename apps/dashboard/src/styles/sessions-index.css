@@ -129,7 +129,7 @@
   color: inherit;
   cursor: pointer;
   text-align: left;
-  transition: background 0.16s ease, color 0.16s ease;
+  transition: background var(--duration-base) ease, color var(--duration-base) ease;
 }
 
 .session-index-open {
@@ -171,7 +171,7 @@
   color: currentColor;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.12s ease, background 0.12s ease;
+  transition: opacity var(--duration-fast) ease, background var(--duration-fast) ease;
 }
 
 .session-index-item:hover .session-index-actions,
@@ -306,7 +306,7 @@
   color: inherit;
   cursor: pointer;
   text-align: left;
-  transition: border-color 0.16s ease, background 0.16s ease;
+  transition: border-color var(--duration-base) ease, background var(--duration-base) ease;
 }
 
 .sidebar-status-card:hover,
@@ -417,7 +417,7 @@
   background: transparent;
   border-bottom: 1px solid var(--fill);
   border-radius: 0;
-  transition: background 0.16s ease;
+  transition: background var(--duration-base) ease;
 }
 
 .sessions-panel .session-table tbody tr:last-child td {

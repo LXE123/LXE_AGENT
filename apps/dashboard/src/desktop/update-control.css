@@ -2,7 +2,7 @@
 .sidebar-settings-button { display:flex; align-items:center; gap:10px; flex:1; min-width:0; padding:0; border:0; background:none; color:inherit; text-align:left; cursor:pointer; }
 .sidebar-settings-button:focus-visible,.lxe-update-button:focus-visible { outline:2px solid var(--focus-ring); outline-offset:3px; }
 .lxe-update-slot { flex:0 0 58px; height:32px; display:flex; align-items:center; justify-content:flex-end; }
-.lxe-update-button { position:relative; display:flex; align-items:center; justify-content:center; flex:0 0 auto; width:28px; height:28px; padding:0; border:0; border-radius:var(--radius-full); background:var(--accent); color:var(--text-on-accent); cursor:pointer; overflow:hidden; transition:width .16s ease; }
+.lxe-update-button { position:relative; display:flex; align-items:center; justify-content:center; flex:0 0 auto; width:28px; height:28px; padding:0; border:0; border-radius:var(--radius-full); background:var(--accent); color:var(--text-on-accent); cursor:pointer; overflow:hidden; transition:width var(--duration-base) ease; }
 .lxe-update-button.is-working { width:32px; height:32px; color:var(--accent); background:transparent; }
 .lxe-update-button.is-ready:hover,.lxe-update-button.is-ready:focus-visible { width:56px; }
 .lxe-update-label { display:none; white-space:nowrap; font-size:var(--font-size-small); font-weight:600; }
@@ -10,7 +10,7 @@
 .lxe-update-button.is-ready:hover .lxe-update-label,.lxe-update-button.is-ready:focus-visible .lxe-update-label { display:block; }
 .lxe-update-ring { position:absolute; inset:0; width:32px; height:32px; transform:rotate(-90deg); fill:none; stroke-width:2; }
 .ring-track { stroke:currentColor; opacity:.2; }
-.ring-progress { stroke:currentColor; stroke-linecap:round; transition:stroke-dashoffset .2s linear; }
+.ring-progress { stroke:currentColor; stroke-linecap:round; transition:stroke-dashoffset var(--duration-base) linear; }
 .lxe-update-ring.is-spinning { animation:lxe-update-spin 1s linear infinite; }
 @keyframes lxe-update-spin { to { transform:rotate(270deg); } }
 .lxe-update-backdrop { z-index:300; }

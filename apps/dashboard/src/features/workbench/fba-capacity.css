@@ -47,7 +47,7 @@
   display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; min-height: 34px; padding: 6px 10px;
   border: 1px solid transparent; border-radius: var(--radius-md); background: transparent;
   color: var(--text-soft); font-size: var(--font-size-ui); line-height: var(--line-height-tight); overflow-wrap: anywhere;
-  transition: border-color .15s, background-color .15s, color .15s;
+  transition: border-color var(--duration-fast), background-color var(--duration-fast), color var(--duration-fast);
 }
 .fba-capacity-chip span svg { flex-shrink: 0; opacity: 0; color: var(--accent); }
 .fba-capacity-chip small { margin-left: auto; color: var(--text-muted); font-size: var(--font-size-caption); white-space: nowrap; }
@@ -71,11 +71,11 @@
 .fba-capacity-switch { display: inline-flex; align-items: center; gap: 10px; width: fit-content; font-size: var(--font-size-ui); color: var(--text); cursor: pointer; }
 .fba-capacity-switch input {
   appearance: none; position: relative; width: 32px; height: 18px; margin: 0; flex-shrink: 0;
-  border-radius: var(--radius-full); background: var(--fill-strong); cursor: pointer; transition: background-color .15s;
+  border-radius: var(--radius-full); background: var(--fill-strong); cursor: pointer; transition: background-color var(--duration-fast);
 }
 .fba-capacity-switch input::after {
   content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: var(--radius-full);
-  background: var(--surface); box-shadow: 0 0 0 1px var(--border); transition: transform .15s;
+  background: var(--surface); box-shadow: 0 0 0 1px var(--border); transition: transform var(--duration-fast);
 }
 .fba-capacity-switch input:checked { background: var(--warning); }
 .fba-capacity-switch input:checked::after { transform: translateX(14px); }

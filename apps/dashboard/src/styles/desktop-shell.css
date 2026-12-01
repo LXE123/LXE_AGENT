@@ -468,7 +468,7 @@
   color: var(--accent);
   cursor: pointer;
   text-align: left;
-  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+  transition: border-color var(--duration-fast) ease, background var(--duration-fast) ease, box-shadow var(--duration-fast) ease, transform var(--duration-fast) ease;
 }
 
 .desktop-cloud-shortcuts-grid > button:hover:not(:disabled),

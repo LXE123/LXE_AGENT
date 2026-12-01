@@ -28,7 +28,7 @@
   align-items: center; gap: 18px; min-height: 104px; padding: 24px 12px;
   border: 0; border-bottom: 1px solid var(--border); border-radius: 0;
   background: transparent; box-shadow: none;
-  transition: background .14s ease;
+  transition: background var(--duration-fast) ease;
 }
 .workbench-theme .workbench-tool-card:hover { background: var(--fill); }
 .workbench-theme .workbench-tool-card:focus-visible {

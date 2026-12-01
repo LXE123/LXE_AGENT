@@ -87,7 +87,7 @@
   border-right: 1px solid var(--sidebar-border);
   background: var(--sidebar-bg);
   color: var(--sidebar-ink-soft);
-  transition: opacity 140ms ease, transform 180ms cubic-bezier(0.2, 0.75, 0.25, 1);
+  transition: opacity var(--duration-fast) ease, transform var(--duration-base) var(--ease-out);
 }
 
 .app-sidebar h1 {
@@ -134,9 +134,9 @@
   color: var(--text-soft);
   cursor: pointer;
   transition:
-    background 0.14s ease,
-    color 0.14s ease,
-    transform 80ms ease;
+    background var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    transform var(--duration-fast) ease;
 }
 
 .sidebar-icon-button:hover {
@@ -527,7 +527,7 @@ h1 {
   background: var(--surface);
   color: var(--text-soft);
   box-shadow: var(--shadow-sm);
-  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  transition: border-color var(--duration-base) ease, box-shadow var(--duration-base) ease;
 }
 
 .search-box:focus-within {
@@ -566,7 +566,7 @@ h1 {
   font-weight: 450;
   text-align: left;
   cursor: pointer;
-  transition: background 0.16s ease, color 0.16s ease;
+  transition: background var(--duration-base) ease, color var(--duration-base) ease;
 }
 
 .tab svg {

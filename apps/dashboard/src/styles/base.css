@@ -41,6 +41,13 @@
   --radius-lg: 12px; /* cards, popovers, panels */
   --radius-xl: 16px; /* dialogs, large cards, the app panel */
   --radius-full: 999px; /* pills, and circles on square elements */
+  /* Motion. Transitions and one-shot animations take one of three durations
+     and either a CSS keyword easing or --ease-out. Loops (spinners, skeleton
+     sweeps) keep their own period, and reduced-motion rules still turn motion off. */
+  --duration-fast: 120ms; /* hover, press, color and opacity changes */
+  --duration-base: 160ms; /* toggles, chevrons, knobs, popovers appearing */
+  --duration-slow: 240ms; /* expanding sections, panels, charts drawing in */
+  --ease-out: cubic-bezier(0.2, 0.75, 0.25, 1); /* things arriving or settling into place */
   /* Color. One neutral palette (CDS values) for the whole app, redefined for
      dark below. Components use these purpose names; raw colors appear only here,
      in the syntax theme (code-highlight.css) and in model brand colors

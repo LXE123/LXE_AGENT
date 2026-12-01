@@ -23,7 +23,7 @@
   border: 1px solid transparent;
   border-radius: var(--app-panel-radius);
   background: var(--surface) padding-box;
-  transition: grid-template-columns 180ms cubic-bezier(0.2, 0.75, 0.25, 1);
+  transition: grid-template-columns var(--duration-base) var(--ease-out);
 }
 /* Cast onto the surrounding chrome without tinting the clipped page. */
 .app-shell::after {
@@ -71,7 +71,7 @@
   padding-inline: 1px;
   position: relative;
   z-index: 21;
-  transition: margin-left 180ms cubic-bezier(0.2, 0.75, 0.25, 1);
+  transition: margin-left var(--duration-base) var(--ease-out);
 }
 .app-shell[data-sidebar-resizing] .app-caption { transition: none; }
 .app-caption-title { flex: 1; min-width: 0; }

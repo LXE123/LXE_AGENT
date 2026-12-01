@@ -43,7 +43,7 @@
   cursor: pointer;
   app-region: no-drag;
   -webkit-app-region: no-drag;
-  transition: background 140ms ease, color 140ms ease;
+  transition: background var(--duration-fast) ease, color var(--duration-fast) ease;
 }
 
 .app-navigation .sidebar-settings-button,
@@ -70,19 +70,19 @@
 }
 .navigation-icon-module { transform-box: view-box; transform-origin: 17px 7px; }
 .navigation-icon-activity-bar { transform-box: view-box; transform-origin: 19px 20px; }
-.navigation-rail-button.active .navigation-icon-glyph { animation: navigation-arrive 180ms ease-out; }
+.navigation-rail-button.active .navigation-icon-glyph { animation: navigation-arrive var(--duration-base) ease-out; }
 
 /* One short response per interaction. A clock animation does not imply a running task. */
-.navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-home-door { animation: navigation-light 260ms ease-out; }
-.navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-reply { animation: navigation-reply 260ms ease-out; }
-.navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-toolbox-handle { animation: navigation-handle 260ms ease-out; }
-.navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-clock-hand { animation: navigation-clock 320ms ease-out; }
-.navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-module { animation: navigation-module 320ms ease-out; }
-.navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-activity-bar { animation: navigation-bar 320ms ease-out; }
+.navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-home-door { animation: navigation-light var(--duration-slow) ease-out; }
+.navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-reply { animation: navigation-reply var(--duration-slow) ease-out; }
+.navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-toolbox-handle { animation: navigation-handle var(--duration-slow) ease-out; }
+.navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-clock-hand { animation: navigation-clock var(--duration-slow) ease-out; }
+.navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-module { animation: navigation-module var(--duration-slow) ease-out; }
+.navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-activity-bar { animation: navigation-bar var(--duration-slow) ease-out; }
 
 .navigation-icon-team-skills { color: var(--text); }
 .navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-team-skills path {
-  animation: navigation-stack-lift 220ms ease-in-out var(--layer-delay, 0ms);
+  animation: navigation-stack-lift var(--duration-slow) ease-in-out var(--layer-delay, 0ms);
 }
 .navigation-icon-team-skills path:nth-child(2) { --layer-delay: 40ms; }
 .navigation-icon-team-skills path:last-child { --layer-delay: 80ms; --layer-offset: -4px; }

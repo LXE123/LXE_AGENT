@@ -27,7 +27,7 @@
 .device-permission-details, .device-permission-error { border-top: 1px solid var(--border); padding-top: 12px; min-width: 0; }
 .desktop-device-context summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; font-size: var(--font-size-small); color: var(--text-soft); width: fit-content; }
 .desktop-device-context summary::-webkit-details-marker { display: none; }
-.desktop-device-context summary > svg { transition: transform .15s ease; transform: rotate(-90deg); }
+.desktop-device-context summary > svg { transition: transform var(--duration-fast) ease; transform: rotate(-90deg); }
 .desktop-device-context details[open] > summary > svg { transform: rotate(0); }
 .desktop-device-context :is(summary, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .device-permission-details dl { display: grid; gap: 12px; margin: 14px 0; }

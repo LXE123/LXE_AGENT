@@ -111,7 +111,7 @@
 .catalog-collapsible {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 0.24s ease;
+  transition: grid-template-rows var(--duration-slow) ease;
 }
 
 .catalog-collapsible.expanded {
@@ -124,14 +124,14 @@
   visibility: hidden;
   opacity: 0;
   transition:
-    opacity 0.18s ease,
-    visibility 0s linear 0.24s;
+    opacity var(--duration-base) ease,
+    visibility 0s linear var(--duration-slow);
 }
 
 .catalog-collapsible.expanded .catalog-collapsible-inner {
   visibility: visible;
   opacity: 1;
-  transition: opacity 0.18s ease 0.06s;
+  transition: opacity var(--duration-base) ease 0.06s;
 }
 
 .catalog-grid {
@@ -168,10 +168,10 @@
 
 .catalog-item.item-button {
   transition:
-    border-color 0.16s ease,
-    background 0.16s ease,
-    box-shadow 0.16s ease,
-    transform 0.16s ease;
+    border-color var(--duration-base) ease,
+    background var(--duration-base) ease,
+    box-shadow var(--duration-base) ease,
+    transform var(--duration-base) ease;
 }
 
 /* Direct status/source badges are flex children too: don't stretch them across the card. */
