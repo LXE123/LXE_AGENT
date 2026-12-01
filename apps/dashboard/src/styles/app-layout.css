@@ -8,8 +8,8 @@
   --sidebar-bg: var(--bg);
   --sidebar-border: var(--border);
   --sidebar-ink: var(--text);
-  --sidebar-ink-soft: var(--muted);
-  --sidebar-accent: var(--accent-strong);
+  --sidebar-ink-soft: var(--text-soft);
+  --sidebar-accent: var(--accent);
   --sidebar-hover: color-mix(in srgb, var(--bg) 95%, var(--text) 5%);
   --sidebar-active: color-mix(in srgb, var(--bg) 91%, var(--text) 9%);
   --sidebar-action-bg: var(--sidebar-hover);
@@ -141,8 +141,8 @@
 }
 
 .sidebar-icon-button:hover {
-  background: var(--row-hover);
-  color: var(--accent-strong);
+  background: var(--fill);
+  color: var(--accent);
 }
 
 .sidebar-icon-button:active {
@@ -151,7 +151,7 @@
 
 .sidebar-icon-button.is-open,
 .sidebar-icon-button.is-selected {
-  color: var(--accent-strong);
+  color: var(--accent);
 }
 
 .sidebar-icon-button:focus-visible {
@@ -182,7 +182,7 @@
 }
 
 .app-shell.sidebar-collapsed .sidebar-window-controls .sidebar-icon-button:hover {
-  background: var(--row-hover);
+  background: var(--fill);
 }
 
 .app-sidebar.is-expanded {
@@ -279,7 +279,7 @@
 
 .eyebrow {
   margin-bottom: 3px;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-small);
   font-weight: 600;
   letter-spacing: 0;
@@ -294,7 +294,7 @@ p {
 }
 
 h1 {
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-display);
   line-height: var(--line-height-tight);
 }
@@ -305,7 +305,7 @@ h1 {
 
 .agent-title p {
   margin-top: 5px;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-body-sm);
 }
 
@@ -362,7 +362,7 @@ h1 {
 
 .main-title h2 {
   overflow: hidden;
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-title-sm);
   font-weight: 600;
   line-height: var(--line-height-tight);
@@ -372,7 +372,7 @@ h1 {
 
 .main-title p {
   overflow: hidden;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-small);
   font-weight: 500;
   text-overflow: ellipsis;
@@ -387,7 +387,7 @@ h1 {
   padding: 3px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface-subtle);
+  background: var(--bg);
 }
 
 .language-option {
@@ -397,7 +397,7 @@ h1 {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-small);
   font-weight: 600;
   cursor: pointer;
@@ -415,7 +415,7 @@ h1 {
 
 .language-option.active {
   background: var(--surface);
-  color: var(--accent-strong);
+  color: var(--accent);
   box-shadow: 0 1px 3px var(--shadow-soft);
 }
 
@@ -458,9 +458,9 @@ h1 {
 }
 
 .pill.active {
-  border-color: var(--accent-muted);
+  border-color: var(--border-strong);
   background: var(--accent-soft);
-  color: var(--accent-strong);
+  color: var(--accent);
 }
 
 .stat-tile {
@@ -487,8 +487,8 @@ h1 {
 }
 
 .stat-blue .stat-icon {
-  background: var(--info-soft);
-  color: var(--info);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .stat-green .stat-icon {
@@ -502,7 +502,7 @@ h1 {
 }
 
 .stat-label {
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-small);
   font-weight: 500;
 }
@@ -526,13 +526,13 @@ h1 {
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
-  color: var(--muted);
+  color: var(--text-soft);
   box-shadow: 0 1px 2px var(--shadow-soft);
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .search-box:focus-within {
-  border-color: var(--accent-muted);
+  border-color: var(--border-strong);
   box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
@@ -562,7 +562,7 @@ h1 {
   border: 0;
   border-radius: 9px;
   background: transparent;
-  color: var(--sidebar-ink, var(--text-strong));
+  color: var(--sidebar-ink, var(--text));
   font-size: var(--font-size-ui);
   font-weight: 450;
   text-align: left;
@@ -577,13 +577,13 @@ h1 {
 }
 
 .tab:hover {
-  background: var(--sidebar-hover, var(--row-hover));
-  color: var(--sidebar-ink, var(--text-strong));
+  background: var(--sidebar-hover, var(--fill));
+  color: var(--sidebar-ink, var(--text));
 }
 
 .tab.active {
   background: var(--sidebar-active, var(--surface));
-  color: var(--sidebar-ink, var(--text-strong));
+  color: var(--sidebar-ink, var(--text));
   font-weight: 450;
 }
 
@@ -639,7 +639,7 @@ h1 {
 }
 
 .workspace-view-header h2 {
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-title);
   font-weight: 700;
   letter-spacing: -0.02em;

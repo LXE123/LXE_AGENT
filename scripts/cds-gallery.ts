@@ -107,7 +107,7 @@ if (mode === "docs") {
       if (report.passed.length < 12 || report.measurements.length < 50) throw new Error("Incomplete verification coverage");
       const files = [...new Set([
         ...adaptation.components.flatMap(component => component.implementation),
-        "apps/dashboard/src/shared/cds-theme.css",
+        "apps/dashboard/src/styles/base.css",
         "apps/dashboard/test/behavior/cds-gallery.tsx", "apps/dashboard/test/behavior/cds-gallery.css",
         "apps/dashboard/test/behavior/cds-gallery-runner.cjs", "scripts/cds-gallery.ts",
         "docs/design/cds/current-adaptation.json",

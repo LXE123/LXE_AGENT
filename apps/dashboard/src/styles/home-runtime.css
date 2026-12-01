@@ -21,13 +21,13 @@
   font-size: var(--font-size-display);
   font-weight: 650;
   letter-spacing: -0.02em;
-  color: var(--text-strong);
+  color: var(--text);
 }
 
 .home-hero p {
   margin: 6px 0 0;
   font-size: var(--font-size-body-sm);
-  color: var(--muted);
+  color: var(--text-soft);
 }
 
 .runtime-status-list {
@@ -63,7 +63,7 @@
   border: 1px solid var(--border-strong);
   border-radius: 16px;
   background: color-mix(in srgb, var(--surface) 96%, transparent);
-  box-shadow: 0 18px 50px rgba(54, 39, 26, 0.18), 0 2px 8px var(--shadow-soft);
+  box-shadow: 0 18px 50px var(--shadow-strong), 0 2px 8px var(--shadow-soft);
   transform-origin: right bottom;
   animation: runtime-status-popover-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   backdrop-filter: blur(16px);
@@ -79,61 +79,48 @@
 
 .runtime-status-popover-heading h3 {
   margin: 0;
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-body-sm);
   font-weight: 650;
 }
 
 .runtime-status-trigger {
-  --runtime-tone: var(--muted-light);
+  --runtime-tone: var(--text-muted);
   position: relative;
   display: grid;
   width: 52px;
   height: 52px;
   place-items: center;
   padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid color-mix(in srgb, var(--surface) 14%, transparent);
   border-radius: 50%;
-  background: var(--text-strong);
+  background: var(--text);
   color: var(--surface);
-  box-shadow: 0 12px 30px rgba(54, 39, 26, 0.26), 0 2px 7px var(--shadow-medium);
+  box-shadow: 0 12px 30px var(--shadow-strong), 0 2px 7px var(--shadow-medium);
   cursor: pointer;
   transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease;
 }
 
 .runtime-status-trigger.tone-healthy {
-  --runtime-tone: var(--rate-good);
+  --runtime-tone: var(--success);
 }
 
 .runtime-status-trigger.tone-progress {
-  --runtime-tone: var(--info);
+  --runtime-tone: var(--accent);
 }
 
 .runtime-status-trigger.tone-warning {
-  --runtime-tone: var(--rate-bad);
+  --runtime-tone: var(--danger);
 }
 
 .runtime-status-trigger:hover {
-  background: #332e28;
-  box-shadow: 0 15px 34px rgba(54, 39, 26, 0.3), 0 2px 8px var(--shadow-medium);
+  background: color-mix(in srgb, var(--text) 85%, var(--surface));
+  box-shadow: 0 15px 34px var(--shadow-strong), 0 2px 8px var(--shadow-medium);
   transform: translateY(-2px);
 }
 
 .runtime-status-trigger:active {
   transform: translateY(0) scale(0.96);
-}
-
-/* Neutral light-theme elevation; retain the existing dark-theme shadows. */
-:root:not([data-theme="dark"]) .runtime-status-popover {
-  box-shadow: 0 18px 50px rgb(0 0 0 / 18%), 0 2px 8px var(--shadow-soft);
-}
-
-:root:not([data-theme="dark"]) .runtime-status-trigger {
-  box-shadow: 0 12px 30px rgb(0 0 0 / 26%), 0 2px 7px var(--shadow-medium);
-}
-
-:root:not([data-theme="dark"]) .runtime-status-trigger:hover {
-  box-shadow: 0 15px 34px rgb(0 0 0 / 30%), 0 2px 8px var(--shadow-medium);
 }
 
 .runtime-status-trigger:focus-visible {
@@ -175,7 +162,7 @@
   right: 5px;
   width: 9px;
   height: 9px;
-  border: 2px solid var(--text-strong);
+  border: 2px solid var(--text);
   border-radius: 50%;
   background: var(--runtime-tone);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--runtime-tone) 22%, transparent);
@@ -194,7 +181,7 @@
 }
 
 .runtime-status-item {
-  --runtime-tone: var(--muted-light);
+  --runtime-tone: var(--text-muted);
   display: grid;
   min-width: 0;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -203,7 +190,7 @@
   padding: 8px;
   margin: 0 -8px;
   border: 0;
-  border-bottom: 1px solid var(--surface-muted);
+  border-bottom: 1px solid var(--fill);
   border-radius: 8px;
   background: transparent;
   color: var(--text);
@@ -218,19 +205,19 @@
 
 .runtime-status-item:hover,
 .runtime-status-item:focus-visible {
-  background: var(--row-hover);
+  background: var(--fill);
 }
 
 .runtime-status-item.tone-healthy {
-  --runtime-tone: var(--rate-good);
+  --runtime-tone: var(--success);
 }
 
 .runtime-status-item.tone-progress {
-  --runtime-tone: var(--info);
+  --runtime-tone: var(--accent);
 }
 
 .runtime-status-item.tone-warning {
-  --runtime-tone: var(--rate-bad);
+  --runtime-tone: var(--danger);
 }
 
 .runtime-status-icon {
@@ -241,45 +228,7 @@
   flex: 0 0 auto;
   border-radius: 9px;
   background: var(--accent-soft);
-  color: var(--accent-strong);
-}
-
-.runtime-status-item[data-provider="kimi_coding"] .runtime-status-icon {
-  border: 1px solid #303033;
-  background: #0b0b0c;
-  color: #f7f7f5;
-  box-shadow: inset 0 0 12px rgba(255, 255, 255, 0.05);
-}
-
-.runtime-status-item[data-provider="kimi_coding"] .runtime-status-icon .provider-brand-mark {
-  width: 24px !important;
-  height: 24px !important;
-}
-
-.runtime-status-item[data-provider="kimi_coding"] .runtime-status-value-line strong {
-  color: #1c1c1e;
-}
-
-.runtime-status-item[data-provider="deepseek"] .runtime-status-icon {
-  border: 1px solid #cbd7ff;
-  background: #edf2ff;
-  color: #294bcf;
-}
-
-.runtime-status-item[data-provider="deepseek"] .runtime-status-value-line strong {
-  color: #294bcf;
-}
-
-/* The runtime-status chip carries the same brand hues as the model cards and
-   needs the same treatment: keep the hue, move the surface under it. */
-:root[data-theme="dark"] .runtime-status-item[data-provider="deepseek"] .runtime-status-icon {
-  border-color: #33417a;
-  background: #1d2440;
-  color: #9db4f5;
-}
-
-:root[data-theme="dark"] .runtime-status-item[data-provider="deepseek"] .runtime-status-value-line strong {
-  color: #9db4f5;
+  color: var(--accent);
 }
 
 .runtime-status-copy {
@@ -289,7 +238,7 @@
 }
 
 .runtime-status-label {
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   line-height: 1;
 }
@@ -306,7 +255,7 @@
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-ui);
   font-weight: 650;
   text-overflow: ellipsis;
@@ -316,18 +265,18 @@
 .runtime-status-meta {
   min-width: 0;
   overflow: hidden;
-  color: var(--muted-light);
+  color: var(--text-muted);
   font-size: var(--font-size-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .runtime-status-item.tone-progress .runtime-status-value-line strong {
-  color: var(--info);
+  color: var(--accent);
 }
 
 .runtime-status-item.tone-warning .runtime-status-value-line strong {
-  color: var(--rate-bad);
+  color: var(--danger);
 }
 
 .runtime-status-dot {
@@ -370,20 +319,20 @@
   font-weight: 650;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
-  color: var(--text-strong);
+  color: var(--text);
 }
 
 .home-tile.tone-danger .home-tile-value {
-  color: var(--rate-bad);
+  color: var(--danger);
 }
 
 .home-tile.tone-zero .home-tile-value {
-  color: var(--muted-light);
+  color: var(--text-muted);
 }
 
 .home-tile-label {
   font-size: var(--font-size-small);
-  color: var(--muted);
+  color: var(--text-soft);
 }
 
 .home-columns {
@@ -417,13 +366,13 @@
   margin: 0;
   font-size: var(--font-size-body-sm);
   font-weight: 650;
-  color: var(--text-strong);
+  color: var(--text);
 }
 
 .home-panel-link {
   border: 0;
   background: transparent;
-  color: var(--accent-strong);
+  color: var(--accent);
   font-size: var(--font-size-small);
   font-weight: 600;
   cursor: pointer;
@@ -447,7 +396,7 @@
   padding: 9px 8px;
   margin: 0 -8px;
   border: 0;
-  border-bottom: 1px solid var(--surface-muted);
+  border-bottom: 1px solid var(--fill);
   background: transparent;
   cursor: pointer;
   text-align: left;
@@ -460,13 +409,13 @@
 }
 
 .home-session-row:hover {
-  background: var(--sidebar-hover, var(--row-hover));
+  background: var(--sidebar-hover, var(--fill));
 }
 
 .home-session-title {
   font-size: var(--font-size-body-sm);
   font-weight: 550;
-  color: var(--text-strong);
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -474,7 +423,7 @@
 
 .home-session-meta {
   font-size: var(--font-size-small);
-  color: var(--muted-light);
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -484,7 +433,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 9px 0;
-  border-bottom: 1px solid var(--surface-muted);
+  border-bottom: 1px solid var(--fill);
 }
 
 .home-skill-row:last-child {
@@ -494,7 +443,7 @@
 .home-skill-name {
   font-size: var(--font-size-ui);
   font-weight: 550;
-  color: var(--text-strong);
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -509,14 +458,14 @@
 
 .home-skill-count {
   font-size: var(--font-size-small);
-  color: var(--muted);
+  color: var(--text-soft);
   font-variant-numeric: tabular-nums;
 }
 
 .home-empty {
   padding: 22px 0;
   text-align: center;
-  color: var(--muted-light);
+  color: var(--text-muted);
   font-size: var(--font-size-ui);
 }
 

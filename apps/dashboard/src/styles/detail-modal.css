@@ -38,7 +38,7 @@
 
 .modal-kicker {
   margin-bottom: 4px;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-small);
   font-weight: 600;
   text-transform: uppercase;
@@ -54,7 +54,7 @@
   max-width: 100%;
   margin: 6px 0 0;
   overflow: hidden;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-ui);
   line-height: var(--line-height-ui);
   text-overflow: ellipsis;
@@ -112,8 +112,8 @@
 .icon-button:hover,
 .icon-button:focus-visible {
   border-color: var(--border-strong);
-  background: var(--surface-muted);
-  color: var(--accent-strong);
+  background: var(--fill);
+  color: var(--accent);
 }
 
 .icon-button:focus-visible {
@@ -141,8 +141,8 @@
 .schema-title {
   padding: 9px 12px;
   border-bottom: 1px solid var(--border);
-  background: var(--surface-subtle);
-  color: var(--muted);
+  background: var(--bg);
+  color: var(--text-soft);
   font-size: var(--font-size-small);
   font-weight: 600;
 }
@@ -168,7 +168,7 @@
 }
 
 .param-heading > .mono {
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-small);
   font-weight: 650;
 }
@@ -176,20 +176,20 @@
 .param-badge {
   padding: 2px 7px;
   border-radius: 999px;
-  background: var(--surface-muted);
-  color: var(--muted);
+  background: var(--fill);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   font-weight: 650;
 }
 
 .param-badge.required {
   background: var(--accent-soft);
-  color: var(--accent-strong);
+  color: var(--accent);
 }
 
 .param-type {
   margin-left: auto;
-  color: var(--muted-light);
+  color: var(--text-muted);
   font-size: var(--font-size-caption);
 }
 
@@ -247,11 +247,11 @@
 .skill-mode-button.active {
   border-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--accent-strong);
+  color: var(--accent);
 }
 
 .skill-mode-button:focus-visible {
-  outline: 2px solid var(--accent-muted);
+  outline: 2px solid var(--border-strong);
   outline-offset: 1px;
 }
 
@@ -289,7 +289,7 @@ pre {
 }
 
 .detail-list dt {
-  color: var(--muted);
+  color: var(--text-soft);
   font-weight: 600;
 }
 
@@ -320,12 +320,12 @@ pre {
 .reference-button:hover:not(:disabled),
 .reference-button:focus-visible:not(:disabled),
 .reference-button.active {
-  border-color: var(--accent-muted);
+  border-color: var(--border-strong);
   background: var(--accent-soft);
 }
 
 .reference-button:focus-visible {
-  outline: 2px solid var(--accent-muted);
+  outline: 2px solid var(--border-strong);
   outline-offset: 1px;
 }
 
@@ -335,7 +335,7 @@ pre {
 }
 
 .reference-button small {
-  color: var(--muted);
+  color: var(--text-soft);
 }
 
 .skill-file-select {
@@ -344,7 +344,7 @@ pre {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
-  color: var(--text-strong);
+  color: var(--text);
   font-family: var(--font-mono);
   font-size: var(--font-size-small);
 }
@@ -352,7 +352,7 @@ pre {
 .skill-file-subtitle {
   margin: 0;
   padding: 8px 12px 0;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-small);
 }
 
@@ -376,9 +376,9 @@ pre {
   min-width: 0;
   padding: 1rem;
   overflow-x: auto;
-  border: 1px solid var(--mermaid-frame);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--mermaid-canvas);
+  background: var(--surface-chrome);
 }
 
 .mermaid-block > svg {
@@ -396,8 +396,8 @@ pre {
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface-subtle);
-  color: var(--muted);
+  background: var(--bg);
+  color: var(--text-soft);
   font-size: var(--font-size-ui);
   font-weight: 500;
 }
@@ -417,7 +417,7 @@ pre {
 
 .skill-content-status {
   padding: 14px 12px;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-ui);
   font-weight: 500;
 }
@@ -472,7 +472,7 @@ pre {
   }
 
   .app-shell .sidebar-window-controls .sidebar-icon-button:hover {
-    background: var(--row-hover);
+    background: var(--fill);
   }
 
   .main-header {

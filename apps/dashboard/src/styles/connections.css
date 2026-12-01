@@ -18,14 +18,14 @@
 }
 
 .connection-section-heading h3 {
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-body);
   font-weight: 680;
 }
 
 .connection-section-heading p {
   margin-top: 3px;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-small);
 }
 
@@ -65,8 +65,8 @@
   place-items: center;
   flex: 0 0 auto;
   border-radius: 8px;
-  background: var(--info-soft);
-  color: var(--info);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .connection-row-copy {
@@ -83,13 +83,13 @@
 }
 
 .connection-row-copy strong {
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-ui);
 }
 
 .connection-row-copy span,
 .connection-row-meta {
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
 }
 
@@ -110,7 +110,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   white-space: nowrap;
 }
@@ -119,15 +119,15 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--muted-light);
+  background: var(--text-muted);
 }
 
 .connection-state.on {
-  color: var(--rate-good);
+  color: var(--success);
 }
 
 .connection-state.on i {
-  background: var(--rate-good);
+  background: var(--success);
 }
 
 .connection-row-error {

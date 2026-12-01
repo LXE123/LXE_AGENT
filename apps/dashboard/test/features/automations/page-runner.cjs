@@ -85,11 +85,11 @@ app.whenReady().then(async () => {
   async function measure(selector) {
     return js(`(() => { const e=document.querySelector(${JSON.stringify(selector)}),s=getComputedStyle(e),r=e.getBoundingClientRect();
       const token = name => { const p=document.createElement('span'); p.style.color=s.getPropertyValue(name); document.body.append(p); const c=getComputedStyle(p).color; p.remove(); return c; };
-      return { expected:{field:token('--cds-field'),selected:token('--cds-selected'),disabledInk:token('--cds-disabled-ink'),disabledFill:token('--cds-disabled-fill'),border:token('--border'),muted:token('--cds-muted'),popover:token('--cds-surface-popover'),accent:token('--accent')},
+      return { expected:{field:token('--field'),selected:token('--fill-selected'),disabledInk:token('--text-disabled'),disabledFill:token('--fill'),border:token('--border'),muted:token('--text-muted'),popover:token('--surface-popover'),accent:token('--accent')},
       background:s.backgroundColor,color:s.color,border:s.borderColor,shadow:s.boxShadow,outline:s.outline,opacity:s.opacity,
       width:r.width,height:r.height,focus:e.matches(':focus-visible'),hover:e.matches(':hover'),disabled:e.matches(':disabled'),invalid:e.matches(':user-invalid'),
-      surface:s.getPropertyValue('--automation-focus-surface').trim(),selected:s.getPropertyValue('--cds-selected').trim(),
-      field:s.getPropertyValue('--cds-field').trim(),disabledInk:s.getPropertyValue('--cds-disabled-ink').trim(),placeholder:getComputedStyle(e,'::placeholder').color};})()`);
+      surface:s.getPropertyValue('--automation-focus-surface').trim(),selected:s.getPropertyValue('--fill-selected').trim(),
+      field:s.getPropertyValue('--field').trim(),disabledInk:s.getPropertyValue('--text-disabled').trim(),placeholder:getComputedStyle(e,'::placeholder').color};})()`);
   }
   async function noOverflow() {
     assert.equal(await js("document.documentElement.scrollWidth <= innerWidth"), true, "No horizontal page overflow");

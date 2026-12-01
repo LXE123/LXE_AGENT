@@ -31,7 +31,7 @@ export function TerminalPanel({ sessionId, tab, restart }: { sessionId: string; 
       const style = getComputedStyle(screen);
       return {
         background: style.backgroundColor, foreground: style.color,
-        cursor: style.getPropertyValue("--cds-accent").trim(), cursorAccent: style.backgroundColor,
+        cursor: style.getPropertyValue("--accent").trim(), cursorAccent: style.backgroundColor,
         // Computed color serializes alpha to rgba(), which xterm's parser supports.
         selectionBackground: getComputedStyle(screen, "::selection").backgroundColor,
       };

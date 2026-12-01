@@ -14,20 +14,20 @@
 .sidebar-session-section .workspace-group-sessions .session-index-list { overflow: visible; max-height: none; margin-right: 0; scrollbar-gutter: auto; }
 .workspace-load-more { border: 0; background: transparent; color: var(--sidebar-ink-soft); padding: 7px; font: inherit; font-size: var(--font-size-small); cursor: pointer; text-align: left; }
 .workspace-error, .workspace-loading { font-size: var(--font-size-small); overflow-wrap: anywhere; padding: 6px 8px; }
-.workspace-error { color: var(--danger, #c65050); }
+.workspace-error { color: var(--danger); }
 .session-workspace-result { display: block; color: var(--sidebar-ink-soft); font-size: var(--font-size-caption); overflow: hidden; text-overflow: ellipsis; }
 .conversation-workspace { flex-shrink: 0; padding: 5px 20px 8px; border-bottom: 1px solid var(--border); }
 .conversation-header-copy > .conversation-workspace { flex: 1; min-width: 0; padding: 0; border: 0; }
-.conversation-workspace-row { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); font-size: var(--font-size-small); }
+.conversation-workspace-row { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text-soft); font-size: var(--font-size-small); }
 .conversation-workspace-row > svg { flex-shrink: 0; }
 .conversation-workspace-row select { max-width: min(40%, 260px); padding: 4px 5px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; }
 .conversation-workspace.is-readonly { position: relative; min-width: 0; padding: 0; border: 0; }
 .conversation-workspace-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conversation-workspace-row > button { display: flex; align-items: center; justify-content: center; padding: 5px; border: 0; border-radius: 5px; color: inherit; background: transparent; cursor: pointer; }
-.conversation-workspace-row > button:hover { background: var(--accent-soft); color: var(--accent-strong); }
+.conversation-workspace-row > button:hover { background: var(--accent-soft); color: var(--accent); }
 .workspace-index button:focus-visible, .conversation-workspace button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .workspace-index button:disabled, .conversation-workspace button:disabled { opacity: .45; cursor: default; }
-.workspace-default-badge { flex: 0 0 auto; border: 1px solid var(--border); border-radius: 4px; padding: 1px 4px; color: var(--muted); font-size: var(--font-size-caption); font-weight: 400; white-space: nowrap; }
+.workspace-default-badge { flex: 0 0 auto; border: 1px solid var(--border); border-radius: 4px; padding: 1px 4px; color: var(--text-soft); font-size: var(--font-size-caption); font-weight: 400; white-space: nowrap; }
 .workspace-group .workspace-default-badge { color: var(--sidebar-ink-soft); }
 .workspace-rename-dialog .workspace-rename-path { overflow-wrap: anywhere; font-size: var(--font-size-ui); }
 .workspace-rename-dialog label { display: block; margin-top: 14px; font-size: var(--font-size-ui); }

@@ -1,26 +1,12 @@
 .catalog-page {
   --catalog-hue: var(--accent);
-  --catalog-hue-strong: var(--accent-strong);
+  --catalog-hue-strong: var(--accent);
   --catalog-soft: var(--accent-soft);
-  --catalog-ring: var(--accent-muted);
+  --catalog-ring: var(--border-strong);
   display: grid;
   width: min(1480px, 100%);
   gap: 18px;
   margin: 0 auto;
-}
-
-.skills-catalog {
-  --catalog-hue: #84649d;
-  --catalog-hue-strong: #674a7e;
-  --catalog-soft: #f5f0f8;
-  --catalog-ring: #dfd3e7;
-}
-
-.tools-catalog {
-  --catalog-hue: #b17843;
-  --catalog-hue-strong: #8d5c2f;
-  --catalog-soft: #fbf4eb;
-  --catalog-ring: #ead9c6;
 }
 
 .catalog-page .toolset-stack {
@@ -69,7 +55,7 @@
 
 .catalog-section-toggle h2,
 .catalog-section-heading h2 {
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-body-sm);
   font-weight: 680;
 }
@@ -77,7 +63,7 @@
 .catalog-section-toggle p,
 .catalog-section-heading p {
   margin-top: 3px;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   font-weight: 500;
 }
@@ -94,21 +80,21 @@
   padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: 999px;
-  background: var(--surface-muted);
+  background: var(--fill);
   color: var(--text-soft);
   font-size: var(--font-size-caption);
   font-weight: 650;
 }
 
 .catalog-section.is-disabled {
-  --catalog-hue: var(--muted-light);
-  --catalog-hue-strong: var(--muted);
-  --catalog-soft: var(--surface-muted);
+  --catalog-hue: var(--text-muted);
+  --catalog-hue-strong: var(--text-soft);
+  --catalog-soft: var(--fill);
   --catalog-ring: var(--border);
 }
 
 .catalog-section.is-disabled .catalog-section-toggle h2 {
-  color: var(--muted);
+  color: var(--text-soft);
 }
 
 .catalog-section-heading {
@@ -205,7 +191,7 @@
 
 .catalog-item .item-heading h3 {
   min-width: 0;
-  color: var(--text-strong);
+  color: var(--text);
   font-family: var(--font-sans);
   font-size: var(--font-size-ui);
   font-weight: 680;
@@ -232,7 +218,7 @@
   min-height: 24px;
   gap: 5px;
   padding: 3px 8px;
-  background: var(--surface-muted);
+  background: var(--fill);
   font-size: var(--font-size-caption);
 }
 

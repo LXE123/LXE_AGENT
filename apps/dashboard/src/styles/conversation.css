@@ -24,7 +24,7 @@
 
 .section-title-button:hover,
 .section-title-button:focus-visible {
-  background: var(--row-hover);
+  background: var(--fill);
 }
 
 .section-title-button:focus-visible {
@@ -40,7 +40,7 @@
 .section-title-row p,
 .section-title-button p {
   margin-top: 2px;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-small);
 }
 
@@ -53,7 +53,7 @@
 }
 
 .status-dot.on {
-  background: var(--active-dot);
+  background: var(--accent);
 }
 
 .empty-state {
@@ -64,8 +64,8 @@
   min-height: 180px;
   gap: 10px;
   border-radius: 8px;
-  background: var(--surface-subtle);
-  color: var(--muted);
+  background: var(--bg);
+  color: var(--text-soft);
 }
 
 .empty-state-icon {
@@ -76,7 +76,7 @@
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface);
-  color: var(--muted-light);
+  color: var(--text-muted);
 }
 
 .session-detail {
@@ -143,7 +143,7 @@
 
 .conversation-scroll-area::before {
   top: 0;
-  background: linear-gradient(to bottom, var(--conversation-bg) 30%, transparent);
+  background: linear-gradient(to bottom, var(--bg) 30%, transparent);
 }
 
 /* Fade only at the composer edge, reaching full opacity at the boundary
@@ -151,7 +151,7 @@
 .conversation-scroll-area::after {
   bottom: 0;
   height: 12px;
-  background: linear-gradient(to top, var(--conversation-bg), transparent);
+  background: linear-gradient(to top, var(--bg), transparent);
 }
 
 .conversation-jump-latest {
@@ -177,7 +177,7 @@
 }
 
 .conversation-jump-latest:hover {
-  background: var(--surface-subtle);
+  background: var(--bg);
   color: var(--text);
 }
 
@@ -200,7 +200,7 @@
 
 .conversation-load-earlier:hover:not(:disabled) {
   border-color: var(--border-strong);
-  background: var(--surface-subtle);
+  background: var(--bg);
 }
 
 .conversation-spinner {
@@ -231,11 +231,11 @@
 }
 
 .optimistic-message {
-  background: var(--surface-subtle);
+  background: var(--bg);
 }
 
 .conversation-turn-state {
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   font-weight: 600;
 }
@@ -259,7 +259,7 @@
 }
 
 .turn-file-label {
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   font-weight: 600;
 }
@@ -324,12 +324,12 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--muted);
+  color: var(--text-soft);
   cursor: pointer;
 }
 
 .input-attachment-remove:hover {
-  background: var(--row-hover);
+  background: var(--fill);
   color: var(--text);
 }
 
@@ -340,7 +340,7 @@
   align-items: center;
   gap: 6px;
   padding: 5px 0;
-  color: var(--muted);
+  color: var(--text-soft);
   font-family: inherit;
   font-size: var(--font-size-caption);
   font-weight: 600;
@@ -353,7 +353,7 @@
 
 .live-progress-separator,
 .live-progress-elapsed {
-  color: var(--muted-light);
+  color: var(--text-muted);
   font-weight: 500;
 }
 
@@ -405,7 +405,7 @@
 }
 
 .conversation-compose-box textarea::placeholder {
-  color: var(--muted-light);
+  color: var(--text-muted);
 }
 
 
@@ -413,7 +413,7 @@
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  color: var(--muted-light);
+  color: var(--text-muted);
   font-size: var(--font-size-caption);
 }
 
@@ -466,7 +466,7 @@
 }
 
 .message-page-count span {
-  color: var(--muted);
+  color: var(--text-soft);
   font-weight: 500;
 }
 
@@ -498,7 +498,7 @@
 
 .page-nav-button:hover:not(:disabled) {
   border-color: var(--border-strong);
-  background: var(--surface-muted);
+  background: var(--fill);
 }
 
 .page-nav-button:disabled {
@@ -510,7 +510,7 @@
   position: relative;
   min-width: 0;
   padding: 12px;
-  border-left: 2px solid var(--message-border);
+  border-left: 2px solid var(--border);
   border-right: 0;
   border-radius: 8px;
   background: var(--surface);
@@ -518,11 +518,11 @@
 
 .message-card.role-user {
   border-left: 0;
-  border-right: 2px solid var(--message-border-user);
+  border-right: 2px solid var(--accent);
 }
 
 .message-card.role-assistant {
-  border-left: 2px solid var(--message-border-assistant);
+  border-left: 2px solid var(--border-strong);
   border-right: 0;
 }
 
@@ -532,7 +532,7 @@
   left: -2px;
   display: none;
   width: 2px;
-  background: var(--message-border-assistant);
+  background: var(--border-strong);
   content: "";
   pointer-events: none;
 }
@@ -560,7 +560,7 @@
 }
 
 .message-card.role-tool {
-  border-left: 2px solid var(--message-border-tool);
+  border-left: 2px solid var(--border-strong);
   border-right: 0;
 }
 
@@ -606,17 +606,17 @@
 }
 
 .message-card.role-system {
-  border-left-color: var(--message-border-system);
+  border-left-color: var(--border);
 }
 
 .message-card.role-unknown {
-  border-left-color: var(--message-border);
+  border-left-color: var(--border);
 }
 
 .tool-turn-group {
   min-width: 0;
   overflow: hidden;
-  border-left: 2px solid var(--message-border-tool);
+  border-left: 2px solid var(--border-strong);
   border-right: 0;
   border-radius: 8px;
   background: transparent;
@@ -674,11 +674,11 @@
 
 .tool-turn-summary:hover,
 .tool-turn-summary:focus-visible {
-  background: var(--tool-muted);
+  background: var(--fill);
 }
 
 .tool-turn-summary:focus-visible {
-  outline: 2px solid var(--tool-border-strong);
+  outline: 2px solid var(--border-strong);
   outline-offset: -2px;
 }
 
@@ -703,13 +703,13 @@
 }
 
 .tool-turn-mark.conversation-spinner {
-  color: var(--muted);
+  color: var(--text-soft);
 }
 
 .tool-turn-chevron {
   flex: 0 0 auto;
   margin-left: auto;
-  color: var(--muted);
+  color: var(--text-soft);
   transition: transform 0.16s ease;
 }
 
@@ -764,7 +764,7 @@
    it reads as no feedback at all. */
 .tool-op-summary:not(:disabled):hover,
 .tool-op-summary:focus-visible {
-  background: var(--row-hover);
+  background: var(--fill);
 }
 
 .tool-op-summary:disabled {
@@ -772,27 +772,27 @@
 }
 
 .tool-op-summary:focus-visible {
-  outline: 2px solid var(--tool-border-strong);
+  outline: 2px solid var(--border-strong);
   outline-offset: -2px;
 }
 
 .tool-op-name {
   flex: 0 0 auto;
-  color: var(--muted);
+  color: var(--text-soft);
   font-weight: 500;
 }
 
 .tool-op-status {
   flex: 0 0 auto;
   margin-left: auto;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-small);
 }
 
 .tool-op-argument {
   overflow: hidden;
   min-width: 0;
-  color: var(--muted);
+  color: var(--text-soft);
   font-family: var(--font-mono);
   font-size: var(--font-size-caption);
   text-overflow: ellipsis;
@@ -802,7 +802,7 @@
 .tool-op-mark {
   flex: 0 0 auto;
   margin-left: auto;
-  color: var(--muted-light);
+  color: var(--text-muted);
 }
 
 .tool-op-mark.error {
@@ -881,7 +881,7 @@
   gap: 5px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: var(--surface-muted);
+  background: var(--fill);
   color: var(--text-soft);
   font-size: var(--font-size-small);
   font-weight: 600;
@@ -892,28 +892,28 @@
 }
 
 .role-badge.role-user {
-  background: var(--message-user-soft);
-  color: var(--message-user-text);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .role-badge.role-assistant {
-  background: var(--message-assistant-soft);
-  color: var(--message-assistant-text);
+  background: var(--fill);
+  color: var(--text-soft);
 }
 
 .role-badge.role-tool {
-  background: var(--message-tool-soft);
-  color: var(--message-tool-text);
+  background: var(--fill);
+  color: var(--text-soft);
 }
 
 .role-badge.role-system {
-  background: var(--message-system-soft);
-  color: var(--message-system-text);
+  background: var(--fill);
+  color: var(--text-soft);
 }
 
 .tool-turn-message .role-badge {
-  background: var(--surface-muted);
-  color: var(--muted);
+  background: var(--fill);
+  color: var(--text-soft);
   font-weight: 500;
 }
 
@@ -972,7 +972,7 @@
 .message-markdown h5,
 .message-markdown h6 {
   margin: 12px 0 5px;
-  color: var(--text-strong);
+  color: var(--text);
   line-height: var(--line-height-tight);
 }
 
@@ -1109,7 +1109,7 @@
 
 .message-markdown a,
 .message-markdown .markdown-file-link {
-  color: var(--info);
+  color: var(--accent);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -1132,16 +1132,14 @@
   background: var(--border);
 }
 
-/* Light chat prose only; shared Markdown previews keep their existing theme. */
-:root:not([data-theme="dark"]) .conversation-feed .message-markdown hr {
+/* Chat prose: more room around rules and a quieter link than shared Markdown previews. */
+.conversation-feed .message-markdown hr {
   margin: 20px 0;
-  background: var(--border);
 }
 
-:root:not([data-theme="dark"]) .conversation-feed .message-markdown :is(a[href], .markdown-file-link) {
-  color: #184f95;
+.conversation-feed .message-markdown :is(a[href], .markdown-file-link) {
   font-weight: 500;
-  text-decoration-color: var(--markdown-link-underline, #a3b7d4);
+  text-decoration-color: var(--markdown-link-underline, color-mix(in srgb, var(--accent) 40%, transparent));
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
@@ -1153,17 +1151,16 @@
    paragraph the markdown renderer nests inside the quote. */
 .message-markdown blockquote {
   padding: 0 0 0 10px;
-  border-left: 2px solid var(--accent-muted);
+  border-left: 2px solid var(--border-strong);
   background: transparent;
   color: var(--text-soft);
 }
 
-/* Neutral rails and a wider inset at every quote level in light chat prose. */
-:root:not([data-theme="dark"]) .conversation-feed .message-markdown blockquote {
+/* A wider inset at every quote level in chat prose. */
+.conversation-feed .message-markdown blockquote {
   margin-left: 7px;
   padding-left: 14px;
   border-left: 4px solid var(--border);
-  color: #52514f;
 }
 
 .message-markdown blockquote > :first-child {
@@ -1177,8 +1174,8 @@
 .message-markdown code {
   padding: 1px 4px;
   border-radius: 4px;
-  background: var(--inline-code-fill);
-  color: var(--inline-code-text);
+  background: var(--fill);
+  color: var(--text);
   font-size: var(--font-size-ui);
 }
 
@@ -1224,15 +1221,15 @@
   padding: 7px 11px;
   border: 0;
   border-radius: 6px;
-  background: var(--conversation-muted-fill);
+  background: var(--fill);
   overflow-wrap: normal;
   text-align: left;
   vertical-align: top;
 }
 
 .message-markdown th {
-  background: var(--table-header-fill);
-  color: var(--text-strong);
+  background: var(--fill-strong);
+  color: var(--text);
   font-size: var(--font-size-small);
   font-weight: 650;
 }
@@ -1241,7 +1238,7 @@
   min-width: 0;
   overflow: hidden;
   border-radius: 8px;
-  background: var(--surface-subtle);
+  background: var(--bg);
 }
 
 .message-block.tool-block {
@@ -1258,15 +1255,15 @@
 }
 
 .message-block.media-block {
-  background: var(--surface-subtle);
+  background: var(--bg);
 }
 
 .message-block.thinking-block {
-  background: var(--surface-subtle);
+  background: var(--bg);
 }
 
 .message-block.thinking-block.redacted {
-  background: var(--surface-subtle);
+  background: var(--bg);
 }
 
 .block-title {
@@ -1305,7 +1302,7 @@
 }
 
 .thinking-block-toggle:focus-visible {
-  outline: 2px solid var(--accent-muted);
+  outline: 2px solid var(--border-strong);
   outline-offset: -2px;
 }
 
@@ -1336,10 +1333,10 @@
   min-height: 26px;
   gap: 5px;
   padding: 4px 8px;
-  border: 1px solid var(--tool-border);
+  border: 1px solid var(--border);
   border-radius: 6px;
   background: transparent;
-  color: var(--tool);
+  color: var(--text-soft);
   cursor: pointer;
   font-size: var(--font-size-small);
   font-weight: 600;
@@ -1362,28 +1359,28 @@
 
 .tool-result-button:hover,
 .tool-result-button:focus-visible {
-  border-color: var(--tool-border-strong);
-  background: var(--tool-muted);
+  border-color: var(--border-strong);
+  background: var(--fill);
 }
 
 .skill-copy-button:hover:not(:disabled),
 .skill-copy-button:focus-visible:not(:disabled) {
   border-color: var(--border-strong);
-  background: var(--surface-subtle);
+  background: var(--bg);
 }
 
 .tool-result-button:focus-visible {
-  outline: 2px solid var(--tool-border-strong);
+  outline: 2px solid var(--border-strong);
   outline-offset: 1px;
 }
 
 .skill-copy-button:focus-visible {
-  outline: 2px solid var(--accent-muted);
+  outline: 2px solid var(--border-strong);
   outline-offset: 1px;
 }
 
 .skill-copy-button:disabled {
-  color: var(--muted-light);
+  color: var(--text-muted);
   cursor: not-allowed;
   opacity: 0.72;
 }
@@ -1391,7 +1388,7 @@
 code {
   padding: 1px 5px;
   border-radius: 6px;
-  background: var(--surface-muted);
+  background: var(--fill);
   color: var(--text-soft);
   font-family: var(--font-mono);
   font-size: var(--font-size-small);
@@ -1410,7 +1407,7 @@ code {
 }
 
 .tool-result-truncation {
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-small);
   margin: 8px 0 0;
 }

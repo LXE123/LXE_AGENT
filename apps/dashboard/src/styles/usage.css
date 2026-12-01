@@ -9,7 +9,7 @@
   display: inline-flex;
   gap: 2px;
   padding: 3px;
-  background: var(--surface-muted);
+  background: var(--fill);
   border-radius: 10px;
   width: fit-content;
 }
@@ -27,7 +27,7 @@
 }
 
 .usage-range-button:hover {
-  color: var(--text-strong);
+  color: var(--text);
 }
 
 .usage-range-button:focus-visible {
@@ -37,7 +37,7 @@
 
 .usage-range-button.active {
   background: var(--surface);
-  color: var(--accent-strong);
+  color: var(--accent);
   font-weight: 600;
   box-shadow: 0 1px 2px var(--shadow-medium);
 }
@@ -66,12 +66,12 @@
 }
 
 .usage-summary-item:hover {
-  background: var(--surface-muted);
+  background: var(--fill);
 }
 
 .usage-summary-value {
   overflow: hidden;
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-title-sm);
   font-weight: 650;
   letter-spacing: -0.02em;
@@ -86,11 +86,11 @@
 }
 
 .usage-summary-item.tone-danger .usage-summary-value {
-  color: var(--rate-bad);
+  color: var(--danger);
 }
 
 .usage-summary-item.tone-zero .usage-summary-value {
-  color: var(--muted-light);
+  color: var(--text-muted);
 }
 
 .usage-summary-label {
@@ -98,7 +98,7 @@
   align-items: center;
   gap: 5px;
   overflow: hidden;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -106,12 +106,12 @@
 
 .usage-summary-label svg {
   flex: 0 0 auto;
-  color: var(--muted-light);
+  color: var(--text-muted);
 }
 
 .usage-summary-item.tone-danger .usage-summary-label,
 .usage-summary-item.tone-danger .usage-summary-label svg {
-  color: var(--rate-bad);
+  color: var(--danger);
 }
 
 .usage-section {
@@ -123,8 +123,8 @@
 }
 
 .usage-chart-section {
-  --series-turns: color-mix(in srgb, var(--muted-light) 46%, var(--surface));
-  --series-turns-line: color-mix(in srgb, var(--muted-light) 70%, var(--muted));
+  --series-turns: color-mix(in srgb, var(--text-muted) 46%, var(--surface));
+  --series-turns-line: color-mix(in srgb, var(--text-muted) 70%, var(--text-soft));
 }
 
 .usage-chart-side {
@@ -148,7 +148,7 @@
   font-size: var(--font-size-body-sm);
   font-weight: 650;
   letter-spacing: -0.01em;
-  color: var(--text-strong);
+  color: var(--text);
 }
 
 .usage-breakdown {
@@ -162,7 +162,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 0 18px;
-  color: var(--text-strong);
+  color: var(--text);
   cursor: pointer;
   font-size: var(--font-size-ui);
   font-weight: 650;
@@ -174,7 +174,7 @@
 }
 
 .usage-breakdown > summary::after {
-  color: var(--muted);
+  color: var(--text-soft);
   content: "+";
   font-size: var(--font-size-title-sm);
   font-weight: 400;
@@ -186,7 +186,7 @@
 
 .usage-breakdown > summary small {
   margin-left: auto;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   font-weight: 500;
 }
@@ -198,13 +198,13 @@
     to top,
     var(--border-strong) 0 1px,
     transparent 1px calc(25% - 1px),
-    var(--usage-grid, color-mix(in srgb, var(--border) 62%, transparent)) calc(25% - 1px) 25%,
+    var(--chart-grid) calc(25% - 1px) 25%,
     transparent 25% calc(50% - 1px),
-    var(--usage-grid, color-mix(in srgb, var(--border) 62%, transparent)) calc(50% - 1px) 50%,
+    var(--chart-grid) calc(50% - 1px) 50%,
     transparent 50% calc(75% - 1px),
-    var(--usage-grid, color-mix(in srgb, var(--border) 62%, transparent)) calc(75% - 1px) 75%,
+    var(--chart-grid) calc(75% - 1px) 75%,
     transparent 75% calc(100% - 1px),
-    var(--usage-grid, color-mix(in srgb, var(--border) 62%, transparent)) calc(100% - 1px)
+    var(--chart-grid) calc(100% - 1px)
   );
   background-origin: content-box;
   background-position: top left;
@@ -224,7 +224,7 @@
   position: absolute;
   right: 0;
   transform: translateY(50%);
-  color: var(--muted-light);
+  color: var(--text-muted);
   font-size: var(--font-size-caption);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -307,7 +307,7 @@
 }
 
 .usage-chart-day:hover {
-  background: var(--surface-muted);
+  background: var(--fill);
 }
 
 .usage-chart-bars {
@@ -351,7 +351,7 @@
   min-height: 15px;
   padding-top: 5px;
   overflow: visible;
-  color: var(--muted-light);
+  color: var(--text-muted);
   font-size: var(--font-size-caption);
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -362,7 +362,7 @@
   display: flex;
   gap: 14px;
   font-size: var(--font-size-small);
-  color: var(--muted);
+  color: var(--text-soft);
 }
 
 .usage-chart-legend span {
@@ -400,7 +400,7 @@
 }
 
 .usage-chart-tooltip strong {
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-small);
   font-variant-numeric: tabular-nums;
 }
@@ -414,7 +414,7 @@
 .usage-chart-tooltip b {
   margin-left: auto;
   padding-left: 14px;
-  color: var(--text-strong);
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
@@ -424,9 +424,9 @@
 .usage-skel-bar {
   background: linear-gradient(
     100deg,
-    var(--surface-muted) 36%,
-    var(--bg-soft) 50%,
-    var(--surface-muted) 64%
+    var(--fill) 36%,
+    var(--surface) 50%,
+    var(--fill) 64%
   );
   background-size: 220% 100%;
   animation: usage-skel-sweep 1.5s linear infinite;
@@ -524,7 +524,7 @@
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--text-soft);
   border-bottom: 1px solid var(--border);
   background: var(--surface);
   padding: 8px 14px;
@@ -542,7 +542,7 @@
 
 .usage-section .session-table tbody td {
   background: transparent;
-  border-bottom: 1px solid var(--surface-muted);
+  border-bottom: 1px solid var(--fill);
   border-radius: 0;
   padding: 10px 14px;
   font-variant-numeric: tabular-nums;
@@ -553,7 +553,7 @@
 }
 
 .usage-section .session-table tbody tr:hover td {
-  background: var(--surface-muted);
+  background: var(--fill);
 }
 
 @container dashboard-main (max-width: 760px) {
@@ -573,10 +573,10 @@
 }
 
 .usage-num-danger {
-  color: var(--rate-bad);
+  color: var(--danger);
   font-weight: 650;
 }
 
 .usage-num-zero {
-  color: var(--muted-light);
+  color: var(--text-muted);
 }

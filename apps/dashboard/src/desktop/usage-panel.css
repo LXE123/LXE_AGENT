@@ -17,14 +17,14 @@
 }
 
 .desktop-usage-refresh:disabled { opacity: 0.55; cursor: wait; }
-.desktop-usage-refresh:hover:not(:disabled) { background: var(--surface-muted); }
+.desktop-usage-refresh:hover:not(:disabled) { background: var(--fill); }
 
 .desktop-usage-card {
   min-width: 0;
   padding: 22px;
   border: 1px solid var(--border);
   border-radius: 12px;
-  background: var(--surface-muted);
+  background: var(--fill);
 }
 
 .desktop-usage-account {
@@ -39,22 +39,22 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-body-sm);
 }
 
 .desktop-usage-account > span,
 .desktop-usage-label,
-.desktop-usage-hint { color: var(--muted); font-size: var(--font-size-small); }
+.desktop-usage-hint { color: var(--text-soft); font-size: var(--font-size-small); }
 
 .desktop-usage-value { display: grid; gap: 6px; margin-top: 26px; }
-.desktop-usage-amount { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; color: var(--text-strong); }
+.desktop-usage-amount { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; color: var(--text); }
 .desktop-usage-amount > span { font-size: var(--font-size-title-sm); }
 .desktop-usage-amount strong,
 .desktop-usage-placeholder { font-size: var(--font-size-display); font-weight: 600; line-height: var(--line-height-tight); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.desktop-usage-amount small { color: var(--muted); font-size: var(--font-size-caption); }
+.desktop-usage-amount small { color: var(--text-soft); font-size: var(--font-size-caption); }
 .desktop-usage-hint { margin: 18px 0 0; }
-.desktop-usage-error { margin-top: 18px; color: var(--muted); font-size: var(--font-size-small); }
+.desktop-usage-error { margin-top: 18px; color: var(--text-soft); font-size: var(--font-size-small); }
 .desktop-usage-error p { margin: 0 0 8px; }
 .desktop-usage-error summary { cursor: pointer; }
 .desktop-usage-error pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-family: var(--font-mono); }

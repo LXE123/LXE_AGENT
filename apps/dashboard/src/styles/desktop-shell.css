@@ -44,8 +44,8 @@
   place-items: center;
   padding: 32px;
   background:
-    radial-gradient(circle at 15% 15%, rgba(180, 106, 77, 0.12), transparent 32%),
-    radial-gradient(circle at 85% 80%, rgba(217, 164, 136, 0.13), transparent 30%),
+    radial-gradient(circle at 15% 15%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 32%),
+    radial-gradient(circle at 85% 80%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 30%),
     var(--bg);
 }
 
@@ -56,7 +56,7 @@
 }
 
 .desktop-loading {
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-body-sm);
 }
 
@@ -65,8 +65,8 @@
   min-height: 100vh;
   place-items: center;
   padding: 20px;
-  background: var(--cds-surface-nav);
-  color: var(--cds-ink);
+  background: var(--bg);
+  color: var(--text);
 }
 
 .desktop-fatal-card {
@@ -75,15 +75,15 @@
   justify-items: start;
   gap: 12px;
   padding: 24px;
-  border: 1px solid var(--cds-alpha-2);
+  border: 1px solid var(--border);
   border-radius: 14px;
-  background: var(--cds-surface-popover);
-  box-shadow: 0 8px 24px var(--cds-alpha-1), 0 1px 3px var(--cds-alpha-2);
+  background: var(--surface-popover);
+  box-shadow: 0 8px 24px var(--fill), 0 1px 3px var(--border);
 }
 
 .desktop-fatal-card h1, .desktop-fatal-card p { margin: 0; }
 .desktop-fatal-card h1 { font-size: var(--font-size-title-sm); font-weight: 600; line-height: var(--line-height-ui); }
-.desktop-fatal-card p { color: var(--cds-secondary); font-size: var(--font-size-body-sm); line-height: var(--line-height-read); }
+.desktop-fatal-card p { color: var(--text-soft); font-size: var(--font-size-body-sm); line-height: var(--line-height-read); }
 .desktop-fatal-mark img { display: block; width: 32px; height: 32px; }
 
 .desktop-fatal-reload {
@@ -92,14 +92,14 @@
   padding: 7px 14px;
   border: 0;
   border-radius: 8px;
-  background: var(--cds-primary);
-  color: var(--cds-primary-ink);
+  background: var(--accent);
+  color: var(--text-on-accent);
   font: inherit;
   font-size: var(--font-size-ui);
   font-weight: 600;
 }
-.desktop-fatal-reload:hover { background: var(--cds-primary-hover); }
-.desktop-fatal-reload:focus-visible { outline: 2px solid var(--cds-accent); outline-offset: 2px; }
+.desktop-fatal-reload:hover { background: var(--accent-hover); }
+.desktop-fatal-reload:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .desktop-onboarding-card,
 .desktop-settings-modal {
@@ -107,7 +107,7 @@
   border: 1px solid var(--border);
   border-radius: 20px;
   background: var(--surface);
-  box-shadow: 0 24px 80px rgba(54, 39, 26, 0.14);
+  box-shadow: 0 24px 80px var(--shadow-medium);
 }
 
 .desktop-onboarding-card {
@@ -118,10 +118,6 @@
   gap: 0;
   padding: 0;
   overflow: hidden;
-}
-
-:where(:root:not([data-theme="dark"])) :is(.desktop-onboarding-card, .desktop-settings-modal) {
-  box-shadow: 0 24px 80px rgb(0 0 0 / 14%);
 }
 
 .desktop-onboarding-header {
@@ -149,7 +145,7 @@
 
 .desktop-eyebrow {
   margin: 0 0 4px;
-  color: var(--accent-strong);
+  color: var(--accent);
   font-size: var(--font-size-caption);
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -159,7 +155,7 @@
 .desktop-onboarding-card h1,
 .desktop-settings-modal h2 {
   margin: 0;
-  color: var(--text-strong);
+  color: var(--text);
   font-weight: 680;
 }
 
@@ -188,7 +184,7 @@
 
 .desktop-section-heading h3 {
   margin: 0;
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-title-sm);
   font-weight: 700;
 }
@@ -201,7 +197,7 @@
 
 .desktop-section-heading p {
   margin: 4px 0 0;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-small);
   line-height: var(--line-height-ui);
 }
@@ -210,7 +206,7 @@
   padding: 3px 8px;
   border-radius: 999px;
   background: var(--accent-soft);
-  color: var(--accent-strong);
+  color: var(--accent);
   font-size: var(--font-size-caption);
   font-weight: 700;
 }
@@ -243,7 +239,7 @@
 .desktop-appearance-option.active {
   border-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--accent-strong);
+  color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
 }
 
@@ -253,7 +249,7 @@
 }
 
 .desktop-appearance-option span {
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   font-weight: 500;
 }
@@ -262,8 +258,8 @@
   flex: 0 0 auto;
   padding: 3px 8px;
   border-radius: 999px;
-  background: var(--surface-muted);
-  color: var(--muted);
+  background: var(--fill);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   font-weight: 700;
 }
@@ -284,7 +280,7 @@
   overflow: hidden;
   border: 1px solid var(--border-strong);
   border-radius: 8px;
-  background: var(--surface-muted);
+  background: var(--fill);
   color: var(--text-soft);
   cursor: pointer;
   font-size: var(--font-size-small);
@@ -324,7 +320,7 @@
 
 .desktop-cloud-dependencies strong { font-size: var(--font-size-ui); }
 .desktop-cloud-dependencies span,
-.desktop-cloud-dependencies small { color: var(--muted); font-size: var(--font-size-caption); }
+.desktop-cloud-dependencies small { color: var(--text-soft); font-size: var(--font-size-caption); }
 .desktop-cloud-dependencies small { color: var(--danger); overflow-wrap: anywhere; }
 
 .desktop-cloud-dependencies button {
@@ -358,8 +354,8 @@
 
 .desktop-cloud-overview.connected {
   border-color: var(--success-border);
-  background: var(--rate-good-soft);
-  color: var(--rate-good);
+  background: var(--success-soft);
+  color: var(--success);
 }
 
 .desktop-cloud-overview-icon {
@@ -379,13 +375,13 @@
 
 .desktop-cloud-overview-copy strong {
   overflow-wrap: anywhere;
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-ui);
 }
 
 .desktop-cloud-overview-copy span {
   overflow: hidden;
-  color: var(--muted);
+  color: var(--text-soft);
   font-family: var(--font-mono);
   font-size: var(--font-size-caption);
   text-overflow: ellipsis;
@@ -435,13 +431,13 @@
 
 .desktop-cloud-shortcuts-heading strong,
 .desktop-cloud-permission-heading {
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-ui);
   font-weight: 700;
 }
 
 .desktop-cloud-shortcuts-heading span {
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   line-height: var(--line-height-ui);
 }
@@ -469,7 +465,7 @@
   border: 1px solid var(--border-strong);
   border-radius: 10px;
   background: var(--surface);
-  color: var(--accent-strong);
+  color: var(--accent);
   cursor: pointer;
   text-align: left;
   transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease, transform 140ms ease;
@@ -499,13 +495,13 @@
   min-width: 0;
   align-items: center;
   gap: 6px;
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-small);
   line-height: var(--line-height-tight);
 }
 
 .desktop-cloud-shortcut-copy > span {
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   line-height: var(--line-height-ui);
 }
@@ -515,19 +511,19 @@
   padding: 2px 5px;
   border-radius: 999px;
   background: var(--accent-soft);
-  color: var(--accent-strong);
+  color: var(--accent);
   font-size: var(--font-size-caption);
   font-weight: 700;
 }
 
 .desktop-cloud-shortcut-open {
-  color: var(--muted);
+  color: var(--text-soft);
 }
 
 .desktop-form-hint {
   max-width: 520px;
   margin: 0;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-small);
   line-height: var(--line-height-read);
 }
@@ -542,7 +538,7 @@
 
 .desktop-required-badge {
   background: var(--accent-soft);
-  color: var(--accent-strong);
+  color: var(--accent);
 }
 
 .desktop-settings-workspace {
@@ -562,7 +558,7 @@
   padding: 10px;
   overflow: hidden;
   border-right: 1px solid var(--border);
-  background: var(--surface-subtle);
+  background: var(--bg);
 }
 
 .desktop-settings-nav-list {
@@ -584,7 +580,7 @@
   gap: 6px;
   padding: 8px 9px;
   border-top: 1px solid var(--border);
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   font-weight: 650;
 }
@@ -600,7 +596,7 @@
 
 .desktop-settings-language > span > svg {
   flex: 0 0 auto;
-  color: var(--muted-light);
+  color: var(--text-muted);
 }
 
 .desktop-settings-language .language-switch {
@@ -630,22 +626,22 @@
 
 .desktop-settings-nav-item:hover,
 .desktop-settings-nav-item:focus-visible {
-  background: var(--surface-muted);
+  background: var(--fill);
 }
 
 .desktop-settings-nav-item.active {
   border-left-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--accent-strong);
+  color: var(--accent);
 }
 
 .desktop-settings-nav-item > svg {
   flex: 0 0 auto;
-  color: var(--muted-light);
+  color: var(--text-muted);
 }
 
 .desktop-settings-nav-item.active > svg {
-  color: var(--accent-strong);
+  color: var(--accent);
 }
 
 .desktop-settings-nav-item > span {
@@ -665,7 +661,7 @@
 
 .desktop-settings-nav-item small {
   overflow: hidden;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   font-weight: 500;
   text-overflow: ellipsis;
@@ -673,13 +669,13 @@
 }
 
 .desktop-settings-nav-item.active small {
-  color: var(--accent-strong);
+  color: var(--accent);
   opacity: 0.78;
 }
 
 .desktop-settings-nav-group {
   margin: 8px 10px 2px;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -723,7 +719,7 @@
   padding: 16px;
   border: 1px solid var(--border);
   border-radius: 12px;
-  background: var(--surface-subtle);
+  background: var(--bg);
 }
 
 .desktop-local-model-heading {
@@ -739,12 +735,12 @@
 }
 
 .desktop-local-model-heading strong {
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-ui);
 }
 
 .desktop-local-model-heading > div > span {
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   line-height: var(--line-height-ui);
 }
@@ -759,12 +755,12 @@
 
 .desktop-local-model-heading > span.configured {
   background: var(--success-soft);
-  color: var(--rate-good);
+  color: var(--success);
 }
 
 .desktop-local-model-heading > span.optional {
-  background: var(--surface-muted);
-  color: var(--muted);
+  background: var(--fill);
+  color: var(--text-soft);
 }
 
 .desktop-local-model-actions {
@@ -811,7 +807,7 @@
 .desktop-local-auth-path {
   display: grid;
   gap: 5px;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
 }
 
@@ -837,7 +833,7 @@
   border-radius: 9px;
   outline: none;
   background: var(--surface);
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-ui);
 }
 
@@ -862,7 +858,7 @@
   border: 1px solid var(--border-strong);
   border-left: 0;
   border-radius: 0 9px 9px 0;
-  background: var(--surface-muted);
+  background: var(--fill);
   cursor: pointer;
 }
 
@@ -874,7 +870,7 @@
 
 .desktop-integration-status.configured {
   background: var(--success-soft);
-  color: var(--rate-good);
+  color: var(--success);
 }
 
 .desktop-integration-status.incomplete {
@@ -883,8 +879,8 @@
 }
 
 .desktop-integration-status.optional {
-  background: var(--surface-muted);
-  color: var(--muted);
+  background: var(--fill);
+  color: var(--text-soft);
 }
 
 .desktop-integration-fields {
@@ -950,7 +946,7 @@
   padding: 10px 11px;
   border: 1px solid var(--border);
   border-radius: 9px;
-  background: var(--surface-muted);
+  background: var(--fill);
 }
 
 .desktop-logging-sink > div {
@@ -961,12 +957,12 @@
 }
 
 .desktop-logging-sink span {
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
 }
 
 .desktop-logging-sink strong {
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-caption);
 }
 
@@ -1015,7 +1011,7 @@
 }
 
 .desktop-log-directory span {
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
 }
 
@@ -1035,7 +1031,7 @@
   padding: 0 9px;
   border: 1px solid var(--border-strong);
   border-radius: 8px;
-  background: var(--surface-muted);
+  background: var(--fill);
   cursor: pointer;
   font-size: var(--font-size-caption);
 }
@@ -1062,7 +1058,7 @@
   padding: 0 18px;
   border-color: var(--accent);
   background: var(--accent);
-  color: white;
+  color: var(--text-on-accent);
 }
 
 .desktop-onboarding-skip {
@@ -1076,8 +1072,8 @@
 
 .desktop-onboarding-skip:hover:not(:disabled),
 .desktop-onboarding-skip:focus-visible {
-  border-color: var(--accent-muted);
-  color: var(--accent-strong);
+  border-color: var(--border-strong);
+  color: var(--accent);
 }
 
 .desktop-primary-button:disabled,
@@ -1106,7 +1102,7 @@
   border: 1px solid var(--success-border);
   border-radius: 8px;
   background: var(--success-soft);
-  color: var(--rate-good);
+  color: var(--success);
   font-size: var(--font-size-small);
   line-height: var(--line-height-ui);
 }
@@ -1147,14 +1143,14 @@
 }
 
 .desktop-notice-message > button:hover {
-  background: var(--surface-subtle);
+  background: var(--bg);
 }
 
 .desktop-maintenance-panel {
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--surface-subtle);
+  background: var(--bg);
 }
 
 .desktop-maintenance-heading {
@@ -1171,12 +1167,12 @@
 }
 
 .desktop-maintenance-heading strong {
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-small);
 }
 
 .desktop-maintenance-heading span {
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
 }
 
@@ -1190,7 +1186,7 @@
 .desktop-diagnostics {
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--surface-subtle);
+  background: var(--bg);
   padding: 10px 12px;
 }
 
@@ -1215,7 +1211,7 @@
 }
 
 .desktop-diagnostics dt {
-  color: var(--muted);
+  color: var(--text-soft);
 }
 
 .desktop-diagnostics dd {
@@ -1226,7 +1222,7 @@
 }
 
 .desktop-health-card.state-ready strong {
-  color: var(--rate-good);
+  color: var(--success);
 }
 
 .desktop-health-card.state-error strong {
@@ -1265,13 +1261,13 @@
 
 .desktop-cloud-binding-dialog > header h2 {
   margin: 2px 0 0;
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-title-sm);
 }
 
 .desktop-cloud-binding-dialog > header p:last-child {
   margin: 7px 0 0;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-small);
   line-height: var(--line-height-ui);
 }
@@ -1285,7 +1281,7 @@
   padding: 0;
   border: 0;
   border-radius: 9px;
-  background: var(--surface-muted);
+  background: var(--fill);
   cursor: pointer;
 }
 
@@ -1295,16 +1291,16 @@
   padding: 11px 12px;
   border: 1px solid var(--border);
   border-radius: 9px;
-  background: var(--surface-subtle);
+  background: var(--bg);
 }
 
 .desktop-cloud-binding-current span {
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
 }
 
 .desktop-cloud-binding-current strong {
-  color: var(--text-strong);
+  color: var(--text);
   font-family: var(--font-mono);
   font-size: var(--font-size-small);
 }
@@ -1336,7 +1332,7 @@
   border-radius: 9px;
   outline: none;
   background: var(--surface);
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-ui);
 }
 
@@ -1365,7 +1361,7 @@
 .desktop-cloud-binding-dialog > footer .desktop-primary-button {
   border-color: var(--accent);
   background: var(--accent);
-  color: white;
+  color: var(--text-on-accent);
 }
 
 .desktop-cloud-binding-dialog button:disabled {
@@ -1405,13 +1401,13 @@
 
 .desktop-confirm-dialog h2 {
   margin: 0;
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-title-sm);
 }
 
 .desktop-confirm-dialog p {
   margin-top: 7px;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-small);
   line-height: var(--line-height-read);
 }
@@ -1438,7 +1434,7 @@
 .desktop-confirm-dialog footer .desktop-primary-button {
   border-color: var(--accent);
   background: var(--accent);
-  color: white;
+  color: var(--text-on-accent);
 }
 
 .desktop-confirm-dialog footer .desktop-danger-button {
@@ -1458,7 +1454,7 @@
   border-radius: 10px;
   background: var(--surface);
   box-shadow: var(--shadow-card);
-  color: var(--rate-good);
+  color: var(--success);
   font-size: var(--font-size-small);
 }
 
@@ -1498,7 +1494,7 @@
   place-items: center;
   border: 0;
   border-radius: 8px;
-  background: var(--surface-muted);
+  background: var(--fill);
   cursor: pointer;
 }
 
@@ -1518,11 +1514,11 @@
   padding: 9px 11px;
   border: 1px solid var(--border);
   border-radius: 9px;
-  background: var(--surface-muted);
+  background: var(--fill);
 }
 
 .desktop-health-card span {
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
 }
 
@@ -1530,7 +1526,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-small);
 }
 
@@ -1547,7 +1543,7 @@
   justify-content: flex-end;
   padding: 9px 20px;
   border-top: 1px solid var(--border);
-  background: var(--surface-subtle);
+  background: var(--bg);
 }
 
 .desktop-settings-modal > footer button {
@@ -1558,12 +1554,12 @@
 .desktop-settings-modal > footer .desktop-primary-button {
   border-color: var(--accent);
   background: var(--accent);
-  color: white;
+  color: var(--text-on-accent);
 }
 
 .desktop-version {
   margin-right: auto;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
 }
 
@@ -1574,12 +1570,12 @@
   gap: 16px;
   padding: 14px 28px;
   border-top: 1px solid var(--border);
-  background: var(--surface-subtle);
+  background: var(--bg);
 }
 
 .desktop-onboarding-footer > span {
   margin-right: auto;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
 }
 

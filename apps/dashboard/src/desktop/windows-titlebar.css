@@ -54,8 +54,8 @@
 
 .desktop-platform-win32 .app-shell .sidebar-window-controls .sidebar-icon-button.sidebar-toggle-button:hover,
 .desktop-platform-win32 .app-shell .sidebar-window-controls .sidebar-icon-button.sidebar-toggle-button:focus-visible {
-  color: var(--text-strong);
-  background: var(--row-hover);
+  color: var(--text);
+  background: var(--fill);
 }
 
 /* Keep a pointer corridor between the caption toggle and the hovering list. */
@@ -99,10 +99,10 @@
 }
 .windows-titlebar-menu button:hover,
 .windows-titlebar-menu button[aria-expanded="true"] {
-  background: var(--row-hover);
-  color: var(--text-strong);
+  background: var(--fill);
+  color: var(--text);
 }
-.windows-titlebar-menu button:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: -2px; }
+.windows-titlebar-menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .windows-titlebar-error {
   position: absolute;
   top: 40px;

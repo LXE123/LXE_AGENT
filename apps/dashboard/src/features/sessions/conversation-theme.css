@@ -1,5 +1,3 @@
-@import "../../shared/cds-theme.css";
-
 /* Tool chrome shares CDS surfaces and ink. Syntax colors belong to the shared
    conversation code palette in styles.css, independent of these UI tokens. */
 .conversation-feed [data-tool-joins-next] .tool-op-list {
@@ -12,49 +10,49 @@
   border-top-right-radius: 0;
 }
 .tool-turn-group.conversation-chrome-theme .tool-op-name {
-  color: var(--cds-muted);
+  color: var(--text-muted);
 }
 .tool-turn-group.conversation-chrome-theme .tool-op-argument {
-  color: var(--cds-secondary);
+  color: var(--text-soft);
 }
 .tool-turn-group.conversation-chrome-theme .tool-op-summary:is(:hover, :focus-visible) {
   background: transparent;
 }
 .tool-turn-group.conversation-chrome-theme .tool-op:not(.state-error) .tool-op-summary:not(:disabled):is(:hover, :focus-visible) .tool-op-name {
-  color: var(--cds-secondary);
+  color: var(--text-soft);
 }
 .tool-turn-group.conversation-chrome-theme .tool-op-summary:not(:disabled):is(:hover, :focus-visible) .tool-op-argument {
-  color: var(--cds-ink);
+  color: var(--text);
 }
 .tool-turn-group.conversation-chrome-theme .tool-op.state-error .tool-op-name,
 .tool-turn-group.conversation-chrome-theme .result-block.error .block-title-main {
   color: var(--danger);
 }
 .tool-turn-group.conversation-chrome-theme .tool-op-body {
-  background: var(--cds-surface-panel);
+  background: var(--surface);
 }
 .tool-turn-group.conversation-chrome-theme .tool-result-button {
-  border-color: var(--cds-alpha-2);
-  color: var(--cds-secondary);
+  border-color: var(--border);
+  color: var(--text-soft);
 }
 .tool-turn-group.conversation-chrome-theme .tool-result-button:is(:hover, :focus-visible) {
-  border-color: var(--cds-alpha-3);
-  background: var(--cds-alpha-1);
-  color: var(--cds-ink);
+  border-color: var(--border-strong);
+  background: var(--fill);
+  color: var(--text);
 }
 .tool-turn-group.conversation-chrome-theme :is(.tool-op-summary, .tool-result-button):focus-visible {
-  outline-color: var(--cds-accent);
+  outline-color: var(--accent);
 }
 
 .conversation-compaction-marker.conversation-chrome-theme {
-  color: var(--cds-secondary);
+  color: var(--text-soft);
   font-size: var(--font-size-small);
 }
 
 /* Transcript disclosures share color feedback; process errors keep their status color. */
 .live-progress-status.conversation-chrome-theme,
 :is(.conversation-process-toggle, .image-view-summary).conversation-chrome-theme {
-  color: var(--cds-secondary);
+  color: var(--text-soft);
 }
 :is(.conversation-process-toggle, .image-view-summary).conversation-chrome-theme {
   cursor: default;
@@ -63,13 +61,13 @@
   color: inherit;
 }
 :is(.conversation-process-toggle, .image-view-summary).conversation-chrome-theme:is(:hover, :focus-visible) {
-  color: var(--cds-ink);
+  color: var(--text);
 }
 .conversation-process-toggle.conversation-chrome-theme:is(:hover, :focus-visible) .live-progress-elapsed {
   color: inherit;
 }
 :is(.conversation-process-toggle, .image-view-summary).conversation-chrome-theme:focus-visible {
-  outline: 2px solid var(--cds-accent);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .live-progress-status.conversation-chrome-theme.state-error {
@@ -85,27 +83,27 @@
   overflow: auto;
   overscroll-behavior: contain;
   padding: 24px;
-  border-color: var(--cds-alpha-2);
+  border-color: var(--border);
   border-radius: 12px;
-  background: var(--cds-surface-popover);
-  color: var(--cds-ink);
+  background: var(--surface-popover);
+  color: var(--text);
   box-shadow: 0 16px 48px var(--shadow-medium), 0 2px 8px var(--shadow-soft);
 }
 .session-delete-dialog.session-delete-confirm-dialog > h2 {
-  color: var(--cds-ink);
+  color: var(--text);
   font-size: var(--font-size-title-sm);
   font-weight: 500;
   line-height: var(--line-height-ui);
 }
 .session-delete-dialog.session-delete-confirm-dialog > p {
   margin: 8px 0 0;
-  color: var(--cds-ink);
+  color: var(--text);
   font-size: var(--font-size-body-sm);
   line-height: var(--line-height-read);
   overflow-wrap: anywhere;
 }
 .session-delete-dialog.session-delete-confirm-dialog > .session-delete-note {
-  color: var(--cds-secondary);
+  color: var(--text-soft);
   font-size: var(--font-size-ui);
 }
 .session-delete-dialog.session-delete-confirm-dialog > .session-delete-error {
@@ -128,27 +126,27 @@
   min-height: 32px;
   max-width: 100%;
   padding: 5px 12px;
-  border-color: var(--cds-alpha-2);
+  border-color: var(--border);
   border-radius: 8px;
   background: transparent;
-  color: var(--cds-ink);
+  color: var(--text);
   font-size: var(--font-size-ui);
   font-weight: 400;
   line-height: var(--line-height-ui);
 }
-.session-delete-dialog.session-delete-confirm-dialog > footer > button:hover:not(:disabled) { background: var(--cds-alpha-1); }
+.session-delete-dialog.session-delete-confirm-dialog > footer > button:hover:not(:disabled) { background: var(--fill); }
 .session-delete-dialog.session-delete-confirm-dialog > footer > button.danger {
   border-color: transparent;
-  background: var(--cds-danger-action);
-  color: #fff;
+  background: var(--danger-fill);
+  color: var(--text-on-danger);
 }
-.session-delete-dialog.session-delete-confirm-dialog > footer > button.danger:hover:not(:disabled) { background: var(--cds-danger-hover); }
-.session-delete-dialog.session-delete-confirm-dialog > footer > button:focus-visible { outline: 2px solid var(--cds-accent); outline-offset: 2px; }
+.session-delete-dialog.session-delete-confirm-dialog > footer > button.danger:hover:not(:disabled) { background: var(--danger-fill-hover); }
+.session-delete-dialog.session-delete-confirm-dialog > footer > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .session-delete-dialog.session-delete-confirm-dialog > footer > button:disabled {
   opacity: 1;
-  border-color: var(--cds-alpha-1);
-  background: var(--cds-disabled-fill);
-  color: var(--cds-disabled-ink);
+  border-color: var(--fill);
+  background: var(--fill);
+  color: var(--text-disabled);
 }
 
 /* Page-level empty state: a quiet hint on the existing conversation canvas.
@@ -163,7 +161,7 @@
   justify-content: safe center;
   padding: 32px 24px;
   overflow: auto;
-  color: var(--cds-secondary);
+  color: var(--text-soft);
   font-size: var(--font-size-body-sm);
   line-height: var(--line-height-read);
   text-align: center;
@@ -177,24 +175,24 @@
 /* Colors only: retain the existing geometry, typography and behavior.
    CDS purpose tokens inform the palette; applying them here is an LXE adaptation. */
 .conversation-compose-box.conversation-chrome-theme {
-  --surface: var(--cds-surface-popover);
-  --focus-ring: var(--cds-accent);
+  --surface: var(--surface-popover);
+  --focus-ring: var(--accent);
   background: var(--surface);
-  border-color: var(--cds-alpha-2);
+  border-color: var(--border);
   /* Preserve the existing shadow footprint with the shared neutral shadow color. */
   --shadow-card: 0 1px 2px var(--shadow-soft), 0 6px 20px var(--shadow-soft);
 }
 .conversation-compose-box.conversation-chrome-theme:has(.reference-editor:focus) { border-color: var(--accent); }
 :root .conversation-compose-box.conversation-chrome-theme .reference-composer {
-  --composer-reference-color: var(--cds-accent);
-  --composer-reference-hover: var(--cds-accent-tint);
+  --composer-reference-color: var(--accent);
+  --composer-reference-hover: var(--accent-soft);
 }
-.conversation-chrome-theme .input-attachment-chip { background: var(--cds-alpha-1); }
+.conversation-chrome-theme .input-attachment-chip { background: var(--fill); }
 .conversation-drop-hint.conversation-chrome-theme { color: var(--accent); }
 
 /* A quiet, flat user-message surface; references and metadata inherit the
    same semantic colors without changing assistant messages or bubble geometry. */
-.message-with-meta.role-user.conversation-chrome-theme { --focus-ring: var(--cds-accent); }
+.message-with-meta.role-user.conversation-chrome-theme { --focus-ring: var(--accent); }
 .user-message-preview[data-truncated] {
   overflow: clip;
   mask-image: linear-gradient(to bottom, black calc(100% - 2.5em), transparent);
@@ -206,73 +204,66 @@
   border: 0;
   border-radius: 3px;
   background: transparent;
-  color: var(--cds-ink);
+  color: var(--text);
   font: inherit;
   font-size: var(--font-size-ui);
   cursor: pointer;
 }
 .user-message-toggle:hover { text-decoration: underline; }
-.user-message-toggle:focus-visible { outline: 2px solid var(--cds-accent); outline-offset: 2px; }
+.user-message-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 :root .conversation-feed .message-with-meta.role-user.conversation-chrome-theme > .message-card.role-user {
-  background: color-mix(in srgb, var(--cds-surface-nav) 94%, var(--cds-ink));
-  color: var(--cds-ink);
+  background: color-mix(in srgb, var(--bg) 94%, var(--text));
+  color: var(--text);
 }
 .message-with-meta.role-user.conversation-chrome-theme button.message-reference:hover {
-  background: var(--cds-accent-tint);
+  background: var(--accent-soft);
 }
 .message-with-meta.role-user.conversation-chrome-theme button.message-reference:focus-visible {
-  outline: 2px solid var(--cds-accent);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
 /* The floating jump control stays opaque over transcript text. */
 .conversation-jump-latest.conversation-chrome-theme {
-  background: var(--cds-surface-popover);
-  border-color: var(--cds-alpha-2);
-  color: var(--cds-ink);
+  background: var(--surface-popover);
+  border-color: var(--border);
+  color: var(--text);
 }
 .conversation-jump-latest.conversation-chrome-theme:hover {
-  background: color-mix(in srgb, var(--cds-surface-popover) 95%, var(--cds-ink));
-  border-color: var(--cds-alpha-3);
+  background: color-mix(in srgb, var(--surface-popover) 95%, var(--text));
+  border-color: var(--border-strong);
 }
 .conversation-jump-latest.conversation-chrome-theme:focus-visible {
-  outline: 2px solid var(--cds-accent);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 .conversation-feed .sent-file-list .sent-file-with-actions.conversation-chrome-theme {
-  --focus-ring: var(--cds-accent);
-  background: var(--cds-surface-panel);
-  border-color: var(--cds-alpha-2);
+  --focus-ring: var(--accent);
+  background: var(--surface);
+  border-color: var(--border);
 }
 .conversation-feed .sent-file-list .sent-file-with-actions.conversation-chrome-theme:has(> .sent-file-card:hover:not(:disabled)) {
-  border-color: var(--cds-alpha-3); background: var(--cds-alpha-1);
+  border-color: var(--border-strong); background: var(--fill);
 }
-.conversation-chrome-theme :is(.file-open-split, .file-open-split button + button) { border-color: var(--cds-alpha-2); }
-.conversation-chrome-theme .file-open-split button:hover:not(:disabled) { background: var(--cds-alpha-1); }
-.conversation-chrome-theme .file-open-split button:focus-visible { outline-color: var(--cds-accent); }
-.conversation-chrome-theme .file-availability-badge { color: var(--text-soft); background: var(--cds-alpha-1); }
+.conversation-chrome-theme :is(.file-open-split, .file-open-split button + button) { border-color: var(--border); }
+.conversation-chrome-theme .file-open-split button:hover:not(:disabled) { background: var(--fill); }
+.conversation-chrome-theme .file-open-split button:focus-visible { outline-color: var(--accent); }
+.conversation-chrome-theme .file-availability-badge { color: var(--text-soft); background: var(--fill); }
 
 /* Welcome statistics use the same surfaces, without changing the metric grid
    or the 26-week heatmap. The blue sequential ramp is an LXE data-viz choice. */
-.welcome-panel.conversation-chrome-theme { --focus-ring: var(--cds-accent); }
-.welcome-panel.conversation-chrome-theme .welcome-panel-title { color: var(--text-strong); }
-.welcome-panel.conversation-chrome-theme .welcome-range { background: var(--cds-alpha-1); }
-.welcome-panel.conversation-chrome-theme .welcome-range-button.is-active { background: var(--cds-thumb); }
-.welcome-panel.conversation-chrome-theme .welcome-range-button:hover:not(.is-active) { background: var(--cds-alpha-1); }
-.welcome-panel.conversation-chrome-theme .welcome-range-button:focus-visible { outline-color: var(--cds-accent); }
-:root .welcome-panel.conversation-chrome-theme .welcome-metrics > div { background: var(--cds-alpha-1); }
-:root .welcome-panel.conversation-chrome-theme .welcome-heatmap {
-  --heatmap-empty: var(--cds-alpha-1);
-  --heatmap-level-1: color-mix(in srgb, var(--cds-accent) 28%, var(--cds-surface-panel));
-  --heatmap-level-2: color-mix(in srgb, var(--cds-accent) 52%, var(--cds-surface-panel));
-  --heatmap-level-3: color-mix(in srgb, var(--cds-accent) 76%, var(--cds-surface-panel));
-  --heatmap-level-4: var(--cds-accent);
-}
+.welcome-panel.conversation-chrome-theme { --focus-ring: var(--accent); }
+.welcome-panel.conversation-chrome-theme .welcome-panel-title { color: var(--text); }
+.welcome-panel.conversation-chrome-theme .welcome-range { background: var(--fill); }
+.welcome-panel.conversation-chrome-theme .welcome-range-button.is-active { background: var(--control-thumb); }
+.welcome-panel.conversation-chrome-theme .welcome-range-button:hover:not(.is-active) { background: var(--fill); }
+.welcome-panel.conversation-chrome-theme .welcome-range-button:focus-visible { outline-color: var(--accent); }
+:root .welcome-panel.conversation-chrome-theme .welcome-metrics > div { background: var(--fill); }
 
 /* Portal menus carry their own theme because they live outside the sidebar. */
 .session-actions-menu.conversation-chrome-theme {
-  background: var(--cds-surface-popover);
+  background: var(--surface-popover);
   box-shadow: 0 6px 24px var(--shadow-medium);
 }
 
@@ -296,10 +287,10 @@
   margin: 4px 0;
   width: max-content;
   padding: 3px;
-  border: 1px solid var(--cds-alpha-2);
+  border: 1px solid var(--border);
   border-radius: 12px;
-  background: var(--cds-surface-popover);
-  color: var(--cds-ink);
+  background: var(--surface-popover);
+  color: var(--text);
   box-shadow: 0 3px 12px var(--shadow-soft);
 }
 .conversation-fork-menu[popover]:not(:popover-open) { display: none; }
@@ -309,12 +300,12 @@
 }
 .conversation-fork-menu [role="menuitem"] { min-height: 30px; gap: 8px; padding-inline: 9px; border-radius: 9px; }
 .conversation-header .message-meta-action,
-.answer-footer .message-meta.role-assistant { color: var(--cds-muted); }
+.answer-footer .message-meta.role-assistant { color: var(--text-muted); }
 .conversation-header .message-meta-action { flex: none; width: 28px; height: 28px; }
-:is(.conversation-header, .answer-footer) .message-meta-action:hover:not(:disabled) { background: var(--cds-alpha-1); color: var(--cds-ink); }
-:is(.conversation-header, .answer-footer) .message-meta-action:has(+ :popover-open) { background: var(--cds-selected); color: var(--cds-ink); }
-:is(.conversation-header, .answer-footer) .message-meta-action:focus-visible { outline: 2px solid var(--cds-accent); outline-offset: 1px; }
-:is(.conversation-header, .answer-footer) .message-meta-action:disabled { background: transparent; color: var(--cds-disabled-ink); cursor: default; }
+:is(.conversation-header, .answer-footer) .message-meta-action:hover:not(:disabled) { background: var(--fill); color: var(--text); }
+:is(.conversation-header, .answer-footer) .message-meta-action:has(+ :popover-open) { background: var(--fill-selected); color: var(--text); }
+:is(.conversation-header, .answer-footer) .message-meta-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+:is(.conversation-header, .answer-footer) .message-meta-action:disabled { background: transparent; color: var(--text-disabled); cursor: default; }
 .answer-footer .message-meta.role-assistant { gap: 2px; min-height: 24px; }
 .answer-footer .message-meta.role-assistant .message-meta-action { width: 24px; height: 24px; border-radius: 7px; }
 .answer-footer .message-meta.role-assistant .message-meta-copy svg { width: 14px; height: 14px; }

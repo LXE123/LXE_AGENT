@@ -5,11 +5,11 @@
   min-height: 32px; padding: 6px 12px; border: 1px solid transparent; border-radius: 8px;
   font: inherit; font-size: var(--font-size-ui); line-height: var(--line-height-ui); cursor: pointer;
 }
-.capabilities-theme .mcp-primary { color: var(--cds-primary-ink); background: var(--cds-primary); }
-.capabilities-theme .mcp-primary:hover { background: var(--cds-primary-hover); }
-.capabilities-theme .mcp-secondary { color: var(--text); border-color: var(--border); background: var(--cds-field); }
+.capabilities-theme .mcp-primary { color: var(--text-on-accent); background: var(--accent); }
+.capabilities-theme .mcp-primary:hover { background: var(--accent-hover); }
+.capabilities-theme .mcp-secondary { color: var(--text); border-color: var(--border); background: var(--field); }
 .capabilities-theme :is(.mcp-quiet, .mcp-icon) { color: var(--text-soft); background: transparent; padding-inline: 6px; }
-.capabilities-theme :is(.mcp-secondary, .mcp-quiet, .mcp-icon):hover { background: var(--row-hover); color: var(--text); }
+.capabilities-theme :is(.mcp-secondary, .mcp-quiet, .mcp-icon):hover { background: var(--fill); color: var(--text); }
 .capabilities-theme .mcp-form { width: min(100%, 680px); margin-inline: auto; display: grid; gap: 16px; }
 .mcp-form > .mcp-quiet { justify-self: start; }
 .mcp-form h3 { margin: 0 0 4px; font-size: var(--font-size-title-sm); font-weight: 600; }
@@ -17,20 +17,20 @@
 .mcp-form .mcp-form-fields { display: grid; gap: 12px; }
 .mcp-form .mcp-form-panel {
   display: grid; gap: 16px; padding: 18px; border: 1px solid var(--border);
-  border-radius: 12px; background: var(--cds-surface-panel);
+  border-radius: 12px; background: var(--surface);
 }
 .mcp-form .mcp-form-panel[hidden] { display: none; }
 .mcp-form-panel label, .mcp-form-panel legend { font-size: var(--font-size-ui); font-weight: 500; }
 .mcp-form-panel label { display: grid; gap: 6px; }
 .mcp-form-panel small { margin-top: -10px; color: var(--text-soft); font-size: var(--font-size-small); }
 .mcp-form-panel input:not([type=radio]) { width: 100%; min-width: 0; height: 36px; padding: 6px 10px; font-weight: 400; }
-.mcp-form .mcp-transport > div { display: inline-flex; padding: 3px; border-radius: 9px; background: var(--cds-alpha-1); }
+.mcp-form .mcp-transport > div { display: inline-flex; padding: 3px; border-radius: 9px; background: var(--fill); }
 .mcp-transport legend, .mcp-entry-list legend { margin-bottom: 6px; }
 .mcp-transport label { position: relative; }
 .mcp-transport input { position: absolute; opacity: 0; }
 .mcp-transport span { padding: 6px 12px; border-radius: 6px; color: var(--text-soft); cursor: pointer; }
-.mcp-transport input:checked + span { color: var(--text); background: var(--cds-thumb); box-shadow: var(--shadow-card); }
-.mcp-transport input:focus-visible + span { box-shadow: var(--cds-focus); }
+.mcp-transport input:checked + span { color: var(--text); background: var(--control-thumb); box-shadow: var(--shadow-card); }
+.mcp-transport input:focus-visible + span { box-shadow: var(--focus-shadow); }
 .mcp-form details { padding-top: 12px; border-top: 1px solid var(--border); }
 .mcp-form details > :not(summary) { margin-top: 16px; }
 .mcp-form summary { color: var(--text-soft); font-size: var(--font-size-ui); cursor: pointer; }

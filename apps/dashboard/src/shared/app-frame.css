@@ -22,7 +22,7 @@
   overflow: hidden;
   border: 1px solid transparent;
   border-radius: var(--app-panel-radius);
-  background: var(--cds-surface-panel) padding-box;
+  background: var(--surface) padding-box;
   transition: grid-template-columns 180ms cubic-bezier(0.2, 0.75, 0.25, 1);
 }
 /* Cast onto the surrounding chrome without tinting the clipped page. */

@@ -1,10 +1,8 @@
-@import "../../shared/cds-theme.css";
-
 /* CDS-inspired directory: one surface, semantic ink and alpha separators.
    The row layout is an LXE adaptation; detail workflows use the same purpose tokens. */
 .content-panel.workbench-theme {
   padding: 32px 36px 80px;
-  background: var(--cds-surface-panel);
+  background: var(--surface);
   /* Keep long workflows inside their surface at narrow window widths too. */
   overflow: auto;
 }
@@ -22,7 +20,7 @@
   margin: 0 0 16px; color: var(--text); font-size: var(--font-size-body); font-weight: 600;
 }
 .workbench-theme .workbench-directory-title span {
-  color: var(--cds-muted); font-size: var(--font-size-small); font-weight: 400; font-variant-numeric: tabular-nums;
+  color: var(--text-muted); font-size: var(--font-size-small); font-weight: 400; font-variant-numeric: tabular-nums;
 }
 .workbench-theme .workbench-tool-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
 .workbench-theme .workbench-tool-card {
@@ -32,23 +30,23 @@
   background: transparent; box-shadow: none;
   transition: background .14s ease;
 }
-.workbench-theme .workbench-tool-card:hover { background: var(--row-hover); }
+.workbench-theme .workbench-tool-card:hover { background: var(--fill); }
 .workbench-theme .workbench-tool-card:focus-visible {
   outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px;
 }
 .workbench-theme .workbench-tool-icon {
   width: 36px; height: 36px; border-radius: 8px;
-  background: var(--cds-alpha-1); color: var(--text-soft);
+  background: var(--fill); color: var(--text-soft);
 }
 .workbench-theme .workbench-tool-body { gap: 6px; }
 .workbench-theme .workbench-tool-name { font-size: var(--font-size-body); font-weight: 500; line-height: var(--line-height-ui); }
 .workbench-theme .workbench-tool-summary { max-width: 64ch; font-size: var(--font-size-ui); color: var(--text-soft); }
 .workbench-theme .workbench-tool-card .workbench-tool-status {
   grid-column: 3; margin: 0; padding: 4px 8px; border-radius: 6px;
-  background: var(--cds-alpha-1); color: var(--text-soft);
+  background: var(--fill); color: var(--text-soft);
   font-size: var(--font-size-small); font-weight: 400; white-space: nowrap;
 }
-.workbench-theme .workbench-tool-chevron { grid-column: 4; margin: 0; color: var(--cds-muted); }
+.workbench-theme .workbench-tool-chevron { grid-column: 4; margin: 0; color: var(--text-muted); }
 @media (max-width: 800px) {
   .content-panel.workbench-theme { padding: 24px 20px 72px; }
   .workbench-theme .workbench-tool-card { gap: 12px; padding-inline: 8px; }
@@ -71,7 +69,7 @@
 }
 .workbench-theme .workbench-index-bar .workspace-subnav { flex: 1; border-bottom: 0; }
 .workbench-theme .workbench-layout-toggle {
-  display: flex; flex: 0 0 auto; gap: 2px; padding: 2px; border-radius: 8px; background: var(--cds-alpha-1);
+  display: flex; flex: 0 0 auto; gap: 2px; padding: 2px; border-radius: 8px; background: var(--fill);
 }
 .workbench-theme .workbench-layout-toggle button {
   display: inline-flex; align-items: center; justify-content: center;
@@ -80,7 +78,7 @@
 }
 .workbench-theme .workbench-layout-toggle button:hover { color: var(--text); }
 .workbench-theme .workbench-layout-toggle button[aria-pressed="true"] {
-  background: var(--cds-surface-panel); color: var(--text); box-shadow: 0 0 0 1px var(--border);
+  background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--border);
 }
 .workbench-theme .workbench-layout-toggle button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* Card view: two columns of the same rows, summary and status stacked, no chevron. */

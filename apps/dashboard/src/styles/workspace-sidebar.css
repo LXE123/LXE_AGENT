@@ -1,11 +1,11 @@
 /* ---------------------------------------- Codex-style conversation workspace */
 
-/* Warm paper, not white: the cards (tool steps, tables, user bubbles) are the
+/* The page plane, not white: the cards (tool steps, tables, user bubbles) are the
    --surface plane, so they have to sit on something a shade below them or the
    whole transcript flattens into one sheet. */
 .sessions-focus .content-panel-fill {
   padding: 0;
-  background: var(--conversation-bg);
+  background: var(--bg);
 }
 
 .runtime-status-host {
@@ -100,12 +100,12 @@
 
 .session-search-close:hover,
 .session-search-close:focus-visible {
-  background: var(--sidebar-hover, var(--row-hover));
+  background: var(--sidebar-hover, var(--fill));
 }
 
 .session-index-heading {
   padding: 5px 8px 2px;
-  color: color-mix(in srgb, var(--sidebar-ink-soft, var(--muted)) 68%, transparent);
+  color: color-mix(in srgb, var(--sidebar-ink-soft, var(--text-soft)) 68%, transparent);
   font-size: var(--font-size-caption);
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -249,7 +249,7 @@
 
 .session-actions-menu button:hover,
 .session-actions-menu button:focus-visible {
-  background: var(--row-hover);
+  background: var(--fill);
   outline: none;
 }
 
@@ -264,7 +264,7 @@
 
 .session-actions-error {
   margin: 3.1px 6.4px 2.4px;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   line-height: var(--line-height-ui);
 }
@@ -294,7 +294,7 @@
 
 .session-delete-dialog h2 {
   margin: 0;
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-title-sm);
 }
 
@@ -306,7 +306,7 @@
 }
 
 .session-delete-dialog .session-delete-note {
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-small);
 }
 
@@ -337,7 +337,7 @@
 .session-delete-dialog footer button.danger {
   border-color: var(--danger);
   background: var(--danger);
-  color: white;
+  color: var(--text-on-danger);
 }
 
 .session-delete-dialog footer button:disabled {

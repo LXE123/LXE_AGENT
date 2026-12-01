@@ -46,7 +46,7 @@ module.exports = async ({ win, js, step, load, waitFor, key, focus, settle }) =>
         assert.ok(items.every(e => e.name && e.icons === 1 && e.tabIndex === 0 && e.width === 40 && e.height === 40));
         assert.deepEqual(items.filter(e => e.current === 'page').map(e => e.id), ['automations']);
         const strokes = await js("[...document.querySelectorAll('.navigation-icon-team-skills path')].map(path => getComputedStyle(path).stroke)");
-        const ink = theme === 'dark' ? 'rgb(255, 255, 255)' : 'rgb(17, 17, 17)';
+        const ink = theme === 'dark' ? 'rgb(245, 244, 237)' : 'rgb(11, 11, 11)';
         assert.deepEqual(strokes, [ink, ink, 'rgb(232, 104, 58)']);
         await waitFor("document.querySelector('.app-navigation').getAnimations({subtree:true}).length===0", 'arrival animation ends');
         win.webContents.sendInputEvent({ type: 'mouseMove', x: 700, y: 500 });

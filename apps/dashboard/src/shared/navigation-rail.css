@@ -55,7 +55,7 @@
 .app-navigation .sidebar-status-icon {
   /* The PNG has transparent outer padding. Fill it with the mark's own
      backing color so its rectangular image bounds cannot flatten the circle. */
-  background: #f8f4f1;
+  background: var(--app-mark-backing);
   overflow: hidden;
 }
 
@@ -80,8 +80,7 @@
 .navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-module { animation: navigation-module 320ms ease-out; }
 .navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-activity-bar { animation: navigation-bar 320ms ease-out; }
 
-.navigation-icon-team-skills { color: #111; }
-:root[data-theme="dark"] .navigation-icon-team-skills { color: #fff; }
+.navigation-icon-team-skills { color: var(--text); }
 .navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-team-skills path {
   animation: navigation-stack-lift 220ms ease-in-out var(--layer-delay, 0ms);
 }
@@ -121,7 +120,7 @@
   padding: 6px 10px;
   border: 1px solid var(--app-chrome-border);
   border-radius: 8px;
-  background: var(--cds-surface-popover);
+  background: var(--surface-popover);
   color: var(--app-chrome-ink);
   font-size: var(--font-size-small);
   font-weight: 500;

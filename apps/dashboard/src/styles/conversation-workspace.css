@@ -13,7 +13,7 @@
   min-height: 0;
   flex-direction: column;
   overflow: hidden;
-  background: var(--conversation-bg);
+  background: var(--bg);
 }
 
 .conversation-header {
@@ -59,7 +59,7 @@
 /* Match the regular weight of titles in the session list. */
 .conversation-header-copy h2 {
   overflow: hidden;
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-ui);
   font-weight: 400;
   letter-spacing: -0.005em;
@@ -70,12 +70,12 @@
 .conversation-transcript {
   padding: 0;
   scrollbar-gutter: stable;
-  scrollbar-color: rgba(122, 112, 101, 0.22) transparent;
+  scrollbar-color: var(--border-strong) transparent;
   scrollbar-width: thin;
 }
 
 .conversation-transcript:hover {
-  scrollbar-color: rgba(122, 112, 101, 0.42) transparent;
+  scrollbar-color: color-mix(in srgb, var(--text-muted) 60%, transparent) transparent;
 }
 
 .conversation-transcript::-webkit-scrollbar {
@@ -91,20 +91,20 @@
   min-height: 44px;
   border: 3px solid transparent;
   border-radius: 999px;
-  background: rgba(122, 112, 101, 0.22);
+  background: var(--border-strong);
   background-clip: padding-box;
 }
 
 .conversation-transcript:hover::-webkit-scrollbar-thumb {
-  background-color: rgba(122, 112, 101, 0.42);
+  background-color: color-mix(in srgb, var(--text-muted) 60%, transparent);
 }
 
 .conversation-transcript::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(122, 112, 101, 0.58);
+  background-color: var(--text-muted);
 }
 
 .conversation-transcript::-webkit-scrollbar-thumb:active {
-  background-color: rgba(180, 106, 77, 0.72);
+  background-color: var(--accent);
 }
 
 /* One centered column for user bubbles, tool traces, replies and the composer.
@@ -149,7 +149,7 @@
 }
 
 .welcome-heading h2 {
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-title);
   font-weight: 680;
   letter-spacing: -0.01em;
@@ -158,7 +158,7 @@
 
 .welcome-heading p {
   margin-top: 3px;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-ui);
 }
 
@@ -190,7 +190,7 @@
   gap: 2px;
   padding: 2px;
   border-radius: 999px;
-  background: var(--surface-muted);
+  background: var(--fill);
 }
 
 .welcome-range-button {
@@ -199,7 +199,7 @@
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   font-weight: 600;
 }
@@ -210,7 +210,7 @@
 
 .welcome-range-button.is-active {
   background: var(--surface);
-  color: var(--text-strong);
+  color: var(--text);
   box-shadow: var(--shadow-card);
 }
 
@@ -228,11 +228,7 @@
   gap: 1px;
   padding: 4px 8px;
   border-radius: 7px;
-  background: var(--conversation-muted-fill);
-}
-
-:root[data-theme="dark"] .welcome-metrics > div {
-  background: #3d3b39;
+  background: var(--fill);
 }
 
 /* A dd carries a 40px indent from the user-agent sheet, which quietly ate more
@@ -244,7 +240,7 @@
 
 .welcome-metrics dt {
   overflow: hidden;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   line-height: var(--line-height-tight);
   text-overflow: ellipsis;
@@ -253,7 +249,7 @@
 
 .welcome-metrics dd {
   overflow: hidden;
-  color: var(--text-strong);
+  color: var(--text);
   font-size: var(--font-size-ui);
   font-weight: 650;
   line-height: var(--line-height-tight);
@@ -271,10 +267,9 @@
 }
 
 .welcome-heatmap {
-  --heatmap-empty: var(--conversation-muted-fill);
-  --heatmap-level-1: color-mix(in srgb, var(--accent) 28%, var(--conversation-muted-fill));
-  --heatmap-level-2: color-mix(in srgb, var(--accent) 52%, var(--conversation-muted-fill));
-  --heatmap-level-3: color-mix(in srgb, var(--accent) 76%, var(--conversation-muted-fill));
+  --heatmap-level-1: color-mix(in srgb, var(--accent) 28%, var(--surface));
+  --heatmap-level-2: color-mix(in srgb, var(--accent) 52%, var(--surface));
+  --heatmap-level-3: color-mix(in srgb, var(--accent) 76%, var(--surface));
   --heatmap-level-4: var(--accent);
   display: grid;
   width: 100%;
@@ -285,19 +280,9 @@
   grid-template-rows: repeat(7, minmax(0, 1fr));
 }
 
-/* Idle days must remain visible against the panel. A dedicated dark ramp
-   keeps low activity distinct instead of mixing the accent into muddy grey. */
-:root[data-theme="dark"] .welcome-heatmap {
-  --heatmap-empty: #43413e;
-  --heatmap-level-1: #87553b;
-  --heatmap-level-2: #b4754e;
-  --heatmap-level-3: #db9869;
-  --heatmap-level-4: #f2bd8d;
-}
-
 .welcome-heatmap-cell {
   border-radius: 2px;
-  background: var(--heatmap-empty);
+  background: var(--fill);
 }
 
 .welcome-heatmap-cell[data-level="1"] { background: var(--heatmap-level-1); }
@@ -307,7 +292,7 @@
 
 .welcome-status {
   margin: 0;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-small);
 }
 
@@ -327,7 +312,7 @@
   align-items: center;
   gap: 7px;
   padding: 5px 11px;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-small);
   font-weight: 600;
 }
@@ -391,7 +376,7 @@
   align-items: center;
   gap: 7px;
   margin-top: 4px;
-  color: var(--muted-light);
+  color: var(--text-muted);
   font-size: var(--font-size-small);
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -482,7 +467,7 @@
 }
 
 .message-meta-action:hover:not(:disabled) {
-  background: var(--surface-muted);
+  background: var(--fill);
   color: var(--text-soft);
 }
 
@@ -521,7 +506,7 @@
   align-items: center;
   gap: 7px;
   padding: 5px 0;
-  color: var(--muted);
+  color: var(--text-soft);
   font: inherit;
   font-size: var(--font-size-small);
   font-weight: 600;
@@ -560,7 +545,7 @@
 .process-thinking-text {
   min-width: 0;
   padding: 0;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-ui);
   line-height: var(--line-height-read);
   overflow-wrap: anywhere;
@@ -568,7 +553,7 @@
 }
 
 .process-thinking-text.redacted {
-  color: var(--muted-light);
+  color: var(--text-muted);
   font-style: italic;
 }
 
@@ -623,7 +608,7 @@
   padding: 10px 14px;
   border: 0;
   border-radius: 14px;
-  background: var(--conversation-muted-fill);
+  background: var(--fill);
 }
 
 .conversation-feed .message-card.role-user > .message-content,
@@ -653,8 +638,8 @@
 .conversation-feed .message-card.role-unknown {
   margin-block: 12px;
   border: 1px solid var(--border);
-  border-left: 3px solid var(--message-border-system);
-  background: var(--surface-subtle);
+  border-left: 3px solid var(--border);
+  background: var(--bg);
 }
 
 .conversation-feed .message-text {
@@ -681,7 +666,7 @@
 }
 
 .conversation-feed .thinking-block-toggle:hover:not(:disabled) {
-  background: var(--surface-subtle);
+  background: var(--bg);
 }
 
 .conversation-feed .thinking-block-body {
@@ -714,7 +699,7 @@
 .conversation-feed .tool-turn-title {
   min-width: 0;
   flex: 1 1 auto;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-small);
   font-weight: 500;
 }
@@ -723,7 +708,7 @@
 .conversation-feed .tool-turn-group.embedded .tool-turn-body {
   margin-top: 2px;
   border-radius: 8px;
-  background: var(--surface-subtle);
+  background: var(--bg);
 }
 
 .conversation-feed .tool-op-list {
@@ -742,7 +727,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   font-weight: 600;
 }
@@ -776,7 +761,7 @@
   gap: 4px 8px;
   padding-right: 8px;
   border-radius: 10px;
-  background: var(--cds-surface-panel);
+  background: var(--surface);
   box-shadow: 0 1px 2px var(--shadow-soft), 0 3px 8px var(--shadow-soft);
   transition: background-color 0.16s ease;
 }
@@ -799,11 +784,11 @@
 }
 
 .turn-file-item:has(> .turn-file-card:hover:not(:disabled)) {
-  background: var(--cds-alpha-1);
+  background: var(--fill);
 }
 
 .turn-file-card:focus-visible {
-  outline: 2px solid var(--cds-accent);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
@@ -819,7 +804,7 @@
   display: grid;
   width: 30px;
   place-items: center;
-  color: var(--muted-light);
+  color: var(--text-muted);
   font-size: var(--font-size-caption);
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -851,7 +836,7 @@
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: var(--muted);
+  color: var(--text-soft);
   cursor: pointer;
   opacity: 0;
   transition: opacity 0.14s ease, background 0.14s ease, color 0.14s ease;
@@ -863,12 +848,12 @@
 }
 
 .turn-file-reveal:hover:not(:disabled) {
-  background: var(--accent-muted);
-  color: var(--accent-strong);
+  background: var(--fill-strong);
+  color: var(--accent);
 }
 
 .turn-file-reveal:focus-visible {
-  outline: 2px solid var(--cds-accent);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
@@ -879,7 +864,7 @@
 
 /* Progress still belongs on the card itself. */
 .turn-file-action {
-  color: var(--muted);
+  color: var(--text-soft);
   opacity: 0;
   transition: opacity 0.14s ease, color 0.14s ease;
 }
@@ -888,7 +873,7 @@
 .turn-file-card:focus-visible .turn-file-action,
 .turn-file-card:disabled .turn-file-action {
   opacity: 1;
-  color: var(--accent-strong);
+  color: var(--accent);
 }
 
 /* Progress is feedback, not decoration - it shows whether or not you hover. */
@@ -913,7 +898,7 @@
 .turn-file-chip,
 .input-attachment-chip {
   border-radius: 8px;
-  background: var(--surface-subtle);
+  background: var(--bg);
 }
 
 .turn-file-chip {
@@ -925,7 +910,7 @@
   z-index: 7;
   flex: 0 0 auto;
   padding: 0 24px 18px;
-  background: linear-gradient(to bottom, transparent, var(--conversation-bg) 18px);
+  background: linear-gradient(to bottom, transparent, var(--bg) 18px);
 }
 
 /* Same axis as .conversation-feed — both track --assistant-content-width. */
@@ -1033,7 +1018,7 @@
   gap: 5px;
   border-radius: 8px;
   background: transparent;
-  color: var(--cds-secondary);
+  color: var(--text-soft);
   font: inherit;
   font-size: var(--font-size-small);
   font-weight: 400;
@@ -1062,7 +1047,7 @@
 }
 
 .conversation-model-trigger:enabled > .conversation-model-name {
-  color: light-dark(var(--cds-ink), #fff);
+  color: var(--text);
 }
 
 .conversation-thinking-trigger {
@@ -1084,17 +1069,17 @@
 }
 
 .composer-toolbar-control:hover:not(:disabled) {
-  background: var(--cds-alpha-1);
-  color: var(--cds-ink);
+  background: var(--fill);
+  color: var(--text);
 }
 
 .composer-toolbar-control:is(:active, [aria-expanded="true"]):not(:disabled) {
-  background: var(--cds-selected);
-  color: var(--cds-ink);
+  background: var(--fill-selected);
+  color: var(--text);
 }
 
 .composer-toolbar-control:disabled {
-  color: var(--cds-disabled-ink);
+  color: var(--text-disabled);
   cursor: default;
 }
 
@@ -1104,26 +1089,26 @@
 
 .conversation-send-button {
   border-radius: 50%;
-  background: var(--cds-primary);
-  color: var(--cds-primary-ink);
+  background: var(--accent);
+  color: var(--text-on-accent);
 }
 
 .conversation-send-button:hover:not(:disabled) {
-  background: var(--cds-primary-hover);
+  background: var(--accent-hover);
 }
 
 .conversation-send-button[data-mode="stop"] {
-  background: var(--cds-ink);
-  color: var(--cds-surface-popover);
+  background: var(--text);
+  color: var(--surface-popover);
 }
 
 .conversation-send-button[data-mode="stop"]:hover:not(:disabled) {
-  background: var(--cds-secondary);
+  background: var(--text-soft);
 }
 
 .conversation-send-button:disabled {
-  background: var(--cds-disabled-fill);
-  color: var(--cds-disabled-ink);
+  background: var(--fill);
+  color: var(--text-disabled);
   cursor: default;
 }
 
@@ -1193,7 +1178,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 9px;
-  color: var(--muted);
+  color: var(--text-soft);
   font-weight: 650;
 }
 
@@ -1206,7 +1191,7 @@
 }
 
 .conversation-context-panel-head em {
-  color: var(--muted);
+  color: var(--text-soft);
   font-style: normal;
   font-weight: 600;
 }
@@ -1215,7 +1200,7 @@
   overflow: hidden;
   height: 5px;
   border-radius: 3px;
-  background: var(--surface-muted);
+  background: var(--fill);
 }
 
 .conversation-context-bar > span {
@@ -1247,7 +1232,7 @@
 
 .conversation-context-rows dd {
   margin: 0;
-  color: var(--muted);
+  color: var(--text-soft);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1263,7 +1248,7 @@
 }
 
 .conversation-context-swatch.free {
-  background: var(--surface-muted);
+  background: var(--fill);
   box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 
@@ -1271,12 +1256,12 @@
   margin-top: 2px;
   padding-top: 7px;
   border-top: 1px solid var(--border);
-  color: var(--muted);
+  color: var(--text-soft);
   font-weight: 650;
 }
 
 .conversation-context-panel small {
-  color: var(--muted-light);
+  color: var(--text-muted);
   font-size: var(--font-size-caption);
   line-height: var(--line-height-ui);
 }
@@ -1299,7 +1284,7 @@
 
 .conversation-model-menu-heading {
   padding: 6px 8px 5px;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   font-weight: 650;
 }
@@ -1342,12 +1327,12 @@
 
 .conversation-model-option:hover:not(:disabled),
 .conversation-model-option:focus-visible {
-  background: var(--surface-muted);
+  background: var(--fill);
 }
 
 .conversation-model-option.selected {
   background: var(--accent-soft);
-  color: var(--accent-strong);
+  color: var(--accent);
 }
 
 .conversation-model-option:disabled {
@@ -1382,17 +1367,17 @@
 }
 
 .conversation-model-option.selected .conversation-model-option-copy strong {
-  color: var(--text-strong);
+  color: var(--text);
 }
 
 .conversation-model-option-copy > span {
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
 }
 
 .conversation-model-empty {
   padding: 12px 8px;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
 }
 
@@ -1406,7 +1391,7 @@
 
 .conversation-model-menu-footer small {
   padding: 0 8px 4px;
-  color: var(--muted-light);
+  color: var(--text-muted);
   font-size: var(--font-size-caption);
   line-height: var(--line-height-ui);
 }
@@ -1420,9 +1405,9 @@
   width: min(226px, calc(100vw - 52px));
   gap: 9px;
   padding: 10px 12px 9px;
-  border: 1px solid var(--cds-alpha-2);
+  border: 1px solid var(--border);
   border-radius: 12px;
-  background: var(--cds-surface-popover);
+  background: var(--surface-popover);
   box-shadow: 0 6px 24px var(--shadow-medium);
 }
 
@@ -1434,12 +1419,12 @@
 }
 
 .conversation-thinking-heading {
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
 }
 
 .conversation-thinking-heading strong {
-  color: var(--cds-ink);
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -1452,13 +1437,13 @@
   border: 0;
   place-items: center;
   background: transparent;
-  color: var(--muted-light);
+  color: var(--text-muted);
   cursor: help;
 }
 
 .conversation-thinking-help:hover,
 .conversation-thinking-help:focus-visible {
-  color: var(--muted);
+  color: var(--text-soft);
 }
 
 /* The help bubble mimics a slider-popover hint: it floats above the menu and
@@ -1472,11 +1457,11 @@
   width: 196px;
   gap: 4px;
   padding: 8px 10px;
-  border: 1px solid var(--cds-alpha-1);
+  border: 1px solid var(--fill);
   border-radius: 8px;
-  background: var(--cds-surface-popover);
+  background: var(--surface-popover);
   box-shadow: 0 2px 8px var(--shadow-soft);
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--font-size-caption);
   line-height: var(--line-height-ui);
   opacity: 0;
@@ -1487,7 +1472,7 @@
 }
 
 .conversation-thinking-tooltip small {
-  color: var(--muted-light);
+  color: var(--text-muted);
   font-size: var(--font-size-caption);
 }
 
@@ -1499,7 +1484,7 @@
 }
 
 .conversation-thinking-scale-labels {
-  color: var(--muted-light);
+  color: var(--text-muted);
   font-size: var(--font-size-caption);
 }
 
@@ -1512,7 +1497,7 @@
   align-items: center;
   padding: 2px 12px;
   border-radius: 999px;
-  background: var(--surface-muted);
+  background: var(--fill);
   touch-action: none;
   user-select: none;
 }
@@ -1542,7 +1527,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--muted);
+  color: var(--text-soft);
   transform: translate(-50%, -50%);
 }
 
@@ -1551,12 +1536,12 @@
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--muted-light);
+  background: var(--text-muted);
   transition: background 0.15s ease;
 }
 
 .conversation-thinking-level:hover:not(:disabled) .conversation-thinking-dot {
-  background: var(--muted);
+  background: var(--text-soft);
 }
 
 /* The knob is positioned by the selected index and glides between notches via
@@ -1568,7 +1553,7 @@
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: var(--cds-accent);
+  background: var(--accent);
   pointer-events: none;
   transform: translate(-50%, -50%);
   transition: left 0.18s ease;
