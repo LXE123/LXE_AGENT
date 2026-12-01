@@ -168,12 +168,14 @@ export const parseSkillManifest = (path: string, source: SkillManifest["source"]
   }
   const release = object(metadata.metadata);
   const id = release["team-skills-id"], version = release["team-skills-version"];
+  const nestedType = typeof release.type === "string" ? release.type.trim() : "";
+  const topLevelType = typeof metadata.type === "string" ? metadata.type.trim() : "";
   return {
     ...((id !== undefined || version !== undefined) && { teamRelease: {
       id: typeof id === "string" ? id : "", version: typeof version === "string" ? version : "",
     } }),
     name,
-    type: String(metadata.type ?? "default").trim() || "default",
+    type: nestedType || topLevelType || "default",
     description: String(metadata.description ?? "").trim().replaceAll(/\s+/g, " "),
     commands,
     location: resolve(path),

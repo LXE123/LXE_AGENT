@@ -320,4 +320,27 @@ describe("skill context", () => {
     catalog.forceRefresh();
     expect(catalog.diagnostics()[0]?.message).toContain(`skill YAML is invalid: ${userSkillPath}`);
   });
+
+  test("prefers metadata.type over top-level type and falls back to default", () => {
+    const root = mkdtempSync(join(tmpdir(), "lxe-skill-metadata-type-"));
+    roots.push(root);
+    const addSkill = (name: string, frontmatter: string) => {
+      mkdirSync(join(root, "skills", name), { recursive: true });
+      writeFileSync(join(root, "skills", name, "SKILL.md"), `---\n${frontmatter}\n---\n`, "utf8");
+    };
+    addSkill("nested-only", "name: nested-only\ndescription: Nested\nmetadata:\n  type: amazon_fba");
+    addSkill("nested-wins", "name: nested-wins\ndescription: Precedence\ntype: legacy_type\nmetadata:\n  type: shopee_operations");
+    addSkill("top-level", "name: top-level\ndescription: Legacy\ntype: ziniao_browser");
+    addSkill("blank-type", "name: blank-type\ndescription: Default\nmetadata:\n  type: \"   \"");
+
+    const catalog = new SkillCatalog(root, join(root, "missing-user"), { sharedSkillsRoot: false });
+    catalog.forceRefresh();
+    expect(Object.fromEntries(catalog.list().map((skill) => [skill.name, skill.type]))).toEqual({
+      "blank-type": "default",
+      "nested-only": "amazon_fba",
+      "nested-wins": "shopee_operations",
+      "top-level": "ziniao_browser",
+    });
+    expect(catalog.list({ allowedTypes: new Set(["amazon_fba"]) }).map((skill) => skill.name)).toEqual(["nested-only"]);
+  });
 });
