@@ -1529,12 +1529,72 @@ describe("independent CLI skill permissions", () => {
     // Constructor recovers interrupted switches; use the live service for an active switch.
     f.config.abortCloudEnrollmentSwitch();
     const service = f.make();
+    await service.check();
+    expect(service.allowedSkillTypes()).toEqual(["amazon_fba"]);
     f.config.beginCloudEnrollmentSwitch();
     let queries = 0;
     f.setQuery(async () => { queries++; return f.context(); });
-    await service.check();
+    expect(await service.check()).toMatchObject({ device_context: { skill_types: [] } });
+    expect(service.allowedSkillTypes()).toEqual([]);
     expect(queries).toBe(0);
     await service.stop();
+  });
+  test.each(["direct", null])("refreshes %s permissions when grants or the assignment version change", async profileId => {
+    const f = fixture(false), service = f.make();
+    const profile = profileId && { id: profileId, revision: 1, labels: { "zh-CN": "直接授权", "en-US": "Direct grants" } };
+    const grants = { skill_types: ["temu_operations"], desktop_features: [] as string[],
+      server_capabilities: [] as string[], erp_actions: [] as string[] };
+    let version = 1;
+    f.setQuery(async () => ({
+      ...f.context(), permission: { profile, assignment_version: version, grants },
+    }));
+    expect(service.state()).toMatchObject({ permission_status: "pending_verification", device_context: { skill_types: ["default"] } });
+    expect(service.allowedSkillTypes()).toEqual(["default"]);
+    expect(await service.check()).toMatchObject({ permission_status: "verified", permission_profile: profileId,
+      profile_revision: profile?.revision ?? 0, device_context: { skill_types: ["temu_operations"] } });
+    expect(service.allowedSkillTypes()).toEqual(["temu_operations"]);
+    // Each grant family can independently verify a profileless device.
+    grants.skill_types = [];
+    grants.desktop_features = ["erp_dashboard"];
+    expect(await service.check()).toMatchObject({ permission_status: "verified", desktop_features: ["erp_dashboard"] });
+    expect(service.allowedSkillTypes()).toEqual([]);
+    grants.desktop_features = [];
+    grants.server_capabilities = ["mabang_read"];
+    expect(await service.check()).toMatchObject({ permission_status: "verified", device_context: { server_capabilities: ["mabang_read"] } });
+    grants.server_capabilities = [];
+    grants.erp_actions = ["purchase_import"];
+    expect(await service.check()).toMatchObject({ permission_status: "verified", device_context: { erp_actions: ["purchase_import"] } });
+    version++;
+    expect(await service.check()).toMatchObject({ permission_status: "verified", permission_version: 2 });
+    await service.check();
+    expect(f.updates).toEqual([["temu_operations"], [], [], [], []]);
+    grants.erp_actions = [];
+    expect(await service.check()).toMatchObject({ permission_status: profileId ? "verified" : "unassigned",
+      device_context: { skill_types: [], server_capabilities: [], erp_actions: [] } });
+    expect(f.updates).toHaveLength(6);
+    version--;
+    grants.skill_types = ["*"];
+    expect(await service.check()).toMatchObject({ permission_status: "cached", permission_error: expect.stringContaining("regressed") });
+    expect(f.updates).toHaveLength(6);
+    await service.stop();
+    const restarted = f.make();
+    expect(restarted.state()).toMatchObject({ permission_status: "cached", device_context: { skill_types: [] } });
+    expect(restarted.allowedSkillTypes()).toEqual([]);
+    await restarted.stop();
+  });
+  test("a denial before first sync suppresses the default through an offline restart", async () => {
+    const f = fixture(false), service = f.make();
+    f.setQuery(async () => { throw new CloudContextError("revoked", "denied", 403); });
+    expect(await service.check()).toMatchObject({ permission_status: "denied", device_context: { skill_types: [] } });
+    expect(service.allowedSkillTypes()).toEqual([]);
+    await service.stop();
+    const restarted = f.make();
+    f.setQuery(async () => { throw new CloudContextError("offline", "cloud_connection_failed"); });
+    expect(await restarted.check()).toMatchObject({ permission_status: "pending_verification", device_context: { skill_types: [] } });
+    expect(restarted.allowedSkillTypes()).toEqual([]);
+    f.setQuery(async () => f.context(["default"]));
+    expect(await restarted.check()).toMatchObject({ permission_status: "verified", device_context: { skill_types: ["default"] } });
+    await restarted.stop();
   });
   test("fresh directory discovers all grants without enrollment, identity fetch or provisioning", async () => {
     const f = fixture(false);
@@ -1623,8 +1683,9 @@ describe("independent CLI skill permissions", () => {
     const f = fixture();
     f.setQuery(async () => { throw new CloudContextError("connection refused", "cloud_connection_failed"); });
     const service = f.make();
-    expect(await service.check()).toMatchObject({ permission_status: "pending_verification", permission_error: "connection refused" });
-    expect(service.allowedSkillTypes()).toEqual([]);
+    expect(await service.check()).toMatchObject({ permission_status: "pending_verification", permission_error: "connection refused",
+      device_context: { skill_types: ["default"], server_capabilities: null, erp_actions: null }, desktop_features: [] });
+    expect(service.allowedSkillTypes()).toEqual(["default"]);
     await service.stop();
   });
   test("native grants override identity permissions without requesting business credentials", async () => {
@@ -1685,7 +1746,7 @@ describe("independent CLI skill permissions", () => {
     finish(f.context());
     await first;
     expect(f.config.cloudPermissionSnapshot()).toBeNull();
-    expect(service.allowedSkillTypes()).toEqual([]);
+    expect(service.allowedSkillTypes()).toEqual(["default"]);
     await service.stop();
   });
 });

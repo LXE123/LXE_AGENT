@@ -25,10 +25,9 @@ import {
 } from "./wireguard-provisioner";
 import { wireGuardTunnelFromEnrollment } from "./rules/wireguard-types";
 import {
-  legacySnapshotCanUpgrade,
   parseDeviceContext,
   sameObservedDevice,
-  permissionSnapshotsEqual,
+  validatePermissionUpdate,
 } from "./rules/cloud-permissions";
 import { CloudContextError, contextDiagnostic, type CloudContextQuery } from "./cloud-context";
 
@@ -163,9 +162,9 @@ export class DesktopCloudService {
   }
 
   state(): DesktopCloudState {
-    const permission = this.permissionState();
     const cloud = this.options.config.cloudConfiguration();
     const switching = cloud.switch_in_progress;
+    const snapshot = switching ? null : this.permissionSnapshot;
     return {
       native_access: this.native.state(),
       configured: cloud.managed && !switching,
@@ -178,21 +177,28 @@ export class DesktopCloudService {
       last_checked_at: this.lastCheckedAt,
       dependency_state: this.dependencyState,
       dependency_error: this.dependencyError,
-      ...permission,
+      ...this.permissionState(snapshot),
       permission_error: this.permissionError,
       device_context: {
         server_url: companyServerUrl(cloud),
         device: switching ? null : this.options.config.cloudObservedDevice(),
         pending_device: switching ? null : this.pendingDevice,
-        skill_types: switching ? [] : [...this.allowedSkillTypes()],
-        server_capabilities: switching ? null : this.permissionSnapshot?.server_capabilities ?? null,
-        erp_actions: switching ? null : this.permissionSnapshot?.erp_actions ?? null,
+        skill_types: this.effectiveSkillTypes(switching),
+        server_capabilities: snapshot?.server_capabilities ?? null,
+        erp_actions: snapshot?.erp_actions ?? null,
       },
     };
   }
 
   allowedSkillTypes(): readonly string[] {
-    return [...(this.permissionSnapshot?.allowed_skill_types ?? [])];
+    return this.effectiveSkillTypes(this.options.config.cloudConfiguration().switch_in_progress);
+  }
+
+  private effectiveSkillTypes(switching: boolean): string[] {
+    if (switching) return [];
+    if (this.permissionSnapshot) return [...this.permissionSnapshot.allowed_skill_types];
+    if (this.permissionFailure === "denied" || this.options.config.cloudPermissionChecked()) return [];
+    return ["default"];
   }
 
   async erpDashboardUrl(): Promise<string> {
@@ -364,23 +370,26 @@ export class DesktopCloudService {
       if (!current()) return;
     } catch (error) {
       if (!current()) return;
-      await this.native.failed(error instanceof Error && error.message === "Device context identity mismatch"
-        ? new NativeIdentityChanged(error.message) : error);
-      if (!current()) return;
       this.permissionFresh = false;
       this.permissionError = contextDiagnostic(error instanceof Error ? error.message : String(error));
+      const failure = error instanceof Error && error.message === "Device context identity mismatch"
+        ? new NativeIdentityChanged(error.message) : error;
       const denied = (error instanceof CloudContextError && [401, 403].includes(error.httpStatus ?? 0))
-        || (error instanceof Error && error.message === "Device context identity mismatch")
-        || error instanceof NativeIdentityChanged;
+        || failure instanceof NativeIdentityChanged;
       const temporary = error instanceof CloudContextError && (
         error.code === "cloud_connection_failed" || error.code === "cloud_context_timeout"
         || (error.httpStatus !== undefined && error.httpStatus >= 500));
       this.permissionFailure = denied ? "denied" : temporary ? undefined : "error";
-      if (denied) {
-        this.permissionSnapshot = null;
-        this.options.config.clearCloudPermissionSnapshot();
-        await this.options.onPermissionChanged?.([]);
+      try {
+        if (denied) {
+          this.permissionSnapshot = null;
+          this.options.config.clearCloudPermissionSnapshot();
+          await this.options.onPermissionChanged?.([]);
+        }
+      } finally {
+        if (current()) await this.native.failed(failure);
       }
+      if (!current()) return;
       this.options.logger.warn("cloud_skill_permission_failed", { observed_error: this.permissionError });
     } finally {
       if (current()) {
@@ -538,7 +547,8 @@ export class DesktopCloudService {
       configured = true;
       this.permissionSnapshot = null;
       this.permissionFresh = false;
-      if (!wasDestructiveSwitch) await this.options.onPermissionChanged?.([]);
+      const skills = this.allowedSkillTypes();
+      if (!wasDestructiveSwitch || skills.length) await this.options.onPermissionChanged?.(skills);
       this.options.enrollments.complete(input.enrollment_id);
       this.setConnection("connecting", "");
       stage = "activate_device";
@@ -566,9 +576,7 @@ export class DesktopCloudService {
             this.options.config.abortCloudEnrollmentSwitch();
             this.permissionSnapshot = previousPermission;
             this.permissionFresh = false;
-            await this.options.onPermissionChanged?.(
-              previousPermission?.allowed_skill_types ?? [],
-            );
+            await this.options.onPermissionChanged?.(this.allowedSkillTypes());
             await this.options.onManagedLlmCredentialChanged?.(previousManagedLlmCredential);
           }
           await this.options.onConfigured();
@@ -619,6 +627,8 @@ export class DesktopCloudService {
       vpnIp: target.vpnIp, dataServerUrl: target.dataServerUrl, apiKey: target.apiToken,
       tunnelName: tunnel?.tunnel_name ?? "", ...(tunnel ? { wireGuard: tunnel } : {}) });
     this.permissionSnapshot = null;
+    this.permissionFresh = false;
+    await this.options.onPermissionChanged?.(this.allowedSkillTypes());
     return this.setConnection("connected", "", true, result.management_role === "administrator");
   }
 
@@ -843,52 +853,16 @@ export class DesktopCloudService {
   }
 
   private async acceptPermission(next: DesktopCloudPermissionSnapshot): Promise<void> {
-    const deviceId = next.device_id;
-    const previous = this.permissionSnapshot;
-    if (previous?.device_id === deviceId) {
-      if (next.permission_version < previous.permission_version) {
-        throw new Error(
-          `device permission version regressed from ${previous.permission_version} `
-          + `to ${next.permission_version}`,
-        );
-      }
-      if (next.permission_version === previous.permission_version) {
-        if (previous.permission_schema === 2 && next.permission_schema === 1) {
-          throw new Error("device permission contract regressed from v2 to v1");
-        }
-        if (legacySnapshotCanUpgrade(previous, next)) {
-          // A verified v2 response replaces the frozen v1 compatibility snapshot.
-        } else if (next.permission_profile !== previous.permission_profile) {
-          throw new Error("device permission profile changed without an assignment version increase");
-        } else if (next.profile_revision < previous.profile_revision) {
-          throw new Error(
-            `device permission profile revision regressed from ${previous.profile_revision} `
-            + `to ${next.profile_revision}`,
-          );
-        } else if (next.profile_revision === previous.profile_revision
-          && !permissionSnapshotsEqual(previous, next)) {
-          throw new Error("device permission content changed without a profile revision increase");
-        }
-      }
-      if (next.permission_version === previous.permission_version
-        && permissionSnapshotsEqual(previous, next)) {
-        this.options.config.saveCloudPermissionSnapshot(next);
-        this.permissionSnapshot = next;
-        this.permissionFresh = true;
-        return;
-      }
-    }
+    const changed = validatePermissionUpdate(this.permissionSnapshot, next);
     this.options.config.saveCloudPermissionSnapshot(next);
     this.permissionSnapshot = next;
     this.permissionFresh = true;
-    if (!previous
-      || previous.allowed_skill_types.length !== next.allowed_skill_types.length
-      || previous.allowed_skill_types.some((item) => !next.allowed_skill_types.includes(item))) {
+    if (changed) {
       await this.options.onPermissionChanged?.([...next.allowed_skill_types]);
     }
   }
 
-  private permissionState(): Pick<
+  private permissionState(snapshot: DesktopCloudPermissionSnapshot | null): Pick<
     DesktopCloudState,
     | "permission_status"
     | "permission_profile"
@@ -898,12 +872,13 @@ export class DesktopCloudService {
     | "desktop_features"
     | "permission_verified_at"
   > {
-    const snapshot = this.permissionSnapshot;
+    const assigned = snapshot && (snapshot.permission_profile !== null || snapshot.allowed_skill_types.length
+      || snapshot.desktop_features.length || snapshot.server_capabilities?.length || snapshot.erp_actions?.length);
     return {
       permission_status: !snapshot
         ? this.permissionFailure ?? "pending_verification"
         : this.permissionFresh
-          ? snapshot.permission_profile === null ? "unassigned" : "verified"
+          ? assigned ? "verified" : "unassigned"
           : "cached",
       permission_profile: snapshot?.permission_profile ?? null,
       permission_version: snapshot?.permission_version ?? 0,

@@ -21,7 +21,12 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
   const grantList = (group: keyof typeof t.labels, values: string[] | null | undefined, all: string) =>
     !known || values == null ? t.unknown : !values.length ? t.empty : values.map(value => value === "*" ? all : label(group, value)).join(" · ");
   const note = t.notes[cloud.permission_status];
-  const profile = cloud.permission_profile ? cloud.profile_labels[t.labelLocale] ?? cloud.permission_profile : known ? t.unassigned : t.unknown;
+  const hasGrants = [context?.skill_types, cloud.desktop_features, context?.server_capabilities, context?.erp_actions]
+    .some(grants => grants && grants.length > 0);
+  const direct = cloud.permission_profile === "direct" || (cloud.permission_profile === null && hasGrants);
+  const authorization = !known ? t.unknown : direct ? t.directGrants
+    : cloud.profile_labels[t.labelLocale] ?? cloud.permission_profile ?? t.unassigned;
+  const showSkills = known || (!pending && (cloud.permission_status === "pending_verification" || cloud.permission_status === "error"));
 
   return <section className={`desktop-cloud-permission desktop-device-context ${cloud.permission_status}`} aria-label={t.contextTitle}>
     <header className="device-permission-header">
@@ -42,10 +47,10 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
       <button disabled={busy} onClick={onConfirm} type="button">{t.confirm}</button>
     </div> : null}
 
-    <div className="device-permission-profile"><span>{t.profile}</span><span>{profile}</span></div>
+    <div className="device-permission-profile"><span>{t.authorization}</span><span>{authorization}</span></div>
     <div className="device-permission-skills">
       <span className="device-permission-label">{t.skills}</span>
-      {known && context?.skill_types?.length ? <ul aria-label={t.skills}>
+      {showSkills && context?.skill_types?.length ? <ul aria-label={t.skills}>
         {context.skill_types.map(value => <li key={value}>{skillLabel(value)}</li>)}
       </ul> : <span className="device-permission-empty">{!known || context?.skill_types == null ? t.unknown : t.empty}</span>}
     </div>
@@ -58,7 +63,9 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
         <div><dt>{t.services}</dt><dd>{grantList("services", context?.server_capabilities, t.allServices)}</dd></div>
         <div><dt>{t.actions}</dt><dd>{grantList("actions", context?.erp_actions, t.allActions)}</dd></div>
       </dl>
-      <p className="device-permission-versions">{t.assignmentVersion} · {known ? cloud.permission_version : "—"}<span aria-hidden> / </span>{t.profileRevision} · {known ? cloud.profile_revision : "—"}</p>
+      <p className="device-permission-versions">{t.assignmentVersion} · {known ? cloud.permission_version : "—"}
+        {known && cloud.permission_profile && !direct ? <><span aria-hidden> / </span>{t.profileRevision} · {cloud.profile_revision}</> : null}
+      </p>
     </details>
     {cloud.permission_error ? <details className="device-permission-error">
       <summary><ChevronDown size={15} aria-hidden />{t.errorDetails}</summary>
