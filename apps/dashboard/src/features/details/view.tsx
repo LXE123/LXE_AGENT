@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { X } from "lucide-react";
 import { queryError, useSkillContentQuery, useSkillReferenceQuery } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
 import type { SkillPayload } from "../../api/payloads";
 import type { DetailTarget } from "../../shared/ui/detail-target";
-import { useDialogFocus } from "../../shared/ui/use-dialog-focus";
+import { Badge } from "../../shared/ui/badge";
+import { Dialog } from "../../shared/ui/dialog";
 import { SkillDetailDialog } from "../../shared/ui/skill-detail-dialog";
 
 function SkillDetail({ enabled, skill, close, themeClassName }: { enabled: boolean; skill: SkillPayload; close: () => void; themeClassName?: string }) {
@@ -45,9 +45,9 @@ function ToolParameters({ parameters }: { parameters: Record<string, unknown> })
           <div className="param-row" key={name}>
             <div className="param-heading">
               <span className="mono">{name}</span>
-              <span className={isRequired ? "param-badge required" : "param-badge"}>
+              <Badge tone={isRequired ? "accent" : "neutral"}>
                 {isRequired ? t.detailModal.paramRequired : t.detailModal.paramOptional}
-              </span>
+              </Badge>
               {type ? <span className="param-type mono">{String(type)}</span> : null}
             </div>
             {description ? <p>{description}</p> : null}
@@ -73,35 +73,15 @@ function ToolDetail({ target, onClose, themeClassName = "" }: {
   themeClassName?: string;
 }) {
   const t = useUiText();
-  const dialogRef = useDialogFocus<HTMLElement>(true, onClose);
-  const title = target.title;
-  return (
-    <div className={`modal-backdrop ${themeClassName}`} role="presentation" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onClose();
-    }}>
-      <section aria-label={title} aria-modal="true" className="modal" ref={dialogRef} role="dialog" tabIndex={-1}>
-        <div className="modal-header">
-          <div>
-            <div className="modal-kicker">{t.detailModal.tool}</div>
-            <h2>{title}</h2>
-            {target.item.description ? (
-              <div className="modal-subtitle">
-                <p>{target.item.description}</p>
-                {target.item.description.length > 48 ? (
-                  <div className="modal-subtitle-tip" role="tooltip">{target.item.description}</div>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-          <button className="icon-button" type="button" onClick={onClose} aria-label={t.detailModal.close}>
-            <X size={18} />
-          </button>
-        </div>
-        <div className="modal-content"><div className="schema-block">
-          <div className="schema-title">{t.detailModal.inputSchema}</div>
-          <ToolParameters parameters={target.item.parameters} />
-        </div></div>
-      </section>
-    </div>
-  );
+  return <Dialog size="lg" dismissOnBackdrop className={`modal ${themeClassName}`} onClose={onClose}
+    title={target.title} eyebrow={t.detailModal.tool}
+    description={target.item.description && <div className="modal-subtitle">
+      <p>{target.item.description}</p>
+      {target.item.description.length > 48 && <div className="modal-subtitle-tip" role="tooltip">{target.item.description}</div>}
+    </div>}>
+    <div className="modal-content"><div className="schema-block">
+      <div className="schema-title">{t.detailModal.inputSchema}</div>
+      <ToolParameters parameters={target.item.parameters} />
+    </div></div>
+  </Dialog>;
 }

@@ -1,4 +1,6 @@
+import { Notice } from "../../shared/ui/notice";
 // Landing view: last-24h overview with recent activity.
+import { Button } from "../../shared/ui/button";
 import { ChevronRight } from "lucide-react";
 import {
   flattenSessionPages,
@@ -22,7 +24,7 @@ function HomeQueryState({ error, loading, empty, onRetry }: {
     <div className={error ? "home-query-state is-error" : "home-query-state"} role="status">
       {error ? <>
         <span>{t.common.errorPrefix(t.errors.api, queryError(error))}</span>
-        <button className="home-panel-link" type="button" onClick={onRetry}>{t.home.retry}</button>
+        <Button variant="ghost" size="sm" className="home-panel-link" onClick={onRetry}>{t.home.retry}</Button>
       </> : loading ? t.common.loading : empty}
     </div>
   );
@@ -76,9 +78,9 @@ export function DashboardHome({
         <p>{t.home.overviewHint}</p>
       </header>
       {backgroundError ? (
-        <div className="dashboard-query-notice" role="status">
+        <Notice tone="danger" className="dashboard-query-notice">
           {t.common.errorPrefix(t.errors.api, queryError(backgroundError))}
-        </div>
+        </Notice>
       ) : refreshing ? (
         <div className="dashboard-refresh-indicator" role="status">{t.common.updating}</div>
       ) : null}
@@ -102,9 +104,9 @@ export function DashboardHome({
         <section className="home-panel" aria-labelledby="home-recent-title">
           <div className="home-panel-heading">
             <h2 id="home-recent-title">{t.home.recentSessions}</h2>
-            <button className="home-panel-link" type="button" onClick={onOpenSessions}>
-              {t.home.viewAllSessions}<ChevronRight aria-hidden="true" size={14} />
-            </button>
+            <Button variant="ghost" size="sm" trailingIcon={ChevronRight} className="home-panel-link" onClick={onOpenSessions}>
+              {t.home.viewAllSessions}
+            </Button>
           </div>
           {sessions.length ? (
             <div className="home-session-list">
@@ -131,9 +133,9 @@ export function DashboardHome({
         <section className="home-panel" aria-labelledby="home-skills-title">
           <div className="home-panel-heading">
             <h2 id="home-skills-title">{t.home.activeSkills}</h2>
-            <button className="home-panel-link" type="button" onClick={onOpenStats}>
-              {t.home.viewStats}<ChevronRight aria-hidden="true" size={14} />
-            </button>
+            <Button variant="ghost" size="sm" trailingIcon={ChevronRight} className="home-panel-link" onClick={onOpenStats}>
+              {t.home.viewStats}
+            </Button>
           </div>
           {activeSkills.length ? (
             <div className="home-skill-list">

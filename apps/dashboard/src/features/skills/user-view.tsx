@@ -1,3 +1,4 @@
+import { Button } from "../../shared/ui/button";
 import { useEffect, useState } from "react";
 import type { CliCommandPayload, SkillPayload, UserSkillPayload } from "@lxe/desktop-protocol";
 import { queryError, useUserSkillsQuery, useUserSkillContentQuery, useUserSkillMutation } from "../../api/queries";
@@ -32,9 +33,9 @@ function UserSkillPreview({ skill, close, onUse, onRecycled }: {
       {mutation.isError ? <p role="alert">{queryError(mutation.error)}</p> : null}
     </>}
     footer={<>
-      <button className="skill-recycle-button" type="button" disabled={mutation.isPending}
-        onClick={() => mutation.mutate(skill)}>{t.userSkills.delete}</button>
-      <button type="button" disabled={!skill.available || mutation.isPending} onClick={onUse}>{t.userSkills.use}</button>
+      <Button variant="danger" size="lg" className="skill-recycle-button" disabled={mutation.isPending}
+        onClick={() => mutation.mutate(skill)}>{t.userSkills.delete}</Button>
+      <Button variant="primary" size="lg" className="skill-use" disabled={!skill.available || mutation.isPending} onClick={onUse}>{t.userSkills.use}</Button>
     </>} />;
 }
 

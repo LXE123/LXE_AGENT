@@ -6,7 +6,7 @@ import { I18nContext, UI_TEXT } from "../../src/shared/i18n";
 const render = (content: string, file = "SKILL.md") => renderToStaticMarkup(
   <I18nContext.Provider value={UI_TEXT.zh}>
     <SkillDetailDialog title="界面技能名称" skill={{ name: "preview-skill", type: "default", description: "介绍",
-      location: "/skills/preview-skill/SKILL.md", commands: [], references: [] }} close={() => {}}
+      location: "/skills/preview-skill/SKILL.md", references: [] }} close={() => {}}
       files={["SKILL.md", "reference.md"]} selectedFile={file} onSelectFile={() => {}} content={content} />
   </I18nContext.Provider>,
 );

@@ -1,3 +1,6 @@
+import { Button, IconButton } from "../../shared/ui/button";
+import { Badge } from "../../shared/ui/badge";
+import { ICON } from "../../shared/icon-size";
 import { ForkMenu } from "./ForkMenu";
 import { useConversationLinkMenu } from "./use-conversation-link-menu";
 import { AppCaption } from "../../shared/app-frame";
@@ -89,7 +92,7 @@ import type {
   SessionPayload
 } from "../../api/payloads";
 import { CodeBlock, languageForPath } from "../../shared/ui/code-block";
-import { useDialogFocus } from "../../shared/ui/use-dialog-focus";
+import { ConfirmDialog } from "../../shared/ui/dialog";
 import { ProviderBrandMark } from "../../shared/ui/provider-brand-mark";
 import {
   conversationModelChoices,
@@ -116,25 +119,9 @@ function RoleBadge({ role }: { role: string }) {
   const t = useUiText();
   const normalized = roleLabel(role);
   const label = t.role[normalized as keyof typeof t.role] || normalized;
-  const icon =
-    normalized === "user" ? (
-      <UserRound aria-hidden="true" size={13} />
-    ) : normalized === "assistant" ? (
-      <Brain aria-hidden="true" size={13} />
-    ) : normalized === "tool" ? (
-      <Wrench aria-hidden="true" size={13} />
-    ) : normalized === "system" ? (
-      <Settings2 aria-hidden="true" size={13} />
-    ) : (
-      <Info aria-hidden="true" size={13} />
-    );
-
-  return (
-    <span className={`role-badge role-${normalized}`}>
-      {icon}
-      <span>{label}</span>
-    </span>
-  );
+  const icon = normalized === "user" ? UserRound : normalized === "assistant" ? Brain
+    : normalized === "tool" ? Wrench : normalized === "system" ? Settings2 : Info;
+  return <Badge tone={normalized === "user" ? "accent" : "neutral"} icon={icon}>{label}</Badge>;
 }
 
 function MessageMeta({
@@ -162,15 +149,11 @@ function MessageMeta({
     }
   };
   const copyButton = text ? (
-    <button
-      aria-label={copyLabel}
+    <IconButton
+      size="sm" icon={copied ? Check : Copy}
+      label={copyLabel}
       className="message-meta-action message-meta-copy"
-      onClick={handleCopy}
-      title={copyLabel}
-      type="button"
-    >
-      {copied ? <Check aria-hidden="true" size={15} /> : <Copy aria-hidden="true" size={15} />}
-    </button>
+      onClick={handleCopy} />
   ) : null;
   const time = timestamp ? (
     <time dateTime={new Date(createdAt * 1000).toISOString()}>{timestamp}</time>
@@ -230,7 +213,7 @@ function MessageBlock({ block, isStreaming = false }: { block: unknown; isStream
     return (
       <div className="message-block tool-block">
         <div className="block-title">
-          <Wrench size={14} />
+          <Wrench size={ICON.sm} />
           <span>{blockName === "__tool_calls__" ? t.message.toolCalls : blockName || t.common.fallbackTool}</span>
           {block.id ? <code>{String(block.id)}</code> : null}
         </div>
@@ -245,7 +228,7 @@ function MessageBlock({ block, isStreaming = false }: { block: unknown; isStream
     return (
       <div className="message-block media-block">
         <div className="block-title">
-          <FileText size={14} />
+          <FileText size={ICON.sm} />
           <span>{type} {t.common.block}</span>
         </div>
         <pre className="message-json">{shortText(sanitizeForDisplay(block))}</pre>
@@ -255,7 +238,7 @@ function MessageBlock({ block, isStreaming = false }: { block: unknown; isStream
   return (
     <div className="message-block">
       <div className="block-title">
-        <Info size={14} />
+        <Info size={ICON.sm} />
         <span>{type}</span>
       </div>
       <pre className="message-json">{shortText(sanitizeForDisplay(block))}</pre>
@@ -279,7 +262,7 @@ function ThinkingBlock({ block }: { block: Record<string, unknown> }) {
         type="button"
       >
         <div className="block-title-main">
-          <Brain size={14} />
+          <Brain size={ICON.sm} />
           <span>{t.message.thinking}</span>
         </div>
       </button>
@@ -297,7 +280,7 @@ function RedactedThinkingBlock() {
   return (
     <div className="message-block thinking-block redacted">
       <div className="block-title">
-        <Brain size={14} />
+        <Brain size={ICON.sm} />
         <span>{t.message.thinking}</span>
       </div>
       <div className="thinking-block-body">
@@ -337,7 +320,7 @@ function ToolResultBlock({ block, language = "" }: { block: Record<string, unkno
     <div className={block.is_error ? "message-block result-block error" : "message-block result-block"}>
       <div className="block-title block-title-split">
         <div className="block-title-main">
-          <PackageCheck size={14} />
+          <PackageCheck size={ICON.sm} />
           <span>{block.is_error ? t.message.toolResultError : t.message.toolResult}</span>
         </div>
         <div className="tool-result-actions">
@@ -348,10 +331,7 @@ function ToolResultBlock({ block, language = "" }: { block: Record<string, unkno
               {String(block.tool_call_id)}
             </code>
           ) : null}
-          <button className="tool-result-button" type="button" onClick={handleCopy}>
-            {copied ? <CheckCircle2 size={13} /> : <Copy size={13} />}
-            <span>{copyLabel}</span>
-          </button>
+          <Button size="sm" icon={copied ? CheckCircle2 : Copy} className="tool-result-button" onClick={handleCopy}>{copyLabel}</Button>
         </div>
       </div>
       {truncation?.truncated === true ? (
@@ -439,7 +419,7 @@ function ToolCallArguments({ operation, preview }: { operation: ToolOperation; p
   const isPath = ["read", "edit", "write", "list", "send"].includes(operation.action);
   return (
     <div className="tool-call-args">
-      <div className="block-title"><Wrench size={14} /><span>{t.message.toolInput}</span></div>
+      <div className="block-title"><Wrench size={ICON.sm} /><span>{t.message.toolInput}</span></div>
       {block ? <CodeBlock code={block.content} language={block.language === "json" ? "json" : script ? "javascript" : ""} />
         : primary
         ? (isPath
@@ -471,7 +451,7 @@ function MessageContent({ content, message, isStreaming = false }: { content: un
       {toolCalls ? (
         <div className="message-block tool-block">
           <div className="block-title">
-            <Wrench size={14} />
+            <Wrench size={ICON.sm} />
             <span>{t.message.toolCalls}</span>
           </div>
           <pre className="message-json">{shortText(sanitizeForDisplay(toolCalls))}</pre>
@@ -602,20 +582,16 @@ function TurnFileList({
                 </span>
                 <span className="file-card-title"><span className="turn-file-name" title={file.name}>{file.name}</span>{panel && sessionId ? <FileAvailabilityBadge file={{ session_id: sessionId, kind: "artifact", id: file.artifact_id }} /> : null}</span>
                 {isOpening
-                  ? <LoaderCircle aria-hidden="true" className="conversation-spinner turn-file-action" size={14} />
+                  ? <LoaderCircle aria-hidden="true" className="conversation-spinner turn-file-action" size={ICON.sm} />
                   : null}
               </button>
               {/* Preview and native open are sibling buttons inside one card. */}
-              {panel && sessionId ? <OpenFileButton file={{ session_id: sessionId, kind: "artifact", id: file.artifact_id }} /> : <button
-                aria-label={t.conversation.revealFile(file.name)}
+              {panel && sessionId ? <OpenFileButton file={{ session_id: sessionId, kind: "artifact", id: file.artifact_id }} /> : <IconButton
+                size="sm" icon={FolderOpen}
+                label={t.conversation.revealFile(file.name)}
                 className="turn-file-reveal"
                 disabled={isOpening}
-                onClick={() => void reveal(file.artifact_id)}
-                title={t.conversation.revealFile(file.name)}
-                type="button"
-              >
-                <FolderOpen aria-hidden="true" size={14} />
-              </button>}
+                onClick={() => void reveal(file.artifact_id)} />}
               {error ? (
                 <div className="turn-file-card-error" role="alert">{t.conversation.openFileFailed(error)}</div>
               ) : null}
@@ -677,18 +653,15 @@ function InputAttachmentList({
               title={canOpen ? t.conversation.openFile(attachment.name) : attachment.name}
               type="button"
             >
-              {draft ? <FileAttachmentIcon name={attachment.name} /> : <Paperclip size={14} />}
+              {draft ? <FileAttachmentIcon name={attachment.name} /> : <Paperclip size={ICON.sm} />}
               <FileAttachmentInfo name={attachment.name} />
             </button>
             {onRemove ? (
-              <button
-                aria-label={t.conversation.removeAttachment(attachment.name)}
+              <IconButton
+                size="sm" icon={X}
+                label={t.conversation.removeAttachment(attachment.name)}
                 className="input-attachment-remove"
-                onClick={() => onRemove(attachment.attachment_id)}
-                type="button"
-              >
-                <X size={12} />
-              </button>
+                onClick={() => onRemove(attachment.attachment_id)} />
             ) : null}
           </span>
         );
@@ -770,9 +743,9 @@ export function ConversationModelPicker({
         title={t.models.effectiveNextTurn}
         type="button"
       >
-        <ProviderBrandMark provider={current?.provider} size={13} />
+        <ProviderBrandMark provider={current?.provider} size={ICON.sm} />
         <span className="conversation-model-name">{triggerLabel}</span>
-        {saving ? <LoaderCircle aria-hidden className="conversation-spinner" size={13} /> : null}
+        {saving ? <LoaderCircle aria-hidden className="conversation-spinner" size={ICON.sm} /> : null}
       </button>
       {open ? (
         <div aria-label={t.models.model} className="conversation-model-menu conversation-model-selector-menu" role="menu">
@@ -795,14 +768,14 @@ export function ConversationModelPicker({
                     : undefined}
                   type="button"
                 >
-                  <ProviderBrandMark provider={choice.provider} size={17} />
+                  <ProviderBrandMark provider={choice.provider} size={ICON.md} />
                   <span className="conversation-model-option-copy">
                     <strong>{choice.title}</strong>
                     <span>{choice.subtitle}</span>
                   </span>
                   <span className="conversation-model-option-status">
-                    {choice.credentialSource === "cloud" ? <Cloud aria-hidden size={15} /> : null}
-                    {selected ? <Check aria-hidden size={15} /> : null}
+                    {choice.credentialSource === "cloud" ? <Cloud aria-hidden size={ICON.sm} /> : null}
+                    {selected ? <Check aria-hidden size={ICON.sm} /> : null}
                   </span>
                 </button>
               );
@@ -945,7 +918,7 @@ function ConversationThinkingPicker({
         type="button"
       >
         <span>{selectedLabel}</span>
-        {saving ? <LoaderCircle aria-hidden className="conversation-spinner" size={13} /> : null}
+        {saving ? <LoaderCircle aria-hidden className="conversation-spinner" size={ICON.sm} /> : null}
       </button>
       {open ? (
         <div aria-label={t.models.thinkingEffort} className="conversation-thinking-menu" role="menu">
@@ -959,7 +932,7 @@ function ConversationThinkingPicker({
               className="conversation-thinking-help"
               type="button"
             >
-              <CircleHelp aria-hidden size={13} />
+              <CircleHelp aria-hidden size={ICON.sm} />
               <span className="conversation-thinking-tooltip" id={helpId} role="tooltip">
                 <span>{t.models.thinkingEffortHint}</span>
                 <small>{t.models.thinkingEffectiveNextTurn}</small>
@@ -1337,7 +1310,7 @@ export function ConversationComposer({
               title={t.conversation.addFiles}
               type="button"
             >
-              <Paperclip size={16} strokeWidth={1.75} />
+              <Paperclip size={ICON.md} strokeWidth={1.75} />
             </button>
             <PermissionPicker key={conversationKey} sessionId={permissionSessionId ?? conversationKey} initialMode={permissionMode} ready={runtimeReady} />
             {!runtimeReady ? <span className="conversation-input-hint">{runtimeUnavailableMessage}</span> : null}
@@ -1370,10 +1343,10 @@ export function ConversationComposer({
               type="button"
             >
               {(showStop ? stopPending : sending)
-                ? <LoaderCircle className="conversation-spinner" size={17} />
+                ? <LoaderCircle className="conversation-spinner" size={ICON.md} />
                 : showStop
-                  ? <Square aria-hidden fill="currentColor" size={13} strokeWidth={0} />
-                  : <ArrowUp aria-hidden size={16} strokeWidth={2} />}
+                  ? <Square aria-hidden fill="currentColor" size={ICON.sm} strokeWidth={0} />
+                  : <ArrowUp aria-hidden size={ICON.md} strokeWidth={2} />}
             </button>
           </div>
         </div>
@@ -1408,7 +1381,7 @@ function ConversationStatus({ row }: { row: ConversationRow }) {
     : row.status === "completed" ? t.conversation.completed
     : row.status === "stopping" ? t.conversation.stopping : phaseLabel();
   return <div aria-live={row.status === "error" ? "assertive" : "polite"} className={`live-progress-status conversation-chrome-theme state-${row.status}`}>
-    {active ? <LoaderCircle className="conversation-spinner" size={13} /> : null}
+    {active ? <LoaderCircle className="conversation-spinner" size={ICON.sm} /> : null}
     <span className="live-progress-label">{row.kind === "process" && row.status === "completed" ? t.conversation.processCompleted(elapsedMs >= 1_000 ? formatConversationDuration(elapsedMs) : "") : label}</span>
     {elapsedMs >= 1_000 && !(row.kind === "process" && row.status === "completed") ? <span className="live-progress-elapsed">{formatConversationDuration(elapsedMs)}</span> : null}
   </div>;
@@ -1437,7 +1410,7 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
   </div>;
   if (row.kind === "process") return <button type="button" className="conversation-process-toggle conversation-chrome-theme"
     aria-expanded={expanded} onClick={() => onToggle(row.id)}>
-    <ConversationStatus row={row} /><ChevronRight size={14} style={{transform: expanded ? "rotate(90deg)" : undefined}} />
+    <ConversationStatus row={row} /><ChevronRight size={ICON.sm} style={{transform: expanded ? "rotate(90deg)" : undefined}} />
   </button>;
   if (row.kind === "artifacts") return <TurnFileList sessionId={attachmentSessionId} files={row.artifacts ?? []} onOpenFile={onOpenFile} onRevealFile={onRevealFile} />;
   if (row.kind === "image_views") return <ImageViewGroup rows={row.imageRows ?? []} sessionId={attachmentSessionId} />;
@@ -1452,7 +1425,7 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
       <button className="tool-op-summary" type="button" aria-expanded={expanded} onClick={() => onToggle(row.id)}>
         <span className="tool-op-name">{t.message.toolActions[operation.action]}</span><span className="tool-op-argument">{operation.target}</span>
         <span className="tool-status-icon" role="img" aria-label={statusLabel} title={statusLabel} data-tool-status={operation.status}>
-          <StatusIcon aria-hidden="true" className={operation.status === "running" ? "conversation-spinner" : undefined} size={13} />
+          <StatusIcon aria-hidden="true" className={operation.status === "running" ? "conversation-spinner" : undefined} size={ICON.sm} />
         </span>
       </button>
       {expanded ? <div className="tool-op-body">{row.operation ? defaultToolOperationBody(operation) : <LiveToolOperationBody operation={operation} />}</div> : null}
@@ -1750,20 +1723,20 @@ function SessionActionsMenu({
       role="menu"
       style={{ left, top, width }}
     >
-      {onRename && !session.blank ? <button disabled={pending} onClick={onRename} role="menuitem" type="button"><Pencil size={12} /><span>{t.sessions.rename}</span></button> : null}
-      {onFork && <button disabled={pending || forkDisabled} onClick={onFork} role="menuitem" type="button"><GitFork size={12} /><span>{t.sessions.createBranch}</span></button>}
-      <button disabled={pending} onClick={onPin} role="menuitem" type="button">
-        {session.pinned_at > 0 ? <PinOff size={12} /> : <Pin size={12} />}
+      {onRename && !session.blank ? <button className="session-menu-item" disabled={pending} onClick={onRename} role="menuitem" type="button"><Pencil size={ICON.xs} /><span>{t.sessions.rename}</span></button> : null}
+      {onFork && <button className="session-menu-item" disabled={pending || forkDisabled} onClick={onFork} role="menuitem" type="button"><GitFork size={ICON.xs} /><span>{t.sessions.createBranch}</span></button>}
+      <button className="session-menu-item" disabled={pending} onClick={onPin} role="menuitem" type="button">
+        {session.pinned_at > 0 ? <PinOff size={ICON.xs} /> : <Pin size={ICON.xs} />}
         <span>{session.pinned_at > 0 ? t.sessions.unpin : t.sessions.pin}</span>
       </button>
       <button
-        className="danger"
+        className="danger session-menu-item session-menu-delete"
         disabled={pending || deletingBlocked}
         onClick={onDelete}
         role="menuitem"
         type="button"
       >
-        <Trash2 size={12} />
+        <Trash2 size={ICON.xs} />
         <span>{t.sessions.delete}</span>
       </button>
       {error ? <p className="session-actions-error" role="alert">{error}</p> : null}
@@ -1786,35 +1759,13 @@ function SessionDeleteDialog({
   onConfirm: () => void;
 }) {
   const t = useUiText();
-  const dialogRef = useDialogFocus<HTMLElement>(true, onCancel);
   const title = session.title || t.common.unnamedSession;
-  return createPortal(
-    <div className="session-delete-backdrop session-delete-confirm-backdrop conversation-chrome-theme">
-      <section
-        aria-labelledby="session-delete-title"
-        aria-describedby="session-delete-description session-delete-note"
-        aria-modal="true"
-        aria-busy={pending}
-        className="session-delete-dialog session-delete-confirm-dialog"
-        ref={dialogRef}
-        role="dialog"
-        tabIndex={-1}
-      >
-        <h2 id="session-delete-title">{t.sessions.deleteTitle}</h2>
-        <p id="session-delete-description">{t.sessions.deletePrompt(title)}</p>
-        <p id="session-delete-note" className="session-delete-note">{t.sessions.deleteNote}</p>
-        {error ? <p className="session-delete-error" role="alert">{error}</p> : null}
-        <footer>
-          <button disabled={pending} onClick={onCancel} type="button">{t.sessions.cancelDelete}</button>
-          <button className="danger" disabled={pending} onClick={onConfirm} type="button">
-            {pending ? <LoaderCircle className="conversation-spinner" size={14} /> : null}
-            <span>{pending ? t.sessions.deleting : t.sessions.deleteConfirm}</span>
-          </button>
-        </footer>
-      </section>
-    </div>,
-    document.body,
-  );
+  return <ConfirmDialog className="session-delete-dialog session-delete-confirm-dialog conversation-chrome-theme"
+    title={t.sessions.deleteTitle} description={t.sessions.deletePrompt(title)} tone="danger"
+    pending={pending} error={error} onCancel={onCancel} onConfirm={onConfirm}
+    cancelLabel={t.sessions.cancelDelete} confirmLabel={pending ? t.sessions.deleting : t.sessions.deleteConfirm}>
+    <p className="session-delete-note">{t.sessions.deleteNote}</p>
+  </ConfirmDialog>;
 }
 
 export const SessionsIndex = React.memo(function SessionsIndex({
@@ -2011,23 +1962,19 @@ export const SessionsIndex = React.memo(function SessionsIndex({
             if (expanded) next.add(session.session_id); else next.delete(session.session_id);
             return next;
           })}>
-          {expanded ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
+          {expanded ? <ChevronDown size={ICON.xs} aria-hidden="true" /> : <ChevronRight size={ICON.xs} aria-hidden="true" />}
         </button>}
-        <button
+        <IconButton
+          size="sm" icon={MoreVertical}
           aria-expanded={menuOpen}
           aria-haspopup="menu"
-          aria-label={t.sessions.actionsFor(sessionTitle)}
+          label={t.sessions.actionsFor(sessionTitle)}
           className="session-index-actions"
           onClick={(event) => {
             event.stopPropagation();
             setActionError("");
             setMenu(menuOpen ? null : { anchor: event.currentTarget, session });
-          }}
-          title={t.sessions.actionsFor(sessionTitle)}
-          type="button"
-        >
-          <MoreVertical size={15} />
-        </button>
+          }} />
       </div>
     );
   };
@@ -2045,12 +1992,12 @@ export const SessionsIndex = React.memo(function SessionsIndex({
   return (
     <div className="session-index-panel">
       {!embedded ? <button className="session-new-button" type="button" onClick={onNew} aria-label={t.sessions.newConversationAria}>
-        <Plus size={15} />
+        <Plus size={ICON.md} />
         <span>{t.sessions.newConversation}</span>
       </button> : null}
       {searchOpen ? (
         <div className="search-box">
-          <Search size={16} />
+          <Search size={ICON.md} />
           <input
             ref={searchInputRef}
             value={query}
@@ -2058,14 +2005,11 @@ export const SessionsIndex = React.memo(function SessionsIndex({
             placeholder={t.sessions.searchPlaceholder}
             aria-label={t.sessions.searchAria}
           />
-          <button
-            aria-label={t.sessions.closeSearch}
+          <IconButton
+            size="sm" icon={X}
+            label={t.sessions.closeSearch}
             className="session-search-close"
-            onClick={onSearchClose}
-            type="button"
-          >
-            <X size={14} />
-          </button>
+            onClick={onSearchClose} />
         </div>
       ) : null}
       {error ? <EmptyState label={t.common.errorPrefix(t.sessions.errorLabel, error)} /> : null}
@@ -2093,13 +2037,13 @@ export const SessionsIndex = React.memo(function SessionsIndex({
           {trimmedQuery ? recentSessions.map(session => renderSession(session)) : trees.recent.map(branch => renderBranch(branch))}
           {loadingMore ? (
             <span aria-label={t.common.loading} className="sessions-load-more-indicator" role="status">
-              <LoaderCircle aria-hidden="true" className="conversation-spinner" size={14} />
+              <LoaderCircle aria-hidden="true" className="conversation-spinner" size={ICON.sm} />
             </span>
           ) : null}
           {loadMoreError ? (
             <div className="session-load-more-error">{t.common.errorPrefix(t.sessions.errorLabel, loadMoreError)}</div>
           ) : null}
-          {embedded && hasMore ? <button type="button" className="workspace-load-more" disabled={loadingMore} onClick={onLoadMore}>{t.workspaces.loadMore}</button> : null}
+          {embedded && hasMore ? <Button variant="ghost" className="workspace-load-more" disabled={loadingMore} onClick={onLoadMore}>{t.workspaces.loadMore}</Button> : null}
         </div>
       ) : null}
       {menu ? (

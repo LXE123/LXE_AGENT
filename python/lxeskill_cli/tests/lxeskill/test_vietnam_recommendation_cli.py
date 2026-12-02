@@ -75,7 +75,7 @@ def test_describe_publishes_current_command_contract(monkeypatch, capsys) -> Non
     assert public["input_schema"] == entry["input_schema"]
     assert public["input_modes"] == ["flags"]
     assert public["owner_skills"] == ["vietnam-replenishment"]
-    assert public["attribution_skill"] == "vietnam-replenishment"
+    assert "attribution_skill" not in public
 
 
 @pytest.mark.parametrize("arguments", [

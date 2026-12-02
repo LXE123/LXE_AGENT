@@ -3,7 +3,7 @@ module.exports = async ({win,js,step,load,waitFor,click,key,focus,settle,state})
   await load('?app=1&workspaces=1&section=sessions');
   const group = directory => `.workspace-group[data-workspace-directory=${JSON.stringify(directory)}]`;
   const ungrouped = '.workspace-group[data-workspace-id="ungrouped"]';
-  const dialog = '[aria-labelledby="workspace-delete-title"]';
+  const dialog = 'dialog:modal.workspace-delete-dialog';
   const selected = () => js("document.querySelector('.reference-editor')?.dataset.session");
   const draft = () => js("sessionStorage.getItem('lxe.composer-draft.'+document.querySelector('.reference-editor')?.dataset.session)||''");
   const begin = async directory => {
@@ -12,7 +12,7 @@ module.exports = async ({win,js,step,load,waitFor,click,key,focus,settle,state})
     await waitFor(`Boolean(document.querySelector(${JSON.stringify(dialog)}))`, 'delete confirmation');
   };
   const confirm = async directory => {
-    await begin(directory); await click(dialog+' button[type=submit]');
+    await begin(directory); await click(dialog+' button[data-variant=danger]');
     await waitFor(`!document.querySelector(${JSON.stringify(dialog)}) && !document.querySelector(${JSON.stringify(group(directory))})`, 'committed removal');
   };
   await waitFor(`Boolean(document.querySelector(${JSON.stringify(group('/fixture/default')+' .session-index-open')}))`, 'default chat');
@@ -25,7 +25,7 @@ module.exports = async ({win,js,step,load,waitFor,click,key,focus,settle,state})
     await begin('/fixture/default');
     for (const [theme,width] of [['light',1000],['dark',380]]) {
       win.setSize(width,700); await js(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`); await settle();
-      assert.equal(await js(`(()=>{const d=document.querySelector(${JSON.stringify(dialog)}).getBoundingClientRect();const b=document.querySelector(${JSON.stringify(dialog+' button[type=submit]')}).getBoundingClientRect();return d.left>=0&&d.right<=innerWidth&&b.bottom<=innerHeight})()`),true);
+      assert.equal(await js(`(()=>{const d=document.querySelector(${JSON.stringify(dialog)}).getBoundingClientRect();const b=document.querySelector(${JSON.stringify(dialog+' button[data-variant=danger]')}).getBoundingClientRect();return d.left>=0&&d.right<=innerWidth&&b.bottom<=innerHeight})()`),true);
       if (process.env.LXE_WORKSPACE_DELETE_SCREENSHOT) {
         // Offscreen Chromium can finish layout before the resized surface is ready.
         await new Promise(resolve => setTimeout(resolve, 150));
@@ -39,12 +39,12 @@ module.exports = async ({win,js,step,load,waitFor,click,key,focus,settle,state})
   });
   await step('failure retains confirmation, retry is guarded, and deletion preserves the active chat and draft', async () => {
     await begin('/fixture/default'); await js('behavior.failWorkspaceDelete(true)');
-    await click(dialog+' button[type=submit]');
+    await click(dialog+' button[data-variant=danger]');
     await waitFor(`document.querySelector(${JSON.stringify(dialog+' [role=alert]')})?.textContent.includes('SQLITE_READONLY')`, 'actual delete error');
     assert.equal((await state()).workspaces.some(w=>w.directory==='/fixture/default'),true);
     await js('behavior.failWorkspaceDelete(false);behavior.holdWorkspaceDelete(true)');
     const before=(await state()).calls.filter(c=>c.operation==='workspaces.delete').length;
-    await click(dialog+' button[type=submit]'); await key('Enter'); await key('Escape');
+    await click(dialog+' button[data-variant=danger]'); await key('Enter'); await key('Escape');
     assert.equal(await js(`document.querySelectorAll(${JSON.stringify(dialog+' button:disabled')}).length`),2);
     assert.equal((await state()).calls.filter(c=>c.operation==='workspaces.delete').length,before+1);
     await js('behavior.releaseWorkspaceDelete();behavior.holdWorkspaceDelete(false)');

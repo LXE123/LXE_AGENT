@@ -1,11 +1,12 @@
 import { Inbox } from "lucide-react";
 
+import { ICON } from "./icon-size";
 import { formatNumber } from "./format";
 
 export function EmptyState({ label }: { label: string }) {
   return (
     <div className="empty-state">
-      <span className="empty-state-icon"><Inbox size={18} /></span>
+      <span className="empty-state-icon"><Inbox size={ICON.lg} /></span>
       <span>{label}</span>
     </div>
   );

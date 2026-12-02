@@ -1,3 +1,4 @@
+import { Button } from "../../shared/ui/button";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TEAM_SKILLS_URL, type TeamSkillsBrowserState } from "@lxe/desktop-protocol/team-skills";
 import { useUiText } from "../../shared/i18n";
@@ -97,7 +98,7 @@ export function TeamSkillsPage({ visible }: { visible: boolean }) {
       onAction={action => mountSrc ? window.lxe!.desktop.teamSkillsBrowser(mountSrc, action) : undefined} />}
     <div className="team-skills-viewport" ref={viewport} aria-label={copy.name} data-show-page={confirmed && !error}>
       {control && loading ? <span className="team-skills-loading" role="status">{t.common.loading}…</span> : null}
-      {error ? <div role="alert"><p>{error}</p><button type="button" onClick={() => setAttempt(v => v + 1)}>{copy.retry}</button></div> : null}
+      {error ? <div role="alert"><p>{error}</p><Button variant="ghost" size="sm" onClick={() => setAttempt(v => v + 1)}>{copy.retry}</Button></div> : null}
       {!control || error ? <a href={TEAM_SKILLS_URL} target="_blank" rel="noopener noreferrer">{copy.openInBrowser}</a> : null}
     </div>
   </section>;

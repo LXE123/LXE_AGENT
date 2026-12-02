@@ -161,7 +161,7 @@ app.whenReady().then(async () => {
         await js(`behavior.vietnamUploadFailure(${JSON.stringify(findings)})`);
         await click(".vietnam-template-upload");
         assert.equal(await js("document.querySelector('[role=alert]').innerText"), findings);
-        assert.equal(await js("getComputedStyle(document.querySelector('[role=alert]')).whiteSpace"), "pre-wrap");
+        assert.equal(await js("getComputedStyle(document.querySelector('[role=alert] .ui-notice-body')).whiteSpace"), "pre-wrap");
         assert.equal(await js("document.querySelector('.vietnam-file-status').textContent"), status);
         assert.equal(await js("document.body.innerText.includes('template saved')"), false);
         if (process.env.LXE_VIETNAM_SCREENSHOT) require('node:fs').writeFileSync(process.env.LXE_VIETNAM_SCREENSHOT.replace(/\.png$/, '-errors.png'), (await win.webContents.capturePage()).toPNG());
@@ -230,7 +230,7 @@ app.whenReady().then(async () => {
         await click(".lxe-update-manual-button");
         assert.deepEqual((await state()).calls.map(c=>c.operation), ["update.check"]);
         assert.equal(await js("document.querySelector('.lxe-update-manual-button').innerText"), "Download update");
-        assert.equal(await js("document.querySelectorAll('[role=dialog]').length"), 0);
+        assert.equal(await js("document.querySelectorAll('dialog:modal').length"), 0);
       });
       await step("download binds the shown release and suppresses duplicate clicks", async () => {
         await click(".lxe-update-manual-button");
@@ -245,7 +245,7 @@ app.whenReady().then(async () => {
       });
       await step("later preserves the download and installation is explicit", async () => {
         await click(".lxe-update-actions button:first-child");
-        assert.equal(await js("document.querySelectorAll('[role=dialog]').length"),0);
+        assert.equal(await js("document.querySelectorAll('dialog:modal').length"),0);
         await click(".lxe-update-manual-button"); await click(".lxe-update-primary");
         const installs=(await state()).calls.filter(c=>c.operation==="update.install");
         assert.equal(installs.length,1); assert.equal(installs[0].input.build_id,"renderer-build");
@@ -277,12 +277,12 @@ app.whenReady().then(async () => {
       });
       await step("full access requires confirmation; cancel preserves mode", async () => {
         await choose("Full access");
-        await waitFor("Boolean(document.querySelector('#permission-full-title'))", "confirmation shown");
+        await waitFor("Boolean(document.querySelector('dialog:modal.permission-confirm-dialog h2'))", "confirmation shown");
         await click(".session-delete-dialog footer button:first-child");
         assert.match(await mode(), /Read Only/);
         await choose("Full access");
         await click(".session-delete-dialog footer button:last-child");
-        await waitFor("!document.querySelector('#permission-full-title') && document.querySelector('.permission-picker > button').innerText.includes('Full access')", "full saved");
+        await waitFor("!document.querySelector('dialog:modal.permission-confirm-dialog h2') && document.querySelector('.permission-picker > button').innerText.includes('Full access')", "full saved");
       });
       await step("approval takeover hides the toolbar and restores drafts after separate decisions", async () => {
         await type("Keep this draft");
@@ -362,7 +362,7 @@ app.whenReady().then(async () => {
       await step("failed and delayed decisions preserve the card without duplicate submissions or toolbar flashes", async () => {
         await show(request("delayed", "write", { path: "/work/report.txt", content: "Exact contents\nnext line" }));
         await js("behavior.approvalFailure(true)"); await click(".permission-approval footer button:last-child");
-        await waitFor("document.querySelector('.permission-error')?.innerText.includes('ENOSPC: fixture approval audit failed')", "actual approval error");
+        await waitFor("document.querySelector('.permission-approval-error > .ui-notice[data-tone=danger]')?.innerText.includes('ENOSPC: fixture approval audit failed')", "actual approval error");
         assert.equal(await js("document.querySelectorAll('.conversation-compose-actions').length"), 0);
         await js("behavior.approvalFailure(false); behavior.holdApproval(true)");
         await click(".permission-approval footer button:last-child");
@@ -441,7 +441,7 @@ app.whenReady().then(async () => {
         return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
       };
       const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
-      const canvas = theme => theme === "dark" ? "rgb(24, 24, 24)" : "rgb(247, 247, 247)";
+      const canvas = theme => theme === "dark" ? "rgb(26, 26, 25)" : "rgb(247, 247, 246)";
       const ready = theme => waitFor(`document.querySelectorAll('.mermaid-block svg').length === 2
         && getComputedStyle(document.querySelector('#mermaid-fixture-0 .node rect')).fill === ${JSON.stringify(canvas(theme))}`, `${theme} diagrams`);
       await step("light and dark diagrams have neutral nodes and readable labels, arrows and sequence notes", async () => {
@@ -503,9 +503,19 @@ app.whenReady().then(async () => {
         assert.ok(sizes[1].scroll > 0 && sizes[1].leftGap >= 0);
       });
     } else if (suite === "dialog") {
+      const pointer = async (down, up = down) => {
+        win.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...down });
+        win.webContents.sendInputEvent({ type: "mouseMove", ...up });
+        win.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...up });
+        await settle();
+      };
+      const outside = { x: 4, y: 4 };
       await step("focus enters the first visible control and wraps in both directions", async () => {
         await js("behavior.mountDialog()"); await click("#opener");
         assert.equal((await state()).active, "first", "initial focus skips hidden and disabled controls");
+        assert.equal(await js("document.querySelector('dialog:modal').parentElement === document.body"), true);
+        await focus("#outside");
+        assert.equal((await state()).active, "first", "the background is inert");
         await key("Tab", ["shift"]);
         assert.equal((await state()).active, "last");
         await key("Tab");
@@ -527,12 +537,48 @@ app.whenReady().then(async () => {
         assert.equal((await state()).active, "opener", "unmounted dialog no longer traps keys");
       });
       await step("an empty dialog keeps focus until Escape", async () => {
-        await js("behavior.mountDialog(true)"); await click("#opener");
+        await js("behavior.mountDialog('empty')"); await click("#opener");
+        assert.equal(await js("document.activeElement.matches('dialog:modal')"), true);
         for (const modifiers of [[], ["shift"]]) {
           await key("Tab", modifiers);
-          assert.equal(await js("document.activeElement.getAttribute('role')"), "dialog");
+          assert.equal(await js("document.activeElement.matches('dialog:modal')"), true);
         }
         await key("Escape"); assert.equal((await state()).active, "opener");
+      });
+      await step("footer receives focus and default backdrop keeps the dialog open", async () => {
+        await js("behavior.mountDialog('footer')"); await click("#opener");
+        assert.equal((await state()).active, "footer");
+        await pointer(outside);
+        assert.deepEqual((await state()).dialogs, ["Outer"]);
+        await js("document.querySelector('dialog:modal').close()");
+        await waitFor("!document.querySelector('dialog')", "native close unmounts the dialog");
+        assert.equal((await state()).active, "opener");
+      });
+      await step("backdrop dismissal requires both ends of the gesture outside", async () => {
+        await js("behavior.mountDialog('dismissible')"); await click("#opener");
+        const inside = await js("(() => { const r=document.querySelector('dialog:modal').getBoundingClientRect(); return { x:Math.round(r.left+4), y:Math.round(r.top+4) }; })()");
+        await pointer(inside, outside);
+        assert.deepEqual((await state()).dialogs, ["Outer"]);
+        await pointer(outside);
+        assert.deepEqual((await state()).dialogs, []);
+        assert.equal((await state()).active, "opener");
+      });
+      await step("busy dialogs ignore Escape and backdrop and recover from a native close", async () => {
+        await js("behavior.mountDialog('busy')"); await click("#opener");
+        assert.equal(await js("document.querySelector('dialog:modal header button').disabled"), true);
+        await key("Escape"); await pointer(outside);
+        assert.deepEqual((await state()).dialogs, ["Outer"]);
+        await js("document.querySelector('dialog:modal').close()");
+        await waitFor("document.querySelector('dialog:modal')?.getAttribute('aria-busy') === 'true'", "busy dialog reopened");
+      });
+      await step("confirm focuses Cancel and locks both actions during confirmation", async () => {
+        await js("behavior.mountDialog('confirm')"); await click("#opener");
+        assert.equal(await js("document.activeElement.textContent"), "Cancel");
+        await click("dialog:modal footer button:last-child");
+        assert.equal(await js("document.querySelectorAll('dialog:modal[aria-busy=true] footer button:disabled').length"), 2);
+        assert.equal(await js("!!document.querySelector('dialog:modal footer button[aria-busy=true] .ui-button-spinner')"), true);
+        await key("Escape");
+        assert.deepEqual((await state()).dialogs, ["Delete item"]);
       });
     } else if (suite === "composer") {
       await step("toolbar controls fit a narrow chat column and identify the open picker in both themes", async () => {
@@ -550,7 +596,7 @@ app.whenReady().then(async () => {
             });
           })()`);
           assert.ok(bounds.length >= 5);
-          assert.ok(bounds.every(button => button.inside && button.height === 30));
+          assert.ok(bounds.every(button => button.inside && button.height === 32));
           const modelName = await js(`(async () => {
             await document.fonts.ready;
             const label = document.querySelector('.conversation-model-name');
@@ -561,7 +607,7 @@ app.whenReady().then(async () => {
             return { top: text.top - box.top, bottom: box.bottom - text.bottom, color: getComputedStyle(label).color };
           })()`);
           assert.ok(modelName.top >= -0.5 && modelName.bottom >= -0.5, `Model name clipped: ${JSON.stringify(modelName)}`);
-          assert.equal(modelName.color, theme === "dark" ? "rgb(255, 255, 255)" : "rgb(11, 11, 11)");
+          assert.equal(modelName.color, theme === "dark" ? "rgb(245, 244, 237)" : "rgb(11, 11, 11)");
           const gaps = await js(`(() => {
             const bounds = selector => document.querySelector(selector).getBoundingClientRect();
             const track = document.querySelector('.conversation-context-ring-track');
@@ -679,7 +725,7 @@ app.whenReady().then(async () => {
         await mount(); await type("@"); await options();
         assert.equal(await js("document.querySelectorAll('.composer-candidate').length"), 3);
         assert.equal(await js("document.querySelectorAll('.composer-candidate-description').length"), 0);
-        assert.equal(await js("document.querySelector('.composer-candidate').getBoundingClientRect().height"), 34);
+        assert.equal(await js("document.querySelector('.composer-candidate').getBoundingClientRect().height"), 32);
         assert.equal(await js("document.querySelector('.composer-candidate kbd').getBoundingClientRect().width > 0"), true);
         assert.equal(await js("Math.abs(document.querySelector('.composer-candidates').getBoundingClientRect().width - document.querySelector('.reference-composer').getBoundingClientRect().width) < 1"), true);
         await captureMenu("at-root-menu-fixture-light.png");
@@ -817,7 +863,7 @@ app.whenReady().then(async () => {
         await paste("'j'.repeat(480581)");
         assert.equal(await cardCount(), 2);
         await click(chips + " .turn-file-chip");
-        assert.equal(await js("document.querySelector('[role=dialog] pre').textContent"), '😀'.repeat(5001));
+        assert.equal(await js("document.querySelector('dialog:modal pre').textContent"), '😀'.repeat(5001));
         await key("Escape");
         await click(chips + " .input-attachment-remove");
         assert.equal(await cardCount(), 1);
@@ -893,6 +939,10 @@ app.whenReady().then(async () => {
       await step("real settings dialog restores focus to its sidebar trigger", async () => {
         await click(".sidebar-settings-button");
         assert.equal(await js("document.querySelector('.desktop-settings-modal').contains(document.activeElement)"), true);
+        win.webContents.sendInputEvent({ type: "mouseDown", x: 3, y: 45, button: "left", clickCount: 1 });
+        win.webContents.sendInputEvent({ type: "mouseUp", x: 3, y: 45, button: "left", clickCount: 1 });
+        await settle();
+        assert.equal(await js("!!document.querySelector('dialog:modal.desktop-settings-modal')"), true);
         await key("Escape");
         assert.equal(await js("Boolean(document.querySelector('.desktop-settings-modal'))"), false);
         assert.equal(await js("document.activeElement.matches('.sidebar-settings-button')"), true);
@@ -969,6 +1019,14 @@ app.whenReady().then(async () => {
         assert.equal(await js("getComputedStyle(document.querySelector('.lxe-update-label')).display"), "none");
         await click(".lxe-update-button");
         assert.equal(await js("Boolean(document.querySelector('.lxe-update-dialog'))"), true);
+        await key("Escape");
+        await click(".sidebar-settings-button");
+        await waitFor("document.querySelector('.desktop-settings-modal .lxe-update-manual-button')?.textContent", "settings update control");
+        await click(".desktop-settings-modal .lxe-update-manual-button");
+        assert.equal(await js("document.querySelectorAll('dialog:modal').length"), 2);
+        await key("Escape");
+        assert.equal(await js("document.querySelectorAll('dialog:modal').length"), 1);
+        assert.equal(await js("document.activeElement.matches('.desktop-settings-modal .lxe-update-manual-button')"), true);
         await key("Escape");
         await js("window.lxe.desktop.getUpdateState=async()=>({phase:'unsupported'});undefined");
       });

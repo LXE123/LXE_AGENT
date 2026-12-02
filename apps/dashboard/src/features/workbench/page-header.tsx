@@ -1,3 +1,4 @@
+import { Button } from "../../shared/ui/button";
 import type { ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useUiText } from "../../shared/i18n";
@@ -12,9 +13,7 @@ export function WorkbenchPageHeader({ title, titleId, description, onBack, actio
 }) {
   const t = useUiText();
   return <header className="workbench-detail-header">
-    <button className="workbench-back" onClick={onBack} type="button">
-      <ArrowLeft size={14} aria-hidden />{t.workbenchIndex.back}
-    </button>
+    <Button variant="ghost" size="sm" icon={ArrowLeft} className="workbench-back workbench-action" onClick={onBack}>{t.workbenchIndex.back}</Button>
     <div className="workbench-detail-heading">
       <h1 id={titleId}>{title}</h1>
       {actions ? <div className="workbench-detail-actions">{actions}</div> : null}

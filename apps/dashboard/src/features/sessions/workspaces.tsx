@@ -1,5 +1,9 @@
+import { Select } from "../../shared/ui/field";
+import { Button, IconButton } from "../../shared/ui/button";
+import { Badge } from "../../shared/ui/badge";
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
 import { FolderOpen, FolderPlus, MoreHorizontal, Plus } from "lucide-react";
+import { ICON } from "../../shared/icon-size";
 import { flattenSessionPages, queryError, useSessionsInfiniteQuery, useSessionStatus } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
 import { SessionsIndex } from "./view";
@@ -46,13 +50,13 @@ function WorkspaceGroup({ workspace, label, props, onActions }: {
     <div className="workspace-group-header">
       <button type="button" className="workspace-group-toggle" aria-expanded={expanded} title={workspace?.directory} onClick={() => props.onExpandedChange(key, !expanded)}>
         <span>{label}</span>
-        {workspace?.directory === props.defaultDirectory ? <small className="workspace-default-badge">{t.workspaces.defaultBadge}</small> : null}
+        {workspace?.directory === props.defaultDirectory ? <Badge className="workspace-default-badge">{t.workspaces.defaultBadge}</Badge> : null}
       </button>
       {workspace ? <>
-        <button type="button" className="workspace-icon-button workspace-actions-trigger" disabled={!props.enabled}
-          title={t.workspaces.actions} aria-label={`${t.workspaces.actions}: ${label}`} aria-haspopup="menu"
-          onClick={event => onActions(workspace, event.currentTarget)}><MoreHorizontal size={16} /></button>
-        <button type="button" className="workspace-icon-button" title={t.workspaces.newIn(label)} aria-label={t.workspaces.newIn(label)} onClick={() => props.onNew(workspace.workspace_id)}><Plus size={16} /></button>
+        <IconButton icon={MoreHorizontal} className="workspace-icon-button workspace-actions-trigger" disabled={!props.enabled}
+          title={t.workspaces.actions} label={`${t.workspaces.actions}: ${label}`} aria-haspopup="menu"
+          onClick={event => onActions(workspace, event.currentTarget)} />
+        <IconButton icon={Plus} className="workspace-icon-button" label={t.workspaces.newIn(label)} onClick={() => props.onNew(workspace.workspace_id)} />
       </> : null}
     </div>
     {expanded ? <div className="workspace-group-sessions">
@@ -62,7 +66,7 @@ function WorkspaceGroup({ workspace, label, props, onActions }: {
         error={queryError(query.error)} loadMoreError={query.isFetchNextPageError ? queryError(query.error) : ""}
         hasMore={Boolean(query.hasNextPage)} onLoadMore={() => void query.fetchNextPage()}
         onNew={() => props.onNew(id ?? undefined)} />
-      {query.isError && !sessions.items.length ? <button className="workspace-load-more" type="button" onClick={() => void query.refetch()}>{t.workspaces.retry}</button> : null}
+      {query.isError && !sessions.items.length ? <Button variant="ghost" className="workspace-load-more" onClick={() => void query.refetch()}>{t.workspaces.retry}</Button> : null}
     </div> : null}
   </section>;
 }
@@ -89,12 +93,12 @@ export function WorkspacesIndex(props: WorkspaceIndexProps) {
     return () => props.onTransientInteractionChange?.(false);
   }, [Boolean(menu || renaming || deleting), props.onTransientInteractionChange]);
   return <div className="workspace-index">
-    <button ref={newButton} className="session-new-button" type="button" onClick={() => props.onNew()} aria-label={t.sessions.newConversationAria}><Plus size={16} />{t.sessions.newConversation}</button>
+    <button ref={newButton} className="session-new-button" type="button" onClick={() => props.onNew()} aria-label={t.sessions.newConversationAria}><Plus size={ICON.md} />{t.sessions.newConversation}</button>
     <div className="workspace-index-heading"><span>{t.workspaces.title}</span>
-      <button type="button" className="workspace-icon-button" disabled={!props.enabled} title={t.workspaces.choose} aria-label={t.workspaces.choose} onClick={props.onChoose}><FolderPlus size={18} /></button>
+      <IconButton icon={FolderPlus} className="workspace-icon-button" disabled={!props.enabled} label={t.workspaces.choose} onClick={props.onChoose} />
     </div>
     {props.searchOpen ? <SessionsIndex {...props} embedded onNew={() => props.onNew()} /> : <div className="workspace-index-scroll sidebar-scroll-area" onScroll={() => setMenu(null)}>
-      {props.workspaceError ? <div className="workspace-error" role="alert">{props.workspaceError}<button type="button" onClick={props.onRetryWorkspaces}>{t.workspaces.retry}</button></div> : null}
+      {props.workspaceError ? <div className="workspace-error" role="alert">{props.workspaceError}<Button size="sm" onClick={props.onRetryWorkspaces}>{t.workspaces.retry}</Button></div> : null}
       {props.workspacesLoading ? <div className="workspace-loading" role="status">{t.sessions.loading}</div> : null}
       {groups.map(group => <WorkspaceGroup key={group.workspace_id} workspace={group}
         label={workspaceLabel(group.directory, groups, props.defaultDirectory, t.workspaces.defaultName)} props={props}
@@ -134,13 +138,13 @@ export function WorkspaceControl({ directory, workspaceId, workspaces, defaultDi
   }
   return <div className="conversation-workspace">
     <div className="conversation-workspace-row">
-      <FolderOpen size={15} aria-hidden="true" />
-      <select aria-label={t.workspaces.choose} title={directory} value={current?.workspace_id ?? ""} disabled={disabled} onChange={event => onChange(event.target.value)}>
+      <FolderOpen size={ICON.sm} aria-hidden="true" />
+      <Select size="sm" className="conversation-workspace-select" aria-label={t.workspaces.choose} title={directory} value={current?.workspace_id ?? ""} disabled={disabled} onChange={event => onChange(event.target.value)}>
         {!current ? <option value="">{directory ? `${directoryName(directory)} · ${t.workspaces.ungrouped}` : t.workspaces.choose}</option> : null}
         {groups.map(item => <option key={item.workspace_id} value={item.workspace_id}>{workspaceLabel(item.directory, groups, defaultDirectory, t.workspaces.defaultName)}{item.directory === defaultDirectory ? ` (${t.workspaces.defaultBadge})` : ""}</option>)}
-      </select>
+      </Select>
       <span className="conversation-workspace-path" title={directory}>{directory}</span>
-      <button type="button" disabled={disabled} title={t.workspaces.choose} aria-label={t.workspaces.choose} onClick={() => void invoke(onChoose)}><FolderPlus size={16} /></button>
+      <IconButton size="sm" icon={FolderPlus} disabled={disabled} label={t.workspaces.choose} onClick={() => void invoke(onChoose)} />
       {directory ? <WorkspaceOpenButton directory={directory} /> : null}
     </div>
     {error ? <div className="workspace-error" role="alert">{error}</div> : null}

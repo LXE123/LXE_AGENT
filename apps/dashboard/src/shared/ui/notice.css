@@ -1,0 +1,71 @@
+.ui-notice {
+  --notice-line: calc(var(--font-size-ui) * var(--line-height-read));
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-ui);
+  line-height: var(--line-height-read);
+}
+
+/* The icon and close button centre on the first line of text. */
+.ui-notice-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: var(--notice-line);
+}
+
+.ui-notice-main {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+  min-width: 0;
+}
+
+/* The icon travels with the text, so it stays on the first line when actions make the row taller. */
+.ui-notice-content {
+  display: flex;
+  flex: 1 1 16rem;
+  align-items: flex-start;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.ui-notice-text {
+  display: grid;
+  flex: 1;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.ui-notice-title { font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
+
+/* Error text is shown in full: keep its line breaks and break long paths and codes. */
+.ui-notice-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ui-notice-body > :is(p, ul, ol) { margin: 0; white-space: normal; }
+.ui-notice-body > :is(ul, ol) { padding-left: var(--space-20); }
+.ui-notice-title + .ui-notice-body { color: var(--text-soft); }
+
+.ui-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.ui-notice-dismiss { margin-block: calc((var(--notice-line) - var(--control-xs)) / 2); }
+
+.ui-notice[data-tone="neutral"] { border-color: var(--border); background: var(--fill); color: var(--text-soft); }
+.ui-notice[data-tone="success"] { border-color: var(--success-border); background: var(--success-soft); color: var(--success); }
+.ui-notice[data-tone="warning"] { border-color: var(--warning-border); background: var(--warning-soft); color: var(--warning); }
+.ui-notice[data-tone="danger"] { border-color: var(--danger-border); background: var(--danger-soft); color: var(--danger); }
+.ui-notice[data-tone="neutral"] .ui-notice-title { color: var(--text); }
