@@ -95,7 +95,18 @@ export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasN
   const answerId = (row: ConversationRow) => row.presentation === "final" || row.kind === "artifacts" || row.kind === "answer_meta"
     ? answerByTurn.get(row.turnId) ?? answerByGroup.get(row.groupId) : undefined;
   const getItemKey = useCallback((index: number) => rows[index]!.id, [rows]);
+  // Direct DOM updates only re-render React when the visible range changes, and they only
+  // position rows the virtualizer still lists. Opening a process at the top first renders
+  // its rows at the estimated size, which mounts extra overscan rows; once they are measured
+  // the visible range can be the same as before, so no re-render drops them and they stay
+  // unpositioned on top of the list. Compare against the rows React actually rendered.
+  const [, refreshRows] = React.useReducer((version: number) => version + 1, 0);
+  const renderedRows = useRef("");
   const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => root.current,
+    onChange: instance => {
+      const items = instance.getVirtualItems();
+      if (`${items[0]?.index}-${items.at(-1)?.index}` !== renderedRows.current) refreshRows();
+    },
     // Measurements can arrive during React's commit, so don't flush React there.
     // Let the virtualizer update positions and feed height in the same callback
     // as scroll compensation; an async React render leaves a one-frame jump.
@@ -267,6 +278,7 @@ export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasN
     return () => cancelAnimationFrame(frame);
   }, [historyTarget?.version, virtual]);
   const items = virtual.getVirtualItems();
+  renderedRows.current = `${items[0]?.index}-${items.at(-1)?.index}`;
   const scrollOffset = virtual.scrollOffset ?? 0;
   const viewportHeight = root.current?.clientHeight ?? 0;
   const visibleIds = items.filter((item) => item.end >= scrollOffset

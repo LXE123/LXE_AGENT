@@ -118,6 +118,30 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
         }
       }
     });
+    await step('opening a long process at the top positions every mounted row', async () => {
+      await win.loadURL(new URL('../features/sessions/process-fixture.html?longProcess', url).href);
+      await textClick('Complete');
+      await waitFor("Boolean(document.querySelector('.conversation-process-toggle'))", 'process toggle');
+      // Read from the top. The scroll records the visible rows (user, label, answer); the
+      // first process row is taller than the window, so opening keeps that same range.
+      await js(`{ const t = document.querySelector('.conversation-transcript');
+        t.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -600 })); t.scrollTop = 150; }`);
+      await settle();
+      await js("document.querySelector('.conversation-transcript').scrollTop = 0");
+      await settle();
+      await click('.conversation-process-toggle');
+      await waitFor("document.querySelector('.conversation-process-toggle').getAttribute('aria-expanded') === 'true'", 'process open');
+      await new Promise(resolve => setTimeout(resolve, 300));
+      await settle();
+      const rows = await js(`[...document.querySelectorAll('.conversation-feed > [data-conversation-row]')]
+        .map(el => ({ index: Number(el.dataset.index), top: el.style.top, height: el.offsetHeight })).sort((a, b) => a.index - b.index)`);
+      assert.ok(rows.length > 3, 'process rows mounted');
+      assert.deepEqual(rows.filter(row => !row.top).map(row => row.index), [], `rows without a position: ${JSON.stringify(rows)}`);
+      for (let i = 1; i < rows.length; i++) {
+        assert.ok(Math.abs(parseFloat(rows[i].top) - parseFloat(rows[i - 1].top) - rows[i - 1].height) <= 1,
+          `row ${rows[i].index} follows row ${rows[i - 1].index}: ${JSON.stringify(rows)}`);
+      }
+    });
     await step('resize compensation and row positions agree before the same paint',async()=>{
       for(const theme of ['light','dark']){
         await win.loadURL(new URL('../features/sessions/window-fixture.html',url).href);
