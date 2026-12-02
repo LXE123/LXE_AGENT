@@ -118,15 +118,15 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await open(1, "zh", "tasks");
     await js("localStorage.removeItem('lxe.workbench.fba-capacity.runs.v1'); localStorage.removeItem('lxe.workbench.fba-capacity.selection.v1'); localStorage.removeItem('lxe.workbench.fba-capacity.full-access.v1'); behavior.fba.phase('running')");
     await open(1, "zh", "tasks");
-    await waitFor("document.querySelectorAll('.fba-capacity-chip').length===15", "choices ready");
+    await waitFor("document.querySelectorAll('.fba-capacity-chips input[type=checkbox]').length===15", "choices ready");
     await waitFor("!document.querySelector('.fba-capacity-start button').disabled", "skill checked");
-    assert.equal(await js("document.querySelectorAll('.fba-capacity-chip input:checked').length"), 8, "all eight sites start selected");
+    assert.equal(await js("document.querySelectorAll('.fba-capacity-chips input:checked').length"), 8, "all eight sites start selected");
     await themes("fba-start");
     await click(".fba-capacity-start button");
     assert.ok(await js("document.querySelector('.fba-capacity > [role=alert]').textContent.includes('至少选择一个店铺')"));
-    await click(".fba-capacity-form fieldset:nth-of-type(1) .fba-capacity-chip:nth-child(2) input");
-    await click(".fba-capacity-form fieldset:nth-of-type(1) .fba-capacity-chip:nth-child(1) input");
-    await click(".fba-capacity-form fieldset:nth-of-type(2) .fba-capacity-chip:last-child input");
+    await click(".fba-capacity-form fieldset:nth-of-type(1) .ui-chip:nth-child(2) input");
+    await click(".fba-capacity-form fieldset:nth-of-type(1) .ui-chip:nth-child(1) input");
+    await click(".fba-capacity-form fieldset:nth-of-type(2) .ui-chip:last-child input");
     await click(".fba-capacity-start button");
     await waitFor("document.querySelector('.fba-capacity-state')?.dataset.state==='running'", "run running");
     const send = (await state()).calls.find(call => call.operation === "sessions.send");
@@ -143,10 +143,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     } finally { win.webContents.debugger.detach(); }
     assert.equal(await js("(() => { const form = document.querySelector('.fba-capacity-form').getBoundingClientRect(); const run = document.querySelector('.fba-capacity-run').getBoundingClientRect(); return run.left > form.right && Math.abs(run.top - form.top) < 4; })()"), true, "start on the left, results on the right");
     assert.equal(await js("(() => { const side = document.querySelector('.fba-capacity-side'), layout = document.querySelector('.fba-capacity-layout').getBoundingClientRect(), box = side.getBoundingClientRect(), run = document.querySelector('.fba-capacity-run').getBoundingClientRect(); return getComputedStyle(side).backgroundSize === '1px calc(100% - 20px)' && Math.abs(box.bottom - layout.bottom) < 1 && Math.abs(box.right - (document.querySelector('.fba-capacity-form').getBoundingClientRect().right + run.left) / 2) < 2; })()"), true, "a rule starting below the header sits midway between the columns");
-    assert.deepEqual(await js("(() => { const style = getComputedStyle(document.querySelector('.fba-capacity-chip:nth-child(3) span')); return [style.borderTopColor, style.backgroundColor]; })()"), ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"], "unchosen options have no border or fill");
-    const chip = await js("(() => { const box = document.querySelector('.fba-capacity-chip:nth-child(3) span').getBoundingClientRect(); return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) }; })()");
+    const unselectedBorder = await js("getComputedStyle(document.querySelector('.ui-chip:nth-child(3) .ui-chip-body')).borderColor");
+    const chip = await js("(() => { const box = document.querySelector('.ui-chip:nth-child(3) span').getBoundingClientRect(); return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) }; })()");
     win.webContents.sendInputEvent({ type: "mouseMove", ...chip });
-    await waitFor("getComputedStyle(document.querySelector('.fba-capacity-chip:nth-child(3) span')).backgroundColor !== 'rgba(0, 0, 0, 0)'", "hover fills an unchosen option");
+    await waitFor(`getComputedStyle(document.querySelector('.ui-chip:nth-child(3) .ui-chip-body')).borderColor !== ${JSON.stringify(unselectedBorder)}`, "hover highlights an unchosen chip border");
     await capture("fba-chip-hover-dark");
     win.webContents.sendInputEvent({ type: "mouseMove", x: 2, y: 2 });
     assert.match(await js("document.querySelector('.fba-capacity-elapsed').textContent"), /^已运行 \d+ 秒$/, "elapsed time shows while running");
@@ -240,7 +240,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await js("behavior.fba.phase('completed')");
     await waitFor("document.querySelector('.fba-capacity-state')?.dataset.state==='completed'", "history restored");
     await waitFor("[...document.querySelectorAll('.fba-capacity-dot')].every(dot => dot.dataset.state==='completed')", "older rows refresh until they settle");
-    assert.equal(await js("document.querySelectorAll('.fba-capacity-chip input:checked').length"), 9, "last selection is remembered");
+    assert.equal(await js("document.querySelectorAll('.fba-capacity-chips input:checked').length"), 9, "last selection is remembered");
     assert.equal(await js("document.querySelector('.fba-capacity-switch input').checked"), true, "Full access choice is remembered");
     await capture("fba-narrow-en", true);
     await win.setContentSize(1200, 900);

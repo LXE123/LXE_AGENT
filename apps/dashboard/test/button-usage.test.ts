@@ -18,7 +18,7 @@ const css = files("**/*.css").map(file => {
 
 const allowed = {
   "desktop/erp-settings-tabs.tsx": 1, // workspace navigation tab.
-  "desktop/shell.tsx": 4, // settings navigation item, two-line shortcut card, segmented appearance setting.
+  "desktop/shell.tsx": 2, // settings navigation item and two-line shortcut card.
   "desktop/sidebar-status.tsx": 1, // sidebar settings and brand mark.
   "desktop/update-control.tsx": 2, // custom download progress ring.
   "desktop/windows-titlebar.tsx": 1, // Windows title-bar menu.
@@ -42,20 +42,18 @@ const allowed = {
   "features/sessions/sent-attachments.tsx": 2, // attachment preview tile or file card.
   "features/sessions/view.tsx": 20, // Transcript disclosures, file cards, composer controls, menu items and session navigation.
   "features/sessions/virtual-window.tsx": 1, // floating jump-to-latest pill; it must stay opaque over transcript text.
-  "features/sessions/welcome.tsx": 1, // segmented time range.
   "features/sessions/workspace-actions.tsx": 2, // menu item.
   "features/sessions/workspaces.tsx": 2, // workspace group disclosure, sidebar new conversation control.
   "features/skills/add-menu.tsx": 1, // menu item.
   "features/skills/view.tsx": 3, // catalog section disclosure, catalog item card.
-  "features/stats/view.tsx": 5, // interactive chart bar, segmented time range, segmented chart mode.
+  "features/stats/view.tsx": 1, // interactive chart bar.
   "features/tools/view.tsx": 2, // catalog section disclosure, catalog item card.
   "features/workbench/fba-capacity-view.tsx": 1, // two-line run history row.
-  "features/workbench/index-view.tsx": 3, // workspace navigation tab, segmented layout switch, workbench tool card.
+  "features/workbench/index-view.tsx": 2, // workspace navigation tab and workbench tool card.
   "features/workbench/view.tsx": 2, // two-line file source card.
   "features/workspace-apps/WorkspaceOpenButton.tsx": 3, // split open-with control, menu item.
   "shared/navigation-rail.tsx": 1, // navigation rail item.
   "shared/ui/browser-toolbar.tsx": 2, // reload icon rotates with navigation state, custom home-page icon element.
-  "shared/ui/language-switch.tsx": 1, // segmented language setting.
   "shared/ui/markdown.tsx": 1, // inline link with arbitrary Markdown children.
   "shared/ui/skill-detail-dialog.tsx": 1, // menu item.
   "shared/workspace-view.tsx": 1, // workspace navigation tab.

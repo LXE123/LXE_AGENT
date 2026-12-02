@@ -275,9 +275,11 @@ app.whenReady().then(async () => {
       await wait("document.querySelector('input[name=weekdays]:checked')");
       await click("dialog:modal .ui-dialog-footer-start button"); await wait("document.querySelector('dialog').getAttribute('aria-busy') === 'true'");
       for (const selector of [name, prompt, "select[name=workspace]", "button[name=schedule]", "button[name=time]", "input[name=weekdays]:checked", "select[name=conversation]", save]) {
-        const d = await measure(selector); assert.equal(d.disabled, true, selector); assert.equal(d.opacity, "1", selector);
+        assert.equal((await measure(selector)).disabled, true, selector);
+        const visible = selector === "input[name=weekdays]:checked" ? selector + " + .ui-chip-body" : selector;
+        const d = await measure(visible); assert.equal(d.opacity, "1", selector);
         assert.equal(d.color, d.expected.disabledInk, selector); assert.equal(d.background, d.expected.disabledFill, selector);
-        await hover(selector); assert.equal((await measure(selector)).background, d.background);
+        await hover(selector); assert.equal((await measure(visible)).background, d.background);
       }
       await key("Escape"); assert.equal(await js("document.querySelector('dialog').open"), true);
       await wait("document.querySelector('dialog').getAttribute('aria-busy') === 'false'");

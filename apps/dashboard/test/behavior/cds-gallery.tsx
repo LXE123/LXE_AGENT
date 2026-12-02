@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { I18nContext, UI_TEXT } from "../../src/shared/i18n";
 import { SessionsIndex, UnifiedConversationRow } from "../../src/features/sessions/view";
 import { Field, Input, Select, Textarea } from "../../src/shared/ui/field";
+import { Checkbox, CheckboxChip, SegmentedControl, Switch } from "../../src/shared/ui/choice";
+import { LayoutGrid, List } from "lucide-react";
 import type { ToolOperation } from "../../src/features/sessions/conversation";
 import type { SessionPayload } from "../../src/api/payloads";
 import adaptation from "../../../../docs/design/cds/current-adaptation.json";
@@ -41,6 +43,44 @@ function Fields() {
         <Field id="field-small" label="紧凑尺寸 sm">
           <Select size="sm" defaultValue="a"><option value="a">默认工作区</option></Select></Field>
       </div>
+      <Choices />
+    </div>
+  </div>;
+}
+
+const days = ["一", "二", "三", "四", "五", "六", "日"];
+function Choices() {
+  const [picked, setPicked] = useState(["一", "三"]);
+  const [on, setOn] = useState(false);
+  const [range, setRange] = useState<"7" | "30" | "90">("30");
+  const [view, setView] = useState<"grid" | "list">("grid");
+  return <div className="gallery-choices">
+    <p className="sample-intro">勾选与单选。点击或用空格切换；分段控件用方向键换选项。</p>
+    <div className="gallery-choice-row" id="choice-checkbox">
+      <Checkbox defaultChecked>默认勾选</Checkbox>
+      <Checkbox>未勾选</Checkbox>
+      <Checkbox disabled defaultChecked>禁用已勾选</Checkbox>
+      <Checkbox disabled>禁用</Checkbox>
+      <Checkbox invalid>错误状态</Checkbox>
+    </div>
+    <div className="gallery-choice-row" id="choice-chips" role="group" aria-label="执行日">
+      {days.map(day => <CheckboxChip key={day} checked={picked.includes(day)}
+        onChange={event => setPicked(value => event.target.checked ? [...value, day] : value.filter(item => item !== day))}>周{day}</CheckboxChip>)}
+      <CheckboxChip defaultChecked detail="美国">US</CheckboxChip>
+      <CheckboxChip disabled defaultChecked detail="日本">JP</CheckboxChip>
+    </div>
+    <div className="gallery-choice-row" id="choice-switch">
+      <Switch checked={on} onChange={event => setOn(event.target.checked)}>完全访问</Switch>
+      <Switch disabled defaultChecked>禁用已打开</Switch>
+      <Switch disabled>禁用</Switch>
+    </div>
+    <div className="gallery-choice-row" id="choice-segmented">
+      <SegmentedControl label="时间范围" value={range} onChange={setRange}
+        options={[{ value: "7", label: "7 天" }, { value: "30", label: "30 天" }, { value: "90", label: "90 天", disabled: true }]} />
+      <SegmentedControl label="紧凑时间范围" size="sm" value={range} onChange={setRange}
+        options={[{ value: "7", label: "7 天" }, { value: "30", label: "30 天" }, { value: "90", label: "90 天" }]} />
+      <SegmentedControl label="布局" iconOnly value={view} onChange={setView}
+        options={[{ value: "grid", label: "网格", icon: LayoutGrid }, { value: "list", label: "列表", icon: List }]} />
     </div>
   </div>;
 }

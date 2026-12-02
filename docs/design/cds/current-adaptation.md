@@ -1,6 +1,6 @@
 # 当前 CDS 适配总表
 
-整理日期：2026-10-20。本表：共享表单字段、会话导航行、工具调用条；定时任务页面的独立状态矩阵与实测见 [定时任务适配](automations.md)。不是全站审计，也不是 Claude 全组件规范。
+整理日期：2026-10-20。本表：共享表单字段与选择控件、会话导航行、工具调用条；定时任务页面的独立状态矩阵与实测见 [定时任务适配](automations.md)。不是全站审计，也不是 Claude 全组件规范。
 
 本表由 `current-adaptation.json` 生成。JSON 维护状态与证据对应关系；当前样式以链接的生产源码为准，历史变化通过 Git 查阅。
 
@@ -26,13 +26,13 @@
 - **S5-field · 实现证据**：[原文件](sources/ion-settings/evidence-excerpts.json)，定位 `entries[id=field-states]`。字段的 hover 排除 focus、invalid、disabled；错误焦点使用 shadow-focus-danger。字符位置可复核，未验证 Claude 运行时最终像素。
 - **S5-nav · 实现证据**：[原文件](sources/ion-settings/evidence-excerpts.json)，定位 `entries[id=settings-row-states]`。Claude 设置导航的选中与悬停。不能直接等同会话导航的全部行为。
 
-## 输入框
+## 表单字段与选择控件
 
-展示页直接使用生产 Field、Input、Select 和 Textarea，包含设置行和上下排布的字段。
+展示页使用生产组件，覆盖表单字段、复选框、多选项块、开关和分段单选组。
 
-复用方式：**共享 Field 组件与生产样式**。在普通字段中输入，用 Tab 跳过禁用项并聚焦错误字段。移动鼠标可比较两种字段的边框和焦点环。
+复用方式：**共享表单字段、选择控件及其生产样式**。在普通字段中输入，用 Tab 跳过禁用项并聚焦错误字段。移动鼠标比较字段的边框和焦点环。勾选执行日，再用方向键切换时间范围。
 
-源码：[field.tsx](../../../apps/dashboard/src/shared/ui/field.tsx)、[field.css](../../../apps/dashboard/src/shared/ui/field.css)
+源码：[field.tsx](../../../apps/dashboard/src/shared/ui/field.tsx)、[field.css](../../../apps/dashboard/src/shared/ui/field.css)、[choice.tsx](../../../apps/dashboard/src/shared/ui/choice.tsx)、[choice.css](../../../apps/dashboard/src/shared/ui/choice.css)
 
 | 状态 | CDS 依据 | LXE 当前实现 | 分类 |
 | --- | --- | --- | --- |
@@ -41,6 +41,8 @@
 | 焦点／悬停＋焦点 | S1、S5-field | 透明边框配 --focus-shadow 蓝色焦点环，尺寸保持稳定。 | LXE 适配 |
 | 禁用 | S1 | 背景使用 --fill，文字使用 --text-disabled，控件保持不透明。 | 已适配 |
 | 错误／错误＋焦点 | S5-field | 错误字段显示 --danger 边框，悬停保留错误色，键盘聚焦时显示红色焦点环。 | 已适配 |
+| 勾选／禁用 | S1 | 复选框、选项块和开关勾选时使用 --accent。禁用时使用 --fill，透明度为 1。 | LXE 适配 |
+| 分段单选 | 无专用上游依据／本地接口 | 当前项使用 --control-thumb，方向键切换同组的原生单选项。 | LXE 适配 |
 
 核对位置与验收：
 
@@ -49,6 +51,8 @@
 - **field-focus**：`.ui-control:focus-visible`。用 Tab 聚焦，核对悬停和聚焦时的宽高。
 - **field-disabled**：`.ui-control:disabled`。检查背景区别于普通字段，透明度为 1，Tab 跳过，悬停时背景与边框保持稳定。
 - **field-invalid**：`.ui-control:is([aria-invalid="true"], :user-invalid):not(:disabled) / .ui-control:is([aria-invalid="true"], :user-invalid):focus-visible`。比较普通与错误字段的静止边框和焦点环，并核对悬停时错误样式保持稳定。
+- **choice-checked**：`.ui-check-input / .ui-chip-body / .ui-switch-input`。分别读取三个控件可见部分的选中背景、禁用背景和禁用透明度，与当前主题的颜色对照。
+- **choice-segment**：`.ui-segment-input:checked + .ui-segment-body`。用 Tab 进入当前项，按方向键后检查选中值、焦点和选中项背景。
 
 尚未查清：
 
@@ -117,7 +121,7 @@ UnifiedConversationRow 的 tool 分支，置于生产 conversation-feed 作用�
 - 展示页使用示例数据；不连接真实会话、配置、账号或命令执行。
 - 未进行完整对比度、读屏、触屏或所有平台审计。
 - hover 与 focus 用真实浏览器交互触发；按下态可自然操作，但本轮没有独立的 pressed 视觉规范或验收断言。
-- 输入框样本直接使用生产 Field 组件及其样式，覆盖字段交互状态。完整设置保存流程另行验证。
+- 表单样本使用共享字段和选择控件，验证输入、勾选、禁用和键盘切换。完整设置保存流程另行验证。
 - 导航行与工具调用条直接导入生产 React 组件。上下文表面与主题作用域保留；样本外框、说明、检查器属于展示页。
 - 展示页使用独立 iframe 隔离亮暗主题，避免把根节点主题选择器错误地套到局部容器。
 - 检查包含输入框的错误＋焦点、导航的选中＋悬停／焦点、五类工具条状态的悬停／焦点／展开；禁用导航与禁用工具条标为不适用，不篡改 DOM 伪造接口。

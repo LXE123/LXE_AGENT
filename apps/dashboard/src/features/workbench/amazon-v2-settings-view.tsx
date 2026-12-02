@@ -1,3 +1,4 @@
+import { Checkbox } from "../../shared/ui/choice";
 import { Field, Input } from "../../shared/ui/field";
 import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
@@ -65,11 +66,10 @@ export function AmazonV2SettingsWorkbench({ onBack }: { onBack: () => void }) {
     {!loading && !settings ? <Button size="lg" className="workbench-refresh workbench-action" onClick={() => void load()}>{copy.retry}</Button> : null}
     {settings ? <article className="workbench-settings-card">
       <form className="workbench-settings-actions" onSubmit={event => { event.preventDefault(); void save(); }}>
-        <label className="amazon-peak-toggle">
-          <input type="checkbox" checked={boostEnabled} disabled={busy} aria-label={copy.enable}
-            onChange={event => { setBoostEnabled(event.currentTarget.checked); setNotice(""); setError(""); }} />
+        <Checkbox checked={boostEnabled} disabled={busy}
+          onChange={event => { setBoostEnabled(event.currentTarget.checked); setNotice(""); setError(""); }}>
           {copy.enable}
-        </label>
+        </Checkbox>
         <Field label={copy.days} hint={copy.daysHint}>
           <Input className="amazon-peak-days" type="text" inputMode="numeric" value={boostDays} disabled={busy}
             aria-required={boostEnabled}

@@ -20,6 +20,14 @@ app.whenReady().then(async () => {
   win.webContents.on("console-message", event => { if (event.level === "error") errors.push(event.message); });
   win.webContents.on("render-process-gone", (_, details) => { console.error(details); app.exit(1); });
   const settle = () => delay(200);
+  const themeColor = token => js(`(() => {
+    const sample = document.createElement('span');
+    sample.style.backgroundColor = 'var(' + ${JSON.stringify(token)} + ')';
+    document.body.append(sample);
+    const color = getComputedStyle(sample).backgroundColor;
+    sample.remove();
+    return color;
+  })()`);
   async function wait(code) {
     for (let i = 0; i < 160; i++) { if (await js(code)) return; await delay(25); }
     throw new Error(`Timed out: ${code}\n${await js("document.body.innerText.slice(0, 2000)")}`);
@@ -113,11 +121,33 @@ app.whenReady().then(async () => {
       assert.equal(disabledHover.disabled, true);
       assert.equal(disabled.opacity, "1"); assert.equal(disabledHover.opacity, disabled.opacity);
       // Disabled takes the fill and grey text. In dark --field is the fill already, so the grey text carries it there.
-      const fill = await js("(() => { const p = document.createElement('span'); p.style.backgroundColor = 'var(--fill)'; document.body.append(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c; })()");
+      const fill = await themeColor("--fill");
       assert.equal(disabled.background, fill); assert.notEqual(disabled.color, normal.color); assert.equal(disabledHover.background, disabled.background);
       assert.equal(disabled.border, disabledHover.border);
       for (const state of [hovered, focus]) { assert.equal(state.width, normal.width); assert.equal(state.height, normal.height); }
       passed.push(`field/${theme}: hover + focus precedence`, `field/${theme}: editing + disabled tab skip`, `field/${theme}: invalid border survives hover and focus uses the error ring`);
+
+      const accent = await themeColor("--accent");
+      const thumb = await themeColor("--control-thumb");
+      await click("#choice-switch input:enabled");
+      win.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 }); await settle();
+      for (const [id, surface] of [["checkbox", ""], ["chips", " + .ui-chip-body"], ["switch", ""]]) {
+        const input = "#choice-" + id + " input";
+        const checked = await measure("choice", theme, id + "/checked", input + ":enabled:checked" + surface);
+        assert.equal(checked.background, accent, id + " checked fill");
+        const disabledChoice = await measure("choice", theme, id + "/disabled", input + ":disabled" + surface);
+        assert.equal(disabledChoice.background, fill, id + " disabled fill");
+        assert.equal(disabledChoice.opacity, "1", id + " disabled opacity");
+      }
+      const group = '#choice-segmented [aria-label="时间范围"]';
+      await tabTo(group + " input:checked");
+      assert.equal(await js("document.activeElement.value"), "30");
+      await key("Left");
+      assert.equal(await js(`document.querySelector('${group} input:checked').value`), "7");
+      assert.equal(await js("document.activeElement.value"), "7");
+      const segment = await measure("choice", theme, "selected", group + " input:checked + .ui-segment-body");
+      assert.equal(segment.background, thumb);
+      passed.push(`choice/${theme}: checked and disabled fills`, `choice/${theme}: arrow key selects and focuses the raised segment`);
 
       await load("navigation", theme);
       const first = ".session-index-item:nth-child(1) .session-index-open";

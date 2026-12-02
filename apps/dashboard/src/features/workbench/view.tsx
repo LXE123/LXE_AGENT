@@ -1,3 +1,4 @@
+import { Checkbox } from "../../shared/ui/choice";
 import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import { Badge, type BadgeTone } from "../../shared/ui/badge";
@@ -184,15 +185,10 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
           <Notice tone="success" title={selection.display_path}>{t.selectionReady}</Notice>
         ) : null}
         {selection?.kind === "folder" ? (
-          <label className="workbench-checkbox">
-            <input
-              checked={recursive}
-              disabled={busy}
-              onChange={(event) => setRecursive(event.target.checked)}
-              type="checkbox"
-            />
-            <span>{t.includeSubfolders}</span>
-          </label>
+          <Checkbox className="workbench-checkbox" checked={recursive} disabled={busy}
+            onChange={event => setRecursive(event.target.checked)}>
+            {t.includeSubfolders}
+          </Checkbox>
         ) : null}
         <Button
           variant={hasScanResults ? "secondary" : "primary"}

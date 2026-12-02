@@ -37,9 +37,6 @@
   border-color: var(--border); opacity: 1; cursor: not-allowed;
 }
 
-:is(.automations-page, .automation-editor) input:is([type="radio"], [type="checkbox"]) { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
-:is(.automations-page, .automation-editor) input:is([type="radio"], [type="checkbox"]):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-
 .automations-body { display: grid; grid-template-columns: 260px minmax(0, 1fr); flex: 1; }
 .automations-list { min-width: 0; padding: var(--space-20) var(--space-20) var(--space-20) 0; border-right: 1px solid var(--border); }
 .automation-status-filter { margin: var(--space-10) 0 var(--space-20); }
@@ -89,15 +86,6 @@
 .automation-editor .automation-weekdays { border: 0; padding: var(--space-10) 0; margin: var(--space-10) 0 0; }
 .automation-weekdays > legend { padding: 0; }
 .automation-weekdays > div { display: flex; flex-wrap: wrap; gap: var(--space-8); }
-.automation-weekdays label { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-8); min-height: var(--control-md); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: var(--font-size-ui); cursor: pointer; }
-.automation-weekdays label:has(input:checked) { background: var(--fill-selected); }
-.automation-weekdays label:hover:not(:has(input:disabled)):not(:has(input:checked)) { background: var(--fill); }
-.automation-weekdays label:has(input:disabled) { color: var(--text-disabled); background: var(--fill); cursor: not-allowed; }
-.automation-weekdays label:has(input:user-invalid) { border-color: var(--danger); }
-/* The weekday checkboxes keep their earlier look until checkboxes get a shared component. */
-.automation-weekdays input:user-invalid { border-color: var(--danger); }
-.automation-weekdays input:user-invalid:focus-visible { border-color: transparent; box-shadow: 0 0 0 1px var(--surface-popover), 0 0 0 3px var(--danger); }
-.automation-weekdays input:disabled { color: var(--text-disabled); background: var(--fill); border-color: var(--border); box-shadow: none; opacity: 1; cursor: not-allowed; }
 .automation-preserved-schedule { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-10); }
 .automation-preserved-schedule p { margin: 0; font-size: var(--font-size-ui); }
 

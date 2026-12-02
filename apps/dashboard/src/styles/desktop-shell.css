@@ -22,7 +22,7 @@
    clipped. The sidebar toggle is mounted in the frame but fixed in the caption. */
 .desktop-window-frame :is(
   input, select, summary, a, .desktop-settings-nav-item, .desktop-cloud-shortcut,
-  .desktop-appearance-option, .workspace-subnav-item, .language-option,
+  .workspace-subnav-item,
   .lxe-update-button, .lxe-update-manual-button, .windows-titlebar-menu-item,
   .navigation-rail-button, .sidebar-settings-button, .file-tab-control, .workspace-open-part, .file-open-part
 ):not(:where(.app-content-frame *)),
@@ -195,49 +195,6 @@
   color: var(--text-soft);
   font-size: var(--font-size-small);
   line-height: var(--line-height-ui);
-}
-
-.desktop-appearance-options {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-10);
-}
-
-.desktop-appearance-option {
-  display: grid;
-  min-height: var(--control-lg);
-  place-content: center;
-  gap: var(--space-4);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  color: var(--text-soft);
-  cursor: pointer;
-  text-align: center;
-}
-
-.desktop-appearance-option:hover,
-.desktop-appearance-option:focus-visible {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.desktop-appearance-option.active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
-}
-
-.desktop-appearance-option strong {
-  font-size: var(--font-size-body-sm);
-  font-weight: var(--font-weight-semibold);
-}
-
-.desktop-appearance-option span {
-  color: var(--text-soft);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
 }
 
 .desktop-cloud-activation {
@@ -763,7 +720,7 @@
   white-space: nowrap;
 }
 
-.desktop-settings-modal :where(.desktop-settings-nav-item, .desktop-cloud-shortcut, .desktop-appearance-option, .workspace-subnav-item, .language-option, .lxe-update-button, .lxe-update-manual-button):disabled {
+.desktop-settings-modal :where(.desktop-settings-nav-item, .desktop-cloud-shortcut, .workspace-subnav-item, .lxe-update-button, .lxe-update-manual-button):disabled {
   cursor: wait;
   opacity: 0.62;
 }
