@@ -7,14 +7,20 @@ import { Checkbox, CheckboxChip, SegmentedControl, Switch } from "../../src/shar
 import { LayoutGrid, List } from "lucide-react";
 import type { ToolOperation } from "../../src/features/sessions/conversation";
 import type { SessionPayload } from "../../src/api/payloads";
-import adaptation from "../../../../docs/design/cds/current-adaptation.json";
 import "../../src/styles.css";
 import "../../src/desktop/settings-theme.css";
 import "../../src/features/sessions/sidebar-theme.css";
 import "./cds-gallery.css";
 
 type Family = "field" | "navigation" | "tool";
-const families = adaptation.components;
+const families: { id: Family; title: string; reuse: string; instructions: string }[] = [
+  { id: "field", title: "表单字段与选择控件", reuse: "共享表单字段、选择控件及其生产样式",
+    instructions: "在普通字段中输入，用 Tab 跳过禁用项并聚焦错误字段。移动鼠标比较字段的边框和焦点环。勾选执行日，再用方向键切换时间范围。" },
+  { id: "navigation", title: "导航行", reuse: "生产 SessionsIndex",
+    instructions: "点击切换当前会话；悬停选中与未选中的行；用 Tab / Enter 导航。更多菜单沿用生产组件，动作只修改当前样本数据。" },
+  { id: "tool", title: "工具调用条", reuse: "生产 UnifiedConversationRow",
+    instructions: "五种执行状态均可悬停、用 Tab 聚焦和点击展开。示例命令只作为文本展示，不会执行。" },
+];
 const params = new URLSearchParams(location.search);
 const familyFrom = (value: string | null): Family => value === "navigation" || value === "tool" ? value : "field";
 const initialFamily = familyFrom(params.get("component"));
@@ -209,11 +215,10 @@ function Gallery() {
     <header className="gallery-header">
       <div><p className="gallery-context">LXE Agent / CDS 适配资料</p><h1>组件状态展示</h1>
         <p className="gallery-description">把亮暗主题放在一起，检查每一次悬停、选择与聚焦。</p></div>
-      <a className="gallery-link" href="#adaptation">查看当前适配表</a>
     </header>
     <div className="gallery-toolbar">
       <nav aria-label="组件类别">{families.map(item => <button type="button" key={item.id} aria-current={family === item.id ? "page" : undefined}
-        onClick={() => choose(item.id as Family)}>{item.title}</button>)}</nav>
+        onClick={() => choose(item.id)}>{item.title}</button>)}</nav>
       <button type="button" className="gallery-reset" onClick={() => { setRevision(value => value + 1); setHeight({}); }}>重置样本</button>
     </div>
     <section className="gallery-explanation">
@@ -227,24 +232,8 @@ function Gallery() {
           src={frameUrl(mode)} style={{ height: Math.max(height.light ?? 400, height.dark ?? 400) }} />
       </section>)}
     </div>
-    <section className="gallery-evidence" id="adaptation">
-      <div className="gallery-section-heading"><h2>当前适配表</h2><span>首批 3 类组件 · {adaptation.reviewedOn}</span></div>
-      <p>{component.scope}</p>
-      <div className="gallery-table-scroll"><table>
-        <thead><tr><th>状态</th><th>当前实现</th><th>证据与边界</th></tr></thead>
-        <tbody>{component.states.map(state => <tr key={state.id}><th scope="row">{state.label}</th>
-          <td>{state.lxe}</td><td><span className={`gallery-tag ${["实现缺口", "已知偏差"].includes(state.classification) ? "gap" : ""}`}>{state.classification}</span>
-            <p>{state.upstream.length ? state.upstream.join("、") : "未取得专用上游依据 / 本地接口判断"}</p></td></tr>)}</tbody>
-      </table></div>
-      <details className="gallery-sources"><summary>原始出处、源码位置与未验证项</summary>
-        <ul>{component.implementation.map(file => <li key={file}><code>{file}</code></li>)}</ul>
-        {adaptation.sources.filter(source => component.states.some(state => state.upstream.includes(source.id))).map(source =>
-          <p key={source.id}><strong>{source.id} · {source.kind}</strong><br /><code>{source.file}</code><br />{source.locator}。{source.note}</p>)}
-        <ul>{component.gaps.map(gap => <li key={gap}>{gap}</li>)}</ul>
-      </details>
-    </section>
-    <footer className="gallery-footer"><p>上游来源：{adaptation.upstreamVersion}。</p>
-      <p>样本全部使用本地示例数据。亮暗表现一致不等于完成无障碍审计；本地验证也不等于已证实 Claude 的运行时实现。</p></footer>
+    <footer className="gallery-footer">
+      <p>样本全部使用本地示例数据。状态与证据对照见 docs/design/cds/current-adaptation.md。</p></footer>
   </main>;
 }
 createRoot(document.getElementById("root")!).render(sample ? <Sample /> : <Gallery />);

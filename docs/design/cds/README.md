@@ -31,9 +31,9 @@
 
 - `sources/`：原始提取资料、版本与定位记录；包括 `ion-settings/` 的设置页资源。
 - `guide.zh-CN.md`、`evidence.md`：规范说明与出处。
-- `lxe-adaptation.md`、`current-adaptation.json`：实现入口和状态对应关系；`current-adaptation.md` 由 JSON 生成。
+- `lxe-adaptation.md`、`current-adaptation.md`：实现入口和状态对应关系。
 - `tokens/`：当前设计变量说明、旧变量名对照，以及明确标注版本的历史快照。
-- `showcase/`：组件状态检查生成的截图与实测记录；通过下方命令操作实际组件。
+- `showcase/`：导航栏适配时留下的截图与动画记录，供 [导航栏](navigation-rail.md) 引用；其他组件不再提交截图。
 - `history/`：[早期中文 Word 稿](history/chinese-guide-2026-10-18.docx)，作为已有整理材料保留；日常阅读使用上面的 Markdown。
 
 已取得的来源包括 Claude.app **2.42304.0** 和 Claude Code **2.1.299** 内的 Artifact 模板片段，两者适用范围不同。原始提取版本、文件位置和来源指纹保留在 `sources/`，不随 LXE 界面微调重写。
@@ -50,7 +50,6 @@
 从仓库根执行：
 
 - `bun run cds:preview`：打开可交互的亮暗组件展示页，10 分钟后自动关闭，也可 Ctrl+C 结束。
-- `bun run cds:check`：用本地 Electron 检查组件状态，更新同一份展示截图与实测记录，结束后清理测试进程。
-- `bun run cds:docs`：从 JSON 重建当前适配总表。
+- `bun test apps/dashboard/test/behavior/cds-gallery.test.ts`：在亮暗主题下用 Electron 检查选择控件、会话导航行和工具调用条的交互状态；它属于普通测试，CI 每次都跑。
 
 当前展示覆盖表单字段、会话导航行和工具调用条。字段样本直接使用共享 `Field`、`Input`、`Select` 和 `Textarea`，可检查普通、禁用和错误状态。
