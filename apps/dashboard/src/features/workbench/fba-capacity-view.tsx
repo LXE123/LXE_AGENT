@@ -1,6 +1,7 @@
 import { Button } from "../../shared/ui/button";
+import { Badge, type BadgeTone } from "../../shared/ui/badge";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Check, CircleAlert, CircleCheck, CircleX, FolderOpen, LoaderCircle, Play, RefreshCw, Square, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Check, CircleAlert, CircleCheck, CircleX, FolderOpen, Play, RefreshCw, Square, Trash2, X } from "lucide-react";
 import type { SessionPayload } from "@lxe/desktop-protocol";
 import { ICON } from "../../shared/icon-size";
 import { useUserSkillsQuery } from "../../api/queries";
@@ -294,7 +295,7 @@ export function FbaCapacityWorkbench({ ready, defaultDirectory, onBack, onOpenSe
           <h2 id="fba-capacity-run-title">{copy.current}</h2>
           <p className="fba-capacity-meta">{time(active.created_at)} · {copy.storeCount(active.stores.length)} · {sitesText(active.sites)}{active.full_access ? ` · ${copy.fullAccessTag}` : ""}</p>
         </div>
-        {gone ? <span className="fba-capacity-state" data-state="deleted" role="status"><Trash2 size={ICON.sm} aria-hidden />{copy.conversationDeleted}</span>
+        {gone ? <Badge className="fba-capacity-state" data-state="deleted" role="status" size="md" icon={Trash2}>{copy.conversationDeleted}</Badge>
           : <StateBadge state={state} label={state ? copy.states[state] ?? state : "…"} />}
       </header>
 
@@ -336,11 +337,12 @@ export function FbaCapacityWorkbench({ ready, defaultDirectory, onBack, onOpenSe
   </section>;
 }
 
-/** Status in words with a matching icon; colour pairs follow the CDS background and text roles. */
+/** Status in words with a matching icon. */
 function StateBadge({ state, label }: { state: FbaCapacityRunState | null; label: string }) {
   const moving = state === null || state === "queued" || state === "running" || state === "stopping";
-  const Icon = moving ? LoaderCircle : state === "completed" ? CircleCheck : state === "error" || state === "missing" ? CircleX : CircleAlert;
-  return <span className="fba-capacity-state" data-state={state ?? "loading"} role="status">
-    <Icon className={moving ? "spin" : undefined} size={ICON.sm} aria-hidden />{label}
-  </span>;
+  const done = state === "completed", failed = state === "error" || state === "missing";
+  const waiting = state === "waiting_input" || state === "waiting_approval";
+  const tone: BadgeTone = moving ? "accent" : done ? "success" : failed ? "danger" : waiting ? "warning" : "neutral";
+  return <Badge className="fba-capacity-state" data-state={state ?? "loading"} role="status" size="md" tone={tone}
+    loading={moving} icon={done ? CircleCheck : failed ? CircleX : CircleAlert}>{label}</Badge>;
 }

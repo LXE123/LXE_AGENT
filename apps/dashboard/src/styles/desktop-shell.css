@@ -197,15 +197,6 @@
   line-height: var(--line-height-ui);
 }
 
-.desktop-appearance-badge {
-  padding: var(--space-4) var(--space-8);
-  border-radius: var(--radius-full);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
-}
-
 .desktop-appearance-options {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -247,16 +238,6 @@
   color: var(--text-soft);
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-medium);
-}
-
-.desktop-cloud-badge {
-  flex: 0 0 auto;
-  padding: var(--space-4) var(--space-8);
-  border-radius: var(--radius-full);
-  background: var(--fill);
-  color: var(--text-soft);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-cloud-activation {
@@ -456,16 +437,6 @@
   color: var(--text-soft);
   font-size: var(--font-size-caption);
   line-height: var(--line-height-ui);
-}
-
-.desktop-cloud-admin-badge {
-  flex: 0 0 auto;
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-full);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
 }
 
 .desktop-cloud-shortcut-open {
@@ -684,24 +655,6 @@
   line-height: var(--line-height-ui);
 }
 
-.desktop-local-model-heading > span {
-  flex: 0 0 auto;
-  padding: var(--space-4) var(--space-8);
-  border-radius: var(--radius-full);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
-}
-
-.desktop-local-model-heading > span.configured {
-  background: var(--success-soft);
-  color: var(--success);
-}
-
-.desktop-local-model-heading > span.optional {
-  background: var(--fill);
-  color: var(--text-soft);
-}
-
 .desktop-local-model-actions {
   display: flex;
   flex-wrap: wrap;
@@ -766,27 +719,6 @@
 
 .desktop-path-input input {
   border-radius: var(--radius-md) 0 0 var(--radius-md);
-}
-
-.desktop-integration-status {
-  padding: var(--space-2) var(--space-8);
-  border-radius: var(--radius-full);
-  font-size: var(--font-size-caption);
-}
-
-.desktop-integration-status.configured {
-  background: var(--success-soft);
-  color: var(--success);
-}
-
-.desktop-integration-status.incomplete {
-  background: var(--warning-soft);
-  color: var(--warning);
-}
-
-.desktop-integration-status.optional {
-  background: var(--fill);
-  color: var(--text-soft);
 }
 
 .desktop-integration-fields {

@@ -1,4 +1,5 @@
 import { Button } from "../../shared/ui/button";
+import { Badge } from "../../shared/ui/badge";
 import { useState } from "react";
 import { File, FileText, FileSpreadsheet, Image } from "lucide-react";
 import type { FileFailure, SessionFileRef } from "@lxe/desktop-protocol";
@@ -24,5 +25,5 @@ export function FileFailurePanel({ failure, name, retry }: { failure: FileFailur
 }
 export function FileAvailabilityBadge({ file, history = false }: { file: SessionFileRef; history?: boolean }) {
   const value = useFileApplications(file), t = useUiText().filePreview;
-  return value.sourceError?.kind === "not_found" ? <span className="file-availability-badge">{history || value.metadata?.source === "history" ? t.missingSource : t.fileMissing}</span> : null;
+  return value.sourceError?.kind === "not_found" ? <Badge className="file-availability-badge">{history || value.metadata?.source === "history" ? t.missingSource : t.fileMissing}</Badge> : null;
 }

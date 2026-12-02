@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, Cloud, HardDrive, Sparkles } from "lucide-react";
 
+import { Badge } from "../../shared/ui/badge";
 import { ICON } from "../../shared/icon-size";
 import { formatCompactNumber, formatNumber } from "../../shared/format";
 import { ProviderBrandMark } from "../../shared/ui/provider-brand-mark";
@@ -145,7 +146,7 @@ function ModelSourceSection({
                     <span>{displayedModel?.api_style}</span>
                   </div>
                 </div>
-                {providerActive ? <span className="model-current-badge"><Check aria-hidden size={ICON.xs} />{t.models.inUse}</span> : null}
+                {providerActive ? <Badge tone="accent" icon={Check} className="model-current-badge">{t.models.inUse}</Badge> : null}
               </div>
               {displayedModel ? <div className="model-showcase-provider-state"><CredentialChip model={displayedModel} /></div> : null}
               <div className="model-showcase-variants">
@@ -173,7 +174,7 @@ function ModelSourceSection({
                         </select>
                         <ChevronDown aria-hidden size={ICON.xs} />
                       </div>
-                      {isCurrent ? <div className="model-variant-flags"><span className="model-variant-current"><Check aria-hidden size={ICON.xs} />{t.models.current}</span></div> : null}
+                      {isCurrent ? <Badge tone="accent" icon={Check} className="model-variant-current">{t.models.current}</Badge> : null}
                     </header>
                     {source === "cloud" && !displayedModel.selectable ? (
                       <p className="model-showcase-unavailable" role="status">

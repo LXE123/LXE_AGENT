@@ -151,10 +151,6 @@
   background: var(--control-thumb); color: var(--text);
   box-shadow: inset 0 0 0 1px var(--border), var(--shadow-sm);
 }
-.desktop-settings-theme .desktop-appearance-badge { background: var(--fill); color: var(--text-soft); font-weight: var(--font-weight-regular); }
-.desktop-settings-theme .device-permission-status.verified { color: var(--success); background: var(--success-soft); }
-.desktop-settings-theme .device-permission-status.cached { color: var(--warning); background: var(--warning-soft); }
-.desktop-settings-theme :is(.device-permission-status.denied, .device-permission-status.error) { color: var(--danger); background: var(--danger-soft); }
 .desktop-settings-theme .device-permission-change { background: var(--warning-soft); }
 
 @media (max-width: 800px) {

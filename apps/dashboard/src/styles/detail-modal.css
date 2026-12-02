@@ -99,20 +99,6 @@
   font-weight: var(--font-weight-semibold);
 }
 
-.param-badge {
-  padding: var(--space-2) var(--space-8);
-  border-radius: var(--radius-full);
-  background: var(--fill);
-  color: var(--text-soft);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
-}
-
-.param-badge.required {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
 .param-type {
   margin-left: auto;
   color: var(--text-muted);
@@ -313,7 +299,7 @@ pre {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
-  .catalog-section-toggle .catalog-count-badge {
+  .catalog-section-toggle .catalog-count {
     display: none;
   }
 

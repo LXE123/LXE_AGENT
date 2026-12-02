@@ -1,4 +1,5 @@
 import { Button, IconButton } from "../../shared/ui/button";
+import { Badge } from "../../shared/ui/badge";
 import { ICON } from "../../shared/icon-size";
 import { ForkMenu } from "./ForkMenu";
 import { useConversationLinkMenu } from "./use-conversation-link-menu";
@@ -118,25 +119,9 @@ function RoleBadge({ role }: { role: string }) {
   const t = useUiText();
   const normalized = roleLabel(role);
   const label = t.role[normalized as keyof typeof t.role] || normalized;
-  const icon =
-    normalized === "user" ? (
-      <UserRound aria-hidden="true" size={ICON.sm} />
-    ) : normalized === "assistant" ? (
-      <Brain aria-hidden="true" size={ICON.sm} />
-    ) : normalized === "tool" ? (
-      <Wrench aria-hidden="true" size={ICON.sm} />
-    ) : normalized === "system" ? (
-      <Settings2 aria-hidden="true" size={ICON.sm} />
-    ) : (
-      <Info aria-hidden="true" size={ICON.sm} />
-    );
-
-  return (
-    <span className={`role-badge role-${normalized}`}>
-      {icon}
-      <span>{label}</span>
-    </span>
-  );
+  const icon = normalized === "user" ? UserRound : normalized === "assistant" ? Brain
+    : normalized === "tool" ? Wrench : normalized === "system" ? Settings2 : Info;
+  return <Badge tone={normalized === "user" ? "accent" : "neutral"} icon={icon}>{label}</Badge>;
 }
 
 function MessageMeta({

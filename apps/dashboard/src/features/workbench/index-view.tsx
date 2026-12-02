@@ -1,4 +1,5 @@
 import { ChevronRight, FolderTree, Grid2X2, List, Tag, SlidersHorizontal, CalendarDays, Warehouse } from "lucide-react";
+import { Badge } from "../../shared/ui/badge";
 import { useState, type ReactNode } from "react";
 import { ICON } from "../../shared/icon-size";
 import { workbenchTools, type WorkbenchIndexView, type WorkbenchView, type WorkbenchToolView } from "../../shared/navigation";
@@ -113,7 +114,7 @@ export function WorkbenchIndex({
                   <span className="workbench-tool-name">{tool.name}</span>
                   <span className="workbench-tool-summary">{tool.summary}</span>
                 </span>
-                {tool.status ? <span className="workbench-tool-status">{tool.status}</span> : null}
+                {tool.status ? <Badge className="workbench-tool-badge">{tool.status}</Badge> : null}
                 <ChevronRight aria-hidden className="workbench-tool-chevron" size={ICON.md} />
               </button>
             );

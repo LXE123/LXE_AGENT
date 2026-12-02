@@ -516,43 +516,6 @@
   background: transparent;
 }
 
-.role-badge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 22px;
-  gap: var(--space-4);
-  padding: var(--space-2) var(--space-8);
-  border-radius: var(--radius-full);
-  background: var(--fill);
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-}
-
-.role-badge svg {
-  flex: 0 0 auto;
-}
-
-.role-badge.role-user {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.role-badge.role-assistant {
-  background: var(--fill);
-  color: var(--text-soft);
-}
-
-.role-badge.role-tool {
-  background: var(--fill);
-  color: var(--text-soft);
-}
-
-.role-badge.role-system {
-  background: var(--fill);
-  color: var(--text-soft);
-}
-
 .message-content,
 .message-block-list {
   display: grid;

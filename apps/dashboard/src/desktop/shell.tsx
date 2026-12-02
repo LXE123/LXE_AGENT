@@ -1,4 +1,5 @@
 import { Button, IconButton } from "../shared/ui/button";
+import { Badge, type BadgeTone } from "../shared/ui/badge";
 import { ICON } from "../shared/icon-size";
 import { NativeCloudPanel } from "./native-cloud-panel";
 import { WindowsTitlebar } from "./windows-titlebar";
@@ -68,8 +69,8 @@ const THEME_VALUES: ReadonlyArray<DashboardTheme> = ["system", "light", "dark"];
 const fontSizeLabel = (text: UiText["desktop"], fontSize: DashboardFontSize): string =>
   text.fontSizeOptions[fontSize].label;
 
-const integrationStatusClass = (managed: boolean, configured: boolean): string =>
-  `desktop-integration-status ${configured ? "configured" : managed ? "incomplete" : "optional"}`;
+const integrationStatusTone = (managed: boolean, configured: boolean): BadgeTone =>
+  configured ? "success" : managed ? "warning" : "neutral";
 
 const hasText = (...values: string[]): boolean => values.some((value) => value.trim().length > 0);
 
@@ -298,7 +299,6 @@ export function DesktopCloudPanel({
             ? t.desktop.cloud.unconfiguredBadge
             : t.desktop.cloud.unsupportedBadge
           : undefined}
-        badgeClassName="desktop-cloud-badge"
         description={t.desktop.cloud.description}
         headingRef={headingRef}
         title={t.desktop.sectionTitles.cloud}
@@ -410,9 +410,7 @@ export function DesktopCloudPanel({
                     <strong>
                       {shortcut.label}
                       {shortcut.admin ? (
-                        <span className="desktop-cloud-admin-badge">
-                          {t.desktop.cloud.shortcuts.adminBadge}
-                        </span>
+                        <Badge tone="accent">{t.desktop.cloud.shortcuts.adminBadge}</Badge>
                       ) : null}
                     </strong>
                     <span>{shortcut.description}</span>
@@ -432,13 +430,13 @@ export function DesktopCloudPanel({
 
 function DesktopSectionHeading({
   badge,
-  badgeClassName,
+  badgeTone,
   description,
   headingRef,
   title,
 }: {
   badge?: string;
-  badgeClassName?: string;
+  badgeTone?: BadgeTone;
   description: string;
   headingRef: RefObject<HTMLHeadingElement | null>;
   title: string;
@@ -449,7 +447,7 @@ function DesktopSectionHeading({
         <h3 ref={headingRef} tabIndex={-1}>{title}</h3>
         <p>{description}</p>
       </div>
-      {badge ? <span className={badgeClassName}>{badge}</span> : null}
+      {badge ? <Badge tone={badgeTone} size="md">{badge}</Badge> : null}
     </div>
   );
 }
@@ -624,7 +622,6 @@ function DesktopSettingsForm({
       <section className="desktop-settings-section">
         <DesktopSectionHeading
           badge={t.desktop.base.badge}
-          badgeClassName="desktop-appearance-badge"
           description={t.desktop.base.description}
           headingRef={headingRef}
           title={t.desktop.sectionTitles.base}
@@ -635,9 +632,9 @@ function DesktopSettingsForm({
               <strong>{t.desktop.base.localCredentials}</strong>
               <span>{t.desktop.base.localCredentialsDescription}</span>
             </div>
-            <span className={selectedProviderConfigured ? "configured" : "optional"}>
+            <Badge tone={selectedProviderConfigured ? "success" : "neutral"}>
               {selectedProviderConfigured ? t.desktop.base.configured : t.desktop.base.notConfigured}
-            </span>
+            </Badge>
           </div>
           <div className="desktop-field-grid">
             <label>
@@ -710,7 +707,7 @@ function DesktopSettingsForm({
       <section className="desktop-settings-section">
         <DesktopSectionHeading
           badge={status}
-          badgeClassName={integrationStatusClass(setup.ziniao.managed, setup.ziniao.configured)}
+          badgeTone={integrationStatusTone(setup.ziniao.managed, setup.ziniao.configured)}
           description={t.desktop.ziniao.description}
           headingRef={headingRef}
           title={t.desktop.sectionTitles.ziniao}
@@ -794,7 +791,7 @@ function DesktopSettingsForm({
     return (
       <section className="desktop-settings-section">
         <DesktopSectionHeading badge={desktopSettingsSectionStatus(t.desktop, "mabangTms", setup)}
-          badgeClassName={integrationStatusClass(setup.mabangTms.managed, setup.mabangTms.configured)}
+          badgeTone={integrationStatusTone(setup.mabangTms.managed, setup.mabangTms.configured)}
           description={labels.description} headingRef={headingRef} title={t.desktop.sectionTitles.mabangTms} />
         <div className="desktop-integration-fields">
           <IntegrationIssues issues={setup.mabangTms.issues} />
@@ -816,7 +813,7 @@ function DesktopSettingsForm({
     return (
       <section className="desktop-settings-section">
         <DesktopSectionHeading badge={desktopSettingsSectionStatus(t.desktop, "yacang", setup)}
-          badgeClassName={integrationStatusClass(setup.yacang.managed, setup.yacang.configured)}
+          badgeTone={integrationStatusTone(setup.yacang.managed, setup.yacang.configured)}
           description={labels.description} headingRef={headingRef} title={t.desktop.sectionTitles.yacang} />
         <div className="desktop-integration-fields">
           <IntegrationIssues issues={setup.yacang.issues} />
@@ -838,7 +835,7 @@ function DesktopSettingsForm({
     return (
       <section className="desktop-settings-section">
         <DesktopSectionHeading badge={desktopSettingsSectionStatus(t.desktop, "shangman", setup)}
-          badgeClassName={integrationStatusClass(setup.shangman.managed, setup.shangman.configured)}
+          badgeTone={integrationStatusTone(setup.shangman.managed, setup.shangman.configured)}
           description={labels.description} headingRef={headingRef} title={t.desktop.sectionTitles.shangman} />
         <div className="desktop-integration-fields">
           <IntegrationIssues issues={setup.shangman.issues} />
@@ -862,7 +859,7 @@ function DesktopSettingsForm({
       <section className="desktop-settings-section">
         <DesktopSectionHeading
           badge={status}
-          badgeClassName={integrationStatusClass(setup.mabang.managed, setup.mabang.configured)}
+          badgeTone={integrationStatusTone(setup.mabang.managed, setup.mabang.configured)}
           description={t.desktop.mabang.description}
           headingRef={headingRef}
           title={t.desktop.sectionTitles.mabang}
@@ -905,7 +902,7 @@ function DesktopSettingsForm({
       <section className="desktop-settings-section">
         <DesktopSectionHeading
           badge={status}
-          badgeClassName={integrationStatusClass(setup.feishu.managed, setup.feishu.configured)}
+          badgeTone={integrationStatusTone(setup.feishu.managed, setup.feishu.configured)}
           description={t.desktop.feishu.description}
           headingRef={headingRef}
           title={t.desktop.sectionTitles.feishu}
