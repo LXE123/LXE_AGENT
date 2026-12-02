@@ -8,6 +8,7 @@
 | --- | --- |
 | 理解颜色、文字、边框与状态规则 | [中文指南](guide.zh-CN.md) |
 | 选择操作按钮的外观、尺寸和图标 | [操作按钮](components/button.md) |
+| 选择对话框尺寸、确认操作和关闭方式 | [模态对话框](components/dialog.md) |
 | 查原话、来源版本与证据边界 | [来源与证据](evidence.md)、[CDS 原文](sources/cds-tokens-vanilla.original.md) |
 | 找到实际使用的变量与组件 | [设计变量](tokens/README.md)、[变量源码 base.css](../../../apps/dashboard/src/styles/base.css)、[实现与适配对照](lxe-adaptation.md) |
 | 对照已确认规则与实现缺口 | [当前适配总表](current-adaptation.md) |

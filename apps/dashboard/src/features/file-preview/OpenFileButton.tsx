@@ -42,9 +42,8 @@ export function OpenFileButton({ file, label = false }: { file: SessionFileRef; 
     if (!menu) return;
     menuRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
     const down = (e: PointerEvent) => { if (!anchor.current?.contains(e.target as Node) && !menuRef.current?.contains(e.target as Node)) setMenu(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setMenu(false); toggle.current?.focus(); } };
-    document.addEventListener("pointerdown", down); document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("pointerdown", down); document.removeEventListener("keydown", esc); };
+    document.addEventListener("pointerdown", down);
+    return () => { document.removeEventListener("pointerdown", down); };
   }, [menu]);
   const preferred = apps.find(app => app.default) ?? apps[0];
   const act = async (application?: string, reveal = false) => {
@@ -53,7 +52,12 @@ export function OpenFileButton({ file, label = false }: { file: SessionFileRef; 
     catch (error) { const failure = failureOf(error, reveal ? "reveal" : "open"); if (reveal) failure.operation = "reveal"; reportFileFailure(file, failure, true); setError(failure); }
     finally { setBusy(false); locked.current = false; }
   };
-  return <div className="file-open-control" ref={anchor}>
+  return <div className="file-open-control" ref={anchor} onKeyDown={event => {
+    if (menu && event.key === "Escape") {
+      event.preventDefault(); event.stopPropagation();
+      setMenu(false); toggle.current?.focus();
+    }
+  }}>
     <div className="file-open-split">
       <button className="file-open-part" type="button" disabled={missing || busy || !loaded || !!queryError} title={missing ? t.fileMissing : preferred ? `${t.open} · ${preferred.name}` : loaded && !error ? t.reveal : t.open} aria-label={missing || preferred || error ? t.open : t.reveal} onClick={() => void act(preferred?.default ? undefined : preferred?.id, !preferred && loaded && !error)}>
         {busy ? <LoaderCircle className="conversation-spinner" size={ICON.sm} /> : missing ? <ExternalLink size={ICON.sm} /> : preferred?.icon ? <img src={preferred.icon} alt={preferred.name} /> : !preferred && loaded && !error ? <FolderOpen size={ICON.sm} /> : <ExternalLink size={ICON.sm} />}
@@ -71,13 +75,13 @@ export function OpenFileButton({ file, label = false }: { file: SessionFileRef; 
       {error ? <div className="file-apps-failure"><p>{t.appsFailed}</p><Button variant="ghost" size="sm" className="file-open-retry" onClick={() => void check(true).catch(() => {}).then(() => load(true))}>{t.retry}</Button><ErrorDetails failure={error} /></div> : null}
       <div className="file-open-menu-divider" role="separator" />
       <button className="file-open-menu-item" type="button" role="menuitem" onClick={() => void act(undefined, true)}><FolderOpen size={ICON.md} /><span className="file-open-app-name">{t.reveal}</span></button>
-    </div>, document.body) : null}
-    {actionError ? <FileActionNotice failure={actionError} close={dismiss} /> : null}
+    </div>, anchor.current?.closest("dialog") ?? document.body) : null}
+    {actionError ? <FileActionNotice host={anchor.current?.closest("dialog") ?? document.body} failure={actionError} close={dismiss} /> : null}
   </div>;
 }
 
-function FileActionNotice({ failure, close }: { failure: FileFailure; close(): void }) {
+function FileActionNotice({ host, failure, close }: { host: HTMLElement; failure: FileFailure; close(): void }) {
   const t = useUiText().filePreview, summary = useFailureSummary(failure), [paused, setPaused] = useState(false);
   useEffect(() => { if (paused) return; const timer = setTimeout(close, 6000); return () => clearTimeout(timer); }, [failure, paused, close]);
-  return createPortal(<div className="file-action-notice tool-sidebar-theme" role="status" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false); }}><p>{summary}<IconButton size="sm" icon={X} label={t.close} onClick={close} /></p><ErrorDetails failure={failure} /></div>, document.body);
+  return createPortal(<div className="file-action-notice tool-sidebar-theme" role="status" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false); }}><p>{summary}<IconButton size="sm" icon={X} label={t.close} onClick={close} /></p><ErrorDetails failure={failure} /></div>, host);
 }

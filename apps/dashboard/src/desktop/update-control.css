@@ -13,11 +13,10 @@
 .ring-progress { stroke:currentColor; stroke-linecap:round; transition:stroke-dashoffset var(--duration-base) linear; }
 .lxe-update-ring.is-spinning { animation:lxe-update-spin 1s linear infinite; }
 @keyframes lxe-update-spin { to { transform:rotate(270deg); } }
-.lxe-update-backdrop { z-index:calc(var(--layer-dialog) + 6); }
 .desktop-version-updates { display:flex; align-items:center; gap:var(--space-12); min-width:0; margin-right:auto; }
 .desktop-version-updates .desktop-version { flex:none; margin-right:0; }
 .lxe-update-manual { display:flex; min-width:0; }
-.desktop-settings-modal > footer .lxe-update-manual-button {
+.desktop-settings-modal > form > footer .lxe-update-manual-button {
  display:inline-flex; align-items:center; gap:var(--space-6); min-width:0; min-height:var(--control-xs); padding:var(--space-4) var(--space-8);
  border:0; border-radius:var(--radius-sm); background:transparent; color:var(--text-soft); font:inherit; font-size:var(--font-size-small);
  line-height:var(--line-height-read); text-align:left; cursor:pointer;
@@ -27,10 +26,8 @@
 .lxe-update-manual-button:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
 .lxe-update-manual-button:disabled { cursor:default; opacity:1; }
 .lxe-update-manual-button .lxe-update-ring { position:static; width:16px; height:16px; color:var(--accent); }
-.desktop-settings-modal > footer > .desktop-primary-button { flex:none; }
-.lxe-update-dialog { width:min(440px,calc(100vw - 40px)); border:1px solid var(--border); border-radius:var(--radius-xl); padding:var(--space-24); background:var(--surface); color:var(--text); }
+.desktop-settings-modal > form > footer > .desktop-primary-button { flex:none; }
 .lxe-update-dialog p { overflow-wrap:anywhere; }
-.lxe-update-dialog h2 { margin:0 0 var(--space-16); font-size:var(--font-size-title-sm); }
-.lxe-update-notes { white-space:pre-wrap; max-height:40vh; overflow:auto; }
-.lxe-update-actions { display:flex; gap:var(--space-12); justify-content:flex-end; margin-top:var(--space-20); }
+.lxe-update-actions { display: contents; }
+.lxe-update-notes { white-space:pre-wrap; }
 @media (prefers-reduced-motion:reduce) { .lxe-update-button,.ring-progress { transition:none; } .lxe-update-ring.is-spinning { animation:none; } }

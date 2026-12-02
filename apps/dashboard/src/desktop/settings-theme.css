@@ -1,15 +1,16 @@
 /* One continuous settings surface: rail + content, with a persistent save row. */
-.desktop-settings-theme .desktop-settings-modal {
-  position: relative;
+.desktop-settings-modal.desktop-settings-theme {
   width: min(1120px, calc(100vw - 64px));
-  height: min(800px, calc(100dvh - 80px));
-  max-height: calc(100dvh - 80px);
+  height: min(800px, calc(100dvh - var(--desktop-caption-height, 0px) - 80px));
+  max-height: calc(100dvh - var(--desktop-caption-height, 0px) - 80px);
   grid-template-rows: minmax(0, 1fr) auto;
+  max-width: none;
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--surface);
   box-shadow: var(--shadow-lg);
 }
+.desktop-settings-modal > form { display: contents; }
 .desktop-settings-theme .desktop-settings-workspace { grid-template-columns: 228px minmax(0, 1fr); }
 .desktop-settings-theme .desktop-settings-dismiss {
   position: absolute;
@@ -74,7 +75,7 @@
 .desktop-settings-theme .desktop-section-heading { padding-right: var(--space-20); margin-bottom: var(--space-8); }
 .desktop-settings-theme .desktop-section-heading h3 { font-size: var(--font-size-title-sm); font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui); }
 .desktop-settings-theme .desktop-section-heading p { margin-top: var(--space-8); max-width: 60ch; color: var(--text-soft); font-size: var(--font-size-ui); line-height: var(--line-height-read); }
-.desktop-settings-theme .desktop-settings-modal > footer {
+.desktop-settings-modal.desktop-settings-theme > form > footer {
   min-height: 60px; padding: var(--space-12) var(--space-24); background: var(--surface);
   border-top-color: var(--fill);
 }
@@ -113,13 +114,13 @@
 .desktop-settings-theme :is(.desktop-usage-card, .desktop-logging-sink) { background: var(--bg); box-shadow: none; }
 
 /* Field states: normal alpha-2 ring, stronger hover, accent keyboard focus. */
-.desktop-settings-theme :is(.desktop-settings-content, .desktop-cloud-binding-dialog) :is(input, select, textarea) {
+:is(.desktop-settings-theme .desktop-settings-content, .desktop-cloud-binding-dialog.desktop-settings-theme) :is(input, select, textarea) {
   border: 1px solid var(--border); border-radius: var(--radius-md);
   background: var(--field); color: var(--text); font-size: var(--font-size-body-sm);
   transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
 }
-.desktop-settings-theme :is(.desktop-settings-content, .desktop-cloud-binding-dialog) :is(input, select, textarea):hover:not(:disabled):not(:focus-visible) { border-color: var(--border-strong); }
-.desktop-settings-theme :is(.desktop-settings-content, .desktop-cloud-binding-dialog) :is(input, select, textarea):focus-visible {
+:is(.desktop-settings-theme .desktop-settings-content, .desktop-cloud-binding-dialog.desktop-settings-theme) :is(input, select, textarea):hover:not(:disabled):not(:focus-visible) { border-color: var(--border-strong); }
+:is(.desktop-settings-theme .desktop-settings-content, .desktop-cloud-binding-dialog.desktop-settings-theme) :is(input, select, textarea):focus-visible {
   outline: none; border-color: transparent; box-shadow: var(--focus-shadow);
 }
 .desktop-settings-theme :is(input, textarea)::placeholder { color: var(--text-muted); opacity: 1; }
@@ -151,14 +152,13 @@
   box-shadow: inset 0 0 0 1px var(--border), var(--shadow-sm);
 }
 .desktop-settings-theme .desktop-appearance-badge { background: var(--fill); color: var(--text-soft); font-weight: var(--font-weight-regular); }
-.desktop-settings-theme .lxe-update-dialog { box-shadow: var(--shadow-lg); }
 .desktop-settings-theme .device-permission-status.verified { color: var(--success); background: var(--success-soft); }
 .desktop-settings-theme .device-permission-status.cached { color: var(--warning); background: var(--warning-soft); }
 .desktop-settings-theme :is(.device-permission-status.denied, .device-permission-status.error) { color: var(--danger); background: var(--danger-soft); }
 .desktop-settings-theme .device-permission-change { background: var(--warning-soft); }
 
 @media (max-width: 800px) {
-  .desktop-settings-theme .desktop-settings-modal { width: calc(100vw - 32px); height: calc(100dvh - 40px); max-height: calc(100dvh - 40px); }
+  .desktop-settings-modal.desktop-settings-theme { width: calc(100vw - 32px); height: calc(100dvh - var(--desktop-caption-height, 0px) - 40px); max-height: calc(100dvh - var(--desktop-caption-height, 0px) - 40px); }
   .desktop-settings-theme .desktop-settings-workspace { grid-template-columns: 184px minmax(0, 1fr); }
   .desktop-settings-theme .desktop-settings-content { padding: var(--space-40) var(--space-24) var(--space-24); }
   .desktop-settings-theme .desktop-settings-nav { padding-inline: var(--space-8); }
@@ -168,14 +168,14 @@
   .desktop-settings-theme .desktop-appearance-option { min-width: 0; padding-inline: var(--space-10); }
 }
 @media (max-width: 480px) {
-  .desktop-settings-theme .desktop-settings-modal { width: calc(100vw - 16px); height: calc(100dvh - 16px); max-height: calc(100dvh - 16px); border-radius: var(--radius-lg); }
+  .desktop-settings-modal.desktop-settings-theme { width: calc(100vw - 16px); height: calc(100dvh - var(--desktop-caption-height, 0px) - 16px); max-height: calc(100dvh - var(--desktop-caption-height, 0px) - 16px); border-radius: var(--radius-lg); }
   .desktop-settings-theme .desktop-settings-workspace { grid-template-columns: 132px minmax(0, 1fr); }
   .desktop-settings-theme .desktop-settings-nav { padding-inline: var(--space-4); }
   .desktop-settings-theme .desktop-settings-nav-item { gap: var(--space-6); padding-inline: var(--space-8); }
   .desktop-settings-theme .desktop-settings-nav-item strong { font-size: var(--font-size-small); }
   .desktop-settings-theme .desktop-settings-nav-item > svg { width: var(--icon-sm); height: var(--icon-sm); }
   .desktop-settings-theme .desktop-settings-content { padding: 52px var(--space-12) var(--space-20); }
-  .desktop-settings-theme .desktop-settings-modal > footer { padding: var(--space-10) var(--space-12); gap: var(--space-8); flex-wrap: wrap; }
+  .desktop-settings-modal.desktop-settings-theme > form > footer { padding: var(--space-10) var(--space-12); gap: var(--space-8); flex-wrap: wrap; }
   .desktop-settings-theme .desktop-section-heading { flex-wrap: wrap; padding-right: 0; }
 }
 @media (prefers-reduced-motion: reduce) {

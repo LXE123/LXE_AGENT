@@ -1,12 +1,11 @@
 import { Button } from "../../shared/ui/button";
 import React, { useEffect, useId, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { Check, ChevronDown, Shield, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { PendingApproval, PermissionMode } from "@lxe/desktop-protocol";
 import { ICON } from "../../shared/icon-size";
 import { useApprovalActions, useSessionPermissionMutation, useSessionPermissionQuery } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
-import { useDialogFocus } from "../../shared/ui/use-dialog-focus";
+import { ConfirmDialog } from "../../shared/ui/dialog";
 import "./permissions.css";
 
 const modes = ["read-only", "workspace-write", "danger-full-access"] as const;
@@ -62,12 +61,10 @@ export function PermissionPicker({ sessionId, initialMode, ready }: { sessionId:
 
 export function FullAccessConfirmation({ pending, ready, error, onCancel, onConfirm }: { pending: boolean; ready: boolean; error: string; onCancel(): void; onConfirm(): void }) {
   const t = useUiText().permissions;
-  const ref = useDialogFocus<HTMLElement>(true, onCancel);
-  return createPortal(<div className="session-delete-backdrop permission-confirm-backdrop"><section role="dialog" aria-modal="true" aria-labelledby="permission-full-title" aria-describedby="permission-full-description" aria-busy={pending} className="session-delete-dialog permission-confirm-dialog" ref={ref} tabIndex={-1}>
-    <h2 id="permission-full-title">{t.confirmTitle}</h2><p id="permission-full-description">{t.confirmBody}</p>
-    {error ? <p role="alert" className="permission-confirm-error">{error}</p> : null}
-    <footer><Button size="lg" className="permission-dialog-action" disabled={pending} onClick={onCancel}>{t.cancel}</Button><Button size="lg" className="permission-confirm-primary permission-dialog-action" disabled={pending || !ready} onClick={onConfirm}>{t.confirm}</Button></footer>
-  </section></div>, document.body);
+  return <ConfirmDialog className="session-delete-dialog permission-confirm-dialog"
+    title={t.confirmTitle} description={t.confirmBody} pending={pending} error={error}
+    tone="contrast" confirmDisabled={!ready} confirmLabel={t.confirm} cancelLabel={t.cancel}
+    onCancel={onCancel} onConfirm={onConfirm} />;
 }
 
 export function ApprovalGate({ requests, ready, onChanged, children }: { requests: PendingApproval[]; ready: boolean; onChanged?(): void; children: React.ReactNode }) {

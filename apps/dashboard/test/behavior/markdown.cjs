@@ -91,7 +91,7 @@ module.exports = async ({ win, js, step, settle, waitFor, focus, key }) => {
         const layout = await js(`(() => {
           const picker = document.querySelector('.skill-file-select:focus-visible');
           if (!picker) return null;
-          const viewport = picker.closest('.modal-content');
+          const viewport = picker.closest('.ui-dialog-body');
           const select = picker.getBoundingClientRect();
           const description = document.querySelector('.skill-detail-description').getBoundingClientRect();
           const body = viewport.querySelector('.skill-detail-body');

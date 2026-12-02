@@ -248,50 +248,6 @@
   color: var(--danger);
 }
 
-.session-delete-backdrop {
-  position: fixed;
-  z-index: calc(var(--layer-dialog) + 5);
-  display: grid;
-  inset: 0;
-  place-items: center;
-  padding: var(--space-24);
-  background: var(--scrim);
-}
-
-.session-delete-dialog {
-  width: min(430px, 100%);
-  padding: var(--space-20);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--surface);
-  box-shadow: var(--shadow-lg);
-}
-
-.session-delete-dialog h2 {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--font-size-title-sm);
-}
-
-.session-delete-dialog p {
-  margin: var(--space-8) 0 0;
-  color: var(--text-soft);
-  font-size: var(--font-size-ui);
-  line-height: var(--line-height-ui);
-}
-
-.session-delete-dialog .session-delete-note {
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-}
-
-.session-delete-dialog .session-delete-error {
-  color: var(--danger);
-}
-
-.session-delete-dialog footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-8);
-  margin-top: var(--space-16);
-}
+.session-delete-note { margin: 0; color: var(--text-soft); font-size: var(--font-size-ui); }
+.workspace-rename-dialog p { margin: var(--space-8) 0 0; color: var(--text-soft); font-size: var(--font-size-ui); }
+.workspace-rename-dialog .session-delete-error { color: var(--danger); }
