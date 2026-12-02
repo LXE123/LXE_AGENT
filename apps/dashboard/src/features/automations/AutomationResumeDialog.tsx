@@ -1,7 +1,7 @@
+import { Button, IconButton } from "../../shared/ui/button";
 import { useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { Automation } from "@lxe/desktop-protocol";
-import { ICON } from "../../shared/icon-size";
 import { automationActions } from "../../api/automation-actions";
 import { queryError } from "../../api/queries";
 import { instant } from "./form";
@@ -42,7 +42,7 @@ export function AutomationResumeDialog({ task, onClose, onSaved }: {
       else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     }}>
-    <header><h2 id="automation-resume-title">恢复定时任务</h2><button aria-label="关闭" disabled={saving} onClick={onClose}><X size={ICON.md}/></button></header>
+    <header><h2 id="automation-resume-title">恢复定时任务</h2><IconButton variant="secondary" size="lg" icon={X} label="关闭" disabled={saving} onClick={onClose} /></header>
     <form onSubmit={event => { event.preventDefault(); void submit(); }}>
       <div className="automation-editor-scroll">
         <p id="automation-resume-notice" className="automation-notice" role="status">原定时间已过，请重新选择执行时间。保存后恢复计划。</p>
@@ -53,7 +53,7 @@ export function AutomationResumeDialog({ task, onClose, onSaved }: {
         {error && <p className="automation-error" role="alert">{error}</p>}
         {saving && <p className="automation-muted" role="status">正在处理，请稍候…</p>}
       </div>
-      <footer><button type="button" disabled={saving} onClick={onClose}>取消</button><button type="submit" className="automation-primary" disabled={saving}>{saving ? "处理中…" : "保存并恢复"}</button></footer>
+      <footer><Button size="lg" disabled={saving} onClick={onClose}>取消</Button><Button variant="primary" size="lg" type="submit" className="automation-primary" disabled={saving}>{saving ? "处理中…" : "保存并恢复"}</Button></footer>
     </form>
   </dialog>;
 }

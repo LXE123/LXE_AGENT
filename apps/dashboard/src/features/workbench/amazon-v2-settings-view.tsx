@@ -1,3 +1,4 @@
+import { Button } from "../../shared/ui/button";
 import { useCallback, useEffect, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { DesktopAmazonV2Settings } from "@lxe/desktop-protocol";
@@ -59,7 +60,7 @@ export function AmazonV2SettingsWorkbench({ onBack }: { onBack: () => void }) {
     {error ? <p className="workbench-error" role="alert">{error}</p> : null}
     {notice ? <p className="workbench-tool-status" role="status">{notice}</p> : null}
     {loading ? <p className="workbench-loading" role="status"><LoaderCircle className="spin" size={ICON.md} />{copy.loading}</p> : null}
-    {!loading && !settings ? <button className="workbench-refresh" type="button" onClick={() => void load()}>{copy.retry}</button> : null}
+    {!loading && !settings ? <Button size="lg" className="workbench-refresh workbench-action" onClick={() => void load()}>{copy.retry}</Button> : null}
     {settings ? <article className="workbench-settings-card">
       <form className="workbench-settings-actions" onSubmit={event => { event.preventDefault(); void save(); }}>
         <label className="amazon-peak-toggle">
@@ -73,8 +74,8 @@ export function AmazonV2SettingsWorkbench({ onBack }: { onBack: () => void }) {
             aria-label={copy.days} aria-describedby="amazon-peak-days-hint"
             onChange={event => { setBoostDays(event.currentTarget.value); setNotice(""); setError(""); }} />
         </label>
-        <button className="workbench-primary-button" type="submit"
-          disabled={busy || (boostEnabled === settings.peak_boost_enabled && boostDays === (settings.peak_boost_days === null ? "" : String(settings.peak_boost_days)))}>{copy.save}</button>
+        <Button variant="primary" size="lg" className="workbench-primary-button workbench-action" type="submit"
+          disabled={busy || (boostEnabled === settings.peak_boost_enabled && boostDays === (settings.peak_boost_days === null ? "" : String(settings.peak_boost_days)))}>{copy.save}</Button>
       </form>
       <p className="workbench-note" id="amazon-peak-days-hint">{copy.daysHint}</p>
       {busy ? <p role="status"><LoaderCircle className="spin" size={ICON.sm} />{copy.saving}</p> : null}

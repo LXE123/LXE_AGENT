@@ -2,8 +2,6 @@
 
 /* CDS adaptation: one content plane, semantic text, alpha dividers and quiet
    controls. Model logos retain their identity; decorative brand fills do not. */
-.capabilities-theme {
-}
 .content-panel.capabilities-theme {
   padding: var(--space-32) var(--space-32) 80px;
   background: var(--surface);
@@ -20,12 +18,7 @@
 .capabilities-theme .workspace-header-actions { align-items: center; gap: var(--space-16); padding-bottom: 0; }
 .capabilities-theme .workspace-view-content { container: capabilities-content / inline-size; }
 .capabilities-theme .skill-add-menu { align-self: start; }
-.capabilities-theme .icon-button {
-  width: var(--control-sm); height: var(--control-sm); border: 1px solid var(--border); border-radius: var(--radius-md);
-  background: transparent; color: var(--text-soft); box-shadow: none;
-}
-.capabilities-theme .icon-button:hover { background: var(--fill); color: var(--text); }
-.capabilities-theme :is(button, a, summary):focus-visible {
+.capabilities-theme :is(:where(.catalog-section-toggle, .catalog-item, .workspace-subnav-item, .skill-menu-item), a, summary):focus-visible {
   outline: 2px solid var(--accent); outline-offset: 3px;
 }
 .capabilities-theme :is(input, select, textarea) {
@@ -37,18 +30,18 @@
   outline: none; border-color: transparent; box-shadow: var(--focus-shadow);
 }
 .capabilities-theme :is(input, textarea)::placeholder { color: var(--text-muted); opacity: 1; }
-.capabilities-theme button:disabled { cursor: not-allowed; color: var(--text-muted); }
+.capabilities-theme :where(.catalog-section-toggle, .catalog-item, .workspace-subnav-item, .skill-menu-item):disabled { cursor: not-allowed; color: var(--text-muted); }
 .capabilities-theme .skill-add-menu-popup {
   padding: var(--space-6); background: var(--surface-popover); border-color: var(--border);
   box-shadow: var(--shadow-md); border-radius: var(--radius-lg);
 }
-.capabilities-theme .skill-add-menu-popup button { font-size: var(--font-size-ui); color: var(--text); }
-.capabilities-theme .skill-add-menu-popup button:hover { background: var(--fill); }
+.capabilities-theme .skill-add-menu-popup .skill-menu-item { font-size: var(--font-size-ui); color: var(--text); }
+.capabilities-theme .skill-add-menu-popup .skill-menu-item:hover { background: var(--fill); }
 .capabilities-theme .skill-add-menu > .skill-add-menu-popup {
   border-color: var(--fill);
   box-shadow: var(--shadow-md);
 }
-.capabilities-theme .skill-add-menu > .skill-add-menu-popup button:is(:hover, :focus-visible) {
+.capabilities-theme .skill-add-menu > .skill-add-menu-popup .skill-menu-item:is(:hover, :focus-visible) {
   background: var(--fill);
   outline: none;
 }
@@ -128,11 +121,8 @@
 .capabilities-theme .connection-row-copy span { margin-top: var(--space-4); font-size: var(--font-size-small); }
 .capabilities-theme .connection-row-meta { font-size: var(--font-size-small); }
 .capabilities-theme .mcp-toggle {
-  min-width: 64px; min-height: var(--control-sm); padding: var(--space-4) var(--space-12);
-  border: 1px solid var(--border); border-radius: var(--radius-md);
-  color: var(--text); background: transparent; font-weight: var(--font-weight-regular); font-size: var(--font-size-ui);
+  min-width: 64px;
 }
-.capabilities-theme .mcp-toggle:hover:not(:disabled) { border-color: var(--border-strong); background: var(--fill); }
 .capabilities-theme .connection-row-error { padding: var(--space-10) var(--space-12); border-radius: var(--radius-sm); background: var(--danger-soft); font-size: var(--font-size-small); overflow-wrap: anywhere; }
 
 /* Model comparison keeps a single flat tile per provider, with no inner card. */
@@ -210,11 +200,6 @@
 .capabilities-theme .skill-content-pre { background: var(--bg); border-color: var(--border); color: var(--text); }
 .capabilities-theme .skill-file-select { min-height: var(--control-md); padding: var(--space-6) var(--space-10); font-size: var(--font-size-ui); }
 .capabilities-theme .skill-detail-footer { border-top-color: var(--fill); padding: var(--space-16) var(--space-24); }
-.capabilities-theme .skill-detail-footer > button { background: transparent; border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--text); font-size: var(--font-size-ui); }
-.capabilities-theme .skill-detail-footer > button:last-child { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
-.capabilities-theme .skill-detail-footer > button:last-child:hover:not(:disabled) { background: var(--accent-hover); }
-.capabilities-theme .skill-detail-footer > button:last-child:disabled { background: var(--fill); border-color: var(--border); color: var(--text-muted); }
-.capabilities-theme .skill-detail-footer .skill-recycle-button { color: var(--danger); }
 .capabilities-theme .modal-kicker { color: var(--text-muted); font-size: var(--font-size-small); letter-spacing: normal; text-transform: none; }
 .capabilities-theme .modal-subtitle p { -webkit-line-clamp: unset; white-space: normal; color: var(--text-soft); font-size: var(--font-size-ui); }
 .capabilities-theme .modal-subtitle-tip { display: none; }

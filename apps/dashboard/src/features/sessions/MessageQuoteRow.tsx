@@ -1,3 +1,4 @@
+import { IconButton } from "../../shared/ui/button";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { CornerUpLeft, X } from "lucide-react";
@@ -13,7 +14,7 @@ function QuotePreview({ quote, close }: { quote: MessageQuote; close(): void }) 
   const title = quote.comment ? t.conversation.quoteUi.withQuoteComment : t.conversation.quoteUi.excerpt;
   return createPortal(<div className="modal-backdrop quote-backdrop conversation-chrome-theme" onClick={event => { if (event.target === event.currentTarget) close(); }}>
     <section className="quote-preview" role="dialog" aria-modal="true" aria-label={title} ref={ref} tabIndex={-1}>
-      <header><strong>{title}</strong><button type="button" className="quote-icon" aria-label={t.detailModal.close} onClick={close}><X size={ICON.md} /></button></header>
+      <header><strong>{title}</strong><IconButton size="sm" icon={X} className="quote-icon" label={t.detailModal.close} onClick={close} /></header>
       <div className="quote-preview-content"><blockquote>{quote.text}</blockquote>{quote.comment && <p>{quote.comment}</p>}</div>
     </section>
   </div>, document.body);
@@ -26,7 +27,7 @@ export function MessageQuoteRow({ quote, onRemove }: { quote: MessageQuote; onRe
     <button className="message-quote-open" type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
       <CornerUpLeft size={ICON.sm} /><span>{quote.text.split("\n", 1)[0]}</span>{quote.comment && <small>{labels.withQuoteComment}</small>}
     </button>
-    {onRemove && <button className="quote-icon" type="button" aria-label={labels.removeQuote} onClick={onRemove}><X size={ICON.sm} /></button>}
+    {onRemove && <IconButton size="sm" icon={X} className="quote-icon" label={labels.removeQuote} onClick={onRemove} />}
     {open && <QuotePreview quote={quote} close={() => setOpen(false)} />}
   </div>;
 }

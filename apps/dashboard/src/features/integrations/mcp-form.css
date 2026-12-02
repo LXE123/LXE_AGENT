@@ -1,15 +1,5 @@
 /* Custom MCP services share the capabilities page surfaces, controls and focus states. */
 .capabilities-theme .connection-section-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-16); }
-.capabilities-theme :is(.mcp-primary, .mcp-secondary, .mcp-quiet, .mcp-icon) {
-  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-6);
-  min-height: var(--control-sm); padding: var(--space-4) var(--space-12); border: 1px solid transparent; border-radius: var(--radius-md);
-  font: inherit; font-size: var(--font-size-ui); line-height: var(--line-height-ui); cursor: pointer;
-}
-.capabilities-theme .mcp-primary { color: var(--text-on-accent); background: var(--accent); }
-.capabilities-theme .mcp-primary:hover { background: var(--accent-hover); }
-.capabilities-theme .mcp-secondary { color: var(--text); border-color: var(--border); background: var(--field); }
-.capabilities-theme :is(.mcp-quiet, .mcp-icon) { color: var(--text-soft); background: transparent; padding-inline: var(--space-6); }
-.capabilities-theme :is(.mcp-secondary, .mcp-quiet, .mcp-icon):hover { background: var(--fill); color: var(--text); }
 .capabilities-theme .mcp-form { width: min(100%, 680px); margin-inline: auto; display: grid; gap: var(--space-16); }
 .mcp-form > .mcp-quiet { justify-self: start; }
 .mcp-form h3 { margin: 0 0 var(--space-4); font-size: var(--font-size-title-sm); font-weight: var(--font-weight-semibold); }

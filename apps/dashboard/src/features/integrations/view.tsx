@@ -1,3 +1,4 @@
+import { Button } from "../../shared/ui/button";
 import { Plus, Plug } from "lucide-react";
 import { useState } from "react";
 import { ICON } from "../../shared/icon-size";
@@ -30,15 +31,14 @@ function McpServerRow({
         <span>{server.transport || t.common.unknown}</span>
       </div>
       <div className="mcp-row-actions">
-        <button
+        <Button
           aria-label={`${server.enabled ? t.tools.disable : t.tools.enable} ${title}`}
           className={server.enabled ? "mcp-toggle on" : "mcp-toggle"}
           disabled={saving}
           onClick={() => onToggle(server)}
-          type="button"
         >
           {saving ? t.tools.saving : server.enabled ? t.tools.disable : t.tools.enable}
-        </button>
+        </Button>
       </div>
     </article>
   );
@@ -66,7 +66,7 @@ export function McpServicesView({
             <h3>{t.mcp.title}</h3>
             <p>{t.mcp.description}</p>
           </div>
-          <button type="button" className="mcp-primary" onClick={() => setAdding(true)}><Plus size={ICON.md} />{t.mcp.add}</button>
+          <Button variant="primary" icon={Plus} className="mcp-primary" onClick={() => setAdding(true)}>{t.mcp.add}</Button>
         </div>
         {mcpError ? (
           <EmptyState label={t.common.errorPrefix(t.errors.api, mcpError)} />

@@ -82,7 +82,7 @@ export function WorkbenchIndex({
         </nav>
         <div className="workbench-layout-toggle" role="group" aria-label={copy.layouts.label}>
           {layouts.map(item => (
-            <button
+            <button className="workbench-layout-option"
               aria-label={item.label}
               aria-pressed={layout === item.id}
               key={item.id}

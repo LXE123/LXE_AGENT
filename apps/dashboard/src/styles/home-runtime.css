@@ -369,21 +369,6 @@
   color: var(--text);
 }
 
-.home-panel-link {
-  border: 0;
-  background: transparent;
-  color: var(--accent);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-  cursor: pointer;
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-sm);
-}
-
-.home-panel-link:hover {
-  background: var(--accent-soft);
-}
-
 .home-session-list,
 .home-skill-list {
   display: flex;

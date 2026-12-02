@@ -96,31 +96,6 @@
   transition-delay: 0.25s;
 }
 
-.icon-button {
-  display: grid;
-  width: var(--control-sm);
-  height: var(--control-sm);
-  place-items: center;
-  flex: 0 0 auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  cursor: pointer;
-  transition: border-color var(--duration-base) ease, background var(--duration-base) ease, color var(--duration-base) ease, transform var(--duration-base) ease;
-}
-
-.icon-button:hover,
-.icon-button:focus-visible {
-  border-color: var(--border-strong);
-  background: var(--fill);
-  color: var(--accent);
-}
-
-.icon-button:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
 .modal-content {
   display: grid;
   max-height: 620px;
@@ -326,14 +301,6 @@ pre {
 
   .desktop-window-frame .app-shell.sessions-focus .conversation-header {
     padding-left: calc(var(--sidebar-control-left) + 44px - var(--app-navigation-width));
-  }
-
-  .app-shell .sidebar-window-controls .sidebar-icon-button {
-    color: var(--text-soft);
-  }
-
-  .app-shell .sidebar-window-controls .sidebar-icon-button:hover {
-    background: var(--fill);
   }
 
   .main-header {

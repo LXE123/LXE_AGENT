@@ -1,3 +1,4 @@
+import { Button } from "../../shared/ui/button";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Check, CircleAlert, CircleCheck, CircleX, FolderOpen, LoaderCircle, Play, RefreshCw, Square, Trash2, X } from "lucide-react";
 import type { SessionPayload } from "@lxe/desktop-protocol";
@@ -215,7 +216,7 @@ export function FbaCapacityWorkbench({ ready, defaultDirectory, onBack, onOpenSe
     {error ? <p className="workbench-error" role="alert">{error}</p> : null}
     {skills.error ? <p className="workbench-error" role="alert">{errorText(skills.error)}</p> : null}
     {desktop && installed === false ? <p className="fba-capacity-notice" role="status">
-      {copy.skillMissing}<button type="button" onClick={onInstallSkill}>{copy.installSkill}<ArrowUpRight size={ICON.sm} aria-hidden /></button>
+      {copy.skillMissing}<Button className="workbench-action" size="lg" trailingIcon={ArrowUpRight} onClick={onInstallSkill}>{copy.installSkill}</Button>
     </p> : null}
 
     <div className="fba-capacity-layout">
@@ -224,7 +225,7 @@ export function FbaCapacityWorkbench({ ready, defaultDirectory, onBack, onOpenSe
       <fieldset>
         <legend>
           {copy.stores}<span className="fba-capacity-count">{copy.selected(selection.stores.length, FBA_CAPACITY_STORES.length)}</span>
-          <button type="button" className="fba-capacity-link" onClick={() => change({ ...selection, stores: storesAll ? [] : [...FBA_CAPACITY_STORES] })}>{storesAll ? copy.clear : copy.selectAll}</button>
+          <Button variant="ghost" size="sm" className="fba-capacity-link workbench-action" onClick={() => change({ ...selection, stores: storesAll ? [] : [...FBA_CAPACITY_STORES] })}>{storesAll ? copy.clear : copy.selectAll}</Button>
         </legend>
         <div className="fba-capacity-chips" data-kind="stores">
           {FBA_CAPACITY_STORES.map(store => <label key={store} className="fba-capacity-chip">
@@ -236,7 +237,7 @@ export function FbaCapacityWorkbench({ ready, defaultDirectory, onBack, onOpenSe
       <fieldset>
         <legend>
           {copy.sites}<span className="fba-capacity-count">{copy.selected(selection.sites.length, FBA_CAPACITY_SITES.length)}</span>
-          <button type="button" className="fba-capacity-link" onClick={() => change({ ...selection, sites: sitesAll ? [] : [...FBA_CAPACITY_SITES] })}>{sitesAll ? copy.clear : copy.selectAll}</button>
+          <Button variant="ghost" size="sm" className="fba-capacity-link workbench-action" onClick={() => change({ ...selection, sites: sitesAll ? [] : [...FBA_CAPACITY_SITES] })}>{sitesAll ? copy.clear : copy.selectAll}</Button>
         </legend>
         <div className="fba-capacity-chips" data-kind="sites">
           {FBA_CAPACITY_SITES.map(site => <label key={site} className="fba-capacity-chip">
@@ -257,9 +258,9 @@ export function FbaCapacityWorkbench({ ready, defaultDirectory, onBack, onOpenSe
         <p className="fba-capacity-hint">{copy.fullAccessHint}</p>
       </div>
       <div className="fba-capacity-start">
-        <button className="workbench-primary-button" type="button" disabled={!canStart} onClick={() => void start()}>
-          {busy ? <LoaderCircle className="spin" size={ICON.sm} aria-hidden /> : <Play size={ICON.sm} aria-hidden />}{busy ? copy.starting : copy.start}
-        </button>
+        <Button variant="primary" size="lg" icon={Play} loading={busy} className="workbench-primary-button workbench-action" disabled={!canStart} onClick={() => void start()}>
+          {busy ? copy.starting : copy.start}
+        </Button>
         {note ? <span className="fba-capacity-hint">{note}</span> : null}
       </div>
     </article>
@@ -269,7 +270,7 @@ export function FbaCapacityWorkbench({ ready, defaultDirectory, onBack, onOpenSe
       <ul>{runs.map(run => {
         const shown = run.id === activeId ? state : pastStates[run.id] ?? null;
         return <li key={run.id}>
-          <button type="button" aria-current={run.id === activeId ? "true" : undefined} onClick={() => setActiveId(run.id)}>
+          <button className="fba-capacity-history-row" type="button" aria-current={run.id === activeId ? "true" : undefined} onClick={() => setActiveId(run.id)}>
             <span className="fba-capacity-dot" data-state={deleted[run.id] ? "deleted" : shown ?? "loading"} aria-hidden />
             <span className="fba-capacity-history-main">
               <span>{storesText(run.stores)}</span>
@@ -286,7 +287,7 @@ export function FbaCapacityWorkbench({ ready, defaultDirectory, onBack, onOpenSe
     {active ? <article className="workbench-settings-card fba-capacity-run" aria-labelledby="fba-capacity-run-title">
       {viewingPast ? <p className="fba-capacity-past" role="status">
         {copy.viewingPast(time(active.created_at))}
-        <button type="button" className="fba-capacity-link" onClick={() => setActiveId(latest.id)}>{copy.backToLatest}</button>
+        <Button variant="ghost" size="sm" className="fba-capacity-link workbench-action" onClick={() => setActiveId(latest.id)}>{copy.backToLatest}</Button>
       </p> : null}
       <header className="fba-capacity-run-header">
         <div>
@@ -311,11 +312,11 @@ export function FbaCapacityWorkbench({ ready, defaultDirectory, onBack, onOpenSe
         {folder ? <code className="fba-capacity-folder">{folder}</code> : null}
       </div> : null}
       <div className="fba-capacity-actions">
-        {!gone ? <button type="button" onClick={() => void openConversation(active)}>{copy.openConversation}<ArrowUpRight size={ICON.sm} aria-hidden /></button> : null}
-        {!gone && state && !settled(state) && state !== "stopping" ? <button type="button" onClick={() => void stop(active, state)}><Square size={ICON.sm} aria-hidden />{copy.stop}</button> : null}
-        {!gone && state && settled(state) && state !== "missing" ? <button type="button" onClick={() => void loadResults(active)}><RefreshCw size={ICON.sm} aria-hidden />{copy.refresh}</button> : null}
-        {gone && folder && desktop ? <button type="button" onClick={() => void act(() => window.lxe!.desktop!.openWorkspace(folder))}><FolderOpen size={ICON.sm} aria-hidden />{copy.openFolder}</button> : null}
-        {gone || (state && settled(state)) ? <button type="button" className="fba-capacity-forget" onClick={() => forget(active)}><X size={ICON.sm} aria-hidden />{copy.forget}</button> : null}
+        {!gone ? <Button className="workbench-action" size="lg" trailingIcon={ArrowUpRight} onClick={() => void openConversation(active)}>{copy.openConversation}</Button> : null}
+        {!gone && state && !settled(state) && state !== "stopping" ? <Button className="workbench-action" size="lg" icon={Square} onClick={() => void stop(active, state)}>{copy.stop}</Button> : null}
+        {!gone && state && settled(state) && state !== "missing" ? <Button className="workbench-action" size="lg" icon={RefreshCw} onClick={() => void loadResults(active)}>{copy.refresh}</Button> : null}
+        {gone && folder && desktop ? <Button className="workbench-action" size="lg" icon={FolderOpen} onClick={() => void act(() => window.lxe!.desktop!.openWorkspace(folder))}>{copy.openFolder}</Button> : null}
+        {gone || (state && settled(state)) ? <Button variant="danger" size="lg" icon={X} className="fba-capacity-forget workbench-action" onClick={() => forget(active)}>{copy.forget}</Button> : null}
         <span className="fba-capacity-output" title={folder ?? active.output}>{copy.output}：<code>{active.output}</code></span>
       </div>
       {resultError ? <p className="workbench-error" role="alert">{resultError}</p> : null}

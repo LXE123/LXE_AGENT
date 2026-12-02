@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/button";
 import type { DesktopCloudState } from "@lxe/desktop-protocol";
 import { useState } from "react";
 import { useUiText } from "../shared/i18n";
@@ -14,11 +15,11 @@ export function NativeCloudPanel({ cloud }: { cloud: DesktopCloudState }) {
     {access.verified_at > 0 ? <p className="device-permission-checked">{t.checked} · {new Date(access.verified_at * 1000).toLocaleString(t.locale)}</p> : null}
     {access.last_error || error ? <p className="desktop-form-error" role="alert">{error || access.last_error}</p> : null}
     <p className="device-permission-note">{t.cacheHint}</p>
-    <button className="native-cloud-clear" type="button" disabled={busy} onClick={async () => {
+    <Button variant="danger" className="native-cloud-clear" disabled={busy} onClick={async () => {
       setBusy(true); setError("");
       try { await window.lxe?.desktop.clearCloudModelCache(); }
       catch (e) { setError(e instanceof Error ? e.message : String(e)); }
       finally { setBusy(false); }
-    }}>{t.clearCache}</button>
+    }}>{t.clearCache}</Button>
   </section>;
 }

@@ -1,3 +1,4 @@
+import { Button } from "../../shared/ui/button";
 import { ChoiceField, DateField, TimeField } from "./SchedulePickers";
 import { Temporal } from "@js-temporal/polyfill";
 import { calendarFrequency, changeScheduleMode, frequencies, newScheduleDraft, weekdays, weekdayNames } from "./form";
@@ -19,7 +20,7 @@ export function ScheduleFields({ value, zone, onChange }: {
       <p>保留已保存的自定义计划</p>
       <small>此计划包含当前表单无法完整编辑的时间条件。修改任务内容时会保留原时间安排，也可以先预览接下来的执行时间。</small>
       <span className="automation-muted">时区：{zone}</span>
-      <button type="button" onClick={() => onChange(newScheduleDraft(zone))}>重新设置时间</button>
+      <Button size="lg" onClick={() => onChange(newScheduleDraft(zone))}>重新设置时间</Button>
     </div> : <>
       <div className="automation-schedule-row"><span>重复</span><ChoiceField name="schedule" label="重复" value={value.mode} options={modes} onChange={mode => onChange(changeScheduleMode(value, mode as ScheduleMode, zone))}/></div>
       {value.mode === "custom" && <>

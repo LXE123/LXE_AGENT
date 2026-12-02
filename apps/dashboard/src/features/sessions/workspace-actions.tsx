@@ -1,3 +1,4 @@
+import { Button } from "../../shared/ui/button";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Pencil, Trash2 } from "lucide-react";
@@ -45,8 +46,8 @@ export function WorkspaceActionsMenu({ anchor, onClose, onRename, onDelete }: {
       }
       if (event.key === "Tab") onClose(false);
     }}>
-    <button role="menuitem" type="button" onClick={onRename}><Pencil size={ICON.sm} /><span>{t.workspaces.rename}</span></button>
-    <button className="danger" role="menuitem" type="button" onClick={onDelete}><Trash2 size={ICON.sm} /><span>{t.workspaces.delete}</span></button>
+    <button className="session-menu-item" role="menuitem" type="button" onClick={onRename}><Pencil size={ICON.sm} /><span>{t.workspaces.rename}</span></button>
+    <button className="danger session-menu-item session-menu-delete" role="menuitem" type="button" onClick={onDelete}><Trash2 size={ICON.sm} /><span>{t.workspaces.delete}</span></button>
   </div>, document.body);
 }
 
@@ -77,8 +78,8 @@ export function WorkspaceRenameDialog({ workspace, onClose, onRename }: {
       <p id="workspace-name-help">{t.workspaces.nameHelp}</p>
       {error ? <p className="session-delete-error" role="alert">{error}</p> : null}
       <footer>
-        <button type="button" disabled={pending} onClick={close}>{t.workspaces.cancel}</button>
-        <button type="submit" disabled={pending}>{pending ? t.workspaces.saving : t.workspaces.save}</button>
+        <Button size="lg" disabled={pending} onClick={close}>{t.workspaces.cancel}</Button>
+        <Button size="lg" type="submit" disabled={pending}>{pending ? t.workspaces.saving : t.workspaces.save}</Button>
       </footer>
     </form>
   </div>, document.body);
@@ -111,8 +112,8 @@ export function WorkspaceDeleteDialog({ workspace, label, committed, onClose, on
       <p id="workspace-delete-note" className="session-delete-note">{t.workspaces.deleteNote}</p>
       {error ? <p className="session-delete-error" role="alert">{error}</p> : null}
       <footer>
-        <button type="button" disabled={pending} onClick={close}>{t.workspaces.cancel}</button>
-        <button className="danger" type="submit" disabled={pending}>{pending ? t.workspaces.deleting : t.workspaces.delete}</button>
+        <Button size="lg" className="session-delete-action" disabled={pending} onClick={close}>{t.workspaces.cancel}</Button>
+        <Button variant="danger" size="lg" className="session-delete-action" type="submit" disabled={pending}>{pending ? t.workspaces.deleting : t.workspaces.delete}</Button>
       </footer>
     </form>
   </div>, document.body);

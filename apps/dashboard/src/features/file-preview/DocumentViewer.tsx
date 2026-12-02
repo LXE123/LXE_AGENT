@@ -1,8 +1,8 @@
+import { Button, IconButton } from "../../shared/ui/button";
 import { Component, lazy, Suspense, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { AlertTriangle, RefreshCw, WrapText } from "lucide-react";
 import type { PreparedPreview, SessionFileRef, FileMetadata, FileFailure } from "@lxe/desktop-protocol";
-import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 import { markdownComponents, markdownRemarkPlugins, markdownRehypePlugins } from "../../shared/ui/markdown";
 import { CodeBlock, languageForPath } from "../../shared/ui/code-block";
@@ -125,8 +125,8 @@ function PagedText({ preview, state, mode, wrap, isActive, failed, fromStart }: 
   const copy = async () => { try { await navigator.clipboard.writeText(text); setCopied(true); } catch (error) { setError(errorText(error)); } };
   return <div className="file-paged-text">
     <div className="file-text-actions"><span>{mode === "code" ? languageForPath(preview.metadata.name) || preview.metadata.extension.slice(1) : ""}</span>
-      {firstLine > 1 ? <button onClick={fromStart}>{t.fromStart}</button> : null}
-      <button onClick={() => void copy()} disabled={busy && !text}>{copied ? t.copied : eof && firstLine === 1 ? t.copy : t.copyLoaded}</button></div>
+      {firstLine > 1 ? <Button size="sm" onClick={fromStart}>{t.fromStart}</Button> : null}
+      <Button size="sm" onClick={() => void copy()} disabled={busy && !text}>{copied ? t.copied : eof && firstLine === 1 ? t.copy : t.copyLoaded}</Button></div>
     <div className="file-text-scroll" ref={viewport} onWheelCapture={() => { saved.current = null; }} onPointerDownCapture={() => { saved.current = null; }} onKeyDownCapture={() => { saved.current = null; }} onScroll={e => {
       const el = e.currentTarget;
       if (!saved.current) state.scroll[mode] = { top: el.scrollTop, left: el.scrollLeft, firstLine };
@@ -138,7 +138,7 @@ function PagedText({ preview, state, mode, wrap, isActive, failed, fromStart }: 
       }}>{text}</ReactMarkdown></div> : <div className={`file-text${wrap ? " wrap" : ""}`}><CodeBlock language={mode === "code" ? preview.metadata.extension.slice(1) : ""} code={text} autoDetect={false}
         lineNumbers={mode === "code" || !!targetLine || firstLine > 1} firstLine={firstLine} highlightEnd={endLine} highlightLine={targetLine && targetLine < next.current ? targetLine : undefined} /></div>}
       {busy ? <p className="file-preview-loading" role="status">{t.loading}</p> : null}
-      {error ? <div className="file-preview-error" role="alert"><ErrorDetails failure={failureOf(error, "read_text")} /><button onClick={() => void load()}>{t.retry}</button></div> : !eof && !busy ? <button className="file-load-more" onClick={() => void load()}>{t.more}</button> : null}
+      {error ? <div className="file-preview-error" role="alert"><ErrorDetails failure={failureOf(error, "read_text")} /><Button size="sm" onClick={() => void load()}>{t.retry}</Button></div> : !eof && !busy ? <Button size="sm" className="file-load-more" onClick={() => void load()}>{t.more}</Button> : null}
     </div>
   </div>;
 }
@@ -203,9 +203,9 @@ export function DocumentViewer({ file, name, state, resolved }: { file: SessionF
   return <section className="file-document">
     <header className="file-document-toolbar"><span className="file-display-path" title={path}><span>{path.slice(0, split + 1)}</span>{path.slice(split + 1)}</span>
       {modes.length > 1 ? <select aria-label={t.view} value={mode} onChange={e => { const value = e.target.value as ViewMode; state.mode = value; setMode(value); }}>{modes.map(value => <option key={value} value={value}>{labels[value]}</option>)}</select> : null}
-      {textMode && mode !== "rendered" ? <button title={t.wrap} aria-label={t.wrap} aria-pressed={wrap} onClick={() => { state.wrap = !wrap; setWrap(!wrap); }}><WrapText size={ICON.md} /></button> : null}
-      {preview?.missingFonts.length ? <button title={t.fonts} aria-label={t.fonts} aria-expanded={fonts} onClick={() => setFonts(!fonts)}><AlertTriangle size={ICON.md} /></button> : null}
-      <button type="button" data-preview-refresh title={t.refresh} aria-label={t.refresh} onClick={refresh}><RefreshCw size={ICON.md} /></button><OpenFileButton file={file} />
+      {textMode && mode !== "rendered" ? <IconButton size="sm" icon={WrapText} label={t.wrap} aria-pressed={wrap} onClick={() => { state.wrap = !wrap; setWrap(!wrap); }} /> : null}
+      {preview?.missingFonts.length ? <IconButton size="sm" icon={AlertTriangle} label={t.fonts} aria-expanded={fonts} onClick={() => setFonts(!fonts)} /> : null}
+      <IconButton size="sm" icon={RefreshCw} data-preview-refresh label={t.refresh} onClick={refresh} /><OpenFileButton file={file} />
     </header>
     {fonts && preview?.missingFonts.length ? <div className="file-preview-note" role="status">{t.fonts}{preview.missingFonts.join(", ")}</div> : null}
     {preview?.metadata.source === "history" ? <div className="file-preview-note">{t.history} <FileAvailabilityBadge file={file} history /></div> : null}

@@ -85,24 +85,6 @@
   color: var(--sidebar-ink-soft);
 }
 
-.session-search-close {
-  display: grid;
-  width: var(--control-xs);
-  height: var(--control-xs);
-  place-items: center;
-  flex: 0 0 auto;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: currentColor;
-  cursor: pointer;
-}
-
-.session-search-close:hover,
-.session-search-close:focus-visible {
-  background: var(--sidebar-hover, var(--fill));
-}
-
 .session-index-heading {
   padding: var(--space-4) var(--space-8) var(--space-2);
   color: color-mix(in srgb, var(--sidebar-ink-soft, var(--text-soft)) 68%, transparent);
@@ -153,13 +135,6 @@
   top: 50%;
   right: 4px;
   transform: translateY(-50%);
-}
-
-.sidebar-session-section .session-index-item:hover .session-index-actions,
-.sidebar-session-section .session-index-item:focus-within .session-index-actions,
-.sidebar-session-section .session-index-item.menu-open .session-index-actions {
-  background: var(--sidebar-action-bg);
-  box-shadow: -14px 0 12px 3px var(--sidebar-action-bg);
 }
 
 .sidebar-session-section .session-index-icon {
@@ -232,7 +207,7 @@
   font-size: var(--font-size-small);
 }
 
-.session-actions-menu button {
+.session-actions-menu .session-menu-item {
   display: grid;
   min-height: var(--control-sm);
   grid-template-columns: 14.4px minmax(0, 1fr);
@@ -247,18 +222,18 @@
   text-align: left;
 }
 
-.session-actions-menu button:hover,
-.session-actions-menu button:focus-visible {
+.session-actions-menu .session-menu-item:hover,
+.session-actions-menu .session-menu-item:focus-visible {
   background: var(--fill);
   outline: none;
 }
 
-.session-actions-menu button:disabled {
+.session-actions-menu .session-menu-item:disabled {
   cursor: not-allowed;
   opacity: 0.46;
 }
 
-.session-actions-menu button.danger {
+.session-actions-menu .session-menu-delete {
   color: var(--danger);
 }
 
@@ -319,28 +294,4 @@
   justify-content: flex-end;
   gap: var(--space-8);
   margin-top: var(--space-16);
-}
-
-.session-delete-dialog footer button {
-  display: inline-flex;
-  min-height: var(--control-md);
-  align-items: center;
-  gap: var(--space-8);
-  padding: 0 var(--space-12);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  cursor: pointer;
-  font-weight: var(--font-weight-semibold);
-}
-
-.session-delete-dialog footer button.danger {
-  border-color: var(--danger);
-  background: var(--danger);
-  color: var(--text-on-danger);
-}
-
-.session-delete-dialog footer button:disabled {
-  cursor: wait;
-  opacity: 0.6;
 }

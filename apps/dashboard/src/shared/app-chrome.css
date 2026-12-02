@@ -43,25 +43,20 @@
   color: var(--app-chrome-secondary);
 }
 
-.conversation-header :is(.file-header-actions, .file-open-split) button:hover:not(:disabled) {
+.conversation-header .file-open-split .file-open-part:hover:not(:disabled) {
   background: var(--app-chrome-hover);
   color: var(--app-chrome-ink);
 }
 
-.conversation-header .file-header-actions button[aria-expanded="true"] {
-  background: var(--app-chrome-selected);
-  color: var(--app-chrome-ink);
-}
-
-.conversation-header :is(.file-open-split, .file-open-split button + button) {
+.conversation-header :is(.file-open-split, .file-open-split .file-open-part + .file-open-part) {
   border-color: var(--app-chrome-border);
 }
 
-.conversation-header button:focus-visible {
+.conversation-header :where(.file-open-part, .workspace-open-part):focus-visible {
   outline: 2px solid var(--app-chrome-focus);
   outline-offset: 1px;
 }
 
-.windows-titlebar-menu button:focus-visible {
+.windows-titlebar-menu .windows-titlebar-menu-item:focus-visible {
   outline-color: var(--app-chrome-focus);
 }

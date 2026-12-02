@@ -1,3 +1,4 @@
+import { Button } from "../../shared/ui/button";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Temporal } from "@js-temporal/polyfill";
 import { ChevronDown, ChevronLeft, ChevronRight, Check } from "lucide-react";
@@ -29,8 +30,8 @@ function Picker({ name, label, value, children, wide = false }: {
   return <div className="automation-picker" ref={root} onKeyDown={event => {
     if (open && event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); }
   }}>
-    <button type="button" name={name} className="automation-picker-trigger" ref={trigger} aria-label={`${label}：${value || "请选择"}`}
-      aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>{value || "请选择"}<ChevronDown size={ICON.xs}/></button>
+    <Button variant="ghost" size="lg" trailingIcon={ChevronDown} name={name} className="automation-picker-trigger" ref={trigger} aria-label={`${label}：${value || "请选择"}`}
+      aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>{value || "请选择"}</Button>
     {open && <div id={id} ref={popup} role="group" aria-label={label} className={`automation-picker-popup${wide ? " automation-calendar-popup" : ""}`} style={position}>{children(close)}</div>}
   </div>;
 }
@@ -45,7 +46,7 @@ export function ChoiceField({ name, label, value, options, onChange }: {
       const next = event.key === "ArrowDown" ? (index + 1) % buttons.length : event.key === "ArrowUp" ? (index - 1 + buttons.length) % buttons.length
         : event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : null;
       if (next !== null) { event.preventDefault(); buttons[next]?.focus(); }
-    }}>{options.map(([key, text]) => <button type="button" role="option" key={key} data-value={key} aria-selected={key === value} tabIndex={key === value ? 0 : -1}
+    }}>{options.map(([key, text]) => <button className="automation-picker-option" type="button" role="option" key={key} data-value={key} aria-selected={key === value} tabIndex={key === value ? 0 : -1}
       onClick={() => { onChange(key); close(); }}>{text}{key === value && <Check size={ICON.sm}/>}</button>)}</div>
   }</Picker>;
 }
@@ -66,11 +67,11 @@ function Calendar({ value, onChange }: { value: string; onChange(value: string):
     }
   }
   return <div ref={root} className="automation-calendar">
-    <div className="automation-calendar-heading"><button type="button" aria-label="上个月" onClick={() => setCursor(cursor.subtract({ months: 1 }))}><ChevronLeft size={ICON.md}/></button><strong aria-live="polite">{month.year} 年 {month.month} 月</strong><button type="button" aria-label="下个月" onClick={() => setCursor(cursor.add({ months: 1 }))}><ChevronRight size={ICON.md}/></button></div>
+    <div className="automation-calendar-heading"><button className="automation-month-arrow" type="button" aria-label="上个月" onClick={() => setCursor(cursor.subtract({ months: 1 }))}><ChevronLeft size={ICON.md}/></button><strong aria-live="polite">{month.year} 年 {month.month} 月</strong><button className="automation-month-arrow" type="button" aria-label="下个月" onClick={() => setCursor(cursor.add({ months: 1 }))}><ChevronRight size={ICON.md}/></button></div>
     <div className="automation-calendar-week" aria-hidden="true">{["一", "二", "三", "四", "五", "六", "日"].map(day => <span key={day}>{day}</span>)}</div>
     <div role="grid" aria-label="选择日期" onKeyDown={navigate}>{Array.from({ length: 6 }, (_, row) => <div role="row" key={row}>{Array.from({ length: 7 }, (_, col) => {
       const day = first.add({ days: row * 7 + col }), iso = day.toString();
-      return <button type="button" role="gridcell" key={iso} tabIndex={iso === cursor.toString() ? 0 : -1}
+      return <button className="automation-day" type="button" role="gridcell" key={iso} tabIndex={iso === cursor.toString() ? 0 : -1}
         aria-label={`${day.year}年${day.month}月${day.day}日`} aria-selected={iso === value} aria-current={iso === Temporal.Now.plainDateISO().toString() ? "date" : undefined}
         data-outside={day.month !== month.month} onClick={() => onChange(iso)}>{day.day}</button>;
     })}</div>)}</div>
@@ -93,7 +94,7 @@ export function TimeField({ name, label, value, onChange }: { name: string; labe
       if (next !== null) { event.preventDefault(); options[next]?.focus(); }
     }}>{Array.from({ length: col ? 60 : 24 }, (_, index) => {
       const part = String(index).padStart(2, "0"), selected = part === (value || "09:00").split(":")[col];
-      return <button type="button" key={part} role="option" aria-selected={selected} tabIndex={selected ? 0 : -1} ref={selected ? element => { element?.scrollIntoView({ block: "nearest" }); } : undefined}
+      return <button className="automation-picker-option" type="button" key={part} role="option" aria-selected={selected} tabIndex={selected ? 0 : -1} ref={selected ? element => { element?.scrollIntoView({ block: "nearest" }); } : undefined}
         onClick={() => { const parts = (value || "09:00").split(":"); parts[col] = part; onChange(parts.join(":")); if (col) close(); }}>{part}</button>;
     })}</div></div>)}</div>}</Picker>;
 }

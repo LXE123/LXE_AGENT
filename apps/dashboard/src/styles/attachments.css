@@ -123,23 +123,31 @@
   border-radius: inherit;
 }
 
-.input-attachment-draft .input-attachment-remove {
+/* A plain button rather than IconButton: it floats over the image, so it needs
+   its own opaque surface and a size that leaves the thumbnail visible. */
+.input-attachment-draft .input-attachment-overlay-remove {
   position: absolute;
   top: 4px;
   right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 20px;
   height: 20px;
   margin: 0;
+  border: 0;
+  border-radius: var(--radius-full);
   background: var(--surface);
   color: var(--text);
   box-shadow: var(--shadow-sm);
+  cursor: pointer;
 }
 
-.input-attachment-draft .input-attachment-remove:hover {
+.input-attachment-draft .input-attachment-overlay-remove:hover {
   background: var(--bg);
 }
 
-.input-attachment-draft .input-attachment-remove:focus-visible {
+.input-attachment-draft .input-attachment-overlay-remove:focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 1px;
 }
@@ -254,11 +262,13 @@
 :root:has(.desktop-platform-darwin) .image-preview-toolbar {
   inset-inline-start: 78px; /* Clear the native traffic lights. */
 }
-.image-preview-info,
-.image-preview-toolbar > button {
+.image-preview-info {
   pointer-events: auto;
   background: color-mix(in srgb, var(--surface-popover) 94%, transparent);
   border-radius: var(--radius-full);
+}
+.image-preview-toolbar > .image-preview-close {
+  pointer-events: auto;
 }
 .image-preview-info {
   display: flex;
@@ -278,19 +288,6 @@
 .image-preview-name > span { overflow: hidden; text-overflow: ellipsis; }
 .image-preview-name > span:nth-child(2) { flex-shrink: 0; max-width: 12ch; }
 .image-preview-source { flex: none; color: var(--text-soft); font-size: var(--font-size-small); }
-.image-preview-toolbar > button {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: var(--control-sm);
-  height: var(--control-sm);
-  padding: 0;
-  border: 0;
-  color: var(--text-soft);
-}
-.image-preview-toolbar > button:hover { background: var(--surface-popover); color: var(--text); }
-.image-preview-toolbar > button:active { background: color-mix(in srgb, var(--surface-popover) 85%, var(--text)); }
-.image-preview-toolbar > button:focus-visible { outline: 0; box-shadow: var(--focus-shadow); }
 .image-preview-stage {
   flex: 1;
   min-height: 0;

@@ -45,11 +45,13 @@ app.whenReady().then(async () => {
     return js(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw Error('Missing ' + ${JSON.stringify(selector)}); el.scrollIntoView({block:'nearest'}); const r = el.getBoundingClientRect(); return {x:Math.round(r.x+r.width/2), y:Math.round(r.y+r.height/2)}; })()`);
   }
   // Layout can still be settling after a save or page change, so re-aim at the element's current center until :hover holds.
+  // Buttons fade into their hover color, so read colors only once those transitions have finished.
   async function hover(selector) {
     const hovered = `document.querySelector(${JSON.stringify(selector)})?.matches(':hover')`;
+    const settled = "Promise.all(document.getAnimations().filter(animation => animation instanceof CSSTransition).map(animation => animation.finished.catch(() => {})))";
     for (let attempt = 0; attempt < 10; attempt++) {
       win.webContents.sendInputEvent({ type: "mouseMove", ...await point(selector) });
-      for (let i = 0; i < 5; i++) { await delay(30); if (await js(hovered)) return; }
+      for (let i = 0; i < 5; i++) { await delay(30); if (await js(hovered)) { await js(settled); return; } }
     }
     assert.fail(`Pointer never hovered ${selector}`);
   }
@@ -188,7 +190,8 @@ app.whenReady().then(async () => {
 
       await load(theme, "offline");
       const disabled = await measure(create); assert.equal(disabled.opacity, "1"); assert.equal(disabled.disabled, true);
-      assert.equal(disabled.color, disabled.expected.disabledInk); assert.equal(disabled.background, disabled.expected.disabledFill);
+      // A disabled secondary Button keeps its outline and greys its label; only filled variants switch to the disabled fill.
+      assert.equal(disabled.color, disabled.expected.disabledInk); assert.equal(disabled.background, "rgba(0, 0, 0, 0)"); assert.equal(disabled.border, disabled.expected.border);
       await hover(create); const disabledHover = await measure(create);
       assert.equal(disabledHover.color, disabled.color); assert.equal(disabledHover.background, disabled.background);
       await click(create); assert.equal(await js("!!document.querySelector('dialog')"), false);
@@ -272,7 +275,9 @@ app.whenReady().then(async () => {
       await click("dialog footer > button"); await wait("document.querySelector('dialog').getAttribute('aria-busy') === 'true'");
       for (const selector of [name, prompt, "select[name=workspace]", "button[name=schedule]", "button[name=time]", "input[name=weekdays]:checked", "select[name=conversation]", save]) {
         const d = await measure(selector); assert.equal(d.disabled, true); assert.equal(d.opacity, "1");
-        assert.equal(d.color, d.expected.disabledInk); assert.equal(d.background, d.expected.disabledFill);
+        // The picker triggers are ghost Buttons: disabled, they grey their label without taking the field fill.
+        const ghost = selector.startsWith("button[name=");
+        assert.equal(d.color, d.expected.disabledInk); assert.equal(d.background, ghost ? "rgba(0, 0, 0, 0)" : d.expected.disabledFill);
         await hover(selector); assert.equal((await measure(selector)).background, d.background);
       }
       await key("Escape"); assert.equal(await js("document.querySelector('dialog').open"), true);

@@ -2,23 +2,6 @@
   align-items: center;
 }
 
-.desktop-usage-refresh {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-6);
-  padding: var(--space-8) var(--space-10);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  color: var(--text);
-  background: var(--surface);
-  font: inherit;
-  font-size: var(--font-size-small);
-  cursor: pointer;
-}
-
-.desktop-usage-refresh:disabled { opacity: 0.55; cursor: wait; }
-.desktop-usage-refresh:hover:not(:disabled) { background: var(--fill); }
-
 .desktop-usage-card {
   min-width: 0;
   padding: var(--space-20);

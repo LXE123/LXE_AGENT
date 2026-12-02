@@ -25,7 +25,7 @@
 .activity-theme .usage-range-button.active {
   background: var(--control-thumb); color: var(--text); font-weight: var(--font-weight-medium); box-shadow: var(--shadow-sm);
 }
-.activity-theme :is(button, summary):focus-visible {
+.activity-theme :is(:where(.usage-chart-day, .usage-range-button, .workspace-subnav-item), summary):focus-visible {
   outline: 2px solid var(--accent); outline-offset: 3px; box-shadow: none;
 }
 .activity-theme .usage-summary-strip {

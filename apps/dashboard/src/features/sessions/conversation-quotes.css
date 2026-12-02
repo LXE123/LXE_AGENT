@@ -14,20 +14,18 @@
 .sent-quote-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .message-quote-row, .selection-quote, .quote-preview { color: var(--text); }
 .message-quote-row { display: flex; align-items: center; padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); background: var(--fill); }
-.message-quote-row button, .selection-quote button, .quote-preview button {
+.message-quote-row .message-quote-open {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-6);
   border: 0; background: transparent; color: var(--text-soft); font: inherit; cursor: pointer;
 }
-.message-quote-row button:hover, .selection-quote button:hover, .quote-preview button:hover { color: var(--text); background: var(--fill-strong); }
-.message-quote-row button:focus-visible, .selection-quote button:focus-visible, .quote-preview button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.message-quote-row .message-quote-open:hover { color: var(--text); background: var(--fill-strong); }
+.message-quote-row .message-quote-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .message-quote-row .message-quote-open { flex: 1; min-width: 0; justify-content: flex-start; padding: var(--space-6) var(--space-8); border-radius: var(--radius-sm); text-align: left; font-size: var(--font-size-ui); }
 .message-quote-open > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .message-quote-open > :is(svg, small) { flex: none; }
 .message-quote-open small { margin-inline-start: auto; color: var(--text-soft); }
-.quote-icon { flex: none; width: var(--control-xs); height: var(--control-xs); border-radius: var(--radius-sm); }
 .selection-quote, .quote-preview { background: var(--surface-popover); border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
 .selection-quote { position: fixed; z-index: var(--layer-overlay); border-radius: var(--radius-lg); overflow: auto; max-height: 60vh; font-size: var(--font-size-ui); }
-.quote-trigger { padding: var(--space-6) var(--space-10); border-radius: var(--radius-md); }
 .selection-quote:has(.selection-quote-card) {
   width: 268px; box-sizing: border-box; border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
@@ -48,16 +46,7 @@
   border: 0; outline: none; background: transparent; color: var(--text);
   font: inherit; font-size: var(--font-size-ui); line-height: var(--line-height-ui);
 }
-.quote-comment-controls button { align-self: flex-end; }
-.quote-comment-controls .quote-icon { width: var(--control-xs); height: var(--control-xs); }
-.selection-quote-card .quote-confirm {
-  flex: none; width: var(--control-xs); height: var(--control-xs); padding: 0; border-radius: var(--radius-full);
-  background: var(--text); color: var(--surface-popover);
-}
-.selection-quote-card .quote-confirm:hover {
-  background: color-mix(in srgb, var(--text) 88%, var(--surface-popover)); color: var(--surface-popover);
-}
-.selection-quote-card .quote-confirm:focus-visible { outline-offset: 2px; }
+.quote-comment-controls :is(.quote-icon, .quote-confirm) { align-self: flex-end; }
 .selection-quote-card [role="alert"] { margin-top: var(--space-4); color: var(--danger); overflow-wrap: anywhere; }
 .quote-preview header { display: flex; align-items: center; justify-content: space-between; }
 .quote-preview { width: min(520px, 100%); max-height: 75vh; display: flex; flex-direction: column; gap: var(--space-12); padding: var(--space-16); border-radius: var(--radius-xl); }

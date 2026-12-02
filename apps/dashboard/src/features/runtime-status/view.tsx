@@ -1,3 +1,4 @@
+import { Button } from "../../shared/ui/button";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { DesktopCloudState, DesktopHealth } from "@lxe/desktop-protocol";
 import { Activity, Bot, Cloud, Radio, Server, X } from "lucide-react";
@@ -146,13 +147,13 @@ export function RuntimeStatusPopover({
         >
           <div className="runtime-status-popover-heading">
             <h3 id="runtime-status-popover-title">{t.home.runtimeStatus}</h3>
-            <button
+            <Button
+              variant="ghost" size="sm"
               className="home-panel-link"
               onClick={() => closeAndRun(() => onOpenSettings("status"))}
-              type="button"
             >
               {t.home.openStatusSettings}
-            </button>
+            </Button>
           </div>
           <div aria-label={t.home.runtimeStatusAria} className="runtime-status-list" role="group">
             <RuntimeStatusItem
