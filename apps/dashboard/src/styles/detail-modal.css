@@ -135,13 +135,6 @@ pre {
 
 .skill-file-select {
   max-width: 280px;
-  padding: var(--space-4) var(--space-8);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-small);
 }
 
 .skill-content-pre {
@@ -255,7 +248,6 @@ pre {
     flex-direction: column;
   }
 
-  .desktop-field-grid,
   .desktop-health-grid,
   .desktop-logging-sinks {
     grid-template-columns: 1fr;

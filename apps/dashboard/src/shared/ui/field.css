@@ -1,0 +1,163 @@
+/* Shared text inputs, selects and textareas. Feature CSS may set width, margins and grid placement only. */
+.ui-control {
+  --field-height: var(--control-md);
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--field-height);
+  margin: 0;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-ui);
+  transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.ui-control:where([data-size="sm"]) {
+  --field-height: var(--control-xs);
+  padding-inline: var(--space-8);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-small);
+}
+
+.ui-textarea {
+  display: block;
+  padding-block: var(--space-8);
+  resize: vertical;
+}
+
+.ui-textarea:where([data-size="sm"]) { padding-block: var(--space-4); }
+
+.ui-control::placeholder { color: var(--text-muted); opacity: 1; }
+
+.ui-control:hover:not(:disabled, :focus-visible, [aria-invalid="true"], :user-invalid) { border-color: var(--border-strong); }
+
+.ui-control:focus-visible {
+  outline: none;
+  border-color: transparent;
+  box-shadow: var(--focus-shadow);
+}
+
+.ui-control:disabled {
+  border-color: var(--border);
+  background: var(--fill);
+  color: var(--text-disabled);
+  cursor: not-allowed;
+  opacity: 1; /* Chromium fades a disabled select; the fill and grey text already say it. */
+}
+
+.ui-control:is([aria-invalid="true"], :user-invalid):not(:disabled) { border-color: var(--danger); }
+
+.ui-control:is([aria-invalid="true"], :user-invalid):focus-visible {
+  border-color: transparent;
+  box-shadow: 0 0 0 1px var(--surface), 0 0 0 3px var(--danger);
+}
+
+/* Select: native list, shared arrow. The outer box carries the caller's className. */
+.ui-select {
+  position: relative;
+  display: inline-grid;
+  width: 100%;
+  min-width: 0;
+  vertical-align: middle;
+}
+
+.ui-select-control {
+  appearance: none;
+  padding-inline-end: calc(var(--space-12) + var(--icon-xs) + var(--space-6));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ui-select-control:where([data-size="sm"]) {
+  padding-inline-end: calc(var(--space-8) + var(--icon-xs) + var(--space-4));
+}
+
+/* SelectButton: same box as a select, text on one line, start-aligned. */
+.ui-select-button { display: block; overflow: hidden; text-align: start; }
+
+.ui-select-control option { background: var(--surface-popover); color: var(--text); }
+
+.ui-select-arrow {
+  position: absolute;
+  top: 50%;
+  right: var(--space-12);
+  color: var(--text-soft);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.ui-select:where([data-size="sm"]) > .ui-select-arrow { right: var(--space-8); }
+
+.ui-select-control:disabled + .ui-select-arrow { color: var(--text-disabled); }
+
+/* Field: label, control, hint and error. */
+.ui-field {
+  display: grid;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.ui-field-label {
+  color: var(--text);
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-ui);
+  overflow-wrap: anywhere;
+}
+
+.ui-field-optional {
+  margin-inline-start: var(--space-6);
+  color: var(--text-muted);
+  font-weight: var(--font-weight-regular);
+}
+
+.ui-field-body {
+  display: grid;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.ui-field-hint,
+.ui-field-error {
+  margin: 0;
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-ui);
+  overflow-wrap: anywhere;
+}
+
+.ui-field-hint { color: var(--text-soft); }
+.ui-field-error { color: var(--danger); white-space: pre-wrap; }
+
+/* Row layout: a settings list. Label left, control right, a hairline between rows. */
+.ui-field[data-layout="row"] {
+  grid-template-columns: minmax(130px, 1fr) minmax(0, 1.25fr);
+  align-content: center;
+  align-items: start;
+  gap: var(--space-20);
+  min-height: 80px;
+  padding-block: var(--space-16);
+}
+
+.ui-field[data-layout="row"] + .ui-field[data-layout="row"] { border-top: 1px solid var(--fill); }
+
+/* The label box is as tall as the control, so it lines up with the control, not with hint or error text. */
+.ui-field[data-layout="row"] > .ui-field-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: var(--control-md);
+  font-size: var(--font-size-body-sm);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-read);
+}
+
+@media (max-width: 800px) {
+  .ui-field[data-layout="row"] { grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
+}

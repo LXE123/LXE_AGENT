@@ -46,22 +46,6 @@
   margin: var(--space-20) 0 0; color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-read);
 }
 
-/* Settings: the field, its label and its help text form a single row. */
-.workbench-settings-input {
-  width: 100%;
-  min-width: 0;
-  min-height: var(--control-md);
-  box-sizing: border-box;
-  padding: var(--space-6) var(--space-10);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--font-size-body-sm);
-  font-variant-numeric: tabular-nums;
-}
-.workbench-settings-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .workbench-settings-actions { display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap; margin-top: var(--space-16); }
 
 .workbench-theme .workbench-settings-card {
@@ -78,16 +62,7 @@
 .workbench-theme .vietnam-file-updated { margin-left: auto; font-size: var(--font-size-small); color: var(--text-soft); }
 .workbench-theme .vietnam-parameters-card { padding-block: 0; }
 .workbench-theme .vietnam-setting-row { padding-block: var(--space-24); gap: var(--space-24); }
-.workbench-theme .vietnam-parameter-grid label { color: var(--text-soft); font-size: var(--font-size-ui); }
-.workbench-theme .workbench-settings-input {
-  min-height: var(--control-md); border-radius: var(--radius-md); background: var(--field); border-color: var(--border);
-}
-.workbench-theme .workbench-settings-input:hover:not(:disabled) { border-color: var(--border-strong); }
-.workbench-theme .workbench-settings-input:focus-visible {
-  outline: 0; border-color: var(--accent); box-shadow: var(--focus-shadow);
-}
-.workbench-theme .workbench-settings-input:disabled { opacity: .45; }
-.workbench-theme .vietnam-exchange { justify-content: flex-end; }
+.workbench-theme .vietnam-exchange-units { justify-content: flex-end; }
 .workbench-theme .workbench-settings-actions { margin: 0; padding: var(--space-24) 0; }
 
 /* Media: restrained steps and status ink keep the files as the main content. */
@@ -153,7 +128,7 @@
   .workbench-theme .workbench-detail-heading { align-items: flex-start; flex-wrap: wrap; gap: var(--space-12); }
   .workbench-theme .workbench-detail-heading h1 { font-size: var(--font-size-title-sm); }
   .workbench-theme .vietnam-setting-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-16); padding-block: var(--space-24); }
-  .workbench-theme .vietnam-exchange { justify-content: flex-start; }
+  .workbench-theme .vietnam-exchange-units { justify-content: flex-start; }
   .workbench-theme .vietnam-file-updated { flex-basis: 100%; margin-left: var(--space-24); }
   .workbench-theme .workbench-source-actions { grid-template-columns: minmax(0, 1fr); }
   .workbench-theme .workbench-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-20) 0; }

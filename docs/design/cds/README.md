@@ -10,6 +10,7 @@
 | 选择操作按钮的外观、尺寸和图标 | [操作按钮](components/button.md) |
 | 选择对话框尺寸、确认操作和关闭方式 | [模态对话框](components/dialog.md) |
 | 选择页面提示条的颜色、标题、操作和读屏方式 | [页面提示条](components/notice.md) |
+| 选择输入框、下拉框和字段的写法 | [表单字段](components/field.md) |
 | 选择状态标签的颜色、尺寸和图标 | [状态标签](components/badge.md) |
 | 查原话、来源版本与证据边界 | [来源与证据](evidence.md)、[CDS 原文](sources/cds-tokens-vanilla.original.md) |
 | 找到实际使用的变量与组件 | [设计变量](tokens/README.md)、[变量源码 base.css](../../../apps/dashboard/src/styles/base.css)、[实现与适配对照](lxe-adaptation.md) |
@@ -51,4 +52,4 @@
 - `bun run cds:check`：用本地 Electron 检查组件状态，更新同一份展示截图与实测记录，结束后清理测试进程。
 - `bun run cds:docs`：从 JSON 重建当前适配总表。
 
-当前展示覆盖设置原生输入框、会话导航行和工具调用条。它直接复用生产 CSS／组件；输入框错误探针与生产支持的状态分别标明。
+当前展示覆盖表单字段、会话导航行和工具调用条。字段样本直接使用共享 `Field`、`Input`、`Select` 和 `Textarea`，可检查普通、禁用和错误状态。

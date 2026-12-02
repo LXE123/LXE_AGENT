@@ -91,28 +91,33 @@ app.whenReady().then(async () => {
       assert.match(await js("document.querySelector('#field-normal').value"), /已编辑样本/);
       await key("Tab");
       assert.equal(await js("document.activeElement.id"), "field-invalid", "Disabled field skipped");
-      const invalidFocus = await measure("field", theme, "invalid+focus probe", "#field-invalid");
-      assert.equal(invalidFocus.shadow, focus.shadow, "Known gap: invalid focus remains normal");
+      const invalidFocus = await measure("field", theme, "invalid+focus", "#field-invalid");
+      assert.notEqual(invalidFocus.shadow, "none");
+      assert.notEqual(invalidFocus.shadow, focus.shadow);
       await hover("#field-invalid");
-      assert.equal((await measure("field", theme, "invalid+focus+hover probe", "#field-invalid")).shadow, focus.shadow);
+      assert.equal((await measure("field", theme, "invalid+focus+hover", "#field-invalid")).shadow, invalidFocus.shadow);
       await capture(`field-focus-${theme}.png`);
       // Click the non-interactive gutter to reset focus before checking error hover.
       win.webContents.sendInputEvent({ type: "mouseDown", x: 2, y: 2, button: "left", clickCount: 1 });
       win.webContents.sendInputEvent({ type: "mouseUp", x: 2, y: 2, button: "left", clickCount: 1 });
       await settle();
-      const invalidDefault = await measure("field", theme, "invalid default probe", "#field-invalid");
       // Move off the field first; pointer was still hovering it.
       win.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 }); await settle();
-      const invalidRest = await measure("field", theme, "invalid rest probe", "#field-invalid");
-      assert.equal(invalidRest.border, normal.border);
+      const invalidRest = await measure("field", theme, "invalid rest", "#field-invalid");
+      assert.notEqual(invalidRest.border, normal.border);
       await hover("#field-invalid");
-      assert.equal((await measure("field", theme, "invalid hover probe", "#field-invalid")).border, hovered.border);
+      assert.equal((await measure("field", theme, "invalid hover", "#field-invalid")).border, invalidRest.border);
       const disabled = await measure("field", theme, "disabled", "#field-disabled");
       await hover("#field-disabled");
       const disabledHover = await measure("field", theme, "disabled+hover", "#field-disabled");
-      assert.equal(disabledHover.disabled, true); assert.equal(disabledHover.opacity, "0.4"); assert.equal(disabled.border, disabledHover.border);
+      assert.equal(disabledHover.disabled, true);
+      assert.equal(disabled.opacity, "1"); assert.equal(disabledHover.opacity, disabled.opacity);
+      // Disabled takes the fill and grey text. In dark --field is the fill already, so the grey text carries it there.
+      const fill = await js("(() => { const p = document.createElement('span'); p.style.backgroundColor = 'var(--fill)'; document.body.append(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c; })()");
+      assert.equal(disabled.background, fill); assert.notEqual(disabled.color, normal.color); assert.equal(disabledHover.background, disabled.background);
+      assert.equal(disabled.border, disabledHover.border);
       for (const state of [hovered, focus]) { assert.equal(state.width, normal.width); assert.equal(state.height, normal.height); }
-      passed.push(`field/${theme}: hover + focus precedence`, `field/${theme}: editing + disabled tab skip`, `field/${theme}: invalid probe documents existing gap`);
+      passed.push(`field/${theme}: hover + focus precedence`, `field/${theme}: editing + disabled tab skip`, `field/${theme}: invalid border survives hover and focus uses the error ring`);
 
       await load("navigation", theme);
       const first = ".session-index-item:nth-child(1) .session-index-open";

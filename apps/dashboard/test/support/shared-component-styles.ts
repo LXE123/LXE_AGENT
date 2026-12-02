@@ -4,7 +4,7 @@ import postcss, { type AnyNode, type Declaration, type Rule } from "postcss";
 import { API } from "typescript/unstable/async";
 import {
   isConditionalExpression, isJsxAttribute, isJsxOpeningElement, isJsxSelfClosingElement,
-  isStringLiteral, isTemplateLiteralLikeNode, type Node,
+  isStringLiteral, isTemplateLiteralLikeNode, type JsxOpeningElement, type JsxSelfClosingElement, type Node,
 } from "typescript/unstable/ast";
 
 const src = resolve(import.meta.dirname, "../../src");
@@ -26,9 +26,9 @@ function collectClassNames(node: Node, names: Set<string>) {
   }
 }
 
-export async function scanComponent(tag: string) {
-  let uses = 0;
-  const classNames = new Set<string>();
+type JsxTag = JsxOpeningElement | JsxSelfClosingElement;
+
+export async function walkJsxTags(inspect: (file: string, node: JsxTag) => void) {
   const api = new API({ cwd: resolve(src, "..") });
   const config = resolve(src, "../tsconfig.json");
   let snapshot;
@@ -39,12 +39,7 @@ export async function scanComponent(tag: string) {
       const source = await program.getSourceFile(resolve(src, file));
       if (!source) throw new Error("Missing TSX source: " + file);
       function visit(node: Node) {
-        if ((isJsxOpeningElement(node) || isJsxSelfClosingElement(node)) && node.tagName.getText() === tag) {
-          uses++;
-          for (const attr of node.attributes.properties) {
-            if (isJsxAttribute(attr) && attr.name.getText() === "className" && attr.initializer) collectClassNames(attr.initializer, classNames);
-          }
-        }
+        if (isJsxOpeningElement(node) || isJsxSelfClosingElement(node)) inspect(file, node);
         node.forEachChild(visit);
       }
       visit(source);
@@ -53,6 +48,22 @@ export async function scanComponent(tag: string) {
     await snapshot?.dispose();
     await api.close();
   }
+}
+
+export function collectTagClasses(node: JsxTag, names: Set<string>) {
+  for (const attr of node.attributes.properties) {
+    if (isJsxAttribute(attr) && attr.name.getText() === "className" && attr.initializer) collectClassNames(attr.initializer, names);
+  }
+}
+
+export async function scanComponent(tag: string) {
+  let uses = 0;
+  const classNames = new Set<string>();
+  await walkJsxTags((_file, node) => {
+    if (node.tagName.getText() !== tag) return;
+    uses++;
+    collectTagClasses(node, classNames);
+  });
   return { uses, classNames };
 }
 
@@ -91,10 +102,18 @@ export function featureStyleErrors(componentStylesheet: string, componentSelecto
       const selector = selectorText(node);
       if (componentSelector.test(maskAttributes(selector))) errors.push(file + ":" + node.source?.start?.line + " " + selector);
     });
+  }
+  return errors.concat(visualSelectorErrors(componentStylesheet, selector => subjectClasses(selector).some(matchesClass)));
+}
+
+export function visualSelectorErrors(componentStylesheet: string, matches: (selector: string) => boolean) {
+  const errors: string[] = [];
+  for (const { file, root } of css) {
+    if (file === componentStylesheet) continue;
     root.walkDecls(decl => {
       if (!visual.test(decl.prop)) return;
       const parent = parentRule(decl);
-      const selector = parent && selectors(parent).find(item => subjectClasses(item).some(matchesClass));
+      const selector = parent && selectors(parent).find(matches);
       if (selector) errors.push(file + ":" + decl.source?.start?.line + " " + selector + " { " + decl.prop + " }");
     });
   }

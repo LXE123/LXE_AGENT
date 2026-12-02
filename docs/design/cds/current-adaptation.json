@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "reviewedOn": "2026-10-20",
-  "scope": "本表：设置原生输入框、会话导航行、工具调用条；定时任务页面的独立状态矩阵与实测见 [定时任务适配](automations.md)。不是全站审计，也不是 Claude 全组件规范。",
+  "scope": "本表：共享表单字段、会话导航行、工具调用条；定时任务页面的独立状态矩阵与实测见 [定时任务适配](automations.md)。不是全站审计，也不是 Claude 全组件规范。",
   "upstreamVersion": "Claude.app 2.42304.0（已归档资源；未重新抓取当前安装版本）",
   "sources": [
     { "id": "S1", "file": "docs/design/cds/sources/cds-tokens-vanilla.original.md", "locator": "Token rule / Muted text rule / Purpose tokens", "kind": "原规则", "note": "生成的 CDS 文档；适用范围见 evidence.md。" },
@@ -12,18 +12,18 @@
     {
       "id": "field",
       "title": "输入框",
-      "scope": "设置页原生 input。直接加载生产 settings-theme.css；它目前是 shell.tsx 内联原生字段，没有独立 React 输入框组件。",
-      "implementation": ["apps/dashboard/src/desktop/shell.tsx", "apps/dashboard/src/desktop/settings-theme.css"],
-      "reuse": "原生控件 + 生产样式",
-      "instructions": "在普通字段上悬停、点击或用 Tab 聚焦。错误探针只添加 aria-invalid，用来观察现有 CSS 是否响应；它不代表产品已经接入字段级校验。",
+      "scope": "展示页直接使用生产 Field、Input、Select 和 Textarea，包含设置行和上下排布的字段。",
+      "implementation": ["apps/dashboard/src/shared/ui/field.tsx", "apps/dashboard/src/shared/ui/field.css"],
+      "reuse": "共享 Field 组件与生产样式",
+      "instructions": "在普通字段中输入，用 Tab 跳过禁用项并聚焦错误字段。移动鼠标可比较两种字段的边框和焦点环。",
       "states": [
-        { "id": "field-default", "label": "默认", "upstream": ["S1", "S5-field"], "lxe": "背景 --field；主文字 --text；1px --border。", "classification": "已适配", "selector": ".desktop-settings-theme .desktop-settings-content input", "verification": "读取默认背景、文字与边界；核对可编辑。" },
-        { "id": "field-hover", "label": "悬停", "upstream": ["S5-field"], "lxe": "未禁用、未 focus-visible 时边框变为 --border-strong；未排除错误状态。", "classification": "部分适配", "selector": ".desktop-settings-theme :is(input, select, textarea):hover:not(:disabled):not(:focus-visible)", "verification": "真实鼠标移入；与默认、禁用、错误探针对照。" },
-        { "id": "field-focus", "label": "焦点／悬停＋焦点", "upstream": ["S1", "S5-field"], "lxe": "透明边界、--focus-shadow 蓝环；表面隔离环与尺寸为 LXE 配方。", "classification": "LXE 适配", "selector": ".desktop-settings-theme :is(input, select, textarea):focus-visible", "verification": "Tab 聚焦后再移入鼠标，核对焦点环未被悬停覆盖。" },
-        { "id": "field-disabled", "label": "禁用", "upstream": ["S1"], "lxe": "仍使用整个输入框 opacity: .4；未采用独立的禁用文字和填充变量。", "classification": "已知偏差", "selector": ".desktop-settings-theme :is(input, select, textarea):disabled", "verification": "核对 opacity、不可编辑、Tab 跳过及无悬停提亮。" },
-        { "id": "field-invalid", "label": "错误／错误＋焦点（探针）", "upstream": ["S5-field"], "lxe": "仅设置 aria-invalid 时没有错误专用边界；焦点仍为普通蓝环。探针不是生产错误流程。", "classification": "实现缺口", "selector": ".desktop-settings-theme input[aria-invalid=true]（当前没有专用规则）", "verification": "与正常字段默认／悬停／焦点值比较；如后续实现改变，检查会要求更新记录。" }
+        { "id": "field-default", "label": "默认", "upstream": ["S1", "S5-field"], "lxe": "填充使用 --field，文字使用 --text，1px 边框使用 --border。", "classification": "已适配", "selector": ".ui-control", "verification": "读取默认背景、文字与边框，检查能否输入。" },
+        { "id": "field-hover", "label": "悬停", "upstream": ["S5-field"], "lxe": "普通字段悬停时使用 --border-strong。禁用、键盘焦点和错误状态保留各自样式。", "classification": "已适配", "selector": ".ui-control:hover:not(:disabled, :focus-visible, [aria-invalid=\"true\"], :user-invalid)", "verification": "移入鼠标，比较普通、禁用和错误字段的边框。" },
+        { "id": "field-focus", "label": "焦点／悬停＋焦点", "upstream": ["S1", "S5-field"], "lxe": "透明边框配 --focus-shadow 蓝色焦点环，尺寸保持稳定。", "classification": "LXE 适配", "selector": ".ui-control:focus-visible", "verification": "用 Tab 聚焦，核对悬停和聚焦时的宽高。" },
+        { "id": "field-disabled", "label": "禁用", "upstream": ["S1"], "lxe": "背景使用 --fill，文字使用 --text-disabled，控件保持不透明。", "classification": "已适配", "selector": ".ui-control:disabled", "verification": "检查背景区别于普通字段，透明度为 1，Tab 跳过，悬停时背景与边框保持稳定。" },
+        { "id": "field-invalid", "label": "错误／错误＋焦点", "upstream": ["S5-field"], "lxe": "错误字段显示 --danger 边框，悬停保留错误色，键盘聚焦时显示红色焦点环。", "classification": "已适配", "selector": ".ui-control:is([aria-invalid=\"true\"], :user-invalid):not(:disabled) / .ui-control:is([aria-invalid=\"true\"], :user-invalid):focus-visible", "verification": "比较普通与错误字段的静止边框和焦点环，并核对悬停时错误样式保持稳定。" }
       ],
-      "gaps": ["Claude 字段在所有表面上的最终计算样式未抓取。", "生产设置字段尚未统一接入 aria-invalid 和错误说明关联。", "占位符、禁用文字的实际合成对比度尚未专项审计。"]
+      "gaps": ["Claude 字段在所有表面上的最终计算样式未抓取。", "占位符、禁用文字的实际合成对比度尚未专项审计。"]
     },
     {
       "id": "navigation",

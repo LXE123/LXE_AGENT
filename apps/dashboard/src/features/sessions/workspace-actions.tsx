@@ -1,3 +1,4 @@
+import { Field, Input } from "../../shared/ui/field";
 import { Button } from "../../shared/ui/button";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -73,10 +74,9 @@ export function WorkspaceRenameDialog({ workspace, onClose, onRename }: {
       <Button variant="primary" size="lg" type="submit" disabled={pending}>{pending ? t.workspaces.saving : t.workspaces.save}</Button>
     </>}>
     <p className="workspace-rename-path">{workspace.directory}</p>
-    <label htmlFor="workspace-display-name">{t.workspaces.name}</label>
-    <input id="workspace-display-name" value={name} disabled={pending} autoComplete="off"
-      aria-describedby="workspace-name-help" onChange={event => setName(event.target.value)} />
-    <p id="workspace-name-help">{t.workspaces.nameHelp}</p>
+    <Field id="workspace-display-name" label={t.workspaces.name} hint={t.workspaces.nameHelp}>
+      <Input value={name} disabled={pending} autoComplete="off" onChange={event => setName(event.target.value)} />
+    </Field>
     {error ? <p className="session-delete-error" role="alert">{error}</p> : null}
   </Dialog>;
 }

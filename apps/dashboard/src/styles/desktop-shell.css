@@ -592,12 +592,7 @@
 
 .desktop-field-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-12);
-}
-
-.desktop-field-wide {
-  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .desktop-local-model-card {
@@ -663,40 +658,10 @@
   color: var(--text-soft);
 }
 
-.desktop-settings-content label {
-  display: grid;
-  gap: var(--space-8);
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-}
-
-.desktop-settings-content input,
-.desktop-settings-content select {
-  width: 100%;
-  min-height: var(--control-lg);
-  padding: 0 var(--space-12);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  outline: none;
-  background: var(--surface);
-  color: var(--text);
-  font-size: var(--font-size-ui);
-}
-
-.desktop-settings-content input:focus-visible,
-.desktop-settings-content select:focus-visible {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--focus-ring);
-}
-
 .desktop-path-input {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--control-lg);
-}
-
-.desktop-path-input input {
-  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  gap: var(--space-8);
 }
 
 .desktop-integration-fields {
@@ -927,31 +892,6 @@
   color: var(--text);
   font-family: var(--font-mono);
   font-size: var(--font-size-small);
-}
-
-.desktop-cloud-binding-dialog label {
-  display: grid;
-  gap: var(--space-8);
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-}
-
-.desktop-cloud-binding-dialog input {
-  width: 100%;
-  min-height: var(--control-lg);
-  padding: 0 var(--space-12);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  outline: none;
-  background: var(--surface);
-  color: var(--text);
-  font-size: var(--font-size-ui);
-}
-
-.desktop-cloud-binding-dialog input:focus-visible {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .desktop-notice-toast {

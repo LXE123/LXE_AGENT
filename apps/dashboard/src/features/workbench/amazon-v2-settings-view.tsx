@@ -1,3 +1,4 @@
+import { Field, Input } from "../../shared/ui/field";
 import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import { useCallback, useEffect, useState } from "react";
@@ -69,16 +70,14 @@ export function AmazonV2SettingsWorkbench({ onBack }: { onBack: () => void }) {
             onChange={event => { setBoostEnabled(event.currentTarget.checked); setNotice(""); setError(""); }} />
           {copy.enable}
         </label>
-        <label className="amazon-peak-days">{copy.days}
-          <input className="workbench-settings-input" type="text" inputMode="numeric" value={boostDays} disabled={busy}
+        <Field label={copy.days} hint={copy.daysHint}>
+          <Input className="amazon-peak-days" type="text" inputMode="numeric" value={boostDays} disabled={busy}
             aria-required={boostEnabled}
-            aria-label={copy.days} aria-describedby="amazon-peak-days-hint"
             onChange={event => { setBoostDays(event.currentTarget.value); setNotice(""); setError(""); }} />
-        </label>
+        </Field>
         <Button variant="primary" size="lg" className="workbench-primary-button workbench-action" type="submit"
           disabled={busy || (boostEnabled === settings.peak_boost_enabled && boostDays === (settings.peak_boost_days === null ? "" : String(settings.peak_boost_days)))}>{copy.save}</Button>
       </form>
-      <p className="workbench-note" id="amazon-peak-days-hint">{copy.daysHint}</p>
       {busy ? <p role="status"><LoaderCircle className="spin" size={ICON.sm} />{copy.saving}</p> : null}
     </article> : null}
   </section>;

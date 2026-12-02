@@ -1,3 +1,4 @@
+import { Select } from "./field";
 import { IconButton } from "./button";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { MoreHorizontal } from "lucide-react";
@@ -122,10 +123,10 @@ export function SkillDetailDialog({ skill, title, close, files, selectedFile, on
         {skill.commands.length ? <><h4>{t.skillModal.commands}</h4><ul>{skill.commands.map(command =>
           <li key={command}><code>{command}</code></li>)}</ul></> : null}
       </section> : null}
-      {files.length > 1 ? <select className="skill-file-select" aria-label={t.userSkills.files}
+      {files.length > 1 ? <Select className="skill-file-select" aria-label={t.userSkills.files}
         value={selectedFile} onChange={event => onSelectFile(event.target.value)}>
         {files.map(path => <option key={path} value={path}>{path}</option>)}
-      </select> : null}
+      </Select> : null}
       {loading ? <p role="status">{t.skillModal.loadingContent}</p> : binary ? <p>{t.userSkills.binary}</p>
         : content !== undefined ? <div className="skill-detail-body">
           {source || !/\.md$/iu.test(selectedFile) ? <pre className="skill-content-pre">{content}</pre>

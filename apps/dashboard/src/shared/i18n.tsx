@@ -309,7 +309,8 @@ export const ZH_TEXT = {
     notSupported: "不支持",
     fallbackTool: "工具",
     block: "块",
-    dismissNotice: "关闭提示"
+    dismissNotice: "关闭提示",
+    optional: "选填"
   },
   role: {
     user: "user",
@@ -1275,7 +1276,8 @@ export const UI_TEXT: Record<Language, UiText> = {
       notSupported: "not supported",
       fallbackTool: "tool",
       block: "block",
-      dismissNotice: "Dismiss notice"
+      dismissNotice: "Dismiss notice",
+      optional: "Optional"
     },
     role: {
       user: "user",
