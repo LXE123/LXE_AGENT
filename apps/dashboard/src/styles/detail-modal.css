@@ -1,49 +1,3 @@
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: var(--space-20);
-  background: var(--scrim);
-  z-index: var(--layer-dialog);
-}
-
-.modal {
-  width: min(820px, 100%);
-  max-height: min(720px, calc(100vh - 40px));
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  box-shadow: var(--shadow-lg);
-}
-
-.modal-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-12);
-  padding: var(--space-16);
-  border-bottom: 1px solid var(--border);
-}
-
-.modal-header h2 {
-  overflow-wrap: anywhere;
-  font-size: var(--font-size-title-sm);
-}
-
-.modal-header > div:first-child {
-  min-width: 0;
-}
-
-.modal-kicker {
-  margin-bottom: var(--space-4);
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-}
-
 .modal-subtitle {
   position: relative;
   min-width: 0;
@@ -52,11 +6,11 @@
 
 .modal-subtitle p {
   max-width: 100%;
-  margin: var(--space-6) 0 0;
+  margin: 0;
   overflow: hidden;
   color: var(--text-soft);
   font-size: var(--font-size-ui);
-  line-height: var(--line-height-ui);
+  line-height: var(--line-height-read);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -98,10 +52,7 @@
 
 .modal-content {
   display: grid;
-  max-height: 620px;
   gap: var(--space-12);
-  overflow: auto;
-  padding: var(--space-16);
   color: var(--text-soft);
   line-height: var(--line-height-read);
 }
@@ -146,20 +97,6 @@
   color: var(--text);
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-semibold);
-}
-
-.param-badge {
-  padding: var(--space-2) var(--space-8);
-  border-radius: var(--radius-full);
-  background: var(--fill);
-  color: var(--text-soft);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
-}
-
-.param-badge.required {
-  background: var(--accent-soft);
-  color: var(--accent);
 }
 
 .param-type {
@@ -208,13 +145,11 @@ pre {
 }
 
 .skill-content-pre {
-  max-height: min(520px, 58vh);
+  max-height: none;
 }
 
-/* Skill previews reuse .message-markdown typography; only their viewport differs. */
+/* The dialog body scrolls the whole skill document. */
 .skill-markdown {
-  max-height: min(520px, 58vh);
-  overflow: auto;
   padding: var(--space-12);
 }
 
@@ -364,7 +299,7 @@ pre {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
-  .catalog-section-toggle .catalog-count-badge {
+  .catalog-section-toggle .catalog-count {
     display: none;
   }
 

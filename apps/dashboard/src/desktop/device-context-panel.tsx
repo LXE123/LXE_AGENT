@@ -1,9 +1,14 @@
 import { Button } from "../shared/ui/button";
+import { Badge, type BadgeTone } from "../shared/ui/badge";
 import { ChevronDown, Monitor, RotateCcw } from "lucide-react";
-import type { DesktopCloudState } from "@lxe/desktop-protocol";
+import type { DesktopCloudPermissionStatus, DesktopCloudState } from "@lxe/desktop-protocol";
 import { ICON } from "../shared/icon-size";
 import { useUiText } from "../shared/i18n";
 import { skillTypeLabel } from "../shared/format";
+
+const permissionTone: Record<DesktopCloudPermissionStatus, BadgeTone> = {
+  pending_verification: "neutral", verified: "success", cached: "warning", unassigned: "neutral", denied: "danger", error: "danger",
+};
 
 export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
   cloud: DesktopCloudState; busy: boolean; onRefresh: () => void; onConfirm: () => void;
@@ -32,7 +37,7 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
         {pending ? <span className="device-permission-eyebrow">{t.previousDevice}</span> : null}
         <div className="device-permission-title">
           <h4>{device?.display_name || cloud.device_name || t.unknown}</h4>
-          <span className={`device-permission-status ${cloud.permission_status}`}>{t.status[cloud.permission_status]}</span>
+          <Badge tone={permissionTone[cloud.permission_status]}>{t.status[cloud.permission_status]}</Badge>
         </div>
       </div>
       <Button icon={RotateCcw} disabled={busy} onClick={onRefresh} className="device-permission-refresh">{t.refresh}</Button>

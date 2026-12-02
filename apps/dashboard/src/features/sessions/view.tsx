@@ -1,4 +1,5 @@
 import { Button, IconButton } from "../../shared/ui/button";
+import { Badge } from "../../shared/ui/badge";
 import { ICON } from "../../shared/icon-size";
 import { ForkMenu } from "./ForkMenu";
 import { useConversationLinkMenu } from "./use-conversation-link-menu";
@@ -91,7 +92,7 @@ import type {
   SessionPayload
 } from "../../api/payloads";
 import { CodeBlock, languageForPath } from "../../shared/ui/code-block";
-import { useDialogFocus } from "../../shared/ui/use-dialog-focus";
+import { ConfirmDialog } from "../../shared/ui/dialog";
 import { ProviderBrandMark } from "../../shared/ui/provider-brand-mark";
 import {
   conversationModelChoices,
@@ -118,25 +119,9 @@ function RoleBadge({ role }: { role: string }) {
   const t = useUiText();
   const normalized = roleLabel(role);
   const label = t.role[normalized as keyof typeof t.role] || normalized;
-  const icon =
-    normalized === "user" ? (
-      <UserRound aria-hidden="true" size={ICON.sm} />
-    ) : normalized === "assistant" ? (
-      <Brain aria-hidden="true" size={ICON.sm} />
-    ) : normalized === "tool" ? (
-      <Wrench aria-hidden="true" size={ICON.sm} />
-    ) : normalized === "system" ? (
-      <Settings2 aria-hidden="true" size={ICON.sm} />
-    ) : (
-      <Info aria-hidden="true" size={ICON.sm} />
-    );
-
-  return (
-    <span className={`role-badge role-${normalized}`}>
-      {icon}
-      <span>{label}</span>
-    </span>
-  );
+  const icon = normalized === "user" ? UserRound : normalized === "assistant" ? Brain
+    : normalized === "tool" ? Wrench : normalized === "system" ? Settings2 : Info;
+  return <Badge tone={normalized === "user" ? "accent" : "neutral"} icon={icon}>{label}</Badge>;
 }
 
 function MessageMeta({
@@ -1774,34 +1759,13 @@ function SessionDeleteDialog({
   onConfirm: () => void;
 }) {
   const t = useUiText();
-  const dialogRef = useDialogFocus<HTMLElement>(true, onCancel);
   const title = session.title || t.common.unnamedSession;
-  return createPortal(
-    <div className="session-delete-backdrop session-delete-confirm-backdrop conversation-chrome-theme">
-      <section
-        aria-labelledby="session-delete-title"
-        aria-describedby="session-delete-description session-delete-note"
-        aria-modal="true"
-        aria-busy={pending}
-        className="session-delete-dialog session-delete-confirm-dialog"
-        ref={dialogRef}
-        role="dialog"
-        tabIndex={-1}
-      >
-        <h2 id="session-delete-title">{t.sessions.deleteTitle}</h2>
-        <p id="session-delete-description">{t.sessions.deletePrompt(title)}</p>
-        <p id="session-delete-note" className="session-delete-note">{t.sessions.deleteNote}</p>
-        {error ? <p className="session-delete-error" role="alert">{error}</p> : null}
-        <footer>
-          <Button size="lg" className="session-delete-action" disabled={pending} onClick={onCancel}>{t.sessions.cancelDelete}</Button>
-          <Button variant="danger" size="lg" loading={pending} className="session-delete-action" disabled={pending} onClick={onConfirm}>
-            {pending ? t.sessions.deleting : t.sessions.deleteConfirm}
-          </Button>
-        </footer>
-      </section>
-    </div>,
-    document.body,
-  );
+  return <ConfirmDialog className="session-delete-dialog session-delete-confirm-dialog conversation-chrome-theme"
+    title={t.sessions.deleteTitle} description={t.sessions.deletePrompt(title)} tone="danger"
+    pending={pending} error={error} onCancel={onCancel} onConfirm={onConfirm}
+    cancelLabel={t.sessions.cancelDelete} confirmLabel={pending ? t.sessions.deleting : t.sessions.deleteConfirm}>
+    <p className="session-delete-note">{t.sessions.deleteNote}</p>
+  </ConfirmDialog>;
 }
 
 export const SessionsIndex = React.memo(function SessionsIndex({

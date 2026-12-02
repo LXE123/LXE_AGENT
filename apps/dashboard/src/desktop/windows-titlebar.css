@@ -101,13 +101,6 @@
   box-shadow: var(--shadow-md);
 }
 
-:root:has(.desktop-platform-win32) :is(.modal-backdrop, .sent-image-backdrop, .session-delete-backdrop) {
-  top: var(--desktop-caption-height);
-}
-:root:has(.desktop-platform-win32) .modal {
-  max-height: min(720px, calc(100dvh - var(--desktop-caption-height) - 40px));
-}
-
 @media (max-width: 920px) {
   .desktop-platform-win32 .app-sidebar.is-expanded {
     top: calc(var(--desktop-caption-height) + 8px);

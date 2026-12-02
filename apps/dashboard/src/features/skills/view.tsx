@@ -9,6 +9,7 @@ import {
   Warehouse
 } from "lucide-react";
 
+import { Badge } from "../../shared/ui/badge";
 import { ICON } from "../../shared/icon-size";
 import { EmptyState } from "../../shared/components";
 import { formatNumber, groupSkillsByType } from "../../shared/format";
@@ -77,7 +78,7 @@ export function SkillsView({
                 <h2>{t.skills.maintenanceCommands}</h2>
                 <p>{t.skills.maintenanceDescription}</p>
               </div>
-              <span className="catalog-count-badge">
+              <span className="catalog-count">
                 {t.common.countItems(formatNumber(maintenanceCommands.length), t.skills.commandUnit)}
               </span>
               <ChevronDown aria-hidden className="catalog-section-chevron" size={ICON.md} />
@@ -120,7 +121,7 @@ export function SkillsView({
                 <div>
                   <h2>{group.label}</h2>
                 </div>
-                <span className="catalog-count-badge">
+                <span className="catalog-count">
                   {t.common.countItems(formatNumber(group.skills.length), t.skills.itemUnit)}
                 </span>
                 <ChevronDown aria-hidden className="catalog-section-chevron" size={ICON.md} />
@@ -142,21 +143,19 @@ export function SkillsView({
                           <p className="description">{skill.description}</p>
                           {(isManagedSkill(skill) && !skill.available) || skill.source === "shared" || skill.commands.length || skill.references.length ? (
                             <div className="pill-row">
-                              {isManagedSkill(skill) && !skill.available ? <span className="pill">{
+                              {isManagedSkill(skill) && !skill.available ? <Badge>{
                                 !skill.enabled ? t.userSkills.disabled : t.userSkills.unavailable
-                              }</span> : null}
-                              {skill.source === "shared" ? <span className="pill">{t.userSkills.shared}</span> : null}
+                              }</Badge> : null}
+                              {skill.source === "shared" ? <Badge>{t.userSkills.shared}</Badge> : null}
                               {skill.commands.length ? (
-                                <span className="pill">
-                                  <TerminalSquare size={ICON.xs} />
+                                <Badge icon={TerminalSquare}>
                                   {t.skills.commands(formatNumber(skill.commands.length))}
-                                </span>
+                                </Badge>
                               ) : null}
                               {skill.references.length ? (
-                                <span className="pill">
-                                  <BookOpen size={ICON.xs} />
+                                <Badge icon={BookOpen}>
                                   {t.skills.refs(formatNumber(skill.references.length))}
-                                </span>
+                                </Badge>
                               ) : null}
                             </div>
                           ) : null}

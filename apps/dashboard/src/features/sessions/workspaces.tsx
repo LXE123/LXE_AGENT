@@ -1,4 +1,5 @@
 import { Button, IconButton } from "../../shared/ui/button";
+import { Badge } from "../../shared/ui/badge";
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
 import { FolderOpen, FolderPlus, MoreHorizontal, Plus } from "lucide-react";
 import { ICON } from "../../shared/icon-size";
@@ -48,7 +49,7 @@ function WorkspaceGroup({ workspace, label, props, onActions }: {
     <div className="workspace-group-header">
       <button type="button" className="workspace-group-toggle" aria-expanded={expanded} title={workspace?.directory} onClick={() => props.onExpandedChange(key, !expanded)}>
         <span>{label}</span>
-        {workspace?.directory === props.defaultDirectory ? <small className="workspace-default-badge">{t.workspaces.defaultBadge}</small> : null}
+        {workspace?.directory === props.defaultDirectory ? <Badge className="workspace-default-badge">{t.workspaces.defaultBadge}</Badge> : null}
       </button>
       {workspace ? <>
         <IconButton icon={MoreHorizontal} className="workspace-icon-button workspace-actions-trigger" disabled={!props.enabled}

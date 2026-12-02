@@ -65,57 +65,6 @@
   color: var(--danger);
 }
 
-/* Session and workspace deletion share this CDS confirmation style.
-   Rename and permission dialogs retain their own styles. */
-.session-delete-backdrop.session-delete-confirm-backdrop { padding: var(--space-16); }
-.session-delete-dialog.session-delete-confirm-dialog {
-  width: min(440px, 100%);
-  max-height: calc(100dvh - 32px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: var(--space-24);
-  border-color: var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface-popover);
-  color: var(--text);
-  box-shadow: var(--shadow-lg);
-}
-.session-delete-dialog.session-delete-confirm-dialog > h2 {
-  color: var(--text);
-  font-size: var(--font-size-title-sm);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-ui);
-}
-.session-delete-dialog.session-delete-confirm-dialog > p {
-  margin: var(--space-8) 0 0;
-  color: var(--text);
-  font-size: var(--font-size-body-sm);
-  line-height: var(--line-height-read);
-  overflow-wrap: anywhere;
-}
-.session-delete-dialog.session-delete-confirm-dialog > .session-delete-note {
-  color: var(--text-soft);
-  font-size: var(--font-size-ui);
-}
-.session-delete-dialog.session-delete-confirm-dialog > .session-delete-error {
-  margin-top: var(--space-16);
-  padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--danger-border);
-  border-radius: var(--radius-md);
-  background: var(--danger-soft);
-  color: var(--danger);
-  white-space: pre-wrap;
-}
-.session-delete-dialog.session-delete-confirm-dialog > footer {
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  margin-top: var(--space-24);
-}
-.session-delete-dialog.session-delete-confirm-dialog > footer > .session-delete-action {
-  min-width: 64px;
-  max-width: 100%;
-}
-
 /* Page-level empty state: a quiet hint on the existing conversation canvas.
    Layout is an LXE adaptation; do not inherit the generic empty-state card. */
 .conversation-empty-state.conversation-chrome-theme {
@@ -214,8 +163,6 @@
 .conversation-chrome-theme :is(.file-open-split, .file-open-split .file-open-part + .file-open-part) { border-color: var(--border); }
 .conversation-chrome-theme .file-open-split .file-open-part:hover:not(:disabled) { background: var(--fill); }
 .conversation-chrome-theme .file-open-split .file-open-part:focus-visible { outline-color: var(--accent); }
-.conversation-chrome-theme .file-availability-badge { color: var(--text-soft); background: var(--fill); }
-
 /* Welcome statistics use the same surfaces, without changing the metric grid
    or the 26-week heatmap. The blue sequential ramp is an LXE data-viz choice. */
 .welcome-panel.conversation-chrome-theme { --focus-ring: var(--accent); }

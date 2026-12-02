@@ -21,7 +21,7 @@ import { flushSync } from "react-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { DesktopHealth, DesktopInputAttachmentPayload, LxeDesktopBridge, SessionPayload, WorkspaceSummaryPayload } from "@lxe/desktop-protocol";
 import { ConversationComposer } from "../../src/features/sessions/view";
-import { useDialogFocus } from "../../src/shared/ui/use-dialog-focus";
+import { ConfirmDialog, Dialog } from "../../src/shared/ui/dialog";
 import { MermaidBlock } from "../../src/shared/ui/markdown";
 import { I18nContext, LANGUAGE_STORAGE_KEY, UI_TEXT } from "../../src/shared/i18n";
 import { THEME_STORAGE_KEY } from "../../src/shared/appearance";
@@ -431,26 +431,33 @@ function renderComposer() {
     <QueryClientProvider client={queryClient!}>{referenceMode ? <div style={{height:"min(650px, 100dvh)"}}><FilePreviewLayout sessionId={conversationKey}><div data-test-ui="composer reference fixture" style={{display:"flex",flexDirection:"column",justifyContent:"flex-end",height:"100%"}}><UserReferenceText text={'历史 @销售.md /office-xlsx /unknown'} skills={["office-xlsx"]} />{composer()}</div></FilePreviewLayout></div> : composer()}</QueryClientProvider>
   </I18nContext.Provider>));
 }
-function Dialog({ name, close, children }: { name: string; close: () => void; children?: React.ReactNode }) {
-  const ref = useDialogFocus<HTMLDivElement>(true, close);
-  return <div role="dialog" aria-modal="true" aria-label={name} tabIndex={-1} ref={ref}>{children}</div>;
-}
-function DialogFixture({ empty = false }: { empty?: boolean }) {
+type DialogScenario = "fields" | "empty" | "footer" | "dismissible" | "busy" | "confirm";
+
+function DialogFixture({ scenario }: { scenario: DialogScenario }) {
   const [open, setOpen] = useState(false);
   const [nested, setNested] = useState(false);
+  const [pending, setPending] = useState(false);
+  const close = () => setOpen(false);
   return <>
     <button id="opener" onClick={() => setOpen(true)}>Open dialog</button>
-    {open && <Dialog name="Outer" close={() => setOpen(false)}>
-      {!empty && <>
-        <button id="hidden-first" hidden>Hidden</button>
-        <button disabled tabIndex={0}>Disabled</button>
-        <button id="first">First</button>
-        <button id="open-nested" onClick={() => setNested(true)}>Open nested</button>
-        <button id="last">Last</button>
-        <button hidden>Hidden last</button>
-      </>}
-    </Dialog>}
-    {open && nested && <Dialog name="Inner" close={() => setNested(false)}><button id="inner">Inner control</button></Dialog>}
+    {open && (scenario === "confirm" ? <ConfirmDialog title="Delete item" confirmLabel="Delete" cancelLabel="Cancel"
+      pending={pending} onConfirm={() => setPending(true)} onCancel={close} /> :
+      <Dialog title="Outer" onClose={close} closeButton={scenario === "busy"}
+        dismissOnBackdrop={scenario === "dismissible" || scenario === "busy"} busy={scenario === "busy"}
+        footer={scenario === "footer" ? <><button disabled>Disabled</button><button id="footer">Continue</button></> : undefined}>
+        {scenario === "fields" && <>
+          <input hidden />
+          <fieldset disabled><input /></fieldset>
+          <input id="first" />
+          <button id="open-nested" onClick={() => setNested(true)}>Open nested</button>
+          <button id="last">Last</button>
+          <button hidden>Hidden last</button>
+          {nested && <Dialog title="Inner" closeButton={false} onClose={() => setNested(false)}>
+            <input tabIndex={-1} />
+            <button id="inner" data-autofocus>Inner control</button>
+          </Dialog>}
+        </>}
+      </Dialog>)}
     <button id="outside">Outside</button>
   </>;
 }
@@ -549,7 +556,7 @@ const fixture = {
   referenceSession(session: string) { conversationKey = session; renderComposer(); },
   referenceCandidates(items: typeof candidateOverride) { candidateOverride = items; },
   mountReferences() { referenceMode = true; candidateOverride = undefined; reset(); composerOptions = {}; conversationKey = `references-${++serial}`; renderComposer(); },
-  mountDialog(empty = false) { reset(); flushSync(() => root!.render(<DialogFixture empty={empty} />)); },
+  mountDialog(scenario: DialogScenario = "fields") { reset(); flushSync(() => root!.render(<DialogFixture scenario={scenario} />)); },
   mountComposer(options: ComposerOptions = {}) {
     reset(); composerOptions = options; conversationKey = `behavior-${++serial}`; renderComposer();
   },
@@ -571,7 +578,7 @@ const fixture = {
     return workspace.workspace_id;
   },
   state() { return { calls, sends, stops, workspaces: workspaceRegistry, sessions: workspaceSessions, active: document.activeElement?.id,
-    dialogs: [...document.querySelectorAll('[role="dialog"]')].map(el => el.getAttribute("aria-label")) }; },
+    dialogs: [...document.querySelectorAll("dialog:modal")].map(el => el.querySelector("h2")?.textContent) }; },
   setHealth(patch: Partial<DesktopHealth>) {
     if (workspaceMode && patch.workspace_root) registerWorkspace(patch.workspace_root);
     Object.assign(health, patch); notifyHealth?.({ ...health }); invalidateDashboard?.();

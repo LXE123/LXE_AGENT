@@ -118,7 +118,7 @@ app.whenReady().then(async () => {
         await click(".lxe-update-manual-button");
         assert.deepEqual((await state()).calls.map(c=>c.operation), ["update.check"]);
         assert.equal(await js("document.querySelector('.lxe-update-manual-button').innerText"), "Download update");
-        assert.equal(await js("document.querySelectorAll('[role=dialog]').length"), 0);
+        assert.equal(await js("document.querySelectorAll('dialog:modal').length"), 0);
       });
       await step("download binds the shown release and suppresses duplicate clicks", async () => {
         await click(".lxe-update-manual-button");
@@ -133,7 +133,7 @@ app.whenReady().then(async () => {
       });
       await step("later preserves the download and installation is explicit", async () => {
         await click(".lxe-update-actions button:first-child");
-        assert.equal(await js("document.querySelectorAll('[role=dialog]').length"),0);
+        assert.equal(await js("document.querySelectorAll('dialog:modal').length"),0);
         await click(".lxe-update-manual-button"); await click(".lxe-update-primary");
         const installs=(await state()).calls.filter(c=>c.operation==="update.install");
         assert.equal(installs.length,1); assert.equal(installs[0].input.build_id,"renderer-build");
@@ -165,12 +165,12 @@ app.whenReady().then(async () => {
       });
       await step("full access requires confirmation; cancel preserves mode", async () => {
         await choose("Full access");
-        await waitFor("Boolean(document.querySelector('#permission-full-title'))", "confirmation shown");
+        await waitFor("Boolean(document.querySelector('dialog:modal.permission-confirm-dialog h2'))", "confirmation shown");
         await click(".session-delete-dialog footer button:first-child");
         assert.match(await mode(), /Read Only/);
         await choose("Full access");
         await click(".session-delete-dialog footer button:last-child");
-        await waitFor("!document.querySelector('#permission-full-title') && document.querySelector('.permission-picker > button').innerText.includes('Full access')", "full saved");
+        await waitFor("!document.querySelector('dialog:modal.permission-confirm-dialog h2') && document.querySelector('.permission-picker > button').innerText.includes('Full access')", "full saved");
       });
       await step("approval takeover hides the toolbar and restores drafts after separate decisions", async () => {
         await type("Keep this draft");
@@ -391,9 +391,19 @@ app.whenReady().then(async () => {
         assert.ok(sizes[1].scroll > 0 && sizes[1].leftGap >= 0);
       });
     } else if (suite === "dialog") {
+      const pointer = async (down, up = down) => {
+        win.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...down });
+        win.webContents.sendInputEvent({ type: "mouseMove", ...up });
+        win.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...up });
+        await settle();
+      };
+      const outside = { x: 4, y: 4 };
       await step("focus enters the first visible control and wraps in both directions", async () => {
         await js("behavior.mountDialog()"); await click("#opener");
         assert.equal((await state()).active, "first", "initial focus skips hidden and disabled controls");
+        assert.equal(await js("document.querySelector('dialog:modal').parentElement === document.body"), true);
+        await focus("#outside");
+        assert.equal((await state()).active, "first", "the background is inert");
         await key("Tab", ["shift"]);
         assert.equal((await state()).active, "last");
         await key("Tab");
@@ -415,12 +425,48 @@ app.whenReady().then(async () => {
         assert.equal((await state()).active, "opener", "unmounted dialog no longer traps keys");
       });
       await step("an empty dialog keeps focus until Escape", async () => {
-        await js("behavior.mountDialog(true)"); await click("#opener");
+        await js("behavior.mountDialog('empty')"); await click("#opener");
+        assert.equal(await js("document.activeElement.matches('dialog:modal')"), true);
         for (const modifiers of [[], ["shift"]]) {
           await key("Tab", modifiers);
-          assert.equal(await js("document.activeElement.getAttribute('role')"), "dialog");
+          assert.equal(await js("document.activeElement.matches('dialog:modal')"), true);
         }
         await key("Escape"); assert.equal((await state()).active, "opener");
+      });
+      await step("footer receives focus and default backdrop keeps the dialog open", async () => {
+        await js("behavior.mountDialog('footer')"); await click("#opener");
+        assert.equal((await state()).active, "footer");
+        await pointer(outside);
+        assert.deepEqual((await state()).dialogs, ["Outer"]);
+        await js("document.querySelector('dialog:modal').close()");
+        await waitFor("!document.querySelector('dialog')", "native close unmounts the dialog");
+        assert.equal((await state()).active, "opener");
+      });
+      await step("backdrop dismissal requires both ends of the gesture outside", async () => {
+        await js("behavior.mountDialog('dismissible')"); await click("#opener");
+        const inside = await js("(() => { const r=document.querySelector('dialog:modal').getBoundingClientRect(); return { x:Math.round(r.left+4), y:Math.round(r.top+4) }; })()");
+        await pointer(inside, outside);
+        assert.deepEqual((await state()).dialogs, ["Outer"]);
+        await pointer(outside);
+        assert.deepEqual((await state()).dialogs, []);
+        assert.equal((await state()).active, "opener");
+      });
+      await step("busy dialogs ignore Escape and backdrop and recover from a native close", async () => {
+        await js("behavior.mountDialog('busy')"); await click("#opener");
+        assert.equal(await js("document.querySelector('dialog:modal header button').disabled"), true);
+        await key("Escape"); await pointer(outside);
+        assert.deepEqual((await state()).dialogs, ["Outer"]);
+        await js("document.querySelector('dialog:modal').close()");
+        await waitFor("document.querySelector('dialog:modal')?.getAttribute('aria-busy') === 'true'", "busy dialog reopened");
+      });
+      await step("confirm focuses Cancel and locks both actions during confirmation", async () => {
+        await js("behavior.mountDialog('confirm')"); await click("#opener");
+        assert.equal(await js("document.activeElement.textContent"), "Cancel");
+        await click("dialog:modal footer button:last-child");
+        assert.equal(await js("document.querySelectorAll('dialog:modal[aria-busy=true] footer button:disabled').length"), 2);
+        assert.equal(await js("!!document.querySelector('dialog:modal footer button[aria-busy=true] .ui-button-spinner')"), true);
+        await key("Escape");
+        assert.deepEqual((await state()).dialogs, ["Delete item"]);
       });
     } else if (suite === "composer") {
       await step("toolbar controls fit a narrow chat column and identify the open picker in both themes", async () => {
@@ -705,7 +751,7 @@ app.whenReady().then(async () => {
         await paste("'j'.repeat(480581)");
         assert.equal(await cardCount(), 2);
         await click(chips + " .turn-file-chip");
-        assert.equal(await js("document.querySelector('[role=dialog] pre').textContent"), '😀'.repeat(5001));
+        assert.equal(await js("document.querySelector('dialog:modal pre').textContent"), '😀'.repeat(5001));
         await key("Escape");
         await click(chips + " .input-attachment-remove");
         assert.equal(await cardCount(), 1);
@@ -781,6 +827,10 @@ app.whenReady().then(async () => {
       await step("real settings dialog restores focus to its sidebar trigger", async () => {
         await click(".sidebar-settings-button");
         assert.equal(await js("document.querySelector('.desktop-settings-modal').contains(document.activeElement)"), true);
+        win.webContents.sendInputEvent({ type: "mouseDown", x: 3, y: 45, button: "left", clickCount: 1 });
+        win.webContents.sendInputEvent({ type: "mouseUp", x: 3, y: 45, button: "left", clickCount: 1 });
+        await settle();
+        assert.equal(await js("!!document.querySelector('dialog:modal.desktop-settings-modal')"), true);
         await key("Escape");
         assert.equal(await js("Boolean(document.querySelector('.desktop-settings-modal'))"), false);
         assert.equal(await js("document.activeElement.matches('.sidebar-settings-button')"), true);
@@ -857,6 +907,14 @@ app.whenReady().then(async () => {
         assert.equal(await js("getComputedStyle(document.querySelector('.lxe-update-label')).display"), "none");
         await click(".lxe-update-button");
         assert.equal(await js("Boolean(document.querySelector('.lxe-update-dialog'))"), true);
+        await key("Escape");
+        await click(".sidebar-settings-button");
+        await waitFor("document.querySelector('.desktop-settings-modal .lxe-update-manual-button')?.textContent", "settings update control");
+        await click(".desktop-settings-modal .lxe-update-manual-button");
+        assert.equal(await js("document.querySelectorAll('dialog:modal').length"), 2);
+        await key("Escape");
+        assert.equal(await js("document.querySelectorAll('dialog:modal').length"), 1);
+        assert.equal(await js("document.activeElement.matches('.desktop-settings-modal .lxe-update-manual-button')"), true);
         await key("Escape");
         await js("window.lxe.desktop.getUpdateState=async()=>({phase:'unsupported'});undefined");
       });

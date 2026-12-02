@@ -46,7 +46,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await js("behavior.workbenchMedia('scan')"); await settle();
     assert.equal(await js("document.querySelectorAll('.workbench-table tbody tr').length"), 4);
     assert.ok(await js("document.querySelector('.workbench-table').textContent.includes('ExifToolError: File format error')"));
-    assert.notEqual(await js("getComputedStyle(document.querySelector('.workbench-status.status-unsupported')).color"), await js("getComputedStyle(document.querySelector('.workbench-status.status-failed')).color"));
+    assert.notEqual(await js("getComputedStyle(document.querySelector('.workbench-table .ui-badge[data-tone=neutral]')).color"), await js("getComputedStyle(document.querySelector('.workbench-table .ui-badge[data-tone=danger]')).color"));
     assert.equal(await js("document.querySelectorAll('.workbench-primary-button').length"), 1);
     await themes("media-review", true);
     await click('.workbench-output-actions button');
@@ -68,8 +68,6 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await waitFor("document.querySelectorAll('.asset-slot').length===5", "assets ready");
     assert.equal(await js("document.querySelector('#input-assets-title').textContent"), "FBA模版与数据源");
     assert.equal(await js("document.querySelector('.input-assets-view').textContent.includes('越南备货设置')"), false);
-    assert.equal(await js("document.querySelector('.input-assets-view').textContent.includes('vietnam_full_workbook')"), false);
-    assert.equal(await js("document.querySelector('.input-assets-view').textContent.includes('越南备货完整模板')"), false);
     assert.equal(await js("document.querySelector('.workbench-detail-meta').textContent"), "3 / 5 已就绪");
     assert.equal(await js("document.querySelectorAll('.asset-slot-previous').length"), 1);
     assert.equal(await js("document.querySelectorAll('.asset-slot-empty').length"), 1);
@@ -125,7 +123,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     win.webContents.debugger.attach("1.3");
     try {
       await win.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
-      assert.equal(await js("getComputedStyle(document.querySelector('.fba-capacity-state .spin')).animationName"), "workbench-spin", "the running badge spins");
+      assert.equal(await js("getComputedStyle(document.querySelector('.fba-capacity-state .ui-badge-spinner')).animationName"), "ui-badge-spin", "the running badge spins");
     } finally { win.webContents.debugger.detach(); }
     assert.equal(await js("(() => { const form = document.querySelector('.fba-capacity-form').getBoundingClientRect(); const run = document.querySelector('.fba-capacity-run').getBoundingClientRect(); return run.left > form.right && Math.abs(run.top - form.top) < 4; })()"), true, "start on the left, results on the right");
     assert.equal(await js("(() => { const side = document.querySelector('.fba-capacity-side'), layout = document.querySelector('.fba-capacity-layout').getBoundingClientRect(), box = side.getBoundingClientRect(), run = document.querySelector('.fba-capacity-run').getBoundingClientRect(); return getComputedStyle(side).backgroundSize === '1px calc(100% - 20px)' && Math.abs(box.bottom - layout.bottom) < 1 && Math.abs(box.right - (document.querySelector('.fba-capacity-form').getBoundingClientRect().right + run.left) / 2) < 2; })()"), true, "a rule starting below the header sits midway between the columns");
@@ -157,7 +155,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.equal(await js(`document.querySelector('${toggle}').checked`), false, "cancel keeps it off");
     await click(toggle);
     await waitFor("Boolean(document.querySelector('.permission-confirm-dialog'))", "Full access asks again");
-    await click(".permission-confirm-primary");
+    await click(".permission-confirm-dialog button[data-variant=contrast]");
     await waitFor(`document.querySelector('${toggle}').checked`, "Full access on");
     await js("behavior.fba.phase('running')");
     const before = (await state()).calls.length;

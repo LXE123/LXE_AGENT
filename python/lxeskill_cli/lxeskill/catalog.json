@@ -453,7 +453,6 @@
     "browser_workflows": {"dir": "browser/workflows", "holds": "紫鸟浏览器固定流程的中间产物，按 session_id 分子目录。", "legacy_dirs": []}
   },
   "input_assets": {
-    "vietnam_full_workbook": {"display_name": "东南亚越南备货完整模板", "used_by": ["越南备货清单生成"], "dir": "vietnam/full_workbook", "holds": "保留改库存、改折扣、报官方活动、竞价报名四张原始工作表，计算成功后只更新其他五张表。"},
     "export_tax_master": {"display_name": "出口退税总表", "used_by": ["采购汇总", "备货工作簿"], "dir": "fba/export_tax_master", "holds": "SKU表 提供库存sku/型号/原价/厂家，供应商合同信息 提供供货方/单位/合同产品名称。"},
     "contract_template": {"display_name": "采购合同模板", "used_by": ["采购汇总（正式模式）", "采购合同"], "dir": "fba/contract_template", "holds": "包含附加件明细模板，以及每个供应商一个 sheet。"},
     "customs_template": {"display_name": "报关资料模板", "used_by": ["报关资料填写"], "dir": "fba/customs_template", "holds": "CLI 只复制副本填写，原件不改。"},

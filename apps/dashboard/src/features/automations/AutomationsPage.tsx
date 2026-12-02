@@ -1,9 +1,10 @@
+import { Dialog } from "../../shared/ui/dialog";
 import { Button, IconButton } from "../../shared/ui/button";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ICON } from "../../shared/icon-size";
 import { AutomationResumeDialog } from "./AutomationResumeDialog";
-import { Clock3, Plus, Play, Pause, Pencil, Trash2, ArrowUpRight, X, ChevronDown } from "lucide-react";
+import { Clock3, Plus, Play, Pause, Pencil, Trash2, ArrowUpRight, ChevronDown } from "lucide-react";
 import type { Automation, AutomationDefinition, AutomationRunView, SessionPayload } from "@lxe/desktop-protocol";
 import { automationActions } from "../../api/automation-actions";
 import { sessionActions } from "../../api/session-actions";
@@ -82,14 +83,6 @@ export function AutomationsPage({ ready, onOpenSession, defaultWorkspaceId }: { 
 }
 
 function AutomationEditor({ task, onClose, onSaved, defaultWorkspaceId }: { task?: Automation; defaultWorkspaceId?: string | null; onClose(): void; onSaved(task: Automation): Promise<void> }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    // Close before React removes the dialog so native focus restoration still has its opener.
-    const element = dialog.current;
-    element?.showModal();
-    element?.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
-    return () => element?.close();
-  }, []);
   const [name, setName] = useState(task?.name ?? "");
   const [prompt, setPrompt] = useState(task?.prompt ?? "");
   const [mode, setMode] = useState<"new" | "reuse">(task?.target.mode ?? "new");
@@ -131,18 +124,15 @@ function AutomationEditor({ task, onClose, onSaved, defaultWorkspaceId }: { task
   }
   const workspaceField = <label className="automation-schedule-row"><span>工作区</span><select name="workspace" required value={workspace} onChange={event => setWorkspace(event.target.value)}><option value="">{workspaces.data?.items.length ? "选择工作区" : "请先在对话页添加工作区"}</option>{workspaces.data?.items.map(item => <option key={item.workspace_id} value={item.workspace_id}>{item.display_name || item.directory}</option>)}</select></label>;
   const options = sessions.data?.items.filter(item => item.source_summary.platform === "desktop") ?? [];
-  return <dialog ref={dialog} tabIndex={-1} onKeyDown={event => {
-    if (event.key !== "Tab") return;
-    const controls = [...event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled):not([tabindex='-1']), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)")].filter(element => element.getClientRects().length > 0);
-    const first = controls[0], last = controls.at(-1);
-    if (!first) { event.preventDefault(); event.currentTarget.focus(); }
-    else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-  }} role="dialog" aria-modal="true" aria-labelledby="automation-editor-title" className="automation-editor" aria-busy={saving} onCancel={event => { event.preventDefault(); if (!saving) onClose(); }}>
-    <header><h2 id="automation-editor-title">{task ? "编辑任务" : "新建定时任务"}</h2><IconButton variant="secondary" size="lg" icon={X} label="关闭" disabled={saving} onClick={onClose} /></header>
-    <form onSubmit={event => { event.preventDefault(); void submit(false); }} onChange={() => setPreview(undefined)}>
-      <div className="automation-editor-scroll">
-      <fieldset className="automation-editor-fields" disabled={saving} aria-label="任务配置">
+  return <Dialog size="md" className="automation-editor" onClose={onClose} busy={saving}
+    title={task ? "编辑任务" : "新建定时任务"} closeLabel="关闭"
+    form={{ onSubmit: event => { event.preventDefault(); void submit(false); }, onChange: () => setPreview(undefined) }}
+    footerStart={<Button size="lg" disabled={saving} onClick={event => { if (event.currentTarget.form?.reportValidity()) void submit(true); }}>预览时间</Button>}
+    footer={<>
+      <Button size="lg" disabled={saving} onClick={onClose}>取消</Button>
+      <Button variant="primary" size="lg" className="automation-primary" disabled={saving} type="submit">{saving ? "处理中…" : "保存任务"}</Button>
+    </>}>
+    <fieldset className="automation-editor-fields" disabled={saving} aria-label="任务配置">
       <label>任务名称 <span className="automation-optional">选填</span><input name="name" maxLength={120} value={name} onChange={event => setName(event.target.value)} placeholder="留空后根据任务内容自动生成"/></label>
       <label>任务提示词<textarea name="prompt" required rows={4} maxLength={32768} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="告诉 Agent 要做什么，以及你希望得到的结果。"/></label>
       <ScheduleFields value={schedule} zone={zone} onChange={value => { setSchedule(value); setPreview(undefined); }}/>
@@ -161,13 +151,10 @@ function AutomationEditor({ task, onClose, onSaved, defaultWorkspaceId }: { task
         </>}
         <ScheduleAdvanced value={schedule} zone={zone} onChange={value => { setSchedule(value); setPreview(undefined); }} onZoneChange={value => { setZone(value); setPreview(undefined); }}/>
       </div>}
-      </fieldset>
-      {(error || workspaces.error || models.error || currentModel.error || sessions.error) && <p className="automation-error" role="alert">{error || queryError(workspaces.error || models.error || currentModel.error || sessions.error)}</p>}
-      {preview && <div className="automation-notice"><strong>接下来的计划时间</strong>{preview.times.map(time => <div key={time}>{date(time, zone)}</div>)}{preview.jitter_seconds > 0 && <small>实际触发会错开约 ±{preview.jitter_seconds} 秒，以分散同时间任务。</small>}</div>}
-      <p className="automation-muted automation-editor-note">应用保持运行时，任务会按所选时区执行。</p>
-      {saving && <p className="automation-muted" role="status">正在处理，请稍候…</p>}
-      </div>
-      <footer><Button size="lg" disabled={saving} onClick={event => { if (event.currentTarget.form?.reportValidity()) void submit(true); }}>预览时间</Button><div><Button size="lg" disabled={saving} onClick={onClose}>取消</Button><Button variant="primary" size="lg" className="automation-primary" disabled={saving} type="submit">{saving ? "处理中…" : "保存任务"}</Button></div></footer>
-    </form>
-  </dialog>;
+    </fieldset>
+    {(error || workspaces.error || models.error || currentModel.error || sessions.error) && <p className="automation-error" role="alert">{error || queryError(workspaces.error || models.error || currentModel.error || sessions.error)}</p>}
+    {preview && <div className="automation-notice"><strong>接下来的计划时间</strong>{preview.times.map(time => <div key={time}>{date(time, zone)}</div>)}{preview.jitter_seconds > 0 && <small>实际触发会错开约 ±{preview.jitter_seconds} 秒，以分散同时间任务。</small>}</div>}
+    <p className="automation-muted automation-editor-note">应用保持运行时，任务会按所选时区执行。</p>
+    {saving && <p className="automation-muted" role="status">正在处理，请稍候…</p>}
+  </Dialog>;
 }

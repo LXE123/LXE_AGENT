@@ -1,0 +1,37 @@
+.ui-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  border-radius: var(--radius-xs);
+  font-weight: var(--font-weight-regular);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* Heights are in rem so the badge grows with the text-size setting. */
+.ui-badge:where([data-size="sm"]) {
+  min-height: 1.25rem;
+  padding-inline: var(--space-6);
+  font-size: var(--font-size-caption);
+}
+
+.ui-badge:where([data-size="md"]) {
+  min-height: 1.5rem;
+  padding-inline: var(--space-8);
+  font-size: var(--font-size-small);
+}
+
+.ui-badge > svg { flex: none; }
+
+.ui-badge[data-tone="neutral"] { background: var(--fill); color: var(--text-soft); }
+.ui-badge[data-tone="accent"] { background: var(--accent-soft); color: var(--accent); }
+.ui-badge[data-tone="success"] { background: var(--success-soft); color: var(--success); }
+.ui-badge[data-tone="warning"] { background: var(--warning-soft); color: var(--warning); }
+.ui-badge[data-tone="danger"] { background: var(--danger-soft); color: var(--danger); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-badge-spinner { animation: ui-badge-spin 1s linear infinite; }
+}
+@keyframes ui-badge-spin { to { transform: rotate(360deg); } }

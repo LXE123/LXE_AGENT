@@ -2,30 +2,6 @@
 .permission-error { color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--font-size-small); }
 .permission-picker > .permission-error { position: absolute; bottom: 100%; background: var(--surface); padding: var(--space-10); width: 300px; box-shadow: var(--shadow-md); border-radius: var(--radius-md); z-index: calc(var(--layer-raised) + 2); }
 
-.session-delete-backdrop.permission-confirm-backdrop { background: var(--scrim); }
-.session-delete-dialog.permission-confirm-dialog {
-  --confirm-surface: var(--surface-popover);
-  --confirm-ink: var(--text);
-  --confirm-description: var(--text-soft);
-  --confirm-border: var(--border-strong);
-  width: min(440px, 100%);
-  max-height: calc(100dvh - 48px);
-  overflow: auto;
-  padding: var(--space-24);
-  border: 1px solid var(--confirm-border);
-  border-radius: var(--radius-xl);
-  background: var(--confirm-surface);
-  color: var(--confirm-ink);
-  box-shadow: var(--shadow-lg);
-}
-.session-delete-dialog.permission-confirm-dialog > h2 { margin: 0; color: var(--confirm-ink); font-size: var(--font-size-title-sm); font-weight: var(--font-weight-medium); line-height: var(--line-height-ui); }
-.session-delete-dialog.permission-confirm-dialog > p { margin: var(--space-8) 0 0; color: var(--confirm-description); font-size: var(--font-size-body-sm); line-height: var(--line-height-read); overflow-wrap: anywhere; text-wrap: wrap; }
-.session-delete-dialog.permission-confirm-dialog > .permission-confirm-error { margin-top: var(--space-16); color: var(--danger); white-space: pre-wrap; font-size: var(--font-size-body-sm); }
-.session-delete-dialog.permission-confirm-dialog > footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-8); margin-top: var(--space-24); }
-.session-delete-dialog.permission-confirm-dialog > footer > .permission-dialog-action {
-  min-width: 60px;
-  max-width: 100%;
-}
 /* LXE adaptation of CDS surface, ink and state tokens; not an upstream approval-card spec. */
 .permission-approval { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-sm); }
 .permission-approval-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-6) var(--space-16); padding: var(--space-16) var(--space-16) 0; }
