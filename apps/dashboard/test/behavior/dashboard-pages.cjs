@@ -242,9 +242,9 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
   await step('settings navigation shows real status, version and an independently scrolling body', async () => {
     await settings();
     assert.equal(await js("document.querySelector('.desktop-version').textContent"), 'vfixture');
-    assert.equal(await js("Boolean(document.querySelector('.desktop-health-message'))"), false);
+    assert.equal(await js("Boolean(document.querySelector('.desktop-status-panel > .ui-notice[data-tone=danger]'))"), false);
     await js("behavior.setHealth({gateway:'error',message:'EIO: fixture gateway failed',version:''})");
-    await waitFor("document.querySelector('.desktop-health-message')?.textContent==='EIO: fixture gateway failed'", 'actual status error');
+    await waitFor("document.querySelector('.desktop-status-panel > .ui-notice[data-tone=danger]')?.textContent==='EIO: fixture gateway failed'", 'actual status error');
     assert.equal(await js("document.querySelector('.desktop-version').textContent"), '—');
     const nav = await js("Array.from(document.querySelectorAll('.desktop-settings-nav-item')).map(e=>e.textContent)");
     assert.ok(nav.length >= 7);

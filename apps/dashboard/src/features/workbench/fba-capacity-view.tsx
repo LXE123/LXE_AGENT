@@ -1,3 +1,4 @@
+import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import { Badge, type BadgeTone } from "../../shared/ui/badge";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -213,12 +214,14 @@ export function FbaCapacityWorkbench({ ready, defaultDirectory, onBack, onOpenSe
 
   return <section className="workbench-tool-view workbench-detail fba-capacity" aria-labelledby="fba-capacity-title">
     <WorkbenchPageHeader title={copy.title} titleId="fba-capacity-title" description={copy.subtitle} onBack={onBack} />
-    {!desktop ? <p className="workbench-error" role="alert">{copy.unavailable}</p> : null}
-    {error ? <p className="workbench-error" role="alert">{error}</p> : null}
-    {skills.error ? <p className="workbench-error" role="alert">{errorText(skills.error)}</p> : null}
-    {desktop && installed === false ? <p className="fba-capacity-notice" role="status">
-      {copy.skillMissing}<Button className="workbench-action" size="lg" trailingIcon={ArrowUpRight} onClick={onInstallSkill}>{copy.installSkill}</Button>
-    </p> : null}
+    {!desktop ? <Notice tone="danger" className="workbench-detail-notice">{copy.unavailable}</Notice> : null}
+    {error ? <Notice tone="danger" className="workbench-detail-notice">{error}</Notice> : null}
+    {skills.error ? <Notice tone="danger" className="workbench-detail-notice">{errorText(skills.error)}</Notice> : null}
+    {desktop && installed === false ? <Notice tone="warning" className="workbench-detail-notice" action={
+      <Button className="workbench-action" size="lg" trailingIcon={ArrowUpRight} onClick={onInstallSkill}>{copy.installSkill}</Button>
+    }>
+      {copy.skillMissing}
+    </Notice> : null}
 
     <div className="fba-capacity-layout">
     <div className="fba-capacity-side">
@@ -286,10 +289,11 @@ export function FbaCapacityWorkbench({ ready, defaultDirectory, onBack, onOpenSe
 
     <div className="fba-capacity-main">
     {active ? <article className="workbench-settings-card fba-capacity-run" aria-labelledby="fba-capacity-run-title">
-      {viewingPast ? <p className="fba-capacity-past" role="status">
-        {copy.viewingPast(time(active.created_at))}
+      {viewingPast ? <Notice tone="neutral" action={
         <Button variant="ghost" size="sm" className="fba-capacity-link workbench-action" onClick={() => setActiveId(latest.id)}>{copy.backToLatest}</Button>
-      </p> : null}
+      }>
+        {copy.viewingPast(time(active.created_at))}
+      </Notice> : null}
       <header className="fba-capacity-run-header">
         <div>
           <h2 id="fba-capacity-run-title">{copy.current}</h2>
@@ -320,7 +324,7 @@ export function FbaCapacityWorkbench({ ready, defaultDirectory, onBack, onOpenSe
         {gone || (state && settled(state)) ? <Button variant="danger" size="lg" icon={X} className="fba-capacity-forget workbench-action" onClick={() => forget(active)}>{copy.forget}</Button> : null}
         <span className="fba-capacity-output" title={folder ?? active.output}>{copy.output}：<code>{active.output}</code></span>
       </div>
-      {resultError ? <p className="workbench-error" role="alert">{resultError}</p> : null}
+      {resultError ? <Notice tone="danger">{resultError}</Notice> : null}
       {results && !gone ? results.length ? <section className="fba-capacity-files" aria-label={copy.workbooks}>
           <h3>{copy.workbooks}</h3>
           <ul>{results.map(book => <li key={book.path}>

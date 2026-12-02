@@ -106,9 +106,4 @@
   content: "·";
 }
 
-.connection-row-error {
-  grid-column: 1 / -1;
-  color: var(--danger);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-ui);
-}
+.connection-row-error { grid-column: 1 / -1; }

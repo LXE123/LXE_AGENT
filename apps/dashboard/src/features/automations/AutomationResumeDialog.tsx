@@ -1,3 +1,4 @@
+import { Notice } from "../../shared/ui/notice";
 import { Dialog } from "../../shared/ui/dialog";
 import { Button } from "../../shared/ui/button";
 import { useState } from "react";
@@ -31,12 +32,12 @@ export function AutomationResumeDialog({ task, onClose, onSaved }: {
       <Button size="lg" disabled={saving} onClick={onClose}>取消</Button>
       <Button variant="primary" size="lg" type="submit" className="automation-primary" disabled={saving}>{saving ? "处理中…" : "保存并恢复"}</Button>
     </>}>
-    <p id="automation-resume-notice" className="automation-notice" role="status">原定时间已过，请重新选择执行时间。保存后恢复计划。</p>
+    <Notice id="automation-resume-notice" tone="warning">原定时间已过，请重新选择执行时间。保存后恢复计划。</Notice>
     <fieldset className="automation-editor-fields" disabled={saving} aria-label="新的执行时间">
       <label>执行时间<input type="datetime-local" required aria-describedby="automation-resume-notice automation-resume-zone" value={at} onChange={event => setAt(event.target.value)}/>
         <small id="automation-resume-zone">时区：{task.timezone}。任务提示词和对话设置保持不变。</small></label>
     </fieldset>
-    {error && <p className="automation-error" role="alert">{error}</p>}
+    {error && <Notice tone="danger">{error}</Notice>}
     {saving && <p className="automation-muted" role="status">正在处理，请稍候…</p>}
   </Dialog>;
 }

@@ -108,9 +108,6 @@
   background: var(--bg); border: 1px solid var(--border);
   border-radius: var(--radius-md); color: var(--text-soft); box-shadow: none;
 }
-.activity-theme .dashboard-query-notice {
-  background: var(--danger-soft); color: var(--danger); border-color: var(--danger-border);
-}
 .activity-theme .dashboard-refresh-indicator { background: var(--surface-popover); }
 @container activity-content (max-width: 960px) {
   .activity-theme .usage-summary-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }

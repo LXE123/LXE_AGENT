@@ -45,9 +45,6 @@
   background: var(--fill);
   outline: none;
 }
-.capabilities-theme .dashboard-query-notice {
-  background: var(--danger-soft); color: var(--danger); border-color: var(--danger-border);
-}
 .capabilities-theme .dashboard-refresh-indicator { background: var(--surface-popover); }
 .capabilities-theme .empty-state {
   padding: var(--space-32) var(--space-20); border: 1px solid var(--border); border-radius: var(--radius-lg);
@@ -113,8 +110,6 @@
 .capabilities-theme .mcp-toggle {
   min-width: 64px;
 }
-.capabilities-theme .connection-row-error { padding: var(--space-10) var(--space-12); border-radius: var(--radius-sm); background: var(--danger-soft); font-size: var(--font-size-small); overflow-wrap: anywhere; }
-
 /* Model comparison keeps a single flat tile per provider, with no inner card. */
 .capabilities-theme .models-page { gap: var(--space-32); }
 .capabilities-theme .models-source-section { gap: var(--space-20); margin: 0; }
