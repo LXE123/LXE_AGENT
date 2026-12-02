@@ -65,7 +65,6 @@ def _public_entry(entry: dict[str, Any]) -> dict[str, Any]:
         "name": str(entry.get("name") or ""),
         "visibility": str(entry.get("visibility") or "business"),
         "session_mode": str(entry.get("session_mode") or "none"),
-        "scopes": list(entry.get("scopes") or []),
         "artifact_paths": list(entry.get("artifact_paths") or []),
         "input_schema": dict(entry.get("input_schema") or {}),
         "input_modes": list(entry.get("input_modes") or ["flags", "input-json", "stdin-json"]),
@@ -330,37 +329,8 @@ def _execute_mabang_auth() -> dict[str, Any]:
         raise RuntimeError(format_auth_failure(exc.to_payload(), operation="刷新")) from exc
 
 
-def _allowed_scopes() -> set[str] | None:
-    """Host-injected visibility scope; None means unrestricted (external hosts)."""
-    raw = os.environ.get("LXESKILL_SCOPES")
-    if raw is None:
-        return None
-    return {item.strip() for item in raw.split(",") if item.strip()}
-
-
-def _scope_allows(entry: dict[str, Any], allowed_scopes: set[str] | None) -> bool:
-    if allowed_scopes is None or "*" in allowed_scopes:
-        return True
-    if str(entry.get("visibility") or "") in {"maintenance", "internal"}:
-        # Integration and maintenance commands are callable regardless of business scope.
-        return True
-    scopes = [str(s).strip() for s in list(entry.get("scopes") or []) if str(s).strip()]
-    return not scopes or any(scope in allowed_scopes for scope in scopes)
-
-
-def _require_in_scope(entry: dict[str, Any]) -> None:
-    if _scope_allows(entry, _allowed_scopes()):
-        return
-    raise LxeSkillError(
-        "skill_not_in_scope",
-        f"{_command_text(entry)} is outside this agent's allowed scopes",
-        exit_code=EXIT_ENVIRONMENT,
-    )
-
-
 def _run_entry(entry: dict[str, Any], argv: list[str]) -> int:
     command = _command_text(entry)
-    _require_in_scope(entry)
     arguments, session_id = _input_arguments(entry, argv)
     asset_sources = _apply_stored_assets(entry, arguments)
     _require_uploaded_file_inputs(entry, arguments)
@@ -535,11 +505,10 @@ def _main(argv: list[str] | None = None) -> int:
             })
             return 0
         if arguments[0] == "list":
-            allowed_scopes = _allowed_scopes()
             entries = [
                 _public_entry(entry)
                 for entry in catalog.values()
-                if str(entry.get("visibility") or "") != "internal" and _scope_allows(entry, allowed_scopes)
+                if entry["visibility"] != "internal"
             ]
             _emit({"type": "result", "command": "list", "ok": True, "data": {"commands": entries}, "files": []})
             return 0
@@ -547,7 +516,6 @@ def _main(argv: list[str] | None = None) -> int:
             entry, remaining = _resolve_entry(arguments[1:], catalog)
             if remaining:
                 raise LxeSkillError("invalid_arguments", f"unexpected arguments: {' '.join(remaining)}", exit_code=EXIT_USAGE)
-            _require_in_scope(entry)
             _emit({"type": "result", "command": "describe", "ok": True, "data": _public_entry(entry), "files": []})
             return 0
         entry, remaining = _resolve_entry(arguments, catalog)

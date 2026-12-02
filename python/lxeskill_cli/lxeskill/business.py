@@ -25,7 +25,7 @@ class ArtifactPathError(ValueError):
 
 
 def read_catalog() -> dict[str, dict[str, Any]]:
-    """Read entries for scope validation so doctor can report every malformed declaration."""
+    """Read catalog entries for structural validation by load_catalog and doctor."""
     path = Path(__file__).with_name("catalog.json")
     document = json.loads(path.read_text(encoding="utf-8"))
     if str(document.get("protocol_version") or "") != "1":
@@ -34,9 +34,7 @@ def read_catalog() -> dict[str, dict[str, Any]]:
     load_datasets()
     entries: dict[str, dict[str, Any]] = {}
     modules: set[str] = set()
-    command_paths: set[tuple[str, ...]] = set()
     legacy_aliases: set[str] = set()
-    allowed_visibilities = {"business", "browser", "maintenance", "internal"}
     allowed_session_modes = {"none", "lxe_session"}
     for raw in list(document.get("entries") or []):
         entry = dict(raw or {})
@@ -47,23 +45,11 @@ def read_catalog() -> dict[str, dict[str, Any]]:
             raise RuntimeError(f"duplicate or empty script tool name: {name}")
         if not module and not handler:
             raise RuntimeError(f"script tool has no handler: {name}")
-        command_path = tuple(str(item).strip() for item in list(entry.get("command_path") or []))
-        if not command_path or any(not item for item in command_path):
-            raise RuntimeError(f"lxeskill command path is empty: {name}")
-        if command_path in command_paths:
-            raise RuntimeError(f"duplicate lxeskill command path: {' '.join(command_path)}")
-        command_paths.add(command_path)
-        visibility = str(entry.get("visibility") or "").strip()
-        if visibility not in allowed_visibilities:
-            raise RuntimeError(f"invalid lxeskill visibility for {name}: {visibility}")
         session_mode = str(entry.get("session_mode") or "").strip()
         if session_mode not in allowed_session_modes:
             raise RuntimeError(f"invalid lxeskill session mode for {name}: {session_mode}")
         if "input_modes" in entry and entry["input_modes"] != ["flags"]:
             raise RuntimeError(f"invalid lxeskill input modes for {name}: {entry['input_modes']}")
-        scopes = entry.get("scopes", [])
-        if isinstance(scopes, list):
-            entry["scopes"] = [scope.strip() if isinstance(scope, str) else scope for scope in scopes]
         for declaration in list(entry.get("artifact_paths") or []):
             item = dict(declaration or {})
             selector = str(item.get("field") or "").strip()

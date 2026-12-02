@@ -351,7 +351,6 @@ export type CliCommandPayload = {
   command: string;
   name: string;
   visibility: "business" | "browser" | "maintenance" | "internal";
-  scopes: string[];
 };
 
 export type ToolPayload = {

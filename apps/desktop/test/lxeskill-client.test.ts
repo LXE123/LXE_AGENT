@@ -22,7 +22,7 @@ describe("lxeskill client environment", () => {
       environment: () => ({
         PATH: "/usr/bin", HTTPS_PROXY: "http://proxy.invalid", SystemRoot: "C:\\Windows",
         LXE_YACANG_PASSWORD: "fixture", MABANG_COOKIE: "fixture", LXE_DATA_SERVER_API_KEY: "fixture", GH_TOKEN: "fixture",
-        LXE_AGENT_SESSION_ID: "turn", LXE_AGENT_SQLITE_DB_PATH: "/agent.sqlite3", LXESKILL_SCOPES: "replenishment",
+        LXE_AGENT_SESSION_ID: "turn", LXE_AGENT_SQLITE_DB_PATH: "/agent.sqlite3",
         LXE_USER_SKILLS_ROOT: "/user-skills", LXE_SQLITE_DB_PATH: "/elsewhere.sqlite3", PYTHONPATH: "/other-checkout",
         LXE_DATA_ROOT: "/inherited-data",
       }),

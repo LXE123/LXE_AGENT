@@ -621,9 +621,8 @@ except InterProcessLockTimeout:
         assert result.returncode == 0, result.stderr
 
 
-def test_login_actions_round_trip_through_single_cli_command(platform, monkeypatch, capsys):
+def test_login_actions_round_trip_through_single_cli_command(platform, capsys):
     from lxeskill import cli
-    monkeypatch.setenv('LXESKILL_SCOPES', 'replenishment')
 
     def invoke(*arguments):
         assert cli.main(['yacang', 'login', *arguments]) == 0

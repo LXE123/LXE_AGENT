@@ -23,7 +23,6 @@ SERVER = "https://telemetry.test"
 @pytest.fixture(autouse=True)
 def isolated_cli(tmp_path, monkeypatch):
     monkeypatch.setenv("LXE_SQLITE_DB_PATH", str(tmp_path / "lxeskill.sqlite3"))
-    monkeypatch.delenv("LXESKILL_SCOPES", raising=False)
     monkeypatch.delenv(usage.DISABLE_ENV, raising=False)
     monkeypatch.setattr(cli, "activate_project_workspace", lambda: None)
     monkeypatch.setattr(cli, "setup_logging", lambda: None)

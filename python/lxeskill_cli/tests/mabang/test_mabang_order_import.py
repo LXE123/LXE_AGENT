@@ -22,7 +22,6 @@ def invoke(tmp_path, monkeypatch, capsys):
             return cls(2026, 11, 5, tzinfo=tz)
 
     monkeypatch.setattr(workflow, "datetime", FixedDatetime)
-    monkeypatch.delenv("LXESKILL_SCOPES", raising=False)
     monkeypatch.setenv("LXE_WORKSPACE_ROOT", str(tmp_path))
     monkeypatch.setenv("LXE_DATA_ROOT", str(tmp_path / "state"))
 

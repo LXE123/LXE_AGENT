@@ -78,7 +78,7 @@ test("host shutdown still stops processes and releases resources when approval a
   }
 });
 
-test("Desktop host passes current business permissions to exec without a managed lxeskill tool", async () => {
+test.each([false, true])("Desktop host exec environment with source checkout %p", async (sourceCheckout) => {
   const root = mkdtempSync(join(tmpdir(), "lxe-exec-host-"));
   const workspaceRoot = join(root, "workspace"), skills = join(root, "skills");
   mkdirSync(workspaceRoot); mkdirSync(skills);
@@ -89,27 +89,22 @@ test("Desktop host passes current business permissions to exec without a managed
     allowedSkillTypes: new Set(["replenishment", "amazon_fba"]),
     skillsRoot: skills, userSkillsRoot: join(root, "user"),
     llmConfigRoot: join(repositoryRoot(import.meta.dir), "config", "llm"),
-    environment: { LOCAL_LOGS_ENABLED: "0", LXE_DATA_SERVER_ENABLED: "0", LXE_MANAGED_PYTHON: process.execPath },
+    environment: { LOCAL_LOGS_ENABLED: "0", LXE_DATA_SERVER_ENABLED: "0", LXE_MANAGED_PYTHON: process.execPath,
+      ...(sourceCheckout ? { LXE_SOURCE_ROOT: repositoryRoot(import.meta.dir) } : {}) },
     emitter: { emit: async () => {}, typing: async () => {} },
   });
   try {
     const tools = registration.mock.calls.map(([definition]) => definition);
     expect(tools.some(tool => tool.name === "managed_lxeskill")).toBe(false);
     const exec = tools.find(tool => tool.name === "exec")!;
-    const checkScopes = async (expected: string) => {
-      await exec.execute({ command: "echo scopes" }, {
-        session_id: "session", workspace: { directory: workspaceRoot, worktree: workspaceRoot },
-        executionPolicy: { mode: "danger-full-access", workspaceRoot, sessionId: "session" },
-        handle: { signal: new AbortController().signal, cancelled: false, drainSteering: () => [], registerProcess: () => () => {} },
-        skill_names: ["unrelated-skill"],
-      });
-      expect(launch.mock.lastCall?.[0].env?.LXESKILL_SCOPES).toBe(expected);
-    };
-    await checkScopes("replenishment,amazon_fba");
-    host.updateSkillPermissions(["*"]);
-    await checkScopes("*");
     host.updateSkillPermissions([]);
-    await checkScopes("");
+    await exec.execute({ command: "lxeskill list" }, {
+      session_id: "session", workspace: { directory: workspaceRoot, worktree: workspaceRoot },
+      executionPolicy: { mode: "danger-full-access", workspaceRoot, sessionId: "session" },
+      handle: { signal: new AbortController().signal, cancelled: false, drainSteering: () => [], registerProcess: () => () => {} },
+    });
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(launch.mock.lastCall?.[0].env).toEqual(sourceCheckout ? { LXE_AGENT_CLI_BUN: process.execPath } : undefined);
   } finally {
     launch.mockRestore(); registration.mockRestore(); await host.stop(); rmSync(root, { recursive: true, force: true });
   }

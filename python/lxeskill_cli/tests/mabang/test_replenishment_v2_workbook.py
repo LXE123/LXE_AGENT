@@ -15,7 +15,6 @@ from shared.office.execution import run_kit_bounded
 def isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("LXE_DATA_ROOT", str(tmp_path / "state"))
     monkeypatch.setenv("LXE_WORKSPACE_ROOT", str(tmp_path))
-    monkeypatch.setenv("LXESKILL_SCOPES", "replenishment")
     monkeypatch.delenv("LXE_AGENT_SESSION_ID", raising=False)
 
 
@@ -105,12 +104,8 @@ def test_cli_rejects_inconsistent_inputs_without_publishing(tmp_path, problem, d
     assert not list((tmp_path / ".lxeagent/artifacts/replenish/v2").glob("*.xlsx"))
 
 
-def test_wrong_scope_and_wrong_store_do_not_deliver_a_workbook(tmp_path, monkeypatch):
+def test_wrong_store_does_not_deliver_a_workbook(tmp_path):
     inputs = batch(tmp_path)
-    monkeypatch.setenv("LXESKILL_SCOPES", "amazon_fba")
-    blocked = generate(inputs, expected=3)
-    assert blocked["error"]["code"] == "skill_not_in_scope" and blocked["files"] == []
-    monkeypatch.setenv("LXESKILL_SCOPES", "replenishment")
     wrong_store = generate(inputs, "--store-name", "Other-Store", expected=4)
     assert "店铺不一致" in wrong_store["error"]["message"] and wrong_store["files"] == []
 
@@ -161,7 +156,7 @@ def test_office_process_failure_preserves_output_and_actual_diagnostic(tmp_path,
     assert published.read_bytes() == original
 
 
-def test_same_files_still_work_for_v1_when_v2_inventory_is_unknown(tmp_path, monkeypatch, office):
+def test_same_files_still_work_for_v1_when_v2_inventory_is_unknown(tmp_path, office):
     artifact_root = tmp_path / ".lxeagent/artifacts/replenish"
     inputs = batch(artifact_root)
     v1 = generate(inputs, version="v1")
@@ -170,7 +165,6 @@ def test_same_files_still_work_for_v1_when_v2_inventory_is_unknown(tmp_path, mon
     assert v1["data"]["version"] == "v1"
     artifact = Path(v1["files"][0])
     original = artifact.read_bytes()
-    monkeypatch.setenv("LXESKILL_SCOPES", "replenishment")
     edit_cell(inputs[1], "真实库存（深圳仓库）数量", None, sheet="真实库存（深圳仓库）-库存sku")
     result = generate(inputs)
     assert result["ok"] and result["data"]["unknown_inventory_count"] == 1

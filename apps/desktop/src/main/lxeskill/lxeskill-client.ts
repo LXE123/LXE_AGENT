@@ -20,7 +20,7 @@ const FLAG_VALUE = /^(?:true|false|yes|no|on|off)$/iu;
 // Desktop launches read settings, assets and local media; none of them authenticates to a business system.
 const CREDENTIAL_NAME = /(?:PASSWORD|PASSWD|SECRET|TOKEN|COOKIE|SESSION|API_?KEY|AUTHORIZATION|CREDENTIALS?|MOBILE)$/iu;
 // Set for the Agent's own lxeskill calls. A desktop launch is not an Agent turn.
-const AGENT_ONLY_NAME = /^(?:LXE_AGENT_.*|LXESKILL_SCOPES|LXE_USER_SKILLS_ROOT)$/iu;
+const AGENT_ONLY_NAME = /^(?:LXE_AGENT_.*|LXE_USER_SKILLS_ROOT)$/iu;
 
 export interface LxeSkillClientOptions {
   executablePath: string;

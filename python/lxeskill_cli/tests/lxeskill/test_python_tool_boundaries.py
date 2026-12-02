@@ -45,9 +45,9 @@ def test_browser_client_exposes_async_tool_boundary(monkeypatch) -> None:
     assert result.files == []
 
 
-def test_catalog_covers_active_business_skills() -> None:
+def test_catalog_covers_business_and_maintenance_commands() -> None:
     catalog = load_catalog()
-    assert catalog["mabang_resolve_fba_store"]["scopes"] == ["replenishment"]
+    assert catalog["mabang_resolve_fba_store"]["visibility"] == "business"
     assert catalog["mabang_auth_refresh"]["exposed"] is False
 
 

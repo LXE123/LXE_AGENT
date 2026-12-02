@@ -94,13 +94,16 @@ def test_list_and_describe_write_one_terminal_jsonl_record(capsys) -> None:
     assert records[0]["type"] == "result"
     assert records[0]["ok"] is True
     commands = [entry["command"] for entry in records[0]["data"]["commands"]]
-    assert commands
+    visible = {" ".join(entry["command_path"]) for entry in load_catalog().values() if entry["visibility"] != "internal"}
+    assert set(commands) == visible
     assert len(commands) == len(set(commands))
+    assert all("scopes" not in entry for entry in records[0]["data"]["commands"])
 
     assert lxeskill.main(["describe", "fba", "customs", "preview"]) == 0
     records = _records(capsys)
     assert len(records) == 1
     assert records[0]["data"]["command"] == "fba customs preview"
+    assert "scopes" not in records[0]["data"]
     # template_xlsx is slot-backed: omitting it means "reuse the stored current
     # version", so it is no longer required at the schema level.
     assert records[0]["data"]["input_schema"]["required"] == ["input_xlsx"]
@@ -148,7 +151,7 @@ def test_doctor_failure_is_an_environment_error_with_one_terminal(monkeypatch, c
     from lxeskill import business
 
     catalog = {"entries": [{"name": "demo", "handler": "demo", "command_path": ["demo"],
-                            "visibility": "business", "session_mode": "none", "scopes": ["Invalid"]}]}
+                            "visibility": "Invalid", "session_mode": "none"}]}
     catalog_path = tmp_path / "catalog.json"
     catalog_path.write_text(json.dumps({"protocol_version": "1", **catalog}), encoding="utf-8")
     monkeypatch.setattr(business, "__file__", str(tmp_path / "business.py"))
@@ -163,9 +166,9 @@ def test_doctor_failure_is_an_environment_error_with_one_terminal(monkeypatch, c
     }
     assert records[0]["data"]["violations"] == [
         {
-            "code": "catalog_command_scope_invalid",
+            "code": "catalog_entry_invalid",
             "path": "lxeskill/catalog.json",
-            "message": "lxeskill demo: invalid scope 'Invalid'",
+            "message": "demo: invalid visibility 'Invalid'",
         }
     ]
 
@@ -491,7 +494,7 @@ def test_output_file_must_be_a_regular_file_under_artifacts(tmp_path, monkeypatc
     asset = skills / "replenishment" / "assets" / "report.txt"
     asset.parent.mkdir(parents=True)
     asset.write_text("outside", encoding="utf-8")
-    entry = {"scopes": ["replenishment"], "artifact_paths": [{"field": "output", "role": "deliverable"}]}
+    entry = {"artifact_paths": [{"field": "output", "role": "deliverable"}]}
     with pytest.raises(ArtifactPathError, match="outside the artifact root"):
         collect_declared_artifacts(entry, {"output": str(asset)})
 
@@ -607,28 +610,7 @@ def test_declared_artifact_rejects_missing_and_symlink_escape(tmp_path) -> None:
         activate_project_workspace()
 
 
-def test_business_scope_filters_list_and_blocks_out_of_scope_commands(monkeypatch, capsys) -> None:
-    monkeypatch.setenv("LXESKILL_SCOPES", "replenishment")
-    assert lxeskill.main(["list"]) == 0
-    (record,) = _records(capsys)
-    commands = {item["command"] for item in record["data"]["commands"]}
-    assert "replenish store resolve" in commands
-    # Maintenance commands remain callable for explicit troubleshooting.
-    assert "mabang auth refresh" in commands
-    assert all(not command.startswith("fba ") for command in commands)
-
-    assert lxeskill.main(["describe", "fba", "customs", "preview"]) == lxeskill.EXIT_ENVIRONMENT
-    (denied,) = _records(capsys)
-    assert denied["ok"] is False
-    assert denied["error"]["code"] == "skill_not_in_scope"
-
-    assert lxeskill.main(["fba", "customs", "preview"]) == lxeskill.EXIT_ENVIRONMENT
-    (blocked,) = _records(capsys)
-    assert blocked["error"]["code"] == "skill_not_in_scope"
-
-
-def test_replenishment_scope_exposes_both_platforms(monkeypatch, capsys) -> None:
-    monkeypatch.setenv("LXESKILL_SCOPES", "replenishment")
+def test_list_exposes_shangman_and_yacang_commands(capsys) -> None:
     assert lxeskill.main(["list"]) == 0
     (record,) = _records(capsys)
     commands = {item["command"] for item in record["data"]["commands"]}
@@ -636,53 +618,14 @@ def test_replenishment_scope_exposes_both_platforms(monkeypatch, capsys) -> None
         "yacang login", "shangman products export", "yacang reports export",
     }
     assert {command for command in commands if command.startswith(("shangman ", "yacang "))} == expected
-    for command in sorted(expected):
-        assert lxeskill.main(["describe", *command.split()]) == 0
-        (description,) = _records(capsys)
-        assert description["data"]["scopes"] == ["replenishment"]
 
 
-def test_yacang_login_requires_replenishment_scope(monkeypatch, capsys) -> None:
-    monkeypatch.setenv("LXESKILL_SCOPES", "amazon_fba")
-    assert lxeskill.main(["describe", "yacang", "login"]) == lxeskill.EXIT_ENVIRONMENT
-    (blocked,) = _records(capsys)
-    assert blocked["error"]["code"] == "skill_not_in_scope"
-
-    monkeypatch.setenv("LXESKILL_SCOPES", "amazon_fba, replenishment")
-    assert lxeskill.main(["describe", "yacang", "login"]) == 0
-    (allowed,) = _records(capsys)
-    assert allowed["data"]["scopes"] == ["replenishment"]
-
-
-def test_empty_scopes_deny_business_commands_but_keep_infrastructure(monkeypatch, capsys) -> None:
-    monkeypatch.setenv("LXESKILL_SCOPES", "")
-    assert lxeskill.main(["list"]) == 0
-    (record,) = _records(capsys)
-    commands = {item["command"] for item in record["data"]["commands"]}
-    assert commands == {"mabang auth refresh", "mabang auth browser bind", "mabang auth browser status", "mabang auth browser unbind"}
-
-
-@pytest.mark.parametrize("scopes", [None, "*", "amazon_fba, *, "])
-def test_absent_or_wildcard_scopes_are_unrestricted(scopes, monkeypatch, capsys) -> None:
-    if scopes is None:
-        monkeypatch.delenv("LXESKILL_SCOPES", raising=False)
-    else:
-        monkeypatch.setenv("LXESKILL_SCOPES", scopes)
-    assert lxeskill.main(["list"]) == 0
-    (record,) = _records(capsys)
-    catalog = load_catalog()
-    visible = [entry for entry in catalog.values() if str(entry.get("visibility") or "") != "internal"]
-    assert len(record["data"]["commands"]) == len(visible)
-
-
-def test_export_catalog_exposes_warehouse_choices_and_business_scopes(monkeypatch, capsys) -> None:
-    monkeypatch.delenv("LXESKILL_SCOPES", raising=False)
+def test_export_catalog_exposes_warehouse_choices(capsys) -> None:
     assert lxeskill.main(["list"]) == 0
     (record,) = _records(capsys)
     commands = record["data"]["commands"]
     (tms,) = [entry for entry in commands if entry["name"].startswith("mabang_tms_")]
     assert tms["command"] == "mabang-tms products export"
-    assert tms["scopes"] == ["replenishment"]
     assert "attribution_skill" not in tms
     assert tms["artifact_paths"] == [{"field": "artifacts[].path", "role": "deliverable"}]
     warehouse = tms["input_schema"]["properties"]["warehouse"]
@@ -691,7 +634,6 @@ def test_export_catalog_exposes_warehouse_choices_and_business_scopes(monkeypatc
     # External CLI callers retain the optional all-warehouse invocation.
     assert "required" not in tms["input_schema"]
     yacang = next(entry for entry in commands if entry["command"] == "yacang reports export")
-    assert yacang["scopes"] == ["replenishment"]
     assert "attribution_skill" not in yacang
 
 

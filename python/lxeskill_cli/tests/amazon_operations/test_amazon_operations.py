@@ -319,7 +319,7 @@ def test_competitor_research_only_accepts_explicit_empty_page(monkeypatch: pytes
     assert unknown["diagnostics"]["page_kind"] == "unrecognized"
 
 
-def test_amazon_operations_commands_share_the_operations_scope() -> None:
+def test_amazon_operations_catalog_declares_commands_and_diagnostics() -> None:
     from lxeskill.business import load_catalog
 
     entries = [
@@ -335,7 +335,6 @@ def test_amazon_operations_commands_share_the_operations_scope() -> None:
         ("amazon", "keywords", "research"),
         ("amazon", "competitors", "research"),
     }
-    assert all(entry["scopes"] == ["amazon_operations"] for entry in entries)
     assert all(entry["artifact_paths"] == [{"field": "report_path", "role": "diagnostic"}] for entry in entries)
 
 

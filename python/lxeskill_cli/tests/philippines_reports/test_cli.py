@@ -14,20 +14,15 @@ def _records(capfd):
     return [json.loads(line) for line in capfd.readouterr().out.splitlines() if line.strip()]
 
 
-@pytest.mark.parametrize("arguments,restricted", [
-    (["export"], True),
-    (["export", "--warehouse", "all"], False), (["export", "--stdin-json"], False),
+@pytest.mark.parametrize("arguments", [
+    ["export", "--warehouse", "all"], ["export", "--stdin-json"],
 ])
-def test_cli_rejects_unauthorized_scope_and_invalid_input(arguments, restricted, ph_files, ph_online, monkeypatch, capfd):
+def test_cli_rejects_invalid_input(arguments, ph_files, ph_online, capfd):
     platform = ph_online(ph_files())
-    if restricted:
-        monkeypatch.setenv("LXESKILL_SCOPES", "amazon_fba,ziniao_browser")
-    assert cli.main([*COMMAND, *arguments]) == (cli.EXIT_ENVIRONMENT if restricted else cli.EXIT_USAGE)
+    assert cli.main([*COMMAND, *arguments]) == cli.EXIT_USAGE
     record, = _records(capfd)
     assert record["ok"] is False and record["files"] == []
     assert platform["calls"] == []
-    if restricted:
-        assert record["error"]["code"] == "skill_not_in_scope"
 
 
 def test_export_adapter_rejects_invalid_direct_input():

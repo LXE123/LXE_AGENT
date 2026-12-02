@@ -14,7 +14,7 @@ export async function queryLxeSkill(
   command: "list" | "datasets list",
   options: LxeSkillQueryOptions,
 ): Promise<Record<string, unknown>> {
-  const { LXE_AGENT_SQLITE_DB_PATH: _agentDb, LXESKILL_SCOPES: _scope, ...environment } = options.environment;
+  const { LXE_AGENT_SQLITE_DB_PATH: _agentDb, ...environment } = options.environment;
   const file = options.executablePath ?? (process.platform === "win32" ? "lxeskill.exe" : "lxeskill");
   const args = command.split(" ");
   const execution = await new Promise<{ error: Error | null; stdout: string; stderr: string }>(resolve => {
