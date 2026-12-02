@@ -41,6 +41,7 @@
   width: 100%; min-width: 0; padding: 0; border: 0; outline: none;
   background: transparent; color: var(--text); font: inherit; font-size: var(--font-size-ui);
 }
+.desktop-settings-theme .desktop-settings-search input::placeholder { color: var(--text-muted); opacity: 1; }
 .desktop-settings-search input::-webkit-search-cancel-button { display: none; }
 .desktop-settings-search > svg { flex: none; }
 .desktop-settings-theme .desktop-settings-nav-list { flex: 1; gap: var(--space-16); }
@@ -82,15 +83,6 @@
 .desktop-settings-theme .desktop-version-updates { display: flex; align-items: center; gap: var(--space-12); min-width: 0; margin-right: auto; }
 .desktop-settings-theme .desktop-eyebrow { color: var(--text-soft); letter-spacing: normal; }
 
-/* Settings use rows, with semantic hairlines separating related choices. */
-.desktop-settings-theme .desktop-field-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
-.desktop-settings-theme .desktop-field-grid > label {
-  display: grid; grid-template-columns: minmax(130px, 1fr) minmax(0, 1.25fr);
-  align-items: center; gap: var(--space-20); min-height: 80px; padding: var(--space-16) 0;
-  color: var(--text); font-size: var(--font-size-body-sm); font-weight: var(--font-weight-regular);
-}
-.desktop-settings-theme .desktop-field-grid > label + label { border-top: 1px solid var(--fill); }
-.desktop-settings-theme .desktop-field-grid > label > span:first-child { line-height: var(--line-height-read); overflow-wrap: anywhere; }
 .desktop-settings-theme .desktop-local-model-card,
 .desktop-settings-theme .desktop-maintenance-panel {
   padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
@@ -113,19 +105,7 @@
 .desktop-settings-theme .desktop-maintenance-heading { padding-top: var(--space-8); }
 .desktop-settings-theme :is(.desktop-usage-card, .desktop-logging-sink) { background: var(--bg); box-shadow: none; }
 
-/* Field states: normal alpha-2 ring, stronger hover, accent keyboard focus. */
-:is(.desktop-settings-theme .desktop-settings-content, .desktop-cloud-binding-dialog.desktop-settings-theme) :is(input, select, textarea) {
-  border: 1px solid var(--border); border-radius: var(--radius-md);
-  background: var(--field); color: var(--text); font-size: var(--font-size-body-sm);
-  transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
-}
-:is(.desktop-settings-theme .desktop-settings-content, .desktop-cloud-binding-dialog.desktop-settings-theme) :is(input, select, textarea):hover:not(:disabled):not(:focus-visible) { border-color: var(--border-strong); }
-:is(.desktop-settings-theme .desktop-settings-content, .desktop-cloud-binding-dialog.desktop-settings-theme) :is(input, select, textarea):focus-visible {
-  outline: none; border-color: transparent; box-shadow: var(--focus-shadow);
-}
-.desktop-settings-theme :is(input, textarea)::placeholder { color: var(--text-muted); opacity: 1; }
 .desktop-settings-theme :is(:where(.desktop-settings-nav-item, .desktop-cloud-shortcut, .desktop-appearance-option, .workspace-subnav-item, .language-option, .lxe-update-button, .lxe-update-manual-button), summary, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.desktop-settings-theme :is(input, select, textarea):disabled { opacity: .4; cursor: not-allowed; }
 
 .desktop-settings-theme .desktop-setting-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
@@ -156,7 +136,6 @@
   .desktop-settings-theme .desktop-settings-workspace { grid-template-columns: 184px minmax(0, 1fr); }
   .desktop-settings-theme .desktop-settings-content { padding: var(--space-40) var(--space-24) var(--space-24); }
   .desktop-settings-theme .desktop-settings-nav { padding-inline: var(--space-8); }
-  .desktop-settings-theme .desktop-field-grid > label { grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
   .desktop-settings-theme .desktop-setting-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-12); }
   .desktop-settings-theme .desktop-appearance-options { width: fit-content; max-width: 100%; flex-wrap: wrap; }
   .desktop-settings-theme .desktop-appearance-option { min-width: 0; padding-inline: var(--space-10); }

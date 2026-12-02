@@ -47,9 +47,9 @@
 .vietnam-setting-row + .vietnam-setting-row { border-top: 1px solid var(--border); }
 .vietnam-setting-copy { display: grid; gap: var(--space-6); }
 .vietnam-parameter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-12); }
-.vietnam-parameter-grid label { display: grid; gap: var(--space-8); color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-ui); }
-.vietnam-exchange { display: flex; align-items: center; gap: var(--space-10); flex-wrap: wrap; font-size: var(--font-size-ui); }
-.vietnam-exchange input { width: 128px; }
+.vietnam-exchange-field { grid-column: 1 / -1; }
+.vietnam-exchange-units { display: flex; align-items: center; gap: var(--space-10); flex-wrap: wrap; font-size: var(--font-size-ui); }
+.vietnam-exchange { width: 128px; }
 .vietnam-save span { color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-read); }
 
 @container (max-width: 620px) {

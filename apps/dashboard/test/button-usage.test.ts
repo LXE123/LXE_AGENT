@@ -60,6 +60,7 @@ const allowed = {
   "shared/ui/skill-detail-dialog.tsx": 1, // menu item.
   "shared/workspace-view.tsx": 1, // workspace navigation tab.
   "shared/ui/button.tsx": 2, // The two native elements implementing the shared controls.
+  "shared/ui/field.tsx": 1, // SelectButton: a field-styled trigger for pickers with their own popup.
 };
 
 const raw: Record<string, number> = {};

@@ -1,7 +1,7 @@
-import { Button } from "../../shared/ui/button";
+import { SelectButton } from "../../shared/ui/field";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Temporal } from "@js-temporal/polyfill";
-import { ChevronDown, ChevronLeft, ChevronRight, Check } from "lucide-react";
+import { ChevronLeft, ChevronRight, Check } from "lucide-react";
 import { ICON } from "../../shared/icon-size";
 
 function Picker({ name, label, value, children, wide = false }: {
@@ -30,8 +30,8 @@ function Picker({ name, label, value, children, wide = false }: {
   return <div className="automation-picker" ref={root} onKeyDown={event => {
     if (open && event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); }
   }}>
-    <Button variant="ghost" size="lg" trailingIcon={ChevronDown} name={name} className="automation-picker-trigger" ref={trigger} aria-label={`${label}：${value || "请选择"}`}
-      aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>{value || "请选择"}</Button>
+    <SelectButton name={name} ref={trigger} aria-label={`${label}：${value || "请选择"}`}
+      aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>{value || "请选择"}</SelectButton>
     {open && <div id={id} ref={popup} role="group" aria-label={label} className={`automation-picker-popup${wide ? " automation-calendar-popup" : ""}`} style={position}>{children(close)}</div>}
   </div>;
 }

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nContext, UI_TEXT } from "../../src/shared/i18n";
 import { SessionsIndex, UnifiedConversationRow } from "../../src/features/sessions/view";
+import { Field, Input, Select, Textarea } from "../../src/shared/ui/field";
 import type { ToolOperation } from "../../src/features/sessions/conversation";
 import type { SessionPayload } from "../../src/api/payloads";
 import adaptation from "../../../../docs/design/cds/current-adaptation.json";
@@ -25,18 +26,21 @@ const asyncNoAction = async () => {};
 function Fields() {
   return <div className="desktop-settings-theme">
     <div className="desktop-settings-content gallery-fields">
-      <p className="sample-intro">设置页的原生字段与生产样式。可直接输入，用 Tab 检查焦点。</p>
-      {/* shell.tsx currently owns inline native inputs, not a reusable React field.
-          Keep their theme ancestors and native semantics; do not paint invented states. */}
-      <div className="desktop-field-grid">
-        <label><span>普通输入框<small>默认 · 悬停 · 焦点</small></span>
-          <input id="field-normal" aria-label="普通输入框" placeholder="输入工作区名称" defaultValue="LXE 设计资料" /></label>
-        <label><span>禁用输入框<small>当前整体 opacity 为 .4</small></span>
-          <input id="field-disabled" aria-label="禁用输入框" disabled defaultValue="保存期间不可编辑" /></label>
-        <label><span>错误状态探针<small>实现缺口 · 不是产品错误流程</small></span>
-          <input id="field-invalid" aria-label="错误状态探针" aria-invalid="true" aria-describedby="field-gap" defaultValue="示例无效值" /></label>
+      <p className="sample-intro">共享字段组件与生产样式。可直接输入、选择，用 Tab 检查焦点。</p>
+      <Field layout="row" id="field-normal" label={<span>普通输入框<small>默认 · 悬停 · 焦点</small></span>}>
+        <Input placeholder="输入工作区名称" defaultValue="LXE 设计资料" /></Field>
+      <Field layout="row" id="field-disabled" label={<span>禁用输入框<small>灰底 + 灰字</small></span>}>
+        <Input disabled defaultValue="保存期间不可编辑" /></Field>
+      <Field layout="row" id="field-invalid" label={<span>错误状态<small>红色边框 · 红色焦点环</small></span>} error="名称只能包含字母、数字、- 和 _">
+        <Input defaultValue="示例无效值" /></Field>
+      <Field layout="row" id="field-select" label={<span>下拉框<small>原生列表 · 统一箭头</small></span>}>
+        <Select defaultValue="b"><option value="a">选项一</option><option value="b">选项二</option></Select></Field>
+      <div className="gallery-stack">
+        <Field id="field-stack" label="上下排布" optional hint="说明文字放在控件下方，读屏时随控件一起读出。">
+          <Textarea rows={3} placeholder="多行文本" /></Field>
+        <Field id="field-small" label="紧凑尺寸 sm">
+          <Select size="sm" defaultValue="a"><option value="a">默认工作区</option></Select></Field>
       </div>
-      <p id="field-gap" className="sample-gap">缺口：现有样式没有响应 aria-invalid 的专用边界与焦点环。这里如实展示普通边界／蓝色焦点。</p>
     </div>
   </div>;
 }
@@ -103,7 +107,7 @@ function Sample() {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const inspect = (event: Event) => {
-      const target = event.target instanceof Element ? event.target.closest("input, .session-index-open, .tool-op-summary") : null;
+      const target = event.target instanceof Element ? event.target.closest("input, select, textarea, .session-index-open, .tool-op-summary") : null;
       if (!target) return;
       clearTimeout(timer);
       timer = setTimeout(() => {
@@ -111,7 +115,7 @@ function Sample() {
         const item = target.closest(".session-index-item");
         const text = target.querySelector(".tool-op-argument") ?? target;
         const states = [target.matches(":hover") && "悬停", target.matches(":focus-visible") && "焦点",
-          target.matches(":disabled") && "禁用", target.getAttribute("aria-invalid") === "true" && "错误探针",
+          target.matches(":disabled") && "禁用", target.getAttribute("aria-invalid") === "true" && "错误",
           item?.classList.contains("active") && "选中", target.getAttribute("aria-expanded") === "true" && "展开"].filter(Boolean);
         setInspection(`${states.join(" + ") || "默认"}\n背景  ${getComputedStyle(item ?? target).backgroundColor}\n文字  ${getComputedStyle(text).color}\n边框  ${style.borderColor}\n焦点  ${style.outline}\n阴影  ${style.boxShadow}\n透明度  ${style.opacity}`);
       }, 150);

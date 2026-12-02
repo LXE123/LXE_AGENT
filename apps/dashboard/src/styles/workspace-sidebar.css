@@ -248,5 +248,5 @@
 }
 
 .session-delete-note { margin: 0; color: var(--text-soft); font-size: var(--font-size-ui); }
-.workspace-rename-dialog p { margin: var(--space-8) 0 0; color: var(--text-soft); font-size: var(--font-size-ui); }
+.workspace-rename-dialog :is(.workspace-rename-path, .session-delete-error) { margin: var(--space-8) 0 0; color: var(--text-soft); font-size: var(--font-size-ui); }
 .workspace-rename-dialog .session-delete-error { color: var(--danger); }

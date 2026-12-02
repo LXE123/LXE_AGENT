@@ -1,3 +1,4 @@
+import { Select } from "../../shared/ui/field";
 import { Button, IconButton } from "../../shared/ui/button";
 import { Badge } from "../../shared/ui/badge";
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
@@ -138,10 +139,10 @@ export function WorkspaceControl({ directory, workspaceId, workspaces, defaultDi
   return <div className="conversation-workspace">
     <div className="conversation-workspace-row">
       <FolderOpen size={ICON.sm} aria-hidden="true" />
-      <select aria-label={t.workspaces.choose} title={directory} value={current?.workspace_id ?? ""} disabled={disabled} onChange={event => onChange(event.target.value)}>
+      <Select size="sm" className="conversation-workspace-select" aria-label={t.workspaces.choose} title={directory} value={current?.workspace_id ?? ""} disabled={disabled} onChange={event => onChange(event.target.value)}>
         {!current ? <option value="">{directory ? `${directoryName(directory)} · ${t.workspaces.ungrouped}` : t.workspaces.choose}</option> : null}
         {groups.map(item => <option key={item.workspace_id} value={item.workspace_id}>{workspaceLabel(item.directory, groups, defaultDirectory, t.workspaces.defaultName)}{item.directory === defaultDirectory ? ` (${t.workspaces.defaultBadge})` : ""}</option>)}
-      </select>
+      </Select>
       <span className="conversation-workspace-path" title={directory}>{directory}</span>
       <IconButton size="sm" icon={FolderPlus} disabled={disabled} label={t.workspaces.choose} onClick={() => void invoke(onChoose)} />
       {directory ? <WorkspaceOpenButton directory={directory} /> : null}

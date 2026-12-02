@@ -1,3 +1,4 @@
+import { Field, Input } from "../../shared/ui/field";
 import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import { useCallback, useEffect, useState } from "react";
@@ -129,19 +130,23 @@ export function VietnamSettingsWorkbench({ onBack }: { onBack: () => void }) {
           <div className="workbench-settings-card vietnam-settings-card vietnam-parameters-card">
             <section className="vietnam-setting-row">
               <div className="vietnam-setting-copy"><h3>{copy.weights}</h3><p>{copy.weightsHint}</p></div>
-              <div className="vietnam-parameter-grid">{days.map(day => <label key={day}>{copy.days(day)} (%)
-                <input className="workbench-settings-input" required inputMode="decimal" value={form[`sales_weight_${day}d`]} onChange={event => update(`sales_weight_${day}d`, event.target.value)} />
-              </label>)}</div>
+              <div className="vietnam-parameter-grid">{days.map(day => <Field key={day} label={`${copy.days(day)} (%)`}>
+                <Input required inputMode="decimal" value={form[`sales_weight_${day}d`]} onChange={event => update(`sales_weight_${day}d`, event.target.value)} />
+              </Field>)}</div>
             </section>
             <section className="vietnam-setting-row">
-              <div className="vietnam-setting-copy"><h3>{copy.exchange}</h3></div>
-              <label className="vietnam-exchange">{copy.cny}<input className="workbench-settings-input" required inputMode="decimal" aria-label={copy.exchange} value={form.exchange_rate} onChange={event => update("exchange_rate", event.target.value)} />{copy.vnd}</label>
+              <Field layout="row" className="vietnam-exchange-field" label={copy.exchange}>
+                <div className="vietnam-exchange-units">{copy.cny}
+                  <Input className="vietnam-exchange" required inputMode="decimal" value={form.exchange_rate} onChange={event => update("exchange_rate", event.target.value)} />
+                  {copy.vnd}
+                </div>
+              </Field>
             </section>
             <section className="vietnam-setting-row">
               <div className="vietnam-setting-copy"><h3>{copy.adjustmentsTitle}</h3><p>{copy.adjustmentHint}</p></div>
-              <div className="vietnam-parameter-grid">{days.map(day => <label key={day}>{copy.adjustment(day)}
-                <input className="workbench-settings-input" required inputMode="decimal" value={form[`day_adjustment_${day}d`]} onChange={event => update(`day_adjustment_${day}d`, event.target.value)} />
-              </label>)}</div>
+              <div className="vietnam-parameter-grid">{days.map(day => <Field key={day} label={copy.adjustment(day)}>
+                <Input required inputMode="decimal" value={form[`day_adjustment_${day}d`]} onChange={event => update(`day_adjustment_${day}d`, event.target.value)} />
+              </Field>)}</div>
             </section>
           </div>
           <div className="workbench-settings-actions vietnam-save"><Button variant="primary" size="lg" icon={Save} loading={busy} className="desktop-primary-button workbench-action" type="submit">{busy ? copy.saving : copy.save}</Button><span>{copy.appliesNextRun}</span></div>

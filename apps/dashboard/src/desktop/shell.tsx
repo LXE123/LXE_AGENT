@@ -1,3 +1,4 @@
+import { Field, Input, Select } from "../shared/ui/field";
 import { Notice } from "../shared/ui/notice";
 import { Button, IconButton } from "../shared/ui/button";
 import { Badge, type BadgeTone } from "../shared/ui/badge";
@@ -354,9 +355,8 @@ export function DesktopCloudPanel({
           <Button size="lg" icon={FileKey2} className="desktop-path-button" disabled={activating} onClick={onSelect}>
             <span>{enrollment?.file_name || t.desktop.cloud.selectEnrollment}</span>
           </Button>
-          <label>
-            <span>{t.desktop.cloud.oneTimePassword}</span>
-            <input
+          <Field label={t.desktop.cloud.oneTimePassword}>
+            <Input
               autoComplete="off"
               disabled={activating}
               onChange={(event) => onPasswordChange(event.target.value)}
@@ -364,7 +364,7 @@ export function DesktopCloudPanel({
               type="password"
               value={password}
             />
-          </label>
+          </Field>
           <Button
             variant="primary" size="lg" icon={Cloud}
             className="desktop-primary-button desktop-cloud-activate"
@@ -636,9 +636,8 @@ function DesktopSettingsForm({
             </Badge>
           </div>
           <div className="desktop-field-grid">
-            <label>
-              <span>{t.desktop.base.provider}</span>
-              <select
+            <Field layout="row" label={t.desktop.base.provider}>
+              <Select
                 disabled={credentialBusy}
                 value={form.localProvider}
                 onChange={(event) => onChange({ localProvider: event.target.value as Provider, localApiKey: "" })}
@@ -646,11 +645,10 @@ function DesktopSettingsForm({
                 {setup.local_model_providers.map(({ provider, label }) => (
                   <option key={provider} value={provider}>{label}</option>
                 ))}
-              </select>
-            </label>
-            <label>
-              <span>{t.desktop.base.apiKey}</span>
-              <input
+              </Select>
+            </Field>
+            <Field layout="row" label={t.desktop.base.apiKey}>
+              <Input
                 autoComplete="new-password"
                 disabled={credentialBusy}
                 onChange={(event) => onChange({ localApiKey: event.target.value })}
@@ -658,7 +656,7 @@ function DesktopSettingsForm({
                 type="password"
                 value={form.localApiKey}
               />
-            </label>
+            </Field>
           </div>
           <div className="desktop-local-model-actions">
             <Button
@@ -688,13 +686,12 @@ function DesktopSettingsForm({
           {setup.local_auth_error ? <Notice tone="danger">{setup.local_auth_error}</Notice> : null}
         </div>
         <div className="desktop-field-grid">
-          <label className="desktop-field-wide">
-            <span>{t.desktop.base.workspace}</span>
+          <Field layout="row" label={t.desktop.base.workspace}>
             <span className="desktop-path-input">
-              <input onChange={(event) => onChange({ workspaceRoot: event.target.value })} value={form.workspaceRoot} />
+              <Input onChange={(event) => onChange({ workspaceRoot: event.target.value })} value={form.workspaceRoot} />
               <IconButton variant="secondary" size="lg" icon={FolderOpen} onClick={onSelectWorkspace} label={t.desktop.base.selectFolder} />
             </span>
-          </label>
+          </Field>
         </div>
       </section>
     );
@@ -714,66 +711,60 @@ function DesktopSettingsForm({
         <div className="desktop-integration-fields">
           <IntegrationIssues issues={setup.ziniao.issues} />
           <div className="desktop-field-grid">
-            <label>
-              <span>{t.desktop.ziniao.company}</span>
-              <input
+            <Field layout="row" label={t.desktop.ziniao.company}>
+              <Input
                 onChange={(event) => onChange({ ziniaoCompany: event.target.value })}
                 placeholder={t.desktop.ziniao.company}
                 value={form.ziniaoCompany}
               />
-            </label>
-            <label>
-              <span>{t.desktop.ziniao.account}</span>
-              <input
+            </Field>
+            <Field layout="row" label={t.desktop.ziniao.account}>
+              <Input
                 autoComplete="username"
                 onChange={(event) => onChange({ ziniaoUsername: event.target.value })}
                 placeholder={t.desktop.ziniao.accountPlaceholder}
                 value={form.ziniaoUsername}
               />
-            </label>
-            <label>
-              <span>{t.desktop.ziniao.password}{setup.ziniao.password_configured ? t.desktop.keepBlankSuffix : ""}</span>
-              <input
+            </Field>
+            <Field layout="row" label={<>{t.desktop.ziniao.password}{setup.ziniao.password_configured ? t.desktop.keepBlankSuffix : ""}</>}>
+              <Input
                 autoComplete="new-password"
                 onChange={(event) => onChange({ ziniaoPassword: event.target.value })}
                 placeholder={setup.ziniao.password_configured ? t.desktop.storedPlaceholder : t.desktop.ziniao.passwordPlaceholder}
                 type="password"
                 value={form.ziniaoPassword}
               />
-            </label>
-            <label>
-              <span>{t.desktop.ziniao.appVersion}</span>
-              <select
+            </Field>
+            <Field layout="row" label={t.desktop.ziniao.appVersion}>
+              <Select
                 disabled={platform === "darwin"}
                 onChange={(event) => onChange({ ziniaoVersion: event.target.value as DesktopZiniaoVersion })}
                 value={platform === "darwin" ? "v6" : form.ziniaoVersion}
               >
                 <option value="v6">v6</option>
                 {platform !== "darwin" ? <option value="v5">v5</option> : null}
-              </select>
-            </label>
-            <label className="desktop-field-wide">
-              <span>{t.desktop.ziniao.appPath}</span>
+              </Select>
+            </Field>
+            <Field layout="row" label={t.desktop.ziniao.appPath}>
               <span className="desktop-path-input">
-                <input
+                <Input
                   onChange={(event) => onChange({ ziniaoAppPath: event.target.value })}
                   placeholder={platform === "darwin" ? t.desktop.ziniao.appPathPlaceholderMac : t.desktop.ziniao.appPathPlaceholderWindows}
                   value={form.ziniaoAppPath}
                 />
                 <IconButton variant="secondary" size="lg" icon={FolderOpen} onClick={onSelectZiniaoApp} label={t.desktop.ziniao.selectApp} />
               </span>
-            </label>
-            <label className="desktop-field-wide">
-              <span>{t.desktop.ziniao.webdriverPath}</span>
+            </Field>
+            <Field layout="row" label={t.desktop.ziniao.webdriverPath}>
               <span className="desktop-path-input">
-                <input
+                <Input
                   onChange={(event) => onChange({ ziniaoWebDriverPath: event.target.value })}
                   placeholder={t.desktop.ziniao.webdriverPlaceholder}
                   value={form.ziniaoWebDriverPath}
                 />
                 <IconButton variant="secondary" size="lg" icon={FolderOpen} onClick={onSelectZiniaoWebDriverDirectory} label={t.desktop.ziniao.selectWebdriver} />
               </span>
-            </label>
+            </Field>
           </div>
           {setup.ziniao.managed ? (
             <Button icon={Trash2} className="desktop-clear-integration" onClick={() => onClearIntegration("ziniao")}>
@@ -795,11 +786,14 @@ function DesktopSettingsForm({
         <div className="desktop-integration-fields">
           <IntegrationIssues issues={setup.mabangTms.issues} />
           <div className="desktop-field-grid">
-            <label><span>{labels.account}</span><input autoComplete="username" value={form.mabangTmsAccount} onChange={event => onChange({ mabangTmsAccount: event.target.value })} /></label>
-            <label><span>{labels.password}{setup.mabangTms.password_configured ? t.desktop.keepBlankSuffix : ""}</span>
-              <input type="password" autoComplete="new-password" value={form.mabangTmsPassword}
+            <Field layout="row" label={labels.account}>
+              <Input autoComplete="username" value={form.mabangTmsAccount} onChange={event => onChange({ mabangTmsAccount: event.target.value })} />
+            </Field>
+            <Field layout="row" label={<>{labels.password}{setup.mabangTms.password_configured ? t.desktop.keepBlankSuffix : ""}</>}>
+              <Input type="password" autoComplete="new-password" value={form.mabangTmsPassword}
                 placeholder={setup.mabangTms.password_configured ? t.desktop.storedPlaceholder : ""}
-                onChange={event => onChange({ mabangTmsPassword: event.target.value })} /></label>
+                onChange={event => onChange({ mabangTmsPassword: event.target.value })} />
+            </Field>
           </div>
           {setup.mabangTms.managed ? <Button icon={Trash2} className="desktop-clear-integration" onClick={() => onClearIntegration("mabangTms")}>{t.desktop.clearIntegration}</Button> : null}
         </div>
@@ -817,11 +811,14 @@ function DesktopSettingsForm({
         <div className="desktop-integration-fields">
           <IntegrationIssues issues={setup.yacang.issues} />
           <div className="desktop-field-grid">
-            <label><span>{labels.mobile}</span><input autoComplete="username" value={form.yacangMobile} onChange={event => onChange({ yacangMobile: event.target.value })} /></label>
-            <label><span>{labels.password}{setup.yacang.password_configured ? t.desktop.keepBlankSuffix : ""}</span>
-              <input type="password" autoComplete="new-password" value={form.yacangPassword}
+            <Field layout="row" label={labels.mobile}>
+              <Input autoComplete="username" value={form.yacangMobile} onChange={event => onChange({ yacangMobile: event.target.value })} />
+            </Field>
+            <Field layout="row" label={<>{labels.password}{setup.yacang.password_configured ? t.desktop.keepBlankSuffix : ""}</>}>
+              <Input type="password" autoComplete="new-password" value={form.yacangPassword}
                 placeholder={setup.yacang.password_configured ? t.desktop.storedPlaceholder : ""}
-                onChange={event => onChange({ yacangPassword: event.target.value })} /></label>
+                onChange={event => onChange({ yacangPassword: event.target.value })} />
+            </Field>
           </div>
           {setup.yacang.managed ? <Button icon={Trash2} className="desktop-clear-integration" onClick={() => onClearIntegration("yacang")}>{t.desktop.clearIntegration}</Button> : null}
         </div>
@@ -839,12 +836,17 @@ function DesktopSettingsForm({
         <div className="desktop-integration-fields">
           <IntegrationIssues issues={setup.shangman.issues} />
           <div className="desktop-field-grid">
-            <label><span>{labels.tenantId}</span><input value={form.shangmanTenantId} onChange={event => onChange({ shangmanTenantId: event.target.value })} /></label>
-            <label><span>{labels.username}</span><input autoComplete="username" value={form.shangmanUsername} onChange={event => onChange({ shangmanUsername: event.target.value })} /></label>
-            <label><span>{labels.password}{setup.shangman.password_configured ? t.desktop.keepBlankSuffix : ""}</span>
-              <input type="password" autoComplete="new-password" value={form.shangmanPassword}
+            <Field layout="row" label={labels.tenantId}>
+              <Input value={form.shangmanTenantId} onChange={event => onChange({ shangmanTenantId: event.target.value })} />
+            </Field>
+            <Field layout="row" label={labels.username}>
+              <Input autoComplete="username" value={form.shangmanUsername} onChange={event => onChange({ shangmanUsername: event.target.value })} />
+            </Field>
+            <Field layout="row" label={<>{labels.password}{setup.shangman.password_configured ? t.desktop.keepBlankSuffix : ""}</>}>
+              <Input type="password" autoComplete="new-password" value={form.shangmanPassword}
                 placeholder={setup.shangman.password_configured ? t.desktop.storedPlaceholder : ""}
-                onChange={event => onChange({ shangmanPassword: event.target.value })} /></label>
+                onChange={event => onChange({ shangmanPassword: event.target.value })} />
+            </Field>
           </div>
           {setup.shangman.managed ? <Button icon={Trash2} className="desktop-clear-integration" onClick={() => onClearIntegration("shangman")}>{t.desktop.clearIntegration}</Button> : null}
         </div>
@@ -866,24 +868,22 @@ function DesktopSettingsForm({
         <div className="desktop-integration-fields">
           <IntegrationIssues issues={setup.mabang.issues} />
           <div className="desktop-field-grid">
-            <label>
-              <span>{t.desktop.mabang.account}</span>
-              <input
+            <Field layout="row" label={t.desktop.mabang.account}>
+              <Input
                 autoComplete="username"
                 onChange={(event) => onChange({ mabangAccount: event.target.value })}
                 value={form.mabangAccount}
               />
-            </label>
-            <label>
-              <span>{t.desktop.mabang.password}{setup.mabang.password_configured ? t.desktop.keepBlankSuffix : ""}</span>
-              <input
+            </Field>
+            <Field layout="row" label={<>{t.desktop.mabang.password}{setup.mabang.password_configured ? t.desktop.keepBlankSuffix : ""}</>}>
+              <Input
                 autoComplete="new-password"
                 onChange={(event) => onChange({ mabangPassword: event.target.value })}
                 placeholder={setup.mabang.password_configured ? t.desktop.storedPlaceholder : t.desktop.mabang.passwordPlaceholder}
                 type="password"
                 value={form.mabangPassword}
               />
-            </label>
+            </Field>
           </div>
           {setup.mabang.managed ? (
             <Button icon={Trash2} className="desktop-clear-integration" onClick={() => onClearIntegration("mabang")}>
@@ -909,24 +909,22 @@ function DesktopSettingsForm({
         <div className="desktop-integration-fields">
           <IntegrationIssues issues={setup.feishu.issues} />
           <div className="desktop-field-grid">
-            <label>
-              <span>App ID</span>
-              <input
+            <Field layout="row" label="App ID">
+              <Input
                 autoComplete="off"
                 onChange={(event) => onChange({ feishuAppId: event.target.value })}
                 value={form.feishuAppId}
               />
-            </label>
-            <label>
-              <span>{t.desktop.feishu.appSecret}{setup.feishu.app_secret_configured ? t.desktop.keepBlankSuffix : ""}</span>
-              <input
+            </Field>
+            <Field layout="row" label={<>{t.desktop.feishu.appSecret}{setup.feishu.app_secret_configured ? t.desktop.keepBlankSuffix : ""}</>}>
+              <Input
                 autoComplete="new-password"
                 onChange={(event) => onChange({ feishuAppSecret: event.target.value })}
                 placeholder={setup.feishu.app_secret_configured ? t.desktop.storedPlaceholder : t.desktop.feishu.appSecretPlaceholder}
                 type="password"
                 value={form.feishuAppSecret}
               />
-            </label>
+            </Field>
           </div>
           {setup.feishu.managed ? (
             <Button icon={Trash2} className="desktop-clear-integration" onClick={() => onClearIntegration("feishu")}>
@@ -946,24 +944,22 @@ function DesktopSettingsForm({
         title={t.desktop.sectionTitles.logging}
       />
       <div className="desktop-field-grid">
-        <label>
-          <span>{t.desktop.logging.profile}</span>
-          <select onChange={(event) => onChange({ logProfile: event.target.value as DesktopLogProfile })} value={form.logProfile}>
+        <Field layout="row" label={t.desktop.logging.profile}>
+          <Select onChange={(event) => onChange({ logProfile: event.target.value as DesktopLogProfile })} value={form.logProfile}>
             <option value="off">{t.desktop.logProfiles.off}</option>
             <option value="standard">{t.desktop.logProfiles.standard}</option>
             <option value="diagnostic">{t.desktop.logProfiles.diagnostic}</option>
-          </select>
-        </label>
-        <label>
-          <span>{t.desktop.logging.retention}</span>
-          <select
+          </Select>
+        </Field>
+        <Field layout="row" label={t.desktop.logging.retention}>
+          <Select
             disabled={form.logProfile === "off"}
             onChange={(event) => onChange({ logRetentionDays: Number(event.target.value) as DesktopLogRetentionDays })}
             value={form.logRetentionDays}
           >
             {[3, 7, 14, 30].map((days) => <option key={days} value={days}>{t.desktop.logging.retentionDays(String(days))}</option>)}
-          </select>
-        </label>
+          </Select>
+        </Field>
       </div>
       {form.logProfile === "diagnostic" ? (
         <Notice tone="warning">{t.desktop.logging.diagnosticWarning}</Notice>
@@ -1037,9 +1033,8 @@ function CloudBindingDialog({
         <Button size="lg" icon={FileKey2} className="desktop-path-button" disabled={activating} onClick={onSelect}>
           <span>{enrollment?.file_name || t.desktop.cloud.selectEnrollment}</span>
         </Button>
-        <label>
-          <span>{t.desktop.cloud.oneTimePassword}</span>
-          <input
+        <Field label={t.desktop.cloud.oneTimePassword}>
+          <Input
             autoComplete="off"
             disabled={activating}
             onChange={(event) => onPasswordChange(event.target.value)}
@@ -1047,7 +1042,7 @@ function CloudBindingDialog({
             type="password"
             value={password}
           />
-        </label>
+        </Field>
       </div>
       {error ? <Notice tone="danger">{error}</Notice> : null}
     </div>

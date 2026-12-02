@@ -6,7 +6,6 @@
   background: var(--surface);
 }
 .automations-page {
-  --automation-focus-surface: var(--surface);
   color: var(--text);
   width: min(1160px, 100%);
   margin: 0 auto;
@@ -38,34 +37,12 @@
   border-color: var(--border); opacity: 1; cursor: not-allowed;
 }
 
-:is(.automations-page, .automation-editor) :is(input:not(:where([type="radio"], [type="checkbox"])), select, textarea) {
-  width: 100%; min-width: 0; min-height: var(--control-md); padding: var(--space-8) var(--space-12);
-  color: var(--text); background: var(--field); border: 1px solid var(--border);
-  border-radius: var(--radius-md); font: inherit;
-}
-:is(.automations-page, .automation-editor) textarea { resize: vertical; }
-:is(.automations-page, .automation-editor) :is(input, textarea)::placeholder { color: var(--text-muted); opacity: 1; }
-:is(.automations-page, .automation-editor) :is(input:not(:where([type="radio"], [type="checkbox"])), select, textarea):hover:not(:disabled):not(:focus-visible):not(:user-invalid) { border-color: var(--border-strong); }
-:is(.automations-page, .automation-editor) :is(input:not(:where([type="radio"], [type="checkbox"])), select, textarea):focus-visible {
-  outline: none; border-color: transparent;
-  box-shadow: 0 0 0 1px var(--automation-focus-surface), 0 0 0 3px var(--accent);
-}
-/* Native validation exposes errors only after interaction, never on an untouched form. */
-:is(.automations-page, .automation-editor) :is(input, select, textarea):user-invalid { border-color: var(--danger); }
-:is(.automations-page, .automation-editor) :is(input, select, textarea):user-invalid:focus-visible {
-  border-color: transparent;
-  box-shadow: 0 0 0 1px var(--automation-focus-surface), 0 0 0 3px var(--danger);
-}
-:is(.automations-page, .automation-editor) :is(input, select, textarea):disabled {
-  background: var(--fill); color: var(--text-disabled);
-  border-color: var(--border); box-shadow: none; opacity: 1; cursor: not-allowed;
-}
 :is(.automations-page, .automation-editor) input:is([type="radio"], [type="checkbox"]) { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
 :is(.automations-page, .automation-editor) input:is([type="radio"], [type="checkbox"]):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 .automations-body { display: grid; grid-template-columns: 260px minmax(0, 1fr); flex: 1; }
 .automations-list { min-width: 0; padding: var(--space-20) var(--space-20) var(--space-20) 0; border-right: 1px solid var(--border); }
-.automations-list > select { margin: var(--space-10) 0 var(--space-20); }
+.automation-status-filter { margin: var(--space-10) 0 var(--space-20); }
 .automations-list .automation-row { width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-10); text-align: left; margin-bottom: var(--space-6); padding: var(--space-12) var(--space-12); border-color: transparent; }
 .automations-page .automations-list .automation-row.selected { background: var(--fill-selected); border-color: transparent; }
 .automation-row > span:first-child { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-10); }
@@ -97,8 +74,9 @@
 .automation-loading { padding: var(--space-32) 0; color: var(--text-soft); font-size: var(--font-size-ui); }
 
 /* The editor is portalled out of .automations-page, so it restates the page's text size. */
-.automation-editor { --automation-focus-surface: var(--surface-popover); font-size: var(--font-size-body-sm); }
-.automation-editor-fields > label { display: flex; flex-direction: column; gap: var(--space-8); font-size: var(--font-size-ui); margin-top: var(--space-16); }
+.automation-editor { font-size: var(--font-size-body-sm); }
+.automation-editor-field { margin-top: var(--space-16); }
+.automation-editor-field:first-child { margin-top: var(--space-4); }
 .automation-editor small { color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-read); }
 .automation-editor fieldset { margin: var(--space-20) 0 0; border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-12); min-width: 0; }
 .automation-editor .automation-editor-fields { margin: 0; padding: 0; border: 0; }
@@ -116,6 +94,10 @@
 .automation-weekdays label:hover:not(:has(input:disabled)):not(:has(input:checked)) { background: var(--fill); }
 .automation-weekdays label:has(input:disabled) { color: var(--text-disabled); background: var(--fill); cursor: not-allowed; }
 .automation-weekdays label:has(input:user-invalid) { border-color: var(--danger); }
+/* The weekday checkboxes keep their earlier look until checkboxes get a shared component. */
+.automation-weekdays input:user-invalid { border-color: var(--danger); }
+.automation-weekdays input:user-invalid:focus-visible { border-color: transparent; box-shadow: 0 0 0 1px var(--surface-popover), 0 0 0 3px var(--danger); }
+.automation-weekdays input:disabled { color: var(--text-disabled); background: var(--fill); border-color: var(--border); box-shadow: none; opacity: 1; cursor: not-allowed; }
 .automation-preserved-schedule { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-10); }
 .automation-preserved-schedule p { margin: 0; font-size: var(--font-size-ui); }
 
@@ -135,26 +117,15 @@
 }
 
 /* Compact schedule editor: a quiet row hierarchy, with app-owned date/time pickers. */
-.automation-editor-fields > label:first-child { margin-top: var(--space-4); }
-.automation-editor-fields > label:has(.automation-optional) { display: block; }
-.automation-editor-fields > label:has(.automation-optional) > input { display: block; margin-top: var(--space-8); }
-.automation-optional { color: var(--text-muted); font-size: var(--font-size-small); margin-left: var(--space-4); }
 .automation-editor .automation-schedule { padding: var(--space-4) var(--space-16); border-radius: var(--radius-lg); }
 .automation-schedule-row { grid-template-columns: minmax(65px, 1fr) minmax(0, 280px); min-height: 52px; gap: var(--space-12); padding: var(--space-6) 0; }
-.automation-editor .automation-schedule-row > select,
-.automation-editor .automation-schedule-row > input { text-align: right; background: transparent; border-color: transparent; }
-.automation-editor .automation-schedule-row > select:hover:not(:disabled),
-.automation-editor .automation-schedule-row > input:hover:not(:disabled) { background: var(--fill); border-color: var(--border); }
-.automation-editor .automation-schedule-row > select:user-invalid,
-.automation-editor .automation-schedule-row > input:user-invalid { border-color: var(--danger); }
 .automation-advanced { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-4) var(--space-16); }
 .automation-basic-workspace { margin-top: var(--space-12); padding: 0 var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .automation-editor .automation-advanced-toggle { margin: var(--space-16) 0 var(--space-10); padding: var(--space-6) var(--space-8); border: 0; color: var(--text-soft); }
 .automation-advanced-toggle[aria-expanded=true] > svg { transform: rotate(180deg); }
 .automation-editor-note { margin: var(--space-12) 0 0; font-size: var(--font-size-small); }
 .automation-sr-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
-.automation-picker { min-width: 0; justify-self: end; }
-.automation-editor .automation-picker-trigger { max-width: 100%; }
+.automation-picker { min-width: 0; }
 .automation-picker-popup { position: fixed; z-index: var(--layer-overlay); width: min(220px, calc(100vw - 32px)); max-height: min(340px, calc(100vh - 32px)); overflow: auto; padding: var(--space-6); background: var(--surface-popover); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); }
 .automation-picker-popup [role=listbox] { display: flex; flex-direction: column; gap: var(--space-2); }
 .automation-editor .automation-picker-popup [role=option] { border: 0; justify-content: space-between; flex-shrink: 0; text-align: left; min-height: var(--control-sm); padding-block: var(--space-6); }
@@ -176,4 +147,3 @@
   .automation-schedule-row { grid-template-columns: minmax(52px, 1fr) minmax(0, 190px); }
   .automation-editor .automation-schedule, .automation-advanced, .automation-basic-workspace { padding-inline: var(--space-10); }
 }
-.automation-editor .automation-schedule-row > :is(input, select):disabled { color: var(--text-disabled); background: var(--fill); }

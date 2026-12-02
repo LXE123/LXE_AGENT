@@ -1,6 +1,6 @@
 # 当前 CDS 适配总表
 
-整理日期：2026-10-20。本表：设置原生输入框、会话导航行、工具调用条；定时任务页面的独立状态矩阵与实测见 [定时任务适配](automations.md)。不是全站审计，也不是 Claude 全组件规范。
+整理日期：2026-10-20。本表：共享表单字段、会话导航行、工具调用条；定时任务页面的独立状态矩阵与实测见 [定时任务适配](automations.md)。不是全站审计，也不是 Claude 全组件规范。
 
 本表由 `current-adaptation.json` 生成。JSON 维护状态与证据对应关系；当前样式以链接的生产源码为准，历史变化通过 Git 查阅。
 
@@ -28,32 +28,31 @@
 
 ## 输入框
 
-设置页原生 input。直接加载生产 settings-theme.css；它目前是 shell.tsx 内联原生字段，没有独立 React 输入框组件。
+展示页直接使用生产 Field、Input、Select 和 Textarea，包含设置行和上下排布的字段。
 
-复用方式：**原生控件 + 生产样式**。在普通字段上悬停、点击或用 Tab 聚焦。错误探针只添加 aria-invalid，用来观察现有 CSS 是否响应；它不代表产品已经接入字段级校验。
+复用方式：**共享 Field 组件与生产样式**。在普通字段中输入，用 Tab 跳过禁用项并聚焦错误字段。移动鼠标可比较两种字段的边框和焦点环。
 
-源码：[shell.tsx](../../../apps/dashboard/src/desktop/shell.tsx)、[settings-theme.css](../../../apps/dashboard/src/desktop/settings-theme.css)
+源码：[field.tsx](../../../apps/dashboard/src/shared/ui/field.tsx)、[field.css](../../../apps/dashboard/src/shared/ui/field.css)
 
 | 状态 | CDS 依据 | LXE 当前实现 | 分类 |
 | --- | --- | --- | --- |
-| 默认 | S1、S5-field | 背景 --field；主文字 --text；1px --border。 | 已适配 |
-| 悬停 | S5-field | 未禁用、未 focus-visible 时边框变为 --border-strong；未排除错误状态。 | 部分适配 |
-| 焦点／悬停＋焦点 | S1、S5-field | 透明边界、--focus-shadow 蓝环；表面隔离环与尺寸为 LXE 配方。 | LXE 适配 |
-| 禁用 | S1 | 仍使用整个输入框 opacity: .4；未采用独立的禁用文字和填充变量。 | 已知偏差 |
-| 错误／错误＋焦点（探针） | S5-field | 仅设置 aria-invalid 时没有错误专用边界；焦点仍为普通蓝环。探针不是生产错误流程。 | 实现缺口 |
+| 默认 | S1、S5-field | 填充使用 --field，文字使用 --text，1px 边框使用 --border。 | 已适配 |
+| 悬停 | S5-field | 普通字段悬停时使用 --border-strong。禁用、键盘焦点和错误状态保留各自样式。 | 已适配 |
+| 焦点／悬停＋焦点 | S1、S5-field | 透明边框配 --focus-shadow 蓝色焦点环，尺寸保持稳定。 | LXE 适配 |
+| 禁用 | S1 | 背景使用 --fill，文字使用 --text-disabled，控件保持不透明。 | 已适配 |
+| 错误／错误＋焦点 | S5-field | 错误字段显示 --danger 边框，悬停保留错误色，键盘聚焦时显示红色焦点环。 | 已适配 |
 
 核对位置与验收：
 
-- **field-default**：`.desktop-settings-theme .desktop-settings-content input`。读取默认背景、文字与边界；核对可编辑。
-- **field-hover**：`.desktop-settings-theme :is(input, select, textarea):hover:not(:disabled):not(:focus-visible)`。真实鼠标移入；与默认、禁用、错误探针对照。
-- **field-focus**：`.desktop-settings-theme :is(input, select, textarea):focus-visible`。Tab 聚焦后再移入鼠标，核对焦点环未被悬停覆盖。
-- **field-disabled**：`.desktop-settings-theme :is(input, select, textarea):disabled`。核对 opacity、不可编辑、Tab 跳过及无悬停提亮。
-- **field-invalid**：`.desktop-settings-theme input[aria-invalid=true]（当前没有专用规则）`。与正常字段默认／悬停／焦点值比较；如后续实现改变，检查会要求更新记录。
+- **field-default**：`.ui-control`。读取默认背景、文字与边框，检查能否输入。
+- **field-hover**：`.ui-control:hover:not(:disabled, :focus-visible, [aria-invalid="true"], :user-invalid)`。移入鼠标，比较普通、禁用和错误字段的边框。
+- **field-focus**：`.ui-control:focus-visible`。用 Tab 聚焦，核对悬停和聚焦时的宽高。
+- **field-disabled**：`.ui-control:disabled`。检查背景区别于普通字段，透明度为 1，Tab 跳过，悬停时背景与边框保持稳定。
+- **field-invalid**：`.ui-control:is([aria-invalid="true"], :user-invalid):not(:disabled) / .ui-control:is([aria-invalid="true"], :user-invalid):focus-visible`。比较普通与错误字段的静止边框和焦点环，并核对悬停时错误样式保持稳定。
 
 尚未查清：
 
 - Claude 字段在所有表面上的最终计算样式未抓取。
-- 生产设置字段尚未统一接入 aria-invalid 和错误说明关联。
 - 占位符、禁用文字的实际合成对比度尚未专项审计。
 
 ## 导航行
@@ -118,7 +117,7 @@ UnifiedConversationRow 的 tool 分支，置于生产 conversation-feed 作用�
 - 展示页使用示例数据；不连接真实会话、配置、账号或命令执行。
 - 未进行完整对比度、读屏、触屏或所有平台审计。
 - hover 与 focus 用真实浏览器交互触发；按下态可自然操作，但本轮没有独立的 pressed 视觉规范或验收断言。
-- 输入框未抽成独立 React 组件：样本使用与设置页相同的原生 input 和生产 CSS，容器只调整排布，不复制颜色规则；完整设置保存流程不在本轮范围。
+- 输入框样本直接使用生产 Field 组件及其样式，覆盖字段交互状态。完整设置保存流程另行验证。
 - 导航行与工具调用条直接导入生产 React 组件。上下文表面与主题作用域保留；样本外框、说明、检查器属于展示页。
 - 展示页使用独立 iframe 隔离亮暗主题，避免把根节点主题选择器错误地套到局部容器。
 - 检查包含输入框的错误＋焦点、导航的选中＋悬停／焦点、五类工具条状态的悬停／焦点／展开；禁用导航与禁用工具条标为不适用，不篡改 DOM 伪造接口。
@@ -128,4 +127,4 @@ UnifiedConversationRow 的 tool 分支，置于生产 conversation-feed 作用�
 1. Claude 会话导航专用规则：选中叠加 hover、键盘焦点、菜单打开时的优先级。
 2. Claude 工具调用条专用规则：五类执行状态、hover、focus 与展开状态的实际映射。
 3. Claude 输入框运行时：错误＋焦点、禁用叠加其他状态、不同表面上的最终合成颜色。
-4. LXE 后续改动候选：字段级错误接入、禁用语义变量、工具条遗留变量。它们在本任务仅记录，没有顺带修改产品外观。
+4. LXE 工具调用条遗留变量的用途。

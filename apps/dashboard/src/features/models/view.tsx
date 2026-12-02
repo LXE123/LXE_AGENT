@@ -1,5 +1,6 @@
+import { Field, Select } from "../../shared/ui/field";
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronDown, Cloud, HardDrive, Sparkles } from "lucide-react";
+import { Check, Cloud, HardDrive, Sparkles } from "lucide-react";
 
 import { Badge } from "../../shared/ui/badge";
 import { ICON } from "../../shared/icon-size";
@@ -153,13 +154,10 @@ function ModelSourceSection({
                 {displayedModel && displayedOption ? (
                   <section aria-current={isCurrent ? "true" : undefined} className={`model-showcase-variant ${isCurrent ? "current" : ""}`}>
                     <header className="model-showcase-variant-header">
-                      <label htmlFor={selectId}>{t.models.displayVariant}</label>
-                      <div className="model-showcase-select-wrap">
-                        <select
+                      <Field id={selectId} label={t.models.displayVariant}>
+                        <Select
                           aria-label={`${title} · ${label} · ${t.models.displayVariant}`}
-                          className="model-showcase-select"
                           disabled={group.variants.length < 2}
-                          id={selectId}
                           onChange={event => {
                             const selectedModel = event.currentTarget.value;
                             setShowcaseSelections(existing => ({ ...existing, [group.key]: selectedModel }));
@@ -171,9 +169,8 @@ function ModelSourceSection({
                               {variant.option.display_name ?? variant.option.model}{providerActive && current?.model === variant.option.model ? ` · ${t.models.current}` : ""}
                             </option>
                           ))}
-                        </select>
-                        <ChevronDown aria-hidden size={ICON.xs} />
-                      </div>
+                        </Select>
+                      </Field>
                       {isCurrent ? <Badge tone="accent" icon={Check} className="model-variant-current">{t.models.current}</Badge> : null}
                     </header>
                     {source === "cloud" && !displayedModel.selectable ? (

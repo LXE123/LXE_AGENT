@@ -89,7 +89,7 @@ module.exports = async ({ win, js, step, settle, waitFor, focus, key }) => {
         await focus('.skill-detail-header-actions button');
         await key('Tab', ['shift']);
         const layout = await js(`(() => {
-          const picker = document.querySelector('.skill-file-select:focus-visible');
+          const picker = document.querySelector('.skill-file-select select:focus-visible');
           if (!picker) return null;
           const viewport = picker.closest('.ui-dialog-body');
           const select = picker.getBoundingClientRect();
