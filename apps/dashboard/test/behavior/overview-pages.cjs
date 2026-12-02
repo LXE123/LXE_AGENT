@@ -183,11 +183,11 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
       for (const type of ["mouseDown", "mouseUp"]) win.webContents.sendInputEvent({ type, x, y, button: "left", clickCount: 1 });
     };
     mouseClick(Math.round(trigger.x + trigger.width / 2), Math.round(trigger.y + trigger.height / 2));
-    await waitFor("!!document.querySelector('.runtime-status-popover')", "status opens over the guest");
+    await waitFor("!!document.querySelector('.runtime-status-popover:popover-open')", "status opens over the guest");
     assert.deepEqual(await sample(), before, "catalog remains visible behind the popover");
     assert.equal(await guest.executeJavaScript("document.querySelector('input').value"), "filter in progress");
     mouseClick(point.x, point.y);
-    await waitFor("!document.querySelector('.runtime-status-popover')", "outside click dismisses the status");
+    await waitFor("!document.querySelector('.runtime-status-popover:popover-open')", "outside click dismisses the status");
     assert.equal(await js("document.querySelector('.team-skills-viewport > iframe')?.contentDocument.querySelector('webview').getWebContentsId()"), guest.id);
     await js("history.back()");
     await waitFor("document.querySelectorAll('.workbench-tool-card').length===1", "back restores the directory");

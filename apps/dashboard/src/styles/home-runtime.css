@@ -40,34 +40,9 @@
   z-index: calc(var(--layer-raised) + 3);
   right: 24px;
   bottom: 24px;
-  display: grid;
-  justify-items: end;
-  gap: var(--space-12);
-  pointer-events: none;
 }
 
-.runtime-status-popover,
-.runtime-status-trigger {
-  pointer-events: auto;
-}
-
-.runtime-status-popover {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 12px);
-  width: 280px;
-  max-width: calc(100vw - 40px);
-  max-height: min(430px, calc(100vh - 116px));
-  overflow: auto;
-  padding: var(--space-12) var(--space-16);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-xl);
-  background: color-mix(in srgb, var(--surface) 96%, transparent);
-  box-shadow: var(--shadow-md);
-  transform-origin: right bottom;
-  animation: runtime-status-popover-in var(--duration-base) var(--ease-out) both;
-  backdrop-filter: blur(16px);
-}
+.ui-popover.runtime-status-popover { width: 280px; }
 
 .runtime-status-popover-heading {
   display: flex;
@@ -168,18 +143,6 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--runtime-tone) 22%, transparent);
 }
 
-@keyframes runtime-status-popover-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.94);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 .runtime-status-item {
   --runtime-tone: var(--text-muted);
   display: grid;
@@ -188,7 +151,6 @@
   align-items: center;
   gap: var(--space-12);
   padding: var(--space-8);
-  margin: 0 calc(var(--space-8) * -1);
   border: 0;
   border-bottom: 1px solid var(--fill);
   border-radius: var(--radius-md);
@@ -458,10 +420,6 @@
     right: 16px;
     bottom: 16px;
   }
-
-  .runtime-status-popover {
-    max-width: calc(100vw - 32px);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -477,10 +435,6 @@
 
   .model-card[data-provider="kimi_coding"]::after {
     transition: none;
-  }
-
-  .runtime-status-popover {
-    animation: none;
   }
 
   .runtime-status-trigger,

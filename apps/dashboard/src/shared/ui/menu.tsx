@@ -82,6 +82,7 @@ export function Menu({ label, className, children, open, onOpenChange, anchor, f
 
 interface MenuItemProps {
   icon?: LucideIcon | ReactElement;
+  description?: ReactNode;
   detail?: ReactNode;
   tone?: "default" | "danger";
   disabled?: boolean;
@@ -91,14 +92,17 @@ interface MenuItemProps {
   className?: string;
 }
 
-function Item({ icon: Icon, tone = "default", disabled, onSelect, children, title, className, checked, detail }:
+function Item({ icon: Icon, tone = "default", disabled, onSelect, children, title, className, checked, detail, description }:
   MenuItemProps & { checked?: boolean }) {
   const select = useContext(SelectContext);
   return <button type="button" role={checked === undefined ? "menuitem" : "menuitemradio"} aria-checked={checked}
     className={["ui-menu-item", className].filter(Boolean).join(" ")} data-tone={tone} title={title}
     tabIndex={-1} disabled={disabled} onClick={() => select(onSelect)}>
     {Icon && (isValidElement(Icon) ? Icon : <Icon aria-hidden="true" size={ICON.sm} />)}
-    <span className="ui-menu-item-text">{children}</span>
+    <span className="ui-menu-item-copy">
+      <span className="ui-menu-item-text">{children}</span>
+      {description != null && <span className="ui-menu-item-description">{description}</span>}
+    </span>
     {detail != null && <span className="ui-menu-item-detail">{detail}</span>}
     {checked && <Check aria-hidden="true" size={ICON.sm} />}
   </button>;
@@ -108,7 +112,7 @@ export function MenuItem(props: MenuItemProps) {
   return <Item {...props} />;
 }
 
-export function MenuItemRadio(props: Pick<MenuItemProps, "icon" | "detail" | "disabled" | "onSelect" | "children"> & {
+export function MenuItemRadio(props: Pick<MenuItemProps, "icon" | "description" | "detail" | "disabled" | "onSelect" | "children" | "title"> & {
   checked: boolean;
 }) {
   return <Item {...props} />;

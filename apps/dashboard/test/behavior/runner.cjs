@@ -67,6 +67,21 @@ app.whenReady().then(async () => {
     await js(`document.querySelector(${JSON.stringify(selector)}).click()`);
     await settle();
   };
+  const realClick = async (selector, label) => {
+    const point = await js(`(() => {
+      const target = [...document.querySelectorAll(${JSON.stringify(selector)})]
+        .find(el => ${label === undefined ? "true" : "el.textContent.trim() === " + JSON.stringify(label)});
+      if (!target) throw Error("Missing click target: " + ${JSON.stringify(label ?? selector)});
+      target.scrollIntoView({block: "nearest", inline: "nearest", behavior: "instant"});
+      const r = target.getBoundingClientRect();
+      const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+      if (!target.contains(document.elementFromPoint(x, y))) throw Error("Obscured click target: " + target.outerHTML);
+      return {x, y};
+    })()`);
+    win.webContents.sendInputEvent({ type: "mouseMove", ...point });
+    for (const type of ["mouseDown", "mouseUp"]) win.webContents.sendInputEvent({ type, button: "left", clickCount: 1, ...point });
+    await settle();
+  };
   const key = async (keyCode, modifiers = []) => {
     win.webContents.sendInputEvent({ type: "keyDown", keyCode, modifiers });
     if (keyCode === "Enter") win.webContents.sendInputEvent({ type: "char", keyCode: "\r", modifiers });
@@ -96,11 +111,11 @@ app.whenReady().then(async () => {
     } else if (suite === "markdown") {
       await require("./markdown.cjs")({win, js, step, settle, waitFor, focus, key});
     } else if (suite === "conversation-content" || suite === "conversation-window") {
-      await require("./conversation-contracts.cjs")({suite, win, url, js, step, load, waitFor, click, key, focus, settle, state});
+      await require("./conversation-contracts.cjs")({suite, win, url, js, step, load, waitFor, click, realClick, key, focus, settle, state});
     } else if (suite === "navigation-rail") {
       await require("./navigation-rail.cjs")({win, js, step, load, waitFor, click, key, focus, settle});
     } else if (suite === "dashboard-pages") {
-      await require("./dashboard-pages.cjs")({win, js, step, load, waitFor, click, key, focus, settle, state});
+      await require("./dashboard-pages.cjs")({win, js, step, load, waitFor, click, realClick, key, focus, settle, state});
     } else if (suite === "overview-pages") {
       await require("./overview-pages.cjs")({win, js, step, load, waitFor, click, key, focus, settle, state});
     } else if (suite === "home-page") {
@@ -152,9 +167,8 @@ app.whenReady().then(async () => {
       await js("behavior.mountPermissions()");
       const mode = () => js("document.querySelector('.permission-picker > button').innerText");
       const choose = async value => {
-        await click(".permission-picker > button");
-        await js(`Array.from(document.querySelectorAll('.permission-menu button')).find(b=>b.innerText.includes(${JSON.stringify(value)})).click()`);
-        await settle();
+        await realClick(".permission-picker > button");
+        await realClick(".permission-menu:popover-open .ui-menu-item-text", value);
       };
       await step("running session switches from workspace write to read only", async () => {
         await waitFor("document.querySelector('.permission-picker > button')?.innerText.includes('Workspace Write')", "initial server mode");
@@ -166,6 +180,10 @@ app.whenReady().then(async () => {
       await step("full access requires confirmation; cancel preserves mode", async () => {
         await choose("Full access");
         await waitFor("Boolean(document.querySelector('dialog:modal.permission-confirm-dialog h2'))", "confirmation shown");
+        await key("Escape");
+        await waitFor("!document.querySelector('dialog:modal.permission-confirm-dialog')", "Escape closes confirmation");
+        assert.ok(await js("document.activeElement.matches('.permission-picker > button')"));
+        await choose("Full access");
         await click(".session-delete-dialog footer button:first-child");
         assert.match(await mode(), /Read Only/);
         await choose("Full access");
@@ -478,7 +496,7 @@ app.whenReady().then(async () => {
           const bounds = await js(`(() => {
             const bar = document.querySelector('.conversation-compose-actions');
             const rect = bar.getBoundingClientRect();
-            return Array.from(bar.querySelectorAll('button'), button => {
+            return Array.from(bar.querySelectorAll('button')).filter(button => !button.closest('[popover]')).map(button => {
               const {left, right, height} = button.getBoundingClientRect();
               return {inside: left >= rect.left - 1 && right <= rect.right + 1, height};
             });

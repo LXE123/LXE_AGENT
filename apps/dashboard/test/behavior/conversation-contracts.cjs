@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,settle,state}) => {
+module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,focus,settle,state}) => {
   const textClick = async text => { await js(`Array.from(document.querySelectorAll('button')).find(e=>e.textContent===${JSON.stringify(text)}).click()`); await settle(); };
   if (suite === 'conversation-window') {
     await step('long user messages fold by rendered height and keep the full text available', async () => {
@@ -471,11 +471,23 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
   });
   await step('model and thinking menus honor keyboard, pending writes and failure rollback',async()=>{
     await load('?app=1&workspaces=1&contracts=1&section=sessions');
+    // Give the offscreen window an active document so keyboard focus also applies CSS :focus.
+    win.webContents.debugger.attach('1.3');
+    await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
     await waitFor("Boolean(document.querySelector('.conversation-compose-trailing .conversation-model-trigger'))",'model ready');
-    await click('.conversation-compose-trailing .conversation-model-trigger'); await key('Escape');
+    const modelTrigger = '.conversation-compose-trailing .conversation-model-trigger';
+    const menu = '.conversation-model-menu:popover-open';
+    await realClick(modelTrigger);
+    assert.ok(await js(`document.querySelector('${menu}').getBoundingClientRect().bottom <= document.querySelector('${modelTrigger}').getBoundingClientRect().top`));
+    const enabled = `[...document.querySelectorAll('${menu} [role=menuitemradio]:enabled')]`;
+    assert.ok(await js(`document.activeElement === ${enabled}[0]`));
+    await key('Down');
+    assert.ok(await js(`document.activeElement === ${enabled}[1]`));
+    await key('Escape');
+    assert.equal(await js(`!!document.querySelector('${menu}')`), false);
     assert.equal(await js("document.activeElement.matches('.conversation-compose-trailing .conversation-model-trigger')"),true);
-    await click('.conversation-compose-trailing .conversation-model-trigger');
-    assert.equal(await js("Array.from(document.querySelectorAll('.conversation-model-option')).find(e=>e.textContent.includes('unavailable-model')).disabled"),true);
+    await realClick(modelTrigger);
+    assert.equal(await js(`[...document.querySelectorAll('${menu} [role=menuitemradio]')].find(e=>e.textContent.includes('unavailable-model')).disabled`),true);
     const list = "document.querySelector('.conversation-model-options')";
     assert.ok(await js(`${list}.scrollHeight > ${list}.clientHeight`), 'long model list needs a scroll viewport');
     const point = await js(`(() => { const r=${list}.getBoundingClientRect();return {x:Math.round(r.x+r.width/2), y:Math.round(r.y+r.height/2)}; })()`);
@@ -492,13 +504,20 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
     }
     assert.ok(await js(atEnd), 'last model is reachable with the wheel');
     await js("behavior.ui.hold('models.update');behavior.ui.fail('models.update',true)");
-    await js("Array.from(document.querySelectorAll('.conversation-model-option')).find(e=>e.textContent.includes('next-model')).click()"); await settle();
+    await realClick(menu + ' .ui-menu-item-text', 'next-model');
+    assert.equal(await js(`!!document.querySelector('${menu}')`), false);
     await waitFor("document.querySelector('.conversation-compose-trailing .conversation-model-trigger').textContent.includes('next-model')",'optimistic model');
     await js("behavior.ui.release('models.update')");
     await waitFor("document.querySelector('.conversation-compose-trailing .conversation-model-trigger').textContent.includes('fixture-model')",'model rollback');
     assert.ok(await js("document.body.textContent.includes('EACCES: fixture models.update denied')"));
-    await click('.conversation-thinking-trigger');
-    await focus('.conversation-thinking-help');
+    const thinking = '.conversation-thinking-menu:popover-open';
+    await realClick('.conversation-thinking-trigger');
+    assert.ok(await js(`document.activeElement.matches('${thinking} [role=radiogroup] [role=radio][aria-checked=true]')`));
+    const notches = await js(`document.querySelectorAll('${thinking} [role=radio]').length`);
+    for (let i = 0; i < notches && await js("document.activeElement.matches('.conversation-thinking-level')"); i++) {
+      await key('Tab', ['shift']);
+    }
+    assert.ok(await js("document.activeElement.matches('.conversation-thinking-help')"));
     await waitFor("getComputedStyle(document.querySelector('.conversation-thinking-tooltip')).opacity === '1'", 'focused help shows the effort description');
     assert.ok(await js(`document.querySelector('.conversation-thinking-help').ariaDescribedByElements[0]
       === document.querySelector('.conversation-thinking-tooltip')`), 'effort help has an accessible description');
@@ -506,31 +525,45 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
     for (const theme of ['dark', 'light']) {
       const colors = await js(`(() => {
         document.documentElement.dataset.theme = '${theme}';
-        const menu = document.querySelector('.conversation-thinking-menu');
+        const menu = document.querySelector('${thinking}');
         const tooltip = menu.querySelector('[role="tooltip"]');
+        // The hint floats outside the panel: nothing between it and the top layer may clip it,
+        // and it must stay on screen.
+        let clipped = false;
+        for (let node = tooltip.parentElement; node; node = node.parentElement) {
+          if (getComputedStyle(node).overflow !== 'visible') clipped = true;
+          if (node === menu) break;
+        }
+        const r = tooltip.getBoundingClientRect();
+        const inside = !clipped && r.width > 0 && r.height > 0 && r.left >= 0 && r.top >= 0
+          && r.right <= innerWidth && r.bottom <= innerHeight;
         return {
           thumb: getComputedStyle(menu.querySelector('.conversation-thinking-knob')).backgroundColor,
           track: getComputedStyle(menu.querySelector('.conversation-thinking-levels')).backgroundColor,
-          separated: tooltip.getBoundingClientRect().bottom < menu.getBoundingClientRect().top,
+          inside,
         };
       })()`);
       thumbColors.push(colors.thumb);
       assert.notEqual(colors.thumb, colors.track, theme + ' thumb stands out from the track');
-      assert.ok(colors.separated, theme + ' tooltip leaves the panel edge visible');
+      assert.ok(colors.inside, theme + ' the effort hint is unclipped and on screen');
     }
     assert.notEqual(thumbColors[0], thumbColors[1], 'thumb adapts to the theme');
     await js("behavior.ui.hold('models.thinking.update');behavior.ui.fail('models.thinking.update',true)");
-    await click('.conversation-thinking-level:last-of-type');
+    await realClick(thinking + ' .conversation-thinking-level:last-of-type');
     assert.equal(await js("Array.from(document.querySelectorAll('.conversation-thinking-level')).every(e=>e.disabled)"),true);
     await js("behavior.ui.release('models.thinking.update')");
     await waitFor("document.querySelectorAll('.conversation-thinking-level')[1].getAttribute('aria-checked')==='true'",'thinking rollback');
     await js("behavior.ui.fail('models.thinking.update',false)");
-    await focus('.conversation-thinking-level:last-of-type'); await key('Enter');
+    await key('Escape');
+    assert.equal(await js(`!!document.querySelector('${thinking}')`), false);
+    await realClick('.conversation-thinking-trigger');
+    await key('Tab'); await key('Enter');
     await waitFor("document.querySelector('.conversation-thinking-level:last-of-type').getAttribute('aria-checked')==='true'",'keyboard thinking selection');
     assert.deepEqual((await state()).calls.filter(c=>c.operation==='models.thinking.update').map(c=>c.input),[
       {level:'high',session_id:'Default chat',selection_version:0},
       {level:'high',session_id:'Default chat',selection_version:0},
     ]);
+    win.webContents.debugger.detach();
   });
   await step('message context menus stage, preview and remove quotes without editing the draft', async () => {
     await load('?app=1&workspaces=1&section=sessions&forkFixture=1');

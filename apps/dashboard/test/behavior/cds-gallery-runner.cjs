@@ -150,8 +150,17 @@ app.whenReady().then(async () => {
       assert.ok(await js("(() => { const r = document.querySelector(':popover-open').getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()"));
       await key("Down"); await key("Enter"); await closed();
       await click(sort);
-      assert.equal(await js("document.querySelector(':popover-open [aria-checked=true]').textContent"), "按修改时间");
+      assert.equal(await js("document.querySelector(':popover-open [aria-checked=true] .ui-menu-item-text').textContent"), "按修改时间");
       passed.push(`menu/${theme}: Tab advances to the right-edge radio menu, which fits the viewport`);
+      assert.equal(await color(".ui-menu-item-description"), await themeColor("--text-soft"));
+      passed.push(`menu/${theme}: radio descriptions use the secondary text color`);
+      await key("Escape"); await closed();
+      await click("#filter-trigger"); await wait("document.querySelector('#filter-panel:popover-open')");
+      await key("Tab");
+      assert.ok(await js("document.activeElement.matches('#filter-panel input')"));
+      await key("Escape"); await closed();
+      assert.equal(await js("document.activeElement.id"), "filter-trigger");
+      passed.push(`menu/${theme}: Tab enters the filter panel and Escape restores trigger focus`);
 
       // Session navigation rows: selection survives hover; Tab + Enter selects.
       await load("navigation", theme);
