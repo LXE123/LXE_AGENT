@@ -46,7 +46,7 @@ test("icon tokens are defined only in the base :root and every reference exists"
 test("TSX icon sizes and SVG dimensions use the scale", async () => {
   const tsx = sources.filter(({ file }) => file.endsWith(".tsx"));
   expect(tsx.length).toBeGreaterThan(50);
-  expect(tsx.flatMap(({ text }) => [...text.matchAll(/\bICON\./g)]).length).toBeGreaterThanOrEqual(166);
+  expect(tsx.flatMap(({ text }) => [...text.matchAll(/\bICON\./g)]).length).toBeGreaterThanOrEqual(162);
 
   // Read opening tags as JSX so multiline attributes, nested elements and SVG drawing coordinates stay distinct.
   const api = new API({ cwd: resolve(src, "..") });

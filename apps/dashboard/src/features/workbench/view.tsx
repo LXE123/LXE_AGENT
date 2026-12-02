@@ -1,7 +1,8 @@
+import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import { Badge, type BadgeTone } from "../../shared/ui/badge";
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, FileImage, Files, FolderOpen, SearchCheck, ShieldAlert, Square, Tag, Video } from "lucide-react";
+import { FileImage, Files, FolderOpen, SearchCheck, ShieldAlert, Square, Tag, Video } from "lucide-react";
 import type {
   DesktopSyntheticPerformerItem,
   DesktopSyntheticPerformerOutputSelection,
@@ -159,13 +160,12 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
         metadata={<div className="workbench-keyword"><Tag size={ICON.sm} aria-hidden /><code>contains-synthetic-performer</code></div>} />
 
       {!supported ? (
-        <div className="workbench-platform-notice" role="status">
-          <ShieldAlert size={ICON.lg} />
-          <div><strong>{t.windowsOnly}</strong><p>{t.windowsOnlyHint}</p></div>
-        </div>
+        <Notice tone="warning" icon={ShieldAlert} title={t.windowsOnly} className="workbench-platform-notice">
+          {t.windowsOnlyHint}
+        </Notice>
       ) : null}
       {error || task?.error ? (
-        <div className="dashboard-query-notice" role="alert">{error || task?.error}</div>
+        <Notice tone="danger" className="workbench-detail-notice">{error || task?.error}</Notice>
       ) : null}
 
       <section className="workbench-card">
@@ -181,10 +181,7 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
           </button>
         </div>
         {selection ? (
-          <div className="workbench-selection">
-            <CheckCircle2 size={ICON.md} />
-            <span><strong>{selection.display_path}</strong><small>{t.selectionReady}</small></span>
-          </div>
+          <Notice tone="success" title={selection.display_path}>{t.selectionReady}</Notice>
         ) : null}
         {selection?.kind === "folder" ? (
           <label className="workbench-checkbox">
@@ -266,14 +263,13 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
               </Button>
             </div>
           ) : (
-            <div className={applyHasFailures ? "workbench-complete has-failures" : "workbench-complete"}>
-              {applyHasFailures ? <ShieldAlert size={ICON.lg} /> : <CheckCircle2 size={ICON.lg} />}
-              <div>
-                <strong>{applyHasFailures ? t.completeWithFailures : t.complete}</strong>
-                <p>{applyHasFailures ? t.completeWithFailuresHint : t.completeHint}</p>
-              </div>
-              <Button size="lg" icon={FolderOpen} className="workbench-open-output workbench-action" onClick={openOutput}>{t.openOutput}</Button>
-            </div>
+            <Notice
+              tone={applyHasFailures ? "warning" : "success"}
+              title={applyHasFailures ? t.completeWithFailures : t.complete}
+              action={<Button size="lg" icon={FolderOpen} className="workbench-action" onClick={openOutput}>{t.openOutput}</Button>}
+            >
+              {applyHasFailures ? t.completeWithFailuresHint : t.completeHint}
+            </Notice>
           )}
         </section>
       ) : null}

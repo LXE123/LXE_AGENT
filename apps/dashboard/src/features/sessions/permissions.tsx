@@ -1,3 +1,4 @@
+import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import React, { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown, Shield, ShieldAlert, ShieldCheck } from "lucide-react";
@@ -96,7 +97,7 @@ export function ApprovalCard({ request, count, onChanged, onBusy }: { request: P
       <p className="permission-approval-reason">{request.justification}</p>
       <ApprovalOperation request={request} />
     </div>
-    {error ? <p role="alert" className="permission-error">{error}</p> : null}
+    {error ? <div className="permission-approval-error"><Notice tone="danger">{error}</Notice></div> : null}
     <footer><Button disabled={busy} onClick={() => void decide("deny")}>{t.deny}</Button><Button className="permission-allow" disabled={busy} onClick={() => void decide("allow")}>{t.allow}</Button></footer>
   </section>;
 }

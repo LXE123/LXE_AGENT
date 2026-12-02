@@ -1,3 +1,4 @@
+import { Notice } from "../shared/ui/notice";
 import { Button, IconButton } from "../shared/ui/button";
 import { Badge, type BadgeTone } from "../shared/ui/badge";
 import { ICON } from "../shared/icon-size";
@@ -77,9 +78,9 @@ const hasText = (...values: string[]): boolean => values.some((value) => value.t
 function IntegrationIssues({ issues }: { issues: string[] }) {
   if (issues.length === 0) return null;
   return (
-    <ul className="desktop-integration-issues">
-      {issues.map((issue) => <li key={issue}>{issue}</li>)}
-    </ul>
+    <Notice tone="warning">
+      <ul>{issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
+    </Notice>
   );
 }
 
@@ -308,12 +309,7 @@ export function DesktopCloudPanel({
       {!cloud.configured && nativeConnected ? <p className="desktop-form-hint">{t.desktop.cloud.permission.enrollmentUnconfigured}</p> : null}
       {!cloud.configured && !nativeConnected ? <p className="desktop-form-hint">{t.desktop.cloud.permission.enrollmentHint}</p> : null}
       {supported && !dependenciesReady ? (
-        <div className={`desktop-cloud-dependencies ${cloud.dependency_state}`}>
-          <div>
-            <strong>{t.desktop.cloud.dependencies.title}</strong>
-            <span>{t.desktop.cloud.dependencies.states[cloud.dependency_state]}</span>
-            {cloud.dependency_error ? <small role="alert">{cloud.dependency_error}</small> : null}
-          </div>
+        <Notice tone="warning" title={t.desktop.cloud.dependencies.title} action={
           <Button icon={Settings2} disabled={activating || dependenciesInstalling} onClick={onPrepareDependencies}>
             {dependenciesInstalling
               ? t.desktop.cloud.dependencies.installing
@@ -323,7 +319,10 @@ export function DesktopCloudPanel({
                   ? t.desktop.cloud.dependencies.retry
                   : t.desktop.cloud.dependencies.installWireGuard}
           </Button>
-        </div>
+        }>
+          {t.desktop.cloud.dependencies.states[cloud.dependency_state]}
+          {cloud.dependency_error && <div role="alert">{cloud.dependency_error}</div>}
+        </Notice>
       ) : null}
       {cloud.configured ? (
         <div className={`desktop-cloud-overview ${cloud.connection}`}>
@@ -377,7 +376,7 @@ export function DesktopCloudPanel({
         </div>
       ) : null}
       {!cloud.configured && (enrollmentError || cloud.last_error) ? (
-        <p className="desktop-form-error" role="alert">{enrollmentError || cloud.last_error}</p>
+        <Notice tone="danger">{enrollmentError || cloud.last_error}</Notice>
       ) : null}
       {cloud.configured || cloud.device_context?.device ? (
         <div className="desktop-cloud-shortcuts">
@@ -486,7 +485,7 @@ function DesktopStatusPanel({
           </div>
         ))}
       </div>
-      {health?.message && hasHealthError ? <p className="desktop-health-message">{health.message}</p> : null}
+      {health?.message && hasHealthError ? <Notice tone="danger">{health.message}</Notice> : null}
       <div className="desktop-maintenance-panel">
         <div className="desktop-maintenance-heading">
           <div>
@@ -686,7 +685,7 @@ function DesktopSettingsForm({
             <span>{t.desktop.base.localAuthPath}</span>
             <code title={setup.local_auth_path}>{setup.local_auth_path}</code>
           </div>
-          {setup.local_auth_error ? <p className="desktop-form-error" role="alert">{setup.local_auth_error}</p> : null}
+          {setup.local_auth_error ? <Notice tone="danger">{setup.local_auth_error}</Notice> : null}
         </div>
         <div className="desktop-field-grid">
           <label className="desktop-field-wide">
@@ -967,10 +966,7 @@ function DesktopSettingsForm({
         </label>
       </div>
       {form.logProfile === "diagnostic" ? (
-        <div className="desktop-diagnostic-warning">
-          <AlertTriangle size={ICON.md} />
-          <span>{t.desktop.logging.diagnosticWarning}</span>
-        </div>
+        <Notice tone="warning">{t.desktop.logging.diagnosticWarning}</Notice>
       ) : null}
       <div className="desktop-logging-sinks">
         <LoggingSinkCard label="Desktop / Gateway" status={health.logging.desktop} />
@@ -1032,11 +1028,11 @@ function CloudBindingDialog({
         <span>{t.desktop.cloud.bindingDialog.currentDevice}</span>
         <strong>{currentDevice || cloud.device_id}</strong>
       </div>
-      <p className="desktop-cloud-binding-warning">
+      <Notice tone="warning">
         {window.lxe?.desktop.platform === "darwin"
           ? t.desktop.cloud.bindingDialog.warningMac
           : t.desktop.cloud.bindingDialog.warning}
-      </p>
+      </Notice>
       <div className="desktop-cloud-activation">
         <Button size="lg" icon={FileKey2} className="desktop-path-button" disabled={activating} onClick={onSelect}>
           <span>{enrollment?.file_name || t.desktop.cloud.selectEnrollment}</span>
@@ -1053,7 +1049,7 @@ function CloudBindingDialog({
           />
         </label>
       </div>
-      {error ? <p className="desktop-form-error" role="alert">{error}</p> : null}
+      {error ? <Notice tone="danger">{error}</Notice> : null}
     </div>
   </Dialog>;
 }
@@ -1643,13 +1639,11 @@ export function DesktopShell({
             <div className="desktop-settings-content">
               {settingsBody}
               {notice ? (
-                <DesktopNoticeMessage
-                  className="desktop-form-notice"
-                  notice={notice}
-                  onDismiss={() => setNotice(null)}
-                />
+                <Notice tone="success" className="desktop-settings-feedback" onDismiss={notice.dismissible ? () => setNotice(null) : undefined}>
+                  {notice.message}
+                </Notice>
               ) : null}
-              {error ? <p className="desktop-form-error" role="alert">{error}</p> : null}
+              {error ? <Notice tone="danger" className="desktop-settings-feedback">{error}</Notice> : null}
             </div>
           </div>
           <footer className="desktop-onboarding-footer">
@@ -1721,13 +1715,11 @@ export function DesktopShell({
                 />
               ) : settingsBody}
               {notice ? (
-                <DesktopNoticeMessage
-                  className="desktop-form-notice"
-                  notice={notice}
-                  onDismiss={() => setNotice(null)}
-                />
+                <Notice tone="success" className="desktop-settings-feedback" onDismiss={notice.dismissible ? () => setNotice(null) : undefined}>
+                  {notice.message}
+                </Notice>
               ) : null}
-              {error ? <p className="desktop-form-error" role="alert">{error}</p> : null}
+              {error ? <Notice tone="danger" className="desktop-settings-feedback">{error}</Notice> : null}
             </div>
           </div>
           <footer>

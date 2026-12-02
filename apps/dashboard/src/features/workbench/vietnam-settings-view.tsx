@@ -1,3 +1,4 @@
+import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import { useCallback, useEffect, useState } from "react";
 import { Download, FileSpreadsheet, Upload, Save, LoaderCircle } from "lucide-react";
@@ -104,8 +105,8 @@ export function VietnamSettingsWorkbench({ onBack }: { onBack: () => void }) {
 
   return <section className="workbench-tool-view workbench-detail vietnam-settings-view" aria-labelledby="vietnam-settings-title">
     <WorkbenchPageHeader title={copy.title} titleId="vietnam-settings-title" description={copy.subtitle} onBack={onBack} />
-    {error ? <p className="workbench-error" role="alert">{error}</p> : null}
-    {notice ? <p className="workbench-tool-status" role="status">{notice}</p> : null}
+    {error ? <Notice tone="danger" className="workbench-detail-notice">{error}</Notice> : null}
+    {notice ? <Notice tone="success" className="workbench-detail-notice">{notice}</Notice> : null}
     {loading ? <p className="workbench-loading" role="status"><LoaderCircle className="spin" size={ICON.md} />{copy.loading}</p> : null}
     {!loading && !state ? <Button size="lg" className="workbench-refresh workbench-action" onClick={() => void load()}>{copy.retry}</Button> : null}
     <article className="workbench-settings-card vietnam-settings-card vietnam-template-card">
@@ -116,13 +117,13 @@ export function VietnamSettingsWorkbench({ onBack }: { onBack: () => void }) {
         </div>
       </header>
       <p>{copy.templateHint}</p>
-      {state?.template_error ? <p className="workbench-error" role="alert">{state.template_error}</p> : null}
+      {state?.template_error ? <Notice tone="danger">{state.template_error}</Notice> : null}
       {state?.template ? <div className="vietnam-file-status"><FileSpreadsheet size={ICON.md} aria-hidden />
         <span>{state.template.file_name}</span><span className="vietnam-file-updated">{copy.updated} {new Date(state.template.updated_at).toLocaleString()}</span>
       </div> : state && !state.template_error ? <p className="vietnam-file-status">{copy.noTemplate}</p> : null}
     </article>
     {state ? <>
-      {state.parameters_error ? <p className="workbench-error" role="alert">{state.parameters_error}</p> : null}
+      {state.parameters_error ? <Notice tone="danger" className="workbench-detail-notice">{state.parameters_error}</Notice> : null}
       {form ? <form onSubmit={event => { event.preventDefault(); void save(); }}>
         <fieldset disabled={busy}>
           <div className="workbench-settings-card vietnam-settings-card vietnam-parameters-card">

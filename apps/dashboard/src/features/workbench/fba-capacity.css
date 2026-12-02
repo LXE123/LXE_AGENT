@@ -77,11 +77,6 @@
 .fba-capacity-switch input:disabled { background: var(--fill); cursor: not-allowed; }
 .fba-capacity-switch:has(input:disabled) { color: var(--text-disabled); cursor: not-allowed; }
 
-.workbench-theme .fba-capacity-notice {
-  display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap; margin: var(--space-16) 0 0; padding: var(--space-12) var(--space-12);
-  border-radius: var(--radius-md); background: var(--fill); color: var(--text); font-size: var(--font-size-ui);
-}
-
 /* History: bordered rows; the selected row keeps its fill under hover and focus. */
 .fba-capacity-history h2, .fba-capacity-run-header h2 { margin: 0 0 var(--space-4); color: var(--text); font-size: var(--font-size-body); font-weight: var(--font-weight-medium); }
 .fba-capacity-history h2 { margin-bottom: var(--space-10); }
@@ -109,10 +104,6 @@
   display: flex; flex-direction: column; gap: var(--space-12); min-height: 0;
 }
 .fba-capacity-run > * { flex-shrink: 0; }
-.fba-capacity-past {
-  display: flex; align-items: center; gap: var(--space-10); flex-wrap: wrap; margin: 0; padding: var(--space-8) var(--space-12);
-  border-radius: var(--radius-md); background: var(--fill); color: var(--text-soft); font-size: var(--font-size-small);
-}
 .fba-capacity-run-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-16); }
 .fba-capacity-meta { margin: 0; color: var(--text-muted); font-size: var(--font-size-small); font-variant-numeric: tabular-nums; }
 

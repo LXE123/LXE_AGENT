@@ -1,3 +1,4 @@
+import { Notice } from "../shared/ui/notice";
 import { Button } from "../shared/ui/button";
 import { Badge, type BadgeTone } from "../shared/ui/badge";
 import { ChevronDown, Monitor, RotateCcw } from "lucide-react";
@@ -44,10 +45,11 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
     </header>
 
     {note ? <p className="device-permission-note" role={cloud.permission_status === "denied" ? "alert" : "status"}>{note}</p> : null}
-    {pending ? <div className="device-permission-change" role="alert">
-      <p>{t.changed}</p><strong>{pending.display_name} · {pending.wireguard_ip}</strong>
+    {pending ? <Notice tone="warning" role="alert" title={t.changed} action={
       <Button className="device-permission-confirm" disabled={busy} onClick={onConfirm}>{t.confirm}</Button>
-    </div> : null}
+    }>
+      {pending.display_name} · {pending.wireguard_ip}
+    </Notice> : null}
 
     <div className="device-permission-profile"><span>{t.profile}</span><span>{profile}</span></div>
     <div className="device-permission-skills">

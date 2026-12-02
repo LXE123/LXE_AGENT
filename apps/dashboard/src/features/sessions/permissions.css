@@ -9,7 +9,8 @@
 .permission-approval-count { margin-left: auto; color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-ui); }
 .permission-approval-body { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; max-height: min(320px, 45vh); overflow: auto; overscroll-behavior: contain; padding: var(--space-10) var(--space-16) 0; }
 .permission-approval-body p { margin: 0; overflow-wrap: anywhere; }
-.permission-approval > .permission-error { margin: var(--space-12) var(--space-16) 0; padding: var(--space-8) var(--space-12); border: 1px solid var(--danger-border); border-radius: var(--radius-md); background: var(--danger-soft); max-height: 100px; overflow: auto; }
+/* Long errors scroll inside the approval card instead of pushing its buttons away; the wrapper scrolls, not the notice. */
+.permission-approval-error { max-height: 100px; margin: var(--space-12) var(--space-16) 0; overflow: auto; }
 .permission-approval-mode { color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-ui); }
 .permission-approval-mode strong { color: var(--text); font-weight: var(--font-weight-medium); }
 .permission-approval-reason { color: var(--text-soft); font-size: var(--font-size-body-sm); font-weight: var(--font-weight-regular); line-height: var(--line-height-read); white-space: pre-wrap; }

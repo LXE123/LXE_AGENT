@@ -16,9 +16,6 @@
 .device-permission-empty { font-size: var(--font-size-small); color: var(--text-soft); }
 .desktop-device-context .device-permission-checked, .desktop-device-context .device-permission-versions { margin: 0; font-size: var(--font-size-caption); color: var(--text-soft); line-height: var(--line-height-read); }
 .desktop-device-context .device-permission-note { margin: 0; color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-read); }
-.device-permission-change { display: grid; gap: var(--space-10); padding: var(--space-12); border-radius: var(--radius-md); background: color-mix(in srgb, var(--warning) 7%, var(--surface)); font-size: var(--font-size-small); line-height: var(--line-height-read); overflow-wrap: anywhere; }
-.device-permission-change p { margin: 0; }
-.device-permission-change .device-permission-confirm { justify-self: start; }
 .device-permission-details, .device-permission-error { border-top: 1px solid var(--border); padding-top: var(--space-12); min-width: 0; }
 .desktop-device-context summary { display: flex; align-items: center; gap: var(--space-6); cursor: pointer; list-style: none; font-size: var(--font-size-small); color: var(--text-soft); width: fit-content; }
 .desktop-device-context summary::-webkit-details-marker { display: none; }

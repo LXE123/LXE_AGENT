@@ -1,3 +1,4 @@
+import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import { useCallback, useEffect, useState } from "react";
 import { LoaderCircle } from "lucide-react";
@@ -57,8 +58,8 @@ export function AmazonV2SettingsWorkbench({ onBack }: { onBack: () => void }) {
 
   return <section className="workbench-tool-view workbench-detail" aria-labelledby="amazon-v2-settings-title">
     <WorkbenchPageHeader title={copy.title} titleId="amazon-v2-settings-title" description={copy.subtitle} onBack={onBack} />
-    {error ? <p className="workbench-error" role="alert">{error}</p> : null}
-    {notice ? <p className="workbench-tool-status" role="status">{notice}</p> : null}
+    {error ? <Notice tone="danger" className="workbench-detail-notice">{error}</Notice> : null}
+    {notice ? <Notice tone="success" className="workbench-detail-notice">{notice}</Notice> : null}
     {loading ? <p className="workbench-loading" role="status"><LoaderCircle className="spin" size={ICON.md} />{copy.loading}</p> : null}
     {!loading && !settings ? <Button size="lg" className="workbench-refresh workbench-action" onClick={() => void load()}>{copy.retry}</Button> : null}
     {settings ? <article className="workbench-settings-card">

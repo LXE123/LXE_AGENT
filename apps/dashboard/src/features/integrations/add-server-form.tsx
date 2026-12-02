@@ -1,3 +1,4 @@
+import { Notice } from "../../shared/ui/notice";
 import { Button, IconButton } from "../../shared/ui/button";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
@@ -102,7 +103,7 @@ export function McpAddForm({ onClose }: { onClose: () => void }) {
         </details>
       </fieldset>
     </fieldset>
-    {error && <p className="connection-row-error" role="alert">{error}</p>}
+    {error && <Notice tone="danger" className="connection-row-error">{error}</Notice>}
     <div className="mcp-form-actions">
       <Button className="mcp-secondary" disabled={saving} onClick={onClose}>{mcp.cancel}</Button>
       <Button variant="primary" type="submit" className="mcp-primary" disabled={saving}>{saving ? tools.saving : mcp.save}</Button>

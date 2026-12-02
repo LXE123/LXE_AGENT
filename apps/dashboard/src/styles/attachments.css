@@ -300,12 +300,4 @@
   align-self: center;
   max-width: calc(100% - 32px);
   margin: 0 0 var(--space-16);
-  padding: var(--space-8) var(--space-16);
-  max-height: 30%;
-  border-radius: var(--radius-md);
-  overflow: auto;
-  overflow-wrap: anywhere;
-  background: var(--danger-soft);
-  color: var(--danger);
-  font-size: var(--font-size-ui);
 }

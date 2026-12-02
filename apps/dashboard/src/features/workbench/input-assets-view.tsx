@@ -1,3 +1,4 @@
+import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import { useCallback, useEffect, useState } from "react";
 import { FolderOpen, LoaderCircle, RefreshCw } from "lucide-react";
@@ -73,8 +74,8 @@ export function InputAssetsWorkbench({
         </Button>}
         metadata={slots?.length ? <p className="workbench-detail-meta">{copy.slotSummary(slots.filter(slot => slot.current && !slot.current_error && !slot.manifest_error).length, slots.length)}</p> : null} />
 
-      {error ? <p className="workbench-error" role="alert">{copy.loadError}: {error}</p> : null}
-      {revealError ? <p className="workbench-error" role="alert">{revealError}</p> : null}
+      {error ? <Notice tone="danger" className="workbench-detail-notice">{copy.loadError}: {error}</Notice> : null}
+      {revealError ? <Notice tone="danger" className="workbench-detail-notice">{revealError}</Notice> : null}
 
       {loading && !slots ? <p className="workbench-loading" role="status"><LoaderCircle className="spin" size={ICON.md} />{copy.loading}</p> : null}
       {!loading && !error && slots?.length === 0 ? <p className="workbench-empty" role="status">{copy.noSlots}</p> : null}
@@ -93,9 +94,9 @@ export function InputAssetsWorkbench({
                 <strong>{copy.usedBy}</strong>
                 {slot.used_by.join(copy.usedBySeparator)}
               </p>
-              {slot.manifest_error ? <p className="workbench-error" role="alert">{copy.integrityError}: {slot.manifest_error}</p> : null}
-              {slot.current_error ? <p className="workbench-error" role="alert">{copy.integrityError}: {slot.current_error}</p> : null}
-              {slot.previous_error ? <p className="workbench-error" role="alert">{copy.integrityError}: {slot.previous_error}</p> : null}
+              {slot.manifest_error ? <Notice tone="danger" role="none">{copy.integrityError}: {slot.manifest_error}</Notice> : null}
+              {slot.current_error ? <Notice tone="danger" role="none">{copy.integrityError}: {slot.current_error}</Notice> : null}
+              {slot.previous_error ? <Notice tone="danger" role="none">{copy.integrityError}: {slot.previous_error}</Notice> : null}
               {slot.current || slot.previous ? (
                 <dl className="asset-slot-versions">
                   {slot.current ? (

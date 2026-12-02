@@ -20,7 +20,6 @@
   width: min(620px, calc(100% - 32px));
   margin: 0;
   transform: translateX(-50%);
-  box-shadow: var(--shadow-sm);
 }
 
 .sessions-conversation-shell {

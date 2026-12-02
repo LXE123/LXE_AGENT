@@ -1,3 +1,4 @@
+import { Notice } from "../../shared/ui/notice";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { BookOpen, Coins, MessagesSquare, TriangleAlert, Wrench } from "lucide-react";
@@ -417,9 +418,9 @@ export function StatsView({ enabled = true }: { enabled?: boolean }) {
   return (
     <div className="usage-page">
       {backgroundError ? (
-        <div className="dashboard-query-notice" role="status">
+        <Notice tone="danger" className="dashboard-query-notice">
           {t.common.errorPrefix(t.errors.api, queryError(backgroundError))}
-        </div>
+        </Notice>
       ) : refreshing ? (
         <div className="dashboard-refresh-indicator" role="status">{t.common.updating}</div>
       ) : null}

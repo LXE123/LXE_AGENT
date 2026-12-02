@@ -161,7 +161,7 @@ app.whenReady().then(async () => {
         await js(`behavior.vietnamUploadFailure(${JSON.stringify(findings)})`);
         await click(".vietnam-template-upload");
         assert.equal(await js("document.querySelector('[role=alert]').innerText"), findings);
-        assert.equal(await js("getComputedStyle(document.querySelector('[role=alert]')).whiteSpace"), "pre-wrap");
+        assert.equal(await js("getComputedStyle(document.querySelector('[role=alert] .ui-notice-body')).whiteSpace"), "pre-wrap");
         assert.equal(await js("document.querySelector('.vietnam-file-status').textContent"), status);
         assert.equal(await js("document.body.innerText.includes('template saved')"), false);
         if (process.env.LXE_VIETNAM_SCREENSHOT) require('node:fs').writeFileSync(process.env.LXE_VIETNAM_SCREENSHOT.replace(/\.png$/, '-errors.png'), (await win.webContents.capturePage()).toPNG());
@@ -362,7 +362,7 @@ app.whenReady().then(async () => {
       await step("failed and delayed decisions preserve the card without duplicate submissions or toolbar flashes", async () => {
         await show(request("delayed", "write", { path: "/work/report.txt", content: "Exact contents\nnext line" }));
         await js("behavior.approvalFailure(true)"); await click(".permission-approval footer button:last-child");
-        await waitFor("document.querySelector('.permission-error')?.innerText.includes('ENOSPC: fixture approval audit failed')", "actual approval error");
+        await waitFor("document.querySelector('.permission-approval-error > .ui-notice[data-tone=danger]')?.innerText.includes('ENOSPC: fixture approval audit failed')", "actual approval error");
         assert.equal(await js("document.querySelectorAll('.conversation-compose-actions').length"), 0);
         await js("behavior.approvalFailure(false); behavior.holdApproval(true)");
         await click(".permission-approval footer button:last-child");

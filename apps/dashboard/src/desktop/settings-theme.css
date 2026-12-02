@@ -151,8 +151,6 @@
   background: var(--control-thumb); color: var(--text);
   box-shadow: inset 0 0 0 1px var(--border), var(--shadow-sm);
 }
-.desktop-settings-theme .device-permission-change { background: var(--warning-soft); }
-
 @media (max-width: 800px) {
   .desktop-settings-modal.desktop-settings-theme { width: calc(100vw - 32px); height: calc(100dvh - var(--desktop-caption-height, 0px) - 40px); max-height: calc(100dvh - var(--desktop-caption-height, 0px) - 40px); }
   .desktop-settings-theme .desktop-settings-workspace { grid-template-columns: 184px minmax(0, 1fr); }

@@ -1,3 +1,4 @@
+import { Notice } from "../../shared/ui/notice";
 // Landing view: last-24h overview with recent activity.
 import { Button } from "../../shared/ui/button";
 import { ChevronRight } from "lucide-react";
@@ -77,9 +78,9 @@ export function DashboardHome({
         <p>{t.home.overviewHint}</p>
       </header>
       {backgroundError ? (
-        <div className="dashboard-query-notice" role="status">
+        <Notice tone="danger" className="dashboard-query-notice">
           {t.common.errorPrefix(t.errors.api, queryError(backgroundError))}
-        </div>
+        </Notice>
       ) : refreshing ? (
         <div className="dashboard-refresh-indicator" role="status">{t.common.updating}</div>
       ) : null}
