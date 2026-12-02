@@ -1,3 +1,4 @@
+import { Button } from "../../shared/ui/button";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { SessionPayload } from "@lxe/desktop-protocol";
@@ -38,8 +39,8 @@ export function SessionRenameDialog({ session, onClose, onRename }: {
         onKeyDown={event => { if (event.key === "Enter" && (composing.current || event.nativeEvent.isComposing || event.keyCode === 229)) event.preventDefault(); }} />
       {error ? <p className="session-delete-error" role="alert">{error}</p> : null}
       <footer>
-        <button type="button" disabled={pending} onClick={close}>{t.workspaces.cancel}</button>
-        <button type="submit" disabled={pending || !title.trim()}>{pending ? t.workspaces.saving : t.workspaces.save}</button>
+        <Button size="lg" disabled={pending} onClick={close}>{t.workspaces.cancel}</Button>
+        <Button size="lg" type="submit" disabled={pending || !title.trim()}>{pending ? t.workspaces.saving : t.workspaces.save}</Button>
       </footer>
     </form>
   </div>, document.body);

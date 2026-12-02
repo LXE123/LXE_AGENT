@@ -329,7 +329,7 @@ app.whenReady().then(async () => {
         return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
       };
       const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
-      const canvas = theme => theme === "dark" ? "rgb(24, 24, 24)" : "rgb(247, 247, 247)";
+      const canvas = theme => theme === "dark" ? "rgb(26, 26, 25)" : "rgb(247, 247, 246)";
       const ready = theme => waitFor(`document.querySelectorAll('.mermaid-block svg').length === 2
         && getComputedStyle(document.querySelector('#mermaid-fixture-0 .node rect')).fill === ${JSON.stringify(canvas(theme))}`, `${theme} diagrams`);
       await step("light and dark diagrams have neutral nodes and readable labels, arrows and sequence notes", async () => {
@@ -438,7 +438,7 @@ app.whenReady().then(async () => {
             });
           })()`);
           assert.ok(bounds.length >= 5);
-          assert.ok(bounds.every(button => button.inside && button.height === 30));
+          assert.ok(bounds.every(button => button.inside && button.height === 32));
           const modelName = await js(`(async () => {
             await document.fonts.ready;
             const label = document.querySelector('.conversation-model-name');
@@ -449,7 +449,7 @@ app.whenReady().then(async () => {
             return { top: text.top - box.top, bottom: box.bottom - text.bottom, color: getComputedStyle(label).color };
           })()`);
           assert.ok(modelName.top >= -0.5 && modelName.bottom >= -0.5, `Model name clipped: ${JSON.stringify(modelName)}`);
-          assert.equal(modelName.color, theme === "dark" ? "rgb(255, 255, 255)" : "rgb(11, 11, 11)");
+          assert.equal(modelName.color, theme === "dark" ? "rgb(245, 244, 237)" : "rgb(11, 11, 11)");
           const gaps = await js(`(() => {
             const bounds = selector => document.querySelector(selector).getBoundingClientRect();
             const track = document.querySelector('.conversation-context-ring-track');
@@ -567,7 +567,7 @@ app.whenReady().then(async () => {
         await mount(); await type("@"); await options();
         assert.equal(await js("document.querySelectorAll('.composer-candidate').length"), 3);
         assert.equal(await js("document.querySelectorAll('.composer-candidate-description').length"), 0);
-        assert.equal(await js("document.querySelector('.composer-candidate').getBoundingClientRect().height"), 34);
+        assert.equal(await js("document.querySelector('.composer-candidate').getBoundingClientRect().height"), 32);
         assert.equal(await js("document.querySelector('.composer-candidate kbd').getBoundingClientRect().width > 0"), true);
         assert.equal(await js("Math.abs(document.querySelector('.composer-candidates').getBoundingClientRect().width - document.querySelector('.reference-composer').getBoundingClientRect().width) < 1"), true);
         await captureMenu("at-root-menu-fixture-light.png");

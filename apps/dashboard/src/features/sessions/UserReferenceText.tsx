@@ -1,5 +1,6 @@
 // Sent-message projection adapted from DeepSeek Harness ui-primitives/user-text (MIT).
 import type { ReactNode } from "react";
+import { ICON } from "../../shared/icon-size";
 import { parseQuotedMessage } from "./message-quotes";
 import { SentMessageQuote } from "./MessageQuoteRow";
 import { File, Folder } from "lucide-react";
@@ -14,8 +15,8 @@ export function UserReferenceText({ text: source, skills = [] }: { text: string;
     const path = token.slice(1).replace(/^"|"$/g, ""), folder = !skill && path.endsWith("/");
     parts.push(text.slice(cursor, start));
     const Icon = folder ? Folder : File;
-    const content = <>{!skill ? <Icon size={14} /> : null}<span>{skill ? token : path.split(/[\\/]/).filter(Boolean).at(-1)}{folder ? "/" : ""}</span></>;
-    parts.push(folder ? <span key={start} className="message-reference" title={path}>{content}</span> : <button key={start} type="button" className="message-reference" title={path} onClick={event => {
+    const content = <>{!skill ? <Icon size={ICON.sm} /> : null}<span>{skill ? token : path.split(/[\\/]/).filter(Boolean).at(-1)}{folder ? "/" : ""}</span></>;
+    parts.push(folder ? <span key={start} className="message-reference" title={path}>{content}</span> : <button key={start} type="button" className="message-reference message-reference-link" title={path} onClick={event => {
       if (event.detail > 1 || event.detail !== 0 && window.getSelection()?.isCollapsed === false || !panel) return;
       void panel.open(skill ? { session_id: panel.session, kind: "skill", id: path } : { session_id: panel.session, kind: "workspace", path }, skill ? path + "/SKILL.md" : undefined);
     }}>{content}</button>);

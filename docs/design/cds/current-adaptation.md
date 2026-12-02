@@ -36,9 +36,9 @@
 
 | 状态 | CDS 依据 | LXE 当前实现 | 分类 |
 | --- | --- | --- | --- |
-| 默认 | S1、S5-field | 背景 --cds-field；主文字 --text；1px --border。 | 已适配 |
+| 默认 | S1、S5-field | 背景 --field；主文字 --text；1px --border。 | 已适配 |
 | 悬停 | S5-field | 未禁用、未 focus-visible 时边框变为 --border-strong；未排除错误状态。 | 部分适配 |
-| 焦点／悬停＋焦点 | S1、S5-field | 透明边界、--cds-focus 蓝环；表面隔离环与尺寸为 LXE 配方。 | LXE 适配 |
+| 焦点／悬停＋焦点 | S1、S5-field | 透明边界、--focus-shadow 蓝环；表面隔离环与尺寸为 LXE 配方。 | LXE 适配 |
 | 禁用 | S1 | 仍使用整个输入框 opacity: .4；未采用独立的禁用文字和填充变量。 | 已知偏差 |
 | 错误／错误＋焦点（探针） | S5-field | 仅设置 aria-invalid 时没有错误专用边界；焦点仍为普通蓝环。探针不是生产错误流程。 | 实现缺口 |
 
@@ -66,7 +66,7 @@
 
 | 状态 | CDS 依据 | LXE 当前实现 | 分类 |
 | --- | --- | --- | --- |
-| 默认／悬停 | S1、S5-nav | 导航面 --cds-surface-nav；悬停为背景 95% + 前景 5% 的不透明混色。会话标题 13px、400 字重，默认 secondary，悬停或键盘焦点为 ink。 | LXE 适配 |
+| 默认／悬停 | S1、S5-nav | 导航面 --bg；悬停为背景 95% + 前景 5% 的不透明混色。会话标题 13px、400 字重，默认 secondary，悬停或键盘焦点为 ink。 | LXE 适配 |
 | 选中／选中＋悬停 | S5-nav | 浅色背景 94% + 前景 6%，暗色背景 90% + 前景 10%；选中标题均为 400 字重。与设置导航暗色白 15% 不同，是会话行的局部选择。 | LXE 适配 |
 | 键盘焦点／选中＋焦点 | S1 | 使用现有导航焦点规则与蓝色 --focus-ring。 | LXE 适配 |
 | 禁用／错误行 | 无专用上游依据／本地接口 | 当前 SessionsIndex 没有整行 disabled 或 invalid 接口；运行结果状态图标是另一维度。 | 不适用 |
@@ -77,8 +77,6 @@
 - **navigation-selected**：`.app-sidebar.conversation-chrome-theme .session-index-item.active`。选中持续显示 aria-current=page；移入鼠标保持选中背景。
 - **navigation-focus**：`.session-index-open:focus-visible`。真实 Tab 聚焦、Enter 选中，读取 outline；不把程序添加 class 当成焦点。
 - **navigation-na**：`SessionsIndex props`。不伪造整行禁用／错误样本；会话状态图标不在本轮范围。
-
-会话与工作区的更多菜单通过 portal 挂到 `body`，自身显式携带 `conversation-chrome-theme`；菜单底色使用 `--cds-surface-popover`，文字、边框、悬停和删除项继承 CDS 语义色，阴影使用 `--shadow-medium`。工作区菜单按内容撑宽，常规窗口最小宽度 180px，选项保持单行；定位按实际尺寸计算，距窗口边缘至少 8px，极窄窗口才截断文字。这些是 LXE 适配，操作方式保持原样。
 
 尚未查清：
 

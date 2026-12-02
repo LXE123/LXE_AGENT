@@ -1,3 +1,4 @@
+import { IconButton } from "../../shared/ui/button";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useUiText } from "../../shared/i18n";
@@ -10,7 +11,7 @@ export function PastedTextPreview({ name, text, onClose }: { name: string; text:
     if (event.target === event.currentTarget) onClose();
   }}>
     <section className="quote-preview" ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={name}>
-      <header><strong>{name}</strong><button type="button" className="quote-icon" aria-label={t.detailModal.close} onClick={onClose}><X size={16} /></button></header>
+      <header><strong>{name}</strong><IconButton size="sm" icon={X} className="quote-icon" label={t.detailModal.close} onClick={onClose} /></header>
       <pre className="quote-preview-content" tabIndex={0}>{text}</pre>
     </section>
   </div>, document.body);

@@ -35,8 +35,8 @@ function renderMermaidChart(id: string, chart: string, container: HTMLDivElement
     const styles = getComputedStyle(container.closest(".message-markdown") ?? root);
     const color = (token: string) => styles.getPropertyValue(token).trim();
     const text = styles.color;
-    const canvas = color("--mermaid-canvas");
-    const stroke = color("--mermaid-stroke");
+    const canvas = color("--surface-chrome");
+    const stroke = color("--text-muted");
     const fontPixels = Number.parseFloat(styles.fontSize);
     mermaid.initialize({
       startOnLoad: false,
@@ -51,7 +51,7 @@ function renderMermaidChart(id: string, chart: string, container: HTMLDivElement
         darkMode: root.dataset.theme === "dark",
         background: canvas,
         primaryColor: canvas,
-        secondaryColor: color("--surface-subtle"),
+        secondaryColor: color("--bg"),
         tertiaryColor: canvas,
         primaryTextColor: text,
         secondaryTextColor: text,
@@ -62,7 +62,7 @@ function renderMermaidChart(id: string, chart: string, container: HTMLDivElement
         lineColor: stroke,
         arrowheadColor: stroke,
         edgeLabelBackground: canvas,
-        noteBkgColor: color("--surface-subtle"),
+        noteBkgColor: color("--bg"),
         noteTextColor: text,
         noteBorderColor: stroke,
         fontFamily: color("--font-sans"),

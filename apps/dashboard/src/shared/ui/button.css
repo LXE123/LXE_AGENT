@@ -1,0 +1,96 @@
+.ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: var(--button-height);
+  padding-block: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  line-height: var(--line-height-tight);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+}
+
+.ui-button:where([data-size="sm"]) {
+  --button-height: var(--control-xs);
+  padding-inline: var(--space-10);
+  gap: var(--space-4);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-small);
+}
+
+.ui-button:where([data-size="md"], [data-size="lg"]) {
+  gap: var(--space-6);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-ui);
+}
+
+.ui-button:where([data-size="md"]) {
+  --button-height: var(--control-sm);
+  padding-inline: var(--space-12);
+}
+
+.ui-button:where([data-size="lg"]) {
+  --button-height: var(--control-md);
+  padding-inline: var(--space-16);
+}
+
+.ui-icon-button {
+  flex: none;
+  width: var(--button-height);
+  height: var(--button-height);
+  padding: 0;
+}
+
+.ui-button > svg { flex: none; }
+
+/* Electron caption hit testing excludes scrolled controls inside the content frame. */
+.desktop-window-frame .ui-button:not(:where(.app-content-frame *)) {
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+
+.ui-button[data-variant="primary"] {
+  background: var(--accent);
+  color: var(--text-on-accent);
+  font-weight: var(--font-weight-semibold);
+}
+.ui-button[data-variant="primary"]:where(:hover:not(:disabled)) { background: var(--accent-hover); }
+
+.ui-button[data-variant="secondary"] {
+  border-color: var(--border);
+  color: var(--text);
+  font-weight: var(--font-weight-medium);
+}
+.ui-button[data-variant="secondary"]:where(:hover:not(:disabled)) { background: var(--fill); }
+
+.ui-button[data-variant="danger"] {
+  background: var(--danger-fill);
+  color: var(--text-on-danger);
+  font-weight: var(--font-weight-semibold);
+}
+.ui-button[data-variant="danger"]:where(:hover:not(:disabled)) { background: var(--danger-fill-hover); }
+
+.ui-button[data-variant="ghost"] {
+  color: var(--text-soft);
+  font-weight: var(--font-weight-medium);
+}
+.ui-button[data-variant="ghost"]:where(:hover:not(:disabled)) { background: var(--fill); color: var(--text); }
+
+/* Selected: toggled on, or the menu it opens is showing (popover menus sit right after their trigger).
+   Panel toggles also set aria-expanded, but an open panel is their resting state, so they stay plain. */
+.ui-button:is([data-variant="secondary"], [data-variant="ghost"]):where([aria-pressed="true"], [aria-haspopup][aria-expanded="true"], :has(+ :popover-open)) {
+  background: var(--fill-selected);
+  color: var(--text);
+}
+.ui-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ui-button:disabled { color: var(--text-disabled); cursor: default; }
+.ui-button:is([data-variant="primary"], [data-variant="danger"]):disabled { background: var(--fill); border-color: transparent; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-button-spinner { animation: ui-button-spin 1s linear infinite; }
+}
+@keyframes ui-button-spin { to { transform: rotate(360deg); } }

@@ -1,5 +1,6 @@
 import { ChevronRight, FolderTree, Grid2X2, List, Tag, CalendarDays, Warehouse } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { ICON } from "../../shared/icon-size";
 import { workbenchTools, type WorkbenchIndexView, type WorkbenchView, type WorkbenchToolView } from "../../shared/navigation";
 import { useUiText } from "../../shared/i18n";
 
@@ -37,16 +38,16 @@ export function WorkbenchIndex({
   const t = useUiText();
   const copy = t.workbenchIndex;
   const tools: Record<WorkbenchToolView, WorkbenchTool> = {
-    "fba-capacity": { icon: <Warehouse size={18} />, name: t.fbaCapacity.title, summary: t.fbaCapacity.subtitle, status: "" },
-    "amazon-v2-settings": { icon: <CalendarDays size={18} />, name: t.amazonV2Settings.title, summary: t.amazonV2Settings.subtitle, status: "" },
+    "fba-capacity": { icon: <Warehouse size={ICON.lg} />, name: t.fbaCapacity.title, summary: t.fbaCapacity.subtitle, status: "" },
+    "amazon-v2-settings": { icon: <CalendarDays size={ICON.lg} />, name: t.amazonV2Settings.title, summary: t.amazonV2Settings.subtitle, status: "" },
     "synthetic-performer": {
-      icon: <Tag size={18} />,
+      icon: <Tag size={ICON.lg} />,
       name: copy.tools.syntheticPerformer.name,
       summary: copy.tools.syntheticPerformer.summary,
       status: syntheticPerformerStatus,
     },
     "input-assets": {
-      icon: <FolderTree size={18} />,
+      icon: <FolderTree size={ICON.lg} />,
       name: copy.tools.inputAssets.name,
       summary: copy.tools.inputAssets.summary,
       status: assetStatus,
@@ -56,8 +57,8 @@ export function WorkbenchIndex({
   const shown = workbenchTools(view);
   const [layout, setLayout] = useState<WorkbenchLayout>(() => readWorkbenchLayout(window.localStorage));
   const layouts = [
-    { id: "grid", label: copy.layouts.grid, icon: <Grid2X2 size={16} /> },
-    { id: "list", label: copy.layouts.list, icon: <List size={16} /> },
+    { id: "grid", label: copy.layouts.grid, icon: <Grid2X2 size={ICON.md} /> },
+    { id: "list", label: copy.layouts.list, icon: <List size={ICON.md} /> },
   ] as const;
 
   return (
@@ -80,7 +81,7 @@ export function WorkbenchIndex({
         </nav>
         <div className="workbench-layout-toggle" role="group" aria-label={copy.layouts.label}>
           {layouts.map(item => (
-            <button
+            <button className="workbench-layout-option"
               aria-label={item.label}
               aria-pressed={layout === item.id}
               key={item.id}
@@ -112,7 +113,7 @@ export function WorkbenchIndex({
                   <span className="workbench-tool-summary">{tool.summary}</span>
                 </span>
                 {tool.status ? <span className="workbench-tool-status">{tool.status}</span> : null}
-                <ChevronRight aria-hidden className="workbench-tool-chevron" size={16} />
+                <ChevronRight aria-hidden className="workbench-tool-chevron" size={ICON.md} />
               </button>
             );
           })}

@@ -1,3 +1,4 @@
+import { ICON } from "../../shared/icon-size";
 import { checkFile } from "../file-preview/application-state";
 import { FileAvailabilityBadge } from "../file-preview/FileFailure";
 import { usePreviewSidebar } from "../file-preview/Sidebar";
@@ -70,7 +71,7 @@ function ImageAttachment({ attachment, sessionId, ready }: {
       disabled={!ready || (!preview.url && !preview.error)}
       onClick={() => setExpanded(true)}>
       {preview.url ? <img src={preview.url} alt={attachment.name} /> : <>
-        {ready && !preview.error ? <LoaderCircle className="conversation-spinner" size={20} /> : <ImageIcon size={24} />}
+        {ready && !preview.error ? <LoaderCircle className="conversation-spinner" size={ICON.lg} /> : <ImageIcon size={ICON.xl} />}
         <span>{attachment.name}</span>
       </>}
     </button>

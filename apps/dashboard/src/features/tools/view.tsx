@@ -1,5 +1,6 @@
 import { Boxes, ChevronDown, Plug, SlidersHorizontal, Wrench } from "lucide-react";
 
+import { ICON } from "../../shared/icon-size";
 import { EmptyState } from "../../shared/components";
 import { formatNumber } from "../../shared/format";
 import { useUiText } from "../../shared/i18n";
@@ -58,7 +59,7 @@ export function ToolsView({
                 onClick={() => setToolsetExpanded(toolset.name, !expanded)}
               >
                 <span className="catalog-section-icon">
-                  <ToolsetIcon size={18} />
+                  <ToolsetIcon size={ICON.lg} />
                 </span>
                 <div>
                   <h2>{toolset.label}</h2>
@@ -66,7 +67,7 @@ export function ToolsView({
                 <span className="catalog-count-badge">
                   {t.common.countItems(formatNumber(toolset.tools.length), t.tools.itemUnit)}
                 </span>
-                <ChevronDown aria-hidden className="catalog-section-chevron" size={16} />
+                <ChevronDown aria-hidden className="catalog-section-chevron" size={ICON.md} />
               </button>
               <div className={expanded ? "catalog-collapsible expanded" : "catalog-collapsible"}>
                 <div className="catalog-collapsible-inner">
@@ -85,7 +86,7 @@ export function ToolsView({
                           <p className="description">{tool.description}</p>
                           <div className="pill-row">
                             <span className="pill">
-                              <SlidersHorizontal size={12} />
+                              <SlidersHorizontal size={ICON.xs} />
                               {t.tools.parameters(formatNumber(toolParameterCount(tool)))}
                             </span>
                             {tool.requires_resource ? (

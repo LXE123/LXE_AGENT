@@ -1,12 +1,12 @@
 .connections-page {
   display: grid;
   width: 100%;
-  gap: 24px;
+  gap: var(--space-24);
 }
 
 .connection-section {
   display: grid;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .connection-section-heading {
@@ -14,26 +14,26 @@
   align-items: flex-end;
   justify-content: space-between;
   min-width: 0;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .connection-section-heading h3 {
-  color: var(--text-strong);
-  font-size: 0.9375rem;
-  font-weight: 680;
+  color: var(--text);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
 }
 
 .connection-section-heading p {
-  margin-top: 3px;
-  color: var(--muted);
-  font-size: 0.75rem;
+  margin-top: var(--space-4);
+  color: var(--text-soft);
+  font-size: var(--font-size-small);
 }
 
 .connection-list {
   display: grid;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 
@@ -42,8 +42,8 @@
   min-width: 0;
   grid-template-columns: minmax(220px, 1fr) auto auto;
   align-items: center;
-  gap: 16px;
-  padding: 12px 14px;
+  gap: var(--space-16);
+  padding: var(--space-12) var(--space-12);
   border-bottom: 1px solid var(--border);
 }
 
@@ -55,7 +55,7 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 .connection-row-icon {
@@ -64,15 +64,15 @@
   height: 30px;
   place-items: center;
   flex: 0 0 auto;
-  border-radius: 8px;
-  background: var(--info-soft);
-  color: var(--info);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .connection-row-copy {
   display: grid;
   min-width: 0;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 .connection-row-copy strong,
@@ -83,56 +83,32 @@
 }
 
 .connection-row-copy strong {
-  color: var(--text-strong);
-  font-size: 0.8125rem;
+  color: var(--text);
+  font-size: var(--font-size-ui);
 }
 
 .connection-row-copy span,
 .connection-row-meta {
-  color: var(--muted);
-  font-size: 0.6875rem;
+  color: var(--text-soft);
+  font-size: var(--font-size-caption);
 }
 
 .connection-row-meta {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   white-space: nowrap;
 }
 
 .connection-row-meta span + span::before {
-  margin-right: 10px;
+  margin-right: var(--space-10);
   color: var(--border-strong);
   content: "·";
-}
-
-.connection-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 0.6875rem;
-  white-space: nowrap;
-}
-
-.connection-state i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--muted-light);
-}
-
-.connection-state.on {
-  color: var(--rate-good);
-}
-
-.connection-state.on i {
-  background: var(--rate-good);
 }
 
 .connection-row-error {
   grid-column: 1 / -1;
   color: var(--danger);
-  font-size: 0.6875rem;
-  line-height: 1.45;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-ui);
 }

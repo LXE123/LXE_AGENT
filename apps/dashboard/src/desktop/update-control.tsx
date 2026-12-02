@@ -1,7 +1,9 @@
+import { Button } from "../shared/ui/button";
 import {useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {Download,AlertCircle,RefreshCw,Check} from "lucide-react";
 import type {DesktopUpdateState} from "@lxe/desktop-protocol";
+import { ICON } from "../shared/icon-size";
 import {useDialogFocus} from "../shared/ui/use-dialog-focus";
 import {useUiText} from "../shared/i18n";
 
@@ -70,7 +72,7 @@ export function UpdateControl({manual=false,checkRequest=0}:{manual?:boolean;che
     {working?<svg aria-hidden="true" viewBox="0 0 32 32" className={"lxe-update-ring"+(percent===undefined?" is-spinning":"")}>
      <circle cx="16" cy="16" r="13" className="ring-track"/>
      <circle cx="16" cy="16" r="13" className="ring-progress" pathLength="100" strokeDasharray="100" strokeDashoffset={percent===undefined?72:100-percent}/>
-    </svg>:state.phase==="error"?<AlertCircle size={14}/>:noUpdate?<Check size={14}/>:<RefreshCw size={14}/>}
+    </svg>:state.phase==="error"?<AlertCircle size={ICON.sm}/>:noUpdate?<Check size={ICON.sm}/>:<RefreshCw size={ICON.sm}/>}
     <span>{manualLabel}</span>
    </button>
   </span>:!["idle","paused"].includes(state.phase)?
@@ -82,7 +84,7 @@ export function UpdateControl({manual=false,checkRequest=0}:{manual?:boolean;che
       <circle cx="16" cy="16" r="13" className="ring-progress" pathLength="100" strokeDasharray="100"
        strokeDashoffset={percent===undefined?72:100-percent}/>
      </svg>:null}
-     {state.phase==="error"?<AlertCircle size={16}/>:<Download size={16}/>}
+     {state.phase==="error"?<AlertCircle size={ICON.md}/>:<Download size={ICON.md}/>}
      {ready?<span className="lxe-update-label">{t.update}</span>:null}
     </button>
    </span>:null}
@@ -95,11 +97,11 @@ export function UpdateControl({manual=false,checkRequest=0}:{manual?:boolean;che
     {state.message?<p role={state.phase==="error"?"alert":"status"}>{state.message}</p>:null}
     {ready?<p>{t.confirm}</p>:null}
     <div className="lxe-update-actions">
-     <button type="button" onClick={close} disabled={installLocked}>{ready?t.later:t.close}</button>
-     {state.phase==="error"&&state.failedOperation!=="check"?<button type="button" disabled={busy||working} onClick={()=>void action("check")}>{t.check}</button>:null}
-     {ready||available||state.phase==="error"?<button type="button" className="lxe-update-primary" disabled={busy||working||installLocked} onClick={()=>void action(ready?"install":available?"download":state.failedOperation??"check")}>
-      {ready?t.restart:available?t.download:t.retry}
-     </button>:null}
+     <Button size="lg" onClick={close} disabled={installLocked}>{ready?t.later:t.close}</Button>
+     {state.phase==="error"&&state.failedOperation!=="check"?<Button size="lg" disabled={busy||working} onClick={()=>void action("check")}>{t.check}</Button>:null}
+     {ready||available||state.phase==="error"?<Button variant="primary" size="lg" className="lxe-update-primary" disabled={busy||working||installLocked} onClick={()=>void action(ready?"install":available?"download":state.failedOperation??"check")}>
+       {ready?t.restart:available?t.download:t.retry}
+     </Button>:null}
     </div>
    </div>
   </div>,document.body):null}

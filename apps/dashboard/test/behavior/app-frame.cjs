@@ -63,12 +63,18 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
       const first = await checkFrame();
       await js(`window.frameFilesCall = window.lxe.files.call;
         window.lxe.files.call = call => { if (call.operation === 'focus-preview') window.framePreviewFocused = call.input.focused; return window.frameFilesCall(call); }; void 0`);
+      // The preview hears about focus through focusin, which Chromium only fires while the window
+      // has system focus. The suite took focus when it loaded, but other apps can take it since.
+      if (process.platform === "darwin") require("electron").app.focus({ steal: true });
+      win.focus(); win.webContents.focus();
+      await waitFor("document.hasFocus()", "test window regains system focus before opening tools");
       await click(".file-header-actions button");
       await waitFor("Boolean(document.querySelector('.file-sidebar'))", "tools visible");
       await settle();
       assert.equal(await js("document.querySelectorAll('.file-header-actions button, .file-panel-hide').length"), 1, "only the far-right tools toggle remains when open");
       assert.equal(await js("document.activeElement === document.querySelector('.file-panel-hide')"), true, "focus follows the visible toggle");
-      assert.equal(await js("window.framePreviewFocused"), true, "opening tools also transfers native preview focus");
+      assert.equal(await js("window.framePreviewFocused"), true, await js("document.hasFocus()")
+        ? "opening tools also transfers native preview focus" : "test window lost system focus while opening tools, so no focusin fired");
       await click('.file-tab [role="tab"]');
       assert.equal(await js("window.framePreviewFocused"), true, "caption tabs keep native preview focus");
       const modifier = platform === "darwin" || process.platform === "darwin" ? "metaKey" : "ctrlKey";

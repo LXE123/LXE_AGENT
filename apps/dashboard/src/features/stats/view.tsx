@@ -3,6 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { BookOpen, Coins, MessagesSquare, TriangleAlert, Wrench } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
+import { ICON } from "../../shared/icon-size";
 import {
   queryError,
   useSkillStatsQuery,
@@ -440,7 +441,7 @@ export function StatsView({ enabled = true }: { enabled?: boolean }) {
         {totalCards.map((card) => (
           <div className={card.tone ? `usage-summary-item ${card.tone}` : "usage-summary-item"} key={card.label}>
             <span className="usage-summary-label">
-              <card.icon size={13} strokeWidth={2} aria-hidden="true" />
+              <card.icon size={ICON.sm} strokeWidth={2} aria-hidden="true" />
               {card.label}
             </span>
             <strong className="usage-summary-value">{card.value}</strong>
