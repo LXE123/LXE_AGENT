@@ -116,15 +116,6 @@
 .fba-capacity-run-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-16); }
 .fba-capacity-meta { margin: 0; color: var(--text-muted); font-size: var(--font-size-small); font-variant-numeric: tabular-nums; }
 
-.fba-capacity-state {
-  display: inline-flex; align-items: center; gap: var(--space-6); flex-shrink: 0; padding: var(--space-4) var(--space-10); border-radius: var(--radius-full);
-  background: var(--fill); color: var(--text-soft); font-size: var(--font-size-small); font-weight: var(--font-weight-medium);
-}
-.fba-capacity-state:is([data-state="loading"], [data-state="queued"], [data-state="running"], [data-state="stopping"]) { background: var(--accent-soft); color: var(--accent); }
-.fba-capacity-state[data-state="completed"] { background: var(--success-soft); color: var(--success); }
-.fba-capacity-state:is([data-state="error"], [data-state="missing"]) { background: var(--danger-soft); color: var(--danger); }
-.fba-capacity-state:is([data-state="waiting_input"], [data-state="waiting_approval"]) { background: var(--warning-soft); color: var(--warning); }
-
 .fba-capacity-progress { display: grid; gap: var(--space-6); padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .workbench-theme .workbench-detail p.fba-capacity-elapsed { margin: 0; color: var(--text); font-size: var(--font-size-title-sm); font-weight: var(--font-weight-medium); font-variant-numeric: tabular-nums; }
 .fba-capacity-progress h3 { margin: var(--space-10) 0 0; color: var(--text-soft); font-size: var(--font-size-small); font-weight: var(--font-weight-medium); }

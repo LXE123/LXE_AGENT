@@ -71,12 +71,6 @@
   font-weight: var(--font-weight-regular);
   line-height: var(--line-height-read);
 }
-.app-sidebar.conversation-chrome-theme .workspace-default-badge {
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-xs);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-ui);
-}
 .app-sidebar.conversation-chrome-theme .sidebar-session-section .session-index-list {
   gap: 1px;
   margin-right: 0;
@@ -158,8 +152,7 @@
   box-shadow: 0 0 0 2px var(--accent-soft);
 }
 .app-sidebar.conversation-chrome-theme .search-box input::placeholder,
-.app-sidebar.conversation-chrome-theme .session-index-heading,
-.app-sidebar.conversation-chrome-theme .workspace-default-badge {
+.app-sidebar.conversation-chrome-theme .session-index-heading {
   color: var(--text-muted);
 }
 /* Extend only the real scroller into the sidebar's end padding. The 8px gutter

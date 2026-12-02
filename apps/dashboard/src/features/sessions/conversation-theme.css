@@ -163,8 +163,6 @@
 .conversation-chrome-theme :is(.file-open-split, .file-open-split .file-open-part + .file-open-part) { border-color: var(--border); }
 .conversation-chrome-theme .file-open-split .file-open-part:hover:not(:disabled) { background: var(--fill); }
 .conversation-chrome-theme .file-open-split .file-open-part:focus-visible { outline-color: var(--accent); }
-.conversation-chrome-theme .file-availability-badge { color: var(--text-soft); background: var(--fill); }
-
 /* Welcome statistics use the same surfaces, without changing the metric grid
    or the 26-week heatmap. The blue sequential ramp is an LXE data-viz choice. */
 .welcome-panel.conversation-chrome-theme { --focus-ring: var(--accent); }

@@ -133,8 +133,6 @@
 .workbench-theme .workbench-table :is(th, td) { padding: var(--space-12); font-size: var(--font-size-small); }
 .workbench-theme .workbench-table th { font-weight: var(--font-weight-medium); color: var(--text-soft); }
 .workbench-theme .workbench-table td small { overflow-wrap: anywhere; white-space: pre-wrap; }
-.workbench-theme .workbench-status { border-radius: var(--radius-sm); }
-.workbench-theme .workbench-status.status-unsupported { color: var(--text-soft); background: var(--fill); }
 .workbench-theme .workbench-complete { background: transparent; border: 0; border-radius: 0; padding: 0; }
 .workbench-theme .workbench-complete.has-failures { background: transparent; }
 .workbench-theme .workbench-complete strong { font-weight: var(--font-weight-medium); }

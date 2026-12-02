@@ -1,7 +1,9 @@
 import { Button } from "../../shared/ui/button";
+import { Badge, type BadgeTone } from "../../shared/ui/badge";
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, FileImage, Files, FolderOpen, SearchCheck, ShieldAlert, Square, Tag, Video } from "lucide-react";
 import type {
+  DesktopSyntheticPerformerItem,
   DesktopSyntheticPerformerOutputSelection,
   DesktopSyntheticPerformerSourceSelection,
   DesktopSyntheticPerformerTask,
@@ -9,6 +11,10 @@ import type {
 import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 import { WorkbenchPageHeader } from "./page-header";
+
+const itemTone: Record<DesktopSyntheticPerformerItem["status"], BadgeTone> = {
+  needs_tag: "warning", already_tagged: "success", tagged: "success", copied: "success", unsupported: "neutral", failed: "danger",
+};
 
 const runningTask = (task: DesktopSyntheticPerformerTask | null): boolean =>
   task?.state === "queued" || task?.state === "running";
@@ -235,7 +241,7 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
                       <td><span className="workbench-file-name">{item.media_type === "video" ? <Video size={ICON.sm} /> : <FileImage size={ICON.sm} />}{item.relative_path}</span>{item.error ? <small>{item.error}</small> : null}</td>
                       <td>{t.mediaTypes[item.media_type]}</td>
                       <td>{formatBytes(item.size_bytes)}</td>
-                      <td><span className={`workbench-status status-${item.status}`}>{t.statuses[item.status]}</span></td>
+                      <td><Badge tone={itemTone[item.status]}>{t.statuses[item.status]}</Badge></td>
                     </tr>
                   ))}
                 </tbody>

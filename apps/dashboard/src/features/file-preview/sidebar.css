@@ -358,7 +358,6 @@
   width:288px;
   padding-right:var(--space-8)}
 
-
 /* The resize target sits before the divider, so it belongs to the chat canvas.
    Keep its hit area and feedback while avoiding a panel-coloured strip there. */
 :root[data-theme=dark] .file-preview-resizer {
@@ -412,7 +411,6 @@
 /* File availability occupies the title row; diagnostics never change card height. */
 .file-card-title { display:flex; align-items:center; gap:var(--space-6); flex:1; min-width:0; }
 .file-card-title>span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
-.file-availability-badge { flex-shrink:0; display:inline-block; font-size:var(--font-size-caption); line-height:var(--line-height-read); padding:0 var(--space-4); border-radius:var(--radius-xs); color:var(--text-soft); background:var(--fill); font-weight:var(--font-weight-regular); white-space:nowrap; }
 .file-failure-panel { display:flex; flex-direction:column; align-items:center; justify-content:safe center; min-height:0; flex:1; overflow:auto; padding:var(--space-32) var(--space-20); box-sizing:border-box; gap:var(--space-12); color:var(--text-soft); text-align:center; }
 .file-failure-panel p { margin:0; font-size:var(--font-size-ui); }
 .file-error-details { max-width:100%; min-width:0; text-align:left; font-size:var(--font-size-small); color:var(--text-soft); }

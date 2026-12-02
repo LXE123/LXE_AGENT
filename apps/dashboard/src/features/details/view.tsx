@@ -3,6 +3,7 @@ import { queryError, useSkillContentQuery, useSkillReferenceQuery } from "../../
 import { useUiText } from "../../shared/i18n";
 import type { SkillPayload } from "../../api/payloads";
 import type { DetailTarget } from "../../shared/ui/detail-target";
+import { Badge } from "../../shared/ui/badge";
 import { Dialog } from "../../shared/ui/dialog";
 import { SkillDetailDialog } from "../../shared/ui/skill-detail-dialog";
 
@@ -44,9 +45,9 @@ function ToolParameters({ parameters }: { parameters: Record<string, unknown> })
           <div className="param-row" key={name}>
             <div className="param-heading">
               <span className="mono">{name}</span>
-              <span className={isRequired ? "param-badge required" : "param-badge"}>
+              <Badge tone={isRequired ? "accent" : "neutral"}>
                 {isRequired ? t.detailModal.paramRequired : t.detailModal.paramOptional}
-              </span>
+              </Badge>
               {type ? <span className="param-type mono">{String(type)}</span> : null}
             </div>
             {description ? <p>{description}</p> : null}

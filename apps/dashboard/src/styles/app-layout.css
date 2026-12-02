@@ -281,45 +281,6 @@ h1 {
   box-shadow: var(--shadow-sm);
 }
 
-.pill {
-  display: inline-flex;
-  align-items: center;
-  min-height: 26px;
-  gap: var(--space-6);
-  padding: var(--space-4) var(--space-8);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-full);
-  background: var(--surface);
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-  white-space: nowrap;
-}
-
-.pill.ok {
-  border-color: var(--success-border);
-  background: var(--success-soft);
-  color: var(--success);
-}
-
-.pill.warn {
-  border-color: var(--warning-border);
-  background: var(--warning-soft);
-  color: var(--warning);
-}
-
-.pill.danger {
-  border-color: var(--danger-border);
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
-.pill.active {
-  border-color: var(--border-strong);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
 .stat-tile {
   display: flex;
   align-items: center;
