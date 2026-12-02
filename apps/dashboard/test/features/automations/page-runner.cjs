@@ -45,11 +45,13 @@ app.whenReady().then(async () => {
     return js(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw Error('Missing ' + ${JSON.stringify(selector)}); el.scrollIntoView({block:'nearest'}); const r = el.getBoundingClientRect(); return {x:Math.round(r.x+r.width/2), y:Math.round(r.y+r.height/2)}; })()`);
   }
   // Layout can still be settling after a save or page change, so re-aim at the element's current center until :hover holds.
+  // Buttons fade into their hover color, so read colors only once those transitions have finished.
   async function hover(selector) {
     const hovered = `document.querySelector(${JSON.stringify(selector)})?.matches(':hover')`;
+    const settled = "Promise.all(document.getAnimations().filter(animation => animation instanceof CSSTransition).map(animation => animation.finished.catch(() => {})))";
     for (let attempt = 0; attempt < 10; attempt++) {
       win.webContents.sendInputEvent({ type: "mouseMove", ...await point(selector) });
-      for (let i = 0; i < 5; i++) { await delay(30); if (await js(hovered)) return; }
+      for (let i = 0; i < 5; i++) { await delay(30); if (await js(hovered)) { await js(settled); return; } }
     }
     assert.fail(`Pointer never hovered ${selector}`);
   }
