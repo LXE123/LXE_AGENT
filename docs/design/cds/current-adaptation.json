@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "reviewedOn": "2026-10-20",
-  "scope": "本表：共享表单字段、会话导航行、工具调用条；定时任务页面的独立状态矩阵与实测见 [定时任务适配](automations.md)。不是全站审计，也不是 Claude 全组件规范。",
+  "scope": "本表：共享表单字段与选择控件、会话导航行、工具调用条；定时任务页面的独立状态矩阵与实测见 [定时任务适配](automations.md)。不是全站审计，也不是 Claude 全组件规范。",
   "upstreamVersion": "Claude.app 2.42304.0（已归档资源；未重新抓取当前安装版本）",
   "sources": [
     { "id": "S1", "file": "docs/design/cds/sources/cds-tokens-vanilla.original.md", "locator": "Token rule / Muted text rule / Purpose tokens", "kind": "原规则", "note": "生成的 CDS 文档；适用范围见 evidence.md。" },
@@ -11,17 +11,19 @@
   "components": [
     {
       "id": "field",
-      "title": "输入框",
-      "scope": "展示页直接使用生产 Field、Input、Select 和 Textarea，包含设置行和上下排布的字段。",
-      "implementation": ["apps/dashboard/src/shared/ui/field.tsx", "apps/dashboard/src/shared/ui/field.css"],
-      "reuse": "共享 Field 组件与生产样式",
-      "instructions": "在普通字段中输入，用 Tab 跳过禁用项并聚焦错误字段。移动鼠标可比较两种字段的边框和焦点环。",
+      "title": "表单字段与选择控件",
+      "scope": "展示页使用生产组件，覆盖表单字段、复选框、多选项块、开关和分段单选组。",
+      "implementation": ["apps/dashboard/src/shared/ui/field.tsx", "apps/dashboard/src/shared/ui/field.css", "apps/dashboard/src/shared/ui/choice.tsx", "apps/dashboard/src/shared/ui/choice.css"],
+      "reuse": "共享表单字段、选择控件及其生产样式",
+      "instructions": "在普通字段中输入，用 Tab 跳过禁用项并聚焦错误字段。移动鼠标比较字段的边框和焦点环。勾选执行日，再用方向键切换时间范围。",
       "states": [
         { "id": "field-default", "label": "默认", "upstream": ["S1", "S5-field"], "lxe": "填充使用 --field，文字使用 --text，1px 边框使用 --border。", "classification": "已适配", "selector": ".ui-control", "verification": "读取默认背景、文字与边框，检查能否输入。" },
         { "id": "field-hover", "label": "悬停", "upstream": ["S5-field"], "lxe": "普通字段悬停时使用 --border-strong。禁用、键盘焦点和错误状态保留各自样式。", "classification": "已适配", "selector": ".ui-control:hover:not(:disabled, :focus-visible, [aria-invalid=\"true\"], :user-invalid)", "verification": "移入鼠标，比较普通、禁用和错误字段的边框。" },
         { "id": "field-focus", "label": "焦点／悬停＋焦点", "upstream": ["S1", "S5-field"], "lxe": "透明边框配 --focus-shadow 蓝色焦点环，尺寸保持稳定。", "classification": "LXE 适配", "selector": ".ui-control:focus-visible", "verification": "用 Tab 聚焦，核对悬停和聚焦时的宽高。" },
         { "id": "field-disabled", "label": "禁用", "upstream": ["S1"], "lxe": "背景使用 --fill，文字使用 --text-disabled，控件保持不透明。", "classification": "已适配", "selector": ".ui-control:disabled", "verification": "检查背景区别于普通字段，透明度为 1，Tab 跳过，悬停时背景与边框保持稳定。" },
-        { "id": "field-invalid", "label": "错误／错误＋焦点", "upstream": ["S5-field"], "lxe": "错误字段显示 --danger 边框，悬停保留错误色，键盘聚焦时显示红色焦点环。", "classification": "已适配", "selector": ".ui-control:is([aria-invalid=\"true\"], :user-invalid):not(:disabled) / .ui-control:is([aria-invalid=\"true\"], :user-invalid):focus-visible", "verification": "比较普通与错误字段的静止边框和焦点环，并核对悬停时错误样式保持稳定。" }
+        { "id": "field-invalid", "label": "错误／错误＋焦点", "upstream": ["S5-field"], "lxe": "错误字段显示 --danger 边框，悬停保留错误色，键盘聚焦时显示红色焦点环。", "classification": "已适配", "selector": ".ui-control:is([aria-invalid=\"true\"], :user-invalid):not(:disabled) / .ui-control:is([aria-invalid=\"true\"], :user-invalid):focus-visible", "verification": "比较普通与错误字段的静止边框和焦点环，并核对悬停时错误样式保持稳定。" },
+        { "id": "choice-checked", "label": "勾选／禁用", "upstream": ["S1"], "lxe": "复选框、选项块和开关勾选时使用 --accent。禁用时使用 --fill，透明度为 1。", "classification": "LXE 适配", "selector": ".ui-check-input / .ui-chip-body / .ui-switch-input", "verification": "分别读取三个控件可见部分的选中背景、禁用背景和禁用透明度，与当前主题的颜色对照。" },
+        { "id": "choice-segment", "label": "分段单选", "upstream": [], "lxe": "当前项使用 --control-thumb，方向键切换同组的原生单选项。", "classification": "LXE 适配", "selector": ".ui-segment-input:checked + .ui-segment-body", "verification": "用 Tab 进入当前项，按方向键后检查选中值、焦点和选中项背景。" }
       ],
       "gaps": ["Claude 字段在所有表面上的最终计算样式未抓取。", "占位符、禁用文字的实际合成对比度尚未专项审计。"]
     },

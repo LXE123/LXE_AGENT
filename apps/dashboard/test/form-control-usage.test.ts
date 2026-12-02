@@ -3,7 +3,7 @@ import { isJsxAttribute, isJsxExpression, isJsxSpreadAttribute, isStringLiteralL
 import { collectTagClasses, css, featureStyleErrors, tsx, visualSelectorErrors, walkJsxTags } from "./support/shared-component-styles";
 
 const sharedStyles = "shared/ui/field.css";
-const exemptTypes = new Set(["checkbox", "radio", "hidden", "file", "range"]);
+const exemptTypes = new Set(["hidden", "file", "range"]);
 const rawAllowList = {
   "desktop/shell.tsx": 1, // Settings sidebar search.
   "features/sessions/view.tsx": 1, // Conversation sidebar search.
@@ -16,6 +16,10 @@ const rawAllowList = {
 };
 
 const uses = { Field: 0, Input: 0, Select: 0, Textarea: 0 };
+const choiceUses = { Checkbox: 0, CheckboxChip: 0, Switch: 0, SegmentedControl: 0 };
+const choiceClasses = new Set<string>();
+const rawSwitches: string[] = [];
+const pressedButtons: string[] = [];
 const classNames = new Set<string>();
 const raw: Record<string, number> = {};
 beforeAll(async () => {
@@ -24,6 +28,18 @@ beforeAll(async () => {
     if (Object.hasOwn(uses, tag)) {
       uses[tag as keyof typeof uses]++;
       collectTagClasses(node, classNames);
+    }
+    if (Object.hasOwn(choiceUses, tag)) {
+      choiceUses[tag as keyof typeof choiceUses]++;
+      collectTagClasses(node, choiceClasses);
+    }
+    if (file === "shared/ui/choice.tsx") return;
+    for (const attr of node.attributes.properties) {
+      if (!isJsxAttribute(attr)) continue;
+      const name = attr.name.getText();
+      const value = attr.initializer && isJsxExpression(attr.initializer) ? attr.initializer.expression : attr.initializer;
+      if (name === "role" && value && isStringLiteralLikeNode(value) && value.text === "switch") rawSwitches.push(file);
+      if (tag === "button" && name === "aria-pressed") pressedButtons.push(file);
     }
     if (file === "shared/ui/field.tsx" || !["input", "select", "textarea"].includes(tag)) return;
     if (tag === "input") {
@@ -43,12 +59,28 @@ test("dashboard forms use shared controls and fields", () => {
   expect(uses.Field).toBeGreaterThanOrEqual(40);
 });
 
-test("only the listed embedded controls use raw text inputs, selects or textareas", () => {
+test("dashboard choices use the shared controls", () => {
+  expect(choiceUses.Checkbox).toBeGreaterThanOrEqual(2);
+  expect(choiceUses.CheckboxChip).toBeGreaterThanOrEqual(3);
+  expect(choiceUses.Switch).toBeGreaterThanOrEqual(1);
+  expect(choiceUses.SegmentedControl).toBeGreaterThanOrEqual(8);
+  expect(rawSwitches).toEqual([]);
+  // The selected automation list row keeps its existing pressed semantics.
+  expect(pressedButtons).toEqual(["features/automations/AutomationsPage.tsx"]);
+});
+
+test("only the listed embedded controls use raw inputs, selects or textareas", () => {
   expect(raw).toEqual(rawAllowList);
 });
 
 test("field styles belong to the shared stylesheet and feature classes only position fields", () => {
   expect(featureStyleErrors(sharedStyles, /\.ui-(?:(?:control|input|textarea)(?![\w-])|select|field)/, name => classNames.has(name))).toEqual([]);
+});
+
+test("choice visuals belong to choice.css and feature classes only position controls", () => {
+  const placement = /^(?:(?:min-|max-)?(?:width|inline-size)|margin(?:-[\w-]+)?|grid-(?:area|column(?:-start|-end)?|row(?:-start|-end)?)|(?:align|justify|place)-self)$/;
+  expect(featureStyleErrors("shared/ui/choice.css", /\.ui-(?:check|chip|switch|segment)/,
+    name => choiceClasses.has(name), property => !placement.test(property))).toEqual([]);
 });
 
 // Only positive :is() and :where() alternatives can name the element receiving the declaration.
@@ -71,10 +103,6 @@ const embeddedSelectors = new Set([
   // Base reset: native controls take the page font instead of the platform font.
   "input",
   "select",
-  // Automation weekday checkboxes (phase 2).
-  ".automation-weekdays input:user-invalid",
-  ".automation-weekdays input:user-invalid:focus-visible",
-  ".automation-weekdays input:disabled",
   // Settings sidebar search, including its native clear button.
   ".desktop-settings-theme .desktop-settings-search input",
   ".desktop-settings-theme .desktop-settings-search input::placeholder",
@@ -100,16 +128,8 @@ const embeddedSelectors = new Set([
   ".conversation-compose-box textarea",
   ".conversation-compose-box textarea::placeholder",
   ".selection-quote-card textarea",
-  // Option chips and switches awaiting the separate choice-control migration.
+  // Conversation question options keep their own radio/checkbox layout.
   ".user-question-option input",
-  ".amazon-peak-toggle input",
-  ':is(.automations-page, .automation-editor) input:is([type="radio"], [type="checkbox"])',
-  ':is(.automations-page, .automation-editor) input:is([type="radio"], [type="checkbox"]):focus-visible',
-  ".fba-capacity-switch input",
-  ".fba-capacity-switch input::after",
-  ".fba-capacity-switch input:checked",
-  ".fba-capacity-switch input:focus-visible",
-  ".fba-capacity-switch input:disabled",
 ]);
 
 test("element selectors only style the listed embedded controls", () => {

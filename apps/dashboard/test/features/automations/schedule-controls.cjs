@@ -82,8 +82,8 @@ module.exports = async ({ select, chooseWorkspace, theme, resize, js, load, wait
   assert.equal(await js(`document.querySelector('${day}').checked`), false, 'Space clears the selected weekday');
   await key('Space');
   assert.equal(await js(`document.querySelector('${day}').checked`), true);
-  const checked = await measure(day);
-  assert.match(checked.outline, /solid/);
+  const checked = await measure(day + " + .ui-chip-body");
+  assert.notEqual(checked.shadow, "none", "the chip shows keyboard focus");
   await hover(day);
   await tabTo('input[name=every]'); const intervalFocus = await measure('input[name=every]');
   assert.notEqual(intervalFocus.shadow, 'none');

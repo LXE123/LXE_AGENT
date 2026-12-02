@@ -10,14 +10,8 @@
   border-radius: var(--radius-lg); background: var(--surface);
 }
 .mcp-form .mcp-form-panel[hidden] { display: none; }
-.mcp-transport label, .mcp-form-panel legend { font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); }
-.mcp-form .mcp-transport > div { display: inline-flex; padding: var(--space-4); border-radius: var(--radius-md); background: var(--fill); }
+.mcp-form-panel legend { font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); }
 .mcp-transport legend, .mcp-entry-list legend { margin-bottom: var(--space-6); }
-.mcp-transport label { position: relative; display: grid; }
-.mcp-transport input { position: absolute; opacity: 0; }
-.mcp-transport span { padding: var(--space-6) var(--space-12); border-radius: var(--radius-sm); color: var(--text-soft); cursor: pointer; }
-.mcp-transport input:checked + span { color: var(--text); background: var(--control-thumb); box-shadow: var(--shadow-sm); }
-.mcp-transport input:focus-visible + span { box-shadow: var(--focus-shadow); }
 .mcp-form details { padding-top: var(--space-12); border-top: 1px solid var(--border); }
 .mcp-form details > :not(summary) { margin-top: var(--space-16); }
 .mcp-form summary { color: var(--text-soft); font-size: var(--font-size-ui); cursor: pointer; }

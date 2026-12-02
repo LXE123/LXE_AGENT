@@ -108,19 +108,7 @@
   font-size: var(--font-size-small);
 }
 
-.workbench-checkbox {
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
-  gap: var(--space-8);
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-  cursor: pointer;
-}
-
-.workbench-checkbox input {
-  accent-color: var(--accent);
-}
+.workbench-checkbox { justify-self: start; }
 
 .workbench-action { max-width: 100%; }
 

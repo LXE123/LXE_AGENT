@@ -1,3 +1,4 @@
+import { SegmentedControl } from "../shared/ui/choice";
 import { Field, Input, Select } from "../shared/ui/field";
 import { Notice } from "../shared/ui/notice";
 import { Button, IconButton } from "../shared/ui/button";
@@ -534,43 +535,21 @@ function DesktopAppearancePanel({
       />
       <div className="desktop-setting-row">
         <div className="desktop-setting-copy"><strong>{t.desktop.appearance.themeAria}</strong><p>{t.desktop.appearance.themeHint}</p></div>
-        <div aria-label={t.desktop.appearance.themeAria} className="desktop-appearance-options" role="group">
-          {THEME_VALUES.map((value) => {
-            const option = t.desktop.themeOptions[value];
-            return (
-              <button
-                aria-pressed={theme === value}
-                className={`desktop-appearance-option${theme === value ? " active" : ""}`}
-                key={value}
-                onClick={() => onThemeChange(value)}
-                title={option.description}
-                type="button"
-              >
-                <strong>{option.label}</strong>
-              </button>
-            );
+        <SegmentedControl className="desktop-appearance-options" label={t.desktop.appearance.themeAria} value={theme}
+          options={THEME_VALUES.map(value => {
+            const { label, description } = t.desktop.themeOptions[value];
+            return { value, label, title: description };
           })}
-        </div>
+          onChange={onThemeChange} />
       </div>
       <div className="desktop-setting-row">
         <div className="desktop-setting-copy"><strong>{t.desktop.appearance.fontSizeAria}</strong><p>{t.desktop.appearance.fontSizeHint}</p></div>
-        <div aria-label={t.desktop.appearance.fontSizeAria} className="desktop-appearance-options" role="group">
-          {FONT_SIZE_VALUES.map((value) => {
-            const option = t.desktop.fontSizeOptions[value];
-            return (
-              <button
-                aria-pressed={fontSize === value}
-                className={`desktop-appearance-option${fontSize === value ? " active" : ""}`}
-                key={value}
-                onClick={() => onFontSizeChange(value)}
-                title={option.description}
-                type="button"
-              >
-                <strong>{option.label}</strong>
-              </button>
-            );
+        <SegmentedControl className="desktop-appearance-options" label={t.desktop.appearance.fontSizeAria} value={fontSize}
+          options={FONT_SIZE_VALUES.map(value => {
+            const { label, description } = t.desktop.fontSizeOptions[value];
+            return { value, label, title: description };
           })}
-        </div>
+          onChange={onFontSizeChange} />
       </div>
     </section>
   );

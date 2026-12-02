@@ -152,6 +152,7 @@
 /* Segmented control: a tray with one raised segment. */
 .ui-segmented {
   display: inline-flex;
+  flex-wrap: wrap;
   box-sizing: border-box;
   max-width: 100%;
   min-height: var(--control-sm);
@@ -205,3 +206,7 @@
 .ui-segment-input:focus-visible + .ui-segment-body { box-shadow: var(--focus-shadow); }
 .ui-segment-input:disabled + .ui-segment-body { color: var(--text-disabled); }
 .ui-segment:has(.ui-segment-input:disabled) { cursor: not-allowed; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-check-input, .ui-chip-body, .ui-switch-input, .ui-switch-input::after, .ui-segment-body { transition: none; }
+}

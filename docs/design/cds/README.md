@@ -11,6 +11,7 @@
 | 选择对话框尺寸、确认操作和关闭方式 | [模态对话框](components/dialog.md) |
 | 选择页面提示条的颜色、标题、操作和读屏方式 | [页面提示条](components/notice.md) |
 | 选择输入框、下拉框和字段的写法 | [表单字段](components/field.md) |
+| 选择复选框、多选项块、开关或分段单选组 | [选择控件](components/choice.md) |
 | 选择状态标签的颜色、尺寸和图标 | [状态标签](components/badge.md) |
 | 查原话、来源版本与证据边界 | [来源与证据](evidence.md)、[CDS 原文](sources/cds-tokens-vanilla.original.md) |
 | 找到实际使用的变量与组件 | [设计变量](tokens/README.md)、[变量源码 base.css](../../../apps/dashboard/src/styles/base.css)、[实现与适配对照](lxe-adaptation.md) |

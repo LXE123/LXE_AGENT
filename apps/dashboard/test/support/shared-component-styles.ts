@@ -94,7 +94,8 @@ function selectors(rule: Rule): string[] {
 
 const visual = /^(?:(?:background|border|outline|padding|font|text|transition)(?:-|$)|(?:min-|max-)?height$|box-shadow$|line-height$|letter-spacing$|display$|align-items$|(?:row-|column-)?gap$|white-space$|color$)/i;
 
-export function featureStyleErrors(componentStylesheet: string, componentSelector: RegExp, matchesClass: (name: string) => boolean) {
+export function featureStyleErrors(componentStylesheet: string, componentSelector: RegExp, matchesClass: (name: string) => boolean,
+  checkProperty = (property: string) => visual.test(property)) {
   const errors: string[] = [];
   for (const { file, root } of css) {
     if (file === componentStylesheet) continue;
@@ -103,15 +104,16 @@ export function featureStyleErrors(componentStylesheet: string, componentSelecto
       if (componentSelector.test(maskAttributes(selector))) errors.push(file + ":" + node.source?.start?.line + " " + selector);
     });
   }
-  return errors.concat(visualSelectorErrors(componentStylesheet, selector => subjectClasses(selector).some(matchesClass)));
+  return errors.concat(visualSelectorErrors(componentStylesheet, selector => subjectClasses(selector).some(matchesClass), checkProperty));
 }
 
-export function visualSelectorErrors(componentStylesheet: string, matches: (selector: string) => boolean) {
+export function visualSelectorErrors(componentStylesheet: string, matches: (selector: string) => boolean,
+  checkProperty = (property: string) => visual.test(property)) {
   const errors: string[] = [];
   for (const { file, root } of css) {
     if (file === componentStylesheet) continue;
     root.walkDecls(decl => {
-      if (!visual.test(decl.prop)) return;
+      if (!checkProperty(decl.prop)) return;
       const parent = parentRule(decl);
       const selector = parent && selectors(parent).find(matches);
       if (selector) errors.push(file + ":" + decl.source?.start?.line + " " + selector + " { " + decl.prop + " }");

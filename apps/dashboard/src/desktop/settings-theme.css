@@ -105,7 +105,7 @@
 .desktop-settings-theme .desktop-maintenance-heading { padding-top: var(--space-8); }
 .desktop-settings-theme :is(.desktop-usage-card, .desktop-logging-sink) { background: var(--bg); box-shadow: none; }
 
-.desktop-settings-theme :is(:where(.desktop-settings-nav-item, .desktop-cloud-shortcut, .desktop-appearance-option, .workspace-subnav-item, .language-option, .lxe-update-button, .lxe-update-manual-button), summary, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.desktop-settings-theme :is(:where(.desktop-settings-nav-item, .desktop-cloud-shortcut, .workspace-subnav-item, .lxe-update-button, .lxe-update-manual-button), summary, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 .desktop-settings-theme .desktop-setting-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
@@ -116,29 +116,13 @@
 .desktop-setting-copy p { margin: var(--space-6) 0 0; color: var(--text-soft); font-size: var(--font-size-ui); line-height: var(--line-height-read); }
 .desktop-settings-theme .desktop-appearance-panel { gap: 0; }
 .desktop-settings-theme .desktop-appearance-panel .desktop-section-heading { margin-bottom: var(--space-24); }
-.desktop-settings-theme .desktop-appearance-options {
-  display: flex; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-md);
-  background: var(--fill);
-}
-.desktop-settings-theme .desktop-appearance-option {
-  display: flex; align-items: center; justify-content: center; flex: 1;
-  min-width: 60px; min-height: var(--control-sm); padding: var(--space-6) var(--space-12); border: 0; border-radius: var(--radius-sm);
-  background: transparent; color: var(--text-soft); white-space: nowrap;
-}
-.desktop-settings-theme .desktop-appearance-option strong { font-size: var(--font-size-ui); font-weight: var(--font-weight-regular); }
-.desktop-settings-theme .desktop-appearance-option:hover { background: transparent; color: var(--text); }
-.desktop-settings-theme .desktop-appearance-option.active {
-  background: var(--control-thumb); color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--border), var(--shadow-sm);
-}
 @media (max-width: 800px) {
   .desktop-settings-modal.desktop-settings-theme { width: calc(100vw - 32px); height: calc(100dvh - var(--desktop-caption-height, 0px) - 40px); max-height: calc(100dvh - var(--desktop-caption-height, 0px) - 40px); }
   .desktop-settings-theme .desktop-settings-workspace { grid-template-columns: 184px minmax(0, 1fr); }
   .desktop-settings-theme .desktop-settings-content { padding: var(--space-40) var(--space-24) var(--space-24); }
   .desktop-settings-theme .desktop-settings-nav { padding-inline: var(--space-8); }
   .desktop-settings-theme .desktop-setting-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-12); }
-  .desktop-settings-theme .desktop-appearance-options { width: fit-content; max-width: 100%; flex-wrap: wrap; }
-  .desktop-settings-theme .desktop-appearance-option { min-width: 0; padding-inline: var(--space-10); }
+  .desktop-settings-theme .desktop-appearance-options { width: fit-content; }
 }
 @media (max-width: 480px) {
   .desktop-settings-modal.desktop-settings-theme { width: calc(100vw - 16px); height: calc(100dvh - var(--desktop-caption-height, 0px) - 16px); max-height: calc(100dvh - var(--desktop-caption-height, 0px) - 16px); border-radius: var(--radius-lg); }

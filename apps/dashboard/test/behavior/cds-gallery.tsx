@@ -67,7 +67,7 @@ function Choices() {
       {days.map(day => <CheckboxChip key={day} checked={picked.includes(day)}
         onChange={event => setPicked(value => event.target.checked ? [...value, day] : value.filter(item => item !== day))}>周{day}</CheckboxChip>)}
       <CheckboxChip defaultChecked detail="美国">US</CheckboxChip>
-      <CheckboxChip disabled detail="日本">JP</CheckboxChip>
+      <CheckboxChip disabled defaultChecked detail="日本">JP</CheckboxChip>
     </div>
     <div className="gallery-choice-row" id="choice-switch">
       <Switch checked={on} onChange={event => setOn(event.target.checked)}>完全访问</Switch>

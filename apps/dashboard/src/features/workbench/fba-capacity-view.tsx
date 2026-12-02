@@ -1,8 +1,9 @@
+import { CheckboxChip, Switch } from "../../shared/ui/choice";
 import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import { Badge, type BadgeTone } from "../../shared/ui/badge";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Check, CircleAlert, CircleCheck, CircleX, FolderOpen, Play, RefreshCw, Square, Trash2, X } from "lucide-react";
+import { ArrowUpRight, CircleAlert, CircleCheck, CircleX, FolderOpen, Play, RefreshCw, Square, Trash2, X } from "lucide-react";
 import type { SessionPayload } from "@lxe/desktop-protocol";
 import { ICON } from "../../shared/icon-size";
 import { useUserSkillsQuery } from "../../api/queries";
@@ -232,10 +233,10 @@ export function FbaCapacityWorkbench({ ready, defaultDirectory, onBack, onOpenSe
           <Button variant="ghost" size="sm" className="fba-capacity-link workbench-action" onClick={() => change({ ...selection, stores: storesAll ? [] : [...FBA_CAPACITY_STORES] })}>{storesAll ? copy.clear : copy.selectAll}</Button>
         </legend>
         <div className="fba-capacity-chips" data-kind="stores">
-          {FBA_CAPACITY_STORES.map(store => <label key={store} className="fba-capacity-chip">
-            <input type="checkbox" checked={selection.stores.includes(store)} onChange={() => change({ ...selection, stores: toggled(selection.stores, store) })} />
-            <span><Check size={ICON.sm} aria-hidden />{store}</span>
-          </label>)}
+          {FBA_CAPACITY_STORES.map(store => <CheckboxChip key={store} checked={selection.stores.includes(store)}
+            onChange={() => change({ ...selection, stores: toggled(selection.stores, store) })}>
+            {store}
+          </CheckboxChip>)}
         </div>
       </fieldset>
       <fieldset>
@@ -244,21 +245,21 @@ export function FbaCapacityWorkbench({ ready, defaultDirectory, onBack, onOpenSe
           <Button variant="ghost" size="sm" className="fba-capacity-link workbench-action" onClick={() => change({ ...selection, sites: sitesAll ? [] : [...FBA_CAPACITY_SITES] })}>{sitesAll ? copy.clear : copy.selectAll}</Button>
         </legend>
         <div className="fba-capacity-chips" data-kind="sites">
-          {FBA_CAPACITY_SITES.map(site => <label key={site} className="fba-capacity-chip">
-            <input type="checkbox" checked={selection.sites.includes(site)} onChange={() => change({ ...selection, sites: toggled(selection.sites, site) as typeof selection.sites })} />
-            <span><Check size={ICON.sm} aria-hidden />{site}<small>{copy.siteNames[site] ?? site}</small></span>
-          </label>)}
+          {FBA_CAPACITY_SITES.map(site => <CheckboxChip key={site} detail={copy.siteNames[site] ?? site}
+            checked={selection.sites.includes(site)}
+            onChange={() => change({ ...selection, sites: toggled(selection.sites, site) as typeof selection.sites })}>
+            {site}
+          </CheckboxChip>)}
         </div>
       </fieldset>
       <div className="fba-capacity-access">
-        <label className="fba-capacity-switch">
-          <input type="checkbox" role="switch" checked={fullAccess} disabled={busy}
-            onChange={event => {
-              if (event.target.checked) { setConfirmFullAccess(true); return; }
-              setFullAccess(false); saveFullAccess(false);
-            }} />
-          <span>{copy.fullAccess}</span>
-        </label>
+        <Switch className="fba-capacity-switch" checked={fullAccess} disabled={busy}
+          onChange={event => {
+            if (event.target.checked) { setConfirmFullAccess(true); return; }
+            setFullAccess(false); saveFullAccess(false);
+          }}>
+          {copy.fullAccess}
+        </Switch>
         <p className="fba-capacity-hint">{copy.fullAccessHint}</p>
       </div>
       <div className="fba-capacity-start">

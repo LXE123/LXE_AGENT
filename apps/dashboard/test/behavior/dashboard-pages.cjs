@@ -135,7 +135,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     assert.equal(await js("Boolean(document.querySelector('.connection-state'))"), false, 'settings do not claim a live connection');
     await textClick('Add service');
     await enter('name', 'local');
-    await click('.mcp-transport label:first-child span');
+    await click('input[name=transport][value=stdio]');
     await enter('command','node');
     await click('button[aria-label="Add item · Arguments"]');
     await enter('args','/with spaces/fixture.js');
