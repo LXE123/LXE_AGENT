@@ -104,7 +104,12 @@ export function featureStyleErrors(componentStylesheet: string, componentSelecto
       if (componentSelector.test(maskAttributes(selector))) errors.push(file + ":" + node.source?.start?.line + " " + selector);
     });
   }
-  return errors.concat(visualSelectorErrors(componentStylesheet, selector => subjectClasses(selector).some(matchesClass), checkProperty));
+  return errors.concat(classStyleErrors(componentStylesheet, matchesClass, checkProperty));
+}
+
+export function classStyleErrors(componentStylesheet: string, matchesClass: (name: string) => boolean,
+  checkProperty: (property: string) => boolean) {
+  return visualSelectorErrors(componentStylesheet, selector => subjectClasses(selector).some(matchesClass), checkProperty);
 }
 
 export function visualSelectorErrors(componentStylesheet: string, matches: (selector: string) => boolean,

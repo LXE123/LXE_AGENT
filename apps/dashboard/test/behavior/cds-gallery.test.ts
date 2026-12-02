@@ -28,7 +28,7 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(() => { server?.stop(true); if (output) rmSync(output, { recursive: true, force: true }); });
 
-// Shared choice controls, session navigation rows and tool call rows in the component gallery,
+// Shared choice controls, menus, session navigation rows and tool call rows in the component gallery,
 // driven by real mouse and keyboard input in both themes.
 test("Electron renderer behavior: component gallery states", async () => {
   const profile = mkdtempSync(resolve(tmpdir(), "lxe-cds-gallery-profile-"));
@@ -49,7 +49,7 @@ test("Electron renderer behavior: component gallery states", async () => {
     expect(line, `Runner did not report completed checks\n${stdout}\n${stderr}`).toBeDefined();
     const report = JSON.parse(line!.slice("LXE_CDS_RESULT=".length));
     expect(report.errors).toEqual([]);
-    expect(report.passed).toHaveLength(12);
+    expect(report.passed).toHaveLength(28);
   } finally {
     clearTimeout(timer);
     if (child.exitCode === null) { child.kill(); await child.exited; }

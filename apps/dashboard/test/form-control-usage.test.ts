@@ -1,6 +1,6 @@
 import { beforeAll, expect, test } from "bun:test";
 import { isJsxAttribute, isJsxExpression, isJsxSpreadAttribute, isStringLiteralLikeNode } from "typescript/unstable/ast";
-import { collectTagClasses, css, featureStyleErrors, tsx, visualSelectorErrors, walkJsxTags } from "./support/shared-component-styles";
+import { classStyleErrors, collectTagClasses, css, featureStyleErrors, tsx, visualSelectorErrors, walkJsxTags } from "./support/shared-component-styles";
 
 const sharedStyles = "shared/ui/field.css";
 const exemptTypes = new Set(["hidden", "file", "range"]);
@@ -17,6 +17,10 @@ const rawAllowList = {
 
 const uses = { Field: 0, Input: 0, Select: 0, Textarea: 0 };
 const choiceUses = { Checkbox: 0, CheckboxChip: 0, Switch: 0, SegmentedControl: 0 };
+let menuUses = 0;
+const menuClasses = new Set<string>();
+const popoverClasses = new Set<string>();
+const rawMenus: Record<string, number> = {};
 const choiceClasses = new Set<string>();
 const rawSwitches: string[] = [];
 const pressedButtons: string[] = [];
@@ -33,15 +37,25 @@ beforeAll(async () => {
       choiceUses[tag as keyof typeof choiceUses]++;
       collectTagClasses(node, choiceClasses);
     }
-    if (file === "shared/ui/choice.tsx") return;
+    if (tag === "Menu") menuUses++;
+    const sharedMenu = file === "shared/ui/menu.tsx" || file === "shared/ui/popover.tsx";
+    if (!sharedMenu) {
+      if (["Menu", "MenuItem", "MenuItemRadio"].includes(tag)) collectTagClasses(node, menuClasses);
+      if (tag === "Popover") collectTagClasses(node, popoverClasses);
+    }
     for (const attr of node.attributes.properties) {
       if (!isJsxAttribute(attr)) continue;
       const name = attr.name.getText();
       const value = attr.initializer && isJsxExpression(attr.initializer) ? attr.initializer.expression : attr.initializer;
+      if (!sharedMenu && (name === "popover" ||
+        (name === "role" && value && isStringLiteralLikeNode(value) && ["menu", "menuitem", "menuitemradio"].includes(value.text)))) {
+        rawMenus[file] = (rawMenus[file] ?? 0) + 1;
+      }
+      if (file === "shared/ui/choice.tsx") continue;
       if (name === "role" && value && isStringLiteralLikeNode(value) && value.text === "switch") rawSwitches.push(file);
       if (tag === "button" && name === "aria-pressed") pressedButtons.push(file);
     }
-    if (file === "shared/ui/field.tsx" || !["input", "select", "textarea"].includes(tag)) return;
+    if (file === "shared/ui/field.tsx" || file === "shared/ui/choice.tsx" || !["input", "select", "textarea"].includes(tag)) return;
     if (tag === "input") {
       const type = node.attributes.properties.findLast(attr => isJsxSpreadAttribute(attr) || (isJsxAttribute(attr) && attr.name.getText() === "type"));
       const value = type && isJsxAttribute(type) && type.initializer;
@@ -69,6 +83,15 @@ test("dashboard choices use the shared controls", () => {
   expect(pressedButtons).toEqual(["features/automations/AutomationsPage.tsx"]);
 });
 
+test("dashboard action menus use the shared Menu and Popover", () => {
+  expect(menuUses).toBeGreaterThanOrEqual(7);
+  expect(rawMenus).toEqual({
+    "desktop/windows-titlebar.tsx": 1, // Native menubar.
+    "features/sessions/permissions.tsx": 2, // Permission choice, phase 2.
+    "features/sessions/view.tsx": 4, // Model and thinking choices, phase 2.
+  });
+});
+
 test("only the listed embedded controls use raw inputs, selects or textareas", () => {
   expect(raw).toEqual(rawAllowList);
 });
@@ -81,6 +104,12 @@ test("choice visuals belong to choice.css and feature classes only position cont
   const placement = /^(?:(?:min-|max-)?(?:width|inline-size)|margin(?:-[\w-]+)?|grid-(?:area|column(?:-start|-end)?|row(?:-start|-end)?)|(?:align|justify|place)-self)$/;
   expect(featureStyleErrors("shared/ui/choice.css", /\.ui-(?:check|chip|switch|segment)/,
     name => choiceClasses.has(name), property => !placement.test(property))).toEqual([]);
+});
+
+test("feature styles only size and place menus and popovers", () => {
+  const visual = (property: string) => !/^(?:(?:min-|max-)?(?:width|inline-size)|margin(?:-[\w-]+)?)$/.test(property);
+  expect(classStyleErrors("shared/ui/menu.css", name => /^ui-menu(?:-|$)/.test(name) || menuClasses.has(name), visual)).toEqual([]);
+  expect(classStyleErrors("shared/ui/popover.css", name => name === "ui-popover" || popoverClasses.has(name), visual)).toEqual([]);
 });
 
 // Only positive :is() and :where() alternatives can name the element receiving the declaration.
@@ -98,7 +127,7 @@ function targetsControl(selector: string): boolean {
 }
 
 const normalize = (selector: string) => selector.trim().replace(/\s+/g, " ").replace(/\s*,\s*/g, ", ");
-const previewKeyboardFocus = ":is(:where(.file-tab-control, .file-tree-entry, .file-open-part, .file-open-menu-item, .tools-start-card), input, select, summary):focus-visible";
+const previewKeyboardFocus = ":is(:where(.file-tab-control, .file-tree-entry, .file-open-part, .tools-start-card), input, select, summary):focus-visible";
 const embeddedSelectors = new Set([
   // Base reset: native controls take the page font instead of the platform font.
   "input",
@@ -122,7 +151,6 @@ const embeddedSelectors = new Set([
   ".file-pdf-navigation input",
   ".tool-sidebar-theme :is(.file-document-toolbar, .file-zoom-bar, .file-pdf-navigation) :is(input, select):not(:disabled):hover",
   ".tool-sidebar-theme :is(.file-tab-strip, .file-document-toolbar, .file-tree, .file-text-actions, .file-zoom-bar, .file-pdf-navigation, .file-failure-panel, .file-error-details, .tools-start, .tool-status) " + previewKeyboardFocus,
-  ".file-open-menu.tool-sidebar-theme " + previewKeyboardFocus,
   ".file-action-notice.tool-sidebar-theme " + previewKeyboardFocus,
   // Conversation composer and selection comment.
   ".conversation-compose-box textarea",

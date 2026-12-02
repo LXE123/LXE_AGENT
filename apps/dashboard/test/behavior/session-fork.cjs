@@ -4,7 +4,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
   await load("?app=1&workspaces=1&section=sessions&forkFixture=1");
   const parent = '.workspace-group[data-workspace-directory="/fixture/default"] .session-index-open';
   const footer = '.answer-footer button[aria-haspopup="menu"]';
-  const header = '.conversation-header-actions button[popovertarget]';
+  const header = '.conversation-header-actions .message-meta-action[aria-haspopup="menu"]';
   const action = '.conversation-fork-menu:popover-open [role="menuitem"]';
   const title = name => waitFor("document.querySelector('.conversation-header h2')?.textContent === " + JSON.stringify(name), name);
   const forkCalls = async () => (await state()).calls.filter(call => call.operation === "sessions.fork");

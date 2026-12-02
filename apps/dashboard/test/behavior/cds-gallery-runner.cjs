@@ -1,6 +1,6 @@
 // Only the local component gallery is loaded. Browser input events exercise real pseudo states.
 // Shared fields are covered on the real Automations page (test/features/automations); this runner
-// covers the choice controls, session navigation rows and tool call rows.
+// covers choice controls, menus, session navigation rows and tool call rows.
 const { app, BrowserWindow } = require("electron");
 const assert = require("node:assert/strict");
 const [profile, url] = process.argv.slice(2);
@@ -47,14 +47,14 @@ app.whenReady().then(async () => {
     win.webContents.sendInputEvent({ type: "keyUp", keyCode });
     await settle();
   }
-  async function hover(selector) {
-    const point = await js(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw Error("Missing target"); el.scrollIntoView({block:"nearest"}); const r = el.getBoundingClientRect(); return {x:Math.round(r.x + Math.min(r.width/2, 100)),y:Math.round(r.y + r.height/2)}; })()`);
+  async function hover(selector, center = false) {
+    const point = await js(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw Error("Missing target"); el.scrollIntoView({block:"nearest"}); const r = el.getBoundingClientRect(); return {x:Math.round(r.x + (${center} ? r.width/2 : Math.min(r.width/2, 100))),y:Math.round(r.y + r.height/2)}; })()`);
     win.webContents.sendInputEvent({ type: "mouseMove", ...point }); await settle();
     assert.equal(await js(`document.querySelector(${JSON.stringify(selector)}).matches(':hover')`), true, `Hover reached ${selector}`);
+    return point;
   }
-  async function click(selector) {
-    await hover(selector);
-    const point = await js(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return {x:Math.round(r.x + Math.min(r.width/2, 100)),y:Math.round(r.y + r.height/2)}; })()`);
+  async function click(selector, center = false) {
+    const point = await hover(selector, center);
     win.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...point });
     win.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...point });
     await settle();
@@ -103,6 +103,55 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.activeElement.value"), "7");
       assert.equal((await measure(group + " input:checked + .ui-segment-body")).background, thumb);
       passed.push(`choice/${theme}: arrow key selects and focuses the raised segment`);
+
+      await load("menu", theme);
+      const actions = '#menu-actions', sort = '#menu-sort', popup = '[role="menu"]:popover-open';
+      const focused = () => js("document.activeElement.textContent");
+      const closed = () => wait("!document.querySelector(':popover-open') && !document.querySelector('[aria-haspopup=menu][aria-expanded=true]')");
+      await click(actions);
+      await wait("document.querySelector('[aria-label=更多操作]:popover-open')");
+      assert.equal(await focused(), "重命名");
+      assert.equal((await measure(popup)).background, await themeColor("--surface-popover"));
+      passed.push(`menu/${theme}: click opens the surface and focuses its first item`);
+
+      const color = selector => js(`getComputedStyle(document.querySelector(${JSON.stringify(popup + " " + selector)})).color`);
+      assert.equal(await color("[data-tone=danger]"), await themeColor("--danger"));
+      assert.equal(await color(":disabled"), await themeColor("--text-disabled"));
+      passed.push(`menu/${theme}: danger and disabled colors`);
+
+      for (const [code, label] of [["Down", "复制"], ["Up", "重命名"], ["Up", "删除"], ["Down", "重命名"], ["End", "删除"], ["Home", "重命名"]]) {
+        await key(code);
+        assert.equal(await focused(), label, code);
+      }
+      passed.push(`menu/${theme}: arrows wrap, skip disabled items, Home and End jump`);
+      await key("Escape"); await closed();
+      assert.equal(await js("document.activeElement.id"), "menu-actions");
+      passed.push(`menu/${theme}: Escape restores trigger focus`);
+
+      await key("Up");
+      assert.equal(await focused(), "删除");
+      await key("Enter"); await closed();
+      assert.equal(await js("document.querySelector('#menu-last').textContent"), "最近操作：删除");
+      assert.equal(await js("document.activeElement.id"), "menu-actions");
+      passed.push(`menu/${theme}: ArrowUp opens at the end and Enter runs the action`);
+
+      await click(actions); await click(actions); await closed();
+      passed.push(`menu/${theme}: a second trigger click keeps the menu closed`);
+      await click(actions); await click(".sample-inspector summary", true); await closed();
+      assert.equal(await js("document.activeElement.matches('.sample-inspector summary')"), true);
+      passed.push(`menu/${theme}: outside click dismisses and keeps outside focus`);
+
+      await tabTo(actions); await key("Down");
+      assert.equal(await focused(), "重命名");
+      await key("Tab"); await closed();
+      assert.equal(await js("document.activeElement.id"), "menu-sort");
+      await key("Enter");
+      assert.equal(await js("document.activeElement.getAttribute('aria-checked')"), "true");
+      assert.ok(await js("(() => { const r = document.querySelector(':popover-open').getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()"));
+      await key("Down"); await key("Enter"); await closed();
+      await click(sort);
+      assert.equal(await js("document.querySelector(':popover-open [aria-checked=true]').textContent"), "按修改时间");
+      passed.push(`menu/${theme}: Tab advances to the right-edge radio menu, which fits the viewport`);
 
       // Session navigation rows: selection survives hover; Tab + Enter selects.
       await load("navigation", theme);
