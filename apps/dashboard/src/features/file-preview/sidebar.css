@@ -303,7 +303,6 @@
   max-width:min(300px,calc(100vw - 16px));
   max-height:350px;
   overflow:auto;
-  /* The portal lives under body, so it needs its own control type scale. */
   font-size:var(--font-size-ui);
   line-height:var(--line-height-ui);
   background:var(--surface-popover);
@@ -311,8 +310,7 @@
   border:1px solid var(--border);
   box-shadow:var(--shadow-md);
   border-radius:var(--radius-md);
-  /* Also opens from the image viewer's toolbar, so it sits above every dialog. */
-  z-index:calc(var(--layer-dialog) + 8);
+  z-index:var(--layer-overlay);
   padding:var(--space-4)}
 .file-open-menu .file-open-menu-item {
   display:flex;

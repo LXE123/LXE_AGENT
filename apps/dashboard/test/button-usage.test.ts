@@ -185,3 +185,11 @@ test("feature classes on shared buttons only position the control", () => {
   }
   expect(errors).toEqual([]);
 });
+
+// Contrast marks the few confirmations that widen access; a direct Button use would let it spread to ordinary actions.
+test("contrast buttons only come from confirmation dialogs", () => {
+  const direct = tsx.filter(file => /variant=(?:"contrast"|\{\s*"contrast"\s*\})/.test(readFileSync(resolve(src, file), "utf8")));
+  const tones = tsx.filter(file => /tone="contrast"/.test(readFileSync(resolve(src, file), "utf8")));
+  expect(direct).toEqual([]);
+  expect(tones).toEqual(["features/sessions/permissions.tsx"]);
+});

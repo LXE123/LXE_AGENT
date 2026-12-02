@@ -171,7 +171,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.equal(await js(`document.querySelector('${toggle}').checked`), false, "cancel keeps it off");
     await click(toggle);
     await waitFor("Boolean(document.querySelector('.permission-confirm-dialog'))", "Full access asks again");
-    await click(".permission-confirm-primary");
+    await click(".permission-confirm-dialog button[data-variant=contrast]");
     await waitFor(`document.querySelector('${toggle}').checked`, "Full access on");
     await js("behavior.fba.phase('running')");
     const before = (await state()).calls.length;

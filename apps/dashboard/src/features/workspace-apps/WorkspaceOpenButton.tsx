@@ -67,6 +67,6 @@ export function WorkspaceOpenButton({ directory }: { directory: string }) {
       }}>
       {apps.map(app => <button className="workspace-open-menu-item" type="button" role="menuitem" disabled={snapshot.busy} key={app.id} title={name(app)} onClick={() => void act(app.id, true)}><Icon key={app.icon} icon={app.icon} /><span>{name(app)}{app.id === preferred.id ? ` (${t.filePreview.defaultApp})` : ''}</span></button>)}
       {error ? <div className="workspace-open-failure" role="alert"><pre>{error}</pre><Button variant="ghost" size="sm" className="workspace-open-retry" disabled={snapshot.loading || snapshot.busy} onClick={() => { setActionError(''); void state.load(true); }}>{t.filePreview.retry}</Button></div> : null}
-    </div>, document.body) : null}
+    </div>, anchor.current?.closest("dialog") ?? document.body) : null}
   </div>;
 }

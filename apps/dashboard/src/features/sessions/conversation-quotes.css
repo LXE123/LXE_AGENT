@@ -12,7 +12,7 @@
   overflow-wrap: anywhere; user-select: text; cursor: pointer;
 }
 .sent-quote-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.message-quote-row, .selection-quote, .quote-preview { color: var(--text); }
+.message-quote-row, .selection-quote { color: var(--text); }
 .message-quote-row { display: flex; align-items: center; padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); background: var(--fill); }
 .message-quote-row .message-quote-open {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-6);
@@ -24,7 +24,7 @@
 .message-quote-open > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .message-quote-open > :is(svg, small) { flex: none; }
 .message-quote-open small { margin-inline-start: auto; color: var(--text-soft); }
-.selection-quote, .quote-preview { background: var(--surface-popover); border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
+.selection-quote { background: var(--surface-popover); border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
 .selection-quote { position: fixed; z-index: var(--layer-overlay); border-radius: var(--radius-lg); overflow: auto; max-height: 60vh; font-size: var(--font-size-ui); }
 .selection-quote:has(.selection-quote-card) {
   width: 268px; box-sizing: border-box; border-radius: var(--radius-lg);
@@ -48,10 +48,6 @@
 }
 .quote-comment-controls :is(.quote-icon, .quote-confirm) { align-self: flex-end; }
 .selection-quote-card [role="alert"] { margin-top: var(--space-4); color: var(--danger); overflow-wrap: anywhere; }
-.quote-preview header { display: flex; align-items: center; justify-content: space-between; }
-.quote-preview { width: min(520px, 100%); max-height: 75vh; display: flex; flex-direction: column; gap: var(--space-12); padding: var(--space-16); border-radius: var(--radius-xl); }
-.quote-preview-content { overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-pre.quote-preview-content { margin: 0; }
+.quote-preview-content { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.quote-preview-content { margin: 0; max-height: none; overflow: visible; }
 .quote-preview-content p { margin: var(--space-12) 0 0; }
-
-.quote-backdrop { z-index: calc(var(--layer-dialog) + 1); }

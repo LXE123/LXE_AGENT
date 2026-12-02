@@ -28,7 +28,7 @@ import { useUiText } from "../shared/i18n";
 import type { Language, UiText } from "../shared/i18n";
 import type { DashboardFontSize, DashboardTheme } from "../shared/appearance";
 import { LanguageSwitch } from "../shared/ui/language-switch";
-import { useDialogFocus } from "../shared/ui/use-dialog-focus";
+import { ConfirmDialog, Dialog } from "../shared/ui/dialog";
 import {
   desktopSuccessNotice,
   type DesktopNoticeState,
@@ -1011,79 +1011,54 @@ function CloudBindingDialog({
   onSelect: () => void;
 }) {
   const t = useUiText();
-  const closeDialog = () => {
-    if (!activating) onCancel();
-  };
-  const dialogRef = useDialogFocus<HTMLElement>(true, closeDialog);
   const currentDevice = [cloud.device_name.trim(), cloud.vpn_ip.trim()].filter(Boolean).join(" · ");
-  return (
-    <div className={`modal-backdrop desktop-cloud-binding-backdrop${settingsTheme ? " desktop-settings-theme" : ""}`} onMouseDown={(event) => {
-      if (event.target === event.currentTarget) closeDialog();
-    }}>
-      <section
-        aria-labelledby="desktop-cloud-binding-title"
-        aria-modal="true"
-        className="desktop-cloud-binding-dialog"
-        ref={dialogRef}
-        role="dialog"
-        tabIndex={-1}
+  return <Dialog size="md" className={`desktop-cloud-binding-dialog${settingsTheme ? " desktop-settings-theme" : ""}`}
+    title={t.desktop.cloud.bindingDialog.title} eyebrow={t.desktop.cloud.bindingDialog.eyebrow}
+    description={t.desktop.cloud.bindingDialog.description} closeLabel={t.desktop.cloud.bindingDialog.cancelAria}
+    busy={activating} onClose={onCancel} footer={<>
+      <Button size="lg" disabled={activating} onClick={onCancel}>{t.desktop.cancel}</Button>
+      <Button
+        variant="primary" size="lg" icon={Cloud}
+        className="desktop-primary-button"
+        disabled={activating || !enrollment || password.trim().length < 12}
+        onClick={onActivate}
       >
-        <header>
-          <div>
-            <p className="desktop-eyebrow">{t.desktop.cloud.bindingDialog.eyebrow}</p>
-            <h2 id="desktop-cloud-binding-title">{t.desktop.cloud.bindingDialog.title}</h2>
-            <p>{t.desktop.cloud.bindingDialog.description}</p>
-          </div>
-          <IconButton
-            variant="secondary" icon={X}
-            label={t.desktop.cloud.bindingDialog.cancelAria}
+        {activating
+          ? t.desktop.cloud.bindingDialog.switching
+          : window.lxe?.desktop.platform === "darwin"
+            ? t.desktop.cloud.bindingDialog.confirmMac
+            : t.desktop.cloud.bindingDialog.confirm}
+      </Button>
+    </>}>
+    <div className="desktop-cloud-binding-fields">
+      <div className="desktop-cloud-binding-current">
+        <span>{t.desktop.cloud.bindingDialog.currentDevice}</span>
+        <strong>{currentDevice || cloud.device_id}</strong>
+      </div>
+      <p className="desktop-cloud-binding-warning">
+        {window.lxe?.desktop.platform === "darwin"
+          ? t.desktop.cloud.bindingDialog.warningMac
+          : t.desktop.cloud.bindingDialog.warning}
+      </p>
+      <div className="desktop-cloud-activation">
+        <Button size="lg" icon={FileKey2} className="desktop-path-button" disabled={activating} onClick={onSelect}>
+          <span>{enrollment?.file_name || t.desktop.cloud.selectEnrollment}</span>
+        </Button>
+        <label>
+          <span>{t.desktop.cloud.oneTimePassword}</span>
+          <input
+            autoComplete="off"
             disabled={activating}
-            onClick={onCancel} />
-        </header>
-        <div className="desktop-cloud-binding-current">
-          <span>{t.desktop.cloud.bindingDialog.currentDevice}</span>
-          <strong>{currentDevice || cloud.device_id}</strong>
-        </div>
-        <p className="desktop-cloud-binding-warning">
-          {window.lxe?.desktop.platform === "darwin"
-            ? t.desktop.cloud.bindingDialog.warningMac
-            : t.desktop.cloud.bindingDialog.warning}
-        </p>
-        <div className="desktop-cloud-activation">
-          <Button size="lg" icon={FileKey2} className="desktop-path-button" disabled={activating} onClick={onSelect}>
-            <span>{enrollment?.file_name || t.desktop.cloud.selectEnrollment}</span>
-          </Button>
-          <label>
-            <span>{t.desktop.cloud.oneTimePassword}</span>
-            <input
-              autoComplete="off"
-              disabled={activating}
-              onChange={(event) => onPasswordChange(event.target.value)}
-              placeholder={t.desktop.cloud.passwordPlaceholder}
-              type="password"
-              value={password}
-            />
-          </label>
-        </div>
-        {error ? <p className="desktop-form-error" role="alert">{error}</p> : null}
-        <footer>
-          <Button size="lg" disabled={activating} onClick={onCancel}>{t.desktop.cancel}</Button>
-          <Button
-            variant="primary" size="lg" icon={Cloud}
-            className="desktop-primary-button"
-            disabled={activating || !enrollment || password.trim().length < 12}
-            onClick={onActivate}
-          >
-            {activating
-              ? t.desktop.cloud.bindingDialog.switching
-              : window.lxe?.desktop.platform === "darwin"
-                ? t.desktop.cloud.bindingDialog.confirmMac
-                : t.desktop.cloud.bindingDialog.confirm}
-          </Button>
-        </footer>
-      </section>
+            onChange={(event) => onPasswordChange(event.target.value)}
+            placeholder={t.desktop.cloud.passwordPlaceholder}
+            type="password"
+            value={password}
+          />
+        </label>
+      </div>
+      {error ? <p className="desktop-form-error" role="alert">{error}</p> : null}
     </div>
-  );
+  </Dialog>;
 }
 
 function DesktopConfirmationDialog({
@@ -1098,7 +1073,6 @@ function DesktopConfirmationDialog({
   onConfirm: () => void;
 }) {
   const t = useUiText();
-  const dialogRef = useDialogFocus<HTMLElement>(true, onCancel);
   const diagnostic = confirmation.kind === "diagnostic";
   const deletingKey = confirmation.kind === "delete-local-model";
   const title = diagnostic
@@ -1111,42 +1085,10 @@ function DesktopConfirmationDialog({
     : deletingKey
       ? t.desktop.confirm.deleteKeyDescription
       : t.desktop.confirm.clearDescription(confirmation.label);
-  return (
-    <div className={`modal-backdrop desktop-confirm-backdrop${settingsTheme ? " desktop-settings-theme" : ""}`} onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onCancel();
-    }}>
-      <section
-        aria-labelledby="desktop-confirm-title"
-        aria-modal="true"
-        className="desktop-confirm-dialog"
-        ref={dialogRef}
-        role="dialog"
-        tabIndex={-1}
-      >
-        <div className={diagnostic ? "desktop-confirm-icon warning" : "desktop-confirm-icon danger"}>
-          <AlertTriangle aria-hidden="true" size={ICON.lg} />
-        </div>
-        <div>
-          <h2 id="desktop-confirm-title">{title}</h2>
-          <p>{description}</p>
-        </div>
-        <footer>
-          <Button size="lg" onClick={onCancel}>{t.desktop.cancel}</Button>
-          <Button
-            variant={diagnostic ? "primary" : "danger"} size="lg"
-            className={diagnostic ? "desktop-primary-button" : "desktop-primary-button desktop-danger-button"}
-            onClick={onConfirm}
-          >
-            {diagnostic
-              ? t.desktop.confirm.diagnosticConfirm
-              : deletingKey
-                ? t.desktop.confirm.deleteKeyConfirm
-                : t.desktop.confirm.clearConfirm}
-          </Button>
-        </footer>
-      </section>
-    </div>
-  );
+  return <ConfirmDialog className={`desktop-confirm-dialog${settingsTheme ? " desktop-settings-theme" : ""}`}
+    title={title} description={description} tone={diagnostic ? "primary" : "danger"}
+    confirmLabel={diagnostic ? t.desktop.confirm.diagnosticConfirm : deletingKey ? t.desktop.confirm.deleteKeyConfirm : t.desktop.confirm.clearConfirm}
+    cancelLabel={t.desktop.cancel} onCancel={onCancel} onConfirm={onConfirm} />;
 }
 
 export function DesktopShell({
@@ -1213,7 +1155,6 @@ export function DesktopShell({
     setSettingsOpen(false);
     setUpdateCheckRequest(0);
   };
-  const settingsDialogRef = useDialogFocus<HTMLFormElement>(settingsOpen, closeSettings);
 
   useEffect(() => {
     if (!desktop) return;
@@ -1768,55 +1709,44 @@ export function DesktopShell({
         />
       ) : null}
       {settingsOpen ? (
-        <div className="modal-backdrop desktop-settings-backdrop desktop-settings-theme" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) closeSettings();
-        }}>
-          <form
-            aria-labelledby="desktop-settings-title"
-            aria-modal="true"
-            className="desktop-settings-modal"
-            onSubmit={save}
-            ref={settingsDialogRef}
-            role="dialog"
-            tabIndex={-1}
-          >
-            <IconButton icon={X} label={t.desktop.closeSettings} className="desktop-close-button desktop-settings-dismiss" onClick={closeSettings} />
-            <div className="desktop-settings-workspace">
-              {settingsNavigation(true)}
-              <div className="desktop-settings-content">
-                {activeSettingsSection === "status" ? (
-                  <DesktopStatusPanel
-                    headingRef={sectionHeadingRef}
-                    health={health}
-                    onRestart={() => { void restart().catch(cause => setError(cause instanceof Error ? cause.message : String(cause))); }}
-                    restarting={restarting}
-                  />
-                ) : settingsBody}
-                {notice ? (
-                  <DesktopNoticeMessage
-                    className="desktop-form-notice"
-                    notice={notice}
-                    onDismiss={() => setNotice(null)}
-                  />
-                ) : null}
-                {error ? <p className="desktop-form-error" role="alert">{error}</p> : null}
-              </div>
-            </div>
-            <footer>
-              <div className="desktop-version-updates">
-                <span className="desktop-version">{health?.version ? `v${health.version}` : "—"}</span>
-                <UpdateControl manual checkRequest={updateCheckRequest} />
-              </div>
-              {activeSettingsSection !== "status"
-                && activeSettingsSection !== "appearance"
-                && activeSettingsSection !== "cloud" && activeSettingsSection !== "usage" ? (
-                <Button variant="primary" size="lg" className="desktop-primary-button" disabled={saving || credentialBusy} type="submit">
-                  {saving ? t.desktop.settings.saving : t.desktop.settings.submit}
-                </Button>
+        <Dialog bare className="desktop-settings-modal desktop-settings-theme" aria-label={t.desktop.settingsTitle}
+          onClose={closeSettings} form={{ onSubmit: save }}>
+          <IconButton icon={X} label={t.desktop.closeSettings} className="desktop-close-button desktop-settings-dismiss" onClick={closeSettings} />
+          <div className="desktop-settings-workspace">
+            {settingsNavigation(true)}
+            <div className="desktop-settings-content">
+              {activeSettingsSection === "status" ? (
+                <DesktopStatusPanel
+                  headingRef={sectionHeadingRef}
+                  health={health}
+                  onRestart={() => { void restart().catch(cause => setError(cause instanceof Error ? cause.message : String(cause))); }}
+                  restarting={restarting}
+                />
+              ) : settingsBody}
+              {notice ? (
+                <DesktopNoticeMessage
+                  className="desktop-form-notice"
+                  notice={notice}
+                  onDismiss={() => setNotice(null)}
+                />
               ) : null}
-            </footer>
-          </form>
-        </div>
+              {error ? <p className="desktop-form-error" role="alert">{error}</p> : null}
+            </div>
+          </div>
+          <footer>
+            <div className="desktop-version-updates">
+              <span className="desktop-version">{health?.version ? `v${health.version}` : "—"}</span>
+              <UpdateControl manual checkRequest={updateCheckRequest} />
+            </div>
+            {activeSettingsSection !== "status"
+              && activeSettingsSection !== "appearance"
+              && activeSettingsSection !== "cloud" && activeSettingsSection !== "usage" ? (
+              <Button variant="primary" size="lg" className="desktop-primary-button" disabled={saving || credentialBusy} type="submit">
+                {saving ? t.desktop.settings.saving : t.desktop.settings.submit}
+              </Button>
+            ) : null}
+          </footer>
+        </Dialog>
       ) : null}
       {confirmationDialog}
       {cloudBindingDialog}

@@ -272,7 +272,7 @@ app.whenReady().then(async () => {
       await type(name, "保存中状态验收"); await type(prompt, "检查请求期间的字段和按钮状态。");
       await chooseWorkspace(); await click('.automation-advanced-toggle'); await select('schedule', 'weekly');
       await wait("document.querySelector('input[name=weekdays]:checked')");
-      await click("dialog footer > button"); await wait("document.querySelector('dialog').getAttribute('aria-busy') === 'true'");
+      await click("dialog:modal .ui-dialog-footer-start button"); await wait("document.querySelector('dialog').getAttribute('aria-busy') === 'true'");
       for (const selector of [name, prompt, "select[name=workspace]", "button[name=schedule]", "button[name=time]", "input[name=weekdays]:checked", "select[name=conversation]", save]) {
         const d = await measure(selector); assert.equal(d.disabled, true); assert.equal(d.opacity, "1");
         // The picker triggers are ghost Buttons: disabled, they grey their label without taking the field fill.
