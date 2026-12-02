@@ -1,7 +1,8 @@
 ---
 name: vietnam-replenishment
 description: 计算越南补货量、生成东南亚越南完整九表备货清单，也用于查询已有结果或解释输入与参数。完整备货任务未指定 ERP 报表时先用 yacang-reports-export 取数；已有完整指定报表或同一任务的导出结果时直接计算。结果查询与流程咨询不重新生成。
-type: replenishment
+metadata:
+  type: replenishment
 ---
 
 需要查询 lxeskill 产物目录时，运行 `lxeskill datasets list`；返回的 `dir` 相对于当前环境的 `artifact_root`。

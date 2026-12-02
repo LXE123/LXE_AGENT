@@ -1,7 +1,8 @@
 ---
 name: skill-creator
 description: 创建或修改 LXE 用户技能，或把当前对话中已完成的工作方法保存成可复用 Skill。用户要求创建技能、修改技能、保存流程为技能时使用；单次执行已有业务流程不触发。
-type: default
+metadata:
+  type: default
 ---
 
 # 创建与修改用户技能
@@ -22,13 +23,14 @@ Skill 是给未来对话复用的工作指令及必要资源。用现有 read、
 
 ## 编写
 
-新技能的 name 使用小写字母、数字和连字符，最多 64 字符，文件夹名与 name 一致；description 非空且最多 1024 字符，写清能力和触发场景。type 默认是 default。正文可以使用中文。
+新技能的 name 使用小写字母、数字和连字符，最多 64 字符，文件夹名与 name 一致；description 非空且最多 1024 字符，写清能力和触发场景。metadata.type 默认是 default。正文可以使用中文。
 
 ```markdown
 ---
 name: weekly-report
 description: 根据用户提供的工作记录整理中文周报，用于生成或修改周报。
-type: default
+metadata:
+  type: default
 ---
 
 根据工作记录整理完成事项、问题和下周计划。保留真实数据，缺失内容标注待补充；用户提供模板时沿用模板。

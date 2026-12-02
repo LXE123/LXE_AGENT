@@ -1,7 +1,8 @@
 ---
 name: fba-export-tax
 description: FBA 出口退税白名单维护与发货单退税 SKU 汇总：把新增 SKU 导入出口退税产品白名单，或按 SP 发货单统计可出口退税与不可出口退税 SKU 汇总表。
-type: amazon_fba
+metadata:
+  type: amazon_fba
 ---
 
 需要查询 lxeskill 产物目录时，运行 `lxeskill datasets list`；返回的 `dir` 相对于当前环境的 `artifact_root`。

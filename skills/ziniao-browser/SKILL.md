@@ -1,7 +1,8 @@
 ---
 name: ziniao-browser
 description: 管理紫鸟浏览器会话，供查询、打开或退出店铺时使用。通过本机 Node.js 控制脚本截取当前页面，或运行业务 Skill 的固定网页流程。
-type: ziniao_browser
+metadata:
+  type: ziniao_browser
 ---
 
 # 紫鸟浏览器

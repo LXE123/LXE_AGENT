@@ -1,7 +1,8 @@
 ---
 name: fba-customs-invoice
 description: FBA 报关资料与发票导入模板填写：结合上传备货单、发货单 CSV 和 WMS 装箱数据，执行两阶段报关预览与生成（申报要素/报关单/发票/箱单/合同），或按 WMS 分箱实发量填写 invoice_Template 发票导入表。
-type: amazon_fba
+metadata:
+  type: amazon_fba
 ---
 
 需要查询 lxeskill 产物目录时，运行 `lxeskill datasets list`；返回的 `dir` 相对于当前环境的 `artifact_root`。
