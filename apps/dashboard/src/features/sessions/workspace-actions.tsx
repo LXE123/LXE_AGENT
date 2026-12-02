@@ -1,9 +1,11 @@
+import { Button } from "../../shared/ui/button";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Pencil, Trash2 } from "lucide-react";
+import { ICON } from "../../shared/icon-size";
 import { queryError } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
-import { useDialogFocus } from "../../shared/ui/use-dialog-focus";
+import { ConfirmDialog, Dialog } from "../../shared/ui/dialog";
 import type { SessionWorkspace } from "./workspace-state";
 import "./conversation-theme.css";
 
@@ -44,8 +46,8 @@ export function WorkspaceActionsMenu({ anchor, onClose, onRename, onDelete }: {
       }
       if (event.key === "Tab") onClose(false);
     }}>
-    <button role="menuitem" type="button" onClick={onRename}><Pencil size={13} /><span>{t.workspaces.rename}</span></button>
-    <button className="danger" role="menuitem" type="button" onClick={onDelete}><Trash2 size={13} /><span>{t.workspaces.delete}</span></button>
+    <button className="session-menu-item" role="menuitem" type="button" onClick={onRename}><Pencil size={ICON.sm} /><span>{t.workspaces.rename}</span></button>
+    <button className="danger session-menu-item session-menu-delete" role="menuitem" type="button" onClick={onDelete}><Trash2 size={ICON.sm} /><span>{t.workspaces.delete}</span></button>
   </div>, document.body);
 }
 
@@ -58,29 +60,25 @@ export function WorkspaceRenameDialog({ workspace, onClose, onRename }: {
   const saving = useRef(false);
   const [error, setError] = useState("");
   const close = () => { if (!saving.current) onClose(); };
-  const ref = useDialogFocus<HTMLFormElement>(true, close);
-  return createPortal(<div className="session-delete-backdrop">
-    <form className="session-delete-dialog workspace-rename-dialog" ref={ref} role="dialog" aria-modal="true"
-      aria-labelledby="workspace-rename-title" tabIndex={-1} onSubmit={event => {
-        event.preventDefault();
-        if (saving.current) return;
-        saving.current = true; setPending(true); setError("");
-        void onRename(workspace.workspace_id, name).then(onClose).catch(cause => setError(queryError(cause)))
-          .finally(() => { saving.current = false; setPending(false); });
-      }}>
-      <h2 id="workspace-rename-title">{t.workspaces.rename}</h2>
-      <p className="workspace-rename-path">{workspace.directory}</p>
-      <label htmlFor="workspace-display-name">{t.workspaces.name}</label>
-      <input id="workspace-display-name" value={name} disabled={pending} autoComplete="off"
-        aria-describedby="workspace-name-help" onChange={event => setName(event.target.value)} />
-      <p id="workspace-name-help">{t.workspaces.nameHelp}</p>
-      {error ? <p className="session-delete-error" role="alert">{error}</p> : null}
-      <footer>
-        <button type="button" disabled={pending} onClick={close}>{t.workspaces.cancel}</button>
-        <button type="submit" disabled={pending}>{pending ? t.workspaces.saving : t.workspaces.save}</button>
-      </footer>
-    </form>
-  </div>, document.body);
+  return <Dialog size="sm" className="session-delete-dialog workspace-rename-dialog" busy={pending}
+    title={t.workspaces.rename} onClose={close} form={{ onSubmit: event => {
+      event.preventDefault();
+      if (saving.current) return;
+      saving.current = true; setPending(true); setError("");
+      void onRename(workspace.workspace_id, name).then(onClose).catch(cause => setError(queryError(cause)))
+        .finally(() => { saving.current = false; setPending(false); });
+    } }}
+    footer={<>
+      <Button size="lg" disabled={pending} onClick={close}>{t.workspaces.cancel}</Button>
+      <Button variant="primary" size="lg" type="submit" disabled={pending}>{pending ? t.workspaces.saving : t.workspaces.save}</Button>
+    </>}>
+    <p className="workspace-rename-path">{workspace.directory}</p>
+    <label htmlFor="workspace-display-name">{t.workspaces.name}</label>
+    <input id="workspace-display-name" value={name} disabled={pending} autoComplete="off"
+      aria-describedby="workspace-name-help" onChange={event => setName(event.target.value)} />
+    <p id="workspace-name-help">{t.workspaces.nameHelp}</p>
+    {error ? <p className="session-delete-error" role="alert">{error}</p> : null}
+  </Dialog>;
 }
 
 export function WorkspaceDeleteDialog({ workspace, label, committed, onClose, onDelete }: {
@@ -93,26 +91,18 @@ export function WorkspaceDeleteDialog({ workspace, label, committed, onClose, on
   const [error, setError] = useState("");
   const saving = useRef(false);
   const close = () => { if (!saving.current) onClose(); };
-  const ref = useDialogFocus<HTMLFormElement>(true, close);
   useEffect(() => { if (accepted && committed) onClose(true); }, [accepted, committed, onClose]);
-  return createPortal(<div className="session-delete-backdrop session-delete-confirm-backdrop conversation-chrome-theme">
-    <form className="session-delete-dialog session-delete-confirm-dialog" ref={ref} role="dialog" aria-modal="true"
-      aria-labelledby="workspace-delete-title" aria-describedby="workspace-delete-description workspace-delete-note" aria-busy={pending} tabIndex={-1} onSubmit={event => {
-        event.preventDefault();
-        if (saving.current) return;
-        saving.current = true; setPending(true); setError("");
-        void onDelete(workspace.workspace_id).then(() => setAccepted(true)).catch(cause => {
-          saving.current = false; setPending(false); setError(queryError(cause));
-        });
-      }}>
-      <h2 id="workspace-delete-title">{t.workspaces.delete}</h2>
-      <p id="workspace-delete-description">{t.workspaces.deletePrompt(label)}</p>
-      <p id="workspace-delete-note" className="session-delete-note">{t.workspaces.deleteNote}</p>
-      {error ? <p className="session-delete-error" role="alert">{error}</p> : null}
-      <footer>
-        <button type="button" disabled={pending} onClick={close}>{t.workspaces.cancel}</button>
-        <button className="danger" type="submit" disabled={pending}>{pending ? t.workspaces.deleting : t.workspaces.delete}</button>
-      </footer>
-    </form>
-  </div>, document.body);
+  return <ConfirmDialog className="workspace-delete-dialog session-delete-dialog session-delete-confirm-dialog conversation-chrome-theme"
+    title={t.workspaces.delete} description={t.workspaces.deletePrompt(label)} tone="danger"
+    pending={pending} error={error} cancelLabel={t.workspaces.cancel}
+    confirmLabel={pending ? t.workspaces.deleting : t.workspaces.delete} onCancel={close}
+    onConfirm={() => {
+      if (saving.current) return;
+      saving.current = true; setPending(true); setError("");
+      void onDelete(workspace.workspace_id).then(() => setAccepted(true)).catch(cause => {
+        saving.current = false; setPending(false); setError(queryError(cause));
+      });
+    }}>
+    <p className="session-delete-note">{t.workspaces.deleteNote}</p>
+  </ConfirmDialog>;
 }

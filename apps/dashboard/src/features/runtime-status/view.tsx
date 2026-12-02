@@ -1,6 +1,8 @@
+import { Button } from "../../shared/ui/button";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { DesktopCloudState, DesktopHealth } from "@lxe/desktop-protocol";
 import { Activity, Bot, Cloud, Radio, Server, X } from "lucide-react";
+import { ICON } from "../../shared/icon-size";
 import "./theme.css";
 
 import { useChannelHealthQuery } from "../../api/queries";
@@ -145,17 +147,17 @@ export function RuntimeStatusPopover({
         >
           <div className="runtime-status-popover-heading">
             <h3 id="runtime-status-popover-title">{t.home.runtimeStatus}</h3>
-            <button
+            <Button
+              variant="ghost" size="sm"
               className="home-panel-link"
               onClick={() => closeAndRun(() => onOpenSettings("status"))}
-              type="button"
             >
               {t.home.openStatusSettings}
-            </button>
+            </Button>
           </div>
           <div aria-label={t.home.runtimeStatusAria} className="runtime-status-list" role="group">
             <RuntimeStatusItem
-              icon={<ProviderBrandMark provider={currentModel?.provider} size={18} />}
+              icon={<ProviderBrandMark provider={currentModel?.provider} size={ICON.md} />}
               label={t.home.currentModel}
               meta={currentModelDisplayName(currentModel) || t.home.channelStates.unavailable}
               onClick={() => closeAndRun(onOpenModels)}
@@ -164,28 +166,28 @@ export function RuntimeStatusPopover({
               value={currentModel?.label || t.home.channelStates.unavailable}
             />
             <RuntimeStatusItem
-              icon={<Server size={16} />}
+              icon={<Server size={ICON.md} />}
               label={t.home.gateway}
               onClick={() => closeAndRun(() => onOpenSettings("status"))}
               tone={componentTone(desktopHealth.gateway)}
               value={componentStates[desktopHealth.gateway]}
             />
             <RuntimeStatusItem
-              icon={<Bot size={16} />}
+              icon={<Bot size={ICON.md} />}
               label={t.home.agent}
               onClick={() => closeAndRun(() => onOpenSettings("status"))}
               tone={componentTone(agentState)}
               value={componentStates[agentState]}
             />
             <RuntimeStatusItem
-              icon={<Radio size={16} />}
+              icon={<Radio size={ICON.md} />}
               label={t.home.feishu}
               onClick={() => closeAndRun(() => onOpenSettings("feishu"))}
               tone={channelTone(channelState)}
               value={channelStates[channelState]}
             />
             <RuntimeStatusItem
-              icon={<Cloud size={16} />}
+              icon={<Cloud size={ICON.md} />}
               label={t.home.companyCloud}
               meta={cloudChecked}
               onClick={() => closeAndRun(() => onOpenSettings("cloud"))}
@@ -207,8 +209,8 @@ export function RuntimeStatusPopover({
         type="button"
       >
         <span className="runtime-status-trigger-icons" aria-hidden="true">
-          <Activity className="runtime-status-trigger-activity" size={22} />
-          <X className="runtime-status-trigger-close" size={22} />
+          <Activity className="runtime-status-trigger-activity" size={ICON.lg} />
+          <X className="runtime-status-trigger-close" size={ICON.lg} />
         </span>
         <span className="runtime-status-trigger-dot" aria-hidden="true" />
       </button>

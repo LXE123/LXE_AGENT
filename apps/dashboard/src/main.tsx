@@ -1,3 +1,4 @@
+import { Notice } from "./shared/ui/notice";
 import { AutomationsPage } from "./features/automations/AutomationsPage";
 import { VietnamSettingsWorkbench } from "./features/workbench/vietnam-settings-view";
 import { AmazonV2SettingsWorkbench } from "./features/workbench/amazon-v2-settings-view";
@@ -240,9 +241,9 @@ function App({
             activeSection === "team-skills" ? "team-skills-panel" : "",
           ].filter(Boolean).join(" ")}>
             {visibleError ? (
-              <div className="dashboard-query-notice" role="status">
+              <Notice tone="danger" className="dashboard-query-notice">
                 {t.common.errorPrefix(t.errors.api, visibleError)}
-              </div>
+              </Notice>
             ) : null}
             {showRefreshIndicator ? (
               <div className="dashboard-refresh-indicator" role="status">{t.common.updating}</div>

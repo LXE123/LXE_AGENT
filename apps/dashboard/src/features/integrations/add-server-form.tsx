@@ -1,3 +1,5 @@
+import { Notice } from "../../shared/ui/notice";
+import { Button, IconButton } from "../../shared/ui/button";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,11 +18,11 @@ function EntryList({ name, label, first, second }: { name: string; label: string
     {rows.map((id, index) => <div className="mcp-entry-row" key={id}>
       <input name={name} aria-label={`${label} · ${first} ${index + 1}`} placeholder={first} required={name !== "args"} />
       {second && <input name={name + "-value"} aria-label={`${label} · ${second} ${index + 1}`} placeholder={second} required={name === "env_headers"} />}
-      <button className="mcp-icon" type="button" onClick={() => setRows(rows.filter(row => row !== id))}
-        aria-label={`${mcp.remove} · ${label} ${index + 1}`}><Trash2 size={15} /></button>
+      <IconButton icon={Trash2} className="mcp-icon" onClick={() => setRows(rows.filter(row => row !== id))}
+        label={`${mcp.remove} · ${label} ${index + 1}`} />
     </div>)}
-    <button type="button" className="mcp-quiet" onClick={() => setRows([...rows, nextId.current++])}
-      aria-label={`${mcp.addRow} · ${label}`}><Plus size={14} />{mcp.addRow}</button>
+    <Button variant="ghost" icon={Plus} className="mcp-quiet" onClick={() => setRows([...rows, nextId.current++])}
+      aria-label={`${mcp.addRow} · ${label}`}>{mcp.addRow}</Button>
   </fieldset>;
 }
 
@@ -70,7 +72,7 @@ export function McpAddForm({ onClose }: { onClose: () => void }) {
     }
   }
   return <form className="mcp-form" onSubmit={save} autoComplete="off">
-    <button type="button" className="mcp-quiet" onClick={onClose} disabled={saving}><ArrowLeft size={15} />{mcp.back}</button>
+    <Button variant="ghost" icon={ArrowLeft} className="mcp-quiet" onClick={onClose} disabled={saving}>{mcp.back}</Button>
     <h3>{mcp.newTitle}</h3>
     <fieldset className="mcp-form-fields" disabled={saving}>
       <div className="mcp-form-panel">
@@ -101,10 +103,10 @@ export function McpAddForm({ onClose }: { onClose: () => void }) {
         </details>
       </fieldset>
     </fieldset>
-    {error && <p className="connection-row-error" role="alert">{error}</p>}
+    {error && <Notice tone="danger" className="connection-row-error">{error}</Notice>}
     <div className="mcp-form-actions">
-      <button type="button" className="mcp-secondary" disabled={saving} onClick={onClose}>{mcp.cancel}</button>
-      <button type="submit" className="mcp-primary" disabled={saving}>{saving ? tools.saving : mcp.save}</button>
+      <Button className="mcp-secondary" disabled={saving} onClick={onClose}>{mcp.cancel}</Button>
+      <Button variant="primary" type="submit" className="mcp-primary" disabled={saving}>{saving ? tools.saving : mcp.save}</Button>
     </div>
   </form>;
 }

@@ -60,15 +60,15 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await js("behavior.workbenchMedia('scan')"); await settle();
     assert.equal(await js("document.querySelectorAll('.workbench-table tbody tr').length"), 4);
     assert.ok(await js("document.querySelector('.workbench-table').textContent.includes('ExifToolError: File format error')"));
-    assert.notEqual(await js("getComputedStyle(document.querySelector('.workbench-status.status-unsupported')).color"), await js("getComputedStyle(document.querySelector('.workbench-status.status-failed')).color"));
+    assert.notEqual(await js("getComputedStyle(document.querySelector('.workbench-table .ui-badge[data-tone=neutral]')).color"), await js("getComputedStyle(document.querySelector('.workbench-table .ui-badge[data-tone=danger]')).color"));
     assert.equal(await js("document.querySelectorAll('.workbench-primary-button').length"), 1);
     await themes("media-review", true);
     await click('.workbench-output-actions button');
     await click('.workbench-output-actions .workbench-primary-button');
     await js("behavior.workbenchMedia('apply')"); await settle();
-    assert.ok(await js("Boolean(document.querySelector('.workbench-complete.has-failures'))"));
+    assert.ok(await js("Boolean(document.querySelector('.workbench-card .ui-notice[data-tone=warning]'))"));
     await capture("media-complete-dark", true);
-    await click('.workbench-complete button');
+    await click('.workbench-card .ui-notice[data-tone=warning] button');
     assert.ok((await state()).calls.some(c => c.operation === "openSyntheticPerformerOutput" && c.input === "task-handle"));
     await win.setContentSize(480, 900); await open(3, "en");
     await js("behavior.workbenchMedia('scan')"); await settle();
@@ -139,7 +139,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     win.webContents.debugger.attach("1.3");
     try {
       await win.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
-      assert.equal(await js("getComputedStyle(document.querySelector('.fba-capacity-state .spin')).animationName"), "workbench-spin", "the running badge spins");
+      assert.equal(await js("getComputedStyle(document.querySelector('.fba-capacity-state .ui-badge-spinner')).animationName"), "ui-badge-spin", "the running badge spins");
     } finally { win.webContents.debugger.detach(); }
     assert.equal(await js("(() => { const form = document.querySelector('.fba-capacity-form').getBoundingClientRect(); const run = document.querySelector('.fba-capacity-run').getBoundingClientRect(); return run.left > form.right && Math.abs(run.top - form.top) < 4; })()"), true, "start on the left, results on the right");
     assert.equal(await js("(() => { const side = document.querySelector('.fba-capacity-side'), layout = document.querySelector('.fba-capacity-layout').getBoundingClientRect(), box = side.getBoundingClientRect(), run = document.querySelector('.fba-capacity-run').getBoundingClientRect(); return getComputedStyle(side).backgroundSize === '1px calc(100% - 20px)' && Math.abs(box.bottom - layout.bottom) < 1 && Math.abs(box.right - (document.querySelector('.fba-capacity-form').getBoundingClientRect().right + run.left) / 2) < 2; })()"), true, "a rule starting below the header sits midway between the columns");
@@ -171,7 +171,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.equal(await js(`document.querySelector('${toggle}').checked`), false, "cancel keeps it off");
     await click(toggle);
     await waitFor("Boolean(document.querySelector('.permission-confirm-dialog'))", "Full access asks again");
-    await click(".permission-confirm-primary");
+    await click(".permission-confirm-dialog button[data-variant=contrast]");
     await waitFor(`document.querySelector('${toggle}').checked`, "Full access on");
     await js("behavior.fba.phase('running')");
     const before = (await state()).calls.length;
@@ -186,22 +186,22 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await capture("fba-full-access-dark");
     // Looking at an older run while the newest one is going does not free the start button.
     await click(".fba-capacity-history li:nth-child(2) button");
-    await waitFor("document.querySelector('.fba-capacity-past') && document.querySelector('.fba-capacity-history li:first-child .fba-capacity-dot').dataset.state==='running'", "older run shown while the newest runs");
+    await waitFor("document.querySelector('.fba-capacity-run > .ui-notice[data-tone=neutral]') && document.querySelector('.fba-capacity-history li:first-child .fba-capacity-dot').dataset.state==='running'", "older run shown while the newest runs");
     assert.equal(await js("document.querySelector('.fba-capacity-start button').disabled"), true, "one run at a time, whichever run is shown");
     assert.ok(await js("document.querySelector('.fba-capacity-start').textContent.includes('上一次运行还没结束')"));
-    await click(".fba-capacity-past button");
-    await waitFor("document.querySelector('.fba-capacity-state')?.dataset.state==='running' && !document.querySelector('.fba-capacity-past')", "back on the running run");
+    await click(".fba-capacity-run > .ui-notice[data-tone=neutral] button");
+    await waitFor("document.querySelector('.fba-capacity-state')?.dataset.state==='running' && !document.querySelector('.fba-capacity-run > .ui-notice[data-tone=neutral]')", "back on the running run");
     await js("behavior.fba.phase('completed')");
     await waitFor("document.querySelector('.fba-capacity-state')?.dataset.state==='completed'", "Full access run completed");
     // History rows carry how each run ended; an older run says so and offers the way back.
     await waitFor("[...document.querySelectorAll('.fba-capacity-dot')].every(dot => dot.dataset.state==='completed')", "history states known");
     assert.equal(await js("document.querySelector('.fba-capacity-history li:first-child button').getAttribute('aria-current')"), "true");
     await click(".fba-capacity-history li:nth-child(2) button");
-    await waitFor("Boolean(document.querySelector('.fba-capacity-past'))", "viewing an older run");
+    await waitFor("Boolean(document.querySelector('.fba-capacity-run > .ui-notice[data-tone=neutral]'))", "viewing an older run");
     assert.equal(await js("getComputedStyle(document.querySelector('.fba-capacity-history li:nth-child(2) button')).backgroundColor === getComputedStyle(document.querySelector('.fba-capacity-history li:first-child button')).backgroundColor"), false, "the selected row is filled");
     await capture("fba-history-dark");
-    await click(".fba-capacity-past button");
-    await waitFor("!document.querySelector('.fba-capacity-past') && document.querySelector('.fba-capacity-history li:first-child button').getAttribute('aria-current')==='true'", "back to the latest run");
+    await click(".fba-capacity-run > .ui-notice[data-tone=neutral] button");
+    await waitFor("!document.querySelector('.fba-capacity-run > .ui-notice[data-tone=neutral]') && document.querySelector('.fba-capacity-history li:first-child button').getAttribute('aria-current')==='true'", "back to the latest run");
     // A queued run stops by session; the Gateway takes a turn id only for the turn that is executing.
     await js("behavior.fba.phase('queued')");
     await waitFor("!document.querySelector('.fba-capacity-start button').disabled", "ready for another run");

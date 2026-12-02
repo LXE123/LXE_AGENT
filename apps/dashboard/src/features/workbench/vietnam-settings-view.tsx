@@ -1,6 +1,9 @@
+import { Notice } from "../../shared/ui/notice";
+import { Button } from "../../shared/ui/button";
 import { useCallback, useEffect, useState } from "react";
 import { Download, FileSpreadsheet, Upload, Save, LoaderCircle } from "lucide-react";
 import type { DesktopVietnamParameters, DesktopVietnamSettingsState } from "@lxe/desktop-protocol";
+import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 import { WorkbenchPageHeader } from "./page-header";
 import "./vietnam-settings.css";
@@ -102,25 +105,25 @@ export function VietnamSettingsWorkbench({ onBack }: { onBack: () => void }) {
 
   return <section className="workbench-tool-view workbench-detail vietnam-settings-view" aria-labelledby="vietnam-settings-title">
     <WorkbenchPageHeader title={copy.title} titleId="vietnam-settings-title" description={copy.subtitle} onBack={onBack} />
-    {error ? <p className="workbench-error" role="alert">{error}</p> : null}
-    {notice ? <p className="workbench-tool-status" role="status">{notice}</p> : null}
-    {loading ? <p className="workbench-loading" role="status"><LoaderCircle className="spin" size={16} />{copy.loading}</p> : null}
-    {!loading && !state ? <button className="workbench-refresh" type="button" onClick={() => void load()}>{copy.retry}</button> : null}
+    {error ? <Notice tone="danger" className="workbench-detail-notice">{error}</Notice> : null}
+    {notice ? <Notice tone="success" className="workbench-detail-notice">{notice}</Notice> : null}
+    {loading ? <p className="workbench-loading" role="status"><LoaderCircle className="spin" size={ICON.md} />{copy.loading}</p> : null}
+    {!loading && !state ? <Button size="lg" className="workbench-refresh workbench-action" onClick={() => void load()}>{copy.retry}</Button> : null}
     <article className="workbench-settings-card vietnam-settings-card vietnam-template-card">
       <header className="asset-slot-header"><h3>{copy.template}</h3>
         <div className="vietnam-template-actions">
-          <button className="vietnam-template-export" type="button" disabled={busy || !state?.template || !!state.template_error} onClick={() => void exportTemplate()}><Download size={14} />{copy.exportCurrent}</button>
-          <button className="vietnam-template-upload" type="button" disabled={busy} onClick={() => void upload()}><Upload size={14} />{state?.template ? copy.replace : copy.upload}</button>
+          <Button size="lg" icon={Download} className="vietnam-template-export workbench-action" disabled={busy || !state?.template || !!state.template_error} onClick={() => void exportTemplate()}>{copy.exportCurrent}</Button>
+          <Button size="lg" icon={Upload} className="vietnam-template-upload workbench-action" disabled={busy} onClick={() => void upload()}>{state?.template ? copy.replace : copy.upload}</Button>
         </div>
       </header>
       <p>{copy.templateHint}</p>
-      {state?.template_error ? <p className="workbench-error" role="alert">{state.template_error}</p> : null}
-      {state?.template ? <div className="vietnam-file-status"><FileSpreadsheet size={16} aria-hidden />
+      {state?.template_error ? <Notice tone="danger">{state.template_error}</Notice> : null}
+      {state?.template ? <div className="vietnam-file-status"><FileSpreadsheet size={ICON.md} aria-hidden />
         <span>{state.template.file_name}</span><span className="vietnam-file-updated">{copy.updated} {new Date(state.template.updated_at).toLocaleString()}</span>
       </div> : state && !state.template_error ? <p className="vietnam-file-status">{copy.noTemplate}</p> : null}
     </article>
     {state ? <>
-      {state.parameters_error ? <p className="workbench-error" role="alert">{state.parameters_error}</p> : null}
+      {state.parameters_error ? <Notice tone="danger" className="workbench-detail-notice">{state.parameters_error}</Notice> : null}
       {form ? <form onSubmit={event => { event.preventDefault(); void save(); }}>
         <fieldset disabled={busy}>
           <div className="workbench-settings-card vietnam-settings-card vietnam-parameters-card">
@@ -141,7 +144,7 @@ export function VietnamSettingsWorkbench({ onBack }: { onBack: () => void }) {
               </label>)}</div>
             </section>
           </div>
-          <div className="workbench-settings-actions vietnam-save"><button className="desktop-primary-button" type="submit">{busy ? <LoaderCircle className="spin" size={14} /> : <Save size={14} />}{busy ? copy.saving : copy.save}</button><span>{copy.appliesNextRun}</span></div>
+          <div className="workbench-settings-actions vietnam-save"><Button variant="primary" size="lg" icon={Save} loading={busy} className="desktop-primary-button workbench-action" type="submit">{busy ? copy.saving : copy.save}</Button><span>{copy.appliesNextRun}</span></div>
         </fieldset>
       </form> : null}
     </> : null}

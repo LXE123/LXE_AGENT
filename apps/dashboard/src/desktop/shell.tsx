@@ -1,3 +1,7 @@
+import { Notice } from "../shared/ui/notice";
+import { Button, IconButton } from "../shared/ui/button";
+import { Badge, type BadgeTone } from "../shared/ui/badge";
+import { ICON } from "../shared/icon-size";
 import { NativeCloudPanel } from "./native-cloud-panel";
 import { WindowsTitlebar } from "./windows-titlebar";
 import { UsagePanel } from "./usage-panel";
@@ -6,28 +10,7 @@ import { DeviceContextPanel } from "./device-context-panel";
 import "./settings-theme.css";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  Activity,
-  AlertTriangle,
-  ChevronDown,
-  Cloud,
-  ExternalLink,
-  Feather,
-  FileKey2,
-  FolderOpen,
-  Globe,
-  Languages,
-  Palette,
-  RotateCcw,
-  ScrollText,
-  Search,
-  Settings2,
-  ShieldCheck,
-  Store,
-  Trash2,
-  Wallet,
-  X,
-} from "lucide-react";
+import { Activity, AlertTriangle, Cloud, ExternalLink, Feather, FileKey2, FolderOpen, Globe, Languages, Palette, RotateCcw, ScrollText, Search, Settings2, ShieldCheck, Store, Trash2, Wallet, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type {
   DesktopCloudDestination,
@@ -47,7 +30,7 @@ import { useUiText } from "../shared/i18n";
 import type { Language, UiText } from "../shared/i18n";
 import type { DashboardFontSize, DashboardTheme } from "../shared/appearance";
 import { LanguageSwitch } from "../shared/ui/language-switch";
-import { useDialogFocus } from "../shared/ui/use-dialog-focus";
+import { ConfirmDialog, Dialog } from "../shared/ui/dialog";
 import {
   desktopSuccessNotice,
   type DesktopNoticeState,
@@ -87,17 +70,17 @@ const THEME_VALUES: ReadonlyArray<DashboardTheme> = ["system", "light", "dark"];
 const fontSizeLabel = (text: UiText["desktop"], fontSize: DashboardFontSize): string =>
   text.fontSizeOptions[fontSize].label;
 
-const integrationStatusClass = (managed: boolean, configured: boolean): string =>
-  `desktop-integration-status ${configured ? "configured" : managed ? "incomplete" : "optional"}`;
+const integrationStatusTone = (managed: boolean, configured: boolean): BadgeTone =>
+  configured ? "success" : managed ? "warning" : "neutral";
 
 const hasText = (...values: string[]): boolean => values.some((value) => value.trim().length > 0);
 
 function IntegrationIssues({ issues }: { issues: string[] }) {
   if (issues.length === 0) return null;
   return (
-    <ul className="desktop-integration-issues">
-      {issues.map((issue) => <li key={issue}>{issue}</li>)}
-    </ul>
+    <Notice tone="warning">
+      <ul>{issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
+    </Notice>
   );
 }
 
@@ -181,7 +164,7 @@ function DesktopSettingsNavigation({
         title={`${label} · ${status}`}
         type="button"
       >
-        <Icon aria-hidden size={15} />
+        <Icon aria-hidden size={ICON.md} />
         <span>
           <strong>{label}</strong>
           <small>{status}</small>
@@ -197,11 +180,11 @@ function DesktopSettingsNavigation({
     <nav aria-label={t.desktop.menuAria} className="desktop-settings-nav">
       {showStatus ? <h2 className="desktop-settings-nav-title" id="desktop-settings-title">{t.desktop.settingsTitle}</h2> : null}
       {showStatus ? <div className="desktop-settings-search">
-        <Search aria-hidden size={17} />
+        <Search aria-hidden size={ICON.md} />
         <input aria-label={t.desktop.searchSettings} placeholder={t.desktop.searchSettings}
           value={search} onChange={event => setSearch(event.target.value)}
           onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }} type="search" />
-        {search ? <button aria-label={t.desktop.clearSearch} onClick={() => setSearch("")} type="button"><X aria-hidden size={14} /></button> : null}
+        {search ? <IconButton size="sm" icon={X} label={t.desktop.clearSearch} onClick={() => setSearch("")} /> : null}
       </div> : null}
       <div className="desktop-settings-nav-list">
         {filteredGroups.map(group => <div className="desktop-settings-nav-section" key={group.label}>
@@ -212,7 +195,7 @@ function DesktopSettingsNavigation({
       </div>
       <div className="desktop-settings-nav-footer">
         <div className="desktop-settings-language">
-          <span><Languages aria-hidden size={15} />{t.desktop.interfaceLanguage}</span>
+          <span><Languages aria-hidden size={ICON.sm} />{t.desktop.interfaceLanguage}</span>
           <LanguageSwitch language={language} onLanguageChange={onLanguageChange} />
         </div>
       </div>
@@ -234,9 +217,7 @@ function DesktopNoticeMessage({
     <div aria-live="polite" className={`${className} desktop-notice-message`} role="status">
       <span>{notice.message}</span>
       {notice.dismissible ? (
-        <button aria-label={t.desktop.closeNotice} onClick={onDismiss} title={t.desktop.closeNotice} type="button">
-          <X aria-hidden size={14} />
-        </button>
+        <IconButton size="sm" icon={X} label={t.desktop.closeNotice} onClick={onDismiss} />
       ) : null}
     </div>
   );
@@ -319,7 +300,6 @@ export function DesktopCloudPanel({
             ? t.desktop.cloud.unconfiguredBadge
             : t.desktop.cloud.unsupportedBadge
           : undefined}
-        badgeClassName="desktop-cloud-badge"
         description={t.desktop.cloud.description}
         headingRef={headingRef}
         title={t.desktop.sectionTitles.cloud}
@@ -329,14 +309,8 @@ export function DesktopCloudPanel({
       {!cloud.configured && nativeConnected ? <p className="desktop-form-hint">{t.desktop.cloud.permission.enrollmentUnconfigured}</p> : null}
       {!cloud.configured && !nativeConnected ? <p className="desktop-form-hint">{t.desktop.cloud.permission.enrollmentHint}</p> : null}
       {supported && !dependenciesReady ? (
-        <div className={`desktop-cloud-dependencies ${cloud.dependency_state}`}>
-          <div>
-            <strong>{t.desktop.cloud.dependencies.title}</strong>
-            <span>{t.desktop.cloud.dependencies.states[cloud.dependency_state]}</span>
-            {cloud.dependency_error ? <small role="alert">{cloud.dependency_error}</small> : null}
-          </div>
-          <button disabled={activating || dependenciesInstalling} onClick={onPrepareDependencies} type="button">
-            <Settings2 size={15} />
+        <Notice tone="warning" title={t.desktop.cloud.dependencies.title} action={
+          <Button icon={Settings2} disabled={activating || dependenciesInstalling} onClick={onPrepareDependencies}>
             {dependenciesInstalling
               ? t.desktop.cloud.dependencies.installing
               : cloud.dependency_state === "homebrew_missing"
@@ -344,30 +318,31 @@ export function DesktopCloudPanel({
                 : cloud.dependency_state === "error"
                   ? t.desktop.cloud.dependencies.retry
                   : t.desktop.cloud.dependencies.installWireGuard}
-          </button>
-        </div>
+          </Button>
+        }>
+          {t.desktop.cloud.dependencies.states[cloud.dependency_state]}
+          {cloud.dependency_error && <div role="alert">{cloud.dependency_error}</div>}
+        </Notice>
       ) : null}
       {cloud.configured ? (
         <div className={`desktop-cloud-overview ${cloud.connection}`}>
-          <span className="desktop-cloud-overview-icon"><Cloud aria-hidden size={18} /></span>
+          <span className="desktop-cloud-overview-icon"><Cloud aria-hidden size={ICON.lg} /></span>
           <div aria-live="polite" className="desktop-cloud-overview-copy">
             <strong>{connected ? t.desktop.cloud.connected : cloud.connection === "migrating" ? t.desktop.cloudStates.migrating : cloud.last_error || t.desktop.cloud.checking}</strong>
             {deviceIdentity ? <span>{deviceIdentity}</span> : null}
           </div>
           <div className="desktop-cloud-overview-actions">
             {!connected ? (
-              <button disabled={activating} onClick={onRetry} type="button">
-                <RotateCcw size={15} />
+              <Button icon={RotateCcw} className="desktop-binding-action" disabled={activating} onClick={onRetry}>
                 {window.lxe?.desktop.platform === "darwin"
                   ? t.desktop.cloud.reconnect
                   : t.desktop.cloud.retry}
-              </button>
+              </Button>
             ) : null}
             {desktopCloudBindingSwitchAvailable(cloud) ? (
-              <button disabled={activating} onClick={onSwitchBinding} type="button">
-                <FileKey2 size={15} />
+              <Button icon={FileKey2} className="desktop-binding-action" disabled={activating} onClick={onSwitchBinding}>
                 {t.desktop.cloud.switchBinding}
-              </button>
+              </Button>
             ) : null}
           </div>
         </div>
@@ -376,10 +351,9 @@ export function DesktopCloudPanel({
         <p className="desktop-form-hint">{t.desktop.cloud.unsupportedHint}</p>
       ) : supported && !cloud.configured && dependenciesReady ? (
         <div className="desktop-cloud-activation">
-          <button className="desktop-path-button" disabled={activating} onClick={onSelect} type="button">
-            <FileKey2 size={17} />
-            {enrollment?.file_name || t.desktop.cloud.selectEnrollment}
-          </button>
+          <Button size="lg" icon={FileKey2} className="desktop-path-button" disabled={activating} onClick={onSelect}>
+            <span>{enrollment?.file_name || t.desktop.cloud.selectEnrollment}</span>
+          </Button>
           <label>
             <span>{t.desktop.cloud.oneTimePassword}</span>
             <input
@@ -391,19 +365,18 @@ export function DesktopCloudPanel({
               value={password}
             />
           </label>
-          <button
+          <Button
+            variant="primary" size="lg" icon={Cloud}
             className="desktop-primary-button desktop-cloud-activate"
             disabled={activating || !enrollment || password.trim().length < 12}
             onClick={onActivate}
-            type="button"
           >
-            <Cloud size={17} />
             {activating ? t.desktop.cloud.activating : t.desktop.cloud.activate}
-          </button>
+          </Button>
         </div>
       ) : null}
       {!cloud.configured && (enrollmentError || cloud.last_error) ? (
-        <p className="desktop-form-error" role="alert">{enrollmentError || cloud.last_error}</p>
+        <Notice tone="danger">{enrollmentError || cloud.last_error}</Notice>
       ) : null}
       {cloud.configured || cloud.device_context?.device ? (
         <div className="desktop-cloud-shortcuts">
@@ -424,26 +397,24 @@ export function DesktopCloudPanel({
             ).map((shortcut) => {
               const Icon = shortcut.icon;
               return (
-                <button
+                <button className="desktop-cloud-shortcut"
                   aria-label={`${shortcut.label}: ${shortcut.description}`}
                   disabled={!nativeConnected}
                   key={shortcut.destination}
                   onClick={() => onOpenDestination(shortcut.destination)}
                   type="button"
                 >
-                  <Icon aria-hidden size={19} />
+                  <Icon aria-hidden size={ICON.lg} />
                   <span className="desktop-cloud-shortcut-copy">
                     <strong>
                       {shortcut.label}
                       {shortcut.admin ? (
-                        <span className="desktop-cloud-admin-badge">
-                          {t.desktop.cloud.shortcuts.adminBadge}
-                        </span>
+                        <Badge tone="accent">{t.desktop.cloud.shortcuts.adminBadge}</Badge>
                       ) : null}
                     </strong>
                     <span>{shortcut.description}</span>
                   </span>
-                  <ExternalLink aria-hidden className="desktop-cloud-shortcut-open" size={15} />
+                  <ExternalLink aria-hidden className="desktop-cloud-shortcut-open" size={ICON.md} />
                 </button>
               );
             })}
@@ -458,13 +429,13 @@ export function DesktopCloudPanel({
 
 function DesktopSectionHeading({
   badge,
-  badgeClassName,
+  badgeTone,
   description,
   headingRef,
   title,
 }: {
   badge?: string;
-  badgeClassName?: string;
+  badgeTone?: BadgeTone;
   description: string;
   headingRef: RefObject<HTMLHeadingElement | null>;
   title: string;
@@ -475,7 +446,7 @@ function DesktopSectionHeading({
         <h3 ref={headingRef} tabIndex={-1}>{title}</h3>
         <p>{description}</p>
       </div>
-      {badge ? <span className={badgeClassName}>{badge}</span> : null}
+      {badge ? <Badge tone={badgeTone} size="md">{badge}</Badge> : null}
     </div>
   );
 }
@@ -514,17 +485,16 @@ function DesktopStatusPanel({
           </div>
         ))}
       </div>
-      {health?.message && hasHealthError ? <p className="desktop-health-message">{health.message}</p> : null}
+      {health?.message && hasHealthError ? <Notice tone="danger">{health.message}</Notice> : null}
       <div className="desktop-maintenance-panel">
         <div className="desktop-maintenance-heading">
           <div>
             <strong>{t.desktop.status.maintenance}</strong>
             <span>{t.desktop.status.maintenanceHint}</span>
           </div>
-          <button className="desktop-restart-button" disabled={restarting} onClick={onRestart} type="button">
-            <RotateCcw size={15} />
+          <Button size="lg" icon={RotateCcw} className="desktop-restart-button" disabled={restarting} onClick={onRestart}>
             {restarting ? t.desktop.status.restarting : t.desktop.status.restart}
-          </button>
+          </Button>
         </div>
         {health ? (
           <details className="desktop-diagnostics">
@@ -651,7 +621,6 @@ function DesktopSettingsForm({
       <section className="desktop-settings-section">
         <DesktopSectionHeading
           badge={t.desktop.base.badge}
-          badgeClassName="desktop-appearance-badge"
           description={t.desktop.base.description}
           headingRef={headingRef}
           title={t.desktop.sectionTitles.base}
@@ -662,9 +631,9 @@ function DesktopSettingsForm({
               <strong>{t.desktop.base.localCredentials}</strong>
               <span>{t.desktop.base.localCredentialsDescription}</span>
             </div>
-            <span className={selectedProviderConfigured ? "configured" : "optional"}>
+            <Badge tone={selectedProviderConfigured ? "success" : "neutral"}>
               {selectedProviderConfigured ? t.desktop.base.configured : t.desktop.base.notConfigured}
-            </span>
+            </Badge>
           </div>
           <div className="desktop-field-grid">
             <label>
@@ -692,40 +661,38 @@ function DesktopSettingsForm({
             </label>
           </div>
           <div className="desktop-local-model-actions">
-            <button
+            <Button
+              size="lg" icon={FileKey2}
               className="desktop-primary-button"
               disabled={credentialBusy || form.localApiKey.trim().length === 0}
               onClick={onSaveLocalCredential}
-              type="button"
             >
-              <FileKey2 size={15} />
               {credentialBusy ? t.desktop.base.savingLocalKey : t.desktop.base.saveLocalKey}
-            </button>
+            </Button>
             {selectedProviderConfigured ? (
-              <button
+              <Button
+                size="lg" icon={Trash2}
                 className="desktop-local-model-delete"
                 disabled={credentialBusy}
                 onClick={() => onDeleteLocalCredential(form.localProvider)}
-                type="button"
               >
-                <Trash2 size={15} />
                 {t.desktop.base.deleteLocalKey}
-              </button>
+              </Button>
             ) : null}
           </div>
-          <p className="desktop-form-hint desktop-local-model-warning"><AlertTriangle size={14} />{t.desktop.base.plaintextWarning}</p>
+          <p className="desktop-form-hint desktop-local-model-warning"><AlertTriangle size={ICON.sm} />{t.desktop.base.plaintextWarning}</p>
           <div className="desktop-local-auth-path">
             <span>{t.desktop.base.localAuthPath}</span>
             <code title={setup.local_auth_path}>{setup.local_auth_path}</code>
           </div>
-          {setup.local_auth_error ? <p className="desktop-form-error" role="alert">{setup.local_auth_error}</p> : null}
+          {setup.local_auth_error ? <Notice tone="danger">{setup.local_auth_error}</Notice> : null}
         </div>
         <div className="desktop-field-grid">
           <label className="desktop-field-wide">
             <span>{t.desktop.base.workspace}</span>
             <span className="desktop-path-input">
               <input onChange={(event) => onChange({ workspaceRoot: event.target.value })} value={form.workspaceRoot} />
-              <button onClick={onSelectWorkspace} title={t.desktop.base.selectFolder} type="button"><FolderOpen size={17} /></button>
+              <IconButton variant="secondary" size="lg" icon={FolderOpen} onClick={onSelectWorkspace} label={t.desktop.base.selectFolder} />
             </span>
           </label>
         </div>
@@ -739,7 +706,7 @@ function DesktopSettingsForm({
       <section className="desktop-settings-section">
         <DesktopSectionHeading
           badge={status}
-          badgeClassName={integrationStatusClass(setup.ziniao.managed, setup.ziniao.configured)}
+          badgeTone={integrationStatusTone(setup.ziniao.managed, setup.ziniao.configured)}
           description={t.desktop.ziniao.description}
           headingRef={headingRef}
           title={t.desktop.sectionTitles.ziniao}
@@ -793,9 +760,7 @@ function DesktopSettingsForm({
                   placeholder={platform === "darwin" ? t.desktop.ziniao.appPathPlaceholderMac : t.desktop.ziniao.appPathPlaceholderWindows}
                   value={form.ziniaoAppPath}
                 />
-                <button onClick={onSelectZiniaoApp} title={t.desktop.ziniao.selectApp} type="button">
-                  <FolderOpen size={17} />
-                </button>
+                <IconButton variant="secondary" size="lg" icon={FolderOpen} onClick={onSelectZiniaoApp} label={t.desktop.ziniao.selectApp} />
               </span>
             </label>
             <label className="desktop-field-wide">
@@ -806,16 +771,14 @@ function DesktopSettingsForm({
                   placeholder={t.desktop.ziniao.webdriverPlaceholder}
                   value={form.ziniaoWebDriverPath}
                 />
-                <button onClick={onSelectZiniaoWebDriverDirectory} title={t.desktop.ziniao.selectWebdriver} type="button">
-                  <FolderOpen size={17} />
-                </button>
+                <IconButton variant="secondary" size="lg" icon={FolderOpen} onClick={onSelectZiniaoWebDriverDirectory} label={t.desktop.ziniao.selectWebdriver} />
               </span>
             </label>
           </div>
           {setup.ziniao.managed ? (
-            <button className="desktop-clear-integration" onClick={() => onClearIntegration("ziniao")} type="button">
-              <Trash2 size={14} />{t.desktop.clearIntegration}
-            </button>
+            <Button icon={Trash2} className="desktop-clear-integration" onClick={() => onClearIntegration("ziniao")}>
+              {t.desktop.clearIntegration}
+            </Button>
           ) : null}
         </div>
       </section>
@@ -827,7 +790,7 @@ function DesktopSettingsForm({
     return (
       <section className="desktop-settings-section">
         <DesktopSectionHeading badge={desktopSettingsSectionStatus(t.desktop, "mabangTms", setup)}
-          badgeClassName={integrationStatusClass(setup.mabangTms.managed, setup.mabangTms.configured)}
+          badgeTone={integrationStatusTone(setup.mabangTms.managed, setup.mabangTms.configured)}
           description={labels.description} headingRef={headingRef} title={t.desktop.sectionTitles.mabangTms} />
         <div className="desktop-integration-fields">
           <IntegrationIssues issues={setup.mabangTms.issues} />
@@ -838,7 +801,7 @@ function DesktopSettingsForm({
                 placeholder={setup.mabangTms.password_configured ? t.desktop.storedPlaceholder : ""}
                 onChange={event => onChange({ mabangTmsPassword: event.target.value })} /></label>
           </div>
-          {setup.mabangTms.managed ? <button className="desktop-clear-integration" onClick={() => onClearIntegration("mabangTms")} type="button"><Trash2 size={14} />{t.desktop.clearIntegration}</button> : null}
+          {setup.mabangTms.managed ? <Button icon={Trash2} className="desktop-clear-integration" onClick={() => onClearIntegration("mabangTms")}>{t.desktop.clearIntegration}</Button> : null}
         </div>
       </section>
     );
@@ -849,7 +812,7 @@ function DesktopSettingsForm({
     return (
       <section className="desktop-settings-section">
         <DesktopSectionHeading badge={desktopSettingsSectionStatus(t.desktop, "yacang", setup)}
-          badgeClassName={integrationStatusClass(setup.yacang.managed, setup.yacang.configured)}
+          badgeTone={integrationStatusTone(setup.yacang.managed, setup.yacang.configured)}
           description={labels.description} headingRef={headingRef} title={t.desktop.sectionTitles.yacang} />
         <div className="desktop-integration-fields">
           <IntegrationIssues issues={setup.yacang.issues} />
@@ -860,7 +823,7 @@ function DesktopSettingsForm({
                 placeholder={setup.yacang.password_configured ? t.desktop.storedPlaceholder : ""}
                 onChange={event => onChange({ yacangPassword: event.target.value })} /></label>
           </div>
-          {setup.yacang.managed ? <button className="desktop-clear-integration" onClick={() => onClearIntegration("yacang")} type="button"><Trash2 size={14} />{t.desktop.clearIntegration}</button> : null}
+          {setup.yacang.managed ? <Button icon={Trash2} className="desktop-clear-integration" onClick={() => onClearIntegration("yacang")}>{t.desktop.clearIntegration}</Button> : null}
         </div>
       </section>
     );
@@ -871,7 +834,7 @@ function DesktopSettingsForm({
     return (
       <section className="desktop-settings-section">
         <DesktopSectionHeading badge={desktopSettingsSectionStatus(t.desktop, "shangman", setup)}
-          badgeClassName={integrationStatusClass(setup.shangman.managed, setup.shangman.configured)}
+          badgeTone={integrationStatusTone(setup.shangman.managed, setup.shangman.configured)}
           description={labels.description} headingRef={headingRef} title={t.desktop.sectionTitles.shangman} />
         <div className="desktop-integration-fields">
           <IntegrationIssues issues={setup.shangman.issues} />
@@ -883,7 +846,7 @@ function DesktopSettingsForm({
                 placeholder={setup.shangman.password_configured ? t.desktop.storedPlaceholder : ""}
                 onChange={event => onChange({ shangmanPassword: event.target.value })} /></label>
           </div>
-          {setup.shangman.managed ? <button className="desktop-clear-integration" onClick={() => onClearIntegration("shangman")} type="button"><Trash2 size={14} />{t.desktop.clearIntegration}</button> : null}
+          {setup.shangman.managed ? <Button icon={Trash2} className="desktop-clear-integration" onClick={() => onClearIntegration("shangman")}>{t.desktop.clearIntegration}</Button> : null}
         </div>
       </section>
     );
@@ -895,7 +858,7 @@ function DesktopSettingsForm({
       <section className="desktop-settings-section">
         <DesktopSectionHeading
           badge={status}
-          badgeClassName={integrationStatusClass(setup.mabang.managed, setup.mabang.configured)}
+          badgeTone={integrationStatusTone(setup.mabang.managed, setup.mabang.configured)}
           description={t.desktop.mabang.description}
           headingRef={headingRef}
           title={t.desktop.sectionTitles.mabang}
@@ -923,9 +886,9 @@ function DesktopSettingsForm({
             </label>
           </div>
           {setup.mabang.managed ? (
-            <button className="desktop-clear-integration" onClick={() => onClearIntegration("mabang")} type="button">
-              <Trash2 size={14} />{t.desktop.clearIntegration}
-            </button>
+            <Button icon={Trash2} className="desktop-clear-integration" onClick={() => onClearIntegration("mabang")}>
+              {t.desktop.clearIntegration}
+            </Button>
           ) : null}
         </div>
       </section>
@@ -938,7 +901,7 @@ function DesktopSettingsForm({
       <section className="desktop-settings-section">
         <DesktopSectionHeading
           badge={status}
-          badgeClassName={integrationStatusClass(setup.feishu.managed, setup.feishu.configured)}
+          badgeTone={integrationStatusTone(setup.feishu.managed, setup.feishu.configured)}
           description={t.desktop.feishu.description}
           headingRef={headingRef}
           title={t.desktop.sectionTitles.feishu}
@@ -966,9 +929,9 @@ function DesktopSettingsForm({
             </label>
           </div>
           {setup.feishu.managed ? (
-            <button className="desktop-clear-integration" onClick={() => onClearIntegration("feishu")} type="button">
-              <Trash2 size={14} />{t.desktop.clearIntegration}
-            </button>
+            <Button icon={Trash2} className="desktop-clear-integration" onClick={() => onClearIntegration("feishu")}>
+              {t.desktop.clearIntegration}
+            </Button>
           ) : null}
         </div>
       </section>
@@ -1003,10 +966,7 @@ function DesktopSettingsForm({
         </label>
       </div>
       {form.logProfile === "diagnostic" ? (
-        <div className="desktop-diagnostic-warning">
-          <AlertTriangle size={16} />
-          <span>{t.desktop.logging.diagnosticWarning}</span>
-        </div>
+        <Notice tone="warning">{t.desktop.logging.diagnosticWarning}</Notice>
       ) : null}
       <div className="desktop-logging-sinks">
         <LoggingSinkCard label="Desktop / Gateway" status={health.logging.desktop} />
@@ -1014,7 +974,7 @@ function DesktopSettingsForm({
       </div>
       <div className="desktop-log-directory">
         <div><span>{t.desktop.logging.directory}</span><code>{setup.logging.directory}</code></div>
-        <button onClick={onOpenLogsDirectory} type="button"><ExternalLink size={14} />{t.desktop.logging.openDirectory}</button>
+        <Button icon={ExternalLink} onClick={onOpenLogsDirectory}>{t.desktop.logging.openDirectory}</Button>
       </div>
     </section>
   );
@@ -1044,84 +1004,54 @@ function CloudBindingDialog({
   onSelect: () => void;
 }) {
   const t = useUiText();
-  const closeDialog = () => {
-    if (!activating) onCancel();
-  };
-  const dialogRef = useDialogFocus<HTMLElement>(true, closeDialog);
   const currentDevice = [cloud.device_name.trim(), cloud.vpn_ip.trim()].filter(Boolean).join(" · ");
-  return (
-    <div className={`modal-backdrop desktop-cloud-binding-backdrop${settingsTheme ? " desktop-settings-theme" : ""}`} onMouseDown={(event) => {
-      if (event.target === event.currentTarget) closeDialog();
-    }}>
-      <section
-        aria-labelledby="desktop-cloud-binding-title"
-        aria-modal="true"
-        className="desktop-cloud-binding-dialog"
-        ref={dialogRef}
-        role="dialog"
-        tabIndex={-1}
+  return <Dialog size="md" className={`desktop-cloud-binding-dialog${settingsTheme ? " desktop-settings-theme" : ""}`}
+    title={t.desktop.cloud.bindingDialog.title} eyebrow={t.desktop.cloud.bindingDialog.eyebrow}
+    description={t.desktop.cloud.bindingDialog.description} closeLabel={t.desktop.cloud.bindingDialog.cancelAria}
+    busy={activating} onClose={onCancel} footer={<>
+      <Button size="lg" disabled={activating} onClick={onCancel}>{t.desktop.cancel}</Button>
+      <Button
+        variant="primary" size="lg" icon={Cloud}
+        className="desktop-primary-button"
+        disabled={activating || !enrollment || password.trim().length < 12}
+        onClick={onActivate}
       >
-        <header>
-          <div>
-            <p className="desktop-eyebrow">{t.desktop.cloud.bindingDialog.eyebrow}</p>
-            <h2 id="desktop-cloud-binding-title">{t.desktop.cloud.bindingDialog.title}</h2>
-            <p>{t.desktop.cloud.bindingDialog.description}</p>
-          </div>
-          <button
-            aria-label={t.desktop.cloud.bindingDialog.cancelAria}
+        {activating
+          ? t.desktop.cloud.bindingDialog.switching
+          : window.lxe?.desktop.platform === "darwin"
+            ? t.desktop.cloud.bindingDialog.confirmMac
+            : t.desktop.cloud.bindingDialog.confirm}
+      </Button>
+    </>}>
+    <div className="desktop-cloud-binding-fields">
+      <div className="desktop-cloud-binding-current">
+        <span>{t.desktop.cloud.bindingDialog.currentDevice}</span>
+        <strong>{currentDevice || cloud.device_id}</strong>
+      </div>
+      <Notice tone="warning">
+        {window.lxe?.desktop.platform === "darwin"
+          ? t.desktop.cloud.bindingDialog.warningMac
+          : t.desktop.cloud.bindingDialog.warning}
+      </Notice>
+      <div className="desktop-cloud-activation">
+        <Button size="lg" icon={FileKey2} className="desktop-path-button" disabled={activating} onClick={onSelect}>
+          <span>{enrollment?.file_name || t.desktop.cloud.selectEnrollment}</span>
+        </Button>
+        <label>
+          <span>{t.desktop.cloud.oneTimePassword}</span>
+          <input
+            autoComplete="off"
             disabled={activating}
-            onClick={onCancel}
-            type="button"
-          >
-            <X size={18} />
-          </button>
-        </header>
-        <div className="desktop-cloud-binding-current">
-          <span>{t.desktop.cloud.bindingDialog.currentDevice}</span>
-          <strong>{currentDevice || cloud.device_id}</strong>
-        </div>
-        <p className="desktop-cloud-binding-warning">
-          {window.lxe?.desktop.platform === "darwin"
-            ? t.desktop.cloud.bindingDialog.warningMac
-            : t.desktop.cloud.bindingDialog.warning}
-        </p>
-        <div className="desktop-cloud-activation">
-          <button className="desktop-path-button" disabled={activating} onClick={onSelect} type="button">
-            <FileKey2 size={17} />
-            {enrollment?.file_name || t.desktop.cloud.selectEnrollment}
-          </button>
-          <label>
-            <span>{t.desktop.cloud.oneTimePassword}</span>
-            <input
-              autoComplete="off"
-              disabled={activating}
-              onChange={(event) => onPasswordChange(event.target.value)}
-              placeholder={t.desktop.cloud.passwordPlaceholder}
-              type="password"
-              value={password}
-            />
-          </label>
-        </div>
-        {error ? <p className="desktop-form-error" role="alert">{error}</p> : null}
-        <footer>
-          <button disabled={activating} onClick={onCancel} type="button">{t.desktop.cancel}</button>
-          <button
-            className="desktop-primary-button"
-            disabled={activating || !enrollment || password.trim().length < 12}
-            onClick={onActivate}
-            type="button"
-          >
-            <Cloud size={16} />
-            {activating
-              ? t.desktop.cloud.bindingDialog.switching
-              : window.lxe?.desktop.platform === "darwin"
-                ? t.desktop.cloud.bindingDialog.confirmMac
-                : t.desktop.cloud.bindingDialog.confirm}
-          </button>
-        </footer>
-      </section>
+            onChange={(event) => onPasswordChange(event.target.value)}
+            placeholder={t.desktop.cloud.passwordPlaceholder}
+            type="password"
+            value={password}
+          />
+        </label>
+      </div>
+      {error ? <Notice tone="danger">{error}</Notice> : null}
     </div>
-  );
+  </Dialog>;
 }
 
 function DesktopConfirmationDialog({
@@ -1136,7 +1066,6 @@ function DesktopConfirmationDialog({
   onConfirm: () => void;
 }) {
   const t = useUiText();
-  const dialogRef = useDialogFocus<HTMLElement>(true, onCancel);
   const diagnostic = confirmation.kind === "diagnostic";
   const deletingKey = confirmation.kind === "delete-local-model";
   const title = diagnostic
@@ -1149,42 +1078,10 @@ function DesktopConfirmationDialog({
     : deletingKey
       ? t.desktop.confirm.deleteKeyDescription
       : t.desktop.confirm.clearDescription(confirmation.label);
-  return (
-    <div className={`modal-backdrop desktop-confirm-backdrop${settingsTheme ? " desktop-settings-theme" : ""}`} onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onCancel();
-    }}>
-      <section
-        aria-labelledby="desktop-confirm-title"
-        aria-modal="true"
-        className="desktop-confirm-dialog"
-        ref={dialogRef}
-        role="dialog"
-        tabIndex={-1}
-      >
-        <div className={diagnostic ? "desktop-confirm-icon warning" : "desktop-confirm-icon danger"}>
-          <AlertTriangle aria-hidden="true" size={18} />
-        </div>
-        <div>
-          <h2 id="desktop-confirm-title">{title}</h2>
-          <p>{description}</p>
-        </div>
-        <footer>
-          <button onClick={onCancel} type="button">{t.desktop.cancel}</button>
-          <button
-            className={diagnostic ? "desktop-primary-button" : "desktop-primary-button desktop-danger-button"}
-            onClick={onConfirm}
-            type="button"
-          >
-            {diagnostic
-              ? t.desktop.confirm.diagnosticConfirm
-              : deletingKey
-                ? t.desktop.confirm.deleteKeyConfirm
-                : t.desktop.confirm.clearConfirm}
-          </button>
-        </footer>
-      </section>
-    </div>
-  );
+  return <ConfirmDialog className={`desktop-confirm-dialog${settingsTheme ? " desktop-settings-theme" : ""}`}
+    title={title} description={description} tone={diagnostic ? "primary" : "danger"}
+    confirmLabel={diagnostic ? t.desktop.confirm.diagnosticConfirm : deletingKey ? t.desktop.confirm.deleteKeyConfirm : t.desktop.confirm.clearConfirm}
+    cancelLabel={t.desktop.cancel} onCancel={onCancel} onConfirm={onConfirm} />;
 }
 
 export function DesktopShell({
@@ -1251,7 +1148,6 @@ export function DesktopShell({
     setSettingsOpen(false);
     setUpdateCheckRequest(0);
   };
-  const settingsDialogRef = useDialogFocus<HTMLFormElement>(settingsOpen, closeSettings);
 
   useEffect(() => {
     if (!desktop) return;
@@ -1743,13 +1639,11 @@ export function DesktopShell({
             <div className="desktop-settings-content">
               {settingsBody}
               {notice ? (
-                <DesktopNoticeMessage
-                  className="desktop-form-notice"
-                  notice={notice}
-                  onDismiss={() => setNotice(null)}
-                />
+                <Notice tone="success" className="desktop-settings-feedback" onDismiss={notice.dismissible ? () => setNotice(null) : undefined}>
+                  {notice.message}
+                </Notice>
               ) : null}
-              {error ? <p className="desktop-form-error" role="alert">{error}</p> : null}
+              {error ? <Notice tone="danger" className="desktop-settings-feedback">{error}</Notice> : null}
             </div>
           </div>
           <footer className="desktop-onboarding-footer">
@@ -1758,21 +1652,21 @@ export function DesktopShell({
               : activeSettingsSection === "cloud"
                 ? t.desktop.onboarding.footerCloud
                 : t.desktop.onboarding.footerBase}</span>
-            <button
+            <Button
+              size="lg"
               className="desktop-onboarding-skip"
               disabled={saving || credentialBusy}
               onClick={() => {
                 storeOnboardingDismissed();
                 setOnboardingDismissed(true);
               }}
-              type="button"
             >
               {t.desktop.onboarding.defer}
-            </button>
+            </Button>
             {activeSettingsSection !== "appearance" && activeSettingsSection !== "cloud" && activeSettingsSection !== "usage" ? (
-              <button className="desktop-primary-button" disabled={saving || credentialBusy} type="submit">
+              <Button variant="primary" size="lg" className="desktop-primary-button" disabled={saving || credentialBusy} type="submit">
                 {saving ? t.desktop.onboarding.starting : t.desktop.onboarding.submit}
-              </button>
+              </Button>
             ) : null}
           </footer>
         </form>
@@ -1806,57 +1700,42 @@ export function DesktopShell({
         />
       ) : null}
       {settingsOpen ? (
-        <div className="modal-backdrop desktop-settings-backdrop desktop-settings-theme" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) closeSettings();
-        }}>
-          <form
-            aria-labelledby="desktop-settings-title"
-            aria-modal="true"
-            className="desktop-settings-modal"
-            onSubmit={save}
-            ref={settingsDialogRef}
-            role="dialog"
-            tabIndex={-1}
-          >
-            <button aria-label={t.desktop.closeSettings} className="desktop-close-button desktop-settings-dismiss" onClick={closeSettings} type="button">
-              <X aria-hidden size={20} />
-            </button>
-            <div className="desktop-settings-workspace">
-              {settingsNavigation(true)}
-              <div className="desktop-settings-content">
-                {activeSettingsSection === "status" ? (
-                  <DesktopStatusPanel
-                    headingRef={sectionHeadingRef}
-                    health={health}
-                    onRestart={() => { void restart().catch(cause => setError(cause instanceof Error ? cause.message : String(cause))); }}
-                    restarting={restarting}
-                  />
-                ) : settingsBody}
-                {notice ? (
-                  <DesktopNoticeMessage
-                    className="desktop-form-notice"
-                    notice={notice}
-                    onDismiss={() => setNotice(null)}
-                  />
-                ) : null}
-                {error ? <p className="desktop-form-error" role="alert">{error}</p> : null}
-              </div>
-            </div>
-            <footer>
-              <div className="desktop-version-updates">
-                <span className="desktop-version">{health?.version ? `v${health.version}` : "—"}</span>
-                <UpdateControl manual checkRequest={updateCheckRequest} />
-              </div>
-              {activeSettingsSection !== "status"
-                && activeSettingsSection !== "appearance"
-                && activeSettingsSection !== "cloud" && activeSettingsSection !== "usage" ? (
-                <button className="desktop-primary-button" disabled={saving || credentialBusy} type="submit">
-                  {saving ? t.desktop.settings.saving : t.desktop.settings.submit}
-                </button>
+        <Dialog bare className="desktop-settings-modal desktop-settings-theme" aria-label={t.desktop.settingsTitle}
+          onClose={closeSettings} form={{ onSubmit: save }}>
+          <IconButton icon={X} label={t.desktop.closeSettings} className="desktop-close-button desktop-settings-dismiss" onClick={closeSettings} />
+          <div className="desktop-settings-workspace">
+            {settingsNavigation(true)}
+            <div className="desktop-settings-content">
+              {activeSettingsSection === "status" ? (
+                <DesktopStatusPanel
+                  headingRef={sectionHeadingRef}
+                  health={health}
+                  onRestart={() => { void restart().catch(cause => setError(cause instanceof Error ? cause.message : String(cause))); }}
+                  restarting={restarting}
+                />
+              ) : settingsBody}
+              {notice ? (
+                <Notice tone="success" className="desktop-settings-feedback" onDismiss={notice.dismissible ? () => setNotice(null) : undefined}>
+                  {notice.message}
+                </Notice>
               ) : null}
-            </footer>
-          </form>
-        </div>
+              {error ? <Notice tone="danger" className="desktop-settings-feedback">{error}</Notice> : null}
+            </div>
+          </div>
+          <footer>
+            <div className="desktop-version-updates">
+              <span className="desktop-version">{health?.version ? `v${health.version}` : "—"}</span>
+              <UpdateControl manual checkRequest={updateCheckRequest} />
+            </div>
+            {activeSettingsSection !== "status"
+              && activeSettingsSection !== "appearance"
+              && activeSettingsSection !== "cloud" && activeSettingsSection !== "usage" ? (
+              <Button variant="primary" size="lg" className="desktop-primary-button" disabled={saving || credentialBusy} type="submit">
+                {saving ? t.desktop.settings.saving : t.desktop.settings.submit}
+              </Button>
+            ) : null}
+          </footer>
+        </Dialog>
       ) : null}
       {confirmationDialog}
       {cloudBindingDialog}

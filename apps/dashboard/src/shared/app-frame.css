@@ -1,7 +1,7 @@
 /* Geometry belongs to the shell, not to individual pages. Only the rail and
    caption are outside this continuous four-corner canvas. */
 .app-shell {
-  --app-frame-inset: 4px;
+  --app-frame-inset: var(--space-4);
   --app-frame-caption-height: var(--app-titlebar-height);
   --app-sidebar-track: var(--app-sidebar-width);
   grid-template-columns: var(--app-navigation-width) minmax(0, 1fr);
@@ -22,8 +22,8 @@
   overflow: hidden;
   border: 1px solid transparent;
   border-radius: var(--app-panel-radius);
-  background: var(--cds-surface-panel) padding-box;
-  transition: grid-template-columns 180ms cubic-bezier(0.2, 0.75, 0.25, 1);
+  background: var(--surface) padding-box;
+  transition: grid-template-columns var(--duration-base) var(--ease-out);
 }
 /* Cast onto the surrounding chrome without tinting the clipped page. */
 .app-shell::after {
@@ -31,9 +31,9 @@
   position: absolute;
   grid-area: 2 / 2 / 3 / 3;
   inset: 1px;
-  z-index: 27;
+  z-index: calc(var(--layer-frame) + 8);
   border-radius: calc(var(--app-panel-radius) - 1px);
-  box-shadow: 0 0 4px var(--shadow-medium), 0 2px 6px var(--shadow-soft);
+  box-shadow: 0 0 4px var(--shadow-medium), var(--shadow-sm);
   pointer-events: none;
 }
 .app-shell[data-sidebar-resizing] .app-content-frame { transition: none; }
@@ -70,8 +70,8 @@
   margin-left: var(--app-sidebar-track);
   padding-inline: 1px;
   position: relative;
-  z-index: 21;
-  transition: margin-left 180ms cubic-bezier(0.2, 0.75, 0.25, 1);
+  z-index: calc(var(--layer-frame) + 2);
+  transition: margin-left var(--duration-base) var(--ease-out);
 }
 .app-shell[data-sidebar-resizing] .app-caption { transition: none; }
 .app-caption-title { flex: 1; min-width: 0; }

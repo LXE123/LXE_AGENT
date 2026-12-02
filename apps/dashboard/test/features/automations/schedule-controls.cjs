@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 
 module.exports = async ({ select, chooseWorkspace, theme, resize, js, load, wait, click, hover, key, tabTo, type, measure, noOverflow, passed }) => {
-  const save = "button[type=submit]", preview = 'dialog footer > button';
+  const save = "button[type=submit]", preview = 'dialog:modal .ui-dialog-footer-start button';
   const latest = operation => js(`window.automationFixtureCalls.filter(c=>c.operation===${JSON.stringify(operation)}).at(-1)?.input.definition`);
   const noRawRule = async () => {
     assert.doesNotMatch(await js("document.querySelector('.automations-page').innerText"), /RRULE|FREQ=|BYDAY=|BYHOUR=/);
