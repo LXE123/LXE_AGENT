@@ -33,7 +33,35 @@ test("identity changes render explicit confirmation and clear old grants", () =>
   expect(html).toContain("待查询");
 });
 
-const render = (patch: Partial<DesktopCloudState> = {}) => renderToStaticMarkup(<DeviceContextPanel cloud={{ ...state, ...patch }} busy={false} onRefresh={() => {}} onConfirm={() => {}} />);
+const render = (patch: Partial<DesktopCloudState> = {}, language: "zh" | "en" = "zh") => renderToStaticMarkup(
+  <I18nContext.Provider value={UI_TEXT[language]}>
+    <DeviceContextPanel cloud={{ ...state, ...patch }} busy={false} onRefresh={() => {}} onConfirm={() => {}} />
+  </I18nContext.Provider>);
+
+test.each(["zh", "en"] as const)("shows direct authorization and visible categories in %s", language => {
+  const t = UI_TEXT[language].desktop.cloud.permission;
+  const context = { ...state.device_context!, skill_types: ["default", "temu_operations", "constructor"], erp_actions: ["purchase_import"] };
+  for (const profile of ["direct", null]) {
+    const html = render({ permission_profile: profile, profile_labels: {}, device_context: context }, language);
+    for (const value of [t.directGrants, t.skills, t.labels.skills.default, "temu_operations", "constructor",
+      t.labels.features.erp_dashboard, t.labels.services.mabang_read, t.labels.actions.purchase_import, t.assignmentVersion]) {
+      expect(html).toContain(value);
+    }
+    expect(html).not.toContain(t.profileRevision);
+    expect(html).not.toContain(">direct<");
+  }
+  const empty = { ...context, skill_types: [], server_capabilities: [], erp_actions: [] };
+  const cached = { permission_profile: null, profile_labels: {}, permission_status: "cached" as const, desktop_features: [], device_context: empty };
+  expect(render(cached, language)).toContain(t.unassigned);
+  expect(render({ ...cached, device_context: { ...empty, erp_actions: ["purchase_import"] } }, language)).toContain(t.directGrants);
+});
+
+test("first-sync fallback shows General Office while cloud authorization is pending", () => {
+  const html = render({ permission_profile: null, permission_status: "pending_verification", permission_verified_at: 0,
+    desktop_features: [], device_context: { ...state.device_context!, skill_types: ["default"], server_capabilities: null, erp_actions: null } });
+  expect(html).toContain(UI_TEXT.zh.desktop.cloud.permission.labels.skills.default);
+  expect(html).not.toContain(UI_TEXT.zh.desktop.cloud.permission.directGrants);
+});
 
 test("summary omits the server address and keeps details closed without mutating permissions", () => {
   const before = JSON.stringify(state);

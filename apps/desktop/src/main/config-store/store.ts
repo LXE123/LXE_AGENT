@@ -150,6 +150,8 @@ export class DesktopConfigStore {
 
   cloudObservedDevice() { return this.cloud.observedDevice(); }
 
+  cloudPermissionChecked(): boolean { return this.cloud.permissionChecked(); }
+
   cloudPermissionSnapshot(): DesktopCloudPermissionSnapshot | null {
     return this.cloud.permissionSnapshot();
   }

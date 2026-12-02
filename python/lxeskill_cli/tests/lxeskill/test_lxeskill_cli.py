@@ -162,12 +162,11 @@ def test_doctor_failure_is_an_environment_error_with_one_terminal(monkeypatch, c
         business_commands=1,
         skill_files=1,
         owner_skills=1,
-        command_declarations=0,
         violations=(
             lxeskill_contract.SkillContractViolation(
-                "skill_command_missing",
+                "catalog_owner_skill_missing",
                 "skills/demo/SKILL.md",
-                "Canonical owner does not declare catalog command: lxeskill demo run",
+                "Catalog owner Skill does not exist: demo",
             ),
         ),
     )
@@ -183,9 +182,9 @@ def test_doctor_failure_is_an_environment_error_with_one_terminal(monkeypatch, c
     }
     assert records[0]["data"]["violations"] == [
         {
-            "code": "skill_command_missing",
+            "code": "catalog_owner_skill_missing",
             "path": "skills/demo/SKILL.md",
-            "message": "Canonical owner does not declare catalog command: lxeskill demo run",
+            "message": "Catalog owner Skill does not exist: demo",
         }
     ]
 
@@ -696,7 +695,7 @@ def test_export_catalog_exposes_warehouse_scope_and_erp_ownership(monkeypatch, c
     (tms,) = [entry for entry in commands if entry["name"].startswith("mabang_tms_")]
     assert tms["command"] == "mabang-tms products export"
     assert tms["owner_skills"] == ["mabang-tms-products-export"]
-    assert tms["attribution_skill"] == "mabang-tms-products-export"
+    assert "attribution_skill" not in tms
     assert tms["artifact_paths"] == [{"field": "artifacts[].path", "role": "deliverable"}]
     warehouse = tms["input_schema"]["properties"]["warehouse"]
     assert warehouse["type"] == "string"
@@ -705,7 +704,7 @@ def test_export_catalog_exposes_warehouse_scope_and_erp_ownership(monkeypatch, c
     assert "required" not in tms["input_schema"]
     yacang = next(entry for entry in commands if entry["command"] == "yacang reports export")
     assert yacang["owner_skills"] == ["yacang-reports-export"]
-    assert yacang["attribution_skill"] == "yacang-reports-export"
+    assert "attribution_skill" not in yacang
 
 
 def test_vietnam_has_one_ordinary_command_and_no_managed_contract() -> None:

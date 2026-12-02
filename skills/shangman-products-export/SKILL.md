@@ -1,9 +1,8 @@
 ---
 name: shangman-products-export
 description: 导出上马 ERP 中涉及 Shopee（虾皮）和 TikTok Shop（TK）业务的海外仓商品、库存及销量 XLSX，按 ERP status=2 启用商品范围筛选并保留官方原始业务字段及数值。用于上马数据导出和备货数据准备。
-type: replenishment
-commands:
-  - lxeskill shangman products export
+metadata:
+  type: replenishment
 ---
 
 需要查询 lxeskill 产物目录时，运行 `lxeskill datasets list`；返回的 `dir` 相对于当前环境的 `artifact_root`。

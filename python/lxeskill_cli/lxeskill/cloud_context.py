@@ -46,9 +46,7 @@ def validate_device_context(value):
         require(len(names) == len(set(names)) and ("*" not in names or len(names) == 1), f"Invalid grant list {key}")
     require("profile" in permission, "Missing permission profile")
     profile = permission["profile"]
-    if profile is None:
-        require(not any(grants[k] for k in ("skill_types", "desktop_features", "server_capabilities", "erp_actions")), "Unassigned device has grants")
-    else:
+    if profile is not None:
         require(isinstance(profile, dict) and isinstance(profile.get("id"), str) and PROFILE.fullmatch(profile["id"]), "Invalid profile id")
         require(integer(permission["assignment_version"], 1) and integer(profile.get("revision"), 1), "Invalid profile version")
         labels = profile.get("labels")

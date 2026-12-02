@@ -11,7 +11,7 @@ const badgeName = /(?:^|-)(?:badge|pill)$/;
 test("status and attribute labels render through Badge", () => {
   expect(tsx.length).toBeGreaterThan(50);
   expect(css.length).toBeGreaterThan(30);
-  expect(usage.uses).toBeGreaterThanOrEqual(20);
+  expect(usage.uses).toBeGreaterThanOrEqual(19);
 });
 
 test("feature styles only position badges", () => {

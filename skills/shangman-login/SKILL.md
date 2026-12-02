@@ -1,13 +1,8 @@
 ---
 name: shangman-login
 description: 使用图片验证码登录上马 ERP 或雅仓 ERP，保存供后续命令复用的登录态；也可查询或清除本地登录态。用于独立登录或已授权数据采集的认证前置步骤。
-type: replenishment
-commands:
-  - lxeskill shangman login prepare
-  - lxeskill shangman login submit
-  - lxeskill shangman login status
-  - lxeskill shangman login clear
-  - lxeskill yacang login
+metadata:
+  type: replenishment
 ---
 
 # 图片验证码登录：上马与雅仓

@@ -45,9 +45,9 @@ test("broken and duplicate external entries remain manageable without poisoning 
   write(user, "valid");
   const invalid = write(user, "broken"); writeFileSync(invalid, "---\nname: [\n---\n");
   write(user, "copy-a", "duplicate"); write(user, "copy-b", "duplicate");
-  write(shared, "collision", "collision", "commands: [lxeskill owned]\n");
+  write(shared, "shared-workflow", "shared-workflow", "commands: [lxeskill owned]\n");
   catalog.forceRefresh();
-  expect(catalog.list().map(item => item.name)).toEqual(["official", "valid"]);
+  expect(catalog.list().map(item => item.name)).toEqual(["official", "shared-workflow", "valid"]);
   expect(files.list()).toHaveLength(4);
   const broken = files.list().find(item => item.name === "broken")!;
   expect(files.content(broken.id).content).toContain("name: [");
@@ -56,7 +56,6 @@ test("broken and duplicate external entries remain manageable without poisoning 
   write(user, "broken");
   catalog.forceRefresh();
   expect(catalog.get("broken")).toBeDefined();
-  expect(catalog.get("collision")).toBeUndefined();
 });
 
 test("state survives restart and editing, stale versions cannot toggle or delete, deletion is recoverable", () => {

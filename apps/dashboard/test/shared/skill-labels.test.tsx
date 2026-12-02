@@ -9,7 +9,7 @@ import type { SkillPayload } from "../../src/api/payloads";
 
 const skill: SkillPayload = {
   name: "fba-shipment-create", type: "amazon_fba", description: "Shipment workflow",
-  commands: [], references: [], location: "/skills/fba-shipment-create/SKILL.md",
+  references: [], location: "/skills/fba-shipment-create/SKILL.md",
 };
 
 describe("official skill labels", () => {

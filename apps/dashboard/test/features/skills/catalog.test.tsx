@@ -7,7 +7,7 @@ import { groupSkillsByType } from "../../../src/shared/format";
 import { I18nContext, UI_TEXT } from "../../../src/shared/i18n";
 
 const official: SkillPayload = { name: "duplicate", description: "Official", type: "default", source: "repository",
-  location: "/official/duplicate/SKILL.md", commands: [], references: [] };
+  location: "/official/duplicate/SKILL.md", references: [] };
 const user: UserSkillPayload = { ...official, source: "user", type: "amazon_fba", id: "managed-id", version: "v1",
   location: "/user/duplicate/SKILL.md", enabled: true, available: false, unavailable_reason: "shadowed", diagnostics: [] };
 

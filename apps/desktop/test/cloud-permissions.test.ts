@@ -4,6 +4,7 @@ import {
   parseServerDevicePermissionV2,
   parseStoredDevicePermission,
   permissionSnapshotsEqual,
+  validatePermissionUpdate,
 } from "../src/main/cloud/rules/cloud-permissions";
 
 const v2Permission = (patch: Record<string, unknown> = {}) => ({
@@ -68,6 +69,29 @@ describe("device permission snapshots", () => {
     });
   });
 
+  test.each([
+    { version: 0, profile: null },
+    { version: 5, profile: null },
+    { version: 5, profile: { id: "direct", revision: 1, labels: { "zh-CN": "直接授权", "en-US": "Direct grants" } } },
+  ])("preserves direct grants in responses, contexts and stored snapshots (%o)", ({ version, profile }) => {
+    const grants = { skill_types: ["default", "temu_operations", "amazon_replenish"], desktop_features: ["erp_dashboard"],
+      server_capabilities: ["mabang_read"], erp_actions: ["purchase_import"] };
+    const permission = v2Permission({ profile, assignment_version: version, grants });
+    const snapshot = parseServerDevicePermissionV2(permission, "device-1", 123);
+    expect(snapshot).toMatchObject({
+      permission_profile: profile?.id ?? null, permission_version: version,
+      profile_revision: profile?.revision ?? 0, profile_labels: profile?.labels ?? {},
+      allowed_skill_types: grants.skill_types, desktop_features: grants.desktop_features,
+      server_capabilities: grants.server_capabilities, erp_actions: grants.erp_actions,
+    });
+    expect(parseStoredDevicePermission(snapshot)).toEqual(snapshot);
+    const device = { id: "device-1", kind: "managed_device", display_name: "Device", wireguard_ip: "10.88.0.8" };
+    const context = parseDeviceContext({ response_schema: "lxe.device-context.v1", device, permission }, device.id, device.wireguard_ip, 123);
+    expect(context).toEqual({ ...snapshot, observed_device: { ...device, server_url: "" } });
+    context.observed_device!.server_url = "http://10.88.0.1:8000";
+    expect(parseStoredDevicePermission(context)).toEqual(context);
+  });
+
   test("rejects malformed v2 grants, mixed wildcards, and unknown schemas", () => {
     const cases = [
       v2Permission({ response_schema: "lxe.device-permission.v3" }),
@@ -76,7 +100,10 @@ describe("device permission snapshots", () => {
       v2Permission({ grants: { skill_types: ["*", "default"], desktop_features: [] } }),
       v2Permission({ grants: { skill_types: [], desktop_features: ["*", "erp_dashboard"] } }),
       v2Permission({ assignment_version: 0 }),
-      v2Permission({ profile: null }),
+      v2Permission({ profile: null, assignment_version: -1 }),
+      v2Permission({ profile: undefined }),
+      v2Permission({ profile: null, grants: { ...v2Permission().grants, server_capabilities: ["bad-name!"] } }),
+      v2Permission({ profile: null, grants: { ...v2Permission().grants, erp_actions: ["*", "purchase_import"] } }),
     ];
     for (const value of cases) {
       expect(() => parseServerDevicePermissionV2(value, "device-1", 123)).toThrow();
@@ -98,6 +125,24 @@ describe("device permission snapshots", () => {
     expect(parseStoredDevicePermission({ ...snapshot, allowed_skill_types: ["bad-type!"] }))
       .toBeNull();
     expect(permissionSnapshotsEqual(snapshot, { ...snapshot, verified_at: 999 })).toBe(true);
+    expect(permissionSnapshotsEqual(snapshot, { ...snapshot, server_capabilities: ["mabang_read"] })).toBe(false);
+    expect(permissionSnapshotsEqual(snapshot, { ...snapshot, erp_actions: ["purchase_import"] })).toBe(false);
+  });
+
+  test("can retire the direct compatibility profile without bumping the assignment version", () => {
+    const direct = parseServerDevicePermissionV2(v2Permission({
+      profile: { id: "direct", revision: 1, labels: { "zh-CN": "直接授权", "en-US": "Direct grants" } },
+    }), "device-1", 123);
+    const profileless = parseServerDevicePermissionV2(v2Permission({ profile: null }), "device-1", 124);
+    expect(validatePermissionUpdate(direct, profileless)).toBe(true);
+    expect(validatePermissionUpdate(profileless, { ...profileless, verified_at: 125 })).toBe(false);
+  });
+
+  test("fills previously unknown business grants when refreshing an early v2 template snapshot", () => {
+    const old = parseStoredDevicePermission(parseServerDevicePermissionV2(v2Permission(), "device-1", 123))!;
+    const next = { ...old, server_capabilities: ["mabang_read"], erp_actions: [], verified_at: 124 };
+    expect(validatePermissionUpdate(old, next)).toBe(true);
+    expect(() => validatePermissionUpdate(next, { ...next, server_capabilities: [] })).toThrow("profile revision");
   });
 });
 
