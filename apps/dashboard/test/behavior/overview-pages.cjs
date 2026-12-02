@@ -31,15 +31,15 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await key("Home");
     assert.equal(await js("document.activeElement===document.querySelector('.usage-chart-day')"), true);
     await key("Escape"); assert.equal(await js("Boolean(document.querySelector('[role=tooltip]'))"), false);
-    await click('.usage-chart-side .usage-range-button:last-child');
+    await click('.usage-chart-side input[value=line]');
     assert.equal(await js("document.querySelectorAll('.usage-chart-lines polyline').length"), 1);
-    for (const [index, days] of [[0, 7], [2, 90], [1, 30]]) {
-      await click(`.usage-page > .usage-range .usage-range-button:nth-child(${index + 1})`);
+    for (const days of [7, 90, 30]) {
+      await click(`.usage-page > .usage-range input[value="${days}"]`);
       await waitFor(`document.querySelectorAll('.usage-chart-day').length===${days} && !document.querySelector('.dashboard-refresh-indicator')`, "range ready");
       for (const operation of ["stats.overview", "stats.skills.list", "stats.tools.list"]) {
         assert.ok((await state()).calls.some(c => c.operation === operation && c.input.days === days));
       }
-      assert.equal(await js("document.querySelectorAll('.usage-page > .usage-range [aria-pressed=true]').length"), 1);
+      assert.equal(await js("document.querySelectorAll('.usage-page > .usage-range input:checked').length"), 1);
     }
     for (let i = 1; i <= 2; i++) {
       await click(`.usage-breakdown:nth-child(${i}) > summary`);
@@ -60,14 +60,14 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
         assert.notEqual(colors[0], await js("getComputedStyle(document.querySelector('.tone-danger .usage-summary-value')).color"));
         await screenshot("activity-" + theme);
       }
-      await click(".usage-chart-side .usage-range-button:last-child");
+      await click(".usage-chart-side input[value=line]");
       await screenshot("activity-line-dark");
       await focus('.usage-chart-day[tabindex="0"]'); await key("Left");
       await screenshot("activity-keyboard-dark");
       await win.setContentSize(480, 900);
       await open("activity", "en");
       await waitFor("document.querySelectorAll('.usage-chart-day').length===30", "narrow chart");
-      await click(".usage-page > .usage-range .usage-range-button:last-child");
+      await click(".usage-page > .usage-range input[value='90']");
       await waitFor("document.querySelectorAll('.usage-chart-day').length===90 && !document.querySelector('.dashboard-refresh-indicator')", "90 days");
       await noOverflow(".content-panel, .workspace-view, .usage-page, .usage-chart, .usage-summary-value");
       const labels = await js("Array.from(document.querySelectorAll('.usage-chart-label')).filter(e=>e.textContent).map(e=>{const r=document.createRange();r.selectNodeContents(e);const b=r.getBoundingClientRect();return {left:b.left,right:b.right}})");
@@ -100,11 +100,11 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
         await waitFor(listed(group.index, group.count), "back returns to the tool's sub-page");
       }
     }
-    const toggle = index => `.workbench-layout-toggle button:nth-child(${index})`;
+    const toggle = layout => `.workbench-index-bar input[value=${layout}]`;
     await click(tab(2));
     await waitFor(listed(2, 3), "tools before card view");
-    assert.equal(await js(`document.querySelector('${toggle(2)}').getAttribute('aria-pressed')`), "true");
-    await click(toggle(1));
+    assert.equal(await js(`document.querySelector('${toggle("list")}').checked`), true);
+    await click(toggle("grid"));
     await waitFor("document.querySelector('.workbench-tool-grid')?.dataset.layout==='grid'", "card view");
     assert.deepEqual(await js("(() => { const [a, b] = [...document.querySelectorAll('.workbench-tool-card')].map(card => card.getBoundingClientRect()); return [Math.round(a.top) === Math.round(b.top), b.left > a.right]; })()"), [true, true]);
     for (const theme of ["light", "dark"]) {
@@ -114,7 +114,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     }
     await open("workbench");
     await waitFor("document.querySelector('.workbench-tool-grid')?.dataset.layout==='grid'", "card view is remembered");
-    await click(toggle(2));
+    await click(toggle("list"));
     await waitFor("document.querySelector('.workbench-tool-grid')?.dataset.layout==='list'", "back to list view");
     await win.setContentSize(480, 900);
     await open("workbench", "en");

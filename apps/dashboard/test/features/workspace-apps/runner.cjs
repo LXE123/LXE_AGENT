@@ -15,6 +15,11 @@ app.whenReady().then(async()=>{
  const dispose=host.registerDesktopIpc({isTrustedFileSender:event=>event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame});
  const wait=async(condition,label)=>{for(let i=0;i<160;i++){if(await js(condition))return;await delay(50);}throw new Error('Timeout '+label+'\n'+await js('document.body.innerText'));};
  const click=async(selector)=>{await js(`document.querySelector(${JSON.stringify(selector)}).click()`);await delay(100);};
+ const key=async keyCode=>{
+   win.webContents.sendInputEvent({type:'keyDown',keyCode});
+   win.webContents.sendInputEvent({type:'keyUp',keyCode});
+   await delay(100);
+ };
  const step=async(name,fn)=>{await fn();passed.push(name);console.log('PASS '+name);};
  let other;
  try{
@@ -34,10 +39,10 @@ app.whenReady().then(async()=>{
    await wait("!!document.querySelector('.tool-browser-page iframe:not([hidden])')",'webpage visible before menu');
    await click('#existing .workspace-open-split button:last-child');
 
-   await js("document.querySelector('[role=menu]').dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true}))");
+   await key('End');
    assert.equal(await visibleBrowser(),true,'opening a menu keeps the webpage visible');
    assert.ok(await js("document.activeElement.textContent.includes('终端')"));
-   await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+   await key('Escape');
    assert.equal(await js("document.activeElement===document.querySelector('#existing .workspace-open-split button:last-child')"),true);
    assert.equal(await js("!!document.querySelector('[role=menu]')"),false);
   });
@@ -45,7 +50,7 @@ app.whenReady().then(async()=>{
    await js("fixture.fail('EACCES: native launcher fixture')");await click('#new .workspace-open-split button:last-child');await click('[role=menuitem]:last-child');
    await wait("document.querySelector('[role=alert]')?.textContent.includes('EACCES: native launcher fixture')",'actual error');
    assert.equal(await js("localStorage.getItem('lxe.workspace-open.application.v1')"),'vscode');
-   await js("fixture.fail('');document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+   await js("fixture.fail('')");await key('Escape');
   });
   await step('In-flight opening captures the old path without stealing navigation',async()=>{
    await js('fixture.hold(true)');await click('#existing .workspace-open-split button:first-child');
@@ -71,7 +76,7 @@ app.whenReady().then(async()=>{
     const menuColor=await js("getComputedStyle(document.querySelector('.workspace-open-menu')).backgroundColor");
     assert.equal(menuColor,theme==='dark'?'rgb(35, 35, 34)':'rgb(255, 255, 255)',theme+' CDS popover background');
     if(process.env.LXE_WORKSPACE_SCREENSHOT){fs.mkdirSync(process.env.LXE_WORKSPACE_SCREENSHOT,{recursive:true});fs.writeFileSync(path.join(process.env.LXE_WORKSPACE_SCREENSHOT,theme+'.png'),(await win.webContents.capturePage()).toPNG());}
-    await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+    await key('Escape');
    }
   });
   await step('Real Electron application discovery and icons via the production IPC',async()=>{
@@ -89,7 +94,7 @@ app.whenReady().then(async()=>{
     await click('#new .workspace-open-split button:last-child');
     await wait(`document.querySelectorAll('.workspace-open-menu img').length===${apps.filter(a=>a.icon).length} && [...document.querySelectorAll('.workspace-open-menu img')].every(img=>img.complete&&img.naturalWidth>0)`,'real icons render');
     if(process.env.LXE_WORKSPACE_SCREENSHOT)fs.writeFileSync(path.join(process.env.LXE_WORKSPACE_SCREENSHOT,'native-icons-'+theme+'.png'),(await win.webContents.capturePage()).toPNG());
-    await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+    await key('Escape');
    }
    if(process.env.LXE_WORKSPACE_NATIVE_OPEN){
     const folder=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'lxe-open-中文 & '));console.log('NATIVE_FOLDER='+folder);

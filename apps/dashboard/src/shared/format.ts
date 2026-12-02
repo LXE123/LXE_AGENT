@@ -73,7 +73,7 @@ export function skillTypeLabel(type: string, t: UiText): string {
     amazon_replenish: t.skillTypes.replenishment, // Historical usage detail; not an authorization alias.
     amazon_operations: t.skillTypes.amazon_operations
   };
-  return labels[normalized] || normalized || t.skillTypes.uncategorized;
+  return Object.hasOwn(labels, normalized) ? labels[normalized]! : normalized || t.skillTypes.uncategorized;
 }
 
 function skillTypeRank(type: string): number {

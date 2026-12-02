@@ -22,7 +22,7 @@
    clipped. The sidebar toggle is mounted in the frame but fixed in the caption. */
 .desktop-window-frame :is(
   input, select, summary, a, .desktop-settings-nav-item, .desktop-cloud-shortcut,
-  .desktop-appearance-option, .workspace-subnav-item, .language-option,
+  .workspace-subnav-item,
   .lxe-update-button, .lxe-update-manual-button, .windows-titlebar-menu-item,
   .navigation-rail-button, .sidebar-settings-button, .file-tab-control, .workspace-open-part, .file-open-part
 ):not(:where(.app-content-frame *)),
@@ -197,49 +197,6 @@
   line-height: var(--line-height-ui);
 }
 
-.desktop-appearance-options {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-10);
-}
-
-.desktop-appearance-option {
-  display: grid;
-  min-height: var(--control-lg);
-  place-content: center;
-  gap: var(--space-4);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  color: var(--text-soft);
-  cursor: pointer;
-  text-align: center;
-}
-
-.desktop-appearance-option:hover,
-.desktop-appearance-option:focus-visible {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.desktop-appearance-option.active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
-}
-
-.desktop-appearance-option strong {
-  font-size: var(--font-size-body-sm);
-  font-weight: var(--font-weight-semibold);
-}
-
-.desktop-appearance-option span {
-  color: var(--text-soft);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
-}
-
 .desktop-cloud-activation {
   display: grid;
   max-width: 520px;
@@ -263,27 +220,6 @@
 .desktop-cloud-panel {
   gap: var(--space-12);
 }
-
-.desktop-cloud-dependencies {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-12);
-  padding: var(--space-12) var(--space-12);
-  border: 1px solid var(--warning-border);
-  border-radius: var(--radius-lg);
-  background: var(--warning-soft);
-}
-
-.desktop-cloud-dependencies > div {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.desktop-cloud-dependencies strong { font-size: var(--font-size-ui); }
-.desktop-cloud-dependencies span,
-.desktop-cloud-dependencies small { color: var(--text-soft); font-size: var(--font-size-caption); }
-.desktop-cloud-dependencies small { color: var(--danger); overflow-wrap: anywhere; }
 
 .desktop-cloud-overview {
   display: grid;
@@ -607,19 +543,13 @@
   background: var(--surface);
 }
 
-.desktop-settings-content > .desktop-form-notice,
-.desktop-settings-content > .desktop-form-error {
+.desktop-settings-feedback {
   margin-top: var(--space-16);
 }
 
 .desktop-field-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-12);
-}
-
-.desktop-field-wide {
-  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .desktop-local-model-card {
@@ -685,40 +615,10 @@
   color: var(--text-soft);
 }
 
-.desktop-settings-content label {
-  display: grid;
-  gap: var(--space-8);
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-}
-
-.desktop-settings-content input,
-.desktop-settings-content select {
-  width: 100%;
-  min-height: var(--control-lg);
-  padding: 0 var(--space-12);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  outline: none;
-  background: var(--surface);
-  color: var(--text);
-  font-size: var(--font-size-ui);
-}
-
-.desktop-settings-content input:focus-visible,
-.desktop-settings-content select:focus-visible {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--focus-ring);
-}
-
 .desktop-path-input {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--control-lg);
-}
-
-.desktop-path-input input {
-  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  gap: var(--space-8);
 }
 
 .desktop-integration-fields {
@@ -726,37 +626,8 @@
   gap: var(--space-20);
 }
 
-.desktop-integration-issues {
-  margin: 0;
-  padding: var(--space-8) var(--space-12) var(--space-8) var(--space-24);
-  border: 1px solid var(--warning-border);
-  border-radius: var(--radius-md);
-  background: var(--warning-soft);
-  color: var(--warning);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-ui);
-}
-
 .desktop-clear-integration {
   justify-self: end;
-}
-
-.desktop-diagnostic-warning {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-8);
-  padding: var(--space-10) var(--space-12);
-  border: 1px solid var(--warning-border);
-  border-radius: var(--radius-md);
-  background: var(--warning-soft);
-  color: var(--warning);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-ui);
-}
-
-.desktop-diagnostic-warning svg {
-  flex: 0 0 auto;
-  margin-top: 1px;
 }
 
 .desktop-logging-sinks {
@@ -849,32 +720,9 @@
   white-space: nowrap;
 }
 
-.desktop-settings-modal :where(.desktop-settings-nav-item, .desktop-cloud-shortcut, .desktop-appearance-option, .workspace-subnav-item, .language-option, .lxe-update-button, .lxe-update-manual-button):disabled {
+.desktop-settings-modal :where(.desktop-settings-nav-item, .desktop-cloud-shortcut, .workspace-subnav-item, .lxe-update-button, .lxe-update-manual-button):disabled {
   cursor: wait;
   opacity: 0.62;
-}
-
-.desktop-form-error,
-.desktop-health-message {
-  margin: 0;
-  padding: var(--space-10) var(--space-12);
-  border: 1px solid var(--danger-border);
-  border-radius: var(--radius-md);
-  background: var(--danger-soft);
-  color: var(--danger);
-  font-size: var(--font-size-small);
-  line-height: var(--line-height-ui);
-}
-
-.desktop-form-notice {
-  margin: 0;
-  padding: var(--space-10) var(--space-12);
-  border: 1px solid var(--success-border);
-  border-radius: var(--radius-md);
-  background: var(--success-soft);
-  color: var(--success);
-  font-size: var(--font-size-small);
-  line-height: var(--line-height-ui);
 }
 
 .desktop-settings-fieldset {
@@ -1001,42 +849,6 @@
   color: var(--text);
   font-family: var(--font-mono);
   font-size: var(--font-size-small);
-}
-
-.desktop-cloud-binding-warning {
-  margin: 0;
-  padding: var(--space-10) var(--space-12);
-  border: 1px solid var(--warning-border);
-  border-radius: var(--radius-md);
-  background: var(--warning-soft);
-  color: var(--warning);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-ui);
-}
-
-.desktop-cloud-binding-dialog label {
-  display: grid;
-  gap: var(--space-8);
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-}
-
-.desktop-cloud-binding-dialog input {
-  width: 100%;
-  min-height: var(--control-lg);
-  padding: 0 var(--space-12);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  outline: none;
-  background: var(--surface);
-  color: var(--text);
-  font-size: var(--font-size-ui);
-}
-
-.desktop-cloud-binding-dialog input:focus-visible {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .desktop-notice-toast {

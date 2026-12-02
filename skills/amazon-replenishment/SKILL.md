@@ -1,17 +1,8 @@
 ---
 name: amazon-replenishment
 description: Amazon 备货统一技能：负责马帮 Amazon 店铺名称与网页 ID 解析、V1/V2 备货数据准备与计算交付、店铺销量分析报告生成、V1 备货算法参数方案管理。越南备货由另行安装的 six-country-replenishment 承接；东南亚范围导航见 southeast-asia-replenishment-workflow-map；按 SP 发货单或退税总表生成 FBA 采购/备货单使用 fba-purchase。
-type: replenishment
-commands:
-  - lxeskill replenish calculate
-  - lxeskill replenish store resolve
-  - lxeskill replenish sales analyze
-  - lxeskill replenish template
-references:
-  - references/report.md
-  - references/store-resolve.md
-  - references/sales-analyze.md
-  - references/algorithm-config-manage.md
+metadata:
+  type: replenishment
 ---
 
 # Amazon 备货

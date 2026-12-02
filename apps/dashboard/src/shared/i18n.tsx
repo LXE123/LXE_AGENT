@@ -296,7 +296,9 @@ export const ZH_TEXT = {
     none: "无",
     notSupported: "不支持",
     fallbackTool: "工具",
-    block: "块"
+    block: "块",
+    dismissNotice: "关闭提示",
+    optional: "选填"
   },
   role: {
     user: "user",
@@ -555,7 +557,6 @@ export const ZH_TEXT = {
     itemUnit: "个技能",
     empty: "当前 agent 暂无可用 skill。",
     refs: (count: string) => `${count} 个引用`,
-    commands: (count: string) => `${count} 个命令`,
     commandUnit: "个命令",
     maintenanceCommands: "维护命令",
     maintenanceDescription: "系统维护与诊断入口",
@@ -607,7 +608,6 @@ export const ZH_TEXT = {
     technicalName: "技能标识", category: "分类", origin: "来源",
     location: "位置",
     references: "引用文件",
-    commands: "业务命令",
     loadingReference: "加载中...",
     copySource: "复制原文",
     loadingContent: "正在加载 skill 内容...",
@@ -804,18 +804,19 @@ export const ZH_TEXT = {
       },
       permission: {
         title: "设备 Skill 权限",
-        profile: "权限档案",
+        authorization: "设备授权",
+        directGrants: "直接授权",
         version: "版本",
         unassigned: "未分配",
         labelLocale: "zh-CN",
         details: "权限详情", errorDetails: "查看错误详情", assignmentVersion: "权限分配版本", profileRevision: "模板发布版本",
         allSkills: "全部技能", allFeatures: "全部桌面功能", allServices: "全部业务服务", allActions: "全部操作",
         notes: {
-          verified: "", cached: "本次未更新，正在使用上次验证的权限。", pending_verification: "尚未取得有效权限，技能范围待验证。",
-          denied: "权限查询被拒绝，已清空本地授权。", error: "未取得有效的查询结果，请查看错误详情或重试。", unassigned: "服务器尚未分配权限，当前没有可用技能。",
+          verified: "", cached: "本次未更新，正在使用上次验证的权限。", pending_verification: "正在等待云端验证设备权限。",
+          denied: "权限查询被拒绝，已清空本地授权。", error: "未取得有效的查询结果，请查看错误详情或重试。", unassigned: "服务器当前未向此设备授予任何权限。",
         },
         labels: {
-          skills: { amazon_operations: "Amazon 运营", shopee_operations: "Shopee 运营", ziniao_browser: "紫鸟浏览器" },
+          skills: { default: "通用办公", amazon_operations: "Amazon 运营", shopee_operations: "Shopee 运营", ziniao_browser: "紫鸟浏览器" },
           features: { erp_dashboard: "FBA ERP" }, services: { erp: "ERP", mabang_read: "马帮查询", saihu: "赛狐" },
           actions: { purchase_import: "采购导入", purchase_cancel: "撤销采购", packing_confirm: "装箱确认", packing_cancel: "撤销装箱",
           packing_sp_update: "装箱 SP 映射", reconciliation_adjust: "对账调整", inventory_import: "历史库存补录", inventory_cancel: "撤销库存补录", supplier_rename: "供应商更名" },
@@ -824,7 +825,7 @@ export const ZH_TEXT = {
         enrollmentTitle: "本目录接入配置",
         enrollmentUnconfigured: "本目录尚未配置接入；不影响模型同步和已授权的网页登录。",
         enrollmentHint: "公司 VPN 已连接时，模型和网页登录可自动识别设备。此处仅管理本目录的设备接入与隧道。",
-        server: "公司服务器", device: "当前设备", skills: "可用技能", features: "桌面功能",
+        server: "公司服务器", device: "当前设备", skills: "可见技能类别", features: "桌面功能",
         services: "业务服务", actions: "ERP 操作", unknown: "待查询", empty: "未授权",
         refresh: "刷新权限", confirm: "确认使用当前设备",
         changed: "当前网络设备身份已变化，原权限已清空。请确认后重新查询；此操作不转移凭据或历史数据。",
@@ -1249,7 +1250,9 @@ export const UI_TEXT: Record<Language, UiText> = {
       none: "none",
       notSupported: "not supported",
       fallbackTool: "tool",
-      block: "block"
+      block: "block",
+      dismissNotice: "Dismiss notice",
+      optional: "Optional"
     },
     role: {
       user: "user",
@@ -1508,7 +1511,6 @@ export const UI_TEXT: Record<Language, UiText> = {
       itemUnit: "skills",
       empty: "No skills are available for the current agent.",
       refs: (count: string) => `${count} refs`,
-      commands: (count: string) => `${count} commands`,
       commandUnit: "commands",
       maintenanceCommands: "Maintenance commands",
       maintenanceDescription: "System maintenance and diagnostics",
@@ -1560,7 +1562,6 @@ export const UI_TEXT: Record<Language, UiText> = {
       technicalName: "Skill identifier", category: "Category", origin: "Source",
       location: "Location",
       references: "References",
-      commands: "Business commands",
       loadingReference: "loading...",
       copySource: "Copy source",
       loadingContent: "Loading skill content...",
@@ -1757,18 +1758,19 @@ export const UI_TEXT: Record<Language, UiText> = {
       },
       permission: {
           title: "Device Skill access",
-          profile: "Permission profile",
+          authorization: "Device authorization",
+          directGrants: "Direct grants",
           version: "Version",
           unassigned: "Unassigned",
           labelLocale: "en-US",
           details: "Permission details", errorDetails: "View error details", assignmentVersion: "Permission assignment version", profileRevision: "Published profile version",
           allSkills: "All skills", allFeatures: "All desktop features", allServices: "All business services", allActions: "All actions",
           notes: {
-            verified: "", cached: "This refresh did not update permissions. Using the last verified result.", pending_verification: "No verified permissions yet. Skill access is awaiting verification.",
-            denied: "The permission query was denied. Local grants have been cleared.", error: "No valid query result was received. View error details or retry.", unassigned: "The server has not assigned a profile. No skills are available.",
+            verified: "", cached: "This refresh did not update permissions. Using the last verified result.", pending_verification: "Waiting for the server to verify device permissions.",
+            denied: "The permission query was denied. Local grants have been cleared.", error: "No valid query result was received. View error details or retry.", unassigned: "The server currently grants no permissions to this device.",
           },
           labels: {
-            skills: { amazon_operations: "Amazon Operations", shopee_operations: "Shopee Operations", ziniao_browser: "ZiNiao Browser" },
+            skills: { default: "General Office", amazon_operations: "Amazon Operations", shopee_operations: "Shopee Operations", ziniao_browser: "ZiNiao Browser" },
             features: { erp_dashboard: "FBA ERP" }, services: { erp: "ERP", mabang_read: "Mabang queries", saihu: "Saihu" },
             actions: { purchase_import: "Import purchases", purchase_cancel: "Cancel purchases", packing_confirm: "Confirm packing", packing_cancel: "Cancel packing",
             packing_sp_update: "Packing SP mapping", reconciliation_adjust: "Adjust reconciliation", inventory_import: "Import historical inventory", inventory_cancel: "Cancel inventory import", supplier_rename: "Rename suppliers" },
@@ -1777,7 +1779,7 @@ export const UI_TEXT: Record<Language, UiText> = {
           enrollmentTitle: "Enrollment for this directory",
           enrollmentUnconfigured: "This directory is not enrolled. Model sync and authorized web login are available independently.",
           enrollmentHint: "On the company VPN, models and web login recognize this device automatically. This section manages enrollment and the tunnel for this directory.",
-          server: "Company server", device: "Current device", skills: "Skills", features: "Desktop features",
+          server: "Company server", device: "Current device", skills: "Visible skill categories", features: "Desktop features",
           services: "Business services", actions: "ERP actions", unknown: "Awaiting query", empty: "No grants",
           refresh: "Refresh permissions", confirm: "Confirm current device",
           changed: "The network device identity changed. Previous grants were cleared. Confirm to query again; credentials and historical data are not transferred.",
@@ -1788,7 +1790,7 @@ export const UI_TEXT: Record<Language, UiText> = {
             error: "Query failed",
             verified: "Verified",
             cached: "Using cache",
-            unassigned: "No profile assigned"
+            unassigned: "No permissions assigned"
           }
         },
         shortcuts: {

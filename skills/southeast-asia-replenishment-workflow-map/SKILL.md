@@ -1,7 +1,8 @@
 ---
 name: southeast-asia-replenishment-workflow-map
 description: 介绍东南亚备货的能力、阶段关系，并在需求范围不明确时导航。菲律宾或雅仓菲律宾库存报表使用 philippines-reports-export，交付雅仓与 TMS 合并报表；明确马帮 TMS 时使用对应导出 Skill。越南备货由另行安装的 six-country-replenishment 承接。
-type: replenishment
+metadata:
+  type: replenishment
 ---
 
 # 东南亚备货能力导航

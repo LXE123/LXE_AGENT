@@ -45,10 +45,10 @@ app.whenReady().then(async () => {
     return js(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw Error('Missing ' + ${JSON.stringify(selector)}); el.scrollIntoView({block:'nearest'}); const r = el.getBoundingClientRect(); return {x:Math.round(r.x+r.width/2), y:Math.round(r.y+r.height/2)}; })()`);
   }
   // Layout can still be settling after a save or page change, so re-aim at the element's current center until :hover holds.
-  // Buttons fade into their hover color, so read colors only once those transitions have finished.
+  // Buttons and fields fade into their hover and focus styles, so read styles only once those transitions have finished.
+  const settled = "Promise.all(document.getAnimations().filter(animation => animation instanceof CSSTransition).map(animation => animation.finished.catch(() => {})))";
   async function hover(selector) {
     const hovered = `document.querySelector(${JSON.stringify(selector)})?.matches(':hover')`;
-    const settled = "Promise.all(document.getAnimations().filter(animation => animation instanceof CSSTransition).map(animation => animation.finished.catch(() => {})))";
     for (let attempt = 0; attempt < 10; attempt++) {
       win.webContents.sendInputEvent({ type: "mouseMove", ...await point(selector) });
       for (let i = 0; i < 5; i++) { await delay(30); if (await js(hovered)) { await js(settled); return; } }
@@ -85,12 +85,13 @@ app.whenReady().then(async () => {
   const chooseWorkspace = () => select('workspace', 'workspace');
   // Computed state of one control plus the token values it is expected to resolve to.
   async function measure(selector) {
+    await js(settled);
     return js(`(() => { const e=document.querySelector(${JSON.stringify(selector)}),s=getComputedStyle(e),r=e.getBoundingClientRect();
       const token = name => { const p=document.createElement('span'); p.style.color=s.getPropertyValue(name); document.body.append(p); const c=getComputedStyle(p).color; p.remove(); return c; };
-      return { expected:{field:token('--field'),selected:token('--fill-selected'),disabledInk:token('--text-disabled'),disabledFill:token('--fill'),border:token('--border'),muted:token('--text-muted'),popover:token('--surface-popover'),accent:token('--accent')},
+      return { expected:{surface:token('--surface'),field:token('--field'),selected:token('--fill-selected'),disabledInk:token('--text-disabled'),disabledFill:token('--fill'),border:token('--border'),muted:token('--text-muted'),popover:token('--surface-popover'),accent:token('--accent')},
       background:s.backgroundColor,color:s.color,border:s.borderColor,shadow:s.boxShadow,outline:s.outline,opacity:s.opacity,
       width:r.width,height:r.height,focus:e.matches(':focus-visible'),hover:e.matches(':hover'),disabled:e.matches(':disabled'),invalid:e.matches(':user-invalid'),
-      surface:s.getPropertyValue('--automation-focus-surface').trim(),selected:s.getPropertyValue('--fill-selected').trim(),
+      selected:s.getPropertyValue('--fill-selected').trim(),
       field:s.getPropertyValue('--field').trim(),disabledInk:s.getPropertyValue('--text-disabled').trim(),placeholder:getComputedStyle(e,'::placeholder').color};})()`);
   }
   async function noOverflow() {
@@ -149,7 +150,7 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.querySelector('select[name=workspace]').value"), '', 'No workspace is selected implicitly');
       const dialog = await measure("dialog");
       const nameDefault = await measure(name);
-      assert.equal(dialog.background, dialog.expected.popover); assert.equal(nameDefault.background, nameDefault.expected.field); assert.ok(nameDefault.shadow.includes(dialog.background), "Focus knockout matches elevated surface");
+      assert.equal(dialog.background, dialog.expected.popover); assert.equal(nameDefault.background, nameDefault.expected.field); assert.ok(nameDefault.shadow.includes(nameDefault.expected.surface), "Shared field focus ring uses the surface token");
       assert.notEqual(nameDefault.shadow, "none");
       if (theme === "dark") assert.equal(dialog.background, "rgb(35, 35, 34)");
       assert.notEqual(await js("getComputedStyle(document.querySelector('dialog'), '::backdrop').backgroundColor"), "rgba(0, 0, 0, 0)");
@@ -274,11 +275,11 @@ app.whenReady().then(async () => {
       await wait("document.querySelector('input[name=weekdays]:checked')");
       await click("dialog:modal .ui-dialog-footer-start button"); await wait("document.querySelector('dialog').getAttribute('aria-busy') === 'true'");
       for (const selector of [name, prompt, "select[name=workspace]", "button[name=schedule]", "button[name=time]", "input[name=weekdays]:checked", "select[name=conversation]", save]) {
-        const d = await measure(selector); assert.equal(d.disabled, true); assert.equal(d.opacity, "1");
-        // The picker triggers are ghost Buttons: disabled, they grey their label without taking the field fill.
-        const ghost = selector.startsWith("button[name=");
-        assert.equal(d.color, d.expected.disabledInk); assert.equal(d.background, ghost ? "rgba(0, 0, 0, 0)" : d.expected.disabledFill);
-        await hover(selector); assert.equal((await measure(selector)).background, d.background);
+        assert.equal((await measure(selector)).disabled, true, selector);
+        const visible = selector === "input[name=weekdays]:checked" ? selector + " + .ui-chip-body" : selector;
+        const d = await measure(visible); assert.equal(d.opacity, "1", selector);
+        assert.equal(d.color, d.expected.disabledInk, selector); assert.equal(d.background, d.expected.disabledFill, selector);
+        await hover(selector); assert.equal((await measure(visible)).background, d.background);
       }
       await key("Escape"); assert.equal(await js("document.querySelector('dialog').open"), true);
       await wait("document.querySelector('dialog').getAttribute('aria-busy') === 'false'");

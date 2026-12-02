@@ -1,3 +1,4 @@
+import { SegmentedControl } from "../../shared/ui/choice";
 import { ChevronRight, FolderTree, Grid2X2, List, Tag, CalendarDays, Warehouse } from "lucide-react";
 import { Badge } from "../../shared/ui/badge";
 import { useState, type ReactNode } from "react";
@@ -58,8 +59,8 @@ export function WorkbenchIndex({
   const shown = workbenchTools(view);
   const [layout, setLayout] = useState<WorkbenchLayout>(() => readWorkbenchLayout(window.localStorage));
   const layouts = [
-    { id: "grid", label: copy.layouts.grid, icon: <Grid2X2 size={ICON.md} /> },
-    { id: "list", label: copy.layouts.list, icon: <List size={ICON.md} /> },
+    { value: "grid", label: copy.layouts.grid, icon: Grid2X2 },
+    { value: "list", label: copy.layouts.list, icon: List },
   ] as const;
 
   return (
@@ -80,20 +81,8 @@ export function WorkbenchIndex({
             </button>
           ))}
         </nav>
-        <div className="workbench-layout-toggle" role="group" aria-label={copy.layouts.label}>
-          {layouts.map(item => (
-            <button className="workbench-layout-option"
-              aria-label={item.label}
-              aria-pressed={layout === item.id}
-              key={item.id}
-              onClick={() => { setLayout(item.id); storeWorkbenchLayout(item.id); }}
-              title={item.label}
-              type="button"
-            >
-              {item.icon}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl iconOnly label={copy.layouts.label} value={layout} options={layouts}
+          onChange={next => { setLayout(next); storeWorkbenchLayout(next); }} />
         </div>
       </header>
       <div className="workbench-directory">

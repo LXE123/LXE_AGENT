@@ -1,9 +1,8 @@
 ---
 name: philippines-reports-export
 description: 自动获取雅仓 PH8805 与马帮 TMS PH1 数据，生成菲律宾库存动销和库存列表两份合并报表。用户要求菲律宾或雅仓菲律宾的库存动销、库存列表或仓库数据时使用；明确要求马帮 TMS 时使用对应导出 Skill。
-type: replenishment
-commands:
-  - lxeskill philippines reports export
+metadata:
+  type: replenishment
 ---
 
 # 菲律宾库存动销与库存列表

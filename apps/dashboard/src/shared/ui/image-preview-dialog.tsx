@@ -1,3 +1,4 @@
+import { Notice } from "./notice";
 import { IconButton } from "./button";
 import type { ReactNode } from "react";
 import { LoaderCircle, X } from "lucide-react";
@@ -29,6 +30,6 @@ export function ImagePreviewDialog({ attachment, url = "", error = "", loading =
     {children ?? <div className="image-preview-stage">
       {url && <img src={url} alt={name} aria-busy={loading} />}
     </div>}
-    {error && <p className="image-preview-error" role="alert">{error}</p>}
+    {error && <Notice tone="danger" className="image-preview-error">{error}</Notice>}
   </Dialog>;
 }

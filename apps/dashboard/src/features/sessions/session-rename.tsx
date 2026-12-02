@@ -1,3 +1,4 @@
+import { Field, Input } from "../../shared/ui/field";
 import { Button } from "../../shared/ui/button";
 import { useEffect, useRef, useState } from "react";
 import type { SessionPayload } from "@lxe/desktop-protocol";
@@ -30,11 +31,12 @@ export function SessionRenameDialog({ session, onClose, onRename }: {
       <Button size="lg" disabled={pending} onClick={close}>{t.workspaces.cancel}</Button>
       <Button variant="primary" size="lg" type="submit" disabled={pending || !title.trim()}>{pending ? t.workspaces.saving : t.workspaces.save}</Button>
     </>}>
-    <label htmlFor="session-title-input">{t.sessions.name}</label>
-    <input ref={input} id="session-title-input" value={title} disabled={pending} autoComplete="off"
-      onChange={event => setTitle(event.target.value)}
-      onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
-      onKeyDown={event => { if (event.key === "Enter" && (composing.current || event.nativeEvent.isComposing || event.keyCode === 229)) event.preventDefault(); }} />
+    <Field id="session-title-input" label={t.sessions.name}>
+      <Input ref={input} value={title} disabled={pending} autoComplete="off"
+        onChange={event => setTitle(event.target.value)}
+        onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
+        onKeyDown={event => { if (event.key === "Enter" && (composing.current || event.nativeEvent.isComposing || event.keyCode === 229)) event.preventDefault(); }} />
+    </Field>
     {error ? <p className="session-delete-error" role="alert">{error}</p> : null}
   </Dialog>;
 }

@@ -1,3 +1,6 @@
+import { SegmentedControl } from "../../shared/ui/choice";
+import { Field, Input } from "../../shared/ui/field";
+import { Notice } from "../../shared/ui/notice";
 import { Button, IconButton } from "../../shared/ui/button";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
@@ -15,8 +18,8 @@ function EntryList({ name, label, first, second }: { name: string; label: string
   return <fieldset className="mcp-entry-list">
     <legend>{label}</legend>
     {rows.map((id, index) => <div className="mcp-entry-row" key={id}>
-      <input name={name} aria-label={`${label} · ${first} ${index + 1}`} placeholder={first} required={name !== "args"} />
-      {second && <input name={name + "-value"} aria-label={`${label} · ${second} ${index + 1}`} placeholder={second} required={name === "env_headers"} />}
+      <Input name={name} aria-label={`${label} · ${first} ${index + 1}`} placeholder={first} required={name !== "args"} />
+      {second && <Input name={name + "-value"} aria-label={`${label} · ${second} ${index + 1}`} placeholder={second} required={name === "env_headers"} />}
       <IconButton icon={Trash2} className="mcp-icon" onClick={() => setRows(rows.filter(row => row !== id))}
         label={`${mcp.remove} · ${label} ${index + 1}`} />
     </div>)}
@@ -75,34 +78,32 @@ export function McpAddForm({ onClose }: { onClose: () => void }) {
     <h3>{mcp.newTitle}</h3>
     <fieldset className="mcp-form-fields" disabled={saving}>
       <div className="mcp-form-panel">
-        <label>{mcp.name}<input autoFocus name="name" required pattern={"[A-Za-z0-9_\\-]+"} placeholder="my-service" aria-describedby="mcp-name-hint" /></label>
-        <small id="mcp-name-hint">{mcp.nameHint}</small>
+        <Field label={mcp.name} hint={mcp.nameHint}><Input autoFocus name="name" required pattern={"[A-Za-z0-9_\\-]+"} placeholder="my-service" /></Field>
         <fieldset className="mcp-transport"><legend>{mcp.transport}</legend>
-          <div>{(["stdio", "streamable-http"] as const).map(kind => <label key={kind}>
-            <input type="radio" name="transport" value={kind} checked={transport === kind} onChange={() => { setTransport(kind); setError(""); }} />
-            <span>{kind === "stdio" ? mcp.stdio + " (stdio)" : "Streamable HTTP"}</span>
-          </label>)}</div>
+          <SegmentedControl label={mcp.transport} name="transport" value={transport}
+            options={[{ value: "stdio", label: mcp.stdio + " (stdio)" }, { value: "streamable-http", label: "Streamable HTTP" }]}
+            onChange={kind => { setTransport(kind); setError(""); }} />
         </fieldset>
       </div>
       <fieldset className="mcp-form-panel" hidden={transport !== "streamable-http"} disabled={transport !== "streamable-http"}>
-        <label>URL<input type="url" name="url" required placeholder="https://example.com/mcp" /></label>
+        <Field label="URL"><Input type="url" name="url" required placeholder="https://example.com/mcp" /></Field>
         <details><summary>{mcp.advanced}</summary>
-          <label>{mcp.bearer}<input name="token" placeholder="MCP_ACCESS_TOKEN" /></label>
+          <Field label={mcp.bearer}><Input name="token" placeholder="MCP_ACCESS_TOKEN" /></Field>
           <EntryList name="headers" label={mcp.headers} first={mcp.key} second={mcp.value} />
           <EntryList name="env_headers" label={mcp.envHeaders} first={mcp.key} second={mcp.variable} />
         </details>
       </fieldset>
       <fieldset className="mcp-form-panel" hidden={transport !== "stdio"} disabled={transport !== "stdio"}>
-        <label>{mcp.command}<input name="command" required placeholder="node" /></label>
+        <Field label={mcp.command}><Input name="command" required placeholder="node" /></Field>
         <EntryList name="args" label={mcp.args} first={mcp.arg} />
         <details><summary>{mcp.advanced}</summary>
-          <label>{mcp.cwd}<input name="cwd" placeholder="/path/to/project" /></label>
+          <Field label={mcp.cwd}><Input name="cwd" placeholder="/path/to/project" /></Field>
           <EntryList name="env" label={mcp.env} first={mcp.key} second={mcp.value} />
           <EntryList name="passEnv" label={mcp.passEnv} first={mcp.variable} />
         </details>
       </fieldset>
     </fieldset>
-    {error && <p className="connection-row-error" role="alert">{error}</p>}
+    {error && <Notice tone="danger" className="connection-row-error">{error}</Notice>}
     <div className="mcp-form-actions">
       <Button className="mcp-secondary" disabled={saving} onClick={onClose}>{mcp.cancel}</Button>
       <Button variant="primary" type="submit" className="mcp-primary" disabled={saving}>{saving ? tools.saving : mcp.save}</Button>

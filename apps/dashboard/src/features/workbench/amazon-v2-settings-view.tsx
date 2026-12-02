@@ -1,3 +1,6 @@
+import { Checkbox } from "../../shared/ui/choice";
+import { Field, Input } from "../../shared/ui/field";
+import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import { useCallback, useEffect, useState } from "react";
 import { LoaderCircle } from "lucide-react";
@@ -57,27 +60,24 @@ export function AmazonV2SettingsWorkbench({ onBack }: { onBack: () => void }) {
 
   return <section className="workbench-tool-view workbench-detail" aria-labelledby="amazon-v2-settings-title">
     <WorkbenchPageHeader title={copy.title} titleId="amazon-v2-settings-title" description={copy.subtitle} onBack={onBack} />
-    {error ? <p className="workbench-error" role="alert">{error}</p> : null}
-    {notice ? <p className="workbench-tool-status" role="status">{notice}</p> : null}
+    {error ? <Notice tone="danger" className="workbench-detail-notice">{error}</Notice> : null}
+    {notice ? <Notice tone="success" className="workbench-detail-notice">{notice}</Notice> : null}
     {loading ? <p className="workbench-loading" role="status"><LoaderCircle className="spin" size={ICON.md} />{copy.loading}</p> : null}
     {!loading && !settings ? <Button size="lg" className="workbench-refresh workbench-action" onClick={() => void load()}>{copy.retry}</Button> : null}
     {settings ? <article className="workbench-settings-card">
       <form className="workbench-settings-actions" onSubmit={event => { event.preventDefault(); void save(); }}>
-        <label className="amazon-peak-toggle">
-          <input type="checkbox" checked={boostEnabled} disabled={busy} aria-label={copy.enable}
-            onChange={event => { setBoostEnabled(event.currentTarget.checked); setNotice(""); setError(""); }} />
+        <Checkbox checked={boostEnabled} disabled={busy}
+          onChange={event => { setBoostEnabled(event.currentTarget.checked); setNotice(""); setError(""); }}>
           {copy.enable}
-        </label>
-        <label className="amazon-peak-days">{copy.days}
-          <input className="workbench-settings-input" type="text" inputMode="numeric" value={boostDays} disabled={busy}
+        </Checkbox>
+        <Field label={copy.days} hint={copy.daysHint}>
+          <Input className="amazon-peak-days" type="text" inputMode="numeric" value={boostDays} disabled={busy}
             aria-required={boostEnabled}
-            aria-label={copy.days} aria-describedby="amazon-peak-days-hint"
             onChange={event => { setBoostDays(event.currentTarget.value); setNotice(""); setError(""); }} />
-        </label>
+        </Field>
         <Button variant="primary" size="lg" className="workbench-primary-button workbench-action" type="submit"
           disabled={busy || (boostEnabled === settings.peak_boost_enabled && boostDays === (settings.peak_boost_days === null ? "" : String(settings.peak_boost_days)))}>{copy.save}</Button>
       </form>
-      <p className="workbench-note" id="amazon-peak-days-hint">{copy.daysHint}</p>
       {busy ? <p role="status"><LoaderCircle className="spin" size={ICON.sm} />{copy.saving}</p> : null}
     </article> : null}
   </section>;

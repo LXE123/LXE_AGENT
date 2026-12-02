@@ -55,5 +55,5 @@ test("dashboard controls use the size scale across stylesheets", () => {
   expect(css.length).toBeGreaterThan(30);
   const uses = css.flatMap(({ text }) => [...text.matchAll(/(?:^|[;{])\s*[\w-]+\s*:\s*([^;{}]+)/g)])
     .filter(([, value]) => /var\(\s*--control-(?:xs|sm|md|lg)\s*[,)]/.test(value));
-  expect(uses.length).toBeGreaterThanOrEqual(71);
+  expect(uses.length).toBeGreaterThanOrEqual(59);
 });

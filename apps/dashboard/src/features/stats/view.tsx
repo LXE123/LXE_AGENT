@@ -1,3 +1,5 @@
+import { SegmentedControl } from "../../shared/ui/choice";
+import { Notice } from "../../shared/ui/notice";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { BookOpen, Coins, MessagesSquare, TriangleAlert, Wrench } from "lucide-react";
@@ -383,22 +385,15 @@ export function StatsView({ enabled = true }: { enabled?: boolean }) {
   if (error) {
     return <EmptyState label={t.common.errorPrefix(t.usage.errorLabel, error)} />;
   }
+  const rangeControl = (
+    <SegmentedControl className="usage-range" label={t.usage.rangeAria} value={String(days)}
+      options={USAGE_RANGE_OPTIONS.map(option => ({ value: String(option), label: t.usage.rangeDays(String(option)) }))}
+      onChange={value => setDays(Number(value))} />
+  );
   if (!overview || !overview.totals.turns) {
     return (
       <div className="usage-page">
-        <div className="usage-range" role="group" aria-label={t.usage.rangeAria}>
-          {USAGE_RANGE_OPTIONS.map((option) => (
-            <button
-              className={days === option ? "usage-range-button active" : "usage-range-button"}
-              key={option}
-              aria-pressed={days === option}
-              type="button"
-              onClick={() => setDays(option)}
-            >
-              {t.usage.rangeDays(String(option))}
-            </button>
-          ))}
-        </div>
+        {rangeControl}
         <EmptyState label={t.usage.empty} />
       </div>
     );
@@ -417,25 +412,13 @@ export function StatsView({ enabled = true }: { enabled?: boolean }) {
   return (
     <div className="usage-page">
       {backgroundError ? (
-        <div className="dashboard-query-notice" role="status">
+        <Notice tone="danger" className="dashboard-query-notice">
           {t.common.errorPrefix(t.errors.api, queryError(backgroundError))}
-        </div>
+        </Notice>
       ) : refreshing ? (
         <div className="dashboard-refresh-indicator" role="status">{t.common.updating}</div>
       ) : null}
-      <div className="usage-range" role="group" aria-label={t.usage.rangeAria}>
-        {USAGE_RANGE_OPTIONS.map((option) => (
-          <button
-            className={days === option ? "usage-range-button active" : "usage-range-button"}
-            key={option}
-            aria-pressed={days === option}
-            type="button"
-            onClick={() => setDays(option)}
-          >
-            {t.usage.rangeDays(String(option))}
-          </button>
-        ))}
-      </div>
+      {rangeControl}
 
       <div className="usage-summary-strip" aria-label={t.usage.title}>
         {totalCards.map((card) => (
@@ -456,24 +439,9 @@ export function StatsView({ enabled = true }: { enabled?: boolean }) {
             <div className="usage-chart-legend">
               <span><i className="usage-legend-dot turns" />{t.usage.dailyLegendTurns}</span>
             </div>
-            <div className="usage-range" role="group" aria-label={t.usage.chartModeAria}>
-              <button
-                className={chartMode === "bars" ? "usage-range-button active" : "usage-range-button"}
-                type="button"
-                aria-pressed={chartMode === "bars"}
-                onClick={() => setChartMode("bars")}
-              >
-                {t.usage.chartModeBars}
-              </button>
-              <button
-                className={chartMode === "line" ? "usage-range-button active" : "usage-range-button"}
-                type="button"
-                aria-pressed={chartMode === "line"}
-                onClick={() => setChartMode("line")}
-              >
-                {t.usage.chartModeLine}
-              </button>
-            </div>
+            <SegmentedControl label={t.usage.chartModeAria} value={chartMode}
+              options={[{ value: "bars", label: t.usage.chartModeBars }, { value: "line", label: t.usage.chartModeLine }]}
+              onChange={setChartMode} />
           </div>
         </div>
         <UsageDailyChart daily={overview.daily} days={days} mode={chartMode} />

@@ -250,7 +250,7 @@ app.whenReady().then(async () => {
       await step("failed and delayed decisions preserve the card without duplicate submissions or toolbar flashes", async () => {
         await show(request("delayed", "write", { path: "/work/report.txt", content: "Exact contents\nnext line" }));
         await js("behavior.approvalFailure(true)"); await click(".permission-approval footer button:last-child");
-        await waitFor("document.querySelector('.permission-error')?.innerText.includes('ENOSPC: fixture approval audit failed')", "actual approval error");
+        await waitFor("document.querySelector('.permission-approval-error > .ui-notice[data-tone=danger]')?.innerText.includes('ENOSPC: fixture approval audit failed')", "actual approval error");
         assert.equal(await js("document.querySelectorAll('.conversation-compose-actions').length"), 0);
         await js("behavior.approvalFailure(false); behavior.holdApproval(true)");
         await click(".permission-approval footer button:last-child");

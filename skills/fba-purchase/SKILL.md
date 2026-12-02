@@ -1,19 +1,8 @@
 ---
 name: fba-purchase
 description: FBA 采购与 ERP 留存闭环技能：按 SP 发货单生成采购汇总/备货单/合同（支持预览、FIFO 抵扣或不扣库存）、仅用留存库存为已有 SP 独立发货、按 PB 批次重出采购文件、单 SP 备货单兼容生成，以及按发货单 CSV 实发量或整单不发声明上传到 ERP 做装箱与库存 SKU 对账和留存结算；也说明 ERP 期初库存初始化与历史补录的非 Skill 管理员边界。
-type: amazon_fba
-commands:
-  - lxeskill fba purchase summary-create
-  - lxeskill fba stock-shipment create
-  - lxeskill fba purchase files-regenerate
-  - lxeskill fba restock workbook-create
-  - lxeskill fba erp packing-upload
-references:
-  - references/purchase-summary.md
-  - references/stock-shipment.md
-  - references/files-regenerate.md
-  - references/packing-upload.md
-  - references/restock-legacy.md
+metadata:
+  type: amazon_fba
 ---
 
 需要查询 lxeskill 产物目录时，运行 `lxeskill datasets list`；返回的 `dir` 相对于当前环境的 `artifact_root`。

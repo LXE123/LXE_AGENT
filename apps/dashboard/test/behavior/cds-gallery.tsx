@@ -2,18 +2,31 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nContext, UI_TEXT } from "../../src/shared/i18n";
 import { SessionsIndex, UnifiedConversationRow } from "../../src/features/sessions/view";
+import { Field, Input, Select, Textarea } from "../../src/shared/ui/field";
+import { Checkbox, CheckboxChip, SegmentedControl, Switch } from "../../src/shared/ui/choice";
+import { IconButton, Button } from "../../src/shared/ui/button";
+import { Menu, MenuItem, MenuItemRadio, MenuLabel, MenuSeparator, useMenu } from "../../src/shared/ui/menu";
+import { Copy, LayoutGrid, List, MoreHorizontal, Pencil, Pin, Trash2 } from "lucide-react";
 import type { ToolOperation } from "../../src/features/sessions/conversation";
 import type { SessionPayload } from "../../src/api/payloads";
-import adaptation from "../../../../docs/design/cds/current-adaptation.json";
 import "../../src/styles.css";
 import "../../src/desktop/settings-theme.css";
 import "../../src/features/sessions/sidebar-theme.css";
 import "./cds-gallery.css";
 
-type Family = "field" | "navigation" | "tool";
-const families = adaptation.components;
+type Family = "field" | "navigation" | "tool" | "menu";
+const families: { id: Family; title: string; reuse: string; instructions: string }[] = [
+  { id: "field", title: "表单字段与选择控件", reuse: "共享表单字段、选择控件及其生产样式",
+    instructions: "在普通字段中输入，用 Tab 跳过禁用项并聚焦错误字段。移动鼠标比较字段的边框和焦点环。勾选执行日，再用方向键切换时间范围。" },
+  { id: "navigation", title: "导航行", reuse: "生产 SessionsIndex",
+    instructions: "点击切换当前会话；悬停选中与未选中的行；用 Tab / Enter 导航。更多菜单沿用生产组件，动作只修改当前样本数据。" },
+  { id: "tool", title: "工具调用条", reuse: "生产 UnifiedConversationRow",
+    instructions: "五种执行状态均可悬停、用 Tab 聚焦和点击展开。示例命令只作为文本展示，不会执行。" },
+  { id: "menu", title: "菜单与浮层", reuse: "共享 Menu 与 Popover",
+    instructions: "打开更多操作，用方向键移动，按 Enter 执行。右侧的排序菜单靠近窗口边缘时会自动换边。" },
+];
 const params = new URLSearchParams(location.search);
-const familyFrom = (value: string | null): Family => value === "navigation" || value === "tool" ? value : "field";
+const familyFrom = (value: string | null): Family => value === "navigation" || value === "tool" || value === "menu" ? value : "field";
 const initialFamily = familyFrom(params.get("component"));
 const sample = params.get("sample") === "1";
 const theme = params.get("theme") === "dark" ? "dark" : "light";
@@ -25,18 +38,59 @@ const asyncNoAction = async () => {};
 function Fields() {
   return <div className="desktop-settings-theme">
     <div className="desktop-settings-content gallery-fields">
-      <p className="sample-intro">设置页的原生字段与生产样式。可直接输入，用 Tab 检查焦点。</p>
-      {/* shell.tsx currently owns inline native inputs, not a reusable React field.
-          Keep their theme ancestors and native semantics; do not paint invented states. */}
-      <div className="desktop-field-grid">
-        <label><span>普通输入框<small>默认 · 悬停 · 焦点</small></span>
-          <input id="field-normal" aria-label="普通输入框" placeholder="输入工作区名称" defaultValue="LXE 设计资料" /></label>
-        <label><span>禁用输入框<small>当前整体 opacity 为 .4</small></span>
-          <input id="field-disabled" aria-label="禁用输入框" disabled defaultValue="保存期间不可编辑" /></label>
-        <label><span>错误状态探针<small>实现缺口 · 不是产品错误流程</small></span>
-          <input id="field-invalid" aria-label="错误状态探针" aria-invalid="true" aria-describedby="field-gap" defaultValue="示例无效值" /></label>
+      <p className="sample-intro">共享字段组件与生产样式。可直接输入、选择，用 Tab 检查焦点。</p>
+      <Field layout="row" id="field-normal" label={<span>普通输入框<small>默认 · 悬停 · 焦点</small></span>}>
+        <Input placeholder="输入工作区名称" defaultValue="LXE 设计资料" /></Field>
+      <Field layout="row" id="field-disabled" label={<span>禁用输入框<small>灰底 + 灰字</small></span>}>
+        <Input disabled defaultValue="保存期间不可编辑" /></Field>
+      <Field layout="row" id="field-invalid" label={<span>错误状态<small>红色边框 · 红色焦点环</small></span>} error="名称只能包含字母、数字、- 和 _">
+        <Input defaultValue="示例无效值" /></Field>
+      <Field layout="row" id="field-select" label={<span>下拉框<small>原生列表 · 统一箭头</small></span>}>
+        <Select defaultValue="b"><option value="a">选项一</option><option value="b">选项二</option></Select></Field>
+      <div className="gallery-stack">
+        <Field id="field-stack" label="上下排布" optional hint="说明文字放在控件下方，读屏时随控件一起读出。">
+          <Textarea rows={3} placeholder="多行文本" /></Field>
+        <Field id="field-small" label="紧凑尺寸 sm">
+          <Select size="sm" defaultValue="a"><option value="a">默认工作区</option></Select></Field>
       </div>
-      <p id="field-gap" className="sample-gap">缺口：现有样式没有响应 aria-invalid 的专用边界与焦点环。这里如实展示普通边界／蓝色焦点。</p>
+      <Choices />
+    </div>
+  </div>;
+}
+
+const days = ["一", "二", "三", "四", "五", "六", "日"];
+function Choices() {
+  const [picked, setPicked] = useState(["一", "三"]);
+  const [on, setOn] = useState(false);
+  const [range, setRange] = useState<"7" | "30" | "90">("30");
+  const [view, setView] = useState<"grid" | "list">("grid");
+  return <div className="gallery-choices">
+    <p className="sample-intro">勾选与单选。点击或用空格切换；分段控件用方向键换选项。</p>
+    <div className="gallery-choice-row" id="choice-checkbox">
+      <Checkbox defaultChecked>默认勾选</Checkbox>
+      <Checkbox>未勾选</Checkbox>
+      <Checkbox disabled defaultChecked>禁用已勾选</Checkbox>
+      <Checkbox disabled>禁用</Checkbox>
+      <Checkbox invalid>错误状态</Checkbox>
+    </div>
+    <div className="gallery-choice-row" id="choice-chips" role="group" aria-label="执行日">
+      {days.map(day => <CheckboxChip key={day} checked={picked.includes(day)}
+        onChange={event => setPicked(value => event.target.checked ? [...value, day] : value.filter(item => item !== day))}>周{day}</CheckboxChip>)}
+      <CheckboxChip defaultChecked detail="美国">US</CheckboxChip>
+      <CheckboxChip disabled defaultChecked detail="日本">JP</CheckboxChip>
+    </div>
+    <div className="gallery-choice-row" id="choice-switch">
+      <Switch checked={on} onChange={event => setOn(event.target.checked)}>完全访问</Switch>
+      <Switch disabled defaultChecked>禁用已打开</Switch>
+      <Switch disabled>禁用</Switch>
+    </div>
+    <div className="gallery-choice-row" id="choice-segmented">
+      <SegmentedControl label="时间范围" value={range} onChange={setRange}
+        options={[{ value: "7", label: "7 天" }, { value: "30", label: "30 天" }, { value: "90", label: "90 天", disabled: true }]} />
+      <SegmentedControl label="紧凑时间范围" size="sm" value={range} onChange={setRange}
+        options={[{ value: "7", label: "7 天" }, { value: "30", label: "30 天" }, { value: "90", label: "90 天" }]} />
+      <SegmentedControl label="布局" iconOnly value={view} onChange={setView}
+        options={[{ value: "grid", label: "网格", icon: LayoutGrid }, { value: "list", label: "列表", icon: List }]} />
     </div>
   </div>;
 }
@@ -97,13 +151,39 @@ function Tools() {
   </div>;
 }
 
+function Menus() {
+  const actions = useMenu();
+  const sorts = useMenu();
+  const [last, setLast] = useState("尚未操作");
+  const [sort, setSort] = useState("按名称");
+  return <>
+    <div className="gallery-menu-triggers">
+      <IconButton {...actions.triggerProps} id="menu-actions" icon={MoreHorizontal} label="更多操作" />
+      <Menu {...actions.menuProps} label="更多操作">
+        <MenuItem icon={Pencil} onSelect={() => setLast("重命名")}>重命名</MenuItem>
+        <MenuItem icon={Pin} disabled onSelect={() => setLast("置顶")}>置顶</MenuItem>
+        <MenuItem icon={Copy} onSelect={() => setLast("复制")}>复制</MenuItem>
+        <MenuSeparator />
+        <MenuItem icon={Trash2} tone="danger" onSelect={() => setLast("删除")}>删除</MenuItem>
+      </Menu>
+      <Button {...sorts.triggerProps} id="menu-sort">排序</Button>
+      <Menu {...sorts.menuProps} label="排序">
+        <MenuLabel>排序方式</MenuLabel>
+        {["按名称", "按修改时间"].map(option => <MenuItemRadio key={option} checked={sort === option}
+          onSelect={() => { setSort(option); setLast(option); }}>{option}</MenuItemRadio>)}
+      </Menu>
+    </div>
+    <p id="menu-last" role="status">最近操作：{last}</p>
+  </>;
+}
+
 function Sample() {
   const [inspection, setInspection] = useState("移入组件或用 Tab 聚焦，查看浏览器的实际样式。");
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const inspect = (event: Event) => {
-      const target = event.target instanceof Element ? event.target.closest("input, .session-index-open, .tool-op-summary") : null;
+      const target = event.target instanceof Element ? event.target.closest("input, select, textarea, .ui-menu-item, .session-index-open, .tool-op-summary") : null;
       if (!target) return;
       clearTimeout(timer);
       timer = setTimeout(() => {
@@ -111,7 +191,7 @@ function Sample() {
         const item = target.closest(".session-index-item");
         const text = target.querySelector(".tool-op-argument") ?? target;
         const states = [target.matches(":hover") && "悬停", target.matches(":focus-visible") && "焦点",
-          target.matches(":disabled") && "禁用", target.getAttribute("aria-invalid") === "true" && "错误探针",
+          target.matches(":disabled") && "禁用", target.getAttribute("aria-invalid") === "true" && "错误",
           item?.classList.contains("active") && "选中", target.getAttribute("aria-expanded") === "true" && "展开"].filter(Boolean);
         setInspection(`${states.join(" + ") || "默认"}\n背景  ${getComputedStyle(item ?? target).backgroundColor}\n文字  ${getComputedStyle(text).color}\n边框  ${style.borderColor}\n焦点  ${style.outline}\n阴影  ${style.boxShadow}\n透明度  ${style.opacity}`);
       }, 150);
@@ -130,7 +210,7 @@ function Sample() {
     };
   }, []);
   return <I18nContext.Provider value={UI_TEXT.zh}><div ref={ref} className="sample-root">
-    {initialFamily === "field" ? <Fields /> : initialFamily === "navigation" ? <Navigation /> : <Tools />}
+    {initialFamily === "field" ? <Fields /> : initialFamily === "navigation" ? <Navigation /> : initialFamily === "menu" ? <Menus /> : <Tools />}
     <details className="sample-inspector"><summary>查看当前计算样式</summary><pre>{inspection}</pre></details>
   </div></I18nContext.Provider>;
 }
@@ -165,11 +245,10 @@ function Gallery() {
     <header className="gallery-header">
       <div><p className="gallery-context">LXE Agent / CDS 适配资料</p><h1>组件状态展示</h1>
         <p className="gallery-description">把亮暗主题放在一起，检查每一次悬停、选择与聚焦。</p></div>
-      <a className="gallery-link" href="#adaptation">查看当前适配表</a>
     </header>
     <div className="gallery-toolbar">
       <nav aria-label="组件类别">{families.map(item => <button type="button" key={item.id} aria-current={family === item.id ? "page" : undefined}
-        onClick={() => choose(item.id as Family)}>{item.title}</button>)}</nav>
+        onClick={() => choose(item.id)}>{item.title}</button>)}</nav>
       <button type="button" className="gallery-reset" onClick={() => { setRevision(value => value + 1); setHeight({}); }}>重置样本</button>
     </div>
     <section className="gallery-explanation">
@@ -183,24 +262,8 @@ function Gallery() {
           src={frameUrl(mode)} style={{ height: Math.max(height.light ?? 400, height.dark ?? 400) }} />
       </section>)}
     </div>
-    <section className="gallery-evidence" id="adaptation">
-      <div className="gallery-section-heading"><h2>当前适配表</h2><span>首批 3 类组件 · {adaptation.reviewedOn}</span></div>
-      <p>{component.scope}</p>
-      <div className="gallery-table-scroll"><table>
-        <thead><tr><th>状态</th><th>当前实现</th><th>证据与边界</th></tr></thead>
-        <tbody>{component.states.map(state => <tr key={state.id}><th scope="row">{state.label}</th>
-          <td>{state.lxe}</td><td><span className={`gallery-tag ${["实现缺口", "已知偏差"].includes(state.classification) ? "gap" : ""}`}>{state.classification}</span>
-            <p>{state.upstream.length ? state.upstream.join("、") : "未取得专用上游依据 / 本地接口判断"}</p></td></tr>)}</tbody>
-      </table></div>
-      <details className="gallery-sources"><summary>原始出处、源码位置与未验证项</summary>
-        <ul>{component.implementation.map(file => <li key={file}><code>{file}</code></li>)}</ul>
-        {adaptation.sources.filter(source => component.states.some(state => state.upstream.includes(source.id))).map(source =>
-          <p key={source.id}><strong>{source.id} · {source.kind}</strong><br /><code>{source.file}</code><br />{source.locator}。{source.note}</p>)}
-        <ul>{component.gaps.map(gap => <li key={gap}>{gap}</li>)}</ul>
-      </details>
-    </section>
-    <footer className="gallery-footer"><p>上游来源：{adaptation.upstreamVersion}。</p>
-      <p>样本全部使用本地示例数据。亮暗表现一致不等于完成无障碍审计；本地验证也不等于已证实 Claude 的运行时实现。</p></footer>
+    <footer className="gallery-footer">
+      <p>样本全部使用本地示例数据。状态与证据对照见 docs/design/cds/current-adaptation.md。</p></footer>
   </main>;
 }
 createRoot(document.getElementById("root")!).render(sample ? <Sample /> : <Gallery />);

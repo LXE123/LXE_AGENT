@@ -292,59 +292,15 @@
 .file-open-split .file-open-part+.file-open-part {
   border-left:1px solid var(--border);
   padding:var(--space-4)}
-.file-open-control img,.file-open-menu img {
+.file-open-split img {
   width:16px;
   height:16px;
   object-fit:contain}
 .file-open-menu {
-  position:absolute;
-  width:max-content;
-  min-width:200px;
-  max-width:min(300px,calc(100vw - 16px));
-  max-height:350px;
-  overflow:auto;
-  font-size:var(--font-size-ui);
-  line-height:var(--line-height-ui);
-  background:var(--surface-popover);
-  color:var(--text);
-  border:1px solid var(--border);
-  box-shadow:var(--shadow-md);
-  border-radius:var(--radius-md);
-  z-index:var(--layer-overlay);
-  padding:var(--space-4)}
-.file-open-menu .file-open-menu-item {
-  display:flex;
-  align-items:center;
-  gap:var(--space-8);
-  width:100%;
-  min-height:var(--control-sm);
-  padding:var(--space-6) var(--space-8);
-  border:0;
-  border-radius:var(--radius-sm);
-  background:none;
-  color:inherit;
-  text-align:left}
+  min-width:min(200px,calc(100vw - var(--space-16)));
+  max-width:min(300px,calc(100vw - var(--space-16)))}
 .file-open-retry, .file-open-menu .file-error-copy {
   width:100%}
-.file-open-menu .file-open-menu-item:hover {
-  background:var(--fill)}
-.file-open-menu :is(img,svg) { flex:none }
-.file-open-app-name { flex:1; min-width:0; overflow-wrap:anywhere }
-.file-open-app-default {
-  flex:none;
-  margin-left:var(--space-4);
-  color:var(--text-soft);
-  font-size:var(--font-size-caption);
-  white-space:nowrap}
-.file-open-menu-divider {
-  height:1px;
-  margin:var(--space-4) var(--space-8);
-  background:var(--border)}
-
-.file-open-menu [role=alert] {
-  white-space:pre-wrap;
-  overflow-wrap:anywhere;
-  padding:var(--space-8)}
 .turn-file-item>.file-open-control,.sent-file-with-actions>.file-open-control {
   position:static;
   align-self:center;
@@ -452,13 +408,12 @@
 .tool-sidebar-theme :is(.file-tab-strip, .file-document-toolbar, .file-tree,
   .file-text-actions, .file-zoom-bar, .file-pdf-navigation, .file-failure-panel,
   .file-error-details, .tools-start, .tool-status),
-.file-open-menu.tool-sidebar-theme,
 .file-action-notice.tool-sidebar-theme {
-  & :is(:where(.file-tab-control, .file-tree-entry, .file-open-part, .file-open-menu-item, .tools-start-card), input, select, summary):focus-visible {
+  & :is(:where(.file-tab-control, .file-tree-entry, .file-open-part, .tools-start-card), input, select, summary):focus-visible {
     outline:2px solid var(--accent);
     outline-offset:-2px;
   }
-  & :where(.file-tab-control, .file-tree-entry, .file-open-part, .file-open-menu-item, .tools-start-card):disabled {
+  & :where(.file-tab-control, .file-tree-entry, .file-open-part, .tools-start-card):disabled {
     color:var(--text-disabled);
     opacity:1;
     cursor:default;

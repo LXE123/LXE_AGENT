@@ -1,4 +1,1 @@
-.amazon-peak-days { display: flex; align-items: center; gap: var(--space-12); }
-.amazon-peak-days input { width: 88px; }
-.amazon-peak-toggle { display: flex; align-items: center; gap: var(--space-8); }
-.amazon-peak-toggle input { width: 18px; height: 18px; accent-color: var(--accent); }
+.amazon-peak-days { width: 88px; }

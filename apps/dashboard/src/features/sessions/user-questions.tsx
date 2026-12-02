@@ -1,3 +1,4 @@
+import { Field, Textarea } from "../../shared/ui/field";
 import { Button, IconButton } from "../../shared/ui/button";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, Check, ChevronLeft, ChevronRight, X } from "lucide-react";
@@ -12,7 +13,7 @@ const pageKey = (id: string) => `lxe.question-page.${id}`;
 function resizeCustomInput(input: HTMLTextAreaElement): void {
   const border = input.offsetHeight - input.clientHeight;
   input.style.height = "0px";
-  input.style.height = `${input.scrollHeight + border}px`;
+  input.style.height = `${Math.min(120, input.scrollHeight + border)}px`;
 }
 function initialPage(request: PendingUserQuestion): number {
   try {
@@ -199,15 +200,17 @@ export function UserQuestionCard({ request, onAnswered, onBusy }: {
             <span className="user-question-number" aria-hidden="true">{selected ? <Check size={ICON.xs} /> : index + 1}</span>
           </label>;
         })}
-        <label className="user-question-custom" htmlFor={customId}>
-            <span className="user-question-custom-heading"><span>{question.options?.length ? t.custom : t.freeText}</span>
-              {question.options?.length ? <span className="user-question-number" aria-hidden="true">{question.options.length + 1}</span> : null}
-            </span>
-            <textarea ref={customInput} id={customId} value={answer.custom ?? ""} placeholder={t.customPlaceholder}
-              aria-label={question.options?.length ? t.custom : t.freeText} maxLength={8192} rows={1} onChange={event => update(page, {
-              custom: event.target.value, ...(question.multi_select ? {} : { selected: [] }),
-            })} />
-          </label>
+        <div className="user-question-custom">
+          <Field id={customId} label={<span className="user-question-custom-heading">
+            <span>{question.options?.length ? t.custom : t.freeText}</span>
+            {question.options?.length ? <span className="user-question-number" aria-hidden="true">{question.options.length + 1}</span> : null}
+          </span>}>
+            <Textarea ref={customInput} value={answer.custom ?? ""} placeholder={t.customPlaceholder}
+              maxLength={8192} rows={1} onChange={event => update(page, {
+                custom: event.target.value, ...(question.multi_select ? {} : { selected: [] }),
+              })} />
+          </Field>
+        </div>
       </fieldset>
     </div>
     <footer className="user-question-actions">

@@ -18,36 +18,10 @@
 .capabilities-theme .workspace-header-actions { align-items: center; gap: var(--space-16); padding-bottom: 0; }
 .capabilities-theme .workspace-view-content { container: capabilities-content / inline-size; }
 .capabilities-theme .skill-add-menu { align-self: start; }
-.capabilities-theme :is(:where(.catalog-section-toggle, .catalog-item, .workspace-subnav-item, .skill-menu-item), a, summary):focus-visible {
+.capabilities-theme :is(:where(.catalog-section-toggle, .catalog-item, .workspace-subnav-item), a, summary):focus-visible {
   outline: 2px solid var(--accent); outline-offset: 3px;
 }
-.capabilities-theme :is(input, select, textarea) {
-  border: 1px solid var(--border); border-radius: var(--radius-md);
-  background: var(--field); color: var(--text); font: inherit;
-}
-.capabilities-theme :is(input, select, textarea):hover:not(:disabled) { border-color: var(--border-strong); }
-.capabilities-theme :is(input, select, textarea):focus-visible {
-  outline: none; border-color: transparent; box-shadow: var(--focus-shadow);
-}
-.capabilities-theme :is(input, textarea)::placeholder { color: var(--text-muted); opacity: 1; }
-.capabilities-theme :where(.catalog-section-toggle, .catalog-item, .workspace-subnav-item, .skill-menu-item):disabled { cursor: not-allowed; color: var(--text-muted); }
-.capabilities-theme .skill-add-menu-popup {
-  padding: var(--space-6); background: var(--surface-popover); border-color: var(--border);
-  box-shadow: var(--shadow-md); border-radius: var(--radius-lg);
-}
-.capabilities-theme .skill-add-menu-popup .skill-menu-item { font-size: var(--font-size-ui); color: var(--text); }
-.capabilities-theme .skill-add-menu-popup .skill-menu-item:hover { background: var(--fill); }
-.capabilities-theme .skill-add-menu > .skill-add-menu-popup {
-  border-color: var(--fill);
-  box-shadow: var(--shadow-md);
-}
-.capabilities-theme .skill-add-menu > .skill-add-menu-popup .skill-menu-item:is(:hover, :focus-visible) {
-  background: var(--fill);
-  outline: none;
-}
-.capabilities-theme .dashboard-query-notice {
-  background: var(--danger-soft); color: var(--danger); border-color: var(--danger-border);
-}
+.capabilities-theme :where(.catalog-section-toggle, .catalog-item, .workspace-subnav-item):disabled { cursor: not-allowed; color: var(--text-muted); }
 .capabilities-theme .dashboard-refresh-indicator { background: var(--surface-popover); }
 .capabilities-theme .empty-state {
   padding: var(--space-32) var(--space-20); border: 1px solid var(--border); border-radius: var(--radius-lg);
@@ -113,8 +87,6 @@
 .capabilities-theme .mcp-toggle {
   min-width: 64px;
 }
-.capabilities-theme .connection-row-error { padding: var(--space-10) var(--space-12); border-radius: var(--radius-sm); background: var(--danger-soft); font-size: var(--font-size-small); overflow-wrap: anywhere; }
-
 /* Model comparison keeps a single flat tile per provider, with no inner card. */
 .capabilities-theme .models-page { gap: var(--space-32); }
 .capabilities-theme .models-source-section { gap: var(--space-20); margin: 0; }
@@ -134,7 +106,7 @@
   --model-card-muted: var(--text-soft);
   --model-card-soft-text: var(--text-soft);
   --model-panel-border: var(--border);
-  --model-input-bg: var(--field);
+
   min-height: 0; max-width: none; padding: var(--space-24); border: 1px solid var(--border);
   border-radius: var(--radius-lg); background: var(--bg); box-shadow: none; transform: none; transition: none;
 }
@@ -154,8 +126,6 @@
 .capabilities-theme .model-showcase-variants { margin-top: var(--space-20); }
 .capabilities-theme .model-showcase-variant,
 .capabilities-theme .model-showcase-variant.current { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; backdrop-filter: none; gap: var(--space-16); }
-.capabilities-theme .model-showcase-variant-header > label { font-size: var(--font-size-small); font-weight: var(--font-weight-regular); }
-.capabilities-theme .model-showcase-select { min-height: var(--control-md); font-family: var(--font-mono); font-size: var(--font-size-small); font-weight: var(--font-weight-regular); }
 .capabilities-theme .model-showcase-metrics { padding: var(--space-16) 0; border-color: var(--fill); }
 .capabilities-theme .model-showcase-metrics > div + div { border-color: var(--fill); }
 .capabilities-theme .model-showcase-metrics dt { font-size: var(--font-size-caption); font-weight: var(--font-weight-regular); }
@@ -176,7 +146,6 @@
 .capabilities-theme .skill-markdown { padding-top: 0; }
 .capabilities-theme .skill-detail-info { padding: var(--space-16); border-color: var(--border); background: var(--bg); font-size: var(--font-size-ui); }
 .capabilities-theme .skill-content-pre { background: var(--bg); border-color: var(--border); color: var(--text); }
-.capabilities-theme .skill-file-select { min-height: var(--control-md); padding: var(--space-6) var(--space-10); font-size: var(--font-size-ui); }
 
 .capabilities-theme .modal-subtitle p { -webkit-line-clamp: unset; white-space: normal; color: var(--text-soft); font-size: var(--font-size-ui); }
 .capabilities-theme .modal-subtitle-tip { display: none; }
