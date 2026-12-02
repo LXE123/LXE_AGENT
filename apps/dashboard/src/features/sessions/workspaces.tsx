@@ -1,7 +1,7 @@
 import { Select } from "../../shared/ui/field";
 import { Button, IconButton } from "../../shared/ui/button";
 import { Badge } from "../../shared/ui/badge";
-import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ComponentProps } from "react";
 import { FolderOpen, FolderPlus, MoreHorizontal, Plus } from "lucide-react";
 import { ICON } from "../../shared/icon-size";
 import { flattenSessionPages, queryError, useSessionsInfiniteQuery, useSessionStatus } from "../../api/queries";
@@ -32,8 +32,8 @@ type WorkspaceIndexProps = Omit<IndexProps, "onNew"> & {
   onChoose: () => void;
 };
 
-function WorkspaceGroup({ workspace, label, props, onActions }: {
-  workspace: SessionWorkspace | null; label: string; props: WorkspaceIndexProps;
+function WorkspaceGroup({ workspace, label, props, menuId, onActions }: {
+  workspace: SessionWorkspace | null; label: string; props: WorkspaceIndexProps; menuId?: string;
   onActions: (workspace: SessionWorkspace, anchor: HTMLElement) => void;
 }) {
   const t = useUiText();
@@ -55,7 +55,8 @@ function WorkspaceGroup({ workspace, label, props, onActions }: {
       {workspace ? <>
         <IconButton icon={MoreHorizontal} className="workspace-icon-button workspace-actions-trigger" disabled={!props.enabled}
           title={t.workspaces.actions} label={`${t.workspaces.actions}: ${label}`} aria-haspopup="menu"
-          onClick={event => onActions(workspace, event.currentTarget)} />
+          aria-expanded={!!menuId} aria-controls={menuId} popoverTarget={menuId}
+          onClick={event => { event.preventDefault(); onActions(workspace, event.currentTarget); }} />
         <IconButton icon={Plus} className="workspace-icon-button" label={t.workspaces.newIn(label)} onClick={() => props.onNew(workspace.workspace_id)} />
       </> : null}
     </div>
@@ -75,13 +76,10 @@ export function WorkspacesIndex(props: WorkspaceIndexProps) {
   const t = useUiText();
   const groups = workspaceGroups(props.workspaces, props.defaultDirectory);
   const newButton = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
   const [menu, setMenu] = useState<{ workspace: SessionWorkspace; anchor: HTMLElement } | null>(null);
   const [renaming, setRenaming] = useState<SessionWorkspace | null>(null);
   const [deleting, setDeleting] = useState<{ workspace: SessionWorkspace; label: string } | null>(null);
-  const closeMenu = useCallback((restoreFocus = true) => {
-    if (restoreFocus) menu?.anchor.focus();
-    setMenu(null);
-  }, [menu]);
   const closeDelete = useCallback((deleted = false) => {
     setDeleting(null);
     if (deleted) requestAnimationFrame(() => newButton.current?.focus());
@@ -102,14 +100,15 @@ export function WorkspacesIndex(props: WorkspaceIndexProps) {
       {props.workspacesLoading ? <div className="workspace-loading" role="status">{t.sessions.loading}</div> : null}
       {groups.map(group => <WorkspaceGroup key={group.workspace_id} workspace={group}
         label={workspaceLabel(group.directory, groups, props.defaultDirectory, t.workspaces.defaultName)} props={props}
-        onActions={(workspace, anchor) => setMenu({ workspace, anchor })} />)}
+        menuId={menu?.workspace.workspace_id === group.workspace_id ? menuId : undefined}
+        onActions={(workspace, anchor) => setMenu(current => current?.anchor === anchor ? null : { workspace, anchor })} />)}
       <WorkspaceGroup workspace={null} label={t.workspaces.ungrouped} props={props} onActions={() => {}} />
     </div>}
-    {menu ? <WorkspaceActionsMenu anchor={menu.anchor} onClose={closeMenu} onRename={() => {
-      menu.anchor.focus(); setRenaming(menu.workspace); setMenu(null);
+    {menu ? <WorkspaceActionsMenu id={menuId} anchor={menu.anchor} onClose={() => setMenu(null)} onRename={() => {
+      setRenaming(menu.workspace);
     }} onDelete={() => {
-      menu.anchor.focus(); setDeleting({ workspace: menu.workspace,
-        label: workspaceLabel(menu.workspace.directory, groups, props.defaultDirectory, t.workspaces.defaultName) }); setMenu(null);
+      setDeleting({ workspace: menu.workspace,
+        label: workspaceLabel(menu.workspace.directory, groups, props.defaultDirectory, t.workspaces.defaultName) });
     }} /> : null}
     {renaming ? <WorkspaceRenameDialog workspace={renaming} onClose={() => setRenaming(null)} onRename={props.onRename} /> : null}
     {deleting ? <WorkspaceDeleteDialog workspace={deleting.workspace} label={deleting.label}

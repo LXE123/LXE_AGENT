@@ -31,7 +31,7 @@ import { SentAttachmentList } from "./sent-attachments";
 import { FILE_TYPE_ICONS, FileAttachmentIcon, FileAttachmentInfo } from "./file-attachment-display";
 import { selectContextDisplay } from "./context-display";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { Menu, MenuItem } from "../../shared/ui/menu";
 import { StreamingMarkdown as MessageMarkdown } from "../../shared/ui/streaming-markdown";
 import { OpenMarkdownFileContext } from "../../shared/ui/markdown";
 import type { WorkspaceFileLink } from "../../shared/markdown";
@@ -1645,6 +1645,7 @@ export function SessionDetailView({
 }
 
 function SessionActionsMenu({
+  id,
   anchor,
   deletingBlocked,
   error,
@@ -1657,12 +1658,13 @@ function SessionActionsMenu({
   onFork,
   forkDisabled = false,
 }: {
+  id: string;
   anchor: HTMLElement;
   deletingBlocked: boolean;
   error: string;
   pending: boolean;
   session: SessionPayload;
-  onClose: (restoreFocus?: boolean) => void;
+  onClose: () => void;
   onDelete: () => void;
   onPin: () => void;
   onRename?: () => void;
@@ -1670,79 +1672,16 @@ function SessionActionsMenu({
   forkDisabled?: boolean;
 }) {
   const t = useUiText();
-  const menuRef = useRef<HTMLDivElement>(null);
-  const rect = anchor.getBoundingClientRect();
-  const width = 150;
-  const estimatedHeight = (error ? 147 : 116) + (onFork ? 32 : 0);
-  const left = Math.max(8, Math.min(window.innerWidth - width - 8, rect.right - width));
-  const top = rect.bottom + 5 + estimatedHeight <= window.innerHeight
-    ? rect.bottom + 5
-    : Math.max(8, rect.top - estimatedHeight - 5);
-
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      menuRef.current?.querySelector<HTMLButtonElement>("[role='menuitem']:not(:disabled)")?.focus();
-    });
-    const pointerDown = (event: PointerEvent) => {
-      const target = event.target;
-      if (target instanceof Node && !menuRef.current?.contains(target) && !anchor.contains(target)) {
-        onClose(false);
-      }
-    };
-    document.addEventListener("pointerdown", pointerDown);
-    return () => {
-      cancelAnimationFrame(frame);
-      document.removeEventListener("pointerdown", pointerDown);
-    };
-  }, [anchor, onClose]);
-
-  function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      onClose();
-      return;
-    }
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-    const items = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>("[role='menuitem']:not(:disabled)") ?? [])];
-    if (!items.length) return;
-    event.preventDefault();
-    const current = items.indexOf(document.activeElement as HTMLButtonElement);
-    const next = event.key === "Home" ? 0
-      : event.key === "End" ? items.length - 1
-        : event.key === "ArrowDown" ? (current + 1 + items.length) % items.length
-          : (current - 1 + items.length) % items.length;
-    items[next]?.focus();
-  }
-
-  return createPortal(
-    <div
-      aria-label={t.sessions.actionsFor(session.title || t.common.unnamedSession)}
-      className="session-actions-menu conversation-chrome-theme"
-      onKeyDown={handleKeyDown}
-      ref={menuRef}
-      role="menu"
-      style={{ left, top, width }}
-    >
-      {onRename && !session.blank ? <button className="session-menu-item" disabled={pending} onClick={onRename} role="menuitem" type="button"><Pencil size={ICON.xs} /><span>{t.sessions.rename}</span></button> : null}
-      {onFork && <button className="session-menu-item" disabled={pending || forkDisabled} onClick={onFork} role="menuitem" type="button"><GitFork size={ICON.xs} /><span>{t.sessions.createBranch}</span></button>}
-      <button className="session-menu-item" disabled={pending} onClick={onPin} role="menuitem" type="button">
-        {session.pinned_at > 0 ? <PinOff size={ICON.xs} /> : <Pin size={ICON.xs} />}
-        <span>{session.pinned_at > 0 ? t.sessions.unpin : t.sessions.pin}</span>
-      </button>
-      <button
-        className="danger session-menu-item session-menu-delete"
-        disabled={pending || deletingBlocked}
-        onClick={onDelete}
-        role="menuitem"
-        type="button"
-      >
-        <Trash2 size={ICON.xs} />
-        <span>{t.sessions.delete}</span>
-      </button>
-      {error ? <p className="session-actions-error" role="alert">{error}</p> : null}
-    </div>,
-    document.body,
-  );
+  return <Menu id={id} open anchor={anchor} placement="bottom-end" onOpenChange={onClose} className="session-actions-menu"
+    label={t.sessions.actionsFor(session.title || t.common.unnamedSession)}>
+    {onRename && !session.blank && <MenuItem icon={Pencil} disabled={pending} onSelect={onRename}>{t.sessions.rename}</MenuItem>}
+    {onFork && <MenuItem icon={GitFork} disabled={pending || forkDisabled} onSelect={onFork}>{t.sessions.createBranch}</MenuItem>}
+    <MenuItem icon={session.pinned_at > 0 ? PinOff : Pin} disabled={pending} onSelect={onPin}>
+      {session.pinned_at > 0 ? t.sessions.unpin : t.sessions.pin}
+    </MenuItem>
+    <MenuItem icon={Trash2} tone="danger" disabled={pending || deletingBlocked} onSelect={onDelete}>{t.sessions.delete}</MenuItem>
+    {error && <p className="session-actions-error" role="alert">{error}</p>}
+  </Menu>;
 }
 
 function SessionDeleteDialog({
@@ -1833,10 +1772,12 @@ export const SessionsIndex = React.memo(function SessionsIndex({
   const trimmedQuery = query.trim();
   const emptyLabel = trimmedQuery ? t.sessions.emptySearch : embedded ? t.workspaces.empty : t.sessions.empty;
   const showTable = sessions.length > 0;
+  const menuId = React.useId();
   const [menu, setMenu] = useState<{ anchor: HTMLElement; session: SessionPayload } | null>(null);
   const [confirmation, setConfirmation] = useState<SessionPayload | null>(null);
   const [actionPending, setActionPending] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [pinFailure, setPinFailure] = useState<{ sessionId: string; message: string } | null>(null);
   const blockedIds = useMemo(() => new Set(deleteBlockedSessionIds), [deleteBlockedSessionIds]);
   const searching = Boolean(trimmedQuery);
   const { pinned: pinnedSessions, recent: recentSessions } = useMemo(() => groupSidebarSessions(sessions, searching), [sessions, searching]);
@@ -1882,28 +1823,24 @@ export const SessionsIndex = React.memo(function SessionsIndex({
     maybeLoadMore();
   }, [sessions.length, initialLoading, loadingMore, hasMore, loadMoreError]);
 
-  const closeMenu = useCallback((restoreFocus = true) => {
-    setMenu((current) => {
-      if (restoreFocus) current?.anchor.focus();
-      return null;
-    });
-    setActionError("");
+  const closeMenu = useCallback(() => {
+    setMenu(null);
+    setPinFailure(null);
   }, []);
 
   useEffect(() => {
     if (visible) return;
-    closeMenu(false);
+    closeMenu();
   }, [closeMenu, visible]);
 
   async function pinSelected() {
     if (!menu || actionPending) return;
     setActionPending(true);
-    setActionError("");
     try {
       await onPin(menu.session, menu.session.pinned_at <= 0);
-      closeMenu();
     } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : String(cause));
+      setPinFailure({ sessionId: menu.session.session_id, message: cause instanceof Error ? cause.message : String(cause) });
+      if (document.activeElement === menu.anchor) setMenu(menu);
     } finally {
       setActionPending(false);
     }
@@ -1968,11 +1905,14 @@ export const SessionsIndex = React.memo(function SessionsIndex({
           size="sm" icon={MoreVertical}
           aria-expanded={menuOpen}
           aria-haspopup="menu"
+          aria-controls={menuOpen ? menuId : undefined}
+          popoverTarget={menuOpen ? menuId : undefined}
           label={t.sessions.actionsFor(sessionTitle)}
           className="session-index-actions"
           onClick={(event) => {
+            event.preventDefault();
             event.stopPropagation();
-            setActionError("");
+            setPinFailure(null);
             setMenu(menuOpen ? null : { anchor: event.currentTarget, session });
           }} />
       </div>
@@ -2013,6 +1953,8 @@ export const SessionsIndex = React.memo(function SessionsIndex({
         </div>
       ) : null}
       {error ? <EmptyState label={t.common.errorPrefix(t.sessions.errorLabel, error)} /> : null}
+      {pinFailure && pinFailure.sessionId !== menu?.session.session_id &&
+        <p className="session-actions-error" role="alert">{pinFailure.message}</p>}
       {!showTable && initialLoading && !error ? <EmptyState label={t.sessions.loading} /> : null}
       {!showTable && !initialLoading && !error ? (
         embedded && !searchOpen ? <div className="workspace-empty">{emptyLabel}</div> : <EmptyState label={emptyLabel} />
@@ -2021,7 +1963,7 @@ export const SessionsIndex = React.memo(function SessionsIndex({
         <div
           className={embedded && searchOpen ? "session-index-list sidebar-scroll-area" : "session-index-list"}
           onScroll={() => {
-            closeMenu(false);
+            closeMenu();
             maybeLoadMore();
           }}
           ref={sessionListRef}
@@ -2048,20 +1990,21 @@ export const SessionsIndex = React.memo(function SessionsIndex({
       ) : null}
       {menu ? (
         <SessionActionsMenu
+          id={menuId}
           anchor={menu.anchor}
           deletingBlocked={blockedIds.has(menu.session.session_id)}
-          error={actionError}
+          error={pinFailure?.sessionId === menu.session.session_id ? pinFailure.message : ""}
           pending={actionPending}
           session={menu.session}
           onClose={closeMenu}
           onDelete={() => {
             if (blockedIds.has(menu.session.session_id)) return;
+            setActionError("");
             setConfirmation(menu.session);
-            closeMenu(false);
           }}
           onPin={() => void pinSelected()}
-          onRename={onRenameSession ? () => { const session = menu.session; closeMenu(); onRenameSession(session); } : undefined}
-          onFork={onForkSession ? () => { const session = menu.session; closeMenu(); void onForkSession(session); } : undefined}
+          onRename={onRenameSession ? () => onRenameSession(menu.session) : undefined}
+          onFork={onForkSession ? () => void onForkSession(menu.session) : undefined}
           forkDisabled={forking || !!menu.session.blank || blockedIds.has(menu.session.session_id)
             || ["running", "stopping", "queued"].includes(statuses?.get(menu.session.session_id)?.state ?? "")
             || waitingSessionIds?.has(menu.session.session_id)}

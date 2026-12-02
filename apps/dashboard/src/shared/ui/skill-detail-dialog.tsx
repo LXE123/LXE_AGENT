@@ -1,6 +1,6 @@
 import { Select } from "./field";
 import { IconButton } from "./button";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MoreHorizontal } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import type { SkillPayload } from "../../api/payloads";
@@ -9,53 +9,21 @@ import { skillTypeLabel } from "../format";
 import { useUiText } from "../i18n";
 import { markdownWithoutFrontMatter, remarkOmitLeadingSkillTitle } from "../markdown";
 import { markdownComponents, markdownRehypePlugins, markdownRemarkPlugins } from "./markdown";
+import { Menu, MenuItem, useMenu } from "./menu";
 import { Dialog } from "./dialog";
 
 const skillPreviewRemarkPlugins = [...markdownRemarkPlugins, remarkOmitLeadingSkillTitle];
 
-type MenuItem = { label: string; disabled?: boolean; action: () => void };
+type SkillAction = { label: string; disabled?: boolean; action: () => void };
 
-function SkillMoreMenu({ items }: { items: MenuItem[] }) {
+function SkillMoreMenu({ items }: { items: SkillAction[] }) {
   const t = useUiText();
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const initialIndex = useRef(0);
-  const menuId = useId();
-  const controls = () => Array.from(root.current?.querySelectorAll<HTMLButtonElement>("[role='menuitem']:not(:disabled)") ?? []);
-  useEffect(() => {
-    if (!open) return;
-    const buttons = controls();
-    buttons.at(initialIndex.current)?.focus();
-    const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
-  }, [open]);
-  return <div className="skill-detail-header-actions skill-more-menu" ref={root}
-    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
-    onKeyDown={event => {
-      if (event.key === "Escape" && open) {
-        event.preventDefault(); event.stopPropagation(); setOpen(false); trigger.current?.focus();
-      } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
-        event.preventDefault();
-        const last = event.key === "ArrowUp" || event.key === "End";
-        if (!open) { initialIndex.current = last ? -1 : 0; setOpen(true); return; }
-        const buttons = controls();
-        const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
-        const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
-          : (current + (event.key === "ArrowUp" ? -1 : 1) + buttons.length) % buttons.length;
-        buttons[next]?.focus();
-      }
-    }}>
-    <IconButton variant="secondary" icon={MoreHorizontal} className="icon-button" ref={trigger} label={t.skillModal.more}
-      aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
-      onClick={() => { initialIndex.current = 0; setOpen(!open); }} />
-    {open ? <div className="skill-add-menu-popup" role="menu" id={menuId} aria-label={t.skillModal.more}>
-      {items.map(item => <button className="skill-menu-item" key={item.label} type="button" role="menuitem" tabIndex={-1} disabled={item.disabled}
-        onClick={() => { setOpen(false); trigger.current?.focus(); item.action(); }}>{item.label}</button>)}
-    </div> : null}
+  const { triggerProps, menuProps } = useMenu({ placement: "bottom-end" });
+  return <div className="skill-detail-header-actions">
+    <IconButton {...triggerProps} variant="secondary" icon={MoreHorizontal} className="icon-button" label={t.skillModal.more} />
+    {menuProps.open && <Menu {...menuProps} label={t.skillModal.more}>
+      {items.map(item => <MenuItem key={item.label} disabled={item.disabled} onSelect={item.action}>{item.label}</MenuItem>)}
+    </Menu>}
   </div>;
 }
 

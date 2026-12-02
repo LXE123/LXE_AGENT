@@ -362,7 +362,8 @@ app.whenReady().then(async () => {
         const item = document.querySelector('dialog:modal [role=menuitem]'), r = item.getBoundingClientRect();
         return item.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
       })()`), true, "the visible menu item receives pointer input");
-      await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
+      win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+      win.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
       await wait("!document.querySelector('[role=menu]')", "Escape closes nested menu first");
       assert.equal(await js("!!document.querySelector('.file-image-dialog')"), true);
       await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");

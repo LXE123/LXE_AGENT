@@ -169,44 +169,7 @@
 .welcome-panel.conversation-chrome-theme .welcome-panel-title { color: var(--text); }
 :root .welcome-panel.conversation-chrome-theme .welcome-metrics > div { background: var(--fill); }
 
-/* Portal menus carry their own theme because they live outside the sidebar. */
-.session-actions-menu.conversation-chrome-theme {
-  background: var(--surface-popover);
-  box-shadow: var(--shadow-md);
-}
-
-.workspace-actions-menu {
-  width: max-content;
-  min-width: min(180px, calc(100vw - 16px));
-  max-width: calc(100vw - 16px);
-}
-.workspace-actions-menu .session-menu-item > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.conversation-fork-menu[popover] {
-  position: fixed;
-  inset: auto;
-  position-area: bottom span-left;
-  justify-self: end;
-  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
-  margin: var(--space-4) 0;
-  width: max-content;
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface-popover);
-  color: var(--text);
-  box-shadow: var(--shadow-md);
-}
-.conversation-fork-menu[popover]:not(:popover-open) { display: none; }
-.conversation-fork-menu--reply[popover] {
-  position-area: top span-right;
-  justify-self: start;
-}
-.conversation-fork-menu [role="menuitem"] { min-height: var(--control-sm); gap: var(--space-8); padding-inline: var(--space-8); border-radius: var(--radius-md); }
+.workspace-actions-menu { min-width: min(180px, calc(100vw - var(--space-16))); }
 .answer-footer .message-meta.role-assistant { color: var(--text-muted); }
 .answer-footer .message-meta.role-assistant { gap: var(--space-2); min-height: 24px; }
 .answer-footer .message-meta time { margin-inline-start: var(--space-4); }

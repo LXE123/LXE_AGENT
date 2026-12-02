@@ -4,7 +4,9 @@ import { I18nContext, UI_TEXT } from "../../src/shared/i18n";
 import { SessionsIndex, UnifiedConversationRow } from "../../src/features/sessions/view";
 import { Field, Input, Select, Textarea } from "../../src/shared/ui/field";
 import { Checkbox, CheckboxChip, SegmentedControl, Switch } from "../../src/shared/ui/choice";
-import { LayoutGrid, List } from "lucide-react";
+import { IconButton, Button } from "../../src/shared/ui/button";
+import { Menu, MenuItem, MenuItemRadio, MenuLabel, MenuSeparator, useMenu } from "../../src/shared/ui/menu";
+import { Copy, LayoutGrid, List, MoreHorizontal, Pencil, Pin, Trash2 } from "lucide-react";
 import type { ToolOperation } from "../../src/features/sessions/conversation";
 import type { SessionPayload } from "../../src/api/payloads";
 import "../../src/styles.css";
@@ -12,7 +14,7 @@ import "../../src/desktop/settings-theme.css";
 import "../../src/features/sessions/sidebar-theme.css";
 import "./cds-gallery.css";
 
-type Family = "field" | "navigation" | "tool";
+type Family = "field" | "navigation" | "tool" | "menu";
 const families: { id: Family; title: string; reuse: string; instructions: string }[] = [
   { id: "field", title: "表单字段与选择控件", reuse: "共享表单字段、选择控件及其生产样式",
     instructions: "在普通字段中输入，用 Tab 跳过禁用项并聚焦错误字段。移动鼠标比较字段的边框和焦点环。勾选执行日，再用方向键切换时间范围。" },
@@ -20,9 +22,11 @@ const families: { id: Family; title: string; reuse: string; instructions: string
     instructions: "点击切换当前会话；悬停选中与未选中的行；用 Tab / Enter 导航。更多菜单沿用生产组件，动作只修改当前样本数据。" },
   { id: "tool", title: "工具调用条", reuse: "生产 UnifiedConversationRow",
     instructions: "五种执行状态均可悬停、用 Tab 聚焦和点击展开。示例命令只作为文本展示，不会执行。" },
+  { id: "menu", title: "菜单与浮层", reuse: "共享 Menu 与 Popover",
+    instructions: "打开更多操作，用方向键移动，按 Enter 执行。右侧的排序菜单靠近窗口边缘时会自动换边。" },
 ];
 const params = new URLSearchParams(location.search);
-const familyFrom = (value: string | null): Family => value === "navigation" || value === "tool" ? value : "field";
+const familyFrom = (value: string | null): Family => value === "navigation" || value === "tool" || value === "menu" ? value : "field";
 const initialFamily = familyFrom(params.get("component"));
 const sample = params.get("sample") === "1";
 const theme = params.get("theme") === "dark" ? "dark" : "light";
@@ -147,13 +151,39 @@ function Tools() {
   </div>;
 }
 
+function Menus() {
+  const actions = useMenu();
+  const sorts = useMenu();
+  const [last, setLast] = useState("尚未操作");
+  const [sort, setSort] = useState("按名称");
+  return <>
+    <div className="gallery-menu-triggers">
+      <IconButton {...actions.triggerProps} id="menu-actions" icon={MoreHorizontal} label="更多操作" />
+      <Menu {...actions.menuProps} label="更多操作">
+        <MenuItem icon={Pencil} onSelect={() => setLast("重命名")}>重命名</MenuItem>
+        <MenuItem icon={Pin} disabled onSelect={() => setLast("置顶")}>置顶</MenuItem>
+        <MenuItem icon={Copy} onSelect={() => setLast("复制")}>复制</MenuItem>
+        <MenuSeparator />
+        <MenuItem icon={Trash2} tone="danger" onSelect={() => setLast("删除")}>删除</MenuItem>
+      </Menu>
+      <Button {...sorts.triggerProps} id="menu-sort">排序</Button>
+      <Menu {...sorts.menuProps} label="排序">
+        <MenuLabel>排序方式</MenuLabel>
+        {["按名称", "按修改时间"].map(option => <MenuItemRadio key={option} checked={sort === option}
+          onSelect={() => { setSort(option); setLast(option); }}>{option}</MenuItemRadio>)}
+      </Menu>
+    </div>
+    <p id="menu-last" role="status">最近操作：{last}</p>
+  </>;
+}
+
 function Sample() {
   const [inspection, setInspection] = useState("移入组件或用 Tab 聚焦，查看浏览器的实际样式。");
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const inspect = (event: Event) => {
-      const target = event.target instanceof Element ? event.target.closest("input, select, textarea, .session-index-open, .tool-op-summary") : null;
+      const target = event.target instanceof Element ? event.target.closest("input, select, textarea, .ui-menu-item, .session-index-open, .tool-op-summary") : null;
       if (!target) return;
       clearTimeout(timer);
       timer = setTimeout(() => {
@@ -180,7 +210,7 @@ function Sample() {
     };
   }, []);
   return <I18nContext.Provider value={UI_TEXT.zh}><div ref={ref} className="sample-root">
-    {initialFamily === "field" ? <Fields /> : initialFamily === "navigation" ? <Navigation /> : <Tools />}
+    {initialFamily === "field" ? <Fields /> : initialFamily === "navigation" ? <Navigation /> : initialFamily === "menu" ? <Menus /> : <Tools />}
     <details className="sample-inspector"><summary>查看当前计算样式</summary><pre>{inspection}</pre></details>
   </div></I18nContext.Provider>;
 }
