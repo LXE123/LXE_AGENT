@@ -320,7 +320,6 @@ async function bootstrap(): Promise<void> {
     }
   };
   let gateway: DesktopGateway;
-  let cloud: DesktopCloudService | undefined;
   const logging = new DesktopLoggingManager({
     dataRoot: paths.dataRoot,
     environment: () => ({
@@ -352,9 +351,7 @@ async function bootstrap(): Promise<void> {
     desktopLoggingStatus: () => logging.status(),
     attachments: conversationAttachments,
     authBrowserEnvironment: () => authBrowserHost.environment(),
-    allowedSkillTypes: () => cloud?.allowedSkillTypes()
-      ?? config.cloudPermissionSnapshot()?.allowed_skill_types
-      ?? [],
+    allowedSkillTypes: () => cloud.allowedSkillTypes(),
     onHealthChanged: broadcastHealth,
     onDashboardInvalidated: (domains, sessionIds) => invalidations.push(domains, sessionIds),
     onConversationActivity: broadcastConversationActivity,
@@ -375,7 +372,7 @@ async function bootstrap(): Promise<void> {
       // Startup may have awaited while the identity or cache changed. Read the current value.
       await gateway.updateManagedLlmCredential(credential ? config.managedLlmCredential() : null);
       invalidations.push(["models"]);
-      await cloud?.check();
+      await cloud.check();
     },
   });
   activeGateway = gateway;
@@ -396,7 +393,7 @@ async function bootstrap(): Promise<void> {
         resourcesPath: process.resourcesPath,
         logger: cloudLogger,
       });
-  cloud = new DesktopCloudService({
+  const cloud = new DesktopCloudService({
     dataRoot: paths.dataRoot,
     llmConfigRoot: paths.llmConfigRoot,
     supported: cloudProvisioner.supported(),

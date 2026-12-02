@@ -1,6 +1,9 @@
+import { Notice } from "../../shared/ui/notice";
+import { Button } from "../../shared/ui/button";
 import { useCallback, useEffect, useState } from "react";
 import { FolderOpen, LoaderCircle, RefreshCw } from "lucide-react";
 import type { DesktopInputAssetSlot } from "@lxe/desktop-protocol";
+import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 import { WorkbenchPageHeader } from "./page-header";
 
@@ -66,16 +69,15 @@ export function InputAssetsWorkbench({
   return (
     <section className="workbench-tool-view workbench-detail input-assets-view" aria-labelledby="input-assets-title">
       <WorkbenchPageHeader title={copy.title} titleId="input-assets-title" description={copy.subtitle} onBack={onBack}
-        actions={<button className="workbench-refresh" disabled={loading} onClick={() => void refresh()} type="button">
-          {loading ? <LoaderCircle className="spin" size={14} /> : <RefreshCw size={14} />}
+        actions={<Button size="lg" icon={RefreshCw} loading={loading} className="workbench-refresh workbench-action" disabled={loading} onClick={() => void refresh()}>
           {loading ? copy.loading : copy.refresh}
-        </button>}
+        </Button>}
         metadata={slots?.length ? <p className="workbench-detail-meta">{copy.slotSummary(slots.filter(slot => slot.current && !slot.current_error && !slot.manifest_error).length, slots.length)}</p> : null} />
 
-      {error ? <p className="workbench-error" role="alert">{copy.loadError}: {error}</p> : null}
-      {revealError ? <p className="workbench-error" role="alert">{revealError}</p> : null}
+      {error ? <Notice tone="danger" className="workbench-detail-notice">{copy.loadError}: {error}</Notice> : null}
+      {revealError ? <Notice tone="danger" className="workbench-detail-notice">{revealError}</Notice> : null}
 
-      {loading && !slots ? <p className="workbench-loading" role="status"><LoaderCircle className="spin" size={16} />{copy.loading}</p> : null}
+      {loading && !slots ? <p className="workbench-loading" role="status"><LoaderCircle className="spin" size={ICON.md} />{copy.loading}</p> : null}
       {!loading && !error && slots?.length === 0 ? <p className="workbench-empty" role="status">{copy.noSlots}</p> : null}
       <div className="asset-slot-list" aria-busy={loading}>
         {(slots ?? []).map((slot) => {
@@ -86,18 +88,15 @@ export function InputAssetsWorkbench({
                   <h3>{slot.display_name}</h3>
                   <code>{slot.slot}</code>
                 </div>
-                <button onClick={() => void reveal(slot.slot)} type="button">
-                  <FolderOpen size={14} />
-                  {copy.reveal}
-                </button>
+                <Button className="workbench-action" size="lg" icon={FolderOpen} onClick={() => void reveal(slot.slot)}>{copy.reveal}</Button>
               </header>
               <p className="asset-slot-used-by">
                 <strong>{copy.usedBy}</strong>
                 {slot.used_by.join(copy.usedBySeparator)}
               </p>
-              {slot.manifest_error ? <p className="workbench-error" role="alert">{copy.integrityError}: {slot.manifest_error}</p> : null}
-              {slot.current_error ? <p className="workbench-error" role="alert">{copy.integrityError}: {slot.current_error}</p> : null}
-              {slot.previous_error ? <p className="workbench-error" role="alert">{copy.integrityError}: {slot.previous_error}</p> : null}
+              {slot.manifest_error ? <Notice tone="danger" role="none">{copy.integrityError}: {slot.manifest_error}</Notice> : null}
+              {slot.current_error ? <Notice tone="danger" role="none">{copy.integrityError}: {slot.current_error}</Notice> : null}
+              {slot.previous_error ? <Notice tone="danger" role="none">{copy.integrityError}: {slot.previous_error}</Notice> : null}
               {slot.current || slot.previous ? (
                 <dl className="asset-slot-versions">
                   {slot.current ? (

@@ -14,7 +14,7 @@
 | Electron 主进程 | 使用 Electron 自带 `node:sqlite`，退出前留下已提交但未确认的派发记录；新进程恢复后标为待确认，不自动重发。定义、会话/回合 ID 和偏移盐保持不变。 |
 | 文件与 Worker 生命周期 | 数据目录含中文和空格，bundle 路径含空格；复杂 RRULE 超时期间主线程继续响应，之后仍可计算。关闭后在同一 Electron 进程中立即删除数据库目录，确认不是依赖进程退出释放句柄。 |
 | Renderer 行为 | 会话历史窗口、Dashboard 页面、弹窗、就绪状态、Windows 标题栏与菜单，6 个场景测试通过。 |
-| CDS | 完整桌面布局下，亮暗主题共 28 组检查、86 项状态测量、16 张截图。包含与“能力”页标题和画布对齐、整页空状态、首次创建／最后删除切换，以及键盘、悬停/焦点/错误/禁用、窄屏。见 [Windows 报告](../design/cds/showcase/automations/windows/verification.json)。 |
+| CDS | 完整桌面布局下，亮暗主题共 28 组检查、86 项状态测量、16 张截图。包含与“能力”页标题和画布对齐、整页空状态、首次创建／最后删除切换，以及键盘、悬停/焦点/错误/禁用、窄屏。报告和截图已于 2026-12 移除，页面检查改为 CI 中的 `page.test.ts`。 |
 | 构建 | Windows `bun run typecheck`、`bun run desktop:build`、`bun run agent-cli:build` 均通过。这是源码构建，不是安装包验收。 |
 
 macOS 同时回归了修改的 SQLite / MCP 测试、新增 Electron 测试、历史定位测试、类型检查、生产边界检查和 CDS 验收。
@@ -41,7 +41,7 @@ macOS 同时回归了修改的 SQLite / MCP 测试、新增 Electron 测试、�
 bun test apps/gateway/test/orchestration/automations.test.ts apps/gateway/test/orchestration/local-conversation.test.ts apps/gateway/test/orchestration/scheduler.test.ts apps/gateway/test/orchestration/router.test.ts apps/dashboard/test/features/automations/form.test.ts apps/desktop/test/automation-store.test.ts apps/desktop/test/automation-stop.test.ts apps/desktop/test/automation-electron.test.ts apps/desktop/test/automation-clock-bundle.test.ts apps/desktop/test/desktop-mcp.test.ts
 bun run typecheck
 bun run desktop:build
-bun run cds:check:automations
+bun test apps/dashboard/test/features/automations/page.test.ts
 ```
 
 ## 创建表单、自动命名与思考强度复验（2026-10-24）
@@ -76,7 +76,7 @@ PR #121 整合 #123 后，基于源码提交 `776d2973` 在同一 Windows 实机
 ```sh
 bun test apps/gateway/test/orchestration/automations.test.ts apps/gateway/test/orchestration/automation-clock.test.ts apps/gateway/test/orchestration/scheduler.test.ts apps/gateway/test/orchestration/local-conversation.test.ts apps/gateway/test/orchestration/process-runtime.test.ts apps/desktop/test/automation-store.test.ts apps/desktop/test/automation-electron.test.ts apps/desktop/test/automation-clock-bundle.test.ts apps/desktop/test/desktop-mcp.test.ts apps/desktop/test/desktop-mcp-bundle.test.ts apps/agent-cli/test/desktop-mcp.test.ts packages/foundation/desktop-protocol/test/automations.test.ts packages/agent/runtime/test/state/dashboard-storage.test.ts apps/dashboard/test/features/automations/form.test.ts apps/dashboard/test/features/sessions/display-controller.test.ts
 bun test apps/dashboard/test/behavior/renderer.test.ts --test-name-pattern 'conversation-window|dashboard-pages|dialog|readiness|windows-titlebar|windows-menu'
-bun run cds:check:automations
+bun test apps/dashboard/test/features/automations/page.test.ts
 bun run typecheck
 bun run desktop:build
 bun run agent-cli:build

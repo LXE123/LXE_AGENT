@@ -1,10 +1,12 @@
+import { Notice } from "../../shared/ui/notice";
+import { Button } from "../../shared/ui/button";
 import React, { useEffect, useId, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { Check, ChevronDown, Shield, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { PendingApproval, PermissionMode } from "@lxe/desktop-protocol";
+import { ICON } from "../../shared/icon-size";
 import { useApprovalActions, useSessionPermissionMutation, useSessionPermissionQuery } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
-import { useDialogFocus } from "../../shared/ui/use-dialog-focus";
+import { ConfirmDialog } from "../../shared/ui/dialog";
 import "./permissions.css";
 
 const modes = ["read-only", "workspace-write", "danger-full-access"] as const;
@@ -40,7 +42,7 @@ export function PermissionPicker({ sessionId, initialMode, ready }: { sessionId:
   return <div className="conversation-model-picker permission-picker" ref={root}>
     <button type="button" ref={trigger} className="composer-toolbar-control conversation-model-trigger" disabled={!ready || saving || !sessionId}
       aria-label={`${t.mode}: ${labels[current]}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-      <Icon size={16} strokeWidth={1.75} /><span>{labels[current]}</span><ChevronDown size={12} />
+      <Icon size={ICON.md} strokeWidth={1.75} /><span>{labels[current]}</span><ChevronDown size={ICON.xs} />
     </button>
     {open ? <div role="menu" aria-label={t.mode} className="conversation-model-menu permission-menu">
       {modes.map(mode => { const ItemIcon = icons[mode]; return <button type="button" key={mode} role="menuitemradio" aria-checked={mode === current}
@@ -49,8 +51,8 @@ export function PermissionPicker({ sessionId, initialMode, ready }: { sessionId:
           if (mode === current) return;
           if (mode === "danger-full-access") { setError(""); setConfirm(true); } else void save(mode);
         }}>
-        <ItemIcon size={18} /><span className="conversation-model-option-copy"><strong>{labels[mode]}</strong><span>{descriptions[mode]}</span></span>
-        {mode === current ? <Check size={15} /> : null}
+        <ItemIcon size={ICON.md} /><span className="conversation-model-option-copy"><strong>{labels[mode]}</strong><span>{descriptions[mode]}</span></span>
+        {mode === current ? <Check size={ICON.sm} /> : null}
       </button>; })}
     </div> : null}
     {!confirm && (error || query.error) ? <p className="permission-error" role="alert">{error || (query.error instanceof Error ? query.error.message : String(query.error))}</p> : null}
@@ -60,12 +62,10 @@ export function PermissionPicker({ sessionId, initialMode, ready }: { sessionId:
 
 export function FullAccessConfirmation({ pending, ready, error, onCancel, onConfirm }: { pending: boolean; ready: boolean; error: string; onCancel(): void; onConfirm(): void }) {
   const t = useUiText().permissions;
-  const ref = useDialogFocus<HTMLElement>(true, onCancel);
-  return createPortal(<div className="session-delete-backdrop permission-confirm-backdrop"><section role="dialog" aria-modal="true" aria-labelledby="permission-full-title" aria-describedby="permission-full-description" aria-busy={pending} className="session-delete-dialog permission-confirm-dialog" ref={ref} tabIndex={-1}>
-    <h2 id="permission-full-title">{t.confirmTitle}</h2><p id="permission-full-description">{t.confirmBody}</p>
-    {error ? <p role="alert" className="permission-confirm-error">{error}</p> : null}
-    <footer><button type="button" disabled={pending} onClick={onCancel}>{t.cancel}</button><button type="button" className="permission-confirm-primary" disabled={pending || !ready} onClick={onConfirm}>{t.confirm}</button></footer>
-  </section></div>, document.body);
+  return <ConfirmDialog className="session-delete-dialog permission-confirm-dialog"
+    title={t.confirmTitle} description={t.confirmBody} pending={pending} error={error}
+    tone="contrast" confirmDisabled={!ready} confirmLabel={t.confirm} cancelLabel={t.cancel}
+    onCancel={onCancel} onConfirm={onConfirm} />;
 }
 
 export function ApprovalGate({ requests, ready, onChanged, children }: { requests: PendingApproval[]; ready: boolean; onChanged?(): void; children: React.ReactNode }) {
@@ -97,8 +97,8 @@ export function ApprovalCard({ request, count, onChanged, onBusy }: { request: P
       <p className="permission-approval-reason">{request.justification}</p>
       <ApprovalOperation request={request} />
     </div>
-    {error ? <p role="alert" className="permission-error">{error}</p> : null}
-    <footer><button type="button" disabled={busy} onClick={() => void decide("deny")}>{t.deny}</button><button type="button" disabled={busy} onClick={() => void decide("allow")}>{t.allow}</button></footer>
+    {error ? <div className="permission-approval-error"><Notice tone="danger">{error}</Notice></div> : null}
+    <footer><Button disabled={busy} onClick={() => void decide("deny")}>{t.deny}</Button><Button className="permission-allow" disabled={busy} onClick={() => void decide("allow")}>{t.allow}</Button></footer>
   </section>;
 }
 

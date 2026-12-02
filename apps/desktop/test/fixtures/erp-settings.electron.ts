@@ -86,7 +86,7 @@ app.whenReady().then(async () => {
     await js("document.querySelector('.desktop-clear-integration').click()");
     await waitFor("document.querySelector('.desktop-confirm-dialog')");
     assert.equal(await js("window.erpFixture.calls.length"), 2);
-    await js("document.querySelector('.desktop-confirm-dialog .desktop-danger-button').click()");
+    await js("document.querySelector('.desktop-confirm-dialog button[data-variant=danger]').click()");
     await waitFor("!document.querySelector('.desktop-confirm-dialog') && !document.querySelector('.desktop-clear-integration')");
     assert.deepEqual(await inputs(), ["", ""]);
     assert.deepEqual(await js("Object.keys(window.erpFixture.calls.at(-1)).sort()"), ["logging", "mabangTms", "workspace_root"]);
@@ -122,7 +122,7 @@ app.whenReady().then(async () => {
     await tab(0); assert.deepEqual(await inputs(), ["onboarding-tms", ""]);
     await js("document.querySelector('.desktop-clear-integration').click()");
     await waitFor("document.querySelector('.desktop-confirm-dialog')");
-    await js("document.querySelector('.desktop-confirm-dialog .desktop-danger-button').click()");
+    await js("document.querySelector('.desktop-confirm-dialog button[data-variant=danger]').click()");
     await waitFor("!document.querySelector('.desktop-confirm-dialog') && !document.querySelector('.desktop-clear-integration')");
     await tab(2); assert.equal((await inputs())[0], "onboarding-id");
     await paint();

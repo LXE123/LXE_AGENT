@@ -480,7 +480,6 @@ export class DashboardService {
       name: manifest.name,
       type: manifest.type,
       description: manifest.description,
-      commands: manifest.commands,
       location: manifest.location,
       references: manifest.references,
       source: manifest.source,

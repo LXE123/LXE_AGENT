@@ -1,9 +1,8 @@
 ---
 name: yacang-reports-export
 description: 导出雅仓（Yacang）ERP 的库存动销、当前库存及全局产品资料 XLSX，菲律宾为 PH8805、越南为 VN8806。菲律宾或雅仓菲律宾库存报表使用 philippines-reports-export 合并雅仓与马帮 TMS 数据。支持越南备货数据准备，业务涉及 Shopee 与 TikTok Shop。
-type: replenishment
-commands:
-  - lxeskill yacang reports export
+metadata:
+  type: replenishment
 ---
 
 需要查询 lxeskill 产物目录时，运行 `lxeskill datasets list`；返回的 `dir` 相对于当前环境的 `artifact_root`。

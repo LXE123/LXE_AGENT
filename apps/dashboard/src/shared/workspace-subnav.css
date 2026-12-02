@@ -2,7 +2,7 @@
 .workspace-subnav {
   display: flex;
   align-items: stretch;
-  gap: 24px;
+  gap: var(--space-24);
   width: 100%;
   min-width: 0;
   overflow-x: auto;
@@ -12,17 +12,17 @@
 .workspace-subnav-item {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
   flex: 0 0 auto;
-  min-height: 40px;
-  padding: 8px 6px 12px;
+  min-height: var(--control-lg);
+  padding: var(--space-8) var(--space-6) var(--space-12);
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;
   background: transparent;
   color: var(--text-soft);
-  font-size: .875rem;
-  font-weight: 400;
+  font-size: var(--font-size-body-sm);
+  font-weight: var(--font-weight-regular);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -31,7 +31,7 @@
 .workspace-subnav-item.active {
   color: var(--text);
   border-bottom-color: currentColor;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 /* Keep the focus ring inside the scroll area and clear of the selection underline. */
@@ -41,9 +41,9 @@
 }
 
 @media (max-width: 800px) {
-  .workspace-subnav { gap: 18px; }
+  .workspace-subnav { gap: var(--space-16); }
 }
 @media (max-width: 480px) {
-  .workspace-subnav { gap: 12px; }
-  .workspace-subnav-item { font-size: .8125rem; }
+  .workspace-subnav { gap: var(--space-12); }
+  .workspace-subnav-item { font-size: var(--font-size-ui); }
 }

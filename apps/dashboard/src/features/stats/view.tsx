@@ -1,8 +1,10 @@
+import { Notice } from "../../shared/ui/notice";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { BookOpen, Coins, MessagesSquare, TriangleAlert, Wrench } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
+import { ICON } from "../../shared/icon-size";
 import {
   queryError,
   useSkillStatsQuery,
@@ -416,9 +418,9 @@ export function StatsView({ enabled = true }: { enabled?: boolean }) {
   return (
     <div className="usage-page">
       {backgroundError ? (
-        <div className="dashboard-query-notice" role="status">
+        <Notice tone="danger" className="dashboard-query-notice">
           {t.common.errorPrefix(t.errors.api, queryError(backgroundError))}
-        </div>
+        </Notice>
       ) : refreshing ? (
         <div className="dashboard-refresh-indicator" role="status">{t.common.updating}</div>
       ) : null}
@@ -440,7 +442,7 @@ export function StatsView({ enabled = true }: { enabled?: boolean }) {
         {totalCards.map((card) => (
           <div className={card.tone ? `usage-summary-item ${card.tone}` : "usage-summary-item"} key={card.label}>
             <span className="usage-summary-label">
-              <card.icon size={13} strokeWidth={2} aria-hidden="true" />
+              <card.icon size={ICON.sm} strokeWidth={2} aria-hidden="true" />
               {card.label}
             </span>
             <strong className="usage-summary-value">{card.value}</strong>

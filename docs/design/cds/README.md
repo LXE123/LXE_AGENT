@@ -7,12 +7,17 @@
 | 需要什么 | 入口 |
 | --- | --- |
 | 理解颜色、文字、边框与状态规则 | [中文指南](guide.zh-CN.md) |
+| 选择操作按钮的外观、尺寸和图标 | [操作按钮](components/button.md) |
+| 选择对话框尺寸、确认操作和关闭方式 | [模态对话框](components/dialog.md) |
+| 选择页面提示条的颜色、标题、操作和读屏方式 | [页面提示条](components/notice.md) |
+| 选择输入框、下拉框和字段的写法 | [表单字段](components/field.md) |
+| 选择状态标签的颜色、尺寸和图标 | [状态标签](components/badge.md) |
 | 查原话、来源版本与证据边界 | [来源与证据](evidence.md)、[CDS 原文](sources/cds-tokens-vanilla.original.md) |
-| 找到实际使用的变量与组件 | [实现与适配对照](lxe-adaptation.md)、[共享主题源码](../../../apps/dashboard/src/shared/cds-theme.css) |
+| 找到实际使用的变量与组件 | [设计变量](tokens/README.md)、[变量源码 base.css](../../../apps/dashboard/src/styles/base.css)、[实现与适配对照](lxe-adaptation.md) |
 | 对照已确认规则与实现缺口 | [当前适配总表](current-adaptation.md) |
 | 检查定时任务页面的状态与验收 | [定时任务适配](automations.md) |
 | 检查主导航图标、动效与键盘操作 | [主导航图标与动效](navigation-rail.md) |
-| 核对最初引入的色彩表 | [变量说明](tokens/README.md)；其中快照对应指定历史版本，开发以生产源码为准 |
+| 核对最初引入的色彩表 | [设计变量](tokens/README.md#历史快照)末尾的快照；它对应指定历史版本，开发以生产源码为准 |
 
 ## 区分四类信息
 
@@ -26,7 +31,7 @@
 - `sources/`：原始提取资料、版本与定位记录；包括 `ion-settings/` 的设置页资源。
 - `guide.zh-CN.md`、`evidence.md`：规范说明与出处。
 - `lxe-adaptation.md`、`current-adaptation.json`：实现入口和状态对应关系；`current-adaptation.md` 由 JSON 生成。
-- `tokens/`：色彩表和明确标注版本的变量快照；组件从生产 CSS 引用变量。
+- `tokens/`：当前设计变量说明、旧变量名对照，以及明确标注版本的历史快照。
 - `showcase/`：组件状态检查生成的截图与实测记录；通过下方命令操作实际组件。
 - `history/`：[早期中文 Word 稿](history/chinese-guide-2026-10-18.docx)，作为已有整理材料保留；日常阅读使用上面的 Markdown。
 
@@ -39,12 +44,12 @@
 3. 组件效果直接通过生产实现或组件状态展示页检查，不再维护静态案例目录。
 4. 变更历史由 Git 保存，日常无需另行登记归档或生成全目录校验表。`sources/` 内原提取包的校验文件保留原样。
 5. 按实际改动检查相关状态；图片、源码指纹和测试结果各有用途，都不能单独证明整个规范正确。
+6. 字号、颜色、圆角、阴影、动效和间距只在 `base.css` 定义，组件写用途变量，不写具体数值。`apps/dashboard/test` 下的几个变量测试会拦住新写死的值，规则见[设计变量](tokens/README.md)。
 
 从仓库根执行：
 
 - `bun run cds:preview`：打开可交互的亮暗组件展示页，10 分钟后自动关闭，也可 Ctrl+C 结束。
 - `bun run cds:check`：用本地 Electron 检查组件状态，更新同一份展示截图与实测记录，结束后清理测试进程。
-- `bun run cds:check:automations`：用本地 Electron 验收生产定时任务页面，覆盖亮暗主题、字段、列表、按钮、弹窗、错误、禁用和窄屏，记录源码指纹与截图。
 - `bun run cds:docs`：从 JSON 重建当前适配总表。
 
-当前展示覆盖设置原生输入框、会话导航行和工具调用条。它直接复用生产 CSS／组件；输入框错误探针与生产支持的状态分别标明。
+当前展示覆盖表单字段、会话导航行和工具调用条。字段样本直接使用共享 `Field`、`Input`、`Select` 和 `Textarea`，可检查普通、禁用和错误状态。

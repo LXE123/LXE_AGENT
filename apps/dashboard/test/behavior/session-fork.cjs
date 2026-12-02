@@ -39,7 +39,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
     assert.equal((await state()).calls.some(call => call.operation === "sessions.detail" && call.input.message_turn_id), false);
     await waitFor("document.querySelector(" + JSON.stringify(header) + ")?.disabled === false", "available header branch");
     assert.equal(await js(`(() => { const style = getComputedStyle(document.querySelector('${header}'));
-      return style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.borderTopWidth === '0px'; })()`), true,
+      return style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.borderTopColor === 'rgba(0, 0, 0, 0)'; })()`), true,
       "the idle titlebar action has no surrounding box");
     await click(header);
     await waitFor("Boolean(document.querySelector(" + JSON.stringify(action) + "))", "header menu open");

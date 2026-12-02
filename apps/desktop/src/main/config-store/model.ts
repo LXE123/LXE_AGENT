@@ -96,6 +96,7 @@ export interface DesktopSecrets {
   data_server_api_key: string;
   cloud_identity_candidate: string;
   cloud_permission_snapshot: DesktopCloudPermissionSnapshot | null;
+  cloud_permission_checked: boolean;
   cloud_observed_device: DesktopObservedDevice | null;
   cloud_wireguard: WireGuardTunnelConfiguration | null;
   managed_llm_credential: ManagedLlmCredential | null;
@@ -170,6 +171,7 @@ const DEFAULT_SECRETS: DesktopSecrets = {
   data_server_api_key: "",
   cloud_identity_candidate: "",
   cloud_permission_snapshot: null,
+  cloud_permission_checked: false,
   cloud_observed_device: null,
   cloud_wireguard: null,
   managed_llm_credential: null,
@@ -507,6 +509,9 @@ export const parseSecrets = (raw: unknown): DesktopSecrets => {
     cloud_permission_snapshot: parseStoredDevicePermission(
       value.cloud_permission_snapshot,
     ),
+    // Older clients kept the observed identity after discarding revoked grants.
+    cloud_permission_checked: value.cloud_permission_checked === true
+      || value.cloud_permission_snapshot != null || value.cloud_observed_device != null,
     cloud_observed_device: parseObservedDevice(value.cloud_observed_device),
     managed_llm_owner: parseObservedDevice(value.managed_llm_owner),
     managed_llm_verified_at: typeof value.managed_llm_verified_at === "number" && Number.isSafeInteger(value.managed_llm_verified_at) && value.managed_llm_verified_at >= 0 ? value.managed_llm_verified_at : 0,

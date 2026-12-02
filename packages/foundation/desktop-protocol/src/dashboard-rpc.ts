@@ -307,12 +307,11 @@ export type SkillPayload = {
   name: string;
   type: string;
   description: string;
-  commands: string[];
   location: string;
   references: SkillReferencePayload[];
   source?: "repository" | "user" | "shared";
   diagnostics?: Array<{
-    code: "user_skill_shadowed" | "skill_invalid" | "skill_name_conflict" | "skill_command_conflict";
+    code: "user_skill_shadowed" | "skill_invalid" | "skill_name_conflict";
     message: string;
     skill_name: string;
     repository_path?: string;
