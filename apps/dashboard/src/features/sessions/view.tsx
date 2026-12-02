@@ -30,8 +30,9 @@ import { useComposerDraft } from "./composer-draft";
 import { SentAttachmentList } from "./sent-attachments";
 import { FILE_TYPE_ICONS, FileAttachmentIcon, FileAttachmentInfo } from "./file-attachment-display";
 import { selectContextDisplay } from "./context-display";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Menu, MenuItem } from "../../shared/ui/menu";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Popover } from "../../shared/ui/popover";
+import { Menu, MenuItem, MenuItemRadio, MenuLabel, useMenu } from "../../shared/ui/menu";
 import { StreamingMarkdown as MessageMarkdown } from "../../shared/ui/streaming-markdown";
 import { OpenMarkdownFileContext } from "../../shared/ui/markdown";
 import type { WorkspaceFileLink } from "../../shared/markdown";
@@ -690,56 +691,19 @@ export function ConversationModelPicker({
   onChange: (provider: string, model: string, credentialSource: "local" | "cloud") => void;
 }) {
   const t = useUiText();
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const { triggerProps, menuProps } = useMenu({ placement: "top-end" });
   const choices = useMemo(() => conversationModelChoices(models), [models]);
   const triggerLabel = loading
     ? t.common.loading
     : current?.credential_source === "cloud" ? "云端" : currentModelDisplayName(current) || t.models.modelOptionUnavailable;
 
-  useEffect(() => {
-    if (!open) return;
-    const closeOnPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      triggerRef.current?.focus();
-    };
-    document.addEventListener("pointerdown", closeOnPointerDown);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeOnPointerDown);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [open]);
-
-  const selectModel = (
-    provider: string,
-    model: string,
-    credentialSource: "local" | "cloud",
-  ) => {
-    setOpen(false);
-    if (current?.provider !== provider
-      || current.model !== model
-      || current.credential_source !== credentialSource) {
-      onChange(provider, model, credentialSource);
-    }
-    window.requestAnimationFrame(() => triggerRef.current?.focus());
-  };
-
   return (
-    <div className="conversation-model-picker" ref={rootRef}>
+    <div className="conversation-model-picker">
       <button
-        aria-expanded={open}
-        aria-haspopup="menu"
+        {...triggerProps}
         aria-label={`${t.models.currentModel}: ${triggerLabel}`}
         className="composer-toolbar-control conversation-model-trigger"
         disabled={disabled || loading || !current}
-        onClick={() => setOpen((value) => !value)}
-        ref={triggerRef}
         title={t.models.effectiveNextTurn}
         type="button"
       >
@@ -747,47 +711,25 @@ export function ConversationModelPicker({
         <span className="conversation-model-name">{triggerLabel}</span>
         {saving ? <LoaderCircle aria-hidden className="conversation-spinner" size={ICON.sm} /> : null}
       </button>
-      {open ? (
-        <div aria-label={t.models.model} className="conversation-model-menu conversation-model-selector-menu" role="menu">
-          <div className="conversation-model-menu-heading">{t.models.model}</div>
-          <div className="conversation-model-options">
-            {choices.length ? choices.map((choice) => {
-              const selected = current?.provider === choice.provider
-                && current.model === choice.model
-                && current.credential_source === choice.credentialSource;
-              return (
-                <button
-                  aria-checked={selected}
-                  className={selected ? "conversation-model-option selected" : "conversation-model-option"}
-                  disabled={saving || !choice.selectable}
-                  key={`${choice.provider}:${choice.model}:${choice.credentialSource}`}
-                  onClick={() => selectModel(choice.provider, choice.model, choice.credentialSource)}
-                  role="menuitemradio"
-                  title={!choice.selectable && choice.disabledReason
-                    ? modelDisabledReasonLabel(t, choice.disabledReason)
-                    : undefined}
-                  type="button"
-                >
-                  <ProviderBrandMark provider={choice.provider} size={ICON.md} />
-                  <span className="conversation-model-option-copy">
-                    <strong>{choice.title}</strong>
-                    <span>{choice.subtitle}</span>
-                  </span>
-                  <span className="conversation-model-option-status">
-                    {choice.credentialSource === "cloud" ? <Cloud aria-hidden size={ICON.sm} /> : null}
-                    {selected ? <Check aria-hidden size={ICON.sm} /> : null}
-                  </span>
-                </button>
-              );
-            }) : (
-              <div className="conversation-model-empty">{t.models.modelOptionUnavailable}</div>
-            )}
-          </div>
-          <div className="conversation-model-menu-footer">
-            <small>{t.models.effectiveNextTurn}</small>
-          </div>
+      <Menu {...menuProps} label={t.models.model} className="conversation-model-menu">
+        <MenuLabel>{t.models.model}</MenuLabel>
+        <div className="conversation-model-options">
+          {choices.length ? choices.map(choice => {
+            const selected = current?.provider === choice.provider && current.model === choice.model
+              && current.credential_source === choice.credentialSource;
+            return <MenuItemRadio key={`${choice.provider}:${choice.model}:${choice.credentialSource}`}
+              checked={selected} disabled={saving || !choice.selectable}
+              icon={<ProviderBrandMark provider={choice.provider} size={ICON.sm} />}
+              description={choice.subtitle}
+              detail={choice.credentialSource === "cloud" ? <Cloud aria-hidden size={ICON.sm} /> : undefined}
+              title={!choice.selectable && choice.disabledReason ? modelDisabledReasonLabel(t, choice.disabledReason) : undefined}
+              onSelect={() => { if (!selected) onChange(choice.provider, choice.model, choice.credentialSource); }}>
+              {choice.title}
+            </MenuItemRadio>;
+          }) : <div className="conversation-model-empty">{t.models.modelOptionUnavailable}</div>}
         </div>
-      ) : null}
+        <p className="conversation-model-menu-footer">{t.models.effectiveNextTurn}</p>
+      </Menu>
     </div>
   );
 }
@@ -808,30 +750,16 @@ function ConversationThinkingPicker({
   const [dragging, setDragging] = useState(false);
   const [dragRatio, setDragRatio] = useState<number | null>(null);
   const helpId = React.useId();
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelId = React.useId();
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const levels = current?.thinking_levels ?? [];
   const selectedLevel = current?.thinking_state?.level || current?.thinking_default || levels[0] || "";
   const selectedLabel = current ? modelThinkingLevelLabel(current, selectedLevel) : "-";
   const editable = Boolean(current?.thinking_state?.editable && levels.length > 1);
 
-  useEffect(() => {
-    if (!open) return;
-    const closeOnPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      triggerRef.current?.focus();
-    };
-    document.addEventListener("pointerdown", closeOnPointerDown);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeOnPointerDown);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
+  useLayoutEffect(() => {
+    if (open) trackRef.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
   }, [open]);
 
   useEffect(() => {
@@ -856,8 +784,7 @@ function ConversationThinkingPicker({
     levels.length > 1 ? (index / (levels.length - 1)) * 100 : 50
   );
 
-  // Clicking or dragging on the track keeps the menu open so the knob can be
-  // slid across notches; the menu still closes on outside pointerdown/Escape.
+  // Keep the panel open while the user tries different levels.
   const applyLevel = (level: string) => {
     if (level !== selectedLevel) onChange(level);
   };
@@ -905,23 +832,26 @@ function ConversationThinkingPicker({
   };
 
   return (
-    <div className="conversation-thinking-picker" ref={rootRef}>
+    <div className="conversation-thinking-picker">
       <button
-        aria-expanded={editable ? open : undefined}
-        aria-haspopup={editable ? "menu" : undefined}
+        aria-controls={panelId}
+        aria-expanded={open}
+        aria-haspopup="dialog"
         aria-label={`${t.models.thinkingEffort}: ${selectedLabel}`}
         className="composer-toolbar-control conversation-thinking-trigger"
         disabled={disabled || saving || !editable}
-        onClick={() => setOpen((value) => !value)}
-        ref={triggerRef}
+        popoverTarget={panelId}
+        onClick={event => { event.preventDefault(); setOpen(!open); }}
+        ref={setTrigger}
         title={editable ? t.models.thinkingEffectiveNextTurn : t.models.providerManaged}
         type="button"
       >
         <span>{selectedLabel}</span>
         {saving ? <LoaderCircle aria-hidden className="conversation-spinner" size={ICON.sm} /> : null}
       </button>
-      {open ? (
-        <div aria-label={t.models.thinkingEffort} className="conversation-thinking-menu" role="menu">
+      <Popover id={panelId} open={open} onOpenChange={setOpen} anchor={trigger} placement="top-end"
+        aria-label={t.models.thinkingEffort} className="conversation-thinking-menu" role="dialog" overflow="visible">
+        <div className="conversation-thinking-content">
           <div className="conversation-thinking-heading">
             <span>
               {t.models.thinkingEffort} <strong>{selectedLabel}</strong>
@@ -951,7 +881,7 @@ function ConversationThinkingPicker({
             onPointerMove={handleTrackPointerMove}
             onPointerUp={finishDragging}
           >
-            <div className="conversation-thinking-cells" ref={trackRef}>
+            <div className="conversation-thinking-cells" role="radiogroup" aria-label={t.models.thinkingEffort} ref={trackRef}>
               {levels.map((level, index) => {
                 const selected = level === selectedLevel;
                 const label = modelThinkingLevelLabel(current, level);
@@ -967,7 +897,7 @@ function ConversationThinkingPicker({
                       // detail=0 preserves keyboard and assistive activation.
                       if (event.detail === 0) applyLevel(level);
                     }}
-                    role="menuitemradio"
+                    role="radio"
                     style={{ left: `${notchPosition(index)}%` }}
                     title={label}
                     type="button"
@@ -988,7 +918,7 @@ function ConversationThinkingPicker({
             </div>
           </div>
         </div>
-      ) : null}
+      </Popover>
     </div>
   );
 }
@@ -1007,35 +937,15 @@ function ConversationContextMeter({
 }) {
   const t = useUiText();
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelId = React.useId();
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const { metrics, usage, restored } = selectContextDisplay(activity, detail);
   const total = metrics?.context_window_tokens
     || Math.max(0, Math.trunc(currentModel?.capabilities?.context_window_tokens ?? 0));
 
   useEffect(() => {
-    if (!open) return;
-    const closeOnPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      triggerRef.current?.focus();
-    };
-    document.addEventListener("pointerdown", closeOnPointerDown);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeOnPointerDown);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [open]);
-
-  useEffect(() => {
     if (total <= 0) setOpen(false);
   }, [total]);
-
-
 
   const used = metrics ? Math.min(total, metrics.context_tokens) : 0;
   const free = total - used;
@@ -1050,15 +960,17 @@ function ConversationContextMeter({
   ];
 
   return (
-    <div className="conversation-context-meter" ref={rootRef}>
+    <div className="conversation-context-meter">
       <button
         aria-expanded={open}
         aria-haspopup="dialog"
+        aria-controls={panelId}
         aria-label={label}
         className="composer-toolbar-control conversation-context-trigger"
         data-level={ratio >= 0.9 ? "critical" : ratio >= 0.7 ? "warn" : "normal"}
-        onClick={() => setOpen((value) => !value)}
-        ref={triggerRef}
+        popoverTarget={panelId}
+        onClick={event => { event.preventDefault(); setOpen(!open); }}
+        ref={setTrigger}
         title={metrics?.context_source ? `${t.conversation.contextMeter[metrics.context_source]} · ${percent}` : label}
         type="button"
       >
@@ -1074,8 +986,9 @@ function ConversationContextMeter({
           />
         </svg>
       </button>
-      {open ? (
-        <div aria-label={t.conversation.contextMeter.title} className="conversation-context-panel" role="dialog">
+      <Popover id={panelId} open={open} onOpenChange={setOpen} anchor={trigger} placement="top-end"
+        aria-label={t.conversation.contextMeter.title} className="conversation-context-panel" role="dialog">
+        <div className="conversation-context-content">
           <div className="conversation-context-panel-head">
             <span>{t.conversation.contextMeter.title}</span>
             <strong>
@@ -1110,7 +1023,7 @@ function ConversationContextMeter({
             {metrics?.context_source ? t.conversation.contextMeter[metrics.context_source] : metrics ? t.conversation.contextMeter.snapshotHint : t.conversation.contextMeter.noData}
           </small>
         </div>
-      ) : null}
+      </Popover>
     </div>
   );
 }

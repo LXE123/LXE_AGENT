@@ -13,8 +13,6 @@ const files = (glob: string) => [...new Bun.Glob(glob).scanSync(src)].map(file =
 const tsx = files("**/*.tsx"), css = files("**/*.css");
 const component = "shared/ui/dialog.tsx";
 const panels = {
-  "features/runtime-status/view.tsx": 1, // Runtime status popover.
-  "features/sessions/view.tsx": 1, // Conversation context meter.
   "features/sessions/SelectionQuote.tsx": 1, // Selection quote card.
 };
 const bareDialogs = {
@@ -57,7 +55,7 @@ beforeAll(async () => {
           for (const attr of node.attributes.properties) {
             if (!isJsxAttribute(attr)) continue;
             const key = attr.name.getText(), value = attr.initializer;
-            if (key === "role" && value && /^(?:["']dialog["']|\{\s*["']dialog["']\s*\})$/.test(value.getText())) {
+            if (tag !== "Popover" && key === "role" && value && /^(?:["']dialog["']|\{\s*["']dialog["']\s*\})$/.test(value.getText())) {
               roles[file] = (roles[file] ?? 0) + 1;
             }
             if (key === "themeClassName" && value) collectClasses(value, themes);

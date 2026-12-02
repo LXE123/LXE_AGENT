@@ -1,7 +1,8 @@
+import { Menu, MenuItemRadio, useMenu } from "../../shared/ui/menu";
 import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
-import React, { useEffect, useId, useRef, useState } from "react";
-import { Check, ChevronDown, Shield, ShieldAlert, ShieldCheck } from "lucide-react";
+import React, { useId, useRef, useState } from "react";
+import { ChevronDown, Shield, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { PendingApproval, PermissionMode } from "@lxe/desktop-protocol";
 import { ICON } from "../../shared/icon-size";
 import { useApprovalActions, useSessionPermissionMutation, useSessionPermissionQuery } from "../../api/queries";
@@ -20,18 +21,12 @@ export function PermissionPicker({ sessionId, initialMode, ready }: { sessionId:
   const mutation = useSessionPermissionMutation();
   const current = query.data ?? initialMode;
   const Icon = icons[current];
-  const [open, setOpen] = useState(false), [confirm, setConfirm] = useState(false), [saving, setSaving] = useState(false), [error, setError] = useState("");
-  const busy = useRef(false), root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const pointer = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
-    const key = (event: KeyboardEvent) => { if (event.key === "Escape") { setOpen(false); trigger.current?.focus(); } };
-    document.addEventListener("pointerdown", pointer); document.addEventListener("keydown", key);
-    return () => { document.removeEventListener("pointerdown", pointer); document.removeEventListener("keydown", key); };
-  }, [open]);
+  const { triggerProps, menuProps } = useMenu({ placement: "top-start" });
+  const [confirm, setConfirm] = useState(false), [saving, setSaving] = useState(false), [error, setError] = useState("");
+  const busy = useRef(false);
   const save = async (mode: PermissionMode) => {
     if (!ready || busy.current) return;
-    busy.current = true; setSaving(true); setOpen(false); setError("");
+    busy.current = true; setSaving(true); setError("");
     try {
       await mutation.mutateAsync({ session_id: sessionId, permission_mode: mode });
       setConfirm(false);
@@ -39,22 +34,18 @@ export function PermissionPicker({ sessionId, initialMode, ready }: { sessionId:
     finally { busy.current = false; setSaving(false); }
   };
   const descriptions = { "read-only": t.readOnly, "workspace-write": t.workspaceWrite, "danger-full-access": t.fullAccess };
-  return <div className="conversation-model-picker permission-picker" ref={root}>
-    <button type="button" ref={trigger} className="composer-toolbar-control conversation-model-trigger" disabled={!ready || saving || !sessionId}
-      aria-label={`${t.mode}: ${labels[current]}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+  return <div className="conversation-model-picker permission-picker">
+    <button type="button" {...triggerProps} className="composer-toolbar-control conversation-model-trigger" disabled={!ready || saving || !sessionId}
+      aria-label={`${t.mode}: ${labels[current]}`}>
       <Icon size={ICON.md} strokeWidth={1.75} /><span>{labels[current]}</span><ChevronDown size={ICON.xs} />
     </button>
-    {open ? <div role="menu" aria-label={t.mode} className="conversation-model-menu permission-menu">
-      {modes.map(mode => { const ItemIcon = icons[mode]; return <button type="button" key={mode} role="menuitemradio" aria-checked={mode === current}
-        className="conversation-model-option" onClick={() => {
-          setOpen(false);
+    <Menu {...menuProps} label={t.mode} className="permission-menu">
+      {modes.map(mode => <MenuItemRadio key={mode} checked={mode === current} icon={icons[mode]}
+        description={descriptions[mode]} onSelect={() => {
           if (mode === current) return;
           if (mode === "danger-full-access") { setError(""); setConfirm(true); } else void save(mode);
-        }}>
-        <ItemIcon size={ICON.md} /><span className="conversation-model-option-copy"><strong>{labels[mode]}</strong><span>{descriptions[mode]}</span></span>
-        {mode === current ? <Check size={ICON.sm} /> : null}
-      </button>; })}
-    </div> : null}
+        }}>{labels[mode]}</MenuItemRadio>)}
+    </Menu>
     {!confirm && (error || query.error) ? <p className="permission-error" role="alert">{error || (query.error instanceof Error ? query.error.message : String(query.error))}</p> : null}
     {confirm ? <FullAccessConfirmation pending={saving} ready={ready} error={error} onCancel={() => { if (!busy.current) setConfirm(false); }} onConfirm={() => void save("danger-full-access")} /> : null}
   </div>;

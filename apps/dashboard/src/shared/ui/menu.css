@@ -24,8 +24,10 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.ui-menu-item-text { flex: 1; }
-.ui-menu-item-detail { color: var(--text-soft); font-size: var(--font-size-caption); }
+.ui-menu-item-copy { display: grid; flex: 1; min-width: 0; }
+.ui-menu-item:has(.ui-menu-item-description) { padding-block: var(--space-6); }
+.ui-menu-item-description, .ui-menu-item-detail { color: var(--text-soft); font-size: var(--font-size-caption); }
+.ui-menu-item-description { white-space: normal; overflow-wrap: anywhere; }
 .ui-menu-item > :is(svg, img) {
   flex: none;
   width: var(--icon-sm);

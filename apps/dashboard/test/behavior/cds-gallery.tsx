@@ -6,6 +6,7 @@ import { Field, Input, Select, Textarea } from "../../src/shared/ui/field";
 import { Checkbox, CheckboxChip, SegmentedControl, Switch } from "../../src/shared/ui/choice";
 import { IconButton, Button } from "../../src/shared/ui/button";
 import { Menu, MenuItem, MenuItemRadio, MenuLabel, MenuSeparator, useMenu } from "../../src/shared/ui/menu";
+import { Popover } from "../../src/shared/ui/popover";
 import { Copy, LayoutGrid, List, MoreHorizontal, Pencil, Pin, Trash2 } from "lucide-react";
 import type { ToolOperation } from "../../src/features/sessions/conversation";
 import type { SessionPayload } from "../../src/api/payloads";
@@ -154,6 +155,8 @@ function Tools() {
 function Menus() {
   const actions = useMenu();
   const sorts = useMenu();
+  const [filterButton, setFilterButton] = useState<HTMLButtonElement | null>(null);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [last, setLast] = useState("尚未操作");
   const [sort, setSort] = useState("按名称");
   return <>
@@ -170,9 +173,17 @@ function Menus() {
       <Menu {...sorts.menuProps} label="排序">
         <MenuLabel>排序方式</MenuLabel>
         {["按名称", "按修改时间"].map(option => <MenuItemRadio key={option} checked={sort === option}
+          description={option === "按名称" ? "按字母顺序排列" : "最近修改的排在前面"}
           onSelect={() => { setSort(option); setLast(option); }}>{option}</MenuItemRadio>)}
       </Menu>
     </div>
+    <Button id="filter-trigger" ref={setFilterButton} aria-controls="filter-panel" aria-expanded={filterOpen}
+      aria-haspopup="dialog" popoverTarget="filter-panel"
+      onClick={event => { event.preventDefault(); setFilterOpen(!filterOpen); }}>筛选文件</Button>
+    <Popover id="filter-panel" anchor={filterButton} open={filterOpen} onOpenChange={setFilterOpen} role="dialog" aria-label="筛选文件">
+      <Field label="文件名"><Input /></Field>
+      <Button onClick={() => setFilterOpen(false)}>完成</Button>
+    </Popover>
     <p id="menu-last" role="status">最近操作：{last}</p>
   </>;
 }
