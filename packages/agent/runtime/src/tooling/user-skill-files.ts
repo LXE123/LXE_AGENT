@@ -86,7 +86,7 @@ export class UserSkillFiles {
     const manifest = entry.manifest;
     return { id: entry.id, version: entry.version, source: "user" as const, location: entry.location,
       name: manifest?.name ?? basename(dirname(entry.location)), type: manifest?.type ?? "default",
-      description: manifest?.description ?? "", commands: manifest?.commands ?? [], references: manifest?.references ?? [],
+      description: manifest?.description ?? "", references: manifest?.references ?? [],
       enabled: entry.enabled, available: available.has(skillPathKey(entry.location)),
       unavailable_reason: entry.diagnostics.map(item => item.message).join("\n")
         || (!entry.enabled ? "disabled" : !available.has(skillPathKey(entry.location)) ? "permission" : ""),

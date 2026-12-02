@@ -61,12 +61,6 @@ def validate(root: Path, *, compatibility: bool = False) -> dict:
             raise ValueError("description must not exceed 1024 characters")
         if not content[match.end():].strip():
             raise ValueError("skill instructions must not be empty")
-    commands = metadata.get("commands", metadata.get("command", []))
-    if not isinstance(commands, list):
-        commands = [commands]
-    normalized = [str(command).strip() for command in commands if command is not None and str(command).strip()]
-    if len(normalized) != len(set(normalized)):
-        raise ValueError(f"duplicate command within skill {name}")
     return {"valid": True, "name": name, "path": str(manifest.resolve())}
 
 

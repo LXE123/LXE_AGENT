@@ -2,11 +2,6 @@
 name: fba-shipment-create
 description: 用固定 CLI 完成 Amazon FBA 卖家后台创建货件流程。用户要求在亚马逊卖家后台创建货件、向卖家后台上传装箱资料、生成多包装箱 Excel、确认自己的承运人、输入追踪号，或继续 prepare_upload / prepare_multi_box_excel / confirm_own_carrier / enter_tracking_codes 任一阶段时使用。
 type: amazon_fba
-commands:
-  - lxeskill fba shipment confirm-own-carrier
-  - lxeskill fba shipment enter-tracking-codes
-  - lxeskill fba shipment prepare-multi-box
-  - lxeskill fba shipment prepare-upload
 ---
 
 需要查询 lxeskill 产物目录时，运行 `lxeskill datasets list`；返回的 `dir` 相对于当前环境的 `artifact_root`。

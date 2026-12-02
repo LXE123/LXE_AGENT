@@ -2,8 +2,6 @@
 name: mabang-order-import-generate
 description: 根据巴西、马来西亚、越南、菲律宾、印尼或泰国备货 XLSX，按全表离当天最近日期的运输列生成马帮订单导入表。
 type: replenishment
-commands:
-  - lxeskill mabang order-import generate
 ---
 
 # 马帮订单导入表生成

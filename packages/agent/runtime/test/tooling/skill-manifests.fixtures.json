@@ -42,10 +42,10 @@
     "strict": true
   },
   {
-    "title": "duplicate commands",
+    "title": "legacy commands frontmatter ignored",
     "content": "---\nname: sample\ndescription: Test\ncommands: [same, same]\n---\nBody",
-    "compatible": false,
-    "strict": false
+    "compatible": true,
+    "strict": true
   },
   {
     "title": "reference and resources",

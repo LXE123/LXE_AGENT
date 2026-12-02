@@ -32,7 +32,6 @@ class SkillContractReport:
     business_commands: int
     skill_files: int
     owner_skills: int
-    command_declarations: int
     violations: tuple[SkillContractViolation, ...]
 
     @property
@@ -45,7 +44,6 @@ class SkillContractReport:
             "business_commands": self.business_commands,
             "skill_files": self.skill_files,
             "owner_skills": self.owner_skills,
-            "command_declarations": self.command_declarations,
         }
 
 
@@ -60,15 +58,15 @@ def _relative_path(path: Path, skills_root: Path) -> str:
         return path.name
 
 
-def _read_skill_commands(
+def _validate_skill_manifest(
     path: Path,
     skills_root: Path,
-) -> tuple[list[str], SkillContractViolation | None]:
+) -> SkillContractViolation | None:
     relative_path = _relative_path(path, skills_root)
     try:
         content = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        return [], SkillContractViolation(
+    except (OSError, UnicodeDecodeError) as exc:
+        return SkillContractViolation(
             "skill_read_failed",
             relative_path,
             f"Could not read Skill manifest ({type(exc).__name__})",
@@ -76,30 +74,27 @@ def _read_skill_commands(
 
     match = _FRONTMATTER_PATTERN.match(content)
     if match is None:
-        return [], SkillContractViolation(
+        return SkillContractViolation(
             "skill_frontmatter_malformed",
             relative_path,
             "Skill manifest is missing valid YAML frontmatter",
         )
     try:
-        metadata = yaml.safe_load(match.group(1)) or {}
+        metadata = yaml.safe_load(match.group(1))
     except yaml.YAMLError as exc:
         problem = getattr(exc, "problem", None)
         message = "Skill YAML frontmatter could not be parsed"
         if isinstance(problem, str) and problem.strip():
             message = f"{message}: {problem.strip()}"
-        return [], SkillContractViolation("skill_yaml_invalid", relative_path, message)
+        return SkillContractViolation("skill_yaml_invalid", relative_path, message)
     if not isinstance(metadata, dict):
-        return [], SkillContractViolation(
+        return SkillContractViolation(
             "skill_frontmatter_invalid",
             relative_path,
             "Skill YAML frontmatter must be an object",
         )
 
-    raw_commands = metadata.get("commands", metadata.get("command", []))
-    values = raw_commands if isinstance(raw_commands, list) else [raw_commands]
-    commands = [str(item or "").strip() for item in values if str(item or "").strip()]
-    return commands, None
+    return None
 
 
 def validate_skill_command_contract(
@@ -110,61 +105,27 @@ def validate_skill_command_contract(
     root = skills_root.resolve()
     skill_paths = sorted(root.glob("**/SKILL.md"))
     violations: list[SkillContractViolation] = []
-    parsed_commands: dict[str, set[str]] = {}
-    invalid_skills: set[str] = set()
-    command_declarations = 0
-
     for skill_path in skill_paths:
-        skill_name = skill_path.parent.name
-        commands, violation = _read_skill_commands(skill_path, root)
+        violation = _validate_skill_manifest(skill_path, root)
         if violation is not None:
             violations.append(violation)
-            invalid_skills.add(skill_name)
-            continue
-        declared = {command for command in commands if command.startswith("lxeskill ")}
-        parsed_commands.setdefault(skill_name, set()).update(declared)
-        command_declarations += len(declared)
 
-    command_entries: dict[str, dict[str, Any]] = {}
-    canonical_owners: dict[str, str] = {}
     owner_skills: set[str] = set()
     business_commands = 0
     for entry in catalog.values():
         if str(entry.get("visibility") or "") not in _COMMAND_VISIBILITIES:
             continue
         business_commands += 1
-        command = f"lxeskill {_command_text(entry)}"
-        command_entries[command] = entry
         owners = [str(owner).strip() for owner in list(entry.get("owner_skills") or []) if str(owner).strip()]
         if not owners:
             violations.append(
                 SkillContractViolation(
                     "catalog_command_owner_missing",
                     "lxeskill/catalog.json",
-                    f"Catalog command has no owner Skill: {command}",
+                    f"Catalog command has no owner Skill: lxeskill {_command_text(entry)}",
                 )
             )
             continue
-        explicit_attribution = str(entry.get("attribution_skill") or "").strip()
-        if len(owners) > 1 and not explicit_attribution:
-            violations.append(
-                SkillContractViolation(
-                    "catalog_attribution_missing",
-                    "lxeskill/catalog.json",
-                    f"Multi-owner catalog command has no attribution Skill: {command}",
-                )
-            )
-        if explicit_attribution and explicit_attribution not in owners:
-            violations.append(
-                SkillContractViolation(
-                    "catalog_attribution_not_owner",
-                    "lxeskill/catalog.json",
-                    f"Catalog attribution Skill is not an owner ({explicit_attribution}): {command}",
-                )
-            )
-        attribution_skill = explicit_attribution or (owners[0] if len(owners) == 1 else "")
-        if attribution_skill in owners:
-            canonical_owners[command] = attribution_skill
         owner_skills.update(owners)
         for owner in owners:
             owner_path = root / owner / "SKILL.md"
@@ -177,64 +138,11 @@ def validate_skill_command_contract(
                     )
                 )
 
-    declared_owners: dict[str, str] = {}
-    for skill_name, commands in parsed_commands.items():
-        skill_path = root / skill_name / "SKILL.md"
-        relative_path = _relative_path(skill_path, root)
-        for command in sorted(commands):
-            existing_owner = declared_owners.get(command)
-            if existing_owner is not None and existing_owner != skill_name:
-                violations.append(
-                    SkillContractViolation(
-                        "skill_command_duplicate_owner",
-                        relative_path,
-                        f"Command is also declared by {existing_owner}: {command}",
-                    )
-                )
-            else:
-                declared_owners[command] = skill_name
-
-            entry = command_entries.get(command)
-            if entry is None:
-                violations.append(
-                    SkillContractViolation(
-                        "skill_command_unknown",
-                        relative_path,
-                        f"Skill declares an unknown or non-business command: {command}",
-                    )
-                )
-                continue
-            expected_owner = canonical_owners.get(command)
-            if expected_owner is not None and expected_owner != skill_name:
-                violations.append(
-                    SkillContractViolation(
-                        "skill_command_owner_mismatch",
-                        relative_path,
-                        f"Command is owned by {expected_owner}, not {skill_name}: {command}",
-                    )
-                )
-
-    for command, skill_name in canonical_owners.items():
-        if skill_name in invalid_skills:
-            continue
-        skill_path = root / skill_name / "SKILL.md"
-        if not skill_path.is_file():
-            continue
-        if command not in parsed_commands.get(skill_name, set()):
-            violations.append(
-                SkillContractViolation(
-                    "skill_command_missing",
-                    _relative_path(skill_path, root),
-                    f"Canonical owner does not declare catalog command: {command}",
-                )
-            )
-
     unique_violations = tuple(dict.fromkeys(violations))
     return SkillContractReport(
         catalog_commands=len(catalog),
         business_commands=business_commands,
         skill_files=len(skill_paths),
         owner_skills=len(owner_skills),
-        command_declarations=command_declarations,
         violations=unique_violations,
     )

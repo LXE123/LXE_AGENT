@@ -127,8 +127,6 @@ export function SkillDetailDialog({ skill, title, close, files, selectedFile, on
             <dt>{t.skillModal.origin}</dt><dd>{sourceLabel}</dd>
             <dt>{t.skillModal.location}</dt><dd className="mono">{skill.location}</dd>
           </dl>
-          {skill.commands.length ? <><h4>{t.skillModal.commands}</h4><ul>{skill.commands.map(command =>
-            <li key={command}><code>{command}</code></li>)}</ul></> : null}
         </section> : null}
         {files.length > 1 ? <select className="skill-file-select" aria-label={t.userSkills.files}
           value={selectedFile} onChange={event => onSelectFile(event.target.value)}>

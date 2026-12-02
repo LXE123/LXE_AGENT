@@ -2,8 +2,6 @@
 name: mabang-tms-products-export
 description: 按现有固定筛选导出马帮 TMS 商品、库存和销量 XLSX，保留原字段并按同仓 SKU 汇总；全部仓库请求按实际仓库分别交付文件。指定 TMS 时，越南选 VN1、菲律宾选 PH1。菲律宾或雅仓菲律宾库存报表使用 philippines-reports-export；越南仓库数据来源不明时先确认 ERP，未指定 TMS 仓库先询问。
 type: replenishment
-commands:
-  - lxeskill mabang-tms products export
 ---
 
 需要查询 lxeskill 产物目录时，运行 `lxeskill datasets list`；返回的 `dir` 相对于当前环境的 `artifact_root`。

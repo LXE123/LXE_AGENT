@@ -61,9 +61,10 @@ describe("skill context", () => {
       "commands:", "  - lxeskill hidden run", "---", "",
     ].join("\n"), "utf8");
     const prompt = buildSkillIndexPrompt(root, { allowedTypes: new Set(["default"]) });
-    expect(prompt).toContain("demo");
+    expect(prompt).toContain("- demo (default): Demo workflow");
     expect(prompt).toContain(`Instructions: ${join(root, "skills", "demo", "SKILL.md").replaceAll("\\", "/")}`);
-    expect(prompt).toContain("Commands: lxeskill demo run");
+    expect(prompt).not.toContain("Commands:");
+    expect(prompt).not.toContain("lxeskill demo run");
     expect(prompt).not.toContain("blocked");
     expect(prompt).not.toContain("lxeskill hidden run");
   });
@@ -200,7 +201,7 @@ describe("skill context", () => {
     expect(() => safeSkillReference(skillRoot, "../outside.md")).toThrow("skill reference escapes its root");
   });
 
-  test("reads plural commands, accepts legacy command, and rejects duplicate ownership", () => {
+  test("ignores legacy command and commands fields even when skills share a command", () => {
     const root = mkdtempSync(join(tmpdir(), "lxe-skill-commands-"));
     roots.push(root);
     mkdirSync(join(root, "skills", "plural"), { recursive: true });
@@ -209,17 +210,14 @@ describe("skill context", () => {
       "---", "name: plural", "commands:", "  - scripts.one", "  - scripts.two", "---", "",
     ].join("\n"), "utf8");
     writeFileSync(join(root, "skills", "legacy", "SKILL.md"), [
-      "---", "name: legacy", "command: scripts.legacy", "---", "",
+      "---", "name: legacy", "command: scripts.two", "---", "",
     ].join("\n"), "utf8");
     const catalog = new SkillCatalog(root, join(root, "missing-user"), { sharedSkillsRoot: false });
     catalog.forceRefresh();
-    expect(catalog.get("plural")?.commands).toEqual(["scripts.one", "scripts.two"]);
-    expect(catalog.get("legacy")?.commands).toEqual(["scripts.legacy"]);
-    mkdirSync(join(root, "skills", "conflict"), { recursive: true });
-    writeFileSync(join(root, "skills", "conflict", "SKILL.md"), [
-      "---", "name: conflict", "commands: [scripts.two]", "---", "",
-    ].join("\n"), "utf8");
-    expect(() => catalog.forceRefresh()).toThrow("duplicate skill command scripts.two");
+    const manifests = catalog.list();
+    expect(manifests.map(manifest => manifest.name)).toEqual(["legacy", "plural"]);
+    for (const manifest of manifests) expect(manifest).not.toHaveProperty("commands");
+    expect(catalog.diagnostics()).toEqual([]);
   });
 
   test("reuses immutable filtered snapshots until an explicit refresh", () => {
@@ -262,7 +260,7 @@ describe("skill context", () => {
     mkdirSync(join(root, "skills", "first"), { recursive: true });
     mkdirSync(join(root, "skills", "second"), { recursive: true });
     writeFileSync(join(root, "skills", "first", "SKILL.md"), [
-      "---", "name: first", "type: default", "description: First", "commands: [scripts.first]", "---", "",
+      "---", "name: first", "type: default", "description: First", "---", "",
     ].join("\n"), "utf8");
     writeFileSync(join(root, "skills", "second", "SKILL.md"), [
       "---", "name: second", "type: internal", "description: Second", "---", "",
@@ -281,10 +279,8 @@ describe("skill context", () => {
 
     const listed = catalog.list({ allowedTypes: new Set(["default"]) });
     listed[0]!.description = "mutated";
-    listed[0]!.commands.push("scripts.mutated");
     const selected = catalog.get("first", { allowedTypes: new Set(["default"]) })!;
     expect(selected.description).toBe("First");
-    expect(selected.commands).toEqual(["scripts.first"]);
     selected.description = "mutated again";
     expect(catalog.get("first")?.description).toBe("First");
   });

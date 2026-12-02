@@ -139,18 +139,12 @@ export function SkillsView({
                             <h3 title={skill.name}>{isManagedSkill(skill) ? skill.name : t.skillDisplayName(skill.name)}</h3>
                           </div>
                           <p className="description">{skill.description}</p>
-                          {(isManagedSkill(skill) && !skill.available) || skill.source === "shared" || skill.commands.length || skill.references.length ? (
+                          {(isManagedSkill(skill) && !skill.available) || skill.source === "shared" || skill.references.length ? (
                             <div className="pill-row">
                               {isManagedSkill(skill) && !skill.available ? <span className="pill">{
                                 !skill.enabled ? t.userSkills.disabled : t.userSkills.unavailable
                               }</span> : null}
                               {skill.source === "shared" ? <span className="pill">{t.userSkills.shared}</span> : null}
-                              {skill.commands.length ? (
-                                <span className="pill">
-                                  <TerminalSquare size={12} />
-                                  {t.skills.commands(formatNumber(skill.commands.length))}
-                                </span>
-                              ) : null}
                               {skill.references.length ? (
                                 <span className="pill">
                                   <BookOpen size={12} />

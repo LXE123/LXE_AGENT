@@ -22,7 +22,6 @@ export interface SkillManifest {
   name: string;
   type: string;
   description: string;
-  commands: string[];
   location: string;
   root: string;
   source: "repository" | "user" | "shared";
@@ -38,7 +37,7 @@ export interface SkillCatalogSnapshot {
 }
 
 export interface SkillCatalogDiagnostic extends JsonObject {
-  code: "user_skill_shadowed" | "skill_invalid" | "skill_name_conflict" | "skill_command_conflict";
+  code: "user_skill_shadowed" | "skill_invalid" | "skill_name_conflict";
   message: string;
   skill_name: string;
   user_path: string;
@@ -180,15 +179,6 @@ export const parseSkillManifest = (path: string, source: SkillManifest["source"]
   }
   const root = dirname(path);
   const references = discoverSkillReferences(root);
-  const rawCommands = Array.isArray(metadata.commands)
-    ? metadata.commands
-    : metadata.commands !== undefined
-      ? [metadata.commands]
-      : metadata.command !== undefined ? [metadata.command] : [];
-  const commands = rawCommands.map((value) => String(value ?? "").trim()).filter(Boolean);
-  if (new Set(commands).size !== commands.length) {
-    throw new SkillCatalogError(`duplicate command within skill ${name}`);
-  }
   const release = object(metadata.metadata);
   const id = release["team-skills-id"], version = release["team-skills-version"];
   const nestedType = typeof release.type === "string" ? release.type.trim() : "";
@@ -200,7 +190,6 @@ export const parseSkillManifest = (path: string, source: SkillManifest["source"]
     name,
     type: nestedType || topLevelType || "default",
     description: String(metadata.description ?? "").trim().replaceAll(/\s+/g, " "),
-    commands,
     location: resolve(path),
     root: resolve(root),
     source,
@@ -371,10 +360,7 @@ export class SkillCatalog {
   private promptFor(manifests: readonly SkillManifest[]): string {
     const rows = manifests.map((manifest) => {
       const instructions = manifest.location.replaceAll("\\", "/");
-      const commands = manifest.commands.length > 0
-        ? `\n  Commands: ${manifest.commands.join(", ")}`
-        : "";
-      return `- ${manifest.name} (${manifest.type}): ${manifest.description}\n  Instructions: ${instructions}${commands}`;
+      return `- ${manifest.name} (${manifest.type}): ${manifest.description}\n  Instructions: ${instructions}`;
     });
     if (rows.length === 0) return "";
     return [
@@ -466,19 +452,6 @@ export class SkillCatalog {
         }
       }
       if (highest.length === 1) selected.push(first);
-    }
-    const commands = new Map<string, SkillCatalogEntry[]>();
-    for (const entry of selected) {
-      for (const command of entry.manifest!.commands) commands.set(command, [...(commands.get(command) ?? []), entry]);
-    }
-    for (const [command, owners] of commands) {
-      if (owners.length < 2) continue;
-      const official = owners.filter(entry => entry.source === "repository");
-      const message = `duplicate skill command ${command}: ${owners.map(entry => entry.manifest!.name).join(", ")}`;
-      if (official.length > 1) throw new SkillCatalogError(message);
-      for (const entry of owners.filter(entry => entry.source !== "repository")) {
-        addDiagnostic(entry, "skill_command_conflict", message);
-      }
     }
     const signature = createHash("sha256").update(JSON.stringify(entries)).digest("hex");
     if (this.initialized && signature === this.signature) return false;

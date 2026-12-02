@@ -2,11 +2,6 @@
 name: mabang-delivery-data
 description: 按 SP 发货单号从马帮导出 FBA 发货数据，包括发货单 SKU CSV、WMS 托运单装箱 Excel、库存 SKU 表和 MSKU 明细。用户要求下载或导出某张 SP 发货单、装箱数据/托运单 Excel、库存 SKU 表或 MSKU 明细时使用；按店铺下载未关联货件请使用 mabang-store-unlinked-shipments-export。
 type: amazon_fba
-commands:
-  - lxeskill mabang delivery export
-  - lxeskill mabang delivery packing-list export
-  - lxeskill mabang delivery inventory-sku export
-  - lxeskill mabang delivery msku export
 ---
 
 需要查询 lxeskill 产物目录时，运行 `lxeskill datasets list`；返回的 `dir` 相对于当前环境的 `artifact_root`。
