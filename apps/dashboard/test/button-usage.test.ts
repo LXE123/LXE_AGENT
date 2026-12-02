@@ -37,9 +37,9 @@ const allowed = {
   "features/sessions/UserReferenceText.tsx": 1, // inline rich-text reference chip.
   "features/sessions/draft-image-attachment.tsx": 2, // attachment preview tile, and the remove button floating over the image.
   "features/sessions/image-views.tsx": 2, // attachment preview tile or file card, image group disclosure with rotating chevron.
-  "features/sessions/permissions.tsx": 2, // composer toolbar picker, composer picker option.
+  "features/sessions/permissions.tsx": 1, // Composer permission picker trigger.
   "features/sessions/sent-attachments.tsx": 2, // attachment preview tile or file card.
-  "features/sessions/view.tsx": 16, // Transcript disclosures, file cards, composer controls, menu items and session navigation.
+  "features/sessions/view.tsx": 15, // Transcript disclosures, file cards, composer controls and session navigation.
   "features/sessions/virtual-window.tsx": 1, // floating jump-to-latest pill; it must stay opaque over transcript text.
   "features/sessions/workspaces.tsx": 2, // workspace group disclosure, sidebar new conversation control.
   "features/skills/view.tsx": 3, // catalog section disclosure, catalog item card.

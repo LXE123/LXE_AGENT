@@ -114,11 +114,11 @@
 .automation-editor-note { margin: var(--space-12) 0 0; font-size: var(--font-size-small); }
 .automation-sr-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
 .automation-picker { min-width: 0; }
-.automation-picker-popup { position: fixed; z-index: var(--layer-overlay); width: min(220px, calc(100vw - 32px)); max-height: min(340px, calc(100vh - 32px)); overflow: auto; padding: var(--space-6); background: var(--surface-popover); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); }
+.ui-popover.automation-picker-popup { width: 220px; }
 .automation-picker-popup [role=listbox] { display: flex; flex-direction: column; gap: var(--space-2); }
 .automation-editor .automation-picker-popup [role=option] { border: 0; justify-content: space-between; flex-shrink: 0; text-align: left; min-height: var(--control-sm); padding-block: var(--space-6); }
 .automation-editor .automation-picker-popup [aria-selected=true] { background: var(--fill-selected); }
-.automation-calendar-popup { width: min(292px, calc(100vw - 32px)); padding: var(--space-12); }
+.ui-popover.automation-calendar-popup { width: 292px; }
 .automation-calendar-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-10); gap: var(--space-6); }
 .automation-calendar-heading strong { font-size: var(--font-size-body-sm); font-weight: var(--font-weight-medium); }
 .automation-editor .automation-calendar-heading .automation-month-arrow { padding: var(--space-4); border: 0; min-height: var(--control-xs); }

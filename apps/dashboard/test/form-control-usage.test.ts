@@ -84,12 +84,18 @@ test("dashboard choices use the shared controls", () => {
 });
 
 test("dashboard action menus use the shared Menu and Popover", () => {
-  expect(menuUses).toBeGreaterThanOrEqual(7);
-  expect(rawMenus).toEqual({
-    "desktop/windows-titlebar.tsx": 1, // Native menubar.
-    "features/sessions/permissions.tsx": 2, // Permission choice, phase 2.
-    "features/sessions/view.tsx": 4, // Model and thinking choices, phase 2.
-  });
+  expect(menuUses).toBeGreaterThanOrEqual(9);
+  expect(rawMenus).toEqual({ "desktop/windows-titlebar.tsx": 1 });
+});
+
+test("document pointerdown listeners outside shared UI are limited to text selection", async () => {
+  const listeners: Record<string, number> = {};
+  for (const file of tsx.filter(file => !file.startsWith("shared/ui/"))) {
+    const source = await Bun.file(new URL("../src/" + file, import.meta.url)).text();
+    const count = [...source.matchAll(/\bdocument\s*\.\s*addEventListener\s*\(\s*["']pointerdown["']/g)].length;
+    if (count) listeners[file] = count;
+  }
+  expect(listeners).toEqual({ "features/sessions/SelectionQuote.tsx": 2 });
 });
 
 test("only the listed embedded controls use raw inputs, selects or textareas", () => {
@@ -107,6 +113,9 @@ test("choice visuals belong to choice.css and feature classes only position cont
 });
 
 test("feature styles only size and place menus and popovers", () => {
+  for (const name of ["conversation-model-menu", "permission-menu"]) expect(menuClasses.has(name)).toBe(true);
+  for (const name of ["conversation-thinking-menu", "conversation-context-panel", "runtime-status-popover",
+    "automation-picker-popup", "automation-calendar-popup"]) expect(popoverClasses.has(name)).toBe(true);
   const visual = (property: string) => !/^(?:(?:min-|max-)?(?:width|inline-size)|margin(?:-[\w-]+)?)$/.test(property);
   expect(classStyleErrors("shared/ui/menu.css", name => /^ui-menu(?:-|$)/.test(name) || menuClasses.has(name), visual)).toEqual([]);
   expect(classStyleErrors("shared/ui/popover.css", name => name === "ui-popover" || popoverClasses.has(name), visual)).toEqual([]);
