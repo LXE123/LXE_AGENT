@@ -623,7 +623,7 @@ except InterProcessLockTimeout:
 
 def test_login_actions_round_trip_through_single_cli_command(platform, monkeypatch, capsys):
     from lxeskill import cli
-    monkeypatch.setenv('LXESKILL_SKILL_SCOPE', 'shangman-login')
+    monkeypatch.setenv('LXESKILL_SCOPES', 'replenishment')
 
     def invoke(*arguments):
         assert cli.main(['yacang', 'login', *arguments]) == 0

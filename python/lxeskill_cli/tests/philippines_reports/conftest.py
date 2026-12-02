@@ -75,7 +75,7 @@ def ph_workspace(tmp_path, monkeypatch):
         pytest.fail("unexpected HTTP request outside the offline export fixture")
 
     monkeypatch.setattr(requests.Session, "send", unexpected_network)
-    monkeypatch.setenv("LXESKILL_SKILL_SCOPE", "philippines-reports-export")
+    monkeypatch.setenv("LXESKILL_SCOPES", "replenishment")
     try:
         with monkeypatch.context() as environment:
             for name, value in {

@@ -47,7 +47,7 @@ def test_browser_client_exposes_async_tool_boundary(monkeypatch) -> None:
 
 def test_catalog_covers_active_business_skills() -> None:
     catalog = load_catalog()
-    assert catalog["mabang_resolve_fba_store"]["owner_skills"]
+    assert catalog["mabang_resolve_fba_store"]["scopes"] == ["replenishment"]
     assert catalog["mabang_auth_refresh"]["exposed"] is False
 
 

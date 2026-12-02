@@ -20,13 +20,12 @@ const FLAG_VALUE = /^(?:true|false|yes|no|on|off)$/iu;
 // Desktop launches read settings, assets and local media; none of them authenticates to a business system.
 const CREDENTIAL_NAME = /(?:PASSWORD|PASSWD|SECRET|TOKEN|COOKIE|SESSION|API_?KEY|AUTHORIZATION|CREDENTIALS?|MOBILE)$/iu;
 // Set for the Agent's own lxeskill calls. A desktop launch is not an Agent turn.
-const AGENT_ONLY_NAME = /^(?:LXE_AGENT_.*|LXESKILL_SKILL_SCOPE|LXE_USER_SKILLS_ROOT)$/iu;
+const AGENT_ONLY_NAME = /^(?:LXE_AGENT_.*|LXESKILL_SCOPES|LXE_USER_SKILLS_ROOT)$/iu;
 
 export interface LxeSkillClientOptions {
   executablePath: string;
   dataRoot: string;
   managedPath: string;
-  skillsRoot?: string;
   /** Arguments placed before the command; tests use it to run a fixture script through an interpreter. */
   commandPrefix?: readonly string[];
   /** The inherited environment, read at each launch. Defaults to the desktop main process. */
@@ -161,7 +160,6 @@ export class LxeSkillClient {
       LXE_DATA_ROOT: this.options.dataRoot,
       LXE_WORKSPACE_ROOT: join(this.options.dataRoot, "workspace"),
       LXE_MANAGED_PATH: this.options.managedPath,
-      ...(this.options.skillsRoot ? { LXE_SKILLS_ROOT: this.options.skillsRoot } : {}),
       TMP: temporaryRoot,
       TEMP: temporaryRoot,
       TMPDIR: temporaryRoot,
@@ -309,10 +307,9 @@ async function terminate(child: ChildProcess): Promise<void> {
 
 /** The client for this desktop installation's lxeskill executable and data directory. */
 export const desktopLxeSkillClient = (paths: {
-  lxeskillExecutablePath: string; dataRoot: string; managedPath: string; skillsRoot: string;
+  lxeskillExecutablePath: string; dataRoot: string; managedPath: string;
 }): LxeSkillClient => new LxeSkillClient({
   executablePath: paths.lxeskillExecutablePath,
   dataRoot: paths.dataRoot,
   managedPath: paths.managedPath,
-  skillsRoot: paths.skillsRoot,
 });

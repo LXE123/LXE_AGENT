@@ -37,7 +37,7 @@ LXE 业务命令行工具
   list           查看可用命令及结构化定义
   describe       查询指定命令的结构化定义
   datasets list  查看数据集目录
-  doctor         检查命令与 Skill 契约
+  doctor         检查命令目录的业务权限范围
   cloud-context  查看云端身份与授权范围
   cloud-status   检查云端接入状态
 

@@ -2,7 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PermissionApprovalService, PermissionPolicyService, SqliteRuntimeStore, ToolRegistry, registerCodingTools, type ToolDefinition } from "@lxe/runtime";
+import { PermissionApprovalService, PermissionPolicyService, SqliteRuntimeStore, ToolRegistry, registerCodingTools } from "@lxe/runtime";
 import { DashboardService } from "../src/dashboard-service";
 import { repositoryRoot } from "@lxe/core";
 import { CodingProcessManager } from "../../../packages/agent/runtime/src/tooling/coding/process-manager";
@@ -78,27 +78,39 @@ test("host shutdown still stops processes and releases resources when approval a
   }
 });
 
-test("Desktop host exposes exec without a managed lxeskill tool", async () => {
+test("Desktop host passes current business permissions to exec without a managed lxeskill tool", async () => {
   const root = mkdtempSync(join(tmpdir(), "lxe-exec-host-"));
   const workspaceRoot = join(root, "workspace"), skills = join(root, "skills");
   mkdirSync(workspaceRoot); mkdirSync(skills);
-  let managed: ToolDefinition | undefined;
-  const original = ToolRegistry.prototype.register;
-  const registration = spyOn(ToolRegistry.prototype, "register").mockImplementation(function(this: ToolRegistry, definition) {
-    if (definition.name === "managed_lxeskill") managed = definition;
-    return original.call(this, definition);
-  });
+  const registration = spyOn(ToolRegistry.prototype, "register");
+  const launch = spyOn(CodingProcessManager.prototype, "execute").mockResolvedValue({ status: "completed", output: "" });
   const host = createAgentRuntimeHost({
     dataRoot: root, legacyWorkspace: { directory: workspaceRoot, worktree: workspaceRoot },
+    allowedSkillTypes: new Set(["replenishment", "amazon_fba"]),
     skillsRoot: skills, userSkillsRoot: join(root, "user"),
     llmConfigRoot: join(repositoryRoot(import.meta.dir), "config", "llm"),
     environment: { LOCAL_LOGS_ENABLED: "0", LXE_DATA_SERVER_ENABLED: "0", LXE_MANAGED_PYTHON: process.execPath },
     emitter: { emit: async () => {}, typing: async () => {} },
   });
   try {
-    expect(managed).toBeUndefined();
-    expect(registration.mock.calls.map(([definition]) => definition.name)).toContain("exec");
+    const tools = registration.mock.calls.map(([definition]) => definition);
+    expect(tools.some(tool => tool.name === "managed_lxeskill")).toBe(false);
+    const exec = tools.find(tool => tool.name === "exec")!;
+    const checkScopes = async (expected: string) => {
+      await exec.execute({ command: "echo scopes" }, {
+        session_id: "session", workspace: { directory: workspaceRoot, worktree: workspaceRoot },
+        executionPolicy: { mode: "danger-full-access", workspaceRoot, sessionId: "session" },
+        handle: { signal: new AbortController().signal, cancelled: false, drainSteering: () => [], registerProcess: () => () => {} },
+        skill_names: ["unrelated-skill"],
+      });
+      expect(launch.mock.lastCall?.[0].env?.LXESKILL_SCOPES).toBe(expected);
+    };
+    await checkScopes("replenishment,amazon_fba");
+    host.updateSkillPermissions(["*"]);
+    await checkScopes("*");
+    host.updateSkillPermissions([]);
+    await checkScopes("");
   } finally {
-    registration.mockRestore(); await host.stop(); rmSync(root, { recursive: true, force: true });
+    launch.mockRestore(); registration.mockRestore(); await host.stop(); rmSync(root, { recursive: true, force: true });
   }
 });

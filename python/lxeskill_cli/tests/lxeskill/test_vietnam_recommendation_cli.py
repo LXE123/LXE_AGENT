@@ -69,12 +69,12 @@ def _no_workflow(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_describe_publishes_current_command_contract(monkeypatch, capsys) -> None:
     entry = load_catalog()["vietnam_replenishment_generate"]
-    monkeypatch.delenv("LXESKILL_SKILL_SCOPE", raising=False)
+    monkeypatch.delenv("LXESKILL_SCOPES", raising=False)
     assert lxeskill.main(["describe", *COMMAND]) == 0
     public = _record(capsys)["data"]
     assert public["input_schema"] == entry["input_schema"]
     assert public["input_modes"] == ["flags"]
-    assert public["owner_skills"] == ["vietnam-replenishment"]
+    assert public["scopes"] == ["replenishment"]
     assert "attribution_skill" not in public
 
 

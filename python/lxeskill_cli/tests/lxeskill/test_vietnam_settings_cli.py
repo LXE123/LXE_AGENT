@@ -25,7 +25,7 @@ def test_settings_command_is_internal_and_hidden_from_listing(capsys):
     assert entry["visibility"] == "internal"
     assert entry["exposed"] is False
     assert entry["session_mode"] == "none"
-    assert entry["owner_skills"] == []
+    assert entry["scopes"] == []
     assert cli.main(["list"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert " ".join(COMMAND) not in {item["command"] for item in result["data"]["commands"]}

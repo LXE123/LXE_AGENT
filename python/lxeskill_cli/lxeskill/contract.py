@@ -1,19 +1,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 import re
 from typing import Any
 
-import yaml
-
-from shared.logging import get_logger
-
-
-logger = get_logger(__name__)
-
 _COMMAND_VISIBILITIES = {"business", "browser"}
-_FRONTMATTER_PATTERN = re.compile(r"\A---\s*\r?\n([\s\S]*?)\r?\n---(?:\r?\n|\Z)")
+_SCOPE_NAME = re.compile(r"[a-z][a-z0-9_]{0,63}")
 
 
 @dataclass(frozen=True)
@@ -30,8 +22,7 @@ class SkillContractViolation:
 class SkillContractReport:
     catalog_commands: int
     business_commands: int
-    skill_files: int
-    owner_skills: int
+    scopes: int
     violations: tuple[SkillContractViolation, ...]
 
     @property
@@ -42,107 +33,42 @@ class SkillContractReport:
         return {
             "catalog_commands": self.catalog_commands,
             "business_commands": self.business_commands,
-            "skill_files": self.skill_files,
-            "owner_skills": self.owner_skills,
+            "scopes": self.scopes,
         }
 
 
-def _command_text(entry: dict[str, Any]) -> str:
-    return " ".join(str(item) for item in list(entry.get("command_path") or []))
-
-
-def _relative_path(path: Path, skills_root: Path) -> str:
-    try:
-        return f"skills/{path.relative_to(skills_root).as_posix()}"
-    except ValueError:
-        return path.name
-
-
-def _validate_skill_manifest(
-    path: Path,
-    skills_root: Path,
-) -> SkillContractViolation | None:
-    relative_path = _relative_path(path, skills_root)
-    try:
-        content = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        return SkillContractViolation(
-            "skill_read_failed",
-            relative_path,
-            f"Could not read Skill manifest ({type(exc).__name__})",
-        )
-
-    match = _FRONTMATTER_PATTERN.match(content)
-    if match is None:
-        return SkillContractViolation(
-            "skill_frontmatter_malformed",
-            relative_path,
-            "Skill manifest is missing valid YAML frontmatter",
-        )
-    try:
-        metadata = yaml.safe_load(match.group(1))
-    except yaml.YAMLError as exc:
-        problem = getattr(exc, "problem", None)
-        message = "Skill YAML frontmatter could not be parsed"
-        if isinstance(problem, str) and problem.strip():
-            message = f"{message}: {problem.strip()}"
-        return SkillContractViolation("skill_yaml_invalid", relative_path, message)
-    if not isinstance(metadata, dict):
-        return SkillContractViolation(
-            "skill_frontmatter_invalid",
-            relative_path,
-            "Skill YAML frontmatter must be an object",
-        )
-
-    return None
-
-
-def validate_skill_command_contract(
-    catalog: dict[str, dict[str, Any]],
-    *,
-    skills_root: Path,
-) -> SkillContractReport:
-    root = skills_root.resolve()
-    skill_paths = sorted(root.glob("**/SKILL.md"))
+def validate_catalog_contract(catalog: dict[str, dict[str, Any]]) -> SkillContractReport:
     violations: list[SkillContractViolation] = []
-    for skill_path in skill_paths:
-        violation = _validate_skill_manifest(skill_path, root)
-        if violation is not None:
-            violations.append(violation)
-
-    owner_skills: set[str] = set()
+    declared_scopes: set[str] = set()
     business_commands = 0
     for entry in catalog.values():
-        if str(entry.get("visibility") or "") not in _COMMAND_VISIBILITIES:
+        command = "lxeskill " + " ".join(str(part) for part in entry["command_path"])
+        scopes = entry.get("scopes", [])
+        requires_scope = entry.get("visibility") in _COMMAND_VISIBILITIES
+        if requires_scope:
+            business_commands += 1
+        if not isinstance(scopes, list):
+            violations.append(SkillContractViolation(
+                "catalog_command_scope_invalid", "lxeskill/catalog.json",
+                f"{command}: scopes must be a list, got {scopes!r}",
+            ))
             continue
-        business_commands += 1
-        owners = [str(owner).strip() for owner in list(entry.get("owner_skills") or []) if str(owner).strip()]
-        if not owners:
-            violations.append(
-                SkillContractViolation(
-                    "catalog_command_owner_missing",
-                    "lxeskill/catalog.json",
-                    f"Catalog command has no owner Skill: lxeskill {_command_text(entry)}",
-                )
-            )
-            continue
-        owner_skills.update(owners)
-        for owner in owners:
-            owner_path = root / owner / "SKILL.md"
-            if not owner_path.is_file():
-                violations.append(
-                    SkillContractViolation(
-                        "catalog_owner_skill_missing",
-                        _relative_path(owner_path, root),
-                        f"Catalog owner Skill does not exist: {owner}",
-                    )
-                )
+        if requires_scope and not scopes:
+            violations.append(SkillContractViolation(
+                "catalog_command_scope_missing", "lxeskill/catalog.json", f"{command}: no scopes declared",
+            ))
+        seen: set[str] = set()
+        for scope in scopes:
+            if not isinstance(scope, str) or not _SCOPE_NAME.fullmatch(scope):
+                violations.append(SkillContractViolation(
+                    "catalog_command_scope_invalid", "lxeskill/catalog.json", f"{command}: invalid scope {scope!r}",
+                ))
+            elif scope in seen:
+                violations.append(SkillContractViolation(
+                    "catalog_command_scope_invalid", "lxeskill/catalog.json", f"{command}: duplicate scope {scope!r}",
+                ))
+            else:
+                seen.add(scope)
+        declared_scopes.update(seen)
 
-    unique_violations = tuple(dict.fromkeys(violations))
-    return SkillContractReport(
-        catalog_commands=len(catalog),
-        business_commands=business_commands,
-        skill_files=len(skill_paths),
-        owner_skills=len(owner_skills),
-        violations=unique_violations,
-    )
+    return SkillContractReport(len(catalog), business_commands, len(declared_scopes), tuple(violations))

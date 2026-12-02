@@ -22,7 +22,7 @@ WAREHOUSE_IDS = {"PH1": 12107, "VN1": 12831}
 def warehouse_selection(arguments):
     if not isinstance(arguments, dict) or set(arguments) - {"warehouse"}:
         raise TmsError("invalid_arguments", "仅接受 --warehouse PH1、VN1 或 all")
-    if "warehouse" not in arguments and os.getenv("LXESKILL_SKILL_SCOPE", "").strip():
+    if "warehouse" not in arguments and os.getenv("LXESKILL_SCOPES", "").strip():
         raise TmsError("warehouse_required", "Agent 必须先确认仓库，再显式传入 --warehouse PH1、VN1 或 all")
     warehouse = arguments.get("warehouse", "all")
     if not isinstance(warehouse, str) or warehouse not in (*WAREHOUSE_IDS, "all"):

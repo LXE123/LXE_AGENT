@@ -319,7 +319,7 @@ def test_competitor_research_only_accepts_explicit_empty_page(monkeypatch: pytes
     assert unknown["diagnostics"]["page_kind"] == "unrecognized"
 
 
-def test_catalog_attributes_amazon_operations_commands_to_their_source_skills() -> None:
+def test_amazon_operations_commands_share_the_operations_scope() -> None:
     from lxeskill.business import load_catalog
 
     entries = [
@@ -329,16 +329,13 @@ def test_catalog_attributes_amazon_operations_commands_to_their_source_skills() 
     ]
 
     assert len(entries) == 4
-    owners = {tuple(entry["command_path"]): entry["owner_skills"] for entry in entries}
-    assert owners[("amazon", "reviews", "analyze")] == ["amazon-review-monitor"]
-    assert all(
-        owners[path] == ["amazon-listing-optimizer"]
-        for path in (
-            ("amazon", "listing", "analyze"),
-            ("amazon", "keywords", "research"),
-            ("amazon", "competitors", "research"),
-        )
-    )
+    assert {tuple(entry["command_path"]) for entry in entries} == {
+        ("amazon", "reviews", "analyze"),
+        ("amazon", "listing", "analyze"),
+        ("amazon", "keywords", "research"),
+        ("amazon", "competitors", "research"),
+    }
+    assert all(entry["scopes"] == ["amazon_operations"] for entry in entries)
     assert all(entry["artifact_paths"] == [{"field": "report_path", "role": "diagnostic"}] for entry in entries)
 
 

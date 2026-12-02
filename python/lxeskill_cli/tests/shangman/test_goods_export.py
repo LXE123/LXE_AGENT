@@ -551,7 +551,7 @@ def test_error_diagnostics_redact_token_credentials_and_signed_query(context, se
 
 def test_cli_delivers_exactly_one_original_workbook(context, server, capsys, monkeypatch):
     from lxeskill import cli
-    monkeypatch.setenv("LXESKILL_SKILL_SCOPE", "shangman-products-export")
+    monkeypatch.setenv("LXESKILL_SCOPES", "replenishment")
     assert cli.main(["shangman", "products", "export"]) == 0
     terminal = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert terminal["ok"]

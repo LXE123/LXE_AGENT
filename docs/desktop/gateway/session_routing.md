@@ -71,12 +71,12 @@ Router 在 enqueue 前 upsert route；CardKit 创建后可 patch `platform_messa
 云端设备权限下发的 allowed skill types 和本地 connector enabled state 共同影响：
 
 - Runtime system prompt 中可见 skill。
-- 当前设备 skill scope 内允许执行的 catalog business commands。
+- 当前设备业务权限范围内允许执行的 lxeskill 命令。
 - Dashboard skill catalog 与 connector 控件。
 
-这些变化从下一 turn 生效；正在运行的 turn 使用启动时固定的 exposure snapshot。
+正在运行的 turn 使用启动时固定的工具 exposure snapshot。
 
-Desktop Cloud 读取并验证设备权限，Gateway 只传递允许的 Skill 类型，不实例化 `SkillCatalog` 或 `ToolRegistry`。`agent-cli` 中的 `AgentRuntimeHost` 负责把 allowed types 与 Skill 启用状态 转成 Workspace skill scope、工具 exposure 和 `LXESKILL_SKILL_SCOPE`。
+Desktop Cloud 读取并验证设备权限，Gateway 只传递允许的 Skill 类型，不实例化 `SkillCatalog` 或 `ToolRegistry`。`agent-cli` 中的 `AgentRuntimeHost` 根据 allowed types 与 Skill 启用状态确定 Workspace skill scope 和工具 exposure。每次 exec 时，它将当前 allowed types 写入 `LXESKILL_SCOPES`。
 
 ## 失败语义
 

@@ -21,7 +21,7 @@ def _records(capfd):
 def test_cli_rejects_unauthorized_scope_and_invalid_input(arguments, restricted, ph_files, ph_online, monkeypatch, capfd):
     platform = ph_online(ph_files())
     if restricted:
-        monkeypatch.setenv("LXESKILL_SKILL_SCOPE", "mabang-tms-products-export,yacang-reports-export")
+        monkeypatch.setenv("LXESKILL_SCOPES", "amazon_fba,ziniao_browser")
     assert cli.main([*COMMAND, *arguments]) == (cli.EXIT_ENVIRONMENT if restricted else cli.EXIT_USAGE)
     record, = _records(capfd)
     assert record["ok"] is False and record["files"] == []

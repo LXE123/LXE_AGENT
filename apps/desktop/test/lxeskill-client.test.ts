@@ -18,11 +18,11 @@ const failure = async (promise: Promise<unknown>): Promise<LxeSkillError> => {
 describe("lxeskill client environment", () => {
   test("inherits the app environment without credentials, Agent-only or foreign Python settings", () => {
     const client = new LxeSkillClient({
-      executablePath: "/unused", dataRoot: "/data", managedPath: "/managed", skillsRoot: "/skills",
+      executablePath: "/unused", dataRoot: "/data", managedPath: "/managed",
       environment: () => ({
         PATH: "/usr/bin", HTTPS_PROXY: "http://proxy.invalid", SystemRoot: "C:\\Windows",
         LXE_YACANG_PASSWORD: "fixture", MABANG_COOKIE: "fixture", LXE_DATA_SERVER_API_KEY: "fixture", GH_TOKEN: "fixture",
-        LXE_AGENT_SESSION_ID: "turn", LXE_AGENT_SQLITE_DB_PATH: "/agent.sqlite3", LXESKILL_SKILL_SCOPE: "skill",
+        LXE_AGENT_SESSION_ID: "turn", LXE_AGENT_SQLITE_DB_PATH: "/agent.sqlite3", LXESKILL_SCOPES: "replenishment",
         LXE_USER_SKILLS_ROOT: "/user-skills", LXE_SQLITE_DB_PATH: "/elsewhere.sqlite3", PYTHONPATH: "/other-checkout",
         LXE_DATA_ROOT: "/inherited-data",
       }),
@@ -31,7 +31,7 @@ describe("lxeskill client environment", () => {
     expect(environment).toEqual({
       PATH: ["/managed", "/usr/bin"].join(delimiter), HTTPS_PROXY: "http://proxy.invalid", SystemRoot: "C:\\Windows",
       LXE_DATA_ROOT: "/data", LXE_WORKSPACE_ROOT: join("/data", "workspace"), LXE_MANAGED_PATH: "/managed",
-      LXE_SKILLS_ROOT: "/skills", TMP: join("/data", "tmp"), TEMP: join("/data", "tmp"), TMPDIR: join("/data", "tmp"),
+      TMP: join("/data", "tmp"), TEMP: join("/data", "tmp"), TMPDIR: join("/data", "tmp"),
       LXE_EXIFTOOL_PATH: "/tools/exiftool",
       PYTHONNOUSERSITE: "1", PYTHONDONTWRITEBYTECODE: "1", PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8", PYTHONUNBUFFERED: "1",
     });

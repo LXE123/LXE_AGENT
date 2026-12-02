@@ -291,7 +291,7 @@ def test_cli_partial_result_preserves_successful_attachments(monkeypatch,tmp_pat
         monkeypatch.setenv('LXE_DATA_ROOT',str(tmp_path/'var'))
         activate_project_workspace()
         path=artifact_root()/'brazil.xls';path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(b'validated-in-other-tests')
-        monkeypatch.delenv('LXESKILL_SKILL_SCOPE',raising=False)
+        monkeypatch.delenv('LXESKILL_SCOPES',raising=False)
         monkeypatch.setattr(adapter,'run',lambda arguments:{'success':False,'status':'partial_success','artifacts':[{'path':str(path)}],'error':{'code':'coverage_mismatch','message':'actual missing 2 batches'}})
         result=cli.main(["mabang", "brazil", "reports", "export",'--report','pending-transfers-within-3-months'])
         terminal=json.loads(capsys.readouterr().out.strip().splitlines()[-1])

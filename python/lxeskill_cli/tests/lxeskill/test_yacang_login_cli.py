@@ -7,7 +7,7 @@ from lxeskill import cli
 
 
 def test_yacang_login_discovery_matches_list_and_describe(monkeypatch, capsys):
-    monkeypatch.setenv("LXESKILL_SKILL_SCOPE", "shangman-login")
+    monkeypatch.setenv("LXESKILL_SCOPES", "replenishment")
     assert cli.main(["list"]) == 0
     result = json.loads(capsys.readouterr().out)
     entries = [entry for entry in result["data"]["commands"] if entry["command"].startswith("yacang login")]
@@ -24,7 +24,7 @@ def test_yacang_login_discovery_matches_list_and_describe(monkeypatch, capsys):
     ["status", "--captcha-code", "Ab9x"],
 ])
 def test_invalid_login_arguments_do_not_start_authentication(arguments, monkeypatch, capsys, tmp_path):
-    monkeypatch.delenv("LXESKILL_SKILL_SCOPE", raising=False)
+    monkeypatch.delenv("LXESKILL_SCOPES", raising=False)
     monkeypatch.setenv("LXE_DATA_ROOT", str(tmp_path / "state"))
     monkeypatch.setenv("LXE_WORKSPACE_ROOT", str(tmp_path / "workspace"))
     monkeypatch.setenv("LXE_YACANG_MOBILE", "test-mobile")
