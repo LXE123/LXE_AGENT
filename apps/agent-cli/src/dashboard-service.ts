@@ -38,6 +38,7 @@ import {
 } from "@lxe/runtime";
 
 import { TeamSkillInstaller } from "./team-skill-installer";
+import { readSkillTasks } from "./skill-tasks";
 
 type Environment = Record<string, string | undefined>;
 
@@ -484,6 +485,7 @@ export class DashboardService {
       references: manifest.references,
       source: manifest.source,
       ...(diagnostics.length ? { diagnostics } : {}),
+      ...readSkillTasks(manifest.root),
       ...(includeContent ? { content: manifest.content } : {}),
     };
   }
