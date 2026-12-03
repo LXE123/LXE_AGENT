@@ -161,6 +161,9 @@ app.whenReady().then(async () => {
       await key("Down"); await showing("在文件管理器中显示所选文件");
       await key("Escape"); await wait(`!document.querySelector('${bubble}') && ${menuOpen}`);
       await key("Escape"); await wait(`!${menuOpen}`);
+      // Focus restored to the trigger after a layer closes is not keyboard navigation: no bubble, one Escape per layer.
+      await wait("document.activeElement === document.querySelector('#hint-menu-trigger')");
+      assert.ok(await js(`!document.querySelector('${bubble}')`), "restored focus shows no tooltip");
       passed.push(`tooltip/${theme}: hover and keyboard help preserve open menu until second Escape`);
 
       await load("feedback", theme);

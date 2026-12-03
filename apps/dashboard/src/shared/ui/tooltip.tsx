@@ -13,6 +13,15 @@ interface TooltipProps {
 
 let lastClosed: { id: string; time: number } | undefined;
 
+// Only focus the user moved with the keyboard shows a bubble. Focus a closing menu or dialog
+// restores to its trigger (after Escape, Enter or a click) stays quiet, so each Escape closes one layer.
+const NAVIGATION_KEYS = new Set(["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"]);
+let keyboardNavigation = false;
+if (typeof window !== "undefined") {
+  window.addEventListener("keydown", event => { keyboardNavigation = NAVIGATION_KEYS.has(event.key); }, true);
+  window.addEventListener("pointerdown", () => { keyboardNavigation = false; }, true);
+}
+
 // Native pointer events also reach disabled controls. Keep their native disabled and focus behavior.
 function listen(trigger: HTMLElement, bubble: HTMLDivElement, id: string) {
   let timer: number | undefined;
@@ -52,7 +61,7 @@ function listen(trigger: HTMLElement, bubble: HTMLDivElement, id: string) {
     }
   }
   function focus(event: FocusEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }) {
-    if (event.sourceCapabilities?.firesTouchEvents || !trigger.matches(":focus-visible")) return;
+    if (event.sourceCapabilities?.firesTouchEvents || !keyboardNavigation || !trigger.matches(":focus-visible")) return;
     // Chromium may restore focus while another top-layer operation is still running.
     // Show at the next paint, after that operation has returned, without the hover delay.
     cancelDelay();

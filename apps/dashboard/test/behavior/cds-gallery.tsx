@@ -238,7 +238,9 @@ function Tooltips() {
     <Tooltip content={"诊断文件的完整路径为 /fixtures/" + "long_directory_name_".repeat(5) + "/report.csv"}>
       <Button id="hint-wrap">诊断文件位置</Button>
     </Tooltip>
-    <Button {...menu.triggerProps} id="hint-menu-trigger">文件菜单</Button>
+    <Tooltip content="复制、置顶或删除所选文件">
+      <Button {...menu.triggerProps} id="hint-menu-trigger">文件菜单</Button>
+    </Tooltip>
     <Menu {...menu.menuProps} label="文件菜单">
       <MenuItem onSelect={() => menu.setOpen(false)}>关闭菜单</MenuItem>
       <Tooltip content="在文件管理器中显示所选文件">
