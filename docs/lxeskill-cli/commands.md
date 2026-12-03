@@ -111,6 +111,9 @@ $ lxeskill help replenishment
   shangman login status   查询登录状态
   shangman login clear    清除登录状态
 
+马帮采购：
+  mabang purchase inventory-sku export  按商品编码导出马帮深圳仓库存数据
+
 Amazon 备货：
   replenish template                      管理备货算法参数方案
   replenish calculate                     按版本生成 Amazon V1/V2 备货建议
