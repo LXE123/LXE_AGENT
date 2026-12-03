@@ -809,7 +809,7 @@ export const ZH_TEXT = {
         version: "版本",
         unassigned: "未分配",
         labelLocale: "zh-CN",
-        details: "权限详情", errorDetails: "查看错误详情", assignmentVersion: "权限分配版本", profileRevision: "模板发布版本",
+        details: "权限详情", errorDetails: "查看错误详情",
         allSkills: "全部技能", allFeatures: "全部桌面功能", allServices: "全部业务服务", allActions: "全部操作",
         notes: {
           verified: "", cached: "本次未更新，正在使用上次验证的权限。", pending_verification: "正在等待云端验证设备权限。",
@@ -1763,7 +1763,7 @@ export const UI_TEXT: Record<Language, UiText> = {
           version: "Version",
           unassigned: "Unassigned",
           labelLocale: "en-US",
-          details: "Permission details", errorDetails: "View error details", assignmentVersion: "Permission assignment version", profileRevision: "Published profile version",
+          details: "Permission details", errorDetails: "View error details",
           allSkills: "All skills", allFeatures: "All desktop features", allServices: "All business services", allActions: "All actions",
           notes: {
             verified: "", cached: "This refresh did not update permissions. Using the last verified result.", pending_verification: "Waiting for the server to verify device permissions.",

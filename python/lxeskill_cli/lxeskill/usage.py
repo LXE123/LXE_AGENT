@@ -28,8 +28,7 @@ DISABLE_ENV = "LXESKILL_COMMAND_USAGE"
 
 
 def with_command_usage(entry: dict[str, Any], run: Callable[[], int]) -> int:
-    skills = entry.get("owner_skills")
-    if not skills or os.getenv(DISABLE_ENV, "").strip().lower() == "off":
+    if str(entry.get("visibility") or "") not in {"business", "browser"} or os.getenv(DISABLE_ENV, "").strip().lower() == "off":
         return run()
 
     try:
@@ -46,7 +45,7 @@ def with_command_usage(entry: dict[str, Any], run: Callable[[], int]) -> int:
     finally:
         try:
             duration_ms = round((time.monotonic() - started) * 1000)
-            _record(" ".join(entry["command_path"]), skills, ok, duration_ms, occurred_at)
+            _record(" ".join(entry["command_path"]), [], ok, duration_ms, occurred_at)
         except (Exception, KeyboardInterrupt) as exc:
             _log_failure(exc)
 

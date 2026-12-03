@@ -29,7 +29,6 @@ CASES = [
 @pytest.mark.parametrize("name,command,options", CASES)
 def test_commands_dispatch_with_flags_only(name, command, options, monkeypatch, capsys):
     calls = []
-    monkeypatch.delenv("LXESKILL_SKILL_SCOPE", raising=False)
     def execute(entry, arguments, session, **kwargs):
         calls.append((entry["name"], arguments))
         return True, [{"text": "{}"}], [], None
@@ -40,12 +39,6 @@ def test_commands_dispatch_with_flags_only(name, command, options, monkeypatch, 
     entry = load_catalog()[name]
     assert entry["input_modes"] == ["flags"]
     assert not entry.get("legacy_aliases")
-    expected_owner = (
-        "mabang-delivery-data"
-        if command.startswith("mabang delivery ")
-        else command.replace(" ", "-")
-    )
-    assert entry["owner_skills"] == [expected_owner]
     assert cli.main([*command.split(), "--help"]) == 0
 
 
@@ -54,7 +47,6 @@ def test_flags_only_commands_reject_json_modes(name, command, options, monkeypat
     def unexpected(*args, **kwargs):
         pytest.fail("invalid command must not execute business code")
     monkeypatch.setattr(cli, "execute_module_json", unexpected)
-    monkeypatch.delenv("LXESKILL_SKILL_SCOPE", raising=False)
     for invocation in [[*command.split(), "--input-json", "/does/not/exist.json"],
                        [*command.split(), "--stdin-json"],
                        [*command.split(), "--input-json=/does/not/exist.json"]]:

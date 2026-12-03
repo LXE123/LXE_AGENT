@@ -14,7 +14,8 @@ test("desktop gets its command listing from the public CLI", async () => {
       environment: { ...process.env, LXE_DATA_ROOT: dataRoot },
     });
     expect(result.total).toBeGreaterThan(0);
-    expect(result.items).toContainEqual({ command: "lxeskill mabang auth refresh", name: "mabang_auth_refresh", visibility: "maintenance", ownerSkills: [] });
+    expect(result.items).toContainEqual({ command: "lxeskill mabang auth refresh", name: "mabang_auth_refresh", visibility: "maintenance" });
+    expect(result.items).toContainEqual({ command: "lxeskill browser store", name: "ziniao_browser", visibility: "browser" });
     expect(result.items.some(item => item.visibility === "internal")).toBe(false);
   } finally { rmSync(dataRoot, { recursive: true, force: true }); }
 });
