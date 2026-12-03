@@ -19,7 +19,7 @@ describe("BrandMark", () => {
     expect(decorative).toContain('class="brand-mark extra"');
   });
 
-  test("blinking does not change the static markup", () => {
-    expect(renderToStaticMarkup(<BrandMark blink />)).toBe(renderToStaticMarkup(<BrandMark />));
+  test("enabling gestures preserves the static markup", () => {
+    expect(renderToStaticMarkup(<BrandMark animated />)).toBe(renderToStaticMarkup(<BrandMark />));
   });
 });

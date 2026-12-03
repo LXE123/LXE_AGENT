@@ -13,7 +13,7 @@ export function SidebarStatus({ onOpen }: { onOpen: () => void }) {
         type="button"
         onClick={onOpen}
       >
-        <span className="sidebar-status-icon"><BrandMark blink /></span>
+        <span className="sidebar-status-icon"><BrandMark animated /></span>
         <span className="sidebar-status-copy">
           <span className="sidebar-status-title">{t.sidebar.statusAndSettings}</span>
         </span>

@@ -1,4 +1,5 @@
 import importlib.util
+import math
 from pathlib import Path
 
 from PIL import Image
@@ -46,6 +47,18 @@ def test_head_turns_left_and_far_eye_is_narrower() -> None:
     # Matrix e is the eye centre; a is its horizontal scale.
     assert (left[4] + right[4]) / 2 < 60
     assert abs(left[0]) < abs(right[0])
+
+
+def test_interface_eye_outlines_stay_inside_the_body_and_clear_of_the_bite() -> None:
+    generator = load_generator()
+    outline = generator.eye_outline()
+    bite = generator.bite_center()
+    for pose, look in generator.EYE_POSES.items():
+        for matrix in generator.eye_matrices(generator.INTERFACE_EYE_SCALE, *look):
+            for point in outline:
+                projected = generator.apply(matrix, point)
+                assert math.dist(projected, generator.BODY_CENTER) < generator.BODY_RADIUS - 2, (pose, projected)
+                assert math.dist(projected, bite) > generator.BITE_RADIUS, (pose, projected)
 
 
 def test_checked_in_assets_match_the_generator() -> None:
