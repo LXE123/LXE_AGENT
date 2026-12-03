@@ -401,7 +401,7 @@ export function DesktopCloudPanel({
             ).map((shortcut) => {
               const Icon = shortcut.icon;
               return (
-                <Card key={shortcut.destination} interactive padding="sm">
+                <Card key={shortcut.destination} interactive padding="sm" variant="raised">
                   <CardLink data-destination={shortcut.destination}
                     aria-label={`${shortcut.label}: ${shortcut.description}`}
                     disabled={!nativeConnected}

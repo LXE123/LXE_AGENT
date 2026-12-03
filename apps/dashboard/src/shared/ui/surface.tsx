@@ -33,12 +33,14 @@ export function Panel({ title, description, actions, headingLevel = 2, padding =
 interface CardProps extends Omit<ComponentPropsWithRef<"div">, "onClick"> {
   padding?: Padding;
   interactive?: boolean;
+  /** "quiet" sits one step below the panel it is in; "raised" is for cards placed straight on a white page with no panel around them. */
+  variant?: "quiet" | "raised";
   onClick?: never;
 }
 
-export function Card({ padding = "md", interactive, className, onClick: _onClick, ...props }: CardProps) {
+export function Card({ padding = "md", interactive, variant = "quiet", className, onClick: _onClick, ...props }: CardProps) {
   return <div {...props} className={className ? `ui-card ${className}` : "ui-card"} data-padding={padding}
-    data-interactive={interactive || undefined} />;
+    data-interactive={interactive || undefined} data-variant={variant === "raised" ? "raised" : undefined} />;
 }
 
 type CardLinkProps = (ComponentPropsWithRef<"a"> & { href: string }) | (ComponentPropsWithRef<"button"> & { href?: never });

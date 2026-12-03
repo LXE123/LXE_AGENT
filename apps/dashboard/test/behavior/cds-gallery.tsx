@@ -278,6 +278,11 @@ function Surfaces() {
     {(["none", "sm", "md", "lg"] as const).map(padding => <Panel key={padding} padding={padding}>
       <Card padding={padding}>面板和卡片内边距 · {padding}</Card>
     </Panel>)}
+    <Card id="surface-raised" interactive padding="sm" variant="raised">
+      <CardLink onClick={() => setOpens(n => n + 1)}>
+        <span className="gallery-raised-row"><span>直接放在页面上的白底卡片</span><span id="surface-raised-end" aria-hidden>↗</span></span>
+      </CardLink>
+    </Card>
   </div>;
 }
 

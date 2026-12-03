@@ -282,6 +282,25 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal(await js(`document.querySelectorAll('${buttons}').length`), 3);
     await click(`${buttons}[data-destination=admin_dashboard]`);
     assert.equal((await state()).calls.filter(c => c.operation === 'openCloudDestination').at(-1).input, 'admin_dashboard');
+    // The cards sit straight on the white settings body, so they use the raised card and keep the
+    // open icon on each card's right edge whatever the title length.
+    const layout = await js(`Array.from(document.querySelectorAll('.desktop-cloud-shortcuts .ui-card')).map(card => {
+      const box = card.getBoundingClientRect(), pad = parseFloat(getComputedStyle(card).paddingRight);
+      return { variant: card.dataset.variant, gap: box.left + card.clientLeft + card.clientWidth - pad
+        - card.querySelector('.desktop-cloud-shortcut-open').getBoundingClientRect().right };
+    })`);
+    assert.equal(layout.length, 3);
+    for (const card of layout) {
+      assert.equal(card.variant, 'raised');
+      assert.ok(Math.abs(card.gap) < 1, `open icon reaches the card edge (gap ${card.gap})`);
+    }
+    if (process.env.LXE_OVERVIEW_SCREENSHOTS) {
+      const bounds = await js("document.querySelector('.desktop-cloud-shortcuts').getBoundingClientRect().toJSON()");
+      const image = await win.webContents.capturePage({ x: Math.floor(bounds.x), y: Math.floor(bounds.y),
+        width: Math.ceil(bounds.width), height: Math.ceil(bounds.height) });
+      require("node:fs").mkdirSync(process.env.LXE_OVERVIEW_SCREENSHOTS, { recursive: true });
+      require("node:fs").writeFileSync(require("node:path").join(process.env.LXE_OVERVIEW_SCREENSHOTS, "cloud-shortcuts.png"), image.toPNG());
+    }
   });
   await step('local credential save holds input, preserves real failure and allows retry', async () => {
     await settings(); await textClick('Model settings', '.desktop-settings-nav');

@@ -69,5 +69,6 @@ body.cds-sample-body { margin: 0; min-height: 0; height: auto; overflow: auto; b
 
 .gallery-surfaces { display: grid; gap: var(--space-16); max-width: 32ch; }
 .gallery-file-list { display: grid; gap: var(--space-12); }
+.gallery-raised-row { display: flex; justify-content: space-between; gap: var(--space-8); }
 .gallery-file-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
 .gallery-toolbar nav { flex-wrap: wrap; }

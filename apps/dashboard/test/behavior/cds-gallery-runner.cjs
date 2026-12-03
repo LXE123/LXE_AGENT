@@ -129,6 +129,23 @@ app.whenReady().then(async () => {
       await wait(backing + ".transitionDuration === '0s' && " + backing + ".transitionProperty === 'none'");
       await motion("no-preference");
       passed.push(`surface/${theme}: reduced motion disables backing transitions`);
+      const raised = "getComputedStyle(" + surface("surface-raised") + ", '::before')";
+      assert.equal(await js(raised + ".backgroundColor"), await themeColor("--surface"));
+      assert.equal(await js(raised + ".borderColor"), await themeColor("--border-strong"));
+      assert.equal(await js(raised + ".backgroundImage"), "none");
+      // A button shrinks to its content even as a block, so check the link really spans the card.
+      assert.ok(await js(`(() => {
+        const card = document.querySelector('#surface-raised'), link = card.querySelector('.ui-card-link');
+        const pad = parseFloat(getComputedStyle(card).paddingRight), box = card.getBoundingClientRect();
+        const contentRight = box.left + card.clientLeft + card.clientWidth - pad;
+        return Math.abs(link.getBoundingClientRect().width - (card.clientWidth - 2 * pad)) < 1 &&
+          Math.abs(document.querySelector('#surface-raised-end').getBoundingClientRect().right - contentRight) < 1;
+      })()`), "card link spans the card and trailing content reaches its edge");
+      const raisedPoint = await js(`(() => { const r = document.querySelector('#surface-raised').getBoundingClientRect();
+        return {x: Math.round(r.left + 4), y: Math.round(r.top + 4)}; })()`);
+      win.webContents.sendInputEvent({type: "mouseMove", ...raisedPoint});
+      await wait(raised + ".backgroundImage.startsWith('linear-gradient')");
+      passed.push(`surface/${theme}: raised card fill, edge, hover tint and full-width link`);
 
       await load("tooltip", theme);
       const bubble = ".ui-tooltip:popover-open";

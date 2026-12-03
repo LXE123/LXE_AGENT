@@ -23,6 +23,9 @@ test("untitled panels omit the header and both surfaces forward their padding an
     expect(renderToStaticMarkup(<Card padding={padding} className="slot" />)).toContain(`class="ui-card slot" data-padding="${padding}"`);
   }
   for (const surface of [<Panel />, <Card />]) expect(renderToStaticMarkup(surface)).toContain('data-padding="md"');
+  expect(renderToStaticMarkup(<Card />)).not.toContain("data-variant");
+  expect(renderToStaticMarkup(<Card variant="quiet" />)).not.toContain("data-variant");
+  expect(renderToStaticMarkup(<Card variant="raised" />)).toContain('data-variant="raised"');
 });
 
 test("CardLink uses a native button or a real destination", () => {
