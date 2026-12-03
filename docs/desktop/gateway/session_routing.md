@@ -76,7 +76,7 @@ Router 在 enqueue 前 upsert route；CardKit 创建后可 patch `platform_messa
 
 正在运行的 turn 使用启动时固定的工具 exposure snapshot。
 
-Desktop Cloud 读取并验证设备权限，Gateway 只传递允许的 Skill 类型，不实例化 `SkillCatalog` 或 `ToolRegistry`。`agent-cli` 中的 `AgentRuntimeHost` 根据 allowed types 与 Skill 启用状态确定 Workspace skill scope 和工具 exposure。运行外部命令时，`exec` 通过 `LXE_AGENT_SESSION_ID` 传入当前会话标识。
+Desktop Cloud 读取并验证设备权限，Gateway 将允许的 Skill 类型及可选的已注册类型字典传给 `agent-cli`。`AgentRuntimeHost` 根据两份列表与 Skill 启用状态确定工作区可见的 Skill 和工具。运行外部命令时，`exec` 通过 `LXE_AGENT_SESSION_ID` 传入当前会话标识。
 
 ## 失败语义
 

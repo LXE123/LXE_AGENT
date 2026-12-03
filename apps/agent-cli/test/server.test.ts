@@ -296,14 +296,14 @@ describe("AgentProtocolServer", () => {
 
   test("forwards hot Skill permission updates to the initialized runtime", async () => {
     const output: Array<AgentResponse | AgentEvent> = [];
-    const updates: string[][] = [];
+    const updates: Array<[readonly string[], readonly string[] | undefined]> = [];
     const credentialRevisions: string[] = [];
     const managedTargets: unknown[] = [];
-    const createHost = (() => ({
-      start: async () => undefined,
+    const createHost = ((options: Parameters<CreateHost>[0]) => ({
+      start: async () => { expect(options.knownSkillTypes).toEqual(new Set(["default", "amazon_fba"])); },
       stop: async () => undefined,
       health: () => ({ ready: true }),
-      updateSkillPermissions: (allowed: readonly string[]) => { updates.push([...allowed]); },
+      updateSkillPermissions: (allowed: readonly string[], known?: readonly string[]) => { updates.push([allowed, known]); },
       updateManagedLlmCredential: async (
         credential: { credential_revision: string } | null,
         target: unknown,
@@ -323,11 +323,17 @@ describe("AgentProtocolServer", () => {
       jsonrpc: "2.0",
       id: "initialize-permission",
       method: "initialize",
-      params: initializePayload(root),
+      params: { ...initializePayload(root), known_skill_types: ["default", "amazon_fba"] },
     }));
     await server.accept(JSON.stringify({
       jsonrpc: "2.0",
       id: "permission-update",
+      method: "update_skill_permissions",
+      params: { allowed_skill_types: ["shopee_operations", "default"], known_skill_types: [] },
+    }));
+    await server.accept(JSON.stringify({
+      jsonrpc: "2.0",
+      id: "permission-update-legacy",
       method: "update_skill_permissions",
       params: { allowed_skill_types: ["shopee_operations", "default"] },
     }));
@@ -349,7 +355,7 @@ describe("AgentProtocolServer", () => {
       },
     }));
 
-    expect(updates).toEqual([["shopee_operations", "default"]]);
+    expect(updates).toEqual([[["shopee_operations", "default"], []], [["shopee_operations", "default"], undefined]]);
     expect(output.find((message) => !("type" in message) && message.id === "permission-update"))
       .toMatchObject({ result: { updated: true } });
     expect(credentialRevisions).toEqual([revision]);

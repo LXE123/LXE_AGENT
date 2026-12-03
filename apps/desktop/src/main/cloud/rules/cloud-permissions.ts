@@ -86,6 +86,21 @@ const genericNames = (value: unknown, label: string): string[] => {
   return result;
 };
 
+function knownSkillTypeNames(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length > MAX_GRANTS) {
+    throw new Error(`known_skill_types must be an array with at most ${MAX_GRANTS} entries`);
+  }
+  const names = new Set<string>();
+  for (const name of value) {
+    if (typeof name !== "string" || !SAFE_GRANT_NAME.test(name)) {
+      throw new Error("known_skill_types contains an invalid name");
+    }
+    if (names.has(name)) throw new Error("known_skill_types contains duplicates");
+    names.add(name);
+  }
+  return [...names];
+}
+
 const profileLabels = (value: unknown): Record<string, string> => {
   const labels = objectValue(value);
   if (!labels) throw new Error("profile labels must be an object");
@@ -171,6 +186,9 @@ export function parseServerDevicePermissionV2(
     desktop_features: genericNames(grants.desktop_features, "desktop_features"),
     verified_at: verifiedAt,
   };
+  if (object.known_skill_types !== undefined && object.known_skill_types !== null) {
+    snapshot.known_skill_types = knownSkillTypeNames(object.known_skill_types);
+  }
   if (requireContextGrants || grants.server_capabilities !== undefined) {
     snapshot.server_capabilities = genericNames(grants.server_capabilities, "server_capabilities");
   }
@@ -198,6 +216,7 @@ export function parseStoredDevicePermission(value: unknown): DesktopCloudPermiss
       const snapshot = parseServerDevicePermissionV2({
         response_schema: PERMISSION_RESPONSE_SCHEMA_V2,
         assignment_version: object.permission_version,
+        known_skill_types: object.known_skill_types,
         profile: object.permission_profile === null ? null : {
           id: object.permission_profile,
           revision: object.profile_revision,
@@ -246,12 +265,15 @@ export function permissionSnapshotsEqual(
     && left.permission_profile === right.permission_profile
     && sameLabels(left.profile_labels, right.profile_labels)
     && sameGrants(left.allowed_skill_types, right.allowed_skill_types)
+    && ((left.known_skill_types === undefined && right.known_skill_types === undefined)
+      || (left.known_skill_types !== undefined && right.known_skill_types !== undefined
+        && sameGrants(left.known_skill_types, right.known_skill_types)))
     && sameGrants(left.desktop_features, right.desktop_features)
     && sameKnownGrants(left.server_capabilities, right.server_capabilities)
     && sameKnownGrants(left.erp_actions, right.erp_actions);
 }
 
-/** True for a first snapshot or a change to device identity, schema, profile or effective grants. */
+/** True for a first snapshot or a change to device identity, schema, profile, grants or registered Skill types. */
 export function validatePermissionUpdate(previous: DesktopCloudPermissionSnapshot | null, next: DesktopCloudPermissionSnapshot): boolean {
   if (!previous || previous.device_id !== next.device_id) return true;
   return !permissionSnapshotsEqual(previous, next);

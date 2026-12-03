@@ -352,6 +352,7 @@ async function bootstrap(): Promise<void> {
     attachments: conversationAttachments,
     authBrowserEnvironment: () => authBrowserHost.environment(),
     allowedSkillTypes: () => cloud.allowedSkillTypes(),
+    knownSkillTypes: () => cloud.knownSkillTypes(),
     onHealthChanged: broadcastHealth,
     onDashboardInvalidated: (domains, sessionIds) => invalidations.push(domains, sessionIds),
     onConversationActivity: broadcastConversationActivity,
@@ -408,8 +409,8 @@ async function bootstrap(): Promise<void> {
       invalidations.push(ALL_DASHBOARD_DATA_DOMAINS);
       broadcastHealth(gateway.health());
     },
-    onPermissionChanged: (allowedSkillTypes) =>
-      gateway.updateSkillPermissions(allowedSkillTypes),
+    onPermissionChanged: (allowedSkillTypes, knownSkillTypes) =>
+      gateway.updateSkillPermissions(allowedSkillTypes, knownSkillTypes),
     onManagedLlmCredentialChanged: async (credential) => {
       if (gateway.health().gateway === "stopped") await gateway.start();
       // Startup may have awaited while the identity or cache changed. Read the current value.

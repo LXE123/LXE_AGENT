@@ -69,7 +69,7 @@ interface DesktopCloudServiceOptions {
   probeIntervalMs?: number;
   requestTimeoutMs?: number;
   onConfigured(): Promise<void>;
-  onPermissionChanged?(allowedSkillTypes: readonly string[]): Promise<void> | void;
+  onPermissionChanged?(allowedSkillTypes: readonly string[], knownSkillTypes?: readonly string[]): Promise<void> | void;
   onManagedLlmCredentialChanged?(credential: ManagedLlmCredential | null): Promise<void> | void;
   onStateChanged?(state: DesktopCloudState): void;
   fetch?: typeof globalThis.fetch;
@@ -192,6 +192,17 @@ export class DesktopCloudService {
 
   allowedSkillTypes(): readonly string[] {
     return this.effectiveSkillTypes(this.options.config.cloudConfiguration().switch_in_progress);
+  }
+
+  knownSkillTypes(): readonly string[] | undefined {
+    if (this.options.config.cloudConfiguration().switch_in_progress || !this.permissionSnapshot?.known_skill_types) {
+      return undefined;
+    }
+    return [...this.permissionSnapshot.known_skill_types];
+  }
+
+  private notifySkillPermissions(): Promise<void> | void {
+    return this.options.onPermissionChanged?.(this.allowedSkillTypes(), this.knownSkillTypes());
   }
 
   private effectiveSkillTypes(switching: boolean): string[] {
@@ -384,7 +395,7 @@ export class DesktopCloudService {
         if (denied) {
           this.permissionSnapshot = null;
           this.options.config.clearCloudPermissionSnapshot();
-          await this.options.onPermissionChanged?.([]);
+          await this.notifySkillPermissions();
         }
       } finally {
         if (current()) await this.native.failed(failure);
@@ -525,7 +536,7 @@ export class DesktopCloudService {
         this.permissionSnapshot = null;
         this.permissionFresh = false;
         this.setConnection("provisioning", "");
-        await this.options.onPermissionChanged?.([]);
+        await this.notifySkillPermissions();
         await this.options.onManagedLlmCredentialChanged?.(null);
         await this.options.onConfigured();
       }
@@ -547,8 +558,7 @@ export class DesktopCloudService {
       configured = true;
       this.permissionSnapshot = null;
       this.permissionFresh = false;
-      const skills = this.allowedSkillTypes();
-      if (!wasDestructiveSwitch || skills.length) await this.options.onPermissionChanged?.(skills);
+      if (!wasDestructiveSwitch || this.allowedSkillTypes().length) await this.notifySkillPermissions();
       this.options.enrollments.complete(input.enrollment_id);
       this.setConnection("connecting", "");
       stage = "activate_device";
@@ -576,7 +586,7 @@ export class DesktopCloudService {
             this.options.config.abortCloudEnrollmentSwitch();
             this.permissionSnapshot = previousPermission;
             this.permissionFresh = false;
-            await this.options.onPermissionChanged?.(this.allowedSkillTypes());
+            await this.notifySkillPermissions();
             await this.options.onManagedLlmCredentialChanged?.(previousManagedLlmCredential);
           }
           await this.options.onConfigured();
@@ -628,7 +638,7 @@ export class DesktopCloudService {
       tunnelName: tunnel?.tunnel_name ?? "", ...(tunnel ? { wireGuard: tunnel } : {}) });
     this.permissionSnapshot = null;
     this.permissionFresh = false;
-    await this.options.onPermissionChanged?.(this.allowedSkillTypes());
+    await this.notifySkillPermissions();
     return this.setConnection("connected", "", true, result.management_role === "administrator");
   }
 
@@ -858,7 +868,7 @@ export class DesktopCloudService {
     this.permissionSnapshot = next;
     this.permissionFresh = true;
     if (changed) {
-      await this.options.onPermissionChanged?.([...next.allowed_skill_types]);
+      await this.notifySkillPermissions();
     }
   }
 

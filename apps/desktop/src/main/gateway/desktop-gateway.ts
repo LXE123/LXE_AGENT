@@ -105,6 +105,7 @@ export interface DesktopGatewayOptions {
   desktopLoggingStatus: () => DesktopLoggingSinkStatus;
   attachments: DesktopConversationAttachmentService;
   allowedSkillTypes: () => readonly string[];
+  knownSkillTypes?: () => readonly string[] | undefined;
   onHealthChanged?: (health: DesktopHealth) => void;
   onDashboardInvalidated?: (
     domains: DesktopDashboardDataDomain[],
@@ -266,6 +267,7 @@ export class DesktopGateway {
       dataRoot: this.options.paths.dataRoot,
       legacyWorkspace,
       allowedSkillTypes,
+      ...(this.options.knownSkillTypes ? { knownSkillTypes: this.options.knownSkillTypes } : {}),
       managedLlmState: this.options.config.managedLlmState(),
       mcpServerPresets: loadDesktopMcpPresets(this.options.paths.mcpDefaultPath),
       onEmit: async (request) => {
@@ -458,10 +460,10 @@ export class DesktopGateway {
     return this.health();
   }
 
-  async updateSkillPermissions(allowedSkillTypes: readonly string[]): Promise<void> {
+  async updateSkillPermissions(allowedSkillTypes: readonly string[], knownSkillTypes?: readonly string[]): Promise<void> {
     if (!this.runtime) return;
     try {
-      await this.runtime.updateSkillPermissions(allowedSkillTypes);
+      await this.runtime.updateSkillPermissions(allowedSkillTypes, knownSkillTypes);
     } catch {
       await this.runtime.restart();
     }

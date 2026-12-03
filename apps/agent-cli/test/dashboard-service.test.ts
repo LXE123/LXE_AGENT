@@ -63,7 +63,7 @@ describe("DashboardService", () => {
     const official = join(root, "skills"), user = join(root, "user"), shared = join(root, "shared");
     for (const [base, name, type] of [
       [official, "lark-im", "default"],
-      [user, "dws", "default"],
+      [user, "dws", "productivity"],
       [shared, "lark-meeting", "default"],
       [shared, "dingtalk-chat", "default"],
       [official, "restricted", "amazon_fba"],
@@ -72,18 +72,21 @@ describe("DashboardService", () => {
       writeFileSync(join(base!, name!, "SKILL.md"), `---\nname: ${name}\ntype: ${type}\ndescription: CLI fixture\n---\n# ${name}\n`);
     }
     const store = new SqliteRuntimeStore(join(root, "agent.sqlite3"), { legacyWorkspace: workspaceFor(root) });
+    const knownTypes = new Set(["default", "productivity", "amazon_fba"]);
     const service = new DashboardService({ stateRoot: root, llmConfigRoot: join(root, "llm"),
       skillsRoot: official, userSkillsRoot: user, sharedSkillsRoot: shared,
       environment: {}, store, tools: new ToolRegistry(),
-      mcpConfig: { servers: [] }, allowedSkillTypes: new Set(["default"]) });
+      mcpConfig: { servers: [] }, skillOptions: () => ({ allowedTypes: new Set(["default"]), knownTypes }) });
     const names = async () => (await service.call({ operation: "skills.list", input: {} })).items.map(item => item.name).sort();
     try {
+      expect(await names()).toEqual(["dingtalk-chat", "lark-im", "lark-meeting"]);
+      knownTypes.delete("productivity");
       expect(await names()).toEqual(["dingtalk-chat", "dws", "lark-im", "lark-meeting"]);
       expect(await service.call({ operation: "skills.content", input: { name: "lark-im" } }))
         .toMatchObject({ name: "lark-im", content: expect.stringContaining("# lark-im") });
       const managed = await service.call({ operation: "skills.user.list", input: {} });
       const dws = managed.items.find(item => item.name === "dws")!;
-      expect(dws).toBeDefined();
+      expect(dws).toMatchObject({ type: "productivity", available: true });
       await service.call({ operation: "skills.user.setEnabled", input: { id: dws.id, version: dws.version, enabled: false } });
       expect(await names()).toEqual(["dingtalk-chat", "lark-im", "lark-meeting"]);
     } finally { await store.stop(); }
@@ -814,7 +817,7 @@ test("composer candidates and skills use the session workspace and current catal
   await store.ensureSession({ session_id: "a", workspace: workspaceFor(a), source: { platform: "desktop" } });
   await store.ensureSession({ session_id: "b", workspace: workspaceFor(b), source: { platform: "desktop" } });
   const service = new DashboardService({ stateRoot: root, llmConfigRoot: join(root, "llm"), skillsRoot, userSkillsRoot: userRoot,
-    sharedSkillsRoot: false, environment: {}, store, tools: new ToolRegistry(), mcpConfig: { servers: [] }, allowedSkillTypes: new Set(["default"]) });
+    sharedSkillsRoot: false, environment: {}, store, tools: new ToolRegistry(), mcpConfig: { servers: [] }, skillOptions: () => ({ allowedTypes: new Set(["default"]) }) });
   const candidates = (session_id: string, query = "") => service.call({ operation: "sessions.files.candidates", input: { session_id, query } });
   try {
     expect((await candidates("a")).items).toEqual([{ path: "中文 file.md", kind: "file" }]);
