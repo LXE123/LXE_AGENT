@@ -147,11 +147,10 @@
   --chart-grid: #e1e0d9;
   --chart-baseline: #c3c2b7;
   /* Fixed in both themes: document previews (PDF, sheets, HTML) render on paper,
-     destructive buttons keep white text, and the app mark keeps its own backing. */
+     and destructive buttons keep white text. */
   --paper: #ffffff;
   --paper-ink: #222222;
   --text-on-danger: #ffffff;
-  --app-mark-backing: #f8f4f1;
   --assistant-content-width: 722px;
 
   /* Windows keeps a scrollbar on screen whether or not it is in use and gives it
