@@ -1,3 +1,4 @@
+import { Card } from "../shared/ui/surface";
 import { Tooltip } from "../shared/ui/tooltip";
 import { Button } from "../shared/ui/button";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
@@ -47,7 +48,7 @@ export function UsagePanel({ desktop, headingRef, language }: {
           {loading ? t.desktop.usage.loading : t.desktop.usage.refresh}
         </Button>
       </div>
-      <div className="desktop-usage-card" aria-busy={loading}>
+      <Card padding="lg" aria-busy={loading}>
         <div className="desktop-usage-account">
           <strong><ProviderBrandMark provider="deepseek" size={ICON.lg} />DeepSeek</strong>
           {balance?.source ? <span>{t.desktop.usage[balance.source]}</span> : null}
@@ -72,7 +73,7 @@ export function UsagePanel({ desktop, headingRef, language }: {
             <details><summary>{t.desktop.usage.details}</summary><pre>{balance.error}</pre></details>
           </div>
         ) : null}
-      </div>
+      </Card>
     </section>
   );
 }

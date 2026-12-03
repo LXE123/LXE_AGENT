@@ -1,3 +1,4 @@
+import { Card, CardLink } from "../shared/ui/surface";
 import { Tooltip } from "../shared/ui/tooltip";
 import { EmptyState, LoadingState } from "../shared/ui/feedback";
 import { SegmentedControl } from "../shared/ui/choice";
@@ -98,14 +99,14 @@ function LoggingSinkCard({
   const t = useUiText();
   const view = desktopLoggingSinkView(t.desktop, status);
   return (
-    <div className={`desktop-logging-sink state-${view.tone}`}>
+    <Card padding="sm"><div className={`desktop-logging-sink state-${view.tone}`}>
       <div>
         <span>{label}</span>
         <strong>{view.label}</strong>
       </div>
       {status?.file_path ? <code title={status.file_path}>{status.file_path}</code> : null}
       {status?.last_error ? <p>{status.last_error}</p> : null}
-    </div>
+    </div></Card>
   );
 }
 
@@ -400,25 +401,27 @@ export function DesktopCloudPanel({
             ).map((shortcut) => {
               const Icon = shortcut.icon;
               return (
-                <button className="desktop-cloud-shortcut"
-                  aria-label={`${shortcut.label}: ${shortcut.description}`}
-                  disabled={!nativeConnected}
-                  key={shortcut.destination}
-                  onClick={() => onOpenDestination(shortcut.destination)}
-                  type="button"
-                >
-                  <Icon aria-hidden size={ICON.lg} />
-                  <span className="desktop-cloud-shortcut-copy">
-                    <strong>
-                      {shortcut.label}
-                      {shortcut.admin ? (
-                        <Badge tone="accent">{t.desktop.cloud.shortcuts.adminBadge}</Badge>
-                      ) : null}
-                    </strong>
-                    <span>{shortcut.description}</span>
-                  </span>
-                  <ExternalLink aria-hidden className="desktop-cloud-shortcut-open" size={ICON.md} />
-                </button>
+                <Card key={shortcut.destination} interactive padding="sm">
+                  <CardLink data-destination={shortcut.destination}
+                    aria-label={`${shortcut.label}: ${shortcut.description}`}
+                    disabled={!nativeConnected}
+                    onClick={() => onOpenDestination(shortcut.destination)}
+                  >
+                    <span className="desktop-cloud-shortcut">
+                      <Icon aria-hidden size={ICON.lg} />
+                      <span className="desktop-cloud-shortcut-copy">
+                        <strong>
+                          {shortcut.label}
+                          {shortcut.admin ? (
+                            <Badge tone="accent">{t.desktop.cloud.shortcuts.adminBadge}</Badge>
+                          ) : null}
+                        </strong>
+                        <span>{shortcut.description}</span>
+                      </span>
+                      <ExternalLink aria-hidden className="desktop-cloud-shortcut-open" size={ICON.md} />
+                    </span>
+                  </CardLink>
+                </Card>
               );
             })}
           </div>
@@ -558,6 +561,7 @@ function DesktopAppearancePanel({
 }
 
 function DesktopSettingsForm({
+  onboarding,
   activeSection,
   credentialBusy,
   form,
@@ -575,6 +579,7 @@ function DesktopSettingsForm({
   onOpenLogsDirectory,
   onClearIntegration,
 }: {
+  onboarding: boolean;
   activeSection: DesktopSettingsFormSection;
   credentialBusy: boolean;
   form: SetupForm;
@@ -598,6 +603,68 @@ function DesktopSettingsForm({
       (provider) => provider.provider === form.localProvider,
     );
     const selectedProviderConfigured = selectedProvider?.configured === true;
+    const credentials = (
+      <div className="desktop-local-model-card">
+        <div className="desktop-local-model-heading">
+          <div>
+            <strong>{t.desktop.base.localCredentials}</strong>
+            <span>{t.desktop.base.localCredentialsDescription}</span>
+          </div>
+          <Badge tone={selectedProviderConfigured ? "success" : "neutral"}>
+            {selectedProviderConfigured ? t.desktop.base.configured : t.desktop.base.notConfigured}
+          </Badge>
+        </div>
+        <div className="desktop-field-grid">
+          <Field layout="row" label={t.desktop.base.provider}>
+            <Select
+              disabled={credentialBusy}
+              value={form.localProvider}
+              onChange={(event) => onChange({ localProvider: event.target.value as Provider, localApiKey: "" })}
+            >
+              {setup.local_model_providers.map(({ provider, label }) => (
+                <option key={provider} value={provider}>{label}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field layout="row" label={t.desktop.base.apiKey}>
+            <Input
+              autoComplete="new-password"
+              disabled={credentialBusy}
+              onChange={(event) => onChange({ localApiKey: event.target.value })}
+              placeholder={t.desktop.base.apiKeyPlaceholder}
+              type="password"
+              value={form.localApiKey}
+            />
+          </Field>
+        </div>
+        <div className="desktop-local-model-actions">
+          <Button
+            size="lg" icon={FileKey2}
+            className="desktop-primary-button"
+            disabled={credentialBusy || form.localApiKey.trim().length === 0}
+            onClick={onSaveLocalCredential}
+          >
+            {credentialBusy ? t.desktop.base.savingLocalKey : t.desktop.base.saveLocalKey}
+          </Button>
+          {selectedProviderConfigured ? (
+            <Button
+              size="lg" icon={Trash2}
+              className="desktop-local-model-delete"
+              disabled={credentialBusy}
+              onClick={() => onDeleteLocalCredential(form.localProvider)}
+            >
+              {t.desktop.base.deleteLocalKey}
+            </Button>
+          ) : null}
+        </div>
+        <p className="desktop-form-hint desktop-local-model-warning"><AlertTriangle size={ICON.sm} />{t.desktop.base.plaintextWarning}</p>
+        <div className="desktop-local-auth-path">
+          <span>{t.desktop.base.localAuthPath}</span>
+          <code title={setup.local_auth_path}>{setup.local_auth_path}</code>
+        </div>
+        {setup.local_auth_error ? <Notice tone="danger">{setup.local_auth_error}</Notice> : null}
+      </div>
+    );
     return (
       <section className="desktop-settings-section">
         <DesktopSectionHeading
@@ -606,66 +673,7 @@ function DesktopSettingsForm({
           headingRef={headingRef}
           title={t.desktop.sectionTitles.base}
         />
-        <div className="desktop-local-model-card">
-          <div className="desktop-local-model-heading">
-            <div>
-              <strong>{t.desktop.base.localCredentials}</strong>
-              <span>{t.desktop.base.localCredentialsDescription}</span>
-            </div>
-            <Badge tone={selectedProviderConfigured ? "success" : "neutral"}>
-              {selectedProviderConfigured ? t.desktop.base.configured : t.desktop.base.notConfigured}
-            </Badge>
-          </div>
-          <div className="desktop-field-grid">
-            <Field layout="row" label={t.desktop.base.provider}>
-              <Select
-                disabled={credentialBusy}
-                value={form.localProvider}
-                onChange={(event) => onChange({ localProvider: event.target.value as Provider, localApiKey: "" })}
-              >
-                {setup.local_model_providers.map(({ provider, label }) => (
-                  <option key={provider} value={provider}>{label}</option>
-                ))}
-              </Select>
-            </Field>
-            <Field layout="row" label={t.desktop.base.apiKey}>
-              <Input
-                autoComplete="new-password"
-                disabled={credentialBusy}
-                onChange={(event) => onChange({ localApiKey: event.target.value })}
-                placeholder={t.desktop.base.apiKeyPlaceholder}
-                type="password"
-                value={form.localApiKey}
-              />
-            </Field>
-          </div>
-          <div className="desktop-local-model-actions">
-            <Button
-              size="lg" icon={FileKey2}
-              className="desktop-primary-button"
-              disabled={credentialBusy || form.localApiKey.trim().length === 0}
-              onClick={onSaveLocalCredential}
-            >
-              {credentialBusy ? t.desktop.base.savingLocalKey : t.desktop.base.saveLocalKey}
-            </Button>
-            {selectedProviderConfigured ? (
-              <Button
-                size="lg" icon={Trash2}
-                className="desktop-local-model-delete"
-                disabled={credentialBusy}
-                onClick={() => onDeleteLocalCredential(form.localProvider)}
-              >
-                {t.desktop.base.deleteLocalKey}
-              </Button>
-            ) : null}
-          </div>
-          <p className="desktop-form-hint desktop-local-model-warning"><AlertTriangle size={ICON.sm} />{t.desktop.base.plaintextWarning}</p>
-          <div className="desktop-local-auth-path">
-            <span>{t.desktop.base.localAuthPath}</span>
-            <code title={setup.local_auth_path}>{setup.local_auth_path}</code>
-          </div>
-          {setup.local_auth_error ? <Notice tone="danger">{setup.local_auth_error}</Notice> : null}
-        </div>
+        {onboarding ? <Card className="desktop-local-model-container">{credentials}</Card> : credentials}
         <div className="desktop-field-grid">
           <Field layout="row" label={t.desktop.base.workspace}>
             <span className="desktop-path-input">
@@ -949,10 +957,10 @@ function DesktopSettingsForm({
         <LoggingSinkCard label="Desktop / Gateway" status={health.logging.desktop} />
         <LoggingSinkCard label="agent-cli" status={health.logging.agent_cli} />
       </div>
-      <div className="desktop-log-directory">
+      <Card padding="sm"><div className="desktop-log-directory">
         <div><span>{t.desktop.logging.directory}</span><code>{setup.logging.directory}</code></div>
         <Button icon={ExternalLink} onClick={onOpenLogsDirectory}>{t.desktop.logging.openDirectory}</Button>
-      </div>
+      </div></Card>
     </section>
   );
 }
@@ -1001,10 +1009,10 @@ function CloudBindingDialog({
       </Button>
     </>}>
     <div className="desktop-cloud-binding-fields">
-      <div className="desktop-cloud-binding-current">
+      <Card padding="sm"><div className="desktop-cloud-binding-current">
         <span>{t.desktop.cloud.bindingDialog.currentDevice}</span>
         <strong>{currentDevice || cloud.device_id}</strong>
-      </div>
+      </div></Card>
       <Notice tone="warning">
         {window.lxe?.desktop.platform === "darwin"
           ? t.desktop.cloud.bindingDialog.warningMac
@@ -1501,6 +1509,7 @@ export function DesktopShell({
   };
   const settingsFields = (
     <DesktopSettingsForm
+      onboarding={!setup.complete && !onboardingDismissed}
       activeSection={editableSection}
       credentialBusy={credentialBusy}
       form={form}

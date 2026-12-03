@@ -306,22 +306,22 @@ app.whenReady().then(async () => {
         await type("Keep this draft");
         await js("behavior.chooseFile('draft.txt')"); await click('[aria-label="Add files"]');
         await js("behavior.permissionApprovals()");
-        await waitFor("document.querySelector('.permission-approval')?.innerText.includes('python report.py --all')", "first approval");
+        await waitFor("document.querySelector('[data-testid=permission-approval]')?.innerText.includes('python report.py --all')", "first approval");
         assert.equal(await js("document.querySelector('.permission-command').textContent"), "python report.py --all");
         assert.match(await js("document.querySelector('.permission-target').innerText"), /outside/);
-        assert.equal(await js("document.querySelectorAll('.permission-picker, .conversation-compose-actions, .reference-editor, .permission-approval header button').length"), 0);
-        assert.deepEqual(await js("Array.from(document.querySelectorAll('.permission-approval button')).map(b=>b.innerText)"), ["Reject", "Allow once"]);
+        assert.equal(await js("document.querySelectorAll('.permission-picker, .conversation-compose-actions, .reference-editor, [data-testid=permission-approval] header button').length"), 0);
+        assert.deepEqual(await js("Array.from(document.querySelectorAll('[data-testid=permission-approval] button')).map(b=>b.innerText)"), ["Reject", "Allow once"]);
         const fileCalls = (await state()).calls.filter(call => call.operation === "dropFiles").length;
         await js("behavior.drop(); behavior.remotePermission('read-only')"); await settle();
         assert.equal((await state()).calls.filter(call => call.operation === "dropFiles").length, fileCalls);
-        assert.equal(await js("document.querySelector('.permission-approval').dataset.requestId"), "permission-0");
-        await click(".permission-approval footer button:last-child");
-        await waitFor("document.querySelector('.permission-approval')?.dataset.requestId === 'permission-1'", "second approval");
+        assert.equal(await js("document.querySelector('[data-testid=permission-approval]').dataset.requestId"), "permission-0");
+        await click("[data-testid=permission-approval] footer button:last-child");
+        await waitFor("document.querySelector('[data-testid=permission-approval]')?.dataset.requestId === 'permission-1'", "second approval");
         assert.equal(await js("document.querySelector('.permission-operation-details').open"), false);
         await click(".permission-operation-details summary");
         assert.equal(await js("document.querySelector('.permission-operation-details pre').textContent"), "Complete proposed contents");
-        await click(".permission-approval footer button:first-child");
-        await waitFor("!document.querySelector('.permission-approval')", "approvals completed");
+        await click("[data-testid=permission-approval] footer button:first-child");
+        await waitFor("!document.querySelector('[data-testid=permission-approval]')", "approvals completed");
         const decisions = (await state()).calls.filter(call => call.operation === "sessions.approval.decide");
         assert.deepEqual(decisions.map(call => call.input.decision), ["allow", "deny"]);
         assert.equal((await state()).stops, 0, "rejecting an operation does not stop the turn");
@@ -355,11 +355,11 @@ app.whenReady().then(async () => {
         await waitFor("document.querySelector('.permission-picker > button').innerText.includes('Read Only')", "other window change");
         await js("behavior.permissionApprovals(); behavior.updateComposer({runtimeReady:false})"); await settle();
         await js("behavior.updateComposer({runtimeReady:true})");
-        await waitFor("Boolean(document.querySelector('.permission-approval'))", "pending restored after reconnect");
-        await click(".permission-approval footer button:first-child");
-        await waitFor("document.querySelector('.permission-approval')?.dataset.requestId === 'permission-1'", "next pending approval");
-        await click(".permission-approval footer button:first-child");
-        await waitFor("!document.querySelector('.permission-approval')", "requests rejected");
+        await waitFor("Boolean(document.querySelector('[data-testid=permission-approval]'))", "pending restored after reconnect");
+        await click("[data-testid=permission-approval] footer button:first-child");
+        await waitFor("document.querySelector('[data-testid=permission-approval]')?.dataset.requestId === 'permission-1'", "next pending approval");
+        await click("[data-testid=permission-approval] footer button:first-child");
+        await waitFor("!document.querySelector('[data-testid=permission-approval]')", "requests rejected");
         await click(".conversation-send-button[data-mode='send']");
         assert.equal((await state()).sends.at(-1).text, "Keep this draft");
         await click(".conversation-send-button[data-mode='stop']");
@@ -375,19 +375,19 @@ app.whenReady().then(async () => {
         tool, target_mode: "workspace-write", justification: "创建测试文件，验证权限申请流程。", arguments: {}, preview });
       const show = async value => {
         await js(`behavior.permissionRequests([${JSON.stringify(value)}])`);
-        await waitFor(`document.querySelector('.permission-approval')?.dataset.requestId === ${JSON.stringify(value.request_id)}`, "approval preview");
+        await waitFor(`document.querySelector('[data-testid=permission-approval]')?.dataset.requestId === ${JSON.stringify(value.request_id)}`, "approval preview");
       };
       await step("failed and delayed decisions preserve the card without duplicate submissions or toolbar flashes", async () => {
         await show(request("delayed", "write", { path: "/work/report.txt", content: "Exact contents\nnext line" }));
-        await js("behavior.approvalFailure(true)"); await click(".permission-approval footer button:last-child");
+        await js("behavior.approvalFailure(true)"); await click("[data-testid=permission-approval] footer button:last-child");
         await waitFor("document.querySelector('.permission-approval-error > .ui-notice[data-tone=danger]')?.innerText.includes('ENOSPC: fixture approval audit failed')", "actual approval error");
         assert.equal(await js("document.querySelectorAll('.conversation-compose-actions').length"), 0);
         await js("behavior.approvalFailure(false); behavior.holdApproval(true)");
-        await click(".permission-approval footer button:last-child");
-        await waitFor("document.querySelector('.permission-approval')?.getAttribute('aria-busy') === 'true'", "decision in progress");
-        assert.equal(await js("Array.from(document.querySelectorAll('.permission-approval button')).every(b=>b.disabled)"), true);
+        await click("[data-testid=permission-approval] footer button:last-child");
+        await waitFor("document.querySelector('[data-testid=permission-approval]')?.getAttribute('aria-busy') === 'true'", "decision in progress");
+        assert.equal(await js("Array.from(document.querySelectorAll('[data-testid=permission-approval] button')).every(b=>b.disabled)"), true);
         assert.equal(await js("document.querySelectorAll('.conversation-compose-box').length"), 0);
-        await js("document.querySelector('.permission-approval footer button:last-child').click()");
+        await js("document.querySelector('[data-testid=permission-approval] footer button:last-child').click()");
         assert.equal((await state()).calls.filter(call => call.operation === "sessions.approval.decide" && call.input.request_id === "delayed").length, 2, "only failed attempt and explicit retry");
         await js("behavior.releaseApproval()");
         await waitFor("Boolean(document.querySelector('.reference-editor'))", "composer restored after acknowledgement");
@@ -415,10 +415,10 @@ app.whenReady().then(async () => {
         for (const theme of ["light", "dark"]) {
           await js(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`);
           await show({ ...value, request_id: `visual-${theme}` }); await settle();
-          assert.ok(await js("document.querySelector('.permission-approval').getBoundingClientRect().height < 240"));
+          assert.ok(await js("document.querySelector('[data-testid=permission-approval]').getBoundingClientRect().height < 240"));
           if (process.env.LXE_APPROVAL_SCREENSHOT) {
             await js("document.fonts.ready.then(() => undefined)"); await settle();
-            const bounds = await js("document.querySelector('.permission-approval').getBoundingClientRect().toJSON()");
+            const bounds = await js("document.querySelector('[data-testid=permission-approval]').getBoundingClientRect().toJSON()");
             const screenshot = await win.webContents.capturePage({ x: Math.floor(bounds.x), y: Math.floor(bounds.y), width: Math.ceil(bounds.width), height: Math.ceil(bounds.height) });
             require("node:fs").writeFileSync(process.env.LXE_APPROVAL_SCREENSHOT.replace(/\.png$/, `-${theme}.png`), screenshot.toPNG());
           }
@@ -426,7 +426,7 @@ app.whenReady().then(async () => {
           await click(".permission-operation-details summary");
           assert.equal(await js("document.querySelector('.permission-operation-details pre').textContent"), value.preview.content);
           assert.ok(await js("(() => { const body=document.querySelector('.permission-approval-body'); return body.scrollHeight > body.clientHeight && body.scrollWidth <= body.clientWidth + 1; })()"));
-          assert.ok(await js("document.querySelector('.permission-approval footer').getBoundingClientRect().bottom <= innerHeight"));
+          assert.ok(await js("document.querySelector('[data-testid=permission-approval] footer').getBoundingClientRect().bottom <= innerHeight"));
           win.setSize(1200, 900); await settle();
         }
       });

@@ -275,24 +275,6 @@
   text-align: left;
 }
 
-.item-button {
-  border: 1px solid var(--border);
-  cursor: pointer;
-  transition: border-color var(--duration-base) ease, background var(--duration-base) ease, box-shadow var(--duration-base) ease;
-}
-
-.item-button:hover,
-.item-button:focus-visible {
-  border-color: var(--border-strong);
-  background: var(--fill);
-  box-shadow: var(--shadow-md);
-}
-
-.item-button:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
 .item-active {
   border-color: var(--border-strong);
   background: var(--accent-soft);

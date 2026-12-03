@@ -1,3 +1,4 @@
+import { Panel } from "../../shared/ui/surface";
 import { Tooltip } from "../../shared/ui/tooltip";
 import { InlineError } from "../../shared/ui/feedback";
 import { Field, Textarea } from "../../shared/ui/field";
@@ -164,7 +165,7 @@ export function UserQuestionCard({ request, onAnswered, onBusy }: {
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { stoppingRef.current = false; setStopping(false); }
   };
-  return <form className="user-question-card" data-request-id={request.request_id} aria-label={t.waiting}
+  return <Panel padding="sm" className="user-question-panel"><form className="user-question-card" data-request-id={request.request_id} aria-label={t.waiting}
     onSubmit={event => {
       event.preventDefault();
       if (disabled) return;
@@ -225,5 +226,5 @@ export function UserQuestionCard({ request, onAnswered, onBusy }: {
         </Button>
       </div>
     </footer>
-  </form>;
+  </form></Panel>;
 }

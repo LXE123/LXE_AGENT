@@ -20,8 +20,7 @@
   outline: 2px solid var(--accent); outline-offset: 3px; box-shadow: none;
 }
 .activity-theme .usage-summary-strip {
-  border: 0; border-bottom: 1px solid var(--border); border-radius: 0;
-  background: transparent; box-shadow: none;
+  border-bottom: 1px solid var(--border);
   padding: var(--space-8) 0 var(--space-20); gap: var(--space-24) 0;
 }
 .activity-theme :is(.usage-summary-item, .usage-skel-cell) {
@@ -40,9 +39,6 @@
 .activity-theme .usage-summary-item.tone-danger .usage-summary-label svg,
 .activity-theme .usage-summary-item.tone-danger .usage-summary-value { color: var(--danger); }
 .activity-theme .usage-summary-item.tone-zero .usage-summary-value { color: var(--text); }
-.activity-theme .usage-section {
-  border: 0; border-radius: 0; background: transparent; box-shadow: none;
-}
 .activity-theme .usage-chart-section {
   --series-turns: var(--chart-blue);
   --series-turns-line: var(--chart-blue);

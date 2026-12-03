@@ -183,6 +183,12 @@
   scrollbar-width: thin;
   padding-bottom: var(--space-4);
 }
+/* Make room for the whole-card focus ring at the edges of the horizontal scroller. */
+.sent-file-list {
+  max-width: calc(100% + 2 * var(--space-4));
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) 0;
+  padding: var(--space-4);
+}
 .sent-image-item { flex: 0 0 96px; width: 96px; min-width: 0; }
 .sent-image-tile {
   display: flex;
@@ -203,37 +209,22 @@
 .sent-image-tile > img { width: 100%; height: 100%; object-fit: cover; object-position: center; }
 .sent-image-tile > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 var(--space-8); }
 .sent-image-tile:disabled { cursor: default; }
+.sent-attachment { flex: 0 0 auto; width: 224px; max-width: 100%; }
 .sent-file-with-actions {
-  display: flex;
-  position: relative;
-  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-8);
-  width: 224px;
-  min-height: 54px;
-  min-width: 0;
-  max-width: 100%;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--bg);
+  column-gap: var(--space-8);
 }
-.sent-file-with-actions:has(> .sent-file-card:hover) { border-color: var(--border-strong); background: var(--fill); }
 .sent-file-card {
   display: flex;
-  flex: 1;
   align-items: center;
   gap: var(--space-8);
   min-height: 52px;
   min-width: 0;
   padding: var(--space-6);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
   color: var(--text);
-  cursor: pointer;
-  text-align: left;
 }
-.sent-file-card:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sent-image-dialog::backdrop { backdrop-filter: blur(1.25px); }
 .sent-image-dialog {
   width: 100%;

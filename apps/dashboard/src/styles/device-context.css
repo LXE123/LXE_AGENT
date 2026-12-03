@@ -1,5 +1,5 @@
 /* Device permission summary; details stay local to the renderer. */
-.desktop-device-context { display: grid; gap: var(--space-12); padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.desktop-device-context { display: grid; gap: var(--space-12); }
 .device-permission-header { display: flex; align-items: center; gap: var(--space-12); min-width: 0; }
 .device-permission-icon { display: grid; place-items: center; flex-shrink: 0; width: 38px; height: 38px; border-radius: var(--radius-lg); background: var(--surface); color: var(--text-soft); border: 1px solid var(--border); }
 .device-permission-identity { flex: 1; min-width: 0; }
@@ -27,7 +27,6 @@
 .device-permission-details dd { margin: 0; overflow-wrap: anywhere; }
 .device-permission-error pre { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; max-height: 180px; overflow: auto; font: var(--font-size-caption)/var(--line-height-read) var(--font-mono); color: var(--text-soft); margin: var(--space-12) 0 0; }
 @media (max-width: 640px) {
-  .desktop-device-context { padding: var(--space-12); }
   .device-permission-header { flex-wrap: wrap; }
   .desktop-device-context .device-permission-refresh { margin-left: 50px; }
   .device-permission-details dl > div { grid-template-columns: 1fr; gap: var(--space-2); }

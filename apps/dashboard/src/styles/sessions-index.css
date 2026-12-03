@@ -156,25 +156,7 @@
   flex: 0 0 auto;
   gap: var(--space-10);
   margin-top: auto;
-  padding: var(--space-8) var(--space-10);
-  border: 1px solid var(--sidebar-border, var(--border));
-  border-radius: var(--radius-lg);
-  background: var(--sidebar-hover, var(--surface));
   color: inherit;
-  cursor: pointer;
-  text-align: left;
-  transition: border-color var(--duration-base) ease, background var(--duration-base) ease;
-}
-
-.sidebar-status-card:hover,
-.sidebar-status-card:focus-visible {
-  border-color: var(--sidebar-border, var(--border-strong));
-  background: var(--sidebar-active, var(--fill));
-}
-
-.sidebar-status-card:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 
 .sidebar-status-icon {

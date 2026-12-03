@@ -82,12 +82,7 @@
 }
 .desktop-settings-theme .desktop-version-updates { display: flex; align-items: center; gap: var(--space-12); min-width: 0; margin-right: auto; }
 .desktop-settings-theme .desktop-eyebrow { color: var(--text-soft); letter-spacing: normal; }
-
-.desktop-settings-theme .desktop-local-model-card,
-.desktop-settings-theme .desktop-maintenance-panel {
-  padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
-}
-.desktop-settings-theme .desktop-local-model-card { margin-bottom: 0; padding-bottom: var(--space-24); border-bottom: 1px solid var(--fill); }
+.desktop-settings-theme .desktop-local-model-card { padding-bottom: var(--space-24); border-bottom: 1px solid var(--fill); }
 .desktop-settings-theme .desktop-local-model-heading strong,
 .desktop-settings-theme .desktop-maintenance-heading strong { color: var(--text); font-size: var(--font-size-body-sm); font-weight: var(--font-weight-medium); }
 .desktop-settings-theme .desktop-local-model-heading > div > span,
@@ -96,16 +91,14 @@
 .desktop-settings-theme .desktop-health-grid { grid-template-columns: 1fr; gap: 0; }
 .desktop-settings-theme .desktop-health-card {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-16);
-  min-height: 64px; padding: var(--space-16) 0; border: 0; border-bottom: 1px solid var(--fill);
-  border-radius: 0; background: transparent;
+  min-height: 64px; padding: var(--space-16) 0; border-bottom: 1px solid var(--fill);
 }
 .desktop-settings-theme .desktop-health-card span { color: var(--text); font-size: var(--font-size-body-sm); }
 .desktop-settings-theme .desktop-health-card strong { font-size: var(--font-size-ui); font-weight: var(--font-weight-regular); }
 .desktop-settings-theme .desktop-health-dot { width: 6px; height: 6px; box-shadow: none; }
 .desktop-settings-theme .desktop-maintenance-heading { padding-top: var(--space-8); }
-.desktop-settings-theme :is(.desktop-usage-card, .desktop-logging-sink) { background: var(--bg); box-shadow: none; }
 
-.desktop-settings-theme :is(:where(.desktop-settings-nav-item, .desktop-cloud-shortcut, .workspace-subnav-item, .lxe-update-button, .lxe-update-manual-button), summary, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.desktop-settings-theme :is(:where(.desktop-settings-nav-item, .workspace-subnav-item, .lxe-update-button, .lxe-update-manual-button), summary, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 .desktop-settings-theme .desktop-setting-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;

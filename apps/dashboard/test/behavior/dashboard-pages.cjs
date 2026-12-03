@@ -271,7 +271,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     await waitFor("Boolean(document.querySelector('.desktop-cloud-shortcuts'))", 'cloud shortcuts');
     const buttons = '.desktop-cloud-shortcuts button';
     assert.equal(await js(`document.querySelectorAll('${buttons}').length`), 2, 'admin shortcut is hidden');
-    await click(`${buttons}:first-child`);
+    await click(`${buttons}[data-destination=agent_dashboard]`);
     assert.equal((await state()).calls.find(c => c.operation === 'openCloudDestination').input, 'agent_dashboard');
     await js("behavior.ui.cloud({native_access:{status:'denied',model_status:'unavailable',last_error:'Denied by server',verified_at:2,is_admin:false}})"); await settle();
     assert.equal(await js(`Array.from(document.querySelectorAll('${buttons}')).every(e=>e.disabled)`), true);
@@ -280,7 +280,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal((await operations()).filter(op => op === 'openCloudDestination').length, count);
     await js("behavior.ui.cloud({is_admin:true,native_access:{status:'connected',model_status:'ready',last_error:'',verified_at:3,is_admin:true}})"); await settle();
     assert.equal(await js(`document.querySelectorAll('${buttons}').length`), 3);
-    await click(`${buttons}:last-child`);
+    await click(`${buttons}[data-destination=admin_dashboard]`);
     assert.equal((await state()).calls.filter(c => c.operation === 'openCloudDestination').at(-1).input, 'admin_dashboard');
   });
   await step('local credential save holds input, preserves real failure and allows retry', async () => {

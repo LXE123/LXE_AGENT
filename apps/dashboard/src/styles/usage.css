@@ -11,10 +11,6 @@
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
 }
 
 .usage-summary-item {
@@ -80,11 +76,7 @@
 }
 
 .usage-section {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
   padding: var(--space-16) var(--space-16) var(--space-16);
-  box-shadow: var(--shadow-sm);
 }
 
 .usage-chart-section {
