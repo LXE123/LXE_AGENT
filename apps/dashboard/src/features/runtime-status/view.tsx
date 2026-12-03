@@ -1,3 +1,4 @@
+import { Tooltip } from "../../shared/ui/tooltip";
 import { Popover } from "../../shared/ui/popover";
 import { Button } from "../../shared/ui/button";
 import { useEffect, useState, type ReactNode } from "react";
@@ -43,24 +44,25 @@ function RuntimeStatusItem({
 }) {
   const accessibleLabel = `${label}：${value}${meta ? `，${meta}` : ""}`;
   return (
-    <button
-      aria-label={accessibleLabel}
-      className={`runtime-status-item tone-${tone}`}
-      data-provider={provider}
-      onClick={onClick}
-      title={accessibleLabel}
-      type="button"
-    >
-      <span className="runtime-status-icon" aria-hidden="true">{icon}</span>
-      <span className="runtime-status-copy">
-        <span className="runtime-status-label">{label}</span>
-        <span className="runtime-status-value-line">
-          <strong>{value}</strong>
-          {meta ? <span className="runtime-status-meta">· {meta}</span> : null}
+    <Tooltip content={accessibleLabel}>
+      <button
+        aria-label={accessibleLabel}
+        className={`runtime-status-item tone-${tone}`}
+        data-provider={provider}
+        onClick={onClick}
+        type="button"
+      >
+        <span className="runtime-status-icon" aria-hidden="true">{icon}</span>
+        <span className="runtime-status-copy">
+          <span className="runtime-status-label">{label}</span>
+          <span className="runtime-status-value-line">
+            <strong>{value}</strong>
+            {meta ? <span className="runtime-status-meta">· {meta}</span> : null}
+          </span>
         </span>
-      </span>
-      <span className="runtime-status-dot" aria-hidden="true" />
-    </button>
+        <span className="runtime-status-dot" aria-hidden="true" />
+      </button>
+    </Tooltip>
   );
 }
 
@@ -177,24 +179,25 @@ export function RuntimeStatusPopover({
           />
         </div>
       </Popover>
-      <button
-        aria-controls="runtime-status-popover"
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        aria-label={triggerLabel}
-        className={`runtime-status-trigger tone-${runtimeTone}${open ? " is-open" : ""}`}
-        popoverTarget="runtime-status-popover"
-        onClick={event => { event.preventDefault(); setOpen(!open); }}
-        ref={setTrigger}
-        title={triggerLabel}
-        type="button"
-      >
-        <span className="runtime-status-trigger-icons" aria-hidden="true">
-          <Activity className="runtime-status-trigger-activity" size={ICON.lg} />
-          <X className="runtime-status-trigger-close" size={ICON.lg} />
-        </span>
-        <span className="runtime-status-trigger-dot" aria-hidden="true" />
-      </button>
+      <Tooltip content={triggerLabel}>
+        <button
+          aria-controls="runtime-status-popover"
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          aria-label={triggerLabel}
+          className={`runtime-status-trigger tone-${runtimeTone}${open ? " is-open" : ""}`}
+          popoverTarget="runtime-status-popover"
+          onClick={event => { event.preventDefault(); setOpen(!open); }}
+          ref={setTrigger}
+          type="button"
+        >
+          <span className="runtime-status-trigger-icons" aria-hidden="true">
+            <Activity className="runtime-status-trigger-activity" size={ICON.lg} />
+            <X className="runtime-status-trigger-close" size={ICON.lg} />
+          </span>
+          <span className="runtime-status-trigger-dot" aria-hidden="true" />
+        </button>
+      </Tooltip>
     </div>
   );
 }

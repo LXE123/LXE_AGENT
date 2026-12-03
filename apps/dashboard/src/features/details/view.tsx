@@ -1,3 +1,4 @@
+import { Tooltip } from "../../shared/ui/tooltip";
 import { EmptyState } from "../../shared/ui/feedback";
 import { useState } from "react";
 import { queryError, useSkillContentQuery, useSkillReferenceQuery } from "../../api/queries";
@@ -77,8 +78,9 @@ function ToolDetail({ target, onClose, themeClassName = "" }: {
   return <Dialog size="lg" dismissOnBackdrop className={`modal ${themeClassName}`} onClose={onClose}
     title={target.title} eyebrow={t.detailModal.tool}
     description={target.item.description && <div className="modal-subtitle">
-      <p>{target.item.description}</p>
-      {target.item.description.length > 48 && <div className="modal-subtitle-tip" role="tooltip">{target.item.description}</div>}
+      {target.item.description.length > 48 && !themeClassName.split(/\s+/).includes("capabilities-theme")
+        ? <Tooltip content={target.item.description}><p tabIndex={0}>{target.item.description}</p></Tooltip>
+        : <p>{target.item.description}</p>}
     </div>}>
     <div className="modal-content"><div className="schema-block">
       <div className="schema-title">{t.detailModal.inputSchema}</div>

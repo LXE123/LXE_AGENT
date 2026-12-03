@@ -14,7 +14,6 @@
   box-shadow: var(--shadow-md);
   -webkit-app-region: no-drag;
 }
-.ui-popover[data-overflow="visible"] { overflow: visible; }
 .ui-popover[data-placement="bottom-start"] { position-area: bottom span-right; justify-self: start; }
 .ui-popover[data-placement="bottom-end"] { position-area: bottom span-left; justify-self: end; }
 .ui-popover[data-placement="top-start"] { position-area: top span-right; justify-self: start; }

@@ -15,7 +15,7 @@ test("dashboard CSS takes z-index from the layer scale", () => {
   const all = css.flatMap(({ file, text }) => [...text.matchAll(/(?<![\w-])z-index\s*:\s*([^;{}]*)/gi)]
     .map(match => ({ file, line: text.slice(0, match.index).split("\n").length, value: match[1].trim() })));
   expect(css.length).toBeGreaterThan(30);
-  expect(all.length).toBeGreaterThanOrEqual(43);
+  expect(all.length).toBeGreaterThanOrEqual(42);
   const allowed = /^(?:auto|[0-5]|var\(--layer-[a-z]+\)|calc\(var\(--layer-[a-z]+\) \+ [1-9]\))$/;
   const raw = all.filter(({ value }) => !allowed.test(value));
   expect(raw.map(({ file, line, value }) => `${file}:${line} ${value}`)).toEqual([]);

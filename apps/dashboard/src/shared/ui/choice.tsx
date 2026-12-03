@@ -1,6 +1,7 @@
 import { useId, type InputHTMLAttributes, type ReactNode, type Ref } from "react";
 import { Check, type LucideIcon } from "lucide-react";
 import { ICON } from "../icon-size";
+import { Tooltip } from "./tooltip";
 import "./choice.css";
 
 const withClass = (base: string, className?: string) => className ? `${base} ${className}` : base;
@@ -99,10 +100,12 @@ export function SegmentedControl<T extends string>({
       {options.map(option => {
         const Icon = option.icon;
         return (
-          <label key={option.value} className="ui-segment" title={option.title ?? (iconOnly ? option.label : undefined)}>
-            <input type="radio" className="ui-segment-input" name={group} value={option.value}
-              checked={option.value === value} disabled={disabled || option.disabled}
-              aria-label={iconOnly ? option.label : undefined} onChange={() => onChange(option.value)} />
+          <label key={option.value} className="ui-segment">
+            <Tooltip content={option.title ?? (iconOnly ? option.label : undefined)}>
+              <input type="radio" className="ui-segment-input" name={group} value={option.value}
+                checked={option.value === value} disabled={disabled || option.disabled}
+                aria-label={iconOnly ? option.label : undefined} onChange={() => onChange(option.value)} />
+            </Tooltip>
             <span className="ui-segment-body">
               {Icon && <Icon aria-hidden="true" size={size === "sm" ? ICON.sm : ICON.md} />}
               {!iconOnly && option.label}
