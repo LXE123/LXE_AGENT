@@ -192,7 +192,7 @@
 }
 
 /* The mark is a bare shape on a transparent canvas: no tile, backing or shadow. */
-.sidebar-status-icon img {
+.sidebar-status-icon svg {
   display: block;
   width: 30px;
   height: 30px;

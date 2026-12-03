@@ -4,15 +4,22 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { BrandMark } from "../../src/shared/ui/brand-mark";
 
 describe("BrandMark", () => {
-  test("renders the approved local application logo", () => {
+  test("draws the application mark inline with an accessible name when titled", () => {
     const labelled = renderToStaticMarkup(<BrandMark title="LXE Agent" />);
-    const decorative = renderToStaticMarkup(<BrandMark />);
+    const decorative = renderToStaticMarkup(<BrandMark className="extra" />);
 
-    expect(labelled).toContain("<img");
-    expect(labelled).toContain("lxe-agent-logo.svg");
-    expect(labelled).toContain('alt="LXE Agent"');
-    expect(decorative).toContain('alt=""');
+    expect(labelled).toStartWith("<svg");
+    expect(labelled).toContain('role="img"');
+    expect(labelled).toContain('aria-label="LXE Agent"');
+    expect(labelled).toContain('viewBox="10 10 100 100"');
+    expect(labelled).toContain('fill="#EE7130"');
+    expect(labelled.match(/fill="#FFF4E8"/g)).toHaveLength(2);
     expect(decorative).toContain('aria-hidden="true"');
-    expect(`${labelled}${decorative}`).not.toContain("<svg");
+    expect(decorative).not.toContain("role=");
+    expect(decorative).toContain('class="brand-mark extra"');
+  });
+
+  test("blinking does not change the static markup", () => {
+    expect(renderToStaticMarkup(<BrandMark blink />)).toBe(renderToStaticMarkup(<BrandMark />));
   });
 });

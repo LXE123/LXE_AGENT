@@ -89,7 +89,7 @@
 .desktop-fatal-card h1, .desktop-fatal-card p { margin: 0; }
 .desktop-fatal-card h1 { font-size: var(--font-size-title-sm); font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui); }
 .desktop-fatal-card p { color: var(--text-soft); font-size: var(--font-size-body-sm); line-height: var(--line-height-read); }
-.desktop-fatal-mark img { display: block; width: 32px; height: 32px; }
+.desktop-fatal-mark svg { display: block; width: 32px; height: 32px; }
 
 .desktop-fatal-reload {
   justify-self: end;
@@ -130,7 +130,7 @@
   place-items: center;
 }
 
-.desktop-onboarding-mark img {
+.desktop-onboarding-mark svg {
   display: block;
   width: 54px;
   height: 54px;

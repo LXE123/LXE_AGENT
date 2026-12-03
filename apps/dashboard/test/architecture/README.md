@@ -14,7 +14,7 @@
 | 原测试 | 现在的保障 |
 | --- | --- |
 | markdown-headings、markdown-blockquote | `behavior/markdown.cjs`：两个真实消费页面的标题层级、引用嵌套和长内容完整性，包含窄窗口 |
-| app-branding | `shared/application-assets.test.ts` 解析 favicon 文档与 SVG；`shared/brand-mark.test.tsx` 渲染语义；`dashboard-pages` 验证侧栏、引导、故障页面解码同一图片及版本来源 |
+| app-branding | `shared/application-assets.test.ts` 解析 favicon 文档与 SVG；`shared/brand-mark.test.tsx` 渲染内联 SVG 与语义；`dashboard-pages` 验证侧栏、引导、故障页面绘制同一标志及版本来源 |
 | provider-branding | `shared/provider-brand-mark.test.tsx` 的别名和回退；`features/models` 的真实能力投影；`dashboard-pages` 的本地图片解码、只读展示、精确可访问数值和减少动态效果 |
 | macos-titlebar-layout、windows-titlebar-layout、window-drag-regions | `sidebar`、`windows-titlebar`：展开/折叠、窄窗、避让、实际 computed app-region、悬停与对比度；`windows-menu`：真实窗口焦点、全选、菜单键盘、设置和更新入口 |
 | home-cockpit、information-architecture | `dashboard-pages`：首页数量限制、五个主入口、四个能力页、历史恢复、查询启用、MCP 工具/服务归属、状态弹层及工作台的不透明句柄和监听清理；`readiness`：就绪恢复 |

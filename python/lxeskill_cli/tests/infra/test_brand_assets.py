@@ -50,7 +50,8 @@ def test_head_turns_left_and_far_eye_is_narrower() -> None:
 
 def test_checked_in_assets_match_the_generator() -> None:
     generator = load_generator()
-    assert (DASHBOARD_BRAND_ROOT / "lxe-agent-logo.svg").read_text(encoding="ascii") == generator.svg_mark(1.1)
+    geometry = REPOSITORY_ROOT / "apps" / "dashboard" / "src" / "shared" / "ui" / "brand-mark-geometry.ts"
+    assert geometry.read_text(encoding="ascii") == generator.interface_geometry_module()
     assert (DASHBOARD_BRAND_ROOT / "lxe-agent-favicon.svg").read_text(encoding="ascii") == generator.svg_mark(1.45)
     expected = generator.color_mark(1024, generator.APP_ICON_VIEW, 1.0)
     assert Image.open(DESKTOP_BUILD_ROOT / "icon-mac.png").convert("RGBA").tobytes() == expected.tobytes()

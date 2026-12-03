@@ -10,7 +10,10 @@ Every asset comes from the geometry in `scripts/generate-brand-assets.py`. After
 changing a constant there, run
 `uv run --frozen python scripts/generate-brand-assets.py`; it rewrites:
 
-- `lxe-agent-logo.svg`: the interface mark (sidebar, onboarding, fatal page).
+- `apps/dashboard/src/shared/ui/brand-mark-geometry.ts`: the interface mark's paths and
+  eye transforms. `BrandMark` draws it inline (sidebar, onboarding, fatal page) so the
+  sidebar mark can blink: a short one-off animation every few seconds, skipped while
+  the page is hidden or reduced motion is on.
 - `lxe-agent-favicon.svg`: the same mark with larger eyes for 16 px tabs.
 - `apps/desktop/build/icon-mac.png` and `icon-win.png`: 1024 px application icons.
 - `apps/desktop/build/tray-win.ico`: Windows tray frames, each drawn at its own size.
