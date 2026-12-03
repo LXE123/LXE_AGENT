@@ -79,16 +79,28 @@ def test_retry_tms_keeps_both_yacang_files(ph_files, ph_online, capfd):
     assert {path: path.read_bytes() for path in retained} == retained
 
 
-def test_cli_runs_both_real_workflows_and_delivers_only_merged_pair(ph_files, ph_online, ph_rows, capfd):
-    paths = ph_files()
-    ph_online(paths)
-    assert cli.main(["philippines", "reports", "export"]) == 0
+@pytest.mark.parametrize("country,yacang,tms,label,yacang_id,tms_id", [
+    ("philippines", "PH8805", "PH1", "菲律宾", "46", 12107),
+    ("vietnam", "VN8806", "VN1", "越南", "80", 12831),
+])
+def test_cli_runs_both_real_workflows_and_delivers_only_merged_pair(
+    ph_files, ph_online, ph_rows, capfd, country, yacang, tms, label, yacang_id, tms_id,
+):
+    paths = ph_files(
+        sales=[{"SKU": "001", "仓库": f" {yacang} ", "7天销量": 10, "可用": 100}],
+        inventory=[{"SKU": "001", "仓库": yacang, "可用库存": 100}],
+        tms=[{"库存SKU": "001", "仓库": f"{label}{tms}仓", "可用库存": 30, "7天销量": 2}],
+    )
+    ph_online(paths, yacang_id=yacang_id, tms_id=tms_id)
+    assert cli.main([country, "reports", "export"]) == 0
     record, events = result_record(capfd)
     result = record["data"]
     assert record["ok"] and result["success"] and result["status"] == "completed"
     assert len(record["files"]) == 2
     assert set(record["files"]) == {item["path"] for item in result["artifacts"]}
     assert set(record["files"]).isdisjoint(paths.values())
+    assert result["warehouses"] == {"yacang": yacang, "mabang-tms": tms}
+    assert all(Path(path).name.startswith(label) for path in record["files"])
     for source in result["source_files"]:
         assert source["sha256"] == hashlib.sha256(Path(source["path"]).read_bytes()).hexdigest()
         assert source["path"] not in record["files"]
