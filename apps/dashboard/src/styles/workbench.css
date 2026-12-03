@@ -256,12 +256,6 @@
   color: var(--text-soft);
 }
 
-.workbench-empty {
-  margin: 0;
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-}
-
 .workbench-output-actions {
   display: flex;
   align-items: center;
@@ -282,15 +276,6 @@
   color: var(--text-soft);
   font-size: var(--font-size-small);
   line-height: var(--line-height-read);
-}
-
-/* Every workbench view shares the spinner, not only the media tagging page. */
-.workbench-theme .spin {
-  animation: workbench-spin 0.9s linear infinite;
-}
-
-@keyframes workbench-spin {
-  to { transform: rotate(360deg); }
 }
 
 @container dashboard-main (max-width: 680px) {
@@ -316,10 +301,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .workbench-theme .spin {
-    animation: none;
-  }
-
   .workbench-progress-track i {
     transition: none;
   }

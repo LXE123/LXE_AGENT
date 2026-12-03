@@ -41,7 +41,3 @@
   .browser-toolbar { grid-template-columns: auto minmax(0, 1fr); padding-inline: var(--space-8); }
   .browser-toolbar:has(.browser-toolbar-actions) { grid-template-columns: auto minmax(0, 1fr) auto; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .browser-toolbar .is-loading { animation: browser-toolbar-spin 1s linear infinite; }
-}
-@keyframes browser-toolbar-spin { to { transform: rotate(360deg); } }

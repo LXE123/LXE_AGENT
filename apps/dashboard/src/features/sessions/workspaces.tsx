@@ -1,3 +1,5 @@
+import { Notice } from "../../shared/ui/notice";
+import { LoadingState, InlineError } from "../../shared/ui/feedback";
 import { Select } from "../../shared/ui/field";
 import { Button, IconButton } from "../../shared/ui/button";
 import { Badge } from "../../shared/ui/badge";
@@ -96,8 +98,8 @@ export function WorkspacesIndex(props: WorkspaceIndexProps) {
       <IconButton icon={FolderPlus} className="workspace-icon-button" disabled={!props.enabled} label={t.workspaces.choose} onClick={props.onChoose} />
     </div>
     {props.searchOpen ? <SessionsIndex {...props} embedded onNew={() => props.onNew()} /> : <div className="workspace-index-scroll sidebar-scroll-area" onScroll={() => setMenu(null)}>
-      {props.workspaceError ? <div className="workspace-error" role="alert">{props.workspaceError}<Button size="sm" onClick={props.onRetryWorkspaces}>{t.workspaces.retry}</Button></div> : null}
-      {props.workspacesLoading ? <div className="workspace-loading" role="status">{t.sessions.loading}</div> : null}
+      {props.workspaceError ? <Notice tone="danger" action={<Button size="sm" onClick={props.onRetryWorkspaces}>{t.workspaces.retry}</Button>}>{props.workspaceError}</Notice> : null}
+      {props.workspacesLoading ? <LoadingState layout="inline">{t.sessions.loading}</LoadingState> : null}
       {groups.map(group => <WorkspaceGroup key={group.workspace_id} workspace={group}
         label={workspaceLabel(group.directory, groups, props.defaultDirectory, t.workspaces.defaultName)} props={props}
         menuId={menu?.workspace.workspace_id === group.workspace_id ? menuId : undefined}
@@ -146,6 +148,6 @@ export function WorkspaceControl({ directory, workspaceId, workspaces, defaultDi
       <IconButton size="sm" icon={FolderPlus} disabled={disabled} label={t.workspaces.choose} onClick={() => void invoke(onChoose)} />
       {directory ? <WorkspaceOpenButton directory={directory} /> : null}
     </div>
-    {error ? <div className="workspace-error" role="alert">{error}</div> : null}
+    {error ? <InlineError>{error}</InlineError> : null}
   </div>;
 }

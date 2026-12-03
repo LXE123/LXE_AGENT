@@ -1,3 +1,6 @@
+import { Notice } from "../../shared/ui/notice";
+import { Spinner } from "../../shared/ui/spinner";
+import { EmptyState, LoadingState, InlineError } from "../../shared/ui/feedback";
 import { Button, IconButton } from "../../shared/ui/button";
 import { Badge } from "../../shared/ui/badge";
 import { ICON } from "../../shared/icon-size";
@@ -9,7 +12,7 @@ import { projectSessionTitle } from "../../api/session-titles";
 import "./conversation-theme.css";
 import "./session-tree.css";
 import { sessionBranchPath, sessionTree, type SessionBranch } from "./session-tree";
-import { Pencil } from "lucide-react";
+import { Inbox, Pencil } from "lucide-react";
 import { ApprovalGate, PermissionPicker } from "./permissions";
 import { ReferenceComposer } from "./ReferenceComposer";
 import { UserReferenceText } from "./UserReferenceText";
@@ -52,7 +55,6 @@ import {
   FolderOpen,
   GitFork,
   Info,
-  LoaderCircle,
   MoreVertical,
   PackageCheck,
   Paperclip,
@@ -68,7 +70,6 @@ import {
   X
 } from "lucide-react";
 
-import { EmptyState } from "../../shared/components";
 import { copyTextToClipboard, displayText, isRecord, sanitizeForDisplay, shortText, splitContentBlocks } from "../../shared/content";
 import {
   hasLiveToolOperationDetails,
@@ -583,7 +584,7 @@ function TurnFileList({
                 </span>
                 <span className="file-card-title"><span className="turn-file-name" title={file.name}>{file.name}</span>{panel && sessionId ? <FileAvailabilityBadge file={{ session_id: sessionId, kind: "artifact", id: file.artifact_id }} /> : null}</span>
                 {isOpening
-                  ? <LoaderCircle aria-hidden="true" className="conversation-spinner turn-file-action" size={ICON.sm} />
+                  ? <Spinner size="sm" className="turn-file-action" />
                   : null}
               </button>
               {/* Preview and native open are sibling buttons inside one card. */}
@@ -594,7 +595,7 @@ function TurnFileList({
                 disabled={isOpening}
                 onClick={() => void reveal(file.artifact_id)} />}
               {error ? (
-                <div className="turn-file-card-error" role="alert">{t.conversation.openFileFailed(error)}</div>
+                <InlineError className="turn-file-card-error">{t.conversation.openFileFailed(error)}</InlineError>
               ) : null}
             </div>
           );
@@ -670,7 +671,7 @@ function InputAttachmentList({
       {preview?.pastedText !== undefined && (
         <PastedTextPreview name={preview.name} text={preview.pastedText} onClose={() => setPreviewId(null)} />
       )}
-      {error ? <div className="turn-file-error" role="alert">{t.conversation.openFileFailed(error)}</div> : null}
+      {error ? <InlineError className="turn-file-error">{t.conversation.openFileFailed(error)}</InlineError> : null}
     </div>
   );
 }
@@ -709,7 +710,7 @@ export function ConversationModelPicker({
       >
         <ProviderBrandMark provider={current?.provider} size={ICON.sm} />
         <span className="conversation-model-name">{triggerLabel}</span>
-        {saving ? <LoaderCircle aria-hidden className="conversation-spinner" size={ICON.sm} /> : null}
+        {saving ? <Spinner size="sm" /> : null}
       </button>
       <Menu {...menuProps} label={t.models.model} className="conversation-model-menu">
         <MenuLabel>{t.models.model}</MenuLabel>
@@ -726,7 +727,7 @@ export function ConversationModelPicker({
               onSelect={() => { if (!selected) onChange(choice.provider, choice.model, choice.credentialSource); }}>
               {choice.title}
             </MenuItemRadio>;
-          }) : <div className="conversation-model-empty">{t.models.modelOptionUnavailable}</div>}
+          }) : <EmptyState layout="inline">{t.models.modelOptionUnavailable}</EmptyState>}
         </div>
         <p className="conversation-model-menu-footer">{t.models.effectiveNextTurn}</p>
       </Menu>
@@ -847,7 +848,7 @@ function ConversationThinkingPicker({
         type="button"
       >
         <span>{selectedLabel}</span>
-        {saving ? <LoaderCircle aria-hidden className="conversation-spinner" size={ICON.sm} /> : null}
+        {saving ? <Spinner size="sm" /> : null}
       </button>
       <Popover id={panelId} open={open} onOpenChange={setOpen} anchor={trigger} placement="top-end"
         aria-label={t.models.thinkingEffort} className="conversation-thinking-menu" role="dialog" overflow="visible">
@@ -1256,7 +1257,7 @@ export function ConversationComposer({
               type="button"
             >
               {(showStop ? stopPending : sending)
-                ? <LoaderCircle className="conversation-spinner" size={ICON.md} />
+                ? <Spinner size="md" />
                 : showStop
                   ? <Square aria-hidden fill="currentColor" size={ICON.sm} strokeWidth={0} />
                   : <ArrowUp aria-hidden size={ICON.md} strokeWidth={2} />}
@@ -1264,7 +1265,7 @@ export function ConversationComposer({
           </div>
         </div>
       </div>
-      {error ? <div className="conversation-compose-error" role="alert">{error}</div> : null}
+      {error ? <InlineError className="conversation-compose-error">{error}</InlineError> : null}
       </ApprovalGate>
     </div>
   );
@@ -1294,7 +1295,7 @@ function ConversationStatus({ row }: { row: ConversationRow }) {
     : row.status === "completed" ? t.conversation.completed
     : row.status === "stopping" ? t.conversation.stopping : phaseLabel();
   return <div aria-live={row.status === "error" ? "assertive" : "polite"} className={`live-progress-status conversation-chrome-theme state-${row.status}`}>
-    {active ? <LoaderCircle className="conversation-spinner" size={ICON.sm} /> : null}
+    {active ? <Spinner size="sm" /> : null}
     <span className="live-progress-label">{row.kind === "process" && row.status === "completed" ? t.conversation.processCompleted(elapsedMs >= 1_000 ? formatConversationDuration(elapsedMs) : "") : label}</span>
     {elapsedMs >= 1_000 && !(row.kind === "process" && row.status === "completed") ? <span className="live-progress-elapsed">{formatConversationDuration(elapsedMs)}</span> : null}
   </div>;
@@ -1332,13 +1333,13 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
     if (!operation) return null;
     const answers = questionAnswerSummary(operation);
     if (answers) return <UserQuestionSummary items={answers} />;
-    const StatusIcon = { pending: Clock, running: LoaderCircle, success: Check, error: CircleAlert, unconfirmed: CircleHelp }[operation.status];
+    const StatusIcon = { pending: Clock, running: null, success: Check, error: CircleAlert, unconfirmed: CircleHelp }[operation.status];
     const statusLabel = t.message.toolStatuses[operation.status];
     return <section className="tool-turn-group embedded single conversation-chrome-theme"><ul className="tool-op-list"><li className={`tool-op state-${operation.status}`}>
       <button className="tool-op-summary" type="button" aria-expanded={expanded} onClick={() => onToggle(row.id)}>
         <span className="tool-op-name">{t.message.toolActions[operation.action]}</span><span className="tool-op-argument">{operation.target}</span>
         <span className="tool-status-icon" role="img" aria-label={statusLabel} title={statusLabel} data-tool-status={operation.status}>
-          <StatusIcon aria-hidden="true" className={operation.status === "running" ? "conversation-spinner" : undefined} size={ICON.sm} />
+          {StatusIcon ? <StatusIcon aria-hidden="true" size={ICON.sm} /> : <Spinner size="sm" />}
         </span>
       </button>
       {expanded ? <div className="tool-op-body">{row.operation ? defaultToolOperationBody(operation) : <LiveToolOperationBody operation={operation} />}</div> : null}
@@ -1377,7 +1378,7 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
         </UserMessagePreview>
         {deliveryStatus}
       </article> : deliveryStatus}
-      {row.error ? <div role="alert">{row.error}</div> : row.status === "error" ? <div role="status">{stateLabel}</div> : null}
+      {row.error ? <InlineError>{row.error}</InlineError> : row.status === "error" ? <div role="status">{stateLabel}</div> : null}
       <MessageMeta createdAt={Number(message.created_at ?? row.createdAt / 1000)} role={role} text={text} />
     </div>;
   }
@@ -1386,7 +1387,7 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
     <article className={`message-card role-${role}${row.presentation === "final" ? " response-final-answer" : ""}${message.attachments?.length ? " has-attachments" : ""}`}>
       {role === "user" ? <UserMessagePreview expanded={expanded} onToggle={() => onToggle(row.id)}>{content}</UserMessagePreview> : content}
       {message.attachments?.length ? <InputAttachmentList attachments={message.attachments} onOpen={onOpenAttachment} /> : null}
-      {row.error ? <div role="alert">{row.error}</div> : row.status === "error" ? <div role="status">{stateLabel}</div> : null}
+      {row.error ? <InlineError>{row.error}</InlineError> : row.status === "error" ? <div role="status">{stateLabel}</div> : null}
       {deliveryStatus}
     </article>
     {row.presentation !== "final" ? <MessageMeta createdAt={Number(message.created_at ?? row.createdAt / 1000)} role={role} text={readerFacingMessageText(message)} /> : null}
@@ -1512,16 +1513,16 @@ export function SessionDetailView({
         </div>
       </header></AppCaption>
       <div className="conversation-body" ref={bodyRef} onContextMenu={linkMenu.show}>
-        {linkMenu.error && <div className="conversation-compose-error" role="alert">{linkMenu.error}</div>}
+        {linkMenu.error && <InlineError className="conversation-compose-error">{linkMenu.error}</InlineError>}
         <OpenMarkdownFileContext.Provider value={openMarkdownFile}>
           <ConversationWindow key={sessionKey} rows={process.rows} hasOlder={hasOlder} hasNewer={hasNewer}
             connection={display?.connection} jumpVersion={display?.jump} onFollowingChange={onFollowingChange}
             followingIntent={display?.following} historyTarget={display?.historyTarget}
             loadOlder={onLoadOlder} loadNewer={onLoadNewer} jumpToLatest={onJumpToLatest} onVisibleGroups={onVisibleGroups}
             pageError={loadOlderError || display?.error || error} retryLatest={!loadOlderError}
-            empty={loading || display?.loadState === "loading" ? <EmptyState label={t.sessionDetail.loading} />
-              : error || display?.error ? <EmptyState label={t.common.errorPrefix(t.sessionDetail.errorLabel, display?.error || error)} />
-              : newConversation ? <ConversationWelcome enabled={runtimeReady} /> : <div className="conversation-empty" role="status">{t.sessionDetail.empty}</div>}
+            empty={loading || display?.loadState === "loading" ? <LoadingState>{t.sessionDetail.loading}</LoadingState>
+              : error || display?.error ? <Notice tone="danger" role="none">{t.common.errorPrefix(t.sessionDetail.errorLabel, display?.error || error)}</Notice>
+              : newConversation ? <ConversationWelcome enabled={runtimeReady} /> : <EmptyState role="status">{t.sessionDetail.empty}</EmptyState>}
             renderRow={(row) => <UnifiedConversationRow row={row} expanded={row.kind === "process" ? process.states.get(row.id)?.expanded ?? false : expandedRows.get(row.id) ?? false} onToggle={row.kind === "process" ? process.toggle : toggleRow}
               onFork={onFork} forkDisabled={!!forking || !runtimeReady || row.turnId === activity?.active?.turn_id}
               onOpenFile={onOpenFile} onRevealFile={onRevealFile} onOpenAttachment={onOpenAttachment} attachmentSessionId={messageSessionId} />} />
@@ -1593,7 +1594,7 @@ function SessionActionsMenu({
       {session.pinned_at > 0 ? t.sessions.unpin : t.sessions.pin}
     </MenuItem>
     <MenuItem icon={Trash2} tone="danger" disabled={pending || deletingBlocked} onSelect={onDelete}>{t.sessions.delete}</MenuItem>
-    {error && <p className="session-actions-error" role="alert">{error}</p>}
+    {error && <InlineError className="session-actions-error">{error}</InlineError>}
   </Menu>;
 }
 
@@ -1865,12 +1866,12 @@ export const SessionsIndex = React.memo(function SessionsIndex({
             onClick={onSearchClose} />
         </div>
       ) : null}
-      {error ? <EmptyState label={t.common.errorPrefix(t.sessions.errorLabel, error)} /> : null}
+      {error ? <Notice tone="danger">{t.common.errorPrefix(t.sessions.errorLabel, error)}</Notice> : null}
       {pinFailure && pinFailure.sessionId !== menu?.session.session_id &&
-        <p className="session-actions-error" role="alert">{pinFailure.message}</p>}
-      {!showTable && initialLoading && !error ? <EmptyState label={t.sessions.loading} /> : null}
+        <InlineError className="session-actions-error">{pinFailure.message}</InlineError>}
+      {!showTable && initialLoading && !error ? <LoadingState>{t.sessions.loading}</LoadingState> : null}
       {!showTable && !initialLoading && !error ? (
-        embedded && !searchOpen ? <div className="workspace-empty">{emptyLabel}</div> : <EmptyState label={emptyLabel} />
+        embedded && !searchOpen ? <EmptyState layout="inline" className="workspace-empty">{emptyLabel}</EmptyState> : <EmptyState icon={Inbox}>{emptyLabel}</EmptyState>
       ) : null}
       {showTable ? (
         <div
@@ -1892,7 +1893,7 @@ export const SessionsIndex = React.memo(function SessionsIndex({
           {trimmedQuery ? recentSessions.map(session => renderSession(session)) : trees.recent.map(branch => renderBranch(branch))}
           {loadingMore ? (
             <span aria-label={t.common.loading} className="sessions-load-more-indicator" role="status">
-              <LoaderCircle aria-hidden="true" className="conversation-spinner" size={ICON.sm} />
+              <Spinner size="sm" />
             </span>
           ) : null}
           {loadMoreError ? (

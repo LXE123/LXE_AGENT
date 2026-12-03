@@ -67,7 +67,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
   });
   await step("Home separates loading, empty and actual errors with independent retry", async () => {
     await open("loading");
-    await waitFor("document.querySelectorAll('.home-query-state').length===3", "pending states");
+    await waitFor("document.querySelectorAll('.home-page .ui-loading-state[role=status]').length===3", "pending states");
     assert.equal(await js("document.querySelector('.home-page').textContent.includes('暂无')"), false);
     await screenshot("home-loading-dark");
     await js("behavior.homeReady()");
@@ -80,13 +80,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await waitFor("document.querySelector('.home-panel:last-child').textContent.includes('SQLITE_BUSY')", "actual partial error");
     assert.equal(await js("document.querySelectorAll('.home-session-row').length"), 6);
     await screenshot("home-error-dark");
-    await js("behavior.homeReady()"); await click(".home-query-state button");
-    await waitFor("document.querySelectorAll('.home-skill-row').length===3 && !document.querySelector('.home-query-state.is-error')", "retry recovered");
+    await js("behavior.homeReady()"); await click("[role=alert] button");
+    await waitFor("document.querySelectorAll('.home-skill-row').length===3 && !document.querySelector('.home-page [role=alert]')", "retry recovered");
     await open("error");
-    await waitFor("document.querySelectorAll('.home-query-state.is-error').length===3", "all actual errors visible");
+    await waitFor("document.querySelectorAll('.home-page [role=alert]').length===3", "all actual errors visible");
     assert.equal(await js("document.querySelector('.home-page').textContent.includes('暂无')"), false);
     await js("behavior.homeReady()");
-    for (const selector of [".home-tiles + .home-query-state button", ".home-panel:first-child .home-query-state button", ".home-panel:last-child .home-query-state button"]) await click(selector);
-    await waitFor("document.querySelectorAll('.home-query-state').length===0", "all sections recovered");
+    for (const selector of [".home-tiles + [role=alert] button", ".home-panel:first-child [role=alert] button", ".home-panel:last-child [role=alert] button"]) await click(selector);
+    await waitFor("document.querySelectorAll('.home-page :is([role=alert], .ui-empty-state, .ui-loading-state)').length===0", "all sections recovered");
   });
 };

@@ -1,3 +1,4 @@
+import { EmptyState } from "../../shared/ui/feedback";
 import { Field, Select } from "../../shared/ui/field";
 import { useEffect, useMemo, useState } from "react";
 import { Check, Cloud, HardDrive, Sparkles } from "lucide-react";
@@ -118,7 +119,7 @@ function ModelSourceSection({
         <p>{hint}</p>
       </header>
       {source === "cloud" && groups.length === 0 ? (
-        <div className="models-source-empty" role="status">{t.models.cloudModelsEmpty}</div>
+        <EmptyState role="status">{t.models.cloudModelsEmpty}</EmptyState>
       ) : null}
       <div className="grid-list models-grid models-showcase-grid">
         {groups.map(group => {
@@ -185,7 +186,7 @@ function ModelSourceSection({
                     </dl>
                     <ThinkingSpec current={isCurrent} model={displayedModel} />
                   </section>
-                ) : <div className="model-showcase-empty">{t.models.modelOptionUnavailable}</div>}
+                ) : <EmptyState>{t.models.modelOptionUnavailable}</EmptyState>}
               </div>
             </article>
           );

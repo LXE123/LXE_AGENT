@@ -1,6 +1,6 @@
 // Only the local component gallery is loaded. Browser input events exercise real pseudo states.
 // Shared fields are covered on the real Automations page (test/features/automations); this runner
-// covers choice controls, menus, session navigation rows and tool call rows.
+// covers choice controls, menus, feedback, session navigation rows and tool call rows.
 const { app, BrowserWindow } = require("electron");
 const assert = require("node:assert/strict");
 const [profile, url] = process.argv.slice(2);
@@ -80,6 +80,37 @@ app.whenReady().then(async () => {
   }
   try {
     for (const theme of ["light", "dark"]) {
+      await load("feedback", theme);
+      const motion = value => win.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-reduced-motion", value }],
+      });
+      await motion("no-preference");
+      await wait("document.querySelector('#feedback-spinners svg').getAnimations()[0]?.playState === 'running'");
+      assert.ok(await js(`Array.from(document.querySelectorAll('#feedback-spinners svg')).every(arc => {
+        const s = getComputedStyle(arc);
+        return arc.getAnimations()[0]?.playState === 'running' && s.animationDuration === '1s' &&
+          s.animationTimingFunction === 'linear' && s.animationIterationCount === 'infinite';
+      })`));
+      passed.push(`feedback/${theme}: all four arcs rotate continuously`);
+      await motion("reduce");
+      assert.ok(await js(`Array.from(document.querySelectorAll('#feedback-spinners svg')).every(arc =>
+        !arc.getAnimations().length && arc.checkVisibility({opacityProperty:true, visibilityProperty:true}) &&
+        arc.getBoundingClientRect().width > 0)`));
+      await motion("no-preference");
+      passed.push(`feedback/${theme}: reduced motion leaves the stationary arcs visible`);
+      assert.equal(await js("document.querySelectorAll('.ui-loading-state[role=status]').length"), 2);
+      assert.equal(await js("document.querySelectorAll('.ui-inline-error[role=alert]').length"), 2);
+      passed.push(`feedback/${theme}: status and alert semantics`);
+      await tabTo("#feedback-retry button"); await key("Enter");
+      assert.equal(await js("document.querySelector('#feedback-retry output').value"), "1");
+      passed.push(`feedback/${theme}: keyboard retry`);
+      assert.ok(await js(`(() => {
+        const box = document.querySelector('#feedback-retry'), text = box.querySelector('.ui-inline-error-text');
+        return box.scrollWidth <= box.clientWidth && text.scrollWidth <= text.clientWidth &&
+          text.getBoundingClientRect().height > 2 * parseFloat(getComputedStyle(text).lineHeight);
+      })()`));
+      passed.push(`feedback/${theme}: multi-line diagnostic wraps inside the sample`);
+
       // Choice controls: solid accent when checked, opaque fill when disabled, arrow keys move the segment.
       await load("field", theme);
       const fill = await themeColor("--fill");

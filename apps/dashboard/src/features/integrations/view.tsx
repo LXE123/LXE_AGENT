@@ -1,9 +1,10 @@
+import { Notice } from "../../shared/ui/notice";
+import { EmptyState } from "../../shared/ui/feedback";
 import { Button } from "../../shared/ui/button";
-import { Plus, Plug } from "lucide-react";
+import { Inbox, Plus, Plug } from "lucide-react";
 import { useState } from "react";
 import { ICON } from "../../shared/icon-size";
 import type { McpServerPayload } from "../../api/payloads";
-import { EmptyState } from "../../shared/components";
 import { useUiText } from "../../shared/i18n";
 import { McpAddForm } from "./add-server-form";
 
@@ -69,7 +70,7 @@ export function McpServicesView({
           <Button variant="primary" icon={Plus} className="mcp-primary" onClick={() => setAdding(true)}>{t.mcp.add}</Button>
         </div>
         {mcpError ? (
-          <EmptyState label={t.common.errorPrefix(t.errors.api, mcpError)} />
+          <Notice tone="danger">{t.common.errorPrefix(t.errors.api, mcpError)}</Notice>
         ) : mcpServers.length ? (
           <div className="connection-list">
             {mcpServers.map((server) => (
@@ -82,7 +83,7 @@ export function McpServicesView({
             ))}
           </div>
         ) : (
-          <EmptyState label={t.tools.noServers} />
+          <EmptyState icon={Inbox}>{t.tools.noServers}</EmptyState>
         )}
       </section>
     </div>

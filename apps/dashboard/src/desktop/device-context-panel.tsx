@@ -1,3 +1,4 @@
+import { EmptyState } from "../shared/ui/feedback";
 import { Notice } from "../shared/ui/notice";
 import { Button } from "../shared/ui/button";
 import { Badge, type BadgeTone } from "../shared/ui/badge";
@@ -61,7 +62,7 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
       <span className="device-permission-label">{t.skills}</span>
       {showSkills && context?.skill_types?.length ? <ul aria-label={t.skills}>
         {context.skill_types.map(value => <li key={value}>{skillLabel(value)}</li>)}
-      </ul> : <span className="device-permission-empty">{!known || context?.skill_types == null ? t.unknown : t.empty}</span>}
+      </ul> : <EmptyState layout="inline">{!known || context?.skill_types == null ? t.unknown : t.empty}</EmptyState>}
     </div>
     <p className="device-permission-checked">{t.checked} · {cloud.permission_verified_at ? new Date(cloud.permission_verified_at * 1000).toLocaleString(t.labelLocale) : t.unknown}</p>
 

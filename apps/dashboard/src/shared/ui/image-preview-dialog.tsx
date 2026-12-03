@@ -1,9 +1,9 @@
+import { Spinner } from "./spinner";
 import { Notice } from "./notice";
 import { IconButton } from "./button";
 import type { ReactNode } from "react";
-import { LoaderCircle, X } from "lucide-react";
+import { X } from "lucide-react";
 import type { DesktopInputAttachmentPayload } from "@lxe/desktop-protocol";
-import { ICON } from "../icon-size";
 import { useUiText } from "../i18n";
 import { Dialog } from "./dialog";
 
@@ -23,7 +23,7 @@ export function ImagePreviewDialog({ attachment, url = "", error = "", loading =
           {hasExtension && <span>{name.slice(dot)}</span>}
         </span>
         {note && <span className="image-preview-source">{note}</span>}
-        {loading && <LoaderCircle className="conversation-spinner" role="status" aria-label={t.sessionDetail.loading} size={ICON.md} />}
+        {loading && <Spinner label={t.sessionDetail.loading} />}
       </span>
       <IconButton variant="secondary" icon={X} className="image-preview-close" label={t.detailModal.close} onClick={onClose} />
     </header>

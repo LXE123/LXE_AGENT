@@ -1,3 +1,5 @@
+import { Inbox } from "lucide-react";
+import { EmptyState } from "../../shared/ui/feedback";
 import {
   BookOpen,
   ChevronDown,
@@ -11,7 +13,6 @@ import {
 
 import { Badge } from "../../shared/ui/badge";
 import { ICON } from "../../shared/icon-size";
-import { EmptyState } from "../../shared/components";
 import { formatNumber, groupSkillsByType } from "../../shared/format";
 import { useUiText } from "../../shared/i18n";
 import type { CliCommandPayload, SkillPayload } from "../../api/payloads";
@@ -56,7 +57,7 @@ export function SkillsView({
 
   const catalog = mergeSkillCatalog(skills, userSkills);
   if (!catalog.length && !commands.some(command => command.visibility === "maintenance")) {
-    return <EmptyState label={t.skills.empty} />;
+    return <EmptyState icon={Inbox}>{t.skills.empty}</EmptyState>;
   }
   const groups = groupSkillsByType(catalog, t, skill => isManagedSkill(skill) ? "default" : skill.type);
   const maintenanceCommands = commands.filter((command) => command.visibility === "maintenance");

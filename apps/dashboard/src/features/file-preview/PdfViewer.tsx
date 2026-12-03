@@ -1,3 +1,4 @@
+import { LoadingState } from "../../shared/ui/feedback";
 import { IconButton } from "../../shared/ui/button";
 import pdfCss from "pdfjs-dist/web/pdf_viewer.css?inline";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -81,7 +82,7 @@ export default function PdfViewer({ bytes, state, failed }: { bytes: Uint8Array;
       const current = pages.find(p => p.offsetTop + p.offsetHeight > element.scrollTop) ?? pages.at(-1);
       if (current) { state.pdf.page = Number(current.dataset.page); state.pdf.offset = Math.max(0, element.scrollTop - current.offsetTop); setPage(state.pdf.page); state.scroll.pdf = { top: element.scrollTop, left: element.scrollLeft }; }
     }}>
-      {!pdf ? <p className="file-preview-loading" role="status">{t.loading}</p> : sizes.map((size, i) => <Page key={i} document={pdf} number={i + 1} size={size} scale={scale} rotation={rotation} root={ref.current} failed={failed} />)}
+      {!pdf ? <LoadingState>{t.loading}</LoadingState> : sizes.map((size, i) => <Page key={i} document={pdf} number={i + 1} size={size} scale={scale} rotation={rotation} root={ref.current} failed={failed} />)}
     </div><ZoomBar zoom={zoom} fitPercent={fit} change={change} />
   </div>;
 }

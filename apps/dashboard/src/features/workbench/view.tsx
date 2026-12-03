@@ -1,3 +1,4 @@
+import { EmptyState } from "../../shared/ui/feedback";
 import { Checkbox } from "../../shared/ui/choice";
 import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
@@ -240,7 +241,7 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
                 </tbody>
               </table>
             </div>
-          ) : !busy ? <p className="workbench-empty">{t.noItems}</p> : null}
+          ) : !busy ? <EmptyState layout="inline">{t.noItems}</EmptyState> : null}
         </section>
       ) : null}
 

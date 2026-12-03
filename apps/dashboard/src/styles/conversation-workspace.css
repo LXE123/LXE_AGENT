@@ -253,16 +253,6 @@
 .welcome-heatmap-cell[data-level="3"] { background: var(--heatmap-level-3); }
 .welcome-heatmap-cell[data-level="4"] { background: var(--heatmap-level-4); }
 
-.welcome-status {
-  margin: 0;
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-}
-
-.welcome-status.error {
-  color: var(--danger);
-}
-
 .message-with-meta {
   display: flex;
   min-width: 0;
@@ -511,7 +501,6 @@
   padding: var(--space-4) var(--space-8);
 }
 
-
 .optimistic-message-state {
   display: flex;
   align-items: center;
@@ -641,17 +630,13 @@
 }
 
 /* Progress is feedback, not decoration - it shows whether or not you hover. */
-.turn-file-action.conversation-spinner {
+.turn-file-action.ui-spinner {
   opacity: 1;
 }
 
 .turn-file-card-error {
   grid-column: 1 / -1;
   padding: 0 var(--space-10) var(--space-8);
-  color: var(--danger);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-ui);
-  overflow-wrap: anywhere;
 }
 
 .turn-file-list {
@@ -1028,12 +1013,6 @@
   max-height: min(360px, 46vh);
   overflow-y: auto;
   overscroll-behavior-y: contain;
-}
-
-.conversation-model-empty {
-  padding: var(--space-12) var(--space-8);
-  color: var(--text-soft);
-  font-size: var(--font-size-caption);
 }
 
 .conversation-model-menu-footer {
