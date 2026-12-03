@@ -70,7 +70,7 @@ dashboard 的字号、字重、颜色、圆角、阴影、动效、间距、层�
 | 危险操作 | `--danger-fill` / `--danger-fill-hover`，上面的字 `--text-on-danger` | 与错误说明文字色分开 |
 | 遮罩与阴影色 | `--scrim`、`--shadow-soft/medium/strong` | 阴影色只用来组成 `--shadow-sm/md/lg`，组件直接用阴影档位 |
 | 图表 | `--chart-blue`、`--chart-grid`、`--chart-baseline` | 活动页图表和热力图 |
-| 两种主题都不变 | `--paper`、`--paper-ink`、`--app-mark-backing` | 文档预览始终是白纸黑字；应用图标保留自己的底色 |
+| 两种主题都不变 | `--paper`、`--paper-ink` | 文档预览始终是白纸黑字 |
 
 ## 最小使用示例
 

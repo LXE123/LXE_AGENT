@@ -19,6 +19,7 @@ test.each(["zh", "en"] as const)("unbound device permissions render in %s indepe
   expect(html).toContain("Device A");
   expect(html).toContain(UI_TEXT[language].desktop.cloud.permission.labels.services.mabang_read);
   expect(html).toContain(UI_TEXT[language].skillTypes.replenishment);
+  expect(html).not.toMatch(/权限分配版本|模板发布版本|Permission assignment version|Published profile version/);
   expect(html).not.toContain(UI_TEXT[language].desktop.cloud.permission.loginMissing);
   expect(html).not.toContain(UI_TEXT[language].desktop.cloud.permission.confirm);
 });
@@ -44,10 +45,9 @@ test.each(["zh", "en"] as const)("shows direct authorization and visible categor
   for (const profile of ["direct", null]) {
     const html = render({ permission_profile: profile, profile_labels: {}, device_context: context }, language);
     for (const value of [t.directGrants, t.skills, t.labels.skills.default, "temu_operations", "constructor",
-      t.labels.features.erp_dashboard, t.labels.services.mabang_read, t.labels.actions.purchase_import, t.assignmentVersion]) {
+      t.labels.features.erp_dashboard, t.labels.services.mabang_read, t.labels.actions.purchase_import]) {
       expect(html).toContain(value);
     }
-    expect(html).not.toContain(t.profileRevision);
     expect(html).not.toContain(">direct<");
   }
   const empty = { ...context, skill_types: [], server_capabilities: [], erp_actions: [] };
@@ -70,8 +70,6 @@ test("summary omits the server address and keeps details closed without mutating
   expect(html).not.toContain("公司服务器");
   expect(html).toContain('<details class="device-permission-details">');
   expect(html).not.toContain(" open=");
-  expect(html).toContain("权限分配版本");
-  expect(html).toContain("模板发布版本");
   expect(JSON.stringify(state)).toBe(before);
 });
 test.each(["verified", "cached", "pending_verification", "error", "denied", "unassigned"] as const)("renders distinct %s state without inventing a cause", status => {

@@ -18,24 +18,10 @@
 .capabilities-theme .workspace-header-actions { align-items: center; gap: var(--space-16); padding-bottom: 0; }
 .capabilities-theme .workspace-view-content { container: capabilities-content / inline-size; }
 .capabilities-theme .skill-add-menu { align-self: start; }
-.capabilities-theme :is(:where(.catalog-section-toggle, .catalog-item, .workspace-subnav-item, .skill-menu-item), a, summary):focus-visible {
+.capabilities-theme :is(:where(.catalog-section-toggle, .catalog-item, .workspace-subnav-item), a, summary):focus-visible {
   outline: 2px solid var(--accent); outline-offset: 3px;
 }
-.capabilities-theme :where(.catalog-section-toggle, .catalog-item, .workspace-subnav-item, .skill-menu-item):disabled { cursor: not-allowed; color: var(--text-muted); }
-.capabilities-theme .skill-add-menu-popup {
-  padding: var(--space-6); background: var(--surface-popover); border-color: var(--border);
-  box-shadow: var(--shadow-md); border-radius: var(--radius-lg);
-}
-.capabilities-theme .skill-add-menu-popup .skill-menu-item { font-size: var(--font-size-ui); color: var(--text); }
-.capabilities-theme .skill-add-menu-popup .skill-menu-item:hover { background: var(--fill); }
-.capabilities-theme .skill-add-menu > .skill-add-menu-popup {
-  border-color: var(--fill);
-  box-shadow: var(--shadow-md);
-}
-.capabilities-theme .skill-add-menu > .skill-add-menu-popup .skill-menu-item:is(:hover, :focus-visible) {
-  background: var(--fill);
-  outline: none;
-}
+.capabilities-theme :where(.catalog-section-toggle, .catalog-item, .workspace-subnav-item):disabled { cursor: not-allowed; color: var(--text-muted); }
 .capabilities-theme .dashboard-refresh-indicator { background: var(--surface-popover); }
 .capabilities-theme .empty-state {
   padding: var(--space-32) var(--space-20); border: 1px solid var(--border); border-radius: var(--radius-lg);

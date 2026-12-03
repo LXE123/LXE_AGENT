@@ -38,7 +38,7 @@ test("dashboard CSS takes padding, margin and gap from the spacing scale", () =>
   expect([...base.matchAll(/(--space-\d+)\s*:\s*(\d+)px/g)].map(match => Number(match[2]))).toEqual([2, 4, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48]);
   const all = css.flatMap(({ file, text }) => [...text.matchAll(property)]
     .map(match => ({ file, line: text.slice(0, match.index).split("\n").length, property: match[1], value: match[2].replace(/!important/, "").trim() })));
-  expect(all.length).toBeGreaterThanOrEqual(1449);
+  expect(all.length).toBeGreaterThanOrEqual(1398);
   const raw = all.filter(({ file, property, value }) => {
     if (file === "styles/base.css" && /^--space-\d+$/.test(property)) return false; // the scale itself
     return !tokens(value).every(allowed);

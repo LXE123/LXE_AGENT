@@ -1,5 +1,6 @@
+import { Popover } from "../../shared/ui/popover";
 import { Button } from "../../shared/ui/button";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { DesktopCloudState, DesktopHealth } from "@lxe/desktop-protocol";
 import { Activity, Bot, Cloud, Radio, Server, X } from "lucide-react";
 import { ICON } from "../../shared/icon-size";
@@ -82,8 +83,7 @@ export function RuntimeStatusPopover({
 }) {
   const t = useUiText();
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const channelsQuery = useChannelHealthQuery(enabled);
   const agentState = aggregateAgentState(desktopHealth);
   const modelTone: RuntimeTone = currentModel?.configured ? "healthy" : currentModel ? "warning" : "neutral";
@@ -113,98 +113,79 @@ export function RuntimeStatusPopover({
     setOpen(false);
   }, [navigationKey]);
 
-  useEffect(() => {
-    if (!open) return;
-    const closeOnOutsidePointer = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      triggerRef.current?.focus();
-    };
-    document.addEventListener("pointerdown", closeOnOutsidePointer);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeOnOutsidePointer);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [open]);
-
   const closeAndRun = (action: () => void) => {
     setOpen(false);
     action();
   };
 
   return (
-    <div className="runtime-status-floating runtime-status-theme" ref={rootRef}>
-      {open ? (
-        <section
-          aria-labelledby="runtime-status-popover-title"
-          className="runtime-status-popover"
-          id="runtime-status-popover"
-          role="dialog"
-        >
-          <div className="runtime-status-popover-heading">
-            <h3 id="runtime-status-popover-title">{t.home.runtimeStatus}</h3>
-            <Button
-              variant="ghost" size="sm"
-              className="home-panel-link"
-              onClick={() => closeAndRun(() => onOpenSettings("status"))}
-            >
-              {t.home.openStatusSettings}
-            </Button>
-          </div>
-          <div aria-label={t.home.runtimeStatusAria} className="runtime-status-list" role="group">
-            <RuntimeStatusItem
-              icon={<ProviderBrandMark provider={currentModel?.provider} size={ICON.md} />}
-              label={t.home.currentModel}
-              meta={currentModelDisplayName(currentModel) || t.home.channelStates.unavailable}
-              onClick={() => closeAndRun(onOpenModels)}
-              provider={currentModel?.provider}
-              tone={modelTone}
-              value={currentModel?.label || t.home.channelStates.unavailable}
-            />
-            <RuntimeStatusItem
-              icon={<Server size={ICON.md} />}
-              label={t.home.gateway}
-              onClick={() => closeAndRun(() => onOpenSettings("status"))}
-              tone={componentTone(desktopHealth.gateway)}
-              value={componentStates[desktopHealth.gateway]}
-            />
-            <RuntimeStatusItem
-              icon={<Bot size={ICON.md} />}
-              label={t.home.agent}
-              onClick={() => closeAndRun(() => onOpenSettings("status"))}
-              tone={componentTone(agentState)}
-              value={componentStates[agentState]}
-            />
-            <RuntimeStatusItem
-              icon={<Radio size={ICON.md} />}
-              label={t.home.feishu}
-              onClick={() => closeAndRun(() => onOpenSettings("feishu"))}
-              tone={channelTone(channelState)}
-              value={channelStates[channelState]}
-            />
-            <RuntimeStatusItem
-              icon={<Cloud size={ICON.md} />}
-              label={t.home.companyCloud}
-              meta={cloudChecked}
-              onClick={() => closeAndRun(() => onOpenSettings("cloud"))}
-              tone={desktopCloud.device_context ? (["verified", "unassigned"].includes(desktopCloud.permission_status) ? "healthy" : "warning") : cloudTone(desktopCloud.connection)}
-              value={desktopCloud.device_context ? t.desktop.cloud.permission.status[desktopCloud.permission_status] : t.home.cloudStates[desktopCloud.connection]}
-            />
-          </div>
-        </section>
-      ) : null}
+    <div className="runtime-status-floating runtime-status-theme">
+      <Popover open={open} onOpenChange={setOpen} anchor={trigger} placement="top-end"
+        aria-labelledby="runtime-status-popover-title"
+        className="runtime-status-popover runtime-status-theme"
+        id="runtime-status-popover"
+        role="dialog"
+      >
+        <div className="runtime-status-popover-heading">
+          <h3 id="runtime-status-popover-title">{t.home.runtimeStatus}</h3>
+          <Button
+            variant="ghost" size="sm"
+            className="home-panel-link"
+            onClick={() => closeAndRun(() => onOpenSettings("status"))}
+          >
+            {t.home.openStatusSettings}
+          </Button>
+        </div>
+        <div aria-label={t.home.runtimeStatusAria} className="runtime-status-list" role="group">
+          <RuntimeStatusItem
+            icon={<ProviderBrandMark provider={currentModel?.provider} size={ICON.md} />}
+            label={t.home.currentModel}
+            meta={currentModelDisplayName(currentModel) || t.home.channelStates.unavailable}
+            onClick={() => closeAndRun(onOpenModels)}
+            provider={currentModel?.provider}
+            tone={modelTone}
+            value={currentModel?.label || t.home.channelStates.unavailable}
+          />
+          <RuntimeStatusItem
+            icon={<Server size={ICON.md} />}
+            label={t.home.gateway}
+            onClick={() => closeAndRun(() => onOpenSettings("status"))}
+            tone={componentTone(desktopHealth.gateway)}
+            value={componentStates[desktopHealth.gateway]}
+          />
+          <RuntimeStatusItem
+            icon={<Bot size={ICON.md} />}
+            label={t.home.agent}
+            onClick={() => closeAndRun(() => onOpenSettings("status"))}
+            tone={componentTone(agentState)}
+            value={componentStates[agentState]}
+          />
+          <RuntimeStatusItem
+            icon={<Radio size={ICON.md} />}
+            label={t.home.feishu}
+            onClick={() => closeAndRun(() => onOpenSettings("feishu"))}
+            tone={channelTone(channelState)}
+            value={channelStates[channelState]}
+          />
+          <RuntimeStatusItem
+            icon={<Cloud size={ICON.md} />}
+            label={t.home.companyCloud}
+            meta={cloudChecked}
+            onClick={() => closeAndRun(() => onOpenSettings("cloud"))}
+            tone={desktopCloud.device_context ? (["verified", "unassigned"].includes(desktopCloud.permission_status) ? "healthy" : "warning") : cloudTone(desktopCloud.connection)}
+            value={desktopCloud.device_context ? t.desktop.cloud.permission.status[desktopCloud.permission_status] : t.home.cloudStates[desktopCloud.connection]}
+          />
+        </div>
+      </Popover>
       <button
         aria-controls="runtime-status-popover"
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={triggerLabel}
         className={`runtime-status-trigger tone-${runtimeTone}${open ? " is-open" : ""}`}
-        onClick={() => setOpen((current) => !current)}
-        ref={triggerRef}
+        popoverTarget="runtime-status-popover"
+        onClick={event => { event.preventDefault(); setOpen(!open); }}
+        ref={setTrigger}
         title={triggerLabel}
         type="button"
       >

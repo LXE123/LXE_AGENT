@@ -13,6 +13,6 @@
 .team-skills-viewport[data-show-page="false"] > iframe { display: none; }
 .team-skills-viewport > iframe { align-self: stretch; flex: 1; min-height: 0; border: 0; }
 /* Let a click on the page dismiss the dashboard popover across the guest process boundary. */
-body:has(.runtime-status-popover) .team-skills-viewport::after {
+body:has(.runtime-status-popover:popover-open) .team-skills-viewport::after {
   content: ""; position: absolute; inset: 0;
 }

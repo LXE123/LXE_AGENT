@@ -1,13 +1,8 @@
 /* LXE adaptation: colors only; preserve popover placement, row geometry and
    the existing healthy/progress/warning/neutral status classification. */
-.runtime-status-floating.runtime-status-theme {
+.runtime-status-floating {
   --surface: var(--surface-popover);
   --focus-ring: var(--accent);
-}
-:root .runtime-status-floating.runtime-status-theme .runtime-status-popover {
-  background: var(--surface-popover);
-  border-color: var(--border);
-  box-shadow: var(--shadow-md);
 }
 :root .runtime-status-floating.runtime-status-theme .runtime-status-trigger {
   --runtime-trigger-fill: var(--surface-popover);

@@ -138,9 +138,8 @@ def isolated_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 )
 def test_upload_replace_then_generate_one_final_workbook(
     tmp_path: Path, isolated_state: Path,
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.delenv("LXESKILL_SKILL_SCOPE", raising=False)
     settings.save_parameters(settings.config_json(RecommendationConfig(Decimal("0.7"), Decimal("0.6"), Decimal("0.1"), Decimal("4000"))))
     report_args = _report_arguments(tmp_path, _sources())
     template = _template(tmp_path / "完整模板.xlsx")
@@ -195,7 +194,6 @@ def test_date_system_failures_never_deliver_a_successful_cli_file(
     from services.vietnam_replenishment import recalculation
     from shared.input_assets import current_asset, promote_asset
 
-    monkeypatch.delenv("LXESKILL_SKILL_SCOPE", raising=False)
     template = _template(tmp_path / "template.xlsx")
     settings.upload_template(template)
     arguments = ["vietnam", "replenishment", "calculate", *_report_arguments(tmp_path, _sources())]
@@ -251,9 +249,8 @@ def test_date_system_failures_never_deliver_a_successful_cli_file(
 )
 def test_sparse_template_keeps_all_yacang_skus(
     tmp_path: Path, isolated_state: Path,
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.delenv("LXESKILL_SKILL_SCOPE", raising=False)
     settings.save_parameters(settings.config_json(RecommendationConfig(Decimal("0.7"), Decimal("0.6"), Decimal("0.1"), Decimal("4000"))))
     report_args = _report_arguments(tmp_path, _three_sources())
     template = _template(tmp_path / "完整模板.xlsx", rows=[
@@ -306,9 +303,8 @@ def test_sparse_template_keeps_all_yacang_skus(
 )
 def test_template_with_no_matching_sku_keeps_erp_rows_and_blank_mapping_results(
     tmp_path: Path, isolated_state: Path,
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.delenv("LXESKILL_SKILL_SCOPE", raising=False)
     base = _sources()
     sku = "VN-NEW"
     current = replace(
@@ -348,11 +344,10 @@ def test_template_with_no_matching_sku_keeps_erp_rows_and_blank_mapping_results(
     reason="Host Office Kit paths are not configured",
 )
 def test_sales_delivery_keeps_recalculated_results_and_formulas(
-    tmp_path, isolated_state, monkeypatch, capsys,
+    tmp_path, isolated_state, capsys,
 ):
     from services.yacang.delivery import remove_inventory_sales_creation_date
 
-    monkeypatch.delenv("LXESKILL_SKILL_SCOPE", raising=False)
     sources = _three_sources()
     sources = replace(sources, sales={
         sku: {**row, "创建日期": "2026-10-01"} for sku, row in sources.sales.items()
@@ -456,11 +451,10 @@ def test_default_formula_parity_and_configurable_weights_and_exchange(
 )
 @pytest.mark.parametrize("explicit", [False, True])
 def test_optional_amounts_keep_quantities_and_only_blank_dependent_results(
-    tmp_path, isolated_state, monkeypatch, capsys, explicit,
+    tmp_path, isolated_state, capsys, explicit,
 ):
     from services.vietnam_replenishment.recalculation import recalculate_with_office
 
-    monkeypatch.delenv("LXESKILL_SKILL_SCOPE", raising=False)
     combinations = list(product((False, True), repeat=3))
     skus = tuple(f"VN-{index:03}" for index in range(len(combinations)))
     base = _sources()

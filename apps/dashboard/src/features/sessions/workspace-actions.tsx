@@ -1,55 +1,23 @@
 import { Field, Input } from "../../shared/ui/field";
 import { Button } from "../../shared/ui/button";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
+import { Menu, MenuItem } from "../../shared/ui/menu";
 import { Pencil, Trash2 } from "lucide-react";
-import { ICON } from "../../shared/icon-size";
 import { queryError } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
 import { ConfirmDialog, Dialog } from "../../shared/ui/dialog";
 import type { SessionWorkspace } from "./workspace-state";
 import "./conversation-theme.css";
 
-export function WorkspaceActionsMenu({ anchor, onClose, onRename, onDelete }: {
-  anchor: HTMLElement; onClose: (restoreFocus?: boolean) => void; onRename: () => void; onDelete: () => void;
+export function WorkspaceActionsMenu({ id, anchor, onClose, onRename, onDelete }: {
+  id: string; anchor: HTMLElement; onClose: () => void; onRename: () => void; onDelete: () => void;
 }) {
   const t = useUiText();
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const place = () => {
-      const menu = ref.current;
-      if (!menu) return;
-      const anchorRect = anchor.getBoundingClientRect();
-      const { width, height } = menu.getBoundingClientRect();
-      menu.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, anchorRect.right - width))}px`;
-      menu.style.top = `${Math.max(8, Math.min(innerHeight - height - 8, anchorRect.bottom + 5))}px`;
-    };
-    place();
-    window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [anchor, t]);
-  useEffect(() => {
-    ref.current?.querySelector("button")?.focus();
-    const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !ref.current?.contains(event.target) && !anchor.contains(event.target)) onClose(false);
-    };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
-  }, [anchor, onClose]);
-  return createPortal(<div className="session-actions-menu workspace-actions-menu conversation-chrome-theme" ref={ref} role="menu" aria-label={t.workspaces.actions}
-    onKeyDown={event => {
-      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); }
-      if (["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) {
-        event.preventDefault();
-        const items = [...(ref.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
-        const index = items.indexOf(document.activeElement as HTMLButtonElement);
-        items[event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (index + (event.key === "ArrowUp" ? -1 : 1) + items.length) % items.length]?.focus();
-      }
-      if (event.key === "Tab") onClose(false);
-    }}>
-    <button className="session-menu-item" role="menuitem" type="button" onClick={onRename}><Pencil size={ICON.sm} /><span>{t.workspaces.rename}</span></button>
-    <button className="danger session-menu-item session-menu-delete" role="menuitem" type="button" onClick={onDelete}><Trash2 size={ICON.sm} /><span>{t.workspaces.delete}</span></button>
-  </div>, document.body);
+  return <Menu id={id} open anchor={anchor} placement="bottom-end" className="workspace-actions-menu"
+    label={t.workspaces.actions} onOpenChange={onClose}>
+    <MenuItem icon={Pencil} onSelect={onRename}>{t.workspaces.rename}</MenuItem>
+    <MenuItem icon={Trash2} tone="danger" onSelect={onDelete}>{t.workspaces.delete}</MenuItem>
+  </Menu>;
 }
 
 export function WorkspaceRenameDialog({ workspace, onClose, onRename }: {

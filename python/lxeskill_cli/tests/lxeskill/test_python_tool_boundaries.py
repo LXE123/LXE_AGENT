@@ -47,13 +47,13 @@ def test_browser_client_exposes_async_tool_boundary(monkeypatch) -> None:
     assert result.files == []
 
 
-def test_catalog_covers_active_business_skills() -> None:
+def test_catalog_covers_business_and_maintenance_commands() -> None:
     catalog = load_catalog()
-    assert catalog["mabang_download_fba_delivery_csv"]["owner_skills"]
+    assert catalog["mabang_download_fba_delivery_csv"]["visibility"] == "business"
     assert catalog["mabang_auth_refresh"]["exposed"] is False
 
 
-def test_packaged_command_uses_its_own_catalog_and_checks_scope(tmp_path, monkeypatch, capsys) -> None:
+def test_packaged_command_uses_its_own_catalog(tmp_path, monkeypatch, capsys) -> None:
     name = "example_pack.commands.echo"
     module = ModuleType(name)
     module.run = lambda arguments: {"success": True, "label": arguments["label"]}  # type: ignore[attr-defined]
@@ -80,8 +80,8 @@ def test_packaged_command_uses_its_own_catalog_and_checks_scope(tmp_path, monkey
     assert json.loads(capsys.readouterr().out)["data"]["label"] == "test value"
 
     monkeypatch.setenv("LXESKILL_SKILL_SCOPE", "another-pack")
-    assert run_packaged_commands(catalog, **options) == EXIT_ENVIRONMENT
-    assert json.loads(capsys.readouterr().out)["error"]["code"] == "skill_not_in_scope"
+    assert run_packaged_commands(catalog, **options) == 0
+    assert json.loads(capsys.readouterr().out)["data"]["label"] == "test value"
 
 
 def test_business_adapter_requires_the_run_contract(monkeypatch) -> None:

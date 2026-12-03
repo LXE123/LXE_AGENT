@@ -8,10 +8,10 @@ from pathlib import Path
 import re
 from typing import Any, Callable
 
+from lxeskill.contract import validate_catalog_contract
 from shared.datasets import load_datasets
 from shared.filesystem import display_path, filesystem_path
 from shared.logging import get_logger
-from shared.repository import skills_root
 from shared.workspace import artifact_root, resolve_workspace_input
 
 
@@ -24,7 +24,7 @@ class ArtifactPathError(ValueError):
     pass
 
 
-def load_catalog(
+def read_catalog(
     path: Path | None = None, *, module_namespace: str | None = None,
 ) -> dict[str, dict[str, Any]]:
     path = path if path is not None else Path(__file__).with_name("catalog.json")
@@ -35,12 +35,13 @@ def load_catalog(
     load_datasets(path if module_namespace is not None else None)
     entries: dict[str, dict[str, Any]] = {}
     modules: set[str] = set()
-    command_paths: set[tuple[str, ...]] = set()
     legacy_aliases: set[str] = set()
-    allowed_visibilities = {"business", "browser", "maintenance", "internal"}
     allowed_session_modes = {"none", "lxe_session"}
     for raw in list(document.get("entries") or []):
         entry = dict(raw or {})
+        if module_namespace is not None:
+            entry.pop("owner_skills", None)
+            entry.pop("scopes", None)
         name = str(entry.get("name") or "").strip()
         module = str(entry.get("module") or "").strip()
         handler = str(entry.get("handler") or "").strip()
@@ -50,22 +51,11 @@ def load_catalog(
             raise RuntimeError(f"packaged command must use its own module: {name}")
         if not module and not handler:
             raise RuntimeError(f"script tool has no handler: {name}")
-        command_path = tuple(str(item).strip() for item in list(entry.get("command_path") or []))
-        if not command_path or any(not item for item in command_path):
-            raise RuntimeError(f"lxeskill command path is empty: {name}")
-        if command_path in command_paths:
-            raise RuntimeError(f"duplicate lxeskill command path: {' '.join(command_path)}")
-        command_paths.add(command_path)
-        visibility = str(entry.get("visibility") or "").strip()
-        if visibility not in allowed_visibilities:
-            raise RuntimeError(f"invalid lxeskill visibility for {name}: {visibility}")
         session_mode = str(entry.get("session_mode") or "").strip()
         if session_mode not in allowed_session_modes:
             raise RuntimeError(f"invalid lxeskill session mode for {name}: {session_mode}")
         if "input_modes" in entry and entry["input_modes"] != ["flags"]:
             raise RuntimeError(f"invalid lxeskill input modes for {name}: {entry['input_modes']}")
-        owners = [str(owner).strip() for owner in list(entry.get("owner_skills") or []) if str(owner).strip()]
-        entry["owner_skills"] = owners
         for declaration in list(entry.get("artifact_paths") or []):
             item = dict(declaration or {})
             selector = str(item.get("field") or "").strip()
@@ -112,15 +102,17 @@ def load_catalog(
     return entries
 
 
-def _is_within(path: Path, root: Path) -> bool:
-    try:
-        path.relative_to(root)
-        return True
-    except ValueError:
-        return False
+def load_catalog(
+    path: Path | None = None, *, module_namespace: str | None = None,
+) -> dict[str, dict[str, Any]]:
+    catalog = read_catalog(path, module_namespace=module_namespace)
+    report = validate_catalog_contract(catalog)
+    if not report.ok:
+        raise RuntimeError("\n".join(violation.message for violation in report.violations))
+    return catalog
 
 
-def allowed_output_file(raw_path: str, *, owner_skills: list[str] | tuple[str, ...] = ()) -> Path:
+def allowed_output_file(raw_path: str) -> Path:
     path = Path(raw_path).expanduser()
     if not path.is_absolute():
         path = resolve_workspace_input(path)
@@ -130,10 +122,8 @@ def allowed_output_file(raw_path: str, *, owner_skills: list[str] | tuple[str, .
         raise ArtifactPathError(f"business CLI returned a missing file: {raw_path}") from exc
     if not resolved.is_file():
         raise ArtifactPathError(f"business CLI returned a path that is not a regular file: {raw_path}")
-    roots = [filesystem_path(artifact_root()).resolve()]
-    roots.extend(filesystem_path(skills_root() / skill / "assets").resolve() for skill in owner_skills)
-    if not any(_is_within(resolved, root) for root in roots):
-        raise ArtifactPathError(f"business CLI returned a file outside allowed artifact roots: {raw_path}")
+    if not resolved.is_relative_to(filesystem_path(artifact_root()).resolve()):
+        raise ArtifactPathError(f"business CLI returned a file outside the artifact root: {raw_path}")
     return display_path(resolved)
 
 
@@ -160,7 +150,6 @@ def _select_artifact_values(payload: Any, selector: str) -> list[Any]:
 
 
 def collect_declared_artifacts(entry: dict[str, Any], payload: dict[str, Any]) -> list[str]:
-    owners = tuple(str(item) for item in list(entry.get("owner_skills") or []) if str(item).strip())
     deliverables: list[str] = []
     validated: dict[str, str] = {}
     delivered: set[str] = set()
@@ -177,7 +166,7 @@ def collect_declared_artifacts(entry: dict[str, Any], payload: dict[str, Any]) -
             provisional_key = os.path.normcase(str(Path(raw_text).expanduser()))
             resolved = validated.get(provisional_key)
             if resolved is None:
-                resolved = str(allowed_output_file(raw_text, owner_skills=owners))
+                resolved = str(allowed_output_file(raw_text))
                 validated[provisional_key] = resolved
             key = os.path.normcase(resolved)
             if role == "deliverable" and key not in delivered:
@@ -257,4 +246,5 @@ __all__ = [
     "collect_declared_artifacts",
     "execute_module_json",
     "load_catalog",
+    "read_catalog",
 ]
