@@ -1,7 +1,9 @@
+import { Notice } from "../../shared/ui/notice";
+import { Spinner } from "../../shared/ui/spinner";
 import { Button } from "../../shared/ui/button";
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Menu, MenuItem, useMenu } from '../../shared/ui/menu';
-import { ChevronDown, ExternalLink, FolderOpen, LoaderCircle } from 'lucide-react';
+import { ChevronDown, ExternalLink, FolderOpen } from 'lucide-react';
 import { ICON } from '../../shared/icon-size';
 import { useUiText } from '../../shared/i18n';
 import { workspaceApplications as state } from './state';
@@ -34,7 +36,7 @@ export function WorkspaceOpenButton({ directory }: { directory: string }) {
   return <div className="workspace-open-control">
     <div ref={split} className="workspace-open-split">
       <button className="workspace-open-part" type="button" disabled={!directory || snapshot.busy} title={`${copy.openIn(name(preferred))}\n${directory}`} aria-label={copy.openIn(name(preferred))} onClick={() => void act(preferred.id, false)}>
-        {snapshot.busy ? <LoaderCircle className="conversation-spinner" size={ICON.sm} /> : preferred.icon ? <Icon key={preferred.icon} icon={preferred.icon} /> : <FolderOpen size={ICON.sm} />}
+        {snapshot.busy ? <Spinner size="sm" /> : preferred.icon ? <Icon key={preferred.icon} icon={preferred.icon} /> : <FolderOpen size={ICON.sm} />}
       </button>
       {hasMenu ? <button className="workspace-open-part" {...triggerProps} type="button" disabled={!directory || snapshot.busy} title={copy.more} aria-label={copy.more}><ChevronDown size={ICON.xs} /></button> : null}
     </div>
@@ -43,7 +45,7 @@ export function WorkspaceOpenButton({ directory }: { directory: string }) {
         disabled={snapshot.busy} title={name(app)} onSelect={() => void act(app.id, true)}>
         {name(app)}{app.id === preferred.id ? ` (${t.filePreview.defaultApp})` : ''}
       </MenuItem>)}
-      {error ? <div className="workspace-open-failure" role="alert"><pre>{error}</pre><Button variant="ghost" size="sm" className="workspace-open-retry" disabled={snapshot.loading || snapshot.busy} onClick={() => { setActionError(''); void state.load(true); }}>{t.filePreview.retry}</Button></div> : null}
+      {error ? <Notice tone="danger" className="workspace-open-failure" action={<Button variant="ghost" size="sm" disabled={snapshot.loading || snapshot.busy} onClick={() => { setActionError(''); void state.load(true); }}>{t.filePreview.retry}</Button>}>{error}</Notice> : null}
     </Menu>}
   </div>;
 }

@@ -1,11 +1,10 @@
+import { LoadingState } from "../../shared/ui/feedback";
 import { Checkbox } from "../../shared/ui/choice";
 import { Field, Input } from "../../shared/ui/field";
 import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import { useCallback, useEffect, useState } from "react";
-import { LoaderCircle } from "lucide-react";
 import type { DesktopAmazonV2Settings } from "@lxe/desktop-protocol";
-import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 import { WorkbenchPageHeader } from "./page-header";
 import "./detail-theme.css";
@@ -62,7 +61,7 @@ export function AmazonV2SettingsWorkbench({ onBack }: { onBack: () => void }) {
     <WorkbenchPageHeader title={copy.title} titleId="amazon-v2-settings-title" description={copy.subtitle} onBack={onBack} />
     {error ? <Notice tone="danger" className="workbench-detail-notice">{error}</Notice> : null}
     {notice ? <Notice tone="success" className="workbench-detail-notice">{notice}</Notice> : null}
-    {loading ? <p className="workbench-loading" role="status"><LoaderCircle className="spin" size={ICON.md} />{copy.loading}</p> : null}
+    {loading ? <LoadingState>{copy.loading}</LoadingState> : null}
     {!loading && !settings ? <Button size="lg" className="workbench-refresh workbench-action" onClick={() => void load()}>{copy.retry}</Button> : null}
     {settings ? <article className="workbench-settings-card">
       <form className="workbench-settings-actions" onSubmit={event => { event.preventDefault(); void save(); }}>
@@ -78,7 +77,7 @@ export function AmazonV2SettingsWorkbench({ onBack }: { onBack: () => void }) {
         <Button variant="primary" size="lg" className="workbench-primary-button workbench-action" type="submit"
           disabled={busy || (boostEnabled === settings.peak_boost_enabled && boostDays === (settings.peak_boost_days === null ? "" : String(settings.peak_boost_days)))}>{copy.save}</Button>
       </form>
-      {busy ? <p role="status"><LoaderCircle className="spin" size={ICON.sm} />{copy.saving}</p> : null}
+      {busy ? <LoadingState layout="inline">{copy.saving}</LoadingState> : null}
     </article> : null}
   </section>;
 }

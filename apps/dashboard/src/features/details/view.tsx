@@ -1,3 +1,4 @@
+import { EmptyState } from "../../shared/ui/feedback";
 import { useState } from "react";
 import { queryError, useSkillContentQuery, useSkillReferenceQuery } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
@@ -32,7 +33,7 @@ function ToolParameters({ parameters }: { parameters: Record<string, unknown> })
   );
   const entries = Object.entries(properties);
   if (!entries.length) {
-    return <p className="muted param-empty">{t.detailModal.noParameters}</p>;
+    return <EmptyState layout="inline">{t.detailModal.noParameters}</EmptyState>;
   }
   return (
     <div className="param-list">

@@ -6,7 +6,5 @@
 .workspace-open-split .workspace-open-part:disabled { opacity:.5; cursor:default }
 .workspace-open-split img { width:16px; height:16px; object-fit:contain; flex-shrink:0 }
 .workspace-open-menu { min-width:min(180px,calc(100vw - var(--space-16))); max-width:min(320px,calc(100vw - var(--space-16))) }
-.workspace-open-retry { width:100% }
-.workspace-open-failure { padding:var(--space-6); border-top:1px solid var(--border); color:var(--danger) }
-.workspace-open-failure pre { max-width:290px; max-height:180px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-size:var(--font-size-small) }
 .conversation-workspace.is-readonly { display:flex; align-items:center }
+.workspace-open-failure { margin:var(--space-6) }

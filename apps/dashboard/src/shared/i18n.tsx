@@ -280,8 +280,14 @@ export const ZH_TEXT = {
     heatmapDay: (day: string, count: string) => `${day}：${count} 个回合`,
     loading: "正在统计…"
   },
+  automations: {
+    empty: "暂无定时任务", emptyHint: "设置时间和提示词，让 Agent 按计划开始或继续对话。", create: "新建任务",
+    noMatches: "没有匹配的任务", filterHint: "调整搜索词或状态筛选，查看其他任务。", loading: "正在加载定时任务…",
+    loadingRuns: "正在加载运行记录…", noRuns: "首次运行后，记录会出现在这里。",
+  },
   common: {
-    loading: "加载中",
+    loading: "加载中…",
+    retry: "重试",
     updating: "正在更新…",
     copied: "已复制",
     unknown: "unknown",
@@ -1234,8 +1240,14 @@ export const UI_TEXT: Record<Language, UiText> = {
       heatmapDay: (day: string, count: string) => `${day}: ${count} turns`,
       loading: "Counting…"
     },
+    automations: {
+      empty: "No scheduled tasks", emptyHint: "Set a time and a prompt for the agent to start or continue a conversation.", create: "New task",
+      noMatches: "No matching tasks", filterHint: "Change the search or status filter to see other tasks.", loading: "Loading scheduled tasks…",
+      loadingRuns: "Loading run history…", noRuns: "Runs will appear here after the first execution.",
+    },
     common: {
-      loading: "loading",
+      loading: "Loading…",
+      retry: "Retry",
       updating: "Updating…",
       copied: "Copied",
       unknown: "unknown",

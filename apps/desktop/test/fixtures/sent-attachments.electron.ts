@@ -104,7 +104,7 @@ app.whenReady().then(async () => {
     await js("window.fixtureText('')");
     await waitFor("!document.querySelector('.message-card')");
     await js("window.fixtureSession('other')");
-    await waitFor("document.querySelectorAll('.sent-attachment-error').length===2");
+    await waitFor("document.querySelectorAll('.sent-image-item [role=alert]').length===2");
     assert((await js("document.body.innerText")).includes("attachment is not part of this conversation"));
     rmSync(paths.get("image-one")!);
     await js("window.fixtureSession('fixture')");
@@ -117,10 +117,10 @@ app.whenReady().then(async () => {
       await waitFor("!document.querySelector('dialog:modal')");
       rmSync(paths.get("image-two")!);
       await js("window.fixtureSession('other')");
-      await waitFor("document.querySelectorAll('.sent-attachment-error').length===2");
+      await waitFor("document.querySelectorAll('.sent-image-item [role=alert]').length===2");
       await js("window.fixtureSession('fixture')");
     }
-    await waitFor("document.querySelector('.sent-attachment-error')?.textContent.includes('ENOENT')");
+    await waitFor("document.querySelector('.sent-image-item [role=alert]')?.textContent.includes('ENOENT')");
     assert.deepEqual(errors, []);
     console.log("PASS: native thumbnails, image/file/text ordering, horizontal scrolling, dark/light, expand/Escape, file opening, attachment-only, session isolation, missing-file errors");
   } finally {

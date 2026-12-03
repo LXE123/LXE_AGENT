@@ -1,3 +1,4 @@
+import { InlineError } from "../../shared/ui/feedback";
 import { Menu, MenuItemRadio, useMenu } from "../../shared/ui/menu";
 import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
@@ -46,7 +47,7 @@ export function PermissionPicker({ sessionId, initialMode, ready }: { sessionId:
           if (mode === "danger-full-access") { setError(""); setConfirm(true); } else void save(mode);
         }}>{labels[mode]}</MenuItemRadio>)}
     </Menu>
-    {!confirm && (error || query.error) ? <p className="permission-error" role="alert">{error || (query.error instanceof Error ? query.error.message : String(query.error))}</p> : null}
+    {!confirm && (error || query.error) ? <InlineError className="permission-error">{error || (query.error instanceof Error ? query.error.message : String(query.error))}</InlineError> : null}
     {confirm ? <FullAccessConfirmation pending={saving} ready={ready} error={error} onCancel={() => { if (!busy.current) setConfirm(false); }} onConfirm={() => void save("danger-full-access")} /> : null}
   </div>;
 }

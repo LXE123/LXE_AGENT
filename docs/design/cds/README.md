@@ -10,6 +10,7 @@
 | 选择操作按钮的外观、尺寸和图标 | [操作按钮](components/button.md) |
 | 选择对话框尺寸、确认操作和关闭方式 | [模态对话框](components/dialog.md) |
 | 选择页面提示条的颜色、标题、操作和读屏方式 | [页面提示条](components/notice.md) |
+| 显示加载进度、空列表、字段错误或整块失败 | [加载、空态与错误](components/feedback.md) |
 | 选择输入框、下拉框和字段的写法 | [表单字段](components/field.md) |
 | 选择复选框、多选项块、开关或分段单选组 | [选择控件](components/choice.md) |
 | 选择操作菜单、单选菜单与自定义浮层 | [菜单与浮层](components/menu.md) |
@@ -51,6 +52,6 @@
 从仓库根执行：
 
 - `bun run cds:preview`：打开可交互的亮暗组件展示页，10 分钟后自动关闭，也可 Ctrl+C 结束。
-- `bun test apps/dashboard/test/behavior/cds-gallery.test.ts`：在亮暗主题下用 Electron 检查选择控件、菜单、会话导航行和工具调用条的交互状态；它属于普通测试，CI 每次都跑。
+- `bun test apps/dashboard/test/behavior/cds-gallery.test.ts` 在亮暗主题下用 Electron 检查选择控件、菜单、会话导航行、工具调用条和反馈组件。它属于普通测试，CI 每次都跑。
 
-当前展示覆盖表单字段与选择控件、会话导航行、工具调用条、菜单与浮层。字段样本直接使用共享 `Field`、`Input`、`Select` 和 `Textarea`，可检查普通、禁用和错误状态。
+当前展示覆盖表单字段与选择控件、会话导航行、工具调用条、菜单与浮层，以及加载、空态和行内错误。字段样本可检查普通、禁用和错误状态。反馈样本可检查进度动画、区块与行内布局、键盘重试和长错误折行。

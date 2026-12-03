@@ -1,3 +1,4 @@
+import { InlineError } from "../../shared/ui/feedback";
 import { Field, Input } from "../../shared/ui/field";
 import { Button } from "../../shared/ui/button";
 import { useEffect, useRef, useState } from "react";
@@ -45,7 +46,7 @@ export function WorkspaceRenameDialog({ workspace, onClose, onRename }: {
     <Field id="workspace-display-name" label={t.workspaces.name} hint={t.workspaces.nameHelp}>
       <Input value={name} disabled={pending} autoComplete="off" onChange={event => setName(event.target.value)} />
     </Field>
-    {error ? <p className="session-delete-error" role="alert">{error}</p> : null}
+    {error ? <InlineError className="session-delete-error">{error}</InlineError> : null}
   </Dialog>;
 }
 

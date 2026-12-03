@@ -1,13 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { I18nContext, UI_TEXT } from "../../src/shared/i18n";
+import { I18nContext, UI_TEXT, useUiText } from "../../src/shared/i18n";
 import { SessionsIndex, UnifiedConversationRow } from "../../src/features/sessions/view";
 import { Field, Input, Select, Textarea } from "../../src/shared/ui/field";
 import { Checkbox, CheckboxChip, SegmentedControl, Switch } from "../../src/shared/ui/choice";
 import { IconButton, Button } from "../../src/shared/ui/button";
 import { Menu, MenuItem, MenuItemRadio, MenuLabel, MenuSeparator, useMenu } from "../../src/shared/ui/menu";
 import { Popover } from "../../src/shared/ui/popover";
-import { Copy, LayoutGrid, List, MoreHorizontal, Pencil, Pin, Trash2 } from "lucide-react";
+import { EmptyState, InlineError, LoadingState } from "../../src/shared/ui/feedback";
+import { Spinner } from "../../src/shared/ui/spinner";
+import { Copy, FolderOpen, LayoutGrid, List, MoreHorizontal, Pencil, Pin, Trash2 } from "lucide-react";
 import type { ToolOperation } from "../../src/features/sessions/conversation";
 import type { SessionPayload } from "../../src/api/payloads";
 import "../../src/styles.css";
@@ -15,7 +17,7 @@ import "../../src/desktop/settings-theme.css";
 import "../../src/features/sessions/sidebar-theme.css";
 import "./cds-gallery.css";
 
-type Family = "field" | "navigation" | "tool" | "menu";
+type Family = "field" | "navigation" | "tool" | "menu" | "feedback";
 const families: { id: Family; title: string; reuse: string; instructions: string }[] = [
   { id: "field", title: "表单字段与选择控件", reuse: "共享表单字段、选择控件及其生产样式",
     instructions: "在普通字段中输入，用 Tab 跳过禁用项并聚焦错误字段。移动鼠标比较字段的边框和焦点环。勾选执行日，再用方向键切换时间范围。" },
@@ -25,9 +27,11 @@ const families: { id: Family; title: string; reuse: string; instructions: string
     instructions: "五种执行状态均可悬停、用 Tab 聚焦和点击展开。示例命令只作为文本展示，不会执行。" },
   { id: "menu", title: "菜单与浮层", reuse: "共享 Menu 与 Popover",
     instructions: "打开更多操作，用方向键移动，按 Enter 执行。右侧的排序菜单靠近窗口边缘时会自动换边。" },
+  { id: "feedback", title: "加载、空态与错误", reuse: "共享反馈组件",
+    instructions: "比较四种转圈尺寸和两种布局。用 Tab 聚焦重试，按 Enter 后查看次数；窄栏里的长路径可以完整换行。" },
 ];
 const params = new URLSearchParams(location.search);
-const familyFrom = (value: string | null): Family => value === "navigation" || value === "tool" || value === "menu" ? value : "field";
+const familyFrom = (value: string | null): Family => families.find(item => item.id === value)?.id ?? "field";
 const initialFamily = familyFrom(params.get("component"));
 const sample = params.get("sample") === "1";
 const theme = params.get("theme") === "dark" ? "dark" : "light";
@@ -188,6 +192,32 @@ function Menus() {
   </>;
 }
 
+const sampleError = "EACCES: permission denied\n/fixture/" + "directory_without_breaks_".repeat(12) + "/report.csv";
+
+function Feedback() {
+  const t = useUiText();
+  const [retries, setRetries] = useState(0);
+  const [search, setSearch] = useState(true);
+  return <div className="gallery-feedback">
+    <div className="gallery-choice-row" id="feedback-spinners">
+      {(["xs", "sm", "md", "lg"] as const).map(size => <span key={size}>
+        <Spinner size={size} label={t.common.loading} /> <code>{size}</code>
+      </span>)}
+    </div>
+    <EmptyState icon={FolderOpen} title={t.filePreview.empty} />
+    {search && <EmptyState icon={FolderOpen} title={t.automations.noMatches}
+      action={<Button onClick={() => setSearch(false)}>{t.sessions.closeSearch}</Button>}>{t.automations.filterHint}</EmptyState>}
+    <EmptyState layout="inline" icon={FolderOpen}>{t.filePreview.empty}</EmptyState>
+    <LoadingState />
+    <LoadingState layout="inline">{t.filePreview.loading}</LoadingState>
+    <InlineError>ENOENT: report.csv</InlineError>
+    <div id="feedback-retry">
+      <InlineError onRetry={() => setRetries(n => n + 1)}>{sampleError}</InlineError>
+      <output aria-label={t.common.retry}>{retries}</output>
+    </div>
+  </div>;
+}
+
 function Sample() {
   const [inspection, setInspection] = useState("移入组件或用 Tab 聚焦，查看浏览器的实际样式。");
   const ref = useRef<HTMLDivElement>(null);
@@ -221,7 +251,8 @@ function Sample() {
     };
   }, []);
   return <I18nContext.Provider value={UI_TEXT.zh}><div ref={ref} className="sample-root">
-    {initialFamily === "field" ? <Fields /> : initialFamily === "navigation" ? <Navigation /> : initialFamily === "menu" ? <Menus /> : <Tools />}
+    {initialFamily === "field" ? <Fields /> : initialFamily === "navigation" ? <Navigation />
+      : initialFamily === "menu" ? <Menus /> : initialFamily === "feedback" ? <Feedback /> : <Tools />}
     <details className="sample-inspector"><summary>查看当前计算样式</summary><pre>{inspection}</pre></details>
   </div></I18nContext.Provider>;
 }
