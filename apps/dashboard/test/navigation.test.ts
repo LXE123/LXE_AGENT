@@ -101,7 +101,7 @@ describe("Dashboard information architecture", () => {
     expect(dashboardRouteFromHistory({ section: "workbench", workbenchView: "tools" }, "skills").workbenchView).toBe("tools");
     expect(dashboardRouteFromHistory({ section: "workbench", workbenchView: "index" }, "skills").workbenchView).toBe("tasks");
     expect(workbenchTools("tasks")).toEqual([]);
-    expect(workbenchTools("tools")).toEqual(["vietnam-settings", "amazon-v2-settings", "synthetic-performer", "input-assets"]);
+    expect(workbenchTools("tools")).toEqual(["amazon-v2-settings", "synthetic-performer", "input-assets"]);
     expect(workbenchParent(workbenchTaskView("mabang-delivery-data", "packing-list"))).toBe("tasks");
     expect(workbenchParent("input-assets")).toBe("tools");
     expect(workbenchParent("tools")).toBe("tools");

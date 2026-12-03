@@ -1,5 +1,5 @@
 import { SegmentedControl } from "../../shared/ui/choice";
-import { ArrowUpRight, ChevronRight, FolderTree, Grid2X2, List, Tag, SlidersHorizontal, CalendarDays } from "lucide-react";
+import { ArrowUpRight, ChevronRight, FolderTree, Grid2X2, List, Tag, CalendarDays } from "lucide-react";
 import { Badge } from "../../shared/ui/badge";
 import { Button } from "../../shared/ui/button";
 import { Notice } from "../../shared/ui/notice";
@@ -49,7 +49,6 @@ export function WorkbenchIndex({
   const t = useUiText();
   const copy = t.workbenchIndex;
   const tools: Record<WorkbenchToolView, Omit<WorkbenchTool, "view">> = {
-    "vietnam-settings": { icon: <SlidersHorizontal size={ICON.lg} />, name: t.vietnamSettings.title, summary: t.vietnamSettings.subtitle, status: "" },
     "amazon-v2-settings": { icon: <CalendarDays size={ICON.lg} />, name: t.amazonV2Settings.title, summary: t.amazonV2Settings.subtitle, status: "" },
     "synthetic-performer": {
       icon: <Tag size={ICON.lg} />,

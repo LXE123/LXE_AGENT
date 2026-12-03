@@ -1,4 +1,3 @@
-import { DesktopVietnamSettingsService } from "./main/lxeskill/vietnam-settings";
 import { DesktopAmazonV2SettingsService } from "./main/lxeskill/amazon-v2-settings";
 import { sendEditingShortcut, titlebarMenuTemplate } from "./main/app-shell/titlebar-menu";
 import { conversationLinkMenuTemplate, type ConversationMenuCommand } from "./main/conversations/conversation-link-menu";
@@ -433,7 +432,6 @@ async function bootstrap(): Promise<void> {
   });
   activeSyntheticPerformer = syntheticPerformer;
   const inputAssets = new DesktopInputAssetsService(lxeskill);
-  const vietnamSettings = new DesktopVietnamSettingsService(lxeskill);
   const amazonV2Settings = new DesktopAmazonV2SettingsService(lxeskill);
   const checkCloudAfterResume = (): void => { void cloud.check(); activeUpdates?.wake(); };
   powerMonitor.on("resume", checkCloudAfterResume);
@@ -666,12 +664,8 @@ async function bootstrap(): Promise<void> {
     syntheticPerformerOutputPath: (taskId) => syntheticPerformer.outputPath(taskId),
     listInputAssets: () => inputAssets.list(),
     inputAssetSlotDirectory: (slot) => inputAssets.directoryFor(slot),
-    getVietnamSettings: () => vietnamSettings.read(),
     getAmazonV2Settings: () => amazonV2Settings.read(),
     saveAmazonV2Settings: input => amazonV2Settings.save(input),
-    saveVietnamParameters: input => vietnamSettings.save(input),
-    installVietnamTemplate: sourcePath => vietnamSettings.uploadTemplate(sourcePath),
-    exportVietnamTemplate: path => vietnamSettings.exportTemplate(path),
     registerConversationFiles: (selectedPaths) => conversationAttachments.register(selectedPaths),
     registerPastedConversationText: (text, name) => conversationAttachments.registerTextPaste(text, name),
     registerPastedConversationFiles: (input) => conversationAttachments.registerPaste(input),

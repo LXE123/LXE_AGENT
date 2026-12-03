@@ -10,7 +10,7 @@ export type ActivityView = "stats";
  * Skill tasks come from the skills' own `agents/lxe.yaml`, so their views are named by skill and task id.
  */
 export type WorkbenchIndexView = "tasks" | "tools";
-export type WorkbenchToolView = "synthetic-performer" | "input-assets" | "vietnam-settings" | "amazon-v2-settings";
+export type WorkbenchToolView = "synthetic-performer" | "input-assets" | "amazon-v2-settings";
 export type WorkbenchTaskView = `task:${string}/${string}`;
 export type WorkbenchView = WorkbenchIndexView | WorkbenchToolView | WorkbenchTaskView;
 
@@ -44,7 +44,6 @@ const CAPABILITY_VIEWS = new Set<CapabilityView>([
 const ACTIVITY_VIEWS = new Set<ActivityView>(["stats"]);
 
 const WORKBENCH_TOOL_PARENTS: Record<WorkbenchToolView, WorkbenchIndexView> = {
-  "vietnam-settings": "tools",
   "amazon-v2-settings": "tools",
   "synthetic-performer": "tools",
   "input-assets": "tools",

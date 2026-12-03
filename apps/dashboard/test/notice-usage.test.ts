@@ -12,7 +12,7 @@ const floatingToasts = new Set(["file-action-notice", "desktop-notice-toast"]);
 test("in-page notices render through Notice", () => {
   expect(tsx.length).toBeGreaterThan(50);
   expect(css.length).toBeGreaterThan(30);
-  expect(usage.uses).toBeGreaterThanOrEqual(50);
+  expect(usage.uses).toBeGreaterThanOrEqual(47);
 });
 
 test("feature styles only position notices", () => {

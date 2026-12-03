@@ -23,7 +23,6 @@
       "artifact_paths": [{"field": "image_path", "role": "model_input"}],
       "help": {"group": "replenishment", "section": "雅仓登录", "summary": "管理雅仓验证码登录与本地登录态", "examples": ["lxeskill yacang login prepare", "lxeskill yacang login submit --challenge-id <挑战ID> --captcha-code <验证码>", "lxeskill yacang login status", "lxeskill yacang login clear"]}
     },
-    {"name": "vietnam_replenishment_generate", "module": "services.commands.vietnam_replenishment.generate", "command_path": ["vietnam", "replenishment", "calculate"], "visibility": "business", "session_mode": "none", "exposed": true, "timeout_ms": 3600000, "artifact_paths": [{"field": "output_xlsx", "role": "deliverable"}], "input_schema": {"type": "object", "properties": {"sales_file": {"type": "string", "minLength": 1}, "inventory_file": {"type": "string", "minLength": 1}, "products_file": {"type": "string", "minLength": 1}, "template_file": {"type": "string", "minLength": 1, "x-lxe-file-input": {"accepted_extensions": [".xlsx"], "instruction": "请上传完整的东南亚越南备货九表 XLSX 模板，或使用已保存的当前模板。"}}}, "required": ["sales_file", "inventory_file", "products_file"], "additionalProperties": false}, "input_modes": ["flags"], "help": {"group": "replenishment", "section": "东南亚及巴西备货", "summary": "计算越南补货并生成备货清单", "examples": ["lxeskill vietnam replenishment calculate --sales-file 销量.xlsx --inventory-file 库存.xlsx --products-file 商品.xlsx"]}},
     {"name": "shangman_goods_export", "command_path": ["shangman", "products", "export"], "visibility": "business", "session_mode": "none", "module": "services.commands.shangman.goods_export", "timeout_ms": 300000, "exposed": true, "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}, "artifact_paths": [{"field": "artifact_path", "role": "deliverable"}], "input_modes": ["flags"], "help": {"group": "replenishment", "section": "东南亚及巴西备货", "summary": "导出上马商品、库存和销量", "examples": ["lxeskill shangman products export"]}},
     {"name": "shangman_login_prepare", "command_path": ["shangman", "login", "prepare"], "visibility": "business", "session_mode": "none", "module": "services.commands.shangman.login_prepare", "timeout_ms": 60000, "exposed": true, "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}, "artifact_paths": [{"field": "image_path", "role": "model_input"}], "help": {"group": "replenishment", "section": "上马数据采集的登录准备", "summary": "准备登录并获取验证码", "examples": ["lxeskill shangman login prepare"]}},
     {"name": "shangman_login_submit", "command_path": ["shangman", "login", "submit"], "visibility": "business", "session_mode": "none", "module": "services.commands.shangman.login_submit", "timeout_ms": 60000, "exposed": true, "input_schema": {"type": "object", "properties": {"challenge_id": {"type": "string", "minLength": 1}, "captcha_code": {"type": "string", "minLength": 1, "maxLength": 128}}, "additionalProperties": false, "required": ["challenge_id", "captcha_code"]}, "help": {"group": "replenishment", "section": "上马数据采集的登录准备", "summary": "提交验证码", "examples": ["lxeskill shangman login submit --challenge-id <挑战ID> --captcha-code <验证码>"]}},
@@ -119,26 +118,6 @@
         "additionalProperties": false
       }
     , "help": {"group": "replenishment", "section": "应用集成", "summary": "查询和保存 Amazon V2 旺季设置", "examples": ["lxeskill replenish v2 settings --action read"]}},
-    {
-      "name": "vietnam_replenishment_settings",
-      "command_path": ["vietnam", "replenishment", "settings"],
-      "visibility": "internal",
-      "session_mode": "none",
-      "module": "services.commands.vietnam_replenishment.settings",
-      "timeout_ms": 180000,
-      "exposed": false,
-      "input_modes": ["flags"],
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "action": {"type": "string", "enum": ["read", "save", "upload", "export"]},
-          "parameters": {"type": "object"},
-          "path": {"type": "string", "minLength": 1}
-        },
-        "required": ["action"],
-        "additionalProperties": false
-      }
-    , "help": {"group": "replenishment", "section": "应用集成", "summary": "查询和维护越南备货参数", "examples": ["lxeskill vietnam replenishment settings --action read"]}},
     {
       "name": "assets_inspect",
       "command_path": ["assets", "list"],
@@ -458,7 +437,6 @@
     "browser_workflows": {"dir": "browser/workflows", "holds": "紫鸟浏览器固定流程的中间产物，按 session_id 分子目录。", "legacy_dirs": []}
   },
   "input_assets": {
-    "vietnam_full_workbook": {"display_name": "东南亚越南备货完整模板", "used_by": ["越南备货清单生成"], "dir": "vietnam/full_workbook", "holds": "保留改库存、改折扣、报官方活动、竞价报名四张原始工作表，计算成功后只更新其他五张表。"},
     "export_tax_master": {"display_name": "出口退税总表", "used_by": ["采购汇总", "备货工作簿"], "dir": "fba/export_tax_master", "holds": "SKU表 提供库存sku/型号/原价/厂家，供应商合同信息 提供供货方/单位/合同产品名称。"},
     "contract_template": {"display_name": "采购合同模板", "used_by": ["采购汇总（正式模式）", "采购合同"], "dir": "fba/contract_template", "holds": "包含附加件明细模板，以及每个供应商一个 sheet。"},
     "customs_template": {"display_name": "报关资料模板", "used_by": ["报关资料填写"], "dir": "fba/customs_template", "holds": "CLI 只复制副本填写，原件不改。"},

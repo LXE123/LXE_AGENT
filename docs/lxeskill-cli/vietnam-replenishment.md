@@ -1,6 +1,8 @@
 # 越南备货实现说明
 
-本文只说明实现边界。取数、执行和交付步骤见 [越南 Skill](../../skills/vietnam-replenishment/SKILL.md)；命令参数与结果字段以 [CLI 契约](../../python/lxeskill_cli/lxeskill/catalog.json) 为准。已执行的文件、故障与跨平台验证见[九表验收记录](../acceptance/vietnam-nine-sheet-validation.md)。
+> **归档说明：**旧版越南独立备货命令、设置页和 Skill 已退役。本文仅记录历史实现；当前越南备货由六国统一 Skill `six-country-replenishment` 承接。历史验收见[九表验收记录](../acceptance/vietnam-nine-sheet-validation.md)。
+
+本文保留旧实现边界供历史结果追溯，不再作为当前命令或设置的使用说明。
 
 ## 计算边界
 

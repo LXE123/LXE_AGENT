@@ -49,17 +49,6 @@
   padding: var(--space-24) 0; border: 0; border-bottom: 1px solid var(--border);
   border-radius: 0; background: transparent; box-shadow: none;
 }
-.workbench-theme .vietnam-settings-view h3 { font-size: var(--font-size-body); font-weight: var(--font-weight-medium); }
-.workbench-theme .vietnam-settings-view p { color: var(--text-soft); }
-.workbench-theme .vietnam-template-card { gap: var(--space-12); }
-.workbench-theme .vietnam-file-status {
-  padding: var(--space-12) var(--space-12); border-radius: var(--radius-md); background: var(--fill);
-  overflow-wrap: anywhere; color: var(--text); font-size: var(--font-size-ui);
-}
-.workbench-theme .vietnam-file-updated { margin-left: auto; font-size: var(--font-size-small); color: var(--text-soft); }
-.workbench-theme .vietnam-parameters-card { padding-block: 0; }
-.workbench-theme .vietnam-setting-row { padding-block: var(--space-24); gap: var(--space-24); }
-.workbench-theme .vietnam-exchange-units { justify-content: flex-end; }
 .workbench-theme .workbench-settings-actions { margin: 0; padding: var(--space-24) 0; }
 
 /* Media: restrained steps and status ink keep the files as the main content. */
@@ -123,9 +112,6 @@
 @container (max-width: 620px) {
   .workbench-theme .workbench-detail-heading { align-items: flex-start; flex-wrap: wrap; gap: var(--space-12); }
   .workbench-theme .workbench-detail-heading h1 { font-size: var(--font-size-title-sm); }
-  .workbench-theme .vietnam-setting-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-16); padding-block: var(--space-24); }
-  .workbench-theme .vietnam-exchange-units { justify-content: flex-start; }
-  .workbench-theme .vietnam-file-updated { flex-basis: 100%; margin-left: var(--space-24); }
   .workbench-theme .workbench-source-actions { grid-template-columns: minmax(0, 1fr); }
   .workbench-theme .workbench-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-20) 0; }
   .workbench-theme .workbench-counts > div:nth-child(odd) { padding-left: 0; border-left: 0; }

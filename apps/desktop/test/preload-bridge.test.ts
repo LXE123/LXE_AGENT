@@ -73,10 +73,6 @@ describe("preload bridge", () => {
       "restartAgent",
       "retryCloudConnection",
       "revealInputAssetSlot",
-      "uploadVietnamTemplate",
-      "exportVietnamTemplate",
-      "getVietnamSettings",
-      "saveVietnamParameters",
       "saveLocalModelCredential",
       "saveSetup",
       "selectCloudEnrollment",
@@ -256,7 +252,6 @@ describe("preload bridge", () => {
   });
 });
 
-
 test("draft preview bridge forwards the registered ID and requested size only", async () => {
   const calls: unknown[][] = [];
   const bridge = createDesktopBridge({ invoke: async <T>(...args: unknown[]): Promise<T> => {
@@ -302,21 +297,5 @@ test("workspace bridge forwards the directory and optional catalog ID without ch
     [IPC_CHANNELS.getWorkspaceApplications, { refresh: true }],
     [IPC_CHANNELS.openWorkspace, "/工作目录 & spaces", undefined],
     [IPC_CHANNELS.openWorkspace, "/工作目录 & spaces", "vscode"],
-  ]);
-});
-
-test("Vietnam template bridge sends no renderer source path or slot", async () => {
-  const calls: unknown[][] = [];
-  const bridge = createDesktopBridge({
-    invoke: async <T>(...args: unknown[]) => { calls.push(args); return null as T; },
-    on: () => {}, removeListener: () => {},
-  }, "darwin");
-  await bridge.desktop.uploadVietnamTemplate();
-  await bridge.desktop.exportVietnamTemplate();
-  await bridge.desktop.getVietnamSettings();
-  expect(calls).toEqual([
-    [IPC_CHANNELS.uploadVietnamTemplate],
-    [IPC_CHANNELS.exportVietnamTemplate],
-    [IPC_CHANNELS.getVietnamSettings],
   ]);
 });
