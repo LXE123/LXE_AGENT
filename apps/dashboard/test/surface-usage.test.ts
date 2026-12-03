@@ -33,7 +33,6 @@ const exceptions: Record<string, Record<string, string>> = {
   "features/sessions/sidebar-theme.css": {
     ".app-sidebar.conversation-chrome-theme .sidebar-scroll-area::-webkit-scrollbar-thumb": "scrollbar",
   },
-  "features/workbench/vietnam-settings.css": { ".vietnam-settings-card": "retiring" },
   "shared/app-frame.css": { ".app-content-frame": "layout" },
   "styles/app-layout.css": { ".search-box": "field" },
   "styles/attachments.css": { ".sent-image-tile": "icon" },

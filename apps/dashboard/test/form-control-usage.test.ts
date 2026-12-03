@@ -71,7 +71,7 @@ test("dashboard forms use shared controls and fields", () => {
   expect(tsx.length).toBeGreaterThan(50);
   expect(css.length).toBeGreaterThan(30);
   expect(uses.Input + uses.Select + uses.Textarea).toBeGreaterThanOrEqual(55);
-  expect(uses.Field).toBeGreaterThanOrEqual(40);
+  expect(uses.Field).toBeGreaterThanOrEqual(37);
 });
 
 test("dashboard choices use the shared controls", () => {

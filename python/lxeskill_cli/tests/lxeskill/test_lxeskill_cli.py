@@ -637,10 +637,10 @@ def test_export_catalog_exposes_warehouse_choices(capsys) -> None:
     assert "attribution_skill" not in yacang
 
 
-def test_vietnam_has_one_ordinary_command_and_no_managed_contract() -> None:
+def test_legacy_vietnam_commands_and_managed_contract_are_absent() -> None:
     catalog = load_catalog()
     assert not any("managed_execution" in entry for entry in catalog.values())
-    assert [name for name, entry in catalog.items() if name.startswith("vietnam_replenishment_") and entry["visibility"] != "internal"] == ["vietnam_replenishment_generate"]
+    assert {"vietnam_replenishment_generate", "vietnam_replenishment_settings"}.isdisjoint(catalog)
     assert not any(name.startswith("assets_vietnam_sku_") for name in catalog)
 
 

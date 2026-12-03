@@ -83,7 +83,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     const listed = (index, count) => `document.querySelector('${tab(index)}')?.getAttribute('aria-current')==='page' && document.querySelectorAll('.workbench-tool-card').length===${count}`;
     // No installed skill declares a task here, so the tasks page explains where tasks come from.
     const noTasks = `${listed(1, 0)} && Boolean(document.querySelector('.workbench-task-notice button'))`;
-    const groups = [{ index: 1, count: 0, name: "tasks" }, { index: 2, count: 4, name: "tools" }];
+    const groups = [{ index: 1, count: 0, name: "tasks" }, { index: 2, count: 3, name: "tools" }];
     await open("workbench");
     await waitFor(noTasks, "workbench opens on skill tasks");
     for (const group of groups) {
@@ -104,7 +104,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     }
     const toggle = layout => `.workbench-index-bar input[value=${layout}]`;
     await click(tab(2));
-    await waitFor(listed(2, 4), "tools before card view");
+    await waitFor(listed(2, 3), "tools before card view");
     assert.equal(await js(`document.querySelector('${toggle("list")}').checked`), true);
     await click(toggle("grid"));
     await waitFor("document.querySelector('.workbench-tool-grid')?.dataset.layout==='grid'", "card view");
@@ -122,7 +122,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await open("workbench", "en");
     await waitFor(noTasks, "narrow directory");
     await click(tab(2));
-    await waitFor(listed(2, 4), "narrow tools");
+    await waitFor(listed(2, 3), "narrow tools");
     await noOverflow(".content-panel, .workbench-index, .workbench-tool-card, .workbench-subnav");
     await screenshot("workbench-narrow-en");
     await win.setContentSize(1200, 900);

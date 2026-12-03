@@ -10,14 +10,14 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await waitFor("document.querySelectorAll('.workbench-tool-card').length === 1", "directory ready");
     if (group === "tools") {
       await click(".workbench-subnav .workspace-subnav-item:nth-child(2)");
-      await waitFor("document.querySelectorAll('.workbench-tool-card').length === 4", "tools ready");
+      await waitFor("document.querySelectorAll('.workbench-tool-card').length === 3", "tools ready");
     }
     await beforeOpen?.();
     await click(`.workbench-tool-card:nth-child(${index})`);
     await waitFor("Boolean(document.querySelector('.workbench-detail h1'))", "detail ready");
   };
   const noOverflow = async () => {
-    const sizes = await js("Array.from(document.querySelectorAll('.content-panel,.workbench-detail,.vietnam-parameter-grid,.asset-slot')).map(e=>({width:e.clientWidth,scroll:e.scrollWidth}))");
+    const sizes = await js("Array.from(document.querySelectorAll('.content-panel,.workbench-detail,.asset-slot')).map(e=>({width:e.clientWidth,scroll:e.scrollWidth}))");
     assert.ok(sizes.length >= 2);
     assert.ok(sizes.every(s => s.width > 0 && s.scroll <= s.width + 1), JSON.stringify(sizes));
     assert.equal(await js("getComputedStyle(document.querySelector('.content-panel')).overflowY"), "auto", "long pages must scroll within the themed surface");
@@ -38,22 +38,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
       await capture(name + "-" + theme, end);
     }
   };
-  await step("Vietnam detail shares the theme and preserves fields at narrow widths", async () => {
-    await open(1);
-    await waitFor("document.querySelectorAll('.vietnam-settings-view input').length===7", "parameters loaded");
-    await click('.vietnam-template-upload');
-    await waitFor("document.querySelector('.vietnam-file-status').textContent.includes('越南备货清单.xlsx')", "template uploaded");
-    await themes("vietnam");
-    await win.setContentSize(480, 900); await open(1, "en");
-    await waitFor("document.querySelectorAll('.vietnam-settings-view input').length===7", "narrow parameters loaded");
-    assert.equal(await js("document.querySelectorAll('.vietnam-setting-row').length"), 3);
-    assert.equal(await js("document.querySelectorAll('.vietnam-setting-row:last-child input').length"), 3);
-    assert.equal(await js("[...document.querySelectorAll('.vietnam-setting-row:last-child input')].every(input => input.getClientRects().length > 0)"), true);
-    await capture("vietnam-narrow-en");
-    await win.setContentSize(1200, 900);
-  });
   await step("media states preserve actual errors, progress, result counts and the output action", async () => {
-    await open(3); await themes("media-start");
+    await open(2); await themes("media-start");
     await click('.workbench-source-actions button'); await click('.workbench-primary-button');
     await js("behavior.workbenchMedia('running')"); await settle();
     assert.equal(await js("document.querySelector('[role=progressbar]').getAttribute('aria-valuenow')"), "2");
@@ -72,7 +58,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await capture("media-complete-dark", true);
     await click('.workbench-card .ui-notice[data-tone=warning] button');
     assert.ok((await state()).calls.some(c => c.operation === "openSyntheticPerformerOutput" && c.input === "task-handle"));
-    await win.setContentSize(480, 900); await open(3, "en");
+    await win.setContentSize(480, 900); await open(2, "en");
     await js("behavior.workbenchMedia('scan')"); await settle();
     await capture("media-narrow-en");
     await capture("media-results-narrow-en", true);
@@ -80,12 +66,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await win.setContentSize(1200, 900);
   });
   await step("assets show current, previous, empty and error states and preserve refresh and reveal", async () => {
-    await open(4);
+    await open(3);
     await waitFor("document.querySelectorAll('.asset-slot').length===5", "assets ready");
     assert.equal(await js("document.querySelector('#input-assets-title').textContent"), "FBA模版与数据源");
     assert.equal(await js("document.querySelector('.input-assets-view').textContent.includes('越南备货设置')"), false);
-    assert.equal(await js("document.querySelector('.input-assets-view').textContent.includes('vietnam_full_workbook')"), false);
-    assert.equal(await js("document.querySelector('.input-assets-view').textContent.includes('越南备货完整模板')"), false);
     assert.equal(await js("document.querySelector('.workbench-detail-meta').textContent"), "3 / 5 已就绪");
     assert.equal(await js("document.querySelectorAll('.asset-slot-previous').length"), 1);
     assert.equal(await js("document.querySelectorAll('.asset-slot-empty').length"), 1);
@@ -109,9 +93,9 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.ok(await js("Boolean(document.querySelector('.input-assets-view > .ui-empty-state[role=status]'))"));
     await capture("assets-empty-dark");
     await click('.workbench-back');
-    await waitFor("document.querySelectorAll('.workbench-tool-card').length===4", "back returns to settings and tools");
-    assert.equal(await js("document.querySelector('.workbench-tool-card:nth-child(4) .workbench-tool-name').textContent"), "FBA模版与数据源");
-    await win.setContentSize(480, 900); await open(4, "en");
+    await waitFor("document.querySelectorAll('.workbench-tool-card').length===3", "back returns to settings and tools");
+    assert.equal(await js("document.querySelector('.workbench-tool-card:nth-child(3) .workbench-tool-name').textContent"), "FBA模版与数据源");
+    await win.setContentSize(480, 900); await open(3, "en");
     await waitFor("document.querySelectorAll('.asset-slot').length===5", "narrow assets ready");
     await capture("assets-narrow-en");
     await win.setContentSize(1200, 900);

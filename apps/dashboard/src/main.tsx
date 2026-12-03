@@ -1,6 +1,5 @@
 import { Notice } from "./shared/ui/notice";
 import { AutomationsPage } from "./features/automations/AutomationsPage";
-import { VietnamSettingsWorkbench } from "./features/workbench/vietnam-settings-view";
 import { AmazonV2SettingsWorkbench } from "./features/workbench/amazon-v2-settings-view";
 import { SkillTaskWorkbench } from "./features/workbench/skill-task-view";
 import { SessionSidebar } from "./features/sessions/SessionSidebar";
@@ -287,9 +286,6 @@ function App({
             ) : null}
             {activeSection === "workbench" && workbenchView === "synthetic-performer" ? (
               <SyntheticPerformerWorkbench onBack={() => openWorkbenchView(workbenchParent(workbenchView))} />
-            ) : null}
-            {activeSection === "workbench" && workbenchView === "vietnam-settings" ? (
-              <VietnamSettingsWorkbench onBack={() => openWorkbenchView(workbenchParent(workbenchView))} />
             ) : null}
             {activeSection === "workbench" && workbenchView === "amazon-v2-settings" ? (
               <AmazonV2SettingsWorkbench onBack={() => openWorkbenchView(workbenchParent(workbenchView))} />
