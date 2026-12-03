@@ -1209,7 +1209,7 @@ describe("DesktopCloudService", () => {
     expect(service.allowedSkillTypes()).toEqual(["amazon_fba", "ziniao_browser", "default"]);
   });
 
-  test("applies a newer permission version and retains it on malformed or regressed responses", async () => {
+  test("applies lower-version permissions and keeps the last valid snapshot on a malformed response", async () => {
     const root = mkdtempSync(join(tmpdir(), "lxe-cloud-permission-refresh-"));
     roots.push(root);
     const config = new DesktopConfigStore(root, join(root, "workspace"), safeStorage, { platform: "win32" });
@@ -1263,22 +1263,21 @@ describe("DesktopCloudService", () => {
 
     expect(await service.check()).toMatchObject({
       connection: "connected",
-      permission_status: "cached",
-      permission_profile: "replenishment",
-      permission_version: 3,
-      permission_error: expect.stringContaining("regressed"),
+      permission_status: "verified",
+      permission_profile: "fba",
+      permission_version: 2,
     });
     expect(await service.check()).toMatchObject({
       connection: "connected",
       permission_status: "cached",
-      permission_profile: "replenishment",
-      permission_version: 3,
+      permission_profile: "fba",
+      permission_version: 2,
       permission_error: expect.stringContaining("wildcard"),
     });
-    expect(updates).toHaveLength(1);
+    expect(updates).toEqual([["replenishment", "default"], ["amazon_fba", "ziniao_browser", "default"]]);
     expect(config.cloudPermissionSnapshot()).toMatchObject({
-      permission_profile: "replenishment",
-      permission_version: 3,
+      permission_profile: "fba",
+      permission_version: 2,
     });
   });
 
@@ -1323,7 +1322,7 @@ describe("DesktopCloudService", () => {
     expect(service.allowedSkillTypes()).toEqual([]);
   });
 
-  test("prefers generic v2 permissions and accepts only versioned profile changes", async () => {
+  test("prefers generic v2 permissions and applies grant changes at equal or lower revisions", async () => {
     const root = mkdtempSync(join(tmpdir(), "lxe-cloud-permission-v2-"));
     roots.push(root);
     const config = new DesktopConfigStore(root, join(root, "workspace"), safeStorage, { platform: "win32" });
@@ -1383,12 +1382,15 @@ describe("DesktopCloudService", () => {
     expect(await service.check()).toMatchObject({
       connection: "connected",
       profile_revision: 2,
-      permission_error: expect.stringContaining("without a profile revision increase"),
+      permission_status: "verified",
+      device_context: { skill_types: ["*"] },
     });
     expect(await service.check()).toMatchObject({
       connection: "connected",
-      profile_revision: 2,
-      permission_error: expect.stringContaining("revision regressed"),
+      profile_revision: 1,
+      permission_status: "verified",
+      desktop_features: [],
+      device_context: { skill_types: ["shopee_operations", "default"] },
     });
     expect(observedContracts).toEqual(["2", "2", "2", "2"]);
   });
@@ -1539,7 +1541,7 @@ describe("independent CLI skill permissions", () => {
     expect(queries).toBe(0);
     await service.stop();
   });
-  test.each(["direct", null])("refreshes %s permissions when grants or the assignment version change", async profileId => {
+  test.each(["direct", null])("persists the latest %s permissions and only notifies on grant changes", async profileId => {
     const f = fixture(false), service = f.make();
     const profile = profileId && { id: profileId, revision: 1, labels: { "zh-CN": "直接授权", "en-US": "Direct grants" } };
     const grants = { skill_types: ["temu_operations"], desktop_features: [] as string[],
@@ -1567,19 +1569,19 @@ describe("independent CLI skill permissions", () => {
     version++;
     expect(await service.check()).toMatchObject({ permission_status: "verified", permission_version: 2 });
     await service.check();
-    expect(f.updates).toEqual([["temu_operations"], [], [], [], []]);
+    expect(f.updates).toEqual([["temu_operations"], [], [], []]);
     grants.erp_actions = [];
     expect(await service.check()).toMatchObject({ permission_status: profileId ? "verified" : "unassigned",
       device_context: { skill_types: [], server_capabilities: [], erp_actions: [] } });
-    expect(f.updates).toHaveLength(6);
+    expect(f.updates).toHaveLength(5);
     version--;
     grants.skill_types = ["*"];
-    expect(await service.check()).toMatchObject({ permission_status: "cached", permission_error: expect.stringContaining("regressed") });
-    expect(f.updates).toHaveLength(6);
+    expect(await service.check()).toMatchObject({ permission_status: "verified", permission_version: 1, device_context: { skill_types: ["*"] } });
+    expect(f.updates).toEqual([["temu_operations"], [], [], [], [], ["*"]]);
     await service.stop();
     const restarted = f.make();
-    expect(restarted.state()).toMatchObject({ permission_status: "cached", device_context: { skill_types: [] } });
-    expect(restarted.allowedSkillTypes()).toEqual([]);
+    expect(restarted.state()).toMatchObject({ permission_status: "cached", permission_version: 1, device_context: { skill_types: ["*"] } });
+    expect(restarted.allowedSkillTypes()).toEqual(["*"]);
     await restarted.stop();
   });
   test("a denial before first sync suppresses the default through an offline restart", async () => {
@@ -1648,12 +1650,12 @@ describe("independent CLI skill permissions", () => {
     expect(f.config.cloudObservedDevice()?.id).toBe(enrollmentPayload.device.id);
     await restarted.stop();
   });
-  test("business grants cannot change under the same published version", async () => {
+  test("applies changed business grants under the same published version", async () => {
     const f = fixture(false), service = f.make();
     await service.check();
     f.setQuery(async () => { const c = f.context(); c.permission.grants.server_capabilities = ["saihu"]; return c; });
-    expect(await service.check()).toMatchObject({ permission_status: "cached", permission_error: "device permission content changed without a profile revision increase" });
-    expect(service.state().device_context?.server_capabilities).toEqual([]);
+    expect(await service.check()).toMatchObject({ permission_status: "verified", device_context: { server_capabilities: ["saihu"] } });
+    expect(f.updates).toEqual([["amazon_fba"], ["amazon_fba"]]);
     await service.stop();
   });
   test("stopping discovery ignores a late result and coalesces callers", async () => {
@@ -1725,7 +1727,7 @@ describe("independent CLI skill permissions", () => {
     expect(f.updates).toEqual([["amazon_fba"], [], ["replenishment"], []]);
     await restarted.stop();
   });
-  test("identity mismatch clears grants, unassigned versions remain monotonic", async () => {
+  test("identity mismatch clears grants and a subsequent unassigned response is cached", async () => {
     const f = fixture(), service = f.make();
     await service.check();
     f.setQuery(async () => ({ ...f.context(), device: { ...f.context().device, id: "other-device" } }));

@@ -72,9 +72,6 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
         <div><dt>{t.services}</dt><dd>{grantList("services", context?.server_capabilities, t.allServices)}</dd></div>
         <div><dt>{t.actions}</dt><dd>{grantList("actions", context?.erp_actions, t.allActions)}</dd></div>
       </dl>
-      <p className="device-permission-versions">{t.assignmentVersion} · {known ? cloud.permission_version : "—"}
-        {known && cloud.permission_profile && !direct ? <><span aria-hidden> / </span>{t.profileRevision} · {cloud.profile_revision}</> : null}
-      </p>
     </details>
     {cloud.permission_error ? <details className="device-permission-error">
       <summary><ChevronDown size={ICON.xs} aria-hidden />{t.errorDetails}</summary>

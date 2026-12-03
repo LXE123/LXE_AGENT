@@ -37,7 +37,7 @@ LXE 业务命令行工具
   list           查看可用命令及结构化定义
   describe       查询指定命令的结构化定义
   datasets list  查看数据集目录
-  doctor         检查命令与 Skill 契约
+  doctor         检查命令目录结构
   cloud-context  查看云端身份与授权范围
   cloud-status   检查云端接入状态
 
@@ -210,7 +210,7 @@ lxeskill describe mabang delivery export
 
 帮助输出只读文本，不执行业务、不联网，不初始化业务目录或日志，也不要求配置业务账号。`list`、`describe`、`datasets list` 返回结构化 JSON，业务命令的结果同样通过 stdout 返回 JSON，诊断输出到 stderr。
 
-`internal` 集成命令默认不出现在清单中，知道完整命令的调用方仍可查询其帮助；隐藏不代表执行权限限制。业务调用需要相应账号和文件写入权限；日志容错与诊断规则见 [日志与诊断](../logging.md)。
+`list` 列出全部非 `internal` 命令。知道完整路径的调用方也可通过 `describe` 查询内部命令。服务器管理 Skill 可见性、服务端 API 权限和 Web 界面权限。业务调用需要相应账号和文件写入权限。日志容错与诊断规则见 [日志与诊断](../logging.md)。
 
 ## 维护这份手册
 

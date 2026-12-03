@@ -23,7 +23,6 @@ SERVER = "https://telemetry.test"
 @pytest.fixture(autouse=True)
 def isolated_cli(tmp_path, monkeypatch):
     monkeypatch.setenv("LXE_SQLITE_DB_PATH", str(tmp_path / "lxeskill.sqlite3"))
-    monkeypatch.delenv("LXESKILL_SKILL_SCOPE", raising=False)
     monkeypatch.delenv(usage.DISABLE_ENV, raising=False)
     monkeypatch.setattr(cli, "activate_project_workspace", lambda: None)
     monkeypatch.setattr(cli, "setup_logging", lambda: None)
@@ -74,15 +73,22 @@ def test_records_one_canonical_call_from_alias_without_arguments(capsys):
     assert cli.main(["mabang_resolve_fba_store", *ARGV[3:]]) == 0
     assert json.loads(capsys.readouterr().out)["ok"] is True
     row, = rows()
-    entry = next(e for e in cli.load_catalog().values() if e["command_path"] == COMMAND)
     assert UUID(row["event_id"]).version == 4
     assert row["command"] == "replenish store resolve"
-    assert json.loads(row["skills"]) == entry["owner_skills"]
-    assert len(entry["owner_skills"]) > 1
+    assert json.loads(row["skills"]) == []
     assert row["ok"] == 1 and row["duration_ms"] >= 0 and row["uploaded_at"] is None
     assert re.fullmatch(r".*T\d\d:\d\d:\d\d\.\d{3}Z", row["occurred_at"])
     assert before <= datetime.fromisoformat(row["occurred_at"]) <= datetime.now(UTC)
     assert "private-store" not in str(row) and "--store-name" not in str(row)
+
+
+def test_records_browser_commands_without_skill_attribution(monkeypatch):
+    monkeypatch.delenv("LXE_AGENT_SESSION_ID", raising=False)
+    assert cli.main(["browser", "store"]) == cli.EXIT_ENVIRONMENT
+    row, = rows()
+    assert row["command"] == "browser store"
+    assert json.loads(row["skills"]) == []
+    assert row["ok"] == 0
 
 
 @pytest.mark.parametrize("argv", [
@@ -90,7 +96,7 @@ def test_records_one_canonical_call_from_alias_without_arguments(capsys):
     ["cloud-status"], ["cloud-context"], [*COMMAND, "--help"], ["assets", "list"],
     ["replenish", "v2", "settings"], ["vietnam", "replenishment", "settings"], ["media", "synthetic-performer"],
 ])
-def test_commands_without_attributed_runs_do_not_create_database(argv, tmp_path):
+def test_commands_outside_business_and_browser_do_not_create_database(argv, tmp_path):
     cli.main(argv)
     assert not (tmp_path / "lxeskill.sqlite3").exists()
 
