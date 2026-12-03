@@ -594,7 +594,7 @@ app.whenReady().then(async () => {
         assert.equal(await js("document.activeElement.textContent"), "Cancel");
         await click("dialog:modal footer button:last-child");
         assert.equal(await js("document.querySelectorAll('dialog:modal[aria-busy=true] footer button:disabled').length"), 2);
-        assert.equal(await js("!!document.querySelector('dialog:modal footer button[aria-busy=true] .ui-button-spinner')"), true);
+        assert.equal(await js("!!document.querySelector('dialog:modal footer button[aria-busy=true] .ui-spinner')"), true);
         await key("Escape");
         assert.deepEqual((await state()).dialogs, ["Delete item"]);
       });

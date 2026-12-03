@@ -1,3 +1,5 @@
+import { EmptyState, LoadingState } from "../../shared/ui/feedback";
+import { useUiText } from "../../shared/i18n";
 import { Field, Input, Select, Textarea } from "../../shared/ui/field";
 import { Notice } from "../../shared/ui/notice";
 import { Dialog } from "../../shared/ui/dialog";
@@ -20,6 +22,7 @@ const states: Record<AutomationRunView["execution_state"], string> = { queued: "
 const date = (at: number | null, zone: string) => at === null ? "—" : new Intl.DateTimeFormat("zh-CN", { timeZone: zone, dateStyle: "medium", timeStyle: "short" }).format(at);
 
 export function AutomationsPage({ ready, onOpenSession, defaultWorkspaceId }: { ready: boolean; defaultWorkspaceId?: string | null; onOpenSession(session: SessionPayload, turnId: string): Promise<void> }) {
+  const copy = useUiText().automations;
   const client = useQueryClient();
   const [selected, select] = useState("");
   const [search, setSearch] = useState("");
@@ -48,16 +51,18 @@ export function AutomationsPage({ ready, onOpenSession, defaultWorkspaceId }: { 
     void act(() => automationActions.status(task.id, task.version, task.status === "active" ? "paused" : "active"));
   }
   return <section className="automations-page">
-    <header className="automations-header"><h1>定时任务</h1>{!empty && <Button icon={Plus} className="automation-create" disabled={!ready} aria-describedby={!ready ? "automation-availability" : undefined} onClick={() => setEditor("new")}>新建任务</Button>}</header>
+    <header className="automations-header"><h1>定时任务</h1>{!empty && <Button icon={Plus} className="automation-create" disabled={!ready} aria-describedby={!ready ? "automation-availability" : undefined} onClick={() => setEditor("new")}>{copy.create}</Button>}</header>
     {!ready && <Notice id="automation-availability" tone="neutral">Agent 尚未就绪，恢复连接后继续调度。应用退出期间不会执行任务。</Notice>}
     {(error || query.error) && <Notice tone="danger">{error || queryError(query.error)}</Notice>}
-    {empty ? <div className="automation-empty automation-empty-start"><Clock3 size={ICON.xl} aria-hidden="true"/><h2>暂无定时任务</h2><p>设置时间和提示词，让 Agent 按计划开始或继续对话。</p><Button variant="primary" size="lg" icon={Plus} className="automation-create automation-primary" disabled={!ready} aria-describedby={!ready ? "automation-availability" : undefined} onClick={() => setEditor("new")}>新建任务</Button></div>
-    : !items.length ? (query.isPending ? <div className="automation-loading" role="status">正在加载定时任务…</div> : null)
+    {empty ? <EmptyState className="automation-empty-start" icon={Clock3} title={copy.empty} action={
+      <Button variant="primary" size="lg" icon={Plus} className="automation-create automation-primary" disabled={!ready} aria-describedby={!ready ? "automation-availability" : undefined} onClick={() => setEditor("new")}>{copy.create}</Button>
+    }>{copy.emptyHint}</EmptyState>
+    : !items.length ? (query.isPending ? <LoadingState>{copy.loading}</LoadingState> : null)
     : <div className="automations-body"><aside className="automations-list" aria-label="任务列表">
       <Input aria-label="搜索定时任务" placeholder="搜索任务" value={search} onChange={event => { setSearch(event.target.value); setDeleting(false); }} />
       <Select className="automation-status-filter" aria-label="任务状态筛选" value={filter} onChange={event => { setFilter(event.target.value); setDeleting(false); }}><option value="all">全部任务</option><option value="active">已启用</option><option value="paused">已暂停</option><option value="finished">计划已结束</option></Select>
-      {query.isPending ? <p className="automation-muted" role="status">正在加载…</p> : visible.map(item => <button key={item.id} className={`automation-row ${task?.id === item.id ? "selected" : ""}`} aria-pressed={task?.id === item.id} onClick={() => { select(item.id); setDeleting(false); setError(""); }}><span><strong>{item.name}</strong><small>{statuses[item.status]}</small></span><span className="automation-row-time">{item.status === "active" ? date(item.next_run_at, item.timezone) : item.target.mode === "reuse" ? "沿用对话" : "每次新建对话"}</span></button>)}
-      {!visible.length && <p className="automation-muted">没有匹配的任务</p>}
+      {query.isPending ? <LoadingState layout="inline" /> : visible.map(item => <button key={item.id} className={`automation-row ${task?.id === item.id ? "selected" : ""}`} aria-pressed={task?.id === item.id} onClick={() => { select(item.id); setDeleting(false); setError(""); }}><span><strong>{item.name}</strong><small>{statuses[item.status]}</small></span><span className="automation-row-time">{item.status === "active" ? date(item.next_run_at, item.timezone) : item.target.mode === "reuse" ? "沿用对话" : "每次新建对话"}</span></button>)}
+      {!visible.length && <EmptyState layout="inline">{copy.noMatches}</EmptyState>}
     </aside><div className="automation-detail">
       {task ? <>
         <div className="automation-detail-heading"><div><span className="automation-eyebrow">{task.target.mode === "reuse" ? "沿用对话" : "每次新建对话"} · {statuses[task.status]}</span><h2>{task.name}</h2></div><IconButton variant="secondary" size="lg" icon={Pencil} label="编辑任务" disabled={!ready || pending} onClick={() => setEditor(task)} /></div>
@@ -74,13 +79,13 @@ export function AutomationsPage({ ready, onOpenSession, defaultWorkspaceId }: { 
         </>}>已有对话和运行记录会保留。</Notice>}
         <h3>运行记录</h3><p className="automation-muted">结果保存在对话中。停止本次执行不影响后续计划；暂停计划不会停止已启动的执行。</p>
         {runs.error && <Notice tone="danger">{queryError(runs.error)}</Notice>}
-        {runs.isLoading && <p className="automation-muted" role="status">正在加载运行记录…</p>}
-        {ready && !runs.isPending && !runs.error && !runs.data?.items.length && <p className="automation-muted">首次运行后，记录会出现在这里。</p>}
+        {runs.isLoading && <LoadingState layout="inline">{copy.loadingRuns}</LoadingState>}
+        {ready && !runs.isPending && !runs.error && !runs.data?.items.length && <EmptyState layout="inline">{copy.noRuns}</EmptyState>}
         <ol className="automation-runs">{runs.data?.items.map(run => <li key={run.id}><div><strong>{run.dispatch_state === "failed" ? "未能启动" : states[run.execution_state]}</strong><span>{date(run.created_at, run.definition.timezone)} · {run.trigger === "manual" ? "手动运行" : "按计划运行"}</span>{(run.error || run.execution_error) && <Notice tone="danger" role="none">{run.error || run.execution_error}</Notice>}</div><div className="automation-actions">
           {["running", "waiting_input", "waiting_approval"].includes(run.execution_state) && <Button size="lg" disabled={!ready || pending} onClick={() => void act(() => sessionActions.stop(run.session_id, run.turn_id))}>停止本次执行</Button>}
           <Button size="lg" trailingIcon={ArrowUpRight} disabled={!ready || pending} onClick={() => void act(async () => { const detail = await sessionActions.detail({ session_id: run.session_id, message_limit: 1 }); await onOpenSession(detail.session, run.turn_id); })}>打开对话</Button>
         </div></li>)}</ol>
-      </> : <div className="automation-empty"><h2>没有匹配的任务</h2><p>调整搜索词或状态筛选，查看其他任务。</p></div>}
+      </> : <EmptyState title={copy.noMatches}>{copy.filterHint}</EmptyState>}
     </div></div>}
     {resuming && <AutomationResumeDialog key={resuming.id} task={resuming} onClose={() => { setResuming(null); void refresh(); }} onSaved={async () => { setResuming(null); await refresh(); }}/>}
     {editor && <AutomationEditor defaultWorkspaceId={defaultWorkspaceId} key={editor === "new" ? "new" : editor.id} task={editor === "new" ? undefined : editor} onClose={() => setEditor(null)} onSaved={async task => { select(task.id); setSearch(""); setFilter("all"); setEditor(null); await refresh(); }}/>}

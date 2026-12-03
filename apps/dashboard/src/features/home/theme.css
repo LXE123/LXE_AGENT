@@ -63,13 +63,6 @@
 .home-theme .home-skill-name { min-width: 0; font-size: var(--font-size-body-sm); line-height: var(--line-height-ui); font-weight: var(--font-weight-medium); }
 .home-theme .home-skill-meta { display: inline-flex; flex-wrap: nowrap; gap: var(--space-12); }
 .home-theme .home-skill-count { color: var(--text-soft); font-size: var(--font-size-small); }
-.home-theme .home-query-state {
-  display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-16);
-  padding: var(--space-24) var(--space-8); color: var(--text-soft); font-size: var(--font-size-ui); line-height: var(--line-height-read);
-  overflow-wrap: anywhere;
-}
-.home-theme .home-query-state.is-error { color: var(--danger); }
-.home-theme .home-tiles + .home-query-state { padding-block: 0; }
 @container dashboard-main (max-width: 700px) {
   .home-theme .home-columns { grid-template-columns: minmax(0, 1fr); }
 }

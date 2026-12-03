@@ -75,7 +75,7 @@ app.whenReady().then(async () => {
     await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
     await wait("!document.querySelector('dialog:modal')");
     await js("window.fixtureSession('other')");
-    await wait("document.querySelectorAll('.sent-attachment-error').length===2");
+    await wait("document.querySelectorAll('.sent-image-item [role=alert]').length===2");
     rmSync(paths[0]!);
     await js("window.fixtureSession('image-fixture')");
     await wait("document.querySelectorAll('.sent-image-tile img').length===2");

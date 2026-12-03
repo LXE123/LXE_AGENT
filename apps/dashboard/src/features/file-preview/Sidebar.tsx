@@ -1,3 +1,4 @@
+import { Notice } from "../../shared/ui/notice";
 import { IconButton } from "../../shared/ui/button";
 import { ICON } from "../../shared/icon-size";
 import { AppCaption } from "../../shared/app-frame";
@@ -202,7 +203,7 @@ export function FilePreviewLayout({ sessionId, children }: { sessionId: string; 
           <IconButton size="sm" icon={PanelRight} className="file-panel-hide" ref={hideRef} label={sidebarText.collapse} aria-expanded={true} onClick={controls.toggle} />
         </div>
         </AppCaption>
-        {toolError ? <div className="tool-error" role="alert">{toolError}</div> : null}
+        {toolError ? <div className="tool-error"><Notice tone="danger">{toolError}</Notice></div> : null}
         {active?.key === "start" ? <StartPanel open={createTool} /> : active?.kind === "terminal" ? <TerminalPanel key={`${sessionId}:${active.key}`} sessionId={sessionId} tab={active} restart={() => { void close(active.key).then(closed => { if (closed !== false) createTool("terminal"); }); }} /> : active?.kind === "browser" ? <BrowserPanel key={`${sessionId}:${active.key}`} sessionId={sessionId} tab={active} /> : active?.key === "tree" ? <FileTree key={sessionId} session={sessionId} state={readingState(sessionId, "tree")} open={(ref, name) => void open(ref, name, "sidebar")} /> : active?.ref && activeReading ? <DocumentViewer key={`${sessionId}:${active.key}:${activeReading.lineRequest?.id ?? 0}`} file={active.ref} name={active.name} state={activeReading} resolved={info => canonicalize(active.ref!, info)} /> : null}
       </aside>
     </> : null}

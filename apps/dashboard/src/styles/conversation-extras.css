@@ -1,10 +1,3 @@
-/* Chat's empty hint is plain text, independent of shared panel empty states. */
-.conversation-empty {
-  padding: var(--space-24) 0;
-  color: var(--text-soft);
-  text-align: center;
-}
-
 /* Virtual rows share answer identity so text, files and footer reveal one toolbar. */
 [data-answer-active="true"] .answer-footer .message-meta.role-assistant,
 .answer-footer:focus-within .message-meta.role-assistant,
@@ -80,7 +73,7 @@
 .user-question-custom-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); }
 .user-question-actions { display: flex; align-items: center; gap: var(--space-12); padding: 0; flex-shrink: 0; }
 .user-question-buttons { display: flex; align-items: center; gap: var(--space-8); margin-left: auto; flex-shrink: 0; }
-.user-question-error { color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--font-size-caption); line-height: var(--line-height-ui); margin: 0 var(--space-12) var(--space-8); }
+.user-question-error { margin: 0 var(--space-12) var(--space-8); }
 .session-index-item .session-index-icon[data-session-state="waiting_input"] { color: var(--accent); background: currentColor; border-color: currentColor; opacity: 1; animation: none; }
 @media (max-width: 700px) {
   .user-question-card { padding: var(--space-8); border-radius: var(--radius-lg); }

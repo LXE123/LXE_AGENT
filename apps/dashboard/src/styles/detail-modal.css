@@ -112,11 +112,6 @@
   line-height: var(--line-height-ui);
 }
 
-.param-empty {
-  margin: 0;
-  padding: var(--space-12);
-}
-
 pre, kbd, samp {
   font-family: var(--font-mono);
 }

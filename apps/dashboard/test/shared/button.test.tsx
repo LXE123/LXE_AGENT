@@ -26,7 +26,7 @@ describe("Button", () => {
       const html = renderToStaticMarkup(<Button loading icon={icon} trailingIcon={ChevronDown}>Saving</Button>);
       expect(html).toContain('aria-busy="true"');
       expect(html).toContain('disabled=""');
-      expect(html).toContain("ui-button-spinner");
+      expect(html).toContain("ui-spinner");
       expect(html).not.toContain("lucide-copy");
       expect(html).toContain("</svg>Saving<svg");
     }
@@ -44,7 +44,7 @@ describe("IconButton", () => {
   test("honors an explicit title and disables its action while loading", () => {
     const html = renderToStaticMarkup(<IconButton type="submit" label="Copy" title="Copy details" icon={Copy} loading size="sm" />);
     for (const value of ['type="submit"', 'title="Copy details"', 'aria-label="Copy"', 'data-size="sm"',
-      'aria-busy="true"', 'disabled=""', 'aria-hidden="true"', 'width="16"', "ui-button-spinner"]) expect(html).toContain(value);
+      'aria-busy="true"', 'disabled=""', 'aria-hidden="true"', 'width="16"', "ui-spinner"]) expect(html).toContain(value);
     expect(html).not.toContain("lucide-copy");
   });
 });

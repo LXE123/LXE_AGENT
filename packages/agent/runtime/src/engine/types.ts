@@ -65,7 +65,7 @@ export interface PromptState {
 export interface RuntimeConversationMessage {
   promptState?: PromptState;
   invoked_skills?: string[];
-  runtimeContextKind?: "turn_aborted";
+  runtimeContextKind?: "turn_aborted" | "skill_invocation";
   contextTokenAnchor?: import("./context-meter").ContextTokenAnchor;
   message_id?: string;
   client_message_id?: string;

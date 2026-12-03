@@ -1,3 +1,4 @@
+import { LoadingState } from "./feedback";
 import { Select } from "./field";
 import { IconButton } from "./button";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -93,7 +94,7 @@ export function SkillDetailDialog({ skill, title, close, files, selectedFile, on
         value={selectedFile} onChange={event => onSelectFile(event.target.value)}>
         {files.map(path => <option key={path} value={path}>{path}</option>)}
       </Select> : null}
-      {loading ? <p role="status">{t.skillModal.loadingContent}</p> : binary ? <p>{t.userSkills.binary}</p>
+      {loading ? <LoadingState>{t.skillModal.loadingContent}</LoadingState> : binary ? <p>{t.userSkills.binary}</p>
         : content !== undefined ? <div className="skill-detail-body">
           {source || !/\.md$/iu.test(selectedFile) ? <pre className="skill-content-pre">{content}</pre>
             : <div className="message-markdown skill-markdown"><ReactMarkdown components={markdownComponents}

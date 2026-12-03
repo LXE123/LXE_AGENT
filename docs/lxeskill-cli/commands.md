@@ -111,6 +111,9 @@ $ lxeskill help replenishment
   shangman login status   查询登录状态
   shangman login clear    清除登录状态
 
+马帮采购：
+  mabang purchase inventory-sku export  按商品编码导出马帮深圳仓库存数据
+
 以上为现有完整命令路径，执行时加 lxeskill 前缀；不需要再加业务分组名。
 使用 lxeskill <完整命令> --help 查看参数和示例。
 ```

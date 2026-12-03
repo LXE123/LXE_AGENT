@@ -59,15 +59,6 @@
   font-weight: var(--font-weight-semibold);
 }
 
-.models-source-empty {
-  padding: var(--space-24);
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-xl);
-  color: var(--text-soft);
-  background: var(--bg);
-  font-size: var(--font-size-ui);
-}
-
 .model-showcase-unavailable {
   margin: 0;
   color: var(--model-card-text);
@@ -621,15 +612,6 @@
   background: var(--model-soft);
   color: var(--model-hue-strong);
   font-weight: var(--font-weight-semibold);
-}
-
-.model-showcase-empty {
-  padding: var(--space-20) var(--space-12);
-  border: 1px dashed var(--model-panel-border);
-  border-radius: var(--radius-lg);
-  color: var(--model-card-muted);
-  font-size: var(--font-size-caption);
-  text-align: center;
 }
 
 .description {

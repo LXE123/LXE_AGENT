@@ -1,3 +1,4 @@
+import { EmptyState } from "../../shared/ui/feedback";
 import type { ComponentProps } from "react";
 import { FilePreviewLayout } from "../file-preview/Sidebar";
 import { useUiText } from "../../shared/i18n";
@@ -59,9 +60,7 @@ export function ConversationPage({ selection, conversation, workspace, actions, 
             onFollowingChange={actions.followingChanged}
           />
         ) : (
-          <div className="conversation-empty-state conversation-chrome-theme">
-            <p>{t.sessions.selectPrompt}</p>
-          </div>
+          <EmptyState className="conversation-empty-state">{t.sessions.selectPrompt}</EmptyState>
         )}
       </FilePreviewLayout>
     </section>

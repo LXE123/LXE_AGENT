@@ -1,8 +1,8 @@
-import { Boxes, ChevronDown, Plug, SlidersHorizontal, Wrench } from "lucide-react";
+import { EmptyState } from "../../shared/ui/feedback";
+import { Inbox, Boxes, ChevronDown, Plug, SlidersHorizontal, Wrench } from "lucide-react";
 
 import { Badge } from "../../shared/ui/badge";
 import { ICON } from "../../shared/icon-size";
-import { EmptyState } from "../../shared/components";
 import { formatNumber } from "../../shared/format";
 import { useUiText } from "../../shared/i18n";
 import type { ToolPayload, ToolsetPayload } from "../../api/payloads";
@@ -39,7 +39,7 @@ export function ToolsView({
   const [expandedToolsets, setToolsetExpanded] = useStoredExpanded(TOOLS_EXPANDED_STORAGE_KEY);
 
   if (!toolsets.length) {
-    return <EmptyState label={t.tools.emptyToolset} />;
+    return <EmptyState icon={Inbox}>{t.tools.emptyToolset}</EmptyState>;
   }
 
   return (
@@ -97,7 +97,7 @@ export function ToolsView({
                       ))}
                     </div>
                   ) : (
-                    <EmptyState label={t.tools.emptyToolset} />
+                    <EmptyState icon={Inbox}>{t.tools.emptyToolset}</EmptyState>
                   )}
                 </div>
               </div>

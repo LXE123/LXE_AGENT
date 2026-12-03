@@ -1,3 +1,4 @@
+import { LoadingState } from "../../../shared/ui/feedback";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Info } from "lucide-react";
 import type { WorkbookInstance } from "@fortune-sheet/react";
@@ -87,7 +88,7 @@ export default function ExcelViewer({ bytes, name, state, failed }: { bytes: Uin
     observer.observe(ref.current);
     return () => { observer.disconnect(); cancelAnimationFrame(frame); };
   }, [value]);
-  if (!value) return <p className="file-preview-loading" role="status">{t.loading}</p>;
+  if (!value) return <LoadingState>{t.loading}</LoadingState>;
   const features = { charts: t.chart, images: t.image, shapes: t.shape, conditionalFormatting: t.conditional };
   return <section className="file-excel" data-lxe-excel>
     <style>{`@scope ([data-lxe-excel]) { ${fortuneCss} }`}</style>

@@ -1,3 +1,4 @@
+import { EmptyState, LoadingState } from "../shared/ui/feedback";
 import { SegmentedControl } from "../shared/ui/choice";
 import { Field, Input, Select } from "../shared/ui/field";
 import { Notice } from "../shared/ui/notice";
@@ -193,7 +194,7 @@ function DesktopSettingsNavigation({
           <p className="desktop-settings-nav-group">{group.label}</p>
           {group.items.map(args => item(...args))}
         </div>)}
-        {filteredGroups.length === 0 ? <p className="desktop-settings-search-empty" role="status">{t.desktop.noSettingsFound}</p> : null}
+        {filteredGroups.length === 0 ? <EmptyState layout="inline" className="desktop-settings-search-empty" role="status">{t.desktop.noSettingsFound}</EmptyState> : null}
       </div>
       <div className="desktop-settings-nav-footer">
         <div className="desktop-settings-language">
@@ -311,7 +312,7 @@ export function DesktopCloudPanel({
       {!cloud.configured && nativeConnected ? <p className="desktop-form-hint">{t.desktop.cloud.permission.enrollmentUnconfigured}</p> : null}
       {!cloud.configured && !nativeConnected ? <p className="desktop-form-hint">{t.desktop.cloud.permission.enrollmentHint}</p> : null}
       {supported && !dependenciesReady ? (
-        <Notice tone="warning" title={t.desktop.cloud.dependencies.title} action={
+        <Notice tone={cloud.dependency_error ? "danger" : "warning"} title={t.desktop.cloud.dependencies.title} action={
           <Button icon={Settings2} disabled={activating || dependenciesInstalling} onClick={onPrepareDependencies}>
             {dependenciesInstalling
               ? t.desktop.cloud.dependencies.installing
@@ -323,7 +324,7 @@ export function DesktopCloudPanel({
           </Button>
         }>
           {t.desktop.cloud.dependencies.states[cloud.dependency_state]}
-          {cloud.dependency_error && <div role="alert">{cloud.dependency_error}</div>}
+          {cloud.dependency_error && <div>{cloud.dependency_error}</div>}
         </Notice>
       ) : null}
       {cloud.configured ? (
@@ -1187,7 +1188,7 @@ export function DesktopShell({
     return (
       <main className={`desktop-loading ${frameClassName}`} data-lxe-root-state="loading">
         {dragRegion}
-        {error || t.desktop.loading}
+        {error ? <Notice tone="danger">{error}</Notice> : <LoadingState>{t.desktop.loading}</LoadingState>}
       </main>
     );
   }
