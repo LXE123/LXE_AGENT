@@ -1,3 +1,4 @@
+import { EmptyState } from "../../shared/ui/feedback";
 import { CheckboxChip, Switch } from "../../shared/ui/choice";
 import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
@@ -5,7 +6,6 @@ import { Badge, type BadgeTone } from "../../shared/ui/badge";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUpRight, CircleAlert, CircleCheck, CircleX, FolderOpen, Play, RefreshCw, Square, Trash2, X } from "lucide-react";
 import type { SessionPayload } from "@lxe/desktop-protocol";
-import { ICON } from "../../shared/icon-size";
 import { useUserSkillsQuery } from "../../api/queries";
 import { sessionActions } from "../../api/session-actions";
 import { useUiText } from "../../shared/i18n";
@@ -333,7 +333,7 @@ export function FbaCapacityWorkbench({ ready, defaultDirectory, onBack, onOpenSe
             <OpenFileButton file={{ session_id: active.session_id, kind: "workspace", path: book.path }} label />
           </li>)}</ul>
         </section> : <p className="fba-capacity-hint">{copy.noOutput}</p> : null}
-    </article> : <p className="fba-capacity-empty">{copy.noRuns}</p>}
+    </article> : <EmptyState>{copy.noRuns}</EmptyState>}
     </div>
     </div>
     {confirmFullAccess ? <FullAccessConfirmation pending={false} ready error=""

@@ -1,9 +1,11 @@
+import { Inbox } from "lucide-react";
+import { Notice } from "../../shared/ui/notice";
+import { EmptyState, LoadingState } from "../../shared/ui/feedback";
 import type { ComponentProps } from "react";
 import type { DashboardRpcResult } from "@lxe/desktop-protocol";
 import { queryError } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
 import type { CapabilityView } from "../../shared/navigation";
-import { EmptyState } from "../../shared/components";
 import { WorkspaceView } from "../../shared/workspace-view";
 import { ModelsView } from "../models/view";
 import { SkillsCatalogView } from "../skills/user-view";
@@ -51,18 +53,18 @@ export function CapabilitiesPage({ capabilityView, openCapabilityView, dashboard
         onAdd={() => startSkillConversation("create")} /> : undefined}
     >
       {capabilityView === "models" ? (
-        !dashboardRuntimeReady ? <EmptyState label={t.conversation.unavailable} />
-          : modelsQuery.isPending || currentModelQuery.isPending ? <EmptyState label={t.common.loading} />
+        !dashboardRuntimeReady ? <EmptyState icon={Inbox}>{t.conversation.unavailable}</EmptyState>
+          : modelsQuery.isPending || currentModelQuery.isPending ? <LoadingState />
           : !modelsQuery.data || !currentModelQuery.data
-            ? <EmptyState label={t.common.errorPrefix(t.errors.api, queryError(modelsQuery.error || currentModelQuery.error))} />
+            ? <Notice tone="danger">{t.common.errorPrefix(t.errors.api, queryError(modelsQuery.error || currentModelQuery.error))}</Notice>
             : <ModelsView
                 models={modelsQuery.data.items}
                 current={currentModelQuery.data}
               />
       ) : null}
       {capabilityView === "skills" ? (
-        !dashboardRuntimeReady ? <EmptyState label={t.conversation.unavailable} />
-          : skillsQuery.isPending || commandsQuery.isPending ? <EmptyState label={t.common.loading} />
+        !dashboardRuntimeReady ? <EmptyState icon={Inbox}>{t.conversation.unavailable}</EmptyState>
+          : skillsQuery.isPending || commandsQuery.isPending ? <LoadingState />
           : skillsQuery.data && commandsQuery.data
             ? <SkillsCatalogView
                 skills={skillsQuery.data.items}
@@ -70,18 +72,18 @@ export function CapabilitiesPage({ capabilityView, openCapabilityView, dashboard
                 onOpen={onOpenDetail}
                 onConversation={startSkillConversation}
               />
-            : <EmptyState label={t.common.errorPrefix(t.errors.api, queryError(skillsQuery.error || commandsQuery.error))} />
+            : <Notice tone="danger">{t.common.errorPrefix(t.errors.api, queryError(skillsQuery.error || commandsQuery.error))}</Notice>
       ) : null}
       {capabilityView === "tools" ? (
-        !dashboardRuntimeReady ? <EmptyState label={t.conversation.unavailable} />
-          : toolsetsQuery.isPending ? <EmptyState label={t.common.loading} />
+        !dashboardRuntimeReady ? <EmptyState icon={Inbox}>{t.conversation.unavailable}</EmptyState>
+          : toolsetsQuery.isPending ? <LoadingState />
           : toolsetsQuery.data
             ? <ToolsView toolsets={toolsetsQuery.data.items} onOpen={onOpenDetail} />
-            : <EmptyState label={t.common.errorPrefix(t.errors.api, queryError(toolsetsQuery.error))} />
+            : <Notice tone="danger">{t.common.errorPrefix(t.errors.api, queryError(toolsetsQuery.error))}</Notice>
       ) : null}
       {capabilityView === "connections" ? (
-        !dashboardRuntimeReady ? <EmptyState label={t.conversation.unavailable} />
-          : mcpServersQuery.isPending ? <EmptyState label={t.common.loading} />
+        !dashboardRuntimeReady ? <EmptyState icon={Inbox}>{t.conversation.unavailable}</EmptyState>
+          : mcpServersQuery.isPending ? <LoadingState />
           : <McpServicesView
               mcpError={!mcpServersQuery.data ? queryError(mcpServersQuery.error) : ""}
               mcpSavingId={mcpSavingId}

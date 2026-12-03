@@ -1,3 +1,4 @@
+import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
@@ -67,7 +68,7 @@ export function TerminalPanel({ sessionId, tab, restart }: { sessionId: string; 
     return () => { disposed = true; observer.disconnect(); themeObserver.disconnect(); unsubscribe(); input.dispose(); terminal.dispose(); };
   }, [sessionId, tab.key]);
   return <div className="tool-terminal"><div className="tool-terminal-screen" ref={container} />
-    {error ? <div role="alert" className="tool-error">{error}</div> : null}
+    {error ? <div className="tool-error"><Notice tone="danger">{error}</Notice></div> : null}
     {state === null || state?.exited || state?.error || (error && !state) ? <div className="tool-status">{t.manualTools.ended}{state?.exitCode === undefined ? "" : ` (${state.exitCode})`}<Button size="sm" onClick={restart}>{t.manualTools.reopen}</Button></div> : null}
   </div>;
 }
@@ -138,7 +139,7 @@ export function BrowserPanel({ sessionId, tab }: { sessionId: string; tab: Previ
           : toolBridge().call({ operation: "browser.command", input: { ...input, command: action } });
       }}
       onOpenExternal={url => { window.open(url, "_blank", "noopener,noreferrer"); }} />
-    {error || state?.error ? <div className="tool-error" role="alert">{error || state?.error}</div> : null}
+    {error || state?.error ? <div className="tool-error"><Notice tone="danger">{error || state?.error}</Notice></div> : null}
     <div className="tool-browser-viewport"><div ref={viewport} className="tool-browser-page" />
       {awaitingRestore && savedUrl ? <div className="tool-browser-restore">
         <strong>{tab.name}</strong><span>{savedUrl}</span>

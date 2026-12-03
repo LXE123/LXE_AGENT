@@ -71,6 +71,7 @@
   --duration-fast: 120ms; /* hover, press, color and opacity changes */
   --duration-base: 160ms; /* toggles, chevrons, knobs, popovers appearing */
   --duration-slow: 240ms; /* expanding sections, panels, charts drawing in */
+  --spinner-period: 1s;
   --ease-out: cubic-bezier(0.2, 0.75, 0.25, 1); /* things arriving or settling into place */
   /* Stacking order across components. Offsets 1–9 order items within a layer. */
   --layer-raised: 10; /* sticky headers, composer dock, inline notices */

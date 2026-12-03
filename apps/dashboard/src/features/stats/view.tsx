@@ -1,8 +1,9 @@
+import { EmptyState } from "../../shared/ui/feedback";
 import { SegmentedControl } from "../../shared/ui/choice";
 import { Notice } from "../../shared/ui/notice";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { BookOpen, Coins, MessagesSquare, TriangleAlert, Wrench } from "lucide-react";
+import { Inbox, BookOpen, Coins, MessagesSquare, TriangleAlert, Wrench } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { ICON } from "../../shared/icon-size";
@@ -12,7 +13,7 @@ import {
   useStatsOverviewQuery,
   useToolStatsQuery,
 } from "../../api/queries";
-import { EmptyState, FailureCount } from "../../shared/components";
+import { FailureCount } from "../../shared/components";
 import { formatDate, formatDurationMs, formatNumber } from "../../shared/format";
 import { useUiText } from "../../shared/i18n";
 import type { StatsOverviewPayload } from "../../api/payloads";
@@ -377,13 +378,13 @@ export function StatsView({ enabled = true }: { enabled?: boolean }) {
     .some((current) => current.isFetching && !current.isPending);
 
   if (!enabled) {
-    return <EmptyState label={t.conversation.unavailable} />;
+    return <EmptyState icon={Inbox}>{t.conversation.unavailable}</EmptyState>;
   }
   if (loading) {
     return <StatsSkeleton />;
   }
   if (error) {
-    return <EmptyState label={t.common.errorPrefix(t.usage.errorLabel, error)} />;
+    return <Notice tone="danger">{t.common.errorPrefix(t.usage.errorLabel, error)}</Notice>;
   }
   const rangeControl = (
     <SegmentedControl className="usage-range" label={t.usage.rangeAria} value={String(days)}
@@ -394,7 +395,7 @@ export function StatsView({ enabled = true }: { enabled?: boolean }) {
     return (
       <div className="usage-page">
         {rangeControl}
-        <EmptyState label={t.usage.empty} />
+        <EmptyState icon={Inbox}>{t.usage.empty}</EmptyState>
       </div>
     );
   }

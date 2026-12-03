@@ -1,3 +1,4 @@
+import { Spinner } from "./spinner";
 import { IconButton } from "./button";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, CornerDownLeft, ExternalLink, RotateCw } from "lucide-react";
@@ -48,7 +49,7 @@ export function BrowserToolbar({ url, enabled, canGoBack, canGoForward, loading,
         <IconButton size="sm" icon={ArrowRight} label={t.manualTools.forward}
           disabled={!enabled || !canGoForward} onClick={() => void run("forward")} />
         <button className="browser-toolbar-reload" type="button" data-preview-refresh aria-label={t.filePreview.refresh} title={t.filePreview.refresh}
-          disabled={!enabled} onClick={() => void run("reload")}><RotateCw size={ICON.md} className={loading ? "is-loading" : undefined} /></button>
+          disabled={!enabled} onClick={() => void run("reload")}>{loading ? <Spinner size="md" /> : <RotateCw size={ICON.md} />}</button>
       </div>
       <div className="browser-toolbar-address" onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) setDraft(null);

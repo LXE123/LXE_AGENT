@@ -8,10 +8,7 @@
 .workspace-group-toggle > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sidebar-session-section .workspace-group-sessions .session-index-open { grid-template-columns: 17px minmax(0, 1fr); gap: var(--space-8); padding-left: var(--space-4); }
 .workspace-group-sessions .session-index-icon { justify-self: center; }
-.workspace-empty { padding: var(--space-8) var(--space-20) var(--space-12); color: var(--sidebar-ink-soft); font-size: var(--font-size-small); }
 .sidebar-session-section .workspace-group-sessions .session-index-list { overflow: visible; max-height: none; margin-right: 0; scrollbar-gutter: auto; }
-.workspace-error, .workspace-loading { font-size: var(--font-size-small); overflow-wrap: anywhere; padding: var(--space-6) var(--space-8); }
-.workspace-error { color: var(--danger); }
 .session-workspace-result { display: block; color: var(--sidebar-ink-soft); font-size: var(--font-size-caption); overflow: hidden; text-overflow: ellipsis; }
 .conversation-workspace { flex-shrink: 0; padding: var(--space-4) var(--space-20) var(--space-8); border-bottom: 1px solid var(--border); }
 .conversation-header-copy > .conversation-workspace { flex: 1; min-width: 0; padding: 0; border: 0; }

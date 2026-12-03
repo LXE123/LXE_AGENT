@@ -170,12 +170,6 @@
   mask-image: linear-gradient(to right, #000 calc(100% - 12px), transparent 100%);
 }
 
-.sidebar-session-section .empty-state {
-  min-height: 90px;
-  background: transparent;
-  color: var(--sidebar-ink-soft);
-}
-
 .sidebar-session-section .session-load-more-error {
   color: var(--danger);
 }
@@ -192,17 +186,7 @@
   margin-top: var(--space-12);
 }
 
-.session-actions-error {
-  margin: var(--space-4) var(--space-6) var(--space-2);
-  color: var(--text-soft);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-ui);
-}
-
-.session-actions-error {
-  color: var(--danger);
-}
-
 .session-delete-note { margin: 0; color: var(--text-soft); font-size: var(--font-size-ui); }
-.workspace-rename-dialog :is(.workspace-rename-path, .session-delete-error) { margin: var(--space-8) 0 0; color: var(--text-soft); font-size: var(--font-size-ui); }
-.workspace-rename-dialog .session-delete-error { color: var(--danger); }
+.session-actions-error { margin: var(--space-4) var(--space-6) var(--space-2); }
+.workspace-rename-dialog .session-delete-error { margin-top: var(--space-8); }
+.workspace-rename-dialog .workspace-rename-path { margin: var(--space-8) 0 0; color: var(--text-soft); font-size: var(--font-size-ui); }

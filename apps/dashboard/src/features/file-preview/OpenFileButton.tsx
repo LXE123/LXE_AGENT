@@ -1,8 +1,9 @@
+import { Spinner } from "../../shared/ui/spinner";
 import { Button, IconButton } from "../../shared/ui/button";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Menu, MenuItem, MenuSeparator, useMenu } from "../../shared/ui/menu";
 import { createPortal } from "react-dom";
-import { ChevronDown, ExternalLink, FolderOpen, LoaderCircle, X } from "lucide-react";
+import { ChevronDown, ExternalLink, FolderOpen, X } from "lucide-react";
 import type { FileFailure, SessionFileRef } from "@lxe/desktop-protocol";
 import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
@@ -40,7 +41,7 @@ export function OpenFileButton({ file, label = false }: { file: SessionFileRef; 
   return <div className="file-open-control">
     <div className="file-open-split" ref={anchor}>
       <button className="file-open-part" type="button" disabled={missing || busy || !loaded || !!queryError} title={missing ? t.fileMissing : preferred ? `${t.open} · ${preferred.name}` : loaded && !error ? t.reveal : t.open} aria-label={missing || preferred || error ? t.open : t.reveal} onClick={() => void act(preferred?.default ? undefined : preferred?.id, !preferred && loaded && !error)}>
-        {busy ? <LoaderCircle className="conversation-spinner" size={ICON.sm} /> : missing ? <ExternalLink size={ICON.sm} /> : preferred?.icon ? <img src={preferred.icon} alt={preferred.name} /> : !preferred && loaded && !error ? <FolderOpen size={ICON.sm} /> : <ExternalLink size={ICON.sm} />}
+        {busy ? <Spinner size="sm" /> : missing ? <ExternalLink size={ICON.sm} /> : preferred?.icon ? <img src={preferred.icon} alt={preferred.name} /> : !preferred && loaded && !error ? <FolderOpen size={ICON.sm} /> : <ExternalLink size={ICON.sm} />}
         {label ? <span>{missing || preferred ? t.open : t.reveal}</span> : null}
       </button>
       {!missing && !(loaded && !error && !apps.length) ? <button className="file-open-part" {...triggerProps} type="button" disabled={busy} aria-label={t.apps}><ChevronDown size={ICON.xs} /></button> : null}

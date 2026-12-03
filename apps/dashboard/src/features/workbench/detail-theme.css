@@ -39,9 +39,6 @@
   justify-self: start; margin: 0 0 var(--space-10) calc(var(--space-6) * -1);
 }
 .workbench-theme .workbench-detail-notice { margin-top: var(--space-16); }
-.workbench-theme .workbench-detail .workbench-loading {
-  display: flex; align-items: center; gap: var(--space-8); margin: var(--space-16) 0; color: var(--text-soft);
-}
 .workbench-theme .workbench-detail :is(.workbench-note, .workbench-disclaimer) {
   margin: var(--space-20) 0 0; color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-read);
 }
@@ -122,7 +119,6 @@
 .workbench-theme .asset-slot-previous .asset-file-name { color: var(--text-soft); }
 .workbench-theme .asset-slot-empty { border: 0; margin: var(--space-16) 0 0; padding: var(--space-12) var(--space-12); border-radius: var(--radius-md); background: var(--fill); }
 .workbench-theme .asset-slot-empty strong { font-weight: var(--font-weight-medium); color: var(--text-soft); }
-.workbench-theme .workbench-detail > .workbench-empty { margin: var(--space-20) 0; }
 
 @container (max-width: 620px) {
   .workbench-theme .workbench-detail-heading { align-items: flex-start; flex-wrap: wrap; gap: var(--space-12); }
