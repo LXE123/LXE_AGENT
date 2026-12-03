@@ -234,7 +234,6 @@
   text-align: left;
 }
 .sent-file-card:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.sent-attachment-error { display: block; font-size: var(--font-size-small); overflow-wrap: anywhere; color: var(--text-soft); }
 .sent-image-dialog::backdrop { backdrop-filter: blur(1.25px); }
 .sent-image-dialog {
   width: 100%;

@@ -1,5 +1,6 @@
+import { Spinner } from "./spinner";
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
-import { LoaderCircle, type LucideIcon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { ICON } from "../icon-size";
 import "./button.css";
 
@@ -26,30 +27,28 @@ interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 
 }
 
 export function Button({
-  variant = "secondary", size = "md", icon, trailingIcon: TrailingIcon,
+  variant = "secondary", size = "md", icon: LeadingIcon, trailingIcon: TrailingIcon,
   loading, disabled, type = "button", className, children, ...props
 }: ButtonProps) {
-  const LeadingIcon = loading ? LoaderCircle : icon;
-  const iconSize = size === "lg" ? ICON.md : ICON.sm;
+  const iconSize = size === "lg" ? "md" : "sm";
   return (
     <button {...props} type={type} className={className ? `ui-button ${className}` : "ui-button"}
       data-variant={variant} data-size={size} aria-busy={loading || props["aria-busy"]} disabled={disabled || loading}>
-      {LeadingIcon && <LeadingIcon aria-hidden="true" size={iconSize} className={loading ? "ui-button-spinner" : undefined} />}
+      {loading ? <Spinner size={iconSize} /> : LeadingIcon && <LeadingIcon aria-hidden="true" size={ICON[iconSize]} />}
       {children}
-      {TrailingIcon && <TrailingIcon aria-hidden="true" size={iconSize} />}
+      {TrailingIcon && <TrailingIcon aria-hidden="true" size={ICON[iconSize]} />}
     </button>
   );
 }
 
 export function IconButton({
-  label, icon, variant = "ghost", size = "md", loading, disabled, type = "button", title = label, className, ...props
+  label, icon: Icon, variant = "ghost", size = "md", loading, disabled, type = "button", title = label, className, ...props
 }: IconButtonProps) {
-  const Icon = loading ? LoaderCircle : icon;
   return (
     <button {...props} type={type} className={className ? `ui-button ui-icon-button ${className}` : "ui-button ui-icon-button"}
       data-variant={variant} data-size={size} aria-label={label} title={title}
       aria-busy={loading || props["aria-busy"]} disabled={disabled || loading}>
-      <Icon aria-hidden="true" size={ICON.md} className={loading ? "ui-button-spinner" : undefined} />
+      {loading ? <Spinner size="md" /> : <Icon aria-hidden="true" size={ICON.md} />}
     </button>
   );
 }

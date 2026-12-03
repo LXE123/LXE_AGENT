@@ -1,3 +1,4 @@
+import { InlineError } from "../../shared/ui/feedback";
 import { Button, IconButton } from "../../shared/ui/button";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
@@ -130,7 +131,7 @@ export function SelectionQuote({ root, quoteRef }: {
         {comment && <IconButton size="sm" icon={X} className="quote-icon" label={t.workspaces.cancel} onClick={dismiss} />}
         <IconButton variant="secondary" size="sm" icon={Check} className="quote-confirm" label={labels.stageQuote} onClick={confirm} />
       </div>
-      {error && <div role="alert">{error}</div>}
+      {error && <InlineError>{error}</InlineError>}
     </div> : <Button variant="ghost" size="sm" className="quote-trigger" onMouseDown={e => e.preventDefault()} onClick={() => {
       setEditing(true);
       document.getSelection()?.removeAllRanges();

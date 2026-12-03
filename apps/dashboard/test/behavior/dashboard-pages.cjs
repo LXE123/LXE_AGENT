@@ -214,17 +214,17 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
       win.webContents.debugger.detach();
     }
   });
-  await step('sidebar, onboarding and fatal recovery load the same bundled application logo', async () => {
-    const decoded = async selector => js(`(async()=>{const image=document.querySelector(${JSON.stringify(selector)});await image.decode();return {src:image.src,width:image.naturalWidth,height:image.naturalHeight,origin:new URL(image.src).origin};})()`);
+  await step('sidebar, onboarding and fatal recovery draw the same application mark', async () => {
+    const drawn = selector => js(`(()=>{const mark=document.querySelector(${JSON.stringify(selector)});const box=mark.getBoundingClientRect();return {width:box.width,height:box.height,paths:[...mark.querySelectorAll('path')].map(path=>path.getAttribute('d')+'|'+(path.parentElement.getAttribute('transform')||''))};})()`);
     await open();
-    const sidebar = await decoded('.sidebar-status-icon img');
+    const sidebar = await drawn('.sidebar-status-icon svg');
     assert.ok(sidebar.width>0&&sidebar.height>0);
-    assert.equal(sidebar.origin, await js('location.origin'));
+    assert.equal(sidebar.paths.length, 3);
     await load('?app=1&complete=false');
-    await waitFor("Boolean(document.querySelector('.desktop-onboarding-mark img'))", 'onboarding');
-    assert.equal((await decoded('.desktop-onboarding-mark img')).src, sidebar.src);
+    await waitFor("Boolean(document.querySelector('.desktop-onboarding-mark svg'))", 'onboarding');
+    assert.deepEqual((await drawn('.desktop-onboarding-mark svg')).paths, sidebar.paths);
     await load('?contracts=1&language=zh'); await js('behavior.mountFailure()'); await settle();
-    assert.equal((await decoded('.desktop-fatal-mark img')).src, sidebar.src);
+    assert.deepEqual((await drawn('.desktop-fatal-mark svg')).paths, sidebar.paths);
     for (const theme of ["light", "dark"]) {
       await js(`document.documentElement.dataset.theme = '${theme}'`); await settle();
       // Buttons fade between theme colors; read them once the fade is over.

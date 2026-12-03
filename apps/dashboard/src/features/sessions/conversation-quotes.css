@@ -47,7 +47,7 @@
   font: inherit; font-size: var(--font-size-ui); line-height: var(--line-height-ui);
 }
 .quote-comment-controls :is(.quote-icon, .quote-confirm) { align-self: flex-end; }
-.selection-quote-card [role="alert"] { margin-top: var(--space-4); color: var(--danger); overflow-wrap: anywhere; }
+.selection-quote-card .ui-inline-error { margin-top: var(--space-4); }
 .quote-preview-content { white-space: pre-wrap; overflow-wrap: anywhere; }
 pre.quote-preview-content { margin: 0; max-height: none; overflow: visible; }
 .quote-preview-content p { margin: var(--space-12) 0 0; }

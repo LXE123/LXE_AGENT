@@ -108,7 +108,7 @@ app.whenReady().then(async () => {
     await step("Image and unsupported files", async () => {
       await click("#open-4"); await wait("document.querySelector('.file-image img')?.naturalWidth > 0", "image");
       await wait("previewFixture.workers.size === 0", "PDF worker released after changing tabs");
-      await click("#open-5"); await wait("!!document.querySelector('.file-preview-empty')", "unsupported");
+      await click("#open-5"); await wait("!!document.querySelector('.file-document-content > .ui-empty-state')", "unsupported");
       assert.equal(await js("document.body.innerText.includes('Never execute')"),false);
     });
     await step("System application menu and native open bridge", async () => {
@@ -233,7 +233,12 @@ app.whenReady().then(async () => {
     });
     win.setSize(1200, 900); await delay(200);
     await step("Active deletion releases document resources and restoration preserves reading state", async () => {
-      await click("#open-3"); await wait("!!document.querySelector('.textLayer span')", "PDF ready before deletion");
+      await click("#open-3");
+      try { await wait("!!document.querySelector('.textLayer span')", "PDF ready before deletion"); }
+      catch (error) {
+        console.error(await js(`Array.from(document.querySelectorAll('.file-layout,.file-sidebar,.file-visual,.file-pdf,.file-pdf-page')).slice(0,7).map(e=>[e.className, e.getBoundingClientRect().toJSON(), e.scrollTop, e.scrollLeft,e.innerHTML.slice(0,160)])`));
+        throw error;
+      }
       await js("var z=document.querySelector('.file-zoom-bar select');z.value='200';z.dispatchEvent(new Event('change',{bubbles:true}));previewFixture.fault('doc.pdf','not_found')");
       await wait("!!document.querySelector('.file-failure-panel') && previewFixture.workers.size===0 && previewFixture.pending.size===0", "deleted PDF released by active timer");
       assert.equal(await js("!!document.querySelector('.file-pdf canvas')"), false);
@@ -297,7 +302,7 @@ app.whenReady().then(async () => {
     await step("App query failures stay in menus and explicit open failure gets one transient notice", async () => {
       win.show(); win.focus(); win.webContents.focus(); await delay(100);
       await js("previewFixture.appFailure(true)"); await click("#open-5");
-      await wait("!!document.querySelector('.file-preview-empty')", "valid file remains previewable");
+      await wait("!!document.querySelector('.file-document-content > .ui-empty-state')", "valid file remains previewable");
       await click(".file-document-toolbar .file-open-split button:last-child");
       await wait("document.querySelector('.file-apps-failure')?.textContent.includes('无法获取应用列表')", "query failure menu");
       assert.equal(await js("document.querySelectorAll('.file-action-notice').length"), 0);
@@ -490,7 +495,7 @@ app.whenReady().then(async () => {
       assert.equal(await js(reads), before, "unchanged checks skip file reads");
       assert.ok(await js(`${keyword} === window.originalKeyword`), "wrapping and polling preserve mounted nodes");
       await js("previewFixture.change(); window.dispatchEvent(new Event('focus'))");
-      await wait(`${reads} >= ${before + 2} && !document.querySelector('.file-preview-loading')`, "version change reread both pages");
+      await wait(`${reads} >= ${before + 2} && !document.querySelector('.file-document-content .ui-loading-state')`, "version change reread both pages");
       assert.ok(await js(`${keyword} === window.originalKeyword`), "same text keeps the original highlighted node");
       write("const last = 3;");
       await js("previewFixture.change(); window.dispatchEvent(new Event('focus'))");

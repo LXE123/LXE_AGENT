@@ -1,3 +1,4 @@
+import { EmptyState } from "../../shared/ui/feedback";
 // Adapted from dsh ui-input-trigger/MenuView and ui-reference (MIT).
 // Source and license: THIRD_PARTY_NOTICES.md, public/legal/composer/DeepSeek-MIT.txt.
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
@@ -68,7 +69,7 @@ export function ComposerCandidateMenu(props: {
           </span> : null}
         </div>;
       })}
-      {!props.busy && !props.items.length ? <div className="composer-candidate-status">{t.empty}</div> : null}
+      {!props.busy && !props.items.length ? <EmptyState layout="inline">{t.empty}</EmptyState> : null}
     </div>
   </div>;
 }

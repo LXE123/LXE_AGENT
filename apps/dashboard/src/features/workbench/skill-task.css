@@ -97,11 +97,6 @@
 
 .skill-task-reply { min-width: 0; color: var(--text); font-size: var(--font-size-ui); }
 
-.skill-task-empty {
-  margin: var(--space-24) 0 0; padding: var(--space-48) var(--space-24); border: 1px dashed var(--border); border-radius: var(--radius-md);
-  color: var(--text-soft); font-size: var(--font-size-ui); text-align: center;
-}
-
 @container (max-width: 860px) {
   .skill-task-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .skill-task-side, .skill-task-main { margin: 0; padding: 0; background: none; }

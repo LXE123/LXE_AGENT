@@ -1,3 +1,5 @@
+import { Notice } from "../../shared/ui/notice";
+import { LoadingState } from "../../shared/ui/feedback";
 import { Button } from "../../shared/ui/button";
 import { useEffect, useState } from "react";
 import type { CliCommandPayload, SkillPayload, UserSkillPayload } from "@lxe/desktop-protocol";
@@ -30,7 +32,7 @@ function UserSkillPreview({ skill, close, onUse, onRecycled }: {
       {skill.unavailable_reason && skill.unavailable_reason !== "disabled" ? <p className="user-skill-error">{
         skill.unavailable_reason === "permission" ? t.userSkills.permission : skill.unavailable_reason
       }</p> : null}
-      {mutation.isError ? <p role="alert">{queryError(mutation.error)}</p> : null}
+      {mutation.isError ? <Notice tone="danger">{queryError(mutation.error)}</Notice> : null}
     </>}
     footer={<>
       <Button variant="danger" size="lg" className="skill-recycle-button" disabled={mutation.isPending}
@@ -54,9 +56,9 @@ export function SkillsCatalogView({ skills, commands, onOpen, onConversation }: 
     if (query.data && !selected) setSelectedId(null);
   }, [query.data, selected]);
   return <>
-    {query.isError ? <p role="alert">{queryError(query.error)}</p> : null}
+    {query.isError ? <Notice tone="danger">{queryError(query.error)}</Notice> : null}
     {recycled ? <p role="status">{t.userSkills.recycled} <span className="mono user-skill-location">{recycled}</span></p> : null}
-    {query.isPending ? <p role="status">{t.skillModal.loadingContent}</p> : null}
+    {query.isPending ? <LoadingState>{t.skillModal.loadingContent}</LoadingState> : null}
     <SkillsView skills={skills} commands={commands} userSkills={query.data?.items ?? []} onOpen={onOpen}
       onOpenUser={skill => setSelectedId(skill.id)} />
     {selected ? <UserSkillPreview key={selected.id} skill={selected} close={() => setSelectedId(null)}

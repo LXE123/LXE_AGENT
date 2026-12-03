@@ -1,5 +1,7 @@
+import { Spinner } from "../../shared/ui/spinner";
+import { InlineError } from "../../shared/ui/feedback";
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, Images, LoaderCircle } from "lucide-react";
+import { ChevronRight, Images } from "lucide-react";
 import { ICON } from "../../shared/icon-size";
 import { queryError, useImageViewPreviewQuery } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
@@ -35,9 +37,9 @@ function ImageTile({ row, sessionId }: { row: ConversationRow; sessionId?: strin
     <button type="button" className="sent-image-tile" title={view.name} aria-label={view.name}
       disabled={!sessionId} onClick={() => setExpanded(true)}>
       {preview.data?.data_url ? <img src={preview.data.data_url} alt={view.name} />
-        : <>{preview.isLoading ? <LoaderCircle className="conversation-spinner" size={ICON.lg} /> : <Images size={ICON.xl} />}<span>{view.name}</span></>}
+        : <>{preview.isLoading ? <Spinner size="lg" /> : <Images size={ICON.xl} />}<span>{view.name}</span></>}
     </button>
-    {error ? <span className="sent-attachment-error" role="alert">{error}</span> : null}
+    {error ? <InlineError>{error}</InlineError> : null}
     {expanded ? <ExpandedImage row={row} sessionId={sessionId} onClose={() => setExpanded(false)} /> : null}
   </div>;
 }

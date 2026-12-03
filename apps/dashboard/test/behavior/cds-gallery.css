@@ -60,3 +60,6 @@ body.cds-sample-body { margin: 0; min-height: 0; height: auto; overflow: auto; b
 #choice-chips { gap: 8px; }
 
 .gallery-menu-triggers { display: flex; align-items: center; justify-content: space-between; }
+.gallery-feedback { display: grid; gap: var(--space-12); }
+#feedback-spinners > span { display: inline-flex; align-items: center; gap: var(--space-4); }
+#feedback-retry { width: min(100%, 30ch); min-width: 0; }

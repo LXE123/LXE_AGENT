@@ -1,0 +1,7 @@
+.ui-spinner { flex: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-spinner { animation: ui-spinner-turn var(--spinner-period) linear infinite; }
+}
+
+@keyframes ui-spinner-turn { to { transform: rotate(360deg); } }

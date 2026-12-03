@@ -66,7 +66,7 @@
 .desktop-settings-theme .desktop-settings-nav-item.active strong { font-weight: var(--font-weight-semibold); }
 .desktop-settings-theme .desktop-settings-nav-item.active > svg { color: inherit; }
 .desktop-settings-theme .desktop-settings-language { padding: var(--space-12) var(--space-10) 0; gap: var(--space-10); font-weight: var(--font-weight-regular); font-size: var(--font-size-small); }
-.desktop-settings-search-empty { margin: var(--space-8) var(--space-12); color: var(--text-soft); font-size: var(--font-size-ui); line-height: var(--line-height-read); }
+.desktop-settings-search-empty { margin: var(--space-8) var(--space-12); }
 .desktop-settings-theme .desktop-settings-content {
   padding: var(--space-40) var(--space-40) var(--space-40);
   background: var(--surface);

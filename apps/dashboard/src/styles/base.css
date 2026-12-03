@@ -71,6 +71,7 @@
   --duration-fast: 120ms; /* hover, press, color and opacity changes */
   --duration-base: 160ms; /* toggles, chevrons, knobs, popovers appearing */
   --duration-slow: 240ms; /* expanding sections, panels, charts drawing in */
+  --spinner-period: 1s;
   --ease-out: cubic-bezier(0.2, 0.75, 0.25, 1); /* things arriving or settling into place */
   /* Stacking order across components. Offsets 1–9 order items within a layer. */
   --layer-raised: 10; /* sticky headers, composer dock, inline notices */
@@ -147,11 +148,10 @@
   --chart-grid: #e1e0d9;
   --chart-baseline: #c3c2b7;
   /* Fixed in both themes: document previews (PDF, sheets, HTML) render on paper,
-     destructive buttons keep white text, and the app mark keeps its own backing. */
+     and destructive buttons keep white text. */
   --paper: #ffffff;
   --paper-ink: #222222;
   --text-on-danger: #ffffff;
-  --app-mark-backing: #f8f4f1;
   --assistant-content-width: 722px;
 
   /* Windows keeps a scrollbar on screen whether or not it is in use and gives it

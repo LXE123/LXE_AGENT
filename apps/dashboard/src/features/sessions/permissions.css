@@ -1,5 +1,4 @@
 .ui-menu.permission-menu { width: min(320px, calc(100vw - 96px)); }
-.permission-error { color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--font-size-small); }
 .permission-picker > .permission-error { position: absolute; bottom: 100%; background: var(--surface); padding: var(--space-10); width: 300px; box-shadow: var(--shadow-md); border-radius: var(--radius-md); z-index: calc(var(--layer-raised) + 2); }
 
 /* LXE adaptation of CDS surface, ink and state tokens; not an upstream approval-card spec. */

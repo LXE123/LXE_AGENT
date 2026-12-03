@@ -1,3 +1,5 @@
+import { Notice } from "../../shared/ui/notice";
+import { EmptyState, LoadingState, InlineError } from "../../shared/ui/feedback";
 import { Button, IconButton } from "../../shared/ui/button";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight, File, Folder, RefreshCw } from "lucide-react";
@@ -57,7 +59,14 @@ function Directory({ session, path, open, refresh, state, rootChanged }: { sessi
       if (state.tree.expanded.has(entry.path)) state.tree.expanded.delete(entry.path); else state.tree.expanded.add(entry.path); rerender(n => n + 1);
     }}>{entry.kind === "directory" ? <><ChevronRight size={ICON.xs} style={{ transform: state.tree.expanded.has(entry.path) ? "rotate(90deg)" : undefined }} /><Folder size={ICON.sm} /></> : <File size={ICON.sm} />}<span>{entry.name}</span></button>
     {entry.kind === "directory" && state.tree.expanded.has(entry.path) ? <Directory session={session} path={entry.path} open={open} refresh={refresh} state={state} rootChanged={rootChanged} /> : null}
-  </li>)}{busy ? <li className={!page ? "file-preview-loading" : undefined} role="status">{t.loading}</li> : null}{!busy && page?.entries.length === 0 ? <li>{t.empty}</li> : null}{error ? <li role="alert">{error}<Button variant="ghost" size="sm" className="file-tree-action" onClick={() => void reload()}>{t.retry}</Button></li> : null}{page?.next != null ? <li><Button variant="ghost" size="sm" className="file-tree-action" onClick={() => void reload(true)} disabled={busy}>{t.more}</Button></li> : null}</ul>;
+  </li>)}
+    {busy ? <li><LoadingState layout={page || path ? "inline" : "block"}>{t.loading}</LoadingState></li> : null}
+    {!busy && page?.entries.length === 0 ? <li><EmptyState layout="inline">{t.empty}</EmptyState></li> : null}
+    {error ? <li>{path
+      ? <InlineError onRetry={() => void reload()} retryLabel={t.retry}>{error}</InlineError>
+      : <Notice tone="danger" action={<Button variant="ghost" size="sm" onClick={() => void reload()}>{t.retry}</Button>}>{error}</Notice>}
+    </li> : null}
+    {page?.next != null ? <li><Button variant="ghost" size="sm" className="file-tree-action" onClick={() => void reload(true)} disabled={busy}>{t.more}</Button></li> : null}</ul>;
 }
 export function FileTree({ session, open, state }: { session: string; open(file: SessionFileRef, name: string): void; state: ReadingState }) {
   const [refresh, setRefresh] = useState(0), [root, setRoot] = useState(state.tree.root), t = useUiText().filePreview;

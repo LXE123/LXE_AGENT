@@ -1,3 +1,4 @@
+import { EmptyState, LoadingState } from "../../shared/ui/feedback";
 import { Notice } from "../../shared/ui/notice";
 // Landing view: last-24h overview with recent activity.
 import { Button } from "../../shared/ui/button";
@@ -20,14 +21,11 @@ function HomeQueryState({ error, loading, empty, onRetry }: {
   onRetry: () => void;
 }) {
   const t = useUiText();
-  return (
-    <div className={error ? "home-query-state is-error" : "home-query-state"} role="status">
-      {error ? <>
-        <span>{t.common.errorPrefix(t.errors.api, queryError(error))}</span>
-        <Button variant="ghost" size="sm" className="home-panel-link" onClick={onRetry}>{t.home.retry}</Button>
-      </> : loading ? t.common.loading : empty}
-    </div>
-  );
+  if (error) return <Notice tone="danger" action={<Button variant="ghost" size="sm" onClick={onRetry}>{t.home.retry}</Button>}>
+    {t.common.errorPrefix(t.errors.api, queryError(error))}
+  </Notice>;
+  if (loading) return <LoadingState layout="inline" />;
+  return empty ? <EmptyState layout="inline" role="status">{empty}</EmptyState> : null;
 }
 
 export function DashboardHome({

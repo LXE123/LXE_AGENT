@@ -126,7 +126,7 @@ app.whenReady().then(async () => {
       await tabTo(search); const focus = await measure(search);
       assert.notEqual(focus.shadow, "none"); assert.equal(focus.width, field.width); assert.equal(focus.height, field.height);
       await hover(search); assert.equal((await measure(search)).shadow, focus.shadow);
-      await win.webContents.insertText("不会匹配的任务"); await wait("document.querySelector('.automation-empty h2')?.textContent === '没有匹配的任务'");
+      await win.webContents.insertText("不会匹配的任务"); await wait("document.querySelector('.automation-detail .ui-empty-title')?.textContent === '没有匹配的任务'");
       assert.equal(await js("!!document.querySelector('.automation-detail-heading')"), false);
       win.webContents.selectAll(); await delay(30); await key("Backspace"); await wait("document.querySelector('.automation-row.selected')");
       passed.push(`${theme}: field hover/focus, editable search and filtered empty state`);
@@ -199,7 +199,7 @@ app.whenReady().then(async () => {
       await tabTo(search); assert.equal(await js("document.querySelector('#automation-availability')?.textContent.includes('尚未就绪')"), true);
       passed.push(`${theme}: offline explanation, disabled button ignores hover/click and Tab skips it`);
 
-      await load(theme, "empty"); await wait("document.querySelector('.automation-empty')");
+      await load(theme, "empty"); await wait("document.querySelector('.automations-page > .ui-empty-state')");
       assert.equal(await js("document.querySelectorAll('.automation-primary').length"), 1);
       assert.equal(await js("document.querySelectorAll('.automation-create').length"), 1);
       assert.equal(await js("!!document.querySelector('.automations-list, .automations-body')"), false);
@@ -215,11 +215,11 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.querySelectorAll('.automation-create').length"), 1);
       assert.equal(await js("!!document.querySelector('.automations-list')"), false);
       passed.push(`${theme}: first creation reveals both panes and last deletion restores full-page empty view`);
-      await load(theme, "loading"); assert.equal(await js("document.querySelector('.automation-loading').textContent.includes('正在加载')"), true);
+      await load(theme, "loading"); assert.equal(await js("document.querySelector('.automations-page > .ui-loading-state[role=status]').textContent.includes('正在加载')"), true);
       passed.push(`${theme}: loading does not show empty invitation`);
       await load(theme, "error"); await wait("document.querySelector('[role=alert]')");
       assert.match(await js("document.querySelector('[role=alert]').textContent"), /SQLITE_BUSY/);
-      assert.equal(await js("!!document.querySelector('.automation-empty')"), false);
+      assert.equal(await js("!!document.querySelector('.automations-page > .ui-empty-state')"), false);
       passed.push(`${theme}: real fixture error retained, no false empty state`);
       await load(theme, "save-error"); await click(create); await wait("document.querySelector('dialog')?.open");
       await type(name, "保存错误验收"); await type(prompt, "用于检查保存失败后的编辑和错误展示。"); await chooseWorkspace(); await click(save);

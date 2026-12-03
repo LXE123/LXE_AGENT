@@ -131,10 +131,7 @@
 }
 .app-sidebar.conversation-chrome-theme .workspace-empty {
   min-height: var(--control-sm);
-  padding: var(--space-6) var(--space-8) var(--space-6) calc(var(--sidebar-row-pad) + var(--sidebar-icon-column) + 8px);
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-  line-height: var(--line-height-read);
+  padding: var(--space-6) var(--space-8) var(--space-6) calc(var(--sidebar-row-pad) + var(--sidebar-icon-column) + var(--space-8));
 }
 .app-sidebar.conversation-chrome-theme .workspace-load-more {
   justify-self: start;

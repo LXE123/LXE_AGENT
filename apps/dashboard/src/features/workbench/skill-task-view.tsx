@@ -1,4 +1,5 @@
 import { CheckboxChip, Switch } from "../../shared/ui/choice";
+import { EmptyState } from "../../shared/ui/feedback";
 import { Field, Input, Select, Textarea } from "../../shared/ui/field";
 import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
@@ -336,7 +337,7 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
           <StreamingMarkdown text={outcome.reply} />
         </section> : null}
       </> : null}
-    </article> : <p className="skill-task-empty">{copy.noRuns}</p>}
+    </article> : <EmptyState>{copy.noRuns}</EmptyState>}
     </div>
     </div>
     {confirmFullAccess ? <FullAccessConfirmation pending={false} ready error=""

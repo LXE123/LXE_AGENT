@@ -1,5 +1,7 @@
+import { Spinner } from "../../shared/ui/spinner";
+import { InlineError } from "../../shared/ui/feedback";
 import { useState } from "react";
-import { Image as ImageIcon, LoaderCircle, X } from "lucide-react";
+import { Image as ImageIcon, X } from "lucide-react";
 import type { DesktopDraftAttachmentPayload } from "@lxe/desktop-protocol";
 import { ICON } from "../../shared/icon-size";
 import { queryError, useDraftImagePreviewQuery } from "../../api/queries";
@@ -19,12 +21,12 @@ export function DraftImageAttachment({ attachment, onRemove }: {
       <button className="turn-file-chip" type="button" title={attachment.name} aria-label={attachment.name}
         aria-busy={preview.isFetching} onClick={() => setExpanded(true)}>
         {url ? <img className="input-attachment-preview" src={url} alt={attachment.name} />
-          : preview.isFetching ? <LoaderCircle className="conversation-spinner" size={ICON.md} /> : <ImageIcon size={ICON.md} />}
+          : preview.isFetching ? <Spinner size="md" /> : <ImageIcon size={ICON.md} />}
       </button>
       {onRemove ? <button type="button" className="input-attachment-remove input-attachment-overlay-remove" aria-label={t.conversation.removeAttachment(attachment.name)}
         onClick={() => onRemove(attachment.attachment_id)}><X size={ICON.xs} /></button> : null}
     </span>
-    {error ? <span className="turn-file-error" role="alert">{attachment.name}: {error}</span> : null}
+    {error ? <InlineError className="turn-file-error">{attachment.name}: {error}</InlineError> : null}
     {expanded ? <DraftImagePreview attachment={attachment} onClose={() => setExpanded(false)} /> : null}
   </>;
 }

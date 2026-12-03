@@ -1,3 +1,5 @@
+import { Notice } from "../../shared/ui/notice";
+import { LoadingState } from "../../shared/ui/feedback";
 import { SegmentedControl } from "../../shared/ui/choice";
 import { useMemo, useState } from "react";
 import type { CSSProperties } from "react";
@@ -90,9 +92,9 @@ export function ConversationWelcome({ enabled = true }: { enabled?: boolean }) {
         </div>
 
         {error ? (
-          <p className="welcome-status error">{error}</p>
+          <Notice tone="danger">{error}</Notice>
         ) : !summary ? (
-          <p className="welcome-status">{t.welcome.loading}</p>
+          <LoadingState>{t.welcome.loading}</LoadingState>
         ) : (
           <div className="welcome-body">
             <dl className="welcome-metrics">

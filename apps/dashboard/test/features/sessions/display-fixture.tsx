@@ -380,7 +380,7 @@ function Fixture(){
     argument.textContent=originalArgument;
     assert(summary.getAttribute("aria-expanded")==="false","tool details not collapsed by default");
     assert(icon().title==="运行中"&&icon().textContent==="","status should be icon-only with title");
-    const spinner=icon().querySelector<HTMLElement>(".conversation-spinner")!;
+    const spinner=icon().querySelector<HTMLElement>(".ui-spinner")!;
     const animation=getComputedStyle(spinner);
     assert(animation.animationIterationCount==="infinite","spinner does not keep animating");
     const startedAt=Number(spinner.getAnimations()[0]?.currentTime??0);
@@ -420,7 +420,7 @@ function Fixture(){
   };
   const answerFooter=async()=>{
     select("footer");await delay(150);
-    const hint=document.querySelector<HTMLElement>(".conversation-empty")!;
+    const hint=document.querySelector<HTMLElement>(".conversation-feed .ui-empty-state")!;
     assert(hint&&!hint.querySelector("svg"),"empty chat hint missing or still has icon");
     assert(getComputedStyle(hint).backgroundColor==="rgba(0, 0, 0, 0)"&&["auto","0px"].includes(getComputedStyle(hint).minHeight),"empty hint still looks like a card");
     const turn={turn_id:"footer-turn",status:"completed" as const,elapsed_ms:99000};

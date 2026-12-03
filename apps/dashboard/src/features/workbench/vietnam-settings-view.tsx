@@ -1,8 +1,9 @@
+import { LoadingState } from "../../shared/ui/feedback";
 import { Field, Input } from "../../shared/ui/field";
 import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import { useCallback, useEffect, useState } from "react";
-import { Download, FileSpreadsheet, Upload, Save, LoaderCircle } from "lucide-react";
+import { Download, FileSpreadsheet, Upload, Save } from "lucide-react";
 import type { DesktopVietnamParameters, DesktopVietnamSettingsState } from "@lxe/desktop-protocol";
 import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
@@ -108,7 +109,7 @@ export function VietnamSettingsWorkbench({ onBack }: { onBack: () => void }) {
     <WorkbenchPageHeader title={copy.title} titleId="vietnam-settings-title" description={copy.subtitle} onBack={onBack} />
     {error ? <Notice tone="danger" className="workbench-detail-notice">{error}</Notice> : null}
     {notice ? <Notice tone="success" className="workbench-detail-notice">{notice}</Notice> : null}
-    {loading ? <p className="workbench-loading" role="status"><LoaderCircle className="spin" size={ICON.md} />{copy.loading}</p> : null}
+    {loading ? <LoadingState>{copy.loading}</LoadingState> : null}
     {!loading && !state ? <Button size="lg" className="workbench-refresh workbench-action" onClick={() => void load()}>{copy.retry}</Button> : null}
     <article className="workbench-settings-card vietnam-settings-card vietnam-template-card">
       <header className="asset-slot-header"><h3>{copy.template}</h3>

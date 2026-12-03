@@ -106,7 +106,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.equal(await js("document.querySelectorAll('.asset-slot').length"), 5, "last data survives a refresh error");
     await js("behavior.assets.mode('empty')"); await click('.workbench-refresh');
     assert.equal(await js("document.querySelectorAll('.asset-slot').length"), 0);
-    assert.ok(await js("Boolean(document.querySelector('.workbench-empty[role=status]'))"));
+    assert.ok(await js("Boolean(document.querySelector('.input-assets-view > .ui-empty-state[role=status]'))"));
     await capture("assets-empty-dark");
     await click('.workbench-back');
     await waitFor("document.querySelectorAll('.workbench-tool-card').length===4", "back returns to settings and tools");
@@ -178,6 +178,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.equal(await js("document.querySelector('.workbench-detail h1').textContent"), "FBA 库容报告", "the page takes its title from agents/lxe.yaml");
     await waitFor("document.querySelectorAll('.skill-task-chips input[type=checkbox]').length===15", "choices ready");
     await waitFor("!document.querySelector('.skill-task-start button').disabled", "skill checked");
+    assert.ok(await js("document.querySelector('.skill-task-main > .ui-empty-state')?.textContent.includes('还没有运行')"));
     assert.equal(await js("document.querySelectorAll('.skill-task-chips input:checked').length"), 8, "the declared default selects all eight sites");
     await themes("task-start");
     await click(".skill-task-start button");
@@ -205,7 +206,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     win.webContents.debugger.attach("1.3");
     try {
       await win.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
-      assert.equal(await js("getComputedStyle(document.querySelector('.skill-task-state .ui-badge-spinner')).animationName"), "ui-badge-spin", "the running badge spins");
+      assert.equal(await js("getComputedStyle(document.querySelector('.skill-task-state .ui-spinner')).animationName"), "ui-spinner-turn", "the running badge spins");
     } finally { win.webContents.debugger.detach(); }
     assert.equal(await js("(() => { const form = document.querySelector('.skill-task-form').getBoundingClientRect(); const run = document.querySelector('.skill-task-run').getBoundingClientRect(); return run.left > form.right && Math.abs(run.top - form.top) < 4; })()"), true, "start on the left, results on the right");
     assert.equal(await js("(() => { const side = document.querySelector('.skill-task-side'), layout = document.querySelector('.skill-task-layout').getBoundingClientRect(), box = side.getBoundingClientRect(), run = document.querySelector('.skill-task-run').getBoundingClientRect(); return getComputedStyle(side).backgroundSize === '1px calc(100% - 20px)' && Math.abs(box.bottom - layout.bottom) < 1 && Math.abs(box.right - (document.querySelector('.skill-task-form').getBoundingClientRect().right + run.left) / 2) < 2; })()"), true, "a rule starting below the header sits midway between the columns");

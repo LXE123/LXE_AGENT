@@ -1,3 +1,4 @@
+import { InlineError } from "../../shared/ui/feedback";
 import { Field, Textarea } from "../../shared/ui/field";
 import { Button, IconButton } from "../../shared/ui/button";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -179,7 +180,7 @@ export function UserQuestionCard({ request, onAnswered, onBusy }: {
         label={stopping ? t.stopping : t.stop} />
     </header>
     <div className="user-question-fields" ref={fields}>
-      {error ? <div className="user-question-error" role="alert">{error}</div> : null}
+      {error ? <InlineError className="user-question-error">{error}</InlineError> : null}
       <fieldset key={question.id} disabled={disabled} aria-labelledby={titleId}>
         {answer.state === "skipped" ? <span className="user-question-hint" role="status">{t.skipped}</span> : null}
         {question.multi_select ? <span className="user-question-hint">{t.multiple}</span> : null}

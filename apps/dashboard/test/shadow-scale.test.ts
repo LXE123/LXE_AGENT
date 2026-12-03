@@ -37,7 +37,7 @@ test("dashboard CSS takes elevation from the shadow levels", () => {
   expect(levels).toEqual(new Set(["--shadow-sm", "--shadow-md", "--shadow-lg"]));
   const all = css.flatMap(({ file, text }) => [...text.matchAll(/(?<![\w-])box-shadow\s*:\s*([^;{}]+)/g)]
     .map(match => ({ file, line: text.slice(0, match.index).split("\n").length, value: match[1].replace(/!important/, "").trim() })));
-  expect(all.length).toBeGreaterThanOrEqual(109);
+  expect(all.length).toBeGreaterThanOrEqual(105);
   const raw = all.filter(({ file, value }) => layers(value).some(layer => casts(layer) && !(file === "styles/models.css" && !layer.includes("var(--shadow-"))));
   expect(raw.map(({ file, line, value }) => `${file}:${line} box-shadow: ${value}`)).toEqual([]);
 });

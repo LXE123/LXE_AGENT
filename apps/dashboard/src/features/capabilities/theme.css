@@ -23,10 +23,6 @@
 }
 .capabilities-theme :where(.catalog-section-toggle, .catalog-item, .workspace-subnav-item):disabled { cursor: not-allowed; color: var(--text-muted); }
 .capabilities-theme .dashboard-refresh-indicator { background: var(--surface-popover); }
-.capabilities-theme .empty-state {
-  padding: var(--space-32) var(--space-20); border: 1px solid var(--border); border-radius: var(--radius-lg);
-  background: var(--bg); color: var(--text-soft); box-shadow: none;
-}
 
 /* Catalog groups form a directory. Only the item under the pointer is filled. */
 .capabilities-theme .catalog-page { --catalog-hue-strong: var(--text-soft); }
@@ -95,7 +91,6 @@
 .capabilities-theme .models-source-heading h2 svg { color: var(--text-soft); }
 .capabilities-theme .models-source-heading p { font-size: var(--font-size-ui); }
 .capabilities-theme .models-source-heading .models-source-counts { font-size: var(--font-size-small); color: var(--text-muted); }
-.capabilities-theme .models-source-empty { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg); }
 .capabilities-theme .models-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-20); }
 .capabilities-theme .models-grid .model-card[data-provider] {
   --model-hue: var(--accent);
