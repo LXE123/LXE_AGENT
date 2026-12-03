@@ -58,7 +58,10 @@ function App() { const [state, setState] = React.useState(null); const [busy, se
 const bundle = await Bun.build({ entrypoints: [entry], target: "browser", jsx: { runtime: "classic" } });
 if (!bundle.success) throw new Error(String(bundle.logs));
 const js = await bundle.outputs[0]!.text();
-const css = readFileSync(join(root, "apps/dashboard/src/styles.css"), "utf8");
+// styles.css only @imports its parts under styles/, so serve the bundled result.
+const styleBundle = await Bun.build({ entrypoints: [join(root, "apps/dashboard/src/styles.css")], target: "browser" });
+if (!styleBundle.success) throw new Error(String(styleBundle.logs));
+const css = await styleBundle.outputs.find(output => output.path.endsWith(".css"))!.text();
 const page = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(req) {
   const url = new URL(req.url);
   if (url.pathname === "/scenario") { scenario = url.searchParams.get("value") || "success"; return new Response("ok"); }

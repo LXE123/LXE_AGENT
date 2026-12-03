@@ -69,7 +69,7 @@ def test_catalog_help_examples_are_valid_command_line_arguments():
 def test_unknown_help_target_is_error_and_internal_help_remains_explicit(capsys):
     assert cli.main(['mabang', 'missing', '--help']) == cli.EXIT_USAGE
     assert json.loads(capsys.readouterr().out)['error']['code'] == 'unknown_command'
-    assert cli.main(['vietnam', 'replenishment', 'settings', '--help']) == 0
+    assert cli.main(['assets', 'list', '--help']) == 0
     assert capsys.readouterr().out.strip()
 
 

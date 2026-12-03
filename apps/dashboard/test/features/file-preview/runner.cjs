@@ -108,7 +108,7 @@ app.whenReady().then(async () => {
     await step("Image and unsupported files", async () => {
       await click("#open-4"); await wait("document.querySelector('.file-image img')?.naturalWidth > 0", "image");
       await wait("previewFixture.workers.size === 0", "PDF worker released after changing tabs");
-      await click("#open-5"); await wait("!!document.querySelector('.file-preview-empty')", "unsupported");
+      await click("#open-5"); await wait("!!document.querySelector('.file-document-content > .ui-empty-state')", "unsupported");
       assert.equal(await js("document.body.innerText.includes('Never execute')"),false);
     });
     await step("System application menu and native open bridge", async () => {
@@ -125,7 +125,7 @@ app.whenReady().then(async () => {
       await click(".file-tree-scroll > .file-tree-level > li:last-child > button"); await wait("document.body.innerText.includes('file-201.txt')", "second directory page");
       await js("document.querySelector('.file-tree-scroll').scrollTop=500"); await delay(100);
       await click("#open-0"); await wait("previewFixture.watches.size===0", "tree watches released");
-      await click("[role=tab][title='工作区文件']"); await wait("previewFixture.watches.size===2 && document.querySelector('.file-tree-scroll')?.scrollTop > 400", "tree expansion, pages and scroll restored");
+      await click("[role=tab][aria-label='工作区文件']"); await wait("previewFixture.watches.size===2 && document.querySelector('.file-tree-scroll')?.scrollTop > 400", "tree expansion, pages and scroll restored");
       await js("previewFixture.removeTreeFile()"); await wait("!document.body.innerText.includes('nested.txt')", "visible directory auto-refresh");
       const count=await js("document.querySelectorAll('[role=tab]').length");
       await js("previewFixture.switchSession()"); await delay(100); assert.equal(await js("!!document.querySelector('.file-sidebar')"),false); assert.equal(await js("previewFixture.watches.size"),0);
@@ -233,7 +233,12 @@ app.whenReady().then(async () => {
     });
     win.setSize(1200, 900); await delay(200);
     await step("Active deletion releases document resources and restoration preserves reading state", async () => {
-      await click("#open-3"); await wait("!!document.querySelector('.textLayer span')", "PDF ready before deletion");
+      await click("#open-3");
+      try { await wait("!!document.querySelector('.textLayer span')", "PDF ready before deletion"); }
+      catch (error) {
+        console.error(await js(`Array.from(document.querySelectorAll('.file-layout,.file-sidebar,.file-visual,.file-pdf,.file-pdf-page')).slice(0,7).map(e=>[e.className, e.getBoundingClientRect().toJSON(), e.scrollTop, e.scrollLeft,e.innerHTML.slice(0,160)])`));
+        throw error;
+      }
       await js("var z=document.querySelector('.file-zoom-bar select');z.value='200';z.dispatchEvent(new Event('change',{bubbles:true}));previewFixture.fault('doc.pdf','not_found')");
       await wait("!!document.querySelector('.file-failure-panel') && previewFixture.workers.size===0 && previewFixture.pending.size===0", "deleted PDF released by active timer");
       assert.equal(await js("!!document.querySelector('.file-pdf canvas')"), false);
@@ -242,7 +247,7 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.querySelectorAll('.file-action-notice').length"), 0);
       await js("previewFixture.fault('doc.pdf')");
       await wait("!!document.querySelector('.textLayer span') && document.querySelector('.file-zoom-bar select')?.value==='200'", "automatic recovery restores zoom");
-      assert.equal(await js("document.querySelectorAll('[role=tab][title=\"doc.pdf\"]').length"), 1);
+      assert.equal(await js("document.querySelectorAll('[role=tab][aria-label=\"doc.pdf\"]').length"), 1);
     });
     await step("Missing first-open tabs, permissions and history have distinct states", async () => {
       await click("[aria-label='关闭 图.png']");
@@ -250,7 +255,7 @@ app.whenReady().then(async () => {
       await wait("!!document.querySelector('.file-failure-panel')", "first-open missing tab");
       assert.ok(await js("document.querySelector('[role=tab][aria-selected=true]').textContent.includes('图.png')"));
       await js("previewFixture.fault('图.png')"); await wait("document.querySelector('.file-image img')?.naturalWidth > 0", "initially missing file automatically recovers");
-      assert.equal(await js("document.querySelectorAll('[role=tab][title=\"图.png\"]').length"), 1);
+      assert.equal(await js("document.querySelectorAll('[role=tab][aria-label=\"图.png\"]').length"), 1);
       await js("previewFixture.fault('图.png','not_found')");
       await click("#open-history"); await wait("document.querySelector('.file-image img')?.naturalWidth > 0", "history remains readable");
       assert.ok(await js("document.querySelector('.file-preview-note').textContent.includes('源文件不存在')"));
@@ -258,7 +263,7 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.querySelectorAll('.file-document-toolbar .file-open-split button').length"), 1);
       await js("previewFixture.fault('图.png')"); await click("#open-4");
       await wait("document.querySelector('.file-image img')?.naturalWidth > 0", "recovered temporary tab");
-      assert.equal(await js("document.querySelectorAll('[role=tab][title=\"图.png\"]').length"), 1);
+      assert.equal(await js("document.querySelectorAll('[role=tab][aria-label=\"图.png\"]').length"), 1);
       await js("previewFixture.fault('文档.md','permission_denied')"); await click("#open-0");
       await wait("document.querySelector('.file-failure-panel')?.textContent.includes('没有权限')", "permissions stay distinct");
       assert.equal(await js("document.querySelector('.file-failure-panel').textContent.includes('文件不存在')"), false);
@@ -297,7 +302,7 @@ app.whenReady().then(async () => {
     await step("App query failures stay in menus and explicit open failure gets one transient notice", async () => {
       win.show(); win.focus(); win.webContents.focus(); await delay(100);
       await js("previewFixture.appFailure(true)"); await click("#open-5");
-      await wait("!!document.querySelector('.file-preview-empty')", "valid file remains previewable");
+      await wait("!!document.querySelector('.file-document-content > .ui-empty-state')", "valid file remains previewable");
       await click(".file-document-toolbar .file-open-split button:last-child");
       await wait("document.querySelector('.file-apps-failure')?.textContent.includes('无法获取应用列表')", "query failure menu");
       assert.equal(await js("document.querySelectorAll('.file-action-notice').length"), 0);
@@ -318,14 +323,21 @@ app.whenReady().then(async () => {
       await click(".file-tab-strip > button:last-child"); await wait("previewFixture.pending.size===0 && previewFixture.workers.size===0", "hidden releases resources");
     });
     await step("Conversation image cards, attachments and references use centered dialogs", async () => {
+      const clickEmptyCanvas = async () => {
+        const point = { x: 4, y: 60 };
+        assert.equal(await js("document.elementFromPoint(4, 60).matches('dialog:modal.sent-image-dialog')"), true);
+        win.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...point });
+        win.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...point });
+      };
       const checkLightbox = async selector => {
         const surfaces = await js(`(() => {
-          const backdrop = document.querySelector('.sent-image-backdrop');
+          const backdrop = document.querySelector('dialog:modal.sent-image-dialog');
           const colors = [];
           for (let element = document.querySelector(${JSON.stringify(selector)}).parentElement; element !== backdrop; element = element.parentElement) {
             colors.push(getComputedStyle(element).backgroundColor);
           }
-          return { scrim: getComputedStyle(backdrop).backgroundColor, colors };
+          colors.push(getComputedStyle(backdrop).backgroundColor);
+          return { scrim: getComputedStyle(backdrop, '::backdrop').backgroundColor, colors };
         })()`);
         assert.match(surfaces.scrim, /^rgba\(.+, 0\.\d+\)$/, "the conversation shows through the scrim");
         assert.ok(surfaces.colors.every(color => color === "rgba(0, 0, 0, 0)"), "no opaque canvas behind the image");
@@ -349,12 +361,18 @@ app.whenReady().then(async () => {
       assert.ok(await js("document.querySelector('.file-image-dialog .file-document').getBoundingClientRect().right<=innerWidth-16"));
       win.setSize(1200, 900); await js("document.documentElement.dataset.theme='light'");
       await click(".file-image-dialog .file-open-split button:last-child");
-      await wait("!!document.querySelector('[role=menu]')", "image application menu");
-      await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
+      await wait("!!document.querySelector('dialog:modal [role=menu]')", "image application menu inside the active dialog");
+      assert.equal(await js("document.activeElement.closest('[role=menu]') === document.querySelector('dialog:modal [role=menu]')"), true);
+      assert.equal(await js(`(() => {
+        const item = document.querySelector('dialog:modal [role=menuitem]'), r = item.getBoundingClientRect();
+        return item.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      })()`), true, "the visible menu item receives pointer input");
+      win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+      win.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
       await wait("!document.querySelector('[role=menu]')", "Escape closes nested menu first");
       assert.equal(await js("!!document.querySelector('.file-image-dialog')"), true);
       await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
-      await wait("!document.querySelector('[role=dialog]') && previewFixture.pending.size===0", "Escape closes and releases image");
+      await wait("!document.querySelector('dialog:modal') && previewFixture.pending.size===0", "Escape closes and releases image");
       await wait("document.activeElement===document.querySelector('#chat-image-card .turn-file-card')", "focus returns to image card");
       win.setSize(640, 800);
       await click("#chat-images .sent-image-tile");
@@ -373,7 +391,7 @@ app.whenReady().then(async () => {
       await capture("attachment-preview-light");
       await click(".image-preview-stage img");
       assert.ok(await js("!!document.querySelector('.sent-image-dialog')"), "clicking the image keeps it open");
-      await click(".image-preview-stage"); await wait("!document.querySelector('[role=dialog]')", "empty canvas closes attachment");
+      await clickEmptyCanvas(); await wait("!document.querySelector('dialog:modal')", "empty canvas closes attachment");
       await js("document.documentElement.dataset.theme='dark'");
       await click("#chat-images .sent-image-item:nth-child(2) .sent-image-tile");
       await wait("document.querySelector('.image-preview-stage img')?.naturalWidth===96", "small attachment expands in dialog");
@@ -393,13 +411,14 @@ app.whenReady().then(async () => {
       await js("document.getElementById('root').classList.remove('desktop-platform-darwin')");
       await js("document.getElementById('root').classList.add('desktop-platform-win32')");
       assert.ok(await js(`(() => {
-        const backdrop = document.querySelector('.sent-image-backdrop').getBoundingClientRect();
+        const backdrop = document.querySelector('dialog:modal.sent-image-dialog').getBoundingClientRect();
         const close = document.querySelector('.image-preview-toolbar button').getBoundingClientRect();
         const captionHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--desktop-caption-height'));
-        return captionHeight > 0 && backdrop.top === captionHeight && close.top >= captionHeight && backdrop.bottom === innerHeight;
+        const scrimTop = parseFloat(getComputedStyle(document.querySelector('dialog:modal'), '::backdrop').top);
+        return captionHeight > 0 && scrimTop === captionHeight && backdrop.top === captionHeight && close.top >= captionHeight && backdrop.bottom === innerHeight;
       })()`), "Windows lightbox stays below the system caption");
       await js("document.getElementById('root').classList.remove('desktop-platform-win32')");
-      await click(".sent-image-backdrop"); await wait("!document.querySelector('[role=dialog]')", "backdrop closes attachment");
+      await clickEmptyCanvas(); await wait("!document.querySelector('dialog:modal')", "backdrop closes attachment");
       await js(`void (window.lxe = {desktop: {previewDraftConversationFile: async () => ({
         data_url: document.querySelector('#chat-images .sent-image-tile img').src
       })}})`);
@@ -408,22 +427,22 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.querySelector('.image-preview-toolbar .image-preview-source')"), null, "draft has no historical source label");
       assert.deepEqual(await closeBounds(), wideClose);
       await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
-      await wait("!document.querySelector('[role=dialog]')", "Escape closes draft preview");
+      await wait("!document.querySelector('dialog:modal')", "Escape closes draft preview");
       await js("delete window.lxe");
       win.setSize(1200, 900); await js("document.documentElement.dataset.theme='light'");
       await click("#chat-images .message-reference");
       await wait("!!document.querySelector('.file-image-dialog .file-image img')", "chat image reference uses dialog");
       await click(".sent-image-dialog > header button");
-      await wait("!document.querySelector('[role=dialog]') && previewFixture.pending.size===0", "close button releases image reference");
+      await wait("!document.querySelector('dialog:modal') && previewFixture.pending.size===0", "close button releases image reference");
       assert.equal(await js("document.querySelector('#draft').value"), "keep this draft");
     });
     await step("File-tree images stay in sidebar and dialogs preserve the active tab", async () => {
       await click(".file-header-actions button");
-      await click("[role=tab][title='工作区文件']");
+      await click("[role=tab][aria-label='工作区文件']");
       await wait("!!document.querySelector('.file-tree button[title=\"图.png\"]')", "image in file tree");
       await click('.file-tree button[title="图.png"]');
       await wait("document.querySelector('.file-sidebar .file-image img')?.naturalWidth > 0", "file tree still opens sidebar image");
-      assert.equal(await js("!!document.querySelector('[role=dialog]')"), false);
+      assert.equal(await js("!!document.querySelector('dialog:modal')"), false);
       const count = await js("document.querySelectorAll('[role=tab]').length");
       const saved = await js("localStorage.getItem('lxe.file-preview.v1.first')");
       await click("#chat-image-card .turn-file-card");
@@ -445,17 +464,17 @@ app.whenReady().then(async () => {
       await js("previewFixture.change();window.dispatchEvent(new Event('focus'))");
       await wait(`previewFixture.calls.filter(c=>c==='prepare').length>${before} && document.querySelector('.file-image-dialog .file-image img')?.naturalWidth===960`, "image refreshes after file change");
       await js("previewFixture.switchSession()");
-      await wait("!document.querySelector('[role=dialog]') && previewFixture.pending.size===0", "session navigation closes image and releases handle");
+      await wait("!document.querySelector('dialog:modal') && previewFixture.pending.size===0", "session navigation closes image and releases handle");
       await js("previewFixture.switchSession();previewFixture.slowPrepare(true)");
       await wait("previewFixture.session==='first'", "return to original session before clicking");
       await click("#chat-image-card .turn-file-card");
       await wait("!!document.querySelector('.file-image-dialog') && previewFixture.pending.size===1", "image preparation in flight");
       await click(".sent-image-dialog > header button");
       await wait("previewFixture.pending.size===0", "closing cancels preparation");
-      await delay(3200); assert.equal(await js("!!document.querySelector('[role=dialog]')"), false, "late preparation does not reopen image");
+      await delay(3200); assert.equal(await js("!!document.querySelector('dialog:modal')"), false, "late preparation does not reopen image");
       await js("previewFixture.slowPrepare(false);previewFixture.slow(true);document.querySelector('#chat-image-card .turn-file-card').click();previewFixture.switchSession()");
       await delay(650);
-      assert.equal(await js("!!document.querySelector('[role=dialog]') || !!document.querySelector('.file-sidebar')"), false, "late metadata cannot take over another session");
+      assert.equal(await js("!!document.querySelector('dialog:modal') || !!document.querySelector('.file-sidebar')"), false, "late metadata cannot take over another session");
       await js("previewFixture.slow(false);previewFixture.images(false)");
     });
     await step("Code preview reuses highlighted nodes across checks and same-content reloads", async () => {
@@ -476,7 +495,7 @@ app.whenReady().then(async () => {
       assert.equal(await js(reads), before, "unchanged checks skip file reads");
       assert.ok(await js(`${keyword} === window.originalKeyword`), "wrapping and polling preserve mounted nodes");
       await js("previewFixture.change(); window.dispatchEvent(new Event('focus'))");
-      await wait(`${reads} >= ${before + 2} && !document.querySelector('.file-preview-loading')`, "version change reread both pages");
+      await wait(`${reads} >= ${before + 2} && !document.querySelector('.file-document-content .ui-loading-state')`, "version change reread both pages");
       assert.ok(await js(`${keyword} === window.originalKeyword`), "same text keeps the original highlighted node");
       write("const last = 3;");
       await js("previewFixture.change(); window.dispatchEvent(new Event('focus'))");

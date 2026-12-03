@@ -54,7 +54,7 @@ export function WindowsTitlebar({ language, onAction }: {
   };
   return <div className="windows-titlebar-menu">
     <div role="menubar" aria-label={language === "zh" ? "应用菜单" : "Application menu"}>
-      {(["application", "edit"] as const).map((menu, index) => <button
+      {(["application", "edit"] as const).map((menu, index) => <button className="windows-titlebar-menu-item"
         key={menu} ref={element => { buttons.current[index] = element; }}
         type="button" role="menuitem" aria-haspopup="menu" aria-expanded={open === menu}
         tabIndex={index === 0 ? 0 : -1}

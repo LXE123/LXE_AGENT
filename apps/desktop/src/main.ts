@@ -1,4 +1,3 @@
-import { DesktopVietnamSettingsService } from "./main/lxeskill/vietnam-settings";
 import { DesktopAmazonV2SettingsService } from "./main/lxeskill/amazon-v2-settings";
 import { sendEditingShortcut, titlebarMenuTemplate } from "./main/app-shell/titlebar-menu";
 import { conversationLinkMenuTemplate, type ConversationMenuCommand } from "./main/conversations/conversation-link-menu";
@@ -320,7 +319,6 @@ async function bootstrap(): Promise<void> {
     }
   };
   let gateway: DesktopGateway;
-  let cloud: DesktopCloudService | undefined;
   const logging = new DesktopLoggingManager({
     dataRoot: paths.dataRoot,
     environment: () => ({
@@ -352,9 +350,7 @@ async function bootstrap(): Promise<void> {
     desktopLoggingStatus: () => logging.status(),
     attachments: conversationAttachments,
     authBrowserEnvironment: () => authBrowserHost.environment(),
-    allowedSkillTypes: () => cloud?.allowedSkillTypes()
-      ?? config.cloudPermissionSnapshot()?.allowed_skill_types
-      ?? [],
+    allowedSkillTypes: () => cloud.allowedSkillTypes(),
     onHealthChanged: broadcastHealth,
     onDashboardInvalidated: (domains, sessionIds) => invalidations.push(domains, sessionIds),
     onConversationActivity: broadcastConversationActivity,
@@ -375,7 +371,7 @@ async function bootstrap(): Promise<void> {
       // Startup may have awaited while the identity or cache changed. Read the current value.
       await gateway.updateManagedLlmCredential(credential ? config.managedLlmCredential() : null);
       invalidations.push(["models"]);
-      await cloud?.check();
+      await cloud.check();
     },
   });
   activeGateway = gateway;
@@ -396,7 +392,7 @@ async function bootstrap(): Promise<void> {
         resourcesPath: process.resourcesPath,
         logger: cloudLogger,
       });
-  cloud = new DesktopCloudService({
+  const cloud = new DesktopCloudService({
     dataRoot: paths.dataRoot,
     llmConfigRoot: paths.llmConfigRoot,
     supported: cloudProvisioner.supported(),
@@ -436,7 +432,6 @@ async function bootstrap(): Promise<void> {
   });
   activeSyntheticPerformer = syntheticPerformer;
   const inputAssets = new DesktopInputAssetsService(lxeskill);
-  const vietnamSettings = new DesktopVietnamSettingsService(lxeskill);
   const amazonV2Settings = new DesktopAmazonV2SettingsService(lxeskill);
   const checkCloudAfterResume = (): void => { void cloud.check(); activeUpdates?.wake(); };
   powerMonitor.on("resume", checkCloudAfterResume);
@@ -669,12 +664,8 @@ async function bootstrap(): Promise<void> {
     syntheticPerformerOutputPath: (taskId) => syntheticPerformer.outputPath(taskId),
     listInputAssets: () => inputAssets.list(),
     inputAssetSlotDirectory: (slot) => inputAssets.directoryFor(slot),
-    getVietnamSettings: () => vietnamSettings.read(),
     getAmazonV2Settings: () => amazonV2Settings.read(),
     saveAmazonV2Settings: input => amazonV2Settings.save(input),
-    saveVietnamParameters: input => vietnamSettings.save(input),
-    installVietnamTemplate: sourcePath => vietnamSettings.uploadTemplate(sourcePath),
-    exportVietnamTemplate: path => vietnamSettings.exportTemplate(path),
     registerConversationFiles: (selectedPaths) => conversationAttachments.register(selectedPaths),
     registerPastedConversationText: (text, name) => conversationAttachments.registerTextPaste(text, name),
     registerPastedConversationFiles: (input) => conversationAttachments.registerPaste(input),

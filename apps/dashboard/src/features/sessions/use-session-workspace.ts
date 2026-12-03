@@ -326,7 +326,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
     const renameKey = (event: KeyboardEvent) => {
       const primary = /Mac|iPhone|iPad/.test(navigator.platform) ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
       if (event.code !== "KeyG" || !primary || !event.altKey || event.shiftKey || event.repeat || event.isComposing
-        || document.querySelector("[role='dialog'][aria-modal='true']")) return;
+        || document.querySelector("dialog:modal")) return;
       event.preventDefault(); setRenamingSession(selectedSession);
     };
     window.addEventListener("keydown", renameKey);

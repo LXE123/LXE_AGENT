@@ -1,0 +1,35 @@
+.ui-tooltip {
+  position: fixed;
+  inset: auto;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  margin: var(--space-6);
+  width: max-content;
+  max-width: min(240px, calc(100vw - var(--space-12)));
+  box-sizing: border-box;
+  padding: var(--space-4) var(--space-8);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--tooltip-bg);
+  color: var(--tooltip-fg);
+  box-shadow: var(--shadow-md);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-ui);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.ui-tooltip[data-placement="top"] { position-area: top; }
+.ui-tooltip[data-placement="bottom"] { position-area: bottom; }
+.ui-tooltip[data-placement="left"] { position-area: left; }
+.ui-tooltip[data-placement="right"] { position-area: right; }
+
+@starting-style {
+  .ui-tooltip:popover-open { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-tooltip { transition: none; }
+}

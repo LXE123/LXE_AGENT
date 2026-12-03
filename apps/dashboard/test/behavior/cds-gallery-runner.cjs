@@ -1,12 +1,12 @@
-// Only the local CDS fixture is loaded. Browser input events exercise real pseudo states.
+// Only the local component gallery is loaded. Browser input events exercise real pseudo states.
+// Shared fields are covered on the real Automations page (test/features/automations); this runner
+// covers choice controls, menus, feedback, tooltips, session navigation rows and tool call rows.
 const { app, BrowserWindow } = require("electron");
 const assert = require("node:assert/strict");
-const { writeFileSync } = require("node:fs");
-const { join } = require("node:path");
-const [profile, url, output] = process.argv.slice(2);
+const [profile, url] = process.argv.slice(2);
 app.disableHardwareAcceleration();
 app.setPath("userData", profile);
-const passed = [], measurements = [], errors = [], screenshots = [];
+const passed = [], errors = [];
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ width: 1340, height: 1000, show: false,
@@ -20,6 +20,17 @@ app.whenReady().then(async () => {
   win.webContents.on("console-message", event => { if (event.level === "error") errors.push(event.message); });
   win.webContents.on("render-process-gone", (_, details) => { console.error(details); app.exit(1); });
   const settle = () => delay(200);
+  const motion = value => win.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value }],
+  });
+  const themeColor = token => js(`(() => {
+    const sample = document.createElement('span');
+    sample.style.backgroundColor = 'var(' + ${JSON.stringify(token)} + ')';
+    document.body.append(sample);
+    const color = getComputedStyle(sample).backgroundColor;
+    sample.remove();
+    return color;
+  })()`);
   async function wait(code) {
     for (let i = 0; i < 160; i++) { if (await js(code)) return; await delay(25); }
     throw new Error(`Timed out: ${code}\n${await js("document.body.innerText.slice(0, 2000)")}`);
@@ -39,21 +50,21 @@ app.whenReady().then(async () => {
     win.webContents.sendInputEvent({ type: "keyUp", keyCode });
     await settle();
   }
-  async function hover(selector) {
-    const point = await js(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw Error("Missing target"); el.scrollIntoView({block:"nearest"}); const r = el.getBoundingClientRect(); return {x:Math.round(r.x + Math.min(r.width/2, 100)),y:Math.round(r.y + r.height/2)}; })()`);
+  async function hover(selector, center = false) {
+    const point = await js(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw Error("Missing target"); el.scrollIntoView({block:"nearest"}); const r = el.getBoundingClientRect(); return {x:Math.round(r.x + (${center} ? r.width/2 : Math.min(r.width/2, 100))),y:Math.round(r.y + r.height/2)}; })()`);
     win.webContents.sendInputEvent({ type: "mouseMove", ...point }); await settle();
     assert.equal(await js(`document.querySelector(${JSON.stringify(selector)}).matches(':hover')`), true, `Hover reached ${selector}`);
+    return point;
   }
-  async function click(selector) {
-    await hover(selector);
-    const point = await js(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return {x:Math.round(r.x + Math.min(r.width/2, 100)),y:Math.round(r.y + r.height/2)}; })()`);
+  async function click(selector, center = false) {
+    const point = await hover(selector, center);
     win.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...point });
     win.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...point });
     await settle();
   }
   async function tabTo(selector) {
     // Traverse the real tab order; no synthetic .focus() or forced pseudo classes.
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 40; i++) {
       await key("Tab");
       if (await js(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`)) {
         assert.equal(await js("document.activeElement.matches(':focus-visible')"), true); return;
@@ -61,85 +72,236 @@ app.whenReady().then(async () => {
     }
     throw new Error(`Tab did not reach ${selector}`);
   }
-  async function measure(component, theme, state, selector) {
-    const result = await js(`(() => {
-      const el = document.querySelector(${JSON.stringify(selector)}), s = getComputedStyle(el), r = el.getBoundingClientRect();
+  async function measure(selector) {
+    // A fixed settle can end mid-transition on a slow runner; read the colours once this element's transitions finish.
+    return js(`(async () => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      await Promise.all(el.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished.catch(() => {})));
+      const s = getComputedStyle(el), r = el.getBoundingClientRect();
       const color = selector => { const child = el.querySelector(selector); return child ? getComputedStyle(child).color : null; };
-      return {background:s.backgroundColor,color:s.color,border:s.borderColor,shadow:s.boxShadow,outline:s.outline,opacity:s.opacity,
-        width:r.width,height:r.height,hover:el.matches(':hover'),focus:el.matches(':focus-visible'),disabled:el.matches(':disabled'),
+      return {background:s.backgroundColor,outline:s.outline,opacity:s.opacity,width:r.width,height:r.height,
         name:color('.tool-op-name'),argument:color('.tool-op-argument'),status:color('.tool-status-icon'),
-        ancestorBackground:el.closest('.session-index-item') ? getComputedStyle(el.closest('.session-index-item')).backgroundColor : null,
-        expanded:el.getAttribute('aria-expanded')};
+        ancestorBackground:el.closest('.session-index-item') ? getComputedStyle(el.closest('.session-index-item')).backgroundColor : null};
     })()`);
-    measurements.push({ component, theme, state, selector, ...result });
-    return result;
-  }
-  async function capture(name) {
-    await settle(); writeFileSync(join(output, name), (await win.webContents.capturePage()).toPNG()); screenshots.push(name);
   }
   try {
     for (const theme of ["light", "dark"]) {
-      await load("field", theme);
-      const normal = await measure("field", theme, "default", "#field-normal");
-      await hover("#field-normal");
-      const hovered = await measure("field", theme, "hover", "#field-normal");
-      assert.notEqual(normal.border, hovered.border);
-      await tabTo("#field-normal");
-      const focus = await measure("field", theme, "focus+hover", "#field-normal");
-      assert.notEqual(focus.shadow, "none");
-      await win.webContents.insertText("已编辑样本"); await settle();
-      assert.match(await js("document.querySelector('#field-normal').value"), /已编辑样本/);
-      await key("Tab");
-      assert.equal(await js("document.activeElement.id"), "field-invalid", "Disabled field skipped");
-      const invalidFocus = await measure("field", theme, "invalid+focus probe", "#field-invalid");
-      assert.equal(invalidFocus.shadow, focus.shadow, "Known gap: invalid focus remains normal");
-      await hover("#field-invalid");
-      assert.equal((await measure("field", theme, "invalid+focus+hover probe", "#field-invalid")).shadow, focus.shadow);
-      await capture(`field-focus-${theme}.png`);
-      // Click the non-interactive gutter to reset focus before checking error hover.
-      win.webContents.sendInputEvent({ type: "mouseDown", x: 2, y: 2, button: "left", clickCount: 1 });
-      win.webContents.sendInputEvent({ type: "mouseUp", x: 2, y: 2, button: "left", clickCount: 1 });
-      await settle();
-      const invalidDefault = await measure("field", theme, "invalid default probe", "#field-invalid");
-      // Move off the field first; pointer was still hovering it.
-      win.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 }); await settle();
-      const invalidRest = await measure("field", theme, "invalid rest probe", "#field-invalid");
-      assert.equal(invalidRest.border, normal.border);
-      await hover("#field-invalid");
-      assert.equal((await measure("field", theme, "invalid hover probe", "#field-invalid")).border, hovered.border);
-      const disabled = await measure("field", theme, "disabled", "#field-disabled");
-      await hover("#field-disabled");
-      const disabledHover = await measure("field", theme, "disabled+hover", "#field-disabled");
-      assert.equal(disabledHover.disabled, true); assert.equal(disabledHover.opacity, "0.4"); assert.equal(disabled.border, disabledHover.border);
-      for (const state of [hovered, focus]) { assert.equal(state.width, normal.width); assert.equal(state.height, normal.height); }
-      passed.push(`field/${theme}: hover + focus precedence`, `field/${theme}: editing + disabled tab skip`, `field/${theme}: invalid probe documents existing gap`);
+      await load("tooltip", theme);
+      const bubble = ".ui-tooltip:popover-open";
+      const showing = text => wait(`document.querySelector('${bubble}')?.textContent === ${JSON.stringify(text)}`);
+      await js(`(() => {
+        const copy = document.querySelector('#hint-copy'), pin = document.querySelector('#hint-pin');
+        const description = document.querySelector('#hint-description');
+        const nameBubble = [...document.querySelectorAll('.ui-tooltip')].find(el => el.textContent === '复制');
+        window.hintTimes = {};
+        copy.addEventListener('pointerenter', () => { hintTimes.enter = performance.now(); });
+        nameBubble.addEventListener('beforetoggle', event => { hintTimes[event.newState] = performance.now(); });
+        pin.addEventListener('pointerenter', () => {
+          hintTimes.neighbour = performance.now();
+          hintTimes.immediate = document.querySelector('.ui-tooltip:popover-open')?.textContent;
+        });
+        description.addEventListener('focus', () => {
+          requestAnimationFrame(() => { hintTimes.focus = description.ariaDescribedByElements[0]?.matches(':popover-open'); });
+        });
+      })()`);
+      assert.ok(await js(`(() => {
+        const described = document.querySelector('#hint-description').ariaDescribedByElements[0];
+        return described?.matches('[role=tooltip][popover=hint]') && described.parentElement === document.body &&
+          !described.matches(':popover-open') && !document.querySelector('#hint-copy').hasAttribute('aria-describedby');
+      })()`));
+      await hover("#hint-copy");
+      await showing("复制");
+      assert.ok(await js("hintTimes.open - hintTimes.enter >= 499"), "initial hover waited for the 500 ms delay");
+      assert.ok(await js(`document.querySelector('${bubble}').matches('[aria-hidden=true]')`));
+      assert.equal((await measure(bubble)).background, await themeColor("--tooltip-bg"));
+      assert.equal(await js(`getComputedStyle(document.querySelector('${bubble}')).color`), await themeColor("--tooltip-fg"));
+      passed.push(`tooltip/${theme}: delayed hover, themed colors and accessible name/description`);
+      await hover("#hint-pin");
+      assert.ok(await js("hintTimes.neighbour - hintTimes.closed < 300 && hintTimes.immediate === '置顶'"), "immediate neighbour");
+      await hover("#hint-delete", true);
+      await showing("删除");
+      assert.ok(await js("document.querySelector('#hint-delete').disabled"));
+      win.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 });
+      await wait(`!document.querySelector('${bubble}')`);
+      passed.push(`tooltip/${theme}: neighbour, disabled button and pointer leave`);
+      await tabTo("#hint-description");
+      assert.equal(await js("hintTimes.focus"), true);
+      await key("Escape");
+      await wait(`!document.querySelector('${bubble}')`);
+      await hover("#hint-wrap");
+      await wait(`document.querySelector('${bubble}')?.textContent.endsWith('/report.csv')`);
+      assert.ok(await js(`(() => { const el = document.querySelector('${bubble}'); return el.scrollWidth <= el.clientWidth &&
+        el.clientHeight > 2 * parseFloat(getComputedStyle(el).lineHeight); })()`));
+      passed.push(`tooltip/${theme}: immediate Tab focus, Escape and wrapping`);
+      await click("#hint-wrap");
+      assert.ok(await js(`document.activeElement.id === 'hint-wrap' && !document.querySelector('${bubble}')`));
+      await click("#hint-description"); await wait("document.querySelector('dialog:modal')");
+      await motion("reduce");
+      await tabTo("dialog:modal .ui-icon-button");
+      await showing(await js("document.activeElement.getAttribute('aria-label')"));
+      assert.equal(await js(`getComputedStyle(document.querySelector('${bubble}')).transitionDuration`), "0s");
+      await key("Escape"); await wait(`document.querySelector('dialog:modal') && !document.querySelector('${bubble}')`);
+      await key("Escape"); await wait("!document.querySelector('dialog:modal')");
+      await motion("no-preference");
+      passed.push(`tooltip/${theme}: pointer down, reduced motion and Tab/Escape inside modal dialog`);
+      for (const [selector, text] of [["#hint-right", "窗口右侧的说明"], ["#hint-bottom", "窗口底部的说明"]]) {
+        await hover(selector); await showing(text);
+        assert.ok(await js(`(() => {
+          const r = document.querySelector('${bubble}').getBoundingClientRect(), a = document.querySelector('${selector}').getBoundingClientRect();
+          return r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight &&
+            (${selector === "#hint-right"} ? r.right <= a.left : r.bottom <= a.top);
+        })()`));
+      }
+      passed.push(`tooltip/${theme}: right and bottom edge flip inside viewport`);
+      await click("#hint-menu-trigger");
+      const menuOpen = "document.querySelector('[role=menu]:popover-open')";
+      await wait(menuOpen);
+      await hover("#hint-copy"); await showing("复制");
+      assert.ok(await js(`!!${menuOpen}`));
+      await key("Down"); await showing("在文件管理器中显示所选文件");
+      await key("Escape"); await wait(`!document.querySelector('${bubble}') && ${menuOpen}`);
+      await key("Escape"); await wait(`!${menuOpen}`);
+      // Focus restored to the trigger after a layer closes is not keyboard navigation: no bubble, one Escape per layer.
+      await wait("document.activeElement === document.querySelector('#hint-menu-trigger')");
+      assert.ok(await js(`!document.querySelector('${bubble}')`), "restored focus shows no tooltip");
+      passed.push(`tooltip/${theme}: hover and keyboard help preserve open menu until second Escape`);
 
+      await load("feedback", theme);
+      await motion("no-preference");
+      await wait("document.querySelector('#feedback-spinners svg').getAnimations()[0]?.playState === 'running'");
+      assert.ok(await js(`Array.from(document.querySelectorAll('#feedback-spinners svg')).every(arc => {
+        const s = getComputedStyle(arc);
+        return arc.getAnimations()[0]?.playState === 'running' && s.animationDuration === '1s' &&
+          s.animationTimingFunction === 'linear' && s.animationIterationCount === 'infinite';
+      })`));
+      passed.push(`feedback/${theme}: all four arcs rotate continuously`);
+      await motion("reduce");
+      assert.ok(await js(`Array.from(document.querySelectorAll('#feedback-spinners svg')).every(arc =>
+        !arc.getAnimations().length && arc.checkVisibility({opacityProperty:true, visibilityProperty:true}) &&
+        arc.getBoundingClientRect().width > 0)`));
+      await motion("no-preference");
+      passed.push(`feedback/${theme}: reduced motion leaves the stationary arcs visible`);
+      assert.equal(await js("document.querySelectorAll('.ui-loading-state[role=status]').length"), 2);
+      assert.equal(await js("document.querySelectorAll('.ui-inline-error[role=alert]').length"), 2);
+      passed.push(`feedback/${theme}: status and alert semantics`);
+      await tabTo("#feedback-retry button"); await key("Enter");
+      assert.equal(await js("document.querySelector('#feedback-retry output').value"), "1");
+      passed.push(`feedback/${theme}: keyboard retry`);
+      assert.ok(await js(`(() => {
+        const box = document.querySelector('#feedback-retry'), text = box.querySelector('.ui-inline-error-text');
+        return box.scrollWidth <= box.clientWidth && text.scrollWidth <= text.clientWidth &&
+          text.getBoundingClientRect().height > 2 * parseFloat(getComputedStyle(text).lineHeight);
+      })()`));
+      passed.push(`feedback/${theme}: multi-line diagnostic wraps inside the sample`);
+
+      // Choice controls: solid accent when checked, opaque fill when disabled, arrow keys move the segment.
+      await load("field", theme);
+      const fill = await themeColor("--fill");
+      const accent = await themeColor("--accent");
+      const thumb = await themeColor("--control-thumb");
+      await click("#choice-switch input:enabled");
+      win.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 }); await settle();
+      for (const [id, surface] of [["checkbox", ""], ["chips", " + .ui-chip-body"], ["switch", ""]]) {
+        const input = "#choice-" + id + " input";
+        assert.equal((await measure(input + ":enabled:checked" + surface)).background, accent, id + " checked fill");
+        const disabled = await measure(input + ":disabled" + surface);
+        assert.equal(disabled.background, fill, id + " disabled fill");
+        assert.equal(disabled.opacity, "1", id + " disabled opacity");
+      }
+      passed.push(`choice/${theme}: checked and disabled fills`);
+      const group = '#choice-segmented [aria-label="时间范围"]';
+      await tabTo(group + " input:checked");
+      assert.equal(await js("document.activeElement.value"), "30");
+      await key("Left");
+      assert.equal(await js(`document.querySelector('${group} input:checked').value`), "7");
+      assert.equal(await js("document.activeElement.value"), "7");
+      assert.equal((await measure(group + " input:checked + .ui-segment-body")).background, thumb);
+      passed.push(`choice/${theme}: arrow key selects and focuses the raised segment`);
+
+      await load("menu", theme);
+      const actions = '#menu-actions', sort = '#menu-sort', popup = '[role="menu"]:popover-open';
+      const focused = () => js("document.activeElement.textContent");
+      const closed = () => wait("!document.querySelector('.ui-popover:popover-open') && !document.querySelector('[aria-haspopup=menu][aria-expanded=true]')");
+      await click(actions);
+      await wait("document.querySelector('[aria-label=更多操作]:popover-open')");
+      assert.equal(await focused(), "重命名");
+      assert.equal((await measure(popup)).background, await themeColor("--surface-popover"));
+      passed.push(`menu/${theme}: click opens the surface and focuses its first item`);
+
+      const color = selector => js(`getComputedStyle(document.querySelector(${JSON.stringify(popup + " " + selector)})).color`);
+      assert.equal(await color("[data-tone=danger]"), await themeColor("--danger"));
+      assert.equal(await color(":disabled"), await themeColor("--text-disabled"));
+      passed.push(`menu/${theme}: danger and disabled colors`);
+
+      for (const [code, label] of [["Down", "复制"], ["Up", "重命名"], ["Up", "删除"], ["Down", "重命名"], ["End", "删除"], ["Home", "重命名"]]) {
+        await key(code);
+        assert.equal(await focused(), label, code);
+      }
+      passed.push(`menu/${theme}: arrows wrap, skip disabled items, Home and End jump`);
+      await key("Escape"); await closed();
+      assert.equal(await js("document.activeElement.id"), "menu-actions");
+      passed.push(`menu/${theme}: Escape restores trigger focus`);
+
+      await key("Up");
+      assert.equal(await focused(), "删除");
+      await key("Enter"); await closed();
+      assert.equal(await js("document.querySelector('#menu-last').textContent"), "最近操作：删除");
+      assert.equal(await js("document.activeElement.id"), "menu-actions");
+      passed.push(`menu/${theme}: ArrowUp opens at the end and Enter runs the action`);
+
+      await click(actions); await click(actions); await closed();
+      passed.push(`menu/${theme}: a second trigger click keeps the menu closed`);
+      await click(actions); await click(".sample-inspector summary", true); await closed();
+      assert.equal(await js("document.activeElement.matches('.sample-inspector summary')"), true);
+      passed.push(`menu/${theme}: outside click dismisses and keeps outside focus`);
+
+      await tabTo(actions); await key("Down");
+      assert.equal(await focused(), "重命名");
+      await key("Tab"); await closed();
+      assert.equal(await js("document.activeElement.id"), "menu-sort");
+      await key("Enter");
+      assert.equal(await js("document.activeElement.getAttribute('aria-checked')"), "true");
+      assert.ok(await js("(() => { const r = document.querySelector(':popover-open').getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()"));
+      await key("Down"); await key("Enter"); await closed();
+      await click(sort);
+      assert.equal(await js("document.querySelector(':popover-open [aria-checked=true] .ui-menu-item-text').textContent"), "按修改时间");
+      passed.push(`menu/${theme}: Tab advances to the right-edge radio menu, which fits the viewport`);
+      assert.equal(await color(".ui-menu-item-description"), await themeColor("--text-soft"));
+      passed.push(`menu/${theme}: radio descriptions use the secondary text color`);
+      await key("Escape"); await closed();
+      await click("#filter-trigger"); await wait("document.querySelector('#filter-panel:popover-open')");
+      await key("Tab");
+      assert.ok(await js("document.activeElement.matches('#filter-panel input')"));
+      await key("Escape"); await closed();
+      assert.equal(await js("document.activeElement.id"), "filter-trigger");
+      passed.push(`menu/${theme}: Tab enters the filter panel and Escape restores trigger focus`);
+
+      // Session navigation rows: selection survives hover; Tab + Enter selects.
       await load("navigation", theme);
       const first = ".session-index-item:nth-child(1) .session-index-open";
       const second = ".session-index-item:nth-child(2) .session-index-open";
-      const defaultNav = await measure("navigation", theme, "default", first);
-      const selected = await measure("navigation", theme, "selected", second);
+      const defaultNav = await measure(first);
+      const selected = await measure(second);
       await hover(second);
-      assert.equal((await measure("navigation", theme, "selected+hover", second)).ancestorBackground, selected.ancestorBackground);
+      assert.equal((await measure(second)).ancestorBackground, selected.ancestorBackground);
       await hover(first);
-      assert.notEqual((await measure("navigation", theme, "hover", first)).ancestorBackground, defaultNav.ancestorBackground);
+      assert.notEqual((await measure(first)).ancestorBackground, defaultNav.ancestorBackground);
+      passed.push(`navigation/${theme}: persistent selected hover`);
       await tabTo(first);
-      const navFocus = await measure("navigation", theme, "focus", first);
-      assert.match(navFocus.outline, /solid 2px|2px solid/);
+      assert.match((await measure(first)).outline, /solid 2px|2px solid/);
       await key("Enter");
       assert.equal(await js(`document.querySelector(${JSON.stringify(first)}).getAttribute('aria-current')`), "page");
       assert.equal(await js("document.querySelectorAll('.session-index-open[aria-current=page]').length"), 1);
-      await measure("navigation", theme, "selected+focus", first);
-      await capture(`navigation-focus-${theme}.png`);
-      passed.push(`navigation/${theme}: persistent selected hover`, `navigation/${theme}: Tab + Enter selection`);
+      passed.push(`navigation/${theme}: Tab + Enter selection`);
 
+      // Tool call rows: hover recolours text only, status colour stays, size is stable; keyboard expands.
       await load("tool", theme);
       for (const status of ["pending", "running", "success", "error", "unconfirmed"]) {
         const selector = `#tool-${status} .tool-op-summary`;
         win.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 }); await settle();
-        const rest = await measure("tool", theme, `${status}/default`, selector);
+        const rest = await measure(selector);
         await hover(selector);
-        const active = await measure("tool", theme, `${status}/hover`, selector);
+        const active = await measure(selector);
         assert.equal(active.background, "rgba(0, 0, 0, 0)");
         assert.notEqual(active.argument, rest.argument);
         assert.equal(active.status, rest.status);
@@ -147,44 +309,18 @@ app.whenReady().then(async () => {
         else assert.notEqual(active.name, rest.name);
         assert.equal(active.width, rest.width); assert.equal(active.height, rest.height);
         await tabTo(selector);
-        const focused = await measure("tool", theme, `${status}/focus`, selector);
+        const focused = await measure(selector);
         assert.match(focused.outline, /solid 2px|2px solid/);
         assert.equal(focused.argument, active.argument);
         await key("Enter");
         assert.equal(await js(`document.querySelector(${JSON.stringify(selector)}).getAttribute('aria-expanded')`), "true");
         assert.equal(await js(`Boolean(document.querySelector('#tool-${status} .tool-op-body'))`), true);
-        await hover(selector);
-        await measure("tool", theme, `${status}/expanded+hover`, selector);
         await click(selector);
         assert.equal(await js(`document.querySelector(${JSON.stringify(selector)}).getAttribute('aria-expanded')`), "false");
       }
-      await hover("#tool-error .tool-op-summary");
-      await capture(`tool-hover-${theme}.png`);
       passed.push(`tool/${theme}: five statuses hover + status colors`, `tool/${theme}: five statuses focus + expand/collapse`);
     }
-    for (const family of ["field", "navigation", "tool"]) {
-      win.setContentSize(1340, 1000);
-      await win.loadURL(`${url}?component=${family}`);
-      await wait("document.querySelectorAll('iframe').length === 2 && [...document.querySelectorAll('iframe')].every(frame => frame.contentDocument?.querySelector('.sample-root'))");
-      await js("Promise.all([...document.querySelectorAll('iframe')].map(frame => frame.contentDocument.fonts.ready))");
-      await settle();
-      assert.deepEqual(await js("[...document.querySelectorAll('iframe')].map(frame => frame.contentDocument.documentElement.dataset.theme)"), ["light", "dark"]);
-      await capture(`${family}-overview.png`);
-      win.setContentSize(390, 900); await settle();
-      assert.equal(await js("document.documentElement.scrollWidth <= innerWidth + 1"), true, "Host has no narrow overflow");
-      assert.equal(await js("[...document.querySelectorAll('iframe')].every(frame => frame.contentDocument.documentElement.scrollWidth <= frame.contentWindow.innerWidth + 1)"), true, "Samples have no narrow overflow");
-      if (family === "tool") await capture("narrow-overview.png");
-      passed.push(`gallery/${family}: isolated themes + narrow layout`);
-    }
-    // Exercise the gallery controls rather than only deep-linking every family.
-    await click(".gallery-toolbar nav button");
-    await wait("[...document.querySelectorAll('iframe')].every(frame => frame.contentDocument?.querySelector('#field-normal'))");
-    await js("document.querySelector('iframe').contentDocument.querySelector('#field-normal').value = 'changed fixture'");
-    await click(".gallery-reset");
-    await wait("[...document.querySelectorAll('iframe')].every(frame => frame.contentDocument?.querySelector('#field-normal')?.value === 'LXE 设计资料')");
-    passed.push("gallery: category switch + reset");
-    assert.deepEqual(errors, [], "No console errors or external requests");
-    console.log("LXE_CDS_RESULT=" + JSON.stringify({ passed, measurements, screenshots, browser: process.versions, consoleErrors: errors }));
+    console.log("LXE_CDS_RESULT=" + JSON.stringify({ passed, errors }));
     win.destroy(); app.exit(0);
   } catch (error) { console.error(error.stack || error); win.destroy(); app.exit(1); }
 });

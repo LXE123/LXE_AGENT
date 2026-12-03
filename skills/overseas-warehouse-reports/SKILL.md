@@ -1,19 +1,8 @@
 ---
 name: overseas-warehouse-reports
 description: 导出雅仓、上马、马帮 TMS 和马帮巴西海外仓报表，合并菲律宾和越南库存与动销，支持雅仓和上马单独登录。
-type: replenishment
-commands:
-  - lxeskill philippines reports export
-  - lxeskill vietnam reports export
-  - lxeskill mabang brazil reports export
-  - lxeskill mabang-tms products export
-  - lxeskill yacang reports export
-  - lxeskill yacang login
-  - lxeskill shangman products export
-  - lxeskill shangman login prepare
-  - lxeskill shangman login submit
-  - lxeskill shangman login status
-  - lxeskill shangman login clear
+metadata:
+  type: replenishment
 ---
 
 # 海外仓报表
@@ -30,7 +19,7 @@ commands:
 | 马帮巴西海外仓库存动销或调拨 | `lxeskill mabang brazil reports export` |
 | 单独登录、查询或清除登录态 | `lxeskill yacang login ...` 或 `lxeskill shangman login ...` |
 
-用户说“导出菲律宾数据”或“导出越南数据”，包括只提到该国库存或动销，默认走该国两仓合并，一次交付两份报表。明确要求只导马帮 TMS、只导雅仓或要单一来源原表时，使用对应的独立命令。单独导出 TMS 时菲律宾用 PH1，越南用 VN1。明确要雅仓全局产品资料时用雅仓命令，省略仓库。要求按创建日期筛选、多个仓库，或“马帮”指的是 ERP 还是 TMS 不明确时，确认来源和范围后再执行。越南备货清单由现有越南备货 Skill 处理。
+用户说“导出菲律宾数据”或“导出越南数据”，包括只提到该国库存或动销，默认走该国两仓合并，一次交付两份报表。明确要求只导马帮 TMS、只导雅仓或要单一来源原表时，使用对应的独立命令。单独导出 TMS 时菲律宾用 PH1，越南用 VN1。明确要雅仓全局产品资料时用雅仓命令，省略仓库。要求按创建日期筛选、多个仓库，或“马帮”指的是 ERP 还是 TMS 不明确时，确认来源和范围后再执行。生成越南备货清单时，按另行安装的 `six-country-replenishment` 的越南说明执行。
 
 用 LXE 的 `exec` 执行命令。参数以 `lxeskill describe <命令路径>` 返回为准，产物目录见 `lxeskill datasets list`。等待同一次执行的最终 `type=result`，以 `ok`、`data` 和 `files` 判断结果，交付已成功生成且列在 `files` 的文件。
 

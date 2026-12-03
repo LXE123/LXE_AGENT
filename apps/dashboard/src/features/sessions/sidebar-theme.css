@@ -1,24 +1,21 @@
-@import "../../shared/cds-theme.css";
-
 /* CDS semantic colors and comfortable density, scoped to the conversation list.
    Geometry and type sizes are LXE choices, not recovered Claude measurements. */
 .app-sidebar.conversation-chrome-theme {
-  --sidebar-bg: var(--cds-surface-nav);
-  --sidebar-border: var(--cds-alpha-2);
-  --sidebar-ink: var(--cds-ink);
-  --sidebar-ink-soft: var(--cds-secondary);
-  --sidebar-label: color-mix(in srgb, var(--cds-secondary) 40%, var(--cds-muted));
-  --sidebar-accent: var(--cds-accent);
+  --sidebar-bg: var(--bg);
+  --sidebar-border: var(--border);
+  --sidebar-ink: var(--text);
+  --sidebar-ink-soft: var(--text-soft);
+  --sidebar-label: color-mix(in srgb, var(--text-soft) 40%, var(--text-muted));
+  --sidebar-accent: var(--accent);
   --sidebar-hover: color-mix(in srgb, var(--sidebar-bg) 95%, var(--sidebar-ink));
   --sidebar-active: color-mix(in srgb, var(--sidebar-bg) 94%, var(--sidebar-ink));
   --sidebar-action-bg: var(--sidebar-hover);
-  --sidebar-shadow: var(--shadow-strong);
-  --focus-ring: var(--cds-accent);
-  --sidebar-row-height: 30px;
-  --sidebar-group-height: 30px;
+  --focus-ring: var(--accent);
+  --sidebar-row-height: var(--control-sm);
+  --sidebar-group-height: var(--control-sm);
   --sidebar-row-pad: 8px;
   --sidebar-icon-column: 16px;
-  padding-inline: 12px;
+  padding-inline: var(--space-12);
   color: var(--sidebar-ink-soft);
 }
 :root[data-theme="dark"] .app-sidebar.conversation-chrome-theme {
@@ -26,64 +23,53 @@
 }
 .app-sidebar.conversation-chrome-theme .sidebar-list-header {
   min-height: 40px;
-  padding-inline: var(--sidebar-row-pad) 2px;
-  font-size: 0.875rem;
-  font-weight: 600;
+  padding-inline: var(--sidebar-row-pad) var(--space-2);
+  font-size: var(--font-size-body-sm);
+  font-weight: var(--font-weight-semibold);
 }
 .app-sidebar.conversation-chrome-theme .sidebar-session-section {
-  margin-top: 8px;
+  margin-top: var(--space-8);
   /* The sidebar owns outer clipping; allow the scrollbar into its end padding. */
   overflow: visible;
 }
 .app-sidebar.conversation-chrome-theme .workspace-index {
-  gap: 8px;
+  gap: var(--space-8);
 }
 .app-sidebar.conversation-chrome-theme .session-new-button {
-  min-height: 40px;
+  min-height: var(--control-lg);
   flex-shrink: 0;
-  gap: 8px;
-  padding: 8px var(--sidebar-row-pad);
-  font-size: 0.8125rem;
-  font-weight: 400;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--sidebar-row-pad);
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-regular);
 }
 .app-sidebar.conversation-chrome-theme .workspace-index-heading {
   min-height: 32px;
-  margin-top: 12px;
-  padding-inline: var(--sidebar-row-pad) 4px;
+  margin-top: var(--space-12);
+  padding-inline: var(--sidebar-row-pad) var(--space-4);
   color: var(--sidebar-label);
-  font-size: 0.75rem;
-  font-weight: 400;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-regular);
 }
 .app-sidebar.conversation-chrome-theme .workspace-group {
-  margin-bottom: 10px;
+  margin-bottom: var(--space-10);
 }
 .app-sidebar.conversation-chrome-theme .workspace-group:last-child {
-  margin-bottom: 8px;
+  margin-bottom: var(--space-8);
 }
 .app-sidebar.conversation-chrome-theme .workspace-group-header {
   min-height: var(--sidebar-group-height);
   margin-bottom: 0;
-  padding-right: 4px;
+  padding-right: var(--space-4);
 }
 .app-sidebar.conversation-chrome-theme .workspace-group-toggle {
   min-height: var(--sidebar-group-height);
-  gap: 8px;
-  padding: 5px var(--sidebar-row-pad);
+  gap: var(--space-8);
+  padding: var(--space-4) var(--sidebar-row-pad);
   color: var(--sidebar-label);
-  font-size: 0.75rem;
-  font-weight: 400;
-  line-height: 20px;
-}
-.app-sidebar.conversation-chrome-theme .workspace-icon-button {
-  width: 28px;
-  height: 30px;
-  border-radius: 6px;
-}
-.app-sidebar.conversation-chrome-theme .workspace-default-badge {
-  padding: 0 4px;
-  border-radius: 4px;
-  font-size: 0.625rem;
-  line-height: 16px;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-read);
 }
 .app-sidebar.conversation-chrome-theme .sidebar-session-section .session-index-list {
   gap: 1px;
@@ -95,10 +81,10 @@
   --sidebar-title-end: 0px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 .app-sidebar.conversation-chrome-theme .session-index-item:is(:hover, :focus-within, .menu-open) {
-  --sidebar-title-end: 32px;
+  --sidebar-title-end: calc(var(--control-xs) + var(--space-4));
 }
 .app-sidebar.conversation-chrome-theme .session-index-item.menu-open {
   background: var(--sidebar-hover);
@@ -106,29 +92,29 @@
 .app-sidebar.conversation-chrome-theme .sidebar-session-section .session-index-open {
   min-height: var(--sidebar-row-height);
   grid-template-columns: var(--sidebar-icon-column) minmax(0, 1fr);
-  gap: 8px;
-  padding: 5px 0 5px var(--sidebar-row-pad);
-  border-radius: 8px;
+  gap: var(--space-8);
+  padding: var(--space-4) 0 var(--space-4) var(--sidebar-row-pad);
+  border-radius: var(--radius-md);
 }
 .app-sidebar.conversation-chrome-theme .session-index-icon {
   justify-self: center;
 }
 .app-sidebar.conversation-chrome-theme .session-index-item .primary-cell {
-  color: var(--cds-secondary);
-  font-size: 0.8125rem;
-  font-weight: 400;
-  line-height: 20px;
+  color: var(--text-soft);
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-ui);
   text-overflow: clip;
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--sidebar-title-end) - 20px), transparent calc(100% - var(--sidebar-title-end)));
   mask-image: linear-gradient(to right, #000 calc(100% - var(--sidebar-title-end) - 20px), transparent calc(100% - var(--sidebar-title-end)));
 }
 .app-sidebar.conversation-chrome-theme .session-index-item:is(:hover, :focus-within) .primary-cell {
-  color: var(--cds-ink);
+  color: var(--text);
 }
 .app-sidebar.conversation-chrome-theme .session-index-item.active .primary-cell {
-  color: var(--cds-ink);
-  font-size: 0.8125rem;
-  font-weight: 400;
+  color: var(--text);
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-regular);
 }
 .app-sidebar.conversation-chrome-theme .session-workspace-result {
   text-overflow: clip;
@@ -137,62 +123,41 @@
   position: absolute;
   top: 50%;
   right: 0;
-  width: 28px;
-  height: 28px;
   transform: translateY(-50%);
   pointer-events: none;
-  background: transparent;
-  box-shadow: none;
 }
 .app-sidebar.conversation-chrome-theme .sidebar-session-section .session-index-item:is(:hover, :focus-within, .menu-open) .session-index-actions {
   pointer-events: auto;
 }
-.app-sidebar.conversation-chrome-theme .sidebar-session-section .session-index-item .session-index-actions:is(:hover, :focus-visible) {
-  background: var(--cds-alpha-2);
-}
-.app-sidebar.conversation-chrome-theme .workspace-load-more,
 .app-sidebar.conversation-chrome-theme .workspace-empty {
-  min-height: 32px;
-  padding: 6px 8px 6px calc(var(--sidebar-row-pad) + var(--sidebar-icon-column) + 8px);
-  color: var(--cds-secondary);
-  font-size: 0.75rem;
-  line-height: 20px;
+  min-height: var(--control-sm);
+  padding: var(--space-6) var(--space-8) var(--space-6) calc(var(--sidebar-row-pad) + var(--sidebar-icon-column) + var(--space-8));
 }
 .app-sidebar.conversation-chrome-theme .workspace-load-more {
   justify-self: start;
-  border-radius: 6px;
-}
-.app-sidebar.conversation-chrome-theme .workspace-load-more:hover:not(:disabled) {
-  background: var(--sidebar-hover);
-  color: var(--cds-ink);
 }
 .app-sidebar.conversation-chrome-theme .session-index-heading {
-  padding: 4px 8px 4px calc(var(--sidebar-row-pad) + var(--sidebar-icon-column) + 8px);
-  font-size: 0.6875rem;
-  line-height: 16px;
+  padding: var(--space-4) var(--space-8) var(--space-4) calc(var(--sidebar-row-pad) + var(--sidebar-icon-column) + 8px);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-ui);
 }
 .app-sidebar.conversation-chrome-theme .session-index-item.active {
   --sidebar-action-bg: var(--sidebar-active);
   background: var(--sidebar-active);
 }
-.app-sidebar.conversation-chrome-theme .sidebar-search-button.is-selected {
-  background: var(--sidebar-active);
-  color: var(--sidebar-accent);
-}
 .app-sidebar.conversation-chrome-theme .search-box:focus-within {
-  box-shadow: 0 0 0 2px var(--cds-accent-tint);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 .app-sidebar.conversation-chrome-theme .search-box input::placeholder,
-.app-sidebar.conversation-chrome-theme .session-index-heading,
-.app-sidebar.conversation-chrome-theme .workspace-default-badge {
-  color: var(--cds-muted);
+.app-sidebar.conversation-chrome-theme .session-index-heading {
+  color: var(--text-muted);
 }
 /* Extend only the real scroller into the sidebar's end padding. The 8px gutter
    and 2px content gap preserve row width and keep the thumb off selected rows. */
 .app-sidebar.conversation-chrome-theme .sidebar-session-section .sidebar-scroll-area {
   --sidebar-scrollbar-fill: transparent;
-  margin-right: -10px;
-  padding-right: 2px;
+  margin-right: calc(var(--space-10) * -1);
+  padding-right: var(--space-2);
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-gutter: stable;
@@ -203,7 +168,7 @@
 }
 /* Activity comes from scrolling, not hover or focus; the gutter stays stable. */
 .app-sidebar.conversation-chrome-theme .sidebar-session-section .sidebar-scroll-area[data-scrollbar-active] {
-  --sidebar-scrollbar-fill: var(--cds-alpha-3);
+  --sidebar-scrollbar-fill: var(--border-strong);
 }
 .app-sidebar.conversation-chrome-theme .sidebar-scroll-area::-webkit-scrollbar {
   width: 8px;
@@ -214,15 +179,15 @@
 .app-sidebar.conversation-chrome-theme .sidebar-scroll-area::-webkit-scrollbar-thumb {
   min-height: 32px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--sidebar-scrollbar-fill);
   background-clip: padding-box;
 }
 .app-sidebar.conversation-chrome-theme .sidebar-scroll-area[data-scrollbar-active]::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in srgb, var(--cds-ink) 30%, transparent);
+  background-color: color-mix(in srgb, var(--text) 30%, transparent);
 }
 .app-sidebar.conversation-chrome-theme .sidebar-scroll-area::-webkit-scrollbar-thumb:active {
-  background-color: color-mix(in srgb, var(--cds-ink) 40%, transparent);
+  background-color: color-mix(in srgb, var(--text) 40%, transparent);
 }
 .app-sidebar.conversation-chrome-theme .session-index-icon[data-session-state="completed"] { color: var(--success); }
 .app-sidebar.conversation-chrome-theme .session-index-icon[data-session-state="error"] { color: var(--danger); }

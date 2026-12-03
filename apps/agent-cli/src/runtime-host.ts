@@ -190,10 +190,7 @@ export function createAgentRuntimeHost(
     repositorySkillsRoot: options.skillsRoot,
     userSkillsRoot: options.userSkillsRoot,
     execShell,
-    execEnv: ({ skillNames }) => ({
-      LXESKILL_SKILL_SCOPE: skillNames.join(","),
-      ...(sourceRoot && { LXE_AGENT_CLI_BUN: process.execPath }),
-    }),
+    ...(sourceRoot ? { execEnv: () => ({ LXE_AGENT_CLI_BUN: process.execPath }) } : {}),
     ...(options.onBackgroundTaskChanged ? { onExecUpdate: options.onBackgroundTaskChanged } : {}),
   });
   const runtimeServices: Array<{

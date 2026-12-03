@@ -80,17 +80,17 @@ app.whenReady().then(async () => {
     await js("window.fixtureImageCount(2)");
     await waitFor("document.querySelectorAll('.sent-image-tile').length===2");
     await js("document.documentElement.dataset.theme='dark'; document.querySelector('.sent-image-tile').click()");
-    await waitFor("document.querySelector('[role=dialog] img')?.naturalWidth > 320");
-    assert.equal(await js("document.querySelector('[role=dialog] img').naturalWidth/document.querySelector('[role=dialog] img').naturalHeight"), 2);
-    assert((await js("document.querySelector('[role=dialog]').textContent")).includes(historical ? "预览历史图片" : "预览当前文件"));
+    await waitFor("document.querySelector('dialog:modal img')?.naturalWidth > 320");
+    assert.equal(await js("document.querySelector('dialog:modal img').naturalWidth/document.querySelector('dialog:modal img').naturalHeight"), 2);
+    assert((await js("document.querySelector('dialog:modal').textContent")).includes(historical ? "预览历史图片" : "预览当前文件"));
     writeFileSync("/tmp/lxe-sent-attachments-expanded.png", (await window.webContents.capturePage()).toPNG());
-    await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
-    await waitFor("!document.querySelector('[role=dialog]')");
+    await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
+    await waitFor("!document.querySelector('dialog:modal')");
     await js("document.querySelectorAll('.sent-image-tile')[1].click()");
-    await waitFor("document.querySelector('[role=dialog] img')?.naturalHeight>320");
-    assert((await js("document.querySelector('[role=dialog]').textContent")).includes("预览当前文件"));
-    await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
-    await waitFor("!document.querySelector('[role=dialog]')");
+    await waitFor("document.querySelector('dialog:modal img')?.naturalHeight>320");
+    assert((await js("document.querySelector('dialog:modal').textContent")).includes("预览当前文件"));
+    await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
+    await waitFor("!document.querySelector('dialog:modal')");
     await js("document.querySelector('.sent-file-card').click()");
     assert.equal(await js("window.openedAttachment"), "file-0");
     writeFileSync("/tmp/lxe-sent-attachments-dark.png", (await window.webContents.capturePage()).toPNG());
@@ -104,23 +104,23 @@ app.whenReady().then(async () => {
     await js("window.fixtureText('')");
     await waitFor("!document.querySelector('.message-card')");
     await js("window.fixtureSession('other')");
-    await waitFor("document.querySelectorAll('.sent-attachment-error').length===2");
+    await waitFor("document.querySelectorAll('.sent-image-item [role=alert]').length===2");
     assert((await js("document.body.innerText")).includes("attachment is not part of this conversation"));
     rmSync(paths.get("image-one")!);
     await js("window.fixtureSession('fixture')");
     if (historical) {
       await waitFor("document.querySelectorAll('.sent-image-tile img').length===2");
       await js("document.querySelector('.sent-image-tile').click()");
-      await waitFor("document.querySelector('[role=dialog] img')?.naturalWidth>320");
+      await waitFor("document.querySelector('dialog:modal img')?.naturalWidth>320");
       writeFileSync("/tmp/lxe-sent-history-after-delete.png", (await window.webContents.capturePage()).toPNG());
-      await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
-      await waitFor("!document.querySelector('[role=dialog]')");
+      await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
+      await waitFor("!document.querySelector('dialog:modal')");
       rmSync(paths.get("image-two")!);
       await js("window.fixtureSession('other')");
-      await waitFor("document.querySelectorAll('.sent-attachment-error').length===2");
+      await waitFor("document.querySelectorAll('.sent-image-item [role=alert]').length===2");
       await js("window.fixtureSession('fixture')");
     }
-    await waitFor("document.querySelector('.sent-attachment-error')?.textContent.includes('ENOENT')");
+    await waitFor("document.querySelector('.sent-image-item [role=alert]')?.textContent.includes('ENOENT')");
     assert.deepEqual(errors, []);
     console.log("PASS: native thumbnails, image/file/text ordering, horizontal scrolling, dark/light, expand/Escape, file opening, attachment-only, session isolation, missing-file errors");
   } finally {

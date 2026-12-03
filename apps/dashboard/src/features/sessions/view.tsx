@@ -1,3 +1,10 @@
+import { Tooltip } from "../../shared/ui/tooltip";
+import { Notice } from "../../shared/ui/notice";
+import { Spinner } from "../../shared/ui/spinner";
+import { EmptyState, LoadingState, InlineError } from "../../shared/ui/feedback";
+import { Button, IconButton } from "../../shared/ui/button";
+import { Badge } from "../../shared/ui/badge";
+import { ICON } from "../../shared/icon-size";
 import { ForkMenu } from "./ForkMenu";
 import { useConversationLinkMenu } from "./use-conversation-link-menu";
 import { AppCaption } from "../../shared/app-frame";
@@ -6,7 +13,7 @@ import { projectSessionTitle } from "../../api/session-titles";
 import "./conversation-theme.css";
 import "./session-tree.css";
 import { sessionBranchPath, sessionTree, type SessionBranch } from "./session-tree";
-import { Pencil } from "lucide-react";
+import { Inbox, Pencil } from "lucide-react";
 import { ApprovalGate, PermissionPicker } from "./permissions";
 import { ReferenceComposer } from "./ReferenceComposer";
 import { UserReferenceText } from "./UserReferenceText";
@@ -27,8 +34,9 @@ import { useComposerDraft } from "./composer-draft";
 import { SentAttachmentList } from "./sent-attachments";
 import { FILE_TYPE_ICONS, FileAttachmentIcon, FileAttachmentInfo } from "./file-attachment-display";
 import { selectContextDisplay } from "./context-display";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Popover } from "../../shared/ui/popover";
+import { Menu, MenuItem, MenuItemRadio, MenuLabel, useMenu } from "../../shared/ui/menu";
 import { StreamingMarkdown as MessageMarkdown } from "../../shared/ui/streaming-markdown";
 import { OpenMarkdownFileContext } from "../../shared/ui/markdown";
 import type { WorkspaceFileLink } from "../../shared/markdown";
@@ -48,7 +56,6 @@ import {
   FolderOpen,
   GitFork,
   Info,
-  LoaderCircle,
   MoreVertical,
   PackageCheck,
   Paperclip,
@@ -64,7 +71,6 @@ import {
   X
 } from "lucide-react";
 
-import { EmptyState } from "../../shared/components";
 import { copyTextToClipboard, displayText, isRecord, sanitizeForDisplay, shortText, splitContentBlocks } from "../../shared/content";
 import {
   hasLiveToolOperationDetails,
@@ -89,7 +95,7 @@ import type {
   SessionPayload
 } from "../../api/payloads";
 import { CodeBlock, languageForPath } from "../../shared/ui/code-block";
-import { useDialogFocus } from "../../shared/ui/use-dialog-focus";
+import { ConfirmDialog } from "../../shared/ui/dialog";
 import { ProviderBrandMark } from "../../shared/ui/provider-brand-mark";
 import {
   conversationModelChoices,
@@ -116,25 +122,9 @@ function RoleBadge({ role }: { role: string }) {
   const t = useUiText();
   const normalized = roleLabel(role);
   const label = t.role[normalized as keyof typeof t.role] || normalized;
-  const icon =
-    normalized === "user" ? (
-      <UserRound aria-hidden="true" size={13} />
-    ) : normalized === "assistant" ? (
-      <Brain aria-hidden="true" size={13} />
-    ) : normalized === "tool" ? (
-      <Wrench aria-hidden="true" size={13} />
-    ) : normalized === "system" ? (
-      <Settings2 aria-hidden="true" size={13} />
-    ) : (
-      <Info aria-hidden="true" size={13} />
-    );
-
-  return (
-    <span className={`role-badge role-${normalized}`}>
-      {icon}
-      <span>{label}</span>
-    </span>
-  );
+  const icon = normalized === "user" ? UserRound : normalized === "assistant" ? Brain
+    : normalized === "tool" ? Wrench : normalized === "system" ? Settings2 : Info;
+  return <Badge tone={normalized === "user" ? "accent" : "neutral"} icon={icon}>{label}</Badge>;
 }
 
 function MessageMeta({
@@ -162,15 +152,11 @@ function MessageMeta({
     }
   };
   const copyButton = text ? (
-    <button
-      aria-label={copyLabel}
+    <IconButton
+      size="sm" icon={copied ? Check : Copy}
+      label={copyLabel}
       className="message-meta-action message-meta-copy"
-      onClick={handleCopy}
-      title={copyLabel}
-      type="button"
-    >
-      {copied ? <Check aria-hidden="true" size={15} /> : <Copy aria-hidden="true" size={15} />}
-    </button>
+      onClick={handleCopy} />
   ) : null;
   const time = timestamp ? (
     <time dateTime={new Date(createdAt * 1000).toISOString()}>{timestamp}</time>
@@ -230,7 +216,7 @@ function MessageBlock({ block, isStreaming = false }: { block: unknown; isStream
     return (
       <div className="message-block tool-block">
         <div className="block-title">
-          <Wrench size={14} />
+          <Wrench size={ICON.sm} />
           <span>{blockName === "__tool_calls__" ? t.message.toolCalls : blockName || t.common.fallbackTool}</span>
           {block.id ? <code>{String(block.id)}</code> : null}
         </div>
@@ -245,7 +231,7 @@ function MessageBlock({ block, isStreaming = false }: { block: unknown; isStream
     return (
       <div className="message-block media-block">
         <div className="block-title">
-          <FileText size={14} />
+          <FileText size={ICON.sm} />
           <span>{type} {t.common.block}</span>
         </div>
         <pre className="message-json">{shortText(sanitizeForDisplay(block))}</pre>
@@ -255,7 +241,7 @@ function MessageBlock({ block, isStreaming = false }: { block: unknown; isStream
   return (
     <div className="message-block">
       <div className="block-title">
-        <Info size={14} />
+        <Info size={ICON.sm} />
         <span>{type}</span>
       </div>
       <pre className="message-json">{shortText(sanitizeForDisplay(block))}</pre>
@@ -279,7 +265,7 @@ function ThinkingBlock({ block }: { block: Record<string, unknown> }) {
         type="button"
       >
         <div className="block-title-main">
-          <Brain size={14} />
+          <Brain size={ICON.sm} />
           <span>{t.message.thinking}</span>
         </div>
       </button>
@@ -297,7 +283,7 @@ function RedactedThinkingBlock() {
   return (
     <div className="message-block thinking-block redacted">
       <div className="block-title">
-        <Brain size={14} />
+        <Brain size={ICON.sm} />
         <span>{t.message.thinking}</span>
       </div>
       <div className="thinking-block-body">
@@ -337,7 +323,7 @@ function ToolResultBlock({ block, language = "" }: { block: Record<string, unkno
     <div className={block.is_error ? "message-block result-block error" : "message-block result-block"}>
       <div className="block-title block-title-split">
         <div className="block-title-main">
-          <PackageCheck size={14} />
+          <PackageCheck size={ICON.sm} />
           <span>{block.is_error ? t.message.toolResultError : t.message.toolResult}</span>
         </div>
         <div className="tool-result-actions">
@@ -348,10 +334,7 @@ function ToolResultBlock({ block, language = "" }: { block: Record<string, unkno
               {String(block.tool_call_id)}
             </code>
           ) : null}
-          <button className="tool-result-button" type="button" onClick={handleCopy}>
-            {copied ? <CheckCircle2 size={13} /> : <Copy size={13} />}
-            <span>{copyLabel}</span>
-          </button>
+          <Button size="sm" icon={copied ? CheckCircle2 : Copy} className="tool-result-button" onClick={handleCopy}>{copyLabel}</Button>
         </div>
       </div>
       {truncation?.truncated === true ? (
@@ -439,7 +422,7 @@ function ToolCallArguments({ operation, preview }: { operation: ToolOperation; p
   const isPath = ["read", "edit", "write", "list", "send"].includes(operation.action);
   return (
     <div className="tool-call-args">
-      <div className="block-title"><Wrench size={14} /><span>{t.message.toolInput}</span></div>
+      <div className="block-title"><Wrench size={ICON.sm} /><span>{t.message.toolInput}</span></div>
       {block ? <CodeBlock code={block.content} language={block.language === "json" ? "json" : script ? "javascript" : ""} />
         : primary
         ? (isPath
@@ -471,7 +454,7 @@ function MessageContent({ content, message, isStreaming = false }: { content: un
       {toolCalls ? (
         <div className="message-block tool-block">
           <div className="block-title">
-            <Wrench size={14} />
+            <Wrench size={ICON.sm} />
             <span>{t.message.toolCalls}</span>
           </div>
           <pre className="message-json">{shortText(sanitizeForDisplay(toolCalls))}</pre>
@@ -586,38 +569,35 @@ function TurnFileList({
           const error = errors.get(file.artifact_id) ?? "";
           return (
             <div className="turn-file-item" key={file.artifact_id}>
-              <button
-                aria-busy={isOpening}
-                aria-label={t.conversation.openFile(file.name)}
-                className="turn-file-card"
-                disabled={isOpening}
-                onClick={() => void open(file.artifact_id)}
-                title={t.conversation.openFile(file.name)}
-                type="button"
-              >
-                <span aria-hidden="true" className="turn-file-extension">
-                  {FILE_TYPE_ICONS[extension]
-                    ? <img alt="" draggable={false} src={FILE_TYPE_ICONS[extension]} />
-                    : extension}
-                </span>
-                <span className="file-card-title"><span className="turn-file-name" title={file.name}>{file.name}</span>{panel && sessionId ? <FileAvailabilityBadge file={{ session_id: sessionId, kind: "artifact", id: file.artifact_id }} /> : null}</span>
-                {isOpening
-                  ? <LoaderCircle aria-hidden="true" className="conversation-spinner turn-file-action" size={14} />
-                  : null}
-              </button>
+              <Tooltip content={t.conversation.openFile(file.name)}>
+                <button
+                  aria-busy={isOpening}
+                  aria-label={t.conversation.openFile(file.name)}
+                  className="turn-file-card"
+                  disabled={isOpening}
+                  onClick={() => void open(file.artifact_id)}
+                  type="button"
+                >
+                  <span aria-hidden="true" className="turn-file-extension">
+                    {FILE_TYPE_ICONS[extension]
+                      ? <img alt="" draggable={false} src={FILE_TYPE_ICONS[extension]} />
+                      : extension}
+                  </span>
+                  <span className="file-card-title"><span className="turn-file-name" title={file.name}>{file.name}</span>{panel && sessionId ? <FileAvailabilityBadge file={{ session_id: sessionId, kind: "artifact", id: file.artifact_id }} /> : null}</span>
+                  {isOpening
+                    ? <Spinner size="sm" className="turn-file-action" />
+                    : null}
+                </button>
+              </Tooltip>
               {/* Preview and native open are sibling buttons inside one card. */}
-              {panel && sessionId ? <OpenFileButton file={{ session_id: sessionId, kind: "artifact", id: file.artifact_id }} /> : <button
-                aria-label={t.conversation.revealFile(file.name)}
+              {panel && sessionId ? <OpenFileButton file={{ session_id: sessionId, kind: "artifact", id: file.artifact_id }} /> : <IconButton
+                size="sm" icon={FolderOpen}
+                label={t.conversation.revealFile(file.name)}
                 className="turn-file-reveal"
                 disabled={isOpening}
-                onClick={() => void reveal(file.artifact_id)}
-                title={t.conversation.revealFile(file.name)}
-                type="button"
-              >
-                <FolderOpen aria-hidden="true" size={14} />
-              </button>}
+                onClick={() => void reveal(file.artifact_id)} />}
               {error ? (
-                <div className="turn-file-card-error" role="alert">{t.conversation.openFileFailed(error)}</div>
+                <InlineError className="turn-file-card-error">{t.conversation.openFileFailed(error)}</InlineError>
               ) : null}
             </div>
           );
@@ -669,26 +649,24 @@ function InputAttachmentList({
         const canOpen = hasTextPreview || Boolean(onOpen);
         return (
           <span className={`input-attachment-chip${draft ? " input-attachment-file" : ""}`} key={attachment.attachment_id}>
-            <button
-              aria-haspopup={hasTextPreview ? "dialog" : undefined}
-              className="turn-file-chip"
-              disabled={!canOpen}
-              onClick={() => hasTextPreview ? setPreviewId(attachment.attachment_id) : void open(attachment.attachment_id)}
-              title={canOpen ? t.conversation.openFile(attachment.name) : attachment.name}
-              type="button"
-            >
-              {draft ? <FileAttachmentIcon name={attachment.name} /> : <Paperclip size={14} />}
-              <FileAttachmentInfo name={attachment.name} />
-            </button>
-            {onRemove ? (
+            <Tooltip content={canOpen ? t.conversation.openFile(attachment.name) : attachment.name}>
               <button
-                aria-label={t.conversation.removeAttachment(attachment.name)}
-                className="input-attachment-remove"
-                onClick={() => onRemove(attachment.attachment_id)}
+                aria-haspopup={hasTextPreview ? "dialog" : undefined}
+                className="turn-file-chip"
+                disabled={!canOpen}
+                onClick={() => hasTextPreview ? setPreviewId(attachment.attachment_id) : void open(attachment.attachment_id)}
                 type="button"
               >
-                <X size={12} />
+                {draft ? <FileAttachmentIcon name={attachment.name} /> : <Paperclip size={ICON.sm} />}
+                <FileAttachmentInfo name={attachment.name} />
               </button>
+            </Tooltip>
+            {onRemove ? (
+              <IconButton
+                size="sm" icon={X}
+                label={t.conversation.removeAttachment(attachment.name)}
+                className="input-attachment-remove"
+                onClick={() => onRemove(attachment.attachment_id)} />
             ) : null}
           </span>
         );
@@ -696,7 +674,7 @@ function InputAttachmentList({
       {preview?.pastedText !== undefined && (
         <PastedTextPreview name={preview.name} text={preview.pastedText} onClose={() => setPreviewId(null)} />
       )}
-      {error ? <div className="turn-file-error" role="alert">{t.conversation.openFileFailed(error)}</div> : null}
+      {error ? <InlineError className="turn-file-error">{t.conversation.openFileFailed(error)}</InlineError> : null}
     </div>
   );
 }
@@ -717,104 +695,46 @@ export function ConversationModelPicker({
   onChange: (provider: string, model: string, credentialSource: "local" | "cloud") => void;
 }) {
   const t = useUiText();
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const { triggerProps, menuProps } = useMenu({ placement: "top-end" });
   const choices = useMemo(() => conversationModelChoices(models), [models]);
   const triggerLabel = loading
     ? t.common.loading
     : current?.credential_source === "cloud" ? "云端" : currentModelDisplayName(current) || t.models.modelOptionUnavailable;
 
-  useEffect(() => {
-    if (!open) return;
-    const closeOnPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      triggerRef.current?.focus();
-    };
-    document.addEventListener("pointerdown", closeOnPointerDown);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeOnPointerDown);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [open]);
-
-  const selectModel = (
-    provider: string,
-    model: string,
-    credentialSource: "local" | "cloud",
-  ) => {
-    setOpen(false);
-    if (current?.provider !== provider
-      || current.model !== model
-      || current.credential_source !== credentialSource) {
-      onChange(provider, model, credentialSource);
-    }
-    window.requestAnimationFrame(() => triggerRef.current?.focus());
-  };
-
   return (
-    <div className="conversation-model-picker" ref={rootRef}>
-      <button
-        aria-expanded={open}
-        aria-haspopup="menu"
-        aria-label={`${t.models.currentModel}: ${triggerLabel}`}
-        className="composer-toolbar-control conversation-model-trigger"
-        disabled={disabled || loading || !current}
-        onClick={() => setOpen((value) => !value)}
-        ref={triggerRef}
-        title={t.models.effectiveNextTurn}
-        type="button"
-      >
-        <ProviderBrandMark provider={current?.provider} size={13} />
-        <span className="conversation-model-name">{triggerLabel}</span>
-        {saving ? <LoaderCircle aria-hidden className="conversation-spinner" size={13} /> : null}
-      </button>
-      {open ? (
-        <div aria-label={t.models.model} className="conversation-model-menu conversation-model-selector-menu" role="menu">
-          <div className="conversation-model-menu-heading">{t.models.model}</div>
-          <div className="conversation-model-options">
-            {choices.length ? choices.map((choice) => {
-              const selected = current?.provider === choice.provider
-                && current.model === choice.model
-                && current.credential_source === choice.credentialSource;
-              return (
-                <button
-                  aria-checked={selected}
-                  className={selected ? "conversation-model-option selected" : "conversation-model-option"}
-                  disabled={saving || !choice.selectable}
-                  key={`${choice.provider}:${choice.model}:${choice.credentialSource}`}
-                  onClick={() => selectModel(choice.provider, choice.model, choice.credentialSource)}
-                  role="menuitemradio"
-                  title={!choice.selectable && choice.disabledReason
-                    ? modelDisabledReasonLabel(t, choice.disabledReason)
-                    : undefined}
-                  type="button"
-                >
-                  <ProviderBrandMark provider={choice.provider} size={17} />
-                  <span className="conversation-model-option-copy">
-                    <strong>{choice.title}</strong>
-                    <span>{choice.subtitle}</span>
-                  </span>
-                  <span className="conversation-model-option-status">
-                    {choice.credentialSource === "cloud" ? <Cloud aria-hidden size={15} /> : null}
-                    {selected ? <Check aria-hidden size={15} /> : null}
-                  </span>
-                </button>
-              );
-            }) : (
-              <div className="conversation-model-empty">{t.models.modelOptionUnavailable}</div>
-            )}
-          </div>
-          <div className="conversation-model-menu-footer">
-            <small>{t.models.effectiveNextTurn}</small>
-          </div>
+    <div className="conversation-model-picker">
+      <Tooltip content={t.models.effectiveNextTurn}>
+        <button
+          {...triggerProps}
+          aria-label={`${t.models.currentModel}: ${triggerLabel}`}
+          className="composer-toolbar-control conversation-model-trigger"
+          disabled={disabled || loading || !current}
+          type="button"
+        >
+          <ProviderBrandMark provider={current?.provider} size={ICON.sm} />
+          <span className="conversation-model-name">{triggerLabel}</span>
+          {saving ? <Spinner size="sm" /> : null}
+        </button>
+      </Tooltip>
+      <Menu {...menuProps} label={t.models.model} className="conversation-model-menu">
+        <MenuLabel>{t.models.model}</MenuLabel>
+        <div className="conversation-model-options">
+          {choices.length ? choices.map(choice => {
+            const selected = current?.provider === choice.provider && current.model === choice.model
+              && current.credential_source === choice.credentialSource;
+            return <MenuItemRadio key={`${choice.provider}:${choice.model}:${choice.credentialSource}`}
+              checked={selected} disabled={saving || !choice.selectable}
+              icon={<ProviderBrandMark provider={choice.provider} size={ICON.sm} />}
+              description={choice.subtitle}
+              detail={choice.credentialSource === "cloud" ? <Cloud aria-hidden size={ICON.sm} /> : undefined}
+              title={!choice.selectable && choice.disabledReason ? modelDisabledReasonLabel(t, choice.disabledReason) : undefined}
+              onSelect={() => { if (!selected) onChange(choice.provider, choice.model, choice.credentialSource); }}>
+              {choice.title}
+            </MenuItemRadio>;
+          }) : <EmptyState layout="inline">{t.models.modelOptionUnavailable}</EmptyState>}
         </div>
-      ) : null}
+        <p className="conversation-model-menu-footer">{t.models.effectiveNextTurn}</p>
+      </Menu>
     </div>
   );
 }
@@ -834,31 +754,16 @@ function ConversationThinkingPicker({
   const [open, setOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [dragRatio, setDragRatio] = useState<number | null>(null);
-  const helpId = React.useId();
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelId = React.useId();
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const levels = current?.thinking_levels ?? [];
   const selectedLevel = current?.thinking_state?.level || current?.thinking_default || levels[0] || "";
   const selectedLabel = current ? modelThinkingLevelLabel(current, selectedLevel) : "-";
   const editable = Boolean(current?.thinking_state?.editable && levels.length > 1);
 
-  useEffect(() => {
-    if (!open) return;
-    const closeOnPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      triggerRef.current?.focus();
-    };
-    document.addEventListener("pointerdown", closeOnPointerDown);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeOnPointerDown);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
+  useLayoutEffect(() => {
+    if (open) trackRef.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
   }, [open]);
 
   useEffect(() => {
@@ -883,8 +788,7 @@ function ConversationThinkingPicker({
     levels.length > 1 ? (index / (levels.length - 1)) * 100 : 50
   );
 
-  // Clicking or dragging on the track keeps the menu open so the knob can be
-  // slid across notches; the menu still closes on outside pointerdown/Escape.
+  // Keep the panel open while the user tries different levels.
   const applyLevel = (level: string) => {
     if (level !== selectedLevel) onChange(level);
   };
@@ -932,39 +836,36 @@ function ConversationThinkingPicker({
   };
 
   return (
-    <div className="conversation-thinking-picker" ref={rootRef}>
-      <button
-        aria-expanded={editable ? open : undefined}
-        aria-haspopup={editable ? "menu" : undefined}
-        aria-label={`${t.models.thinkingEffort}: ${selectedLabel}`}
-        className="composer-toolbar-control conversation-thinking-trigger"
-        disabled={disabled || saving || !editable}
-        onClick={() => setOpen((value) => !value)}
-        ref={triggerRef}
-        title={editable ? t.models.thinkingEffectiveNextTurn : t.models.providerManaged}
-        type="button"
-      >
-        <span>{selectedLabel}</span>
-        {saving ? <LoaderCircle aria-hidden className="conversation-spinner" size={13} /> : null}
-      </button>
-      {open ? (
-        <div aria-label={t.models.thinkingEffort} className="conversation-thinking-menu" role="menu">
+    <div className="conversation-thinking-picker">
+      <Tooltip content={editable ? t.models.thinkingEffectiveNextTurn : t.models.providerManaged}>
+        <button
+          aria-controls={panelId}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          aria-label={`${t.models.thinkingEffort}: ${selectedLabel}`}
+          className="composer-toolbar-control conversation-thinking-trigger"
+          disabled={disabled || saving || !editable}
+          popoverTarget={panelId}
+          onClick={event => { event.preventDefault(); setOpen(!open); }}
+          ref={setTrigger}
+          type="button"
+        >
+          <span>{selectedLabel}</span>
+          {saving ? <Spinner size="sm" /> : null}
+        </button>
+      </Tooltip>
+      <Popover id={panelId} open={open} onOpenChange={setOpen} anchor={trigger} placement="top-end"
+        aria-label={t.models.thinkingEffort} className="conversation-thinking-menu" role="dialog">
+        <div className="conversation-thinking-content">
           <div className="conversation-thinking-heading">
             <span>
               {t.models.thinkingEffort} <strong>{selectedLabel}</strong>
             </span>
-            <button
-              aria-label={t.models.thinkingEffortHelp}
-              aria-describedby={helpId}
-              className="conversation-thinking-help"
-              type="button"
-            >
-              <CircleHelp aria-hidden size={13} />
-              <span className="conversation-thinking-tooltip" id={helpId} role="tooltip">
-                <span>{t.models.thinkingEffortHint}</span>
-                <small>{t.models.thinkingEffectiveNextTurn}</small>
-              </span>
-            </button>
+            <Tooltip content={<>{t.models.thinkingEffortHint}<br />{t.models.thinkingEffectiveNextTurn}</>}>
+              <button aria-label={t.models.thinkingEffortHelp} className="conversation-thinking-help" type="button">
+                <CircleHelp aria-hidden size={ICON.sm} />
+              </button>
+            </Tooltip>
           </div>
           <div aria-hidden className="conversation-thinking-scale-labels">
             <span>{t.models.faster}</span>
@@ -978,29 +879,29 @@ function ConversationThinkingPicker({
             onPointerMove={handleTrackPointerMove}
             onPointerUp={finishDragging}
           >
-            <div className="conversation-thinking-cells" ref={trackRef}>
+            <div className="conversation-thinking-cells" role="radiogroup" aria-label={t.models.thinkingEffort} ref={trackRef}>
               {levels.map((level, index) => {
                 const selected = level === selectedLevel;
                 const label = modelThinkingLevelLabel(current, level);
                 return (
-                  <button
-                    aria-checked={selected}
-                    aria-label={label}
-                    className={selected ? "conversation-thinking-level selected" : "conversation-thinking-level"}
-                    disabled={saving}
-                    key={level}
-                    onClick={(event) => {
-                      // Pointer activation is committed by finishDragging;
-                      // detail=0 preserves keyboard and assistive activation.
-                      if (event.detail === 0) applyLevel(level);
-                    }}
-                    role="menuitemradio"
-                    style={{ left: `${notchPosition(index)}%` }}
-                    title={label}
-                    type="button"
-                  >
-                    <span aria-hidden className="conversation-thinking-dot" />
-                  </button>
+                  <Tooltip key={level} content={label}>
+                    <button
+                      aria-checked={selected}
+                      aria-label={label}
+                      className={selected ? "conversation-thinking-level selected" : "conversation-thinking-level"}
+                      disabled={saving}
+                      onClick={(event) => {
+                        // Pointer activation is committed by finishDragging;
+                        // detail=0 preserves keyboard and assistive activation.
+                        if (event.detail === 0) applyLevel(level);
+                      }}
+                      role="radio"
+                      style={{ left: `${notchPosition(index)}%` }}
+                      type="button"
+                    >
+                      <span aria-hidden className="conversation-thinking-dot" />
+                    </button>
+                  </Tooltip>
                 );
               })}
               <span
@@ -1015,7 +916,7 @@ function ConversationThinkingPicker({
             </div>
           </div>
         </div>
-      ) : null}
+      </Popover>
     </div>
   );
 }
@@ -1034,35 +935,15 @@ function ConversationContextMeter({
 }) {
   const t = useUiText();
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelId = React.useId();
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const { metrics, usage, restored } = selectContextDisplay(activity, detail);
   const total = metrics?.context_window_tokens
     || Math.max(0, Math.trunc(currentModel?.capabilities?.context_window_tokens ?? 0));
 
   useEffect(() => {
-    if (!open) return;
-    const closeOnPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      triggerRef.current?.focus();
-    };
-    document.addEventListener("pointerdown", closeOnPointerDown);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeOnPointerDown);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [open]);
-
-  useEffect(() => {
     if (total <= 0) setOpen(false);
   }, [total]);
-
-
 
   const used = metrics ? Math.min(total, metrics.context_tokens) : 0;
   const free = total - used;
@@ -1077,32 +958,36 @@ function ConversationContextMeter({
   ];
 
   return (
-    <div className="conversation-context-meter" ref={rootRef}>
-      <button
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        aria-label={label}
-        className="composer-toolbar-control conversation-context-trigger"
-        data-level={ratio >= 0.9 ? "critical" : ratio >= 0.7 ? "warn" : "normal"}
-        onClick={() => setOpen((value) => !value)}
-        ref={triggerRef}
-        title={metrics?.context_source ? `${t.conversation.contextMeter[metrics.context_source]} · ${percent}` : label}
-        type="button"
-      >
-        <svg aria-hidden className="conversation-context-ring" viewBox="0 0 22 22">
-          <circle className="conversation-context-ring-track" cx="11" cy="11" r={CONTEXT_RING_RADIUS} />
-          <circle
-            className="conversation-context-ring-value"
-            cx="11"
-            cy="11"
-            r={CONTEXT_RING_RADIUS}
-            strokeDasharray={CONTEXT_RING_CIRCUMFERENCE}
-            strokeDashoffset={CONTEXT_RING_CIRCUMFERENCE * (1 - ratio)}
-          />
-        </svg>
-      </button>
-      {open ? (
-        <div aria-label={t.conversation.contextMeter.title} className="conversation-context-panel" role="dialog">
+    <div className="conversation-context-meter">
+      <Tooltip content={metrics?.context_source ? `${t.conversation.contextMeter[metrics.context_source]} · ${percent}` : label}>
+        <button
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          aria-controls={panelId}
+          aria-label={label}
+          className="composer-toolbar-control conversation-context-trigger"
+          data-level={ratio >= 0.9 ? "critical" : ratio >= 0.7 ? "warn" : "normal"}
+          popoverTarget={panelId}
+          onClick={event => { event.preventDefault(); setOpen(!open); }}
+          ref={setTrigger}
+          type="button"
+        >
+          <svg aria-hidden className="conversation-context-ring" viewBox="0 0 22 22">
+            <circle className="conversation-context-ring-track" cx="11" cy="11" r={CONTEXT_RING_RADIUS} />
+            <circle
+              className="conversation-context-ring-value"
+              cx="11"
+              cy="11"
+              r={CONTEXT_RING_RADIUS}
+              strokeDasharray={CONTEXT_RING_CIRCUMFERENCE}
+              strokeDashoffset={CONTEXT_RING_CIRCUMFERENCE * (1 - ratio)}
+            />
+          </svg>
+        </button>
+      </Tooltip>
+      <Popover id={panelId} open={open} onOpenChange={setOpen} anchor={trigger} placement="top-end"
+        aria-label={t.conversation.contextMeter.title} className="conversation-context-panel" role="dialog">
+        <div className="conversation-context-content">
           <div className="conversation-context-panel-head">
             <span>{t.conversation.contextMeter.title}</span>
             <strong>
@@ -1137,7 +1022,7 @@ function ConversationContextMeter({
             {metrics?.context_source ? t.conversation.contextMeter[metrics.context_source] : metrics ? t.conversation.contextMeter.snapshotHint : t.conversation.contextMeter.noData}
           </small>
         </div>
-      ) : null}
+      </Popover>
     </div>
   );
 }
@@ -1329,16 +1214,17 @@ export function ConversationComposer({
         </UserQuestionGate>
         <div className="conversation-compose-actions">
           <div className="conversation-compose-leading">
-            <button
-              aria-label={t.conversation.addFiles}
-              className="composer-toolbar-control conversation-attach-button"
-              disabled={!runtimeReady || sending}
-              onClick={() => void selectFiles()}
-              title={t.conversation.addFiles}
-              type="button"
-            >
-              <Paperclip size={16} strokeWidth={1.75} />
-            </button>
+            <Tooltip content={t.conversation.addFiles}>
+              <button
+                aria-label={t.conversation.addFiles}
+                className="composer-toolbar-control conversation-attach-button"
+                disabled={!runtimeReady || sending}
+                onClick={() => void selectFiles()}
+                type="button"
+              >
+                <Paperclip size={ICON.md} strokeWidth={1.75} />
+              </button>
+            </Tooltip>
             <PermissionPicker key={conversationKey} sessionId={permissionSessionId ?? conversationKey} initialMode={permissionMode} ready={runtimeReady} />
             {!runtimeReady ? <span className="conversation-input-hint">{runtimeUnavailableMessage}</span> : null}
           </div>
@@ -1358,27 +1244,28 @@ export function ConversationComposer({
               onChange={onThinkingLevelChange}
               saving={thinkingSaving}
             />
-            <button
-              aria-label={actionLabel}
-              className="conversation-send-button"
-              data-mode={showStop ? "stop" : "send"}
-              disabled={showStop
-                ? stopPending
-                : !runtimeReady || Boolean(question) || modelSaving || thinkingSaving || sending || attachmentDraft.pending > 0 || !hasDraft}
-              onClick={() => void (showStop ? stop() : submit())}
-              title={actionLabel}
-              type="button"
-            >
-              {(showStop ? stopPending : sending)
-                ? <LoaderCircle className="conversation-spinner" size={17} />
-                : showStop
-                  ? <Square aria-hidden fill="currentColor" size={13} strokeWidth={0} />
-                  : <ArrowUp aria-hidden size={16} strokeWidth={2} />}
-            </button>
+            <Tooltip content={actionLabel}>
+              <button
+                aria-label={actionLabel}
+                className="conversation-send-button"
+                data-mode={showStop ? "stop" : "send"}
+                disabled={showStop
+                  ? stopPending
+                  : !runtimeReady || Boolean(question) || modelSaving || thinkingSaving || sending || attachmentDraft.pending > 0 || !hasDraft}
+                onClick={() => void (showStop ? stop() : submit())}
+                type="button"
+              >
+                {(showStop ? stopPending : sending)
+                  ? <Spinner size="md" />
+                  : showStop
+                    ? <Square aria-hidden fill="currentColor" size={ICON.sm} strokeWidth={0} />
+                    : <ArrowUp aria-hidden size={ICON.md} strokeWidth={2} />}
+              </button>
+            </Tooltip>
           </div>
         </div>
       </div>
-      {error ? <div className="conversation-compose-error" role="alert">{error}</div> : null}
+      {error ? <InlineError className="conversation-compose-error">{error}</InlineError> : null}
       </ApprovalGate>
     </div>
   );
@@ -1408,7 +1295,7 @@ function ConversationStatus({ row }: { row: ConversationRow }) {
     : row.status === "completed" ? t.conversation.completed
     : row.status === "stopping" ? t.conversation.stopping : phaseLabel();
   return <div aria-live={row.status === "error" ? "assertive" : "polite"} className={`live-progress-status conversation-chrome-theme state-${row.status}`}>
-    {active ? <LoaderCircle className="conversation-spinner" size={13} /> : null}
+    {active ? <Spinner size="sm" /> : null}
     <span className="live-progress-label">{row.kind === "process" && row.status === "completed" ? t.conversation.processCompleted(elapsedMs >= 1_000 ? formatConversationDuration(elapsedMs) : "") : label}</span>
     {elapsedMs >= 1_000 && !(row.kind === "process" && row.status === "completed") ? <span className="live-progress-elapsed">{formatConversationDuration(elapsedMs)}</span> : null}
   </div>;
@@ -1437,7 +1324,7 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
   </div>;
   if (row.kind === "process") return <button type="button" className="conversation-process-toggle conversation-chrome-theme"
     aria-expanded={expanded} onClick={() => onToggle(row.id)}>
-    <ConversationStatus row={row} /><ChevronRight size={14} style={{transform: expanded ? "rotate(90deg)" : undefined}} />
+    <ConversationStatus row={row} /><ChevronRight size={ICON.sm} style={{transform: expanded ? "rotate(90deg)" : undefined}} />
   </button>;
   if (row.kind === "artifacts") return <TurnFileList sessionId={attachmentSessionId} files={row.artifacts ?? []} onOpenFile={onOpenFile} onRevealFile={onRevealFile} />;
   if (row.kind === "image_views") return <ImageViewGroup rows={row.imageRows ?? []} sessionId={attachmentSessionId} />;
@@ -1446,14 +1333,16 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
     if (!operation) return null;
     const answers = questionAnswerSummary(operation);
     if (answers) return <UserQuestionSummary items={answers} />;
-    const StatusIcon = { pending: Clock, running: LoaderCircle, success: Check, error: CircleAlert, unconfirmed: CircleHelp }[operation.status];
+    const StatusIcon = { pending: Clock, running: null, success: Check, error: CircleAlert, unconfirmed: CircleHelp }[operation.status];
     const statusLabel = t.message.toolStatuses[operation.status];
     return <section className="tool-turn-group embedded single conversation-chrome-theme"><ul className="tool-op-list"><li className={`tool-op state-${operation.status}`}>
       <button className="tool-op-summary" type="button" aria-expanded={expanded} onClick={() => onToggle(row.id)}>
         <span className="tool-op-name">{t.message.toolActions[operation.action]}</span><span className="tool-op-argument">{operation.target}</span>
-        <span className="tool-status-icon" role="img" aria-label={statusLabel} title={statusLabel} data-tool-status={operation.status}>
-          <StatusIcon aria-hidden="true" className={operation.status === "running" ? "conversation-spinner" : undefined} size={13} />
-        </span>
+        <Tooltip content={statusLabel}>
+          <span className="tool-status-icon" role="img" aria-label={statusLabel} data-tool-status={operation.status}>
+            {StatusIcon ? <StatusIcon aria-hidden="true" size={ICON.sm} /> : <Spinner size="sm" />}
+          </span>
+        </Tooltip>
       </button>
       {expanded ? <div className="tool-op-body">{row.operation ? defaultToolOperationBody(operation) : <LiveToolOperationBody operation={operation} />}</div> : null}
     </li></ul></section>;
@@ -1491,7 +1380,7 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
         </UserMessagePreview>
         {deliveryStatus}
       </article> : deliveryStatus}
-      {row.error ? <div role="alert">{row.error}</div> : row.status === "error" ? <div role="status">{stateLabel}</div> : null}
+      {row.error ? <InlineError>{row.error}</InlineError> : row.status === "error" ? <div role="status">{stateLabel}</div> : null}
       <MessageMeta createdAt={Number(message.created_at ?? row.createdAt / 1000)} role={role} text={text} />
     </div>;
   }
@@ -1500,7 +1389,7 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
     <article className={`message-card role-${role}${row.presentation === "final" ? " response-final-answer" : ""}${message.attachments?.length ? " has-attachments" : ""}`}>
       {role === "user" ? <UserMessagePreview expanded={expanded} onToggle={() => onToggle(row.id)}>{content}</UserMessagePreview> : content}
       {message.attachments?.length ? <InputAttachmentList attachments={message.attachments} onOpen={onOpenAttachment} /> : null}
-      {row.error ? <div role="alert">{row.error}</div> : row.status === "error" ? <div role="status">{stateLabel}</div> : null}
+      {row.error ? <InlineError>{row.error}</InlineError> : row.status === "error" ? <div role="status">{stateLabel}</div> : null}
       {deliveryStatus}
     </article>
     {row.presentation !== "final" ? <MessageMeta createdAt={Number(message.created_at ?? row.createdAt / 1000)} role={role} text={readerFacingMessageText(message)} /> : null}
@@ -1626,16 +1515,16 @@ export function SessionDetailView({
         </div>
       </header></AppCaption>
       <div className="conversation-body" ref={bodyRef} onContextMenu={linkMenu.show}>
-        {linkMenu.error && <div className="conversation-compose-error" role="alert">{linkMenu.error}</div>}
+        {linkMenu.error && <InlineError className="conversation-compose-error">{linkMenu.error}</InlineError>}
         <OpenMarkdownFileContext.Provider value={openMarkdownFile}>
           <ConversationWindow key={sessionKey} rows={process.rows} hasOlder={hasOlder} hasNewer={hasNewer}
             connection={display?.connection} jumpVersion={display?.jump} onFollowingChange={onFollowingChange}
             followingIntent={display?.following} historyTarget={display?.historyTarget}
             loadOlder={onLoadOlder} loadNewer={onLoadNewer} jumpToLatest={onJumpToLatest} onVisibleGroups={onVisibleGroups}
             pageError={loadOlderError || display?.error || error} retryLatest={!loadOlderError}
-            empty={loading || display?.loadState === "loading" ? <EmptyState label={t.sessionDetail.loading} />
-              : error || display?.error ? <EmptyState label={t.common.errorPrefix(t.sessionDetail.errorLabel, display?.error || error)} />
-              : newConversation ? <ConversationWelcome enabled={runtimeReady} /> : <div className="conversation-empty" role="status">{t.sessionDetail.empty}</div>}
+            empty={loading || display?.loadState === "loading" ? <LoadingState>{t.sessionDetail.loading}</LoadingState>
+              : error || display?.error ? <Notice tone="danger" role="none">{t.common.errorPrefix(t.sessionDetail.errorLabel, display?.error || error)}</Notice>
+              : newConversation ? <ConversationWelcome enabled={runtimeReady} /> : <EmptyState role="status">{t.sessionDetail.empty}</EmptyState>}
             renderRow={(row) => <UnifiedConversationRow row={row} expanded={row.kind === "process" ? process.states.get(row.id)?.expanded ?? false : expandedRows.get(row.id) ?? false} onToggle={row.kind === "process" ? process.toggle : toggleRow}
               onFork={onFork} forkDisabled={!!forking || !runtimeReady || row.turnId === activity?.active?.turn_id}
               onOpenFile={onOpenFile} onRevealFile={onRevealFile} onOpenAttachment={onOpenAttachment} attachmentSessionId={messageSessionId} />} />
@@ -1672,6 +1561,7 @@ export function SessionDetailView({
 }
 
 function SessionActionsMenu({
+  id,
   anchor,
   deletingBlocked,
   error,
@@ -1684,12 +1574,13 @@ function SessionActionsMenu({
   onFork,
   forkDisabled = false,
 }: {
+  id: string;
   anchor: HTMLElement;
   deletingBlocked: boolean;
   error: string;
   pending: boolean;
   session: SessionPayload;
-  onClose: (restoreFocus?: boolean) => void;
+  onClose: () => void;
   onDelete: () => void;
   onPin: () => void;
   onRename?: () => void;
@@ -1697,79 +1588,16 @@ function SessionActionsMenu({
   forkDisabled?: boolean;
 }) {
   const t = useUiText();
-  const menuRef = useRef<HTMLDivElement>(null);
-  const rect = anchor.getBoundingClientRect();
-  const width = 150;
-  const estimatedHeight = (error ? 147 : 116) + (onFork ? 32 : 0);
-  const left = Math.max(8, Math.min(window.innerWidth - width - 8, rect.right - width));
-  const top = rect.bottom + 5 + estimatedHeight <= window.innerHeight
-    ? rect.bottom + 5
-    : Math.max(8, rect.top - estimatedHeight - 5);
-
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      menuRef.current?.querySelector<HTMLButtonElement>("[role='menuitem']:not(:disabled)")?.focus();
-    });
-    const pointerDown = (event: PointerEvent) => {
-      const target = event.target;
-      if (target instanceof Node && !menuRef.current?.contains(target) && !anchor.contains(target)) {
-        onClose(false);
-      }
-    };
-    document.addEventListener("pointerdown", pointerDown);
-    return () => {
-      cancelAnimationFrame(frame);
-      document.removeEventListener("pointerdown", pointerDown);
-    };
-  }, [anchor, onClose]);
-
-  function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      onClose();
-      return;
-    }
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-    const items = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>("[role='menuitem']:not(:disabled)") ?? [])];
-    if (!items.length) return;
-    event.preventDefault();
-    const current = items.indexOf(document.activeElement as HTMLButtonElement);
-    const next = event.key === "Home" ? 0
-      : event.key === "End" ? items.length - 1
-        : event.key === "ArrowDown" ? (current + 1 + items.length) % items.length
-          : (current - 1 + items.length) % items.length;
-    items[next]?.focus();
-  }
-
-  return createPortal(
-    <div
-      aria-label={t.sessions.actionsFor(session.title || t.common.unnamedSession)}
-      className="session-actions-menu conversation-chrome-theme"
-      onKeyDown={handleKeyDown}
-      ref={menuRef}
-      role="menu"
-      style={{ left, top, width }}
-    >
-      {onRename && !session.blank ? <button disabled={pending} onClick={onRename} role="menuitem" type="button"><Pencil size={12} /><span>{t.sessions.rename}</span></button> : null}
-      {onFork && <button disabled={pending || forkDisabled} onClick={onFork} role="menuitem" type="button"><GitFork size={12} /><span>{t.sessions.createBranch}</span></button>}
-      <button disabled={pending} onClick={onPin} role="menuitem" type="button">
-        {session.pinned_at > 0 ? <PinOff size={12} /> : <Pin size={12} />}
-        <span>{session.pinned_at > 0 ? t.sessions.unpin : t.sessions.pin}</span>
-      </button>
-      <button
-        className="danger"
-        disabled={pending || deletingBlocked}
-        onClick={onDelete}
-        role="menuitem"
-        type="button"
-      >
-        <Trash2 size={12} />
-        <span>{t.sessions.delete}</span>
-      </button>
-      {error ? <p className="session-actions-error" role="alert">{error}</p> : null}
-    </div>,
-    document.body,
-  );
+  return <Menu id={id} open anchor={anchor} placement="bottom-end" onOpenChange={onClose} className="session-actions-menu"
+    label={t.sessions.actionsFor(session.title || t.common.unnamedSession)}>
+    {onRename && !session.blank && <MenuItem icon={Pencil} disabled={pending} onSelect={onRename}>{t.sessions.rename}</MenuItem>}
+    {onFork && <MenuItem icon={GitFork} disabled={pending || forkDisabled} onSelect={onFork}>{t.sessions.createBranch}</MenuItem>}
+    <MenuItem icon={session.pinned_at > 0 ? PinOff : Pin} disabled={pending} onSelect={onPin}>
+      {session.pinned_at > 0 ? t.sessions.unpin : t.sessions.pin}
+    </MenuItem>
+    <MenuItem icon={Trash2} tone="danger" disabled={pending || deletingBlocked} onSelect={onDelete}>{t.sessions.delete}</MenuItem>
+    {error && <InlineError className="session-actions-error">{error}</InlineError>}
+  </Menu>;
 }
 
 function SessionDeleteDialog({
@@ -1786,35 +1614,13 @@ function SessionDeleteDialog({
   onConfirm: () => void;
 }) {
   const t = useUiText();
-  const dialogRef = useDialogFocus<HTMLElement>(true, onCancel);
   const title = session.title || t.common.unnamedSession;
-  return createPortal(
-    <div className="session-delete-backdrop session-delete-confirm-backdrop conversation-chrome-theme">
-      <section
-        aria-labelledby="session-delete-title"
-        aria-describedby="session-delete-description session-delete-note"
-        aria-modal="true"
-        aria-busy={pending}
-        className="session-delete-dialog session-delete-confirm-dialog"
-        ref={dialogRef}
-        role="dialog"
-        tabIndex={-1}
-      >
-        <h2 id="session-delete-title">{t.sessions.deleteTitle}</h2>
-        <p id="session-delete-description">{t.sessions.deletePrompt(title)}</p>
-        <p id="session-delete-note" className="session-delete-note">{t.sessions.deleteNote}</p>
-        {error ? <p className="session-delete-error" role="alert">{error}</p> : null}
-        <footer>
-          <button disabled={pending} onClick={onCancel} type="button">{t.sessions.cancelDelete}</button>
-          <button className="danger" disabled={pending} onClick={onConfirm} type="button">
-            {pending ? <LoaderCircle className="conversation-spinner" size={14} /> : null}
-            <span>{pending ? t.sessions.deleting : t.sessions.deleteConfirm}</span>
-          </button>
-        </footer>
-      </section>
-    </div>,
-    document.body,
-  );
+  return <ConfirmDialog className="session-delete-dialog session-delete-confirm-dialog conversation-chrome-theme"
+    title={t.sessions.deleteTitle} description={t.sessions.deletePrompt(title)} tone="danger"
+    pending={pending} error={error} onCancel={onCancel} onConfirm={onConfirm}
+    cancelLabel={t.sessions.cancelDelete} confirmLabel={pending ? t.sessions.deleting : t.sessions.deleteConfirm}>
+    <p className="session-delete-note">{t.sessions.deleteNote}</p>
+  </ConfirmDialog>;
 }
 
 export const SessionsIndex = React.memo(function SessionsIndex({
@@ -1882,10 +1688,12 @@ export const SessionsIndex = React.memo(function SessionsIndex({
   const trimmedQuery = query.trim();
   const emptyLabel = trimmedQuery ? t.sessions.emptySearch : embedded ? t.workspaces.empty : t.sessions.empty;
   const showTable = sessions.length > 0;
+  const menuId = React.useId();
   const [menu, setMenu] = useState<{ anchor: HTMLElement; session: SessionPayload } | null>(null);
   const [confirmation, setConfirmation] = useState<SessionPayload | null>(null);
   const [actionPending, setActionPending] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [pinFailure, setPinFailure] = useState<{ sessionId: string; message: string } | null>(null);
   const blockedIds = useMemo(() => new Set(deleteBlockedSessionIds), [deleteBlockedSessionIds]);
   const searching = Boolean(trimmedQuery);
   const { pinned: pinnedSessions, recent: recentSessions } = useMemo(() => groupSidebarSessions(sessions, searching), [sessions, searching]);
@@ -1931,28 +1739,24 @@ export const SessionsIndex = React.memo(function SessionsIndex({
     maybeLoadMore();
   }, [sessions.length, initialLoading, loadingMore, hasMore, loadMoreError]);
 
-  const closeMenu = useCallback((restoreFocus = true) => {
-    setMenu((current) => {
-      if (restoreFocus) current?.anchor.focus();
-      return null;
-    });
-    setActionError("");
+  const closeMenu = useCallback(() => {
+    setMenu(null);
+    setPinFailure(null);
   }, []);
 
   useEffect(() => {
     if (visible) return;
-    closeMenu(false);
+    closeMenu();
   }, [closeMenu, visible]);
 
   async function pinSelected() {
     if (!menu || actionPending) return;
     setActionPending(true);
-    setActionError("");
     try {
       await onPin(menu.session, menu.session.pinned_at <= 0);
-      closeMenu();
     } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : String(cause));
+      setPinFailure({ sessionId: menu.session.session_id, message: cause instanceof Error ? cause.message : String(cause) });
+      if (document.activeElement === menu.anchor) setMenu(menu);
     } finally {
       setActionPending(false);
     }
@@ -1982,6 +1786,7 @@ export const SessionsIndex = React.memo(function SessionsIndex({
     const statusLabel=failure?`${t.sessionStatus.syncError}: ${failure}`:t.sessionStatus[state];
     const hasBranches = Boolean(branch?.children.length);
     const expanded = !collapsedBranches.has(session.session_id);
+    const branchLabel = expanded ? t.sessions.collapseBranches(sessionTitle) : t.sessions.expandBranches(sessionTitle);
     const branchesId = `session-branches-${session.session_id}`;
     return (
       <div className={`session-index-item${selected ? " active" : ""}${menuOpen ? " menu-open" : ""}${hasBranches ? " has-branches" : ""}`}
@@ -2000,34 +1805,34 @@ export const SessionsIndex = React.memo(function SessionsIndex({
           type="button"
           onClick={() => onOpen(session)}
         >
-          <span className="session-index-icon" data-session-state={state} role="img" aria-label={statusLabel} title={statusLabel} />
+          <Tooltip content={statusLabel}><span className="session-index-icon" data-session-state={state} role="img" aria-label={statusLabel} /></Tooltip>
           <span className="primary-cell" onDoubleClick={event => { if (session.blank) return; event.preventDefault(); onRenameSession?.(session); }}>{sessionTitle}{trimmedQuery ? <small className="session-workspace-result" title={session.workspace.directory}>{session.workspace.directory}</small> : null}</span>
         </button>
-        {hasBranches && <button type="button" className="session-branch-toggle" aria-expanded={expanded}
-          aria-controls={branchesId} aria-label={expanded ? t.sessions.collapseBranches(sessionTitle) : t.sessions.expandBranches(sessionTitle)}
-          title={expanded ? t.sessions.collapseBranches(sessionTitle) : t.sessions.expandBranches(sessionTitle)}
-          onClick={() => setCollapsedBranches(previous => {
-            const next = new Set(previous);
-            if (expanded) next.add(session.session_id); else next.delete(session.session_id);
-            return next;
-          })}>
-          {expanded ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
-        </button>}
-        <button
+        {hasBranches && <Tooltip content={branchLabel}>
+          <button type="button" className="session-branch-toggle" aria-expanded={expanded}
+            aria-controls={branchesId} aria-label={branchLabel}
+            onClick={() => setCollapsedBranches(previous => {
+              const next = new Set(previous);
+              if (expanded) next.add(session.session_id); else next.delete(session.session_id);
+              return next;
+            })}>
+            {expanded ? <ChevronDown size={ICON.xs} aria-hidden="true" /> : <ChevronRight size={ICON.xs} aria-hidden="true" />}
+          </button>
+        </Tooltip>}
+        <IconButton
+          size="sm" icon={MoreVertical}
           aria-expanded={menuOpen}
           aria-haspopup="menu"
-          aria-label={t.sessions.actionsFor(sessionTitle)}
+          aria-controls={menuOpen ? menuId : undefined}
+          popoverTarget={menuOpen ? menuId : undefined}
+          label={t.sessions.actionsFor(sessionTitle)}
           className="session-index-actions"
           onClick={(event) => {
+            event.preventDefault();
             event.stopPropagation();
-            setActionError("");
+            setPinFailure(null);
             setMenu(menuOpen ? null : { anchor: event.currentTarget, session });
-          }}
-          title={t.sessions.actionsFor(sessionTitle)}
-          type="button"
-        >
-          <MoreVertical size={15} />
-        </button>
+          }} />
       </div>
     );
   };
@@ -2045,12 +1850,12 @@ export const SessionsIndex = React.memo(function SessionsIndex({
   return (
     <div className="session-index-panel">
       {!embedded ? <button className="session-new-button" type="button" onClick={onNew} aria-label={t.sessions.newConversationAria}>
-        <Plus size={15} />
+        <Plus size={ICON.md} />
         <span>{t.sessions.newConversation}</span>
       </button> : null}
       {searchOpen ? (
         <div className="search-box">
-          <Search size={16} />
+          <Search size={ICON.md} />
           <input
             ref={searchInputRef}
             value={query}
@@ -2058,26 +1863,25 @@ export const SessionsIndex = React.memo(function SessionsIndex({
             placeholder={t.sessions.searchPlaceholder}
             aria-label={t.sessions.searchAria}
           />
-          <button
-            aria-label={t.sessions.closeSearch}
+          <IconButton
+            size="sm" icon={X}
+            label={t.sessions.closeSearch}
             className="session-search-close"
-            onClick={onSearchClose}
-            type="button"
-          >
-            <X size={14} />
-          </button>
+            onClick={onSearchClose} />
         </div>
       ) : null}
-      {error ? <EmptyState label={t.common.errorPrefix(t.sessions.errorLabel, error)} /> : null}
-      {!showTable && initialLoading && !error ? <EmptyState label={t.sessions.loading} /> : null}
+      {error ? <Notice tone="danger">{t.common.errorPrefix(t.sessions.errorLabel, error)}</Notice> : null}
+      {pinFailure && pinFailure.sessionId !== menu?.session.session_id &&
+        <InlineError className="session-actions-error">{pinFailure.message}</InlineError>}
+      {!showTable && initialLoading && !error ? <LoadingState>{t.sessions.loading}</LoadingState> : null}
       {!showTable && !initialLoading && !error ? (
-        embedded && !searchOpen ? <div className="workspace-empty">{emptyLabel}</div> : <EmptyState label={emptyLabel} />
+        embedded && !searchOpen ? <EmptyState layout="inline" className="workspace-empty">{emptyLabel}</EmptyState> : <EmptyState icon={Inbox}>{emptyLabel}</EmptyState>
       ) : null}
       {showTable ? (
         <div
           className={embedded && searchOpen ? "session-index-list sidebar-scroll-area" : "session-index-list"}
           onScroll={() => {
-            closeMenu(false);
+            closeMenu();
             maybeLoadMore();
           }}
           ref={sessionListRef}
@@ -2093,31 +1897,32 @@ export const SessionsIndex = React.memo(function SessionsIndex({
           {trimmedQuery ? recentSessions.map(session => renderSession(session)) : trees.recent.map(branch => renderBranch(branch))}
           {loadingMore ? (
             <span aria-label={t.common.loading} className="sessions-load-more-indicator" role="status">
-              <LoaderCircle aria-hidden="true" className="conversation-spinner" size={14} />
+              <Spinner size="sm" />
             </span>
           ) : null}
           {loadMoreError ? (
             <div className="session-load-more-error">{t.common.errorPrefix(t.sessions.errorLabel, loadMoreError)}</div>
           ) : null}
-          {embedded && hasMore ? <button type="button" className="workspace-load-more" disabled={loadingMore} onClick={onLoadMore}>{t.workspaces.loadMore}</button> : null}
+          {embedded && hasMore ? <Button variant="ghost" className="workspace-load-more" disabled={loadingMore} onClick={onLoadMore}>{t.workspaces.loadMore}</Button> : null}
         </div>
       ) : null}
       {menu ? (
         <SessionActionsMenu
+          id={menuId}
           anchor={menu.anchor}
           deletingBlocked={blockedIds.has(menu.session.session_id)}
-          error={actionError}
+          error={pinFailure?.sessionId === menu.session.session_id ? pinFailure.message : ""}
           pending={actionPending}
           session={menu.session}
           onClose={closeMenu}
           onDelete={() => {
             if (blockedIds.has(menu.session.session_id)) return;
+            setActionError("");
             setConfirmation(menu.session);
-            closeMenu(false);
           }}
           onPin={() => void pinSelected()}
-          onRename={onRenameSession ? () => { const session = menu.session; closeMenu(); onRenameSession(session); } : undefined}
-          onFork={onForkSession ? () => { const session = menu.session; closeMenu(); void onForkSession(session); } : undefined}
+          onRename={onRenameSession ? () => onRenameSession(menu.session) : undefined}
+          onFork={onForkSession ? () => void onForkSession(menu.session) : undefined}
           forkDisabled={forking || !!menu.session.blank || blockedIds.has(menu.session.session_id)
             || ["running", "stopping", "queued"].includes(statuses?.get(menu.session.session_id)?.state ?? "")
             || waitingSessionIds?.has(menu.session.session_id)}

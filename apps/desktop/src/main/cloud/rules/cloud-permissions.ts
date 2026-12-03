@@ -7,6 +7,9 @@ const SAFE_PROFILE_ID = /^[a-z][a-z0-9_]{0,31}$/u;
 const SAFE_GRANT_NAME = /^[a-z][a-z0-9_]{0,63}$/u;
 const MAX_GRANTS = 64;
 
+const isDirectPermissionProfile = (profile: string | null): boolean =>
+  profile === "direct" || profile === null;
+
 const LEGACY_PERMISSION_PROFILES = {
   fba: {
     skillTypes: ["amazon_fba", "ziniao_browser", "default"],
@@ -35,12 +38,6 @@ const nonNegativeInteger = (value: unknown, label: string): number => {
     throw new Error(`${label} must be a non-negative integer`);
   }
   return value;
-};
-
-const positiveInteger = (value: unknown, label: string): number => {
-  const parsed = nonNegativeInteger(value, label);
-  if (parsed < 1) throw new Error(`${label} must be a positive integer`);
-  return parsed;
 };
 
 const legacyProfile = (value: unknown): keyof typeof LEGACY_PERMISSION_PROFILES | null => {
@@ -137,53 +134,50 @@ export function parseServerDevicePermission(value: unknown, deviceId: string, ve
   return parseLegacyPermission(value, deviceId, verifiedAt);
 }
 
+function parseV2Profile(value: unknown) {
+  if (value === null) {
+    return { permission_profile: null, profile_revision: 0, profile_labels: {} };
+  }
+  const profile = objectValue(value);
+  if (!profile || typeof profile.id !== "string" || !SAFE_PROFILE_ID.test(profile.id)) {
+    throw new Error("device permission profile id is invalid");
+  }
+  return {
+    permission_profile: profile.id,
+    profile_revision: nonNegativeInteger(profile.revision ?? 0, "profile revision"),
+    profile_labels: profileLabels(profile.labels),
+  };
+}
+
 export function parseServerDevicePermissionV2(
   value: unknown,
   deviceId: string,
   verifiedAt: number,
+  requireContextGrants = false,
 ): DesktopCloudPermissionSnapshot {
   const object = objectValue(value);
   if (!object) throw new Error("device permission v2 response must be an object");
   if (object.response_schema !== PERMISSION_RESPONSE_SCHEMA_V2) {
     throw new Error("unsupported device permission response schema");
   }
-  const assignmentVersion = nonNegativeInteger(object.assignment_version, "assignment_version");
   const grants = objectValue(object.grants);
   if (!grants) throw new Error("device permission grants must be an object");
-  const skillTypes = genericNames(grants.skill_types, "skill_types");
-  const desktopFeatures = genericNames(grants.desktop_features, "desktop_features");
-  if (object.profile === null) {
-    if (skillTypes.length || desktopFeatures.length) {
-      throw new Error("unassigned device permission v2 response is inconsistent");
-    }
-    return {
-      device_id: deviceId,
-      permission_schema: 2,
-      permission_profile: null,
-      permission_version: assignmentVersion,
-      profile_revision: 0,
-      profile_labels: {},
-      allowed_skill_types: [],
-      desktop_features: [],
-      verified_at: verifiedAt,
-    };
-  }
-  const profile = objectValue(object.profile);
-  if (!profile || typeof profile.id !== "string" || !SAFE_PROFILE_ID.test(profile.id)) {
-    throw new Error("device permission profile id is invalid");
-  }
-  if (assignmentVersion < 1) throw new Error("assigned permission version must be positive");
-  return {
+  const snapshot: DesktopCloudPermissionSnapshot = {
     device_id: deviceId,
     permission_schema: 2,
-    permission_profile: profile.id,
-    permission_version: assignmentVersion,
-    profile_revision: positiveInteger(profile.revision, "profile revision"),
-    profile_labels: profileLabels(profile.labels),
-    allowed_skill_types: skillTypes,
-    desktop_features: desktopFeatures,
+    permission_version: nonNegativeInteger(object.assignment_version ?? 0, "assignment_version"),
+    ...parseV2Profile(object.profile),
+    allowed_skill_types: genericNames(grants.skill_types, "skill_types"),
+    desktop_features: genericNames(grants.desktop_features, "desktop_features"),
     verified_at: verifiedAt,
   };
+  if (requireContextGrants || grants.server_capabilities !== undefined) {
+    snapshot.server_capabilities = genericNames(grants.server_capabilities, "server_capabilities");
+  }
+  if (requireContextGrants || grants.erp_actions !== undefined) {
+    snapshot.erp_actions = genericNames(grants.erp_actions, "erp_actions");
+  }
+  return snapshot;
 }
 
 // Only validated persisted snapshots receive the historical name conversion.
@@ -212,17 +206,16 @@ export function parseStoredDevicePermission(value: unknown): DesktopCloudPermiss
         grants: {
           skill_types: object.allowed_skill_types,
           desktop_features: object.desktop_features,
+          server_capabilities: object.server_capabilities,
+          erp_actions: object.erp_actions,
         },
-      }, object.device_id.trim(), verifiedAt);
+      }, object.device_id.trim(), verifiedAt, object.observed_device !== undefined);
       if (object.observed_device !== undefined) {
         const observed = parseObservedDevice(object.observed_device);
         if (!observed || observed.id !== snapshot.device_id) return null;
         snapshot.observed_device = observed;
-        snapshot.server_capabilities = genericNames(object.server_capabilities, "server_capabilities");
-        snapshot.erp_actions = genericNames(object.erp_actions, "erp_actions");
-        if (snapshot.permission_profile === null && (snapshot.server_capabilities.length || snapshot.erp_actions.length)) return null;
       }
-      return renamedStoredSnapshot(snapshot);
+      return isDirectPermissionProfile(snapshot.permission_profile) ? snapshot : renamedStoredSnapshot(snapshot);
     }
     return renamedStoredSnapshot(parseLegacyPermission({
       permission_profile: object.permission_profile,
@@ -234,8 +227,12 @@ export function parseStoredDevicePermission(value: unknown): DesktopCloudPermiss
   }
 }
 
-const sameStrings = (left: string[], right: string[]): boolean =>
-  left.length === right.length && left.every((item, index) => item === right[index]);
+const sameGrants = (left: string[], right: string[]): boolean =>
+  left.length === right.length && left.every((grant) => right.includes(grant));
+
+// Early v2 snapshots did not include the two device-context grant lists.
+const sameKnownGrants = (left: string[] | undefined, right: string[] | undefined): boolean =>
+  left === undefined || right === undefined || sameGrants(left, right);
 
 const sameLabels = (left: Record<string, string>, right: Record<string, string>): boolean =>
   left["zh-CN"] === right["zh-CN"] && left["en-US"] === right["en-US"];
@@ -247,26 +244,18 @@ export function permissionSnapshotsEqual(
   return left.device_id === right.device_id
     && left.permission_schema === right.permission_schema
     && left.permission_profile === right.permission_profile
-    && left.permission_version === right.permission_version
-    && left.profile_revision === right.profile_revision
     && sameLabels(left.profile_labels, right.profile_labels)
-    && sameStrings(left.allowed_skill_types, right.allowed_skill_types)
-    && sameStrings(left.desktop_features, right.desktop_features)
-    && (left.server_capabilities === undefined || right.server_capabilities === undefined || sameStrings(left.server_capabilities, right.server_capabilities))
-    && (left.erp_actions === undefined || right.erp_actions === undefined || sameStrings(left.erp_actions, right.erp_actions));
+    && sameGrants(left.allowed_skill_types, right.allowed_skill_types)
+    && sameGrants(left.desktop_features, right.desktop_features)
+    && sameKnownGrants(left.server_capabilities, right.server_capabilities)
+    && sameKnownGrants(left.erp_actions, right.erp_actions);
 }
 
-export function legacySnapshotCanUpgrade(
-  previous: DesktopCloudPermissionSnapshot,
-  next: DesktopCloudPermissionSnapshot,
-): boolean {
-  return previous.permission_schema === 1
-    && next.permission_schema === 2
-    && previous.permission_profile === next.permission_profile
-    && previous.permission_version === next.permission_version
-    && sameStrings(previous.allowed_skill_types, next.allowed_skill_types);
+/** True for a first snapshot or a change to device identity, schema, profile or effective grants. */
+export function validatePermissionUpdate(previous: DesktopCloudPermissionSnapshot | null, next: DesktopCloudPermissionSnapshot): boolean {
+  if (!previous || previous.device_id !== next.device_id) return true;
+  return !permissionSnapshotsEqual(previous, next);
 }
-
 
 export function parseDeviceContext(value: unknown, deviceId: string | undefined, vpnIp: string | undefined, verifiedAt: number): DesktopCloudPermissionSnapshot {
   const context = objectValue(value);
@@ -281,13 +270,8 @@ export function parseDeviceContext(value: unknown, deviceId: string | undefined,
     throw new Error("Device context identity mismatch");
   }
   const permission = objectValue(context.permission);
-  const grants = objectValue(permission?.grants);
-  if (!permission || !grants) throw new Error("Invalid device context permission");
-  const capabilities = genericNames(grants.server_capabilities, "server_capabilities");
-  const actions = genericNames(grants.erp_actions, "erp_actions");
-  if (permission.profile === null && (capabilities.length || actions.length)) throw new Error("Unassigned device has grants");
-  return { ...parseServerDevicePermissionV2({ ...permission, response_schema: PERMISSION_RESPONSE_SCHEMA_V2 }, device.id, verifiedAt),
-    server_capabilities: capabilities, erp_actions: actions,
+  if (!permission) throw new Error("Invalid device context permission");
+  return { ...parseServerDevicePermissionV2({ ...permission, response_schema: PERMISSION_RESPONSE_SCHEMA_V2 }, device.id, verifiedAt, true),
     observed_device: { server_url: "", id: device.id, kind: device.kind as DesktopObservedDevice["kind"], display_name: device.display_name, wireguard_ip: device.wireguard_ip },
   };
 }

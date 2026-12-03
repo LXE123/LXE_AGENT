@@ -14,8 +14,6 @@ import type {
   DesktopCloudState,
   DesktopHealth,
   DesktopInputAssetSlot,
-  DesktopVietnamSettingsState,
-  DesktopVietnamTemplateExportResult,
   DesktopAmazonV2Settings,
   DesktopInputAttachmentPayload,
   DesktopDraftAttachmentPayload,
@@ -90,12 +88,8 @@ export interface DesktopIpcApplication {
   syntheticPerformerOutputPath(taskId: string): string;
   listInputAssets(): Promise<DesktopInputAssetSlot[]>;
   inputAssetSlotDirectory(slot: string): Promise<string>;
-  getVietnamSettings(): Promise<DesktopVietnamSettingsState>;
-  saveVietnamParameters(input: unknown): Promise<DesktopVietnamSettingsState>;
   getAmazonV2Settings(): Promise<DesktopAmazonV2Settings>;
   saveAmazonV2Settings(input: unknown): Promise<DesktopAmazonV2Settings>;
-  installVietnamTemplate(sourcePath: string): Promise<DesktopVietnamSettingsState>;
-  exportVietnamTemplate(path: string): Promise<DesktopVietnamTemplateExportResult>;
   registerConversationFiles(paths: string[]): DesktopInputAttachmentPayload[];
   registerPastedConversationText(text: unknown, name: unknown): Promise<DesktopDraftAttachmentPayload>;
   registerPastedConversationFiles(input: unknown): DesktopDraftAttachmentPayload[];
@@ -289,14 +283,6 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
     if (error) throw new Error(error);
   });
   ipcMain.handle(IPC_CHANNELS.listInputAssets, () => application.listInputAssets());
-  ipcMain.handle(IPC_CHANNELS.getVietnamSettings, (event) => {
-    trustedWorkspaceSender(event);
-    return application.getVietnamSettings();
-  });
-  ipcMain.handle(IPC_CHANNELS.saveVietnamParameters, (event, input: unknown) => {
-    trustedWorkspaceSender(event);
-    return application.saveVietnamParameters(input);
-  });
   ipcMain.handle(IPC_CHANNELS.getAmazonV2Settings, (event) => {
     trustedWorkspaceSender(event);
     return application.getAmazonV2Settings();
@@ -307,25 +293,6 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
       throw new Error("peak_boost_enabled must be a boolean; peak_boost_days must be an integer between 0 and 120 when enabled, otherwise null is allowed");
     }
     return application.saveAmazonV2Settings(input);
-  });
-  ipcMain.handle(IPC_CHANNELS.uploadVietnamTemplate, async (event) => {
-    trustedWorkspaceSender(event);
-    const selection = await dialog.showOpenDialog({
-      title: "选择越南备货模板表", properties: ["openFile"],
-      filters: [{ name: "Excel 工作簿", extensions: ["xlsx"] }],
-    });
-    if (selection.canceled || !selection.filePaths[0]) return null;
-    return application.installVietnamTemplate(selection.filePaths[0]);
-  });
-  ipcMain.handle(IPC_CHANNELS.exportVietnamTemplate, async (event) => {
-    trustedWorkspaceSender(event);
-    const selection = await dialog.showSaveDialog({
-      defaultPath: "越南备货模板表.xlsx",
-      filters: [{ name: "Excel 工作簿", extensions: ["xlsx"] }],
-      properties: ["createDirectory", "showOverwriteConfirmation"],
-    });
-    if (selection.canceled || !selection.filePath) return null;
-    return application.exportVietnamTemplate(selection.filePath);
   });
   ipcMain.handle(IPC_CHANNELS.revealInputAssetSlot, async (_event, slot: unknown) => {
     const directory = await application.inputAssetSlotDirectory(inputAssetSlotId(slot));

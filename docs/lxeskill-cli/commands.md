@@ -37,7 +37,7 @@ LXE 业务命令行工具
   list           查看可用命令及结构化定义
   describe       查询指定命令的结构化定义
   datasets list  查看数据集目录
-  doctor         检查命令与 Skill 契约
+  doctor         检查命令目录结构
   cloud-context  查看云端身份与授权范围
   cloud-status   检查云端接入状态
 
@@ -94,14 +94,13 @@ $ lxeskill help replenishment
 备货：库存与销量采集、分析和补货计算
 
 东南亚及巴西备货：
-  philippines reports export       取数并合并菲律宾库存动销和库存列表
-  vietnam reports export           取数并合并越南库存动销和库存列表
-  mabang brazil reports export     导出马帮巴西海外仓报表
-  mabang order-import generate     根据巴西、马来西亚、越南、菲律宾、印尼或泰国备货清单生成马帮订单导入模板
-  mabang-tms products export       导出马帮 TMS 商品、库存和销量
-  yacang reports export            导出雅仓报表
-  vietnam replenishment calculate  计算越南补货并生成备货清单
-  shangman products export         导出上马商品、库存和销量
+  philippines reports export    取数并合并菲律宾库存动销和库存列表
+  vietnam reports export        取数并合并越南库存动销和库存列表
+  mabang brazil reports export  导出马帮巴西海外仓报表
+  mabang order-import generate  根据巴西、马来西亚、越南、菲律宾、印尼或泰国备货清单生成马帮订单导入模板
+  mabang-tms products export    导出马帮 TMS 商品、库存和销量
+  yacang reports export         导出雅仓报表
+  shangman products export      导出上马商品、库存和销量
 
 雅仓登录：
   yacang login  管理雅仓验证码登录与本地登录态
@@ -111,6 +110,9 @@ $ lxeskill help replenishment
   shangman login submit   提交验证码
   shangman login status   查询登录状态
   shangman login clear    清除登录状态
+
+马帮采购：
+  mabang purchase inventory-sku export  按商品编码导出马帮深圳仓库存数据
 
 Amazon 备货：
   replenish template                      管理备货算法参数方案
@@ -211,7 +213,7 @@ lxeskill describe mabang delivery export
 
 帮助输出只读文本，不执行业务、不联网，不初始化业务目录或日志，也不要求配置业务账号。`list`、`describe`、`datasets list` 返回结构化 JSON，业务命令的结果同样通过 stdout 返回 JSON，诊断输出到 stderr。
 
-`internal` 集成命令默认不出现在清单中，知道完整命令的调用方仍可查询其帮助；隐藏不代表执行权限限制。业务调用需要相应账号和文件写入权限；日志容错与诊断规则见 [日志与诊断](../logging.md)。
+`list` 列出全部非 `internal` 命令。知道完整路径的调用方也可通过 `describe` 查询内部命令。服务器管理 Skill 可见性、服务端 API 权限和 Web 界面权限。业务调用需要相应账号和文件写入权限。日志容错与诊断规则见 [日志与诊断](../logging.md)。
 
 ## 维护这份手册
 

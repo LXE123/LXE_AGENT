@@ -1,15 +1,19 @@
+import { EmptyState } from "../../shared/ui/feedback";
+import { SegmentedControl } from "../../shared/ui/choice";
+import { Notice } from "../../shared/ui/notice";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { BookOpen, Coins, MessagesSquare, TriangleAlert, Wrench } from "lucide-react";
+import { Inbox, BookOpen, Coins, MessagesSquare, TriangleAlert, Wrench } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
+import { ICON } from "../../shared/icon-size";
 import {
   queryError,
   useSkillStatsQuery,
   useStatsOverviewQuery,
   useToolStatsQuery,
 } from "../../api/queries";
-import { EmptyState, FailureCount } from "../../shared/components";
+import { FailureCount } from "../../shared/components";
 import { formatDate, formatDurationMs, formatNumber } from "../../shared/format";
 import { useUiText } from "../../shared/i18n";
 import type { StatsOverviewPayload } from "../../api/payloads";
@@ -374,31 +378,24 @@ export function StatsView({ enabled = true }: { enabled?: boolean }) {
     .some((current) => current.isFetching && !current.isPending);
 
   if (!enabled) {
-    return <EmptyState label={t.conversation.unavailable} />;
+    return <EmptyState icon={Inbox}>{t.conversation.unavailable}</EmptyState>;
   }
   if (loading) {
     return <StatsSkeleton />;
   }
   if (error) {
-    return <EmptyState label={t.common.errorPrefix(t.usage.errorLabel, error)} />;
+    return <Notice tone="danger">{t.common.errorPrefix(t.usage.errorLabel, error)}</Notice>;
   }
+  const rangeControl = (
+    <SegmentedControl className="usage-range" label={t.usage.rangeAria} value={String(days)}
+      options={USAGE_RANGE_OPTIONS.map(option => ({ value: String(option), label: t.usage.rangeDays(String(option)) }))}
+      onChange={value => setDays(Number(value))} />
+  );
   if (!overview || !overview.totals.turns) {
     return (
       <div className="usage-page">
-        <div className="usage-range" role="group" aria-label={t.usage.rangeAria}>
-          {USAGE_RANGE_OPTIONS.map((option) => (
-            <button
-              className={days === option ? "usage-range-button active" : "usage-range-button"}
-              key={option}
-              aria-pressed={days === option}
-              type="button"
-              onClick={() => setDays(option)}
-            >
-              {t.usage.rangeDays(String(option))}
-            </button>
-          ))}
-        </div>
-        <EmptyState label={t.usage.empty} />
+        {rangeControl}
+        <EmptyState icon={Inbox}>{t.usage.empty}</EmptyState>
       </div>
     );
   }
@@ -416,31 +413,19 @@ export function StatsView({ enabled = true }: { enabled?: boolean }) {
   return (
     <div className="usage-page">
       {backgroundError ? (
-        <div className="dashboard-query-notice" role="status">
+        <Notice tone="danger" className="dashboard-query-notice">
           {t.common.errorPrefix(t.errors.api, queryError(backgroundError))}
-        </div>
+        </Notice>
       ) : refreshing ? (
         <div className="dashboard-refresh-indicator" role="status">{t.common.updating}</div>
       ) : null}
-      <div className="usage-range" role="group" aria-label={t.usage.rangeAria}>
-        {USAGE_RANGE_OPTIONS.map((option) => (
-          <button
-            className={days === option ? "usage-range-button active" : "usage-range-button"}
-            key={option}
-            aria-pressed={days === option}
-            type="button"
-            onClick={() => setDays(option)}
-          >
-            {t.usage.rangeDays(String(option))}
-          </button>
-        ))}
-      </div>
+      {rangeControl}
 
       <div className="usage-summary-strip" aria-label={t.usage.title}>
         {totalCards.map((card) => (
           <div className={card.tone ? `usage-summary-item ${card.tone}` : "usage-summary-item"} key={card.label}>
             <span className="usage-summary-label">
-              <card.icon size={13} strokeWidth={2} aria-hidden="true" />
+              <card.icon size={ICON.sm} strokeWidth={2} aria-hidden="true" />
               {card.label}
             </span>
             <strong className="usage-summary-value">{card.value}</strong>
@@ -455,24 +440,9 @@ export function StatsView({ enabled = true }: { enabled?: boolean }) {
             <div className="usage-chart-legend">
               <span><i className="usage-legend-dot turns" />{t.usage.dailyLegendTurns}</span>
             </div>
-            <div className="usage-range" role="group" aria-label={t.usage.chartModeAria}>
-              <button
-                className={chartMode === "bars" ? "usage-range-button active" : "usage-range-button"}
-                type="button"
-                aria-pressed={chartMode === "bars"}
-                onClick={() => setChartMode("bars")}
-              >
-                {t.usage.chartModeBars}
-              </button>
-              <button
-                className={chartMode === "line" ? "usage-range-button active" : "usage-range-button"}
-                type="button"
-                aria-pressed={chartMode === "line"}
-                onClick={() => setChartMode("line")}
-              >
-                {t.usage.chartModeLine}
-              </button>
-            </div>
+            <SegmentedControl label={t.usage.chartModeAria} value={chartMode}
+              options={[{ value: "bars", label: t.usage.chartModeBars }, { value: "line", label: t.usage.chartModeLine }]}
+              onChange={setChartMode} />
           </div>
         </div>
         <UsageDailyChart daily={overview.daily} days={days} mode={chartMode} />

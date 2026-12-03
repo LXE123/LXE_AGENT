@@ -1,5 +1,7 @@
 # 内置海外仓报表合并试做
 
+合入 PR #245 后，越南报表导出使用 `overseas-warehouse-reports`，越南备货由另行安装的 `six-country-replenishment` 承接。下文记录合并前的试做和验证。
+
 独立分支 `codex/lxe-builtin-warehouse-reports` 从主线 `090ecff9` 开始。把雅仓、上马、马帮 TMS、马帮巴西海外仓、原菲律宾合并报表、雅仓与上马登录的内置入口收进 `overseas-warehouse-reports`。单来源导出与登录继续使用主线原有命令和实现。
 
 菲律宾 `philippines reports export` 和新增的越南 `vietnam reports export` 共享现有自动取数、续跑、校验和成对发布流程。菲律宾固定 PH8805 与 PH1，越南固定 VN8806 与 VN1。两国各有产物目录和续跑记录。旧越南备货仍调用雅仓原有导出命令。六国分支、原退役分支和 Harness 无改动。

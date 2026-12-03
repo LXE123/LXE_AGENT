@@ -1,8 +1,11 @@
+import { Notice } from "../../shared/ui/notice";
+import { Button } from "../../shared/ui/button";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { FolderOpen, Globe, TerminalSquare } from "lucide-react";
 import type { BrowserSnapshot, ManualToolEvent, TerminalSnapshot } from "@lxe/desktop-protocol";
+import { ICON } from "../../shared/icon-size";
 import { BrowserToolbar } from "../../shared/ui/browser-toolbar";
 import { showBrowserGuest } from "./browser-guests";
 import { useUiText } from "../../shared/i18n";
@@ -14,7 +17,7 @@ export function StartPanel({ open }: { open: (kind: "tree" | "terminal" | "brows
   const t = useUiText();
   return <div className="tools-start">
     {([ ["tree", FolderOpen, t.filePreview.files, t.manualTools.filesDescription], ["terminal", TerminalSquare, t.manualTools.newTerminal, t.manualTools.terminalDescription], ["browser", Globe, t.manualTools.browser, t.manualTools.browserDescription] ] as const).map(([kind, Icon, title, description]) =>
-      <button key={kind} onClick={() => open(kind)}><Icon size={24} /><span><strong>{title}</strong><small>{description}</small></span></button>)}
+      <button className="tools-start-card" key={kind} onClick={() => open(kind)}><Icon size={ICON.xl} /><span><strong>{title}</strong><small>{description}</small></span></button>)}
   </div>;
 }
 export function TerminalPanel({ sessionId, tab, restart }: { sessionId: string; tab: PreviewTab; restart: () => void }) {
@@ -31,7 +34,7 @@ export function TerminalPanel({ sessionId, tab, restart }: { sessionId: string; 
       const style = getComputedStyle(screen);
       return {
         background: style.backgroundColor, foreground: style.color,
-        cursor: style.getPropertyValue("--cds-accent").trim(), cursorAccent: style.backgroundColor,
+        cursor: style.getPropertyValue("--accent").trim(), cursorAccent: style.backgroundColor,
         // Computed color serializes alpha to rgba(), which xterm's parser supports.
         selectionBackground: getComputedStyle(screen, "::selection").backgroundColor,
       };
@@ -65,8 +68,8 @@ export function TerminalPanel({ sessionId, tab, restart }: { sessionId: string; 
     return () => { disposed = true; observer.disconnect(); themeObserver.disconnect(); unsubscribe(); input.dispose(); terminal.dispose(); };
   }, [sessionId, tab.key]);
   return <div className="tool-terminal"><div className="tool-terminal-screen" ref={container} />
-    {error ? <div role="alert" className="tool-error">{error}</div> : null}
-    {state === null || state?.exited || state?.error || (error && !state) ? <div className="tool-status">{t.manualTools.ended}{state?.exitCode === undefined ? "" : ` (${state.exitCode})`}<button onClick={restart}>{t.manualTools.reopen}</button></div> : null}
+    {error ? <div className="tool-error"><Notice tone="danger">{error}</Notice></div> : null}
+    {state === null || state?.exited || state?.error || (error && !state) ? <div className="tool-status">{t.manualTools.ended}{state?.exitCode === undefined ? "" : ` (${state.exitCode})`}<Button size="sm" onClick={restart}>{t.manualTools.reopen}</Button></div> : null}
   </div>;
 }
 export function BrowserPanel({ sessionId, tab }: { sessionId: string; tab: PreviewTab }) {
@@ -136,11 +139,11 @@ export function BrowserPanel({ sessionId, tab }: { sessionId: string; tab: Previ
           : toolBridge().call({ operation: "browser.command", input: { ...input, command: action } });
       }}
       onOpenExternal={url => { window.open(url, "_blank", "noopener,noreferrer"); }} />
-    {error || state?.error ? <div className="tool-error" role="alert">{error || state?.error}</div> : null}
+    {error || state?.error ? <div className="tool-error"><Notice tone="danger">{error || state?.error}</Notice></div> : null}
     <div className="tool-browser-viewport"><div ref={viewport} className="tool-browser-page" />
       {awaitingRestore && savedUrl ? <div className="tool-browser-restore">
         <strong>{tab.name}</strong><span>{savedUrl}</span>
-        <button type="button" disabled={!canNavigate} onClick={() => restore(savedUrl)}>{t.manualTools.restorePage}</button>
+        <Button size="sm" disabled={!canNavigate} onClick={() => restore(savedUrl)}>{t.manualTools.restorePage}</Button>
       </div> : state && !state.url ? <p>{t.manualTools.enterAddress}</p> : null}
     </div></div>;
 }

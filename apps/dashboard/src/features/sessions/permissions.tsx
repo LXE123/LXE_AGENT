@@ -1,10 +1,14 @@
-import React, { useEffect, useId, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { Check, ChevronDown, Shield, ShieldAlert, ShieldCheck } from "lucide-react";
+import { InlineError } from "../../shared/ui/feedback";
+import { Menu, MenuItemRadio, useMenu } from "../../shared/ui/menu";
+import { Notice } from "../../shared/ui/notice";
+import { Button } from "../../shared/ui/button";
+import React, { useId, useRef, useState } from "react";
+import { ChevronDown, Shield, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { PendingApproval, PermissionMode } from "@lxe/desktop-protocol";
+import { ICON } from "../../shared/icon-size";
 import { useApprovalActions, useSessionPermissionMutation, useSessionPermissionQuery } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
-import { useDialogFocus } from "../../shared/ui/use-dialog-focus";
+import { ConfirmDialog } from "../../shared/ui/dialog";
 import "./permissions.css";
 
 const modes = ["read-only", "workspace-write", "danger-full-access"] as const;
@@ -18,18 +22,12 @@ export function PermissionPicker({ sessionId, initialMode, ready }: { sessionId:
   const mutation = useSessionPermissionMutation();
   const current = query.data ?? initialMode;
   const Icon = icons[current];
-  const [open, setOpen] = useState(false), [confirm, setConfirm] = useState(false), [saving, setSaving] = useState(false), [error, setError] = useState("");
-  const busy = useRef(false), root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const pointer = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
-    const key = (event: KeyboardEvent) => { if (event.key === "Escape") { setOpen(false); trigger.current?.focus(); } };
-    document.addEventListener("pointerdown", pointer); document.addEventListener("keydown", key);
-    return () => { document.removeEventListener("pointerdown", pointer); document.removeEventListener("keydown", key); };
-  }, [open]);
+  const { triggerProps, menuProps } = useMenu({ placement: "top-start" });
+  const [confirm, setConfirm] = useState(false), [saving, setSaving] = useState(false), [error, setError] = useState("");
+  const busy = useRef(false);
   const save = async (mode: PermissionMode) => {
     if (!ready || busy.current) return;
-    busy.current = true; setSaving(true); setOpen(false); setError("");
+    busy.current = true; setSaving(true); setError("");
     try {
       await mutation.mutateAsync({ session_id: sessionId, permission_mode: mode });
       setConfirm(false);
@@ -37,35 +35,29 @@ export function PermissionPicker({ sessionId, initialMode, ready }: { sessionId:
     finally { busy.current = false; setSaving(false); }
   };
   const descriptions = { "read-only": t.readOnly, "workspace-write": t.workspaceWrite, "danger-full-access": t.fullAccess };
-  return <div className="conversation-model-picker permission-picker" ref={root}>
-    <button type="button" ref={trigger} className="composer-toolbar-control conversation-model-trigger" disabled={!ready || saving || !sessionId}
-      aria-label={`${t.mode}: ${labels[current]}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-      <Icon size={16} strokeWidth={1.75} /><span>{labels[current]}</span><ChevronDown size={12} />
+  return <div className="conversation-model-picker permission-picker">
+    <button type="button" {...triggerProps} className="composer-toolbar-control conversation-model-trigger" disabled={!ready || saving || !sessionId}
+      aria-label={`${t.mode}: ${labels[current]}`}>
+      <Icon size={ICON.md} strokeWidth={1.75} /><span>{labels[current]}</span><ChevronDown size={ICON.xs} />
     </button>
-    {open ? <div role="menu" aria-label={t.mode} className="conversation-model-menu permission-menu">
-      {modes.map(mode => { const ItemIcon = icons[mode]; return <button type="button" key={mode} role="menuitemradio" aria-checked={mode === current}
-        className="conversation-model-option" onClick={() => {
-          setOpen(false);
+    <Menu {...menuProps} label={t.mode} className="permission-menu">
+      {modes.map(mode => <MenuItemRadio key={mode} checked={mode === current} icon={icons[mode]}
+        description={descriptions[mode]} onSelect={() => {
           if (mode === current) return;
           if (mode === "danger-full-access") { setError(""); setConfirm(true); } else void save(mode);
-        }}>
-        <ItemIcon size={18} /><span className="conversation-model-option-copy"><strong>{labels[mode]}</strong><span>{descriptions[mode]}</span></span>
-        {mode === current ? <Check size={15} /> : null}
-      </button>; })}
-    </div> : null}
-    {!confirm && (error || query.error) ? <p className="permission-error" role="alert">{error || (query.error instanceof Error ? query.error.message : String(query.error))}</p> : null}
+        }}>{labels[mode]}</MenuItemRadio>)}
+    </Menu>
+    {!confirm && (error || query.error) ? <InlineError className="permission-error">{error || (query.error instanceof Error ? query.error.message : String(query.error))}</InlineError> : null}
     {confirm ? <FullAccessConfirmation pending={saving} ready={ready} error={error} onCancel={() => { if (!busy.current) setConfirm(false); }} onConfirm={() => void save("danger-full-access")} /> : null}
   </div>;
 }
 
 export function FullAccessConfirmation({ pending, ready, error, onCancel, onConfirm }: { pending: boolean; ready: boolean; error: string; onCancel(): void; onConfirm(): void }) {
   const t = useUiText().permissions;
-  const ref = useDialogFocus<HTMLElement>(true, onCancel);
-  return createPortal(<div className="session-delete-backdrop permission-confirm-backdrop"><section role="dialog" aria-modal="true" aria-labelledby="permission-full-title" aria-describedby="permission-full-description" aria-busy={pending} className="session-delete-dialog permission-confirm-dialog" ref={ref} tabIndex={-1}>
-    <h2 id="permission-full-title">{t.confirmTitle}</h2><p id="permission-full-description">{t.confirmBody}</p>
-    {error ? <p role="alert" className="permission-confirm-error">{error}</p> : null}
-    <footer><button type="button" disabled={pending} onClick={onCancel}>{t.cancel}</button><button type="button" className="permission-confirm-primary" disabled={pending || !ready} onClick={onConfirm}>{t.confirm}</button></footer>
-  </section></div>, document.body);
+  return <ConfirmDialog className="session-delete-dialog permission-confirm-dialog"
+    title={t.confirmTitle} description={t.confirmBody} pending={pending} error={error}
+    tone="contrast" confirmDisabled={!ready} confirmLabel={t.confirm} cancelLabel={t.cancel}
+    onCancel={onCancel} onConfirm={onConfirm} />;
 }
 
 export function ApprovalGate({ requests, ready, onChanged, children }: { requests: PendingApproval[]; ready: boolean; onChanged?(): void; children: React.ReactNode }) {
@@ -97,8 +89,8 @@ export function ApprovalCard({ request, count, onChanged, onBusy }: { request: P
       <p className="permission-approval-reason">{request.justification}</p>
       <ApprovalOperation request={request} />
     </div>
-    {error ? <p role="alert" className="permission-error">{error}</p> : null}
-    <footer><button type="button" disabled={busy} onClick={() => void decide("deny")}>{t.deny}</button><button type="button" disabled={busy} onClick={() => void decide("allow")}>{t.allow}</button></footer>
+    {error ? <div className="permission-approval-error"><Notice tone="danger">{error}</Notice></div> : null}
+    <footer><Button disabled={busy} onClick={() => void decide("deny")}>{t.deny}</Button><Button className="permission-allow" disabled={busy} onClick={() => void decide("allow")}>{t.allow}</Button></footer>
   </section>;
 }
 

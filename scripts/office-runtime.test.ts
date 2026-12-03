@@ -60,12 +60,11 @@ test("Agent CLI provides Office paths when executing from an arbitrary task work
   expect(environment.LXE_OFFICE_NODE).toBe(join(sourceRoot, "build", "desktop-runtime", "darwin-arm64", "node", "node"));
   expect(environment.LXE_OFFICE_CLI).toBe(join(sourceRoot, "build", "desktop-runtime", "darwin-arm64", "office", "node_modules", "@deepseek-ai", "libreoffice-kit", "lib", "cli.js"));
 });
-test("all Office skills load under the existing default permission without business commands", () => {
+test("all Office skills load under the existing default permission", () => {
   const userRoot = mkdtempSync(join(tmpdir(), "office-user-skills-")); temporary.push(userRoot);
   const catalog = new SkillCatalog(join(import.meta.dirname, ".."), userRoot, { sharedSkillsRoot: false });
   catalog.forceRefresh();
   const available = catalog.list({ allowedTypes: new Set(["default"]) });
   const office = available.filter(skill => skill.name.startsWith("office-"));
   expect(office.map(skill => skill.name).sort()).toEqual(["office-docx", "office-pdf", "office-pptx", "office-xlsx"]);
-  for (const skill of office) expect(skill.commands).toEqual([]);
 });

@@ -67,6 +67,21 @@ app.whenReady().then(async () => {
     await js(`document.querySelector(${JSON.stringify(selector)}).click()`);
     await settle();
   };
+  const realClick = async (selector, label) => {
+    const point = await js(`(() => {
+      const target = [...document.querySelectorAll(${JSON.stringify(selector)})]
+        .find(el => ${label === undefined ? "true" : "el.textContent.trim() === " + JSON.stringify(label)});
+      if (!target) throw Error("Missing click target: " + ${JSON.stringify(label ?? selector)});
+      target.scrollIntoView({block: "nearest", inline: "nearest", behavior: "instant"});
+      const r = target.getBoundingClientRect();
+      const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+      if (!target.contains(document.elementFromPoint(x, y))) throw Error("Obscured click target: " + target.outerHTML);
+      return {x, y};
+    })()`);
+    win.webContents.sendInputEvent({ type: "mouseMove", ...point });
+    for (const type of ["mouseDown", "mouseUp"]) win.webContents.sendInputEvent({ type, button: "left", clickCount: 1, ...point });
+    await settle();
+  };
   const key = async (keyCode, modifiers = []) => {
     win.webContents.sendInputEvent({ type: "keyDown", keyCode, modifiers });
     if (keyCode === "Enter") win.webContents.sendInputEvent({ type: "char", keyCode: "\r", modifiers });
@@ -96,11 +111,11 @@ app.whenReady().then(async () => {
     } else if (suite === "markdown") {
       await require("./markdown.cjs")({win, js, step, settle, waitFor, focus, key});
     } else if (suite === "conversation-content" || suite === "conversation-window") {
-      await require("./conversation-contracts.cjs")({suite, win, url, js, step, load, waitFor, click, key, focus, settle, state});
+      await require("./conversation-contracts.cjs")({suite, win, url, js, step, load, waitFor, click, realClick, key, focus, settle, state});
     } else if (suite === "navigation-rail") {
       await require("./navigation-rail.cjs")({win, js, step, load, waitFor, click, key, focus, settle});
     } else if (suite === "dashboard-pages") {
-      await require("./dashboard-pages.cjs")({win, js, step, load, waitFor, click, key, focus, settle, state});
+      await require("./dashboard-pages.cjs")({win, js, step, load, waitFor, click, realClick, key, focus, settle, state});
     } else if (suite === "overview-pages") {
       await require("./overview-pages.cjs")({win, js, step, load, waitFor, click, key, focus, settle, state});
     } else if (suite === "home-page") {
@@ -111,118 +126,6 @@ app.whenReady().then(async () => {
       await require("./session-workspace.cjs")({js, step, settle, load, state, waitFor});
     } else if (suite === "app-actions" || suite === "conversation-events") {
       await require("./app-actions.cjs")({suite, js, step, settle, click, type, focus, key, state, waitFor});
-    } else if (suite === "vietnam-settings") {
-      const openSettings = async () => {
-        const tools = ".workbench-subnav .workspace-subnav-item:nth-child(2)";
-        await waitFor(`Boolean(document.querySelector(${JSON.stringify(tools)}))`, "workbench sub-pages");
-        await js(`document.querySelector(${JSON.stringify(tools)}).click()`);
-        const card = "[...document.querySelectorAll('.workbench-tool-card')].find(el => el.textContent.includes('Vietnam replenishment settings'))";
-        await waitFor(`Boolean(${card})`, "Vietnam settings card");
-        await js(`${card}.click()`);
-        await waitFor("document.querySelectorAll('.vietnam-settings-view input').length === 7", "Vietnam parameters loaded");
-      };
-      const input = async (index, value) => {
-        await js(`(() => { const element = document.querySelectorAll('.vietnam-settings-view input')[${index}]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(element, ${JSON.stringify(value)}); element.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-        await settle();
-      };
-      await step("tool page loads saved defaults with visible day adjustments", async () => {
-        await load("?app&section=workbench&complete=true"); await openSettings();
-        assert.deepEqual(await js("[...document.querySelectorAll('.vietnam-settings-view input')].map(el => el.value)"), ["60", "30", "10", "3900", "0", "0.8", "0.8"]);
-        assert.equal(await js("document.querySelector('.vietnam-settings-view details')"), null);
-        assert.equal(await js("document.body.innerText.includes('Day adjustments')"), true);
-        assert.equal(await js("document.body.innerText.includes('Advanced ·')"), false);
-      });
-      await step("only template upload is available before a template is saved", async () => {
-        assert.equal(await js("document.querySelector('.vietnam-template-export').disabled"), true);
-        assert.equal(await js("document.querySelectorAll('.vietnam-template-actions button').length"), 2);
-        assert.equal(await js("document.querySelector('.vietnam-template-upload').disabled"), false);
-      });
-      await step("invalid totals stay local, valid percentages save proportions without restart", async () => {
-        await input(0, "70"); await click(".vietnam-save button");
-        assert.match(await js("document.querySelector('[role=alert]').textContent"), /100%/);
-        assert.equal((await state()).calls.filter(call => call.operation === "vietnam.save").length, 0);
-        await input(1, "20"); await click(".vietnam-save button");
-        await waitFor("document.body.innerText.includes('Parameters saved')", "parameter save completed");
-        const saves = (await state()).calls.filter(call => call.operation === "vietnam.save");
-        assert.equal(Number(saves[0].input.sales_weight_7d), 0.7);
-        assert.equal(Number(saves[0].input.sales_weight_15d), 0.2);
-        assert.equal((await state()).calls.filter(call => /restart|saveSetup/.test(call.operation)).length, 0);
-      });
-      await step("upload preserves parameter drafts and displays actual failures", async () => {
-        await input(3, "4200"); await js("behavior.vietnamUploadFailure(true)");
-        await click(".vietnam-template-upload");
-        assert.match(await js("document.querySelector('[role=alert]').textContent"), /BadZipFile/);
-        assert.equal(await js("document.querySelectorAll('.vietnam-settings-view input')[3].value"), "4200");
-        await js("behavior.vietnamUploadFailure(false)"); await click(".vietnam-template-upload");
-        await waitFor("document.body.innerText.includes('越南备货清单.xlsx')", "uploaded template shown");
-        assert.equal(await js("document.querySelectorAll('.vietnam-settings-view input')[3].value"), "4200");
-        const status = await js("document.querySelector('.vietnam-file-status').textContent");
-        const findings = "越南备货模板表校验未通过。\n越南备货清单!B2 · SKU VN-A · 成本: 必须是有限正数";
-        await js(`behavior.vietnamUploadFailure(${JSON.stringify(findings)})`);
-        await click(".vietnam-template-upload");
-        assert.equal(await js("document.querySelector('[role=alert]').innerText"), findings);
-        assert.equal(await js("getComputedStyle(document.querySelector('[role=alert]')).whiteSpace"), "pre-wrap");
-        assert.equal(await js("document.querySelector('.vietnam-file-status').textContent"), status);
-        assert.equal(await js("document.body.innerText.includes('template saved')"), false);
-        if (process.env.LXE_VIETNAM_SCREENSHOT) require('node:fs').writeFileSync(process.env.LXE_VIETNAM_SCREENSHOT.replace(/\.png$/, '-errors.png'), (await win.webContents.capturePage()).toPNG());
-        await js("behavior.vietnamUploadFailure(false)");
-      });
-      await step("reopening shows saved settings and the uploaded template", async () => {
-        await click(".vietnam-save button"); await click(".workbench-back"); await openSettings();
-        assert.equal(await js("document.querySelectorAll('.vietnam-settings-view input')[3].value"), "4200");
-        assert.match(await js("document.body.innerText"), /越南备货清单.xlsx/);
-        await settle(); await delay(300);
-        if (process.env.LXE_VIETNAM_SCREENSHOT) require('node:fs').writeFileSync(process.env.LXE_VIETNAM_SCREENSHOT, (await win.webContents.capturePage()).toPNG());
-      });
-      await step("current export preserves parameter drafts, file status and actual errors", async () => {
-        await input(3, "4300");
-        const status = await js("document.querySelector('.vietnam-file-status').textContent");
-        assert.equal(await js("document.querySelector('.vietnam-template-export').disabled"), false);
-        await js("behavior.vietnamExportMode('hold')"); await click(".vietnam-template-export");
-        assert.equal(await js("document.querySelector('.vietnam-template-export').disabled"), true);
-        assert.equal(await js("document.querySelector('.vietnam-template-upload').disabled"), true);
-        await js("behavior.releaseVietnamExport()");
-        await waitFor("document.body.innerText.includes('/fixture/导出 文件/current-template.xlsx')", "current template exported");
-        await js("behavior.vietnamExportMode('cancel')"); await click(".vietnam-template-export");
-        assert.equal(await js("document.body.innerText.includes('File saved to:')"), false);
-        await js("behavior.vietnamExportMode('success')");
-        await click(".vietnam-template-export");
-        await waitFor("document.body.innerText.includes('/fixture/导出 文件/current-template.xlsx')", "current template exported");
-        assert.equal((await state()).calls.filter(call => call.operation === "vietnam.export-template").at(-1).input, "current");
-        await js("behavior.vietnamExportMode('error')"); await click(".vietnam-template-export");
-        assert.match(await js("document.querySelector('[role=alert]').textContent"), /PermissionError: fixture export denied/);
-        assert.equal(await js("document.body.innerText.includes('File saved to:')"), false);
-        assert.equal(await js("document.querySelectorAll('.vietnam-settings-view input')[3].value"), "4300");
-        assert.equal(await js("document.querySelector('.vietnam-file-status').textContent"), status);
-        await js("behavior.vietnamExportMode('success')");
-      });
-      await step("template actions localize and wrap inside narrow cards", async () => {
-        await load();
-        await js("window.lxe.desktop.uploadVietnamTemplate()");
-        win.setSize(500, 900);
-        for (const language of ['zh', 'en']) {
-          await js(`behavior.mountVietnam('${language}')`);
-          await waitFor("document.querySelectorAll('.vietnam-settings-view input').length === 7", "localized settings loaded");
-          await settle();
-          const labels = await js("[...document.querySelectorAll('.vietnam-template-actions button')].map(el => el.textContent)");
-          assert.deepEqual(labels, language === 'zh' ? ['导出当前模板表', '替换模板表'] : ['Export current template', 'Replace template']);
-          assert.equal(await js("(() => { const card=document.querySelector('.vietnam-template-card').getBoundingClientRect(); return [...document.querySelectorAll('.vietnam-template-actions button')].every(el => {const box=el.getBoundingClientRect(); return box.left >= card.left && box.right <= card.right;}); })()"), true);
-          await click(".vietnam-template-export");
-          assert.equal(await js(`document.body.innerText.includes('${language === 'zh' ? '文件已保存至：' : 'File saved to:'}')`), true);
-          if (process.env.LXE_VIETNAM_SCREENSHOT) require('node:fs').writeFileSync(process.env.LXE_VIETNAM_SCREENSHOT.replace(/\.png$/, `-${language}-narrow.png`), (await win.webContents.capturePage()).toPNG());
-        }
-      });
-      await step("template upload remains available with broken settings or a failed settings read", async () => {
-        await js("behavior.vietnamCorruptSettings(); behavior.mountVietnam('en')");
-        await waitFor("document.body.innerText.includes('JSONDecodeError')", "invalid parameters reported");
-        assert.equal(await js("document.querySelector('.vietnam-template-export').disabled"), true);
-        await click(".vietnam-template-upload");
-        await waitFor("document.body.innerText.includes('越南备货清单.xlsx')", "template upload independent of broken config");
-        await js("behavior.vietnamReadFailure(true); behavior.mountVietnam('en')");
-        await waitFor("document.body.innerText.includes('fixture settings denied')", "settings failure reported");
-        await click(".vietnam-template-upload");
-        await waitFor("document.body.innerText.includes('越南备货清单.xlsx')", "template upload independent of read failure");
-      });
     } else if (suite === "updates") {
       await js("behavior.mountUpdates()");
       await step("checking discovers an update without downloading", async () => {
@@ -230,7 +133,7 @@ app.whenReady().then(async () => {
         await click(".lxe-update-manual-button");
         assert.deepEqual((await state()).calls.map(c=>c.operation), ["update.check"]);
         assert.equal(await js("document.querySelector('.lxe-update-manual-button').innerText"), "Download update");
-        assert.equal(await js("document.querySelectorAll('[role=dialog]').length"), 0);
+        assert.equal(await js("document.querySelectorAll('dialog:modal').length"), 0);
       });
       await step("download binds the shown release and suppresses duplicate clicks", async () => {
         await click(".lxe-update-manual-button");
@@ -245,7 +148,7 @@ app.whenReady().then(async () => {
       });
       await step("later preserves the download and installation is explicit", async () => {
         await click(".lxe-update-actions button:first-child");
-        assert.equal(await js("document.querySelectorAll('[role=dialog]').length"),0);
+        assert.equal(await js("document.querySelectorAll('dialog:modal').length"),0);
         await click(".lxe-update-manual-button"); await click(".lxe-update-primary");
         const installs=(await state()).calls.filter(c=>c.operation==="update.install");
         assert.equal(installs.length,1); assert.equal(installs[0].input.build_id,"renderer-build");
@@ -264,9 +167,8 @@ app.whenReady().then(async () => {
       await js("behavior.mountPermissions()");
       const mode = () => js("document.querySelector('.permission-picker > button').innerText");
       const choose = async value => {
-        await click(".permission-picker > button");
-        await js(`Array.from(document.querySelectorAll('.permission-menu button')).find(b=>b.innerText.includes(${JSON.stringify(value)})).click()`);
-        await settle();
+        await realClick(".permission-picker > button");
+        await realClick(".permission-menu:popover-open .ui-menu-item-text", value);
       };
       await step("running session switches from workspace write to read only", async () => {
         await waitFor("document.querySelector('.permission-picker > button')?.innerText.includes('Workspace Write')", "initial server mode");
@@ -277,12 +179,16 @@ app.whenReady().then(async () => {
       });
       await step("full access requires confirmation; cancel preserves mode", async () => {
         await choose("Full access");
-        await waitFor("Boolean(document.querySelector('#permission-full-title'))", "confirmation shown");
+        await waitFor("Boolean(document.querySelector('dialog:modal.permission-confirm-dialog h2'))", "confirmation shown");
+        await key("Escape");
+        await waitFor("!document.querySelector('dialog:modal.permission-confirm-dialog')", "Escape closes confirmation");
+        assert.ok(await js("document.activeElement.matches('.permission-picker > button')"));
+        await choose("Full access");
         await click(".session-delete-dialog footer button:first-child");
         assert.match(await mode(), /Read Only/);
         await choose("Full access");
         await click(".session-delete-dialog footer button:last-child");
-        await waitFor("!document.querySelector('#permission-full-title') && document.querySelector('.permission-picker > button').innerText.includes('Full access')", "full saved");
+        await waitFor("!document.querySelector('dialog:modal.permission-confirm-dialog h2') && document.querySelector('.permission-picker > button').innerText.includes('Full access')", "full saved");
       });
       await step("approval takeover hides the toolbar and restores drafts after separate decisions", async () => {
         await type("Keep this draft");
@@ -362,7 +268,7 @@ app.whenReady().then(async () => {
       await step("failed and delayed decisions preserve the card without duplicate submissions or toolbar flashes", async () => {
         await show(request("delayed", "write", { path: "/work/report.txt", content: "Exact contents\nnext line" }));
         await js("behavior.approvalFailure(true)"); await click(".permission-approval footer button:last-child");
-        await waitFor("document.querySelector('.permission-error')?.innerText.includes('ENOSPC: fixture approval audit failed')", "actual approval error");
+        await waitFor("document.querySelector('.permission-approval-error > .ui-notice[data-tone=danger]')?.innerText.includes('ENOSPC: fixture approval audit failed')", "actual approval error");
         assert.equal(await js("document.querySelectorAll('.conversation-compose-actions').length"), 0);
         await js("behavior.approvalFailure(false); behavior.holdApproval(true)");
         await click(".permission-approval footer button:last-child");
@@ -441,7 +347,7 @@ app.whenReady().then(async () => {
         return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
       };
       const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
-      const canvas = theme => theme === "dark" ? "rgb(24, 24, 24)" : "rgb(247, 247, 247)";
+      const canvas = theme => theme === "dark" ? "rgb(26, 26, 25)" : "rgb(247, 247, 246)";
       const ready = theme => waitFor(`document.querySelectorAll('.mermaid-block svg').length === 2
         && getComputedStyle(document.querySelector('#mermaid-fixture-0 .node rect')).fill === ${JSON.stringify(canvas(theme))}`, `${theme} diagrams`);
       await step("light and dark diagrams have neutral nodes and readable labels, arrows and sequence notes", async () => {
@@ -503,9 +409,19 @@ app.whenReady().then(async () => {
         assert.ok(sizes[1].scroll > 0 && sizes[1].leftGap >= 0);
       });
     } else if (suite === "dialog") {
+      const pointer = async (down, up = down) => {
+        win.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...down });
+        win.webContents.sendInputEvent({ type: "mouseMove", ...up });
+        win.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...up });
+        await settle();
+      };
+      const outside = { x: 4, y: 4 };
       await step("focus enters the first visible control and wraps in both directions", async () => {
         await js("behavior.mountDialog()"); await click("#opener");
         assert.equal((await state()).active, "first", "initial focus skips hidden and disabled controls");
+        assert.equal(await js("document.querySelector('dialog:modal').parentElement === document.body"), true);
+        await focus("#outside");
+        assert.equal((await state()).active, "first", "the background is inert");
         await key("Tab", ["shift"]);
         assert.equal((await state()).active, "last");
         await key("Tab");
@@ -527,12 +443,48 @@ app.whenReady().then(async () => {
         assert.equal((await state()).active, "opener", "unmounted dialog no longer traps keys");
       });
       await step("an empty dialog keeps focus until Escape", async () => {
-        await js("behavior.mountDialog(true)"); await click("#opener");
+        await js("behavior.mountDialog('empty')"); await click("#opener");
+        assert.equal(await js("document.activeElement.matches('dialog:modal')"), true);
         for (const modifiers of [[], ["shift"]]) {
           await key("Tab", modifiers);
-          assert.equal(await js("document.activeElement.getAttribute('role')"), "dialog");
+          assert.equal(await js("document.activeElement.matches('dialog:modal')"), true);
         }
         await key("Escape"); assert.equal((await state()).active, "opener");
+      });
+      await step("footer receives focus and default backdrop keeps the dialog open", async () => {
+        await js("behavior.mountDialog('footer')"); await click("#opener");
+        assert.equal((await state()).active, "footer");
+        await pointer(outside);
+        assert.deepEqual((await state()).dialogs, ["Outer"]);
+        await js("document.querySelector('dialog:modal').close()");
+        await waitFor("!document.querySelector('dialog')", "native close unmounts the dialog");
+        assert.equal((await state()).active, "opener");
+      });
+      await step("backdrop dismissal requires both ends of the gesture outside", async () => {
+        await js("behavior.mountDialog('dismissible')"); await click("#opener");
+        const inside = await js("(() => { const r=document.querySelector('dialog:modal').getBoundingClientRect(); return { x:Math.round(r.left+4), y:Math.round(r.top+4) }; })()");
+        await pointer(inside, outside);
+        assert.deepEqual((await state()).dialogs, ["Outer"]);
+        await pointer(outside);
+        assert.deepEqual((await state()).dialogs, []);
+        assert.equal((await state()).active, "opener");
+      });
+      await step("busy dialogs ignore Escape and backdrop and recover from a native close", async () => {
+        await js("behavior.mountDialog('busy')"); await click("#opener");
+        assert.equal(await js("document.querySelector('dialog:modal header button').disabled"), true);
+        await key("Escape"); await pointer(outside);
+        assert.deepEqual((await state()).dialogs, ["Outer"]);
+        await js("document.querySelector('dialog:modal').close()");
+        await waitFor("document.querySelector('dialog:modal')?.getAttribute('aria-busy') === 'true'", "busy dialog reopened");
+      });
+      await step("confirm focuses Cancel and locks both actions during confirmation", async () => {
+        await js("behavior.mountDialog('confirm')"); await click("#opener");
+        assert.equal(await js("document.activeElement.textContent"), "Cancel");
+        await click("dialog:modal footer button:last-child");
+        assert.equal(await js("document.querySelectorAll('dialog:modal[aria-busy=true] footer button:disabled').length"), 2);
+        assert.equal(await js("!!document.querySelector('dialog:modal footer button[aria-busy=true] .ui-spinner')"), true);
+        await key("Escape");
+        assert.deepEqual((await state()).dialogs, ["Delete item"]);
       });
     } else if (suite === "composer") {
       await step("toolbar controls fit a narrow chat column and identify the open picker in both themes", async () => {
@@ -544,13 +496,13 @@ app.whenReady().then(async () => {
           const bounds = await js(`(() => {
             const bar = document.querySelector('.conversation-compose-actions');
             const rect = bar.getBoundingClientRect();
-            return Array.from(bar.querySelectorAll('button'), button => {
+            return Array.from(bar.querySelectorAll('button')).filter(button => !button.closest('[popover]')).map(button => {
               const {left, right, height} = button.getBoundingClientRect();
               return {inside: left >= rect.left - 1 && right <= rect.right + 1, height};
             });
           })()`);
           assert.ok(bounds.length >= 5);
-          assert.ok(bounds.every(button => button.inside && button.height === 30));
+          assert.ok(bounds.every(button => button.inside && button.height === 32));
           const modelName = await js(`(async () => {
             await document.fonts.ready;
             const label = document.querySelector('.conversation-model-name');
@@ -561,7 +513,7 @@ app.whenReady().then(async () => {
             return { top: text.top - box.top, bottom: box.bottom - text.bottom, color: getComputedStyle(label).color };
           })()`);
           assert.ok(modelName.top >= -0.5 && modelName.bottom >= -0.5, `Model name clipped: ${JSON.stringify(modelName)}`);
-          assert.equal(modelName.color, theme === "dark" ? "rgb(255, 255, 255)" : "rgb(11, 11, 11)");
+          assert.equal(modelName.color, theme === "dark" ? "rgb(245, 244, 237)" : "rgb(11, 11, 11)");
           const gaps = await js(`(() => {
             const bounds = selector => document.querySelector(selector).getBoundingClientRect();
             const track = document.querySelector('.conversation-context-ring-track');
@@ -679,7 +631,7 @@ app.whenReady().then(async () => {
         await mount(); await type("@"); await options();
         assert.equal(await js("document.querySelectorAll('.composer-candidate').length"), 3);
         assert.equal(await js("document.querySelectorAll('.composer-candidate-description').length"), 0);
-        assert.equal(await js("document.querySelector('.composer-candidate').getBoundingClientRect().height"), 34);
+        assert.equal(await js("document.querySelector('.composer-candidate').getBoundingClientRect().height"), 32);
         assert.equal(await js("document.querySelector('.composer-candidate kbd').getBoundingClientRect().width > 0"), true);
         assert.equal(await js("Math.abs(document.querySelector('.composer-candidates').getBoundingClientRect().width - document.querySelector('.reference-composer').getBoundingClientRect().width) < 1"), true);
         await captureMenu("at-root-menu-fixture-light.png");
@@ -817,7 +769,7 @@ app.whenReady().then(async () => {
         await paste("'j'.repeat(480581)");
         assert.equal(await cardCount(), 2);
         await click(chips + " .turn-file-chip");
-        assert.equal(await js("document.querySelector('[role=dialog] pre').textContent"), '😀'.repeat(5001));
+        assert.equal(await js("document.querySelector('dialog:modal pre').textContent"), '😀'.repeat(5001));
         await key("Escape");
         await click(chips + " .input-attachment-remove");
         assert.equal(await cardCount(), 1);
@@ -893,6 +845,10 @@ app.whenReady().then(async () => {
       await step("real settings dialog restores focus to its sidebar trigger", async () => {
         await click(".sidebar-settings-button");
         assert.equal(await js("document.querySelector('.desktop-settings-modal').contains(document.activeElement)"), true);
+        win.webContents.sendInputEvent({ type: "mouseDown", x: 3, y: 45, button: "left", clickCount: 1 });
+        win.webContents.sendInputEvent({ type: "mouseUp", x: 3, y: 45, button: "left", clickCount: 1 });
+        await settle();
+        assert.equal(await js("!!document.querySelector('dialog:modal.desktop-settings-modal')"), true);
         await key("Escape");
         assert.equal(await js("Boolean(document.querySelector('.desktop-settings-modal'))"), false);
         assert.equal(await js("document.activeElement.matches('.sidebar-settings-button')"), true);
@@ -969,6 +925,14 @@ app.whenReady().then(async () => {
         assert.equal(await js("getComputedStyle(document.querySelector('.lxe-update-label')).display"), "none");
         await click(".lxe-update-button");
         assert.equal(await js("Boolean(document.querySelector('.lxe-update-dialog'))"), true);
+        await key("Escape");
+        await click(".sidebar-settings-button");
+        await waitFor("document.querySelector('.desktop-settings-modal .lxe-update-manual-button')?.textContent", "settings update control");
+        await click(".desktop-settings-modal .lxe-update-manual-button");
+        assert.equal(await js("document.querySelectorAll('dialog:modal').length"), 2);
+        await key("Escape");
+        assert.equal(await js("document.querySelectorAll('dialog:modal').length"), 1);
+        assert.equal(await js("document.activeElement.matches('.desktop-settings-modal .lxe-update-manual-button')"), true);
         await key("Escape");
         await js("window.lxe.desktop.getUpdateState=async()=>({phase:'unsupported'});undefined");
       });
@@ -1181,7 +1145,7 @@ app.whenReady().then(async () => {
         await focus(".search-box input"); await win.webContents.insertText("Archived project"); await settle();
         await waitFor("document.querySelector('.session-workspace-result')?.textContent === '/fixture/archive'", "search directory label");
         await click(".session-index-open");
-        await waitFor("document.querySelector('.conversation-workspace.is-readonly .workspace-open-split button')?.title.endsWith('/fixture/archive')", "existing chat directory");
+        await waitFor("document.querySelector('.conversation-workspace.is-readonly .workspace-open-split button')?.ariaDescribedByElements[0]?.textContent.endsWith('/fixture/archive')", "existing chat directory");
         assert.equal(await js("Boolean(document.querySelector('.conversation-workspace select'))"), false);
         await click(".conversation-workspace .workspace-open-split button:first-child");
         assert.equal((await state()).calls.findLast(call => call.operation === "openWorkspace").input, "/fixture/archive");
@@ -1210,7 +1174,7 @@ app.whenReady().then(async () => {
         assert.equal(await label('/fixture/archive'), '采购项目');
         if (await expanded('/fixture/archive') !== 'true') await click(group('/fixture/archive') + ' .workspace-group-toggle');
         await click(group('/fixture/archive') + ' .session-index-open');
-        await waitFor("document.querySelector('.conversation-workspace.is-readonly .workspace-open-split button')?.title.endsWith('/fixture/archive')", 'conversation retains directory after rename');
+        await waitFor("document.querySelector('.conversation-workspace.is-readonly .workspace-open-split button')?.ariaDescribedByElements[0]?.textContent.endsWith('/fixture/archive')", 'conversation retains directory after rename');
         await click(group('/fixture/archive') + ' .workspace-group-header > button:last-child');
         assert.equal(await js('document.querySelector(".conversation-workspace select option:checked").textContent'), '采购项目');
         await beginRename('/fixture/archive'); await enterName('');

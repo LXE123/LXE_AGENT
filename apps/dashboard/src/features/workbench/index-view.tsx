@@ -1,7 +1,14 @@
-import { ChevronRight, FolderTree, Grid2X2, List, Tag, SlidersHorizontal, CalendarDays, Warehouse } from "lucide-react";
+import { SegmentedControl } from "../../shared/ui/choice";
+import { ArrowUpRight, ChevronRight, FolderTree, Grid2X2, List, Tag, CalendarDays } from "lucide-react";
+import { Badge } from "../../shared/ui/badge";
+import { Button } from "../../shared/ui/button";
+import { Notice } from "../../shared/ui/notice";
 import { useState, type ReactNode } from "react";
-import { workbenchTools, type WorkbenchIndexView, type WorkbenchView, type WorkbenchToolView } from "../../shared/navigation";
+import { ICON } from "../../shared/icon-size";
+import { useSkillsQuery } from "../../api/queries";
+import { workbenchTaskView, workbenchTools, type WorkbenchIndexView, type WorkbenchView, type WorkbenchToolView } from "../../shared/navigation";
 import { useUiText } from "../../shared/i18n";
+import { skillTaskIcon } from "./skill-task-icons";
 
 export type WorkbenchLayout = "list" | "grid";
 const LAYOUT_STORAGE_KEY = "lxe.workbench.layout.v1";
@@ -16,6 +23,7 @@ function storeWorkbenchLayout(layout: WorkbenchLayout) {
 }
 
 interface WorkbenchTool {
+  view: WorkbenchView;
   icon: ReactNode;
   name: string;
   summary: string;
@@ -25,40 +33,53 @@ interface WorkbenchTool {
 
 export function WorkbenchIndex({
   view,
+  ready,
   assetStatus,
   onOpen,
+  onOpenTeamSkills,
   syntheticPerformerStatus,
 }: {
   view: WorkbenchIndexView;
+  ready: boolean;
   assetStatus: string;
   onOpen: (view: WorkbenchView) => void;
+  onOpenTeamSkills: () => void;
   syntheticPerformerStatus: string;
 }) {
   const t = useUiText();
   const copy = t.workbenchIndex;
-  const tools: Record<WorkbenchToolView, WorkbenchTool> = {
-    "fba-capacity": { icon: <Warehouse size={18} />, name: t.fbaCapacity.title, summary: t.fbaCapacity.subtitle, status: "" },
-    "vietnam-settings": { icon: <SlidersHorizontal size={18} />, name: t.vietnamSettings.title, summary: t.vietnamSettings.subtitle, status: "" },
-    "amazon-v2-settings": { icon: <CalendarDays size={18} />, name: t.amazonV2Settings.title, summary: t.amazonV2Settings.subtitle, status: "" },
+  const tools: Record<WorkbenchToolView, Omit<WorkbenchTool, "view">> = {
+    "amazon-v2-settings": { icon: <CalendarDays size={ICON.lg} />, name: t.amazonV2Settings.title, summary: t.amazonV2Settings.subtitle, status: "" },
     "synthetic-performer": {
-      icon: <Tag size={18} />,
+      icon: <Tag size={ICON.lg} />,
       name: copy.tools.syntheticPerformer.name,
       summary: copy.tools.syntheticPerformer.summary,
       status: syntheticPerformerStatus,
     },
     "input-assets": {
-      icon: <FolderTree size={18} />,
+      icon: <FolderTree size={ICON.lg} />,
       name: copy.tools.inputAssets.name,
       summary: copy.tools.inputAssets.summary,
       status: assetStatus,
     },
   };
   const views: WorkbenchIndexView[] = ["tasks", "tools"];
-  const shown = workbenchTools(view);
+  // Skill tasks come from the installed skills' own task forms, in skill order.
+  const skills = useSkillsQuery(ready && view === "tasks");
+  const skillItems = skills.data?.items ?? [];
+  const taskCards: WorkbenchTool[] = skillItems.flatMap(skill => (skill.tasks ?? []).map(task => {
+    const Icon = skillTaskIcon(task.icon);
+    return { view: workbenchTaskView(skill.name, task.id), icon: <Icon size={ICON.lg} />, name: task.title, summary: task.summary, status: "" };
+  }));
+  const broken = skillItems.filter(skill => skill.tasks_error);
+  const shown: WorkbenchTool[] = [
+    ...(view === "tasks" ? taskCards : []),
+    ...workbenchTools(view).map(id => ({ view: id, ...tools[id] })),
+  ];
   const [layout, setLayout] = useState<WorkbenchLayout>(() => readWorkbenchLayout(window.localStorage));
   const layouts = [
-    { id: "grid", label: copy.layouts.grid, icon: <Grid2X2 size={16} /> },
-    { id: "list", label: copy.layouts.list, icon: <List size={16} /> },
+    { value: "grid", label: copy.layouts.grid, icon: Grid2X2 },
+    { value: "list", label: copy.layouts.list, icon: List },
   ] as const;
 
   return (
@@ -79,32 +100,26 @@ export function WorkbenchIndex({
             </button>
           ))}
         </nav>
-        <div className="workbench-layout-toggle" role="group" aria-label={copy.layouts.label}>
-          {layouts.map(item => (
-            <button
-              aria-label={item.label}
-              aria-pressed={layout === item.id}
-              key={item.id}
-              onClick={() => { setLayout(item.id); storeWorkbenchLayout(item.id); }}
-              title={item.label}
-              type="button"
-            >
-              {item.icon}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl iconOnly label={copy.layouts.label} value={layout} options={layouts}
+          onChange={next => { setLayout(next); storeWorkbenchLayout(next); }} />
         </div>
       </header>
       <div className="workbench-directory">
         <p className="workbench-index-subtitle">{copy.summaries[view]}</p>
+        {view === "tasks" && skills.error ? <Notice tone="danger" className="workbench-task-notice">{skills.error instanceof Error ? skills.error.message : String(skills.error)}</Notice> : null}
+        {view === "tasks" && broken.length ? <Notice tone="warning" className="workbench-task-notice">
+          {copy.brokenTasks}
+          <ul className="workbench-task-problems">{broken.map(skill => <li key={skill.name}><code>{skill.name}</code> {skill.tasks_error}</li>)}</ul>
+        </Notice> : null}
+        {view === "tasks" && !shown.length ? skills.data ? <Notice tone="neutral" className="workbench-task-notice" action={
+          <Button className="workbench-action" size="lg" trailingIcon={ArrowUpRight} onClick={onOpenTeamSkills}>{copy.openTeamSkills}</Button>
+        }>{copy.tasksEmpty}</Notice> : !skills.error ? <p className="workbench-index-subtitle">{copy.tasksLoading}</p> : null : null}
         <div className="workbench-tool-grid" data-layout={layout}>
-          {shown.map((id) => {
-            const tool = tools[id];
-            return (
+          {shown.map(tool => (
               <button
                 className="workbench-tool-card"
-                key={id}
-                onClick={() => onOpen(id)}
+                key={tool.view}
+                onClick={() => onOpen(tool.view)}
                 type="button"
               >
                 <span className="workbench-tool-icon" aria-hidden="true">{tool.icon}</span>
@@ -112,11 +127,10 @@ export function WorkbenchIndex({
                   <span className="workbench-tool-name">{tool.name}</span>
                   <span className="workbench-tool-summary">{tool.summary}</span>
                 </span>
-                {tool.status ? <span className="workbench-tool-status">{tool.status}</span> : null}
-                <ChevronRight aria-hidden className="workbench-tool-chevron" size={16} />
+                {tool.status ? <Badge className="workbench-tool-badge">{tool.status}</Badge> : null}
+                <ChevronRight aria-hidden className="workbench-tool-chevron" size={ICON.md} />
               </button>
-            );
-          })}
+          ))}
         </div>
       </div>
     </section>

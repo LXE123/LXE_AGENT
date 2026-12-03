@@ -89,6 +89,40 @@ describe("DashboardService", () => {
     } finally { await store.stop(); }
   });
 
+  test("lists workbench tasks from agents/lxe.yaml and reports invalid files", async () => {
+    const root = mkdtempSync(join(tmpdir(), "lxe-skill-tasks-"));
+    roots.push(root);
+    const official = join(root, "skills");
+    for (const [name, tasks] of [
+      ["with-tasks", "version: 1\ntasks:\n  - id: run\n    title: Run\n    summary: Run it.\n    fields:\n      - { id: stores, label: Stores, type: multi-choice, options: [A, B], default: all }\n"],
+      ["bad-tasks", "version: 1\ntasks:\n  - id: run\n    title: Run\n    summary: Run it.\n    fields:\n      - { id: x, label: X, type: choice }\n"],
+      ["no-tasks", undefined],
+    ] as const) {
+      mkdirSync(join(official, name), { recursive: true });
+      writeFileSync(join(official, name, "SKILL.md"), `---\nname: ${name}\ndescription: fixture\n---\n# ${name}\n`);
+      if (tasks) {
+        mkdirSync(join(official, name, "agents"));
+        writeFileSync(join(official, name, "agents", "lxe.yaml"), tasks);
+      }
+    }
+    const store = new SqliteRuntimeStore(join(root, "agent.sqlite3"), { legacyWorkspace: workspaceFor(root) });
+    const service = new DashboardService({ stateRoot: root, llmConfigRoot: join(root, "llm"),
+      skillsRoot: official, userSkillsRoot: join(root, "user"), sharedSkillsRoot: false,
+      environment: {}, store, tools: new ToolRegistry(), mcpConfig: { servers: [] } });
+    try {
+      const items = (await service.call({ operation: "skills.list", input: {} })).items;
+      const byName = Object.fromEntries(items.map(item => [item.name, item]));
+      expect(byName["with-tasks"]!.tasks).toEqual([{ id: "run", title: "Run", summary: "Run it.", fields: [{
+        id: "stores", label: "Stores", type: "multi-choice", required: false, default: ["A", "B"],
+        options: [{ value: "A", label: "A" }, { value: "B", label: "B" }],
+      }] }]);
+      expect(byName["bad-tasks"]).toMatchObject({ tasks_error: "agents/lxe.yaml: tasks[0].fields[0].options: required for choice fields" });
+      expect(byName["bad-tasks"]!.tasks).toBeUndefined();
+      expect(byName["no-tasks"]!.tasks).toBeUndefined();
+      expect(byName["no-tasks"]!.tasks_error).toBeUndefined();
+    } finally { await store.stop(); }
+  });
+
   test("refreshes explicit skill reads once per concurrent group, including external edits and stale deletes", async () => {
     const root = mkdtempSync(join(tmpdir(), "lxe-skills-dashboard-")); roots.push(root);
     const official = join(root, "skills"), user = join(root, "user");
@@ -195,8 +229,7 @@ describe("DashboardService", () => {
     roots.push(root);
     mkdirSync(join(root, "skills", "demo", "references"), { recursive: true });
     writeFileSync(join(root, "skills", "demo", "SKILL.md"), [
-      "---", "name: demo", "description: Demo skill", "type: default", "commands: [scripts.demo]", "references:",
-      "  - path: references/help.md", "    description: Help", "---", "# Demo", "",
+      "---", "name: demo", "description: Demo skill", "type: default", "---", "# Demo", "",
     ].join("\n"), "utf8");
     writeFileSync(join(root, "skills", "demo", "references", "help.md"), "# Help", "utf8");
     mkdirSync(join(root, "user-skills", "demo"), { recursive: true });
@@ -465,7 +498,6 @@ describe("DashboardService", () => {
       items: [{
         name: "demo",
         source: "repository",
-        commands: ["scripts.demo"],
         references: [{ path: "references/help.md" }],
         diagnostics: [{ code: "user_skill_shadowed", skill_name: "demo" }],
       }],

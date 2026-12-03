@@ -141,6 +141,8 @@ export class DesktopCloudConfigService {
 
   observedDevice() { return structuredClone(this.repository.readSecrets().cloud_observed_device); }
 
+  permissionChecked(): boolean { return this.repository.readSecrets().cloud_permission_checked; }
+
   identityCredential(): string {
     const token = this.repository.readSecrets().data_server_api_key;
     return /^lxe_(?:client|identity)_[A-Za-z0-9]+\.[A-Za-z0-9_-]+$/u.test(token) ? token : "";
@@ -188,6 +190,7 @@ export class DesktopCloudConfigService {
   clearPermissionSnapshot(): void {
     const secrets = this.repository.readSecrets();
     secrets.cloud_permission_snapshot = null;
+    secrets.cloud_permission_checked = true;
     this.repository.commit(this.repository.readConfig(), secrets);
   }
 
@@ -205,6 +208,7 @@ export class DesktopCloudConfigService {
     }
     const secrets = this.repository.readSecrets();
     secrets.cloud_permission_snapshot = structuredClone(snapshot);
+    secrets.cloud_permission_checked = true;
     if (snapshot.observed_device) secrets.cloud_observed_device = structuredClone(snapshot.observed_device);
     this.repository.commit(config, secrets);
     return structuredClone(snapshot);

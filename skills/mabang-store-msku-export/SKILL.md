@@ -1,9 +1,8 @@
 ---
 name: mabang-store-msku-export
 description: 按已解析的马帮 Amazon FBA 店铺 ID 下载该店铺 MSKU 数据 Excel。用户要求获取某个单店、单站点的 MSKU 数据、店铺 MSKU 表、补货用 MSKU 数据时使用；如果用户只给店铺名，先使用 amazon-replenishment 解析 store_name、store_id 和 id_type。
-type: replenishment
-commands:
-  - lxeskill mabang store msku export
+metadata:
+  type: replenishment
 ---
 
 需要查询 lxeskill 产物目录时，运行 `lxeskill datasets list`；返回的 `dir` 相对于当前环境的 `artifact_root`。
@@ -34,3 +33,11 @@ lxeskill mabang store msku export --store-id "<ID>" --id-type "<fbaWarehouseIds[
 - 库存和组合商品接口均完整查询成功但未精确命中的本地 SKU（含 `Amazon.Found.*`），保留在源表中并标记为未通过核验；接口请求失败、分页异常或无效组合组件会直接报错停止，不当作未命中。
 - `data.context.reason=multi_site_group` 时，展示 `context.candidates` 中的真实子站点供用户选择，选定后再重新调用，不拆单或重试整组。
 - 单步请求交付源表即可。完整备货保留 `data.xlsx_path` 返回 `amazon-replenishment` 继续后续步骤；`binding_verified_row_count=0` 时仅影响 V1 计算，不阻断深圳库存异常报告生成或已授权的 V2 流程。
+
+## 工作台任务
+
+收到「工作台任务」消息时，按 `task` 执行；`params` 已由用户在表单中确认，不再询问店铺：
+
+- `store-msku`：对 `stores` 中每个店铺依次处理：先用 `lxeskill replenish store resolve --store-name "<店铺>"` 取得规范店铺名、ID 和类型，再调用上面的导出命令。解析结果不唯一或返回 `multi_site_group` 时，停下来请用户选择，不猜测。
+
+某个店铺失败时记下实际诊断，继续处理其余店铺。全部处理完后，一次调用 `send_files` 交付所有成功店铺的源表，并逐店说明原始行数、核验通过与未通过行数，或失败原因。

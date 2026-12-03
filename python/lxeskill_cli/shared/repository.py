@@ -7,13 +7,10 @@ from typing import Mapping
 
 
 _REQUIRED_FILES = ("package.json", "pyproject.toml")
-_REQUIRED_DIRECTORIES = ("config", "skills")
 
 
 def _is_repository_root(candidate: Path) -> bool:
-    return all((candidate / name).is_file() for name in _REQUIRED_FILES) and all(
-        (candidate / name).is_dir() for name in _REQUIRED_DIRECTORIES
-    )
+    return (candidate / "config").is_dir() and all((candidate / name).is_file() for name in _REQUIRED_FILES)
 
 
 def find_repository_root(start: str | Path | None = None) -> Path:
@@ -33,12 +30,6 @@ def repository_root() -> Path:
     return find_repository_root()
 
 
-def skills_root(*, environment: Mapping[str, str] | None = None) -> Path:
-    env = os.environ if environment is None else environment
-    configured = str(env.get("LXE_SKILLS_ROOT") or "").strip()
-    return Path(configured).expanduser().resolve() if configured else (repository_root() / "skills").resolve()
-
-
 def state_root(*, environment: Mapping[str, str] | None = None) -> Path:
     """Return the canonical writable ``var`` root."""
     env = os.environ if environment is None else environment
@@ -51,4 +42,4 @@ def state_root(*, environment: Mapping[str, str] | None = None) -> Path:
         return (Path.cwd() / "var").resolve()
 
 
-__all__ = ["find_repository_root", "repository_root", "skills_root", "state_root"]
+__all__ = ["find_repository_root", "repository_root", "state_root"]

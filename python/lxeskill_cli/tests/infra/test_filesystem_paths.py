@@ -20,7 +20,7 @@ def test_long_file_delivery_keeps_display_path_and_root_boundary(tmp_path, monke
     assert not str(resolved).startswith("\\\\?\\")
     assert filesystem_path(resolved).read_bytes() == b"report"
     assert business.allowed_output_file(str(filesystem_path(inside))) == resolved
-    with pytest.raises(business.ArtifactPathError, match="outside allowed"):
+    with pytest.raises(business.ArtifactPathError, match="outside the artifact root"):
         business.allowed_output_file(str(filesystem_path(outside)))
     with pytest.raises(business.ArtifactPathError, match="missing file"):
         business.allowed_output_file(str(root / "missing.xlsx"))

@@ -18,7 +18,7 @@
 
 右侧工具侧栏通过 `tool-sidebar-theme` 接入共享 CDS 色板：侧栏底色、标签栏、开始页入口、文件树、阅读与浏览器工具栏统一表面、文字、alpha 边框、悬停、禁用与蓝色键盘焦点；文件打开菜单和错误通知在 portal 上显式接入主题。终端的底色、普通文字、光标与选区随主题更新，复用已有终端实例和输出缓冲，保留 ANSI 语义色。网页、PDF 和表格原始内容保留自身颜色。宽度、布局、字号、间距、圆角和操作流程沿用原实现；这些是 LXE 的配色适配，不是已取得 Claude 工具侧栏的完整规范。
 
-文件预览的源码与 Markdown 代码块和对话共用 `styles.css` 中的亮暗语法色板，包括注释样式、TypeScript 与 JSON 的专用 token 规则，不再借用界面的强调色、警告色等用途变量。预览的行号、字号、换行规则、背景和工具栏布局保持原样；纯文本仍不猜测语言。
+文件预览的源码与 Markdown 代码块和对话共用 [`styles/code-highlight.css`](../../../apps/dashboard/src/styles/code-highlight.css) 中的亮暗语法色板，包括注释样式、TypeScript 与 JSON 的专用 token 规则，不再借用界面的强调色、警告色等用途变量。预览的行号、字号、换行规则、背景和工具栏布局保持原样；纯文本仍不猜测语言。
 
 文件打开菜单另做了比例调整：portal 显式使用 0.8125rem（默认 13px）菜单字号，常规行高约 30px；“默认”在右侧用较小、较弱的文字显示，文件管理器入口用独立细线分组。菜单随内容定宽，最大 300px，长应用名可换行；保留原有打开、键盘导航和焦点行为。它是 LXE 的局部排版选择，其余工具侧栏布局不变。
 
@@ -32,12 +32,14 @@
 
 | 职责 | 当前源码 |
 | --- | --- |
-| 共享色彩与亮暗主题 | [cds-theme.css](../../../apps/dashboard/src/shared/cds-theme.css) |
+| 设计变量（字号、颜色、圆角、阴影、动效、间距）与亮暗主题 | [base.css](../../../apps/dashboard/src/styles/base.css)，说明见[设计变量](tokens/README.md) |
 | 标题栏与主导航外框 | [app-chrome.css](../../../apps/dashboard/src/shared/app-chrome.css)、[navigation-rail.css](../../../apps/dashboard/src/shared/navigation-rail.css)、[window-options.ts](../../../apps/desktop/src/main/app-shell/window-options.ts) |
 | 设置页 | [settings-theme.css](../../../apps/dashboard/src/desktop/settings-theme.css) |
 | 能力页与详情 | [theme.css](../../../apps/dashboard/src/features/capabilities/theme.css) |
 | 定时任务列表、详情与编辑器 | [AutomationsPage.tsx](../../../apps/dashboard/src/features/automations/AutomationsPage.tsx)、[theme.css](../../../apps/dashboard/src/features/automations/theme.css) |
-| 会话输入、文件、消息与空状态 | [conversation-theme.css](../../../apps/dashboard/src/features/sessions/conversation-theme.css) |
+| 会话输入、文件与消息 | [conversation-theme.css](../../../apps/dashboard/src/features/sessions/conversation-theme.css) |
+| 控件的名称与补充说明 | [tooltip.tsx](../../../apps/dashboard/src/shared/ui/tooltip.tsx)，用法见[提示气泡](components/tooltip.md) |
+| 加载进度、空态与行内错误 | [spinner.tsx](../../../apps/dashboard/src/shared/ui/spinner.tsx)、[feedback.tsx](../../../apps/dashboard/src/shared/ui/feedback.tsx)，用法见[加载、空态与错误](components/feedback.md) |
 | 会话侧栏 | [sidebar-theme.css](../../../apps/dashboard/src/features/sessions/sidebar-theme.css) |
 | 浏览器工具栏 | [browser-toolbar.tsx](../../../apps/dashboard/src/shared/ui/browser-toolbar.tsx)、[browser-toolbar.css](../../../apps/dashboard/src/shared/ui/browser-toolbar.css)。对话侧栏与团队技能页共用工具栏。导航按钮组和地址栏以无描边的圆角底色区分，键盘聚焦时显示蓝色焦点环。工具栏使用导航表面色，深色模式比窗口外框略深，浅色模式比外框略浅。团队技能页的目录 Logo 位于最右侧。 |
 | 右侧工具侧栏与文件打开菜单 | [sidebar.css](../../../apps/dashboard/src/features/file-preview/sidebar.css)、[Sidebar.tsx](../../../apps/dashboard/src/features/file-preview/Sidebar.tsx)、[ToolPanels.tsx](../../../apps/dashboard/src/features/file-preview/ToolPanels.tsx)、[OpenFileButton.tsx](../../../apps/dashboard/src/features/file-preview/OpenFileButton.tsx) |
@@ -45,13 +47,13 @@
 | 首页 | [home/theme.css](../../../apps/dashboard/src/features/home/theme.css) |
 | 活动与工作台 | [stats/theme.css](../../../apps/dashboard/src/features/stats/theme.css)、[workbench/detail-theme.css](../../../apps/dashboard/src/features/workbench/detail-theme.css) |
 
-组件和页面样式只在生产代码中维护，历史版本由 Git 保存。[变量表](tokens/README.md)保留最初引入时的快照及其版本说明。
+组件和页面样式只在生产代码中维护，历史版本由 Git 保存。[设计变量](tokens/README.md)说明当前变量，末尾保留最初引入时的快照及其版本说明。
 
 ## 规则如何落地
 
 | CDS 原规则 | LXE 采用方式 | 哪部分属于我们的决定 |
 | --- | --- | --- |
-| 组件使用用途变量 | 设置和能力共用一套主题；兼容原有 `--text`、`--surface` 等名称 | `--cds-ink`、`--cds-surface-nav` 等命名与别名映射 |
+| 组件使用用途变量 | 全应用共用根元素上的一套用途变量，没有别名层 | `--text`、`--surface`、`--fill` 等命名 |
 | 表面表达层级 | 导航较暗、内容较亮、菜单独立表面 | 暗色弹层 `#232322`，并非 CDS `gray-800` |
 | 正文／说明／元数据分级 | 标题、标签用主文字；说明用 secondary；计数等用 muted | 暗色三档文字经 LXE 调整 |
 | alpha 边框与中性状态 | 细分隔线、导航选中、目录行悬停、字段边界 | 有些分隔线用更轻的 5%，不是所有边框都用 10% |
@@ -79,7 +81,7 @@
 | 主题入口 | vanilla 原文 `data-mode`／系统偏好 | LXE `:root[data-theme="dark"]` |
 | 禁用控件 | 专用 token；建议尽量避免禁用 | 保留既有禁用逻辑；设置输入仍有整体 opacity |
 
-同色不意味着同一用途。特别是 LXE 的 `--cds-primary` 映射 accent，而原文的 `--fill-primary` 是中性色；这两个名称不能互相替代。
+同色不意味着同一用途。特别是 LXE 的 `--accent` 是蓝色主操作色，而原文的 `--fill-primary` 是中性色；两者不能互相替代。
 
 ## 布局与作用域
 
@@ -87,7 +89,7 @@
 - 能力页：标题、下划线标签、内容区；最大内容宽度 1160px。技能／工具两列平面目录，MCP 连续服务行，模型平面卡片。
 - 能力详情：技能、工具和用户技能弹层继承同一配色，保留源码、参数和操作。
 - 当时仅作用于 `.desktop-settings-theme` 和 `.capabilities-theme`。后续覆盖范围见本页开头；引导流程没有因此整体换主题。
-- 新组件如果移到主题容器外的 portal，需要显式获得主题作用域；只复制一个 `var(--cds-*)` 引用不保证变量存在。
+- 设计变量定义在根元素上，移到 portal 的弹层同样能取到；页面局部变量（如 `--sidebar-*`）仍只在各自容器内有效。
 
 这些布局来自用户希望接近 Claude 设置页的方向和 LXE 自身的信息结构，不是 CDS 要求所有产品采用同一种排版。
 

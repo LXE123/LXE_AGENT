@@ -379,8 +379,8 @@ function Fixture(){
     assert(icon().getBoundingClientRect().width===13&&summary.scrollWidth<=summary.clientWidth,"long argument squeezed status or overflowed summary");
     argument.textContent=originalArgument;
     assert(summary.getAttribute("aria-expanded")==="false","tool details not collapsed by default");
-    assert(icon().title==="运行中"&&icon().textContent==="","status should be icon-only with title");
-    const spinner=icon().querySelector<HTMLElement>(".conversation-spinner")!;
+    assert(icon().getAttribute("aria-label")==="运行中"&&icon().textContent==="","status should be icon-only with accessible name");
+    const spinner=icon().querySelector<HTMLElement>(".ui-spinner")!;
     const animation=getComputedStyle(spinner);
     assert(animation.animationIterationCount==="infinite","spinner does not keep animating");
     const startedAt=Number(spinner.getAnimations()[0]?.currentTime??0);
@@ -405,7 +405,7 @@ function Fixture(){
     await client.invalidateQueries({queryKey:dashboardQueryKeys.sessions.detailSession(sessionId)});await delay(180);
     assert(icon().dataset.toolStatus==="running","yielded tool was treated as completed");
     push(sessionId,update(2,"success","completed"));await delay(180);
-    assert(icon().dataset.toolStatus==="success"&&icon().title==="已完成","same-seq completion missing");
+    assert(icon().dataset.toolStatus==="success"&&icon().getAttribute("aria-label")==="已完成","same-seq completion missing");
     assert(Math.abs(icon().closest(".tool-op-summary")!.getBoundingClientRect().height-height)<1,"status icon changed summary height");
     push(sessionId,update(3,"running","completed"));await delay(180);
     assert(icon().dataset.toolStatus==="success","late start regressed completed tool");
@@ -413,14 +413,14 @@ function Fixture(){
     select("tool-unknown");await delay(120);
     records.set("tool-unknown",[{...call,turn:{turn_id:turnId,status:"cancelled",elapsed_ms:0}}] as SessionMessage[]);
     await client.invalidateQueries({queryKey:dashboardQueryKeys.sessions.detailSession("tool-unknown")});await delay(180);
-    assert(icon().dataset.toolStatus==="unconfirmed"&&icon().title==="结果未确认","cancelled call was treated as success");
+    assert(icon().dataset.toolStatus==="unconfirmed"&&icon().getAttribute("aria-label")==="结果未确认","cancelled call was treated as success");
     push("tool-unknown",update(1,"error","cancelled"));await delay(180);
-    assert(icon().dataset.toolStatus==="error"&&icon().title==="执行失败","error icon missing");
+    assert(icon().dataset.toolStatus==="error"&&icon().getAttribute("aria-label")==="执行失败","error icon missing");
     report("Tool lifecycle: five icon-only states; >1s continuous animation through four history refreshes; stable row/height; folds preserve state; same-seq background completion; late start ignored");
   };
   const answerFooter=async()=>{
     select("footer");await delay(150);
-    const hint=document.querySelector<HTMLElement>(".conversation-empty")!;
+    const hint=document.querySelector<HTMLElement>(".conversation-feed .ui-empty-state")!;
     assert(hint&&!hint.querySelector("svg"),"empty chat hint missing or still has icon");
     assert(getComputedStyle(hint).backgroundColor==="rgba(0, 0, 0, 0)"&&["auto","0px"].includes(getComputedStyle(hint).minHeight),"empty hint still looks like a card");
     const turn={turn_id:"footer-turn",status:"completed" as const,elapsed_ms:99000};
