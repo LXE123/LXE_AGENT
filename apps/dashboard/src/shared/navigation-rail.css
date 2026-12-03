@@ -46,17 +46,8 @@
   transition: background var(--duration-fast) ease, color var(--duration-fast) ease;
 }
 
-.app-navigation .sidebar-settings-button,
-.app-navigation .sidebar-status-icon,
-.app-navigation .sidebar-status-icon img {
+.app-navigation .sidebar-settings-button {
   border-radius: var(--radius-full);
-}
-
-.app-navigation .sidebar-status-icon {
-  /* The PNG has transparent outer padding. Fill it with the mark's own
-     backing color so its rectangular image bounds cannot flatten the circle. */
-  background: var(--app-mark-backing);
-  overflow: hidden;
 }
 
 .navigation-rail-button > svg {

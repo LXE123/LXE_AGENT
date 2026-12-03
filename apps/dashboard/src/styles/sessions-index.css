@@ -189,16 +189,13 @@
   height: 30px;
   place-items: center;
   flex: 0 0 auto;
-  border-radius: var(--radius-md);
-  background: transparent;
-  box-shadow: var(--shadow-md);
 }
 
+/* The mark is a bare shape on a transparent canvas: no tile, backing or shadow. */
 .sidebar-status-icon img {
   display: block;
   width: 30px;
   height: 30px;
-  border-radius: var(--radius-md);
 }
 
 .sidebar-status-copy {

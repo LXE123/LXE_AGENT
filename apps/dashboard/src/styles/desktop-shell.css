@@ -128,8 +128,6 @@
   width: 54px;
   height: 54px;
   place-items: center;
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-md);
 }
 
 .desktop-onboarding-mark img {

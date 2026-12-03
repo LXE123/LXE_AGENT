@@ -9,7 +9,7 @@ describe("BrandMark", () => {
     const decorative = renderToStaticMarkup(<BrandMark />);
 
     expect(labelled).toContain("<img");
-    expect(labelled).toContain("lxe-agent-logo.png");
+    expect(labelled).toContain("lxe-agent-logo.svg");
     expect(labelled).toContain('alt="LXE Agent"');
     expect(decorative).toContain('alt=""');
     expect(decorative).toContain('aria-hidden="true"');

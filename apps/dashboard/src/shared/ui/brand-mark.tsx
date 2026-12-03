@@ -1,4 +1,4 @@
-import appLogo from "../../assets/brand/lxe-agent-logo.png";
+import appLogo from "../../assets/brand/lxe-agent-logo.svg";
 
 export interface BrandMarkProps {
   className?: string;

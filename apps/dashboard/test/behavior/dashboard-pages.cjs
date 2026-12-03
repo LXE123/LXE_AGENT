@@ -219,7 +219,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     await open();
     const sidebar = await decoded('.sidebar-status-icon img');
     assert.ok(sidebar.width>0&&sidebar.height>0);
-    assert.equal(sidebar.origin, await js('location.origin'));
+    // The small SVG mark may be inlined by the bundler; either way it never leaves the app.
+    if (!sidebar.src.startsWith('data:image/svg+xml')) assert.equal(sidebar.origin, await js('location.origin'));
     await load('?app=1&complete=false');
     await waitFor("Boolean(document.querySelector('.desktop-onboarding-mark img'))", 'onboarding');
     assert.equal((await decoded('.desktop-onboarding-mark img')).src, sidebar.src);
