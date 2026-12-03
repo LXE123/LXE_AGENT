@@ -97,11 +97,11 @@ function promptStateMetadata(value: unknown): Pick<RuntimeConversationMessage, "
   return Object.keys(result).length ? { promptState: result } : {};
 }
 
-const runtimeContextMetadata = (value: unknown) => {
+const runtimeContextMetadata = (value: unknown): Pick<RuntimeConversationMessage, "runtimeContextKind"> => {
   const source = value as { role?: unknown; runtimeContextKind?: unknown; message_id?: unknown; client_message_id?: unknown };
-  return source.role === "user" && source.runtimeContextKind === "turn_aborted"
+  return source.role === "user" && (source.runtimeContextKind === "turn_aborted" || source.runtimeContextKind === "skill_invocation")
     && !text(source.message_id) && !text(source.client_message_id)
-    ? { runtimeContextKind: "turn_aborted" as const } : {};
+    ? { runtimeContextKind: source.runtimeContextKind } : {};
 };
 export const normalizeTranscriptMessage = (value: unknown): RuntimeMessage | undefined => {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
@@ -183,6 +183,8 @@ export const applyTranscriptEvent = (
 ): RuntimeMessage[] => {
   if (text(event.kind) === "message") {
     const message = normalizeTranscriptMessage(event.message);
+    // Older Skill entries carried their provenance only on the transcript event.
+    if (message?.role === "user" && event.reason === "skill_invocation") message.runtimeContextKind = "skill_invocation";
     return message ? [...previous, message] : previous;
   }
   if (text(event.kind) === "context_patch") {

@@ -2277,7 +2277,7 @@ describe("TypeScriptAgentRuntime", () => {
     } finally { await runtime.stop(); }
   });
 
-  test("forces one compaction and retries once after provider context overflow", async () => {
+  test.each(["short", "oversized"])("overflow compaction keeps the request with the Skill (%s)", async (size) => {
     const store = new MemoryStore();
     store.messages = [
       ...["old-1", "old-2", "old-3"].flatMap((label): RuntimeMessage[] => [
@@ -2287,14 +2287,18 @@ describe("TypeScriptAgentRuntime", () => {
     ];
     let providerCalls = 0;
     let summaryCalls = 0;
+    let turnPrefix = "";
     let retriedMessages: RuntimeMessage[] = [];
+    const task = "/report preserve the exact columns";
     const runtime = new TypeScriptAgentRuntime({ permissionPolicy,
       store,
       tools: new ToolRegistry(),
       contextWindowTokens: 100_000,
+      resolveInvokedSkill: async name => ({ name, root: "/skills/report", content: "Required columns\n".repeat(size === "short" ? 1 : 5_000) }),
       provider: {
-        summarize: async () => {
+        summarize: async request => {
           summaryCalls += 1;
+          if (request.kind === "midturn") turnPrefix = String(request.messages[0]?.content);
           return { text: "preserved old decision", usage: { input_tokens: 20, output_tokens: 5 } };
         },
         turn: async (request) => {
@@ -2312,13 +2316,18 @@ describe("TypeScriptAgentRuntime", () => {
       systemPrompt: "test",
     });
     await runtime.start();
-    const outcome = await runtime.runTurn(job(), handle());
+    const outcome = await runtime.runTurn(job({ user_input: task }), handle());
     expect(outcome).toEqual(expect.objectContaining({ status: "completed", reply: "recovered" }));
     expect(providerCalls).toBe(2);
-    expect(summaryCalls).toBe(1);
+    expect(summaryCalls).toBe(size === "short" ? 1 : 2);
     expect(JSON.stringify(retriedMessages)).toContain("preserved old decision");
+    const original = retriedMessages.find(m => m.role === "user" && m.message_id === "m1");
+    const keptOrSummarized = size === "short" ? original?.content : turnPrefix;
+    expect(keptOrSummarized).toContain(`</skill_content>\n\n${task}`);
     expect(store.replacements.some((messages) => JSON.stringify(messages).includes("preserved old decision"))).toBe(true);
-    expect(store.metrics.at(-1)).toEqual(expect.objectContaining({ api_calls: 3, input_tokens: 30, output_tokens: 7 }));
+    expect(store.metrics.at(-1)).toEqual(expect.objectContaining({
+      api_calls: providerCalls + summaryCalls, input_tokens: 10 + 20 * summaryCalls, output_tokens: 2 + 5 * summaryCalls,
+    }));
     await runtime.stop();
   });
 
@@ -3304,6 +3313,12 @@ describe("skill loading", () => {
   test("injects only direct input, exposes owned tools, persists immutable load evidence and avoids replay loads", async () => {
     const store = new MemoryStore(), tools = new ToolRegistry(), looked: string[] = [];
     store.messages = [{ role: "user", content: "/history-skill" }];
+    const task = "use /office-xlsx /office-xlsx /missing-skill";
+    const inputBlocks = [
+      { type: "text", text: task }, { type: "text", text: "attachment /attachment-skill" },
+      { type: "local_file", attachment_id: "sheet", turn_id: "j1", path: "/uploads/report.xlsx", name: "report.xlsx",
+        size_bytes: 100, media_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ts: 1 },
+    ];
     tools.register({ name: "office_action", description: "fixture", input_schema: { type: "object" }, exposure: "deferred", ownerSkills: ["office-xlsx"], execute: async () => ({ content: [] }) });
     let calls = 0;
     const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store, tools, systemPrompt: "test",
@@ -3312,22 +3327,24 @@ describe("skill loading", () => {
       provider: { summarize, turn: async request => {
         if (calls++ === 0) {
           expect(request.tools.some(t => t.name === "office_action")).toBe(true);
-          expect(JSON.stringify(request.messages)).toContain("Unique instructions");
-          expect(request.messages.filter(m => m.role === "user" && typeof m.content === "string" && m.content.startsWith("<skill_content"))).toHaveLength(1);
         }
+        const original = request.messages.find(m => m.role === "user" && m.message_id === "m1");
+        expect(JSON.stringify(request.messages).match(/Unique instructions/g)).toHaveLength(1);
+        expect(original?.content).toEqual([{ type: "text", text: expect.stringContaining("Unique instructions") }, ...inputBlocks]);
         return messageFixture({ stopReason: "stop", content: [{ type: "text", text: "done" }] });
       } },
     });
     await runtime.start();
     try {
-      await runtime.runTurn(job({ user_input: "use /office-xlsx /office-xlsx /missing-skill", user_content_blocks: [{ type: "text", text: "attachment /attachment-skill" }] }), handle());
+      expect((await runtime.runTurn(job({ user_input: task, user_content_blocks: inputBlocks }), handle())).status).toBe("completed");
       expect(looked).toEqual(["office-xlsx", "missing-skill"]);
       const user = store.messages.find(m => m.role === "user" && m.message_id === "m1");
+      expect(user).toMatchObject({ content: inputBlocks });
       expect(user && "invoked_skills" in user && user.invoked_skills).toEqual(["office-xlsx"]);
       expect(store.metrics[0]?.uses).toEqual([{ skill: "office-xlsx", module: "", source: "explicit" }]);
       expect(store.messageReasons.filter(r => r === "skill_invocation")).toHaveLength(1);
       expect(store.metrics[0]?.activations).toEqual([]);
-      await runtime.runTurn(job({ job_id: "j2", user_input: "continue" }), handle());
+      expect((await runtime.runTurn(job({ job_id: "j2", message_id: "m2", user_input: "continue" }), handle())).status).toBe("completed");
       expect(looked).toEqual(["office-xlsx", "missing-skill"]);
       expect(store.metrics[1]?.uses).toEqual([]);
     } finally { await runtime.stop(); }
@@ -3365,7 +3382,10 @@ test("explicit skills deduplicate a steering batch and never scan tool output", 
         queue.push({ text: "/one /two /blocked" }, { text: "/two continue" });
         return messageFixture({ stopReason: "toolUse", content: [{ type: "tool_call", id: "c", name: "read", arguments: { path: "/skills/one/SKILL.md" } }] });
       }
-      expect(request.messages.filter(m => m.role === "user" && typeof m.content === "string" && m.content.startsWith("<skill_content"))).toHaveLength(2);
+      const expanded = request.messages.filter(m => m.role === "user" && typeof m.content === "string" && m.content.startsWith("<skill_content"));
+      expect(expanded).toHaveLength(1);
+      expect(expanded[0]?.content).toMatch(/Instructions one[\s\S]*Instructions two[\s\S]*<\/skill_content>\n\n\/one \/two \/blocked$/);
+      expect(request.messages.some(m => m.role === "user" && m.content === "/two continue")).toBe(true);
       return messageFixture({ stopReason: "stop", content: [{ type: "text", text: "done" }] });
     } },
   });

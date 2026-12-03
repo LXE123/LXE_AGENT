@@ -21,6 +21,13 @@ afterEach(() => {
 });
 
 describe("Transcript v2", () => {
+  test("recovers legacy Skill provenance from the event even when the user quotes the same text", () => {
+    const message = { role: "user" as const, content: "<skill_content>Example</skill_content>" };
+    const original = applyTranscriptEvent([], { kind: "message", reason: "turn_input", message });
+    const replayed = applyTranscriptEvent(original, { kind: "message", reason: "skill_invocation", message });
+    expect(replayed).toEqual([message, { ...message, runtimeContextKind: "skill_invocation" as const }]);
+  });
+
   test("only successful compaction events expose a structured display marker", () => {
     for (const count of [0, 4, 255]) {
       expect(transcriptDisplayMarker({ kind: "context_patch", patch_kind: "compaction", compacted_count: count }))
