@@ -15,7 +15,7 @@ import { FullAccessConfirmation } from "../sessions/permissions";
 import { WorkbenchPageHeader } from "./page-header";
 import {
   conversationDeleted, forgetRun, loadForm, loadFullAccess, loadRuns, recordRun, runOutcome, runScope, runState,
-  saveForm, saveFullAccess, scopeSummary, settled, taskParams, taskPrompt,
+  runsWithFullAccess, saveForm, saveFullAccess, scopeSummary, settled, taskParams, taskPrompt,
   type SkillTaskForm, type SkillTaskFormValue, type SkillTaskProblem, type SkillTaskRun, type SkillTaskRunState,
 } from "./skill-task-run";
 import "./detail-theme.css";
@@ -190,14 +190,15 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
     setBusy(true); setError("");
     try {
       const text = taskPrompt(skillName, task, params);
-      if (fullAccess && !defaultDirectory) throw new Error(copy.noWorkspace);
+      const effectiveFullAccess = runsWithFullAccess(task, fullAccess);
+      if (effectiveFullAccess && !defaultDirectory) throw new Error(copy.noWorkspace);
       // Without Full access there is no session yet: the send opens one in the default workspace.
-      const sent = fullAccess
+      const sent = effectiveFullAccess
         ? await sessionActions.send({ session_id: await fullAccessSession(defaultDirectory), text })
         : await sessionActions.send({ text });
       const run: SkillTaskRun = {
         id: sent.turn_id, created_at: Date.now(), session_id: sent.session_id, turn_id: sent.turn_id,
-        scope: runScope(task, params, copy), ...(fullAccess ? { full_access: true } : {}),
+        scope: runScope(task, params, copy), ...(effectiveFullAccess ? { full_access: true } : {}),
       };
       setRuns(recordRun(skillName, taskId, run)); setActiveId(run.id);
     } catch (cause) { setError(errorText(cause)); }

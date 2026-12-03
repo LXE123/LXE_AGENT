@@ -184,8 +184,8 @@ export const conversationDeleted = (error: unknown): boolean =>
   /\bsession not found\b/i.test(error instanceof Error ? error.message : String(error));
 
 /**
- * What the run delivered: files sent with `send_files` in this turn, and the last thing the AI said.
- * `messages` starts at the turn's first message; a later user message begins another turn.
+ * Both sent files and the last nonempty assistant reply are matched by turn_id.
+ * A single turn can contain multiple user messages, including answers to the assistant's questions.
  */
 export function runOutcome(messages: readonly SessionMessage[], turnId: string): { files: SessionArtifactPayload[]; reply: string } {
   const files = new Map<string, SessionArtifactPayload>();
@@ -193,11 +193,10 @@ export function runOutcome(messages: readonly SessionMessage[], turnId: string):
     for (const artifact of message.artifacts ?? []) if (artifact.turn_id === turnId) files.set(artifact.artifact_id, artifact);
   }
   let reply = "";
-  let seenUser = false;
   for (const message of messages) {
-    const role = roleLabel(message.role);
-    if (role === "user") { if (seenUser) break; seenUser = true; continue; }
-    if (role === "assistant") { const text = readerFacingMessageText(message).trim(); if (text) reply = text; }
+    if (message.turn?.turn_id !== turnId || roleLabel(message.role) !== "assistant") continue;
+    const text = readerFacingMessageText(message).trim();
+    if (text) reply = text;
   }
   return { files: [...files.values()], reply };
 }
@@ -256,6 +255,9 @@ export function saveForm(skill: string, task: string, form: SkillTaskForm, stora
 export function loadFullAccess(skill: string, task: string, storage: Storage | null = browserStorage()): boolean {
   return readJson(key(skill, task, "full-access"), storage) === true;
 }
+
+/** Ignore the saved choice while the task omits the switch, preserving it for a future offer. */
+export const runsWithFullAccess = (task: SkillTask, saved: boolean): boolean => task.full_access === "offer" && saved;
 
 export function saveFullAccess(skill: string, task: string, value: boolean, storage: Storage | null = browserStorage()): void {
   writeJson(key(skill, task, "full-access"), value, storage);

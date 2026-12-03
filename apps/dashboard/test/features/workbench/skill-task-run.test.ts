@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionMessage, SkillTask } from "@lxe/desktop-protocol";
 import {
-  forgetRun, initialForm, loadForm, loadRuns, recordRun, restoreForm, runOutcome, runScope, runState, saveForm,
-  scopeSummary, taskParams, taskPrompt, type SkillTaskRun,
+  forgetRun, initialForm, loadForm, loadRuns, recordRun, restoreForm, runOutcome, runScope, runState, runsWithFullAccess,
+  saveForm, scopeSummary, taskParams, taskPrompt, type SkillTaskRun,
 } from "../../../src/features/workbench/skill-task-run";
 
 const task: SkillTask = {
@@ -93,6 +93,17 @@ describe("skill task form", () => {
 });
 
 describe("skill task runs", () => {
+  function message(turnId: string, role: string, content: unknown, extra: Partial<SessionMessage> = {}): SessionMessage {
+    return { display_group_id: Math.random().toString(), turn: { turn_id: turnId, status: null, elapsed_ms: null }, role, content, ...extra };
+  }
+
+  test("Full access requires both the current offer and the saved choice", () => {
+    const offered: SkillTask = { ...task, full_access: "offer" };
+    expect(runsWithFullAccess(offered, true)).toBe(true);
+    expect(runsWithFullAccess(task, true)).toBe(false);
+    expect(runsWithFullAccess(offered, false)).toBe(false);
+  });
+
   test("history is kept per skill and task, newest first, ten at most", () => {
     const storage = memory();
     const run = (id: string): SkillTaskRun => ({ id, created_at: 1, session_id: `s-${id}`, turn_id: id, scope: [] });
@@ -109,18 +120,27 @@ describe("skill task runs", () => {
     expect(runState("completed", { question: true, approval: true })).toBe("completed");
   });
 
-  test("the outcome is this turn's sent files and its last reply", () => {
-    const message = (role: string, content: unknown, extra: Partial<SessionMessage> = {}): SessionMessage =>
-      ({ display_group_id: Math.random().toString(), role, content, ...extra });
+  test("the outcome includes the final reply after the user answers a question in the same turn", () => {
     const messages = [
-      message("user", "go"),
-      message("assistant", [{ type: "text", text: "Working." }, { type: "tool_use", id: "t", name: "send_files", input: {} }]),
-      message("tool", [{ type: "tool_result", tool_use_id: "t", content: "ok" }], {
+      message("turn-1", "user", "Export the packing list."),
+      message("turn-1", "assistant", "Which store?"),
+      message("turn-1", "user", "Store A."),
+      message("turn-1", "assistant", "Exported the packing list for store A."),
+    ];
+    expect(runOutcome(messages, "turn-1").reply).toBe("Exported the packing list for store A.");
+  });
+
+  test("the outcome keeps this turn's sent files and last nonempty reply when the next turn is visible", () => {
+    const messages = [
+      message("turn-1", "user", "go"),
+      message("turn-1", "assistant", [{ type: "text", text: "Working." }, { type: "tool_use", id: "t", name: "send_files", input: {} }]),
+      message("turn-1", "tool", [{ type: "tool_result", tool_use_id: "t", content: "ok" }], {
         artifacts: [{ artifact_id: "a1", turn_id: "turn-1", tool_call_id: "t", name: "装箱.xlsx" }],
       }),
-      message("assistant", [{ type: "text", text: "Done: 1 file." }]),
-      message("user", "next"),
-      message("assistant", "Later turn."),
+      message("turn-1", "assistant", [{ type: "text", text: "Done: 1 file." }]),
+      message("turn-1", "assistant", "   "),
+      message("turn-2", "user", "next"),
+      message("turn-2", "assistant", "Later turn."),
     ];
     expect(runOutcome(messages, "turn-1")).toEqual({
       files: [{ artifact_id: "a1", turn_id: "turn-1", tool_call_id: "t", name: "装箱.xlsx" }],
