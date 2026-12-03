@@ -4,9 +4,9 @@ import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import { Badge, type BadgeTone } from "../../shared/ui/badge";
 import { StreamingMarkdown } from "../../shared/ui/streaming-markdown";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, CircleAlert, CircleCheck, CircleX, Play, RefreshCw, Square, Trash2, X } from "lucide-react";
-import type { SessionArtifactPayload, SessionPayload, SkillTaskField } from "@lxe/desktop-protocol";
+import type { SessionPayload, SkillTaskField } from "@lxe/desktop-protocol";
 import { useSkillsQuery } from "../../api/queries";
 import { sessionActions } from "../../api/session-actions";
 import { useUiText, type UiText } from "../../shared/i18n";
@@ -14,7 +14,7 @@ import { OpenFileButton } from "../file-preview/OpenFileButton";
 import { FullAccessConfirmation } from "../sessions/permissions";
 import { WorkbenchPageHeader } from "./page-header";
 import {
-  conversationDeleted, forgetRun, loadForm, loadFullAccess, loadRuns, recordRun, runOutcome, runScope, runState,
+  conversationDeleted, forgetRun, loadForm, loadFullAccess, loadRuns, recordRun, restoreForm, runOutcome, runScope, runState,
   runsWithFullAccess, saveForm, saveFullAccess, scopeSummary, settled, taskParams, taskPrompt,
   type SkillTaskForm, type SkillTaskFormValue, type SkillTaskProblem, type SkillTaskRun, type SkillTaskRunState,
 } from "./skill-task-run";
@@ -29,7 +29,7 @@ const toggled = <T,>(items: readonly T[], item: T) => items.includes(item) ? ite
 const time = (value: number) => new Date(value).toLocaleString(undefined, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
 type Copy = UiText["skillTask"];
-type Outcome = { files: SessionArtifactPayload[]; reply: string };
+type Outcome = { run: string } & ReturnType<typeof runOutcome>;
 
 /**
  * A Full access run gets its session first so the mode is set before the task starts:
@@ -77,20 +77,24 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
   const known = skills.data !== undefined;
 
   const [form, setForm] = useState<SkillTaskForm | null>(null);
+  const shownForm = useMemo(() => task && form ? restoreForm(task, form) : null, [task, form]);
   const [problems, setProblems] = useState<Record<string, SkillTaskProblem>>({});
   const [runs, setRuns] = useState<SkillTaskRun[]>(() => loadRuns(skillName, taskId));
   const [activeId, setActiveId] = useState<string | null>(() => loadRuns(skillName, taskId)[0]?.id ?? null);
+  const activeIdRef = useRef(activeId);
+  useLayoutEffect(() => { activeIdRef.current = activeId; }, [activeId]);
   const [state, setState] = useState<SkillTaskRunState | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [busy, setBusy] = useState(false);
   const [fullAccess, setFullAccess] = useState(() => loadFullAccess(skillName, taskId));
   const [confirmFullAccess, setConfirmFullAccess] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<string | { run: string; message: string }>("");
   const [now, setNow] = useState(() => Date.now());
   const [pastStates, setPastStates] = useState<Record<string, SkillTaskRunState>>({});
   // Runs whose conversation was deleted; what they delivered went with it.
   const [deleted, setDeleted] = useState<Record<string, true>>({});
   const active = runs.find(run => run.id === activeId) ?? null;
+  const visibleError = typeof error === "string" ? error : error.run === active?.id ? error.message : "";
   const latest = runs[0] ?? null;
   // Only one run at a time, whichever run is on screen: the newest run's own state decides,
   // and an unknown state counts as busy until a lookup says otherwise.
@@ -108,10 +112,10 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
   const loadOutcome = useCallback(async (run: SkillTaskRun) => {
     try {
       const detail = await sessionActions.detail({ session_id: run.session_id, message_turn_id: run.turn_id, message_limit: TURN_MESSAGES });
-      setOutcome(runOutcome(detail.messages, run.turn_id));
+      if (activeIdRef.current === run.id) setOutcome({ run: run.id, ...runOutcome(detail.messages, run.turn_id) });
     } catch (cause) {
       if (conversationDeleted(cause)) setDeleted(previous => ({ ...previous, [run.id]: true }));
-      else setError(errorText(cause));
+      else if (activeIdRef.current === run.id) setError({ run: run.id, message: errorText(cause) });
     }
   }, []);
 
@@ -176,15 +180,15 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
   }, [ready, runs, activeId]);
 
   const change = (id: string, value: SkillTaskFormValue) => {
-    if (!form) return;
-    const next = { ...form, [id]: value };
+    if (!shownForm) return;
+    const next = { ...shownForm, [id]: value };
     setForm(next); saveForm(skillName, taskId, next); setError("");
     setProblems(previous => { if (!(id in previous)) return previous; const rest = { ...previous }; delete rest[id]; return rest; });
   };
 
   const start = async () => {
-    if (!task || !form) return;
-    const { params, problems: found } = taskParams(task, form);
+    if (!task || !shownForm) return;
+    const { params, problems: found } = taskParams(task, shownForm);
     setProblems(found);
     if (Object.keys(found).length) { setError(copy.fixFields); return; }
     setBusy(true); setError("");
@@ -227,7 +231,7 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
     setRuns(next); setActiveId(next[0]?.id ?? null);
   };
 
-  const canStart = ready && desktop && task !== null && form !== null && !busy && !latestBusy;
+  const canStart = ready && desktop && shownForm !== null && !busy && !latestBusy;
   const waiting = state === "waiting_input" || state === "waiting_approval";
   const viewingPast = active !== null && latest !== null && active.id !== latest.id;
   const gone = active !== null && deleted[active.id] === true;
@@ -236,7 +240,7 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
   return <section className="workbench-tool-view workbench-detail skill-task" aria-labelledby="skill-task-title">
     <WorkbenchPageHeader title={task?.title ?? taskId} titleId="skill-task-title" description={task?.summary ?? skillName} onBack={onBack} />
     {!desktop ? <Notice tone="danger" className="workbench-detail-notice">{copy.unavailable}</Notice> : null}
-    {error ? <Notice tone="danger" className="workbench-detail-notice">{error}</Notice> : null}
+    {visibleError ? <Notice tone="danger" className="workbench-detail-notice">{visibleError}</Notice> : null}
     {skills.error ? <Notice tone="danger" className="workbench-detail-notice">{errorText(skills.error)}</Notice> : null}
     {desktop && known && !skill ? <Notice tone="warning" className="workbench-detail-notice" action={
       <Button className="workbench-action" size="lg" trailingIcon={ArrowUpRight} onClick={onInstallSkill}>{copy.installSkill}</Button>
@@ -247,8 +251,8 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
 
     <div className="skill-task-layout">
     <div className="skill-task-side">
-    {task && form ? <article className="workbench-settings-card skill-task-form">
-      {task.fields.map(field => <TaskField key={field.id} copy={copy} field={field} value={form[field.id]!} problem={problems[field.id]}
+    {task && shownForm ? <article className="workbench-settings-card skill-task-form">
+      {task.fields.map(field => <TaskField key={field.id} copy={copy} field={field} value={shownForm[field.id]!} problem={problems[field.id]}
         disabled={busy} onChange={value => change(field.id, value)} />)}
       {task.full_access === "offer" ? <div className="skill-task-access">
         <Switch className="skill-task-switch" checked={fullAccess} disabled={busy}
@@ -319,7 +323,7 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
         {!gone && state && settled(state) && state !== "missing" ? <Button className="workbench-action" size="lg" icon={RefreshCw} onClick={() => void loadOutcome(active)}>{copy.refresh}</Button> : null}
         {gone || (state && settled(state)) ? <Button variant="danger" size="lg" icon={X} className="skill-task-forget workbench-action" onClick={() => forget(active)}>{copy.forget}</Button> : null}
       </div>
-      {outcome && !gone ? <>
+      {outcome?.run === active.id && !gone ? <>
         {outcome.files.length ? <section className="skill-task-files" aria-label={copy.files}>
           <h3>{copy.files}</h3>
           <ul>{outcome.files.map(file => <li key={file.artifact_id}>

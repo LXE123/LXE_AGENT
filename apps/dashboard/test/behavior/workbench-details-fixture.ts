@@ -1,4 +1,4 @@
-import type { DesktopInputAssetSlot, DesktopSyntheticPerformerTask, LxeDesktopBridge } from "@lxe/desktop-protocol";
+import type { DesktopInputAssetSlot, DesktopSyntheticPerformerTask, LxeDesktopBridge, SkillTaskField } from "@lxe/desktop-protocol";
 
 // Local example data, opt-in only. No files are read, written or revealed.
 export function createWorkbenchDetailsFixture(calls: { operation: string; input?: unknown }[]) {
@@ -67,22 +67,41 @@ export const fixtureTaskSkill = {
 /** Skill task runs in memory: the session and its delivered files exist only in this fixture. */
 export function createSkillTaskFixture(calls: { operation: string; input?: unknown }[]) {
   let phase: "queued" | "running" | "completed" | "cancelled" = "running";
+  let extraFields: SkillTaskField[] = [];
+  let heldTurn: string | undefined;
+  const pendingOutcomes: ((error?: string) => void)[] = [];
   // Each send makes a new turn; turns sent before the newest one have already completed.
   let sent = 0, newest = "";
   const deleted = new Set<string>();
   const turn = (prefix: string) => (newest = `${prefix}-${++sent}`);
+  const turnPhase = (id: unknown) => !newest || id === newest ? phase : "completed";
   const delivered = (turnId: string) => [
     { display_group_id: "g1", role: "user", content: "task" },
     { display_group_id: "g2", role: "tool", content: [{ type: "tool_result", tool_use_id: "send", content: "ok" }], artifacts: [
       { artifact_id: `${turnId}-a1`, turn_id: turnId, tool_call_id: "send", name: "Amazon-XIUTAI-US-库容截图-20261118.xlsx" },
       { artifact_id: `${turnId}-a2`, turn_id: turnId, tool_call_id: "send", name: "Amazon-YYH-US-库容截图-20261118.xlsx" },
     ] },
-    { display_group_id: "g3", role: "assistant", content: [{ type: "text", text: "两个店铺都已完成，**没有**使用率超过 90% 的站点。" }] },
+    { display_group_id: "g3", role: "assistant", turn: { turn_id: turnId, status: null, elapsed_ms: null },
+      content: [{ type: "text", text: "两个店铺都已完成，**没有**使用率超过 90% 的站点。" }] },
   ];
   return {
-    controls: { phase(value: typeof phase) { phase = value; }, deleteSession(id: string) { deleted.add(id); } },
+    controls: {
+      phase(value: typeof phase) { phase = value; },
+      deleteSession(id: string) { deleted.add(id); },
+      extraFields(fields: SkillTaskField[]) { extraFields = fields; },
+      holdOutcomes(turnId: string) { heldTurn = turnId; },
+      releaseOutcome(error?: string) {
+        const release = pendingOutcomes.shift();
+        if (!release) throw new Error("No pending outcome");
+        release(error);
+        if (!pendingOutcomes.length) heldTurn = undefined;
+      },
+    },
     rpc(call: { operation: string; input: Record<string, unknown> }): unknown {
-      if (call.operation === "skills.list") return { items: [fixtureTaskSkill], total: 1 };
+      if (call.operation === "skills.list") {
+        const tasks = fixtureTaskSkill.tasks.map(task => ({ ...task, fields: [...task.fields, ...extraFields] }));
+        return { items: [{ ...fixtureTaskSkill, tasks }], total: 1 };
+      }
       if (call.operation === "sessions.send" && !call.input.session_id) return { session_id: "task-session", turn_id: turn("task-turn"), message_id: "task-message", created: true, state: "queued" };
       if (call.operation === "workspaces.register") return { workspace_id: "task-workspace", directory: call.input.directory, display_name: null, created_at: 1, session_count: 0, last_active_at: 1 };
       if (call.operation === "sessions.create") return { session_id: "task-full-session", workspace_id: call.input.workspace_id };
@@ -93,10 +112,14 @@ export function createSkillTaskFixture(calls: { operation: string; input?: unkno
       if (call.operation === "sessions.detail" && String(call.input.session_id).startsWith("task-")) {
         const directory = "/fixture/default";
         const turnId = typeof call.input.message_turn_id === "string" ? call.input.message_turn_id : "";
-        return { session: { session_id: call.input.session_id, title: "Task", permission_mode: "workspace-write", workspace_id: "task-workspace", workspace: { directory, worktree: directory } },
-          messages: turnId ? delivered(turnId) : [] };
+        const detail = { session: { session_id: call.input.session_id, title: "Task", permission_mode: "workspace-write", workspace_id: "task-workspace", workspace: { directory, worktree: directory } },
+          messages: turnId && turnPhase(turnId) !== "cancelled" ? delivered(turnId) : [] };
+        if (turnId === heldTurn) return new Promise((resolve, reject) => {
+          pendingOutcomes.push(error => error ? reject(new Error(error)) : resolve(detail));
+        });
+        return detail;
       }
-      if (call.operation === "sessions.turn.lookup") return { state: !newest || call.input.turn_id === newest ? phase : "completed" };
+      if (call.operation === "sessions.turn.lookup") return { state: turnPhase(call.input.turn_id) };
       if (call.operation === "sessions.stop") {
         // Same rule as the Gateway: a turn id only matches the turn that is executing.
         if (call.input.turn_id && phase !== "running") throw new Error("This task is no longer active; its question cannot stop another task");

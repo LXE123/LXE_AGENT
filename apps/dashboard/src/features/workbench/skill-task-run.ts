@@ -44,6 +44,17 @@ function defaultValue(field: SkillTaskField): SkillTaskFormValue {
   }
 }
 
+function fitsControl(field: SkillTaskField, value: unknown): value is SkillTaskFormValue {
+  switch (field.type) {
+    case "text": return typeof value === "string";
+    case "switch": return typeof value === "boolean";
+    case "multi-choice": return Array.isArray(value) && value.every(item => field.options.some(option => option.value === item));
+    case "choice": return field.options.some(option => option.value === value);
+    // This runs on every render, so accept any draft a number input reports (e.g. "1."), not only finished numbers.
+    case "number": return typeof value === "string" && (value === "" || Number.isFinite(Number(value)));
+  }
+}
+
 /** Keeps saved values that still fit the current definition; anything else falls back to the default. */
 export function restoreForm(task: SkillTask, saved: unknown): SkillTaskForm {
   const form = initialForm(task);
@@ -51,10 +62,7 @@ export function restoreForm(task: SkillTask, saved: unknown): SkillTaskForm {
   const values = saved as Record<string, unknown>;
   for (const field of task.fields) {
     const value = values[field.id];
-    if (field.type === "switch" ? typeof value === "boolean"
-      : field.type === "multi-choice" ? Array.isArray(value) && value.every(item => field.options.some(option => option.value === item))
-      : field.type === "choice" ? typeof value === "string" && (value === "" || field.options.some(option => option.value === value))
-      : typeof value === "string") form[field.id] = value as SkillTaskFormValue;
+    if (fitsControl(field, value)) form[field.id] = value;
   }
   return form;
 }

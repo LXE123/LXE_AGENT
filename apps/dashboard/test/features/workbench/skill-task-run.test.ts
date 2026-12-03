@@ -31,6 +31,11 @@ describe("skill task form", () => {
     expect(initialForm(task)).toEqual({ delivery_no: "", split_mode: "", stores: ["B"], days: "", note: "", dry_run: false });
     expect(restoreForm(task, { split_mode: "gone", stores: ["A"], dry_run: "yes", delivery_no: "SP1" }))
       .toMatchObject({ split_mode: "", stores: ["A"], dry_run: false, delivery_no: "SP1" });
+    const updated: SkillTask = { ...task, fields: [
+      { id: "split_mode", label: "拆分方式", type: "choice", required: true, default: "auto", options: [{ value: "auto", label: "自动拆分" }] },
+      { id: "delivery_no", label: "单号", type: "number", required: true, default: 1 },
+    ] };
+    expect(restoreForm(updated, { split_mode: "", delivery_no: "SP1" })).toEqual({ split_mode: "auto", delivery_no: "1" });
     const storage = memory();
     saveForm("skill", task.id, { ...initialForm(task), split_mode: "original" }, storage);
     expect(loadForm("skill", task, storage).split_mode).toBe("original");

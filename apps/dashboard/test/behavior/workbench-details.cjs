@@ -3,14 +3,16 @@ const { mkdirSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
 
 module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) => {
+  const storageKey = (what) => `lxe.workbench.skill-task.amazon-fba-capacity-report/capacity-report.${what}.v1`;
   // Settings and tools sit on the second sub-page; skill tasks open by default.
-  const open = async (index, language = "zh", group = "tools") => {
+  const open = async (index, language = "zh", group = "tools", beforeOpen) => {
     await load(`?app=1&workspaces=1&contracts=1&workbench-fixture=1&section=workbench&platform=darwin&language=${language}`);
     await waitFor("document.querySelectorAll('.workbench-tool-card').length === 1", "directory ready");
     if (group === "tools") {
       await click(".workbench-subnav .workspace-subnav-item:nth-child(2)");
       await waitFor("document.querySelectorAll('.workbench-tool-card').length === 4", "tools ready");
     }
+    await beforeOpen?.();
     await click(`.workbench-tool-card:nth-child(${index})`);
     await waitFor("Boolean(document.querySelector('.workbench-detail h1'))", "detail ready");
   };
@@ -114,8 +116,62 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await capture("assets-narrow-en");
     await win.setContentSize(1200, 900);
   });
+  await step("A refreshed skill definition reconciles the open form, its submission and its saved edits", async () => {
+    const options = (...values) => values.map(value => ({ value, label: value }));
+    const format = { id: "format", label: "格式", type: "choice", required: true, options: options("legacy", "compact"), default: "legacy" };
+    await open(1, "zh", "tasks", () => js(`behavior.skillTask.extraFields(${JSON.stringify([format])})`));
+    await waitFor("document.querySelector('.skill-task-form select')?.value === 'legacy'", "original choice ready");
+    const store = ".skill-task-form fieldset:first-of-type .ui-chip:first-child input";
+    await click(store);
+
+    const fields = [
+      { ...format, options: options("compact", "summary"), default: "summary" },
+      { id: "sections", label: "报告内容", type: "multi-choice", required: true, options: options("limits", "usage"), default: ["usage"] },
+    ];
+    await js("behavior.setHealth({gateway: 'starting'})");
+    await waitFor("document.querySelector('.skill-task-start button').disabled", "runtime paused");
+    await js(`behavior.skillTask.extraFields(${JSON.stringify(fields)}); behavior.setHealth({gateway: 'ready'})`);
+    await waitFor("document.querySelectorAll('.skill-task-form fieldset').length === 3", "refreshed form rendered");
+    assert.equal(await js(`document.querySelector('${store}').checked`), true, "the selected store survives");
+    assert.equal(await js("document.querySelector('.skill-task-form select').value"), "summary");
+    assert.deepEqual(await js("[...document.querySelectorAll('.skill-task-form fieldset:last-of-type input')].map(input => input.checked)"), [false, true]);
+
+    await click(".skill-task-start button");
+    await waitFor("Boolean(document.querySelector('.skill-task-scope'))", "submitted refreshed defaults");
+    const send = (await state()).calls.find(call => call.operation === "sessions.send");
+    assert.ok(send.input.text.includes("  format: summary\n  sections:\n    - usage"));
+    await click(".skill-task-form fieldset:first-of-type .ui-chip:nth-child(2) input");
+    const saved = await js(`JSON.parse(localStorage.getItem('${storageKey("form")}'))`);
+    assert.deepEqual(saved.stores, ["Amazon-XIUTAI-US", "Amazon-YYH-US"]);
+    assert.equal(saved.format, "summary");
+    assert.deepEqual(saved.sections, ["usage"]);
+  });
+  await step("Late poll and refresh responses from a previous run leave the selected outcome intact", async () => {
+    const runs = ["A", "B"].map((id, index) => ({
+      id, turn_id: id, session_id: `task-${id}`, scope: [{ label: "运行", value: id }], created_at: Date.now() - index,
+    }));
+    await open(1, "zh", "tasks", () => js(`
+      localStorage.setItem('${storageKey("runs")}', ${JSON.stringify(JSON.stringify(runs))});
+      behavior.skillTask.phase('completed');
+      behavior.skillTask.holdOutcomes('A');
+    `));
+    const requests = "behavior.state().calls.filter(call => call.operation === 'sessions.detail' && call.input.message_turn_id === 'A').length";
+    await waitFor(`${requests} === 1`, "poll waiting for A");
+    await js("[...document.querySelectorAll('.skill-task-actions button')].find(button => button.textContent === '刷新').click()");
+    await waitFor(`${requests} === 2`, "refresh waiting for A");
+    await js("behavior.skillTask.phase('cancelled')");
+    await click(".skill-task-history li:nth-child(2) button");
+    const emptyOutcome = "document.querySelector('.skill-task-run')?.textContent.includes('这次运行没有交付文件')";
+    await waitFor(emptyOutcome, "B loaded with no deliveries");
+    assert.equal(await js("document.querySelector('.skill-task-scope dd').textContent"), "B");
+
+    await js("behavior.skillTask.releaseOutcome(); behavior.skillTask.releaseOutcome('Failed to refresh A')");
+    await settle();
+    assert.equal(await js("document.querySelector('.skill-task-run .skill-task-reply, .skill-task-run .skill-task-files')"), null);
+    assert.equal(await js("document.querySelector('.skill-task > [role=alert]')"), null);
+    assert.ok(await js(emptyOutcome), "B keeps its loaded result after A returns");
+  });
   await step("A skill task form starts a background run, follows its status and lists what it delivered", async () => {
-    const storageKey = (what) => `lxe.workbench.skill-task.amazon-fba-capacity-report/capacity-report.${what}.v1`;
     await open(1, "zh", "tasks");
     await js(`["runs", "form", "full-access"].forEach(what => localStorage.removeItem('lxe.workbench.skill-task.amazon-fba-capacity-report/capacity-report.' + what + '.v1')); behavior.skillTask.phase('running')`);
     await open(1, "zh", "tasks");
