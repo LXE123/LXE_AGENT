@@ -46,28 +46,55 @@ export function workbenchMediaTask(mode: "scan" | "running" | "apply"): DesktopS
   };
 }
 
-/** FBA capacity runs in memory: the session and output folder exist only in this fixture. */
-export function createFbaCapacityFixture(calls: { operation: string; input?: unknown }[]) {
+const fixtureStores = ["Amazon-XIUTAI-US", "Amazon-YYH-US", "Amazon-YRZ-US", "Amazon-HSP-US", "Amazon-LEIXIUER-US", "Amazon-Yunjian-US", "Amazon-Liansheng-US"];
+const fixtureSites = [["US", "美国"], ["CA", "加拿大"], ["SA", "沙特阿拉伯"], ["AE", "阿联酋"], ["UK", "英国"], ["DE", "德国"], ["AU", "澳大利亚"], ["JP", "日本"]];
+
+/** A team skill whose `agents/lxe.yaml` declares one task, as `skills.list` returns it after validation. */
+export const fixtureTaskSkill = {
+  name: "amazon-fba-capacity-report", type: "default", description: "FBA capacity", location: "/fixture/skills/amazon-fba-capacity-report/SKILL.md",
+  references: [], source: "user",
+  tasks: [{
+    id: "capacity-report", title: "FBA 库容报告", summary: "选好店铺和站点，后台采集库容截图，生成 Excel。", icon: "warehouse", full_access: "offer",
+    fields: [
+      { id: "stores", label: "店铺", type: "multi-choice", required: true, options: fixtureStores.map(value => ({ value, label: value })) },
+      { id: "sites", label: "站点", type: "multi-choice", required: true, default: fixtureSites.map(([value]) => value),
+        options: fixtureSites.map(([value, label]) => ({ value, label })) },
+      { id: "delivery_no", label: "SP 单号", type: "text", required: false, multiple: true, pattern: "^SP\\d+$", placeholder: "SP2600123456" },
+    ],
+  }],
+};
+
+/** Skill task runs in memory: the session and its delivered files exist only in this fixture. */
+export function createSkillTaskFixture(calls: { operation: string; input?: unknown }[]) {
   let phase: "queued" | "running" | "completed" | "cancelled" = "running";
   // Each send makes a new turn; turns sent before the newest one have already completed.
   let sent = 0, newest = "";
   const deleted = new Set<string>();
   const turn = (prefix: string) => (newest = `${prefix}-${++sent}`);
-  const output = (path: unknown) => typeof path === "string" && path.startsWith("FBA库容报告/");
+  const delivered = (turnId: string) => [
+    { display_group_id: "g1", role: "user", content: "task" },
+    { display_group_id: "g2", role: "tool", content: [{ type: "tool_result", tool_use_id: "send", content: "ok" }], artifacts: [
+      { artifact_id: `${turnId}-a1`, turn_id: turnId, tool_call_id: "send", name: "Amazon-XIUTAI-US-库容截图-20261118.xlsx" },
+      { artifact_id: `${turnId}-a2`, turn_id: turnId, tool_call_id: "send", name: "Amazon-YYH-US-库容截图-20261118.xlsx" },
+    ] },
+    { display_group_id: "g3", role: "assistant", content: [{ type: "text", text: "两个店铺都已完成，**没有**使用率超过 90% 的站点。" }] },
+  ];
   return {
     controls: { phase(value: typeof phase) { phase = value; }, deleteSession(id: string) { deleted.add(id); } },
     rpc(call: { operation: string; input: Record<string, unknown> }): unknown {
-      if (call.operation === "skills.user.list") return { items: [{ id: "fba", version: "1", source: "user", name: "amazon-fba-capacity-report", enabled: true, available: true, unavailable_reason: "" }], total: 1 };
-      if (call.operation === "sessions.send" && !call.input.session_id) return { session_id: "fba-session", turn_id: turn("fba-turn"), message_id: "fba-message", created: true, state: "queued" };
-      if (call.operation === "workspaces.register") return { workspace_id: "fba-workspace", directory: call.input.directory, display_name: null, created_at: 1, session_count: 0, last_active_at: 1 };
-      if (call.operation === "sessions.create") return { session_id: "fba-full-session", workspace_id: call.input.workspace_id };
+      if (call.operation === "skills.list") return { items: [fixtureTaskSkill], total: 1 };
+      if (call.operation === "sessions.send" && !call.input.session_id) return { session_id: "task-session", turn_id: turn("task-turn"), message_id: "task-message", created: true, state: "queued" };
+      if (call.operation === "workspaces.register") return { workspace_id: "task-workspace", directory: call.input.directory, display_name: null, created_at: 1, session_count: 0, last_active_at: 1 };
+      if (call.operation === "sessions.create") return { session_id: "task-full-session", workspace_id: call.input.workspace_id };
       if (call.operation === "sessions.permission.set") return { session_id: call.input.session_id, permission_mode: call.input.permission_mode };
-      if (call.operation === "sessions.send" && call.input.session_id === "fba-full-session") return { session_id: "fba-full-session", turn_id: turn("fba-full-turn"), message_id: "fba-full-message", created: false, state: "queued" };
+      if (call.operation === "sessions.send" && call.input.session_id === "task-full-session") return { session_id: "task-full-session", turn_id: turn("task-full-turn"), message_id: "task-full-message", created: false, state: "queued" };
       // The same message the runtime gives once a conversation is deleted.
       if (call.operation === "sessions.detail" && deleted.has(String(call.input.session_id))) throw new Error("session not found");
-      if (call.operation === "sessions.detail" && String(call.input.session_id).startsWith("fba-")) {
+      if (call.operation === "sessions.detail" && String(call.input.session_id).startsWith("task-")) {
         const directory = "/fixture/default";
-        return { session: { session_id: call.input.session_id, title: "FBA", permission_mode: "workspace-write", workspace_id: "fba-workspace", workspace: { directory, worktree: directory } }, messages: [] };
+        const turnId = typeof call.input.message_turn_id === "string" ? call.input.message_turn_id : "";
+        return { session: { session_id: call.input.session_id, title: "Task", permission_mode: "workspace-write", workspace_id: "task-workspace", workspace: { directory, worktree: directory } },
+          messages: turnId ? delivered(turnId) : [] };
       }
       if (call.operation === "sessions.turn.lookup") return { state: !newest || call.input.turn_id === newest ? phase : "completed" };
       if (call.operation === "sessions.stop") {
@@ -80,15 +107,7 @@ export function createFbaCapacityFixture(calls: { operation: string; input?: unk
       return undefined;
     },
     file(call: { operation: string; input: any }): unknown {
-      if (call.operation === "list" && output(call.input.path)) {
-        calls.push(structuredClone(call));
-        const file = (name: string) => ({ name, path: `${call.input.path}/${name}`, kind: "file" });
-        return { ok: true, value: { rootPath: "/fixture/default", version: "1", next: null, entries: [
-          { name: "shots", path: `${call.input.path}/shots`, kind: "directory" },
-          file("Amazon-XIUTAI-US-库容截图-20261118.xlsx"), file("Amazon-YYH-US-库容截图-20261118.xlsx"),
-        ] } };
-      }
-      if (call.operation === "applications" && output(call.input.ref?.path)) return { ok: true, value: [] };
+      if (call.operation === "applications" && call.input.ref?.kind === "artifact") return { ok: true, value: [] };
       return undefined;
     },
   };

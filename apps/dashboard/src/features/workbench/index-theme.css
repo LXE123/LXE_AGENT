@@ -71,3 +71,7 @@
 @media (max-width: 800px) {
   .workbench-theme .workbench-tool-grid[data-layout="grid"] { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Notices above the skill task cards: load errors, skills whose task form is invalid, or none yet. */
+.workbench-theme .workbench-directory > .workbench-task-notice { margin-bottom: var(--space-12); }
+.workbench-task-problems { margin: var(--space-6) 0 0; padding-left: var(--space-16); display: grid; gap: var(--space-4); overflow-wrap: anywhere; }

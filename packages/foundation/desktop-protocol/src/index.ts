@@ -1,5 +1,6 @@
 export * from "./manual-tools";
 export * from "./team-skills";
+export * from "./skill-tasks";
 import type { TeamSkillsBrowserCommand, TeamSkillsBrowserState, TeamUseRequest } from "./team-skills";
 export type * from "./file-preview";
 import { parseManagedState, type ManagedLlmState } from "@lxe/core/managed-llm";

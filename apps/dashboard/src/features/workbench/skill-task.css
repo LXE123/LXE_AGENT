@@ -1,0 +1,113 @@
+/* Skill task page: CDS purpose colours. Primary text for content, secondary for
+   explanations, muted for metadata; status colour always pairs a soft
+   background with its own text colour, next to an icon and a word. */
+
+.workbench-theme .workbench-detail.skill-task { width: min(1440px, 100%); max-width: 1440px; }
+.workbench-theme .skill-task .workbench-detail-header { padding-bottom: var(--space-20); }
+.workbench-theme .skill-task .workbench-detail-header .workbench-back { margin-bottom: var(--space-4); }
+
+/* Start on the left, results on the right; one column when the page is narrow. */
+.skill-task-layout {
+  display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: var(--space-40); align-items: start; min-width: 0;
+}
+.skill-task-side, .skill-task-main { display: grid; min-width: 0; }
+/* A rule between the columns, starting a little below the header line: the left column
+   stretches to the row so the line reaches the bottom even when the results are taller. */
+.skill-task-side {
+  align-self: stretch; align-content: start; margin-right: calc(var(--space-20) * -1); padding-right: var(--space-20);
+  background: linear-gradient(var(--border), var(--border)) right 20px / 1px calc(100% - 20px) no-repeat;
+}
+.workbench-theme .skill-task-main > .workbench-settings-card:last-child,
+.workbench-theme .skill-task-side > .workbench-settings-card:last-child { border-bottom: 0; }
+.workbench-theme .skill-task .workbench-settings-card { padding-block: var(--space-24); }
+
+.workbench-theme .workbench-detail .skill-task-hint {
+  margin: 0; color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-read);
+}
+
+/* Form */
+.workbench-theme .skill-task-form { display: grid; gap: var(--space-20); }
+.workbench-theme .skill-task-form fieldset { display: grid; gap: var(--space-6); margin: 0; padding: 0; border: 0; min-width: 0; }
+.workbench-theme .skill-task-form legend {
+  display: flex; align-items: baseline; gap: var(--space-8); width: 100%; margin-bottom: var(--space-10); padding: 0;
+  color: var(--text); font-size: var(--font-size-body-sm); font-weight: var(--font-weight-medium);
+}
+.workbench-theme .skill-task-form legend .skill-task-link { margin-left: auto; }
+.skill-task-count { color: var(--text-muted); font-size: var(--font-size-small); font-weight: var(--font-weight-regular); font-variant-numeric: tabular-nums; }
+.skill-task-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: var(--space-6); }
+.workbench-theme .workbench-detail .skill-task-error { margin: 0; color: var(--danger-text, var(--danger)); font-size: var(--font-size-small); }
+.skill-task-start { display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap; }
+
+/* Full access is opt-in per device and confirmed once, like the conversation picker. */
+.skill-task-access { display: grid; gap: var(--space-4); }
+.workbench-theme .workbench-detail .skill-task-access .skill-task-hint { margin-left: var(--space-40); }
+.skill-task-switch { width: fit-content; }
+
+/* History: bordered rows; the selected row keeps its fill under hover and focus. */
+.skill-task-history h2, .skill-task-run-header h2 { margin: 0 0 var(--space-4); color: var(--text); font-size: var(--font-size-body); font-weight: var(--font-weight-medium); }
+.skill-task-history h2 { margin-bottom: var(--space-10); }
+.skill-task-history ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.workbench-theme .workbench-detail .skill-task-history .skill-task-history-row {
+  display: flex; align-items: center; justify-content: flex-start; gap: var(--space-10); width: 100%; min-height: 44px; padding: var(--space-6) var(--space-10);
+  border: 0; border-radius: var(--radius-md); background: transparent; font-weight: var(--font-weight-regular); text-align: left;
+}
+.workbench-theme .workbench-detail .skill-task-history .skill-task-history-row:hover:not(:disabled) { background: var(--fill); }
+.workbench-theme .workbench-detail .skill-task-history .skill-task-history-row[aria-current="true"],
+.workbench-theme .workbench-detail .skill-task-history .skill-task-history-row[aria-current="true"]:hover:not(:disabled) { background: var(--fill-selected); }
+.workbench-theme .workbench-detail .skill-task-history .skill-task-history-row:focus-visible { outline-offset: -2px; }
+.skill-task-history-main { display: grid; gap: 1px; min-width: 0; flex: 1; }
+.skill-task-history-main > span { color: var(--text); font-size: var(--font-size-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skill-task-history-main small { color: var(--text-muted); font-size: var(--font-size-caption); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skill-task-history-state { flex-shrink: 0; color: var(--text-soft); font-size: var(--font-size-small); }
+.skill-task-dot { flex-shrink: 0; width: 7px; height: 7px; border-radius: var(--radius-full); background: var(--text-muted); }
+.skill-task-dot:is([data-state="queued"], [data-state="running"], [data-state="stopping"]) { background: var(--accent); }
+.skill-task-dot[data-state="completed"] { background: var(--success); }
+.skill-task-dot:is([data-state="error"], [data-state="missing"]) { background: var(--danger); }
+.skill-task-dot:is([data-state="waiting_input"], [data-state="waiting_approval"]) { background: var(--warning); }
+
+.skill-task-main { position: sticky; top: 0; }
+.workbench-theme .skill-task-run {
+  display: flex; flex-direction: column; gap: var(--space-12); min-height: 0;
+}
+.skill-task-run > * { flex-shrink: 0; }
+.skill-task-run-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-16); }
+.skill-task-meta { margin: 0; color: var(--text-muted); font-size: var(--font-size-small); font-variant-numeric: tabular-nums; }
+
+.skill-task-progress { display: grid; gap: var(--space-6); padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.workbench-theme .workbench-detail p.skill-task-elapsed { margin: 0; color: var(--text); font-size: var(--font-size-title-sm); font-weight: var(--font-weight-medium); font-variant-numeric: tabular-nums; }
+.skill-task-run h3 { margin: 0 0 var(--space-8); color: var(--text); font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); }
+.skill-task-scope dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: var(--space-16); }
+.skill-task-scope dl > div { display: contents; }
+.skill-task-scope dt, .skill-task-scope dd { margin: 0; padding: var(--space-6) 0; border-top: 1px solid var(--border); font-size: var(--font-size-ui); }
+.skill-task-scope dl > div:first-child :is(dt, dd) { border-top: 0; }
+.skill-task-scope dt { color: var(--text-soft); }
+.skill-task-scope dd { color: var(--text); overflow-wrap: anywhere; }
+
+.skill-task-actions { display: flex; align-items: center; gap: var(--space-10); flex-wrap: wrap; }
+
+
+.skill-task-files ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.skill-task-files li {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); padding: var(--space-6) var(--space-6) var(--space-6) var(--space-12);
+  border-top: 1px solid var(--border); color: var(--text); font-size: var(--font-size-ui);
+}
+.skill-task-files li:first-child { border-top: 0; }
+.skill-task-files li > span { min-width: 0; overflow-wrap: anywhere; }
+.workbench-theme .workbench-detail .skill-task-files li .file-open-part { min-height: var(--control-sm); padding-block: var(--space-4); }
+
+.skill-task-reply { min-width: 0; color: var(--text); font-size: var(--font-size-ui); }
+
+.skill-task-empty {
+  margin: var(--space-24) 0 0; padding: var(--space-48) var(--space-24); border: 1px dashed var(--border); border-radius: var(--radius-md);
+  color: var(--text-soft); font-size: var(--font-size-ui); text-align: center;
+}
+
+@container (max-width: 860px) {
+  .skill-task-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .skill-task-side, .skill-task-main { margin: 0; padding: 0; background: none; }
+  .workbench-theme .skill-task-side > .workbench-settings-card:last-child { border-bottom: 1px solid var(--border); }
+  .skill-task-main { position: static; }
+}
+@container (max-width: 420px) {
+  .skill-task-chips { grid-template-columns: minmax(0, 1fr); }
+}

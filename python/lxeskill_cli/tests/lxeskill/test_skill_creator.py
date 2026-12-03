@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -9,6 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[4]
 SCRIPTS = ROOT / "skills/skill-creator/scripts"
 CASES = json.loads((ROOT / "packages/agent/runtime/test/tooling/skill-manifests.fixtures.json").read_text(encoding="utf-8"))
+TASK_CASES = json.loads((ROOT / "packages/foundation/desktop-protocol/test/skill-tasks.fixtures.json").read_text(encoding="utf-8"))
 
 
 def load_script(name):
@@ -34,6 +36,86 @@ def test_shared_manifest_fixtures(tmp_path, case, compatibility):
     else:
         with pytest.raises(Exception):
             validate(root, compatibility=compatibility)
+
+
+@pytest.fixture
+def skill_with_agents_dir(tmp_path):
+    root = tmp_path / "sample"
+    (root / "agents").mkdir(parents=True)
+    (root / "SKILL.md").write_text("---\nname: sample\ndescription: Test skill\n---\nRun the task.\n", encoding="utf-8")
+    return root
+
+
+@pytest.mark.parametrize("case", TASK_CASES, ids=lambda case: case["title"])
+def test_shared_task_fixtures(skill_with_agents_dir, case):
+    root = skill_with_agents_dir
+    (root / "agents/lxe.yaml").write_text(case["yaml"], encoding="utf-8")
+    validate = load_script("quick_validate").validate
+    if "error" in case and case["error"] is None:
+        result = validate(root)
+        assert result["valid"]
+        if "tasks" in case:
+            assert result["tasks"] == case["tasks"]
+    else:
+        with pytest.raises(ValueError) as caught:
+            validate(root)
+        if "error_prefix" in case:
+            assert str(caught.value).startswith("agents/lxe.yaml: " + case["error_prefix"])
+        else:
+            assert str(caught.value) == "agents/lxe.yaml: " + case["error"]
+
+
+def test_task_file_type_and_byte_limit(skill_with_agents_dir):
+    root = skill_with_agents_dir
+    validate = load_script("quick_validate").validate
+    assert "tasks" not in validate(root)
+    path = root / "agents/lxe.yaml"
+    path.mkdir()
+    with pytest.raises(ValueError, match=r"^agents/lxe\.yaml: is not a file$"):
+        validate(root)
+    path.rmdir()
+    content = "version: 1\ntasks: []\n# 📦".encode()
+    path.write_bytes(content.ljust(65536))
+    assert validate(root)["tasks"] == []
+    path.write_bytes(path.read_bytes() + b"\n")
+    with pytest.raises(ValueError, match=r"^agents/lxe\.yaml: is larger than 65536 bytes$"):
+        validate(root)
+
+
+@pytest.mark.parametrize(("contents", "reason"), [
+    ("version: 1\ntasks: [\n", "expected"),
+    ("version: 1\ntasks: []\ntasks: []\n", "duplicate YAML key: tasks"),
+])
+def test_task_yaml_errors(skill_with_agents_dir, contents, reason):
+    (skill_with_agents_dir / "agents/lxe.yaml").write_text(contents, encoding="utf-8")
+    with pytest.raises(ValueError, match=r"^agents/lxe\.yaml: ") as caught:
+        load_script("quick_validate").validate(skill_with_agents_dir)
+    assert reason in str(caught.value)
+
+
+def test_cli_preserves_regex_diagnostic(skill_with_agents_dir):
+    (skill_with_agents_dir / "agents/lxe.yaml").write_text(
+        "version: 1\ntasks:\n  - id: sample\n    title: Test\n    summary: Run\n"
+        "    fields: [{id: code, label: Code, type: text, pattern: '('}]\n", encoding="utf-8",
+    )
+    result = subprocess.run([sys.executable, str(SCRIPTS / "quick_validate.py"), str(skill_with_agents_dir)],
+                            capture_output=True, text=True)
+    assert result.returncode == 1
+    with pytest.raises(re.error) as original:
+        re.compile("(")
+    assert json.loads(result.stderr) == {
+        "valid": False,
+        "error": f"agents/lxe.yaml: tasks[0].fields[0].pattern: invalid regular expression: {original.value}",
+    }
+
+
+def test_builtin_skills_with_tasks_validate():
+    files = sorted((ROOT / "skills").glob("*/agents/lxe.yaml"))
+    assert files
+    validate = load_script("quick_validate").validate
+    for path in files:
+        result = validate(path.parents[1])
+        assert result["valid"] and "tasks" in result, path
 
 
 def test_initializer_does_not_publish_placeholder_or_overwrite_existing_skill(tmp_path):

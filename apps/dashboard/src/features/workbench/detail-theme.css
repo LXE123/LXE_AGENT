@@ -20,21 +20,21 @@
 .workbench-theme .workbench-detail-meta {
   margin: 0; color: var(--text-soft); font-size: var(--font-size-small); font-variant-numeric: tabular-nums;
 }
-.workbench-theme .workbench-detail :where(.workbench-source-card, .fba-capacity-history-row, .file-open-part) {
+.workbench-theme .workbench-detail :where(.workbench-source-card, .skill-task-history-row, .file-open-part) {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-8);
   min-height: var(--control-md); max-width: 100%; padding: var(--space-6) var(--space-12); border: 1px solid var(--border);
   border-radius: var(--radius-md); background: transparent; color: var(--text);
   font: inherit; font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); line-height: var(--line-height-ui);
   box-shadow: none; cursor: pointer; overflow-wrap: anywhere;
 }
-.workbench-theme .workbench-detail :where(.workbench-source-card, .fba-capacity-history-row, .file-open-part) svg { flex-shrink: 0; }
-.workbench-theme .workbench-detail :where(.workbench-source-card, .fba-capacity-history-row, .file-open-part):hover:not(:disabled) {
+.workbench-theme .workbench-detail :where(.workbench-source-card, .skill-task-history-row, .file-open-part) svg { flex-shrink: 0; }
+.workbench-theme .workbench-detail :where(.workbench-source-card, .skill-task-history-row, .file-open-part):hover:not(:disabled) {
   background: var(--fill); border-color: var(--border-strong);
 }
-.workbench-theme .workbench-detail :is(:where(.workbench-source-card, .fba-capacity-history-row, .file-open-part), summary):focus-visible {
+.workbench-theme .workbench-detail :is(:where(.workbench-source-card, .skill-task-history-row, .file-open-part), summary):focus-visible {
   outline: 2px solid var(--accent); outline-offset: 3px;
 }
-.workbench-theme .workbench-detail :where(.workbench-source-card, .fba-capacity-history-row, .file-open-part):disabled { opacity: .45; cursor: not-allowed; }
+.workbench-theme .workbench-detail :where(.workbench-source-card, .skill-task-history-row, .file-open-part):disabled { opacity: .45; cursor: not-allowed; }
 .workbench-theme .workbench-detail .workbench-back {
   justify-self: start; margin: 0 0 var(--space-10) calc(var(--space-6) * -1);
 }

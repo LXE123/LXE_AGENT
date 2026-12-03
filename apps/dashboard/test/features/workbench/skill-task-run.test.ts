@@ -1,0 +1,130 @@
+import { describe, expect, test } from "bun:test";
+import type { SessionMessage, SkillTask } from "@lxe/desktop-protocol";
+import {
+  forgetRun, initialForm, loadForm, loadRuns, recordRun, restoreForm, runOutcome, runScope, runState, saveForm,
+  scopeSummary, taskParams, taskPrompt, type SkillTaskRun,
+} from "../../../src/features/workbench/skill-task-run";
+
+const task: SkillTask = {
+  id: "packing-list",
+  title: "获取装箱数据",
+  summary: "输入 SP 单号，导出装箱 Excel。",
+  fields: [
+    { id: "delivery_no", label: "SP 单号", type: "text", required: true, multiple: true, pattern: "^SP\\d+$" },
+    { id: "split_mode", label: "拆分方式", type: "choice", required: true,
+      options: [{ value: "auto", label: "自动拆分" }, { value: "original", label: "不拆分" }] },
+    { id: "stores", label: "店铺", type: "multi-choice", required: false, default: ["B"],
+      options: [{ value: "A", label: "A" }, { value: "B", label: "B" }] },
+    { id: "days", label: "天数", type: "number", required: false, integer: true, min: 1, max: 90 },
+    { id: "note", label: "备注", type: "text", required: false, multiple: false, max_length: 5 },
+    { id: "dry_run", label: "试运行", type: "switch", required: false },
+  ],
+};
+
+function memory() {
+  const values = new Map<string, string>();
+  return { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => void values.set(key, value) };
+}
+
+describe("skill task form", () => {
+  test("starts from defaults and keeps only saved values that still fit", () => {
+    expect(initialForm(task)).toEqual({ delivery_no: "", split_mode: "", stores: ["B"], days: "", note: "", dry_run: false });
+    expect(restoreForm(task, { split_mode: "gone", stores: ["A"], dry_run: "yes", delivery_no: "SP1" }))
+      .toMatchObject({ split_mode: "", stores: ["A"], dry_run: false, delivery_no: "SP1" });
+    const storage = memory();
+    saveForm("skill", task.id, { ...initialForm(task), split_mode: "original" }, storage);
+    expect(loadForm("skill", task, storage).split_mode).toBe("original");
+  });
+
+  test("turns the form into typed parameters in field order", () => {
+    const { params, problems } = taskParams(task, {
+      delivery_no: " SP2\n\nSP1\nSP2 ", split_mode: "auto", stores: ["B", "A"], days: "30", note: "", dry_run: true,
+    });
+    expect(problems).toEqual({});
+    expect(params).toEqual({ delivery_no: ["SP2", "SP1"], split_mode: "auto", stores: ["A", "B"], days: 30, dry_run: true });
+  });
+
+  test("reports each field's problem", () => {
+    const { problems } = taskParams(task, { delivery_no: "SP1\nXP2", split_mode: "", stores: [], days: "1.5", note: "too long", dry_run: false });
+    expect(problems).toEqual({
+      delivery_no: { kind: "pattern", values: ["XP2"] },
+      split_mode: { kind: "pick" },
+      days: { kind: "integer" },
+      note: { kind: "too_long", limit: 5 },
+    });
+    expect(taskParams(task, { ...initialForm(task), delivery_no: "", days: "100" }).problems)
+      .toMatchObject({ delivery_no: { kind: "required" }, days: { kind: "max", limit: 90 } });
+  });
+
+  test("builds the message the skill receives", () => {
+    expect(taskPrompt("mabang-delivery-data", task, { delivery_no: ["SP1", "SP2"], split_mode: "auto", stores: [], days: 30, dry_run: false, note: "a: b" }))
+      .toBe([
+        "/mabang-delivery-data",
+        "",
+        "工作台任务：获取装箱数据（packing-list）",
+        "下面的参数已在表单中确认，不再重复询问；执行中遇到需要用户决定的情况照常提问。",
+        "",
+        "```yaml",
+        "task: packing-list",
+        "params:",
+        "  delivery_no:",
+        "    - SP1",
+        "    - SP2",
+        "  split_mode: auto",
+        "  stores: []",
+        "  days: 30",
+        "  dry_run: false",
+        "  note: \"a: b\"",
+        "```",
+      ].join("\n"));
+    expect(taskPrompt("s", { ...task, fields: [] }, {})).toContain("task: packing-list\nparams: {}\n```");
+    expect(taskPrompt("s", task, { note: "123" })).toContain("  note: \"123\"");
+  });
+
+  test("describes a run in words", () => {
+    const scope = runScope(task, { delivery_no: ["SP1", "SP2"], split_mode: "auto", dry_run: true }, { on: "开", off: "关" });
+    expect(scope).toEqual([
+      { label: "SP 单号", value: "SP1、SP2" },
+      { label: "拆分方式", value: "自动拆分" },
+      { label: "试运行", value: "开" },
+    ]);
+    expect(scopeSummary(scope)).toBe("SP1、SP2 · 自动拆分");
+  });
+});
+
+describe("skill task runs", () => {
+  test("history is kept per skill and task, newest first, ten at most", () => {
+    const storage = memory();
+    const run = (id: string): SkillTaskRun => ({ id, created_at: 1, session_id: `s-${id}`, turn_id: id, scope: [] });
+    for (let index = 0; index < 12; index += 1) recordRun("skill", "a", run(String(index)), storage);
+    recordRun("skill", "b", run("other"), storage);
+    expect(loadRuns("skill", "a", storage).map(item => item.id)).toEqual(["11", "10", "9", "8", "7", "6", "5", "4", "3", "2"]);
+    expect(forgetRun("skill", "a", "11", storage)[0]!.id).toBe("10");
+    expect(loadRuns("skill", "b", storage).map(item => item.id)).toEqual(["other"]);
+  });
+
+  test("waiting states come from pending questions and approvals", () => {
+    expect(runState("running", { question: true, approval: false })).toBe("waiting_input");
+    expect(runState("running", { question: false, approval: true })).toBe("waiting_approval");
+    expect(runState("completed", { question: true, approval: true })).toBe("completed");
+  });
+
+  test("the outcome is this turn's sent files and its last reply", () => {
+    const message = (role: string, content: unknown, extra: Partial<SessionMessage> = {}): SessionMessage =>
+      ({ display_group_id: Math.random().toString(), role, content, ...extra });
+    const messages = [
+      message("user", "go"),
+      message("assistant", [{ type: "text", text: "Working." }, { type: "tool_use", id: "t", name: "send_files", input: {} }]),
+      message("tool", [{ type: "tool_result", tool_use_id: "t", content: "ok" }], {
+        artifacts: [{ artifact_id: "a1", turn_id: "turn-1", tool_call_id: "t", name: "装箱.xlsx" }],
+      }),
+      message("assistant", [{ type: "text", text: "Done: 1 file." }]),
+      message("user", "next"),
+      message("assistant", "Later turn."),
+    ];
+    expect(runOutcome(messages, "turn-1")).toEqual({
+      files: [{ artifact_id: "a1", turn_id: "turn-1", tool_call_id: "t", name: "装箱.xlsx" }],
+      reply: "Done: 1 file.",
+    });
+  });
+});

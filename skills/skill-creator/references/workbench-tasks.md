@@ -1,0 +1,125 @@
+# 给技能加工作台任务表单
+
+在目标技能目录写 `agents/lxe.yaml`，每个任务对应工作台「技能任务」里的一张卡片。这个可选文件只由 LXE 读取，只描述卡片和表单。把每个任务的执行方法写进同一技能的 `SKILL.md`。表单文件有错时，这个技能仍可在对话中使用，但工作台不显示它的任务卡片。
+
+## 一份完整的表单
+
+假设技能名为 `order-report`，可以按单号整理发货明细。它的 `agents/lxe.yaml` 可以这样写：
+
+```yaml
+version: 1
+tasks:
+  - id: export-orders
+    title: 导出发货明细
+    summary: 按单号和日期范围导出所选明细列。
+    icon: file-spreadsheet
+    full_access: offer
+    fields:
+      - id: orders
+        label: SP 单号
+        type: text
+        required: true
+        multiple: true
+        pattern: '^SP\d+$'
+        placeholder: SP123
+        max_length: 20
+        help: 每行一个单号
+      - id: days
+        label: 最近多少天
+        type: number
+        min: 1
+        max: 90
+        integer: true
+        default: 30
+      - id: format
+        label: 文件格式
+        type: choice
+        options:
+          - csv
+          - { value: xlsx, label: Excel 工作簿 }
+        default: xlsx
+      - id: columns
+        label: 明细列
+        type: multi-choice
+        required: true
+        options:
+          - { value: sku, label: 商品编码 }
+          - { value: quantity, label: 数量 }
+        default: all
+      - id: include_total
+        label: 附加合计行
+        type: switch
+        default: false
+```
+
+## 键和限制速查
+
+整个文件最多 65536 字节。只写下表中的键，拼错、多写、把专属键放到别的字段类型都会报错。长度按 Unicode 码点计算，一个 📦 算一个字。标题、说明、标签、提示文字、正则和选项文本都先去掉首尾空白，再检查非空和长度。ID 按原样校验。
+
+| 位置 | 键 | 写法 |
+| --- | --- | --- |
+| 顶层 | `version`、`tasks` | 必填。版本写数字 `1`。任务列表最多 20 项，空列表没有卡片。 |
+| 任务 | `id` | 必填，技能内唯一。用小写字母或数字，词之间可用单个连字符，如 `export-orders`。运行记录按 ID 区分，发布后保持稳定。 |
+| 任务 | `title`、`summary` | 必填，分别是卡片标题（≤16 字）和一句话说明（≤40 字）。 |
+| 任务 | `icon` | 可选。可用图标有 `boxes`、`calculator`、`chart`、`file-spreadsheet`、`list-checks`、`package`、`ship`、`store`、`table`、`truck`、`warehouse`。名称以小写字母开头，可含小写字母、数字、连字符。省略或填写未收录的合法名称会显示默认图标。 |
+| 任务 | `full_access` | 可选，唯一取值是 `offer`。表单提供 Full access 开关，由用户确认开启。 |
+| 任务 | `fields` | 可选，每个任务最多 30 个字段。无参数任务可省略。 |
+| 所有字段 | `id`、`label`、`type` | 必填。ID 在任务内唯一，以小写字母开头，后续可用小写字母、数字、下划线。标签 ≤40 字。类型从下表五种里选一种。 |
+| 所有字段 | `required`、`default`、`help` | 可选。`required` 默认 `false`，`default` 按类型填写，`help` 是给填表人的提示（≤200 字）。布尔值写 `true` 或 `false`，不加引号。 |
+
+| 类型 | 专属键 | 默认值和约束 |
+| --- | --- | --- |
+| `text` | `multiple`、`pattern`、`placeholder`、`max_length` | `multiple: true` 表示每行一个值，默认是单值。`pattern` 和 `placeholder` 各 ≤200 字。`max_length` 是正整数。默认值用字符串，多行也写成一段文本。每个非空值都要满足正则和长度限制。 |
+| `number` | `min`、`max`、`integer` | 写有限数字，上下限可分别省略，两者都有时 min ≤ max。默认值必须在范围内（含边界）。`integer: true` 要求取整型值。 |
+| `choice` | `options` | 必填，1–100 项。每项可写字符串，也可写含 `value` 和可选 `label` 的映射。两者都是 ≤200 字的文本。省略标签时显示 value，value 去掉首尾空白后不能重复。默认值必须与某个 value 完全一致。 |
+| `multi-choice` | `options` | 与单选的选项规则相同。默认值可写选项 value 的列表（最多 100 项），也可写 `all` 表示全选。列表会去重并按选项顺序排列。 |
+| `switch` | 无 | 默认值只接受布尔值，省略时开关关闭。 |
+
+正则用 JavaScript 和 Python 都支持的常见写法，避开命名分组等引擎专有语法。YAML 里用单引号保留反斜杠。要匹配整个输入就写上首尾锚点，如 `'^SP\d+$'`。
+
+## AI 收到的消息
+
+以用户输入两个单号、其余字段保留示例默认值为例，工作台会在新对话发出这条消息：
+
+````text
+/order-report
+
+工作台任务：导出发货明细（export-orders）
+下面的参数已在表单中确认，不再重复询问；执行中遇到需要用户决定的情况照常提问。
+
+```yaml
+task: export-orders
+params:
+  orders:
+    - SP123
+    - SP456
+  days: 30
+  format: xlsx
+  columns:
+    - sku
+    - quantity
+  include_total: false
+```
+````
+
+`params` 用字段 ID 作键。单行 text 是去掉首尾空白的字符串。多行 text 是字符串列表，每行去掉首尾空白，跳过空行，重复值只保留第一次。number 是数字。choice 给出所选 value，multi-choice 给出去重后的 value 列表，顺序与 `options` 一致。未填的可选文本、数字和未选的可选单选、多选都会省略。switch 总是发送布尔值，关闭时也发送 `false`。没有参数时消息里写 `params: {}`。
+
+## 写进目标技能的 SKILL.md
+
+每个任务 ID 都用反引号原样写出，说明参数怎样传给这个技能已有的命令或步骤。上例可用下面这段作模板：
+
+```markdown
+## 工作台任务
+
+收到工作台消息时，按 `task` 选择执行步骤，直接使用已确认的 `params`。
+
+- `export-orders`：逐个处理 `orders` 里的单号。按正文的发货明细查询步骤取最近 `days` 天的数据，保留 `columns` 指定的列，按 `format` 导出。仅当 `include_total` 为真时附加合计行。若未传 `days` 或 `format`，分别使用 30 天或 xlsx。
+
+某个单号失败时记下实际原因，继续其余单号。全部处理完后，如有文件，一次调用 `send_files` 交付所有成功生成的文件。最后一条回复逐单列出结果、文件名或失败原因。
+```
+
+工作台只把这一轮通过 `send_files` 交付的文件和 AI 的最后一条回复当作结果。只把文件写到磁盘或在回复里贴路径，卡片里都看不到交付文件。
+
+## 写完后自查
+
+在 skill-creator 目录用受管 Python 运行 `python scripts/quick_validate.py "<目标技能目录>"`。按报错路径改第一处问题，再运行一次。常见错误是把 `required` 拼错，或把显示标签当作 `default`，导致默认值不在选项里。格式通过后，再逐一对照表单 ID 和正文的执行条目，确认已发布的 ID 保持原样，每个任务都有执行步骤和交付说明。
