@@ -79,7 +79,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     } finally { win.webContents.debugger.detach(); await win.setContentSize(1200, 900); }
   });
   await step("workbench directory preserves all destinations and works in both themes", async () => {
-    const tab = index => `.workbench-subnav .workspace-subnav-item:nth-child(${index})`;
+    const tab = index => `.workbench-index-header nav button:nth-child(${index})`;
     const listed = (index, count) => `document.querySelector('${tab(index)}')?.getAttribute('aria-current')==='page' && document.querySelectorAll('.workbench-tool-card').length===${count}`;
     // No installed skill declares a task here, so the tasks page explains where tasks come from.
     const noTasks = `${listed(1, 0)} && Boolean(document.querySelector('.workbench-task-notice button'))`;
@@ -123,7 +123,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await waitFor(noTasks, "narrow directory");
     await click(tab(2));
     await waitFor(listed(2, 3), "narrow tools");
-    await noOverflow(".content-panel, .workbench-index, .workbench-tool-card, .workbench-subnav");
+    await noOverflow(".content-panel, .workbench-index, .workbench-tool-card, .workbench-index-header nav");
     await screenshot("workbench-narrow-en");
     await win.setContentSize(1200, 900);
   });

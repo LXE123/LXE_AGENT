@@ -51,12 +51,12 @@
 }
 .workbench-theme .workbench-directory > .workbench-index-subtitle { margin: 0 0 var(--space-8); }
 
-/* Sub-pages on the left, card/list switch on the right, one shared underline. */
+/* Sub-pages on the left, card/list switch on the right, with the underline under the destinations. */
 .workbench-theme .workbench-index-bar {
   display: flex; align-items: center; gap: var(--space-16); min-width: 0;
-  justify-self: stretch; border-bottom: 1px solid var(--border);
+  justify-self: stretch;
 }
-.workbench-theme .workbench-index-bar .workspace-subnav { flex: 1; border-bottom: 0; }
+.workbench-index-bar .ui-view-nav { flex: 1; }
 /* Card view: two columns of the same rows, summary and status stacked, no chevron. */
 .workbench-theme .workbench-tool-grid[data-layout="grid"] {
   grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-24);

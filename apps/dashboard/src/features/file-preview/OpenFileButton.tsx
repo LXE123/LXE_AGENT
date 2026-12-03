@@ -1,10 +1,10 @@
 import { Tooltip } from "../../shared/ui/tooltip";
 import { Spinner } from "../../shared/ui/spinner";
-import { Button, IconButton } from "../../shared/ui/button";
+import { Button } from "../../shared/ui/button";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Menu, MenuItem, MenuSeparator, useMenu } from "../../shared/ui/menu";
-import { createPortal } from "react-dom";
-import { ChevronDown, ExternalLink, FolderOpen, X } from "lucide-react";
+import { Toast } from "../../shared/ui/toast";
+import { ChevronDown, ExternalLink, FolderOpen } from "lucide-react";
 import type { FileFailure, SessionFileRef } from "@lxe/desktop-protocol";
 import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
@@ -62,12 +62,14 @@ export function OpenFileButton({ file, label = false }: { file: SessionFileRef; 
       <MenuSeparator />
       <MenuItem icon={FolderOpen} onSelect={() => void act(undefined, true)}>{t.reveal}</MenuItem>
     </Menu>}
-    {actionError ? <FileActionNotice host={anchor.current?.closest("dialog") ?? document.body} failure={actionError} close={dismiss} /> : null}
+    {actionError ? <FileActionNotice failure={actionError} close={dismiss} /> : null}
   </div>;
 }
 
-function FileActionNotice({ host, failure, close }: { host: HTMLElement; failure: FileFailure; close(): void }) {
-  const t = useUiText().filePreview, summary = useFailureSummary(failure), [paused, setPaused] = useState(false);
-  useEffect(() => { if (paused) return; const timer = setTimeout(close, 6000); return () => clearTimeout(timer); }, [failure, paused, close]);
-  return createPortal(<div className="file-action-notice tool-sidebar-theme" role="status" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false); }}><p>{summary}<IconButton size="sm" icon={X} label={t.close} onClick={close} /></p><ErrorDetails failure={failure} /></div>, host);
+function FileActionNotice({ failure, close }: { failure: FileFailure; close(): void }) {
+  const t = useUiText().filePreview;
+  const summary = useFailureSummary(failure);
+  return <Toast tone="danger" dismissLabel={t.close} onDismiss={close}>
+    {summary}<ErrorDetails failure={failure} />
+  </Toast>;
 }

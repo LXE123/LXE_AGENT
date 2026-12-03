@@ -20,25 +20,25 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal(await js("document.querySelectorAll('.home-skill-row').length"), 5);
     assert.equal(await js("document.querySelectorAll('.runtime-status-trigger').length"), 1);
     await click('.tab-capabilities');
-    await waitFor("document.querySelectorAll('.workspace-subnav button').length===4", 'capability navigation');
-    assert.deepEqual(await js("Array.from(document.querySelectorAll('.workspace-subnav button')).map(e=>e.textContent)"), ['Skills', 'Tools', 'MCP services', 'Models']);
-    await textClick('Tools', '.workspace-subnav');
+    await waitFor("document.querySelectorAll('.workspace-view-header nav button').length===4", 'capability navigation');
+    assert.deepEqual(await js("Array.from(document.querySelectorAll('.workspace-view-header nav button')).map(e=>e.textContent)"), ['Skills', 'Tools', 'MCP services', 'Models']);
+    await textClick('Tools', '.workspace-view-header nav');
     await waitFor("document.querySelector('.workspace-view-content')?.textContent.includes('fixture_lookup')", 'MCP tool in Tools');
     assert.equal((await operations()).includes('mcp.servers.list'), false, 'Tools only reads the tool catalog');
     const catalogReads = (await operations()).filter(op => op === 'toolsets.list').length;
-    await textClick('MCP services', '.workspace-subnav');
+    await textClick('MCP services', '.workspace-view-header nav');
     await waitFor("document.querySelector('.workspace-view-content')?.textContent.includes('Fixture server')", 'MCP server in MCP services');
     assert.ok((await operations()).includes('mcp.servers.list'));
     assert.equal((await operations()).filter(op => op === 'toolsets.list').length, catalogReads);
     assert.equal(await js("document.querySelectorAll('.connection-row').length"), 2, 'disabled servers without tools remain visible');
     assert.equal(await js("document.querySelector('.workspace-view-content').textContent.includes('fixture_lookup')"), false);
-    await textClick('Models', '.workspace-subnav');
+    await textClick('Models', '.workspace-view-header nav');
     await waitFor("Boolean(document.querySelector('.model-card'))", 'models loaded');
-    assert.equal(await js("document.querySelector('.workspace-subnav [aria-current=page]').textContent"), 'Models');
+    assert.equal(await js("document.querySelector('.workspace-view-header nav [aria-current=page]').textContent"), 'Models');
     await click('.tab-activity');
-    await waitFor("!document.querySelector('.workspace-subnav')", 'activity opens statistics directly');
+    await waitFor("!document.querySelector('.ui-view-nav, [role=tablist]')", 'activity opens statistics directly');
     await js('history.back()');
-    await waitFor("document.querySelector('.workspace-subnav [aria-current=page]')?.textContent==='Models'", 'back restores capability selection');
+    await waitFor("document.querySelector('.workspace-view-header nav [aria-current=page]')?.textContent==='Models'", 'back restores capability selection');
     await click('.tab-sessions');
     await waitFor("Boolean(document.querySelector('.conversation-compose-box'))", 'conversation ready');
     assert.ok((await operations()).includes('models.list'));
@@ -71,7 +71,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal(await js("!!document.querySelector('.conversation-model-menu:popover-open')"), false);
     assert.ok(await js("document.activeElement.matches('.conversation-compose-trailing .conversation-model-trigger')"), 'model selection restores trigger focus');
     assert.equal((await state()).calls.findLast(call => call.operation === 'models.update')?.input.model, 'k3');
-    await click('.tab-capabilities'); await textClick('Models', '.workspace-subnav');
+    await click('.tab-capabilities'); await textClick('Models', '.workspace-view-header nav');
     await waitFor("Boolean(document.querySelector('.model-card'))", 'model gallery');
     assert.ok(await js("document.querySelector('.model-card option[value=k3]')?.textContent.includes('Kimi K3')"));
     assert.equal(await js("document.querySelectorAll('.model-card button').length"), 0, 'catalog is read-only');
@@ -90,10 +90,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
   });
   await step('MCP toggle blocks duplicate saves, rolls back errors and persists a retry', async () => {
     await open('capabilities');
-    await textClick('Tools', '.workspace-subnav');
+    await textClick('Tools', '.workspace-view-header nav');
     await waitFor("document.body.textContent.includes('fixture_lookup')", 'cache tool catalog before toggle');
     const catalogReads = (await operations()).filter(op => op === 'toolsets.list').length;
-    await textClick('MCP services', '.workspace-subnav');
+    await textClick('MCP services', '.workspace-view-header nav');
     await js("behavior.ui.hold('mcp.servers.update');behavior.ui.fail('mcp.servers.update',true)");
     await textClick('Disable', '.workspace-view-content');
     assert.equal(await js("document.querySelector('.mcp-toggle').disabled"), true);
@@ -105,14 +105,14 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.deepEqual((await state()).calls.filter(c=>c.operation==='mcp.servers.update').map(c=>c.input),
       [{name:'fixture-server',enabled:false},{name:'fixture-server',enabled:false}]);
     assert.equal((await operations()).filter(op => op === 'toolsets.list').length, catalogReads, 'inactive tool catalog is not fetched on toggle');
-    await textClick('Tools', '.workspace-subnav');
+    await textClick('Tools', '.workspace-view-header nav');
     await waitFor("Boolean(document.querySelector('.tools-catalog')) && !document.querySelector('.workspace-view-content').textContent.includes('fixture_lookup')", 'cached tools refreshed after MCP disable');
     assert.ok((await operations()).filter(op => op === 'toolsets.list').length > catalogReads);
     assert.equal(await js("document.querySelector('.workspace-view-content').textContent.includes('fixture_lookup')"), false);
   });
   await step('add remote and local MCP services, then explicitly sign in without restarting', async () => {
     await open('capabilities');
-    await textClick('MCP services', '.workspace-subnav');
+    await textClick('MCP services', '.workspace-view-header nav');
     const enter = (name, value) => js(`document.querySelector('.mcp-form [name="${name}"]').value=${JSON.stringify(value)}`);
     await textClick('Add service');
     for (const width of [600, 1200]) {
@@ -158,9 +158,9 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     await open();
     await js("behavior.ui.fail('mcp.servers.list',true)");
     await click('.tab-capabilities');
-    await textClick('Tools', '.workspace-subnav');
+    await textClick('Tools', '.workspace-view-header nav');
     await waitFor("document.body.textContent.includes('fixture_lookup')", 'tool catalog loaded');
-    await textClick('MCP services', '.workspace-subnav');
+    await textClick('MCP services', '.workspace-view-header nav');
     await waitFor("document.querySelector('.connections-page')?.textContent.includes('EACCES: fixture mcp.servers.list denied')", 'MCP list error');
     assert.equal(await js("document.querySelectorAll('.connection-row').length"), 0);
   });
@@ -170,14 +170,15 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
       if (page === 'erp') { await settings(); await textClick('ERP accounts', '.desktop-settings-nav'); }
       else await open(page);
       await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
-      const strip = '.workspace-subnav';
-      await waitFor("document.querySelector('.workspace-subnav .active')", page + ' tabs');
+      const strip = page === 'erp' ? '[role=tablist]' : page === 'workbench' ? '.workbench-index-header nav' : '.workspace-view-header nav';
+      const selected = ':is([aria-current=page], [aria-selected=true])';
+      await waitFor(`document.querySelector('${strip} ${selected}')`, page + ' tabs');
       for (const theme of ['light', 'dark']) {
         await js(`document.documentElement.dataset.theme='${theme}'`); await settle();
         const styles = await js(`(() => {
-          const strip = document.querySelector('.workspace-subnav');
-          const active = getComputedStyle(strip.querySelector('.active'));
-          const other = getComputedStyle(strip.querySelector('button:not(.active)'));
+          const strip = document.querySelector('${strip}');
+          const active = getComputedStyle(strip.querySelector('${selected}'));
+          const other = getComputedStyle(strip.querySelector('button:not(${selected})'));
           return {
             topBorder: getComputedStyle(strip).borderTopWidth, fill: active.backgroundColor, shadow: active.boxShadow,
             underline: active.borderBottomWidth, usesInk: active.borderBottomColor === getComputedStyle(strip).color,
@@ -196,7 +197,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
       const ring = await js('getComputedStyle(document.activeElement).outlineWidth');
       assert.equal(ring, '2px', page + ' focus ring');
       if (page !== 'erp') await key('Enter');
-      await waitFor(`document.querySelector('${next}').classList.contains('active')`, page + ' second tab selected');
+      await waitFor(`document.querySelector('${next}').matches('${selected}')`, page + ' second tab selected');
       const point = await js(`(() => {
         const r = document.querySelector('${strip} button:first-child').getBoundingClientRect();
         return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
@@ -323,7 +324,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
   });
   await step('workbench sends opaque handles and releases task subscription on navigation', async () => {
     await open('workbench', '&platform=win32');
-    await textClick('Settings & tools', '.workbench-subnav');
+    await textClick('Settings & tools', '.workbench-index-header nav');
     await textClick('Amazon AI performer tag', '.workbench-tool-grid');
     await waitFor("Boolean(document.querySelector('#synthetic-performer-title'))", 'media workbench');
     assert.equal((await js('behavior.ui.listeners()')).task, 1);

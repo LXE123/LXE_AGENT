@@ -84,9 +84,129 @@ app.whenReady().then(async () => {
         ancestorBackground:el.closest('.session-index-item') ? getComputedStyle(el.closest('.session-index-item')).backgroundColor : null};
     })()`);
   }
+  const axNodes = async () => (await win.webContents.debugger.sendCommand("Accessibility.getFullAXTree")).nodes;
+  async function checkTabs(theme) {
+    await load("tabs", theme);
+    const selected = "document.querySelector('[role=tab][aria-selected=true]')";
+    const panel = "document.querySelector('[role=tabpanel]')";
+    await tabTo("[role=tab]");
+    async function active(index) {
+      assert.ok(await js(`(() => {
+        const tabs = [...document.querySelectorAll('[role=tab]')], tab = tabs[${index}], panel = ${panel};
+        return ${selected} === tab && document.activeElement === tab && panel.ariaLabelledByElements[0] === tab &&
+          tabs.every((el, i) => el.ariaControlsElements[0] === panel && el.tabIndex === (i === ${index} ? 0 : -1) &&
+            el.ariaSelected === String(i === ${index})) && panel.textContent === tab.textContent + '账户设置';
+      })()`), "active tab, roving focus and labelled panel at index " + index);
+    }
+    await active(0);
+    const tree = await axNodes();
+    assert.ok(tree.some(n => !n.ignored && n.role.value === "tablist" && n.name.value === "账户设置"));
+    assert.ok(tree.some(n => !n.ignored && n.role.value === "tab" && /雅仓.*有未保存的更改/.test(n.name.value)));
+    passed.push(`tabs/${theme}: labels, panel relationship, roving focus and accessible adornment`);
+    await key("Left"); await active(7);
+    await key("Right"); await active(0);
+    await key("End"); await active(7);
+    assert.ok(await js(`(() => { const tab = ${selected}, list = tab.parentElement;
+      return list.scrollWidth > list.clientWidth && list.scrollLeft > 0 &&
+        tab.getBoundingClientRect().right <= list.getBoundingClientRect().right + 1; })()`));
+    await key("Home"); await active(0);
+    passed.push(`tabs/${theme}: both wraps, Home/End and scroll to the active panel tab`);
+    await js("document.querySelector('[role=tablist]').dir = 'rtl'");
+    await key("Right"); await active(7); await key("Left"); await active(0);
+    await js("document.querySelectorAll('[role=tab]')[1].focus()");
+    await active(1);
+    passed.push(`tabs/${theme}: reversed horizontal arrows in RTL and automatic activation on focus`);
+    await key("Tab");
+    const nav = "nav[aria-label=工作台]";
+    assert.ok(await js(`document.activeElement.matches('${nav} button:first-child[aria-current=page]')`));
+    await key("Right");
+    assert.ok(await js(`document.activeElement.matches('${nav} button:first-child')`));
+    await key("Tab");
+    assert.ok(await js(`document.activeElement.matches('${nav} button:last-child:not([aria-current])')`));
+    await key("Enter");
+    assert.ok(await js(`document.querySelectorAll('${nav} [aria-current]').length === 1 && document.activeElement.ariaCurrent === 'page'`));
+    passed.push(`view-nav/${theme}: native Tab order and current page moves on activation`);
+  }
+
+  async function checkToasts(theme, token) {
+    await load("toast", theme);
+    // Record which live regions were present without text before the DOM update.
+    await js(`window.primed = new WeakSet(); new MutationObserver(() => {
+      for (const el of document.querySelectorAll('.ui-toast:empty')) window.primed.add(el);
+    }).observe(document.body, {childList:true, subtree:true}); true`);
+    for (const [tone, role, fill, border, ink] of [
+      ["success", "status", "--success-soft", "--success-border", "--success"],
+      ["danger", "alert", "--danger-soft", "--danger-border", "--danger"],
+      ["neutral", "status", "--fill", "--border", "--text-soft"],
+    ]) {
+      await click("#toast-" + tone);
+      const host = ".ui-toast[data-tone=" + tone + "]";
+      await wait(`document.querySelector('${host} button')`);
+      const jsHost = `document.querySelector('${host}')`;
+      assert.equal(await js(jsHost + ".role"), role);
+      assert.ok(await js("window.primed.has(" + jsHost + ")"));
+      const styles = await js(`(() => { const el = ${jsHost}, style = getComputedStyle(el.firstElementChild);
+        return [style.backgroundColor, style.borderTopColor, style.color, getComputedStyle(el).boxShadow]; })()`);
+      assert.deepEqual(styles, [await themeColor(fill), await themeColor(border), await themeColor(ink), await token("--shadow-md", "boxShadow")]);
+      const { root } = await win.webContents.debugger.sendCommand("DOM.getDocument");
+      const { nodeId } = await win.webContents.debugger.sendCommand("DOM.querySelector", { nodeId: root.nodeId, selector: host });
+      const { nodes } = await win.webContents.debugger.sendCommand("Accessibility.getPartialAXTree", { nodeId });
+      assert.equal(nodes[0].ignored, false);
+      assert.equal(nodes[0].role.value, role);
+      assert.ok(nodes[0].properties.some(p => p.name === "live" && p.value.value === (role === "alert" ? "assertive" : "polite")));
+      passed.push(`toast/${theme}/${tone}: primed live role, tone tokens and elevation`);
+    }
+    await click(".ui-toast details summary");
+    assert.ok(await js("document.querySelector('.ui-toast details[open] pre').textContent.includes('EACCES')"));
+    // Wait for entry animation to finish before comparing the visible edges.
+    await wait("[...document.querySelectorAll('.ui-toast')].every(el => !el.getAnimations().length)");
+    assert.ok(await js(`(() => {
+      const els = [...document.querySelectorAll('.ui-toast-region:popover-open > .ui-toast')];
+      const [a,b,c] = els.map(el => el.getBoundingClientRect());
+      return els.map(el => el.dataset.tone).join() === 'success,danger,neutral' &&
+        b.top - a.bottom === 8 && c.top - b.bottom === 8 && c.right === innerWidth - 16 &&
+        c.bottom === innerHeight - 16 && c.width === 420 && b.height > a.height &&
+        els.every(el => el.scrollWidth === el.clientWidth);
+    })()`));
+    passed.push(`toast/${theme}: wrapped details and newest at the bottom with clear spacing`);
+    await click("#toast-dialog"); await wait("document.querySelector('dialog:modal')");
+    await motion("reduce"); await click("#toast-dialog-save");
+    const latest = ".ui-toast-region > .ui-toast:last-child";
+    await wait(`document.querySelectorAll('.ui-toast').length === 4 && document.querySelector('${latest} button')`);
+    assert.ok(await js(`(() => { const el = document.querySelector('${latest}'), rect = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(rect.x + rect.width/2, rect.y + rect.height/2)); })()`));
+    assert.ok(await js(`getComputedStyle(document.querySelector('${latest}')).animationName === 'none'`));
+    await click(".ui-toast details summary");
+    assert.ok(await js("document.activeElement.matches('.ui-toast summary')"));
+    await key("Escape");
+    await wait("!document.querySelector('dialog:modal') && document.querySelectorAll('.ui-toast-region:popover-open > .ui-toast').length === 4");
+    await click(latest + " button");
+    await wait("document.querySelectorAll('.ui-toast').length === 3");
+    passed.push(`toast/${theme}: modal hit testing, Escape preserves stack, reduced motion`);
+    await motion("no-preference");
+    for (const hold of ["hover", "focus"]) {
+      await load("toast", theme);
+      await click("#toast-pair");
+      const first = ".ui-toast[data-tone=success]";
+      await wait(`document.querySelector('${first} button') && document.querySelector('.ui-toast[data-tone=neutral] button')`);
+      await hover(first);
+      if (hold === "focus") {
+        await js(`document.querySelector('${first} button').focus()`);
+        await hover("#toast-pair");
+      } else {
+        await js(`document.querySelector('${first} button').focus(); document.querySelector('#toast-pair').focus()`);
+      }
+      // Its unpaused sibling is the clock: it must expire while this toast stays.
+      await wait("!document.querySelector('.ui-toast[data-tone=neutral]')");
+      assert.ok(await js(`document.querySelector('${first}')?.matches('${hold === "focus" ? ":focus-within" : ":hover"}')`));
+      if (hold === "focus") await js("document.querySelector('#toast-pair').focus()");
+      else await hover("#toast-pair");
+      await wait("!document.querySelector('.ui-toast-region')");
+      passed.push(`toast/${theme}: ${hold} pauses independently, leaving restarts dismissal`);
+    }
+  }
   try {
     for (const theme of ["light", "dark"]) {
-      await load("surface", theme);
       const surface = id => "document.getElementById(" + JSON.stringify(id) + ")";
       const backing = "getComputedStyle(" + surface("surface-first") + ", '::before')";
       const token = (name, prop) => js(`(() => {
@@ -94,6 +214,9 @@ app.whenReady().then(async () => {
         el.style[${JSON.stringify(prop)}] = 'var(' + ${JSON.stringify(name)} + ')';
         const value = getComputedStyle(el)[${JSON.stringify(prop)}]; el.remove(); return value;
       })()`);
+      await checkTabs(theme);
+      await checkToasts(theme, token);
+      await load("surface", theme);
       for (const [id, fill, shadow] of [["surface-panel", "--surface", await token("--shadow-sm", "boxShadow")], ["surface-static", "--bg", "none"]]) {
         const style = "getComputedStyle(" + surface(id) + ")";
         assert.equal(await js(style + ".backgroundColor"), await themeColor(fill));

@@ -3,6 +3,7 @@ import { Tooltip } from "../shared/ui/tooltip";
 import { EmptyState, LoadingState } from "../shared/ui/feedback";
 import { SegmentedControl } from "../shared/ui/choice";
 import { Field, Input, Select } from "../shared/ui/field";
+import { Toast } from "../shared/ui/toast";
 import { Notice } from "../shared/ui/notice";
 import { Button, IconButton } from "../shared/ui/button";
 import { Badge, type BadgeTone } from "../shared/ui/badge";
@@ -205,26 +206,6 @@ function DesktopSettingsNavigation({
         </div>
       </div>
     </nav>
-  );
-}
-
-function DesktopNoticeMessage({
-  className,
-  notice,
-  onDismiss,
-}: {
-  className: string;
-  notice: DesktopNoticeState;
-  onDismiss: () => void;
-}) {
-  const t = useUiText();
-  return (
-    <div aria-live="polite" className={`${className} desktop-notice-message`} role="status">
-      <span>{notice.message}</span>
-      {notice.dismissible ? (
-        <IconButton size="sm" icon={X} label={t.desktop.closeNotice} onClick={onDismiss} />
-      ) : null}
-    </div>
   );
 }
 
@@ -1173,14 +1154,15 @@ export function DesktopShell({
     };
   }, [desktop]);
 
+  const inlineNotice = settingsOpen || (!setup?.complete && !onboardingDismissed);
   useEffect(() => {
-    if (!notice?.autoDismissMs) return;
+    if (!inlineNotice || !notice?.autoDismissMs) return;
     const noticeId = notice.id;
     const timer = window.setTimeout(() => {
       setNotice((current) => current?.id === noticeId ? null : current);
     }, notice.autoDismissMs);
     return () => window.clearTimeout(timer);
-  }, [notice]);
+  }, [notice, inlineNotice]);
 
   useEffect(() => {
     if (!setup?.complete) return;
@@ -1678,11 +1660,8 @@ export function DesktopShell({
       }} /> : null}
       <div key={appGeneration}>{children({ cloud, health, openSettings, setupComplete: setup.complete })}</div>
       {notice && !settingsOpen ? (
-        <DesktopNoticeMessage
-          className="desktop-notice-toast"
-          notice={notice}
-          onDismiss={() => setNotice(null)}
-        />
+        <Toast key={notice.id} tone="success" duration={notice.autoDismissMs ?? null} dismissLabel={t.desktop.closeNotice}
+          onDismiss={() => setNotice(null)}>{notice.message}</Toast>
       ) : null}
       {settingsOpen ? (
         <Dialog bare className="desktop-settings-modal desktop-settings-theme" aria-label={t.desktop.settingsTitle}

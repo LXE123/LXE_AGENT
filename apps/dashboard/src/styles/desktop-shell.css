@@ -22,7 +22,6 @@
    clipped. The sidebar toggle is mounted in the frame but fixed in the caption. */
 .desktop-window-frame :is(
   input, select, summary, a, .desktop-settings-nav-item,
-  .workspace-subnav-item,
   .lxe-update-button, .lxe-update-manual-button, .windows-titlebar-menu-item,
   .navigation-rail-button, .sidebar-settings-button, .file-tab-control, .workspace-open-part, .file-open-part
 ):not(:where(.app-content-frame *)),
@@ -687,7 +686,7 @@
   white-space: nowrap;
 }
 
-.desktop-settings-modal :where(.desktop-settings-nav-item, .workspace-subnav-item, .lxe-update-button, .lxe-update-manual-button):disabled {
+.desktop-settings-modal :where(.desktop-settings-nav-item, .lxe-update-button, .lxe-update-manual-button):disabled {
   cursor: wait;
   opacity: 0.62;
 }
@@ -701,16 +700,6 @@
 
 .desktop-settings-fieldset:disabled {
   opacity: 0.72;
-}
-
-.desktop-notice-message {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-10);
-}
-
-.desktop-notice-message > span {
-  flex: 1;
 }
 
 .desktop-maintenance-panel {
@@ -799,22 +788,6 @@
 .desktop-cloud-binding-current strong {
   color: var(--text);
   font-family: var(--font-mono);
-  font-size: var(--font-size-small);
-}
-
-.desktop-notice-toast {
-  position: fixed;
-  z-index: var(--layer-toast);
-  right: 18px;
-  bottom: 18px;
-  max-width: min(420px, calc(100vw - 36px));
-  margin: 0;
-  padding: var(--space-12) var(--space-12);
-  border: 1px solid var(--success-border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  color: var(--success);
   font-size: var(--font-size-small);
 }
 

@@ -27,7 +27,7 @@ const exceptions: Record<string, Record<string, string>> = {
   "features/capabilities/theme.css": { ".capabilities-theme .models-grid .model-card[data-provider]": "showcase" },
   "features/file-preview/sidebar.css": {
     ".file-document-toolbar select": "field", ".file-pdf-navigation input": "field",
-    ".file-zoom-bar": "layer", ".file-action-notice": "layer",
+    ".file-zoom-bar": "layer",
   },
   "features/sessions/reference-composer.css": { ".composer-candidates": "layer" },
   "features/sessions/sidebar-theme.css": {
@@ -47,7 +47,6 @@ const exceptions: Record<string, Record<string, string>> = {
   "styles/desktop-shell.css": {
     ".desktop-fatal-card": "layout", ".desktop-onboarding-card": "layout", ".desktop-settings-modal": "dialog",
     ".desktop-cloud-overview": "layout", // Connection overview uses warning/success ink and fill together.
-    ".desktop-notice-toast": "layer",
   },
   "styles/detail-modal.css": {
     ".mermaid-block": "layout", ".mermaid-block-status": "layout", // Diagram canvas and its render/error state.

@@ -72,3 +72,6 @@ body.cds-sample-body { margin: 0; min-height: 0; height: auto; overflow: auto; b
 .gallery-raised-row { display: flex; justify-content: space-between; gap: var(--space-8); }
 .gallery-file-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
 .gallery-toolbar nav { flex-wrap: wrap; }
+.gallery-tabs { display: grid; gap: var(--space-16); width: min(100%, 32ch); }
+.gallery-tabs p { margin: 0; }
+.gallery-toasts { display: flex; align-content: start; align-items: start; gap: var(--space-8); flex-wrap: wrap; min-height: 280px; }

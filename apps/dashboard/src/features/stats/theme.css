@@ -16,7 +16,7 @@
 }
 .activity-theme .workspace-view-content { container: activity-content / inline-size; }
 .activity-theme .usage-page { gap: var(--space-20); }
-.activity-theme :is(:where(.usage-chart-day, .workspace-subnav-item), summary):focus-visible {
+.activity-theme :is(:where(.usage-chart-day), summary):focus-visible {
   outline: 2px solid var(--accent); outline-offset: 3px; box-shadow: none;
 }
 .activity-theme .usage-summary-strip {

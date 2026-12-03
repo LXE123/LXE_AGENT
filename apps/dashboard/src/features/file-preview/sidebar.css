@@ -357,8 +357,6 @@
 .file-error-details { max-width:100%; min-width:0; text-align:left; font-size:var(--font-size-small); color:var(--text-soft); }
 .file-error-details summary { cursor:pointer; padding:var(--space-4) 0; }
 .file-error-details pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:200px; overflow:auto; font-size:var(--font-size-caption); user-select:text; }
-.file-action-notice { position:fixed; bottom:24px; right:24px; z-index:calc(var(--layer-toast) + 1); width:360px; max-width:calc(100vw - 48px); max-height:60vh; overflow:auto; padding:var(--space-12) var(--space-16); background:var(--surface-popover); color:var(--text); border:1px solid var(--border); border-radius:var(--radius-lg); box-shadow:var(--shadow-md); font-size:var(--font-size-ui); }
-.file-action-notice>p { display:flex; align-items:center; justify-content:space-between; gap:var(--space-8); margin:0 0 var(--space-6); }
 .file-apps-failure { padding:var(--space-6) var(--space-10); font-size:var(--font-size-small); }
 .file-apps-failure>p { margin:var(--space-4) 0; }
 .file-open-split .file-open-part:disabled { cursor:default; opacity:.45; }
@@ -392,8 +390,7 @@
    keep their own content colors. These states never change control geometry. */
 .tool-sidebar-theme :is(.file-tab-strip, .file-document-toolbar, .file-tree,
   .file-text-actions, .file-zoom-bar, .file-pdf-navigation, .file-failure-panel,
-  .file-error-details, .tools-start, .tool-status),
-.file-action-notice.tool-sidebar-theme {
+  .file-error-details, .tools-start, .tool-status) {
   & :is(:where(.file-tab-control, .file-tree-entry, .file-open-part), input, select, summary):focus-visible {
     outline:2px solid var(--accent);
     outline-offset:-2px;

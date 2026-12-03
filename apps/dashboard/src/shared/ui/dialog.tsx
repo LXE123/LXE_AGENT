@@ -95,7 +95,7 @@ export function Dialog({
     onKeyDown={event => {
       if (event.defaultPrevented || (event.target as Element).closest("dialog") !== event.currentTarget) return;
       if (event.key === "Escape") {
-        if (event.currentTarget.querySelector(":popover-open")) return;
+        if (event.currentTarget.querySelector(':popover-open:not([popover="manual"])')) return;
         event.preventDefault();
         event.stopPropagation();
         if (!busy) onClose();

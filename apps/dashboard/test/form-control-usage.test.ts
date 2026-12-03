@@ -161,7 +161,6 @@ const embeddedSelectors = new Set([
   ".file-pdf-navigation input",
   ".tool-sidebar-theme :is(.file-document-toolbar, .file-zoom-bar, .file-pdf-navigation) :is(input, select):not(:disabled):hover",
   ".tool-sidebar-theme :is(.file-tab-strip, .file-document-toolbar, .file-tree, .file-text-actions, .file-zoom-bar, .file-pdf-navigation, .file-failure-panel, .file-error-details, .tools-start, .tool-status) " + previewKeyboardFocus,
-  ".file-action-notice.tool-sidebar-theme " + previewKeyboardFocus,
   // Conversation composer and selection comment.
   ".conversation-compose-box textarea",
   ".conversation-compose-box textarea::placeholder",

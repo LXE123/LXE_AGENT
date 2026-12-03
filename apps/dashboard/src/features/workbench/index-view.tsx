@@ -1,3 +1,4 @@
+import { ViewNav } from "../../shared/ui/tabs";
 import { SegmentedControl } from "../../shared/ui/choice";
 import { ArrowUpRight, ChevronRight, FolderTree, Grid2X2, List, Tag, CalendarDays } from "lucide-react";
 import { Badge } from "../../shared/ui/badge";
@@ -87,21 +88,10 @@ export function WorkbenchIndex({
       <header className="workbench-index-header">
         <h1>{copy.eyebrow}</h1>
         <div className="workbench-index-bar">
-        <nav aria-label={copy.eyebrow} className="workspace-subnav workbench-subnav">
-          {views.map(item => (
-            <button
-              aria-current={item === view ? "page" : undefined}
-              className={item === view ? "workspace-subnav-item active" : "workspace-subnav-item"}
-              key={item}
-              onClick={() => onOpen(item)}
-              type="button"
-            >
-              {copy.views[item]}
-            </button>
-          ))}
-        </nav>
-        <SegmentedControl iconOnly label={copy.layouts.label} value={layout} options={layouts}
-          onChange={next => { setLayout(next); storeWorkbenchLayout(next); }} />
+          <ViewNav label={copy.eyebrow} value={view} onSelect={onOpen}
+            items={views.map(id => ({ id, label: copy.views[id] }))} />
+          <SegmentedControl iconOnly label={copy.layouts.label} value={layout} options={layouts}
+            onChange={next => { setLayout(next); storeWorkbenchLayout(next); }} />
         </div>
       </header>
       <div className="workbench-directory">
