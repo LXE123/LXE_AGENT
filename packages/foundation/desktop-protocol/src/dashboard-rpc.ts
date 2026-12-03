@@ -1,5 +1,6 @@
 import { validTeamSkillId, validTeamVersion, parseTeamInstallTicket, type TeamInstallTicket, type TeamInstallResult, type TeamUninstallTarget, type TeamUseTarget } from "./team-skills";
 import { AUTOMATION_OPERATIONS, parseAutomationCall, type AutomationRpcSpec, type AutomationOperation } from "./automations";
+import type { SkillTask } from "./skill-tasks";
 import { parsePermissionMode, type PermissionMode, type PendingApproval, type ApprovalDecision } from "@lxe/protocol";
 export type { PermissionMode, PendingApproval, ApprovalDecision } from "@lxe/protocol";
 import type { DesktopStreamMutation, DisplayMetrics, ToolStep, TurnProcessPart } from "@lxe/protocol";
@@ -317,6 +318,10 @@ export type SkillPayload = {
     repository_path?: string;
     user_path: string;
   }>;
+  /** Workbench tasks from the skill's valid `agents/lxe.yaml`. */
+  tasks?: SkillTask[];
+  /** Why `agents/lxe.yaml` was not used; the skill still works in conversations. */
+  tasks_error?: string;
 };
 
 export type UserSkillPayload = SkillPayload & {

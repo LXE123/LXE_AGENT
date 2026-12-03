@@ -116,7 +116,7 @@
   justify-self: start;
 }
 
-.workbench-page :where(.workbench-source-card, .fba-capacity-history-row, .file-open-part):disabled {
+.workbench-page :where(.workbench-source-card, .skill-task-history-row, .file-open-part):disabled {
   cursor: not-allowed;
   opacity: 0.48;
 }

@@ -3,14 +3,16 @@ const { mkdirSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
 
 module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) => {
+  const storageKey = (what) => `lxe.workbench.skill-task.amazon-fba-capacity-report/capacity-report.${what}.v1`;
   // Settings and tools sit on the second sub-page; skill tasks open by default.
-  const open = async (index, language = "zh", group = "tools") => {
+  const open = async (index, language = "zh", group = "tools", beforeOpen) => {
     await load(`?app=1&workspaces=1&contracts=1&workbench-fixture=1&section=workbench&platform=darwin&language=${language}`);
     await waitFor("document.querySelectorAll('.workbench-tool-card').length === 1", "directory ready");
     if (group === "tools") {
       await click(".workbench-subnav .workspace-subnav-item:nth-child(2)");
       await waitFor("document.querySelectorAll('.workbench-tool-card').length === 3", "tools ready");
     }
+    await beforeOpen?.();
     await click(`.workbench-tool-card:nth-child(${index})`);
     await waitFor("Boolean(document.querySelector('.workbench-detail h1'))", "detail ready");
   };
@@ -98,58 +100,127 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await capture("assets-narrow-en");
     await win.setContentSize(1200, 900);
   });
-  await step("FBA capacity starts a background run, follows its status and lists the results", async () => {
+  await step("A refreshed skill definition reconciles the open form, its submission and its saved edits", async () => {
+    const options = (...values) => values.map(value => ({ value, label: value }));
+    const format = { id: "format", label: "格式", type: "choice", required: true, options: options("legacy", "compact"), default: "legacy" };
+    await open(1, "zh", "tasks", () => js(`behavior.skillTask.extraFields(${JSON.stringify([format])})`));
+    await waitFor("document.querySelector('.skill-task-form select')?.value === 'legacy'", "original choice ready");
+    const store = ".skill-task-form fieldset:first-of-type .ui-chip:first-child input";
+    await click(store);
+
+    const fields = [
+      { ...format, options: options("compact", "summary"), default: "summary" },
+      { id: "sections", label: "报告内容", type: "multi-choice", required: true, options: options("limits", "usage"), default: ["usage"] },
+    ];
+    await js("behavior.setHealth({gateway: 'starting'})");
+    await waitFor("document.querySelector('.skill-task-start button').disabled", "runtime paused");
+    await js(`behavior.skillTask.extraFields(${JSON.stringify(fields)}); behavior.setHealth({gateway: 'ready'})`);
+    await waitFor("document.querySelectorAll('.skill-task-form fieldset').length === 3", "refreshed form rendered");
+    assert.equal(await js(`document.querySelector('${store}').checked`), true, "the selected store survives");
+    assert.equal(await js("document.querySelector('.skill-task-form select').value"), "summary");
+    assert.deepEqual(await js("[...document.querySelectorAll('.skill-task-form fieldset:last-of-type input')].map(input => input.checked)"), [false, true]);
+
+    await click(".skill-task-start button");
+    await waitFor("Boolean(document.querySelector('.skill-task-scope'))", "submitted refreshed defaults");
+    const send = (await state()).calls.find(call => call.operation === "sessions.send");
+    assert.ok(send.input.text.includes("  format: summary\n  sections:\n    - usage"));
+    await click(".skill-task-form fieldset:first-of-type .ui-chip:nth-child(2) input");
+    const saved = await js(`JSON.parse(localStorage.getItem('${storageKey("form")}'))`);
+    assert.deepEqual(saved.stores, ["Amazon-XIUTAI-US", "Amazon-YYH-US"]);
+    assert.equal(saved.format, "summary");
+    assert.deepEqual(saved.sections, ["usage"]);
+  });
+  await step("Late poll and refresh responses from a previous run leave the selected outcome intact", async () => {
+    const runs = ["A", "B"].map((id, index) => ({
+      id, turn_id: id, session_id: `task-${id}`, scope: [{ label: "运行", value: id }], created_at: Date.now() - index,
+    }));
+    await open(1, "zh", "tasks", () => js(`
+      localStorage.setItem('${storageKey("runs")}', ${JSON.stringify(JSON.stringify(runs))});
+      behavior.skillTask.phase('completed');
+      behavior.skillTask.holdOutcomes('A');
+    `));
+    const requests = "behavior.state().calls.filter(call => call.operation === 'sessions.detail' && call.input.message_turn_id === 'A').length";
+    await waitFor(`${requests} === 1`, "poll waiting for A");
+    await js("[...document.querySelectorAll('.skill-task-actions button')].find(button => button.textContent === '刷新').click()");
+    await waitFor(`${requests} === 2`, "refresh waiting for A");
+    await js("behavior.skillTask.phase('cancelled')");
+    await click(".skill-task-history li:nth-child(2) button");
+    const emptyOutcome = "document.querySelector('.skill-task-run')?.textContent.includes('这次运行没有交付文件')";
+    await waitFor(emptyOutcome, "B loaded with no deliveries");
+    assert.equal(await js("document.querySelector('.skill-task-scope dd').textContent"), "B");
+
+    await js("behavior.skillTask.releaseOutcome(); behavior.skillTask.releaseOutcome('Failed to refresh A')");
+    await settle();
+    assert.equal(await js("document.querySelector('.skill-task-run .skill-task-reply, .skill-task-run .skill-task-files')"), null);
+    assert.equal(await js("document.querySelector('.skill-task > [role=alert]')"), null);
+    assert.ok(await js(emptyOutcome), "B keeps its loaded result after A returns");
+  });
+  await step("A skill task form starts a background run, follows its status and lists what it delivered", async () => {
     await open(1, "zh", "tasks");
-    await js("localStorage.removeItem('lxe.workbench.fba-capacity.runs.v1'); localStorage.removeItem('lxe.workbench.fba-capacity.selection.v1'); localStorage.removeItem('lxe.workbench.fba-capacity.full-access.v1'); behavior.fba.phase('running')");
+    await js(`["runs", "form", "full-access"].forEach(what => localStorage.removeItem('lxe.workbench.skill-task.amazon-fba-capacity-report/capacity-report.' + what + '.v1')); behavior.skillTask.phase('running')`);
     await open(1, "zh", "tasks");
-    await waitFor("document.querySelectorAll('.fba-capacity-chips input[type=checkbox]').length===15", "choices ready");
-    await waitFor("!document.querySelector('.fba-capacity-start button').disabled", "skill checked");
-    assert.equal(await js("document.querySelectorAll('.fba-capacity-chips input:checked').length"), 8, "all eight sites start selected");
-    await themes("fba-start");
-    await click(".fba-capacity-start button");
-    assert.ok(await js("document.querySelector('.fba-capacity > [role=alert]').textContent.includes('至少选择一个店铺')"));
-    await click(".fba-capacity-form fieldset:nth-of-type(1) .ui-chip:nth-child(2) input");
-    await click(".fba-capacity-form fieldset:nth-of-type(1) .ui-chip:nth-child(1) input");
-    await click(".fba-capacity-form fieldset:nth-of-type(2) .ui-chip:last-child input");
-    await click(".fba-capacity-start button");
-    await waitFor("document.querySelector('.fba-capacity-state')?.dataset.state==='running'", "run running");
+    assert.equal(await js("document.querySelector('.workbench-detail h1').textContent"), "FBA 库容报告", "the page takes its title from agents/lxe.yaml");
+    await waitFor("document.querySelectorAll('.skill-task-chips input[type=checkbox]').length===15", "choices ready");
+    await waitFor("!document.querySelector('.skill-task-start button').disabled", "skill checked");
+    assert.ok(await js("document.querySelector('.skill-task-main > .ui-empty-state')?.textContent.includes('还没有运行')"));
+    assert.equal(await js("document.querySelectorAll('.skill-task-chips input:checked').length"), 8, "the declared default selects all eight sites");
+    await themes("task-start");
+    await click(".skill-task-start button");
+    assert.ok(await js("document.querySelector('.skill-task > [role=alert]').textContent.includes('有参数需要修改')"));
+    assert.ok(await js("document.querySelector('.skill-task-choices .skill-task-error').textContent.includes('至少选择一项')"), "the empty required field says why");
+    await click(".skill-task-form textarea");
+    await win.webContents.insertText("XP1");
+    await click(".skill-task-form fieldset:nth-of-type(1) .ui-chip:nth-child(2) input");
+    await click(".skill-task-form fieldset:nth-of-type(1) .ui-chip:nth-child(1) input");
+    await click(".skill-task-form fieldset:nth-of-type(2) .ui-chip:last-child input");
+    await click(".skill-task-start button");
+    await waitFor("document.querySelector('.skill-task-form .ui-field-error')?.textContent.includes('格式不对：XP1')", "pattern checked before sending");
+    assert.equal((await state()).calls.filter(call => call.operation === "sessions.send").length, 0, "nothing is sent while a field is wrong");
+    await js("document.querySelector('.skill-task-form textarea').select()");
+    await win.webContents.insertText("SP2600123456");
+    await click(".skill-task-start button");
+    await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='running'", "run running");
     const send = (await state()).calls.find(call => call.operation === "sessions.send");
     assert.deepEqual(Object.keys(send.input), ["text"], "the run opens a new session in the default workspace");
-    assert.ok(send.input.text.startsWith("/amazon-fba-capacity-report\n"));
-    assert.ok(send.input.text.includes("- Amazon-XIUTAI-US\n- Amazon-YYH-US\n"), "stores keep page order");
-    assert.ok(send.input.text.includes("站点：US CA SA AE UK DE AU\n"));
-    assert.equal(await js("document.querySelector('.fba-capacity-start button').disabled"), true, "one run at a time");
+    assert.ok(send.input.text.startsWith("/amazon-fba-capacity-report\n\n工作台任务：FBA 库容报告（capacity-report）\n"));
+    assert.ok(send.input.text.includes("```yaml\ntask: capacity-report\nparams:\n  stores:\n    - Amazon-XIUTAI-US\n    - Amazon-YYH-US\n"), "options keep their declared order");
+    assert.ok(send.input.text.includes("  sites:\n    - US\n    - CA\n    - SA\n    - AE\n    - UK\n    - DE\n    - AU\n  delivery_no:\n    - SP2600123456\n```"));
+    assert.equal(await js("document.querySelector('.skill-task-start button').disabled"), true, "one run at a time");
     // The host's Reduce Motion setting must not decide this assertion.
     win.webContents.debugger.attach("1.3");
     try {
       await win.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
-      assert.equal(await js("getComputedStyle(document.querySelector('.fba-capacity-state .ui-spinner')).animationName"), "ui-spinner-turn", "the running badge spins");
+      assert.equal(await js("getComputedStyle(document.querySelector('.skill-task-state .ui-spinner')).animationName"), "ui-spinner-turn", "the running badge spins");
     } finally { win.webContents.debugger.detach(); }
-    assert.equal(await js("(() => { const form = document.querySelector('.fba-capacity-form').getBoundingClientRect(); const run = document.querySelector('.fba-capacity-run').getBoundingClientRect(); return run.left > form.right && Math.abs(run.top - form.top) < 4; })()"), true, "start on the left, results on the right");
-    assert.equal(await js("(() => { const side = document.querySelector('.fba-capacity-side'), layout = document.querySelector('.fba-capacity-layout').getBoundingClientRect(), box = side.getBoundingClientRect(), run = document.querySelector('.fba-capacity-run').getBoundingClientRect(); return getComputedStyle(side).backgroundSize === '1px calc(100% - 20px)' && Math.abs(box.bottom - layout.bottom) < 1 && Math.abs(box.right - (document.querySelector('.fba-capacity-form').getBoundingClientRect().right + run.left) / 2) < 2; })()"), true, "a rule starting below the header sits midway between the columns");
+    assert.equal(await js("(() => { const form = document.querySelector('.skill-task-form').getBoundingClientRect(); const run = document.querySelector('.skill-task-run').getBoundingClientRect(); return run.left > form.right && Math.abs(run.top - form.top) < 4; })()"), true, "start on the left, results on the right");
+    assert.equal(await js("(() => { const side = document.querySelector('.skill-task-side'), layout = document.querySelector('.skill-task-layout').getBoundingClientRect(), box = side.getBoundingClientRect(), run = document.querySelector('.skill-task-run').getBoundingClientRect(); return getComputedStyle(side).backgroundSize === '1px calc(100% - 20px)' && Math.abs(box.bottom - layout.bottom) < 1 && Math.abs(box.right - (document.querySelector('.skill-task-form').getBoundingClientRect().right + run.left) / 2) < 2; })()"), true, "a rule starting below the header sits midway between the columns");
     const unselectedBorder = await js("getComputedStyle(document.querySelector('.ui-chip:nth-child(3) .ui-chip-body')).borderColor");
     const chip = await js("(() => { const box = document.querySelector('.ui-chip:nth-child(3) span').getBoundingClientRect(); return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) }; })()");
     win.webContents.sendInputEvent({ type: "mouseMove", ...chip });
     await waitFor(`getComputedStyle(document.querySelector('.ui-chip:nth-child(3) .ui-chip-body')).borderColor !== ${JSON.stringify(unselectedBorder)}`, "hover highlights an unchosen chip border");
-    await capture("fba-chip-hover-dark");
+    await capture("task-chip-hover-dark");
     win.webContents.sendInputEvent({ type: "mouseMove", x: 2, y: 2 });
-    assert.match(await js("document.querySelector('.fba-capacity-elapsed').textContent"), /^已运行 \d+ 秒$/, "elapsed time shows while running");
-    assert.deepEqual(await js("[...document.querySelectorAll('.fba-capacity-scope li > span')].map(item => item.textContent)"), ["Amazon-XIUTAI-US", "Amazon-YYH-US"], "the run lists the stores it covers");
-    assert.notEqual(await js("getComputedStyle(document.querySelector('.fba-capacity-state')).backgroundColor"), await js("getComputedStyle(document.querySelector('.fba-capacity-state[data-state]')).color"), "badge pairs a tint with its text colour");
-    await capture("fba-running-dark");
-    await js("behavior.fba.phase('completed')");
-    await waitFor("document.querySelector('.fba-capacity-state').dataset.state==='completed'", "run completed");
-    await waitFor("document.querySelectorAll('.fba-capacity-files li').length===2", "workbooks listed");
-    assert.equal(await js("document.querySelector('.fba-capacity-report, .fba-capacity-run > .fba-capacity-hint')"), null, "a finished run shows only its workbooks");
-    assert.equal(await js("document.querySelector('.fba-capacity-start button').disabled"), false);
-    await themes("fba-complete", true);
+    assert.match(await js("document.querySelector('.skill-task-elapsed').textContent"), /^已运行 \d+ 秒$/, "elapsed time shows while running");
+    assert.deepEqual(await js("[...document.querySelectorAll('.skill-task-scope dd')].map(item => item.textContent)"),
+      ["Amazon-XIUTAI-US、Amazon-YYH-US", "美国、加拿大、沙特阿拉伯、阿联酋、英国、德国、澳大利亚", "SP2600123456"], "the run lists its inputs in words");
+    assert.notEqual(await js("getComputedStyle(document.querySelector('.skill-task-state')).backgroundColor"), await js("getComputedStyle(document.querySelector('.skill-task-state[data-state]')).color"), "badge pairs a tint with its text colour");
+    await capture("task-running-dark");
+    await js("behavior.skillTask.phase('completed')");
+    await waitFor("document.querySelector('.skill-task-state').dataset.state==='completed'", "run completed");
+    await waitFor("document.querySelectorAll('.skill-task-files li').length===2", "delivered files listed");
+    const detail = (await state()).calls.filter(call => call.operation === "sessions.detail" && call.input.message_turn_id).at(-1);
+    assert.deepEqual(detail.input, { session_id: "task-session", message_turn_id: "task-turn-1", message_limit: 200 }, "results come from the run's own turn");
+    assert.ok(await js("document.querySelector('.skill-task-reply strong')?.textContent === '没有'"), "the final reply renders as Markdown");
+    assert.equal(await js("document.querySelector('.skill-task-progress')"), null, "a finished run drops the progress block");
+    assert.equal(await js("document.querySelector('.skill-task-start button').disabled"), false);
+    await themes("task-complete", true);
 
     // Full access is confirmed once, then the session is raised before the task is sent.
-    const toggle = ".fba-capacity-switch input";
+    const toggle = ".skill-task-access .skill-task-switch input";
     assert.equal(await js(`document.querySelector('${toggle}').checked`), false, "Full access starts off");
     await click(toggle);
     await waitFor("Boolean(document.querySelector('.permission-confirm-dialog'))", "Full access asks first");
-    await capture("fba-full-access-confirm-dark");
+    await capture("task-full-access-confirm-dark");
     await click(".permission-confirm-dialog footer button:first-child");
     await waitFor("!document.querySelector('.permission-confirm-dialog')", "cancel closes the dialog");
     assert.equal(await js(`document.querySelector('${toggle}').checked`), false, "cancel keeps it off");
@@ -157,76 +228,71 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await waitFor("Boolean(document.querySelector('.permission-confirm-dialog'))", "Full access asks again");
     await click(".permission-confirm-dialog button[data-variant=contrast]");
     await waitFor(`document.querySelector('${toggle}').checked`, "Full access on");
-    await js("behavior.fba.phase('running')");
+    await js("behavior.skillTask.phase('running')");
     const before = (await state()).calls.length;
-    await click(".fba-capacity-start button");
-    await waitFor("document.querySelector('.fba-capacity-meta')?.textContent.includes('Full access')", "run marked Full access");
+    await click(".skill-task-start button");
+    await waitFor("document.querySelector('.skill-task-meta')?.textContent.includes('Full access')", "run marked Full access");
     const sequence = (await state()).calls.slice(before)
       .filter(call => ["workspaces.register", "sessions.create", "sessions.permission.set", "sessions.send"].includes(call.operation));
     assert.deepEqual(sequence.map(call => call.operation), ["workspaces.register", "sessions.create", "sessions.permission.set", "sessions.send"]);
     assert.equal(sequence[0].input.directory, "/fixture/default", "the session opens in the default workspace");
-    assert.deepEqual(sequence[2].input, { session_id: "fba-full-session", permission_mode: "danger-full-access" });
-    assert.equal(sequence[3].input.session_id, "fba-full-session", "the task goes to the raised session");
-    await capture("fba-full-access-dark");
+    assert.deepEqual(sequence[2].input, { session_id: "task-full-session", permission_mode: "danger-full-access" });
+    assert.equal(sequence[3].input.session_id, "task-full-session", "the task goes to the raised session");
+    await capture("task-full-access-dark");
     // Looking at an older run while the newest one is going does not free the start button.
-    await click(".fba-capacity-history li:nth-child(2) button");
-    await waitFor("document.querySelector('.fba-capacity-run > .ui-notice[data-tone=neutral]') && document.querySelector('.fba-capacity-history li:first-child .fba-capacity-dot').dataset.state==='running'", "older run shown while the newest runs");
-    assert.equal(await js("document.querySelector('.fba-capacity-start button').disabled"), true, "one run at a time, whichever run is shown");
-    assert.ok(await js("document.querySelector('.fba-capacity-start').textContent.includes('上一次运行还没结束')"));
-    await click(".fba-capacity-run > .ui-notice[data-tone=neutral] button");
-    await waitFor("document.querySelector('.fba-capacity-state')?.dataset.state==='running' && !document.querySelector('.fba-capacity-run > .ui-notice[data-tone=neutral]')", "back on the running run");
-    await js("behavior.fba.phase('completed')");
-    await waitFor("document.querySelector('.fba-capacity-state')?.dataset.state==='completed'", "Full access run completed");
+    await click(".skill-task-history li:nth-child(2) button");
+    await waitFor("document.querySelector('.skill-task-run > .ui-notice[data-tone=neutral]') && document.querySelector('.skill-task-history li:first-child .skill-task-dot').dataset.state==='running'", "older run shown while the newest runs");
+    assert.equal(await js("document.querySelector('.skill-task-start button').disabled"), true, "one run at a time, whichever run is shown");
+    assert.ok(await js("document.querySelector('.skill-task-start').textContent.includes('上一次运行还没结束')"));
+    await click(".skill-task-run > .ui-notice[data-tone=neutral] button");
+    await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='running' && !document.querySelector('.skill-task-run > .ui-notice[data-tone=neutral]')", "back on the running run");
+    await js("behavior.skillTask.phase('completed')");
+    await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='completed'", "Full access run completed");
     // History rows carry how each run ended; an older run says so and offers the way back.
-    await waitFor("[...document.querySelectorAll('.fba-capacity-dot')].every(dot => dot.dataset.state==='completed')", "history states known");
-    assert.equal(await js("document.querySelector('.fba-capacity-history li:first-child button').getAttribute('aria-current')"), "true");
-    await click(".fba-capacity-history li:nth-child(2) button");
-    await waitFor("Boolean(document.querySelector('.fba-capacity-run > .ui-notice[data-tone=neutral]'))", "viewing an older run");
-    assert.equal(await js("getComputedStyle(document.querySelector('.fba-capacity-history li:nth-child(2) button')).backgroundColor === getComputedStyle(document.querySelector('.fba-capacity-history li:first-child button')).backgroundColor"), false, "the selected row is filled");
-    await capture("fba-history-dark");
-    await click(".fba-capacity-run > .ui-notice[data-tone=neutral] button");
-    await waitFor("!document.querySelector('.fba-capacity-run > .ui-notice[data-tone=neutral]') && document.querySelector('.fba-capacity-history li:first-child button').getAttribute('aria-current')==='true'", "back to the latest run");
+    await waitFor("[...document.querySelectorAll('.skill-task-dot')].every(dot => dot.dataset.state==='completed')", "history states known");
+    assert.equal(await js("document.querySelector('.skill-task-history li:first-child button').getAttribute('aria-current')"), "true");
+    await click(".skill-task-history li:nth-child(2) button");
+    await waitFor("Boolean(document.querySelector('.skill-task-run > .ui-notice[data-tone=neutral]'))", "viewing an older run");
+    assert.equal(await js("getComputedStyle(document.querySelector('.skill-task-history li:nth-child(2) button')).backgroundColor === getComputedStyle(document.querySelector('.skill-task-history li:first-child button')).backgroundColor"), false, "the selected row is filled");
+    await capture("task-history-dark");
+    await click(".skill-task-run > .ui-notice[data-tone=neutral] button");
+    await waitFor("!document.querySelector('.skill-task-run > .ui-notice[data-tone=neutral]') && document.querySelector('.skill-task-history li:first-child button').getAttribute('aria-current')==='true'", "back to the latest run");
     // A queued run stops by session; the Gateway takes a turn id only for the turn that is executing.
-    await js("behavior.fba.phase('queued')");
-    await waitFor("!document.querySelector('.fba-capacity-start button').disabled", "ready for another run");
-    await click(".fba-capacity-start button");
-    await waitFor("document.querySelector('.fba-capacity-state')?.dataset.state==='queued'", "run queued");
+    await js("behavior.skillTask.phase('queued')");
+    await waitFor("!document.querySelector('.skill-task-start button').disabled", "ready for another run");
+    await click(".skill-task-start button");
+    await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='queued'", "run queued");
     const beforeStop = (await state()).calls.length;
-    await click(".fba-capacity-actions button:nth-of-type(2)");
-    await waitFor("document.querySelector('.fba-capacity-state')?.dataset.state==='cancelled'", "queued run stopped");
+    await click(".skill-task-actions button:nth-of-type(2)");
+    await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='cancelled'", "queued run stopped");
     const stop = (await state()).calls.slice(beforeStop).find(call => call.operation === "sessions.stop");
-    assert.deepEqual(stop.input, { session_id: "fba-full-session" }, "a queued run is stopped without its turn id");
-    assert.equal(await js("document.querySelector('.fba-capacity > [role=alert]')"), null, "stopping a queued run shows no error");
-    // A run whose conversation was deleted says so instead of failing to list its files, and can be removed from the list.
-    assert.equal(await js("document.querySelectorAll('.fba-capacity-history li').length"), 3);
-    await js("behavior.fba.deleteSession('fba-session')");
-    await click(".fba-capacity-history li:last-child button");
-    await waitFor("document.querySelector('.fba-capacity-state')?.dataset.state==='deleted'", "deleted conversation noticed");
-    assert.ok(await js("document.querySelector('.fba-capacity-history li:last-child .fba-capacity-history-state').textContent === '对话已删除'"));
-    assert.deepEqual(await js("[...document.querySelectorAll('.fba-capacity-actions button')].map(button => button.textContent)"), ["打开文件夹", "从记录中移除"], "the saved folder can be opened, then removal");
-    const folder = await js("document.querySelector('.fba-capacity-folder').textContent");
-    assert.match(folder, /^\/fixture\/default\/FBA库容报告\/\d{8}-\d{6}$/, "the workspace path saved at start leads to the run's folder");
-    const beforeOpen = (await state()).calls.length;
-    await click(".fba-capacity-actions button:first-child");
-    await waitFor(`window.behavior.state().calls.slice(${beforeOpen}).some(call => call.operation === "openWorkspace")`, "open requested");
-    assert.deepEqual((await state()).calls.slice(beforeOpen).filter(call => call.operation === "openWorkspace").map(call => call.input), [folder], "open folder goes to that path");
-    assert.equal(await js("document.querySelector('.fba-capacity [role=alert]')"), null, "no raw error for a deleted conversation");
-    assert.equal(await js("document.querySelector('.fba-capacity-files')"), null);
-    await capture("fba-deleted-dark");
-    await click(".fba-capacity-forget");
-    await waitFor("document.querySelectorAll('.fba-capacity-history li').length===2", "run removed from the list");
-    assert.equal(await js("document.querySelector('.fba-capacity-history li:first-child button').getAttribute('aria-current')"), "true", "the newest run is shown after removal");
-    assert.equal(await js("JSON.parse(localStorage.getItem('lxe.workbench.fba-capacity.runs.v1')).length"), 2);
+    assert.deepEqual(stop.input, { session_id: "task-full-session" }, "a queued run is stopped without its turn id");
+    assert.equal(await js("document.querySelector('.skill-task > [role=alert]')"), null, "stopping a queued run shows no error");
+    // A run whose conversation was deleted says so instead of failing to read its files, and can be removed from the list.
+    assert.equal(await js("document.querySelectorAll('.skill-task-history li').length"), 3);
+    await js("behavior.skillTask.deleteSession('task-session')");
+    await click(".skill-task-history li:last-child button");
+    await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='deleted'", "deleted conversation noticed");
+    assert.ok(await js("document.querySelector('.skill-task-history li:last-child .skill-task-history-state').textContent === '对话已删除'"));
+    assert.deepEqual(await js("[...document.querySelectorAll('.skill-task-actions button')].map(button => button.textContent)"), ["从记录中移除"], "only removal is left");
+    assert.equal(await js("document.querySelector('.skill-task [role=alert]')"), null, "no raw error for a deleted conversation");
+    assert.equal(await js("document.querySelector('.skill-task-files')"), null);
+    await capture("task-deleted-dark");
+    await click(".skill-task-forget");
+    await waitFor("document.querySelectorAll('.skill-task-history li').length===2", "run removed from the list");
+    assert.equal(await js("document.querySelector('.skill-task-history li:first-child button').getAttribute('aria-current')"), "true", "the newest run is shown after removal");
+    assert.equal(await js(`JSON.parse(localStorage.getItem('${storageKey("runs")}')).length`), 2);
     assert.equal((await state()).calls.filter(call => call.operation === "sessions.delete").length, 0, "removal never deletes the conversation");
-    assert.ok(await js("[...document.querySelectorAll('.fba-capacity-actions button')].some(button => button.textContent === '从记录中移除')"), "a finished run can be removed too");
+    assert.ok(await js("[...document.querySelectorAll('.skill-task-actions button')].some(button => button.textContent === '从记录中移除')"), "a finished run can be removed too");
     await win.setContentSize(480, 900); await open(1, "en", "tasks");
     // A reload recreates the in-memory fixture; the run itself comes back from local history.
-    await js("behavior.fba.phase('completed')");
-    await waitFor("document.querySelector('.fba-capacity-state')?.dataset.state==='completed'", "history restored");
-    await waitFor("[...document.querySelectorAll('.fba-capacity-dot')].every(dot => dot.dataset.state==='completed')", "older rows refresh until they settle");
-    assert.equal(await js("document.querySelectorAll('.fba-capacity-chips input:checked').length"), 9, "last selection is remembered");
-    assert.equal(await js("document.querySelector('.fba-capacity-switch input').checked"), true, "Full access choice is remembered");
-    await capture("fba-narrow-en", true);
+    await js("behavior.skillTask.phase('completed')");
+    await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='completed'", "history restored");
+    await waitFor("[...document.querySelectorAll('.skill-task-dot')].every(dot => dot.dataset.state==='completed')", "older rows refresh until they settle");
+    await waitFor("document.querySelectorAll('.skill-task-chips input:checked').length===9", "last values are remembered");
+    assert.equal(await js("document.querySelector('.skill-task-form textarea').value"), "SP2600123456");
+    assert.equal(await js(`document.querySelector('${toggle}').checked`), true, "Full access choice is remembered");
+    await capture("task-narrow-en", true);
     await win.setContentSize(1200, 900);
   });
 };

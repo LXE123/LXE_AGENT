@@ -1,7 +1,7 @@
 import { Notice } from "./shared/ui/notice";
 import { AutomationsPage } from "./features/automations/AutomationsPage";
 import { AmazonV2SettingsWorkbench } from "./features/workbench/amazon-v2-settings-view";
-import { FbaCapacityWorkbench } from "./features/workbench/fba-capacity-view";
+import { SkillTaskWorkbench } from "./features/workbench/skill-task-view";
 import { SessionSidebar } from "./features/sessions/SessionSidebar";
 import { ConversationPage } from "./features/sessions/ConversationPage";
 import { CapabilitiesPage } from "./features/capabilities/CapabilitiesPage";
@@ -69,7 +69,7 @@ import { DashboardRootErrorBoundary } from "./root-error-boundary";
 import { useThreeStateSidebar } from "./shared/use-three-state-sidebar";
 import { SidebarResizer } from "./shared/sidebar-resizer";
 import { NavigationRail } from "./shared/navigation-rail";
-import { workbenchParent, type DashboardSection } from "./shared/navigation";
+import { parseWorkbenchTaskView, workbenchParent, type DashboardSection } from "./shared/navigation";
 import { AppFrame } from "./shared/app-frame";
 const DOCS_HOME_PATH = "README.md";
 
@@ -187,6 +187,7 @@ function App({
         ? `${formatDate(selectedSession.last_active_at)} · ${formatNumber(selectedSession.input_tokens + selectedSession.output_tokens)} ${t.sessions.tokenSuffix}`
         : ""
       : "";
+  const workbenchTask = parseWorkbenchTaskView(workbenchView);
   const runtimeStatusNavigationKey = `${activeSection}:${workbenchView}:${capabilityView}:${activityView}:${selectedSessionId}`;
   const runtimeStatusPopover = (
     <RuntimeStatusPopover
@@ -276,8 +277,10 @@ function App({
             {activeSection === "workbench" && (workbenchView === "tasks" || workbenchView === "tools") ? (
               <WorkbenchIndex
                 view={workbenchView}
+                ready={dashboardRuntimeReady}
                 assetStatus={assetSlotStatus}
                 onOpen={openWorkbenchView}
+                onOpenTeamSkills={() => openDashboardSection("team-skills")}
                 syntheticPerformerStatus=""
               />
             ) : null}
@@ -287,8 +290,11 @@ function App({
             {activeSection === "workbench" && workbenchView === "amazon-v2-settings" ? (
               <AmazonV2SettingsWorkbench onBack={() => openWorkbenchView(workbenchParent(workbenchView))} />
             ) : null}
-            {activeSection === "workbench" && workbenchView === "fba-capacity" ? (
-              <FbaCapacityWorkbench
+            {activeSection === "workbench" && workbenchTask ? (
+              <SkillTaskWorkbench
+                key={workbenchView}
+                skillName={workbenchTask.skill}
+                taskId={workbenchTask.task}
                 ready={dashboardRuntimeReady}
                 defaultDirectory={desktopHealth.workspace_root}
                 onBack={() => openWorkbenchView(workbenchParent(workbenchView))}

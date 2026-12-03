@@ -7,10 +7,12 @@ export type ActivityView = "stats";
 /**
  * Workbench opens on skill tasks, which run in background conversations; settings and tools that act
  * directly sit on a second sub-page. Each tool belongs to one sub-page and returns to it.
+ * Skill tasks come from the skills' own `agents/lxe.yaml`, so their views are named by skill and task id.
  */
 export type WorkbenchIndexView = "tasks" | "tools";
-export type WorkbenchToolView = "fba-capacity" | "synthetic-performer" | "input-assets" | "amazon-v2-settings";
-export type WorkbenchView = WorkbenchIndexView | WorkbenchToolView;
+export type WorkbenchToolView = "synthetic-performer" | "input-assets" | "amazon-v2-settings";
+export type WorkbenchTaskView = `task:${string}/${string}`;
+export type WorkbenchView = WorkbenchIndexView | WorkbenchToolView | WorkbenchTaskView;
 
 export type DashboardRouteSelection = {
   section: DashboardSection;
@@ -42,7 +44,6 @@ const CAPABILITY_VIEWS = new Set<CapabilityView>([
 const ACTIVITY_VIEWS = new Set<ActivityView>(["stats"]);
 
 const WORKBENCH_TOOL_PARENTS: Record<WorkbenchToolView, WorkbenchIndexView> = {
-  "fba-capacity": "tasks",
   "amazon-v2-settings": "tools",
   "synthetic-performer": "tools",
   "input-assets": "tools",
@@ -50,8 +51,21 @@ const WORKBENCH_TOOL_PARENTS: Record<WorkbenchToolView, WorkbenchIndexView> = {
 
 const WORKBENCH_VIEWS = new Set<WorkbenchView>(["tasks", "tools", ...Object.keys(WORKBENCH_TOOL_PARENTS) as WorkbenchToolView[]]);
 
+const TASK_VIEW = /^task:([^/\s]+)\/([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+
+export function workbenchTaskView(skill: string, task: string): WorkbenchTaskView {
+  return `task:${skill}/${task}`;
+}
+
+/** The skill and task a task view names, or null for any other view. */
+export function parseWorkbenchTaskView(view: unknown): { skill: string; task: string } | null {
+  const match = typeof view === "string" ? TASK_VIEW.exec(view) : null;
+  return match ? { skill: match[1]!, task: match[2]! } : null;
+}
+
 export function workbenchParent(view: WorkbenchView): WorkbenchIndexView {
-  return view === "tasks" || view === "tools" ? view : WORKBENCH_TOOL_PARENTS[view];
+  if (view === "tasks" || view === "tools") return view;
+  return parseWorkbenchTaskView(view) ? "tasks" : WORKBENCH_TOOL_PARENTS[view as WorkbenchToolView];
 }
 
 export function workbenchTools(index: WorkbenchIndexView): WorkbenchToolView[] {
@@ -97,7 +111,7 @@ export function storeCapabilityView(
 }
 
 export function normalizeWorkbenchView(value: unknown): WorkbenchView {
-  return typeof value === "string" && WORKBENCH_VIEWS.has(value as WorkbenchView)
+  return typeof value === "string" && (WORKBENCH_VIEWS.has(value as WorkbenchView) || parseWorkbenchTaskView(value))
     ? value as WorkbenchView
     : "tasks";
 }

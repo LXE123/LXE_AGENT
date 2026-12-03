@@ -94,12 +94,12 @@ $ lxeskill help replenishment
 备货：库存与销量采集、分析和补货计算
 
 东南亚及巴西备货：
-  philippines reports export       取数并合并菲律宾库存动销和库存列表
-  mabang brazil reports export     导出马帮巴西海外仓报表
-  mabang order-import generate     根据巴西、马来西亚、越南、菲律宾、印尼或泰国备货清单生成马帮订单导入模板
-  mabang-tms products export       导出马帮 TMS 商品、库存和销量
-  yacang reports export            导出雅仓报表
-  shangman products export         导出上马商品、库存和销量
+  philippines reports export    取数并合并菲律宾库存动销和库存列表
+  mabang brazil reports export  导出马帮巴西海外仓报表
+  mabang order-import generate  根据巴西、马来西亚、越南、菲律宾、印尼或泰国备货清单生成马帮订单导入模板
+  mabang-tms products export    导出马帮 TMS 商品、库存和销量
+  yacang reports export         导出雅仓报表
+  shangman products export      导出上马商品、库存和销量
 
 雅仓登录：
   yacang login  管理雅仓验证码登录与本地登录态
@@ -109,6 +109,9 @@ $ lxeskill help replenishment
   shangman login submit   提交验证码
   shangman login status   查询登录状态
   shangman login clear    清除登录状态
+
+马帮采购：
+  mabang purchase inventory-sku export  按商品编码导出马帮深圳仓库存数据
 
 Amazon 备货：
   replenish template                      管理备货算法参数方案

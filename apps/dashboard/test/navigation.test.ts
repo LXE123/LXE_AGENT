@@ -5,7 +5,9 @@ import {
   dashboardRouteFromHistory,
   readStoredCapabilityView,
   storeCapabilityView,
+  parseWorkbenchTaskView,
   workbenchParent,
+  workbenchTaskView,
   workbenchTools,
 } from "../src/shared/navigation";
 
@@ -98,10 +100,18 @@ describe("Dashboard information architecture", () => {
     expect(dashboardRouteFromHistory({ section: "workbench" }, "skills").workbenchView).toBe("tasks");
     expect(dashboardRouteFromHistory({ section: "workbench", workbenchView: "tools" }, "skills").workbenchView).toBe("tools");
     expect(dashboardRouteFromHistory({ section: "workbench", workbenchView: "index" }, "skills").workbenchView).toBe("tasks");
-    expect(workbenchTools("tasks")).toEqual(["fba-capacity"]);
+    expect(workbenchTools("tasks")).toEqual([]);
     expect(workbenchTools("tools")).toEqual(["amazon-v2-settings", "synthetic-performer", "input-assets"]);
-    expect(workbenchParent("fba-capacity")).toBe("tasks");
+    expect(workbenchParent(workbenchTaskView("mabang-delivery-data", "packing-list"))).toBe("tasks");
     expect(workbenchParent("input-assets")).toBe("tools");
     expect(workbenchParent("tools")).toBe("tools");
+  });
+
+  test("skill task views name a skill and a task id", () => {
+    const view = workbenchTaskView("amazon-fba-capacity-report", "capacity-report");
+    expect(view).toBe("task:amazon-fba-capacity-report/capacity-report");
+    expect(parseWorkbenchTaskView(view)).toEqual({ skill: "amazon-fba-capacity-report", task: "capacity-report" });
+    expect(dashboardRouteFromHistory({ section: "workbench", workbenchView: view }, "skills").workbenchView).toBe(view);
+    expect(parseWorkbenchTaskView("task:skill/Bad_Id")).toBeNull();
   });
 });

@@ -81,9 +81,11 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
   await step("workbench directory preserves all destinations and works in both themes", async () => {
     const tab = index => `.workbench-subnav .workspace-subnav-item:nth-child(${index})`;
     const listed = (index, count) => `document.querySelector('${tab(index)}')?.getAttribute('aria-current')==='page' && document.querySelectorAll('.workbench-tool-card').length===${count}`;
-    const groups = [{ index: 1, count: 1, name: "tasks" }, { index: 2, count: 3, name: "tools" }];
+    // No installed skill declares a task here, so the tasks page explains where tasks come from.
+    const noTasks = `${listed(1, 0)} && Boolean(document.querySelector('.workbench-task-notice button'))`;
+    const groups = [{ index: 1, count: 0, name: "tasks" }, { index: 2, count: 3, name: "tools" }];
     await open("workbench");
-    await waitFor(listed(1, 1), "workbench opens on skill tasks");
+    await waitFor(noTasks, "workbench opens on skill tasks");
     for (const group of groups) {
       await click(tab(group.index));
       await waitFor(listed(group.index, group.count), group.name + " directory");
@@ -118,7 +120,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await waitFor("document.querySelector('.workbench-tool-grid')?.dataset.layout==='list'", "back to list view");
     await win.setContentSize(480, 900);
     await open("workbench", "en");
-    await waitFor(listed(1, 1), "narrow directory");
+    await waitFor(noTasks, "narrow directory");
     await click(tab(2));
     await waitFor(listed(2, 3), "narrow tools");
     await noOverflow(".content-panel, .workbench-index, .workbench-tool-card, .workbench-subnav");
@@ -190,7 +192,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await waitFor("!document.querySelector('.runtime-status-popover:popover-open')", "outside click dismisses the status");
     assert.equal(await js("document.querySelector('.team-skills-viewport > iframe')?.contentDocument.querySelector('webview').getWebContentsId()"), guest.id);
     await js("history.back()");
-    await waitFor("document.querySelectorAll('.workbench-tool-card').length===1", "back restores the directory");
+    await waitFor("Boolean(document.querySelector('.workbench-task-notice'))", "back restores the directory");
     assert.ok(!guest.isDestroyed(), "switching away keeps the catalog guest alive");
     assert.ok(await js("document.querySelector('.team-skills-page').hidden"));
     await click(".tab-team-skills");
