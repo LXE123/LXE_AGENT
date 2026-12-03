@@ -1,3 +1,4 @@
+import { Tooltip } from "../../shared/ui/tooltip";
 import { InlineError } from "../../shared/ui/feedback";
 import { Field, Textarea } from "../../shared/ui/field";
 import { Button, IconButton } from "../../shared/ui/button";
@@ -216,7 +217,9 @@ export function UserQuestionCard({ request, onAnswered, onBusy }: {
     </div>
     <footer className="user-question-actions">
       <div className="user-question-buttons">
-        <Button className="user-question-skip" disabled={disabled} onClick={skip} aria-label={t.skipQuestion} title={t.skipQuestion}>{t.skip}</Button>
+        <Tooltip content={t.skipQuestion}>
+          <Button className="user-question-skip" disabled={disabled} onClick={skip} aria-label={t.skipQuestion}>{t.skip}</Button>
+        </Tooltip>
         <Button trailingIcon={!otherQuestionsComplete && !submissionFailed ? ArrowRight : undefined} className="user-question-continue" type="submit" disabled={disabled || (!pageHasAnswer && !pageComplete)}>
           {submitting ? t.submitting : submitted ? t.received : submissionFailed ? t.retry : otherQuestionsComplete ? t.done : t.next}
         </Button>

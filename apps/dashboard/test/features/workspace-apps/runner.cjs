@@ -33,7 +33,7 @@ app.whenReady().then(async()=>{
    assert.deepEqual(await js('fixture.calls.find(c=>c.directory)'),{directory:'/first',id:'vscode'});
    assert.equal(await js("localStorage.getItem('lxe.workspace-open.application.v1')"),'vscode');
    assert.equal(await js("document.querySelectorAll('#existing .conversation-workspace-label').length"),0);
-   assert.ok(await js("document.querySelector('#existing .workspace-open-split button').title.endsWith('/first')"));
+   assert.ok(await js("document.querySelector('#existing .workspace-open-split button').ariaDescribedByElements[0]?.textContent.endsWith('/first')"));
   });
   await step('Popup keyboard navigation, focus return and sidebar webpage',async()=>{
    await wait("!!document.querySelector('.tool-browser-page iframe:not([hidden])')",'webpage visible before menu');

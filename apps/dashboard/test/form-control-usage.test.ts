@@ -47,7 +47,8 @@ beforeAll(async () => {
       if (!isJsxAttribute(attr)) continue;
       const name = attr.name.getText();
       const value = attr.initializer && isJsxExpression(attr.initializer) ? attr.initializer.expression : attr.initializer;
-      if (!sharedMenu && (name === "popover" ||
+      const sharedHint = file === "shared/ui/tooltip.tsx" && value && isStringLiteralLikeNode(value) && value.text === "hint";
+      if (!sharedMenu && ((name === "popover" && !sharedHint) ||
         (name === "role" && value && isStringLiteralLikeNode(value) && ["menu", "menuitem", "menuitemradio"].includes(value.text)))) {
         rawMenus[file] = (rawMenus[file] ?? 0) + 1;
       }

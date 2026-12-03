@@ -1,3 +1,4 @@
+import { Tooltip } from "../../shared/ui/tooltip";
 import { Notice } from "../../shared/ui/notice";
 import { Spinner } from "../../shared/ui/spinner";
 import { EmptyState, LoadingState, InlineError } from "../../shared/ui/feedback";
@@ -568,25 +569,26 @@ function TurnFileList({
           const error = errors.get(file.artifact_id) ?? "";
           return (
             <div className="turn-file-item" key={file.artifact_id}>
-              <button
-                aria-busy={isOpening}
-                aria-label={t.conversation.openFile(file.name)}
-                className="turn-file-card"
-                disabled={isOpening}
-                onClick={() => void open(file.artifact_id)}
-                title={t.conversation.openFile(file.name)}
-                type="button"
-              >
-                <span aria-hidden="true" className="turn-file-extension">
-                  {FILE_TYPE_ICONS[extension]
-                    ? <img alt="" draggable={false} src={FILE_TYPE_ICONS[extension]} />
-                    : extension}
-                </span>
-                <span className="file-card-title"><span className="turn-file-name" title={file.name}>{file.name}</span>{panel && sessionId ? <FileAvailabilityBadge file={{ session_id: sessionId, kind: "artifact", id: file.artifact_id }} /> : null}</span>
-                {isOpening
-                  ? <Spinner size="sm" className="turn-file-action" />
-                  : null}
-              </button>
+              <Tooltip content={t.conversation.openFile(file.name)}>
+                <button
+                  aria-busy={isOpening}
+                  aria-label={t.conversation.openFile(file.name)}
+                  className="turn-file-card"
+                  disabled={isOpening}
+                  onClick={() => void open(file.artifact_id)}
+                  type="button"
+                >
+                  <span aria-hidden="true" className="turn-file-extension">
+                    {FILE_TYPE_ICONS[extension]
+                      ? <img alt="" draggable={false} src={FILE_TYPE_ICONS[extension]} />
+                      : extension}
+                  </span>
+                  <span className="file-card-title"><span className="turn-file-name" title={file.name}>{file.name}</span>{panel && sessionId ? <FileAvailabilityBadge file={{ session_id: sessionId, kind: "artifact", id: file.artifact_id }} /> : null}</span>
+                  {isOpening
+                    ? <Spinner size="sm" className="turn-file-action" />
+                    : null}
+                </button>
+              </Tooltip>
               {/* Preview and native open are sibling buttons inside one card. */}
               {panel && sessionId ? <OpenFileButton file={{ session_id: sessionId, kind: "artifact", id: file.artifact_id }} /> : <IconButton
                 size="sm" icon={FolderOpen}
@@ -647,17 +649,18 @@ function InputAttachmentList({
         const canOpen = hasTextPreview || Boolean(onOpen);
         return (
           <span className={`input-attachment-chip${draft ? " input-attachment-file" : ""}`} key={attachment.attachment_id}>
-            <button
-              aria-haspopup={hasTextPreview ? "dialog" : undefined}
-              className="turn-file-chip"
-              disabled={!canOpen}
-              onClick={() => hasTextPreview ? setPreviewId(attachment.attachment_id) : void open(attachment.attachment_id)}
-              title={canOpen ? t.conversation.openFile(attachment.name) : attachment.name}
-              type="button"
-            >
-              {draft ? <FileAttachmentIcon name={attachment.name} /> : <Paperclip size={ICON.sm} />}
-              <FileAttachmentInfo name={attachment.name} />
-            </button>
+            <Tooltip content={canOpen ? t.conversation.openFile(attachment.name) : attachment.name}>
+              <button
+                aria-haspopup={hasTextPreview ? "dialog" : undefined}
+                className="turn-file-chip"
+                disabled={!canOpen}
+                onClick={() => hasTextPreview ? setPreviewId(attachment.attachment_id) : void open(attachment.attachment_id)}
+                type="button"
+              >
+                {draft ? <FileAttachmentIcon name={attachment.name} /> : <Paperclip size={ICON.sm} />}
+                <FileAttachmentInfo name={attachment.name} />
+              </button>
+            </Tooltip>
             {onRemove ? (
               <IconButton
                 size="sm" icon={X}
@@ -700,18 +703,19 @@ export function ConversationModelPicker({
 
   return (
     <div className="conversation-model-picker">
-      <button
-        {...triggerProps}
-        aria-label={`${t.models.currentModel}: ${triggerLabel}`}
-        className="composer-toolbar-control conversation-model-trigger"
-        disabled={disabled || loading || !current}
-        title={t.models.effectiveNextTurn}
-        type="button"
-      >
-        <ProviderBrandMark provider={current?.provider} size={ICON.sm} />
-        <span className="conversation-model-name">{triggerLabel}</span>
-        {saving ? <Spinner size="sm" /> : null}
-      </button>
+      <Tooltip content={t.models.effectiveNextTurn}>
+        <button
+          {...triggerProps}
+          aria-label={`${t.models.currentModel}: ${triggerLabel}`}
+          className="composer-toolbar-control conversation-model-trigger"
+          disabled={disabled || loading || !current}
+          type="button"
+        >
+          <ProviderBrandMark provider={current?.provider} size={ICON.sm} />
+          <span className="conversation-model-name">{triggerLabel}</span>
+          {saving ? <Spinner size="sm" /> : null}
+        </button>
+      </Tooltip>
       <Menu {...menuProps} label={t.models.model} className="conversation-model-menu">
         <MenuLabel>{t.models.model}</MenuLabel>
         <div className="conversation-model-options">
@@ -750,7 +754,6 @@ function ConversationThinkingPicker({
   const [open, setOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [dragRatio, setDragRatio] = useState<number | null>(null);
-  const helpId = React.useId();
   const panelId = React.useId();
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -834,41 +837,35 @@ function ConversationThinkingPicker({
 
   return (
     <div className="conversation-thinking-picker">
-      <button
-        aria-controls={panelId}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        aria-label={`${t.models.thinkingEffort}: ${selectedLabel}`}
-        className="composer-toolbar-control conversation-thinking-trigger"
-        disabled={disabled || saving || !editable}
-        popoverTarget={panelId}
-        onClick={event => { event.preventDefault(); setOpen(!open); }}
-        ref={setTrigger}
-        title={editable ? t.models.thinkingEffectiveNextTurn : t.models.providerManaged}
-        type="button"
-      >
-        <span>{selectedLabel}</span>
-        {saving ? <Spinner size="sm" /> : null}
-      </button>
+      <Tooltip content={editable ? t.models.thinkingEffectiveNextTurn : t.models.providerManaged}>
+        <button
+          aria-controls={panelId}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          aria-label={`${t.models.thinkingEffort}: ${selectedLabel}`}
+          className="composer-toolbar-control conversation-thinking-trigger"
+          disabled={disabled || saving || !editable}
+          popoverTarget={panelId}
+          onClick={event => { event.preventDefault(); setOpen(!open); }}
+          ref={setTrigger}
+          type="button"
+        >
+          <span>{selectedLabel}</span>
+          {saving ? <Spinner size="sm" /> : null}
+        </button>
+      </Tooltip>
       <Popover id={panelId} open={open} onOpenChange={setOpen} anchor={trigger} placement="top-end"
-        aria-label={t.models.thinkingEffort} className="conversation-thinking-menu" role="dialog" overflow="visible">
+        aria-label={t.models.thinkingEffort} className="conversation-thinking-menu" role="dialog">
         <div className="conversation-thinking-content">
           <div className="conversation-thinking-heading">
             <span>
               {t.models.thinkingEffort} <strong>{selectedLabel}</strong>
             </span>
-            <button
-              aria-label={t.models.thinkingEffortHelp}
-              aria-describedby={helpId}
-              className="conversation-thinking-help"
-              type="button"
-            >
-              <CircleHelp aria-hidden size={ICON.sm} />
-              <span className="conversation-thinking-tooltip" id={helpId} role="tooltip">
-                <span>{t.models.thinkingEffortHint}</span>
-                <small>{t.models.thinkingEffectiveNextTurn}</small>
-              </span>
-            </button>
+            <Tooltip content={<>{t.models.thinkingEffortHint}<br />{t.models.thinkingEffectiveNextTurn}</>}>
+              <button aria-label={t.models.thinkingEffortHelp} className="conversation-thinking-help" type="button">
+                <CircleHelp aria-hidden size={ICON.sm} />
+              </button>
+            </Tooltip>
           </div>
           <div aria-hidden className="conversation-thinking-scale-labels">
             <span>{t.models.faster}</span>
@@ -887,24 +884,24 @@ function ConversationThinkingPicker({
                 const selected = level === selectedLevel;
                 const label = modelThinkingLevelLabel(current, level);
                 return (
-                  <button
-                    aria-checked={selected}
-                    aria-label={label}
-                    className={selected ? "conversation-thinking-level selected" : "conversation-thinking-level"}
-                    disabled={saving}
-                    key={level}
-                    onClick={(event) => {
-                      // Pointer activation is committed by finishDragging;
-                      // detail=0 preserves keyboard and assistive activation.
-                      if (event.detail === 0) applyLevel(level);
-                    }}
-                    role="radio"
-                    style={{ left: `${notchPosition(index)}%` }}
-                    title={label}
-                    type="button"
-                  >
-                    <span aria-hidden className="conversation-thinking-dot" />
-                  </button>
+                  <Tooltip key={level} content={label}>
+                    <button
+                      aria-checked={selected}
+                      aria-label={label}
+                      className={selected ? "conversation-thinking-level selected" : "conversation-thinking-level"}
+                      disabled={saving}
+                      onClick={(event) => {
+                        // Pointer activation is committed by finishDragging;
+                        // detail=0 preserves keyboard and assistive activation.
+                        if (event.detail === 0) applyLevel(level);
+                      }}
+                      role="radio"
+                      style={{ left: `${notchPosition(index)}%` }}
+                      type="button"
+                    >
+                      <span aria-hidden className="conversation-thinking-dot" />
+                    </button>
+                  </Tooltip>
                 );
               })}
               <span
@@ -962,31 +959,32 @@ function ConversationContextMeter({
 
   return (
     <div className="conversation-context-meter">
-      <button
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        aria-controls={panelId}
-        aria-label={label}
-        className="composer-toolbar-control conversation-context-trigger"
-        data-level={ratio >= 0.9 ? "critical" : ratio >= 0.7 ? "warn" : "normal"}
-        popoverTarget={panelId}
-        onClick={event => { event.preventDefault(); setOpen(!open); }}
-        ref={setTrigger}
-        title={metrics?.context_source ? `${t.conversation.contextMeter[metrics.context_source]} · ${percent}` : label}
-        type="button"
-      >
-        <svg aria-hidden className="conversation-context-ring" viewBox="0 0 22 22">
-          <circle className="conversation-context-ring-track" cx="11" cy="11" r={CONTEXT_RING_RADIUS} />
-          <circle
-            className="conversation-context-ring-value"
-            cx="11"
-            cy="11"
-            r={CONTEXT_RING_RADIUS}
-            strokeDasharray={CONTEXT_RING_CIRCUMFERENCE}
-            strokeDashoffset={CONTEXT_RING_CIRCUMFERENCE * (1 - ratio)}
-          />
-        </svg>
-      </button>
+      <Tooltip content={metrics?.context_source ? `${t.conversation.contextMeter[metrics.context_source]} · ${percent}` : label}>
+        <button
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          aria-controls={panelId}
+          aria-label={label}
+          className="composer-toolbar-control conversation-context-trigger"
+          data-level={ratio >= 0.9 ? "critical" : ratio >= 0.7 ? "warn" : "normal"}
+          popoverTarget={panelId}
+          onClick={event => { event.preventDefault(); setOpen(!open); }}
+          ref={setTrigger}
+          type="button"
+        >
+          <svg aria-hidden className="conversation-context-ring" viewBox="0 0 22 22">
+            <circle className="conversation-context-ring-track" cx="11" cy="11" r={CONTEXT_RING_RADIUS} />
+            <circle
+              className="conversation-context-ring-value"
+              cx="11"
+              cy="11"
+              r={CONTEXT_RING_RADIUS}
+              strokeDasharray={CONTEXT_RING_CIRCUMFERENCE}
+              strokeDashoffset={CONTEXT_RING_CIRCUMFERENCE * (1 - ratio)}
+            />
+          </svg>
+        </button>
+      </Tooltip>
       <Popover id={panelId} open={open} onOpenChange={setOpen} anchor={trigger} placement="top-end"
         aria-label={t.conversation.contextMeter.title} className="conversation-context-panel" role="dialog">
         <div className="conversation-context-content">
@@ -1216,16 +1214,17 @@ export function ConversationComposer({
         </UserQuestionGate>
         <div className="conversation-compose-actions">
           <div className="conversation-compose-leading">
-            <button
-              aria-label={t.conversation.addFiles}
-              className="composer-toolbar-control conversation-attach-button"
-              disabled={!runtimeReady || sending}
-              onClick={() => void selectFiles()}
-              title={t.conversation.addFiles}
-              type="button"
-            >
-              <Paperclip size={ICON.md} strokeWidth={1.75} />
-            </button>
+            <Tooltip content={t.conversation.addFiles}>
+              <button
+                aria-label={t.conversation.addFiles}
+                className="composer-toolbar-control conversation-attach-button"
+                disabled={!runtimeReady || sending}
+                onClick={() => void selectFiles()}
+                type="button"
+              >
+                <Paperclip size={ICON.md} strokeWidth={1.75} />
+              </button>
+            </Tooltip>
             <PermissionPicker key={conversationKey} sessionId={permissionSessionId ?? conversationKey} initialMode={permissionMode} ready={runtimeReady} />
             {!runtimeReady ? <span className="conversation-input-hint">{runtimeUnavailableMessage}</span> : null}
           </div>
@@ -1245,23 +1244,24 @@ export function ConversationComposer({
               onChange={onThinkingLevelChange}
               saving={thinkingSaving}
             />
-            <button
-              aria-label={actionLabel}
-              className="conversation-send-button"
-              data-mode={showStop ? "stop" : "send"}
-              disabled={showStop
-                ? stopPending
-                : !runtimeReady || Boolean(question) || modelSaving || thinkingSaving || sending || attachmentDraft.pending > 0 || !hasDraft}
-              onClick={() => void (showStop ? stop() : submit())}
-              title={actionLabel}
-              type="button"
-            >
-              {(showStop ? stopPending : sending)
-                ? <Spinner size="md" />
-                : showStop
-                  ? <Square aria-hidden fill="currentColor" size={ICON.sm} strokeWidth={0} />
-                  : <ArrowUp aria-hidden size={ICON.md} strokeWidth={2} />}
-            </button>
+            <Tooltip content={actionLabel}>
+              <button
+                aria-label={actionLabel}
+                className="conversation-send-button"
+                data-mode={showStop ? "stop" : "send"}
+                disabled={showStop
+                  ? stopPending
+                  : !runtimeReady || Boolean(question) || modelSaving || thinkingSaving || sending || attachmentDraft.pending > 0 || !hasDraft}
+                onClick={() => void (showStop ? stop() : submit())}
+                type="button"
+              >
+                {(showStop ? stopPending : sending)
+                  ? <Spinner size="md" />
+                  : showStop
+                    ? <Square aria-hidden fill="currentColor" size={ICON.sm} strokeWidth={0} />
+                    : <ArrowUp aria-hidden size={ICON.md} strokeWidth={2} />}
+              </button>
+            </Tooltip>
           </div>
         </div>
       </div>
@@ -1338,9 +1338,11 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
     return <section className="tool-turn-group embedded single conversation-chrome-theme"><ul className="tool-op-list"><li className={`tool-op state-${operation.status}`}>
       <button className="tool-op-summary" type="button" aria-expanded={expanded} onClick={() => onToggle(row.id)}>
         <span className="tool-op-name">{t.message.toolActions[operation.action]}</span><span className="tool-op-argument">{operation.target}</span>
-        <span className="tool-status-icon" role="img" aria-label={statusLabel} title={statusLabel} data-tool-status={operation.status}>
-          {StatusIcon ? <StatusIcon aria-hidden="true" size={ICON.sm} /> : <Spinner size="sm" />}
-        </span>
+        <Tooltip content={statusLabel}>
+          <span className="tool-status-icon" role="img" aria-label={statusLabel} data-tool-status={operation.status}>
+            {StatusIcon ? <StatusIcon aria-hidden="true" size={ICON.sm} /> : <Spinner size="sm" />}
+          </span>
+        </Tooltip>
       </button>
       {expanded ? <div className="tool-op-body">{row.operation ? defaultToolOperationBody(operation) : <LiveToolOperationBody operation={operation} />}</div> : null}
     </li></ul></section>;
@@ -1784,6 +1786,7 @@ export const SessionsIndex = React.memo(function SessionsIndex({
     const statusLabel=failure?`${t.sessionStatus.syncError}: ${failure}`:t.sessionStatus[state];
     const hasBranches = Boolean(branch?.children.length);
     const expanded = !collapsedBranches.has(session.session_id);
+    const branchLabel = expanded ? t.sessions.collapseBranches(sessionTitle) : t.sessions.expandBranches(sessionTitle);
     const branchesId = `session-branches-${session.session_id}`;
     return (
       <div className={`session-index-item${selected ? " active" : ""}${menuOpen ? " menu-open" : ""}${hasBranches ? " has-branches" : ""}`}
@@ -1802,19 +1805,20 @@ export const SessionsIndex = React.memo(function SessionsIndex({
           type="button"
           onClick={() => onOpen(session)}
         >
-          <span className="session-index-icon" data-session-state={state} role="img" aria-label={statusLabel} title={statusLabel} />
+          <Tooltip content={statusLabel}><span className="session-index-icon" data-session-state={state} role="img" aria-label={statusLabel} /></Tooltip>
           <span className="primary-cell" onDoubleClick={event => { if (session.blank) return; event.preventDefault(); onRenameSession?.(session); }}>{sessionTitle}{trimmedQuery ? <small className="session-workspace-result" title={session.workspace.directory}>{session.workspace.directory}</small> : null}</span>
         </button>
-        {hasBranches && <button type="button" className="session-branch-toggle" aria-expanded={expanded}
-          aria-controls={branchesId} aria-label={expanded ? t.sessions.collapseBranches(sessionTitle) : t.sessions.expandBranches(sessionTitle)}
-          title={expanded ? t.sessions.collapseBranches(sessionTitle) : t.sessions.expandBranches(sessionTitle)}
-          onClick={() => setCollapsedBranches(previous => {
-            const next = new Set(previous);
-            if (expanded) next.add(session.session_id); else next.delete(session.session_id);
-            return next;
-          })}>
-          {expanded ? <ChevronDown size={ICON.xs} aria-hidden="true" /> : <ChevronRight size={ICON.xs} aria-hidden="true" />}
-        </button>}
+        {hasBranches && <Tooltip content={branchLabel}>
+          <button type="button" className="session-branch-toggle" aria-expanded={expanded}
+            aria-controls={branchesId} aria-label={branchLabel}
+            onClick={() => setCollapsedBranches(previous => {
+              const next = new Set(previous);
+              if (expanded) next.add(session.session_id); else next.delete(session.session_id);
+              return next;
+            })}>
+            {expanded ? <ChevronDown size={ICON.xs} aria-hidden="true" /> : <ChevronRight size={ICON.xs} aria-hidden="true" />}
+          </button>
+        </Tooltip>}
         <IconButton
           size="sm" icon={MoreVertical}
           aria-expanded={menuOpen}

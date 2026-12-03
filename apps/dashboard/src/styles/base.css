@@ -102,6 +102,8 @@
   --bg: #fcfcfb;
   --surface: #ffffff;
   --surface-popover: #ffffff;
+  --tooltip-bg: #0b0b0b;
+  --tooltip-fg: #ffffff;
   --surface-chrome: #f7f7f6; /* opaque tint for diagram canvases and title bars */
   /* Neutral overlays, translucent so they read the same on any plane. */
   --fill: rgb(11 11 11 / 5%); /* hover, muted blocks, inline code, disabled controls */
@@ -217,6 +219,8 @@ button {
   --bg: #151515;
   --surface: #1a1a19;
   --surface-popover: #232322;
+  --tooltip-bg: var(--surface-popover);
+  --tooltip-fg: var(--text);
   --surface-chrome: #1a1a19;
   --fill: rgb(255 255 255 / 5%);
   --fill-strong: rgb(255 255 255 / 10%);

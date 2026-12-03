@@ -1,3 +1,4 @@
+import { Tooltip } from "../../shared/ui/tooltip";
 import { EmptyState } from "../../shared/ui/feedback";
 import { Field, Select } from "../../shared/ui/field";
 import { useEffect, useMemo, useState } from "react";
@@ -41,16 +42,17 @@ function CredentialChip({ model }: { model: ModelPayload }) {
   const source = model.credential_source;
   const configured = source === "cloud" ? model.selectable : model.configured;
   return (
-    <span className="model-source-chip" data-source={source}
-      title={source === "cloud" ? t.models.credentialCloudHint : t.models.credentialLocalHint}>
-      <CredentialSourceIcon source={source} size={ICON.xs} />
-      {credentialSourceName(t, source)}
-      <span className={`model-source-chip-state ${configured ? "configured" : "unconfigured"}`}>
-        {source === "cloud"
-          ? configured ? t.models.available : t.models.unavailable
-          : configured ? t.models.configured : t.models.unconfigured}
+    <Tooltip content={source === "cloud" ? t.models.credentialCloudHint : t.models.credentialLocalHint}>
+      <span role="group" aria-label={credentialSourceName(t, source)} tabIndex={0} className="model-source-chip" data-source={source}>
+        <CredentialSourceIcon source={source} size={ICON.xs} />
+        {credentialSourceName(t, source)}
+        <span className={`model-source-chip-state ${configured ? "configured" : "unconfigured"}`}>
+          {source === "cloud"
+            ? configured ? t.models.available : t.models.unavailable
+            : configured ? t.models.configured : t.models.unconfigured}
+        </span>
       </span>
-    </span>
+    </Tooltip>
   );
 }
 

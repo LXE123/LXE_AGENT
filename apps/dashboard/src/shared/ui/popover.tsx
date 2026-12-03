@@ -11,8 +11,6 @@ export interface PopoverProps extends Omit<HTMLAttributes<HTMLDivElement>, "popo
   restoreFocus?: boolean;
   /** The invoking button when the positioning anchor is a split control. */
   focusTarget?: HTMLElement | null;
-  /** "visible" lets a short fixed-size layer show a tooltip outside its box; default "auto" scrolls. */
-  overflow?: "auto" | "visible";
   ref?: Ref<HTMLDivElement>;
 }
 
@@ -22,7 +20,7 @@ interface AnchoredPopover extends HTMLDivElement {
 }
 
 export function Popover({ open, onOpenChange, anchor, placement = "bottom-start", restoreFocus = true,
-  focusTarget = anchor, overflow = "auto", className, ref, onToggle, ...props }: PopoverProps) {
+  focusTarget = anchor, className, ref, onToggle, ...props }: PopoverProps) {
   const layer = useRef<AnchoredPopover>(null);
   useImperativeHandle(ref, () => layer.current!, []);
 
@@ -45,7 +43,7 @@ export function Popover({ open, onOpenChange, anchor, placement = "bottom-start"
     };
   }, [open, anchor]);
 
-  return <div {...props} ref={layer} popover="auto" data-placement={placement} data-overflow={overflow}
+  return <div {...props} ref={layer} popover="auto" data-placement={placement}
     className={["ui-popover", className].filter(Boolean).join(" ")}
     onToggle={event => {
       if (event.target === event.currentTarget && event.newState === "closed" && open && !event.currentTarget.matches(":popover-open")) {

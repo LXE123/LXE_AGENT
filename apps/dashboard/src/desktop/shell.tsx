@@ -1,3 +1,4 @@
+import { Tooltip } from "../shared/ui/tooltip";
 import { EmptyState, LoadingState } from "../shared/ui/feedback";
 import { SegmentedControl } from "../shared/ui/choice";
 import { Field, Input, Select } from "../shared/ui/field";
@@ -159,23 +160,23 @@ function DesktopSettingsNavigation({
     const dirty = desktopSettingsSectionIsDirty(section, form, baseline);
     const active = activeSection === section;
     return (
-      <button
-        aria-current={active ? "page" : undefined}
-        className={`desktop-settings-nav-item${active ? " active" : ""}`}
-        key={section}
-        onClick={() => onSelect(section)}
-        title={`${label} · ${status}`}
-        type="button"
-      >
-        <Icon aria-hidden size={ICON.md} />
-        <span>
-          <strong>{label}</strong>
-          <small>{status}</small>
-        </span>
-        {dirty ? (
-          <i aria-label={t.desktop.unsavedChanges} className="desktop-settings-dirty-dot" title={t.desktop.unsavedChanges} />
-        ) : null}
-      </button>
+      <Tooltip key={section} content={`${label} · ${status}`}>
+        <button
+          aria-current={active ? "page" : undefined}
+          className={`desktop-settings-nav-item${active ? " active" : ""}`}
+          onClick={() => onSelect(section)}
+          type="button"
+        >
+          <Icon aria-hidden size={ICON.md} />
+          <span>
+            <strong>{label}</strong>
+            <small>{status}</small>
+          </span>
+          {dirty ? (
+            <Tooltip content={t.desktop.unsavedChanges}><i role="img" aria-label={t.desktop.unsavedChanges} className="desktop-settings-dirty-dot" /></Tooltip>
+          ) : null}
+        </button>
+      </Tooltip>
     );
   };
 
