@@ -1,3 +1,4 @@
+import { Tooltip } from "../shared/ui/tooltip";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { useUiText } from "../shared/i18n";
 import { ERP_INTEGRATIONS, desktopSettingsSectionIsDirty, type DesktopSettingsFormValue, type ErpIntegrationName } from "./settings-model";
@@ -43,7 +44,7 @@ export function ErpSettingsTabs({ active, baseline, children, form, onSelect }: 
           >
             {t.desktop.integrationNames[name]}
             {desktopSettingsSectionIsDirty(name, form, baseline) ? (
-              <i aria-label={t.desktop.unsavedChanges} className="desktop-settings-dirty-dot" title={t.desktop.unsavedChanges} />
+              <Tooltip content={t.desktop.unsavedChanges}><i role="img" aria-label={t.desktop.unsavedChanges} className="desktop-settings-dirty-dot" /></Tooltip>
             ) : null}
           </button>
         ))}

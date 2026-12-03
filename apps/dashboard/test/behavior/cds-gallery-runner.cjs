@@ -1,6 +1,6 @@
 // Only the local component gallery is loaded. Browser input events exercise real pseudo states.
 // Shared fields are covered on the real Automations page (test/features/automations); this runner
-// covers choice controls, menus, feedback, session navigation rows and tool call rows.
+// covers choice controls, menus, feedback, tooltips, session navigation rows and tool call rows.
 const { app, BrowserWindow } = require("electron");
 const assert = require("node:assert/strict");
 const [profile, url] = process.argv.slice(2);
@@ -20,6 +20,9 @@ app.whenReady().then(async () => {
   win.webContents.on("console-message", event => { if (event.level === "error") errors.push(event.message); });
   win.webContents.on("render-process-gone", (_, details) => { console.error(details); app.exit(1); });
   const settle = () => delay(200);
+  const motion = value => win.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value }],
+  });
   const themeColor = token => js(`(() => {
     const sample = document.createElement('span');
     sample.style.backgroundColor = 'var(' + ${JSON.stringify(token)} + ')';
@@ -83,10 +86,84 @@ app.whenReady().then(async () => {
   }
   try {
     for (const theme of ["light", "dark"]) {
+      await load("tooltip", theme);
+      const bubble = ".ui-tooltip:popover-open";
+      const showing = text => wait(`document.querySelector('${bubble}')?.textContent === ${JSON.stringify(text)}`);
+      await js(`(() => {
+        const copy = document.querySelector('#hint-copy'), pin = document.querySelector('#hint-pin');
+        const description = document.querySelector('#hint-description');
+        const nameBubble = [...document.querySelectorAll('.ui-tooltip')].find(el => el.textContent === '复制');
+        window.hintTimes = {};
+        copy.addEventListener('pointerenter', () => { hintTimes.enter = performance.now(); });
+        nameBubble.addEventListener('beforetoggle', event => { hintTimes[event.newState] = performance.now(); });
+        pin.addEventListener('pointerenter', () => {
+          hintTimes.neighbour = performance.now();
+          hintTimes.immediate = document.querySelector('.ui-tooltip:popover-open')?.textContent;
+        });
+        description.addEventListener('focus', () => {
+          requestAnimationFrame(() => { hintTimes.focus = description.ariaDescribedByElements[0]?.matches(':popover-open'); });
+        });
+      })()`);
+      assert.ok(await js(`(() => {
+        const described = document.querySelector('#hint-description').ariaDescribedByElements[0];
+        return described?.matches('[role=tooltip][popover=hint]') && described.parentElement === document.body &&
+          !described.matches(':popover-open') && !document.querySelector('#hint-copy').hasAttribute('aria-describedby');
+      })()`));
+      await hover("#hint-copy");
+      await showing("复制");
+      assert.ok(await js("hintTimes.open - hintTimes.enter >= 499"), "initial hover waited for the 500 ms delay");
+      assert.ok(await js(`document.querySelector('${bubble}').matches('[aria-hidden=true]')`));
+      assert.equal((await measure(bubble)).background, await themeColor("--tooltip-bg"));
+      assert.equal(await js(`getComputedStyle(document.querySelector('${bubble}')).color`), await themeColor("--tooltip-fg"));
+      passed.push(`tooltip/${theme}: delayed hover, themed colors and accessible name/description`);
+      await hover("#hint-pin");
+      assert.ok(await js("hintTimes.neighbour - hintTimes.closed < 300 && hintTimes.immediate === '置顶'"), "immediate neighbour");
+      await hover("#hint-delete", true);
+      await showing("删除");
+      assert.ok(await js("document.querySelector('#hint-delete').disabled"));
+      win.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 });
+      await wait(`!document.querySelector('${bubble}')`);
+      passed.push(`tooltip/${theme}: neighbour, disabled button and pointer leave`);
+      await tabTo("#hint-description");
+      assert.equal(await js("hintTimes.focus"), true);
+      await key("Escape");
+      await wait(`!document.querySelector('${bubble}')`);
+      await hover("#hint-wrap");
+      await wait(`document.querySelector('${bubble}')?.textContent.endsWith('/report.csv')`);
+      assert.ok(await js(`(() => { const el = document.querySelector('${bubble}'); return el.scrollWidth <= el.clientWidth &&
+        el.clientHeight > 2 * parseFloat(getComputedStyle(el).lineHeight); })()`));
+      passed.push(`tooltip/${theme}: immediate Tab focus, Escape and wrapping`);
+      await click("#hint-wrap");
+      assert.ok(await js(`document.activeElement.id === 'hint-wrap' && !document.querySelector('${bubble}')`));
+      await click("#hint-description"); await wait("document.querySelector('dialog:modal')");
+      await motion("reduce");
+      await tabTo("dialog:modal .ui-icon-button");
+      await showing(await js("document.activeElement.getAttribute('aria-label')"));
+      assert.equal(await js(`getComputedStyle(document.querySelector('${bubble}')).transitionDuration`), "0s");
+      await key("Escape"); await wait(`document.querySelector('dialog:modal') && !document.querySelector('${bubble}')`);
+      await key("Escape"); await wait("!document.querySelector('dialog:modal')");
+      await motion("no-preference");
+      passed.push(`tooltip/${theme}: pointer down, reduced motion and Tab/Escape inside modal dialog`);
+      for (const [selector, text] of [["#hint-right", "窗口右侧的说明"], ["#hint-bottom", "窗口底部的说明"]]) {
+        await hover(selector); await showing(text);
+        assert.ok(await js(`(() => {
+          const r = document.querySelector('${bubble}').getBoundingClientRect(), a = document.querySelector('${selector}').getBoundingClientRect();
+          return r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight &&
+            (${selector === "#hint-right"} ? r.right <= a.left : r.bottom <= a.top);
+        })()`));
+      }
+      passed.push(`tooltip/${theme}: right and bottom edge flip inside viewport`);
+      await click("#hint-menu-trigger");
+      const menuOpen = "document.querySelector('[role=menu]:popover-open')";
+      await wait(menuOpen);
+      await hover("#hint-copy"); await showing("复制");
+      assert.ok(await js(`!!${menuOpen}`));
+      await key("Down"); await showing("在文件管理器中显示所选文件");
+      await key("Escape"); await wait(`!document.querySelector('${bubble}') && ${menuOpen}`);
+      await key("Escape"); await wait(`!${menuOpen}`);
+      passed.push(`tooltip/${theme}: hover and keyboard help preserve open menu until second Escape`);
+
       await load("feedback", theme);
-      const motion = value => win.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", {
-        features: [{ name: "prefers-reduced-motion", value }],
-      });
       await motion("no-preference");
       await wait("document.querySelector('#feedback-spinners svg').getAnimations()[0]?.playState === 'running'");
       assert.ok(await js(`Array.from(document.querySelectorAll('#feedback-spinners svg')).every(arc => {
@@ -141,7 +218,7 @@ app.whenReady().then(async () => {
       await load("menu", theme);
       const actions = '#menu-actions', sort = '#menu-sort', popup = '[role="menu"]:popover-open';
       const focused = () => js("document.activeElement.textContent");
-      const closed = () => wait("!document.querySelector(':popover-open') && !document.querySelector('[aria-haspopup=menu][aria-expanded=true]')");
+      const closed = () => wait("!document.querySelector('.ui-popover:popover-open') && !document.querySelector('[aria-haspopup=menu][aria-expanded=true]')");
       await click(actions);
       await wait("document.querySelector('[aria-label=更多操作]:popover-open')");
       assert.equal(await focused(), "重命名");

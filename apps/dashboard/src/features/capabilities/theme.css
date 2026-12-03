@@ -143,7 +143,6 @@
 .capabilities-theme .skill-content-pre { background: var(--bg); border-color: var(--border); color: var(--text); }
 
 .capabilities-theme .modal-subtitle p { -webkit-line-clamp: unset; white-space: normal; color: var(--text-soft); font-size: var(--font-size-ui); }
-.capabilities-theme .modal-subtitle-tip { display: none; }
 .capabilities-theme .schema-block { border: 0; background: transparent; }
 .capabilities-theme .schema-title { font-size: var(--font-size-body-sm); font-weight: var(--font-weight-medium); background: transparent; }
 .capabilities-theme .param-row { border-color: var(--fill); background: transparent; }

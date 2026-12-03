@@ -125,7 +125,7 @@ app.whenReady().then(async () => {
       await click(".file-tree-scroll > .file-tree-level > li:last-child > button"); await wait("document.body.innerText.includes('file-201.txt')", "second directory page");
       await js("document.querySelector('.file-tree-scroll').scrollTop=500"); await delay(100);
       await click("#open-0"); await wait("previewFixture.watches.size===0", "tree watches released");
-      await click("[role=tab][title='工作区文件']"); await wait("previewFixture.watches.size===2 && document.querySelector('.file-tree-scroll')?.scrollTop > 400", "tree expansion, pages and scroll restored");
+      await click("[role=tab][aria-label='工作区文件']"); await wait("previewFixture.watches.size===2 && document.querySelector('.file-tree-scroll')?.scrollTop > 400", "tree expansion, pages and scroll restored");
       await js("previewFixture.removeTreeFile()"); await wait("!document.body.innerText.includes('nested.txt')", "visible directory auto-refresh");
       const count=await js("document.querySelectorAll('[role=tab]').length");
       await js("previewFixture.switchSession()"); await delay(100); assert.equal(await js("!!document.querySelector('.file-sidebar')"),false); assert.equal(await js("previewFixture.watches.size"),0);
@@ -247,7 +247,7 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.querySelectorAll('.file-action-notice').length"), 0);
       await js("previewFixture.fault('doc.pdf')");
       await wait("!!document.querySelector('.textLayer span') && document.querySelector('.file-zoom-bar select')?.value==='200'", "automatic recovery restores zoom");
-      assert.equal(await js("document.querySelectorAll('[role=tab][title=\"doc.pdf\"]').length"), 1);
+      assert.equal(await js("document.querySelectorAll('[role=tab][aria-label=\"doc.pdf\"]').length"), 1);
     });
     await step("Missing first-open tabs, permissions and history have distinct states", async () => {
       await click("[aria-label='关闭 图.png']");
@@ -255,7 +255,7 @@ app.whenReady().then(async () => {
       await wait("!!document.querySelector('.file-failure-panel')", "first-open missing tab");
       assert.ok(await js("document.querySelector('[role=tab][aria-selected=true]').textContent.includes('图.png')"));
       await js("previewFixture.fault('图.png')"); await wait("document.querySelector('.file-image img')?.naturalWidth > 0", "initially missing file automatically recovers");
-      assert.equal(await js("document.querySelectorAll('[role=tab][title=\"图.png\"]').length"), 1);
+      assert.equal(await js("document.querySelectorAll('[role=tab][aria-label=\"图.png\"]').length"), 1);
       await js("previewFixture.fault('图.png','not_found')");
       await click("#open-history"); await wait("document.querySelector('.file-image img')?.naturalWidth > 0", "history remains readable");
       assert.ok(await js("document.querySelector('.file-preview-note').textContent.includes('源文件不存在')"));
@@ -263,7 +263,7 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.querySelectorAll('.file-document-toolbar .file-open-split button').length"), 1);
       await js("previewFixture.fault('图.png')"); await click("#open-4");
       await wait("document.querySelector('.file-image img')?.naturalWidth > 0", "recovered temporary tab");
-      assert.equal(await js("document.querySelectorAll('[role=tab][title=\"图.png\"]').length"), 1);
+      assert.equal(await js("document.querySelectorAll('[role=tab][aria-label=\"图.png\"]').length"), 1);
       await js("previewFixture.fault('文档.md','permission_denied')"); await click("#open-0");
       await wait("document.querySelector('.file-failure-panel')?.textContent.includes('没有权限')", "permissions stay distinct");
       assert.equal(await js("document.querySelector('.file-failure-panel').textContent.includes('文件不存在')"), false);
@@ -438,7 +438,7 @@ app.whenReady().then(async () => {
     });
     await step("File-tree images stay in sidebar and dialogs preserve the active tab", async () => {
       await click(".file-header-actions button");
-      await click("[role=tab][title='工作区文件']");
+      await click("[role=tab][aria-label='工作区文件']");
       await wait("!!document.querySelector('.file-tree button[title=\"图.png\"]')", "image in file tree");
       await click('.file-tree button[title="图.png"]');
       await wait("document.querySelector('.file-sidebar .file-image img')?.naturalWidth > 0", "file tree still opens sidebar image");

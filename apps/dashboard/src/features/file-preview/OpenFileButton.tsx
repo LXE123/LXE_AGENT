@@ -1,3 +1,4 @@
+import { Tooltip } from "../../shared/ui/tooltip";
 import { Spinner } from "../../shared/ui/spinner";
 import { Button, IconButton } from "../../shared/ui/button";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -40,11 +41,17 @@ export function OpenFileButton({ file, label = false }: { file: SessionFileRef; 
   };
   return <div className="file-open-control">
     <div className="file-open-split" ref={anchor}>
-      <button className="file-open-part" type="button" disabled={missing || busy || !loaded || !!queryError} title={missing ? t.fileMissing : preferred ? `${t.open} · ${preferred.name}` : loaded && !error ? t.reveal : t.open} aria-label={missing || preferred || error ? t.open : t.reveal} onClick={() => void act(preferred?.default ? undefined : preferred?.id, !preferred && loaded && !error)}>
-        {busy ? <Spinner size="sm" /> : missing ? <ExternalLink size={ICON.sm} /> : preferred?.icon ? <img src={preferred.icon} alt={preferred.name} /> : !preferred && loaded && !error ? <FolderOpen size={ICON.sm} /> : <ExternalLink size={ICON.sm} />}
-        {label ? <span>{missing || preferred ? t.open : t.reveal}</span> : null}
-      </button>
-      {!missing && !(loaded && !error && !apps.length) ? <button className="file-open-part" {...triggerProps} type="button" disabled={busy} aria-label={t.apps}><ChevronDown size={ICON.xs} /></button> : null}
+      <Tooltip content={missing ? t.fileMissing : preferred ? `${t.open} · ${preferred.name}` : loaded && !error ? t.reveal : t.open}>
+        <button className="file-open-part" type="button" disabled={missing || busy || !loaded || !!queryError} aria-label={missing || preferred || error ? t.open : t.reveal} onClick={() => void act(preferred?.default ? undefined : preferred?.id, !preferred && loaded && !error)}>
+          {busy ? <Spinner size="sm" /> : missing ? <ExternalLink size={ICON.sm} /> : preferred?.icon ? <img src={preferred.icon} alt={preferred.name} /> : !preferred && loaded && !error ? <FolderOpen size={ICON.sm} /> : <ExternalLink size={ICON.sm} />}
+          {label ? <span>{missing || preferred ? t.open : t.reveal}</span> : null}
+        </button>
+      </Tooltip>
+      {!missing && !(loaded && !error && !apps.length) && <Tooltip content={t.apps}>
+        <button className="file-open-part" {...triggerProps} type="button" disabled={busy} aria-label={t.apps}>
+          <ChevronDown size={ICON.xs} />
+        </button>
+      </Tooltip>}
     </div>
     {open && <Menu {...menuProps} anchor={anchor.current} className="file-open-menu" label={t.apps}>
       {apps.map(app => <MenuItem key={app.id} icon={app.icon ? <img src={app.icon} alt="" /> : ExternalLink}

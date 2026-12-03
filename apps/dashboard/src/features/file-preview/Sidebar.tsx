@@ -1,3 +1,4 @@
+import { Tooltip } from "../../shared/ui/tooltip";
 import { Notice } from "../../shared/ui/notice";
 import { IconButton } from "../../shared/ui/button";
 import { ICON } from "../../shared/icon-size";
@@ -197,7 +198,17 @@ export function FilePreviewLayout({ sessionId, children }: { sessionId: string; 
           const index = layout.tabs.findIndex(tab => tab.key === layout.active);
           const next = layout.tabs[e.key === "Home" ? 0 : e.key === "End" ? layout.tabs.length - 1 : (index + direction + layout.tabs.length) % layout.tabs.length];
           if (next) { update(l => ({ ...l, active: next.key })); requestAnimationFrame(() => tabsRef.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus()); }
-        }}>{layout.tabs.map(tab => <div className={`file-tab${layout.active === tab.key ? " active" : ""}`} key={tab.key}><button className="file-tab-control" role="tab" tabIndex={layout.active === tab.key ? 0 : -1} aria-selected={layout.active === tab.key} title={label(tab)} onClick={() => { ++intent.current; update(l => ({ ...l, active: tab.key })); }}><TabIcon tab={tab} /><span>{label(tab)}</span></button><button className="file-tab-control" aria-label={`${t.close} ${tab.name}`} onClick={() => close(tab.key)}><X size={ICON.xs} /></button></div>)}</div>
+        }}>{layout.tabs.map(tab => <div className={`file-tab${layout.active === tab.key ? " active" : ""}`} key={tab.key}>
+          <Tooltip content={label(tab)}>
+            <button className="file-tab-control" role="tab" aria-label={label(tab)} tabIndex={layout.active === tab.key ? 0 : -1}
+              aria-selected={layout.active === tab.key} onClick={() => { ++intent.current; update(l => ({ ...l, active: tab.key })); }}>
+              <TabIcon tab={tab} /><span>{label(tab)}</span>
+            </button>
+          </Tooltip>
+          <Tooltip content={`${t.close} ${tab.name}`}>
+            <button className="file-tab-control" aria-label={`${t.close} ${tab.name}`} onClick={() => close(tab.key)}><X size={ICON.xs} /></button>
+          </Tooltip>
+        </div>)}</div>
           <IconButton size="sm" icon={Plus} className="file-tab-new" label={toolsText.newTab} onClick={start} />
           <IconButton size="sm" icon={layout.expanded ? Minimize2 : Maximize2} className="file-panel-expand" label={layout.expanded ? t.collapse : t.expand} onClick={() => update(l => ({ ...l, expanded: !l.expanded }))} />
           <IconButton size="sm" icon={PanelRight} className="file-panel-hide" ref={hideRef} label={sidebarText.collapse} aria-expanded={true} onClick={controls.toggle} />

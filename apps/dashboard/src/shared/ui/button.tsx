@@ -1,4 +1,5 @@
 import { Spinner } from "./spinner";
+import { Tooltip } from "./tooltip";
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import type { LucideIcon } from "lucide-react";
 import { ICON } from "../icon-size";
@@ -17,7 +18,9 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode;
 }
 
-interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "aria-label"> {
+interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "aria-label" | "title"> {
+  title?: never;
+  tooltip?: ReactNode | false;
   label: string;
   icon: LucideIcon;
   variant?: ButtonVariant;
@@ -42,13 +45,15 @@ export function Button({
 }
 
 export function IconButton({
-  label, icon: Icon, variant = "ghost", size = "md", loading, disabled, type = "button", title = label, className, ...props
+  label, icon: Icon, variant = "ghost", size = "md", loading, disabled, type = "button",
+  tooltip = label, title: _title, className, ...props
 }: IconButtonProps) {
-  return (
+  const button = (
     <button {...props} type={type} className={className ? `ui-button ui-icon-button ${className}` : "ui-button ui-icon-button"}
-      data-variant={variant} data-size={size} aria-label={label} title={title}
+      data-variant={variant} data-size={size} aria-label={label}
       aria-busy={loading || props["aria-busy"]} disabled={disabled || loading}>
       {loading ? <Spinner size="md" /> : <Icon aria-hidden="true" size={ICON.md} />}
     </button>
   );
+  return <Tooltip content={tooltip}>{button}</Tooltip>;
 }

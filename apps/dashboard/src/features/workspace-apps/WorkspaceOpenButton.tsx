@@ -1,3 +1,4 @@
+import { Tooltip } from "../../shared/ui/tooltip";
 import { Notice } from "../../shared/ui/notice";
 import { Spinner } from "../../shared/ui/spinner";
 import { Button } from "../../shared/ui/button";
@@ -35,10 +36,16 @@ export function WorkspaceOpenButton({ directory }: { directory: string }) {
   };
   return <div className="workspace-open-control">
     <div ref={split} className="workspace-open-split">
-      <button className="workspace-open-part" type="button" disabled={!directory || snapshot.busy} title={`${copy.openIn(name(preferred))}\n${directory}`} aria-label={copy.openIn(name(preferred))} onClick={() => void act(preferred.id, false)}>
-        {snapshot.busy ? <Spinner size="sm" /> : preferred.icon ? <Icon key={preferred.icon} icon={preferred.icon} /> : <FolderOpen size={ICON.sm} />}
-      </button>
-      {hasMenu ? <button className="workspace-open-part" {...triggerProps} type="button" disabled={!directory || snapshot.busy} title={copy.more} aria-label={copy.more}><ChevronDown size={ICON.xs} /></button> : null}
+      <Tooltip content={`${copy.openIn(name(preferred))}\n${directory}`}>
+        <button className="workspace-open-part" type="button" disabled={!directory || snapshot.busy} aria-label={copy.openIn(name(preferred))} onClick={() => void act(preferred.id, false)}>
+          {snapshot.busy ? <Spinner size="sm" /> : preferred.icon ? <Icon key={preferred.icon} icon={preferred.icon} /> : <FolderOpen size={ICON.sm} />}
+        </button>
+      </Tooltip>
+      {hasMenu && <Tooltip content={copy.more}>
+        <button className="workspace-open-part" {...triggerProps} type="button" disabled={!directory || snapshot.busy} aria-label={copy.more}>
+          <ChevronDown size={ICON.xs} />
+        </button>
+      </Tooltip>}
     </div>
     {open && <Menu {...menuProps} anchor={split.current} className="workspace-open-menu" label={copy.more}>
       {apps.map(app => <MenuItem key={app.id} icon={<Icon key={app.icon} icon={app.icon} />}

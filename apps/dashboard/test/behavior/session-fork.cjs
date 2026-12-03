@@ -33,7 +33,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
   });
   await step("branches appear beneath their parent without a source-navigation action", async () => {
     await waitFor("document.querySelector('.session-branch-children [data-session-id=\"Branch 1\"]')", "branch hierarchy");
-    assert.equal(await js("Array.from(document.querySelectorAll('.conversation-header button')).some(b=>/查看分叉来源|View branch source/.test(b.title))"), false);
+    assert.equal(await js("Array.from(document.querySelectorAll('.conversation-header button')).some(b=>/查看分叉来源|View branch source/.test(b.getAttribute('aria-label')))"), false);
     await click('[data-session-id="Default chat"] .session-index-open');
     await title("Default chat");
     assert.equal((await state()).calls.some(call => call.operation === "sessions.detail" && call.input.message_turn_id), false);

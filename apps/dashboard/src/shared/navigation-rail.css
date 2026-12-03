@@ -104,30 +104,6 @@
   outline-offset: 2px;
 }
 
-.navigation-rail-tooltip {
-  position: absolute;
-  top: 50%;
-  left: calc(100% + 10px);
-  padding: var(--space-6) var(--space-10);
-  border: 1px solid var(--app-chrome-border);
-  border-radius: var(--radius-md);
-  background: var(--surface-popover);
-  color: var(--app-chrome-ink);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-ui);
-  white-space: nowrap;
-  box-shadow: var(--shadow-sm);
-  pointer-events: none;
-  visibility: hidden;
-  transform: translateY(-50%);
-}
-
-.navigation-rail-button:hover .navigation-rail-tooltip,
-.navigation-rail-button:focus-visible .navigation-rail-tooltip {
-  visibility: visible;
-}
-
 .app-navigation .sidebar-status-card {
   flex-direction: column-reverse;
   width: 40px;

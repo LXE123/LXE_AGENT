@@ -1,5 +1,4 @@
 .modal-subtitle {
-  position: relative;
   min-width: 0;
   max-width: 100%;
 }
@@ -13,41 +12,6 @@
   line-height: var(--line-height-read);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.modal-subtitle-tip {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: var(--layer-overlay);
-  max-width: min(520px, 100%);
-  max-height: 200px;
-  padding: var(--space-8) var(--space-12);
-  overflow: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-md);
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-  line-height: var(--line-height-ui);
-  opacity: 0;
-  transform: translateY(-3px);
-  transition:
-    opacity var(--duration-fast) ease,
-    transform var(--duration-fast) ease,
-    visibility 0s linear var(--duration-fast);
-  visibility: hidden;
-  white-space: pre-wrap;
-  pointer-events: none;
-}
-
-.modal-subtitle:hover .modal-subtitle-tip,
-.modal-subtitle:focus-within .modal-subtitle-tip {
-  opacity: 1;
-  transform: translateY(0);
-  visibility: visible;
-  transition-delay: 0.25s;
 }
 
 .modal-content {
