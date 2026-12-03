@@ -1,3 +1,4 @@
+import { CheckboxChip } from "../../shared/ui/choice";
 import { Input, Select } from "../../shared/ui/field";
 import { Button } from "../../shared/ui/button";
 import { ChoiceField, DateField, TimeField } from "./SchedulePickers";
@@ -32,10 +33,11 @@ export function ScheduleFields({ value, zone, onChange }: {
       </>}
       {value.mode === "interval" && <label className="automation-schedule-row"><span>每隔</span><span className="automation-schedule-interval"><Input name="minutes" type="number" min={1} max={525600} step={1} required value={value.minutes || ""} onChange={event => update({ minutes: Number(event.target.value) })}/><span>分钟</span></span></label>}
       {calendar && frequency === "weekly" && value.mode !== "weekdays" && <fieldset className="automation-weekdays">
-        <legend>执行日</legend><div>{weekdays.map((day, index) => <label key={day}>
-          <input type="checkbox" name="weekdays" value={day} checked={value.weekdays.includes(day)} required={index === 0 && value.weekdays.length === 0}
-            onChange={event => update({ weekdays: event.target.checked ? [...value.weekdays, day] : value.weekdays.filter(item => item !== day) })}/>{weekdayNames[day]}
-        </label>)}</div>
+        <legend>执行日</legend><div>{weekdays.map((day, index) => <CheckboxChip key={day}
+          name="weekdays" value={day} checked={value.weekdays.includes(day)} required={index === 0 && value.weekdays.length === 0}
+          onChange={event => update({ weekdays: event.target.checked ? [...value.weekdays, day] : value.weekdays.filter(item => item !== day) })}>
+          {weekdayNames[day]}
+        </CheckboxChip>)}</div>
       </fieldset>}
       {calendar && frequency === "yearly" && <label className="automation-schedule-row"><span>月份</span><Select name="month" value={value.month} onChange={event => update({ month: Number(event.target.value) })}>
         {Array.from({ length: 12 }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1} 月</option>)}

@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settle, state }) => {
+module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, focus, settle, state }) => {
   const open = async (section = 'home', extra = '') => {
     await load(`?app=1&workspaces=1&contracts=1&section=${section}${extra}`);
     await waitFor("Boolean(document.querySelector('.app-shell'))", 'App ready');
@@ -45,25 +45,31 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
   });
   await step('runtime status works outside Home and restores focus on Escape', async () => {
     await open('sessions');
-    await click('.runtime-status-trigger');
-    assert.equal(await js("document.querySelectorAll('.runtime-status-item').length"), 5);
+    const trigger = '.runtime-status-trigger', panel = '.runtime-status-popover:popover-open';
+    await realClick(trigger);
+    assert.equal(await js(`document.querySelectorAll('${panel} .runtime-status-item').length`), 5);
     await key('Escape');
-    assert.equal(await js("Boolean(document.querySelector('.runtime-status-popover'))"), false);
+    assert.equal(await js(`Boolean(document.querySelector('${panel}'))`), false);
     assert.equal(await js("document.activeElement.matches('.runtime-status-trigger')"), true);
-    await click('.runtime-status-trigger');
-    await js("document.querySelector('.conversation-header').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))"); await settle();
-    assert.equal(await js("Boolean(document.querySelector('.runtime-status-popover'))"), false);
-    await click('.runtime-status-trigger'); await click('.runtime-status-item[data-provider]');
+    await realClick(trigger);
+    assert.ok(await js(`document.querySelector('${panel}') !== null`));
+    await realClick('.conversation-header');
+    assert.equal(await js(`Boolean(document.querySelector('${panel}'))`), false);
+    await realClick(trigger); await realClick(panel + ' .runtime-status-item[data-provider]');
     await waitFor("Boolean(document.querySelector('.model-card'))", 'status opens model page');
-    assert.equal(await js("Boolean(document.querySelector('.runtime-status-popover'))"), false);
+    assert.equal(await js(`Boolean(document.querySelector('${panel}'))`), false);
     assert.ok((await operations()).includes('channels.health'));
   });
   await step('model gallery keeps exact accessible values, local marks and reduced-motion behavior', async () => {
     await open('sessions');
-    await waitFor("!document.querySelector('.conversation-compose-trailing .conversation-model-trigger')?.disabled", 'model choices ready');
-    await click('.conversation-compose-trailing .conversation-model-trigger');
-    await textClick('Kimi K3', '.conversation-model-menu');
-    await waitFor("document.querySelector('.conversation-compose-trailing .conversation-model-trigger').textContent.includes('Kimi K3')", 'Kimi selected');
+    win.webContents.debugger.attach('1.3');
+    await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await waitFor("document.querySelector('.conversation-compose-trailing .conversation-model-trigger:enabled')", 'model choices ready');
+    await realClick('.conversation-compose-trailing .conversation-model-trigger');
+    await realClick('.conversation-model-menu:popover-open .ui-menu-item-text', 'Kimi K3');
+    await waitFor("document.querySelector('.conversation-compose-trailing .conversation-model-trigger:enabled')?.textContent.includes('Kimi K3')", 'Kimi selected');
+    assert.equal(await js("!!document.querySelector('.conversation-model-menu:popover-open')"), false);
+    assert.ok(await js("document.activeElement.matches('.conversation-compose-trailing .conversation-model-trigger')"), 'model selection restores trigger focus');
     assert.equal((await state()).calls.findLast(call => call.operation === 'models.update')?.input.model, 'k3');
     await click('.tab-capabilities'); await textClick('Models', '.workspace-subnav');
     await waitFor("Boolean(document.querySelector('.model-card'))", 'model gallery');
@@ -72,7 +78,6 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     assert.ok(await js("Array.from(document.querySelectorAll('.model-card [aria-label]')).some(e=>e.getAttribute('aria-label').replaceAll(',','').includes('1000000'))"));
     const images = await js("Promise.all(Array.from(document.querySelectorAll('.model-card img')).map(async img=>{await img.decode();return {local:new URL(img.src).origin===location.origin,width:img.naturalWidth}}))");
     assert.ok(images.length > 0 && images.every(image => image.local && image.width > 0));
-    win.webContents.debugger.attach('1.3');
     try {
       await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
       await settle();
@@ -135,7 +140,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     assert.equal(await js("Boolean(document.querySelector('.connection-state'))"), false, 'settings do not claim a live connection');
     await textClick('Add service');
     await enter('name', 'local');
-    await click('.mcp-transport label:first-child span');
+    await click('input[name=transport][value=stdio]');
     await enter('command','node');
     await click('button[aria-label="Add item · Arguments"]');
     await enter('args','/with spaces/fixture.js');
@@ -209,17 +214,17 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
       win.webContents.debugger.detach();
     }
   });
-  await step('sidebar, onboarding and fatal recovery load the same bundled application logo', async () => {
-    const decoded = async selector => js(`(async()=>{const image=document.querySelector(${JSON.stringify(selector)});await image.decode();return {src:image.src,width:image.naturalWidth,height:image.naturalHeight,origin:new URL(image.src).origin};})()`);
+  await step('sidebar, onboarding and fatal recovery draw the same application mark', async () => {
+    const drawn = selector => js(`(()=>{const mark=document.querySelector(${JSON.stringify(selector)});const box=mark.getBoundingClientRect();return {width:box.width,height:box.height,paths:[...mark.querySelectorAll('path')].map(path=>path.getAttribute('d')+'|'+(path.parentElement.getAttribute('transform')||''))};})()`);
     await open();
-    const sidebar = await decoded('.sidebar-status-icon img');
+    const sidebar = await drawn('.sidebar-status-icon svg');
     assert.ok(sidebar.width>0&&sidebar.height>0);
-    assert.equal(sidebar.origin, await js('location.origin'));
+    assert.equal(sidebar.paths.length, 3);
     await load('?app=1&complete=false');
-    await waitFor("Boolean(document.querySelector('.desktop-onboarding-mark img'))", 'onboarding');
-    assert.equal((await decoded('.desktop-onboarding-mark img')).src, sidebar.src);
+    await waitFor("Boolean(document.querySelector('.desktop-onboarding-mark svg'))", 'onboarding');
+    assert.deepEqual((await drawn('.desktop-onboarding-mark svg')).paths, sidebar.paths);
     await load('?contracts=1&language=zh'); await js('behavior.mountFailure()'); await settle();
-    assert.equal((await decoded('.desktop-fatal-mark img')).src, sidebar.src);
+    assert.deepEqual((await drawn('.desktop-fatal-mark svg')).paths, sidebar.paths);
     for (const theme of ["light", "dark"]) {
       await js(`document.documentElement.dataset.theme = '${theme}'`); await settle();
       // Buttons fade between theme colors; read them once the fade is over.

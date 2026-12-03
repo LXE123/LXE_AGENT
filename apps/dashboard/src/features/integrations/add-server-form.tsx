@@ -1,3 +1,4 @@
+import { SegmentedControl } from "../../shared/ui/choice";
 import { Field, Input } from "../../shared/ui/field";
 import { Notice } from "../../shared/ui/notice";
 import { Button, IconButton } from "../../shared/ui/button";
@@ -79,10 +80,9 @@ export function McpAddForm({ onClose }: { onClose: () => void }) {
       <div className="mcp-form-panel">
         <Field label={mcp.name} hint={mcp.nameHint}><Input autoFocus name="name" required pattern={"[A-Za-z0-9_\\-]+"} placeholder="my-service" /></Field>
         <fieldset className="mcp-transport"><legend>{mcp.transport}</legend>
-          <div>{(["stdio", "streamable-http"] as const).map(kind => <label key={kind}>
-            <input type="radio" name="transport" value={kind} checked={transport === kind} onChange={() => { setTransport(kind); setError(""); }} />
-            <span>{kind === "stdio" ? mcp.stdio + " (stdio)" : "Streamable HTTP"}</span>
-          </label>)}</div>
+          <SegmentedControl label={mcp.transport} name="transport" value={transport}
+            options={[{ value: "stdio", label: mcp.stdio + " (stdio)" }, { value: "streamable-http", label: "Streamable HTTP" }]}
+            onChange={kind => { setTransport(kind); setError(""); }} />
         </fieldset>
       </div>
       <fieldset className="mcp-form-panel" hidden={transport !== "streamable-http"} disabled={transport !== "streamable-http"}>

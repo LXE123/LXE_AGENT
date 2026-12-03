@@ -177,35 +177,6 @@
   font-weight: var(--font-weight-semibold);
 }
 
-.welcome-range {
-  display: flex;
-  gap: var(--space-2);
-  padding: var(--space-2);
-  border-radius: var(--radius-full);
-  background: var(--fill);
-}
-
-.welcome-range-button {
-  min-height: var(--control-xs);
-  padding: var(--space-2) var(--space-10);
-  border: 0;
-  border-radius: var(--radius-full);
-  background: transparent;
-  color: var(--text-soft);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
-}
-
-.welcome-range-button:hover {
-  color: var(--text);
-}
-
-.welcome-range-button.is-active {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--shadow-sm);
-}
-
 .welcome-metrics {
   display: grid;
   margin: 0;
@@ -908,7 +879,6 @@
 
 .composer-toolbar-control:focus-visible,
 .conversation-send-button:focus-visible,
-.conversation-model-option:focus-visible,
 .conversation-thinking-level:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
@@ -951,19 +921,11 @@
   stroke: var(--danger);
 }
 
-.conversation-context-panel {
-  position: absolute;
-  z-index: var(--layer-overlay);
-  right: 0;
-  bottom: calc(100% + 9px);
+.ui-popover.conversation-context-panel { width: min(268px, calc(100vw - 52px)); }
+
+.conversation-context-content {
   display: grid;
-  width: min(268px, calc(100vw - 52px));
   gap: var(--space-8);
-  padding: var(--space-12) var(--space-12);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-md);
   font-size: var(--font-size-caption);
 }
 
@@ -1060,113 +1022,12 @@
   line-height: var(--line-height-ui);
 }
 
-.conversation-model-menu {
-  position: absolute;
-  z-index: var(--layer-overlay);
-  right: 0;
-  bottom: calc(100% + 9px);
-  display: grid;
-  width: min(320px, calc(100vw - 52px));
-  max-height: min(430px, 58vh);
-  overflow: hidden;
-  padding: var(--space-8);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-md);
-}
-
-.conversation-model-menu-heading {
-  padding: var(--space-6) var(--space-8) var(--space-4);
-  color: var(--text-soft);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
-}
-
-.conversation-model-selector-menu {
-  display: flex;
-  flex-direction: column;
-}
-
-.conversation-model-menu-heading,
-.conversation-model-menu-footer {
-  flex: none;
-}
+.ui-menu.conversation-model-menu { width: min(320px, calc(100vw - 52px)); }
 
 .conversation-model-options {
-  display: grid;
-  min-height: 0;
-  flex: 0 1 auto;
-  gap: var(--space-2);
+  max-height: min(360px, 46vh);
   overflow-y: auto;
   overscroll-behavior-y: contain;
-}
-
-.conversation-model-option {
-  display: grid;
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-6) var(--space-8);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--text-soft);
-  cursor: pointer;
-  text-align: left;
-}
-
-.conversation-model-option:hover:not(:disabled),
-.conversation-model-option:focus-visible {
-  background: var(--fill);
-}
-
-.conversation-model-option.selected {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.conversation-model-option:disabled {
-  cursor: default;
-  opacity: 0.46;
-  filter: grayscale(1);
-}
-
-.conversation-model-option-copy {
-  display: grid;
-  min-width: 0;
-  gap: var(--space-2);
-}
-
-.conversation-model-option-copy strong,
-.conversation-model-option-copy > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.conversation-model-option-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.conversation-model-option-copy strong {
-  color: var(--text);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-}
-
-.conversation-model-option.selected .conversation-model-option-copy strong {
-  color: var(--text);
-}
-
-.conversation-model-option-copy > span {
-  color: var(--text-soft);
-  font-size: var(--font-size-caption);
 }
 
 .conversation-model-empty {
@@ -1176,33 +1037,15 @@
 }
 
 .conversation-model-menu-footer {
-  display: grid;
-  gap: var(--space-4);
-  margin-top: var(--space-4);
-  padding-top: var(--space-6);
-  border-top: 1px solid var(--border);
-}
-
-.conversation-model-menu-footer small {
-  padding: 0 var(--space-8) var(--space-4);
-  color: var(--text-muted);
+  margin: var(--space-6) var(--space-8) var(--space-4);
   font-size: var(--font-size-caption);
-  line-height: var(--line-height-ui);
 }
 
-.conversation-thinking-menu {
-  position: absolute;
-  z-index: var(--layer-overlay);
-  right: 0;
-  bottom: calc(100% + 9px);
+.ui-popover.conversation-thinking-menu { width: min(226px, calc(100vw - 52px)); }
+
+.conversation-thinking-content {
   display: grid;
-  width: min(226px, calc(100vw - 52px));
   gap: var(--space-8);
-  padding: var(--space-10) var(--space-12) var(--space-8);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface-popover);
-  box-shadow: var(--shadow-md);
 }
 
 .conversation-thinking-heading,
@@ -1240,8 +1083,8 @@
   color: var(--text-soft);
 }
 
-/* The help bubble mimics a slider-popover hint: it floats above the menu and
-   only appears while the help button is hovered or focused. */
+/* The panel opens with visible overflow, so the hint floats above it instead of
+   pushing the heading (and the help button under the pointer) around. */
 .conversation-thinking-tooltip {
   position: absolute;
   z-index: 5;

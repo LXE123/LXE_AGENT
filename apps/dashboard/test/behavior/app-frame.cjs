@@ -28,8 +28,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
     await click(".sidebar-settings-button");
     await click(".desktop-settings-nav-item");
     await waitFor("Boolean(document.querySelector('.desktop-appearance-panel'))", "appearance settings");
-    for (const [index, mode] of [[3, "dark"], [2, "light"], [1, "system"]]) {
-      await click(`[aria-label="Appearance theme"] .desktop-appearance-option:nth-child(${index})`);
+    for (const mode of ["dark", "light", "system"]) {
+      await click(`[aria-label="Appearance theme"] input[value="${mode}"]`);
       assert.equal(await js("window.appearanceChoices.at(-1)"), mode);
       assert.equal(await js("localStorage.getItem('lxe.window.main.theme.v1')"), mode);
       assert.equal(await js("document.documentElement.dataset.theme"), mode === "system"

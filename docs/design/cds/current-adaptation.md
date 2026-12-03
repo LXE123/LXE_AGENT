@@ -1,17 +1,16 @@
 # 当前 CDS 适配总表
 
-整理日期：2026-10-20。本表：共享表单字段、会话导航行、工具调用条；定时任务页面的独立状态矩阵与实测见 [定时任务适配](automations.md)。不是全站审计，也不是 Claude 全组件规范。
+整理日期：2026-10-20。本表：共享表单字段与选择控件、会话导航行、工具调用条；定时任务页面的独立状态矩阵与实测见 [定时任务适配](automations.md)。不是全站审计，也不是 Claude 全组件规范。
 
-本表由 `current-adaptation.json` 生成。JSON 维护状态与证据对应关系；当前样式以链接的生产源码为准，历史变化通过 Git 查阅。
+本表直接手工维护；当前样式以链接的生产源码为准，历史变化通过 Git 查阅。
 
 ## 如何打开与验证
 
 从仓库根执行 `bun run cds:preview`，打开输出的本地网址。页面并排展示亮暗主题，可输入、选择、Tab 聚焦和展开工具结果；预览 10 分钟后自动关闭，也可 Ctrl+C 结束。
-执行 `bun run cds:check` 会构建相同页面、运行本地 Electron 交互检查、保存截图和实测值，并关闭测试进程。命令失败时不得沿用旧记录声称通过。
-执行 `bun run cds:docs` 可从 JSON 重建本表。
 
-入口源码：[展示页](../../../apps/dashboard/test/behavior/cds-gallery.tsx)、[布局样式](../../../apps/dashboard/test/behavior/cds-gallery.css)、[构建与验证](../../../scripts/cds-gallery.ts)。
-实测记录：[verification.json](showcase/verification.json)。记录内含实际源码 SHA-256、构建时 HEAD、浏览器版本与检查结果；后续代码改变需重新验证。
+自动检查在普通测试里，CI 每次都跑：[cds-gallery.test.ts](../../../apps/dashboard/test/behavior/cds-gallery.test.ts) 在亮暗两种主题下用真实鼠标和键盘检查选择控件、会话导航行和工具调用条；共享字段的状态在[定时任务页面测试](../../../apps/dashboard/test/features/automations)里检查。不再提交截图和实测记录。
+
+入口源码：[展示页](../../../apps/dashboard/test/behavior/cds-gallery.tsx)、[布局样式](../../../apps/dashboard/test/behavior/cds-gallery.css)、[预览脚本](../../../scripts/cds-gallery.ts)、[交互检查](../../../apps/dashboard/test/behavior/cds-gallery-runner.cjs)。
 
 ## 证据等级
 
@@ -26,13 +25,13 @@
 - **S5-field · 实现证据**：[原文件](sources/ion-settings/evidence-excerpts.json)，定位 `entries[id=field-states]`。字段的 hover 排除 focus、invalid、disabled；错误焦点使用 shadow-focus-danger。字符位置可复核，未验证 Claude 运行时最终像素。
 - **S5-nav · 实现证据**：[原文件](sources/ion-settings/evidence-excerpts.json)，定位 `entries[id=settings-row-states]`。Claude 设置导航的选中与悬停。不能直接等同会话导航的全部行为。
 
-## 输入框
+## 表单字段与选择控件
 
-展示页直接使用生产 Field、Input、Select 和 Textarea，包含设置行和上下排布的字段。
+展示页使用生产组件，覆盖表单字段、复选框、多选项块、开关和分段单选组。
 
-复用方式：**共享 Field 组件与生产样式**。在普通字段中输入，用 Tab 跳过禁用项并聚焦错误字段。移动鼠标可比较两种字段的边框和焦点环。
+复用方式：**共享表单字段、选择控件及其生产样式**。在普通字段中输入，用 Tab 跳过禁用项并聚焦错误字段。移动鼠标比较字段的边框和焦点环。勾选执行日，再用方向键切换时间范围。
 
-源码：[field.tsx](../../../apps/dashboard/src/shared/ui/field.tsx)、[field.css](../../../apps/dashboard/src/shared/ui/field.css)
+源码：[field.tsx](../../../apps/dashboard/src/shared/ui/field.tsx)、[field.css](../../../apps/dashboard/src/shared/ui/field.css)、[choice.tsx](../../../apps/dashboard/src/shared/ui/choice.tsx)、[choice.css](../../../apps/dashboard/src/shared/ui/choice.css)
 
 | 状态 | CDS 依据 | LXE 当前实现 | 分类 |
 | --- | --- | --- | --- |
@@ -41,6 +40,8 @@
 | 焦点／悬停＋焦点 | S1、S5-field | 透明边框配 --focus-shadow 蓝色焦点环，尺寸保持稳定。 | LXE 适配 |
 | 禁用 | S1 | 背景使用 --fill，文字使用 --text-disabled，控件保持不透明。 | 已适配 |
 | 错误／错误＋焦点 | S5-field | 错误字段显示 --danger 边框，悬停保留错误色，键盘聚焦时显示红色焦点环。 | 已适配 |
+| 勾选／禁用 | S1 | 复选框、选项块和开关勾选时使用 --accent。禁用时使用 --fill，透明度为 1。 | LXE 适配 |
+| 分段单选 | 无专用上游依据／本地接口 | 当前项使用 --control-thumb，方向键切换同组的原生单选项。 | LXE 适配 |
 
 核对位置与验收：
 
@@ -49,6 +50,8 @@
 - **field-focus**：`.ui-control:focus-visible`。用 Tab 聚焦，核对悬停和聚焦时的宽高。
 - **field-disabled**：`.ui-control:disabled`。检查背景区别于普通字段，透明度为 1，Tab 跳过，悬停时背景与边框保持稳定。
 - **field-invalid**：`.ui-control:is([aria-invalid="true"], :user-invalid):not(:disabled) / .ui-control:is([aria-invalid="true"], :user-invalid):focus-visible`。比较普通与错误字段的静止边框和焦点环，并核对悬停时错误样式保持稳定。
+- **choice-checked**：`.ui-check-input / .ui-chip-body / .ui-switch-input`。分别读取三个控件可见部分的选中背景、禁用背景和禁用透明度，与当前主题的颜色对照。
+- **choice-segment**：`.ui-segment-input:checked + .ui-segment-body`。用 Tab 进入当前项，按方向键后检查选中值、焦点和选中项背景。
 
 尚未查清：
 
@@ -57,7 +60,7 @@
 
 ## 导航行
 
-会话侧边栏的 SessionsIndex。30px 会话行、10px 工作区间距与文字层级是 LXE 适配；标题用满行宽，尾部以 20px 渐隐代替省略号。悬停、键盘聚焦或菜单打开时，菜单覆盖在右侧，渐隐终点内收 36px，文字位置不变。分组及搜索列表使用靠右的 8px 滚动条轨道，与行背景间隔 2px；滑块仅在滚动或拖动轨道时显示，停止约 800ms 后隐藏，鼠标移入及单纯聚焦不触发，拖动中保持显示，轨道宽度不变。这些尺寸与交互是 LXE 适配，不是已确认的 CDS 原始规则。当前实现见下方生产源码。组件状态实测见 showcase/verification.json，不是所有导航组件的完整审计。
+会话侧边栏的 SessionsIndex。30px 会话行、10px 工作区间距与文字层级是 LXE 适配；标题用满行宽，尾部以 20px 渐隐代替省略号。悬停、键盘聚焦或菜单打开时，菜单覆盖在右侧，渐隐终点内收 36px，文字位置不变。分组及搜索列表使用靠右的 8px 滚动条轨道，与行背景间隔 2px；滑块仅在滚动或拖动轨道时显示，停止约 800ms 后隐藏，鼠标移入及单纯聚焦不触发，拖动中保持显示，轨道宽度不变。这些尺寸与交互是 LXE 适配，不是已确认的 CDS 原始规则。当前实现见下方生产源码。组件状态由 cds-gallery.test.ts 自动检查，不是所有导航组件的完整审计。
 
 复用方式：**生产 SessionsIndex**。点击切换当前会话；悬停选中与未选中的行；用 Tab / Enter 导航。更多菜单沿用生产组件，动作只修改当前样本数据。
 
@@ -117,7 +120,7 @@ UnifiedConversationRow 的 tool 分支，置于生产 conversation-feed 作用�
 - 展示页使用示例数据；不连接真实会话、配置、账号或命令执行。
 - 未进行完整对比度、读屏、触屏或所有平台审计。
 - hover 与 focus 用真实浏览器交互触发；按下态可自然操作，但本轮没有独立的 pressed 视觉规范或验收断言。
-- 输入框样本直接使用生产 Field 组件及其样式，覆盖字段交互状态。完整设置保存流程另行验证。
+- 表单样本使用共享字段和选择控件，验证输入、勾选、禁用和键盘切换。完整设置保存流程另行验证。
 - 导航行与工具调用条直接导入生产 React 组件。上下文表面与主题作用域保留；样本外框、说明、检查器属于展示页。
 - 展示页使用独立 iframe 隔离亮暗主题，避免把根节点主题选择器错误地套到局部容器。
 - 检查包含输入框的错误＋焦点、导航的选中＋悬停／焦点、五类工具条状态的悬停／焦点／展开；禁用导航与禁用工具条标为不适用，不篡改 DOM 伪造接口。

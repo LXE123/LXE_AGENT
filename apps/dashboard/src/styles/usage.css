@@ -5,42 +5,7 @@
   gap: var(--space-20);
 }
 
-.usage-range {
-  display: inline-flex;
-  gap: var(--space-2);
-  padding: var(--space-4);
-  background: var(--fill);
-  border-radius: var(--radius-lg);
-  width: fit-content;
-}
-
-.usage-range-button {
-  border: 0;
-  background: transparent;
-  color: var(--text-soft);
-  border-radius: var(--radius-md);
-  padding: var(--space-4) var(--space-12);
-  font-size: var(--font-size-small);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background var(--duration-fast) ease, color var(--duration-fast) ease, box-shadow var(--duration-fast) ease;
-}
-
-.usage-range-button:hover {
-  color: var(--text);
-}
-
-.usage-range-button:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--focus-ring);
-}
-
-.usage-range-button.active {
-  background: var(--surface);
-  color: var(--accent);
-  font-weight: var(--font-weight-semibold);
-  box-shadow: var(--shadow-sm);
-}
+.usage-range { width: fit-content; }
 
 .usage-summary-strip {
   display: grid;

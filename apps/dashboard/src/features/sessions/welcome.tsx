@@ -1,3 +1,4 @@
+import { SegmentedControl } from "../../shared/ui/choice";
 import { useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import "./conversation-theme.css";
@@ -9,8 +10,7 @@ import { useUiText } from "../../shared/i18n";
 import type { UiText } from "../../shared/i18n";
 import type { HeatmapCell, UsageSummary } from "../stats/summary";
 
-const RANGES = [7, 30, 90] as const;
-type Range = typeof RANGES[number];
+type Range = "7" | "30" | "90";
 
 // The graph is not a view of the selected range: it always shows the same
 // stretch of history, so switching the range moves the numbers without the
@@ -20,9 +20,6 @@ type Range = typeof RANGES[number];
 // count is what sets the cell size: more days means smaller cells and a shorter
 // panel, and a multiple of seven keeps the last column from ending ragged.
 const HEATMAP_DAYS = 26 * 7;
-
-const rangeLabel = (t: UiText, range: Range): string =>
-  range === 7 ? t.welcome.range7 : range === 30 ? t.welcome.range30 : t.welcome.range90;
 
 // Seven rows means a column is a week, and the count drives the aspect ratio
 // that keeps a day square as the column resizes.
@@ -68,8 +65,8 @@ function metricCards(t: UiText, summary: UsageSummary): { label: string; value: 
 
 export function ConversationWelcome({ enabled = true }: { enabled?: boolean }) {
   const t = useUiText();
-  const [range, setRange] = useState<Range>(30);
-  const overviewQuery = useStatsOverviewQuery(range, enabled);
+  const [range, setRange] = useState<Range>("30");
+  const overviewQuery = useStatsOverviewQuery(Number(range), enabled);
   const historyQuery = useStatsOverviewQuery(HEATMAP_DAYS, enabled);
   const summary = useMemo(() => usageSummary(overviewQuery.data), [overviewQuery.data]);
   const history = useMemo(() => usageSummary(historyQuery.data), [historyQuery.data]);
@@ -87,19 +84,9 @@ export function ConversationWelcome({ enabled = true }: { enabled?: boolean }) {
       <div className="welcome-panel conversation-chrome-theme">
         <div className="welcome-panel-head">
           <span className="welcome-panel-title">{t.nav.usage}</span>
-          <div aria-label={t.welcome.rangeAria} className="welcome-range" role="group">
-            {RANGES.map((option) => (
-              <button
-                aria-pressed={option === range}
-                className={option === range ? "welcome-range-button is-active" : "welcome-range-button"}
-                key={option}
-                onClick={() => setRange(option)}
-                type="button"
-              >
-                {rangeLabel(t, option)}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl size="sm" label={t.welcome.rangeAria} value={range}
+            options={[{ value: "7", label: t.welcome.range7 }, { value: "30", label: t.welcome.range30 }, { value: "90", label: t.welcome.range90 }]}
+            onChange={setRange} />
         </div>
 
         {error ? (

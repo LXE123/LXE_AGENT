@@ -18,46 +18,41 @@ const css = files("**/*.css").map(file => {
 
 const allowed = {
   "desktop/erp-settings-tabs.tsx": 1, // workspace navigation tab.
-  "desktop/shell.tsx": 4, // settings navigation item, two-line shortcut card, segmented appearance setting.
+  "desktop/shell.tsx": 2, // settings navigation item and two-line shortcut card.
   "desktop/sidebar-status.tsx": 1, // sidebar settings and brand mark.
   "desktop/update-control.tsx": 2, // custom download progress ring.
   "desktop/windows-titlebar.tsx": 1, // Windows title-bar menu.
   "features/automations/AutomationsPage.tsx": 2, // task list row, section disclosure with rotating chevron.
   "features/automations/SchedulePickers.tsx": 5, // schedule picker option, calendar month navigation, calendar day cell.
   "features/file-preview/FileTree.tsx": 1, // file tree entry.
-  "features/file-preview/OpenFileButton.tsx": 4, // split open-with control, menu item.
+  "features/file-preview/OpenFileButton.tsx": 2, // split open-with control.
   "features/file-preview/Sidebar.tsx": 2, // file tab or its close control.
   "features/file-preview/ToolPanels.tsx": 1, // two-line tool card.
   "features/home/view.tsx": 2, // home metric tile, home session row.
   "features/runtime-status/view.tsx": 2, // runtime status row, runtime status trigger.
   "features/sessions/ComposerCandidateMenu.tsx": 2, // composer file picker navigation.
-  "features/sessions/ForkMenu.tsx": 1, // menu item.
   "features/sessions/MessageQuoteRow.tsx": 2, // quote preview row with comment indicator, selectable multiline quotation.
   "features/sessions/SessionSidebar.tsx": 1, // invisible sidebar dismissal backdrop.
   "features/sessions/UserMessagePreview.tsx": 1, // message disclosure.
   "features/sessions/UserReferenceText.tsx": 1, // inline rich-text reference chip.
   "features/sessions/draft-image-attachment.tsx": 2, // attachment preview tile, and the remove button floating over the image.
   "features/sessions/image-views.tsx": 2, // attachment preview tile or file card, image group disclosure with rotating chevron.
-  "features/sessions/permissions.tsx": 2, // composer toolbar picker, composer picker option.
+  "features/sessions/permissions.tsx": 1, // Composer permission picker trigger.
   "features/sessions/sent-attachments.tsx": 2, // attachment preview tile or file card.
-  "features/sessions/view.tsx": 20, // Transcript disclosures, file cards, composer controls, menu items and session navigation.
+  "features/sessions/view.tsx": 15, // Transcript disclosures, file cards, composer controls and session navigation.
   "features/sessions/virtual-window.tsx": 1, // floating jump-to-latest pill; it must stay opaque over transcript text.
-  "features/sessions/welcome.tsx": 1, // segmented time range.
-  "features/sessions/workspace-actions.tsx": 2, // menu item.
   "features/sessions/workspaces.tsx": 2, // workspace group disclosure, sidebar new conversation control.
-  "features/skills/add-menu.tsx": 1, // menu item.
   "features/skills/view.tsx": 3, // catalog section disclosure, catalog item card.
-  "features/stats/view.tsx": 5, // interactive chart bar, segmented time range, segmented chart mode.
+  "features/stats/view.tsx": 1, // interactive chart bar.
   "features/tools/view.tsx": 2, // catalog section disclosure, catalog item card.
   "features/workbench/fba-capacity-view.tsx": 1, // two-line run history row.
-  "features/workbench/index-view.tsx": 3, // workspace navigation tab, segmented layout switch, workbench tool card.
+  "features/workbench/index-view.tsx": 2, // workspace navigation tab and workbench tool card.
   "features/workbench/view.tsx": 2, // two-line file source card.
-  "features/workspace-apps/WorkspaceOpenButton.tsx": 3, // split open-with control, menu item.
+  "features/workspace-apps/WorkspaceOpenButton.tsx": 2, // split open-with control.
   "shared/navigation-rail.tsx": 1, // navigation rail item.
   "shared/ui/browser-toolbar.tsx": 2, // reload icon rotates with navigation state, custom home-page icon element.
-  "shared/ui/language-switch.tsx": 1, // segmented language setting.
+  "shared/ui/menu.tsx": 1, // Shared action and radio menu items.
   "shared/ui/markdown.tsx": 1, // inline link with arbitrary Markdown children.
-  "shared/ui/skill-detail-dialog.tsx": 1, // menu item.
   "shared/workspace-view.tsx": 1, // workspace navigation tab.
   "shared/ui/button.tsx": 2, // The two native elements implementing the shared controls.
   "shared/ui/field.tsx": 1, // SelectButton: a field-styled trigger for pickers with their own popup.

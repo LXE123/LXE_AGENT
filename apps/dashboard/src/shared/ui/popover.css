@@ -1,0 +1,21 @@
+.ui-popover {
+  position: fixed;
+  inset: auto;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  margin: var(--space-4) 0;
+  max-height: calc(100vh - var(--space-16));
+  max-width: calc(100vw - var(--space-16));
+  overflow: auto;
+  padding: var(--space-4);
+  background: var(--surface-popover);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  -webkit-app-region: no-drag;
+}
+.ui-popover[data-overflow="visible"] { overflow: visible; }
+.ui-popover[data-placement="bottom-start"] { position-area: bottom span-right; justify-self: start; }
+.ui-popover[data-placement="bottom-end"] { position-area: bottom span-left; justify-self: end; }
+.ui-popover[data-placement="top-start"] { position-area: top span-right; justify-self: start; }
+.ui-popover[data-placement="top-end"] { position-area: top span-left; justify-self: end; }

@@ -14,7 +14,7 @@
 .device-permission-skills ul { display: flex; flex-wrap: wrap; gap: var(--space-6); list-style: none; margin: 0; padding: 0; }
 .device-permission-skills li { padding: var(--space-4) var(--space-8); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: var(--font-size-small); font-weight: var(--font-weight-regular); overflow-wrap: anywhere; min-width: 0; }
 .device-permission-empty { font-size: var(--font-size-small); color: var(--text-soft); }
-.desktop-device-context .device-permission-checked, .desktop-device-context .device-permission-versions { margin: 0; font-size: var(--font-size-caption); color: var(--text-soft); line-height: var(--line-height-read); }
+.desktop-device-context .device-permission-checked { margin: 0; font-size: var(--font-size-caption); color: var(--text-soft); line-height: var(--line-height-read); }
 .desktop-device-context .device-permission-note { margin: 0; color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-read); }
 .device-permission-details, .device-permission-error { border-top: 1px solid var(--border); padding-top: var(--space-12); min-width: 0; }
 .desktop-device-context summary { display: flex; align-items: center; gap: var(--space-6); cursor: pointer; list-style: none; font-size: var(--font-size-small); color: var(--text-soft); width: fit-content; }

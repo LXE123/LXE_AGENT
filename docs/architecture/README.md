@@ -48,7 +48,7 @@ lxeskillCLI 和飞书 CLI、钉钉 CLI、Obsidian CLI 等外部命令行工具�
 
 对 agentcli 而言，lxeskillCLI 可以像其他第三方命令行工具一样使用。它独立管理自身数据，通过 CLI 契约与 agentcli 协作。
 
-当前项目还存在少量专用集成：agentcli 为统计查询 `lxeskill list` 中的命令与 Skill 归属，并在启动 `exec` 命令时传递可用 Skill 范围。这些适配通过 CLI 查询和命令进程的环境配置完成，各模块分别维护自身数据。
+服务器管理 Skill 可见性、服务端 API 权限和 Web 界面权限。agentcli 启动 `exec` 命令时传入 `LXE_AGENT_SESSION_ID` 等会话信息。lxeskillCLI 校验命令参数，并自行记录业务和浏览器命令的调用。
 
 ## 3. 数据归属
 

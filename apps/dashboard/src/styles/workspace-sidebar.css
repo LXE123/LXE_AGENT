@@ -192,50 +192,6 @@
   margin-top: var(--space-12);
 }
 
-.session-actions-menu {
-  position: fixed;
-  z-index: var(--layer-overlay);
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--shadow-md);
-  font-size: var(--font-size-small);
-}
-
-.session-actions-menu .session-menu-item {
-  display: grid;
-  min-height: var(--control-sm);
-  grid-template-columns: 14.4px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-6);
-  padding: var(--space-4) var(--space-8);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  text-align: left;
-}
-
-.session-actions-menu .session-menu-item:hover,
-.session-actions-menu .session-menu-item:focus-visible {
-  background: var(--fill);
-  outline: none;
-}
-
-.session-actions-menu .session-menu-item:disabled {
-  cursor: not-allowed;
-  opacity: 0.46;
-}
-
-.session-actions-menu .session-menu-delete {
-  color: var(--danger);
-}
-
 .session-actions-error {
   margin: var(--space-4) var(--space-6) var(--space-2);
   color: var(--text-soft);

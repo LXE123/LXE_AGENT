@@ -1,3 +1,4 @@
+import { Popover } from "../../shared/ui/popover";
 import { SelectButton } from "../../shared/ui/field";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Temporal } from "@js-temporal/polyfill";
@@ -7,32 +8,26 @@ import { ICON } from "../../shared/icon-size";
 function Picker({ name, label, value, children, wide = false }: {
   name: string; label: string; value: string; wide?: boolean; children(close: () => void): ReactNode;
 }) {
-  const id = useId(), root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const popup = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState({ left: 0, top: 0 });
-  const close = () => { setOpen(false); trigger.current?.focus(); };
+  const close = () => { setOpen(false); trigger?.focus(); };
   useLayoutEffect(() => {
     if (!open) return;
-    const place = () => {
-      const rect = trigger.current!.getBoundingClientRect();
-      const width = Math.min(wide ? 292 : 220, innerWidth - 32), height = popup.current?.offsetHeight ?? 300;
-      setPosition({ left: Math.max(16, Math.min(rect.right - width, innerWidth - width - 16)),
-        top: Math.max(16, rect.bottom + height + 8 < innerHeight ? rect.bottom + 6 : rect.top - height - 6) });
-    };
-    place();
-    popup.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
-    const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
-    document.addEventListener("pointerdown", outside);
-    window.addEventListener("resize", place); window.addEventListener("scroll", place, true);
-    return () => { document.removeEventListener("pointerdown", outside); window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
-  }, [open, wide]);
-  return <div className="automation-picker" ref={root} onKeyDown={event => {
-    if (open && event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); }
-  }}>
-    <SelectButton name={name} ref={trigger} aria-label={`${label}：${value || "请选择"}`}
-      aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>{value || "请选择"}</SelectButton>
-    {open && <div id={id} ref={popup} role="group" aria-label={label} className={`automation-picker-popup${wide ? " automation-calendar-popup" : ""}`} style={position}>{children(close)}</div>}
+    const selected = popup.current!.querySelectorAll<HTMLElement>('[tabindex="0"]');
+    // For the time picker, reveal the current minute as well as the focused hour.
+    selected.forEach(control => control.scrollIntoView({ block: "nearest" }));
+    selected[0]?.focus();
+  }, [open]);
+  return <div className="automation-picker">
+    <SelectButton name={name} ref={setTrigger} aria-label={`${label}：${value || "请选择"}`}
+      aria-expanded={open} aria-controls={id} popoverTarget={id}
+      onClick={event => { event.preventDefault(); setOpen(!open); }}>{value || "请选择"}</SelectButton>
+    <Popover id={id} ref={popup} open={open} onOpenChange={setOpen} anchor={trigger} placement="bottom-end"
+      role="group" aria-label={label} className={wide ? "automation-picker-popup automation-calendar-popup" : "automation-picker-popup"}>
+      {open && children(close)}
+    </Popover>
   </div>;
 }
 
@@ -94,7 +89,7 @@ export function TimeField({ name, label, value, onChange }: { name: string; labe
       if (next !== null) { event.preventDefault(); options[next]?.focus(); }
     }}>{Array.from({ length: col ? 60 : 24 }, (_, index) => {
       const part = String(index).padStart(2, "0"), selected = part === (value || "09:00").split(":")[col];
-      return <button className="automation-picker-option" type="button" key={part} role="option" aria-selected={selected} tabIndex={selected ? 0 : -1} ref={selected ? element => { element?.scrollIntoView({ block: "nearest" }); } : undefined}
+      return <button className="automation-picker-option" type="button" key={part} role="option" aria-selected={selected} tabIndex={selected ? 0 : -1}
         onClick={() => { const parts = (value || "09:00").split(":"); parts[col] = part; onChange(parts.join(":")); if (col) close(); }}>{part}</button>;
     })}</div></div>)}</div>}</Picker>;
 }
