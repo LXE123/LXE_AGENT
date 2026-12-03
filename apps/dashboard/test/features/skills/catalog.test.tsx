@@ -31,7 +31,7 @@ test("both languages render one combined default group with status and no card m
     const html = renderToStaticMarkup(<I18nContext.Provider value={t}>
       <SkillsView skills={[official, user]} userSkills={[user]} commands={[]} onOpen={() => {}} onOpenUser={() => {}} />
     </I18nContext.Provider>);
-    expect(html.match(/class="item-card item-button catalog-item"/g)).toHaveLength(2);
+    expect(html.match(/<button [^>]*class="catalog-item catalog-item-action"/g)).toHaveLength(2);
     expect(html).toContain(t.skillTypes.default);
     expect(html).toContain(t.userSkills.unavailable);
     expect(html).not.toContain(t.userSkills.delete);
@@ -43,5 +43,5 @@ test("both languages render one combined default group with status and no card m
 test("an empty managed directory introduces no extra section or blank card", () => {
   const html = renderToStaticMarkup(<SkillsView skills={[official]} userSkills={[]} commands={[]} onOpen={() => {}} />);
   expect(html.match(/class="toolset-section catalog-section"/g)).toHaveLength(1);
-  expect(html.match(/class="item-card item-button catalog-item"/g)).toHaveLength(1);
+  expect(html.match(/<button [^>]*class="catalog-item catalog-item-action"/g)).toHaveLength(1);
 });

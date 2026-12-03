@@ -32,9 +32,6 @@
 .connection-list {
   display: grid;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
 }
 
 .connection-row {

@@ -19,7 +19,7 @@ app.whenReady().then(async () => {
   });
   win.webContents.on("console-message", event => { if (event.level === "error") errors.push(event.message); });
   win.webContents.on("render-process-gone", (_, details) => { console.error(details); app.exit(1); });
-  const settle = () => delay(200);
+  const settle = () => js("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
   const motion = value => win.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-reduced-motion", value }],
   });
@@ -86,6 +86,67 @@ app.whenReady().then(async () => {
   }
   try {
     for (const theme of ["light", "dark"]) {
+      await load("surface", theme);
+      const surface = id => "document.getElementById(" + JSON.stringify(id) + ")";
+      const backing = "getComputedStyle(" + surface("surface-first") + ", '::before')";
+      const token = (name, prop) => js(`(() => {
+        const el = document.body.appendChild(document.createElement('span'));
+        el.style[${JSON.stringify(prop)}] = 'var(' + ${JSON.stringify(name)} + ')';
+        const value = getComputedStyle(el)[${JSON.stringify(prop)}]; el.remove(); return value;
+      })()`);
+      for (const [id, fill, shadow] of [["surface-panel", "--surface", await token("--shadow-sm", "boxShadow")], ["surface-static", "--bg", "none"]]) {
+        const style = "getComputedStyle(" + surface(id) + ")";
+        assert.equal(await js(style + ".backgroundColor"), await themeColor(fill));
+        assert.equal(await js(style + ".border"), "1px solid " + await themeColor("--border"));
+        assert.equal(await js(style + ".boxShadow"), shadow);
+        assert.equal(await js(style + ".borderRadius"), await token("--radius-lg", "borderRadius"));
+      }
+      passed.push(`surface/${theme}: resting colors, borders, radii and elevation`);
+      assert.ok(await js(`(() => {
+        const el = document.querySelector('#surface-panel'), h = el.querySelector('h2');
+        return el.tagName === 'SECTION' && el.ariaLabelledByElements[0] === h &&
+          h.clientHeight > parseFloat(getComputedStyle(h).lineHeight);
+      })()`));
+      passed.push(`surface/${theme}: labelled section and wrapped heading`);
+      assert.equal(await js(backing + ".backgroundColor"), await themeColor("--bg"));
+      // Click in the padding, outside the link text and the secondary button.
+      const point = await js(`(() => { const r = document.querySelector('#surface-first').getBoundingClientRect();
+        return {x: Math.round(r.left + 4), y: Math.round(r.top + 4)}; })()`);
+      win.webContents.sendInputEvent({type: "mouseMove", ...point});
+      await wait(backing + ".backgroundColor === " + JSON.stringify(await themeColor("--surface")));
+      win.webContents.sendInputEvent({type: "mouseDown", button: "left", clickCount: 1, ...point});
+      await wait(backing + ".transform === 'matrix(0.99, 0, 0, 0.99, 0, 0)'");
+      win.webContents.sendInputEvent({type: "mouseUp", button: "left", clickCount: 1, ...point});
+      const counts = (opens, pins) => wait(surface("surface-counts") + ".value === " + JSON.stringify(`打开 ${opens} 次，收藏 ${pins} 次`));
+      await counts(1, 0);
+      passed.push(`surface/${theme}: hover, press and stretched hit area`);
+      await tabTo("#surface-open");
+      assert.equal(await js("getComputedStyle(" + surface("surface-first") + ").outline"), await themeColor("--accent") + " solid 2px");
+      await key("Enter"); await counts(2, 0);
+      await click("#surface-pin", true); await counts(2, 1);
+      passed.push(`surface/${theme}: Tab focus ring, Enter and independent inner action`);
+      await motion("reduce");
+      await wait(backing + ".transitionDuration === '0s' && " + backing + ".transitionProperty === 'none'");
+      await motion("no-preference");
+      passed.push(`surface/${theme}: reduced motion disables backing transitions`);
+      const raised = "getComputedStyle(" + surface("surface-raised") + ", '::before')";
+      assert.equal(await js(raised + ".backgroundColor"), await themeColor("--surface"));
+      assert.equal(await js(raised + ".borderColor"), await themeColor("--border-strong"));
+      assert.equal(await js(raised + ".backgroundImage"), "none");
+      // A button shrinks to its content even as a block, so check the link really spans the card.
+      assert.ok(await js(`(() => {
+        const card = document.querySelector('#surface-raised'), link = card.querySelector('.ui-card-link');
+        const pad = parseFloat(getComputedStyle(card).paddingRight), box = card.getBoundingClientRect();
+        const contentRight = box.left + card.clientLeft + card.clientWidth - pad;
+        return Math.abs(link.getBoundingClientRect().width - (card.clientWidth - 2 * pad)) < 1 &&
+          Math.abs(document.querySelector('#surface-raised-end').getBoundingClientRect().right - contentRight) < 1;
+      })()`), "card link spans the card and trailing content reaches its edge");
+      const raisedPoint = await js(`(() => { const r = document.querySelector('#surface-raised').getBoundingClientRect();
+        return {x: Math.round(r.left + 4), y: Math.round(r.top + 4)}; })()`);
+      win.webContents.sendInputEvent({type: "mouseMove", ...raisedPoint});
+      await wait(raised + ".backgroundImage.startsWith('linear-gradient')");
+      passed.push(`surface/${theme}: raised card fill, edge, hover tint and full-width link`);
+
       await load("tooltip", theme);
       const bubble = ".ui-tooltip:popover-open";
       const showing = text => wait(`document.querySelector('${bubble}')?.textContent === ${JSON.stringify(text)}`);

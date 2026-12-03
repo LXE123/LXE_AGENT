@@ -751,15 +751,6 @@
 .markdown-table-scroll {
   max-width: 100%;
   overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-}
-
-.message-markdown .markdown-table-scroll {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
 }
 
 .message-markdown table {

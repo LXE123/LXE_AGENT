@@ -43,13 +43,6 @@
   padding: var(--space-10) var(--space-12);
 }
 
-.param-row {
-  padding: var(--space-8) var(--space-10);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-}
-
 .param-heading {
   display: flex;
   align-items: center;
@@ -69,7 +62,7 @@
   font-size: var(--font-size-caption);
 }
 
-.param-row p {
+.param-description {
   margin: var(--space-6) 0 0;
   color: var(--text-soft);
   font-size: var(--font-size-small);

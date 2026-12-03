@@ -1,3 +1,4 @@
+import { Panel } from "../../shared/ui/surface";
 import { Notice } from "../../shared/ui/notice";
 import { LoadingState } from "../../shared/ui/feedback";
 import { SegmentedControl } from "../../shared/ui/choice";
@@ -83,14 +84,11 @@ export function ConversationWelcome({ enabled = true }: { enabled?: boolean }) {
         </div>
       </header>
 
-      <div className="welcome-panel conversation-chrome-theme">
-        <div className="welcome-panel-head">
-          <span className="welcome-panel-title">{t.nav.usage}</span>
-          <SegmentedControl size="sm" label={t.welcome.rangeAria} value={range}
-            options={[{ value: "7", label: t.welcome.range7 }, { value: "30", label: t.welcome.range30 }, { value: "90", label: t.welcome.range90 }]}
-            onChange={setRange} />
-        </div>
-
+      <Panel title={t.nav.usage} headingLevel={3} actions={
+        <SegmentedControl size="sm" label={t.welcome.rangeAria} value={range}
+          options={[{ value: "7", label: t.welcome.range7 }, { value: "30", label: t.welcome.range30 }, { value: "90", label: t.welcome.range90 }]}
+          onChange={setRange} />
+      }>
         {error ? (
           <Notice tone="danger">{error}</Notice>
         ) : !summary ? (
@@ -108,7 +106,7 @@ export function ConversationWelcome({ enabled = true }: { enabled?: boolean }) {
             {history ? <Heatmap cells={history.heatmap} /> : null}
           </div>
         )}
-      </div>
+      </Panel>
     </section>
   );
 }

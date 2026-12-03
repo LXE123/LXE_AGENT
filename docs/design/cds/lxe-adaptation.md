@@ -10,13 +10,15 @@
 - 会话单条工具调用及展开详情接入共享主题：alpha 边框、panel 表面、主次文字、中性复制按钮与蓝色焦点；错误状态保留语义红色。命令和已知语言的源文件结果复用回答正文的高亮配色，普通执行输出不猜测语言。布局和操作方式保持原样；这些是 LXE 适配，不代表 Claude 工具详情的完整规范。
 - 原变量快照仍对应 `7e2bef2d`，作为历史证据保留。当前生产源码是维护入口。
 
-权限审查卡片使用共享会话主题，操作标题、权限与原因层级、命令区及左右按钮是 LXE 适配；Claude 审批卡专用完整规则仍未确认。源码见下方入口。
+首页分组、MCP 表单和权限审批使用共享 Panel，对应 CDS surface-panel。文件或指标等单项使用 Card，对应 surface-1。工作台目录、能力目录和活动统计保留连续行与分隔线。设置弹窗里的本地模型凭证使用平面布局，首次配置时同一组字段放在 Card 内。用法见[卡片与面板](components/surface.md)。
+
+权限审查面板的操作标题、权限与原因层级、命令区及左右按钮是 LXE 适配；Claude 审批卡专用完整规则仍未确认。源码见下方入口。
 
 会话运行状态使用 CDS 次文字与弱化计时颜色；过程折叠按钮的文字和箭头在悬停时提亮，保持普通箭头指针，不增加底色。键盘焦点显示蓝色轮廓，错误文字保留语义红色。展开／折叠、计时和布局沿用现有实现。
 
 删除会话与删除工作区共用确认弹窗样式：使用弹层表面、alpha 边框、主／次文字和危险操作按钮 token。会话删除保留永久删除历史但不删除附件与产物的说明；工作区删除分别说明从列表移除，以及保留文件夹与会话、会话归入“未分组”的结果。440px 最大宽度、24px 内边距、18px 标题和 32px 按钮是 LXE 的布局选择，不代表已取得 Claude 删除弹窗的完整规范。样式位于 `conversation-theme.css`；重命名和权限弹窗沿用各自样式。
 
-右侧工具侧栏通过 `tool-sidebar-theme` 接入共享 CDS 色板：侧栏底色、标签栏、开始页入口、文件树、阅读与浏览器工具栏统一表面、文字、alpha 边框、悬停、禁用与蓝色键盘焦点；文件打开菜单和错误通知在 portal 上显式接入主题。终端的底色、普通文字、光标与选区随主题更新，复用已有终端实例和输出缓冲，保留 ANSI 语义色。网页、PDF 和表格原始内容保留自身颜色。宽度、布局、字号、间距、圆角和操作流程沿用原实现；这些是 LXE 的配色适配，不是已取得 Claude 工具侧栏的完整规范。
+右侧工具侧栏通过 `tool-sidebar-theme` 接入共享 CDS 色板：侧栏底色、标签栏、开始页入口、文件树、阅读与浏览器工具栏统一表面、文字、alpha 边框、悬停、禁用与蓝色键盘焦点；文件打开菜单和错误通知在 portal 上显式接入主题。终端的底色、普通文字、光标与选区随主题更新，复用已有终端实例和输出缓冲，保留 ANSI 语义色。网页、PDF 和表格原始内容保留自身颜色。工具开始页入口使用可点击 Card，键盘聚焦时整张卡片出现轮廓。
 
 文件预览的源码与 Markdown 代码块和对话共用 [`styles/code-highlight.css`](../../../apps/dashboard/src/styles/code-highlight.css) 中的亮暗语法色板，包括注释样式、TypeScript 与 JSON 的专用 token 规则，不再借用界面的强调色、警告色等用途变量。预览的行号、字号、换行规则、背景和工具栏布局保持原样；纯文本仍不猜测语言。
 
@@ -34,6 +36,7 @@
 | --- | --- |
 | 设计变量（字号、颜色、圆角、阴影、动效、间距）与亮暗主题 | [base.css](../../../apps/dashboard/src/styles/base.css)，说明见[设计变量](tokens/README.md) |
 | 标题栏与主导航外框 | [app-chrome.css](../../../apps/dashboard/src/shared/app-chrome.css)、[navigation-rail.css](../../../apps/dashboard/src/shared/navigation-rail.css)、[window-options.ts](../../../apps/desktop/src/main/app-shell/window-options.ts) |
+| 面板、卡片与整卡主操作 | [surface.tsx](../../../apps/dashboard/src/shared/ui/surface.tsx)、[surface.css](../../../apps/dashboard/src/shared/ui/surface.css) |
 | 设置页 | [settings-theme.css](../../../apps/dashboard/src/desktop/settings-theme.css) |
 | 能力页与详情 | [theme.css](../../../apps/dashboard/src/features/capabilities/theme.css) |
 | 定时任务列表、详情与编辑器 | [AutomationsPage.tsx](../../../apps/dashboard/src/features/automations/AutomationsPage.tsx)、[theme.css](../../../apps/dashboard/src/features/automations/theme.css) |

@@ -448,7 +448,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     await js("behavior.ui.release('sessions.file.open')");
     await waitFor("document.querySelector('.turn-file-card-error')?.textContent.includes('EACCES: fixture sessions.file.open denied')",'file error');
     await js("behavior.ui.fail('sessions.file.open',false)");
-    await click('.turn-file-card'); await click('.turn-file-reveal'); await click('.sent-file-card');
+    await click('.turn-file-card'); await click('.turn-file-reveal'); await click('[data-testid=sent-file-open]');
     const requests=(await state()).calls.filter(c=>c.operation.startsWith('sessions.file.')||c.operation==='sessions.attachment.open');
     assert.deepEqual(requests.map(c=>c.input),[
       {session_id:'content-session',artifact_id:'artifact-handle'}, {session_id:'content-session',artifact_id:'artifact-handle'},

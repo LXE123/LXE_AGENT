@@ -137,7 +137,7 @@ function targetsControl(selector: string): boolean {
 }
 
 const normalize = (selector: string) => selector.trim().replace(/\s+/g, " ").replace(/\s*,\s*/g, ", ");
-const previewKeyboardFocus = ":is(:where(.file-tab-control, .file-tree-entry, .file-open-part, .tools-start-card), input, select, summary):focus-visible";
+const previewKeyboardFocus = ":is(:where(.file-tab-control, .file-tree-entry, .file-open-part), input, select, summary):focus-visible";
 const embeddedSelectors = new Set([
   // Base reset: native controls take the page font instead of the platform font.
   "input",

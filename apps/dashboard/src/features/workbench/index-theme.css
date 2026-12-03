@@ -19,8 +19,8 @@
 .workbench-theme .workbench-tool-card {
   display: grid; grid-template-columns: 36px minmax(0, 1fr) auto 16px;
   align-items: center; gap: var(--space-16); min-height: 104px; padding: var(--space-24) var(--space-12);
-  border: 0; border-bottom: 1px solid var(--border); border-radius: 0;
-  background: transparent; box-shadow: none;
+  border: 0; border-bottom: 1px solid var(--border);
+  background: transparent;
   transition: background var(--duration-fast) ease;
 }
 .workbench-theme .workbench-tool-card:hover { background: var(--fill); }

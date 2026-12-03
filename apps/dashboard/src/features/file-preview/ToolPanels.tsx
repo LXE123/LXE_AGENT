@@ -1,3 +1,4 @@
+import { Card, CardLink } from "../../shared/ui/surface";
 import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -17,7 +18,11 @@ export function StartPanel({ open }: { open: (kind: "tree" | "terminal" | "brows
   const t = useUiText();
   return <div className="tools-start">
     {([ ["tree", FolderOpen, t.filePreview.files, t.manualTools.filesDescription], ["terminal", TerminalSquare, t.manualTools.newTerminal, t.manualTools.terminalDescription], ["browser", Globe, t.manualTools.browser, t.manualTools.browserDescription] ] as const).map(([kind, Icon, title, description]) =>
-      <button className="tools-start-card" key={kind} onClick={() => open(kind)}><Icon size={ICON.xl} /><span><strong>{title}</strong><small>{description}</small></span></button>)}
+      <Card interactive padding="lg" className="tools-start-card" key={kind}>
+        <CardLink onClick={() => open(kind)}><span className="tools-start-content">
+          <Icon size={ICON.xl} /><span><strong>{title}</strong><small>{description}</small></span>
+        </span></CardLink>
+      </Card>)}
   </div>;
 }
 export function TerminalPanel({ sessionId, tab, restart }: { sessionId: string; tab: PreviewTab; restart: () => void }) {

@@ -49,7 +49,7 @@ test("Electron renderer behavior: component gallery states", async () => {
     expect(line, `Runner did not report completed checks\n${stdout}\n${stderr}`).toBeDefined();
     const report = JSON.parse(line!.slice("LXE_CDS_RESULT=".length));
     expect(report.errors).toEqual([]);
-    expect(report.passed).toHaveLength(54);
+    expect(report.passed).toHaveLength(66);
   } finally {
     clearTimeout(timer);
     if (child.exitCode === null) { child.kill(); await child.exited; }

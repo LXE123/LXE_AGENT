@@ -1,3 +1,4 @@
+import { Panel } from "../shared/ui/surface";
 import { EmptyState } from "../shared/ui/feedback";
 import { Notice } from "../shared/ui/notice";
 import { Button } from "../shared/ui/button";
@@ -37,7 +38,7 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
     : cloud.profile_labels[t.labelLocale] ?? cloud.permission_profile ?? t.unassigned;
   const showSkills = known || (!pending && (cloud.permission_status === "pending_verification" || cloud.permission_status === "error"));
 
-  return <section className={`desktop-cloud-permission desktop-device-context ${cloud.permission_status}`} aria-label={t.contextTitle}>
+  return <Panel><section className={`desktop-cloud-permission desktop-device-context ${cloud.permission_status}`} aria-label={t.contextTitle}>
     <header className="device-permission-header">
       <span className="device-permission-icon"><Monitor size={ICON.lg} aria-hidden /></span>
       <div className="device-permission-identity">
@@ -78,5 +79,5 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
       <summary><ChevronDown size={ICON.xs} aria-hidden />{t.errorDetails}</summary>
       <pre>{cloud.permission_error}</pre>
     </details> : null}
-  </section>;
+  </section></Panel>;
 }

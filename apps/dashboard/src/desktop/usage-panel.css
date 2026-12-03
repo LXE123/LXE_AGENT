@@ -2,14 +2,6 @@
   align-items: center;
 }
 
-.desktop-usage-card {
-  min-width: 0;
-  padding: var(--space-20);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--fill);
-}
-
 .desktop-usage-account {
   display: flex;
   flex-wrap: wrap;

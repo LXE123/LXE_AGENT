@@ -1,3 +1,4 @@
+import { Card } from "../../shared/ui/surface";
 import { Tooltip } from "../../shared/ui/tooltip";
 import { EmptyState } from "../../shared/ui/feedback";
 import { useState } from "react";
@@ -44,7 +45,7 @@ function ToolParameters({ parameters }: { parameters: Record<string, unknown> })
         const description = typeof descriptor.description === "string" ? descriptor.description : "";
         const isRequired = required.has(name);
         return (
-          <div className="param-row" key={name}>
+          <Card padding="sm" key={name}>
             <div className="param-heading">
               <span className="mono">{name}</span>
               <Badge tone={isRequired ? "accent" : "neutral"}>
@@ -52,8 +53,8 @@ function ToolParameters({ parameters }: { parameters: Record<string, unknown> })
               </Badge>
               {type ? <span className="param-type mono">{String(type)}</span> : null}
             </div>
-            {description ? <p>{description}</p> : null}
-          </div>
+            {description ? <p className="param-description">{description}</p> : null}
+          </Card>
         );
       })}
     </div>

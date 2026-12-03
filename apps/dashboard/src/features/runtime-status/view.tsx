@@ -132,7 +132,6 @@ export function RuntimeStatusPopover({
           <h3 id="runtime-status-popover-title">{t.home.runtimeStatus}</h3>
           <Button
             variant="ghost" size="sm"
-            className="home-panel-link"
             onClick={() => closeAndRun(() => onOpenSettings("status"))}
           >
             {t.home.openStatusSettings}

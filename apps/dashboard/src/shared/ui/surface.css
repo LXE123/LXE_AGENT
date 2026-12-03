@@ -1,0 +1,95 @@
+.ui-panel,
+.ui-card {
+  min-width: 0;
+  padding: var(--space-16);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+:is(.ui-panel, .ui-card)[data-padding="none"] { padding: 0; }
+:is(.ui-panel, .ui-card)[data-padding="sm"] { padding: var(--space-12); }
+:is(.ui-panel, .ui-card)[data-padding="lg"] { padding: var(--space-20); }
+
+.ui-panel { background: var(--surface); box-shadow: var(--shadow-sm); }
+.ui-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-12);
+  margin-bottom: var(--space-12);
+}
+.ui-panel-heading { flex: 1 1 12ch; min-width: 0; }
+.ui-panel-heading :is(h2, h3) {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-ui);
+  overflow-wrap: anywhere;
+}
+.ui-panel-heading p {
+  margin: var(--space-4) 0 0;
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: var(--font-size-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-panel-actions { margin-inline-start: auto; max-width: 100%; }
+
+.ui-card { background: var(--bg); }
+/* The backing scales independently so text, controls and the hit target stay still. */
+.ui-card:is([data-interactive], :has(.ui-card-link)) {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+  border-color: transparent;
+}
+.ui-card:is([data-interactive], :has(.ui-card-link))::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  pointer-events: none;
+  border: 1px solid var(--border);
+  border-radius: inherit;
+  background: var(--bg);
+  transition: background-color var(--duration-fast) ease, transform var(--duration-fast) ease;
+}
+.ui-card:has(.ui-card-link:hover:not(:disabled))::before { background: var(--surface); }
+/* Raised: white fill and a stronger edge, for cards that sit straight on the page; hover tints it. */
+.ui-card[data-variant="raised"] { background: var(--surface); border-color: var(--border-strong); }
+.ui-card[data-variant="raised"]:is([data-interactive], :has(.ui-card-link)) { background: transparent; border-color: transparent; }
+.ui-card[data-variant="raised"]:is([data-interactive], :has(.ui-card-link))::before { border-color: var(--border-strong); background: var(--surface); }
+.ui-card[data-variant="raised"]:has(.ui-card-link:hover:not(:disabled))::before { background: linear-gradient(var(--fill), var(--fill)), var(--surface); }
+.ui-card:has(.ui-card-link:active:not(:disabled))::before { transform: scale(.99); }
+.ui-card:has(.ui-card-link:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ui-card-link {
+  display: block;
+  /* A button shrinks to its content even as a block; fill the card so content can use its full width. */
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+.desktop-window-frame .ui-card-link:not(:where(.app-content-frame *)) {
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+.ui-card-link::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
+.ui-card-link:focus-visible { outline: none; }
+.ui-card-link:disabled { opacity: .5; cursor: not-allowed; }
+.ui-card:has(.ui-card-link) :where(:any-link, :enabled, :disabled, summary, [tabindex], [contenteditable="true"]):not(.ui-card-link) {
+  position: relative;
+  z-index: 2;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-card:is([data-interactive], :has(.ui-card-link))::before { transition: none; }
+}
