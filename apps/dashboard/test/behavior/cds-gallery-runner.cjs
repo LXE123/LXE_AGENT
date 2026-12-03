@@ -70,8 +70,11 @@ app.whenReady().then(async () => {
     throw new Error(`Tab did not reach ${selector}`);
   }
   async function measure(selector) {
-    return js(`(() => {
-      const el = document.querySelector(${JSON.stringify(selector)}), s = getComputedStyle(el), r = el.getBoundingClientRect();
+    // A fixed settle can end mid-transition on a slow runner; read the colours once this element's transitions finish.
+    return js(`(async () => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      await Promise.all(el.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished.catch(() => {})));
+      const s = getComputedStyle(el), r = el.getBoundingClientRect();
       const color = selector => { const child = el.querySelector(selector); return child ? getComputedStyle(child).color : null; };
       return {background:s.backgroundColor,outline:s.outline,opacity:s.opacity,width:r.width,height:r.height,
         name:color('.tool-op-name'),argument:color('.tool-op-argument'),status:color('.tool-status-icon'),
