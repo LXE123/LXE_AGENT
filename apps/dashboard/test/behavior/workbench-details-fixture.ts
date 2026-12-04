@@ -1,4 +1,4 @@
-import type { DesktopInputAssetSlot, DesktopSyntheticPerformerTask, LxeDesktopBridge, SkillTaskField } from "@lxe/desktop-protocol";
+import type { DesktopInputAssetSlot, DesktopSyntheticPerformerTask, LxeDesktopBridge, PermissionMode, SessionPayload, SkillTaskField } from "@lxe/desktop-protocol";
 
 // Local example data, opt-in only. No files are read, written or revealed.
 export function createWorkbenchDetailsFixture(calls: { operation: string; input?: unknown }[]) {
@@ -16,8 +16,8 @@ export function createWorkbenchDetailsFixture(calls: { operation: string; input?
   return {
     controls: { mode(value: typeof mode) { mode = value; }, release() { mode = "ready"; release?.(); }, revealError(value: boolean) { revealError = value; } },
     desktop: {
-      selectConversationFiles: async () => {
-        calls.push({ operation: "selectFiles" });
+      selectConversationFiles: async options => {
+        calls.push({ operation: "selectFiles", input: options });
         return [{ attachment_id: "selected-invoice", name: "invoice.xlsx", media_type: "application/octet-stream", size_bytes: 512 }];
       },
       stageDroppedConversationFiles: async files => {
@@ -77,6 +77,8 @@ export function createSkillTaskFixture(calls: { operation: string; input?: unkno
   let phase: "queued" | "running" | "completed" | "cancelled" = "running";
   let extraFields: SkillTaskField[] = [];
   let sendError = "";
+  const permissionErrors = new Map<PermissionMode, string>();
+  const sessions: Pick<SessionPayload, "session_id" | "workspace_id" | "blank" | "permission_mode">[] = [];
   let heldTurn: string | undefined;
   const pendingOutcomes: ((error?: string) => void)[] = [];
   // Each send makes a new turn; turns sent before the newest one have already completed.
@@ -99,6 +101,7 @@ export function createSkillTaskFixture(calls: { operation: string; input?: unkno
       deleteSession(id: string) { deleted.add(id); },
       extraFields(fields: SkillTaskField[]) { extraFields = fields; },
       sendError(message: string) { sendError = message; },
+      permissionError(mode: PermissionMode, message: string) { permissionErrors.set(mode, message); },
       holdOutcomes(turnId: string) { heldTurn = turnId; },
       releaseOutcome(error?: string) {
         const release = pendingOutcomes.shift();
@@ -115,15 +118,32 @@ export function createSkillTaskFixture(calls: { operation: string; input?: unkno
       if (call.operation === "sessions.send" && sendError) throw new Error(sendError);
       if (call.operation === "sessions.send" && !call.input.session_id) return { session_id: "task-session", turn_id: turn("task-turn"), message_id: "task-message", created: true, state: "queued" };
       if (call.operation === "workspaces.register") return { workspace_id: "task-workspace", directory: call.input.directory, display_name: null, created_at: 1, session_count: 0, last_active_at: 1 };
-      if (call.operation === "sessions.create") return { session_id: "task-full-session", workspace_id: call.input.workspace_id };
-      if (call.operation === "sessions.permission.set") return { session_id: call.input.session_id, permission_mode: call.input.permission_mode };
-      if (call.operation === "sessions.send" && call.input.session_id === "task-full-session") return { session_id: "task-full-session", turn_id: turn("task-full-turn"), message_id: "task-full-message", created: false, state: "queued" };
+      if (call.operation === "sessions.create" && call.input.workspace_id === "task-workspace") {
+        const workspace_id = call.input.workspace_id;
+        const blank = sessions.find(row => row.workspace_id === workspace_id && row.blank);
+        if (blank) return { ...blank };
+        const session = { session_id: `task-full-session-${sessions.length + 1}`, workspace_id, blank: true, permission_mode: "workspace-write" as const };
+        sessions.push(session);
+        return { ...session };
+      }
+      const session = sessions.find(row => row.session_id === call.input.session_id);
+      if (call.operation === "sessions.permission.set" && session) {
+        const mode = call.input.permission_mode as PermissionMode;
+        const error = permissionErrors.get(mode);
+        if (error) throw new Error(error);
+        session.permission_mode = mode;
+        return { session_id: session.session_id, permission_mode: mode };
+      }
+      if (call.operation === "sessions.send" && session) {
+        session.blank = false;
+        return { session_id: session.session_id, turn_id: turn("task-full-turn"), message_id: "task-full-message", created: false, state: "queued" };
+      }
       // The same message the runtime gives once a conversation is deleted.
       if (call.operation === "sessions.detail" && deleted.has(String(call.input.session_id))) throw new Error("session not found");
       if (call.operation === "sessions.detail" && String(call.input.session_id).startsWith("task-")) {
         const directory = "/fixture/default";
         const turnId = typeof call.input.message_turn_id === "string" ? call.input.message_turn_id : "";
-        const detail = { session: { session_id: call.input.session_id, title: "Task", permission_mode: "workspace-write", workspace_id: "task-workspace", workspace: { directory, worktree: directory } },
+        const detail = { session: { session_id: call.input.session_id, title: "Task", permission_mode: "workspace-write", workspace_id: "task-workspace", ...session, workspace: { directory, worktree: directory } },
           messages: turnId && turnPhase(turnId) !== "cancelled" ? delivered(turnId) : [] };
         if (turnId === heldTurn) return new Promise((resolve, reject) => {
           pendingOutcomes.push(error => error ? reject(new Error(error)) : resolve(detail));

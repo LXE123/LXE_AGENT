@@ -17,6 +17,34 @@ const objectValue = (value: unknown, label: string): Record<string, unknown> => 
   return value as Record<string, unknown>;
 };
 
+export function conversationFileDialogOptions(value: unknown = {}): Electron.OpenDialogOptions {
+  const input = objectValue(value, "Conversation file picker options");
+  const prototype = Object.getPrototypeOf(input);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new Error("Conversation file picker options must be a plain object");
+  }
+  for (const key of Object.keys(input)) {
+    if (key !== "extensions" && key !== "multiple") throw new Error(`Unknown conversation file picker option: ${key}`);
+  }
+  if ("multiple" in input && typeof input.multiple !== "boolean") {
+    throw new Error("multiple must be a boolean");
+  }
+  const options: Electron.OpenDialogOptions = {
+    properties: input.multiple === false ? ["openFile"] : ["openFile", "multiSelections"],
+  };
+  if ("extensions" in input) {
+    const { extensions } = input;
+    if (!Array.isArray(extensions) || extensions.length > 20) throw new Error("extensions must be an array of at most 20 items");
+    for (const extension of extensions) {
+      if (typeof extension !== "string" || !/^[a-z0-9]+$/.test(extension)) {
+        throw new Error("Each file extension must use lowercase letters and digits only");
+      }
+    }
+    if (extensions.length) options.filters = [{ name: "支持的文件", extensions }];
+  }
+  return options;
+}
+
 const boundedText = (value: unknown, label: string, maximum: number): string => {
   if (value === undefined) return "";
   if (typeof value !== "string") throw new Error(`${label} must be a string`);

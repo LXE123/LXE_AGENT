@@ -7,7 +7,7 @@ import { Badge, type BadgeTone } from "../../shared/ui/badge";
 import { StreamingMarkdown } from "../../shared/ui/streaming-markdown";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, CircleAlert, CircleCheck, CircleX, Play, RefreshCw, Square, Trash2, X } from "lucide-react";
-import type { SessionPayload, SkillTaskField } from "@lxe/desktop-protocol";
+import type { DashboardRpcCall, SessionPayload, SkillTaskField } from "@lxe/desktop-protocol";
 import { useSkillsQuery } from "../../api/queries";
 import { sessionActions } from "../../api/session-actions";
 import { useUiText, type UiText } from "../../shared/i18n";
@@ -33,20 +33,23 @@ const time = (value: number) => new Date(value).toLocaleString(undefined, { mont
 type Copy = UiText["skillTask"];
 type Outcome = { run: string } & ReturnType<typeof runOutcome>;
 
-/**
- * A Full access run gets its session first so the mode is set before the task starts:
- * register the default workspace, open a blank session there, raise it, then send.
- */
-async function fullAccessSession(directory: string): Promise<string> {
+async function sendWithFullAccess(directory: string, input: DashboardRpcCall<"sessions.send">["input"], copy: Copy) {
   const workspace = await sessionActions.registerWorkspace(directory);
-  const session = await sessionActions.create(workspace.workspace_id);
+  // sessions.create may return the user's existing blank conversation in this workspace.
+  const { session_id, permission_mode } = await sessionActions.create(workspace.workspace_id);
+  const send = () => sessionActions.send({ ...input, session_id });
+  if (permission_mode === "danger-full-access") return send();
   try {
-    await sessionActions.setPermission(session.session_id, "danger-full-access");
+    await sessionActions.setPermission(session_id, "danger-full-access");
+    return await send();
   } catch (cause) {
-    await sessionActions.delete(session.session_id).catch(() => undefined);
+    try {
+      await sessionActions.setPermission(session_id, permission_mode);
+    } catch (restoreError) {
+      throw new Error(`${errorText(cause)}\n${copy.restorePermissionFailed(errorText(restoreError))}`, { cause });
+    }
     throw cause;
   }
-  return session.session_id;
 }
 
 function problemText(copy: Copy, problem: SkillTaskProblem): string {
@@ -226,12 +229,13 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
     }
     setBusy(true);
     try {
-      // Without Full access there is no session yet: the send opens one in the default workspace.
-      const sent = await fileInputs.send(async () => sessionActions.send({
-        ...(effectiveFullAccess ? { session_id: await fullAccessSession(defaultDirectory) } : {}),
+      const input = {
         text: taskPrompt(skillName, task, params),
         ...(attachmentIds.length ? { attachment_ids: attachmentIds } : {}),
-      }));
+      };
+      const sent = await fileInputs.send(() => effectiveFullAccess
+        ? sendWithFullAccess(defaultDirectory, input, copy)
+        : sessionActions.send(input));
       const run: SkillTaskRun = {
         id: sent.turn_id, created_at: Date.now(), session_id: sent.session_id, turn_id: sent.turn_id,
         scope: runScope(task, params, copy), ...(effectiveFullAccess ? { full_access: true } : {}),

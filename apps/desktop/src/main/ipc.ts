@@ -33,6 +33,7 @@ import { WorkspaceApplications } from "./workspace-apps/service";
 import { bundleIconDataUrl } from "./workspace-apps/icons";
 import { readClipboardFilePaths } from "./conversations/clipboard-files";
 import {
+  conversationFileDialogOptions,
   validateDraftImagePreviewVariant,
   validateCloudActivationInput,
   validateCloudDestination,
@@ -248,11 +249,11 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
     const path = selection.canceled ? undefined : selection.filePaths[0];
     return path ? application.registerSyntheticPerformerOutput(path) : null;
   });
-  ipcMain.handle(IPC_CHANNELS.selectConversationFiles, async () => {
+  ipcMain.handle(IPC_CHANNELS.selectConversationFiles, async (_event, input: unknown) => {
     const selection = await dialog.showOpenDialog({
       title: "选择对话文件",
       buttonLabel: "添加",
-      properties: ["openFile", "multiSelections"],
+      ...conversationFileDialogOptions(input),
     });
     return selection.canceled ? [] : application.registerConversationFiles(selection.filePaths);
   });

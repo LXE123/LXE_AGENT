@@ -88,8 +88,8 @@ export function createDesktopBridge(
         ipc.invoke(IPC_CHANNELS.selectSyntheticPerformerSources, kind),
       selectSyntheticPerformerOutput: () =>
         ipc.invoke(IPC_CHANNELS.selectSyntheticPerformerOutput),
-      selectConversationFiles: () =>
-        ipc.invoke(IPC_CHANNELS.selectConversationFiles),
+      selectConversationFiles: (...args) =>
+        ipc.invoke(IPC_CHANNELS.selectConversationFiles, ...args),
       stageDroppedConversationFiles: (droppedFiles) => {
         if (!files) return Promise.reject(new Error("Local file paths are unavailable"));
         return ipc.invoke(

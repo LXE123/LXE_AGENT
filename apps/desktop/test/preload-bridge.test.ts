@@ -113,6 +113,7 @@ describe("preload bridge", () => {
     await bridge.desktop.cancelSyntheticPerformerTask("task-1");
     await bridge.desktop.openSyntheticPerformerOutput("task-1");
     await bridge.desktop.selectConversationFiles();
+    await bridge.desktop.selectConversationFiles({ multiple: false, extensions: ["xlsx"] });
     await bridge.desktop.stageDroppedConversationFiles([new File(["hello"], "notes.txt")]);
     await bridge.desktop.discardConversationFiles(["attachment-1"]);
     await bridge.desktop.previewDraftConversationFile("attachment-1");
@@ -229,6 +230,7 @@ describe("preload bridge", () => {
       IPC_CHANNELS.cancelSyntheticPerformerTask,
       IPC_CHANNELS.openSyntheticPerformerOutput,
       IPC_CHANNELS.selectConversationFiles,
+      IPC_CHANNELS.selectConversationFiles,
       IPC_CHANNELS.stageDroppedConversationFiles,
       IPC_CHANNELS.discardConversationFiles,
       IPC_CHANNELS.previewDraftConversationFile,
@@ -236,6 +238,8 @@ describe("preload bridge", () => {
       IPC_CHANNELS.refreshCloudContext,
       IPC_CHANNELS.clearCloudModelCache,
     ]);
+    expect(invocations.filter(call => call.channel === IPC_CHANNELS.selectConversationFiles).map(call => call.arguments))
+      .toEqual([[], [{ multiple: false, extensions: ["xlsx"] }]]);
     expect(invocations.find(call => call.channel === IPC_CHANNELS.stageDroppedConversationFiles)?.arguments).toEqual([["/private/drop/notes.txt"]]);
     expect(invocations.find(call => call.channel === IPC_CHANNELS.discardConversationFiles)?.arguments).toEqual([["attachment-1"]]);
     expect(invocations.find(call => call.channel === IPC_CHANNELS.previewDraftConversationFile)?.arguments).toEqual(["attachment-1"]);

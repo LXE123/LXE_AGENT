@@ -143,7 +143,9 @@ export function TaskFileField({ field, draft, disabled, problem, onStage, onRemo
       }}>
       <Button size="sm" disabled={blocked} loading={draft?.pending} aria-label={`${copy.chooseFiles} · ${field.label}`}
         aria-describedby={`${id}-hint${errors.length ? ` ${id}-errors` : ""}`}
-        onClick={() => onStage(() => window.lxe!.desktop.selectConversationFiles())}>
+        onClick={() => onStage(() => window.lxe!.desktop.selectConversationFiles({
+          multiple: field.multiple, ...(field.extensions && { extensions: field.extensions }),
+        }))}>
         {draft?.pending ? copy.stagingFiles : copy.chooseFiles}
       </Button>
       <p className="skill-task-hint" id={`${id}-hint`}>{[
