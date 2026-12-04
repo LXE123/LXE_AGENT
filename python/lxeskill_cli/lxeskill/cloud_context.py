@@ -38,6 +38,11 @@ def validate_device_context(value):
     ip_address(device["wireguard_ip"])
     if permission.get("assignment_version") is not None:
         require(integer(permission["assignment_version"], 0), "Invalid permission assignment version")
+    known_types = permission.get("known_skill_types")
+    if known_types is not None:
+        require(isinstance(known_types, list) and len(known_types) <= 64, "Invalid known_skill_types list")
+        require(all(isinstance(n, str) and NAME.fullmatch(n) for n in known_types), "Invalid name in known_skill_types")
+        require(len(set(known_types)) == len(known_types), "Duplicate name in known_skill_types")
     grants = permission.get("grants")
     require(isinstance(grants, dict), "Missing permission grants")
     for key in ("skill_types", "desktop_features", "server_capabilities", "erp_actions"):

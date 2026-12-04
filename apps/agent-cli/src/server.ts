@@ -141,7 +141,7 @@ export class AgentProtocolServer {
       case "sync_mcp_server_presets":
         return this.readyHost().syncMcpServerPresets(request.params.servers);
       case "update_skill_permissions":
-        this.readyHost().updateSkillPermissions(request.params.allowed_skill_types);
+        this.readyHost().updateSkillPermissions(request.params.allowed_skill_types, request.params.known_skill_types);
         return { updated: true };
       case "update_managed_llm_credential":
         if (!this.readyHost().updateManagedLlmCredential) {
@@ -284,6 +284,7 @@ export class AgentProtocolServer {
         ...(payload.allowed_skill_types
           ? { allowedSkillTypes: new Set(payload.allowed_skill_types) }
           : {}),
+        ...(payload.known_skill_types ? { knownSkillTypes: new Set(payload.known_skill_types) } : {}),
         onBackgroundTaskChanged: (snapshot) => {
           const update = execDisplayUpdate(snapshot);
           if (!update) return;

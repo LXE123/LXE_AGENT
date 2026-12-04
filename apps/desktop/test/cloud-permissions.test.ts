@@ -98,12 +98,14 @@ describe("device permission snapshots", () => {
   ])("preserves direct grants in responses, contexts and stored snapshots (%o)", ({ version, profile }) => {
     const grants = { skill_types: ["default", "temu_operations", "amazon_replenish"], desktop_features: ["erp_dashboard"],
       server_capabilities: ["mabang_read"], erp_actions: ["purchase_import"] };
-    const permission = v2Permission({ profile, assignment_version: version, grants });
+    const known_skill_types = ["default", "temu_operations", "amazon_fba"];
+    const permission = v2Permission({ profile, assignment_version: version, grants, known_skill_types });
     const snapshot = parseServerDevicePermissionV2(permission, "device-1", 123);
     expect(snapshot).toMatchObject({
       permission_profile: profile?.id ?? null, permission_version: version,
       profile_revision: profile?.revision ?? 0, profile_labels: profile?.labels ?? {},
       allowed_skill_types: grants.skill_types, desktop_features: grants.desktop_features,
+      known_skill_types,
       server_capabilities: grants.server_capabilities, erp_actions: grants.erp_actions,
     });
     expect(parseStoredDevicePermission(snapshot)).toEqual(snapshot);
@@ -129,6 +131,25 @@ describe("device permission snapshots", () => {
     for (const value of cases) {
       expect(() => parseServerDevicePermissionV2(value, "device-1", 123)).toThrow();
     }
+  });
+
+  test("validates the registered Skill type dictionary on the wire and in stored snapshots", () => {
+    const parse = (known_skill_types: unknown) => parseServerDevicePermissionV2(v2Permission({ known_skill_types }), "device-1", 123);
+    const old = parse(undefined);
+    expect(parse(null)).toEqual(old);
+    const names = Array.from({ length: 64 }, (_, i) => `skill_${i}`);
+    expect(parse(names).known_skill_types).toEqual(names);
+    for (const invalid of ["default", ["*"], ["default", "default"], [2], [""], [" Bad "], ["a-b"], [...names, "extra"]]) {
+      expect(() => parse(invalid)).toThrow("known_skill_types");
+      expect(parseStoredDevicePermission({ ...old, known_skill_types: invalid })).toBeNull();
+    }
+    const empty = parse([]);
+    expect(parseStoredDevicePermission(empty)?.known_skill_types).toEqual([]);
+    expect(validatePermissionUpdate(old, empty)).toBe(true);
+    expect(validatePermissionUpdate(empty, old)).toBe(true);
+    expect(validatePermissionUpdate(empty, parse(names))).toBe(true);
+    expect(validatePermissionUpdate(parse(names), parse(names.slice(1)))).toBe(true);
+    expect(validatePermissionUpdate(parse(names), parse([...names].reverse()))).toBe(false);
   });
 
   test("accepts a wildcard when it is the only grant", () => {

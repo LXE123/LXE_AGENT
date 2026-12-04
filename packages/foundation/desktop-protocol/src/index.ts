@@ -110,13 +110,14 @@ export type AgentInitializePayload = {
   data_root: string;
   legacy_workspace: WorkspaceContext;
   allowed_skill_types?: string[];
+  known_skill_types?: string[];
   managed_llm_state?: ManagedLlmState;
 };
 
 export type AgentCommandPayloads = {
   initialize: AgentInitializePayload;
   sync_mcp_server_presets: { servers: McpServerPreset[] };
-  update_skill_permissions: { allowed_skill_types: string[] };
+  update_skill_permissions: { allowed_skill_types: string[]; known_skill_types?: string[] };
   update_managed_llm_credential: {
     credential: ManagedLlmCredential | null;
     target?: ManagedLlmTarget;
@@ -411,6 +412,7 @@ export interface DesktopCloudPermissionSnapshot {
   profile_revision: number;
   profile_labels: Record<string, string>;
   allowed_skill_types: string[];
+  known_skill_types?: string[];
   desktop_features: string[];
   verified_at: number;
 }
@@ -823,6 +825,12 @@ const validateRequestPayload = (command: AgentCommand, payload: Record<string, u
   const requireObject = (name: string): void => {
     if (!objectValue(payload[name])) throw new Error(`agent protocol ${command}.${name} must be an object`);
   };
+  const requireStringArray = (name: string): void => {
+    const values = payload[name];
+    if (!Array.isArray(values) || values.some(value => typeof value !== "string")) {
+      throw new Error(`agent protocol ${command}.${name} must be a string array`);
+    }
+  };
   const requireWorkspace = (value: unknown, field: string): void => {
     const workspace = objectValue(value);
     if (!workspace) throw new Error(`agent protocol ${field} must be an object`);
@@ -853,19 +861,12 @@ const validateRequestPayload = (command: AgentCommand, payload: Record<string, u
       requireText("data_root");
       requireWorkspace(payload.legacy_workspace, "initialize.legacy_workspace");
       if (payload.managed_llm_state !== undefined) parseManagedState(payload.managed_llm_state);
-      if (payload.allowed_skill_types !== undefined
-        && (!Array.isArray(payload.allowed_skill_types)
-          || payload.allowed_skill_types.some((value) => typeof value !== "string"))) {
-        throw new Error("agent protocol initialize.allowed_skill_types must be a string array");
-      }
+      if (payload.allowed_skill_types !== undefined) requireStringArray("allowed_skill_types");
+      if (payload.known_skill_types !== undefined) requireStringArray("known_skill_types");
       break;
     case "update_skill_permissions":
-      if (!Array.isArray(payload.allowed_skill_types)
-        || payload.allowed_skill_types.some((value) => typeof value !== "string")) {
-        throw new Error(
-          "agent protocol update_skill_permissions.allowed_skill_types must be a string array",
-        );
-      }
+      requireStringArray("allowed_skill_types");
+      if (payload.known_skill_types !== undefined) requireStringArray("known_skill_types");
       break;
     case "update_managed_llm_credential": {
       if (payload.state !== undefined) parseManagedState(payload.state);

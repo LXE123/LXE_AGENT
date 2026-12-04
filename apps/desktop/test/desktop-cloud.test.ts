@@ -1,6 +1,6 @@
 import { identityFixtureCloud } from "./native-access-fixture";
 import { CloudContextError } from "../src/main/cloud/cloud-context";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import { createCipheriv, randomBytes, scryptSync } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -1494,20 +1494,22 @@ describe("independent CLI skill permissions", () => {
     const root = mkdtempSync(join(tmpdir(), "lxe-skill-context-service-")); roots.push(root);
     const config = new DesktopConfigStore(root, join(root, "workspace"), safeStorage, { platform: "win32" });
     if (enrolled) configuredIdentity(config);
-    const context = (skills = ["amazon_fba"], version = 1) => ({
+    const context = (skills = ["amazon_fba"], version = 1, knownTypes?: string[]) => ({
       response_schema: "lxe.device-context.v1",
       device: { id: enrollmentPayload.device.id, kind: "managed_device", display_name: "Finance PC", wireguard_ip: "10.88.0.8" },
-      permission: { ...devicePermissionV2("custom", version, 1, skills), grants: { skill_types: skills, desktop_features: [], server_capabilities: [], erp_actions: [] } },
+      permission: { ...devicePermissionV2("custom", version, 1, skills), ...(knownTypes && { known_skill_types: knownTypes }),
+        grants: { skill_types: skills, desktop_features: [], server_capabilities: [], erp_actions: [] } },
     });
-    const updates: string[][] = [];
+    const onPermissionChanged = mock((_allowed: readonly string[], _known?: readonly string[]) => {});
     let query: (url: string, signal: AbortSignal) => Promise<unknown> = async () => context();
     let identityFetch: typeof fetch = async () => Response.json({ detail: "identity credential expired" }, { status: 401 });
     const make = (clock?: DesktopCloudClock, supported = true) => identityFixtureCloud({ dataRoot: root, config, supported, clock,
       logger: testLogger([]), provisioner: { provision: async () => {} }, enrollments: new DesktopCloudEnrollmentManager(),
-      onConfigured: async () => {}, onPermissionChanged: (skills) => { updates.push([...skills]); },
+      onConfigured: async () => {}, onPermissionChanged,
       contextClient: { query: (url, signal) => query(url, signal) }, fetch: (input, init) => identityFetch(input, init),
     });
-    return { root, config, context, updates, make,
+    return { root, config, context, onPermissionChanged, make,
+      get updates() { return onPermissionChanged.mock.calls.map(([allowed]) => allowed); },
       setQuery: (next: typeof query) => { query = next; }, setIdentity: (next: typeof fetch) => { identityFetch = next; } };
   }
   test("unbound discovery polls even when enrollment tooling is unsupported", async () => {
@@ -1531,16 +1533,47 @@ describe("independent CLI skill permissions", () => {
     // Constructor recovers interrupted switches; use the live service for an active switch.
     f.config.abortCloudEnrollmentSwitch();
     const service = f.make();
+    f.setQuery(async () => f.context(["amazon_fba"], 1, ["amazon_fba", "default"]));
     await service.check();
     expect(service.allowedSkillTypes()).toEqual(["amazon_fba"]);
+    expect(service.knownSkillTypes()).toEqual(["amazon_fba", "default"]);
     f.config.beginCloudEnrollmentSwitch();
     let queries = 0;
     f.setQuery(async () => { queries++; return f.context(); });
     expect(await service.check()).toMatchObject({ device_context: { skill_types: [] } });
     expect(service.allowedSkillTypes()).toEqual([]);
+    expect(service.knownSkillTypes()).toBeUndefined();
     expect(queries).toBe(0);
     await service.stop();
   });
+  test("pushes dictionary-only changes, retains the dictionary offline and clears it on denial", async () => {
+    const f = fixture(false), service = f.make();
+    let known: string[] | undefined;
+    f.setQuery(async () => f.context(["default"], 1, known));
+    await service.check();
+    known = [];
+    await service.check();
+    known = ["default", "amazon_fba"];
+    await service.check();
+    known.reverse();
+    await service.check();
+    expect(f.onPermissionChanged.mock.calls).toEqual([
+      [["default"], undefined], [["default"], []], [["default"], ["default", "amazon_fba"]],
+    ]);
+    await service.stop();
+
+    f.setQuery(async () => { throw new CloudContextError("offline", "cloud_connection_failed"); });
+    const restarted = f.make();
+    expect(restarted.knownSkillTypes()).toEqual(known);
+    expect(await restarted.check()).toMatchObject({ permission_status: "cached" });
+    expect(restarted.knownSkillTypes()).toEqual(known);
+    f.setQuery(async () => { throw new CloudContextError("denied", "context_http_error", 403); });
+    await restarted.check();
+    expect(restarted.knownSkillTypes()).toBeUndefined();
+    expect(f.onPermissionChanged.mock.lastCall).toEqual([[], undefined]);
+    await restarted.stop();
+  });
+
   test.each(["direct", null])("persists the latest %s permissions and only notifies on grant changes", async profileId => {
     const f = fixture(false), service = f.make();
     const profile = profileId && { id: profileId, revision: 1, labels: { "zh-CN": "直接授权", "en-US": "Direct grants" } };

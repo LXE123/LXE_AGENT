@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { spawn } from "node:child_process";
 
@@ -14,7 +14,6 @@ const event = ({ type, ...params }) => write({ jsonrpc: "2.0", method: type, par
 let activeRunRequest;
 let steered = [];
 let cancelCount = 0;
-let allowedSkillTypes = [];
 let loggingStatus = {
   local_file_enabled: true,
   file_path: "/tmp/runtime.log",
@@ -26,11 +25,11 @@ let loggingStatus = {
 
 for await (const line of input) {
   const request = JSON.parse(line);
+  if (process.env.FAKE_SKILL_PERMISSION_PATH && ["initialize", "update_skill_permissions"].includes(request.method)) {
+    const { allowed_skill_types, known_skill_types } = request.params;
+    appendFileSync(process.env.FAKE_SKILL_PERMISSION_PATH, JSON.stringify({ allowed_skill_types, known_skill_types }) + "\n");
+  }
   if (request.method === "initialize") {
-    allowedSkillTypes = request.params.allowed_skill_types ?? [];
-    if (process.env.FAKE_SKILL_PERMISSION_PATH) {
-      writeFileSync(process.env.FAKE_SKILL_PERMISSION_PATH, JSON.stringify(allowedSkillTypes), "utf8");
-    }
     event({ type: "system.ready", payload: { state: "ready", logging: loggingStatus } });
     write({
       jsonrpc: "2.0",
@@ -76,10 +75,6 @@ for await (const line of input) {
     continue;
   }
   if (request.method === "update_skill_permissions") {
-    allowedSkillTypes = request.params.allowed_skill_types;
-    if (process.env.FAKE_SKILL_PERMISSION_PATH) {
-      writeFileSync(process.env.FAKE_SKILL_PERMISSION_PATH, JSON.stringify(allowedSkillTypes), "utf8");
-    }
     write({ jsonrpc: "2.0", id: request.id, result: { updated: true } });
     continue;
   }

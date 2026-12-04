@@ -110,6 +110,25 @@ def test_rejects_invalid_versions(value):
         cloud.validate_device_context(context)
 
 
+@pytest.mark.parametrize('known_types', [None, [], ['default', 'amazon_fba'], [f'skill_{i}' for i in range(64)]])
+def test_optional_known_skill_types(known_types):
+    context = deepcopy(CONTEXT)
+    assert 'known_skill_types' not in context['permission']
+    assert cloud.validate_device_context(context) == context
+    context['permission']['known_skill_types'] = known_types
+    assert cloud.validate_device_context(context) == context
+
+
+@pytest.mark.parametrize('known_types', [
+    '*', ['*'], ['default', 'default'], [''], [' default '], ['a-b'], [1], [f'skill_{i}' for i in range(65)],
+])
+def test_rejects_invalid_known_skill_types(known_types):
+    context = deepcopy(CONTEXT)
+    context['permission']['known_skill_types'] = known_types
+    with pytest.raises(ValueError, match='known_skill_types'):
+        cloud.validate_device_context(context)
+
+
 def test_read_limit_and_timeout_configuration(monkeypatch):
     original=transport.CloudClient
     def small(url, **kwargs):
