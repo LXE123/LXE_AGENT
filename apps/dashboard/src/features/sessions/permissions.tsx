@@ -53,11 +53,11 @@ export function PermissionPicker({ sessionId, initialMode, ready }: { sessionId:
   </div>;
 }
 
-export function FullAccessConfirmation({ pending, ready, error, onCancel, onConfirm }: { pending: boolean; ready: boolean; error: string; onCancel(): void; onConfirm(): void }) {
+export function FullAccessConfirmation({ pending, ready, error, confirmLabel, onCancel, onConfirm }: { pending: boolean; ready: boolean; error: string; confirmLabel?: string; onCancel(): void; onConfirm(): void }) {
   const t = useUiText().permissions;
   return <ConfirmDialog className="session-delete-dialog permission-confirm-dialog"
     title={t.confirmTitle} description={t.confirmBody} pending={pending} error={error}
-    tone="contrast" confirmDisabled={!ready} confirmLabel={t.confirm} cancelLabel={t.cancel}
+    tone="contrast" confirmDisabled={!ready} confirmLabel={confirmLabel ?? t.confirm} cancelLabel={t.cancel}
     onCancel={onCancel} onConfirm={onConfirm} />;
 }
 

@@ -187,16 +187,26 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
     setProblems(previous => { if (!(id in previous)) return previous; const rest = { ...previous }; delete rest[id]; return rest; });
   };
 
-  const start = async () => {
-    if (!task || !shownForm) return;
+  const updateFullAccess = (next: typeof fullAccess) => {
+    setFullAccess(next);
+    saveFullAccess(skillName, taskId, next);
+  };
+
+  const start = async (confirmedNow = false) => {
+    if (!canStart || !task || !shownForm) return;
     const { params, problems: found } = taskParams(task, shownForm);
     setProblems(found);
     if (Object.keys(found).length) { setError(copy.fixFields); return; }
-    setBusy(true); setError("");
+    setError("");
+    const effectiveFullAccess = runsWithFullAccess(task, fullAccess.enabled);
+    if (effectiveFullAccess && !defaultDirectory) { setError(copy.noWorkspace); return; }
+    if (effectiveFullAccess && !fullAccess.confirmed) {
+      if (!confirmedNow) { setConfirmFullAccess(true); return; }
+      updateFullAccess({ enabled: true, confirmed: true });
+    }
+    setBusy(true);
     try {
       const text = taskPrompt(skillName, task, params);
-      const effectiveFullAccess = runsWithFullAccess(task, fullAccess);
-      if (effectiveFullAccess && !defaultDirectory) throw new Error(copy.noWorkspace);
       // Without Full access there is no session yet: the send opens one in the default workspace.
       const sent = effectiveFullAccess
         ? await sessionActions.send({ session_id: await fullAccessSession(defaultDirectory), text })
@@ -256,11 +266,8 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
       {task.fields.map(field => <TaskField key={field.id} copy={copy} field={field} value={shownForm[field.id]!} problem={problems[field.id]}
         disabled={busy} onChange={value => change(field.id, value)} />)}
       {task.full_access === "offer" ? <div className="skill-task-access">
-        <Switch className="skill-task-switch" checked={fullAccess} disabled={busy}
-          onChange={event => {
-            if (event.target.checked) { setConfirmFullAccess(true); return; }
-            setFullAccess(false); saveFullAccess(skillName, taskId, false);
-          }}>
+        <Switch className="skill-task-switch" checked={fullAccess.enabled} disabled={busy}
+          onChange={event => updateFullAccess({ ...fullAccess, enabled: event.target.checked })}>
           {copy.fullAccess}
         </Switch>
         <p className="skill-task-hint">{copy.fullAccessHint}</p>
@@ -340,9 +347,9 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
     </article> : <EmptyState>{copy.noRuns}</EmptyState>}
     </div>
     </div>
-    {confirmFullAccess ? <FullAccessConfirmation pending={false} ready error=""
+    {confirmFullAccess ? <FullAccessConfirmation pending={busy} ready={canStart} error="" confirmLabel={copy.confirmStart}
       onCancel={() => setConfirmFullAccess(false)}
-      onConfirm={() => { setFullAccess(true); saveFullAccess(skillName, taskId, true); setConfirmFullAccess(false); }} /> : null}
+      onConfirm={() => { setConfirmFullAccess(false); void start(true); }} /> : null}
   </section>;
 }
 
