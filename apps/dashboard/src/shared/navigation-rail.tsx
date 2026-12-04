@@ -1,10 +1,9 @@
 import { Fragment, type ReactNode } from "react";
 import type { DashboardSection } from "./navigation";
-import { NavigationIcon } from "./navigation-icons";
 import { Tooltip } from "./ui/tooltip";
 
 export function NavigationRail({ items, activeSection, label, onNavigate, footer }: {
-  items: Array<{ id: DashboardSection; label: string }>;
+  items: Array<{ id: DashboardSection; label: string; icon: ReactNode; dividerBefore?: boolean }>;
   activeSection: DashboardSection;
   label: string;
   onNavigate: (section: DashboardSection) => void;
@@ -13,7 +12,7 @@ export function NavigationRail({ items, activeSection, label, onNavigate, footer
   return <div className="app-navigation">
     <nav className="navigation-rail-list" aria-label={label}>
       {items.map(item => <Fragment key={item.id}>
-        {item.id === "team-skills" && <hr className="navigation-rail-divider" />}
+        {item.dividerBefore && <hr className="navigation-rail-divider" />}
         <Tooltip placement="right" content={item.label}>
           <button
             type="button"
@@ -22,7 +21,7 @@ export function NavigationRail({ items, activeSection, label, onNavigate, footer
             aria-current={activeSection === item.id ? "page" : undefined}
             onClick={() => onNavigate(item.id)}
           >
-            <NavigationIcon section={item.id} />
+            {item.icon}
           </button>
         </Tooltip>
       </Fragment>)}
