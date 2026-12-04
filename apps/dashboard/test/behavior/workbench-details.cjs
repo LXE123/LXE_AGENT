@@ -300,4 +300,59 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await capture("task-narrow-en", true);
     await win.setContentSize(1200, 900);
   });
+  await step("File fields receive local drops and send selected attachments with either permission mode", async () => {
+    const fields = [
+      { id: "source", label: "发货单", type: "file", multiple: false, required: true, extensions: ["xlsx"] },
+      { id: "extras", label: "明细", type: "file", multiple: true, required: false, extensions: ["csv"] },
+    ];
+    await open(1, "zh", "tasks", () => js(`
+      localStorage.removeItem('${storageKey("runs")}');
+      localStorage.removeItem('${storageKey("form")}');
+      localStorage.setItem('${storageKey("full-access")}', '{"confirmed":true,"enabled":false}');
+      behavior.skillTask.extraFields(${JSON.stringify(fields)});
+      behavior.skillTask.phase('completed');
+    `));
+    const zone = ".skill-task-dropzone";
+    await waitFor(`document.querySelectorAll('${zone}').length === 2`, "file fields ready");
+    await click(".skill-task-chips input");
+    await click(zone + " button");
+    const list = ".skill-task-input-files li";
+    assert.match(await js(`document.querySelector('${list}').textContent`), /invoice\.xlsx.*1 KB/);
+    await click(list + " button");
+    assert.equal(await js(`document.querySelector('${list}')`), null);
+    assert.ok((await state()).calls.some(call => call.operation === "discardFiles" && call.input.includes("selected-invoice")));
+    await click(".skill-task-start button");
+    assert.equal((await state()).calls.some(call => call.operation === "sessions.send"), false);
+    assert.match(await js("document.querySelector('.skill-task-input-files [role=alert]').textContent"), /请选择|选择一个文件/);
+
+    const drop = (target, names) => js(`(() => {
+      const dataTransfer = new DataTransfer();
+      for (const name of ${JSON.stringify(names)}) dataTransfer.items.add(new File(["1"], name));
+      const event = new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer });
+      ${target}.dispatchEvent(event);
+      return event.defaultPrevented;
+    })()`);
+    assert.ok(await drop("document.body", ["outside.csv"]));
+    assert.equal((await state()).calls.some(call => call.operation === "dropFiles"), false);
+    assert.ok(await drop(`document.querySelectorAll('${zone}')[1]`, ["detail.csv", "bad.txt"]));
+    await waitFor("document.querySelector('.skill-task-input-files:last-of-type [role=alert]')?.textContent.includes('bad.txt')", "filtered drop");
+    await click(zone + " button");
+    await js("behavior.skillTask.sendError('fixture send error')");
+    await click(".skill-task-start button");
+    assert.match(await js("document.querySelector('.skill-task > [role=alert]').textContent"), /fixture send error/);
+    assert.equal(await js(`document.querySelectorAll('${list}').length`), 2);
+    await js("behavior.skillTask.sendError('')");
+    await click(".skill-task-start button");
+    await waitFor("document.querySelector('.skill-task-state')?.dataset.state === 'completed'", "files sent");
+    const send = (await state()).calls.filter(call => call.operation === "sessions.send").at(-1);
+    assert.deepEqual(send.input.attachment_ids, ["selected-invoice", "drop-detail.csv"]);
+    assert.equal(send.input.session_id, undefined);
+    assert.equal(await js(`document.querySelectorAll('${list}').length`), 0);
+    await click(zone + " button");
+    await click(".skill-task-access .skill-task-switch input");
+    await click(".skill-task-start button");
+    const full = (await state()).calls.filter(call => call.operation === "sessions.send").at(-1);
+    assert.equal(full.input.session_id, "task-full-session");
+    assert.deepEqual(full.input.attachment_ids, ["selected-invoice"]);
+  });
 };

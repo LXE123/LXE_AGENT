@@ -49,6 +49,11 @@ tasks:
         label: 附加合计行
         type: switch
         default: false
+      - id: source
+        label: 发货单
+        type: file
+        extensions: [xlsx, csv]
+        help: 从马帮导出的 Excel 或 CSV
 ```
 
 ## 键和限制速查
@@ -63,8 +68,9 @@ tasks:
 | 任务 | `icon` | 可选。可用图标有 `boxes`、`calculator`、`chart`、`file-spreadsheet`、`list-checks`、`package`、`ship`、`store`、`table`、`truck`、`warehouse`。名称以小写字母开头，可含小写字母、数字、连字符。省略或填写未收录的合法名称会显示默认图标。 |
 | 任务 | `full_access` | 读取时自动补上 `offer`，每个任务都有 Full access 开关。也可以显式写 `offer`。 |
 | 任务 | `fields` | 可选，每个任务最多 30 个字段。无参数任务可省略。 |
-| 所有字段 | `id`、`label`、`type` | 必填。ID 在任务内唯一，以小写字母开头，后续可用小写字母、数字、下划线。标签 ≤40 字。类型从下表五种里选一种。 |
-| 所有字段 | `required`、`default`、`help` | 可选。`required` 默认 `false`，`default` 按类型填写，`help` 是给填表人的提示（≤200 字）。布尔值写 `true` 或 `false`，不加引号。 |
+| 所有字段 | `id`、`label`、`type` | 必填。ID 在任务内唯一，以小写字母开头，后续可用小写字母、数字、下划线。标签 ≤40 字。类型见下表。 |
+| 所有字段 | `required`、`help` | 可选。`required` 默认 `false`，`help` 是给填表人的提示（≤200 字）。布尔值写 `true` 或 `false`，不加引号。 |
+| 除 `file` 以外的字段 | `default` | 可选，按字段类型填写合法的默认值。 |
 
 | 类型 | 专属键 | 默认值和约束 |
 | --- | --- | --- |
@@ -73,12 +79,15 @@ tasks:
 | `choice` | `options` | 必填，1–100 项。每项可写字符串，也可写含 `value` 和可选 `label` 的映射。两者都是 ≤200 字的文本。省略标签时显示 value，value 去掉首尾空白后不能重复。默认值必须与某个 value 完全一致。 |
 | `multi-choice` | `options` | 与单选的选项规则相同。默认值可写选项 value 的列表（最多 100 项），也可写 `all` 表示全选。列表会去重并按选项顺序排列。 |
 | `switch` | 无 | 默认值只接受布尔值，省略时开关关闭。 |
+| `file` | `multiple`、`extensions` | 可点按钮选择，也可拖入。默认单选，再选会替换。`multiple: true` 时每个字段最多 20 个文件。`extensions` 最多写 20 项，每项只用小写英文字母和数字，如 `[xlsx, csv]`。重复项只保留第一次。省略或写 `[]` 接受任意扩展名。文件字段不能写 `default`，包括 `default: null`。 |
+
+文件字段需要支持 `file` 的新版 LXE。认识工作台表单但只支持前五种字段的旧版遇到它时，会在「技能任务」顶部列出技能名和出错的字段位置。该技能的所有任务卡片都会隐藏，技能仍可在对话中使用。
 
 正则用 JavaScript 和 Python 都支持的常见写法，避开命名分组等引擎专有语法。YAML 里用单引号保留反斜杠。要匹配整个输入就写上首尾锚点，如 `'^SP\d+$'`。
 
 ## AI 收到的消息
 
-以用户输入两个单号、其余字段保留示例默认值为例，工作台会在新对话发出这条消息：
+以用户输入两个单号、选择一张发货单为例，工作台会在新对话里发送文件引用和下面这段文字。
 
 ````text
 /order-report
@@ -98,12 +107,18 @@ params:
     - sku
     - quantity
   include_total: false
+  source: orders.xlsx
 ```
+
+请按以下顺序匹配本条消息中的文件引用，用对应的 Absolute path 读取文件。
+1. source（发货单）："orders.xlsx"
 ````
 
 `params` 用字段 ID 作键。单行 text 是去掉首尾空白的字符串。多行 text 是字符串列表，每行去掉首尾空白，跳过空行，重复值只保留第一次。number 是数字。choice 给出所选 value，multi-choice 给出去重后的 value 列表，顺序与 `options` 一致。未填的可选文本、数字和未选的可选单选、多选都会省略。switch 总是发送布尔值，关闭时也发送 `false`。没有参数时消息里写 `params: {}`。
 
 ## 写进目标技能的 SKILL.md
+
+文件参数给出文件名，单选是字符串，多选是列表，未选的可选字段省略。同一条消息里每个文件都有一个引用，包含 `Local file name` 和 `Absolute path`。写执行步骤时，告诉 AI 按字段和序号找到引用，用工具从该绝对路径读取原文件。即使两个目录里都有 `orders.xlsx`，也能按序号区分。用户需要保留原文件，直到 AI 读取完毕。
 
 每个任务 ID 都用反引号原样写出，说明参数怎样传给这个技能已有的命令或步骤。上例可用下面这段作模板：
 
@@ -113,6 +128,7 @@ params:
 收到工作台消息时，按 `task` 选择执行步骤，直接使用已确认的 `params`。
 
 - `export-orders`：逐个处理 `orders` 里的单号。按正文的发货明细查询步骤取最近 `days` 天的数据，保留 `columns` 指定的列，按 `format` 导出。仅当 `include_total` 为真时附加合计行。若未传 `days` 或 `format`，分别使用 30 天或 xlsx。
+  如果有 `source`，按消息中的编号找到这张发货单的文件引用，用它的 `Absolute path` 读取表格并核对单号。
 
 某个单号失败时记下实际原因，继续其余单号。全部处理完后，如有文件，一次调用 `send_files` 交付所有成功生成的文件。最后一条回复逐单列出结果、文件名或失败原因。
 ```

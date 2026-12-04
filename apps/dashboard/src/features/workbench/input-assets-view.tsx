@@ -1,3 +1,4 @@
+import { formatBytes } from "../../shared/format";
 import { EmptyState, LoadingState } from "../../shared/ui/feedback";
 import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
@@ -8,12 +9,6 @@ import { useUiText } from "../../shared/i18n";
 import { WorkbenchPageHeader } from "./page-header";
 
 const errorText = (error: unknown): string => error instanceof Error ? error.message : String(error);
-
-const formatBytes = (bytes: number): string => {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "—";
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-};
 
 export function useInputAssetSlots() {
   const [slots, setSlots] = useState<DesktopInputAssetSlot[] | null>(null);

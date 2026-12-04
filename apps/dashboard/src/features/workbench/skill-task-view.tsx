@@ -14,6 +14,7 @@ import { useUiText, type UiText } from "../../shared/i18n";
 import { OpenFileButton } from "../file-preview/OpenFileButton";
 import { FullAccessConfirmation } from "../sessions/permissions";
 import { WorkbenchPageHeader } from "./page-header";
+import { TaskFileField, useTaskFileDrafts } from "./skill-task-files";
 import {
   conversationDeleted, forgetRun, loadForm, loadFullAccess, loadRuns, recordRun, restoreForm, runOutcome, runScope, runState,
   runsWithFullAccess, saveForm, saveFullAccess, scopeSummary, settled, taskParams, taskPrompt,
@@ -90,6 +91,7 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
   const [fullAccess, setFullAccess] = useState(() => loadFullAccess(skillName, taskId));
   const [confirmFullAccess, setConfirmFullAccess] = useState(false);
   const [error, setError] = useState<string | { run: string; message: string }>("");
+  const fileInputs = useTaskFileDrafts(task, setError);
   const [now, setNow] = useState(() => Date.now());
   const [pastStates, setPastStates] = useState<Record<string, SkillTaskRunState>>({});
   // Runs whose conversation was deleted; what they delivered went with it.
@@ -180,11 +182,29 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
     return () => { current = false; if (timer) clearTimeout(timer); };
   }, [ready, runs, activeId]);
 
-  const change = (id: string, value: SkillTaskFormValue) => {
-    if (!shownForm) return;
-    const next = { ...shownForm, [id]: value };
-    setForm(next); saveForm(skillName, taskId, next); setError("");
+  // The conversation composer is unmounted on the task page. Only a field's dropzone stages files.
+  useEffect(() => {
+    const preventNavigation = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "none";
+    };
+    window.addEventListener("dragover", preventNavigation);
+    window.addEventListener("drop", preventNavigation);
+    return () => {
+      window.removeEventListener("dragover", preventNavigation);
+      window.removeEventListener("drop", preventNavigation);
+    };
+  }, []);
+
+  const clearProblem = (id: string) => {
+    setError("");
     setProblems(previous => { if (!(id in previous)) return previous; const rest = { ...previous }; delete rest[id]; return rest; });
+  };
+  const change = (id: string, value: SkillTaskFormValue) => {
+    if (!task || !shownForm) return;
+    const next = { ...shownForm, [id]: value };
+    setForm(next); saveForm(skillName, task, next); clearProblem(id);
   };
 
   const updateFullAccess = (next: typeof fullAccess) => {
@@ -194,7 +214,7 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
 
   const start = async (confirmedNow = false) => {
     if (!canStart || !task || !shownForm) return;
-    const { params, problems: found } = taskParams(task, shownForm);
+    const { params, attachmentIds, problems: found } = taskParams(task, shownForm, fileInputs.drafts);
     setProblems(found);
     if (Object.keys(found).length) { setError(copy.fixFields); return; }
     setError("");
@@ -206,11 +226,12 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
     }
     setBusy(true);
     try {
-      const text = taskPrompt(skillName, task, params);
       // Without Full access there is no session yet: the send opens one in the default workspace.
-      const sent = effectiveFullAccess
-        ? await sessionActions.send({ session_id: await fullAccessSession(defaultDirectory), text })
-        : await sessionActions.send({ text });
+      const sent = await fileInputs.send(async () => sessionActions.send({
+        ...(effectiveFullAccess ? { session_id: await fullAccessSession(defaultDirectory) } : {}),
+        text: taskPrompt(skillName, task, params),
+        ...(attachmentIds.length ? { attachment_ids: attachmentIds } : {}),
+      }));
       const run: SkillTaskRun = {
         id: sent.turn_id, created_at: Date.now(), session_id: sent.session_id, turn_id: sent.turn_id,
         scope: runScope(task, params, copy), ...(effectiveFullAccess ? { full_access: true } : {}),
@@ -242,7 +263,8 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
     setRuns(next); setActiveId(next[0]?.id ?? null);
   };
 
-  const canStart = ready && desktop && shownForm !== null && !busy && !latestBusy;
+  const staging = [...fileInputs.drafts.values()].some(draft => draft.pending);
+  const canStart = ready && desktop && shownForm !== null && !busy && !staging && !latestBusy;
   const waiting = state === "waiting_input" || state === "waiting_approval";
   const viewingPast = active !== null && latest !== null && active.id !== latest.id;
   const gone = active !== null && deleted[active.id] === true;
@@ -263,8 +285,13 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
     <div className="skill-task-layout">
     <div className="skill-task-side">
     {task && shownForm ? <article className="workbench-settings-card skill-task-form">
-      {task.fields.map(field => <TaskField key={field.id} copy={copy} field={field} value={shownForm[field.id]!} problem={problems[field.id]}
-        disabled={busy} onChange={value => change(field.id, value)} />)}
+      {task.fields.map(field => field.type === "file"
+        ? <TaskFileField key={field.id} field={field} draft={fileInputs.drafts.get(field.id)} disabled={busy || !desktop}
+            problem={problems[field.id] && problemText(copy, problems[field.id]!)}
+            onStage={async load => { if (await fileInputs.stage(field, load)) clearProblem(field.id); }}
+            onRemove={item => fileInputs.remove(field.id, item)} />
+        : <TaskField key={field.id} copy={copy} field={field} value={shownForm[field.id]!} problem={problems[field.id]}
+            disabled={busy} onChange={value => change(field.id, value)} />)}
       {task.full_access === "offer" ? <div className="skill-task-access">
         <Switch className="skill-task-switch" checked={fullAccess.enabled} disabled={busy}
           onChange={event => updateFullAccess({ ...fullAccess, enabled: event.target.checked })}>
@@ -356,7 +383,7 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
 /** One form control, chosen by the field's type. */
 function TaskField({ copy, field, value, problem, disabled, onChange }: {
   copy: Copy;
-  field: SkillTaskField;
+  field: Exclude<SkillTaskField, { type: "file" }>;
   value: SkillTaskFormValue;
   problem: SkillTaskProblem | undefined;
   disabled: boolean;

@@ -16,6 +16,15 @@ export function createWorkbenchDetailsFixture(calls: { operation: string; input?
   return {
     controls: { mode(value: typeof mode) { mode = value; }, release() { mode = "ready"; release?.(); }, revealError(value: boolean) { revealError = value; } },
     desktop: {
+      selectConversationFiles: async () => {
+        calls.push({ operation: "selectFiles" });
+        return [{ attachment_id: "selected-invoice", name: "invoice.xlsx", media_type: "application/octet-stream", size_bytes: 512 }];
+      },
+      stageDroppedConversationFiles: async files => {
+        calls.push({ operation: "dropFiles", input: files.map(file => file.name) });
+        return files.map(file => ({ attachment_id: `drop-${file.name}`, name: file.name, media_type: file.type, size_bytes: file.size }));
+      },
+      discardConversationFiles: async ids => { calls.push({ operation: "discardFiles", input: ids }); },
       listInputAssets: async () => {
         calls.push({ operation: "assets.list" });
         if (mode === "hold") await new Promise<void>(resolve => { release = resolve; });
@@ -67,6 +76,7 @@ export const fixtureTaskSkill = {
 export function createSkillTaskFixture(calls: { operation: string; input?: unknown }[]) {
   let phase: "queued" | "running" | "completed" | "cancelled" = "running";
   let extraFields: SkillTaskField[] = [];
+  let sendError = "";
   let heldTurn: string | undefined;
   const pendingOutcomes: ((error?: string) => void)[] = [];
   // Each send makes a new turn; turns sent before the newest one have already completed.
@@ -88,6 +98,7 @@ export function createSkillTaskFixture(calls: { operation: string; input?: unkno
       phase(value: typeof phase) { phase = value; },
       deleteSession(id: string) { deleted.add(id); },
       extraFields(fields: SkillTaskField[]) { extraFields = fields; },
+      sendError(message: string) { sendError = message; },
       holdOutcomes(turnId: string) { heldTurn = turnId; },
       releaseOutcome(error?: string) {
         const release = pendingOutcomes.shift();
@@ -101,6 +112,7 @@ export function createSkillTaskFixture(calls: { operation: string; input?: unkno
         const tasks = fixtureTaskSkill.tasks.map(task => ({ ...task, fields: [...task.fields, ...extraFields] }));
         return { items: [{ ...fixtureTaskSkill, tasks }], total: 1 };
       }
+      if (call.operation === "sessions.send" && sendError) throw new Error(sendError);
       if (call.operation === "sessions.send" && !call.input.session_id) return { session_id: "task-session", turn_id: turn("task-turn"), message_id: "task-message", created: true, state: "queued" };
       if (call.operation === "workspaces.register") return { workspace_id: "task-workspace", directory: call.input.directory, display_name: null, created_at: 1, session_count: 0, last_active_at: 1 };
       if (call.operation === "sessions.create") return { session_id: "task-full-session", workspace_id: call.input.workspace_id };

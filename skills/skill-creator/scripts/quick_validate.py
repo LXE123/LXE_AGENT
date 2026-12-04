@@ -77,6 +77,7 @@ FIELD_KEYS = {
     "choice": {"options"},
     "multi-choice": {"options"},
     "switch": set(),
+    "file": {"multiple", "extensions"},
 }
 # ECMAScript String.trim() counts the BOM as whitespace, but keeps U+0085.
 JS_WHITESPACE = " \t\n\v\f\r\xa0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff" + "".join(
@@ -223,7 +224,7 @@ def check_field(raw, path):
         raise ValueError(f"{path}.id: must use lowercase letters, digits and underscores, starting with a letter")
     kind = raw.get("type")
     if not isinstance(kind, str) or kind not in FIELD_KEYS:
-        raise ValueError(f"{path}.type: must be text, number, choice, multi-choice or switch")
+        raise ValueError(f"{path}.type: must be text, number, choice, multi-choice, switch or file")
     known_keys(raw, COMMON_KEYS | FIELD_KEYS[kind], path)
     text_value(raw.get("label"), f"{path}.label", 40)
     flag(raw.get("required"), f"{path}.required")
@@ -235,6 +236,14 @@ def check_field(raw, path):
         check_number(raw, path)
     elif kind == "switch":
         flag(raw.get("default"), f"{path}.default")
+    elif kind == "file":
+        if "default" in raw:
+            raise ValueError(f"{path}.default: file fields cannot have a default")
+        flag(raw.get("multiple"), f"{path}.multiple")
+        if "extensions" in raw:
+            for index, ext in enumerate(items(raw["extensions"], f"{path}.extensions", 20)):
+                if not isinstance(ext, str) or not re.fullmatch(r"[a-z0-9]+", ext):
+                    raise ValueError(f"{path}.extensions[{index}]: must use lowercase letters and digits only")
     else:
         check_choice(raw, path)
     return identifier

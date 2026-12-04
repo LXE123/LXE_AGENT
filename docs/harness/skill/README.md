@@ -64,9 +64,11 @@ tasks:
           - original            # 只写值时，显示的文字就是值
 ```
 
-字段类型：`text`（`pattern`、`placeholder`、`max_length`、`multiple`）、`number`（`min`、`max`、`integer`）、`choice` 和 `multi-choice`（必须有 `options`；`multi-choice` 可写 `default: all`）、`switch`。所有字段都可以写 `required`、`default` 和 `help`。`default` 必须是合法取值。v1 只有写死的选项，没有动态选项、文件字段和字段联动。图标可选 `boxes`、`calculator`、`chart`、`file-spreadsheet`、`list-checks`、`package`、`ship`、`store`、`table`、`truck`、`warehouse`；不认识的名称用默认图标。
+表单支持 `text`（`pattern`、`placeholder`、`max_length`、`multiple`）、`number`（`min`、`max`、`integer`）、`choice`、`multi-choice`、`switch` 和 `file`。选择题必须声明固定的 `options`，多选可写 `default: all`。所有字段都可以写 `required` 和 `help`。除文件字段外，还可以写合法的 `default`。图标可选 `boxes`、`calculator`、`chart`、`file-spreadsheet`、`list-checks`、`package`、`ship`、`store`、`table`、`truck`、`warehouse`。不认识的名称用默认图标。
 
-agentcli 在 `skills.list` 里读取并校验这个文件（上限 64 KB），结果放进 `tasks`；不通过时放进 `tasks_error`，指出第一个出错的位置，例如 `tasks[0].fields[1].options`。未知的键、重复的 ID 和不合法的正则都会被拒绝。校验规则在 [`skill-tasks.ts`](../../../packages/foundation/desktop-protocol/src/skill-tasks.ts)。
+例如 `{id: source, label: 发货单, type: file, required: true, extensions: [xlsx, csv]}` 让用户拖入或选择一份 Excel 或 CSV。加 `multiple: true` 可选最多 20 个文件。文件字段需要支持它的新版 LXE。只认识前五种字段的旧版会报告 `.type` 错误，并隐藏该技能的全部任务卡片，技能仍可在对话中使用。
+
+v1 的字段彼此独立，不支持字段联动。agentcli 在 `skills.list` 里读取并校验这个文件（上限 64 KB），结果放进 `tasks`。不通过时放进 `tasks_error`，指出第一个出错的位置，例如 `tasks[0].fields[1].options`。未知的键、重复的 ID 和不合法的正则都会被拒绝。校验规则在 [`skill-tasks.ts`](../../../packages/foundation/desktop-protocol/src/skill-tasks.ts)。
 
 读取表单时会为每个任务补上 `full_access: offer`，供工作台显示权限开关。已有模板可以继续显式填写 `offer`。
 
@@ -90,6 +92,8 @@ params:
 所以带任务表单的技能要在 SKILL.md 里加一节「工作台任务」，按任务 ID 写清怎么执行；多值参数按“逐个处理、某个失败继续其余、最后一次 `send_files` 交付并逐个说明”处理。工作台把这一轮 `send_files` 交付的文件和 AI 的最后一条回复当作结果。仓库测试会检查每个内置技能的 `agents/lxe.yaml` 都能通过校验，且 SKILL.md 提到了每个任务 ID。
 
 作者可以在 LXE 里请 skill-creator 给技能加表单，写法见 [skills/skill-creator/references/workbench-tasks.md](../../../skills/skill-creator/references/workbench-tasks.md)。`quick_validate.py` 会检查 `agents/lxe.yaml`，它和工作台的 TypeScript 校验器用同一组样例核对规则和报错。
+
+文件参数是文件名或文件名列表。消息把每个文件的序号、字段 ID、标签和文件名列在一起。在 SKILL.md 里写清每个字段的用途，让 AI 按序号找到对应的文件引用，用其中的 `Absolute path` 读取原文件。同名文件也按序号区分。
 
 ## 业务指引与 CLI
 

@@ -38,6 +38,19 @@
 .workbench-theme .workbench-detail .skill-task-error { margin: 0; color: var(--danger-text, var(--danger)); font-size: var(--font-size-small); }
 .skill-task-start { display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap; }
 
+.skill-task-dropzone {
+  display: grid; justify-items: start; gap: var(--space-6); padding: var(--space-12);
+  border: 1px dashed var(--border); border-radius: var(--radius-md);
+}
+.skill-task-dropzone[data-active] { border-color: var(--accent); background: var(--fill-selected); }
+.skill-task-input-files ul { list-style: none; padding: 0; margin: 0; }
+.skill-task-input-files li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-8);
+  align-items: center; font-size: var(--font-size-ui);
+}
+.skill-task-input-files :is(li, .ui-inline-error-text, .skill-task-hint) { overflow-wrap: anywhere; }
+.skill-task-input-files li small { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
 /* Full access is opt-in per device and confirmed once, like the conversation picker. */
 .skill-task-access { display: grid; gap: var(--space-4); }
 .workbench-theme .workbench-detail .skill-task-access .skill-task-hint { margin-left: var(--space-40); }
