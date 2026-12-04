@@ -1,5 +1,5 @@
 import { afterEach, expect, mock, test } from "bun:test";
-import { existsSync, fsyncSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, fsyncSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
@@ -8,6 +8,7 @@ import { DesktopConfigStore, readDesktopLoggingEnvironment } from "../src/main/c
 import { cloneConfig, MODEL_AUTH_MIGRATION_VERSION } from "../src/main/config-store/model";
 import { DesktopConfigRepository } from "../src/main/config-store/repository";
 import { collectSecretsRecoveryDiagnostic, ensureStartupSecretsReady, probeDesktopSecrets } from "../src/main/config-store/secrets-recovery";
+import { runMigrationCredentialProbe } from "../src/main/data/data-credentials";
 import { DesktopLoggingManager } from "../src/main/logging";
 
 const roots: string[] = [];
@@ -40,6 +41,7 @@ function fixture(...responses: number[]) {
   Object.assign(config.integrations.feishu, { managed: true, app_id: "app" });
   const settings = join(root, "config", "settings.json");
   const secrets = join(root, "config", "secrets.bin");
+  const pending = join(root, "config", "secrets-reset.pending.json");
   const localState = join(root, "electron", "session-data", "Local State");
   const samples = ["db/sample", "workspace/sample", "config/auth.json"].map(name => join(root, name));
   for (const path of samples) writeFileSync(path, "{}");
@@ -75,7 +77,7 @@ function fixture(...responses: number[]) {
   }));
   const backups = () => readdirSync(join(root, "config")).filter(name => name.endsWith(".bak"));
   const diagnostic = () => JSON.parse(readFileSync(diagnosticPath, "utf8"));
-  return { root, settings, secrets, config, samples, localState, snapshot, backups, options, dialogs, opened, diagnosticPath, diagnostic };
+  return { root, settings, secrets, pending, config, samples, localState, snapshot, backups, options, dialogs, opened, diagnosticPath, diagnostic };
 }
 
 test("missing and readable credentials continue without dialogs or diagnostics", async () => {
@@ -128,6 +130,16 @@ test.each(["v10", "v11", "v20"])("both credential readers guard truncated %s cip
   expect(probeDesktopSecrets(f.root, storage)).toEqual({ ok: true, status: "readable" });
   repository.readSecrets();
   expect(decryptString.mock.calls).toEqual([[minimum], [minimum]]);
+});
+
+test("migration rejects truncated v10 credentials before calling native decryption", async () => {
+  const f = fixture();
+  writeFileSync(f.secrets, ciphertext.subarray(0, 4));
+  const decryptString = mock(() => "{}");
+  const app = { setPath() {}, disableHardwareAcceleration() {}, whenReady: async () => {} };
+  await expect(runMigrationCredentialProbe(realpathSync(f.root), app, { ...f.options.safeStorage, decryptString }))
+    .rejects.toThrow("Truncated v10 credential ciphertext (4 bytes; minimum 15)");
+  expect(decryptString).not.toHaveBeenCalled();
 });
 
 test("diagnostic and desktop.log preserve the actual error and allowlisted metadata", async () => {
@@ -293,10 +305,113 @@ test("confirmed reset backs up exact credential bytes, resets only binding and p
   expect(f.backups()[0]).toMatch(/^secrets\.bin\.corrupt-\d{8}T\d{6}Z\.bak$/u);
   expect(readFileSync(join(f.root, "config", f.backups()[0]!)).equals(ciphertext)).toBeTrue();
   expect(existsSync(f.secrets)).toBeFalse();
+  expect(existsSync(f.pending)).toBeFalse();
   expect(f.snapshot(protectedFiles)).toEqual(before);
   const reset = { ...f.config.cloud, managed: false, device_id: "", device_name: "", vpn_ip: "", data_server_url: "", switch_in_progress: false };
   expect(JSON.parse(readFileSync(f.settings, "utf8"))).toEqual({ ...f.config, cloud: reset });
   expect(new DesktopConfigStore(f.root, f.config.workspace_root, f.options.safeStorage).cloudConfiguration()).toMatchObject(reset);
+});
+
+test("startup completes an interrupted reset when credentials have already been backed up", async () => {
+  const f = fixture();
+  const backup = f.secrets + ".corrupt-20260101T000000Z.bak";
+  writeFileSync(f.pending, JSON.stringify({ schema: 1, backup_path: backup, started_at: "2026-01-01T00:00:00.000Z" }));
+  renameSync(f.secrets, backup);
+  const lock = join(f.root, "config", "settings.lock");
+  writeFileSync(lock, "");
+  const lockTime = new Date(Date.now() - 29_900);
+  utimesSync(lock, lockTime, lockTime);
+  const protectedFiles = [backup, f.localState, ...f.samples];
+  const before = f.snapshot(protectedFiles);
+  expect(await ensureStartupSecretsReady(f.options)).toEqual({ action: "continue" });
+  expect(f.dialogs).toBeEmpty();
+  expect(existsSync(f.pending)).toBeFalse();
+  const reset = { ...f.config.cloud, managed: false, device_id: "", device_name: "", vpn_ip: "", data_server_url: "", switch_in_progress: false };
+  expect(JSON.parse(readFileSync(f.settings, "utf8"))).toEqual({ ...f.config, cloud: reset });
+  const store = new DesktopConfigStore(f.root, f.config.workspace_root, f.options.safeStorage);
+  expect(store.cloudConfiguration()).toEqual({ ...reset, api_key_configured: false });
+  expect(f.snapshot(protectedFiles)).toEqual(before);
+});
+
+test("startup clears a pre-rename marker and offers normal recovery with the original files", async () => {
+  const f = fixture(3);
+  writeFileSync(f.pending, JSON.stringify({ schema: 1, backup_path: f.secrets + ".corrupt-20260101T000000Z.bak",
+    started_at: "2026-01-01T00:00:00.000Z" }));
+  const before = f.snapshot();
+  expect(await ensureStartupSecretsReady(f.options)).toEqual({ action: "exit" });
+  expect(f.dialogs.map(dialog => dialog.title)).toEqual(["无法读取本地凭据"]);
+  expect(existsSync(f.pending)).toBeFalse();
+  expect(f.snapshot()).toEqual(before);
+  expect(f.backups()).toBeEmpty();
+});
+
+test("confirmed reset migrates legacy settings with the cloud binding cleared", async () => {
+  const f = fixture(2, 1, 0);
+  const legacyPath = join(f.root, "config", "desktop.json");
+  rmSync(f.settings);
+  const legacy = JSON.stringify({ ...f.config, schema_version: 3, feishu_app_id: "legacy-app",
+    integrations: { ...f.config.integrations, feishu: undefined } });
+  writeFileSync(legacyPath, legacy);
+  expect(await ensureStartupSecretsReady(f.options)).toEqual({ action: "continue" });
+  expect(existsSync(legacyPath)).toBeFalse();
+  expect(readFileSync(legacyPath + ".migrated-v3.bak", "utf8")).toBe(legacy);
+  const reset = { ...f.config.cloud, managed: false, device_id: "", device_name: "", vpn_ip: "", data_server_url: "", switch_in_progress: false };
+  expect(JSON.parse(readFileSync(f.settings, "utf8"))).toEqual({ ...f.config, cloud: reset,
+    integrations: { ...f.config.integrations, feishu: { managed: true, app_id: "legacy-app" } } });
+  const store = new DesktopConfigStore(f.root, f.config.workspace_root, f.options.safeStorage);
+  expect(store.cloudConfiguration()).toEqual({ ...reset, api_key_configured: false });
+});
+
+test("a legacy archive failure restores the credentials and removes the newly published settings", async () => {
+  const f = fixture(2, 1, 0, 3);
+  const legacyPath = join(f.root, "config", "desktop.json");
+  renameSync(f.settings, legacyPath);
+  const before = f.snapshot([legacyPath, f.secrets]);
+  const fileIo = { write: writeFileSync, sync: fsyncSync, rename(source: string, target: string) {
+    if (source === legacyPath) throw new Error("legacy archive denied");
+    renameSync(source, target);
+  } };
+  expect(await ensureStartupSecretsReady({ ...f.options, fileIo })).toEqual({ action: "exit" });
+  expect(f.dialogs[2]?.detail).toContain("legacy archive denied");
+  expect(existsSync(f.settings)).toBeFalse();
+  expect(existsSync(f.pending)).toBeFalse();
+  expect(f.snapshot([legacyPath, f.secrets])).toEqual(before);
+  expect(f.backups()).toBeEmpty();
+});
+
+test("a failed credential rename clears the pending marker written for that backup", async () => {
+  const f = fixture(2, 1, 0, 3);
+  const before = f.snapshot();
+  const fileIo = { write: writeFileSync, sync: fsyncSync, rename(source: string, target: string) {
+    if (source === f.secrets) {
+      const marker = JSON.parse(readFileSync(f.pending, "utf8"));
+      expect(marker).toEqual({ schema: 1, backup_path: target, started_at: new Date(marker.started_at).toISOString() });
+      throw new Error("credential rename denied");
+    }
+    renameSync(source, target);
+  } };
+  expect(await ensureStartupSecretsReady({ ...f.options, fileIo })).toEqual({ action: "exit" });
+  expect(f.dialogs[2]?.detail).toContain("credential rename denied");
+  expect(existsSync(f.pending)).toBeFalse();
+  expect(f.snapshot()).toEqual(before);
+  expect(f.backups()).toBeEmpty();
+});
+
+test("Retry finishes a pending reset after a failed credential rollback", async () => {
+  const f = fixture(2, 1, 0, 0);
+  let failSettingsWrite = true;
+  const fileIo = { write: writeFileSync, sync: fsyncSync, rename(source: string, target: string) {
+    if (target === f.settings && failSettingsWrite) {
+      failSettingsWrite = false;
+      throw new Error("settings rename denied");
+    }
+    if (target === f.secrets) throw new Error("backup restore denied");
+    renameSync(source, target);
+  } };
+  expect(await ensureStartupSecretsReady({ ...f.options, fileIo })).toEqual({ action: "continue" });
+  expect(f.dialogs[2]?.detail).toContain("backup restore denied");
+  expect(existsSync(f.pending)).toBeFalse();
+  expect(JSON.parse(readFileSync(f.settings, "utf8")).cloud.managed).toBeFalse();
 });
 
 for (const corrupt of [true, false]) {
@@ -324,9 +439,15 @@ for (const failRollback of [false, true]) {
     } };
     expect(await ensureStartupSecretsReady({ ...f.options, fileIo })).toEqual({ action: "exit" });
     expect(f.dialogs[2]?.detail).toContain("settings rename denied");
+    expect(existsSync(f.pending)).toBe(failRollback);
     if (failRollback) {
       expect(f.dialogs[2]?.detail).toContain("backup restore denied");
       expect(f.backups()).toHaveLength(1);
+      await expect(ensureStartupSecretsReady({ ...f.options, fileIo })).rejects.toThrow("settings rename denied");
+      expect(existsSync(f.pending)).toBeTrue();
+      expect(await ensureStartupSecretsReady(f.options)).toEqual({ action: "continue" });
+      expect(existsSync(f.pending)).toBeFalse();
+      expect(JSON.parse(readFileSync(f.settings, "utf8")).cloud.managed).toBeFalse();
     } else {
       expect(f.snapshot()).toEqual(before);
       expect(f.backups()).toBeEmpty();

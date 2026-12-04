@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import type { MessageBoxOptions } from "electron";
 import { createLogger, loadLlmProviderCatalog } from "@lxe/core";
 import { parseSecrets } from "./model";
 import {
-  decryptDesktopSecretsBuffer, DesktopConfigRepository, requireSafeStorage, type DesktopConfigFileIo, type SafeStoragePort,
+  decryptDesktopSecretsBuffer, DesktopConfigRepository, DesktopSettingsLockedError, PENDING_SECRETS_RESET_FILE, requireSafeStorage,
+  type DesktopConfigFileIo, type SafeStoragePort,
 } from "./repository";
 import {
   collectSecretsRecoveryDiagnostic, persistSecretsDiagnostic, recoveryErrorMessage,
@@ -51,6 +53,11 @@ interface RecoveryOptions extends DiagnosticOptions {
   fileIo?: DesktopConfigFileIo;
   showMessageBox(options: MessageBoxOptions): Promise<{ response: number }>;
   openDiagnostic(path: string): Promise<void>;
+}
+
+function recoveryRepository(options: RecoveryOptions) {
+  return new DesktopConfigRepository(options.dataRoot, options.safeStorage, options.platform,
+    loadLlmProviderCatalog(options.llmConfigRoot), options.fileIo);
 }
 
 function accountsDetail({ settings_summary: settings }: SecretsDiagnostic) {
@@ -104,9 +111,7 @@ async function confirmAndReset(options: RecoveryOptions, path: string, diagnosti
 
   let result;
   try {
-    const repository = new DesktopConfigRepository(options.dataRoot, options.safeStorage, options.platform,
-      loadLlmProviderCatalog(options.llmConfigRoot), options.fileIo);
-    result = repository.backupAndResetCloudBinding(() => {
+    result = recoveryRepository(options).backupAndResetCloudBinding(() => {
       const current = probeDesktopSecrets(options.dataRoot, options.safeStorage);
       if (!current.ok && current.stage === "safe_storage_unavailable") throw current.error;
       return !current.ok;
@@ -138,12 +143,33 @@ async function reportProbeFailure(options: RecoveryOptions, failure: SecretsProb
   return diagnostic;
 }
 
+async function finishInterruptedReset(options: RecoveryOptions) {
+  const repository = recoveryRepository(options);
+  let result;
+  try {
+    result = repository.recoverInterruptedReset();
+  } catch (error) {
+    if (!(error instanceof DesktopSettingsLockedError)) throw error;
+    // The interrupted process can leave a fresh settings.lock alongside the marker.
+    await delay(error.retryAfterMs);
+    result = repository.recoverInterruptedReset();
+  }
+  if (result?.completed) {
+    logger.info("desktop_secrets_interrupted_reset_completed", {
+      cloud_state_reset: result.cloudStateReset,
+      ...(result.settingsError !== undefined && { settings_error: recoveryErrorMessage(result.settingsError) }),
+    });
+  }
+}
+
 export async function ensureStartupSecretsReady(options: RecoveryOptions): Promise<{ action: "continue" | "exit" }> {
+  const pendingPath = join(options.dataRoot, "config", PENDING_SECRETS_RESET_FILE);
+  if (existsSync(pendingPath)) await finishInterruptedReset(options);
   const initial = probeDesktopSecrets(options.dataRoot, options.safeStorage);
   if (initial.ok) return { action: "continue" };
   const path = join(options.dataRoot, "logs", "secrets-recovery-diagnostic.json");
   let diagnostic = await reportProbeFailure(options, initial, path);
-  for (;;) {
+  recoveryDialog: for (;;) {
     const { response } = await options.showMessageBox({
       type: "error", title: "无法读取本地凭据", message: "无法读取这台电脑上保存的 LXE Agent 凭据",
       detail: [
@@ -158,7 +184,7 @@ export async function ensureStartupSecretsReady(options: RecoveryOptions): Promi
         const retry = probeDesktopSecrets(options.dataRoot, options.safeStorage);
         if (retry.ok) {
           logger.info("desktop_secrets_preflight_recovered_on_retry");
-          return { action: "continue" };
+          break recoveryDialog;
         }
         diagnostic = await reportProbeFailure(options, retry, path);
         break;
@@ -169,11 +195,14 @@ export async function ensureStartupSecretsReady(options: RecoveryOptions): Promi
         }
         break;
       case 2:
-        if (await confirmAndReset(options, path, diagnostic)) return { action: "continue" };
+        if (await confirmAndReset(options, path, diagnostic)) break recoveryDialog;
         break;
       default:
         logger.info("desktop_secrets_preflight_exited_by_user");
         return { action: "exit" };
     }
   }
+  // A retry can find missing credentials after a previous reset failed to roll back.
+  if (existsSync(pendingPath)) await finishInterruptedReset(options);
+  return { action: "continue" };
 }
