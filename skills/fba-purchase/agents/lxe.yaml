@@ -1,0 +1,119 @@
+version: 1
+tasks:
+  - id: create-purchase-batch
+    title: 正常采购
+    summary: 按一批发货单生成采购汇总、备货单和合同，可选只预览。
+    icon: boxes
+    fields:
+      - id: delivery_nos
+        label: SP 发货单号
+        type: text
+        required: true
+        multiple: true
+        pattern: '^[Ss][Pp]\S+$'
+        help: 每行一张，按此顺序分配留存库存。
+      - id: margin_percent
+        label: 毛利率（%）
+        type: number
+        required: true
+        min: 20
+        max: 50
+        help: 例如，30 表示 30%。
+      - id: inventory_mode
+        label: 采购数量
+        type: choice
+        required: true
+        options:
+          - { value: fifo, label: 优先抵扣留存，采购差额 }
+          - { value: none, label: 按计划全量采购 }
+        default: fifo
+      - id: run_mode
+        label: 执行方式
+        type: choice
+        required: true
+        options:
+          - { value: create, label: 正式建批次 }
+          - { value: preview, label: 仅生成预览文件 }
+        default: create
+
+  - id: create-stock-shipment
+    title: 仅用留存库存发货
+    summary: 按 SP 查看库存来源与拟抵扣数量，确认后逐单建单。
+    icon: warehouse
+    fields:
+      - id: delivery_nos
+        label: SP 发货单号
+        type: text
+        required: true
+        multiple: true
+        pattern: '^[Ss][Pp]\S+$'
+        help: 每行一张，各单独立处理。库存不足的单会列出缺口。
+
+  - id: reconcile-packing
+    title: 实发对账
+    summary: 根据发货单 CSV 预览实发差异和留存，确认后写入 ERP。
+    icon: list-checks
+    fields:
+      - id: ship_no
+        label: 装箱 SP 单号
+        type: text
+        required: true
+        pattern: '^[Ss][Pp]\S+$'
+      - id: delivery_csv
+        label: 指定发货单 CSV 路径（可选）
+        type: text
+        help: 留空使用此 SP 最新的本地发货单。使用修订版时填写文件的完整路径。
+
+  - id: declare-all-unshipped
+    title: 整单不发
+    summary: 对待装箱 SP 申报零实发，核对归还库存和新增留存。
+    icon: package
+    fields:
+      - id: ship_no
+        label: 装箱 SP 单号
+        type: text
+        required: true
+        pattern: '^[Ss][Pp]\S+$'
+      - id: all_received
+        label: 这张单的货已全部到仓并留存
+        type: choice
+        required: true
+        options:
+          - { value: confirmed, label: 已核实全部到仓留存 }
+          - { value: unconfirmed, label: 尚未核实或只到了一部分 }
+
+  - id: regenerate-batch-files
+    title: 按批次重出采购文件
+    summary: 按 PB 重出采购汇总、各 SP 备货单和已有合同，支持纯库存批次。
+    icon: file-spreadsheet
+    fields:
+      - id: batch_no
+        label: PB 采购批次号
+        type: text
+        required: true
+        pattern: '^[Pp][Bb]\S+$'
+      - id: margin_percent
+        label: 毛利率（%）
+        type: number
+        min: 20
+        max: 50
+        default: 30
+        help: 仅用于重出的备货单售价。
+
+  - id: create-restock-workbook
+    title: 按 SP 出备货单
+    summary: 用本地发货单为单个 SP 生成备货单，按这张单计算均价。
+    icon: table
+    fields:
+      - id: delivery_no
+        label: SP 发货单号
+        type: text
+        required: true
+        pattern: '^[Ss][Pp]\S+$'
+      - id: margin_percent
+        label: 毛利率（%）
+        type: number
+        required: true
+        min: 20
+        max: 50
+        help: 例如，30 表示 30%。
