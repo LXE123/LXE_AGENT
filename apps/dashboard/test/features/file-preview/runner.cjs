@@ -244,7 +244,7 @@ app.whenReady().then(async () => {
       assert.equal(await js("!!document.querySelector('.file-pdf canvas')"), false);
       assert.ok(await js("document.querySelector('.file-failure-panel').textContent.includes('文件不存在')"));
       assert.equal(await js("document.querySelector('.file-error-details').open"), false);
-      assert.equal(await js("document.querySelectorAll('.file-action-notice').length"), 0);
+      assert.equal(await js("document.querySelectorAll('.ui-toast[role=alert]').length"), 0);
       await js("previewFixture.fault('doc.pdf')");
       await wait("!!document.querySelector('.textLayer span') && document.querySelector('.file-zoom-bar select')?.value==='200'", "automatic recovery restores zoom");
       assert.equal(await js("document.querySelectorAll('[role=tab][aria-label=\"doc.pdf\"]').length"), 1);
@@ -290,7 +290,7 @@ app.whenReady().then(async () => {
       await wait("document.querySelectorAll('#test-file-cards .file-availability-badge').length===3", "batch missing badges");
       assert.deepEqual(await js("[...document.querySelectorAll('#test-file-cards .turn-file-item')].map(e=>e.getBoundingClientRect().height)"), heights);
       assert.equal(await js("document.querySelector('#test-file-cards').textContent.includes('ENOENT')"), false);
-      assert.equal(await js("document.querySelectorAll('.file-action-notice').length"), 0);
+      assert.equal(await js("document.querySelectorAll('.ui-toast[role=alert]').length"), 0);
       assert.equal(await js("[...document.querySelectorAll('#test-file-cards .file-open-split button')].every(b=>b.disabled)"), true);
       await click("#test-file-cards .turn-file-card"); await wait("document.querySelector('.file-failure-panel')?.textContent.includes('文件不存在')", "missing card opens empty page");
       await capture("missing-files-light-test-fixture");
@@ -305,7 +305,7 @@ app.whenReady().then(async () => {
       await wait("!!document.querySelector('.file-document-content > .ui-empty-state')", "valid file remains previewable");
       await click(".file-document-toolbar .file-open-split button:last-child");
       await wait("document.querySelector('.file-apps-failure')?.textContent.includes('无法获取应用列表')", "query failure menu");
-      assert.equal(await js("document.querySelectorAll('.file-action-notice').length"), 0);
+      assert.equal(await js("document.querySelectorAll('.ui-toast[role=alert]').length"), 0);
       await js("document.querySelector('.file-apps-failure>button').focus();document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}))");
       assert.equal(await js("document.activeElement.tagName"), "SUMMARY", "menu keyboard navigation reaches error details");
       win.webContents.sendInputEvent({type:"keyDown",keyCode:"Return"}); win.webContents.sendInputEvent({type:"char",keyCode:"\r"}); win.webContents.sendInputEvent({type:"keyUp",keyCode:"Return"});
@@ -314,12 +314,13 @@ app.whenReady().then(async () => {
       await js("previewFixture.appFailure(false)"); await click(".file-apps-failure>button");
       await wait("!!document.querySelector('[role=menuitem]') && !document.querySelector('.file-apps-failure')", "app query retry");
       await js("previewFixture.openFailure(true)"); await click("[role=menuitem]");
-      await wait("document.querySelectorAll('.file-action-notice').length===1", "single action notice");
+      await wait("document.querySelectorAll('.ui-toast[role=alert]').length===1 && !!document.querySelector('.ui-toast[role=alert] summary')", "single action notice");
       assert.equal(await js("document.querySelectorAll('#test-file-cards .file-open-error').length"), 0);
-      await click(".file-action-notice summary");
-      assert.ok(await js("document.querySelector('.file-action-notice pre').textContent.includes('native launch rejected')"));
-      await js("previewFixture.openFailure(false);document.querySelector('#draft').focus();document.querySelector('.file-action-notice').dispatchEvent(new MouseEvent('mouseout',{bubbles:true,relatedTarget:document.body}))");
-      await wait("!document.querySelector('.file-action-notice')", "action notice expires");
+      await click(".ui-toast[role=alert] summary");
+      assert.ok(await js("document.querySelector('.ui-toast[role=alert] pre').textContent.includes('native launch rejected')"));
+      await js("previewFixture.openFailure(false);document.querySelector('#draft').focus()");
+      win.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 });
+      await wait("!document.querySelector('.ui-toast[role=alert]')", "action notice expires");
       await click(".file-tab-strip > button:last-child"); await wait("previewFixture.pending.size===0 && previewFixture.workers.size===0", "hidden releases resources");
     });
     await step("Conversation image cards, attachments and references use centered dialogs", async () => {

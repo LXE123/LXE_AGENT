@@ -33,7 +33,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, delay, rect, move
       assert.equal(await preference(), before, "route hiding must not persist a collapse");
       if (section === "capabilities") {
         for (let i = 0; i < 4; i++) {
-          await js(`document.querySelectorAll('.workspace-subnav button')[${i}].click()`);
+          await js(`document.querySelectorAll('.workspace-view-header nav button')[${i}].click()`);
           await absent();
         }
       }

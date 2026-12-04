@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { setDashboardTransportForTests } from "../../../src/api/client";
 import { SkillsCatalogView, type SkillConversationAction } from "../../../src/features/skills/user-view";
+import { ViewNav } from "../../../src/shared/ui/tabs";
 import { AddSkillMenu } from "../../../src/features/skills/add-menu";
 import { useSkillsQuery } from "../../../src/api/queries";
 import type { SkillPayload } from "@lxe/desktop-protocol";
@@ -37,10 +38,8 @@ function Fixture() {
       modelLoading={false} models={[]} modelSaving={false} thinkingSaving={false} runtimeReady runtimeUnavailableMessage=""
       onModelChange={() => {}} onThinkingLevelChange={() => {}} onSend={async () => { setSent(n => n + 1); }} onStop={noop} />
       : <section className="workspace-view"><header className="workspace-view-header">
-        <div className="workspace-header-actions"><nav aria-label={t.nav.capabilities} className="workspace-subnav">
-          {[t.nav.skills, t.nav.tools, t.nav.connections, t.nav.models].map(label =>
-            <button key={label} className={label === t.nav.skills ? "workspace-subnav-item active" : "workspace-subnav-item"}>{label}</button>)}
-        </nav>
+        <div className="workspace-header-actions"><ViewNav label={t.nav.capabilities} value={t.nav.skills} onSelect={noop}
+          items={[t.nav.skills, t.nav.tools, t.nav.connections, t.nav.models].map(label => ({ id: label, label }))} />
           <AddSkillMenu onAdd={() => onConversation("create")} /></div></header>
         <SkillsCatalogView skills={skills.data?.items ?? []} commands={[]} onOpen={setDetail} onConversation={onConversation} /></section>}
     <DetailModal enabled target={detail} onClose={() => setDetail(null)} />

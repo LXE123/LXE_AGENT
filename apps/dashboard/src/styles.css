@@ -3,8 +3,6 @@
    file wins over an earlier one at equal specificity, so do not reorder these
    imports without checking the rules they share. Add new rules to the file that
    owns the area, or append a new import at the end. */
-@import "./shared/workspace-subnav.css";
-
 /* Fonts, design tokens, light/dark palettes, brand hues and element resets. */
 @import "./styles/base.css";
 /* Electron shell: window frame, onboarding, settings, cloud and diagnostics. */

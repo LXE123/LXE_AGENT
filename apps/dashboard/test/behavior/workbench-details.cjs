@@ -9,7 +9,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await load(`?app=1&workspaces=1&contracts=1&workbench-fixture=1&section=workbench&platform=darwin&language=${language}`);
     await waitFor("document.querySelectorAll('.workbench-tool-card').length === 1", "directory ready");
     if (group === "tools") {
-      await click(".workbench-subnav .workspace-subnav-item:nth-child(2)");
+      await click(".workbench-index-header nav button:nth-child(2)");
       await waitFor("document.querySelectorAll('.workbench-tool-card').length === 3", "tools ready");
     }
     await beforeOpen?.();

@@ -8,6 +8,10 @@ import { IconButton, Button } from "../../src/shared/ui/button";
 import { Menu, MenuItem, MenuItemRadio, MenuLabel, MenuSeparator, useMenu } from "../../src/shared/ui/menu";
 import { Popover } from "../../src/shared/ui/popover";
 import { Tooltip } from "../../src/shared/ui/tooltip";
+import { Tabs, ViewNav } from "../../src/shared/ui/tabs";
+import { Toast } from "../../src/shared/ui/toast";
+import { ErrorDetails } from "../../src/features/file-preview/FileFailure";
+import "../../src/features/file-preview/sidebar.css";
 import { Dialog } from "../../src/shared/ui/dialog";
 import { EmptyState, InlineError, LoadingState } from "../../src/shared/ui/feedback";
 import { Card, CardLink, Panel } from "../../src/shared/ui/surface";
@@ -20,8 +24,12 @@ import "../../src/desktop/settings-theme.css";
 import "../../src/features/sessions/sidebar-theme.css";
 import "./cds-gallery.css";
 
-type Family = "field" | "navigation" | "tool" | "menu" | "feedback" | "tooltip" | "surface";
+type Family = "field" | "navigation" | "tool" | "menu" | "feedback" | "tooltip" | "surface" | "tabs" | "toast";
 const families: { id: Family; title: string; reuse: string; instructions: string }[] = [
+  { id: "tabs", title: "标签页", reuse: "共享 Tabs 与 ViewNav",
+    instructions: "在账户面板用方向键切换，按 End 查看最右边的账户。在下方用 Tab 浏览页面入口，按 Enter 打开。" },
+  { id: "toast", title: "轻提示", reuse: "共享 Toast",
+    instructions: "同时显示两条提示，悬停或聚焦其中一条以延长阅读时间。打开对话框后保存，再按 Esc 关闭对话框。" },
   { id: "field", title: "表单字段与选择控件", reuse: "共享表单字段、选择控件及其生产样式",
     instructions: "在普通字段中输入，用 Tab 跳过禁用项并聚焦错误字段。移动鼠标比较字段的边框和焦点环。勾选执行日，再用方向键切换时间范围。" },
   { id: "navigation", title: "导航行", reuse: "生产 SessionsIndex",
@@ -286,6 +294,50 @@ function Surfaces() {
   </div>;
 }
 
+const accounts = ["马帮 TMS", "雅仓", "上马", "马帮", "香港仓", "欧洲仓", "日本仓", "美国仓"];
+const views = ["任务", "工具"];
+function TabSamples() {
+  const [account, setAccount] = useState(accounts[0]!);
+  const [view, setView] = useState(views[0]!);
+  return <div className="gallery-tabs">
+    <Tabs label="账户设置" value={account} onValueChange={setAccount} items={accounts.map((name, index) => ({
+      id: name, label: name,
+      adornment: index === 1 && <Tooltip content="有未保存的更改"><i className="desktop-settings-dirty-dot" role="img" aria-label="有未保存的更改" /></Tooltip>,
+    }))}>
+      {account}账户设置
+    </Tabs>
+    <ViewNav label="工作台" value={view} onSelect={setView} items={views.map(label => ({ id: label, label }))} />
+    <p>{view}目录</p>
+  </div>;
+}
+
+type SampleToast = { id: number; tone: "success" | "danger" | "neutral"; duration: number | null };
+function Toasts() {
+  const nextId = useRef(0);
+  const [messages, setMessages] = useState<SampleToast[]>([]);
+  const [dialog, setDialog] = useState(false);
+  function add(tones: SampleToast["tone"][], duration: number | null = null) {
+    const additions = tones.map(tone => ({ id: ++nextId.current, tone, duration }));
+    setMessages(current => [...current, ...additions]);
+  }
+  return <div className="gallery-toasts">
+    <Button id="toast-success" onClick={() => add(["success"])}>显示上传结果</Button>
+    <Button id="toast-danger" onClick={() => add(["danger"])}>显示文件错误</Button>
+    <Button id="toast-neutral" onClick={() => add(["neutral"])}>显示队列消息</Button>
+    <Button id="toast-pair" onClick={() => add(["success", "neutral"], 900)}>同时显示两条短提示</Button>
+    <Button id="toast-dialog" onClick={() => setDialog(true)}>打开保存对话框</Button>
+    {dialog && <Dialog title="保存账户设置" onClose={() => setDialog(false)}
+      footer={<Button id="toast-dialog-save" onClick={() => add(["success"])}>保存</Button>} />}
+    {messages.map(({ id, tone, duration }) => <Toast key={id} tone={tone} duration={duration}
+      onDismiss={() => setMessages(current => current.filter(item => item.id !== id))}>
+      {tone === "success" ? "文件已上传" : tone === "neutral" ? "文件已加入队列" : <>
+        导出目录中的库存调整明细无法打开。请展开错误详情查看文件路径和系统返回的原因。
+        <ErrorDetails failure={{ operation: "open", kind: "permission_denied", diagnostic: "EACCES: /exports/库存调整明细/本周库存调整明细.xlsx" }} />
+      </>}
+    </Toast>)}
+  </div>;
+}
+
 function Sample() {
   const [inspection, setInspection] = useState("移入组件或用 Tab 聚焦，查看浏览器的实际样式。");
   const ref = useRef<HTMLDivElement>(null);
@@ -321,6 +373,7 @@ function Sample() {
   return <I18nContext.Provider value={UI_TEXT.zh}><div ref={ref} className="sample-root">
     {initialFamily === "field" ? <Fields /> : initialFamily === "navigation" ? <Navigation />
       : initialFamily === "menu" ? <Menus /> : initialFamily === "feedback" ? <Feedback />
+      : initialFamily === "tabs" ? <TabSamples /> : initialFamily === "toast" ? <Toasts />
       : initialFamily === "surface" ? <Surfaces /> : initialFamily === "tooltip" ? <Tooltips /> : <Tools />}
     <details className="sample-inspector"><summary>查看当前计算样式</summary><pre>{inspection}</pre></details>
   </div></I18nContext.Provider>;

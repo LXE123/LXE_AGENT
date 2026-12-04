@@ -22,6 +22,7 @@ interface NoticeProps extends Omit<HTMLAttributes<HTMLDivElement>, "title" | "ro
   /** Buttons for this notice. They sit to the right and wrap below when the row is narrow. */
   action?: ReactNode;
   onDismiss?: () => void;
+  dismissLabel?: string;
   /** Danger announces as an alert, the rest as status. Use "none" for notices that are already on screen in a list. */
   role?: "alert" | "status" | "none";
   children?: ReactNode;
@@ -29,7 +30,7 @@ interface NoticeProps extends Omit<HTMLAttributes<HTMLDivElement>, "title" | "ro
 
 /** An in-page message about the section it sits in. Floating feedback is not a notice. */
 export function Notice({
-  tone = "neutral", icon, title, action, onDismiss, role, className, children, ...props
+  tone = "neutral", icon, title, action, onDismiss, dismissLabel, role, className, children, ...props
 }: NoticeProps) {
   const t = useUiText();
   const Icon = icon === undefined ? toneIcon[tone] : icon;
@@ -47,7 +48,7 @@ export function Notice({
         </div>
         {action && <div className="ui-notice-actions">{action}</div>}
       </div>
-      {onDismiss && <IconButton size="sm" icon={X} label={t.common.dismissNotice} className="ui-notice-dismiss" onClick={onDismiss} />}
+      {onDismiss && <IconButton size="sm" icon={X} label={dismissLabel ?? t.common.dismissNotice} className="ui-notice-dismiss" onClick={onDismiss} />}
     </div>
   );
 }

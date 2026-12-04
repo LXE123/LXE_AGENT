@@ -17,7 +17,6 @@ const css = files("**/*.css").map(file => {
 });
 
 const allowed = {
-  "desktop/erp-settings-tabs.tsx": 1, // workspace navigation tab.
   "desktop/shell.tsx": 1, // settings navigation item.
   "desktop/sidebar-status.tsx": 1, // sidebar settings and brand mark.
   "desktop/update-control.tsx": 2, // custom download progress ring.
@@ -45,14 +44,14 @@ const allowed = {
   "features/stats/view.tsx": 1, // interactive chart bar.
   "features/tools/view.tsx": 2, // catalog section disclosure, catalog item card.
   "features/workbench/skill-task-view.tsx": 1, // two-line run history row.
-  "features/workbench/index-view.tsx": 2, // workspace navigation tab and workbench tool card.
+  "features/workbench/index-view.tsx": 1, // workbench tool card.
   "features/workspace-apps/WorkspaceOpenButton.tsx": 2, // split open-with control.
   "shared/navigation-rail.tsx": 1, // navigation rail item.
   "shared/ui/browser-toolbar.tsx": 2, // reload icon rotates with navigation state, custom home-page icon element.
   "shared/ui/surface.tsx": 1, // native CardLink action.
   "shared/ui/menu.tsx": 1, // Shared action and radio menu items.
   "shared/ui/markdown.tsx": 1, // inline link with arbitrary Markdown children.
-  "shared/workspace-view.tsx": 1, // workspace navigation tab.
+  "shared/ui/tabs.tsx": 2, // panel tabs and page navigation destinations.
   "shared/ui/button.tsx": 2, // The two native elements implementing the shared controls.
   "shared/ui/field.tsx": 1, // SelectButton: a field-styled trigger for pickers with their own popup.
 };
