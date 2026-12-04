@@ -97,6 +97,13 @@ async function verify(temporary: string) {
   }
   verifyReset();
   scenarios.push("corrupt_reset_and_rebind");
+
+  const corrupted = readFileSync(secrets);
+  corrupted[corrupted.length - 1]! ^= 0xff;
+  writeFileSync(secrets, corrupted);
+  verifyReset();
+  scenarios.push("tampered_ciphertext_reset_and_rebind");
+
   if (process.platform === "win32") {
     launch(b, "seed");
     assert.ok(osCrypt(b).encrypted_key !== originalKey.encrypted_key, "Expected distinct Windows Local State keys");

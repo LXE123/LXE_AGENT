@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, mock, test } from "bun:test";
 import { existsSync, fsyncSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir, userInfo } from "node:os";
@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { MessageBoxOptions } from "electron";
 import { DesktopConfigStore, readDesktopLoggingEnvironment } from "../src/main/config-store";
 import { cloneConfig, MODEL_AUTH_MIGRATION_VERSION } from "../src/main/config-store/model";
+import { DesktopConfigRepository } from "../src/main/config-store/repository";
 import { collectSecretsRecoveryDiagnostic, ensureStartupSecretsReady, probeDesktopSecrets } from "../src/main/config-store/secrets-recovery";
 import { DesktopLoggingManager } from "../src/main/logging";
 
@@ -105,6 +106,28 @@ test("probe preserves failures at each stage", () => {
   rmSync(f.secrets);
   mkdirSync(f.secrets);
   expect(probe()).toMatchObject({ ok: false, stage: "read_file", error: expect.any(Error) });
+});
+
+test.each(["v10", "v11", "v20"])("both credential readers guard truncated %s ciphertext", prefix => {
+  const f = fixture();
+  const decryptString = mock((_encrypted: Buffer) => "{}");
+  const storage = { ...f.options.safeStorage, decryptString };
+  const repository = new DesktopConfigRepository(f.root, storage, f.options.platform);
+  for (const length of [3, 4, 14]) {
+    const encrypted = Buffer.alloc(length);
+    encrypted.write(prefix);
+    writeFileSync(f.secrets, encrypted);
+    const error = new Error(`Truncated ${prefix} credential ciphertext (${length} bytes; minimum 15)`);
+    expect(probeDesktopSecrets(f.root, storage)).toMatchObject({ ok: false, stage: "decrypt", error });
+    expect(() => repository.readSecrets()).toThrow(error);
+    expect(decryptString).not.toHaveBeenCalled();
+  }
+  const minimum = Buffer.alloc(15);
+  minimum.write(prefix);
+  writeFileSync(f.secrets, minimum);
+  expect(probeDesktopSecrets(f.root, storage)).toEqual({ ok: true, status: "readable" });
+  repository.readSecrets();
+  expect(decryptString.mock.calls).toEqual([[minimum], [minimum]]);
 });
 
 test("diagnostic and desktop.log preserve the actual error and allowlisted metadata", async () => {

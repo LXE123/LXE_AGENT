@@ -56,6 +56,15 @@ export function requireSafeStorage(storage: SafeStoragePort): void {
   }
 }
 
+export function decryptDesktopSecretsBuffer(storage: SafeStoragePort, encrypted: Buffer): string {
+  const prefix = encrypted.subarray(0, 3).toString("latin1");
+  // Windows Electron can abort in native code if the 12-byte GCM nonce is incomplete.
+  if ((prefix === "v10" || prefix === "v11" || prefix === "v20") && encrypted.length < 15) {
+    throw new Error(`Truncated ${prefix} credential ciphertext (${encrypted.length} bytes; minimum 15)`);
+  }
+  return storage.decryptString(encrypted);
+}
+
 export interface DesktopConfigFileIo {
   write(descriptor: number, value: Buffer): void;
   sync(descriptor: number): void;
@@ -125,7 +134,7 @@ export class DesktopConfigRepository {
       return cloneSecrets();
     }
     this.requireSafeStorage();
-    return parseSecrets(parseStoredJson(this.safeStorage.decryptString(encrypted)));
+    return parseSecrets(parseStoredJson(decryptDesktopSecretsBuffer(this.safeStorage, encrypted)));
   }
 
   requireSafeStorage(): void {

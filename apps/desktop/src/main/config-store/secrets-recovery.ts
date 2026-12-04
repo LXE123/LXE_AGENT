@@ -4,7 +4,9 @@ import { join } from "node:path";
 import type { MessageBoxOptions } from "electron";
 import { createLogger, loadLlmProviderCatalog } from "@lxe/core";
 import { parseSecrets } from "./model";
-import { DesktopConfigRepository, requireSafeStorage, type DesktopConfigFileIo, type SafeStoragePort } from "./repository";
+import {
+  decryptDesktopSecretsBuffer, DesktopConfigRepository, requireSafeStorage, type DesktopConfigFileIo, type SafeStoragePort,
+} from "./repository";
 import {
   collectSecretsRecoveryDiagnostic, persistSecretsDiagnostic, recoveryErrorMessage,
   type DiagnosticOptions, type SecretsDiagnostic,
@@ -28,7 +30,7 @@ export function probeDesktopSecrets(dataRoot: string, storage: SafeStoragePort):
     stage = "read_file";
     encrypted = readFileSync(path);
     stage = "decrypt";
-    const plaintext = storage.decryptString(encrypted);
+    const plaintext = decryptDesktopSecretsBuffer(storage, encrypted);
     stage = "parse_json";
     const parsed: unknown = JSON.parse(plaintext);
     stage = "parse_schema";
