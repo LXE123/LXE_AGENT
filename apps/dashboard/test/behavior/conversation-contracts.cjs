@@ -403,11 +403,19 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
         }
       }
       await textClick('Long answer');
-      await js("{const root=document.querySelector('.conversation-transcript');root.dispatchEvent(new WheelEvent('wheel',{bubbles:true,deltaY:-800}));root.scrollTop=0;root.dispatchEvent(new Event('scroll'))}"); await settle();
-      const before=await js("document.querySelector('.conversation-compaction-marker').getBoundingClientRect().top");
-      await js("{const root=document.querySelector('.conversation-transcript');root.scrollTop=60;root.dispatchEvent(new Event('scroll'))}"); await settle();
-      const after=await js("document.querySelector('.conversation-compaction-marker').getBoundingClientRect().top");
-      assert.ok(Math.abs(before-after-60)<3,'marker scrolls with content');
+      const transcript = "document.querySelector('.conversation-transcript')";
+      const marker = "document.querySelector('.conversation-compaction-marker')";
+      // The long answer renders before the virtualizer has measured it and followed it to the bottom.
+      await waitFor(`${transcript}.scrollHeight - ${transcript}.clientHeight > 120 &&
+        Math.abs(${transcript}.scrollHeight - ${transcript}.clientHeight - ${transcript}.scrollTop) <= 2`, 'long answer measured at the latest bottom');
+      await js(`${transcript}.dispatchEvent(new WheelEvent('wheel',{bubbles:true,deltaY:-800})); ${transcript}.scrollTop = 0`);
+      await waitFor(`document.querySelector('.conversation-jump-latest') && ${transcript}.scrollTop <= 1 && ${marker}`, 'reading the top of the long answer');
+      const before = await js(`${marker}.getBoundingClientRect().top`);
+      await js(`${transcript}.scrollTop = 60`);
+      await waitFor(`Math.abs(${transcript}.scrollTop - 60) <= 1`, 'transcript scrolled 60 pixels');
+      await settle();
+      const after = await js(`${marker}.getBoundingClientRect().top`);
+      assert.ok(Math.abs(before-after-60)<3,`marker scrolls with content: ${before} -> ${after}`);
       const height=await js("document.querySelector('.conversation-transcript').scrollHeight");
       await textClick('Prepend compaction history');
       await waitFor(`document.querySelector('.conversation-transcript').scrollHeight>${height}`,'older history rendered');
