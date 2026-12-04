@@ -49,7 +49,6 @@ tasks:
     title: 获取装箱数据          # 卡片标题，最多 16 个字
     summary: 输入 SP 单号，导出 WMS 托运单装箱 Excel。   # 最多 40 个字
     icon: package               # 可选，见下文图标
-    full_access: offer          # 可选，表单提供 Full access 开关
     fields:
       - id: delivery_no         # 小写字母、数字、下划线；任务内唯一
         label: SP 单号
@@ -68,6 +67,8 @@ tasks:
 字段类型：`text`（`pattern`、`placeholder`、`max_length`、`multiple`）、`number`（`min`、`max`、`integer`）、`choice` 和 `multi-choice`（必须有 `options`；`multi-choice` 可写 `default: all`）、`switch`。所有字段都可以写 `required`、`default` 和 `help`。`default` 必须是合法取值。v1 只有写死的选项，没有动态选项、文件字段和字段联动。图标可选 `boxes`、`calculator`、`chart`、`file-spreadsheet`、`list-checks`、`package`、`ship`、`store`、`table`、`truck`、`warehouse`；不认识的名称用默认图标。
 
 agentcli 在 `skills.list` 里读取并校验这个文件（上限 64 KB），结果放进 `tasks`；不通过时放进 `tasks_error`，指出第一个出错的位置，例如 `tasks[0].fields[1].options`。未知的键、重复的 ID 和不合法的正则都会被拒绝。校验规则在 [`skill-tasks.ts`](../../../packages/foundation/desktop-protocol/src/skill-tasks.ts)。
+
+读取表单时会为每个任务补上 `full_access: offer`，供工作台显示权限开关。已有模板可以继续显式填写 `offer`。
 
 用户点“开始”后，工作台在新对话里发送：
 

@@ -9,7 +9,7 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DeepSeekBalanceService } from "./main/deepseek-balance";
 import { UpdateJournal } from "./main/updates/update-journal";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { prepareUpdate } from "./main/updates/update-preparation";
 import { DesktopUpdateService } from "./main/updates/update-service";
 import { ElectronUpdateInstaller } from "./main/updates/update-electron";
@@ -66,7 +66,8 @@ import { DesktopConversationAttachmentService } from "./main/conversations/conve
 import { prepareClipboardScreenshot } from "./main/conversations/inbound-image";
 import { DesktopCloudEnrollmentManager } from "./main/cloud/rules/cloud-enrollment";
 import { resolveCloudDestinationUrl } from "./main/cloud/cloud-destinations";
-import { DesktopConfigStore } from "./main/config-store";
+import { DesktopConfigStore, readDesktopLoggingEnvironment } from "./main/config-store";
+import { ensureStartupSecretsReady } from "./main/config-store/secrets-recovery";
 import { attachmentThumbnail } from "./main/conversations/attachment-thumbnail";
 import { DesktopCloudContextClient } from "./main/cloud/cloud-context";
 import { DesktopCloudService } from "./main/cloud/desktop-cloud";
@@ -254,6 +255,20 @@ const shutdownApplication = (exitCode = 0): Promise<void> => {
 async function bootstrap(): Promise<void> {
   const desktopEnvironment = process.env;
   const paths = desktopPaths;
+  let activeConfig: DesktopConfigStore | undefined;
+  let gateway: DesktopGateway | undefined;
+  const logging = new DesktopLoggingManager({
+    dataRoot: paths.dataRoot,
+    environment: () => ({
+      ...desktopEnvironment,
+      ...(activeConfig ? activeConfig.loggingEnvironment() : readDesktopLoggingEnvironment(paths.dataRoot)),
+    }),
+    onStatusChange: () => {
+      if (gateway) broadcastHealth(gateway.health());
+    },
+  });
+  activeLogging = logging;
+  logging.configure();
   const brandAssets = resolveDesktopBrandAssets({
     packaged: app.isPackaged,
     platform: desktopPlatform,
@@ -261,6 +276,22 @@ async function bootstrap(): Promise<void> {
     sourceRoot: paths.sourceRoot,
   });
   await migrateLegacyArtifacts(paths.dataRoot);
+  const recovery = await ensureStartupSecretsReady({
+    dataRoot: paths.dataRoot, safeStorage, platform: desktopPlatform, packaged: app.isPackaged,
+    appVersion: app.getVersion(), electronVersion: process.versions.electron, llmConfigRoot: paths.llmConfigRoot,
+    showMessageBox: options => dialog.showMessageBox(options),
+    openDiagnostic: async path => {
+      if (existsSync(path)) shell.showItemInFolder(path);
+      else {
+        const error = await shell.openPath(join(paths.dataRoot, "logs"));
+        if (error) throw new Error(error);
+      }
+    },
+  });
+  if (recovery.action === "exit") {
+    void shutdownApplication(1);
+    return;
+  }
   const sourceEnvironment = packagedRuntime
     ? {}
     : loadEnvironmentFiles({ paths: [join(paths.sourceRoot, ".env")], initial: {} });
@@ -277,12 +308,13 @@ async function bootstrap(): Promise<void> {
       llmConfigRoot: paths.llmConfigRoot,
     },
   );
+  activeConfig = config;
   const usageBalance = new DeepSeekBalanceService(() => config.deepSeekBalanceCredential());
-  const broadcastHealth = (health: DesktopHealth): void => {
+  function broadcastHealth(health: DesktopHealth): void {
     for (const browserWindow of applicationWindows()) {
       if (!browserWindow.isDestroyed()) browserWindow.webContents.send(IPC_CHANNELS.statusChanged, health);
     }
-  };
+  }
   const updateConnection = new UpdateConnectionMonitor();
   const broadcastCloudState = (state: DesktopCloudState): void => {
     if (updateConnection.restored(state)) activeUpdates?.wake();
@@ -318,19 +350,6 @@ async function bootstrap(): Promise<void> {
       }
     }
   };
-  let gateway: DesktopGateway;
-  const logging = new DesktopLoggingManager({
-    dataRoot: paths.dataRoot,
-    environment: () => ({
-      ...desktopEnvironment,
-      ...config.environment(),
-    }),
-    onStatusChange: () => {
-      if (gateway) broadcastHealth(gateway.health());
-    },
-  });
-  activeLogging = logging;
-  logging.configure();
   const invalidations = new DashboardInvalidationBatcher(broadcastInvalidation);
   activeInvalidationBatcher = invalidations;
   const conversationAttachments = new DesktopConversationAttachmentService({
@@ -341,7 +360,7 @@ async function bootstrap(): Promise<void> {
   const authBrowserHost = new AuthBrowserHost(async headless => new ElectronAuthBrowserSession(headless));
   await authBrowserHost.start();
   activeAuthBrowserHost = authBrowserHost;
-  gateway = new DesktopGateway({
+  const desktopGateway: DesktopGateway = new DesktopGateway({
     beforeDeleteSession: sessionId => manualTools?.closeSession(sessionId) ?? Promise.resolve(),
     paths,
     config,
@@ -369,11 +388,12 @@ async function bootstrap(): Promise<void> {
       config.invalidateManagedLlmCredential(revision);
       const credential = config.managedLlmCredential();
       // Startup may have awaited while the identity or cache changed. Read the current value.
-      await gateway.updateManagedLlmCredential(credential ? config.managedLlmCredential() : null);
+      await desktopGateway.updateManagedLlmCredential(credential ? config.managedLlmCredential() : null);
       invalidations.push(["models"]);
       await cloud.check();
     },
   });
+  gateway = desktopGateway;
   activeGateway = gateway;
   const cloudLogger = logger.child({ subsystem: "cloud_enrollment" });
   const cloudProvisioner = desktopPlatform === "darwin"

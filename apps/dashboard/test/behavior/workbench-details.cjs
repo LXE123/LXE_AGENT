@@ -121,6 +121,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.deepEqual(await js("[...document.querySelectorAll('.skill-task-form fieldset:last-of-type input')].map(input => input.checked)"), [false, true]);
 
     await click(".skill-task-start button");
+    await click(".permission-confirm-dialog button[data-variant=contrast]");
     await waitFor("Boolean(document.querySelector('.skill-task-scope'))", "submitted refreshed defaults");
     const send = (await state()).calls.find(call => call.operation === "sessions.send");
     assert.ok(send.input.text.includes("  format: summary\n  sections:\n    - usage"));
@@ -178,6 +179,18 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.equal((await state()).calls.filter(call => call.operation === "sessions.send").length, 0, "nothing is sent while a field is wrong");
     await js("document.querySelector('.skill-task-form textarea').select()");
     await win.webContents.insertText("SP2600123456");
+    const toggle = ".skill-task-access .skill-task-switch input";
+    assert.equal(await js(`document.querySelector('${toggle}').checked`), true, "Full access starts on");
+    const runOperations = ["workspaces.register", "sessions.create", "sessions.permission.set", "sessions.send"];
+    const firstStart = (await state()).calls.length;
+    await click(".skill-task-start button");
+    await waitFor("Boolean(document.querySelector('.permission-confirm-dialog'))", "first Full access start asks");
+    await capture("task-full-access-confirm-dark");
+    await click(".permission-confirm-dialog footer button:first-child");
+    await waitFor("!document.querySelector('.permission-confirm-dialog')", "cancel returns to the form");
+    assert.deepEqual((await state()).calls.slice(firstStart).filter(call => runOperations.includes(call.operation)), []);
+    assert.equal(await js(`document.querySelector('${toggle}').checked`), true, "cancel keeps the preference");
+    await click(toggle);
     await click(".skill-task-start button");
     await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='running'", "run running");
     const send = (await state()).calls.find(call => call.operation === "sessions.send");
@@ -215,25 +228,15 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.equal(await js("document.querySelector('.skill-task-start button').disabled"), false);
     await themes("task-complete", true);
 
-    // Full access is confirmed once, then the session is raised before the task is sent.
-    const toggle = ".skill-task-access .skill-task-switch input";
-    assert.equal(await js(`document.querySelector('${toggle}').checked`), false, "Full access starts off");
     await click(toggle);
-    await waitFor("Boolean(document.querySelector('.permission-confirm-dialog'))", "Full access asks first");
-    await capture("task-full-access-confirm-dark");
-    await click(".permission-confirm-dialog footer button:first-child");
-    await waitFor("!document.querySelector('.permission-confirm-dialog')", "cancel closes the dialog");
-    assert.equal(await js(`document.querySelector('${toggle}').checked`), false, "cancel keeps it off");
-    await click(toggle);
-    await waitFor("Boolean(document.querySelector('.permission-confirm-dialog'))", "Full access asks again");
-    await click(".permission-confirm-dialog button[data-variant=contrast]");
-    await waitFor(`document.querySelector('${toggle}').checked`, "Full access on");
     await js("behavior.skillTask.phase('running')");
     const before = (await state()).calls.length;
     await click(".skill-task-start button");
+    await waitFor("Boolean(document.querySelector('.permission-confirm-dialog'))", "cancelled consent is asked for again");
+    await click(".permission-confirm-dialog button[data-variant=contrast]");
     await waitFor("document.querySelector('.skill-task-meta')?.textContent.includes('Full access')", "run marked Full access");
     const sequence = (await state()).calls.slice(before)
-      .filter(call => ["workspaces.register", "sessions.create", "sessions.permission.set", "sessions.send"].includes(call.operation));
+      .filter(call => runOperations.includes(call.operation));
     assert.deepEqual(sequence.map(call => call.operation), ["workspaces.register", "sessions.create", "sessions.permission.set", "sessions.send"]);
     assert.equal(sequence[0].input.directory, "/fixture/default", "the session opens in the default workspace");
     assert.deepEqual(sequence[2].input, { session_id: "task-full-session", permission_mode: "danger-full-access" });

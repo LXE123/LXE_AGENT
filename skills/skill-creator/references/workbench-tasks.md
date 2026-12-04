@@ -13,7 +13,6 @@ tasks:
     title: 导出发货明细
     summary: 按单号和日期范围导出所选明细列。
     icon: file-spreadsheet
-    full_access: offer
     fields:
       - id: orders
         label: SP 单号
@@ -62,7 +61,7 @@ tasks:
 | 任务 | `id` | 必填，技能内唯一。用小写字母或数字，词之间可用单个连字符，如 `export-orders`。运行记录按 ID 区分，发布后保持稳定。 |
 | 任务 | `title`、`summary` | 必填，分别是卡片标题（≤16 字）和一句话说明（≤40 字）。 |
 | 任务 | `icon` | 可选。可用图标有 `boxes`、`calculator`、`chart`、`file-spreadsheet`、`list-checks`、`package`、`ship`、`store`、`table`、`truck`、`warehouse`。名称以小写字母开头，可含小写字母、数字、连字符。省略或填写未收录的合法名称会显示默认图标。 |
-| 任务 | `full_access` | 可选，唯一取值是 `offer`。表单提供 Full access 开关，由用户确认开启。 |
+| 任务 | `full_access` | 读取时自动补上 `offer`，每个任务都有 Full access 开关。也可以显式写 `offer`。 |
 | 任务 | `fields` | 可选，每个任务最多 30 个字段。无参数任务可省略。 |
 | 所有字段 | `id`、`label`、`type` | 必填。ID 在任务内唯一，以小写字母开头，后续可用小写字母、数字、下划线。标签 ≤40 字。类型从下表五种里选一种。 |
 | 所有字段 | `required`、`default`、`help` | 可选。`required` 默认 `false`，`default` 按类型填写，`help` 是给填表人的提示（≤200 字）。布尔值写 `true` 或 `false`，不加引号。 |

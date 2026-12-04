@@ -12,6 +12,7 @@ from services.commands.yacang import export_run as yacang
 from services.commands.mabang import brazil_overseas_export as brazil
 
 CASES = [
+    ('vietnam_reports_export_run', 'vietnam reports export', ['--resume-id', 'existing-run']),
     ('yacang_export_run', 'yacang reports export', ['--report', 'inventory-sales', '--report', 'inventory', '--report', 'products', '--warehouse', 'VN8806']),
     ('shangman_goods_export', 'shangman products export', []),
     ('mabang_tms_export_run', 'mabang-tms products export', []),
