@@ -2,6 +2,7 @@ import {
   closeSync,
   existsSync,
   fsyncSync,
+  lstatSync,
   openSync,
   mkdirSync,
   readFileSync,
@@ -14,11 +15,13 @@ import {
 import { createHash, randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseStoredJson } from "./stored-json";
 import type { DesktopPlatform } from "@lxe/desktop-protocol";
 import { loadLlmProviderCatalog, repositoryRoot, type LlmProviderCatalog } from "@lxe/core";
 import {
   cloneConfig,
   cloneSecrets,
+  objectValue,
   type DesktopConfig,
   type DesktopSecrets,
   parseConfig,
@@ -32,10 +35,36 @@ export interface SafeStoragePort {
   decryptString(value: Buffer): string;
 }
 
+/** Read startup preferences without running migrations or opening the credential store. */
+export function readPlaintextDesktopSettings(dataRoot: string): Record<string, unknown> {
+  const directory = join(dataRoot, "config");
+  let raw: string;
+  try {
+    raw = readFileSync(join(directory, "settings.json"), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    raw = readFileSync(join(directory, "desktop.json"), "utf8");
+  }
+  const settings = parseStoredJson(raw);
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) throw new TypeError("Expected desktop settings to be a JSON object");
+  return objectValue(settings);
+}
+
+export function requireSafeStorage(storage: SafeStoragePort): void {
+  if (!storage.isEncryptionAvailable()) {
+    throw new Error("Secure credential storage is unavailable on this system");
+  }
+}
+
 export interface DesktopConfigFileIo {
   write(descriptor: number, value: Buffer): void;
   sync(descriptor: number): void;
   rename(source: string, target: string): void;
+}
+
+interface CloudBindingReset {
+  cloudStateReset: boolean;
+  settingsError?: unknown;
 }
 
 const fileIo: DesktopConfigFileIo = {
@@ -77,7 +106,7 @@ export class DesktopConfigRepository {
     this.migrateLegacyConfigFile();
     try {
       const raw = readFileSync(this.configPath);
-      const config = parseSettings(JSON.parse(raw.toString("utf8")), this.platform, this.catalog);
+      const config = parseSettings(parseStoredJson(raw.toString("utf8")), this.platform, this.catalog);
       this.observeConfig(raw);
       return config;
     } catch (error) {
@@ -96,13 +125,11 @@ export class DesktopConfigRepository {
       return cloneSecrets();
     }
     this.requireSafeStorage();
-    return parseSecrets(JSON.parse(this.safeStorage.decryptString(encrypted)));
+    return parseSecrets(parseStoredJson(this.safeStorage.decryptString(encrypted)));
   }
 
   requireSafeStorage(): void {
-    if (!this.safeStorage.isEncryptionAvailable()) {
-      throw new Error("Secure credential storage is unavailable on this system");
-    }
+    requireSafeStorage(this.safeStorage);
   }
 
   commit(config: DesktopConfig, secrets: DesktopSecrets): void {
@@ -130,12 +157,61 @@ export class DesktopConfigRepository {
     });
   }
 
+  /** Keep ordinary config commits out of the entire backup / reset / rollback transaction. */
+  backupAndResetCloudBinding(stillUnreadable: () => boolean): (CloudBindingReset & { backupPath: string }) | undefined {
+    return this.withFileLock(() => {
+      if (!stillUnreadable()) return undefined;
+      if (!lstatSync(this.secretsPath).isFile()) throw new Error(`Expected a regular credential file: ${this.secretsPath}`);
+      const stamp = new Date().toISOString().replace(/[-:]/gu, "").replace(/\.\d{3}Z$/u, "Z");
+      const base = `${this.secretsPath}.corrupt-${stamp}`;
+      let backupPath = `${base}.bak`;
+      while (lstatSync(backupPath, { throwIfNoEntry: false })) backupPath = `${base}-${randomUUID().slice(0, 8)}.bak`;
+      this.io.rename(this.secretsPath, backupPath);
+      try {
+        return { backupPath, ...this.resetCloudBinding() };
+      } catch (error) {
+        try {
+          this.io.rename(backupPath, this.secretsPath);
+        } catch (rollbackError) {
+          throw persistenceError(`Cloud binding reset and credential rollback failed (backup: ${backupPath})`, [error, rollbackError]);
+        }
+        throw error;
+      }
+    });
+  }
+
+  /** Called under settings.lock. Validate the schema, but retain the on-disk representation. */
+  private resetCloudBinding(): CloudBindingReset {
+    let settings: Record<string, unknown>;
+    try {
+      const raw = this.readRaw(this.configPath);
+      if (!raw) return { cloudStateReset: false };
+      settings = objectValue(parseStoredJson(raw.toString("utf8")));
+      parseSettings(settings, this.platform, this.catalog);
+    } catch (settingsError) {
+      return { cloudStateReset: false, settingsError };
+    }
+    settings.cloud = {
+      ...objectValue(settings.cloud),
+      managed: false,
+      device_id: "",
+      device_name: "",
+      vpn_ip: "",
+      data_server_url: "",
+      switch_in_progress: false,
+    };
+    const bytes = Buffer.from(`${JSON.stringify(settings, null, 2)}\n`);
+    this.writeRaw(this.configPath, bytes);
+    this.observeConfig(bytes);
+    return { cloudStateReset: true };
+  }
+
   private migrateLegacyConfigFile(): void {
     if (existsSync(this.configPath) || !existsSync(this.legacyConfigPath)) return;
     this.withFileLock(() => {
       if (existsSync(this.configPath) || !existsSync(this.legacyConfigPath)) return;
       const raw = readFileSync(this.legacyConfigPath, "utf8");
-      const config = parseConfig(JSON.parse(raw), this.platform, this.catalog);
+      const config = parseConfig(parseStoredJson(raw), this.platform, this.catalog);
       this.writeJson(this.configPath, config);
       const preferredBackup = `${this.legacyConfigPath}.migrated-v3.bak`;
       const backup = existsSync(preferredBackup)
