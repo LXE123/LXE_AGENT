@@ -42,7 +42,9 @@ app.whenReady().then(async () => {
   const step = async (name, fn) => { await fn(); assert.deepEqual(errors, []); passed.push(name); };
   try {
     await win.loadURL(url);
-  win.webContents.enableDeviceEmulation({ screenPosition: "desktop", screenSize: { width: 0, height: 0 }, viewPosition: { x: 0, y: 0 }, viewSize: { width: 0, height: 0 }, deviceScaleFactor: 2, scale: 1 });
+    win.webContents.enableDeviceEmulation({ screenPosition: "desktop", screenSize: { width: 0, height: 0 }, viewPosition: { x: 0, y: 0 }, viewSize: { width: 0, height: 0 }, deviceScaleFactor: 2, scale: 1 });
+    win.webContents.debugger.attach("1.3");
+    await win.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
     await wait("!!window.previewFixture", "mount");
     assert.ok(requested.includes(url), "production protocol served the fixture");
     assert.equal(await js("previewFixture.workers.size"), 0);
@@ -55,6 +57,53 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.querySelector('#draft').value"), "keep this draft");
       assert.ok(await js("(()=>{const tab=document.querySelector('.file-tab').getBoundingClientRect(),add=document.querySelector('.file-tab-new').getBoundingClientRect();return add.left-tab.right>=0&&add.left-tab.right<=8})()"), 'new tab follows the single tab');
       await captureTabs('tabs-single');
+    });
+    await step("Open tabs expose one labelled panel, skip close buttons and restore focus after Delete", async () => {
+      await click(".file-tab-new");
+      const selected = ".file-tabs [role=tab][aria-selected=true]";
+      const key = keyCode => {
+        win.webContents.sendInputEvent({ type: "keyDown", keyCode });
+        win.webContents.sendInputEvent({ type: "keyUp", keyCode });
+      };
+      const checkPanel = async (name, content) => {
+        assert.deepEqual(await js(`(() => {
+          const tab = document.querySelector('${selected}');
+          const panel = document.getElementById(tab.getAttribute('aria-controls'));
+          return [tab.ariaLabel, panel?.getAttribute('role'), panel?.ariaLabelledByElements[0] === tab,
+            !!panel?.querySelector('${content}'), document.querySelectorAll('.file-tabs [aria-controls]').length];
+        })()`), [name, "tabpanel", true, true, 1]);
+      };
+      await checkPanel("开始", ".tools-start");
+      const closeButtons = await js(`[...document.querySelectorAll('.file-tab-close')].map(button =>
+        [button.tabIndex, button.ariaHidden, button.getAttribute('aria-describedby')])`);
+      assert.deepEqual(closeButtons, [[-1, "true", null], [-1, "true", null]]);
+
+      const { nodes } = await win.webContents.debugger.sendCommand("Accessibility.getFullAXTree");
+      const tablist = nodes.find(n => !n.ignored && n.role.value === "tablist" && n.name.value === "已打开的文件和工具");
+      assert.ok(tablist, "named tablist in Chromium's accessibility tree");
+      const byId = new Map(nodes.map(node => [node.nodeId, node]));
+      function exposedChildren(node) {
+        return node.childIds.flatMap(id => {
+          const child = byId.get(id);
+          return child.ignored ? exposedChildren(child) : [child];
+        });
+      }
+      assert.deepEqual(exposedChildren(tablist).map(n => [n.role.value, n.name.value]), [["tab", "文档.md"], ["tab", "开始"]]);
+      assert.ok(!nodes.some(n => !n.ignored && n.role.value === "button" && n.name.value.startsWith("关闭 ")));
+
+      win.webContents.focus();
+      await js(`document.querySelector('${selected}').focus()`);
+      key("Right");
+      await wait(`document.activeElement.matches('${selected}') && document.activeElement.ariaLabel === '文档.md'`, "Right wraps to document");
+      await checkPanel("文档.md", ".file-document");
+      key("Tab");
+      await wait("document.activeElement.matches('.file-tab-new')", "Tab leaves strip for the new-tab button");
+      await js(`document.querySelector('${selected}').focus()`);
+      key("Left");
+      await wait(`document.activeElement.matches('${selected}') && document.activeElement.ariaLabel === '开始'`, "Left wraps to start");
+      key("Delete");
+      await wait(`document.querySelectorAll('.file-tabs [role=tab]').length === 1 &&
+        document.activeElement.matches('${selected}') && document.activeElement.ariaLabel === '文档.md'`, "Delete closes start and focuses document");
     });
     await step("FortuneSheet React 19 mounting, selection, copying and resizing", async () => {
       await click("#open-1"); await wait("!!document.querySelector('.fortune-container canvas')", "spreadsheet canvas");
@@ -250,7 +299,24 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.querySelectorAll('[role=tab][aria-label=\"doc.pdf\"]').length"), 1);
     });
     await step("Missing first-open tabs, permissions and history have distinct states", async () => {
-      await click("[aria-label='关闭 图.png']");
+      const imageTab = ".file-tab:has([role=tab][aria-label='图.png'])";
+      const imageClose = imageTab + " .file-tab-close";
+      const hover = async selector => {
+        const point = await js(`(() => {
+          const rect = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+          return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) };
+        })()`);
+        win.webContents.sendInputEvent({ type: "mouseMove", ...point });
+        await wait(`document.querySelector(${JSON.stringify(selector)}).matches(':hover')`, "hover " + selector);
+        return point;
+      };
+      await js(`document.querySelector(${JSON.stringify(imageTab)}).scrollIntoView({ block: "nearest", inline: "center" })`);
+      await hover(imageTab + " [role=tab]");
+      const point = await hover(imageClose);
+      await wait("[...document.querySelectorAll('.ui-tooltip:popover-open')].some(el => el.textContent === '关闭 图.png' && el.ariaHidden === 'true')", "pointer-only close tooltip");
+      win.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...point });
+      win.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...point });
+      await wait(`!document.querySelector(${JSON.stringify(imageClose)})`, "mouse closes image tab");
       await js("previewFixture.fault('图.png','not_found')"); await click("#open-4");
       await wait("!!document.querySelector('.file-failure-panel')", "first-open missing tab");
       assert.ok(await js("document.querySelector('[role=tab][aria-selected=true]').textContent.includes('图.png')"));

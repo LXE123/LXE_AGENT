@@ -85,7 +85,7 @@ export function DashboardHome({
 
       <div className="home-tiles" aria-busy={overviewQuery.isPending}>
         {tiles.map((tile) => (
-          <Card interactive key={tile.label}>
+          <Card key={tile.label}>
             <CardLink onClick={onOpenStats}>
               <span className="home-metric">
                 <span className="home-tile-value">{tile.value}</span>

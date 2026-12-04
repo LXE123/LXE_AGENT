@@ -29,8 +29,8 @@ test("untitled panels omit the header and both surfaces forward their padding an
 });
 
 test("CardLink uses a native button or a real destination", () => {
-  expect(renderToStaticMarkup(<Card interactive><CardLink disabled>Open</CardLink></Card>))
-    .toMatch(/data-interactive="true"><button [^>]*disabled=""[^>]*type="button">Open<\/button>/);
+  expect(renderToStaticMarkup(<Card><CardLink disabled>Open</CardLink></Card>))
+    .toMatch(/<button [^>]*disabled=""[^>]*type="button">Open<\/button>/);
   expect(renderToStaticMarkup(<CardLink href="/files" target="_blank">Files</CardLink>))
     .toMatch(/<a [^>]*href="\/files"[^>]*target="_blank"[^>]*>Files<\/a>/);
 });

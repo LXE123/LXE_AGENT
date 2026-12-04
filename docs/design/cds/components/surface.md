@@ -12,10 +12,10 @@
 
 两种容器都支持 `padding`。默认的 `md` 是 16px，紧凑内容用 `sm`（12px），需要更多留白用 `lg`（20px）。内容自己处理内边距时用 `none`。可以在面板里放卡片。需要继续分组时使用标题或列表，让面板保持一层；面板内不再套面板，卡片内也不放面板。
 
-整张卡片执行一个动作时，把名称和动作交给 `CardLink`。它默认渲染原生按钮，传 `href` 时渲染链接，点击范围会铺满卡片。给 `div` 加 `onClick` 会丢失原生按钮的键盘操作和读屏角色。次要按钮与主操作并列，用户可以单独聚焦和点击它。
+只有包含 `CardLink` 的卡片才可以整张点击。把主操作的名称和动作交给 `CardLink`。它默认渲染原生按钮，传 `href` 时渲染链接，点击范围会铺满卡片。给 `div` 加 `onClick` 会丢失原生按钮的键盘操作和读屏角色。次要按钮与主操作并列，用户可以单独聚焦和点击它。
 
 ```tsx
-<Card interactive>
+<Card>
   <CardLink onClick={openReport}>库存报告.csv</CardLink>
   <Button onClick={pinReport}>收藏</Button>
 </Card>

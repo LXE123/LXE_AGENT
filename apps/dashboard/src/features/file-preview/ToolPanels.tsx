@@ -18,7 +18,7 @@ export function StartPanel({ open }: { open: (kind: "tree" | "terminal" | "brows
   const t = useUiText();
   return <div className="tools-start">
     {([ ["tree", FolderOpen, t.filePreview.files, t.manualTools.filesDescription], ["terminal", TerminalSquare, t.manualTools.newTerminal, t.manualTools.terminalDescription], ["browser", Globe, t.manualTools.browser, t.manualTools.browserDescription] ] as const).map(([kind, Icon, title, description]) =>
-      <Card interactive padding="lg" className="tools-start-card" key={kind}>
+      <Card padding="lg" className="tools-start-card" key={kind}>
         <CardLink onClick={() => open(kind)}><span className="tools-start-content">
           <Icon size={ICON.xl} /><span><strong>{title}</strong><small>{description}</small></span>
         </span></CardLink>

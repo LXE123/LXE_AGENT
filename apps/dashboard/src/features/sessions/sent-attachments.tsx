@@ -102,7 +102,7 @@ export function SentAttachmentList({ attachments, sessionId, ready = true, onOpe
       <ImageAttachment key={attachment.attachment_id} attachment={attachment} sessionId={sessionId}
         ready={ready && !!sessionId} />)}</div> : null}
     {files.length ? <div className="sent-file-list">{files.map((attachment) =>
-      <Card interactive padding="none" className="sent-attachment" key={attachment.attachment_id}>
+      <Card padding="none" className="sent-attachment" key={attachment.attachment_id}>
         <div className="sent-file-with-actions conversation-chrome-theme">
           <Tooltip content={t.conversation.openFile(attachment.name)}>
             <CardLink data-testid="sent-file-open" onClick={() => void open(attachment.attachment_id)}>

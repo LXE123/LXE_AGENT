@@ -5,7 +5,7 @@ import { ICON } from "../../shared/icon-size";
 import { AppCaption } from "../../shared/app-frame";
 import { tabFavicon } from "./browser-favicon";
 import { BrowserPanel, StartPanel, TerminalPanel, toolBridge } from "./ToolPanels";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Plus, Compass, Globe, TerminalSquare, FolderOpen, PanelRight, X, Maximize2, Minimize2, FileText, Image, FileSpreadsheet, File } from "lucide-react";
 import type { FileMetadata, SessionFileRef } from "@lxe/desktop-protocol";
 import { useUiText } from "../../shared/i18n";
@@ -49,6 +49,8 @@ export function FilePreviewLayout({ sessionId, children }: { sessionId: string; 
   const toolError = toolErrors[sessionId] ?? "";
   const setToolError = (error: string) => setToolErrors(all => ({ ...all, [sessionId]: error }));
   const intent = useRef(0), tabsRef = useRef<HTMLDivElement>(null);
+  const id = useId(), panelId = `${id}-panel`;
+  const tabId = (key: string) => `${id}-tab-${encodeURIComponent(key)}`;
   const toggleRef = useRef<HTMLButtonElement>(null), hideRef = useRef<HTMLButtonElement>(null), focusToggle = useRef(false);
   const saved = useMemo(() => restoreLayout(storage(), sessionId), [sessionId]);
   const layout = layouts[sessionId] ?? saved;
@@ -191,22 +193,25 @@ export function FilePreviewLayout({ sessionId, children }: { sessionId: string; 
         if (e.key.toLowerCase() === "w") { e.preventDefault(); e.stopPropagation(); if (active) close(active.key); }
         if (e.key.toLowerCase() === "r") { e.preventDefault(); e.stopPropagation(); e.currentTarget.querySelector<HTMLButtonElement>('[data-preview-refresh]')?.click(); }
       }}>
-        <AppCaption kind="tools" width={width + 5} expanded={full}><div className="file-tab-strip"><div className="file-tabs" role="tablist" ref={tabsRef} onKeyDown={e => {
+        <AppCaption kind="tools" width={width + 5} expanded={full}><div className="file-tab-strip"><div className="file-tabs" role="tablist" aria-label={t.openTabs} ref={tabsRef} onKeyDown={e => {
           const direction = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
           if (!direction && e.key !== "Home" && e.key !== "End") return;
           e.preventDefault(); ++intent.current;
           const index = layout.tabs.findIndex(tab => tab.key === layout.active);
           const next = layout.tabs[e.key === "Home" ? 0 : e.key === "End" ? layout.tabs.length - 1 : (index + direction + layout.tabs.length) % layout.tabs.length];
           if (next) { update(l => ({ ...l, active: next.key })); requestAnimationFrame(() => tabsRef.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus()); }
-        }}>{layout.tabs.map(tab => <div className={`file-tab${layout.active === tab.key ? " active" : ""}`} key={tab.key}>
+        }}>{layout.tabs.map(tab => <div className={`file-tab${layout.active === tab.key ? " active" : ""}`} role="none" key={tab.key}>
           <Tooltip content={label(tab)}>
-            <button className="file-tab-control" role="tab" aria-label={label(tab)} tabIndex={layout.active === tab.key ? 0 : -1}
+            <button className="file-tab-control" role="tab" id={tabId(tab.key)} aria-label={label(tab)} tabIndex={layout.active === tab.key ? 0 : -1}
+              aria-controls={layout.active === tab.key ? panelId : undefined}
+              onKeyDown={e => { if (e.key === "Delete") { e.preventDefault(); void close(tab.key); } }}
               aria-selected={layout.active === tab.key} onClick={() => { ++intent.current; update(l => ({ ...l, active: tab.key })); }}>
               <TabIcon tab={tab} /><span>{label(tab)}</span>
             </button>
           </Tooltip>
           <Tooltip content={`${t.close} ${tab.name}`}>
-            <button className="file-tab-control" aria-label={`${t.close} ${tab.name}`} onClick={() => close(tab.key)}><X size={ICON.xs} /></button>
+            <button className="file-tab-control file-tab-close" aria-label={`${t.close} ${tab.name}`} tabIndex={-1} aria-hidden="true"
+              onMouseDown={e => e.preventDefault()} onClick={() => close(tab.key)}><X size={ICON.xs} /></button>
           </Tooltip>
         </div>)}</div>
           <IconButton size="sm" icon={Plus} className="file-tab-new" label={toolsText.newTab} onClick={start} />
@@ -215,7 +220,9 @@ export function FilePreviewLayout({ sessionId, children }: { sessionId: string; 
         </div>
         </AppCaption>
         {toolError ? <div className="tool-error"><Notice tone="danger">{toolError}</Notice></div> : null}
-        {active?.key === "start" ? <StartPanel open={createTool} /> : active?.kind === "terminal" ? <TerminalPanel key={`${sessionId}:${active.key}`} sessionId={sessionId} tab={active} restart={() => { void close(active.key).then(closed => { if (closed !== false) createTool("terminal"); }); }} /> : active?.kind === "browser" ? <BrowserPanel key={`${sessionId}:${active.key}`} sessionId={sessionId} tab={active} /> : active?.key === "tree" ? <FileTree key={sessionId} session={sessionId} state={readingState(sessionId, "tree")} open={(ref, name) => void open(ref, name, "sidebar")} /> : active?.ref && activeReading ? <DocumentViewer key={`${sessionId}:${active.key}:${activeReading.lineRequest?.id ?? 0}`} file={active.ref} name={active.name} state={activeReading} resolved={info => canonicalize(active.ref!, info)} /> : null}
+        {active && <div className="file-tab-panel" role="tabpanel" id={panelId} aria-labelledby={tabId(active.key)}>
+          {active.key === "start" ? <StartPanel open={createTool} /> : active.kind === "terminal" ? <TerminalPanel key={`${sessionId}:${active.key}`} sessionId={sessionId} tab={active} restart={() => { void close(active.key).then(closed => { if (closed !== false) createTool("terminal"); }); }} /> : active.kind === "browser" ? <BrowserPanel key={`${sessionId}:${active.key}`} sessionId={sessionId} tab={active} /> : active.key === "tree" ? <FileTree key={sessionId} session={sessionId} state={readingState(sessionId, "tree")} open={(ref, name) => void open(ref, name, "sidebar")} /> : active.ref && activeReading ? <DocumentViewer key={`${sessionId}:${active.key}:${activeReading.lineRequest?.id ?? 0}`} file={active.ref} name={active.name} state={activeReading} resolved={info => canonicalize(active.ref!, info)} /> : null}
+        </div>}
       </aside>
     </> : null}
   </div>{image?.ref.session_id === sessionId ? <ImagePreviewDialog key={`${sessionId}:${image.key}`} attachment={image} onClose={() => { ++intent.current; setImage(undefined); requestAnimationFrame(() => { if (image.opener?.isConnected) image.opener.focus(); }); }}>
