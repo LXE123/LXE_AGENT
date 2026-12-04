@@ -66,7 +66,7 @@ tasks:
 
 表单支持 `text`（`pattern`、`placeholder`、`max_length`、`multiple`）、`number`（`min`、`max`、`integer`）、`choice`、`multi-choice`、`switch` 和 `file`。选择题必须声明固定的 `options`，多选可写 `default: all`。所有字段都可以写 `required` 和 `help`。除文件字段外，还可以写合法的 `default`。图标可选 `boxes`、`calculator`、`chart`、`file-spreadsheet`、`list-checks`、`package`、`ship`、`store`、`table`、`truck`、`warehouse`。不认识的名称用默认图标。
 
-例如 `{id: source, label: 发货单, type: file, required: true, extensions: [xlsx, csv]}` 让用户拖入或选择一份 Excel 或 CSV。加 `multiple: true` 可选最多 20 个文件。文件字段需要支持它的新版 LXE。只认识前五种字段的旧版会报告 `.type` 错误，并隐藏该技能的全部任务卡片，技能仍可在对话中使用。
+例如 `{id: source, label: 发货单, type: file, required: true, extensions: [xlsx, csv]}` 让用户拖入或选择一份 Excel 或 CSV。加 `multiple: true` 可选最多 20 个文件。
 
 v1 的字段彼此独立，不支持字段联动。agentcli 在 `skills.list` 里读取并校验这个文件（上限 64 KB），结果放进 `tasks`。不通过时放进 `tasks_error`，指出第一个出错的位置，例如 `tasks[0].fields[1].options`。未知的键、重复的 ID 和不合法的正则都会被拒绝。校验规则在 [`skill-tasks.ts`](../../../packages/foundation/desktop-protocol/src/skill-tasks.ts)。
 
