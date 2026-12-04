@@ -56,12 +56,13 @@
   background: var(--bg);
   transition: background-color var(--duration-fast) ease, transform var(--duration-fast) ease;
 }
-.ui-card:has(.ui-card-link:hover:not(:disabled))::before { background: var(--surface); }
-/* Raised: white fill and a stronger edge, for cards that sit straight on the page; hover tints it. */
+/* Hover lays the shared --fill tint over the card's own fill, like buttons and menu items:
+   a little darker in light themes, a little lighter in dark ones. */
+.ui-card:has(.ui-card-link:hover:not(:disabled))::before { background-image: linear-gradient(var(--fill), var(--fill)); }
+/* Raised: white fill and a stronger edge, for cards that sit straight on the page. */
 .ui-card[data-variant="raised"] { background: var(--surface); border-color: var(--border-strong); }
 .ui-card[data-variant="raised"]:is([data-interactive], :has(.ui-card-link)) { background: transparent; border-color: transparent; }
 .ui-card[data-variant="raised"]:is([data-interactive], :has(.ui-card-link))::before { border-color: var(--border-strong); background: var(--surface); }
-.ui-card[data-variant="raised"]:has(.ui-card-link:hover:not(:disabled))::before { background: linear-gradient(var(--fill), var(--fill)), var(--surface); }
 .ui-card:has(.ui-card-link:active:not(:disabled))::before { transform: scale(.99); }
 .ui-card:has(.ui-card-link:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ui-card-link {

@@ -236,7 +236,9 @@ app.whenReady().then(async () => {
       const point = await js(`(() => { const r = document.querySelector('#surface-first').getBoundingClientRect();
         return {x: Math.round(r.left + 4), y: Math.round(r.top + 4)}; })()`);
       win.webContents.sendInputEvent({type: "mouseMove", ...point});
-      await wait(backing + ".backgroundColor === " + JSON.stringify(await themeColor("--surface")));
+      // Hover tints the card with --fill over its own --bg, the same direction as buttons and menu items.
+      const tint = "linear-gradient(" + await themeColor("--fill") + ", " + await themeColor("--fill") + ")";
+      await wait(backing + ".backgroundColor === " + JSON.stringify(await themeColor("--bg")) + " && " + backing + ".backgroundImage === " + JSON.stringify(tint));
       win.webContents.sendInputEvent({type: "mouseDown", button: "left", clickCount: 1, ...point});
       await wait(backing + ".transform === 'matrix(0.99, 0, 0, 0.99, 0, 0)'");
       win.webContents.sendInputEvent({type: "mouseUp", button: "left", clickCount: 1, ...point});
@@ -267,7 +269,7 @@ app.whenReady().then(async () => {
       const raisedPoint = await js(`(() => { const r = document.querySelector('#surface-raised').getBoundingClientRect();
         return {x: Math.round(r.left + 4), y: Math.round(r.top + 4)}; })()`);
       win.webContents.sendInputEvent({type: "mouseMove", ...raisedPoint});
-      await wait(raised + ".backgroundImage.startsWith('linear-gradient')");
+      await wait(raised + ".backgroundColor === " + JSON.stringify(await themeColor("--surface")) + " && " + raised + ".backgroundImage === " + JSON.stringify(tint));
       passed.push(`surface/${theme}: raised card fill, edge, hover tint and full-width link`);
 
       await load("tooltip", theme);
