@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { SessionMessage, SkillTask } from "@lxe/desktop-protocol";
 import {
   forgetRun, initialForm, loadForm, loadRuns, recordRun, restoreForm, runOutcome, runScope, runState, runsWithFullAccess,
-  saveForm, scopeSummary, taskParams, taskPrompt, type SkillTaskRun,
+  loadFullAccess, saveForm, saveFullAccess, scopeSummary, taskParams, taskPrompt, type SkillTaskRun,
 } from "../../../src/features/workbench/skill-task-run";
 
 const task: SkillTask = {
@@ -107,6 +107,20 @@ describe("skill task runs", () => {
     expect(runsWithFullAccess(offered, true)).toBe(true);
     expect(runsWithFullAccess(task, true)).toBe(false);
     expect(runsWithFullAccess(offered, false)).toBe(false);
+  });
+
+  test("Full access defaults on, remembers consent per task and reads old switch choices", () => {
+    const storage = memory();
+    const read = (id: string) => loadFullAccess("skill", id, storage);
+    expect(read("new")).toEqual({ enabled: true, confirmed: false });
+    saveFullAccess("skill", "new", { enabled: false, confirmed: true }, storage);
+    expect(read("new")).toEqual({ enabled: false, confirmed: true });
+    expect(read("other")).toEqual({ enabled: true, confirmed: false });
+    const legacyKey = "lxe.workbench.skill-task.skill/legacy.full-access.v1";
+    storage.setItem(legacyKey, "false");
+    expect(read("legacy")).toEqual({ enabled: false, confirmed: false });
+    storage.setItem(legacyKey, "true");
+    expect(read("legacy")).toEqual({ enabled: true, confirmed: true });
   });
 
   test("history is kept per skill and task, newest first, ten at most", () => {

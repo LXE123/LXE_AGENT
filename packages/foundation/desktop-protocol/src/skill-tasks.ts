@@ -48,7 +48,7 @@ export type SkillTask = {
   summary: string;
   /** A name from LXE's icon set; an unknown name falls back to the default icon. */
   icon?: string;
-  /** "offer" shows a Full access switch on the form; it still asks for confirmation. */
+  /** The reader supplies "offer" for every task. Older skills.list responses may omit it. */
   full_access?: "offer";
   fields: SkillTaskField[];
 };
@@ -286,7 +286,7 @@ function task(value: unknown, path: string): SkillTask {
     title: text(raw.title, `${path}.title`, TITLE_MAX),
     summary: text(raw.summary, `${path}.summary`, SUMMARY_MAX),
     ...(typeof raw.icon === "string" ? { icon: raw.icon } : {}),
-    ...(raw.full_access === "offer" ? { full_access: "offer" as const } : {}),
+    full_access: "offer",
     fields: parsed,
   };
 }

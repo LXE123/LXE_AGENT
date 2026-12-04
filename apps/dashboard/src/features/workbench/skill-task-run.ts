@@ -259,14 +259,21 @@ export function saveForm(skill: string, task: string, form: SkillTaskForm, stora
   writeJson(key(skill, task, "form"), form, storage);
 }
 
-/** Off unless the person confirmed Full access for this task on this device. */
-export function loadFullAccess(skill: string, task: string, storage: Storage | null = browserStorage()): boolean {
-  return readJson(key(skill, task, "full-access"), storage) === true;
+type FullAccessPreference = { enabled: boolean; confirmed: boolean };
+
+export function loadFullAccess(skill: string, task: string, storage: Storage | null = browserStorage()): FullAccessPreference {
+  const saved = readJson(key(skill, task, "full-access"), storage);
+  // The old switch only saved true after the person confirmed.
+  if (typeof saved === "boolean") return { enabled: saved, confirmed: saved };
+  if (saved && typeof saved === "object" && "enabled" in saved && typeof saved.enabled === "boolean") {
+    return { enabled: saved.enabled, confirmed: "confirmed" in saved && saved.confirmed === true };
+  }
+  return { enabled: true, confirmed: false };
 }
 
-/** Ignore the saved choice while the task omits the switch, preserving it for a future offer. */
+/** Older skills.list responses can omit the offer. */
 export const runsWithFullAccess = (task: SkillTask, saved: boolean): boolean => task.full_access === "offer" && saved;
 
-export function saveFullAccess(skill: string, task: string, value: boolean, storage: Storage | null = browserStorage()): void {
+export function saveFullAccess(skill: string, task: string, value: FullAccessPreference, storage: Storage | null = browserStorage()): void {
   writeJson(key(skill, task, "full-access"), value, storage);
 }

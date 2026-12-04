@@ -45,7 +45,7 @@ describe("parseSkillTasks", () => {
         { id: "days", label: "天数", type: "number", required: false, integer: true, min: 1, max: 90, default: 30 },
         { id: "dry_run", label: "试运行", type: "switch", required: false },
       ],
-    }, { id: "empty", title: "无参数", summary: "直接运行。", fields: [] }]);
+    }, { id: "empty", title: "无参数", summary: "直接运行。", full_access: "offer", fields: [] }]);
   });
 
   test.each(cases)("$title", ({ yaml, error, error_prefix, tasks }) => {

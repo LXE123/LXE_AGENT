@@ -112,7 +112,7 @@ describe("DashboardService", () => {
     try {
       const items = (await service.call({ operation: "skills.list", input: {} })).items;
       const byName = Object.fromEntries(items.map(item => [item.name, item]));
-      expect(byName["with-tasks"]!.tasks).toEqual([{ id: "run", title: "Run", summary: "Run it.", fields: [{
+      expect(byName["with-tasks"]!.tasks).toEqual([{ id: "run", title: "Run", summary: "Run it.", full_access: "offer", fields: [{
         id: "stores", label: "Stores", type: "multi-choice", required: false, default: ["A", "B"],
         options: [{ value: "A", label: "A" }, { value: "B", label: "B" }],
       }] }]);
