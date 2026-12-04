@@ -1202,20 +1202,3 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-
-/* -------------------------------------------- module hue on page headers */
-
-.main-header .main-title h2 {
-  display: flex;
-  align-items: center;
-  gap: var(--space-10);
-}
-
-.main-header .main-title h2::before {
-  width: 8px;
-  height: 8px;
-  flex: 0 0 auto;
-  border-radius: var(--radius-xs);
-  background: var(--module-hue, var(--accent));
-  content: "";
-}

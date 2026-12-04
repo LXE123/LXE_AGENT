@@ -4,7 +4,7 @@ import postcss, { type AnyNode, type Declaration, type Rule } from "postcss";
 import { API } from "typescript/unstable/async";
 import {
   isConditionalExpression, isJsxAttribute, isJsxOpeningElement, isJsxSelfClosingElement,
-  isStringLiteral, isTemplateLiteralLikeNode, type JsxOpeningElement, type JsxSelfClosingElement, type Node,
+  isStringLiteral, isTemplateLiteralLikeNode, type JsxOpeningElement, type JsxSelfClosingElement, type Node, type SourceFile,
 } from "typescript/unstable/ast";
 
 const src = resolve(import.meta.dirname, "../../src");
@@ -28,26 +28,32 @@ function collectClassNames(node: Node, names: Set<string>) {
 
 type JsxTag = JsxOpeningElement | JsxSelfClosingElement;
 
-export async function walkJsxTags(inspect: (file: string, node: JsxTag) => void) {
+export async function visitTsxSources(paths: string[], inspect: (file: string, source: SourceFile) => void) {
   const api = new API({ cwd: resolve(src, "..") });
   const config = resolve(src, "../tsconfig.json");
   let snapshot;
   try {
     snapshot = await api.updateSnapshot({ openProjects: [config] });
     const program = snapshot.getProject(config)!.program;
-    for (const file of tsx) {
+    for (const file of paths) {
       const source = await program.getSourceFile(resolve(src, file));
       if (!source) throw new Error("Missing TSX source: " + file);
-      function visit(node: Node) {
-        if (isJsxOpeningElement(node) || isJsxSelfClosingElement(node)) inspect(file, node);
-        node.forEachChild(visit);
-      }
-      visit(source);
+      inspect(file, source);
     }
   } finally {
     await snapshot?.dispose();
     await api.close();
   }
+}
+
+export function walkJsxTags(inspect: (file: string, node: JsxTag) => void) {
+  return visitTsxSources(tsx, (file, source) => {
+    function visit(node: Node) {
+      if (isJsxOpeningElement(node) || isJsxSelfClosingElement(node)) inspect(file, node);
+      node.forEachChild(visit);
+    }
+    visit(source);
+  });
 }
 
 export function collectTagClasses(node: JsxTag, names: Set<string>) {

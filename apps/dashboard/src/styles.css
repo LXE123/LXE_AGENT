@@ -9,7 +9,7 @@
 @import "./styles/desktop-shell.css";
 /* Capabilities > connections (MCP) page. */
 @import "./styles/connections.css";
-/* App frame, sidebar, main header, pills, stats tiles, tabs, workspace views. */
+/* App frame, sidebar, pills, stats tiles, tabs, workspace views. */
 @import "./styles/app-layout.css";
 /* Query notices, session list and shared row/muted/mono/grid helpers. */
 @import "./styles/sessions-index.css";
@@ -29,7 +29,7 @@
 @import "./styles/home-runtime.css";
 /* Conversation workspace: session sidebar layer. */
 @import "./styles/workspace-sidebar.css";
-/* Conversation workspace: view, welcome, turns, composer, pickers, page hues. */
+/* Conversation workspace: view, welcome, turns, composer, pickers. */
 @import "./styles/conversation-workspace.css";
 /* Workbench pages and input assets. */
 @import "./styles/workbench.css";

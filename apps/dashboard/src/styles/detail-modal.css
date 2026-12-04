@@ -183,11 +183,6 @@ pre {
     padding-left: calc(var(--sidebar-control-left) + 44px - var(--app-navigation-width));
   }
 
-  .main-header {
-    min-height: 64px;
-    padding: var(--space-16) var(--space-20);
-  }
-
 }
 
 @media (max-width: 620px) {
@@ -215,10 +210,6 @@ pre {
 
   .content-panel {
     padding: var(--space-12) var(--space-12) 88px;
-  }
-
-  .main-header {
-    padding: var(--space-12) var(--space-12);
   }
 
   .content-panel {

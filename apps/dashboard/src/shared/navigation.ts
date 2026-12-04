@@ -1,4 +1,8 @@
-export type DashboardSection = "home" | "sessions" | "workbench" | "capabilities" | "activity" | "automations" | "team-skills";
+export const DASHBOARD_SECTION_IDS = [
+  "home", "sessions", "workbench", "automations", "capabilities", "activity", "team-skills",
+] as const;
+
+export type DashboardSection = typeof DASHBOARD_SECTION_IDS[number];
 
 export type CapabilityView = "models" | "skills" | "tools" | "connections";
 
@@ -24,15 +28,7 @@ export type DashboardRouteSelection = {
 export const CAPABILITY_VIEW_STORAGE_KEY = "lxe.window.main.capability-view.v1";
 const LEGACY_CAPABILITY_VIEW_STORAGE_KEY = "lxe-dashboard-capability-view";
 
-const DASHBOARD_SECTIONS = new Set<DashboardSection>([
-  "automations",
-  "home",
-  "sessions",
-  "workbench",
-  "capabilities",
-  "activity",
-  "team-skills",
-]);
+const DASHBOARD_SECTIONS = new Set<DashboardSection>(DASHBOARD_SECTION_IDS);
 
 const CAPABILITY_VIEWS = new Set<CapabilityView>([
   "models",
