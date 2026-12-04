@@ -1,3 +1,5 @@
+import { Card, CardLink } from "../../shared/ui/surface";
+import { Tooltip } from "../../shared/ui/tooltip";
 import { Spinner } from "../../shared/ui/spinner";
 import { InlineError } from "../../shared/ui/feedback";
 import { ICON } from "../../shared/icon-size";
@@ -100,11 +102,19 @@ export function SentAttachmentList({ attachments, sessionId, ready = true, onOpe
       <ImageAttachment key={attachment.attachment_id} attachment={attachment} sessionId={sessionId}
         ready={ready && !!sessionId} />)}</div> : null}
     {files.length ? <div className="sent-file-list">{files.map((attachment) =>
-      <div className="sent-file-with-actions conversation-chrome-theme" key={attachment.attachment_id}><button className="sent-file-card" type="button"
-        title={t.conversation.openFile(attachment.name)} onClick={() => void open(attachment.attachment_id)}>
-        <FileAttachmentIcon name={attachment.name} />
-        <FileAttachmentInfo name={attachment.name} status={panel && sessionId ? <FileAvailabilityBadge file={{ session_id: sessionId, kind: "attachment", id: attachment.attachment_id }} /> : undefined} />
-      </button>{panel && sessionId && ready ? <OpenFileButton file={{ session_id: sessionId, kind: "attachment", id: attachment.attachment_id }} /> : null}</div>)}</div> : null}
+      <Card interactive padding="none" className="sent-attachment" key={attachment.attachment_id}>
+        <div className="sent-file-with-actions conversation-chrome-theme">
+          <Tooltip content={t.conversation.openFile(attachment.name)}>
+            <CardLink data-testid="sent-file-open" onClick={() => void open(attachment.attachment_id)}>
+              <span className="sent-file-card">
+                <FileAttachmentIcon name={attachment.name} />
+                <FileAttachmentInfo name={attachment.name} status={panel && sessionId ? <FileAvailabilityBadge file={{ session_id: sessionId, kind: "attachment", id: attachment.attachment_id }} /> : undefined} />
+              </span>
+            </CardLink>
+          </Tooltip>
+          {panel && sessionId && ready ? <OpenFileButton file={{ session_id: sessionId, kind: "attachment", id: attachment.attachment_id }} /> : null}
+        </div>
+      </Card>)}</div> : null}
     {error ? <InlineError>{t.conversation.openFileFailed(error)}</InlineError> : null}
   </div>;
 }

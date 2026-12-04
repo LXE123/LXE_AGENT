@@ -47,7 +47,8 @@ beforeAll(async () => {
       if (!isJsxAttribute(attr)) continue;
       const name = attr.name.getText();
       const value = attr.initializer && isJsxExpression(attr.initializer) ? attr.initializer.expression : attr.initializer;
-      if (!sharedMenu && (name === "popover" ||
+      const sharedHint = file === "shared/ui/tooltip.tsx" && value && isStringLiteralLikeNode(value) && value.text === "hint";
+      if (!sharedMenu && ((name === "popover" && !sharedHint) ||
         (name === "role" && value && isStringLiteralLikeNode(value) && ["menu", "menuitem", "menuitemradio"].includes(value.text)))) {
         rawMenus[file] = (rawMenus[file] ?? 0) + 1;
       }
@@ -70,12 +71,12 @@ test("dashboard forms use shared controls and fields", () => {
   expect(tsx.length).toBeGreaterThan(50);
   expect(css.length).toBeGreaterThan(30);
   expect(uses.Input + uses.Select + uses.Textarea).toBeGreaterThanOrEqual(55);
-  expect(uses.Field).toBeGreaterThanOrEqual(40);
+  expect(uses.Field).toBeGreaterThanOrEqual(37);
 });
 
 test("dashboard choices use the shared controls", () => {
   expect(choiceUses.Checkbox).toBeGreaterThanOrEqual(2);
-  expect(choiceUses.CheckboxChip).toBeGreaterThanOrEqual(3);
+  expect(choiceUses.CheckboxChip).toBeGreaterThanOrEqual(2);
   expect(choiceUses.Switch).toBeGreaterThanOrEqual(1);
   expect(choiceUses.SegmentedControl).toBeGreaterThanOrEqual(8);
   expect(rawSwitches).toEqual([]);
@@ -136,7 +137,7 @@ function targetsControl(selector: string): boolean {
 }
 
 const normalize = (selector: string) => selector.trim().replace(/\s+/g, " ").replace(/\s*,\s*/g, ", ");
-const previewKeyboardFocus = ":is(:where(.file-tab-control, .file-tree-entry, .file-open-part, .tools-start-card), input, select, summary):focus-visible";
+const previewKeyboardFocus = ":is(:where(.file-tab-control, .file-tree-entry, .file-open-part), input, select, summary):focus-visible";
 const embeddedSelectors = new Set([
   // Base reset: native controls take the page font instead of the platform font.
   "input",

@@ -3246,14 +3246,14 @@ test.each(["read", "text", "mcp", "failed", "storage-failed", "cancelled"] as co
 describe("skill loading", () => {
   test.each([
     { scenario: "business phrase", text: "查询越南备货", currentFile: false, previousFile: false },
-    { scenario: "calculation request with XLSX", text: "帮我计算一下越南备货", currentFile: true, previousFile: false },
+    { scenario: "spreadsheet calculation request with XLSX", text: "帮我计算一下这个表", currentFile: true, previousFile: false },
     { scenario: "XLSX upload alone", text: "", currentFile: true, previousFile: false },
     { scenario: "reply after an XLSX upload", text: "继续查询", currentFile: false, previousFile: true },
   ])("leaves $scenario to the model without loading a Skill or probing attachments", async ({ text, currentFile, previousFile }) => {
     const store = new MemoryStore(), tools = new ToolRegistry();
     let loads = 0, attachmentReads = 0, executions = 0, providerCalls = 0;
-    const attachment = { type: "local_file", attachment_id: "vietnam-template", turn_id: previousFile ? "previous-turn" : "j1",
-      path: "/uploads/东南亚越南备货清单.xlsx", name: "东南亚越南备货清单.xlsx", size_bytes: 100,
+    const attachment = { type: "local_file", attachment_id: "uploaded-workbook", turn_id: previousFile ? "previous-turn" : "j1",
+      path: "/uploads/workbook.xlsx", name: "workbook.xlsx", size_bytes: 100,
       media_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ts: 1 };
     if (previousFile) store.messages = [{ role: "user", message_id: "previous-message", content: [attachment] }];
     store.resolveAttachment = async () => { attachmentReads++; return undefined; };
@@ -3261,14 +3261,14 @@ describe("skill loading", () => {
       execute: async () => { executions++; return { content: [] }; } });
     const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store, tools,
       emitter: { emit: async () => {}, typing: async () => {} },
-      skillSnapshot: () => ({ names: ["vietnam-replenishment"], modules: { "vietnam-replenishment": "replenishment" },
-        prompt: "Available skills: vietnam-replenishment — /skills/vietnam-replenishment/SKILL.md" }),
+      skillSnapshot: () => ({ names: ["unrequested-skill"], modules: { "unrequested-skill": "fixture" },
+        prompt: "Available skills: unrequested-skill — /skills/unrequested-skill/SKILL.md" }),
       systemPrompt: context => context.skillPrompt,
-      resolveInvokedSkill: async name => { loads++; return { name, root: "/skills/vietnam-replenishment", content: "Unrequested skill instructions" }; },
+      resolveInvokedSkill: async name => { loads++; return { name, root: "/skills/unrequested-skill", content: "Unrequested skill instructions" }; },
       provider: { summarize, turn: async request => {
         providerCalls++;
-        expect(request.system).toContain("Available skills: vietnam-replenishment");
-        expect(request.system).toContain("/skills/vietnam-replenishment/SKILL.md");
+        expect(request.system).toContain("Available skills: unrequested-skill");
+        expect(request.system).toContain("/skills/unrequested-skill/SKILL.md");
         expect(JSON.stringify(request.messages)).not.toContain("<skill_content");
         expect(JSON.stringify(request.messages)).not.toContain("Unrequested skill instructions");
         if (currentFile || previousFile) expect(JSON.stringify(request.messages)).toContain(attachment.path);

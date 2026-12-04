@@ -610,7 +610,7 @@ def test_declared_artifact_rejects_missing_and_symlink_escape(tmp_path) -> None:
         activate_project_workspace()
 
 
-def test_list_exposes_shangman_and_yacang_commands(capsys) -> None:
+def test_overseas_warehouse_skill_documents_available_exports_and_logins(capsys) -> None:
     assert lxeskill.main(["list"]) == 0
     (record,) = _records(capsys)
     commands = {item["command"] for item in record["data"]["commands"]}
@@ -618,6 +618,14 @@ def test_list_exposes_shangman_and_yacang_commands(capsys) -> None:
         "yacang login", "shangman products export", "yacang reports export",
     }
     assert {command for command in commands if command.startswith(("shangman ", "yacang "))} == expected
+    warehouse_commands = expected | {
+        "philippines reports export", "vietnam reports export",
+        "mabang brazil reports export", "mabang-tms products export",
+    }
+    assert warehouse_commands <= commands
+    guide = (repository_root() / "skills/overseas-warehouse-reports/SKILL.md").read_text(encoding="utf-8")
+    for command in warehouse_commands:
+        assert f"lxeskill {command}" in guide
 
 
 def test_export_catalog_exposes_warehouse_choices(capsys) -> None:
@@ -637,10 +645,10 @@ def test_export_catalog_exposes_warehouse_choices(capsys) -> None:
     assert "attribution_skill" not in yacang
 
 
-def test_vietnam_has_one_ordinary_command_and_no_managed_contract() -> None:
+def test_legacy_vietnam_commands_and_managed_contract_are_absent() -> None:
     catalog = load_catalog()
     assert not any("managed_execution" in entry for entry in catalog.values())
-    assert [name for name, entry in catalog.items() if name.startswith("vietnam_replenishment_") and entry["visibility"] != "internal"] == ["vietnam_replenishment_generate"]
+    assert {"vietnam_replenishment_generate", "vietnam_replenishment_settings"}.isdisjoint(catalog)
     assert not any(name.startswith("assets_vietnam_sku_") for name in catalog)
 
 
@@ -671,6 +679,7 @@ def test_datasets_list_exposes_public_relative_directories(capsys):
     directories = {item["id"]: item["dir"] for item in datasets}
     assert directories["fba_delivery_csv"] == "fba/delivery_csv"
     assert directories["vietnam_recommendations"] == "vietnam/recommendations"
+    assert directories["vietnam_reports"] == "vietnam/reports"
     assert directories["mabang_tms_exports"] == "mabang_tms/exports"
     assert all(set(item) == {"id", "dir", "holds"} for item in datasets)
     assert all(not Path(item["dir"]).is_absolute() and item["holds"] for item in datasets)

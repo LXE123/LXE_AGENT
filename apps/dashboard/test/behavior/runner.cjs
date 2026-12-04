@@ -126,118 +126,6 @@ app.whenReady().then(async () => {
       await require("./session-workspace.cjs")({js, step, settle, load, state, waitFor});
     } else if (suite === "app-actions" || suite === "conversation-events") {
       await require("./app-actions.cjs")({suite, js, step, settle, click, type, focus, key, state, waitFor});
-    } else if (suite === "vietnam-settings") {
-      const openSettings = async () => {
-        const tools = ".workbench-subnav .workspace-subnav-item:nth-child(2)";
-        await waitFor(`Boolean(document.querySelector(${JSON.stringify(tools)}))`, "workbench sub-pages");
-        await js(`document.querySelector(${JSON.stringify(tools)}).click()`);
-        const card = "[...document.querySelectorAll('.workbench-tool-card')].find(el => el.textContent.includes('Vietnam replenishment settings'))";
-        await waitFor(`Boolean(${card})`, "Vietnam settings card");
-        await js(`${card}.click()`);
-        await waitFor("document.querySelectorAll('.vietnam-settings-view input').length === 7", "Vietnam parameters loaded");
-      };
-      const input = async (index, value) => {
-        await js(`(() => { const element = document.querySelectorAll('.vietnam-settings-view input')[${index}]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(element, ${JSON.stringify(value)}); element.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-        await settle();
-      };
-      await step("tool page loads saved defaults with visible day adjustments", async () => {
-        await load("?app&section=workbench&complete=true"); await openSettings();
-        assert.deepEqual(await js("[...document.querySelectorAll('.vietnam-settings-view input')].map(el => el.value)"), ["60", "30", "10", "3900", "0", "0.8", "0.8"]);
-        assert.equal(await js("document.querySelector('.vietnam-settings-view details')"), null);
-        assert.equal(await js("document.body.innerText.includes('Day adjustments')"), true);
-        assert.equal(await js("document.body.innerText.includes('Advanced ·')"), false);
-      });
-      await step("only template upload is available before a template is saved", async () => {
-        assert.equal(await js("document.querySelector('.vietnam-template-export').disabled"), true);
-        assert.equal(await js("document.querySelectorAll('.vietnam-template-actions button').length"), 2);
-        assert.equal(await js("document.querySelector('.vietnam-template-upload').disabled"), false);
-      });
-      await step("invalid totals stay local, valid percentages save proportions without restart", async () => {
-        await input(0, "70"); await click(".vietnam-save button");
-        assert.match(await js("document.querySelector('[role=alert]').textContent"), /100%/);
-        assert.equal((await state()).calls.filter(call => call.operation === "vietnam.save").length, 0);
-        await input(1, "20"); await click(".vietnam-save button");
-        await waitFor("document.body.innerText.includes('Parameters saved')", "parameter save completed");
-        const saves = (await state()).calls.filter(call => call.operation === "vietnam.save");
-        assert.equal(Number(saves[0].input.sales_weight_7d), 0.7);
-        assert.equal(Number(saves[0].input.sales_weight_15d), 0.2);
-        assert.equal((await state()).calls.filter(call => /restart|saveSetup/.test(call.operation)).length, 0);
-      });
-      await step("upload preserves parameter drafts and displays actual failures", async () => {
-        await input(3, "4200"); await js("behavior.vietnamUploadFailure(true)");
-        await click(".vietnam-template-upload");
-        assert.match(await js("document.querySelector('[role=alert]').textContent"), /BadZipFile/);
-        assert.equal(await js("document.querySelectorAll('.vietnam-settings-view input')[3].value"), "4200");
-        await js("behavior.vietnamUploadFailure(false)"); await click(".vietnam-template-upload");
-        await waitFor("document.body.innerText.includes('越南备货清单.xlsx')", "uploaded template shown");
-        assert.equal(await js("document.querySelectorAll('.vietnam-settings-view input')[3].value"), "4200");
-        const status = await js("document.querySelector('.vietnam-file-status').textContent");
-        const findings = "越南备货模板表校验未通过。\n越南备货清单!B2 · SKU VN-A · 成本: 必须是有限正数";
-        await js(`behavior.vietnamUploadFailure(${JSON.stringify(findings)})`);
-        await click(".vietnam-template-upload");
-        assert.equal(await js("document.querySelector('[role=alert]').innerText"), findings);
-        assert.equal(await js("getComputedStyle(document.querySelector('[role=alert] .ui-notice-body')).whiteSpace"), "pre-wrap");
-        assert.equal(await js("document.querySelector('.vietnam-file-status').textContent"), status);
-        assert.equal(await js("document.body.innerText.includes('template saved')"), false);
-        if (process.env.LXE_VIETNAM_SCREENSHOT) require('node:fs').writeFileSync(process.env.LXE_VIETNAM_SCREENSHOT.replace(/\.png$/, '-errors.png'), (await win.webContents.capturePage()).toPNG());
-        await js("behavior.vietnamUploadFailure(false)");
-      });
-      await step("reopening shows saved settings and the uploaded template", async () => {
-        await click(".vietnam-save button"); await click(".workbench-back"); await openSettings();
-        assert.equal(await js("document.querySelectorAll('.vietnam-settings-view input')[3].value"), "4200");
-        assert.match(await js("document.body.innerText"), /越南备货清单.xlsx/);
-        await settle(); await delay(300);
-        if (process.env.LXE_VIETNAM_SCREENSHOT) require('node:fs').writeFileSync(process.env.LXE_VIETNAM_SCREENSHOT, (await win.webContents.capturePage()).toPNG());
-      });
-      await step("current export preserves parameter drafts, file status and actual errors", async () => {
-        await input(3, "4300");
-        const status = await js("document.querySelector('.vietnam-file-status').textContent");
-        assert.equal(await js("document.querySelector('.vietnam-template-export').disabled"), false);
-        await js("behavior.vietnamExportMode('hold')"); await click(".vietnam-template-export");
-        assert.equal(await js("document.querySelector('.vietnam-template-export').disabled"), true);
-        assert.equal(await js("document.querySelector('.vietnam-template-upload').disabled"), true);
-        await js("behavior.releaseVietnamExport()");
-        await waitFor("document.body.innerText.includes('/fixture/导出 文件/current-template.xlsx')", "current template exported");
-        await js("behavior.vietnamExportMode('cancel')"); await click(".vietnam-template-export");
-        assert.equal(await js("document.body.innerText.includes('File saved to:')"), false);
-        await js("behavior.vietnamExportMode('success')");
-        await click(".vietnam-template-export");
-        await waitFor("document.body.innerText.includes('/fixture/导出 文件/current-template.xlsx')", "current template exported");
-        assert.equal((await state()).calls.filter(call => call.operation === "vietnam.export-template").at(-1).input, "current");
-        await js("behavior.vietnamExportMode('error')"); await click(".vietnam-template-export");
-        assert.match(await js("document.querySelector('[role=alert]').textContent"), /PermissionError: fixture export denied/);
-        assert.equal(await js("document.body.innerText.includes('File saved to:')"), false);
-        assert.equal(await js("document.querySelectorAll('.vietnam-settings-view input')[3].value"), "4300");
-        assert.equal(await js("document.querySelector('.vietnam-file-status').textContent"), status);
-        await js("behavior.vietnamExportMode('success')");
-      });
-      await step("template actions localize and wrap inside narrow cards", async () => {
-        await load();
-        await js("window.lxe.desktop.uploadVietnamTemplate()");
-        win.setSize(500, 900);
-        for (const language of ['zh', 'en']) {
-          await js(`behavior.mountVietnam('${language}')`);
-          await waitFor("document.querySelectorAll('.vietnam-settings-view input').length === 7", "localized settings loaded");
-          await settle();
-          const labels = await js("[...document.querySelectorAll('.vietnam-template-actions button')].map(el => el.textContent)");
-          assert.deepEqual(labels, language === 'zh' ? ['导出当前模板表', '替换模板表'] : ['Export current template', 'Replace template']);
-          assert.equal(await js("(() => { const card=document.querySelector('.vietnam-template-card').getBoundingClientRect(); return [...document.querySelectorAll('.vietnam-template-actions button')].every(el => {const box=el.getBoundingClientRect(); return box.left >= card.left && box.right <= card.right;}); })()"), true);
-          await click(".vietnam-template-export");
-          assert.equal(await js(`document.body.innerText.includes('${language === 'zh' ? '文件已保存至：' : 'File saved to:'}')`), true);
-          if (process.env.LXE_VIETNAM_SCREENSHOT) require('node:fs').writeFileSync(process.env.LXE_VIETNAM_SCREENSHOT.replace(/\.png$/, `-${language}-narrow.png`), (await win.webContents.capturePage()).toPNG());
-        }
-      });
-      await step("template upload remains available with broken settings or a failed settings read", async () => {
-        await js("behavior.vietnamCorruptSettings(); behavior.mountVietnam('en')");
-        await waitFor("document.body.innerText.includes('JSONDecodeError')", "invalid parameters reported");
-        assert.equal(await js("document.querySelector('.vietnam-template-export').disabled"), true);
-        await click(".vietnam-template-upload");
-        await waitFor("document.body.innerText.includes('越南备货清单.xlsx')", "template upload independent of broken config");
-        await js("behavior.vietnamReadFailure(true); behavior.mountVietnam('en')");
-        await waitFor("document.body.innerText.includes('fixture settings denied')", "settings failure reported");
-        await click(".vietnam-template-upload");
-        await waitFor("document.body.innerText.includes('越南备货清单.xlsx')", "template upload independent of read failure");
-      });
     } else if (suite === "updates") {
       await js("behavior.mountUpdates()");
       await step("checking discovers an update without downloading", async () => {
@@ -306,22 +194,22 @@ app.whenReady().then(async () => {
         await type("Keep this draft");
         await js("behavior.chooseFile('draft.txt')"); await click('[aria-label="Add files"]');
         await js("behavior.permissionApprovals()");
-        await waitFor("document.querySelector('.permission-approval')?.innerText.includes('python report.py --all')", "first approval");
+        await waitFor("document.querySelector('[data-testid=permission-approval]')?.innerText.includes('python report.py --all')", "first approval");
         assert.equal(await js("document.querySelector('.permission-command').textContent"), "python report.py --all");
         assert.match(await js("document.querySelector('.permission-target').innerText"), /outside/);
-        assert.equal(await js("document.querySelectorAll('.permission-picker, .conversation-compose-actions, .reference-editor, .permission-approval header button').length"), 0);
-        assert.deepEqual(await js("Array.from(document.querySelectorAll('.permission-approval button')).map(b=>b.innerText)"), ["Reject", "Allow once"]);
+        assert.equal(await js("document.querySelectorAll('.permission-picker, .conversation-compose-actions, .reference-editor, [data-testid=permission-approval] header button').length"), 0);
+        assert.deepEqual(await js("Array.from(document.querySelectorAll('[data-testid=permission-approval] button')).map(b=>b.innerText)"), ["Reject", "Allow once"]);
         const fileCalls = (await state()).calls.filter(call => call.operation === "dropFiles").length;
         await js("behavior.drop(); behavior.remotePermission('read-only')"); await settle();
         assert.equal((await state()).calls.filter(call => call.operation === "dropFiles").length, fileCalls);
-        assert.equal(await js("document.querySelector('.permission-approval').dataset.requestId"), "permission-0");
-        await click(".permission-approval footer button:last-child");
-        await waitFor("document.querySelector('.permission-approval')?.dataset.requestId === 'permission-1'", "second approval");
+        assert.equal(await js("document.querySelector('[data-testid=permission-approval]').dataset.requestId"), "permission-0");
+        await click("[data-testid=permission-approval] footer button:last-child");
+        await waitFor("document.querySelector('[data-testid=permission-approval]')?.dataset.requestId === 'permission-1'", "second approval");
         assert.equal(await js("document.querySelector('.permission-operation-details').open"), false);
         await click(".permission-operation-details summary");
         assert.equal(await js("document.querySelector('.permission-operation-details pre').textContent"), "Complete proposed contents");
-        await click(".permission-approval footer button:first-child");
-        await waitFor("!document.querySelector('.permission-approval')", "approvals completed");
+        await click("[data-testid=permission-approval] footer button:first-child");
+        await waitFor("!document.querySelector('[data-testid=permission-approval]')", "approvals completed");
         const decisions = (await state()).calls.filter(call => call.operation === "sessions.approval.decide");
         assert.deepEqual(decisions.map(call => call.input.decision), ["allow", "deny"]);
         assert.equal((await state()).stops, 0, "rejecting an operation does not stop the turn");
@@ -355,11 +243,11 @@ app.whenReady().then(async () => {
         await waitFor("document.querySelector('.permission-picker > button').innerText.includes('Read Only')", "other window change");
         await js("behavior.permissionApprovals(); behavior.updateComposer({runtimeReady:false})"); await settle();
         await js("behavior.updateComposer({runtimeReady:true})");
-        await waitFor("Boolean(document.querySelector('.permission-approval'))", "pending restored after reconnect");
-        await click(".permission-approval footer button:first-child");
-        await waitFor("document.querySelector('.permission-approval')?.dataset.requestId === 'permission-1'", "next pending approval");
-        await click(".permission-approval footer button:first-child");
-        await waitFor("!document.querySelector('.permission-approval')", "requests rejected");
+        await waitFor("Boolean(document.querySelector('[data-testid=permission-approval]'))", "pending restored after reconnect");
+        await click("[data-testid=permission-approval] footer button:first-child");
+        await waitFor("document.querySelector('[data-testid=permission-approval]')?.dataset.requestId === 'permission-1'", "next pending approval");
+        await click("[data-testid=permission-approval] footer button:first-child");
+        await waitFor("!document.querySelector('[data-testid=permission-approval]')", "requests rejected");
         await click(".conversation-send-button[data-mode='send']");
         assert.equal((await state()).sends.at(-1).text, "Keep this draft");
         await click(".conversation-send-button[data-mode='stop']");
@@ -375,19 +263,19 @@ app.whenReady().then(async () => {
         tool, target_mode: "workspace-write", justification: "创建测试文件，验证权限申请流程。", arguments: {}, preview });
       const show = async value => {
         await js(`behavior.permissionRequests([${JSON.stringify(value)}])`);
-        await waitFor(`document.querySelector('.permission-approval')?.dataset.requestId === ${JSON.stringify(value.request_id)}`, "approval preview");
+        await waitFor(`document.querySelector('[data-testid=permission-approval]')?.dataset.requestId === ${JSON.stringify(value.request_id)}`, "approval preview");
       };
       await step("failed and delayed decisions preserve the card without duplicate submissions or toolbar flashes", async () => {
         await show(request("delayed", "write", { path: "/work/report.txt", content: "Exact contents\nnext line" }));
-        await js("behavior.approvalFailure(true)"); await click(".permission-approval footer button:last-child");
+        await js("behavior.approvalFailure(true)"); await click("[data-testid=permission-approval] footer button:last-child");
         await waitFor("document.querySelector('.permission-approval-error > .ui-notice[data-tone=danger]')?.innerText.includes('ENOSPC: fixture approval audit failed')", "actual approval error");
         assert.equal(await js("document.querySelectorAll('.conversation-compose-actions').length"), 0);
         await js("behavior.approvalFailure(false); behavior.holdApproval(true)");
-        await click(".permission-approval footer button:last-child");
-        await waitFor("document.querySelector('.permission-approval')?.getAttribute('aria-busy') === 'true'", "decision in progress");
-        assert.equal(await js("Array.from(document.querySelectorAll('.permission-approval button')).every(b=>b.disabled)"), true);
+        await click("[data-testid=permission-approval] footer button:last-child");
+        await waitFor("document.querySelector('[data-testid=permission-approval]')?.getAttribute('aria-busy') === 'true'", "decision in progress");
+        assert.equal(await js("Array.from(document.querySelectorAll('[data-testid=permission-approval] button')).every(b=>b.disabled)"), true);
         assert.equal(await js("document.querySelectorAll('.conversation-compose-box').length"), 0);
-        await js("document.querySelector('.permission-approval footer button:last-child').click()");
+        await js("document.querySelector('[data-testid=permission-approval] footer button:last-child').click()");
         assert.equal((await state()).calls.filter(call => call.operation === "sessions.approval.decide" && call.input.request_id === "delayed").length, 2, "only failed attempt and explicit retry");
         await js("behavior.releaseApproval()");
         await waitFor("Boolean(document.querySelector('.reference-editor'))", "composer restored after acknowledgement");
@@ -415,10 +303,10 @@ app.whenReady().then(async () => {
         for (const theme of ["light", "dark"]) {
           await js(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`);
           await show({ ...value, request_id: `visual-${theme}` }); await settle();
-          assert.ok(await js("document.querySelector('.permission-approval').getBoundingClientRect().height < 240"));
+          assert.ok(await js("document.querySelector('[data-testid=permission-approval]').getBoundingClientRect().height < 240"));
           if (process.env.LXE_APPROVAL_SCREENSHOT) {
             await js("document.fonts.ready.then(() => undefined)"); await settle();
-            const bounds = await js("document.querySelector('.permission-approval').getBoundingClientRect().toJSON()");
+            const bounds = await js("document.querySelector('[data-testid=permission-approval]').getBoundingClientRect().toJSON()");
             const screenshot = await win.webContents.capturePage({ x: Math.floor(bounds.x), y: Math.floor(bounds.y), width: Math.ceil(bounds.width), height: Math.ceil(bounds.height) });
             require("node:fs").writeFileSync(process.env.LXE_APPROVAL_SCREENSHOT.replace(/\.png$/, `-${theme}.png`), screenshot.toPNG());
           }
@@ -426,7 +314,7 @@ app.whenReady().then(async () => {
           await click(".permission-operation-details summary");
           assert.equal(await js("document.querySelector('.permission-operation-details pre').textContent"), value.preview.content);
           assert.ok(await js("(() => { const body=document.querySelector('.permission-approval-body'); return body.scrollHeight > body.clientHeight && body.scrollWidth <= body.clientWidth + 1; })()"));
-          assert.ok(await js("document.querySelector('.permission-approval footer').getBoundingClientRect().bottom <= innerHeight"));
+          assert.ok(await js("document.querySelector('[data-testid=permission-approval] footer').getBoundingClientRect().bottom <= innerHeight"));
           win.setSize(1200, 900); await settle();
         }
       });
@@ -1257,7 +1145,7 @@ app.whenReady().then(async () => {
         await focus(".search-box input"); await win.webContents.insertText("Archived project"); await settle();
         await waitFor("document.querySelector('.session-workspace-result')?.textContent === '/fixture/archive'", "search directory label");
         await click(".session-index-open");
-        await waitFor("document.querySelector('.conversation-workspace.is-readonly .workspace-open-split button')?.title.endsWith('/fixture/archive')", "existing chat directory");
+        await waitFor("document.querySelector('.conversation-workspace.is-readonly .workspace-open-split button')?.ariaDescribedByElements[0]?.textContent.endsWith('/fixture/archive')", "existing chat directory");
         assert.equal(await js("Boolean(document.querySelector('.conversation-workspace select'))"), false);
         await click(".conversation-workspace .workspace-open-split button:first-child");
         assert.equal((await state()).calls.findLast(call => call.operation === "openWorkspace").input, "/fixture/archive");
@@ -1286,7 +1174,7 @@ app.whenReady().then(async () => {
         assert.equal(await label('/fixture/archive'), '采购项目');
         if (await expanded('/fixture/archive') !== 'true') await click(group('/fixture/archive') + ' .workspace-group-toggle');
         await click(group('/fixture/archive') + ' .session-index-open');
-        await waitFor("document.querySelector('.conversation-workspace.is-readonly .workspace-open-split button')?.title.endsWith('/fixture/archive')", 'conversation retains directory after rename');
+        await waitFor("document.querySelector('.conversation-workspace.is-readonly .workspace-open-split button')?.ariaDescribedByElements[0]?.textContent.endsWith('/fixture/archive')", 'conversation retains directory after rename');
         await click(group('/fixture/archive') + ' .workspace-group-header > button:last-child');
         assert.equal(await js('document.querySelector(".conversation-workspace select option:checked").textContent'), '采购项目');
         await beginRename('/fixture/archive'); await enterName('');

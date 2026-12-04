@@ -1,3 +1,5 @@
+import { Panel } from "../../shared/ui/surface";
+import { Tooltip } from "../../shared/ui/tooltip";
 import { InlineError } from "../../shared/ui/feedback";
 import { Field, Textarea } from "../../shared/ui/field";
 import { Button, IconButton } from "../../shared/ui/button";
@@ -163,7 +165,7 @@ export function UserQuestionCard({ request, onAnswered, onBusy }: {
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { stoppingRef.current = false; setStopping(false); }
   };
-  return <form className="user-question-card" data-request-id={request.request_id} aria-label={t.waiting}
+  return <Panel padding="sm" className="user-question-panel"><form className="user-question-card" data-request-id={request.request_id} aria-label={t.waiting}
     onSubmit={event => {
       event.preventDefault();
       if (disabled) return;
@@ -216,11 +218,13 @@ export function UserQuestionCard({ request, onAnswered, onBusy }: {
     </div>
     <footer className="user-question-actions">
       <div className="user-question-buttons">
-        <Button className="user-question-skip" disabled={disabled} onClick={skip} aria-label={t.skipQuestion} title={t.skipQuestion}>{t.skip}</Button>
+        <Tooltip content={t.skipQuestion}>
+          <Button className="user-question-skip" disabled={disabled} onClick={skip} aria-label={t.skipQuestion}>{t.skip}</Button>
+        </Tooltip>
         <Button trailingIcon={!otherQuestionsComplete && !submissionFailed ? ArrowRight : undefined} className="user-question-continue" type="submit" disabled={disabled || (!pageHasAnswer && !pageComplete)}>
           {submitting ? t.submitting : submitted ? t.received : submissionFailed ? t.retry : otherQuestionsComplete ? t.done : t.next}
         </Button>
       </div>
     </footer>
-  </form>;
+  </form></Panel>;
 }

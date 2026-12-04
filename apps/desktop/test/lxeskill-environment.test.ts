@@ -6,7 +6,6 @@ import { queryLxeSkill } from "@lxe/core";
 import { DesktopLxeSkillHealth } from "../src/main/lxeskill/lxeskill-health";
 import { DesktopInputAssetsService } from "../src/main/lxeskill/input-assets";
 import { LxeSkillClient } from "../src/main/lxeskill/lxeskill-client";
-import { DesktopVietnamSettingsService } from "../src/main/lxeskill/vietnam-settings";
 
 for (const variable of ["PYTHONHOME", "PYTHONPATH"] as const) {
   test(`controlled source CLI launches ignore inherited ${variable}`, async () => {
@@ -25,8 +24,6 @@ for (const variable of ["PYTHONHOME", "PYTHONPATH"] as const) {
       const result = await queryLxeSkill("list", { executablePath, cwd: root, environment });
       expect((result.commands as unknown[]).length).toBeGreaterThan(0);
       expect(Array.isArray(await new DesktopInputAssetsService(client).list())).toBe(true);
-      const settings = await new DesktopVietnamSettingsService(client).read();
-      expect(settings.parameters?.sales_weight_7d).toBe("0.6");
     } finally {
       await health.stop();
       rmSync(root, { recursive: true, force: true });

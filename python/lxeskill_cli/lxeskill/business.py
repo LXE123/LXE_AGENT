@@ -84,6 +84,8 @@ def read_catalog(
                 if module.startswith("services.commands.vietnam_replenishment.")
                 else f"philippines_reports_{module.rsplit('.', 1)[-1]}"
                 if module.startswith("services.commands.philippines_reports.")
+                else f"vietnam_reports_{module.rsplit('.', 1)[-1]}"
+                if module.startswith("services.commands.vietnam_reports.")
                 else f"shangman_{module.rsplit('.', 1)[-1]}"
                 if module.startswith("services.commands.shangman.")
                 else f"amazon_fba_{module.rsplit('.', 1)[-1]}"

@@ -2,6 +2,7 @@
   "protocol_version": "1",
   "entries": [
     {"name": "philippines_reports_export_run", "module": "services.commands.philippines_reports.export_run", "command_path": ["philippines", "reports", "export"], "visibility": "business", "session_mode": "none", "exposed": true, "timeout_ms": 5400000, "artifact_paths": [{"field": "artifacts[].path", "role": "deliverable"}], "input_schema": {"type": "object", "properties": {"resume_id": {"type": "string", "minLength": 1, "description": "登录恢复后继续同一次任务的编号"}}, "additionalProperties": false}, "input_modes": ["flags"], "help": {"group": "replenishment", "section": "东南亚及巴西备货", "summary": "取数并合并菲律宾库存动销和库存列表", "examples": ["lxeskill philippines reports export"]}},
+    {"name": "vietnam_reports_export_run", "module": "services.commands.vietnam_reports.export_run", "command_path": ["vietnam", "reports", "export"], "visibility": "business", "session_mode": "none", "exposed": true, "timeout_ms": 5400000, "artifact_paths": [{"field": "artifacts[].path", "role": "deliverable"}], "input_schema": {"type": "object", "properties": {"resume_id": {"type": "string", "minLength": 1, "description": "登录恢复后继续同一次任务的编号"}}, "additionalProperties": false}, "input_modes": ["flags"], "help": {"group": "replenishment", "section": "东南亚及巴西备货", "summary": "取数并合并越南库存动销和库存列表", "examples": ["lxeskill vietnam reports export"]}},
     {"name": "mabang_brazil_overseas_export", "module": "services.commands.mabang.brazil_overseas_export", "command_path": ["mabang", "brazil", "reports", "export"], "visibility": "business", "session_mode": "none", "exposed": true, "timeout_ms": 960000, "deliver_artifacts_on_failure": true, "artifact_paths": [{"field": "artifacts[].path", "role": "deliverable"}], "input_schema": {"type": "object", "properties": {"report": {"type": "array", "minItems": 1, "items": {"type": "string", "enum": ["inventory-sales", "pending-transfers-within-3-months", "received-transfers-before-3-months"]}}}, "required": ["report"], "additionalProperties": false}, "input_modes": ["flags"], "help": {"group": "replenishment", "section": "东南亚及巴西备货", "summary": "导出马帮巴西海外仓报表", "examples": ["lxeskill mabang brazil reports export --report inventory-sales"]}},
     {"name": "mabang_order_import_generate", "module": "services.commands.mabang.order_import_generate", "command_path": ["mabang", "order-import", "generate"], "visibility": "business", "session_mode": "none", "exposed": true, "timeout_ms": 300000, "artifact_paths": [{"field": "artifacts[].path", "role": "deliverable"}], "input_schema": {"type": "object", "properties": {"country": {"type": "string", "enum": ["brazil", "malaysia", "vietnam", "philippines", "indonesia", "thailand"]}, "input_xlsx": {"type": "string", "minLength": 1, "x-lxe-file-input": {"accepted_extensions": [".xlsx"], "instruction": "请上传对应国家的备货清单 XLSX，并使用附件保存后的真实绝对路径。"}}, "shipping_column": {"type": "string", "description": "巴西或越南指定全表最近日期的候选列；重复时用于消歧，不影响其他批次。"}, "air_shipping_column": {"type": "string", "description": "菲律宾普通空运在全表最近日期有重复列时，指定候选列。"}, "sea_a_shipping_column": {"type": "string", "description": "菲律宾 A 海运在全表最近日期有重复列时，指定候选列。"}, "sea_b_shipping_column": {"type": "string", "description": "菲律宾 B 海运在全表最近日期有重复列时，指定候选列。"}}, "required": ["country", "input_xlsx"], "additionalProperties": false}, "input_modes": ["flags"], "help": {"group": "replenishment", "section": "东南亚及巴西备货", "summary": "根据巴西、马来西亚、越南、菲律宾、印尼或泰国备货清单生成马帮订单导入模板", "examples": ["lxeskill mabang order-import generate --country vietnam --input-xlsx <越南备货清单.xlsx>"]}},
     {"name": "mabang_tms_export_run", "module": "services.commands.mabang_tms.export_run", "command_path": ["mabang-tms", "products", "export"], "visibility": "business", "session_mode": "none", "exposed": true, "timeout_ms": 960000, "deliver_artifacts_on_failure": true, "artifact_paths": [{"field": "artifacts[].path", "role": "deliverable"}], "input_schema": {"type": "object", "properties": {"warehouse": {"type": "string", "enum": ["PH1", "VN1", "all"], "description": "PH1 菲律宾、VN1 越南或 all 当前账号全部仓库；按仓库分别生成保留原列的 SKU 汇总文件，Agent 必须先确认范围并显式传入。"}}, "additionalProperties": false}, "input_modes": ["flags"], "help": {"group": "replenishment", "section": "东南亚及巴西备货", "summary": "导出马帮 TMS 商品、库存和销量", "examples": ["lxeskill mabang-tms products export --warehouse VN1"]}},
@@ -23,7 +24,6 @@
       "artifact_paths": [{"field": "image_path", "role": "model_input"}],
       "help": {"group": "replenishment", "section": "雅仓登录", "summary": "管理雅仓验证码登录与本地登录态", "examples": ["lxeskill yacang login prepare", "lxeskill yacang login submit --challenge-id <挑战ID> --captcha-code <验证码>", "lxeskill yacang login status", "lxeskill yacang login clear"]}
     },
-    {"name": "vietnam_replenishment_generate", "module": "services.commands.vietnam_replenishment.generate", "command_path": ["vietnam", "replenishment", "calculate"], "visibility": "business", "session_mode": "none", "exposed": true, "timeout_ms": 3600000, "artifact_paths": [{"field": "output_xlsx", "role": "deliverable"}], "input_schema": {"type": "object", "properties": {"sales_file": {"type": "string", "minLength": 1}, "inventory_file": {"type": "string", "minLength": 1}, "products_file": {"type": "string", "minLength": 1}, "template_file": {"type": "string", "minLength": 1, "x-lxe-file-input": {"accepted_extensions": [".xlsx"], "instruction": "请上传完整的东南亚越南备货九表 XLSX 模板，或使用已保存的当前模板。"}}}, "required": ["sales_file", "inventory_file", "products_file"], "additionalProperties": false}, "input_modes": ["flags"], "help": {"group": "replenishment", "section": "东南亚及巴西备货", "summary": "计算越南补货并生成备货清单", "examples": ["lxeskill vietnam replenishment calculate --sales-file 销量.xlsx --inventory-file 库存.xlsx --products-file 商品.xlsx"]}},
     {"name": "shangman_goods_export", "command_path": ["shangman", "products", "export"], "visibility": "business", "session_mode": "none", "module": "services.commands.shangman.goods_export", "timeout_ms": 300000, "exposed": true, "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}, "artifact_paths": [{"field": "artifact_path", "role": "deliverable"}], "input_modes": ["flags"], "help": {"group": "replenishment", "section": "东南亚及巴西备货", "summary": "导出上马商品、库存和销量", "examples": ["lxeskill shangman products export"]}},
     {"name": "shangman_login_prepare", "command_path": ["shangman", "login", "prepare"], "visibility": "business", "session_mode": "none", "module": "services.commands.shangman.login_prepare", "timeout_ms": 60000, "exposed": true, "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}, "artifact_paths": [{"field": "image_path", "role": "model_input"}], "help": {"group": "replenishment", "section": "上马数据采集的登录准备", "summary": "准备登录并获取验证码", "examples": ["lxeskill shangman login prepare"]}},
     {"name": "shangman_login_submit", "command_path": ["shangman", "login", "submit"], "visibility": "business", "session_mode": "none", "module": "services.commands.shangman.login_submit", "timeout_ms": 60000, "exposed": true, "input_schema": {"type": "object", "properties": {"challenge_id": {"type": "string", "minLength": 1}, "captcha_code": {"type": "string", "minLength": 1, "maxLength": 128}}, "additionalProperties": false, "required": ["challenge_id", "captcha_code"]}, "help": {"group": "replenishment", "section": "上马数据采集的登录准备", "summary": "提交验证码", "examples": ["lxeskill shangman login submit --challenge-id <挑战ID> --captcha-code <验证码>"]}},
@@ -119,26 +119,6 @@
         "additionalProperties": false
       }
     , "help": {"group": "replenishment", "section": "应用集成", "summary": "查询和保存 Amazon V2 旺季设置", "examples": ["lxeskill replenish v2 settings --action read"]}},
-    {
-      "name": "vietnam_replenishment_settings",
-      "command_path": ["vietnam", "replenishment", "settings"],
-      "visibility": "internal",
-      "session_mode": "none",
-      "module": "services.commands.vietnam_replenishment.settings",
-      "timeout_ms": 180000,
-      "exposed": false,
-      "input_modes": ["flags"],
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "action": {"type": "string", "enum": ["read", "save", "upload", "export"]},
-          "parameters": {"type": "object"},
-          "path": {"type": "string", "minLength": 1}
-        },
-        "required": ["action"],
-        "additionalProperties": false
-      }
-    , "help": {"group": "replenishment", "section": "应用集成", "summary": "查询和维护越南备货参数", "examples": ["lxeskill vietnam replenishment settings --action read"]}},
     {
       "name": "assets_inspect",
       "command_path": ["assets", "list"],
@@ -397,6 +377,7 @@
   ],
   "datasets": {
     "philippines_reports": {"dir": "philippines/reports", "holds": "菲律宾库存动销和库存列表两份合并 XLSX；每份含雅仓原表与合并表，按本次运行隔离并在整对校验成功后发布。"},
+    "vietnam_reports": {"dir": "vietnam/reports", "holds": "越南库存动销和库存列表两份合并 XLSX；每份含雅仓原表与合并表，按本次运行隔离并在整对校验成功后发布。"},
     "mabang_brazil_exports": {"dir": "mabang/brazil/exports", "holds": "巴西库存 XLSX 及调拨原始分批 XLS，按账号与运行隔离。"},
     "mabang_brazil_order_import": {"dir": "mabang/brazil/order_import", "holds": "根据巴西备货清单生成的马帮订单导入模板，每次运行独立保存。"},
     "mabang_indonesia_order_import": {"dir": "mabang/indonesia/order_import", "holds": "根据印尼备货清单中全表最近日期的运输列生成的马帮订单导入模板，每次运行独立保存。"},
@@ -427,7 +408,6 @@
     "browser_workflows": {"dir": "browser/workflows", "holds": "紫鸟浏览器固定流程的中间产物，按 session_id 分子目录。", "legacy_dirs": []}
   },
   "input_assets": {
-    "vietnam_full_workbook": {"display_name": "东南亚越南备货完整模板", "used_by": ["越南备货清单生成"], "dir": "vietnam/full_workbook", "holds": "保留改库存、改折扣、报官方活动、竞价报名四张原始工作表，计算成功后只更新其他五张表。"},
     "export_tax_master": {"display_name": "出口退税总表", "used_by": ["采购汇总", "备货工作簿"], "dir": "fba/export_tax_master", "holds": "SKU表 提供库存sku/型号/原价/厂家，供应商合同信息 提供供货方/单位/合同产品名称。"},
     "contract_template": {"display_name": "采购合同模板", "used_by": ["采购汇总（正式模式）", "采购合同"], "dir": "fba/contract_template", "holds": "包含附加件明细模板，以及每个供应商一个 sheet。"},
     "customs_template": {"display_name": "报关资料模板", "used_by": ["报关资料填写"], "dir": "fba/customs_template", "holds": "CLI 只复制副本填写，原件不改。"},

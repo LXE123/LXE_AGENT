@@ -35,11 +35,6 @@
 .workbench-card {
   display: grid;
   gap: var(--space-16);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--surface);
-  padding: var(--space-20);
-  box-shadow: var(--shadow-sm);
 }
 
 .workbench-step-heading {
@@ -73,26 +68,9 @@
   gap: var(--space-10);
 }
 
-.workbench-source-actions .workbench-source-card {
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  min-width: 0;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  background: var(--fill);
-  color: var(--text);
-  padding: var(--space-12) var(--space-12);
-  cursor: pointer;
-  text-align: left;
-}
+.workbench-source-content { display: flex; align-items: center; gap: var(--space-8); min-height: 46px; }
 
-.workbench-source-actions .workbench-source-card:hover:not(:disabled) {
-  border-color: var(--border-strong);
-  background: var(--accent-soft);
-}
-
-.workbench-source-actions .workbench-source-card > span {
+.workbench-source-content > span {
   display: grid;
   min-width: 0;
   gap: var(--space-2);
@@ -116,7 +94,7 @@
   justify-self: start;
 }
 
-.workbench-page :where(.workbench-source-card, .fba-capacity-history-row, .file-open-part):disabled {
+.workbench-page :where(.skill-task-history-row, .file-open-part):disabled {
   cursor: not-allowed;
   opacity: 0.48;
 }
@@ -125,10 +103,6 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-8) var(--space-12);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  background: var(--accent-soft);
-  padding: var(--space-12);
 }
 
 .workbench-progress > div:first-child {
@@ -183,10 +157,6 @@
 .workbench-counts > div {
   display: grid;
   gap: var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--fill);
-  padding: var(--space-8) var(--space-12);
 }
 
 .workbench-counts strong {
@@ -352,17 +322,8 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-12);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--surface);
-  padding: var(--space-16);
-  box-shadow: var(--shadow-sm);
   text-align: left;
   cursor: pointer;
-}
-
-.workbench-tool-card:hover {
-  border-color: var(--border-strong);
 }
 
 .workbench-tool-icon {
@@ -410,11 +371,6 @@
 .asset-slot {
   display: grid;
   gap: var(--space-8);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--surface);
-  padding: var(--space-16);
-  box-shadow: var(--shadow-sm);
 }
 
 .asset-slot-header {

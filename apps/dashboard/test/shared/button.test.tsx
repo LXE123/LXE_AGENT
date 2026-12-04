@@ -34,17 +34,31 @@ describe("Button", () => {
 });
 
 describe("IconButton", () => {
-  test("uses its label as accessible name and default title, with no visible text", () => {
+  test("shows the name visually without repeating it as a description", () => {
     const html = renderToStaticMarkup(<IconButton label="Copy" icon={Copy} />);
-    for (const value of ['type="button"', 'class="ui-button ui-icon-button"', 'aria-label="Copy"', 'title="Copy"',
-      'data-variant="ghost"', 'data-size="md"', 'aria-hidden="true"', 'width="16"']) expect(html).toContain(value);
-    expect(html.replace(/<[^>]*>/g, "")).toBe("");
+    const [button, bubble] = html.split("</button>");
+    for (const value of ['type="button"', 'class="ui-button ui-icon-button"', 'aria-label="Copy"',
+      'data-variant="ghost"', 'data-size="md"', 'aria-hidden="true"', 'width="16"']) expect(button).toContain(value);
+    expect(button.replace(/<[^>]*>/g, "")).toBe("");
+    expect(button).not.toMatch(/title=|aria-describedby=/);
+    expect(bubble).toContain('popover="hint"');
+    expect(bubble).toContain('aria-hidden="true">Copy</div>');
   });
 
-  test("honors an explicit title and disables its action while loading", () => {
-    const html = renderToStaticMarkup(<IconButton type="submit" label="Copy" title="Copy details" icon={Copy} loading size="sm" />);
-    for (const value of ['type="submit"', 'title="Copy details"', 'aria-label="Copy"', 'data-size="sm"',
+  test("adds a description to existing help and preserves the disabled loading action", () => {
+    const html = renderToStaticMarkup(<IconButton type="submit" label="Copy" tooltip="Copy details" icon={Copy}
+      aria-describedby="existing" loading size="sm" />);
+    const id = /<div[^>]* id="([^"]+)"[^>]* role="tooltip">Copy details<\/div>/.exec(html)?.[1];
+    expect(id).toBeDefined();
+    for (const value of ['type="submit"', 'aria-label="Copy"', 'aria-describedby="existing ' + id + '"', 'data-size="sm"',
       'aria-busy="true"', 'disabled=""', 'aria-hidden="true"', 'width="16"', "ui-spinner"]) expect(html).toContain(value);
-    expect(html).not.toContain("lucide-copy");
+    expect(html).not.toMatch(/title=|lucide-copy/);
+  });
+
+  test("tooltip=false keeps the accessible name and existing description", () => {
+    const html = renderToStaticMarkup(<IconButton label="Copy" tooltip={false} icon={Copy} aria-describedby="existing" />);
+    expect(html).toContain('aria-label="Copy"');
+    expect(html).toContain('aria-describedby="existing"');
+    expect(html).not.toMatch(/title=|ui-tooltip|popover=/);
   });
 });

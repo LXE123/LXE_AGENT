@@ -7,7 +7,10 @@ import { Checkbox, CheckboxChip, SegmentedControl, Switch } from "../../src/shar
 import { IconButton, Button } from "../../src/shared/ui/button";
 import { Menu, MenuItem, MenuItemRadio, MenuLabel, MenuSeparator, useMenu } from "../../src/shared/ui/menu";
 import { Popover } from "../../src/shared/ui/popover";
+import { Tooltip } from "../../src/shared/ui/tooltip";
+import { Dialog } from "../../src/shared/ui/dialog";
 import { EmptyState, InlineError, LoadingState } from "../../src/shared/ui/feedback";
+import { Card, CardLink, Panel } from "../../src/shared/ui/surface";
 import { Spinner } from "../../src/shared/ui/spinner";
 import { Copy, FolderOpen, LayoutGrid, List, MoreHorizontal, Pencil, Pin, Trash2 } from "lucide-react";
 import type { ToolOperation } from "../../src/features/sessions/conversation";
@@ -17,7 +20,7 @@ import "../../src/desktop/settings-theme.css";
 import "../../src/features/sessions/sidebar-theme.css";
 import "./cds-gallery.css";
 
-type Family = "field" | "navigation" | "tool" | "menu" | "feedback";
+type Family = "field" | "navigation" | "tool" | "menu" | "feedback" | "tooltip" | "surface";
 const families: { id: Family; title: string; reuse: string; instructions: string }[] = [
   { id: "field", title: "表单字段与选择控件", reuse: "共享表单字段、选择控件及其生产样式",
     instructions: "在普通字段中输入，用 Tab 跳过禁用项并聚焦错误字段。移动鼠标比较字段的边框和焦点环。勾选执行日，再用方向键切换时间范围。" },
@@ -29,6 +32,10 @@ const families: { id: Family; title: string; reuse: string; instructions: string
     instructions: "打开更多操作，用方向键移动，按 Enter 执行。右侧的排序菜单靠近窗口边缘时会自动换边。" },
   { id: "feedback", title: "加载、空态与错误", reuse: "共享反馈组件",
     instructions: "比较四种转圈尺寸和两种布局。用 Tab 聚焦重试，按 Enter 后查看次数；窄栏里的长路径可以完整换行。" },
+  { id: "surface", title: "卡片与面板", reuse: "共享 Panel、Card 与 CardLink",
+    instructions: "对照四种内边距。用 Tab 聚焦文件，按 Enter 打开；点击收藏可以单独记录次数。" },
+  { id: "tooltip", title: "提示气泡", reuse: "共享 Tooltip 与 IconButton",
+    instructions: "沿工具栏移动鼠标，再用 Tab 聚焦文字按钮。打开菜单后，悬停工具栏或用方向键聚焦菜单中的帮助项，按 Esc 关闭气泡。" },
 ];
 const params = new URLSearchParams(location.search);
 const familyFrom = (value: string | null): Family => families.find(item => item.id === value)?.id ?? "field";
@@ -218,23 +225,84 @@ function Feedback() {
   </div>;
 }
 
+function Tooltips() {
+  const menu = useMenu();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  return <div className="gallery-tooltips">
+    <div className="gallery-choice-row" role="group" aria-label="文件操作">
+      <IconButton id="hint-copy" icon={Copy} label="复制" />
+      <IconButton id="hint-pin" icon={Pin} label="置顶" />
+      <IconButton id="hint-delete" icon={Trash2} label="删除" disabled />
+    </div>
+    <Tooltip content="修改将在下次运行时生效">
+      <Button id="hint-description" onClick={() => setSettingsOpen(true)}>应用设置</Button>
+    </Tooltip>
+    {settingsOpen && <Dialog title="应用设置" description="修改将在下次运行时生效" onClose={() => setSettingsOpen(false)} />}
+    <Tooltip content={"诊断文件的完整路径为 /fixtures/" + "long_directory_name_".repeat(5) + "/report.csv"}>
+      <Button id="hint-wrap">诊断文件位置</Button>
+    </Tooltip>
+    <Tooltip content="复制、置顶或删除所选文件">
+      <Button {...menu.triggerProps} id="hint-menu-trigger">文件菜单</Button>
+    </Tooltip>
+    <Menu {...menu.menuProps} label="文件菜单">
+      <MenuItem onSelect={() => menu.setOpen(false)}>关闭菜单</MenuItem>
+      <Tooltip content="在文件管理器中显示所选文件">
+        <button type="button" className="ui-menu-item" role="menuitem" tabIndex={-1}
+          onClick={() => menu.setOpen(false)}>打开所在目录</button>
+      </Tooltip>
+    </Menu>
+    <Tooltip placement="right" content="窗口右侧的说明"><Button id="hint-right">右边缘</Button></Tooltip>
+    <Tooltip placement="bottom" content="窗口底部的说明"><Button id="hint-bottom">底边缘</Button></Tooltip>
+  </div>;
+}
+
+function Surfaces() {
+  const [opens, setOpens] = useState(0);
+  const [pins, setPins] = useState(0);
+  const [refreshes, setRefreshes] = useState(0);
+  return <div className="gallery-surfaces">
+    <Panel title="导出的文件和需要复核的本周库存调整明细" description="本地工作区最近的导出记录"
+      id="surface-panel" actions={<Button onClick={() => setRefreshes(n => n + 1)}>刷新 · {refreshes}</Button>}>
+      <div className="gallery-file-list">
+        <Card id="surface-static" padding="sm">共 2 个文件</Card>
+        {["库存明细.csv", "销售汇总.csv"].map((name, index) => <Card key={name} interactive
+          id={index === 0 ? "surface-first" : undefined}>
+          <div className="gallery-file-actions">
+            <CardLink id={index === 0 ? "surface-open" : undefined} onClick={() => setOpens(n => n + 1)}>{name}</CardLink>
+            {index === 0 && <Button id="surface-pin" size="sm" onClick={() => setPins(n => n + 1)}>收藏</Button>}
+          </div>
+        </Card>)}
+        <output id="surface-counts">打开 {opens} 次，收藏 {pins} 次</output>
+      </div>
+    </Panel>
+    {(["none", "sm", "md", "lg"] as const).map(padding => <Panel key={padding} padding={padding}>
+      <Card padding={padding}>面板和卡片内边距 · {padding}</Card>
+    </Panel>)}
+    <Card id="surface-raised" interactive padding="sm" variant="raised">
+      <CardLink onClick={() => setOpens(n => n + 1)}>
+        <span className="gallery-raised-row"><span>直接放在页面上的白底卡片</span><span id="surface-raised-end" aria-hidden>↗</span></span>
+      </CardLink>
+    </Card>
+  </div>;
+}
+
 function Sample() {
   const [inspection, setInspection] = useState("移入组件或用 Tab 聚焦，查看浏览器的实际样式。");
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const inspect = (event: Event) => {
-      const target = event.target instanceof Element ? event.target.closest("input, select, textarea, .ui-menu-item, .session-index-open, .tool-op-summary") : null;
+      const target = event.target instanceof Element ? event.target.closest("input, select, textarea, .ui-card-link, .ui-panel, .ui-card, .ui-menu-item, .session-index-open, .tool-op-summary") : null;
       if (!target) return;
       clearTimeout(timer);
       timer = setTimeout(() => {
         const style = getComputedStyle(target);
-        const item = target.closest(".session-index-item");
+        const item = target.closest(".session-index-item, .ui-card");
         const text = target.querySelector(".tool-op-argument") ?? target;
         const states = [target.matches(":hover") && "悬停", target.matches(":focus-visible") && "焦点",
           target.matches(":disabled") && "禁用", target.getAttribute("aria-invalid") === "true" && "错误",
           item?.classList.contains("active") && "选中", target.getAttribute("aria-expanded") === "true" && "展开"].filter(Boolean);
-        setInspection(`${states.join(" + ") || "默认"}\n背景  ${getComputedStyle(item ?? target).backgroundColor}\n文字  ${getComputedStyle(text).color}\n边框  ${style.borderColor}\n焦点  ${style.outline}\n阴影  ${style.boxShadow}\n透明度  ${style.opacity}`);
+        setInspection(`${states.join(" + ") || "默认"}\n背景  ${getComputedStyle(item ?? target, item?.hasAttribute("data-interactive") ? "::before" : null).backgroundColor}\n文字  ${getComputedStyle(text).color}\n边框  ${style.borderColor}\n焦点  ${style.outline}\n阴影  ${style.boxShadow}\n透明度  ${style.opacity}`);
       }, 150);
     };
     document.addEventListener("pointerover", inspect);
@@ -252,7 +320,8 @@ function Sample() {
   }, []);
   return <I18nContext.Provider value={UI_TEXT.zh}><div ref={ref} className="sample-root">
     {initialFamily === "field" ? <Fields /> : initialFamily === "navigation" ? <Navigation />
-      : initialFamily === "menu" ? <Menus /> : initialFamily === "feedback" ? <Feedback /> : <Tools />}
+      : initialFamily === "menu" ? <Menus /> : initialFamily === "feedback" ? <Feedback />
+      : initialFamily === "surface" ? <Surfaces /> : initialFamily === "tooltip" ? <Tooltips /> : <Tools />}
     <details className="sample-inspector"><summary>查看当前计算样式</summary><pre>{inspection}</pre></details>
   </div></I18nContext.Provider>;
 }

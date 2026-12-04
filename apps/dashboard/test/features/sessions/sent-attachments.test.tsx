@@ -44,7 +44,7 @@ test("sent file cards share the draft icon and extension display", () => {
   const attachments = ["orders.csv", "page.html", "old.xls", "new.xlsx", "archive.zip", "README"]
     .map((name, index) => ({ ...file, attachment_id: `file-${index}`, name }));
   const html = markup(attachments);
-  expect(html.match(/class="sent-file-card"/g)).toHaveLength(attachments.length);
+  expect(html.match(/data-testid="sent-file-open"/g)).toHaveLength(attachments.length);
   for (const extension of ["CSV", "HTML", "XLS", "XLSX"]) {
     expect(html).toContain(`src="${FILE_TYPE_ICONS[extension]}"`);
     expect(html).toContain(`>${extension}</span>`);

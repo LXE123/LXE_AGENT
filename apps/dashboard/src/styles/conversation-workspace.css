@@ -154,29 +154,6 @@
   font-size: var(--font-size-ui);
 }
 
-.welcome-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-  padding: var(--space-16);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--surface);
-}
-
-.welcome-panel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-}
-
-.welcome-panel-title {
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-}
-
 .welcome-metrics {
   display: grid;
   margin: 0;
@@ -1045,7 +1022,6 @@
 }
 
 .conversation-thinking-help {
-  position: relative;
   display: grid;
   width: 18px;
   height: 18px;
@@ -1060,43 +1036,6 @@
 .conversation-thinking-help:hover,
 .conversation-thinking-help:focus-visible {
   color: var(--text-soft);
-}
-
-/* The panel opens with visible overflow, so the hint floats above it instead of
-   pushing the heading (and the help button under the pointer) around. */
-.conversation-thinking-tooltip {
-  position: absolute;
-  z-index: 5;
-  right: -6px;
-  bottom: calc(100% + 18px);
-  display: grid;
-  width: 196px;
-  gap: var(--space-4);
-  padding: var(--space-8) var(--space-10);
-  border: 1px solid var(--fill);
-  border-radius: var(--radius-md);
-  background: var(--surface-popover);
-  box-shadow: var(--shadow-md);
-  color: var(--text-soft);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-ui);
-  opacity: 0;
-  pointer-events: none;
-  text-align: left;
-  transform: translateY(3px);
-  transition: opacity var(--duration-fast) ease, transform var(--duration-fast) ease;
-}
-
-.conversation-thinking-tooltip small {
-  color: var(--text-muted);
-  font-size: var(--font-size-caption);
-}
-
-.conversation-thinking-help:hover .conversation-thinking-tooltip,
-.conversation-thinking-help:focus-visible .conversation-thinking-tooltip,
-.conversation-thinking-help:focus-within .conversation-thinking-tooltip {
-  opacity: 1;
-  transform: none;
 }
 
 .conversation-thinking-scale-labels {

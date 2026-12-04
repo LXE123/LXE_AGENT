@@ -1,3 +1,4 @@
+import { Card, CardLink, Panel } from "../../shared/ui/surface";
 import { EmptyState, LoadingState } from "../../shared/ui/feedback";
 import { Notice } from "../../shared/ui/notice";
 // Landing view: last-24h overview with recent activity.
@@ -61,12 +62,11 @@ export function DashboardHome({
     .sort((a, b) => b.activations - a.activations)
     .slice(0, 5);
   const tiles = [
-    { label: t.home.todayTurns, value: totals ? formatNumber(totals.turns) : "—", tone: "" },
-    { label: t.usage.totalsReads, value: totals ? formatNumber(totals.skill_activations ?? 0) : "—", tone: "" },
+    { label: t.home.todayTurns, value: totals ? formatNumber(totals.turns) : "—" },
+    { label: t.usage.totalsReads, value: totals ? formatNumber(totals.skill_activations ?? 0) : "—" },
     {
       label: t.home.todayTokens,
-      value: totals ? formatNumber(totals.input_tokens + totals.output_tokens) : "—",
-      tone: ""
+      value: totals ? formatNumber(totals.input_tokens + totals.output_tokens) : "—"
     }
   ];
   return (
@@ -85,27 +85,24 @@ export function DashboardHome({
 
       <div className="home-tiles" aria-busy={overviewQuery.isPending}>
         {tiles.map((tile) => (
-          <button
-            className={tile.tone ? `home-tile ${tile.tone}` : "home-tile"}
-            key={tile.label}
-            type="button"
-            onClick={onOpenStats}
-          >
-            <span className="home-tile-value">{tile.value}</span>
-            <span className="home-tile-label">{tile.label}</span>
-          </button>
+          <Card interactive key={tile.label}>
+            <CardLink onClick={onOpenStats}>
+              <span className="home-metric">
+                <span className="home-tile-value">{tile.value}</span>
+                <span className="home-tile-label">{tile.label}</span>
+              </span>
+            </CardLink>
+          </Card>
         ))}
       </div>
       {!overview && <HomeQueryState error={overviewQuery.error} loading={overviewQuery.isPending} onRetry={() => { void overviewQuery.refetch(); }} />}
 
       <div className="home-columns">
-        <section className="home-panel" aria-labelledby="home-recent-title">
-          <div className="home-panel-heading">
-            <h2 id="home-recent-title">{t.home.recentSessions}</h2>
-            <Button variant="ghost" size="sm" trailingIcon={ChevronRight} className="home-panel-link" onClick={onOpenSessions}>
+        <Panel data-testid="home-recent" title={t.home.recentSessions} actions={
+            <Button variant="ghost" size="sm" trailingIcon={ChevronRight} onClick={onOpenSessions}>
               {t.home.viewAllSessions}
             </Button>
-          </div>
+          }>
           {sessions.length ? (
             <div className="home-session-list">
               {sessions.map((session) => (
@@ -126,15 +123,13 @@ export function DashboardHome({
           ) : (
             <HomeQueryState error={sessionsQuery.error} loading={sessionsQuery.isPending} empty={t.home.noSessions} onRetry={() => { void sessionsQuery.refetch(); }} />
           )}
-        </section>
+        </Panel>
 
-        <section className="home-panel" aria-labelledby="home-skills-title">
-          <div className="home-panel-heading">
-            <h2 id="home-skills-title">{t.home.activeSkills}</h2>
-            <Button variant="ghost" size="sm" trailingIcon={ChevronRight} className="home-panel-link" onClick={onOpenStats}>
+        <Panel data-testid="home-skills" title={t.home.activeSkills} actions={
+            <Button variant="ghost" size="sm" trailingIcon={ChevronRight} onClick={onOpenStats}>
               {t.home.viewStats}
             </Button>
-          </div>
+          }>
           {activeSkills.length ? (
             <div className="home-skill-list">
               {activeSkills.map((skill) => (
@@ -149,7 +144,7 @@ export function DashboardHome({
           ) : (
             <HomeQueryState error={skillsQuery.error} loading={skillsQuery.isPending} empty={t.home.noSkills} onRetry={() => { void skillsQuery.refetch(); }} />
           )}
-        </section>
+        </Panel>
       </div>
     </section>
   );

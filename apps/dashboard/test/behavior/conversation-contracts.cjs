@@ -448,7 +448,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     await js("behavior.ui.release('sessions.file.open')");
     await waitFor("document.querySelector('.turn-file-card-error')?.textContent.includes('EACCES: fixture sessions.file.open denied')",'file error');
     await js("behavior.ui.fail('sessions.file.open',false)");
-    await click('.turn-file-card'); await click('.turn-file-reveal'); await click('.sent-file-card');
+    await click('.turn-file-card'); await click('.turn-file-reveal'); await click('[data-testid=sent-file-open]');
     const requests=(await state()).calls.filter(c=>c.operation.startsWith('sessions.file.')||c.operation==='sessions.attachment.open');
     assert.deepEqual(requests.map(c=>c.input),[
       {session_id:'content-session',artifact_id:'artifact-handle'}, {session_id:'content-session',artifact_id:'artifact-handle'},
@@ -518,24 +518,17 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       await key('Tab', ['shift']);
     }
     assert.ok(await js("document.activeElement.matches('.conversation-thinking-help')"));
-    await waitFor("getComputedStyle(document.querySelector('.conversation-thinking-tooltip')).opacity === '1'", 'focused help shows the effort description');
+    await waitFor("getComputedStyle(document.querySelector('[role=tooltip]:popover-open')).opacity === '1'", 'focused help shows the effort description');
     assert.ok(await js(`document.querySelector('.conversation-thinking-help').ariaDescribedByElements[0]
-      === document.querySelector('.conversation-thinking-tooltip')`), 'effort help has an accessible description');
+      === document.querySelector('[role=tooltip]:popover-open')`), 'effort help has an accessible description');
     const thumbColors = [];
     for (const theme of ['dark', 'light']) {
       const colors = await js(`(() => {
         document.documentElement.dataset.theme = '${theme}';
         const menu = document.querySelector('${thinking}');
-        const tooltip = menu.querySelector('[role="tooltip"]');
-        // The hint floats outside the panel: nothing between it and the top layer may clip it,
-        // and it must stay on screen.
-        let clipped = false;
-        for (let node = tooltip.parentElement; node; node = node.parentElement) {
-          if (getComputedStyle(node).overflow !== 'visible') clipped = true;
-          if (node === menu) break;
-        }
+        const tooltip = menu.querySelector('.conversation-thinking-help').ariaDescribedByElements[0];
         const r = tooltip.getBoundingClientRect();
-        const inside = !clipped && r.width > 0 && r.height > 0 && r.left >= 0 && r.top >= 0
+        const inside = tooltip.matches(':popover-open') && tooltip.parentElement === document.body && r.width > 0 && r.height > 0 && r.left >= 0 && r.top >= 0
           && r.right <= innerWidth && r.bottom <= innerHeight;
         return {
           thumb: getComputedStyle(menu.querySelector('.conversation-thinking-knob')).backgroundColor,

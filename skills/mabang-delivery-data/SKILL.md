@@ -42,3 +42,12 @@ metadata:
   - WMS 装箱下载返回空内容或空文件（包括非 Excel 报错中响应头和正文均为空）时，向用户确认该单装箱数据在 ERP 中是否仍存在。
   - 认证失败诊断包含 `stage`、URL、异常和 `auth_environment`（WMS 前置刷新 FBA token 时也可能在 `stage=fba_delivery` 失败）；等待 token 失败的 `details` 结合 `frame`、读取次数及 `last_read_error` 判断：`target_frame_missing`（无匹配 frame）、`storage_read_failed`（读取均失败）、`storage_value_empty`（读取完成但 token 为空）。
   - 认证获取或恢复失败时结束本次尝试并报告诊断，不自行重刷；需用户明确要求后再重试。
+
+## 工作台任务
+
+收到「工作台任务」消息时，按 `task` 执行；`params` 已由用户在表单中确认，不再询问用途或拆分方式：
+
+- `delivery-csv`：对 `delivery_no` 中每个单号依次调用 `lxeskill mabang delivery export --delivery-no <SP>`。
+- `packing-list`：对 `delivery_no` 中每个单号依次调用 `lxeskill mabang delivery packing-list export --delivery-no <SP> --split-mode <split_mode>`。
+
+某个单号失败时记下实际诊断，继续处理其余单号。全部处理完后，一次调用 `send_files` 交付所有成功单号的 `terminal.files`，并逐单说明结果（拆分文件、`split_skipped_reason`）或失败原因。

@@ -76,7 +76,7 @@ export function ToolsView({
                     <div className="grid-list catalog-grid">
                       {toolset.tools.map((tool) => (
                         <button
-                          className="item-card item-button catalog-item"
+                          className="catalog-item catalog-item-action"
                           key={tool.name}
                           type="button"
                           onClick={() => onOpen({ type: "tool", item: tool, title: tool.name })}

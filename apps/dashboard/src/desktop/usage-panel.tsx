@@ -1,3 +1,5 @@
+import { Card } from "../shared/ui/surface";
+import { Tooltip } from "../shared/ui/tooltip";
 import { Button } from "../shared/ui/button";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { RefreshCw } from "lucide-react";
@@ -46,21 +48,24 @@ export function UsagePanel({ desktop, headingRef, language }: {
           {loading ? t.desktop.usage.loading : t.desktop.usage.refresh}
         </Button>
       </div>
-      <div className="desktop-usage-card" aria-busy={loading}>
+      <Card padding="lg" aria-busy={loading}>
         <div className="desktop-usage-account">
           <strong><ProviderBrandMark provider="deepseek" size={ICON.lg} />DeepSeek</strong>
           {balance?.source ? <span>{t.desktop.usage[balance.source]}</span> : null}
         </div>
-        <div className="desktop-usage-value" aria-live="polite" title={updated}>
-          {hasBalance ? balance!.balances.map(item => (
-            <div className="desktop-usage-amount" key={item.currency}>
-              <span>{item.currency === "CNY" ? "¥" : "$"}</span>
-              <strong>{item.total_balance}</strong>
-              <small>{item.currency}</small>
-            </div>
-          )) : <strong className="desktop-usage-placeholder">—</strong>}
-          <span className="desktop-usage-label">{t.desktop.usage.availableBalance}</span>
-        </div>
+        <Tooltip content={updated}>
+          <div role="group" aria-label={t.desktop.usage.availableBalance} tabIndex={updated ? 0 : undefined}
+            className="desktop-usage-value" aria-live="polite">
+            {hasBalance ? balance!.balances.map(item => (
+              <div className="desktop-usage-amount" key={item.currency}>
+                <span>{item.currency === "CNY" ? "¥" : "$"}</span>
+                <strong>{item.total_balance}</strong>
+                <small>{item.currency}</small>
+              </div>
+            )) : <strong className="desktop-usage-placeholder">—</strong>}
+            <span className="desktop-usage-label">{t.desktop.usage.availableBalance}</span>
+          </div>
+        </Tooltip>
         {balance?.status === "unconfigured" ? <p className="desktop-usage-hint">{t.desktop.usage.unconfigured}</p> : null}
         {balance?.status === "error" ? (
           <div className="desktop-usage-error" role="status">
@@ -68,7 +73,7 @@ export function UsagePanel({ desktop, headingRef, language }: {
             <details><summary>{t.desktop.usage.details}</summary><pre>{balance.error}</pre></details>
           </div>
         ) : null}
-      </div>
+      </Card>
     </section>
   );
 }

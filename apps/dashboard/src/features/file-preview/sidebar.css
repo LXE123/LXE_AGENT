@@ -298,9 +298,8 @@
   width:100%}
 .turn-file-item .file-open-split .file-open-part:first-child, .sent-file-with-actions .file-open-split .file-open-part:first-child {
   flex:1}
-.sent-file-with-actions:has(>.file-open-control) {
-  width:288px;
-  padding-right:var(--space-8)}
+.sent-attachment:has(.file-open-control) { width:288px; }
+.sent-file-with-actions:has(>.file-open-control) { padding-right:var(--space-8); }
 
 /* The resize target sits before the divider, so it belongs to the chat canvas.
    Keep its hit area and feedback while avoiding a panel-coloured strip there. */
@@ -365,10 +364,10 @@
 .file-open-split .file-open-part:disabled { cursor:default; opacity:.45; }
 
 .tools-start { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; justify-content:safe center; align-items:center; gap:var(--space-16); padding:var(--space-32) var(--space-24); color:var(--text-soft); }
-.tools-start>.tools-start-card { width:100%; max-width:420px; display:flex; align-items:center; gap:var(--space-20); padding:var(--space-20); border:1px solid var(--border); border-radius:var(--radius-xl); background:var(--surface); color:var(--text); text-align:left; cursor:pointer; }
-.tools-start>.tools-start-card:hover { background:var(--fill); border-color:var(--border-strong); }
-.tools-start>.tools-start-card>svg { color:var(--text-soft); flex:none; }
-.tools-start>.tools-start-card:hover>svg { color:var(--text); }
+.tools-start-card { width:100%; max-width:420px; }
+.tools-start .tools-start-content { display:flex; flex-direction:row; align-items:center; gap:var(--space-20); color:var(--text); }
+.tools-start-content>svg { color:var(--text-soft); flex:none; }
+.tools-start-content:hover>svg { color:var(--text); }
 .tools-start span { min-width:0; display:flex; flex-direction:column; gap:var(--space-4); }
 .tools-start strong { font-size:var(--font-size-body); font-weight:var(--font-weight-medium); }
 .tools-start small { font-size:var(--font-size-small); color:var(--text-soft); }
@@ -395,11 +394,11 @@
   .file-text-actions, .file-zoom-bar, .file-pdf-navigation, .file-failure-panel,
   .file-error-details, .tools-start, .tool-status),
 .file-action-notice.tool-sidebar-theme {
-  & :is(:where(.file-tab-control, .file-tree-entry, .file-open-part, .tools-start-card), input, select, summary):focus-visible {
+  & :is(:where(.file-tab-control, .file-tree-entry, .file-open-part), input, select, summary):focus-visible {
     outline:2px solid var(--accent);
     outline-offset:-2px;
   }
-  & :where(.file-tab-control, .file-tree-entry, .file-open-part, .tools-start-card):disabled {
+  & :where(.file-tab-control, .file-tree-entry, .file-open-part):disabled {
     color:var(--text-disabled);
     opacity:1;
     cursor:default;
@@ -412,7 +411,6 @@
   background:var(--surface-popover);
   color:var(--text);
 }
-.tools-start>.tools-start-card:active { background:var(--fill-selected); }
 
 .file-html-preview { display:block; width:100%; flex:1; min-height:0; border:0; background:var(--paper); color-scheme:light; }
 

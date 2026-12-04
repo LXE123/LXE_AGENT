@@ -1,3 +1,4 @@
+import { Card, CardLink } from "../../shared/ui/surface";
 import { EmptyState } from "../../shared/ui/feedback";
 import { Checkbox } from "../../shared/ui/choice";
 import { Notice } from "../../shared/ui/notice";
@@ -175,12 +176,16 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
           <span>1</span><div><h3>{t.sourceTitle}</h3><p>{t.sourceHint}</p></div>
         </div>
         <div className="workbench-source-actions">
-          <button className="workbench-source-card" disabled={!supported || busy} onClick={() => selectSources("files")} type="button">
-            <Files size={ICON.lg} /><span><strong>{t.selectFiles}</strong><small>{t.selectFilesHint}</small></span>
-          </button>
-          <button className="workbench-source-card" disabled={!supported || busy} onClick={() => selectSources("folder")} type="button">
-            <FolderOpen size={ICON.lg} /><span><strong>{t.selectFolder}</strong><small>{t.selectFolderHint}</small></span>
-          </button>
+          <Card interactive>
+            <CardLink disabled={!supported || busy} onClick={() => selectSources("files")}><span className="workbench-source-content">
+              <Files size={ICON.lg} /><span><strong>{t.selectFiles}</strong><small>{t.selectFilesHint}</small></span>
+            </span></CardLink>
+          </Card>
+          <Card interactive>
+            <CardLink disabled={!supported || busy} onClick={() => selectSources("folder")}><span className="workbench-source-content">
+              <FolderOpen size={ICON.lg} /><span><strong>{t.selectFolder}</strong><small>{t.selectFolderHint}</small></span>
+            </span></CardLink>
+          </Card>
         </div>
         {selection ? (
           <Notice tone="success" title={selection.display_path}>{t.selectionReady}</Notice>
@@ -210,13 +215,15 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
             <span>2</span><div><h3>{t.reviewTitle}</h3><p>{t.reviewHint}</p></div>
           </div>
           {busy ? (
-            <div className="workbench-progress" aria-live="polite">
-              <div><strong>{task.current_file || t.preparing}</strong><span>{t.progress(task.processed, task.total)}</span></div>
-              {task.total > 0 ? (
-                <div className="workbench-progress-track" role="progressbar" aria-label={t.progress(task.processed, task.total)} aria-valuemin={0} aria-valuemax={task.total} aria-valuenow={task.processed}><i style={{ width: `${progress}%` }} /></div>
-              ) : <div />}
-              <Button size="lg" icon={Square} className="workbench-cancel workbench-action" onClick={cancel}>{t.cancel}</Button>
-            </div>
+            <Card aria-live="polite">
+              <div className="workbench-progress">
+                <div><strong>{task.current_file || t.preparing}</strong><span>{t.progress(task.processed, task.total)}</span></div>
+                {task.total > 0 ? (
+                  <div className="workbench-progress-track" role="progressbar" aria-label={t.progress(task.processed, task.total)} aria-valuemin={0} aria-valuemax={task.total} aria-valuenow={task.processed}><i style={{ width: `${progress}%` }} /></div>
+                ) : <div />}
+                <Button size="lg" icon={Square} className="workbench-cancel workbench-action" onClick={cancel}>{t.cancel}</Button>
+              </div>
+            </Card>
           ) : null}
           {countEntries.length ? (
             <div className="workbench-counts">

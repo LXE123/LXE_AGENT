@@ -1,8 +1,9 @@
+import { Panel } from "../../shared/ui/surface";
 import { InlineError } from "../../shared/ui/feedback";
 import { Menu, MenuItemRadio, useMenu } from "../../shared/ui/menu";
 import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
-import React, { useId, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import { ChevronDown, Shield, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { PendingApproval, PermissionMode } from "@lxe/desktop-protocol";
 import { ICON } from "../../shared/icon-size";
@@ -69,7 +70,6 @@ export function ApprovalGate({ requests, ready, onChanged, children }: { request
 
 export function ApprovalCard({ request, count, onChanged, onBusy }: { request: PendingApproval; count: number; onChanged?(): void; onBusy?(busy: boolean): void }) {
   const t = useUiText().permissions;
-  const headingId = useId();
   const title = { exec: t.runTitle, write: t.writeTitle, edit: t.editTitle }[request.tool];
   const actions = useApprovalActions();
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
@@ -81,17 +81,16 @@ export function ApprovalCard({ request, count, onChanged, onBusy }: { request: P
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { lock.current = false; setBusy(false); onBusy?.(false); onChanged?.(); }
   };
-  return <section className="permission-approval conversation-chrome-theme" aria-labelledby={headingId} aria-busy={busy} data-request-id={request.request_id}>
-    <header className="permission-approval-heading"><h3 id={headingId}>{title}</h3>
-      {count > 1 ? <span className="permission-approval-count">{count} {t.pending}</span> : null}</header>
+  return <Panel title={title} headingLevel={3} data-testid="permission-approval" aria-busy={busy} data-request-id={request.request_id}
+    actions={count > 1 ? <span className="permission-approval-count">{count} {t.pending}</span> : undefined}>
     <div className="permission-approval-body">
       <p className="permission-approval-mode">{t.requestedMode} <strong>{labels[request.target_mode]}</strong></p>
       <p className="permission-approval-reason">{request.justification}</p>
       <ApprovalOperation request={request} />
     </div>
     {error ? <div className="permission-approval-error"><Notice tone="danger">{error}</Notice></div> : null}
-    <footer><Button disabled={busy} onClick={() => void decide("deny")}>{t.deny}</Button><Button className="permission-allow" disabled={busy} onClick={() => void decide("allow")}>{t.allow}</Button></footer>
-  </section>;
+    <footer className="permission-approval-actions"><Button disabled={busy} onClick={() => void decide("deny")}>{t.deny}</Button><Button className="permission-allow" disabled={busy} onClick={() => void decide("allow")}>{t.allow}</Button></footer>
+  </Panel>;
 }
 
 /** Render the frozen host preview, without rereading files or changing the operation. */

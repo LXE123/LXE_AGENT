@@ -61,5 +61,14 @@ body.cds-sample-body { margin: 0; min-height: 0; height: auto; overflow: auto; b
 
 .gallery-menu-triggers { display: flex; align-items: center; justify-content: space-between; }
 .gallery-feedback { display: grid; gap: var(--space-12); }
+.gallery-tooltips { display: grid; justify-items: start; gap: var(--space-12); padding-bottom: var(--space-32); }
+#hint-right { position: fixed; top: 40%; right: 0; }
+#hint-bottom { position: fixed; bottom: 0; right: var(--space-16); }
 #feedback-spinners > span { display: inline-flex; align-items: center; gap: var(--space-4); }
 #feedback-retry { width: min(100%, 30ch); min-width: 0; }
+
+.gallery-surfaces { display: grid; gap: var(--space-16); max-width: 32ch; }
+.gallery-file-list { display: grid; gap: var(--space-12); }
+.gallery-raised-row { display: flex; justify-content: space-between; gap: var(--space-8); }
+.gallery-file-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
+.gallery-toolbar nav { flex-wrap: wrap; }

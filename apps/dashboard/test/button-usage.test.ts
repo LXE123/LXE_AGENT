@@ -18,7 +18,7 @@ const css = files("**/*.css").map(file => {
 
 const allowed = {
   "desktop/erp-settings-tabs.tsx": 1, // workspace navigation tab.
-  "desktop/shell.tsx": 2, // settings navigation item and two-line shortcut card.
+  "desktop/shell.tsx": 1, // settings navigation item.
   "desktop/sidebar-status.tsx": 1, // sidebar settings and brand mark.
   "desktop/update-control.tsx": 2, // custom download progress ring.
   "desktop/windows-titlebar.tsx": 1, // Windows title-bar menu.
@@ -27,8 +27,7 @@ const allowed = {
   "features/file-preview/FileTree.tsx": 1, // file tree entry.
   "features/file-preview/OpenFileButton.tsx": 2, // split open-with control.
   "features/file-preview/Sidebar.tsx": 2, // file tab or its close control.
-  "features/file-preview/ToolPanels.tsx": 1, // two-line tool card.
-  "features/home/view.tsx": 2, // home metric tile, home session row.
+  "features/home/view.tsx": 1, // home session row.
   "features/runtime-status/view.tsx": 2, // runtime status row, runtime status trigger.
   "features/sessions/ComposerCandidateMenu.tsx": 2, // composer file picker navigation.
   "features/sessions/MessageQuoteRow.tsx": 2, // quote preview row with comment indicator, selectable multiline quotation.
@@ -38,19 +37,19 @@ const allowed = {
   "features/sessions/draft-image-attachment.tsx": 2, // attachment preview tile, and the remove button floating over the image.
   "features/sessions/image-views.tsx": 2, // attachment preview tile or file card, image group disclosure with rotating chevron.
   "features/sessions/permissions.tsx": 1, // Composer permission picker trigger.
-  "features/sessions/sent-attachments.tsx": 2, // attachment preview tile or file card.
+  "features/sessions/sent-attachments.tsx": 1, // image preview tile.
   "features/sessions/view.tsx": 15, // Transcript disclosures, file cards, composer controls and session navigation.
   "features/sessions/virtual-window.tsx": 1, // floating jump-to-latest pill; it must stay opaque over transcript text.
   "features/sessions/workspaces.tsx": 2, // workspace group disclosure, sidebar new conversation control.
   "features/skills/view.tsx": 3, // catalog section disclosure, catalog item card.
   "features/stats/view.tsx": 1, // interactive chart bar.
   "features/tools/view.tsx": 2, // catalog section disclosure, catalog item card.
-  "features/workbench/fba-capacity-view.tsx": 1, // two-line run history row.
+  "features/workbench/skill-task-view.tsx": 1, // two-line run history row.
   "features/workbench/index-view.tsx": 2, // workspace navigation tab and workbench tool card.
-  "features/workbench/view.tsx": 2, // two-line file source card.
   "features/workspace-apps/WorkspaceOpenButton.tsx": 2, // split open-with control.
   "shared/navigation-rail.tsx": 1, // navigation rail item.
   "shared/ui/browser-toolbar.tsx": 2, // reload icon rotates with navigation state, custom home-page icon element.
+  "shared/ui/surface.tsx": 1, // native CardLink action.
   "shared/ui/menu.tsx": 1, // Shared action and radio menu items.
   "shared/ui/markdown.tsx": 1, // inline link with arbitrary Markdown children.
   "shared/workspace-view.tsx": 1, // workspace navigation tab.

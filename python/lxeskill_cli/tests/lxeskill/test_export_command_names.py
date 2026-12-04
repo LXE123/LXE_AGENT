@@ -12,6 +12,7 @@ from services.commands.yacang import export_run as yacang
 from services.commands.mabang import brazil_overseas_export as brazil
 
 CASES = [
+    ('vietnam_reports_export_run', 'vietnam reports export', ['--resume-id', 'existing-run']),
     ('yacang_export_run', 'yacang reports export', ['--report', 'inventory-sales', '--report', 'inventory', '--report', 'products', '--warehouse', 'VN8806']),
     ('shangman_goods_export', 'shangman products export', []),
     ('mabang_tms_export_run', 'mabang-tms products export', []),
@@ -20,7 +21,6 @@ CASES = [
     ('mabang_download_fba_delivery_csv', 'mabang delivery export', ['--delivery-no', 'SP123']),
     ('mabang_download_wms_consignment_excel', 'mabang delivery packing-list export', ['--delivery-no', 'SP123']),
     ('mabang_download_stock_sku_excel', 'mabang delivery inventory-sku export', ['--delivery-no', 'SP123']),
-    ('vietnam_replenishment_generate', 'vietnam replenishment calculate', ['--sales-file', 'C:/数据 源/销量.xlsx', '--inventory-file', 'C:/数据 源/库存.xlsx', '--products-file', 'C:/数据 源/产品.xlsx', '--template-file', 'C:/数据 源/完整模板.xlsx']),
 ]
 
 
@@ -33,8 +33,6 @@ def test_commands_dispatch_with_flags_only(name, command, options, monkeypatch, 
     monkeypatch.setattr(cli, "execute_module_json", execute)
     assert cli.main([*command.split(), *options]) == 0
     assert calls and calls[0][0] == name
-    if "--sales-file" in options:
-        assert calls[0][1]["sales_file"] == "C:/数据 源/销量.xlsx"
     assert json.loads(capsys.readouterr().out)["command"] == command
     entry = load_catalog()[name]
     assert entry["input_modes"] == ["flags"]

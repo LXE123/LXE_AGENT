@@ -1,5 +1,3 @@
-/* CDS: purpose colors, secondary text and restrained elevation.
-   Preserve LXE's compact card layout; color and elevation follow the shared theme. */
 .content-panel.home-theme {
   padding: var(--space-24) var(--space-24) 92px;
   background: var(--surface);
@@ -19,34 +17,13 @@
 .home-theme .home-tiles {
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-12);
 }
-.home-theme .home-tile {
-  min-width: 0; padding: var(--space-16) var(--space-16); gap: var(--space-4);
-  border: 1px solid var(--border); border-radius: var(--radius-xl);
-  background: transparent; box-shadow: none; transition: background var(--duration-fast) ease;
-}
-.home-theme .home-tile:hover { background: var(--fill); transform: none; }
 .home-theme .home-tile-value {
   color: var(--text); font-size: var(--font-size-title);
   font-weight: var(--font-weight-medium); line-height: var(--line-height-tight); font-variant-numeric: tabular-nums;
 }
 .home-theme .home-tile-label { color: var(--text-soft); font-size: var(--font-size-ui); }
-.home-theme .home-tile.tone-danger .home-tile-value { color: var(--danger); }
-.home-theme .home-tile.tone-zero .home-tile-value { color: var(--text-soft); }
 .home-theme .home-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-16); }
-.home-theme .home-panel {
-  min-width: 0; padding: var(--space-16) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-xl);
-  background: transparent; box-shadow: none;
-}
-.home-theme .home-panel-heading {
-  align-items: center; gap: var(--space-10); margin: 0 0 var(--space-8); padding: 0;
-}
-.home-theme .home-panel-heading h2 {
-  margin: 0; font-size: var(--font-size-body); line-height: var(--line-height-ui); font-weight: var(--font-weight-semibold);
-}
-.home-theme .home-panel-link {
-  flex-shrink: 0;
-}
-.home-theme :where(.home-tile, .home-session-row):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.home-theme .home-session-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .home-theme .home-session-row {
   min-width: 0; margin: 0 calc(var(--space-8) * -1); padding: var(--space-8) var(--space-8); gap: var(--space-2);
   border-bottom: 1px solid var(--border); border-radius: var(--radius-md);
@@ -68,8 +45,7 @@
 }
 @media (max-width: 620px) {
   .content-panel.home-theme { padding: var(--space-12) var(--space-12) 88px; }
-  .home-theme .home-panel-heading { gap: var(--space-6); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .home-theme :is(.home-tile, .home-session-row) { transition: none; }
+  .home-theme .home-session-row { transition: none; }
 }

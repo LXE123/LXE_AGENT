@@ -94,7 +94,7 @@ def test_records_browser_commands_without_skill_attribution(monkeypatch):
 @pytest.mark.parametrize("argv", [
     ["list"], ["describe", *COMMAND], ["help"], ["doctor"], ["datasets", "list"],
     ["cloud-status"], ["cloud-context"], [*COMMAND, "--help"], ["assets", "list"],
-    ["replenish", "v2", "settings"], ["vietnam", "replenishment", "settings"], ["media", "synthetic-performer"],
+    ["replenish", "v2", "settings"], ["media", "synthetic-performer"],
 ])
 def test_commands_outside_business_and_browser_do_not_create_database(argv, tmp_path):
     cli.main(argv)

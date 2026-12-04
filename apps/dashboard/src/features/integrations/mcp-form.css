@@ -5,12 +5,8 @@
 .mcp-form h3 { margin: 0 0 var(--space-4); font-size: var(--font-size-title-sm); font-weight: var(--font-weight-semibold); }
 .mcp-form fieldset { min-width: 0; margin: 0; border: 0; padding: 0; }
 .mcp-form .mcp-form-fields { display: grid; gap: var(--space-12); }
-.mcp-form .mcp-form-panel {
-  display: grid; gap: var(--space-16); padding: var(--space-16); border: 1px solid var(--border);
-  border-radius: var(--radius-lg); background: var(--surface);
-}
-.mcp-form .mcp-form-panel[hidden] { display: none; }
-.mcp-form-panel legend { font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); }
+.mcp-form-group { display: grid; gap: var(--space-16); }
+.mcp-form-group legend { font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); }
 .mcp-transport legend, .mcp-entry-list legend { margin-bottom: var(--space-6); }
 .mcp-form details { padding-top: var(--space-12); border-top: 1px solid var(--border); }
 .mcp-form details > :not(summary) { margin-top: var(--space-16); }
@@ -21,5 +17,4 @@
 .mcp-form-actions { justify-content: flex-end; }
 @container capabilities-content (max-width: 420px) {
   .capabilities-theme .connection-section-heading { align-items: flex-start; flex-wrap: wrap; }
-  .mcp-form .mcp-form-panel { padding: var(--space-12); }
 }

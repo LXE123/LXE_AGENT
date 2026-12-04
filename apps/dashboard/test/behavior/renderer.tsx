@@ -7,9 +7,7 @@ import { MarkdownFixture, type MarkdownSurface } from "./markdown-fixture";
 import { createDashboardContractFixture } from "./dashboard-contract-fixture";
 import { activityFixture } from "./activity-fixture";
 import { createHomeFixture } from "./home-fixture";
-import { createWorkbenchDetailsFixture, createFbaCapacityFixture, workbenchMediaTask } from "./workbench-details-fixture";
-import type { DesktopVietnamSettingsState } from "@lxe/desktop-protocol";
-import { VietnamSettingsWorkbench } from "../../src/features/workbench/vietnam-settings-view";
+import { createWorkbenchDetailsFixture, createSkillTaskFixture, workbenchMediaTask } from "./workbench-details-fixture";
 import { useApprovalsQuery } from "../../src/api/queries";
 import type { DesktopConversationActivityPayload, PendingApproval, PendingUserQuestion, PermissionMode } from "@lxe/desktop-protocol";
 import { FilePreviewLayout } from "../../src/features/file-preview/Sidebar";
@@ -40,7 +38,7 @@ const homeMode = new URLSearchParams(location.search).has("home-fixture");
 const homeFixture = createHomeFixture(new URLSearchParams(location.search).get("home-state") ?? "ready");
 const workbenchDetailsMode = new URLSearchParams(location.search).has("workbench-fixture");
 const workbenchDetailsFixture = createWorkbenchDetailsFixture(calls);
-const fbaCapacityFixture = createFbaCapacityFixture(calls);
+const skillTaskFixture = createSkillTaskFixture(calls);
 const contractFixture = createDashboardContractFixture(calls);
 const updateRelease: DesktopUpdateRelease = {version:"0.2.0",build_id:"renderer-build",file_name:"fixture.exe",size:100,sha512:"fixture",notes:"Renderer update"};
 let updateState: DesktopUpdateState = {phase:"unsupported"};
@@ -54,14 +52,6 @@ let slowCandidates = false;
 let candidateOverride: { path: string; kind: "file" | "directory" }[] | undefined;
 const pendingCandidates: (() => void)[] = [];
 const referenceSkills = ["office-xlsx", "office-docx", "office-pptx"].map(name => ({ name, description: "Office fixture skill", type: "default", references: [], location: "/skills/" + name + "/SKILL.md" }));
-let vietnamUploadError: boolean | string = false;
-let vietnamReadError = false;
-let vietnamExportMode: "success" | "cancel" | "error" | "hold" = "success";
-let releaseVietnamExport: (() => void) | undefined;
-let vietnamState: DesktopVietnamSettingsState = { directory: "/fixture/app/skill-data/vietnam-stock-recommendation",
-  parameters: { sales_weight_7d: "0.6", sales_weight_15d: "0.3", sales_weight_30d: "0.1",
-    day_adjustment_7d: "0", day_adjustment_15d: "0.8", day_adjustment_30d: "0.8", exchange_rate: "3900" },
-  template: null, template_error: null, parameters_error: null };
 let chosenFile = "";
 let chosenDirectory: string | null = "/fixture/chosen";
 let sendFailure = false;
@@ -272,28 +262,6 @@ const desktop = {
   installUpdate: async target => { calls.push({operation:"update.install",input:target}); return updateState={phase:"ready",release:updateRelease}; },
   applyAppearance: async () => {},
   listInputAssets: async () => [],
-  getVietnamSettings: async () => {
-    if (vietnamReadError) throw new Error("PermissionError: fixture settings denied");
-    return structuredClone(vietnamState);
-  },
-  exportVietnamTemplate: async () => {
-    calls.push({ operation: "vietnam.export-template", input: "current" });
-    if (vietnamExportMode === "hold") await new Promise<void>(resolve => { releaseVietnamExport = resolve; });
-    if (vietnamExportMode === "cancel") return null;
-    if (vietnamExportMode === "error") throw new Error("PermissionError: fixture export denied");
-    return { path: "/fixture/导出 文件/current-template.xlsx" };
-  },
-  saveVietnamParameters: async input => {
-    calls.push({ operation: "vietnam.save", input });
-    vietnamState.parameters = structuredClone(input);
-    return structuredClone(vietnamState);
-  },
-  uploadVietnamTemplate: async () => {
-    if (vietnamUploadError) throw new Error(typeof vietnamUploadError === "string" ? vietnamUploadError : "BadZipFile: synthetic selected workbook");
-    vietnamState.template = { file_name: "越南备货清单.xlsx", path: "/fixture/app/越南备货清单.xlsx", size_bytes: 5000, updated_at: "2026-10-08T08:00:00Z" };
-    vietnamState.template_error = null;
-    return structuredClone(vietnamState);
-  },
   onStatusChanged: (listener: (value: DesktopHealth) => void) => {
     notifyHealth = listener;
     return () => { notifyHealth = undefined; };
@@ -332,7 +300,7 @@ const dashboard = {
   async call(call: { operation: string; input: Record<string, unknown> }) {
     calls.push(structuredClone(call));
     if (workbenchDetailsMode) {
-      const result = fbaCapacityFixture.rpc(call);
+      const result = skillTaskFixture.rpc(call);
       if (result !== undefined) return result;
     }
     if (call.operation === "automations.list" || call.operation === "skills.user.list") return { items: [], total: 0 };
@@ -411,7 +379,7 @@ const files = {
   async call(call: { operation: string; input: any }) {
     if (["focus-preview", "release"].includes(call.operation)) return { ok: true, value: undefined };
     if (workbenchDetailsMode) {
-      const result = fbaCapacityFixture.file(call);
+      const result = skillTaskFixture.file(call);
       if (result !== undefined) return result;
     }
     if (!referenceMode && !fileLinksFixture) throw new Error(`Unexpected fixture file operation: ${call.operation}`);
@@ -564,26 +532,10 @@ const fixture = {
       </div>
     </article></main>));
   },
-  vietnamUploadFailure(value: boolean | string) { vietnamUploadError = value; },
   assets: workbenchDetailsFixture.controls,
-  fba: fbaCapacityFixture.controls,
+  skillTask: skillTaskFixture.controls,
   homeReady() { homeFixture.ready(); },
   workbenchMedia(mode: "scan" | "running" | "apply") { contractFixture.controls.task(workbenchMediaTask(mode)); },
-  vietnamExportMode(value: typeof vietnamExportMode) { vietnamExportMode = value; },
-  releaseVietnamExport() { releaseVietnamExport?.(); },
-  vietnamReadFailure(value: boolean) { vietnamReadError = value; },
-  vietnamCorruptSettings() {
-    vietnamState.parameters = null;
-    vietnamState.parameters_error = "JSONDecodeError: fixture broken parameters";
-    vietnamState.template = null;
-    vietnamState.template_error = "BadZipFile: fixture broken template";
-  },
-  mountVietnam(language: "en" | "zh") {
-    reset();
-    flushSync(() => root!.render(<I18nContext.Provider value={UI_TEXT[language]}>
-      <div style={{ padding: 24, maxWidth: 900, margin: "auto" }}><VietnamSettingsWorkbench onBack={() => {}} /></div>
-    </I18nContext.Provider>));
-  },
   chooseFile(value: string) { chosenFile = value; },
   failCreation(value: boolean) { creationFailure = value; },
   holdCreation(value: boolean) { holdCreation = value; },

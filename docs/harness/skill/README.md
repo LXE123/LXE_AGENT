@@ -38,6 +38,58 @@ Skill 正文引用的相对资源路径，以该 Skill 所在目录为基准，�
 
 实现入口：[发现与校验](../../../packages/agent/runtime/src/tooling/skills.ts)、[用户文件管理](../../../packages/agent/runtime/src/tooling/user-skill-files.ts)。
 
+## 工作台任务表单
+
+技能可以带一个可选的 `agents/lxe.yaml`，声明能在桌面工作台「技能任务」里运行的任务和表单字段。`agents/` 放各客户端自己的配置，其他客户端会忽略 `lxe.yaml`，不影响技能本身。文件只描述参数，怎么执行写在 SKILL.md 里。内置技能由项目维护，团队技能由发布者维护。
+
+```yaml
+version: 1
+tasks:
+  - id: packing-list            # 小写字母、数字、连字符；技能内唯一，发布后不要改（运行记录按它区分）
+    title: 获取装箱数据          # 卡片标题，最多 16 个字
+    summary: 输入 SP 单号，导出 WMS 托运单装箱 Excel。   # 最多 40 个字
+    icon: package               # 可选，见下文图标
+    full_access: offer          # 可选，表单提供 Full access 开关
+    fields:
+      - id: delivery_no         # 小写字母、数字、下划线；任务内唯一
+        label: SP 单号
+        type: text
+        multiple: true          # 每行一个值，发送时去空行、去重
+        pattern: '^SP\d+$'
+        required: true
+      - id: split_mode
+        label: 拆分方式
+        type: choice
+        options:
+          - { value: auto, label: 自动拆分 }
+          - original            # 只写值时，显示的文字就是值
+```
+
+字段类型：`text`（`pattern`、`placeholder`、`max_length`、`multiple`）、`number`（`min`、`max`、`integer`）、`choice` 和 `multi-choice`（必须有 `options`；`multi-choice` 可写 `default: all`）、`switch`。所有字段都可以写 `required`、`default` 和 `help`。`default` 必须是合法取值。v1 只有写死的选项，没有动态选项、文件字段和字段联动。图标可选 `boxes`、`calculator`、`chart`、`file-spreadsheet`、`list-checks`、`package`、`ship`、`store`、`table`、`truck`、`warehouse`；不认识的名称用默认图标。
+
+agentcli 在 `skills.list` 里读取并校验这个文件（上限 64 KB），结果放进 `tasks`；不通过时放进 `tasks_error`，指出第一个出错的位置，例如 `tasks[0].fields[1].options`。未知的键、重复的 ID 和不合法的正则都会被拒绝。校验规则在 [`skill-tasks.ts`](../../../packages/foundation/desktop-protocol/src/skill-tasks.ts)。
+
+用户点“开始”后，工作台在新对话里发送：
+
+````text
+/mabang-delivery-data
+
+工作台任务：获取装箱数据（packing-list）
+下面的参数已在表单中确认，不再重复询问；执行中遇到需要用户决定的情况照常提问。
+
+```yaml
+task: packing-list
+params:
+  delivery_no:
+    - SP2600123456
+  split_mode: auto
+```
+````
+
+所以带任务表单的技能要在 SKILL.md 里加一节「工作台任务」，按任务 ID 写清怎么执行；多值参数按“逐个处理、某个失败继续其余、最后一次 `send_files` 交付并逐个说明”处理。工作台把这一轮 `send_files` 交付的文件和 AI 的最后一条回复当作结果。仓库测试会检查每个内置技能的 `agents/lxe.yaml` 都能通过校验，且 SKILL.md 提到了每个任务 ID。
+
+作者可以在 LXE 里请 skill-creator 给技能加表单，写法见 [skills/skill-creator/references/workbench-tasks.md](../../../skills/skill-creator/references/workbench-tasks.md)。`quick_validate.py` 会检查 `agents/lxe.yaml`，它和工作台的 TypeScript 校验器用同一组样例核对规则和报错。
+
 ## 业务指引与 CLI
 
 lxeskillCLI 的命令契约由其自身维护；调用方通过 `lxeskill list`、`lxeskill describe ...`、`lxeskill datasets list` 按需查询。Agent 工具使用通用执行权限和进程规则，不直接加载 `catalog.json`。

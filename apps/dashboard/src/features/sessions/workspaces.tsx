@@ -56,7 +56,7 @@ function WorkspaceGroup({ workspace, label, props, menuId, onActions }: {
       </button>
       {workspace ? <>
         <IconButton icon={MoreHorizontal} className="workspace-icon-button workspace-actions-trigger" disabled={!props.enabled}
-          title={t.workspaces.actions} label={`${t.workspaces.actions}: ${label}`} aria-haspopup="menu"
+          tooltip={t.workspaces.actions} label={`${t.workspaces.actions}: ${label}`} aria-haspopup="menu"
           aria-expanded={!!menuId} aria-controls={menuId} popoverTarget={menuId}
           onClick={event => { event.preventDefault(); onActions(workspace, event.currentTarget); }} />
         <IconButton icon={Plus} className="workspace-icon-button" label={t.workspaces.newIn(label)} onClick={() => props.onNew(workspace.workspace_id)} />
