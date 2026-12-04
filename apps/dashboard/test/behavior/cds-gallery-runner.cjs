@@ -85,6 +85,69 @@ app.whenReady().then(async () => {
     })()`);
   }
   const axNodes = async () => (await win.webContents.debugger.sendCommand("Accessibility.getFullAXTree")).nodes;
+  async function checkTables(theme, token) {
+    await load("table", theme);
+    const names = ["文件检查结果", "仓库库存", "工具调用记录"];
+    const tree = await axNodes();
+    for (const name of names) {
+      assert.ok(tree.some(n => !n.ignored && n.role.value === "table" && n.name.value === name), name);
+    }
+    assert.deepEqual(await js(`[...document.querySelectorAll('.ui-table')].map(t =>
+      [...t.tHead.rows[0].cells].map(cell => cell.scope))`), [3, 6, 2].map(length => Array(length).fill("col")));
+    passed.push(`table/${theme}: accessible names and column headers`);
+
+    const short = 'table[aria-label="文件检查结果"]';
+    const cellStyle = selector => js(`(() => { const s = getComputedStyle(document.querySelector(${JSON.stringify(selector)}));
+      return [s.color, s.fontWeight, s.fontSize, s.borderBottom]; })()`);
+    assert.deepEqual(await cellStyle(short + " th"), [await themeColor("--text-soft"),
+      await token("--font-weight-medium", "fontWeight"), await token("--font-size-small", "fontSize"),
+      "1px solid " + await themeColor("--border")]);
+    assert.equal((await cellStyle(short + " tbody td"))[3], "1px solid " + await themeColor("--fill"));
+    assert.equal(await js(`[...document.querySelectorAll('${short} tbody tr:last-child td')].every(el => getComputedStyle(el).borderBottomWidth === '0px')`), true);
+    passed.push(`table/${theme}: header typography and dividers through the penultimate row`);
+
+    const row = short + " tbody tr";
+    const rowColors = () => js(`(() => { const tr = document.querySelector('${row}');
+      return [tr, ...tr.cells].map(el => getComputedStyle(el).backgroundColor); })()`);
+    const resting = await rowColors();
+    await hover(row + " td");
+    assert.deepEqual(await rowColors(), resting);
+    const noteLines = await js(`(() => { const range = document.createRange();
+      range.selectNodeContents(document.querySelector('.gallery-cell-note')); return range.getClientRects().length; })()`);
+    assert.ok(noteLines > 1);
+    assert.equal(await js(`document.querySelectorAll('${short} td .ui-badge').length`), 2);
+    passed.push(`table/${theme}: static row hover, wrapped note and status badges`);
+
+    assert.ok(await js(`(() => { const cells = [...document.querySelectorAll('.ui-table [data-numeric]')];
+      return cells.some(el => el.tagName === 'TH') && cells.some(el => el.tagName === 'TD') &&
+        cells.every(el => getComputedStyle(el).textAlign === 'end' && getComputedStyle(el).fontVariantNumeric === 'tabular-nums'); })()`));
+    passed.push(`table/${theme}: end alignment and tabular numbers`);
+
+    const wide = '.ui-table-scroll:has(> table[aria-label="仓库库存"])';
+    await tabTo(wide);
+    assert.ok(await js(`document.activeElement.scrollWidth > document.activeElement.clientWidth && document.activeElement.scrollLeft === 0`));
+    await key("Right");
+    await wait(`document.activeElement.matches('${wide}') && document.activeElement.scrollLeft > 0`);
+    passed.push(`table/${theme}: Tab reaches the horizontal scroller and Right scrolls it`);
+
+    const sticky = await js(`(async () => {
+      const table = document.querySelector('.ui-panel table'), head = table.tHead;
+      const scroller = table.parentElement, top = () => head.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      const before = top();
+      scroller.scrollTop = scroller.clientHeight;
+      await new Promise(requestAnimationFrame);
+      return { before, after: top(), scroll: scroller.scrollTop, height: scroller.clientHeight,
+        header: getComputedStyle(head).backgroundColor, panel: getComputedStyle(table.closest('.ui-panel')).backgroundColor };
+    })()`);
+    assert.ok(sticky.scroll >= sticky.height && Math.abs(sticky.before) <= 1 && Math.abs(sticky.after) <= 1, JSON.stringify(sticky));
+    assert.equal(sticky.header, sticky.panel);
+    assert.equal(sticky.header, await themeColor("--surface"));
+    assert.match(sticky.header, /^rgb\(/);
+    passed.push(`table/${theme}: scrolled header stays at the top on the opaque panel surface`);
+
+    assert.equal(await js("getComputedStyle(document.querySelector('.message-markdown td')).backgroundColor"), await themeColor("--fill"));
+    passed.push(`table/${theme}: message Markdown keeps its tiled cell background`);
+  }
   async function checkTabs(theme) {
     await load("tabs", theme);
     const selected = "document.querySelector('[role=tab][aria-selected=true]')";
@@ -215,6 +278,7 @@ app.whenReady().then(async () => {
         const value = getComputedStyle(el)[${JSON.stringify(prop)}]; el.remove(); return value;
       })()`);
       await checkTabs(theme);
+      await checkTables(theme, token);
       await checkToasts(theme, token);
       await load("surface", theme);
       for (const [id, fill, shadow] of [["surface-panel", "--surface", await token("--shadow-sm", "boxShadow")], ["surface-static", "--bg", "none"]]) {

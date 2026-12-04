@@ -14,6 +14,8 @@
 
 权限审查面板的操作标题、权限与原因层级、命令区及左右按钮是 LXE 适配；Claude 审批卡专用完整规则仍未确认。源码见下方入口。
 
+活动页的技能和工具用量、工作台的文件检查结果共用 Table。CDS 样式中能看到 Table、DataTable 和数据行变淡的状态。这里的表头、行间细线、数字对齐和滚动沿用 LXE 的统计页设计。消息里的 Markdown 表格保留逐格底色。见[页面数据表格](components/table.md)。
+
 会话运行状态使用 CDS 次文字与弱化计时颜色；过程折叠按钮的文字和箭头在悬停时提亮，保持普通箭头指针，不增加底色。键盘焦点显示蓝色轮廓，错误文字保留语义红色。展开／折叠、计时和布局沿用现有实现。
 
 删除会话与删除工作区共用确认弹窗样式：使用弹层表面、alpha 边框、主／次文字和危险操作按钮 token。会话删除保留永久删除历史但不删除附件与产物的说明；工作区删除分别说明从列表移除，以及保留文件夹与会话、会话归入“未分组”的结果。440px 最大宽度、24px 内边距、18px 标题和 32px 按钮是 LXE 的布局选择，不代表已取得 Claude 删除弹窗的完整规范。样式位于 `conversation-theme.css`；重命名和权限弹窗沿用各自样式。
@@ -39,6 +41,7 @@
 | 设计变量（字号、颜色、圆角、阴影、动效、间距）与亮暗主题 | [base.css](../../../apps/dashboard/src/styles/base.css)，说明见[设计变量](tokens/README.md) |
 | 标题栏与主导航外框 | [app-chrome.css](../../../apps/dashboard/src/shared/app-chrome.css)、[navigation-rail.css](../../../apps/dashboard/src/shared/navigation-rail.css)、[window-options.ts](../../../apps/desktop/src/main/app-shell/window-options.ts) |
 | 面板、卡片与整卡主操作 | [surface.tsx](../../../apps/dashboard/src/shared/ui/surface.tsx)、[surface.css](../../../apps/dashboard/src/shared/ui/surface.css) |
+| 页面数据表格与滚动区域 | [table.tsx](../../../apps/dashboard/src/shared/ui/table.tsx)、[table.css](../../../apps/dashboard/src/shared/ui/table.css) |
 | 设置页 | [settings-theme.css](../../../apps/dashboard/src/desktop/settings-theme.css) |
 | 能力页与详情 | [theme.css](../../../apps/dashboard/src/features/capabilities/theme.css) |
 | 定时任务列表、详情与编辑器 | [AutomationsPage.tsx](../../../apps/dashboard/src/features/automations/AutomationsPage.tsx)、[theme.css](../../../apps/dashboard/src/features/automations/theme.css) |

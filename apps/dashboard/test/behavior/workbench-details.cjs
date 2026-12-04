@@ -46,9 +46,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.equal(await js("document.querySelector('.workbench-source-actions button').disabled"), true);
     await capture("media-running-dark");
     await js("behavior.workbenchMedia('scan')"); await settle();
-    assert.equal(await js("document.querySelectorAll('.workbench-table tbody tr').length"), 4);
-    assert.ok(await js("document.querySelector('.workbench-table').textContent.includes('ExifToolError: File format error')"));
-    assert.notEqual(await js("getComputedStyle(document.querySelector('.workbench-table .ui-badge[data-tone=neutral]')).color"), await js("getComputedStyle(document.querySelector('.workbench-table .ui-badge[data-tone=danger]')).color"));
+    const results = 'table[aria-label="检查结果"]';
+    assert.equal(await js(`document.querySelectorAll('${results} tbody tr').length`), 4);
+    assert.ok(await js(`document.querySelector('${results} td small').textContent.includes('ExifToolError: File format error')`));
+    assert.notEqual(await js(`getComputedStyle(document.querySelector('${results} .ui-badge[data-tone=neutral]')).color`), await js(`getComputedStyle(document.querySelector('${results} .ui-badge[data-tone=danger]')).color`));
     assert.equal(await js("document.querySelectorAll('.workbench-primary-button').length"), 1);
     await themes("media-review", true);
     await click('.workbench-output-actions button');
@@ -62,7 +63,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await js("behavior.workbenchMedia('scan')"); await settle();
     await capture("media-narrow-en");
     await capture("media-results-narrow-en", true);
-    assert.ok(await js("document.querySelector('.workbench-table-shell').scrollWidth > document.querySelector('.workbench-table-shell').clientWidth"), "only the table scrolls horizontally");
+    assert.ok(await js(`(() => { const scroller = document.querySelector('table[aria-label="Review results"]').parentElement;
+      return scroller.scrollWidth > scroller.clientWidth; })()`), "only the table scrolls horizontally");
     await win.setContentSize(1200, 900);
   });
   await step("assets show current, previous, empty and error states and preserve refresh and reveal", async () => {

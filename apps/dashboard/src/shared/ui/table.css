@@ -1,0 +1,50 @@
+.ui-table-scroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow: auto;
+}
+
+.ui-table-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ui-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--text);
+  font-size: var(--font-size-ui);
+}
+
+.ui-table > :is(thead, tbody) > tr > :is(th, td) {
+  padding: var(--space-10) var(--space-12);
+  text-align: start;
+  vertical-align: top;
+
+  &:first-child { padding-inline-start: var(--space-16); }
+  &:last-child { padding-inline-end: var(--space-16); }
+  &[data-numeric] {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}
+
+.ui-table > thead > tr > th {
+  border-bottom: 1px solid var(--border);
+  color: var(--text-soft);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+}
+
+.ui-table[data-sticky-header] > thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+}
+
+.ui-table > tbody > tr:not(:last-child) > :is(th, td) {
+  border-bottom: 1px solid var(--fill);
+}

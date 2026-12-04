@@ -27,7 +27,7 @@ test("base.css defines the four font weight steps and nothing else defines one",
 test("dashboard CSS takes every font weight from the scale", () => {
   const all = declarations();
   expect(css.length).toBeGreaterThan(30);
-  expect(all.length).toBeGreaterThanOrEqual(186);
+  expect(all.length).toBeGreaterThanOrEqual(182);
   const raw = all.filter(({ where, value }) => {
     if (where.startsWith("styles/base.css:") && value === "100 900") return false; // @font-face range of the variable font
     const step = /^var\(--font-weight-([a-z-]+)\)$/.exec(value)?.[1];

@@ -1,6 +1,7 @@
 import { Card, CardLink } from "../../shared/ui/surface";
 import { EmptyState } from "../../shared/ui/feedback";
 import { Checkbox } from "../../shared/ui/choice";
+import { Table } from "../../shared/ui/table";
 import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import { Badge, type BadgeTone } from "../../shared/ui/badge";
@@ -233,21 +234,26 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
             </div>
           ) : null}
           {task.items.length ? (
-            <div className="table-shell workbench-table-shell">
-              <table className="workbench-table">
-                <thead><tr><th>{t.file}</th><th>{t.kind}</th><th>{t.size}</th><th>{t.status}</th></tr></thead>
-                <tbody>
-                  {task.items.map((item) => (
-                    <tr key={item.relative_path}>
-                      <td><span className="workbench-file-name">{item.media_type === "video" ? <Video size={ICON.sm} /> : <FileImage size={ICON.sm} />}{item.relative_path}</span>{item.error ? <small>{item.error}</small> : null}</td>
-                      <td>{t.mediaTypes[item.media_type]}</td>
-                      <td>{formatBytes(item.size_bytes)}</td>
-                      <td><Badge tone={itemTone[item.status]}>{t.statuses[item.status]}</Badge></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Table label={t.reviewTitle} minWidth={660}>
+              <colgroup><col style={{ width: "52%" }} /><col /><col /><col /></colgroup>
+              <thead><tr><th scope="col">{t.file}</th><th scope="col">{t.kind}</th><th scope="col" data-numeric>{t.size}</th><th scope="col">{t.status}</th></tr></thead>
+              <tbody>
+                {task.items.map((item) => (
+                  <tr key={item.relative_path}>
+                    <td>
+                      <span className="workbench-file-name">
+                        {item.media_type === "video" ? <Video size={ICON.sm} /> : <FileImage size={ICON.sm} />}
+                        {item.relative_path}
+                      </span>
+                      {item.error ? <small className="workbench-file-error">{item.error}</small> : null}
+                    </td>
+                    <td>{t.mediaTypes[item.media_type]}</td>
+                    <td data-numeric>{formatBytes(item.size_bytes)}</td>
+                    <td><Badge tone={itemTone[item.status]}>{t.statuses[item.status]}</Badge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
           ) : !busy ? <EmptyState layout="inline">{t.noItems}</EmptyState> : null}
         </section>
       ) : null}

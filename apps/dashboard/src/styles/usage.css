@@ -456,63 +456,6 @@
   border-radius: var(--radius-xs) var(--radius-xs) 0 0;
 }
 
-.usage-table th,
-.usage-table td {
-  white-space: nowrap;
-}
-
-.usage-breakdown .table-shell {
-  width: auto;
-  max-height: 360px;
-  margin: 0;
-  border-top: 1px solid var(--border);
-}
-
-.usage-section .session-table {
-  border-spacing: 0;
-  min-width: 720px;
-}
-
-.usage-section .session-table th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-soft);
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-  padding: var(--space-8) var(--space-12);
-}
-
-.usage-section .session-table th:first-child,
-.usage-section .session-table td:first-child {
-  padding-left: var(--space-16);
-}
-
-.usage-section .session-table th:last-child,
-.usage-section .session-table td:last-child {
-  padding-right: var(--space-16);
-}
-
-.usage-section .session-table tbody td {
-  background: transparent;
-  border-bottom: 1px solid var(--fill);
-  border-radius: 0;
-  padding: var(--space-10) var(--space-12);
-  font-variant-numeric: tabular-nums;
-}
-
-.usage-section .session-table tbody tr:last-child td {
-  border-bottom: 0;
-}
-
-.usage-section .session-table tbody tr:hover td {
-  background: var(--fill);
-}
-
 @container dashboard-main (max-width: 760px) {
   .usage-summary-strip {
     grid-template-columns: repeat(3, minmax(0, 1fr));

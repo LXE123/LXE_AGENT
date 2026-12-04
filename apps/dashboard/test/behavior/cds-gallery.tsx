@@ -9,6 +9,9 @@ import { Menu, MenuItem, MenuItemRadio, MenuLabel, MenuSeparator, useMenu } from
 import { Popover } from "../../src/shared/ui/popover";
 import { Tooltip } from "../../src/shared/ui/tooltip";
 import { Tabs, ViewNav } from "../../src/shared/ui/tabs";
+import { Table } from "../../src/shared/ui/table";
+import { Badge } from "../../src/shared/ui/badge";
+import { StreamingMarkdown } from "../../src/shared/ui/streaming-markdown";
 import { Toast } from "../../src/shared/ui/toast";
 import { ErrorDetails } from "../../src/features/file-preview/FileFailure";
 import "../../src/features/file-preview/sidebar.css";
@@ -24,8 +27,10 @@ import "../../src/desktop/settings-theme.css";
 import "../../src/features/sessions/sidebar-theme.css";
 import "./cds-gallery.css";
 
-type Family = "field" | "navigation" | "tool" | "menu" | "feedback" | "tooltip" | "surface" | "tabs" | "toast";
+type Family = "field" | "navigation" | "tool" | "menu" | "feedback" | "tooltip" | "surface" | "tabs" | "toast" | "table";
 const families: { id: Family; title: string; reuse: string; instructions: string }[] = [
+  { id: "table", title: "表格", reuse: "共享 Table",
+    instructions: "按 Tab 聚焦宽表，用左右方向键查看其余列。在工具调用记录中上下滚动，表头会留在面板顶部。" },
   { id: "tabs", title: "标签页", reuse: "共享 Tabs 与 ViewNav",
     instructions: "在账户面板用方向键切换，按 End 查看最右边的账户。在下方用 Tab 浏览页面入口，按 Enter 打开。" },
   { id: "toast", title: "轻提示", reuse: "共享 Toast",
@@ -296,6 +301,33 @@ function Surfaces() {
 
 const accounts = ["马帮 TMS", "雅仓", "上马", "马帮", "香港仓", "欧洲仓", "日本仓", "美国仓"];
 const views = ["任务", "工具"];
+function Tables() {
+  return <div className="gallery-tables">
+    <Table label="文件检查结果">
+      <thead><tr><th scope="col">文件</th><th scope="col" data-numeric>大小</th><th scope="col">状态</th></tr></thead>
+      <tbody>
+        <tr><td>库存.csv</td><td data-numeric>12 KB</td><td><Badge tone="success">完成</Badge></td></tr>
+        <tr><td>库存调整.csv<small className="gallery-cell-note">文件中的部分记录缺少仓库名称，无法按仓库汇总库存。</small></td>
+          <td data-numeric>1,240 KB</td><td><Badge tone="danger">失败</Badge></td></tr>
+      </tbody>
+    </Table>
+    <Table label="仓库库存" minWidth={720}>
+      <thead><tr><th scope="col">仓库</th><th scope="col">商品</th><th scope="col" data-numeric>可售</th>
+        <th scope="col" data-numeric>预留</th><th scope="col" data-numeric>在途</th><th scope="col">更新时间</th></tr></thead>
+      <tbody><tr><td>深圳</td><td>文件夹</td><td data-numeric>1,200</td><td data-numeric>38</td>
+        <td data-numeric>540</td><td>12 月 4 日</td></tr></tbody>
+    </Table>
+    <Panel title="工具调用记录">
+      <Table label="工具调用记录" stickyHeader maxHeight={180}>
+        <thead><tr><th scope="col">工具</th><th scope="col" data-numeric>调用次数</th></tr></thead>
+        <tbody>{Array.from({ length: 20 }, (_, i) => <tr key={i}><td>库存查询 {i + 1}</td>
+          <td data-numeric>{(i + 1) * 12}</td></tr>)}</tbody>
+      </Table>
+    </Panel>
+    <StreamingMarkdown text={"| 消息中的文件 | 格式 |\n| --- | --- |\n| 库存报告 | CSV |"} />
+  </div>;
+}
+
 function TabSamples() {
   const [account, setAccount] = useState(accounts[0]!);
   const [view, setView] = useState(views[0]!);
@@ -373,7 +405,7 @@ function Sample() {
   return <I18nContext.Provider value={UI_TEXT.zh}><div ref={ref} className="sample-root">
     {initialFamily === "field" ? <Fields /> : initialFamily === "navigation" ? <Navigation />
       : initialFamily === "menu" ? <Menus /> : initialFamily === "feedback" ? <Feedback />
-      : initialFamily === "tabs" ? <TabSamples /> : initialFamily === "toast" ? <Toasts />
+      : initialFamily === "tabs" ? <TabSamples /> : initialFamily === "toast" ? <Toasts /> : initialFamily === "table" ? <Tables />
       : initialFamily === "surface" ? <Surfaces /> : initialFamily === "tooltip" ? <Tooltips /> : <Tools />}
     <details className="sample-inspector"><summary>查看当前计算样式</summary><pre>{inspection}</pre></details>
   </div></I18nContext.Provider>;
