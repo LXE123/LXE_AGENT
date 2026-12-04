@@ -177,12 +177,12 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
           <span>1</span><div><h3>{t.sourceTitle}</h3><p>{t.sourceHint}</p></div>
         </div>
         <div className="workbench-source-actions">
-          <Card interactive>
+          <Card>
             <CardLink disabled={!supported || busy} onClick={() => selectSources("files")}><span className="workbench-source-content">
               <Files size={ICON.lg} /><span><strong>{t.selectFiles}</strong><small>{t.selectFilesHint}</small></span>
             </span></CardLink>
           </Card>
-          <Card interactive>
+          <Card>
             <CardLink disabled={!supported || busy} onClick={() => selectSources("folder")}><span className="workbench-source-content">
               <FolderOpen size={ICON.lg} /><span><strong>{t.selectFolder}</strong><small>{t.selectFolderHint}</small></span>
             </span></CardLink>

@@ -121,7 +121,7 @@
   height:24px;
   margin-right:var(--space-4);
   justify-content:center}
-.file-document,.file-tree {
+.file-tab-panel,.file-document,.file-tree {
   display:flex;
   flex-direction:column;
   min-height:0;

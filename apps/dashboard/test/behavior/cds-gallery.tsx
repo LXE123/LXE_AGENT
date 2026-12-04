@@ -278,7 +278,7 @@ function Surfaces() {
       id="surface-panel" actions={<Button onClick={() => setRefreshes(n => n + 1)}>刷新 · {refreshes}</Button>}>
       <div className="gallery-file-list">
         <Card id="surface-static" padding="sm">共 2 个文件</Card>
-        {["库存明细.csv", "销售汇总.csv"].map((name, index) => <Card key={name} interactive
+        {["库存明细.csv", "销售汇总.csv"].map((name, index) => <Card key={name}
           id={index === 0 ? "surface-first" : undefined}>
           <div className="gallery-file-actions">
             <CardLink id={index === 0 ? "surface-open" : undefined} onClick={() => setOpens(n => n + 1)}>{name}</CardLink>
@@ -291,7 +291,7 @@ function Surfaces() {
     {(["none", "sm", "md", "lg"] as const).map(padding => <Panel key={padding} padding={padding}>
       <Card padding={padding}>面板和卡片内边距 · {padding}</Card>
     </Panel>)}
-    <Card id="surface-raised" interactive padding="sm" variant="raised">
+    <Card id="surface-raised" padding="sm" variant="raised">
       <CardLink onClick={() => setOpens(n => n + 1)}>
         <span className="gallery-raised-row"><span>直接放在页面上的白底卡片</span><span id="surface-raised-end" aria-hidden>↗</span></span>
       </CardLink>
@@ -386,7 +386,7 @@ function Sample() {
         const states = [target.matches(":hover") && "悬停", target.matches(":focus-visible") && "焦点",
           target.matches(":disabled") && "禁用", target.getAttribute("aria-invalid") === "true" && "错误",
           item?.classList.contains("active") && "选中", target.getAttribute("aria-expanded") === "true" && "展开"].filter(Boolean);
-        setInspection(`${states.join(" + ") || "默认"}\n背景  ${getComputedStyle(item ?? target, item?.hasAttribute("data-interactive") ? "::before" : null).backgroundColor}\n文字  ${getComputedStyle(text).color}\n边框  ${style.borderColor}\n焦点  ${style.outline}\n阴影  ${style.boxShadow}\n透明度  ${style.opacity}`);
+        setInspection(`${states.join(" + ") || "默认"}\n背景  ${getComputedStyle(item ?? target, item?.matches(".ui-card:has(.ui-card-link)") ? "::before" : null).backgroundColor}\n文字  ${getComputedStyle(text).color}\n边框  ${style.borderColor}\n焦点  ${style.outline}\n阴影  ${style.boxShadow}\n透明度  ${style.opacity}`);
       }, 150);
     };
     document.addEventListener("pointerover", inspect);
