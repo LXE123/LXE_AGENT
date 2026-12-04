@@ -114,15 +114,6 @@ $ lxeskill help replenishment
 马帮采购：
   mabang purchase inventory-sku export  按商品编码导出马帮深圳仓库存数据
 
-Amazon 备货：
-  replenish template                      管理备货算法参数方案
-  replenish calculate                     按版本生成 Amazon V1/V2 备货建议
-  mabang store msku export                下载店铺 MSKU 数据
-  mabang store shenzhen-inventory export  生成深圳仓真实库存报告
-  replenish sales analyze                 分析销量
-  replenish store resolve                 解析马帮店铺名称与 ID
-  mabang store unlinked-shipments export  下载未关联货件并生成快照
-
 以上为现有完整命令路径，执行时加 lxeskill 前缀；不需要再加业务分组名。
 使用 lxeskill <完整命令> --help 查看参数和示例。
 ```
@@ -173,18 +164,6 @@ $ lxeskill help common
 
 ```bash
 lxeskill mabang delivery export --delivery-no SP260919007
-```
-
-### 管理备货算法参数方案
-
-```bash
-lxeskill replenish template list
-```
-
-### 按版本生成 Amazon V1/V2 备货建议
-
-```bash
-lxeskill replenish calculate --version v1 --store-name <店铺名> --msku-source-xlsx-path <MSKU源表.xlsx> --shenzhen-inventory-report-xlsx-path <深圳库存报告.xlsx> --unlinked-shipments-snapshot-path <货件快照.xlsx>
 ```
 
 ### 分析 Listing

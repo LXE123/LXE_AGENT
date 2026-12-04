@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+from pathlib import Path
 import sys
 from typing import Any
 
@@ -59,7 +60,7 @@ def _command_text(entry: dict[str, Any]) -> str:
     return " ".join(str(item) for item in list(entry.get("command_path") or []))
 
 
-def _public_entry(entry: dict[str, Any]) -> dict[str, Any]:
+def _public_entry(entry: dict[str, Any], program: str = "lxeskill") -> dict[str, Any]:
     return {
         "command": _command_text(entry),
         "name": str(entry.get("name") or ""),
@@ -68,7 +69,7 @@ def _public_entry(entry: dict[str, Any]) -> dict[str, Any]:
         "artifact_paths": list(entry.get("artifact_paths") or []),
         "input_schema": dict(entry.get("input_schema") or {}),
         "input_modes": list(entry.get("input_modes") or ["flags", "input-json", "stdin-json"]),
-        "usage": f"lxeskill {_command_text(entry)} [options]",
+        "usage": f"{program} {_command_text(entry)} [options]",
     }
 
 
@@ -471,12 +472,27 @@ def main(argv: list[str] | None = None) -> int:
     return _main(arguments)
 
 
-def _main(argv: list[str] | None = None) -> int:
+def run_packaged_commands(
+    catalog_path: Path, *, module_namespace: str, program: str, argv: list[str] | None = None,
+) -> int:
+    """Run the catalog owned by an explicitly invoked Skill script.
+
+    The script is launched by the normal exec tool. The host does not scan or
+    automatically import code from installed Skills.
+    """
+    return _main(argv, catalog_path=catalog_path, module_namespace=module_namespace, program=program)
+
+
+def _main(
+    argv: list[str] | None = None, *,
+    catalog_path: Path | None = None, module_namespace: str | None = None,
+    program: str = "lxeskill",
+) -> int:
     _configure_stdio()
     arguments = list(sys.argv[1:] if argv is None else argv)
     try:
         target = help_target(arguments)
-        if target is None and arguments[0] == "doctor":
+        if target is None and arguments[0] == "doctor" and catalog_path is None:
             if len(arguments) != 1:
                 raise LxeSkillError(
                     "invalid_arguments",
@@ -484,10 +500,13 @@ def _main(argv: list[str] | None = None) -> int:
                     exit_code=EXIT_USAGE,
                 )
             return _run_doctor(read_catalog())
-        catalog = load_catalog()
+        catalog = load_catalog() if catalog_path is None else load_catalog(catalog_path, module_namespace=module_namespace)
         if target is not None:
             try:
-                text = render_help(target, catalog, business_navigation=bool(arguments and arguments[0] == "help"))
+                text = render_help(
+                    target, catalog, business_navigation=bool(arguments and arguments[0] == "help"),
+                    program=program, packaged=catalog_path is not None,
+                )
             except ValueError as exc:
                 raise LxeSkillError("unknown_command", str(exc), exit_code=EXIT_USAGE) from exc
             sys.stdout.write(text + "\n")
@@ -499,14 +518,14 @@ def _main(argv: list[str] | None = None) -> int:
                 "type": "result", "command": "datasets list", "ok": True,
                 "data": {"datasets": [
                     {"id": key, "dir": dataset.dir, "holds": dataset.holds}
-                    for key, dataset in load_datasets().items()
+                    for key, dataset in load_datasets(catalog_path).items()
                 ]},
                 "files": [],
             })
             return 0
         if arguments[0] == "list":
             entries = [
-                _public_entry(entry)
+                _public_entry(entry, program)
                 for entry in catalog.values()
                 if entry["visibility"] != "internal"
             ]
@@ -516,7 +535,7 @@ def _main(argv: list[str] | None = None) -> int:
             entry, remaining = _resolve_entry(arguments[1:], catalog)
             if remaining:
                 raise LxeSkillError("invalid_arguments", f"unexpected arguments: {' '.join(remaining)}", exit_code=EXIT_USAGE)
-            _emit({"type": "result", "command": "describe", "ok": True, "data": _public_entry(entry), "files": []})
+            _emit({"type": "result", "command": "describe", "ok": True, "data": _public_entry(entry, program), "files": []})
             return 0
         entry, remaining = _resolve_entry(arguments, catalog)
         activate_project_workspace()

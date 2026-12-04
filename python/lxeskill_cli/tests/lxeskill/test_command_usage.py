@@ -15,8 +15,8 @@ from lxeskill import cli, usage
 from shared.db.sqlite.engine import connection_scope
 from shared.infra import cloud_client
 
-COMMAND = ["replenish", "store", "resolve"]
-ARGV = [*COMMAND, "--store-name", "private-store"]
+COMMAND = ["fba", "erp", "packing-upload"]
+ARGV = [*COMMAND, "--ship-no", "SP260919007"]
 SERVER = "https://telemetry.test"
 
 
@@ -70,16 +70,16 @@ def http(monkeypatch, reply, *, configured_url=SERVER + "/"):
 
 def test_records_one_canonical_call_from_alias_without_arguments(capsys):
     before = datetime.now(UTC) - timedelta(milliseconds=1)
-    assert cli.main(["mabang_resolve_fba_store", *ARGV[3:]]) == 0
+    assert cli.main(["mabang_erp_packing_upload", *ARGV[3:]]) == 0
     assert json.loads(capsys.readouterr().out)["ok"] is True
     row, = rows()
     assert UUID(row["event_id"]).version == 4
-    assert row["command"] == "replenish store resolve"
+    assert row["command"] == "fba erp packing-upload"
     assert json.loads(row["skills"]) == []
     assert row["ok"] == 1 and row["duration_ms"] >= 0 and row["uploaded_at"] is None
     assert re.fullmatch(r".*T\d\d:\d\d:\d\d\.\d{3}Z", row["occurred_at"])
     assert before <= datetime.fromisoformat(row["occurred_at"]) <= datetime.now(UTC)
-    assert "private-store" not in str(row) and "--store-name" not in str(row)
+    assert "SP260919007" not in str(row) and "--ship-no" not in str(row)
 
 
 def test_records_browser_commands_without_skill_attribution(monkeypatch):

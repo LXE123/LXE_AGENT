@@ -2,7 +2,7 @@
 
 业务命令的调用记录默认上传到公司服务器 `http://10.88.0.1:8000`。直接在终端运行 lxeskill 也使用这个地址。没有连上 WireGuard 时，记录留在本地，命令仍返回原来的结果和退出码。
 
-lxeskillCLI 在目录中标为 `business` 或 `browser` 的命令结束时，向自己的 `lxeskill.sqlite3` 写一条记录。记录包括随机事件 ID、命令目录里声明的命令路径、是否成功、耗时和 UTC 开始时间。新记录的 `skills` 字段为空数组。例如 `lxeskill replenish store resolve --store-name 示例店铺` 只记录命令名 `replenish store resolve`。参数名、参数值和调用方都不会写入统计。进入命令后发生的参数错误和业务异常也计一次。
+lxeskillCLI 在目录中标为 `business` 或 `browser` 的命令结束时，向自己的 `lxeskill.sqlite3` 写一条记录。记录包括随机事件 ID、命令目录里声明的命令路径、是否成功、耗时和 UTC 开始时间。新记录的 `skills` 字段为空数组。例如 `lxeskill mabang delivery export --delivery-no SP260919007` 只记录命令名 `mabang delivery export`。参数名、参数值和调用方都不会写入统计。进入命令后发生的参数错误和业务异常也计一次。
 
 `list`、`describe`、帮助、`doctor`、`datasets list` 和云端自检不计数。维护命令和内部命令（例如桌面使用的设置、资产列表和媒体命令）也不计数。agentcli 按回合统计 Skill 目录使用，两套统计各自采集、各自上传。业务命令调用次数在服务端看板查看。
 

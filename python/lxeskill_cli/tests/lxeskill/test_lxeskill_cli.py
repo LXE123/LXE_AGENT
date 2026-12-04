@@ -411,10 +411,10 @@ def test_legacy_alias_is_hidden_but_dispatches_same_command(monkeypatch, capsys)
 
     monkeypatch.setattr(lxeskill, "execute_module_json", fake_execute)
 
-    assert lxeskill.main(["mabang_resolve_fba_store", "--store-name", "Demo"]) == 0
+    assert lxeskill.main(["mabang_erp_packing_upload", "--ship-no", "SP260919007"]) == 0
     records = _records(capsys)
-    assert records[-1]["command"] == "replenish store resolve"
-    assert seen == ["mabang_resolve_fba_store"]
+    assert records[-1]["command"] == "fba erp packing-upload"
+    assert seen == ["mabang_erp_packing_upload"]
 
 
 @pytest.mark.parametrize("arguments", [
@@ -448,7 +448,7 @@ def test_terminal_failure_never_instructs_another_auth_refresh(monkeypatch, caps
         payload = {'success': False, 'auth_refresh_required': required}
         return False, [{'type': 'text', 'text': json.dumps(payload)}], [], {'code': 'business_cli_failed', 'message': '店铺匹配失败 profile_id=1403401 Cookie字段存在'}
     monkeypatch.setattr(lxeskill, 'execute_module_json', fake_execute)
-    assert lxeskill.main(["mabang", "store", "shenzhen-inventory", "export", '--store-name', 'shop']) == lxeskill.EXIT_BUSINESS
+    assert lxeskill.main(["mabang", "delivery", "export", "--delivery-no", "SP1"]) == lxeskill.EXIT_BUSINESS
     record = _records(capsys)[0]
     assert 'recovery' not in record
     assert '1403401' in record['error']['message']

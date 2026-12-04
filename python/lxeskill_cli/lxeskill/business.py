@@ -24,25 +24,31 @@ class ArtifactPathError(ValueError):
     pass
 
 
-def read_catalog() -> dict[str, dict[str, Any]]:
-    """Read catalog entries for structural validation by load_catalog and doctor."""
-    path = Path(__file__).with_name("catalog.json")
+def read_catalog(
+    path: Path | None = None, *, module_namespace: str | None = None,
+) -> dict[str, dict[str, Any]]:
+    path = path if path is not None else Path(__file__).with_name("catalog.json")
     document = json.loads(path.read_text(encoding="utf-8"))
     if str(document.get("protocol_version") or "") != "1":
         raise RuntimeError("invalid script tool catalog protocol")
     # Fails loudly on a malformed dataset registry, same as the entry contract.
-    load_datasets()
+    load_datasets(path if module_namespace is not None else None)
     entries: dict[str, dict[str, Any]] = {}
     modules: set[str] = set()
     legacy_aliases: set[str] = set()
     allowed_session_modes = {"none", "lxe_session"}
     for raw in list(document.get("entries") or []):
         entry = dict(raw or {})
+        if module_namespace is not None:
+            entry.pop("owner_skills", None)
+            entry.pop("scopes", None)
         name = str(entry.get("name") or "").strip()
         module = str(entry.get("module") or "").strip()
         handler = str(entry.get("handler") or "").strip()
         if not name or name in entries:
             raise RuntimeError(f"duplicate or empty script tool name: {name}")
+        if module_namespace is not None and (handler or not module.startswith(f"{module_namespace}.")):
+            raise RuntimeError(f"packaged command must use its own module: {name}")
         if not module and not handler:
             raise RuntimeError(f"script tool has no handler: {name}")
         session_mode = str(entry.get("session_mode") or "").strip()
@@ -92,14 +98,16 @@ def read_catalog() -> dict[str, dict[str, Any]]:
                 if module.startswith("services.assets.")
                 else ""
             )
-            if expected != name:
+            if module_namespace is None and expected != name:
                 raise RuntimeError(f"script tool naming mismatch: {module} -> {name}")
         entries[name] = entry
     return entries
 
 
-def load_catalog() -> dict[str, dict[str, Any]]:
-    catalog = read_catalog()
+def load_catalog(
+    path: Path | None = None, *, module_namespace: str | None = None,
+) -> dict[str, dict[str, Any]]:
+    catalog = read_catalog(path, module_namespace=module_namespace)
     report = validate_catalog_contract(catalog)
     if not report.ok:
         raise RuntimeError("\n".join(violation.message for violation in report.violations))
