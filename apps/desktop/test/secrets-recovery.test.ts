@@ -1,5 +1,5 @@
 import { afterEach, expect, mock, test } from "bun:test";
-import { existsSync, fsyncSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, fsyncSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
@@ -412,6 +412,52 @@ test("Retry finishes a pending reset after a failed credential rollback", async 
   expect(f.dialogs[2]?.detail).toContain("backup restore denied");
   expect(existsSync(f.pending)).toBeFalse();
   expect(JSON.parse(readFileSync(f.settings, "utf8")).cloud.managed).toBeFalse();
+});
+
+function blockSettingsRead(path: string) {
+  // A directory at the file path produces a real read error even on privileged Windows runners.
+  const saved = path + ".saved";
+  renameSync(path, saved);
+  mkdirSync(path);
+  return () => {
+    rmdirSync(path);
+    renameSync(saved, path);
+  };
+}
+
+test("a settings read error rolls back the confirmed reset and allows a later retry", async () => {
+  const f = fixture(2, 1, 0, 3, 2, 1, 0);
+  const restore = blockSettingsRead(f.settings);
+  expect(await ensureStartupSecretsReady(f.options)).toEqual({ action: "exit" });
+  expect(f.dialogs[2]?.detail).toMatch(/EISDIR|EACCES|EPERM/u);
+  expect(readFileSync(f.secrets)).toEqual(ciphertext);
+  expect(f.backups()).toBeEmpty();
+  expect(existsSync(f.pending)).toBeFalse();
+
+  restore();
+  expect(await ensureStartupSecretsReady(f.options)).toEqual({ action: "continue" });
+  expect(new DesktopConfigStore(f.root, f.config.workspace_root, f.options.safeStorage).cloudConfiguration())
+    .toMatchObject({ managed: false, api_key_configured: false });
+});
+
+test("an interrupted reset keeps its marker until legacy settings can be read on restart", async () => {
+  const f = fixture();
+  const legacy = join(f.root, "config", "desktop.json");
+  renameSync(f.settings, legacy);
+  const restore = blockSettingsRead(legacy);
+  const backup = f.secrets + ".corrupt-20260101T000000Z.bak";
+  writeFileSync(f.pending, JSON.stringify({ schema: 1, backup_path: backup, started_at: "2026-01-01T00:00:00.000Z" }));
+  renameSync(f.secrets, backup);
+  const before = f.snapshot([backup, f.pending]);
+
+  await expect(ensureStartupSecretsReady(f.options)).rejects.toThrow(/EISDIR|EACCES|EPERM/u);
+  expect(f.snapshot([backup, f.pending])).toEqual(before);
+  restore();
+  expect(await ensureStartupSecretsReady(f.options)).toEqual({ action: "continue" });
+  expect(existsSync(f.pending)).toBeFalse();
+  expect(readFileSync(backup)).toEqual(ciphertext);
+  expect(new DesktopConfigStore(f.root, f.config.workspace_root, f.options.safeStorage).cloudConfiguration())
+    .toMatchObject({ managed: false, api_key_configured: false });
 });
 
 for (const corrupt of [true, false]) {

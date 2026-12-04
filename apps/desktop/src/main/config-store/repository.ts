@@ -233,18 +233,19 @@ export class DesktopConfigRepository {
 
   /** Called under settings.lock. Retain the on-disk representation of validated settings.json. */
   private resetCloudBinding(): CloudBindingReset {
+    const current = this.readRaw(this.configPath);
+    const migrateLegacy = current === undefined;
+    const raw = current ?? this.readRaw(this.legacyConfigPath);
+    if (raw === undefined) return { cloudStateReset: false };
+
     let settings: Record<string, unknown> | DesktopConfig;
-    let migrateLegacy = false;
     try {
-      const raw = this.readRaw(this.configPath);
-      if (raw) {
-        settings = objectValue(parseStoredJson(raw.toString("utf8")));
-        parseSettings(settings, this.platform, this.catalog);
+      const parsed = parseStoredJson(raw.toString("utf8"));
+      if (migrateLegacy) {
+        settings = parseConfig(parsed, this.platform, this.catalog);
       } else {
-        const legacyRaw = this.readRaw(this.legacyConfigPath);
-        if (!legacyRaw) return { cloudStateReset: false };
-        settings = parseConfig(parseStoredJson(legacyRaw.toString("utf8")), this.platform, this.catalog);
-        migrateLegacy = true;
+        settings = objectValue(parsed);
+        parseSettings(settings, this.platform, this.catalog);
       }
     } catch (settingsError) {
       return { cloudStateReset: false, settingsError };
