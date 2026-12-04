@@ -73,12 +73,6 @@
 .workbench-theme .workbench-counts strong { font-size: var(--font-size-title); font-weight: var(--font-weight-medium); font-variant-numeric: tabular-nums; }
 .workbench-theme .workbench-counts span { font-size: var(--font-size-small); }
 .workbench-theme .workbench-counts .status-failed strong { color: var(--danger); }
-.workbench-theme .workbench-table-shell { min-width: 0; max-width: 100%; border-radius: var(--radius-md); overflow-x: auto; }
-.workbench-theme .workbench-table { table-layout: fixed; }
-.workbench-theme .workbench-table th:first-child { width: 52%; }
-.workbench-theme .workbench-table :is(th, td) { padding: var(--space-12); font-size: var(--font-size-small); }
-.workbench-theme .workbench-table th { font-weight: var(--font-weight-medium); color: var(--text-soft); }
-.workbench-theme .workbench-table td small { overflow-wrap: anywhere; white-space: pre-wrap; }
 .workbench-theme .workbench-platform-notice { margin-top: var(--space-20); }
 
 /* Assets: version labels and metadata carry hierarchy without nested cards. */

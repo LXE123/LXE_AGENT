@@ -74,4 +74,6 @@ body.cds-sample-body { margin: 0; min-height: 0; height: auto; overflow: auto; b
 .gallery-toolbar nav { flex-wrap: wrap; }
 .gallery-tabs { display: grid; gap: var(--space-16); width: min(100%, 32ch); }
 .gallery-tabs p { margin: 0; }
+.gallery-tables { display: grid; gap: var(--space-20); max-width: 36rem; }
+.gallery-cell-note { display: block; max-width: 18em; color: var(--text-soft); }
 .gallery-toasts { display: flex; align-content: start; align-items: start; gap: var(--space-8); flex-wrap: wrap; min-height: 280px; }

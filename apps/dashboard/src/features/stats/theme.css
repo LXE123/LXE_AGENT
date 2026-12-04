@@ -85,12 +85,6 @@
 }
 .activity-theme .usage-breakdown > summary:hover { background: var(--fill); }
 .activity-theme .usage-breakdown > summary small { font-size: var(--font-size-small); color: var(--text-muted); }
-.activity-theme .usage-breakdown .table-shell { border-radius: 0; box-shadow: none; }
-.activity-theme .usage-section .session-table th {
-  letter-spacing: normal; text-transform: none; font-weight: var(--font-weight-medium); font-size: var(--font-size-small);
-  background: var(--surface);
-}
-.activity-theme .usage-section .session-table tbody td { font-size: var(--font-size-ui); }
 .activity-theme .dashboard-refresh-indicator { background: var(--surface-popover); }
 @container activity-content (max-width: 960px) {
   .activity-theme .usage-summary-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }

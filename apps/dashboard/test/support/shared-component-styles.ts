@@ -112,7 +112,7 @@ export function classStyleErrors(componentStylesheet: string, matchesClass: (nam
   return visualSelectorErrors(componentStylesheet, selector => subjectClasses(selector).some(matchesClass), checkProperty);
 }
 
-export function visualSelectorErrors(componentStylesheet: string, matches: (selector: string) => boolean,
+export function visualSelectorErrors(componentStylesheet: string, matches: (selector: string, file: string) => boolean,
   checkProperty = (property: string) => visual.test(property)) {
   const errors: string[] = [];
   for (const { file, root } of css) {
@@ -120,7 +120,7 @@ export function visualSelectorErrors(componentStylesheet: string, matches: (sele
     root.walkDecls(decl => {
       if (!checkProperty(decl.prop)) return;
       const parent = parentRule(decl);
-      const selector = parent && selectors(parent).find(matches);
+      const selector = parent && selectors(parent).find(selector => matches(selector, file));
       if (selector) errors.push(file + ":" + decl.source?.start?.line + " " + selector + " { " + decl.prop + " }");
     });
   }

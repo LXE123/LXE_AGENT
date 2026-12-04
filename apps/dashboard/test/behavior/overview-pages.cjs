@@ -45,6 +45,22 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
       await click(`.usage-breakdown:nth-child(${i}) > summary`);
       assert.ok(await js(`document.querySelector('.usage-breakdown:nth-child(${i})').open && document.querySelector('.usage-breakdown:nth-child(${i}) tbody tr').checkVisibility()`));
     }
+    for (const theme of ["light", "dark"]) {
+      await js(`document.documentElement.dataset.theme='${theme}'`); await settle();
+      const tables = await js(`[...document.querySelectorAll('.usage-breakdown table')].map(table => {
+        const section = table.closest('details'), scroller = table.parentElement;
+        let surface = section;
+        while (getComputedStyle(surface).backgroundColor === 'rgba(0, 0, 0, 0)') surface = surface.parentElement;
+        return {
+          named: table.ariaLabel === section.querySelector('summary span').textContent,
+          maxHeight: getComputedStyle(scroller).maxHeight,
+          headerMatchesSurface: getComputedStyle(table.tHead).backgroundColor === getComputedStyle(surface).backgroundColor,
+          numeric: [...table.tHead.rows[0].cells].map(th => th.hasAttribute('data-numeric')),
+        };
+      })`);
+      assert.deepEqual(tables, [[false, true, false], [false, true, true, true, true, false]].map(numeric =>
+        ({ named: true, maxHeight: "360px", headerMatchesSurface: true, numeric })));
+    }
   });
   await step("activity charts remain readable across themes and narrow windows", async () => {
     await open("activity");

@@ -11,7 +11,7 @@
 @import "./styles/connections.css";
 /* App frame, sidebar, main header, pills, stats tiles, tabs, workspace views. */
 @import "./styles/app-layout.css";
-/* Query notices, session list/table and shared row/muted/mono/grid helpers. */
+/* Query notices, session list and shared row/muted/mono/grid helpers. */
 @import "./styles/sessions-index.css";
 /* Capabilities > models: cards, providers, MCP badges, thinking levels. */
 @import "./styles/models.css";

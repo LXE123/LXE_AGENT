@@ -199,44 +199,6 @@
   opacity: 0.62;
 }
 
-.table-shell {
-  width: 100%;
-  overflow: auto;
-  background: transparent;
-}
-
-.session-table {
-  width: 100%;
-  min-width: 900px;
-  border-collapse: separate;
-  border-spacing: 0 6px;
-}
-
-.session-table th,
-.session-table td {
-  padding: var(--space-12) var(--space-12);
-  text-align: left;
-  vertical-align: top;
-}
-
-.session-table th {
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-}
-
-.session-table tbody td {
-  background: var(--surface);
-}
-
-.session-table tbody td:first-child {
-  border-radius: var(--radius-md) 0 0 var(--radius-md);
-}
-
-.session-table tbody td:last-child {
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
-}
-
 .primary-cell {
   max-width: 260px;
   overflow: hidden;
