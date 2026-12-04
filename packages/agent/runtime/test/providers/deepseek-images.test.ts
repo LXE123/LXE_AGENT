@@ -154,6 +154,32 @@ describe("DeepSeek Files cache", () => {
     expect((await readdir(root)).sort()).toEqual(["files.json"]);
   });
 
+  test.skipIf(process.platform !== "win32")("waits for a Windows writer to release its exclusive lock handle", async () => {
+    const root = await directory();
+    const path = join(root, "files.json");
+    const holdLock = `
+      $ErrorActionPreference = 'Stop'
+      $lock = [IO.File]::Open($env:LXE_TEST_INDEX_LOCK, 'CreateNew', 'Write', 'None')
+      try { [Console]::WriteLine('locked'); [Console]::Out.Flush(); Start-Sleep -Milliseconds 500 }
+      finally { $lock.Dispose(); [IO.File]::Delete($env:LXE_TEST_INDEX_LOCK) }
+    `;
+    const holder = Bun.spawn(["powershell", "-NoProfile", "-NonInteractive", "-Command", holdLock], {
+      env: { ...process.env, LXE_TEST_INDEX_LOCK: path + ".lock" }, stdout: "pipe", stderr: "pipe",
+    });
+    try {
+      const { value } = await holder.stdout.getReader().read();
+      expect(new TextDecoder().decode(value).trim()).toBe("locked");
+      const index = new DeepSeekUploadIndex(path);
+      await index.invalidate("a".repeat(64), "b".repeat(64), "file-1");
+      expect(await holder.exited).toBe(0);
+      expect(JSON.parse(await readFile(path, "utf8")).records).toEqual([]);
+      expect(await readdir(root)).toEqual(["files.json"]);
+    } finally {
+      if (holder.exitCode === null) holder.kill();
+      await holder.exited;
+    }
+  });
+
   test("rejects invalid upload metadata instead of caching an unusable id", async () => {
     const files = service({ fetch: (async () => Response.json({ id: "oops" })) as unknown as typeof fetch });
     await expect(files.resolve(descriptor(), deepseekImage("image/png", new Uint8Array([1])), signal()))

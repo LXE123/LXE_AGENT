@@ -6,6 +6,8 @@ import { createLogger } from "@lxe/core";
 
 const logger = createLogger("runtime.deepseek_files");
 const code = (error: unknown): string | undefined => (error as NodeJS.ErrnoException)?.code;
+const windowsFileBusy = (error: unknown): boolean =>
+  process.platform === "win32" && ["EACCES", "EBUSY", "EPERM"].includes(code(error) ?? "");
 const digest = /^[a-f0-9]{64}$/u;
 
 export interface DeepSeekUploadRecord {
@@ -53,6 +55,13 @@ async function reclaimLock(path: string): Promise<void> {
   } finally { await rm(claim, { force: true }); }
 }
 
+async function tryAcquireLock(path: string, owner: string): Promise<boolean> {
+  try { await writeFile(path, owner, { flag: "wx", mode: 0o600 }); return true; }
+  catch (error) { if (code(error) !== "EEXIST") throw error; }
+  await reclaimLock(path);
+  return false;
+}
+
 /** Same-directory rename keeps both lock-free readers and interrupted writes safe. */
 export async function writeDeepSeekCacheFile(path: string, contents: string | Uint8Array): Promise<void> {
   const temporary = `${path}.${randomUUID()}.tmp`;
@@ -61,7 +70,7 @@ export async function writeDeepSeekCacheFile(path: string, contents: string | Ui
     for (let attempt = 0;; attempt++) {
       try { await rename(temporary, path); return; }
       catch (error) {
-        if (process.platform !== "win32" || !["EACCES", "EBUSY", "EPERM"].includes(code(error) ?? "") || attempt >= 7) throw error;
+        if (!windowsFileBusy(error) || attempt >= 7) throw error;
         await delay(Math.min(200, 20 * 2 ** attempt));
       }
     }
@@ -105,13 +114,14 @@ export class DeepSeekUploadIndex {
     const deadline = Date.now() + 5_000;
     for (;;) {
       signal?.throwIfAborted();
-      try { await writeFile(lock, owner, { flag: "wx", mode: 0o600 }); break; }
-      catch (error) {
-        if (code(error) !== "EEXIST") throw error;
-        await reclaimLock(lock);
+      try {
+        if (await tryAcquireLock(lock, owner)) break;
         if (Date.now() >= deadline) throw new Error("Timed out acquiring DeepSeek upload index lock");
-        await delay(25, undefined, { signal });
+      } catch (error) {
+        // Windows can deny opening a lock while the previous owner is closing or deleting it.
+        if (!windowsFileBusy(error) || Date.now() >= deadline) throw error;
       }
+      await delay(25, undefined, { signal });
     }
     try {
       signal?.throwIfAborted();
