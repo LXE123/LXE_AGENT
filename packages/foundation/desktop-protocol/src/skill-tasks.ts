@@ -34,13 +34,15 @@ export type SkillTaskChoiceField = FieldBase & { type: "choice"; options: SkillT
 /** `default: all` in the file is expanded to every option value. */
 export type SkillTaskMultiChoiceField = FieldBase & { type: "multi-choice"; options: SkillTaskOption[]; default?: string[] };
 export type SkillTaskSwitchField = FieldBase & { type: "switch"; default?: boolean };
+export type SkillTaskFileField = FieldBase & { type: "file"; multiple: boolean; extensions?: string[] };
 
 export type SkillTaskField =
   | SkillTaskTextField
   | SkillTaskNumberField
   | SkillTaskChoiceField
   | SkillTaskMultiChoiceField
-  | SkillTaskSwitchField;
+  | SkillTaskSwitchField
+  | SkillTaskFileField;
 
 export type SkillTask = {
   id: string;
@@ -80,6 +82,7 @@ const FIELD_KEYS: Record<SkillTaskField["type"], Set<string>> = {
   choice: new Set(["options"]),
   "multi-choice": new Set(["options"]),
   switch: new Set(),
+  file: new Set(["multiple", "extensions"]),
 };
 const COMMON_FIELD_KEYS = new Set(["id", "label", "type", "required", "default", "help"]);
 
@@ -164,7 +167,7 @@ function field(value: unknown, path: string): SkillTaskField {
     ? raw.id : fail(`${path}.id`, "must use lowercase letters, digits and underscores, starting with a letter");
   const type = raw.type;
   if (typeof type !== "string" || !Object.hasOwn(FIELD_KEYS, type)) {
-    fail(`${path}.type`, "must be text, number, choice, multi-choice or switch");
+    fail(`${path}.type`, "must be text, number, choice, multi-choice, switch or file");
   }
   const kind = type as SkillTaskField["type"];
   rejectUnknownKeys(raw, (key) => COMMON_FIELD_KEYS.has(key) || FIELD_KEYS[kind].has(key), path);
@@ -176,6 +179,19 @@ function field(value: unknown, path: string): SkillTaskField {
   };
   const defaultPath = `${path}.default`;
   const hasDefault = raw.default !== undefined && raw.default !== null;
+
+  if (kind === "file") {
+    if (Object.hasOwn(raw, "default")) fail(defaultPath, "file fields cannot have a default");
+    const multiple = flag(raw.multiple, `${path}.multiple`);
+    const result: SkillTaskFileField = { ...base, type: "file", multiple };
+    if (Object.hasOwn(raw, "extensions")) {
+      const extensions = list(raw.extensions, `${path}.extensions`, 20).map((item, index) =>
+        typeof item === "string" && /^[a-z0-9]+$/.test(item)
+          ? item : fail(`${path}.extensions[${index}]`, "must use lowercase letters and digits only"));
+      result.extensions = [...new Set(extensions)];
+    }
+    return result;
+  }
 
   if (kind === "text") {
     const pattern = optionalText(raw.pattern, `${path}.pattern`, TEXT_MAX);

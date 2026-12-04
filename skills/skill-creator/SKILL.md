@@ -47,7 +47,7 @@ python scripts/quick_validate.py <user_skills_root>/weekly-report
 
 组合官方能力时，按可用技能目录中的名称定位并读取对应 SKILL.md，使用其既有命令。不要假设官方技能与用户技能是相邻目录。
 
-用户想让技能出现在工作台、通过表单填参数运行时，读[工作台任务表单](references/workbench-tasks.md)，写 `agents/lxe.yaml`，并在目标 SKILL.md 加「## 工作台任务」一节。
+用户想让技能出现在工作台、通过表单填参数运行时，读[工作台任务表单](references/workbench-tasks.md)，写 `agents/lxe.yaml`，并在目标 SKILL.md 加「## 工作台任务」一节。任务需要用户提供本机文件时，用 `type: file`，在执行步骤里写清各文件字段的用途，以及怎样按消息中的序号找到附件的绝对路径。
 
 ## 校验与交付
 

@@ -1,5 +1,5 @@
-import type { SessionArtifactPayload, SessionMessage } from "@lxe/desktop-protocol";
-import { skillTaskLines, type SkillTask, type SkillTaskField } from "@lxe/desktop-protocol/skill-tasks";
+import type { DesktopDraftAttachmentPayload, SessionArtifactPayload, SessionMessage } from "@lxe/desktop-protocol";
+import { skillTaskLines, type SkillTask, type SkillTaskField, type SkillTaskFileField } from "@lxe/desktop-protocol/skill-tasks";
 import type { SessionRunPhase } from "@lxe/protocol/session-status";
 import { readerFacingMessageText, roleLabel } from "../sessions/conversation";
 
@@ -11,7 +11,7 @@ export type SkillTaskParam = string | number | boolean | string[];
 export type SkillTaskParams = Record<string, SkillTaskParam>;
 
 export type SkillTaskProblem =
-  | { kind: "required" | "pick" | "number" | "integer" }
+  | { kind: "required" | "pick" | "number" | "integer" | "file" }
   | { kind: "min" | "max" | "too_long"; limit: number }
   | { kind: "pattern"; values: string[] };
 
@@ -41,6 +41,7 @@ function defaultValue(field: SkillTaskField): SkillTaskFormValue {
     case "choice": return field.default ?? "";
     case "multi-choice": return field.default ?? [];
     case "switch": return field.default ?? false;
+    case "file": return [];
   }
 }
 
@@ -48,6 +49,7 @@ function fitsControl(field: SkillTaskField, value: unknown): value is SkillTaskF
   switch (field.type) {
     case "text": return typeof value === "string";
     case "switch": return typeof value === "boolean";
+    case "file": return false;
     case "multi-choice": return Array.isArray(value) && value.every(item => field.options.some(option => option.value === item));
     case "choice": return field.options.some(option => option.value === value);
     // This runs on every render, so accept any draft a number input reports (e.g. "1."), not only finished numbers.
@@ -80,14 +82,48 @@ function textProblem(field: Extract<SkillTaskField, { type: "text" }>, values: s
   return null;
 }
 
-/** Converts the form into parameters, or reports the first problem with each field. */
-export function taskParams(task: SkillTask, form: SkillTaskForm):
-  { params: SkillTaskParams; problems: Record<string, SkillTaskProblem> } {
-  const params: SkillTaskParams = {};
-  const problems: Record<string, SkillTaskProblem> = {};
+export const MAX_TASK_FILES = 20;
+export type RejectedTaskFile = { name: string; reason: "extension" | "limit" };
+
+/** Keep the first valid files in picker/drop order. An invalid replacement preserves the old file. */
+export function selectTaskFiles(field: SkillTaskFileField, current: readonly DesktopDraftAttachmentPayload[], selected: readonly DesktopDraftAttachmentPayload[]) {
+  const items = field.multiple ? [...current] : [];
+  const rejected: RejectedTaskFile[] = [];
+  const limit = field.multiple ? MAX_TASK_FILES : 1;
+  for (const file of selected) {
+    const dot = file.name.lastIndexOf(".");
+    const extension = dot > 0 ? file.name.slice(dot + 1).toLowerCase() : "";
+    if (field.extensions?.length && !field.extensions.includes(extension)) {
+      rejected.push({ name: file.name, reason: "extension" });
+    } else if (items.some(item => item.attachment_id === file.attachment_id
+      || (file.reference_key && item.reference_key === file.reference_key))) {
+      continue;
+    } else if (items.length >= limit) {
+      rejected.push({ name: file.name, reason: "limit" });
+    } else {
+      items.push(file);
+    }
+  }
+  return { items: items.length ? items : [...current], rejected };
+}
+
+/** File names go in the parameters; their draft IDs travel separately in the same order. */
+export function taskParams(task: SkillTask, form: SkillTaskForm,
+  files: ReadonlyMap<string, { items: readonly DesktopDraftAttachmentPayload[] }> = new Map()) {
+  const params: SkillTaskParams = Object.create(null);
+  const problems: Record<string, SkillTaskProblem> = Object.create(null);
+  const attachmentIds: string[] = [];
   for (const field of task.fields) {
     const value = form[field.id];
     switch (field.type) {
+      case "file": {
+        const items = files.get(field.id)?.items ?? [];
+        if (items.length) {
+          params[field.id] = field.multiple ? items.map(item => item.name) : items[0]!.name;
+          attachmentIds.push(...items.map(item => item.attachment_id));
+        } else if (field.required) problems[field.id] = { kind: "file" };
+        break;
+      }
       case "text": {
         const raw = typeof value === "string" ? value : "";
         const values = field.multiple ? skillTaskLines(raw) : raw.trim() ? [raw.trim()] : [];
@@ -126,7 +162,7 @@ export function taskParams(task: SkillTask, form: SkillTaskForm):
         break;
     }
   }
-  return { params, problems };
+  return { params, problems, attachmentIds };
 }
 
 const RESERVED = /^(?:true|false|yes|no|on|off|null|~|[-+.\d].*)$/i;
@@ -143,6 +179,11 @@ export function taskPrompt(skill: string, task: SkillTask, params: SkillTaskPara
   const lines = Object.entries(params).flatMap(([key, value]) => Array.isArray(value)
     ? value.length ? [`  ${key}:`, ...value.map(item => `    - ${scalar(item)}`)] : [`  ${key}: []`]
     : [`  ${key}: ${scalar(value)}`]);
+  const attachments = task.fields.filter(field => field.type === "file").flatMap(field => {
+    const names = params[field.id];
+    return (Array.isArray(names) ? names : typeof names === "string" ? [names] : [])
+      .map(name => `${field.id}（${field.label}）：${JSON.stringify(name)}`);
+  });
   return [
     `/${skill}`,
     "",
@@ -154,6 +195,8 @@ export function taskPrompt(skill: string, task: SkillTask, params: SkillTaskPara
     lines.length ? "params:" : "params: {}",
     ...lines,
     "```",
+    ...(attachments.length ? ["", "请按以下顺序匹配本条消息中的文件引用，用对应的 Absolute path 读取文件。",
+      ...attachments.map((item, index) => `${index + 1}. ${item}`)] : []),
   ].join("\n");
 }
 
@@ -255,8 +298,9 @@ export function loadForm(skill: string, task: SkillTask, storage: Storage | null
   return restoreForm(task, readJson(key(skill, task.id, "form"), storage));
 }
 
-export function saveForm(skill: string, task: string, form: SkillTaskForm, storage: Storage | null = browserStorage()): void {
-  writeJson(key(skill, task, "form"), form, storage);
+export function saveForm(skill: string, task: SkillTask, form: SkillTaskForm, storage: Storage | null = browserStorage()): void {
+  const saved = Object.fromEntries(task.fields.filter(field => field.type !== "file").map(field => [field.id, form[field.id]]));
+  writeJson(key(skill, task.id, "form"), saved, storage);
 }
 
 type FullAccessPreference = { enabled: boolean; confirmed: boolean };
