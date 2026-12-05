@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import type { SessionMessage, SkillTask } from "@lxe/desktop-protocol";
+import type { SessionMessage, SkillTask, SkillTaskFileField } from "@lxe/desktop-protocol";
 import {
   forgetRun, initialForm, loadForm, loadRuns, recordRun, restoreForm, runOutcome, runScope, runState, runsWithFullAccess,
-  loadFullAccess, saveForm, saveFullAccess, scopeSummary, taskParams, taskPrompt, type SkillTaskRun,
+  loadFullAccess, saveForm, saveFullAccess, scopeSummary, selectTaskFiles, taskParams, taskPrompt, type SkillTaskRun,
 } from "../../../src/features/workbench/skill-task-run";
 
 const task: SkillTask = {
@@ -37,7 +37,7 @@ describe("skill task form", () => {
     ] };
     expect(restoreForm(updated, { split_mode: "", delivery_no: "SP1" })).toEqual({ split_mode: "auto", delivery_no: "1" });
     const storage = memory();
-    saveForm("skill", task.id, { ...initialForm(task), split_mode: "original" }, storage);
+    saveForm("skill", task, { ...initialForm(task), split_mode: "original" }, storage);
     expect(loadForm("skill", task, storage).split_mode).toBe("original");
   });
 
@@ -94,6 +94,56 @@ describe("skill task form", () => {
       { label: "试运行", value: "开" },
     ]);
     expect(scopeSummary(scope)).toBe("SP1、SP2 · 自动拆分");
+  });
+});
+
+describe("skill task files", () => {
+  const source: SkillTaskFileField = { type: "file", id: "source", label: "发货单", required: true, multiple: false, extensions: ["csv", "xlsx"] };
+  const extras: SkillTaskFileField = { ...source, id: "extras", label: "其他文件", required: false, multiple: true };
+  const fileTask = { ...task, fields: [source, extras] };
+  const file = (name: string, id = name) => ({ name, attachment_id: id, size_bytes: 16, media_type: "text/csv" });
+
+  test("requires a fresh selection and never saves or restores file fields", () => {
+    const stale = { source: ["stale-handle"], extras: "stale-name.csv" };
+    const storage = memory();
+    const key = `lxe.workbench.skill-task.skill/${task.id}.form.v1`;
+    storage.setItem(key, JSON.stringify(stale));
+    expect(loadForm("skill", fileTask, storage)).toEqual({ source: [], extras: [] });
+    expect(restoreForm(fileTask, stale)).toEqual({ source: [], extras: [] });
+    expect(taskParams(fileTask, stale)).toEqual({ problems: { source: { kind: "file" } }, params: {}, attachmentIds: [] });
+    saveForm("skill", fileTask, stale, storage);
+    expect(JSON.parse(storage.getItem(key)!)).toEqual({});
+  });
+
+  test("checks the last extension and replaces only with an accepted file", () => {
+    const old = file("old.csv"), bad = file("a.xlsx.exe"), next = file("a.XLSX"), extra = file("b.csv");
+    expect(selectTaskFiles(source, [old], [bad])).toEqual({ items: [old], rejected: [{ name: bad.name, reason: "extension" }] });
+    expect(selectTaskFiles(source, [old], [bad, next, extra])).toEqual({ items: [next], rejected: [
+      { name: bad.name, reason: "extension" }, { name: extra.name, reason: "limit" },
+    ] });
+    expect(selectTaskFiles({ ...source, extensions: [] }, [], [file("README")]).items).toEqual([file("README")]);
+  });
+
+  test("keeps the first twenty accepted files across selections", () => {
+    const files = Array.from({ length: 21 }, (_, i) => file(`${i}.csv`));
+    expect(selectTaskFiles(extras, files.slice(0, 19), files.slice(19))).toEqual({
+      items: files.slice(0, 20), rejected: [{ name: "20.csv", reason: "limit" }],
+    });
+  });
+
+  test("maps even identical names to references in field order and keeps only names in history", () => {
+    const files = new Map([
+      ["extras", { items: [file("orders.csv", "id-2"), file("items.csv", "id-3")] }],
+      ["source", { items: [file("orders.csv", "id-1")] }],
+    ]);
+    const { params, attachmentIds, problems } = taskParams(fileTask, {}, files);
+    expect(problems).toEqual({});
+    expect(attachmentIds).toEqual(["id-1", "id-2", "id-3"]);
+    expect(params).toEqual({ source: "orders.csv", extras: ["orders.csv", "items.csv"] });
+    expect(taskPrompt("s", fileTask, params)).toContain('1. source（发货单）："orders.csv"\n2. extras（其他文件）："orders.csv"\n3. extras（其他文件）："items.csv"');
+    expect(runScope(fileTask, params, { on: "开", off: "关" })).toEqual([
+      { label: "发货单", value: "orders.csv" }, { label: "其他文件", value: "orders.csv、items.csv" },
+    ]);
   });
 });
 

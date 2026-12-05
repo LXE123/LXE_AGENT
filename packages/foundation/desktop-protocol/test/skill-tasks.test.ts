@@ -25,6 +25,7 @@ describe("parseSkillTasks", () => {
           { id: "versions", label: "版本", type: "multi-choice", options: ["v1", "v2"], default: ["v2", "v1"] },
           { id: "days", label: "天数", type: "number", integer: true, min: 1, max: 90, default: 30 },
           { id: "dry_run", label: "试运行", type: "switch" },
+          { id: "source", label: "发货单", type: "file", extensions: ["xlsx", "csv", "xlsx"] },
         ],
       }, { id: "empty", title: "无参数", summary: "直接运行。" }],
     });
@@ -44,6 +45,7 @@ describe("parseSkillTasks", () => {
           options: [{ value: "v1", label: "v1" }, { value: "v2", label: "v2" }] },
         { id: "days", label: "天数", type: "number", required: false, integer: true, min: 1, max: 90, default: 30 },
         { id: "dry_run", label: "试运行", type: "switch", required: false },
+        { id: "source", label: "发货单", type: "file", required: false, multiple: false, extensions: ["xlsx", "csv"] },
       ],
     }, { id: "empty", title: "无参数", summary: "直接运行。", full_access: "offer", fields: [] }]);
   });
