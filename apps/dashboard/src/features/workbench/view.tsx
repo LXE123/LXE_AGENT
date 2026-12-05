@@ -1,3 +1,4 @@
+import { formatBytes } from "../../shared/format";
 import { Card, CardLink } from "../../shared/ui/surface";
 import { EmptyState } from "../../shared/ui/feedback";
 import { Checkbox } from "../../shared/ui/choice";
@@ -25,13 +26,6 @@ const runningTask = (task: DesktopSyntheticPerformerTask | null): boolean =>
   task?.state === "queued" || task?.state === "running";
 
 const errorText = (error: unknown): string => error instanceof Error ? error.message : String(error);
-
-const formatBytes = (bytes: number): string => {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "—";
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
-};
 
 export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) {
   const text = useUiText();

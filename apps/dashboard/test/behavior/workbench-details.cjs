@@ -241,8 +241,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
       .filter(call => runOperations.includes(call.operation));
     assert.deepEqual(sequence.map(call => call.operation), ["workspaces.register", "sessions.create", "sessions.permission.set", "sessions.send"]);
     assert.equal(sequence[0].input.directory, "/fixture/default", "the session opens in the default workspace");
-    assert.deepEqual(sequence[2].input, { session_id: "task-full-session", permission_mode: "danger-full-access" });
-    assert.equal(sequence[3].input.session_id, "task-full-session", "the task goes to the raised session");
+    assert.deepEqual(sequence[2].input, { session_id: "task-full-session-1", permission_mode: "danger-full-access" });
+    assert.equal(sequence[3].input.session_id, sequence[2].input.session_id, "the task goes to the raised session");
     await capture("task-full-access-dark");
     // Looking at an older run while the newest one is going does not free the start button.
     await click(".skill-task-history li:nth-child(2) button");
@@ -271,7 +271,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await click(".skill-task-actions button:nth-of-type(2)");
     await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='cancelled'", "queued run stopped");
     const stop = (await state()).calls.slice(beforeStop).find(call => call.operation === "sessions.stop");
-    assert.deepEqual(stop.input, { session_id: "task-full-session" }, "a queued run is stopped without its turn id");
+    assert.deepEqual(stop.input, { session_id: "task-full-session-2" }, "a queued run is stopped without its turn id");
     assert.equal(await js("document.querySelector('.skill-task > [role=alert]')"), null, "stopping a queued run shows no error");
     // A run whose conversation was deleted says so instead of failing to read its files, and can be removed from the list.
     assert.equal(await js("document.querySelectorAll('.skill-task-history li').length"), 3);
@@ -299,5 +299,114 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.equal(await js(`document.querySelector('${toggle}').checked`), true, "Full access choice is remembered");
     await capture("task-narrow-en", true);
     await win.setContentSize(1200, 900);
+  });
+  const invoiceField = { id: "source", label: "发货单", type: "file", multiple: false, required: true, extensions: ["xlsx"] };
+  const openFileTask = (fields, fullAccess) => open(1, "zh", "tasks", () => js(`
+    localStorage.removeItem('${storageKey("runs")}');
+    localStorage.removeItem('${storageKey("form")}');
+    localStorage.setItem('${storageKey("full-access")}', '{"confirmed":true,"enabled":${fullAccess}}');
+    behavior.skillTask.extraFields(${JSON.stringify(fields)});
+    behavior.skillTask.phase('completed');
+  `));
+  await step("File fields receive local drops and send selected attachments with either permission mode", async () => {
+    await openFileTask([invoiceField, { id: "extras", label: "明细", type: "file", multiple: true, required: false, extensions: ["csv"] }], false);
+    const zone = ".skill-task-dropzone";
+    await waitFor(`document.querySelectorAll('${zone}').length === 2`, "file fields ready");
+    await click(".skill-task-chips input");
+    await click(zone + " button");
+    assert.deepEqual((await state()).calls.filter(call => call.operation === "selectFiles").at(-1).input,
+      { extensions: ["xlsx"], multiple: false });
+    const list = ".skill-task-input-files li";
+    assert.match(await js(`document.querySelector('${list}').textContent`), /invoice\.xlsx.*1 KB/);
+    await click(list + " button");
+    assert.equal(await js(`document.querySelector('${list}')`), null);
+    assert.ok((await state()).calls.some(call => call.operation === "discardFiles" && call.input.includes("selected-invoice")));
+    await click(".skill-task-start button");
+    assert.equal((await state()).calls.some(call => call.operation === "sessions.send"), false);
+    assert.match(await js("document.querySelector('.skill-task-input-files [role=alert]').textContent"), /请选择|选择一个文件/);
+    await click(".skill-task-input-files:last-of-type .skill-task-dropzone button");
+    assert.deepEqual((await state()).calls.filter(call => call.operation === "selectFiles").at(-1).input,
+      { extensions: ["csv"], multiple: true });
+    assert.match(await js("document.querySelector('.skill-task-input-files:last-of-type [role=alert]').textContent"), /invoice\.xlsx/);
+
+    const drop = (target, names) => js(`(() => {
+      const dataTransfer = new DataTransfer();
+      for (const name of ${JSON.stringify(names)}) dataTransfer.items.add(new File(["1"], name));
+      const event = new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer });
+      ${target}.dispatchEvent(event);
+      return event.defaultPrevented;
+    })()`);
+    assert.ok(await drop("document.body", ["outside.csv"]));
+    assert.equal((await state()).calls.some(call => call.operation === "dropFiles"), false);
+    assert.ok(await drop(`document.querySelectorAll('${zone}')[1]`, ["detail.csv", "bad.txt"]));
+    await waitFor("document.querySelector('.skill-task-input-files:last-of-type [role=alert]')?.textContent.includes('bad.txt')", "filtered drop");
+    await click(zone + " button");
+    await js("behavior.skillTask.sendError('fixture send error')");
+    await click(".skill-task-start button");
+    assert.match(await js("document.querySelector('.skill-task > [role=alert]').textContent"), /fixture send error/);
+    assert.equal(await js(`document.querySelectorAll('${list}').length`), 2);
+    await js("behavior.skillTask.sendError('')");
+    await click(".skill-task-start button");
+    await waitFor("document.querySelector('.skill-task-state')?.dataset.state === 'completed'", "files sent");
+    const send = (await state()).calls.filter(call => call.operation === "sessions.send").at(-1);
+    assert.deepEqual(send.input.attachment_ids, ["selected-invoice", "drop-detail.csv"]);
+    assert.equal(send.input.session_id, undefined);
+    assert.equal(await js(`document.querySelectorAll('${list}').length`), 0);
+    await click(zone + " button");
+    await click(".skill-task-access .skill-task-switch input");
+    await click(".skill-task-start button");
+    const full = (await state()).calls.filter(call => call.operation === "sessions.send").at(-1);
+    assert.equal(full.input.session_id, "task-full-session-1");
+    assert.deepEqual(full.input.attachment_ids, ["selected-invoice"]);
+  });
+  await step("A failed Full access attachment send restores the reused blank session or reports both errors", async () => {
+    await openFileTask([invoiceField], true);
+    await click(".skill-task-chips input");
+    await click(".skill-task-dropzone button");
+    // New conversation uses sessions.create for the selected workspace.
+    const rpc = (operation, input) => js(`window.lxe.dashboard.call(${JSON.stringify({ operation, input })})`);
+    const workspace = await rpc("workspaces.register", { directory: "/fixture/default" });
+    const newConversation = () => rpc("sessions.create", { workspace_id: workspace.workspace_id });
+    const { session_id } = await newConversation();
+    await rpc("sessions.permission.set", { session_id, permission_mode: "read-only" });
+    const sendError = "ENOENT: no such file or directory, stat '/fixture/invoice.xlsx'";
+    await js(`behavior.skillTask.sendError(${JSON.stringify(sendError)})`);
+    const submit = async () => {
+      const before = (await state()).calls.length;
+      await click(".skill-task-start button");
+      return (await state()).calls.slice(before).filter(call =>
+        ["sessions.create", "sessions.permission.set", "sessions.send", "sessions.delete"].includes(call.operation));
+    };
+    const alert = () => js("document.querySelector('.skill-task > [role=alert]').textContent");
+    const failed = await submit();
+    assert.deepEqual(failed.map(call => call.operation), ["sessions.create", "sessions.permission.set", "sessions.send", "sessions.permission.set"]);
+    assert.deepEqual(failed[1].input, { session_id, permission_mode: "danger-full-access" });
+    assert.equal(failed[2].input.session_id, session_id);
+    assert.deepEqual(failed[2].input.attachment_ids, ["selected-invoice"]);
+    assert.deepEqual(failed[3].input, { session_id, permission_mode: "read-only" });
+    assert.equal(await alert(), sendError);
+    const reused = await newConversation();
+    assert.equal(reused.session_id, session_id);
+    assert.equal(reused.permission_mode, "read-only");
+    assert.equal(reused.blank, true);
+
+    await js("behavior.skillTask.permissionError('danger-full-access', 'fixture elevation error')");
+    const elevation = await submit();
+    assert.deepEqual(elevation.map(call => call.operation), ["sessions.create", "sessions.permission.set", "sessions.permission.set"]);
+    assert.deepEqual(elevation[2].input, { session_id, permission_mode: "read-only" });
+    assert.equal(await alert(), "fixture elevation error");
+    await js("behavior.skillTask.permissionError('danger-full-access', '')");
+
+    const restoreError = "SQLITE_READONLY: fixture permission update denied";
+    await js(`behavior.skillTask.permissionError('read-only', ${JSON.stringify(restoreError)})`);
+    await submit();
+    const message = await alert();
+    assert.ok(message.startsWith(sendError), message);
+    assert.ok(message.includes(restoreError), message);
+    assert.equal((await newConversation()).permission_mode, "danger-full-access");
+
+    const alreadyFull = await submit();
+    assert.deepEqual(alreadyFull.map(call => call.operation), ["sessions.create", "sessions.send"]);
+    assert.equal(await alert(), sendError);
   });
 };

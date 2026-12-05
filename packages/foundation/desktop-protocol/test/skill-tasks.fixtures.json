@@ -1,6 +1,6 @@
 [
   {
-    "title": "all five field types and a second task without fields",
+    "title": "five scalar and choice fields and a second task without fields",
     "yaml": "version: 1\ntasks:\n  - id: export-orders\n    title: 导出订单\n    summary: 按单号导出明细。\n    icon: file-spreadsheet\n    full_access: offer\n    fields:\n      - id: orders\n        label: 单号\n        type: text\n        multiple: true\n        required: true\n        pattern: '^SP\\d+$'\n        placeholder: SP123\n        help: 每行一个单号\n        max_length: 10\n        default: |\n          SP123\n\n          SP234\n          SP123\n      - {id: days, label: 天数, type: number, min: 1, max: 90, integer: true, default: 30}\n      - {id: format, label: 格式, type: choice, options: [csv, {value: xlsx, label: 工作簿}], default: xlsx}\n      - {id: stores, label: 店铺, type: multi-choice, options: [north, south], default: all}\n      - {id: totals, label: 合计, type: switch, default: false}\n  - {id: refresh, title: 刷新, summary: 直接运行。}\n",
     "error": null,
     "tasks": [
@@ -104,12 +104,12 @@
   {
     "title": "unknown field type",
     "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date}\n",
-    "error": "tasks[0].fields[0].type: must be text, number, choice, multi-choice or switch"
+    "error": "tasks[0].fields[0].type: must be text, number, choice, multi-choice, switch or file"
   },
   {
     "title": "inherited property is not a field type",
     "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: constructor}\n",
-    "error": "tasks[0].fields[0].type: must be text, number, choice, multi-choice or switch"
+    "error": "tasks[0].fields[0].type: must be text, number, choice, multi-choice, switch or file"
   },
   {
     "title": "choice without options",
@@ -230,5 +230,61 @@
     "title": "second text default line fails pattern",
     "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: text, multiple: true, pattern: '^SP\\d+$', default: \" SP1\\nwrong \"}\n",
     "error": "tasks[0].fields[0].default: does not match ^SP\\d+$"
+  },
+  {
+    "title": "single file with extension filter",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, required: true, extensions: [xlsx, csv], help: 从马帮导出的 Excel}\n",
+    "error": null,
+    "tasks": [
+      "a"
+    ]
+  },
+  {
+    "title": "file extensions allow repeats in declaration order",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, multiple: true, extensions: [xlsx, csv, xlsx]}\n",
+    "error": null,
+    "tasks": [
+      "a"
+    ]
+  },
+  {
+    "title": "file with default",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, default: sheet.csv}\n",
+    "error": "tasks[0].fields[0].default: file fields cannot have a default"
+  },
+  {
+    "title": "file with null default",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, default: null}\n",
+    "error": "tasks[0].fields[0].default: file fields cannot have a default"
+  },
+  {
+    "title": "file extension with a dot",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, extensions: [xlsx, .csv]}\n",
+    "error": "tasks[0].fields[0].extensions[1]: must use lowercase letters and digits only"
+  },
+  {
+    "title": "file extension in uppercase",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, extensions: [CSV]}\n",
+    "error": "tasks[0].fields[0].extensions[0]: must use lowercase letters and digits only"
+  },
+  {
+    "title": "file extension list limit",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, extensions: [csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv]}\n",
+    "error": "tasks[0].fields[0].extensions: at most 20 items"
+  },
+  {
+    "title": "file extension list type",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, extensions: csv}\n",
+    "error": "tasks[0].fields[0].extensions: must be a list"
+  },
+  {
+    "title": "file multiple flag type",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, multiple: 'false'}\n",
+    "error": "tasks[0].fields[0].multiple: must be true or false"
+  },
+  {
+    "title": "unknown file field key",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, accept: csv}\n",
+    "error": "tasks[0].fields[0].accept: unknown key"
   }
 ]

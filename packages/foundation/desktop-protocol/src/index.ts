@@ -735,7 +735,7 @@ export interface LxeDesktopBridge {
       kind: DesktopSyntheticPerformerSourceKind,
     ): Promise<DesktopSyntheticPerformerSourceSelection | null>;
     selectSyntheticPerformerOutput(): Promise<DesktopSyntheticPerformerOutputSelection | null>;
-    selectConversationFiles(): Promise<DesktopInputAttachmentPayload[]>;
+    selectConversationFiles(options?: { extensions?: string[]; multiple?: boolean }): Promise<DesktopInputAttachmentPayload[]>;
     stageDroppedConversationFiles(files: File[]): Promise<DesktopInputAttachmentPayload[]>;
     stagePastedConversationText(text: string, name: string): Promise<DesktopDraftAttachmentPayload>;
     stagePastedConversationFiles(files: File[]): Promise<DesktopDraftAttachmentPayload[]>;
