@@ -35,6 +35,16 @@ tasks:
           - { value: create, label: 正式建批次 }
           - { value: preview, label: 仅生成预览文件 }
         default: create
+      - id: master_xlsx
+        label: 出口退税总表
+        type: file
+        extensions: [xlsx]
+        help: 首次提供或更新时选择，留空沿用已保存的总表。
+      - id: contract_template_xlsx
+        label: 采购合同模板汇总
+        type: file
+        extensions: [xlsx]
+        help: 首次提供或更新时选择，留空沿用已保存的模板。
 
   - id: create-stock-shipment
     title: 仅用留存库存发货
@@ -60,9 +70,10 @@ tasks:
         required: true
         pattern: '^[Ss][Pp]\S+$'
       - id: delivery_csv
-        label: 指定发货单 CSV 路径（可选）
-        type: text
-        help: 留空使用此 SP 最新的本地发货单。使用修订版时填写文件的完整路径。
+        label: 修订版发货单
+        type: file
+        extensions: [csv]
+        help: 仅在指定实发明细时选择，留空按 SP 读取最新的本地发货单。
 
   - id: declare-all-unshipped
     title: 整单不发
@@ -99,6 +110,11 @@ tasks:
         max: 50
         default: 30
         help: 仅用于重出的备货单售价。
+      - id: contract_template_xlsx
+        label: 采购合同模板汇总
+        type: file
+        extensions: [xlsx]
+        help: 重出正式合同时可提供新版，留空沿用已保存的模板。纯库存批次无需模板。
 
   - id: create-restock-workbook
     title: 按 SP 出备货单
@@ -117,3 +133,8 @@ tasks:
         min: 20
         max: 50
         help: 例如，30 表示 30%。
+      - id: master_xlsx
+        label: 出口退税总表
+        type: file
+        extensions: [xlsx]
+        help: 首次提供或更新时选择，留空沿用已保存的总表。
