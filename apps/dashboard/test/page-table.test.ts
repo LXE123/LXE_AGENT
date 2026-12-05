@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import { isValidElement } from "react";
 import {
-  isBinaryExpression, isFunctionDeclaration, isIdentifier, isJsxElement, isJsxFragment,
-  isJsxSelfClosingElement, isStringLiteralLikeNode, skipOuterExpressions, SyntaxKind, type Node,
+  isArrayLiteralExpression, isBinaryExpression, isConditionalExpression, isFunctionDeclaration, isIdentifier, isIfStatement,
+  isJsxElement, isJsxFragment, isJsxSelfClosingElement, isPropertyAssignment, isStringLiteralLikeNode, isSwitchStatement,
+  skipOuterExpressions, SyntaxKind, type Node,
 } from "typescript/unstable/ast";
 import { dashboardPages, dashboardRailItems } from "../src/pages";
 import { UI_TEXT } from "../src/shared/i18n";
@@ -47,4 +48,36 @@ test("App renders sections without testing individual section ids in its JSX", a
     for (const statement of rendering) inspect(statement);
   });
   expect(comparisons).toEqual([]);
+});
+
+test("the shell leaves sub-page fields and section-specific query lists to pages", async () => {
+  const fields = new Set(["capabilityView", "workbenchView", "activityView"]);
+  const sections = new Set<string>(DASHBOARD_SECTION_IDS);
+  const misplaced: string[] = [];
+  function inspectNames(node: Node) {
+    if ((isIdentifier(node) || isStringLiteralLikeNode(node)) && fields.has(node.text)) misplaced.push(node.text);
+    node.forEachChild(inspectNames);
+  }
+  function contains(node: Node, matches: (node: Node) => boolean): boolean {
+    return matches(node) || !!node.forEachChild(child => contains(child, matches));
+  }
+  const sectionName = (node: Node) => isIdentifier(node) && (node.text === "section" || node.text === "activeSection");
+  const queryName = (node: Node) => isIdentifier(node) && (node.text.endsWith("Query") || node.text === "queryStatus");
+  const queryList = (node: Node) => isArrayLiteralExpression(node) && contains(node, queryName);
+  function inspectBranches(node: Node) {
+    const condition = isConditionalExpression(node) ? node.condition :
+      isIfStatement(node) || isSwitchStatement(node) ? node.expression : undefined;
+    const sectionProperty = isPropertyAssignment(node) && (isIdentifier(node.name) || isStringLiteralLikeNode(node.name))
+      && sections.has(node.name.text);
+    if ((sectionProperty || (condition && contains(condition, sectionName))) && contains(node, queryList)) misplaced.push(node.getText());
+    if (isIdentifier(node) && node.text === "activeQueries") misplaced.push(node.text);
+    node.forEachChild(inspectBranches);
+  }
+  await visitTsxSources(["main.tsx"], (_file, source) => {
+    inspectNames(source);
+    const app = source.statements.filter(isFunctionDeclaration).find(fn => fn.name?.text === "App");
+    expect(app?.body).toBeDefined();
+    inspectBranches(app!.body!);
+  });
+  expect(misplaced).toEqual([]);
 });

@@ -2,8 +2,9 @@ import { Inbox } from "lucide-react";
 import { Notice } from "../../shared/ui/notice";
 import { EmptyState, LoadingState } from "../../shared/ui/feedback";
 import type { ComponentProps } from "react";
-import type { DashboardRpcResult } from "@lxe/desktop-protocol";
-import { queryError } from "../../api/queries";
+import { queryError, useCommandsQuery, useCurrentModelQuery, useMcpServersQuery, useModelsQuery, useSkillsQuery, useToolsetsQuery } from "../../api/queries";
+import { useMcpActions } from "../../api/mcp-actions";
+import { usePageQueryStatus, type ReportPageQueryStatus } from "../../shared/use-page-query-status";
 import { useUiText } from "../../shared/i18n";
 import type { CapabilityView } from "../../shared/navigation";
 import { WorkspaceView } from "../../shared/workspace-view";
@@ -14,27 +15,37 @@ import { ToolsView } from "../tools/view";
 import { McpServicesView } from "../integrations/view";
 import type { DetailTarget } from "../../shared/ui/detail-target";
 
-type QueryView<T> = Readonly<{ data: T | undefined; isPending: boolean; error: unknown }>;
 type Props = Readonly<{
-  capabilityView: CapabilityView;
-  openCapabilityView: (view: CapabilityView) => void;
+  view: CapabilityView | undefined;
+  onViewChange: (view: CapabilityView) => void;
   dashboardRuntimeReady: boolean;
-  modelsQuery: QueryView<DashboardRpcResult<"models.list">>;
-  currentModelQuery: QueryView<DashboardRpcResult<"models.current">>;
-  skillsQuery: QueryView<DashboardRpcResult<"skills.list">>;
-  commandsQuery: QueryView<DashboardRpcResult<"commands.list">>;
-  toolsetsQuery: QueryView<DashboardRpcResult<"toolsets.list">>;
-  mcpServersQuery: QueryView<DashboardRpcResult<"mcp.servers.list">>;
+  reportPageQueryStatus: ReportPageQueryStatus;
+  setError: (message: string) => void;
   onOpenDetail: (target: DetailTarget) => void;
   startSkillConversation: ComponentProps<typeof SkillsCatalogView>["onConversation"];
-  mcpSavingId: ComponentProps<typeof McpServicesView>["mcpSavingId"];
-  toggleMcpServer: ComponentProps<typeof McpServicesView>["onToggleMcpServer"];
 }>;
 
-export function CapabilitiesPage({ capabilityView, openCapabilityView, dashboardRuntimeReady,
-  modelsQuery, currentModelQuery, skillsQuery, commandsQuery, toolsetsQuery, mcpServersQuery,
-  onOpenDetail, startSkillConversation, mcpSavingId, toggleMcpServer }: Props) {
+export function CapabilitiesPage({ view, onViewChange, dashboardRuntimeReady, setError, reportPageQueryStatus,
+  onOpenDetail, startSkillConversation }: Props) {
   const t = useUiText();
+  const modelsOpen = dashboardRuntimeReady && view === "models";
+  const skillsOpen = dashboardRuntimeReady && view === "skills";
+  const modelsQuery = useModelsQuery(modelsOpen);
+  const currentModelQuery = useCurrentModelQuery(modelsOpen);
+  const skillsQuery = useSkillsQuery(skillsOpen);
+  const commandsQuery = useCommandsQuery(skillsOpen);
+  const toolsetsQuery = useToolsetsQuery(dashboardRuntimeReady && view === "tools");
+  const mcpServersQuery = useMcpServersQuery(dashboardRuntimeReady && view === "connections");
+  const { toggleMcpServer, savingId: mcpSavingId } = useMcpActions(setError);
+  const queries = {
+    models: [modelsQuery, currentModelQuery],
+    skills: [skillsQuery, commandsQuery],
+    tools: [toolsetsQuery],
+    connections: [mcpServersQuery],
+  };
+  usePageQueryStatus("capabilities", reportPageQueryStatus, view ? queries[view] : []);
+  if (!view) return null;
+
   const capabilityItems: Array<{ id: CapabilityView; label: string }> = [
     { id: "skills", label: t.nav.skills },
     { id: "tools", label: t.nav.tools },
@@ -44,15 +55,15 @@ export function CapabilitiesPage({ capabilityView, openCapabilityView, dashboard
 
   return (
     <WorkspaceView
-      activeView={capabilityView}
+      activeView={view}
       items={capabilityItems}
       label={t.nav.capabilities}
       title={t.nav.capabilities}
-      onSelect={openCapabilityView}
-      actions={capabilityView === "skills" ? <AddSkillMenu disabled={!dashboardRuntimeReady}
+      onSelect={onViewChange}
+      actions={view === "skills" ? <AddSkillMenu disabled={!dashboardRuntimeReady}
         onAdd={() => startSkillConversation("create")} /> : undefined}
     >
-      {capabilityView === "models" ? (
+      {view === "models" ? (
         !dashboardRuntimeReady ? <EmptyState icon={Inbox}>{t.conversation.unavailable}</EmptyState>
           : modelsQuery.isPending || currentModelQuery.isPending ? <LoadingState />
           : !modelsQuery.data || !currentModelQuery.data
@@ -62,7 +73,7 @@ export function CapabilitiesPage({ capabilityView, openCapabilityView, dashboard
                 current={currentModelQuery.data}
               />
       ) : null}
-      {capabilityView === "skills" ? (
+      {view === "skills" ? (
         !dashboardRuntimeReady ? <EmptyState icon={Inbox}>{t.conversation.unavailable}</EmptyState>
           : skillsQuery.isPending || commandsQuery.isPending ? <LoadingState />
           : skillsQuery.data && commandsQuery.data
@@ -74,14 +85,14 @@ export function CapabilitiesPage({ capabilityView, openCapabilityView, dashboard
               />
             : <Notice tone="danger">{t.common.errorPrefix(t.errors.api, queryError(skillsQuery.error || commandsQuery.error))}</Notice>
       ) : null}
-      {capabilityView === "tools" ? (
+      {view === "tools" ? (
         !dashboardRuntimeReady ? <EmptyState icon={Inbox}>{t.conversation.unavailable}</EmptyState>
           : toolsetsQuery.isPending ? <LoadingState />
           : toolsetsQuery.data
             ? <ToolsView toolsets={toolsetsQuery.data.items} onOpen={onOpenDetail} />
             : <Notice tone="danger">{t.common.errorPrefix(t.errors.api, queryError(toolsetsQuery.error))}</Notice>
       ) : null}
-      {capabilityView === "connections" ? (
+      {view === "connections" ? (
         !dashboardRuntimeReady ? <EmptyState icon={Inbox}>{t.conversation.unavailable}</EmptyState>
           : mcpServersQuery.isPending ? <LoadingState />
           : <McpServicesView

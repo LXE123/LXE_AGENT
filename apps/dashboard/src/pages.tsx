@@ -8,24 +8,31 @@ import { ActivityPage } from "./features/stats/ActivityPage";
 import { TeamSkillsPage } from "./features/team-skills/view";
 import type { SessionWorkspace } from "./features/sessions/use-session-workspace";
 import type { UiText } from "./shared/i18n";
-import { DASHBOARD_SECTION_IDS, type DashboardSection } from "./shared/navigation";
+import { DASHBOARD_SECTION_IDS, type DashboardRoute, type DashboardSection, type Navigate } from "./shared/navigation";
 import { navigationIcons } from "./shared/navigation-icons";
 import type { DetailTarget } from "./shared/ui/detail-target";
-import type { useDashboardNavigation } from "./shared/use-dashboard-navigation";
+import { usePageQueryStatus, type QueryStatus, type ReportPageQueryStatus } from "./shared/use-page-query-status";
 
 export type PageContext = {
-  navigation: ReturnType<typeof useDashboardNavigation>;
+  route: DashboardRoute;
+  navigate: Navigate;
+  reportPageQueryStatus: ReportPageQueryStatus;
   runtimeReady: boolean;
   setError: (message: string) => void;
   setDetailTarget: (target: DetailTarget) => void;
-  workspace: Pick<SessionWorkspace, "selection" | "conversation" | "sidebar" | "actions">;
+  workspace: Pick<SessionWorkspace, "selection" | "conversation" | "sidebar" | "actions" | "queryStatus">;
   setupComplete: boolean;
   sessionModel: ComponentProps<typeof ConversationPage>["model"];
+  modelsQuery: QueryStatus;
+  sessionModelQuery: QueryStatus;
   assetSlots: ComponentProps<typeof WorkbenchPage>["assetSlots"];
-  capabilities: Pick<ComponentProps<typeof CapabilitiesPage>,
-    "modelsQuery" | "currentModelQuery" | "skillsQuery" | "commandsQuery" | "toolsetsQuery" |
-    "mcpServersQuery" | "mcpSavingId" | "toggleMcpServer">;
 };
+
+function SessionsPage({ workspace, setupComplete, sessionModel, modelsQuery, sessionModelQuery, reportPageQueryStatus }: PageContext) {
+  usePageQueryStatus("sessions", reportPageQueryStatus, [...workspace.queryStatus, modelsQuery, sessionModelQuery]);
+  return <ConversationPage selection={workspace.selection} conversation={workspace.conversation} workspace={workspace.sidebar}
+    actions={workspace.actions} setupComplete={setupComplete} model={sessionModel} />;
+}
 
 type PageDefinition = {
   label: (t: UiText) => string;
@@ -37,7 +44,8 @@ type PageDefinition = {
   focusClassName?: string;
   detailThemeClassName?: string;
   keepAlive?: boolean;
-  render: (ctx: PageContext, visible: boolean) => ReactElement;
+  showRefreshIndicator?: boolean;
+  render: (ctx: PageContext, visible: boolean) => ReactElement | null;
 };
 
 export const dashboardPages: Record<DashboardSection, PageDefinition> = {
@@ -47,9 +55,9 @@ export const dashboardPages: Record<DashboardSection, PageDefinition> = {
     contentClassName: "home-theme",
     sidebarAvailable: true,
     mainPanelClassName: "dashboard-home-panel",
-    render: ({ runtimeReady, workspace, navigation }) => <DashboardHome enabled={runtimeReady}
-      onOpenSession={workspace.actions.openSession} onOpenSessions={() => navigation.openDashboardSection("sessions")}
-      onOpenStats={() => navigation.openActivityView("stats")} />,
+    render: ({ runtimeReady, workspace, navigate }) => <DashboardHome enabled={runtimeReady}
+      onOpenSession={workspace.actions.openSession} onOpenSessions={() => navigate("sessions")}
+      onOpenStats={() => navigate("activity")} />,
   },
   sessions: {
     label: t => t.nav.sessions,
@@ -57,18 +65,17 @@ export const dashboardPages: Record<DashboardSection, PageDefinition> = {
     contentClassName: "content-panel-fill",
     sidebarAvailable: true,
     focusClassName: "sessions-focus",
-    render: ({ workspace, setupComplete, sessionModel }) => <ConversationPage
-      selection={workspace.selection} conversation={workspace.conversation} workspace={workspace.sidebar}
-      actions={workspace.actions} setupComplete={setupComplete} model={sessionModel} />,
+    showRefreshIndicator: false,
+    render: ctx => <SessionsPage {...ctx} />,
   },
   workbench: {
     label: t => t.nav.workbench,
     icon: navigationIcons.workbench,
     contentClassName: "workbench-theme",
-    render: ({ navigation, runtimeReady, assetSlots, workspace }) => <WorkbenchPage
-      workbenchView={navigation.workbenchView} openWorkbenchView={navigation.openWorkbenchView}
+    render: ({ route, navigate, runtimeReady, assetSlots, workspace }) => route.section === "workbench" ? <WorkbenchPage
+      view={route.view} navigate={navigate}
       ready={runtimeReady} assetSlots={assetSlots} defaultDirectory={workspace.sidebar.defaultDirectory}
-      onOpenSession={workspace.actions.openSessionRun} onOpenTeamSkills={() => navigation.openDashboardSection("team-skills")} />,
+      onOpenSession={workspace.actions.openSessionRun} /> : null,
   },
   automations: {
     label: t => t.nav.automations,
@@ -82,8 +89,11 @@ export const dashboardPages: Record<DashboardSection, PageDefinition> = {
     icon: navigationIcons.capabilities,
     contentClassName: "capabilities-theme",
     detailThemeClassName: "capabilities-theme",
-    render: ({ capabilities, runtimeReady, navigation, workspace, setDetailTarget }) => <CapabilitiesPage
-      {...capabilities} capabilityView={navigation.capabilityView} openCapabilityView={navigation.openCapabilityView}
+    // Keep in-flight reads and MCP saves alive. The page unmounts its view when hidden.
+    keepAlive: true,
+    render: ({ route, navigate, runtimeReady, workspace, setDetailTarget, setError, reportPageQueryStatus }) => <CapabilitiesPage
+      view={route.section === "capabilities" ? route.view : undefined} onViewChange={view => navigate("capabilities", view)}
+      setError={setError} reportPageQueryStatus={reportPageQueryStatus}
       dashboardRuntimeReady={runtimeReady} onOpenDetail={setDetailTarget} startSkillConversation={workspace.actions.startSkillConversation} />,
   },
   activity: {
