@@ -4,7 +4,7 @@ import { SessionSidebar } from "./features/sessions/SessionSidebar";
 import { useDashboardNavigation, browserStorage } from "./shared/use-dashboard-navigation";
 import { useSessionWorkspace } from "./features/sessions/use-session-workspace";
 import { useModelActions } from "./api/model-actions";
-import { useMcpActions } from "./api/mcp-actions";
+import { usePageQueryReports } from "./shared/use-page-query-status";
 import { useConversationEvents } from "./features/sessions/use-conversation-events";
 import { Fragment, useEffect, useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -25,15 +25,7 @@ import "./shared/app-chrome.css";
 import "./shared/app-frame.css";
 import { SidebarStatus } from "./desktop/sidebar-status";
 import { DashboardQueryProvider } from "./api/query-client";
-import {
-  queryError,
-  useCommandsQuery,
-  useCurrentModelQuery,
-  useModelsQuery,
-  useSkillsQuery,
-  useToolsetsQuery,
-  useMcpServersQuery,
-} from "./api/queries";
+import { useCurrentModelQuery, useModelsQuery } from "./api/queries";
 import {
   I18nContext,
   LANGUAGE_STORAGE_KEY,
@@ -76,8 +68,8 @@ function App({
   setupComplete: boolean;
 }) {
   const t = UI_TEXT[language];
-  const navigation = useDashboardNavigation();
-  const { activeSection, capabilityView, activityView, workbenchView, openDashboardSection, openCapabilityView } = navigation;
+  const { route, navigate } = useDashboardNavigation();
+  const activeSection = route.section;
   const activePage = dashboardPages[activeSection];
   const assetSlots = useInputAssetSlots();
   const [error, setError] = useState("");
@@ -89,28 +81,12 @@ function App({
 
   const workspace = useSessionWorkspace({
     activeSection, runtimeReady: dashboardRuntimeReady, defaultDirectory: desktopHealth.workspace_root,
-    onEnterSessions: () => openDashboardSection("sessions"), onOpenSearch: sidebar.openForSearch, onError: setError,
+    onEnterSessions: () => navigate("sessions"), onOpenSearch: sidebar.openForSearch, onError: setError,
   });
   const { selectedSessionId } = workspace.selection;
-  const capabilitiesOpen = activeSection === "capabilities";
-  const modelsQuery = useModelsQuery(
-    dashboardRuntimeReady
-      && (activeSection === "sessions" || (capabilitiesOpen && capabilityView === "models")),
-  );
+  const modelsQuery = useModelsQuery(dashboardRuntimeReady && activeSection === "sessions");
   const currentModelQuery = useCurrentModelQuery(dashboardRuntimeReady);
   const sessionModelQuery = useCurrentModelQuery(dashboardRuntimeReady && Boolean(selectedSessionId), selectedSessionId || undefined);
-  const skillsQuery = useSkillsQuery(
-    dashboardRuntimeReady && capabilitiesOpen && capabilityView === "skills",
-  );
-  const commandsQuery = useCommandsQuery(
-    dashboardRuntimeReady && capabilitiesOpen && capabilityView === "skills",
-  );
-  const toolsetsQuery = useToolsetsQuery(
-    dashboardRuntimeReady && capabilitiesOpen && capabilityView === "tools",
-  );
-  const mcpServersQuery = useMcpServersQuery(
-    dashboardRuntimeReady && capabilitiesOpen && capabilityView === "connections",
-  );
   useConversationEvents();
 
   useEffect(() => {
@@ -121,28 +97,15 @@ function App({
     current: sessionModelQuery.data, sessionId: selectedSessionId || undefined,
     models: modelsQuery.data?.items ?? [], onError: setError,
   });
-  const { toggleMcpServer, savingId: mcpSavingId } = useMcpActions(setError);
-
-  const activeQueries = activeSection === "sessions"
-    ? [...workspace.queryStatus, modelsQuery, sessionModelQuery]
-    : activeSection === "capabilities" && capabilityView === "models"
-      ? [modelsQuery, currentModelQuery]
-      : activeSection === "capabilities" && capabilityView === "tools"
-        ? [toolsetsQuery]
-        : activeSection === "capabilities" && capabilityView === "skills"
-          ? [skillsQuery, commandsQuery]
-          : activeSection === "capabilities" && capabilityView === "connections"
-            ? [mcpServersQuery]
-            : [];
-  const showRefreshIndicator = dashboardRuntimeReady && activeSection !== "sessions"
-    && activeQueries.some((current) => current.isFetching && !current.isPending);
-  const backgroundError = dashboardRuntimeReady
-    ? activeQueries.find((current) => current.isRefetchError)?.error
-    : undefined;
-  const visibleError = dashboardRuntimeReady ? error || queryError(backgroundError) : "";
+  const { reports, reportPageQueryStatus } = usePageQueryReports();
+  const report = reports[activeSection];
+  const showRefreshIndicator = dashboardRuntimeReady && activePage.showRefreshIndicator !== false && report?.refreshing;
+  const visibleError = dashboardRuntimeReady ? error || report?.refetchError : "";
 
   const pageContext: PageContext = {
-    navigation, runtimeReady: dashboardRuntimeReady, workspace, assetSlots, setupComplete, setError, setDetailTarget,
+    route, navigate, reportPageQueryStatus, runtimeReady: dashboardRuntimeReady,
+    workspace, assetSlots, setupComplete, setError, setDetailTarget,
+    modelsQuery, sessionModelQuery,
     // Read the session query flags only when rendering the conversation.
     get sessionModel() {
       return {
@@ -154,11 +117,8 @@ function App({
         onThinkingLevelChange: setCurrentThinkingLevel,
       };
     },
-    capabilities: {
-      modelsQuery, currentModelQuery, skillsQuery, commandsQuery, toolsetsQuery, mcpServersQuery, mcpSavingId, toggleMcpServer,
-    },
   };
-  const runtimeStatusNavigationKey = `${activeSection}:${workbenchView}:${capabilityView}:${activityView}:${selectedSessionId}`;
+  const runtimeStatusNavigationKey = `${activeSection}:${route.view ?? ""}:${selectedSessionId}`;
   const runtimeStatusPopover = (
     <RuntimeStatusPopover
       currentModel={currentModelQuery.data ?? null}
@@ -166,7 +126,7 @@ function App({
       desktopHealth={desktopHealth}
       enabled={dashboardRuntimeReady}
       navigationKey={runtimeStatusNavigationKey}
-      onOpenModels={() => openCapabilityView("models")}
+      onOpenModels={() => navigate("capabilities", "models")}
       onOpenSettings={(section) => onOpenDesktopSettings?.(section)}
     />
   );
@@ -185,7 +145,7 @@ function App({
           items={dashboardRailItems(t)}
           activeSection={activeSection}
           label={t.nav.aria}
-          onNavigate={openDashboardSection}
+          onNavigate={navigate}
           footer={<SidebarStatus onOpen={() => onOpenDesktopSettings?.("status")} />}
         />}
         sidebar={<SessionSidebar sidebar={sidebar} data={workspace.sidebar} actions={workspace.actions} />}

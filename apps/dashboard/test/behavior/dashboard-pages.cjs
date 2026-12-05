@@ -11,6 +11,9 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     await js(`(${expression}).click()`); await settle();
   };
   const operations = async () => (await state()).calls.map(c => c.operation);
+  const catalogReads = async () => (await state()).calls
+    .filter(call => ['models.list', 'models.current', 'skills.list', 'commands.list', 'toolsets.list', 'mcp.servers.list'].includes(call.operation) && !call.input?.session_id)
+    .map(call => call.operation).sort();
   await step('primary navigation, capability destinations and active-page query gates', async () => {
     await open();
     assert.equal(await js("document.querySelectorAll('.navigation-rail-button').length"), 7);
@@ -19,22 +22,30 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal(await js("document.querySelectorAll('.home-session-row').length"), 6);
     assert.equal(await js("document.querySelectorAll('.home-skill-row').length"), 5);
     assert.equal(await js("document.querySelectorAll('.runtime-status-trigger').length"), 1);
+    const expected = ['models.current'];
+    assert.deepEqual(await catalogReads(), expected);
     await click('.tab-capabilities');
     await waitFor("document.querySelectorAll('.workspace-view-header nav button').length===4", 'capability navigation');
     assert.deepEqual(await js("Array.from(document.querySelectorAll('.workspace-view-header nav button')).map(e=>e.textContent)"), ['Skills', 'Tools', 'MCP services', 'Models']);
+    expected.push('skills.list', 'commands.list');
+    assert.deepEqual(await catalogReads(), expected.sort());
     await textClick('Tools', '.workspace-view-header nav');
     await waitFor("document.querySelector('.workspace-view-content')?.textContent.includes('fixture_lookup')", 'MCP tool in Tools');
     assert.equal((await operations()).includes('mcp.servers.list'), false, 'Tools only reads the tool catalog');
-    const catalogReads = (await operations()).filter(op => op === 'toolsets.list').length;
+    expected.push('toolsets.list');
+    assert.deepEqual(await catalogReads(), expected.sort());
     await textClick('MCP services', '.workspace-view-header nav');
     await waitFor("document.querySelector('.workspace-view-content')?.textContent.includes('Fixture server')", 'MCP server in MCP services');
     assert.ok((await operations()).includes('mcp.servers.list'));
-    assert.equal((await operations()).filter(op => op === 'toolsets.list').length, catalogReads);
+    expected.push('mcp.servers.list');
+    assert.deepEqual(await catalogReads(), expected.sort());
     assert.equal(await js("document.querySelectorAll('.connection-row').length"), 2, 'disabled servers without tools remain visible');
     assert.equal(await js("document.querySelector('.workspace-view-content').textContent.includes('fixture_lookup')"), false);
     await textClick('Models', '.workspace-view-header nav');
     await waitFor("Boolean(document.querySelector('.model-card'))", 'models loaded');
     assert.equal(await js("document.querySelector('.workspace-view-header nav [aria-current=page]').textContent"), 'Models');
+    expected.push('models.list');
+    assert.deepEqual(await catalogReads(), expected.sort());
     await click('.tab-activity');
     await waitFor("!document.querySelector('.ui-view-nav, [role=tablist]')", 'activity opens statistics directly');
     await js('history.back()');
@@ -42,6 +53,73 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     await click('.tab-sessions');
     await waitFor("Boolean(document.querySelector('.conversation-compose-box'))", 'conversation ready');
     assert.ok((await operations()).includes('models.list'));
+    assert.deepEqual(await catalogReads(), expected.sort(), 'sessions and the restored Models page reuse the catalog');
+    // Age the cached responses beyond the five-minute model stale time.
+    await js('void (Date.now = ((now) => () => now() + 360_000)(Date.now))');
+    await click('.tab-capabilities');
+    await waitFor("Boolean(document.querySelector('.model-card'))", 'stale model catalog visible');
+    expected.push('models.list', 'models.current');
+    assert.deepEqual(await catalogReads(), expected.sort(), 'Models refreshes its stale catalog once');
+    await click('.tab-sessions');
+    await click('.tab-activity');
+    await click('.tab-capabilities');
+    assert.deepEqual(await catalogReads(), expected, 'the refreshed catalog is reused in both directions');
+  });
+  await step('the panel reports only the visible view’s refresh and refetch error', async () => {
+    await open('capabilities', '&runtime=offline');
+    await textClick('MCP services', '.workspace-view-header nav');
+    assert.deepEqual(await catalogReads(), [], 'the offline page makes no catalog requests');
+    const indicator = '.content-panel > .dashboard-refresh-indicator';
+    const notice = '.content-panel > .dashboard-query-notice';
+    await js("behavior.ui.hold('mcp.servers.list'); behavior.setHealth({gateway:'ready', agent_cli:'ready'})");
+    await waitFor("behavior.state().calls.some(c => c.operation === 'mcp.servers.list')", 'first MCP read');
+    assert.equal(await js(`Boolean(document.querySelector('${indicator}'))`), false, 'initial pending data uses the page loader');
+    await js("behavior.ui.release('mcp.servers.list')");
+    await waitFor("Boolean(document.querySelector('.mcp-toggle'))", 'server list ready');
+    await js("behavior.ui.hold('mcp.servers.list'); behavior.ui.fail('mcp.servers.list', true)");
+    await textClick('Disable', '.workspace-view-content');
+    await waitFor(`Boolean(document.querySelector('${indicator}'))`, 'background refresh in the panel');
+    await js(`window.hiddenFrames = 0; window.reportFlashes = 0;
+      function sample() {
+        if (document.querySelector('.tab-home[aria-current=page]')) {
+          window.hiddenFrames++;
+          if (document.querySelector('${indicator}, ${notice}')) window.reportFlashes++;
+        }
+        window.reportFrame = requestAnimationFrame(sample);
+      }
+      sample()`);
+    await click('.tab-home');
+    assert.equal(await js(`Boolean(document.querySelector('${indicator}, ${notice}'))`), false, 'hidden capabilities report excluded');
+    await click('.tab-capabilities');
+    await js('cancelAnimationFrame(window.reportFrame)');
+    assert.ok(await js('hiddenFrames > 0'), 'sampled Home at paint time');
+    assert.equal(await js('reportFlashes'), 0, 'no frames flash the hidden report');
+    await waitFor(`Boolean(document.querySelector('${indicator}'))`, 'pending refetch visible again');
+    await js("behavior.ui.release('mcp.servers.list')");
+    await waitFor(`document.querySelector('${notice}')?.textContent.includes('EACCES: fixture mcp.servers.list denied')`, 'refetch error in the panel');
+    assert.equal(await js(`Boolean(document.querySelector('${indicator}'))`), false);
+    await textClick('Tools', '.workspace-view-header nav');
+    assert.equal(await js(`Boolean(document.querySelector('${notice}'))`), false, 'the previous view’s error is cleared');
+  });
+  await step('browser Back and Forward restore a workbench tool and the active capabilities view', async () => {
+    await open('capabilities', '&platform=win32');
+    await textClick('Models', '.workspace-view-header nav');
+    await click('.tab-workbench');
+    await textClick('Settings & tools', '.workbench-index-header nav');
+    await textClick('Amazon AI performer tag', '.workbench-tool-grid');
+    await waitFor("Boolean(document.querySelector('#synthetic-performer-title'))", 'workbench tool visible');
+    assert.deepEqual(await js('history.state'), { section: 'workbench', view: 'synthetic-performer' });
+    await click('.tab-capabilities');
+    const models = "document.querySelector('.tab-capabilities[aria-current=page]') && document.querySelector('.model-card') && document.querySelector('.workspace-view-header nav [aria-current=page]')?.textContent === 'Models'";
+    await waitFor(models, 'Models visible');
+    const length = await js('history.length');
+    await click('.tab-capabilities');
+    assert.equal(await js('history.length'), length, 'reopening the current route adds no entry');
+    await js('history.back()');
+    await waitFor("document.querySelector('.tab-workbench[aria-current=page]') && document.querySelector('#synthetic-performer-title')", 'Back restores workbench tool');
+    await js('history.forward()');
+    await waitFor(models, 'Forward restores Models');
+    assert.deepEqual(await js('history.state'), { section: 'capabilities', view: 'models' });
   });
   await step('runtime status works outside Home and restores focus on Escape', async () => {
     await open('sessions');
