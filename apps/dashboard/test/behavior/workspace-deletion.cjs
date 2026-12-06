@@ -76,7 +76,7 @@ module.exports = async ({win,js,step,load,waitFor,click,key,focus,settle,state})
     const replacement=(await state()).workspaces.find(w=>w.directory==='/fixture/default');
     assert.notEqual(replacement.workspace_id,'/fixture/default');
     assert.equal((await state()).sessions.find(s=>s.session_id==='Default chat').workspace_id,null);
-    await waitFor(`document.querySelector('.conversation-workspace select')?.value===${JSON.stringify(replacement.workspace_id)}`, 'new blank in replacement');
+    await waitFor(`document.querySelector('.conversation-workspace-trigger')?.value===${JSON.stringify(replacement.workspace_id)}`, 'new blank in replacement');
     await focus('.reference-editor'); await win.webContents.insertText('Retained blank'); await settle();
     const blank=await selected();
     await confirm('/fixture/default');
@@ -85,7 +85,7 @@ module.exports = async ({win,js,step,load,waitFor,click,key,focus,settle,state})
   });
   await step('new conversations choose current or recent surviving workspaces and never recreate the default', async () => {
     await click('.session-new-button');
-    await waitFor("document.querySelector('.conversation-workspace select')?.value==='/fixture/archive'", 'recent surviving workspace');
+    await waitFor("document.querySelector('.conversation-workspace-trigger')?.value==='/fixture/archive'", 'recent surviving workspace');
     const blank=await selected(); await click('.session-new-button'); await settle();
     assert.equal(await selected(),blank,'current workspace reuses its own blank');
     await confirm('/fixture/archive');
@@ -98,15 +98,15 @@ module.exports = async ({win,js,step,load,waitFor,click,key,focus,settle,state})
   await step('without workspaces new chat waits for selection, cancel keeps text and choosing adopts the draft', async () => {
     const before=(await state()).calls.filter(c=>c.operation==='sessions.create').length;
     await click('.session-new-button');
-    await waitFor("document.querySelector('.conversation-workspace select')?.value===''", 'workspace selection');
+    await waitFor("document.querySelector('.conversation-workspace-trigger')?.value===''", 'workspace selection');
     await focus('.reference-editor'); await win.webContents.insertText('Unassigned draft'); await settle();
     await key('Enter'); await settle();
     assert.equal((await state()).calls.filter(c=>c.operation==='sessions.create').length,before);
     assert.equal((await state()).calls.some(c=>c.operation==='sessions.send'),false);
-    await js('behavior.chooseDirectory(null)'); await click('.conversation-workspace button[aria-label="Choose workspace"]');
+    await js('behavior.chooseDirectory(null)'); await click('.conversation-workspace-trigger'); await click('.conversation-workspace-add');
     assert.equal(await draft(),'Unassigned draft');
-    await js('behavior.chooseDirectory("/fixture/new")'); await click('.conversation-workspace button[aria-label="Choose workspace"]');
-    await waitFor("document.querySelector('.conversation-workspace select')?.value==='/fixture/new'", 'explicit new registration');
+    await js('behavior.chooseDirectory("/fixture/new")'); await click('.conversation-workspace-trigger'); await click('.conversation-workspace-add');
+    await waitFor("document.querySelector('.conversation-workspace-trigger')?.value==='/fixture/new'", 'explicit new registration');
     assert.equal(await draft(),'Unassigned draft');
     assert.deepEqual((await state()).workspaces.map(w=>w.directory),['/fixture/new']);
   });

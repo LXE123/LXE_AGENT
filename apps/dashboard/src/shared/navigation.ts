@@ -1,5 +1,5 @@
 export const DASHBOARD_SECTION_IDS = [
-  "home", "sessions", "workbench", "automations", "capabilities", "activity", "team-skills",
+  "sessions", "workbench", "automations", "capabilities", "activity", "team-skills",
 ] as const;
 
 export type DashboardSection = typeof DASHBOARD_SECTION_IDS[number];
@@ -91,7 +91,6 @@ function restoreWorkbenchView(state: HistoryFields): WorkbenchView {
 
 const noView = () => undefined;
 const restoreView = {
-  home: noView,
   sessions: noView,
   workbench: restoreWorkbenchView,
   automations: noView,
@@ -123,8 +122,6 @@ function historyEntry(state: HistoryFields): HistoryFields & { section: Dashboar
   }
 
   switch (state.tab) {
-    case "sessions":
-      return { section: "sessions" };
     case "models":
     case "skills":
     case "tools":
@@ -136,7 +133,7 @@ function historyEntry(state: HistoryFields): HistoryFields & { section: Dashboar
     case "stats":
       return { section: "activity" };
     default:
-      return { section: "home" };
+      return { section: "sessions" };
   }
 }
 

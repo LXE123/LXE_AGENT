@@ -486,6 +486,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
   });
   await step('model and thinking menus honor keyboard, pending writes and failure rollback',async()=>{
     await load('?app=1&workspaces=1&contracts=1&section=sessions');
+    await click('[data-session-id="Default chat"] .session-index-open');
     // Give the offscreen window an active document so keyboard focus also applies CSS :focus.
     win.webContents.debugger.attach('1.3');
     await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });

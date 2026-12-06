@@ -26,7 +26,6 @@ const allowed = {
   "features/file-preview/FileTree.tsx": 1, // file tree entry.
   "features/file-preview/OpenFileButton.tsx": 2, // split open-with control.
   "features/file-preview/Sidebar.tsx": 2, // file tab or its close control.
-  "features/home/view.tsx": 1, // home session row.
   "features/runtime-status/view.tsx": 2, // runtime status row, runtime status trigger.
   "features/sessions/ComposerCandidateMenu.tsx": 2, // composer file picker navigation.
   "features/sessions/MessageQuoteRow.tsx": 2, // quote preview row with comment indicator, selectable multiline quotation.

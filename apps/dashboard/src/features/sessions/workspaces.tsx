@@ -1,10 +1,10 @@
 import { Notice } from "../../shared/ui/notice";
 import { LoadingState, InlineError } from "../../shared/ui/feedback";
-import { Select } from "../../shared/ui/field";
 import { Button, IconButton } from "../../shared/ui/button";
 import { Badge } from "../../shared/ui/badge";
 import { useCallback, useEffect, useId, useRef, useState, type ComponentProps } from "react";
-import { FolderOpen, FolderPlus, MoreHorizontal, Plus } from "lucide-react";
+import { ChevronDown, FolderOpen, FolderPlus, MoreHorizontal, Plus } from "lucide-react";
+import { Menu, MenuItem, MenuItemRadio, MenuSeparator, useMenu } from "../../shared/ui/menu";
 import { ICON } from "../../shared/icon-size";
 import { flattenSessionPages, queryError, useSessionsInfiniteQuery, useSessionStatus } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
@@ -126,6 +126,7 @@ export function WorkspaceControl({ directory, workspaceId, workspaces, defaultDi
   const t = useUiText();
   const [error, setError] = useState("");
   useEffect(() => setError(""), [directory]);
+  const menu = useMenu({ placement: "bottom-start" });
   const groups = workspaceGroups(workspaces, defaultDirectory);
   const current = groups.find(item => item.workspace_id === workspaceId);
   const invoke = async (action: () => Promise<void>) => {
@@ -137,17 +138,23 @@ export function WorkspaceControl({ directory, workspaceId, workspaces, defaultDi
       <WorkspaceOpenButton directory={directory} />
     </div>;
   }
+  const label = current ? workspaceLabel(current.directory, groups, defaultDirectory, t.workspaces.defaultName)
+    : directory ? `${directoryName(directory)} · ${t.workspaces.ungrouped}` : t.workspaces.choose;
   return <div className="conversation-workspace">
-    <div className="conversation-workspace-row">
-      <FolderOpen size={ICON.sm} aria-hidden="true" />
-      <Select size="sm" className="conversation-workspace-select" aria-label={t.workspaces.choose} title={directory} value={current?.workspace_id ?? ""} disabled={disabled} onChange={event => onChange(event.target.value)}>
-        {!current ? <option value="">{directory ? `${directoryName(directory)} · ${t.workspaces.ungrouped}` : t.workspaces.choose}</option> : null}
-        {groups.map(item => <option key={item.workspace_id} value={item.workspace_id}>{workspaceLabel(item.directory, groups, defaultDirectory, t.workspaces.defaultName)}{item.directory === defaultDirectory ? ` (${t.workspaces.defaultBadge})` : ""}</option>)}
-      </Select>
-      <span className="conversation-workspace-path" title={directory}>{directory}</span>
-      <IconButton size="sm" icon={FolderPlus} disabled={disabled} label={t.workspaces.choose} onClick={() => void invoke(onChoose)} />
-      {directory ? <WorkspaceOpenButton directory={directory} /> : null}
-    </div>
+    <Button {...menu.triggerProps} variant="ghost" size="sm" icon={FolderOpen} trailingIcon={ChevronDown} className="conversation-workspace-trigger"
+      value={current?.workspace_id ?? ""} aria-label={`${t.workspaces.choose}: ${label}`} title={directory || undefined} disabled={disabled}>
+      <span className="conversation-workspace-name">{label}</span>
+    </Button>
+    <Menu {...menu.menuProps} label={t.workspaces.choose} className="conversation-workspace-menu">
+      {!current && directory ? <MenuItemRadio checked description={directory} onSelect={() => {}}>{label}</MenuItemRadio> : null}
+      {groups.map(item => <MenuItemRadio key={item.workspace_id} checked={item.workspace_id === current?.workspace_id}
+        description={item.directory} detail={item.directory === defaultDirectory ? t.workspaces.defaultBadge : undefined}
+        onSelect={() => { if (item.workspace_id !== current?.workspace_id) onChange(item.workspace_id); }}>
+        {workspaceLabel(item.directory, groups, defaultDirectory, t.workspaces.defaultName)}
+      </MenuItemRadio>)}
+      {groups.length ? <MenuSeparator /> : null}
+      <MenuItem icon={FolderPlus} className="conversation-workspace-add" onSelect={() => void invoke(onChoose)}>{t.workspaces.addFolder}</MenuItem>
+    </Menu>
     {error ? <InlineError>{error}</InlineError> : null}
   </div>;
 }

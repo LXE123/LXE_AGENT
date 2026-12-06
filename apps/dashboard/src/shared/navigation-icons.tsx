@@ -11,13 +11,9 @@ function glyph(name: string, paths: ReactNode) {
 }
 
 export const navigationIcons = {
-  home: glyph("home", <>
+  sessions: glyph("home", <>
     <path d="m4 10 8-6.5 8 6.5v8.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" />
     <path className="navigation-icon-home-door" d="M9.5 20.5V14h5v6.5" />
-  </>),
-  sessions: glyph("sessions", <>
-    <path d="M4 6.5A2 2 0 0 1 6 4.5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9L4 21Z" />
-    <path className="navigation-icon-reply" d="M8 10.5h8" />
   </>),
   workbench: glyph("workbench", <>
     <rect x="3.5" y="8.5" width="17" height="11.5" rx="2.5" />

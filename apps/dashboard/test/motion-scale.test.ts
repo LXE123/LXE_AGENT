@@ -31,7 +31,7 @@ test("dashboard motion takes durations and curves from the motion scale", () => 
   expect([...base.matchAll(/(--duration-[a-z]+)\s*:/g)].map(match => match[1])).toEqual(["--duration-fast", "--duration-base", "--duration-slow"]);
   const all = css.flatMap(({ file, text }) => [...text.matchAll(/(?<![\w-])(transition|animation|transition-duration|animation-duration)\s*:\s*([^;{}]+)/g)]
     .map(match => ({ file, line: text.slice(0, match.index).split("\n").length, property: match[1], value: match[2].replace(/!important/, "").trim() })));
-  expect(all.length).toBeGreaterThanOrEqual(97);
+  expect(all.length).toBeGreaterThanOrEqual(94);
   const raw = all.filter(({ value }) => layers(value).some(layer => {
     if (/cubic-bezier\(/.test(layer)) return true;
     if (/\binfinite\b/.test(layer)) return false;

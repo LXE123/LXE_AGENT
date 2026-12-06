@@ -6,7 +6,6 @@ import { AppActionsFixture, actionFixture } from "./app-actions-fixture";
 import { MarkdownFixture, type MarkdownSurface } from "./markdown-fixture";
 import { createDashboardContractFixture } from "./dashboard-contract-fixture";
 import { activityFixture } from "./activity-fixture";
-import { createHomeFixture } from "./home-fixture";
 import { createWorkbenchDetailsFixture, createSkillTaskFixture, workbenchMediaTask } from "./workbench-details-fixture";
 import { useApprovalsQuery } from "../../src/api/queries";
 import type { DesktopConversationActivityPayload, PendingApproval, PendingUserQuestion, PermissionMode } from "@lxe/desktop-protocol";
@@ -34,8 +33,6 @@ import "../../src/styles.css";
 const calls: { operation: string; input?: unknown }[] = [];
 const contractMode = new URLSearchParams(location.search).has("contracts");
 const activityMode = new URLSearchParams(location.search).has("stats");
-const homeMode = new URLSearchParams(location.search).has("home-fixture");
-const homeFixture = createHomeFixture(new URLSearchParams(location.search).get("home-state") ?? "ready");
 const workbenchDetailsMode = new URLSearchParams(location.search).has("workbench-fixture");
 const workbenchDetailsFixture = createWorkbenchDetailsFixture(calls);
 const skillTaskFixture = createSkillTaskFixture(calls);
@@ -304,10 +301,6 @@ const dashboard = {
       if (result !== undefined) return result;
     }
     if (call.operation === "automations.list" || call.operation === "skills.user.list") return { items: [], total: 0 };
-    if (homeMode) {
-      const result = homeFixture.rpc(call.operation, call.input, workspaceSessions);
-      if (result !== undefined) return result;
-    }
     if (activityMode) {
       const result = activityFixture(call.operation, Number(call.input.days ?? 30));
       if (result !== undefined) return result;
@@ -534,7 +527,6 @@ const fixture = {
   },
   assets: workbenchDetailsFixture.controls,
   skillTask: skillTaskFixture.controls,
-  homeReady() { homeFixture.ready(); },
   workbenchMedia(mode: "scan" | "running" | "apply") { contractFixture.controls.task(workbenchMediaTask(mode)); },
   chooseFile(value: string) { chosenFile = value; },
   failCreation(value: boolean) { creationFailure = value; },
@@ -604,6 +596,6 @@ if (params.has("app")) {
   if (workspaceMode) Object.assign(health, { gateway: params.get("runtime") === "offline" ? "starting" : "ready",
     agent_cli: params.get("runtime") === "offline" ? "starting" : "ready", workspace_root: "/fixture/default" });
   complete = params.get("complete") !== "false";
-  history.replaceState({ section: params.get("section") || "home" }, "");
+  history.replaceState({ section: params.get("section") || "sessions" }, "");
   await import("../../src/main");
 }

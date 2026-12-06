@@ -65,7 +65,6 @@
 
 /* One short response per interaction. A clock animation does not imply a running task. */
 .navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-home-door { animation: navigation-light var(--duration-slow) ease-out; }
-.navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-reply { animation: navigation-reply var(--duration-slow) ease-out; }
 .navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-toolbox-handle { animation: navigation-handle var(--duration-slow) ease-out; }
 .navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-clock-hand { animation: navigation-clock var(--duration-slow) ease-out; }
 .navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-module { animation: navigation-module var(--duration-slow) ease-out; }
@@ -80,7 +79,6 @@
 
 @keyframes navigation-arrive { from { transform: scale(.97); } to { transform: scale(1); } }
 @keyframes navigation-light { 0% { opacity: .65; } 55% { opacity: 1; } }
-@keyframes navigation-reply { from { transform: translateX(-.75px); } to { transform: translateX(0); } }
 @keyframes navigation-handle { 40% { transform: translateY(-1px); } }
 @keyframes navigation-clock { 45% { transform: rotate(12deg); } }
 @keyframes navigation-module { 45% { transform: rotate(8deg); } }

@@ -3,7 +3,7 @@ const { mkdirSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 
 module.exports = async ({ win, js, step, load, waitFor, key, focus, settle }) => {
-  const sections = ['home', 'sessions', 'workbench', 'automations', 'capabilities', 'activity', 'team-skills'];
+  const sections = ['sessions', 'workbench', 'automations', 'capabilities', 'activity', 'team-skills'];
   const output = process.env.LXE_NAVIGATION_CAPTURE_DIR;
   const measurements = [];
   const capture = async name => {
@@ -71,8 +71,9 @@ module.exports = async ({ win, js, step, load, waitFor, key, focus, settle }) =>
       });
       await step(`${theme}: keyboard order, visible focus, activation and compact viewport`, async () => {
         win.webContents.sendInputEvent({ type: 'mouseMove', x: 700, y: 500 });
-        await focus('.tab-home');
-        for (const section of ['sessions', 'workbench', 'automations']) {
+        await focus('.tab-sessions');
+        assert.equal(await js("document.activeElement.matches('.tab-sessions')"), true);
+        for (const section of ['workbench', 'automations']) {
           await key('Tab');
           assert.equal(await js(`document.activeElement.matches('.tab-${section}:focus-visible')`), true);
         }
@@ -82,7 +83,7 @@ module.exports = async ({ win, js, step, load, waitFor, key, focus, settle }) =>
         await key('Tab'); await key('Enter');
         await waitFor("document.querySelector('.capabilities-theme')", 'keyboard opens capabilities');
         await key('Tab', ['shift']); await key('Enter');
-        await waitFor("document.querySelector('.automation-empty-start')", 'keyboard returns to fourth destination');
+        await waitFor("document.querySelector('.automation-empty-start')", 'keyboard returns to automations');
         await capture(`focus-${theme}.png`);
         await focus('.tab-activity'); await key('Tab');
         assert.equal(await js("document.activeElement.matches('.tab-team-skills:focus-visible')"), true);

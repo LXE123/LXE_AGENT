@@ -78,7 +78,7 @@ test("dashboard choices use the shared controls", () => {
   expect(choiceUses.Checkbox).toBeGreaterThanOrEqual(2);
   expect(choiceUses.CheckboxChip).toBeGreaterThanOrEqual(2);
   expect(choiceUses.Switch).toBeGreaterThanOrEqual(1);
-  expect(choiceUses.SegmentedControl).toBeGreaterThanOrEqual(8);
+  expect(choiceUses.SegmentedControl).toBeGreaterThanOrEqual(7);
   expect(rawSwitches).toEqual([]);
   // The selected automation list row keeps its existing pressed semantics.
   expect(pressedButtons).toEqual(["features/automations/AutomationsPage.tsx"]);

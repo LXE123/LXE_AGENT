@@ -43,7 +43,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
   const [selectedSessionId, updateSelectedSessionId] = useState("");
   const [conversationDisplay] = useState(() => new ConversationDisplayController());
   const setSelectedSessionId = (id: string) => { workspaceSelectionRevision.current++; conversationDisplay.select(id); updateSelectedSessionId(id); };
-  const [newConversation, setNewConversation] = useState(false);
+  const [newConversation, setNewConversation] = useState(true);
   const [blankSession, setBlankSession] = useState<SessionPayload | null>(null);
   useConversationEntry(conversationDisplay, selectedSessionId, activeSection === "sessions");
   const [sessionSearchOpen, setSessionSearchOpen] = useState(false);
@@ -52,7 +52,6 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
   const workspacesQuery = useSessionWorkspacesQuery(dashboardRuntimeReady);
   const [expandedWorkspaces, setWorkspaceExpanded] = useWorkspaceExpanded(workspacesQuery.data?.items ?? [], workspacesQuery.isSuccess);
   const workspaceSelectionRevision = useRef(0);
-  const creatingSession = useRef(0);
   const deferredNewWorkspace = useRef<string | undefined>(undefined);
   useLayoutEffect(() => { workspaceSelectionRevision.current++; }, [activeSection]);
   const sessionDetailQuery = useSessionConversationQuery(
@@ -89,13 +88,6 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
     setSessionSearchFocusKey((current) => current + 1);
   }
 
-  // Keep the focused conversation populated by default.
-  useEffect(() => {
-    if (activeSection === "sessions" && !newConversation && !selectedSessionId && !creatingSession.current && sessions.items.length > 0) {
-      setSelectedSessionId(sessions.items[0].session_id);
-    }
-  }, [activeSection, newConversation, selectedSessionId, sessions.items]);
-
   function openSession(session: SessionPayload) {
     setWorkspaceExpanded(session.workspace_id ?? UNGROUPED_WORKSPACE, true);
     onEnterSessions();
@@ -125,10 +117,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
     if (!target) throw new Error(t.workspaces.required);
     const revision = ++workspaceSelectionRevision.current;
     const before = conversationDisplay.getSnapshot().viewKey;
-    creatingSession.current++;
-    let session: SessionPayload;
-    try { session = await sessionActions.create(target); }
-    finally { creatingSession.current--; }
+    const session = await sessionActions.create(target);
     if (workspaceRemoved(target) || revision !== workspaceSelectionRevision.current || before !== conversationDisplay.getSnapshot().viewKey) return;
     if (carry) {
       const move = prepareDraftMove(before, session.session_id);
@@ -156,8 +145,9 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
     }
     void enterNewConversation(target).catch(cause => onError(queryError(cause)));
   }
+  // The start page and an explicitly deferred draft both need a workspace-backed blank.
   useEffect(() => {
-    if (!dashboardRuntimeReady || activeSection !== "sessions" || !newConversation || selectedSessionId || deferredNewWorkspace.current === undefined || !workspacesQuery.isSuccess) return;
+    if (!dashboardRuntimeReady || activeSection !== "sessions" || !newConversation || selectedSessionId || !workspacesQuery.isSuccess) return;
     const workspaceId = deferredNewWorkspace.current;
     deferredNewWorkspace.current = undefined;
     try {
