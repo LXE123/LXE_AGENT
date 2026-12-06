@@ -41,12 +41,16 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
     for (const mode of ["dark", "light", "system"]) {
       const previous = await js("getComputedStyle(window.fontSegment).backgroundColor");
       const previousTheme = await js("document.documentElement.dataset.theme");
+      const transition = await js("getComputedStyle(window.fontSegment).transitionProperty");
       await click(`[aria-label="Appearance theme"] input[value="${mode}"]`);
       const sample = await js("window.appearanceSample");
       assert.equal(sample.mode, mode);
       assert.equal(sample.transitioning, false, mode);
       assert.equal(sample.actual, sample.expected, mode);
-      assert.match(await js("getComputedStyle(window.fontSegment).transitionProperty"), /background-color/);
+      // Transitions come back once the new palette has painted. Compare with the value before the
+      // switch: under reduced motion (common on CI machines) the segment has no transition at all.
+      await waitFor("!('themeSwitching' in document.documentElement.dataset)", `${mode}: theme switch mark cleared`);
+      assert.equal(await js("getComputedStyle(window.fontSegment).transitionProperty"), transition, mode);
       assert.equal(await js("localStorage.getItem('lxe.window.main.theme.v1')"), mode);
       const resolved = mode === "system" ? await js("matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'") : mode;
       assert.equal(await js("document.documentElement.dataset.theme"), resolved);
