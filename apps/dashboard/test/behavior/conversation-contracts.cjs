@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { checkBorderlessLayer } = require('./borderless-layers.cjs');
 module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,focus,settle,state}) => {
   const textClick = async text => { await js(`Array.from(document.querySelectorAll('button')).find(e=>e.textContent===${JSON.stringify(text)}).click()`); await settle(); };
   if (suite === 'conversation-window') {
@@ -495,6 +496,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     const menu = '.conversation-model-menu:popover-open';
     await realClick(modelTrigger);
     assert.ok(await js(`document.querySelector('${menu}').getBoundingClientRect().bottom <= document.querySelector('${modelTrigger}').getBoundingClientRect().top`));
+    await checkBorderlessLayer(win, menu, 'composer-model-menu');
     const enabled = `[...document.querySelectorAll('${menu} [role=menuitemradio]:enabled')]`;
     assert.ok(await js(`document.activeElement === ${enabled}[0]`));
     await key('Down');
@@ -651,7 +653,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     const body = '.response-final-answer .message-markdown p';
     const card = '.selection-quote-card';
     const field = card + ' textarea';
-    const select = async () => {
+    const selectText = async () => {
       await js(`(() => {
         const element = document.querySelector('${body}');
         element.scrollIntoView({block:'center'});
@@ -659,16 +661,24 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
         getSelection().removeAllRanges(); getSelection().addRange(r);
       })()`);
       await waitFor("!!document.querySelector('.quote-trigger')", 'selection quote action');
+    };
+    const openCard = async () => {
       const point = await js(`(() => { const r = document.querySelector('.quote-trigger').getBoundingClientRect(); return {x: Math.round(r.left+r.width/2), y: Math.round(r.top+r.height/2)}; })()`);
       win.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...point });
       win.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...point });
       await waitFor(`document.activeElement.matches('${field}')`, 'comment editor focused');
     };
+    const select = async () => { await selectText(); await openCard(); };
     const outside = () => js("document.querySelector('.conversation-body').dispatchEvent(new PointerEvent('pointerdown', {bubbles:true,button:0}))");
     await focus('.reference-editor');
     await win.webContents.insertText('my draft');
     await settle();
-    await select();
+    await selectText();
+    await checkBorderlessLayer(win, '.selection-quote:has(.quote-trigger)', 'selection-toolbar');
+    await openCard();
+    // The textarea autofocuses on opening. Measure the card's resting shadow after focus leaves.
+    await js(`document.querySelector('${field}').blur()`);
+    await checkBorderlessLayer(win, '.selection-quote:has(.selection-quote-card)', 'selection-card');
     await outside(); await settle();
     assert.equal(await js(`!!document.querySelector('${card}')`), false);
     await select();

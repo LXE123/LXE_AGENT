@@ -1,5 +1,6 @@
 const {app,BrowserWindow,protocol,session,nativeImage}=require('electron');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const { checkBorderlessLayer } = require('../../behavior/borderless-layers.cjs');
 const [profile,output]=process.argv.slice(2),passed=[];
 app.disableHardwareAcceleration();app.setPath('userData',profile);
 protocol.registerSchemesAsPrivileged([{scheme:'app',privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
@@ -29,6 +30,7 @@ app.whenReady().then(async()=>{
   await step('Default and successful selection synchronize across both headers and the file tree',async()=>{
    assert.equal(await js("document.querySelectorAll('.workspace-open-split button[aria-label*=Finder]').length"),3);
    await click('#second .workspace-open-split button:last-child');await wait("document.querySelectorAll('.workspace-open-menu [role=menuitem]').length===3",'menu');
+   await checkBorderlessLayer(win, '.ui-popover.workspace-open-menu:popover-open', 'workspace-open-with');
    await click('.workspace-open-menu [role=menuitem]:nth-child(2)');
    await wait("document.querySelectorAll('.workspace-open-split button[aria-label*=Code]').length===3",'shared selection');
    assert.deepEqual(await js('fixture.calls.find(c=>c.directory)'),{directory:'/first',id:'vscode'});

@@ -1,6 +1,7 @@
 // Tests only the local LXE renderer, never an external store browser.
 const { app, BrowserWindow, clipboard, protocol } = require("electron");
 const assert = require("node:assert/strict");
+const { checkBorderlessLayer } = require("../../behavior/borderless-layers.cjs");
 const [profile, output, protocolFile] = process.argv.slice(2);
 const url = "app://lxe/test/features/file-preview/renderer.html";
 // Exercise the production asset handler with the desktop's privileged scheme.
@@ -429,6 +430,7 @@ app.whenReady().then(async () => {
       win.setSize(1200, 900); await js("document.documentElement.dataset.theme='light'");
       await click(".file-image-dialog .file-open-split button:last-child");
       await wait("!!document.querySelector('dialog:modal [role=menu]')", "image application menu inside the active dialog");
+      await checkBorderlessLayer(win, ".ui-popover.file-open-menu:popover-open", "file-open-with");
       assert.equal(await js("document.activeElement.closest('[role=menu]') === document.querySelector('dialog:modal [role=menu]')"), true);
       assert.equal(await js(`(() => {
         const item = document.querySelector('dialog:modal [role=menuitem]'), r = item.getBoundingClientRect();

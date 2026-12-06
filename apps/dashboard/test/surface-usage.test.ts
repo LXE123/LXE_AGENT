@@ -29,7 +29,6 @@ const exceptions: Record<string, Record<string, string>> = {
     ".file-document-toolbar select": "field", ".file-pdf-navigation input": "field",
     ".file-zoom-bar": "layer",
   },
-  "features/sessions/reference-composer.css": { ".composer-candidates": "layer" },
   "features/sessions/sidebar-theme.css": {
     ".app-sidebar.conversation-chrome-theme .sidebar-scroll-area::-webkit-scrollbar-thumb": "scrollbar",
   },
