@@ -1,6 +1,7 @@
 // Local Electron renderer only; this never connects to a store browser.
 const { app, BrowserWindow, clipboard, session } = require("electron");
 const assert = require("node:assert/strict");
+const { checkBorderlessLayer } = require("./borderless-layers.cjs");
 const [suite, profile, url] = process.argv.slice(2);
 // DOM/input regression tests must also run in remote Windows sessions without a GPU.
 app.disableHardwareAcceleration();
@@ -630,13 +631,17 @@ app.whenReady().then(async () => {
         require('node:fs').writeFileSync(require('node:path').join(dir, name), (await win.webContents.capturePage(rect)).toPNG());
       };
       await step("bare triggers show compact rows without redundant root paths or skill icons", async () => {
-        await mount(); await type("@"); await options();
+        await mount();
+        // Leave room around this standalone fixture to capture the full menu shadow.
+        await js("document.querySelector('[data-test-ui]').style.marginInline = '16px'");
+        await type("@"); await options();
         assert.equal(await js("document.querySelectorAll('.composer-candidate').length"), 3);
         assert.equal(await js("document.querySelectorAll('.composer-candidate-description').length"), 0);
         assert.equal(await js("document.querySelector('.composer-candidate').getBoundingClientRect().height"), 32);
         assert.equal(await js("document.querySelector('.composer-candidate kbd').getBoundingClientRect().width > 0"), true);
         assert.equal(await js("Math.abs(document.querySelector('.composer-candidates').getBoundingClientRect().width - document.querySelector('.reference-composer').getBoundingClientRect().width) < 1"), true);
         await captureMenu("at-root-menu-fixture-light.png");
+        await checkBorderlessLayer(win, ".composer-candidates", "composer-candidates");
         await pointer('#composer-candidate-1'); assert.equal(await draft(), "@销售.md ");
         assert.equal(await js("document.activeElement.classList.contains('reference-editor')"), true);
         await mount(); await type("/"); await options();

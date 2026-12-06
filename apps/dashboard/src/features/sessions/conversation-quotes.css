@@ -28,11 +28,10 @@ pre.quote-preview-content:focus-visible,
 .message-quote-open > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .message-quote-open > :is(svg, small) { flex: none; }
 .message-quote-open small { margin-inline-start: auto; color: var(--text-soft); }
-.selection-quote { background: var(--surface-popover); border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
+.selection-quote { background: var(--surface-popover); box-shadow: var(--shadow-md); }
 .selection-quote { position: fixed; z-index: var(--layer-overlay); border-radius: var(--radius-lg); overflow: auto; max-height: 60vh; font-size: var(--font-size-ui); }
 .selection-quote:has(.selection-quote-card) {
   width: 268px; box-sizing: border-box; border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
 }
 .selection-quote:has(textarea:focus-visible) {
   outline: 1px solid transparent;

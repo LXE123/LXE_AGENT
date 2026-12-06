@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const { checkBorderlessLayer } = require("./borderless-layers.cjs");
 
 module.exports = async ({ win, js, step, load, waitFor, click, key, settle, state }) => {
   await load("?app=1&workspaces=1&section=sessions&forkFixture=1");
@@ -153,6 +154,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
   await step("the sidebar menu forks its own target, even when another conversation is selected", async () => {
     await title("Default chat");
     await click('[data-session-id="Branch 2"] .session-index-actions');
+    await checkBorderlessLayer(win, ".ui-popover.session-actions-menu:popover-open", "session-row-menu");
     await menuAction('/^(Create branch|创建分支)$/');
     await title("Default chat(5)");
     assert.deepEqual((await forkCalls()).at(-1).input, { session_id: "Branch 2" });

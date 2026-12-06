@@ -9,7 +9,7 @@
   padding: var(--space-4);
   background: var(--surface-popover);
   color: var(--text);
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
   -webkit-app-region: no-drag;
