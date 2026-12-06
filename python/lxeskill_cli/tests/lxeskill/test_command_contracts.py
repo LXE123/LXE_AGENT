@@ -40,6 +40,8 @@ def _schema_value(name: str, schema: dict[str, Any]) -> Any:
         return True
     if value_type == "object":
         return {}
+    if name == "delivery_csv":
+        return "SP260508022=contract.csv"
     if name == "delivery_no":
         return "SP260508022"
     if name == "ship_no":
