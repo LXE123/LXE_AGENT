@@ -20,7 +20,6 @@
 .desktop-device-context summary::-webkit-details-marker { display: none; }
 .desktop-device-context summary > svg { transition: transform var(--duration-fast) ease; transform: rotate(-90deg); }
 .desktop-device-context details[open] > summary > svg { transform: rotate(0); }
-.desktop-device-context summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .device-permission-details dl { display: grid; gap: var(--space-12); margin: var(--space-12) 0; }
 .device-permission-details dl > div { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: var(--space-12); font-size: var(--font-size-small); line-height: var(--line-height-read); }
 .device-permission-details dt { color: var(--text-soft); }

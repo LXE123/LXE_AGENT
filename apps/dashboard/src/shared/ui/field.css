@@ -38,9 +38,10 @@
 .ui-control:hover:not(:disabled, :focus-visible, [aria-invalid="true"], :user-invalid) { border-color: var(--border-strong); }
 
 .ui-control:focus-visible {
-  outline: none;
-  border-color: transparent;
-  box-shadow: var(--focus-shadow);
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  border-color: var(--focus-color);
+  box-shadow: var(--focus-glow-shadow);
 }
 
 .ui-control:disabled {
@@ -51,11 +52,14 @@
   opacity: 1; /* Chromium fades a disabled select; the fill and grey text already say it. */
 }
 
-.ui-control:is([aria-invalid="true"], :user-invalid):not(:disabled) { border-color: var(--danger); }
+.ui-control:is([aria-invalid="true"], :user-invalid):not(:disabled, :focus-visible) { border-color: var(--danger); }
 
+/* Keep the error colour while the user corrects the value. */
 .ui-control:is([aria-invalid="true"], :user-invalid):focus-visible {
-  border-color: transparent;
-  box-shadow: 0 0 0 1px var(--surface), 0 0 0 3px var(--danger);
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  border-color: var(--focus-invalid-color);
+  box-shadow: var(--focus-invalid-glow-shadow);
 }
 
 /* Select: native list, shared arrow. The outer box carries the caller's className. */

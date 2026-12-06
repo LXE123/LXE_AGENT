@@ -110,8 +110,9 @@
 
 .navigation-rail-button:focus-visible,
 .app-navigation .sidebar-settings-button:focus-visible {
-  outline: 2px solid var(--app-chrome-focus);
-  outline-offset: 2px;
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  box-shadow: var(--focus-shadow);
 }
 
 .app-navigation .sidebar-status-card {

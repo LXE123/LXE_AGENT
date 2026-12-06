@@ -7,7 +7,7 @@
   -webkit-app-region: no-drag;
 }
 /* A dialog without fields takes focus itself; ringing the whole frame would read as a selection. */
-.ui-dialog:focus { outline: none; }
+.ui-dialog { outline: none; }
 .ui-dialog::backdrop {
   top: var(--desktop-caption-height, 0px);
   background: var(--scrim);

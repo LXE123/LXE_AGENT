@@ -56,7 +56,11 @@
   cursor: pointer;
 }
 .session-branch-toggle:hover { background: var(--sidebar-hover, var(--fill)); }
-.session-branch-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
+.session-branch-toggle:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
+}
 
 /* Guides stay behind full-width row highlights, and never intercept clicks. */
 .session-branch-guides {

@@ -67,7 +67,6 @@
 .workbench-theme .workbench-detail .skill-task-history .skill-task-history-row:hover:not(:disabled) { background: var(--fill); }
 .workbench-theme .workbench-detail .skill-task-history .skill-task-history-row[aria-current="true"],
 .workbench-theme .workbench-detail .skill-task-history .skill-task-history-row[aria-current="true"]:hover:not(:disabled) { background: var(--fill-selected); }
-.workbench-theme .workbench-detail .skill-task-history .skill-task-history-row:focus-visible { outline-offset: -2px; }
 .skill-task-history-main { display: grid; gap: 1px; min-width: 0; flex: 1; }
 .skill-task-history-main > span { color: var(--text); font-size: var(--font-size-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .skill-task-history-main small { color: var(--text-muted); font-size: var(--font-size-caption); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

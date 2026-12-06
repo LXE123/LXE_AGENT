@@ -121,8 +121,16 @@
   --accent: #184f95;
   --accent-hover: #123e77;
   --accent-soft: rgb(24 79 149 / 12%);
-  --focus-ring: var(--accent-soft);
-  --focus-shadow: 0 0 0 1px var(--surface), 0 0 0 3px var(--accent);
+  /* CDS focus: a saturated 1px line plus a soft 6px halo (blue/red 450 line, 100 halo; dark halo 600 at 60%). */
+  --focus-color: #2a78d6;
+  --focus-glow: #cde2fb;
+  /* The inner page-colour line keeps the focus line apart from filled buttons. */
+  --focus-shadow: inset 0 0 0 1px var(--bg), 0 0 0 1px var(--focus-color), 0 0 6px 1px var(--focus-glow);
+  --focus-shadow-inset: inset 0 0 0 1px var(--focus-color), inset 0 0 6px 1px var(--focus-glow);
+  --focus-glow-shadow: 0 0 6px 1px var(--focus-glow);
+  /* Invalid bordered controls keep the error colour while focused. */
+  --focus-invalid-color: #d03b3b;
+  --focus-invalid-glow-shadow: 0 0 6px 1px #fad6d6;
   --success: #287342;
   --success-soft: #eef7f0;
   --success-border: #c9e2d0;
@@ -139,8 +147,7 @@
   --shadow-medium: rgb(0 0 0 / 10%);
   --shadow-strong: rgb(0 0 0 / 18%);
   /* Elevation. Three levels built from the shadow colors above, so dark mode
-     follows on its own. Pick by role, not by size: rings, focus outlines and
-     inset borders are not elevation and stay box-shadow lines of their own. */
+     follows on its own. Focus shadows can be layered over elevation. */
   --shadow-sm: 0 1px 2px var(--shadow-soft); /* resting: cards, active tabs and segments */
   --shadow-md: 0 2px 6px var(--shadow-soft), 0 8px 24px var(--shadow-medium); /* floating: menus, popovers, tooltips, toasts, lifted cards */
   --shadow-lg: 0 2px 8px var(--shadow-medium), 0 24px 64px var(--shadow-strong); /* over the page: dialogs, the peek sidebar, editors */
@@ -210,6 +217,16 @@ button {
   color: inherit;
 }
 
+/* Default for native actions and keyboard stops. Menus use a background;
+   cards, image tiles and resize handles paint on their own visible surface. */
+:where(button, a[href], summary, [tabindex="0"]):where(:not(
+  [role^="menuitem"], [role="option"], [role="separator"], .ui-card-link, .sent-image-tile, .input-attachment-image .turn-file-chip
+)):focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  box-shadow: var(--focus-shadow);
+}
+
 /* --------------------------------------------------------------- dark theme
    Same names, dark values. Planes get lighter as they rise (--bg, --surface,
    --surface-popover), since shadows barely register on a dark plane and that
@@ -237,6 +254,8 @@ button {
   --accent: #6da7ec;
   --accent-hover: #92bff2;
   --accent-soft: rgb(109 167 236 / 14%);
+  --focus-glow: rgb(24 79 149 / 60%);
+  --focus-invalid-glow-shadow: 0 0 6px 1px rgb(142 38 38 / 60%);
   --success: #8dca8d;
   --success-soft: #253429;
   --success-border: #3e5844;

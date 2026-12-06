@@ -1,8 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { UserQuestionCard } from "../../src/features/sessions/user-questions";
+import { NavigationRail } from "../../src/shared/navigation-rail";
+import { BrowserToolbar } from "../../src/shared/ui/browser-toolbar";
+import "../../src/shared/navigation-rail.css";
+import "../../src/shared/app-chrome.css";
 import { I18nContext, UI_TEXT, useUiText } from "../../src/shared/i18n";
 import { SessionsIndex, UnifiedConversationRow } from "../../src/features/sessions/view";
-import { Field, Input, Select, Textarea } from "../../src/shared/ui/field";
+import { Field, Input, Select, SelectButton, Textarea } from "../../src/shared/ui/field";
 import { Checkbox, CheckboxChip, SegmentedControl, Switch } from "../../src/shared/ui/choice";
 import { IconButton, Button } from "../../src/shared/ui/button";
 import { Menu, MenuItem, MenuItemRadio, MenuLabel, MenuSeparator, useMenu } from "../../src/shared/ui/menu";
@@ -27,8 +33,10 @@ import "../../src/desktop/settings-theme.css";
 import "../../src/features/sessions/sidebar-theme.css";
 import "./cds-gallery.css";
 
-type Family = "field" | "navigation" | "tool" | "menu" | "feedback" | "tooltip" | "surface" | "tabs" | "toast" | "table";
+type Family = "focus" | "field" | "navigation" | "tool" | "menu" | "feedback" | "tooltip" | "surface" | "tabs" | "toast" | "table";
 const families: { id: Family; title: string; reuse: string; instructions: string }[] = [
+  { id: "focus", title: "键盘焦点", reuse: "共享控件、会话导航与提问卡片",
+    instructions: "用 Tab 移动焦点。点击输入框检查边框，点击按钮后再用键盘聚焦，对照两种状态。" },
   { id: "table", title: "表格", reuse: "共享 Table",
     instructions: "按 Tab 聚焦宽表，用左右方向键查看其余列。在工具调用记录中上下滚动，表头会留在面板顶部。" },
   { id: "tabs", title: "标签页", reuse: "共享 Tabs 与 ViewNav",
@@ -370,6 +378,46 @@ function Toasts() {
   </div>;
 }
 
+function FocusSamples() {
+  const [client] = useState(() => new QueryClient());
+  const formatMenu = useMenu();
+  const [format, setFormat] = useState("CSV");
+  const [range, setRange] = useState("week");
+  const [dialog, setDialog] = useState(false);
+  return <div className="gallery-focus">
+    <Panel><div className="gallery-choice-row">
+      <Button variant="primary">保存更改</Button><Button>取消</Button>
+      <IconButton icon={Copy} label="复制" />
+    </div></Panel>
+    <div><Button variant="ghost">查看详情</Button></div>
+    <Panel><Field label="工作区名称"><Input defaultValue="设计资料" /></Field>
+      <Field label="语言"><Select><option>简体中文</option><option>English</option></Select></Field>
+      <SelectButton {...formatMenu.triggerProps} aria-label="导出格式">{format}</SelectButton>
+      <Menu {...formatMenu.menuProps} label="导出格式">{["CSV", "PDF"].map(name =>
+        <MenuItemRadio key={name} checked={format === name} onSelect={() => setFormat(name)}>{name}</MenuItemRadio>)}</Menu></Panel>
+    <div className="gallery-choice-row">
+      <Checkbox>保留记录</Checkbox><Switch>提醒</Switch><CheckboxChip>周一</CheckboxChip>
+      <SegmentedControl label="时间范围" value={range} onChange={setRange}
+        options={[{ value: "week", label: "本周" }, { value: "month", label: "本月" }]} />
+    </div>
+    <QueryClientProvider client={client}><div className="conversation-compose-box conversation-chrome-theme">
+      <UserQuestionCard request={{ request_id: "gallery-focus-" + theme, session_id: "gallery", turn_id: "turn", tool_call_id: "question",
+        questions: [{ id: "format", question: "需要哪些导出格式？", multi_select: true, options: [{ label: "电子表格" }, { label: "文本" }] }] }} />
+    </div></QueryClientProvider>
+    <div className="gallery-focus-navigation desktop-window-frame">
+      <NavigationRail label="主导航" activeSection="sessions" onNavigate={noAction} footer={null}
+        items={[{ id: "sessions", label: "会话", icon: <FolderOpen /> }, { id: "workbench", label: "工作台", icon: <LayoutGrid /> }]} />
+      <Navigation />
+    </div>
+    <TabSamples />
+    <Card><CardLink onClick={noAction}>库存明细.csv</CardLink></Card>
+    <BrowserToolbar url="https://example.test" enabled onAction={noAction} />
+    <Table label="导出记录" minWidth={800}><thead><tr><th scope="col">文件</th></tr></thead><tbody><tr><td>库存.csv</td></tr></tbody></Table>
+    <div><Button id="focus-dialog" onClick={() => setDialog(true)}>打开对话框</Button>
+      {dialog && <Dialog title="导出记录" onClose={() => setDialog(false)} />}</div>
+  </div>;
+}
+
 function Sample() {
   const [inspection, setInspection] = useState("移入组件或用 Tab 聚焦，查看浏览器的实际样式。");
   const ref = useRef<HTMLDivElement>(null);
@@ -403,7 +451,7 @@ function Sample() {
     };
   }, []);
   return <I18nContext.Provider value={UI_TEXT.zh}><div ref={ref} className="sample-root">
-    {initialFamily === "field" ? <Fields /> : initialFamily === "navigation" ? <Navigation />
+    {initialFamily === "focus" ? <FocusSamples /> : initialFamily === "field" ? <Fields /> : initialFamily === "navigation" ? <Navigation />
       : initialFamily === "menu" ? <Menus /> : initialFamily === "feedback" ? <Feedback />
       : initialFamily === "tabs" ? <TabSamples /> : initialFamily === "toast" ? <Toasts /> : initialFamily === "table" ? <Tables />
       : initialFamily === "surface" ? <Surfaces /> : initialFamily === "tooltip" ? <Tooltips /> : <Tools />}

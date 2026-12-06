@@ -1,3 +1,4 @@
+const { assertFocus } = require("./focus.cjs");
 const assert = require('node:assert/strict');
 module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, focus, settle, state }) => {
   const open = async (section = 'sessions', extra = '') => {
@@ -272,8 +273,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
       const next = strip + ' button:nth-child(2)';
       await focus(strip + ' button:first-child'); await key(page === 'erp' ? 'Right' : 'Tab');
       assert.ok(await js(`document.activeElement.matches('${next}:focus-visible')`), page + ' keyboard navigation');
-      const ring = await js('getComputedStyle(document.activeElement).outlineWidth');
-      assert.equal(ring, '2px', page + ' focus ring');
+      await assertFocus(js, '--focus-shadow-inset');
       if (page !== 'erp') await key('Enter');
       await waitFor(`document.querySelector('${next}').matches('${selected}')`, page + ' second tab selected');
       const point = await js(`(() => {

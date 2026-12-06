@@ -184,7 +184,7 @@
 
 /* The heading only receives programmatic focus to announce the new section
    to screen readers after a switch; it should never show a focus ring. */
-.desktop-section-heading h3:focus-visible {
+.desktop-section-heading h3 {
   outline: none;
 }
 

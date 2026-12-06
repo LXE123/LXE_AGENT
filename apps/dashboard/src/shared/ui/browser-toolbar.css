@@ -22,7 +22,11 @@
 .browser-toolbar-history .browser-toolbar-reload { width: var(--control-xs); height: var(--control-xs); border-radius: var(--radius-full); }
 .browser-toolbar :where(.browser-toolbar-reload, .browser-toolbar-home):enabled:hover { background: var(--fill); color: var(--text); }
 .browser-toolbar :where(.browser-toolbar-reload, .browser-toolbar-home):enabled:active { background: var(--fill-selected); color: var(--text); }
-.browser-toolbar :where(.browser-toolbar-reload, .browser-toolbar-home):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.browser-toolbar :where(.browser-toolbar-reload, .browser-toolbar-home):focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  box-shadow: var(--focus-shadow);
+}
 .browser-toolbar :where(.browser-toolbar-reload, .browser-toolbar-home):disabled { color: var(--text-disabled); cursor: default; }
 .browser-toolbar-home:disabled svg { opacity: .4; filter: grayscale(1); }
 .browser-toolbar-address { position: relative; min-width: 0; }
@@ -32,7 +36,11 @@
   text-align: center; color: var(--text); font: inherit; font-size: var(--font-size-ui); text-overflow: ellipsis;
 }
 .browser-toolbar input:focus {
-  padding-right: var(--space-32); text-align: left; outline: 0; box-shadow: var(--focus-shadow);
+  padding-right: var(--space-32);
+  text-align: left;
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  box-shadow: var(--focus-shadow);
 }
 .browser-toolbar input:disabled { color: var(--text-disabled); background: var(--fill); }
 .browser-toolbar-address .browser-toolbar-go { position: absolute; inset-block: 0; margin-block: auto; right: 2px; }

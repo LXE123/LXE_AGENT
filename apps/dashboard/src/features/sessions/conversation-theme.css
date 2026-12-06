@@ -31,9 +31,6 @@
 .tool-turn-group.conversation-chrome-theme .tool-op-body {
   background: var(--surface);
 }
-.tool-turn-group.conversation-chrome-theme .tool-op-summary:focus-visible {
-  outline-color: var(--accent);
-}
 
 .conversation-compaction-marker.conversation-chrome-theme {
   color: var(--text-soft);
@@ -57,10 +54,6 @@
 .conversation-process-toggle.conversation-chrome-theme:is(:hover, :focus-visible) .live-progress-elapsed {
   color: inherit;
 }
-:is(.conversation-process-toggle, .image-view-summary).conversation-chrome-theme:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 .live-progress-status.conversation-chrome-theme.state-error {
   color: var(--danger);
 }
@@ -69,11 +62,15 @@
    CDS purpose tokens inform the palette; applying them here is an LXE adaptation. */
 .conversation-compose-box.conversation-chrome-theme {
   --surface: var(--surface-popover);
-  --focus-ring: var(--accent);
   background: var(--surface);
   border-color: var(--border);
 }
-.conversation-compose-box.conversation-chrome-theme:has(.reference-editor:focus) { border-color: var(--accent); }
+.conversation-compose-box.conversation-chrome-theme:has(.reference-editor:focus) {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  border-color: var(--focus-color);
+  box-shadow: var(--focus-glow-shadow), var(--composer-shadow);
+}
 :root .conversation-compose-box.conversation-chrome-theme .reference-composer {
   --composer-reference-color: var(--accent);
   --composer-reference-hover: var(--accent-soft);
@@ -83,7 +80,6 @@
 
 /* A quiet, flat user-message surface; references and metadata inherit the
    same semantic colors without changing assistant messages or bubble geometry. */
-.message-with-meta.role-user.conversation-chrome-theme { --focus-ring: var(--accent); }
 .user-message-preview[data-truncated] {
   overflow: clip;
   mask-image: linear-gradient(to bottom, black calc(100% - 2.5em), transparent);
@@ -101,7 +97,6 @@
   cursor: pointer;
 }
 .user-message-toggle:hover { text-decoration: underline; }
-.user-message-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 :root .conversation-feed .message-with-meta.role-user.conversation-chrome-theme > .message-card.role-user {
   background: color-mix(in srgb, var(--bg) 94%, var(--text));
   color: var(--text);
@@ -110,8 +105,9 @@
   background: var(--accent-soft);
 }
 .message-with-meta.role-user.conversation-chrome-theme .message-reference-link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
 }
 
 /* The floating jump control stays opaque over transcript text. */
@@ -125,12 +121,13 @@
   border-color: var(--border-strong);
 }
 .conversation-jump-latest.conversation-chrome-theme:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  border-color: var(--focus-color);
+  box-shadow: var(--focus-glow-shadow), var(--shadow-sm);
 }
 .conversation-chrome-theme :is(.file-open-split, .file-open-split .file-open-part + .file-open-part) { border-color: var(--border); }
 .conversation-chrome-theme .file-open-split .file-open-part:hover:not(:disabled) { background: var(--fill); }
-.conversation-chrome-theme .file-open-split .file-open-part:focus-visible { outline-color: var(--accent); }
 
 .workspace-actions-menu { min-width: min(180px, calc(100vw - var(--space-16))); }
 .answer-footer .message-meta.role-assistant { color: var(--text-muted); }

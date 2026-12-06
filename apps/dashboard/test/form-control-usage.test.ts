@@ -137,7 +137,6 @@ function targetsControl(selector: string): boolean {
 }
 
 const normalize = (selector: string) => selector.trim().replace(/\s+/g, " ").replace(/\s*,\s*/g, ", ");
-const previewKeyboardFocus = ":is(:where(.file-tab-control, .file-tree-entry, .file-open-part), input, select, summary):focus-visible";
 const embeddedSelectors = new Set([
   // Base reset: native controls take the page font instead of the platform font.
   "input",
@@ -159,11 +158,13 @@ const embeddedSelectors = new Set([
   ".file-document-toolbar select",
   ".file-zoom-bar select",
   ".file-pdf-navigation input",
-  ".tool-sidebar-theme :is(.file-document-toolbar, .file-zoom-bar, .file-pdf-navigation) :is(input, select):not(:disabled):hover",
-  ".tool-sidebar-theme :is(.file-tab-strip, .file-document-toolbar, .file-tree, .file-text-actions, .file-zoom-bar, .file-pdf-navigation, .file-failure-panel, .file-error-details, .tools-start, .tool-status) " + previewKeyboardFocus,
+  ".tool-sidebar-theme :is(.file-document-toolbar, .file-zoom-bar, .file-pdf-navigation) :is(input, select):not(:disabled, :focus-visible):hover",
+  ".tool-sidebar-theme .file-document-toolbar select:focus-visible",
+  ".tool-sidebar-theme .file-pdf-navigation input:focus-visible",
+  ".tool-sidebar-theme .file-zoom-bar select:focus-visible",
   // Conversation composer and selection comment.
-  ".conversation-compose-box textarea",
-  ".conversation-compose-box textarea::placeholder",
+  ".conversation-compose-box > textarea",
+  ".conversation-compose-box > textarea::placeholder",
   ".selection-quote-card textarea",
   // Conversation question options keep their own radio/checkbox layout.
   ".user-question-option input",

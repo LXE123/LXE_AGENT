@@ -18,8 +18,10 @@
 .capabilities-theme .workspace-header-actions { align-items: center; gap: var(--space-16); padding-bottom: 0; }
 .capabilities-theme .workspace-view-content { container: capabilities-content / inline-size; }
 .capabilities-theme .skill-add-menu { align-self: start; }
-.capabilities-theme :is(:where(.catalog-section-toggle, .catalog-item), a, summary):focus-visible {
-  outline: 2px solid var(--accent); outline-offset: 3px;
+.capabilities-theme :is(.catalog-section-toggle, .catalog-item):focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
 }
 .capabilities-theme :where(.catalog-section-toggle, .catalog-item):disabled { cursor: not-allowed; color: var(--text-muted); }
 .capabilities-theme .dashboard-refresh-indicator { background: var(--surface-popover); }
@@ -53,8 +55,9 @@
   background: transparent;
 }
 .capabilities-theme .catalog-item-action { transition: background var(--duration-fast); }
+.capabilities-theme .catalog-item-action:hover { border-color: var(--fill); }
 .capabilities-theme .catalog-item-action:is(:hover, :focus-visible) {
-  border-color: var(--fill); background: var(--fill);
+  background: var(--fill);
 }
 .capabilities-theme .catalog-item .item-heading h3 { font-size: var(--font-size-body-sm); font-weight: var(--font-weight-medium); }
 .capabilities-theme .catalog-item .description { margin-top: var(--space-8); font-size: var(--font-size-ui); line-height: var(--line-height-read); color: var(--text-soft); }

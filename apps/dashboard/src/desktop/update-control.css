@@ -1,6 +1,5 @@
 .sidebar-status-card { cursor: default; }
 .sidebar-settings-button { display:flex; align-items:center; gap:var(--space-10); flex:1; min-width:0; padding:0; border:0; background:none; color:inherit; text-align:left; cursor:pointer; }
-.sidebar-settings-button:focus-visible,.lxe-update-button:focus-visible { outline:2px solid var(--focus-ring); outline-offset:3px; }
 .lxe-update-slot { flex:0 0 58px; height:32px; display:flex; align-items:center; justify-content:flex-end; }
 .lxe-update-button { position:relative; display:flex; align-items:center; justify-content:center; flex:0 0 auto; width:var(--control-xs); height:var(--control-xs); padding:0; border:0; border-radius:var(--radius-full); background:var(--accent); color:var(--text-on-accent); cursor:pointer; overflow:hidden; transition:width var(--duration-base) ease; }
 .lxe-update-button.is-working { width:var(--control-sm); height:var(--control-sm); color:var(--accent); background:transparent; }
@@ -23,7 +22,6 @@
 }
 .lxe-update-manual-button > svg { flex:none; }
 .lxe-update-manual-button:hover:not(:disabled) { background:color-mix(in srgb,var(--text) 7%,transparent); color:var(--text); }
-.lxe-update-manual-button:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
 .lxe-update-manual-button:disabled { cursor:default; opacity:1; }
 .lxe-update-manual-button .lxe-update-ring { position:static; width:16px; height:16px; color:var(--accent); }
 .desktop-settings-modal > form > footer > .desktop-primary-button { flex:none; }

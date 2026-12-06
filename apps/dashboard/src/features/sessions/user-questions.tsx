@@ -208,7 +208,7 @@ export function UserQuestionCard({ request, onAnswered, onBusy }: {
             <span>{question.options?.length ? t.custom : t.freeText}</span>
             {question.options?.length ? <span className="user-question-number" aria-hidden="true">{question.options.length + 1}</span> : null}
           </span>}>
-            <Textarea ref={customInput} value={answer.custom ?? ""} placeholder={t.customPlaceholder}
+            <Textarea size="sm" style={{ resize: "none" }} ref={customInput} value={answer.custom ?? ""} placeholder={t.customPlaceholder}
               maxLength={8192} rows={1} onChange={event => update(page, {
                 custom: event.target.value, ...(question.multi_select ? {} : { selected: [] }),
               })} />

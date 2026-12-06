@@ -15,6 +15,10 @@
 .conversation-workspace-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conversation-workspace-menu { max-width: min(420px, calc(100vw - var(--space-16))); }
 .conversation-workspace.is-readonly { position: relative; min-width: 0; padding: 0; border: 0; }
-.workspace-index :where(.workspace-group-toggle, .session-new-button, .session-index-open, .session-branch-toggle):focus-visible, .conversation-workspace .workspace-open-part:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.workspace-group-toggle:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
+}
 .workspace-index :where(.workspace-group-toggle, .session-new-button, .session-index-open, .session-branch-toggle):disabled, .conversation-workspace .workspace-open-part:disabled { opacity: .45; cursor: default; }
 .workspace-rename-dialog .workspace-rename-path { overflow-wrap: anywhere; font-size: var(--font-size-ui); }

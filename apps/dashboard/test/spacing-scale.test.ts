@@ -41,6 +41,7 @@ test("dashboard CSS takes padding, margin and gap from the spacing scale", () =>
   expect(all.length).toBeGreaterThanOrEqual(1256);
   const raw = all.filter(({ file, property, value }) => {
     if (file === "styles/base.css" && /^--space-\d+$/.test(property)) return false; // the scale itself
+    if (file === "styles/base.css" && property === "--focus-shadow-inset") return false; // inset shadow, no layout spacing
     return !tokens(value).every(allowed);
   });
   expect(raw.map(({ file, line, property, value }) => `${file}:${line} ${property}: ${value}`)).toEqual([]);
