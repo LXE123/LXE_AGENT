@@ -474,8 +474,9 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
   await step('running process ticks locally and expands through its accessible control',async()=>{
     const script = '[data-fixture-row="live-codemode"]';
     await click(script + ' .tool-op-summary');
-    assert.match(await js(`document.querySelector('${script} .tool-call-args').textContent`), /Input arguments[\s\S]*orders\.csv/i);
-    assert.equal(await js(`Boolean(document.querySelector('${script} .result-block'))`), false);
+    assert.equal(await js(`document.querySelector('${script} .tool-op-body .code-block').textContent`), "return await tools.read({path:'orders.csv'})");
+    assert.equal(await js(`Boolean(document.querySelector('${script} .code-block + .ui-icon-button'))`), true);
+    assert.equal(await js(`Boolean(document.querySelector('${script} .tool-result-full'))`), false);
     await textClick('Finish fixture tool');
     assert.match(await js(`document.querySelector('${script} .tool-op-body').textContent`), /orders\.csv[\s\S]*order-123/);
     await click(script + ' .tool-op-summary');

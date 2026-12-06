@@ -15,21 +15,14 @@
 .tool-turn-group.conversation-chrome-theme .tool-op-argument {
   color: var(--text-soft);
 }
-.tool-turn-group.conversation-chrome-theme .tool-op-summary:is(:hover, :focus-visible) {
-  background: transparent;
-}
 .tool-turn-group.conversation-chrome-theme .tool-op:not(.state-error) .tool-op-summary:not(:disabled):is(:hover, :focus-visible) .tool-op-name {
   color: var(--text-soft);
 }
 .tool-turn-group.conversation-chrome-theme .tool-op-summary:not(:disabled):is(:hover, :focus-visible) .tool-op-argument {
   color: var(--text);
 }
-.tool-turn-group.conversation-chrome-theme .tool-op.state-error .tool-op-name,
-.tool-turn-group.conversation-chrome-theme .result-block.error .block-title-main {
+.tool-turn-group.conversation-chrome-theme .tool-op.state-error .tool-op-name {
   color: var(--danger);
-}
-.tool-turn-group.conversation-chrome-theme .tool-op-body {
-  background: var(--surface);
 }
 
 .conversation-compaction-marker.conversation-chrome-theme {

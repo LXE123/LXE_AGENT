@@ -350,24 +350,6 @@
   border-left: 2px solid var(--border);
 }
 
-.conversation-feed .tool-turn-group,
-.conversation-feed .tool-turn-group.embedded {
-  width: 100%;
-  border: 0;
-  background: transparent;
-}
-
-.conversation-feed .tool-op-list {
-  width: 100%;
-  margin-top: var(--space-2);
-}
-
-.conversation-feed .tool-op-summary {
-  min-height: var(--control-sm);
-  gap: var(--space-8);
-  padding: var(--space-4) var(--space-8);
-}
-
 .optimistic-message-state {
   display: flex;
   align-items: center;

@@ -12,7 +12,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
   const badge = ".session-index-waiting";
   const indicator = ".tab-sessions .navigation-rail-indicator";
   const attr = (selector, name) => js(`document.querySelector('${selector}').getAttribute('${name}')`);
-  const railName = name => waitFor(`document.querySelector('.tab-sessions').getAttribute('aria-label') === ${JSON.stringify(name)}`, name);
+  const railName = name => waitFor(`document.querySelector('.tab-sessions')?.getAttribute('aria-label') === ${JSON.stringify(name)}`, name);
   const waitForTooltip = label => waitFor(`[...document.querySelectorAll('.ui-tooltip:popover-open')].some(el => el.textContent === ${JSON.stringify(label)})`, label);
   const hover = async selector => {
     const point = await js(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect();

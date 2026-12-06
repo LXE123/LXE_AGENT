@@ -11,7 +11,8 @@
   white-space: nowrap;
   cursor: pointer;
   transition: background-color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+    border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out);
 }
 
 .ui-button:where([data-size="sm"]) {

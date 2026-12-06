@@ -568,7 +568,13 @@ app.whenReady().then(async () => {
         assert.equal(focused.argument, active.argument);
         await key("Enter");
         assert.equal(await js(`document.querySelector(${JSON.stringify(selector)}).getAttribute('aria-expanded')`), "true");
-        assert.equal(await js(`Boolean(document.querySelector('#tool-${status} .tool-op-body'))`), true);
+        const body = `#tool-${status} .tool-op-body`;
+        assert.equal(await js(`getComputedStyle(document.querySelector('${body}')).borderTopWidth`), "0px");
+        assert.equal(await js(`getComputedStyle(document.querySelector('${body}')).backgroundColor`), "rgba(0, 0, 0, 0)");
+        assert.doesNotMatch(await js(`document.querySelector('${body}').textContent`), /lxeskill list/);
+        if (status === "success" || status === "error") {
+          assert.ok(await js(`document.querySelector('${body} .tool-result-full')?.textContent.includes('示例数据')`));
+        }
         await click(selector);
         assert.equal(await js(`document.querySelector(${JSON.stringify(selector)}).getAttribute('aria-expanded')`), "false");
       }

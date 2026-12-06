@@ -6,6 +6,13 @@
   font-display: swap;
 }
 
+:root[data-theme-switching],
+:root[data-theme-switching] * {
+  &, &::before, &::after, &::backdrop, &::placeholder, &::marker, &::file-selector-button {
+    transition: none !important;
+  }
+}
+
 :root {
   color-scheme: light;
   font-size: 16px;
