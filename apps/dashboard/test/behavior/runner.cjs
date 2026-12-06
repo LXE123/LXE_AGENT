@@ -954,8 +954,14 @@ app.whenReady().then(async () => {
         await waitFor("document.activeElement.matches('.search-box input')", "search focused in peek");
         await win.webContents.insertText("Archived project"); await settle();
         await waitFor("document.querySelector('.session-workspace-result')?.textContent === '/fixture/archive'", "search works in peek");
-        await focus(".sidebar-toggle-button"); await key("Escape"); await delay(150);
-        assert.equal(await js("document.querySelector('.app-sidebar').inert"), true);
+        // The pointer still rests on Search, so its hover tooltip opens on top of the peek.
+        // Each Escape closes one layer: the tooltip first, then the peek.
+        await waitFor("document.querySelector('.ui-tooltip:popover-open')?.textContent === 'Search sessions'", "search tooltip");
+        await focus(".sidebar-toggle-button"); await key("Escape");
+        assert.deepEqual(await js("[!!document.querySelector('.ui-tooltip:popover-open'), document.querySelector('.app-sidebar').classList.contains('is-peek')]"),
+          [false, true], "the first Escape closes only the tooltip");
+        await key("Escape");
+        await waitFor("document.querySelector('.app-sidebar').inert", "the second Escape closes the peek");
       });
       await step("dragged list width and expansion persist across reload independently of the rail", async () => {
         move(800, 400); await delay(180);
