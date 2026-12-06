@@ -149,6 +149,7 @@ def build_purchase_intent(
     *,
     master_xlsx: str | Path,
     csv_dir: str | Path | None = None,
+    delivery_entries: list[tuple[str, Path]] | None = None,
     confirm_inventory_quote_id: str = "",
     inventory_deduction_mode: str = "",
     replace_batch_id: str = "",
@@ -169,7 +170,9 @@ def build_purchase_intent(
             "不扣库存模式不能携带库存抵扣确认报价",
         )
     _batch_summary, _batch_sources, normalized_delivery_nos, csv_paths = (
-        purchase_summary.summarize_delivery_quantities(delivery_nos, csv_dir=csv_dir)
+        purchase_summary.summarize_explicit_delivery_quantities(delivery_entries)
+        if delivery_entries is not None
+        else purchase_summary.summarize_delivery_quantities(delivery_nos, csv_dir=csv_dir)
     )
     products = purchase_summary.load_master_products(master_xlsx)
 
@@ -456,6 +459,10 @@ def build_purchase_intent(
     context = {
         "delivery_nos": normalized_delivery_nos,
         "csv_paths": csv_paths,
+        "delivery_csvs": [
+            {"delivery_no": sp, "csv_path": path}
+            for sp, path in zip(normalized_delivery_nos, csv_paths, strict=True)
+        ],
         "master_xlsx": str(Path(master_xlsx).expanduser()),
         "product_warnings": list(products.warnings),
         "unmatched_summary": unmatched_summary,

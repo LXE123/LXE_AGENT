@@ -74,7 +74,7 @@ FBA：发货、采购、装箱、货件及相关单据
   fba purchase summary-create    生成采购汇总、备货单和合同
   fba purchase files-regenerate  按已有采购批次重新生成文件
   fba restock workbook-create    生成单 SP 备货单（兼容入口）
-  fba erp packing-upload         预览 SP 实发量（可指定发货单 CSV 或申报待装箱 SP 整单不发），确认后上传到 ERP
+  fba erp packing-upload         预览 SP 实发量（指定发货单 CSV 或申报待装箱 SP 整单不发），确认后上传到 ERP
 
 亚马逊货件创建：
   fba shipment confirm-own-carrier   确认自选承运人

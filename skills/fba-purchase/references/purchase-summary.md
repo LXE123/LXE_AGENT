@@ -4,7 +4,8 @@
 
 ## 输入与参数
 
-- `--delivery-no`：一个或多个 `SP` 开头的发货单号（多 SP 重复传），传入顺序即 ERP 跨 SP 分配库存的顺序。
+- 按 SKILL.md 的路径规则逐 SP 取文件，每张单传一项 `--delivery-csv "SP号=<CSV路径>"`。传入顺序决定 ERP 跨 SP 的 FIFO 分配顺序。
+- 预览、正式生成、未匹配 SKU 确认、库存报价确认、批次替换和恢复重试均续传原来的文件和顺序。逐单展示 `delivery_csvs[].csv_path`。
 - `--gross-margin`：毛利率，`0.2`～`0.5`。
 - CSV 与总表要求：发货单 CSV 须包含 `MSKU`、`MSKU发货量`、`SKU发货量`（CLI 只上传每个 MSKU 的准确 `quantity_per_msku`）；正式和预览都要求 `供应商合同信息` 中的 `单位`、`合同产品名称`、`合同编号前缀`、`税率` 完整且无冲突。
 - 长期资产：`master_xlsx`（出口退税总表）和 `contract_template_xlsx`（采购合同模板汇总）平时省略；仅本轮用户上传新版时才传 `--master-xlsx "<路径>"` / `--contract-template-xlsx "<路径>"`。
@@ -18,7 +19,7 @@
 ## 常用命令
 
 ```text
-lxeskill fba purchase summary-create --delivery-no <SP1> --delivery-no <SP2> --gross-margin <毛利率>
+lxeskill fba purchase summary-create --delivery-csv "<SP1>=<绝对路径1>" --delivery-csv "<SP2>=<绝对路径2>" --gross-margin <毛利率>
 ```
 
 - 按计划全量采购不扣库存：追加 `--inventory-deduction-mode none`

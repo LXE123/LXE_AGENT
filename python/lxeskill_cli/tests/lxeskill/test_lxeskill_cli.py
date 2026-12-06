@@ -215,7 +215,7 @@ def test_stdin_json_normalizes_progress_and_terminal_result(monkeypatch, capsys)
         (
             [
                 "fba", "purchase", "summary-create",
-                "--delivery-no", "SP260710001",
+                "--delivery-csv", "SP260710001=C:/uploads/order.csv",
                 "--gross-margin", "0.3",
                 "--master-xlsx", "C:/uploads/master.xlsx",
             ],
@@ -307,7 +307,7 @@ def test_preview_purchase_summary_uses_stored_contract_template(
     assert lxeskill.main(
         [
             "fba", "purchase", "summary-create",
-            "--delivery-no", "SP260710001",
+            "--delivery-csv", "SP260710001=C:/uploads/order.csv",
             "--gross-margin", "0.3",
             "--master-xlsx", "C:/uploads/master.xlsx",
             "--preview",
@@ -471,7 +471,7 @@ def test_invalid_declared_artifact_is_a_structured_business_error(monkeypatch, c
         lambda *args, **kwargs: (_ for _ in ()).throw(ArtifactPathError("missing output.xlsx")),
     )
 
-    assert lxeskill.main(["fba", "restock", "workbook-create", "--delivery-no", "SP1", "--master-xlsx", "m.xlsx", "--gross-margin", "0.2"]) == lxeskill.EXIT_BUSINESS
+    assert lxeskill.main(["fba", "restock", "workbook-create", "--delivery-csv", "SP1=order.csv", "--master-xlsx", "m.xlsx", "--gross-margin", "0.2"]) == lxeskill.EXIT_BUSINESS
     record = _records(capsys)[0]
     assert record["error"] == {
         "code": "invalid_artifact_path",
@@ -695,3 +695,18 @@ def test_datasets_list_rejects_extra_arguments(capsys):
 def test_boolean_flags_respect_explicit_values_for_any_command(flag, expected):
     entry = {"name": "example", "input_schema": {"properties": {"enabled": {"type": "boolean"}}}}
     assert lxeskill._arguments_from_flags(entry, [flag]) == {"enabled": expected}
+
+
+@pytest.mark.parametrize("command", [
+    ["fba", "purchase", "summary-create"], ["fba", "stock-shipment", "create"],
+    ["fba", "restock", "workbook-create"],
+])
+def test_explicit_delivery_commands_reject_old_flag(command, capsys):
+    assert lxeskill.main([*command, "--delivery-no", "SP1"]) == lxeskill.EXIT_USAGE
+    assert "--delivery-no" in _records(capsys)[-1]["error"]["message"]
+
+
+def test_single_restock_rejects_repeated_delivery_flags(capsys):
+    args = ["fba", "restock", "workbook-create", "--delivery-csv", "SP1=a.csv", "--delivery-csv", "SP2=b.csv"]
+    assert lxeskill.main(args) == lxeskill.EXIT_USAGE
+    assert "--delivery-csv" in _records(capsys)[-1]["error"]["message"]

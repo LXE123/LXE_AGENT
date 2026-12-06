@@ -17,10 +17,10 @@ from services.commands.mabang.summarize_fba_delivery_tax_sku import (
     _decimal_to_cell_value,
     _parse_sku_quantity_item,
     _require_delivery_no,
-    _read_delivery_rows,
     _sku_match_key,
     find_latest_delivery_csv,
 )
+from services.commands.mabang.shipment_quantity_validation import _read_delivery_rows
 from shared.datasets import dataset_dir
 
 OUTPUT_DIR = dataset_dir("fba_purchase_summary")
@@ -458,8 +458,10 @@ def _find_required_delivery_csv(delivery_no: str, *, csv_dir: str | Path | None 
     return csv_path
 
 
-def summarize_tax_sku_quantities_in_delivery_order(csv_path: str | Path) -> OrderedDict[str, Decimal]:
-    headers, rows = _read_delivery_rows(csv_path)
+def summarize_tax_sku_quantities_in_delivery_order(
+    csv_path: str | Path, *, expected_ship_no: str | None = None,
+) -> OrderedDict[str, Decimal]:
+    headers, rows = _read_delivery_rows(csv_path, expected_ship_no=expected_ship_no)
     if SKU_SHIP_QTY_COLUMN not in headers:
         raise RuntimeError(f"发货单 CSV 缺少列: {SKU_SHIP_QTY_COLUMN}")
 
@@ -490,17 +492,31 @@ def summarize_delivery_quantities(
     if not delivery_nos:
         raise ValueError("至少需要一个 --delivery-no")
 
-    normalized_delivery_nos: list[str] = []
-    csv_paths: list[str] = []
+    entries = [
+        (sp, _find_required_delivery_csv(sp, csv_dir=csv_dir))
+        for sp in map(_require_delivery_no, delivery_nos)
+    ]
+    return _summarize_delivery_entries(entries, check_sp=False)
+
+
+def summarize_explicit_delivery_quantities(
+    entries: list[tuple[str, Path]],
+) -> tuple[OrderedDict[str, Decimal], OrderedDict[str, list[str]], list[str], list[str]]:
+    return _summarize_delivery_entries(entries, check_sp=True)
+
+
+def _summarize_delivery_entries(entries: list[tuple[str, Path]], *, check_sp: bool):
+    normalized_delivery_nos = []
+    csv_paths = []
     summary: OrderedDict[str, Decimal] = OrderedDict()
     sku_sources: OrderedDict[str, list[str]] = OrderedDict()
-    for delivery_no in delivery_nos:
-        target = _require_delivery_no(delivery_no)
+    for target, csv_path in entries:
         normalized_delivery_nos.append(target)
-        csv_path = _find_required_delivery_csv(target, csv_dir=csv_dir)
         csv_paths.append(str(csv_path))
-
-        for sku, quantity in summarize_tax_sku_quantities_in_delivery_order(csv_path).items():
+        quantities = summarize_tax_sku_quantities_in_delivery_order(
+            csv_path, expected_ship_no=target if check_sp else None,
+        )
+        for sku, quantity in quantities.items():
             if sku not in summary:
                 summary[sku] = Decimal("0")
                 sku_sources[sku] = []
