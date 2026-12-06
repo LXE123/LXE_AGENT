@@ -59,6 +59,7 @@ let holdCreation = false;
 const pendingCreations: (() => void)[] = [];
 let registrationFailure = false;
 let renameFailure = false;
+let pinFailure = false;
 const busySessions = new Set<string>();
 let holdWorkspaceResponses = false;
 const pendingWorkspaceResponses: (() => void)[] = [];
@@ -208,6 +209,7 @@ function workspaceRpc(call: { operation: string; input: Record<string, unknown> 
       persistWorkspaces(); return { ...row };
     })();
     case "sessions.pin": {
+      if (pinFailure) throw new Error("SQLITE_READONLY: fixture pin denied");
       const row = workspaceSessions.find(row => row.session_id === input.session_id)!;
       row.pinned_at = input.pinned ? 1 : 0; return row;
     }
@@ -287,6 +289,7 @@ const desktop = {
 } satisfies Partial<LxeDesktopBridge["desktop"]>;
 const permissionModes = new Map<string, PermissionMode>();
 let approvalRequests: PendingApproval[] = [];
+let questionRequests: PendingUserQuestion[] = [];
 let fixtureQuestion: PendingUserQuestion | undefined;
 let failPermission = false, holdPermission = false;
 let releasePermission: (() => void) | undefined;
@@ -354,7 +357,7 @@ const dashboard = {
     switch (call.operation) {
       case "sessions.workspaces": return { items: [registerWorkspace("/fixture")] };
       case "sessions.list": return { items: [], total: 0, offset: 0, limit: 10 };
-      case "sessions.questions": return { items: [] };
+      case "sessions.questions": return { items: structuredClone(questionRequests) };
       case "models.current": return currentModel;
       case "models.list": return { items: [currentModel] };
       case "channels.health": return { items: {}, total: 0 };
@@ -501,6 +504,13 @@ const fixture = {
   updateError(operation: "download" | "install") { updateState={phase:"error",release:updateRelease,failedOperation:operation,message:"EACCES: fixture update failure"}; },
   mountPermissions() { reset(); composerOptions = { running: true }; conversationKey = "permissions-a"; permissionModes.clear(); approvalRequests = []; fixtureQuestion = undefined; failPermission = false; holdPermission = false; failApproval = false; holdApproval = false; composerLanguage = "en"; renderComposer(); },
   permissionRequests(requests: PendingApproval[]) { approvalRequests = requests; void queryClient?.invalidateQueries({ queryKey: ["sessions", "approvals"] }); },
+  setWaitingRequests(questions: string[], approvals: string[]) {
+    questionRequests = questions.map(session_id => ({ session_id, request_id: "q-" + session_id, turn_id: "turn",
+      tool_call_id: "question", questions: [{ id: "range", question: "请选择需要汇总的日期范围" }] }));
+    approvalRequests = approvals.map(session_id => ({ session_id, request_id: "a-" + session_id, turn_id: "turn",
+      tool_call_id: "approval", tool: "write", target_mode: "workspace-write", justification: "保存汇总表",
+      arguments: { file_path: "summary.csv" }, preview: { path: "summary.csv" } }));
+  },
   approvalFailure(value: boolean) { failApproval = value; },
   holdApproval(value: boolean) { holdApproval = value; },
   releaseApproval() { holdApproval = false; releaseApproval?.(); },
@@ -534,6 +544,7 @@ const fixture = {
   releaseCreations() { holdCreation = false; pendingCreations.splice(0).forEach(resolve => resolve()); },
   failRegistration(value: boolean) { registrationFailure = value; },
   failRename(value: boolean) { renameFailure = value; },
+  failPin(value: boolean) { pinFailure = value; },
   holdSessionRename(value: boolean) { holdSessionRename = value; },
   releaseSessionRename() { holdSessionRename = false; releaseSessionRename?.(); },
   holdRegistration(value: boolean) { holdRegistration = value; },

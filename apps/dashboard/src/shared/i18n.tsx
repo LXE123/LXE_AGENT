@@ -41,6 +41,7 @@ export const ZH_TEXT = {
   },
   nav: {
     sessions: "会话",
+    sessionsWaiting: (label: string, count: number) => `${label}，${count} 个会话等你处理`,
     workbench: "工作台",
     automations: "定时任务",
     capabilities: "能力",
@@ -985,6 +986,7 @@ export const UI_TEXT: Record<Language, UiText> = {
     },
     nav: {
       sessions: "Sessions",
+      sessionsWaiting: (label: string, count: number) => `${label}, ${count} waiting for you`,
       workbench: "Workbench",
       automations: "Automations",
       capabilities: "Capabilities",

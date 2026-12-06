@@ -34,7 +34,7 @@ function Fixture() {
     <aside className="app-sidebar sidebar-session-section" style={{ width: 240, minWidth: 240, maxWidth: 240, flexShrink: 0 }}>
       <SessionsIndex sessions={sessions} query="" searchOpen={false} initialLoading={false} loadingMore={false} error="" hasMore={false} loadMoreError="" selectedSessionId={id}
         onQueryChange={() => {}} onSearchClose={() => {}} onLoadMore={() => {}} onNew={() => select("c")} onOpen={session => select(session.session_id)} onPin={noop} onDelete={noop}
-        waitingSessionIds={new Set(questions.data?.items.map(q => q.session_id))} statusUnavailable={unavailable}
+        waitingStates={new Map(questions.data?.items.map(q => [q.session_id, "waiting_input"] as const))} statusUnavailable={unavailable}
         statuses={new Map(sessions.map(session => [session.session_id, { session_id: session.session_id, version: 1, state: statusOverride }]))} />
     </aside>
     <main style={{ minWidth: 0, flex: 1, display: "flex", flexDirection: "column", padding: 24, gap: 20 }}>

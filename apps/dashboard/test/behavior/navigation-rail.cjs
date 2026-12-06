@@ -40,6 +40,7 @@ module.exports = async ({ win, js, step, load, waitFor, key, focus, settle }) =>
       await step(`${theme}: named destinations with the team catalog below a short divider`, async () => {
         const items = await js("[...document.querySelectorAll('.navigation-rail-button')].map(e=>({id:e.className.match(/tab-([a-z-]+)/)[1],name:e.getAttribute('aria-label'),current:e.getAttribute('aria-current'),icons:e.querySelectorAll('svg[aria-hidden=true][focusable=false]').length,tabIndex:e.tabIndex,width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height}))");
         assert.deepEqual(items.map(e => e.id), sections);
+        assert.equal(await js("document.querySelectorAll('.navigation-rail-indicator').length"), 0);
         const divider = await js("document.querySelector('.tab-activity + .navigation-rail-divider:has(+ .tab-team-skills)').getBoundingClientRect().toJSON()");
         assert.equal(divider.height, 1);
         assert.ok(divider.width > 0 && divider.width < items[0].width);

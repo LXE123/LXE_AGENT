@@ -55,6 +55,18 @@
   height: var(--icon-lg);
 }
 
+.navigation-rail-indicator {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  outline: 2px solid var(--navigation-bg);
+  pointer-events: none;
+}
+
 .navigation-icon-glyph, .navigation-icon-clock-hand {
   transform-box: view-box;
   transform-origin: 12px 12px;

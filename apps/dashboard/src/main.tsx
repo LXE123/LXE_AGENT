@@ -83,6 +83,10 @@ function App({
     onEnterSessions: () => navigate("sessions"), onOpenSearch: sidebar.openForSearch, onError: setError,
   });
   const { selectedSessionId } = workspace.selection;
+  const waitingCount = workspace.sidebar.waitingStates.size;
+  const railItems = dashboardRailItems(t).map(item => item.id === "sessions" && waitingCount > 0
+    ? { ...item, attention: { label: t.nav.sessionsWaiting(item.label, waitingCount) } }
+    : item);
   const modelsQuery = useModelsQuery(dashboardRuntimeReady && activeSection === "sessions");
   const currentModelQuery = useCurrentModelQuery(dashboardRuntimeReady);
   const sessionModelQuery = useCurrentModelQuery(dashboardRuntimeReady && Boolean(selectedSessionId), selectedSessionId || undefined);
@@ -141,7 +145,7 @@ function App({
     <>
       <AppFrame className={shellClassName}
         navigation={<NavigationRail
-          items={dashboardRailItems(t)}
+          items={railItems}
           activeSection={activeSection}
           label={t.nav.aria}
           onNavigate={navigate}

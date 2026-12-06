@@ -4,6 +4,7 @@ import { Spinner } from "../../shared/ui/spinner";
 import { EmptyState, LoadingState, InlineError } from "../../shared/ui/feedback";
 import { Button, IconButton } from "../../shared/ui/button";
 import { Badge } from "../../shared/ui/badge";
+import type { SessionWaitingState } from "./use-session-workspace";
 import { ICON } from "../../shared/icon-size";
 import { ForkMenu } from "./ForkMenu";
 import { useConversationLinkMenu } from "./use-conversation-link-menu";
@@ -13,6 +14,7 @@ import { projectSessionTitle } from "../../api/session-titles";
 import "./conversation-theme.css";
 import "./session-tree.css";
 import { sessionBranchPath, sessionTree, type SessionBranch } from "./session-tree";
+import { isContextMenuKey, useRowMenuPointer, type RowMenuTarget } from "./row-menu";
 import { Inbox, Pencil } from "lucide-react";
 import { ApprovalGate, PermissionPicker } from "./permissions";
 import { ReferenceComposer } from "./ReferenceComposer";
@@ -1565,6 +1567,7 @@ export function SessionDetailView({
 function SessionActionsMenu({
   id,
   anchor,
+  focusTarget,
   deletingBlocked,
   error,
   pending,
@@ -1575,9 +1578,8 @@ function SessionActionsMenu({
   onRename,
   onFork,
   forkDisabled = false,
-}: {
+}: RowMenuTarget & {
   id: string;
-  anchor: HTMLElement;
   deletingBlocked: boolean;
   error: string;
   pending: boolean;
@@ -1590,7 +1592,8 @@ function SessionActionsMenu({
   forkDisabled?: boolean;
 }) {
   const t = useUiText();
-  return <Menu id={id} open anchor={anchor} placement="bottom-end" onOpenChange={onClose} className="session-actions-menu"
+  return <Menu id={id} open anchor={anchor} focusTarget={focusTarget} placement={anchor === focusTarget ? "bottom-end" : "bottom-start"}
+    onOpenChange={onClose} className="session-actions-menu"
     label={t.sessions.actionsFor(session.title || t.common.unnamedSession)}>
     {onRename && !session.blank && <MenuItem icon={Pencil} disabled={pending} onSelect={onRename}>{t.sessions.rename}</MenuItem>}
     {onFork && <MenuItem icon={GitFork} disabled={pending || forkDisabled} onSelect={onFork}>{t.sessions.createBranch}</MenuItem>}
@@ -1651,7 +1654,7 @@ export const SessionsIndex = React.memo(function SessionsIndex({
   visible = true,
   deleteBlockedSessionIds = [],
   statuses,
-  waitingSessionIds,
+  waitingStates,
   statusUnavailable = false,
   statusError = "",
 }: {
@@ -1680,7 +1683,7 @@ export const SessionsIndex = React.memo(function SessionsIndex({
   visible?: boolean;
   deleteBlockedSessionIds?: readonly string[];
   statuses?: ReadonlyMap<string,import("@lxe/protocol/session-status").SessionRunSummary>;
-  waitingSessionIds?: ReadonlySet<string>;
+  waitingStates?: ReadonlyMap<string, SessionWaitingState>;
   statusUnavailable?: boolean;
   statusError?: string;
 }) {
@@ -1691,7 +1694,9 @@ export const SessionsIndex = React.memo(function SessionsIndex({
   const emptyLabel = trimmedQuery ? t.sessions.emptySearch : embedded ? t.workspaces.empty : t.sessions.empty;
   const showTable = sessions.length > 0;
   const menuId = React.useId();
-  const [menu, setMenu] = useState<{ anchor: HTMLElement; session: SessionPayload } | null>(null);
+  const { openAtPointer, pointerAnchor } = useRowMenuPointer();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<(RowMenuTarget & { session: SessionPayload }) | null>(null);
   const [confirmation, setConfirmation] = useState<SessionPayload | null>(null);
   const [actionPending, setActionPending] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -1751,6 +1756,16 @@ export const SessionsIndex = React.memo(function SessionsIndex({
     closeMenu();
   }, [closeMenu, visible]);
 
+  // A row that starts waiting drops its ⋮. If that ⋮ held the open menu, close it before the
+  // anchorless menu paints, and give focus back to the row if it was inside the menu.
+  useLayoutEffect(() => {
+    if (!menu || menu.focusTarget.isConnected) return;
+    const hadFocus = document.getElementById(menuId)?.contains(document.activeElement);
+    closeMenu();
+    if (hadFocus) panelRef.current?.querySelector<HTMLElement>(
+      `[data-session-id="${CSS.escape(menu.session.session_id)}"] .session-index-open`)?.focus({ preventScroll: true });
+  });
+
   async function pinSelected() {
     if (!menu || actionPending) return;
     setActionPending(true);
@@ -1758,7 +1773,7 @@ export const SessionsIndex = React.memo(function SessionsIndex({
       await onPin(menu.session, menu.session.pinned_at <= 0);
     } catch (cause) {
       setPinFailure({ sessionId: menu.session.session_id, message: cause instanceof Error ? cause.message : String(cause) });
-      if (document.activeElement === menu.anchor) setMenu(menu);
+      if (document.activeElement === menu.focusTarget) setMenu(menu);
     } finally {
       setActionPending(false);
     }
@@ -1782,18 +1797,32 @@ export const SessionsIndex = React.memo(function SessionsIndex({
     const selected = selectedSessionId === session.session_id;
     const sessionTitle = session.title || t.common.unnamedSession;
     const menuOpen = menu?.session.session_id === session.session_id;
-    const summary=statuses?.get(session.session_id);
-    const failure=statusError||summary?.error;
-    const state=statusUnavailable||failure||statuses&&!summary?"unavailable":summary?.state === "stopping" ? "stopping" : waitingSessionIds?.has(session.session_id) ? "waiting_input" : summary?.state??"idle";
-    const statusLabel=failure?`${t.sessionStatus.syncError}: ${failure}`:t.sessionStatus[state];
+    const summary = statuses?.get(session.session_id);
+    const failure = statusError || summary?.error;
+    const runState = statusUnavailable || failure || (statuses && !summary) ? "unavailable" : summary?.state ?? "idle";
+    // A stopping run drops its pending request, so it hides the label; the dot keeps the run state first.
+    const waitingState = runState === "stopping" ? undefined : waitingStates?.get(session.session_id);
+    const waitingLabel = waitingState && t.skillTask.states[waitingState];
+    const dotState = runState === "unavailable" ? runState : waitingState ?? runState;
+    const statusLabel = failure ? `${t.sessionStatus.syncError}: ${failure}`
+      : dotState === waitingState && waitingLabel ? waitingLabel : t.sessionStatus[runState];
     const hasBranches = Boolean(branch?.children.length);
     const expanded = !collapsedBranches.has(session.session_id);
     const branchLabel = expanded ? t.sessions.collapseBranches(sessionTitle) : t.sessions.expandBranches(sessionTitle);
     const branchesId = `session-branches-${session.session_id}`;
+    function openMenu(target: RowMenuTarget) {
+      setPinFailure(null);
+      setMenu({ session, ...target });
+    }
     return (
       <div className={`session-index-item${selected ? " active" : ""}${menuOpen ? " menu-open" : ""}${hasBranches ? " has-branches" : ""}`}
-        key={session.session_id} data-session-id={session.session_id}
+        key={session.session_id} data-session-id={session.session_id} data-waiting={waitingState}
         style={{ "--session-branch-depth": guides.length } as React.CSSProperties}
+        onContextMenu={event => {
+          event.preventDefault();
+          const rowButton = event.currentTarget.querySelector<HTMLButtonElement>(".session-index-open")!;
+          openAtPointer(event, rowButton, openMenu);
+        }}
         onClick={event => { if (event.target === event.currentTarget) onOpen(session); }}>
         {guides.length > 0 && <span className="session-branch-guides" aria-hidden="true">
           {guides.map((continues, index) => <span key={index}
@@ -1805,9 +1834,15 @@ export const SessionsIndex = React.memo(function SessionsIndex({
           className="session-index-open"
           title={sessionTitle}
           type="button"
+          aria-keyshortcuts="Shift+F10"
+          onKeyDown={event => {
+            if (!isContextMenuKey(event)) return;
+            event.preventDefault();
+            openMenu({ anchor: event.currentTarget, focusTarget: event.currentTarget });
+          }}
           onClick={() => onOpen(session)}
         >
-          <Tooltip content={statusLabel}><span className="session-index-icon" data-session-state={state} role="img" aria-label={statusLabel} /></Tooltip>
+          <Tooltip content={statusLabel}><span className="session-index-icon" data-session-state={dotState} role="img" aria-label={statusLabel} /></Tooltip>
           <span className="primary-cell" onDoubleClick={event => { if (session.blank) return; event.preventDefault(); onRenameSession?.(session); }}>{sessionTitle}{trimmedQuery ? <small className="session-workspace-result" title={session.workspace.directory}>{session.workspace.directory}</small> : null}</span>
         </button>
         {hasBranches && <Tooltip content={branchLabel}>
@@ -1821,7 +1856,8 @@ export const SessionsIndex = React.memo(function SessionsIndex({
             {expanded ? <ChevronDown size={ICON.xs} aria-hidden="true" /> : <ChevronRight size={ICON.xs} aria-hidden="true" />}
           </button>
         </Tooltip>}
-        <IconButton
+        {/* The row's right end holds one thing: the waiting label, or ⋮. Right-click and Shift+F10 still open the menu. */}
+        {waitingLabel ? <Badge className="session-index-waiting" size="sm" tone="accent" aria-hidden="true">{waitingLabel}</Badge> : <IconButton
           size="sm" icon={MoreVertical}
           aria-expanded={menuOpen}
           aria-haspopup="menu"
@@ -1832,9 +1868,9 @@ export const SessionsIndex = React.memo(function SessionsIndex({
           onClick={(event) => {
             event.preventDefault();
             event.stopPropagation();
-            setPinFailure(null);
-            setMenu(menuOpen ? null : { anchor: event.currentTarget, session });
-          }} />
+            if (menuOpen) closeMenu();
+            else openMenu({ anchor: event.currentTarget, focusTarget: event.currentTarget });
+          }} />}
       </div>
     );
   };
@@ -1850,7 +1886,8 @@ export const SessionsIndex = React.memo(function SessionsIndex({
   );
 
   return (
-    <div className="session-index-panel">
+    <div className="session-index-panel" ref={panelRef}>
+      {pointerAnchor}
       {!embedded ? <button className="session-new-button" type="button" onClick={onNew} aria-label={t.sessions.newConversationAria}>
         <Plus size={ICON.md} />
         <span>{t.sessions.newConversation}</span>
@@ -1910,8 +1947,10 @@ export const SessionsIndex = React.memo(function SessionsIndex({
       ) : null}
       {menu ? (
         <SessionActionsMenu
+          key={menu.pointerTime}
           id={menuId}
           anchor={menu.anchor}
+          focusTarget={menu.focusTarget}
           deletingBlocked={blockedIds.has(menu.session.session_id)}
           error={pinFailure?.sessionId === menu.session.session_id ? pinFailure.message : ""}
           pending={actionPending}
@@ -1927,7 +1966,7 @@ export const SessionsIndex = React.memo(function SessionsIndex({
           onFork={onForkSession ? () => void onForkSession(menu.session) : undefined}
           forkDisabled={forking || !!menu.session.blank || blockedIds.has(menu.session.session_id)
             || ["running", "stopping", "queued"].includes(statuses?.get(menu.session.session_id)?.state ?? "")
-            || waitingSessionIds?.has(menu.session.session_id)}
+            || waitingStates?.has(menu.session.session_id)}
         />
       ) : null}
       {confirmation ? (

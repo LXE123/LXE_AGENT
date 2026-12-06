@@ -191,4 +191,3 @@
 }
 .app-sidebar.conversation-chrome-theme .session-index-icon[data-session-state="completed"] { color: var(--success); }
 .app-sidebar.conversation-chrome-theme .session-index-icon[data-session-state="error"] { color: var(--danger); }
-.app-sidebar.conversation-chrome-theme .session-index-icon[data-session-state="waiting_input"] { color: var(--sidebar-accent); }
