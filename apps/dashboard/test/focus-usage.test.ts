@@ -6,7 +6,9 @@ import { css } from "./support/shared-component-styles";
 
 const shadows = new Set(["var(--focus-shadow)", "var(--focus-shadow-inset)", "var(--focus-glow-shadow)", "var(--focus-invalid-glow-shadow)"]);
 const borders = new Set(["var(--focus-color)", "var(--focus-invalid-color)"]);
-// The second layer belongs to the control even when it loses focus.
+// The second layer belongs to the control even when it loses focus. Selectors are
+// compared with whitespace collapsed, so CRLF checkouts match the same entries.
+const normalize = (selector: string) => selector.replace(/\s+/g, " ");
 const stateLayers = new Map([
   [".ui-segment-input:checked:focus-visible + .ui-segment-body", "var(--shadow-sm)"],
   ['.user-question-option[data-selected="true"]:has(input:focus-visible)', "inset 0 0 0 1px var(--accent)"],
@@ -14,7 +16,7 @@ const stateLayers = new Map([
   [".conversation-jump-latest.conversation-chrome-theme:focus-visible", "var(--shadow-sm)"],
   [".input-attachment-draft .input-attachment-overlay-remove:focus-visible", "var(--shadow-sm)"],
   [".selection-quote:has(textarea:focus-visible)", "var(--shadow-md)"],
-  [".sidebar-session-section .search-box:focus-within,\n.search-box:focus-within", "var(--shadow-sm)"],
+  [".sidebar-session-section .search-box:focus-within, .search-box:focus-within", "var(--shadow-sm)"],
   [".conversation-compose-box.conversation-chrome-theme:has(.reference-editor:focus)", "var(--composer-shadow)"],
   [".runtime-status-trigger:focus-visible", "var(--shadow-md)"],
   [":root .runtime-status-floating.runtime-status-theme .runtime-status-trigger:focus-visible", "var(--shadow-md)"],
@@ -51,7 +53,7 @@ test("dashboard focus indicators use the focus tokens and a forced-colors outlin
         const value = decl.value;
         if (prop === "box-shadow") {
           const [first, ...rest] = postcss.list.comma(value);
-          if (!shadows.has(first!) || rest.length > 1 || (rest.length && rest[0] !== stateLayers.get(rule.selector)))
+          if (!shadows.has(first!) || rest.length > 1 || (rest.length && rest[0] !== stateLayers.get(normalize(rule.selector))))
             report("unexpected box-shadow: " + value);
         } else if (prop === "outline") {
           if (!(token && (value === "1px solid transparent" || value === "none" || value === "0"))) report(prop + ": " + value);
