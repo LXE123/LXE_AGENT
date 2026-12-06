@@ -10,7 +10,6 @@
   --sidebar-hover: color-mix(in srgb, var(--sidebar-bg) 95%, var(--sidebar-ink));
   --sidebar-active: color-mix(in srgb, var(--sidebar-bg) 94%, var(--sidebar-ink));
   --sidebar-action-bg: var(--sidebar-hover);
-  --focus-ring: var(--accent);
   --sidebar-row-height: var(--control-sm);
   --sidebar-group-height: var(--control-sm);
   --sidebar-row-pad: 8px;
@@ -144,9 +143,6 @@
 .app-sidebar.conversation-chrome-theme .session-index-item.active {
   --sidebar-action-bg: var(--sidebar-active);
   background: var(--sidebar-active);
-}
-.app-sidebar.conversation-chrome-theme .search-box:focus-within {
-  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 .app-sidebar.conversation-chrome-theme .search-box input::placeholder,
 .app-sidebar.conversation-chrome-theme .session-index-heading {

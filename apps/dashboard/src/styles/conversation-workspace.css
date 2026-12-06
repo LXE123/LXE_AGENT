@@ -432,9 +432,11 @@
   background: var(--fill);
 }
 
+.conversation-transcript:focus-visible,
 .turn-file-card:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
 }
 
 .turn-file-card:disabled {
@@ -580,12 +582,13 @@
   border: 0.5px solid var(--border-strong);
   border-radius: var(--radius-xl);
   background: var(--surface);
-  box-shadow: var(--shadow-md);
+  --composer-shadow: var(--shadow-md);
+  box-shadow: var(--composer-shadow);
 }
 
 .conversation-composer.drag-active .conversation-compose-box {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+  --composer-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .conversation-composer.drag-active {
@@ -593,7 +596,7 @@
   box-shadow: none;
 }
 
-.conversation-compose-box textarea {
+.conversation-compose-box > textarea {
   min-height: var(--control-lg);
   max-height: 200px;
   padding: var(--space-8) var(--space-8);
@@ -755,13 +758,6 @@
   background: var(--fill);
   color: var(--text-disabled);
   cursor: default;
-}
-
-.composer-toolbar-control:focus-visible,
-.conversation-send-button:focus-visible,
-.conversation-thinking-level:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
 }
 
 .conversation-context-meter {

@@ -3,6 +3,7 @@
 // covers choice controls, menus, feedback, tooltips, session navigation rows and tool call rows.
 const { app, BrowserWindow } = require("electron");
 const assert = require("node:assert/strict");
+const checkFocus = require("./gallery-focus.cjs");
 const [profile, url] = process.argv.slice(2);
 app.disableHardwareAcceleration();
 app.setPath("userData", profile);
@@ -79,7 +80,7 @@ app.whenReady().then(async () => {
       await Promise.all(el.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished.catch(() => {})));
       const s = getComputedStyle(el), r = el.getBoundingClientRect();
       const color = selector => { const child = el.querySelector(selector); return child ? getComputedStyle(child).color : null; };
-      return {background:s.backgroundColor,outline:s.outline,opacity:s.opacity,width:r.width,height:r.height,
+      return {background:s.backgroundColor,shadow:s.boxShadow,opacity:s.opacity,width:r.width,height:r.height,
         name:color('.tool-op-name'),argument:color('.tool-op-argument'),status:color('.tool-status-icon'),
         ancestorBackground:el.closest('.session-index-item') ? getComputedStyle(el.closest('.session-index-item')).backgroundColor : null};
     })()`);
@@ -269,6 +270,7 @@ app.whenReady().then(async () => {
     }
   }
   try {
+    const contrast = {};
     for (const theme of ["light", "dark"]) {
       const surface = id => "document.getElementById(" + JSON.stringify(id) + ")";
       const backing = "getComputedStyle(" + surface("surface-first") + ", '::before')";
@@ -277,6 +279,8 @@ app.whenReady().then(async () => {
         el.style[${JSON.stringify(prop)}] = 'var(' + ${JSON.stringify(name)} + ')';
         const value = getComputedStyle(el)[${JSON.stringify(prop)}]; el.remove(); return value;
       })()`);
+      contrast[theme] = await checkFocus({ win, js, theme, load, tabTo, click, key, settle });
+      passed.push(`focus/${theme}: keyboard indicators, pointer modality, contrast and question field growth`);
       await checkTabs(theme);
       await checkTables(theme, token);
       await checkToasts(theme, token);
@@ -310,7 +314,7 @@ app.whenReady().then(async () => {
       await counts(1, 0);
       passed.push(`surface/${theme}: hover, press and stretched hit area`);
       await tabTo("#surface-open");
-      assert.equal(await js("getComputedStyle(" + surface("surface-first") + ").outline"), await themeColor("--accent") + " solid 2px");
+      assert.equal((await measure("#surface-first")).shadow, await token("--focus-shadow", "boxShadow"));
       await key("Enter"); await counts(2, 0);
       await click("#surface-pin", true); await counts(2, 1);
       passed.push(`surface/${theme}: Tab focus ring, Enter and independent inner action`);
@@ -538,7 +542,7 @@ app.whenReady().then(async () => {
       assert.notEqual((await measure(first)).ancestorBackground, defaultNav.ancestorBackground);
       passed.push(`navigation/${theme}: persistent selected hover`);
       await tabTo(first);
-      assert.match((await measure(first)).outline, /solid 2px|2px solid/);
+      assert.equal((await measure(first)).shadow, await token("--focus-shadow-inset", "boxShadow"));
       await key("Enter");
       assert.equal(await js(`document.querySelector(${JSON.stringify(first)}).getAttribute('aria-current')`), "page");
       assert.equal(await js("document.querySelectorAll('.session-index-open[aria-current=page]').length"), 1);
@@ -560,7 +564,7 @@ app.whenReady().then(async () => {
         assert.equal(active.width, rest.width); assert.equal(active.height, rest.height);
         await tabTo(selector);
         const focused = await measure(selector);
-        assert.match(focused.outline, /solid 2px|2px solid/);
+        assert.equal(focused.shadow, await token("--focus-shadow-inset", "boxShadow"));
         assert.equal(focused.argument, active.argument);
         await key("Enter");
         assert.equal(await js(`document.querySelector(${JSON.stringify(selector)}).getAttribute('aria-expanded')`), "true");
@@ -570,7 +574,7 @@ app.whenReady().then(async () => {
       }
       passed.push(`tool/${theme}: five statuses hover + status colors`, `tool/${theme}: five statuses focus + expand/collapse`);
     }
-    console.log("LXE_CDS_RESULT=" + JSON.stringify({ passed, errors }));
+    console.log("LXE_CDS_RESULT=" + JSON.stringify({ passed, errors, contrast }));
     win.destroy(); app.exit(0);
   } catch (error) { console.error(error.stack || error); win.destroy(); app.exit(1); }
 });

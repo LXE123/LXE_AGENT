@@ -1,6 +1,11 @@
 .workspace-open-control { flex:0 0 auto; position:relative; -webkit-app-region:no-drag }
 .workspace-open-split { display:flex; height:28px; border:1px solid var(--border); border-radius:var(--radius-md); overflow:hidden }
 .workspace-open-split .workspace-open-part { display:flex; align-items:center; justify-content:center; padding:0 var(--space-8); border:0; background:transparent; color:var(--text-soft); cursor:pointer }
+.workspace-open-part:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
+}
 .workspace-open-split .workspace-open-part+.workspace-open-part { border-left:1px solid var(--border); padding:0 var(--space-4) }
 .workspace-open-split .workspace-open-part:hover { background:var(--fill); color:var(--text) }
 .workspace-open-split .workspace-open-part:disabled { opacity:.5; cursor:default }

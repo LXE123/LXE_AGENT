@@ -13,7 +13,7 @@ body.cds-gallery-body { margin: 0; height: auto; overflow: auto; background: #fc
 .gallery-toolbar nav button[aria-current] { color: var(--text); border-bottom-color: var(--accent); }
 .gallery-toolbar button:hover { color: var(--text); }
 .gallery-reset { font-size: 13px; }
-.gallery-shell :is(button, a, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.gallery-shell :is(button, a, summary):focus-visible { outline: 1px solid transparent; outline-offset: 0; box-shadow: var(--focus-shadow); }
 .gallery-explanation { display: flex; align-items: baseline; gap: 14px; margin: 22px 0 18px; font-size: 13px; line-height: 1.7; }
 .gallery-explanation p { margin: 0; color: var(--text-soft); }
 .gallery-reuse { flex-shrink: 0; color: var(--text); }
@@ -77,3 +77,13 @@ body.cds-sample-body { margin: 0; min-height: 0; height: auto; overflow: auto; b
 .gallery-tables { display: grid; gap: var(--space-20); max-width: 36rem; }
 .gallery-cell-note { display: block; max-width: 18em; color: var(--text-soft); }
 .gallery-toasts { display: flex; align-content: start; align-items: start; gap: var(--space-8); flex-wrap: wrap; min-height: 280px; }
+
+.gallery-focus {
+  display: grid; gap: var(--space-16); max-width: 620px; padding: var(--space-12); background: var(--bg);
+}
+.gallery-focus .ui-field + :is(.ui-field, .ui-select) { margin-top: var(--space-12); }
+.gallery-focus-navigation.desktop-window-frame {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: 0; height: auto;
+}
+.gallery-focus-navigation .app-navigation { height: auto; padding-block: var(--space-12); }
+.gallery-focus-navigation .sample-intro, .gallery-focus-navigation .sample-gap { display: none; }

@@ -2,19 +2,22 @@
    the existing healthy/progress/warning/neutral status classification. */
 .runtime-status-floating {
   --surface: var(--surface-popover);
-  --focus-ring: var(--accent);
 }
 :root .runtime-status-floating.runtime-status-theme .runtime-status-trigger {
   --runtime-trigger-fill: var(--surface-popover);
   background: var(--runtime-trigger-fill);
   border-color: var(--border);
   color: var(--text);
-  box-shadow: var(--shadow-md);
 }
 :root .runtime-status-floating.runtime-status-theme .runtime-status-trigger:hover {
   --runtime-trigger-fill: color-mix(in srgb, var(--surface-popover) 95%, var(--text));
   border-color: var(--border-strong);
-  box-shadow: var(--shadow-md);
+}
+:root .runtime-status-floating.runtime-status-theme .runtime-status-trigger:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  border-color: var(--focus-color);
+  box-shadow: var(--focus-glow-shadow), var(--shadow-md);
 }
 .runtime-status-theme .runtime-status-trigger-dot { border-color: var(--runtime-trigger-fill); }
 
@@ -33,6 +36,7 @@
   color: var(--runtime-tone);
 }
 .runtime-status-theme .runtime-status-item:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
 }

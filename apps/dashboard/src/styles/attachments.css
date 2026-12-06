@@ -123,6 +123,24 @@
   border-radius: inherit;
 }
 
+/* The image covers the button background and its scrollport clips outer
+   shadows. Paint the keyboard indicator above the image. */
+.input-attachment-image .turn-file-chip, .sent-image-tile {
+  position: relative;
+  outline: none;
+}
+.input-attachment-image .turn-file-chip:focus-visible::after,
+.sent-image-tile:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
+}
+
 /* A plain button rather than IconButton: it floats over the image, so it needs
    its own opaque surface and a size that leaves the thumbnail visible. */
 .input-attachment-draft .input-attachment-overlay-remove {
@@ -148,8 +166,9 @@
 }
 
 .input-attachment-draft .input-attachment-overlay-remove:focus-visible {
-  outline: 2px solid var(--text);
-  outline-offset: 1px;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset), var(--shadow-sm);
 }
 
 /* Sent attachments sit above the text bubble, within the same message. */

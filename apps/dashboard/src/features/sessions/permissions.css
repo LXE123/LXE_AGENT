@@ -18,7 +18,6 @@
 .permission-operation-details { margin-top: var(--space-6); }
 .permission-operation-details summary { width: fit-content; max-width: 100%; cursor: pointer; border-radius: var(--radius-xs); }
 .permission-operation-details summary:hover { color: var(--text); background: var(--fill); }
-.permission-operation-details summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .permission-operation-details pre { margin-top: var(--space-8); padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); background: var(--fill); color: var(--text-soft); }
 .permission-edit { display: grid; gap: var(--space-6); margin-top: var(--space-12); }
 .permission-edit > div > span { color: var(--text-soft); font-size: var(--font-size-small); }

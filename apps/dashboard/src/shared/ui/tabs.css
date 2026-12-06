@@ -36,8 +36,9 @@
 
 /* Keep the focus ring inside the scroll area and clear of the selection underline. */
 :is(.ui-tabs, .ui-view-nav) .ui-tab-item:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -4px;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
 }
 
 @media (max-width: 800px) {

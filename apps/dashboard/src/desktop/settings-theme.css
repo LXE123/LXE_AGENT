@@ -36,7 +36,12 @@
   background: var(--field);
   color: var(--text-muted);
 }
-.desktop-settings-theme .desktop-settings-search:focus-within { border-color: transparent; box-shadow: var(--focus-shadow); }
+.desktop-settings-theme .desktop-settings-search:focus-within {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  border-color: var(--focus-color);
+  box-shadow: var(--focus-glow-shadow);
+}
 .desktop-settings-theme .desktop-settings-search input {
   width: 100%; min-width: 0; padding: 0; border: 0; outline: none;
   background: transparent; color: var(--text); font: inherit; font-size: var(--font-size-ui);
@@ -98,7 +103,11 @@
 .desktop-settings-theme .desktop-health-dot { width: 6px; height: 6px; box-shadow: none; }
 .desktop-settings-theme .desktop-maintenance-heading { padding-top: var(--space-8); }
 
-.desktop-settings-theme :is(:where(.desktop-settings-nav-item, .lxe-update-button, .lxe-update-manual-button), summary, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.desktop-settings-nav-item:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
+}
 
 .desktop-settings-theme .desktop-setting-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;

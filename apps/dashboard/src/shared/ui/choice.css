@@ -44,8 +44,8 @@
 
 .ui-check-input:checked { border-color: var(--accent); background: var(--accent); }
 .ui-check-input:checked + .ui-check-mark { opacity: 1; }
-.ui-check:hover .ui-check-input:not(:checked, :disabled, [aria-invalid="true"], :user-invalid) { border-color: var(--text-muted); }
-.ui-check:hover .ui-check-input:checked:not(:disabled) { border-color: var(--accent-hover); background: var(--accent-hover); }
+.ui-check:hover .ui-check-input:not(:checked, :disabled, :focus-visible, [aria-invalid="true"], :user-invalid) { border-color: var(--text-muted); }
+:where(.ui-check:hover) .ui-check-input:checked:where(:not(:disabled)) { border-color: var(--accent-hover); background: var(--accent-hover); }
 
 /* Chip: the input covers the chip invisibly; the body shows the state. */
 .ui-chip {
@@ -86,10 +86,10 @@
 .ui-chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-chip-detail { margin-inline-start: auto; padding-inline-start: var(--space-4); color: var(--text-muted); font-size: var(--font-size-caption); white-space: nowrap; }
 
-.ui-chip:hover .ui-chip-input:not(:checked, :disabled, [aria-invalid="true"], :user-invalid) + .ui-chip-body { border-color: var(--border-strong); }
+.ui-chip:hover .ui-chip-input:not(:checked, :disabled, :focus-visible, [aria-invalid="true"], :user-invalid) + .ui-chip-body { border-color: var(--border-strong); }
 .ui-chip-input:checked + .ui-chip-body { border-color: var(--accent); background: var(--accent); color: var(--text-on-accent); }
 .ui-chip-input:checked + .ui-chip-body .ui-chip-detail { color: inherit; }
-.ui-chip:hover .ui-chip-input:checked:not(:disabled) + .ui-chip-body { border-color: var(--accent-hover); background: var(--accent-hover); }
+:where(.ui-chip:hover) .ui-chip-input:checked:where(:not(:disabled)) + .ui-chip-body { border-color: var(--accent-hover); background: var(--accent-hover); }
 
 /* Switch: a track drawn on the native input, the knob is its ::after. Off: outlined track, grey knob. On: accent track, light knob. */
 .ui-switch {
@@ -132,15 +132,27 @@
 
 .ui-switch-input:checked { border-color: var(--accent); background: var(--accent); }
 .ui-switch-input:checked::after { background: var(--text-on-accent); transform: translateX(14px); }
-.ui-switch:hover .ui-switch-input:not(:checked, :disabled) { border-color: var(--text-muted); }
-.ui-switch:hover .ui-switch-input:checked:not(:disabled) { border-color: var(--accent-hover); background: var(--accent-hover); }
+.ui-switch:hover .ui-switch-input:not(:checked, :disabled, :focus-visible) { border-color: var(--text-muted); }
+:where(.ui-switch:hover) .ui-switch-input:checked:where(:not(:disabled)) { border-color: var(--accent-hover); background: var(--accent-hover); }
 
 /* Shared states for checkbox, chip and switch. */
 :is(.ui-check-input, .ui-switch-input):focus-visible,
-.ui-chip-input:focus-visible + .ui-chip-body { outline: none; box-shadow: var(--focus-shadow); }
+.ui-chip-input:focus-visible + .ui-chip-body {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  border-color: var(--focus-color);
+  box-shadow: var(--focus-glow-shadow);
+}
 
-.ui-check-input:is([aria-invalid="true"], :user-invalid):not(:disabled),
-.ui-chip-input:is([aria-invalid="true"], :user-invalid):not(:disabled) + .ui-chip-body { border-color: var(--danger); }
+.ui-check-input:is([aria-invalid="true"], :user-invalid):not(:disabled, :focus-visible),
+.ui-chip-input:is([aria-invalid="true"], :user-invalid):not(:disabled, :focus-visible) + .ui-chip-body { border-color: var(--danger); }
+.ui-check-input:is([aria-invalid="true"], :user-invalid):focus-visible,
+.ui-chip-input:is([aria-invalid="true"], :user-invalid):focus-visible + .ui-chip-body {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  border-color: var(--focus-invalid-color);
+  box-shadow: var(--focus-invalid-glow-shadow);
+}
 
 :is(.ui-check-input, .ui-switch-input):disabled,
 .ui-chip-input:disabled + .ui-chip-body { border-color: var(--border); background: var(--fill); color: var(--text-disabled); opacity: 1; }
@@ -188,8 +200,9 @@
   flex: 1;
   align-items: center;
   justify-content: center;
+  border: 1px solid transparent;
   gap: var(--space-6);
-  padding: 0 var(--space-12);
+  padding: 0 calc(var(--space-12) - 1px);
   border-radius: var(--radius-sm);
   color: var(--text-soft);
   font-size: var(--font-size-ui);
@@ -199,11 +212,22 @@
   transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
 }
 
-.ui-segmented[data-size="sm"] .ui-segment-body { padding-inline: var(--space-10); border-radius: var(--radius-xs); font-size: var(--font-size-small); }
+.ui-segmented[data-size="sm"] .ui-segment-body { padding-inline: calc(var(--space-10) - 1px); border-radius: var(--radius-xs); font-size: var(--font-size-small); }
 
 .ui-segment:hover .ui-segment-input:not(:checked, :disabled) + .ui-segment-body { color: var(--text); }
 .ui-segment-input:checked + .ui-segment-body { background: var(--control-thumb); color: var(--text); box-shadow: var(--shadow-sm); }
-.ui-segment-input:focus-visible + .ui-segment-body { box-shadow: var(--focus-shadow); }
+.ui-segment-input:focus-visible + .ui-segment-body {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  border-color: var(--focus-color);
+  box-shadow: var(--focus-glow-shadow);
+}
+.ui-segment-input:checked:focus-visible + .ui-segment-body {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  border-color: var(--focus-color);
+  box-shadow: var(--focus-glow-shadow), var(--shadow-sm);
+}
 .ui-segment-input:disabled + .ui-segment-body { color: var(--text-disabled); }
 .ui-segment:has(.ui-segment-input:disabled) { cursor: not-allowed; }
 

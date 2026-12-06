@@ -59,7 +59,10 @@
 }
 
 .sidebar-resizer:focus-visible::after {
-  background: var(--accent);
+  background: var(--focus-color);
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  box-shadow: var(--focus-glow-shadow);
 }
 
 .app-shell[data-sidebar-resizing] {
@@ -273,9 +276,12 @@ h1 {
   transition: border-color var(--duration-base) ease, box-shadow var(--duration-base) ease;
 }
 
+.sidebar-session-section .search-box:focus-within,
 .search-box:focus-within {
-  border-color: var(--border-strong);
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  border-color: var(--focus-color);
+  box-shadow: var(--focus-glow-shadow), var(--shadow-sm);
 }
 
 .search-box input {

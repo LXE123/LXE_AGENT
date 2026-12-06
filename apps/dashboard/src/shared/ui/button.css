@@ -96,6 +96,16 @@
   background: var(--fill-selected);
   color: var(--text);
 }
-.ui-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ui-button:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  box-shadow: var(--focus-shadow);
+}
+.ui-button[data-variant="secondary"]:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  border-color: var(--focus-color);
+  box-shadow: var(--focus-glow-shadow);
+}
 .ui-button:disabled { color: var(--text-disabled); cursor: default; }
 .ui-button:is([data-variant="primary"], [data-variant="contrast"], [data-variant="danger"]):disabled { background: var(--fill); border-color: transparent; }

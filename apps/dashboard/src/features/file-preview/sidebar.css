@@ -48,7 +48,11 @@
 .file-preview-resizer:hover::after,.file-preview-resizer:active::after {
   background:var(--border-strong)}
 .file-preview-resizer:focus-visible::after {
-  background:var(--accent)}
+  background: var(--focus-color);
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  box-shadow: var(--focus-glow-shadow);
+}
 .file-header-actions {
   display:flex;
   gap:var(--space-6);
@@ -65,9 +69,12 @@
 .file-tab>.file-tab-control:last-child:hover {
   background:var(--fill);
   color:var(--text)}
+.file-sidebar:focus-visible,
 .file-tab .file-tab-control:focus-visible {
-  outline:2px solid var(--accent);
-  outline-offset:-2px}
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
+}
 .file-panel-expand { margin-left:auto }
 .file-tabs {
   display:flex;
@@ -277,6 +284,12 @@
   display:flex;
   align-items:center;
   justify-content:center}
+.file-open-split .file-open-part:focus-visible,
+.file-tree-entry:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
+}
 .file-open-split .file-open-part+.file-open-part {
   border-left:1px solid var(--border);
   padding:var(--space-4)}
@@ -391,18 +404,26 @@
 .tool-sidebar-theme :is(.file-tab-strip, .file-document-toolbar, .file-tree,
   .file-text-actions, .file-zoom-bar, .file-pdf-navigation, .file-failure-panel,
   .file-error-details, .tools-start, .tool-status) {
-  & :is(:where(.file-tab-control, .file-tree-entry, .file-open-part), input, select, summary):focus-visible {
-    outline:2px solid var(--accent);
-    outline-offset:-2px;
-  }
   & :where(.file-tab-control, .file-tree-entry, .file-open-part):disabled {
     color:var(--text-disabled);
     opacity:1;
     cursor:default;
   }
 }
-.tool-sidebar-theme :is(.file-document-toolbar, .file-zoom-bar, .file-pdf-navigation) :is(input, select):not(:disabled):hover {
+.tool-sidebar-theme :is(.file-document-toolbar, .file-zoom-bar, .file-pdf-navigation) :is(input, select):not(:disabled, :focus-visible):hover {
   border-color:var(--border-strong);
+}
+.tool-sidebar-theme .file-document-toolbar select:focus-visible,
+.tool-sidebar-theme .file-pdf-navigation input:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  border-color: var(--focus-color);
+  box-shadow: var(--focus-glow-shadow);
+}
+.tool-sidebar-theme .file-zoom-bar select:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  box-shadow: var(--focus-shadow);
 }
 .tool-sidebar-theme :is(.file-document-toolbar, .file-zoom-bar) select option {
   background:var(--surface-popover);

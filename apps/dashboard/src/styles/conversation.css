@@ -20,11 +20,6 @@
   background: var(--fill);
 }
 
-.section-title-button:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
 .section-title-button h2 {
   font-size: var(--font-size-body);
 }
@@ -252,7 +247,7 @@
   gap: var(--space-8);
 }
 
-.conversation-compose-box textarea {
+.conversation-compose-box > textarea {
   width: 100%;
   min-width: 0;
   flex: 1;
@@ -268,7 +263,7 @@
   line-height: var(--line-height-ui);
 }
 
-.conversation-compose-box textarea::placeholder {
+.conversation-compose-box > textarea::placeholder {
   color: var(--text-muted);
 }
 
@@ -433,8 +428,9 @@
 }
 
 .tool-op-summary:focus-visible {
-  outline: 2px solid var(--border-strong);
-  outline-offset: -2px;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
 }
 
 .tool-op-name {
@@ -847,8 +843,9 @@
 }
 
 .thinking-block-toggle:focus-visible {
-  outline: 2px solid var(--border-strong);
-  outline-offset: -2px;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
 }
 
 .message-card.role-assistant .thinking-block-toggle,

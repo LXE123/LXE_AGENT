@@ -67,8 +67,10 @@
 }
 
 .runtime-status-trigger:focus-visible {
-  outline: 3px solid var(--focus-ring);
-  outline-offset: 3px;
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  border-color: var(--focus-color);
+  box-shadow: var(--focus-glow-shadow), var(--shadow-md);
 }
 
 .runtime-status-trigger-icons {

@@ -1,3 +1,4 @@
+const { assertFocus } = require("./focus.cjs");
 const assert = require('node:assert/strict');
 const { mkdirSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
@@ -78,7 +79,7 @@ module.exports = async ({ win, js, step, load, waitFor, key, focus, settle }) =>
           await key('Tab');
           assert.equal(await js(`document.activeElement.matches('.tab-${section}:focus-visible')`), true);
         }
-        assert.match(await js("getComputedStyle(document.activeElement).outlineStyle"), /solid/);
+        await assertFocus(js, '--focus-shadow');
         await key('Enter');
         assert.equal(await js("document.querySelector('.tab-automations').getAttribute('aria-current')"), 'page');
         await key('Tab'); await key('Enter');

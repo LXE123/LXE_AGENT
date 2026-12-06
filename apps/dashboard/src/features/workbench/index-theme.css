@@ -25,7 +25,10 @@
 }
 .workbench-theme .workbench-tool-card:hover { background: var(--fill); }
 .workbench-theme .workbench-tool-card:focus-visible {
-  outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius-md);
+  border-radius: var(--radius-md);
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
 }
 .workbench-theme .workbench-tool-icon {
   width: 36px; height: 36px; border-radius: var(--radius-md);

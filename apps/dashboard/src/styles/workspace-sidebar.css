@@ -60,8 +60,12 @@
 
 .sidebar-session-section .session-new-button:hover,
 .sidebar-session-section .session-new-button:focus-visible {
-  border-color: transparent;
   background: var(--sidebar-hover);
+}
+.sidebar-session-section .session-new-button:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
 }
 
 .sidebar-session-section .search-box {
@@ -69,11 +73,6 @@
   border-color: var(--sidebar-border);
   background: var(--sidebar-hover);
   color: var(--sidebar-ink-soft);
-}
-
-.sidebar-session-section .search-box:focus-within {
-  border-color: var(--sidebar-accent);
-  box-shadow: 0 0 0 2px var(--focus-ring);
 }
 
 .sidebar-session-section .search-box input {

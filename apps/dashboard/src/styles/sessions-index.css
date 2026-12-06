@@ -39,14 +39,15 @@
   font-weight: var(--font-weight-semibold);
 }
 
-.session-new-button:hover,
-.session-new-button:focus-visible {
+.session-new-button:hover {
   border-color: var(--accent);
 }
 
 .session-new-button:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  border-color: var(--focus-color);
+  box-shadow: var(--focus-glow-shadow);
 }
 
 .session-index-list {
@@ -114,8 +115,9 @@
 }
 
 .session-index-open:focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 1px solid transparent;
   outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
 }
 
 .session-index-item:hover,
