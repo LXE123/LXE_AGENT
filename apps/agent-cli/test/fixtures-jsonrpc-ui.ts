@@ -18,7 +18,8 @@ const server = new AgentProtocolServer({
   createHost: ((options: Parameters<NonNullable<AgentProtocolServerOptions["createHost"]>>[0]) => ({
     start: async () => {}, stop: async () => {}, health: () => ({ ready: true }),
     runTurn: async (job: AgentJob, handle: AgentRunHandle) => {
-      let seq = 0;
+      let seq = 0, revision = 0;
+      const created_at = Date.now();
       const emit = async (mutations: DesktopStreamBatchRequest["mutations"]) => {
         await options.emitter.desktopStream?.({ session_id: job.session_id, turn_id: job.job_id,
           response_route_id: job.response_route_id, emit_id: job.job_id, seq: ++seq, mutations });
@@ -27,8 +28,8 @@ const server = new AgentProtocolServer({
         model: "local-fixture", input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 0,
         cache_creation_input_tokens: 0, context_tokens: 100, context_window_tokens: 1000, context_source: "estimated" as const };
       await emit([
-        { kind: "part_updated", part: { type: "text", part_id: `${job.job_id}:0`, sequence: 1, status: "streaming", presentation: "final", text: "" } },
-        { kind: "stream_updated", state: "delta", display_metrics: metrics },
+        { kind: "item_upsert", item: { kind: "text", id: `${job.job_id}:0`, revision: ++revision, display_group_id: job.job_id, turn_id: job.job_id, created_at, status: "streaming", presentation: "final", text: "" } },
+        { kind: "turn_updated", revision: ++revision, state: "delta", display_metrics: metrics },
       ]);
       let text = "";
       const chunks = ["正在通过真实 JSON-RPC 通道接收文本。", "\n\n用户气泡保持可见。", "\n\n**完成**：模型与数据库均为本地 fixture。"];
@@ -41,12 +42,12 @@ const server = new AgentProtocolServer({
         if (handle.cancelled) break;
         if (i % 10 === 0) {
           const delta = chunks[i / 10]!; text += delta;
-          await emit([{ kind: "part_delta", part_id: `${job.job_id}:0`, field: "text", delta }]);
+          await emit([{ kind: "item_delta", revision: ++revision, item_id: `${job.job_id}:0`, field: "text", delta }]);
         }
       }
       await emit([
-        { kind: "part_updated", part: { type: "text", part_id: `${job.job_id}:0`, sequence: 1, status: handle.cancelled ? "error" : "completed", presentation: "final", text } },
-        { kind: "stream_updated", state: handle.cancelled ? "error" : "final", display_metrics: { ...metrics, status: handle.cancelled ? "cancelled" : "completed" } },
+        { kind: "item_upsert", item: { kind: "text", id: `${job.job_id}:0`, revision: ++revision, display_group_id: job.job_id, turn_id: job.job_id, created_at, status: handle.cancelled ? "error" : "completed", presentation: "final", text } },
+        { kind: "turn_updated", revision: ++revision, state: handle.cancelled ? "error" : "final", display_metrics: { ...metrics, status: handle.cancelled ? "cancelled" : "completed" } },
       ]);
       return { status: handle.cancelled ? "cancelled" : "completed", reply: text, input_tokens: 100, output_tokens: 20, tool_calls: 0 };
     },

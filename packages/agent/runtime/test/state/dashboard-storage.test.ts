@@ -35,18 +35,18 @@ test("old compaction events retain identical indexed/direct markers across the o
   writeFileSync(path, original);
   try {
     const direct = transcriptDisplayPage("s", events, { limit: 20 });
-    const fields = (messages: typeof direct.messages) => messages.map(({ display_id, display_group_id, role, content, context_marker }) => ({ display_id, display_group_id, role, content, context_marker }));
+    const fields = (items: typeof direct.items) => items.map(({ revision, ...item }) => item);
     const indexed = await store.loadTranscriptDisplayPage("s", { limit: 20 });
-    expect(fields(indexed.messages)).toEqual(fields(direct.messages));
-    expect(indexed.messages.map(message => message.context_marker)).toEqual([
-      undefined, { kind: "compaction", compacted_count: 255 }, { kind: "compaction" }, undefined, undefined, undefined, undefined,
-    ]);
+    expect(fields(indexed.items)).toEqual(fields(direct.items));
+    expect(indexed.items.map(item => item.kind)).toEqual(["text", "compaction", "compaction", "text", "text", "text", "user"]);
+    expect(indexed.items[1]).toMatchObject({ kind: "compaction", compacted_count: 255 });
+    expect(indexed.items[2]).not.toHaveProperty("compacted_count");
     const migrated = readFileSync(path, "utf8");
     expect(JSON.parse(migrated.split("\n")[0]!).version).toBe(3);
     const latest = await store.loadTranscriptDisplayPage("s", { limit: 5 });
-    expect(latest.messages[0]?.context_marker).toEqual({ kind: "compaction" });
+    expect(latest.items[0]).toMatchObject({ kind: "compaction" });
     await store.stop(); store = new SqliteRuntimeStore(database); await store.start();
-    expect(fields((await store.loadTranscriptDisplayPage("s", { limit: 20 })).messages)).toEqual(fields(indexed.messages));
+    expect(fields((await store.loadTranscriptDisplayPage("s", { limit: 20 })).items)).toEqual(fields(indexed.items));
     expect(readFileSync(path, "utf8")).toBe(migrated);
   } finally { await store.stop(); }
 });
@@ -212,18 +212,9 @@ describe("SqliteRuntimeStore dashboard queries", () => {
     const detail = await store.sessionDetail("s-1", { limit: 1 });
     const previousCursor = String((detail?.messages_page as { previous_cursor: string }).previous_cursor);
     expect(detail).toMatchObject({ session: { workspace: testWorkspace } });
-    expect(detail?.messages).toEqual([
-      {
-        display_group_id: expect.any(String),
-        display_id: expect.any(String),
-        source_reason: expect.any(String),
-        created_at: expect.any(Number),
-        role: "assistant",
-        content: "world",
-        turn: { turn_id: "turn-1", status: "completed", elapsed_ms: 20 },
-      },
-    ]);
-    expect(new Set((detail?.messages as Array<{ display_group_id: string }>)
+    expect(detail?.items).toMatchObject([{ kind: "text", presentation: "final", text: "world", turn_id: "turn-1", created_at: expect.any(Number) }]);
+    expect(detail?.turns).toMatchObject([{ turn_id: "turn-1", status: "completed", elapsed_ms: 20 }]);
+    expect(new Set((detail?.items as Array<{ display_group_id: string }>)
       .map((message) => message.display_group_id)).size).toBe(1);
     expect(detail?.messages_page).toMatchObject({
       total: 2,
@@ -234,16 +225,8 @@ describe("SqliteRuntimeStore dashboard queries", () => {
       previous_cursor: expect.any(String),
       has_previous: true,
     });
-    expect((await store.sessionDetail("s-1", { limit: 1, before: previousCursor }))?.messages)
-      .toEqual([{
-        display_group_id: expect.any(String),
-        display_id: expect.any(String),
-        source_reason: expect.any(String),
-        created_at: expect.any(Number),
-        role: "user",
-        content: "hello",
-        turn: { turn_id: "turn-1", status: "completed", elapsed_ms: 20 },
-      }]);
+    expect((await store.sessionDetail("s-1", { limit: 1, before: previousCursor }))?.items)
+      .toMatchObject([{ kind: "user", text: "hello", turn_id: "turn-1" }]);
     expect(await store.loadMessages("s-1")).toEqual([
       { role: "user", content: "hello" },
       { role: "assistant", content: "world" },
@@ -264,19 +247,19 @@ describe("SqliteRuntimeStore dashboard queries", () => {
       await store.appendMessage("cursor-session", { role: "user", content: `message-${index}` });
     }
     const original = await store.sessionDetail("cursor-session", { limit: 10 });
-    const originalIds = (original?.messages as Array<{ display_group_id: string }>)
+    const originalIds = (original?.items as Array<{ display_group_id: string }>)
       .map((message) => message.display_group_id);
 
     await store.appendMessage("cursor-session", { role: "user", content: "message-10" });
     const latest = await store.sessionDetail("cursor-session", { limit: 10 });
-    const latestIds = (latest?.messages as Array<{ display_group_id: string }>)
+    const latestIds = (latest?.items as Array<{ display_group_id: string }>)
       .map((message) => message.display_group_id);
 
     expect(latestIds.slice(0, 9)).toEqual(originalIds.slice(1));
     expect(latestIds.at(-1)).not.toBe(originalIds.at(-1));
     const previousCursor = String((latest?.messages_page as { previous_cursor: string }).previous_cursor);
-    expect((await store.sessionDetail("cursor-session", { limit: 10, before: previousCursor }))?.messages)
-      .toEqual([expect.objectContaining({ content: "message-0", display_group_id: originalIds[0] })]);
+    expect((await store.sessionDetail("cursor-session", { limit: 10, before: previousCursor }))?.items)
+      .toEqual([expect.objectContaining({ text: "message-0", display_group_id: originalIds[0] })]);
 
     await store.ensureSession({ workspace: testWorkspace, session_id: "other-session", source: { platform: "desktop" } });
     await store.appendMessage("other-session", { role: "user", content: "other" });
@@ -308,12 +291,11 @@ describe("SqliteRuntimeStore dashboard queries", () => {
     });
 
     const detail = await store.sessionDetail("tool-page", { limit: 1 });
-    expect(detail?.messages).toEqual([
-      expect.objectContaining({ display_group_id: expect.any(String), role: "assistant" }),
-      expect.objectContaining({ display_group_id: expect.any(String), role: "tool" }),
-      expect.objectContaining({ display_group_id: expect.any(String), role: "assistant" }),
+    expect(detail?.items).toMatchObject([
+      { kind: "tool", call_id: "call-1", tool: { status: "success", result_block: { content: "a" } } },
+      { kind: "text", text: "done", presentation: "final" },
     ]);
-    expect(new Set((detail?.messages as Array<{ display_group_id: string }>)
+    expect(new Set((detail?.items as Array<{ display_group_id: string }>)
       .map((message) => message.display_group_id)).size).toBe(1);
     expect(detail?.messages_page).toMatchObject({
       total: 2,
@@ -350,15 +332,11 @@ describe("SqliteRuntimeStore dashboard queries", () => {
     const detail = await store.sessionDetail("error-session", { limit: 10 });
     expect(detail?.session).toMatchObject({ message_count: 1 });
     expect(detail?.messages_page).toMatchObject({ total: 2, raw_message_total: 1 });
-    expect(detail?.messages).toEqual([
-      expect.objectContaining({ role: "user", content: "try it" }),
-      expect.objectContaining({
-        role: "assistant",
-        content: [{ type: "text", text: "执行失败: provider offline" }],
-        turn: { turn_id: "turn-error", status: "error", elapsed_ms: 2500 },
-      }),
+    expect(detail?.items).toMatchObject([
+      { kind: "user", text: "try it" }, { kind: "error", message: "执行失败: provider offline" },
     ]);
-    const errorGroupId = String((detail?.messages as Array<{ display_group_id: string }>)[1]?.display_group_id);
+    expect(detail?.turns).toMatchObject([{ turn_id: "turn-error", status: "error", elapsed_ms: 2500 }]);
+    const errorGroupId = String((detail?.items as Array<{ display_group_id: string }>)[1]?.display_group_id);
     await store.stop();
 
     rmSync(databasePath, { force: true });
@@ -372,7 +350,7 @@ describe("SqliteRuntimeStore dashboard queries", () => {
       source: { platform: "desktop" },
     });
     const rebuilt = await store.sessionDetail("error-session", { limit: 10 });
-    expect((rebuilt?.messages as Array<{ display_group_id: string }>)[1]?.display_group_id).toBe(errorGroupId);
+    expect((rebuilt?.items as Array<{ display_group_id: string }>)[1]?.display_group_id).toBe(errorGroupId);
     expect(await store.loadMessages("error-session")).toEqual([{ role: "user", content: "try it" }]);
     await store.stop();
   });
@@ -426,21 +404,12 @@ describe("SqliteRuntimeStore dashboard queries", () => {
       { role: "assistant", content: "done" },
     ]);
     const detail = await store.sessionDetail("artifact-session", { limit: 1 });
-    const artifactGroupId = String((detail?.messages as Array<{ display_group_id: string }>)[0]?.display_group_id);
+    const artifactGroupId = String((detail?.items as Array<{ display_group_id: string }>)[0]?.display_group_id);
     expect(detail?.session).toMatchObject({ message_count: 4 });
-    expect(detail?.messages).toEqual([
-      expect.objectContaining({
-        role: "assistant",
-        artifacts: [{
-          artifact_id: "artifact-1",
-          turn_id: "turn-1",
-          tool_call_id: "call-1",
-          name: "report.xlsx",
-        }],
-      }),
-      expect.objectContaining({ role: "tool" }),
-      expect.objectContaining({ role: "assistant", content: "done" }),
-    ]);
+    expect(detail?.items).toMatchObject([{ kind: "tool", call_id: "call-1" }, { kind: "text", text: "done" }]);
+    expect(detail?.turns).toMatchObject([{ turn_id: "turn-1", artifacts: [
+      { artifact_id: "artifact-1", turn_id: "turn-1", tool_call_id: "call-1", name: "report.xlsx" },
+    ] }]);
     expect(JSON.stringify(detail)).not.toContain(artifactPath);
     expect(await store.resolveArtifact("artifact-session", "artifact-1")).toMatchObject({ path: artifactPath });
     expect(await store.resolveArtifact("artifact-session", "artifact-duplicate")).toBeUndefined();
@@ -455,7 +424,7 @@ describe("SqliteRuntimeStore dashboard queries", () => {
     await store.ensureSession({ workspace: testWorkspace, session_id: "artifact-session", source: { platform: "desktop" } });
     expect(await store.resolveArtifact("artifact-session", "artifact-1")).toMatchObject({ path: artifactPath });
     const rebuiltDetail = await store.sessionDetail("artifact-session", { limit: 1 });
-    expect((rebuiltDetail?.messages as Array<{ display_group_id: string }>)
+    expect((rebuiltDetail?.items as Array<{ display_group_id: string }>)
       .every((message) => message.display_group_id === artifactGroupId)).toBe(true);
     expect(JSON.stringify(rebuiltDetail)).not.toContain(artifactPath);
     await store.stop();
@@ -489,32 +458,20 @@ describe("SqliteRuntimeStore dashboard queries", () => {
       { role: "user", content: "after compaction" },
     ]);
     const detail = await store.sessionDetail("compacted", { limit: 10 });
-    expect(detail?.messages).toEqual([
-      expect.objectContaining({ role: "user", content: "old question", display_group_id: expect.any(String) }),
-      expect.objectContaining({ role: "assistant", content: "old answer", display_group_id: expect.any(String) }),
-      expect.objectContaining({
-        role: "system",
-        content: "[上下文已压缩：2 条消息 → 摘要]",
-        context_marker: { kind: "compaction", compacted_count: 2 },
-        display_group_id: expect.any(String),
-      }),
-      expect.objectContaining({ role: "user", content: "after compaction", display_group_id: expect.any(String) }),
+    expect(detail?.items).toMatchObject([
+      { kind: "user", text: "old question" }, { kind: "text", text: "old answer" },
+      { kind: "compaction", compacted_count: 2 }, { kind: "user", text: "after compaction" },
     ]);
     expect(detail?.messages_page).toMatchObject({ total: 4, raw_message_total: 3 });
 
     await store.resetContext("compacted", "context_reset");
     await store.resetContext("compacted", "memory_clear");
-    const markers = (await store.loadTranscriptDisplayPage("compacted", { limit: 20 })).messages
-      .filter((message) => message.role === "system")
-      .map((message) => message.content);
-    expect(markers).toEqual([
-      "[上下文已压缩：2 条消息 → 摘要]",
-      "[上下文已重置]",
-      "[上下文记忆已清空]",
-    ]);
+    const markers = (await store.loadTranscriptDisplayPage("compacted", { limit: 20 })).items;
+    expect(markers.filter(item => item.kind === "compaction")).toMatchObject([{ compacted_count: 2 }]);
+    expect(markers.slice(-2)).toMatchObject([{ text: "[上下文已重置]" }, { text: "[上下文记忆已清空]" }]);
 
     await store.ensureSession({ workspace: testWorkspace, session_id: "missing-transcript", source: { platform: "feishu" } });
-    expect((await store.sessionDetail("missing-transcript", { limit: 10 }))?.messages).toEqual([]);
+    expect((await store.sessionDetail("missing-transcript", { limit: 10 }))?.items).toEqual([]);
     await store.stop();
   });
 });
@@ -593,8 +550,8 @@ test("scheduled run navigation reads a bounded window starting at the requested 
       await store.appendMessage("s",{role:"assistant",content:`answer ${index}`} as RuntimeMessage,"runtime",`t${index}`);
     }
     const page=await store.loadTranscriptDisplayPage("s",{limit:2,turnId:"t3"});
-    expect(JSON.stringify(page.messages)).toContain("prompt 3"); expect(JSON.stringify(page.messages)).toContain("answer 3");
-    expect(JSON.stringify(page.messages)).not.toContain("prompt 19");
+    expect(JSON.stringify(page.items)).toContain("prompt 3"); expect(JSON.stringify(page.items)).toContain("answer 3");
+    expect(JSON.stringify(page.items)).not.toContain("prompt 19");
     expect(page.page.has_previous).toBe(true); expect(page.page.has_next).toBe(true);
     store.sessionStatus({action:"reconcile",owner:"boot",live:[]});
     store.sessionStatus({action:"apply",owner:"boot",updates:[{session_id:"s",turn_id:"t3",state:"completed",event_version:1}]});
@@ -602,3 +559,74 @@ test("scheduled run navigation reads a bounded window starting at the requested 
     expect(store.lookupTurn("other","t3").state).toBe("missing");
   } finally {await store.stop();}
 }, 30_000);
+
+test("legacy calls, orphan results and partial text use the unified identities and presentation", () => {
+  const turn = "turn/a", id = "question:1";
+  const questions = [{ id: "path", question: "Which path?", options: [{ label: "A" }, { label: "B" }] }];
+  const answers = [{ id: "path", selected: ["A"] }];
+  const message = (role: string, content: unknown, extra = {}, reason = "runtime") => ({
+    kind: "message", reason, turn_id: turn, ts: 1.125, message: { role, content, ...extra },
+  });
+  const events = [
+    message("assistant", "initial answer", { id: "old" }),
+    message("user", "steer", { client_message_id: "client" }, "steering"),
+    message("assistant", [{ type: "text", text: "checking" }], { id: "calls", tool_calls: [
+      { id, function: { name: "ask_user_question", arguments: JSON.stringify({ questions }) } },
+    ] }),
+    message("tool", [{ type: "text", text: JSON.stringify({ answers }) }], { tool_call_id: id }),
+    message("assistant", [{ type: "tool_use", id: "other", name: "exec", input: { command: "echo hello" } }]),
+    message("user", [{ type: "tool_result", tool_use_id: "other", content: "hello" }]),
+    message("tool", "real failure", { tool_call_id: "orphan", tool_name: "read", is_error: true }),
+    message("assistant", [{ type: "text", text: "interrupted", contentIndex: 4 }], { id: "partial", stopReason: "aborted" }, "assistant_partial"),
+    message("assistant", [{ type: "thinking", thinking: "", redacted: true }, { type: "text", text: "done" }], { id: "last" }),
+    message("user", "internal", {}, "turn_aborted"),
+    { kind: "turn_end", turn_id: turn, status: "completed" },
+  ] as import("@lxe/protocol").JsonObject[];
+  const page = transcriptDisplayPage("s", events, { limit: 20 });
+  expect(page.items.map(item => item.id)).toEqual([
+    "old:0", "user:client", "calls:0", "tool:turn%2Fa:question%3A1", "tool:turn%2Fa:other",
+    "tool:turn%2Fa:orphan", "partial:4", "last:0", "last:1",
+  ]);
+  expect(page.items.every(item => item.created_at === 1125 && item.revision >= 1)).toBe(true);
+  expect(page.items.filter(item => item.kind === "text").map(item => item.presentation)).toEqual(["process", "process", "process", "final"]);
+  expect(page.items[6]).toMatchObject({ status: "error" });
+  expect(page.items[7]).toMatchObject({ redacted_count: 1 });
+  expect(page.items[5]).toMatchObject({ tool: { status: "error", error_block: { content: "real failure" } } });
+  const question = page.items[3];
+  if (question?.kind !== "tool") throw new Error("expected a question");
+  expect(JSON.parse(question.tool.input_block!.content)).toEqual({ questions });
+  expect(JSON.parse(question.tool.result_block!.content)).toEqual({ answers });
+  const tail = transcriptDisplayPage("s", events, { limit: 1 });
+  expect(tail.items).toEqual([]);
+  expect(tail.page.group_cursors).toHaveLength(1);
+  expect(tail.turns).toMatchObject([{ turn_id: turn, status: "completed", forkable: true }]);
+});
+
+test("paged history pairs anonymous legacy calls across an internal-only group", async () => {
+  const root = mkdtempSync(join(tmpdir(), "lxe-paged-tools-")); roots.push(root);
+  const store = new SqliteRuntimeStore(join(root, "agent.sqlite3"));
+  await store.start();
+  try {
+    await store.ensureSession({ workspace: testWorkspace, session_id: "s", source: {} });
+    const events = [
+      { kind: "transcript_header", version: 2, session_id: "s", created_at: "x" },
+      { kind: "message", turn_id: "t", ts: 1, message: { id: "a", role: "assistant",
+        content: [{ type: "tool_use", name: "read", input: { path: "note.md" } }] } },
+      { kind: "message", turn_id: "t", ts: 2, reason: "environment_context", message: { role: "user", content: "internal" } },
+      { kind: "message", turn_id: "t", ts: 3, message: { role: "tool", content: "read output" } },
+    ];
+    mkdirSync(join(root, "session_transcripts"), { recursive: true });
+    writeFileSync(join(root, "session_transcripts", "s.jsonl"), events.map(event => JSON.stringify(event)).join("\n") + "\n");
+    const direct = transcriptDisplayPage("s", events, { limit: 1, turnId: "t" });
+    const indexed = await store.loadTranscriptDisplayPage("s", { limit: 1, turnId: "t" });
+    for (const page of [direct, indexed]) {
+      expect(page.page.group_cursors).toHaveLength(1);
+      expect(page.items).toMatchObject([{ kind: "tool", id: "tool:t:a%3A0", created_at: 1000,
+        tool: { name: "read", status: "success", result_block: { content: "read output" } } }]);
+    }
+    const tail = await store.loadTranscriptDisplayPage("s", { limit: 1 });
+    expect(tail.items).toEqual([]);
+    expect(tail.page.group_cursors).toHaveLength(1);
+    expect(transcriptDisplayPage("s", events, { limit: 1 }).items).toEqual([]);
+  } finally { await store.stop(); }
+});

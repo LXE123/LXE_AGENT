@@ -10,9 +10,9 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
   const request = JSON.parse(line);
   if (request.jsonrpc !== "2.0" || "command" in request || "version" in request) process.exit(91);
   if (request.method === "initialize") {
-    if (request.params.protocol_version !== 33) process.exit(92);
+    if (request.params.protocol_version !== 34) process.exit(92);
     if (mode === "version-error") { write({ jsonrpc: "2.0", id: request.id, error: { code: -32002, message: "expected version 20", data: { code: "version_mismatch" } } }); continue; }
-    write({ jsonrpc: "2.0", id: request.id, result: { ready: true, protocol_version: mode === "version-result" ? 17 : 33 } });
+    write({ jsonrpc: "2.0", id: request.id, result: { ready: true, protocol_version: mode === "version-result" ? 17 : 34 } });
     continue;
   }
   if (request.method === "shutdown") {
@@ -43,7 +43,7 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
       write({ jsonrpc: "2.0", method: "conversation.stream.delta", params: {
         thread_id: "session-1", turn_id: "turn-1", payload: {
           session_id: "session-1", turn_id: "turn-1", response_route_id: "route-1", emit_id: "emit-1", seq: 1,
-          mutations: [{ kind: "stream_updated", state: "delta", display_metrics: {
+          mutations: [{ kind: "turn_updated", revision: 3, state: "delta", display_metrics: {
             status: "running", phase: "waiting_model", elapsed_ms: 10, model: "fixture",
             input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 0, cache_creation_input_tokens: 0,
             context_tokens: 100, context_window_tokens: 1000,

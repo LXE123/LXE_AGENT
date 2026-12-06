@@ -8,6 +8,7 @@ import type {
   JsonObject,
   JsonValue,
   PermissionMode,
+  ToolStep,
   ToolStepStatus,
   WorkspaceContext,
 } from "@lxe/protocol";
@@ -251,6 +252,14 @@ export interface RuntimeAttachmentRecord extends JsonObject {
 
 export type RuntimeSkillSnapshot = SkillCatalogSnapshot;
 
+export type ToolResultDisplay = Pick<ToolStep, "id" | "status" | "duration_ms" | "result_block" | "error_block">;
+
+export interface MessageWriteReceipt {
+  display_group_id: string;
+  created_at: number;
+  persisted_revision: number;
+}
+
 export interface RuntimeStore {
   start(): Promise<void>;
   stop(): Promise<void>;
@@ -264,11 +273,11 @@ export interface RuntimeStore {
   resolveImageView(sessionId: string, viewId: string): Promise<RuntimeImageViewRecord | undefined>;
   appendArtifact(sessionId: string, artifact: RuntimeArtifactRecord): Promise<void>;
   appendTurnEnd(sessionId: string, turnId: string, status: TurnOutcome["status"]): Promise<void>;
-  appendTurnError(sessionId: string, turnId: string, message: string): Promise<void>;
+  appendTurnError(sessionId: string, turnId: string, message: string): Promise<MessageWriteReceipt | void>;
   resolveArtifact(sessionId: string, artifactId: string): Promise<RuntimeArtifactRecord | undefined>;
   resolveAttachment(sessionId: string, attachmentId: string): Promise<RuntimeAttachmentRecord | undefined>;
   attachmentPaths(sessionId: string): Promise<string[]>;
-  appendMessage(sessionId: string, message: RuntimeMessage, reason?: string, turnId?: string, titleInput?: string): Promise<void>;
+  appendMessage(sessionId: string, message: RuntimeMessage, reason?: string, turnId?: string, titleInput?: string, toolDisplay?: ToolResultDisplay): Promise<MessageWriteReceipt | void>;
   replaceMessages(
     sessionId: string,
     messages: RuntimeMessage[],

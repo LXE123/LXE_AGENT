@@ -50,7 +50,7 @@ test("a fork copies exactly through the selected terminal node, including cancel
   await store.stop(); await store.start();
   const detail = await store.sessionDetail(String(failed.session_id), { limit: 30 });
   expect(detail?.has_forkable_turn).toBe(true);
-  expect(detail?.messages).toContainEqual(expect.objectContaining({ turn: expect.objectContaining({ status: "error", forkable: true }) }));
+  expect(detail?.turns).toContainEqual(expect.objectContaining({ status: "error", forkable: true }));
   expect(JSON.stringify(await store.loadMessages(String(failed.session_id)))).not.toContain("provider failed");
   const nested = await store.forkSession(String(failed.session_id), "two");
   expect(await store.loadMessages(String(nested.session_id))).toEqual(await store.loadMessages(String(cancelled.session_id)));

@@ -155,73 +155,24 @@ describe("DashboardService", () => {
   });
   test("bounds Dashboard tool result previews without mutating transcript data", () => {
     const large = `HEAD-${"表".repeat(700_000)}-TAIL`;
-    const detail = {
-      session: { session_id: "large-session" },
-      messages: [{
-        display_group_id: "group-1",
-        role: "tool",
-        content: Array.from({ length: 12 }, (_, index) => ({
-          type: "tool_result",
-          tool_call_id: `tool-${index}`,
-          content: large,
-        })),
-      }],
-      messages_page: { oldest_cursor: "group-1", newest_cursor: "group-1" },
-    };
-
-    const preview = dashboardSessionDetailPreview(detail) as {
-      messages: Array<{ content: Array<Record<string, unknown>> }>;
-    };
-    expect(detail.messages[0]!.content[0]!.content).toBe(large);
-    const results = preview.messages[0]!.content;
+    const items = Array.from({ length: 12 }, (_, index) => ({
+      kind: "tool" as const, id: `tool-${index}`, call_id: String(index), display_group_id: "g", created_at: 1, revision: 1,
+      tool: { id: String(index), name: "read", title: "Read", detail: "", icon_token: "file", status: "success" as const,
+        duration_ms: 1, result_block: { language: "text" as const, content: large } },
+    }));
+    const preview = dashboardSessionDetailPreview({ items });
+    expect(items[0]!.tool.result_block.content).toBe(large);
     let previewBytes = 0;
-    for (const result of results) {
-      const content = String(result.content ?? "");
-      const truncation = result.dashboard_truncation as {
-        truncated: boolean;
-        original_bytes: number;
-        preview_bytes: number;
-      };
-      const bytes = Buffer.byteLength(content, "utf8");
+    for (const { tool } of preview.items) {
+      const content = tool.result_block.content;
+      const bytes = Buffer.byteLength(content);
       previewBytes += bytes;
       expect(content.startsWith("HEAD-")).toBe(true);
       expect(content.endsWith("-TAIL")).toBe(true);
+      expect(content).toContain(`original ${Buffer.byteLength(large)} bytes`);
       expect(bytes).toBeLessThanOrEqual(DASHBOARD_TOOL_RESULT_PREVIEW_BYTES);
-      expect(truncation).toEqual({
-        truncated: true,
-        original_bytes: Buffer.byteLength(large, "utf8"),
-        preview_bytes: bytes,
-      });
     }
     expect(previewBytes).toBeLessThanOrEqual(DASHBOARD_TOOL_RESULT_PAGE_PREVIEW_BYTES);
-  });
-
-  test("overlays yielded exec state on the display copy only", () => {
-    const detail = {
-      session: { session_id: "session-1" },
-      messages: [{
-        role: "tool",
-        turn: { turn_id: "turn-1" },
-        content: [{
-          type: "tool_result", tool_call_id: "tool-exec-1", content: "status: running",
-          display_status: "running",
-        }],
-      }],
-      messages_page: {},
-    };
-    const preview = dashboardSessionDetailPreview(detail, [{
-      exec_id: "exec_1234abcd", tool_call_id: "tool-exec-1", session_id: "s", origin_turn_id: "turn-1", revision: 1,
-      status: "failed", exit_code: 3, duration_sec: 2, output_tail: "real failure",
-    }]) as { messages: Array<{ content: Array<Record<string, unknown>> }> };
-    expect(preview.messages[0]?.content[0]).toMatchObject({
-      display_status: "error",
-      is_error: true,
-      content: expect.stringContaining("real failure"),
-    });
-    expect(detail.messages[0]!.content[0]).toMatchObject({
-      display_status: "running",
-      content: "status: running",
-    });
   });
 
   test("serves the production session, skill, tool, and stats contracts", async () => {
@@ -448,21 +399,13 @@ describe("DashboardService", () => {
       operation: "sessions.detail",
       input: { session_id: "session-one", message_limit: 1 },
     }) as {
-      messages: Array<{
-        display_group_id: string;
-        role: string;
-        turn?: { turn_id: string; status: string | null; elapsed_ms: number | null };
-      }>;
       messages_page: { previous_cursor: string };
     };
     const previousCursor = latestDetail.messages_page.previous_cursor;
     expect(latestDetail).toMatchObject({
       session: { session_id: "session-one" },
-      messages: [
-        { display_group_id: expect.any(String), role: "assistant", turn: { turn_id: "turn-one", status: "completed", elapsed_ms: 15 } },
-        { display_group_id: expect.any(String), role: "tool", turn: { turn_id: "turn-one", status: "completed", elapsed_ms: 15 } },
-        { display_group_id: expect.any(String), role: "assistant", turn: { turn_id: "turn-one", status: "completed", elapsed_ms: 15 } },
-      ],
+      items: [{ kind: "tool", turn_id: "turn-one" }, { kind: "text", presentation: "final", turn_id: "turn-one" }],
+      turns: [{ turn_id: "turn-one", status: "completed", elapsed_ms: 15 }],
       messages_page: {
         total: 2,
         raw_message_total: 4,
@@ -477,7 +420,7 @@ describe("DashboardService", () => {
         message_limit: 1,
         message_before: previousCursor,
       },
-    })).toMatchObject({ messages: [{ role: "user" }], messages_page: { has_previous: false } });
+    })).toMatchObject({ items: [{ kind: "user" }], messages_page: { has_previous: false } });
     const stampedBefore = Date.now();
     const stamped = await call({
       operation: "sessions.detail",

@@ -134,8 +134,8 @@ describe("desktop agent protocol", () => {
       emit_id: "emit-1",
       seq: 1,
       mutations: [{
-        kind: "stream_updated",
-        state: "delta",
+        kind: "turn_updated",
+        revision: 3, state: "delta",
         display_metrics: {
           status: "running",
           phase: "waiting_model",
@@ -163,7 +163,7 @@ describe("desktop agent protocol", () => {
     expect(() => roundTripEvent({ ...event, payload: { ...payload, seq: 0 } }))
       .toThrow("payload is invalid");
     const mutation = payload.mutations[0]!;
-    if (mutation.kind !== "stream_updated") throw new Error("Expected stream_updated fixture");
+    if (mutation.kind !== "turn_updated") throw new Error("Expected turn_updated fixture");
     for (const invalidSource of ["unknown", null]) {
       expect(() => roundTripEvent({
         ...event,

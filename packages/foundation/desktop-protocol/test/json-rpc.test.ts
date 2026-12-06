@@ -79,7 +79,7 @@ describe("JSON-RPC boundary", () => {
       { type: "item.completed", thread_id: emit.session_id, turn_id: emit.turn_id, payload: emit as unknown as Extract<AgentEvent, { type: "item.completed" }>["payload"] },
       { type: "conversation.stream.delta", ...scope, payload: {
         session_id: "s", turn_id: "t", response_route_id: "r", emit_id: "e", seq: 1,
-        mutations: [{ kind: "part_delta", part_id: "p", field: "text", delta: "你好\n世界" }],
+        mutations: [{ kind: "item_delta", revision: 2, item_id: "p", field: "text", delta: "你好\n世界" }],
       } },
       { type: "typing.changed", ...scope, payload: { session_id: "s", turn_id: "t", response_route_id: "r", operation: "start", emit_id: "e" } },
       { type: "background_task.changed", ...scope, payload: { tool_call_id: "tool", task: {

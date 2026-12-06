@@ -1,8 +1,9 @@
 /** Generated from protocol/schemas. DO NOT EDIT. Run bun run protocol:generate.
- * Schema SHA-256: 86db2482288fc727a1e6a3c5f8db401824d511aa85472220bc2b37b426aee56e
+ * Schema SHA-256: 0156703774eb754003e608e8c1e9a5afa1455ff04552157a034acb2d72e3424c
  */
 
-export type ProtocolContracts = AgentJob | EmitRequest | DesktopStreamBatchRequest;
+export type ProtocolContracts =
+  AgentJob | EmitRequest | DesktopStreamBatchRequest | ConversationTurnMeta;
 export type JsonValue = JsonPrimitive | JsonObject | JsonValue[];
 export type JsonPrimitive = boolean | number | string | null;
 export type AgentDiagnostic = {
@@ -89,19 +90,104 @@ export type TurnDisplayPhase =
   "preparing_context" | "waiting_model" | "thinking" | "running_tool" | "generating_answer";
 export type DesktopStreamMutation =
   | {
-      kind: "part_updated";
-      part: TurnProcessPart;
+      kind: "item_upsert";
+      item: ConversationItem;
     }
   | {
-      kind: "part_delta";
-      part_id: string;
+      kind: "item_delta";
+      item_id: string;
       field: "text";
       delta: string;
+      revision: number;
     }
   | {
-      kind: "stream_updated";
+      kind: "turn_updated";
       state: "delta" | "final" | "error";
       display_metrics: DisplayMetrics;
+      revision: number;
+      persisted_revision?: number;
+    };
+export type ConversationItem =
+  | {
+      kind: "user";
+      id: string;
+      display_group_id: string;
+      turn_id?: string;
+      /**
+       * Epoch milliseconds.
+       */
+      created_at: number;
+      revision: number;
+      client_message_id?: string;
+      message_id?: string;
+      steering?: boolean;
+      text: string;
+      attachments?: DesktopInputAttachmentPayload[];
+    }
+  | {
+      kind: "thinking";
+      id: string;
+      display_group_id: string;
+      turn_id?: string;
+      /**
+       * Epoch milliseconds.
+       */
+      created_at: number;
+      revision: number;
+      text: string;
+      redacted_count: number;
+      status: "streaming" | "completed" | "error";
+    }
+  | {
+      kind: "text";
+      id: string;
+      display_group_id: string;
+      turn_id?: string;
+      /**
+       * Epoch milliseconds.
+       */
+      created_at: number;
+      revision: number;
+      text: string;
+      presentation: "process" | "final";
+      status: "streaming" | "completed" | "error";
+    }
+  | {
+      kind: "tool";
+      id: string;
+      display_group_id: string;
+      turn_id?: string;
+      /**
+       * Epoch milliseconds.
+       */
+      created_at: number;
+      revision: number;
+      call_id: string;
+      tool: ToolStep;
+    }
+  | {
+      kind: "compaction";
+      id: string;
+      display_group_id: string;
+      turn_id?: string;
+      /**
+       * Epoch milliseconds.
+       */
+      created_at: number;
+      revision: number;
+      compacted_count?: number;
+    }
+  | {
+      kind: "error";
+      id: string;
+      display_group_id: string;
+      turn_id?: string;
+      /**
+       * Epoch milliseconds.
+       */
+      created_at: number;
+      revision: number;
+      message: string;
     };
 
 export type AgentJob = {
@@ -176,4 +262,30 @@ export type DesktopStreamBatchRequest = {
    * @minItems 1
    */
   mutations: DesktopStreamMutation[];
+};
+export type DesktopInputAttachmentPayload = {
+  attachment_id: string;
+  name: string;
+  size_bytes: number;
+  media_type: string;
+};
+export type ConversationTurnMeta = {
+  turn_id: string;
+  status: "queued" | "running" | "stopping" | "completed" | "cancelled" | "error" | null;
+  phase?: TurnDisplayPhase;
+  /**
+   * Epoch milliseconds.
+   */
+  started_at?: number;
+  elapsed_ms: number | null;
+  forkable?: boolean;
+  artifacts: SessionArtifactPayload[];
+  revision: number;
+  persisted_revision?: number;
+};
+export type SessionArtifactPayload = {
+  artifact_id: string;
+  turn_id: string;
+  tool_call_id: string;
+  name: string;
 };

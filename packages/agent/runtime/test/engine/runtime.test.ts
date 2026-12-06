@@ -1596,7 +1596,7 @@ describe("TypeScriptAgentRuntime", () => {
     await runtime.stop();
   });
 
-  test("uses lightweight batches for Desktop and a full terminal reconciliation frame", async () => {
+  test("uses item deltas and a terminal turn update for Desktop", async () => {
     const store = new MemoryStore();
     const frames: EmitRequest[] = [];
     const batches: DesktopStreamBatchRequest[] = [];
@@ -1612,7 +1612,7 @@ describe("TypeScriptAgentRuntime", () => {
           }
           await request.onEvent?.(eventFixture("text_end", "answer-1", ""));
           return messageFixture({
-            content: [{ type: "text", text: "desktop answer" }],
+            id: "answer-1", content: [{ type: "text", text: "desktop answer" }],
             stopReason: "stop",
             usage: { input_tokens: 1, output_tokens: 2 },
           });
@@ -1634,14 +1634,10 @@ describe("TypeScriptAgentRuntime", () => {
 
     expect(batches.length).toBeGreaterThan(0);
     expect(batches.flatMap((batch) => batch.mutations).some((mutation) =>
-      mutation.kind === "part_delta" && mutation.delta === "desktop answer")).toBe(true);
+      mutation.kind === "item_delta" && mutation.delta === "desktop answer")).toBe(true);
     const streamFrames = frames.filter((request) => request.emit_kind === "stream");
-    expect(streamFrames).toHaveLength(1);
-    expect(streamFrames[0]).toEqual(expect.objectContaining({
-      state: "final",
-      content: "desktop answer",
-      seq: batches.at(-1)!.seq + 1,
-    }));
+    expect(streamFrames).toHaveLength(0);
+    expect(batches.at(-1)?.mutations.at(-1)).toMatchObject({ kind: "turn_updated", state: "final" });
     await runtime.stop();
   });
 
@@ -1739,9 +1735,9 @@ describe("TypeScriptAgentRuntime", () => {
           desktopStream: async batch => {
             batches.push(batch);
             for (const mutation of batch.mutations) {
-              if (mutation.kind === "part_updated"
-                && mutation.part.type === "tool" && mutation.part.tool_step.status === status) {
-                displayed.resolve(mutation.part.tool_step);
+              if (mutation.kind === "item_upsert"
+                && mutation.item.kind === "tool" && mutation.item.tool.status === status) {
+                displayed.resolve(mutation.item.tool);
               }
             }
           },
@@ -1757,7 +1753,7 @@ describe("TypeScriptAgentRuntime", () => {
         expect(block?.content).toContain(text);
         expect(status === "success" ? step.error_block : step.result_block).toBeUndefined();
         expect(frames.some(frame => frame.state === "final")).toBe(false);
-        expect(batches.flatMap(batch => batch.mutations).filter(mutation => mutation.kind === "stream_updated")
+        expect(batches.flatMap(batch => batch.mutations).filter(mutation => mutation.kind === "turn_updated")
           .every(mutation => mutation.state === "delta")).toBe(true);
         const saved = store.messages.flatMap(message => message.role === "tool" && Array.isArray(message.content)
           ? message.content.filter(block => block.type === "tool_result" && block.tool_call_id === "live-result") : [])[0];
@@ -2492,14 +2488,14 @@ describe("TypeScriptAgentRuntime", () => {
   test.each([false, true])("continues the same turn for steering during a final response (streamed: %s)", async streamed => {
     const store = new MemoryStore();
     const queue: ReturnType<RuntimeHandle["drainSteering"]> = [];
-    const frames: EmitRequest[] = [];
+    const batches: DesktopStreamBatchRequest[] = [];
     const requests: RuntimeProviderRequest[] = [];
     const runHandle: RuntimeHandle = { ...handle(), drainSteering: () => queue.splice(0) };
     const runtime = new TypeScriptAgentRuntime({ permissionPolicy,
       store, tools: new ToolRegistry(), systemPrompt: "test",
       provider: { summarize, turn: async request => {
         requests.push(request);
-        expect(frames.filter(frame => frame.state === "final")).toEqual([]);
+        expect(batches.flatMap(b => b.mutations).some(m => m.kind === "turn_updated" && m.state === "final")).toBe(false);
         expect(store.metrics).toEqual([]);
         const text = requests.length === 1 ? "原回答" : "已处理补充指令";
         if (streamed) {
@@ -2511,11 +2507,11 @@ describe("TypeScriptAgentRuntime", () => {
         if (requests.length === 1) {
           queue.push({ text: "先检查原因" }, { text: "  " }, { text: "然后解释" });
         }
-        return messageFixture({ content: [{ type: "text", text }], usage: { input_tokens: 3, output_tokens: 2 } });
+        return messageFixture({ id: `answer-${requests.length}`, content: [{ type: "text", text }], usage: { input_tokens: 3, output_tokens: 2 } });
       } },
       emitter: {
-        emit: async frame => { frames.push(structuredClone(frame)); },
-        desktopStream: async () => undefined,
+        emit: async () => {},
+        desktopStream: async batch => { batches.push(batch); },
         typing: async () => undefined,
       },
     });
@@ -2537,12 +2533,13 @@ describe("TypeScriptAgentRuntime", () => {
       expect(store.messageReasons.filter(reason => reason === "steering")).toHaveLength(2);
       expect(store.metrics).toHaveLength(1);
       expect(store.metrics[0]).toMatchObject({ input_tokens: 6, output_tokens: 4, api_calls: 2 });
-      const finals = frames.filter(frame => frame.emit_kind === "stream" && frame.state === "final");
-      expect(finals).toHaveLength(1);
-      expect(finals[0]).toMatchObject({ turn_id: "j1", content: "已处理补充指令", process_parts: [
-        expect.objectContaining({ type: "text", text: "原回答", presentation: "process", status: "completed" }),
-        expect.objectContaining({ type: "text", text: "已处理补充指令", presentation: "final", status: "completed" }),
-      ] });
+      const mutations = batches.flatMap(b => b.mutations);
+      expect(mutations.at(-1)).toMatchObject({ kind: "turn_updated", state: "final" });
+      const items = new Map(mutations.flatMap(m => m.kind === "item_upsert" ? [[m.item.id, m.item] as const] : []));
+      expect([...items.values()]).toMatchObject([
+        { id: "answer-1:0", kind: "text", text: "原回答", presentation: "process", status: "completed" },
+        { id: "answer-2:0", kind: "text", text: "已处理补充指令", presentation: "final", status: "completed" },
+      ]);
       expect(queue).toEqual([]);
     } finally { await runtime.stop(); }
   });
@@ -3237,8 +3234,8 @@ test.each(["read", "text", "mcp", "failed", "storage-failed", "cancelled"] as co
     expect(store.imageViews).toHaveLength(scenario === "read" ? 2 : 0);
     expect(JSON.stringify(batches)).not.toContain("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=");
     const seen = new Set(batches.flatMap(batch => batch.mutations.flatMap(mutation =>
-      mutation.kind === "part_updated" && mutation.part.type === "tool" && mutation.part.tool_step.image_view
-        ? [mutation.part.tool_step.image_view.view_id] : [])));
+      mutation.kind === "item_upsert" && mutation.item.kind === "tool" && mutation.item.tool.image_view
+        ? [mutation.item.tool.image_view.view_id] : [])));
     expect(seen.size).toBe(scenario === "read" ? 2 : 0);
   } finally { await runtime.stop(); }
 });

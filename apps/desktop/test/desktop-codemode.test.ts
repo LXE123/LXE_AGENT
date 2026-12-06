@@ -149,8 +149,8 @@ test.each(["compile", "build"] as const)("%s artifact discovers and calls deskto
     };
     verifyFailedReport(3);
     const detail = await runtime.dashboardCall({ operation: "sessions.detail", input: { session_id: job.session_id } });
-    expect(detail.messages).toContainEqual(expect.objectContaining({
-      content: expect.arrayContaining([expect.objectContaining({ tool_call_id: "call_3", is_error: true })]),
+    expect(detail.items).toContainEqual(expect.objectContaining({
+      kind: "tool", call_id: "call_3", tool: expect.objectContaining({ status: "error" }),
     }));
 
     const piCli = process.env.LXE_TEST_PI_CLI;

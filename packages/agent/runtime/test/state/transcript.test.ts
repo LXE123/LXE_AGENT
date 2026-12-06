@@ -149,9 +149,9 @@ describe("Transcript v2", () => {
     expect(lines.map(line => JSON.parse(line).kind)).toEqual(["transcript_header", "message", "message", "session_title"]);
     for (const line of lines) expect(() => JSON.parse(line)).not.toThrow();
     const page = await store.loadTranscriptDisplayPage("torn", { limit: 10 });
-    expect(page.messages).toEqual([
-      expect.objectContaining({ role: "user", content: "hello", display_group_id: expect.any(String) }),
-      expect.objectContaining({ role: "user", content: "next", display_group_id: expect.any(String) }),
+    expect(page.items).toEqual([
+      expect.objectContaining({ kind: "user", text: "hello", display_group_id: expect.any(String) }),
+      expect.objectContaining({ kind: "user", text: "next", display_group_id: expect.any(String) }),
     ]);
     await store.stop();
   });
