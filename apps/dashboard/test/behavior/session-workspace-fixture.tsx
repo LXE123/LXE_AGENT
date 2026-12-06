@@ -32,8 +32,8 @@ export function SessionWorkspaceFixture() {
   const [ready, setReady] = useState(true);
   const [error, setError] = useState("");
   const navigation = useDashboardNavigation();
-  const workspace = useSessionWorkspace({ activeSection: navigation.activeSection, runtimeReady: ready,
-    defaultDirectory: "/fixture/default", onEnterSessions: () => navigation.openDashboardSection("sessions"),
+  const workspace = useSessionWorkspace({ activeSection: navigation.route.section, runtimeReady: ready,
+    defaultDirectory: "/fixture/default", onEnterSessions: () => navigation.navigate("sessions"),
     onOpenSearch() {}, onError: setError });
   useLayoutEffect(() => {
     sessionFixture.current = workspace;
@@ -53,6 +53,6 @@ export function SessionWorkspaceFixture() {
     });
   });
   return <output id="session-state">{JSON.stringify({ selection: workspace.selection, error,
-    section: navigation.activeSection, capabilityView: navigation.capabilityView, viewKey: workspace.conversation.display.viewKey,
+    ...navigation.route, viewKey: workspace.conversation.display.viewKey,
     pending: workspace.conversation.pendingMessages })}</output>;
 }

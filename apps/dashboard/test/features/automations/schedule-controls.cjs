@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 
 module.exports = async ({ select, chooseWorkspace, theme, resize, js, load, wait, click, hover, key, tabTo, type, measure, noOverflow, passed }) => {
-  const save = "button[type=submit]", preview = 'dialog footer > button';
+  const save = "button[type=submit]", preview = 'dialog:modal .ui-dialog-footer-start button';
   const latest = operation => js(`window.automationFixtureCalls.filter(c=>c.operation===${JSON.stringify(operation)}).at(-1)?.input.definition`);
   const noRawRule = async () => {
     assert.doesNotMatch(await js("document.querySelector('.automations-page').innerText"), /RRULE|FREQ=|BYDAY=|BYHOUR=/);
@@ -44,7 +44,7 @@ module.exports = async ({ select, chooseWorkspace, theme, resize, js, load, wait
   await chooseWorkspace(); await click('.automation-advanced-toggle');
   await type('input[name=timezone]', 'Asia/Shanghai');
   const beforeDateChange = await showPreview();
-  await click('button[name=startDate]'); await wait("document.querySelector('[role=grid]')");
+  await click('button[name=startDate]'); await wait("document.querySelector(':popover-open [role=grid]')");
   await key('PageDown'); await key('Enter');
   assert.equal(await js("[...document.querySelectorAll('dialog strong')].some(e=>e.textContent==='接下来的计划时间')"), false, 'Advanced calendar click must clear the old preview');
   const afterDateChange = await showPreview();
@@ -61,13 +61,19 @@ module.exports = async ({ select, chooseWorkspace, theme, resize, js, load, wait
   }
   passed.push(`${theme}: visual presets and one-time/interval inputs preview through the real scheduler without exposing rule syntax`);
 
-  await click('button[name=onceDate]'); await wait("document.querySelector('[role=grid]')");
+  const calendar = 'dialog:modal .automation-calendar-popup:popover-open';
+  await click('button[name=onceDate]'); await wait(`document.querySelector('${calendar} [role=grid]')`);
   await key('Right'); await key('Enter');
-  assert.equal(await js("!!document.querySelector('[role=grid]')"), false);
+  assert.equal(await js(`!!document.querySelector('${calendar}')`), false);
   assert.equal(await js("document.activeElement.name"), 'onceDate');
   await click('button[name=onceDate]'); await noOverflow();
-  await key('Escape'); assert.equal(await js("document.querySelector('dialog').open"), true);
-  await click('button[name=onceTime]'); await wait("document.querySelector('.automation-time-columns')");
+  assert.ok(await js(`(() => { const r = document.querySelector('${calendar}').getBoundingClientRect();
+    return r.width === 292 && r.height > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; })()`));
+  await key('Escape');
+  assert.equal(await js(`!!document.querySelector('${calendar}')`), false);
+  assert.ok(await js("document.querySelector('dialog:modal')?.open"));
+  assert.equal(await js("document.activeElement.name"), 'onceDate');
+  await click('button[name=onceTime]'); await wait("document.querySelector(':popover-open .automation-time-columns')");
   await key('Escape');
   passed.push(`${theme}: calendar keyboard selection and popup-only Escape; explicit 24-hour/minute picker`);
 
@@ -82,8 +88,8 @@ module.exports = async ({ select, chooseWorkspace, theme, resize, js, load, wait
   assert.equal(await js(`document.querySelector('${day}').checked`), false, 'Space clears the selected weekday');
   await key('Space');
   assert.equal(await js(`document.querySelector('${day}').checked`), true);
-  const checked = await measure(day);
-  assert.match(checked.outline, /solid/);
+  const checked = await measure(day + " + .ui-chip-body");
+  assert.notEqual(checked.shadow, "none", "the chip shows keyboard focus");
   await hover(day);
   await tabTo('input[name=every]'); const intervalFocus = await measure('input[name=every]');
   assert.notEqual(intervalFocus.shadow, 'none');

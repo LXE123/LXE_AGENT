@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  conversationFileDialogOptions,
   validateDraftImagePreviewVariant,
   validateCloudActivationInput,
   validateCloudDestination,
@@ -15,6 +16,30 @@ import {
 } from "../src/main/ipc-validation";
 
 describe("desktop IPC validation", () => {
+  test("applies field restrictions to the native file picker and preserves the chat defaults", () => {
+    const multi = { properties: ["openFile", "multiSelections"] };
+    expect(conversationFileDialogOptions()).toEqual(multi);
+    expect(conversationFileDialogOptions({ multiple: true, extensions: [] })).toEqual(multi);
+    expect(conversationFileDialogOptions({ multiple: false, extensions: ["xlsx"] })).toEqual({
+      properties: ["openFile"], filters: [{ name: "支持的文件", extensions: ["xlsx"] }],
+    });
+    const extensions = Array.from({ length: 20 }, (_, i) => `ext${i}`);
+    expect(conversationFileDialogOptions({ extensions })).toEqual({
+      ...multi, filters: [{ name: "支持的文件", extensions }],
+    });
+  });
+
+  test("rejects malformed file picker options before opening the dialog", () => {
+    for (const invalid of [null, [], false, "xlsx", new Date(), { filters: [] }, { multiple: "false" },
+      { multiple: undefined }, { extensions: "xlsx" }, { extensions: Array(21).fill("txt") }]) {
+      expect(() => conversationFileDialogOptions(invalid)).toThrow();
+    }
+    for (const extension of ["", ".xlsx", "XLSX", "*", "a/b", "a b", 42, null]) {
+      expect(() => conversationFileDialogOptions({ extensions: ["csv", extension] })).toThrow("extension");
+    }
+    expect(() => conversationFileDialogOptions({ extensions: Array(1) })).toThrow("extension");
+  });
+
   test("validates custom MCP services before forwarding to the agent", () => {
     const parse = (input: unknown) => validateDashboardRpcCall({ operation: "mcp.servers.add", input });
     const local = { name: "docs", transport: "stdio", command: "node", args: ["with spaces", ""], env: { KEY: " a " } };

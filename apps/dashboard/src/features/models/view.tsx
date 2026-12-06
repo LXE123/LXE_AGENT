@@ -1,6 +1,11 @@
+import { Tooltip } from "../../shared/ui/tooltip";
+import { EmptyState } from "../../shared/ui/feedback";
+import { Field, Select } from "../../shared/ui/field";
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronDown, Cloud, HardDrive, Sparkles } from "lucide-react";
+import { Check, Cloud, HardDrive, Sparkles } from "lucide-react";
 
+import { Badge } from "../../shared/ui/badge";
+import { ICON } from "../../shared/icon-size";
 import { formatCompactNumber, formatNumber } from "../../shared/format";
 import { ProviderBrandMark } from "../../shared/ui/provider-brand-mark";
 import {
@@ -24,8 +29,8 @@ function CompactTokenMetric({ value }: { value: number }) {
   );
 }
 
-function CredentialSourceIcon({ source }: { source: CredentialSource }) {
-  return source === "cloud" ? <Cloud aria-hidden size={11} /> : <HardDrive aria-hidden size={11} />;
+function CredentialSourceIcon({ source, size }: { source: CredentialSource; size: number }) {
+  return source === "cloud" ? <Cloud aria-hidden size={size} /> : <HardDrive aria-hidden size={size} />;
 }
 
 function credentialSourceName(t: UiText, source: CredentialSource): string {
@@ -37,16 +42,17 @@ function CredentialChip({ model }: { model: ModelPayload }) {
   const source = model.credential_source;
   const configured = source === "cloud" ? model.selectable : model.configured;
   return (
-    <span className="model-source-chip" data-source={source}
-      title={source === "cloud" ? t.models.credentialCloudHint : t.models.credentialLocalHint}>
-      <CredentialSourceIcon source={source} />
-      {credentialSourceName(t, source)}
-      <span className={`model-source-chip-state ${configured ? "configured" : "unconfigured"}`}>
-        {source === "cloud"
-          ? configured ? t.models.available : t.models.unavailable
-          : configured ? t.models.configured : t.models.unconfigured}
+    <Tooltip content={source === "cloud" ? t.models.credentialCloudHint : t.models.credentialLocalHint}>
+      <span role="group" aria-label={credentialSourceName(t, source)} tabIndex={0} className="model-source-chip" data-source={source}>
+        <CredentialSourceIcon source={source} size={ICON.xs} />
+        {credentialSourceName(t, source)}
+        <span className={`model-source-chip-state ${configured ? "configured" : "unconfigured"}`}>
+          {source === "cloud"
+            ? configured ? t.models.available : t.models.unavailable
+            : configured ? t.models.configured : t.models.unconfigured}
+        </span>
       </span>
-    </span>
+    </Tooltip>
   );
 }
 
@@ -60,7 +66,7 @@ function ThinkingSpec({ model, current }: { model: ModelPayload; current: boolea
   return (
     <div className="model-showcase-thinking">
       <div className="model-showcase-thinking-label">
-        <Sparkles aria-hidden size={13} />
+        <Sparkles aria-hidden size={ICON.sm} />
         <span>{t.models.thinking}</span>
       </div>
       {!model.capabilities.supports_thinking ? (
@@ -106,7 +112,7 @@ function ModelSourceSection({
     <section className="models-source-section" data-model-source={source} aria-labelledby={`models-${source}-title`}>
       <header className="models-source-heading">
         <div className="models-source-heading-row">
-          <h2 id={`models-${source}-title`}><CredentialSourceIcon source={source} />{title}</h2>
+          <h2 id={`models-${source}-title`}><CredentialSourceIcon source={source} size={ICON.lg} />{title}</h2>
           <p className="models-source-counts">
             <span><strong>{formatNumber(groups.length)}</strong> {t.models.providers}</span>
             <span><strong>{formatNumber(groups.reduce((count, group) => count + group.variants.length, 0))}</strong> {t.models.variants}</span>
@@ -115,7 +121,7 @@ function ModelSourceSection({
         <p>{hint}</p>
       </header>
       {source === "cloud" && groups.length === 0 ? (
-        <div className="models-source-empty" role="status">{t.models.cloudModelsEmpty}</div>
+        <EmptyState role="status">{t.models.cloudModelsEmpty}</EmptyState>
       ) : null}
       <div className="grid-list models-grid models-showcase-grid">
         {groups.map(group => {
@@ -138,26 +144,23 @@ function ModelSourceSection({
             >
               <div className="model-card-header">
                 <div className="item-heading">
-                  <div className="item-icon"><ProviderBrandMark provider={provider} size={23} /></div>
+                  <div className="item-icon"><ProviderBrandMark provider={provider} size={ICON.xl} /></div>
                   <div className="model-heading-copy">
                     <h3>{label}</h3>
                     <span>{displayedModel?.api_style}</span>
                   </div>
                 </div>
-                {providerActive ? <span className="model-current-badge"><Check aria-hidden size={13} />{t.models.inUse}</span> : null}
+                {providerActive ? <Badge tone="accent" icon={Check} className="model-current-badge">{t.models.inUse}</Badge> : null}
               </div>
               {displayedModel ? <div className="model-showcase-provider-state"><CredentialChip model={displayedModel} /></div> : null}
               <div className="model-showcase-variants">
                 {displayedModel && displayedOption ? (
                   <section aria-current={isCurrent ? "true" : undefined} className={`model-showcase-variant ${isCurrent ? "current" : ""}`}>
                     <header className="model-showcase-variant-header">
-                      <label htmlFor={selectId}>{t.models.displayVariant}</label>
-                      <div className="model-showcase-select-wrap">
-                        <select
+                      <Field id={selectId} label={t.models.displayVariant}>
+                        <Select
                           aria-label={`${title} · ${label} · ${t.models.displayVariant}`}
-                          className="model-showcase-select"
                           disabled={group.variants.length < 2}
-                          id={selectId}
                           onChange={event => {
                             const selectedModel = event.currentTarget.value;
                             setShowcaseSelections(existing => ({ ...existing, [group.key]: selectedModel }));
@@ -169,10 +172,9 @@ function ModelSourceSection({
                               {variant.option.display_name ?? variant.option.model}{providerActive && current?.model === variant.option.model ? ` · ${t.models.current}` : ""}
                             </option>
                           ))}
-                        </select>
-                        <ChevronDown aria-hidden size={15} />
-                      </div>
-                      {isCurrent ? <div className="model-variant-flags"><span className="model-variant-current"><Check aria-hidden size={12} />{t.models.current}</span></div> : null}
+                        </Select>
+                      </Field>
+                      {isCurrent ? <Badge tone="accent" icon={Check} className="model-variant-current">{t.models.current}</Badge> : null}
                     </header>
                     {source === "cloud" && !displayedModel.selectable ? (
                       <p className="model-showcase-unavailable" role="status">
@@ -186,7 +188,7 @@ function ModelSourceSection({
                     </dl>
                     <ThinkingSpec current={isCurrent} model={displayedModel} />
                   </section>
-                ) : <div className="model-showcase-empty">{t.models.modelOptionUnavailable}</div>}
+                ) : <EmptyState>{t.models.modelOptionUnavailable}</EmptyState>}
               </div>
             </article>
           );

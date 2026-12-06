@@ -35,8 +35,8 @@ function renderMermaidChart(id: string, chart: string, container: HTMLDivElement
     const styles = getComputedStyle(container.closest(".message-markdown") ?? root);
     const color = (token: string) => styles.getPropertyValue(token).trim();
     const text = styles.color;
-    const canvas = color("--mermaid-canvas");
-    const stroke = color("--mermaid-stroke");
+    const canvas = color("--surface-chrome");
+    const stroke = color("--text-muted");
     const fontPixels = Number.parseFloat(styles.fontSize);
     mermaid.initialize({
       startOnLoad: false,
@@ -51,7 +51,7 @@ function renderMermaidChart(id: string, chart: string, container: HTMLDivElement
         darkMode: root.dataset.theme === "dark",
         background: canvas,
         primaryColor: canvas,
-        secondaryColor: color("--surface-subtle"),
+        secondaryColor: color("--bg"),
         tertiaryColor: canvas,
         primaryTextColor: text,
         secondaryTextColor: text,
@@ -62,7 +62,7 @@ function renderMermaidChart(id: string, chart: string, container: HTMLDivElement
         lineColor: stroke,
         arrowheadColor: stroke,
         edgeLabelBackground: canvas,
-        noteBkgColor: color("--surface-subtle"),
+        noteBkgColor: color("--bg"),
         noteTextColor: text,
         noteBorderColor: stroke,
         fontFamily: color("--font-sans"),
@@ -100,7 +100,8 @@ export const markdownComponents = {
     if ("data-footnote-backref" in props) return null;
     return <span className="markdown-inert-link">{children}</span>;
   },
-  pre({ children, ...props }) {
+  pre: function MarkdownPre({ children, ...props }) {
+    const t = useUiText();
     const child = React.Children.count(children) === 1 ? React.Children.only(children) : null;
     if (React.isValidElement<{ className?: string; children?: React.ReactNode }>(child)) {
       const className = String(child.props.className || "");
@@ -109,7 +110,7 @@ export const markdownComponents = {
         return <MermaidBlock chart={code} />;
       }
       const language = CODE_LANGUAGE_PATTERN.exec(className)?.[1] || "";
-      return <CodeBlock autoDetect={!language} code={code} language={language} />;
+      return <CodeBlock autoDetect={!language} code={code} language={language} copyLabel={t.message.copyCode} />;
     }
     return <pre {...props}>{children}</pre>;
   },

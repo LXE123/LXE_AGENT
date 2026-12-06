@@ -32,7 +32,7 @@ Electron Main 创建 `ProcessAgentRuntime`、桌面 Gateway SQLite store 与可�
 
 `ProcessAgentRuntime.isReady` 是 Runtime readiness 的唯一事实来源。Lifecycle 的 ingress 与 health 每次直接读取该值；composition 只负责在状态通知到达时把当前值同步给 Scheduler 的派发门闩。Desktop 不得直接修改 Scheduler，也不得根据另一份缓存决定是否接受或执行消息。
 
-Desktop Cloud 的设备权限快照决定允许的 skill types，并在初始化 Agent 进程及权限热更新时传递授权结果。实际 `SkillCatalog` 过滤、Workspace scope、`ToolRegistry` 装配和 `LXESKILL_SKILL_SCOPE` 注入由 `AgentRuntimeHost` 执行，Gateway 不导入这些 Runtime 具体类。
+Desktop Cloud 的设备权限快照决定允许的 skill types，并在初始化 Agent 进程及权限热更新时传递授权结果。`AgentRuntimeHost` 按授权类型过滤 `SkillCatalog`、确定 Workspace 中可见的 Skill 并装配 `ToolRegistry`，Gateway 不导入这些 Runtime 具体类。
 
 ## 启动顺序
 

@@ -3,19 +3,21 @@ const { mkdirSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
 
 module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) => {
+  const storageKey = (what) => `lxe.workbench.skill-task.amazon-fba-capacity-report/capacity-report.${what}.v1`;
   // Settings and tools sit on the second sub-page; skill tasks open by default.
-  const open = async (index, language = "zh", group = "tools") => {
+  const open = async (index, language = "zh", group = "tools", beforeOpen) => {
     await load(`?app=1&workspaces=1&contracts=1&workbench-fixture=1&section=workbench&platform=darwin&language=${language}`);
     await waitFor("document.querySelectorAll('.workbench-tool-card').length === 1", "directory ready");
     if (group === "tools") {
-      await click(".workbench-subnav .workspace-subnav-item:nth-child(2)");
-      await waitFor("document.querySelectorAll('.workbench-tool-card').length === 4", "tools ready");
+      await click(".workbench-index-header nav button:nth-child(2)");
+      await waitFor("document.querySelectorAll('.workbench-tool-card').length === 3", "tools ready");
     }
+    await beforeOpen?.();
     await click(`.workbench-tool-card:nth-child(${index})`);
     await waitFor("Boolean(document.querySelector('.workbench-detail h1'))", "detail ready");
   };
   const noOverflow = async () => {
-    const sizes = await js("Array.from(document.querySelectorAll('.content-panel,.workbench-detail,.vietnam-parameter-grid,.asset-slot')).map(e=>({width:e.clientWidth,scroll:e.scrollWidth}))");
+    const sizes = await js("Array.from(document.querySelectorAll('.content-panel,.workbench-detail,.asset-slot')).map(e=>({width:e.clientWidth,scroll:e.scrollWidth}))");
     assert.ok(sizes.length >= 2);
     assert.ok(sizes.every(s => s.width > 0 && s.scroll <= s.width + 1), JSON.stringify(sizes));
     assert.equal(await js("getComputedStyle(document.querySelector('.content-panel')).overflowY"), "auto", "long pages must scroll within the themed surface");
@@ -36,54 +38,40 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
       await capture(name + "-" + theme, end);
     }
   };
-  await step("Vietnam detail shares the theme and preserves fields at narrow widths", async () => {
-    await open(1);
-    await waitFor("document.querySelectorAll('.vietnam-settings-view input').length===7", "parameters loaded");
-    await click('.vietnam-template-upload');
-    await waitFor("document.querySelector('.vietnam-file-status').textContent.includes('越南备货清单.xlsx')", "template uploaded");
-    await themes("vietnam");
-    await win.setContentSize(480, 900); await open(1, "en");
-    await waitFor("document.querySelectorAll('.vietnam-settings-view input').length===7", "narrow parameters loaded");
-    assert.equal(await js("document.querySelectorAll('.vietnam-setting-row').length"), 3);
-    assert.equal(await js("document.querySelectorAll('.vietnam-setting-row:last-child input').length"), 3);
-    assert.equal(await js("[...document.querySelectorAll('.vietnam-setting-row:last-child input')].every(input => input.getClientRects().length > 0)"), true);
-    await capture("vietnam-narrow-en");
-    await win.setContentSize(1200, 900);
-  });
   await step("media states preserve actual errors, progress, result counts and the output action", async () => {
-    await open(3); await themes("media-start");
+    await open(2); await themes("media-start");
     await click('.workbench-source-actions button'); await click('.workbench-primary-button');
     await js("behavior.workbenchMedia('running')"); await settle();
     assert.equal(await js("document.querySelector('[role=progressbar]').getAttribute('aria-valuenow')"), "2");
     assert.equal(await js("document.querySelector('.workbench-source-actions button').disabled"), true);
     await capture("media-running-dark");
     await js("behavior.workbenchMedia('scan')"); await settle();
-    assert.equal(await js("document.querySelectorAll('.workbench-table tbody tr').length"), 4);
-    assert.ok(await js("document.querySelector('.workbench-table').textContent.includes('ExifToolError: File format error')"));
-    assert.notEqual(await js("getComputedStyle(document.querySelector('.workbench-status.status-unsupported')).color"), await js("getComputedStyle(document.querySelector('.workbench-status.status-failed')).color"));
+    const results = 'table[aria-label="检查结果"]';
+    assert.equal(await js(`document.querySelectorAll('${results} tbody tr').length`), 4);
+    assert.ok(await js(`document.querySelector('${results} td small').textContent.includes('ExifToolError: File format error')`));
+    assert.notEqual(await js(`getComputedStyle(document.querySelector('${results} .ui-badge[data-tone=neutral]')).color`), await js(`getComputedStyle(document.querySelector('${results} .ui-badge[data-tone=danger]')).color`));
     assert.equal(await js("document.querySelectorAll('.workbench-primary-button').length"), 1);
     await themes("media-review", true);
     await click('.workbench-output-actions button');
     await click('.workbench-output-actions .workbench-primary-button');
     await js("behavior.workbenchMedia('apply')"); await settle();
-    assert.ok(await js("Boolean(document.querySelector('.workbench-complete.has-failures'))"));
+    assert.ok(await js("Boolean(document.querySelector('.workbench-card .ui-notice[data-tone=warning]'))"));
     await capture("media-complete-dark", true);
-    await click('.workbench-complete button');
+    await click('.workbench-card .ui-notice[data-tone=warning] button');
     assert.ok((await state()).calls.some(c => c.operation === "openSyntheticPerformerOutput" && c.input === "task-handle"));
-    await win.setContentSize(480, 900); await open(3, "en");
+    await win.setContentSize(480, 900); await open(2, "en");
     await js("behavior.workbenchMedia('scan')"); await settle();
     await capture("media-narrow-en");
     await capture("media-results-narrow-en", true);
-    assert.ok(await js("document.querySelector('.workbench-table-shell').scrollWidth > document.querySelector('.workbench-table-shell').clientWidth"), "only the table scrolls horizontally");
+    assert.ok(await js(`(() => { const scroller = document.querySelector('table[aria-label="Review results"]').parentElement;
+      return scroller.scrollWidth > scroller.clientWidth; })()`), "only the table scrolls horizontally");
     await win.setContentSize(1200, 900);
   });
   await step("assets show current, previous, empty and error states and preserve refresh and reveal", async () => {
-    await open(4);
+    await open(3);
     await waitFor("document.querySelectorAll('.asset-slot').length===5", "assets ready");
     assert.equal(await js("document.querySelector('#input-assets-title').textContent"), "FBA模版与数据源");
     assert.equal(await js("document.querySelector('.input-assets-view').textContent.includes('越南备货设置')"), false);
-    assert.equal(await js("document.querySelector('.input-assets-view').textContent.includes('vietnam_full_workbook')"), false);
-    assert.equal(await js("document.querySelector('.input-assets-view').textContent.includes('越南备货完整模板')"), false);
     assert.equal(await js("document.querySelector('.workbench-detail-meta').textContent"), "3 / 5 已就绪");
     assert.equal(await js("document.querySelectorAll('.asset-slot-previous').length"), 1);
     assert.equal(await js("document.querySelectorAll('.asset-slot-empty').length"), 1);
@@ -104,145 +92,321 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.equal(await js("document.querySelectorAll('.asset-slot').length"), 5, "last data survives a refresh error");
     await js("behavior.assets.mode('empty')"); await click('.workbench-refresh');
     assert.equal(await js("document.querySelectorAll('.asset-slot').length"), 0);
-    assert.ok(await js("Boolean(document.querySelector('.workbench-empty[role=status]'))"));
+    assert.ok(await js("Boolean(document.querySelector('.input-assets-view > .ui-empty-state[role=status]'))"));
     await capture("assets-empty-dark");
     await click('.workbench-back');
-    await waitFor("document.querySelectorAll('.workbench-tool-card').length===4", "back returns to settings and tools");
-    assert.equal(await js("document.querySelector('.workbench-tool-card:nth-child(4) .workbench-tool-name').textContent"), "FBA模版与数据源");
-    await win.setContentSize(480, 900); await open(4, "en");
+    await waitFor("document.querySelectorAll('.workbench-tool-card').length===3", "back returns to settings and tools");
+    assert.equal(await js("document.querySelector('.workbench-tool-card:nth-child(3) .workbench-tool-name').textContent"), "FBA模版与数据源");
+    await win.setContentSize(480, 900); await open(3, "en");
     await waitFor("document.querySelectorAll('.asset-slot').length===5", "narrow assets ready");
     await capture("assets-narrow-en");
     await win.setContentSize(1200, 900);
   });
-  await step("FBA capacity starts a background run, follows its status and lists the results", async () => {
+  await step("A refreshed skill definition reconciles the open form, its submission and its saved edits", async () => {
+    const options = (...values) => values.map(value => ({ value, label: value }));
+    const format = { id: "format", label: "格式", type: "choice", required: true, options: options("legacy", "compact"), default: "legacy" };
+    await open(1, "zh", "tasks", () => js(`behavior.skillTask.extraFields(${JSON.stringify([format])})`));
+    await waitFor("document.querySelector('.skill-task-form select')?.value === 'legacy'", "original choice ready");
+    const store = ".skill-task-form fieldset:first-of-type .ui-chip:first-child input";
+    await click(store);
+
+    const fields = [
+      { ...format, options: options("compact", "summary"), default: "summary" },
+      { id: "sections", label: "报告内容", type: "multi-choice", required: true, options: options("limits", "usage"), default: ["usage"] },
+    ];
+    await js("behavior.setHealth({gateway: 'starting'})");
+    await waitFor("document.querySelector('.skill-task-start button').disabled", "runtime paused");
+    await js(`behavior.skillTask.extraFields(${JSON.stringify(fields)}); behavior.setHealth({gateway: 'ready'})`);
+    await waitFor("document.querySelectorAll('.skill-task-form fieldset').length === 3", "refreshed form rendered");
+    assert.equal(await js(`document.querySelector('${store}').checked`), true, "the selected store survives");
+    assert.equal(await js("document.querySelector('.skill-task-form select').value"), "summary");
+    assert.deepEqual(await js("[...document.querySelectorAll('.skill-task-form fieldset:last-of-type input')].map(input => input.checked)"), [false, true]);
+
+    await click(".skill-task-start button");
+    await click(".permission-confirm-dialog button[data-variant=contrast]");
+    await waitFor("Boolean(document.querySelector('.skill-task-scope'))", "submitted refreshed defaults");
+    const send = (await state()).calls.find(call => call.operation === "sessions.send");
+    assert.ok(send.input.text.includes("  format: summary\n  sections:\n    - usage"));
+    await click(".skill-task-form fieldset:first-of-type .ui-chip:nth-child(2) input");
+    const saved = await js(`JSON.parse(localStorage.getItem('${storageKey("form")}'))`);
+    assert.deepEqual(saved.stores, ["Amazon-XIUTAI-US", "Amazon-YYH-US"]);
+    assert.equal(saved.format, "summary");
+    assert.deepEqual(saved.sections, ["usage"]);
+  });
+  await step("Late poll and refresh responses from a previous run leave the selected outcome intact", async () => {
+    const runs = ["A", "B"].map((id, index) => ({
+      id, turn_id: id, session_id: `task-${id}`, scope: [{ label: "运行", value: id }], created_at: Date.now() - index,
+    }));
+    await open(1, "zh", "tasks", () => js(`
+      localStorage.setItem('${storageKey("runs")}', ${JSON.stringify(JSON.stringify(runs))});
+      behavior.skillTask.phase('completed');
+      behavior.skillTask.holdOutcomes('A');
+    `));
+    const requests = "behavior.state().calls.filter(call => call.operation === 'sessions.detail' && call.input.message_turn_id === 'A').length";
+    await waitFor(`${requests} === 1`, "poll waiting for A");
+    await js("[...document.querySelectorAll('.skill-task-actions button')].find(button => button.textContent === '刷新').click()");
+    await waitFor(`${requests} === 2`, "refresh waiting for A");
+    await js("behavior.skillTask.phase('cancelled')");
+    await click(".skill-task-history li:nth-child(2) button");
+    const emptyOutcome = "document.querySelector('.skill-task-run')?.textContent.includes('这次运行没有交付文件')";
+    await waitFor(emptyOutcome, "B loaded with no deliveries");
+    assert.equal(await js("document.querySelector('.skill-task-scope dd').textContent"), "B");
+
+    await js("behavior.skillTask.releaseOutcome(); behavior.skillTask.releaseOutcome('Failed to refresh A')");
+    await settle();
+    assert.equal(await js("document.querySelector('.skill-task-run .skill-task-reply, .skill-task-run .skill-task-files')"), null);
+    assert.equal(await js("document.querySelector('.skill-task > [role=alert]')"), null);
+    assert.ok(await js(emptyOutcome), "B keeps its loaded result after A returns");
+  });
+  await step("A skill task form starts a background run, follows its status and lists what it delivered", async () => {
     await open(1, "zh", "tasks");
-    await js("localStorage.removeItem('lxe.workbench.fba-capacity.runs.v1'); localStorage.removeItem('lxe.workbench.fba-capacity.selection.v1'); localStorage.removeItem('lxe.workbench.fba-capacity.full-access.v1'); behavior.fba.phase('running')");
+    await js(`["runs", "form", "full-access"].forEach(what => localStorage.removeItem('lxe.workbench.skill-task.amazon-fba-capacity-report/capacity-report.' + what + '.v1')); behavior.skillTask.phase('running')`);
     await open(1, "zh", "tasks");
-    await waitFor("document.querySelectorAll('.fba-capacity-chip').length===15", "choices ready");
-    await waitFor("!document.querySelector('.fba-capacity-start button').disabled", "skill checked");
-    assert.equal(await js("document.querySelectorAll('.fba-capacity-chip input:checked').length"), 8, "all eight sites start selected");
-    await themes("fba-start");
-    await click(".fba-capacity-start button");
-    assert.ok(await js("document.querySelector('.fba-capacity > [role=alert]').textContent.includes('至少选择一个店铺')"));
-    await click(".fba-capacity-form fieldset:nth-of-type(1) .fba-capacity-chip:nth-child(2) input");
-    await click(".fba-capacity-form fieldset:nth-of-type(1) .fba-capacity-chip:nth-child(1) input");
-    await click(".fba-capacity-form fieldset:nth-of-type(2) .fba-capacity-chip:last-child input");
-    await click(".fba-capacity-start button");
-    await waitFor("document.querySelector('.fba-capacity-state')?.dataset.state==='running'", "run running");
+    assert.equal(await js("document.querySelector('.workbench-detail h1').textContent"), "FBA 库容报告", "the page takes its title from agents/lxe.yaml");
+    await waitFor("document.querySelectorAll('.skill-task-chips input[type=checkbox]').length===15", "choices ready");
+    await waitFor("!document.querySelector('.skill-task-start button').disabled", "skill checked");
+    assert.ok(await js("document.querySelector('.skill-task-main > .ui-empty-state')?.textContent.includes('还没有运行')"));
+    assert.equal(await js("document.querySelectorAll('.skill-task-chips input:checked').length"), 8, "the declared default selects all eight sites");
+    await themes("task-start");
+    await click(".skill-task-start button");
+    assert.ok(await js("document.querySelector('.skill-task > [role=alert]').textContent.includes('有参数需要修改')"));
+    assert.ok(await js("document.querySelector('.skill-task-choices .skill-task-error').textContent.includes('至少选择一项')"), "the empty required field says why");
+    await click(".skill-task-form textarea");
+    await win.webContents.insertText("XP1");
+    await click(".skill-task-form fieldset:nth-of-type(1) .ui-chip:nth-child(2) input");
+    await click(".skill-task-form fieldset:nth-of-type(1) .ui-chip:nth-child(1) input");
+    await click(".skill-task-form fieldset:nth-of-type(2) .ui-chip:last-child input");
+    await click(".skill-task-start button");
+    await waitFor("document.querySelector('.skill-task-form .ui-field-error')?.textContent.includes('格式不对：XP1')", "pattern checked before sending");
+    assert.equal((await state()).calls.filter(call => call.operation === "sessions.send").length, 0, "nothing is sent while a field is wrong");
+    await js("document.querySelector('.skill-task-form textarea').select()");
+    await win.webContents.insertText("SP2600123456");
+    const toggle = ".skill-task-access .skill-task-switch input";
+    assert.equal(await js(`document.querySelector('${toggle}').checked`), true, "Full access starts on");
+    const runOperations = ["workspaces.register", "sessions.create", "sessions.permission.set", "sessions.send"];
+    const firstStart = (await state()).calls.length;
+    await click(".skill-task-start button");
+    await waitFor("Boolean(document.querySelector('.permission-confirm-dialog'))", "first Full access start asks");
+    await capture("task-full-access-confirm-dark");
+    await click(".permission-confirm-dialog footer button:first-child");
+    await waitFor("!document.querySelector('.permission-confirm-dialog')", "cancel returns to the form");
+    assert.deepEqual((await state()).calls.slice(firstStart).filter(call => runOperations.includes(call.operation)), []);
+    assert.equal(await js(`document.querySelector('${toggle}').checked`), true, "cancel keeps the preference");
+    await click(toggle);
+    await click(".skill-task-start button");
+    await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='running'", "run running");
     const send = (await state()).calls.find(call => call.operation === "sessions.send");
     assert.deepEqual(Object.keys(send.input), ["text"], "the run opens a new session in the default workspace");
-    assert.ok(send.input.text.startsWith("/amazon-fba-capacity-report\n"));
-    assert.ok(send.input.text.includes("- Amazon-XIUTAI-US\n- Amazon-YYH-US\n"), "stores keep page order");
-    assert.ok(send.input.text.includes("站点：US CA SA AE UK DE AU\n"));
-    assert.equal(await js("document.querySelector('.fba-capacity-start button').disabled"), true, "one run at a time");
+    assert.ok(send.input.text.startsWith("/amazon-fba-capacity-report\n\n工作台任务：FBA 库容报告（capacity-report）\n"));
+    assert.ok(send.input.text.includes("```yaml\ntask: capacity-report\nparams:\n  stores:\n    - Amazon-XIUTAI-US\n    - Amazon-YYH-US\n"), "options keep their declared order");
+    assert.ok(send.input.text.includes("  sites:\n    - US\n    - CA\n    - SA\n    - AE\n    - UK\n    - DE\n    - AU\n  delivery_no:\n    - SP2600123456\n```"));
+    assert.equal(await js("document.querySelector('.skill-task-start button').disabled"), true, "one run at a time");
     // The host's Reduce Motion setting must not decide this assertion.
     win.webContents.debugger.attach("1.3");
     try {
       await win.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
-      assert.equal(await js("getComputedStyle(document.querySelector('.fba-capacity-state .spin')).animationName"), "workbench-spin", "the running badge spins");
+      assert.equal(await js("getComputedStyle(document.querySelector('.skill-task-state .ui-spinner')).animationName"), "ui-spinner-turn", "the running badge spins");
     } finally { win.webContents.debugger.detach(); }
-    assert.equal(await js("(() => { const form = document.querySelector('.fba-capacity-form').getBoundingClientRect(); const run = document.querySelector('.fba-capacity-run').getBoundingClientRect(); return run.left > form.right && Math.abs(run.top - form.top) < 4; })()"), true, "start on the left, results on the right");
-    assert.equal(await js("(() => { const side = document.querySelector('.fba-capacity-side'), layout = document.querySelector('.fba-capacity-layout').getBoundingClientRect(), box = side.getBoundingClientRect(), run = document.querySelector('.fba-capacity-run').getBoundingClientRect(); return getComputedStyle(side).backgroundSize === '1px calc(100% - 20px)' && Math.abs(box.bottom - layout.bottom) < 1 && Math.abs(box.right - (document.querySelector('.fba-capacity-form').getBoundingClientRect().right + run.left) / 2) < 2; })()"), true, "a rule starting below the header sits midway between the columns");
-    assert.deepEqual(await js("(() => { const style = getComputedStyle(document.querySelector('.fba-capacity-chip:nth-child(3) span')); return [style.borderTopColor, style.backgroundColor]; })()"), ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"], "unchosen options have no border or fill");
-    const chip = await js("(() => { const box = document.querySelector('.fba-capacity-chip:nth-child(3) span').getBoundingClientRect(); return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) }; })()");
+    assert.equal(await js("(() => { const form = document.querySelector('.skill-task-form').getBoundingClientRect(); const run = document.querySelector('.skill-task-run').getBoundingClientRect(); return run.left > form.right && Math.abs(run.top - form.top) < 4; })()"), true, "start on the left, results on the right");
+    assert.equal(await js("(() => { const side = document.querySelector('.skill-task-side'), layout = document.querySelector('.skill-task-layout').getBoundingClientRect(), box = side.getBoundingClientRect(), run = document.querySelector('.skill-task-run').getBoundingClientRect(); return getComputedStyle(side).backgroundSize === '1px calc(100% - 20px)' && Math.abs(box.bottom - layout.bottom) < 1 && Math.abs(box.right - (document.querySelector('.skill-task-form').getBoundingClientRect().right + run.left) / 2) < 2; })()"), true, "a rule starting below the header sits midway between the columns");
+    const unselectedBorder = await js("getComputedStyle(document.querySelector('.ui-chip:nth-child(3) .ui-chip-body')).borderColor");
+    const chip = await js("(() => { const box = document.querySelector('.ui-chip:nth-child(3) span').getBoundingClientRect(); return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) }; })()");
     win.webContents.sendInputEvent({ type: "mouseMove", ...chip });
-    await waitFor("getComputedStyle(document.querySelector('.fba-capacity-chip:nth-child(3) span')).backgroundColor !== 'rgba(0, 0, 0, 0)'", "hover fills an unchosen option");
-    await capture("fba-chip-hover-dark");
+    await waitFor(`getComputedStyle(document.querySelector('.ui-chip:nth-child(3) .ui-chip-body')).borderColor !== ${JSON.stringify(unselectedBorder)}`, "hover highlights an unchosen chip border");
+    await capture("task-chip-hover-dark");
     win.webContents.sendInputEvent({ type: "mouseMove", x: 2, y: 2 });
-    assert.match(await js("document.querySelector('.fba-capacity-elapsed').textContent"), /^已运行 \d+ 秒$/, "elapsed time shows while running");
-    assert.deepEqual(await js("[...document.querySelectorAll('.fba-capacity-scope li > span')].map(item => item.textContent)"), ["Amazon-XIUTAI-US", "Amazon-YYH-US"], "the run lists the stores it covers");
-    assert.notEqual(await js("getComputedStyle(document.querySelector('.fba-capacity-state')).backgroundColor"), await js("getComputedStyle(document.querySelector('.fba-capacity-state[data-state]')).color"), "badge pairs a tint with its text colour");
-    await capture("fba-running-dark");
-    await js("behavior.fba.phase('completed')");
-    await waitFor("document.querySelector('.fba-capacity-state').dataset.state==='completed'", "run completed");
-    await waitFor("document.querySelectorAll('.fba-capacity-files li').length===2", "workbooks listed");
-    assert.equal(await js("document.querySelector('.fba-capacity-report, .fba-capacity-run > .fba-capacity-hint')"), null, "a finished run shows only its workbooks");
-    assert.equal(await js("document.querySelector('.fba-capacity-start button').disabled"), false);
-    await themes("fba-complete", true);
+    assert.match(await js("document.querySelector('.skill-task-elapsed').textContent"), /^已运行 \d+ 秒$/, "elapsed time shows while running");
+    assert.deepEqual(await js("[...document.querySelectorAll('.skill-task-scope dd')].map(item => item.textContent)"),
+      ["Amazon-XIUTAI-US、Amazon-YYH-US", "美国、加拿大、沙特阿拉伯、阿联酋、英国、德国、澳大利亚", "SP2600123456"], "the run lists its inputs in words");
+    assert.notEqual(await js("getComputedStyle(document.querySelector('.skill-task-state')).backgroundColor"), await js("getComputedStyle(document.querySelector('.skill-task-state[data-state]')).color"), "badge pairs a tint with its text colour");
+    await capture("task-running-dark");
+    await js("behavior.skillTask.phase('completed')");
+    await waitFor("document.querySelector('.skill-task-state').dataset.state==='completed'", "run completed");
+    await waitFor("document.querySelectorAll('.skill-task-files li').length===2", "delivered files listed");
+    const detail = (await state()).calls.filter(call => call.operation === "sessions.detail" && call.input.message_turn_id).at(-1);
+    assert.deepEqual(detail.input, { session_id: "task-session", message_turn_id: "task-turn-1", message_limit: 200 }, "results come from the run's own turn");
+    assert.ok(await js("document.querySelector('.skill-task-reply strong')?.textContent === '没有'"), "the final reply renders as Markdown");
+    assert.equal(await js("document.querySelector('.skill-task-progress')"), null, "a finished run drops the progress block");
+    assert.equal(await js("document.querySelector('.skill-task-start button').disabled"), false);
+    await themes("task-complete", true);
 
-    // Full access is confirmed once, then the session is raised before the task is sent.
-    const toggle = ".fba-capacity-switch input";
-    assert.equal(await js(`document.querySelector('${toggle}').checked`), false, "Full access starts off");
     await click(toggle);
-    await waitFor("Boolean(document.querySelector('.permission-confirm-dialog'))", "Full access asks first");
-    await capture("fba-full-access-confirm-dark");
-    await click(".permission-confirm-dialog footer button:first-child");
-    await waitFor("!document.querySelector('.permission-confirm-dialog')", "cancel closes the dialog");
-    assert.equal(await js(`document.querySelector('${toggle}').checked`), false, "cancel keeps it off");
-    await click(toggle);
-    await waitFor("Boolean(document.querySelector('.permission-confirm-dialog'))", "Full access asks again");
-    await click(".permission-confirm-primary");
-    await waitFor(`document.querySelector('${toggle}').checked`, "Full access on");
-    await js("behavior.fba.phase('running')");
+    await js("behavior.skillTask.phase('running')");
     const before = (await state()).calls.length;
-    await click(".fba-capacity-start button");
-    await waitFor("document.querySelector('.fba-capacity-meta')?.textContent.includes('Full access')", "run marked Full access");
+    await click(".skill-task-start button");
+    await waitFor("Boolean(document.querySelector('.permission-confirm-dialog'))", "cancelled consent is asked for again");
+    await click(".permission-confirm-dialog button[data-variant=contrast]");
+    await waitFor("document.querySelector('.skill-task-meta')?.textContent.includes('Full access')", "run marked Full access");
     const sequence = (await state()).calls.slice(before)
-      .filter(call => ["workspaces.register", "sessions.create", "sessions.permission.set", "sessions.send"].includes(call.operation));
+      .filter(call => runOperations.includes(call.operation));
     assert.deepEqual(sequence.map(call => call.operation), ["workspaces.register", "sessions.create", "sessions.permission.set", "sessions.send"]);
     assert.equal(sequence[0].input.directory, "/fixture/default", "the session opens in the default workspace");
-    assert.deepEqual(sequence[2].input, { session_id: "fba-full-session", permission_mode: "danger-full-access" });
-    assert.equal(sequence[3].input.session_id, "fba-full-session", "the task goes to the raised session");
-    await capture("fba-full-access-dark");
+    assert.deepEqual(sequence[2].input, { session_id: "task-full-session-1", permission_mode: "danger-full-access" });
+    assert.equal(sequence[3].input.session_id, sequence[2].input.session_id, "the task goes to the raised session");
+    await capture("task-full-access-dark");
     // Looking at an older run while the newest one is going does not free the start button.
-    await click(".fba-capacity-history li:nth-child(2) button");
-    await waitFor("document.querySelector('.fba-capacity-past') && document.querySelector('.fba-capacity-history li:first-child .fba-capacity-dot').dataset.state==='running'", "older run shown while the newest runs");
-    assert.equal(await js("document.querySelector('.fba-capacity-start button').disabled"), true, "one run at a time, whichever run is shown");
-    assert.ok(await js("document.querySelector('.fba-capacity-start').textContent.includes('上一次运行还没结束')"));
-    await click(".fba-capacity-past button");
-    await waitFor("document.querySelector('.fba-capacity-state')?.dataset.state==='running' && !document.querySelector('.fba-capacity-past')", "back on the running run");
-    await js("behavior.fba.phase('completed')");
-    await waitFor("document.querySelector('.fba-capacity-state')?.dataset.state==='completed'", "Full access run completed");
+    await click(".skill-task-history li:nth-child(2) button");
+    await waitFor("document.querySelector('.skill-task-run > .ui-notice[data-tone=neutral]') && document.querySelector('.skill-task-history li:first-child .skill-task-dot').dataset.state==='running'", "older run shown while the newest runs");
+    assert.equal(await js("document.querySelector('.skill-task-start button').disabled"), true, "one run at a time, whichever run is shown");
+    assert.ok(await js("document.querySelector('.skill-task-start').textContent.includes('上一次运行还没结束')"));
+    await click(".skill-task-run > .ui-notice[data-tone=neutral] button");
+    await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='running' && !document.querySelector('.skill-task-run > .ui-notice[data-tone=neutral]')", "back on the running run");
+    await js("behavior.skillTask.phase('completed')");
+    await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='completed'", "Full access run completed");
     // History rows carry how each run ended; an older run says so and offers the way back.
-    await waitFor("[...document.querySelectorAll('.fba-capacity-dot')].every(dot => dot.dataset.state==='completed')", "history states known");
-    assert.equal(await js("document.querySelector('.fba-capacity-history li:first-child button').getAttribute('aria-current')"), "true");
-    await click(".fba-capacity-history li:nth-child(2) button");
-    await waitFor("Boolean(document.querySelector('.fba-capacity-past'))", "viewing an older run");
-    assert.equal(await js("getComputedStyle(document.querySelector('.fba-capacity-history li:nth-child(2) button')).backgroundColor === getComputedStyle(document.querySelector('.fba-capacity-history li:first-child button')).backgroundColor"), false, "the selected row is filled");
-    await capture("fba-history-dark");
-    await click(".fba-capacity-past button");
-    await waitFor("!document.querySelector('.fba-capacity-past') && document.querySelector('.fba-capacity-history li:first-child button').getAttribute('aria-current')==='true'", "back to the latest run");
+    await waitFor("[...document.querySelectorAll('.skill-task-dot')].every(dot => dot.dataset.state==='completed')", "history states known");
+    assert.equal(await js("document.querySelector('.skill-task-history li:first-child button').getAttribute('aria-current')"), "true");
+    await click(".skill-task-history li:nth-child(2) button");
+    await waitFor("Boolean(document.querySelector('.skill-task-run > .ui-notice[data-tone=neutral]'))", "viewing an older run");
+    assert.equal(await js("getComputedStyle(document.querySelector('.skill-task-history li:nth-child(2) button')).backgroundColor === getComputedStyle(document.querySelector('.skill-task-history li:first-child button')).backgroundColor"), false, "the selected row is filled");
+    await capture("task-history-dark");
+    await click(".skill-task-run > .ui-notice[data-tone=neutral] button");
+    await waitFor("!document.querySelector('.skill-task-run > .ui-notice[data-tone=neutral]') && document.querySelector('.skill-task-history li:first-child button').getAttribute('aria-current')==='true'", "back to the latest run");
     // A queued run stops by session; the Gateway takes a turn id only for the turn that is executing.
-    await js("behavior.fba.phase('queued')");
-    await waitFor("!document.querySelector('.fba-capacity-start button').disabled", "ready for another run");
-    await click(".fba-capacity-start button");
-    await waitFor("document.querySelector('.fba-capacity-state')?.dataset.state==='queued'", "run queued");
+    await js("behavior.skillTask.phase('queued')");
+    await waitFor("!document.querySelector('.skill-task-start button').disabled", "ready for another run");
+    await click(".skill-task-start button");
+    await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='queued'", "run queued");
     const beforeStop = (await state()).calls.length;
-    await click(".fba-capacity-actions button:nth-of-type(2)");
-    await waitFor("document.querySelector('.fba-capacity-state')?.dataset.state==='cancelled'", "queued run stopped");
+    await click(".skill-task-actions button:nth-of-type(2)");
+    await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='cancelled'", "queued run stopped");
     const stop = (await state()).calls.slice(beforeStop).find(call => call.operation === "sessions.stop");
-    assert.deepEqual(stop.input, { session_id: "fba-full-session" }, "a queued run is stopped without its turn id");
-    assert.equal(await js("document.querySelector('.fba-capacity > [role=alert]')"), null, "stopping a queued run shows no error");
-    // A run whose conversation was deleted says so instead of failing to list its files, and can be removed from the list.
-    assert.equal(await js("document.querySelectorAll('.fba-capacity-history li').length"), 3);
-    await js("behavior.fba.deleteSession('fba-session')");
-    await click(".fba-capacity-history li:last-child button");
-    await waitFor("document.querySelector('.fba-capacity-state')?.dataset.state==='deleted'", "deleted conversation noticed");
-    assert.ok(await js("document.querySelector('.fba-capacity-history li:last-child .fba-capacity-history-state').textContent === '对话已删除'"));
-    assert.deepEqual(await js("[...document.querySelectorAll('.fba-capacity-actions button')].map(button => button.textContent)"), ["打开文件夹", "从记录中移除"], "the saved folder can be opened, then removal");
-    const folder = await js("document.querySelector('.fba-capacity-folder').textContent");
-    assert.match(folder, /^\/fixture\/default\/FBA库容报告\/\d{8}-\d{6}$/, "the workspace path saved at start leads to the run's folder");
-    const beforeOpen = (await state()).calls.length;
-    await click(".fba-capacity-actions button:first-child");
-    await waitFor(`window.behavior.state().calls.slice(${beforeOpen}).some(call => call.operation === "openWorkspace")`, "open requested");
-    assert.deepEqual((await state()).calls.slice(beforeOpen).filter(call => call.operation === "openWorkspace").map(call => call.input), [folder], "open folder goes to that path");
-    assert.equal(await js("document.querySelector('.fba-capacity [role=alert]')"), null, "no raw error for a deleted conversation");
-    assert.equal(await js("document.querySelector('.fba-capacity-files')"), null);
-    await capture("fba-deleted-dark");
-    await click(".fba-capacity-forget");
-    await waitFor("document.querySelectorAll('.fba-capacity-history li').length===2", "run removed from the list");
-    assert.equal(await js("document.querySelector('.fba-capacity-history li:first-child button').getAttribute('aria-current')"), "true", "the newest run is shown after removal");
-    assert.equal(await js("JSON.parse(localStorage.getItem('lxe.workbench.fba-capacity.runs.v1')).length"), 2);
+    assert.deepEqual(stop.input, { session_id: "task-full-session-2" }, "a queued run is stopped without its turn id");
+    assert.equal(await js("document.querySelector('.skill-task > [role=alert]')"), null, "stopping a queued run shows no error");
+    // A run whose conversation was deleted says so instead of failing to read its files, and can be removed from the list.
+    assert.equal(await js("document.querySelectorAll('.skill-task-history li').length"), 3);
+    await js("behavior.skillTask.deleteSession('task-session')");
+    await click(".skill-task-history li:last-child button");
+    await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='deleted'", "deleted conversation noticed");
+    assert.ok(await js("document.querySelector('.skill-task-history li:last-child .skill-task-history-state').textContent === '对话已删除'"));
+    assert.deepEqual(await js("[...document.querySelectorAll('.skill-task-actions button')].map(button => button.textContent)"), ["从记录中移除"], "only removal is left");
+    assert.equal(await js("document.querySelector('.skill-task [role=alert]')"), null, "no raw error for a deleted conversation");
+    assert.equal(await js("document.querySelector('.skill-task-files')"), null);
+    await capture("task-deleted-dark");
+    await click(".skill-task-forget");
+    await waitFor("document.querySelectorAll('.skill-task-history li').length===2", "run removed from the list");
+    assert.equal(await js("document.querySelector('.skill-task-history li:first-child button').getAttribute('aria-current')"), "true", "the newest run is shown after removal");
+    assert.equal(await js(`JSON.parse(localStorage.getItem('${storageKey("runs")}')).length`), 2);
     assert.equal((await state()).calls.filter(call => call.operation === "sessions.delete").length, 0, "removal never deletes the conversation");
-    assert.ok(await js("[...document.querySelectorAll('.fba-capacity-actions button')].some(button => button.textContent === '从记录中移除')"), "a finished run can be removed too");
+    assert.ok(await js("[...document.querySelectorAll('.skill-task-actions button')].some(button => button.textContent === '从记录中移除')"), "a finished run can be removed too");
     await win.setContentSize(480, 900); await open(1, "en", "tasks");
     // A reload recreates the in-memory fixture; the run itself comes back from local history.
-    await js("behavior.fba.phase('completed')");
-    await waitFor("document.querySelector('.fba-capacity-state')?.dataset.state==='completed'", "history restored");
-    await waitFor("[...document.querySelectorAll('.fba-capacity-dot')].every(dot => dot.dataset.state==='completed')", "older rows refresh until they settle");
-    assert.equal(await js("document.querySelectorAll('.fba-capacity-chip input:checked').length"), 9, "last selection is remembered");
-    assert.equal(await js("document.querySelector('.fba-capacity-switch input').checked"), true, "Full access choice is remembered");
-    await capture("fba-narrow-en", true);
+    await js("behavior.skillTask.phase('completed')");
+    await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='completed'", "history restored");
+    await waitFor("[...document.querySelectorAll('.skill-task-dot')].every(dot => dot.dataset.state==='completed')", "older rows refresh until they settle");
+    await waitFor("document.querySelectorAll('.skill-task-chips input:checked').length===9", "last values are remembered");
+    assert.equal(await js("document.querySelector('.skill-task-form textarea').value"), "SP2600123456");
+    assert.equal(await js(`document.querySelector('${toggle}').checked`), true, "Full access choice is remembered");
+    await capture("task-narrow-en", true);
     await win.setContentSize(1200, 900);
+  });
+  const invoiceField = { id: "source", label: "发货单", type: "file", multiple: false, required: true, extensions: ["xlsx"] };
+  const openFileTask = (fields, fullAccess) => open(1, "zh", "tasks", () => js(`
+    localStorage.removeItem('${storageKey("runs")}');
+    localStorage.removeItem('${storageKey("form")}');
+    localStorage.setItem('${storageKey("full-access")}', '{"confirmed":true,"enabled":${fullAccess}}');
+    behavior.skillTask.extraFields(${JSON.stringify(fields)});
+    behavior.skillTask.phase('completed');
+  `));
+  await step("File fields receive local drops and send selected attachments with either permission mode", async () => {
+    await openFileTask([invoiceField, { id: "extras", label: "明细", type: "file", multiple: true, required: false, extensions: ["csv"] }], false);
+    const zone = ".skill-task-dropzone";
+    await waitFor(`document.querySelectorAll('${zone}').length === 2`, "file fields ready");
+    await click(".skill-task-chips input");
+    await click(zone + " button");
+    assert.deepEqual((await state()).calls.filter(call => call.operation === "selectFiles").at(-1).input,
+      { extensions: ["xlsx"], multiple: false });
+    const list = ".skill-task-input-files li";
+    assert.match(await js(`document.querySelector('${list}').textContent`), /invoice\.xlsx.*1 KB/);
+    await click(list + " button");
+    assert.equal(await js(`document.querySelector('${list}')`), null);
+    assert.ok((await state()).calls.some(call => call.operation === "discardFiles" && call.input.includes("selected-invoice")));
+    await click(".skill-task-start button");
+    assert.equal((await state()).calls.some(call => call.operation === "sessions.send"), false);
+    assert.match(await js("document.querySelector('.skill-task-input-files [role=alert]').textContent"), /请选择|选择一个文件/);
+    await click(".skill-task-input-files:last-of-type .skill-task-dropzone button");
+    assert.deepEqual((await state()).calls.filter(call => call.operation === "selectFiles").at(-1).input,
+      { extensions: ["csv"], multiple: true });
+    assert.match(await js("document.querySelector('.skill-task-input-files:last-of-type [role=alert]').textContent"), /invoice\.xlsx/);
+
+    const drop = (target, names) => js(`(() => {
+      const dataTransfer = new DataTransfer();
+      for (const name of ${JSON.stringify(names)}) dataTransfer.items.add(new File(["1"], name));
+      const event = new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer });
+      ${target}.dispatchEvent(event);
+      return event.defaultPrevented;
+    })()`);
+    assert.ok(await drop("document.body", ["outside.csv"]));
+    assert.equal((await state()).calls.some(call => call.operation === "dropFiles"), false);
+    assert.ok(await drop(`document.querySelectorAll('${zone}')[1]`, ["detail.csv", "bad.txt"]));
+    await waitFor("document.querySelector('.skill-task-input-files:last-of-type [role=alert]')?.textContent.includes('bad.txt')", "filtered drop");
+    await click(zone + " button");
+    await js("behavior.skillTask.sendError('fixture send error')");
+    await click(".skill-task-start button");
+    assert.match(await js("document.querySelector('.skill-task > [role=alert]').textContent"), /fixture send error/);
+    assert.equal(await js(`document.querySelectorAll('${list}').length`), 2);
+    await js("behavior.skillTask.sendError('')");
+    await click(".skill-task-start button");
+    await waitFor("document.querySelector('.skill-task-state')?.dataset.state === 'completed'", "files sent");
+    const send = (await state()).calls.filter(call => call.operation === "sessions.send").at(-1);
+    assert.deepEqual(send.input.attachment_ids, ["selected-invoice", "drop-detail.csv"]);
+    assert.equal(send.input.session_id, undefined);
+    assert.equal(await js(`document.querySelectorAll('${list}').length`), 0);
+    await click(zone + " button");
+    await click(".skill-task-access .skill-task-switch input");
+    await click(".skill-task-start button");
+    const full = (await state()).calls.filter(call => call.operation === "sessions.send").at(-1);
+    assert.equal(full.input.session_id, "task-full-session-1");
+    assert.deepEqual(full.input.attachment_ids, ["selected-invoice"]);
+  });
+  await step("A failed Full access attachment send restores the reused blank session or reports both errors", async () => {
+    await openFileTask([invoiceField], true);
+    await click(".skill-task-chips input");
+    await click(".skill-task-dropzone button");
+    // New conversation uses sessions.create for the selected workspace.
+    const rpc = (operation, input) => js(`window.lxe.dashboard.call(${JSON.stringify({ operation, input })})`);
+    const workspace = await rpc("workspaces.register", { directory: "/fixture/default" });
+    const newConversation = () => rpc("sessions.create", { workspace_id: workspace.workspace_id });
+    const { session_id } = await newConversation();
+    await rpc("sessions.permission.set", { session_id, permission_mode: "read-only" });
+    const sendError = "ENOENT: no such file or directory, stat '/fixture/invoice.xlsx'";
+    await js(`behavior.skillTask.sendError(${JSON.stringify(sendError)})`);
+    const submit = async () => {
+      const before = (await state()).calls.length;
+      await click(".skill-task-start button");
+      return (await state()).calls.slice(before).filter(call =>
+        ["sessions.create", "sessions.permission.set", "sessions.send", "sessions.delete"].includes(call.operation));
+    };
+    const alert = () => js("document.querySelector('.skill-task > [role=alert]').textContent");
+    const failed = await submit();
+    assert.deepEqual(failed.map(call => call.operation), ["sessions.create", "sessions.permission.set", "sessions.send", "sessions.permission.set"]);
+    assert.deepEqual(failed[1].input, { session_id, permission_mode: "danger-full-access" });
+    assert.equal(failed[2].input.session_id, session_id);
+    assert.deepEqual(failed[2].input.attachment_ids, ["selected-invoice"]);
+    assert.deepEqual(failed[3].input, { session_id, permission_mode: "read-only" });
+    assert.equal(await alert(), sendError);
+    const reused = await newConversation();
+    assert.equal(reused.session_id, session_id);
+    assert.equal(reused.permission_mode, "read-only");
+    assert.equal(reused.blank, true);
+
+    await js("behavior.skillTask.permissionError('danger-full-access', 'fixture elevation error')");
+    const elevation = await submit();
+    assert.deepEqual(elevation.map(call => call.operation), ["sessions.create", "sessions.permission.set", "sessions.permission.set"]);
+    assert.deepEqual(elevation[2].input, { session_id, permission_mode: "read-only" });
+    assert.equal(await alert(), "fixture elevation error");
+    await js("behavior.skillTask.permissionError('danger-full-access', '')");
+
+    const restoreError = "SQLITE_READONLY: fixture permission update denied";
+    await js(`behavior.skillTask.permissionError('read-only', ${JSON.stringify(restoreError)})`);
+    await submit();
+    const message = await alert();
+    assert.ok(message.startsWith(sendError), message);
+    assert.ok(message.includes(restoreError), message);
+    assert.equal((await newConversation()).permission_mode, "danger-full-access");
+
+    const alreadyFull = await submit();
+    assert.deepEqual(alreadyFull.map(call => call.operation), ["sessions.create", "sessions.send"]);
+    assert.equal(await alert(), sendError);
   });
 };

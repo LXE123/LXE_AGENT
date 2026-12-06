@@ -1,4 +1,5 @@
 import { Brain } from "lucide-react";
+import { ICON } from "../icon-size";
 
 import geminiColor from "../../assets/providers/google/gemini-color.svg";
 import kimiIconRound from "../../assets/providers/kimi/kimi-icon-round.png";
@@ -19,7 +20,7 @@ export function providerBrandKind(provider: string | null | undefined): Provider
 export function ProviderBrandMark({
   className = "",
   provider,
-  size = 20,
+  size = ICON.lg,
 }: {
   className?: string;
   provider: string | null | undefined;

@@ -1,8 +1,10 @@
+import { Tooltip } from "../shared/ui/tooltip";
+import { Button } from "../shared/ui/button";
 import {useEffect,useRef,useState} from "react";
-import {createPortal} from "react-dom";
 import {Download,AlertCircle,RefreshCw,Check} from "lucide-react";
 import type {DesktopUpdateState} from "@lxe/desktop-protocol";
-import {useDialogFocus} from "../shared/ui/use-dialog-focus";
+import { ICON } from "../shared/icon-size";
+import { Dialog } from "../shared/ui/dialog";
 import {useUiText} from "../shared/i18n";
 
 export function UpdateControl({manual=false,checkRequest=0}:{manual?:boolean;checkRequest?:number}){
@@ -22,7 +24,6 @@ export function UpdateControl({manual=false,checkRequest=0}:{manual?:boolean;che
   setOpen(false);
   if(!manual&&["idle","paused"].includes(state.phase))focusSettings();
  };
- const dialog=useDialogFocus<HTMLDivElement>(open,close);
  useEffect(()=>{
   const api=window.lxe?.desktop;
   if(!api?.getUpdateState)return;
@@ -63,45 +64,45 @@ export function UpdateControl({manual=false,checkRequest=0}:{manual?:boolean;che
  const manualLabel=working?label:ready?t.restart:available?t.download:state.phase==="error"?t.details:state.phase==="paused"?t.paused:noUpdate?t.noUpdate:t.check;
  return <>
   {manual?<span className="lxe-update-manual" aria-live="polite">
-   <button type="button" className="lxe-update-manual-button" disabled={busy||working}
-    title={state.phase==="error"?t.details:ready?t.restart:t.check}
-    aria-label={noUpdate?`${manualLabel} · ${t.check}`:manualLabel}
-    onClick={()=>{if(ready||available||state.phase==="error")setOpen(true);else void action();}}>
-    {working?<svg aria-hidden="true" viewBox="0 0 32 32" className={"lxe-update-ring"+(percent===undefined?" is-spinning":"")}>
-     <circle cx="16" cy="16" r="13" className="ring-track"/>
-     <circle cx="16" cy="16" r="13" className="ring-progress" pathLength="100" strokeDasharray="100" strokeDashoffset={percent===undefined?72:100-percent}/>
-    </svg>:state.phase==="error"?<AlertCircle size={14}/>:noUpdate?<Check size={14}/>:<RefreshCw size={14}/>}
-    <span>{manualLabel}</span>
-   </button>
+   <Tooltip content={state.phase==="error"?t.details:ready?t.restart:t.check}>
+     <button type="button" className="lxe-update-manual-button" disabled={busy||working}
+      aria-label={noUpdate?`${manualLabel} · ${t.check}`:manualLabel}
+      onClick={()=>{if(ready||available||state.phase==="error")setOpen(true);else void action();}}>
+      {working?<svg aria-hidden="true" viewBox="0 0 32 32" className={"lxe-update-ring"+(percent===undefined?" is-spinning":"")}>
+       <circle cx="16" cy="16" r="13" className="ring-track"/>
+       <circle cx="16" cy="16" r="13" className="ring-progress" pathLength="100" strokeDasharray="100" strokeDashoffset={percent===undefined?72:100-percent}/>
+      </svg>:state.phase==="error"?<AlertCircle size={ICON.sm}/>:noUpdate?<Check size={ICON.sm}/>:<RefreshCw size={ICON.sm}/>}
+      <span>{manualLabel}</span>
+     </button>
+   </Tooltip>
   </span>:!["idle","paused"].includes(state.phase)?
    <span className="lxe-update-slot">
-    <button type="button" className={"lxe-update-button"+(ready?" is-ready":"")+(ring?" is-working":"")}
-     title={label} aria-label={label} onClick={()=>setOpen(true)}>
-     {ring?<svg aria-hidden="true" viewBox="0 0 32 32" className={"lxe-update-ring"+(percent===undefined?" is-spinning":"")}>
-      <circle cx="16" cy="16" r="13" className="ring-track"/>
-      <circle cx="16" cy="16" r="13" className="ring-progress" pathLength="100" strokeDasharray="100"
-       strokeDashoffset={percent===undefined?72:100-percent}/>
-     </svg>:null}
-     {state.phase==="error"?<AlertCircle size={16}/>:<Download size={16}/>}
-     {ready?<span className="lxe-update-label">{t.update}</span>:null}
-    </button>
+    <Tooltip content={label}>
+      <button type="button" className={"lxe-update-button"+(ready?" is-ready":"")+(ring?" is-working":"")} aria-label={label} onClick={()=>setOpen(true)}>
+       {ring?<svg aria-hidden="true" viewBox="0 0 32 32" className={"lxe-update-ring"+(percent===undefined?" is-spinning":"")}>
+        <circle cx="16" cy="16" r="13" className="ring-track"/>
+        <circle cx="16" cy="16" r="13" className="ring-progress" pathLength="100" strokeDasharray="100"
+         strokeDashoffset={percent===undefined?72:100-percent}/>
+       </svg>:null}
+       {state.phase==="error"?<AlertCircle size={ICON.md}/>:<Download size={ICON.md}/>}
+       {ready?<span className="lxe-update-label">{t.update}</span>:null}
+      </button>
+    </Tooltip>
    </span>:null}
-  {open?createPortal(<div className="modal-backdrop lxe-update-backdrop desktop-settings-theme" onMouseDown={event=>{if(event.target===event.currentTarget){event.preventDefault();close();}}}>
-   <div ref={dialog} role="dialog" aria-modal="true" aria-label={t.title} tabIndex={-1} className="lxe-update-dialog">
-    <h2>{t.title}{state.release?" · "+state.release.version:""}</h2>
+  {open && <Dialog size="sm" className="lxe-update-dialog desktop-settings-theme" closeButton={false}
+    title={t.title + (state.release ? " · " + state.release.version : "")} aria-label={t.title}
+    busy={installLocked} onClose={close} footer={<div className="lxe-update-actions">
+     <Button size="lg" onClick={close} disabled={installLocked}>{ready?t.later:t.close}</Button>
+     {state.phase==="error"&&state.failedOperation!=="check"?<Button size="lg" disabled={busy||working} onClick={()=>void action("check")}>{t.check}</Button>:null}
+     {ready||available||state.phase==="error"?<Button variant="primary" size="lg" className="lxe-update-primary" disabled={busy||working||installLocked} onClick={()=>void action(ready?"install":available?"download":state.failedOperation??"check")}>
+       {ready?t.restart:available?t.download:t.retry}
+     </Button>:null}
+    </div>}>
     {state.release?<p className="lxe-update-notes">{state.release.notes}</p>:null}
     {working?<p role="status">{label}</p>:null}
     {state.lastAttempt?<p role="status">{state.lastAttempt}</p>:null}
     {state.message?<p role={state.phase==="error"?"alert":"status"}>{state.message}</p>:null}
     {ready?<p>{t.confirm}</p>:null}
-    <div className="lxe-update-actions">
-     <button type="button" onClick={close} disabled={installLocked}>{ready?t.later:t.close}</button>
-     {state.phase==="error"&&state.failedOperation!=="check"?<button type="button" disabled={busy||working} onClick={()=>void action("check")}>{t.check}</button>:null}
-     {ready||available||state.phase==="error"?<button type="button" className="lxe-update-primary" disabled={busy||working||installLocked} onClick={()=>void action(ready?"install":available?"download":state.failedOperation??"check")}>
-      {ready?t.restart:available?t.download:t.retry}
-     </button>:null}
-    </div>
-   </div>
-  </div>,document.body):null}
+  </Dialog>}
  </>;
 }

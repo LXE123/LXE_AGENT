@@ -1,9 +1,9 @@
 .conversation-process-toggle {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   width: 100%;
-  padding: 4px 0;
+  padding: var(--space-4) 0;
   border: 0;
   background: transparent;
   color: inherit;
@@ -18,19 +18,19 @@
 
 .process-thinking-paragraphs {
   display: grid;
-  gap: 9px;
+  gap: var(--space-8);
 }
 
 .input-attachment-preview {
   width: 48px;
   height: 48px;
   object-fit: contain;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 
 .input-attachment-info {
   display: grid;
-  gap: 2px;
+  gap: var(--space-2);
   min-width: 0;
   text-align: left;
 }
@@ -42,16 +42,16 @@
 }
 
 .input-attachment-suffix {
-  color: var(--muted);
-  font-size: 0.6875rem;
-  line-height: 1.3;
+  color: var(--text-soft);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-tight);
 }
 
 .input-attachment-draft {
   flex-wrap: nowrap;
   overflow-x: auto;
   min-width: 0;
-  gap: 8px;
+  gap: var(--space-8);
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
 }
@@ -59,24 +59,25 @@
 .input-attachment-draft > .input-attachment-chip {
   position: relative;
   flex-shrink: 0;
-  height: 54px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .input-attachment-image {
   width: 54px;
+  height: 54px;
   overflow: hidden;
 }
 
 .input-attachment-file {
   width: 224px;
+  min-height: 54px;
 }
 
 .input-attachment-file .turn-file-chip {
   width: 100%;
-  height: 100%;
-  gap: 8px;
-  padding: 6px 26px 6px 6px;
+  align-self: stretch;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-24) var(--space-6) var(--space-6);
 }
 
 .input-attachment-file-icon {
@@ -84,9 +85,9 @@
   place-items: center;
   flex: 0 0 40px;
   height: 40px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--surface);
-  color: var(--muted);
+  color: var(--text-soft);
 }
 
 .input-attachment-file-icon > img {
@@ -95,21 +96,16 @@
   object-fit: contain;
 }
 
-.input-attachment-file-icon > svg {
-  width: 20px;
-  height: 20px;
-}
-
 .input-attachment-file .input-attachment-info,
 .sent-file-card .input-attachment-info {
   flex: 1;
-  gap: 2px;
-  font-size: 0.8125rem;
+  gap: var(--space-2);
+  font-size: var(--font-size-ui);
 }
 
 .input-attachment-file .input-attachment-suffix,
 .sent-file-card .input-attachment-suffix {
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
 }
 
 .input-attachment-image .turn-file-chip {
@@ -127,33 +123,60 @@
   border-radius: inherit;
 }
 
-.input-attachment-draft .input-attachment-remove {
+/* The image covers the button background and its scrollport clips outer
+   shadows. Paint the keyboard indicator above the image. */
+.input-attachment-image .turn-file-chip, .sent-image-tile {
+  position: relative;
+  outline: none;
+}
+.input-attachment-image .turn-file-chip:focus-visible::after,
+.sent-image-tile:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
+}
+
+/* A plain button rather than IconButton: it floats over the image, so it needs
+   its own opaque surface and a size that leaves the thumbnail visible. */
+.input-attachment-draft .input-attachment-overlay-remove {
   position: absolute;
   top: 4px;
   right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 20px;
   height: 20px;
   margin: 0;
+  border: 0;
+  border-radius: var(--radius-full);
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 1px 4px #0003;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
 }
 
-.input-attachment-draft .input-attachment-remove:hover {
-  background: var(--surface-subtle);
+.input-attachment-draft .input-attachment-overlay-remove:hover {
+  background: var(--bg);
 }
 
-.input-attachment-draft .input-attachment-remove:focus-visible {
-  outline: 2px solid var(--text);
-  outline-offset: 1px;
+.input-attachment-draft .input-attachment-overlay-remove:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset), var(--shadow-sm);
 }
 
 /* Sent attachments sit above the text bubble, within the same message. */
 .conversation-feed .message-with-meta.role-user.has-sent-attachments {
   width: 100%;
   max-width: min(780px, 90%);
-  margin-top: 22px;
-  gap: 10px;
+  margin-top: var(--space-20);
+  gap: var(--space-10);
 }
 .conversation-feed .message-with-meta.role-user.has-sent-attachments > .message-card.role-user {
   width: fit-content;
@@ -164,20 +187,26 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 10px;
+  gap: var(--space-10);
   width: 100%;
   min-width: 0;
 }
 .sent-image-list, .sent-file-list {
   display: flex;
   flex-wrap: nowrap;
-  gap: 8px;
+  gap: var(--space-8);
   width: max-content;
   max-width: 100%;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
-  padding-bottom: 4px;
+  padding-bottom: var(--space-4);
+}
+/* Make room for the whole-card focus ring at the edges of the horizontal scroller. */
+.sent-file-list {
+  max-width: calc(100% + 2 * var(--space-4));
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) 0;
+  padding: var(--space-4);
 }
 .sent-image-item { flex: 0 0 96px; width: 96px; min-width: 0; }
 .sent-image-tile {
@@ -185,66 +214,48 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-8);
   width: 100%;
   aspect-ratio: 1;
   overflow: hidden;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--conversation-muted-fill);
-  color: var(--muted);
+  border-radius: var(--radius-lg);
+  background: var(--fill);
+  color: var(--text-soft);
   cursor: zoom-in;
 }
 .sent-image-tile > img { width: 100%; height: 100%; object-fit: cover; object-position: center; }
-.sent-image-tile > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 8px; }
+.sent-image-tile > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 var(--space-8); }
 .sent-image-tile:disabled { cursor: default; }
+.sent-attachment { flex: 0 0 auto; width: 224px; max-width: 100%; }
 .sent-file-with-actions {
-  display: flex;
-  position: relative;
-  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  width: 224px;
-  min-height: 54px;
-  min-width: 0;
-  max-width: 100%;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface-subtle);
+  column-gap: var(--space-8);
 }
-.sent-file-with-actions:has(> .sent-file-card:hover) { border-color: var(--border-strong); background: var(--surface-muted); }
 .sent-file-card {
   display: flex;
-  flex: 1;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   min-height: 52px;
   min-width: 0;
-  padding: 6px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
+  padding: var(--space-6);
   color: var(--text);
-  cursor: pointer;
-  text-align: left;
 }
-.sent-file-card:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.sent-attachment-error { display: block; font-size: 0.75rem; overflow-wrap: anywhere; color: var(--muted); }
-.sent-image-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  background: var(--scrim);
-  backdrop-filter: blur(1.25px);
+.sent-image-dialog::backdrop { backdrop-filter: blur(1.25px); }
+.sent-image-dialog {
+  width: 100%;
+  max-width: none;
+  height: calc(100dvh - var(--desktop-caption-height, 0px));
+  max-height: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
   -webkit-app-region: no-drag;
 }
-.sent-image-dialog {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
+.sent-image-dialog[open] { display: flex; flex-direction: column; }
 .image-preview-toolbar {
   position: absolute;
   inset: 8px 10px auto;
@@ -252,68 +263,50 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-16);
   pointer-events: none;
 }
 :root:has(.desktop-platform-darwin) .image-preview-toolbar {
   inset-inline-start: 78px; /* Clear the native traffic lights. */
 }
-.image-preview-info,
-.image-preview-toolbar > button {
+.image-preview-info {
   pointer-events: auto;
-  background: color-mix(in srgb, var(--cds-surface-popover) 94%, transparent);
-  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface-popover) 94%, transparent);
+  border-radius: var(--radius-full);
+}
+.image-preview-toolbar > .image-preview-close {
+  pointer-events: auto;
 }
 .image-preview-info {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   min-width: 0;
   min-height: 32px;
-  padding-inline: 12px;
+  padding-inline: var(--space-12);
 }
 .image-preview-name {
   display: flex;
   min-width: 0;
-  font-size: .875rem;
-  font-weight: 500;
+  font-size: var(--font-size-body-sm);
+  font-weight: var(--font-weight-medium);
   white-space: nowrap;
 }
 .image-preview-name > span { overflow: hidden; text-overflow: ellipsis; }
 .image-preview-name > span:nth-child(2) { flex-shrink: 0; max-width: 12ch; }
-.image-preview-source { flex: none; color: var(--muted); font-size: .75rem; }
-.image-preview-toolbar > button {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  color: var(--muted);
-}
-.image-preview-toolbar > button:hover { background: var(--cds-surface-popover); color: var(--text); }
-.image-preview-toolbar > button:active { background: color-mix(in srgb, var(--cds-surface-popover) 85%, var(--text)); }
-.image-preview-toolbar > button:focus-visible { outline: 0; box-shadow: var(--cds-focus); }
+.image-preview-source { flex: none; color: var(--text-soft); font-size: var(--font-size-small); }
 .image-preview-stage {
+  pointer-events: none;
   flex: 1;
   min-height: 0;
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
-  padding: 52px 24px;
+  padding: 52px var(--space-24);
 }
-.image-preview-stage > img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+.image-preview-stage > img { pointer-events: auto; display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
 .image-preview-error {
   align-self: center;
   max-width: calc(100% - 32px);
-  margin: 0 0 16px;
-  padding: 8px 16px;
-  max-height: 30%;
-  border-radius: 8px;
-  overflow: auto;
-  overflow-wrap: anywhere;
-  background: var(--danger-soft);
-  color: var(--danger);
-  font-size: .8125rem;
+  margin: 0 0 var(--space-16);
 }

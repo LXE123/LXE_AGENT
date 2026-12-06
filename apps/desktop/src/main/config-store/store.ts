@@ -150,6 +150,8 @@ export class DesktopConfigStore {
 
   cloudObservedDevice() { return this.cloud.observedDevice(); }
 
+  cloudPermissionChecked(): boolean { return this.cloud.permissionChecked(); }
+
   cloudPermissionSnapshot(): DesktopCloudPermissionSnapshot | null {
     return this.cloud.permissionSnapshot();
   }
@@ -168,5 +170,9 @@ export class DesktopConfigStore {
 
   environment(): Record<string, string> {
     return this.setup.environment();
+  }
+
+  loggingEnvironment(): Record<string, string> {
+    return this.setup.loggingEnvironment();
   }
 }

@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
-import { dashboardRouteFromHistory, readStoredCapabilityView, storeCapabilityView } from "./navigation";
-import type { DashboardRouteSelection, DashboardSection, CapabilityView, ActivityView, WorkbenchView } from "./navigation";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { dashboardRouteFromHistory, readStoredCapabilityView, storeCapabilityView, type CapabilityView, type Navigate } from "./navigation";
 
 export function browserStorage(): Storage | undefined {
   try {
@@ -10,84 +9,38 @@ export function browserStorage(): Storage | undefined {
   }
 }
 
-function routeStateFromLocation(): DashboardRouteSelection {
-  const storedCapabilityView = readStoredCapabilityView(browserStorage());
-  return dashboardRouteFromHistory(window.history.state, storedCapabilityView);
-}
-
 export function useDashboardNavigation() {
-  const [initialRoute] = useState(() => routeStateFromLocation());
-  const [activeSection, setActiveSection] = useState<DashboardSection>(initialRoute.section);
-  const [capabilityView, setCapabilityView] = useState<CapabilityView>(initialRoute.capabilityView);
-  const [activityView, setActivityView] = useState<ActivityView>(initialRoute.activityView);
-  const [workbenchView, setWorkbenchView] = useState<WorkbenchView>(initialRoute.workbenchView);
+  const lastCapabilityView = useRef<CapabilityView>(undefined);
+  const lastView = useCallback(() => lastCapabilityView.current ?? readStoredCapabilityView(browserStorage()), []);
+  const restore = useCallback(() => dashboardRouteFromHistory(window.history.state, lastView()), [lastView]);
+  const [route, setRoute] = useState(restore);
+
+  useLayoutEffect(() => {
+    // Give even a bare capabilities entry its original view for a later Back.
+    const entry = window.history.state;
+    if (entry?.section !== route.section || entry.view !== route.view || !Object.hasOwn(entry, "view")) {
+      window.history.replaceState(route, "");
+    }
+    if (route.section === "capabilities") {
+      lastCapabilityView.current = route.view;
+      storeCapabilityView(route.view, browserStorage());
+    }
+  }, [route]);
 
   useEffect(() => {
-    const handlePopState = () => {
-      const nextRoute = routeStateFromLocation();
-      setActiveSection(nextRoute.section);
-      setCapabilityView(nextRoute.capabilityView);
-      setActivityView(nextRoute.activityView);
-      setWorkbenchView(nextRoute.workbenchView);
-    };
+    const handlePopState = () => setRoute(restore());
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
-  }, []);
+  }, [restore]);
 
-  useEffect(() => {
-    storeCapabilityView(capabilityView, browserStorage());
-  }, [capabilityView]);
+  const navigate: Navigate = (...[section, view]) => {
+    const next = dashboardRouteFromHistory(view === undefined ? { section } : { section, view }, lastView());
+    const current = window.history.state;
+    if (window.location.pathname === "/" && current?.section === next.section && current.view === next.view) return;
+    window.history.pushState(next, "", "/");
+    if (next.section === "capabilities") lastCapabilityView.current = next.view;
+    setRoute(next);
+  };
 
-  function pushDashboardRoute(
-    section: DashboardSection,
-    nextCapabilityView = capabilityView,
-    nextActivityView = activityView,
-    nextWorkbenchView = workbenchView,
-  ) {
-    const nextState = {
-      section,
-      capabilityView: nextCapabilityView,
-      activityView: nextActivityView,
-      workbenchView: nextWorkbenchView,
-    };
-    const currentState = window.history.state;
-    const stateChanged = currentState?.section !== section
-      || currentState?.capabilityView !== nextCapabilityView
-      || currentState?.activityView !== nextActivityView
-      || currentState?.workbenchView !== nextWorkbenchView;
-    if (window.location.pathname !== "/" || stateChanged) {
-      window.history.pushState(nextState, "", "/");
-    }
-  }
-
-  function openDashboardSection(section: DashboardSection) {
-    const nextActivityView = section === "activity" ? "stats" : activityView;
-    // Re-entering the workbench from the sidebar always lands on the tool index.
-    const nextWorkbenchView = section === "workbench" ? "tasks" : workbenchView;
-    pushDashboardRoute(section, capabilityView, nextActivityView, nextWorkbenchView);
-    setActiveSection(section);
-    setActivityView(nextActivityView);
-    setWorkbenchView(nextWorkbenchView);
-  }
-
-  function openWorkbenchView(view: WorkbenchView) {
-    pushDashboardRoute("workbench", capabilityView, activityView, view);
-    setActiveSection("workbench");
-    setWorkbenchView(view);
-  }
-
-  function openCapabilityView(view: CapabilityView) {
-    pushDashboardRoute("capabilities", view, activityView);
-    setActiveSection("capabilities");
-    setCapabilityView(view);
-  }
-
-  function openActivityView(view: ActivityView) {
-    pushDashboardRoute("activity", capabilityView, view);
-    setActiveSection("activity");
-    setActivityView(view);
-  }
-
-  return { activeSection, capabilityView, activityView, workbenchView,
-    openDashboardSection, openWorkbenchView, openCapabilityView, openActivityView } as const;
+  return { route, navigate };
 }

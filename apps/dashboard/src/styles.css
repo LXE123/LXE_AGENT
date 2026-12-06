@@ -3,17 +3,15 @@
    file wins over an earlier one at equal specificity, so do not reorder these
    imports without checking the rules they share. Add new rules to the file that
    owns the area, or append a new import at the end. */
-@import "./shared/workspace-subnav.css";
-
 /* Fonts, design tokens, light/dark palettes, brand hues and element resets. */
 @import "./styles/base.css";
 /* Electron shell: window frame, onboarding, settings, cloud and diagnostics. */
 @import "./styles/desktop-shell.css";
 /* Capabilities > connections (MCP) page. */
 @import "./styles/connections.css";
-/* App frame, sidebar, main header, pills, stats tiles, tabs, workspace views. */
+/* App frame, sidebar, pills, stats tiles, tabs, workspace views. */
 @import "./styles/app-layout.css";
-/* Query notices, session list/table and shared row/muted/mono/grid helpers. */
+/* Query notices, session list and shared row/muted/mono/grid helpers. */
 @import "./styles/sessions-index.css";
 /* Capabilities > models: cards, providers, MCP badges, thinking levels. */
 @import "./styles/models.css";
@@ -27,11 +25,11 @@
 @import "./styles/detail-modal.css";
 /* Activity > usage stats. */
 @import "./styles/usage.css";
-/* Home page and runtime status chip/popover. */
-@import "./styles/home-runtime.css";
+/* Runtime status chip and popover. */
+@import "./styles/runtime-status.css";
 /* Conversation workspace: session sidebar layer. */
 @import "./styles/workspace-sidebar.css";
-/* Conversation workspace: view, welcome, turns, composer, pickers, page hues. */
+/* Conversation workspace: view, welcome, turns, composer, pickers. */
 @import "./styles/conversation-workspace.css";
 /* Workbench pages and input assets. */
 @import "./styles/workbench.css";

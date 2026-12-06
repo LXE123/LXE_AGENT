@@ -2,7 +2,7 @@
 
 本文保留 [PR #94](https://github.com/LXE123/LXE_AGENT/pull/94) 的验证证据。样本与 HTTP 504 记录来自[作者原始交接](https://github.com/LXE123/LXE_AGENT/blob/4f012372e57135dd7df3cabf66bb1a84a49ce7bc/docs/record/20261016-shangman-enabled-export-handoff.md)，最终源码验证见[维护者合并前评论](https://github.com/LXE123/LXE_AGENT/pull/94#issuecomment-6297988863)。本次整理未重新读取业务样本或访问生产 ERP。
 
-当前操作和接口流程由[上马导出 Skill](../../skills/shangman-products-export/SKILL.md)维护：`lxeskill shangman products export` 下载官方 XLSX，再按 `status=2` 列表中的商品编码和创建时间精确匹配保留行。列表只确定范围，不替换官方库存、销量或其他业务字段；启用状态不代表平台在售、有销量或必须备货。
+当前操作和接口流程由[上马导出 Skill](../../skills/overseas-warehouse-reports/SKILL.md#上马商品导出)维护：`lxeskill shangman products export` 下载官方 XLSX，再按 `status=2` 列表中的商品编码和创建时间精确匹配保留行。列表只确定范围，不替换官方库存、销量或其他业务字段；启用状态不代表平台在售、有销量或必须备货。
 
 ## 最终源码验证
 

@@ -1,6 +1,6 @@
 # 马帮 TMS 导出验收
 
-本文集中保存真实导出、模型轨迹和异常诊断的证据。操作、范围和命令由 [TMS Skill](../../skills/mabang-tms-products-export/SKILL.md) 维护；配置与架构见项目手册，不在验收记录中另存一份实现说明。
+本文集中保存真实导出、模型轨迹和异常诊断的证据。操作、范围和命令由 [TMS Skill](../../skills/overseas-warehouse-reports/SKILL.md#马帮-tms-导出) 维护；配置与架构见项目手册，不在验收记录中另存一份实现说明。
 
 2026-10-16 至 20 日的作者证据来自 [PR #95 合并时的交接记录](https://github.com/LXE123/LXE_AGENT/blob/44c45e9ad17f0f0adc5b94fa272276ff228d6985/docs/record/20261016-mabang-tms-warehouse-export-handoff.md)。本次整理未重新调用生产 ERP、读取业务文件或执行模型验收；历史结果只对应注明的版本和环境，不累加测试数。
 

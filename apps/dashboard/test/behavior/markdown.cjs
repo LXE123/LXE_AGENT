@@ -1,3 +1,4 @@
+const { assertFocus } = require("./focus.cjs");
 const assert = require("node:assert/strict");
 
 module.exports = async ({ win, js, step, settle, waitFor, focus, key }) => {
@@ -89,20 +90,20 @@ module.exports = async ({ win, js, step, settle, waitFor, focus, key }) => {
         await focus('.skill-detail-header-actions button');
         await key('Tab', ['shift']);
         const layout = await js(`(() => {
-          const picker = document.querySelector('.skill-file-select:focus-visible');
+          const picker = document.querySelector('.skill-file-select select:focus-visible');
           if (!picker) return null;
-          const viewport = picker.closest('.modal-content');
+          const viewport = picker.closest('.ui-dialog-body');
           const select = picker.getBoundingClientRect();
           const description = document.querySelector('.skill-detail-description').getBoundingClientRect();
           const body = viewport.querySelector('.skill-detail-body');
           const divider = body.getBoundingClientRect().top;
           const firstBlock = body.querySelector('.skill-markdown > :first-child').getBoundingClientRect();
-          return { ring: getComputedStyle(picker).boxShadow, topGap: select.top - viewport.getBoundingClientRect().top,
+          return { topGap: select.top - viewport.getBoundingClientRect().top,
             sectionGaps: [select.top - description.bottom, divider - select.bottom,
               firstBlock.top - divider - body.clientTop] };
         })()`);
         assert.ok(layout, theme + ': keyboard focus reached the picker');
-        assert.notEqual(layout.ring, 'none');
+        await assertFocus(js, '--focus-glow-shadow');
         assert.ok(layout.topGap >= 3, `${theme}: the 3px focus ring has only ${layout.topGap}px of clearance`);
         assert.deepEqual(layout.sectionGaps, [16, 16, 16], `${theme} at ${width}px: section gaps`);
       }
@@ -124,9 +125,9 @@ module.exports = async ({ win, js, step, settle, waitFor, focus, key }) => {
       assert.deepEqual(headings.map(h => [h.tag, h.text, h.body]),
         Array.from({ length: 6 }, (_, i) => [`H${i + 1}`, `Heading ${i + 1}`, `Body ${i + 1}.`]));
       if (surface === "conversation") {
-        assert.deepEqual(headings.map(h => h.size), [22, 18, 16, 16, 14, 14]);
+        assert.deepEqual(headings.map(h => h.size), [22, 18, 15, 15, 14, 14]);
         assert.equal(headings[0].bodySize, 15);
-        for (const [lang, expected] of [["zh-CN", "24px"], ["en", "21px"]]) {
+        for (const [lang, expected] of [["zh-CN", "24px"], ["en", "22.5px"]]) {
           const lineHeight = await js(`(() => {
             document.documentElement.lang = ${JSON.stringify(lang)};
             return getComputedStyle(document.querySelector('.message-markdown p')).lineHeight;

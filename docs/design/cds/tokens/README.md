@@ -1,8 +1,126 @@
-# 色彩变量与使用方式
+# 设计变量
 
-这里保存两类数据：CDS 证据中的原始／派生变量，以及 **LXE 在提交 7e2bef2d 时采用的适配变量快照**。不要把它们混成同一份官方主题，或误认为历史快照覆盖了后续所有组件的局部样式。当前实现见[适配总表](../current-adaptation.md)与生产源码。
+dashboard 的字号、字重、颜色、圆角、阴影、动效、间距、层级、控件高度和图标尺寸都只在 [base.css](../../../../apps/dashboard/src/styles/base.css) 定义一次，组件按用途引用变量。亮暗主题用同一组名称：暗色只在 `:root[data-theme="dark"]` 里改值，组件不用写暗色规则。变量都在根元素上，所以移到 portal 的弹层也能取到。图标尺寸另有一份 TS 常量 [icon-size.ts](../../../../apps/dashboard/src/shared/icon-size.ts)，给组件的 `size` 用。
 
-## 文件入口
+每类变量各有一个测试，新代码写死数值时测试会失败并指出文件和行号。控件高度例外：布局也用高度，测试只检查变量的定义和引用。改值去 `base.css`，图标尺寸还要同步改 `icon-size.ts`，测试会核对两处的值；确实需要新的一档，先在 `base.css` 加变量，再在组件里用。
+
+## 变量分类
+
+| 类别 | 变量 | 怎么选 | 不受限的写法 | 测试 |
+| --- | --- | --- | --- | --- |
+| 字号 | `--font-size-caption/small/ui/body-sm/body/title-sm/title/display`，行高 `--line-height-tight/ui/read` | 按文字角色：徽标 caption，按钮和列表 ui，对话正文 body，页面标题 title | 无 | `type-scale.test.ts` |
+| 字重 | `--font-weight-read` 370 / `regular` 400 / `medium` 500 / `semibold` 600 | 标题、按钮、表头、加粗 semibold；行内的名称、数值、标签 medium；其余 regular；渲染出来的 Markdown 正文 read | `inherit` | `font-weight-scale.test.ts` |
+| 颜色 | 见下方颜色用途表 | 按用途，不按看起来的颜色 | 代码高亮的文字色（`code-highlight.css`）、模型品牌色（`models.css`）、遮罩 | `color-palette.test.ts` |
+| 圆角 | `--radius-xs` 4 / `sm` 6 / `md` 8 / `lg` 12 / `xl` 16 / `full` | 徽标 xs，按钮和输入框 md，卡片和弹层 lg，对话框 xl | 嵌套圆角用 `calc(外层 - 间距)` | `radius-scale.test.ts` |
+| 阴影 | `--shadow-sm` / `md` / `lg` | 静置的卡片 sm；菜单、弹层、提示、悬停抬起的卡片 md；对话框和浮在页面上的面板 lg | 焦点环、`0 0 0 Npx` 描边、inset 边框不算阴影 | `shadow-scale.test.ts` |
+| 焦点 | `--focus-shadow`、`--focus-shadow-inset`、`--focus-glow-shadow` | 普通按钮向外画，滚动列表和标签页向内画；有边框的控件用原边框画线，外侧加光晕 | 菜单项用背景高亮。高对比度模式用 1px 透明 outline 显示系统焦点色 | `focus-usage.test.ts` |
+| 动效 | `--duration-fast` 120ms / `base` 160ms / `slow` 240ms，曲线 `--ease-out` | 悬停和颜色变化 fast；开关、箭头、弹层出现 base；展开区块、面板、图表入场 slow | 循环动画（加载转圈、骨架屏）的周期；100ms 以下的错开延迟 | `motion-scale.test.ts` |
+| 间距 | `--space-2/4/6/8/10/12/16/20/24/32/40/48` | 图标与文字 4，控件之间 8，按钮和行内边距 12，卡片和对话框 16，分区 24，页面边距 32 | 1px 细线；聊天 markdown 里的 rem 段距；`calc()` 对齐计算；48px 以上用于避让其他元素的距离 | `spacing-scale.test.ts` |
+| 层级 | `--layer-raised/frame/overlay/dialog/toast/system` | 吸顶栏和输入框底座用 raised，窗口外框和导航用 frame，菜单、候选列表和全屏预览侧栏用 overlay，对话框和遮罩用 dialog，提示消息用 toast，Windows 标题栏菜单和窗口按钮用 system | 组件内部的 0–5、`auto` | `layer-scale.test.ts` |
+| 控件高度 | `--control-xs/sm/md/lg` | 行内操作 xs，菜单和密集列表 sm，常规表单和弹窗按钮 md，主导航和首次设置入口 lg | 图标、布局、内容卡片、开关和嵌套的小控件按各自用途定尺寸 | `control-scale.test.ts` |
+| 图标尺寸 | `ICON.xs/sm/md/lg/xl`、`--icon-xs/sm/md/lg/xl` | 控件内箭头 xs，小字旁 sm，列表行 md，主导航 lg，文件占位图 xl | SVG 填满容器用 `100%`，按比例确定尺寸用 `auto` | `icon-scale.test.ts` |
+
+同一层里需要分先后时，用 `calc(var(--layer-dialog) + 1)` 这样的写法，偏移可取 1–9。只给组件内部的元素排顺序时，可以直接写 0–5，比如让旋钮盖住轨道。
+
+圆角和间距用 px：用户调整文字大小时，半径和间距保持不变。字号用 rem，跟随文字大小设置一起缩放。带文字的控件用 `min-height`，文字变大时会跟着长高。
+
+## 控件高度
+
+| 变量 | 高度 | 用途 |
+| --- | --- | --- |
+| `--control-xs` | 28px | 行内图标操作、消息复制、语言和日期范围按钮 |
+| `--control-sm` | 32px | 打开方式菜单、引用候选、会话列表、设置弹窗的外观选项 |
+| `--control-md` | 36px | 常规表单、搜索框、弹窗的确认和取消按钮 |
+| `--control-lg` | 40px | 设置导航、侧栏新建对话、桌面路径输入框、首次设置的外观选项 |
+
+有可见文字的控件用 `min-height`。把字号调到「大」或标签换行时，文字、上下内边距和边框可以撑高整行。纯图标方按钮的 `height` 和 `width` 用同一档，图形本身按需要留白。输入框和按钮拼接时，旁边的按钮随行拉伸。
+
+面板和标题栏的高度由窗口布局决定，多行编辑器的上限由滚动需要决定。内容卡片要放下标题和说明，开关要让滑块贴合轨道。标签内的关闭键、候选行里的目录箭头和缩略图上的移除键还要给相邻操作留出空间。这些尺寸可以保留原值。控件高度测试检查变量定义、引用和使用量，允许上述像素高度。
+
+## 图标尺寸
+
+组件用 `ICON.*`，CSS 用 `--icon-*`。同一图标只在一处设尺寸。比如消息复制按钮在组件里用 `size={ICON.sm}`，样式只管按钮的布局和颜色。图标用固定像素，用户调大文字时图标保持原尺寸。
+
+| 档位 | 尺寸 | 用途 |
+| --- | --- | --- |
+| xs | 12px | 控件里的展开箭头、徽标里的标记、小于 28px 的按钮图标 |
+| sm | 14px | 搭配 11–13px 文字的小按钮、提示、复制按钮、统计标签和菜单项 |
+| md | 16px | 默认档，适合 28–32px 的纯图标按钮、14px 及以上的文字、树和列表行 |
+| lg | 20px | 主导航栏、标题和分类、提示和确认弹窗、图标块 |
+| xl | 24px | 空状态、图片和文件占位图 |
+
+## 字重
+
+字体是可变字体，100 到 900 之间的任意值都能渲染。但在界面常用的 11–14px，相差不到 100 的两档肉眼分不出，600、650、700 看起来几乎一样，所以只留四档，也不设 700。浏览器默认把标题、`strong`、`b` 和表头画成 700，`base.css` 把它们统一成 semibold；这条规则不加权重，组件自己写的字重照样生效。Markdown 的标题和加粗也是 semibold，对话、文件预览和技能详情一致。
+
+## 颜色用途
+
+| 用途 | 变量 | 说明 |
+| --- | --- | --- |
+| 页面底色 | `--bg` | 导航、会话列表等低层表面 |
+| 内容面 | `--surface` | 卡片、面板、对话栏 |
+| 浮层 | `--surface-popover` | 菜单、弹层；暗色下比内容面更亮，靠亮度表达层级 |
+| 外框 | `--surface-chrome` | 标题栏、图表画布等不透明浅色 |
+| 中性填充 | `--fill`（5%）/ `--fill-strong`（10%）/ `--fill-selected` | 悬停、静音块、轨道、表头、持续选中 |
+| 输入框 | `--field`，开关滑块 `--control-thumb` | 配合边界、焦点和错误状态 |
+| 边框 | `--border`（10%）/ `--border-strong`（20%） | 中性透明度色 |
+| 文字 | `--text` / `--text-soft` / `--text-muted` / `--text-disabled` | 主文字 / 必须读懂的说明 / 时间戳和占位符 / 禁用 |
+| 主操作 | `--accent`、`--accent-hover`、`--accent-soft`，上面的字 `--text-on-accent` | LXE 为蓝色方案，不等于原文 `fill-primary` |
+| 焦点 | `--focus-color`、`--focus-glow`，出错时 `--focus-invalid-color`、`--focus-invalid-glow-shadow` | 照搬 CDS：1px 饱和蓝 `#2a78d6` 细线紧贴控件，外侧 6px 模糊光晕（浅色 `#cde2fb`，深色 `#184f95` 的 60%）；`--focus-shadow` 在控件里侧再画 1px 页面底色，让焦点线和实心按钮分开。出错的控件换成红色同款（`#d03b3b` 细线）。焦点色不跟 `--accent` 走，因为主题色在深色下偏浅偏灰 |
+| 状态 | `--success` / `--warning` / `--danger`，各带 `-soft` 底色和 `-border` 边界 | 浅底、文字、边界成组使用 |
+| 危险操作 | `--danger-fill` / `--danger-fill-hover`，上面的字 `--text-on-danger` | 与错误说明文字色分开 |
+| 遮罩与阴影色 | `--scrim`、`--shadow-soft/medium/strong` | 阴影色只用来组成 `--shadow-sm/md/lg`，组件直接用阴影档位 |
+| 图表 | `--chart-blue`、`--chart-grid`、`--chart-baseline` | 活动页图表和热力图 |
+| 两种主题都不变 | `--paper`、`--paper-ink` | 文档预览始终是白纸黑字 |
+
+## 最小使用示例
+
+```css
+.connection-note {
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-soft);
+  font-size: var(--font-size-small);
+  transition: background var(--duration-fast) ease;
+}
+.connection-note:hover { background: var(--fill); }
+```
+
+亮暗切换不需要额外代码。字体、布局、输入错误及无障碍行为仍要页面自己实现。
+
+## 旧变量名对照
+
+2026 年 12 月起，原来的 `cds-theme.css` 和分散在各页面的别名合并进 `base.css`。阅读旧提交或下面的快照时可按此对照：
+
+| 旧名称 | 现名称 |
+| --- | --- |
+| `--cds-surface-nav`、`--surface-subtle` | `--bg` |
+| `--cds-surface-panel`、`--bg-soft` | `--surface` |
+| `--cds-surface-popover` | `--surface-popover` |
+| `--cds-alpha-1`、`--surface-muted`、`--row-hover` | `--fill` |
+| `--cds-alpha-2` | `--border` 或 `--fill-strong`（按用途） |
+| `--cds-alpha-3`、`--accent-muted` | `--border-strong` |
+| `--cds-selected` | `--fill-selected` |
+| `--cds-field` | `--field` |
+| `--cds-thumb` | `--control-thumb` |
+| `--cds-ink`、`--text-strong` | `--text` |
+| `--cds-secondary`、`--muted` | `--text-soft` |
+| `--cds-muted`、`--muted-light` | `--text-muted` |
+| `--cds-disabled-ink` | `--text-disabled` |
+| `--cds-accent`、`--cds-primary`、`--accent-strong`、`--info` | `--accent` |
+| `--cds-accent-hover`、`--cds-primary-hover` | `--accent-hover` |
+| `--cds-accent-tint`、`--info-soft` | `--accent-soft` |
+| `--cds-primary-ink` | `--text-on-accent` |
+| `--cds-danger-action` / `--cds-danger-hover` | `--danger-fill` / `--danger-fill-hover` |
+| `--cds-focus` | `--focus-shadow` |
+| `--rate-good` / `--rate-good-soft` | `--success` / `--success-soft` |
+| `--shadow-card` | `--shadow-sm` |
+
+## 历史快照
+
+下面保存两类历史数据：CDS 证据中的原始／派生变量，以及 **LXE 在提交 7e2bef2d 时采用的适配变量快照**。它们使用上表左列的旧名称，不要把它们当成当前实现或官方主题。
 
 | 文件 | 性质与用途 |
 | --- | --- |
@@ -10,46 +128,8 @@
 | [桌面声明 JSON](../sources/desktop-cds-declarations.json) / [TSV](../sources/desktop-cds-declarations.tsv) | 原样保留的静态解析结果，含选择器、偏移与内部变量 |
 | [LXE CSS 快照](lxe-theme.snapshot.css) | 与实现提交 7e2bef2d 中共享主题逐字相同，可查亮暗覆盖和别名 |
 | [LXE 变量 JSON](lxe-theme.tokens.json) | 从本快照派生的声明及别名解析结果，方便检索或转换 |
-| [当前生产源码](../../../../apps/dashboard/src/shared/cds-theme.css) | 后续开发应引用和维护的位置 |
 
-## LXE 的常用用途
-
-| 用途 | LXE 变量 | 使用说明 |
-| --- | --- | --- |
-| 导航／低层表面 | `--cds-surface-nav` | 与内容面区分，不用层层套卡片 |
-| 内容面／弹出层 | `--cds-surface-panel` / `--cds-surface-popover` | 按当前容器选择 |
-| 主文字 | `--text` / `--cds-ink` | 标题、标签、正文 |
-| 说明文字 | `--text-soft` / `--cds-secondary` | 必须读懂的解释 |
-| 元数据／占位符 | `--muted-light` / `--cds-muted` | 不替代普通说明文字 |
-| 普通／强调边框 | `--border` / `--border-strong` | 中性透明度色 |
-| 行悬停／选中 | `--row-hover` / `--cds-selected` | 持续选中和短暂悬停分别处理 |
-| 输入框 | `--cds-field` | 配合边界、焦点和错误状态 |
-| 主操作 | `--cds-primary` + `--cds-primary-ink` | LXE 为蓝色方案，不等于原文 `fill-primary` |
-| 错误提示 | `--danger-soft` + `--danger` + `--danger-border` | 浅底、文字、边界成组 |
-| 错误操作 | `--cds-danger-action` / `--cds-danger-hover` | 与错误说明文字色分开 |
-| 焦点 | `--cds-focus` | 字段的 box-shadow；按钮类另有 outline |
-
-## 最小使用示例
-
-先导入生产主题，并把容器放进已支持的作用域。这个例子只示范变量引用，不提供完整表单交互；别在任意不相关页面套这些类来绕过自己的主题设计。
-
-```html
-<div class="capabilities-theme">
-  <div class="connection-note">连接状态的说明文字</div>
-</div>
-```
-
-```css
-.connection-note {
-  background: var(--cds-surface-panel);
-  color: var(--text-soft);
-  border-bottom: 1px solid var(--border);
-}
-```
-
-亮暗主题由应用已有的 `:root[data-theme="dark"]` 切换，组件使用相同变量。字体、布局、输入错误及无障碍行为还需要页面自己的实现。弹层脱离容器时要检查主题继承。
-
-## 完整 LXE 变量表
+### 7e2bef2d 快照变量表
 
 下表由归档 CSS 自动整理。显示的是在该文件内递归展开别名后的值，**不是浏览器实际合成像素**；没有计算 alpha 与底色的混合，也没有包含其他文件的覆盖。原声明、暗色是否继承亮色表达式，见变量 JSON。
 

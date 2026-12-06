@@ -73,10 +73,6 @@ describe("preload bridge", () => {
       "restartAgent",
       "retryCloudConnection",
       "revealInputAssetSlot",
-      "uploadVietnamTemplate",
-      "exportVietnamTemplate",
-      "getVietnamSettings",
-      "saveVietnamParameters",
       "saveLocalModelCredential",
       "saveSetup",
       "selectCloudEnrollment",
@@ -117,6 +113,7 @@ describe("preload bridge", () => {
     await bridge.desktop.cancelSyntheticPerformerTask("task-1");
     await bridge.desktop.openSyntheticPerformerOutput("task-1");
     await bridge.desktop.selectConversationFiles();
+    await bridge.desktop.selectConversationFiles({ multiple: false, extensions: ["xlsx"] });
     await bridge.desktop.stageDroppedConversationFiles([new File(["hello"], "notes.txt")]);
     await bridge.desktop.discardConversationFiles(["attachment-1"]);
     await bridge.desktop.previewDraftConversationFile("attachment-1");
@@ -233,6 +230,7 @@ describe("preload bridge", () => {
       IPC_CHANNELS.cancelSyntheticPerformerTask,
       IPC_CHANNELS.openSyntheticPerformerOutput,
       IPC_CHANNELS.selectConversationFiles,
+      IPC_CHANNELS.selectConversationFiles,
       IPC_CHANNELS.stageDroppedConversationFiles,
       IPC_CHANNELS.discardConversationFiles,
       IPC_CHANNELS.previewDraftConversationFile,
@@ -240,6 +238,8 @@ describe("preload bridge", () => {
       IPC_CHANNELS.refreshCloudContext,
       IPC_CHANNELS.clearCloudModelCache,
     ]);
+    expect(invocations.filter(call => call.channel === IPC_CHANNELS.selectConversationFiles).map(call => call.arguments))
+      .toEqual([[], [{ multiple: false, extensions: ["xlsx"] }]]);
     expect(invocations.find(call => call.channel === IPC_CHANNELS.stageDroppedConversationFiles)?.arguments).toEqual([["/private/drop/notes.txt"]]);
     expect(invocations.find(call => call.channel === IPC_CHANNELS.discardConversationFiles)?.arguments).toEqual([["attachment-1"]]);
     expect(invocations.find(call => call.channel === IPC_CHANNELS.previewDraftConversationFile)?.arguments).toEqual(["attachment-1"]);
@@ -255,7 +255,6 @@ describe("preload bridge", () => {
     expect(invocations.find(call => call.channel === IPC_CHANNELS.applyAppearance)?.arguments).toEqual(["system"]);
   });
 });
-
 
 test("draft preview bridge forwards the registered ID and requested size only", async () => {
   const calls: unknown[][] = [];
@@ -302,21 +301,5 @@ test("workspace bridge forwards the directory and optional catalog ID without ch
     [IPC_CHANNELS.getWorkspaceApplications, { refresh: true }],
     [IPC_CHANNELS.openWorkspace, "/工作目录 & spaces", undefined],
     [IPC_CHANNELS.openWorkspace, "/工作目录 & spaces", "vscode"],
-  ]);
-});
-
-test("Vietnam template bridge sends no renderer source path or slot", async () => {
-  const calls: unknown[][] = [];
-  const bridge = createDesktopBridge({
-    invoke: async <T>(...args: unknown[]) => { calls.push(args); return null as T; },
-    on: () => {}, removeListener: () => {},
-  }, "darwin");
-  await bridge.desktop.uploadVietnamTemplate();
-  await bridge.desktop.exportVietnamTemplate();
-  await bridge.desktop.getVietnamSettings();
-  expect(calls).toEqual([
-    [IPC_CHANNELS.uploadVietnamTemplate],
-    [IPC_CHANNELS.exportVietnamTemplate],
-    [IPC_CHANNELS.getVietnamSettings],
   ]);
 });

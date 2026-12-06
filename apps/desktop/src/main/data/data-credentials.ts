@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import type { App } from "electron";
-import type { SafeStoragePort } from "../config-store/repository";
+import { decryptDesktopSecretsBuffer, type SafeStoragePort } from "../config-store/repository";
+import { parseStoredJson } from "../config-store/stored-json";
 import { assertOrdinaryPath } from "./data-migration";
 
 export const MIGRATION_CREDENTIAL_ARGUMENT = "--lxe-validate-migration-copy=";
@@ -19,7 +20,9 @@ export async function validateCredentialCopy(copy: string, executable = process.
 }
 
 /** Internal offline mode: no application services, tasks, network or source profile. */
-export async function runMigrationCredentialProbe(copy: string, app: App, safeStorage: SafeStoragePort): Promise<void> {
+export async function runMigrationCredentialProbe(
+  copy: string, app: Pick<App, "setPath" | "disableHardwareAcceleration" | "whenReady">, safeStorage: SafeStoragePort,
+): Promise<void> {
   if (!isAbsolute(copy)) throw new Error(`Migration credential copy must be absolute: ${copy}`);
   assertOrdinaryPath(copy);
   for (const [name, directory] of [["userData", "electron/user-data"], ["sessionData", "electron/session-data"], ["temp", "tmp/credential-probe"]] as const) {
@@ -28,5 +31,5 @@ export async function runMigrationCredentialProbe(copy: string, app: App, safeSt
   app.disableHardwareAcceleration();
   await app.whenReady();
   if (!safeStorage.isEncryptionAvailable()) throw new Error("Secure credential storage is unavailable during migration");
-  JSON.parse(safeStorage.decryptString(readFileSync(join(copy, "config", "secrets.bin"))));
+  parseStoredJson(decryptDesktopSecretsBuffer(safeStorage, readFileSync(join(copy, "config", "secrets.bin"))));
 }

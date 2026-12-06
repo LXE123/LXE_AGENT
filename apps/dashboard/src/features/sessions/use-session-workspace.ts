@@ -20,6 +20,8 @@ import { forgetComposerEditor } from "./ReferenceComposer";
 import { forgetPreviewSession } from "../file-preview/reading-state";
 import type { SkillConversationAction } from "../skills/user-view";
 
+export type SessionWaitingState = "waiting_input" | "waiting_approval";
+
 // Event handlers keep their latest closure without invalidating the sidebar on stream ticks.
 function useLatestCallback<A extends unknown[], R>(callback: (...args: A) => R) {
   const latest = useRef(callback);
@@ -43,7 +45,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
   const [selectedSessionId, updateSelectedSessionId] = useState("");
   const [conversationDisplay] = useState(() => new ConversationDisplayController());
   const setSelectedSessionId = (id: string) => { workspaceSelectionRevision.current++; conversationDisplay.select(id); updateSelectedSessionId(id); };
-  const [newConversation, setNewConversation] = useState(false);
+  const [newConversation, setNewConversation] = useState(true);
   const [blankSession, setBlankSession] = useState<SessionPayload | null>(null);
   useConversationEntry(conversationDisplay, selectedSessionId, activeSection === "sessions");
   const [sessionSearchOpen, setSessionSearchOpen] = useState(false);
@@ -52,7 +54,6 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
   const workspacesQuery = useSessionWorkspacesQuery(dashboardRuntimeReady);
   const [expandedWorkspaces, setWorkspaceExpanded] = useWorkspaceExpanded(workspacesQuery.data?.items ?? [], workspacesQuery.isSuccess);
   const workspaceSelectionRevision = useRef(0);
-  const creatingSession = useRef(0);
   const deferredNewWorkspace = useRef<string | undefined>(undefined);
   useLayoutEffect(() => { workspaceSelectionRevision.current++; }, [activeSection]);
   const sessionDetailQuery = useSessionConversationQuery(
@@ -66,10 +67,15 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
   );
   const sessions = useMemo(() => flattenSessionPages(sessionsQuery.data?.pages), [sessionsQuery.data?.pages]);
   const questionsQuery = useUserQuestionsQuery(dashboardRuntimeReady, selectedSessionId);
-  const pendingQuestions = dashboardRuntimeReady ? questionsQuery.data?.items ?? [] : [];
+  const pendingQuestions = dashboardRuntimeReady ? questionsQuery.data?.items : undefined;
   const approvalsQuery = useApprovalsQuery(dashboardRuntimeReady, selectedSessionId);
-  const pendingApprovals = dashboardRuntimeReady ? approvalsQuery.data?.items ?? [] : [];
-  const waitingSessionIds = new Set([...pendingQuestions, ...pendingApprovals].map(q => q.session_id));
+  const pendingApprovals = dashboardRuntimeReady ? approvalsQuery.data?.items : undefined;
+  const waitingStates = useMemo(() => {
+    const states = new Map<string, SessionWaitingState>();
+    for (const request of pendingQuestions ?? []) states.set(request.session_id, "waiting_input");
+    for (const request of pendingApprovals ?? []) states.set(request.session_id, "waiting_approval");
+    return states;
+  }, [pendingQuestions, pendingApprovals]);
   const sessionStatuses=useSessionStatus(sessions.items.map(session=>session.session_id),dashboardRuntimeReady,sessionDetailQuery.display,activeSection==="sessions"&&!newConversation);
 
   useEffect(() => {
@@ -88,13 +94,6 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
     setSessionSearchOpen(true);
     setSessionSearchFocusKey((current) => current + 1);
   }
-
-  // Keep the focused conversation populated by default.
-  useEffect(() => {
-    if (activeSection === "sessions" && !newConversation && !selectedSessionId && !creatingSession.current && sessions.items.length > 0) {
-      setSelectedSessionId(sessions.items[0].session_id);
-    }
-  }, [activeSection, newConversation, selectedSessionId, sessions.items]);
 
   function openSession(session: SessionPayload) {
     setWorkspaceExpanded(session.workspace_id ?? UNGROUPED_WORKSPACE, true);
@@ -125,10 +124,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
     if (!target) throw new Error(t.workspaces.required);
     const revision = ++workspaceSelectionRevision.current;
     const before = conversationDisplay.getSnapshot().viewKey;
-    creatingSession.current++;
-    let session: SessionPayload;
-    try { session = await sessionActions.create(target); }
-    finally { creatingSession.current--; }
+    const session = await sessionActions.create(target);
     if (workspaceRemoved(target) || revision !== workspaceSelectionRevision.current || before !== conversationDisplay.getSnapshot().viewKey) return;
     if (carry) {
       const move = prepareDraftMove(before, session.session_id);
@@ -156,8 +152,9 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
     }
     void enterNewConversation(target).catch(cause => onError(queryError(cause)));
   }
+  // The start page and an explicitly deferred draft both need a workspace-backed blank.
   useEffect(() => {
-    if (!dashboardRuntimeReady || activeSection !== "sessions" || !newConversation || selectedSessionId || deferredNewWorkspace.current === undefined || !workspacesQuery.isSuccess) return;
+    if (!dashboardRuntimeReady || activeSection !== "sessions" || !newConversation || selectedSessionId || !workspacesQuery.isSuccess) return;
     const workspaceId = deferredNewWorkspace.current;
     deferredNewWorkspace.current = undefined;
     try {
@@ -326,7 +323,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
     const renameKey = (event: KeyboardEvent) => {
       const primary = /Mac|iPhone|iPad/.test(navigator.platform) ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
       if (event.code !== "KeyG" || !primary || !event.altKey || event.shiftKey || event.repeat || event.isComposing
-        || document.querySelector("[role='dialog'][aria-modal='true']")) return;
+        || document.querySelector("dialog:modal")) return;
       event.preventDefault(); setRenamingSession(selectedSession);
     };
     window.addEventListener("keydown", renameKey);
@@ -362,7 +359,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
       workspacesLoading: dashboardRuntimeReady && workspacesQuery.isPending,
       sessions: sessions.items,
       statuses: sessionStatuses.items,
-      waitingSessionIds,
+      waitingStates,
       statusUnavailable: !sessionStatuses.ready,
       statusError: sessionStatuses.error,
       query,
@@ -378,8 +375,8 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
     } as const,
     conversation: {
       forking,
-      question: newConversation ? undefined : pendingQuestions.find(q => q.session_id === selectedSessionId),
-      approvals: pendingApprovals.filter(request => request.session_id === selectedSessionId),
+      question: newConversation ? undefined : pendingQuestions?.find(q => q.session_id === selectedSessionId),
+      approvals: pendingApprovals?.filter(request => request.session_id === selectedSessionId) ?? [],
       fallbackSession: selectedSession,
       detail: sessionDetail,
       activity: conversationActivity,

@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
-module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,settle,state}) => {
+const { checkBorderlessLayer } = require('./borderless-layers.cjs');
+module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,focus,settle,state}) => {
   const textClick = async text => { await js(`Array.from(document.querySelectorAll('button')).find(e=>e.textContent===${JSON.stringify(text)}).click()`); await settle(); };
   if (suite === 'conversation-window') {
     await step('long user messages fold by rendered height and keep the full text available', async () => {
@@ -427,17 +428,32 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
         }
       }
       await textClick('Long answer');
-      await js("{const root=document.querySelector('.conversation-transcript');root.dispatchEvent(new WheelEvent('wheel',{bubbles:true,deltaY:-800}));root.scrollTop=0;root.dispatchEvent(new Event('scroll'))}"); await settle();
-      const before=await js("document.querySelector('.conversation-compaction-marker').getBoundingClientRect().top");
-      await js("{const root=document.querySelector('.conversation-transcript');root.scrollTop=60;root.dispatchEvent(new Event('scroll'))}"); await settle();
-      const after=await js("document.querySelector('.conversation-compaction-marker').getBoundingClientRect().top");
-      assert.ok(Math.abs(before-after-60)<3,'marker scrolls with content');
+      const transcript = "document.querySelector('.conversation-transcript')";
+      const marker = "document.querySelector('.conversation-compaction-marker')";
+      // The fixture toolbar can reflow above the transcript. Compare inside the scroll viewport.
+      const markerOffset = `${marker}.getBoundingClientRect().top - ${transcript}.getBoundingClientRect().top`;
+      // The long answer renders before the virtualizer has measured it and followed it to the bottom.
+      await waitFor(`${transcript}.scrollHeight - ${transcript}.clientHeight > 120 &&
+        Math.abs(${transcript}.scrollHeight - ${transcript}.clientHeight - ${transcript}.scrollTop) <= 2`, 'long answer measured at the latest bottom');
+      await js(`${transcript}.dispatchEvent(new WheelEvent('wheel',{bubbles:true,deltaY:-800})); ${transcript}.scrollTop = 0`);
+      await waitFor(`document.querySelector('.conversation-jump-latest') && ${transcript}.scrollTop <= 1 && ${marker}`, 'reading the top of the long answer');
+      const before = await js(markerOffset);
+      await js(`${transcript}.scrollTop = 60`);
+      await waitFor(`Math.abs(${transcript}.scrollTop - 60) <= 1`, 'transcript scrolled 60 pixels');
+      await settle();
+      const after = await js(markerOffset);
+      assert.ok(Math.abs(before-after-60)<3,`marker scrolls with content: ${before} -> ${after}`);
       const height=await js("document.querySelector('.conversation-transcript').scrollHeight");
       await textClick('Prepend compaction history');
       await waitFor(`document.querySelector('.conversation-transcript').scrollHeight>${height}`,'older history rendered');
       // Compare once row measurement has settled; slow machines need more than two frames.
-      let afterPrepend,previous;
-      for(let i=0;i<40&&afterPrepend!==previous||i<2;i++){previous=afterPrepend;await settle();afterPrepend=await js("document.querySelector('.conversation-compaction-marker').getBoundingClientRect().top");}
+      let afterPrepend;
+      for (let frame = 0; frame < 40; frame++) {
+        const previous = afterPrepend;
+        await settle();
+        afterPrepend = await js(markerOffset);
+        if (afterPrepend === previous) break;
+      }
       assert.ok(Math.abs(afterPrepend-after)<3,`prepending preserves reading anchor: ${after} -> ${afterPrepend}`);
     });
     return;
@@ -472,7 +488,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
     await js("behavior.ui.release('sessions.file.open')");
     await waitFor("document.querySelector('.turn-file-card-error')?.textContent.includes('EACCES: fixture sessions.file.open denied')",'file error');
     await js("behavior.ui.fail('sessions.file.open',false)");
-    await click('.turn-file-card'); await click('.turn-file-reveal'); await click('.sent-file-card');
+    await click('.turn-file-card'); await click('.turn-file-reveal'); await click('[data-testid=sent-file-open]');
     const requests=(await state()).calls.filter(c=>c.operation.startsWith('sessions.file.')||c.operation==='sessions.attachment.open');
     assert.deepEqual(requests.map(c=>c.input),[
       {session_id:'content-session',artifact_id:'artifact-handle'}, {session_id:'content-session',artifact_id:'artifact-handle'},
@@ -482,8 +498,9 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
   await step('running process ticks locally and expands through its accessible control',async()=>{
     const script = '[data-fixture-row="live-codemode"]';
     await click(script + ' .tool-op-summary');
-    assert.match(await js(`document.querySelector('${script} .tool-call-args').textContent`), /Input arguments[\s\S]*orders\.csv/i);
-    assert.equal(await js(`Boolean(document.querySelector('${script} .result-block'))`), false);
+    assert.equal(await js(`document.querySelector('${script} .tool-op-body .code-block').textContent`), "return await tools.read({path:'orders.csv'})");
+    assert.equal(await js(`Boolean(document.querySelector('${script} .code-block + .ui-icon-button'))`), true);
+    assert.equal(await js(`Boolean(document.querySelector('${script} .tool-result-full'))`), false);
     await textClick('Finish fixture tool');
     assert.match(await js(`document.querySelector('${script} .tool-op-body').textContent`), /orders\.csv[\s\S]*order-123/);
     await click(script + ' .tool-op-summary');
@@ -495,11 +512,25 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
   });
   await step('model and thinking menus honor keyboard, pending writes and failure rollback',async()=>{
     await load('?app=1&workspaces=1&contracts=1&section=sessions');
+    await click('[data-session-id="Default chat"] .session-index-open');
+    // Give the offscreen window an active document so keyboard focus also applies CSS :focus.
+    win.webContents.debugger.attach('1.3');
+    await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
     await waitFor("Boolean(document.querySelector('.conversation-compose-trailing .conversation-model-trigger'))",'model ready');
-    await click('.conversation-compose-trailing .conversation-model-trigger'); await key('Escape');
+    const modelTrigger = '.conversation-compose-trailing .conversation-model-trigger';
+    const menu = '.conversation-model-menu:popover-open';
+    await realClick(modelTrigger);
+    assert.ok(await js(`document.querySelector('${menu}').getBoundingClientRect().bottom <= document.querySelector('${modelTrigger}').getBoundingClientRect().top`));
+    await checkBorderlessLayer(win, menu, 'composer-model-menu');
+    const enabled = `[...document.querySelectorAll('${menu} [role=menuitemradio]:enabled')]`;
+    assert.ok(await js(`document.activeElement === ${enabled}[0]`));
+    await key('Down');
+    assert.ok(await js(`document.activeElement === ${enabled}[1]`));
+    await key('Escape');
+    assert.equal(await js(`!!document.querySelector('${menu}')`), false);
     assert.equal(await js("document.activeElement.matches('.conversation-compose-trailing .conversation-model-trigger')"),true);
-    await click('.conversation-compose-trailing .conversation-model-trigger');
-    assert.equal(await js("Array.from(document.querySelectorAll('.conversation-model-option')).find(e=>e.textContent.includes('unavailable-model')).disabled"),true);
+    await realClick(modelTrigger);
+    assert.equal(await js(`[...document.querySelectorAll('${menu} [role=menuitemradio]')].find(e=>e.textContent.includes('unavailable-model')).disabled`),true);
     const list = "document.querySelector('.conversation-model-options')";
     assert.ok(await js(`${list}.scrollHeight > ${list}.clientHeight`), 'long model list needs a scroll viewport');
     const point = await js(`(() => { const r=${list}.getBoundingClientRect();return {x:Math.round(r.x+r.width/2), y:Math.round(r.y+r.height/2)}; })()`);
@@ -516,45 +547,59 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
     }
     assert.ok(await js(atEnd), 'last model is reachable with the wheel');
     await js("behavior.ui.hold('models.update');behavior.ui.fail('models.update',true)");
-    await js("Array.from(document.querySelectorAll('.conversation-model-option')).find(e=>e.textContent.includes('next-model')).click()"); await settle();
+    await realClick(menu + ' .ui-menu-item-text', 'next-model');
+    assert.equal(await js(`!!document.querySelector('${menu}')`), false);
     await waitFor("document.querySelector('.conversation-compose-trailing .conversation-model-trigger').textContent.includes('next-model')",'optimistic model');
     await js("behavior.ui.release('models.update')");
     await waitFor("document.querySelector('.conversation-compose-trailing .conversation-model-trigger').textContent.includes('fixture-model')",'model rollback');
     assert.ok(await js("document.body.textContent.includes('EACCES: fixture models.update denied')"));
-    await click('.conversation-thinking-trigger');
-    await focus('.conversation-thinking-help');
-    await waitFor("getComputedStyle(document.querySelector('.conversation-thinking-tooltip')).opacity === '1'", 'focused help shows the effort description');
+    const thinking = '.conversation-thinking-menu:popover-open';
+    await realClick('.conversation-thinking-trigger');
+    assert.ok(await js(`document.activeElement.matches('${thinking} [role=radiogroup] [role=radio][aria-checked=true]')`));
+    const notches = await js(`document.querySelectorAll('${thinking} [role=radio]').length`);
+    for (let i = 0; i < notches && await js("document.activeElement.matches('.conversation-thinking-level')"); i++) {
+      await key('Tab', ['shift']);
+    }
+    assert.ok(await js("document.activeElement.matches('.conversation-thinking-help')"));
+    await waitFor("getComputedStyle(document.querySelector('[role=tooltip]:popover-open')).opacity === '1'", 'focused help shows the effort description');
     assert.ok(await js(`document.querySelector('.conversation-thinking-help').ariaDescribedByElements[0]
-      === document.querySelector('.conversation-thinking-tooltip')`), 'effort help has an accessible description');
+      === document.querySelector('[role=tooltip]:popover-open')`), 'effort help has an accessible description');
     const thumbColors = [];
     for (const theme of ['dark', 'light']) {
       const colors = await js(`(() => {
         document.documentElement.dataset.theme = '${theme}';
-        const menu = document.querySelector('.conversation-thinking-menu');
-        const tooltip = menu.querySelector('[role="tooltip"]');
+        const menu = document.querySelector('${thinking}');
+        const tooltip = menu.querySelector('.conversation-thinking-help').ariaDescribedByElements[0];
+        const r = tooltip.getBoundingClientRect();
+        const inside = tooltip.matches(':popover-open') && tooltip.parentElement === document.body && r.width > 0 && r.height > 0 && r.left >= 0 && r.top >= 0
+          && r.right <= innerWidth && r.bottom <= innerHeight;
         return {
           thumb: getComputedStyle(menu.querySelector('.conversation-thinking-knob')).backgroundColor,
           track: getComputedStyle(menu.querySelector('.conversation-thinking-levels')).backgroundColor,
-          separated: tooltip.getBoundingClientRect().bottom < menu.getBoundingClientRect().top,
+          inside,
         };
       })()`);
       thumbColors.push(colors.thumb);
       assert.notEqual(colors.thumb, colors.track, theme + ' thumb stands out from the track');
-      assert.ok(colors.separated, theme + ' tooltip leaves the panel edge visible');
+      assert.ok(colors.inside, theme + ' the effort hint is unclipped and on screen');
     }
     assert.notEqual(thumbColors[0], thumbColors[1], 'thumb adapts to the theme');
     await js("behavior.ui.hold('models.thinking.update');behavior.ui.fail('models.thinking.update',true)");
-    await click('.conversation-thinking-level:last-of-type');
+    await realClick(thinking + ' .conversation-thinking-level:last-of-type');
     assert.equal(await js("Array.from(document.querySelectorAll('.conversation-thinking-level')).every(e=>e.disabled)"),true);
     await js("behavior.ui.release('models.thinking.update')");
     await waitFor("document.querySelectorAll('.conversation-thinking-level')[1].getAttribute('aria-checked')==='true'",'thinking rollback');
     await js("behavior.ui.fail('models.thinking.update',false)");
-    await focus('.conversation-thinking-level:last-of-type'); await key('Enter');
+    await key('Escape');
+    assert.equal(await js(`!!document.querySelector('${thinking}')`), false);
+    await realClick('.conversation-thinking-trigger');
+    await key('Tab'); await key('Enter');
     await waitFor("document.querySelector('.conversation-thinking-level:last-of-type').getAttribute('aria-checked')==='true'",'keyboard thinking selection');
     assert.deepEqual((await state()).calls.filter(c=>c.operation==='models.thinking.update').map(c=>c.input),[
       {level:'high',session_id:'Default chat',selection_version:0},
       {level:'high',session_id:'Default chat',selection_version:0},
     ]);
+    win.webContents.debugger.detach();
   });
   await step('message context menus stage, preview and remove quotes without editing the draft', async () => {
     await load('?app=1&workspaces=1&section=sessions&forkFixture=1');
@@ -633,7 +678,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
     const body = '.response-final-answer .message-markdown p';
     const card = '.selection-quote-card';
     const field = card + ' textarea';
-    const select = async () => {
+    const selectText = async () => {
       await js(`(() => {
         const element = document.querySelector('${body}');
         element.scrollIntoView({block:'center'});
@@ -641,16 +686,24 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
         getSelection().removeAllRanges(); getSelection().addRange(r);
       })()`);
       await waitFor("!!document.querySelector('.quote-trigger')", 'selection quote action');
+    };
+    const openCard = async () => {
       const point = await js(`(() => { const r = document.querySelector('.quote-trigger').getBoundingClientRect(); return {x: Math.round(r.left+r.width/2), y: Math.round(r.top+r.height/2)}; })()`);
       win.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...point });
       win.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...point });
       await waitFor(`document.activeElement.matches('${field}')`, 'comment editor focused');
     };
+    const select = async () => { await selectText(); await openCard(); };
     const outside = () => js("document.querySelector('.conversation-body').dispatchEvent(new PointerEvent('pointerdown', {bubbles:true,button:0}))");
     await focus('.reference-editor');
     await win.webContents.insertText('my draft');
     await settle();
-    await select();
+    await selectText();
+    await checkBorderlessLayer(win, '.selection-quote:has(.quote-trigger)', 'selection-toolbar');
+    await openCard();
+    // The textarea autofocuses on opening. Measure the card's resting shadow after focus leaves.
+    await js(`document.querySelector('${field}').blur()`);
+    await checkBorderlessLayer(win, '.selection-quote:has(.selection-quote-card)', 'selection-card');
     await outside(); await settle();
     assert.equal(await js(`!!document.querySelector('${card}')`), false);
     await select();
@@ -742,7 +795,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
     await load('?app=1&workspaces=1&section=sessions&forkFixture=1&quoteHistory=1');
     await click('[data-session-id="Shop chat 2"] .session-index-open');
     await waitFor(`document.querySelector('${bubble} .user-reference-text')?.textContent === 'final text'`, 'multiline quote from history');
-    for (const [lang, lineHeight] of [['en', '21px'], ['zh-CN', '24px']]) {
+    for (const [lang, lineHeight] of [['en', '22.5px'], ['zh-CN', '24px']]) {
       const typography = await js(`(() => {
         const card = document.querySelector('${bubble}');
         card.lang = '${lang}';

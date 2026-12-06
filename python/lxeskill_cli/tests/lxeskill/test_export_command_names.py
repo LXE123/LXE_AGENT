@@ -12,6 +12,7 @@ from services.commands.yacang import export_run as yacang
 from services.commands.mabang import brazil_overseas_export as brazil
 
 CASES = [
+    ('vietnam_reports_export_run', 'vietnam reports export', ['--resume-id', 'existing-run']),
     ('yacang_export_run', 'yacang reports export', ['--report', 'inventory-sales', '--report', 'inventory', '--report', 'products', '--warehouse', 'VN8806']),
     ('shangman_goods_export', 'shangman products export', []),
     ('mabang_tms_export_run', 'mabang-tms products export', []),
@@ -23,34 +24,22 @@ CASES = [
     ('mabang_download_fba_delivery_csv', 'mabang delivery export', ['--delivery-no', 'SP123']),
     ('mabang_download_wms_consignment_excel', 'mabang delivery packing-list export', ['--delivery-no', 'SP123']),
     ('mabang_download_stock_sku_excel', 'mabang delivery inventory-sku export', ['--delivery-no', 'SP123']),
-    ('vietnam_replenishment_generate', 'vietnam replenishment calculate', ['--sales-file', 'C:/数据 源/销量.xlsx', '--inventory-file', 'C:/数据 源/库存.xlsx', '--products-file', 'C:/数据 源/产品.xlsx', '--template-file', 'C:/数据 源/完整模板.xlsx']),
 ]
 
 
 @pytest.mark.parametrize("name,command,options", CASES)
 def test_commands_dispatch_with_flags_only(name, command, options, monkeypatch, capsys):
     calls = []
-    monkeypatch.delenv("LXESKILL_SKILL_SCOPE", raising=False)
     def execute(entry, arguments, session, **kwargs):
         calls.append((entry["name"], arguments))
         return True, [{"text": "{}"}], [], None
     monkeypatch.setattr(cli, "execute_module_json", execute)
     assert cli.main([*command.split(), *options]) == 0
     assert calls and calls[0][0] == name
-    if "--sales-file" in options:
-        assert calls[0][1]["sales_file"] == "C:/数据 源/销量.xlsx"
     assert json.loads(capsys.readouterr().out)["command"] == command
     entry = load_catalog()[name]
     assert entry["input_modes"] == ["flags"]
     assert not entry.get("legacy_aliases")
-    expected_owner = (
-        "vietnam-replenishment"
-        if command.startswith("vietnam")
-        else "mabang-delivery-data"
-        if command.startswith("mabang delivery ")
-        else command.replace(" ", "-")
-    )
-    assert entry["owner_skills"] == [expected_owner]
     assert cli.main([*command.split(), "--help"]) == 0
 
 
@@ -59,7 +48,6 @@ def test_flags_only_commands_reject_json_modes(name, command, options, monkeypat
     def unexpected(*args, **kwargs):
         pytest.fail("invalid command must not execute business code")
     monkeypatch.setattr(cli, "execute_module_json", unexpected)
-    monkeypatch.delenv("LXESKILL_SKILL_SCOPE", raising=False)
     for invocation in [[*command.split(), "--input-json", "/does/not/exist.json"],
                        [*command.split(), "--stdin-json"],
                        [*command.split(), "--input-json=/does/not/exist.json"]]:

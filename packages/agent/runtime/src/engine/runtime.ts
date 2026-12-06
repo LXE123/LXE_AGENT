@@ -4,7 +4,7 @@ import type { SessionTitleService } from "../state/session-title";
 import { ExecutionPaths } from "../permissions/execution-paths";
 import { workspaceArtifactRoot } from "@lxe/core";
 import { join } from "node:path";
-import { invokedSkillNames, renderInvokedSkill } from "../tooling/skill-invocations";
+import { groupInvokedSkillMessages, invokedSkillNames, renderInvokedSkill } from "../tooling/skill-invocations";
 import { type PermissionPolicyService } from "../permissions/policy";
 import { normalizeToolResultImages } from "../tooling/tool-result-images";
 import type { ToolDisplayOutput } from "../tooling/tool-display";
@@ -545,7 +545,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
           if (!skill) continue;
           await toolExposure.activateSkill(name);
           seen.add(name);
-          injected.set(name, { role: "user", content: renderInvokedSkill(skill), invoked_skills: [name] });
+          injected.set(name, { role: "user", runtimeContextKind: "skill_invocation", content: renderInvokedSkill(skill), invoked_skills: [name] });
         }
         for (const name of injected.keys()) statistics.recordUse(name, "explicit");
         return [...injected.values()];
@@ -556,7 +556,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
         throw error;
       });
       if (instructions.length) userMessage.invoked_skills = instructions.flatMap(item => item.role === "user" ? item.invoked_skills ?? [] : []);
-      messages.push(userMessage, ...instructions);
+      messages = groupInvokedSkillMessages([...messages, userMessage, ...instructions]);
       const firstTools = !inlineTools && (this.options.maxSteps ?? DEFAULT_MAX_STEPS) <= 1 ? [] : toolExposure.schemas();
       const initialMeasurement = contextPipeline.measure(systemPrompt, messages, firstTools,
         fingerprintFor(firstTools, (this.options.maxSteps ?? DEFAULT_MAX_STEPS) <= 1));
@@ -590,7 +590,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
             ...(steering.message_id ? { message_id: steering.message_id } : {}),
             ...(steering.client_message_id ? { client_message_id: steering.client_message_id } : {}),
             ...(instructions.length ? { invoked_skills: instructions.flatMap(item => item.role === "user" ? item.invoked_skills ?? [] : []) } : {}) };
-          messages.push(message, ...instructions);
+          messages.push(...groupInvokedSkillMessages([message, ...instructions]));
           await this.appendMessage(job.session_id, message, "steering", job.job_id);
           if (blocks.some(block => block.type === "local_file")) await this.notifySessionChanged(job.session_id, "attachments");
           for (const instruction of instructions) await this.appendMessage(job.session_id, instruction, "skill_invocation", job.job_id);

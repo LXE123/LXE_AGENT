@@ -121,9 +121,14 @@ app.whenReady().then(async () => {
     assert.equal(await js("document.querySelectorAll('.user-question-card textarea').length"), 1);
     assert.equal(await js(`document.querySelector(${JSON.stringify('.user-question-card textarea')}).value`), "");
     assert.equal(await js("document.querySelectorAll('.user-question-card input:checked').length"), 0);
-    assert.equal(await js("document.querySelector('.session-index-item.active').textContent.includes('等待回答')"), false);
-    const dot = await js(`(()=>{const e=document.querySelector(${JSON.stringify(activeDot)}); const s=getComputedStyle(e);return {state:e.dataset.sessionState,label:e.getAttribute('aria-label'),title:e.title,width:s.width,height:s.height,background:s.backgroundColor,border:s.borderColor,opacity:s.opacity,animation:s.animationName};})()`);
-    assert.deepEqual(dot, { state: "waiting_input", label: "等待回答", title: "等待回答", width: "6px", height: "6px", background: "rgb(96, 165, 250)", border: "rgb(96, 165, 250)", opacity: "1", animation: "none" });
+    assert.equal(await js("document.querySelector('.session-index-item.active .session-index-waiting').textContent"), "等你回答");
+    const dotCenter = await js(`(() => { const r = document.querySelector(${JSON.stringify(activeDot)}).getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+    window.webContents.sendInputEvent({ type: "mouseMove", ...dotCenter });
+    await until("document.querySelector('.ui-tooltip:popover-open')?.textContent === '等你回答'");
+    window.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 });
+    const dot = await js(`(()=>{const e=document.querySelector(${JSON.stringify(activeDot)}); const s=getComputedStyle(e);return {state:e.dataset.sessionState,label:e.getAttribute('aria-label'),width:s.width,height:s.height,background:s.backgroundColor,border:s.borderColor,opacity:s.opacity,animation:s.animationName};})()`);
+    const accent = await js("getComputedStyle(document.querySelector('.session-index-waiting')).color");
+    assert.deepEqual(dot, { state: "waiting_input", label: "等你回答", width: "6px", height: "6px", background: accent, border: accent, opacity: "1", animation: "none" });
     const rowHeights = await js("[...document.querySelectorAll('.session-index-open')].map(e=>e.getBoundingClientRect().height)");
     assert.equal(new Set(rowHeights).size, 1, "Long titles must not add a status line");
     await js("questionFixture.setStatus('stopping')");

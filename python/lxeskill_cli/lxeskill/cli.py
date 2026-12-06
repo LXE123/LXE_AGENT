@@ -6,15 +6,15 @@ import os
 import sys
 from typing import Any
 
-from lxeskill.business import ArtifactPathError, execute_module_json, load_catalog
+from lxeskill.business import ArtifactPathError, execute_module_json, load_catalog, read_catalog
 from lxeskill.browser import BrowserCliError, execute_browser_command
+from lxeskill.contract import validate_catalog_contract
 from lxeskill.help import help_target, render_help
 from lxeskill.usage import with_command_usage
 from shared.infra.net import bootstrap_network_policy
 from shared.input_assets import InputAssetError, current_asset, promote_asset
 from shared.datasets import load_datasets
 from shared.logging import get_logger, setup_logging
-from shared.repository import skills_root
 from shared.workspace import activate_project_workspace, resolve_workspace_input
 
 
@@ -65,8 +65,6 @@ def _public_entry(entry: dict[str, Any]) -> dict[str, Any]:
         "name": str(entry.get("name") or ""),
         "visibility": str(entry.get("visibility") or "business"),
         "session_mode": str(entry.get("session_mode") or "none"),
-        "owner_skills": list(entry.get("owner_skills") or []),
-        "attribution_skill": str(entry.get("attribution_skill") or ""),
         "artifact_paths": list(entry.get("artifact_paths") or []),
         "input_schema": dict(entry.get("input_schema") or {}),
         "input_modes": list(entry.get("input_modes") or ["flags", "input-json", "stdin-json"]),
@@ -152,6 +150,8 @@ def _arguments_from_flags(entry: dict[str, Any], argv: list[str]) -> dict[str, A
             item = _coerce(value, dict(property_schema.get("items") or {}))
             arguments.setdefault(name, []).append(item)
         else:
+            if name in arguments and property_schema.get("x-lxe-single-occurrence"):
+                raise LxeSkillError("invalid_arguments", f"--{raw_name} 只接受一个值", exit_code=EXIT_USAGE)
             arguments[name] = _coerce(value, property_schema)
         index += 1
     return arguments
@@ -331,39 +331,8 @@ def _execute_mabang_auth() -> dict[str, Any]:
         raise RuntimeError(format_auth_failure(exc.to_payload(), operation="刷新")) from exc
 
 
-def _skill_scope() -> set[str] | None:
-    """Host-injected visibility scope; None means unrestricted (external hosts)."""
-    raw = os.environ.get("LXESKILL_SKILL_SCOPE")
-    if raw is None:
-        return None
-    return {item.strip() for item in raw.split(",") if item.strip()}
-
-
-def _scope_allows(entry: dict[str, Any], scope: set[str] | None) -> bool:
-    if scope is None:
-        return True
-    if str(entry.get("visibility") or "") in {"maintenance", "internal"}:
-        # Integration and maintenance commands are callable regardless of skill scope.
-        return True
-    owners = [str(owner).strip() for owner in list(entry.get("owner_skills") or []) if str(owner).strip()]
-    if not owners:
-        return True
-    return any(owner in scope for owner in owners)
-
-
-def _require_in_scope(entry: dict[str, Any]) -> None:
-    if _scope_allows(entry, _skill_scope()):
-        return
-    raise LxeSkillError(
-        "skill_not_in_scope",
-        f"{_command_text(entry)} is outside this agent's skill scope",
-        exit_code=EXIT_ENVIRONMENT,
-    )
-
-
 def _run_entry(entry: dict[str, Any], argv: list[str]) -> int:
     command = _command_text(entry)
-    _require_in_scope(entry)
     arguments, session_id = _input_arguments(entry, argv)
     asset_sources = _apply_stored_assets(entry, arguments)
     _require_uploaded_file_inputs(entry, arguments)
@@ -460,9 +429,7 @@ def _run_entry(entry: dict[str, Any], argv: list[str]) -> int:
 
 
 def _run_doctor(catalog: dict[str, dict[str, Any]]) -> int:
-    from lxeskill.contract import validate_skill_command_contract
-
-    report = validate_skill_command_contract(catalog, skills_root=skills_root())
+    report = validate_catalog_contract(catalog)
     if report.ok:
         _emit({"type": "result", "command": "doctor", "ok": True, "data": report.stats_payload(), "files": []})
         return 0
@@ -478,7 +445,7 @@ def _run_doctor(catalog: dict[str, dict[str, Any]]) -> int:
             "files": [],
             "error": {
                 "code": "skill_contract_invalid",
-                "message": f"Skill command contract has {len(report.violations)} violation(s)",
+                "message": f"Catalog command contract has {len(report.violations)} violation(s)",
             },
         }
     )
@@ -510,8 +477,16 @@ def _main(argv: list[str] | None = None) -> int:
     _configure_stdio()
     arguments = list(sys.argv[1:] if argv is None else argv)
     try:
-        catalog = load_catalog()
         target = help_target(arguments)
+        if target is None and arguments[0] == "doctor":
+            if len(arguments) != 1:
+                raise LxeSkillError(
+                    "invalid_arguments",
+                    f"unexpected arguments: {' '.join(arguments[1:])}",
+                    exit_code=EXIT_USAGE,
+                )
+            return _run_doctor(read_catalog())
+        catalog = load_catalog()
         if target is not None:
             try:
                 text = render_help(target, catalog, business_navigation=bool(arguments and arguments[0] == "help"))
@@ -531,20 +506,11 @@ def _main(argv: list[str] | None = None) -> int:
                 "files": [],
             })
             return 0
-        if arguments[0] == "doctor":
-            if len(arguments) != 1:
-                raise LxeSkillError(
-                    "invalid_arguments",
-                    f"unexpected arguments: {' '.join(arguments[1:])}",
-                    exit_code=EXIT_USAGE,
-                )
-            return _run_doctor(catalog)
         if arguments[0] == "list":
-            scope = _skill_scope()
             entries = [
                 _public_entry(entry)
                 for entry in catalog.values()
-                if str(entry.get("visibility") or "") != "internal" and _scope_allows(entry, scope)
+                if entry["visibility"] != "internal"
             ]
             _emit({"type": "result", "command": "list", "ok": True, "data": {"commands": entries}, "files": []})
             return 0
@@ -552,7 +518,6 @@ def _main(argv: list[str] | None = None) -> int:
             entry, remaining = _resolve_entry(arguments[1:], catalog)
             if remaining:
                 raise LxeSkillError("invalid_arguments", f"unexpected arguments: {' '.join(remaining)}", exit_code=EXIT_USAGE)
-            _require_in_scope(entry)
             _emit({"type": "result", "command": "describe", "ok": True, "data": _public_entry(entry), "files": []})
             return 0
         entry, remaining = _resolve_entry(arguments, catalog)

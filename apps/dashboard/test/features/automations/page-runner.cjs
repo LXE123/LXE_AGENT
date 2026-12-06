@@ -1,3 +1,4 @@
+const { assertFocus } = require("../../behavior/focus.cjs");
 // Local Electron only. Real input events exercise production controls and pseudo states.
 // Run by page.test.ts; frame bounds shared by every page are covered by the app-frame behavior suite.
 const { app, BrowserWindow } = require("electron");
@@ -45,11 +46,13 @@ app.whenReady().then(async () => {
     return js(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw Error('Missing ' + ${JSON.stringify(selector)}); el.scrollIntoView({block:'nearest'}); const r = el.getBoundingClientRect(); return {x:Math.round(r.x+r.width/2), y:Math.round(r.y+r.height/2)}; })()`);
   }
   // Layout can still be settling after a save or page change, so re-aim at the element's current center until :hover holds.
+  // Buttons and fields fade into their hover and focus styles, so read styles only once those transitions have finished.
+  const settled = "Promise.all(document.getAnimations().filter(animation => animation instanceof CSSTransition).map(animation => animation.finished.catch(() => {})))";
   async function hover(selector) {
     const hovered = `document.querySelector(${JSON.stringify(selector)})?.matches(':hover')`;
     for (let attempt = 0; attempt < 10; attempt++) {
       win.webContents.sendInputEvent({ type: "mouseMove", ...await point(selector) });
-      for (let i = 0; i < 5; i++) { await delay(30); if (await js(hovered)) return; }
+      for (let i = 0; i < 5; i++) { await delay(30); if (await js(hovered)) { await js(settled); return; } }
     }
     assert.fail(`Pointer never hovered ${selector}`);
   }
@@ -83,13 +86,14 @@ app.whenReady().then(async () => {
   const chooseWorkspace = () => select('workspace', 'workspace');
   // Computed state of one control plus the token values it is expected to resolve to.
   async function measure(selector) {
+    await js(settled);
     return js(`(() => { const e=document.querySelector(${JSON.stringify(selector)}),s=getComputedStyle(e),r=e.getBoundingClientRect();
       const token = name => { const p=document.createElement('span'); p.style.color=s.getPropertyValue(name); document.body.append(p); const c=getComputedStyle(p).color; p.remove(); return c; };
-      return { expected:{field:token('--cds-field'),selected:token('--cds-selected'),disabledInk:token('--cds-disabled-ink'),disabledFill:token('--cds-disabled-fill'),border:token('--border'),muted:token('--cds-muted'),popover:token('--cds-surface-popover'),accent:token('--accent')},
+      return { expected:{surface:token('--surface'),field:token('--field'),selected:token('--fill-selected'),disabledInk:token('--text-disabled'),disabledFill:token('--fill'),border:token('--border'),muted:token('--text-muted'),popover:token('--surface-popover'),accent:token('--accent')},
       background:s.backgroundColor,color:s.color,border:s.borderColor,shadow:s.boxShadow,outline:s.outline,opacity:s.opacity,
       width:r.width,height:r.height,focus:e.matches(':focus-visible'),hover:e.matches(':hover'),disabled:e.matches(':disabled'),invalid:e.matches(':user-invalid'),
-      surface:s.getPropertyValue('--automation-focus-surface').trim(),selected:s.getPropertyValue('--cds-selected').trim(),
-      field:s.getPropertyValue('--cds-field').trim(),disabledInk:s.getPropertyValue('--cds-disabled-ink').trim(),placeholder:getComputedStyle(e,'::placeholder').color};})()`);
+      selected:s.getPropertyValue('--fill-selected').trim(),
+      field:s.getPropertyValue('--field').trim(),disabledInk:s.getPropertyValue('--text-disabled').trim(),placeholder:getComputedStyle(e,'::placeholder').color};})()`);
   }
   async function noOverflow() {
     assert.equal(await js("document.documentElement.scrollWidth <= innerWidth"), true, "No horizontal page overflow");
@@ -121,9 +125,9 @@ app.whenReady().then(async () => {
       await hover(search); const hovered = await measure(search);
       assert.notEqual(hovered.border, field.border);
       await tabTo(search); const focus = await measure(search);
-      assert.notEqual(focus.shadow, "none"); assert.equal(focus.width, field.width); assert.equal(focus.height, field.height);
+      await assertFocus(js, "--focus-glow-shadow"); assert.equal(focus.width, field.width); assert.equal(focus.height, field.height);
       await hover(search); assert.equal((await measure(search)).shadow, focus.shadow);
-      await win.webContents.insertText("不会匹配的任务"); await wait("document.querySelector('.automation-empty h2')?.textContent === '没有匹配的任务'");
+      await win.webContents.insertText("不会匹配的任务"); await wait("document.querySelector('.automation-detail .ui-empty-title')?.textContent === '没有匹配的任务'");
       assert.equal(await js("!!document.querySelector('.automation-detail-heading')"), false);
       win.webContents.selectAll(); await delay(30); await key("Backspace"); await wait("document.querySelector('.automation-row.selected')");
       passed.push(`${theme}: field hover/focus, editable search and filtered empty state`);
@@ -131,7 +135,7 @@ app.whenReady().then(async () => {
       off(); await delay(50); const selected = await measure(row); assert.equal(selected.background, selected.expected.selected);
       await hover(row); assert.equal((await measure(row)).background, selected.background);
       await tabTo(row); const rowFocus = await measure(row);
-      assert.match(rowFocus.outline, /solid/); assert.equal(rowFocus.background, selected.background);
+      await assertFocus(js, "--focus-shadow-inset"); assert.equal(rowFocus.background, selected.background);
       await hover(row); assert.equal((await measure(row)).background, selected.background);
       await hover(".automation-row:not(.selected)"); const rowHover = await measure(".automation-row:not(.selected)");
       assert.notEqual(rowHover.background, selected.background);
@@ -147,8 +151,7 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.querySelector('select[name=workspace]').value"), '', 'No workspace is selected implicitly');
       const dialog = await measure("dialog");
       const nameDefault = await measure(name);
-      assert.equal(dialog.background, dialog.expected.popover); assert.equal(nameDefault.background, nameDefault.expected.field); assert.ok(nameDefault.shadow.includes(dialog.background), "Focus knockout matches elevated surface");
-      assert.notEqual(nameDefault.shadow, "none");
+      assert.equal(dialog.background, dialog.expected.popover); assert.equal(nameDefault.background, nameDefault.expected.field); await assertFocus(js, "--focus-glow-shadow");
       if (theme === "dark") assert.equal(dialog.background, "rgb(35, 35, 34)");
       assert.notEqual(await js("getComputedStyle(document.querySelector('dialog'), '::backdrop').backgroundColor"), "rgba(0, 0, 0, 0)");
       await key("Tab", ["shift"]); assert.equal(await js("document.activeElement.getAttribute('aria-label')"), "关闭");
@@ -160,7 +163,8 @@ app.whenReady().then(async () => {
       passed.push(`${theme}: modal surface/backdrop, autofocus, focus containment and reverse tab wrap`);
       await click(save); await wait("document.querySelector('textarea[name=prompt]').matches(':user-invalid')");
       const invalid = await measure(prompt);
-      assert.notEqual(invalid.shadow, nameDefault.shadow); await hover(name);
+      // The invalid field keeps the error colour while focused.
+      assert.notEqual(invalid.shadow, nameDefault.shadow); await assertFocus(js, "--focus-invalid-glow-shadow"); await hover(name);
       assert.equal((await measure(prompt)).shadow, invalid.shadow);
       await click("dialog h2"); off(); const invalidRest = await measure(prompt);
       await hover(name); assert.equal((await measure(prompt)).border, invalidRest.border);
@@ -188,14 +192,15 @@ app.whenReady().then(async () => {
 
       await load(theme, "offline");
       const disabled = await measure(create); assert.equal(disabled.opacity, "1"); assert.equal(disabled.disabled, true);
-      assert.equal(disabled.color, disabled.expected.disabledInk); assert.equal(disabled.background, disabled.expected.disabledFill);
+      // A disabled secondary Button keeps its outline and greys its label; only filled variants switch to the disabled fill.
+      assert.equal(disabled.color, disabled.expected.disabledInk); assert.equal(disabled.background, "rgba(0, 0, 0, 0)"); assert.equal(disabled.border, disabled.expected.border);
       await hover(create); const disabledHover = await measure(create);
       assert.equal(disabledHover.color, disabled.color); assert.equal(disabledHover.background, disabled.background);
       await click(create); assert.equal(await js("!!document.querySelector('dialog')"), false);
       await tabTo(search); assert.equal(await js("document.querySelector('#automation-availability')?.textContent.includes('尚未就绪')"), true);
       passed.push(`${theme}: offline explanation, disabled button ignores hover/click and Tab skips it`);
 
-      await load(theme, "empty"); await wait("document.querySelector('.automation-empty')");
+      await load(theme, "empty"); await wait("document.querySelector('.automations-page > .ui-empty-state')");
       assert.equal(await js("document.querySelectorAll('.automation-primary').length"), 1);
       assert.equal(await js("document.querySelectorAll('.automation-create').length"), 1);
       assert.equal(await js("!!document.querySelector('.automations-list, .automations-body')"), false);
@@ -211,11 +216,11 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.querySelectorAll('.automation-create').length"), 1);
       assert.equal(await js("!!document.querySelector('.automations-list')"), false);
       passed.push(`${theme}: first creation reveals both panes and last deletion restores full-page empty view`);
-      await load(theme, "loading"); assert.equal(await js("document.querySelector('.automation-loading').textContent.includes('正在加载')"), true);
+      await load(theme, "loading"); assert.equal(await js("document.querySelector('.automations-page > .ui-loading-state[role=status]').textContent.includes('正在加载')"), true);
       passed.push(`${theme}: loading does not show empty invitation`);
       await load(theme, "error"); await wait("document.querySelector('[role=alert]')");
       assert.match(await js("document.querySelector('[role=alert]').textContent"), /SQLITE_BUSY/);
-      assert.equal(await js("!!document.querySelector('.automation-empty')"), false);
+      assert.equal(await js("!!document.querySelector('.automations-page > .ui-empty-state')"), false);
       passed.push(`${theme}: real fixture error retained, no false empty state`);
       await load(theme, "save-error"); await click(create); await wait("document.querySelector('dialog')?.open");
       await type(name, "保存错误验收"); await type(prompt, "用于检查保存失败后的编辑和错误展示。"); await chooseWorkspace(); await click(save);
@@ -269,11 +274,13 @@ app.whenReady().then(async () => {
       await type(name, "保存中状态验收"); await type(prompt, "检查请求期间的字段和按钮状态。");
       await chooseWorkspace(); await click('.automation-advanced-toggle'); await select('schedule', 'weekly');
       await wait("document.querySelector('input[name=weekdays]:checked')");
-      await click("dialog footer > button"); await wait("document.querySelector('dialog').getAttribute('aria-busy') === 'true'");
+      await click("dialog:modal .ui-dialog-footer-start button"); await wait("document.querySelector('dialog').getAttribute('aria-busy') === 'true'");
       for (const selector of [name, prompt, "select[name=workspace]", "button[name=schedule]", "button[name=time]", "input[name=weekdays]:checked", "select[name=conversation]", save]) {
-        const d = await measure(selector); assert.equal(d.disabled, true); assert.equal(d.opacity, "1");
-        assert.equal(d.color, d.expected.disabledInk); assert.equal(d.background, d.expected.disabledFill);
-        await hover(selector); assert.equal((await measure(selector)).background, d.background);
+        assert.equal((await measure(selector)).disabled, true, selector);
+        const visible = selector === "input[name=weekdays]:checked" ? selector + " + .ui-chip-body" : selector;
+        const d = await measure(visible); assert.equal(d.opacity, "1", selector);
+        assert.equal(d.color, d.expected.disabledInk, selector); assert.equal(d.background, d.expected.disabledFill, selector);
+        await hover(selector); assert.equal((await measure(visible)).background, d.background);
       }
       await key("Escape"); assert.equal(await js("document.querySelector('dialog').open"), true);
       await wait("document.querySelector('dialog').getAttribute('aria-busy') === 'false'");
