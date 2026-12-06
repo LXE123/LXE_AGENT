@@ -112,7 +112,6 @@ import { DraftImageAttachment } from "./draft-image-attachment";
 import { ImageViewGroup } from "./image-views";
 import { groupImageViewRows } from "./image-view-groups";
 import { conversationRows, type ConversationRow, type PendingMessage } from "./presentation";
-import { ConversationWelcome } from "./welcome";
 
 /** How close to the bottom still counts as "following the reply". */
 
@@ -1497,6 +1496,7 @@ export function SessionDetailView({
   const [expandedRows, setExpandedRows] = useState<Map<string, boolean>>(() => new Map());
   useEffect(() => { setExpandedRows(new Map()); }, [sessionKey]);
   const toggleRow = useCallback((id: string) => setExpandedRows((current) => new Map(current).set(id, !current.get(id))), []);
+  const showStart = newConversation && rows.length === 0 && !error && !display?.error;
   const title = newConversation ? t.conversation.newTitle : session?.title || t.sessions.title;
   return (
     <div className="session-detail conversation-view">
@@ -1504,10 +1504,10 @@ export function SessionDetailView({
         {/* Keep title and actions in the two grid columns; a third sibling
             would create another row in the native title bar. */}
         <div className="conversation-header-copy">
-          {newConversation ? workspaceControl : <h2 title={title}>{title}</h2>}
+          <h2 title={title}>{title}</h2>
         </div>
         <div className="conversation-header-actions">
-          {newConversation ? null : workspaceControl}
+          {showStart ? null : workspaceControl}
           {!newConversation && onFork && <ForkMenu disabled={!runtimeReady || !!forking || !detail?.has_forkable_turn
             || !!activity?.active || !!activity?.queued.length || pendingMessages.some(item => !item.error)}
             onFork={() => onFork()} />}
@@ -1516,7 +1516,7 @@ export function SessionDetailView({
       </header></AppCaption>
       <div className="conversation-body" ref={bodyRef} onContextMenu={linkMenu.show}>
         {linkMenu.error && <InlineError className="conversation-compose-error">{linkMenu.error}</InlineError>}
-        <OpenMarkdownFileContext.Provider value={openMarkdownFile}>
+        {!showStart && <OpenMarkdownFileContext.Provider value={openMarkdownFile}>
           <ConversationWindow key={sessionKey} rows={process.rows} hasOlder={hasOlder} hasNewer={hasNewer}
             connection={display?.connection} jumpVersion={display?.jump} onFollowingChange={onFollowingChange}
             followingIntent={display?.following} historyTarget={display?.historyTarget}
@@ -1524,14 +1524,16 @@ export function SessionDetailView({
             pageError={loadOlderError || display?.error || error} retryLatest={!loadOlderError}
             empty={loading || display?.loadState === "loading" ? <LoadingState>{t.sessionDetail.loading}</LoadingState>
               : error || display?.error ? <Notice tone="danger" role="none">{t.common.errorPrefix(t.sessionDetail.errorLabel, display?.error || error)}</Notice>
-              : newConversation ? <ConversationWelcome enabled={runtimeReady} /> : <EmptyState role="status">{t.sessionDetail.empty}</EmptyState>}
+              : <EmptyState role="status">{t.sessionDetail.empty}</EmptyState>}
             renderRow={(row) => <UnifiedConversationRow row={row} expanded={row.kind === "process" ? process.states.get(row.id)?.expanded ?? false : expandedRows.get(row.id) ?? false} onToggle={row.kind === "process" ? process.toggle : toggleRow}
               onFork={onFork} forkDisabled={!!forking || !runtimeReady || row.turnId === activity?.active?.turn_id}
               onOpenFile={onOpenFile} onRevealFile={onRevealFile} onOpenAttachment={onOpenAttachment} attachmentSessionId={messageSessionId} />} />
-        </OpenMarkdownFileContext.Provider>
+        </OpenMarkdownFileContext.Provider>}
         {messageSessionId && runtimeReady && !question && !approvals.length &&
           <SelectionQuote key={sessionKey} root={bodyRef} quoteRef={quoteRef} />}
-        <div className="conversation-composer-dock">
+        <div className={showStart ? "conversation-composer-dock conversation-start" : "conversation-composer-dock"}>
+          {showStart && <h1>{t.welcome.greetingAnonymous}</h1>}
+          {showStart && workspaceControl}
           <ConversationComposer
             quoteRef={quoteRef}
             permissionSessionId={session?.session_id ?? ""}

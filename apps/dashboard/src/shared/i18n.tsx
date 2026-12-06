@@ -40,7 +40,6 @@ export const ZH_TEXT = {
     apiOffline: "API 离线"
   },
   nav: {
-    home: "首页",
     sessions: "会话",
     workbench: "工作台",
     automations: "定时任务",
@@ -60,14 +59,6 @@ export const ZH_TEXT = {
     statusAndSettings: "设置"
   },
   home: {
-    title: "欢迎使用 LXE Agent",
-    subtitle: "查看历史会话，或管理 Agent 能力与运行活动。",
-    greetingMorning: "早上好",
-    greetingAfternoon: "下午好",
-    greetingEvening: "晚上好",
-    overviewHint: "这是最近 24 小时的运行情况",
-    todayTurns: "回合",
-    todayTokens: "Token 消耗",
     runtimeStatusAria: "实时运行状态",
     runtimeStatus: "运行状态",
     openStatusSettings: "设置",
@@ -108,16 +99,7 @@ export const ZH_TEXT = {
       offline: "离线",
       error: "异常",
       unsupported: "当前平台不支持"
-    },
-    recentSessions: "最近会话",
-    activeSkills: "活跃技能 · 近 7 天",
-    viewAllSessions: "查看全部",
-    viewStats: "查看统计",
-    noSessions: "暂无会话记录",
-    noSkills: "近 7 天暂无技能使用",
-    retry: "重试",
-    readsUnit: (count: string) => `${count} 次读取`,
-    loadError: "总览数据加载失败"
+    }
   },
   workbench: {
     eyebrow: "工作台 · 媒体工具",
@@ -281,22 +263,7 @@ export const ZH_TEXT = {
   },
   welcome: {
     greeting: (name: string) => `${name}，接下来做点什么？`,
-    greetingAnonymous: "接下来做点什么？",
-    subtitle: "LXE AGENT",
-    rangeAria: "统计范围",
-    range7: "7 天",
-    range30: "30 天",
-    range90: "90 天",
-    turns: "处理任务",
-    toolCalls: "工具调用",
-    activeDays: "活跃天数",
-    currentStreak: "连续天数",
-    peakHour: "高峰时段",
-    days: (count: string) => `${count} 天`,
-    hour: (hour: string) => `${hour}:00`,
-    heatmapAria: "每日回合热力图",
-    heatmapDay: (day: string, count: string) => `${day}：${count} 个回合`,
-    loading: "正在统计…"
+    greetingAnonymous: "接下来做点什么？"
   },
   automations: {
     empty: "暂无定时任务", emptyHint: "设置时间和提示词，让 Agent 按计划开始或继续对话。", create: "新建任务",
@@ -356,7 +323,6 @@ export const ZH_TEXT = {
     deletePrompt: (title: string) => `确定删除“${title}”吗？此操作无法撤销。`,
     deleteNote: "会话历史会被永久删除，但传入附件和产出文件不会被删除。",
     actionsFor: (title: string) => `${title} 的会话操作`,
-    selectPrompt: "选择一个会话查看详情。",
     searchResults: (count: string) => `搜索结果 ${count} 条`,
     total: (count: string) => `共 ${count} 条`,
     empty: "暂无 session 记录。",
@@ -375,7 +341,7 @@ export const ZH_TEXT = {
     required: "请先选择工作区。",
     notFound: "工作区不存在。",
 
-    title: "工作区", defaultName: "默认工作区", choose: "选择工作区", open: "打开文件夹",
+    title: "工作区", defaultName: "默认工作区", choose: "选择工作区", addFolder: "添加文件夹…", open: "打开文件夹",
     newIn: (name: string) => `在“${name}”中新建对话`,
     loadMore: "加载更多对话", retry: "重试", empty: "暂无对话",
     defaultBadge: "默认", actions: "工作区操作", rename: "重命名工作区", name: "显示名称",
@@ -1018,7 +984,6 @@ export const UI_TEXT: Record<Language, UiText> = {
       apiOffline: "API offline"
     },
     nav: {
-      home: "Home",
       sessions: "Sessions",
       workbench: "Workbench",
       automations: "Automations",
@@ -1038,14 +1003,6 @@ export const UI_TEXT: Record<Language, UiText> = {
       statusAndSettings: "Settings"
     },
     home: {
-      title: "Welcome to LXE Agent",
-      subtitle: "Review session history or manage agent capabilities and activity.",
-      greetingMorning: "Good morning",
-      greetingAfternoon: "Good afternoon",
-      greetingEvening: "Good evening",
-      overviewHint: "Here is the last 24 hours at a glance",
-      todayTurns: "Turns",
-      todayTokens: "Tokens",
       runtimeStatusAria: "Live runtime status",
       runtimeStatus: "Runtime status",
       openStatusSettings: "Settings",
@@ -1086,16 +1043,7 @@ export const UI_TEXT: Record<Language, UiText> = {
         offline: "Offline",
         error: "Error",
         unsupported: "Unsupported on this platform"
-      },
-      recentSessions: "Recent sessions",
-      activeSkills: "Active skills · 7 days",
-      viewAllSessions: "View all",
-      viewStats: "Open stats",
-      noSessions: "No sessions yet",
-      noSkills: "No skill usage in the last 7 days",
-      retry: "Retry",
-      readsUnit: (count: string) => `${count} reads`,
-      loadError: "Failed to load overview"
+      }
     },
     workbench: {
       eyebrow: "Workbench · Media tools",
@@ -1259,22 +1207,7 @@ export const UI_TEXT: Record<Language, UiText> = {
     },
     welcome: {
       greeting: (name: string) => `What's next, ${name}?`,
-      greetingAnonymous: "What's next?",
-      subtitle: "LXE AGENT",
-      rangeAria: "Statistics range",
-      range7: "7d",
-      range30: "30d",
-      range90: "90d",
-      turns: "Tasks handled",
-      toolCalls: "Tool calls",
-      activeDays: "Active days",
-      currentStreak: "Current streak",
-      peakHour: "Peak hour",
-      days: (count: string) => `${count}d`,
-      hour: (hour: string) => `${hour}:00`,
-      heatmapAria: "Daily turns",
-      heatmapDay: (day: string, count: string) => `${day}: ${count} turns`,
-      loading: "Counting…"
+      greetingAnonymous: "What's next?"
     },
     automations: {
       empty: "No scheduled tasks", emptyHint: "Set a time and a prompt for the agent to start or continue a conversation.", create: "New task",
@@ -1334,7 +1267,6 @@ export const UI_TEXT: Record<Language, UiText> = {
       deletePrompt: (title: string) => `Delete “${title}”? This action cannot be undone.`,
       deleteNote: "The chat history will be permanently deleted. Input attachments and output files will remain on disk.",
       actionsFor: (title: string) => `Chat actions for ${title}`,
-      selectPrompt: "Select a session to view details.",
       searchResults: (count: string) => `${count} search results`,
       total: (count: string) => `${count} total`,
       empty: "No sessions yet.",
@@ -1353,7 +1285,7 @@ export const UI_TEXT: Record<Language, UiText> = {
       required: "Select a workspace first.",
       notFound: "Workspace not found.",
 
-      title: "Workspaces", defaultName: "Default workspace", choose: "Choose workspace", open: "Open folder",
+      title: "Workspaces", defaultName: "Default workspace", choose: "Choose workspace", addFolder: "Add folder…", open: "Open folder",
       newIn: (name: string) => `New chat in “${name}”`,
       loadMore: "Load more chats", retry: "Retry", empty: "No conversations yet",
       defaultBadge: "Default", actions: "Workspace actions", rename: "Rename workspace", name: "Display name",

@@ -17,7 +17,7 @@
 | app-branding | `shared/application-assets.test.ts` 解析 favicon 文档与 SVG；`shared/brand-mark.test.tsx` 渲染内联 SVG 与语义；`dashboard-pages` 验证侧栏、引导、故障页面绘制同一标志及版本来源 |
 | provider-branding | `shared/provider-brand-mark.test.tsx` 的别名和回退；`features/models` 的真实能力投影；`dashboard-pages` 的本地图片解码、只读展示、精确可访问数值和减少动态效果 |
 | macos-titlebar-layout、windows-titlebar-layout、window-drag-regions | `sidebar`、`windows-titlebar`：展开/折叠、窄窗、避让、实际 computed app-region、悬停与对比度；`windows-menu`：真实窗口焦点、全选、菜单键盘、设置和更新入口 |
-| home-cockpit、information-architecture | `dashboard-pages`：首页数量限制、五个主入口、四个能力页、历史恢复、查询启用、MCP 工具/服务归属、状态弹层及工作台的不透明句柄和监听清理；`readiness`：就绪恢复 |
+| home-cockpit、information-architecture | `dashboard-pages`：六个主入口、四个能力页、历史恢复、查询启用、MCP 工具/服务归属、状态弹层及工作台的不透明句柄和监听清理；`start-page`：新对话布局、技能草稿与首次发送；`readiness`：就绪恢复 |
 | settings-navigation | `dashboard-pages`：设置菜单、真实滚动、错误与版本、云端事件和固定入口权限；`desktop/settings-model`、`device-context-panel`：权限状态、独立草稿和实际错误 |
 | local-model-auth | `dashboard-pages`：真实凭据提交、禁用、错误保留和重试；`desktop/local-model-environment`：执行环境过滤、解析发布模板。凭据存储、preload 与延迟加载继续由 Desktop/Gateway/Runtime 的原有行为测试负责 |
 | frontend-polish | 侧栏和设置同上；`workspaces`：分组、独立分页、搜索、改名和偏好；`composer`/`permissions`：真实输入、权限菜单；保留已有功能测试，不复制一份 |

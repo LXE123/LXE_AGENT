@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, focus, settle, state }) => {
-  const open = async (section = 'home', extra = '') => {
+  const open = async (section = 'sessions', extra = '') => {
     await load(`?app=1&workspaces=1&contracts=1&section=${section}${extra}`);
     await waitFor("Boolean(document.querySelector('.app-shell'))", 'App ready');
     await settle();
@@ -15,12 +15,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     .filter(call => ['models.list', 'models.current', 'skills.list', 'commands.list', 'toolsets.list', 'mcp.servers.list'].includes(call.operation) && !call.input?.session_id)
     .map(call => call.operation).sort();
   await step('primary navigation, capability destinations and active-page query gates', async () => {
-    await open();
-    assert.equal(await js("document.querySelectorAll('.navigation-rail-button').length"), 7);
+    await open('activity');
+    assert.equal(await js("document.querySelectorAll('.navigation-rail-button').length"), 6);
     assert.equal((await operations()).includes('models.list'), false);
     assert.equal((await operations()).includes('toolsets.list'), false);
-    assert.equal(await js("document.querySelectorAll('.home-session-row').length"), 6);
-    assert.equal(await js("document.querySelectorAll('.home-skill-row').length"), 5);
     assert.equal(await js("document.querySelectorAll('.runtime-status-trigger').length"), 1);
     const expected = ['models.current'];
     assert.deepEqual(await catalogReads(), expected);
@@ -52,6 +50,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     await waitFor("document.querySelector('.workspace-view-header nav [aria-current=page]')?.textContent==='Models'", 'back restores capability selection');
     await click('.tab-sessions');
     await waitFor("Boolean(document.querySelector('.conversation-compose-box'))", 'conversation ready');
+    assert.equal(await js("document.querySelectorAll('.conversation-start .reference-editor').length"), 1);
     assert.ok((await operations()).includes('models.list'));
     assert.deepEqual(await catalogReads(), expected.sort(), 'sessions and the restored Models page reuse the catalog');
     // Age the cached responses beyond the five-minute model stale time.
@@ -81,18 +80,18 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     await waitFor(`Boolean(document.querySelector('${indicator}'))`, 'background refresh in the panel');
     await js(`window.hiddenFrames = 0; window.reportFlashes = 0;
       function sample() {
-        if (document.querySelector('.tab-home[aria-current=page]')) {
+        if (document.querySelector('.tab-sessions[aria-current=page]')) {
           window.hiddenFrames++;
           if (document.querySelector('${indicator}, ${notice}')) window.reportFlashes++;
         }
         window.reportFrame = requestAnimationFrame(sample);
       }
       sample()`);
-    await click('.tab-home');
+    await click('.tab-sessions');
     assert.equal(await js(`Boolean(document.querySelector('${indicator}, ${notice}'))`), false, 'hidden capabilities report excluded');
     await click('.tab-capabilities');
     await js('cancelAnimationFrame(window.reportFrame)');
-    assert.ok(await js('hiddenFrames > 0'), 'sampled Home at paint time');
+    assert.ok(await js('hiddenFrames > 0'), 'sampled Sessions at paint time');
     assert.equal(await js('reportFlashes'), 0, 'no frames flash the hidden report');
     await waitFor(`Boolean(document.querySelector('${indicator}'))`, 'pending refetch visible again');
     await js("behavior.ui.release('mcp.servers.list')");
@@ -121,8 +120,9 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     await waitFor(models, 'Forward restores Models');
     assert.deepEqual(await js('history.state'), { section: 'capabilities', view: 'models' });
   });
-  await step('runtime status works outside Home and restores focus on Escape', async () => {
+  await step('runtime status works in an existing conversation and restores focus on Escape', async () => {
     await open('sessions');
+    await click('[data-session-id="Default chat"] .session-index-open');
     const trigger = '.runtime-status-trigger', panel = '.runtime-status-popover:popover-open';
     await realClick(trigger);
     assert.equal(await js(`document.querySelectorAll('${panel} .runtime-status-item').length`), 5);
@@ -419,7 +419,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     await js('behavior.ui.completeTask()'); await settle();
     await textClick('Open output folder', '.workbench-page');
     assert.equal((await state()).calls.find(c=>c.operation==='openSyntheticPerformerOutput').input, 'task-handle');
-    await click('.tab-home');
+    await click('.tab-sessions');
     assert.equal((await js('behavior.ui.listeners()')).task, 0);
   });
 };

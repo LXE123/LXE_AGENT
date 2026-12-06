@@ -14,7 +14,6 @@ import type {
 } from "@lxe/desktop-protocol";
 
 import "./styles.css";
-import "./features/home/theme.css";
 import "./features/capabilities/theme.css";
 import "./features/stats/theme.css";
 import "./features/workbench/index-theme.css";
@@ -151,7 +150,7 @@ function App({
         sidebar={<SessionSidebar sidebar={sidebar} data={workspace.sidebar} actions={workspace.actions} />}
         resizer={<SidebarResizer expanded={sidebarAvailable && sidebar.expanded} storage={browserStorage()} />}
       >
-        <section className={["main-panel", activePage.mainPanelClassName].filter(Boolean).join(" ")}>
+        <section className="main-panel">
           <section className={`content-panel ${activePage.contentClassName}`}>
             {visibleError ? (
               <Notice tone="danger" className="dashboard-query-notice">

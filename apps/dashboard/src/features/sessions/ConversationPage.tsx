@@ -1,4 +1,3 @@
-import { EmptyState } from "../../shared/ui/feedback";
 import type { ComponentProps } from "react";
 import { FilePreviewLayout } from "../file-preview/Sidebar";
 import { useUiText } from "../../shared/i18n";
@@ -26,42 +25,38 @@ export function ConversationPage({ selection, conversation, workspace, actions, 
   return (
     <section className="sessions-conversation-shell">
       <FilePreviewLayout sessionId={selectedSessionId ?? ""}>
-        {selectedSessionId || newConversation ? (
-          <SessionDetailView
-            workspaceControl={<WorkspaceControl
-              directory={selectedSession?.workspace.directory ?? ""}
-              workspaceId={selectedSession?.workspace_id ?? null}
-              defaultDirectory={workspace.defaultDirectory}
-              workspaces={workspace.workspaces}
-              editable={newConversation}
-              disabled={!dashboardRuntimeReady || conversation.pendingMessages.some(item => !item.error)}
-              onChange={actions.switchConversationWorkspace}
-              onChoose={actions.chooseConversationWorkspace}
-            />}
-            {...conversation}
-            onQuestionAnswered={actions.questionAnswered}
-            onApprovalChanged={actions.approvalChanged}
-            {...model}
-            newConversation={newConversation}
-            runtimeReady={dashboardRuntimeReady}
-            runtimeUnavailableMessage={setupComplete
-              ? t.conversation.unavailable
-              : t.conversation.modelUnavailable}
-            onLoadOlder={actions.loadOlder}
-            onLoadNewer={actions.loadNewer}
-            onVisibleGroups={actions.visibleGroupsChanged}
-            onJumpToLatest={actions.jumpToLatest}
-            onSend={actions.sendConversation}
-            onStop={actions.stopConversation}
-            onFork={actions.forkConversation}
-            onOpenFile={actions.openConversationFile}
-            onRevealFile={actions.revealConversationFile}
-            onOpenAttachment={actions.openConversationAttachment}
-            onFollowingChange={actions.followingChanged}
-          />
-        ) : (
-          <EmptyState className="conversation-empty-state">{t.sessions.selectPrompt}</EmptyState>
-        )}
+        <SessionDetailView
+          workspaceControl={<WorkspaceControl
+            directory={selectedSession?.workspace.directory ?? ""}
+            workspaceId={selectedSession?.workspace_id ?? null}
+            defaultDirectory={workspace.defaultDirectory}
+            workspaces={workspace.workspaces}
+            editable={newConversation}
+            disabled={!dashboardRuntimeReady || conversation.pendingMessages.some(item => !item.error)}
+            onChange={actions.switchConversationWorkspace}
+            onChoose={actions.chooseConversationWorkspace}
+          />}
+          {...conversation}
+          onQuestionAnswered={actions.questionAnswered}
+          onApprovalChanged={actions.approvalChanged}
+          {...model}
+          newConversation={newConversation}
+          runtimeReady={dashboardRuntimeReady}
+          runtimeUnavailableMessage={setupComplete
+            ? t.conversation.unavailable
+            : t.conversation.modelUnavailable}
+          onLoadOlder={actions.loadOlder}
+          onLoadNewer={actions.loadNewer}
+          onVisibleGroups={actions.visibleGroupsChanged}
+          onJumpToLatest={actions.jumpToLatest}
+          onSend={actions.sendConversation}
+          onStop={actions.stopConversation}
+          onFork={actions.forkConversation}
+          onOpenFile={actions.openConversationFile}
+          onRevealFile={actions.revealConversationFile}
+          onOpenAttachment={actions.openConversationAttachment}
+          onFollowingChange={actions.followingChanged}
+        />
       </FilePreviewLayout>
     </section>
   );

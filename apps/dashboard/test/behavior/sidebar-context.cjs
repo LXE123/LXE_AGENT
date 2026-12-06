@@ -13,12 +13,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, delay, rect, move
     assert.equal(await js("document.documentElement.scrollWidth > innerWidth"), false);
   };
 
-  await step("only Home and Sessions show the list, preserving selection, groups and scroll", async () => {
+  await step("only Sessions shows the list, preserving selection, groups and scroll", async () => {
     const shop = '.workspace-group[data-workspace-directory="/fixture/shop"] .workspace-group-toggle';
     await click(shop);
     await waitFor("document.querySelectorAll('.session-index-item').length > 10", "scrollable session list");
     await click('.workspace-group[data-workspace-directory="/fixture/shop"] .workspace-load-more');
     await waitFor("document.querySelectorAll('.session-index-item').length > 20", "second page creates real overflow");
+    await click('[data-session-id="Shop chat 1"] .session-index-open');
     const saved = await js(`(() => {
       const list = document.querySelector('.workspace-index-scroll');
       window.sidebarListBeforeNavigation = list;
@@ -27,7 +28,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, delay, rect, move
     })()`);
     assert.ok(saved.scroll > 0, "the fixture must actually exercise scroll preservation");
     const before = await preference();
-    for (const section of ["workbench", "capabilities", "activity"]) {
+    for (const section of ["workbench", "automations", "capabilities", "activity", "team-skills"]) {
       await click(".tab-" + section);
       await absent();
       assert.equal(await preference(), before, "route hiding must not persist a collapse");
@@ -38,9 +39,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, delay, rect, move
         }
       }
     }
-    await click(".tab-home");
-    assert.equal(await js("document.querySelector('.app-sidebar').checkVisibility()"), true);
     await click(".tab-sessions");
+    assert.equal(await js("document.querySelector('.app-sidebar').checkVisibility()"), true);
     await waitFor("Boolean(document.querySelector('.reference-editor'))", "conversation restored");
     assert.equal(await js("document.querySelector('.reference-editor').dataset.session"), saved.session);
     assert.equal(await js("document.querySelector('.workspace-index-scroll') === window.sidebarListBeforeNavigation"), true);
@@ -123,10 +123,9 @@ module.exports = async ({ win, js, step, load, waitFor, click, delay, rect, move
     move(toggle.left + 10, toggle.top + 10);
     await click(".tab-workbench");
     await delay(220); await absent();
-    await click(".tab-home");
+    await click(".tab-sessions");
     assert.equal(await js("document.querySelector('.app-sidebar').classList.contains('is-collapsed')"), true);
     assert.equal(await preference(), before);
-    await click(".tab-sessions");
     await click(".sidebar-toggle-button");
   });
 
@@ -135,13 +134,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, delay, rect, move
     await load("?app=1&workspaces=1&section=capabilities");
     await absent();
     assert.equal(await preference(), before);
-    await click(".tab-home");
+    await click(".tab-sessions");
     assert.equal(await js("document.querySelector('.app-sidebar').checkVisibility()"), true);
     await js("history.back()");
     await waitFor("document.querySelector('.tab-capabilities').getAttribute('aria-current') === 'page'", "history restores capabilities");
     await absent();
     await js("history.forward()");
-    await waitFor("document.querySelector('.tab-home').getAttribute('aria-current') === 'page'", "history restores Home");
+    await waitFor("document.querySelector('.tab-sessions').getAttribute('aria-current') === 'page'", "history restores Sessions");
     assert.equal(await preference(), before);
     win.setContentSize(800, 900); await delay(250);
     assert.equal(await js("document.querySelector('.sidebar-dismiss').checkVisibility()"), true);

@@ -9,13 +9,14 @@ module.exports = async ({js, step, settle, load, state, waitFor}) => {
     await js(`${actions}.startNewConversation(behavior.registerWorkspace(${JSON.stringify(directory)}))`);
     await waitFor(`behavior.session.current.selection.selectedSession?.workspace.directory === ${JSON.stringify(directory)}`, 'selected new workspace');
   };
+  await js(`${actions}.openSession(behavior.state().sessions.find(s => s.session_id === "Default chat"))`);
   await waitFor('behavior.session.current.selection.selectedSessionId === "Default chat"', 'initial selected conversation');
 
   await step('late creation respects page changes, existing selection and reversed response order', async () => {
     await js(`behavior.holdCreation(true); ${actions}.startNewConversation(behavior.registerWorkspace('/fixture/late-page'))`); await settle();
-    await js(`${navigate}('home')`); await settle();
+    await js(`${navigate}('workbench')`); await settle();
     await js('behavior.releaseCreation(0)'); await settle();
-    assert.equal((await current()).section, 'home');
+    assert.equal((await current()).section, 'workbench');
     await js(`${actions}.startNewConversation(behavior.registerWorkspace('/fixture/late-session'))`); await settle();
     await js(`${actions}.openSession(behavior.state().sessions.find(s => s.session_id === 'Shop chat 1'))`); await settle();
     await js('behavior.releaseCreation(0)'); await settle();
@@ -104,18 +105,18 @@ module.exports = async ({js, step, settle, load, state, waitFor}) => {
     const draft=await js(`sessionStorage.getItem('lxe.composer-draft.' + ${JSON.stringify(id)})`);
     assert.match(draft, /Use the office-xlsx skill/);
     await js(`behavior.holdCreation(true); void ${actions}.startSkillConversation('create')`); await settle();
-    await js(`${navigate}('home')`); await settle();
+    await js(`${navigate}('workbench')`); await settle();
     await js('behavior.releaseCreations()'); await settle();
-    assert.equal((await current()).section, 'home');
+    assert.equal((await current()).section, 'workbench');
     assert.equal(await js(`sessionStorage.getItem('lxe.composer-draft.' + ${JSON.stringify(id)})`), draft);
   });
   await step('browser back and forward retain the conversation and restore capability preference', async () => {
     const selection=(await current()).selection.selectedSessionId, viewKey=(await current()).viewKey;
     await js(`${navigate}('capabilities', 'models')`); await settle();
-    await js(`${navigate}('home')`); await settle();
+    await js(`${navigate}('workbench')`); await settle();
     await js('history.back()'); await waitFor('behavior.session.navigation.route.section === "capabilities"', 'back');
     assert.equal((await current()).view, 'models');
-    await js('history.forward()'); await waitFor('behavior.session.navigation.route.section === "home"', 'forward');
+    await js('history.forward()'); await waitFor('behavior.session.navigation.route.section === "workbench"', 'forward');
     assert.equal((await current()).selection.selectedSessionId, selection);
     assert.equal((await current()).viewKey, viewKey);
     assert.equal(await js('localStorage.getItem("lxe.window.main.capability-view.v1")'), 'models');

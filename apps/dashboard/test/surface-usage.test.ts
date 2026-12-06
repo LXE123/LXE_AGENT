@@ -52,7 +52,7 @@ const exceptions: Record<string, Record<string, string>> = {
     ".mermaid-block": "layout", ".mermaid-block-status": "layout", // Diagram canvas and its render/error state.
   },
   "styles/device-context.css": { ".device-permission-icon": "icon" },
-  "styles/home-runtime.css": { ".runtime-status-trigger": "chip", ".runtime-status-trigger-dot": "icon" },
+  "styles/runtime-status.css": { ".runtime-status-trigger": "chip", ".runtime-status-trigger-dot": "icon" },
   "styles/models.css": {
     ".models-grid .model-card": "showcase", ".models-grid .item-icon": "icon",
     ".model-showcase-provider-state > span": "chip", ".model-showcase-variant": "showcase",

@@ -3,7 +3,6 @@ import { AutomationsPage } from "./features/automations/AutomationsPage";
 import { WorkbenchPage } from "./features/workbench/WorkbenchPage";
 import { ConversationPage } from "./features/sessions/ConversationPage";
 import { CapabilitiesPage } from "./features/capabilities/CapabilitiesPage";
-import { DashboardHome } from "./features/home/view";
 import { ActivityPage } from "./features/stats/ActivityPage";
 import { TeamSkillsPage } from "./features/team-skills/view";
 import type { SessionWorkspace } from "./features/sessions/use-session-workspace";
@@ -40,7 +39,6 @@ type PageDefinition = {
   dividerBefore?: boolean;
   contentClassName: string;
   sidebarAvailable?: boolean;
-  mainPanelClassName?: string;
   focusClassName?: string;
   detailThemeClassName?: string;
   keepAlive?: boolean;
@@ -49,16 +47,6 @@ type PageDefinition = {
 };
 
 export const dashboardPages: Record<DashboardSection, PageDefinition> = {
-  home: {
-    label: t => t.nav.home,
-    icon: navigationIcons.home,
-    contentClassName: "home-theme",
-    sidebarAvailable: true,
-    mainPanelClassName: "dashboard-home-panel",
-    render: ({ runtimeReady, workspace, navigate }) => <DashboardHome enabled={runtimeReady}
-      onOpenSession={workspace.actions.openSession} onOpenSessions={() => navigate("sessions")}
-      onOpenStats={() => navigate("activity")} />,
-  },
   sessions: {
     label: t => t.nav.sessions,
     icon: navigationIcons.sessions,

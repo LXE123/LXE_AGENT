@@ -44,7 +44,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
       for (const theme of ["light", "dark"]) {
         await js(`document.documentElement.dataset.theme='${theme}'`);
         const first = await checkFrame();
-        for (const page of ["home", "workbench", "automations", "capabilities", "activity", "team-skills", "sessions"]) {
+        for (const page of ["workbench", "automations", "capabilities", "activity", "team-skills", "sessions"]) {
           await click(".tab-" + page); await delay(220);
           assert.deepEqual(await checkFrame(), first, `${page}: outer bounds stay fixed`);
           if (page === "capabilities") {

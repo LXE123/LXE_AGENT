@@ -14,11 +14,6 @@
   box-shadow: var(--shadow-md);
 }
 
-.dashboard-home-panel .content-panel {
-  display: grid;
-  place-items: center;
-}
-
 .session-index-panel {
   display: flex;
   min-height: 0;

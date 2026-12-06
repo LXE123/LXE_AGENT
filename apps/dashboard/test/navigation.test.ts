@@ -23,7 +23,9 @@ describe("Dashboard information architecture", () => {
       expect(dashboardRouteFromHistory({ tab }, "tools")).toStrictEqual({ section: "activity", view: undefined });
     }
     expect(dashboardRouteFromHistory({ tab: "sessions" }, "skills")).toStrictEqual({ section: "sessions", view: undefined });
-    expect(dashboardRouteFromHistory(null, "models")).toStrictEqual({ section: "home", view: undefined });
+    expect(dashboardRouteFromHistory({ section: "home" }, "models")).toStrictEqual({ section: "sessions", view: undefined });
+    expect(dashboardRouteFromHistory({ tab: "unknown" }, "models")).toStrictEqual({ section: "sessions", view: undefined });
+    expect(dashboardRouteFromHistory(null, "models")).toStrictEqual({ section: "sessions", view: undefined });
   });
 
   test("restores the previous history shape and rejects invalid child views", () => {
@@ -46,7 +48,7 @@ describe("Dashboard information architecture", () => {
     expect(dashboardRouteFromHistory({ section: "capabilities" }, "tools").view).toBe("tools");
     expect(dashboardRouteFromHistory({ section: "capabilities", view: "input-assets" }, "tools").view).toBe("skills");
     expect(dashboardRouteFromHistory({ section: "workbench", view: "models" }, "tools").view).toBe("tasks");
-    expect(dashboardRouteFromHistory({ section: "home", view: "models" }, "skills")).toStrictEqual({ section: "home", view: undefined });
+    expect(dashboardRouteFromHistory({ section: "home", view: "models" }, "skills")).toStrictEqual({ section: "sessions", view: undefined });
   });
 
   test("opens the catalog as a standalone page from both current and old history entries", () => {

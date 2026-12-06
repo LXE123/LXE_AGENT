@@ -28,7 +28,7 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(() => { server?.stop(true); if (output) rmSync(output, { recursive: true, force: true }); });
 
-for (const suite of ["app-frame", "session-fork", "workspace-deletion", "session-titles", "conversation-content", "conversation-window", "dashboard-pages", "navigation-rail", "overview-pages", "home-page", "workbench-details", "markdown", "streaming-markdown", "session-workspace", "app-actions", "conversation-events", "dialog", "composer", "references", "readiness", "sidebar", "windows-titlebar", "windows-menu", "workspaces", "mermaid", "permissions", "updates"] as const) {
+for (const suite of ["app-frame", "session-fork", "workspace-deletion", "session-titles", "conversation-content", "conversation-window", "dashboard-pages", "navigation-rail", "overview-pages", "start-page", "workbench-details", "markdown", "streaming-markdown", "session-workspace", "app-actions", "conversation-events", "dialog", "composer", "references", "readiness", "sidebar", "windows-titlebar", "windows-menu", "workspaces", "mermaid", "permissions", "updates"] as const) {
   test(`Chromium renderer behavior: ${suite}`, async () => {
     const profile = mkdtempSync(resolve(tmpdir(), "lxe-renderer-test-"));
     const env = { ...process.env };
@@ -53,7 +53,7 @@ for (const suite of ["app-frame", "session-fork", "workspace-deletion", "session
       expect(line, `Renderer did not report completed scenarios\n${stdout}\n${stderr}`).toBeDefined();
       const report = JSON.parse(line!.slice("LXE_BEHAVIOR_RESULT=".length));
       expect(report.suite).toBe(suite);
-      expect(report.passed).toHaveLength({ "app-frame": 5, "session-fork": 9, "workspace-deletion": 7, "session-titles": 5, "conversation-content": 8, "conversation-window": 13, "dashboard-pages": 14, "navigation-rail": 8, "overview-pages": 5, "home-page": 3, "workbench-details": 7, markdown: 9, "streaming-markdown": 5, "session-workspace": 9, "app-actions": 7, "conversation-events": 4, dialog: 7, composer: 7, references: 14, readiness: 5, sidebar: 10, "windows-titlebar": 2, "windows-menu": 2, workspaces: 15, mermaid: 4, permissions: 10, updates: 4 }[suite]);
+      expect(report.passed).toHaveLength({ "app-frame": 5, "session-fork": 9, "workspace-deletion": 7, "session-titles": 5, "conversation-content": 8, "conversation-window": 13, "dashboard-pages": 14, "navigation-rail": 8, "overview-pages": 5, "start-page": 5, "workbench-details": 7, markdown: 9, "streaming-markdown": 5, "session-workspace": 9, "app-actions": 7, "conversation-events": 4, dialog: 7, composer: 7, references: 14, readiness: 5, sidebar: 10, "windows-titlebar": 2, "windows-menu": 2, workspaces: 15, mermaid: 4, permissions: 10, updates: 4 }[suite]);
     } finally {
       clearTimeout(timer);
       if (child.exitCode === null) { child.kill(); await child.exited; }

@@ -87,7 +87,7 @@ module.exports = async ({suite,win,js,step,load,waitFor,click,key,focus,settle,d
             await click('.sidebar-toggle-button'); await delay(220);
           }
         }
-        for (const tab of ['home','workbench','capabilities','activity','sessions']) {
+        for (const tab of ['workbench','automations','capabilities','activity','team-skills','sessions']) {
           const exists = await js(`Boolean(document.querySelector('.tab-${tab}'))`);
           if (exists) { await click(`.tab-${tab}`); assert.equal((await rect('.main-panel')).top,1 + await captionBottom()); }
         }

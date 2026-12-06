@@ -11,12 +11,10 @@
 .sidebar-session-section .workspace-group-sessions .session-index-list { overflow: visible; max-height: none; margin-right: 0; scrollbar-gutter: auto; }
 .session-workspace-result { display: block; color: var(--sidebar-ink-soft); font-size: var(--font-size-caption); overflow: hidden; text-overflow: ellipsis; }
 .conversation-workspace { flex-shrink: 0; padding: var(--space-4) var(--space-20) var(--space-8); border-bottom: 1px solid var(--border); }
-.conversation-header-copy > .conversation-workspace { flex: 1; min-width: 0; padding: 0; border: 0; }
-.conversation-workspace-row { display: flex; align-items: center; gap: var(--space-8); min-width: 0; color: var(--text-soft); font-size: var(--font-size-small); }
-.conversation-workspace-row > svg { flex-shrink: 0; }
-.conversation-workspace-select { max-width: min(40%, 260px); }
+.conversation-workspace-trigger { max-width: 100%; }
+.conversation-workspace-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conversation-workspace-menu { max-width: min(420px, calc(100vw - var(--space-16))); }
 .conversation-workspace.is-readonly { position: relative; min-width: 0; padding: 0; border: 0; }
-.conversation-workspace-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workspace-index :where(.workspace-group-toggle, .session-new-button, .session-index-open, .session-branch-toggle):focus-visible, .conversation-workspace .workspace-open-part:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .workspace-index :where(.workspace-group-toggle, .session-new-button, .session-index-open, .session-branch-toggle):disabled, .conversation-workspace .workspace-open-part:disabled { opacity: .45; cursor: default; }
 .workspace-rename-dialog .workspace-rename-path { overflow-wrap: anywhere; font-size: var(--font-size-ui); }

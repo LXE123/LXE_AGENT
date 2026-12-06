@@ -25,8 +25,8 @@
 @import "./styles/detail-modal.css";
 /* Activity > usage stats. */
 @import "./styles/usage.css";
-/* Home page and runtime status chip/popover. */
-@import "./styles/home-runtime.css";
+/* Runtime status chip and popover. */
+@import "./styles/runtime-status.css";
 /* Conversation workspace: session sidebar layer. */
 @import "./styles/workspace-sidebar.css";
 /* Conversation workspace: view, welcome, turns, composer, pickers. */

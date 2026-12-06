@@ -118,8 +118,8 @@ app.whenReady().then(async () => {
       await require("./dashboard-pages.cjs")({win, js, step, load, waitFor, click, realClick, key, focus, settle, state});
     } else if (suite === "overview-pages") {
       await require("./overview-pages.cjs")({win, js, step, load, waitFor, click, key, focus, settle, state});
-    } else if (suite === "home-page") {
-      await require("./home-page.cjs")({win, js, step, load, waitFor, click, key, focus, settle, state});
+    } else if (suite === "start-page") {
+      await require("./start-page.cjs")({win, js, step, load, waitFor, click, key, focus, settle, state});
     } else if (suite === "workbench-details") {
       await require("./workbench-details.cjs")({win, js, step, load, waitFor, click, key, focus, settle, state});
     } else if (suite === "session-workspace") {
@@ -823,9 +823,9 @@ app.whenReady().then(async () => {
       });
     } else if (suite === "readiness") {
       for (const [section, expected] of [
-        ["home", ["sessions.list", "models.current", "channels.health", "stats.overview", "stats.skills.list"]],
+        ["workbench", ["sessions.list", "models.current", "channels.health", "skills.list"]],
         ["activity", ["sessions.list", "models.current", "stats.overview", "stats.skills.list", "stats.tools.list"]],
-        ["sessions", ["sessions.list", "models.current", "models.list", "channels.health"]],
+        ["sessions", ["sessions.list", "models.current", "models.list", "channels.health", "sessions.create"]],
       ]) {
         await step(`${section}: both runtime processes gate requests and recovery loads data`, async () => {
           await load(`?app=1&section=${section}`);
@@ -864,9 +864,10 @@ app.whenReady().then(async () => {
         assert.match(placeholder, /model/i);
         assert.deepEqual((await state()).calls.filter(call => call.operation.includes(".")), []);
         await js("behavior.setHealth({gateway:'ready',agent_cli:'ready'})");
-        await waitFor("document.querySelectorAll('.welcome-metrics dd').length > 0", "welcome statistics after runtime recovery");
+        await waitFor("document.querySelector('.reference-editor')?.isContentEditable", "composer recovers");
         assert.equal(await js("(document.querySelector('.reference-editor').contentEditable === 'false')"), false);
-        assert.equal(await js("document.querySelector('.welcome-metrics dd').textContent"), "7");
+        await click(".tab-activity");
+        await waitFor("document.querySelector('.usage-summary-value')?.textContent === '7'", "usage statistics after runtime recovery");
       });
     } else if (suite === "sidebar") {
       const sidebarQuery = "?app=1&workspaces=1&section=sessions";
@@ -887,7 +888,7 @@ app.whenReady().then(async () => {
       await waitFor("document.querySelectorAll('.workspace-group').length === 3", "workspace list ready");
       const railWidth = (await rect(".app-navigation")).width;
       await step("navigation is separate from the workspace list and preserves its expansion", async () => {
-        assert.equal(await js("document.querySelectorAll('.app-navigation nav button').length"), 7);
+        assert.equal(await js("document.querySelectorAll('.app-navigation nav button').length"), 6);
         assert.ok(Math.abs(railWidth - 56 * 0.95) < 0.02);
         assert.ok(Math.abs((await rect(".app-sidebar")).top - (process.platform === "win32" ? 41 : 43)) < 0.02);
         assert.equal((await rect(".app-sidebar")).left, railWidth + 1);
@@ -898,9 +899,9 @@ app.whenReady().then(async () => {
         assert.ok(workspaceScroll.height > 0);
         assert.ok(Math.abs(workspaceScroll.bottom - (sidebar.bottom - bottomInset)) < 1,
           `workspace list fills the space below its controls: ${JSON.stringify({ workspaceScroll, sidebar, bottomInset })}`);
-        await click(".tab-home");
-        assert.equal(await js("document.querySelector('.tab-home').getAttribute('aria-current')"), "page");
-        assert.equal(await expanded(), true);
+        await click(".tab-workbench");
+        assert.equal(await js("document.querySelector('.tab-workbench').getAttribute('aria-current')"), "page");
+        assert.equal(await js("document.querySelector('.app-sidebar').inert"), true);
         await click(".tab-sessions");
         assert.equal(await expanded(), true);
       });
@@ -909,7 +910,7 @@ app.whenReady().then(async () => {
         await click(".sidebar-toggle-button"); await delay(220);
         assert.equal(await js("document.querySelector('.app-sidebar').inert"), true);
         assert.equal((await rect(".main-panel")).left, railWidth + 1);
-        await click(".tab-home"); await click(".tab-sessions");
+        await click(".tab-workbench"); await click(".tab-sessions");
         assert.equal(await expanded(), false);
         await click(".sidebar-settings-button");
         assert.equal(await js("document.querySelector('.desktop-settings-modal').contains(document.activeElement)"), true);
@@ -987,8 +988,8 @@ app.whenReady().then(async () => {
         await click(".sidebar-dismiss"); await delay(220);
         assert.equal(await expanded(), false);
         assert.equal(await js("document.documentElement.scrollWidth > innerWidth"), false);
-        await click(".tab-home");
-        assert.equal(await js("document.querySelector('.tab-home').getAttribute('aria-current')"), "page");
+        await click(".tab-workbench");
+        assert.equal(await js("document.querySelector('.tab-workbench').getAttribute('aria-current')"), "page");
         await click(".tab-sessions");
         win.setContentSize(1200, 900); await delay(250);
       });
@@ -1022,8 +1023,8 @@ app.whenReady().then(async () => {
               const body = await rect(".conversation-body"), header = await rect(".conversation-header");
               assert.ok(Math.abs(body.top - header.bottom) <= 1.02, "chat canvas begins below its caption");
               await assertCorner(".app-content-frame", true, `${platform} ${theme} chat ${open}`);
-              await click(".tab-home");
-              await assertCorner(".app-content-frame", true, `${platform} ${theme} home ${open}`);
+              await click(".tab-workbench");
+              await assertCorner(".app-content-frame", true, `${platform} ${theme} workbench ${open}`);
               await click(".tab-sessions");
               if (open) {
                 const sidebar = await rect(".app-sidebar"), resize = await rect(".sidebar-resizer");
@@ -1032,8 +1033,8 @@ app.whenReady().then(async () => {
                 if (platform === "darwin") {
                   assert.ok(Math.abs((await rect(".conversation-header")).bottom - sidebar.top) <= 1.02, "chat header meets sidebar edge");
                   assert.equal(await js(`document.elementFromPoint(${resize.left + resize.width / 2}, ${sidebar.top / 2})?.closest('.sidebar-resizer') !== null`), false, "caption must not become a sidebar resize target");
-                  await click(".tab-home");
-                  assert.ok(Math.abs((await rect(".content-panel")).top - sidebar.top) < 0.02, "home canvas meets the same caption edge");
+                  await click(".tab-workbench");
+                  assert.ok(Math.abs((await rect(".content-panel")).top - sidebar.top) < 0.02, "workbench canvas meets the same caption edge");
                   await click(".tab-sessions");
                 }
               }
@@ -1060,8 +1061,8 @@ app.whenReady().then(async () => {
           require("node:fs").writeFileSync(process.env.LXE_SIDEBAR_SCREENSHOT.replace(/\.png$/, "-capabilities.png"), (await win.webContents.capturePage()).toPNG());
           await js("document.documentElement.dataset.theme='light'"); await delay(250);
           require("node:fs").writeFileSync(process.env.LXE_SIDEBAR_SCREENSHOT.replace(/\.png$/, "-capabilities-light.png"), (await win.webContents.capturePage()).toPNG());
-          await click(".tab-home"); await delay(250);
-          require("node:fs").writeFileSync(process.env.LXE_SIDEBAR_SCREENSHOT.replace(/\.png$/, "-home.png"), (await win.webContents.capturePage()).toPNG());
+          await click(".tab-workbench"); await delay(250);
+          require("node:fs").writeFileSync(process.env.LXE_SIDEBAR_SCREENSHOT.replace(/\.png$/, "-workbench.png"), (await win.webContents.capturePage()).toPNG());
         }
       });
     } else if (suite === "windows-titlebar" || suite === "windows-menu") {
@@ -1099,25 +1100,25 @@ app.whenReady().then(async () => {
       });
       await step("group new chat creates a blank in its directory without sending", async () => {
         await click(shop + " .workspace-group-header > button:last-child");
-        await waitFor("Boolean(document.querySelector('.conversation-workspace select'))", "draft directory selector");
-        assert.equal(await js("document.querySelector('.conversation-workspace select').value"), "/fixture/shop");
+        await waitFor("Boolean(document.querySelector('.conversation-workspace-trigger'))", "draft directory selector");
+        assert.equal(await js("document.querySelector('.conversation-workspace-trigger').value"), "/fixture/shop");
         await type("Prepare the project report");
         assert.equal((await state()).calls.filter(call => call.operation === "sessions.send").length, 0);
         if (process.env.LXE_WORKSPACE_SCREENSHOT) {
           require("node:fs").writeFileSync(process.env.LXE_WORKSPACE_SCREENSHOT, (await win.webContents.capturePage()).toPNG());
         }
       });
-      await step("cancel, choose, open and failed send preserve the draft and actual directory", async () => {
+      await step("cancel, choose and failed send preserve the draft and actual directory", async () => {
         await js("behavior.chooseDirectory(null)");
-        await click(".conversation-workspace button[aria-label='Choose workspace']");
+        await click(".conversation-workspace-trigger"); await click(".conversation-workspace-add");
         assert.equal(await js("(sessionStorage.getItem('lxe.composer-draft.' + document.querySelector('.reference-editor').dataset.session) || '')"), "Prepare the project report");
-        assert.equal(await js("document.querySelector('.conversation-workspace select').value"), "/fixture/shop");
+        assert.equal(await js("document.querySelector('.conversation-workspace-trigger').value"), "/fixture/shop");
         await js('behavior.chooseDirectory("D:\\\\资料\\\\采购")');
-        await click(".conversation-workspace button[aria-label='Choose workspace']");
-        const selected = await js("document.querySelector('.conversation-workspace select').value");
+        await click(".conversation-workspace-trigger"); await click(".conversation-workspace-add");
+        const selected = await js("document.querySelector('.conversation-workspace-trigger').value");
         assert.equal(selected, "D:\\资料\\采购");
-        await click(".conversation-workspace .workspace-open-split button:first-child");
-        assert.equal((await state()).calls.findLast(call => call.operation === "openWorkspace").input, selected);
+        assert.equal(await js("document.querySelector('.conversation-workspace-trigger').title"), selected, "chip shows the chosen path on hover");
+        assert.equal(await js("document.querySelector('.conversation-workspace .workspace-open-split')"), null, "new conversation has no open button");
         await js("behavior.failWorkspaceSend(true)");
         await focus(".reference-editor"); await key("Enter");
         await waitFor("document.body.textContent.includes('EACCES: fixture directory denied')", "actual failure displayed");
@@ -1125,19 +1126,19 @@ app.whenReady().then(async () => {
         assert.equal(sent.directory, undefined);
         assert.equal((await state()).sessions.find(row => row.session_id === sent.session_id).workspace.directory, selected);
         assert.equal(await js("(sessionStorage.getItem('lxe.composer-draft.' + document.querySelector('.reference-editor').dataset.session) || '')"), "Prepare the project report");
-        assert.equal(await js("document.querySelector('.conversation-workspace select').disabled"), false);
+        assert.equal(await js("document.querySelector('.conversation-workspace-trigger').disabled"), false);
       });
       await step("pending first send locks its directory and a late reply cannot switch a newer draft", async () => {
         await click(group("/fixture/default") + " .workspace-group-header > button:last-child");
         await js("behavior.failWorkspaceSend(false); behavior.holdWorkspaceSend(true)");
         await type("Shared default task"); await key("Enter");
-        await waitFor("document.querySelector('.conversation-workspace select').disabled", "directory locked");
+        await waitFor("document.querySelector('.conversation-workspace-trigger').disabled", "directory locked");
         const sent = (await state()).calls.findLast(call => call.operation === "sessions.send").input;
         assert.equal((await state()).sessions.find(row => row.session_id === sent.session_id).workspace.directory, "/fixture/default");
         await click(shop + " .workspace-group-header > button:last-child");
         await js("behavior.releaseWorkspaceSend()");
         await settle();
-        await waitFor("Boolean(document.querySelector('.conversation-workspace select')) && document.querySelector('.conversation-workspace select').value === '/fixture/shop'", "new draft retained");
+        await waitFor("Boolean(document.querySelector('.conversation-workspace-trigger')) && document.querySelector('.conversation-workspace-trigger').value === '/fixture/shop'", "new draft retained");
         assert.equal(await js("(sessionStorage.getItem('lxe.composer-draft.' + document.querySelector('.reference-editor').dataset.session) || '')"), "");
       });
       await step("global search labels the directory and an existing chat cannot change it", async () => {
@@ -1146,7 +1147,7 @@ app.whenReady().then(async () => {
         await waitFor("document.querySelector('.session-workspace-result')?.textContent === '/fixture/archive'", "search directory label");
         await click(".session-index-open");
         await waitFor("document.querySelector('.conversation-workspace.is-readonly .workspace-open-split button')?.ariaDescribedByElements[0]?.textContent.endsWith('/fixture/archive')", "existing chat directory");
-        assert.equal(await js("Boolean(document.querySelector('.conversation-workspace select'))"), false);
+        assert.equal(await js("Boolean(document.querySelector('.conversation-workspace-trigger'))"), false);
         await click(".conversation-workspace .workspace-open-split button:first-child");
         assert.equal((await state()).calls.findLast(call => call.operation === "openWorkspace").input, "/fixture/archive");
       });
@@ -1155,7 +1156,7 @@ app.whenReady().then(async () => {
         await js('behavior.chooseDirectory("/fixture/empty")');
         const sends = (await state()).calls.filter(call => call.operation === 'sessions.send').length;
         await click('.workspace-index-heading button');
-        await waitFor('document.querySelector(".conversation-workspace select")?.value === "/fixture/empty"', 'registered draft');
+        await waitFor('document.querySelector(".conversation-workspace-trigger")?.value === "/fixture/empty"', 'registered draft');
         assert.equal((await state()).calls.filter(call => call.operation === 'sessions.send').length, sends);
         assert.match(await js('document.querySelector(' + JSON.stringify(group('/fixture/empty')) + ').textContent'), /New chat/);
         await load('?app=1&workspaces=1&section=sessions');
@@ -1176,11 +1177,11 @@ app.whenReady().then(async () => {
         await click(group('/fixture/archive') + ' .session-index-open');
         await waitFor("document.querySelector('.conversation-workspace.is-readonly .workspace-open-split button')?.ariaDescribedByElements[0]?.textContent.endsWith('/fixture/archive')", 'conversation retains directory after rename');
         await click(group('/fixture/archive') + ' .workspace-group-header > button:last-child');
-        assert.equal(await js('document.querySelector(".conversation-workspace select option:checked").textContent'), '采购项目');
+        assert.equal(await js('document.querySelector(".conversation-workspace-name").textContent'), '采购项目');
         await beginRename('/fixture/archive'); await enterName('');
         await waitFor('!document.querySelector(".workspace-rename-dialog")', 'reset saved');
         assert.equal(await label('/fixture/archive'), 'archive');
-        assert.equal(await js('document.querySelector(".conversation-workspace select option:checked").textContent'), 'archive');
+        assert.equal(await js('document.querySelector(".conversation-workspace-name").textContent'), 'archive');
       });
       await step('default aliases, duplicate names and default-directory changes remain distinct', async () => {
         await beginRename('/fixture/default'); await enterName('日常工作');
@@ -1230,12 +1231,12 @@ app.whenReady().then(async () => {
         await js('behavior.chooseDirectory(null)'); await click('.workspace-index-heading button');
         assert.equal((await state()).calls.filter(call => call.operation === 'workspaces.register').length, before);
         await js('behavior.chooseDirectory("/fixture/retry"); behavior.failRegistration(true)');
-        await click('.conversation-workspace button[aria-label="Choose workspace"]');
+        await click('.conversation-workspace-trigger'); await click('.conversation-workspace-add');
         await waitFor('document.querySelector(".conversation-workspace")?.textContent.includes("SQLITE_FULL")', 'registration failure');
         assert.equal(await js('(sessionStorage.getItem("lxe.composer-draft." + document.querySelector(".reference-editor").dataset.session) || "")'), 'Keep my draft');
-        assert.equal(await js('document.querySelector(".conversation-workspace select").value'), '/fixture/shop');
-        await js('behavior.failRegistration(false)'); await click('.conversation-workspace button[aria-label="Choose workspace"]');
-        await waitFor('document.querySelector(".conversation-workspace select").value === "/fixture/retry"', 'retry registered');
+        assert.equal(await js('document.querySelector(".conversation-workspace-trigger").value'), '/fixture/shop');
+        await js('behavior.failRegistration(false)'); await click('.conversation-workspace-trigger'); await click('.conversation-workspace-add');
+        await waitFor('document.querySelector(".conversation-workspace-trigger").value === "/fixture/retry"', 'retry registered');
         assert.equal(await js('(sessionStorage.getItem("lxe.composer-draft." + document.querySelector(".reference-editor").dataset.session) || "")'), 'Keep my draft');
       });
       await step('late registration cannot switch a newer draft or pull the user off another page', async () => {
@@ -1244,28 +1245,29 @@ app.whenReady().then(async () => {
         await click(shop + ' .workspace-group-header > button:last-child');
         await js('behavior.releaseRegistration()'); await settle();
         await waitFor('Boolean(document.querySelector(' + JSON.stringify(group('/fixture/late')) + '))', 'late directory registered');
-        assert.equal(await js('document.querySelector(".conversation-workspace select").value'), '/fixture/shop');
+        assert.equal(await js('document.querySelector(".conversation-workspace-trigger").value'), '/fixture/shop');
         await js('behavior.chooseDirectory("/fixture/later")'); await click('.workspace-index-heading button');
-        await click('.app-navigation .tab-home');
+        await click('.app-navigation .tab-workbench');
         await js('behavior.releaseRegistration()'); await settle();
         assert.equal(await js('Boolean(document.querySelector(".conversation-workspace"))'), false);
+        await click('.tab-sessions');
         await click('.session-new-button');
       });
       await step('workspace drafts merge text and attachments while sidebar new keeps them separate', async () => {
         await js('behavior.holdRegistration(false); behavior.chooseDirectory("/fixture/merge-a")');
         await click('.workspace-index-heading button');
-        await waitFor('document.querySelector(".conversation-workspace select")?.value === "/fixture/merge-a"', 'first blank');
+        await waitFor('document.querySelector(".conversation-workspace-trigger")?.value === "/fixture/merge-a"', 'first blank');
         await type('Draft A'); await js('behavior.chooseFile("a.txt")'); await click('[aria-label="Add files"]');
         await waitFor('document.querySelectorAll(".input-attachment-draft .input-attachment-chip").length === 1', 'first attachment');
         await js('behavior.chooseDirectory("/fixture/merge-b")'); await click('.workspace-index-heading button');
-        await waitFor('document.querySelector(".conversation-workspace select")?.value === "/fixture/merge-b"', 'second blank');
+        await waitFor('document.querySelector(".conversation-workspace-trigger")?.value === "/fixture/merge-b"', 'second blank');
         assert.equal(await js('(sessionStorage.getItem("lxe.composer-draft." + document.querySelector(".reference-editor").dataset.session) || "")'), '');
         assert.equal(await js('document.querySelectorAll(".input-attachment-draft .input-attachment-chip").length'), 0);
         await type('Draft B'); await js('behavior.chooseFile("b.txt"); behavior.chooseDirectory("/fixture/merge-a")');
         await click('[aria-label="Add files"]');
         await waitFor('document.querySelectorAll(".input-attachment-draft .input-attachment-chip").length === 1', 'second attachment');
-        await click('.conversation-workspace button[aria-label="Choose workspace"]');
-        await waitFor('document.querySelector(".conversation-workspace select")?.value === "/fixture/merge-a"', 'merged blank');
+        await click('.conversation-workspace-trigger'); await click('.conversation-workspace-add');
+        await waitFor('document.querySelector(".conversation-workspace-trigger")?.value === "/fixture/merge-a"', 'merged blank');
         assert.equal(await js('(sessionStorage.getItem("lxe.composer-draft." + document.querySelector(".reference-editor").dataset.session) || "")'), 'Draft A\n\nDraft B');
         assert.equal(await js('document.querySelectorAll(".input-attachment-draft .input-attachment-chip").length'), 2);
       });
@@ -1279,14 +1281,14 @@ app.whenReady().then(async () => {
       await step('late blank creation cannot steal selection and repeated clicks reuse one blank', async () => {
         await js('behavior.holdCreation(true)'); await click('.session-new-button');
         await click(shop + ' .session-index-open');
-        await waitFor('!document.querySelector(".conversation-workspace select")', 'history selected');
+        await waitFor('!document.querySelector(".conversation-workspace-trigger")', 'history selected');
         await js('behavior.releaseCreations()'); await settle();
-        assert.equal(await js('Boolean(document.querySelector(".conversation-workspace select"))'), false);
+        assert.equal(await js('Boolean(document.querySelector(".conversation-workspace-trigger"))'), false);
         await js('behavior.holdCreation(true)');
         await click(shop + ' .workspace-group-header > button:last-child');
         await click(shop + ' .workspace-group-header > button:last-child');
         await js('behavior.releaseCreations()');
-        await waitFor('document.querySelector(".conversation-workspace select")?.value === "/fixture/shop"', 'reused blank selected');
+        await waitFor('document.querySelector(".conversation-workspace-trigger")?.value === "/fixture/shop"', 'reused blank selected');
         assert.equal((await state()).sessions.filter(row => row.blank && row.workspace.directory === '/fixture/shop').length, 1);
       });
       await step('corrupt preferences and blocked local storage still allow toggling', async () => {

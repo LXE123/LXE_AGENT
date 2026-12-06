@@ -65,8 +65,6 @@
   color: var(--danger);
 }
 
-.conversation-empty-state { min-height: 0; overflow: auto; }
-
 /* Colors only: retain the existing geometry, typography and behavior.
    CDS purpose tokens inform the palette; applying them here is an LXE adaptation. */
 .conversation-compose-box.conversation-chrome-theme {
