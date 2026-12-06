@@ -22,6 +22,22 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
     mkdirSync(process.env.LXE_FRAME_SCREENSHOTS, { recursive: true });
     writeFileSync(join(process.env.LXE_FRAME_SCREENSHOTS, name + ".png"), (await win.webContents.capturePage()).toPNG());
   };
+  await step("account settings show the signed-in identity and clear it on logout", async () => {
+    await load("?app=1&workspaces=1&contracts=1&language=en");
+    await js(`Object.assign(window.lxe.desktop, {
+      getAccount: async () => null,
+      signInAccount: async () => ({name:"Account fixture",departments:["Sales","AI"],department_sync_status:"ok"}),
+      signOutAccount: async () => {}
+    }); void 0`);
+    await click(".sidebar-settings-button");
+    await js(`[...document.querySelectorAll('.desktop-settings-nav-item')].find(el => el.querySelector('strong')?.textContent === "Account").click()`);
+    await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu'", "signed-out account");
+    await click(".desktop-account-actions button");
+    await waitFor("document.querySelector('.desktop-settings-content').textContent.includes('Account fixture')", "account name");
+    assert.ok(await js("document.querySelector('.desktop-settings-content').textContent.includes('Sales · AI')"));
+    await click(".desktop-account-actions button");
+    await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu'", "logged out");
+  });
   await step("appearance settings send the selected mode, including a return to system", async () => {
     await load("?app=1&workspaces=1&contracts=1&theme=system&language=en");
     await click(".sidebar-settings-button");

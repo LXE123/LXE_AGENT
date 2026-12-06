@@ -82,6 +82,7 @@ import { ElectronAuthBrowserSession } from "./main/auth-browser/auth-browser-ses
 import { editContextMenuTemplate } from "./main/app-shell/edit-context-menu";
 import { DesktopLoggingManager } from "./main/logging";
 import { MacOSWireGuardProvisioner } from "./main/cloud/macos-wireguard-provisioner";
+import { AccountCredential, FeishuAccount } from "./main/feishu-account";
 import { registerDesktopIpc, type DesktopIpcApplication } from "./main/ipc";
 import {
   isAllowedDesktopNavigation,
@@ -298,6 +299,9 @@ async function bootstrap(): Promise<void> {
   const sourceSecretEnvironment = packagedRuntime
     ? {}
     : developmentSecretEnvironment({ ...sourceEnvironment, ...desktopEnvironment });
+  const account = new FeishuAccount(new AccountCredential(join(paths.dataRoot, "config", "account-session.bin"), safeStorage),
+    url => shell.openExternal(url));
+  app.once("before-quit", () => account.cancel());
   const config = new DesktopConfigStore(
     paths.dataRoot,
     paths.defaultWorkspaceRoot,
@@ -647,6 +651,7 @@ async function bootstrap(): Promise<void> {
     previewCloudEnrollment: (filePath) => cloud.select(filePath),
     activateCloudEnrollment: (input: DesktopCloudActivationInput) => cloud.activate(input),
     prepareCloudDependencies: () => cloud.prepareDependencies(),
+    account,
     getCloudState: () => cloud.state(),
     clearCloudModelCache: () => cloud.clearModelCache(),
     refreshCloudContext: () => cloud.check(),

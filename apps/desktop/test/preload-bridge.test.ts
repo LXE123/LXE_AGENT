@@ -47,6 +47,7 @@ describe("preload bridge", () => {
       "cancelSyntheticPerformerTask",
       "deleteLocalModelCredential",
       "discardConversationFiles",
+      "getAccount", "signInAccount", "signOutAccount", "cancelAccountLogin",
       "getCloudState",
       "teamSkillsBrowser", "teamSkillsView", "teamSkillUseResult", "getAmazonV2Settings", "saveAmazonV2Settings",
       "getHealth",

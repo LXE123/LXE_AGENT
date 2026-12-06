@@ -50,6 +50,7 @@ export type DesktopIntegrationName = ErpIntegrationName | "ziniao" | "feishu";
 
 export type DesktopSettingsSection =
   | "status"
+  | "account"
   | "appearance"
   | "cloud"
   | "base"
@@ -59,7 +60,7 @@ export type DesktopSettingsSection =
   | "feishu"
   | "logging";
 
-export type EditableDesktopSettingsSection = Exclude<DesktopSettingsSection, "status" | "appearance" | "cloud" | "usage">;
+export type EditableDesktopSettingsSection = Exclude<DesktopSettingsSection, "status" | "appearance" | "cloud" | "usage" | "account">;
 
 export interface DesktopSettingsFormValue {
   localProvider: DesktopModelProvider;
@@ -135,7 +136,7 @@ export const desktopSettingsSectionIsDirty = (
   section: DesktopSettingsSection | ErpIntegrationName,
   form: DesktopSettingsFormValue,
   baseline: DesktopSettingsFormValue,
-): boolean => section !== "status" && section !== "cloud"
+): boolean => section !== "account" && section !== "status" && section !== "cloud"
   && section !== "appearance" && section !== "usage"
   && (section === "erp"
     ? ERP_INTEGRATIONS.some((name) => desktopSettingsSectionIsDirty(name, form, baseline))
