@@ -8,13 +8,14 @@ import { queryError } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
 import { ConfirmDialog, Dialog } from "../../shared/ui/dialog";
 import type { SessionWorkspace } from "./workspace-state";
+import type { RowMenuTarget } from "./row-menu";
 import "./conversation-theme.css";
 
-export function WorkspaceActionsMenu({ id, anchor, onClose, onRename, onDelete }: {
-  id: string; anchor: HTMLElement; onClose: () => void; onRename: () => void; onDelete: () => void;
+export function WorkspaceActionsMenu({ id, anchor, focusTarget, onClose, onRename, onDelete }: RowMenuTarget & {
+  id: string; onClose: () => void; onRename: () => void; onDelete: () => void;
 }) {
   const t = useUiText();
-  return <Menu id={id} open anchor={anchor} placement="bottom-end" className="workspace-actions-menu"
+  return <Menu id={id} open anchor={anchor} focusTarget={focusTarget} placement={anchor === focusTarget ? "bottom-end" : "bottom-start"} className="workspace-actions-menu"
     label={t.workspaces.actions} onOpenChange={onClose}>
     <MenuItem icon={Pencil} onSelect={onRename}>{t.workspaces.rename}</MenuItem>
     <MenuItem icon={Trash2} tone="danger" onSelect={onDelete}>{t.workspaces.delete}</MenuItem>

@@ -112,6 +112,8 @@ app.whenReady().then(async () => {
       await require("./markdown.cjs")({win, js, step, settle, waitFor, focus, key});
     } else if (suite === "conversation-content" || suite === "conversation-window") {
       await require("./conversation-contracts.cjs")({suite, win, url, js, step, load, waitFor, click, realClick, key, focus, settle, state});
+    } else if (suite === "needs-input") {
+      await require("./needs-input.cjs")({ win, js, step, load, waitFor, click, focus, key, settle });
     } else if (suite === "navigation-rail") {
       await require("./navigation-rail.cjs")({win, js, step, load, waitFor, click, key, focus, settle});
     } else if (suite === "dashboard-pages") {

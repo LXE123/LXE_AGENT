@@ -36,6 +36,7 @@
 .session-index-item .session-index-icon[data-session-state="running"],
 .session-index-item .session-index-icon[data-session-state="stopping"] { background: currentColor; animation: session-status-breathe 1.8s ease-in-out infinite; }
 .session-index-item .session-index-icon[data-session-state="completed"] { color: var(--success); background: currentColor; opacity: 1; }
+.session-index-item .session-index-icon:is([data-session-state="waiting_input"], [data-session-state="waiting_approval"]) { color: var(--sidebar-accent, var(--accent)); background: currentColor; opacity: 1; animation: none; }
 .session-index-item .session-index-icon[data-session-state="error"] { color: var(--danger); background: currentColor; opacity: 1; }
 .session-index-item .session-index-icon[data-session-state="unknown"],
 .session-index-item .session-index-icon[data-session-state="unavailable"] { border-style: dotted; opacity: .8; }
@@ -75,7 +76,6 @@
 .user-question-actions { display: flex; align-items: center; gap: var(--space-12); padding: 0; flex-shrink: 0; }
 .user-question-buttons { display: flex; align-items: center; gap: var(--space-8); margin-left: auto; flex-shrink: 0; }
 .user-question-error { margin: 0 var(--space-12) var(--space-8); }
-.session-index-item .session-index-icon[data-session-state="waiting_input"] { color: var(--accent); background: currentColor; border-color: currentColor; opacity: 1; animation: none; }
 @media (max-width: 700px) {
   .user-question-header { gap: var(--space-4); }
   .user-question-header h3 { font-size: var(--font-size-caption); margin-right: var(--space-4); }

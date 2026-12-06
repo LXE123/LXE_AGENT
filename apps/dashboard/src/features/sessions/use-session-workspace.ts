@@ -20,6 +20,8 @@ import { forgetComposerEditor } from "./ReferenceComposer";
 import { forgetPreviewSession } from "../file-preview/reading-state";
 import type { SkillConversationAction } from "../skills/user-view";
 
+export type SessionWaitingState = "waiting_input" | "waiting_approval";
+
 // Event handlers keep their latest closure without invalidating the sidebar on stream ticks.
 function useLatestCallback<A extends unknown[], R>(callback: (...args: A) => R) {
   const latest = useRef(callback);
@@ -65,10 +67,15 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
   );
   const sessions = useMemo(() => flattenSessionPages(sessionsQuery.data?.pages), [sessionsQuery.data?.pages]);
   const questionsQuery = useUserQuestionsQuery(dashboardRuntimeReady, selectedSessionId);
-  const pendingQuestions = dashboardRuntimeReady ? questionsQuery.data?.items ?? [] : [];
+  const pendingQuestions = dashboardRuntimeReady ? questionsQuery.data?.items : undefined;
   const approvalsQuery = useApprovalsQuery(dashboardRuntimeReady, selectedSessionId);
-  const pendingApprovals = dashboardRuntimeReady ? approvalsQuery.data?.items ?? [] : [];
-  const waitingSessionIds = new Set([...pendingQuestions, ...pendingApprovals].map(q => q.session_id));
+  const pendingApprovals = dashboardRuntimeReady ? approvalsQuery.data?.items : undefined;
+  const waitingStates = useMemo(() => {
+    const states = new Map<string, SessionWaitingState>();
+    for (const request of pendingQuestions ?? []) states.set(request.session_id, "waiting_input");
+    for (const request of pendingApprovals ?? []) states.set(request.session_id, "waiting_approval");
+    return states;
+  }, [pendingQuestions, pendingApprovals]);
   const sessionStatuses=useSessionStatus(sessions.items.map(session=>session.session_id),dashboardRuntimeReady,sessionDetailQuery.display,activeSection==="sessions"&&!newConversation);
 
   useEffect(() => {
@@ -352,7 +359,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
       workspacesLoading: dashboardRuntimeReady && workspacesQuery.isPending,
       sessions: sessions.items,
       statuses: sessionStatuses.items,
-      waitingSessionIds,
+      waitingStates,
       statusUnavailable: !sessionStatuses.ready,
       statusError: sessionStatuses.error,
       query,
@@ -368,8 +375,8 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
     } as const,
     conversation: {
       forking,
-      question: newConversation ? undefined : pendingQuestions.find(q => q.session_id === selectedSessionId),
-      approvals: pendingApprovals.filter(request => request.session_id === selectedSessionId),
+      question: newConversation ? undefined : pendingQuestions?.find(q => q.session_id === selectedSessionId),
+      approvals: pendingApprovals?.filter(request => request.session_id === selectedSessionId) ?? [],
       fallbackSession: selectedSession,
       detail: sessionDetail,
       activity: conversationActivity,
