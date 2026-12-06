@@ -24,16 +24,33 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
   };
   await step("appearance settings send the selected mode, including a return to system", async () => {
     await load("?app=1&workspaces=1&contracts=1&theme=system&language=en");
-    await js("window.appearanceChoices = []; window.lxe.desktop.applyAppearance = async value => { window.appearanceChoices.push(value); }; void 0");
     await click(".sidebar-settings-button");
     await click(".desktop-settings-nav-item");
     await waitFor("Boolean(document.querySelector('.desktop-appearance-panel'))", "appearance settings");
+    // The selected font-size segment stays mounted and selected across theme changes.
+    // Sample in the native appearance callback, before the click helper waits for paint.
+    await js(`window.fontSegment = document.querySelector('[aria-label="Font size"] input:checked + .ui-segment-body');
+      window.lxe.desktop.applyAppearance = async mode => {
+        const probe = window.fontSegment.appendChild(document.createElement('span'));
+        probe.style.backgroundColor = 'var(--control-thumb)';
+        window.appearanceSample = { mode, expected: getComputedStyle(probe).backgroundColor,
+          actual: getComputedStyle(window.fontSegment).backgroundColor,
+          transitioning: window.fontSegment.getAnimations().some(a => a instanceof CSSTransition && a.playState === 'running') };
+        probe.remove();
+      }; void 0`);
     for (const mode of ["dark", "light", "system"]) {
+      const previous = await js("getComputedStyle(window.fontSegment).backgroundColor");
+      const previousTheme = await js("document.documentElement.dataset.theme");
       await click(`[aria-label="Appearance theme"] input[value="${mode}"]`);
-      assert.equal(await js("window.appearanceChoices.at(-1)"), mode);
+      const sample = await js("window.appearanceSample");
+      assert.equal(sample.mode, mode);
+      assert.equal(sample.transitioning, false, mode);
+      assert.equal(sample.actual, sample.expected, mode);
+      assert.match(await js("getComputedStyle(window.fontSegment).transitionProperty"), /background-color/);
       assert.equal(await js("localStorage.getItem('lxe.window.main.theme.v1')"), mode);
-      assert.equal(await js("document.documentElement.dataset.theme"), mode === "system"
-        ? await js("matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'") : mode);
+      const resolved = mode === "system" ? await js("matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'") : mode;
+      assert.equal(await js("document.documentElement.dataset.theme"), resolved);
+      if (resolved !== previousTheme) assert.notEqual(sample.actual, previous, mode);
     }
   });
   for (const platform of ["darwin", "win32"]) {

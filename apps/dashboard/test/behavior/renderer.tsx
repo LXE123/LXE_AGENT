@@ -1,3 +1,4 @@
+import { showcaseMessages } from "./conversation-showcase-fixture";
 import { dashboardQueryKeys } from "../../src/api/query-keys";
 import { ConversationContentFixture } from "./conversation-content-fixture";
 import { RendererFailureView } from "../../src/root-error-boundary";
@@ -43,6 +44,7 @@ let releaseUpdateDownload: (()=>void) | undefined;
 const forkFixture = new URLSearchParams(location.search).has("forkFixture");
 const quoteHistoryFixture = new URLSearchParams(location.search).has("quoteHistory");
 const fileLinksFixture = new URLSearchParams(location.search).has("fileLinks");
+const showcaseFixture = new URLSearchParams(location.search).has("showcase");
 const workspaceMode = new URLSearchParams(location.search).has("workspaces");
 let referenceMode = false;
 let slowCandidates = false;
@@ -160,6 +162,13 @@ function workspaceRpc(call: { operation: string; input: Record<string, unknown> 
     }
     case "sessions.detail": {
       const session = workspaceSessions.find(row => row.session_id === input.session_id);
+      if (showcaseFixture && session?.session_id === "Default chat") {
+        const messages = showcaseMessages(session.workspace.directory);
+        const groups = [...new Set(messages.map(m => m.display_group_id))];
+        return { session: { ...session, title: "11 月退货数据汇总" }, has_forkable_turn: true, messages, messages_page: { group_cursors: groups, total: groups.length,
+          raw_message_total: messages.length, limit: 10, fetched_at: 1, oldest_cursor: groups[0], newest_cursor: groups.at(-1),
+          previous_cursor: null, next_cursor: null, has_previous: false, has_next: false } };
+      }
       if ((forkFixture || fileLinksFixture) && session) {
         const origin = session.source.fork as { turn_id: string } | undefined;
         const ids = origin?.turn_id === "one" ? ["one"] : ["one", "two"];

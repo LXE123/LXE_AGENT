@@ -3,17 +3,15 @@
 .tool-call-args {
   display: grid;
   gap: var(--space-6);
-  margin-bottom: var(--space-6);
 }
 
 .tool-call-path {
-  overflow: hidden;
   padding: var(--space-2) var(--space-2) 0;
   color: var(--text-soft);
   font-family: var(--font-mono);
   font-size: var(--font-size-caption);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .tool-call-rest {
@@ -78,26 +76,47 @@
   padding: 0;
 }
 
-/* Present for log correlation, recessive so it never reads as the title. */
-.tool-call-id {
-  overflow: hidden;
-  max-width: 180px;
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: var(--font-size-caption);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  user-select: all;
-}
-
 .code-block {
   border-radius: var(--radius-md);
   background: transparent;
   /* Identifiers and paths break badly under `anywhere`; let a genuinely long
      token scroll instead of splitting mid-word. */
   overflow-wrap: normal;
+}
+
+/* A code block with a copy button: the button sits in the top-right corner
+   and the code keeps clear of it. */
+.code-block-frame {
+  position: relative;
+  min-width: 0;
+}
+
+.code-block-frame > .code-block {
+  min-height: calc(var(--control-xs) + var(--space-8));
+  margin: 0;
+}
+
+.code-block-frame > .code-block > code {
+  padding-inline-end: var(--control-xs);
+}
+
+.code-block-copy {
+  position: absolute;
+  inset-block-start: var(--space-4);
+  inset-inline-end: var(--space-4);
+}
+
+/* The button appears while the pointer is over the block or focus is inside it,
+   so it never sits on top of code the reader is just reading. Devices without
+   hover always show it. */
+@media (hover: hover) {
+  .code-block-frame > .code-block-copy {
+    opacity: 0;
+  }
+
+  .code-block-frame:is(:hover, :focus-within) > .code-block-copy {
+    opacity: 1;
+  }
 }
 
 .code-block > code {
@@ -168,12 +187,6 @@
 
 /* Shared code palette: conversation fences, tool commands, source results and
    file previews use the same token colors. Prose and skill docs stay separate. */
-:root:not([data-theme="dark"]) .conversation-feed .message-markdown code:not(pre code) {
-  border: 1px solid var(--border);
-  background: var(--fill);
-  color: #8e2726;
-}
-
 :root:not([data-theme="dark"]) .conversation-feed .message-markdown pre.code-block {
   border-color: var(--border);
   background: var(--surface);
@@ -217,13 +230,6 @@
    colours below are its own. */
 :root[data-theme="dark"] :is(.conversation-scroll-area, .conversation-feed) {
   background-color: var(--bg);
-}
-
-:root[data-theme="dark"] .conversation-feed :is(.message-card.role-assistant, .timeline-text.process-message-content) .message-markdown code:not(pre code) {
-  color: #ed7e7e;
-  background: var(--fill);
-  /* An inset stroke preserves the existing inline box size and line wrapping. */
-  box-shadow: inset 0 0 0 1px var(--border);
 }
 
 :root[data-theme="dark"] .conversation-feed :is(.message-card.role-assistant, .timeline-text.process-message-content) .message-markdown pre.code-block {

@@ -6,7 +6,8 @@ import { resolve } from "node:path";
 import { NodeAutomationStore } from "../../../../desktop/src/main/gateway/automation-store";
 import { AutomationService } from "../../../../gateway/src/orchestration/automations";
 import { parseDashboardRpcCall } from "@lxe/desktop-protocol";
-export async function startAutomationFixture(port = 5212) {
+const fixturePort = 5212;
+export async function startAutomationFixture(port = fixturePort) {
 const db = new Database(":memory:");
 const store = new NodeAutomationStore(db as unknown as DatabaseSync);
 const service = new AutomationService({store,generateName:async()=>"自动生成的运营简报",execution:{ready:()=>true,validate:async()=>{},blockReason:async()=>null,submit:async(_run,current)=>current(),observe:async()=>"completed"}});
@@ -20,7 +21,8 @@ const thinking = { thinking_request_style: "openai", thinking_levels: ["off", "l
 const capabilities = { provider: "fixture", model: "fixture-model", context_window_tokens: 128000, max_tokens: 4096, supports_vision: false, supports_thinking: true, supports_temperature: true };
 const model = { provider: "fixture", model: "fixture-model", credential_source: "local", label: "测试模型", configured: true, selectable: true, disabled_reason: "", api_style: "openai-completions", ...thinking, capabilities,
   thinking_state: { enabled: true, level: "low", editable: true }, model_options: [{ model: "fixture-model", ...thinking, capabilities }, { model: "simple", ...thinking, thinking_levels: [], capabilities: { ...capabilities, model: "simple", supports_thinking: false } }] };
-const server=await createServer({root:resolve("apps/dashboard"),server:{host:"127.0.0.1",port,strictPort:true},plugins:[{name:"automation-fixture",configureServer(vite){vite.middlewares.use("/__automations",async(req,res)=>{
+// Vite treats port 0 as its default dev port. For tests, find a free port starting at the fixture port.
+const server=await createServer({root:resolve("apps/dashboard"),server:{host:"127.0.0.1",port:port || fixturePort,strictPort:port !== 0},plugins:[{name:"automation-fixture",configureServer(vite){vite.middlewares.use("/__automations",async(req,res)=>{
   try { let body="";for await(const chunk of req)body+=chunk;const call=parseDashboardRpcCall(JSON.parse(body));let result:unknown;
     switch(call.operation){
       case "automations.list": {

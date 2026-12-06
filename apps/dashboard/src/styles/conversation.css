@@ -354,48 +354,23 @@
 
 .tool-turn-group {
   min-width: 0;
-  overflow: hidden;
-  border-left: 2px solid var(--border-strong);
-  border-right: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-}
-
-.tool-turn-group.embedded {
   width: 100%;
-  border: 1px solid var(--border);
-  background: transparent;
-}
-
-.tool-turn-group.embedded.single {
-  border: 0;
-  border-radius: 0;
-}
-
-.tool-turn-group.embedded.single .tool-op-list {
-  margin-top: 0;
 }
 
 .tool-op-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
-  gap: 0;
-  margin: var(--space-2) 0 0;
+  margin: 0;
   padding: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: transparent;
   list-style: none;
 }
 
 .tool-op {
   min-width: 0;
   max-width: 100%;
-}
-
-.tool-op + .tool-op {
-  border-top: 1px solid var(--border);
 }
 
 .tool-op-summary {
@@ -405,7 +380,7 @@
   max-width: 100%;
   gap: var(--space-8);
   min-height: var(--control-sm);
-  padding: var(--space-8) var(--space-10);
+  padding: var(--space-4) var(--space-8);
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -414,13 +389,6 @@
   font: inherit;
   font-size: var(--font-size-small);
   text-align: left;
-}
-
-/* The list itself is --surface, so the hover tint has to be a step darker or
-   it reads as no feedback at all. */
-.tool-op-summary:not(:disabled):hover,
-.tool-op-summary:focus-visible {
-  background: var(--fill);
 }
 
 .tool-op-summary:disabled {
@@ -458,8 +426,10 @@
   min-width: 0;
   gap: var(--space-4);
   padding: var(--space-4) var(--space-10) var(--space-10);
-  border-top: 1px solid var(--border);
-  background: transparent;
+}
+
+.tool-op-body:empty {
+  display: none;
 }
 
 .message-content,
@@ -557,6 +527,7 @@
 .message-markdown ol,
 .message-markdown blockquote,
 .message-markdown .markdown-table-scroll,
+.message-markdown .code-block-frame,
 .message-markdown pre,
 .message-markdown hr {
   margin: 0 0 var(--space-8);
@@ -786,15 +757,6 @@
   background: transparent;
 }
 
-.message-block.result-block {
-  background: transparent;
-}
-
-.message-block.result-block.error {
-  box-shadow: inset 0 0 0 1px var(--danger-border);
-  background: var(--danger-soft);
-}
-
 .message-block.media-block {
   background: var(--bg);
 }
@@ -862,13 +824,6 @@
   padding: var(--space-10);
 }
 
-.tool-result-actions {
-  display: inline-flex;
-  align-items: center;
-  flex: 0 0 auto;
-  gap: var(--space-6);
-}
-
 code {
   padding: 1px var(--space-4);
   border-radius: var(--radius-sm);
@@ -899,5 +854,4 @@ code {
 .message-json.tool-result-residual {
   max-height: 240px;
   margin-top: var(--space-6);
-  border-top: 1px solid var(--border);
 }

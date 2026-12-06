@@ -52,13 +52,14 @@ test.each([
   expect(expanded).toContain("Which shop?");
   expect(expanded).toContain("First shop");
   expect(expanded).toContain("Shop B");
+  expect(expanded).toContain('aria-label="复制代码"');
   expect(expanded).not.toMatch(/<(form|input|textarea)\b/);
   expect(expanded).not.toContain("提交回答");
   if (result) {
-    expect(expanded).toContain('result-block');
+    expect(expanded).toContain('aria-label="复制结果"');
     if (result.is_error) expect(expanded).toContain(result.content);
     else expect(expanded).toContain("answers");
-  } else expect(expanded).not.toContain('result-block');
+  } else expect(expanded).not.toContain('aria-label="复制结果"');
 });
 
 test("accepted answers render a read-only question/answer card without expanding tool JSON", () => {
@@ -150,6 +151,28 @@ test("ordinary tool rows retain their arguments and actual results", () => {
   ] }], [], []);
   expect(markup(row!)).toContain('class="tool-op-summary"');
   expect(markup(row!)).not.toContain("original file content");
-  expect(markup(row!, true)).toContain("/tmp/report.txt");
+  expect(markup(row!, true)).toContain('title="/tmp/report.txt">report.txt</span>');
   expect(markup(row!, true)).toContain("original file content");
+});
+
+test.each([
+  ["x".repeat(80), false], ["x".repeat(81), true], ["echo a\necho b", true],
+] as const)("live and saved commands share the same expanded argument layout (%s)", (command, showPrimary) => {
+  const input = { command, cwd: "/tmp", note: "long value ".repeat(10), options: { retry: false } };
+  const [saved] = conversationRows([{ role: "assistant", display_group_id: "exec", content: [
+    { type: "tool_call", id: "exec", name: "exec", input },
+  ] }], [], []);
+  const live: ConversationRow = { ...saved!, operation: undefined, liveTool: {
+    id: "exec", name: "exec", title: "Run", detail: command, icon_token: "", duration_ms: 0, status: "running",
+    input_block: { language: "json", content: JSON.stringify(input) },
+  } };
+  const body = (row: ConversationRow) => markup(row, true).split('class="tool-op-body">')[1]!;
+  const details = body(live);
+  expect(details).toBe(body(saved!));
+  expect(details.includes(command)).toBe(showPrimary);
+  expect(details).toContain('class="tool-call-chip-key">cwd');
+  expect(details).toContain(input.note);
+  expect(details).toContain("retry");
+  live.liveTool!.input_block!.content = '{"command":"cut off\n… [input truncated]';
+  expect(body(live)).toContain("… [input truncated]");
 });

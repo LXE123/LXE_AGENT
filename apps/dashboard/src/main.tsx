@@ -209,10 +209,16 @@ function DashboardApplication() {
 
   useLayoutEffect(() => {
     const resolved = resolveTheme(theme, prefersDark);
-    document.documentElement.dataset.theme = resolved;
+    const root = document.documentElement;
+    root.dataset.themeSwitching = "";
+    root.dataset.theme = resolved;
     // Native controls - scrollbars, selects, form widgets - follow this and
     // nothing else, so leaving it out gives light scrollbars on a dark page.
-    document.documentElement.style.colorScheme = resolved;
+    root.style.colorScheme = resolved;
+    // Paint the new palette once before restoring ordinary hover transitions.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => { delete root.dataset.themeSwitching; });
+    });
     // Preserve "system" so nativeTheme can release an earlier manual override.
     // Native chrome and embedded pages then receive the same browser preference.
     void window.lxe?.desktop?.applyAppearance(theme);
@@ -221,6 +227,10 @@ function DashboardApplication() {
     } catch {
       // The selected theme still applies when persistent storage is unavailable.
     }
+    return () => {
+      cancelAnimationFrame(frame);
+      delete root.dataset.themeSwitching;
+    };
   }, [theme, prefersDark]);
 
   useLayoutEffect(() => {

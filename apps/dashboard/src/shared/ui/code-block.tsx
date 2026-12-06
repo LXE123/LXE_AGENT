@@ -1,4 +1,8 @@
 import React, { useEffect, useState } from "react";
+import { Check, Copy } from "lucide-react";
+import { copyTextToClipboard } from "../content";
+import { useUiText } from "../i18n";
+import { IconButton } from "./button";
 
 type HighlightApi = typeof import("highlight.js/lib/core").default;
 
@@ -69,6 +73,29 @@ function loadHighlighter(): Promise<HighlightApi> {
   return highlighterLoader;
 }
 
+function CodeBlockCopyButton({ label, text }: { label: string; text: string }) {
+  const t = useUiText();
+  const [copiedAt, setCopiedAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (copiedAt === null) return;
+    const timer = window.setTimeout(() => setCopiedAt(null), 1600);
+    return () => window.clearTimeout(timer);
+  }, [copiedAt]);
+
+  return <IconButton size="sm" className="code-block-copy"
+    icon={copiedAt === null ? Copy : Check} label={copiedAt === null ? label : t.common.copied}
+    onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
+    onClick={async event => {
+      event.stopPropagation();
+      try {
+        await copyTextToClipboard(text);
+        setCopiedAt(performance.now());
+      } catch {
+        setCopiedAt(null);
+      }
+    }} />;
+}
+
 /**
  * Renders code as code. Until the highlighter has loaded — and whenever the
  * language is one we do not register — the plain text still shows, so a
@@ -84,6 +111,8 @@ export const CodeBlock = React.memo(function CodeBlock({
   firstLine = 1,
   highlightLine,
   highlightEnd,
+  copyLabel,
+  copyText = code,
 }: {
   code: string;
   language?: string;
@@ -93,6 +122,8 @@ export const CodeBlock = React.memo(function CodeBlock({
   firstLine?: number;
   highlightLine?: number;
   highlightEnd?: number;
+  copyLabel?: string;
+  copyText?: string;
 }) {
   const normalizedLanguage = normalizeCodeLanguage(language);
   const supported = Boolean(normalizedLanguage || autoDetect);
@@ -125,13 +156,19 @@ export const CodeBlock = React.memo(function CodeBlock({
     .join(" ");
 
   const numbered = lineNumbers ? numberCodeLines(html || code.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), firstLine, highlightLine, highlightEnd) : "";
-  return (
+  const pre = (
     <pre className={classes}>
       {numbered ? <code className="hljs numbered-code" dangerouslySetInnerHTML={{ __html: numbered }} /> : html
         ? <code className="hljs" dangerouslySetInnerHTML={{ __html: html }} />
         : <code>{code}</code>}
     </pre>
   );
+  return copyLabel ? (
+    <div className="code-block-frame">
+      {pre}
+      <CodeBlockCopyButton label={copyLabel} text={copyText} />
+    </div>
+  ) : pre;
 });
 
 /** Highlight.js emits spans only; reopen spans across lines so multiline tokens keep their colour. */

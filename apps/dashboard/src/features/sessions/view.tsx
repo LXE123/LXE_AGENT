@@ -47,7 +47,6 @@ import {
   Brain,
   Cloud,
   Check,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   CircleAlert,
@@ -59,7 +58,6 @@ import {
   GitFork,
   Info,
   MoreVertical,
-  PackageCheck,
   Paperclip,
   Plus,
   Search,
@@ -80,7 +78,6 @@ import {
   roleLabel,
   toolOperationArguments,
   toolOperationPresentation,
-  toolOperations,
 } from "./conversation";
 import type { ToolOperation } from "./conversation";
 import { formatCompactNumber, formatMessageTime, formatNumber } from "../../shared/format";
@@ -219,7 +216,6 @@ function MessageBlock({ block, isStreaming = false }: { block: unknown; isStream
         <div className="block-title">
           <Wrench size={ICON.sm} />
           <span>{blockName === "__tool_calls__" ? t.message.toolCalls : blockName || t.common.fallbackTool}</span>
-          {block.id ? <code>{String(block.id)}</code> : null}
         </div>
         <pre className="message-json">{shortText(sanitizeForDisplay(input))}</pre>
       </div>
@@ -296,7 +292,6 @@ function RedactedThinkingBlock() {
 
 function ToolResultBlock({ block, language = "" }: { block: Record<string, unknown>; language?: string }) {
   const t = useUiText();
-  const [copied, setCopied] = useState(false);
   // Pull the text out of the content blocks first. Stringifying the array turns
   // every real newline in the output into a literal \n and the result arrives
   // as one unreadable wall.
@@ -305,47 +300,23 @@ function ToolResultBlock({ block, language = "" }: { block: Record<string, unkno
   const residualText = residual.length
     ? displayText(sanitizeForDisplay(residual, { truncateStrings: false }))
     : "";
-  const copyLabel = copied ? t.common.copied : t.message.copyResult;
   const truncation = isRecord(block.dashboard_truncation) ? block.dashboard_truncation : null;
   const originalBytes = Math.max(0, Number(truncation?.original_bytes) || 0);
   const previewBytes = Math.max(0, Number(truncation?.preview_bytes) || 0);
 
-  const handleCopy = async () => {
-    try {
-      await copyTextToClipboard([resultText, residualText].filter(Boolean).join("\n"));
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    } catch {
-      setCopied(false);
-    }
-  };
-
+  // An empty result has nothing to read or copy; the row status already says it finished.
+  if (!resultText && !residualText) return null;
   return (
-    <div className={block.is_error ? "message-block result-block error" : "message-block result-block"}>
-      <div className="block-title block-title-split">
-        <div className="block-title-main">
-          <PackageCheck size={ICON.sm} />
-          <span>{block.is_error ? t.message.toolResultError : t.message.toolResult}</span>
-        </div>
-        <div className="tool-result-actions">
-          {/* Correlating an id with the logs is a debugging need, not the
-              headline the reader came for. */}
-          {block.tool_call_id ? (
-            <code className="tool-call-id" title={`${t.message.toolCallIdLabel}: ${String(block.tool_call_id)}`}>
-              {String(block.tool_call_id)}
-            </code>
-          ) : null}
-          <Button size="sm" icon={copied ? CheckCircle2 : Copy} className="tool-result-button" onClick={handleCopy}>{copyLabel}</Button>
-        </div>
-      </div>
+    <>
+      <CodeBlock className="tool-result-full" code={resultText || residualText} language={resultText ? language : "json"}
+        copyLabel={t.message.copyResult} copyText={resultText && residualText ? `${resultText}\n${residualText}` : undefined} />
       {truncation?.truncated === true ? (
         <div className="tool-result-truncation">
           {t.message.toolResultTruncated(formatNumber(previewBytes), formatNumber(originalBytes))}
         </div>
       ) : null}
-      {resultText ? <CodeBlock className="tool-result-full" code={resultText} language={language} /> : null}
-      {residualText ? <pre className="message-json tool-result-residual">{residualText}</pre> : null}
-    </div>
+      {resultText && residualText ? <pre className="message-json tool-result-residual">{residualText}</pre> : null}
+    </>
   );
 }
 
@@ -407,31 +378,30 @@ function ToolCallRest({ rest }: { rest: Record<string, unknown> }) {
  */
 function ToolCallArguments({ operation, preview }: { operation: ToolOperation; preview?: LiveToolStep["input_block"] }) {
   const t = useUiText();
-  const { primary, rest } = toolOperationArguments(operation);
-  const restKeys = Object.keys(rest);
   const call = isRecord(operation.call) ? operation.call : undefined;
   const input = call?.input ?? call?.arguments;
-  if (!preview && !primary && !restKeys.length && !isRecord(input)) return null;
   const script = operation.name === "codemode";
-  // A cut-off JSON preview stays readable as text even when it cannot be parsed.
-  const block = preview ?? (operation.action === "tool" && !script && isRecord(input)
-    ? { language: "json", content: shortText(sanitizeForDisplay(input, { truncateStrings: false }), 16_000) }
-    : undefined);
-  const primaryLanguage = operation.action === "run"
-    ? "bash"
-    : script ? "javascript" : languageForPath(primary);
+  const previewLanguage = script ? "javascript" : "";
+  if (preview) {
+    return <CodeBlock code={preview.content} language={preview.language === "json" ? "json" : previewLanguage} copyLabel={t.message.copyCode} />;
+  }
+  if (operation.action === "tool" && isRecord(input) && !(script && typeof input.code === "string" && Object.keys(input).length === 1)) {
+    return <CodeBlock code={shortText(sanitizeForDisplay(input, { truncateStrings: false }), 16_000)} language="json" copyLabel={t.message.copyCode} />;
+  }
+  const { primary, rest } = toolOperationArguments(operation);
+  const showPrimary = primary && (operation.action === "tool" || /[\r\n]/.test(primary) || primary.length > COMPACT_TOOL_ARGUMENT_MAX_CHARS);
+  const hasRest = Object.keys(rest).length > 0;
+  if (!showPrimary && !hasRest) return null;
   const isPath = ["read", "edit", "write", "list", "send"].includes(operation.action);
+  const language = operation.action === "run" ? "bash" : previewLanguage || languageForPath(primary);
   return (
     <div className="tool-call-args">
-      <div className="block-title"><Wrench size={ICON.sm} /><span>{t.message.toolInput}</span></div>
-      {block ? <CodeBlock code={block.content} language={block.language === "json" ? "json" : script ? "javascript" : ""} />
-        : primary
+      {showPrimary
         ? (isPath
-          ? <div className="tool-call-path" title={primary}>{primary}</div>
-          : <CodeBlock code={primary} language={primaryLanguage} />)
+          ? <div className="tool-call-path">{primary}</div>
+          : <CodeBlock code={primary} language={language} copyLabel={t.message.copyCode} />)
         : null}
-      {!block && restKeys.length ? <ToolCallRest rest={rest} /> : null}
-      {!block && !primary && !restKeys.length ? <code>{"{}"}</code> : null}
+      {hasRest ? <ToolCallRest rest={rest} /> : null}
     </div>
   );
 }
@@ -466,7 +436,7 @@ function MessageContent({ content, message, isStreaming = false }: { content: un
 }
 
 function resultLanguage(operation: ToolOperation): string {
-  return operation.action === "read" ? languageForPath(operation.target) : "";
+  return operation.action === "read" && operation.status !== "error" ? languageForPath(operation.target) : "";
 }
 
 function defaultToolOperationBody(operation: ToolOperation): React.ReactNode {
@@ -485,34 +455,40 @@ function defaultToolOperationBody(operation: ToolOperation): React.ReactNode {
 
 type LiveToolStep = DesktopConversationStreamPayload["tool_steps"][number];
 
-function liveToolOperations(steps: LiveToolStep[], call?: unknown): ToolOperation[] {
-  return steps.map((step, index) => {
-    const name = String(step.name || "tool");
-    const argument = String(step.detail || "");
-    return {
-      key: `live-${step.id || `${name}-${index}`}`,
-      name,
-      argument,
-      ...toolOperationPresentation(name, argument),
-      status: step.status,
-      expandable: hasLiveToolOperationDetails(step),
-      call,
-      result: step,
-    };
-  });
+function liveToolOperation(step: LiveToolStep, call?: unknown) {
+  const name = step.name || "tool";
+  let preview = step.input_block;
+  // Project structured live input the same way as a saved call. Keep generic
+  // and truncated previews intact, including their original truncation marker.
+  if (preview?.language === "json" && toolOperationPresentation(name, "").action !== "tool") {
+    try {
+      const input: unknown = JSON.parse(preview.content);
+      if (isRecord(input)) {
+        // Exec's detail is the complete command shown by the runtime.
+        if (name === "exec" && step.detail) input.command = step.detail;
+        call = { input };
+        preview = undefined;
+      }
+    } catch { /* Incomplete JSON remains displayable as a preview. */ }
+  }
+  const { primary: argument } = toolOperationArguments({ call, argument: step.detail || "" });
+  return {
+    key: `live-${step.id || name}`, name, argument, ...toolOperationPresentation(name, argument),
+    status: step.status, expandable: hasLiveToolOperationDetails(step), call, result: step, preview,
+  };
 }
 
-function LiveToolOperationBody({ operation }: { operation: ToolOperation }) {
-  const step = operation.result as LiveToolStep;
+function LiveToolOperationBody({ operation }: { operation: ReturnType<typeof liveToolOperation> }) {
+  const step = operation.result;
   const language = resultLanguage(operation);
   return (
     <>
-      <ToolCallArguments operation={operation} preview={step.input_block} />
+      <ToolCallArguments operation={operation} preview={operation.preview} />
       {step.result_block ? (
         <ToolResultBlock block={{ type: "tool_result", content: step.result_block.content }} language={language} />
       ) : null}
       {step.error_block ? (
-        <ToolResultBlock block={{ type: "tool_result", content: step.error_block.content, is_error: true }} />
+        <ToolResultBlock block={{ type: "tool_result", content: step.error_block.content }} />
       ) : null}
     </>
   );
@@ -1330,22 +1306,24 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
   if (row.kind === "artifacts") return <TurnFileList sessionId={attachmentSessionId} files={row.artifacts ?? []} onOpenFile={onOpenFile} onRevealFile={onRevealFile} />;
   if (row.kind === "image_views") return <ImageViewGroup rows={row.imageRows ?? []} sessionId={attachmentSessionId} />;
   if (row.kind === "tool") {
-    const operation = row.operation ?? (row.liveTool ? liveToolOperations([row.liveTool], row.liveCall)[0] : undefined);
+    const live = !row.operation && row.liveTool ? liveToolOperation(row.liveTool, row.liveCall) : undefined;
+    const operation = row.operation ?? live;
     if (!operation) return null;
     const answers = questionAnswerSummary(operation);
     if (answers) return <UserQuestionSummary items={answers} />;
     const StatusIcon = { pending: Clock, running: null, success: Check, error: CircleAlert, unconfirmed: CircleHelp }[operation.status];
     const statusLabel = t.message.toolStatuses[operation.status];
-    return <section className="tool-turn-group embedded single conversation-chrome-theme"><ul className="tool-op-list"><li className={`tool-op state-${operation.status}`}>
+    return <section className="tool-turn-group conversation-chrome-theme"><ul className="tool-op-list"><li className={`tool-op state-${operation.status}`}>
       <button className="tool-op-summary" type="button" aria-expanded={expanded} onClick={() => onToggle(row.id)}>
-        <span className="tool-op-name">{t.message.toolActions[operation.action]}</span><span className="tool-op-argument">{operation.target}</span>
+        <span className="tool-op-name">{t.message.toolActions[operation.action]}</span>
+        <span className="tool-op-argument" title={operation.action === "tool" ? operation.target : operation.argument}>{operation.target}</span>
         <Tooltip content={statusLabel}>
           <span className="tool-status-icon" role="img" aria-label={statusLabel} data-tool-status={operation.status}>
             {StatusIcon ? <StatusIcon aria-hidden="true" size={ICON.sm} /> : <Spinner size="sm" />}
           </span>
         </Tooltip>
       </button>
-      {expanded ? <div className="tool-op-body">{row.operation ? defaultToolOperationBody(operation) : <LiveToolOperationBody operation={operation} />}</div> : null}
+      {expanded ? <div className="tool-op-body">{live ? <LiveToolOperationBody operation={live} /> : defaultToolOperationBody(operation)}</div> : null}
     </li></ul></section>;
   }
   const isStreaming = row.status === "streaming";

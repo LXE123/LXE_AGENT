@@ -101,6 +101,8 @@ app.whenReady().then(async () => {
     await load();
     if (suite === "app-frame") {
       await require("./app-frame.cjs")({win,js,step,load,waitFor,click,settle,delay});
+    } else if (suite === "conversation-showcase") {
+      await require("./conversation-showcase.cjs")({win,js,step,load,waitFor,click,realClick,key,focus,settle});
     } else if (suite === "workspace-deletion") {
       await require("./workspace-deletion.cjs")({win,js,step,load,waitFor,click,key,focus,settle,state});
     } else if (suite === "session-fork") {
