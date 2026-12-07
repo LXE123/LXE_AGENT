@@ -156,6 +156,8 @@ def _dispatch_ziniao_browser(arguments: dict[str, Any]) -> dict[str, Any]:
         }
 
     if action == "get_status":
+        if arguments.get("ensure_client"):
+            service.ensure_client_ready()
         status = _status_data(service=service)
         return {
             "summary": _format_status_summary(status),

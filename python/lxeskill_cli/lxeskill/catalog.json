@@ -357,7 +357,7 @@
               "get_status",
               "exit_store"
             ],
-            "description": "open_store 按用户给出的店铺名称自动启动客户端和目标店铺，已运行则复用；缺少名称先询问。get_status 只读、不启动；exit_store 仅在明确结束时执行。"
+            "description": "open_store 按用户给出的店铺名称自动启动客户端和目标店铺，已运行则复用。get_status 默认只查当前状态，可显式传入 ensure_client 准备客户端。exit_store 仅在明确结束时执行。"
           },
           "store_id": {
             "type": "string",
@@ -369,6 +369,10 @@
             "minLength": 1,
             "maxLength": 256,
             "description": "仅 open_store 使用，传用户指定的店铺名称。先按实时完整名称匹配，再允许名称首段精确匹配；不唯一时要求完整名称，不猜 ID。"
+          },
+          "ensure_client": {
+            "type": "boolean",
+            "description": "仅 get_status 使用。先复用或启动紫鸟客户端，再读取实时店铺目录。打开店铺由 open_store 单独执行。"
           }
         },
         "required": [
@@ -379,14 +383,15 @@
       "help": {
         "group": "common",
         "section": "浏览器操作",
-        "summary": "按名称自动启动或复用紫鸟店铺",
+        "summary": "查询紫鸟店铺状态或按名称打开店铺",
         "examples": [
           "lxeskill browser store --action open_store --store-name <店铺名称>",
-          "lxeskill browser store --action get_status"
+          "lxeskill browser store --action get_status",
+          "lxeskill browser store --action get_status --ensure-client"
         ],
         "notes": [
-          "未启动时复用现有客户端启动、配对内核、IP 检测和 launcher 初始化链路；已有同名运行店铺不重启。",
-          "没有店铺名称时先向用户索取；零匹配或重名保留实际结果并要求核对名称。"
+          "open_store 按需启动客户端和目标店铺，使用现有内核配对、IP 检测和 launcher 初始化链路。目标店铺已运行时直接复用。",
+          "按名称打开店铺时，缺少名称先询问。零匹配或重名时保留实际结果，并请用户核对名称。"
         ]
       }
     },

@@ -308,6 +308,9 @@ class StoreSessionService:
         status = self.list_store_status()
         return [dict(item or {}) for item in list(status.get("running_stores") or [])]
 
+    def ensure_client_ready(self) -> None:
+        self._browser.open_client()
+
     def list_store_status(self) -> dict[str, list[dict[str, Any]]]:
         # Status reads must never trigger client startup, downloads or updates.
         catalog_entries, catalog_by_id, catalog_by_oauth = self._browser_catalog(reuse_only=True)

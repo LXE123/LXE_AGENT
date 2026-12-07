@@ -143,7 +143,7 @@ export function logisticsOutput(kind: "stores" | "batch", id: string) {
 
 export function storeLookupPrompt(output: string) {
   return [
-    "只读取紫鸟实时店铺目录。使用 lxeskill browser store --action get_status，提取实际返回的 Status JSON 记录。",
+    "使用 lxeskill browser store --action get_status --ensure-client 读取紫鸟实时店铺目录。该命令优先复用已就绪的紫鸟客户端，按需启动客户端后读取 Status JSON 记录。",
     `在当前工作区创建目录 ${output}，将该记录按原样保存为 ${output}/${STORES_FILE}（包含 running_stores 和 inactive_stores）。`,
     "保留实际运行结果及诊断。不要启动或关闭店铺，也不要执行货件扫描、物流查询或导出。",
   ].join("\n");
