@@ -26,7 +26,8 @@ import { EmptyState, InlineError, LoadingState } from "../../src/shared/ui/feedb
 import { Card, CardLink, Panel } from "../../src/shared/ui/surface";
 import { Spinner } from "../../src/shared/ui/spinner";
 import { Copy, FolderOpen, LayoutGrid, List, MoreHorizontal, Pencil, Pin, Trash2 } from "lucide-react";
-import type { ToolOperation } from "../../src/features/sessions/conversation";
+import type { ToolStep } from "../../src/api/payloads";
+import { tool } from "../features/sessions/conversation-fixture";
 import type { SessionPayload } from "../../src/api/payloads";
 import "../../src/styles.css";
 import "../../src/desktop/settings-theme.css";
@@ -48,7 +49,7 @@ const families: { id: Family; title: string; reuse: string; instructions: string
   { id: "navigation", title: "导航行", reuse: "生产 SessionsIndex",
     instructions: "点击切换当前会话；悬停选中与未选中的行；用 Tab / Enter 导航。更多菜单沿用生产组件，动作只修改当前样本数据。" },
   { id: "tool", title: "工具调用条", reuse: "生产 UnifiedConversationRow",
-    instructions: "五种执行状态均可悬停、用 Tab 聚焦和点击展开。示例命令只作为文本展示，不会执行。" },
+    instructions: "三种执行状态均可悬停、用 Tab 聚焦和点击展开。示例命令只作为文本展示，不会执行。" },
   { id: "menu", title: "菜单与浮层", reuse: "共享 Menu 与 Popover",
     instructions: "打开更多操作，用方向键移动，按 Enter 执行。右侧的排序菜单靠近窗口边缘时会自动换边。" },
   { id: "feedback", title: "加载、空态与错误", reuse: "共享反馈组件",
@@ -157,22 +158,21 @@ function Navigation() {
   </div>;
 }
 
-const toolStates: ToolOperation["status"][] = ["pending", "running", "success", "error", "unconfirmed"];
+const toolStates: ToolStep["status"][] = ["running", "success", "error"];
 function Tools() {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   return <div>
-    <p className="sample-intro">五种执行状态。悬停看文字，点击展开参数与示例结果。命令不会执行。</p>
+    <p className="sample-intro">三种执行状态。悬停看文字，点击展开参数与示例结果。命令不会执行。</p>
     <div className="conversation-feed gallery-tools">
       {toolStates.map(status => {
         const id = `tool-${status}`;
         const command = "lxeskill list";
-        const operation: ToolOperation = { key: id, name: "bash", argument: command, action: "run", target: command, status,
-          call: { type: "tool_use", id, name: "bash", input: { command } },
-          result: status === "error" ? { type: "tool_result", content: "示例数据：PermissionError: fixture access denied", is_error: true }
-            : status === "success" ? { type: "tool_result", content: "示例数据：3 个命令已列出；未实际执行。" } : undefined };
+        const item = tool(id, "exec", { detail: command, status, input_block: {language:"json",content:JSON.stringify({command})},
+          error_block: status === "error" ? { language:"text",content:"示例数据：PermissionError: fixture access denied" } : undefined,
+          result_block: status === "success" ? { language:"text",content:"示例数据：3 个命令已列出；未实际执行。" } : undefined });
         return <div className="gallery-tool-case" id={id} key={id}>
           <p className="sample-caption">{UI_TEXT.zh.message.toolStatuses[status]} <code>{status}</code></p>
-          <UnifiedConversationRow row={{ id, kind: "tool", groupId: "gallery", turnId: "gallery", createdAt: 1, operation }}
+          <UnifiedConversationRow row={{ id, kind: "tool", groupId: "gallery", turnId: "gallery", createdAt: 1, item }}
             expanded={expanded.has(id)} onToggle={() => setExpanded(value => {
               const next = new Set(value); next.has(id) ? next.delete(id) : next.add(id); return next;
             })}

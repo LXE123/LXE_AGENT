@@ -1596,7 +1596,7 @@ describe("TypeScriptAgentRuntime", () => {
     await runtime.stop();
   });
 
-  test("uses lightweight batches for Desktop and a full terminal reconciliation frame", async () => {
+  test("uses item deltas and a terminal turn update for Desktop", async () => {
     const store = new MemoryStore();
     const frames: EmitRequest[] = [];
     const batches: DesktopStreamBatchRequest[] = [];
@@ -1612,7 +1612,7 @@ describe("TypeScriptAgentRuntime", () => {
           }
           await request.onEvent?.(eventFixture("text_end", "answer-1", ""));
           return messageFixture({
-            content: [{ type: "text", text: "desktop answer" }],
+            id: "answer-1", content: [{ type: "text", text: "desktop answer" }],
             stopReason: "stop",
             usage: { input_tokens: 1, output_tokens: 2 },
           });
@@ -1634,14 +1634,10 @@ describe("TypeScriptAgentRuntime", () => {
 
     expect(batches.length).toBeGreaterThan(0);
     expect(batches.flatMap((batch) => batch.mutations).some((mutation) =>
-      mutation.kind === "part_delta" && mutation.delta === "desktop answer")).toBe(true);
+      mutation.kind === "item_delta" && mutation.delta === "desktop answer")).toBe(true);
     const streamFrames = frames.filter((request) => request.emit_kind === "stream");
-    expect(streamFrames).toHaveLength(1);
-    expect(streamFrames[0]).toEqual(expect.objectContaining({
-      state: "final",
-      content: "desktop answer",
-      seq: batches.at(-1)!.seq + 1,
-    }));
+    expect(streamFrames).toHaveLength(0);
+    expect(batches.at(-1)?.mutations.at(-1)).toMatchObject({ kind: "turn_updated", state: "final" });
     await runtime.stop();
   });
 
@@ -1739,9 +1735,9 @@ describe("TypeScriptAgentRuntime", () => {
           desktopStream: async batch => {
             batches.push(batch);
             for (const mutation of batch.mutations) {
-              if (mutation.kind === "part_updated"
-                && mutation.part.type === "tool" && mutation.part.tool_step.status === status) {
-                displayed.resolve(mutation.part.tool_step);
+              if (mutation.kind === "item_upsert"
+                && mutation.item.kind === "tool" && mutation.item.tool.status === status) {
+                displayed.resolve(mutation.item.tool);
               }
             }
           },
@@ -1757,7 +1753,7 @@ describe("TypeScriptAgentRuntime", () => {
         expect(block?.content).toContain(text);
         expect(status === "success" ? step.error_block : step.result_block).toBeUndefined();
         expect(frames.some(frame => frame.state === "final")).toBe(false);
-        expect(batches.flatMap(batch => batch.mutations).filter(mutation => mutation.kind === "stream_updated")
+        expect(batches.flatMap(batch => batch.mutations).filter(mutation => mutation.kind === "turn_updated")
           .every(mutation => mutation.state === "delta")).toBe(true);
         const saved = store.messages.flatMap(message => message.role === "tool" && Array.isArray(message.content)
           ? message.content.filter(block => block.type === "tool_result" && block.tool_call_id === "live-result") : [])[0];
@@ -2243,6 +2239,41 @@ describe("TypeScriptAgentRuntime", () => {
     } finally { await runtime.stop(); }
   });
 
+  test.each(["pre_call", "overflow"] as const)("streams the %s compaction phase until the next model call", async trigger => {
+    const store = new MemoryStore();
+    store.messages = [{ role: "user", content: "a".repeat(120_000) }, { role: "assistant", content: "previous answer" }];
+    let latestPhase: string | undefined;
+    const observed: Array<string | undefined> = [];
+    const samplePhase = async () => {
+      // Keep the provider request in flight across a desktop stream batch.
+      await Bun.sleep(40);
+      observed.push(latestPhase);
+    };
+    const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store, tools: new ToolRegistry(), systemPrompt: "test",
+      contextWindowTokens: trigger === "pre_call" ? 45_000 : 100_000,
+      provider: {
+        summarize: async () => { await samplePhase(); return summarize(); },
+        turn: async () => {
+          await samplePhase();
+          if (trigger === "overflow" && observed.length === 1) throw new Error("maximum context length exceeded");
+          return messageFixture({ content: [{ type: "text", text: "done" }] });
+        },
+      },
+      emitter: { emit: async () => {}, typing: async () => {}, desktopStream: async batch => {
+        for (const mutation of batch.mutations) {
+          if (mutation.kind === "turn_updated" && mutation.state === "delta") latestPhase = mutation.display_metrics.phase;
+        }
+      } },
+    });
+    await runtime.start();
+    try {
+      const outcome = await runtime.runTurn(job({ source: { platform: "desktop" } }), handle());
+      expect(outcome.status).toBe("completed");
+      expect(observed).toEqual(trigger === "pre_call" ? ["compacting_context", "waiting_model"]
+        : ["waiting_model", "compacting_context", "waiting_model"]);
+    } finally { await runtime.stop(); }
+  });
+
   test.each(["success", "second overflow"] as const)("Gemini input overflow triggers one compacted retry: %s", async result => {
     const store = new MemoryStore();
     store.messages = [{ role: "user", content: "Archived request " + "a".repeat(90_000) },
@@ -2492,14 +2523,14 @@ describe("TypeScriptAgentRuntime", () => {
   test.each([false, true])("continues the same turn for steering during a final response (streamed: %s)", async streamed => {
     const store = new MemoryStore();
     const queue: ReturnType<RuntimeHandle["drainSteering"]> = [];
-    const frames: EmitRequest[] = [];
+    const batches: DesktopStreamBatchRequest[] = [];
     const requests: RuntimeProviderRequest[] = [];
     const runHandle: RuntimeHandle = { ...handle(), drainSteering: () => queue.splice(0) };
     const runtime = new TypeScriptAgentRuntime({ permissionPolicy,
       store, tools: new ToolRegistry(), systemPrompt: "test",
       provider: { summarize, turn: async request => {
         requests.push(request);
-        expect(frames.filter(frame => frame.state === "final")).toEqual([]);
+        expect(batches.flatMap(b => b.mutations).some(m => m.kind === "turn_updated" && m.state === "final")).toBe(false);
         expect(store.metrics).toEqual([]);
         const text = requests.length === 1 ? "原回答" : "已处理补充指令";
         if (streamed) {
@@ -2511,11 +2542,11 @@ describe("TypeScriptAgentRuntime", () => {
         if (requests.length === 1) {
           queue.push({ text: "先检查原因" }, { text: "  " }, { text: "然后解释" });
         }
-        return messageFixture({ content: [{ type: "text", text }], usage: { input_tokens: 3, output_tokens: 2 } });
+        return messageFixture({ id: `answer-${requests.length}`, content: [{ type: "text", text }], usage: { input_tokens: 3, output_tokens: 2 } });
       } },
       emitter: {
-        emit: async frame => { frames.push(structuredClone(frame)); },
-        desktopStream: async () => undefined,
+        emit: async () => {},
+        desktopStream: async batch => { batches.push(batch); },
         typing: async () => undefined,
       },
     });
@@ -2537,12 +2568,13 @@ describe("TypeScriptAgentRuntime", () => {
       expect(store.messageReasons.filter(reason => reason === "steering")).toHaveLength(2);
       expect(store.metrics).toHaveLength(1);
       expect(store.metrics[0]).toMatchObject({ input_tokens: 6, output_tokens: 4, api_calls: 2 });
-      const finals = frames.filter(frame => frame.emit_kind === "stream" && frame.state === "final");
-      expect(finals).toHaveLength(1);
-      expect(finals[0]).toMatchObject({ turn_id: "j1", content: "已处理补充指令", process_parts: [
-        expect.objectContaining({ type: "text", text: "原回答", presentation: "process", status: "completed" }),
-        expect.objectContaining({ type: "text", text: "已处理补充指令", presentation: "final", status: "completed" }),
-      ] });
+      const mutations = batches.flatMap(b => b.mutations);
+      expect(mutations.at(-1)).toMatchObject({ kind: "turn_updated", state: "final" });
+      const items = new Map(mutations.flatMap(m => m.kind === "item_upsert" ? [[m.item.id, m.item] as const] : []));
+      expect([...items.values()]).toMatchObject([
+        { id: "answer-1:0", kind: "text", text: "原回答", presentation: "process", status: "completed" },
+        { id: "answer-2:0", kind: "text", text: "已处理补充指令", presentation: "final", status: "completed" },
+      ]);
       expect(queue).toEqual([]);
     } finally { await runtime.stop(); }
   });
@@ -2910,7 +2942,36 @@ test("accounts failed attempts once and isolates their streamed text from the re
   expect(terminal.process_parts.filter((p) => p.type === "text").map((p) => p.status)).toEqual(["error", "completed"]);
 });
 
-test.each(["error", "aborted"] as const)("archives streamed text on %s and omits it on resume and fork", async reason => {
+test.each(["mixed", "empty"] as const)("saves only visible blocks from an interrupted %s reply", async scenario => {
+  const store = new MemoryStore();
+  const mixed = scenario === "mixed";
+  const failed = messageFixture({ stopReason: "error", content: [
+    { type: "text", text: mixed ? "first" : "", textSignature: "text-signature" },
+    { type: "tool_call", id: "unfinished", name: "orders" },
+    { type: "thinking", thinking: mixed ? "checking" : "", thinkingSignature: "thinking-signature" },
+    { type: "thinking", thinking: "", redacted: mixed, thinkingSignature: "opaque" },
+    { type: "thinking", thinking: "" },
+  ] });
+  const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store, tools: new ToolRegistry(), systemPrompt: "test",
+    provider: { summarize, turn: async request => {
+      await request.onEvent?.({ type: "error", reason: "error", error: failed });
+      throw new RuntimeProviderError("connection lost", "test", "transport", false);
+    } },
+    emitter: { emit: async () => {}, typing: async () => {} },
+  });
+  await runtime.start();
+  try {
+    expect((await runtime.runTurn(job(), handle())).status).toBe("error");
+    const partials = store.messages.filter((_, index) => store.messageReasons[index] === "assistant_partial");
+    expect(partials.map(message => message.content)).toEqual(mixed ? [[
+      { type: "text", text: "first", textSignature: "text-signature", contentIndex: 0 },
+      { type: "thinking", thinking: "checking", thinkingSignature: "thinking-signature", contentIndex: 2 },
+      { type: "thinking", thinking: "", redacted: true, thinkingSignature: "opaque", contentIndex: 3 },
+    ]] : []);
+  } finally { await runtime.stop(); }
+});
+
+test.each(["error", "aborted"] as const)("archives streamed reasoning and text on %s and omits both on resume and fork", async reason => {
   const root = mkdtempSync(join(tmpdir(), "lxe-partial-"));
   const store = new SqliteRuntimeStore(join(root, "agent.sqlite3"));
   const controller = new AbortController();
@@ -2956,9 +3017,9 @@ test.each(["error", "aborted"] as const)("archives streamed text on %s and omits
       const partial = readTranscript().filter(entry => entry.reason === "assistant_partial");
       expect(partial).toHaveLength(1);
       expect(partial[0]?.message).toMatchObject({ stopReason: reason, content: [
+        { type: "thinking", thinking: "private reasoning", contentIndex: 0 },
         { type: "text", text: "unfinished summary", contentIndex: 1 },
       ] });
-      expect(JSON.stringify(partial)).not.toContain("private reasoning");
       expect(JSON.stringify(partial)).not.toContain("unfinished-tool");
       expect((await runtime.runTurn(job({ session_id: id, job_id: "continue-" + id, message_id: "m2", user_input: "continue" }), handle())).status).toBe("completed");
       expect(readTranscript().filter(entry => entry.reason === "assistant_partial")).toEqual(partial);
@@ -2967,6 +3028,7 @@ test.each(["error", "aborted"] as const)("archives streamed text on %s and omits
     for (const request of subsequentRequests) {
       const body = JSON.stringify(request);
       expect(body).toContain("20 orders");
+      expect(body).not.toContain("private reasoning");
       expect(body).not.toContain("unfinished summary");
       expect(body).not.toContain("unfinished-tool");
       expect(body.includes("<turn_aborted>")).toBe(reason === "aborted");
@@ -3196,10 +3258,41 @@ test.each(["error","cancelled"] as const)("saves final consumption on %s without
   await runtime.start();
   expect((await runtime.runTurn(job(),turnHandle)).status).toBe(status);
   expect(store.turnEnds).toEqual([{ turnId: "j1", status }]);
-  expect(store.messageReasons).not.toContain("assistant_partial");
+  expect(store.messageReasons.filter(reason => reason === "assistant_partial")).toHaveLength(1);
+  expect(store.messages[store.messageReasons.indexOf("assistant_partial")]?.content).toEqual([
+    { type: "thinking", thinking: "unfinished reasoning", contentIndex: 0 },
+  ]);
   await runtime.stop();
   expect(snapshots.at(-1)).toMatchObject({input_tokens:100,output_tokens:3,context_source:"estimated"});
   expect(snapshots.at(-1)!.context_tokens).toBe(snapshots.at(-2)!.context_tokens);
+});
+
+test("resuming after interrupted reasoning excludes it from the first occupancy snapshot", async () => {
+  const { requestContextTokenEstimate } = await import("../../src/engine/context");
+  const store = new MemoryStore() as MemoryStore & Pick<RuntimeStore, "beginContextDisplay" | "saveContextDisplay">;
+  store.messages = [
+    { role: "user", content: "earlier question" },
+    messageFixture({ stopReason: "aborted", content: [{ type: "thinking", thinking: "unfinished reasoning", contentIndex: 0 }] }),
+  ];
+  const tokens: number[] = [];
+  store.beginContextDisplay = async () => "epoch";
+  store.saveContextDisplay = async (_id, _epoch, snapshot) => { tokens.push(snapshot.context_tokens); };
+  let expectedInitial: number | undefined;
+  const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store, tools: new ToolRegistry(), systemPrompt: "test",
+    provider: { summarize, turn: async request => {
+      // The runtime appends the first environment message after publishing its initial estimate.
+      const history = request.messages.filter(message => !(message.role === "user" && message.environmentContext));
+      expectedInitial = requestContextTokenEstimate(request.system, history, request.tools);
+      return messageFixture({ content: [{ type: "text", text: "continued" }] });
+    } },
+    emitter: { emit: async () => {}, typing: async () => {} },
+  });
+  await runtime.start();
+  try {
+    expect((await runtime.runTurn(job(), handle())).status).toBe("completed");
+    expect(tokens[0]).toBeDefined();
+    expect(tokens[0]).toBe(expectedInitial);
+  } finally { await runtime.stop(); }
 });
 
 test.each(["read", "text", "mcp", "failed", "storage-failed", "cancelled"] as const)("image view runtime delivery: %s", async scenario => {
@@ -3237,8 +3330,8 @@ test.each(["read", "text", "mcp", "failed", "storage-failed", "cancelled"] as co
     expect(store.imageViews).toHaveLength(scenario === "read" ? 2 : 0);
     expect(JSON.stringify(batches)).not.toContain("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=");
     const seen = new Set(batches.flatMap(batch => batch.mutations.flatMap(mutation =>
-      mutation.kind === "part_updated" && mutation.part.type === "tool" && mutation.part.tool_step.image_view
-        ? [mutation.part.tool_step.image_view.view_id] : [])));
+      mutation.kind === "item_upsert" && mutation.item.kind === "tool" && mutation.item.tool.image_view
+        ? [mutation.item.tool.image_view.view_id] : [])));
     expect(seen.size).toBe(scenario === "read" ? 2 : 0);
   } finally { await runtime.stop(); }
 });

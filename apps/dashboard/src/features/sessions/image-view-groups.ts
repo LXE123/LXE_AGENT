@@ -1,7 +1,7 @@
 import type { ConversationRow } from "./presentation";
 
 export function rowImageView(row: ConversationRow) {
-  const tool = row.liveTool ?? row.operation;
+  const tool = row.item?.kind === "tool" ? row.item.tool : undefined;
   return row.kind === "tool" && tool?.name === "read" && tool.status === "success" ? tool.image_view : undefined;
 }
 

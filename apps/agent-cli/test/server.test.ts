@@ -156,8 +156,8 @@ describe("AgentProtocolServer", () => {
       emit_id: "emit-1",
       seq: 1,
       mutations: [{
-        kind: "part_delta",
-        part_id: "part-1",
+        kind: "item_delta",
+        revision: 2, item_id: "part-1",
         field: "text",
         delta: "hello",
       }],

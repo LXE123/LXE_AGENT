@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SqliteRuntimeStore } from "../../src/state/storage";
+import { SqliteRuntimeStore, transcriptDisplayPage } from "../../src/state/storage";
 import { parseTranscriptText } from "../../src/state/transcript";
 import { sanitizeMessagesForProvider } from "../../src/engine/context";
 import { messageFixture } from "../message-fixtures";
@@ -50,7 +50,7 @@ test("a fork copies exactly through the selected terminal node, including cancel
   await store.stop(); await store.start();
   const detail = await store.sessionDetail(String(failed.session_id), { limit: 30 });
   expect(detail?.has_forkable_turn).toBe(true);
-  expect(detail?.messages).toContainEqual(expect.objectContaining({ turn: expect.objectContaining({ status: "error", forkable: true }) }));
+  expect(detail?.turns).toContainEqual(expect.objectContaining({ status: "error", forkable: true }));
   expect(JSON.stringify(await store.loadMessages(String(failed.session_id)))).not.toContain("provider failed");
   const nested = await store.forkSession(String(failed.session_id), "two");
   expect(await store.loadMessages(String(nested.session_id))).toEqual(await store.loadMessages(String(cancelled.session_id)));
@@ -126,6 +126,7 @@ test("v2 first-open migration preserves batched results, compaction offsets and 
   await store.start();
   store.listSessions({ limit: 10, offset: 0, query: "" });
   expect(events("parent")).toEqual(original);
+  expect(transcriptDisplayPage("parent", events("parent"), { limit: 1 }).items).toMatchObject([{ kind: "compaction", turn_id: "one" }]);
   await Promise.all([store.sessionDetail("parent", { limit: 5 }), store.loadMessages("parent")]);
   const migrated = events("parent");
   expect(migrated[0]!.version).toBe(3);
@@ -135,6 +136,10 @@ test("v2 first-open migration preserves batched results, compaction offsets and 
   expect(await store.loadMessages(String(fork.session_id))).toEqual([{ role: "user", content: "summary" }, msg]);
   await store.stop(); await store.start(); await store.getSession("parent");
   expect(events("parent")).toEqual(migrated);
+  await store.replaceMessages("parent", [], "compaction");
+  const indexed = await store.loadTranscriptDisplayPage("parent", { limit: 2 });
+  expect(indexed.items.map(item => [item.kind, item.turn_id])).toEqual([["compaction", "one"], ["compaction", undefined]]);
+  expect(transcriptDisplayPage("parent", events("parent"), { limit: 2 }).items).toEqual(indexed.items);
 });
 
 test("provider replay skips incomplete assistant text, preserving the audit record", async () => {

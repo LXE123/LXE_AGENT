@@ -1,5 +1,7 @@
+import { answer, detail, meta, user } from "../sessions/conversation-fixture";
 import { describe, expect, test } from "bun:test";
-import type { SessionMessage, SkillTask, SkillTaskFileField } from "@lxe/desktop-protocol";
+import type { SkillTask, SkillTaskFileField } from "@lxe/desktop-protocol";
+import type { ConversationItem } from "../../../src/api/payloads";
 import {
   forgetRun, initialForm, loadForm, loadRuns, recordRun, restoreForm, runOutcome, runScope, runState, runsWithFullAccess,
   loadFullAccess, saveForm, saveFullAccess, scopeSummary, selectTaskFiles, taskParams, taskPrompt, type SkillTaskRun,
@@ -33,7 +35,7 @@ describe("skill task form", () => {
       .toMatchObject({ split_mode: "", stores: ["A"], dry_run: false, delivery_no: "SP1" });
     const updated: SkillTask = { ...task, fields: [
       { id: "split_mode", label: "拆分方式", type: "choice", required: true, default: "auto", options: [{ value: "auto", label: "自动拆分" }] },
-      { id: "delivery_no", label: "单号", type: "number", required: true, default: 1 },
+      { id: "delivery_no", label: "单号", type: "number", integer: true, required: true, default: 1 },
     ] };
     expect(restoreForm(updated, { split_mode: "", delivery_no: "SP1" })).toEqual({ split_mode: "auto", delivery_no: "1" });
     const storage = memory();
@@ -148,10 +150,6 @@ describe("skill task files", () => {
 });
 
 describe("skill task runs", () => {
-  function message(turnId: string, role: string, content: unknown, extra: Partial<SessionMessage> = {}): SessionMessage {
-    return { display_group_id: Math.random().toString(), turn: { turn_id: turnId, status: null, elapsed_ms: null }, role, content, ...extra };
-  }
-
   test("Full access requires both the current offer and the saved choice", () => {
     const offered: SkillTask = { ...task, full_access: "offer" };
     expect(runsWithFullAccess(offered, true)).toBe(true);
@@ -190,30 +188,34 @@ describe("skill task runs", () => {
   });
 
   test("the outcome includes the final reply after the user answers a question in the same turn", () => {
-    const messages = [
-      message("turn-1", "user", "Export the packing list."),
-      message("turn-1", "assistant", "Which store?"),
-      message("turn-1", "user", "Store A."),
-      message("turn-1", "assistant", "Exported the packing list for store A."),
-    ];
-    expect(runOutcome(messages, "turn-1").reply).toBe("Exported the packing list for store A.");
+    const fields = {turn_id:"turn-1"};
+    const items = [user("input","Export the packing list.",fields),answer("question","Which store?",{...fields,presentation:"process"}),
+      user("steer","Store A.",{...fields,steering:true}),answer("done","Exported the packing list for store A.",fields)];
+    expect(runOutcome(detail(items),"turn-1").reply).toBe("Exported the packing list for store A.");
   });
 
-  test("the outcome keeps this turn's sent files and last nonempty reply when the next turn is visible", () => {
-    const messages = [
-      message("turn-1", "user", "go"),
-      message("turn-1", "assistant", [{ type: "text", text: "Working." }, { type: "tool_use", id: "t", name: "send_files", input: {} }]),
-      message("turn-1", "tool", [{ type: "tool_result", tool_use_id: "t", content: "ok" }], {
-        artifacts: [{ artifact_id: "a1", turn_id: "turn-1", tool_call_id: "t", name: "装箱.xlsx" }],
-      }),
-      message("turn-1", "assistant", [{ type: "text", text: "Done: 1 file." }]),
-      message("turn-1", "assistant", "   "),
-      message("turn-2", "user", "next"),
-      message("turn-2", "assistant", "Later turn."),
-    ];
-    expect(runOutcome(messages, "turn-1")).toEqual({
-      files: [{ artifact_id: "a1", turn_id: "turn-1", tool_call_id: "t", name: "装箱.xlsx" }],
-      reply: "Done: 1 file.",
-    });
+  test("outcome deduplicates this turn's files and prefers nonempty final text, with a process fallback",()=>{
+    const file={artifact_id:"a1",turn_id:"turn-1",tool_call_id:"t",name:"装箱.xlsx"};
+    const fields={turn_id:"turn-1"};
+    const items=[answer("done","Done: 1 file.",fields),answer("blank","   ",fields),
+      answer("note","Working.",{...fields,presentation:"process"}),answer("later","Later turn.",{turn_id:"turn-2"})];
+    const turns=[meta("turn-1",{artifacts:[file,file]}),meta("turn-2",{artifacts:[{...file,artifact_id:"a2",turn_id:"turn-2"}]})];
+    expect(runOutcome(detail(items,turns),"turn-1")).toEqual({files:[file],reply:"Done: 1 file.",error:""});
+    expect(runOutcome(detail(items.slice(1),turns),"turn-1").reply).toBe("Working.");
+  });
+
+  test("outcome joins every final text block of the reply in order",()=>{
+    const fields={turn_id:"turn-1"};
+    const items=[answer("summary","汇总",fields),answer("detail","明细",fields),answer("other","Later turn.",{turn_id:"turn-2"})];
+    expect(runOutcome(detail(items),"turn-1").reply).toBe("汇总\n\n明细");
+  });
+
+  test("outcome keeps this turn's failure message, with or without text before it",()=>{
+    const fields={turn_id:"turn-1"};
+    const failure:ConversationItem={id:"err",kind:"error",display_group_id:"g",turn_id:"turn-1",created_at:1,revision:1,message:"执行失败: provider offline"};
+    const progress=answer("progress","正在生成报表",{...fields,presentation:"process"});
+    const other:ConversationItem={...failure,id:"err-2",turn_id:"turn-2",message:"other turn"};
+    expect(runOutcome(detail([progress,failure,other]),"turn-1")).toMatchObject({reply:"正在生成报表",error:"执行失败: provider offline"});
+    expect(runOutcome(detail([failure]),"turn-1")).toMatchObject({reply:"",error:"执行失败: provider offline"});
   });
 });

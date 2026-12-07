@@ -41,8 +41,8 @@ const runtime = new TypeScriptAgentRuntime({ store, tools: registry, systemPromp
     } as AssistantMessage;
   },
 }, emitter: { emit: async () => {}, typing: async () => {}, desktopStream: async batch => {
-  for (const mutation of batch.mutations) if (mutation.kind === "part_updated" && mutation.part.type === "tool") {
-    const step = mutation.part.tool_step; if (step.image_view) {
+  for (const mutation of batch.mutations) if (mutation.kind === "item_upsert" && mutation.item.kind === "tool") {
+    const step = mutation.item.tool; if (step.image_view) {
       steps.set(step.id, step);
       const preview = await store.resolveImagePreview("image-fixture", "image_view", step.image_view.view_id);
       if (preview?.source !== "history") throw new Error("Live image view did not resolve the pending historical image");
@@ -64,9 +64,10 @@ const cold = new SqliteRuntimeStore(join(out, "agent.sqlite3")); await cold.star
 const resolved: Record<string, string> = {};
 const previews: Record<string, unknown> = {};
 let attachmentPreview: unknown;
-let messages: unknown;
+let historySteps: ToolStep[];
 try {
-  messages = (await cold.sessionDetail(job.session_id, { limit: 10 }))!.messages.filter(message => message.role !== "user");
+  const detail = await cold.sessionDetail(job.session_id, { limit: 10 });
+  historySteps = detail!.items.flatMap(item => item.kind === "tool" ? [item.tool] : []);
   for (const step of steps.values()) {
     const id = step.image_view!.view_id;
     resolved[id] = (await cold.resolveImageView(job.session_id, id))!.path;
@@ -76,7 +77,7 @@ try {
 } finally { await cold.stop(); }
 if (pendingPreviewCount < 2) throw new Error("Pending preview coverage did not run");
 if (steps.size !== 2) throw new Error(`Expected two real read events, received ${steps.size}`);
-await writeFile(join(out, "data.json"), JSON.stringify({ messages, steps: [...steps.values()], paths: resolved, previews, attachmentPreview }));
+await writeFile(join(out, "data.json"), JSON.stringify({ historySteps, steps: [...steps.values()], paths: resolved, previews, attachmentPreview }));
 for (const [entry, name, target] of [
   ["apps/desktop/src/preload.ts", "preload.cjs", "node"],
   ["apps/desktop/test/fixtures/image-views.electron.ts", "main.cjs", "node"],

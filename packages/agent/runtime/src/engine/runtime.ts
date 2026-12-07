@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { groupInvokedSkillMessages, invokedSkillNames, renderInvokedSkill } from "../tooling/skill-invocations";
 import { type PermissionPolicyService } from "../permissions/policy";
 import { normalizeToolResultImages } from "../tooling/tool-result-images";
+import { conversationToolStep } from "../display/conversation-projection";
 import type { ToolDisplayOutput } from "../tooling/tool-display";
 import { contextFingerprint } from "./context-meter";
 import { turnAbortedMessage } from "./turn-aborted";
@@ -31,6 +32,7 @@ import {
   type ToolExposureOptions,
 } from "../tooling/registry";
 import {
+  cleanCanonicalMessages,
   ContextCompactionError,
   ContextOverflowError,
   ContextPipeline,
@@ -60,6 +62,8 @@ import type {
   RuntimeHandle,
   RuntimeMessage,
   RuntimeMessageContent,
+  MessageWriteReceipt,
+  ToolResultDisplay,
   RuntimeProvider,
   RuntimeSkillSnapshot,
   RuntimeWorkspaceInstanceProvider,
@@ -181,30 +185,32 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
     reason: string,
     turnId?: string,
     titleInput?: string,
-  ): Promise<void> {
-    await this.options.store.appendMessage(sessionId, message, reason, turnId, titleInput);
+    toolDisplay?: ToolResultDisplay,
+  ) {
+    const receipt = await this.options.store.appendMessage(sessionId, message, reason, turnId, titleInput, toolDisplay);
     if (reason.startsWith("tool_results")) this.options.onToolResult?.(sessionId);
     await this.notifySessionChanged(sessionId, "messages");
+    return receipt;
   }
 
-  private async persistPartialReply(job: AgentJob, message: AssistantMessage, stopReason: "error" | "aborted"): Promise<void> {
-    const content = message.content.flatMap((block, contentIndex) =>
-      block.type === "text" && block.text.length ? [{ type: "text" as const, text: block.text, contentIndex }] : []);
+  private async persistPartialReply(job: AgentJob, message: AssistantMessage, stopReason: "error" | "aborted", streamer?: FinalAnswerStreamer): Promise<void> {
+    const content = message.content.flatMap((block, contentIndex) => {
+      if ((block.type === "text" && block.text.length > 0) ||
+          (block.type === "thinking" && (block.thinking.length > 0 || block.redacted === true))) {
+        return [{ ...block, contentIndex }];
+      }
+      return [];
+    });
     if (!content.length) return;
     try {
       // Keep the original stream indices so the desktop can reconcile live and stored rows.
       const { id, timestamp, api, provider, model, usage } = message;
-      await this.appendMessage(job.session_id, {
-        id, timestamp, api, provider, model, usage, role: "assistant", stopReason, content,
-      }, "assistant_partial", job.job_id);
+      const partial: RuntimeMessage = { id, timestamp, api, provider, model, usage, role: "assistant", stopReason, content };
+      const receipt = await this.appendMessage(job.session_id, partial, "assistant_partial", job.job_id);
+      if (receipt) streamer?.messagePersisted(partial, "assistant_partial", receipt);
     } catch (error) {
       this.logger.warn("assistant_partial_persist_failed", { message_id: message.id, error });
     }
-  }
-
-  private async appendTurnError(sessionId: string, turnId: string, message: string): Promise<void> {
-    await this.options.store.appendTurnError(sessionId, turnId, message);
-    await this.notifySessionChanged(sessionId, "messages");
   }
 
   private readonly active = new Set<RuntimeHandle>();
@@ -351,6 +357,10 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
             : (this.options.display?.toolUseMode ?? "on"),
         })
       : undefined;
+    const appendTurnMessage = async (message: RuntimeMessage, reason: string, title?: string, toolDisplay?: ToolResultDisplay) => {
+      const receipt = await this.appendMessage(job.session_id, message, reason, job.job_id, title, toolDisplay);
+      if (receipt) finalAnswerStreamer?.messagePersisted(message, reason, receipt);
+    };
     this.active.add(handle);
     let inputTokens = 0;
     let outputTokens = 0;
@@ -552,13 +562,13 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
       };
       const instructions = await loadInvokedSkills(invokedSkillNames(job.user_input)).catch(async error => {
         // Keep the submitted input in history when skill selection or loading fails.
-        await this.appendMessage(job.session_id, userMessage, "turn_input", job.job_id, titleInput);
+        await appendTurnMessage(userMessage, "turn_input", titleInput);
         throw error;
       });
       if (instructions.length) userMessage.invoked_skills = instructions.flatMap(item => item.role === "user" ? item.invoked_skills ?? [] : []);
       messages = groupInvokedSkillMessages([...messages, userMessage, ...instructions]);
       const firstTools = !inlineTools && (this.options.maxSteps ?? DEFAULT_MAX_STEPS) <= 1 ? [] : toolExposure.schemas();
-      const initialMeasurement = contextPipeline.measure(systemPrompt, messages, firstTools,
+      const initialMeasurement = contextPipeline.measure(systemPrompt, cleanCanonicalMessages(messages), firstTools,
         fingerprintFor(firstTools, (this.options.maxSteps ?? DEFAULT_MAX_STEPS) <= 1));
       observer.start({
         measurement: initialMeasurement,
@@ -570,8 +580,8 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
         messageTokens: estimateTokens(messages),
         contextCapacity: contextWindowTokens ?? DEFAULT_CONTEXT_WINDOW_TOKENS,
       });
-      await this.appendMessage(job.session_id, userMessage, "turn_input", job.job_id, titleInput);
-      for (const instruction of instructions) await this.appendMessage(job.session_id, instruction, "skill_invocation", job.job_id);
+      await appendTurnMessage(userMessage, "turn_input", titleInput);
+      for (const instruction of instructions) await appendTurnMessage(instruction, "skill_invocation");
       await saveDisplay(initialMeasurement);
       await finalAnswerStreamer?.updateContext(initialMeasurement);
       if (job.user_content_blocks.some((block) => block.type === "local_file")) {
@@ -591,9 +601,9 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
             ...(steering.client_message_id ? { client_message_id: steering.client_message_id } : {}),
             ...(instructions.length ? { invoked_skills: instructions.flatMap(item => item.role === "user" ? item.invoked_skills ?? [] : []) } : {}) };
           messages.push(...groupInvokedSkillMessages([message, ...instructions]));
-          await this.appendMessage(job.session_id, message, "steering", job.job_id);
+          await appendTurnMessage(message, "steering");
           if (blocks.some(block => block.type === "local_file")) await this.notifySessionChanged(job.session_id, "attachments");
-          for (const instruction of instructions) await this.appendMessage(job.session_id, instruction, "skill_invocation", job.job_id);
+          for (const instruction of instructions) await appendTurnMessage(instruction, "skill_invocation");
           appended += 1;
         }
         return appended;
@@ -647,6 +657,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
             signal: handle.signal,
             userIdentity,
             trigger: "pre_call",
+            onCompactionStart: () => finalAnswerStreamer?.startCompactingContext(),
             contextFingerprint: fingerprint,
             additionalContextTokens: estimateTokens({ role: environment.role, content: environment.content }),
           });
@@ -665,7 +676,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
           if (environmentChanged(messages, snapshot)) {
             const tokens = contextPipeline.measure(systemPrompt, [...messages, environment], toolSchemas, fingerprint).tokens;
             if (tokens > contextPipeline.hardLimitTokens) throw new ContextOverflowError(tokens, contextPipeline.hardLimitTokens);
-            await this.appendMessage(job.session_id, environment, "environment_context", job.job_id);
+            await appendTurnMessage(environment, "environment_context");
             messages.push(environment);
             observer.context({ ...prepared, afterTokens: tokens });
           }
@@ -746,7 +757,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
             } catch (error) {
               const aborted = isCancelled(handle) || (error instanceof DOMException && error.name === "AbortError");
               if (streamed) {
-                await this.persistPartialReply(job, streamed, aborted || streamed.stopReason === "aborted" ? "aborted" : "error");
+                await this.persistPartialReply(job, streamed, aborted || streamed.stopReason === "aborted" ? "aborted" : "error", finalAnswerStreamer);
               }
               if (aborted) {
                 attemptObserver.cancel();
@@ -779,6 +790,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
             signal: handle.signal,
             userIdentity,
             trigger: "overflow",
+            onCompactionStart: () => finalAnswerStreamer?.startCompactingContext(),
             contextFingerprint: fingerprint,
           });
           accountContext(overflow);
@@ -795,11 +807,8 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
           ? textContent(response.content) || MAX_STEP_REPLY
           : "";
         const responseText = forcedLastStepReply || textContent(response.content);
-        const assistantContent: RuntimeContentBlock[] = forcedLastStepReply
-          ? [{ type: "text", text: forcedLastStepReply }]
-          : response.content;
-        const assistant: RuntimeMessage = forcedLastStepReply
-          ? { role: "assistant", content: assistantContent, ...(response.contextTokenAnchor ? { contextTokenAnchor: response.contextTokenAnchor } : {}) }
+        const assistant: AssistantMessage = forcedLastStepReply
+          ? { ...response, stopReason: "stop", content: [{ type: "text", text: forcedLastStepReply }] }
           : response;
         if (inlineTools && !sameTools(latestPromptState(messages).tools, toolSchemas)) {
           assistant.promptState = { tools: structuredClone(toolSchemas) };
@@ -807,8 +816,11 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
         if (directory !== undefined && latestPromptState(messages).mcpDirectory !== directory) {
           assistant.promptState = { ...assistant.promptState, mcpDirectory: directory };
         }
+        if (finalAnswerStreamer && turnPlatform === "desktop" && this.options.emitter.desktopStream) {
+          finalAnswerStreamer.reconcileGeneration(assistant);
+        }
         messages.push(assistant);
-        await this.appendMessage(job.session_id, assistant, "assistant_response", job.job_id);
+        await appendTurnMessage(assistant, "assistant_response");
         await updateContext();
         if ((calls.length === 0 || isLastStep) && isCancelled(handle)) {
           throw new DOMException("Aborted", "AbortError");
@@ -818,10 +830,10 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
         if (calls.length === 0 && !isLastStep
           && response.stopReason !== "error" && response.stopReason !== "aborted"
           && await appendSteering() > 0) {
-          finalAnswerStreamer?.completeModelResponse(responseText, false);
+          finalAnswerStreamer?.completeModelResponse(responseText, false, response.id);
           continue;
         }
-        finalAnswerStreamer?.completeModelResponse(responseText, calls.length === 0 || isLastStep);
+        finalAnswerStreamer?.completeModelResponse(responseText, calls.length === 0 || isLastStep, response.id);
         if (calls.length === 0 || isLastStep) {
           const reply = responseText;
           const streamDelivered = finalAnswerStreamer ? await finalAnswerStreamer.finish(reply) : false;
@@ -864,10 +876,11 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
         }
 
         const resultSlots: Array<ToolResultBlock | undefined> = new Array(calls.length);
+        const displays = new Map<string, ToolResultDisplay>();
         const appendToolResults = async (blocks: ToolResultBlock[], reason: string) => {
           for (const block of blocks) {
             const message: RuntimeMessage = { role: "tool", content: [block] };
-            await this.appendMessage(job.session_id, message, reason, job.job_id);
+            await appendTurnMessage(message, reason, undefined, displays.get(block.tool_call_id));
             messages.push(message);
           }
         };
@@ -994,7 +1007,10 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
             const durationMs = Date.now() - startedToolAt;
             statistics.finish(call.name, durationMs, toolStatus === "error");
             observer.toolCompleted(step + 1, call.name, call.id, toolStatus, durationMs);
-            await finalAnswerStreamer?.pushToolFinish(call, toolDisplayStatus, durationMs, toolDisplayOutput);
+            const displayStep = conversationToolStep(call.id, call.name, call.arguments, toolDisplayStatus, durationMs, toolDisplayOutput);
+            const { id, status, duration_ms, result_block, error_block } = displayStep;
+            displays.set(id, { id, status, duration_ms, ...(result_block ? { result_block } : {}), ...(error_block ? { error_block } : {}) });
+            await finalAnswerStreamer?.pushToolFinish(call, toolDisplayStatus, durationMs, toolDisplayOutput, displayStep);
           }
         };
 
@@ -1034,7 +1050,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
       const reply = MAX_STEP_REPLY;
       const terminal: RuntimeMessage = { role: "assistant", content: [{ type: "text", text: reply }] };
       messages.push(terminal);
-      await this.appendMessage(job.session_id, terminal, "assistant_max_steps", job.job_id);
+      await appendTurnMessage(terminal, "assistant_max_steps");
       const streamDelivered = finalAnswerStreamer ? await finalAnswerStreamer.finish(reply) : false;
       if (job.response_route_id && !streamDelivered) {
         if (finalAnswerStreamer) await this.emitStreamFallback(job, reply, "final");
@@ -1069,13 +1085,15 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
         }
       }
       const reply = `执行失败: ${message}`;
+      let receipt: MessageWriteReceipt | void = undefined;
       try {
-        await this.appendTurnError(job.session_id, job.job_id, reply);
+        receipt = await this.options.store.appendTurnError(job.session_id, job.job_id, reply);
+        await this.notifySessionChanged(job.session_id, "messages");
       } catch (persistError) {
         this.logger.warn("turn_error_persist_failed", { error: persistError });
       }
       await recordUsage("error", cause);
-      const streamDelivered = finalAnswerStreamer ? await finalAnswerStreamer.fail(reply) : false;
+      const streamDelivered = finalAnswerStreamer ? await finalAnswerStreamer.fail(reply, receipt ?? undefined) : false;
       if (job.response_route_id && !streamDelivered) {
         if (finalAnswerStreamer) await this.emitStreamFallback(job, reply, "error");
         else await this.emitBestEffort(this.finalRequest(job, reply), "error");

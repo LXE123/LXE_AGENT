@@ -77,7 +77,7 @@ test("first eligible human text gets fallback and only one non-blocking auxiliar
   expect(JSON.stringify(f.events())).not.toContain("secret-must-not-be-recorded");
   expect((await f.store.loadMessages("s1"))).toHaveLength(4);
   const detail = await f.store.sessionDetail("s1", { limit: 100 });
-  expect(JSON.stringify(detail?.messages)).not.toContain("session_title");
+  expect(JSON.stringify(detail?.items)).not.toContain("session_title");
   expect((detail?.session as { input_tokens: number }).input_tokens).toBe(0);
 });
 

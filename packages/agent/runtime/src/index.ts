@@ -1,3 +1,4 @@
+export { projectConversation, textPresentation, conversationToolStep } from "./display/conversation-projection";
 export * from "./permissions/approvals";
 export * from "./permissions/execution-paths";
 export * from "./tooling/user-questions";
