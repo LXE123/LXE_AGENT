@@ -32,7 +32,7 @@ def listing_page(records, page=1, total=None):
 def test_real_combo_fixture_and_empty_result(monkeypatch):
 
     async def post(endpoint, body, **kw):
-        return copy.deepcopy(FIXTURE['combo' if body['comboSku'] == 'HSP022' else 'empty'])
+        return copy.deepcopy(FIXTURE['combo' if body['comboSkuList'] == ['HSP022'] else 'empty'])
     monkeypatch.setattr(combo, 'post_json', post)
     result = asyncio.run(combo.fetch_combo_sku_map(['HSP022', ' HSP022 ', '']))
     assert len(result) == 1
@@ -51,12 +51,13 @@ def test_binding_matching_and_only_combos(monkeypatch):
         return bindings
 
     async def post(endpoint, body, **kw):
-        calls.append(body['comboSku'])
-        return combo_page(body['comboSku'])
+        calls.append(body.copy())
+        return combo_page('C')
     monkeypatch.setattr(combo, 'fetch_listing_bindings', listing_fetch)
     monkeypatch.setattr(combo, 'post_json', post)
     result = asyncio.run(combo.fetch_inventory_combos('shop', rows))
-    assert list(result) == ['C'] and calls == ['C']
+    assert list(result) == ['C']
+    assert calls == [{'comboSkuList': ['C'], 'page': 1, 'rowsPerPage': 20, 'showCost': 0}]
     assert combo.select_combo_skus([source(asin='')], [binding(), binding(asin='B')]) == ['C']
     assert asyncio.run(combo.fetch_inventory_combos('shop', [source(sku='')])) == {}
 
@@ -254,7 +255,7 @@ def test_bounded_workers_cancel_and_deadline(monkeypatch):
         active = peak = cancelled = started = 0
         ready = asyncio.Event()
 
-        async def fetch(sku):
+        async def fetch(skus, *, allow_missing):
             nonlocal active, peak, cancelled, started
             active += 1
             started += 1
@@ -263,22 +264,22 @@ def test_bounded_workers_cancel_and_deadline(monkeypatch):
                 ready.set()
             try:
                 await ready.wait()
-                if fail and sku == '0':
+                if fail and skus[0] == '0':
                     raise http.OfficialApiError('SKU=0', 'real failure')
                 await asyncio.sleep(0.01 if not fail else 60)
-                return combo.ComboSku(sku, (combo.ComboComponent('S', Decimal(1)),))
+                return {sku: combo.ComboSku(sku, (combo.ComboComponent('S', Decimal(1)),)) for sku in skus}
             except asyncio.CancelledError:
                 cancelled += 1
                 raise
             finally:
                 active -= 1
-        monkeypatch.setattr(combo, '_fetch_combo', fetch)
+        monkeypatch.setattr(combo, '_fetch_combo_batch', fetch)
         if fail:
             with pytest.raises(http.OfficialApiError, match='real failure'):
-                await combo.fetch_combo_sku_map([str(i) for i in range(20)])
+                await combo.fetch_combo_sku_map([str(i) for i in range(81)])
             assert cancelled == 3 and started == 4
         else:
-            assert len(await combo.fetch_combo_sku_map([str(i) for i in range(20)])) == 20
+            assert len(await combo.fetch_combo_sku_map([str(i) for i in range(81)])) == 81
         assert peak == 4 and active == 0
     asyncio.run(scenario())
     asyncio.run(scenario(True))
