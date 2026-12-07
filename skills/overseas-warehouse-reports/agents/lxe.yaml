@@ -1,0 +1,62 @@
+version: 1
+tasks:
+  - id: export-warehouse-reports
+    title: 海外仓报表
+    summary: 按来源导出报表，或合并菲律宾、越南的两仓库存和动销。
+    icon: table
+    fields:
+      - id: source
+        label: 导出方式
+        type: choice
+        required: true
+        options:
+          - { value: merged, label: 两仓合并（雅仓 + 马帮 TMS） }
+          - { value: yacang, label: 雅仓 }
+          - { value: tms, label: 马帮 TMS }
+          - { value: shangman, label: 上马 }
+          - { value: brazil, label: 马帮巴西海外仓 }
+      - id: country
+        label: 国家
+        type: choice
+        required: true
+        show_when: { field: source, equals: merged }
+        options:
+          - { value: philippines, label: 菲律宾（PH8805 + PH1） }
+          - { value: vietnam, label: 越南（VN8806 + VN1） }
+      - id: yacang_reports
+        label: 报表类型
+        type: multi-choice
+        required: true
+        show_when: { field: source, equals: yacang }
+        options:
+          - { value: inventory-sales, label: 库存动销 }
+          - { value: inventory, label: 当前库存 }
+          - { value: products, label: 全局产品资料 }
+      - id: yacang_warehouses
+        label: 仓库
+        type: multi-choice
+        help: 导出动销或库存时请选择仓库。全局产品资料无需选择仓库。
+        show_when: { field: source, equals: yacang }
+        options:
+          - { value: MY8801, label: 马来西亚（MY8801） }
+          - { value: PH8805, label: 菲律宾（PH8805） }
+          - { value: TH8802, label: 泰国（TH8802） }
+          - { value: VN8806, label: 越南（VN8806） }
+      - id: tms_warehouse
+        label: 仓库
+        type: choice
+        required: true
+        show_when: { field: source, equals: tms }
+        options:
+          - { value: PH1, label: 菲律宾（PH1） }
+          - { value: VN1, label: 越南（VN1） }
+          - { value: all, label: 当前账号全部仓库 }
+      - id: brazil_reports
+        label: 报表类型
+        type: multi-choice
+        required: true
+        show_when: { field: source, equals: brazil }
+        options:
+          - { value: inventory-sales, label: 库存动销 }
+          - { value: pending-transfers-within-3-months, label: 三个月内待签收调拨 }
+          - { value: received-transfers-before-3-months, label: 三个月前已签收调拨 }

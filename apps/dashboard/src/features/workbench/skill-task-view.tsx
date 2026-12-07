@@ -17,7 +17,7 @@ import { WorkbenchPageHeader } from "./page-header";
 import { TaskFileField, useTaskFileDrafts } from "./skill-task-files";
 import {
   conversationDeleted, forgetRun, loadForm, loadFullAccess, loadRuns, recordRun, restoreForm, runOutcome, runScope, runState,
-  runsWithFullAccess, saveForm, saveFullAccess, scopeSummary, settled, taskParams, taskPrompt,
+  runsWithFullAccess, saveForm, saveFullAccess, scopeSummary, settled, taskParams, taskPrompt, visibleTaskField,
   type SkillTaskForm, type SkillTaskFormValue, type SkillTaskProblem, type SkillTaskRun, type SkillTaskRunState,
 } from "./skill-task-run";
 import "./detail-theme.css";
@@ -289,7 +289,7 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
     <div className="skill-task-layout">
     <div className="skill-task-side">
     {task && shownForm ? <article className="workbench-settings-card skill-task-form">
-      {task.fields.map(field => field.type === "file"
+      {task.fields.filter(field => visibleTaskField(field, shownForm)).map(field => field.type === "file"
         ? <TaskFileField key={field.id} field={field} draft={fileInputs.drafts.get(field.id)} disabled={busy || !desktop}
             problem={problems[field.id] && problemText(copy, problems[field.id]!)}
             onStage={async load => { if (await fileInputs.stage(field, load)) clearProblem(field.id); }}

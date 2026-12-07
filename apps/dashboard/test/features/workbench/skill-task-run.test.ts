@@ -61,6 +61,20 @@ describe("skill task form", () => {
       .toMatchObject({ delivery_no: { kind: "required" }, days: { kind: "max", limit: 90 } });
   });
 
+  test("validates and sends only fields for the selected export mode", () => {
+    const reportTask: SkillTask = { ...task, fields: [
+      { id: "source", label: "导出方式", type: "choice", required: true,
+        options: [{ value: "tms", label: "马帮 TMS" }, { value: "shangman", label: "上马" }] },
+      { id: "warehouse", label: "仓库", type: "text", required: true, multiple: false,
+        show_when: { field: "source", equals: "tms" } },
+    ] };
+    expect(taskParams(reportTask, { source: "", warehouse: "" }).problems).toEqual({ source: { kind: "pick" } });
+    expect(taskParams(reportTask, { source: "tms", warehouse: "" }).problems).toEqual({ warehouse: { kind: "required" } });
+    expect(taskParams(reportTask, { source: "tms", warehouse: "PH1" }).params).toEqual({ source: "tms", warehouse: "PH1" });
+    expect(taskParams(reportTask, { source: "shangman", warehouse: "PH1" }))
+      .toEqual({ problems: {}, params: { source: "shangman" }, attachmentIds: [] });
+  });
+
   test("builds the message the skill receives", () => {
     expect(taskPrompt("mabang-delivery-data", task, { delivery_no: ["SP1", "SP2"], split_mode: "auto", stores: [], days: 30, dry_run: false, note: "a: b" }))
       .toBe([

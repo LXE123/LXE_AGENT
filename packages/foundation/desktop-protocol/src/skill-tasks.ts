@@ -13,6 +13,7 @@ type FieldBase = {
   label: string;
   required: boolean;
   help?: string;
+  show_when?: { field: string; equals: string };
 };
 
 export type SkillTaskTextField = FieldBase & {
@@ -84,7 +85,7 @@ const FIELD_KEYS: Record<SkillTaskField["type"], Set<string>> = {
   switch: new Set(),
   file: new Set(["multiple", "extensions"]),
 };
-const COMMON_FIELD_KEYS = new Set(["id", "label", "type", "required", "default", "help"]);
+const COMMON_FIELD_KEYS = new Set(["id", "label", "type", "required", "default", "help", "show_when"]);
 
 const fail = (path: string, detail: string): never => { throw new SkillTasksError(path, detail); };
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -177,6 +178,16 @@ function field(value: unknown, path: string): SkillTaskField {
     required: flag(raw.required, `${path}.required`),
     ...(raw.help !== undefined && raw.help !== null ? { help: text(raw.help, `${path}.help`, HELP_MAX) } : {}),
   };
+  if (raw.show_when !== undefined) {
+    const conditionPath = `${path}.show_when`;
+    if (kind === "file") fail(conditionPath, "file fields cannot be conditional");
+    const condition = record(raw.show_when, conditionPath);
+    rejectUnknownKeys(condition, key => key === "field" || key === "equals", conditionPath);
+    base.show_when = {
+      field: text(condition.field, `${conditionPath}.field`, TEXT_MAX),
+      equals: text(condition.equals, `${conditionPath}.equals`, TEXT_MAX),
+    };
+  }
   const defaultPath = `${path}.default`;
   const hasDefault = raw.default !== undefined && raw.default !== null;
 
@@ -292,10 +303,21 @@ function task(value: unknown, path: string): SkillTask {
   }
   const fields = raw.fields === undefined || raw.fields === null ? [] : list(raw.fields, `${path}.fields`, MAX_FIELDS);
   const parsed = fields.map((item, index) => field(item, `${path}.fields[${index}]`));
-  const seen = new Set<string>();
+  const seen = new Map<string, SkillTaskField>();
   parsed.forEach((item, index) => {
     if (seen.has(item.id)) fail(`${path}.fields[${index}].id`, `duplicate id "${item.id}"`);
-    seen.add(item.id);
+    if (item.show_when) {
+      const condition = item.show_when;
+      const dependency = seen.get(condition.field);
+      const conditionPath = `${path}.fields[${index}].show_when`;
+      if (dependency?.type !== "choice" || dependency.show_when) {
+        return fail(`${conditionPath}.field`, "must refer to an earlier unconditional choice field");
+      }
+      if (!dependency.options.some(option => option.value === condition.equals)) {
+        fail(`${conditionPath}.equals`, "must be one of the referenced option values");
+      }
+    }
+    seen.set(item.id, item);
   });
   return {
     id,

@@ -6,6 +6,9 @@ import { readerFacingMessageText, roleLabel } from "../sessions/conversation";
 /** What the form holds while editing: text and number fields keep the typed text. */
 export type SkillTaskFormValue = string | boolean | string[];
 export type SkillTaskForm = Record<string, SkillTaskFormValue>;
+export function visibleTaskField(field: SkillTaskField, form: SkillTaskForm): boolean {
+  return !field.show_when || form[field.show_when.field] === field.show_when.equals;
+}
 /** What is sent to the skill, keyed by field id. */
 export type SkillTaskParam = string | number | boolean | string[];
 export type SkillTaskParams = Record<string, SkillTaskParam>;
@@ -114,6 +117,7 @@ export function taskParams(task: SkillTask, form: SkillTaskForm,
   const problems: Record<string, SkillTaskProblem> = Object.create(null);
   const attachmentIds: string[] = [];
   for (const field of task.fields) {
+    if (!visibleTaskField(field, form)) continue;
     const value = form[field.id];
     switch (field.type) {
       case "file": {
