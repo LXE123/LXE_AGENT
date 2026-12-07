@@ -24,6 +24,7 @@ import {
   dialog,
   Menu,
   nativeTheme,
+  net,
   powerMonitor,
   protocol,
   safeStorage,
@@ -300,7 +301,8 @@ async function bootstrap(): Promise<void> {
     ? {}
     : developmentSecretEnvironment({ ...sourceEnvironment, ...desktopEnvironment });
   const account = new FeishuAccount(new AccountCredential(join(paths.dataRoot, "config", "account-session.bin"), safeStorage),
-    url => shell.openExternal(url));
+    url => shell.openExternal(url), (input, init) => net.fetch(input, init),
+    packagedRuntime ? undefined : process.env.LXE_ACCOUNT_ORIGIN);
   app.once("before-quit", () => account.cancel());
   const config = new DesktopConfigStore(
     paths.dataRoot,

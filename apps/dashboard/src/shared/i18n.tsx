@@ -693,6 +693,7 @@ export const ZH_TEXT = {
     },
     erpConfiguredCount: (count: number, total: number) => `已配置 ${count}/${total}`,
     account: { signIn: "使用飞书登录", signOut: "退出登录", cancel: "取消登录", waiting: "等待浏览器授权…",
+      offline: "当前处于离线状态，显示最近一次缓存的账号信息",
       department: "所在部门", missing: "暂无部门信息", syncFailed: "部门同步失败", retry: "重试", loading: "正在读取账号…" },
     sectionTitles: {
       account: "账号",
@@ -1638,6 +1639,7 @@ export const UI_TEXT: Record<Language, UiText> = {
       },
       erpConfiguredCount: (count: number, total: number) => `Configured ${count}/${total}`,
       account: { signIn: "Sign in with Feishu", signOut: "Sign out", cancel: "Cancel sign-in", waiting: "Waiting for browser authorization…",
+        offline: "Offline — showing cached account info",
         department: "Departments", missing: "No departments", syncFailed: "Department sync failed", retry: "Retry", loading: "Loading account…" },
       sectionTitles: {
         account: "Account",

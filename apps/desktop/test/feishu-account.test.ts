@@ -1,24 +1,36 @@
-import { expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AccountCredential, FeishuAccount } from "../src/main/feishu-account";
 
-const profile = { name: "测试用户", departments: ["业务部"], department_sync_status: "ok" };
+const profile = { name: "测试用户", departments: ["业务部"], department_sync_status: "ok" as const };
 const code = "a".repeat(43);
 const token = "b".repeat(43);
 
+// A reversible test codec exercises storage without using the developer's keychain.
+const storage = {
+  isEncryptionAvailable: () => true,
+  encryptString: (s: string) => Buffer.from(Buffer.from(s).toString("base64")),
+  decryptString: (b: Buffer) => Buffer.from(b.toString(), "base64").toString(),
+};
+let root: string;
+let file: string;
+let credential: AccountCredential;
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "lxe-account-test-"));
+  file = join(root, "account-session.bin");
+  credential = new AccountCredential(file, storage);
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
 test("system browser hands off to the initiating loopback listener, restart restores, logout revokes", async () => {
-  const root = mkdtempSync(join(tmpdir(), "lxe-account-test-"));
-  const file = join(root, "session.bin");
-  // A reversible test codec exercises storage without using the developer's keychain.
-  const credential = new AccountCredential(file, { isEncryptionAvailable: () => true,
-    encryptString: s => Buffer.from(Buffer.from(s).toString("base64")), decryptString: b => Buffer.from(b.toString(), "base64").toString() });
   let challenge = "";
   let opens = 0;
   let revoked = false;
-  const remote = (async (input: string, init: RequestInit) => {
+  const remote = async (input: string, init: RequestInit) => {
+    expect(new URL(input).origin).toBe("https://www.leixiuer.com");
     const path = new URL(input).pathname;
     if (path.endsWith("/exchange")) {
       const body = JSON.parse(String(init.body));
@@ -30,7 +42,7 @@ test("system browser hands off to the initiating loopback listener, restart rest
     if (path.endsWith("/logout")) { revoked = true; return new Response(null, { status: 204 }); }
     expect(path).toBe("/account/desktop/me");
     return revoked ? new Response(null, { status: 401 }) : Response.json(profile);
-  }) as typeof fetch;
+  };
   const launch = async (url: string) => {
     opens++;
     const start = new URL(url);
@@ -43,24 +55,101 @@ test("system browser hands off to the initiating loopback listener, restart rest
     back.searchParams.set("state", start.searchParams.get("state")!);
     expect((await fetch(back)).status).toBe(200);
   };
-  try {
-    const client = new FeishuAccount(credential, launch, remote);
-    expect(await client.current()).toBeNull();
-    const first = client.signIn();
-    expect(client.signIn()).toBe(first);
-    expect(await first).toEqual(profile);
-    expect(opens).toBe(1);
-    expect(readFileSync(file).includes(token)).toBe(false);
-    const restored = new FeishuAccount(credential, launch, remote);
-    expect(await restored.current()).toEqual(profile);
-    await restored.signOut();
-    expect(revoked).toBe(true);
-    expect(existsSync(file)).toBe(false);
-    expect(await restored.current()).toBeNull();
-    credential.save(token);
-    expect(await restored.current()).toBeNull();
-    expect(existsSync(file)).toBe(false);
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  const client = new FeishuAccount(credential, launch, remote);
+  expect(await client.current()).toBeNull();
+  const first = client.signIn();
+  expect(client.signIn()).toBe(first);
+  expect(await first).toEqual({ ...profile, offline: false });
+  expect(opens).toBe(1);
+  expect(readFileSync(file).includes(token)).toBe(false);
+  expect(JSON.parse(storage.decryptString(readFileSync(file)))).toEqual({ token, profile });
+  const restored = new FeishuAccount(new AccountCredential(file, storage), launch, remote);
+  expect(await restored.current()).toEqual({ ...profile, offline: false });
+  await restored.signOut();
+  expect(revoked).toBe(true);
+  expect(existsSync(file)).toBe(false);
+  expect(await restored.current()).toBeNull();
+});
+
+test("HTTP 401 clears the token and cached profile", async () => {
+  credential.save(token, profile);
+  const account = new FeishuAccount(credential, async () => {}, async () => new Response(null, { status: 401 }));
+  expect(await account.current()).toBeNull();
+  expect(existsSync(file)).toBe(false);
+});
+
+test.each([
+  ["network failure", async () => { throw new Error("network unavailable"); }],
+  ["HTTP 503", async () => new Response(null, { status: 503 })],
+] as const)("%s returns the cached profile and preserves the encrypted session", async (_, transport) => {
+  credential.save(token, { ...profile, offline: false });
+  const before = readFileSync(file);
+  expect(JSON.parse(storage.decryptString(before))).toEqual({ token, profile });
+  const account = new FeishuAccount(credential, async () => {}, transport);
+  expect(await account.current()).toEqual({ ...profile, offline: true });
+  expect(readFileSync(file)).toEqual(before);
+});
+
+test("a live profile check upgrades a legacy bare token to a cached JSON session", async () => {
+  writeFileSync(file, storage.encryptString(token));
+  expect(credential.readState()).toEqual({ token, profile: null });
+  const account = new FeishuAccount(credential, async () => {}, async (url, init) => {
+    expect(url).toBe("http://localhost:8080/account/desktop/me");
+    expect(new Headers(init.headers).get("authorization")).toBe("Bearer " + token);
+    return Response.json({ ...profile, offline: true, extra: 1 });
+  }, "http://localhost:8080/");
+  expect(await account.current()).toEqual({ ...profile, offline: false });
+  expect(JSON.parse(storage.decryptString(readFileSync(file)))).toEqual({ token, profile });
+});
+
+test("a malformed cached profile preserves the token and surfaces a failed live check", async () => {
+  writeFileSync(file, storage.encryptString(JSON.stringify({ token, profile: { ...profile, departments: [1] } })));
+  expect(credential.readState()).toEqual({ token, profile: null });
+  const account = new FeishuAccount(credential, async () => {}, async () => new Response(null, { status: 503 }));
+  await expect(account.current()).rejects.toThrow("HTTP 503");
+  expect(credential.read()).toBe(token);
+});
+
+test("a cached profile cannot restore a session with an invalid token", () => {
+  writeFileSync(file, storage.encryptString(JSON.stringify({ token: "invalid", profile })));
+  expect(() => credential.readState()).toThrow("无效的桌面会话");
+});
+
+test("only a clean HTTP or HTTPS origin can override the account service", async () => {
+  credential.save(token);
+  expect(JSON.parse(storage.decryptString(readFileSync(file)))).toEqual({ token });
+  for (const origin of ["invalid", "ftp://local.test", "http://user:pass@local.test", "https://local.test/path",
+    "https://local.test/?query", "https://local.test/#fragment"]) {
+    const account = new FeishuAccount(credential, async () => {}, async url => {
+      expect(url).toBe("https://www.leixiuer.com/account/desktop/me");
+      return Response.json(profile);
+    }, origin);
+    expect(await account.current()).toEqual({ ...profile, offline: false });
+  }
+});
+
+test.each([200, 401])("a late HTTP %i response leaves a replacement session intact", async status => {
+  credential.save(token, profile);
+  const replacement = { token: "c".repeat(43), profile: { ...profile, name: "另一位用户" } };
+  const account = new FeishuAccount(credential, async () => {}, async () => {
+    credential.save(replacement.token, replacement.profile);
+    return Response.json(profile, { status });
+  });
+  expect(await account.current()).toBeNull();
+  expect(credential.readState()).toEqual(replacement);
+});
+
+test("account_disabled callback explains how to restore access", async () => {
+  const account = new FeishuAccount(credential, async url => {
+    const start = new URL(url);
+    expect(start.origin).toBe("http://localhost:8080");
+    const back = new URL("http://127.0.0.1:" + start.searchParams.get("port") + "/lxe/account/callback");
+    back.searchParams.set("state", start.searchParams.get("state")!);
+    back.searchParams.set("error", "account_disabled");
+    await fetch(back);
+  }, async () => { throw new Error("unexpected account request"); }, "http://localhost:8080/");
+  await expect(account.signIn()).rejects.toThrow("该账号已被管理员停用，请联系管理员。");
+  expect(credential.readState()).toBeNull();
 });
 
 test("cancelling releases the listener and saves no credential", async () => {

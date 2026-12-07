@@ -49,6 +49,7 @@ export function AccountPanel({ desktop, headingRef }: { desktop: AccountBridge; 
       <dl><dt>{t.account.department}</dt><dd>{profile.department_sync_status === "failed" ? t.account.syncFailed
         : profile.departments.join(" · ") || t.account.missing}</dd></dl>
     </div>}
+    {profile?.offline && <Notice>{t.account.offline}</Notice>}
     {error && <Notice tone="danger">{error}</Notice>}
     <div className="desktop-account-actions">
       {busy === "login" || busy === "read" ? <>
@@ -57,7 +58,7 @@ export function AccountPanel({ desktop, headingRef }: { desktop: AccountBridge; 
       </> : profile ? <Button disabled={!!busy} onClick={() => void run("logout")}>{t.account.signOut}</Button>
       : <Button variant="primary" disabled={!!busy} onClick={() => void run("login")}>{t.account.signIn}</Button>}
       {readFailed && !profile && !busy && <Button onClick={() => void run("logout")}>{t.account.signOut}</Button>}
-      {error && !busy && <Button onClick={() => void run("read")}>{t.account.retry}</Button>}
+      {(profile?.offline || error) && !busy && <Button onClick={() => void run("read")}>{t.account.retry}</Button>}
     </div>
   </section>;
 }

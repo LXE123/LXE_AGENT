@@ -427,6 +427,7 @@ export interface DesktopAccountProfile {
   name: string;
   departments: string[];
   department_sync_status: "ok" | "failed";
+  offline?: boolean;
 }
 
 export interface DesktopCloudState {
