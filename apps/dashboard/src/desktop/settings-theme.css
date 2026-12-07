@@ -140,3 +140,5 @@
 @media (prefers-reduced-motion: reduce) {
   .desktop-settings-theme *, .desktop-settings-theme *::before, .desktop-settings-theme *::after { transition: none !important; animation: none !important; }
 }
+
+.desktop-account-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-12); }

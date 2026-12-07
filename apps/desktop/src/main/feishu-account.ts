@@ -1,0 +1,231 @@
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import type { DesktopAccountProfile } from "@lxe/desktop-protocol";
+import type { SafeStoragePort } from "./config-store/repository";
+
+const ORIGIN = "https://www.leixiuer.com";
+const CALLBACK = "/lxe/account/callback";
+const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+const randomToken = () => randomBytes(32).toString("base64url");
+
+function parseProfile(value: unknown): DesktopAccountProfile | null {
+  if (!value || typeof value !== "object") return null;
+  const { name, departments, department_sync_status } = value as Record<string, unknown>;
+  if (typeof name !== "string" || !Array.isArray(departments) || !departments.every(d => typeof d === "string")
+    || (department_sync_status !== "ok" && department_sync_status !== "failed")) return null;
+  return { name, departments, department_sync_status };
+}
+
+export class AccountCredential {
+  constructor(private readonly file: string, private readonly storage: SafeStoragePort & {
+    getSelectedStorageBackend?: () => string;
+  }) {}
+
+  read(): string | null {
+    return this.readState()?.token ?? null;
+  }
+
+  readState(): { token: string; profile: DesktopAccountProfile | null } | null {
+    let data: Buffer;
+    try { data = readFileSync(this.file); } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw error;
+    }
+    const plaintext = this.storage.decryptString(data);
+    if (TOKEN.test(plaintext)) return { token: plaintext, profile: null };
+    let state: { token?: unknown; profile?: unknown } | null;
+    try { state = JSON.parse(plaintext); } catch {
+      throw new Error("无效的桌面会话，解密后的数据不是有效的 JSON。");
+    }
+    if (typeof state?.token !== "string" || !TOKEN.test(state.token)) throw new Error("无效的桌面会话，请退出后重新登录。");
+    return { token: state.token, profile: parseProfile(state.profile) };
+  }
+
+  save(token: string, profile?: DesktopAccountProfile | null): void {
+    if (!this.storage.isEncryptionAvailable()
+      || (process.platform === "linux" && this.storage.getSelectedStorageBackend?.() === "basic_text")) {
+      throw new Error("系统安全存储不可用，无法保存登录。");
+    }
+    const encrypted = this.storage.encryptString(JSON.stringify({
+      token,
+      profile: profile ? {
+        name: profile.name,
+        departments: profile.departments,
+        department_sync_status: profile.department_sync_status,
+      } : undefined,
+    }));
+    mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 });
+    const temp = this.file + "." + randomToken();
+    try {
+      writeFileSync(temp, encrypted, { mode: 0o600, flag: "wx" });
+      renameSync(temp, this.file);
+    } finally { rmSync(temp, { force: true }); }
+  }
+
+  clear(): void { rmSync(this.file, { force: true }); }
+}
+
+export class FeishuAccount {
+  private pending: { controller: AbortController; result: Promise<DesktopAccountProfile> } | undefined;
+
+  constructor(private readonly credential: Pick<AccountCredential, "read" | "save" | "clear"> & Partial<Pick<AccountCredential, "readState">>,
+    private readonly openBrowser: (url: string) => Promise<void>,
+    private readonly transport: (input: string, init: RequestInit) => Promise<Response> = globalThis.fetch,
+    private readonly origin = ORIGIN) {
+    const url = URL.parse(origin);
+    this.origin = url && (url.protocol === "https:" || url.protocol === "http:") && url.href === url.origin + "/"
+      ? url.origin : ORIGIN;
+  }
+
+  private request(path: string, options: RequestInit = {}): Promise<Response> {
+    return this.transport(this.origin + "/account/desktop/" + path, {
+      ...options, redirect: "error", cache: "no-store", credentials: "omit",
+      signal: AbortSignal.timeout(15000),
+    });
+  }
+
+  private async profile(token: string, cached?: DesktopAccountProfile | null): Promise<DesktopAccountProfile | null> {
+    let response: Response;
+    let body = "";
+    try {
+      response = await this.request("me", { headers: { Authorization: "Bearer " + token } });
+      if (response.ok) body = await response.text();
+    } catch (error) {
+      if (cached) return { ...cached, offline: true };
+      throw error;
+    }
+    if (response.status === 401) return null;
+    if (!response.ok) {
+      if (cached && response.status >= 500 && response.status < 600) return { ...cached, offline: true };
+      throw new Error("无法读取账号资料 (HTTP " + response.status + ")");
+    }
+    let data: unknown;
+    try {
+      data = JSON.parse(body);
+    } catch (cause) {
+      throw new Error("服务器返回的账号资料不是有效的 JSON。", { cause });
+    }
+    const profile = parseProfile(data);
+    if (!profile) throw new Error("服务器返回了无效的账号资料。");
+    return profile;
+  }
+
+  async current(): Promise<DesktopAccountProfile | null> {
+    if (this.pending) return this.pending.result;
+    const state = this.credential.readState ? this.credential.readState() : { token: this.credential.read(), profile: null };
+    if (!state?.token) return null;
+    const profile = await this.profile(state.token, state.profile);
+    if (this.credential.read() !== state.token) return null;
+    if (!profile) {
+      this.credential.clear();
+      return null;
+    }
+    if (profile.offline) return profile;
+    this.credential.save(state.token, profile);
+    return { ...profile, offline: false };
+  }
+
+  signIn(): Promise<DesktopAccountProfile> {
+    if (this.pending) return this.pending.result;
+    const controller = new AbortController();
+    const result = this.authorize(controller.signal).finally(() => {
+      if (this.pending?.controller === controller) this.pending = undefined;
+    });
+    this.pending = { controller, result };
+    return result;
+  }
+
+  async cancel(): Promise<void> {
+    const pending = this.pending;
+    if (!pending) return;
+    pending.controller.abort(new Error("登录已取消。"));
+    await pending.result.catch(() => undefined);
+  }
+
+  private async revoke(token: string): Promise<void> {
+    const response = await this.request("logout", { method: "POST", headers: { Authorization: "Bearer " + token } });
+    if (!response.ok && response.status !== 401) throw new Error("撤销会话失败 (HTTP " + response.status + ")");
+  }
+
+  async signOut(): Promise<void> {
+    await this.cancel();
+    let token: string | null;
+    try { token = this.credential.read(); } finally { this.credential.clear(); }
+    if (token) {
+      try { await this.revoke(token); } catch (error) {
+        throw new Error("本机已退出，服务端撤销未确认：" + (error instanceof Error ? error.message : String(error)));
+      }
+    }
+  }
+
+  private async authorize(signal: AbortSignal): Promise<DesktopAccountProfile> {
+    const state = randomToken();
+    const verifier = randomToken();
+    const challenge = createHash("sha256").update(verifier).digest("base64url");
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(5 * 60_000)]);
+    const server = createServer();
+    server.requestTimeout = 5000;
+    server.headersTimeout = 5000;
+    let token: string | undefined;
+    try {
+      const ready = once(server, "listening", { signal: deadline });
+      server.listen(0, "127.0.0.1");
+      await ready;
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("本地登录端口不可用。");
+      const authority = "127.0.0.1:" + address.port;
+      const start = new URL("/account/desktop/start", this.origin);
+      start.search = new URLSearchParams({ port: String(address.port), challenge, state }).toString();
+      const code = await new Promise<string>((resolve, reject) => {
+        const abort = () => reject(deadline.reason);
+        deadline.addEventListener("abort", abort, { once: true });
+        let received = false;
+        server.on("request", (req, res) => {
+          res.setHeader("Content-Type", "text/plain; charset=utf-8");
+          res.setHeader("Cache-Control", "no-store");
+          res.setHeader("Referrer-Policy", "no-referrer");
+          res.setHeader("Connection", "close");
+          if (req.url?.split("?", 1)[0] !== CALLBACK) { res.writeHead(404).end(); return; }
+          const url = new URL(req.url, "http://127.0.0.1");
+          const states = url.searchParams.getAll("state");
+          const validState = states.length === 1 && TOKEN.test(states[0]!) && timingSafeEqual(Buffer.from(states[0]!), Buffer.from(state));
+          if (received || req.method !== "GET" || req.headers.host !== authority || url.pathname !== CALLBACK || !validState) {
+            res.writeHead(404).end(); return;
+          }
+          const codes = url.searchParams.getAll("code");
+          const denied = url.searchParams.has("error");
+          if (!denied && (codes.length !== 1 || !TOKEN.test(codes[0]!))) { res.writeHead(400).end(); return; }
+          received = true;
+          res.end(denied ? "登录未完成，请返回 LXE Agent。" : "请返回 LXE Agent 查看登录结果，可以关闭此页。");
+          if (!denied) { resolve(codes[0]!); return; }
+          const failure = url.searchParams.get("error");
+          if (failure === "access_denied") reject(new Error("飞书授权未完成。"));
+          else if (failure === "feishu_tenant_mismatch") reject(new Error("请使用公司飞书账号登录。"));
+          else if (failure === "account_disabled") reject(new Error("该账号已被管理员停用，请联系管理员。"));
+          else reject(new Error("飞书身份验证失败，请重新登录。"));
+        });
+        void this.openBrowser(start.href).catch(reject);
+      });
+      deadline.throwIfAborted();
+      const exchanged = await this.request("exchange", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, verifier }) });
+      if (!exchanged.ok) throw new Error("登录交接失败 (HTTP " + exchanged.status + ")");
+      const data = await exchanged.json();
+      if (typeof data.access_token !== "string" || !TOKEN.test(data.access_token)) throw new Error("服务器返回了无效的桌面会话。");
+      token = data.access_token as string;
+      const profile = await this.profile(token);
+      if (!profile) throw new Error("桌面会话已过期。");
+      deadline.throwIfAborted();
+      this.credential.save(token, profile);
+      token = undefined;
+      return { ...profile, offline: false };
+    } finally {
+      server.close();
+      server.closeAllConnections();
+      if (token) await this.revoke(token).catch(() => undefined);
+    }
+  }
+}

@@ -22,6 +22,43 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
     mkdirSync(process.env.LXE_FRAME_SCREENSHOTS, { recursive: true });
     writeFileSync(join(process.env.LXE_FRAME_SCREENSHOTS, name + ".png"), (await win.webContents.capturePage()).toPNG());
   };
+  await step("account settings retry an offline profile and support sign-in and logout", async () => {
+    await load("?app=1&workspaces=1&contracts=1&language=en");
+    await js(`let reads = 0;
+      Object.assign(window.lxe.desktop, {
+      getAccount: async () => {
+        reads++;
+        if (reads === 2) throw new Error("HTTP 404");
+        const offline = reads === 1;
+        return {name:offline ? "Cached fixture" : "Refreshed fixture",departments:["Sales"],department_sync_status:"ok",offline};
+      },
+      signInAccount: async () => ({name:"Account fixture",departments:["Sales","AI"],department_sync_status:"ok"}),
+      signOutAccount: async () => {}
+    }); void 0`);
+    await click(".sidebar-settings-button");
+    await js(`[...document.querySelectorAll('.desktop-settings-nav-item')].find(el => el.querySelector('strong')?.textContent === "Account").click()`);
+    const notice = "document.querySelector('.desktop-settings-content [role=status]')?.textContent";
+    const actions = "[...document.querySelectorAll('.desktop-account-actions button')].map(el => el.textContent)";
+    await waitFor(notice + " === 'Offline — showing cached account info'", "offline notice");
+    assert.ok(await js("document.querySelector('.desktop-settings-content').textContent.includes('Cached fixture')"));
+    assert.deepEqual(await js(actions), ["Sign out", "Retry"]);
+    const retry = () => js(`[...document.querySelectorAll('.desktop-account-actions button')].find(el => el.textContent === "Retry").click()`);
+    await retry();
+    await waitFor("document.querySelector('.desktop-settings-content [role=alert]')?.textContent === 'HTTP 404'", "API error");
+    assert.equal(await js(notice), undefined);
+    assert.equal(await js("document.querySelector('.desktop-settings-content').textContent.includes('Cached fixture')"), false);
+    await retry();
+    await waitFor("document.querySelector('.desktop-settings-content').textContent.includes('Refreshed fixture')", "refreshed profile");
+    assert.equal(await js(notice), undefined);
+    assert.deepEqual(await js(actions), ["Sign out"]);
+    await click(".desktop-account-actions button");
+    await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu'", "signed-out account");
+    await click(".desktop-account-actions button");
+    await waitFor("document.querySelector('.desktop-settings-content').textContent.includes('Account fixture')", "account name");
+    assert.ok(await js("document.querySelector('.desktop-settings-content').textContent.includes('Sales · AI')"));
+    await click(".desktop-account-actions button");
+    await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu'", "logged out");
+  });
   await step("appearance settings send the selected mode, including a return to system", async () => {
     await load("?app=1&workspaces=1&contracts=1&theme=system&language=en");
     await click(".sidebar-settings-button");

@@ -10,13 +10,14 @@ import { Badge, type BadgeTone } from "../shared/ui/badge";
 import { ICON } from "../shared/icon-size";
 import { NativeCloudPanel } from "./native-cloud-panel";
 import { WindowsTitlebar } from "./windows-titlebar";
+import { AccountPanel } from "./account-panel";
 import { UsagePanel } from "./usage-panel";
 import { ErpSettingsTabs } from "./erp-settings-tabs";
 import { DeviceContextPanel } from "./device-context-panel";
 import "./settings-theme.css";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Activity, AlertTriangle, Cloud, ExternalLink, Feather, FileKey2, FolderOpen, Globe, Languages, Palette, RotateCcw, ScrollText, Search, Settings2, ShieldCheck, Store, Trash2, Wallet, X } from "lucide-react";
+import { Activity, AlertTriangle, Cloud, ExternalLink, Feather, FileKey2, FolderOpen, Globe, Languages, Palette, RotateCcw, ScrollText, Search, Settings2, ShieldCheck, Store, Trash2, UserRound, Wallet, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type {
   DesktopCloudDestination,
@@ -142,6 +143,7 @@ function DesktopSettingsNavigation({
   const groups: Array<{ label: string; items: Array<[DesktopSettingsSection, string, string, LucideIcon]> }> = [
     { label: t.desktop.preferencesGroup, items: [
       ["appearance", t.desktop.sectionTitles.appearance, t.desktop.fontSizeStatus(fontSizeLabel(t.desktop, fontSize)), Palette],
+      ...(showStatus ? [["account", t.desktop.sectionTitles.account, "", UserRound] as [DesktopSettingsSection, string, string, LucideIcon]] : []),
       ["base", t.desktop.sectionTitles.base, desktopSettingsSectionStatus(t.desktop, "base", setup), Settings2],
       ["cloud", t.desktop.sectionTitles.cloud, cloud.device_context ? t.desktop.cloud.permission.status[cloud.permission_status] : t.desktop.cloudStates[cloud.connection], Cloud],
       ["usage", t.desktop.sectionTitles.usage, t.desktop.usage.availableBalance, Wallet],
@@ -162,7 +164,7 @@ function DesktopSettingsNavigation({
     const dirty = desktopSettingsSectionIsDirty(section, form, baseline);
     const active = activeSection === section;
     return (
-      <Tooltip key={section} content={`${label} · ${status}`}>
+      <Tooltip key={section} content={status ? `${label} · ${status}` : label}>
         <button
           aria-current={active ? "page" : undefined}
           className={`desktop-settings-nav-item${active ? " active" : ""}`}
@@ -172,7 +174,7 @@ function DesktopSettingsNavigation({
           <Icon aria-hidden size={ICON.md} />
           <span>
             <strong>{label}</strong>
-            <small>{status}</small>
+            {status && <small>{status}</small>}
           </span>
           {dirty ? (
             <Tooltip content={t.desktop.unsavedChanges}><i role="img" aria-label={t.desktop.unsavedChanges} className="desktop-settings-dirty-dot" /></Tooltip>
@@ -1412,7 +1414,7 @@ export function DesktopShell({
   };
   const save = (event: FormEvent): void => {
     event.preventDefault();
-    if (activeSettingsSection === "appearance"
+    if (activeSettingsSection === "account" || activeSettingsSection === "appearance"
       || activeSettingsSection === "cloud"
       || activeSettingsSection === "status" || activeSettingsSection === "usage") return;
     if (form.logProfile === "diagnostic" && setup.logging.profile !== "diagnostic") {
@@ -1481,7 +1483,7 @@ export function DesktopShell({
   };
   const baseline = setupForm(setup);
   const editableSection: DesktopSettingsFormSection = activeSettingsSection === "status"
-    || activeSettingsSection === "appearance"
+    || activeSettingsSection === "account" || activeSettingsSection === "appearance"
     || activeSettingsSection === "cloud" || activeSettingsSection === "usage"
     ? "base"
     : activeSettingsSection === "erp" ? activeErp : activeSettingsSection;
@@ -1530,6 +1532,8 @@ export function DesktopShell({
       password={cloudPassword}
       enrollmentError={cloudEnrollmentError}
     />
+  ) : activeSettingsSection === "account" ? (
+    <AccountPanel desktop={desktop} headingRef={sectionHeadingRef} />
   ) : activeSettingsSection === "appearance" ? (
     <DesktopAppearancePanel
       fontSize={fontSize}
@@ -1630,7 +1634,7 @@ export function DesktopShell({
             >
               {t.desktop.onboarding.defer}
             </Button>
-            {activeSettingsSection !== "appearance" && activeSettingsSection !== "cloud" && activeSettingsSection !== "usage" ? (
+            {activeSettingsSection !== "account" && activeSettingsSection !== "appearance" && activeSettingsSection !== "cloud" && activeSettingsSection !== "usage" ? (
               <Button variant="primary" size="lg" className="desktop-primary-button" disabled={saving || credentialBusy} type="submit">
                 {saving ? t.desktop.onboarding.starting : t.desktop.onboarding.submit}
               </Button>
@@ -1692,7 +1696,7 @@ export function DesktopShell({
               <UpdateControl manual checkRequest={updateCheckRequest} />
             </div>
             {activeSettingsSection !== "status"
-              && activeSettingsSection !== "appearance"
+              && activeSettingsSection !== "account" && activeSettingsSection !== "appearance"
               && activeSettingsSection !== "cloud" && activeSettingsSection !== "usage" ? (
               <Button variant="primary" size="lg" className="desktop-primary-button" disabled={saving || credentialBusy} type="submit">
                 {saving ? t.desktop.settings.saving : t.desktop.settings.submit}

@@ -423,6 +423,13 @@ export interface DesktopNativeCloudAccess {
   is_admin: boolean;
 }
 
+export interface DesktopAccountProfile {
+  name: string;
+  departments: string[];
+  department_sync_status: "ok" | "failed";
+  offline?: boolean;
+}
+
 export interface DesktopCloudState {
   native_access?: DesktopNativeCloudAccess;
   device_context?: DesktopDeviceContextState;
@@ -715,6 +722,10 @@ export interface LxeDesktopBridge {
     selectCloudEnrollment(): Promise<DesktopCloudEnrollmentSelection | null>;
     activateCloudEnrollment(input: DesktopCloudActivationInput): Promise<DesktopCloudState>;
     prepareCloudDependencies(): Promise<DesktopCloudState>;
+    getAccount(): Promise<DesktopAccountProfile | null>;
+    signInAccount(): Promise<DesktopAccountProfile>;
+    cancelAccountLogin(): Promise<void>;
+    signOutAccount(): Promise<void>;
     getCloudState(): Promise<DesktopCloudState>;
     retryCloudConnection(): Promise<DesktopCloudState>;
     clearCloudModelCache(): Promise<DesktopCloudState>;
