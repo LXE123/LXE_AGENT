@@ -7,6 +7,7 @@
 | 需要了解什么 | 阅读入口 |
 | --- | --- |
 | 工作区、新对话、目录操作与历史窗口 | [工作区与对话](conversation-window.md) |
+| 会话历史、实时流与展示项如何合并 | [会话数据流与架构](conversation-architecture.md) |
 | 输入框文件引用与技能选择 | [输入框引用](composer-references.md) |
 | 定时任务、两种会话方式与桌面 MCP | [定时任务与桌面 MCP](automations.md) |
 | 文件预览、手动终端与浏览器 | [侧边栏与文件预览](file-preview.md) |
