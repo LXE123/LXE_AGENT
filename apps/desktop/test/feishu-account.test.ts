@@ -53,7 +53,15 @@ test("system browser hands off to the initiating loopback listener, restart rest
     back.searchParams.set("state", "x".repeat(43));
     expect((await fetch(back)).status).toBe(404);
     back.searchParams.set("state", start.searchParams.get("state")!);
-    expect((await fetch(back)).status).toBe(200);
+    const response = await fetch(back);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/html");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    const html = await response.text();
+    expect(html).toContain("<h1>授权已收到</h1>");
+    expect(html).not.toContain(code);
+    expect(html).not.toContain(start.searchParams.get("state")!);
   };
   const client = new FeishuAccount(credential, launch, remote);
   expect(await client.current()).toBeNull();
@@ -158,7 +166,9 @@ test("account_disabled callback explains how to restore access", async () => {
     const back = new URL("http://127.0.0.1:" + start.searchParams.get("port") + "/lxe/account/callback");
     back.searchParams.set("state", start.searchParams.get("state")!);
     back.searchParams.set("error", "account_disabled");
-    await fetch(back);
+    const response = await fetch(back);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("<h1>授权未完成</h1>");
   }, async () => { throw new Error("unexpected account request"); }, "http://localhost:8080/");
   await expect(account.signIn()).rejects.toThrow("该账号已被管理员停用，请联系管理员。");
   expect(credential.readState()).toBeNull();

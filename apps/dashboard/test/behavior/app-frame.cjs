@@ -55,7 +55,12 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
     await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu'", "signed-out account");
     await click(".desktop-account-actions button");
     await waitFor("document.querySelector('.desktop-settings-content').textContent.includes('Account fixture')", "account name");
-    assert.ok(await js("document.querySelector('.desktop-settings-content').textContent.includes('Sales · AI')"));
+    const identity = ".desktop-account-identity";
+    assert.equal(await js(`document.querySelector('${identity} [role=group]').textContent`), "Sales · AI");
+    const name = await rect(identity + " h4");
+    const departments = await rect(identity + " [role=group]");
+    assert.equal(departments.left, name.left);
+    assert.ok(departments.top >= name.bottom && departments.top - name.bottom <= 8, "departments sit just below the name");
     await click(".desktop-account-actions button");
     await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu'", "logged out");
   });

@@ -141,4 +141,12 @@
   .desktop-settings-theme *, .desktop-settings-theme *::before, .desktop-settings-theme *::after { transition: none !important; animation: none !important; }
 }
 
+.desktop-account-identity {
+  display: grid; gap: var(--space-4); min-width: 0; overflow-wrap: anywhere;
+  color: var(--text-soft); font-size: var(--font-size-body-sm); line-height: var(--line-height-read);
+}
+.desktop-account-identity h4 {
+  margin: 0; color: var(--text); font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui);
+}
 .desktop-account-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-12); }
