@@ -102,6 +102,67 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await capture("assets-narrow-en");
     await win.setContentSize(1200, 900);
   });
+  await step("Skill tasks group by skill type, filter by a remembered type and search titles and summaries", async () => {
+    const task = (id, title, summary) => ({ id, title, summary, icon: "file", fields: [] });
+    const skill = (name, type, tasks) => ({ name, type, description: name, location: `/fixture/skills/${name}/SKILL.md`, references: [], source: "user", tasks });
+    const more = [
+      skill("fba-purchase", "amazon_fba", [task("purchase", "正常采购", "生成采购单和采购合同。"), task("packing", "获取装箱数据", "按 SP 单号拆分装箱数据。")]),
+      skill("mabang-store-msku-export", "replenishment", [task("store-msku", "店铺 MSKU 数据", "导出店铺的 MSKU 列表。")]),
+    ];
+    const cards = "[...document.querySelectorAll('.workbench-tool-card .workbench-tool-name')].map(e => e.textContent)";
+    const headings = "[...document.querySelectorAll('.workbench-task-group h2')].map(e => e.textContent)";
+    const search = ".workbench-task-filters input[type=search]";
+    const loadTasks = async () => {
+      await load("?app=1&workspaces=1&contracts=1&workbench-fixture=1&section=workbench&platform=darwin&language=zh");
+      await waitFor("document.querySelectorAll('.workbench-tool-card').length === 1", "directory ready");
+      // A runtime restart refetches the skills, now with two more installed.
+      await js("behavior.setHealth({gateway: 'starting'})"); await settle();
+      await js(`behavior.skillTask.extraSkills(${JSON.stringify(more)}); behavior.setHealth({gateway: 'ready'})`);
+      await waitFor("document.querySelectorAll('.workbench-task-filters input[type=radio]').length === 4", "type filter ready");
+    };
+    await js("localStorage.removeItem('lxe.workbench.task-type.v1')");
+    await loadTasks();
+    assert.deepEqual(await js(headings), ["Amazon FBA2", "备货1", "其他1"], "business types first, untyped skills last");
+    assert.deepEqual(await js(cards), ["正常采购", "获取装箱数据", "店铺 MSKU 数据", "FBA 库容报告"]);
+    assert.deepEqual(await js("[...document.querySelectorAll('.workbench-task-filters .ui-segment')].map(e => e.textContent)"), ["全部 4", "Amazon FBA 2", "备货 1", "其他 1"]);
+
+    await click(".workbench-task-filters input[value=replenishment]");
+    await waitFor(`JSON.stringify(${cards}) === '["店铺 MSKU 数据"]'`, "one type shown");
+    assert.deepEqual(await js(headings), [], "a single type needs no heading");
+    await loadTasks();
+    await waitFor(`JSON.stringify(${cards}) === '["店铺 MSKU 数据"]'`, "the chosen type is remembered");
+    assert.equal(await js("document.querySelector('.workbench-task-filters input[value=replenishment]').checked"), true);
+
+    await click(search); await win.webContents.insertText("采购");
+    await waitFor("document.querySelector('.workbench-directory > .ui-notice')?.textContent.includes('没有匹配的任务')", "no match in this type");
+    assert.deepEqual(await js(cards), []);
+    await click(".workbench-directory > .ui-notice button");
+    await waitFor(`${cards}.length === 4`, "filters cleared");
+    assert.equal(await js(`document.querySelector('${search}').value`), "");
+    assert.equal(await js("localStorage.getItem('lxe.workbench.task-type.v1')"), "all");
+
+    await click(search); await win.webContents.insertText("sp 拆分");
+    await waitFor(`JSON.stringify(${cards}) === '["获取装箱数据"]'`, "search matches the summary, every word, any case");
+    assert.deepEqual(await js(headings), ["Amazon FBA1"], "groups without a match are hidden");
+    await js(`(() => { const input = document.querySelector('${search}'); input.focus(); input.select(); })()`);
+    await win.webContents.insertText("库容");
+    await waitFor(`JSON.stringify(${cards}) === '["FBA 库容报告"]'`, "search spans every type");
+
+    await win.setContentSize(560, 900); await settle();
+    const sizes = await js("[...document.querySelectorAll('.content-panel, .workbench-task-filters, .workbench-task-group')].map(e => ({ width: e.clientWidth, scroll: e.scrollWidth }))");
+    assert.ok(sizes.length >= 3 && sizes.every(size => size.width > 0 && size.scroll <= size.width + 1), JSON.stringify(sizes));
+    await win.setContentSize(1200, 900);
+    if (process.env.LXE_WORKBENCH_SCREENSHOTS) {
+      await loadTasks(); await js("document.querySelector('.workbench-index-bar input[value=grid]')?.click()"); await settle();
+      mkdirSync(process.env.LXE_WORKBENCH_SCREENSHOTS, { recursive: true });
+      for (const theme of ["light", "dark"]) {
+        await js(`document.documentElement.dataset.theme='${theme}'`); await settle();
+        writeFileSync(join(process.env.LXE_WORKBENCH_SCREENSHOTS, `task-directory-${theme}.png`), (await win.webContents.capturePage()).toPNG());
+      }
+      await js("document.querySelector('.workbench-index-bar input[value=list]')?.click()");
+    }
+    await js("localStorage.removeItem('lxe.workbench.task-type.v1')");
+  });
   await step("A refreshed skill definition reconciles the open form, its submission and its saved edits", async () => {
     const options = (...values) => values.map(value => ({ value, label: value }));
     const format = { id: "format", label: "格式", type: "choice", required: true, options: options("legacy", "compact"), default: "legacy" };

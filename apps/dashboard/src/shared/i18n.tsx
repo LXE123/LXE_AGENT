@@ -217,6 +217,12 @@ export const ZH_TEXT = {
     tasksEmpty: "还没有可以在工作台运行的技能任务。技能自带任务表单时，安装后会出现在这里。",
     openTeamSkills: "去团队技能",
     brokenTasks: "以下技能的任务表单有问题，暂不显示：",
+    otherTasks: "其他",
+    typeFilter: "任务类型",
+    allTypes: "全部",
+    searchTasks: "搜索任务",
+    noMatches: "没有匹配的任务。",
+    clearFilters: "清除筛选",
     tools: {
       syntheticPerformer: {
         name: "亚马逊 AI 人物标签",
@@ -1164,6 +1170,12 @@ export const UI_TEXT: Record<Language, UiText> = {
       tasksEmpty: "No skill tasks yet. Skills that come with a task form show up here once installed.",
       openTeamSkills: "Open team skills",
       brokenTasks: "These skills have a task form with problems and are not shown:",
+      otherTasks: "Other",
+      typeFilter: "Task type",
+      allTypes: "All",
+      searchTasks: "Search tasks",
+      noMatches: "No tasks match.",
+      clearFilters: "Clear filters",
       tools: {
         syntheticPerformer: {
           name: "Amazon AI performer tag",
