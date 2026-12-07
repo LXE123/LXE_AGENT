@@ -87,11 +87,28 @@ export class FeishuAccount {
     });
   }
 
-  private async profile(token: string): Promise<DesktopAccountProfile | null> {
-    const response = await this.request("me", { headers: { Authorization: "Bearer " + token } });
+  private async profile(token: string, cached?: DesktopAccountProfile | null): Promise<DesktopAccountProfile | null> {
+    let response: Response;
+    let body = "";
+    try {
+      response = await this.request("me", { headers: { Authorization: "Bearer " + token } });
+      if (response.ok) body = await response.text();
+    } catch (error) {
+      if (cached) return { ...cached, offline: true };
+      throw error;
+    }
     if (response.status === 401) return null;
-    if (!response.ok) throw new Error("无法读取账号资料 (HTTP " + response.status + ")");
-    const profile = parseProfile(await response.json());
+    if (!response.ok) {
+      if (cached && response.status >= 500 && response.status < 600) return { ...cached, offline: true };
+      throw new Error("无法读取账号资料 (HTTP " + response.status + ")");
+    }
+    let data: unknown;
+    try {
+      data = JSON.parse(body);
+    } catch (cause) {
+      throw new Error("服务器返回的账号资料不是有效的 JSON。", { cause });
+    }
+    const profile = parseProfile(data);
     if (!profile) throw new Error("服务器返回了无效的账号资料。");
     return profile;
   }
@@ -100,18 +117,13 @@ export class FeishuAccount {
     if (this.pending) return this.pending.result;
     const state = this.credential.readState ? this.credential.readState() : { token: this.credential.read(), profile: null };
     if (!state?.token) return null;
-    let profile;
-    try {
-      profile = await this.profile(state.token);
-    } catch (error) {
-      if (!state.profile) throw error;
-      return this.credential.read() === state.token ? { ...state.profile, offline: true } : null;
-    }
+    const profile = await this.profile(state.token, state.profile);
     if (this.credential.read() !== state.token) return null;
     if (!profile) {
       this.credential.clear();
       return null;
     }
+    if (profile.offline) return profile;
     this.credential.save(state.token, profile);
     return { ...profile, offline: false };
   }

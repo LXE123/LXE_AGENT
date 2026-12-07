@@ -26,7 +26,7 @@ export function AccountPanel({ desktop, headingRef }: { desktop: AccountBridge; 
     } catch (cause) {
       if (id === sequence.current) {
         setReadFailed(action === "read");
-        if (action === "logout") setProfile(null);
+        if (action === "read" || action === "logout") setProfile(null);
         setError(cause instanceof Error ? cause.message : String(cause));
       }
     } finally {

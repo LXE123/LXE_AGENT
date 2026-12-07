@@ -24,12 +24,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
   };
   await step("account settings retry an offline profile and support sign-in and logout", async () => {
     await load("?app=1&workspaces=1&contracts=1&language=en");
-    await js(`let offline = true;
+    await js(`let reads = 0;
       Object.assign(window.lxe.desktop, {
       getAccount: async () => {
-        const profile = {name:offline ? "Cached fixture" : "Refreshed fixture",departments:["Sales"],department_sync_status:"ok",offline};
-        offline = false;
-        return profile;
+        reads++;
+        if (reads === 2) throw new Error("HTTP 404");
+        const offline = reads === 1;
+        return {name:offline ? "Cached fixture" : "Refreshed fixture",departments:["Sales"],department_sync_status:"ok",offline};
       },
       signInAccount: async () => ({name:"Account fixture",departments:["Sales","AI"],department_sync_status:"ok"}),
       signOutAccount: async () => {}
@@ -41,7 +42,12 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
     await waitFor(notice + " === 'Offline — showing cached account info'", "offline notice");
     assert.ok(await js("document.querySelector('.desktop-settings-content').textContent.includes('Cached fixture')"));
     assert.deepEqual(await js(actions), ["Sign out", "Retry"]);
-    await js(`[...document.querySelectorAll('.desktop-account-actions button')].find(el => el.textContent === "Retry").click()`);
+    const retry = () => js(`[...document.querySelectorAll('.desktop-account-actions button')].find(el => el.textContent === "Retry").click()`);
+    await retry();
+    await waitFor("document.querySelector('.desktop-settings-content [role=alert]')?.textContent === 'HTTP 404'", "API error");
+    assert.equal(await js(notice), undefined);
+    assert.equal(await js("document.querySelector('.desktop-settings-content').textContent.includes('Cached fixture')"), false);
+    await retry();
     await waitFor("document.querySelector('.desktop-settings-content').textContent.includes('Refreshed fixture')", "refreshed profile");
     assert.equal(await js(notice), undefined);
     assert.deepEqual(await js(actions), ["Sign out"]);

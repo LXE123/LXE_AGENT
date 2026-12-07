@@ -80,6 +80,7 @@ test("HTTP 401 clears the token and cached profile", async () => {
 
 test.each([
   ["network failure", async () => { throw new Error("network unavailable"); }],
+  ["request timeout", async () => { throw new DOMException("Timed out", "TimeoutError"); }],
   ["HTTP 503", async () => new Response(null, { status: 503 })],
 ] as const)("%s returns the cached profile and preserves the encrypted session", async (_, transport) => {
   credential.save(token, { ...profile, offline: false });
@@ -88,6 +89,17 @@ test.each([
   const account = new FeishuAccount(credential, async () => {}, transport);
   expect(await account.current()).toEqual({ ...profile, offline: true });
   expect(readFileSync(file)).toEqual(before);
+});
+
+test.each([
+  ["missing route", () => new Response(null, { status: 404 }), "HTTP 404"],
+  ["invalid JSON", () => new Response("<html></html>"), "不是有效的 JSON"],
+  ["invalid profile", () => Response.json({ ...profile, departments: null }), "无效的账号资料"],
+] as const)("%s reports the API error even with a cached profile", async (_, response, message) => {
+  credential.save(token, profile);
+  const account = new FeishuAccount(credential, async () => {}, async () => response());
+  await expect(account.current()).rejects.toThrow(message);
+  expect(credential.readState()).toEqual({ token, profile });
 });
 
 test("a live profile check upgrades a legacy bare token to a cached JSON session", async () => {
