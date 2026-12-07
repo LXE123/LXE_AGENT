@@ -81,9 +81,7 @@
 }
 
 .fba-logistics-table {
-  max-width: 100%;
   margin-top: 14px;
-  overflow: auto;
 }
 
 .fba-logistics-review-actions {
@@ -121,8 +119,6 @@
 
 .fba-logistics-date-error {
   margin: var(--space-12) 0 0;
-  color: var(--danger);
-  white-space: pre-wrap;
 }
 
 .fba-logistics-date-current {
@@ -179,30 +175,19 @@
   font-variant-numeric: tabular-nums;
 }
 
-.fba-logistics-calendar table {
-  width: 100%;
-  table-layout: fixed;
-  border-collapse: separate;
-  border-spacing: 0;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.fba-logistics-calendar th {
+.fba-logistics-calendar-weekday {
+  display: block;
   padding: 4px 0;
   color: #273241;
   background: #fafafa;
   font-size: .75rem;
   font-weight: 500;
+  text-align: center;
 }
 
-:root[data-theme="dark"] .fba-logistics-calendar th {
+:root[data-theme="dark"] .fba-logistics-calendar-weekday {
   color: var(--text);
   background: var(--surface-muted);
-}
-
-.fba-logistics-calendar td {
-  padding: 0;
 }
 
 .fba-logistics-calendar-day {
@@ -211,6 +196,7 @@
   place-items: center;
   min-height: 32px;
   font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
 
@@ -296,62 +282,36 @@
   }
 }
 
-.fba-logistics-table table {
-  width: max-content;
-  min-width: 100%;
-  border-collapse: collapse;
-}
-
-.fba-logistics-table :is(th, td) {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--border);
-  text-align: left;
-  vertical-align: top;
-}
-
-.fba-logistics-table th {
-  background: var(--surface-muted);
-  font-weight: 550;
-  white-space: nowrap;
-}
-
-.fba-logistics-table td {
+.fba-logistics-report-cell {
   min-width: 7.5rem;
   max-width: 16rem;
 }
 
-.fba-logistics-table td[data-column="store"] {
+.fba-logistics-report-cell[data-column="store"] {
   width: 10.5rem;
   overflow-wrap: anywhere;
 }
 
-.fba-logistics-review-table table {
-  width: 100%;
-}
-
-.fba-logistics-review-table :is(th, td) {
-  padding: 8px 10px;
-}
-
-.fba-logistics-review-table td:is([data-column="fba"], [data-column="decision"]) {
+.fba-logistics-review-table [data-column="fba"],
+.fba-logistics-review-table [data-column="decision"] {
   max-width: 11rem;
   overflow-wrap: anywhere;
   font-weight: 600;
 }
 
-.fba-logistics-review-table td[data-column="reason"] {
+.fba-logistics-review-table [data-column="reason"] {
   min-width: 13rem;
   max-width: none;
   overflow-wrap: anywhere;
   line-height: 1.55;
 }
 
-.fba-logistics-review-table td[data-column="deadline"] {
+.fba-logistics-review-table [data-column="deadline"] {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-.fba-logistics-review-table td[data-column="store"] {
+.fba-logistics-review-table [data-column="store"] {
   color: var(--text-soft);
 }
 

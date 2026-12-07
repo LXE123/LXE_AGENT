@@ -9,6 +9,8 @@ import { Button, IconButton } from "../../shared/ui/button";
 import { Checkbox, CheckboxChip } from "../../shared/ui/choice";
 import { Dialog } from "../../shared/ui/dialog";
 import { Input, Select } from "../../shared/ui/field";
+import { Notice } from "../../shared/ui/notice";
+import { Table } from "../../shared/ui/table";
 import { ViewNav } from "../../shared/ui/tabs";
 import { errorText, failureOf, filesApi } from "../file-preview/api";
 import { OpenFileButton } from "../file-preview/OpenFileButton";
@@ -98,9 +100,8 @@ function ReportTable({ groups, rows, title, selection, logisticsHints }: {
   const eligible = selection ? rows.filter(row => selection.blocked.get(row) === null) : [];
   const allSelected = eligible.length > 0 && eligible.length === selection?.chosen.size;
   const someSelected = !!selection?.chosen.size && !allSelected;
-  return <div className={`table-shell fba-logistics-table${selection ? " fba-logistics-review-table" : ""}`}
-    tabIndex={0} role="region" aria-label={title}>
-    <table aria-label={title}>
+  return <Table label={title} focusable minWidth={selection ? undefined : "max-content"}
+    className={`fba-logistics-table${selection ? " fba-logistics-review-table" : ""}`}>
       <thead><tr>
         {selection && <th className="fba-logistics-selection-cell" scope="col">
           <Checkbox checked={allSelected} disabled={selection.disabled || !eligible.length}
@@ -121,7 +122,7 @@ function ReportTable({ groups, rows, title, selection, logisticsHints }: {
           const date = field === "deadline" && typeof value === "string" ? value.match(/^(\d{4}-\d{2}-\d{2})(?=[T ]|$)/u)?.[1] : undefined;
           const hint = field === "reason" ? logisticsHints?.get(String(row.fba)) : undefined;
           const text = hint && !String(value ?? "").includes(hint) ? [hint, value].filter(Boolean).join(" ") : date ?? value ?? "—";
-          return <td key={field} data-column={field}>
+          return <td key={field} className="fba-logistics-report-cell" data-column={field}>
             <span data-field={field}>{text}</span>
             {details.map(detail => row[detail] != null && row[detail] !== "" ? <small key={detail}>
               <span>{columns[detail]} </span><span data-field={detail}>{row[detail]}</span>
@@ -129,8 +130,7 @@ function ReportTable({ groups, rows, title, selection, logisticsHints }: {
           </td>;
         })}
       </tr>)}</tbody>
-    </table>
-  </div>;
+  </Table>;
 }
 
 function DateEditDialog({ rows, currentWindow, allowed, pending, error, onClose, onSubmit }: {
@@ -199,8 +199,11 @@ function DateEditDialog({ rows, currentWindow, allowed, pending, error, onClose,
               <strong aria-live="polite" data-month={month}>{monthLabel}</strong>
               <IconButton size="sm" icon={ChevronRight} label={copy.nextMonth} onClick={() => setMonth(nextMonth)} />
             </div>
-            <table aria-label={monthLabel}>
-              <thead><tr>{copy.weekDays.map(day => <th key={day} scope="col">{day}</th>)}</tr></thead>
+            <Table label={monthLabel} variant="plain">
+              <colgroup><col span={7} style={{ width: "calc(100% / 7)" }} /></colgroup>
+              <thead><tr>{copy.weekDays.map(day => <th key={day} scope="col">
+                <span className="fba-logistics-calendar-weekday">{day}</span>
+              </th>)}</tr></thead>
               <tbody>{visibleWeeks.map(start => {
                 const end = offsetDate(start, 6);
                 const disabledWeek = isUnavailable(start, end);
@@ -222,7 +225,7 @@ function DateEditDialog({ rows, currentWindow, allowed, pending, error, onClose,
                   </td>;
                 })}</tr>;
               })}</tbody>
-            </table>
+            </Table>
           </fieldset>
           <aside className="fba-logistics-calendar-summary">
             <div className="fba-logistics-calendar-legend">
@@ -238,7 +241,7 @@ function DateEditDialog({ rows, currentWindow, allowed, pending, error, onClose,
             </div>
           </aside>
         </div>
-        {(unavailable || error) && <p role="alert" className="fba-logistics-date-error">{unavailable ? copy.unavailableWeek : error}</p>}
+        {(unavailable || error) && <Notice tone="danger" className="fba-logistics-date-error">{unavailable ? copy.unavailableWeek : error}</Notice>}
       </div>
   </Dialog>;
 }
@@ -454,7 +457,7 @@ export function FbaLogisticsWorkbench({ ready, onBack, onOpenSession, onInstallS
         {lookupRunning && lookupState && lookupState !== "stopping" && <Button icon={Square} disabled={busy} onClick={() => void stop(lookup, lookupState === "queued")}>{common.stop}</Button>}
       </div> : null}
     </section>
-    {issues.size ? <div className="workbench-error" role="alert">{[...issues].join("\n")}</div> : null}
+    {issues.size ? <Notice tone="danger" className="workbench-detail-notice">{[...issues].join("\n")}</Notice> : null}
     {latest && (
       <section className="workbench-settings-card fba-logistics-batch" aria-label={copy.batch}>
         <label className="fba-logistics-field-label" htmlFor="fba-logistics-batch">{copy.batches}</label>
