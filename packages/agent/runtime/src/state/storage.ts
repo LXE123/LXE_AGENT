@@ -766,20 +766,6 @@ export class SqliteRuntimeStore implements RuntimeStore {
     });
   }
 
-  async resetContext(sessionId: string, reason: "context_reset" | "memory_clear" = "context_reset"): Promise<void> {
-    const safeSessionId = text(sessionId);
-    await this.enqueueSessionWrite(safeSessionId, async () => {
-      const path = this.transcriptPath(safeSessionId);
-      const previous = await this.loadMessagesUnqueued(safeSessionId);
-      this.validCacheBeforeWrite(safeSessionId, path);
-      await this.appendTranscriptEvent(safeSessionId, createContextPatchEvent(previous, [], reason));
-      this.db().query("UPDATE agent_sessions SET last_active_at = ?, message_count = 0, context_display = ? WHERE session_id = ?")
-        .run(Date.now() / 1_000, JSON.stringify({ epoch: randomUUID(), reset_at: Date.now(), snapshot: null }), safeSessionId);
-      await this.updateCacheAfterWrite(safeSessionId, path, []);
-      await this.enqueueIndexSync(safeSessionId, path);
-    });
-  }
-
   clearSessionRuntimeState(sessionId: string): void {
     const safeSessionId = text(sessionId);
     this.db().transaction(() => {

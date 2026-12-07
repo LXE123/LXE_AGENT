@@ -489,16 +489,13 @@ describe("SqliteRuntimeStore", () => {
     await store.stop();
   });
 
-  test("resets context and reports skill reads", async () => {
+  test("reports skill activations from turn usage", async () => {
     const root = mkdtempSync(join(tmpdir(), "lxe-runtime-lifecycle-store-"));
     roots.push(root);
     const databasePath = join(root, "local_agent.sqlite3");
     const store = new SqliteRuntimeStore(databasePath);
     await store.start();
     await store.ensureSession({ workspace: testWorkspace, session_id: "s1", source: { tool_state: { browser: { page: 1 } } } });
-    await store.appendMessage("s1", { role: "user", content: "keep until reset" }, "turn_input");
-    await store.resetContext("s1");
-    expect(await store.loadMessages("s1")).toEqual([]);
     const startedAt = Date.now() / 1_000;
     await store.recordTurn("s1", {
       turn_id: "turn-1", started_at: startedAt, status: "completed", elapsed_ms: 40,
