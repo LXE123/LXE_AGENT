@@ -657,6 +657,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
             signal: handle.signal,
             userIdentity,
             trigger: "pre_call",
+            onCompactionStart: () => finalAnswerStreamer?.startCompactingContext(),
             contextFingerprint: fingerprint,
             additionalContextTokens: estimateTokens({ role: environment.role, content: environment.content }),
           });
@@ -789,6 +790,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
             signal: handle.signal,
             userIdentity,
             trigger: "overflow",
+            onCompactionStart: () => finalAnswerStreamer?.startCompactingContext(),
             contextFingerprint: fingerprint,
           });
           accountContext(overflow);

@@ -2239,6 +2239,41 @@ describe("TypeScriptAgentRuntime", () => {
     } finally { await runtime.stop(); }
   });
 
+  test.each(["pre_call", "overflow"] as const)("streams the %s compaction phase until the next model call", async trigger => {
+    const store = new MemoryStore();
+    store.messages = [{ role: "user", content: "a".repeat(120_000) }, { role: "assistant", content: "previous answer" }];
+    let latestPhase: string | undefined;
+    const observed: Array<string | undefined> = [];
+    const samplePhase = async () => {
+      // Keep the provider request in flight across a desktop stream batch.
+      await Bun.sleep(40);
+      observed.push(latestPhase);
+    };
+    const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store, tools: new ToolRegistry(), systemPrompt: "test",
+      contextWindowTokens: trigger === "pre_call" ? 45_000 : 100_000,
+      provider: {
+        summarize: async () => { await samplePhase(); return summarize(); },
+        turn: async () => {
+          await samplePhase();
+          if (trigger === "overflow" && observed.length === 1) throw new Error("maximum context length exceeded");
+          return messageFixture({ content: [{ type: "text", text: "done" }] });
+        },
+      },
+      emitter: { emit: async () => {}, typing: async () => {}, desktopStream: async batch => {
+        for (const mutation of batch.mutations) {
+          if (mutation.kind === "turn_updated" && mutation.state === "delta") latestPhase = mutation.display_metrics.phase;
+        }
+      } },
+    });
+    await runtime.start();
+    try {
+      const outcome = await runtime.runTurn(job({ source: { platform: "desktop" } }), handle());
+      expect(outcome.status).toBe("completed");
+      expect(observed).toEqual(trigger === "pre_call" ? ["compacting_context", "waiting_model"]
+        : ["waiting_model", "compacting_context", "waiting_model"]);
+    } finally { await runtime.stop(); }
+  });
+
   test.each(["success", "second overflow"] as const)("Gemini input overflow triggers one compacted retry: %s", async result => {
     const store = new MemoryStore();
     store.messages = [{ role: "user", content: "Archived request " + "a".repeat(90_000) },

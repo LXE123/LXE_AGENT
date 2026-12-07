@@ -271,6 +271,10 @@ export class FinalAnswerStreamer {
     this.setDisplayPhase("preparing_context");
   }
 
+  async startCompactingContext(): Promise<void> {
+    this.setDisplayPhase("compacting_context");
+  }
+
   async startWaitingModel(): Promise<void> {
     this.completeOpenParts();
     this.generationPartIds = [];

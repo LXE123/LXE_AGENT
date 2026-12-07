@@ -280,6 +280,7 @@ function ConversationStatus({ row }: { row: ConversationRow }) {
   const phaseLabel = () => {
     switch (row.phase) {
       case "preparing_context": return t.conversation.preparingContext;
+      case "compacting_context": return t.conversation.compactingContext;
       case "waiting_model": return t.conversation.waitingModel;
       case "thinking": return t.conversation.thinking;
       case "running_tool": return t.conversation.runningTool;

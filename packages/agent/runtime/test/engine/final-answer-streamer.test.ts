@@ -283,6 +283,9 @@ describe("FinalAnswerStreamer display contract", () => {
     await streamer.startPreparingContext();
     await flush();
     expect(emitted.at(-1)?.display_metrics?.phase).toBe("preparing_context");
+    await streamer.startCompactingContext();
+    await flush();
+    expect(emitted.at(-1)?.display_metrics?.phase).toBe("compacting_context");
     await streamer.startWaitingModel();
     await flush();
     expect(emitted.at(-1)?.display_metrics?.phase).toBe("waiting_model");
@@ -295,6 +298,13 @@ describe("FinalAnswerStreamer display contract", () => {
     await streamer.pushToolStart({ type: "tool_call", id: "tool-1", name: "read", arguments: {} });
     await flush();
     expect(emitted.at(-1)?.display_metrics?.phase).toBe("running_tool");
+    await streamer.finish("answer");
+    const finalFrameCount = emitted.length;
+    await streamer.startCompactingContext();
+    await flush();
+    expect(emitted).toHaveLength(finalFrameCount);
+    await streamer.updateContext({ tokens: 50, estimatedTokens: 50, source: "estimated", contextWindowTokens: 100 });
+    expect(emitted.at(-1)?.display_metrics).toMatchObject({ status: "completed", phase: "generating_answer", context_tokens: 50 });
   });
 
   test("keeps thinking, tools and narration in one stable ordered part sequence", async () => {

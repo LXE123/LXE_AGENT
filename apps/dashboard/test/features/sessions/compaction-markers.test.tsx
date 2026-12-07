@@ -7,11 +7,22 @@ import { composeConversationRows, conversationRows, projectConversationHistory, 
 import { ConversationDisplayController } from "../../../src/features/sessions/display-controller";
 import { processHeaders, visibleProcessRows } from "../../../src/features/sessions/process";
 import { UnifiedConversationRow } from "../../../src/features/sessions/view";
+import { I18nContext, UI_TEXT } from "../../../src/shared/i18n";
 import type { ConversationItem } from "../../../src/api/payloads";
 import { compactionHistory, compactionLive, compactionMessage, contentMessage, turnCompaction } from "./compaction-fixture-data";
 
 const ids = (rows: readonly ConversationRow[]) => rows.filter(row => !["status", "answer_meta", "artifacts"].includes(row.kind)).map(row => row.id);
 const page = (items: ConversationItem[], session = "s") => detail(items, [], session);
+
+test.each([["zh", "正在压缩上下文"], ["en", "Compacting context"]] as const)("renders the live compaction status in %s", (language, label) => {
+  const row: ConversationRow = { id: "status:turn", turnId: "turn", groupId: "group", createdAt: 1,
+    kind: "status", status: "running", phase: "compacting_context" };
+  const noop = async () => {};
+  const html = renderToStaticMarkup(<I18nContext.Provider value={UI_TEXT[language]}>
+    <UnifiedConversationRow row={row} expanded={false} onToggle={noop} onOpenFile={noop} onRevealFile={noop} onOpenAttachment={noop} />
+  </I18nContext.Provider>);
+  expect(html).toContain(label);
+});
 
 function visibleIds(rows: ConversationRow[], expanded: boolean) {
   const headers = processHeaders(rows);

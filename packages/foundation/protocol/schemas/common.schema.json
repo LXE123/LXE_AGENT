@@ -488,6 +488,7 @@
     "TurnDisplayPhase": {
       "enum": [
         "preparing_context",
+        "compacting_context",
         "waiting_model",
         "thinking",
         "running_tool",

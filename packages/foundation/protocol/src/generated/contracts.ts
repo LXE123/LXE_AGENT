@@ -1,5 +1,5 @@
 /** Generated from protocol/schemas. DO NOT EDIT. Run bun run protocol:generate.
- * Schema SHA-256: 0156703774eb754003e608e8c1e9a5afa1455ff04552157a034acb2d72e3424c
+ * Schema SHA-256: 7e029f791b298b665422fd2773815b7a8e9ffcc6b0763fb94ffba2f6662caf5c
  */
 
 export type ProtocolContracts =
@@ -87,7 +87,12 @@ export type TurnProcessPart =
     };
 export type TurnDisplayStatus = "running" | "completed" | "error" | "cancelled";
 export type TurnDisplayPhase =
-  "preparing_context" | "waiting_model" | "thinking" | "running_tool" | "generating_answer";
+  | "preparing_context"
+  | "compacting_context"
+  | "waiting_model"
+  | "thinking"
+  | "running_tool"
+  | "generating_answer";
 export type DesktopStreamMutation =
   | {
       kind: "item_upsert";
