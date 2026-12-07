@@ -132,12 +132,16 @@ const SECTION_FIELDS: Record<DesktopSettingsFormSection, readonly (keyof Desktop
   logging: ["logProfile", "logRetentionDays"],
 };
 
+export const desktopSettingsSectionHasForm = (
+  section: DesktopSettingsSection | ErpIntegrationName,
+): section is EditableDesktopSettingsSection | ErpIntegrationName =>
+  section === "erp" || Object.hasOwn(SECTION_FIELDS, section);
+
 export const desktopSettingsSectionIsDirty = (
   section: DesktopSettingsSection | ErpIntegrationName,
   form: DesktopSettingsFormValue,
   baseline: DesktopSettingsFormValue,
-): boolean => section !== "account" && section !== "status" && section !== "cloud"
-  && section !== "appearance" && section !== "usage"
+): boolean => desktopSettingsSectionHasForm(section)
   && (section === "erp"
     ? ERP_INTEGRATIONS.some((name) => desktopSettingsSectionIsDirty(name, form, baseline))
     : SECTION_FIELDS[section].some((field) => form[field] !== baseline[field]));

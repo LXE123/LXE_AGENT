@@ -363,7 +363,7 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
         {gone || (state && settled(state)) ? <Button variant="danger" size="lg" icon={X} className="skill-task-forget workbench-action" onClick={() => forget(active)}>{copy.forget}</Button> : null}
       </div>
       {outcome?.run === active.id && !gone ? <>
-        {outcome.error ? <Notice tone="danger" className="skill-task-run-error">{outcome.error}</Notice> : null}
+        {outcome.error ? <Notice tone="danger">{outcome.error}</Notice> : null}
         {outcome.files.length ? <section className="skill-task-files" aria-label={copy.files}>
           <h3>{copy.files}</h3>
           <ul>{outcome.files.map(file => <li key={file.artifact_id}>
