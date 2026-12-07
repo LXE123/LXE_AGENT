@@ -108,7 +108,6 @@
 .workbench-theme .workbench-detail .skill-task-files li .file-open-part { min-height: var(--control-sm); padding-block: var(--space-4); }
 
 .skill-task-reply { min-width: 0; color: var(--text); font-size: var(--font-size-ui); }
-.skill-task-run-error { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 @container (max-width: 860px) {
   .skill-task-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
