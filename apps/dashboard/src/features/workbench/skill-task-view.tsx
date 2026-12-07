@@ -24,7 +24,7 @@ import "./detail-theme.css";
 import "./skill-task.css";
 
 const POLL_MS = 4_000;
-/** `sessions.detail` pages at most this many messages; a task turn fits well within it. */
+/** Request the run’s display groups around its turn cursor. */
 const TURN_MESSAGES = 200;
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 const toggled = <T,>(items: readonly T[], item: T) => items.includes(item) ? items.filter(value => value !== item) : [...items, item];
@@ -118,7 +118,7 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
   const loadOutcome = useCallback(async (run: SkillTaskRun) => {
     try {
       const detail = await sessionActions.detail({ session_id: run.session_id, message_turn_id: run.turn_id, message_limit: TURN_MESSAGES });
-      if (activeIdRef.current === run.id) setOutcome({ run: run.id, ...runOutcome(detail.messages, run.turn_id) });
+      if (activeIdRef.current === run.id) setOutcome({ run: run.id, ...runOutcome(detail, run.turn_id) });
     } catch (cause) {
       if (conversationDeleted(cause)) setDeleted(previous => ({ ...previous, [run.id]: true }));
       else if (activeIdRef.current === run.id) setError({ run: run.id, message: errorText(cause) });

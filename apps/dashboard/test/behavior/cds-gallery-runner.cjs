@@ -550,7 +550,7 @@ app.whenReady().then(async () => {
 
       // Tool call rows: hover recolours text only, status colour stays, size is stable; keyboard expands.
       await load("tool", theme);
-      for (const status of ["pending", "running", "success", "error", "unconfirmed"]) {
+      for (const status of ["running", "success", "error"]) {
         const selector = `#tool-${status} .tool-op-summary`;
         win.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 }); await settle();
         const rest = await measure(selector);

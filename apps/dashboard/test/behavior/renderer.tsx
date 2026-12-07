@@ -1,3 +1,4 @@
+import { answer, meta, user } from "../features/sessions/conversation-fixture";
 import { showcaseMessages } from "./conversation-showcase-fixture";
 import { dashboardQueryKeys } from "../../src/api/query-keys";
 import { ConversationContentFixture } from "./conversation-content-fixture";
@@ -163,33 +164,26 @@ function workspaceRpc(call: { operation: string; input: Record<string, unknown> 
     case "sessions.detail": {
       const session = workspaceSessions.find(row => row.session_id === input.session_id);
       if (showcaseFixture && session?.session_id === "Default chat") {
-        const messages = showcaseMessages(session.workspace.directory);
-        const groups = [...new Set(messages.map(m => m.display_group_id))];
-        return { session: { ...session, title: "11 月退货数据汇总" }, has_forkable_turn: true, messages, messages_page: { group_cursors: groups, total: groups.length,
-          raw_message_total: messages.length, limit: 10, fetched_at: 1, oldest_cursor: groups[0], newest_cursor: groups.at(-1),
-          previous_cursor: null, next_cursor: null, has_previous: false, has_next: false } };
+        const page = showcaseMessages(session.workspace.directory);
+        return { ...page, session: { ...session, title: "11 月退货数据汇总" }, has_forkable_turn: true };
       }
       if ((forkFixture || fileLinksFixture) && session) {
         const origin = session.source.fork as { turn_id: string } | undefined;
         const ids = origin?.turn_id === "one" ? ["one"] : ["one", "two"];
-        const messages = ids.flatMap((id, index) => ["user", "assistant"].map((role, block) => ({
-          role, content: fileLinksFixture && role === "assistant"
-            ? `[网站](https://example.com/docs) [查看完整分析](./reports/测试%20report.md) [Missing](./missing.txt)\n\n| 文件 | 位置 |\n| --- | --- |\n| [源文件](${session.workspace.directory}/scripts/source.ts) | [起点](${session.workspace.directory}/scripts/source.ts:42) · [终点](${session.workspace.directory}/scripts/source.ts:50) |\n\n[远处](./scripts/source.ts:6500) [越界行](./scripts/source.ts:9999) [对照](file:///fixture/shared/reference.ts#L42-L50)` : role + " " + id,
-          display_id: id + role, display_group_id: id + block, created_at: index + 1,
-          turn: { turn_id: id, status: "completed", elapsed_ms: 1, forkable: block === 1 },
-        })));
-        const sent = quoteHistoryFixture && sessionStorage.getItem("sent-quote-fixture." + session.session_id);
-        if (sent) messages.push({
-          role: "user", content: sent, display_id: "message", display_group_id: "sent-user", created_at: 3,
-          turn: { turn_id: "turn", status: "completed", elapsed_ms: 0, forkable: false },
+        const items = ids.flatMap((id,index) => {
+          const fields = { turn_id:id, created_at:(index+1)*1000 };
+          return [user(id+"user", "user "+id, {...fields, display_group_id:id+"0"}),
+            answer(id+"assistant:0", fileLinksFixture ? `[网站](https://example.com/docs) [查看完整分析](./reports/测试%20report.md) [Missing](./missing.txt)\n\n| 文件 | 位置 |\n| --- | --- |\n| [源文件](${session.workspace.directory}/scripts/source.ts) | [起点](${session.workspace.directory}/scripts/source.ts:42) · [终点](${session.workspace.directory}/scripts/source.ts:50) |\n\n[远处](./scripts/source.ts:6500) [越界行](./scripts/source.ts:9999) [对照](file:///fixture/shared/reference.ts#L42-L50)` : "assistant "+id, {...fields, display_group_id:id+"1"})];
         });
-        const groups = messages.map(m => m.display_group_id);
-        return { session, has_forkable_turn: true, messages, messages_page: { group_cursors: groups, total: groups.length,
+        const sent = quoteHistoryFixture && sessionStorage.getItem("sent-quote-fixture." + session.session_id);
+        if (sent) items.push(user("message", sent, { turn_id:"turn", display_group_id:"sent-user", created_at:3000 }));
+        const groups = items.map(m => m.display_group_id);
+        return { session, has_forkable_turn: true, items, turns: ids.map(id => meta(id,{forkable:true})), messages_page: { group_cursors: groups, total: groups.length,
           raw_message_total: groups.length, limit: 10, fetched_at: 1, oldest_cursor: groups[0], newest_cursor: groups.at(-1),
           previous_cursor: null, next_cursor: null, has_previous: false, has_next: false } };
       }
       return { session,
-      messages: [], messages_page: { group_cursors: [], total: 0, raw_message_total: 0, limit: 10, fetched_at: 1,
+      items: [], turns: [], messages_page: { group_cursors: [], total: 0, raw_message_total: 0, limit: 10, fetched_at: 1,
         oldest_cursor: null, newest_cursor: null, previous_cursor: null, next_cursor: null, has_previous: false, has_next: false } };
     }
     case "sessions.activity": return { session_id: input.session_id,
@@ -338,7 +332,7 @@ const dashboard = {
       const session = workspaceSessions.find(row => row.session_id === id); if (session) session.permission_mode = mode;
       return { session_id: id, permission_mode: mode };
     }
-    if (call.operation === "sessions.detail" && !workspaceMode) return { ...workspaceRpc(call) as object, session: { ...workspaceSession(String(call.input.session_id), "/fixture"), permission_mode: permissionModes.get(String(call.input.session_id)) ?? "workspace-write" }, messages: [] };
+    if (call.operation === "sessions.detail" && !workspaceMode) return { ...workspaceRpc(call) as object, session: { ...workspaceSession(String(call.input.session_id), "/fixture"), permission_mode: permissionModes.get(String(call.input.session_id)) ?? "workspace-write" }, items: [], turns: [] };
     if (call.operation === "sessions.approvals") return { items: structuredClone(approvalRequests) };
     if (call.operation === "sessions.approval.decide") {
       if (failApproval) throw new Error("ENOSPC: fixture approval audit failed");
@@ -433,7 +427,7 @@ function ComposerFixture() {
 }
 function renderComposer() {
   flushSync(() => root!.render(<I18nContext.Provider value={UI_TEXT[composerLanguage]}>
-    <QueryClientProvider client={queryClient!}>{referenceMode ? <div style={{height:"min(650px, 100dvh)"}}><FilePreviewLayout sessionId={conversationKey}><div data-test-ui="composer reference fixture" style={{display:"flex",flexDirection:"column",justifyContent:"flex-end",height:"100%"}}><UserReferenceText text={'历史 @销售.md /office-xlsx /unknown'} skills={["office-xlsx"]} />{composer()}</div></FilePreviewLayout></div> : composer()}</QueryClientProvider>
+    <QueryClientProvider client={queryClient!}>{referenceMode ? <div style={{height:"min(650px, 100dvh)"}}><FilePreviewLayout sessionId={conversationKey}><div data-test-ui="composer reference fixture" style={{display:"flex",flexDirection:"column",justifyContent:"flex-end",height:"100%"}}><UserReferenceText text={'历史 @销售.md /office-xlsx /unknown'} sessionId={conversationKey} />{composer()}</div></FilePreviewLayout></div> : composer()}</QueryClientProvider>
   </I18nContext.Provider>));
 }
 type DialogScenario = "fields" | "empty" | "footer" | "dismissible" | "busy" | "confirm";

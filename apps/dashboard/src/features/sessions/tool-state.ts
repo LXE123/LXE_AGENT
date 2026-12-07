@@ -1,35 +1,43 @@
-import type { DesktopConversationTurnPayload } from "@lxe/desktop-protocol";
+import type { ConversationItem, DesktopConversationStreamPayload } from "../../api/payloads";
 
-type Stream = NonNullable<DesktopConversationTurnPayload["stream"]>;
-type Step = Stream["tool_steps"][number];
-export const isToolTerminal = (status: string | undefined): boolean => status === "success" || status === "error";
-
-/** Background completion can update tools without advancing the model's batch seq. */
-export function mergeToolStream(previous: Stream | undefined, incoming: Stream | undefined): Stream | undefined {
+/** A background exec can finish between two model revisions, even after its turn has settled. */
+export function mergeConversationItem(previous: ConversationItem | undefined, incoming: ConversationItem): ConversationItem {
   if (!previous) return incoming;
-  if (!incoming || incoming.seq < previous.seq) return previous;
-  const sameSequence = incoming.seq === previous.seq;
-  const oldSteps = new Map(previous.process_parts.filter(part => part.type === "tool").map(part => [part.tool_step.id, part.tool_step]));
-  const newSteps = new Map(incoming.process_parts.filter(part => part.type === "tool").map(part => [part.tool_step.id, part.tool_step]));
-  const base = sameSequence ? previous : incoming;
-  let changed = false;
-  const merge = (step: Step): Step => {
-    const old = oldSteps.get(step.id);
-    const next = newSteps.get(step.id);
-    let merged = step;
-    if (sameSequence) {
-      if (old?.status === "running" && next && isToolTerminal(next.status)) merged = next;
-    } else if (old && isToolTerminal(old.status) && next?.status !== old.status) {
-      merged = old;
-    }
-    if (merged !== step) changed = true;
-    return merged;
-  };
-  const process_parts = base.process_parts.map(part => {
-    if (part.type !== "tool") return part;
-    const step = merge(part.tool_step);
-    return step === part.tool_step ? part : { ...part, tool_step: step };
-  });
-  const tool_steps = (base.tool_steps ?? []).map(merge);
-  return changed ? { ...base, process_parts, tool_steps } : base;
+  const newest = previous.revision > incoming.revision ? previous : incoming;
+  const other = newest === previous ? incoming : previous;
+  if (newest.kind !== "tool" || other.kind !== "tool") return newest;
+  if (newest.tool.name === "exec" && newest.tool.status === "running" && other.tool.status !== "running") {
+    return { ...newest, tool: { ...other.tool, input_block: newest.tool.input_block ?? other.tool.input_block } };
+  }
+  const input = newest.tool.input_block ?? other.tool.input_block;
+  const sameStatus = newest.tool.status === other.tool.status;
+  const result = newest.tool.result_block ?? (sameStatus ? other.tool.result_block : undefined);
+  const error = newest.tool.error_block ?? (sameStatus ? other.tool.error_block : undefined);
+  const image = newest.tool.image_view ?? (sameStatus ? other.tool.image_view : undefined);
+  if (input !== newest.tool.input_block || result !== newest.tool.result_block ||
+    error !== newest.tool.error_block || image !== newest.tool.image_view) {
+    return { ...newest, tool: { ...newest.tool, input_block: input, result_block: result, error_block: error, image_view: image } };
+  }
+  return newest;
+}
+
+export function mergeToolStream(previous: DesktopConversationStreamPayload | undefined, incoming: DesktopConversationStreamPayload | undefined) {
+  if (!previous) return incoming;
+  if (!incoming || incoming.revision < previous.revision || incoming.seq < previous.seq) return previous;
+  // A full activity push at the same model revision can carry an exec snapshot.
+  // Keep the accepted text and ordering, allowing only a background completion.
+  if (incoming.revision === previous.revision) {
+    const updates = new Map(incoming.items.map(item => [item.id, item]));
+    let changed = false;
+    const items = previous.items.map(item => {
+      const update = updates.get(item.id);
+      if (item.kind !== "tool" || item.tool.name !== "exec" || item.tool.status !== "running"
+        || update?.kind !== "tool" || update.tool.status === "running") return item;
+      changed = true;
+      return { ...item, tool: { ...update.tool, input_block: item.tool.input_block ?? update.tool.input_block } };
+    });
+    return changed || incoming.seq !== previous.seq ? { ...previous, seq: incoming.seq, items } : previous;
+  }
+  const old = new Map(previous.items.map(item => [item.id, item]));
+  return { ...incoming, items: incoming.items.map(item => mergeConversationItem(old.get(item.id), item)) };
 }

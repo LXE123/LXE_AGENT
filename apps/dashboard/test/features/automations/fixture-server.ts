@@ -1,3 +1,4 @@
+import { detail } from "../sessions/conversation-fixture";
 // Run from repository root: bun apps/dashboard/test/features/automations/fixture-server.ts
 import { createServer } from "vite";
 import { Database } from "bun:sqlite";
@@ -16,7 +17,8 @@ const first = await service.save({definition:{name:"每日运营简报",prompt:"
 await service.runNow(first.id);
 const paused = await service.save({definition:{name:"补货方案跟进",prompt:"继续整理补货建议。",timezone:"Asia/Shanghai",schedule:{kind:"interval",minutes:60},target:{mode:"reuse",session_id:"chat"}}});
 await service.setStatus(paused.id, paused.version, "paused");
-const session = {session_id:"chat",title:"补货方案讨论",source_summary:{platform:"desktop"}};
+const history = detail([], [], "chat");
+const session = {...history.session, title:"补货方案讨论"};
 const thinking = { thinking_request_style: "openai", thinking_levels: ["off", "low", "high"], thinking_level_labels: { off: "关闭", low: "低", high: "高" }, thinking_default: "low" };
 const capabilities = { provider: "fixture", model: "fixture-model", context_window_tokens: 128000, max_tokens: 4096, supports_vision: false, supports_thinking: true, supports_temperature: true };
 const model = { provider: "fixture", model: "fixture-model", credential_source: "local", label: "测试模型", configured: true, selectable: true, disabled_reason: "", api_style: "openai-completions", ...thinking, capabilities,
@@ -43,7 +45,7 @@ const server=await createServer({root:resolve("apps/dashboard"),server:{host:"12
       case "automations.runs":result={items:await service.runs(call.input.id,call.input.limit)};break;
       case "automations.preview":result=await service.preview(call.input.definition);break;
       case "sessions.list":result={items:[session],total:1};break;
-      case "sessions.detail":result={session:{...session,session_id:call.input.session_id}};break;
+      case "sessions.detail":result={...history, session:{...session, session_id:call.input.session_id}};break;
       case "sessions.workspaces":result={items:[{workspace_id:"workspace",directory:"/Example/运营资料",display_name:"运营资料"}]};break;
       case "models.list":result={items:[model]};break;
       case "models.current":result=model;break;

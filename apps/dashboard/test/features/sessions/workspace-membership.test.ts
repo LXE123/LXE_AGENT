@@ -1,3 +1,4 @@
+import { detail, user } from "./conversation-fixture";
 import { afterEach, expect, test } from "bun:test";
 import { clearWorkspaceMembership, forgetWorkspace, projectWorkspaceData } from "../../../src/api/workspace-membership";
 import { recentWorkspace, workspaceGroups } from "../../../src/features/sessions/workspace-state";
@@ -7,11 +8,11 @@ import type { SessionDetailPayload } from "@lxe/desktop-protocol";
 afterEach(clearWorkspaceMembership);
 test("late metadata cannot revive deleted groups and a new identity at the same path remains separate", () => {
   const old = { workspace_id: "old", directory: "/project", display_name: null, created_at: 1, last_active_at: 0, session_count: 1 };
-  const session = { session_id: "s", workspace_id: "old", workspace: { directory: "/project" }, title: "Original" };
+  const session = { ...detail().session, workspace_id: "old", workspace: { directory: "/project" }, title: "Original" };
   forgetWorkspace("old");
   expect(projectWorkspaceData({ items: [old] })).toEqual({ items: [] });
-  expect(projectWorkspaceData({ pages: [{ items: [session] }] }).pages[0]!.items[0]).toEqual({ ...session, workspace_id: null });
-  expect(projectWorkspaceData({ session }).session).toEqual({ ...session, workspace_id: null });
+  expect(projectWorkspaceData({ pages: [{ items: [session] }] }).pages[0]!.items[0]).toMatchObject({ ...session, workspace_id: null });
+  expect(projectWorkspaceData({ session }).session).toMatchObject({ ...session, workspace_id: null });
   expect(projectWorkspaceData({ items: [{ ...old, workspace_id: "new" }] }).items).toHaveLength(1);
   expect(workspaceGroups([], "/default")).toEqual([]);
 });
@@ -23,8 +24,8 @@ test("recent workspace uses last activity, falls back to creation time and break
 });
 
 test("membership removal keeps the reading window and late history cannot rebind it", () => {
-  const page = { session: { session_id: "s", workspace_id: "old", workspace: { directory: "/project", worktree: "/project" } },
-    messages: [{ role: "user", content: "Retained content", display_group_id: "g", display_id: "g:0" }],
+  const page = { session: { ...detail().session, workspace_id: "old", workspace: { directory: "/project", worktree: "/project" } },
+    turns: [], items: [user("g:0","Retained content")],
     messages_page: { group_cursors: ["g"], total: 1, raw_message_total: 1, limit: 10, fetched_at: 1,
       oldest_cursor: "g", newest_cursor: "g", previous_cursor: null, next_cursor: null, has_previous: false, has_next: false },
   } as SessionDetailPayload;
@@ -35,7 +36,7 @@ test("membership removal keeps the reading window and late history cannot rebind
   const after = controller.getSnapshot();
   expect(after.detail?.session.workspace_id).toBeNull();
   expect(after.rows).toBe(before.rows);
-  expect(after.detail?.messages).toBe(before.detail?.messages);
+  expect(after.detail?.items).toBe(before.detail?.items);
   expect(after.following).toBe(false);
   expect(after.jump).toBe(before.jump);
   expect(after.viewKey).toBe(before.viewKey);

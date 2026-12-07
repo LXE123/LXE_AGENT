@@ -2,6 +2,7 @@ import { clearResetStreams } from "../features/sessions/context-display";
 import type { ApprovalDecision, DesktopConversationActivityPayload, PermissionMode, SubmitUserQuestionAnswer, UserSkillPayload } from "@lxe/desktop-protocol";
 import {
   keepPreviousData,
+  queryOptions,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -266,7 +267,7 @@ export function useSessionConversationQuery(sessionId: string, enabled = true, s
     controller.select(sessionId);
     requests.current.clear(); setFetching(null); setPageError(null);
     const cached = queryClient.getQueryData<SessionDetailPayload>(dashboardQueryKeys.sessions.detail(sessionId, "latest"));
-    if (cached) controller.receiveHistory(cached, "latest", -1);
+    if (cached) controller.receiveHistory(cached, "latest");
     const activityKey = dashboardQueryKeys.sessions.activity(sessionId);
     const receiveActivity = () => {
       const activity = queryClient.getQueryData<DesktopConversationActivityPayload>(activityKey);
@@ -580,18 +581,27 @@ export function useUserSkillMutation(onRecycled: (id: string, path: string) => v
   });
 }
 
-/** Imperative completion reads share Query's cache/single-flight transport; the
- * editor owns the short-lived caret request generation, not the server state. */
-export function useComposerDiscovery() {
-  const client = useQueryClient();
-  const skills = useCallback((session_id: string) => client.fetchQuery({
+function sessionSkillOptions(session_id: string) {
+  return queryOptions({
     queryKey: ["composer", "skills", session_id],
     queryFn: async ({ signal }) => {
       const result = await callDashboard({ operation: "skills.list", input: { session_id } });
       signal.throwIfAborted(); return result;
     },
     ...SKILL_QUERY_OPTIONS, gcTime: 0,
-  }), [client]);
+  });
+}
+
+export function useSessionSkillsQuery(sessionId: string) {
+  return useQuery(sessionSkillOptions(sessionId));
+}
+
+
+/** Imperative completion reads share Query's cache/single-flight transport; the
+ * editor owns the short-lived caret request generation, not the server state. */
+export function useComposerDiscovery() {
+  const client = useQueryClient();
+  const skills = useCallback((sessionId: string) => client.fetchQuery(sessionSkillOptions(sessionId)), [client]);
   const files = useCallback((session_id: string, query: string) => client.fetchQuery({
     queryKey: ["composer", "files", session_id, query],
     queryFn: async ({ signal }) => {

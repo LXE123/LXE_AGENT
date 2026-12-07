@@ -1,7 +1,6 @@
-import type { DesktopDraftAttachmentPayload, SessionArtifactPayload, SessionMessage } from "@lxe/desktop-protocol";
+import type { DesktopDraftAttachmentPayload, SessionArtifactPayload, SessionDetailPayload } from "@lxe/desktop-protocol";
 import { skillTaskLines, type SkillTask, type SkillTaskField, type SkillTaskFileField } from "@lxe/desktop-protocol/skill-tasks";
 import type { SessionRunPhase } from "@lxe/protocol/session-status";
-import { readerFacingMessageText, roleLabel } from "../sessions/conversation";
 
 /** What the form holds while editing: text and number fields keep the typed text. */
 export type SkillTaskFormValue = string | boolean | string[];
@@ -238,18 +237,16 @@ export const conversationDeleted = (error: unknown): boolean =>
  * Both sent files and the last nonempty assistant reply are matched by turn_id.
  * A single turn can contain multiple user messages, including answers to the assistant's questions.
  */
-export function runOutcome(messages: readonly SessionMessage[], turnId: string): { files: SessionArtifactPayload[]; reply: string } {
-  const files = new Map<string, SessionArtifactPayload>();
-  for (const message of messages) {
-    for (const artifact of message.artifacts ?? []) if (artifact.turn_id === turnId) files.set(artifact.artifact_id, artifact);
+export function runOutcome(detail: Pick<SessionDetailPayload, "turns" | "items">, turnId: string): { files: SessionArtifactPayload[]; reply: string } {
+  const files = new Map(detail.turns.filter(turn => turn.turn_id === turnId)
+    .flatMap(turn => turn.artifacts.map(file => [file.artifact_id, file] as const)));
+  let last = "", final = "";
+  for (const item of detail.items) {
+    if (item.turn_id !== turnId || item.kind !== "text" || !item.text.trim()) continue;
+    last = item.text.trim();
+    if (item.presentation === "final") final = last;
   }
-  let reply = "";
-  for (const message of messages) {
-    if (message.turn?.turn_id !== turnId || roleLabel(message.role) !== "assistant") continue;
-    const text = readerFacingMessageText(message).trim();
-    if (text) reply = text;
-  }
-  return { files: [...files.values()], reply };
+  return { files: [...files.values()], reply: final || last };
 }
 
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem">;

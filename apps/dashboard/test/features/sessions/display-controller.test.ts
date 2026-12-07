@@ -1,20 +1,21 @@
+import { answer, detail, liveTurn, meta, stream, user } from "./conversation-fixture";
 import { expect, test } from "bun:test";
 import { ConversationDisplayController, sendConversationMessage } from "../../../src/features/sessions/display-controller";
-import type { SessionDetailPayload, SessionMessage, DesktopConversationTurnPayload } from "../../../src/api/payloads";
+import type { SessionDetailPayload, ConversationItem, DesktopConversationTurnPayload } from "../../../src/api/payloads";
 import type { DesktopInputAttachmentPayload } from "@lxe/desktop-protocol";
 
 const image: DesktopInputAttachmentPayload = {attachment_id:"image",name:"image.png",media_type:"image/png",size_bytes:12};
-const history = (messages: SessionMessage[], sessionId = "s"): SessionDetailPayload => {
-  const ids = [...new Set(messages.map(message => message.display_group_id))];
-  return {session:{session_id:sessionId},messages,messages_page:{group_cursors:ids,total:ids.length,raw_message_total:messages.length,limit:10,fetched_at:1,
-    oldest_cursor:ids[0]??null,newest_cursor:ids.at(-1)??null,previous_cursor:null,has_previous:false,next_cursor:null,has_next:false}} as SessionDetailPayload;
+const history = (items: ConversationItem[], sessionId = "s", state: DesktopConversationTurnPayload["state"] = "running") =>
+  detail(items, items.some(item => item.turn_id === "turn") ? [meta("turn", { status: state, revision: state === "completed" ? 3 : 1 })] : [], sessionId);
+const saved = (id: string, attachments: DesktopInputAttachmentPayload[] = []) => user(id, "hello", { attachments, message_id: "m" });
+const live = (id: string, state: DesktopConversationTurnPayload["state"] = "running", seq = 1, body = "new body") => {
+  const item = answer("answer:0", body, { revision: seq, status: state === "running" ? "streaming" : "completed" });
+  return liveTurn([item], { state, created_at: 10, started_at: 10, settled_at: state === "running" ? 0 : 20,
+    message_id: "m", client_message_id: id, attachments: [image], stream: stream([item], { seq }) });
 };
-const saved = (id:string, attachments:DesktopInputAttachmentPayload[]=[], state="running"):SessionMessage => ({display_group_id:"g",display_id:"user",client_message_id:id,message_id:"m",role:"user",content:"hello",attachments,turn:{turn_id:"turn",status:state,elapsed_ms:10}} as SessionMessage);
-const live = (id:string,state="running",seq=1,body="new body"):DesktopConversationTurnPayload => ({turn_id:"turn",message_id:"m",client_message_id:id,text:"hello",attachments:[image],created_at:10,started_at:10,settled_at:state==="running"?0:20,user_persisted_at:10,state,
-  stream:{seq,process_parts:[{type:"text",part_id:"answer:0",sequence:1,text:body,status:state==="running"?"running":"completed",presentation:"final"}],display_metrics:{phase:"waiting_model"}} as unknown as DesktopConversationTurnPayload["stream"]} as DesktopConversationTurnPayload);
 const activity=(turn:DesktopConversationTurnPayload)=>({session_id:"s",queued:[],active:turn.state==="running"?turn:null,latest:turn.state==="running"?null:turn});
 const result={session_id:"s",message_id:"m",turn_id:"turn",state:"running" as const,created:false};
-const users=(c:ConversationDisplayController)=>c.getSnapshot().rows.filter(row=>row.message?.role==="user");
+const users=(c:ConversationDisplayController)=>c.getSnapshot().rows.filter(row=>row.item?.kind==="user");
 const setup=()=>{const c=new ConversationDisplayController();c.select("s");c.receiveHistory(history([]),"latest");return c;};
 
 test("stopping before consumption settles an accepted steering bubble and clears the pending send", async () => {
@@ -49,7 +50,7 @@ test("sending during a running desktop turn targets it and reconciles the attach
     return { session_id: "s", turn_id: "turn", state: "steered", message_id: "inserted", created: false };
   });
   expect(controller.getSnapshot().activity?.active?.client_message_id).toBe("original");
-  controller.receiveHistory(history([saved("original"), { ...saved(ticket.pendingId, [image]), message_id: "inserted", source_reason: "steering" }]), "latest");
+  controller.receiveHistory(history([saved("original"), { ...saved(ticket.pendingId, [image]), message_id: "inserted", steering: true }]), "latest");
   expect(controller.getSnapshot().pending).toHaveLength(0);
   expect(users(controller).map(row => row.id)).toEqual(["user:original", "user:" + ticket.pendingId]);
 });
@@ -90,7 +91,7 @@ test("empty history then first text, image or attachment-only send keeps bubble 
     expect(users(c).map(row=>row.id)).toEqual([`user:${ticket.pendingId}`]);
     c.receiveHistory(history([saved(ticket.pendingId)]),"latest");
     expect(c.getSnapshot().connection).toBe("attached");expect(users(c)).toHaveLength(1);
-    expect(users(c)[0]!.message!.attachments).toEqual(attachments);
+    expect(users(c)[0]!.item).toMatchObject({ attachments });
     expect(c.getSnapshot().pending.length).toBe(attachments.length?1:0);
     c.acceptSend(ticket,result);c.receiveActivity(activity(live(ticket.pendingId)));
     c.receiveHistory(history([saved(ticket.pendingId,attachments)]),"latest");
@@ -101,7 +102,7 @@ test("empty history then first text, image or attachment-only send keeps bubble 
 test("all acknowledgement/activity/history orderings and duplicates keep one bubble and terminal state",()=>{
   const orders=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
   for(const order of orders){const c=setup(),ticket=c.beginSend("hello",[image]);
-    const steps=[()=>c.acceptSend(ticket,result),()=>c.receiveActivity(activity(live(ticket.pendingId,"error"))),()=>c.receiveHistory(history([saved(ticket.pendingId,[image],"error")]),"latest")];
+    const steps=[()=>c.acceptSend(ticket,result),()=>c.receiveActivity(activity(live(ticket.pendingId,"error"))),()=>c.receiveHistory(history([saved(ticket.pendingId,[image])],"s","error"),"latest")];
     for(const index of [...order,...order]) {steps[index]!();expect(users(c)).toHaveLength(1);}
     expect(c.getSnapshot().rows.find(row=>row.kind==="status")?.status).toBe("error");
   }
@@ -116,24 +117,26 @@ test("same body is not an identity and local send failures retain actual error",
 test("history started before new stream and terminal updates cannot revert either",()=>{
   const c=setup();const ticket=c.beginSend("hello",[]);c.acceptSend(ticket,result);c.receiveActivity(activity(live(ticket.pendingId)));
   const request=c.beginHistory();c.receiveActivity(activity(live(ticket.pendingId,"error",2,"newest body")));
-  const assistant={...saved(ticket.pendingId),role:"assistant",id:"answer",content:[{type:"text",text:"stale body"}]} as SessionMessage;
+  const assistant = answer("answer:0", "stale body");
   c.completeHistory(request,history([saved(ticket.pendingId),assistant]),"latest");
-  expect(c.getSnapshot().rows.find(row=>row.id==="answer:0")?.message?.content).toEqual([{type:"text",text:"newest body"}]);
+  expect(c.getSnapshot().rows.find(row=>row.id==="answer:0")?.item).toMatchObject({ text: "newest body" });
   expect(c.getSnapshot().rows.find(row=>row.kind==="status")?.status).toBe("error");
   c.receiveActivity(activity(live(ticket.pendingId,"running",1,"older body")));
   expect(c.getSnapshot().rows.find(row=>row.kind==="status")?.status).toBe("error");
 });
 
-const page=(start:number,end:number)=>history(Array.from({length:end-start},(_,offset)=>({display_group_id:`g${start+offset}`,display_id:`g${start+offset}:0`,role:"user",content:`message ${start+offset}`,created_at:start+offset} as SessionMessage)));
+const page = (start: number, end: number) => history(Array.from({ length: end-start }, (_, i) =>
+  user(`g${start+i}:0`, `message ${start+i}`, { turn_id: undefined, created_at: start+i, display_group_id: `g${start+i}` })));
+
 test("continuous anchored view keeps live rows; only disconnected history separates the tail; send rejoins",()=>{
   const c=setup();c.receiveHistory(page(0,10),"latest");c.setFollowing(false);
   c.receiveActivity(activity(live("new")));expect(users(c)).toHaveLength(11);
   c.receiveHistory(page(20,30),"latest");expect(c.getSnapshot().connection).toBe("detached");
-  expect(c.getSnapshot().detail?.messages[0]?.display_group_id).toBe("g0");expect(users(c)).toHaveLength(10);
+  expect(c.getSnapshot().detail?.items[0]?.display_group_id).toBe("g0");expect(users(c)).toHaveLength(10);
   c.beginSend("new send",[]);expect(c.getSnapshot()).toMatchObject({connection:"attached",following:true});
-  expect(c.getSnapshot().detail?.messages[0]?.display_group_id).toBe("g20");expect(users(c).at(-1)?.message?.content).toBe("new send");
+  expect(c.getSnapshot().detail?.items[0]?.display_group_id).toBe("g20");expect(users(c).at(-1)?.item).toMatchObject({ text: "new send" });
   const following=setup();following.receiveHistory(page(0,10),"latest");following.receiveHistory(page(20,30),"latest");
-  expect(following.getSnapshot().detail?.messages[0]?.display_group_id).toBe("g20");
+  expect(following.getSnapshot().detail?.items[0]?.display_group_id).toBe("g20");
 });
 
 test("draft adoption keeps display identity, and late send response cannot navigate another selection",()=>{
@@ -153,10 +156,10 @@ test("obsolete history after jump or session switch is ignored and failure keeps
 test("1000 groups can be reloaded bidirectionally within combined tail/window budget",()=>{
   const c=setup();c.receiveHistory(page(990,1000),"latest");c.setFollowing(false);
   for(let i=980;i>=0;i-=10){c.setVisibleGroups([`g${i+10}`]);c.receiveHistory(page(i,i+10),"older");
-    const ids=new Set([...c.getSnapshot().detail!.messages,...c.getSnapshot().latest!.messages].map(m=>m.display_group_id));expect(ids.size).toBeLessThanOrEqual(60);}
-  expect(c.getSnapshot().detail!.messages[0]!.display_group_id).toBe("g0");
-  while(c.getSnapshot().detail!.messages.at(-1)!.display_group_id!=="g999"){
-    const next=Number(c.getSnapshot().detail!.messages.at(-1)!.display_group_id.slice(1))+1;
+    const ids=new Set([...c.getSnapshot().detail!.items,...c.getSnapshot().latest!.items].map(m=>m.display_group_id));expect(ids.size).toBeLessThanOrEqual(60);}
+  expect(c.getSnapshot().detail!.items[0]!.display_group_id).toBe("g0");
+  while(c.getSnapshot().detail!.items.at(-1)!.display_group_id!=="g999"){
+    const next=Number(c.getSnapshot().detail!.items.at(-1)!.display_group_id.slice(1))+1;
     c.setVisibleGroups([`g${next-1}`]);c.receiveHistory(page(next,Math.min(1000,next+10)),"newer");
   }
   expect(c.getSnapshot().connection).toBe("attached");
@@ -165,11 +168,11 @@ test("1000 groups can be reloaded bidirectionally within combined tail/window bu
 test("a delayed running activity cannot revive a fully persisted completed turn",()=>{
   const c=setup(),ticket=c.beginSend("hello",[image]);
   c.acceptSend(ticket,result);c.receiveActivity(activity(live(ticket.pendingId,"completed")));
-  c.receiveHistory(history([saved(ticket.pendingId,[image],"completed"),{...saved(ticket.pendingId,[],"completed"),role:"assistant",id:"answer",content:[{type:"text",text:"new body"}]}]),"latest");
+  c.receiveHistory(history([saved(ticket.pendingId,[image]),answer("answer:0","new body",{revision:3})],"s","completed"),"latest");
   c.receiveActivity(activity(live(ticket.pendingId,"running",1,"stale")));
   expect(c.getSnapshot().activity?.active).toBeNull();
   expect(c.getSnapshot().rows.find(row=>row.kind==="status")?.status).toBe("completed");
-  expect(c.getSnapshot().rows.find(row=>row.id==="answer:0")?.message?.content).toEqual([{type:"text",text:"new body"}]);
+  expect(c.getSnapshot().rows.find(row=>row.id==="answer:0")?.item).toMatchObject({ text: "new body" });
 });
 
 
@@ -183,7 +186,7 @@ test("a nonoverlapping latest replacement invalidates pagination from its former
   const c=setup();c.receiveHistory(page(0,10),"latest");const obsolete=c.beginHistory();
   c.receiveHistory(page(50,60),"latest");
   expect(c.completeHistory(obsolete,page(10,20),"newer")).toBe(false);
-  expect(c.getSnapshot().detail!.messages[0]!.display_group_id).toBe("g50");
+  expect(c.getSnapshot().detail!.items[0]!.display_group_id).toBe("g50");
 });
 
 test("opening a run before latest history arrives stays detached and retains a target", () => {
@@ -197,7 +200,7 @@ test("opening a run before latest history arrives stays detached and retains a t
   expect(c.getSnapshot().connection).toBe("detached");
   expect(c.getSnapshot().historyTarget?.turnId).toBe("turn");
   expect(c.completeHistory(latest, history([saved("latest")]), "latest")).toBe(false);
-  expect(c.getSnapshot().detail?.messages[0]?.client_message_id).toBe("old");
+  expect(c.getSnapshot().detail?.items[0]).toMatchObject({ client_message_id: "old" });
   c.jumpToLatest();
   expect(c.getSnapshot().following).toBe(true); expect(c.getSnapshot().historyTarget).toBeUndefined();
 });

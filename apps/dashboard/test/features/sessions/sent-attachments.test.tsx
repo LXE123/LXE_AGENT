@@ -12,7 +12,7 @@ const file = { attachment_id: "file", name: "report.zip", size_bytes: 1, media_t
 const noop = async () => {};
 function markup(attachments: typeof file[], text = "Message text", status?: string) {
   const row: ConversationRow = { id: "row", groupId: "group", turnId: "turn", kind: "message", createdAt: 1, status,
-    message: { role: "user", display_group_id: "group", content: text, attachments } };
+    item: { kind: "user", id: "row", created_at: 1, revision: 1, display_group_id: "group", text, attachments } };
   return renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}>
     <UnifiedConversationRow row={row} expanded={false} onToggle={() => {}}
       onOpenFile={noop} onRevealFile={noop} onOpenAttachment={noop} attachmentSessionId="session" />

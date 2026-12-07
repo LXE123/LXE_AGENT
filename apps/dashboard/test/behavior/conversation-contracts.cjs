@@ -462,13 +462,13 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
   await step('copy, code highlighting and wide tables preserve complete message content',async()=>{
     await js("behavior.mountContent();window.copiedText=null;Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.copiedText=text}}})");
     await settle();
-    await click('[data-fixture-row=answer] .message-meta-copy');
+    await click('[data-fixture-row=footer] .message-meta-copy');
     assert.ok((await js('copiedText')).includes('const answer = 42;'));
     await waitFor("document.querySelector('code .hljs-keyword')?.textContent==='const'", 'code highlighting completed');
     const table = await js("({text:document.querySelector('td:last-child').textContent,width:document.documentElement.scrollWidth,viewport:innerWidth})");
     assert.equal(table.text,'long-cell-'.repeat(80));
     assert.ok(table.width<=table.viewport+1,'table does not overflow the page');
-    assert.equal(await js("document.querySelector('[data-fixture-row=answer] time').dateTime"),'1970-01-01T00:00:00.001Z');
+    assert.equal(await js("document.querySelector('[data-fixture-row=footer] time').dateTime"),'1970-01-01T00:00:00.001Z');
   });
   await step('artifact open/reveal and attachment open send opaque IDs and keep actual failures',async()=>{
     const label = await js("document.querySelector('.turn-file-section').getAttribute('aria-label')");

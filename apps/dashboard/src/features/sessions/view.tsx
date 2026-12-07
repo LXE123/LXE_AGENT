@@ -44,53 +44,39 @@ import { OpenMarkdownFileContext } from "../../shared/ui/markdown";
 import type { WorkspaceFileLink } from "../../shared/markdown";
 import {
   ArrowUp,
-  Brain,
   Cloud,
   Check,
   ChevronDown,
   ChevronRight,
   CircleAlert,
   CircleHelp,
-  Clock,
   Copy,
-  FileText,
   FolderOpen,
   GitFork,
-  Info,
   MoreVertical,
   Paperclip,
   Plus,
   Search,
-  Settings2,
   Square,
   Pin,
   PinOff,
   Trash2,
-  UserRound,
-  Wrench,
   X
 } from "lucide-react";
 
-import { copyTextToClipboard, displayText, isRecord, sanitizeForDisplay, shortText, splitContentBlocks } from "../../shared/content";
-import {
-  hasLiveToolOperationDetails,
-  readerFacingMessageText,
-  roleLabel,
-  toolOperationArguments,
-  toolOperationPresentation,
-} from "./conversation";
-import type { ToolOperation } from "./conversation";
+import { copyTextToClipboard, isRecord, splitContentBlocks } from "../../shared/content";
+import { toolOperationPresentation } from "./conversation";
 import { formatCompactNumber, formatMessageTime, formatNumber } from "../../shared/format";
 import { useUiText } from "../../shared/i18n";
 import type {
   DesktopConversationActivityPayload,
-  DesktopConversationStreamPayload,
+  ToolStep,
+  ToolDisplayBlock,
   DesktopConversationTurnPayload,
   DesktopInputAttachmentPayload,
   ModelPayload,
   SessionArtifactPayload,
   SessionDetailPayload,
-  SessionMessage,
   SessionPayload
 } from "../../api/payloads";
 import { CodeBlock, languageForPath } from "../../shared/ui/code-block";
@@ -116,15 +102,6 @@ import { conversationRows, type ConversationRow, type PendingMessage } from "./p
 
 export type PendingConversationMessage = PendingMessage;
 
-function RoleBadge({ role }: { role: string }) {
-  const t = useUiText();
-  const normalized = roleLabel(role);
-  const label = t.role[normalized as keyof typeof t.role] || normalized;
-  const icon = normalized === "user" ? UserRound : normalized === "assistant" ? Brain
-    : normalized === "tool" ? Wrench : normalized === "system" ? Settings2 : Info;
-  return <Badge tone={normalized === "user" ? "accent" : "neutral"} icon={icon}>{label}</Badge>;
-}
-
 function MessageMeta({
   createdAt,
   role,
@@ -138,7 +115,7 @@ function MessageMeta({
 }) {
   const t = useUiText();
   const [copied, setCopied] = useState(false);
-  const timestamp = formatMessageTime(createdAt);
+  const timestamp = formatMessageTime(createdAt / 1000);
   const copyLabel = copied ? t.common.copied : t.message.copyMessage;
   const handleCopy = async () => {
     try {
@@ -157,7 +134,7 @@ function MessageMeta({
       onClick={handleCopy} />
   ) : null;
   const time = timestamp ? (
-    <time dateTime={new Date(createdAt * 1000).toISOString()}>{timestamp}</time>
+    <time dateTime={new Date(createdAt).toISOString()}>{timestamp}</time>
   ) : null;
   if (!copyButton && !time && !children) return null;
   return (
@@ -169,155 +146,30 @@ function MessageMeta({
   );
 }
 
-function StatTile({
-  icon,
-  label,
-  value,
-  tone = "neutral"
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  tone?: "neutral" | "green" | "blue" | "amber";
-}) {
-  return (
-    <div className={`stat-tile stat-${tone}`}>
-      <div className="stat-icon">{icon}</div>
-      <div>
-        <div className="stat-label">{label}</div>
-        <div className="stat-value">{value}</div>
-      </div>
-    </div>
-  );
-}
-
-function MessageBlock({ block, isStreaming = false }: { block: unknown; isStreaming?: boolean }) {
+function ToolResultBlock({ block, language = "" }: { block: ToolDisplayBlock; language?: string }) {
   const t = useUiText();
-  if (!isRecord(block)) {
-    return (
-      <pre className="message-json">{shortText(sanitizeForDisplay(block))}</pre>
-    );
+  let code = block.content;
+  let syntax = block.language === "json" ? "json" : language;
+  let residual = "";
+  // A bounded JSON preview may contain text blocks mixed with structured output.
+  if (block.language === "json") {
+    try {
+      const value: unknown = JSON.parse(code);
+      if (Array.isArray(value)) {
+        const parts = splitContentBlocks(value);
+        if (parts.text) {
+          code = parts.text;
+          syntax = language;
+          if (parts.residual.length) residual = JSON.stringify(parts.residual, null, 2);
+        }
+      }
+    } catch { /* Truncated previews carry their marker in the display text. */ }
   }
-  const type = String(block.type || "unknown");
-  if (type === "text") {
-    return <MessageMarkdown text={String(block.text || "")} isStreaming={isStreaming} />;
-  }
-  if (type === "thinking") {
-    return <ThinkingBlock block={block} />;
-  }
-  if (type === "redacted_thinking") {
-    return <RedactedThinkingBlock />;
-  }
-  if (type === "tool_use" || type === "tool_call") {
-    const input = block.input ?? block.arguments ?? {};
-    const blockName = String(block.name || "");
-    return (
-      <div className="message-block tool-block">
-        <div className="block-title">
-          <Wrench size={ICON.sm} />
-          <span>{blockName === "__tool_calls__" ? t.message.toolCalls : blockName || t.common.fallbackTool}</span>
-        </div>
-        <pre className="message-json">{shortText(sanitizeForDisplay(input))}</pre>
-      </div>
-    );
-  }
-  if (type === "tool_result") {
-    return <ToolResultBlock block={block} />;
-  }
-  if (type === "image" || type === "file") {
-    return (
-      <div className="message-block media-block">
-        <div className="block-title">
-          <FileText size={ICON.sm} />
-          <span>{type} {t.common.block}</span>
-        </div>
-        <pre className="message-json">{shortText(sanitizeForDisplay(block))}</pre>
-      </div>
-    );
-  }
-  return (
-    <div className="message-block">
-      <div className="block-title">
-        <Info size={ICON.sm} />
-        <span>{type}</span>
-      </div>
-      <pre className="message-json">{shortText(sanitizeForDisplay(block))}</pre>
-    </div>
-  );
-}
-
-function ThinkingBlock({ block }: { block: Record<string, unknown> }) {
-  const t = useUiText();
-  const [expanded, setExpanded] = useState(false);
-  const thinking = String(block.thinking || "").trim();
-  const canExpand = Boolean(thinking);
-
-  return (
-    <div className="message-block thinking-block">
-      <button
-        aria-expanded={expanded}
-        className="block-title block-title-split thinking-block-toggle"
-        disabled={!canExpand}
-        onClick={() => setExpanded((value) => !value)}
-        type="button"
-      >
-        <div className="block-title-main">
-          <Brain size={ICON.sm} />
-          <span>{t.message.thinking}</span>
-        </div>
-      </button>
-      {expanded && canExpand ? (
-        <div className="thinking-block-body">
-          <div className="message-text">{thinking}</div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function RedactedThinkingBlock() {
-  const t = useUiText();
-  return (
-    <div className="message-block thinking-block redacted">
-      <div className="block-title">
-        <Brain size={ICON.sm} />
-        <span>{t.message.thinking}</span>
-      </div>
-      <div className="thinking-block-body">
-        <div className="muted">{t.message.redactedThinking}</div>
-      </div>
-    </div>
-  );
-}
-
-function ToolResultBlock({ block, language = "" }: { block: Record<string, unknown>; language?: string }) {
-  const t = useUiText();
-  // Pull the text out of the content blocks first. Stringifying the array turns
-  // every real newline in the output into a literal \n and the result arrives
-  // as one unreadable wall.
-  const { text, residual } = splitContentBlocks(block.content ?? "");
-  const resultText = text || (residual.length ? "" : displayText(block.content ?? ""));
-  const residualText = residual.length
-    ? displayText(sanitizeForDisplay(residual, { truncateStrings: false }))
-    : "";
-  const truncation = isRecord(block.dashboard_truncation) ? block.dashboard_truncation : null;
-  const originalBytes = Math.max(0, Number(truncation?.original_bytes) || 0);
-  const previewBytes = Math.max(0, Number(truncation?.preview_bytes) || 0);
-
-  // An empty result has nothing to read or copy; the row status already says it finished.
-  if (!resultText && !residualText) return null;
-  return (
-    <>
-      <CodeBlock className="tool-result-full" code={resultText || residualText} language={resultText ? language : "json"}
-        copyLabel={t.message.copyResult} copyText={resultText && residualText ? `${resultText}\n${residualText}` : undefined} />
-      {truncation?.truncated === true ? (
-        <div className="tool-result-truncation">
-          {t.message.toolResultTruncated(formatNumber(previewBytes), formatNumber(originalBytes))}
-        </div>
-      ) : null}
-      {resultText && residualText ? <pre className="message-json tool-result-residual">{residualText}</pre> : null}
-    </>
-  );
+  return code && <>
+    <CodeBlock className="tool-result-full" code={code} language={syntax}
+      copyLabel={t.message.copyResult} copyText={residual ? code + "\n" + residual : undefined} />
+    {residual && <pre className="message-json tool-result-residual">{residual}</pre>}
+  </>;
 }
 
 const COMPACT_TOOL_ARGUMENT_MAX_CHARS = 80;
@@ -364,134 +216,40 @@ function ToolCallRest({ rest }: { rest: Record<string, unknown> }) {
       {hasStructured ? (
         <>
           <span className="tool-call-rest-label">{t.message.toolOtherArguments}</span>
-          <pre className="message-json">{shortText(sanitizeForDisplay(structured))}</pre>
+          <pre className="message-json">{JSON.stringify(structured, null, 2)}</pre>
         </>
       ) : null}
     </div>
   );
 }
 
-/**
- * The call side of one operation: the value that describes it rendered as what
- * it is — a shell command as shell, a path as a path — with the remaining
- * arguments kept below rather than dropped.
- */
-function ToolCallArguments({ operation, preview }: { operation: ToolOperation; preview?: LiveToolStep["input_block"] }) {
+function ToolCallArguments({ step }: { step: ToolStep }) {
   const t = useUiText();
-  const call = isRecord(operation.call) ? operation.call : undefined;
-  const input = call?.input ?? call?.arguments;
-  const script = operation.name === "codemode";
-  const previewLanguage = script ? "javascript" : "";
-  if (preview) {
-    return <CodeBlock code={preview.content} language={preview.language === "json" ? "json" : previewLanguage} copyLabel={t.message.copyCode} />;
-  }
-  if (operation.action === "tool" && isRecord(input) && !(script && typeof input.code === "string" && Object.keys(input).length === 1)) {
-    return <CodeBlock code={shortText(sanitizeForDisplay(input, { truncateStrings: false }), 16_000)} language="json" copyLabel={t.message.copyCode} />;
-  }
-  const { primary, rest } = toolOperationArguments(operation);
-  const showPrimary = primary && (operation.action === "tool" || /[\r\n]/.test(primary) || primary.length > COMPACT_TOOL_ARGUMENT_MAX_CHARS);
-  const hasRest = Object.keys(rest).length > 0;
-  if (!showPrimary && !hasRest) return null;
-  const isPath = ["read", "edit", "write", "list", "send"].includes(operation.action);
-  const language = operation.action === "run" ? "bash" : previewLanguage || languageForPath(primary);
-  return (
-    <div className="tool-call-args">
-      {showPrimary
-        ? (isPath
-          ? <div className="tool-call-path">{primary}</div>
-          : <CodeBlock code={primary} language={language} copyLabel={t.message.copyCode} />)
-        : null}
-      {hasRest ? <ToolCallRest rest={rest} /> : null}
-    </div>
-  );
-}
-
-function MessageContent({ content, message, isStreaming = false }: { content: unknown; message: SessionMessage; isStreaming?: boolean }) {
-  const t = useUiText();
-  const toolCalls = message.tool_calls;
-  return (
-    <div className="message-content">
-      {typeof content === "string" ? message.role === "user" ? <UserReferenceText text={content} skills={Array.isArray(message.invoked_skills) ? message.invoked_skills : []} /> : <MessageMarkdown text={content} isStreaming={isStreaming} /> : null}
-      {Array.isArray(content) ? (
-        <div className="message-block-list">
-          {content.map((block, index) => (
-            message.role === "user" && isRecord(block) && block.type === "text" ? <UserReferenceText key={index} text={String(block.text ?? "")} skills={Array.isArray(message.invoked_skills) ? message.invoked_skills : []} /> : <MessageBlock block={block} key={index} isStreaming={isStreaming} />
-          ))}
-        </div>
-      ) : null}
-      {content !== undefined && typeof content !== "string" && !Array.isArray(content) ? (
-        <pre className="message-json">{shortText(sanitizeForDisplay(content))}</pre>
-      ) : null}
-      {toolCalls ? (
-        <div className="message-block tool-block">
-          <div className="block-title">
-            <Wrench size={ICON.sm} />
-            <span>{t.message.toolCalls}</span>
-          </div>
-          <pre className="message-json">{shortText(sanitizeForDisplay(toolCalls))}</pre>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function resultLanguage(operation: ToolOperation): string {
-  return operation.action === "read" && operation.status !== "error" ? languageForPath(operation.target) : "";
-}
-
-function defaultToolOperationBody(operation: ToolOperation): React.ReactNode {
-  const result = operation.result;
-  return (
-    <>
-      <ToolCallArguments operation={operation} />
-      {result === undefined
-        ? null
-        : isRecord(result) && (result.type === "tool_result" || result.content !== undefined)
-          ? <ToolResultBlock block={result} language={resultLanguage(operation)} />
-          : <MessageBlock block={result} />}
-    </>
-  );
-}
-
-type LiveToolStep = DesktopConversationStreamPayload["tool_steps"][number];
-
-function liveToolOperation(step: LiveToolStep, call?: unknown) {
-  const name = step.name || "tool";
-  let preview = step.input_block;
-  // Project structured live input the same way as a saved call. Keep generic
-  // and truncated previews intact, including their original truncation marker.
-  if (preview?.language === "json" && toolOperationPresentation(name, "").action !== "tool") {
+  const block = step.input_block;
+  if (!block) return null;
+  if (step.name === "exec" && block.language === "json") {
     try {
-      const input: unknown = JSON.parse(preview.content);
-      if (isRecord(input)) {
-        // Exec's detail is the complete command shown by the runtime.
-        if (name === "exec" && step.detail) input.command = step.detail;
-        call = { input };
-        preview = undefined;
+      const input: unknown = JSON.parse(block.content);
+      if (isRecord(input) && typeof input.command === "string") {
+        const { command, ...rest } = input;
+        return <div className="tool-call-args">
+          {(command !== step.detail || /[\r\n]/.test(command) || command.length > COMPACT_TOOL_ARGUMENT_MAX_CHARS) &&
+            <CodeBlock code={command} language="bash" copyLabel={t.message.copyCode} />}
+          {Object.keys(rest).length > 0 && <ToolCallRest rest={rest} />}
+        </div>;
       }
-    } catch { /* Incomplete JSON remains displayable as a preview. */ }
+    } catch { /* Preserve incomplete display JSON verbatim. */ }
   }
-  const { primary: argument } = toolOperationArguments({ call, argument: step.detail || "" });
-  return {
-    key: `live-${step.id || name}`, name, argument, ...toolOperationPresentation(name, argument),
-    status: step.status, expandable: hasLiveToolOperationDetails(step), call, result: step, preview,
-  };
+  const language = block.language === "json" ? "json" : step.name === "codemode" ? "javascript" : "";
+  return <CodeBlock code={block.content} language={language} copyLabel={t.message.copyCode} />;
 }
 
-function LiveToolOperationBody({ operation }: { operation: ReturnType<typeof liveToolOperation> }) {
-  const step = operation.result;
-  const language = resultLanguage(operation);
-  return (
-    <>
-      <ToolCallArguments operation={operation} preview={operation.preview} />
-      {step.result_block ? (
-        <ToolResultBlock block={{ type: "tool_result", content: step.result_block.content }} language={language} />
-      ) : null}
-      {step.error_block ? (
-        <ToolResultBlock block={{ type: "tool_result", content: step.error_block.content }} />
-      ) : null}
-    </>
-  );
+function ToolExecutionBody({ step }: { step: ToolStep }) {
+  return <>
+    <ToolCallArguments step={step} />
+    {step.result_block && <ToolResultBlock block={step.result_block} language={step.name === "read" ? languageForPath(step.detail) : ""} />}
+    {step.error_block && <ToolResultBlock block={step.error_block} />}
+  </>;
 }
 
 function TurnFileList({
@@ -1289,7 +1047,7 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
     : row.status === "completed" ? t.conversation.completed : row.status === "queued" ? t.conversation.queued : row.status === "steering" ? t.conversation.steering : t.conversation.running;
   if (row.kind === "status") return <ConversationStatus row={row} />;
   if (row.kind === "compaction") {
-    const count = row.message?.context_marker?.compacted_count;
+    const count = row.item?.kind === "compaction" ? row.item.compacted_count : undefined;
     return <div className="conversation-compaction-marker conversation-chrome-theme">
       <span>{t.conversation.contextCompacted(typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? count : undefined)}</span>
     </div>;
@@ -1306,76 +1064,59 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
   if (row.kind === "artifacts") return <TurnFileList sessionId={attachmentSessionId} files={row.artifacts ?? []} onOpenFile={onOpenFile} onRevealFile={onRevealFile} />;
   if (row.kind === "image_views") return <ImageViewGroup rows={row.imageRows ?? []} sessionId={attachmentSessionId} />;
   if (row.kind === "tool") {
-    const live = !row.operation && row.liveTool ? liveToolOperation(row.liveTool, row.liveCall) : undefined;
-    const operation = row.operation ?? live;
-    if (!operation) return null;
-    const answers = questionAnswerSummary(operation);
+    if (row.item?.kind !== "tool") return null;
+    const step = row.item.tool;
+    const { action, target } = toolOperationPresentation(step);
+    const answers = questionAnswerSummary(step);
     if (answers) return <UserQuestionSummary items={answers} />;
-    const StatusIcon = { pending: Clock, running: null, success: Check, error: CircleAlert, unconfirmed: CircleHelp }[operation.status];
-    const statusLabel = t.message.toolStatuses[operation.status];
-    return <section className="tool-turn-group conversation-chrome-theme"><ul className="tool-op-list"><li className={`tool-op state-${operation.status}`}>
+    const StatusIcon = { running: null, success: Check, error: CircleAlert }[step.status];
+    const statusLabel = t.message.toolStatuses[step.status];
+    return <section className="tool-turn-group conversation-chrome-theme"><ul className="tool-op-list"><li className={`tool-op state-${step.status}`}>
       <button className="tool-op-summary" type="button" aria-expanded={expanded} onClick={() => onToggle(row.id)}>
-        <span className="tool-op-name">{t.message.toolActions[operation.action]}</span>
-        <span className="tool-op-argument" title={operation.action === "tool" ? operation.target : operation.argument}>{operation.target}</span>
+        <span className="tool-op-name">{t.message.toolActions[action]}</span>
+        <span className="tool-op-argument" title={action === "tool" ? target : step.detail}>{target}</span>
         <Tooltip content={statusLabel}>
-          <span className="tool-status-icon" role="img" aria-label={statusLabel} data-tool-status={operation.status}>
+          <span className="tool-status-icon" role="img" aria-label={statusLabel} data-tool-status={step.status}>
             {StatusIcon ? <StatusIcon aria-hidden="true" size={ICON.sm} /> : <Spinner size="sm" />}
           </span>
         </Tooltip>
       </button>
-      {expanded ? <div className="tool-op-body">{live ? <LiveToolOperationBody operation={live} /> : defaultToolOperationBody(operation)}</div> : null}
+      {expanded ? <div className="tool-op-body"><ToolExecutionBody step={step} /></div> : null}
     </li></ul></section>;
   }
-  const isStreaming = row.status === "streaming";
-  const message = row.message!;
-  const blocks = Array.isArray(message.content) ? message.content : [];
-  const thinking = blocks.length === 1 && isRecord(blocks[0]) && ["thinking", "redacted_thinking"].includes(String(blocks[0].type)) ? blocks[0] : undefined;
-  if (thinking) {
-    const paragraphs = thinkingParagraphs(String(thinking.thinking ?? ""));
-    return <div className="process-message-content">
-      {row.status === "error" ? <div className="process-thinking-text">{stateLabel}</div> : null}
-      {paragraphs.length > 0 && <div className="process-thinking-paragraphs">{paragraphs.map((paragraph, index) => <div className="process-thinking-text" key={index}>{paragraph}</div>)}</div>}
-      {thinking.redacted || thinking.type === "redacted_thinking" ? <div className="process-thinking-text redacted">{t.message.redactedThinking}</div> : null}
-      {message.attachments?.length ? <InputAttachmentList attachments={message.attachments} onOpen={onOpenAttachment} /> : null}
-    </div>;
-  }
-  if (row.presentation === "process" && message.role === "assistant") return <div className="timeline-text process-message-content">
-    <MessageContent content={message.content} message={message} isStreaming={isStreaming} />
-    {row.status === "error" ? <div role="status">{stateLabel}</div> : null}
-    {message.attachments?.length ? <InputAttachmentList attachments={message.attachments} onOpen={onOpenAttachment} /> : null}
+  const item = row.item;
+  if (!item) return null;
+  if (item.kind === "error") return <InlineError>{item.message}</InlineError>;
+  if (item.kind === "thinking") return <div className="process-message-content">
+    {item.status === "error" && <div className="process-thinking-text">{stateLabel}</div>}
+    {!!item.text.trim() && <div className="process-thinking-paragraphs">{thinkingParagraphs(item.text).map((paragraph, index) =>
+      <div className="process-thinking-text" key={index}>{paragraph}</div>)}</div>}
+    {item.redacted_count > 0 && <div className="process-thinking-text redacted">{t.message.redactedThinking}</div>}
   </div>;
-  if (message.role !== "user" && message.role !== "assistant") return <article className="message-card role-system"><RoleBadge role={message.role} /><MessageContent content={message.content} message={message} isStreaming={isStreaming} /></article>;
-  const role = message.role;
-  const deliveryStatus = role === "user" && ["sending", "queued", "steering", "cancelled"].includes(row.status ?? "")
-    ? <div className="optimistic-message-state" role="status">{stateLabel}</div> : null;
-  if (role === "user" && message.attachments?.length) {
-    const text = readerFacingMessageText(message);
-    return <div className="message-with-meta role-user has-sent-attachments conversation-chrome-theme">
-      <SentAttachmentList attachments={message.attachments} sessionId={attachmentSessionId}
-        ready={row.status !== "sending" && !row.error} onOpen={onOpenAttachment} />
-      {text.trim() ? <article className="message-card role-user">
-        <UserMessagePreview expanded={expanded} onToggle={() => onToggle(row.id)}>
-          <UserReferenceText text={text} skills={Array.isArray(message.invoked_skills) ? message.invoked_skills : []} />
-        </UserMessagePreview>
-        {deliveryStatus}
-      </article> : deliveryStatus}
-      {row.error ? <InlineError>{row.error}</InlineError> : row.status === "error" ? <div role="status">{stateLabel}</div> : null}
-      <MessageMeta createdAt={Number(message.created_at ?? row.createdAt / 1000)} role={role} text={text} />
-    </div>;
+  if (item.kind === "text") {
+    const body = <div className="message-content"><div className="message-block-list"><MessageMarkdown text={item.text} isStreaming={item.status === "streaming"} /></div></div>;
+    if (item.presentation === "process") return <div className="timeline-text process-message-content">{body}
+      {item.status === "error" && <div role="status">{stateLabel}</div>}</div>;
+    return <div className="message-with-meta role-assistant"><article className="message-card role-assistant response-final-answer">{body}</article></div>;
   }
-  const content = <MessageContent content={message.content} message={message} isStreaming={isStreaming} />;
-  return <div className={`message-with-meta role-${role}${role === "user" ? " conversation-chrome-theme" : ""}`}>
-    <article className={`message-card role-${role}${row.presentation === "final" ? " response-final-answer" : ""}${message.attachments?.length ? " has-attachments" : ""}`}>
-      {role === "user" ? <UserMessagePreview expanded={expanded} onToggle={() => onToggle(row.id)}>{content}</UserMessagePreview> : content}
-      {message.attachments?.length ? <InputAttachmentList attachments={message.attachments} onOpen={onOpenAttachment} /> : null}
-      {row.error ? <InlineError>{row.error}</InlineError> : row.status === "error" ? <div role="status">{stateLabel}</div> : null}
-      {deliveryStatus}
-    </article>
-    {row.presentation !== "final" ? <MessageMeta createdAt={Number(message.created_at ?? row.createdAt / 1000)} role={role} text={readerFacingMessageText(message)} /> : null}
+  if (item.kind !== "user") return null;
+  const delivery = ["sending", "queued", "steering", "cancelled"].includes(row.status ?? "")
+    ? <div className="optimistic-message-state" role="status">{stateLabel}</div> : null;
+  const attachments = !!item.attachments?.length;
+  return <div className={`message-with-meta role-user conversation-chrome-theme${attachments ? " has-sent-attachments" : ""}`}>
+    {attachments && <SentAttachmentList attachments={item.attachments!} sessionId={attachmentSessionId}
+      ready={row.status !== "sending" && !row.error} onOpen={onOpenAttachment} />}
+    {item.text.trim() || !attachments ? <article className="message-card role-user">
+      <UserMessagePreview expanded={expanded} onToggle={() => onToggle(row.id)}>
+        <UserReferenceText text={item.text} sessionId={attachmentSessionId} />
+      </UserMessagePreview>{delivery}
+    </article> : delivery}
+    {row.error ? <InlineError>{row.error}</InlineError> : row.status === "error" && <div role="status">{stateLabel}</div>}
+    <MessageMeta createdAt={item.created_at} role="user" text={item.text} />
   </div>;
 }, (a, b) => a.expanded === b.expanded && a.onToggle === b.onToggle && a.onOpenFile === b.onOpenFile
   && a.onRevealFile === b.onRevealFile && a.onOpenAttachment === b.onOpenAttachment
-  && a.onFork === b.onFork && a.forkDisabled === b.forkDisabled && a.attachmentSessionId === b.attachmentSessionId && JSON.stringify(a.row) === JSON.stringify(b.row));
+  && a.onFork === b.onFork && a.forkDisabled === b.forkDisabled && a.attachmentSessionId === b.attachmentSessionId && (a.row === b.row || JSON.stringify(a.row) === JSON.stringify(b.row)));
 
 export function SessionDetailView({
   onFork, forking,
@@ -1450,7 +1191,6 @@ export function SessionDetailView({
   const t = useUiText();
   const rawSession = detail?.session || fallbackSession;
   const session = rawSession ? projectSessionTitle(rawSession) : rawSession;
-  const messages = detail?.messages || [];
   const sessionKey = display?.viewKey ?? session?.session_id ?? "new";
   const messageSessionId = display?.sessionId || session?.session_id;
   const panel = usePreviewSidebar();
@@ -1462,7 +1202,7 @@ export function SessionDetailView({
       void openPreview({ session_id: messageSessionId, kind, path }, undefined, "sidebar", line, endLine);
     } };
   }, [messageSessionId, openPreview, directory]);
-  const rows = display?.rows ?? conversationRows(messages,
+  const rows = display?.rows ?? conversationRows(detail ?? { items: [], turns: [] },
     [activity?.latest, activity?.active, ...(activity?.queued ?? [])].filter((turn): turn is DesktopConversationTurnPayload => Boolean(turn)), pendingMessages);
   const bodyRef = useRef<HTMLDivElement>(null);
   const quoteRef = useRef<ComposerQuoteAction>(null);

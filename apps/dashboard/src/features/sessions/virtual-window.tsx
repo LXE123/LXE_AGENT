@@ -8,13 +8,12 @@ import { ICON } from "../../shared/icon-size";
 import { useScrollFollowInput } from "./use-scroll-follow-input";
 import { processId } from "./process";
 import type { ConversationRow } from "./presentation";
-import { isRecord } from "../../shared/content";
 import { useUiText } from "../../shared/i18n";
 import "./conversation-theme.css";
 
 function toolCardGroup(row: ConversationRow | undefined) {
   if (row?.kind !== "tool") return;
-  const tool = row.operation ?? row.liveTool;
+  const tool = row.item?.kind === "tool" ? row.item.tool : undefined;
   // Questions can turn into a standalone answer summary when the user replies.
   if (tool && tool.name !== "ask_user_question") return processId(row);
 }
@@ -34,15 +33,7 @@ function rowBottomPadding(row: ConversationRow, next: ConversationRow | undefine
 }
 
 function isBlankTextRow(row: ConversationRow) {
-  const message = row.message;
-  if (row.kind !== "message" || message?.role !== "assistant" || row.status === "error"
-    || message.attachments?.length || message.tool_calls) return false;
-  const content = message.content;
-  if (typeof content === "string") return !content.trim();
-  if (!Array.isArray(content) || content.length !== 1) return false;
-  const block = content[0];
-  if (!isRecord(block)) return false;
-  return block.type === "text" && !String(block.text ?? "").trim();
+  return row.item?.kind === "text" && row.item.status !== "error" && !row.item.text.trim();
 }
 
 function omitBlankRowsAroundTools(source: ConversationRow[]) {
