@@ -25,23 +25,37 @@ test("equal-sequence exec completion changes only the tool; subsequent stale sta
   expect(later.items[1]).toMatchObject({tool:{status:"running"}});
 });
 
-test.each(["success","error"] as const)("a terminal %s survives stale activity and history, and matching history releases it",status=>{
+// History revisions count transcript events across the whole session; stream revisions count display
+// changes within one turn. The fixtures below use realistic values for both to keep them apart.
+test.each(["success","error"] as const)("in a long session a terminal %s stays live until history records the turn end",status=>{
   const c=controller();
   const input=user("user","question");
   const item=call(status,4);
-  c.receiveActivity(activity(liveTurn([item],{state:"completed"})));
-  c.receiveHistory(detail([input,call("running",2)],[meta("turn",{revision:2})]),"latest");
+  c.receiveActivity(activity(liveTurn([item],{state:"completed",stream:stream([item],{revision:41})})));
+  c.receiveHistory(detail([input,call("running",3000)],[meta("turn",{status:"running",revision:3000})]),"latest");
   const visible=()=>c.getSnapshot().rows.find(row=>row.id===item.id)?.item;
   expect(visible()).toEqual(item);
   expect(retained(c)).toBe(1);
   c.receiveActivity(activity(liveTurn([call("running",1)])));
   expect(visible()).toEqual(item);
-  c.receiveHistory(detail([input,item],[meta("turn",{revision:5,persisted_revision:4})]),"latest");
+  const saved={...item,revision:3005};
+  c.receiveHistory(detail([input,saved],[meta("turn",{revision:3005,persisted_revision:3005})]),"latest");
   expect(retained(c)).toBe(0);
   expect(c.getSnapshot().activity?.latest?.stream).toBeUndefined();
-  c.receiveHistory(detail([input,call("running",1)],[meta("turn",{status:"running"})]),"latest");
-  expect(visible()).toEqual(item);
+  expect(visible()).toEqual(saved);
+  c.receiveHistory(detail([input,call("running",3000)],[meta("turn",{status:"running",revision:3000})]),"latest");
+  expect(visible()).toEqual(saved);
   c.select("other");expect(c.getSnapshot().rows).toEqual([]);
+});
+
+test("in a new session a long answer hands off as soon as history records the turn end",()=>{
+  const c=controller();
+  const item=answer("a","complete",{revision:298});
+  c.receiveActivity(activity(liveTurn([item],{state:"completed",stream:stream([item],{revision:300})})));
+  const saved={...item,revision:6};
+  c.receiveHistory(detail([user("user","question"),saved],[meta("turn",{revision:6,persisted_revision:6})]),"latest");
+  expect(retained(c)).toBe(0);
+  expect(c.getSnapshot().rows.find(row=>row.id===item.id)?.item).toEqual(saved);
 });
 
 test("all terminal items at matching revisions confirm a turn before the final stream watermark",()=>{
@@ -52,16 +66,16 @@ test("all terminal items at matching revisions confirm a turn before the final s
   expect(retained(c)).toBe(0);
 });
 
-test("failed live-only thinking survives a settled history acknowledgement until the item appears",()=>{
+test("reasoning only the live copy had leaves with it once history records the turn end",()=>{
   const c=controller();
-  const failed=thinking("reason","visible failed reasoning",{revision:2,status:"error"});
+  const failed=thinking("reason","interrupted reasoning",{revision:2,status:"error"});
   const input=user("user","question");
-  c.receiveActivity(activity(liveTurn([failed],{state:"error"})));
-  const end=meta("turn",{status:"error",revision:3});
-  c.receiveHistory(detail([input],[end]),"latest");
+  c.receiveActivity(activity(liveTurn([failed],{state:"cancelled"})));
+  c.receiveHistory(detail([input],[meta("turn",{status:"running",revision:2})]),"latest");
   expect(c.getSnapshot().rows.some(row=>row.id===failed.id)).toBe(true);
-  c.receiveHistory(detail([input,failed],[end]),"latest");
+  c.receiveHistory(detail([input],[meta("turn",{status:"cancelled",revision:4})]),"latest");
   expect(retained(c)).toBe(0);
+  expect(c.getSnapshot().rows.some(row=>row.id===failed.id)).toBe(false);
 });
 
 test("reused provider call IDs are scoped to their turn; stdout never overrides tool status",()=>{
@@ -73,47 +87,43 @@ test("reused provider call IDs are scoped to their turn; stdout never overrides 
   expect(c.getSnapshot().rows.filter(row=>row.kind==="tool").map(row=>row.item)).toEqual([done,other]);
 });
 
-test("a settled watermark cannot replace newer item text; jumping back to latest keeps the accepted revision", () => {
+test("history read during the turn cannot replace newer live text, and stale pages cannot after the end", () => {
   const c = controller();
   const input = user("user", "question");
   const latest = answer("answer", "new text", { revision: 7 });
-  const stale = { ...latest, text: "old text", revision: 3 };
   c.receiveActivity(activity(liveTurn([latest], { state: "completed" })));
-  const turn = meta("turn", { revision: 8 });
-  c.receiveHistory(detail([input, stale], [turn]), "latest");
+  c.receiveHistory(detail([input, { ...latest, text: "old text", revision: 8 }], [meta("turn", { status: "running", revision: 8 })]), "latest");
   const visible = () => c.getSnapshot().rows.find(row => row.id === latest.id)?.item;
   expect(visible()).toEqual(latest);
-  c.receiveHistory(detail([input, latest], [turn]), "latest");
+  const saved = { ...latest, revision: 10 };
+  c.receiveHistory(detail([input, saved], [meta("turn", { revision: 10 })]), "latest");
   expect(retained(c)).toBe(0);
-  c.receiveHistory(detail([input, stale], [turn]), "latest");
+  c.receiveHistory(detail([input, { ...latest, text: "old text", revision: 8 }], [meta("turn", { status: "running", revision: 8 })]), "latest");
   c.jumpToLatest();
-  expect(visible()).toEqual(latest);
+  expect(visible()).toEqual(saved);
 });
 
-test("a matching running exec still needs the turn watermark, including on pages without its user group", () => {
+test("a settled turn hands off even on pages without its user group", () => {
   const c = controller();
   const item = call("running", 4);
-  const live = liveTurn([item], { state: "completed", stream: stream([item], { revision: 6 }) });
-  c.receiveActivity(activity(live));
+  c.receiveActivity(activity(liveTurn([item], { state: "completed", stream: stream([item], { revision: 6 }) })));
   c.receiveHistory(detail([item], [meta("turn", { revision: 4 })]), "latest");
-  expect(retained(c)).toBe(1);
-  c.receiveHistory(detail([item], [meta("turn", { revision: 6 })]), "latest");
   expect(retained(c)).toBe(0);
   expect(c.getSnapshot().rows.find(row => row.kind === "tool")?.item).toEqual(item);
 });
 
-test("a higher model revision can confirm the result before history includes the tool input or image", () => {
+test("a history read during the turn cannot strip the live tool input or image", () => {
   const c = controller();
   const input = user("user", "read the image");
   const item = tool("photo", "read", {
     input_block: { language: "json", content: '{"path":"photo.png"}' },
     image_view: { view_id: "photo", name: "photo.png", media_type: "image/png" },
   });
-  c.receiveActivity(activity(liveTurn([item], { state: "completed" })));
-  const partial = { ...item, revision: 3, tool: { ...item.tool, input_block: undefined, image_view: undefined } };
-  c.receiveHistory(detail([input, partial], [meta("turn", { revision: 3 })]), "latest");
+  c.receiveActivity(activity(liveTurn([item], { state: "running" })));
+  const partial = { ...item, revision: 3000, tool: { ...item.tool, input_block: undefined, image_view: undefined } };
+  c.receiveHistory(detail([input, partial], [meta("turn", { status: "running", revision: 3000 })]), "latest");
   expect(retained(c)).toBe(1);
-  expect(c.getSnapshot().rows.find(row => row.id === item.id)?.item).toMatchObject({ revision: 3, tool: item.tool });
-  c.receiveHistory(detail([input, { ...item, revision: 3 }], [meta("turn", { revision: 3 })]), "latest");
+  expect(c.getSnapshot().rows.find(row => row.id === item.id)?.item).toEqual(item);
+  c.receiveHistory(detail([input, { ...item, revision: 3002 }], [meta("turn", { revision: 3002 })]), "latest");
   expect(retained(c)).toBe(0);
 });

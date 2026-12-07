@@ -1,7 +1,7 @@
 import type { ConversationItem, ConversationTurnMeta, DesktopConversationActivityPayload, DesktopConversationSendPayload,
   DesktopConversationTurnPayload, DesktopInputAttachmentPayload, SessionArtifactPayload, SessionDetailPayload } from "../../api/payloads";
 import { compactionBoundaries, restoreCompactionRows, type CompactionBoundary } from "./compaction-markers";
-import { mergeConversationItem } from "./tool-state";
+import { preferLiveItem } from "./tool-state";
 import { isSettled } from "./model";
 
 export interface PendingMessage {
@@ -117,7 +117,7 @@ function mergeStreamRows(saved: ConversationRow[], items: ConversationItem[], tu
     }
     if (unpersisted.length) preceding.set(item.id, unpersisted);
     unpersisted = [];
-    const merged = mergeConversationItem(item, row.item!);
+    const merged = preferLiveItem(item, row.item!);
     if (merged !== row.item) replacements.set(item.id, { ...conversationItemRow(merged), turnId, groupId: row.groupId });
   }
   return saved.flatMap(row => [...preceding.get(row.id) ?? [], replacements.get(row.id) ?? row]).concat(unpersisted);

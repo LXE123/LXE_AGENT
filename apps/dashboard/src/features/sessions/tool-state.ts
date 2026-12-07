@@ -1,10 +1,23 @@
 import type { ConversationItem, DesktopConversationStreamPayload } from "../../api/payloads";
 
-/** A background exec can finish between two model revisions, even after its turn has settled. */
+/**
+ * Merges two copies of one item from the same source: two history reads, or two stream snapshots.
+ * Their revisions share a clock. History revisions count transcript events and stream revisions
+ * count display mutations, so never compare across the two; use `preferLiveItem` instead.
+ */
 export function mergeConversationItem(previous: ConversationItem | undefined, incoming: ConversationItem): ConversationItem {
   if (!previous) return incoming;
   const newest = previous.revision > incoming.revision ? previous : incoming;
-  const other = newest === previous ? incoming : previous;
+  return mergePreferring(newest, newest === previous ? incoming : previous);
+}
+
+/** Until history records the turn's end, the live copy of each item is the current one. */
+export function preferLiveItem(live: ConversationItem, saved: ConversationItem): ConversationItem {
+  return mergePreferring(live, saved);
+}
+
+/** A background exec can finish between two model revisions, even after its turn has settled. */
+function mergePreferring(newest: ConversationItem, other: ConversationItem): ConversationItem {
   if (newest.kind !== "tool" || other.kind !== "tool") return newest;
   if (newest.tool.name === "exec" && newest.tool.status === "running" && other.tool.status !== "running") {
     return { ...newest, tool: { ...other.tool, input_block: newest.tool.input_block ?? other.tool.input_block } };

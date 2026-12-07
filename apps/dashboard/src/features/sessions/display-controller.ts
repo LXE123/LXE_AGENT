@@ -279,34 +279,18 @@ export class ConversationDisplayController {
       if (terminal(turn) && !shownTurns.has(id) && !current.has(id) && !pendingTurns.has(id)) this.turns.delete(id);
     }
   }
+  /**
+   * A turn hands off to history once history records its end. The runtime writes `turn_end` last,
+   * after the user input, every reply, tool result and partial text, whether the turn completed,
+   * failed or was stopped, so a settled turn in history already holds everything the turn saved.
+   * Live-only content (reasoning from an interrupted generation) leaves with the live copy, so the
+   * screen matches what reopening the session shows. Background exec completions keep their own
+   * task revision and are merged in `publish`.
+   */
   private confirmPersistedTurns(): void {
     const history = this.getHistoryProjection();
-    for (const [id, turn] of this.turns) {
-      const meta = history.turns.get(id);
-      if (!meta || !isSettled(meta.status)) continue;
-      const stream = turn.stream;
-      const userId = turn.client_message_id || turn.message_id;
-      const savedUser = (history.users.get(userId) ?? history.byId.get(`user:${userId}`))?.item;
-      if (turn.attachments?.some(file => savedUser?.kind !== "user" ||
-        !savedUser.attachments?.some(saved => saved.attachment_id === file.attachment_id))) continue;
-      const caughtUp = (meta.persisted_revision ?? meta.revision) >= (stream?.revision ?? 0);
-      const confirmed = stream?.items.every(item => {
-        const saved = history.byId.get(item.id)?.item;
-        if (saved?.kind !== item.kind || saved.revision < item.revision) return false;
-        if (saved.kind === "tool" && item.kind === "tool") return saved.tool.status !== "running" && saved.tool.status === item.tool.status;
-        return !("status" in saved) || saved.status !== "streaming";
-      });
-      if (!caughtUp && !confirmed) continue;
-      // Failed attempts can leave live-only reasoning. Background completions have an independent clock.
-      if (stream?.items.some(item => {
-        const saved = history.byId.get(item.id)?.item;
-        if (saved && saved.revision < item.revision) return true;
-        if (!saved && (item.kind === "thinking" || item.kind === "text" && item.status === "error")) return true;
-        return item.kind === "tool" && item.tool.status !== "running" &&
-          (saved?.kind !== "tool" || saved.tool.status === "running" ||
-            !!item.tool.input_block && !saved.tool.input_block || !!item.tool.result_block && !saved.tool.result_block ||
-            !!item.tool.error_block && !saved.tool.error_block || !!item.tool.image_view && !saved.tool.image_view);
-      })) continue;
+    for (const id of [...this.turns.keys()]) {
+      if (!isSettled(history.turns.get(id)?.status)) continue;
       this.turns.delete(id);
       const activity = this.state.activity;
       if (activity?.latest?.turn_id === id && activity.latest.stream) {

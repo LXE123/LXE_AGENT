@@ -14,7 +14,7 @@ flowchart TD
     tools --> exec["后台 exec · 任务快照与输出预览"]
     history --> detail["agentcli · dashboardSessionDetailPreview"]
     exec --> detail
-    detail -->|sessions.detail| controller["ConversationDisplayController · 窗口预算<br/>按 revision 与 persisted_revision 交接"]
+    detail -->|sessions.detail| controller["ConversationDisplayController · 窗口预算<br/>历史记下回合结束后交接"]
     stream -->|DesktopStreamBatchRequest| gateway["Gateway · local-conversation.ts<br/>调度队列与内存回合快照"]
     gateway -->|桌面增量与 activity| controller
     exec -->|background_task.changed| gateway
@@ -34,7 +34,7 @@ flowchart TD
 
 `sessions.detail` 用 `items` 返回内容，用 `turns` 返回回合信息，用 `messages_page` 返回游标。实时流按批发送展示项和回合状态的变化。类型定义见[共享契约](../../packages/foundation/protocol/src/generated/contracts.ts)和[桌面 RPC](../../packages/foundation/desktop-protocol/src/dashboard-rpc.ts)。
 
-**一条内容是一个 `ConversationItem`。** 六种 `kind` 共用 `id`（展示项身份）、`display_group_id`（所属展示组）、可选的 `turn_id`、`created_at`（Unix 时间戳，毫秒）和 `revision`（版本）。
+**一条内容是一个 `ConversationItem`。** 六种 `kind` 共用 `id`（展示项身份）、`display_group_id`（所属展示组）、可选的 `turn_id`、`created_at`（Unix 时间戳，毫秒）和 `revision`（版本）。历史和实时的 `revision` 是两种计数，只能在同一来源内比较，见下文交接一节。
 
 | `kind` | 内容 |
 | --- | --- |
@@ -45,7 +45,7 @@ flowchart TD
 | `compaction` | 时间线上的上下文压缩标记，可带 `compacted_count`。 |
 | `error` | 回合错误，用 `message` 携带错误文字。 |
 
-**一个回合共用一份 `ConversationTurnMeta`。** `turn_id` 关联各展示项。`status` 表示排队、运行、停止中或终态，也可为 `null`。`phase` 表示当前执行阶段，`started_at` 是开始时间（毫秒），两者都可省略。`elapsed_ms` 未知时为 `null`，`forkable` 为真时可从这里创建分支。`revision` 和可选的 `persisted_revision` 用于历史交接。
+**一个回合共用一份 `ConversationTurnMeta`。** `turn_id` 关联各展示项。`status` 表示排队、运行、停止中或终态，也可为 `null`。`phase` 表示当前执行阶段，`started_at` 是开始时间（毫秒），两者都可省略。`elapsed_ms` 未知时为 `null`，`forkable` 为真时可从这里创建分支。`revision` 和可选的 `persisted_revision` 是读取时已索引的 transcript 事件数，用来判断两次历史读取谁更新。
 
 产出文件随回合信息返回。Runtime 按回合汇总文件，跳过重复的 `artifact_id` 和同一回合内的重复路径，把公开字段写入 `artifacts`。前端直接把这份列表放在回合内容尾部，收起执行过程仍能看到文件。
 
@@ -79,10 +79,12 @@ Runtime 先划定页内展示组，再过滤技能注入、环境上下文和中
 ## 实时流如何交给历史
 
 1. **先接有序的增量。** 流内每次修改的 `revision` 递增，批次 `seq` 必须连续。Gateway 将批次应用到内存快照，同时把原批次发给 Dashboard。Dashboard 忽略重复批次，遇到缺口就重新查询 `sessions.activity`，从完整快照继续。[Gateway 批次处理](../../apps/gateway/src/orchestration/local-conversation.ts)
-2. **同一 ID 合到同一行。** 历史页用已索引的 transcript 事件数（最小为 1）作为 `revision` 和 `persisted_revision`。流中的 `revision` 随展示修改递增，写入回执里的 `persisted_revision` 则记录已索引的事件数。合并时，同一项取较高版本。只在一路出现的内容按共有项的位置插回，保留中途追加的输入和暂未写入的块。历史确认客户端 ID 和全部附件 ID 后，控制器才撤掉待发送记录。
-3. **历史确认后再释放实时副本。** 历史回合要先进入终态，并能查到发送时所带的附件。控制器检查历史的 `persisted_revision`（缺失时取 `revision`）是否达到流的 `revision`。也可以逐项确认，每个实时项都有同 ID、同类型且版本相同或更新的历史项，思考和正文都已结束，工具终态一致。
+2. **回合进行中，以实时副本为准。** 同一 ID 的项合到同一行，内容取实时那份；历史只补实时缺少的工具输入、结果、错误或图片引用。只在一路出现的内容按共有项的位置插回，保留中途追加的输入和暂未写入的块。历史确认客户端 ID 和全部附件 ID 后，控制器才撤掉待发送记录。
+3. **历史记下回合结束，就交接。** Runtime 写完用户输入、每次回复、工具结果和中断时保存的部分正文后，最后才写 `turn_end`。不论回合是完成、出错还是被停止，历史里只要出现这个回合的终态，它保存的内容就已全部在 transcript 里。控制器这时丢掉实时副本，此后这个回合只显示历史。
 
-回合版本追上后，还要检查展示内容。例如实时正文已到版本 7，即使历史回合到了版本 8，其中版本 3 的正文仍不能替换屏幕上的版本 7。历史缺少流里的思考或失败正文、已结束的工具在历史里仍在运行，或者工具缺少实时已有的输入、结果、错误或图片引用时，控制器也会保留实时副本。[控制器](../../apps/dashboard/src/features/sessions/display-controller.ts) · [逐项合并](../../apps/dashboard/src/features/sessions/tool-state.ts)
+不要拿历史和实时的 `revision` 比大小。历史的数是整个会话已索引的 transcript 事件数，会话越长越大；实时的数是这个回合内展示修改的次数，每回合从 0 开始，回答越长越大。两者比较的结果只反映会话和回答的长短，与哪份内容更新无关。同一来源内比较仍然有效：两次历史读取之间、两份实时快照之间，都取 `revision` 较大的那份。
+
+交接后屏幕与重新打开会话看到的一致。只存在于实时副本中的内容会随之消失，例如被停止或出错的那次生成里的思考，Runtime 中断时只保存正文。排队中就被停止的回合从未写入 transcript，没有终态可等，它的气泡由 Gateway 的回合状态显示。[控制器](../../apps/dashboard/src/features/sessions/display-controller.ts) · [逐项合并](../../apps/dashboard/src/features/sessions/tool-state.ts)
 
 **后台 `exec` 有自己的版本号。** 回合已结束时，命令仍可能在运行。agentcli 用同一份任务快照生成工具步骤，实时通过 `background_task.changed` 推送，读取历史时由 `dashboardSessionDetailPreview` 按回合和调用 ID 更新对应的 `exec` 行。Dashboard 先订阅更新，再用 `sessions.execTasks` 补齐快照，按会话、原回合、调用 ID 和 `exec_id` 识别任务，只接受更新的 `task.revision`。这样命令结束时可以单独更新原工具行，保留输入预览，迟到的运行中快照也不会把它改回去。[任务预览](../../apps/agent-cli/src/exec-display.ts) · [前端订阅与恢复](../../apps/dashboard/src/features/sessions/exec-live-output.ts)
 

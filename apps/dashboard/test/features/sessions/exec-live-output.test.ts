@@ -77,7 +77,8 @@ test("updates the original row after turn completion and ignores stale streams, 
   expect(rows()).toHaveLength(1);
   const id = rows()[0]!.id;
   expect(rowStep(rows()[0])?.result_block?.content).toBe("output-1");
-  controller.receiveHistory(detail([user("turn","run")],[meta("turn",{revision:0,persisted_revision:0})]), "latest");
+  // The settled turn hands off to history, which saved the call before the turn ended.
+  controller.receiveHistory(detail([user("turn","run"),tool("call","exec",update(0).step)],[meta("turn",{revision:3})]), "latest");
   controller.receiveActivity({ session_id: "s", active: null, queued: [], latest: turn("next-turn") });
   controller.receiveExecUpdate(update(3));
   controller.receiveExecUpdate(update(2));
