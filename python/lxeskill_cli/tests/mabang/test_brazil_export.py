@@ -3,6 +3,7 @@ import io
 import json
 from pathlib import Path
 from unittest.mock import AsyncMock
+from urllib.parse import parse_qs, urlsplit
 import pytest
 from openpyxl import Workbook
 from services.mabang.auth import MabangAuthContext
@@ -70,7 +71,7 @@ def setup_client(monkeypatch,tmp_path):
     fake.diagnostic=diagnostic
     fake.allocation_search=AsyncMock(side_effect=lambda kind,page: listing(23,page))
     fake.allocation_download=AsyncMock(return_value=b'original-xls')
-    fake.inventory_search=AsyncMock(return_value={'message':'<ul><a class="shopStock" data-id="1">SKU</a><li class="warehouseIds" data-id="1072376">巴西海外仓</li></ul>'})
+    fake.inventory_search=AsyncMock(return_value={'searchToken':'test-search-token','message':'<ul><a class="shopStock" data-id="1">SKU</a><li class="warehouseIds" data-id="1072376">巴西海外仓</li></ul>'})
     fake.inventory_page=AsyncMock(return_value={'pageHtml':paged(1,1,50)})
     fake.inventory_download=AsyncMock(return_value=b'original-xlsx')
     monkeypatch.setattr(workflow,'get_auth_context',AsyncMock(return_value=MabangAuthContext('test','test',{},'', '')))
@@ -122,6 +123,7 @@ def test_inventory_total_change_not_published(monkeypatch,tmp_path):
     fake=setup_client(monkeypatch,tmp_path)
     fake.inventory_page.side_effect=[{'pageHtml':paged(1,1,50)},{'pageHtml':paged(2,1,50)}]
     result=workflow.run({'params':{'reports':[INVENTORY]}})
+    fake.inventory_download.assert_awaited_once_with('test-search-token')
     assert result['error']['code']=='total_changed' and not result['artifacts']
 
 
@@ -210,6 +212,47 @@ def test_only_queries_retry_network_timeout(monkeypatch):
 def test_non_json_is_diagnostic(monkeypatch):
     c,_=http_client(monkeypatch,[Response(200,b'<html>actual maintenance</html>')])
     with pytest.raises(BrazilError,match='actual maintenance'):asyncio.run(c.inventory_search())
+
+
+def test_inventory_download_uses_token_from_the_current_search(monkeypatch, tmp_path):
+    search_token = 'current+search/token='
+    body = xlsx([{'库存SKU编号': 'SKU', '仓库': '巴西海外仓'}])
+    page = json.dumps({'success': True, 'pageHtml': paged(1, 1, 50)}).encode()
+    c, session = http_client(monkeypatch, [
+        Response(200, json.dumps({
+            'success': True, 'searchToken': search_token,
+            'message': '<ul><a class="shopStock" data-id="1">SKU</a>'
+                       '<li class="warehouseIds" data-id="1072376">巴西海外仓</li></ul>',
+        }).encode()),
+        Response(200, page),
+        Response(200, page),
+    ])
+    monkeypatch.setattr(workflow, 'get_auth_context', AsyncMock(return_value=c.context))
+    monkeypatch.setattr(workflow, 'dataset_dir', lambda *args: tmp_path / 'artifacts')
+    monkeypatch.setenv('LXE_DATA_ROOT', str(tmp_path / 'state'))
+
+    def download(url, **kwargs):
+        if parse_qs(urlsplit(url).query).get('searchToken') == [search_token]:
+            return Response(200, body)
+        return Response(200, json.dumps({
+            'success': False, 'message': '查询条件已被定义的索引覆盖，请重新下发搜索并导出',
+        }).encode())
+
+    session.get.side_effect = download
+
+    result = workflow.run({'params': {'reports': [INVENTORY]}})
+    assert result['success'], result.get('error')
+    assert result['tasks'][0]['row_count'] == 1
+    assert len(result['artifacts']) == 1
+    assert Path(result['artifacts'][0]['path']).read_bytes() == body
+
+
+def test_inventory_download_without_a_token_does_not_contact_erp(monkeypatch):
+    c, session = http_client(monkeypatch, [])
+    with pytest.raises(BrazilError) as error:
+        asyncio.run(c.inventory_download(None))
+    assert error.value.code == 'missing_search_token'
+    session.get.assert_not_called()
 
 
 def test_download_does_not_forward_auth_and_is_not_retried(monkeypatch):
