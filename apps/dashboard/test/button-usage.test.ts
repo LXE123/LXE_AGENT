@@ -36,7 +36,9 @@ const allowed = {
   "features/sessions/image-views.tsx": 2, // attachment preview tile or file card, image group disclosure with rotating chevron.
   "features/sessions/permissions.tsx": 1, // Composer permission picker trigger.
   "features/sessions/sent-attachments.tsx": 1, // image preview tile.
-  "features/sessions/view.tsx": 14, // Transcript disclosures, file cards, composer controls and session navigation.
+  "features/sessions/ConversationRows.tsx": 3, // Transcript disclosures and file cards.
+  "features/sessions/ConversationComposer.tsx": 8, // Attachment chips and composer controls.
+  "features/sessions/SessionsIndex.tsx": 3, // Session navigation.
   "features/sessions/virtual-window.tsx": 1, // floating jump-to-latest pill; it must stay opaque over transcript text.
   "features/sessions/workspaces.tsx": 2, // workspace group disclosure, sidebar new conversation control.
   "features/skills/view.tsx": 3, // catalog section disclosure, catalog item card.

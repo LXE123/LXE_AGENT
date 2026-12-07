@@ -6,7 +6,7 @@ const sharedStyles = "shared/ui/field.css";
 const exemptTypes = new Set(["hidden", "file", "range"]);
 const rawAllowList = {
   "desktop/shell.tsx": 1, // Settings sidebar search.
-  "features/sessions/view.tsx": 1, // Conversation sidebar search.
+  "features/sessions/SessionsIndex.tsx": 1, // Conversation sidebar search.
   "features/sessions/user-questions.tsx": 1, // Option switches between radio and checkbox.
   "features/sessions/SelectionQuote.tsx": 1, // Embedded selection comment.
   "shared/ui/browser-toolbar.tsx": 1, // Browser address bar.
