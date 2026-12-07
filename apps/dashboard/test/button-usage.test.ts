@@ -17,7 +17,7 @@ const css = files("**/*.css").map(file => {
 });
 
 const allowed = {
-  "desktop/shell.tsx": 1, // settings navigation item.
+  "desktop/settings-dialog.tsx": 1, // settings navigation item.
   "desktop/sidebar-status.tsx": 1, // sidebar settings and brand mark.
   "desktop/update-control.tsx": 2, // custom download progress ring.
   "desktop/windows-titlebar.tsx": 1, // Windows title-bar menu.

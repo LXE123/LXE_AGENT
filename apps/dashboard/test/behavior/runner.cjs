@@ -99,7 +99,9 @@ app.whenReady().then(async () => {
   };
   try {
     await load();
-    if (suite === "app-frame") {
+    if (suite === "settings-shell") {
+      await require("../desktop/settings-shell.cjs")({ win, js, step, load, waitFor, click, focus });
+    } else if (suite === "app-frame") {
       await require("./app-frame.cjs")({win,js,step,load,waitFor,click,settle,delay});
     } else if (suite === "conversation-showcase") {
       await require("./conversation-showcase.cjs")({win,js,step,load,waitFor,click,realClick,key,focus,settle});
