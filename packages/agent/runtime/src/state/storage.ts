@@ -41,6 +41,7 @@ import {
   legacyTranscriptMigrationHint,
   scanTranscriptBuffer,
   transcriptDisplayMarker,
+  transcriptReplacementKind,
   transcriptHeader,
   tryParseTranscriptEvent,
 } from "./transcript";
@@ -48,7 +49,7 @@ import { allPrepared, getPrepared, parseObject, text } from "./sql";
 import { indexHistoryImages, extractHistoryImage, type HistoryImageLocation } from "./history-images";
 import type { ConversationImagePreviewSource } from "./history-images";
 import { transcriptImageView, indexImageView } from "./image-views";
-import { currentTurnId, headerTurnEnds, isTerminalStatus, legacyTurnEnds, publishTranscript, type TerminalStatus } from "./transcript-nodes";
+import { currentTurnId, headerTurnEnds, isTerminalStatus, legacyTurnEnds, publishTranscript, startsTurn, type TerminalStatus } from "./transcript-nodes";
 import type { ToolReference } from "../tooling/tool-reference";
 import { UsageStore } from "./usage-store";
 import { SessionStatusStore } from "./session-status-store";
@@ -200,6 +201,20 @@ const displayRole = (message: JsonObject): string =>
   message.role === "user" && Array.isArray(message.content) && message.content.length > 0
     && message.content.every(b => parseObject(b).type === "tool_result") ? "tool" : text(message.role);
 
+const markerTurnId = (event: JsonObject, openTurnId: string): string =>
+  transcriptReplacementKind(event) === "compaction" ? openTurnId : "";
+
+/** Advance after assigning the event an owner, since a v2 end may be the compaction itself. */
+function openTurnAfter(event: JsonObject, openTurnId: string, latestTurnId: string, legacyEnds: ReadonlyMap<string, string>): string {
+  // Older transcripts could omit the turn_input reason on the initial user message.
+  const firstInput = !latestTurnId && event.kind === "message" && (!event.reason || event.reason === "runtime")
+    && displayRole(parseObject(event.message)) === "user";
+  if (typeof event.turn_id === "string" && event.turn_id && (startsTurn(event) || firstInput)) openTurnId = event.turn_id;
+  if (event.kind === "turn_end" && event.turn_id === openTurnId) return "";
+  if (typeof event.id === "string" && legacyEnds.get(openTurnId) === event.id) return "";
+  return openTurnId;
+}
+
 function projectDisplayGroups(sessionId: string, groups: DisplayGroup[], turns: ConversationTurnMeta[], revision: number, imageViews: ConversationImageView[]) {
   const messages: JsonObject[] = [];
   for (const group of groups) {
@@ -257,20 +272,28 @@ export const transcriptDisplayPage = (
   const groups: DisplayGroup[] = [];
   const latestGeneration = new Map<string, number>();
   const turnEnds = new Map<string, TerminalStatus>();
+  const legacyEnds = new Map<string, string>();
   const artifacts: RuntimeArtifactRecord[] = [];
   const imageViews: ConversationImageView[] = [];
   let pending: DisplayGroup | undefined;
   let contextTurn = "";
+  let openTurnId = "";
   let rawTotal = 0;
   for (const event of events) {
-    contextTurn = currentTurnId(event, contextTurn);
     if (event.kind === "turn_end" && isTerminalStatus(event.status)) turnEnds.set(text(event.turn_id), event.status);
-    if (event.kind === "transcript_header") for (const end of headerTurnEnds(event)) turnEnds.set(end.turn_id, end.status);
+    if (event.kind === "transcript_header") for (const end of headerTurnEnds(event)) {
+      turnEnds.set(end.turn_id, end.status);
+      legacyEnds.set(end.turn_id, end.id);
+    }
+    const turnBeforeEvent = openTurnId;
+    openTurnId = openTurnAfter(event, openTurnId, contextTurn, legacyEnds);
+    contextTurn = currentTurnId(event, contextTurn);
     const message = parseObject(event.message);
     const role = displayRole(message);
     const artifact = transcriptArtifact(event);
     if (artifact) artifacts.push(artifact);
-    const turnId = text(event.turn_id) || contextTurn;
+    const marker = transcriptDisplayMarker(event);
+    const turnId = marker ? markerTurnId(event, turnBeforeEvent) : text(event.turn_id) || contextTurn;
     const isResponse = role === "assistant" || role === "tool" || !!artifact || !!transcriptTurnError(event);
     if (event.kind === "message") rawTotal++;
     else if (event.kind === "image_view") {
@@ -281,9 +304,9 @@ export const transcriptDisplayPage = (
         if (pending && !pending.turnId) pending.turnId = view.turn_id;
       }
       continue;
-    } else if (!isResponse && !transcriptDisplayMarker(event)) continue;
+    } else if (!isResponse && !marker) continue;
     if (!isResponse || !pending || turnId && pending.turnId && turnId !== pending.turnId) {
-      pending = { number: groups.length, turnId: transcriptDisplayMarker(event) ? "" : turnId, events: [] };
+      pending = { number: groups.length, turnId, events: [] };
       groups.push(pending);
     }
     if (isResponse) pending.turnId ||= turnId;
@@ -351,6 +374,7 @@ interface TranscriptFileState {
   display_group_count: number;
   last_display_kind: string;
   latest_turn_id: string;
+  open_turn_id: string;
 }
 
 export interface SqliteRuntimeStoreOptions {
@@ -453,6 +477,7 @@ export class SqliteRuntimeStore implements RuntimeStore {
           display_group_count INTEGER NOT NULL DEFAULT 0,
           last_display_kind TEXT NOT NULL DEFAULT '',
           latest_turn_id TEXT NOT NULL DEFAULT '',
+          open_turn_id TEXT NOT NULL DEFAULT '',
           updated_at REAL NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS transcript_display_groups (
@@ -499,8 +524,12 @@ export class SqliteRuntimeStore implements RuntimeStore {
         CREATE INDEX IF NOT EXISTS idx_transcript_attachments_path
           ON transcript_attachments (path COLLATE NOCASE);
       `);
-      if (!this.allPrepared<{ name: string }>("PRAGMA table_info(transcript_file_state)").some(column => column.name === "latest_turn_id")) {
+      const fileStateColumns = this.allPrepared<{ name: string }>("PRAGMA table_info(transcript_file_state)");
+      if (!fileStateColumns.some(column => column.name === "latest_turn_id")) {
         database.exec("ALTER TABLE transcript_file_state ADD COLUMN latest_turn_id TEXT NOT NULL DEFAULT ''; DELETE FROM transcript_file_state");
+      }
+      if (!fileStateColumns.some(column => column.name === "open_turn_id")) {
+        database.exec("ALTER TABLE transcript_file_state ADD COLUMN open_turn_id TEXT NOT NULL DEFAULT ''; DELETE FROM transcript_file_state");
       }
       const columns = this.allPrepared<{ name: string }>("PRAGMA table_info(agent_sessions)");
       if (!columns.some(column => column.name === "blank")) {
@@ -1970,7 +1999,7 @@ export class SqliteRuntimeStore implements RuntimeStore {
     }
     const rawState = this.getPrepared<Record<string, unknown>>(`
       SELECT file_size, mtime_ms, indexed_bytes, event_count, raw_message_count,
-             display_group_count, last_display_kind, latest_turn_id
+             display_group_count, last_display_kind, latest_turn_id, open_turn_id
       FROM transcript_file_state WHERE session_id = ?
     `, sessionId);
     const state: TranscriptFileState | undefined = rawState ? {
@@ -1982,6 +2011,7 @@ export class SqliteRuntimeStore implements RuntimeStore {
       display_group_count: Number(rawState.display_group_count ?? 0),
       last_display_kind: text(rawState.last_display_kind),
       latest_turn_id: text(rawState.latest_turn_id),
+      open_turn_id: text(rawState.open_turn_id),
     } : undefined;
     if (
       state &&
@@ -2000,6 +2030,8 @@ export class SqliteRuntimeStore implements RuntimeStore {
     let rawMessageCount = rebuild ? 0 : state.raw_message_count;
     let displayGroupCount = rebuild ? 0 : state.display_group_count;
     let latestTurnId = rebuild ? "" : state.latest_turn_id;
+    let openTurnId = rebuild ? "" : state.open_turn_id;
+    const legacyEnds = new Map<string, string>();
     let lastDisplayKind = rebuild ? "" : state.last_display_kind;
     let groupTurnId = displayGroupCount ? this.getPrepared<{ turn_id: string }>(
       "SELECT turn_id FROM transcript_display_groups WHERE session_id=? AND group_number=?", sessionId, displayGroupCount - 1)?.turn_id ?? "" : "";
@@ -2023,14 +2055,17 @@ export class SqliteRuntimeStore implements RuntimeStore {
       for (const line of scanned.lines) {
         const event = line.event;
         eventCount += 1;
-        latestTurnId = currentTurnId(event, latestTurnId);
         const ends = event.kind === "transcript_header" ? headerTurnEnds(event)
           : event.kind === "turn_end" && isTerminalStatus(event.status)
             ? [{ turn_id: text(event.turn_id), id: text(event.id), status: event.status }] : [];
         for (const end of ends) {
+          if (event.kind === "transcript_header") legacyEnds.set(end.turn_id, end.id);
           this.db().query("INSERT OR REPLACE INTO transcript_turn_ends (session_id, turn_id, entry_id, status) VALUES (?, ?, ?, ?)")
             .run(sessionId, end.turn_id, end.id, end.status);
         }
+        const turnBeforeEvent = openTurnId;
+        openTurnId = openTurnAfter(event, openTurnId, latestTurnId, legacyEnds);
+        latestTurnId = currentTurnId(event, latestTurnId);
         if (text(event.kind) === "turn_context") latestContext = event;
         if (event.kind === "model_selection") {
           if (!Number.isSafeInteger(event.version) || Number(event.version) < 1) throw new Error("invalid session model selection version");
@@ -2179,13 +2214,13 @@ export class SqliteRuntimeStore implements RuntimeStore {
           continue;
         }
         if (transcriptDisplayMarker(event)) {
+          groupTurnId = markerTurnId(event, turnBeforeEvent);
           this.db().query(`
             INSERT INTO transcript_display_groups
               (session_id, group_number, byte_start, byte_end, group_kind, turn_id)
-            VALUES (?, ?, ?, ?, 'marker', '')
-          `).run(sessionId, displayGroupCount, line.byteStart, line.byteEnd);
+            VALUES (?, ?, ?, ?, 'marker', ?)
+          `).run(sessionId, displayGroupCount, line.byteStart, line.byteEnd, groupTurnId);
           displayGroupCount += 1;
-          groupTurnId = "";
           lastDisplayKind = "marker";
         }
       }
@@ -2210,8 +2245,8 @@ export class SqliteRuntimeStore implements RuntimeStore {
       this.db().query(`
         INSERT INTO transcript_file_state (
           session_id, file_size, mtime_ms, indexed_bytes, event_count,
-          raw_message_count, display_group_count, last_display_kind, latest_turn_id, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          raw_message_count, display_group_count, last_display_kind, latest_turn_id, open_turn_id, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(session_id) DO UPDATE SET
           file_size = excluded.file_size,
           mtime_ms = excluded.mtime_ms,
@@ -2221,6 +2256,7 @@ export class SqliteRuntimeStore implements RuntimeStore {
           display_group_count = excluded.display_group_count,
           last_display_kind = excluded.last_display_kind,
           latest_turn_id = excluded.latest_turn_id,
+          open_turn_id = excluded.open_turn_id,
           updated_at = excluded.updated_at
       `).run(
         sessionId,
@@ -2232,6 +2268,7 @@ export class SqliteRuntimeStore implements RuntimeStore {
         displayGroupCount,
         lastDisplayKind,
         latestTurnId,
+        openTurnId,
         Date.now() / 1_000,
       );
     });
@@ -2245,6 +2282,7 @@ export class SqliteRuntimeStore implements RuntimeStore {
       display_group_count: displayGroupCount,
       last_display_kind: lastDisplayKind,
       latest_turn_id: latestTurnId,
+      open_turn_id: openTurnId,
     };
   }
 

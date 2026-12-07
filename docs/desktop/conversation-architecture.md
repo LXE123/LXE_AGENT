@@ -39,10 +39,10 @@ flowchart TD
 | `kind` | 内容 |
 | --- | --- |
 | `user` | 用户文字，可带附件、客户端和服务端消息 ID。回合中途追加的输入可带 `steering: true`。 |
-| `thinking` | 思考文字、状态和 `redacted_count`（已隐藏的思考块数）。 |
+| `thinking` | 执行过程中的思考文字、状态和 `redacted_count`（已隐藏的思考块数）。 |
 | `text` | 助手正文、状态和 `presentation`。`process` 进入执行过程，`final` 显示为回答。 |
 | `tool` | `call_id` 关联一次调用，`tool` 保存这次调用的 `ToolStep`，包括状态、耗时和可用的输入、结果或错误预览。 |
-| `compaction` | 时间线上的上下文压缩标记，可带 `compacted_count`。 |
+| `compaction` | 上下文压缩标记，可带 `compacted_count`。回合内的压缩随执行过程展开，首轮前和两轮之间的压缩显示在时间线上。 |
 | `error` | 回合错误，用 `message` 携带错误文字。 |
 
 **一个回合共用一份 `ConversationTurnMeta`。** `turn_id` 关联各展示项。`status` 表示排队、运行、停止中或终态，也可为 `null`。`phase` 表示当前执行阶段，`started_at` 是开始时间（毫秒），两者都可省略。`elapsed_ms` 未知时为 `null`，`forkable` 为真时可从这里创建分支。`revision` 和可选的 `persisted_revision` 是读取时已索引的 transcript 事件数，用来判断两次历史读取谁更新。
@@ -72,9 +72,11 @@ flowchart TD
 | 用户输入 | `user:<标识>`。依次取 `client_message_id`、`message_id`、投影来源 ID（历史中为 `display_id`）。桌面待发送的气泡从一开始就用客户端 ID。 |
 | 正文与思考 | `<msgId>:<contentIndex>`。优先用助手消息的 `id`，旧历史缺失时用 `display_id`，再回退到组 ID。通常取内容块的数组下标，`assistant_partial` 保存了原始 `contentIndex` 时沿用原值。 |
 | 工具 | `tool:<owner>:<callId>`，两段分别经过 `encodeURIComponent`。优先以回合 ID 为 `owner`，缺失时用组 ID。调用和结果共用一项，旧记录缺少调用 ID 时以消息 ID 和块下标代替，并按出现顺序配对匿名调用。 |
-| 压缩与错误 | 压缩标记用 `compaction:<display_id>`。回合错误用 `error:<turn_id>`，历史投影把该错误的 `display_id` 设为回合 ID，与实时错误一致。 |
+| 压缩与错误 | 压缩标记用 `compaction:<display_id>`。展示索引按事件位置给回合内的标记补上 `turn_id`。回合错误用 `error:<turn_id>`，历史投影把该错误的 `display_id` 设为回合 ID，与实时错误一致。 |
 
 Runtime 先划定页内展示组，再过滤技能注入、环境上下文和中止通知等内部消息。即使整组没有可见项，它仍出现在 `messages_page.group_cursors` 中，前端翻页可以越过这个组。如果工具调用和结果分在两页，Runtime 会补读同回合的相关组配对，把工具行留在首次出现的位置。
+
+从回合输入到 `turn_end`，请求前（`pre_call`）、溢出后（`overflow`）和最终回答后（`post_turn`）的压缩都按记录顺序进入执行过程。运行中读到历史压缩标记时，它就在对应位置出现。上下文重置和记忆清空沿用原来的时间线标记。升级后首次启动会从原始记录重建一次旧会话的展示索引。
 
 ## 实时流如何交给历史
 
@@ -96,7 +98,7 @@ Runtime 先划定页内展示组，再过滤技能注入、环境上下文和中
 | [model.ts](../../apps/dashboard/src/features/sessions/model.ts) | 按游标拼接前后页、刷新最新页。阅读窗口与保留的最新页合计按 60 组、16 MiB 序列化展示数据控制，优先从远离阅读位置的一端整组淘汰，可见组允许超限。 |
 | [live-stream.ts](../../apps/dashboard/src/features/sessions/live-stream.ts) | 把一批 mutations 应用到 activity，报告已应用、已忽略或有缺口，供事件订阅端恢复。 |
 | [presentation.ts](../../apps/dashboard/src/features/sessions/presentation.ts) | 将历史、流和待发送输入排成展示行，安排回合状态、文件和回答页脚的位置。 |
-| [image-view-groups.ts](../../apps/dashboard/src/features/sessions/image-view-groups.ts) / [process.ts](../../apps/dashboard/src/features/sessions/process.ts) | 先合并同一回合内相邻且成功的读图行，再生成执行过程标题，按回合状态和用户的展开选择筛出可见行。 |
+| [image-view-groups.ts](../../apps/dashboard/src/features/sessions/image-view-groups.ts) / [process.ts](../../apps/dashboard/src/features/sessions/process.ts) | 合并相邻的成功读图行。执行过程折叠思考、工具、过程正文和回合内压缩，标题沿用状态和耗时。用户输入（含中途追加）、最终回答、错误、状态信息、产出文件和回答页脚仍按原规则展示。 |
 | [view.tsx](../../apps/dashboard/src/features/sessions/view.tsx) | `SessionDetailView` 装配详情页，把可见行、翻页和滚动回调交给虚拟列表 [ConversationWindow](../../apps/dashboard/src/features/sessions/virtual-window.tsx)，并接入输入框。 |
 | [ConversationRows.tsx](../../apps/dashboard/src/features/sessions/ConversationRows.tsx) | `UnifiedConversationRow` 绘制用户气泡、回答、思考、工具详情、图片组、错误和文件列表等行。 |
 | [ConversationComposer.tsx](../../apps/dashboard/src/features/sessions/ConversationComposer.tsx) | 管理草稿与附件，提供发送、停止、模型和思考等级选择，并接入问题和审批卡片。 |

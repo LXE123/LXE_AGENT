@@ -1,6 +1,6 @@
 import type { ConversationItem, ConversationTurnMeta, DesktopConversationActivityPayload, DesktopConversationSendPayload,
   DesktopConversationTurnPayload, DesktopInputAttachmentPayload, SessionArtifactPayload, SessionDetailPayload } from "../../api/payloads";
-import { compactionBoundaries, restoreCompactionRows, type CompactionBoundary } from "./compaction-markers";
+import { compactionBoundaries, isTimelineCompaction, restoreCompactionRows, type CompactionBoundary } from "./compaction-markers";
 import { preferLiveItem } from "./tool-state";
 import { isSettled } from "./model";
 
@@ -37,10 +37,11 @@ export interface ConversationHistoryProjection {
 }
 
 export function conversationItemRow(item: ConversationItem): ConversationRow {
+  const processItem = item.kind === "thinking" || item.kind === "tool" || (item.kind === "compaction" && !!item.turn_id);
   return { id: item.id, groupId: item.display_group_id, turnId: item.turn_id ?? "", createdAt: item.created_at, item,
     kind: item.kind === "tool" || item.kind === "compaction" ? item.kind : "message",
     ...(item.kind === "thinking" && item.status !== "error" && !item.redacted_count && !item.text.trim() ? { hidden: true } : {}),
-    presentation: item.kind === "text" ? item.presentation : item.kind === "thinking" || item.kind === "tool" ? "process" : undefined,
+    presentation: item.kind === "text" ? item.presentation : processItem ? "process" : undefined,
     status: "status" in item ? item.status : item.kind === "user" ? "saved" : undefined };
 }
 const owner = (row: ConversationRow) => row.turnId ? `turn:${row.turnId}` : `group:${row.groupId}`;
@@ -79,7 +80,7 @@ export function projectConversationHistory(source: History): ConversationHistory
   const turns = new Map(source.turns.map(turn => [turn.turn_id, turn]));
   const buckets = new Map<string, ConversationRow[]>();
   for (const row of raw) {
-    if (row.kind === "compaction") continue;
+    if (isTimelineCompaction(row)) continue;
     const key = owner(row);
     const bucket = buckets.get(key) ?? [];
     bucket.push(row);
@@ -127,7 +128,6 @@ export function composeConversationRows(projection: ConversationHistoryProjectio
   if (!live.length && !pending.length) return projection.rows;
   const groups = new Map(projection.groups);
   const metadata = new Map(projection.turns);
-  const boundaries = [...projection.compactions];
   const liveInputs = new Set(live.map(turn => turn.client_message_id));
   for (const turn of live) {
     const key = `turn:${turn.turn_id}`;
@@ -150,8 +150,7 @@ export function composeConversationRows(projection: ConversationHistoryProjectio
       elapsed_ms: turn.settled_at && turn.started_at ? turn.settled_at - turn.started_at : meta?.elapsed_ms ?? turn.stream?.display_metrics.elapsed_ms ?? null,
       artifacts: meta?.artifacts ?? [] };
     metadata.set(turn.turn_id, liveMeta);
-    boundaries.push(...compactionBoundaries(rows).filter(boundary => !projection.byId.has(boundary.row.id)));
-    groups.set(key, decorate(rows.filter(row => row.kind !== "compaction"), liveMeta));
+    groups.set(key, decorate(rows, liveMeta));
   }
   for (const send of pending) {
     const id = `user:${send.pendingId}`;
@@ -171,7 +170,7 @@ export function composeConversationRows(projection: ConversationHistoryProjectio
     } else rows.push({ ...newRow, error: send.error });
     groups.set(key, decorate(rows, metadata.get(turnId)));
   }
-  return publishRows(groups, boundaries);
+  return publishRows(groups, projection.compactions);
 }
 
 export function conversationRows(detail: History, live: DesktopConversationTurnPayload[], pending: PendingMessage[]) {

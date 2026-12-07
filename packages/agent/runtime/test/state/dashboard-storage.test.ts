@@ -5,12 +5,125 @@ import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import type { RuntimeMessage } from "../../src/engine/types";
 import { InvalidTranscriptCursorError, SqliteRuntimeStore, transcriptDisplayPage } from "../../src/state/storage";
+import { parseTranscriptText } from "../../src/state/transcript";
 import { removeTemporaryRoot } from "../temp-directory";
 import { testWorkspace } from "../workspace";
 
 const roots: string[] = [];
 afterEach(async () => {
   for (const root of roots.splice(0)) await removeTemporaryRoot(root);
+});
+
+async function compactionStore() {
+  const root = mkdtempSync(join(tmpdir(), "lxe-compaction-turn-"));
+  roots.push(root);
+  const database = join(root, "agent.sqlite3");
+  const store = new SqliteRuntimeStore(database);
+  await store.start();
+  await store.ensureSession({ workspace: testWorkspace, session_id: "s", source: {} });
+  const path = join(root, "session_transcripts", "s.jsonl");
+  const compact = (trigger: string, count: number) =>
+    store.replaceMessages("s", [], "compaction", { trigger, compacted_count: count });
+  return { store, database, path, compact };
+}
+
+test("direct and indexed pages give only in-turn compactions the open turn in transcript order", async () => {
+  const { store, path, compact } = await compactionStore();
+  try {
+    await compact("pre_call", 1);
+    await store.appendMessage("s", { role: "user", content: "start" }, "turn_input", "t");
+    await compact("pre_call", 2);
+    await store.appendMessage("s", { role: "assistant", content: "working" }, "assistant_response", "t");
+    await compact("pre_call", 3);
+    await compact("overflow", 4);
+    await store.resetContext("s", "context_reset");
+    await store.resetContext("s", "memory_clear");
+    await store.appendMessage("s", { role: "assistant", content: "done" }, "assistant_response", "t");
+    await compact("post_turn", 5);
+    await store.appendTurnEnd("s", "t", "completed");
+    await compact("post_turn", 6);
+    await store.appendMessage("s", { role: "user", content: "next" }, "turn_input", "next");
+
+    const events = parseTranscriptText(readFileSync(path, "utf8"));
+    const compactions = events.filter(event => event.patch_kind === "compaction");
+    expect(compactions).toHaveLength(6);
+    for (const event of compactions) expect(event).not.toHaveProperty("turn_id");
+    const full = await store.loadTranscriptDisplayPage("s", { limit: 20 });
+    expect(transcriptDisplayPage("s", events, { limit: 20 })).toEqual(full);
+    expect(full.items.map(item => ({ ...item, turn_id: item.turn_id ?? null }))).toMatchObject([
+      { kind: "compaction", compacted_count: 1, turn_id: null },
+      { kind: "user", turn_id: "t" },
+      { kind: "compaction", compacted_count: 2, turn_id: "t" },
+      { kind: "text", text: "working", presentation: "process", turn_id: "t" },
+      { kind: "compaction", compacted_count: 3, turn_id: "t" },
+      { kind: "compaction", compacted_count: 4, turn_id: "t" },
+      { kind: "text", text: "[上下文已重置]", turn_id: null },
+      { kind: "text", text: "[上下文记忆已清空]", turn_id: null },
+      { kind: "text", text: "done", presentation: "final", turn_id: "t" },
+      { kind: "compaction", compacted_count: 5, turn_id: "t" },
+      { kind: "compaction", compacted_count: 6, turn_id: null },
+      { kind: "user", turn_id: "next" },
+    ]);
+    expect(full.turns.map(turn => turn.turn_id)).toEqual(["t", "next"]);
+    expect(full.page).toMatchObject({ total: 12, raw_message_total: 4 });
+    const target = { limit: 2, turnId: "t" };
+    expect((await store.loadTranscriptDisplayPage("s", target)).items).toEqual(full.items.slice(1, 3));
+    expect(transcriptDisplayPage("s", events, target).items).toEqual(full.items.slice(1, 3));
+  } finally { await store.stop(); }
+});
+
+test("incremental indexing resumes the open turn and keeps it closed after turn_end", async () => {
+  const { store, compact } = await compactionStore();
+  try {
+    await store.appendMessage("s", { role: "user", content: "start" }, "turn_input", "t");
+    expect((await store.loadTranscriptDisplayPage("s", { limit: 1 })).items).toMatchObject([{ kind: "user", turn_id: "t" }]);
+    await store.stop();
+    await store.start();
+    await compact("pre_call", 2);
+    const inside = await store.loadTranscriptDisplayPage("s", { limit: 1 });
+    expect(inside.items).toMatchObject([{ kind: "compaction", turn_id: "t" }]);
+    expect(inside.turns).toMatchObject([{ turn_id: "t", status: null }]);
+
+    await store.appendTurnEnd("s", "t", "completed");
+    await store.appendLoadedTools("s", "t", [{ name: "lookup" }], new AbortController().signal);
+    await compact("pre_call", 3);
+    const outside = await store.loadTranscriptDisplayPage("s", { limit: 1 });
+    expect(outside.items).toMatchObject([{ kind: "compaction", compacted_count: 3 }]);
+    expect(outside.items[0]).not.toHaveProperty("turn_id");
+    expect(outside.turns).toEqual([]);
+    expect((await store.sessionDetail("s", { limit: 1 }))?.has_forkable_turn).toBe(true);
+  } finally { await store.stop(); }
+});
+
+test("startup rebuilds an old compaction index once and preserves the transcript and cursors", async () => {
+  const { store, database, path, compact } = await compactionStore();
+  try {
+    await store.appendMessage("s", { role: "user", content: "start" }, "turn_input", "t");
+    await compact("pre_call", 2);
+    await store.appendTurnEnd("s", "t", "completed");
+    const before = await store.loadTranscriptDisplayPage("s", { limit: 2 });
+    const transcript = readFileSync(path, "utf8");
+    await store.stop();
+    const old = new Database(database);
+    old.exec("ALTER TABLE transcript_file_state DROP COLUMN open_turn_id");
+    expect(old.run("UPDATE transcript_display_groups SET turn_id='' WHERE group_kind='marker'").changes).toBe(1);
+    old.close();
+
+    await store.start();
+    const db = new Database(database);
+    try {
+      expect(db.query("SELECT group_kind, turn_id, has_generation FROM transcript_display_groups WHERE group_number=1").get())
+        .toEqual({ group_kind: "marker", turn_id: "t", has_generation: 0 });
+      expect(await store.loadTranscriptDisplayPage("s", { limit: 2 })).toEqual(before);
+      expect(readFileSync(path, "utf8")).toBe(transcript);
+      // A second rebuild would overwrite this timestamp even if both starts share a clock tick.
+      db.run("UPDATE transcript_file_state SET updated_at=1 WHERE session_id='s'");
+      const state = db.query("SELECT latest_turn_id, open_turn_id, updated_at FROM transcript_file_state WHERE session_id='s'");
+      await store.stop();
+      await store.start();
+      expect(state.get()).toEqual({ latest_turn_id: "t", open_turn_id: "", updated_at: 1 });
+    } finally { db.close(); }
+  } finally { await store.stop(); }
 });
 
 test("old compaction events retain identical indexed/direct markers across the one-time node migration", async () => {
