@@ -8,6 +8,7 @@ import { InvalidTranscriptCursorError, SqliteRuntimeStore, transcriptDisplayPage
 import { parseTranscriptText } from "../../src/state/transcript";
 import { removeTemporaryRoot } from "../temp-directory";
 import { testWorkspace } from "../workspace";
+import { appendLegacyResetPatch } from "./legacy-reset-fixture";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -36,8 +37,8 @@ test("direct and indexed pages give only in-turn compactions the open turn in tr
     await store.appendMessage("s", { role: "assistant", content: "working" }, "assistant_response", "t");
     await compact("pre_call", 3);
     await compact("overflow", 4);
-    await store.resetContext("s", "context_reset");
-    await store.resetContext("s", "memory_clear");
+    appendLegacyResetPatch(path, "context_reset", 0);
+    appendLegacyResetPatch(path, "memory_clear", 0);
     await store.appendMessage("s", { role: "assistant", content: "done" }, "assistant_response", "t");
     await compact("post_turn", 5);
     await store.appendTurnEnd("s", "t", "completed");
@@ -577,8 +578,9 @@ describe("SqliteRuntimeStore dashboard queries", () => {
     ]);
     expect(detail?.messages_page).toMatchObject({ total: 4, raw_message_total: 3 });
 
-    await store.resetContext("compacted", "context_reset");
-    await store.resetContext("compacted", "memory_clear");
+    const path = join(root, "session_transcripts", "compacted.jsonl");
+    appendLegacyResetPatch(path, "context_reset", 2);
+    appendLegacyResetPatch(path, "memory_clear", 0);
     const markers = (await store.loadTranscriptDisplayPage("compacted", { limit: 20 })).items;
     expect(markers.filter(item => item.kind === "compaction")).toMatchObject([{ compacted_count: 2 }]);
     expect(markers.slice(-2)).toMatchObject([{ text: "[上下文已重置]" }, { text: "[上下文记忆已清空]" }]);
@@ -588,6 +590,16 @@ describe("SqliteRuntimeStore dashboard queries", () => {
     await store.stop();
   });
 });
+
+function seedLegacyDisplayReset(path: string, sessionId: string, resetAt: number) {
+  const db = new Database(path);
+  try {
+    const envelope = { epoch: "legacy-reset", reset_at: resetAt, snapshot: null };
+    const result = db.query("UPDATE agent_sessions SET context_display = ? WHERE session_id = ?")
+      .run(JSON.stringify(envelope), sessionId);
+    expect(result.changes).toBe(1);
+  } finally { db.close(); }
+}
 
 test("context display survives store restart, preserves capacity and never changes transcript or activity time", async () => {
   const root = mkdtempSync(join(tmpdir(), "lxe-context-display-"));
@@ -613,13 +625,12 @@ test("context display survives store restart, preserves capacity and never chang
   expect(restored?.context_display).toEqual(snapshot);
   expect((restored?.session as {last_active_at:number}).last_active_at).toBe((before?.session as {last_active_at:number}).last_active_at);
   expect(await store.loadMessages("s")).toEqual([{role:"user",content:"hello"}]);
-  // Reset fences both queued and late writes from the previous runtime epoch.
-  const resetting=store.resetContext("s");
-  const late=store.saveContextDisplay("s",epoch!,{...snapshot,updated_at:snapshot.updated_at+2});
-  await Promise.all([resetting,late]);
+  // A persisted reset fences late writes from the previous runtime epoch.
+  seedLegacyDisplayReset(path, "s", snapshot.updated_at);
+  await store.saveContextDisplay("s",epoch!,{...snapshot,updated_at:snapshot.updated_at+2});
   expect((await store.sessionDetail("s",{limit:10}))?.context_display).toBeNull();
   expect(await store.beginContextDisplay("s",snapshot.updated_at-1)).toBeUndefined();
-  const newEpoch=await store.beginContextDisplay("s",Date.now()+1);
+  const newEpoch=await store.beginContextDisplay("s",snapshot.updated_at+1);
   expect(newEpoch).not.toBe(epoch);
   await store.saveContextDisplay("s",newEpoch!,{...snapshot,context_tokens:0});
   expect((await store.sessionDetail("s",{limit:10}))?.context_display).toMatchObject({context_tokens:0});
@@ -635,7 +646,8 @@ test("context display survives store restart, preserves capacity and never chang
 
 test("old sessions recover latest turn consumption separately from unknown occupancy", async () => {
   const root=mkdtempSync(join(tmpdir(),"lxe-context-usage-")); roots.push(root);
-  const store=new SqliteRuntimeStore(join(root,"agent.sqlite3"));
+  const path = join(root, "agent.sqlite3");
+  const store=new SqliteRuntimeStore(path);
   await store.start();
   await store.ensureSession({workspace:testWorkspace,session_id:"s",source:{}});
   expect((await store.sessionDetail("s",{limit:10}))?.latest_turn_usage).toBeNull();
@@ -647,7 +659,7 @@ test("old sessions recover latest turn consumption separately from unknown occup
   const detail=await store.sessionDetail("s",{limit:10});
   expect(detail?.context_display).toBeNull();
   expect(detail?.latest_turn_usage).toEqual({input_tokens:200,output_tokens:20,cache_read_input_tokens:40,cache_creation_input_tokens:0});
-  await store.resetContext("s","memory_clear");
+  seedLegacyDisplayReset(path, "s", 3_000);
   expect((await store.sessionDetail("s",{limit:10}))?.latest_turn_usage).toBeNull();
   await store.stop();
 });
