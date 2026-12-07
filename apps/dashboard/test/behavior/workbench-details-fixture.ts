@@ -77,6 +77,7 @@ export const fixtureTaskSkill = {
 export function createSkillTaskFixture(calls: { operation: string; input?: unknown }[]) {
   let phase: "queued" | "running" | "completed" | "cancelled" = "running";
   let extraFields: SkillTaskField[] = [];
+  let extraSkills: unknown[] = [];
   let sendError = "";
   const permissionErrors = new Map<PermissionMode, string>();
   const sessions: Pick<SessionPayload, "session_id" | "workspace_id" | "blank" | "permission_mode">[] = [];
@@ -99,6 +100,8 @@ export function createSkillTaskFixture(calls: { operation: string; input?: unkno
       phase(value: typeof phase) { phase = value; },
       deleteSession(id: string) { deleted.add(id); },
       extraFields(fields: SkillTaskField[]) { extraFields = fields; },
+      /** More installed skills with tasks, listed after the fixture skill on the next `skills.list`. */
+      extraSkills(skills: unknown[]) { extraSkills = skills; },
       sendError(message: string) { sendError = message; },
       permissionError(mode: PermissionMode, message: string) { permissionErrors.set(mode, message); },
       holdOutcomes(turnId: string) { heldTurn = turnId; },
@@ -112,7 +115,7 @@ export function createSkillTaskFixture(calls: { operation: string; input?: unkno
     rpc(call: { operation: string; input: Record<string, unknown> }): unknown {
       if (call.operation === "skills.list") {
         const tasks = fixtureTaskSkill.tasks.map(task => ({ ...task, fields: [...task.fields, ...extraFields] }));
-        return { items: [{ ...fixtureTaskSkill, tasks }], total: 1 };
+        return { items: [{ ...fixtureTaskSkill, tasks }, ...extraSkills], total: 1 + extraSkills.length };
       }
       if (call.operation === "sessions.send" && sendError) throw new Error(sendError);
       if (call.operation === "sessions.send" && !call.input.session_id) return { session_id: "task-session", turn_id: turn("task-turn"), message_id: "task-message", created: true, state: "queued" };

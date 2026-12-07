@@ -78,3 +78,16 @@
 /* Notices above the skill task cards: load errors, skills whose task form is invalid, or none yet. */
 .workbench-theme .workbench-directory > .workbench-task-notice { margin-bottom: var(--space-12); }
 .workbench-task-problems { margin: var(--space-6) 0 0; padding-left: var(--space-16); display: grid; gap: var(--space-4); overflow-wrap: anywhere; }
+
+/* Skill task filters: type on the left, search on the right; they stack in narrow windows. */
+.workbench-theme .workbench-task-filters {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); margin-bottom: var(--space-16);
+}
+.workbench-theme .workbench-task-search { width: min(240px, 100%); margin-left: auto; }
+/* With all types shown, each type gets a quiet heading over its own rows. */
+.workbench-theme .workbench-task-group + .workbench-task-group { margin-top: var(--space-32); }
+.workbench-theme .workbench-task-group h2 {
+  display: flex; align-items: baseline; gap: var(--space-8); margin: 0 0 var(--space-4); padding-inline: var(--space-12);
+  color: var(--text-soft); font-size: var(--font-size-body-sm); font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui);
+}
+.workbench-task-group-count { color: var(--text-muted); font-weight: var(--font-weight-regular); font-variant-numeric: tabular-nums; }

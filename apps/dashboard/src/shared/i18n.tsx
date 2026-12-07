@@ -208,15 +208,17 @@ export const ZH_TEXT = {
     eyebrow: "工作台",
     views: { tasks: "技能任务", tools: "设置与工具" },
     layouts: { label: "显示方式", grid: "卡片视图", list: "列表视图" },
-    summaries: {
-      tasks: "选好参数后在后台对话里运行技能，进度和结果回到这里。",
-      tools: "管理技能用到的设置和资料，或直接处理文件，不经过 AI。",
-    },
     back: "返回工作台",
     tasksLoading: "正在读取技能任务…",
     tasksEmpty: "还没有可以在工作台运行的技能任务。技能自带任务表单时，安装后会出现在这里。",
     openTeamSkills: "去团队技能",
     brokenTasks: "以下技能的任务表单有问题，暂不显示：",
+    otherTasks: "其他",
+    typeFilter: "任务类型",
+    allTypes: "全部",
+    searchTasks: "搜索任务",
+    noMatches: "没有匹配的任务。",
+    clearFilters: "清除筛选",
     tools: {
       syntheticPerformer: {
         name: "亚马逊 AI 人物标签",
@@ -1155,15 +1157,17 @@ export const UI_TEXT: Record<Language, UiText> = {
       eyebrow: "Workbench",
       views: { tasks: "Skill tasks", tools: "Settings & tools" },
       layouts: { label: "Layout", grid: "Card view", list: "List view" },
-      summaries: {
-        tasks: "Pick the inputs and a skill runs in a background conversation; progress and results come back here.",
-        tools: "Manage the settings and data skills use, or process files directly without AI.",
-      },
       back: "Back to workbench",
       tasksLoading: "Reading skill tasks…",
       tasksEmpty: "No skill tasks yet. Skills that come with a task form show up here once installed.",
       openTeamSkills: "Open team skills",
       brokenTasks: "These skills have a task form with problems and are not shown:",
+      otherTasks: "Other",
+      typeFilter: "Task type",
+      allTypes: "All",
+      searchTasks: "Search tasks",
+      noMatches: "No tasks match.",
+      clearFilters: "Clear filters",
       tools: {
         syntheticPerformer: {
           name: "Amazon AI performer tag",
