@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { DesktopAccountProfile } from "@lxe/desktop-protocol";
+import { accountCallbackPage } from "./account-callback-page";
 import type { SafeStoragePort } from "./config-store/repository";
 
 const ORIGIN = "https://www.leixiuer.com";
@@ -199,7 +200,9 @@ export class FeishuAccount {
           const denied = url.searchParams.has("error");
           if (!denied && (codes.length !== 1 || !TOKEN.test(codes[0]!))) { res.writeHead(400).end(); return; }
           received = true;
-          res.end(denied ? "登录未完成，请返回 LXE Agent。" : "请返回 LXE Agent 查看登录结果，可以关闭此页。");
+          res.setHeader("Content-Type", "text/html; charset=utf-8");
+          res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+          res.end(accountCallbackPage(denied ? "incomplete" : "received"));
           if (!denied) { resolve(codes[0]!); return; }
           const failure = url.searchParams.get("error");
           if (failure === "access_denied") reject(new Error("飞书授权未完成。"));

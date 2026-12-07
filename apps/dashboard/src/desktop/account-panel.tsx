@@ -44,10 +44,10 @@ export function AccountPanel({ desktop, headingRef }: { desktop: AccountBridge; 
   };
   return <section className="desktop-settings-section">
     <div className="desktop-section-heading"><h3 ref={headingRef} tabIndex={-1}>{t.sectionTitles.account}</h3></div>
-    {profile && <div className="desktop-setting-row">
-      <strong>{profile.name}</strong>
-      <dl><dt>{t.account.department}</dt><dd>{profile.department_sync_status === "failed" ? t.account.syncFailed
-        : profile.departments.join(" · ") || t.account.missing}</dd></dl>
+    {profile && <div className="desktop-account-identity">
+      <h4>{profile.name}</h4>
+      <div role="group" aria-label={t.account.department}>{profile.department_sync_status === "failed" ? t.account.syncFailed
+        : profile.departments.join(" · ") || t.account.missing}</div>
     </div>}
     {profile?.offline && <Notice>{t.account.offline}</Notice>}
     {error && <Notice tone="danger">{error}</Notice>}
