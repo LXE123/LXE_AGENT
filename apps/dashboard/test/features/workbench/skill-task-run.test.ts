@@ -1,6 +1,7 @@
 import { answer, detail, meta, user } from "../sessions/conversation-fixture";
 import { describe, expect, test } from "bun:test";
 import type { SkillTask, SkillTaskFileField } from "@lxe/desktop-protocol";
+import type { ConversationItem } from "../../../src/api/payloads";
 import {
   forgetRun, initialForm, loadForm, loadRuns, recordRun, restoreForm, runOutcome, runScope, runState, runsWithFullAccess,
   loadFullAccess, saveForm, saveFullAccess, scopeSummary, selectTaskFiles, taskParams, taskPrompt, type SkillTaskRun,
@@ -199,7 +200,22 @@ describe("skill task runs", () => {
     const items=[answer("done","Done: 1 file.",fields),answer("blank","   ",fields),
       answer("note","Working.",{...fields,presentation:"process"}),answer("later","Later turn.",{turn_id:"turn-2"})];
     const turns=[meta("turn-1",{artifacts:[file,file]}),meta("turn-2",{artifacts:[{...file,artifact_id:"a2",turn_id:"turn-2"}]})];
-    expect(runOutcome(detail(items,turns),"turn-1")).toEqual({files:[file],reply:"Done: 1 file."});
+    expect(runOutcome(detail(items,turns),"turn-1")).toEqual({files:[file],reply:"Done: 1 file.",error:""});
     expect(runOutcome(detail(items.slice(1),turns),"turn-1").reply).toBe("Working.");
+  });
+
+  test("outcome joins every final text block of the reply in order",()=>{
+    const fields={turn_id:"turn-1"};
+    const items=[answer("summary","汇总",fields),answer("detail","明细",fields),answer("other","Later turn.",{turn_id:"turn-2"})];
+    expect(runOutcome(detail(items),"turn-1").reply).toBe("汇总\n\n明细");
+  });
+
+  test("outcome keeps this turn's failure message, with or without text before it",()=>{
+    const fields={turn_id:"turn-1"};
+    const failure:ConversationItem={id:"err",kind:"error",display_group_id:"g",turn_id:"turn-1",created_at:1,revision:1,message:"执行失败: provider offline"};
+    const progress=answer("progress","正在生成报表",{...fields,presentation:"process"});
+    const other:ConversationItem={...failure,id:"err-2",turn_id:"turn-2",message:"other turn"};
+    expect(runOutcome(detail([progress,failure,other]),"turn-1")).toMatchObject({reply:"正在生成报表",error:"执行失败: provider offline"});
+    expect(runOutcome(detail([failure]),"turn-1")).toMatchObject({reply:"",error:"执行失败: provider offline"});
   });
 });

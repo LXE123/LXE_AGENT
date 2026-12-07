@@ -234,19 +234,27 @@ export const conversationDeleted = (error: unknown): boolean =>
   /\bsession not found\b/i.test(error instanceof Error ? error.message : String(error));
 
 /**
- * Both sent files and the last nonempty assistant reply are matched by turn_id.
+ * Sent files, the reply and the failure are all matched by turn_id.
  * A single turn can contain multiple user messages, including answers to the assistant's questions.
+ * The reply is every final text block in order (one response can hold several), else the last nonempty text.
+ * The error is the turn's own failure message, kept apart from any text written before it failed.
  */
-export function runOutcome(detail: Pick<SessionDetailPayload, "turns" | "items">, turnId: string): { files: SessionArtifactPayload[]; reply: string } {
+export function runOutcome(detail: Pick<SessionDetailPayload, "turns" | "items">, turnId: string): { files: SessionArtifactPayload[]; reply: string; error: string } {
   const files = new Map(detail.turns.filter(turn => turn.turn_id === turnId)
     .flatMap(turn => turn.artifacts.map(file => [file.artifact_id, file] as const)));
-  let last = "", final = "";
+  let last = "", error = "";
+  const final: string[] = [];
   for (const item of detail.items) {
-    if (item.turn_id !== turnId || item.kind !== "text" || !item.text.trim()) continue;
+    if (item.turn_id !== turnId) continue;
+    if (item.kind === "error") {
+      if (item.message.trim()) error = item.message.trim();
+      continue;
+    }
+    if (item.kind !== "text" || !item.text.trim()) continue;
     last = item.text.trim();
-    if (item.presentation === "final") final = last;
+    if (item.presentation === "final") final.push(last);
   }
-  return { files: [...files.values()], reply: final || last };
+  return { files: [...files.values()], reply: final.length ? final.join("\n\n") : last, error };
 }
 
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem">;
