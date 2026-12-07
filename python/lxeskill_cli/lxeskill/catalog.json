@@ -1,6 +1,310 @@
 {
   "protocol_version": "1",
   "entries": [
+    {
+      "name": "browser_ziniao_automation",
+      "command_path": [
+        "browser",
+        "automation",
+        "ensure"
+      ],
+      "visibility": "internal",
+      "session_mode": "none",
+      "module": "services.commands.browser.ziniao_automation",
+      "exposed": false,
+      "timeout_ms": 600000,
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "help": {
+        "group": "common",
+        "section": "应用集成",
+        "summary": "由桌面宿主准备紫鸟 WebDriver 控制接口",
+        "examples": [
+          "lxeskill browser automation ensure"
+        ]
+      }
+    },
+    {
+      "name": "logistics_settings",
+      "command_path": [
+        "logistics",
+        "settings"
+      ],
+      "visibility": "internal",
+      "session_mode": "none",
+      "module": "services.commands.logistics.settings",
+      "exposed": false,
+      "timeout_ms": 260000,
+      "input_modes": [
+        "flags"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "read",
+              "snapshot",
+              "save",
+              "delete"
+            ]
+          },
+          "request": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "help": {
+        "group": "common",
+        "section": "应用集成",
+        "summary": "管理桌面物流商配置",
+        "examples": [
+          "lxeskill logistics settings --action read"
+        ]
+      }
+    },
+    {
+      "name": "logistics_profiles",
+      "module": "services.commands.logistics.profiles",
+      "command_path": [
+        "logistics",
+        "profiles"
+      ],
+      "visibility": "business",
+      "session_mode": "none",
+      "external_owner_skills": [
+        "fba-us-logistics-workflow"
+      ],
+      "attribution_skill": "fba-us-logistics-workflow",
+      "exposed": true,
+      "timeout_ms": 30000,
+      "input_modes": [
+        "flags"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "wesa",
+              "feiwo",
+              "yuntuo",
+              "tiantai",
+              "jiufang"
+            ],
+            "description": "可选物流商筛选；仅列出当前技能范围内的配置，不返回密码或凭据引用。"
+          }
+        },
+        "additionalProperties": false
+      },
+      "help": {
+        "group": "fba",
+        "section": "物流查询",
+        "summary": "列出当前技能可用的物流商配置",
+        "examples": [
+          "lxeskill logistics profiles"
+        ]
+      }
+    },
+    {
+      "name": "logistics_login",
+      "module": "services.commands.logistics.login",
+      "command_path": [
+        "logistics",
+        "login"
+      ],
+      "visibility": "browser",
+      "session_mode": "lxe_session",
+      "external_owner_skills": [
+        "fba-us-logistics-workflow"
+      ],
+      "exposed": true,
+      "timeout_ms": 120000,
+      "input_modes": [
+        "flags"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "profile_id": {
+            "type": "string",
+            "minLength": 36,
+            "maxLength": 36,
+            "description": "logistics profiles 返回的启用配置 ID；Desktop 内部读取已保存凭据。"
+          }
+        },
+        "required": [
+          "profile_id"
+        ],
+        "additionalProperties": false
+      },
+      "help": {
+        "group": "fba",
+        "section": "物流查询",
+        "summary": "在独立临时浏览器中检查物流登录",
+        "examples": [
+          "lxeskill logistics login --profile-id <配置ID>"
+        ]
+      }
+    },
+    {
+      "name": "logistics_script_run",
+      "command_path": [
+        "logistics",
+        "script",
+        "run"
+      ],
+      "visibility": "browser",
+      "session_mode": "lxe_session",
+      "handler": "browser",
+      "external_owner_skills": [
+        "fba-us-logistics-workflow"
+      ],
+      "exposed": true,
+      "timeout_ms": 610000,
+      "input_modes": [
+        "flags"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "script_file": {
+            "type": "string",
+            "minLength": 1,
+            "description": "已安装物流业务包的本地 Python 脚本。"
+          },
+          "params_file": {
+            "type": "string",
+            "minLength": 1,
+            "description": "传给脚本的 JSON 参数。"
+          },
+          "timeout_sec": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 600
+          }
+        },
+        "required": [
+          "script_file"
+        ],
+        "additionalProperties": false
+      },
+      "help": {
+        "group": "fba",
+        "section": "物流查询",
+        "summary": "在独立临时浏览器中运行物流脚本（不使用紫鸟）",
+        "examples": [
+          "lxeskill logistics script run --script-file tracking.py --params-file params.json"
+        ]
+      }
+    },
+    {
+      "name": "logistics_jiufang_query",
+      "module": "services.commands.logistics.forwarders.jiufang_query",
+      "command_path": [
+        "logistics",
+        "jiufang",
+        "query"
+      ],
+      "visibility": "business",
+      "session_mode": "none",
+      "exposed": true,
+      "timeout_ms": 90000,
+      "input_modes": [
+        "flags"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "fba": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 64,
+            "description": "一个完整 FBA 主号或箱级编号；保留原值，仅识别末尾 U+6位数字，返回 shipmentId 必须精确匹配主号。"
+          },
+          "identifier_kind": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "shipment",
+              "box"
+            ],
+            "description": "默认 auto，识别已验证箱号后缀；shipment 明确保留整个主号；box 要求 U+6位数字后缀。不按主号固定长度切分。"
+          },
+          "expected_warehouse": {
+            "type": "string",
+            "description": "可选目的仓代码，仅核对返回目的仓，不参与请求筛选。"
+          }
+        },
+        "required": [
+          "fba"
+        ],
+        "additionalProperties": false
+      },
+      "help": {
+        "group": "fba",
+        "section": "物流查询",
+        "summary": "查询九方 FBA 物流轨迹",
+        "examples": [
+          "lxeskill logistics jiufang query --fba FBA19NDSQ2SK"
+        ]
+      }
+    },
+    {
+      "name": "logistics_feiwo_query",
+      "module": "services.commands.logistics.forwarders.feiwo_query",
+      "command_path": [
+        "logistics",
+        "feiwo",
+        "query"
+      ],
+      "visibility": "business",
+      "session_mode": "none",
+      "external_owner_skills": [
+        "fba-us-logistics-workflow"
+      ],
+      "exposed": true,
+      "timeout_ms": 90000,
+      "input_modes": [
+        "flags"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "fba": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 64,
+            "description": "完整 FBA 编号，保留原编号，不自动拆箱号。"
+          },
+          "expected_warehouse": {
+            "type": "string",
+            "description": "可选目的仓代码，仅用于核验；飞沃未提供仓库代码时返回未核实。"
+          }
+        },
+        "required": [
+          "fba"
+        ],
+        "additionalProperties": false
+      },
+      "help": {
+        "group": "fba",
+        "section": "物流查询",
+        "summary": "直接查询飞沃公开物流轨迹",
+        "examples": [
+          "lxeskill logistics feiwo query --fba <完整FBA号>"
+        ]
+      }
+    },
     {"name": "philippines_reports_export_run", "module": "services.commands.philippines_reports.export_run", "command_path": ["philippines", "reports", "export"], "visibility": "business", "session_mode": "none", "exposed": true, "timeout_ms": 5400000, "artifact_paths": [{"field": "artifacts[].path", "role": "deliverable"}], "input_schema": {"type": "object", "properties": {"resume_id": {"type": "string", "minLength": 1, "description": "登录恢复后继续同一次任务的编号"}}, "additionalProperties": false}, "input_modes": ["flags"], "help": {"group": "replenishment", "section": "东南亚及巴西备货", "summary": "取数并合并菲律宾库存动销和库存列表", "examples": ["lxeskill philippines reports export"]}},
     {"name": "vietnam_reports_export_run", "module": "services.commands.vietnam_reports.export_run", "command_path": ["vietnam", "reports", "export"], "visibility": "business", "session_mode": "none", "exposed": true, "timeout_ms": 5400000, "artifact_paths": [{"field": "artifacts[].path", "role": "deliverable"}], "input_schema": {"type": "object", "properties": {"resume_id": {"type": "string", "minLength": 1, "description": "登录恢复后继续同一次任务的编号"}}, "additionalProperties": false}, "input_modes": ["flags"], "help": {"group": "replenishment", "section": "东南亚及巴西备货", "summary": "取数并合并越南库存动销和库存列表", "examples": ["lxeskill vietnam reports export"]}},
     {"name": "mabang_brazil_overseas_export", "module": "services.commands.mabang.brazil_overseas_export", "command_path": ["mabang", "brazil", "reports", "export"], "visibility": "business", "session_mode": "none", "exposed": true, "timeout_ms": 960000, "deliver_artifacts_on_failure": true, "artifact_paths": [{"field": "artifacts[].path", "role": "deliverable"}], "input_schema": {"type": "object", "properties": {"report": {"type": "array", "minItems": 1, "items": {"type": "string", "enum": ["inventory-sales", "pending-transfers-within-3-months", "received-transfers-before-3-months"]}}}, "required": ["report"], "additionalProperties": false}, "input_modes": ["flags"], "help": {"group": "replenishment", "section": "东南亚及巴西备货", "summary": "导出马帮巴西海外仓报表", "examples": ["lxeskill mabang brazil reports export --report inventory-sales"]}},
@@ -31,34 +335,133 @@
     {"name": "shangman_login_clear", "command_path": ["shangman", "login", "clear"], "visibility": "business", "session_mode": "none", "module": "services.commands.shangman.login_clear", "timeout_ms": 60000, "exposed": true, "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}, "help": {"group": "replenishment", "section": "上马数据采集的登录准备", "summary": "清除登录状态", "examples": ["lxeskill shangman login clear"]}},
     {
       "name": "ziniao_browser",
-      "command_path": ["browser", "store"],
-      "legacy_aliases": ["ziniao_browser"],
+      "command_path": [
+        "browser",
+        "store"
+      ],
+      "legacy_aliases": [
+        "ziniao_browser"
+      ],
       "visibility": "browser",
       "session_mode": "lxe_session",
       "handler": "browser",
       "timeout_ms": 600000,
       "exposed": true,
-      "input_schema": {"type": "object", "properties": {"action": {"type": "string", "enum": ["open_store", "get_status", "exit_store"], "description": "店铺生命周期操作。先 get_status；仅在未启动时 open_store；只在明确结束时 exit_store。"}, "store_id": {"type": "string", "minLength": 1, "description": "紫鸟店铺 ID；open_store 必填，禁止凭空猜测。"}}, "required": ["action"], "additionalProperties": false}
-    , "help": {"group": "common", "section": "浏览器操作", "summary": "管理紫鸟店铺浏览器", "examples": ["lxeskill browser store --action get_status"]}},
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "open_store",
+              "get_status",
+              "exit_store"
+            ],
+            "description": "open_store 按用户给出的店铺名称自动启动客户端和目标店铺，已运行则复用；缺少名称先询问。get_status 只读、不启动；exit_store 仅在明确结束时执行。"
+          },
+          "store_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "实时接口返回的紫鸟店铺 ID；open_store 与 store_name 二选一，exit_store 必填。"
+          },
+          "store_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "仅 open_store 使用，传用户指定的店铺名称。先按实时完整名称匹配，再允许名称首段精确匹配；不唯一时要求完整名称，不猜 ID。"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "help": {
+        "group": "common",
+        "section": "浏览器操作",
+        "summary": "按名称自动启动或复用紫鸟店铺",
+        "examples": [
+          "lxeskill browser store --action open_store --store-name <店铺名称>",
+          "lxeskill browser store --action get_status"
+        ],
+        "notes": [
+          "未启动时复用现有客户端启动、配对内核、IP 检测和 launcher 初始化链路；已有同名运行店铺不重启。",
+          "没有店铺名称时先向用户索取；零匹配或重名保留实际结果并要求核对名称。"
+        ]
+      }
+    },
     {
       "name": "ziniao_script_run",
-      "command_path": ["browser", "script", "run"],
+      "command_path": [
+        "browser",
+        "script",
+        "run"
+      ],
       "visibility": "browser",
       "session_mode": "lxe_session",
       "handler": "browser",
       "exposed": true,
       "timeout_ms": 610000,
-      "artifact_paths": [{"field": "downloads[]", "role": "deliverable"}, {"field": "screenshots[]", "role": "deliverable"}],
+      "artifact_paths": [
+        {
+          "field": "downloads[]",
+          "role": "deliverable"
+        },
+        {
+          "field": "screenshots[]",
+          "role": "deliverable"
+        }
+      ],
       "input_schema": {
-        "type": "object", "additionalProperties": false, "required": ["store_id", "script_file"],
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "store_id",
+          "script_file"
+        ],
         "properties": {
-          "store_id": {"type": "string", "minLength": 1, "description": "已运行会话对应的紫鸟店铺 ID。"},
-          "script_file": {"type": "string", "minLength": 1, "description": "本机 Node.js 控制脚本路径（.js）。"},
-          "params_file": {"type": "string", "minLength": 1, "description": "传给控制脚本的 JSON 对象文件，省略时为 {}。"},
-          "timeout_sec": {"type": "integer", "minimum": 1, "maximum": 600, "description": "整次执行时限（秒），默认 180。"}
+          "store_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "已运行会话对应的紫鸟店铺 ID。"
+          },
+          "script_file": {
+            "type": "string",
+            "minLength": 1,
+            "description": "本机 .js 控制脚本或 .py 脚本；Python 入口为 run(browser, params)，复用宿主配对 Selenium。"
+          },
+          "target_host": {
+            "type": "string",
+            "minLength": 1,
+            "description": "指定运行店铺中唯一匹配域名的标签页，不启动或重启浏览器。"
+          },
+          "target_handle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "实时核实的标签页 handle，必须同时指定 target_host。"
+          },
+          "params_file": {
+            "type": "string",
+            "minLength": 1,
+            "description": "传给控制脚本的 JSON 对象文件，省略时为 {}。"
+          },
+          "timeout_sec": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 600,
+            "description": "整次执行时限（秒），默认 180。"
+          }
         }
       },
-      "help": {"group": "common", "section": "浏览器操作", "summary": "运行紫鸟浏览器自动化脚本", "examples": ["lxeskill browser script run --store-id <ID> --script-file workflow.js --params-file params.json"]}
+      "help": {
+        "group": "common",
+        "section": "浏览器操作",
+        "summary": "运行紫鸟浏览器自动化脚本",
+        "examples": [
+          "lxeskill browser script run --store-id <ID> --script-file workflow.js --params-file params.json"
+        ]
+      }
     },
     {
       "name": "mabang_auth_refresh",

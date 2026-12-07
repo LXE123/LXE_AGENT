@@ -42,10 +42,20 @@
   pointer-events: none;
 }
 
-.ui-check-input:checked { border-color: var(--accent); background: var(--accent); }
-.ui-check-input:checked + .ui-check-mark { opacity: 1; }
-.ui-check:hover .ui-check-input:not(:checked, :disabled, :focus-visible, [aria-invalid="true"], :user-invalid) { border-color: var(--text-muted); }
-:where(.ui-check:hover) .ui-check-input:checked:where(:not(:disabled)) { border-color: var(--accent-hover); background: var(--accent-hover); }
+.ui-check-input:is(:checked, :indeterminate) { border-color: var(--accent); background: var(--accent); }
+.ui-check-input:checked:not(:indeterminate) + .ui-check-mark { opacity: 1; }
+.ui-check-box:has(.ui-check-input:indeterminate)::after {
+  position: absolute;
+  width: var(--space-8);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--text-on-accent);
+  content: "";
+  pointer-events: none;
+}
+.ui-check-box:has(.ui-check-input:indeterminate:disabled)::after { background: var(--text-disabled); }
+.ui-check:hover .ui-check-input:not(:checked, :indeterminate, :disabled, :focus-visible, [aria-invalid="true"], :user-invalid) { border-color: var(--text-muted); }
+:where(.ui-check:hover) .ui-check-input:is(:checked, :indeterminate):where(:not(:disabled)) { border-color: var(--accent-hover); background: var(--accent-hover); }
 
 /* Chip: the input covers the chip invisibly; the body shows the state. */
 .ui-chip {

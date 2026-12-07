@@ -9,7 +9,8 @@ import threading
 
 
 @contextmanager
-def _cancellation():
+def cancellation():
+    """Unwind resource cleanup on cooperative process termination."""
     previous = {}
 
     def cancel(signum, _frame):
@@ -28,6 +29,33 @@ def _cancellation():
     finally:
         for signum, handler in previous.items():
             signal.signal(signum, handler)
+
+
+@contextmanager
+def watch_supervisor(supervisor_pid: int):
+    """Cancel a detached POSIX worker if the CLI is killed before it can clean up."""
+    if os.name == "nt":
+        # The supervisor's Job Object already owns the worker lifetime.
+        yield
+        return
+
+    if os.getppid() != supervisor_pid:
+        raise SystemExit(128 + signal.SIGTERM)
+    finished = threading.Event()
+
+    def watch():
+        while not finished.wait(0.1):
+            if os.getppid() != supervisor_pid:
+                os.kill(os.getpid(), signal.SIGTERM)
+                return
+
+    monitor = threading.Thread(target=watch, daemon=True)
+    monitor.start()
+    try:
+        yield
+    finally:
+        finished.set()
+        monitor.join()
 
 
 def _kill_tree(process, job) -> None:
@@ -80,7 +108,7 @@ def run_worker(
     command = [sys.executable, "-m", module, *arguments]
     job = None
     process = None
-    with _cancellation():
+    with cancellation():
         try:
             if os.name == "nt":
                 from ._windows_job import ProcessJob

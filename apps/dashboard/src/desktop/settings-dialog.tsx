@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Activity, Cloud, Feather, Globe, Languages, Palette, ScrollText, Search, Settings2, Store, UserRound, Wallet, X, type LucideIcon } from "lucide-react";
+import { Activity, Cloud, Feather, Globe, Languages, Palette, ScrollText, Search, Settings2, Store, Truck, UserRound, Wallet, X, type LucideIcon } from "lucide-react";
 import type { DesktopCloudState, DesktopHealth, DesktopSetupState } from "@lxe/desktop-protocol";
 import type { DashboardFontSize, DashboardTheme } from "../shared/appearance";
 import { useUiText, type Language, type UiText } from "../shared/i18n";
@@ -15,6 +15,7 @@ import { DesktopAppearancePanel } from "./appearance-panel";
 import { CloudBindingDialog, DesktopCloudPanel } from "./cloud-panel";
 import { DesktopConfirmationDialog } from "./confirmation-dialog";
 import { ErpSettingsTabs } from "./erp-settings-tabs";
+import { LogisticsConfirmation, LogisticsSettingsPanel } from "./logistics-settings-panel";
 import { BaseSection } from "./sections/base";
 import { ErpSection } from "./sections/erp";
 import { FeishuSection } from "./sections/feishu";
@@ -51,6 +52,8 @@ function DesktopSettingsNavigation({
   setup,
   cloud,
   showStatus,
+  logisticsSummary,
+  logisticsDirty,
   onLanguageChange,
   onSelect,
 }: {
@@ -63,6 +66,8 @@ function DesktopSettingsNavigation({
   setup: DesktopSetupState;
   cloud: DesktopCloudState;
   showStatus: boolean;
+  logisticsSummary?: string;
+  logisticsDirty: boolean;
   onLanguageChange: (language: Language) => void;
   onSelect: (section: DesktopSettingsSection) => void;
 }) {
@@ -80,6 +85,7 @@ function DesktopSettingsNavigation({
     { label: t.desktop.integrationsGroup, items: [
       ["ziniao", t.desktop.sectionTitles.ziniao, desktopSettingsSectionStatus(t.desktop, "ziniao", setup), Globe],
       ["erp", t.desktop.sectionTitles.erp, desktopSettingsSectionStatus(t.desktop, "erp", setup), Store],
+      ...(logisticsSummary === undefined ? [] : [["logistics", t.desktop.sectionTitles.logistics, logisticsSummary, Truck] as [DesktopSettingsSection, string, string, LucideIcon]]),
       ["feishu", t.desktop.sectionTitles.feishu, desktopSettingsSectionStatus(t.desktop, "feishu", setup), Feather],
     ] },
     { label: t.desktop.computerGroup, items: [
@@ -90,7 +96,7 @@ function DesktopSettingsNavigation({
   const filteredGroups = groups.map(group => ({ ...group, items: group.items.filter(([, label, status]) =>
     `${group.label} ${label} ${status}`.toLocaleLowerCase().includes(query)) })).filter(group => group.items.length > 0);
   const item = (section: DesktopSettingsSection, label: string, status: string, Icon: LucideIcon) => {
-    const dirty = desktopSettingsSectionIsDirty(section, form, baseline);
+    const dirty = section === "logistics" ? logisticsDirty : desktopSettingsSectionIsDirty(section, form, baseline);
     const active = activeSection === section;
     return (
       <Tooltip key={section} content={status ? `${label} · ${status}` : label}>
@@ -183,6 +189,8 @@ function SettingsSection({ settings, preferences, baseline }: {
       );
     case "usage":
       return <UsagePanel desktop={desktop} headingRef={sectionHeadingRef} language={language} />;
+    case "logistics":
+      return <LogisticsSettingsPanel controller={settings.logistics} headingRef={sectionHeadingRef} />;
     case "erp":
       return (
         <ErpSettingsTabs active={activeErp} baseline={baseline} form={form} onSelect={actions.selectErp}>
@@ -205,10 +213,14 @@ export function DesktopSettingsWorkspace({ settings, preferences }: {
   settings: DesktopSettings;
   preferences: DesktopSettingsPreferences;
 }) {
-  const { form, setup, health, cloud, saving, onboarding, restarting, activeSettingsSection,
-    sectionHeadingRef, notice, error, actions } = settings;
+  const { desktop, form, setup, health, cloud, saving, onboarding, restarting, activeSettingsSection,
+    sectionHeadingRef, notice, error, actions, logistics } = settings;
+  const t = useUiText();
   const { fontSize, language, onLanguageChange } = preferences;
   const baseline = desktopSettingsForm(setup);
+  const logisticsSummary = typeof desktop.getLogisticsSettings === "function"
+    ? logistics.state ? t.desktop.logistics.count(logistics.state.profiles.length) : t.desktop.logistics.unknown
+    : undefined;
   return (
     <div className="desktop-settings-workspace">
       <DesktopSettingsNavigation
@@ -223,6 +235,8 @@ export function DesktopSettingsWorkspace({ settings, preferences }: {
         onSelect={actions.selectSettingsSection}
         setup={setup}
         showStatus={!onboarding}
+        logisticsSummary={logisticsSummary}
+        logisticsDirty={logistics.dirty}
       />
       <div className="desktop-settings-content">
         {!onboarding && activeSettingsSection === "status" ? (
@@ -272,9 +286,14 @@ export function DesktopSettingsDialog({ settings, children }: { settings: Deskto
 }
 
 export function DesktopSettingsOverlays({ settings }: { settings: DesktopSettings }) {
+  const t = useUiText();
   const { settingsOpen, confirmation, cloudBindingDialogOpen, cloudActivating, cloud,
     cloudEnrollment, cloudEnrollmentError, cloudPassword, actions } = settings;
   return <>
+    {settings.logisticsLeavePending ? (
+      <LogisticsConfirmation title={t.desktop.logistics.discardTitle} description={t.desktop.logistics.discardDescription}
+        onCancel={actions.cancelLogisticsLeave} onConfirm={actions.confirmLogisticsLeave} />
+    ) : null}
     {confirmation ? (
       <DesktopConfirmationDialog
         settingsTheme={settingsOpen}

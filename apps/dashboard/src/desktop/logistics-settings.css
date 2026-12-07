@@ -1,0 +1,18 @@
+.logistics-settings { min-width: 0; }
+.logistics-settings p, .logistics-card h3 { overflow-wrap: anywhere; }
+.logistics-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.logistics-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+.logistics-card { min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: 12px; }
+.logistics-card h3 { margin: 0 0 8px; }
+.logistics-card p { margin: 6px 0; }
+.logistics-status { font-weight: 600; }
+.logistics-editor-fields {
+  display: grid;
+  align-content: start;
+  gap: var(--space-12);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.logistics-clear-password { justify-self: start; }

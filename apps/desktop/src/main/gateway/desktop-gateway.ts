@@ -98,6 +98,7 @@ class SplitGatewayStorage implements DirectGatewayStorage {
 export interface DesktopGatewayOptions {
   beforeDeleteSession?: (sessionId: string) => Promise<void>;
   authBrowserEnvironment?: () => Record<string, string>;
+  browserEnvironment?: () => Record<string, string>;
   paths: DesktopPaths;
   config: DesktopConfigStore;
   version: string;
@@ -226,6 +227,7 @@ export class DesktopGateway {
       PYTHONDONTWRITEBYTECODE: "1",
       PYTHONNOUSERSITE: "1",
       ...this.options.authBrowserEnvironment?.(),
+      ...this.options.browserEnvironment?.(),
       ...(this.options.packaged ? {
         PLAYWRIGHT_NODEJS_PATH: join(process.resourcesPath, "runtime", "node", "node.exe"),
         NODE_PATH: join(process.resourcesPath, "runtime", "node", "node_modules"),
