@@ -81,7 +81,7 @@
 
 /* Skill task filters: type on the left, search on the right; they stack in narrow windows. */
 .workbench-theme .workbench-task-filters {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); margin: var(--space-8) 0 var(--space-16);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); margin-bottom: var(--space-16);
 }
 .workbench-theme .workbench-task-search { width: min(240px, 100%); margin-left: auto; }
 /* With all types shown, each type gets a quiet heading over its own rows. */

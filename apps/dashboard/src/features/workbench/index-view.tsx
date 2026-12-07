@@ -112,7 +112,7 @@ export function WorkbenchIndex({
         </div>
       </header>
       <div className="workbench-directory">
-        <p className="workbench-index-subtitle">{copy.summaries[view]}</p>
+        {view === "tools" ? <p className="workbench-index-subtitle">{copy.summaries.tools}</p> : null}
         {view === "tasks" && skills.error ? <Notice tone="danger" className="workbench-task-notice">{skills.error instanceof Error ? skills.error.message : String(skills.error)}</Notice> : null}
         {view === "tasks" && broken.length ? <Notice tone="warning" className="workbench-task-notice">
           {copy.brokenTasks}
