@@ -32,6 +32,7 @@ import {
   type ToolExposureOptions,
 } from "../tooling/registry";
 import {
+  cleanCanonicalMessages,
   ContextCompactionError,
   ContextOverflowError,
   ContextPipeline,
@@ -193,8 +194,13 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
   }
 
   private async persistPartialReply(job: AgentJob, message: AssistantMessage, stopReason: "error" | "aborted", streamer?: FinalAnswerStreamer): Promise<void> {
-    const content = message.content.flatMap((block, contentIndex) =>
-      block.type === "text" && block.text.length ? [{ type: "text" as const, text: block.text, contentIndex }] : []);
+    const content = message.content.flatMap((block, contentIndex) => {
+      if ((block.type === "text" && block.text.length > 0) ||
+          (block.type === "thinking" && (block.thinking.length > 0 || block.redacted === true))) {
+        return [{ ...block, contentIndex }];
+      }
+      return [];
+    });
     if (!content.length) return;
     try {
       // Keep the original stream indices so the desktop can reconcile live and stored rows.
@@ -562,7 +568,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
       if (instructions.length) userMessage.invoked_skills = instructions.flatMap(item => item.role === "user" ? item.invoked_skills ?? [] : []);
       messages = groupInvokedSkillMessages([...messages, userMessage, ...instructions]);
       const firstTools = !inlineTools && (this.options.maxSteps ?? DEFAULT_MAX_STEPS) <= 1 ? [] : toolExposure.schemas();
-      const initialMeasurement = contextPipeline.measure(systemPrompt, messages, firstTools,
+      const initialMeasurement = contextPipeline.measure(systemPrompt, cleanCanonicalMessages(messages), firstTools,
         fingerprintFor(firstTools, (this.options.maxSteps ?? DEFAULT_MAX_STEPS) <= 1));
       observer.start({
         measurement: initialMeasurement,

@@ -2907,7 +2907,36 @@ test("accounts failed attempts once and isolates their streamed text from the re
   expect(terminal.process_parts.filter((p) => p.type === "text").map((p) => p.status)).toEqual(["error", "completed"]);
 });
 
-test.each(["error", "aborted"] as const)("archives streamed text on %s and omits it on resume and fork", async reason => {
+test.each(["mixed", "empty"] as const)("saves only visible blocks from an interrupted %s reply", async scenario => {
+  const store = new MemoryStore();
+  const mixed = scenario === "mixed";
+  const failed = messageFixture({ stopReason: "error", content: [
+    { type: "text", text: mixed ? "first" : "", textSignature: "text-signature" },
+    { type: "tool_call", id: "unfinished", name: "orders" },
+    { type: "thinking", thinking: mixed ? "checking" : "", thinkingSignature: "thinking-signature" },
+    { type: "thinking", thinking: "", redacted: mixed, thinkingSignature: "opaque" },
+    { type: "thinking", thinking: "" },
+  ] });
+  const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store, tools: new ToolRegistry(), systemPrompt: "test",
+    provider: { summarize, turn: async request => {
+      await request.onEvent?.({ type: "error", reason: "error", error: failed });
+      throw new RuntimeProviderError("connection lost", "test", "transport", false);
+    } },
+    emitter: { emit: async () => {}, typing: async () => {} },
+  });
+  await runtime.start();
+  try {
+    expect((await runtime.runTurn(job(), handle())).status).toBe("error");
+    const partials = store.messages.filter((_, index) => store.messageReasons[index] === "assistant_partial");
+    expect(partials.map(message => message.content)).toEqual(mixed ? [[
+      { type: "text", text: "first", textSignature: "text-signature", contentIndex: 0 },
+      { type: "thinking", thinking: "checking", thinkingSignature: "thinking-signature", contentIndex: 2 },
+      { type: "thinking", thinking: "", redacted: true, thinkingSignature: "opaque", contentIndex: 3 },
+    ]] : []);
+  } finally { await runtime.stop(); }
+});
+
+test.each(["error", "aborted"] as const)("archives streamed reasoning and text on %s and omits both on resume and fork", async reason => {
   const root = mkdtempSync(join(tmpdir(), "lxe-partial-"));
   const store = new SqliteRuntimeStore(join(root, "agent.sqlite3"));
   const controller = new AbortController();
@@ -2953,9 +2982,9 @@ test.each(["error", "aborted"] as const)("archives streamed text on %s and omits
       const partial = readTranscript().filter(entry => entry.reason === "assistant_partial");
       expect(partial).toHaveLength(1);
       expect(partial[0]?.message).toMatchObject({ stopReason: reason, content: [
+        { type: "thinking", thinking: "private reasoning", contentIndex: 0 },
         { type: "text", text: "unfinished summary", contentIndex: 1 },
       ] });
-      expect(JSON.stringify(partial)).not.toContain("private reasoning");
       expect(JSON.stringify(partial)).not.toContain("unfinished-tool");
       expect((await runtime.runTurn(job({ session_id: id, job_id: "continue-" + id, message_id: "m2", user_input: "continue" }), handle())).status).toBe("completed");
       expect(readTranscript().filter(entry => entry.reason === "assistant_partial")).toEqual(partial);
@@ -2964,6 +2993,7 @@ test.each(["error", "aborted"] as const)("archives streamed text on %s and omits
     for (const request of subsequentRequests) {
       const body = JSON.stringify(request);
       expect(body).toContain("20 orders");
+      expect(body).not.toContain("private reasoning");
       expect(body).not.toContain("unfinished summary");
       expect(body).not.toContain("unfinished-tool");
       expect(body.includes("<turn_aborted>")).toBe(reason === "aborted");
@@ -3193,10 +3223,41 @@ test.each(["error","cancelled"] as const)("saves final consumption on %s without
   await runtime.start();
   expect((await runtime.runTurn(job(),turnHandle)).status).toBe(status);
   expect(store.turnEnds).toEqual([{ turnId: "j1", status }]);
-  expect(store.messageReasons).not.toContain("assistant_partial");
+  expect(store.messageReasons.filter(reason => reason === "assistant_partial")).toHaveLength(1);
+  expect(store.messages[store.messageReasons.indexOf("assistant_partial")]?.content).toEqual([
+    { type: "thinking", thinking: "unfinished reasoning", contentIndex: 0 },
+  ]);
   await runtime.stop();
   expect(snapshots.at(-1)).toMatchObject({input_tokens:100,output_tokens:3,context_source:"estimated"});
   expect(snapshots.at(-1)!.context_tokens).toBe(snapshots.at(-2)!.context_tokens);
+});
+
+test("resuming after interrupted reasoning excludes it from the first occupancy snapshot", async () => {
+  const { requestContextTokenEstimate } = await import("../../src/engine/context");
+  const store = new MemoryStore() as MemoryStore & Pick<RuntimeStore, "beginContextDisplay" | "saveContextDisplay">;
+  store.messages = [
+    { role: "user", content: "earlier question" },
+    messageFixture({ stopReason: "aborted", content: [{ type: "thinking", thinking: "unfinished reasoning", contentIndex: 0 }] }),
+  ];
+  const tokens: number[] = [];
+  store.beginContextDisplay = async () => "epoch";
+  store.saveContextDisplay = async (_id, _epoch, snapshot) => { tokens.push(snapshot.context_tokens); };
+  let expectedInitial: number | undefined;
+  const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store, tools: new ToolRegistry(), systemPrompt: "test",
+    provider: { summarize, turn: async request => {
+      // The runtime appends the first environment message after publishing its initial estimate.
+      const history = request.messages.filter(message => !(message.role === "user" && message.environmentContext));
+      expectedInitial = requestContextTokenEstimate(request.system, history, request.tools);
+      return messageFixture({ content: [{ type: "text", text: "continued" }] });
+    } },
+    emitter: { emit: async () => {}, typing: async () => {} },
+  });
+  await runtime.start();
+  try {
+    expect((await runtime.runTurn(job(), handle())).status).toBe("completed");
+    expect(tokens[0]).toBeDefined();
+    expect(tokens[0]).toBe(expectedInitial);
+  } finally { await runtime.stop(); }
 });
 
 test.each(["read", "text", "mcp", "failed", "storage-failed", "cancelled"] as const)("image view runtime delivery: %s", async scenario => {

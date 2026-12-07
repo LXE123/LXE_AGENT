@@ -281,11 +281,9 @@ export class ConversationDisplayController {
   }
   /**
    * A turn hands off to history once history records its end. The runtime writes `turn_end` last,
-   * after the user input, every reply, tool result and partial text, whether the turn completed,
-   * failed or was stopped, so a settled turn in history already holds everything the turn saved.
-   * Live-only content (reasoning from an interrupted generation) leaves with the live copy, so the
-   * screen matches what reopening the session shows. Background exec completions keep their own
-   * task revision and are merged in `publish`.
+   * after the user input, replies, tool results and any interrupted text and reasoning.
+   * Older transcripts omit interrupted reasoning, so those rows disappear at handoff.
+   * Background exec completions keep their own task revision and are merged in `publish`.
    */
   private confirmPersistedTurns(): void {
     const history = this.getHistoryProjection();

@@ -80,11 +80,11 @@ Runtime 先划定页内展示组，再过滤技能注入、环境上下文和中
 
 1. **先接有序的增量。** 流内每次修改的 `revision` 递增，批次 `seq` 必须连续。Gateway 将批次应用到内存快照，同时把原批次发给 Dashboard。Dashboard 忽略重复批次，遇到缺口就重新查询 `sessions.activity`，从完整快照继续。[Gateway 批次处理](../../apps/gateway/src/orchestration/local-conversation.ts)
 2. **回合进行中，以实时副本为准。** 同一 ID 的项合到同一行，内容取实时那份；历史只补实时缺少的工具输入、结果、错误或图片引用。只在一路出现的内容按共有项的位置插回，保留中途追加的输入和暂未写入的块。历史确认客户端 ID 和全部附件 ID 后，控制器才撤掉待发送记录。
-3. **历史记下回合结束，就交接。** Runtime 写完用户输入、每次回复、工具结果和中断时保存的部分正文后，最后才写 `turn_end`。不论回合是完成、出错还是被停止，历史里只要出现这个回合的终态，它保存的内容就已全部在 transcript 里。控制器这时丢掉实时副本，此后这个回合只显示历史。
+3. **历史记下回合结束，就交接。** Runtime 写完用户输入、每次回复、工具结果和中断时保存的正文与思考后，最后才写 `turn_end`。不论回合是完成、出错还是被停止，历史里只要出现这个回合的终态，它保存的内容就已全部在 transcript 里。控制器这时丢掉实时副本，此后这个回合只显示历史。
 
 不要拿历史和实时的 `revision` 比大小。历史的数是整个会话已索引的 transcript 事件数，会话越长越大；实时的数是这个回合内展示修改的次数，每回合从 0 开始，回答越长越大。两者比较的结果只反映会话和回答的长短，与哪份内容更新无关。同一来源内比较仍然有效：两次历史读取之间、两份实时快照之间，都取 `revision` 较大的那份。
 
-交接后屏幕与重新打开会话看到的一致。只存在于实时副本中的内容会随之消失，例如被停止或出错的那次生成里的思考，Runtime 中断时只保存正文。排队中就被停止的回合从未写入 transcript，没有终态可等，它的气泡由 Gateway 的回合状态显示。[控制器](../../apps/dashboard/src/features/sessions/display-controller.ts) · [逐项合并](../../apps/dashboard/src/features/sessions/tool-state.ts)
+交接后屏幕与重新打开会话看到的一致。Runtime 会保存回复中断前的思考，交接后仍能看到。只有旧版本写的记录会在交接时丢失这些思考。写到一半的工具调用不会实时显示，也不会保存。排队中就被停止的回合从未写入 transcript，没有终态可等，它的气泡由 Gateway 的回合状态显示。[控制器](../../apps/dashboard/src/features/sessions/display-controller.ts) · [逐项合并](../../apps/dashboard/src/features/sessions/tool-state.ts)
 
 **后台 `exec` 有自己的版本号。** 回合已结束时，命令仍可能在运行。agentcli 用同一份任务快照生成工具步骤，实时通过 `background_task.changed` 推送，读取历史时由 `dashboardSessionDetailPreview` 按回合和调用 ID 更新对应的 `exec` 行。Dashboard 先订阅更新，再用 `sessions.execTasks` 补齐快照，按会话、原回合、调用 ID 和 `exec_id` 识别任务，只接受更新的 `task.revision`。这样命令结束时可以单独更新原工具行，保留输入预览，迟到的运行中快照也不会把它改回去。[任务预览](../../apps/agent-cli/src/exec-display.ts) · [前端订阅与恢复](../../apps/dashboard/src/features/sessions/exec-live-output.ts)
 

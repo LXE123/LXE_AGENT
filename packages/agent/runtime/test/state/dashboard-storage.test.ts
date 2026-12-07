@@ -602,6 +602,20 @@ test("legacy calls, orphan results and partial text use the unified identities a
   expect(tail.turns).toMatchObject([{ turn_id: turn, status: "completed", forkable: true }]);
 });
 
+test("partial reasoning and text project as errors at their original stream indices", () => {
+  const page = transcriptDisplayPage("s", [{
+    kind: "message", reason: "assistant_partial", turn_id: "turn", ts: 1,
+    message: { role: "assistant", id: "partial", stopReason: "aborted", content: [
+      { type: "thinking", thinking: "", redacted: true, contentIndex: 0 },
+      { type: "text", text: "unfinished", contentIndex: 2 },
+    ] },
+  }], { limit: 10 });
+  expect(page.items).toMatchObject([
+    { kind: "thinking", id: "partial:0", status: "error", text: "", redacted_count: 1 },
+    { kind: "text", id: "partial:2", status: "error", text: "unfinished" },
+  ]);
+});
+
 test("paged history pairs anonymous legacy calls across an internal-only group", async () => {
   const root = mkdtempSync(join(tmpdir(), "lxe-paged-tools-")); roots.push(root);
   const store = new SqliteRuntimeStore(join(root, "agent.sqlite3"));

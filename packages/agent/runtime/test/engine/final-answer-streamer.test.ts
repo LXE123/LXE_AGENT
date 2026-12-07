@@ -95,6 +95,32 @@ describe("FinalAnswerStreamer display contract", () => {
       kind: "item_upsert", item: expect.objectContaining({ id: "text-1:0", text: "x".repeat(10_000), presentation: "final" }),
     }));
   });
+  test("persisting a partial marks the matching live reasoning and text as errors with their transcript origin", async () => {
+    const batches: DesktopStreamBatchRequest[] = [];
+    const streamer = new FinalAnswerStreamer({
+      sessionId: "s", turnId: "turn", responseRouteId: "route", desktopBatchIntervalMs: 0,
+      emitDesktopBatch: async batch => { batches.push(batch); return true; }, emit: async () => true,
+    });
+    const thinking = { type: "thinking" as const, thinking: "", redacted: true };
+    const text = { type: "text" as const, text: "unfinished" };
+    const partial = messageFixture({ id: "partial", content: [thinking, { type: "text", text: "" }, text] });
+    await streamer.pushEvent({ type: "thinking_start", contentIndex: 0, partial });
+    await streamer.pushEvent({ type: "text_delta", contentIndex: 2, partial, delta: text.text });
+
+    const origin = { display_group_id: "saved-group", created_at: 1234 };
+    streamer.messagePersisted({ ...partial, stopReason: "aborted", content: [
+      { ...thinking, contentIndex: 0 }, { ...text, contentIndex: 2 },
+    ] }, "assistant_partial", { ...origin, persisted_revision: 3 });
+    await streamer.cancel();
+    const items = batches.flatMap(batch => batch.mutations).flatMap(m => m.kind === "item_upsert" ? [m.item] : []);
+    expect(items.filter(item => item.id === "partial:0").at(-1)).toMatchObject({
+      ...origin, kind: "thinking", status: "error", redacted_count: 1,
+    });
+    expect(items.filter(item => item.id === "partial:2").at(-1)).toMatchObject({
+      ...origin, kind: "text", status: "error", text: "unfinished",
+    });
+  });
+
   test("tracks overlapping tool timers independently", async () => {
     let clock = 1_000;
     const emitted: EmitRequest[] = [];

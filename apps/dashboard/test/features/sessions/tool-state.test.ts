@@ -66,7 +66,7 @@ test("all terminal items at matching revisions confirm a turn before the final s
   expect(retained(c)).toBe(0);
 });
 
-test("reasoning only the live copy had leaves with it once history records the turn end",()=>{
+test("older transcripts drop live-only interrupted reasoning once history records the turn end",()=>{
   const c=controller();
   const failed=thinking("reason","interrupted reasoning",{revision:2,status:"error"});
   const input=user("user","question");
@@ -76,6 +76,20 @@ test("reasoning only the live copy had leaves with it once history records the t
   c.receiveHistory(detail([input],[meta("turn",{status:"cancelled",revision:4})]),"latest");
   expect(retained(c)).toBe(0);
   expect(c.getSnapshot().rows.some(row=>row.id===failed.id)).toBe(false);
+});
+
+test("saved interrupted reasoning hands off to the history text when the turn settles", () => {
+  const c = controller();
+  const live = thinking("partial:0", "checking", { revision: 2, status: "error" });
+  const saved = { ...live, text: "checking the order", revision: 4 };
+  const items = [user("user", "question"), saved];
+  const reasoningRows = () => c.getSnapshot().rows.filter(row => row.item?.kind === "thinking").map(row => row.item);
+  c.receiveActivity(activity(liveTurn([live], { state: "cancelled" })));
+  c.receiveHistory(detail(items, [meta("turn", { status: "running", revision: 3 })]), "latest");
+  expect(reasoningRows()).toEqual([live]);
+  c.receiveHistory(detail(items, [meta("turn", { status: "cancelled", revision: 4 })]), "latest");
+  expect(retained(c)).toBe(0);
+  expect(reasoningRows()).toEqual([saved]);
 });
 
 test("reused provider call IDs are scoped to their turn; stdout never overrides tool status",()=>{
