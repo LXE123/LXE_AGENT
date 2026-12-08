@@ -238,6 +238,7 @@ describe("ExecShellAdapter", () => {
       environment: {
         LXE_MANAGED_PYTHON: managedPython,
         LXE_DATA_SERVER_URL: "http://127.0.0.1:18000",
+        LXE_USAGE_OWNER: "account:first",
         LXE_ERP_API_KEY: "erp-test-secret",
       },
       fileExists: (path) => path === managedPython,
@@ -248,6 +249,7 @@ describe("ExecShellAdapter", () => {
       sessionId: "s1", turnId: "t1", responseRouteId: "r1", execSessionId: "e1",
     });
     expect(environment.LXE_DATA_SERVER_URL).toBe("http://127.0.0.1:18000");
+    expect(environment.LXE_USAGE_OWNER).toBe("account:first");
     expect(environment.LXE_ERP_API_KEY).toBe("erp-test-secret");
     expect(shell.normalizeCommand(
       "/workspace",

@@ -74,7 +74,7 @@ describe("desktop data server policy", () => {
 });
 
 test("only the desktop-provided loopback proxy environment reaches runtime children", () => {
-  const proxy = {LXE_CLOUD_PROXY_URL:"http://127.0.0.1:1111",LXE_CLOUD_PROXY_TOKEN:"fixture",LXE_CLOUD_PROXY_UPSTREAM:"https://company.test"};
+  const proxy = {LXE_CLOUD_PROXY_URL:"http://127.0.0.1:1111",LXE_CLOUD_PROXY_TOKEN:"fixture",LXE_CLOUD_PROXY_UPSTREAM:"https://company.test",LXE_USAGE_OWNER:"account:first"};
   expect(withoutDataServerEnvironment({...proxy,LXE_CLOUD_PROXY_FUTURE:"unused",lxe_cloud_proxy_token:"old",LANG:"en"})).toEqual({LANG:"en"});
   expect(resolveDataServerRuntimeEnvironment({packaged:true,sourceEnvironment:proxy,managedEnvironment:{}})).toEqual({});
   expect(resolveDataServerRuntimeEnvironment({packaged:true,sourceEnvironment:{},managedEnvironment:proxy})).toEqual(proxy);

@@ -1,6 +1,7 @@
 type Environment = Readonly<Record<string, string | undefined>>;
 
 const DATA_SERVER_RUNTIME_KEYS = [
+  "LXE_USAGE_OWNER",
   "LXE_DATA_SERVER_ENABLED",
   "LXE_DATA_SERVER_URL",
   "LXE_CLOUD_PROXY_URL",
@@ -18,7 +19,7 @@ export function withoutDataServerEnvironment(environment: Environment): Record<s
   return Object.fromEntries(Object.entries(environment).filter(([key]) => {
     const name = key.toUpperCase();
     return !name.startsWith("LXE_DATA_SERVER_") && !name.startsWith("LXE_CLOUD_PROXY_")
-      && !name.startsWith("LXE_IDENTITY_") && name !== "LXE_ERP_API_KEY" && name !== "LXE_SAIHU_MCP_API_KEY";
+      && !name.startsWith("LXE_IDENTITY_") && name !== "LXE_USAGE_OWNER" && name !== "LXE_ERP_API_KEY" && name !== "LXE_SAIHU_MCP_API_KEY";
   }));
 }
 

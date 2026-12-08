@@ -257,6 +257,9 @@ describe("UsageStore", () => {
         .map((turn) => turn.turn_id)).toEqual(["turn-1", "turn-2"]);
 
       store.acknowledgeTurnUsage("https://cloud.example", 2);
+      expect(database.query("SELECT acknowledged_sequence FROM turn_usage_sync_state WHERE target_url = ?")
+        .get("https://cloud.example")).toEqual({ acknowledged_sequence: 2 });
+      UsageStore.migrate(database);
       expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(2);
       const second = store.exportTurnUsageBatch("https://cloud.example", startedAt - 1, 2);
       expect(second.turns.map((turn) => turn.turn_id)).toEqual(["turn-3"]);
@@ -335,10 +338,17 @@ describe("UsageStore", () => {
           output_tokens INTEGER NOT NULL DEFAULT 0
         );
         INSERT INTO turn_usage (turn_id, session_id, started_at) VALUES ('legacy-turn', 's1', ${startedAt});
+        CREATE TABLE turn_usage_sync_state (
+          target_url TEXT PRIMARY KEY, acknowledged_sequence INTEGER NOT NULL, updated_at REAL NOT NULL
+        );
+        INSERT INTO turn_usage_sync_state VALUES ('old-target', 1, 123);
       `);
       UsageStore.migrate(database);
       const store = new UsageStore(database);
       const batch = store.exportTurnUsageBatch("https://cloud.example", startedAt - 1, 10);
+      expect(store.exportTurnUsageBatch("old-target", 0).turns).toEqual([]);
+      expect(store.turnUsageAcknowledgedSequence("old-target")).toBe(1);
+      expect(store.turnUsageAcknowledgedSequence("old-target", "account:a")).toBeUndefined();
       expect(batch.turns).toEqual([expect.objectContaining({
         sequence: 1, turn_id: "legacy-turn", platform: "feishu", bot_id: "bot-9", model: "deepseek-chat",
       })]);

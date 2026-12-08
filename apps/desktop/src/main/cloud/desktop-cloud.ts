@@ -107,6 +107,8 @@ export class DesktopCloudService {
   private readonly native: NativeCloudAccess;
   private readonly accountClient?: AccountCloudClient;
   private sessionGeneration = 0;
+  private refreshAfterCheck = false;
+  private lastConfiguredUsageOwner: string;
   private connection: DesktopCloudState["connection"];
   private isAdmin = false;
   private lastError = "";
@@ -157,6 +159,7 @@ export class DesktopCloudService {
     const cached = options.config.cloudPermissionSnapshot(this.activeServerUrl(cloud));
     this.permissionSnapshot = cached && this.cacheMatchesSession() && (cached.observed_device
       ? this.belongsToChannel(cached.observed_device) : this.activeMode() === "device") ? cached : null;
+    this.lastConfiguredUsageOwner = this.usageOwner();
     if (options.account) this.accountClient = new AccountCloudClient(options.account, options.accountFetch ?? this.fetch);
     const deviceClient = options.accessClient ?? new DirectNativeCloudClient();
     this.native = new NativeCloudAccess({ config: options.config,
@@ -167,6 +170,22 @@ export class DesktopCloudService {
   }
 
   private activeMode(): "account" | "device" { return this.options.account?.sessionMode() ?? "device"; }
+
+  usageOwner(): string {
+    if (this.activeMode() === "device") return "device";
+    if (!this.cacheMatchesSession()) return "unattributed";
+    const principal = this.permissionSnapshot?.observed_device;
+    const observed = this.options.config.cloudObservedDevice();
+    return principal && observed && this.belongsToChannel(principal) && sameObservedDevice(principal, observed)
+      ? "account:" + observed.id : "unattributed";
+  }
+
+  private async refreshGateway(): Promise<void> {
+    const generation = this.sessionGeneration;
+    const owner = this.usageOwner();
+    await this.options.onConfigured();
+    if (generation === this.sessionGeneration) this.lastConfiguredUsageOwner = owner;
+  }
 
   private activeServerUrl(cloud: ReturnType<DesktopConfigStore["cloudConfiguration"]>, mode = this.activeMode()): string {
     return mode === "account" ? this.options.account!.serverOrigin : companyServerUrl(cloud);
@@ -302,6 +321,7 @@ export class DesktopCloudService {
 
   private async resetChannel(refreshEnvironment: boolean): Promise<DesktopCloudState> {
     const generation = ++this.sessionGeneration;
+    this.refreshAfterCheck = refreshEnvironment && this.activeMode() === "account" && !this.options.account!.isExpired();
     this.cancelContext();
     for (const controller of this.controllers) controller.abort();
     this.round = undefined;
@@ -321,10 +341,17 @@ export class DesktopCloudService {
     const notifications = await cleared;
     if (this.activation) await this.activation.catch(() => undefined);
     if (generation !== this.sessionGeneration || this.stopped) return this.state();
-    try {
-      if (refreshEnvironment) await this.options.onConfigured();
-    } finally {
-      if (generation === this.sessionGeneration && !this.stopped) await this.check();
+    if (this.refreshAfterCheck) {
+      try { await this.check(); }
+      finally {
+        if (generation === this.sessionGeneration && !this.stopped) {
+          this.refreshAfterCheck = false;
+          await this.refreshGateway();
+        }
+      }
+    } else {
+      try { if (refreshEnvironment) await this.refreshGateway(); }
+      finally { if (generation === this.sessionGeneration && !this.stopped) await this.check(); }
     }
     for (const notification of notifications) {
       if (notification.status === "rejected") throw notification.reason;
@@ -334,6 +361,7 @@ export class DesktopCloudService {
 
   async stop(): Promise<void> {
     this.stopped = true;
+    this.refreshAfterCheck = false;
     this.cancelContext();
     if (this.probeTimer !== undefined) this.clock.clearInterval(this.probeTimer);
     this.probeTimer = undefined;
@@ -507,6 +535,10 @@ export class DesktopCloudService {
       if (current()) {
         this.contextController = undefined;
         this.publishState();
+        if (accountMode && !this.refreshAfterCheck && this.usageOwner() !== this.lastConfiguredUsageOwner) {
+          try { await this.refreshGateway(); }
+          catch (error) { this.options.logger.error("cloud_gateway_refresh_failed", { error }); }
+        }
       }
     }
   }

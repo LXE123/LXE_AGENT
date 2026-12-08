@@ -152,12 +152,14 @@ export class TurnUsageSyncService {
   }
 
   async syncDataServer(): Promise<JsonObject> {
+    const uploadOwner = envText(this.options.environment, "LXE_USAGE_OWNER") || "device";
+    if (uploadOwner === "unattributed") return { uploaded: false, skipped_reason: "unconfirmed_owner" };
     const serverUrl = envText(this.options.environment, "LXE_DATA_SERVER_URL").replace(/\/+$/, "");
     if (!serverUrl) return { uploaded: false, skipped_reason: "missing_config" };
     if (this.backlogTimer !== undefined) this.clock.clearTimeout(this.backlogTimer);
     this.backlogTimer = undefined;
     try {
-      const result = await this.syncTurnUsageTarget({ name: "cloud", serverUrl });
+      const result = await this.syncTurnUsageTarget({ name: "cloud", serverUrl }, uploadOwner);
       this.uploadFailures = 0;
       return result;
     }
@@ -169,14 +171,14 @@ export class TurnUsageSyncService {
     }
   }
 
-  private async syncTurnUsageTarget(target: DataServerTarget): Promise<JsonObject> {
+  private async syncTurnUsageTarget(target: DataServerTarget, uploadOwner: string): Promise<JsonObject> {
     const cutoff = Date.now() / 1_000 - TURN_USAGE_RETENTION_SECONDS;
     let acceptedCount = 0;
-    let acceptedThroughSequence = this.options.store.turnUsageAcknowledgedSequence(target.serverUrl) ?? 0;
+    let acceptedThroughSequence = this.options.store.turnUsageAcknowledgedSequence(target.serverUrl, uploadOwner) ?? 0;
     let batches = 0;
     let hasMore = false;
     for (; batches < TURN_USAGE_MAX_BATCHES_PER_RUN; batches += 1) {
-      const exported = this.options.store.exportTurnUsageBatch(target.serverUrl, cutoff, TURN_USAGE_BATCH_LIMIT);
+      const exported = this.options.store.exportTurnUsageBatch(target.serverUrl, cutoff, TURN_USAGE_BATCH_LIMIT, uploadOwner);
       if (exported.turns.length === 0) {
         hasMore = false;
         break;
@@ -206,7 +208,7 @@ export class TurnUsageSyncService {
       }
       const lastSequence = Number(turns.at(-1)?.sequence ?? 0);
       const acknowledged = await this.uploadTurnUsageBatch(target, body, turns.length, lastSequence);
-      this.options.store.acknowledgeTurnUsage(target.serverUrl, acknowledged.acceptedThroughSequence);
+      this.options.store.acknowledgeTurnUsage(target.serverUrl, acknowledged.acceptedThroughSequence, uploadOwner);
       acceptedCount += acknowledged.acceptedCount;
       acceptedThroughSequence = acknowledged.acceptedThroughSequence;
       hasMore = turns.length < exported.turns.length || exported.has_more;

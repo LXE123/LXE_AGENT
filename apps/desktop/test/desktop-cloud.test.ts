@@ -1525,11 +1525,13 @@ describe("independent CLI skill permissions", () => {
     const expected = "a".repeat(43);
     const device = {kind:"account_user", id:"account-id", display_name:"Account", wireguard_ip:""};
     const revision = "1".repeat(64), target = {provider:"deepseek",model:"deepseek-v4-flash"};
-    let deny = false, probes = 0, refreshes = 0, queries = 0;
+    let deny = false, probes = 0, queries = 0;
+    const refreshes: string[] = [];
     f.setIdentity(async () => { probes++; return new Response(null, {status:401}); });
-    f.setQuery(async () => { queries++; return f.context(["device_only"]); });
+    const ownersAtDeviceProbe: Array<string | undefined> = [];
+    f.setQuery(async () => { queries++; ownersAtDeviceProbe.push(refreshes.at(-1)); return f.context(["device_only"]); });
     const models: Array<string | null> = [];
-    const service = f.make(undefined, false, {account, onConfigured:async()=>{refreshes++;},
+    const service = f.make(undefined, false, {account, onConfigured:async()=>{refreshes.push(service.usageOwner());},
       onManagedLlmCredentialChanged:value=>{models.push(value?.api_key ?? null);},
       accountFetch:async(url, init)=>{
         expect(new Headers(init.headers).get("Authorization")).toBe("Bearer "+expected);
@@ -1568,7 +1570,8 @@ describe("independent CLI skill permissions", () => {
       const signout = account.signOut();
       expect(service.state().auth_mode).toBe("device");
       await signout; await changed;
-      expect(refreshes).toBe(3);
+      expect(refreshes).toEqual(["account:account-id", "unattributed", "device"]);
+      expect(ownersAtDeviceProbe.at(-1)).toBe("device");
       expect(service.allowedSkillTypes()).toEqual(["device_only"]); expect(queries).toBeGreaterThan(previousQueries);
       expect(f.config.cloudConfiguration()).toEqual(binding);
       expect(f.config.cloudWireGuardConfiguration()).toEqual(wg);
@@ -1584,8 +1587,10 @@ describe("independent CLI skill permissions", () => {
     const device = { kind: "feishu_user", id: "user-1", display_name: "First", wireguard_ip: "" };
     const target = { provider: "deepseek", model: "deepseek-v4-flash" }, revision = "1".repeat(64);
     let offline = false;
+    const refreshes: string[] = [];
     const make = () => f.make(undefined, false, {
       account, config: new DesktopConfigStore(f.root, join(f.root,"workspace"),safeStorage,{platform:"win32"}),
+      onConfigured: async () => { refreshes.push(service.usageOwner()); },
       accountFetch: async url => {
         if (offline) throw new Error("offline");
         if (url.endsWith("device-context")) return Response.json({ ...f.context(["account_only"]), device });
@@ -1600,13 +1605,20 @@ describe("independent CLI skill permissions", () => {
     offline = true;
     service = make(); await service.start();
     expect(service.state()).toMatchObject({permission_status:"cached", native_access:{model_status:"cached"}});
+    expect(service.usageOwner()).toBe("account:user-1");
     expect(service.allowedSkillTypes()).toEqual(["account_only"]); await service.stop();
     // Simulate interruption after the atomic session rename and before the change listener runs.
     credential.save("b".repeat(43));
     service = make(); expect(service.allowedSkillTypes()).toEqual([]);
+    expect(service.usageOwner()).toBe("unattributed");
     await service.start();
     expect(service.state()).toMatchObject({auth_mode:"account", device_context:{device:null, skill_types:[]},
       native_access:{model_status:"unavailable"}});
+    refreshes.length = 0;
+    offline = false;
+    device.id = "user-2";
+    await service.check(); await service.check();
+    expect(refreshes).toEqual(["account:user-2"]);
     await service.stop();
   });
 

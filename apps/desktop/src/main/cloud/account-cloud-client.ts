@@ -13,7 +13,7 @@ export interface CloudAccount {
   markSessionExpired(expectedToken: string): void;
 }
 
-export type CloudFetch = (input: string, init: RequestInit) => Promise<Response>;
+export type CloudFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 async function readText(response: Response, limit: number): Promise<string> {
   const reader = response.body?.getReader();

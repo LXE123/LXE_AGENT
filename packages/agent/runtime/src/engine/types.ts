@@ -186,6 +186,7 @@ export interface SkillUse extends JsonObject {
 }
 
 export interface RuntimeTurnUsageRecord extends JsonObject {
+  upload_owner?: string;
   turn_id: string;
   started_at: number;
   platform?: string;

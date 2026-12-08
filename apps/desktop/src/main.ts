@@ -24,7 +24,6 @@ import {
   dialog,
   Menu,
   nativeTheme,
-  net,
   powerMonitor,
   protocol,
   safeStorage,
@@ -86,6 +85,7 @@ import { editContextMenuTemplate } from "./main/app-shell/edit-context-menu";
 import { DesktopLoggingManager } from "./main/logging";
 import { MacOSWireGuardProvisioner } from "./main/cloud/macos-wireguard-provisioner";
 import { AccountCredential, FeishuAccount } from "./main/feishu-account";
+import { createNodeCloudFetch } from "./main/cloud/node-cloud-fetch";
 import { registerDesktopIpc, type DesktopIpcApplication } from "./main/ipc";
 import {
   isAllowedDesktopNavigation,
@@ -305,8 +305,9 @@ async function bootstrap(): Promise<void> {
   const sourceSecretEnvironment = packagedRuntime
     ? {}
     : developmentSecretEnvironment({ ...sourceEnvironment, ...desktopEnvironment });
+  const cloudFetch = createNodeCloudFetch({ resolveProxy: url => session.defaultSession.resolveProxy(url) });
   const account = new FeishuAccount(new AccountCredential(join(paths.dataRoot, "config", "account-session.bin"), safeStorage),
-    url => shell.openExternal(url), (input, init) => net.fetch(input, init),
+    url => shell.openExternal(url), cloudFetch,
     packagedRuntime ? undefined : process.env.LXE_ACCOUNT_ORIGIN);
   app.once("before-quit", () => account.cancel());
   const config = new DesktopConfigStore(
@@ -368,7 +369,7 @@ async function bootstrap(): Promise<void> {
     prepare: prepareClipboardScreenshot,
   }, join(paths.dataRoot, "attachments", "pasted-text"));
   activeConversationAttachments = conversationAttachments;
-  const cloudProxy = new DesktopCloudProxy(account, (url, init) => net.fetch(url, init));
+  const cloudProxy = new DesktopCloudProxy(account, cloudFetch);
   await cloudProxy.start();
   activeCloudProxy = cloudProxy;
   const authBrowserHost = new AuthBrowserHost(async headless => new ElectronAuthBrowserSession(headless));
@@ -384,6 +385,7 @@ async function bootstrap(): Promise<void> {
     attachments: conversationAttachments,
     authBrowserEnvironment: () => authBrowserHost.environment(),
     cloudProxyEnvironment: () => cloudProxy.environment(account.sessionMode(), account.serverOrigin),
+    usageOwner: () => cloud.usageOwner(),
     allowedSkillTypes: () => cloud.allowedSkillTypes(),
     onHealthChanged: broadcastHealth,
     onDashboardInvalidated: (domains, sessionIds) => invalidations.push(domains, sessionIds),
@@ -431,7 +433,7 @@ async function bootstrap(): Promise<void> {
   let gatewayRefresh = Promise.resolve();
   const cloud = new DesktopCloudService({
     account,
-    accountFetch: (url, init) => net.fetch(url, init),
+    accountFetch: cloudFetch,
     dataRoot: paths.dataRoot,
     llmConfigRoot: paths.llmConfigRoot,
     supported: cloudProvisioner.supported(),
@@ -442,6 +444,7 @@ async function bootstrap(): Promise<void> {
     provisioner: cloudProvisioner,
     contextClient: new DesktopCloudContextClient({ executablePath: paths.lxeskillExecutablePath, cwd: paths.dataRoot }),
     onConfigured: async () => {
+      cloudProxy.rotateToken();
       if (gatewayStartup && !updateShutdown && !quitting) {
         gatewayRefresh = Promise.allSettled([gatewayStartup, gatewayRefresh]).then(() => gateway.restart());
         await gatewayRefresh;
@@ -499,7 +502,7 @@ async function bootstrap(): Promise<void> {
     supported: updateSupported,
     configured: () => updateConnectionReady(cloud.state()),
     api: new DesktopUpdateApi(() => cloud.state(), app.getVersion(), installedBuild,
-      (url, init) => net.fetch(url.href, init), { origin: account.serverOrigin, get mode() { return account.sessionMode(); },
+      (url, init) => cloudFetch(url.href, init), { origin: account.serverOrigin, get mode() { return account.sessionMode(); },
         get token() { return account.activeToken(); }, onUnauthorized: token => account.markSessionExpired(token) }),
     installer: updateSupported ? new ElectronUpdateInstaller(error => activeUpdates?.recordFailure(error), message => logger.info("desktop_update_download", {message}), updateCacheCleanup) : {
       download: async () => { throw new Error("Updates unsupported"); },
