@@ -12,7 +12,7 @@ import { UpdateJournal } from "./main/updates/update-journal";
 import { existsSync, readFileSync } from "node:fs";
 import { prepareUpdate } from "./main/updates/update-preparation";
 import { DesktopUpdateService, updateDiagnostic } from "./main/updates/update-service";
-import { installerRunning, UPDATE_INSTALL_PROBE_MS } from "./main/updates/update-in-progress";
+import { DESKTOP_APP_ID, installerMutexName, installerRunning, UPDATE_INSTALL_PROBE_MS } from "./main/updates/update-in-progress";
 import { ElectronUpdateInstaller } from "./main/updates/update-electron";
 import { cleanUpdateCache } from "./main/updates/update-cache";
 import { getAppCacheDir } from "electron-updater/out/AppAdapter";
@@ -160,7 +160,7 @@ const installingUpdate = packagedRuntime && process.platform === "win32" ? (() =
   try {
     const target = new UpdateJournal(join(desktopPaths.dataRoot, "updates", "last-attempt.json"))
       .pending(app.getVersion(), dataIdentity.lxeBuildId, UPDATE_INSTALL_PROBE_MS);
-    return target && installerRunning() ? target : undefined;
+    return target && installerRunning(installerMutexName(dataIdentity.lxeDataAppId ?? DESKTOP_APP_ID)) ? target : undefined;
   } catch (error) {
     // Never block startup on the probe; the update panel still reports the attempt.
     process.stderr.write(`desktop_update_install_probe_failed: ${updateDiagnostic(error)}\n`);
