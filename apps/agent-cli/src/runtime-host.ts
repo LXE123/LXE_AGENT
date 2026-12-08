@@ -33,6 +33,8 @@ import {
   buildSystemPrompt,
   configureRuntimeWireTracing,
   createRuntimeProvider,
+  createImagegenTool,
+  readLocalApiKey,
   DeepSeekFilesService,
   ExecShellAdapter,
   addMcpServer,
@@ -136,16 +138,18 @@ export function createAgentRuntimeHost(
     cachePath: join(options.dataRoot, "cache", "deepseek-files.json"),
     imageDirectory: join(options.dataRoot, "cache", "deepseek-images"),
   });
+  const localAuthPath = join(options.dataRoot, "config", "auth.json");
   const providerManager = new AtomicRuntimeProviderManager(
     options.dataRoot,
     environment,
     descriptor => createRuntimeProvider(descriptor, deepseekFiles),
     options.llmConfigRoot,
-    join(options.dataRoot, "config", "auth.json"),
+    localAuthPath,
     () => managedLlmState,
   );
   const feishu = loadAgentFeishuConfig(environment);
   const tools = new ToolRegistry();
+  tools.register(createImagegenTool(executionPaths, () => readLocalApiKey(localAuthPath, "openai")));
   const questions = new UserQuestionService(sessionId => {
     void Promise.resolve().then(() => options.onSessionChanged?.(sessionId, "questions"))
       .catch(error => logger.warn("question_notification_failed", { session_id: sessionId, error }));

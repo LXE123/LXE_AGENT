@@ -148,6 +148,18 @@ const readObject = (path: string): Record<string, unknown> => {
   return value as Record<string, unknown>;
 };
 
+export function readLocalApiKey(path: string, provider: string): string {
+  try {
+    const credential = readObject(path)[provider];
+    if (credential && typeof credential === "object" && "type" in credential
+      && credential.type === "api_key" && "key" in credential) return String(credential.key ?? "").trim();
+    return "";
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+    throw error;
+  }
+}
+
 /**
  * The address a turn's request actually goes to. Diagnostics print this, so it
  * has to follow the descriptor's wire rather than assume one: naming the wrong
@@ -258,23 +270,10 @@ export function loadProviderDescriptor(
   const managedProvider = options.managedLlmState ? managedCredential?.provider ?? "" : normalizeProviderKey(envText(env, "LXE_MANAGED_LLM_PROVIDER", ""));
   const managedCredentialModel = options.managedLlmState ? managedCredential?.model ?? "" : envText(env, "LXE_MANAGED_LLM_MODEL", "");
   const invalidRevision = options.managedLlmState ? managedCredential?.invalid_revision ?? "" : envText(env, "LXE_MANAGED_LLM_INVALID_REVISION", "").toLowerCase();
-  let localApiKey = "";
-  if (credentialSource === "local" && options.localAuthPath) {
-    try {
-      const auth = readObject(options.localAuthPath);
-      const credential = auth[name];
-      if (credential !== null && typeof credential === "object" && !Array.isArray(credential)) {
-        const record = credential as Record<string, unknown>;
-        if (record.type === "api_key") localApiKey = String(record.key ?? "").trim();
-      }
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    }
-  }
   const apiKey = credentialSource === "cloud"
     ? options.managedLlmState ? managedCredential?.api_key ?? "" : envText(env, "LXE_MANAGED_LLM_API_KEY", "")
     : options.localAuthPath
-      ? localApiKey
+      ? readLocalApiKey(options.localAuthPath, name)
       : envNames.map((envName) => envText(env, String(envName))).find(Boolean) ?? "";
   if (!options.deferCredential && credentialSource === "cloud" && (
     managedProvider !== name
