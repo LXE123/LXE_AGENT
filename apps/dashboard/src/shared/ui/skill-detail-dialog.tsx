@@ -1,13 +1,14 @@
+import { SkillTypeCatalogContext } from "../skill-type-catalog";
 import { Card } from "./surface";
 import { LoadingState } from "./feedback";
 import { Select } from "./field";
 import { IconButton } from "./button";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { MoreHorizontal } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import type { SkillPayload } from "../../api/payloads";
 import { copyTextToClipboard } from "../content";
-import { skillTypeLabel } from "../format";
+import { skillTypeDisplay } from "../format";
 import { useUiText } from "../i18n";
 import { markdownWithoutFrontMatter, remarkOmitLeadingSkillTitle } from "../markdown";
 import { markdownComponents, markdownRehypePlugins, markdownRemarkPlugins } from "./markdown";
@@ -48,6 +49,7 @@ export function SkillDetailDialog({ skill, title, close, files, selectedFile, on
   themeClassName?: string;
 }) {
   const t = useUiText();
+  const typeDisplay = skillTypeDisplay(t, useContext(SkillTypeCatalogContext));
   const [source, setSource] = useState(false);
   const [info, setInfo] = useState(false);
   const [copyResult, setCopyResult] = useState<{ error?: string; copied?: boolean }>({});
@@ -86,7 +88,7 @@ export function SkillDetailDialog({ skill, title, close, files, selectedFile, on
         <h3>{t.skillModal.info}</h3>
         <dl>
           <dt>{t.skillModal.technicalName}</dt><dd className="mono">{skill.name}</dd>
-          <dt>{t.skillModal.category}</dt><dd>{skillTypeLabel(skill.type, t)}</dd>
+          <dt>{t.skillModal.category}</dt><dd>{typeDisplay.label(skill.type)}</dd>
           <dt>{t.skillModal.origin}</dt><dd>{sourceLabel}</dd>
           <dt>{t.skillModal.location}</dt><dd className="mono">{skill.location}</dd>
         </dl>

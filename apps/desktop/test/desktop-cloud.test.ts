@@ -1490,14 +1490,15 @@ describe("DesktopCloudService", () => {
 });
 
 describe("independent CLI skill permissions", () => {
+  const catalogEntry = (id: string, sort_order: number) => ({ id, sort_order, name_zh: "类型", name_en: "Type", description: "" });
   function fixture(enrolled = true) {
     const root = mkdtempSync(join(tmpdir(), "lxe-skill-context-service-")); roots.push(root);
     const config = new DesktopConfigStore(root, join(root, "workspace"), safeStorage, { platform: "win32" });
     if (enrolled) configuredIdentity(config);
-    const context = (skills = ["amazon_fba"], version = 1, knownTypes?: string[]) => ({
+    const context = (skills = ["amazon_fba"], version = 1, catalog?: ReturnType<typeof catalogEntry>[]) => ({
       response_schema: "lxe.device-context.v1",
       device: { id: enrollmentPayload.device.id, kind: "managed_device", display_name: "Finance PC", wireguard_ip: "10.88.0.8" },
-      permission: { ...devicePermissionV2("custom", version, 1, skills), ...(knownTypes && { known_skill_types: knownTypes }),
+      permission: { ...devicePermissionV2("custom", version, 1, skills), skill_type_catalog: catalog,
         grants: { skill_types: skills, desktop_features: [], server_capabilities: [], erp_actions: [] } },
     });
     const onPermissionChanged = mock((_allowed: readonly string[], _known?: readonly string[]) => {});
@@ -1533,7 +1534,7 @@ describe("independent CLI skill permissions", () => {
     // Constructor recovers interrupted switches; use the live service for an active switch.
     f.config.abortCloudEnrollmentSwitch();
     const service = f.make();
-    f.setQuery(async () => f.context(["amazon_fba"], 1, ["amazon_fba", "default"]));
+    f.setQuery(async () => f.context(["amazon_fba"], 1, ["amazon_fba", "default"].map(catalogEntry)));
     await service.check();
     expect(service.allowedSkillTypes()).toEqual(["amazon_fba"]);
     expect(service.knownSkillTypes()).toEqual(["amazon_fba", "default"]);
@@ -1546,30 +1547,34 @@ describe("independent CLI skill permissions", () => {
     expect(queries).toBe(0);
     await service.stop();
   });
-  test("pushes dictionary-only changes, retains the dictionary offline and clears it on denial", async () => {
+  test("publishes catalog edits, restores the full catalog offline and clears it on denial", async () => {
     const f = fixture(false), service = f.make();
-    let known: string[] | undefined;
-    f.setQuery(async () => f.context(["default"], 1, known));
+    let catalog: ReturnType<typeof catalogEntry>[] | undefined;
+    f.setQuery(async () => f.context(["default"], 1, catalog));
     await service.check();
-    known = [];
+    catalog = [];
     await service.check();
-    known = ["default", "amazon_fba"];
+    catalog = ["default", "amazon_fba"].map(catalogEntry);
     await service.check();
-    known.reverse();
-    await service.check();
+    catalog = [{ ...catalog[0]!, name_en: "Office" }, catalog[1]!];
+    expect((await service.check()).skill_type_catalog).toEqual(catalog);
     expect(f.onPermissionChanged.mock.calls).toEqual([
       [["default"], undefined], [["default"], []], [["default"], ["default", "amazon_fba"]],
+      [["default"], ["default", "amazon_fba"]],
     ]);
     await service.stop();
 
     f.setQuery(async () => { throw new CloudContextError("offline", "cloud_connection_failed"); });
     const restarted = f.make();
-    expect(restarted.knownSkillTypes()).toEqual(known);
+    expect(restarted.state().skill_type_catalog).toEqual(catalog);
+    expect(restarted.knownSkillTypes()).toEqual(["default", "amazon_fba"]);
     expect(await restarted.check()).toMatchObject({ permission_status: "cached" });
-    expect(restarted.knownSkillTypes()).toEqual(known);
+    expect(restarted.state().skill_type_catalog).toEqual(catalog);
+    expect(restarted.knownSkillTypes()).toEqual(["default", "amazon_fba"]);
     f.setQuery(async () => { throw new CloudContextError("denied", "context_http_error", 403); });
     await restarted.check();
     expect(restarted.knownSkillTypes()).toBeUndefined();
+    expect(restarted.state().skill_type_catalog).toBeUndefined();
     expect(f.onPermissionChanged.mock.lastCall).toEqual([[], undefined]);
     await restarted.stop();
   });

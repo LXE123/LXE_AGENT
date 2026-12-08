@@ -33,11 +33,17 @@ describe("device context bridge", () => {
   });
   test("actual CLI only queries context, with no credentials or workspace side effects", async () => {
     const calls: { url: string; headers: Headers }[] = [];
-    const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => { calls.push({ url: request.url, headers: new Headers(request.headers) }); return Response.json(fixtureContext()); } });
+    const context = fixtureContext();
+    const catalog = Array.from({ length: 256 }, (_, i) => ({
+      id: `skill_${i}`, name_zh: "甲".repeat(128), name_en: "A".repeat(128), description: "🌍".repeat(2000), sort_order: i,
+    }));
+    const withCatalog = { ...context, permission: { ...context.permission, skill_type_catalog: catalog } };
+    const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => { calls.push({ url: request.url, headers: new Headers(request.headers) }); return Response.json(withCatalog); } });
     const root = mkdtempSync(join(tmpdir(), "lxe-context-bridge-"));
     try {
       const client = new DesktopCloudContextClient({ executablePath: join(process.cwd(), ".venv", process.platform === "win32" ? "Scripts/lxeskill.exe" : "bin/lxeskill"), cwd: root });
-      expect(await client.query(`http://127.0.0.1:${server.port}`, new AbortController().signal)).toEqual(fixtureContext());
+      const response = await client.query(`http://127.0.0.1:${server.port}`, new AbortController().signal);
+      expect(parseDeviceContext(response, "device-a", "10.88.0.8", 100).skill_type_catalog).toEqual(catalog);
       expect(calls.length).toBe(1);
       expect(new URL(calls[0]!.url).pathname).toBe("/api/v1/device-context");
       expect(calls[0]!.headers.get("x-lxe-client")).toBe("cli");
@@ -71,11 +77,11 @@ test("bridge bounds stdout, strips credential environment and reaps the cancelle
     expect(path).toBe(join(process.cwd(), "lxeskill.exe"));
     expect(args).toEqual(["cloud-context", "--server", "http://localhost"]);
     expect(Object.keys(options.env).some((key) => /LXE_|TOKEN|SECRET|PASSWORD|PROXY|PYTHONPATH/u.test(key))).toBe(false);
-    queueMicrotask(() => child.stdout.write(Buffer.alloc(2 * 1024 * 1024 + 1)));
+    queueMicrotask(() => child.stdout.write(Buffer.alloc(4 * 1024 * 1024 + 1)));
     return child;
   }) as unknown as typeof spawn;
   const client = new DesktopCloudContextClient({ executablePath: join(process.cwd(), "lxeskill.exe"), cwd: process.cwd(), spawn: fakeSpawn });
-  await expect(client.query("http://localhost", new AbortController().signal)).rejects.toThrow("exceeded 2 MiB");
+  await expect(client.query("http://localhost", new AbortController().signal)).rejects.toThrow("exceeded 4 MiB");
   expect(killed).toBe(1);
   expect(child.stdout.listenerCount("data")).toBe(0);
 });

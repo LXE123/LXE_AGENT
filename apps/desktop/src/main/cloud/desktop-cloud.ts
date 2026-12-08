@@ -195,10 +195,8 @@ export class DesktopCloudService {
   }
 
   knownSkillTypes(): readonly string[] | undefined {
-    if (this.options.config.cloudConfiguration().switch_in_progress || !this.permissionSnapshot?.known_skill_types) {
-      return undefined;
-    }
-    return [...this.permissionSnapshot.known_skill_types];
+    if (this.options.config.cloudConfiguration().switch_in_progress) return undefined;
+    return this.permissionSnapshot?.skill_type_catalog?.map(entry => entry.id);
   }
 
   private notifySkillPermissions(): Promise<void> | void {
@@ -880,6 +878,7 @@ export class DesktopCloudService {
     | "profile_revision"
     | "profile_labels"
     | "desktop_features"
+    | "skill_type_catalog"
     | "permission_verified_at"
   > {
     const assigned = snapshot && (snapshot.permission_profile !== null || snapshot.allowed_skill_types.length
@@ -895,6 +894,7 @@ export class DesktopCloudService {
       profile_revision: snapshot?.profile_revision ?? 0,
       profile_labels: { ...(snapshot?.profile_labels ?? {}) },
       desktop_features: [...(snapshot?.desktop_features ?? [])],
+      ...(snapshot?.skill_type_catalog && { skill_type_catalog: snapshot.skill_type_catalog.map(entry => ({ ...entry })) }),
       permission_verified_at: snapshot?.verified_at ?? 0,
     };
   }

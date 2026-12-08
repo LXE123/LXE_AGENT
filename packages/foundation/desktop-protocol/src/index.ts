@@ -401,6 +401,14 @@ export interface DesktopDeviceContextState {
   erp_actions: string[] | null;
 }
 
+export interface DesktopSkillType {
+  id: string;
+  name_zh: string;
+  name_en: string;
+  description: string;
+  sort_order: number;
+}
+
 export interface DesktopCloudPermissionSnapshot {
   observed_device?: DesktopObservedDevice;
   server_capabilities?: string[];
@@ -412,7 +420,7 @@ export interface DesktopCloudPermissionSnapshot {
   profile_revision: number;
   profile_labels: Record<string, string>;
   allowed_skill_types: string[];
-  known_skill_types?: string[];
+  skill_type_catalog?: DesktopSkillType[];
   desktop_features: string[];
   verified_at: number;
 }
@@ -452,6 +460,7 @@ export interface DesktopCloudState {
   profile_revision: number;
   profile_labels: Record<string, string>;
   desktop_features: string[];
+  skill_type_catalog?: DesktopSkillType[];
   permission_verified_at: number;
 }
 

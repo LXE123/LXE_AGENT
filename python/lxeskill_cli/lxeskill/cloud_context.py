@@ -5,10 +5,14 @@ from ipaddress import ip_address
 import os
 import re
 
-from shared.infra.cloud_client import CloudClient, CloudConnectionError, diagnostic, normalize_server_url, redact
+from shared.infra.cloud_client import TIMEOUT_SECONDS, CloudClient, CloudConnectionError, diagnostic, normalize_server_url, redact
 
 CONTEXT_PATH = "/api/v1/device-context"
 NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+# A full catalog can include 256 long descriptions and JSON-escaped Unicode names.
+MAX_DEVICE_CONTEXT_BYTES = 8 * 1024 * 1024
+MAX_SKILL_TYPES = 256
+MAX_SKILL_TYPE_NAME_LENGTH = 128
 PROFILE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 
 
@@ -38,11 +42,22 @@ def validate_device_context(value):
     ip_address(device["wireguard_ip"])
     if permission.get("assignment_version") is not None:
         require(integer(permission["assignment_version"], 0), "Invalid permission assignment version")
-    known_types = permission.get("known_skill_types")
-    if known_types is not None:
-        require(isinstance(known_types, list) and len(known_types) <= 64, "Invalid known_skill_types list")
-        require(all(isinstance(n, str) and NAME.fullmatch(n) for n in known_types), "Invalid name in known_skill_types")
-        require(len(set(known_types)) == len(known_types), "Duplicate name in known_skill_types")
+    catalog = permission.get("skill_type_catalog")
+    if catalog is not None:
+        require(isinstance(catalog, list) and len(catalog) <= MAX_SKILL_TYPES, "Invalid skill_type_catalog list")
+        ids = set()
+        for entry in catalog:
+            require(isinstance(entry, dict), "Invalid skill_type_catalog entry")
+            type_id = entry.get("id")
+            require(isinstance(type_id, str) and NAME.fullmatch(type_id), "Invalid skill_type_catalog id")
+            require(type_id not in ids, f"Duplicate skill_type_catalog id {type_id}")
+            ids.add(type_id)
+            for key in ("name_zh", "name_en"):
+                name = entry.get(key)
+                require(isinstance(name, str) and 0 < len(name.strip()) <= MAX_SKILL_TYPE_NAME_LENGTH,
+                        f"Invalid skill_type_catalog {key}")
+            require(isinstance(entry.get("description"), str), "Invalid skill_type_catalog description")
+            require(integer(entry.get("sort_order"), -9007199254740991), "Invalid skill_type_catalog sort_order")
     grants = permission.get("grants")
     require(isinstance(grants, dict), "Missing permission grants")
     for key in ("skill_types", "desktop_features", "server_capabilities", "erp_actions"):
@@ -64,8 +79,9 @@ def validate_device_context(value):
     return value
 
 
-def query_device_context(client):
+def query_device_context(server, *, timeout=TIMEOUT_SECONDS):
     # HTTP/transport errors remain distinguishable for each command's output contract.
+    client = CloudClient(server, timeout=timeout, max_response_bytes=MAX_DEVICE_CONTEXT_BYTES)
     return client.request_json("GET", CONTEXT_PATH)
 
 
@@ -81,7 +97,7 @@ def run_cloud_context(arguments):
         result["error"] = {"code": "invalid_arguments", "message": diagnostic(str(exc))}
         return result, 2
     try:
-        response = query_device_context(CloudClient(server, timeout=10))
+        response = query_device_context(server, timeout=10)
     except CloudConnectionError as exc:
         result["error"] = {"code": "cloud_connection_failed", "message": str(exc)}
         if exc.http_status is not None:

@@ -7,6 +7,8 @@ import {
   validatePermissionUpdate,
 } from "../src/main/cloud/rules/cloud-permissions";
 
+const catalogEntry = (id: string, sort_order = 0) => ({ id, name_zh: "中文", name_en: "English", description: "", sort_order });
+
 const v2Permission = (patch: Record<string, unknown> = {}) => ({
   response_schema: "lxe.device-permission.v2",
   assignment_version: 3,
@@ -98,14 +100,14 @@ describe("device permission snapshots", () => {
   ])("preserves direct grants in responses, contexts and stored snapshots (%o)", ({ version, profile }) => {
     const grants = { skill_types: ["default", "temu_operations", "amazon_replenish"], desktop_features: ["erp_dashboard"],
       server_capabilities: ["mabang_read"], erp_actions: ["purchase_import"] };
-    const known_skill_types = ["default", "temu_operations", "amazon_fba"];
-    const permission = v2Permission({ profile, assignment_version: version, grants, known_skill_types });
+    const skill_type_catalog = ["default", "temu_operations", "amazon_fba"].map(catalogEntry);
+    const permission = v2Permission({ profile, assignment_version: version, grants, skill_type_catalog });
     const snapshot = parseServerDevicePermissionV2(permission, "device-1", 123);
     expect(snapshot).toMatchObject({
       permission_profile: profile?.id ?? null, permission_version: version,
       profile_revision: profile?.revision ?? 0, profile_labels: profile?.labels ?? {},
       allowed_skill_types: grants.skill_types, desktop_features: grants.desktop_features,
-      known_skill_types,
+      skill_type_catalog,
       server_capabilities: grants.server_capabilities, erp_actions: grants.erp_actions,
     });
     expect(parseStoredDevicePermission(snapshot)).toEqual(snapshot);
@@ -133,23 +135,34 @@ describe("device permission snapshots", () => {
     }
   });
 
-  test("validates the registered Skill type dictionary on the wire and in stored snapshots", () => {
-    const parse = (known_skill_types: unknown) => parseServerDevicePermissionV2(v2Permission({ known_skill_types }), "device-1", 123);
+  test("validates the full catalog on the wire and in stored snapshots", () => {
+    const parse = (skill_type_catalog: unknown) => parseServerDevicePermissionV2(v2Permission({ skill_type_catalog }), "device-1", 123);
     const old = parse(undefined);
     expect(parse(null)).toEqual(old);
-    const names = Array.from({ length: 64 }, (_, i) => `skill_${i}`);
-    expect(parse(names).known_skill_types).toEqual(names);
-    for (const invalid of ["default", ["*"], ["default", "default"], [2], [""], [" Bad "], ["a-b"], [...names, "extra"]]) {
-      expect(() => parse(invalid)).toThrow("known_skill_types");
-      expect(parseStoredDevicePermission({ ...old, known_skill_types: invalid })).toBeNull();
+    expect(old.skill_type_catalog).toBeUndefined();
+    const entries = Array.from({ length: 256 }, (_, i) => catalogEntry(`skill_${i}`, i));
+    expect(parseStoredDevicePermission(parse(entries))?.skill_type_catalog).toEqual(entries);
+    const entry = catalogEntry("default", -1);
+    expect(parse([{ ...entry, name_zh: " 中文 ", name_en: " English " }]).skill_type_catalog).toEqual([entry]);
+    for (const invalid of ["default", [null], ["default"], [entry, entry], [...entries, entry],
+      ...[{ id: "*" }, { id: "a-b" }, { id: "a".repeat(65) }, { id: " default " }, { name_en: 1 },
+        { name_zh: "  " }, { name_en: "x".repeat(129) }, { description: null }, { sort_order: 1.5 },
+        { sort_order: true }].map(patch => [{ ...entry, ...patch }]),
+    ]) {
+      expect(() => parse(invalid)).toThrow("skill_type_catalog");
+      expect(parseStoredDevicePermission({ ...old, skill_type_catalog: invalid })).toBeNull();
     }
     const empty = parse([]);
-    expect(parseStoredDevicePermission(empty)?.known_skill_types).toEqual([]);
+    expect(parseStoredDevicePermission(empty)?.skill_type_catalog).toEqual([]);
     expect(validatePermissionUpdate(old, empty)).toBe(true);
     expect(validatePermissionUpdate(empty, old)).toBe(true);
-    expect(validatePermissionUpdate(empty, parse(names))).toBe(true);
-    expect(validatePermissionUpdate(parse(names), parse(names.slice(1)))).toBe(true);
-    expect(validatePermissionUpdate(parse(names), parse([...names].reverse()))).toBe(false);
+    expect(validatePermissionUpdate(empty, parse(entries))).toBe(true);
+    expect(validatePermissionUpdate(parse(entries), parse(entries.slice(1)))).toBe(true);
+    expect(validatePermissionUpdate(parse(entries), parse([...entries].reverse()))).toBe(true);
+    for (const patch of [{ name_en: "Renamed" }, { name_zh: "改名" }, { description: "new" }, { sort_order: 2 }]) {
+      expect(validatePermissionUpdate(parse([entry]), parse([{ ...entry, ...patch }]))).toBe(true);
+    }
+    expect(validatePermissionUpdate(parse([entry]), parse([entry]))).toBe(false);
   });
 
   test("accepts a wildcard when it is the only grant", () => {

@@ -123,7 +123,7 @@ def test_invalid_success_preserves_actual_response(body):
 
 
 def test_response_is_bounded_and_explicitly_truncated(monkeypatch):
-    monkeypatch.setattr(cloud, 'CloudClient', lambda url: transport.CloudClient(url, max_response_bytes=512))
+    monkeypatch.setattr('lxeskill.cloud_context.MAX_DEVICE_CONTEXT_BYTES', 512)
     items = responses()
     items[cloud.CONTEXT_PATH] = (503, b'actual failure ' + b'x' * 1024, {})
     with server(items) as (url, _):

@@ -1,11 +1,13 @@
 import { isIP } from "node:net";
-import type { DesktopObservedDevice } from "@lxe/desktop-protocol";
+import type { DesktopObservedDevice, DesktopSkillType } from "@lxe/desktop-protocol";
 import type { DesktopCloudPermissionSnapshot } from "@lxe/desktop-protocol";
 
 const PERMISSION_RESPONSE_SCHEMA_V2 = "lxe.device-permission.v2";
 const SAFE_PROFILE_ID = /^[a-z][a-z0-9_]{0,31}$/u;
 const SAFE_GRANT_NAME = /^[a-z][a-z0-9_]{0,63}$/u;
 const MAX_GRANTS = 64;
+const MAX_SKILL_TYPES = 256;
+const MAX_SKILL_TYPE_NAME_LENGTH = 128;
 
 const isDirectPermissionProfile = (profile: string | null): boolean =>
   profile === "direct" || profile === null;
@@ -86,19 +88,38 @@ const genericNames = (value: unknown, label: string): string[] => {
   return result;
 };
 
-function knownSkillTypeNames(value: unknown): string[] {
-  if (!Array.isArray(value) || value.length > MAX_GRANTS) {
-    throw new Error(`known_skill_types must be an array with at most ${MAX_GRANTS} entries`);
+function catalogName(value: unknown, field: string): string {
+  const name = typeof value === "string" ? value.trim() : "";
+  if (!name || [...name].length > MAX_SKILL_TYPE_NAME_LENGTH) {
+    throw new Error(`skill_type_catalog contains an invalid ${field}`);
   }
-  const names = new Set<string>();
-  for (const name of value) {
-    if (typeof name !== "string" || !SAFE_GRANT_NAME.test(name)) {
-      throw new Error("known_skill_types contains an invalid name");
+  return name;
+}
+
+function parseSkillTypeCatalog(value: unknown): DesktopSkillType[] {
+  if (!Array.isArray(value) || value.length > MAX_SKILL_TYPES) {
+    throw new Error(`skill_type_catalog must be an array with at most ${MAX_SKILL_TYPES} entries`);
+  }
+  const ids = new Set<string>();
+  return value.map(item => {
+    const entry = objectValue(item);
+    if (!entry || typeof entry.id !== "string" || !SAFE_GRANT_NAME.test(entry.id)) {
+      throw new Error("skill_type_catalog contains an invalid id");
     }
-    if (names.has(name)) throw new Error("known_skill_types contains duplicates");
-    names.add(name);
-  }
-  return [...names];
+    if (ids.has(entry.id)) throw new Error(`skill_type_catalog contains duplicate id ${entry.id}`);
+    ids.add(entry.id);
+    if (typeof entry.description !== "string") throw new Error("skill_type_catalog description must be a string");
+    if (typeof entry.sort_order !== "number" || !Number.isSafeInteger(entry.sort_order)) {
+      throw new Error("skill_type_catalog sort_order must be an integer");
+    }
+    return {
+      id: entry.id,
+      name_zh: catalogName(entry.name_zh, "name_zh"),
+      name_en: catalogName(entry.name_en, "name_en"),
+      description: entry.description,
+      sort_order: entry.sort_order,
+    };
+  });
 }
 
 const profileLabels = (value: unknown): Record<string, string> => {
@@ -186,8 +207,8 @@ export function parseServerDevicePermissionV2(
     desktop_features: genericNames(grants.desktop_features, "desktop_features"),
     verified_at: verifiedAt,
   };
-  if (object.known_skill_types !== undefined && object.known_skill_types !== null) {
-    snapshot.known_skill_types = knownSkillTypeNames(object.known_skill_types);
+  if (object.skill_type_catalog !== undefined && object.skill_type_catalog !== null) {
+    snapshot.skill_type_catalog = parseSkillTypeCatalog(object.skill_type_catalog);
   }
   if (requireContextGrants || grants.server_capabilities !== undefined) {
     snapshot.server_capabilities = genericNames(grants.server_capabilities, "server_capabilities");
@@ -216,7 +237,7 @@ export function parseStoredDevicePermission(value: unknown): DesktopCloudPermiss
       const snapshot = parseServerDevicePermissionV2({
         response_schema: PERMISSION_RESPONSE_SCHEMA_V2,
         assignment_version: object.permission_version,
-        known_skill_types: object.known_skill_types,
+        skill_type_catalog: object.skill_type_catalog,
         profile: object.permission_profile === null ? null : {
           id: object.permission_profile,
           revision: object.profile_revision,
@@ -253,6 +274,15 @@ const sameGrants = (left: string[], right: string[]): boolean =>
 const sameKnownGrants = (left: string[] | undefined, right: string[] | undefined): boolean =>
   left === undefined || right === undefined || sameGrants(left, right);
 
+function sameCatalog(left?: DesktopSkillType[], right?: DesktopSkillType[]): boolean {
+  if (!left || !right) return left === right;
+  return left.length === right.length && left.every((entry, index) => {
+    const other = right[index]!;
+    return entry.id === other.id && entry.name_zh === other.name_zh && entry.name_en === other.name_en
+      && entry.description === other.description && entry.sort_order === other.sort_order;
+  });
+}
+
 const sameLabels = (left: Record<string, string>, right: Record<string, string>): boolean =>
   left["zh-CN"] === right["zh-CN"] && left["en-US"] === right["en-US"];
 
@@ -265,9 +295,7 @@ export function permissionSnapshotsEqual(
     && left.permission_profile === right.permission_profile
     && sameLabels(left.profile_labels, right.profile_labels)
     && sameGrants(left.allowed_skill_types, right.allowed_skill_types)
-    && ((left.known_skill_types === undefined && right.known_skill_types === undefined)
-      || (left.known_skill_types !== undefined && right.known_skill_types !== undefined
-        && sameGrants(left.known_skill_types, right.known_skill_types)))
+    && sameCatalog(left.skill_type_catalog, right.skill_type_catalog)
     && sameGrants(left.desktop_features, right.desktop_features)
     && sameKnownGrants(left.server_capabilities, right.server_capabilities)
     && sameKnownGrants(left.erp_actions, right.erp_actions);
