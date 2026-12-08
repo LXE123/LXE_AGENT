@@ -26,6 +26,8 @@ LoadLanguageFile "\${NSISDIR}\\Contrib\\Language files\\English.nlf"
 LoadLanguageFile "\${NSISDIR}\\Contrib\\Language files\\SimpChinese.nlf"
 !include "FileFunc.nsh"
 Var installMode
+# This standalone extraction fixture runs without electron-builder's --updated flag.
+!define isUpdated '0 = 1'
 !define APP_INSTALLER_STORE_FILE "lxe-extraction-fixture\\installer.exe"
 !include "${nsis(resolve("apps/desktop/resources/update-installer.nsh"))}"
 Section

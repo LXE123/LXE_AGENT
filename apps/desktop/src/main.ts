@@ -12,7 +12,7 @@ import { UpdateJournal } from "./main/updates/update-journal";
 import { existsSync, readFileSync } from "node:fs";
 import { prepareUpdate } from "./main/updates/update-preparation";
 import { DesktopUpdateService, updateDiagnostic } from "./main/updates/update-service";
-import { DESKTOP_APP_ID, installerMutexName, installerRunning, UPDATE_INSTALL_PROBE_MS } from "./main/updates/update-in-progress";
+import { DESKTOP_APP_ID, installerMutexName, installerRunning, showInstallingNotice, UPDATE_INSTALL_PROBE_MS } from "./main/updates/update-in-progress";
 import { ElectronUpdateInstaller } from "./main/updates/update-electron";
 import { cleanUpdateCache } from "./main/updates/update-cache";
 import { getAppCacheDir } from "electron-updater/out/AppAdapter";
@@ -169,11 +169,12 @@ const installingUpdate = packagedRuntime && process.platform === "win32" ? (() =
 })() : undefined;
 if (installingUpdate) {
   // This is the old program. Starting it would hold files the installer must replace.
-  void app.whenReady().then(() => dialog.showMessageBox({
-    type: "info", title: "LXE Agent 正在更新", buttons: ["知道了"],
-    message: `正在安装 ${installingUpdate}，完成后会自动打开新版本。`,
-    detail: "请等待安装窗口完成，无需重新打开应用。",
-  })).finally(() => app.exit(0));
+  try {
+    showInstallingNotice(installingUpdate);
+  } catch (error) {
+    process.stderr.write(`desktop_update_install_notice_failed: ${updateDiagnostic(error)}\n`);
+  }
+  app.exit(0);
   return;
 }
 let runtimeStateReady = false;

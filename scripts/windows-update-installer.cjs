@@ -74,15 +74,31 @@ function assisted(source,multiUserUi='multiUserUi.nsh'){
  return s;
 }
 function multiUserUi(source){
- // An update keeps the install mode initMultiUser read from the registry, as a
- // silent update always did, instead of asking who the program is for again.
- return replaceOnce(source.replaceAll('\r\n','\n'),'\tFunction "${UNINSTALLER_FUNCPREFIX}${PRE}"\n',`\tFunction "\${UNINSTALLER_FUNCPREFIX}\${PRE}"
-\t\t!ifndef BUILD_UNINSTALLER
-\t\t\${If} \${isUpdated}
-\t\t\tAbort
-\t\t\${EndIf}
-\t\t!endif
-`);
+ // The elevated inner instance has already selected all users and skipped the
+ // page. The outer instance uses the registry mode selected by initMultiUser.
+ const anchor='\t\tStrCpy $isForceMachineInstall "0"';
+ return replaceOnce(source.replaceAll('\r\n','\n'),anchor,`    !ifndef BUILD_UNINSTALLER
+      \${If} \${isUpdated}
+        \${If} $installMode == "all"
+        \${AndIfNot} \${UAC_IsAdmin}
+          ShowWindow $HWNDPARENT \${SW_HIDE}
+          !insertmacro UAC_RunElevated
+          \${Switch} $0
+            \${Case} 0
+              \${Break}
+            \${Case} 1223 ;user aborted
+              \${Break}
+            \${Default}
+              MessageBox mb_IconStop|mb_TopMost|mb_SetForeground "Unable to elevate, error $0"
+              \${Break}
+          \${EndSwitch}
+          Quit
+        \${EndIf}
+        Abort
+      \${EndIf}
+    !endif
+
+${anchor}`);
 }
 function uninstaller(source){
  let s=source.replaceAll('\r\n','\n');

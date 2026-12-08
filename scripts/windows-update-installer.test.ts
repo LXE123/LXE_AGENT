@@ -38,16 +38,28 @@ test("retained uninstaller uses its own root and guards shared registration",()=
 
 test("visible update skips setup questions and the finish page, then starts the app from the section",()=>{
  const ui=adapter.assisted(readFileSync(join(templates,"assistedInstaller.nsh"),"utf8"),"C:\\out\\multiUserUi.nsh");
- expect(ui).toContain('!include "C:\\out\\multiUserUi.nsh"');
+ expect(ui).toContain('!ifndef BUILD_UNINSTALLER\n    !include "C:\\out\\multiUserUi.nsh"\n  !endif');
  const finish=ui.slice(ui.indexOf("!define MUI_PAGE_CUSTOMFUNCTION_PRE LxeFinishPagePre"));
  expect(finish.indexOf("!insertmacro MUI_PAGE_FINISH")).toBeGreaterThan(0);
  expect(finish.slice(finish.indexOf("Function LxeFinishPagePre"),finish.indexOf("FunctionEnd"))).toContain("${If} ${isUpdated}\n        Abort");
- const mode=adapter.multiUserUi(readFileSync(join(templates,"multiUserUi.nsh"),"utf8"));
- const pre=mode.slice(mode.indexOf('Function "${UNINSTALLER_FUNCPREFIX}${PRE}"'));
- expect(pre.indexOf("${If} ${isUpdated}")).toBeLessThan(pre.indexOf("${if} ${UAC_IsInnerInstance}"));
- expect(()=>adapter.multiUserUi("changed")).toThrow("template changed");
  const result=adapter.installSection(section,"installer-helper.nsh");
  const start=result.slice(result.lastIndexOf("${if} ${isForceRun}"));
  expect(start).toContain("${orIf} ${isUpdated}");
  expect(start.indexOf("${orIf} ${isUpdated}")).toBeLessThan(start.indexOf("!insertmacro doStartApp"));
+});
+
+test("visible per-machine update elevates from the installer page only when needed",()=>{
+ const instructions=(source:string)=>source.split(/\r?\n/).map(line=>line.trim()).filter(line=>line&&!line.startsWith("#")).join("\n");
+ const installer=instructions(readFileSync(join(templates,"installer.nsi"),"utf8"));
+ // Match the pinned silent branch, including its switch for success, cancellation and errors.
+ const elevation=installer.match(/^ShowWindow \$HWNDPARENT \$\{SW_HIDE\}\n!insertmacro UAC_RunElevated\n[\s\S]*?^Quit$/m);
+ expect(elevation).not.toBeNull();
+ const mode=instructions(adapter.multiUserUi(readFileSync(join(templates,"multiUserUi.nsh"),"utf8")));
+ expect(mode).toContain([
+  'Function "${UNINSTALLER_FUNCPREFIX}${PRE}"',
+  '${if} ${UAC_IsInnerInstance}','${andIf} ${UAC_IsAdmin}','!insertmacro setInstallModePerAllUsers','Abort','${endIf}',
+  '!ifndef BUILD_UNINSTALLER','${If} ${isUpdated}','${If} $installMode == "all"','${AndIfNot} ${UAC_IsAdmin}',
+  elevation![0],'${EndIf}','Abort','${EndIf}','!endif','StrCpy $isForceMachineInstall "0"',
+ ].join("\n"));
+ expect(()=>adapter.multiUserUi("changed")).toThrow("template changed");
 });

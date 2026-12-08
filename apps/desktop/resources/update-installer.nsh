@@ -22,6 +22,8 @@ LangString LxeStatusReplacing ${LANG_ENGLISH} "Replacing program files..."
 LangString LxeStatusReplacing ${LANG_SIMPCHINESE} "正在替换程序文件…"
 LangString LxeStatusFinishing ${LANG_ENGLISH} "Finishing. LXE Agent will start automatically..."
 LangString LxeStatusFinishing ${LANG_SIMPCHINESE} "即将完成，LXE Agent 会自动启动…"
+LangString LxeStatusFinishingInstall ${LANG_ENGLISH} "Finishing installation..."
+LangString LxeStatusFinishingInstall ${LANG_SIMPCHINESE} "正在完成安装…"
 LangString LxeUpdateFailedText ${LANG_ENGLISH} "Update failed. The previous version has been kept where possible."
 LangString LxeUpdateFailedText ${LANG_SIMPCHINESE} "更新失败，已尽量保留原版本。"
 
@@ -199,7 +201,11 @@ FunctionEnd
 Function LxeCommitApplication
   # Never roll back after deleting any part of the old program.
   StrCpy $LxeCommitted "1"
-  !insertmacro LxeStatus "$(LxeStatusFinishing)"
+  ${If} ${isUpdated}
+    !insertmacro LxeStatus "$(LxeStatusFinishing)"
+  ${Else}
+    !insertmacro LxeStatus "$(LxeStatusFinishingInstall)"
+  ${EndIf}
   !insertmacro LxeRunTransaction Commit
   ${If} $LxeResultCode != 0
     DetailPrint "Installed successfully; backup cleanup failed. See $LxeResult"
