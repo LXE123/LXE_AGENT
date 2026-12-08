@@ -171,7 +171,7 @@ export function logisticsPrompt(action: Exclude<LogisticsRun["action"], "date-ch
       : "从原批次接着做，先读取下列文件和本轮查询证据，保留已完成数据，仅处理仍可继续的票和步骤。",
     `需要扫描 Amazon 时，执行技能的共用入口 scripts/amazon_all_store_scan.py，传选中的 --store-id 和 --output ${output}/${SCAN_FILE}，路径作为单个参数传入。该入口负责先打开或复用店铺，再做官方配对 Selenium 扫描。已有可用扫描结果且仅补查物流时直接复用；续跑需要重新扫描时先输出到同一批次的 scan_attempt.json，保留原有 scan.json，等本轮有可用扫描结果再更新。`,
     "如果扫描结果的 issues 中有 phase=open_store，直接报告原始错误并停止本轮 Amazon 扫描。保留原批次数据。启动失败时不得以空数组生成核验结果。禁止绕过共用入口扫描或用系统命令启动、退出紫鸟。",
-    `货代用原有 scripts/forwarder_lookup.py，状态文件固定为 ${output}/${FORWARDERS_FILE}。已有该文件时用同一个 --state-file 续跑。尾程证据及时保存在本批次。`,
+    `货代用原有 scripts/forwarder_lookup.py，状态文件固定为 ${output}/${FORWARDERS_FILE}。已有该文件时用同一个 --state-file 续跑。只有部分尾程单号或整票覆盖未核实时，将现有单号和 tracking_complete=false 一起交给脚本补查。尾程证据及时保存在本批次。`,
     `按技能 references/export.md 将已核验数据持续原子更新至 ${output}/${REVIEW_FILE}，只包含 review_rows 和 logistics_rows。逐票更新，最终也保存；确实没有候选时保存空数组。`,
     "巡检和续跑时，从本轮 Amazon discovery 每票的 observations.identified.current.value 提取 start_date、end_date，按完整 FBA 号及时保存到同一批次 review_rows 的 current_start、current_end。取不到已核实时段时留空并保留实际查询错误。后续补查物流时保留已核实的起止日期。",
     `报表两个工作表的 store 均填同一英文店铺简称 ${JSON.stringify(logisticsStoreLabel(store.name))}。完整店铺名仍用于查询，勿写入报表店铺列。`,

@@ -96,9 +96,16 @@ def invoke(module: str, arguments: dict, run: Callable[[], dict]) -> dict:
 def run_request(key: str, arguments: dict, run: Callable[[], dict], *, deduplicate: bool = True) -> dict:
     """Use the same pacing, duplicate history and cooldown for installed scripts."""
     normalized = {k: v for k, v in arguments.items() if k not in ('target_handle', 'timeout_sec')}
-    for key in ('shipment_ids', 'tracking_numbers'):
-        if isinstance(normalized.get(key), list):
-            normalized[key] = sorted(normalized[key])
+    if isinstance(normalized.get('shipment_ids'), list):
+        normalized['shipment_ids'] = sorted(normalized['shipment_ids'])
+    numbers, qualifiers = normalized.get('tracking_numbers'), normalized.get('tracking_qualifiers')
+    if isinstance(numbers, list):
+        if qualifiers is None:
+            normalized['tracking_numbers'] = sorted(numbers)
+        elif isinstance(qualifiers, list) and len(qualifiers) == len(numbers):
+            pairs = sorted(zip(numbers, qualifiers), key=lambda pair: pair[0])
+            normalized['tracking_numbers'] = [number for number, _ in pairs]
+            normalized['tracking_qualifiers'] = [qualifier for _, qualifier in pairs]
     fingerprint = sha256(json.dumps([key, normalized], sort_keys=True).encode()).hexdigest()
     path = _path()
     try:
