@@ -64,6 +64,12 @@ describe("parseSkillTasks", () => {
     expect(error).toBeNull();
     if (tasks) expect(parsed.map(task => task.id)).toEqual(tasks);
   });
+
+  test("the agentcli YAML parser keeps an unquoted date as a string", () => {
+    const document = parse("version: 1\ntasks: [{id: a, title: A, summary: Test, fields: [{id: d, label: D, type: date, default: 2026-12-08}]}]");
+    expect(document.tasks[0].fields[0].default).toBe("2026-12-08");
+    expect(parseSkillTasks(document)[0]!.fields[0]).toEqual({ id: "d", label: "D", type: "date", required: false, default: "2026-12-08" });
+  });
 });
 
 test("text helpers split lines and check patterns", () => {

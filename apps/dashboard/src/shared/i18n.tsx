@@ -162,7 +162,14 @@ export const ZH_TEXT = {
     saved: "旺季加成设置已保存。", saving: "正在保存…",
     loading: "正在读取设置…", retry: "重试", unavailable: "请在桌面应用工作台中打开亚马逊备货旺季加成。",
   },
+  datePicker: {
+    previous: "上个月", next: "下个月", choose: "选择日期", placeholder: "请选择", clear: "清除日期",
+    week: ["一", "二", "三", "四", "五", "六", "日"],
+    month: (year: number, month: number) => `${year} 年 ${month} 月`,
+    day: (year: number, month: number, day: number) => `${year}年${month}月${day}日`,
+  },
   skillTask: {
+    rangeStart: "开始", rangeEnd: "结束",
     start: "开始", starting: "正在启动…",
     notReady: "LXE 还在启动，稍后再试。", unavailable: "请在桌面应用的工作台中打开。",
     checkingSkill: "正在读取技能…", installSkill: "去团队技能安装",
@@ -199,6 +206,10 @@ export const ZH_TEXT = {
     problems: {
       required: "必填。", pick: "至少选择一项。", number: "请填写数字。", integer: "请填写整数。",
       file: "请至少选择一个文件。",
+      partial_range: "请同时选择开始和结束日期。", date_order: "开始日期不能晚于结束日期。",
+      date_bounds: "此表单的最早日期晚于最晚日期。", invalid_date: "请选择有效的日期。",
+      date_min: (limit: string) => `日期不能早于 ${limit}。`, date_max: (limit: string) => `日期不能晚于 ${limit}。`,
+      max_days: (limit: number) => `含首尾两天，最多可选 ${limit} 天。`,
       min: (limit: number) => `不能小于 ${limit}。`, max: (limit: number) => `不能大于 ${limit}。`,
       too_long: (limit: number) => `不能超过 ${limit} 个字。`,
       pattern: (values: string[]) => `格式不对：${values.slice(0, 3).join("、")}${values.length > 3 ? ` 等 ${values.length} 项` : ""}`,
@@ -1106,7 +1117,14 @@ export const UI_TEXT: Record<Language, UiText> = {
       saved: "Seasonal boost settings saved.", saving: "Saving…",
       loading: "Loading settings…", retry: "Retry", unavailable: "Open Amazon replenishment seasonal boost in the desktop workbench.",
     },
+    datePicker: {
+      previous: "Previous month", next: "Next month", choose: "Choose a date", placeholder: "Choose…", clear: "Clear date",
+      week: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
+      month: (year, month) => `${year}-${String(month).padStart(2, "0")}`,
+      day: (year, month, day) => [String(year).padStart(4, "0"), String(month).padStart(2, "0"), String(day).padStart(2, "0")].join("-"),
+    },
     skillTask: {
+      rangeStart: "Start", rangeEnd: "End",
       start: "Start", starting: "Starting…",
       notReady: "LXE is still starting. Try again shortly.", unavailable: "Open this from the desktop workbench.",
       checkingSkill: "Reading skills…", installSkill: "Install from team skills",
@@ -1143,6 +1161,10 @@ export const UI_TEXT: Record<Language, UiText> = {
       problems: {
         required: "Required.", pick: "Select at least one.", number: "Enter a number.", integer: "Enter a whole number.",
         file: "Select at least one file.",
+        partial_range: "Select both a start and an end date.", date_order: "Start must be on or before end.",
+        date_bounds: "The earliest allowed date is later than the latest.", invalid_date: "Choose a valid date.",
+        date_min: (limit: string) => `Choose a date on or after ${limit}.`, date_max: (limit: string) => `Choose a date on or before ${limit}.`,
+        max_days: (limit: number) => `Choose at most ${limit} ${limit === 1 ? "day" : "days"}, including both ends.`,
         min: (limit: number) => `Must be at least ${limit}.`, max: (limit: number) => `Must be at most ${limit}.`,
         too_long: (limit: number) => `At most ${limit} characters.`,
         pattern: (values: string[]) => `Wrong format: ${values.slice(0, 3).join(", ")}${values.length > 3 ? ` and ${values.length - 3} more` : ""}`,

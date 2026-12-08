@@ -35,6 +35,12 @@ export type SkillTaskChoiceField = FieldBase & { type: "choice"; options: SkillT
 export type SkillTaskMultiChoiceField = FieldBase & { type: "multi-choice"; options: SkillTaskOption[]; default?: string[] };
 export type SkillTaskSwitchField = FieldBase & { type: "switch"; default?: boolean };
 export type SkillTaskFileField = FieldBase & { type: "file"; multiple: boolean; extensions?: string[] };
+export type SkillTaskDateRange = { start: string; end: string };
+type DateBounds = { min?: string; max?: string };
+export type SkillTaskDateField = FieldBase & DateBounds & { type: "date"; default?: string };
+export type SkillTaskDateRangeField = FieldBase & DateBounds & {
+  type: "date-range"; max_days?: number; default?: SkillTaskDateRange;
+};
 
 export type SkillTaskField =
   | SkillTaskTextField
@@ -42,7 +48,9 @@ export type SkillTaskField =
   | SkillTaskChoiceField
   | SkillTaskMultiChoiceField
   | SkillTaskSwitchField
-  | SkillTaskFileField;
+  | SkillTaskFileField
+  | SkillTaskDateField
+  | SkillTaskDateRangeField;
 
 export type SkillTask = {
   id: string;
@@ -83,6 +91,8 @@ const FIELD_KEYS: Record<SkillTaskField["type"], Set<string>> = {
   "multi-choice": new Set(["options"]),
   switch: new Set(),
   file: new Set(["multiple", "extensions"]),
+  date: new Set(["min", "max"]),
+  "date-range": new Set(["min", "max", "max_days"]),
 };
 const COMMON_FIELD_KEYS = new Set(["id", "label", "type", "required", "default", "help"]);
 
@@ -161,13 +171,76 @@ export function skillTaskLines(value: string): string[] {
   return [...new Set(value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean))];
 }
 
+/** Fixed dates use the Gregorian calendar, with four-digit years 0001 through 9999. */
+export function isSkillTaskDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) return false;
+  const date = new Date(value + "T00:00:00Z");
+  return date.getUTCDate() === Number(value.slice(8));
+}
+
+export function relativeDateOffset(literal: string): number | undefined {
+  if (literal === "today") return 0;
+  if (!/^today[+-][1-9]\d{0,3}$/.test(literal)) return undefined;
+  const offset = Number(literal.slice(5));
+  return Math.abs(offset) <= 3660 ? offset : undefined;
+}
+
+function dateLiteral(value: unknown, path: string): string {
+  if (isSkillTaskDate(value) || (typeof value === "string" && relativeDateOffset(value) !== undefined)) return value;
+  return fail(path, "must be a calendar date or today with an optional offset of 1 to 3660 days");
+}
+
+/** Day difference independent of the local time zone. Both inputs are validated fixed dates. */
+export function calendarDayDifference(start: string, end: string): number {
+  return (Date.parse(end + "T00:00:00Z") - Date.parse(start + "T00:00:00Z")) / 86_400_000;
+}
+
+function dateField(kind: "date" | "date-range", base: FieldBase, raw: Record<string, unknown>, path: string) {
+  const min = "min" in raw ? dateLiteral(raw.min, `${path}.min`) : undefined;
+  const max = "max" in raw ? dateLiteral(raw.max, `${path}.max`) : undefined;
+  if (isSkillTaskDate(min) && isSkillTaskDate(max) && min > max) fail(`${path}.min`, "must not be greater than max");
+  const bounds = { ...(min && { min }), ...(max && { max }) };
+  function boundedDefault(value: unknown, location: string) {
+    const literal = dateLiteral(value, location);
+    if (isSkillTaskDate(literal) && ((isSkillTaskDate(min) && literal < min) || (isSkillTaskDate(max) && literal > max))) {
+      fail(location, "out of range");
+    }
+    return literal;
+  }
+  const location = `${path}.default`;
+  if (kind === "date") {
+    return { ...base, ...bounds, type: kind, ...("default" in raw && { default: boundedDefault(raw.default, location) }) };
+  }
+  const result: SkillTaskDateRangeField = { ...base, ...bounds, type: kind };
+  if ("max_days" in raw) {
+    const days = raw.max_days;
+    result.max_days = typeof days === "number" && Number.isInteger(days) && days >= 1 && days <= 3660
+      ? days : fail(`${path}.max_days`, "must be an integer from 1 to 3660");
+  }
+  if ("default" in raw) {
+    const range = record(raw.default, location);
+    rejectUnknownKeys(range, key => key === "start" || key === "end", location);
+    const start = boundedDefault(range.start, `${location}.start`);
+    const end = boundedDefault(range.end, `${location}.end`);
+    const startOffset = relativeDateOffset(start), endOffset = relativeDateOffset(end);
+    const difference = startOffset !== undefined && endOffset !== undefined ? endOffset - startOffset
+      : isSkillTaskDate(start) && isSkillTaskDate(end) ? calendarDayDifference(start, end) : undefined;
+    if (difference !== undefined) {
+      if (difference < 0) fail(location, "start must not be after end");
+      if (result.max_days !== undefined && difference + 1 > result.max_days) fail(location, "range exceeds max_days");
+    }
+    result.default = { start, end };
+  }
+  return result;
+}
+
 function field(value: unknown, path: string): SkillTaskField {
   const raw = record(value, path);
   const id = typeof raw.id === "string" && FIELD_ID.test(raw.id)
     ? raw.id : fail(`${path}.id`, "must use lowercase letters, digits and underscores, starting with a letter");
   const type = raw.type;
   if (typeof type !== "string" || !Object.hasOwn(FIELD_KEYS, type)) {
-    fail(`${path}.type`, "must be text, number, choice, multi-choice, switch or file");
+    fail(`${path}.type`, "must be text, number, choice, multi-choice, switch, file, date or date-range");
   }
   const kind = type as SkillTaskField["type"];
   rejectUnknownKeys(raw, (key) => COMMON_FIELD_KEYS.has(key) || FIELD_KEYS[kind].has(key), path);
@@ -179,6 +252,8 @@ function field(value: unknown, path: string): SkillTaskField {
   };
   const defaultPath = `${path}.default`;
   const hasDefault = raw.default !== undefined && raw.default !== null;
+
+  if (kind === "date" || kind === "date-range") return dateField(kind, base, raw, path);
 
   if (kind === "file") {
     if (Object.hasOwn(raw, "default")) fail(defaultPath, "file fields cannot have a default");
