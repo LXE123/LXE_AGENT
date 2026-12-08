@@ -72,17 +72,26 @@ try {
         [IO.Directory]::CreateDirectory((Join-Path $BackupRoot 'program')) | Out-Null
         if ([IO.File]::Exists($journalPath)) { throw 'Transaction already exists; restore it before retrying' }
         $installPrefix = $InstallRoot + '\'
-        $stopped = foreach ($process in Get-Process -ErrorAction SilentlyContinue) {
-            if ($process.Id -eq $PID) { continue }
-            try { $path = $process.Path } catch { continue }
-            if (-not $path -or -not $path.StartsWith($installPrefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
+        # The installer runs 32-bit PowerShell, where Get-Process cannot read the path of
+        # a 64-bit process. Win32_Process reports executable paths for both.
+        try { $running = @(Get-CimInstance Win32_Process -ErrorAction Stop) }
+        catch {
+            $running = @()
+            [IO.File]::AppendAllText($ResultPath, ("`r`nFailed to list running programs: " + $_.Exception.ToString()), $utf8)
+        }
+        $stopped = foreach ($item in $running) {
+            $path = $item.ExecutablePath
+            if ($item.ProcessId -eq $PID -or -not $path -or -not $path.StartsWith($installPrefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
             try {
+                $process = Get-Process -Id $item.ProcessId -ErrorAction Stop
+                # The process id may have been reused since the listing.
+                if ([Math]::Abs(($process.StartTime - $item.CreationDate).TotalSeconds) -gt 1) { continue }
                 # Keep a handle to this process so we can wait even if it exits immediately.
                 $null = $process.Handle
-                Stop-Process -Id $process.Id -Force -ErrorAction Stop
+                Stop-Process -InputObject $process -Force -ErrorAction Stop
                 @{ Process = $process; Path = $path }
             } catch {
-                [IO.File]::AppendAllText($ResultPath, ("`r`nFailed to stop $($process.Id) ${path}: " + $_.Exception.ToString()), $utf8)
+                [IO.File]::AppendAllText($ResultPath, ("`r`nFailed to stop $($item.ProcessId) ${path}: " + $_.Exception.ToString()), $utf8)
             }
         }
         $wait = [Diagnostics.Stopwatch]::StartNew()

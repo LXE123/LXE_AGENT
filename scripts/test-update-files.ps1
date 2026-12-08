@@ -22,8 +22,11 @@ function Prepare([string]$name) {
     [IO.File]::WriteAllText((Join-Path $stage 'a.exe'), 'new-a')
     [IO.File]::WriteAllText((Join-Path $stage 'z.exe'), 'new-z')
 }
+# The installer is 32-bit and starts 32-bit PowerShell; run the helper the same way.
+$powershell = Join-Path $env:SystemRoot 'SysWOW64\WindowsPowerShell\v1.0\powershell.exe'
+if (-not (Test-Path -LiteralPath $powershell)) { $powershell = 'powershell.exe' }
 function Run([string]$action, [int]$expected=0) {
-    & powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $helper -Action $action -InstallRoot $install -StageRoot $stage -BackupRoot $backup -ResultPath $result -ExecutableName 'a.exe'
+    & $powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $helper -Action $action -InstallRoot $install -StageRoot $stage -BackupRoot $backup -ResultPath $result -ExecutableName 'a.exe'
     Assert ($LASTEXITCODE -eq $expected) "$action exit $LASTEXITCODE, expected $expected`: $([IO.File]::ReadAllText($result))"
     Assert ([IO.File]::ReadAllText((Join-Path $install 'var\db\agent.sqlite3')) -eq 'database sentinel') 'var was modified'
 }
