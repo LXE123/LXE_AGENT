@@ -115,6 +115,9 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     const loadTasks = async () => {
       await load("?app=1&workspaces=1&contracts=1&workbench-fixture=1&section=workbench&platform=darwin&language=zh");
       await waitFor("document.querySelectorAll('.workbench-tool-card').length === 1", "directory ready");
+      // Even a single type shows the filter, so the type is visible at a glance.
+      assert.equal(await js("document.querySelectorAll('.workbench-task-filters input[type=radio]').length"), 2, "one type still has a filter");
+      assert.equal(await js("document.querySelector('.workbench-task-filters .ui-segment')?.textContent"), "全部 1");
       const catalog = [
         { id: "amazon_fba", name_zh: "仓储", name_en: "Warehousing", description: "", sort_order: 1 },
         { id: "default", name_zh: "办公", name_en: "Office", description: "", sort_order: 2 },
