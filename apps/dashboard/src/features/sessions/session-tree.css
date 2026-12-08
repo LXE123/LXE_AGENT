@@ -10,6 +10,27 @@
   padding-right: var(--control-xs);
 }
 .session-index-item.has-branches .session-index-actions { position: absolute; right: 0; }
+
+/* Waiting rows show the label instead of ⋮. The label stays whole, keeps the status dot's
+   inset from the row edge, and never moves; long titles truncate before it. */
+:is(.session-index-list, .app-sidebar.conversation-chrome-theme) .session-index-item[data-waiting] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  column-gap: var(--space-4);
+}
+:is(.session-index-list, .app-sidebar.conversation-chrome-theme) .session-index-item[data-waiting].has-branches {
+  grid-template-columns: minmax(0, max-content) var(--control-xs) minmax(max-content, 1fr);
+  padding-right: 0;
+}
+:is(.session-index-list, .app-sidebar.conversation-chrome-theme) .session-index-item[data-waiting] .primary-cell {
+  mask-image: none;
+  text-overflow: ellipsis;
+}
+.session-index-waiting { justify-self: end; margin-right: var(--space-8); pointer-events: none; }
+
+.row-menu-pointer { position: fixed; width: 0; height: 0; pointer-events: none; }
+:is(.session-actions-menu, .workspace-actions-menu)[data-placement="bottom-start"] { margin: 0; }
+
 .app-sidebar.conversation-chrome-theme .session-index-item.has-branches .primary-cell {
   /* The disclosure follows short titles; only long titles need truncation. */
   -webkit-mask-image: none;
@@ -35,7 +56,11 @@
   cursor: pointer;
 }
 .session-branch-toggle:hover { background: var(--sidebar-hover, var(--fill)); }
-.session-branch-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
+.session-branch-toggle:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
+}
 
 /* Guides stay behind full-width row highlights, and never intercept clicks. */
 .session-branch-guides {

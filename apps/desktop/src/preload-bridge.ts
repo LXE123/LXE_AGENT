@@ -69,6 +69,10 @@ export function createDesktopBridge(
       selectCloudEnrollment: () => ipc.invoke(IPC_CHANNELS.selectCloudEnrollment),
       activateCloudEnrollment: (input) => ipc.invoke(IPC_CHANNELS.activateCloudEnrollment, input),
       prepareCloudDependencies: () => ipc.invoke(IPC_CHANNELS.prepareCloudDependencies),
+      getAccount: () => ipc.invoke(IPC_CHANNELS.getAccount),
+      signInAccount: () => ipc.invoke(IPC_CHANNELS.signInAccount),
+      cancelAccountLogin: () => ipc.invoke(IPC_CHANNELS.cancelAccountLogin),
+      signOutAccount: () => ipc.invoke(IPC_CHANNELS.signOutAccount),
       getCloudState: () => ipc.invoke(IPC_CHANNELS.getCloudState),
       clearCloudModelCache: () => ipc.invoke(IPC_CHANNELS.clearCloudModelCache),
       refreshCloudContext: () => ipc.invoke(IPC_CHANNELS.refreshCloudContext),
@@ -88,8 +92,8 @@ export function createDesktopBridge(
         ipc.invoke(IPC_CHANNELS.selectSyntheticPerformerSources, kind),
       selectSyntheticPerformerOutput: () =>
         ipc.invoke(IPC_CHANNELS.selectSyntheticPerformerOutput),
-      selectConversationFiles: () =>
-        ipc.invoke(IPC_CHANNELS.selectConversationFiles),
+      selectConversationFiles: (...args) =>
+        ipc.invoke(IPC_CHANNELS.selectConversationFiles, ...args),
       stageDroppedConversationFiles: (droppedFiles) => {
         if (!files) return Promise.reject(new Error("Local file paths are unavailable"));
         return ipc.invoke(
@@ -120,10 +124,6 @@ export function createDesktopBridge(
         ipc.invoke(IPC_CHANNELS.openSyntheticPerformerOutput, taskId),
       listInputAssets: () => ipc.invoke(IPC_CHANNELS.listInputAssets),
       revealInputAssetSlot: (slot) => ipc.invoke(IPC_CHANNELS.revealInputAssetSlot, slot),
-      uploadVietnamTemplate: () => ipc.invoke(IPC_CHANNELS.uploadVietnamTemplate),
-      exportVietnamTemplate: () => ipc.invoke(IPC_CHANNELS.exportVietnamTemplate),
-      getVietnamSettings: () => ipc.invoke(IPC_CHANNELS.getVietnamSettings),
-      saveVietnamParameters: (input) => ipc.invoke(IPC_CHANNELS.saveVietnamParameters, input),
       teamSkillsBrowser: (mountSrc, command) => ipc.invoke(IPC_CHANNELS.teamSkillsBrowser, mountSrc, command),
       teamSkillsView: action => ipc.invoke(IPC_CHANNELS.teamSkillsView, action),
       teamSkillUseResult: (requestId, error) => ipc.invoke(IPC_CHANNELS.teamSkillUseResult, requestId, error),

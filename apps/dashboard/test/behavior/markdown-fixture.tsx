@@ -1,3 +1,4 @@
+import { answer } from "../features/sessions/conversation-fixture";
 import { UnifiedConversationRow } from "../../src/features/sessions/view";
 import { SkillDetailDialog } from "../../src/shared/ui/skill-detail-dialog";
 import "../../src/features/capabilities/theme.css";
@@ -19,8 +20,9 @@ export function MarkdownFixture({ surface, content, status }: { surface: Markdow
     <UnifiedConversationRow row={{ id: "markdown-message", groupId: "markdown-group", turnId: "markdown-turn",
       kind: "message", presentation: surface === "streaming-process" ? "process" : "final", createdAt: 1,
       status: status ?? (surface.startsWith("streaming") ? "streaming" : "completed"),
-      message: { role: "assistant", display_group_id: "markdown-group",
-        content: [{ type: "text", text: content }] } }}
+      item: answer("markdown-message", content, { display_group_id: "markdown-group", turn_id: "markdown-turn",
+        status: status === "error" ? "error" : (status ?? (surface.startsWith("streaming") ? "streaming" : "completed")) === "streaming" ? "streaming" : "completed",
+        presentation: surface === "streaming-process" ? "process" : "final" }) }}
       expanded={false} onToggle={noop} onOpenFile={unusedFileAction}
       onRevealFile={unusedFileAction} onOpenAttachment={unusedFileAction} />
   </main>;

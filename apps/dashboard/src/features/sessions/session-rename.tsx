@@ -1,3 +1,4 @@
+import { InlineError } from "../../shared/ui/feedback";
 import { Field, Input } from "../../shared/ui/field";
 import { Button } from "../../shared/ui/button";
 import { useEffect, useRef, useState } from "react";
@@ -37,6 +38,6 @@ export function SessionRenameDialog({ session, onClose, onRename }: {
         onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
         onKeyDown={event => { if (event.key === "Enter" && (composing.current || event.nativeEvent.isComposing || event.keyCode === 229)) event.preventDefault(); }} />
     </Field>
-    {error ? <p className="session-delete-error" role="alert">{error}</p> : null}
+    {error ? <InlineError className="session-delete-error">{error}</InlineError> : null}
   </Dialog>;
 }

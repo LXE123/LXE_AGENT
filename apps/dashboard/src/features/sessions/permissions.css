@@ -1,16 +1,12 @@
 .ui-menu.permission-menu { width: min(320px, calc(100vw - 96px)); }
-.permission-error { color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--font-size-small); }
 .permission-picker > .permission-error { position: absolute; bottom: 100%; background: var(--surface); padding: var(--space-10); width: 300px; box-shadow: var(--shadow-md); border-radius: var(--radius-md); z-index: calc(var(--layer-raised) + 2); }
 
 /* LXE adaptation of CDS surface, ink and state tokens; not an upstream approval-card spec. */
-.permission-approval { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-sm); }
-.permission-approval-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-6) var(--space-16); padding: var(--space-16) var(--space-16) 0; }
-.permission-approval-heading h3 { margin: 0; color: var(--text); font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui); overflow-wrap: anywhere; }
-.permission-approval-count { margin-left: auto; color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-ui); }
-.permission-approval-body { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; max-height: min(320px, 45vh); overflow: auto; overscroll-behavior: contain; padding: var(--space-10) var(--space-16) 0; }
+.permission-approval-count { color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-ui); }
+.permission-approval-body { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; max-height: min(320px, 45vh); overflow: auto; overscroll-behavior: contain; }
 .permission-approval-body p { margin: 0; overflow-wrap: anywhere; }
 /* Long errors scroll inside the approval card instead of pushing its buttons away; the wrapper scrolls, not the notice. */
-.permission-approval-error { max-height: 100px; margin: var(--space-12) var(--space-16) 0; overflow: auto; }
+.permission-approval-error { max-height: 100px; margin-top: var(--space-12); overflow: auto; }
 .permission-approval-mode { color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-ui); }
 .permission-approval-mode strong { color: var(--text); font-weight: var(--font-weight-medium); }
 .permission-approval-reason { color: var(--text-soft); font-size: var(--font-size-body-sm); font-weight: var(--font-weight-regular); line-height: var(--line-height-read); white-space: pre-wrap; }
@@ -22,10 +18,9 @@
 .permission-operation-details { margin-top: var(--space-6); }
 .permission-operation-details summary { width: fit-content; max-width: 100%; cursor: pointer; border-radius: var(--radius-xs); }
 .permission-operation-details summary:hover { color: var(--text); background: var(--fill); }
-.permission-operation-details summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .permission-operation-details pre { margin-top: var(--space-8); padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); background: var(--fill); color: var(--text-soft); }
 .permission-edit { display: grid; gap: var(--space-6); margin-top: var(--space-12); }
 .permission-edit > div > span { color: var(--text-soft); font-size: var(--font-size-small); }
 .permission-edit pre { margin-top: var(--space-2); }
-.permission-approval footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--space-8) var(--space-16); padding: var(--space-20) var(--space-16) var(--space-16); }
-.permission-approval footer .permission-allow:last-child { margin-left: auto; }
+.permission-approval-actions { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--space-8) var(--space-16); padding-top: var(--space-20); }
+.permission-approval-actions .permission-allow:last-child { margin-left: auto; }

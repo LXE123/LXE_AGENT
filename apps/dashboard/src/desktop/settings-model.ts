@@ -50,6 +50,7 @@ export type DesktopIntegrationName = ErpIntegrationName | "ziniao" | "feishu";
 
 export type DesktopSettingsSection =
   | "status"
+  | "account"
   | "appearance"
   | "cloud"
   | "base"
@@ -59,7 +60,7 @@ export type DesktopSettingsSection =
   | "feishu"
   | "logging";
 
-export type EditableDesktopSettingsSection = Exclude<DesktopSettingsSection, "status" | "appearance" | "cloud" | "usage">;
+export type EditableDesktopSettingsSection = Exclude<DesktopSettingsSection, "status" | "appearance" | "cloud" | "usage" | "account">;
 
 export interface DesktopSettingsFormValue {
   localProvider: DesktopModelProvider;
@@ -131,12 +132,16 @@ const SECTION_FIELDS: Record<DesktopSettingsFormSection, readonly (keyof Desktop
   logging: ["logProfile", "logRetentionDays"],
 };
 
+export const desktopSettingsSectionHasForm = (
+  section: DesktopSettingsSection | ErpIntegrationName,
+): section is EditableDesktopSettingsSection | ErpIntegrationName =>
+  section === "erp" || Object.hasOwn(SECTION_FIELDS, section);
+
 export const desktopSettingsSectionIsDirty = (
   section: DesktopSettingsSection | ErpIntegrationName,
   form: DesktopSettingsFormValue,
   baseline: DesktopSettingsFormValue,
-): boolean => section !== "status" && section !== "cloud"
-  && section !== "appearance" && section !== "usage"
+): boolean => desktopSettingsSectionHasForm(section)
   && (section === "erp"
     ? ERP_INTEGRATIONS.some((name) => desktopSettingsSectionIsDirty(name, form, baseline))
     : SECTION_FIELDS[section].some((field) => form[field] !== baseline[field]));

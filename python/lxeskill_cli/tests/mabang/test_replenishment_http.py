@@ -60,6 +60,7 @@ def test_catalog_paginates_reuses_connection_and_does_not_forward_response_cooki
     asyncio.run(scenario())
     assert len(requests) == 3 and len(connections) == 1
     assert requests[1][1]["cursor"] == "next"
+    assert requests[2][1] == {"comboSkuList": ["C"], "page": 1, "rowsPerPage": 20, "showCost": 0}
     for _, _, headers in requests:
         assert not {"cookie", "authorization", "proxy-authorization"} & {key.lower() for key in headers}
 

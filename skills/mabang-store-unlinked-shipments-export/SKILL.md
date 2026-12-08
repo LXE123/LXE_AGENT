@@ -40,3 +40,11 @@ lxeskill mabang store unlinked-shipments export --store-name "<规范店铺名>"
 - `confirmed_empty=true`：三个状态均成功查询且单据张数全为 0，已生成有效的零货件快照；正常进入备货计算按 0 扣减，不重复下载。
 - 单步查询成功后交付 `terminal.files`，回复店铺名、三个状态的发货单张数、快照 MSKU 数和商品总件数，并说明该快照为备货扣减输入。完整备货保留 `data.snapshot.snapshot_xlsx_path` 返回 `amazon-replenishment` 继续。
 - `data.download_result` 存在而 `ok=false` 表示原生文件已下载但快照生成失败，不可当作可用快照，也不把内层路径冒充 `files`。任一状态查询缺失或快照不可用时停止正式备货计算，不按 0 扣减或回退旧快照。返回结构示例见 [返回参考](references/results.md)。
+
+## 工作台任务
+
+收到「工作台任务」消息时，按 `task` 执行；`params` 已由用户在表单中确认，不再询问店铺：
+
+- `unlinked-shipments`：对 `stores` 中每个店铺依次处理：先用 `lxeskill replenish store resolve --store-name "<店铺>"` 取得规范店铺名，再调用上面的导出命令。解析结果不唯一时，停下来请用户选择，不猜测。
+
+某个店铺失败时记下实际诊断，继续处理其余店铺。全部处理完后，一次调用 `send_files` 交付所有成功店铺的 `terminal.files`，并逐店说明三个状态的发货单张数、快照 MSKU 数和商品总件数，或失败原因。

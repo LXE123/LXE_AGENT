@@ -1,19 +1,14 @@
+import { formatBytes } from "../../shared/format";
+import { EmptyState, LoadingState } from "../../shared/ui/feedback";
 import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import { useCallback, useEffect, useState } from "react";
-import { FolderOpen, LoaderCircle, RefreshCw } from "lucide-react";
+import { FolderOpen, RefreshCw } from "lucide-react";
 import type { DesktopInputAssetSlot } from "@lxe/desktop-protocol";
-import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 import { WorkbenchPageHeader } from "./page-header";
 
 const errorText = (error: unknown): string => error instanceof Error ? error.message : String(error);
-
-const formatBytes = (bytes: number): string => {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "—";
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-};
 
 export function useInputAssetSlots() {
   const [slots, setSlots] = useState<DesktopInputAssetSlot[] | null>(null);
@@ -25,9 +20,7 @@ export function useInputAssetSlots() {
     if (!desktop) return;
     setLoading(true);
     try {
-      const assets = await desktop.listInputAssets();
-      // Vietnam templates are managed in their own settings page.
-      setSlots(assets.filter(asset => asset.slot !== "vietnam_full_workbook"));
+      setSlots(await desktop.listInputAssets());
       setError("");
     } catch (cause) {
       setError(errorText(cause));
@@ -77,8 +70,8 @@ export function InputAssetsWorkbench({
       {error ? <Notice tone="danger" className="workbench-detail-notice">{copy.loadError}: {error}</Notice> : null}
       {revealError ? <Notice tone="danger" className="workbench-detail-notice">{revealError}</Notice> : null}
 
-      {loading && !slots ? <p className="workbench-loading" role="status"><LoaderCircle className="spin" size={ICON.md} />{copy.loading}</p> : null}
-      {!loading && !error && slots?.length === 0 ? <p className="workbench-empty" role="status">{copy.noSlots}</p> : null}
+      {loading && !slots ? <LoadingState>{copy.loading}</LoadingState> : null}
+      {!loading && !error && slots?.length === 0 ? <EmptyState layout="inline" role="status">{copy.noSlots}</EmptyState> : null}
       <div className="asset-slot-list" aria-busy={loading}>
         {(slots ?? []).map((slot) => {
           return (

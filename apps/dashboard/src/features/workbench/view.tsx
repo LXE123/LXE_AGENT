@@ -1,4 +1,8 @@
+import { formatBytes } from "../../shared/format";
+import { Card, CardLink } from "../../shared/ui/surface";
+import { EmptyState } from "../../shared/ui/feedback";
 import { Checkbox } from "../../shared/ui/choice";
+import { Table } from "../../shared/ui/table";
 import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import { Badge, type BadgeTone } from "../../shared/ui/badge";
@@ -22,13 +26,6 @@ const runningTask = (task: DesktopSyntheticPerformerTask | null): boolean =>
   task?.state === "queued" || task?.state === "running";
 
 const errorText = (error: unknown): string => error instanceof Error ? error.message : String(error);
-
-const formatBytes = (bytes: number): string => {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "—";
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
-};
 
 export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) {
   const text = useUiText();
@@ -174,12 +171,16 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
           <span>1</span><div><h3>{t.sourceTitle}</h3><p>{t.sourceHint}</p></div>
         </div>
         <div className="workbench-source-actions">
-          <button className="workbench-source-card" disabled={!supported || busy} onClick={() => selectSources("files")} type="button">
-            <Files size={ICON.lg} /><span><strong>{t.selectFiles}</strong><small>{t.selectFilesHint}</small></span>
-          </button>
-          <button className="workbench-source-card" disabled={!supported || busy} onClick={() => selectSources("folder")} type="button">
-            <FolderOpen size={ICON.lg} /><span><strong>{t.selectFolder}</strong><small>{t.selectFolderHint}</small></span>
-          </button>
+          <Card>
+            <CardLink disabled={!supported || busy} onClick={() => selectSources("files")}><span className="workbench-source-content">
+              <Files size={ICON.lg} /><span><strong>{t.selectFiles}</strong><small>{t.selectFilesHint}</small></span>
+            </span></CardLink>
+          </Card>
+          <Card>
+            <CardLink disabled={!supported || busy} onClick={() => selectSources("folder")}><span className="workbench-source-content">
+              <FolderOpen size={ICON.lg} /><span><strong>{t.selectFolder}</strong><small>{t.selectFolderHint}</small></span>
+            </span></CardLink>
+          </Card>
         </div>
         {selection ? (
           <Notice tone="success" title={selection.display_path}>{t.selectionReady}</Notice>
@@ -209,13 +210,15 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
             <span>2</span><div><h3>{t.reviewTitle}</h3><p>{t.reviewHint}</p></div>
           </div>
           {busy ? (
-            <div className="workbench-progress" aria-live="polite">
-              <div><strong>{task.current_file || t.preparing}</strong><span>{t.progress(task.processed, task.total)}</span></div>
-              {task.total > 0 ? (
-                <div className="workbench-progress-track" role="progressbar" aria-label={t.progress(task.processed, task.total)} aria-valuemin={0} aria-valuemax={task.total} aria-valuenow={task.processed}><i style={{ width: `${progress}%` }} /></div>
-              ) : <div />}
-              <Button size="lg" icon={Square} className="workbench-cancel workbench-action" onClick={cancel}>{t.cancel}</Button>
-            </div>
+            <Card aria-live="polite">
+              <div className="workbench-progress">
+                <div><strong>{task.current_file || t.preparing}</strong><span>{t.progress(task.processed, task.total)}</span></div>
+                {task.total > 0 ? (
+                  <div className="workbench-progress-track" role="progressbar" aria-label={t.progress(task.processed, task.total)} aria-valuemin={0} aria-valuemax={task.total} aria-valuenow={task.processed}><i style={{ width: `${progress}%` }} /></div>
+                ) : <div />}
+                <Button size="lg" icon={Square} className="workbench-cancel workbench-action" onClick={cancel}>{t.cancel}</Button>
+              </div>
+            </Card>
           ) : null}
           {countEntries.length ? (
             <div className="workbench-counts">
@@ -225,22 +228,27 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
             </div>
           ) : null}
           {task.items.length ? (
-            <div className="table-shell workbench-table-shell">
-              <table className="workbench-table">
-                <thead><tr><th>{t.file}</th><th>{t.kind}</th><th>{t.size}</th><th>{t.status}</th></tr></thead>
-                <tbody>
-                  {task.items.map((item) => (
-                    <tr key={item.relative_path}>
-                      <td><span className="workbench-file-name">{item.media_type === "video" ? <Video size={ICON.sm} /> : <FileImage size={ICON.sm} />}{item.relative_path}</span>{item.error ? <small>{item.error}</small> : null}</td>
-                      <td>{t.mediaTypes[item.media_type]}</td>
-                      <td>{formatBytes(item.size_bytes)}</td>
-                      <td><Badge tone={itemTone[item.status]}>{t.statuses[item.status]}</Badge></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : !busy ? <p className="workbench-empty">{t.noItems}</p> : null}
+            <Table label={t.reviewTitle} minWidth={660}>
+              <colgroup><col style={{ width: "52%" }} /><col /><col /><col /></colgroup>
+              <thead><tr><th scope="col">{t.file}</th><th scope="col">{t.kind}</th><th scope="col" data-numeric>{t.size}</th><th scope="col">{t.status}</th></tr></thead>
+              <tbody>
+                {task.items.map((item) => (
+                  <tr key={item.relative_path}>
+                    <td>
+                      <span className="workbench-file-name">
+                        {item.media_type === "video" ? <Video size={ICON.sm} /> : <FileImage size={ICON.sm} />}
+                        {item.relative_path}
+                      </span>
+                      {item.error ? <small className="workbench-file-error">{item.error}</small> : null}
+                    </td>
+                    <td>{t.mediaTypes[item.media_type]}</td>
+                    <td data-numeric>{formatBytes(item.size_bytes)}</td>
+                    <td><Badge tone={itemTone[item.status]}>{t.statuses[item.status]}</Badge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          ) : !busy ? <EmptyState layout="inline">{t.noItems}</EmptyState> : null}
         </section>
       ) : null}
 

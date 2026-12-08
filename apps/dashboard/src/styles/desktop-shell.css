@@ -21,8 +21,7 @@
 /* Scrolled-out controls can subtract from the native title bar even when
    clipped. The sidebar toggle is mounted in the frame but fixed in the caption. */
 .desktop-window-frame :is(
-  input, select, summary, a, .desktop-settings-nav-item, .desktop-cloud-shortcut,
-  .workspace-subnav-item,
+  input, select, summary, a, .desktop-settings-nav-item,
   .lxe-update-button, .lxe-update-manual-button, .windows-titlebar-menu-item,
   .navigation-rail-button, .sidebar-settings-button, .file-tab-control, .workspace-open-part, .file-open-part
 ):not(:where(.app-content-frame *)),
@@ -89,7 +88,8 @@
 .desktop-fatal-card h1, .desktop-fatal-card p { margin: 0; }
 .desktop-fatal-card h1 { font-size: var(--font-size-title-sm); font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui); }
 .desktop-fatal-card p { color: var(--text-soft); font-size: var(--font-size-body-sm); line-height: var(--line-height-read); }
-.desktop-fatal-mark img { display: block; width: 32px; height: 32px; }
+.desktop-fatal-mark { width: 32px; height: 32px; }
+.desktop-fatal-mark svg { display: block; width: 100%; height: 100%; }
 
 .desktop-fatal-reload {
   justify-self: end;
@@ -128,14 +128,12 @@
   width: 54px;
   height: 54px;
   place-items: center;
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-md);
 }
 
-.desktop-onboarding-mark img {
+.desktop-onboarding-mark svg {
   display: block;
-  width: 54px;
-  height: 54px;
+  width: 100%;
+  height: 100%;
 }
 
 .desktop-eyebrow {
@@ -186,7 +184,7 @@
 
 /* The heading only receives programmatic focus to announce the new section
    to screen readers after a switch; it should never show a focus ring. */
-.desktop-section-heading h3:focus-visible {
+.desktop-section-heading h3 {
   outline: none;
 }
 
@@ -323,34 +321,13 @@
   gap: var(--space-10);
 }
 
-.desktop-cloud-shortcuts-grid > .desktop-cloud-shortcut {
+.desktop-cloud-shortcut {
   display: grid;
-  min-width: 0;
-  min-height: 76px;
+  min-height: 50px;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
   gap: var(--space-8);
-  padding: var(--space-12);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
   color: var(--accent);
-  cursor: pointer;
-  text-align: left;
-  transition: border-color var(--duration-fast) ease, background var(--duration-fast) ease, box-shadow var(--duration-fast) ease, transform var(--duration-fast) ease;
-}
-
-.desktop-cloud-shortcuts-grid > .desktop-cloud-shortcut:hover:not(:disabled),
-.desktop-cloud-shortcuts-grid > .desktop-cloud-shortcut:focus-visible:not(:disabled) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  box-shadow: var(--shadow-md);
-  transform: translateY(-1px);
-}
-
-.desktop-cloud-shortcuts-grid > .desktop-cloud-shortcut:disabled {
-  cursor: not-allowed;
-  opacity: 0.52;
 }
 
 .desktop-cloud-shortcut-copy {
@@ -552,14 +529,11 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+.desktop-onboarding .desktop-local-model-container { margin-bottom: var(--space-20); }
+
 .desktop-local-model-card {
   display: grid;
   gap: var(--space-12);
-  margin-bottom: var(--space-20);
-  padding: var(--space-16);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--bg);
 }
 
 .desktop-local-model-heading {
@@ -640,10 +614,6 @@
   display: grid;
   min-width: 0;
   gap: var(--space-8);
-  padding: var(--space-10) var(--space-12);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--fill);
 }
 
 .desktop-logging-sink > div {
@@ -695,10 +665,6 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-12);
-  padding: var(--space-10) var(--space-12);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
 }
 
 .desktop-log-directory > div {
@@ -720,7 +686,7 @@
   white-space: nowrap;
 }
 
-.desktop-settings-modal :where(.desktop-settings-nav-item, .desktop-cloud-shortcut, .workspace-subnav-item, .lxe-update-button, .lxe-update-manual-button):disabled {
+.desktop-settings-modal :where(.desktop-settings-nav-item, .lxe-update-button, .lxe-update-manual-button):disabled {
   cursor: wait;
   opacity: 0.62;
 }
@@ -736,21 +702,8 @@
   opacity: 0.72;
 }
 
-.desktop-notice-message {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-10);
-}
-
-.desktop-notice-message > span {
-  flex: 1;
-}
-
 .desktop-maintenance-panel {
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--bg);
 }
 
 .desktop-maintenance-heading {
@@ -776,17 +729,8 @@
   font-size: var(--font-size-caption);
 }
 
-.desktop-maintenance-panel .desktop-diagnostics {
-  border: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  background: transparent;
-}
-
 .desktop-diagnostics {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--bg);
+  border-top: 1px solid var(--border);
   padding: var(--space-10) var(--space-12);
 }
 
@@ -834,10 +778,6 @@
 .desktop-cloud-binding-current {
   display: grid;
   gap: var(--space-4);
-  padding: var(--space-12) var(--space-12);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg);
 }
 
 .desktop-cloud-binding-current span {
@@ -848,22 +788,6 @@
 .desktop-cloud-binding-current strong {
   color: var(--text);
   font-family: var(--font-mono);
-  font-size: var(--font-size-small);
-}
-
-.desktop-notice-toast {
-  position: fixed;
-  z-index: var(--layer-toast);
-  right: 18px;
-  bottom: 18px;
-  max-width: min(420px, calc(100vw - 36px));
-  margin: 0;
-  padding: var(--space-12) var(--space-12);
-  border: 1px solid var(--success-border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  color: var(--success);
   font-size: var(--font-size-small);
 }
 
@@ -904,15 +828,6 @@
 
 .desktop-status-panel {
   gap: var(--space-12);
-}
-
-.desktop-health-card {
-  display: grid;
-  gap: var(--space-4);
-  padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--fill);
 }
 
 .desktop-health-card span {

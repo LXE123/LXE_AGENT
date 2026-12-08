@@ -1,3 +1,5 @@
+import { Inbox } from "lucide-react";
+import { EmptyState } from "../../shared/ui/feedback";
 import {
   BookOpen,
   ChevronDown,
@@ -11,7 +13,6 @@ import {
 
 import { Badge } from "../../shared/ui/badge";
 import { ICON } from "../../shared/icon-size";
-import { EmptyState } from "../../shared/components";
 import { formatNumber, groupSkillsByType } from "../../shared/format";
 import { useUiText } from "../../shared/i18n";
 import type { CliCommandPayload, SkillPayload } from "../../api/payloads";
@@ -56,7 +57,7 @@ export function SkillsView({
 
   const catalog = mergeSkillCatalog(skills, userSkills);
   if (!catalog.length && !commands.some(command => command.visibility === "maintenance")) {
-    return <EmptyState label={t.skills.empty} />;
+    return <EmptyState icon={Inbox}>{t.skills.empty}</EmptyState>;
   }
   const groups = groupSkillsByType(catalog, t, skill => isManagedSkill(skill) ? "default" : skill.type);
   const maintenanceCommands = commands.filter((command) => command.visibility === "maintenance");
@@ -87,7 +88,7 @@ export function SkillsView({
               <div className="catalog-collapsible-inner">
                 <div className="grid-list catalog-grid">
                   {maintenanceCommands.map((command) => (
-                    <article className="item-card catalog-item maintenance-command-card" key={command.command}>
+                    <article className="catalog-item maintenance-command-card" key={command.command}>
                       <div className="item-heading">
                         <div className="item-icon">
                           <TerminalSquare size={ICON.lg} />
@@ -132,7 +133,7 @@ export function SkillsView({
                     {group.skills.map((skill) => {
                       return (
                         <button
-                          className="item-card item-button catalog-item"
+                          className="catalog-item catalog-item-action"
                           key={isManagedSkill(skill) ? skill.id : skill.location}
                           type="button"
                           onClick={() => isManagedSkill(skill) ? onOpenUser?.(skill) : onOpen({ type: "skill", item: skill, title: skill.name })}

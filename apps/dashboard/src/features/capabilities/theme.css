@@ -18,22 +18,17 @@
 .capabilities-theme .workspace-header-actions { align-items: center; gap: var(--space-16); padding-bottom: 0; }
 .capabilities-theme .workspace-view-content { container: capabilities-content / inline-size; }
 .capabilities-theme .skill-add-menu { align-self: start; }
-.capabilities-theme :is(:where(.catalog-section-toggle, .catalog-item, .workspace-subnav-item), a, summary):focus-visible {
-  outline: 2px solid var(--accent); outline-offset: 3px;
+.capabilities-theme :is(.catalog-section-toggle, .catalog-item):focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
 }
-.capabilities-theme :where(.catalog-section-toggle, .catalog-item, .workspace-subnav-item):disabled { cursor: not-allowed; color: var(--text-muted); }
+.capabilities-theme :where(.catalog-section-toggle, .catalog-item):disabled { cursor: not-allowed; color: var(--text-muted); }
 .capabilities-theme .dashboard-refresh-indicator { background: var(--surface-popover); }
-.capabilities-theme .empty-state {
-  padding: var(--space-32) var(--space-20); border: 1px solid var(--border); border-radius: var(--radius-lg);
-  background: var(--bg); color: var(--text-soft); box-shadow: none;
-}
 
 /* Catalog groups form a directory. Only the item under the pointer is filled. */
 .capabilities-theme .catalog-page { --catalog-hue-strong: var(--text-soft); }
 .capabilities-theme .catalog-page .toolset-stack { gap: var(--space-24); }
-.capabilities-theme .catalog-section {
-  overflow: visible; border: 0; border-radius: 0; background: transparent; box-shadow: none;
-}
 .capabilities-theme .catalog-page .catalog-section-toggle {
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   min-height: 52px; gap: var(--space-10); padding: var(--space-10) var(--space-4) var(--space-12);
@@ -56,12 +51,13 @@
 }
 .capabilities-theme .catalog-item {
   min-height: 130px; gap: 0; padding: var(--space-20) var(--space-12); border: 0;
-  border-bottom: 1px solid var(--fill); border-radius: 0;
-  background: transparent; box-shadow: none;
+  border-bottom: 1px solid var(--fill);
+  background: transparent;
 }
-.capabilities-theme .catalog-item.item-button { transition: background var(--duration-fast); }
-.capabilities-theme .catalog-item.item-button:is(:hover, :focus-visible) {
-  border-color: var(--fill); background: var(--fill); box-shadow: none; transform: none;
+.capabilities-theme .catalog-item-action { transition: background var(--duration-fast); }
+.capabilities-theme .catalog-item-action:hover { border-color: var(--fill); }
+.capabilities-theme .catalog-item-action:is(:hover, :focus-visible) {
+  background: var(--fill);
 }
 .capabilities-theme .catalog-item .item-heading h3 { font-size: var(--font-size-body-sm); font-weight: var(--font-weight-medium); }
 .capabilities-theme .catalog-item .description { margin-top: var(--space-8); font-size: var(--font-size-ui); line-height: var(--line-height-read); color: var(--text-soft); }
@@ -74,7 +70,7 @@
 .capabilities-theme .connection-section { gap: var(--space-24); }
 .capabilities-theme .connection-section-heading h3 { font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); }
 .capabilities-theme .connection-section-heading p { margin-top: var(--space-8); max-width: 65ch; font-size: var(--font-size-ui); line-height: var(--line-height-read); }
-.capabilities-theme .connection-list { border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; }
+.capabilities-theme .connection-list { border-top: 1px solid var(--border); }
 .capabilities-theme .connection-row {
   grid-template-columns: minmax(0, 1fr) auto auto;
   padding: var(--space-20) var(--space-4); gap: var(--space-20); border-bottom: 1px solid var(--fill);
@@ -95,7 +91,6 @@
 .capabilities-theme .models-source-heading h2 svg { color: var(--text-soft); }
 .capabilities-theme .models-source-heading p { font-size: var(--font-size-ui); }
 .capabilities-theme .models-source-heading .models-source-counts { font-size: var(--font-size-small); color: var(--text-muted); }
-.capabilities-theme .models-source-empty { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg); }
 .capabilities-theme .models-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-20); }
 .capabilities-theme .models-grid .model-card[data-provider] {
   --model-hue: var(--accent);
@@ -144,15 +139,12 @@
 .skill-detail-modal.capabilities-theme .modal-content { gap: var(--skill-detail-section-gap); }
 .capabilities-theme .skill-detail-body { padding: var(--skill-detail-section-gap) 0 0; border-top: 1px solid var(--fill); border-radius: 0; }
 .capabilities-theme .skill-markdown { padding-top: 0; }
-.capabilities-theme .skill-detail-info { padding: var(--space-16); border-color: var(--border); background: var(--bg); font-size: var(--font-size-ui); }
+.capabilities-theme .skill-detail-info { font-size: var(--font-size-ui); }
 .capabilities-theme .skill-content-pre { background: var(--bg); border-color: var(--border); color: var(--text); }
 
 .capabilities-theme .modal-subtitle p { -webkit-line-clamp: unset; white-space: normal; color: var(--text-soft); font-size: var(--font-size-ui); }
-.capabilities-theme .modal-subtitle-tip { display: none; }
 .capabilities-theme .schema-block { border: 0; background: transparent; }
 .capabilities-theme .schema-title { font-size: var(--font-size-body-sm); font-weight: var(--font-weight-medium); background: transparent; }
-.capabilities-theme .param-row { border-color: var(--fill); background: transparent; }
-.capabilities-theme .param-row p { color: var(--text-soft); }
 
 @container capabilities-content (max-width: 640px) {
   .capabilities-theme .catalog-grid,

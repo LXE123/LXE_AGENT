@@ -98,18 +98,18 @@ module.exports = async ({suite, js, step, settle, click, type, focus, key, state
     await step('ordered batches merge once per frame and keep sessions separate', async () => {
       assert.deepEqual(await js('behavior.actions.state()'),{sends:0,activityListeners:1,streamListeners:1});
       await js('behavior.actions.snapshot(); behavior.actions.snapshot("other-session",1,"z")'); await settle();
-      const immediate=await js('behavior.actions.batch(2,"b"); behavior.actions.batch(3,"c"); behavior.actions.batch(2,"y","other-session"); behavior.cachedActivity("event-session").active.stream.content');
+      const immediate=await js('behavior.actions.batch(2,"b"); behavior.actions.batch(3,"c"); behavior.actions.batch(2,"y","other-session"); behavior.cachedActivity("event-session").active.stream.items[0].text');
       assert.equal(immediate,'a');
-      await waitFor('JSON.parse(document.querySelector("#action-state").textContent).activity.active.stream.content === "abc"','batched content');
-      assert.equal((await current()).otherActivity.active.stream.content,'zy');
+      await waitFor('JSON.parse(document.querySelector("#action-state").textContent).activity.active.stream.items[0].text === "abc"','batched content');
+      assert.equal((await current()).otherActivity.active.stream.items[0].text,'zy');
     });
     await step('duplicate batches are ignored and a gap fetches the server snapshot', async () => {
       const count=()=>state().then(s=>s.calls.filter(c=>c.operation==='sessions.activity').length);
       const before=await count();
       await js('behavior.actions.batch(3,"duplicate")'); await settle();
-      assert.equal((await current()).activity.active.stream.content,'abc'); assert.equal(await count(),before);
+      assert.equal((await current()).activity.active.stream.items[0].text,'abc'); assert.equal(await count(),before);
       await js('behavior.actions.batch(5,"gap")');
-      await waitFor('JSON.parse(document.querySelector("#action-state").textContent).activity.active.stream.content === "a"','snapshot recovery');
+      await waitFor('JSON.parse(document.querySelector("#action-state").textContent).activity.active.stream.items[0].text === "a"','snapshot recovery');
       assert.equal(await count(),before+1);
     });
     await step('completed activity refreshes the session list and history', async () => {
@@ -119,16 +119,16 @@ module.exports = async ({suite, js, step, settle, click, type, focus, key, state
     });
     await step('unmount cancels queued work and remount registers exactly one listener', async () => {
       await js('behavior.actions.snapshot()'); await settle();
-      const before=await js('behavior.actions.batch(2,"discard"); behavior.subscribeActions(false); behavior.cachedActivity("event-session").active.stream.content');
+      const before=await js('behavior.actions.batch(2,"discard"); behavior.subscribeActions(false); behavior.cachedActivity("event-session").active.stream.items[0].text');
       assert.equal(before,'a'); await settle();
-      assert.equal((await current()).activity.active.stream.content,'a');
+      assert.equal((await current()).activity.active.stream.items[0].text,'a');
       assert.deepEqual(await js('behavior.actions.state()'),{sends:0,activityListeners:0,streamListeners:0});
       await js('behavior.actions.snapshot("event-session",1,"ignored")'); await settle();
-      assert.equal((await current()).activity.active.stream.content,'a');
+      assert.equal((await current()).activity.active.stream.items[0].text,'a');
       await js('behavior.subscribeActions(true)'); await settle();
       assert.deepEqual(await js('behavior.actions.state()'),{sends:0,activityListeners:1,streamListeners:1});
       await js('behavior.actions.batch(2,"b")');
-      await waitFor('JSON.parse(document.querySelector("#action-state").textContent).activity.active.stream.content === "ab"','one remounted listener');
+      await waitFor('JSON.parse(document.querySelector("#action-state").textContent).activity.active.stream.items[0].text === "ab"','one remounted listener');
     });
   }
 };

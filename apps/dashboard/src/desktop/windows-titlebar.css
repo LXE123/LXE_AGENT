@@ -88,7 +88,11 @@
   background: var(--fill);
   color: var(--text);
 }
-.windows-titlebar-menu .windows-titlebar-menu-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.windows-titlebar-menu .windows-titlebar-menu-item:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
+}
 .windows-titlebar-error {
   position: absolute;
   top: 40px;

@@ -15,11 +15,6 @@
 
 .catalog-section {
   gap: 0;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
 }
 
 .catalog-section-toggle {
@@ -120,32 +115,16 @@
 }
 
 .catalog-item {
+  min-width: 0;
+  color: inherit;
+  text-align: left;
   position: relative;
   display: flex;
   flex-direction: column;
-  padding: var(--space-16);
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
 }
 
-.catalog-item.item-button:hover,
-.catalog-item.item-button:focus-visible {
-  border-color: var(--border-strong);
-  background: var(--surface);
-  box-shadow: var(--shadow-md);
-  transform: translateY(-1px);
-}
-
-.catalog-item.item-button {
-  transition:
-    border-color var(--duration-base) ease,
-    background var(--duration-base) ease,
-    box-shadow var(--duration-base) ease,
-    transform var(--duration-base) ease;
-}
+.catalog-item-action { cursor: pointer; }
 
 /* Direct status/source badges are flex children too: don't stretch them across the card. */
 .catalog-item .item-icon {

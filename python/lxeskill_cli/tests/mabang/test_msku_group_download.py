@@ -141,7 +141,7 @@ def test_se_download_without_official_profile_reuses_selected_web_shop(monkeypat
             assert body == {'stockSkuList': 'S,C', 'maxRows': 1000, 'way': 2}
             return {'code': 200, 'data': {'data': [{'stockSku': 'S'}], 'nextCursor': ''}}
         assert endpoint == 'combo-skus/search', 'Download must not request official shops or Listings'
-        assert body == {'comboSku': 'C', 'page': 1, 'rowsPerPage': 20, 'showCost': 0}
+        assert body == {'comboSkuList': ['C'], 'page': 1, 'rowsPerPage': 20, 'showCost': 0}
         return {'code': 200, 'data': {'page': 1, 'rowsPerPage': 20, 'total': 1, 'data': [
             {'comboSku': 'C', 'comboProductDetail': [{'stockSku': 'S', 'quantity': 2}]}]}}
     monkeypatch.setattr(msku, 'fetch_fba_stores', stores)

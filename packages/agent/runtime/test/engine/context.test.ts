@@ -93,11 +93,16 @@ describe("token-aware runtime context", () => {
   test("reserves pending environment tokens before deciding whether compaction is necessary", async () => {
     const messages = [...closedTurn("old", 1000), { role: "user" as const, content: "next" }];
     const tokens = requestContextTokenEstimate("", messages);
-    const pipeline = new ContextPipeline({ store: new MemoryStore(), provider: new SummaryProvider(), contextWindowTokens: tokens + 200, reserveTokens: 100, preCallThreshold: 1, recentRawTokens: 50 });
-    const params = { sessionId: "s1", messages, systemPrompt: "", toolSchemas: [], signal: new AbortController().signal };
+    const provider = new SummaryProvider();
+    const pipeline = new ContextPipeline({ store: new MemoryStore(), provider, contextWindowTokens: tokens + 200, reserveTokens: 100, preCallThreshold: 1, recentRawTokens: 50 });
+    const starts: number[] = [];
+    const params = { sessionId: "s1", messages, systemPrompt: "", toolSchemas: [], signal: new AbortController().signal,
+      onCompactionStart: async () => { await Promise.resolve(); starts.push(provider.requests.length); } };
     expect((await pipeline.prepare(params)).compacted).toBe(false);
+    expect(starts).toEqual([]);
     const prepared = await pipeline.prepare({ ...params, additionalContextTokens: 150 });
     expect(prepared.compacted).toBe(true);
+    expect(starts).toEqual([0]);
     expect(prepared.afterTokens + 150).toBeLessThanOrEqual(pipeline.hardLimitTokens);
   });
 
@@ -454,11 +459,14 @@ src/b.ts
         { role: "tool", content: [{ type: "tool_result", tool_call_id: call.id, content: "z".repeat(500) }] },
       );
     });
+    const starts: number[] = [];
     const result = await pipeline.prepare({
       sessionId: "s1", messages, systemPrompt: "system", toolSchemas: [], signal: new AbortController().signal,
+      onCompactionStart: () => { starts.push(provider.requests.length); },
     });
     expect(result.compacted).toBe(true);
     expect(result.apiCalls).toBe(2);
+    expect(starts).toEqual([0]);
     const summaries = result.messages.filter((message) => message.role === "compactionSummary");
     expect(summaries).toHaveLength(1);
     expect(summaries[0]?.role).toBe("compactionSummary");

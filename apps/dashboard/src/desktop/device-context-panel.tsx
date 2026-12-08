@@ -1,3 +1,5 @@
+import { Panel } from "../shared/ui/surface";
+import { EmptyState } from "../shared/ui/feedback";
 import { Notice } from "../shared/ui/notice";
 import { Button } from "../shared/ui/button";
 import { Badge, type BadgeTone } from "../shared/ui/badge";
@@ -36,7 +38,7 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
     : cloud.profile_labels[t.labelLocale] ?? cloud.permission_profile ?? t.unassigned;
   const showSkills = known || (!pending && (cloud.permission_status === "pending_verification" || cloud.permission_status === "error"));
 
-  return <section className={`desktop-cloud-permission desktop-device-context ${cloud.permission_status}`} aria-label={t.contextTitle}>
+  return <Panel><section className={`desktop-cloud-permission desktop-device-context ${cloud.permission_status}`} aria-label={t.contextTitle}>
     <header className="device-permission-header">
       <span className="device-permission-icon"><Monitor size={ICON.lg} aria-hidden /></span>
       <div className="device-permission-identity">
@@ -61,7 +63,7 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
       <span className="device-permission-label">{t.skills}</span>
       {showSkills && context?.skill_types?.length ? <ul aria-label={t.skills}>
         {context.skill_types.map(value => <li key={value}>{skillLabel(value)}</li>)}
-      </ul> : <span className="device-permission-empty">{!known || context?.skill_types == null ? t.unknown : t.empty}</span>}
+      </ul> : <EmptyState layout="inline">{!known || context?.skill_types == null ? t.unknown : t.empty}</EmptyState>}
     </div>
     <p className="device-permission-checked">{t.checked} · {cloud.permission_verified_at ? new Date(cloud.permission_verified_at * 1000).toLocaleString(t.labelLocale) : t.unknown}</p>
 
@@ -77,5 +79,5 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
       <summary><ChevronDown size={ICON.xs} aria-hidden />{t.errorDetails}</summary>
       <pre>{cloud.permission_error}</pre>
     </details> : null}
-  </section>;
+  </section></Panel>;
 }

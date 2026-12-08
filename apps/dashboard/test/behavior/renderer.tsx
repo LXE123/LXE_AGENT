@@ -1,3 +1,5 @@
+import { answer, meta, user } from "../features/sessions/conversation-fixture";
+import { showcaseMessages } from "./conversation-showcase-fixture";
 import { dashboardQueryKeys } from "../../src/api/query-keys";
 import { ConversationContentFixture } from "./conversation-content-fixture";
 import { RendererFailureView } from "../../src/root-error-boundary";
@@ -6,10 +8,7 @@ import { AppActionsFixture, actionFixture } from "./app-actions-fixture";
 import { MarkdownFixture, type MarkdownSurface } from "./markdown-fixture";
 import { createDashboardContractFixture } from "./dashboard-contract-fixture";
 import { activityFixture } from "./activity-fixture";
-import { createHomeFixture } from "./home-fixture";
-import { createWorkbenchDetailsFixture, createFbaCapacityFixture, workbenchMediaTask } from "./workbench-details-fixture";
-import type { DesktopVietnamSettingsState } from "@lxe/desktop-protocol";
-import { VietnamSettingsWorkbench } from "../../src/features/workbench/vietnam-settings-view";
+import { createWorkbenchDetailsFixture, createSkillTaskFixture, workbenchMediaTask } from "./workbench-details-fixture";
 import { useApprovalsQuery } from "../../src/api/queries";
 import type { DesktopConversationActivityPayload, PendingApproval, PendingUserQuestion, PermissionMode } from "@lxe/desktop-protocol";
 import { FilePreviewLayout } from "../../src/features/file-preview/Sidebar";
@@ -36,11 +35,9 @@ import "../../src/styles.css";
 const calls: { operation: string; input?: unknown }[] = [];
 const contractMode = new URLSearchParams(location.search).has("contracts");
 const activityMode = new URLSearchParams(location.search).has("stats");
-const homeMode = new URLSearchParams(location.search).has("home-fixture");
-const homeFixture = createHomeFixture(new URLSearchParams(location.search).get("home-state") ?? "ready");
 const workbenchDetailsMode = new URLSearchParams(location.search).has("workbench-fixture");
 const workbenchDetailsFixture = createWorkbenchDetailsFixture(calls);
-const fbaCapacityFixture = createFbaCapacityFixture(calls);
+const skillTaskFixture = createSkillTaskFixture(calls);
 const contractFixture = createDashboardContractFixture(calls);
 const updateRelease: DesktopUpdateRelease = {version:"0.2.0",build_id:"renderer-build",file_name:"fixture.exe",size:100,sha512:"fixture",notes:"Renderer update"};
 let updateState: DesktopUpdateState = {phase:"unsupported"};
@@ -48,20 +45,13 @@ let releaseUpdateDownload: (()=>void) | undefined;
 const forkFixture = new URLSearchParams(location.search).has("forkFixture");
 const quoteHistoryFixture = new URLSearchParams(location.search).has("quoteHistory");
 const fileLinksFixture = new URLSearchParams(location.search).has("fileLinks");
+const showcaseFixture = new URLSearchParams(location.search).has("showcase");
 const workspaceMode = new URLSearchParams(location.search).has("workspaces");
 let referenceMode = false;
 let slowCandidates = false;
 let candidateOverride: { path: string; kind: "file" | "directory" }[] | undefined;
 const pendingCandidates: (() => void)[] = [];
 const referenceSkills = ["office-xlsx", "office-docx", "office-pptx"].map(name => ({ name, description: "Office fixture skill", type: "default", references: [], location: "/skills/" + name + "/SKILL.md" }));
-let vietnamUploadError: boolean | string = false;
-let vietnamReadError = false;
-let vietnamExportMode: "success" | "cancel" | "error" | "hold" = "success";
-let releaseVietnamExport: (() => void) | undefined;
-let vietnamState: DesktopVietnamSettingsState = { directory: "/fixture/app/skill-data/vietnam-stock-recommendation",
-  parameters: { sales_weight_7d: "0.6", sales_weight_15d: "0.3", sales_weight_30d: "0.1",
-    day_adjustment_7d: "0", day_adjustment_15d: "0.8", day_adjustment_30d: "0.8", exchange_rate: "3900" },
-  template: null, template_error: null, parameters_error: null };
 let chosenFile = "";
 let chosenDirectory: string | null = "/fixture/chosen";
 let sendFailure = false;
@@ -72,6 +62,7 @@ let holdCreation = false;
 const pendingCreations: (() => void)[] = [];
 let registrationFailure = false;
 let renameFailure = false;
+let pinFailure = false;
 const busySessions = new Set<string>();
 let holdWorkspaceResponses = false;
 const pendingWorkspaceResponses: (() => void)[] = [];
@@ -172,27 +163,27 @@ function workspaceRpc(call: { operation: string; input: Record<string, unknown> 
     }
     case "sessions.detail": {
       const session = workspaceSessions.find(row => row.session_id === input.session_id);
+      if (showcaseFixture && session?.session_id === "Default chat") {
+        const page = showcaseMessages(session.workspace.directory);
+        return { ...page, session: { ...session, title: "11 月退货数据汇总" }, has_forkable_turn: true };
+      }
       if ((forkFixture || fileLinksFixture) && session) {
         const origin = session.source.fork as { turn_id: string } | undefined;
         const ids = origin?.turn_id === "one" ? ["one"] : ["one", "two"];
-        const messages = ids.flatMap((id, index) => ["user", "assistant"].map((role, block) => ({
-          role, content: fileLinksFixture && role === "assistant"
-            ? `[网站](https://example.com/docs) [查看完整分析](./reports/测试%20report.md) [Missing](./missing.txt)\n\n| 文件 | 位置 |\n| --- | --- |\n| [源文件](${session.workspace.directory}/scripts/source.ts) | [起点](${session.workspace.directory}/scripts/source.ts:42) · [终点](${session.workspace.directory}/scripts/source.ts:50) |\n\n[远处](./scripts/source.ts:6500) [越界行](./scripts/source.ts:9999) [对照](file:///fixture/shared/reference.ts#L42-L50)` : role + " " + id,
-          display_id: id + role, display_group_id: id + block, created_at: index + 1,
-          turn: { turn_id: id, status: "completed", elapsed_ms: 1, forkable: block === 1 },
-        })));
-        const sent = quoteHistoryFixture && sessionStorage.getItem("sent-quote-fixture." + session.session_id);
-        if (sent) messages.push({
-          role: "user", content: sent, display_id: "message", display_group_id: "sent-user", created_at: 3,
-          turn: { turn_id: "turn", status: "completed", elapsed_ms: 0, forkable: false },
+        const items = ids.flatMap((id,index) => {
+          const fields = { turn_id:id, created_at:(index+1)*1000 };
+          return [user(id+"user", "user "+id, {...fields, display_group_id:id+"0"}),
+            answer(id+"assistant:0", fileLinksFixture ? `[网站](https://example.com/docs) [查看完整分析](./reports/测试%20report.md) [Missing](./missing.txt)\n\n| 文件 | 位置 |\n| --- | --- |\n| [源文件](${session.workspace.directory}/scripts/source.ts) | [起点](${session.workspace.directory}/scripts/source.ts:42) · [终点](${session.workspace.directory}/scripts/source.ts:50) |\n\n[远处](./scripts/source.ts:6500) [越界行](./scripts/source.ts:9999) [对照](file:///fixture/shared/reference.ts#L42-L50)` : "assistant "+id, {...fields, display_group_id:id+"1"})];
         });
-        const groups = messages.map(m => m.display_group_id);
-        return { session, has_forkable_turn: true, messages, messages_page: { group_cursors: groups, total: groups.length,
+        const sent = quoteHistoryFixture && sessionStorage.getItem("sent-quote-fixture." + session.session_id);
+        if (sent) items.push(user("message", sent, { turn_id:"turn", display_group_id:"sent-user", created_at:3000 }));
+        const groups = items.map(m => m.display_group_id);
+        return { session, has_forkable_turn: true, items, turns: ids.map(id => meta(id,{forkable:true})), messages_page: { group_cursors: groups, total: groups.length,
           raw_message_total: groups.length, limit: 10, fetched_at: 1, oldest_cursor: groups[0], newest_cursor: groups.at(-1),
           previous_cursor: null, next_cursor: null, has_previous: false, has_next: false } };
       }
       return { session,
-      messages: [], messages_page: { group_cursors: [], total: 0, raw_message_total: 0, limit: 10, fetched_at: 1,
+      items: [], turns: [], messages_page: { group_cursors: [], total: 0, raw_message_total: 0, limit: 10, fetched_at: 1,
         oldest_cursor: null, newest_cursor: null, previous_cursor: null, next_cursor: null, has_previous: false, has_next: false } };
     }
     case "sessions.activity": return { session_id: input.session_id,
@@ -221,6 +212,7 @@ function workspaceRpc(call: { operation: string; input: Record<string, unknown> 
       persistWorkspaces(); return { ...row };
     })();
     case "sessions.pin": {
+      if (pinFailure) throw new Error("SQLITE_READONLY: fixture pin denied");
       const row = workspaceSessions.find(row => row.session_id === input.session_id)!;
       row.pinned_at = input.pinned ? 1 : 0; return row;
     }
@@ -272,28 +264,6 @@ const desktop = {
   installUpdate: async target => { calls.push({operation:"update.install",input:target}); return updateState={phase:"ready",release:updateRelease}; },
   applyAppearance: async () => {},
   listInputAssets: async () => [],
-  getVietnamSettings: async () => {
-    if (vietnamReadError) throw new Error("PermissionError: fixture settings denied");
-    return structuredClone(vietnamState);
-  },
-  exportVietnamTemplate: async () => {
-    calls.push({ operation: "vietnam.export-template", input: "current" });
-    if (vietnamExportMode === "hold") await new Promise<void>(resolve => { releaseVietnamExport = resolve; });
-    if (vietnamExportMode === "cancel") return null;
-    if (vietnamExportMode === "error") throw new Error("PermissionError: fixture export denied");
-    return { path: "/fixture/导出 文件/current-template.xlsx" };
-  },
-  saveVietnamParameters: async input => {
-    calls.push({ operation: "vietnam.save", input });
-    vietnamState.parameters = structuredClone(input);
-    return structuredClone(vietnamState);
-  },
-  uploadVietnamTemplate: async () => {
-    if (vietnamUploadError) throw new Error(typeof vietnamUploadError === "string" ? vietnamUploadError : "BadZipFile: synthetic selected workbook");
-    vietnamState.template = { file_name: "越南备货清单.xlsx", path: "/fixture/app/越南备货清单.xlsx", size_bytes: 5000, updated_at: "2026-10-08T08:00:00Z" };
-    vietnamState.template_error = null;
-    return structuredClone(vietnamState);
-  },
   onStatusChanged: (listener: (value: DesktopHealth) => void) => {
     notifyHealth = listener;
     return () => { notifyHealth = undefined; };
@@ -322,6 +292,7 @@ const desktop = {
 } satisfies Partial<LxeDesktopBridge["desktop"]>;
 const permissionModes = new Map<string, PermissionMode>();
 let approvalRequests: PendingApproval[] = [];
+let questionRequests: PendingUserQuestion[] = [];
 let fixtureQuestion: PendingUserQuestion | undefined;
 let failPermission = false, holdPermission = false;
 let releasePermission: (() => void) | undefined;
@@ -332,14 +303,10 @@ const dashboard = {
   async call(call: { operation: string; input: Record<string, unknown> }) {
     calls.push(structuredClone(call));
     if (workbenchDetailsMode) {
-      const result = fbaCapacityFixture.rpc(call);
+      const result = skillTaskFixture.rpc(call);
       if (result !== undefined) return result;
     }
     if (call.operation === "automations.list" || call.operation === "skills.user.list") return { items: [], total: 0 };
-    if (homeMode) {
-      const result = homeFixture.rpc(call.operation, call.input, workspaceSessions);
-      if (result !== undefined) return result;
-    }
     if (activityMode) {
       const result = activityFixture(call.operation, Number(call.input.days ?? 30));
       if (result !== undefined) return result;
@@ -365,7 +332,7 @@ const dashboard = {
       const session = workspaceSessions.find(row => row.session_id === id); if (session) session.permission_mode = mode;
       return { session_id: id, permission_mode: mode };
     }
-    if (call.operation === "sessions.detail" && !workspaceMode) return { ...workspaceRpc(call) as object, session: { ...workspaceSession(String(call.input.session_id), "/fixture"), permission_mode: permissionModes.get(String(call.input.session_id)) ?? "workspace-write" }, messages: [] };
+    if (call.operation === "sessions.detail" && !workspaceMode) return { ...workspaceRpc(call) as object, session: { ...workspaceSession(String(call.input.session_id), "/fixture"), permission_mode: permissionModes.get(String(call.input.session_id)) ?? "workspace-write" }, items: [], turns: [] };
     if (call.operation === "sessions.approvals") return { items: structuredClone(approvalRequests) };
     if (call.operation === "sessions.approval.decide") {
       if (failApproval) throw new Error("ENOSPC: fixture approval audit failed");
@@ -393,7 +360,7 @@ const dashboard = {
     switch (call.operation) {
       case "sessions.workspaces": return { items: [registerWorkspace("/fixture")] };
       case "sessions.list": return { items: [], total: 0, offset: 0, limit: 10 };
-      case "sessions.questions": return { items: [] };
+      case "sessions.questions": return { items: structuredClone(questionRequests) };
       case "models.current": return currentModel;
       case "models.list": return { items: [currentModel] };
       case "channels.health": return { items: {}, total: 0 };
@@ -411,7 +378,7 @@ const files = {
   async call(call: { operation: string; input: any }) {
     if (["focus-preview", "release"].includes(call.operation)) return { ok: true, value: undefined };
     if (workbenchDetailsMode) {
-      const result = fbaCapacityFixture.file(call);
+      const result = skillTaskFixture.file(call);
       if (result !== undefined) return result;
     }
     if (!referenceMode && !fileLinksFixture) throw new Error(`Unexpected fixture file operation: ${call.operation}`);
@@ -460,7 +427,7 @@ function ComposerFixture() {
 }
 function renderComposer() {
   flushSync(() => root!.render(<I18nContext.Provider value={UI_TEXT[composerLanguage]}>
-    <QueryClientProvider client={queryClient!}>{referenceMode ? <div style={{height:"min(650px, 100dvh)"}}><FilePreviewLayout sessionId={conversationKey}><div data-test-ui="composer reference fixture" style={{display:"flex",flexDirection:"column",justifyContent:"flex-end",height:"100%"}}><UserReferenceText text={'历史 @销售.md /office-xlsx /unknown'} skills={["office-xlsx"]} />{composer()}</div></FilePreviewLayout></div> : composer()}</QueryClientProvider>
+    <QueryClientProvider client={queryClient!}>{referenceMode ? <div style={{height:"min(650px, 100dvh)"}}><FilePreviewLayout sessionId={conversationKey}><div data-test-ui="composer reference fixture" style={{display:"flex",flexDirection:"column",justifyContent:"flex-end",height:"100%"}}><UserReferenceText text={'历史 @销售.md /office-xlsx /unknown'} sessionId={conversationKey} />{composer()}</div></FilePreviewLayout></div> : composer()}</QueryClientProvider>
   </I18nContext.Provider>));
 }
 type DialogScenario = "fields" | "empty" | "footer" | "dismissible" | "busy" | "confirm";
@@ -540,6 +507,13 @@ const fixture = {
   updateError(operation: "download" | "install") { updateState={phase:"error",release:updateRelease,failedOperation:operation,message:"EACCES: fixture update failure"}; },
   mountPermissions() { reset(); composerOptions = { running: true }; conversationKey = "permissions-a"; permissionModes.clear(); approvalRequests = []; fixtureQuestion = undefined; failPermission = false; holdPermission = false; failApproval = false; holdApproval = false; composerLanguage = "en"; renderComposer(); },
   permissionRequests(requests: PendingApproval[]) { approvalRequests = requests; void queryClient?.invalidateQueries({ queryKey: ["sessions", "approvals"] }); },
+  setWaitingRequests(questions: string[], approvals: string[]) {
+    questionRequests = questions.map(session_id => ({ session_id, request_id: "q-" + session_id, turn_id: "turn",
+      tool_call_id: "question", questions: [{ id: "range", question: "请选择需要汇总的日期范围" }] }));
+    approvalRequests = approvals.map(session_id => ({ session_id, request_id: "a-" + session_id, turn_id: "turn",
+      tool_call_id: "approval", tool: "write", target_mode: "workspace-write", justification: "保存汇总表",
+      arguments: { file_path: "summary.csv" }, preview: { path: "summary.csv" } }));
+  },
   approvalFailure(value: boolean) { failApproval = value; },
   holdApproval(value: boolean) { holdApproval = value; },
   releaseApproval() { holdApproval = false; releaseApproval?.(); },
@@ -564,32 +538,16 @@ const fixture = {
       </div>
     </article></main>));
   },
-  vietnamUploadFailure(value: boolean | string) { vietnamUploadError = value; },
   assets: workbenchDetailsFixture.controls,
-  fba: fbaCapacityFixture.controls,
-  homeReady() { homeFixture.ready(); },
+  skillTask: skillTaskFixture.controls,
   workbenchMedia(mode: "scan" | "running" | "apply") { contractFixture.controls.task(workbenchMediaTask(mode)); },
-  vietnamExportMode(value: typeof vietnamExportMode) { vietnamExportMode = value; },
-  releaseVietnamExport() { releaseVietnamExport?.(); },
-  vietnamReadFailure(value: boolean) { vietnamReadError = value; },
-  vietnamCorruptSettings() {
-    vietnamState.parameters = null;
-    vietnamState.parameters_error = "JSONDecodeError: fixture broken parameters";
-    vietnamState.template = null;
-    vietnamState.template_error = "BadZipFile: fixture broken template";
-  },
-  mountVietnam(language: "en" | "zh") {
-    reset();
-    flushSync(() => root!.render(<I18nContext.Provider value={UI_TEXT[language]}>
-      <div style={{ padding: 24, maxWidth: 900, margin: "auto" }}><VietnamSettingsWorkbench onBack={() => {}} /></div>
-    </I18nContext.Provider>));
-  },
   chooseFile(value: string) { chosenFile = value; },
   failCreation(value: boolean) { creationFailure = value; },
   holdCreation(value: boolean) { holdCreation = value; },
   releaseCreations() { holdCreation = false; pendingCreations.splice(0).forEach(resolve => resolve()); },
   failRegistration(value: boolean) { registrationFailure = value; },
   failRename(value: boolean) { renameFailure = value; },
+  failPin(value: boolean) { pinFailure = value; },
   holdSessionRename(value: boolean) { holdSessionRename = value; },
   releaseSessionRename() { holdSessionRename = false; releaseSessionRename?.(); },
   holdRegistration(value: boolean) { holdRegistration = value; },
@@ -652,6 +610,6 @@ if (params.has("app")) {
   if (workspaceMode) Object.assign(health, { gateway: params.get("runtime") === "offline" ? "starting" : "ready",
     agent_cli: params.get("runtime") === "offline" ? "starting" : "ready", workspace_root: "/fixture/default" });
   complete = params.get("complete") !== "false";
-  history.replaceState({ section: params.get("section") || "home" }, "");
+  history.replaceState({ section: params.get("section") || "sessions" }, "");
   await import("../../src/main");
 }

@@ -4,7 +4,7 @@ dashboard 的字号、字重、颜色、圆角、阴影、动效、间距、层�
 
 每类变量各有一个测试，新代码写死数值时测试会失败并指出文件和行号。控件高度例外：布局也用高度，测试只检查变量的定义和引用。改值去 `base.css`，图标尺寸还要同步改 `icon-size.ts`，测试会核对两处的值；确实需要新的一档，先在 `base.css` 加变量，再在组件里用。
 
-## 十类变量
+## 变量分类
 
 | 类别 | 变量 | 怎么选 | 不受限的写法 | 测试 |
 | --- | --- | --- | --- | --- |
@@ -13,6 +13,7 @@ dashboard 的字号、字重、颜色、圆角、阴影、动效、间距、层�
 | 颜色 | 见下方颜色用途表 | 按用途，不按看起来的颜色 | 代码高亮的文字色（`code-highlight.css`）、模型品牌色（`models.css`）、遮罩 | `color-palette.test.ts` |
 | 圆角 | `--radius-xs` 4 / `sm` 6 / `md` 8 / `lg` 12 / `xl` 16 / `full` | 徽标 xs，按钮和输入框 md，卡片和弹层 lg，对话框 xl | 嵌套圆角用 `calc(外层 - 间距)` | `radius-scale.test.ts` |
 | 阴影 | `--shadow-sm` / `md` / `lg` | 静置的卡片 sm；菜单、弹层、提示、悬停抬起的卡片 md；对话框和浮在页面上的面板 lg | 焦点环、`0 0 0 Npx` 描边、inset 边框不算阴影 | `shadow-scale.test.ts` |
+| 焦点 | `--focus-shadow`、`--focus-shadow-inset`、`--focus-glow-shadow` | 普通按钮向外画，滚动列表和标签页向内画；有边框的控件用原边框画线，外侧加光晕 | 菜单项用背景高亮。高对比度模式用 1px 透明 outline 显示系统焦点色 | `focus-usage.test.ts` |
 | 动效 | `--duration-fast` 120ms / `base` 160ms / `slow` 240ms，曲线 `--ease-out` | 悬停和颜色变化 fast；开关、箭头、弹层出现 base；展开区块、面板、图表入场 slow | 循环动画（加载转圈、骨架屏）的周期；100ms 以下的错开延迟 | `motion-scale.test.ts` |
 | 间距 | `--space-2/4/6/8/10/12/16/20/24/32/40/48` | 图标与文字 4，控件之间 8，按钮和行内边距 12，卡片和对话框 16，分区 24，页面边距 32 | 1px 细线；聊天 markdown 里的 rem 段距；`calc()` 对齐计算；48px 以上用于避让其他元素的距离 | `spacing-scale.test.ts` |
 | 层级 | `--layer-raised/frame/overlay/dialog/toast/system` | 吸顶栏和输入框底座用 raised，窗口外框和导航用 frame，菜单、候选列表和全屏预览侧栏用 overlay，对话框和遮罩用 dialog，提示消息用 toast，Windows 标题栏菜单和窗口按钮用 system | 组件内部的 0–5、`auto` | `layer-scale.test.ts` |
@@ -65,12 +66,12 @@ dashboard 的字号、字重、颜色、圆角、阴影、动效、间距、层�
 | 边框 | `--border`（10%）/ `--border-strong`（20%） | 中性透明度色 |
 | 文字 | `--text` / `--text-soft` / `--text-muted` / `--text-disabled` | 主文字 / 必须读懂的说明 / 时间戳和占位符 / 禁用 |
 | 主操作 | `--accent`、`--accent-hover`、`--accent-soft`，上面的字 `--text-on-accent` | LXE 为蓝色方案，不等于原文 `fill-primary` |
-| 焦点 | `--focus-shadow`（字段的隔离环 + 蓝环）、`--focus-ring` | 按钮类另用 outline |
+| 焦点 | `--focus-color`、`--focus-glow`，出错时 `--focus-invalid-color`、`--focus-invalid-glow-shadow` | 照搬 CDS：1px 饱和蓝 `#2a78d6` 细线紧贴控件，外侧 6px 模糊光晕（浅色 `#cde2fb`，深色 `#184f95` 的 60%）；`--focus-shadow` 在控件里侧再画 1px 页面底色，让焦点线和实心按钮分开。出错的控件换成红色同款（`#d03b3b` 细线）。焦点色不跟 `--accent` 走，因为主题色在深色下偏浅偏灰 |
 | 状态 | `--success` / `--warning` / `--danger`，各带 `-soft` 底色和 `-border` 边界 | 浅底、文字、边界成组使用 |
 | 危险操作 | `--danger-fill` / `--danger-fill-hover`，上面的字 `--text-on-danger` | 与错误说明文字色分开 |
 | 遮罩与阴影色 | `--scrim`、`--shadow-soft/medium/strong` | 阴影色只用来组成 `--shadow-sm/md/lg`，组件直接用阴影档位 |
 | 图表 | `--chart-blue`、`--chart-grid`、`--chart-baseline` | 活动页图表和热力图 |
-| 两种主题都不变 | `--paper`、`--paper-ink`、`--app-mark-backing` | 文档预览始终是白纸黑字；应用图标保留自己的底色 |
+| 两种主题都不变 | `--paper`、`--paper-ink` | 文档预览始终是白纸黑字 |
 
 ## 最小使用示例
 

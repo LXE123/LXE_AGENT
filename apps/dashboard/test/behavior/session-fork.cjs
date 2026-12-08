@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const { checkBorderlessLayer } = require("./borderless-layers.cjs");
 
 module.exports = async ({ win, js, step, load, waitFor, click, key, settle, state }) => {
   await load("?app=1&workspaces=1&section=sessions&forkFixture=1");
@@ -33,7 +34,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
   });
   await step("branches appear beneath their parent without a source-navigation action", async () => {
     await waitFor("document.querySelector('.session-branch-children [data-session-id=\"Branch 1\"]')", "branch hierarchy");
-    assert.equal(await js("Array.from(document.querySelectorAll('.conversation-header button')).some(b=>/查看分叉来源|View branch source/.test(b.title))"), false);
+    assert.equal(await js("Array.from(document.querySelectorAll('.conversation-header button')).some(b=>/查看分叉来源|View branch source/.test(b.getAttribute('aria-label')))"), false);
     await click('[data-session-id="Default chat"] .session-index-open');
     await title("Default chat");
     assert.equal((await state()).calls.some(call => call.operation === "sessions.detail" && call.input.message_turn_id), false);
@@ -153,6 +154,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
   await step("the sidebar menu forks its own target, even when another conversation is selected", async () => {
     await title("Default chat");
     await click('[data-session-id="Branch 2"] .session-index-actions');
+    await checkBorderlessLayer(win, ".ui-popover.session-actions-menu:popover-open", "session-row-menu");
     await menuAction('/^(Create branch|创建分支)$/');
     await title("Default chat(5)");
     assert.deepEqual((await forkCalls()).at(-1).input, { session_id: "Branch 2" });

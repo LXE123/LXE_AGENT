@@ -1,16 +1,27 @@
+import { answer, detail, meta, thinking, tool, user } from "./conversation-fixture";
 import React, {useState} from "react";
 import {createRoot} from "react-dom/client";
 import {conversationRows} from "../../../src/features/sessions/presentation";
 import {useProcessRows} from "../../../src/features/sessions/process";
 import {ConversationWindow} from "../../../src/features/sessions/virtual-window";
 import {UnifiedConversationRow} from "../../../src/features/sessions/view";
-import type {SessionMessage} from "../../../src/api/payloads";
+import type { ConversationTurnMeta } from "../../../src/api/payloads";
 import {compactionMessage} from "./compaction-fixture-data";
 import "../../../src/styles.css";
 const noop=async()=>{};
 const toolAnswer = new URLSearchParams(location.search).get("toolAnswer");
+// A finished turn shaped like a long real run: an answer taller than the viewport and a
+// process whose first row is taller still, followed by many short rows.
+const longProcess = new URLSearchParams(location.search).has("longProcess");
+const read = (id: string, path: string, result = "Done") => tool(id, "read", { detail: path,
+  input_block: { language: "json", content: JSON.stringify({ path }) }, result_block: { language: "text", content: result } }, { turn_id: "t" });
+const longProcessItems = () => [
+  user("u", "Inspect the file"), thinking("a:0", "Reading the request before choosing a tool.\n\n".repeat(60)),
+  ...Array.from({length:8}, (_,i) => [answer(`step-${i}:0`, `Step ${i+1}.`, {presentation:"process"}), read(`call-${i}`, `part-${i}.md`)]).flat(),
+  answer("b:0", "The final answer is long enough to fill the window before the process opens.\n\n".repeat(30)),
+];
 function Fixture(){
-  const [status,setStatus]=useState("running");
+  const [status,setStatus]=useState<ConversationTurnMeta["status"]>("running");
   const [tools,setTools]=useState(new Map<string,boolean>());
   const [narrow,setNarrow]=useState(false);
   const [longUser,setLongUser]=useState(false);
@@ -19,39 +30,26 @@ function Fixture(){
   const [moreTools,setMoreTools]=useState(false);
   const [visibleThinking,setVisibleThinking]=useState(false);
   const files=[{artifact_id:"sheet",turn_id:"t",tool_call_id:"c",name:"备货建议.xlsx"},...(extraFile?[{artifact_id:"notes",turn_id:"t",tool_call_id:"c",name:"补充说明.md"}]:[])];
-  const messages=(toolAnswer ? [
-    {role:"assistant",id:"read-request",content:[
-      ...(toolAnswer === "blank" ? [{type:"thinking",thinking:""}] : []),
-      {type:"tool_call",id:"c",name:"read",arguments:{path:"progress.md"}},
-    ]},
-    {role:"tool",content:[{type:"tool_result",tool_call_id:"c",content:"Done"}]},
-    ...(toolAnswer === "compaction" ? [
-      compactionMessage("compact", 244),
-      {role:"assistant",id:"second-request",content:[{type:"tool_call",id:"next-read",name:"read",arguments:{path:"notes.md"}}]},
-      {role:"tool",content:[{type:"tool_result",tool_call_id:"next-read",content:"Done"}]},
-    ] : []),
-    {role:"assistant",id:"b",content:[
-      ...(toolAnswer === "blank" ? [{type:"thinking",thinking:" \n "}] : []),
-      {type:"text",text:"**文件检查已完成**，请查看结果。"},
-    ]},
+  const items = (longProcess ? longProcessItems() : toolAnswer ? [
+    ...(toolAnswer === "blank" ? [thinking("read-request:0", "")] : []), read("c", "progress.md"),
+    ...(toolAnswer === "compaction" ? [compactionMessage("compact", 244), read("next-read", "notes.md")] : []),
+    ...(toolAnswer === "blank" ? [thinking("b:0"," \n ")] : []),
+    answer(toolAnswer === "blank" ? "b:1" : "b:0", "**文件检查已完成**，请查看结果。"),
   ] : [
-    {role:"user",content:longUser?"请检查这个文件并给出建议。".repeat(20):"Inspect the file",attachments:attached?[{attachment_id:"input",name:"input.xlsx",media_type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",size_bytes:20}]:undefined,display_id:"u",client_message_id:"u"},
-    {role:"assistant",id:"a",content:[{type:"thinking",thinking:"I will inspect the file before answering.\n\nSecond paragraph with\n  indentation preserved.\n\n\nThird paragraph."},{type:"text",text:"Checking the implementation now."},{type:"tool_call",id:"c",name:"read",arguments:{path:"example.ts"}}]},
-    {role:"tool",artifacts:files,content:[{type:"tool_result",tool_call_id:"c",content:"Example source\n".repeat(100)}]},
-    ...(moreTools ? [
-      {role:"assistant",id:"next",content:[
-        {type:"thinking",thinking:visibleThinking ? "Checking a detail." : "",signature:"fixture"},
-        {type:"tool_call",id:"write",name:"write",arguments:{path:"notes.md"}},
-        {type:"thinking",thinking:"  \n"},
-        {type:"text",text:"\t\n"},
-        ...(visibleThinking ? [{type:"redacted_thinking",data:"fixture"}] : []),
-        {type:"tool_call",id:"check",name:"exec",arguments:{cmd:"ls notes.md"}},
-      ]},
-      {role:"assistant",id:"after",content:[{type:"text",text:"Checking the output."},{type:"tool_call",id:"last",name:"read",arguments:{path:"notes.md"}}]},
-    ] : []),
-    {role:"assistant",id:"b",content:[{type:"thinking",thinking:"The result is consistent.\n".repeat(40)},{type:"text",text:"**Final answer** stays outside the process."}]},
-  ]).map(m=>({...m,display_group_id:"g",created_at:1,turn:{turn_id:"t",status,elapsed_ms:3723000}})) as SessionMessage[];
-  const process=useProcessRows(conversationRows(messages,[],[]),"fixture");
+    user("u", longUser ? "请检查这个文件并给出建议。".repeat(20) : "Inspect the file", {attachments:attached ?
+      [{attachment_id:"input",name:"input.xlsx",media_type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",size_bytes:20}] : []}),
+    thinking("a:0", "I will inspect the file before answering.\n\nSecond paragraph with\n  indentation preserved.\n\n\nThird paragraph."),
+    answer("a:1","Checking the implementation now.",{presentation:"process"}), read("c","example.ts","Example source\n".repeat(100)),
+    ...(moreTools ? [thinking("next:0",visibleThinking ? "Checking a detail." : ""),
+      tool("write","write",{detail:"notes.md", status:"running",input_block:{language:"json",content:'{"path":"notes.md"}'}},{turn_id:"t"}),
+      thinking("next:2","  \n"),answer("next:3","\t\n",{presentation:"process"}),
+      ...(visibleThinking ? [thinking("next:4","",{redacted_count:1})] : []),
+      tool("check","exec",{detail:"ls notes.md",status:"running"},{turn_id:"t"}),
+      answer("after:0","Checking the output.",{presentation:"process"}),read("last","notes.md")] : []),
+    thinking("b:0","The result is consistent.\n".repeat(40)), answer("b:1","**Final answer** stays outside the process."),
+  ]).map(item => ({...item, turn_id:"t"}));
+  const process = useProcessRows(conversationRows(detail(items, [meta("t", {status, elapsed_ms:3723000,
+    artifacts: toolAnswer || longProcess ? [] : files})]), [], []),"fixture");
   return <div style={{width:narrow?390:"100%",maxWidth:"100%",height:"100vh",display:"flex",flexDirection:"column"}}>
     <button onClick={()=>setMoreTools(true)}>Append tool calls</button>
     {moreTools && <button onClick={()=>setVisibleThinking(true)}>Show thinking between calls</button>}

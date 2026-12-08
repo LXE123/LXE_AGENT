@@ -21,6 +21,13 @@ afterEach(() => {
 });
 
 describe("Transcript v2", () => {
+  test("recovers legacy Skill provenance from the event even when the user quotes the same text", () => {
+    const message = { role: "user" as const, content: "<skill_content>Example</skill_content>" };
+    const original = applyTranscriptEvent([], { kind: "message", reason: "turn_input", message });
+    const replayed = applyTranscriptEvent(original, { kind: "message", reason: "skill_invocation", message });
+    expect(replayed).toEqual([message, { ...message, runtimeContextKind: "skill_invocation" as const }]);
+  });
+
   test("only successful compaction events expose a structured display marker", () => {
     for (const count of [0, 4, 255]) {
       expect(transcriptDisplayMarker({ kind: "context_patch", patch_kind: "compaction", compacted_count: count }))
@@ -142,9 +149,9 @@ describe("Transcript v2", () => {
     expect(lines.map(line => JSON.parse(line).kind)).toEqual(["transcript_header", "message", "message", "session_title"]);
     for (const line of lines) expect(() => JSON.parse(line)).not.toThrow();
     const page = await store.loadTranscriptDisplayPage("torn", { limit: 10 });
-    expect(page.messages).toEqual([
-      expect.objectContaining({ role: "user", content: "hello", display_group_id: expect.any(String) }),
-      expect.objectContaining({ role: "user", content: "next", display_group_id: expect.any(String) }),
+    expect(page.items).toEqual([
+      expect.objectContaining({ kind: "user", text: "hello", display_group_id: expect.any(String) }),
+      expect.objectContaining({ kind: "user", text: "next", display_group_id: expect.any(String) }),
     ]);
     await store.stop();
   });

@@ -1,3 +1,5 @@
+import { Tooltip } from "./tooltip";
+import { Spinner } from "./spinner";
 import { IconButton } from "./button";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, CornerDownLeft, ExternalLink, RotateCw } from "lucide-react";
@@ -47,8 +49,10 @@ export function BrowserToolbar({ url, enabled, canGoBack, canGoForward, loading,
           disabled={!enabled || !canGoBack} onClick={() => void run("back")} />
         <IconButton size="sm" icon={ArrowRight} label={t.manualTools.forward}
           disabled={!enabled || !canGoForward} onClick={() => void run("forward")} />
-        <button className="browser-toolbar-reload" type="button" data-preview-refresh aria-label={t.filePreview.refresh} title={t.filePreview.refresh}
-          disabled={!enabled} onClick={() => void run("reload")}><RotateCw size={ICON.md} className={loading ? "is-loading" : undefined} /></button>
+        <Tooltip content={t.filePreview.refresh}>
+          <button className="browser-toolbar-reload" type="button" data-preview-refresh aria-label={t.filePreview.refresh}
+            disabled={!enabled} onClick={() => void run("reload")}>{loading ? <Spinner size="md" /> : <RotateCw size={ICON.md} />}</button>
+        </Tooltip>
       </div>
       <div className="browser-toolbar-address" onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) setDraft(null);
@@ -79,10 +83,12 @@ export function BrowserToolbar({ url, enabled, canGoBack, canGoForward, loading,
       {(onOpenExternal || homePage) && <div className="browser-toolbar-actions">
         {onOpenExternal && <IconButton icon={ExternalLink} label={t.manualTools.openExternal}
           disabled={!url} onClick={() => onOpenExternal(url)} />}
-        {homePage && <button type="button" className="browser-toolbar-home" disabled={!enabled}
-          title={homePage.label} aria-label={homePage.label} onClick={() => void run({ url: homePage.url })}>
-          {homePage.icon}
-        </button>}
+        {homePage && <Tooltip content={homePage.label}>
+          <button type="button" className="browser-toolbar-home" disabled={!enabled}
+            aria-label={homePage.label} onClick={() => void run({ url: homePage.url })}>
+            {homePage.icon}
+          </button>
+        </Tooltip>}
       </div>}
     </form>
     {message && <div className="browser-toolbar-error" role="alert">{message}</div>}

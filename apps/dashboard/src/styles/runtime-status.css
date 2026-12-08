@@ -1,0 +1,270 @@
+.runtime-status-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.runtime-status-floating {
+  position: fixed;
+  z-index: calc(var(--layer-raised) + 3);
+  right: 24px;
+  bottom: 24px;
+}
+
+.ui-popover.runtime-status-popover { width: 280px; }
+
+.runtime-status-popover-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  margin-bottom: var(--space-6);
+}
+
+.runtime-status-popover-heading h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--font-size-body-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.runtime-status-trigger {
+  --runtime-tone: var(--text-muted);
+  position: relative;
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--surface) 14%, transparent);
+  border-radius: var(--radius-full);
+  background: var(--text);
+  color: var(--surface);
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+  transition: transform var(--duration-base) ease, box-shadow var(--duration-base) ease, background var(--duration-base) ease;
+}
+
+.runtime-status-trigger.tone-healthy {
+  --runtime-tone: var(--success);
+}
+
+.runtime-status-trigger.tone-progress {
+  --runtime-tone: var(--accent);
+}
+
+.runtime-status-trigger.tone-warning {
+  --runtime-tone: var(--danger);
+}
+
+.runtime-status-trigger:hover {
+  background: color-mix(in srgb, var(--text) 85%, var(--surface));
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
+}
+
+.runtime-status-trigger:active {
+  transform: translateY(0) scale(0.96);
+}
+
+.runtime-status-trigger:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  border-color: var(--focus-color);
+  box-shadow: var(--focus-glow-shadow), var(--shadow-md);
+}
+
+.runtime-status-trigger-icons {
+  position: relative;
+  display: block;
+  width: 22px;
+  height: 22px;
+}
+
+.runtime-status-trigger-icons svg {
+  position: absolute;
+  inset: 0;
+  transition: opacity var(--duration-fast) ease, transform var(--duration-base) ease;
+}
+
+.runtime-status-trigger-close {
+  opacity: 0;
+  transform: rotate(-75deg) scale(0.72);
+}
+
+.runtime-status-trigger.is-open .runtime-status-trigger-activity {
+  opacity: 0;
+  transform: rotate(75deg) scale(0.72);
+}
+
+.runtime-status-trigger.is-open .runtime-status-trigger-close {
+  opacity: 1;
+  transform: rotate(0) scale(1);
+}
+
+.runtime-status-trigger-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--text);
+  border-radius: var(--radius-full);
+  background: var(--runtime-tone);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--runtime-tone) 22%, transparent);
+}
+
+.runtime-status-item {
+  --runtime-tone: var(--text-muted);
+  display: grid;
+  min-width: 0;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-8);
+  border: 0;
+  border-bottom: 1px solid var(--fill);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  transition: background var(--duration-fast) ease;
+}
+
+.runtime-status-item:last-child {
+  border-bottom: 0;
+}
+
+.runtime-status-item:hover,
+.runtime-status-item:focus-visible {
+  background: var(--fill);
+}
+
+.runtime-status-item.tone-healthy {
+  --runtime-tone: var(--success);
+}
+
+.runtime-status-item.tone-progress {
+  --runtime-tone: var(--accent);
+}
+
+.runtime-status-item.tone-warning {
+  --runtime-tone: var(--danger);
+}
+
+.runtime-status-icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.runtime-status-copy {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.runtime-status-label {
+  color: var(--text-soft);
+  font-size: var(--font-size-caption);
+  line-height: 1;
+}
+
+.runtime-status-value-line {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--space-4);
+  line-height: var(--line-height-tight);
+}
+
+.runtime-status-value-line strong {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runtime-status-meta {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runtime-status-item.tone-progress .runtime-status-value-line strong {
+  color: var(--accent);
+}
+
+.runtime-status-item.tone-warning .runtime-status-value-line strong {
+  color: var(--danger);
+}
+
+.runtime-status-dot {
+  width: 7px;
+  height: 7px;
+  margin-right: var(--space-4);
+  border-radius: var(--radius-full);
+  background: var(--runtime-tone);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--runtime-tone) 14%, transparent);
+}
+
+@media (max-width: 620px) {
+  .runtime-status-floating {
+    right: 16px;
+    bottom: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell,
+  .app-sidebar {
+    transition: none;
+  }
+
+  .model-card[data-provider="kimi_coding"].item-active::after {
+    animation: none;
+    transform: none;
+  }
+
+  .model-card[data-provider="kimi_coding"]::after {
+    transition: none;
+  }
+
+  .runtime-status-trigger,
+  .runtime-status-trigger-icons svg {
+    transition: none;
+  }
+
+  .usage-chart-bar,
+  .usage-chart-lines,
+  .usage-chart-points,
+  .usage-chart-point {
+    animation: none;
+  }
+
+  .catalog-collapsible,
+  .catalog-collapsible-inner {
+    transition: none;
+  }
+
+  .usage-chart-point {
+    transition: none;
+  }
+
+  .usage-skel-block,
+  .usage-skel-bar {
+    animation: none;
+  }
+}

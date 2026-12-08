@@ -28,12 +28,13 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(() => { server?.stop(true); if (output) rmSync(output, { recursive: true, force: true }); });
 
-// Shared choice controls, menus, session navigation rows and tool call rows in the component gallery,
+// Shared choice controls, menus, feedback, session navigation rows and tool call rows in the component gallery,
 // driven by real mouse and keyboard input in both themes.
 test("Electron renderer behavior: component gallery states", async () => {
   const profile = mkdtempSync(resolve(tmpdir(), "lxe-cds-gallery-profile-"));
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
+  const started = performance.now();
   const child = Bun.spawn([
     require(resolve(dashboard, "../desktop/node_modules/electron")),
     // Electron on Windows rejects arguments after a URL; keep the URL last.
@@ -49,7 +50,11 @@ test("Electron renderer behavior: component gallery states", async () => {
     expect(line, `Runner did not report completed checks\n${stdout}\n${stderr}`).toBeDefined();
     const report = JSON.parse(line!.slice("LXE_CDS_RESULT=".length));
     expect(report.errors).toEqual([]);
-    expect(report.passed).toHaveLength(32);
+    expect(report.passed).toHaveLength(104);
+    for (const theme of ["light", "dark"]) {
+      expect(Object.keys(report.contrast[theme]).sort()).toEqual(["--app-chrome-bg", "--bg", "--field", "--sidebar-bg", "--surface"]);
+    }
+    console.info("Gallery renderer", ((performance.now() - started) / 1000).toFixed(2) + "s", report.contrast);
   } finally {
     clearTimeout(timer);
     if (child.exitCode === null) { child.kill(); await child.exited; }

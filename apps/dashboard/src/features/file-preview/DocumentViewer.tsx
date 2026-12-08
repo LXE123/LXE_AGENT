@@ -1,3 +1,5 @@
+import { Notice } from "../../shared/ui/notice";
+import { EmptyState, LoadingState } from "../../shared/ui/feedback";
 import { Button, IconButton } from "../../shared/ui/button";
 import { Component, lazy, Suspense, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
@@ -137,8 +139,10 @@ function PagedText({ preview, state, mode, wrap, isActive, failed, fromStart }: 
         img: ({ src, alt }) => typeof src === "string" && !/^[a-z][a-z0-9+.-]*:|^\/\//i.test(src) ? <LocalImage handle={preview.handle} src={src} alt={alt} /> : <span>{alt}</span>,
       }}>{text}</ReactMarkdown></div> : <div className={`file-text${wrap ? " wrap" : ""}`}><CodeBlock language={mode === "code" ? preview.metadata.extension.slice(1) : ""} code={text} autoDetect={false}
         lineNumbers={mode === "code" || !!targetLine || firstLine > 1} firstLine={firstLine} highlightEnd={endLine} highlightLine={targetLine && targetLine < next.current ? targetLine : undefined} /></div>}
-      {busy ? <p className="file-preview-loading" role="status">{t.loading}</p> : null}
-      {error ? <div className="file-preview-error" role="alert"><ErrorDetails failure={failureOf(error, "read_text")} /><Button size="sm" onClick={() => void load()}>{t.retry}</Button></div> : !eof && !busy ? <Button size="sm" className="file-load-more" onClick={() => void load()}>{t.more}</Button> : null}
+      {busy ? <LoadingState layout="inline">{t.loading}</LoadingState> : null}
+      {error ? <Notice tone="danger" className="file-preview-error" action={<Button size="sm" onClick={() => void load()}>{t.retry}</Button>}>
+        <ErrorDetails failure={failureOf(error, "read_text")} />
+      </Notice> : !eof && !busy ? <Button size="sm" className="file-load-more" onClick={() => void load()}>{t.more}</Button> : null}
     </div>
   </div>;
 }
@@ -210,8 +214,8 @@ export function DocumentViewer({ file, name, state, resolved }: { file: SessionF
     {fonts && preview?.missingFonts.length ? <div className="file-preview-note" role="status">{t.fonts}{preview.missingFonts.join(", ")}</div> : null}
     {preview?.metadata.source === "history" ? <div className="file-preview-note">{t.history} <FileAvailabilityBadge file={file} history /></div> : null}
     <div className="file-document-content">
-      {error ? <FileFailurePanel failure={error} name={name} retry={refresh} /> : !preview || preparedMode !== mode || !textMode && !bytes ? <p className="file-preview-loading" role="status">{t.loading}</p> : <PreviewBoundary key={mode === "code" ? preview.metadata.key : preview.handle} failed={cause => fatal.current(cause)}><Suspense fallback={<p className="file-preview-loading" role="status">{t.loading}</p>}>
-        {preview.metadata.kind === "unsupported" ? <div className="file-preview-empty">{t.unsupported}<OpenFileButton file={file} label /></div>
+      {error ? <FileFailurePanel failure={error} name={name} retry={refresh} /> : !preview || preparedMode !== mode || !textMode && !bytes ? <LoadingState>{t.loading}</LoadingState> : <PreviewBoundary key={mode === "code" ? preview.metadata.key : preview.handle} failed={cause => fatal.current(cause)}><Suspense fallback={<LoadingState>{t.loading}</LoadingState>}>
+        {preview.metadata.kind === "unsupported" ? <EmptyState action={<OpenFileButton file={file} label />}>{t.unsupported}</EmptyState>
           : textMode ? <PagedText key={mode} preview={preview} state={state} mode={mode} wrap={wrap} isActive={() => liveHandle.current === preview.handle} failed={cause => fatal.current(cause)} fromStart={() => {
             delete state.scroll[mode]; if (state.lineRequest) delete state.lineRequest.line;
             state.loadedLines = 0; setPreview(undefined); refresh();

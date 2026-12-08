@@ -16,12 +16,8 @@
 }
 .activity-theme .workspace-view-content { container: activity-content / inline-size; }
 .activity-theme .usage-page { gap: var(--space-20); }
-.activity-theme :is(:where(.usage-chart-day, .workspace-subnav-item), summary):focus-visible {
-  outline: 2px solid var(--accent); outline-offset: 3px; box-shadow: none;
-}
 .activity-theme .usage-summary-strip {
-  border: 0; border-bottom: 1px solid var(--border); border-radius: 0;
-  background: transparent; box-shadow: none;
+  border-bottom: 1px solid var(--border);
   padding: var(--space-8) 0 var(--space-20); gap: var(--space-24) 0;
 }
 .activity-theme :is(.usage-summary-item, .usage-skel-cell) {
@@ -40,9 +36,6 @@
 .activity-theme .usage-summary-item.tone-danger .usage-summary-label svg,
 .activity-theme .usage-summary-item.tone-danger .usage-summary-value { color: var(--danger); }
 .activity-theme .usage-summary-item.tone-zero .usage-summary-value { color: var(--text); }
-.activity-theme .usage-section {
-  border: 0; border-radius: 0; background: transparent; box-shadow: none;
-}
 .activity-theme .usage-chart-section {
   --series-turns: var(--chart-blue);
   --series-turns-line: var(--chart-blue);
@@ -67,7 +60,7 @@
 }
 .activity-theme .usage-chart-day:hover { background: var(--fill); }
 .activity-theme .usage-chart-day:focus-visible {
-  background: var(--fill); outline-offset: 1px;
+  background: var(--fill);
 }
 .activity-theme .usage-chart-label { font-size: var(--font-size-caption); padding-top: var(--space-10); }
 .activity-theme .usage-chart-yaxis span { font-size: var(--font-size-caption); }
@@ -89,16 +82,6 @@
 }
 .activity-theme .usage-breakdown > summary:hover { background: var(--fill); }
 .activity-theme .usage-breakdown > summary small { font-size: var(--font-size-small); color: var(--text-muted); }
-.activity-theme .usage-breakdown .table-shell { border-radius: 0; box-shadow: none; }
-.activity-theme .usage-section .session-table th {
-  letter-spacing: normal; text-transform: none; font-weight: var(--font-weight-medium); font-size: var(--font-size-small);
-  background: var(--surface);
-}
-.activity-theme .usage-section .session-table tbody td { font-size: var(--font-size-ui); }
-.activity-theme .empty-state {
-  background: var(--bg); border: 1px solid var(--border);
-  border-radius: var(--radius-md); color: var(--text-soft); box-shadow: none;
-}
 .activity-theme .dashboard-refresh-indicator { background: var(--surface-popover); }
 @container activity-content (max-width: 960px) {
   .activity-theme .usage-summary-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }

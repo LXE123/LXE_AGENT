@@ -1,3 +1,5 @@
+import { Card } from "./surface";
+import { LoadingState } from "./feedback";
 import { Select } from "./field";
 import { IconButton } from "./button";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -80,7 +82,7 @@ export function SkillDetailDialog({ skill, title, close, files, selectedFile, on
       {error ? <p role="alert">{error}</p> : null}
       {copyResult.error ? <p role="alert">{copyResult.error}</p> : null}
       {copyResult.copied ? <p role="status">{t.common.copied}</p> : null}
-      {info ? <section className="skill-detail-info" aria-label={t.skillModal.info}>
+      {info ? <Card><section className="skill-detail-info" aria-label={t.skillModal.info}>
         <h3>{t.skillModal.info}</h3>
         <dl>
           <dt>{t.skillModal.technicalName}</dt><dd className="mono">{skill.name}</dd>
@@ -88,12 +90,12 @@ export function SkillDetailDialog({ skill, title, close, files, selectedFile, on
           <dt>{t.skillModal.origin}</dt><dd>{sourceLabel}</dd>
           <dt>{t.skillModal.location}</dt><dd className="mono">{skill.location}</dd>
         </dl>
-      </section> : null}
+      </section></Card> : null}
       {files.length > 1 ? <Select className="skill-file-select" aria-label={t.userSkills.files}
         value={selectedFile} onChange={event => onSelectFile(event.target.value)}>
         {files.map(path => <option key={path} value={path}>{path}</option>)}
       </Select> : null}
-      {loading ? <p role="status">{t.skillModal.loadingContent}</p> : binary ? <p>{t.userSkills.binary}</p>
+      {loading ? <LoadingState>{t.skillModal.loadingContent}</LoadingState> : binary ? <p>{t.userSkills.binary}</p>
         : content !== undefined ? <div className="skill-detail-body">
           {source || !/\.md$/iu.test(selectedFile) ? <pre className="skill-content-pre">{content}</pre>
             : <div className="message-markdown skill-markdown"><ReactMarkdown components={markdownComponents}

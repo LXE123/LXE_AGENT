@@ -31,7 +31,11 @@
 }
 :is(.automations-page, .automation-editor) :where(.automation-row, .automation-advanced-toggle, .automation-picker-option, .automation-day, .automation-month-arrow):hover:not(:disabled) { background: var(--fill); }
 :is(.automations-page, .automation-editor) :where(.automation-row, .automation-advanced-toggle, .automation-picker-option, .automation-day, .automation-month-arrow):active:not(:disabled) { background: var(--fill-selected); }
-:is(.automations-page, .automation-editor) :where(.automation-row, .automation-advanced-toggle, .automation-picker-option, .automation-day, .automation-month-arrow):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.automation-row:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
+}
 :is(.automations-page, .automation-editor) :where(.automation-row, .automation-advanced-toggle, .automation-picker-option, .automation-day, .automation-month-arrow):disabled {
   color: var(--text-disabled); background: var(--fill);
   border-color: var(--border); opacity: 1; cursor: not-allowed;
@@ -63,12 +67,7 @@
 .automation-runs li > div:first-child { min-width: 0; }
 .automation-runs strong { font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); }
 .automation-runs li > div:first-child > span { display: block; font-size: var(--font-size-small); color: var(--text-muted); margin-top: var(--space-8); }
-.automation-empty { padding: var(--space-48) var(--space-16); text-align: center; color: var(--text-soft); }
-.automation-empty h2 { color: var(--text); font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); margin: var(--space-16) 0 var(--space-8); }
-.automation-empty p { line-height: var(--line-height-read); font-size: var(--font-size-ui); margin: 0 0 var(--space-24); max-width: 360px; }
-.automation-empty-start { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; min-height: 320px; padding-bottom: 96px; }
-.automation-detail > .automation-empty p { margin-inline: auto; }
-.automation-loading { padding: var(--space-32) 0; color: var(--text-soft); font-size: var(--font-size-ui); }
+.automation-empty-start { min-height: 320px; align-self: stretch; }
 
 /* The editor is portalled out of .automations-page, so it restates the page's text size. */
 .automation-editor { font-size: var(--font-size-body-sm); }
@@ -117,6 +116,8 @@
 .ui-popover.automation-picker-popup { width: 220px; }
 .automation-picker-popup [role=listbox] { display: flex; flex-direction: column; gap: var(--space-2); }
 .automation-editor .automation-picker-popup [role=option] { border: 0; justify-content: space-between; flex-shrink: 0; text-align: left; min-height: var(--control-sm); padding-block: var(--space-6); }
+.automation-picker-option { outline: none; }
+.automation-picker-option:focus-visible { background: var(--fill); }
 .automation-editor .automation-picker-popup [aria-selected=true] { background: var(--fill-selected); }
 .ui-popover.automation-calendar-popup { width: 292px; }
 .automation-calendar-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-10); gap: var(--space-6); }
@@ -127,6 +128,11 @@
 .automation-editor .automation-calendar [role=gridcell] { padding: var(--space-2); min-height: var(--control-sm); border: 0; font-variant-numeric: tabular-nums; }
 .automation-calendar [data-outside=true] { color: var(--text-muted); }
 .automation-editor .automation-calendar [aria-current=date] { box-shadow: inset 0 0 0 1px var(--border); }
+.automation-editor .automation-calendar [aria-current=date]:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  box-shadow: var(--focus-shadow), inset 0 0 0 1px var(--border);
+}
 .automation-time-columns { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-8); }
 .automation-time-columns > div > span { display: block; color: var(--text-soft); font-size: var(--font-size-small); padding: var(--space-6) var(--space-8); }
 .automation-time-columns [role=listbox] { height: 220px; overflow: auto; padding: var(--space-4); }

@@ -61,7 +61,7 @@ app.whenReady().then(async () => {
       await click(`${selector} .tool-op-summary`);
       await until(`!!document.querySelector(${JSON.stringify(`${selector} .tool-op-body`)})`);
       assert.equal(await js(`document.querySelectorAll(${JSON.stringify(`${selector} input, ${selector} textarea, ${selector} form`)}).length`), 0);
-      if (resultText) await until(`document.querySelector(${JSON.stringify(`${selector} .result-block`)})?.textContent.includes(${JSON.stringify(resultText)})`);
+      if (resultText) await until(`document.querySelector(${JSON.stringify(`${selector} .tool-result-full`)})?.textContent.includes(${JSON.stringify(resultText)})`);
       return selector;
     };
     const answeredHistory = async (callId: string, answers: string[]) => {
@@ -109,8 +109,8 @@ app.whenReady().then(async () => {
     await until("questionFixture.pending()?.length===2 && !!document.querySelector('.user-question-card')");
     const waiting = await js("questionFixture.pending().find(q=>q.session_id==='a')");
     const waitingHistory = await expandHistory(waiting.tool_call_id);
-    assert.equal(await js(`!!document.querySelector(${JSON.stringify(`${waitingHistory} .result-block`)})`), false);
-    assert.equal(await js(`JSON.parse(document.querySelector(${JSON.stringify(`${waitingHistory} .message-json`)}).textContent).questions.length`), 3);
+    assert.equal(await js(`!!document.querySelector(${JSON.stringify(`${waitingHistory} .tool-result-full`)})`), false);
+    assert.equal(await js(`JSON.parse(document.querySelector(${JSON.stringify(`${waitingHistory} .language-json code`)}).textContent).questions.length`), 3);
     await click(`${waitingHistory} .tool-op-summary`);
     await page("1 / 3");
     assert.equal(await js("document.querySelectorAll('.user-question-card fieldset').length"), 1);
@@ -121,9 +121,14 @@ app.whenReady().then(async () => {
     assert.equal(await js("document.querySelectorAll('.user-question-card textarea').length"), 1);
     assert.equal(await js(`document.querySelector(${JSON.stringify('.user-question-card textarea')}).value`), "");
     assert.equal(await js("document.querySelectorAll('.user-question-card input:checked').length"), 0);
-    assert.equal(await js("document.querySelector('.session-index-item.active').textContent.includes('等待回答')"), false);
-    const dot = await js(`(()=>{const e=document.querySelector(${JSON.stringify(activeDot)}); const s=getComputedStyle(e);return {state:e.dataset.sessionState,label:e.getAttribute('aria-label'),title:e.title,width:s.width,height:s.height,background:s.backgroundColor,border:s.borderColor,opacity:s.opacity,animation:s.animationName};})()`);
-    assert.deepEqual(dot, { state: "waiting_input", label: "等待回答", title: "等待回答", width: "6px", height: "6px", background: "rgb(96, 165, 250)", border: "rgb(96, 165, 250)", opacity: "1", animation: "none" });
+    assert.equal(await js("document.querySelector('.session-index-item.active .session-index-waiting').textContent"), "等你回答");
+    const dotCenter = await js(`(() => { const r = document.querySelector(${JSON.stringify(activeDot)}).getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+    window.webContents.sendInputEvent({ type: "mouseMove", ...dotCenter });
+    await until("document.querySelector('.ui-tooltip:popover-open')?.textContent === '等你回答'");
+    window.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 });
+    const dot = await js(`(()=>{const e=document.querySelector(${JSON.stringify(activeDot)}); const s=getComputedStyle(e);return {state:e.dataset.sessionState,label:e.getAttribute('aria-label'),width:s.width,height:s.height,background:s.backgroundColor,border:s.borderColor,opacity:s.opacity,animation:s.animationName};})()`);
+    const accent = await js("getComputedStyle(document.querySelector('.session-index-waiting')).color");
+    assert.deepEqual(dot, { state: "waiting_input", label: "等你回答", width: "6px", height: "6px", background: accent, border: accent, opacity: "1", animation: "none" });
     const rowHeights = await js("[...document.querySelectorAll('.session-index-open')].map(e=>e.getBoundingClientRect().height)");
     assert.equal(new Set(rowHeights).size, 1, "Long titles must not add a status line");
     await js("questionFixture.setStatus('stopping')");
@@ -248,10 +253,8 @@ app.whenReady().then(async () => {
     await screenshot("history-cancelled");
     await click(`${cancelledHistory} .tool-op-summary`);
     const assertHiddenStop = async () => {
-      await until("questionFixture.messages()?.filter(m=>m.source_reason==='turn_aborted').length === 1");
-      const marker = await js("questionFixture.messages().find(m=>m.source_reason==='turn_aborted')");
-      assert.equal(marker.turn.turn_id, oldB.turn_id, "Stop context belongs to the cancelled turn");
-      assert.ok(marker.content.includes("<turn_aborted>"));
+      await until(`questionFixture.turns()?.some(t=>t.turn_id===${JSON.stringify(oldB.turn_id)} && t.status==="cancelled")`);
+      assert.equal(await js(`questionFixture.items().filter(i=>i.turn_id===${JSON.stringify(oldB.turn_id)} && i.kind==="user").length`), 1);
       assert.equal(await js("document.body.innerText.includes('The user interrupted the previous turn') || document.body.innerText.includes('<turn_aborted>')"), false);
       assert.equal(await js("document.querySelectorAll('[data-row-kind=message]').length"), 1, "Only the original user bubble is shown");
       assert.equal(await js("document.body.innerText.includes('已停止')"), true);
@@ -279,8 +282,8 @@ app.whenReady().then(async () => {
     await request("fixture.restart");
     await assert.rejects(request("sessions.answer", { ...answer, request_id: beforeRestart.request_id }), /no longer pending/);
     await refresh(); await until("!document.querySelector('.user-question-card')");
-    await until("questionFixture.messages()?.some(m=>m.turn?.turn_id === " + JSON.stringify(beforeRestart.turn_id) + ")");
-    assert.equal(await js("questionFixture.messages().filter(m=>m.source_reason==='turn_aborted').length"), 1, "Technical restart does not create user-stop context");
+    await until(`questionFixture.turns()?.some(t=>t.turn_id===${JSON.stringify(beforeRestart.turn_id)})`);
+    assert.equal(await js("questionFixture.items().some(i=>i.kind==='user' && i.text.includes('<turn_aborted>'))"), false);
     console.log("PASS: legacy drafts, page bounds, exclusive single/custom answers, keyboard selection, cancellation and restart invalidation");
 
     // A failed automatic single-choice submission retains its choice for retry and visual inspection.
@@ -303,7 +306,30 @@ app.whenReady().then(async () => {
     await assertCompactLayout();
     await js("document.documentElement.dataset.theme='dark'");
     await screenshot("narrow-dark");
-    const darkContrast = await js("(()=>{const row=document.querySelector('.user-question-option[data-selected=true]');const luminance=color=>{const rgb=color.match(/[0-9]+/g).slice(0,3).map(Number).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722};const bg=luminance(getComputedStyle(row).backgroundColor),fg=luminance(getComputedStyle(row.querySelector('small')).color);return (Math.max(bg,fg)+.05)/(Math.min(bg,fg)+.05);})()");
+    const darkContrast = await js(`(() => {
+      const row = document.querySelector('.user-question-option[data-selected=true]');
+      const ctx = document.createElement('canvas').getContext('2d');
+      function paint(color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, 1, 1);
+      }
+      function luminance() {
+        const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3).map(byte => {
+          const v = byte / 255;
+          return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+        });
+        return r * .2126 + g * .7152 + b * .0722;
+      }
+      // The selected fill is translucent. Measure it over the same surfaces as Chromium.
+      const ancestors = [];
+      for (let node = row; node; node = node.parentElement) ancestors.unshift(node);
+      paint("white");
+      for (const node of ancestors) paint(getComputedStyle(node).backgroundColor);
+      const bg = luminance();
+      paint(getComputedStyle(row.querySelector('small')).color);
+      const fg = luminance();
+      return (Math.max(bg, fg) + .05) / (Math.min(bg, fg) + .05);
+    })()`);
     assert.ok(darkContrast >= 4.5, `Selected option description must remain readable in dark mode: ${darkContrast}`);
     await assertCompactLayout();
     assert.equal(await js(`(() => {
@@ -340,8 +366,8 @@ app.whenReady().then(async () => {
     await js("document.querySelector('.user-question-card input[type=radio]').click();document.querySelector('.user-question-stop').click()");
     await refresh(); await until("!document.querySelector('.user-question-card')");
     assert.equal(submits - beforeRace, 1);
-    await until(`questionFixture.operations()?.some(o=>o.key===${JSON.stringify(raced.tool_call_id)} && !!o.result)`);
-    assert.equal(await js(`questionFixture.operations().filter(o=>o.key===${JSON.stringify(raced.tool_call_id)}).length`), 1);
+    await until(`questionFixture.items()?.some(i=>i.kind==="tool" && i.call_id===${JSON.stringify(raced.tool_call_id)} && !!(i.tool.result_block || i.tool.error_block))`);
+    assert.equal(await js(`questionFixture.items().filter(i=>i.kind==="tool" && i.call_id===${JSON.stringify(raced.tool_call_id)}).length`), 1);
     assert.equal(await js(`questionFixture.pending().some(q=>q.request_id===${JSON.stringify(raced.request_id)})`), false);
     // Three single choices submit on the last click, including the latest changed selection.
     window.setSize(1050, 850);

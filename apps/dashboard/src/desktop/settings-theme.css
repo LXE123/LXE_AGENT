@@ -36,7 +36,12 @@
   background: var(--field);
   color: var(--text-muted);
 }
-.desktop-settings-theme .desktop-settings-search:focus-within { border-color: transparent; box-shadow: var(--focus-shadow); }
+.desktop-settings-theme .desktop-settings-search:focus-within {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  border-color: var(--focus-color);
+  box-shadow: var(--focus-glow-shadow);
+}
 .desktop-settings-theme .desktop-settings-search input {
   width: 100%; min-width: 0; padding: 0; border: 0; outline: none;
   background: transparent; color: var(--text); font: inherit; font-size: var(--font-size-ui);
@@ -66,7 +71,7 @@
 .desktop-settings-theme .desktop-settings-nav-item.active strong { font-weight: var(--font-weight-semibold); }
 .desktop-settings-theme .desktop-settings-nav-item.active > svg { color: inherit; }
 .desktop-settings-theme .desktop-settings-language { padding: var(--space-12) var(--space-10) 0; gap: var(--space-10); font-weight: var(--font-weight-regular); font-size: var(--font-size-small); }
-.desktop-settings-search-empty { margin: var(--space-8) var(--space-12); color: var(--text-soft); font-size: var(--font-size-ui); line-height: var(--line-height-read); }
+.desktop-settings-search-empty { margin: var(--space-8) var(--space-12); }
 .desktop-settings-theme .desktop-settings-content {
   padding: var(--space-40) var(--space-40) var(--space-40);
   background: var(--surface);
@@ -82,12 +87,7 @@
 }
 .desktop-settings-theme .desktop-version-updates { display: flex; align-items: center; gap: var(--space-12); min-width: 0; margin-right: auto; }
 .desktop-settings-theme .desktop-eyebrow { color: var(--text-soft); letter-spacing: normal; }
-
-.desktop-settings-theme .desktop-local-model-card,
-.desktop-settings-theme .desktop-maintenance-panel {
-  padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
-}
-.desktop-settings-theme .desktop-local-model-card { margin-bottom: 0; padding-bottom: var(--space-24); border-bottom: 1px solid var(--fill); }
+.desktop-settings-theme .desktop-local-model-card { padding-bottom: var(--space-24); border-bottom: 1px solid var(--fill); }
 .desktop-settings-theme .desktop-local-model-heading strong,
 .desktop-settings-theme .desktop-maintenance-heading strong { color: var(--text); font-size: var(--font-size-body-sm); font-weight: var(--font-weight-medium); }
 .desktop-settings-theme .desktop-local-model-heading > div > span,
@@ -96,16 +96,18 @@
 .desktop-settings-theme .desktop-health-grid { grid-template-columns: 1fr; gap: 0; }
 .desktop-settings-theme .desktop-health-card {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-16);
-  min-height: 64px; padding: var(--space-16) 0; border: 0; border-bottom: 1px solid var(--fill);
-  border-radius: 0; background: transparent;
+  min-height: 64px; padding: var(--space-16) 0; border-bottom: 1px solid var(--fill);
 }
 .desktop-settings-theme .desktop-health-card span { color: var(--text); font-size: var(--font-size-body-sm); }
 .desktop-settings-theme .desktop-health-card strong { font-size: var(--font-size-ui); font-weight: var(--font-weight-regular); }
 .desktop-settings-theme .desktop-health-dot { width: 6px; height: 6px; box-shadow: none; }
 .desktop-settings-theme .desktop-maintenance-heading { padding-top: var(--space-8); }
-.desktop-settings-theme :is(.desktop-usage-card, .desktop-logging-sink) { background: var(--bg); box-shadow: none; }
 
-.desktop-settings-theme :is(:where(.desktop-settings-nav-item, .desktop-cloud-shortcut, .workspace-subnav-item, .lxe-update-button, .lxe-update-manual-button), summary, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.desktop-settings-nav-item:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
+}
 
 .desktop-settings-theme .desktop-setting-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
@@ -138,3 +140,13 @@
 @media (prefers-reduced-motion: reduce) {
   .desktop-settings-theme *, .desktop-settings-theme *::before, .desktop-settings-theme *::after { transition: none !important; animation: none !important; }
 }
+
+.desktop-account-identity {
+  display: grid; gap: var(--space-4); min-width: 0; overflow-wrap: anywhere;
+  color: var(--text-soft); font-size: var(--font-size-body-sm); line-height: var(--line-height-read);
+}
+.desktop-account-identity h4 {
+  margin: 0; color: var(--text); font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui);
+}
+.desktop-account-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-12); }

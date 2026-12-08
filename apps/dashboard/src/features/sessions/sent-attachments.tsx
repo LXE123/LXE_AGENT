@@ -1,10 +1,14 @@
+import { Card, CardLink } from "../../shared/ui/surface";
+import { Tooltip } from "../../shared/ui/tooltip";
+import { Spinner } from "../../shared/ui/spinner";
+import { InlineError } from "../../shared/ui/feedback";
 import { ICON } from "../../shared/icon-size";
 import { checkFile } from "../file-preview/application-state";
 import { FileAvailabilityBadge } from "../file-preview/FileFailure";
 import { usePreviewSidebar } from "../file-preview/Sidebar";
 import { OpenFileButton } from "../file-preview/OpenFileButton";
 import { useEffect, useRef, useState } from "react";
-import { Image as ImageIcon, LoaderCircle } from "lucide-react";
+import { Image as ImageIcon } from "lucide-react";
 import type { DesktopDraftAttachmentPayload, DesktopInputAttachmentPayload } from "@lxe/desktop-protocol";
 import { queryError, useAttachmentPreviewQuery, useDraftImagePreviewQuery } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
@@ -71,12 +75,12 @@ function ImageAttachment({ attachment, sessionId, ready }: {
       disabled={!ready || (!preview.url && !preview.error)}
       onClick={() => setExpanded(true)}>
       {preview.url ? <img src={preview.url} alt={attachment.name} /> : <>
-        {ready && !preview.error ? <LoaderCircle className="conversation-spinner" size={ICON.lg} /> : <ImageIcon size={ICON.xl} />}
+        {ready && !preview.error ? <Spinner size="lg" /> : <ImageIcon size={ICON.xl} />}
         <span>{attachment.name}</span>
       </>}
     </button>
     {panel && sessionId ? <FileAvailabilityBadge file={{ session_id: sessionId, kind: "attachment", id: attachment.attachment_id }} history={preview.source === "history"} /> : null}
-    {preview.error ? <span className="sent-attachment-error" role="alert">{preview.error}</span> : null}
+    {preview.error ? <InlineError>{preview.error}</InlineError> : null}
     {expanded ? <ImagePreview attachment={attachment} sessionId={sessionId} thumbnail={preview.url} onClose={() => setExpanded(false)} /> : null}
   </div>;
 }
@@ -98,11 +102,19 @@ export function SentAttachmentList({ attachments, sessionId, ready = true, onOpe
       <ImageAttachment key={attachment.attachment_id} attachment={attachment} sessionId={sessionId}
         ready={ready && !!sessionId} />)}</div> : null}
     {files.length ? <div className="sent-file-list">{files.map((attachment) =>
-      <div className="sent-file-with-actions conversation-chrome-theme" key={attachment.attachment_id}><button className="sent-file-card" type="button"
-        title={t.conversation.openFile(attachment.name)} onClick={() => void open(attachment.attachment_id)}>
-        <FileAttachmentIcon name={attachment.name} />
-        <FileAttachmentInfo name={attachment.name} status={panel && sessionId ? <FileAvailabilityBadge file={{ session_id: sessionId, kind: "attachment", id: attachment.attachment_id }} /> : undefined} />
-      </button>{panel && sessionId && ready ? <OpenFileButton file={{ session_id: sessionId, kind: "attachment", id: attachment.attachment_id }} /> : null}</div>)}</div> : null}
-    {error ? <div className="sent-attachment-error" role="alert">{t.conversation.openFileFailed(error)}</div> : null}
+      <Card padding="none" className="sent-attachment" key={attachment.attachment_id}>
+        <div className="sent-file-with-actions conversation-chrome-theme">
+          <Tooltip content={t.conversation.openFile(attachment.name)}>
+            <CardLink data-testid="sent-file-open" onClick={() => void open(attachment.attachment_id)}>
+              <span className="sent-file-card">
+                <FileAttachmentIcon name={attachment.name} />
+                <FileAttachmentInfo name={attachment.name} status={panel && sessionId ? <FileAvailabilityBadge file={{ session_id: sessionId, kind: "attachment", id: attachment.attachment_id }} /> : undefined} />
+              </span>
+            </CardLink>
+          </Tooltip>
+          {panel && sessionId && ready ? <OpenFileButton file={{ session_id: sessionId, kind: "attachment", id: attachment.attachment_id }} /> : null}
+        </div>
+      </Card>)}</div> : null}
+    {error ? <InlineError>{t.conversation.openFileFailed(error)}</InlineError> : null}
   </div>;
 }

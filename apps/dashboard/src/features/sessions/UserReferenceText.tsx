@@ -5,7 +5,21 @@ import { parseQuotedMessage } from "./message-quotes";
 import { SentMessageQuote } from "./MessageQuoteRow";
 import { File, Folder } from "lucide-react";
 import { usePreviewSidebar } from "../file-preview/Sidebar";
-export function UserReferenceText({ text: source, skills = [] }: { text: string; skills?: string[] }) {
+import { useSessionSkillsQuery } from "../../api/queries";
+
+export function UserReferenceText({ text, sessionId }: { text: string; sessionId?: string }) {
+  if (sessionId && /(?:^|\s)\/[a-z0-9]+(?:-[a-z0-9]+)*(?=\s|$)/.test(text)) {
+    return <SentSkillReferences text={text} sessionId={sessionId} />;
+  }
+  return <ReferenceText text={text} />;
+}
+
+function SentSkillReferences({ text, sessionId }: { text: string; sessionId: string }) {
+  const { data } = useSessionSkillsQuery(sessionId);
+  return <ReferenceText text={text} skills={data?.items.map(skill => skill.name)} />;
+}
+
+function ReferenceText({ text: source, skills = [] }: { text: string; skills?: string[] }) {
   const { quotes, text } = parseQuotedMessage(source);
   const panel = usePreviewSidebar(); const parts: ReactNode[] = []; let cursor = 0;
   for (const match of text.matchAll(/(^|\s)(\/[a-z0-9]+(?:-[a-z0-9]+)*(?=\s|$)|@"[^"\n]+"|@[^\s]+)/g)) {

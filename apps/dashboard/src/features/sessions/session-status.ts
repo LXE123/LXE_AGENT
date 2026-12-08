@@ -28,10 +28,10 @@ export class SessionStatusCache {
 export function canReadSessionResult(summary:SessionRunSummary|undefined,display:ConversationDisplaySnapshot,visible:boolean,focused:boolean):boolean{
   if(!summary?.result||summary.error||!visible||!focused||display.sessionId!==summary.session_id||display.loadState!=="ready"||!display.detail)return false;
   if(summary.result.state==="unknown")return true;
-  if (display.detail.messages.some(message=>message.turn?.turn_id===summary.result!.turn_id&&message.turn.status===summary.result!.state)) return true;
+  if (display.detail.turns.some(turn=>turn.turn_id===summary.result!.turn_id&&turn.status===summary.result!.state)) return true;
   // A terminal live answer (including an execution error) can be displayed before
   // its transcript refresh. A stream-final alone is insufficient evidence.
   const rows = display.rows.filter(row => row.turnId === summary.result!.turn_id);
   return rows.some(row => row.kind === "status" && row.status === summary.result!.state)
-    && rows.some(row => row.message?.role === "assistant");
+    && rows.some(row => row.item?.kind === "text" || row.item?.kind === "error" || row.item?.kind === "thinking");
 }

@@ -171,4 +171,8 @@ export class DesktopConfigStore {
   environment(): Record<string, string> {
     return this.setup.environment();
   }
+
+  loggingEnvironment(): Record<string, string> {
+    return this.setup.loggingEnvironment();
+  }
 }

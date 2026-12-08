@@ -16,7 +16,7 @@ const panels = {
   "features/sessions/SelectionQuote.tsx": 1, // Selection quote card.
 };
 const bareDialogs = {
-  "desktop/shell.tsx desktop-settings-modal": 1, // Settings workspace.
+  "desktop/settings-dialog.tsx desktop-settings-modal": 1, // Settings workspace.
   "shared/ui/image-preview-dialog.tsx sent-image-dialog": 1, // Full-window image preview.
 };
 const chrome: Set<string>[] = [];

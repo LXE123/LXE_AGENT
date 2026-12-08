@@ -1,8 +1,10 @@
+import { EmptyState } from "../../shared/ui/feedback";
 import { SegmentedControl } from "../../shared/ui/choice";
+import { Table } from "../../shared/ui/table";
 import { Notice } from "../../shared/ui/notice";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { BookOpen, Coins, MessagesSquare, TriangleAlert, Wrench } from "lucide-react";
+import { Inbox, BookOpen, Coins, MessagesSquare, TriangleAlert, Wrench } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { ICON } from "../../shared/icon-size";
@@ -12,7 +14,7 @@ import {
   useStatsOverviewQuery,
   useToolStatsQuery,
 } from "../../api/queries";
-import { EmptyState, FailureCount } from "../../shared/components";
+import { FailureCount } from "../../shared/components";
 import { formatDate, formatDurationMs, formatNumber } from "../../shared/format";
 import { useUiText } from "../../shared/i18n";
 import type { StatsOverviewPayload } from "../../api/payloads";
@@ -377,13 +379,13 @@ export function StatsView({ enabled = true }: { enabled?: boolean }) {
     .some((current) => current.isFetching && !current.isPending);
 
   if (!enabled) {
-    return <EmptyState label={t.conversation.unavailable} />;
+    return <EmptyState icon={Inbox}>{t.conversation.unavailable}</EmptyState>;
   }
   if (loading) {
     return <StatsSkeleton />;
   }
   if (error) {
-    return <EmptyState label={t.common.errorPrefix(t.usage.errorLabel, error)} />;
+    return <Notice tone="danger">{t.common.errorPrefix(t.usage.errorLabel, error)}</Notice>;
   }
   const rangeControl = (
     <SegmentedControl className="usage-range" label={t.usage.rangeAria} value={String(days)}
@@ -394,7 +396,7 @@ export function StatsView({ enabled = true }: { enabled?: boolean }) {
     return (
       <div className="usage-page">
         {rangeControl}
-        <EmptyState label={t.usage.empty} />
+        <EmptyState icon={Inbox}>{t.usage.empty}</EmptyState>
       </div>
     );
   }
@@ -454,26 +456,24 @@ export function StatsView({ enabled = true }: { enabled?: boolean }) {
               <span>{t.usage.skillsTitle}</span>
               <small>{t.common.countItems(formatNumber(skillStats.length), t.usage.skillsTitle)}</small>
             </summary>
-            <div className="table-shell">
-              <table className="session-table usage-table">
-                <thead>
-                  <tr>
-                    <th>{t.usage.columnName}</th>
-                    <th>{t.usage.columnActivations}</th>
-                    <th>{t.usage.columnLastUsed}</th>
+            <Table label={t.usage.skillsTitle} minWidth={720} stickyHeader maxHeight={360}>
+              <thead>
+                <tr>
+                  <th scope="col">{t.usage.columnName}</th>
+                  <th scope="col" data-numeric>{t.usage.columnActivations}</th>
+                  <th scope="col">{t.usage.columnLastUsed}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {skillStats.map((skill) => (
+                  <tr key={skill.name}>
+                    <td title={skill.name}>{t.skillDisplayName(skill.name)}</td>
+                    <td data-numeric>{formatNumber(skill.activations)}</td>
+                    <td>{formatDate(skill.last_used_at)}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {skillStats.map((skill) => (
-                    <tr key={skill.name}>
-                      <td title={skill.name}>{t.skillDisplayName(skill.name)}</td>
-                      <td>{formatNumber(skill.activations)}</td>
-                      <td>{formatDate(skill.last_used_at)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </Table>
           </details>
         ) : null}
 
@@ -483,32 +483,30 @@ export function StatsView({ enabled = true }: { enabled?: boolean }) {
               <span>{t.usage.toolsTitle}</span>
               <small>{t.common.countItems(formatNumber(toolStats.length), t.usage.toolsTitle)}</small>
             </summary>
-            <div className="table-shell">
-              <table className="session-table usage-table">
-                <thead>
-                  <tr>
-                    <th>{t.usage.columnName}</th>
-                    <th>{t.usage.columnCalls}</th>
-                    <th>{t.usage.columnErrors}</th>
-                    <th>{t.usage.columnTurns}</th>
-                    <th>{t.usage.columnAvgDuration}</th>
-                    <th>{t.usage.columnLastUsed}</th>
+            <Table label={t.usage.toolsTitle} minWidth={720} stickyHeader maxHeight={360}>
+              <thead>
+                <tr>
+                  <th scope="col">{t.usage.columnName}</th>
+                  <th scope="col" data-numeric>{t.usage.columnCalls}</th>
+                  <th scope="col" data-numeric>{t.usage.columnErrors}</th>
+                  <th scope="col" data-numeric>{t.usage.columnTurns}</th>
+                  <th scope="col" data-numeric>{t.usage.columnAvgDuration}</th>
+                  <th scope="col">{t.usage.columnLastUsed}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {toolStats.map((tool) => (
+                  <tr key={tool.name}>
+                    <td>{tool.name}</td>
+                    <td data-numeric>{formatNumber(tool.calls)}</td>
+                    <td data-numeric><FailureCount value={tool.errors} /></td>
+                    <td data-numeric>{formatNumber(tool.turns)}</td>
+                    <td data-numeric>{formatDurationMs(tool.calls > 0 ? tool.duration_ms / tool.calls : 0)}</td>
+                    <td>{formatDate(tool.last_used_at)}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {toolStats.map((tool) => (
-                    <tr key={tool.name}>
-                      <td>{tool.name}</td>
-                      <td>{formatNumber(tool.calls)}</td>
-                      <td><FailureCount value={tool.errors} /></td>
-                      <td>{formatNumber(tool.turns)}</td>
-                      <td>{formatDurationMs(tool.calls > 0 ? tool.duration_ms / tool.calls : 0)}</td>
-                      <td>{formatDate(tool.last_used_at)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </Table>
           </details>
         ) : null}
       </div>

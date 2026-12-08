@@ -5,60 +5,56 @@ import {
   dashboardRouteFromHistory,
   readStoredCapabilityView,
   storeCapabilityView,
+  parseWorkbenchTaskView,
   workbenchParent,
+  workbenchTaskView,
   workbenchTools,
 } from "../src/shared/navigation";
 
 describe("Dashboard information architecture", () => {
   test("maps every legacy first-level page into its new parent and child view", () => {
-    expect(dashboardRouteFromHistory({ tab: "models" }, "skills")).toEqual({
-      section: "capabilities",
-      capabilityView: "models",
-      activityView: "stats",
-      workbenchView: "tasks",
-    });
-    expect(dashboardRouteFromHistory({ tab: "mcp" }, "models").capabilityView).toBe("connections");
-    expect(dashboardRouteFromHistory({ tab: "connectors" }, "models").capabilityView).toBe("connections");
-    expect(dashboardRouteFromHistory({ tab: "background-tasks" }, "tools")).toEqual({
-      section: "activity",
-      capabilityView: "tools",
-      activityView: "stats",
-      workbenchView: "tasks",
-    });
-    expect(dashboardRouteFromHistory({ tab: "stats" }, "tools").activityView).toBe("stats");
+    for (const tab of ["models", "skills", "tools"]) {
+      expect(dashboardRouteFromHistory({ tab }, "skills")).toEqual({ section: "capabilities", view: tab });
+    }
+    for (const tab of ["mcp", "connectors"]) {
+      expect(dashboardRouteFromHistory({ tab }, "models")).toEqual({ section: "capabilities", view: "connections" });
+    }
+    for (const tab of ["background-tasks", "stats"]) {
+      expect(dashboardRouteFromHistory({ tab }, "tools")).toStrictEqual({ section: "activity", view: undefined });
+    }
+    expect(dashboardRouteFromHistory({ tab: "sessions" }, "skills")).toStrictEqual({ section: "sessions", view: undefined });
+    expect(dashboardRouteFromHistory({ section: "home" }, "models")).toStrictEqual({ section: "sessions", view: undefined });
+    expect(dashboardRouteFromHistory({ tab: "unknown" }, "models")).toStrictEqual({ section: "sessions", view: undefined });
+    expect(dashboardRouteFromHistory(null, "models")).toStrictEqual({ section: "sessions", view: undefined });
   });
 
-  test("keeps valid new routes and rejects invalid child views", () => {
-    expect(dashboardRouteFromHistory({ section: "workbench" }, "skills")).toEqual({
-      section: "workbench",
-      capabilityView: "skills",
-      activityView: "stats",
-      workbenchView: "tasks",
-    });
+  test("restores the previous history shape and rejects invalid child views", () => {
+    expect(dashboardRouteFromHistory({ section: "workbench" }, "skills")).toEqual({ section: "workbench", view: "tasks" });
     expect(dashboardRouteFromHistory({
-      section: "capabilities",
-      capabilityView: "connections",
-      activityView: "removed-view",
-    }, "skills")).toEqual({
-      section: "capabilities",
-      capabilityView: "connections",
-      activityView: "stats",
-      workbenchView: "tasks",
-    });
-    expect(dashboardRouteFromHistory({
-      section: "capabilities",
-      capabilityView: "unknown",
-    }, "skills").capabilityView).toBe("skills");
-    expect(dashboardRouteFromHistory({
-      section: "activity",
-      activityView: "unknown",
-    }, "tools").activityView).toBe("stats");
+      section: "capabilities", capabilityView: "connections", activityView: "removed-view", workbenchView: "tasks",
+    }, "skills")).toEqual({ section: "capabilities", view: "connections" });
+    expect(dashboardRouteFromHistory({ section: "capabilities", capabilityView: "unknown" }, "skills").view).toBe("skills");
+    expect(dashboardRouteFromHistory({ section: "activity", activityView: "unknown" }, "tools"))
+      .toStrictEqual({ section: "activity", view: undefined });
+  });
+
+  test("restores section/view entries, defaults invalid views and remembers a missing capability view", () => {
+    for (const view of ["models", "skills", "tools", "connections"]) {
+      expect(dashboardRouteFromHistory({ section: "capabilities", view }, "skills")).toEqual({ section: "capabilities", view });
+    }
+    for (const view of ["tasks", "tools", "synthetic-performer", "input-assets", "amazon-v2-settings", "task:skill/test-id"]) {
+      expect(dashboardRouteFromHistory({ section: "workbench", view }, "skills")).toEqual({ section: "workbench", view });
+    }
+    expect(dashboardRouteFromHistory({ section: "capabilities" }, "tools").view).toBe("tools");
+    expect(dashboardRouteFromHistory({ section: "capabilities", view: "input-assets" }, "tools").view).toBe("skills");
+    expect(dashboardRouteFromHistory({ section: "workbench", view: "models" }, "tools").view).toBe("tasks");
+    expect(dashboardRouteFromHistory({ section: "home", view: "models" }, "skills")).toStrictEqual({ section: "sessions", view: undefined });
   });
 
   test("opens the catalog as a standalone page from both current and old history entries", () => {
     for (const entry of [{ section: "team-skills" }, { section: "workbench", workbenchView: "team-skills" }]) {
       expect(dashboardRouteFromHistory(entry, "tools")).toEqual({
-        section: "team-skills", capabilityView: "tools", activityView: "stats", workbenchView: "tasks",
+        section: "team-skills", view: undefined,
       });
     }
   });
@@ -95,13 +91,21 @@ describe("Dashboard information architecture", () => {
   });
 
   test("workbench opens on skill tasks and each tool returns to its own sub-page", () => {
-    expect(dashboardRouteFromHistory({ section: "workbench" }, "skills").workbenchView).toBe("tasks");
-    expect(dashboardRouteFromHistory({ section: "workbench", workbenchView: "tools" }, "skills").workbenchView).toBe("tools");
-    expect(dashboardRouteFromHistory({ section: "workbench", workbenchView: "index" }, "skills").workbenchView).toBe("tasks");
-    expect(workbenchTools("tasks")).toEqual(["fba-capacity"]);
-    expect(workbenchTools("tools")).toEqual(["vietnam-settings", "amazon-v2-settings", "synthetic-performer", "input-assets"]);
-    expect(workbenchParent("fba-capacity")).toBe("tasks");
+    expect(dashboardRouteFromHistory({ section: "workbench" }, "skills").view).toBe("tasks");
+    expect(dashboardRouteFromHistory({ section: "workbench", workbenchView: "tools" }, "skills").view).toBe("tools");
+    expect(dashboardRouteFromHistory({ section: "workbench", workbenchView: "index" }, "skills").view).toBe("tasks");
+    expect(workbenchTools("tasks")).toEqual([]);
+    expect(workbenchTools("tools")).toEqual(["amazon-v2-settings", "synthetic-performer", "input-assets"]);
+    expect(workbenchParent(workbenchTaskView("mabang-delivery-data", "packing-list"))).toBe("tasks");
     expect(workbenchParent("input-assets")).toBe("tools");
     expect(workbenchParent("tools")).toBe("tools");
+  });
+
+  test("skill task views name a skill and a task id", () => {
+    const view = workbenchTaskView("amazon-fba-capacity-report", "capacity-report");
+    expect(view).toBe("task:amazon-fba-capacity-report/capacity-report");
+    expect(parseWorkbenchTaskView(view)).toEqual({ skill: "amazon-fba-capacity-report", task: "capacity-report" });
+    expect(dashboardRouteFromHistory({ section: "workbench", workbenchView: view }, "skills").view).toBe(view);
+    expect(parseWorkbenchTaskView("task:skill/Bad_Id")).toBeNull();
   });
 });

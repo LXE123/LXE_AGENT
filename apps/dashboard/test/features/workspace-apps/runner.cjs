@@ -1,5 +1,6 @@
 const {app,BrowserWindow,protocol,session,nativeImage}=require('electron');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const { checkBorderlessLayer } = require('../../behavior/borderless-layers.cjs');
 const [profile,output]=process.argv.slice(2),passed=[];
 app.disableHardwareAcceleration();app.setPath('userData',profile);
 protocol.registerSchemesAsPrivileged([{scheme:'app',privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
@@ -25,15 +26,17 @@ app.whenReady().then(async()=>{
  try{
   await win.loadURL('app://lxe/test/features/workspace-apps/renderer.html');
   await wait("document.querySelectorAll('.workspace-open-split').length===3",'three controls');
+  assert.equal(await js("document.querySelector('#new-control .workspace-open-split')"),null,'a new conversation has no open button');
   await step('Default and successful selection synchronize across both headers and the file tree',async()=>{
    assert.equal(await js("document.querySelectorAll('.workspace-open-split button[aria-label*=Finder]').length"),3);
-   await click('#new .workspace-open-split button:last-child');await wait("document.querySelectorAll('[role=menuitem]').length===3",'menu');
-   await click('[role=menuitem]:nth-child(2)');
+   await click('#second .workspace-open-split button:last-child');await wait("document.querySelectorAll('.workspace-open-menu [role=menuitem]').length===3",'menu');
+   await checkBorderlessLayer(win, '.ui-popover.workspace-open-menu:popover-open', 'workspace-open-with');
+   await click('.workspace-open-menu [role=menuitem]:nth-child(2)');
    await wait("document.querySelectorAll('.workspace-open-split button[aria-label*=Code]').length===3",'shared selection');
    assert.deepEqual(await js('fixture.calls.find(c=>c.directory)'),{directory:'/first',id:'vscode'});
    assert.equal(await js("localStorage.getItem('lxe.workspace-open.application.v1')"),'vscode');
    assert.equal(await js("document.querySelectorAll('#existing .conversation-workspace-label').length"),0);
-   assert.ok(await js("document.querySelector('#existing .workspace-open-split button').title.endsWith('/first')"));
+   assert.ok(await js("document.querySelector('#existing .workspace-open-split button').ariaDescribedByElements[0]?.textContent.endsWith('/first')"));
   });
   await step('Popup keyboard navigation, focus return and sidebar webpage',async()=>{
    await wait("!!document.querySelector('.tool-browser-page iframe:not([hidden])')",'webpage visible before menu');
@@ -44,10 +47,10 @@ app.whenReady().then(async()=>{
    assert.ok(await js("document.activeElement.textContent.includes('终端')"));
    await key('Escape');
    assert.equal(await js("document.activeElement===document.querySelector('#existing .workspace-open-split button:last-child')"),true);
-   assert.equal(await js("!!document.querySelector('[role=menu]')"),false);
+   assert.equal(await js("!!document.querySelector('.workspace-open-menu')"),false);
   });
   await step('Launch errors preserve actual diagnostics and previous preference',async()=>{
-   await js("fixture.fail('EACCES: native launcher fixture')");await click('#new .workspace-open-split button:last-child');await click('[role=menuitem]:last-child');
+   await js("fixture.fail('EACCES: native launcher fixture')");await click('#second .workspace-open-split button:last-child');await click('.workspace-open-menu [role=menuitem]:last-child');
    await wait("document.querySelector('[role=alert]')?.textContent.includes('EACCES: native launcher fixture')",'actual error');
    assert.equal(await js("localStorage.getItem('lxe.workspace-open.application.v1')"),'vscode');
    await js("fixture.fail('')");await key('Escape');
@@ -57,13 +60,13 @@ app.whenReady().then(async()=>{
    assert.equal(await js("document.querySelectorAll('.workspace-open-split button:not(:disabled)').length"),0);
    await js("fixture.setPath('/second');fixture.release();fixture.hold(false)");await delay(100);
    assert.equal(await js('fixture.calls.filter(c=>c.directory).at(-1).directory'),'/first');
-   assert.equal(await js("document.querySelector('#new select').value"),'workspace:/second');
+   assert.equal(await js("document.querySelector('#new-control .conversation-workspace-trigger').value"),'workspace:/second');
   });
   await step('Reload restores preference, query retry works, missing preferred app falls back',async()=>{
    await win.reload();await wait("document.querySelectorAll('.workspace-open-split button[aria-label*=Code]').length===3",'persisted choice');
-   await js("fixture.query('registry denied fixture')");await click('#new .workspace-open-split button:last-child');
+   await js("fixture.query('registry denied fixture')");await click('#second .workspace-open-split button:last-child');
    assert.ok(await js("document.querySelector('[role=alert]').textContent.includes('registry denied fixture')"));
-   await click('[role=menuitem]');assert.equal(await js('fixture.calls.filter(c=>c.directory).at(-1).id'),undefined);
+   await click('.workspace-open-menu [role=menuitem]');assert.equal(await js('fixture.calls.filter(c=>c.directory).at(-1).id'),undefined);
    await js("fixture.query('');fixture.apps([{id:'finder',name:'Finder',icon:null}])");
    await wait("document.querySelectorAll('.workspace-open-split button').length===3",'single app hides arrow');
   });
@@ -71,8 +74,8 @@ app.whenReady().then(async()=>{
    await js("fixture.apps([{id:'finder',name:'Finder',icon:null},{id:'vscode',name:'VS Code '+ 'long '.repeat(30),icon:null}])");
    for(const theme of ['light','dark']){
     await js(`document.documentElement.dataset.theme='${theme}';document.getElementById('root').style.width='420px'`);
-    await click('#new .workspace-open-split button:last-child');
-    assert.ok(await js("(()=>{const r=document.querySelector('[role=menu]').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})()"));
+    await click('#second .workspace-open-split button:last-child');
+    assert.ok(await js("(()=>{const r=document.querySelector('.workspace-open-menu').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})()"));
     const menuColor=await js("getComputedStyle(document.querySelector('.workspace-open-menu')).backgroundColor");
     assert.equal(menuColor,theme==='dark'?'rgb(35, 35, 34)':'rgb(255, 255, 255)',theme+' CDS popover background');
     if(process.env.LXE_WORKSPACE_SCREENSHOT){fs.mkdirSync(process.env.LXE_WORKSPACE_SCREENSHOT,{recursive:true});fs.writeFileSync(path.join(process.env.LXE_WORKSPACE_SCREENSHOT,theme+'.png'),(await win.webContents.capturePage()).toPNG());}
@@ -91,7 +94,7 @@ app.whenReady().then(async()=>{
    await js(`fixture.apps(${JSON.stringify(apps)})`);
    for(const theme of apps.length>1?['light','dark']:[]){
     await js(`document.documentElement.dataset.theme='${theme}'`);
-    await click('#new .workspace-open-split button:last-child');
+    await click('#second .workspace-open-split button:last-child');
     await wait(`document.querySelectorAll('.workspace-open-menu img').length===${apps.filter(a=>a.icon).length} && [...document.querySelectorAll('.workspace-open-menu img')].every(img=>img.complete&&img.naturalWidth>0)`,'real icons render');
     if(process.env.LXE_WORKSPACE_SCREENSHOT)fs.writeFileSync(path.join(process.env.LXE_WORKSPACE_SCREENSHOT,'native-icons-'+theme+'.png'),(await win.webContents.capturePage()).toPNG());
     await key('Escape');

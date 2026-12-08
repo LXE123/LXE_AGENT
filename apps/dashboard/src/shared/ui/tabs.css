@@ -1,0 +1,50 @@
+/* LXE underline navigation for workspace pages and settings panels. */
+:is(.ui-tabs, .ui-view-nav) {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-24);
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+}
+
+.ui-tab-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  flex: 0 0 auto;
+  min-height: var(--control-lg);
+  padding: var(--space-8) var(--space-6) var(--space-12);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: var(--font-size-body-sm);
+  font-weight: var(--font-weight-regular);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ui-tab-item:hover { color: var(--text); }
+.ui-tab-item:is([aria-selected="true"], [aria-current="page"]) {
+  color: var(--text);
+  border-bottom-color: currentColor;
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Keep the focus ring inside the scroll area and clear of the selection underline. */
+:is(.ui-tabs, .ui-view-nav) .ui-tab-item:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
+}
+
+@media (max-width: 800px) {
+  :is(.ui-tabs, .ui-view-nav) { gap: var(--space-16); }
+}
+@media (max-width: 480px) {
+  :is(.ui-tabs, .ui-view-nav) { gap: var(--space-12); }
+  .ui-tab-item { font-size: var(--font-size-ui); }
+}

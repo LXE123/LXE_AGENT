@@ -1,3 +1,6 @@
+import { Card } from "../../shared/ui/surface";
+import { Tooltip } from "../../shared/ui/tooltip";
+import { EmptyState } from "../../shared/ui/feedback";
 import { useState } from "react";
 import { queryError, useSkillContentQuery, useSkillReferenceQuery } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
@@ -32,7 +35,7 @@ function ToolParameters({ parameters }: { parameters: Record<string, unknown> })
   );
   const entries = Object.entries(properties);
   if (!entries.length) {
-    return <p className="muted param-empty">{t.detailModal.noParameters}</p>;
+    return <EmptyState layout="inline">{t.detailModal.noParameters}</EmptyState>;
   }
   return (
     <div className="param-list">
@@ -42,7 +45,7 @@ function ToolParameters({ parameters }: { parameters: Record<string, unknown> })
         const description = typeof descriptor.description === "string" ? descriptor.description : "";
         const isRequired = required.has(name);
         return (
-          <div className="param-row" key={name}>
+          <Card padding="sm" key={name}>
             <div className="param-heading">
               <span className="mono">{name}</span>
               <Badge tone={isRequired ? "accent" : "neutral"}>
@@ -50,8 +53,8 @@ function ToolParameters({ parameters }: { parameters: Record<string, unknown> })
               </Badge>
               {type ? <span className="param-type mono">{String(type)}</span> : null}
             </div>
-            {description ? <p>{description}</p> : null}
-          </div>
+            {description ? <p className="param-description">{description}</p> : null}
+          </Card>
         );
       })}
     </div>
@@ -76,8 +79,9 @@ function ToolDetail({ target, onClose, themeClassName = "" }: {
   return <Dialog size="lg" dismissOnBackdrop className={`modal ${themeClassName}`} onClose={onClose}
     title={target.title} eyebrow={t.detailModal.tool}
     description={target.item.description && <div className="modal-subtitle">
-      <p>{target.item.description}</p>
-      {target.item.description.length > 48 && <div className="modal-subtitle-tip" role="tooltip">{target.item.description}</div>}
+      {target.item.description.length > 48 && !themeClassName.split(/\s+/).includes("capabilities-theme")
+        ? <Tooltip content={target.item.description}><p tabIndex={0}>{target.item.description}</p></Tooltip>
+        : <p>{target.item.description}</p>}
     </div>}>
     <div className="modal-content"><div className="schema-block">
       <div className="schema-title">{t.detailModal.inputSchema}</div>

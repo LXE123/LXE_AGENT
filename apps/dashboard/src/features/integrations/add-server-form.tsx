@@ -1,3 +1,4 @@
+import { Panel } from "../../shared/ui/surface";
 import { SegmentedControl } from "../../shared/ui/choice";
 import { Field, Input } from "../../shared/ui/field";
 import { Notice } from "../../shared/ui/notice";
@@ -77,31 +78,37 @@ export function McpAddForm({ onClose }: { onClose: () => void }) {
     <Button variant="ghost" icon={ArrowLeft} className="mcp-quiet" onClick={onClose} disabled={saving}>{mcp.back}</Button>
     <h3>{mcp.newTitle}</h3>
     <fieldset className="mcp-form-fields" disabled={saving}>
-      <div className="mcp-form-panel">
-        <Field label={mcp.name} hint={mcp.nameHint}><Input autoFocus name="name" required pattern={"[A-Za-z0-9_\\-]+"} placeholder="my-service" /></Field>
-        <fieldset className="mcp-transport"><legend>{mcp.transport}</legend>
-          <SegmentedControl label={mcp.transport} name="transport" value={transport}
-            options={[{ value: "stdio", label: mcp.stdio + " (stdio)" }, { value: "streamable-http", label: "Streamable HTTP" }]}
-            onChange={kind => { setTransport(kind); setError(""); }} />
+      <Panel>
+        <div className="mcp-form-group">
+          <Field label={mcp.name} hint={mcp.nameHint}><Input autoFocus name="name" required pattern={"[A-Za-z0-9_\\-]+"} placeholder="my-service" /></Field>
+          <fieldset className="mcp-transport"><legend>{mcp.transport}</legend>
+            <SegmentedControl label={mcp.transport} name="transport" value={transport}
+              options={[{ value: "stdio", label: mcp.stdio + " (stdio)" }, { value: "streamable-http", label: "Streamable HTTP" }]}
+              onChange={kind => { setTransport(kind); setError(""); }} />
+          </fieldset>
+        </div>
+      </Panel>
+      <Panel hidden={transport !== "streamable-http"}>
+        <fieldset className="mcp-form-group" disabled={transport !== "streamable-http"}>
+          <Field label="URL"><Input type="url" name="url" required placeholder="https://example.com/mcp" /></Field>
+          <details><summary>{mcp.advanced}</summary>
+            <Field label={mcp.bearer}><Input name="token" placeholder="MCP_ACCESS_TOKEN" /></Field>
+            <EntryList name="headers" label={mcp.headers} first={mcp.key} second={mcp.value} />
+            <EntryList name="env_headers" label={mcp.envHeaders} first={mcp.key} second={mcp.variable} />
+          </details>
         </fieldset>
-      </div>
-      <fieldset className="mcp-form-panel" hidden={transport !== "streamable-http"} disabled={transport !== "streamable-http"}>
-        <Field label="URL"><Input type="url" name="url" required placeholder="https://example.com/mcp" /></Field>
-        <details><summary>{mcp.advanced}</summary>
-          <Field label={mcp.bearer}><Input name="token" placeholder="MCP_ACCESS_TOKEN" /></Field>
-          <EntryList name="headers" label={mcp.headers} first={mcp.key} second={mcp.value} />
-          <EntryList name="env_headers" label={mcp.envHeaders} first={mcp.key} second={mcp.variable} />
-        </details>
-      </fieldset>
-      <fieldset className="mcp-form-panel" hidden={transport !== "stdio"} disabled={transport !== "stdio"}>
-        <Field label={mcp.command}><Input name="command" required placeholder="node" /></Field>
-        <EntryList name="args" label={mcp.args} first={mcp.arg} />
-        <details><summary>{mcp.advanced}</summary>
-          <Field label={mcp.cwd}><Input name="cwd" placeholder="/path/to/project" /></Field>
-          <EntryList name="env" label={mcp.env} first={mcp.key} second={mcp.value} />
-          <EntryList name="passEnv" label={mcp.passEnv} first={mcp.variable} />
-        </details>
-      </fieldset>
+      </Panel>
+      <Panel hidden={transport !== "stdio"}>
+        <fieldset className="mcp-form-group" disabled={transport !== "stdio"}>
+          <Field label={mcp.command}><Input name="command" required placeholder="node" /></Field>
+          <EntryList name="args" label={mcp.args} first={mcp.arg} />
+          <details><summary>{mcp.advanced}</summary>
+            <Field label={mcp.cwd}><Input name="cwd" placeholder="/path/to/project" /></Field>
+            <EntryList name="env" label={mcp.env} first={mcp.key} second={mcp.value} />
+            <EntryList name="passEnv" label={mcp.passEnv} first={mcp.variable} />
+          </details>
+        </fieldset>
+      </Panel>
     </fieldset>
     {error && <Notice tone="danger" className="connection-row-error">{error}</Notice>}
     <div className="mcp-form-actions">

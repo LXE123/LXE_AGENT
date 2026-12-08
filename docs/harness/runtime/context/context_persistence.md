@@ -44,7 +44,7 @@ Context 持久化解决两个问题：进程重启后还能继续对话，以及
 同一份 transcript 会产生两个用途不同的视图：
 
 - **模型 replay**：按顺序读取 `message`，再应用每个 `context_patch`，得到 provider 下一次真正看见的 history。
-- **Dashboard 展示**：按原始事件分页，保留历史消息，并在压缩或重置位置插入说明标记；超大的 tool result 只在 Dashboard DTO 中返回有明确字节标记的有界预览，磁盘 transcript 不变。
+- **Dashboard 展示**按原始事件分页，保留历史消息。回合内的压缩在执行过程中按原顺序显示，回合外的压缩、上下文重置和记忆清空显示在时间线上。超大的工具结果在 Dashboard DTO 中返回带字节标记的有界预览。
 
 所以“模型已经不再携带某段原始工具输出”不等于“Dashboard 或磁盘上删除了这段记录”。
 
@@ -53,7 +53,7 @@ Context 持久化解决两个问题：进程重启后还能继续对话，以及
 - 当前 user message 在第一次 provider request 前写入。
 - steering 被消费时立即作为独立 user message 写入。
 - 完整 assistant response 在 tool dispatch 前写入。
-- 流式请求出错或中止时，已收到的非空正文按本次请求的消息 ID 保存为一条助手消息，事件的 `reason` 为 `assistant_partial`，消息的 `stopReason` 为 `error` 或 `aborted`。只有推理或工具参数草稿时不写助手正文。自动重试、续聊和分叉后的模型请求都会跳过这条未完成的回复。
+- 流式请求出错或中止时，按原顺序保存非空正文、非空思考和已遮蔽的思考。只有思考也会保存，写到一半的工具调用会丢弃。记录沿用原消息 ID，事件的 `reason` 为 `assistant_partial`，消息的 `stopReason` 为 `error` 或 `aborted`。自动重试、续聊和分叉后的模型请求都会跳过整条回复。
 - 每个工具调用的结果单独写入一条 tool message，同批结果按调用顺序写入。
 - compaction 只有在摘要有效、上下文确实变短且没有取消时才写 `context_patch`。
 - post-turn maintenance 可以继续治理长期历史；失败只记 warning，不撤销已经发送的最终答案。

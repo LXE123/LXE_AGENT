@@ -1,13 +1,14 @@
 import { validTeamSkillId, validTeamVersion, parseTeamInstallTicket, type TeamInstallTicket, type TeamInstallResult, type TeamUninstallTarget, type TeamUseTarget } from "./team-skills";
 import { AUTOMATION_OPERATIONS, parseAutomationCall, type AutomationRpcSpec, type AutomationOperation } from "./automations";
+import type { SkillTask } from "./skill-tasks";
 import { parsePermissionMode, type PermissionMode, type PendingApproval, type ApprovalDecision } from "@lxe/protocol";
 export type { PermissionMode, PendingApproval, ApprovalDecision } from "@lxe/protocol";
-import type { DesktopStreamMutation, DisplayMetrics, ToolStep, TurnProcessPart } from "@lxe/protocol";
+import type { ConversationItem, ConversationTurnMeta, DesktopInputAttachmentPayload, SessionArtifactPayload, DesktopStreamMutation, DisplayMetrics, ToolStep } from "@lxe/protocol";
 import type { BackgroundTaskChangedPayload } from "./index";
 import { parseUserQuestionSubmission, type PendingUserQuestion, type SubmitUserQuestionAnswer } from "@lxe/protocol/user-questions";
 export type { PendingUserQuestion, UserQuestion, UserQuestionAnswer, SubmitUserQuestionAnswer } from "@lxe/protocol/user-questions";
 import { validateSessionStatusRequest, type SessionStatusSnapshot } from "@lxe/protocol/session-status";
-export type { TurnProcessPart } from "@lxe/protocol";
+export type { ConversationItem, ConversationTurnMeta, DesktopInputAttachmentPayload, SessionArtifactPayload, TurnProcessPart } from "@lxe/protocol";
 
 export type CapabilityPayload = {
   provider: string;
@@ -124,20 +125,6 @@ export type SessionTurnDisplayPayload = {
   elapsed_ms: number | null;
 };
 
-export type DesktopInputAttachmentPayload = {
-  attachment_id: string;
-  name: string;
-  size_bytes: number;
-  media_type: string;
-};
-
-export type SessionArtifactPayload = {
-  artifact_id: string;
-  turn_id: string;
-  tool_call_id: string;
-  name: string;
-};
-
 export type DashboardContentTruncationPayload = {
   truncated: true;
   original_bytes: number;
@@ -165,29 +152,17 @@ export type SessionDetailPayload = {
   context_reset_at?: number;
   latest_turn_usage?: import("@lxe/protocol").ContextDisplayUsage | null;
   session: SessionPayload;
-  messages: SessionMessage[];
+  items: ConversationItem[];
+  turns: ConversationTurnMeta[];
   messages_page: MessagesPagePayload;
 };
 
-export type DesktopConversationTurnState =
-  | "queued"
-  | "running"
-  | "stopping"
-  | "completed"
-  | "cancelled"
-  | "error";
+export type DesktopConversationTurnState = NonNullable<ConversationTurnMeta["status"]>;
 
-export type DesktopConversationStreamPayload = {
+export type DesktopConversationStreamPayload = Pick<ConversationTurnMeta, "revision" | "persisted_revision"> & {
   seq: number;
   state: "delta" | "final" | "error";
-  content: string;
-  thinking: string;
-  redacted_thinking_count: number;
-  thinking_elapsed_ms: number;
-  tool_pending: boolean;
-  tool_elapsed_ms: number;
-  tool_steps: ToolStep[];
-  process_parts: TurnProcessPart[];
+  items: ConversationItem[];
   display_metrics: DisplayMetrics;
 };
 
@@ -317,6 +292,10 @@ export type SkillPayload = {
     repository_path?: string;
     user_path: string;
   }>;
+  /** Workbench tasks from the skill's valid `agents/lxe.yaml`. */
+  tasks?: SkillTask[];
+  /** Why `agents/lxe.yaml` was not used; the skill still works in conversations. */
+  tasks_error?: string;
 };
 
 export type UserSkillPayload = SkillPayload & {

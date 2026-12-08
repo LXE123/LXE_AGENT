@@ -1,3 +1,4 @@
+import { detail } from "../sessions/conversation-fixture";
 // Run from repository root: bun apps/dashboard/test/features/automations/fixture-server.ts
 import { createServer } from "vite";
 import { Database } from "bun:sqlite";
@@ -6,7 +7,8 @@ import { resolve } from "node:path";
 import { NodeAutomationStore } from "../../../../desktop/src/main/gateway/automation-store";
 import { AutomationService } from "../../../../gateway/src/orchestration/automations";
 import { parseDashboardRpcCall } from "@lxe/desktop-protocol";
-export async function startAutomationFixture(port = 5212) {
+const fixturePort = 5212;
+export async function startAutomationFixture(port = fixturePort) {
 const db = new Database(":memory:");
 const store = new NodeAutomationStore(db as unknown as DatabaseSync);
 const service = new AutomationService({store,generateName:async()=>"自动生成的运营简报",execution:{ready:()=>true,validate:async()=>{},blockReason:async()=>null,submit:async(_run,current)=>current(),observe:async()=>"completed"}});
@@ -15,12 +17,14 @@ const first = await service.save({definition:{name:"每日运营简报",prompt:"
 await service.runNow(first.id);
 const paused = await service.save({definition:{name:"补货方案跟进",prompt:"继续整理补货建议。",timezone:"Asia/Shanghai",schedule:{kind:"interval",minutes:60},target:{mode:"reuse",session_id:"chat"}}});
 await service.setStatus(paused.id, paused.version, "paused");
-const session = {session_id:"chat",title:"补货方案讨论",source_summary:{platform:"desktop"}};
+const history = detail([], [], "chat");
+const session = {...history.session, title:"补货方案讨论"};
 const thinking = { thinking_request_style: "openai", thinking_levels: ["off", "low", "high"], thinking_level_labels: { off: "关闭", low: "低", high: "高" }, thinking_default: "low" };
 const capabilities = { provider: "fixture", model: "fixture-model", context_window_tokens: 128000, max_tokens: 4096, supports_vision: false, supports_thinking: true, supports_temperature: true };
 const model = { provider: "fixture", model: "fixture-model", credential_source: "local", label: "测试模型", configured: true, selectable: true, disabled_reason: "", api_style: "openai-completions", ...thinking, capabilities,
   thinking_state: { enabled: true, level: "low", editable: true }, model_options: [{ model: "fixture-model", ...thinking, capabilities }, { model: "simple", ...thinking, thinking_levels: [], capabilities: { ...capabilities, model: "simple", supports_thinking: false } }] };
-const server=await createServer({root:resolve("apps/dashboard"),server:{host:"127.0.0.1",port,strictPort:true},plugins:[{name:"automation-fixture",configureServer(vite){vite.middlewares.use("/__automations",async(req,res)=>{
+// Vite treats port 0 as its default dev port. For tests, find a free port starting at the fixture port.
+const server=await createServer({root:resolve("apps/dashboard"),server:{host:"127.0.0.1",port:port || fixturePort,strictPort:port !== 0},plugins:[{name:"automation-fixture",configureServer(vite){vite.middlewares.use("/__automations",async(req,res)=>{
   try { let body="";for await(const chunk of req)body+=chunk;const call=parseDashboardRpcCall(JSON.parse(body));let result:unknown;
     switch(call.operation){
       case "automations.list": {
@@ -41,7 +45,7 @@ const server=await createServer({root:resolve("apps/dashboard"),server:{host:"12
       case "automations.runs":result={items:await service.runs(call.input.id,call.input.limit)};break;
       case "automations.preview":result=await service.preview(call.input.definition);break;
       case "sessions.list":result={items:[session],total:1};break;
-      case "sessions.detail":result={session:{...session,session_id:call.input.session_id}};break;
+      case "sessions.detail":result={...history, session:{...session, session_id:call.input.session_id}};break;
       case "sessions.workspaces":result={items:[{workspace_id:"workspace",directory:"/Example/运营资料",display_name:"运营资料"}]};break;
       case "models.list":result={items:[model]};break;
       case "models.current":result=model;break;

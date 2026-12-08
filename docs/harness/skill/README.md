@@ -26,7 +26,7 @@ Skill 为模型提供任务知识与工作上下文。任务指引保存在各�
 
 通常先把可用 Skill 的名称、类型、简介、`SKILL.md` 的绝对路径等简要信息加入提示词，模型按任务需要用 `read` 读取正文。通用使用指引只在 Skill 列表开头提供一份。读取当前允许的 manifest 路径可以激活该 Skill 的 owner tools；新增工具从下一 step 开始可见。
 
-用户在输入中明确指定 `/skill-name` 时，Runtime 也可加载对应正文，作为 `<skill_content>` 工作上下文追加，并激活该 Skill。显式选择、读取文件和执行业务命令是不同动作，不能把它们都算作一次业务执行。
+用户在输入中明确指定 `/skill-name` 时，Runtime 会加载已启用的 Skill，把 `<skill_content>` 正文放在该条用户消息的任务内容前，再一起发给模型。显式选择、读取文件和执行业务命令是不同动作，不能把它们都算作一次业务执行。
 
 Skill 正文引用的相对资源路径，以该 Skill 所在目录为基准，由模型转换为绝对路径后用于工具调用。普通工具收到相对文件路径时仍以会话工作区为基准。
 
@@ -39,6 +39,63 @@ Skill 正文引用的相对资源路径，以该 Skill 所在目录为基准，�
 用户 Skill 的管理通过 Dashboard RPC 完成，不是新增的模型 Tool。这些管理接口使用服务端提供的路径标识和版本，过时请求会失败；删除将整个目录移入 `<dataRoot>/trash/skills`，该目录不参与发现。跨卷时先复制并复核版本再删除源目录；删除失败保留恢复副本并报告位置。恢复可通过对话要求模型移回目录。共享原文件不自动迁移或重写。
 
 实现入口：[发现与校验](../../../packages/agent/runtime/src/tooling/skills.ts)、[用户文件管理](../../../packages/agent/runtime/src/tooling/user-skill-files.ts)。
+
+## 工作台任务表单
+
+技能可以带一个可选的 `agents/lxe.yaml`，声明能在桌面工作台「技能任务」里运行的任务和表单字段。`agents/` 放各客户端自己的配置，其他客户端会忽略 `lxe.yaml`，不影响技能本身。文件只描述参数，怎么执行写在 SKILL.md 里。内置技能由项目维护，团队技能由发布者维护。
+
+```yaml
+version: 1
+tasks:
+  - id: packing-list            # 小写字母、数字、连字符；技能内唯一，发布后不要改（运行记录按它区分）
+    title: 获取装箱数据          # 卡片标题，最多 16 个字
+    summary: 输入 SP 单号，导出 WMS 托运单装箱 Excel。   # 最多 40 个字
+    icon: package               # 可选，见下文图标
+    fields:
+      - id: delivery_no         # 小写字母、数字、下划线；任务内唯一
+        label: SP 单号
+        type: text
+        multiple: true          # 每行一个值，发送时去空行、去重
+        pattern: '^SP\d+$'
+        required: true
+      - id: split_mode
+        label: 拆分方式
+        type: choice
+        options:
+          - { value: auto, label: 自动拆分 }
+          - original            # 只写值时，显示的文字就是值
+```
+
+表单支持 `text`（`pattern`、`placeholder`、`max_length`、`multiple`）、`number`（`min`、`max`、`integer`）、`choice`、`multi-choice`、`switch` 和 `file`。选择题必须声明固定的 `options`，多选可写 `default: all`。所有字段都可以写 `required` 和 `help`。除文件字段外，还可以写合法的 `default`。图标可选 `boxes`、`calculator`、`chart`、`file-spreadsheet`、`list-checks`、`package`、`ship`、`store`、`table`、`truck`、`warehouse`。不认识的名称用默认图标。
+
+例如 `{id: source, label: 发货单, type: file, required: true, extensions: [xlsx, csv]}` 让用户拖入或选择一份 Excel 或 CSV。加 `multiple: true` 可选最多 20 个文件。
+
+v1 的字段彼此独立，不支持字段联动。agentcli 在 `skills.list` 里读取并校验这个文件（上限 64 KB），结果放进 `tasks`。不通过时放进 `tasks_error`，指出第一个出错的位置，例如 `tasks[0].fields[1].options`。未知的键、重复的 ID 和不合法的正则都会被拒绝。校验规则在 [`skill-tasks.ts`](../../../packages/foundation/desktop-protocol/src/skill-tasks.ts)。
+
+读取表单时会为每个任务补上 `full_access: offer`，供工作台显示权限开关。已有模板可以继续显式填写 `offer`。
+
+用户点“开始”后，工作台在新对话里发送：
+
+````text
+/mabang-delivery-data
+
+工作台任务：获取装箱数据（packing-list）
+下面的参数已在表单中确认，不再重复询问；执行中遇到需要用户决定的情况照常提问。
+
+```yaml
+task: packing-list
+params:
+  delivery_no:
+    - SP2600123456
+  split_mode: auto
+```
+````
+
+所以带任务表单的技能要在 SKILL.md 里加一节「工作台任务」，按任务 ID 写清怎么执行；多值参数按“逐个处理、某个失败继续其余、最后一次 `send_files` 交付并逐个说明”处理。工作台把这一轮 `send_files` 交付的文件和 AI 的最后一条回复当作结果。仓库测试会检查每个内置技能的 `agents/lxe.yaml` 都能通过校验，且 SKILL.md 提到了每个任务 ID。
+
+作者可以在 LXE 里请 skill-creator 给技能加表单，写法见 [skills/skill-creator/references/workbench-tasks.md](../../../skills/skill-creator/references/workbench-tasks.md)。`quick_validate.py` 会检查 `agents/lxe.yaml`，它和工作台的 TypeScript 校验器用同一组样例核对规则和报错。
+
+文件参数是文件名或文件名列表。消息把每个文件的序号、字段 ID、标签和文件名列在一起。在 SKILL.md 里写清每个字段的用途，让 AI 按序号找到对应的文件引用，用其中的 `Absolute path` 读取原文件。同名文件也按序号区分。
 
 ## 业务指引与 CLI
 

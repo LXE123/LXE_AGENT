@@ -10,7 +10,6 @@
   --sidebar-hover: color-mix(in srgb, var(--sidebar-bg) 95%, var(--sidebar-ink));
   --sidebar-active: color-mix(in srgb, var(--sidebar-bg) 94%, var(--sidebar-ink));
   --sidebar-action-bg: var(--sidebar-hover);
-  --focus-ring: var(--accent);
   --sidebar-row-height: var(--control-sm);
   --sidebar-group-height: var(--control-sm);
   --sidebar-row-pad: 8px;
@@ -131,10 +130,7 @@
 }
 .app-sidebar.conversation-chrome-theme .workspace-empty {
   min-height: var(--control-sm);
-  padding: var(--space-6) var(--space-8) var(--space-6) calc(var(--sidebar-row-pad) + var(--sidebar-icon-column) + 8px);
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-  line-height: var(--line-height-read);
+  padding: var(--space-6) var(--space-8) var(--space-6) calc(var(--sidebar-row-pad) + var(--sidebar-icon-column) + var(--space-8));
 }
 .app-sidebar.conversation-chrome-theme .workspace-load-more {
   justify-self: start;
@@ -147,9 +143,6 @@
 .app-sidebar.conversation-chrome-theme .session-index-item.active {
   --sidebar-action-bg: var(--sidebar-active);
   background: var(--sidebar-active);
-}
-.app-sidebar.conversation-chrome-theme .search-box:focus-within {
-  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 .app-sidebar.conversation-chrome-theme .search-box input::placeholder,
 .app-sidebar.conversation-chrome-theme .session-index-heading {
@@ -194,4 +187,3 @@
 }
 .app-sidebar.conversation-chrome-theme .session-index-icon[data-session-state="completed"] { color: var(--success); }
 .app-sidebar.conversation-chrome-theme .session-index-icon[data-session-state="error"] { color: var(--danger); }
-.app-sidebar.conversation-chrome-theme .session-index-icon[data-session-state="waiting_input"] { color: var(--sidebar-accent); }

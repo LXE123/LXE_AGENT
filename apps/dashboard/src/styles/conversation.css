@@ -20,11 +20,6 @@
   background: var(--fill);
 }
 
-.section-title-button:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
 .section-title-button h2 {
   font-size: var(--font-size-body);
 }
@@ -33,29 +28,6 @@
   margin-top: var(--space-2);
   color: var(--text-soft);
   font-size: var(--font-size-small);
-}
-
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 180px;
-  gap: var(--space-10);
-  border-radius: var(--radius-md);
-  background: var(--bg);
-  color: var(--text-soft);
-}
-
-.empty-state-icon {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  place-items: center;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-full);
-  background: var(--surface);
-  color: var(--text-muted);
 }
 
 .session-detail {
@@ -155,22 +127,6 @@
   color: var(--text);
 }
 
-.conversation-spinner {
-  animation: conversation-spin 0.9s linear infinite;
-}
-
-/* A reader who asked the system to stop animating still needs to know the row
-   is working, so the mark stays and only its spin does. */
-@media (prefers-reduced-motion: reduce) {
-  .conversation-spinner {
-    animation: none;
-  }
-}
-
-@keyframes conversation-spin {
-  to { transform: rotate(360deg); }
-}
-
 .turn-file-list {
   display: flex;
   flex-wrap: wrap;
@@ -216,8 +172,6 @@
 
 .turn-file-error {
   flex-basis: 100%;
-  color: var(--danger);
-  font-size: var(--font-size-small);
 }
 
 .input-attachment-chip {
@@ -293,7 +247,7 @@
   gap: var(--space-8);
 }
 
-.conversation-compose-box textarea {
+.conversation-compose-box > textarea {
   width: 100%;
   min-width: 0;
   flex: 1;
@@ -309,21 +263,12 @@
   line-height: var(--line-height-ui);
 }
 
-.conversation-compose-box textarea::placeholder {
+.conversation-compose-box > textarea::placeholder {
   color: var(--text-muted);
-}
-
-.conversation-compose-error {
-  color: var(--danger);
-  font-size: var(--font-size-small);
-  white-space: pre-wrap;
 }
 
 .message-page-error {
   margin-top: var(--space-4);
-  color: var(--danger);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
 }
 
 .message-card {
@@ -409,48 +354,23 @@
 
 .tool-turn-group {
   min-width: 0;
-  overflow: hidden;
-  border-left: 2px solid var(--border-strong);
-  border-right: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-}
-
-.tool-turn-group.embedded {
   width: 100%;
-  border: 1px solid var(--border);
-  background: transparent;
-}
-
-.tool-turn-group.embedded.single {
-  border: 0;
-  border-radius: 0;
-}
-
-.tool-turn-group.embedded.single .tool-op-list {
-  margin-top: 0;
 }
 
 .tool-op-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
-  gap: 0;
-  margin: var(--space-2) 0 0;
+  margin: 0;
   padding: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: transparent;
   list-style: none;
 }
 
 .tool-op {
   min-width: 0;
   max-width: 100%;
-}
-
-.tool-op + .tool-op {
-  border-top: 1px solid var(--border);
 }
 
 .tool-op-summary {
@@ -460,7 +380,7 @@
   max-width: 100%;
   gap: var(--space-8);
   min-height: var(--control-sm);
-  padding: var(--space-8) var(--space-10);
+  padding: var(--space-4) var(--space-8);
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -471,20 +391,14 @@
   text-align: left;
 }
 
-/* The list itself is --surface, so the hover tint has to be a step darker or
-   it reads as no feedback at all. */
-.tool-op-summary:not(:disabled):hover,
-.tool-op-summary:focus-visible {
-  background: var(--fill);
-}
-
 .tool-op-summary:disabled {
   cursor: default;
 }
 
 .tool-op-summary:focus-visible {
-  outline: 2px solid var(--border-strong);
-  outline-offset: -2px;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
 }
 
 .tool-op-name {
@@ -512,8 +426,10 @@
   min-width: 0;
   gap: var(--space-4);
   padding: var(--space-4) var(--space-10) var(--space-10);
-  border-top: 1px solid var(--border);
-  background: transparent;
+}
+
+.tool-op-body:empty {
+  display: none;
 }
 
 .message-content,
@@ -611,6 +527,7 @@
 .message-markdown ol,
 .message-markdown blockquote,
 .message-markdown .markdown-table-scroll,
+.message-markdown .code-block-frame,
 .message-markdown pre,
 .message-markdown hr {
   margin: 0 0 var(--space-8);
@@ -801,15 +718,6 @@
 .markdown-table-scroll {
   max-width: 100%;
   overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-}
-
-.message-markdown .markdown-table-scroll {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
 }
 
 .message-markdown table {
@@ -847,15 +755,6 @@
 
 .message-block.tool-block {
   background: transparent;
-}
-
-.message-block.result-block {
-  background: transparent;
-}
-
-.message-block.result-block.error {
-  box-shadow: inset 0 0 0 1px var(--danger-border);
-  background: var(--danger-soft);
 }
 
 .message-block.media-block {
@@ -906,8 +805,9 @@
 }
 
 .thinking-block-toggle:focus-visible {
-  outline: 2px solid var(--border-strong);
-  outline-offset: -2px;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
 }
 
 .message-card.role-assistant .thinking-block-toggle,
@@ -922,13 +822,6 @@
 
 .thinking-block-body {
   padding: var(--space-10);
-}
-
-.tool-result-actions {
-  display: inline-flex;
-  align-items: center;
-  flex: 0 0 auto;
-  gap: var(--space-6);
 }
 
 code {
@@ -961,5 +854,4 @@ code {
 .message-json.tool-result-residual {
   max-height: 240px;
   margin-top: var(--space-6);
-  border-top: 1px solid var(--border);
 }

@@ -29,14 +29,14 @@ def test_mixed_unique_queries_only_missing_skus_and_preserves_order(monkeypatch)
             assert body == {"stockSkuList": "S,C,U,s", "maxRows": 1000, "way": 2}
             return stock_page(["S"])
         assert endpoint == "combo-skus/search"
-        return combo_page(body["comboSku"], total=1 if body["comboSku"] == "C" else 0)
+        assert body == {"comboSkuList": ["C", "U", "s"], "page": 1, "rowsPerPage": 20, "showCost": 0}
+        return combo_page("C")
     monkeypatch.setattr(catalog, "post_json", post)
     monkeypatch.setattr(combo, "post_json", post)
     result = asyncio.run(catalog.fetch_local_sku_definitions(["S", " C ", "S", "", "U", "s"]))
     assert [(r.local_sku, r.stock_type) for r in result] == [("S", 1), ("C", 2), ("U", None), ("s", None)]
     assert result[1].components[0].quantity == 2
-    assert len(calls) == 4
-    assert {b["comboSku"] for e, b in calls if e == "combo-skus/search"} == {"C", "U", "s"}
+    assert len(calls) == 2
 
 
 def test_batch_limit_fifty_and_empty_input(monkeypatch):
@@ -119,19 +119,19 @@ def test_four_workers_failure_and_timeout_cancel_remaining(monkeypatch):
     monkeypatch.setattr(catalog, "post_json", stock)
     async def scenario(fail):
         active = peak = finished = 0
-        async def fetch(sku, **kwargs):
+        async def fetch(skus, **kwargs):
             nonlocal active, peak, finished
             active += 1
             peak = max(peak, active)
             try:
                 await asyncio.sleep(.01)
-                if fail and sku == "C0":
+                if fail and skus[0] == "C0":
                     raise OfficialApiError("C0", "actual upstream error")
                 await asyncio.Event().wait()
             finally:
                 active -= 1
                 finished += 1
-        monkeypatch.setattr(catalog, "_fetch_combo", fetch)
+        monkeypatch.setattr(combo, "_fetch_combo_batch", fetch)
         with pytest.raises(OfficialApiError if fail else TimeoutError):
             async with asyncio.timeout(.05):
                 await catalog.fetch_local_sku_definitions([f"C{i}" for i in range(100)])
@@ -163,14 +163,15 @@ def test_combo_miss_only_after_complete_pagination(monkeypatch):
     async def stock(*args, **kwargs):
         return stock_page()
     async def pages(endpoint, body, **kwargs):
-        sku, page = body["comboSku"], body["page"]
-        calls.append((sku, page))
+        assert body["comboSkuList"] == ["C", "U"]
+        page = body["page"]
+        calls.append(page)
         if page == 1:
-            return combo_page(sku, total=21, records=[
-                {"comboSku": f"{sku}-similar-{i}"} for i in range(20)
+            return combo_page("C", total=21, records=[
+                {"comboSku": f"C-similar-{i}"} for i in range(20)
             ])
-        return combo_page(sku, total=21, page=2, records=[
-            {"comboSku": sku if sku == "C" else "U-similar-last",
+        return combo_page("C", total=21, page=2, records=[
+            {"comboSku": "C",
              "comboProductDetail": [{"stockSku": "S", "quantity": "0.5"}]}
         ])
     monkeypatch.setattr(catalog, "post_json", stock)
@@ -178,4 +179,36 @@ def test_combo_miss_only_after_complete_pagination(monkeypatch):
     result = asyncio.run(catalog.fetch_local_sku_definitions(["C", "U"]))
     assert [r.stock_type for r in result] == [2, None]
     assert result[0].components[0].quantity == .5
-    assert set(calls) == {("C", 1), ("C", 2), ("U", 1), ("U", 2)}
+    assert calls == [1, 2]
+
+
+def test_combo_list_batches_preserve_input_order_and_partial_matches(monkeypatch):
+    skus = [f"C{i}" for i in range(41)]
+    calls = []
+
+    async def post(endpoint, body, **kwargs):
+        if endpoint == "stock-skus/search":
+            return stock_page()
+        assert endpoint == "combo-skus/search"
+        batch = body["comboSkuList"]
+        assert body == {"comboSkuList": batch, "page": 1, "rowsPerPage": 20, "showCost": 0}
+        calls.append(batch)
+        records = [
+            {"comboSku": sku, "comboProductDetail": [{"stockSku": f"{sku}-child", "quantity": 2}]}
+            for sku in reversed(batch) if sku != "C5"
+        ]
+        return combo_page(None, total=len(records), records=records)
+
+    monkeypatch.setattr(catalog, "post_json", post)
+    monkeypatch.setattr(combo, "post_json", post)
+    result = asyncio.run(catalog.fetch_local_sku_definitions([*skus, skus[0]]))
+    assert calls == [skus[:20], skus[20:40], [skus[40]]]
+    assert [row.local_sku for row in result] == skus
+    for row in result:
+        if row.local_sku == "C5":
+            assert row.stock_type is None and row.components == ()
+        else:
+            assert row.stock_type == 2 and row.components == (combo.ComboComponent(f"{row.local_sku}-child", 2),)
+
+    with pytest.raises(OfficialApiError, match="未找到精确匹配.*C5"):
+        asyncio.run(combo.fetch_combo_sku_map(["C0", "C5"]))

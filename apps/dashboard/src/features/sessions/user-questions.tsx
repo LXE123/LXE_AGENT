@@ -1,3 +1,6 @@
+import { Panel } from "../../shared/ui/surface";
+import { Tooltip } from "../../shared/ui/tooltip";
+import { InlineError } from "../../shared/ui/feedback";
 import { Field, Textarea } from "../../shared/ui/field";
 import { Button, IconButton } from "../../shared/ui/button";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -162,7 +165,7 @@ export function UserQuestionCard({ request, onAnswered, onBusy }: {
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { stoppingRef.current = false; setStopping(false); }
   };
-  return <form className="user-question-card" data-request-id={request.request_id} aria-label={t.waiting}
+  return <Panel padding="sm" className="user-question-panel"><form className="user-question-card" data-request-id={request.request_id} aria-label={t.waiting}
     onSubmit={event => {
       event.preventDefault();
       if (disabled) return;
@@ -179,7 +182,7 @@ export function UserQuestionCard({ request, onAnswered, onBusy }: {
         label={stopping ? t.stopping : t.stop} />
     </header>
     <div className="user-question-fields" ref={fields}>
-      {error ? <div className="user-question-error" role="alert">{error}</div> : null}
+      {error ? <InlineError className="user-question-error">{error}</InlineError> : null}
       <fieldset key={question.id} disabled={disabled} aria-labelledby={titleId}>
         {answer.state === "skipped" ? <span className="user-question-hint" role="status">{t.skipped}</span> : null}
         {question.multi_select ? <span className="user-question-hint">{t.multiple}</span> : null}
@@ -205,7 +208,7 @@ export function UserQuestionCard({ request, onAnswered, onBusy }: {
             <span>{question.options?.length ? t.custom : t.freeText}</span>
             {question.options?.length ? <span className="user-question-number" aria-hidden="true">{question.options.length + 1}</span> : null}
           </span>}>
-            <Textarea ref={customInput} value={answer.custom ?? ""} placeholder={t.customPlaceholder}
+            <Textarea size="sm" style={{ resize: "none" }} ref={customInput} value={answer.custom ?? ""} placeholder={t.customPlaceholder}
               maxLength={8192} rows={1} onChange={event => update(page, {
                 custom: event.target.value, ...(question.multi_select ? {} : { selected: [] }),
               })} />
@@ -215,11 +218,13 @@ export function UserQuestionCard({ request, onAnswered, onBusy }: {
     </div>
     <footer className="user-question-actions">
       <div className="user-question-buttons">
-        <Button className="user-question-skip" disabled={disabled} onClick={skip} aria-label={t.skipQuestion} title={t.skipQuestion}>{t.skip}</Button>
+        <Tooltip content={t.skipQuestion}>
+          <Button className="user-question-skip" disabled={disabled} onClick={skip} aria-label={t.skipQuestion}>{t.skip}</Button>
+        </Tooltip>
         <Button trailingIcon={!otherQuestionsComplete && !submissionFailed ? ArrowRight : undefined} className="user-question-continue" type="submit" disabled={disabled || (!pageHasAnswer && !pageComplete)}>
           {submitting ? t.submitting : submitted ? t.received : submissionFailed ? t.retry : otherQuestionsComplete ? t.done : t.next}
         </Button>
       </div>
     </footer>
-  </form>;
+  </form></Panel>;
 }

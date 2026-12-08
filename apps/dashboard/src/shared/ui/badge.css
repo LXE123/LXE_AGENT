@@ -30,8 +30,3 @@
 .ui-badge[data-tone="success"] { background: var(--success-soft); color: var(--success); }
 .ui-badge[data-tone="warning"] { background: var(--warning-soft); color: var(--warning); }
 .ui-badge[data-tone="danger"] { background: var(--danger-soft); color: var(--danger); }
-
-@media (prefers-reduced-motion: no-preference) {
-  .ui-badge-spinner { animation: ui-badge-spin 1s linear infinite; }
-}
-@keyframes ui-badge-spin { to { transform: rotate(360deg); } }

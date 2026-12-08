@@ -1,9 +1,10 @@
+const { assertFocus } = require("./focus.cjs");
 const assert = require('node:assert/strict');
 const { mkdirSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 
 module.exports = async ({ win, js, step, load, waitFor, key, focus, settle }) => {
-  const sections = ['home', 'sessions', 'workbench', 'automations', 'capabilities', 'activity', 'team-skills'];
+  const sections = ['sessions', 'workbench', 'automations', 'capabilities', 'activity', 'team-skills'];
   const output = process.env.LXE_NAVIGATION_CAPTURE_DIR;
   const measurements = [];
   const capture = async name => {
@@ -40,6 +41,7 @@ module.exports = async ({ win, js, step, load, waitFor, key, focus, settle }) =>
       await step(`${theme}: named destinations with the team catalog below a short divider`, async () => {
         const items = await js("[...document.querySelectorAll('.navigation-rail-button')].map(e=>({id:e.className.match(/tab-([a-z-]+)/)[1],name:e.getAttribute('aria-label'),current:e.getAttribute('aria-current'),icons:e.querySelectorAll('svg[aria-hidden=true][focusable=false]').length,tabIndex:e.tabIndex,width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height}))");
         assert.deepEqual(items.map(e => e.id), sections);
+        assert.equal(await js("document.querySelectorAll('.navigation-rail-indicator').length"), 0);
         const divider = await js("document.querySelector('.tab-activity + .navigation-rail-divider:has(+ .tab-team-skills)').getBoundingClientRect().toJSON()");
         assert.equal(divider.height, 1);
         assert.ok(divider.width > 0 && divider.width < items[0].width);
@@ -71,18 +73,19 @@ module.exports = async ({ win, js, step, load, waitFor, key, focus, settle }) =>
       });
       await step(`${theme}: keyboard order, visible focus, activation and compact viewport`, async () => {
         win.webContents.sendInputEvent({ type: 'mouseMove', x: 700, y: 500 });
-        await focus('.tab-home');
-        for (const section of ['sessions', 'workbench', 'automations']) {
+        await focus('.tab-sessions');
+        assert.equal(await js("document.activeElement.matches('.tab-sessions')"), true);
+        for (const section of ['workbench', 'automations']) {
           await key('Tab');
           assert.equal(await js(`document.activeElement.matches('.tab-${section}:focus-visible')`), true);
         }
-        assert.match(await js("getComputedStyle(document.activeElement).outlineStyle"), /solid/);
+        await assertFocus(js, '--focus-shadow');
         await key('Enter');
         assert.equal(await js("document.querySelector('.tab-automations').getAttribute('aria-current')"), 'page');
         await key('Tab'); await key('Enter');
         await waitFor("document.querySelector('.capabilities-theme')", 'keyboard opens capabilities');
         await key('Tab', ['shift']); await key('Enter');
-        await waitFor("document.querySelector('.automation-empty-start')", 'keyboard returns to fourth destination');
+        await waitFor("document.querySelector('.automation-empty-start')", 'keyboard returns to automations');
         await capture(`focus-${theme}.png`);
         await focus('.tab-activity'); await key('Tab');
         assert.equal(await js("document.activeElement.matches('.tab-team-skills:focus-visible')"), true);

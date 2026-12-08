@@ -1,5 +1,6 @@
 export * from "./manual-tools";
 export * from "./team-skills";
+export * from "./skill-tasks";
 import type { TeamSkillsBrowserCommand, TeamSkillsBrowserState, TeamUseRequest } from "./team-skills";
 export type * from "./file-preview";
 import { parseManagedState, type ManagedLlmState } from "@lxe/core/managed-llm";
@@ -47,7 +48,7 @@ export type DesktopDraftAttachmentPayload = DesktopInputAttachmentPayload & {
   reference_key?: string;
 };
 
-export const AGENT_PROTOCOL_VERSION = 33 as const;
+export const AGENT_PROTOCOL_VERSION = 34 as const;
 
 /** Bounded process preview, independent of model stream sequence and wait cursors. */
 export type ExecTaskSnapshotPayload = {
@@ -424,6 +425,13 @@ export interface DesktopNativeCloudAccess {
   is_admin: boolean;
 }
 
+export interface DesktopAccountProfile {
+  name: string;
+  departments: string[];
+  department_sync_status: "ok" | "failed";
+  offline?: boolean;
+}
+
 export interface DesktopCloudState {
   native_access?: DesktopNativeCloudAccess;
   device_context?: DesktopDeviceContextState;
@@ -672,26 +680,6 @@ export interface DesktopInputAssetSlot {
   previous: DesktopInputAssetVersion | null;
 }
 
-export interface DesktopVietnamTemplateExportResult { path: string; }
-
-export interface DesktopVietnamParameters {
-  day_adjustment_7d: string;
-  day_adjustment_15d: string;
-  day_adjustment_30d: string;
-  sales_weight_7d: string;
-  sales_weight_15d: string;
-  sales_weight_30d: string;
-  exchange_rate: string;
-}
-
-export interface DesktopVietnamSettingsState {
-  directory: string;
-  parameters: DesktopVietnamParameters | null;
-  parameters_error: string | null;
-  template: DesktopInputAssetVersion | null;
-  template_error: string | null;
-}
-
 export interface DesktopAmazonV2Settings {
   peak_boost_enabled: boolean;
   peak_boost_days: number | null;
@@ -736,6 +724,10 @@ export interface LxeDesktopBridge {
     selectCloudEnrollment(): Promise<DesktopCloudEnrollmentSelection | null>;
     activateCloudEnrollment(input: DesktopCloudActivationInput): Promise<DesktopCloudState>;
     prepareCloudDependencies(): Promise<DesktopCloudState>;
+    getAccount(): Promise<DesktopAccountProfile | null>;
+    signInAccount(): Promise<DesktopAccountProfile>;
+    cancelAccountLogin(): Promise<void>;
+    signOutAccount(): Promise<void>;
     getCloudState(): Promise<DesktopCloudState>;
     retryCloudConnection(): Promise<DesktopCloudState>;
     clearCloudModelCache(): Promise<DesktopCloudState>;
@@ -756,7 +748,7 @@ export interface LxeDesktopBridge {
       kind: DesktopSyntheticPerformerSourceKind,
     ): Promise<DesktopSyntheticPerformerSourceSelection | null>;
     selectSyntheticPerformerOutput(): Promise<DesktopSyntheticPerformerOutputSelection | null>;
-    selectConversationFiles(): Promise<DesktopInputAttachmentPayload[]>;
+    selectConversationFiles(options?: { extensions?: string[]; multiple?: boolean }): Promise<DesktopInputAttachmentPayload[]>;
     stageDroppedConversationFiles(files: File[]): Promise<DesktopInputAttachmentPayload[]>;
     stagePastedConversationText(text: string, name: string): Promise<DesktopDraftAttachmentPayload>;
     stagePastedConversationFiles(files: File[]): Promise<DesktopDraftAttachmentPayload[]>;
@@ -770,10 +762,6 @@ export interface LxeDesktopBridge {
     openSyntheticPerformerOutput(taskId: string): Promise<void>;
     listInputAssets(): Promise<DesktopInputAssetSlot[]>;
     revealInputAssetSlot(slot: string): Promise<void>;
-    getVietnamSettings(): Promise<DesktopVietnamSettingsState>;
-    saveVietnamParameters(input: DesktopVietnamParameters): Promise<DesktopVietnamSettingsState>;
-    uploadVietnamTemplate(): Promise<DesktopVietnamSettingsState | null>;
-    exportVietnamTemplate(): Promise<DesktopVietnamTemplateExportResult | null>;
     teamSkillsBrowser(mountSrc: string, command: TeamSkillsBrowserCommand): Promise<TeamSkillsBrowserState | null>;
     teamSkillsView(action: "show" | "hide" | "retry"): Promise<string | null>;
     /** Answer a team catalog use request: no error once the draft is written, otherwise the actual error. */

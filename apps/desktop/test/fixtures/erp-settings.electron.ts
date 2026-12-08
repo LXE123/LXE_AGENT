@@ -67,8 +67,8 @@ app.whenReady().then(async () => {
     assert.equal(await js("window.erpFixture.calls.length"), 0);
 
     await js("window.erpFixture.failSave=true;document.querySelector('button[type=submit]').click()");
-    await waitFor("document.querySelector('.desktop-form-error')");
-    assert.equal(await js("document.querySelector('.desktop-form-error').textContent"), "Mock ERP storage failure: EACCES");
+    await waitFor("document.querySelector('.desktop-settings-content [role=alert]')");
+    assert.equal(await js("document.querySelector('.desktop-settings-content [role=alert]').textContent"), "Mock ERP storage failure: EACCES");
     await tab(1); assert.deepEqual(await inputs(), ["mock-mobile", "draft-yacang-password"]);
     await js("window.erpFixture.failSave=false;document.querySelector('button[type=submit]').click()");
     await waitFor("!document.querySelector('.desktop-settings-modal')");

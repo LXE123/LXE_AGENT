@@ -1,3 +1,5 @@
+import { Tooltip } from "../../../shared/ui/tooltip";
+import { LoadingState } from "../../../shared/ui/feedback";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Info } from "lucide-react";
 import type { WorkbookInstance } from "@fortune-sheet/react";
@@ -87,12 +89,14 @@ export default function ExcelViewer({ bytes, name, state, failed }: { bytes: Uin
     observer.observe(ref.current);
     return () => { observer.disconnect(); cancelAnimationFrame(frame); };
   }, [value]);
-  if (!value) return <p className="file-preview-loading" role="status">{t.loading}</p>;
+  if (!value) return <LoadingState>{t.loading}</LoadingState>;
   const features = { charts: t.chart, images: t.image, shapes: t.shape, conditionalFormatting: t.conditional };
   return <section className="file-excel" data-lxe-excel>
     <style>{`@scope ([data-lxe-excel]) { ${fortuneCss} }`}</style>
     {value.missingResults ? <div className="file-preview-note">{t.missing}</div> : null}
-    {value.sheets.some(s => s.celldata?.some(c => c.v?.f)) ? <span className="file-formula-note" title={t.formulas} aria-label={t.formulas}><Info size={ICON.sm} /></span> : null}
+    {value.sheets.some(s => s.celldata?.some(c => c.v?.f)) && <Tooltip content={t.formulas}>
+      <span role="img" tabIndex={0} className="file-formula-note" aria-label={t.formulas}><Info aria-hidden size={ICON.sm} /></span>
+    </Tooltip>}
     {value.unsupportedFeatures.length ? <div className="file-preview-note">{t.omitted}{value.unsupportedFeatures.map(f => features[f]).join("、")}</div> : null}
     <div className="file-excel-workbook" ref={ref} onScrollCapture={capture} onPointerUp={() => requestAnimationFrame(capture)} onKeyUp={capture}><Workbook ref={workbook} hooks={{ beforeActivateSheet: () => { capture(); restoring.current = true; return true; }, afterActivateSheet: () => { requestAnimationFrame(restore); }, afterSelectionChange: () => requestAnimationFrame(capture) }} onChange={() => requestAnimationFrame(() => restoring.current ? restore() : capture())} data={value.sheets} lang={ui.language.label === "Language" ? "en" : "zh"} allowEdit={false} showToolbar={false} showFormulaBar showSheetTabs forceCalculation={false} cellContextMenu={["copy"]} headerContextMenu={[]} sheetTabContextMenu={[]} filterContextMenu={[]} /></div>
   </section>;

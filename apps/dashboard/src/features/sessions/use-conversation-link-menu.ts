@@ -2,7 +2,6 @@ import { useRef, useState, type MouseEvent, type RefObject } from "react";
 import type { ConversationLinkMenuRequest } from "@lxe/desktop-protocol";
 import { copyTextToClipboard } from "../../shared/content";
 import { workspaceFileLink, type WorkspaceFileLink } from "../../shared/markdown";
-import { readerFacingMessageText } from "./conversation";
 import type { ConversationRow } from "./presentation";
 import type { ComposerQuoteAction } from "./composer-quotes";
 
@@ -50,14 +49,14 @@ export function useConversationLinkMenu(context: MenuContext) {
     if (!link && target.closest("button, input, textarea, [contenteditable=true], [role=button]")) return;
     const rowId = body.closest<HTMLElement>("[data-conversation-row]")?.dataset.conversationRow;
     const row = rows.find(item => item.id === rowId);
-    if (!row?.message || !["user", "assistant"].includes(row.message.role)) return;
+    if (row?.item?.kind !== "text" && row?.item?.kind !== "user") return;
     const url = link instanceof HTMLAnchorElement ? link.href : undefined;
     const file = link?.dataset.fileHref && workspaceFileLink(link.dataset.fileHref, context.directory);
     if (link && (url ? !/^https?:\/\//i.test(url) || !context.openBrowser : !file || !context.openFile)) return;
     // Keep what the user selected before the native menu takes focus.
     const selected = selectedTextAt(event, target, feed);
     const answer = answerFor(context, row);
-    const text = (row.presentation === "final" && answer?.text) || readerFacingMessageText(row.message);
+    const text = (row.presentation === "final" && answer?.text) || row.item.text;
     const fork = !!answer?.forkable && !!row.turnId && !!context.fork && row.turnId !== context.activeTurn;
     const language = document.documentElement.lang.startsWith("en") ? "en" : "zh";
     const selection = selected ? context.quote.current ? "copy-and-quote" : "copy" : undefined;

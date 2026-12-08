@@ -1,3 +1,4 @@
+import { answer, detail, meta, thinking, tool, user } from "./conversation-fixture";
 // Local browser acceptance fixture. No IPC, model request, or production session is used.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useSessionConversationQuery } from "../../../src/api/queries";
@@ -9,21 +10,24 @@ import { ConversationWindow } from "../../../src/features/sessions/virtual-windo
 import { UnifiedConversationRow } from "../../../src/features/sessions/view";
 import { conversationRows } from "../../../src/features/sessions/presentation";
 import { appendConversationWindow, prependConversationWindow, boundConversationWindow } from "../../../src/features/sessions/model";
-import type { SessionDetailPayload, SessionMessage } from "../../../src/api/payloads";
+import type { SessionDetailPayload, ConversationItem } from "../../../src/api/payloads";
 import { compactionHistory, compactionLive, contentMessage } from "./compaction-fixture-data";
 import "../../../src/styles.css";
-const all: SessionMessage[] = Array.from({ length: 1000 }, (_, i) => ({
-  display_group_id: `g${i}`, display_id: `g${i}:0`, role: i % 7 === 1 || i % 7 === 3 || i % 2 ? "assistant" : "user", created_at: i + 1,
-  content: i % 7 === 1 ? [{ type: "thinking", thinking: `Thought ${i}\n${"detail ".repeat(200)}` }]
-    : i % 7 === 3 ? [{ type: "tool_call", id: `tool-${i}`, name: "read", arguments: {path:`fixture-${i}.md`} },{type:"tool_result",tool_call_id:`tool-${i}`,content:"output\n".repeat(500)}]
-    : `Message ${i}\n\n**Markdown** paragraph. ${"Long text ".repeat(i % 5 * 20)}`,
-}));
+const all: ConversationItem[] = Array.from({ length: 1000 }, (_, i) => {
+  const fields = { display_group_id: `g${i}`, turn_id: undefined, created_at: (i+1)*1000 };
+  const id = `g${i}:0`;
+  if (i % 7 === 1) return thinking(id, `Thought ${i}\n${"detail ".repeat(200)}`, fields);
+  if (i % 7 === 3) return tool(`tool-${i}`, "read", {detail:`fixture-${i}.md`,result_block:{language:"text",content:"output\n".repeat(500)}},
+    {...fields, id:`tool:g${i}:tool-${i}`});
+  const text = `Message ${i}\n\n**Markdown** paragraph. ${"Long text ".repeat(i % 5 * 20)}`;
+  return i % 2 ? answer(id, text, fields) : user(id, text, fields);
+});
 function page(start: number, end: number): SessionDetailPayload {
-  return { session: {session_id:"fixture"}, messages: all.slice(start,end), messages_page: {
+  return { ...detail(all.slice(start,end), [], "fixture"), messages_page: {
     fetched_at:1,total:1000,raw_message_total:1000,limit:10,oldest_cursor:`g${start}`,newest_cursor:`g${end-1}`,
     previous_cursor:start?`g${start}`:null,has_previous:start>0,next_cursor:end<1000?`g${end-1}`:null,has_next:end<1000,
     group_cursors:all.slice(start,end).map(m=>m.display_group_id),
-  }} as SessionDetailPayload;
+  }};
 }
 const queryClient = new QueryClient({defaultOptions:{queries:{retry:false}}});
 setDashboardTransportForTests({call: async (call) => {
@@ -44,9 +48,9 @@ function Fixture({wheel = false}: {wheel?: boolean}) {
   const [data,setData]=useState(() => {
     const initial = page(990, 1000);
     // At the latest bottom the wheel must hit the tool, with room for the reply to grow below it.
-    if (wheel) initial.messages = initial.messages.map(message => {
-      if (message.display_group_id === "g998") return {...message, content: "Continue"};
-      if (message.display_group_id === "g999") return {...message, content: "Reading the result."};
+    if (wheel) initial.items = initial.items.map(message => {
+      if (message.display_group_id === "g998") return user(message.id, "Continue", { display_group_id: message.display_group_id, turn_id: undefined, created_at: message.created_at });
+      if (message.display_group_id === "g999") return answer(message.id, "Reading the result.", { display_group_id: message.display_group_id, turn_id: undefined, created_at: message.created_at });
       return message;
     });
     return initial;
@@ -83,21 +87,21 @@ function Fixture({wheel = false}: {wheel?: boolean}) {
     });
     measureLater(saved);
   };
-  const history=phase===2?[...data.messages,{display_group_id:"g1000",display_id:"g1000:0",role:"user",client_message_id:"handoff",content:"Handoff bubble",created_at:1001}]:data.messages;
-  const rows=conversationRows(history,[],phase===1?[{pendingId:"handoff",sessionId:"fixture",text:"Handoff bubble",createdAt:1001000,attachments:[]}]:[]);
+  const history=phase===2?[...data.items,user("handoff","Handoff bubble",{display_group_id:"g1000",turn_id:undefined,created_at:1001000})]:data.items;
+  const rows=conversationRows(detail(history),[],phase===1?[{pendingId:"handoff",sessionId:"fixture",text:"Handoff bubble",createdAt:1001000,attachments:[]}]:[]);
   return <div style={{height:"100vh",display:"flex",flexDirection:"column"}}>
     <QueryProbe/>
     <div style={{display:"flex",gap:8,padding:8,flexWrap:"wrap"}}>
       <button onClick={()=>setPhase(1)}>Pending bubble</button><button onClick={()=>setPhase(2)}>Persist bubble</button>
-      <button onClick={()=>setData(current=>({...current,messages:current.messages.map((m,i)=>i===current.messages.length-1?{...m,content:String(m.content)+"\n\nStreaming addition ".repeat(20)}:m)}))}>Stream text</button>
-      <button onClick={()=>setData(current=>({...current,messages:current.messages.map((m,i)=>i===Math.max(0,current.messages.length-3)?{...m,content:String(m.content)+"\n\nHeight changed ".repeat(80)}:m)}))}>Grow earlier row</button>
+      <button onClick={()=>setData(current=>({...current,items:current.items.map((m,i)=>i===current.items.length-1 && "text" in m ?{...m,text:m.text+"\n\nStreaming addition ".repeat(20)}:m)}))}>Stream text</button>
+      <button onClick={()=>setData(current=>({...current,items:current.items.map((m,i)=>i===Math.max(0,current.items.length-3) && "text" in m ?{...m,text:m.text+"\n\nHeight changed ".repeat(80)}:m)}))}>Grow earlier row</button>
       <button onClick={()=>{
         const saved=anchor();
-        const visibleGroup=visible.current[0]; const index=data.messages.findIndex(m=>m.display_group_id===visibleGroup);
-        setImageGroup(data.messages[Math.max(0,index-1)]?.display_group_id??""); setImageHeight(30);
+        const visibleGroup=visible.current[0]; const index=data.items.findIndex(m=>m.display_group_id===visibleGroup);
+        setImageGroup(data.items[Math.max(0,index-1)]?.display_group_id??""); setImageHeight(30);
         setTimeout(()=>{setImageHeight(240);measureLater(saved)},60);
       }}>Load image above anchor</button>
-      <span id="acceptance">{JSON.stringify(measurement)}</span><span id="metrics">{JSON.stringify({groups:data.messages_page.group_cursors?.length,bytes:new TextEncoder().encode(JSON.stringify(data.messages)).length,rows:rows.length})}</span>
+      <span id="acceptance">{JSON.stringify(measurement)}</span><span id="metrics">{JSON.stringify({groups:data.messages_page.group_cursors?.length,bytes:new TextEncoder().encode(JSON.stringify(data.items)).length,rows:rows.length})}</span>
     </div>
     <ConversationWindow rows={rows} renderRow={row=><><UnifiedConversationRow row={row} expanded={expanded.get(row.id)??false} onToggle={toggle} onOpenFile={noop} onRevealFile={noop} onOpenAttachment={noop}/>{row.groupId===imageGroup?<img alt="fixture dynamic image" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='240'%3E%3Crect width='320' height='240' fill='%23ccddee'/%3E%3C/svg%3E" style={{height:imageHeight,width:320}}/>:null}</>}
       hasOlder={data.messages_page.has_previous} hasNewer={!!data.messages_page.has_next} loadOlder={()=>load("older")} loadNewer={()=>load("newer")}
@@ -111,10 +115,10 @@ function CompactionFixture() {
   const [older, setOlder] = useState(false);
   const turn = compactionLive(seq);
   const answer = `内容 B：压缩后继续生成，已完成 ${seq} 项检查。${long ? "\n\n后续内容继续出现在压缩提示下方。".repeat(50) : ""}`;
-  const part = turn.stream!.process_parts[1]!;
-  if (part.type === "text") part.text = answer;
-  const history = [...(older ? [{ ...contentMessage("older", "更早的内容。".repeat(30), 0.5), turn: { turn_id: "older", status: "completed" } }] : []), ...compactionHistory(), ...(saved ? [contentMessage("b", answer, 3)] : [])];
-  const rows = conversationRows(history, saved ? [] : [turn], [], true);
+  const part = turn.stream!.items[1]!;
+  if (part.kind === "text") part.text = answer;
+  const history = [...(older ? [{ ...contentMessage("older", "更早的内容。".repeat(30), 0.5), turn_id: "older" }] : []), ...compactionHistory(), ...(saved ? [contentMessage("b", answer, 3)] : [])];
+  const rows = conversationRows(detail(history), saved ? [] : [turn], []);
   const setVisible = useCallback(() => {}, []);
   return <div style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
     <div style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: 8 }}>
@@ -131,9 +135,9 @@ function RunHistoryFixture() {
   const [controller] = useState(() => { const value = new ConversationDisplayController(); value.select("fixture"); return value; });
   const display = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [loads, setLoads] = useState({ older: 0, newer: 0, staleAccepted: false });
-  const runPage = (start: number, end: number) => ({ ...page(start, end), messages: all.slice(start, end).map((message, i) => ({
-    ...message, role: "user", content: `Run ${start + i}`, turn: { turn_id: `turn-${start + i}`, status: "completed" },
-  })) });
+  const runPage = (start: number, end: number) => ({ ...page(start, end), items: all.slice(start, end).map((item,i) =>
+    user(item.id, `Run ${start+i}`, {turn_id:`turn-${start+i}`,display_group_id:item.display_group_id,created_at:item.created_at})),
+    turns: all.slice(start,end).map((_,i) => meta(`turn-${start+i}`)) });
   const open = (long: boolean) => {
     const stale = controller.beginHistory();
     const ticket = controller.beginTargetHistory();
@@ -160,11 +164,9 @@ function RunHistoryFixture() {
 // Tall rows keep the overscan range unchanged across a paging boundary.
 function PaginationFixture() {
   const direction = new URLSearchParams(location.search).get("pagination");
-  const makeMessage = (index: number): SessionMessage => ({
-    display_group_id: `page-${index}`, display_id: `page-${index}:0`,
-    role: "assistant", created_at: index + 1,
-    content: `History ${index}\n\n${"A long paragraph keeps this message taller than the viewport.\n\n".repeat(40)}`,
-  });
+  const makeMessage = (index: number) => answer(`page-${index}:0:0`,
+    `History ${index}\n\n${"A long paragraph keeps this message taller than the viewport.\n\n".repeat(40)}`,
+    {display_group_id:`page-${index}`,turn_id:undefined,created_at:(index+1)*1000});
   const [messages, setMessages] = useState(() => [makeMessage(2), makeMessage(3)]);
   const [requests, setRequests] = useState(0);
   const [loaded, setLoaded] = useState(false);
@@ -179,7 +181,7 @@ function PaginationFixture() {
   return <div style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
     <button onClick={() => setReady(true)}>Enable paging</button>
     <span id="pagination-metrics">{JSON.stringify({ requests, loaded })}</span>
-    <ConversationWindow rows={conversationRows(messages, [], [])}
+    <ConversationWindow rows={conversationRows(detail(messages), [], [])}
       renderRow={row => <UnifiedConversationRow row={row} expanded={false} onToggle={() => {}} onOpenFile={noop} onRevealFile={noop} onOpenAttachment={noop} />}
       hasOlder={ready && direction === "older" && !loaded} hasNewer={ready && direction === "newer" && !loaded}
       loadOlder={loadPage} loadNewer={loadPage} onVisibleGroups={setVisible} jumpToLatest={() => {}}

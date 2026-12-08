@@ -8,6 +8,7 @@ import {
   desktopYacangCredentialsChanged,
   ERP_INTEGRATIONS,
   desktopLoggingSinkView,
+  desktopSettingsSectionHasForm,
   desktopSettingsSectionIsDirty,
   desktopSettingsSectionStatus,
 } from "../../src/desktop/settings-model";
@@ -16,6 +17,15 @@ import { ZH_TEXT } from "../../src/shared/i18n";
 const text = ZH_TEXT.desktop;
 
 describe("desktop settings navigation model", () => {
+  test("identifies the sections that edit the setup form, including every ERP tab", () => {
+    for (const section of ["status", "account", "appearance", "cloud", "usage"] as const) {
+      expect(desktopSettingsSectionHasForm(section)).toBe(false);
+    }
+    for (const section of ["base", "ziniao", "erp", "feishu", "logging", ...ERP_INTEGRATIONS] as const) {
+      expect(desktopSettingsSectionHasForm(section)).toBe(true);
+    }
+  });
+
   test("shows the FBA ERP shortcut only when granted by the server", () => {
     expect(desktopCloudShortcutAvailable("erp_dashboard", cloudState({
       desktop_features: ["erp_dashboard"],

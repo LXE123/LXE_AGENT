@@ -9,7 +9,7 @@ if (process.env.FAKE_OWNED_CHILD_PID) {
 
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
 const write = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
-const protocolVersion = 33;
+const protocolVersion = 34;
 const event = ({ type, ...params }) => write({ jsonrpc: "2.0", method: type, params });
 let activeRunRequest;
 let steered = [];
@@ -59,11 +59,9 @@ for await (const line of input) {
           emit_id: "emit-1",
           seq: 1,
           mutations: [{
-            kind: "part_updated",
-            part: {
-              type: "text",
-              part_id: "part-1",
-              sequence: 1,
+            kind: "item_upsert",
+            item: {
+              kind: "text", id: "part-1", display_group_id: "turn-1", created_at: 1, revision: 1,
               status: "streaming",
               presentation: "process",
               text: "hello",

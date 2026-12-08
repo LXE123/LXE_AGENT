@@ -120,149 +120,6 @@
   padding: var(--space-24) 0 var(--space-32);
 }
 
-/* The empty conversation shows what this agent has actually been doing, in the
-   operator's own units: skill runs and their success, not model tokens. */
-/* Sized to its content rather than to the column it sits in: a panel wider
-   than the tiles and the graph leaves a dead half on the right and strands the
-   range picker in the corner, aligned to an edge nothing else reaches. */
-.conversation-welcome {
-  display: flex;
-  width: 100%;
-  max-width: 480px;
-  flex-direction: column;
-  gap: var(--space-16);
-}
-
-.welcome-heading {
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  color: var(--accent);
-}
-
-.welcome-heading h2 {
-  color: var(--text);
-  font-size: var(--font-size-title);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: -0.01em;
-  line-height: var(--line-height-tight);
-}
-
-.welcome-heading p {
-  margin-top: var(--space-4);
-  color: var(--text-soft);
-  font-size: var(--font-size-ui);
-}
-
-.welcome-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-  padding: var(--space-16);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--surface);
-}
-
-.welcome-panel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-}
-
-.welcome-panel-title {
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-}
-
-.welcome-metrics {
-  display: grid;
-  margin: 0;
-  gap: var(--space-6);
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-/* Quiet neutral tiles keep the numbers prominent without extra borders. */
-.welcome-metrics > div {
-  display: grid;
-  min-width: 0;
-  gap: 1px;
-  padding: var(--space-4) var(--space-8);
-  border-radius: var(--radius-md);
-  background: var(--fill);
-}
-
-/* A dd carries a 40px indent from the user-agent sheet, which quietly ate more
-   than half of a tile this narrow. */
-.welcome-metrics dt,
-.welcome-metrics dd {
-  margin: 0;
-}
-
-.welcome-metrics dt {
-  overflow: hidden;
-  color: var(--text-soft);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-tight);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.welcome-metrics dd {
-  overflow: hidden;
-  color: var(--text);
-  font-size: var(--font-size-ui);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-tight);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The tiles and the graph fill the panel, so the two end on the same edge. The
-   graph carries the aspect ratio rather than a cell size, which is what lets it
-   fill the width exactly and still hold square days. */
-.welcome-body {
-  display: grid;
-  width: 100%;
-  gap: var(--space-12);
-}
-
-.welcome-heatmap {
-  --heatmap-level-1: color-mix(in srgb, var(--accent) 28%, var(--surface));
-  --heatmap-level-2: color-mix(in srgb, var(--accent) 52%, var(--surface));
-  --heatmap-level-3: color-mix(in srgb, var(--accent) 76%, var(--surface));
-  --heatmap-level-4: var(--accent);
-  display: grid;
-  width: 100%;
-  aspect-ratio: var(--heatmap-columns) / 7;
-  gap: var(--space-4);
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  grid-template-rows: repeat(7, minmax(0, 1fr));
-}
-
-.welcome-heatmap-cell {
-  border-radius: var(--radius-xs);
-  background: var(--fill);
-}
-
-.welcome-heatmap-cell[data-level="1"] { background: var(--heatmap-level-1); }
-.welcome-heatmap-cell[data-level="2"] { background: var(--heatmap-level-2); }
-.welcome-heatmap-cell[data-level="3"] { background: var(--heatmap-level-3); }
-.welcome-heatmap-cell[data-level="4"] { background: var(--heatmap-level-4); }
-
-.welcome-status {
-  margin: 0;
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-}
-
-.welcome-status.error {
-  color: var(--danger);
-}
-
 .message-with-meta {
   display: flex;
   min-width: 0;
@@ -493,25 +350,6 @@
   border-left: 2px solid var(--border);
 }
 
-.conversation-feed .tool-turn-group,
-.conversation-feed .tool-turn-group.embedded {
-  width: 100%;
-  border: 0;
-  background: transparent;
-}
-
-.conversation-feed .tool-op-list {
-  width: 100%;
-  margin-top: var(--space-2);
-}
-
-.conversation-feed .tool-op-summary {
-  min-height: var(--control-sm);
-  gap: var(--space-8);
-  padding: var(--space-4) var(--space-8);
-}
-
-
 .optimistic-message-state {
   display: flex;
   align-items: center;
@@ -576,9 +414,11 @@
   background: var(--fill);
 }
 
+.conversation-transcript:focus-visible,
 .turn-file-card:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
 }
 
 .turn-file-card:disabled {
@@ -641,17 +481,13 @@
 }
 
 /* Progress is feedback, not decoration - it shows whether or not you hover. */
-.turn-file-action.conversation-spinner {
+.turn-file-action.ui-spinner {
   opacity: 1;
 }
 
 .turn-file-card-error {
   grid-column: 1 / -1;
   padding: 0 var(--space-10) var(--space-8);
-  color: var(--danger);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-ui);
-  overflow-wrap: anywhere;
 }
 
 .turn-file-list {
@@ -677,6 +513,34 @@
   background: linear-gradient(to bottom, transparent, var(--bg) 18px);
 }
 
+.conversation-body:has(.conversation-start) { overflow-y: auto; }
+
+.conversation-composer-dock.conversation-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-12);
+  margin-block: auto;
+  padding-block: var(--space-20);
+  background: transparent;
+}
+
+.conversation-start h1 {
+  margin: 0 0 var(--space-8);
+  color: var(--text);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  text-align: center;
+}
+
+.conversation-start > .conversation-workspace {
+  width: min(var(--assistant-content-width), 100%);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
 /* Same axis as .conversation-feed — both track --assistant-content-width. */
 .conversation-composer {
   width: min(var(--assistant-content-width), 100%);
@@ -700,12 +564,13 @@
   border: 0.5px solid var(--border-strong);
   border-radius: var(--radius-xl);
   background: var(--surface);
-  box-shadow: var(--shadow-md);
+  --composer-shadow: var(--shadow-md);
+  box-shadow: var(--composer-shadow);
 }
 
 .conversation-composer.drag-active .conversation-compose-box {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+  --composer-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .conversation-composer.drag-active {
@@ -713,7 +578,7 @@
   box-shadow: none;
 }
 
-.conversation-compose-box textarea {
+.conversation-compose-box > textarea {
   min-height: var(--control-lg);
   max-height: 200px;
   padding: var(--space-8) var(--space-8);
@@ -877,13 +742,6 @@
   cursor: default;
 }
 
-.composer-toolbar-control:focus-visible,
-.conversation-send-button:focus-visible,
-.conversation-thinking-level:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
-
 .conversation-context-meter {
   position: relative;
   display: flex;
@@ -1030,12 +888,6 @@
   overscroll-behavior-y: contain;
 }
 
-.conversation-model-empty {
-  padding: var(--space-12) var(--space-8);
-  color: var(--text-soft);
-  font-size: var(--font-size-caption);
-}
-
 .conversation-model-menu-footer {
   margin: var(--space-6) var(--space-8) var(--space-4);
   font-size: var(--font-size-caption);
@@ -1066,7 +918,6 @@
 }
 
 .conversation-thinking-help {
-  position: relative;
   display: grid;
   width: 18px;
   height: 18px;
@@ -1081,43 +932,6 @@
 .conversation-thinking-help:hover,
 .conversation-thinking-help:focus-visible {
   color: var(--text-soft);
-}
-
-/* The panel opens with visible overflow, so the hint floats above it instead of
-   pushing the heading (and the help button under the pointer) around. */
-.conversation-thinking-tooltip {
-  position: absolute;
-  z-index: 5;
-  right: -6px;
-  bottom: calc(100% + 18px);
-  display: grid;
-  width: 196px;
-  gap: var(--space-4);
-  padding: var(--space-8) var(--space-10);
-  border: 1px solid var(--fill);
-  border-radius: var(--radius-md);
-  background: var(--surface-popover);
-  box-shadow: var(--shadow-md);
-  color: var(--text-soft);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-ui);
-  opacity: 0;
-  pointer-events: none;
-  text-align: left;
-  transform: translateY(3px);
-  transition: opacity var(--duration-fast) ease, transform var(--duration-fast) ease;
-}
-
-.conversation-thinking-tooltip small {
-  color: var(--text-muted);
-  font-size: var(--font-size-caption);
-}
-
-.conversation-thinking-help:hover .conversation-thinking-tooltip,
-.conversation-thinking-help:focus-visible .conversation-thinking-tooltip,
-.conversation-thinking-help:focus-within .conversation-thinking-tooltip {
-  opacity: 1;
-  transform: none;
 }
 
 .conversation-thinking-scale-labels {
@@ -1283,21 +1097,4 @@
   .turn-file-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-/* -------------------------------------------- module hue on page headers */
-
-.main-header .main-title h2 {
-  display: flex;
-  align-items: center;
-  gap: var(--space-10);
-}
-
-.main-header .main-title h2::before {
-  width: 8px;
-  height: 8px;
-  flex: 0 0 auto;
-  border-radius: var(--radius-xs);
-  background: var(--module-hue, var(--accent));
-  content: "";
 }

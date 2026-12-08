@@ -1,8 +1,10 @@
+import { Notice } from "../../shared/ui/notice";
+import { LoadingState } from "../../shared/ui/feedback";
 import { Button } from "../../shared/ui/button";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TEAM_SKILLS_URL, type TeamSkillsBrowserState } from "@lxe/desktop-protocol/team-skills";
 import { useUiText } from "../../shared/i18n";
-import { NavigationIcon } from "../../shared/navigation-icons";
+import { navigationIcons } from "../../shared/navigation-icons";
 import { BrowserToolbar } from "../../shared/ui/browser-toolbar";
 import "./theme.css";
 
@@ -94,11 +96,11 @@ export function TeamSkillsPage({ visible }: { visible: boolean }) {
   return <section className="team-skills-page" hidden={!visible} aria-label={copy.name}>
     {control && <BrowserToolbar key={mountSrc} url={browser?.url || TEAM_SKILLS_URL}
       enabled={confirmed && !!mountSrc && !!browser} canGoBack={browser?.canGoBack} canGoForward={browser?.canGoForward}
-      homePage={{ url: TEAM_SKILLS_URL, label: copy.backToCatalog, icon: <NavigationIcon section="team-skills" /> }}
+      homePage={{ url: TEAM_SKILLS_URL, label: copy.backToCatalog, icon: navigationIcons["team-skills"] }}
       onAction={action => mountSrc ? window.lxe!.desktop.teamSkillsBrowser(mountSrc, action) : undefined} />}
     <div className="team-skills-viewport" ref={viewport} aria-label={copy.name} data-show-page={confirmed && !error}>
-      {control && loading ? <span className="team-skills-loading" role="status">{t.common.loading}…</span> : null}
-      {error ? <div role="alert"><p>{error}</p><Button variant="ghost" size="sm" onClick={() => setAttempt(v => v + 1)}>{copy.retry}</Button></div> : null}
+      {control && loading ? <LoadingState className="team-skills-loading" /> : null}
+      {error ? <Notice tone="danger" action={<Button variant="ghost" size="sm" onClick={() => setAttempt(v => v + 1)}>{copy.retry}</Button>}>{error}</Notice> : null}
       {!control || error ? <a href={TEAM_SKILLS_URL} target="_blank" rel="noopener noreferrer">{copy.openInBrowser}</a> : null}
     </div>
   </section>;

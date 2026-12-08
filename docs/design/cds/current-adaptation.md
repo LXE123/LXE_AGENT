@@ -37,9 +37,9 @@
 | --- | --- | --- | --- |
 | 默认 | S1、S5-field | 填充使用 --field，文字使用 --text，1px 边框使用 --border。 | 已适配 |
 | 悬停 | S5-field | 普通字段悬停时使用 --border-strong。禁用、键盘焦点和错误状态保留各自样式。 | 已适配 |
-| 焦点／悬停＋焦点 | S1、S5-field | 透明边框配 --focus-shadow 蓝色焦点环，尺寸保持稳定。 | LXE 适配 |
+| 焦点／悬停＋焦点 | S1、S5-field | 原有 1px 边框变为 `--focus-color`，外侧显示 `--focus-glow-shadow`。 | LXE 适配 |
 | 禁用 | S1 | 背景使用 --fill，文字使用 --text-disabled，控件保持不透明。 | 已适配 |
-| 错误／错误＋焦点 | S5-field | 错误字段显示 --danger 边框，悬停保留错误色，键盘聚焦时显示红色焦点环。 | 已适配 |
+| 错误／错误＋焦点 | S5-field | 错误字段使用 `--danger` 边框。聚焦后显示统一的主题色边框和光晕，错误说明继续可读。 | LXE 适配 |
 | 勾选／禁用 | S1 | 复选框、选项块和开关勾选时使用 --accent。禁用时使用 --fill，透明度为 1。 | LXE 适配 |
 | 分段单选 | 无专用上游依据／本地接口 | 当前项使用 --control-thumb，方向键切换同组的原生单选项。 | LXE 适配 |
 
@@ -49,7 +49,7 @@
 - **field-hover**：`.ui-control:hover:not(:disabled, :focus-visible, [aria-invalid="true"], :user-invalid)`。移入鼠标，比较普通、禁用和错误字段的边框。
 - **field-focus**：`.ui-control:focus-visible`。用 Tab 聚焦，核对悬停和聚焦时的宽高。
 - **field-disabled**：`.ui-control:disabled`。检查背景区别于普通字段，透明度为 1，Tab 跳过，悬停时背景与边框保持稳定。
-- **field-invalid**：`.ui-control:is([aria-invalid="true"], :user-invalid):not(:disabled) / .ui-control:is([aria-invalid="true"], :user-invalid):focus-visible`。比较普通与错误字段的静止边框和焦点环，并核对悬停时错误样式保持稳定。
+- **field-invalid** 检查 `.ui-control:is([aria-invalid="true"], :user-invalid)` 的静止边框，再用 Tab 聚焦，核对边框和光晕与普通字段一致。
 - **choice-checked**：`.ui-check-input / .ui-chip-body / .ui-switch-input`。分别读取三个控件可见部分的选中背景、禁用背景和禁用透明度，与当前主题的颜色对照。
 - **choice-segment**：`.ui-segment-input:checked + .ui-segment-body`。用 Tab 进入当前项，按方向键后检查选中值、焦点和选中项背景。
 
@@ -70,14 +70,14 @@
 | --- | --- | --- | --- |
 | 默认／悬停 | S1、S5-nav | 导航面 --bg；悬停为背景 95% + 前景 5% 的不透明混色。会话标题 13px、400 字重，默认 secondary，悬停或键盘焦点为 ink。 | LXE 适配 |
 | 选中／选中＋悬停 | S5-nav | 浅色背景 94% + 前景 6%，暗色背景 90% + 前景 10%；选中标题均为 400 字重。与设置导航暗色白 15% 不同，是会话行的局部选择。 | LXE 适配 |
-| 键盘焦点／选中＋焦点 | S1 | 使用现有导航焦点规则与蓝色 --focus-ring。 | LXE 适配 |
+| 键盘焦点／选中＋焦点 | S1 | 会话行使用 `--focus-shadow-inset`，列表滚动边界内可见完整焦点。 | LXE 适配 |
 | 禁用／错误行 | 无专用上游依据／本地接口 | 当前 SessionsIndex 没有整行 disabled 或 invalid 接口；运行结果状态图标是另一维度。 | 不适用 |
 
 核对位置与验收：
 
 - **navigation-default**：`.app-sidebar.conversation-chrome-theme / .session-index-item:hover`。读取表面、文字和行悬停背景；点击能切换选中。
 - **navigation-selected**：`.app-sidebar.conversation-chrome-theme .session-index-item.active`。选中持续显示 aria-current=page；移入鼠标保持选中背景。
-- **navigation-focus**：`.session-index-open:focus-visible`。真实 Tab 聚焦、Enter 选中，读取 outline；不把程序添加 class 当成焦点。
+- **navigation-focus** 用 Tab 聚焦 `.session-index-open`，读取计算后的内阴影，按 Enter 选中会话。
 - **navigation-na**：`SessionsIndex props`。不伪造整行禁用／错误样本；会话状态图标不在本轮范围。
 
 尚未查清：
@@ -87,32 +87,13 @@
 
 ## 工具调用条
 
-UnifiedConversationRow 的 tool 分支，置于生产 conversation-feed 作用域；生产组件自身接入 conversation-chrome-theme（2026-11-03 更新）。
+会话中每次工具调用占一行，依次显示动作、参数和状态图标。相邻调用合在一个圆角细线框里，行与行之间一条细线；展开的详情留在框内，和所在行之间不加线。失败时，动作名和状态图标变红。五种执行状态都支持鼠标点击，也可以用 Tab 聚焦、按 Enter 展开。悬停时文字提亮，指向参数可以查看完整值。
 
-复用方式：**生产 UnifiedConversationRow**。五种执行状态均可悬停、用 Tab 聚焦和点击展开。示例命令只作为文本展示，不会执行。
+历史记录和流式调用使用相同的详情布局。展开后，超过 80 个字符或含换行的主参数会完整显示。其余简单参数用标签展示，长值和结构化参数排在下面。通用工具保留 JSON 预览，脚本保留代码预览。
 
-源码：[view.tsx](../../../apps/dashboard/src/features/sessions/view.tsx)、[conversation-theme.css](../../../apps/dashboard/src/features/sessions/conversation-theme.css)、[code-block.tsx](../../../apps/dashboard/src/shared/ui/code-block.tsx)、[styles.css](../../../apps/dashboard/src/styles.css)、[conversation.css](../../../apps/dashboard/src/styles/conversation.css)、[code-highlight.css](../../../apps/dashboard/src/styles/code-highlight.css)、[conversation-workspace.css](../../../apps/dashboard/src/styles/conversation-workspace.css)、[conversation-extras.css](../../../apps/dashboard/src/styles/conversation-extras.css)
+工具参数、结果和回答里的代码块右上角都有复制按钮。鼠标移到代码块上才出现，用 Tab 键聚焦到按钮时也会出现；复制成功后显示对勾。失败输出也按原文显示。有截断提示或剩余 JSON 时，放在结果下方。
 
-| 状态 | CDS 依据 | LXE 当前实现 | 分类 |
-| --- | --- | --- | --- |
-| 默认 · 五种执行状态 | S1 | pending / running / success / error / unconfirmed 保留生产图标；名称为 CDS muted，参数与普通状态图标为 secondary，错误使用语义红色，边框使用 alpha。 | LXE 适配 |
-| 悬停 | S1 | 背景保持透明，普通名称及参数文字提亮；错误名称、状态图标保留原色。 | LXE 选择 |
-| 键盘焦点 | S1 | 文字同悬停；调用条与复制按钮的 outline 使用 CDS accent 蓝色。 | LXE 适配 |
-| 展开／收起 | 无专用上游依据／本地接口 | 保留布局和展开逻辑；详情使用 CDS panel 表面、主次文字与中性复制按钮。命令及已知语言的源文件结果和回答正文共用 CodeBlock 与会话高亮配色；普通执行输出保持原文，不猜测语言。 | LXE 适配 |
-| 禁用 | 无专用上游依据／本地接口 | 这一生产分支没有 disabled prop；历史 CSS 有禁用保护，但不据此宣称存在业务禁用状态。 | 不适用 |
-
-核对位置与验收：
-
-- **tool-default**：`.tool-turn-group.conversation-chrome-theme / .tool-status-icon`。检查五种真实组件状态和图标标签；没有执行任何命令。
-- **tool-hover**：`.tool-turn-group.conversation-chrome-theme .tool-op-summary:is(:hover, :focus-visible)`。两种主题逐一移入五种状态，比较文字、透明背景、状态色与尺寸。
-- **tool-focus**：`.tool-op-summary:focus-visible / .tool-result-button:focus-visible`。Tab 聚焦，读取真实 outline；点击、Enter 展开与收起。
-- **tool-expanded**：`UnifiedConversationRow / .tool-op-body / .conversation-feed .code-block`。点击、Enter 展开与收起；已展开状态再次悬停；Markdown 与工具内容定向回归。
-- **tool-na**：`UnifiedConversationRow tool 分支`。不通过改 DOM 属性伪造生产禁用支持。
-
-尚未查清：
-
-- 没有取得 Claude tool use 专用 hover、focus、展开状态的完整规范；通用 CDS 原则仅作参考。
-- 本次覆盖会话单条工具调用与展开详情，不代表其他调试页和文件预览也已迁移。
+实现见 [UnifiedConversationRow](../../../apps/dashboard/src/features/sessions/view.tsx) 和[会话样式](../../../apps/dashboard/src/styles/conversation.css)。[组件展示测试](../../../apps/dashboard/test/behavior/cds-gallery-runner.cjs)检查悬停、焦点和展开行为，[会话示例测试](../../../apps/dashboard/test/behavior/conversation-showcase.cjs)检查亮暗两种主题下的详情。
 
 ## 本轮实测的范围与限制
 

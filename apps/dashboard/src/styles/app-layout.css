@@ -59,7 +59,10 @@
 }
 
 .sidebar-resizer:focus-visible::after {
-  background: var(--accent);
+  background: var(--focus-color);
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  box-shadow: var(--focus-glow-shadow);
 }
 
 .app-shell[data-sidebar-resizing] {
@@ -205,42 +208,6 @@ h1 {
   container-type: inline-size;
 }
 
-.main-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 74px;
-  gap: var(--space-16);
-  padding: var(--space-16) var(--space-24);
-  border-bottom: 1px solid var(--border);
-  background: var(--bg);
-}
-
-.main-title {
-  display: grid;
-  min-width: 0;
-  gap: var(--space-4);
-}
-
-.main-title h2 {
-  overflow: hidden;
-  color: var(--text);
-  font-size: var(--font-size-title-sm);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-tight);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.main-title p {
-  overflow: hidden;
-  color: var(--text-soft);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .stat-tile {
   display: flex;
   align-items: center;
@@ -309,9 +276,12 @@ h1 {
   transition: border-color var(--duration-base) ease, box-shadow var(--duration-base) ease;
 }
 
+.sidebar-session-section .search-box:focus-within,
 .search-box:focus-within {
-  border-color: var(--border-strong);
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  border-color: var(--focus-color);
+  box-shadow: var(--focus-glow-shadow), var(--shadow-sm);
 }
 
 .search-box input {

@@ -100,7 +100,8 @@ export const markdownComponents = {
     if ("data-footnote-backref" in props) return null;
     return <span className="markdown-inert-link">{children}</span>;
   },
-  pre({ children, ...props }) {
+  pre: function MarkdownPre({ children, ...props }) {
+    const t = useUiText();
     const child = React.Children.count(children) === 1 ? React.Children.only(children) : null;
     if (React.isValidElement<{ className?: string; children?: React.ReactNode }>(child)) {
       const className = String(child.props.className || "");
@@ -109,7 +110,7 @@ export const markdownComponents = {
         return <MermaidBlock chart={code} />;
       }
       const language = CODE_LANGUAGE_PATTERN.exec(className)?.[1] || "";
-      return <CodeBlock autoDetect={!language} code={code} language={language} />;
+      return <CodeBlock autoDetect={!language} code={code} language={language} copyLabel={t.message.copyCode} />;
     }
     return <pre {...props}>{children}</pre>;
   },

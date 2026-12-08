@@ -316,7 +316,7 @@ test("codemode commits only successful script changes as internal transcript ent
   expect(writes[0]).toMatchObject({ turn_id: "t1", set: { ids: [1, 2, 3], metadata: { active: false } }, delete: [] });
   expect(writes[1]).toMatchObject({ parent_id: writes[0].id, set: { metadata: null }, delete: ["ids"] });
   expect(await transcript.loadMessages("s1")).toHaveLength(1);
-  expect((await transcript.loadTranscriptDisplayPage("s1", { limit: 10 })).messages).toHaveLength(1);
+  expect((await transcript.loadTranscriptDisplayPage("s1", { limit: 10 })).items).toHaveLength(1);
 });
 
 test("failed and timed-out scripts retain emitted blocks before the actual diagnostic", async () => {

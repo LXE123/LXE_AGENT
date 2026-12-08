@@ -150,6 +150,8 @@ def _arguments_from_flags(entry: dict[str, Any], argv: list[str]) -> dict[str, A
             item = _coerce(value, dict(property_schema.get("items") or {}))
             arguments.setdefault(name, []).append(item)
         else:
+            if name in arguments and property_schema.get("x-lxe-single-occurrence"):
+                raise LxeSkillError("invalid_arguments", f"--{raw_name} 只接受一个值", exit_code=EXIT_USAGE)
             arguments[name] = _coerce(value, property_schema)
         index += 1
     return arguments

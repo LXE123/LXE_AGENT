@@ -1,3 +1,5 @@
+import { Notice } from "../../shared/ui/notice";
+import { LoadingState } from "../../shared/ui/feedback";
 import { Button } from "../../shared/ui/button";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { elementScroll, useVirtualizer } from "@tanstack/react-virtual";
@@ -6,13 +8,12 @@ import { ICON } from "../../shared/icon-size";
 import { useScrollFollowInput } from "./use-scroll-follow-input";
 import { processId } from "./process";
 import type { ConversationRow } from "./presentation";
-import { isRecord } from "../../shared/content";
 import { useUiText } from "../../shared/i18n";
 import "./conversation-theme.css";
 
 function toolCardGroup(row: ConversationRow | undefined) {
   if (row?.kind !== "tool") return;
-  const tool = row.operation ?? row.liveTool;
+  const tool = row.item?.kind === "tool" ? row.item.tool : undefined;
   // Questions can turn into a standalone answer summary when the user replies.
   if (tool && tool.name !== "ask_user_question") return processId(row);
 }
@@ -32,15 +33,7 @@ function rowBottomPadding(row: ConversationRow, next: ConversationRow | undefine
 }
 
 function isBlankTextRow(row: ConversationRow) {
-  const message = row.message;
-  if (row.kind !== "message" || message?.role !== "assistant" || row.status === "error"
-    || message.attachments?.length || message.tool_calls) return false;
-  const content = message.content;
-  if (typeof content === "string") return !content.trim();
-  if (!Array.isArray(content) || content.length !== 1) return false;
-  const block = content[0];
-  if (!isRecord(block)) return false;
-  return block.type === "text" && !String(block.text ?? "").trim();
+  return row.item?.kind === "text" && row.item.status !== "error" && !row.item.text.trim();
 }
 
 function omitBlankRowsAroundTools(source: ConversationRow[]) {
@@ -95,7 +88,18 @@ export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasN
   const answerId = (row: ConversationRow) => row.presentation === "final" || row.kind === "artifacts" || row.kind === "answer_meta"
     ? answerByTurn.get(row.turnId) ?? answerByGroup.get(row.groupId) : undefined;
   const getItemKey = useCallback((index: number) => rows[index]!.id, [rows]);
+  // Direct DOM updates only re-render React when the visible range changes, and they only
+  // position rows the virtualizer still lists. Opening a process at the top first renders
+  // its rows at the estimated size, which mounts extra overscan rows; once they are measured
+  // the visible range can be the same as before, so no re-render drops them and they stay
+  // unpositioned on top of the list. Compare against the rows React actually rendered.
+  const [, refreshRows] = React.useReducer((version: number) => version + 1, 0);
+  const renderedRows = useRef("");
   const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => root.current,
+    onChange: instance => {
+      const items = instance.getVirtualItems();
+      if (`${items[0]?.index}-${items.at(-1)?.index}` !== renderedRows.current) refreshRows();
+    },
     // Measurements can arrive during React's commit, so don't flush React there.
     // Let the virtualizer update positions and feed height in the same callback
     // as scroll compensation; an async React render leaves a one-frame jump.
@@ -267,6 +271,7 @@ export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasN
     return () => cancelAnimationFrame(frame);
   }, [historyTarget?.version, virtual]);
   const items = virtual.getVirtualItems();
+  renderedRows.current = `${items[0]?.index}-${items.at(-1)?.index}`;
   const scrollOffset = virtual.scrollOffset ?? 0;
   const viewportHeight = root.current?.clientHeight ?? 0;
   const visibleIds = items.filter((item) => item.end >= scrollOffset
@@ -336,8 +341,8 @@ export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasN
         })}
       </div>
     </div>
-    {loading ? <span className="conversation-window-loading" aria-live="polite">{t.sessionDetail.loading}</span> : null}
-    {pageError ? <div className="message-page-error" role="alert">{pageError}<Button size="sm" onClick={() => retryLatest ? jumpToLatest() : void load(retryDirection.current)}>{t.sessionDetail.retryEarlier}</Button></div> : null}
+    {loading ? <LoadingState layout="inline">{t.sessionDetail.loading}</LoadingState> : null}
+    {pageError ? <Notice tone="danger" className="message-page-error" action={<Button size="sm" onClick={() => retryLatest ? jumpToLatest() : void load(retryDirection.current)}>{t.sessionDetail.retryEarlier}</Button>}>{pageError}</Notice> : null}
     {!following || connection === "detached" ? <button className="conversation-jump-latest conversation-chrome-theme" type="button" onClick={() => {
       scrollInput.clear(); resumeFollowing(); jumpToLatest();
     }}><ChevronDown size={ICON.sm} />{t.conversation.jumpToLatest}</button> : null}

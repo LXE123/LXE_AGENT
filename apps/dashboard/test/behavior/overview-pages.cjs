@@ -24,13 +24,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await waitFor("document.querySelectorAll('.usage-chart-day').length===30", "30 days rendered");
     assert.equal(await js("document.querySelectorAll('.usage-summary-value').length"), 5);
     await focus('.usage-chart-day[tabindex="0"]');
-    await waitFor("Boolean(document.querySelector('[role=tooltip]'))", "focused day data");
-    assert.ok(await js("document.querySelector('[role=tooltip]').textContent.includes(document.activeElement.dataset.day)"));
+    await waitFor("Boolean(document.querySelector('.usage-chart-tooltip[role=tooltip]'))", "focused day data");
+    assert.ok(await js("document.querySelector('.usage-chart-tooltip[role=tooltip]').textContent.includes(document.activeElement.dataset.day)"));
     await key("Left");
     assert.equal(await js("document.activeElement.dataset.day===document.querySelectorAll('.usage-chart-day')[28].dataset.day"), true);
     await key("Home");
     assert.equal(await js("document.activeElement===document.querySelector('.usage-chart-day')"), true);
-    await key("Escape"); assert.equal(await js("Boolean(document.querySelector('[role=tooltip]'))"), false);
+    await key("Escape"); assert.equal(await js("Boolean(document.querySelector('.usage-chart-tooltip[role=tooltip]'))"), false);
     await click('.usage-chart-side input[value=line]');
     assert.equal(await js("document.querySelectorAll('.usage-chart-lines polyline').length"), 1);
     for (const days of [7, 90, 30]) {
@@ -44,6 +44,22 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     for (let i = 1; i <= 2; i++) {
       await click(`.usage-breakdown:nth-child(${i}) > summary`);
       assert.ok(await js(`document.querySelector('.usage-breakdown:nth-child(${i})').open && document.querySelector('.usage-breakdown:nth-child(${i}) tbody tr').checkVisibility()`));
+    }
+    for (const theme of ["light", "dark"]) {
+      await js(`document.documentElement.dataset.theme='${theme}'`); await settle();
+      const tables = await js(`[...document.querySelectorAll('.usage-breakdown table')].map(table => {
+        const section = table.closest('details'), scroller = table.parentElement;
+        let surface = section;
+        while (getComputedStyle(surface).backgroundColor === 'rgba(0, 0, 0, 0)') surface = surface.parentElement;
+        return {
+          named: table.ariaLabel === section.querySelector('summary span').textContent,
+          maxHeight: getComputedStyle(scroller).maxHeight,
+          headerMatchesSurface: getComputedStyle(table.tHead).backgroundColor === getComputedStyle(surface).backgroundColor,
+          numeric: [...table.tHead.rows[0].cells].map(th => th.hasAttribute('data-numeric')),
+        };
+      })`);
+      assert.deepEqual(tables, [[false, true, false], [false, true, true, true, true, false]].map(numeric =>
+        ({ named: true, maxHeight: "360px", headerMatchesSurface: true, numeric })));
     }
   });
   await step("activity charts remain readable across themes and narrow windows", async () => {
@@ -79,11 +95,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     } finally { win.webContents.debugger.detach(); await win.setContentSize(1200, 900); }
   });
   await step("workbench directory preserves all destinations and works in both themes", async () => {
-    const tab = index => `.workbench-subnav .workspace-subnav-item:nth-child(${index})`;
+    const tab = index => `.workbench-index-header nav button:nth-child(${index})`;
     const listed = (index, count) => `document.querySelector('${tab(index)}')?.getAttribute('aria-current')==='page' && document.querySelectorAll('.workbench-tool-card').length===${count}`;
-    const groups = [{ index: 1, count: 1, name: "tasks" }, { index: 2, count: 4, name: "tools" }];
+    // No installed skill declares a task here, so the tasks page explains where tasks come from.
+    const noTasks = `${listed(1, 0)} && Boolean(document.querySelector('.workbench-task-notice button'))`;
+    const groups = [{ index: 1, count: 0, name: "tasks" }, { index: 2, count: 3, name: "tools" }];
     await open("workbench");
-    await waitFor(listed(1, 1), "workbench opens on skill tasks");
+    await waitFor(noTasks, "workbench opens on skill tasks");
     for (const group of groups) {
       await click(tab(group.index));
       await waitFor(listed(group.index, group.count), group.name + " directory");
@@ -102,7 +120,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     }
     const toggle = layout => `.workbench-index-bar input[value=${layout}]`;
     await click(tab(2));
-    await waitFor(listed(2, 4), "tools before card view");
+    await waitFor(listed(2, 3), "tools before card view");
     assert.equal(await js(`document.querySelector('${toggle("list")}').checked`), true);
     await click(toggle("grid"));
     await waitFor("document.querySelector('.workbench-tool-grid')?.dataset.layout==='grid'", "card view");
@@ -118,10 +136,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await waitFor("document.querySelector('.workbench-tool-grid')?.dataset.layout==='list'", "back to list view");
     await win.setContentSize(480, 900);
     await open("workbench", "en");
-    await waitFor(listed(1, 1), "narrow directory");
+    await waitFor(noTasks, "narrow directory");
     await click(tab(2));
-    await waitFor(listed(2, 4), "narrow tools");
-    await noOverflow(".content-panel, .workbench-index, .workbench-tool-card, .workbench-subnav");
+    await waitFor(listed(2, 3), "narrow tools");
+    await noOverflow(".content-panel, .workbench-index, .workbench-tool-card, .workbench-index-header nav");
     await screenshot("workbench-narrow-en");
     await win.setContentSize(1200, 900);
   });
@@ -190,7 +208,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await waitFor("!document.querySelector('.runtime-status-popover:popover-open')", "outside click dismisses the status");
     assert.equal(await js("document.querySelector('.team-skills-viewport > iframe')?.contentDocument.querySelector('webview').getWebContentsId()"), guest.id);
     await js("history.back()");
-    await waitFor("document.querySelectorAll('.workbench-tool-card').length===1", "back restores the directory");
+    await waitFor("Boolean(document.querySelector('.workbench-task-notice'))", "back restores the directory");
     assert.ok(!guest.isDestroyed(), "switching away keeps the catalog guest alive");
     assert.ok(await js("document.querySelector('.team-skills-page').hidden"));
     await click(".tab-team-skills");

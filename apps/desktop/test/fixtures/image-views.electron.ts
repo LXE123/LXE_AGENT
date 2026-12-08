@@ -58,7 +58,7 @@ app.whenReady().then(async () => {
     await js("document.querySelector('.image-view-summary').click()");
     await wait("document.querySelectorAll('.sent-image-tile').length===2");
     // Reopen using disk-derived history rather than live state.
-    await js(`window.fixtureHistory(${JSON.stringify(data.messages)})`);
+    await js(`window.fixtureLive(${JSON.stringify(data.historySteps)})`);
     await wait("document.querySelectorAll('.sent-image-tile img').length===2");
     assert.equal(await js("document.querySelectorAll('.image-view-summary').length"), 1);
     assert.deepEqual(await js(`[...document.querySelectorAll('.sent-image-tile')].map(tile=>{
@@ -75,7 +75,7 @@ app.whenReady().then(async () => {
     await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
     await wait("!document.querySelector('dialog:modal')");
     await js("window.fixtureSession('other')");
-    await wait("document.querySelectorAll('.sent-attachment-error').length===2");
+    await wait("document.querySelectorAll('.sent-image-item [role=alert]').length===2");
     rmSync(paths[0]!);
     await js("window.fixtureSession('image-fixture')");
     await wait("document.querySelectorAll('.sent-image-tile img').length===2");

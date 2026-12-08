@@ -10,12 +10,13 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Any, Protocol, Sequence
 
-from services.mabang.official_api import OfficialApiError, diagnostic, invalid, post_json
+from services.mabang.official_api import OfficialApiError, RequestMetrics, diagnostic, invalid, post_json
 
 from .store_resolver import fetch_fba_stores, match_legacy_fba_store
 
 OFFICIAL_LOOKUP_TIMEOUT_SECONDS = 25 * 60
 COMBO_WORKERS = 4
+COMBO_BATCH_SIZE = 20
 # Published hwc-get-listing request sites; uk is normalized to gb by _site.
 # Unknown response codes (for example o5) are not country aliases.
 LISTING_COUNTRY_SITES = frozenset(
@@ -254,16 +255,17 @@ def _parse_combo(row: dict[str, Any], context: str) -> ComboSku:
     return ComboSku(clean_text(row["comboSku"]), tuple(components))
 
 
-async def _fetch_combo(sku: str, *, allow_missing: bool = False) -> ComboSku | None:
+async def _fetch_combo_batch(skus: list[str], *, allow_missing: bool) -> dict[str, ComboSku]:
+    expected = {normalize_sku_key(sku) for sku in skus}
+    found: dict[str, ComboSku] = {}
     count = 0
     total: int | None = None
     page = 1
     seen: set[str] = set()
-    found: ComboSku | None = None
     while True:
-        context = f"组合SKU={sku} page={page}"
+        context = f"组合SKU批量={skus!r} page={page}"
         payload = await post_json("combo-skus/search", {
-            "comboSku": sku, "page": page, "rowsPerPage": 20, "showCost": 0,
+            "comboSkuList": skus, "page": page, "rowsPerPage": 20, "showCost": 0,
         }, context=context)
         data = payload.get("data")
         if not isinstance(data, dict) or not isinstance(data.get("data"), list):
@@ -285,31 +287,43 @@ async def _fetch_combo(sku: str, *, allow_missing: bool = False) -> ComboSku | N
         for row in records:
             if not isinstance(row, dict) or not clean_text(row.get("comboSku")):
                 invalid(context, "组合记录缺少 comboSku", row)
-            if normalize_sku_key(row["comboSku"]) != normalize_sku_key(sku):
+            key = normalize_sku_key(row["comboSku"])
+            if key not in expected:
                 continue
             combo = _parse_combo(row, context)
-            if found is not None and found != combo:
+            if key in found and found[key] != combo:
                 invalid(context, "同名组合定义冲突", row)
-            found = combo
+            found[key] = combo
         count += len(records)
         if count == total:
-            if found is None and not allow_missing:
-                invalid(context, "Listing 已标记为组合 SKU，但未找到精确匹配的组合明细", payload)
+            if not allow_missing and len(found) != len(expected):
+                missing = [sku for sku in skus if normalize_sku_key(sku) not in found]
+                invalid(context, f"Listing 已标记为组合 SKU，但未找到精确匹配的组合明细: {missing}", payload)
             return found
         page += 1
 
 
-async def fetch_combo_sku_map(combo_skus: list[str]) -> dict[str, ComboSku]:
-    skus = list({normalize_sku_key(sku): clean_text(sku) for sku in combo_skus if normalize_sku_key(sku)}.values())
-    pending = iter(skus)
+async def fetch_combo_sku_map(
+    combo_skus: list[str], *, allow_missing: bool = False, metrics: RequestMetrics | None = None,
+) -> dict[str, ComboSku]:
+    unique = {normalize_sku_key(sku): clean_text(sku) for sku in combo_skus if normalize_sku_key(sku)}
+    skus = list(unique.values())
+    offsets = range(0, len(skus), COMBO_BATCH_SIZE)
+    pending = iter(offsets)
     results: dict[str, ComboSku] = {}
+    checked = 0
 
     async def worker() -> None:
-        for sku in pending:
-            results[normalize_sku_key(sku)] = await _fetch_combo(sku)
-            _progress(f"组合明细 {len(results)}/{len(skus)}")
+        nonlocal checked
+        for offset in pending:
+            batch = skus[offset:offset + COMBO_BATCH_SIZE]
+            if metrics is not None:
+                metrics.batch_count += 1
+            results.update(await _fetch_combo_batch(batch, allow_missing=allow_missing))
+            checked += len(batch)
+            _progress(f"组合 SKU 核验 {checked}/{len(skus)}")
 
-    tasks = [asyncio.create_task(worker()) for _ in range(min(COMBO_WORKERS, len(skus)))]
+    tasks = [asyncio.create_task(worker()) for _ in range(min(COMBO_WORKERS, len(offsets)))]
     try:
         await asyncio.gather(*tasks)
     finally:
@@ -317,7 +331,7 @@ async def fetch_combo_sku_map(combo_skus: list[str]) -> dict[str, ComboSku]:
             if not task.done():
                 task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-    return {normalize_sku_key(sku): results[normalize_sku_key(sku)] for sku in skus}
+    return {key: results[key] for key in unique if key in results}
 
 
 async def fetch_inventory_combos(
