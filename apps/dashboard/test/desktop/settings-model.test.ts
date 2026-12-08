@@ -5,6 +5,7 @@ import {
   desktopCloudShortcutAvailable,
   desktopSettingsForm,
   desktopSettingsFormAfterClear,
+  selectZiniaoAppCandidate,
   desktopYacangCredentialsChanged,
   ERP_INTEGRATIONS,
   desktopLoggingSinkView,
@@ -143,6 +144,49 @@ describe("desktop settings navigation model", () => {
   });
 });
 
+describe("ZiNiao app candidate selection", () => {
+  const v6 = { path: "D:\\ZiNiao\\ziniao.exe", version: "v6" } as const;
+  const v5 = { path: "D:\\ZiNiao\\5.2\\SuperBrowser.exe", version: "v5" } as const;
+  const setup = setupState();
+  const saved = setup.ziniao;
+  const form = { ...desktopSettingsForm(setup), ziniaoVersion: "v5" as const };
+  const scan = { apps: [v6, v5], saved, form, platform: "win32", manual: false } as const;
+  const missing = { ...saved, managed: true, username: "user", app_path: "D:\\ZiNiao\\5.1\\SuperBrowser.exe",
+    app_version: "v5" as const, app_path_missing: true };
+  const repair = { ...scan, saved: missing, form: { ...form, ziniaoAppPath: missing.app_path } };
+
+  test("leaves the path empty after clearing a managed integration", () => {
+    const cleared = { ...scan, saved: { ...saved, managed: true } };
+    expect(selectZiniaoAppCandidate(cleared)).toBeNull();
+    expect(selectZiniaoAppCandidate({ ...cleared, form: { ...form, ziniaoCompany: "  " } })).toBeNull();
+  });
+
+  test("uses the first candidate for an empty saved path with a saved or draft company or username", () => {
+    expect(selectZiniaoAppCandidate({ ...scan, saved: { ...saved, username: "user" } })).toEqual(v6);
+    expect(selectZiniaoAppCandidate({ ...scan, saved: { ...saved, company: "LXE" } })).toEqual(v6);
+    expect(selectZiniaoAppCandidate({ ...scan, form: { ...form, ziniaoCompany: "LXE" } })).toEqual(v6);
+    expect(selectZiniaoAppCandidate({ ...scan, form: { ...form, ziniaoUsername: "user" } })).toEqual(v6);
+  });
+
+  test("repairs a missing path only with the version currently selected in the form", () => {
+    expect(selectZiniaoAppCandidate({ ...repair, apps: [v6] })).toBeNull();
+    expect(selectZiniaoAppCandidate(repair)).toEqual(v5);
+    expect(selectZiniaoAppCandidate({ ...repair, form: { ...repair.form, ziniaoVersion: "v6" } })).toEqual(v6);
+    expect(selectZiniaoAppCandidate({ ...repair, platform: "darwin" })).toEqual(v6);
+  });
+
+  test("preserves a valid saved path and a path the user already edited", () => {
+    expect(selectZiniaoAppCandidate({ ...repair, saved: { ...missing, app_path_missing: false } })).toBeNull();
+    expect(selectZiniaoAppCandidate({ ...repair, form: { ...repair.form, ziniaoAppPath: v5.path } })).toBeNull();
+  });
+
+  test("manual detection prefers the selected version and falls back to the first candidate", () => {
+    const manual = { ...scan, manual: true };
+    expect(selectZiniaoAppCandidate(manual)).toEqual(v5);
+    expect(selectZiniaoAppCandidate({ ...manual, apps: [v6] })).toEqual(v6);
+    expect(selectZiniaoAppCandidate({ ...manual, apps: [] })).toBeNull();
+  });
+});
 
 test("ERP navigation aggregates configured platforms and drafts independently", () => {
   const setup = setupState();

@@ -249,6 +249,7 @@ const desktop = {
   getWorkspaceApplications: async () => [{ id: "finder", name: "Finder", icon: null }],
   openWorkspace: async (directory: string) => { calls.push({ operation: "openWorkspace", input: directory }); },
   platform: fixturePlatform,
+  detectZiniaoApps: async () => [],
   getSetupState: async () => setupState({ complete }),
   getAccount: async () => null,
   getHealth: async () => ({ ...health }),

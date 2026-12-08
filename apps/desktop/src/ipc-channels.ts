@@ -23,6 +23,7 @@ export const IPC_CHANNELS = {
   selectWorkspace: "lxe:desktop:select-workspace",
   getWorkspaceApplications: "lxe:desktop:workspace-applications",
   openWorkspace: "lxe:desktop:open-workspace",
+  detectZiniaoApps: "lxe:desktop:detect-ziniao-apps",
   selectZiniaoApp: "lxe:desktop:select-ziniao-app",
   selectZiniaoWebDriverDirectory: "lxe:desktop:select-ziniao-webdriver-directory",
   selectCloudEnrollment: "lxe:desktop:select-cloud-enrollment",
