@@ -33,6 +33,31 @@ Assert ([IO.File]::ReadAllText((Join-Path $install 'a.exe')) -eq 'new-a') 'New p
 Run 'Commit'
 Assert (-not (Test-Path -LiteralPath $backup)) 'Backup not cleaned after commit'
 $passed += 'promote/commit preserves var and handles Unicode/space paths'
+Prepare 'running-old'
+$sibling = $install + '.other'
+[IO.Directory]::CreateDirectory($sibling) | Out-Null
+$ping = Join-Path $env:SystemRoot 'System32\ping.exe'
+$runnerPath = Join-Path $install 'runner.exe'
+$siblingPath = Join-Path $sibling 'runner.exe'
+Copy-Item -LiteralPath $ping -Destination $runnerPath
+Copy-Item -LiteralPath $ping -Destination $siblingPath
+$siblingRunner = $null
+$runner = Start-Process -FilePath $runnerPath -ArgumentList '-n 120 127.0.0.1' -WindowStyle Hidden -PassThru
+try {
+    $siblingRunner = Start-Process -FilePath $siblingPath -ArgumentList '-n 120 127.0.0.1' -WindowStyle Hidden -PassThru
+    Assert (-not $runner.HasExited) 'Install runner exited before promotion'
+    Assert (-not $siblingRunner.HasExited) 'Sibling runner exited before promotion'
+    Run 'Promote'
+    Assert ([IO.File]::ReadAllText((Join-Path $install 'a.exe')) -eq 'new-a') 'New program not promoted'
+    Assert $runner.HasExited 'Install runner still running after promotion'
+    Assert (-not $siblingRunner.HasExited) 'Promotion stopped the sibling runner'
+    Assert ([IO.File]::ReadAllText($result).Contains("Stopped running program before replacement: $($runner.Id) ")) 'Install runner stop was not logged'
+} finally {
+    if ($siblingRunner -and -not $siblingRunner.HasExited) { Stop-Process -InputObject $siblingRunner -Force }
+    if (-not $runner.HasExited) { Stop-Process -InputObject $runner -Force }
+}
+Run 'Commit'
+$passed += 'running-old stops the install runner and leaves the sibling runner running'
 Prepare 'rollback'
 Run 'Promote'; Run 'Rollback'; Run 'Rollback'
 Assert ([IO.File]::ReadAllText((Join-Path $install 'a.exe')) -eq 'old-a') 'Rollback did not restore old program'

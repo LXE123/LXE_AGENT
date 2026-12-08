@@ -1,6 +1,6 @@
-import {spawn,spawnSync,type SpawnOptions} from "node:child_process";
+import {spawnSync} from "node:child_process";
 import {createHash} from "node:crypto";
-import {join,win32} from "node:path";
+import {join} from "node:path";
 
 /** appId in apps/desktop/electron-builder.yml. */
 export const DESKTOP_APP_ID="com.lxe.agent";
@@ -35,23 +35,4 @@ catch [System.UnauthorizedAccessException] { 'LXE_INSTALLER=running' }`;
  if(result.status===0&&/LXE_INSTALLER=absent/.test(stdout))return false;
  const detail=(String(result.stderr??"")||stdout).slice(-2000);
  throw new Error(`Installer probe failed (exit=${result.status}, signal=${result.signal}${result.error?`, error=${result.error.message}`:""}): ${detail}`);
-}
-
-type SpawnNotice = (file:string,args:string[],options:SpawnOptions)=>{unref():void};
-
-export function showInstallingNotice(version:string,spawnFn:SpawnNotice=spawn):void{
- const windowsDirectory=process.env.SystemRoot||"C:\\Windows";
- const powershell=win32.join(windowsDirectory,"System32","WindowsPowerShell","v1.0","powershell.exe");
- // PowerShell accepts both straight and curly single quotes as string delimiters.
- const escapedVersion=version.replace(/['\u2018-\u201b]/g,quote=>quote+quote);
- // WScript.Shell.Popup is a plain Win32 message box. Windows Forms refuses to show
- // one outside an interactive session, and DefaultDesktopOnly returns at once there.
- // 0x50040 = MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST, no timeout.
- const script=`[void](New-Object -ComObject WScript.Shell).Popup(
- '正在安装 ${escapedVersion}，完成后会自动打开新版本。\r\n\r\n请等待安装窗口完成，无需重新打开应用。',
- 0,
- 'LXE Agent 正在更新',
- 0x50040)`;
- spawnFn(powershell,["-NoLogo","-NoProfile","-NonInteractive","-WindowStyle","Hidden","-EncodedCommand",
-  Buffer.from(script,"utf16le").toString("base64")],{detached:true,stdio:"ignore",cwd:windowsDirectory}).unref();
 }

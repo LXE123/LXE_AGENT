@@ -71,6 +71,35 @@ try {
         [IO.Directory]::CreateDirectory($InstallRoot) | Out-Null
         [IO.Directory]::CreateDirectory((Join-Path $BackupRoot 'program')) | Out-Null
         if ([IO.File]::Exists($journalPath)) { throw 'Transaction already exists; restore it before retrying' }
+        $installPrefix = $InstallRoot + '\'
+        $stopped = foreach ($process in Get-Process -ErrorAction SilentlyContinue) {
+            if ($process.Id -eq $PID) { continue }
+            try { $path = $process.Path } catch { continue }
+            if (-not $path -or -not $path.StartsWith($installPrefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
+            try {
+                # Keep a handle to this process so we can wait even if it exits immediately.
+                $null = $process.Handle
+                Stop-Process -Id $process.Id -Force -ErrorAction Stop
+                @{ Process = $process; Path = $path }
+            } catch {
+                [IO.File]::AppendAllText($ResultPath, ("`r`nFailed to stop $($process.Id) ${path}: " + $_.Exception.ToString()), $utf8)
+            }
+        }
+        $wait = [Diagnostics.Stopwatch]::StartNew()
+        foreach ($target in $stopped) {
+            $process = $target.Process
+            try {
+                $remaining = [int][Math]::Max(0L, 15000 - $wait.ElapsedMilliseconds)
+                if ($process.WaitForExit($remaining)) {
+                    $message = "Stopped running program before replacement: $($process.Id) $($target.Path)"
+                } else {
+                    $message = "Timed out waiting for $($process.Id) $($target.Path) to exit before replacement"
+                }
+            } catch {
+                $message = "Failed to wait for $($process.Id) $($target.Path): " + $_.Exception.ToString()
+            }
+            [IO.File]::AppendAllText($ResultPath, ("`r`n" + $message), $utf8)
+        }
         $script:journal = @{install=$InstallRoot;stage=$StageRoot;backup=$BackupRoot;old=@();new=@()}
         Write-Journal
         # var remains in place, including when it is a user-managed junction.
