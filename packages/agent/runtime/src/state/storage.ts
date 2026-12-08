@@ -1261,16 +1261,17 @@ export class SqliteRuntimeStore implements RuntimeStore {
     targetUrl: string,
     cutoff: number,
     limit = 200,
+    uploadOwner = "device",
   ): { turns: JsonObject[]; acknowledged_sequence: number; has_more: boolean } {
-    return this.usage().exportTurnUsageBatch(targetUrl, cutoff, limit);
+    return this.usage().exportTurnUsageBatch(targetUrl, cutoff, limit, uploadOwner);
   }
 
-  acknowledgeTurnUsage(targetUrl: string, sequence: number): void {
-    this.usage().acknowledgeTurnUsage(targetUrl, sequence);
+  acknowledgeTurnUsage(targetUrl: string, sequence: number, uploadOwner = "device"): void {
+    this.usage().acknowledgeTurnUsage(targetUrl, sequence, uploadOwner);
   }
 
-  turnUsageAcknowledgedSequence(targetUrl: string): number | undefined {
-    return this.usage().turnUsageAcknowledgedSequence(targetUrl);
+  turnUsageAcknowledgedSequence(targetUrl: string, uploadOwner = "device"): number | undefined {
+    return this.usage().turnUsageAcknowledgedSequence(targetUrl, uploadOwner);
   }
 
   private ensureWorkspace(directory: string): void {

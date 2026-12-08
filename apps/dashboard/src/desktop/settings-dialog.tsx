@@ -72,7 +72,7 @@ function DesktopSettingsNavigation({
   const groups: Array<{ label: string; items: Array<[DesktopSettingsSection, string, string, LucideIcon]> }> = [
     { label: t.desktop.preferencesGroup, items: [
       ["appearance", t.desktop.sectionTitles.appearance, t.desktop.fontSizeStatus(fontSizeLabel(t.desktop, fontSize)), Palette],
-      ...(showStatus ? [["account", t.desktop.sectionTitles.account, "", UserRound] as [DesktopSettingsSection, string, string, LucideIcon]] : []),
+      ["account", t.desktop.sectionTitles.account, "", UserRound],
       ["base", t.desktop.sectionTitles.base, desktopSettingsSectionStatus(t.desktop, "base", setup), Settings2],
       ["cloud", t.desktop.sectionTitles.cloud, cloud.device_context ? t.desktop.cloud.permission.status[cloud.permission_status] : t.desktop.cloudStates[cloud.connection], Cloud],
       ["usage", t.desktop.sectionTitles.usage, t.desktop.usage.availableBalance, Wallet],
@@ -170,7 +170,7 @@ function SettingsSection({ settings, preferences, baseline }: {
         />
       );
     case "account":
-      return <AccountPanel desktop={desktop} headingRef={sectionHeadingRef} />;
+      return <AccountPanel desktop={desktop} headingRef={sectionHeadingRef} cloud={cloud} onboarding={settings.onboarding} />;
     case "appearance":
       return (
         <DesktopAppearancePanel

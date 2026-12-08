@@ -86,7 +86,7 @@ export function DesktopCloudPanel({
   return (
     <section className="desktop-settings-section desktop-cloud-panel">
       <DesktopSectionHeading
-        badge={!cloud.configured && !cloud.device_context?.device
+        badge={cloud.auth_mode !== "account" && !cloud.configured && !cloud.device_context?.device
           ? supported
             ? t.desktop.cloud.unconfiguredBadge
             : t.desktop.cloud.unsupportedBadge
@@ -96,6 +96,8 @@ export function DesktopCloudPanel({
         title={t.desktop.sectionTitles.cloud}
       />
       <NativeCloudPanel cloud={cloud} />
+      {cloud.auth_mode === "account" && cloud.configured && <Notice>{t.desktop.account.deviceFallback}</Notice>}
+      {cloud.auth_mode !== "account" && <>
       <h3 className="desktop-cloud-permission-heading">{t.desktop.cloud.permission.enrollmentTitle}</h3>
       {!cloud.configured && nativeConnected ? <p className="desktop-form-hint">{t.desktop.cloud.permission.enrollmentUnconfigured}</p> : null}
       {!cloud.configured && !nativeConnected ? <p className="desktop-form-hint">{t.desktop.cloud.permission.enrollmentHint}</p> : null}
@@ -213,6 +215,7 @@ export function DesktopCloudPanel({
           </div>
         </div>
       ) : null}
+      </>}
       <h3 className="desktop-cloud-permission-heading">{t.desktop.cloud.permission.contextTitle}</h3>
       <DeviceContextPanel cloud={cloud} busy={activating} onRefresh={onRefreshContext} onConfirm={onConfirmDevice} />
     </section>

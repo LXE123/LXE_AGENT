@@ -1,5 +1,5 @@
 import { isIP } from "node:net";
-import type { DesktopObservedDevice, DesktopSkillType } from "@lxe/desktop-protocol";
+import { isAccountPrincipalKind, type DesktopObservedDevice, type DesktopSkillType } from "@lxe/desktop-protocol";
 import type { DesktopCloudPermissionSnapshot } from "@lxe/desktop-protocol";
 
 const PERMISSION_RESPONSE_SCHEMA_V2 = "lxe.device-permission.v2";
@@ -307,15 +307,20 @@ export function validatePermissionUpdate(previous: DesktopCloudPermissionSnapsho
   return !permissionSnapshotsEqual(previous, next);
 }
 
+function validPrincipalAddress(kind: unknown, ip: unknown): ip is string {
+  if (typeof kind !== "string" || typeof ip !== "string") return false;
+  return isAccountPrincipalKind(kind) ? ip === "" :
+    (kind === "managed_device" || kind === "system_administrator") && isIP(ip) !== 0;
+}
+
 export function parseDeviceContext(value: unknown, deviceId: string | undefined, vpnIp: string | undefined, verifiedAt: number): DesktopCloudPermissionSnapshot {
   const context = objectValue(value);
   const device = objectValue(context?.device);
   if (context?.response_schema !== "lxe.device-context.v1" || !device
-    || !["managed_device", "system_administrator"].includes(String(device.kind))
     || typeof device.display_name !== "string" || !device.display_name.trim()) {
     throw new Error("Invalid device context schema or device fields");
   }
-  if (typeof device.id !== "string" || !device.id.trim() || typeof device.wireguard_ip !== "string" || !isIP(device.wireguard_ip)) throw new Error("Invalid device identity");
+  if (typeof device.id !== "string" || !device.id.trim() || !validPrincipalAddress(device.kind, device.wireguard_ip)) throw new Error("Invalid device identity");
   if ((deviceId !== undefined && device.id !== deviceId) || (vpnIp !== undefined && device.wireguard_ip !== vpnIp)) {
     throw new Error("Device context identity mismatch");
   }
@@ -330,8 +335,7 @@ export function parseObservedDevice(value: unknown): DesktopObservedDevice | nul
   const v = objectValue(value);
   if (!v || typeof v.server_url !== "string" || typeof v.id !== "string" || !v.id.trim()
     || typeof v.display_name !== "string" || !v.display_name.trim()
-    || typeof v.wireguard_ip !== "string" || !isIP(v.wireguard_ip)
-    || !["managed_device", "system_administrator"].includes(String(v.kind))) return null;
+    || !validPrincipalAddress(v.kind, v.wireguard_ip)) return null;
   try { const url = new URL(v.server_url); if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) return null; } catch { return null; }
   return { server_url: v.server_url, id: v.id, kind: v.kind as DesktopObservedDevice["kind"], display_name: v.display_name, wireguard_ip: v.wireguard_ip };
 }

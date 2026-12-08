@@ -87,10 +87,11 @@ const createStore = async (prefix: string): Promise<SqliteRuntimeStore> => {
 const recordTurn = async (
   store: SqliteRuntimeStore,
   turnId: string,
-  options: { startedAt?: number; tools?: number } = {},
+  options: { startedAt?: number; tools?: number; owner?: string } = {},
 ): Promise<void> => {
   await store.recordTurn("s1", {
     turn_id: turnId,
+    ...(options.owner && { upload_owner: options.owner }),
     started_at: options.startedAt ?? Date.now() / 1_000,
     platform: "feishu",
     bot_app_id: "cli_app",
@@ -173,6 +174,37 @@ const schedulerFor = (
 });
 
 describe("TurnUsageSyncService", () => {
+  test("only the active principal uploads and advances its own cursor across switches", async () => {
+    const store = await createStore("lxe-usage-owners-");
+    const url = "https://cloud.example";
+    const uploads: UploadedBatch[] = [];
+    try {
+      for (const [i, owner] of ["device", "account:a", "unattributed", "account:b", "account:a"].entries()) {
+        await recordTurn(store, "turn-" + i, { owner });
+      }
+      // Re-recording an existing turn can update its metrics, but its first owner is immutable.
+      await recordTurn(store, "turn-1", { owner: "account:b" });
+      const page = store.exportTurnUsageBatch(url, 0, 1, "account:a");
+      expect(page).toMatchObject({ has_more: true, acknowledged_sequence: 1, turns: [{ turn_id: "turn-1" }] });
+      expect(page.turns[0]!.items).toHaveLength(2);
+      expect(store.exportTurnUsageBatch(url, 0, 1, "account:b").has_more).toBe(false);
+      expect(store.exportTurnUsageBatch(url, 0, 1, "unattributed").turns).toEqual([]);
+      for (const owner of ["unattributed", "account:b", "account:a", "device", "account:b"]) {
+        const service = schedulerFor(store, ackingFetch(uploads), { environment: { LXE_USAGE_OWNER: owner } });
+        try {
+          const result = await service.syncDataServer();
+          if (owner === "unattributed") expect(result).toEqual({ uploaded: false, skipped_reason: "unconfirmed_owner" });
+        } finally { await service.stop(); }
+      }
+      expect(uploads.map(u => u.body.turns.map((t: { turn_id: string }) => t.turn_id)))
+        .toEqual([["turn-3"], ["turn-1", "turn-4"], ["turn-0"]]);
+      expect(store.turnUsageAcknowledgedSequence(url)).toBe(1);
+      expect(store.turnUsageAcknowledgedSequence(url, "account:a")).toBe(5);
+      expect(store.turnUsageAcknowledgedSequence(url, "account:b")).toBe(4);
+      expect(store.turnUsageAcknowledgedSequence(url, "unattributed")).toBeUndefined();
+      expect(store.turnUsageAcknowledgedSequence("other-target", "account:a")).toBeUndefined();
+    } finally { await store.stop(); }
+  });
   test("disabled sync schedules no work", async () => {
     const store = await createStore("lxe-usage-sync-disabled-");
     const clock = new ManualTurnUsageSyncClock();
@@ -540,4 +572,28 @@ describe("TurnUsageSyncService", () => {
     await scheduler.stop();
     await store.stop();
   });
+});
+
+test.each([
+  ["http://127.0.0.1:34821/", "https://cloud.example/", true],
+  ["http://remote.example:34821", "https://cloud.example", false],
+  ["http://127.0.0.1:34821", "https://other.example", false],
+  ["http://127.0.0.1:34821/path", "https://cloud.example", false],
+] as const)("turn usage scopes the loopback token and checkpoints the upstream (%s, %s)", async (proxy, upstream, enabled) => {
+  const store = await createStore("lxe-account-usage-");
+  try {
+    await recordTurn(store, "turn-1");
+    const uploads: UploadedBatch[] = [];
+    const send = ackingFetch(uploads);
+    const service = schedulerFor(store, (input, init) => {
+      const headers = new Headers(init?.headers);
+      expect(headers.get("X-LXE-Proxy-Token")).toBe(enabled ? "local-token" : null);
+      return send(input, init);
+    }, {environment:{LXE_CLOUD_PROXY_URL:proxy,LXE_CLOUD_PROXY_UPSTREAM:upstream,LXE_CLOUD_PROXY_TOKEN:"local-token"}});
+    expect((await service.syncDataServer()).uploaded).toBe(true);
+    expect(uploads[0]?.url).toBe((enabled ? "http://127.0.0.1:34821" : "https://cloud.example") + "/api/v1/agent-data/turn-usage/batches");
+    expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(1);
+    expect(store.turnUsageAcknowledgedSequence("http://127.0.0.1:34821") ?? 0).toBe(0);
+    await service.stop();
+  } finally { await store.stop(); }
 });

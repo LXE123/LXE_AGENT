@@ -384,10 +384,14 @@ export type DesktopCloudDependencyState =
   | "installing_wireguard_tools"
   | "error";
 
+export function isAccountPrincipalKind(kind: string): kind is "feishu_user" | "account_user" {
+  return kind === "feishu_user" || kind === "account_user";
+}
+
 export interface DesktopObservedDevice {
   server_url: string;
   id: string;
-  kind: "managed_device" | "system_administrator";
+  kind: "managed_device" | "system_administrator" | "feishu_user" | "account_user";
   display_name: string;
   wireguard_ip: string;
 }
@@ -438,9 +442,12 @@ export interface DesktopAccountProfile {
   departments: string[];
   department_sync_status: "ok" | "failed";
   offline?: boolean;
+  expired?: boolean;
 }
 
 export interface DesktopCloudState {
+  auth_mode?: "account" | "device";
+  account_expired?: boolean;
   native_access?: DesktopNativeCloudAccess;
   device_context?: DesktopDeviceContextState;
   configured: boolean;

@@ -24,6 +24,7 @@ SERVER = "https://telemetry.test"
 def isolated_cli(tmp_path, monkeypatch):
     monkeypatch.setenv("LXE_SQLITE_DB_PATH", str(tmp_path / "lxeskill.sqlite3"))
     monkeypatch.delenv(usage.DISABLE_ENV, raising=False)
+    monkeypatch.delenv("LXE_USAGE_OWNER", raising=False)
     monkeypatch.setattr(cli, "activate_project_workspace", lambda: None)
     monkeypatch.setattr(cli, "setup_logging", lambda: None)
     monkeypatch.setattr(cli, "execute_module_json", lambda *a, **kw: (True, [], [], None))
@@ -135,7 +136,7 @@ def test_invalid_url_keeps_rows_without_upload(server, monkeypatch):
     assert cli.main(ARGV) == 0
     assert rows()[0]["uploaded_at"] is None
     with connection_scope() as db:
-        assert not db.execute("SELECT * FROM command_call_upload_state").fetchall()
+        assert not db.execute("SELECT * FROM command_call_owner_upload_state").fetchall()
 
 
 @pytest.mark.parametrize("configured_url", [None, "", SERVER + "/"], ids=["unset", "empty", "override"])
@@ -182,13 +183,13 @@ def test_failed_upload_backs_off_then_resends_the_same_ids(reply, monkeypatch, c
     first_output = capsys.readouterr().out
     assert json.loads(first_output)["ok"] is True
     with connection_scope() as db:
-        retry_at, = db.execute("SELECT retry_after FROM command_call_upload_state").fetchone()
+        retry_at, = db.execute("SELECT retry_after FROM command_call_owner_upload_state WHERE owner_key='device'").fetchone()
         assert before + 600 <= retry_at <= time.time() + 600
     assert cli.main(ARGV) == 0
     assert capsys.readouterr().out == first_output
     assert len(batches) == 1 and all(row["uploaded_at"] is None for row in rows())
     with connection_scope() as db:
-        db.execute("UPDATE command_call_upload_state SET retry_after = 0")
+        db.execute("UPDATE command_call_owner_upload_state SET retry_after = 0 WHERE owner_key='device'")
     assert cli.main(ARGV) == 0
     assert capsys.readouterr().out == first_output
     assert len(batches) == 2 and len(batches[1]) == 3
@@ -293,4 +294,39 @@ def test_wall_clock_timeout_ignores_late_ack(monkeypatch):
     assert finished.wait(1)
     assert rows()[0]["uploaded_at"] is None
     with connection_scope() as db:
-        assert db.execute("SELECT retry_after FROM command_call_upload_state").fetchone()[0] > time.time()
+        assert db.execute("SELECT retry_after FROM command_call_owner_upload_state").fetchone()[0] > time.time()
+
+
+def test_migrates_device_queue_and_backoff_and_isolates_account_uploads(monkeypatch):
+    with connection_scope() as db:
+        db.executescript("""
+            CREATE TABLE command_calls(event_id TEXT PRIMARY KEY, command TEXT, skills TEXT, ok INTEGER,
+                duration_ms INTEGER, occurred_at TEXT, uploaded_at REAL);
+            INSERT INTO command_calls VALUES ('legacy', 'legacy', '[]', 1, 0, '2001-01-01', NULL);
+            CREATE TABLE command_call_upload_state(singleton INTEGER PRIMARY KEY, retry_after REAL NOT NULL);
+            INSERT INTO command_call_upload_state VALUES (1, 9999999999);
+        """)
+
+    batches = []
+
+    def reply(calls):
+        batches.append([call["event_id"] for call in calls])
+        if len(batches) == 1:
+            return 401, {}
+        return 200, {"accepted": len(calls), "duplicates": 0}
+
+    http(monkeypatch, reply)
+    for owner in ["device", " account:a ", "unattributed", "account:b", "account:a", "device"]:
+        monkeypatch.setenv("LXE_USAGE_OWNER", owner)
+        assert cli.main(ARGV) == 0
+    records = rows()
+    assert [row["owner_key"] for row in records if row["uploaded_at"]] == ["account:b"]
+    a_rows = [row["event_id"] for row in records if row["owner_key"] == "account:a"]
+    b_id = next(row["event_id"] for row in records if row["owner_key"] == "account:b")
+    assert batches == [[a_rows[0]], [b_id]]
+    with connection_scope() as db:
+        db.execute("UPDATE command_call_owner_upload_state SET retry_after=0 WHERE owner_key='device'")
+    assert cli.main(ARGV) == 0
+    assert batches[-1] == [row["event_id"] for row in rows() if row["owner_key"] == "device"]
+    assert batches[-1][0] == "legacy"
+    assert {row["owner_key"] for row in rows() if row["uploaded_at"] is None} == {"account:a", "unattributed"}

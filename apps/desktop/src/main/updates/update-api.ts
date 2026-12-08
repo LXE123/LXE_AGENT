@@ -2,13 +2,21 @@ import type {DesktopCloudState,DesktopUpdateIdentity,DesktopUpdateRelease} from 
 import type {LatestUpdate,UpdateApi,UpdateTicket} from "./update-service";
 import {sameIdentity,updateDiagnostic} from "./update-service";
 import {parseUpdateArtifact,parseUpdateRelease,parseSignedArtifact} from "./update-artifacts";
+import {ACCOUNT_EXPIRED} from "../cloud/account-cloud-client";
 
-type UpdateCloudState = Pick<DesktopCloudState,"device_context"|"native_access">;
+interface UpdateAccountAuth {
+ readonly origin: string;
+ readonly mode: "account" | "device";
+ readonly token: string | null;
+ onUnauthorized?(token: string): void;
+}
+
+type UpdateCloudState = Pick<DesktopCloudState,"device_context"|"native_access"|"auth_mode"|"account_expired">;
 
 // Business discovery resolves the company address even without legacy enrollment.
 // Use the same readiness rule for polling and network recovery notifications.
 export function updateConnectionReady(state:UpdateCloudState):boolean {
- return Boolean(state.device_context?.server_url) && !state.device_context?.pending_device
+ return !state.account_expired && Boolean(state.device_context?.server_url) && !state.device_context?.pending_device
   && state.native_access?.status === "connected";
 }
 
@@ -27,23 +35,50 @@ export class UpdateConnectionMonitor {
 
 export class DesktopUpdateApi implements UpdateApi{
  constructor(private cloud:()=>UpdateCloudState,private version:string,private buildId?:string,
-  private request:(url:URL,init:RequestInit)=>Promise<Response> = (url,init)=>fetch(url,init)){}
+  private request:(url:URL,init:RequestInit)=>Promise<Response> = (url,init)=>fetch(url,init),
+  private account?:UpdateAccountAuth){}
  private async call(path:string,body?:unknown):Promise<any>{
   const state=this.cloud();
   if(state.device_context?.pending_device)throw new Error("设备身份已变化，请先确认当前设备后再检查更新");
   const server=state.device_context?.server_url;
   if(!server)throw new Error("更新服务地址为空，无法检查更新");
   const base=new URL(server);
-  if(base.protocol!=="http:"||base.hostname!=="10.88.0.1"||base.port!=="8000"||base.username||base.password)throw new Error("更新服务地址必须是已配置的公司 WireGuard 服务");
-  const response=await this.request(new URL("/api/v1/desktop-updates/"+path,base),{
-   method:body?"POST":"GET",headers:{"X-LXE-Client":"cli",...(body?{"Content-Type":"application/json"}:{})},
-   ...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(15000),redirect:"error",
+  const accountMode = state.auth_mode === "account" || this.account?.mode === "account";
+  const token = accountMode && !state.account_expired ? this.account?.token : null;
+  if (accountMode) {
+   if (!token || this.account?.mode !== "account") throw new Error(ACCOUNT_EXPIRED);
+   if (server !== this.account.origin || base.origin !== server || !["https:", "http:"].includes(base.protocol)) {
+    throw new Error("更新服务地址与飞书账号服务器不匹配");
+   }
+  } else if (base.href !== "http://10.88.0.1:8000/") {
+   throw new Error("更新服务地址必须是已配置的公司 WireGuard 服务");
+  }
+
+  const redact = (value: string) => token ? value.replaceAll(token, "[redacted]") : value;
+  const response = await this.request(new URL("/api/v1/desktop-updates/" + path, base), {
+   method: body ? "POST" : "GET", cache: "no-store", credentials: "omit", redirect: "error",
+   headers: { "X-LXE-Client": "cli", ...(token && { Authorization: "Bearer " + token }),
+    ...(body ? { "Content-Type": "application/json" } : {}) },
+   ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(15000),
+  }).catch(error => {
+   if (token) throw new Error(redact(String(error)));
+   throw error;
   });
-  const text=await response.text();
-  if(text.length>131072)throw new Error("更新服务响应超过大小限制");
-  let result:any;try{result=JSON.parse(text);}catch{throw new Error("更新服务返回非 JSON 响应："+response.status+" "+updateDiagnostic(text));}
-  if(!response.ok)throw new Error("HTTP "+response.status+" "+updateDiagnostic(JSON.stringify(result.detail??result))+
-   (response.headers.has("Retry-After")?"；请在 "+response.headers.get("Retry-After")+" 秒后重试":""));
+  if (response.status === 401 && token) {
+   this.account?.onUnauthorized?.(token);
+   void response.body?.cancel().catch(() => {});
+   throw new Error(ACCOUNT_EXPIRED);
+  }
+  const text = await response.text().catch(error => { throw new Error(redact(String(error))); });
+  if (text.length > 131072) throw new Error("更新服务响应超过大小限制");
+  let result: any;
+  try { result = JSON.parse(text); }
+  catch { throw new Error("更新服务返回非 JSON 响应：" + response.status + " " + updateDiagnostic(redact(text))); }
+  if (!response.ok) {
+   const retry = response.headers.get("Retry-After");
+   throw new Error("HTTP " + response.status + " " + updateDiagnostic(redact(JSON.stringify(result?.detail ?? result))) +
+    (retry ? "；请在 " + redact(retry) + " 秒后重试" : ""));
+  }
   return result;
  }
  async latest():Promise<LatestUpdate>{

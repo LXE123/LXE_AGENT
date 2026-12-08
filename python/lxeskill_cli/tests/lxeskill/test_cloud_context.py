@@ -152,3 +152,15 @@ def test_help_and_invalid_url_without_requests(monkeypatch):
     assert cloud.run_cloud_context(['--help'])[1] == 0
     assert cloud.run_cloud_context([])[1] == 2
     assert cloud.run_cloud_context(['--server', 'http://user:secret@localhost'])[1] == 2
+
+
+@pytest.mark.parametrize("kind", ["feishu_user", "account_user", "managed_device", "system_administrator"])
+def test_principal_address_contract(kind):
+    context = deepcopy(CONTEXT)
+    account = kind in ("feishu_user", "account_user")
+    context["device"].update(kind=kind, wireguard_ip="" if account else "fd00::1")
+    assert cloud.validate_device_context(context) == context
+    for invalid in (None, 42, " ", "bad", "10.88.0.1" if account else ""):
+        context["device"]["wireguard_ip"] = invalid
+        with pytest.raises(ValueError):
+            cloud.validate_device_context(context)

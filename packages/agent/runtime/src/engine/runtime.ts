@@ -423,6 +423,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
       const elapsedMs = Math.max(0, Math.trunc((Date.now() / 1_000 - startedAt) * 1_000));
       try {
         await this.options.store.recordTurn(job.session_id, {
+          upload_owner: String(this.options.environment?.LXE_USAGE_OWNER ?? "").trim() || "device",
           turn_id: job.job_id,
           started_at: startedAt,
           platform: turnPlatform,

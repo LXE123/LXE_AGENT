@@ -94,3 +94,25 @@ test("download tickets resolve the latest company state and retain build binding
  await expect(f.api.ticket(release)).rejects.toThrow("更新服务地址为空");
  expect(f.requests).toHaveLength(1);
 });
+
+test("account updates are pinned to the current session and lock it on unauthorized responses", async () => {
+ const {state} = fixture();
+ const origin = "https://company.test";
+ state.device_context!.server_url = origin;
+ let token: string | null = "account-token";
+ const calls: string[] = [];
+ const api = new DesktopUpdateApi(() => ({...state, auth_mode:"account"}), "1", undefined, async (url, init) => {
+  calls.push(url.origin);
+  expect(new Headers(init.headers).get("Authorization")).toBe("Bearer account-token");
+  expect(new Headers(init.headers).get("X-LXE-Client")).toBe("cli");
+  expect(init).toMatchObject({redirect:"error", credentials:"omit", cache:"no-store"});
+  return new Response(null, {status:401});
+ }, {origin, mode:"account", get token(){return token;}, onUnauthorized:expected=>{expect(expected).toBe(token!);token=null;}});
+ state.device_context!.server_url = "https://other.test";
+ await expect(api.latest()).rejects.toThrow("服务器不匹配");
+ state.device_context!.server_url = origin;
+ await expect(api.latest()).rejects.toThrow("会话已失效");
+ expect(token).toBeNull();
+ await expect(api.latest()).rejects.toThrow("会话已失效");
+ expect(calls).toEqual([origin]);
+});

@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { DesktopAccountProfile } from "@lxe/desktop-protocol";
 import { accountCallbackPage } from "./account-callback-page";
@@ -20,16 +20,30 @@ function parseProfile(value: unknown): DesktopAccountProfile | null {
   return { name, departments, department_sync_status };
 }
 
+type ActiveSession = { token: string; profile: DesktopAccountProfile | null };
+type AccountSession = ActiveSession | { expired: true; profile: DesktopAccountProfile | null };
+
+const expiredProfile = (profile: DesktopAccountProfile | null): DesktopAccountProfile => ({
+  ...(profile ?? { name: "", departments: [], department_sync_status: "ok" }), offline: false, expired: true,
+});
+
 export class AccountCredential {
   constructor(private readonly file: string, private readonly storage: SafeStoragePort & {
     getSelectedStorageBackend?: () => string;
   }) {}
 
+  exists(): boolean { return existsSync(this.file); }
+
   read(): string | null {
     return this.readState()?.token ?? null;
   }
 
-  readState(): { token: string; profile: DesktopAccountProfile | null } | null {
+  readState(): ActiveSession | null {
+    const session = this.readSession();
+    return session && "token" in session ? session : null;
+  }
+
+  readSession(): AccountSession | null {
     let data: Buffer;
     try { data = readFileSync(this.file); } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
@@ -37,27 +51,32 @@ export class AccountCredential {
     }
     const plaintext = this.storage.decryptString(data);
     if (TOKEN.test(plaintext)) return { token: plaintext, profile: null };
-    let state: { token?: unknown; profile?: unknown } | null;
+    let state: { expired?: unknown; token?: unknown; profile?: unknown } | null;
     try { state = JSON.parse(plaintext); } catch {
       throw new Error("无效的桌面会话，解密后的数据不是有效的 JSON。");
     }
+    if (state?.expired === true && !("token" in state)) return { expired: true, profile: parseProfile(state.profile) };
     if (typeof state?.token !== "string" || !TOKEN.test(state.token)) throw new Error("无效的桌面会话，请退出后重新登录。");
     return { token: state.token, profile: parseProfile(state.profile) };
   }
 
   save(token: string, profile?: DesktopAccountProfile | null): void {
+    this.write({ token, ...(profile ? { profile: parseProfile(profile) } : {}) });
+  }
+
+  markExpired(expectedToken?: string): boolean {
+    const state = this.readState();
+    if (!state || (expectedToken !== undefined && state.token !== expectedToken)) return false;
+    this.write({ expired: true, profile: state.profile });
+    return true;
+  }
+
+  private write(session: { token: string; profile?: DesktopAccountProfile | null } | { expired: true; profile: DesktopAccountProfile | null }): void {
     if (!this.storage.isEncryptionAvailable()
       || (process.platform === "linux" && this.storage.getSelectedStorageBackend?.() === "basic_text")) {
       throw new Error("系统安全存储不可用，无法保存登录。");
     }
-    const encrypted = this.storage.encryptString(JSON.stringify({
-      token,
-      profile: profile ? {
-        name: profile.name,
-        departments: profile.departments,
-        department_sync_status: profile.department_sync_status,
-      } : undefined,
-    }));
+    const encrypted = this.storage.encryptString(JSON.stringify(session));
     mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 });
     const temp = this.file + "." + randomToken();
     try {
@@ -72,17 +91,43 @@ export class AccountCredential {
 export class FeishuAccount {
   private pending: { controller: AbortController; result: Promise<DesktopAccountProfile> } | undefined;
 
-  constructor(private readonly credential: Pick<AccountCredential, "read" | "save" | "clear"> & Partial<Pick<AccountCredential, "readState">>,
+  private readonly listeners = new Set<() => void>();
+  readonly serverOrigin: string;
+
+  constructor(private readonly credential: AccountCredential,
     private readonly openBrowser: (url: string) => Promise<void>,
     private readonly transport: (input: string, init: RequestInit) => Promise<Response> = globalThis.fetch,
-    private readonly origin = ORIGIN) {
+    origin = ORIGIN) {
     const url = URL.parse(origin);
-    this.origin = url && (url.protocol === "https:" || url.protocol === "http:") && url.href === url.origin + "/"
+    this.serverOrigin = url && (url.protocol === "https:" || url.protocol === "http:") && url.href === url.origin + "/"
       ? url.origin : ORIGIN;
   }
 
+  sessionMode(): "account" | "device" { return this.credential.exists() ? "account" : "device"; }
+  activeToken(): string | null { return this.credential.read(); }
+  isExpired(): boolean {
+    try {
+      const session = this.credential.readSession();
+      return !!session && "expired" in session;
+    } catch {
+      // Keep unreadable sessions locked. current() surfaces the storage error in account settings.
+      return true;
+    }
+  }
+
+  onDidChange(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private notify(): void { for (const listener of this.listeners) listener(); }
+
+  markSessionExpired(expectedToken?: string): void {
+    if (this.credential.markExpired(expectedToken)) this.notify();
+  }
+
   private request(path: string, options: RequestInit = {}): Promise<Response> {
-    return this.transport(this.origin + "/account/desktop/" + path, {
+    return this.transport(this.serverOrigin + "/account/desktop/" + path, {
       ...options, redirect: "error", cache: "no-store", credentials: "omit",
       signal: AbortSignal.timeout(15000),
     });
@@ -116,13 +161,16 @@ export class FeishuAccount {
 
   async current(): Promise<DesktopAccountProfile | null> {
     if (this.pending) return this.pending.result;
-    const state = this.credential.readState ? this.credential.readState() : { token: this.credential.read(), profile: null };
-    if (!state?.token) return null;
+    const state = this.credential.readSession();
+    if (!state) return null;
+    if ("expired" in state) return expiredProfile(state.profile);
     const profile = await this.profile(state.token, state.profile);
-    if (this.credential.read() !== state.token) return null;
+    const latest = this.credential.readSession();
+    if (latest && "expired" in latest) return expiredProfile(latest.profile);
+    if (latest?.token !== state.token) return null;
     if (!profile) {
-      this.credential.clear();
-      return null;
+      this.markSessionExpired(state.token);
+      return expiredProfile(state.profile);
     }
     if (profile.offline) return profile;
     this.credential.save(state.token, profile);
@@ -152,12 +200,13 @@ export class FeishuAccount {
   }
 
   async signOut(): Promise<void> {
-    await this.cancel();
+    const cancelled = this.cancel();
     let token: string | null;
-    try { token = this.credential.read(); } finally { this.credential.clear(); }
+    try { token = this.credential.read(); } finally { this.credential.clear(); this.notify(); }
+    await cancelled;
     if (token) {
       try { await this.revoke(token); } catch (error) {
-        throw new Error("本机已退出，服务端撤销未确认：" + (error instanceof Error ? error.message : String(error)));
+        throw new Error("本机已退出，服务端撤销未确认：" + (error instanceof Error ? error.message : String(error)).replaceAll(token, "[redacted]"));
       }
     }
   }
@@ -178,7 +227,7 @@ export class FeishuAccount {
       const address = server.address();
       if (!address || typeof address === "string") throw new Error("本地登录端口不可用。");
       const authority = "127.0.0.1:" + address.port;
-      const start = new URL("/account/desktop/start", this.origin);
+      const start = new URL("/account/desktop/start", this.serverOrigin);
       start.search = new URLSearchParams({ port: String(address.port), challenge, state }).toString();
       const code = await new Promise<string>((resolve, reject) => {
         const abort = () => reject(deadline.reason);
@@ -224,6 +273,7 @@ export class FeishuAccount {
       deadline.throwIfAborted();
       this.credential.save(token, profile);
       token = undefined;
+      this.notify();
       return { ...profile, offline: false };
     } finally {
       server.close();

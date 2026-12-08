@@ -1,4 +1,4 @@
-"""Token-free HTTP transport to the configured LXE server.
+"""Native HTTP transport to the configured LXE server.
 
 No business rules, permission cache, retries, desktop state or network bootstrap.
 HTTP failures are responses; only connection failures raise CloudConnectionError.
@@ -69,6 +69,21 @@ def normalize_server_url(value: str) -> str:
     except ValueError:
         raise ValueError("Server port is invalid") from None
     return value.rstrip("/")
+
+
+def resolve_transport(server_url: str) -> tuple[str, dict[str, str]]:
+    """Scope the desktop proxy credential to its loopback listener and intended upstream."""
+    proxy = os.getenv("LXE_CLOUD_PROXY_URL", "")
+    port = re.fullmatch(r"http://127\.0\.0\.1:([1-9][0-9]{0,4})/?", proxy)
+    token = os.getenv("LXE_CLOUD_PROXY_TOKEN", "").strip()
+    if port and int(port[1]) <= 65535 and token:
+        try:
+            upstream = normalize_server_url(os.getenv("LXE_CLOUD_PROXY_UPSTREAM", ""))
+        except ValueError:
+            upstream = ""
+        if upstream == server_url:
+            return proxy.rstrip("/"), {"X-LXE-Proxy-Token": token}
+    return server_url, {}
 
 
 def _validate_path(path: str) -> None:
@@ -150,12 +165,13 @@ class CloudClient:
             raise ValueError("Cloud client currently supports GET and POST")
         if method == "GET" and json_body is not None:
             raise ValueError("GET requests cannot contain a JSON body")
-        headers = {"X-LXE-Client": "cli", "Accept": accept}
+        origin, proxy_headers = resolve_transport(self.server_url)
+        headers = {"X-LXE-Client": "cli", "Accept": accept, **proxy_headers}
         data = None
         if json_body is not None:
             data = json.dumps(json_body, ensure_ascii=False, allow_nan=False).encode("utf-8")
             headers["Content-Type"] = "application/json"
-        request = Request(self.server_url + path, data=data, headers=headers, method=method)
+        request = Request(origin + path, data=data, headers=headers, method=method)
         started = time.monotonic()
         status = None
         try:
