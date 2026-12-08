@@ -133,8 +133,9 @@ function ReportTable({ groups, rows, title, selection, logisticsHints }: {
   </Table>;
 }
 
-function DateEditDialog({ rows, currentWindow, allowed, pending, error, onClose, onSubmit }: {
+function DateEditDialog({ rows, storeName, currentWindow, allowed, pending, error, onClose, onSubmit }: {
   rows: ReportRow[];
+  storeName: string;
   currentWindow: CurrentDeliveryWindow | null;
   allowed: boolean;
   pending: boolean;
@@ -179,13 +180,22 @@ function DateEditDialog({ rows, currentWindow, allowed, pending, error, onClose,
       footer={<>
         <Button disabled={pending} onClick={close}>{permissions.cancel}</Button>
         <Button variant="primary" disabled={pending || !allowed || !week || date < today || unavailable || unchanged}
-          onClick={() => onSubmit(date)}>{copy.preview}</Button>
+          onClick={() => onSubmit(date)}>{copy.submit}</Button>
       </>}>
       <div className="fba-logistics-date-body">
         {cutoffLabel && <div className="fba-logistics-date-cutoff">
           <Clock3 size={17} aria-hidden />
           <span>{deadlines.size > 1 ? copy.earliestDeadline : copy.deadline} <strong>{copy.beijingTime(cutoffLabel)}</strong></span>
         </div>}
+        <dl className="fba-logistics-date-selection">
+          <dt>{copy.store}</dt>
+          <dd>{storeName}</dd>
+          <dt>{copy.shipments}</dt>
+          <dd>{rows.length === 1 ? rows[0].fba : <details>
+            <summary>{copy.selection(rows.length)}</summary>
+            <ul>{rows.map((row, index) => <li key={`${row.fba}-${index}`}>{row.fba}</li>)}</ul>
+          </details>}</dd>
+        </dl>
         {rows.length === 1 && <dl className="fba-logistics-date-current">
           <dt>{copy.currentWindow}</dt>
           <dd>{currentWindow ? rangeLabel(currentWindow.start, currentWindow.end) : copy.unknownWindow}</dd>
@@ -351,7 +361,8 @@ export function FbaLogisticsWorkbench({ ready, onBack, onOpenSession, onInstallS
   const reviewed = new Set(report.data?.review.map(row => row.fba));
   const showProgress = [...jobs.values()].filter(job => !reviewed.has(job.fba) || !forwarderDone.has(job.status) || job.retryAt);
   const withoutDates = report.data?.review.filter(row => !row.eta_first && !row.eta_last && !row.delivered_date).length ?? 0;
-  const batchLabel = state === "completed" && (!report.data || !scan.data?.complete || showProgress.length > 0)
+  const batchLabel = batch?.action === "date-change" && state === "completed" ? copy.dateEdit.finished
+    : state === "completed" && (!report.data || !scan.data?.complete || showProgress.length > 0)
     ? showProgress.length ? copy.partial(showProgress.length) : copy.incomplete
     : state ? common.states[state] : common.starting;
   const rows = page === "review" ? report.data?.review : report.data?.tracking;
@@ -399,7 +410,7 @@ export function FbaLogisticsWorkbench({ ready, onBack, onOpenSession, onInstallS
     if (!batch || !dateDialog || !canEditBatch) return;
     const week = amazonDeliveryWeek(date);
     if (!week || date < new Date().toISOString().slice(0, 10)) throw new Error(copy.dateEdit.invalidDate);
-    const requested = dateDialog.map(row => String(row.fba));
+    const requested = [...new Set(dateDialog.map(row => String(row.fba)))];
     const current = new Map((review ?? []).map(row => [String(row.fba), row]));
     const checkedAt = Date.now();
     for (const id of requested) {
@@ -410,14 +421,12 @@ export function FbaLogisticsWorkbench({ ready, onBack, onOpenSession, onInstallS
       }
     }
     if (currentWindow?.start === week.start && currentWindow.end === week.end) return;
-    const sent = await sessionActions.send({ session_id: batch.sessionId, text: deliveryEditPrompt(batch, requested, date) });
+    const sent = await sessionActions.send({ session_id: batch.sessionId, text: deliveryEditPrompt(batch, requested, date, week) });
     const updated: LogisticsRun = { ...batch, sessionId: sent.session_id, turnId: sent.turn_id, action: "date-change" };
     setRuns(rememberLogisticsRun(updated, runs));
     setSelected(updated.output);
     setDateDialog(null);
     setChecked(null);
-    const { session } = await sessionActions.detail({ session_id: sent.session_id, message_limit: 1 });
-    await onOpenSession(session, sent.turn_id);
   });
 
   const openConversation = (turn: LogisticsTurn) => act(async () => {
@@ -469,7 +478,8 @@ export function FbaLogisticsWorkbench({ ready, onBack, onOpenSession, onInstallS
           </Select>
           {batch && <>
             <div className="fba-logistics-status-group fba-logistics-meta">
-              <span role="status">{working && batch.action === "export" ? `${copy.exporting} · ` : ""}{batchLabel}</span>
+              <span role="status">{working && batch.action === "export" ? `${copy.exporting} · `
+                : working && batch.action === "date-change" ? `${copy.dateEdit.submitting} · ` : ""}{batchLabel}</span>
               {withoutDates > 0 && <span>{copy.withoutDates(withoutDates)}</span>}
             </div>
             <Button trailingIcon={ArrowUpRight} disabled={busy || !ready} onClick={() => void openConversation(batch)}>{common.openConversation}</Button>
@@ -533,7 +543,7 @@ export function FbaLogisticsWorkbench({ ready, onBack, onOpenSession, onInstallS
         })}</ul>
       </section> : null}
     </> : !latest && <p className="workbench-note">{copy.noBatch}</p>}
-    {dateDialog && <DateEditDialog rows={dateDialog} currentWindow={currentWindow} allowed={canEditBatch} pending={busy} error={error}
+    {dateDialog && batch && <DateEditDialog rows={dateDialog} storeName={batch.store.name} currentWindow={currentWindow} allowed={canEditBatch} pending={busy} error={error}
       onClose={() => { setDateDialog(null); setError(""); }} onSubmit={date => void changeDate(date)} />}
   </section>;
 }

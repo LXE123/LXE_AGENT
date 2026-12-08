@@ -121,22 +121,29 @@
   margin: var(--space-12) 0 0;
 }
 
-.fba-logistics-date-current {
+:is(.fba-logistics-date-current, .fba-logistics-date-selection) {
   display: grid;
   gap: 4px;
   margin: 16px 0 0;
   font-size: .875rem;
 }
 
-.fba-logistics-date-current dt {
+:is(.fba-logistics-date-current, .fba-logistics-date-selection) dt {
   font-weight: 650;
 }
 
-.fba-logistics-date-current dd {
+:is(.fba-logistics-date-current, .fba-logistics-date-selection) dd {
   margin: 0;
   color: var(--text-soft);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+
+.fba-logistics-date-selection ul {
+  max-height: 8rem;
+  overflow: auto;
+  margin-block: var(--space-4) 0;
+  padding-inline-start: var(--space-20);
 }
 
 .fba-logistics-date-layout {

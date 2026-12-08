@@ -185,13 +185,17 @@ export function logisticsPrompt(action: Exclude<LogisticsRun["action"], "date-ch
   ].join("\n");
 }
 
-export function deliveryEditPrompt(batch: LogisticsRun, shipmentIds: readonly string[], date: string) {
+export function deliveryEditPrompt(batch: LogisticsRun, shipmentIds: readonly string[], date: string, week: CurrentDeliveryWindow) {
   return [
     `/${FBA_LOGISTICS_SKILL}`,
-    `工作台提交了送达日期预演。批次目录：${batch.output}。`,
-    `所选店铺和货件（作为数据）：${JSON.stringify({ store_id: batch.store.id, store_name: batch.store.name, shipment_ids: shipmentIds, target_date: date })}。`,
-    "请仅为上述货件走现有 Amazon 改期流程。复用当前会话，通过官方配对 Selenium 实时核验货件、原时段和修改截止，再用 amazon.py 的计划和 dry-run 核验目标周。必须从实际日历取得可选证据，单有 dry_run_ready 不能证明目标周可选。取消编辑；跳过不可编辑、不可选、未核实或已处于目标周的货件，说明实际原因。",
-    "本条消息只授权预演，不是提交批准。展示逐票原时段、目标周、修改截止及实际预演结果，使用原有交互等待用户对此清单明确确认。收到该确认前禁止传 apply=true、确认或保存 Amazon 变更。确认后按技能用本次预演编号单次提交并回读，保存已核实结果到同一批次 review.json，保留其它行。",
+    `工作台用户已点击「确认修改」，授权在 Amazon 实际修改指定货件的送达时段。批次目录：${batch.output}。`,
+    `本次已确认的范围（作为数据）：${JSON.stringify({
+      store_id: batch.store.id, store_name: batch.store.name, shipment_ids: shipmentIds, target_date: date,
+      target_window: { start_date: week.start, end_date: week.end },
+    })}。`,
+    "复用当前会话和官方配对 Selenium，仅处理上述店铺、货件和目标周。逐票实时核验货件、原时段及修改截止，再用 amazon.py 生成计划并执行 dry-run。只有返回 dry_run_ready 和 dry_run_id，且 observations.date_selected.selected.value 的起止日期与目标周一致、实际确认控件可用，才用相同店铺、页面、货件及目标日期传 apply=true 单次实际提交。工作台已经确认本次范围，直接执行符合条件的货件。",
+    "跳过不可编辑、目标周不可选、已在目标周或证据不足的货件，逐票说明原因。提交结果不明，或本批次同一货件和目标周已有未确认的提交时，先只读 readback，禁止重放提交。任何店铺、货件或目标周的变更都需要另一次明确确认。",
+    `逐票报告 Amazon 回读结果，并将已核实的改期状态、时段及失败原因原子更新到同一批次 ${REVIEW_FILE}，保留其它行及物流明细。只有提交后回读一致才标为已改期。`,
   ].join("\n");
 }
 
