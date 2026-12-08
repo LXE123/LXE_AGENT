@@ -6,7 +6,7 @@ import { Field, Input, Select } from "../../shared/ui/field";
 import { useUiText } from "../../shared/i18n";
 import type { DesktopSettings } from "../use-desktop-settings";
 import { DesktopSectionHeading } from "../settings-section-heading";
-import { desktopSettingsSectionStatus, shouldAutofillZiniaoApp } from "../settings-model";
+import { desktopSettingsSectionStatus, selectZiniaoAppCandidate } from "../settings-model";
 import { IntegrationIssues, integrationStatusTone } from "./integration-issues";
 
 export function ZiniaoSection({ settings }: { settings: DesktopSettings }) {
@@ -19,10 +19,9 @@ export function ZiniaoSection({ settings }: { settings: DesktopSettings }) {
   const readForm = useEffectEvent(() => form);
   const finishScan = useEffectEvent((apps: DesktopZiniaoApp[], initial: typeof form) => {
     setCandidates(apps);
-    if (apps[0] && form.ziniaoAppPath === initial.ziniaoAppPath && form.ziniaoVersion === initial.ziniaoVersion
-      && (manualScans > 0 || shouldAutofillZiniaoApp(form, setup.ziniao))) {
-      applyCandidate(apps[0]);
-    }
+    if (form.ziniaoAppPath !== initial.ziniaoAppPath || form.ziniaoVersion !== initial.ziniaoVersion) return;
+    const candidate = selectZiniaoAppCandidate({ apps, form, saved: setup.ziniao, platform, manual: manualScans > 0 });
+    if (candidate) applyCandidate(candidate);
   });
   useEffect(() => {
     let active = true;
