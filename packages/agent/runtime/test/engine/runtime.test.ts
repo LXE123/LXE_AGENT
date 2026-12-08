@@ -1562,6 +1562,7 @@ describe("TypeScriptAgentRuntime", () => {
     const emitted: EmitRequest[] = [];
     const promptPlatforms: string[] = [];
     const runtime = new TypeScriptAgentRuntime({ permissionPolicy,
+      environment: { LXE_USAGE_OWNER: " account:desktop-user " },
       store,
       tools: new ToolRegistry(),
       provider: {
@@ -1591,7 +1592,7 @@ describe("TypeScriptAgentRuntime", () => {
     expect(promptPlatforms).toEqual(["desktop"]);
     expect(emitted.some((request) => request.emit_kind === "stream" && request.content === "desktop answer"))
       .toBe(true);
-    expect(store.metrics[0]).toMatchObject({ platform: "desktop" });
+    expect(store.metrics[0]).toMatchObject({ platform: "desktop", upload_owner: "account:desktop-user" });
     expect((await store.getSession()).source.platform).toBe("feishu");
     await runtime.stop();
   });
@@ -1864,7 +1865,7 @@ describe("TypeScriptAgentRuntime", () => {
 
     expect(emitted.some((request) => request.emit_kind === "stream" && request.content === "cli answer"))
       .toBe(true);
-    expect(store.metrics[0]).toMatchObject({ platform: "cli" });
+    expect(store.metrics[0]).toMatchObject({ platform: "cli", upload_owner: "device" });
     await runtime.stop();
   });
 

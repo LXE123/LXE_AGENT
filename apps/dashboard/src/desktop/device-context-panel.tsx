@@ -30,7 +30,7 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
   const skillLabel = (value: string) => value === "*" ? t.allSkills : Object.hasOwn(t.labels.skills, value) ? label("skills", value) : skillTypeLabel(value, text);
   const grantList = (group: keyof typeof t.labels, values: string[] | null | undefined, all: string) =>
     !known || values == null ? t.unknown : !values.length ? t.empty : values.map(value => value === "*" ? all : label(group, value)).join(" · ");
-  const note = t.notes[cloud.permission_status];
+  const note = cloud.account_expired ? text.desktop.account.expired : t.notes[cloud.permission_status];
   const hasGrants = [context?.skill_types, cloud.desktop_features, context?.server_capabilities, context?.erp_actions]
     .some(grants => grants && grants.length > 0);
   const direct = cloud.permission_profile === "direct" || (cloud.permission_profile === null && hasGrants);
@@ -44,7 +44,8 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
       <div className="device-permission-identity">
         {pending ? <span className="device-permission-eyebrow">{t.previousDevice}</span> : null}
         <div className="device-permission-title">
-          <h4>{device?.display_name || cloud.device_name || t.unknown}</h4>
+          <h4>{device?.display_name || (cloud.auth_mode === "account" ? text.desktop.account.identity : cloud.device_name || t.unknown)}</h4>
+          {cloud.auth_mode === "account" && device && <Badge>{text.desktop.account.identity}</Badge>}
           <Badge tone={permissionTone[cloud.permission_status]}>{t.status[cloud.permission_status]}</Badge>
         </div>
       </div>
