@@ -252,22 +252,33 @@ describe("ProcessAgentRuntime", () => {
     const fixture = resolve(import.meta.dirname, "fixtures/fake-agent-cli.mjs");
     const root = mkdtempSync(join(tmpdir(), "lxe-agent-permission-"));
     temporaryRoots.push(root);
-    const permissionPath = join(root, "permissions.json");
+    const permissionPath = join(root, "permissions.jsonl");
     const runtime = new ProcessAgentRuntime({
       command: process.execPath,
       arguments: [fixture],
       cwd: process.cwd(),
       environment: { ...process.env, FAKE_SKILL_PERMISSION_PATH: permissionPath },
+      knownSkillTypes: () => ["default", "amazon_fba"],
       ...resourcePaths(process.cwd()),
       dataRoot: root,
       legacyWorkspace: workspaceFor(root),
     });
     runtimes.push(runtime);
 
-    await runtime.start();
-    expect(JSON.parse(readFileSync(permissionPath, "utf8"))).toEqual([]);
-    await runtime.updateSkillPermissions(["amazon_fba", "default", "default"]);
-    expect(JSON.parse(readFileSync(permissionPath, "utf8"))).toEqual(["amazon_fba", "default"]);
+    const starting = runtime.start();
+    await runtime.updateSkillPermissions([], ["default"]);
+    await starting;
+    await runtime.updateSkillPermissions(["amazon_fba", "default", "default"], ["default"]);
+    await runtime.updateSkillPermissions(["default", "amazon_fba"], [" default ", "default"]);
+    await runtime.updateSkillPermissions(["default", "amazon_fba"], []);
+    await runtime.updateSkillPermissions(["default", "amazon_fba"]);
+    expect(readFileSync(permissionPath, "utf8").trim().split("\n").map(line => JSON.parse(line))).toEqual([
+      { allowed_skill_types: [], known_skill_types: ["default", "amazon_fba"] },
+      { allowed_skill_types: [], known_skill_types: ["default"] },
+      { allowed_skill_types: ["amazon_fba", "default"], known_skill_types: ["default"] },
+      { allowed_skill_types: ["default", "amazon_fba"], known_skill_types: [] },
+      { allowed_skill_types: ["default", "amazon_fba"] },
+    ]);
     await runtime.updateManagedLlmCredential({
       provider: "deepseek",
       model: "deepseek-v4-flash",

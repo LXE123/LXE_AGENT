@@ -1,3 +1,4 @@
+import { SkillTypeCatalogContext } from "../../shared/skill-type-catalog";
 import { ViewNav } from "../../shared/ui/tabs";
 import { SegmentedControl } from "../../shared/ui/choice";
 import { Input, Select } from "../../shared/ui/field";
@@ -5,7 +6,7 @@ import { ArrowUpRight, ChevronRight, FolderTree, Grid2X2, List, Tag, CalendarDay
 import { Badge } from "../../shared/ui/badge";
 import { Button } from "../../shared/ui/button";
 import { Notice } from "../../shared/ui/notice";
-import { useId, useState, type ReactNode } from "react";
+import { useContext, useId, useState, type ReactNode } from "react";
 import { ICON } from "../../shared/icon-size";
 import { useSkillsQuery } from "../../api/queries";
 import { workbenchTaskView, workbenchTools, type WorkbenchIndexView, type WorkbenchView, type WorkbenchToolView } from "../../shared/navigation";
@@ -53,6 +54,7 @@ export function WorkbenchIndex({
   syntheticPerformerStatus: string;
 }) {
   const t = useUiText();
+  const typeCatalog = useContext(SkillTypeCatalogContext);
   const copy = t.workbenchIndex;
   const tools: Record<WorkbenchToolView, Omit<WorkbenchTool, "view">> = {
     "amazon-v2-settings": { icon: <CalendarDays size={ICON.lg} />, name: t.amazonV2Settings.title, summary: t.amazonV2Settings.subtitle, status: "" },
@@ -73,7 +75,7 @@ export function WorkbenchIndex({
   // Skill tasks come from the installed skills' own task forms, grouped by the skill's `metadata.type`.
   const skills = useSkillsQuery(ready && view === "tasks");
   const skillItems = skills.data?.items ?? [];
-  const groups = view === "tasks" ? groupDirectoryTasks(skillItems, t) : [];
+  const groups = view === "tasks" ? groupDirectoryTasks(skillItems, t, typeCatalog) : [];
   const taskCount = groups.reduce((count, group) => count + group.tasks.length, 0);
   const [selectedType, setSelectedType] = useState(() => readTaskTypeFilter(window.localStorage));
   const [query, setQuery] = useState("");

@@ -62,12 +62,30 @@ def test_profileless_device_preserves_explicit_grants(version, monkeypatch):
     }
     context['permission']['grants'] = deepcopy(expected_grants)
     response = transport.CloudResponse(200, 1, context, json_valid=True, truncated=False)
-    monkeypatch.setattr(cloud, 'query_device_context', lambda client: response)
+    monkeypatch.setattr(cloud, 'query_device_context', lambda server, *, timeout: response)
     result, code = cloud.run_cloud_context(['--server', 'http://localhost'])
     assert code == 0
     assert result['data']['device_context']['permission'] == {
         'profile': None, 'assignment_version': version, 'grants': expected_grants,
     }
+
+
+@pytest.mark.parametrize('count', [64, 65, 256])
+def test_preserves_skill_type_grants(count):
+    context = deepcopy(CONTEXT)
+    skill_types = [f'type_{i:03d}' for i in range(1, count + 1)]
+    context['permission']['grants']['skill_types'] = skill_types
+    assert cloud.validate_device_context(context)['permission']['grants']['skill_types'] == skill_types
+
+
+@pytest.mark.parametrize(('key', 'limit'), [
+    ('skill_types', 256), ('desktop_features', 64), ('server_capabilities', 64), ('erp_actions', 64),
+])
+def test_rejects_oversized_grants(key, limit):
+    context = deepcopy(CONTEXT)
+    context['permission']['grants'][key] = [f'type_{i + 1:03d}' for i in range(limit + 1)]
+    with pytest.raises(ValueError, match=f'{key} must be an array with at most {limit} entries'):
+        cloud.validate_device_context(context)
 
 
 @pytest.mark.parametrize('change', [
@@ -107,6 +125,32 @@ def test_rejects_invalid_versions(value):
     context = deepcopy(CONTEXT)
     context['permission']['profile']['revision'] = value
     with pytest.raises(ValueError, match='profile revision'):
+        cloud.validate_device_context(context)
+
+
+def catalog_entry(type_id="default", **changes):
+    return dict(id=type_id, name_zh="类型", name_en="Type", description="", sort_order=-1) | changes
+
+
+@pytest.mark.parametrize('catalog', [None, [], [catalog_entry(name_zh=' 类型 ')], [catalog_entry(f'skill_{i}') for i in range(256)]])
+def test_optional_skill_type_catalog(catalog):
+    context = deepcopy(CONTEXT)
+    assert 'skill_type_catalog' not in context['permission']
+    assert cloud.validate_device_context(context) == context
+    context['permission']['skill_type_catalog'] = catalog
+    assert cloud.validate_device_context(context) == context
+
+
+@pytest.mark.parametrize('catalog', [
+    '*', ['default'], [catalog_entry(), catalog_entry()], [catalog_entry(f'skill_{i}') for i in range(257)],
+    [catalog_entry('*')], [catalog_entry('a-b')], [catalog_entry(' default ')], [catalog_entry('a' * 65)],
+    [catalog_entry(name_zh=' ')], [catalog_entry(name_en=4)], [catalog_entry(name_zh='x' * 129)],
+    [catalog_entry(description=None)], [catalog_entry(sort_order=True)], [catalog_entry(sort_order=1.5)],
+])
+def test_rejects_invalid_skill_type_catalog(catalog):
+    context = deepcopy(CONTEXT)
+    context['permission']['skill_type_catalog'] = catalog
+    with pytest.raises(ValueError, match='skill_type_catalog'):
         cloud.validate_device_context(context)
 
 

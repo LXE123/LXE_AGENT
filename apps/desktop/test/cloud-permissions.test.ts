@@ -7,6 +7,9 @@ import {
   validatePermissionUpdate,
 } from "../src/main/cloud/rules/cloud-permissions";
 
+const catalogEntry = (id: string, sort_order = 0) => ({ id, name_zh: "中文", name_en: "English", description: "", sort_order });
+const grantIds = (length: number) => Array.from({ length }, (_, i) => `type_${String(i + 1).padStart(3, "0")}`);
+
 const v2Permission = (patch: Record<string, unknown> = {}) => ({
   response_schema: "lxe.device-permission.v2",
   assignment_version: 3,
@@ -98,12 +101,14 @@ describe("device permission snapshots", () => {
   ])("preserves direct grants in responses, contexts and stored snapshots (%o)", ({ version, profile }) => {
     const grants = { skill_types: ["default", "temu_operations", "amazon_replenish"], desktop_features: ["erp_dashboard"],
       server_capabilities: ["mabang_read"], erp_actions: ["purchase_import"] };
-    const permission = v2Permission({ profile, assignment_version: version, grants });
+    const skill_type_catalog = ["default", "temu_operations", "amazon_fba"].map(catalogEntry);
+    const permission = v2Permission({ profile, assignment_version: version, grants, skill_type_catalog });
     const snapshot = parseServerDevicePermissionV2(permission, "device-1", 123);
     expect(snapshot).toMatchObject({
       permission_profile: profile?.id ?? null, permission_version: version,
       profile_revision: profile?.revision ?? 0, profile_labels: profile?.labels ?? {},
       allowed_skill_types: grants.skill_types, desktop_features: grants.desktop_features,
+      skill_type_catalog,
       server_capabilities: grants.server_capabilities, erp_actions: grants.erp_actions,
     });
     expect(parseStoredDevicePermission(snapshot)).toEqual(snapshot);
@@ -112,6 +117,24 @@ describe("device permission snapshots", () => {
     expect(context).toEqual({ ...snapshot, observed_device: { ...device, server_url: "" } });
     context.observed_device!.server_url = "http://10.88.0.1:8000";
     expect(parseStoredDevicePermission(context)).toEqual(context);
+  });
+
+  test.each([64, 65, 256])("preserves %i skill type grants in live and stored snapshots", count => {
+    const skill_types = grantIds(count);
+    const snapshot = parseServerDevicePermissionV2(v2Permission({ grants: { skill_types, desktop_features: [] } }), "device-1", 123);
+    expect(snapshot.allowed_skill_types).toEqual(skill_types);
+    expect(parseStoredDevicePermission(snapshot)).toEqual(snapshot);
+  });
+
+  test.each([
+    ["skill_types", 256],
+    ["desktop_features", 64],
+    ["server_capabilities", 64],
+    ["erp_actions", 64],
+  ] as const)("rejects %s grants above the %i-entry limit", (key, limit) => {
+    const grants = { ...v2Permission().grants, [key]: grantIds(limit + 1) };
+    expect(() => parseServerDevicePermissionV2(v2Permission({ grants }), "device-1", 123))
+      .toThrow(`${key} must be an array with at most ${limit} entries`);
   });
 
   test("rejects malformed v2 grants, mixed wildcards, and unknown schemas", () => {
@@ -129,6 +152,36 @@ describe("device permission snapshots", () => {
     for (const value of cases) {
       expect(() => parseServerDevicePermissionV2(value, "device-1", 123)).toThrow();
     }
+  });
+
+  test("validates the full catalog on the wire and in stored snapshots", () => {
+    const parse = (skill_type_catalog: unknown) => parseServerDevicePermissionV2(v2Permission({ skill_type_catalog }), "device-1", 123);
+    const old = parse(undefined);
+    expect(parse(null)).toEqual(old);
+    expect(old.skill_type_catalog).toBeUndefined();
+    const entries = Array.from({ length: 256 }, (_, i) => catalogEntry(`skill_${i}`, i));
+    expect(parseStoredDevicePermission(parse(entries))?.skill_type_catalog).toEqual(entries);
+    const entry = catalogEntry("default", -1);
+    expect(parse([{ ...entry, name_zh: " 中文 ", name_en: " English " }]).skill_type_catalog).toEqual([entry]);
+    for (const invalid of ["default", [null], ["default"], [entry, entry], [...entries, entry],
+      ...[{ id: "*" }, { id: "a-b" }, { id: "a".repeat(65) }, { id: " default " }, { name_en: 1 },
+        { name_zh: "  " }, { name_en: "x".repeat(129) }, { description: null }, { sort_order: 1.5 },
+        { sort_order: true }].map(patch => [{ ...entry, ...patch }]),
+    ]) {
+      expect(() => parse(invalid)).toThrow("skill_type_catalog");
+      expect(parseStoredDevicePermission({ ...old, skill_type_catalog: invalid })).toBeNull();
+    }
+    const empty = parse([]);
+    expect(parseStoredDevicePermission(empty)?.skill_type_catalog).toEqual([]);
+    expect(validatePermissionUpdate(old, empty)).toBe(true);
+    expect(validatePermissionUpdate(empty, old)).toBe(true);
+    expect(validatePermissionUpdate(empty, parse(entries))).toBe(true);
+    expect(validatePermissionUpdate(parse(entries), parse(entries.slice(1)))).toBe(true);
+    expect(validatePermissionUpdate(parse(entries), parse([...entries].reverse()))).toBe(true);
+    for (const patch of [{ name_en: "Renamed" }, { name_zh: "改名" }, { description: "new" }, { sort_order: 2 }]) {
+      expect(validatePermissionUpdate(parse([entry]), parse([{ ...entry, ...patch }]))).toBe(true);
+    }
+    expect(validatePermissionUpdate(parse([entry]), parse([entry]))).toBe(false);
   });
 
   test("accepts a wildcard when it is the only grant", () => {

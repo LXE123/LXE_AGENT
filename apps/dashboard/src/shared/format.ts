@@ -1,7 +1,5 @@
 import type { UiText } from "./i18n";
-import type { SkillPayload } from "../api/payloads";
-
-const SKILL_TYPE_ORDER = ["default", "amazon_fba", "replenishment", "amazon_operations"];
+import type { DesktopSkillType } from "@lxe/desktop-protocol";
 
 export function formatDate(value: number): string {
   if (!value) {
@@ -64,43 +62,41 @@ export function formatDurationMs(value: number): string {
   return `${seconds.toFixed(seconds >= 10 ? 0 : 1)}s`;
 }
 
-export function skillTypeLabel(type: string, t: UiText): string {
-  const normalized = String(type || "").trim();
-  const labels: Record<string, string> = {
-    default: t.skillTypes.default,
-    amazon_fba: t.skillTypes.amazon_fba,
-    replenishment: t.skillTypes.replenishment,
-    amazon_replenish: t.skillTypes.replenishment, // Historical usage detail; not an authorization alias.
-    amazon_operations: t.skillTypes.amazon_operations
+export function skillTypeDisplay(t: UiText, catalog?: readonly DesktopSkillType[]) {
+  const entries = new Map(catalog?.map(entry => [entry.id, entry]));
+  return {
+    label(id: string): string {
+      const entry = entries.get(id);
+      if (entry) return t.skillTypeName(entry);
+      return catalog ? t.unregisteredSkillType(id) : id;
+    },
+    compare(left: string, right: string): number {
+      const a = entries.get(left);
+      const b = entries.get(right);
+      if (!a || !b) return Number(Boolean(b)) - Number(Boolean(a));
+      return a.sort_order - b.sort_order || (left < right ? -1 : left > right ? 1 : 0);
+    },
   };
-  return Object.hasOwn(labels, normalized) ? labels[normalized]! : normalized || t.skillTypes.uncategorized;
 }
 
-function skillTypeRank(type: string): number {
-  const index = SKILL_TYPE_ORDER.indexOf(String(type || "").trim());
-  return index >= 0 ? index : SKILL_TYPE_ORDER.length;
-}
-
-export function groupSkillsByType<T extends SkillPayload>(skills: T[], t: UiText, groupType: (skill: T) => string = skill => skill.type): Array<{ type: string; label: string; skills: T[] }> {
+export function groupSkillsByType<T extends { type: string; name: string }>(
+  skills: readonly T[], t: UiText, catalog?: readonly DesktopSkillType[],
+) {
+  const display = skillTypeDisplay(t, catalog);
   const groups = new Map<string, T[]>();
   for (const skill of skills) {
-    const type = String(groupType(skill) || "").trim() || "uncategorized";
-    groups.set(type, [...(groups.get(type) || []), skill]);
+    const type = skill.type?.trim() || "default";
+    const group = groups.get(type);
+    if (group) group.push(skill);
+    else groups.set(type, [skill]);
   }
-  return Array.from(groups.entries())
+  return [...groups.entries()]
+    .sort(([left], [right]) => display.compare(left, right))
     .map(([type, items]) => ({
       type,
-      label: skillTypeLabel(type, t),
-      skills: items.slice().sort((left, right) => left.name.localeCompare(right.name))
-    }))
-    .sort((left, right) => {
-      const leftRank = skillTypeRank(left.type);
-      const rightRank = skillTypeRank(right.type);
-      if (leftRank !== rightRank) {
-        return leftRank - rightRank;
-      }
-      return left.label.localeCompare(right.label);
-    });
+      label: display.label(type),
+      skills: items.sort((left, right) => left.name.localeCompare(right.name)),
+    }));
 }
 
 export function formatBytes(bytes: number): string {

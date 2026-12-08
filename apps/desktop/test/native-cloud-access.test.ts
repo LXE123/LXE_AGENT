@@ -217,8 +217,11 @@ test("account context and native access pin the origin, scrub diagnostics and lo
   await expect(client.request(origin,"/api/v1/desktop-updates/latest",signal)).rejects.toThrow("path");
   expect(calls).toEqual([]);
   expect(await client.query(origin,signal)).toEqual({ok:true});
-  respond = () => new Response(" ".repeat(2*1024**2+1));
-  await expect(client.query(origin,signal)).rejects.toThrow("exceeded");
+  const json = JSON.stringify({ ok: true });
+  respond = () => new Response(json.padEnd(3 * 1024 ** 2));
+  expect(await client.query(origin, signal)).toEqual({ ok: true });
+  respond = () => new Response(json.padEnd(4 * 1024 ** 2 + 1));
+  await expect(client.query(origin, signal)).rejects.toThrow("Cloud response exceeded 4194304 bytes [truncated]");
   respond = () => Response.json({detail:{code:token,user_message:"retry "+token}},{status:429,headers:{"Retry-After":"12"}});
   const busy = await client.request(origin,path,signal).catch(error=>error as CloudHttpError) as CloudHttpError;
   expect(busy).toBeInstanceOf(CloudHttpError);

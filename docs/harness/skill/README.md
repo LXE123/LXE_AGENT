@@ -14,6 +14,8 @@ Skill 为模型提供任务知识与工作上下文。任务指引保存在各�
 
 [`SkillCatalog`](../../../packages/agent/runtime/src/tooling/skills.ts) 递归查找 `SKILL.md`，按实际路径去重、解析元数据，再处理同名冲突、禁用状态与允许的类型。同名胜出项先确定，禁用或过滤它不会暴露低优先级的同名项。外部文件无效或冲突时保留逐项诊断；项目预置资源的错误严格报出。
 
+三个来源共用同一套可见性规则。类型优先读取 `metadata.type`，其次读取顶层 `type`，两者都未填写时取 `default`。服务器的 `skill_type_catalog` 列出已登记类型。已登记类型需要对应授权，未登记类型按 `default` 判断。例如，只获准使用 `default` 的设备可以看到未登记的 `productivity` Skill，界面仍将它归入「productivity · 未登记」。旧服务器没有目录时，严格按原始类型匹配授权。`*` 授权允许全部类型。类型名称和顺序由服务器目录提供，没有目录时显示原始代码。
+
 [`SkillCatalog`](../../../packages/agent/runtime/src/tooling/skills.ts) 自动扫描 `<skill>/references/` 目录下的常规文件（跳过隐藏项、缓存目录与软链接），供桌面端预览展示；无需在 frontmatter 中声明 `references`。模型读取 Skill 目录或调用文件工具、命令时，仍遵循 [执行权限与沙箱](../runtime/permission-policy.md)。
 
 禁用状态单独保存在 `<dataRoot>/config/skill-states.local.json`，正文以 Markdown 文件为准。Skill 在使用边界重新扫描：包括取得 turn 的 Workspace Lease、显式刷新及加载用户指定的 Skill；不是依赖文件监听后台不断扫描。变更会使后续快照和界面查询失效重载，工作区缓存见 [Workspace Instance](../runtime/workspace_instances.md)。

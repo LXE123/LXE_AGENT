@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { SkillPayload, UserSkillPayload } from "@lxe/desktop-protocol";
 import { mergeSkillCatalog, isManagedSkill } from "../../../src/features/skills/catalog";
+import { SkillTypeCatalogContext } from "../../../src/shared/skill-type-catalog";
 import { SkillsView } from "../../../src/features/skills/view";
 import { groupSkillsByType } from "../../../src/shared/format";
 import { I18nContext, UI_TEXT } from "../../../src/shared/i18n";
@@ -17,22 +18,24 @@ test("merges by location while preserving same-name identities, unavailable entr
   const merged = mergeSkillCatalog([official, official, user], [user, disabled, broken]);
   expect(merged).toHaveLength(4);
   expect(merged.filter(skill => skill.name === "duplicate")).toHaveLength(2);
-  const groups = groupSkillsByType(merged, UI_TEXT.zh, skill => isManagedSkill(skill) ? "default" : skill.type);
-  expect(groups).toHaveLength(1);
-  expect(groups[0]!.type).toBe("default");
-  expect(groups[0]!.skills).toHaveLength(4);
+  const groups = groupSkillsByType(merged, UI_TEXT.zh);
+  expect(groups.map(group => [group.type, group.skills.length])).toEqual([["default", 1], ["amazon_fba", 3]]);
   expect(merged.find(isManagedSkill)).toBe(user);
   expect(user.type).toBe("amazon_fba");
 });
 
-test("both languages render one combined default group with status and no card management actions", () => {
+test("both languages render managed skills in their own type group with status and no card management actions", () => {
+  const typeCatalog = [{ id: "default", name_zh: "办公", name_en: "Office work", description: "", sort_order: 0 }];
   for (const language of ["zh", "en"] as const) {
     const t = UI_TEXT[language];
     const html = renderToStaticMarkup(<I18nContext.Provider value={t}>
-      <SkillsView skills={[official, user]} userSkills={[user]} commands={[]} onOpen={() => {}} onOpenUser={() => {}} />
+      <SkillTypeCatalogContext.Provider value={typeCatalog}>
+        <SkillsView skills={[official, user]} userSkills={[user]} commands={[]} onOpen={() => {}} onOpenUser={() => {}} />
+      </SkillTypeCatalogContext.Provider>
     </I18nContext.Provider>);
     expect(html.match(/<button [^>]*class="catalog-item catalog-item-action"/g)).toHaveLength(2);
-    expect(html).toContain(t.skillTypes.default);
+    expect(html).toContain(language === "zh" ? "<h2>办公</h2>" : "<h2>Office work</h2>");
+    expect(html).toContain(language === "zh" ? "<h2>amazon_fba · 未登记</h2>" : "<h2>amazon_fba · Unregistered</h2>");
     expect(html).toContain(t.userSkills.unavailable);
     expect(html).not.toContain(t.userSkills.delete);
     expect(html).not.toContain(t.userSkills.use);

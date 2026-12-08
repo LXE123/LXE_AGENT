@@ -1,4 +1,5 @@
 import React from "react";
+import type { DesktopSkillType } from "@lxe/desktop-protocol";
 import { skillDisplayName } from "./skill-labels";
 
 export const LANGUAGE_STORAGE_KEY = "lxe.window.main.language.v1";
@@ -213,7 +214,6 @@ export const ZH_TEXT = {
     tasksEmpty: "还没有可以在工作台运行的技能任务。技能自带任务表单时，安装后会出现在这里。",
     openTeamSkills: "去团队技能",
     brokenTasks: "以下技能的任务表单有问题，暂不显示：",
-    otherTasks: "其他",
     typeFilter: "任务类型",
     allTypes: "全部",
     searchTasks: "搜索任务",
@@ -552,8 +552,6 @@ export const ZH_TEXT = {
     maintenanceCommands: "维护命令",
     maintenanceDescription: "系统维护与诊断入口",
     maintenanceNote: "由 Bun Maintenance 自动调度，也可手动执行；它不是模型 Tool。",
-    defaultGroup: "默认",
-    uncategorized: "未分类"
   },
   usage: {
     title: "使用统计",
@@ -615,13 +613,8 @@ export const ZH_TEXT = {
     paramOptional: "可选",
     paramRequired: "必填"
   },
-  skillTypes: {
-    default: "默认",
-    amazon_fba: "Amazon FBA",
-    replenishment: "备货",
-    amazon_operations: "Amazon Operations",
-    uncategorized: "未分类"
-  },
+  skillTypeName: (entry: DesktopSkillType) => entry.name_zh,
+  unregisteredSkillType: (id: string) => `${id} · 未登记`,
   mermaid: {
     renderError: (message: string) => `Mermaid 渲染错误：${message}`,
     rendering: "正在渲染 Mermaid 图..."
@@ -814,7 +807,6 @@ export const ZH_TEXT = {
           denied: "权限查询被拒绝，已清空本地授权。", error: "未取得有效的查询结果，请查看错误详情或重试。", unassigned: "服务器当前未向此设备授予任何权限。",
         },
         labels: {
-          skills: { default: "通用办公", amazon_operations: "Amazon 运营", shopee_operations: "Shopee 运营", ziniao_browser: "紫鸟浏览器" },
           features: { erp_dashboard: "FBA ERP" }, services: { erp: "ERP", mabang_read: "马帮查询", saihu: "赛狐" },
           actions: { purchase_import: "采购导入", purchase_cancel: "撤销采购", packing_confirm: "装箱确认", packing_cancel: "撤销装箱",
           packing_sp_update: "装箱 SP 映射", reconciliation_adjust: "对账调整", inventory_import: "历史库存补录", inventory_cancel: "撤销库存补录", supplier_rename: "供应商更名" },
@@ -1166,7 +1158,6 @@ export const UI_TEXT: Record<Language, UiText> = {
       tasksEmpty: "No skill tasks yet. Skills that come with a task form show up here once installed.",
       openTeamSkills: "Open team skills",
       brokenTasks: "These skills have a task form with problems and are not shown:",
-      otherTasks: "Other",
       typeFilter: "Task type",
       allTypes: "All",
       searchTasks: "Search tasks",
@@ -1505,8 +1496,6 @@ export const UI_TEXT: Record<Language, UiText> = {
       maintenanceCommands: "Maintenance commands",
       maintenanceDescription: "System maintenance and diagnostics",
       maintenanceNote: "Scheduled by Bun Maintenance and available for manual use; this is not a model Tool.",
-      defaultGroup: "Default",
-      uncategorized: "Uncategorized"
     },
     usage: {
       title: "Usage Stats",
@@ -1568,13 +1557,8 @@ export const UI_TEXT: Record<Language, UiText> = {
       paramOptional: "Optional",
       paramRequired: "Required"
     },
-    skillTypes: {
-      default: "Default",
-      amazon_fba: "Amazon FBA",
-      replenishment: "Replenishment",
-      amazon_operations: "Amazon Operations",
-      uncategorized: "Uncategorized"
-    },
+    skillTypeName: (entry: DesktopSkillType) => entry.name_en,
+    unregisteredSkillType: (id: string) => `${id} · Unregistered`,
     mermaid: {
       renderError: (message: string) => `Mermaid render error: ${message}`,
       rendering: "Rendering Mermaid diagram..."
@@ -1768,7 +1752,6 @@ export const UI_TEXT: Record<Language, UiText> = {
             denied: "The permission query was denied. Local grants have been cleared.", error: "No valid query result was received. View error details or retry.", unassigned: "The server currently grants no permissions to this device.",
           },
           labels: {
-            skills: { default: "General Office", amazon_operations: "Amazon Operations", shopee_operations: "Shopee Operations", ziniao_browser: "ZiNiao Browser" },
             features: { erp_dashboard: "FBA ERP" }, services: { erp: "ERP", mabang_read: "Mabang queries", saihu: "Saihu" },
             actions: { purchase_import: "Import purchases", purchase_cancel: "Cancel purchases", packing_confirm: "Confirm packing", packing_cancel: "Cancel packing",
             packing_sp_update: "Packing SP mapping", reconciliation_adjust: "Adjust reconciliation", inventory_import: "Import historical inventory", inventory_cancel: "Cancel inventory import", supplier_rename: "Rename suppliers" },

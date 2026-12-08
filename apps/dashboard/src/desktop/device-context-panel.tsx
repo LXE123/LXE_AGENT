@@ -7,7 +7,7 @@ import { ChevronDown, Monitor, RotateCcw } from "lucide-react";
 import type { DesktopCloudPermissionStatus, DesktopCloudState } from "@lxe/desktop-protocol";
 import { ICON } from "../shared/icon-size";
 import { useUiText } from "../shared/i18n";
-import { skillTypeLabel } from "../shared/format";
+import { skillTypeDisplay } from "../shared/format";
 
 const permissionTone: Record<DesktopCloudPermissionStatus, BadgeTone> = {
   pending_verification: "neutral", verified: "success", cached: "warning", unassigned: "neutral", denied: "danger", error: "danger",
@@ -27,7 +27,7 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
     const labels: Readonly<Record<string, string>> = t.labels[group];
     return Object.hasOwn(labels, value) ? labels[value]! : value;
   };
-  const skillLabel = (value: string) => value === "*" ? t.allSkills : Object.hasOwn(t.labels.skills, value) ? label("skills", value) : skillTypeLabel(value, text);
+  const skillTypes = skillTypeDisplay(text, cloud.skill_type_catalog);
   const grantList = (group: keyof typeof t.labels, values: string[] | null | undefined, all: string) =>
     !known || values == null ? t.unknown : !values.length ? t.empty : values.map(value => value === "*" ? all : label(group, value)).join(" · ");
   const note = cloud.account_expired ? text.desktop.account.expired : t.notes[cloud.permission_status];
@@ -63,7 +63,7 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
     <div className="device-permission-skills">
       <span className="device-permission-label">{t.skills}</span>
       {showSkills && context?.skill_types?.length ? <ul aria-label={t.skills}>
-        {context.skill_types.map(value => <li key={value}>{skillLabel(value)}</li>)}
+        {[...context.skill_types].sort(skillTypes.compare).map(value => <li key={value}>{value === "*" ? t.allSkills : skillTypes.label(value)}</li>)}
       </ul> : <EmptyState layout="inline">{!known || context?.skill_types == null ? t.unknown : t.empty}</EmptyState>}
     </div>
     <p className="device-permission-checked">{t.checked} · {cloud.permission_verified_at ? new Date(cloud.permission_verified_at * 1000).toLocaleString(t.labelLocale) : t.unknown}</p>

@@ -387,6 +387,7 @@ async function bootstrap(): Promise<void> {
     cloudProxyEnvironment: () => cloudProxy.environment(account.sessionMode(), account.serverOrigin),
     usageOwner: () => cloud.usageOwner(),
     allowedSkillTypes: () => cloud.allowedSkillTypes(),
+    knownSkillTypes: () => cloud.knownSkillTypes(),
     onHealthChanged: broadcastHealth,
     onDashboardInvalidated: (domains, sessionIds) => invalidations.push(domains, sessionIds),
     onConversationActivity: broadcastConversationActivity,
@@ -461,8 +462,8 @@ async function bootstrap(): Promise<void> {
       invalidations.push(ALL_DASHBOARD_DATA_DOMAINS);
       broadcastHealth(gateway.health());
     },
-    onPermissionChanged: (allowedSkillTypes) =>
-      gateway.updateSkillPermissions(allowedSkillTypes),
+    onPermissionChanged: (allowedSkillTypes, knownSkillTypes) =>
+      gateway.updateSkillPermissions(allowedSkillTypes, knownSkillTypes),
     onManagedLlmCredentialChanged: async (credential) => {
       if (!gatewayStartup || updateShutdown || quitting) return;
       await Promise.allSettled([gatewayStartup, gatewayRefresh]);
