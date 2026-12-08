@@ -5,6 +5,7 @@ import {
   desktopCloudShortcutAvailable,
   desktopSettingsForm,
   desktopSettingsFormAfterClear,
+  shouldAutofillZiniaoApp,
   desktopYacangCredentialsChanged,
   ERP_INTEGRATIONS,
   desktopLoggingSinkView,
@@ -95,6 +96,23 @@ describe("desktop settings navigation model", () => {
     expect(desktopSettingsSectionIsDirty("base", form, baseline)).toBe(false);
     expect(desktopSettingsSectionIsDirty("mabang", form, baseline)).toBe(true);
     expect(desktopSettingsSectionIsDirty("feishu", form, baseline)).toBe(false);
+  });
+
+  test("only autofills a missing ZiNiao app for an integration the user is configuring", () => {
+    const setup = setupState();
+    const form = desktopSettingsForm(setup);
+    const saved = setup.ziniao;
+    expect(shouldAutofillZiniaoApp(form, saved)).toBe(false);
+    expect(shouldAutofillZiniaoApp(form, { ...saved, managed: true })).toBe(true);
+    expect(shouldAutofillZiniaoApp({ ...form, ziniaoCompany: "LXE" }, saved)).toBe(true);
+    expect(shouldAutofillZiniaoApp({ ...form, ziniaoUsername: "user" }, saved)).toBe(true);
+
+    const configured = { ...saved, managed: true, company: "LXE", app_path: "/old/ziniao.app" };
+    const configuredForm = desktopSettingsForm({ ...setup, ziniao: configured });
+    expect(shouldAutofillZiniaoApp(configuredForm, configured)).toBe(false);
+    const missing = { ...configured, app_path_missing: true };
+    expect(shouldAutofillZiniaoApp(configuredForm, missing)).toBe(true);
+    expect(shouldAutofillZiniaoApp({ ...configuredForm, ziniaoAppPath: "/chosen/ziniao.app" }, missing)).toBe(false);
   });
 
   test("keeps dirty state independent from persisted status", () => {

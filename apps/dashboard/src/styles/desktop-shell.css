@@ -600,6 +600,25 @@
   gap: var(--space-20);
 }
 
+.desktop-ziniao-app-input {
+  grid-template-columns: minmax(0, 1fr) auto var(--control-lg);
+}
+
+.desktop-ziniao-candidate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  color: var(--text-soft);
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+
+.desktop-ziniao-advanced > summary {
+  cursor: pointer;
+  font-size: var(--font-size-ui);
+}
+
 .desktop-clear-integration {
   justify-self: end;
 }

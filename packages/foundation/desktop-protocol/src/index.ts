@@ -349,6 +349,10 @@ export interface DesktopLoggingSinkStatus extends JsonObject {
 }
 
 export type DesktopZiniaoVersion = "v5" | "v6";
+export interface DesktopZiniaoApp {
+  path: string;
+  version: DesktopZiniaoVersion;
+}
 
 export type DesktopCloudConnectionState =
   | "not_configured"
@@ -531,7 +535,9 @@ export interface DesktopSetupState {
     password_configured: boolean;
     app_version: DesktopZiniaoVersion;
     app_path: string;
+    readonly app_path_missing: boolean;
     webdriver_path: string;
+    readonly webdriver_default_path: string;
   };
   mabangTms: { managed: boolean; configured: boolean; issues: string[]; account: string; password_configured: boolean };
   yacang: { managed: boolean; configured: boolean; issues: string[]; mobile: string; password_configured: boolean };
@@ -570,7 +576,7 @@ export type DesktopZiniaoSetupInput =
       password?: string;
       app_version: DesktopZiniaoVersion;
       app_path: string;
-      webdriver_path: string;
+      webdriver_path?: string;
     };
 
 export type DesktopMabangTmsSetupInput =
@@ -735,6 +741,7 @@ export interface LxeDesktopBridge {
     selectWorkspace(): Promise<string | null>;
     getWorkspaceApplications(input?: { refresh?: boolean }): Promise<WorkspaceApplication[]>;
     openWorkspace(directory: string, applicationId?: string): Promise<void>;
+    detectZiniaoApps(): Promise<DesktopZiniaoApp[]>;
     selectZiniaoApp(): Promise<string | null>;
     selectZiniaoWebDriverDirectory(): Promise<string | null>;
     selectCloudEnrollment(): Promise<DesktopCloudEnrollmentSelection | null>;

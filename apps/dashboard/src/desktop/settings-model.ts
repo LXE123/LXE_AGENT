@@ -178,3 +178,9 @@ export const desktopYacangCredentialsChanged = (
   form: DesktopSettingsFormValue,
   setup: DesktopSetupState,
 ): boolean => form.yacangMobile !== setup.yacang.mobile || form.yacangPassword.length > 0;
+
+export function shouldAutofillZiniaoApp(form: DesktopSettingsFormValue, saved: DesktopSetupState["ziniao"]): boolean {
+  return form.ziniaoAppPath === saved.app_path
+    && (!saved.app_path || saved.app_path_missing)
+    && (saved.managed || Boolean(form.ziniaoCompany.trim() || form.ziniaoUsername.trim()));
+}

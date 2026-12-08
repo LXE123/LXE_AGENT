@@ -1,16 +1,45 @@
-import type { DesktopZiniaoVersion } from "@lxe/desktop-protocol";
+import { useEffect, useEffectEvent, useState } from "react";
+import type { DesktopZiniaoApp, DesktopZiniaoVersion } from "@lxe/desktop-protocol";
 import { FolderOpen, Trash2 } from "lucide-react";
 import { Button, IconButton } from "../../shared/ui/button";
 import { Field, Input, Select } from "../../shared/ui/field";
 import { useUiText } from "../../shared/i18n";
 import type { DesktopSettings } from "../use-desktop-settings";
 import { DesktopSectionHeading } from "../settings-section-heading";
-import { desktopSettingsSectionStatus } from "../settings-model";
+import { desktopSettingsSectionStatus, shouldAutofillZiniaoApp } from "../settings-model";
 import { IntegrationIssues, integrationStatusTone } from "./integration-issues";
 
 export function ZiniaoSection({ settings }: { settings: DesktopSettings }) {
   const t = useUiText();
-  const { form, setup, desktop: { platform }, sectionHeadingRef: headingRef, actions } = settings;
+  const { form, setup, desktop, sectionHeadingRef: headingRef, actions } = settings;
+  const { platform } = desktop;
+  const [candidates, setCandidates] = useState<DesktopZiniaoApp[] | null>(null);
+  const [manualScans, setManualScans] = useState(0);
+  const applyCandidate = (app: DesktopZiniaoApp) => actions.updateForm({ ziniaoAppPath: app.path, ziniaoVersion: app.version });
+  const readForm = useEffectEvent(() => form);
+  const finishScan = useEffectEvent((apps: DesktopZiniaoApp[], initial: typeof form) => {
+    setCandidates(apps);
+    if (apps[0] && form.ziniaoAppPath === initial.ziniaoAppPath && form.ziniaoVersion === initial.ziniaoVersion
+      && (manualScans > 0 || shouldAutofillZiniaoApp(form, setup.ziniao))) {
+      applyCandidate(apps[0]);
+    }
+  });
+  useEffect(() => {
+    let active = true;
+    const initial = readForm();
+    async function scan() {
+      let apps: DesktopZiniaoApp[] = [];
+      try {
+        apps = await desktop.detectZiniaoApps();
+      } catch (error) {
+        console.warn("ZiNiao detection IPC failed", error);
+      }
+      if (active) finishScan(apps, initial);
+    }
+    void scan();
+    return () => { active = false; };
+  }, [desktop, manualScans]);
+
   const status = desktopSettingsSectionStatus(t.desktop, "ziniao", setup);
   return (
     <section className="desktop-settings-section">
@@ -58,27 +87,40 @@ export function ZiniaoSection({ settings }: { settings: DesktopSettings }) {
               {platform !== "darwin" ? <option value="v5">v5</option> : null}
             </Select>
           </Field>
-          <Field layout="row" label={t.desktop.ziniao.appPath}>
-            <span className="desktop-path-input">
+          <Field layout="row" label={t.desktop.ziniao.appPath} hint={candidates?.length === 0 ? t.desktop.ziniao.notDetected : undefined}>
+            <span className="desktop-path-input desktop-ziniao-app-input">
               <Input
                 onChange={(event) => actions.updateForm({ ziniaoAppPath: event.target.value })}
                 placeholder={platform === "darwin" ? t.desktop.ziniao.appPathPlaceholderMac : t.desktop.ziniao.appPathPlaceholderWindows}
                 value={form.ziniaoAppPath}
               />
+              <Button loading={candidates === null} onClick={() => {
+                setCandidates(null);
+                setManualScans(count => count + 1);
+              }}>{t.desktop.ziniao.detectApp}</Button>
               <IconButton variant="secondary" size="lg" icon={FolderOpen} onClick={actions.selectZiniaoApp} label={t.desktop.ziniao.selectApp} />
             </span>
+            {candidates?.filter(app => app.path !== form.ziniaoAppPath || app.version !== form.ziniaoVersion).map(app => (
+              <div className="desktop-ziniao-candidate" key={app.path}>
+                <span>{t.desktop.ziniao.detectedApp(app.path, app.version)}</span>
+                <Button size="sm" onClick={() => applyCandidate(app)}>{t.desktop.ziniao.useApp}</Button>
+              </div>
+            ))}
           </Field>
-          <Field layout="row" label={t.desktop.ziniao.webdriverPath}>
+        </div>
+        <details className="desktop-ziniao-advanced">
+          <summary>{t.desktop.ziniao.advanced}</summary>
+          <Field layout="row" label={t.desktop.ziniao.webdriverPath} optional>
             <span className="desktop-path-input">
               <Input
                 onChange={(event) => actions.updateForm({ ziniaoWebDriverPath: event.target.value })}
-                placeholder={t.desktop.ziniao.webdriverPlaceholder}
+                placeholder={setup.ziniao.webdriver_default_path}
                 value={form.ziniaoWebDriverPath}
               />
               <IconButton variant="secondary" size="lg" icon={FolderOpen} onClick={actions.selectZiniaoWebDriverDirectory} label={t.desktop.ziniao.selectWebdriver} />
             </span>
           </Field>
-        </div>
+        </details>
         {setup.ziniao.managed ? (
           <Button icon={Trash2} className="desktop-clear-integration" onClick={() => actions.clearIntegration("ziniao")}>
             {t.desktop.clearIntegration}

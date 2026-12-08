@@ -64,6 +64,7 @@ export function createDesktopBridge(
       selectWorkspace: () => ipc.invoke(IPC_CHANNELS.selectWorkspace),
       getWorkspaceApplications: input => ipc.invoke(IPC_CHANNELS.getWorkspaceApplications, input ?? {}),
       openWorkspace: (directory, applicationId) => ipc.invoke(IPC_CHANNELS.openWorkspace, directory, applicationId),
+      detectZiniaoApps: () => ipc.invoke(IPC_CHANNELS.detectZiniaoApps),
       selectZiniaoApp: () => ipc.invoke(IPC_CHANNELS.selectZiniaoApp),
       selectZiniaoWebDriverDirectory: () => ipc.invoke(IPC_CHANNELS.selectZiniaoWebDriverDirectory),
       selectCloudEnrollment: () => ipc.invoke(IPC_CHANNELS.selectCloudEnrollment),
