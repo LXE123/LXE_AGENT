@@ -11,6 +11,7 @@ CONTEXT_PATH = "/api/v1/device-context"
 NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 # A full catalog can include 256 long descriptions and JSON-escaped Unicode names.
 MAX_DEVICE_CONTEXT_BYTES = 8 * 1024 * 1024
+MAX_GRANTS = 64
 MAX_SKILL_TYPES = 256
 MAX_SKILL_TYPE_NAME_LENGTH = 128
 PROFILE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
@@ -67,7 +68,8 @@ def validate_device_context(value):
     require(isinstance(grants, dict), "Missing permission grants")
     for key in ("skill_types", "desktop_features", "server_capabilities", "erp_actions"):
         names = grants.get(key)
-        require(isinstance(names, list) and len(names) <= 64, f"Invalid grants {key}")
+        limit = MAX_SKILL_TYPES if key == "skill_types" else MAX_GRANTS
+        require(isinstance(names, list) and len(names) <= limit, f"{key} must be an array with at most {limit} entries")
         require(all(isinstance(n, str) and (n == "*" or NAME.fullmatch(n)) for n in names), f"Invalid grant name in {key}")
         require(len(names) == len(set(names)) and ("*" not in names or len(names) == 1), f"Invalid grant list {key}")
     require("profile" in permission, "Missing permission profile")

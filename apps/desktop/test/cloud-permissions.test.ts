@@ -8,6 +8,7 @@ import {
 } from "../src/main/cloud/rules/cloud-permissions";
 
 const catalogEntry = (id: string, sort_order = 0) => ({ id, name_zh: "中文", name_en: "English", description: "", sort_order });
+const grantIds = (length: number) => Array.from({ length }, (_, i) => `type_${String(i + 1).padStart(3, "0")}`);
 
 const v2Permission = (patch: Record<string, unknown> = {}) => ({
   response_schema: "lxe.device-permission.v2",
@@ -116,6 +117,24 @@ describe("device permission snapshots", () => {
     expect(context).toEqual({ ...snapshot, observed_device: { ...device, server_url: "" } });
     context.observed_device!.server_url = "http://10.88.0.1:8000";
     expect(parseStoredDevicePermission(context)).toEqual(context);
+  });
+
+  test.each([64, 65, 256])("preserves %i skill type grants in live and stored snapshots", count => {
+    const skill_types = grantIds(count);
+    const snapshot = parseServerDevicePermissionV2(v2Permission({ grants: { skill_types, desktop_features: [] } }), "device-1", 123);
+    expect(snapshot.allowed_skill_types).toEqual(skill_types);
+    expect(parseStoredDevicePermission(snapshot)).toEqual(snapshot);
+  });
+
+  test.each([
+    ["skill_types", 256],
+    ["desktop_features", 64],
+    ["server_capabilities", 64],
+    ["erp_actions", 64],
+  ] as const)("rejects %s grants above the %i-entry limit", (key, limit) => {
+    const grants = { ...v2Permission().grants, [key]: grantIds(limit + 1) };
+    expect(() => parseServerDevicePermissionV2(v2Permission({ grants }), "device-1", 123))
+      .toThrow(`${key} must be an array with at most ${limit} entries`);
   });
 
   test("rejects malformed v2 grants, mixed wildcards, and unknown schemas", () => {

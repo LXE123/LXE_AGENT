@@ -69,9 +69,9 @@ const exactLegacySkillTypes = (
   return expected;
 };
 
-const genericNames = (value: unknown, label: string): string[] => {
-  if (!Array.isArray(value) || value.length > MAX_GRANTS) {
-    throw new Error(`${label} must be an array with at most ${MAX_GRANTS} entries`);
+const genericNames = (value: unknown, label: string, limit = MAX_GRANTS): string[] => {
+  if (!Array.isArray(value) || value.length > limit) {
+    throw new Error(`${label} must be an array with at most ${limit} entries`);
   }
   const result = value.map((item) => {
     if (typeof item !== "string") throw new Error(`${label} must contain strings`);
@@ -203,7 +203,7 @@ export function parseServerDevicePermissionV2(
     permission_schema: 2,
     permission_version: nonNegativeInteger(object.assignment_version ?? 0, "assignment_version"),
     ...parseV2Profile(object.profile),
-    allowed_skill_types: genericNames(grants.skill_types, "skill_types"),
+    allowed_skill_types: genericNames(grants.skill_types, "skill_types", MAX_SKILL_TYPES),
     desktop_features: genericNames(grants.desktop_features, "desktop_features"),
     verified_at: verifiedAt,
   };

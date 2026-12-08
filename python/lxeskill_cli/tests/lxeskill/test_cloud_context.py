@@ -70,6 +70,24 @@ def test_profileless_device_preserves_explicit_grants(version, monkeypatch):
     }
 
 
+@pytest.mark.parametrize('count', [64, 65, 256])
+def test_preserves_skill_type_grants(count):
+    context = deepcopy(CONTEXT)
+    skill_types = [f'type_{i:03d}' for i in range(1, count + 1)]
+    context['permission']['grants']['skill_types'] = skill_types
+    assert cloud.validate_device_context(context)['permission']['grants']['skill_types'] == skill_types
+
+
+@pytest.mark.parametrize(('key', 'limit'), [
+    ('skill_types', 256), ('desktop_features', 64), ('server_capabilities', 64), ('erp_actions', 64),
+])
+def test_rejects_oversized_grants(key, limit):
+    context = deepcopy(CONTEXT)
+    context['permission']['grants'][key] = [f'type_{i + 1:03d}' for i in range(limit + 1)]
+    with pytest.raises(ValueError, match=f'{key} must be an array with at most {limit} entries'):
+        cloud.validate_device_context(context)
+
+
 @pytest.mark.parametrize('change', [
     lambda p: p.update(assignment_version=0),
     lambda p: p.update(assignment_version=None),
