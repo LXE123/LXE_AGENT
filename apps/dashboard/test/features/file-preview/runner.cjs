@@ -411,6 +411,13 @@ app.whenReady().then(async () => {
         assert.ok(surfaces.colors.every(color => color === "rgba(0, 0, 0, 0)"), "no opaque canvas behind the image");
       };
       await js("previewFixture.images(true)");
+      await wait("document.querySelector('.turn-generated-image img')?.naturalWidth > 0", "inline generated PNG decoded");
+      await click(".turn-generated-image");
+      await wait("document.querySelector('.file-sidebar .file-image img')?.naturalWidth > 0", "generated PNG opened in sidebar");
+      assert.ok(await js("document.querySelector('[role=tab][aria-selected=true]').textContent.includes('图.png')"));
+      assert.equal(await js("!!document.querySelector('dialog:modal')"), false);
+      await click(".file-tab-strip > button:last-child");
+      await wait("!document.querySelector('.file-sidebar')", "generated image sidebar closed");
       await wait("!!document.querySelector('#chat-images .sent-image-tile img')", "sent attachment thumbnail");
       const layoutBefore = await js("localStorage.getItem('lxe.file-preview.v1.first')");
       await js("document.querySelector('#chat-image-card .turn-file-card').focus()");

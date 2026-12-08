@@ -47,7 +47,7 @@ test("generates through the official endpoint, uploads original references in or
   const [original] = generated.files!;
   expect(original).toStartWith(join(tool.workspace, ".lxeagent", "artifacts", "images"));
   expect(readFileSync(original!).toString("base64")).toBe(png);
-  expect(generated.content).toEqual([{ type: "text", text: `Saved PNG: ${original}` }]);
+  expect(generated.content).toEqual([{ type: "text", text: `Image model: gpt-image-2.6-flare\nSaved PNG: ${original}` }]);
   const generation = requests[0]!;
   expect(generation.url).toBe("https://api.openai.com/v1/images/generations");
   expect(generation.method).toBe("POST");
@@ -60,13 +60,14 @@ test("generates through the official endpoint, uploads original references in or
   const jpeg = await new Bun.Image(Buffer.from(png, "base64")).jpeg().bytes();
   writeFileSync(attachment, jpeg);
   tool.saveKey("updated-personal-key");
-  const edited = await tool.run({ prompt: "Place the first image in the second scene", referenced_image_paths: [original!, attachment] });
+  const edited = await tool.run({ prompt: "Place the first image in the second scene", model: "gpt-image-2.6-sunburst", referenced_image_paths: [original!, attachment] });
+  expect(edited.content).toEqual([{ type: "text", text: `Image model: gpt-image-2.6-sunburst\nSaved PNG: ${edited.files![0]}` }]);
   const request = requests[1]!;
   expect(request.url).toBe("https://api.openai.com/v1/images/edits");
   expect(request.headers.get("authorization")).toBe("Bearer updated-personal-key");
   const form = await request.formData();
   expect(form.get("prompt")).toBe("Place the first image in the second scene");
-  expect(form.get("model")).toBe("gpt-image-2.6-flare");
+  expect(form.get("model")).toBe("gpt-image-2.6-sunburst");
   expect(form.get("output_format")).toBe("png");
   const images = form.getAll("image[]") as File[];
   expect(images.map(file => file.type)).toEqual(["image/png", "image/jpeg"]);
@@ -83,6 +84,8 @@ test("missing personal key, invalid edit inputs and read-only policy fail before
   await expect(tool.run({ prompt: "draw" })).rejects.toThrow("个人 OpenAI API Key");
   tool.saveKey("test-key");
   writeFileSync(join(tool.workspace, "fake.png"), "not an image");
+  await expect(tool.run({ prompt: "draw", model: "unknown" })).rejects.toThrow("imagegen model");
+  await expect(tool.run({ prompt: "draw", model: null })).rejects.toThrow("imagegen model");
   await expect(tool.run({ prompt: "edit", referenced_image_paths: ["fake.png"] })).rejects.toThrow("Expected PNG, JPEG or WebP");
   await expect(tool.run({ prompt: "edit", referenced_image_paths: ["missing.png"] })).rejects.toThrow("ENOENT");
   await expect(tool.run({ prompt: "edit", referenced_image_paths: [] })).rejects.toThrow("file paths");

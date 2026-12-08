@@ -472,6 +472,7 @@ describe("desktop agent protocol", () => {
     const mainOwnedInput: Record<string, unknown> = {
       "sessions.send": { text: "hello" },
       "sessions.file.open": { session_id: "session-1", artifact_id: "artifact-1" },
+      "sessions.artifact.thumbnail": { session_id: "session-1", artifact_id: "artifact-1" },
       "sessions.file.reveal": { session_id: "session-1", artifact_id: "artifact-1" },
       "sessions.attachment.open": { session_id: "session-1", attachment_id: "attachment-1" },
       "sessions.attachment.preview": { session_id: "session-1", attachment_id: "attachment-1" },
@@ -479,7 +480,7 @@ describe("desktop agent protocol", () => {
     };
     for (const operation of [
       "sessions.send", "sessions.stop", "sessions.activity", "sessions.file.open",
-      "sessions.file.reveal", "sessions.attachment.open", "sessions.attachment.preview", "sessions.image_view.preview",
+      "sessions.file.reveal", "sessions.artifact.thumbnail", "sessions.attachment.open", "sessions.attachment.preview", "sessions.image_view.preview",
     ]) {
       expect(() => parseAgentWireMessage(JSON.stringify({
         jsonrpc: "2.0",

@@ -25,7 +25,7 @@ Registry 保存工具定义和 handler，Runtime 按当前回合及步骤生成�
 
 ## 常用行为
 
-- `imagegen` 由所有支持工具调用的聊天模型共用，调用时读取设置里的个人 OpenAI Key，直连官方 Images API，使用 `gpt-image-2.6-flare`。只给提示词时生成新图；提供参考图路径时上传文件进行编辑。每次结果以独立 PNG 写入当前工作区的 `.lxeagent/artifacts/images/` 并通过产物通道交付。后续改图可直接使用返回路径。详见[图片生成与编辑 Skill](../../../../skills/imagegen/SKILL.md)。
+- `imagegen` 由所有支持工具调用的聊天模型共用，使用设置里的个人 OpenAI Key 直连官方 Images API。生图和改图都默认使用 `gpt-image-2.6-flare`，可通过 `model` 指定 `gpt-image-2.6-sunburst`。只给提示词时生成新图，提供参考图路径时上传文件进行编辑。工具返回本次型号和 PNG 路径，通过产物通道交付工作区 `.lxeagent/artifacts/images/` 下的原图。桌面聊天显示成图，点击可在右侧预览，后续改图可直接使用返回路径。详见[图片生成与编辑 Skill](../../../../skills/imagegen/SKILL.md)。
 
 - 宿主可在注册编码工具时传入 `includeSearchTools: true` 启用专用的 [路径搜索](tool_schema.md#路径搜索-find)、[内容搜索](tool_schema.md#内容搜索-grep) 和 [目录分页](tool_schema.md#目录分页-ls)。普通会话默认关闭三项。
 - `read` 可以读取文本和受支持的图片；已知二进制文件会明确拒绝。文本输出有统一上限，大文件通过 `offset` 和 `limit` 分段继续，不把整文件一次塞给模型。

@@ -11,12 +11,15 @@ import { providerErrorText, safeProviderErrorText } from "../providers/provider-
 import { CodingPathPolicy } from "./coding/path-policy";
 import { ToolExecutionError, type ToolDefinition } from "./registry";
 
-const MODEL = "gpt-image-2.6-flare";
+const DEFAULT_MODEL = "gpt-image-2.6-flare";
+const IMAGE_MODELS = [DEFAULT_MODEL, "gpt-image-2.6-sunburst"];
 const IMAGE_API = "https://api.openai.com/v1/images";
 const MAX_REFERENCES = 16;
 const sizePattern = /^(?:auto|[1-9]\d*x[1-9]\d*)$/u;
 const inputProperties = {
   prompt: { type: "string", description: "Describe the desired image or edits and the details to preserve." },
+  model: { type: "string", enum: IMAGE_MODELS,
+    description: "Use gpt-image-2.6-sunburst when the user asks for Sunburst. Defaults to gpt-image-2.6-flare (Flare)." },
   referenced_image_paths: { type: "array", items: { type: "string" }, minItems: 1, maxItems: MAX_REFERENCES,
     description: "For edits and references, list the source images in prompt order. Omit for text-only generation." },
   size: { type: "string", description: "Optional output size, e.g. 1024x1024, 1536x1024 or auto." },
@@ -29,6 +32,10 @@ function parseInput(input: JsonObject) {
   }
   if (typeof input.prompt !== "string" || !input.prompt.trim()) {
     throw new ToolExecutionError("invalid_argument", "imagegen requires a non-empty prompt");
+  }
+  const { model = DEFAULT_MODEL } = input;
+  if (typeof model !== "string" || !IMAGE_MODELS.includes(model)) {
+    throw new ToolExecutionError("invalid_argument", `imagegen model must be one of: ${IMAGE_MODELS.join(", ")}`);
   }
   const refs = input.referenced_image_paths;
   if (refs !== undefined && (!Array.isArray(refs) || refs.length === 0 || refs.length > MAX_REFERENCES
@@ -44,7 +51,7 @@ function parseInput(input: JsonObject) {
   return {
     references: refs ?? [],
     fields: {
-      model: MODEL, prompt: input.prompt.trim(), output_format: "png",
+      model, prompt: input.prompt.trim(), output_format: "png",
       ...(input.size === undefined ? {} : { size: input.size }),
       ...(input.transparent_background === undefined ? {} : { background: input.transparent_background ? "transparent" : "opaque" }),
     },
@@ -143,7 +150,7 @@ export function createImagegenTool(executionPaths: ExecutionPaths, getApiKey: ()
         unlinkSync(path);
         throw error;
       }
-      return { content: [{ type: "text", text: `Saved PNG: ${path}` }], files: [path] };
+      return { content: [{ type: "text", text: `Image model: ${fields.model}\nSaved PNG: ${path}` }], files: [path] };
     },
   };
 }

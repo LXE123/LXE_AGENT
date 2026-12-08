@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Check, ChevronRight, CircleAlert, Copy, FolderOpen } from "lucide-react";
-import type { SessionArtifactPayload, ToolDisplayBlock, ToolStep } from "../../api/payloads";
+import type { ToolDisplayBlock, ToolStep } from "../../api/payloads";
+import { queryError, useArtifactThumbnailQuery } from "../../api/queries";
 import { copyTextToClipboard, isRecord, splitContentBlocks } from "../../shared/content";
 import { formatMessageTime, formatNumber } from "../../shared/format";
 import { useUiText } from "../../shared/i18n";
@@ -21,7 +22,7 @@ import { UserReferenceText } from "./UserReferenceText";
 import { toolOperationPresentation } from "./conversation";
 import { FILE_TYPE_ICONS } from "./file-attachment-display";
 import { ImageViewGroup } from "./image-views";
-import type { ConversationRow } from "./presentation";
+import type { ConversationArtifact, ConversationRow } from "./presentation";
 import { SentAttachmentList } from "./sent-attachments";
 import { formatConversationDuration, thinkingParagraphs } from "./typography";
 import { questionAnswerSummary, UserQuestionSummary } from "./user-question-summary";
@@ -177,6 +178,21 @@ function ToolExecutionBody({ step }: { step: ToolStep }) {
   </>;
 }
 
+function GeneratedImage({ sessionId, file, onOpen, opening }: {
+  sessionId: string; file: ConversationArtifact; onOpen(): void; opening: boolean;
+}) {
+  const t = useUiText();
+  const thumbnail = useArtifactThumbnailQuery(sessionId, file.artifact_id);
+  return <>
+    <button type="button" className="turn-generated-image" aria-label={t.conversation.openFile(file.name)}
+      aria-busy={opening || thumbnail.isFetching} disabled={opening} onClick={onOpen}>
+      {thumbnail.data ? <img src={thumbnail.data.data_url} alt={file.name} /> :
+        thumbnail.isFetching ? <Spinner size="sm" /> : file.name}
+    </button>
+    {thumbnail.error && <InlineError>{queryError(thumbnail.error)}</InlineError>}
+  </>;
+}
+
 function TurnFileList({
   sessionId,
   files,
@@ -184,7 +200,7 @@ function TurnFileList({
   onRevealFile,
 }: {
   sessionId?: string;
-  files: SessionArtifactPayload[];
+  files: ConversationArtifact[];
   onOpenFile: (artifactId: string) => Promise<void>;
   onRevealFile: (artifactId: string) => Promise<void>;
 }) {
@@ -214,7 +230,9 @@ function TurnFileList({
     }
   };
   const panel = usePreviewSidebar();
-  const open = (artifactId: string) => run(artifactId, id => panel && sessionId ? panel.open({ session_id: sessionId, kind: "artifact", id }, files.find(file => file.artifact_id === id)?.name) : onOpenFile(id));
+  const open = (file: ConversationArtifact) => run(file.artifact_id, id => panel && sessionId
+    ? panel.open({ session_id: sessionId, kind: "artifact", id }, file.name, file.generatedImage ? "sidebar" : "dialog")
+    : onOpenFile(id));
   const reveal = (artifactId: string) => run(artifactId, onRevealFile);
   // The type marker stays on every row even when the whole set shares a type:
   // it doubles as the anchor the eye lands on, and without it the list reads as
@@ -227,15 +245,17 @@ function TurnFileList({
           const extension = fileExtensionLabel(file.name);
           const isOpening = opening.has(file.artifact_id);
           const error = errors.get(file.artifact_id) ?? "";
+          const showImage = file.generatedImage && sessionId;
           return (
-            <div className="turn-file-item" key={file.artifact_id}>
+            <div className={showImage ? "turn-generated-item" : "turn-file-item"} key={file.artifact_id}>
+              {showImage ? <GeneratedImage sessionId={sessionId} file={file} opening={isOpening} onOpen={() => void open(file)} /> :
               <Tooltip content={t.conversation.openFile(file.name)}>
                 <button
                   aria-busy={isOpening}
                   aria-label={t.conversation.openFile(file.name)}
                   className="turn-file-card"
                   disabled={isOpening}
-                  onClick={() => void open(file.artifact_id)}
+                  onClick={() => void open(file)}
                   type="button"
                 >
                   <span aria-hidden="true" className="turn-file-extension">
@@ -248,7 +268,7 @@ function TurnFileList({
                     ? <Spinner size="sm" className="turn-file-action" />
                     : null}
                 </button>
-              </Tooltip>
+              </Tooltip>}
               {/* Preview and native open are sibling buttons inside one card. */}
               {panel && sessionId ? <OpenFileButton file={{ session_id: sessionId, kind: "artifact", id: file.artifact_id }} /> : <IconButton
                 size="sm" icon={FolderOpen}

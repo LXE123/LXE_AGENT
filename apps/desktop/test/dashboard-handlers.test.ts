@@ -107,6 +107,18 @@ test("opening files reports a failure as text and only reveal asks for the folde
   ]);
 });
 
+test("artifact thumbnails only read the file resolved for this session and artifact", async () => {
+  const reads: string[] = [];
+  const context = {
+    runtime: { resolveArtifact: async (session: string, id: string) => session === "s" && id === "a" ? "/output/a.png" : undefined },
+    thumbnails: { thumbnail: async (path: string, edge: number) => { reads.push(path); expect(edge).toBe(800); return "thumbnail"; } },
+  };
+  const thumbnail = (session_id: string) => call("sessions.artifact.thumbnail", { session_id, artifact_id: "a" })(context);
+  expect(await thumbnail("s")).toEqual({ data_url: "thumbnail" });
+  await expect(thumbnail("other")).rejects.toMatchObject({ code: "not_found" });
+  expect(reads).toEqual(["/output/a.png"]);
+});
+
 test("a model default that cannot be saved fails a global change but not a conversation's", async () => {
   const model = { provider: "p", model: "m", credential_source: "local", thinking_state: { level: "high" } };
   const context = {

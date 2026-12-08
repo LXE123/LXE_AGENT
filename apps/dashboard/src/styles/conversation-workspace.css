@@ -393,6 +393,47 @@
   transition: background-color var(--duration-base) ease;
 }
 
+.turn-generated-item {
+  grid-column: 1 / -1;
+  position: relative;
+  width: fit-content;
+  max-width: min(100%, 400px);
+}
+
+.turn-generated-image {
+  display: block;
+  max-width: 100%;
+  min-width: 44px;
+  min-height: 44px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  border: 0;
+  border-radius: var(--radius-lg);
+  padding: 0;
+  background: var(--surface);
+  color: var(--text);
+  cursor: zoom-in;
+}
+
+.turn-generated-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 440px;
+  object-fit: contain;
+}
+
+.turn-generated-item > .file-open-control {
+  position: absolute;
+  top: var(--space-8);
+  right: var(--space-8);
+  visibility: hidden;
+}
+
+.turn-generated-item:hover > .file-open-control,
+.turn-generated-item:focus-within > .file-open-control {
+  visibility: visible;
+}
+
 .turn-file-card {
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr) auto;

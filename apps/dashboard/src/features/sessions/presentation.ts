@@ -9,6 +9,7 @@ export interface PendingMessage {
   attachments: DesktopInputAttachmentPayload[];
   turnId?: string; messageId?: string; steering?: boolean; error?: string; draftKey?: string;
 }
+export type ConversationArtifact = SessionArtifactPayload & { generatedImage?: boolean };
 export interface ConversationRow {
   id: string; groupId: string; turnId: string; createdAt: number;
   kind: "image_views" | "message" | "tool" | "status" | "artifacts" | "process" | "answer_meta" | "compaction";
@@ -18,7 +19,7 @@ export interface ConversationRow {
   answerMeta?: { text: string; createdAt: number; forkable?: boolean };
   imageRows?: ConversationRow[];
   phase?: string; startedAt?: number; elapsedMs?: number;
-  forkable?: boolean; status?: string; error?: string; artifacts?: SessionArtifactPayload[];
+  forkable?: boolean; status?: string; error?: string; artifacts?: ConversationArtifact[];
 }
 type History = Pick<SessionDetailPayload, "items" | "turns">;
 interface TurnRows {
@@ -58,7 +59,11 @@ function decorate(content: ConversationRow[], meta?: ConversationTurnMeta): Turn
   }
   const tail = content.at(-1)!;
   const files = new Map(meta?.artifacts.map(file => [file.artifact_id, file]));
-  if (files.size) rows.push({ ...base, groupId: tail.groupId, id: `artifacts:${owner(tail)}`, kind: "artifacts", artifacts: [...files.values()] });
+  if (files.size) {
+    const imageCalls = new Set(content.flatMap(({ item }) => item?.kind === "tool" && item.tool.name === "imagegen" ? [item.call_id] : []));
+    const artifacts = [...files.values()].map(file => imageCalls.has(file.tool_call_id) ? { ...file, generatedImage: true } : file);
+    rows.push({ ...base, groupId: tail.groupId, id: `artifacts:${owner(tail)}`, kind: "artifacts", artifacts });
+  }
   const finals = content.filter(row => row.item?.kind === "text" && row.presentation === "final");
   const text = finals.flatMap(row => row.item?.kind === "text" && row.item.text.trim() ? [row.item.text] : []).join("\n\n");
   if (text || meta?.forkable) {

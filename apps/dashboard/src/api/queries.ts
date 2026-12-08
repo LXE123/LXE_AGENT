@@ -153,6 +153,14 @@ export function useDraftImagePreviewQuery(id: string, variant: "thumbnail" | "ex
   });
 }
 
+export function useArtifactThumbnailQuery(sessionId: string, artifactId: string) {
+  return useQuery({
+    queryKey: ["sessions", "artifact-thumbnail", sessionId, artifactId],
+    queryFn: () => callDashboard({ operation: "sessions.artifact.thumbnail", input: { session_id: sessionId, artifact_id: artifactId } }),
+    retry: false, staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false,
+  });
+}
+
 export function useImageViewPreviewQuery(
   sessionId: string | undefined, viewId: string, variant: "thumbnail" | "expanded", enabled: boolean,
 ) {
