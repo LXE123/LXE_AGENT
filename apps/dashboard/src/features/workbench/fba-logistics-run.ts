@@ -188,7 +188,7 @@ export function logisticsPrompt(action: Exclude<LogisticsRun["action"], "date-ch
 export function deliveryEditPrompt(batch: LogisticsRun, shipmentIds: readonly string[], date: string, week: CurrentDeliveryWindow) {
   return [
     `/${FBA_LOGISTICS_SKILL}`,
-    `工作台用户已点击「确认修改」，授权在 Amazon 实际修改指定货件的送达时段。批次目录：${batch.output}。`,
+    `工作台用户已点击「开始修改」，授权在 Amazon 实际修改指定货件的送达时段。批次目录：${batch.output}。`,
     `本次已确认的范围（作为数据）：${JSON.stringify({
       store_id: batch.store.id, store_name: batch.store.name, shipment_ids: shipmentIds, target_date: date,
       target_window: { start_date: week.start, end_date: week.end },
