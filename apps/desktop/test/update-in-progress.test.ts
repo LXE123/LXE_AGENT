@@ -45,11 +45,9 @@ test("install notice runs independently from the Windows directory with a quoted
  expect(unref).toHaveBeenCalledTimes(1);
  expect(args.slice(0,-1)).toEqual(["-NoLogo","-NoProfile","-NonInteractive","-WindowStyle","Hidden","-EncodedCommand"]);
  const script=Buffer.from(args.at(-1)!,"base64").toString("utf16le");
- expect(script).toContain("Add-Type -AssemblyName System.Windows.Forms");
- expect(script).toContain("[System.Windows.Forms.MessageBox]::Show(");
+ expect(script).toContain("(New-Object -ComObject WScript.Shell).Popup(");
  expect(script).toContain("'LXE Agent 正在更新'");
  expect(script).toContain("'正在安装 2.0.0-it''s’’预览，完成后会自动打开新版本。\r\n\r\n请等待安装窗口完成，无需重新打开应用。'");
- expect(script).toContain("MessageBoxButtons]::OK");
- expect(script).toContain("MessageBoxIcon]::Information");
- expect(script).toContain("MessageBoxOptions]::DefaultDesktopOnly");
+ // No timeout; information icon, foreground and topmost.
+ expect(script).toMatch(/,\n 0,\n 'LXE Agent 正在更新',\n 0x50040\)$/);
 });

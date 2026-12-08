@@ -44,14 +44,14 @@ export function showInstallingNotice(version:string,spawnFn:SpawnNotice=spawn):v
  const powershell=win32.join(windowsDirectory,"System32","WindowsPowerShell","v1.0","powershell.exe");
  // PowerShell accepts both straight and curly single quotes as string delimiters.
  const escapedVersion=version.replace(/['\u2018-\u201b]/g,quote=>quote+quote);
- const script=`Add-Type -AssemblyName System.Windows.Forms
-[void][System.Windows.Forms.MessageBox]::Show(
+ // WScript.Shell.Popup is a plain Win32 message box. Windows Forms refuses to show
+ // one outside an interactive session, and DefaultDesktopOnly returns at once there.
+ // 0x50040 = MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST, no timeout.
+ const script=`[void](New-Object -ComObject WScript.Shell).Popup(
  '正在安装 ${escapedVersion}，完成后会自动打开新版本。\r\n\r\n请等待安装窗口完成，无需重新打开应用。',
+ 0,
  'LXE Agent 正在更新',
- [System.Windows.Forms.MessageBoxButtons]::OK,
- [System.Windows.Forms.MessageBoxIcon]::Information,
- [System.Windows.Forms.MessageBoxDefaultButton]::Button1,
- [System.Windows.Forms.MessageBoxOptions]::DefaultDesktopOnly)`;
+ 0x50040)`;
  spawnFn(powershell,["-NoLogo","-NoProfile","-NonInteractive","-WindowStyle","Hidden","-EncodedCommand",
   Buffer.from(script,"utf16le").toString("base64")],{detached:true,stdio:"ignore",cwd:windowsDirectory}).unref();
 }
