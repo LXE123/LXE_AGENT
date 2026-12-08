@@ -28,7 +28,7 @@ export function OnboardingScreen({ settings, frameClassName, dragRegion, childre
         </div>
         {children}
         <footer className="desktop-onboarding-footer">
-          <span>{activeSettingsSection === "appearance"
+          <span>{activeSettingsSection === "account" ? t.desktop.onboarding.footerAccount : activeSettingsSection === "appearance"
             ? t.desktop.onboarding.footerAppearance
             : activeSettingsSection === "cloud"
               ? t.desktop.onboarding.footerCloud

@@ -42,7 +42,7 @@ export class NativeCloudAccess {
     this.cancel(); this.device = null;
     this.options.config.clearManagedLlmCredential();
     this.options.config.saveManagedLlmOwner(null);
-    this.value.model_status = "unavailable";
+    this.value = { ...this.value, model_status: "unavailable", verified_at: 0, last_error: "" };
     await this.options.changed(null);
   }
   private assertDevice(value: unknown, expected: DesktopObservedDevice): void {
@@ -114,8 +114,12 @@ export class NativeCloudAccess {
   async failed(error: unknown): Promise<void> {
     const http = error instanceof CloudHttpError ? error.httpStatus : error instanceof CloudContextError ? error.httpStatus : undefined;
     const denied = http === 401 || http === 403 || error instanceof NativeIdentityChanged;
-    if (denied) await this.clear();
-    else this.cancel();
+    if (denied) {
+      const cleared = this.clear();
+      const epoch = this.epoch;
+      await cleared;
+      if (epoch !== this.epoch) return;
+    } else this.cancel();
     const temporary = http !== undefined ? http >= 500 :
       error instanceof CloudContextError ? ["cloud_connection_failed", "cloud_context_timeout"].includes(error.code) :
         error instanceof Error && /ECONN|ENET|EHOST|ENOTFOUND|timed out|offline|fetch failed/i.test(error.message);

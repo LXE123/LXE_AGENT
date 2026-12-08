@@ -1,4 +1,6 @@
 import { identityFixtureCloud } from "./native-access-fixture";
+import { AccountCredential, FeishuAccount } from "../src/main/feishu-account";
+import { wireGuardTunnelFromEnrollment } from "../src/main/cloud/rules/wireguard-types";
 import { CloudContextError } from "../src/main/cloud/cloud-context";
 import { afterEach, describe, expect, test } from "bun:test";
 import { createCipheriv, randomBytes, scryptSync } from "node:crypto";
@@ -1502,14 +1504,136 @@ describe("independent CLI skill permissions", () => {
     const updates: string[][] = [];
     let query: (url: string, signal: AbortSignal) => Promise<unknown> = async () => context();
     let identityFetch: typeof fetch = async () => Response.json({ detail: "identity credential expired" }, { status: 401 });
-    const make = (clock?: DesktopCloudClock, supported = true) => identityFixtureCloud({ dataRoot: root, config, supported, clock,
+    const make = (clock?: DesktopCloudClock, supported = true, overrides: Partial<ConstructorParameters<typeof DesktopCloudService>[0]> = {}) => identityFixtureCloud({ dataRoot: root, config, supported, clock,
       logger: testLogger([]), provisioner: { provision: async () => {} }, enrollments: new DesktopCloudEnrollmentManager(),
       onConfigured: async () => {}, onPermissionChanged: (skills) => { updates.push([...skills]); },
-      contextClient: { query: (url, signal) => query(url, signal) }, fetch: (input, init) => identityFetch(input, init),
+      contextClient: { query: (url, signal) => query(url, signal) }, fetch: (input, init) => identityFetch(input, init), ...overrides,
     });
     return { root, config, context, updates, make,
       setQuery: (next: typeof query) => { query = next; }, setIdentity: (next: typeof fetch) => { identityFetch = next; } };
   }
+  test.each([false, true])("account permissions and models replace device access, lock on 401, and restore on logout (enrolled=%s)", async enrolled => {
+    const f = fixture(enrolled);
+    if (enrolled) {
+      f.config.saveCloudEnrollment({deviceId:enrollmentPayload.device.id, deviceName:enrollmentPayload.device.name,
+        vpnIp:"10.88.0.8", dataServerUrl:enrollmentPayload.data_server.url, tunnelName:"lxe-agent",
+        apiKey:enrollmentPayload.data_server.api_token, wireGuard:wireGuardTunnelFromEnrollment(enrollmentPayload)});
+    }
+    const binding = f.config.cloudConfiguration(), wg = f.config.cloudWireGuardConfiguration(), key = f.config.cloudIdentityCredential();
+    const credential = new AccountCredential(join(f.root, "account-session.bin"), safeStorage);
+    const account = new FeishuAccount(credential, async () => {});
+    const expected = "a".repeat(43);
+    const device = {kind:"account_user", id:"account-id", display_name:"Account", wireguard_ip:""};
+    const revision = "1".repeat(64), target = {provider:"deepseek",model:"deepseek-v4-flash"};
+    let deny = false, probes = 0, refreshes = 0, queries = 0;
+    f.setIdentity(async () => { probes++; return new Response(null, {status:401}); });
+    f.setQuery(async () => { queries++; return f.context(["device_only"]); });
+    const models: Array<string | null> = [];
+    const service = f.make(undefined, false, {account, onConfigured:async()=>{refreshes++;},
+      onManagedLlmCredentialChanged:value=>{models.push(value?.api_key ?? null);},
+      accountFetch:async(url, init)=>{
+        expect(new Headers(init.headers).get("Authorization")).toBe("Bearer "+expected);
+        expect(url.startsWith(account.serverOrigin+"/api/v1/device-")).toBe(true);
+        if (deny) return new Response(null,{status:401});
+        if (url.endsWith("/device-context")) return Response.json({...f.context(["account_only"]),device});
+        if (url.endsWith("/device-access")) return Response.json({response_schema:"lxe.device-access.v1",device,
+          management_role:"administrator",management_version:1,managed_llm_v2:{revision:1, default_target:target,
+            models:[{...target,available:true,credential_revision:revision}]}});
+        return Response.json({device,credential:{...target,credential_revision:revision,api_key:"fixture-model-key"}});
+      }});
+    let changed: Promise<unknown> | undefined;
+    account.onDidChange(()=>{changed=service.handleAccountChanged();});
+    try {
+      await service.start();
+      expect(service.allowedSkillTypes()).toEqual(["device_only"]);
+      const previousProbes = probes, previousQueries = queries;
+      credential.save(expected);
+      expect(await service.handleAccountChanged()).toMatchObject({auth_mode:"account", account_expired:false,
+        configured:enrolled, is_admin:false, native_access:{status:"connected",model_status:"ready",is_admin:false},
+        device_context:{server_url:account.serverOrigin,device,pending_device:null,skill_types:["account_only"]}});
+      expect(models.at(-1)).toBe("fixture-model-key"); expect(f.config.cloudPermissionSnapshot()).toBeNull();
+      expect(f.config.cloudPermissionSnapshot(account.serverOrigin)?.device_id).toBe(device.id);
+      await expect(service.adminDashboardUrl()).rejects.toThrow("WireGuard");
+      await expect(service.erpDashboardUrl()).rejects.toThrow("WireGuard");
+      deny = true;
+      await service.retry(); await changed;
+      expect(account.isExpired()).toBe(true);
+      expect(service.state()).toMatchObject({auth_mode:"account", account_expired:true, permission_status:"denied",
+        native_access:{status:"denied"},device_context:{device:null,pending_device:null,skill_types:[]}});
+      expect(f.updates.at(-1)).toEqual([]); expect(models.at(-1)).toBeNull();
+      expect(f.config.cloudPermissionSnapshot(account.serverOrigin)).toBeNull();
+      expect(f.config.managedLlmState().credentials).toHaveLength(0);
+      await service.check();
+      expect(probes).toBe(previousProbes); expect(queries).toBe(previousQueries);
+      const signout = account.signOut();
+      expect(service.state().auth_mode).toBe("device");
+      await signout; await changed;
+      expect(refreshes).toBe(3);
+      expect(service.allowedSkillTypes()).toEqual(["device_only"]); expect(queries).toBeGreaterThan(previousQueries);
+      expect(f.config.cloudConfiguration()).toEqual(binding);
+      expect(f.config.cloudWireGuardConfiguration()).toEqual(wg);
+      expect(f.config.cloudIdentityCredential()).toBe(key);
+    } finally { await service.stop(); }
+  });
+
+  test("offline restart reuses only the account session that verified the cached grants and model", async () => {
+    const f = fixture(false);
+    const credential = new AccountCredential(join(f.root, "account-session.bin"), safeStorage);
+    const account = new FeishuAccount(credential, async () => {});
+    credential.save("a".repeat(43));
+    const device = { kind: "feishu_user", id: "user-1", display_name: "First", wireguard_ip: "" };
+    const target = { provider: "deepseek", model: "deepseek-v4-flash" }, revision = "1".repeat(64);
+    let offline = false;
+    const make = () => f.make(undefined, false, {
+      account, config: new DesktopConfigStore(f.root, join(f.root,"workspace"),safeStorage,{platform:"win32"}),
+      accountFetch: async url => {
+        if (offline) throw new Error("offline");
+        if (url.endsWith("device-context")) return Response.json({ ...f.context(["account_only"]), device });
+        if (url.endsWith("device-access")) return Response.json({ response_schema:"lxe.device-access.v1", device,
+          management_role:"member", management_version:1, managed_llm_v2:{ revision:1, default_target:target,
+            models:[{ ...target, available:true, credential_revision:revision }] } });
+        return Response.json({device, credential:{...target, credential_revision:revision, api_key:"first-key"}});
+      },
+    });
+    let service = make();
+    await service.start(); expect(service.state().native_access?.model_status).toBe("ready"); await service.stop();
+    offline = true;
+    service = make(); await service.start();
+    expect(service.state()).toMatchObject({permission_status:"cached", native_access:{model_status:"cached"}});
+    expect(service.allowedSkillTypes()).toEqual(["account_only"]); await service.stop();
+    // Simulate interruption after the atomic session rename and before the change listener runs.
+    credential.save("b".repeat(43));
+    service = make(); expect(service.allowedSkillTypes()).toEqual([]);
+    await service.start();
+    expect(service.state()).toMatchObject({auth_mode:"account", device_context:{device:null, skill_types:[]},
+      native_access:{model_status:"unavailable"}});
+    await service.stop();
+  });
+
+  test("late device identity and permission queries cannot overwrite a newly signed-in principal", async () => {
+    const f = fixture(true);
+    let finishIdentity!: (value: Response) => void;
+    f.setIdentity(() => new Promise(resolve => { finishIdentity = resolve; }));
+    const credential = new AccountCredential(join(f.root,"account-session.bin"),safeStorage);
+    const account = new FeishuAccount(credential,async()=>{});
+    let finish!: (value: unknown) => void;
+    f.setQuery(()=>new Promise(resolve=>{finish=resolve;}));
+    const device = {kind:"feishu_user",id:"new-user",display_name:"Account",wireguard_ip:""};
+    const service = f.make(undefined,false,{account, accountFetch:async url=>url.endsWith("device-context")
+      ? Response.json({...f.context(["account_skill"]),device})
+      : Response.json({response_schema:"lxe.device-access.v1",device,management_role:"member",management_version:1,
+        managed_llm_v2:{revision:1,default_target:null,models:[]}})});
+    const previous = service.check();
+    credential.save("b".repeat(43));
+    await service.handleAccountChanged();
+    finishIdentity(new Response(null,{status:401}));
+    finish(f.context(["stale"])); await previous;
+    expect(service.allowedSkillTypes()).toEqual(["account_skill"]);
+    expect(service.state().device_context?.device?.id).toBe("new-user");
+    expect(f.updates.flat()).not.toContain("stale");
+    await service.stop();
+  });
+
   test("unbound discovery polls even when enrollment tooling is unsupported", async () => {
     const f = fixture(false), clock = new FakeClock();
     let queries = 0;

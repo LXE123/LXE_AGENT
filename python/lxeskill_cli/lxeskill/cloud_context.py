@@ -32,10 +32,15 @@ def validate_device_context(value):
     require(isinstance(value, dict) and value.get("response_schema") == "lxe.device-context.v1", "Unsupported device context schema")
     device, permission = value.get("device"), value.get("permission")
     require(isinstance(device, dict) and isinstance(permission, dict), "Missing device or permission object")
-    require(device.get("kind") in {"managed_device", "system_administrator"}, "Invalid device kind")
-    for key in ("id", "display_name", "wireguard_ip"):
+    account = device.get("kind") in ("feishu_user", "account_user")
+    require(account or device.get("kind") in ("managed_device", "system_administrator"), "Invalid device kind")
+    for key in ("id", "display_name"):
         require(isinstance(device.get(key), str) and bool(device[key].strip()), f"Invalid device {key}")
-    ip_address(device["wireguard_ip"])
+    if account:
+        require(device.get("wireguard_ip") == "", "Invalid account wireguard_ip")
+    else:
+        require(isinstance(device.get("wireguard_ip"), str), "Invalid device wireguard_ip")
+        ip_address(device["wireguard_ip"])
     if permission.get("assignment_version") is not None:
         require(integer(permission["assignment_version"], 0), "Invalid permission assignment version")
     grants = permission.get("grants")

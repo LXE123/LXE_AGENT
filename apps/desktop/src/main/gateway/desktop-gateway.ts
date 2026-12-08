@@ -97,6 +97,7 @@ class SplitGatewayStorage implements DirectGatewayStorage {
 
 export interface DesktopGatewayOptions {
   beforeDeleteSession?: (sessionId: string) => Promise<void>;
+  cloudProxyEnvironment?: () => Record<string, string>;
   authBrowserEnvironment?: () => Record<string, string>;
   paths: DesktopPaths;
   config: DesktopConfigStore;
@@ -238,7 +239,7 @@ export class DesktopGateway {
       ...resolveDataServerRuntimeEnvironment({
         packaged: this.options.packaged,
         sourceEnvironment: { ...configuredEnvironment, ...processEnvironment },
-        managedEnvironment: configuredEnvironment,
+        managedEnvironment: { ...configuredEnvironment, ...this.options.cloudProxyEnvironment?.() },
       }),
     }), this.options.paths.managedPath);
     void this.lxeskillHealth?.stop();

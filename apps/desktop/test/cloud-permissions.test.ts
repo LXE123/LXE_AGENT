@@ -201,3 +201,17 @@ test("complete context cache preserves business grants, rejects partial metadata
   expect(parseStoredDevicePermission(parseServerDevicePermissionV2(v2Permission(), "device-1", 123))?.server_capabilities).toBeUndefined();
   expect(() => parseDeviceContext({ ...context, device: { ...context.device, wireguard_ip: "garbage" } }, undefined, undefined, 123)).toThrow("identity");
 });
+
+test.each(["feishu_user", "account_user", "managed_device", "system_administrator"])("%s validates both live and stored principal addresses", kind => {
+  const account = kind === "feishu_user" || kind === "account_user";
+  const device = { kind, id: "principal", display_name: "Principal", wireguard_ip: account ? "" : "fd00::1" };
+  const context = { response_schema: "lxe.device-context.v1", device,
+    permission: v2Permission({ grants: { skill_types: [], desktop_features: [], server_capabilities: [], erp_actions: [] } }) };
+  const snapshot = parseDeviceContext(context, undefined, undefined, 123);
+  snapshot.observed_device!.server_url = "https://company.test";
+  expect(parseStoredDevicePermission(snapshot)).toEqual(snapshot);
+  for (const invalid of [null, " ", "invalid", account ? "10.88.0.1" : ""]) {
+    expect(() => parseDeviceContext({ ...context, device: { ...device, wireguard_ip: invalid } }, undefined, undefined, 123)).toThrow("identity");
+    expect(parseStoredDevicePermission({ ...snapshot, observed_device: { ...snapshot.observed_device, wireguard_ip: invalid } })).toBeNull();
+  }
+});

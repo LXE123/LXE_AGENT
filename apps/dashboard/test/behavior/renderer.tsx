@@ -250,6 +250,7 @@ const desktop = {
   openWorkspace: async (directory: string) => { calls.push({ operation: "openWorkspace", input: directory }); },
   platform: fixturePlatform,
   getSetupState: async () => setupState({ complete }),
+  getAccount: async () => null,
   getHealth: async () => ({ ...health }),
   restartAgent: async () => { await contractFixture.controls.restartAgent(); return { ...health }; },
   getCloudState: async () => cloudState(),

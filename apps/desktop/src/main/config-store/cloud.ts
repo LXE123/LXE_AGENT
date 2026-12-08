@@ -1,6 +1,8 @@
+import { isAccountPrincipalKind } from "@lxe/desktop-protocol";
+import { sameObservedDevice } from "../cloud/rules/cloud-permissions";
 import { companyServerUrl } from "../cloud/rules/company-server";
 import { text } from "./model";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type {
   DesktopCloudConfiguration,
   DesktopCloudEnrollmentConfig,
@@ -8,6 +10,22 @@ import type {
 } from "./public-types";
 import type { DesktopConfigRepository } from "./repository";
 import type { WireGuardTunnelConfiguration } from "../cloud/rules/wireguard-types";
+
+type StoredCloud = ReturnType<DesktopConfigRepository["readConfig"]>["cloud"];
+
+// A crash can replace account-session.bin before its change notification clears the old cache.
+const sessionDigest = (token: string) => createHash("sha256").update(token).digest("hex");
+
+function matchesSnapshot(cloud: StoredCloud, snapshot: DesktopCloudPermissionSnapshot, expectedServer = companyServerUrl(cloud)): boolean {
+  const principal = snapshot.observed_device;
+  if (principal) {
+    if (principal.server_url !== expectedServer || principal.id !== snapshot.device_id) return false;
+    if (isAccountPrincipalKind(principal.kind)) return principal.wireguard_ip === "";
+  }
+  if (expectedServer !== companyServerUrl(cloud)) return false;
+  if (!cloud.managed) return !!principal;
+  return snapshot.device_id === cloud.device_id && (!principal || principal.wireguard_ip === cloud.vpn_ip);
+}
 
 export class DesktopCloudConfigService {
   constructor(
@@ -126,17 +144,19 @@ export class DesktopCloudConfigService {
     return true;
   }
 
-  permissionSnapshot(): DesktopCloudPermissionSnapshot | null {
+  permissionSnapshot(expectedServerUrl?: string): DesktopCloudPermissionSnapshot | null {
     const config = this.repository.readConfig();
     const snapshot = this.repository.readSecrets().cloud_permission_snapshot;
-    if (snapshot?.observed_device) {
+    if (!snapshot || !matchesSnapshot(config.cloud, snapshot, expectedServerUrl)) return null;
+    if (snapshot.observed_device) {
       const identity = this.observedDevice();
-      return identity && snapshot.observed_device.server_url === companyServerUrl(config.cloud)
-        && snapshot.device_id === identity.id && snapshot.observed_device.wireguard_ip === identity.wireguard_ip
-        && (!config.cloud.managed || (snapshot.device_id === config.cloud.device_id && identity.wireguard_ip === config.cloud.vpn_ip))
-        ? structuredClone(snapshot) : null;
+      if (!identity || !sameObservedDevice(snapshot.observed_device, identity)) return null;
     }
-    return config.cloud.managed && snapshot?.device_id === config.cloud.device_id ? structuredClone(snapshot) : null;
+    return structuredClone(snapshot);
+  }
+
+  matchesAccountSession(token: string): boolean {
+    return this.repository.readSecrets().cloud_account_session_digest === sessionDigest(token);
   }
 
   observedDevice() { return structuredClone(this.repository.readSecrets().cloud_observed_device); }
@@ -187,26 +207,31 @@ export class DesktopCloudConfigService {
     return structuredClone(this.repository.readSecrets().cloud_wireguard);
   }
 
-  clearPermissionSnapshot(): void {
+  clearPermissionSnapshot(clearObserved = false): void {
     const secrets = this.repository.readSecrets();
     secrets.cloud_permission_snapshot = null;
+    if (clearObserved) {
+      secrets.cloud_observed_device = null;
+      delete secrets.cloud_account_session_digest;
+    }
     secrets.cloud_permission_checked = true;
     this.repository.commit(this.repository.readConfig(), secrets);
   }
 
   savePermissionSnapshot(
     snapshot: DesktopCloudPermissionSnapshot,
+    expectedServerUrl?: string,
+    accountToken?: string,
   ): DesktopCloudPermissionSnapshot {
     this.repository.requireSafeStorage();
     const config = this.repository.readConfig();
-    if (config.cloud.switch_in_progress || (snapshot.observed_device
-      ? snapshot.observed_device.server_url !== companyServerUrl(config.cloud)
-        || snapshot.observed_device.id !== snapshot.device_id
-        || (config.cloud.managed && (snapshot.device_id !== config.cloud.device_id || snapshot.observed_device.wireguard_ip !== config.cloud.vpn_ip))
-      : !config.cloud.managed || snapshot.device_id !== config.cloud.device_id)) {
+    if (config.cloud.switch_in_progress || !matchesSnapshot(config.cloud, snapshot, expectedServerUrl)) {
       throw new Error("Device permission snapshot does not match cloud enrollment");
     }
     const secrets = this.repository.readSecrets();
+    if (accountToken && snapshot.observed_device && isAccountPrincipalKind(snapshot.observed_device.kind)) {
+      secrets.cloud_account_session_digest = sessionDigest(accountToken);
+    } else delete secrets.cloud_account_session_digest;
     secrets.cloud_permission_snapshot = structuredClone(snapshot);
     secrets.cloud_permission_checked = true;
     if (snapshot.observed_device) secrets.cloud_observed_device = structuredClone(snapshot.observed_device);

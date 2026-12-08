@@ -79,11 +79,25 @@ test("system browser hands off to the initiating loopback listener, restart rest
   expect(await restored.current()).toBeNull();
 });
 
-test("HTTP 401 clears the token and cached profile", async () => {
+test("HTTP 401 atomically locks the session until explicit sign out", async () => {
   credential.save(token, profile);
   const account = new FeishuAccount(credential, async () => {}, async () => new Response(null, { status: 401 }));
-  expect(await account.current()).toBeNull();
+  let changes = 0;
+  account.onDidChange(() => { changes++; });
+  expect(await account.current()).toEqual({ ...profile, expired: true, offline: false });
+  expect(changes).toBe(1);
+  expect(credential.read()).toBeNull();
+  expect(credential.readState()).toBeNull();
+  expect(JSON.parse(storage.decryptString(readFileSync(file)))).toEqual({ expired: true, profile });
+  expect(account.isExpired()).toBe(true);
+  expect(account.sessionMode()).toBe("account");
+  expect((await account.current())?.expired).toBe(true);
+  expect(changes).toBe(1);
+  const signedOut = account.signOut();
   expect(existsSync(file)).toBe(false);
+  expect(account.sessionMode()).toBe("device");
+  await signedOut;
+  expect(changes).toBe(2);
 });
 
 test.each([
@@ -178,7 +192,7 @@ test("cancelling releases the listener and saves no credential", async () => {
   let address = "";
   let opened!: () => void;
   const ready = new Promise<void>(resolve => { opened = resolve; });
-  const account = new FeishuAccount({ read: () => null, save: () => { throw new Error("unexpected save"); }, clear() {} },
+  const account = new FeishuAccount(credential,
     async url => { address = "http://127.0.0.1:" + new URL(url).searchParams.get("port"); opened(); });
   const result = account.signIn();
   const reason = result.then(() => "", (error: Error) => error.message);
@@ -187,4 +201,28 @@ test("cancelling releases the listener and saves no credential", async () => {
   expect(await reason).toContain("取消");
   expect(await fetch(address, { signal: AbortSignal.timeout(1000) }).then(() => false, () => true)).toBe(true);
   expect(await account.current()).toBeNull();
+});
+
+test("only the expected active token can transition to a persistent lock", async () => {
+  credential.save(token);
+  expect(credential.markExpired("c".repeat(43))).toBe(false);
+  expect(credential.read()).toBe(token);
+  expect(credential.markExpired()).toBe(true);
+  expect(credential.markExpired()).toBe(false);
+  const restored = new FeishuAccount(new AccountCredential(file,storage),async()=>{}, async()=>{throw Error("no request expected");});
+  expect(await restored.current()).toEqual({name:"",departments:[],department_sync_status:"ok",offline:false,expired:true});
+  expect(restored.activeToken()).toBeNull(); expect(restored.sessionMode()).toBe("account");
+});
+
+test("sign out restores device mode and notifies before a failed remote revocation", async () => {
+  credential.save(token,profile);
+  let reject!: (error: Error) => void;
+  const remote = new Promise<Response>((_, fail)=>{reject=fail;});
+  const account = new FeishuAccount(credential, async()=>{}, async()=>remote);
+  let mode = "";
+  account.onDidChange(()=>{mode=account.sessionMode();});
+  const signedOut = account.signOut();
+  expect(existsSync(file)).toBe(false); expect(mode).toBe("device");
+  reject(Error("network offline"));
+  await expect(signedOut).rejects.toThrow("本机已退出，服务端撤销未确认：network offline");
 });

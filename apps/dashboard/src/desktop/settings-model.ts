@@ -23,8 +23,9 @@ export const desktopCloudBindingSwitchAvailable = (cloud: DesktopCloudState): bo
 
 export const desktopCloudShortcutAvailable = (
   destination: DesktopCloudDestination,
-  cloud: Pick<DesktopCloudState, "is_admin" | "desktop_features" | "native_access">,
+  cloud: Pick<DesktopCloudState, "is_admin" | "desktop_features" | "native_access" | "auth_mode">,
 ): boolean => {
+  if (cloud.auth_mode === "account") return false;
   if (destination === "admin_dashboard") return cloud.native_access?.is_admin ?? false;
   if (destination === "erp_dashboard") {
     return cloud.desktop_features.includes("*")

@@ -541,3 +541,27 @@ describe("TurnUsageSyncService", () => {
     await store.stop();
   });
 });
+
+test.each([
+  ["http://127.0.0.1:34821/", "https://cloud.example/", true],
+  ["http://remote.example:34821", "https://cloud.example", false],
+  ["http://127.0.0.1:34821", "https://other.example", false],
+  ["http://127.0.0.1:34821/path", "https://cloud.example", false],
+] as const)("turn usage scopes the loopback token and checkpoints the upstream (%s, %s)", async (proxy, upstream, enabled) => {
+  const store = await createStore("lxe-account-usage-");
+  try {
+    await recordTurn(store, "turn-1");
+    const uploads: UploadedBatch[] = [];
+    const send = ackingFetch(uploads);
+    const service = schedulerFor(store, (input, init) => {
+      const headers = new Headers(init?.headers);
+      expect(headers.get("X-LXE-Proxy-Token")).toBe(enabled ? "local-token" : null);
+      return send(input, init);
+    }, {environment:{LXE_CLOUD_PROXY_URL:proxy,LXE_CLOUD_PROXY_UPSTREAM:upstream,LXE_CLOUD_PROXY_TOKEN:"local-token"}});
+    expect((await service.syncDataServer()).uploaded).toBe(true);
+    expect(uploads[0]?.url).toBe((enabled ? "http://127.0.0.1:34821" : "https://cloud.example") + "/api/v1/agent-data/turn-usage/batches");
+    expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(1);
+    expect(store.turnUsageAcknowledgedSequence("http://127.0.0.1:34821") ?? 0).toBe(0);
+    await service.stop();
+  } finally { await store.stop(); }
+});

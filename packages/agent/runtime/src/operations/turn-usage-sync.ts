@@ -61,6 +61,19 @@ const envBoolean = (env: Environment, name: string, fallback = false): boolean =
   if (["0", "false", "no", "off"].includes(value)) return false;
   return fallback;
 };
+function uploadTransport(environment: Environment, serverUrl: string) {
+  const proxy = environment.LXE_CLOUD_PROXY_URL ?? "";
+  const port = /^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/?$/u.exec(proxy)?.[1];
+  const token = envText(environment, "LXE_CLOUD_PROXY_TOKEN");
+  const upstream = envText(environment, "LXE_CLOUD_PROXY_UPSTREAM").replace(/\/+$/u, "");
+  const headers = new Headers({ "X-LXE-Client": "cli", "content-type": "application/json" });
+  if (port && Number(port) <= 65535 && upstream === serverUrl && token) {
+    headers.set("X-LXE-Proxy-Token", token);
+    return { url: "http://127.0.0.1:" + port, headers };
+  }
+  return { url: serverUrl, headers };
+}
+
 const TURN_USAGE_RETENTION_SECONDS = 365 * 86_400;
 const TURN_USAGE_BATCH_LIMIT = 200;
 const TURN_USAGE_BATCH_TARGET_BYTES = 1024 * 1024;
@@ -242,9 +255,10 @@ export class TurnUsageSyncService {
     try {
       let response: Response;
       try {
-        response = await this.fetch(`${target.serverUrl}/api/v1/agent-data/turn-usage/batches`, {
+        const transport = uploadTransport(this.options.environment, target.serverUrl);
+        response = await this.fetch(`${transport.url}/api/v1/agent-data/turn-usage/batches`, {
           method: "POST",
-          headers: { "X-LXE-Client": "cli", "content-type": "application/json" },
+          headers: transport.headers,
           redirect: "error",
           body,
           signal: controller.signal,
