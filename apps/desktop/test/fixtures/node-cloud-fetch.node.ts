@@ -11,7 +11,7 @@ import tls from "node:tls";
 import { gzipSync, deflateSync, brotliCompressSync } from "node:zlib";
 import { createNodeCloudFetch } from "../../src/main/cloud/node-cloud-fetch.ts";
 
-async function listen(server: http.Server) {
+async function listen(server: net.Server) {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   return (server.address() as net.AddressInfo).port;
@@ -72,7 +72,12 @@ async function directRequests() {
     await assert.rejects((await fetch(origin + "/invalid-gzip")).arrayBuffer(), /header|gzip/i);
     await assert.rejects(fetch(origin + "/redirect", { redirect: "follow" }), /redirect.*307/);
     assert(!seen.some(req => req.url === "/leak"));
-    for (const resolveProxy of [async () => "DIRECT; PROXY invalid:12", async () => "SOCKS5 invalid:12",
+    const requestsBefore = seen.length;
+    for (const pac of ["SOCKS4 127.0.0.1:1080", "SOCKS localhost:8", "SOCKS5 localhost:0; HTTP localhost:65536", ";"]) {
+      await assert.rejects(createNodeCloudFetch({ resolveProxy: async () => pac })(origin), /Unsupported system proxy configuration:/);
+    }
+    assert.equal(seen.length, requestsBefore);
+    for (const resolveProxy of [async () => "DIRECT; PROXY invalid:12", async () => "SOCKS4 127.0.0.1:1080; DIRECT", async () => "  ",
       async () => { throw new Error("PAC unavailable"); }]) {
       assert.equal((await createNodeCloudFetch({ resolveProxy })(origin + "/empty")).status, 204);
     }
@@ -96,7 +101,135 @@ async function directRequests() {
   } finally { await close(server); }
 }
 
-async function proxyRequests(root: string) {
+async function expectFrame(client: net.Socket, frame: Buffer) {
+  const parts: Buffer[] = [];
+  let length = 0;
+  for await (const part of client.iterator({ destroyOnReturn: false })) {
+    parts.push(part);
+    length += part.length;
+    if (length >= frame.length) {
+      assert.deepEqual(Buffer.concat(parts), frame);
+      return;
+    }
+  }
+  throw new Error("Client closed during SOCKS5 handshake");
+}
+
+async function withSocks5Proxy(handle: (client: net.Socket) => Promise<void>,
+  run: (fetch: ReturnType<typeof createNodeCloudFetch>) => Promise<void>) {
+  const clients = new Set<net.Socket>();
+  const errors: unknown[] = [];
+  let connections = 0;
+  const proxy = net.createServer(client => {
+    connections++;
+    clients.add(client);
+    client.on("close", () => clients.delete(client));
+    void handle(client).catch(error => { errors.push(error); client.destroy(); });
+  });
+  const port = await listen(proxy);
+  try {
+    await run(createNodeCloudFetch({ resolveProxy: async () => "SOCKS5 127.0.0.1:" + port }));
+    assert.equal(connections, 1);
+  } finally {
+    for (const client of clients) client.destroy();
+    await new Promise<void>(resolve => proxy.close(() => resolve()));
+    if (errors.length) throw errors[0];
+  }
+}
+
+async function socks5Requests(tlsPort: number, tlsRequests: http.IncomingMessage[]) {
+  const plainRequests: http.IncomingMessage[] = [];
+  const plain = http.createServer((req, res) => { plainRequests.push(req); res.end("through HTTP"); });
+  const plainPort = await listen(plain);
+  const greeting = Buffer.from([5, 1, 0]);
+  const domain = Buffer.from("cloud.invalid");
+  const domainAddress = Buffer.concat([Buffer.from([3, domain.length]), domain]);
+  const ipv4 = Buffer.from([1, 127, 0, 0, 1]);
+  const ipv6 = Buffer.from("0420010db8000000000000000000000001", "hex");
+  try {
+    for (const { origin, address, port, secure } of [
+      { origin: "http://127.0.0.1", address: ipv4, port: plainPort, secure: false },
+      { origin: "https://cloud.invalid", address: domainAddress, port: tlsPort, secure: true },
+      { origin: "http://[2001:db8::1]", address: ipv6, port: plainPort, secure: false },
+    ]) {
+      const portBytes = Buffer.alloc(2);
+      portBytes.writeUInt16BE(port);
+      const wire: Buffer[] = [];
+      await withSocks5Proxy(async client => {
+        await expectFrame(client, greeting);
+        client.write(Buffer.from([5]));
+        await new Promise(resolve => setImmediate(resolve));
+        client.write(Buffer.from([0]));
+        await expectFrame(client, Buffer.concat([Buffer.from([5, 1, 0]), address, portBytes]));
+        const upstream = net.connect(port, "127.0.0.1");
+        client.on("close", () => upstream.destroy());
+        await once(upstream, "connect");
+        upstream.on("error", () => client.destroy());
+        client.write(Buffer.from([5, 0, 0]));
+        await new Promise(resolve => setImmediate(resolve));
+        client.write(Buffer.concat([address, portBytes]));
+        client.on("data", bytes => wire.push(bytes));
+        client.pipe(upstream).pipe(client);
+      }, async fetch => {
+        const res = await fetch(`${origin}:${port}/inside?q=1#fragment`, { headers: {
+          ...(secure && { Authorization: "Bearer socks-inside-only" }),
+          "Sec-Fetch-Site": "cross-site", Origin: "https://test.invalid", Cookie: "test=1",
+        } });
+        assert.equal(await res.text(), secure ? "through TLS" : "through HTTP");
+        const req = (secure ? tlsRequests : plainRequests).at(-1)!;
+        assert.equal(req.url, "/inside?q=1");
+        assert.equal(req.headers.authorization, secure ? "Bearer socks-inside-only" : undefined);
+        for (const name of ["sec-fetch-site", "origin", "cookie"]) assert.equal(req.headers[name], undefined);
+        assert(wire.length > 0);
+        assert(!Buffer.concat(wire).includes("Bearer socks-inside-only"));
+      });
+    }
+
+    const origin = "http://127.0.0.1:" + plainPort;
+    const requestsBefore = plainRequests.length;
+    const target = Buffer.from([5, 1, 0, 1, 127, 0, 0, 1, plainPort >> 8, plainPort & 255]);
+    await withSocks5Proxy(async client => {
+      await expectFrame(client, greeting);
+      client.end(Buffer.from([5, 2]));
+    }, fetch => assert.rejects(fetch(origin), /SOCKS5 proxy requires unsupported authentication/));
+    await withSocks5Proxy(async client => {
+      await expectFrame(client, greeting);
+      client.write(Buffer.from([5, 0]));
+      await expectFrame(client, target);
+      client.end(Buffer.from([5, 5, 0, 1, 0, 0, 0, 0, 0, 0]));
+    }, fetch => assert.rejects(fetch(origin), /SOCKS5 proxy CONNECT failed \(code 5\)/));
+    assert.equal(plainRequests.length, requestsBefore);
+
+    // The origin can send bytes in the same TCP segment as the last reply field.
+    await withSocks5Proxy(async client => {
+      await expectFrame(client, greeting);
+      client.write(Buffer.from([5, 0]));
+      await expectFrame(client, target);
+      client.write(Buffer.concat([Buffer.from([5, 0, 0, 1, 127, 0, 0, 1, 0, 80]),
+        Buffer.from("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nearly")]));
+      client.resume();
+    }, async fetch => assert.equal(await (await fetch(origin)).text(), "early"));
+
+    const waiting = Promise.withResolvers<void>(), closed = Promise.withResolvers<void>();
+    await withSocks5Proxy(async client => {
+      await expectFrame(client, greeting);
+      client.on("error", error => assert.equal((error as NodeJS.ErrnoException).code, "ECONNRESET"));
+      client.once("close", () => closed.resolve());
+      client.resume();
+      client.write(Buffer.from([5])); // Partial method selection.
+      waiting.resolve();
+    }, async fetch => {
+      const controller = new AbortController();
+      const pending = fetch(origin, { signal: controller.signal });
+      await waiting.promise;
+      controller.abort();
+      await assert.rejects(pending, /abort/i);
+      await closed.promise;
+    });
+  } finally { await close(plain); }
+}
+
+async function proxyRequests(root: string, suite: string) {
   const key = join(root, "key.pem"), cert = join(root, "cert.pem");
   execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
     "-subj", "/CN=cloud.invalid", "-addext", "subjectAltName=DNS:cloud.invalid,IP:127.0.0.1",
@@ -110,6 +243,7 @@ async function proxyRequests(root: string) {
   });
   const port = await listen(origin);
   try {
+    if (suite === "SOCKS5") return await socks5Requests(port, inner);
     assert.equal(await (await createNodeCloudFetch()("https://127.0.0.1:" + port)).text(), "through TLS");
     for (const secure of [false, true]) {
       const connections: http.IncomingMessage[] = [], forwarded: http.IncomingMessage[] = [];
@@ -150,7 +284,7 @@ async function proxyRequests(root: string) {
       });
       const proxyPort = await listen(proxy);
       const fetch = createNodeCloudFetch({ resolveProxy: async () =>
-        `${secure ? "HTTPS" : "PROXY"} 127.0.0.1:${proxyPort}; DIRECT` });
+        `SOCKS4 127.0.0.1:1080; ${secure ? "HTTPS" : "PROXY"} 127.0.0.1:${proxyPort}; DIRECT` });
       try {
         const response = await fetch("https://cloud.invalid:4443/inside", {
           headers: { Authorization: "Bearer inside-only", "Proxy-Authorization": "private" },
@@ -185,7 +319,9 @@ async function proxyRequests(root: string) {
 
 const root = mkdtempSync(join(tmpdir(), "lxe-test-tunnel-"));
 try {
-  await directRequests();
-  await proxyRequests(root);
-  console.log("node-cloud-fetch-passed");
+  const suite = process.argv[2];
+  assert(suite === "HTTP(S)" || suite === "SOCKS5");
+  if (suite === "HTTP(S)") await directRequests();
+  await proxyRequests(root, suite);
+  console.log("node-cloud-fetch-passed", suite);
 } finally { rmSync(root, { recursive: true, force: true }); }

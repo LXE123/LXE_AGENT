@@ -52,7 +52,7 @@ export class NativeCloudAccess {
     }
   }
 
-  async sync(device: DesktopObservedDevice): Promise<void> {
+  async sync(device: DesktopObservedDevice, freshGateway = false): Promise<void> {
     this.cancel();
     const epoch = this.epoch;
     const controller = new AbortController(); this.controller = controller;
@@ -77,7 +77,12 @@ export class NativeCloudAccess {
       const next: ManagedLlmState = { ...manifest, credentials: cached.credentials.filter(c =>
         manifest.models.some(m => m.available && managedTargetKey(m) === managedTargetKey(c)
           && m.credential_revision === c.credential_revision && managedLlmTargetSupported(this.options.llmConfigRoot, m, { ...manifest, credentials: [] }))) };
-      await this.save(next, device); assertCurrent(); // Remove revoked revisions before requesting replacements.
+      // A newly started Gateway has an empty model cache. Publish its first manifest
+      // with the fetched credentials. Other syncs must revoke stale revisions immediately.
+      const deferManifest = freshGateway && !cached.credentials.length;
+      if (!deferManifest) {
+        await this.save(next, device); assertCurrent();
+      }
       this.value = { ...this.value, status: "connected", is_admin: status.management_role === "administrator",
         verified_at: Math.floor(this.options.now() / 1000), last_error: "", model_status: "unavailable" };
       let modelError: unknown;
@@ -97,6 +102,9 @@ export class NativeCloudAccess {
           modelError ??= error;
           this.logFailure(error);
         }
+      }
+      if (deferManifest && !next.credentials.length) {
+        await this.save(next, device); assertCurrent();
       }
       if (modelError) {
         this.value.last_error = modelError instanceof Error ? modelError.message : contextDiagnostic(String(modelError));

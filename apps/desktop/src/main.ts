@@ -443,6 +443,14 @@ async function bootstrap(): Promise<void> {
     logger: cloudLogger,
     provisioner: cloudProvisioner,
     contextClient: new DesktopCloudContextClient({ executablePath: paths.lxeskillExecutablePath, cwd: paths.dataRoot }),
+    onChannelSwitching: async () => {
+      cloudProxy.rotateToken();
+      if (gatewayStartup && !updateShutdown && !quitting) {
+        gatewayRefresh = Promise.allSettled([gatewayStartup, gatewayRefresh]).then(() => gateway.stop());
+        await gatewayRefresh;
+      }
+      broadcastHealth(gateway.health());
+    },
     onConfigured: async () => {
       cloudProxy.rotateToken();
       if (gatewayStartup && !updateShutdown && !quitting) {

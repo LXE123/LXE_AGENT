@@ -1,5 +1,7 @@
 import http from "node:http";
 import https from "node:https";
+import net from "node:net";
+import { once } from "node:events";
 import tls from "node:tls";
 import { pipeline, type Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
@@ -7,32 +9,44 @@ import type { CloudFetch } from "./account-cloud-client";
 
 type ResolveProxy = (url: string) => Promise<string>;
 const transport = (url: URL) => url.protocol === "https:" ? https : http;
+const hostname = (url: URL) => url.hostname.replace(/^\[|\]$/gu, "");
 
 // An explicit SNI name also keeps https.Agent from deriving the proxy's
 // certificate identity from the target's HTTP Host header.
 function tlsEndpoint(url: URL) {
-  const host = url.hostname.replace(/^\[|\]$/gu, "");
+  const host = hostname(url);
   return { host, servername: host.includes(":") || /^[\d.]+$/u.test(host) ? "" : host };
 }
 
-function parseProxy(pac: string): URL | undefined {
+type ProxyRoute =
+  | { kind: "direct" }
+  | { kind: "http" | "https"; url: URL }
+  | { kind: "socks5"; host: string; port: number };
+
+function parseProxyRoute(pac: string): ProxyRoute {
+  if (!pac.trim()) return { kind: "direct" };
   for (const entry of pac.split(";")) {
-    if (entry.trim().toUpperCase() === "DIRECT") return undefined;
-    const match = /^(PROXY|HTTP|HTTPS)\s+(\[[\da-f:]+\]|[\w.-]+):(\d+)$/iu.exec(entry.trim());
-    if (match) {
-      const url = URL.parse(`${match[1]!.toUpperCase() === "HTTPS" ? "https" : "http"}://${match[2]}:${match[3]}`);
-      if (url) return url;
-    }
+    if (entry.trim().toUpperCase() === "DIRECT") return { kind: "direct" };
+    const match = /^(PROXY|HTTP|HTTPS|SOCKS5)\s+(\[[\da-f:.]+\]|[\w.-]+):(\d+)$/iu.exec(entry.trim());
+    if (!match) continue;
+    const port = Number(match[3]);
+    if (port < 1 || port > 65535) continue;
+    const directive = match[1]!.toUpperCase();
+    const kind = directive === "HTTPS" ? "https" : "http";
+    const url = URL.parse(`${kind}://${match[2]}:${port}`);
+    if (!url) continue;
+    if (directive === "SOCKS5") return { kind: "socks5", host: hostname(url), port };
+    return { kind, url };
   }
-  return undefined;
+  throw new Error(`Unsupported system proxy configuration: ${pac.replace(/[^\s;]+@/gu, "[redacted]@")}`);
 }
 
-async function resolveRoute(url: URL, resolveProxy: ResolveProxy, signal?: AbortSignal): Promise<URL | undefined> {
+async function resolveRoute(url: URL, resolveProxy: ResolveProxy, signal?: AbortSignal): Promise<ProxyRoute> {
   // Chromium's resolver has no cancellation parameter. Abort the caller's wait
   // even if system proxy discovery is still pending.
   let abort: (() => void) | undefined;
   try {
-    const resolving = Promise.resolve().then(() => resolveProxy(url.href)).then(parseProxy, () => undefined);
+    const resolving = Promise.resolve().then(() => resolveProxy(url.href)).catch(() => "").then(parseProxyRoute);
     if (!signal) return await resolving;
     return await Promise.race([resolving, new Promise<never>((_, reject) => {
       abort = () => reject(signal.reason);
@@ -40,6 +54,69 @@ async function resolveRoute(url: URL, resolveProxy: ResolveProxy, signal?: Abort
     })]);
   } finally {
     if (abort) signal?.removeEventListener("abort", abort);
+  }
+}
+
+function socks5Address(target: URL): Buffer {
+  const host = hostname(target);
+  if (net.isIPv4(host)) return Buffer.from([1, ...host.split(".").map(Number)]);
+  if (net.isIPv6(host)) {
+    // URL has already canonicalized embedded IPv4 and validated the IPv6 literal.
+    const [left, right] = host.split("::");
+    const prefix = left ? left.split(":") : [];
+    const suffix = right ? right.split(":") : [];
+    const address = Buffer.alloc(17);
+    address[0] = 4;
+    prefix.forEach((word, i) => address.writeUInt16BE(parseInt(word, 16), 1 + 2 * i));
+    suffix.forEach((word, i) => address.writeUInt16BE(parseInt(word, 16), 17 - 2 * (suffix.length - i)));
+    return address;
+  }
+  const name = Buffer.from(host);
+  if (name.length > 255) throw new Error("SOCKS5 target hostname exceeds 255 bytes");
+  return Buffer.concat([Buffer.from([3, name.length]), name]);
+}
+
+async function readSocks5Bytes(socket: net.Socket, size: number): Promise<Buffer> {
+  const bytes = Buffer.alloc(size);
+  let offset = 0;
+  for await (const chunk of socket.iterator({ destroyOnReturn: false })) {
+    const copied = chunk.copy(bytes, offset);
+    offset += copied;
+    if (offset === size) {
+      if (copied < chunk.length) socket.unshift(chunk.subarray(copied));
+      return bytes;
+    }
+  }
+  throw new Error("SOCKS5 proxy closed during handshake");
+}
+
+async function openSocks5Tunnel(host: string, port: number, target: URL, signal?: AbortSignal): Promise<net.Socket> {
+  const address = socks5Address(target);
+  const targetPort = Buffer.alloc(2);
+  targetPort.writeUInt16BE(Number(target.port || (target.protocol === "https:" ? 443 : 80)));
+  const socket = net.connect({ host, port, signal });
+  try {
+    await once(socket, "connect");
+    socket.write(Buffer.from([5, 1, 0]));
+    const [version, method] = await readSocks5Bytes(socket, 2);
+    if (version !== 5) throw new Error(`Invalid SOCKS5 greeting version ${version}`);
+    if (method !== 0) throw new Error("SOCKS5 proxy requires unsupported authentication");
+    socket.write(Buffer.concat([Buffer.from([5, 1, 0]), address, targetPort]));
+    const [replyVersion, code, reserved, type] = await readSocks5Bytes(socket, 4);
+    if (replyVersion !== 5 || reserved !== 0) throw new Error("Invalid SOCKS5 CONNECT reply");
+    if (code !== 0) throw new Error(`SOCKS5 proxy CONNECT failed (code ${code})`);
+    let addressLength: number;
+    switch (type) {
+      case 1: addressLength = 4; break;
+      case 4: addressLength = 16; break;
+      case 3: addressLength = (await readSocks5Bytes(socket, 1)).readUInt8(); break;
+      default: throw new Error(`Invalid SOCKS5 reply address type ${type}`);
+    }
+    await readSocks5Bytes(socket, addressLength + 2);
+    return socket;
+  } catch (error) {
+    socket.destroy();
+    throw error;
   }
 }
 
@@ -113,18 +190,24 @@ export function createNodeCloudFetch(options: { resolveProxy?: ResolveProxy } = 
     if (body != null && typeof body !== "string" && !(body instanceof Uint8Array)) {
       throw new TypeError("Unsupported cloud request body");
     }
-    const proxy = options.resolveProxy ? await resolveRoute(url, options.resolveProxy, signal) : undefined;
+    const route: ProxyRoute = options.resolveProxy ? await resolveRoute(url, options.resolveProxy, signal) : { kind: "direct" };
     signal?.throwIfAborted();
     let destination = url;
     const request: https.RequestOptions = { method, signal, agent: false, headers: Object.fromEntries(headers) };
-    const socket = proxy && url.protocol === "https:" ? await openTunnel(proxy, url, signal) : undefined;
+    const proxy = route.kind === "http" || route.kind === "https" ? route.url : undefined;
+    const socket = route.kind === "socks5" ? await openSocks5Tunnel(route.host, route.port, url, signal)
+      : proxy && url.protocol === "https:" ? await openTunnel(proxy, url, signal) : undefined;
     try {
       signal?.throwIfAborted();
-      if (socket) {
-        // A single-use agent must supply the tunnel, otherwise https.request opens a new connection.
+      if (socket && url.protocol === "https:") {
         const agent = new https.Agent({ keepAlive: false });
         agent.createConnection = () => tls.connect({ socket, ...tlsEndpoint(url) });
         request.agent = agent;
+      } else if (socket) {
+        const agent = new http.Agent({ keepAlive: false });
+        agent.createConnection = () => socket;
+        request.agent = agent;
+        request.path = url.pathname + url.search;
       } else if (proxy) {
         destination = proxy;
         request.path = url.href;

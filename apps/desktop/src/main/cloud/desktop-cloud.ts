@@ -71,6 +71,7 @@ interface DesktopCloudServiceOptions {
   clock?: DesktopCloudClock;
   probeIntervalMs?: number;
   requestTimeoutMs?: number;
+  onChannelSwitching?(): Promise<void> | void;
   onConfigured(): Promise<void>;
   onPermissionChanged?(allowedSkillTypes: readonly string[]): Promise<void> | void;
   onManagedLlmCredentialChanged?(credential: ManagedLlmCredential | null): Promise<void> | void;
@@ -122,6 +123,7 @@ export class DesktopCloudService {
   private contextController: AbortController | undefined;
   private contextGeneration = 0;
   private round: Promise<DesktopCloudState> | undefined;
+  private channelReset: Promise<DesktopCloudState> | undefined;
   private readonly fetch: typeof globalThis.fetch;
   private readonly now: () => number;
   private readonly clock: DesktopCloudClock;
@@ -166,7 +168,9 @@ export class DesktopCloudService {
       client: { request: (...args) => (this.activeMode() === "account" ? this.accountClient! : deviceClient).request(...args) },
       logger: options.logger,
       llmConfigRoot: options.llmConfigRoot ?? join(process.cwd(), "config", "llm"),
-      now: this.now, changed: value => options.onManagedLlmCredentialChanged?.(value) });
+      now: this.now, changed: value => {
+        if (!this.refreshAfterCheck) return options.onManagedLlmCredentialChanged?.(value);
+      } });
   }
 
   private activeMode(): "account" | "device" { return this.options.account?.sessionMode() ?? "device"; }
@@ -337,26 +341,36 @@ export class DesktopCloudService {
     this.lastError = "";
     this.options.config.clearCloudPermissionSnapshot(true);
     const cleared = Promise.allSettled([this.native.clear(), this.options.onPermissionChanged?.([])]);
-    this.publishState();
-    const notifications = await cleared;
-    if (this.activation) await this.activation.catch(() => undefined);
-    if (generation !== this.sessionGeneration || this.stopped) return this.state();
-    if (this.refreshAfterCheck) {
-      try { await this.check(); }
-      finally {
-        if (generation === this.sessionGeneration && !this.stopped) {
+    const current = () => generation === this.sessionGeneration && !this.stopped;
+    const reset = cleared.then(async notifications => {
+      if (!current()) return this.state();
+      try {
+        if (this.refreshAfterCheck) await this.options.onChannelSwitching?.();
+        if (this.activation) await this.activation.catch(() => undefined);
+        if (!current()) return this.state();
+        try {
+          if (refreshEnvironment && !this.refreshAfterCheck) await this.refreshGateway();
+        } finally {
+          if (current()) {
+            this.channelReset = undefined;
+            await this.check();
+          }
+        }
+      } finally {
+        if (current() && this.refreshAfterCheck) {
           this.refreshAfterCheck = false;
           await this.refreshGateway();
         }
       }
-    } else {
-      try { if (refreshEnvironment) await this.refreshGateway(); }
-      finally { if (generation === this.sessionGeneration && !this.stopped) await this.check(); }
-    }
-    for (const notification of notifications) {
-      if (notification.status === "rejected") throw notification.reason;
-    }
-    return this.state();
+      for (const notification of notifications) {
+        if (notification.status === "rejected") throw notification.reason;
+      }
+      return this.state();
+    }).finally(() => { if (this.channelReset === reset) this.channelReset = undefined; });
+    // Timer, resume and manual checks join the reset until the old Gateway has stopped.
+    this.channelReset = reset;
+    this.publishState();
+    return reset;
   }
 
   async stop(): Promise<void> {
@@ -367,7 +381,7 @@ export class DesktopCloudService {
     this.probeTimer = undefined;
     for (const controller of this.controllers) controller.abort(new Error("cloud service stopped"));
     const probe = this.probe;
-    await Promise.allSettled([probe, this.round, this.confirmation].filter(Boolean));
+    await Promise.allSettled([probe, this.round, this.channelReset, this.confirmation].filter(Boolean));
   }
 
   async clearModelCache(): Promise<DesktopCloudState> {
@@ -381,6 +395,7 @@ export class DesktopCloudService {
   }
 
   retry(): Promise<DesktopCloudState> {
+    if (this.channelReset) return this.channelReset;
     if (this.activeMode() === "account" || !this.options.provisioner.reconnect) return this.checkConnection(true);
     if (this.reconnection) return this.reconnection;
     let tracked: Promise<DesktopCloudState>;
@@ -434,6 +449,7 @@ export class DesktopCloudService {
   }
 
   private checkConnection(showProgress: boolean): Promise<DesktopCloudState> {
+    if (this.channelReset) return this.channelReset;
     if (this.activation) return this.activation;
     if (this.confirmation) return this.confirmation;
     if (this.round) return this.round;
@@ -506,7 +522,13 @@ export class DesktopCloudService {
       this.pendingDevice = null;
       this.permissionError = "";
       this.permissionFailure = undefined;
-      await this.native.sync(observed);
+      const switching = this.refreshAfterCheck;
+      if (switching) {
+        this.refreshAfterCheck = false;
+        await this.refreshGateway();
+        if (!current()) return;
+      }
+      await this.native.sync(observed, switching);
       if (!current()) return;
     } catch (error) {
       if (!current()) return;
@@ -752,9 +774,9 @@ export class DesktopCloudService {
       );
       throw new Error(this.lastError);
     } finally {
-      if (configured && !this.stopped) {
+      if (configured && generation === this.sessionGeneration && !this.stopped) {
         await this.syncSkillPermission();
-        await this.options.onConfigured();
+        if (generation === this.sessionGeneration && !this.stopped) await this.options.onConfigured();
       }
     }
   }
@@ -1019,7 +1041,7 @@ export class DesktopCloudService {
     this.options.config.saveCloudPermissionSnapshot(next, next.observed_device?.server_url, accountToken);
     this.permissionSnapshot = next;
     this.permissionFresh = true;
-    if (changed) {
+    if (changed && !this.refreshAfterCheck) {
       await this.options.onPermissionChanged?.([...next.allowed_skill_types]);
     }
   }

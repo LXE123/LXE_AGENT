@@ -1512,6 +1512,122 @@ describe("independent CLI skill permissions", () => {
     return { root, config, context, updates, make,
       setQuery: (next: typeof query) => { query = next; }, setIdentity: (next: typeof fetch) => { identityFetch = next; } };
   }
+  function enrolledAccountFixture() {
+    const f = fixture(true);
+    const credential = new AccountCredential(join(f.root, "account-session.bin"), safeStorage);
+    const account = new FeishuAccount(credential, async () => {}, async () => new Response(null, { status: 204 }));
+    const employee = { kind: "account_user", id: "employee-id", display_name: "Employee", wireguard_ip: "" };
+    return { ...f, account, employee, signIn: () => credential.save("a".repeat(43)) };
+  }
+
+  test("an enrolled Gateway stops before account verification and restarts before fetching employee credentials", async () => {
+    const f = enrolledAccountFixture();
+    const events: string[] = [];
+    const stopping = Promise.withResolvers<void>(), stopped = Promise.withResolvers<void>();
+    const fetchingKey = Promise.withResolvers<void>(), key = Promise.withResolvers<Response>();
+    const target = { provider: "deepseek", model: "deepseek-v4-flash", credential_revision: "1".repeat(64) };
+    const service = f.make(undefined, true, {
+      account: f.account,
+      onChannelSwitching: async () => {
+        events.push("stopping");
+        stopping.resolve();
+        await stopped.promise;
+        events.push("stopped");
+      },
+      onPermissionChanged: skills => { events.push("skills:" + skills.join()); },
+      onConfigured: async () => { events.push(`configured:${service.usageOwner()}:${service.allowedSkillTypes().join()}`); },
+      onManagedLlmCredentialChanged: value => { events.push("key:" + value?.api_key); },
+      accountFetch: async url => {
+        const path = new URL(url).pathname;
+        events.push(path);
+        if (path === "/api/v1/device-context") return Response.json({ ...f.context(["employee_skill"]), device: f.employee });
+        if (path === "/api/v1/device-access") return Response.json({ response_schema: "lxe.device-access.v1",
+          device: f.employee, management_version: 1, management_role: "member", managed_llm_v2: {
+            revision: 1, default_target: target, models: [{ ...target, available: true }] } });
+        fetchingKey.resolve();
+        return key.promise;
+      },
+    });
+    try {
+      await service.start();
+      expect(service.state().configured).toBe(true);
+      events.length = 0;
+      f.signIn();
+      const switched = service.handleAccountChanged();
+      await stopping.promise;
+      const probes = [service.check(), service.retry()];
+      expect(events).toEqual(["skills:", "stopping"]);
+      stopped.resolve();
+      await fetchingKey.promise;
+      const beforeKey = ["skills:", "stopping", "stopped", "/api/v1/device-context",
+        "configured:account:employee-id:employee_skill", "/api/v1/device-access", "/api/v1/device-access/llm-credential"];
+      expect(events).toEqual(beforeKey);
+      key.resolve(Response.json({ device: f.employee, credential: { ...target, api_key: "employee-key" } }));
+      await Promise.all([switched, ...probes]);
+      expect(events).toEqual([...beforeKey, "key:employee-key"]);
+    } finally {
+      stopped.resolve();
+      key.resolve(new Response(null, { status: 503 }));
+      await service.stop();
+    }
+  });
+
+  test("an offline account switch restarts the stopped Gateway on the public channel with empty grants", async () => {
+    const f = enrolledAccountFixture();
+    const events: string[] = [];
+    const service = f.make(undefined, true, {
+      account: f.account,
+      onChannelSwitching: () => { events.push("stopped"); },
+      onConfigured: async () => {
+        events.push(`started ${service.state().device_context?.server_url} ${service.usageOwner()} ${JSON.stringify(service.allowedSkillTypes())}`);
+      },
+      accountFetch: async url => { events.push(url); throw new Error("offline"); },
+    });
+    try {
+      await service.start();
+      f.signIn();
+      await service.handleAccountChanged();
+      expect(events).toEqual(["stopped", f.account.serverOrigin + "/api/v1/device-context",
+        "started https://www.leixiuer.com unattributed []"]);
+      expect(f.updates.at(-1)).toEqual([]);
+    } finally { await service.stop(); }
+  });
+
+  test("sign-out restarts the Device Gateway even while the previous account context is pending", async () => {
+    const f = enrolledAccountFixture();
+    const querying = Promise.withResolvers<AbortSignal>(), context = Promise.withResolvers<Response>();
+    const gateway: string[] = [];
+    const service = f.make(undefined, true, {
+      account: f.account,
+      onChannelSwitching: () => { gateway.push("stopped"); },
+      onConfigured: async () => { gateway.push(service.usageOwner()); },
+      accountFetch: async (_url, init) => { querying.resolve(init!.signal!); return context.promise; },
+    });
+    let signedOut: Promise<unknown> | undefined;
+    f.account.onDidChange(() => { signedOut = service.handleAccountChanged(); });
+    try {
+      await service.start();
+      f.signIn();
+      const signedIn = service.handleAccountChanged();
+      const signal = await querying.promise;
+      expect(gateway).toEqual(["stopped"]);
+      await f.account.signOut();
+      await signedOut;
+      expect(signal.aborted).toBe(true);
+      expect(gateway).toEqual(["stopped", "device"]);
+      context.resolve(Response.json({ ...f.context(["employee_skill"]), device: f.employee }));
+      await signedIn;
+      expect(gateway).toEqual(["stopped", "device"]);
+      expect(service.state().auth_mode).toBe("device");
+      expect(service.usageOwner()).toBe("device");
+      expect(service.allowedSkillTypes()).toEqual(["amazon_fba"]);
+      expect(f.updates.flat()).not.toContain("employee_skill");
+    } finally {
+      context.resolve(new Response(null, { status: 503 }));
+      await service.stop();
+    }
+  });
+
   test.each([false, true])("account permissions and models replace device access, lock on 401, and restore on logout (enrolled=%s)", async enrolled => {
     const f = fixture(enrolled);
     if (enrolled) {
