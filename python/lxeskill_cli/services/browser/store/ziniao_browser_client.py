@@ -207,12 +207,12 @@ class ZiniaoBrowserClient:
             self._mark_client_ready()
             return True
 
+        command = _build_client_command(self.control_port)
         self._prepare_client_startup(allow_cleanup=allow_cleanup)
 
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
         # A file avoids blocking a verbose client on an unread PIPE. Capture the
         # launcher too: macOS open exits before the automation API is ready.
-        command = _build_client_command(self.control_port)
         with tempfile.TemporaryFile() as output:
             process = subprocess.Popen(
                 command,
