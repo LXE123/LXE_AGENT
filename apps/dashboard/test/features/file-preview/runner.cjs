@@ -1,6 +1,7 @@
 // Tests only the local LXE renderer, never an external store browser.
 const { app, BrowserWindow, clipboard, protocol } = require("electron");
 const assert = require("node:assert/strict");
+const { checkBorderlessLayer } = require("../../behavior/borderless-layers.cjs");
 const [profile, output, protocolFile] = process.argv.slice(2);
 const url = "app://lxe/test/features/file-preview/renderer.html";
 // Exercise the production asset handler with the desktop's privileged scheme.
@@ -42,7 +43,9 @@ app.whenReady().then(async () => {
   const step = async (name, fn) => { await fn(); assert.deepEqual(errors, []); passed.push(name); };
   try {
     await win.loadURL(url);
-  win.webContents.enableDeviceEmulation({ screenPosition: "desktop", screenSize: { width: 0, height: 0 }, viewPosition: { x: 0, y: 0 }, viewSize: { width: 0, height: 0 }, deviceScaleFactor: 2, scale: 1 });
+    win.webContents.enableDeviceEmulation({ screenPosition: "desktop", screenSize: { width: 0, height: 0 }, viewPosition: { x: 0, y: 0 }, viewSize: { width: 0, height: 0 }, deviceScaleFactor: 2, scale: 1 });
+    win.webContents.debugger.attach("1.3");
+    await win.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
     await wait("!!window.previewFixture", "mount");
     assert.ok(requested.includes(url), "production protocol served the fixture");
     assert.equal(await js("previewFixture.workers.size"), 0);
@@ -55,6 +58,53 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.querySelector('#draft').value"), "keep this draft");
       assert.ok(await js("(()=>{const tab=document.querySelector('.file-tab').getBoundingClientRect(),add=document.querySelector('.file-tab-new').getBoundingClientRect();return add.left-tab.right>=0&&add.left-tab.right<=8})()"), 'new tab follows the single tab');
       await captureTabs('tabs-single');
+    });
+    await step("Open tabs expose one labelled panel, skip close buttons and restore focus after Delete", async () => {
+      await click(".file-tab-new");
+      const selected = ".file-tabs [role=tab][aria-selected=true]";
+      const key = keyCode => {
+        win.webContents.sendInputEvent({ type: "keyDown", keyCode });
+        win.webContents.sendInputEvent({ type: "keyUp", keyCode });
+      };
+      const checkPanel = async (name, content) => {
+        assert.deepEqual(await js(`(() => {
+          const tab = document.querySelector('${selected}');
+          const panel = document.getElementById(tab.getAttribute('aria-controls'));
+          return [tab.ariaLabel, panel?.getAttribute('role'), panel?.ariaLabelledByElements[0] === tab,
+            !!panel?.querySelector('${content}'), document.querySelectorAll('.file-tabs [aria-controls]').length];
+        })()`), [name, "tabpanel", true, true, 1]);
+      };
+      await checkPanel("开始", ".tools-start");
+      const closeButtons = await js(`[...document.querySelectorAll('.file-tab-close')].map(button =>
+        [button.tabIndex, button.ariaHidden, button.getAttribute('aria-describedby')])`);
+      assert.deepEqual(closeButtons, [[-1, "true", null], [-1, "true", null]]);
+
+      const { nodes } = await win.webContents.debugger.sendCommand("Accessibility.getFullAXTree");
+      const tablist = nodes.find(n => !n.ignored && n.role.value === "tablist" && n.name.value === "已打开的文件和工具");
+      assert.ok(tablist, "named tablist in Chromium's accessibility tree");
+      const byId = new Map(nodes.map(node => [node.nodeId, node]));
+      function exposedChildren(node) {
+        return node.childIds.flatMap(id => {
+          const child = byId.get(id);
+          return child.ignored ? exposedChildren(child) : [child];
+        });
+      }
+      assert.deepEqual(exposedChildren(tablist).map(n => [n.role.value, n.name.value]), [["tab", "文档.md"], ["tab", "开始"]]);
+      assert.ok(!nodes.some(n => !n.ignored && n.role.value === "button" && n.name.value.startsWith("关闭 ")));
+
+      win.webContents.focus();
+      await js(`document.querySelector('${selected}').focus()`);
+      key("Right");
+      await wait(`document.activeElement.matches('${selected}') && document.activeElement.ariaLabel === '文档.md'`, "Right wraps to document");
+      await checkPanel("文档.md", ".file-document");
+      key("Tab");
+      await wait("document.activeElement.matches('.file-tab-new')", "Tab leaves strip for the new-tab button");
+      await js(`document.querySelector('${selected}').focus()`);
+      key("Left");
+      await wait(`document.activeElement.matches('${selected}') && document.activeElement.ariaLabel === '开始'`, "Left wraps to start");
+      key("Delete");
+      await wait(`document.querySelectorAll('.file-tabs [role=tab]').length === 1 &&
+        document.activeElement.matches('${selected}') && document.activeElement.ariaLabel === '文档.md'`, "Delete closes start and focuses document");
     });
     await step("FortuneSheet React 19 mounting, selection, copying and resizing", async () => {
       await click("#open-1"); await wait("!!document.querySelector('.fortune-container canvas')", "spreadsheet canvas");
@@ -108,7 +158,7 @@ app.whenReady().then(async () => {
     await step("Image and unsupported files", async () => {
       await click("#open-4"); await wait("document.querySelector('.file-image img')?.naturalWidth > 0", "image");
       await wait("previewFixture.workers.size === 0", "PDF worker released after changing tabs");
-      await click("#open-5"); await wait("!!document.querySelector('.file-preview-empty')", "unsupported");
+      await click("#open-5"); await wait("!!document.querySelector('.file-document-content > .ui-empty-state')", "unsupported");
       assert.equal(await js("document.body.innerText.includes('Never execute')"),false);
     });
     await step("System application menu and native open bridge", async () => {
@@ -125,7 +175,7 @@ app.whenReady().then(async () => {
       await click(".file-tree-scroll > .file-tree-level > li:last-child > button"); await wait("document.body.innerText.includes('file-201.txt')", "second directory page");
       await js("document.querySelector('.file-tree-scroll').scrollTop=500"); await delay(100);
       await click("#open-0"); await wait("previewFixture.watches.size===0", "tree watches released");
-      await click("[role=tab][title='工作区文件']"); await wait("previewFixture.watches.size===2 && document.querySelector('.file-tree-scroll')?.scrollTop > 400", "tree expansion, pages and scroll restored");
+      await click("[role=tab][aria-label='工作区文件']"); await wait("previewFixture.watches.size===2 && document.querySelector('.file-tree-scroll')?.scrollTop > 400", "tree expansion, pages and scroll restored");
       await js("previewFixture.removeTreeFile()"); await wait("!document.body.innerText.includes('nested.txt')", "visible directory auto-refresh");
       const count=await js("document.querySelectorAll('[role=tab]').length");
       await js("previewFixture.switchSession()"); await delay(100); assert.equal(await js("!!document.querySelector('.file-sidebar')"),false); assert.equal(await js("previewFixture.watches.size"),0);
@@ -233,24 +283,46 @@ app.whenReady().then(async () => {
     });
     win.setSize(1200, 900); await delay(200);
     await step("Active deletion releases document resources and restoration preserves reading state", async () => {
-      await click("#open-3"); await wait("!!document.querySelector('.textLayer span')", "PDF ready before deletion");
+      await click("#open-3");
+      try { await wait("!!document.querySelector('.textLayer span')", "PDF ready before deletion"); }
+      catch (error) {
+        console.error(await js(`Array.from(document.querySelectorAll('.file-layout,.file-sidebar,.file-visual,.file-pdf,.file-pdf-page')).slice(0,7).map(e=>[e.className, e.getBoundingClientRect().toJSON(), e.scrollTop, e.scrollLeft,e.innerHTML.slice(0,160)])`));
+        throw error;
+      }
       await js("var z=document.querySelector('.file-zoom-bar select');z.value='200';z.dispatchEvent(new Event('change',{bubbles:true}));previewFixture.fault('doc.pdf','not_found')");
       await wait("!!document.querySelector('.file-failure-panel') && previewFixture.workers.size===0 && previewFixture.pending.size===0", "deleted PDF released by active timer");
       assert.equal(await js("!!document.querySelector('.file-pdf canvas')"), false);
       assert.ok(await js("document.querySelector('.file-failure-panel').textContent.includes('文件不存在')"));
       assert.equal(await js("document.querySelector('.file-error-details').open"), false);
-      assert.equal(await js("document.querySelectorAll('.file-action-notice').length"), 0);
+      assert.equal(await js("document.querySelectorAll('.ui-toast[role=alert]').length"), 0);
       await js("previewFixture.fault('doc.pdf')");
       await wait("!!document.querySelector('.textLayer span') && document.querySelector('.file-zoom-bar select')?.value==='200'", "automatic recovery restores zoom");
-      assert.equal(await js("document.querySelectorAll('[role=tab][title=\"doc.pdf\"]').length"), 1);
+      assert.equal(await js("document.querySelectorAll('[role=tab][aria-label=\"doc.pdf\"]').length"), 1);
     });
     await step("Missing first-open tabs, permissions and history have distinct states", async () => {
-      await click("[aria-label='关闭 图.png']");
+      const imageTab = ".file-tab:has([role=tab][aria-label='图.png'])";
+      const imageClose = imageTab + " .file-tab-close";
+      const hover = async selector => {
+        const point = await js(`(() => {
+          const rect = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+          return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) };
+        })()`);
+        win.webContents.sendInputEvent({ type: "mouseMove", ...point });
+        await wait(`document.querySelector(${JSON.stringify(selector)}).matches(':hover')`, "hover " + selector);
+        return point;
+      };
+      await js(`document.querySelector(${JSON.stringify(imageTab)}).scrollIntoView({ block: "nearest", inline: "center" })`);
+      await hover(imageTab + " [role=tab]");
+      const point = await hover(imageClose);
+      await wait("[...document.querySelectorAll('.ui-tooltip:popover-open')].some(el => el.textContent === '关闭 图.png' && el.ariaHidden === 'true')", "pointer-only close tooltip");
+      win.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...point });
+      win.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...point });
+      await wait(`!document.querySelector(${JSON.stringify(imageClose)})`, "mouse closes image tab");
       await js("previewFixture.fault('图.png','not_found')"); await click("#open-4");
       await wait("!!document.querySelector('.file-failure-panel')", "first-open missing tab");
       assert.ok(await js("document.querySelector('[role=tab][aria-selected=true]').textContent.includes('图.png')"));
       await js("previewFixture.fault('图.png')"); await wait("document.querySelector('.file-image img')?.naturalWidth > 0", "initially missing file automatically recovers");
-      assert.equal(await js("document.querySelectorAll('[role=tab][title=\"图.png\"]').length"), 1);
+      assert.equal(await js("document.querySelectorAll('[role=tab][aria-label=\"图.png\"]').length"), 1);
       await js("previewFixture.fault('图.png','not_found')");
       await click("#open-history"); await wait("document.querySelector('.file-image img')?.naturalWidth > 0", "history remains readable");
       assert.ok(await js("document.querySelector('.file-preview-note').textContent.includes('源文件不存在')"));
@@ -258,7 +330,7 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.querySelectorAll('.file-document-toolbar .file-open-split button').length"), 1);
       await js("previewFixture.fault('图.png')"); await click("#open-4");
       await wait("document.querySelector('.file-image img')?.naturalWidth > 0", "recovered temporary tab");
-      assert.equal(await js("document.querySelectorAll('[role=tab][title=\"图.png\"]').length"), 1);
+      assert.equal(await js("document.querySelectorAll('[role=tab][aria-label=\"图.png\"]').length"), 1);
       await js("previewFixture.fault('文档.md','permission_denied')"); await click("#open-0");
       await wait("document.querySelector('.file-failure-panel')?.textContent.includes('没有权限')", "permissions stay distinct");
       assert.equal(await js("document.querySelector('.file-failure-panel').textContent.includes('文件不存在')"), false);
@@ -285,7 +357,7 @@ app.whenReady().then(async () => {
       await wait("document.querySelectorAll('#test-file-cards .file-availability-badge').length===3", "batch missing badges");
       assert.deepEqual(await js("[...document.querySelectorAll('#test-file-cards .turn-file-item')].map(e=>e.getBoundingClientRect().height)"), heights);
       assert.equal(await js("document.querySelector('#test-file-cards').textContent.includes('ENOENT')"), false);
-      assert.equal(await js("document.querySelectorAll('.file-action-notice').length"), 0);
+      assert.equal(await js("document.querySelectorAll('.ui-toast[role=alert]').length"), 0);
       assert.equal(await js("[...document.querySelectorAll('#test-file-cards .file-open-split button')].every(b=>b.disabled)"), true);
       await click("#test-file-cards .turn-file-card"); await wait("document.querySelector('.file-failure-panel')?.textContent.includes('文件不存在')", "missing card opens empty page");
       await capture("missing-files-light-test-fixture");
@@ -297,10 +369,10 @@ app.whenReady().then(async () => {
     await step("App query failures stay in menus and explicit open failure gets one transient notice", async () => {
       win.show(); win.focus(); win.webContents.focus(); await delay(100);
       await js("previewFixture.appFailure(true)"); await click("#open-5");
-      await wait("!!document.querySelector('.file-preview-empty')", "valid file remains previewable");
+      await wait("!!document.querySelector('.file-document-content > .ui-empty-state')", "valid file remains previewable");
       await click(".file-document-toolbar .file-open-split button:last-child");
       await wait("document.querySelector('.file-apps-failure')?.textContent.includes('无法获取应用列表')", "query failure menu");
-      assert.equal(await js("document.querySelectorAll('.file-action-notice').length"), 0);
+      assert.equal(await js("document.querySelectorAll('.ui-toast[role=alert]').length"), 0);
       await js("document.querySelector('.file-apps-failure>button').focus();document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}))");
       assert.equal(await js("document.activeElement.tagName"), "SUMMARY", "menu keyboard navigation reaches error details");
       win.webContents.sendInputEvent({type:"keyDown",keyCode:"Return"}); win.webContents.sendInputEvent({type:"char",keyCode:"\r"}); win.webContents.sendInputEvent({type:"keyUp",keyCode:"Return"});
@@ -309,23 +381,31 @@ app.whenReady().then(async () => {
       await js("previewFixture.appFailure(false)"); await click(".file-apps-failure>button");
       await wait("!!document.querySelector('[role=menuitem]') && !document.querySelector('.file-apps-failure')", "app query retry");
       await js("previewFixture.openFailure(true)"); await click("[role=menuitem]");
-      await wait("document.querySelectorAll('.file-action-notice').length===1", "single action notice");
+      await wait("document.querySelectorAll('.ui-toast[role=alert]').length===1 && !!document.querySelector('.ui-toast[role=alert] summary')", "single action notice");
       assert.equal(await js("document.querySelectorAll('#test-file-cards .file-open-error').length"), 0);
-      await click(".file-action-notice summary");
-      assert.ok(await js("document.querySelector('.file-action-notice pre').textContent.includes('native launch rejected')"));
-      await js("previewFixture.openFailure(false);document.querySelector('#draft').focus();document.querySelector('.file-action-notice').dispatchEvent(new MouseEvent('mouseout',{bubbles:true,relatedTarget:document.body}))");
-      await wait("!document.querySelector('.file-action-notice')", "action notice expires");
+      await click(".ui-toast[role=alert] summary");
+      assert.ok(await js("document.querySelector('.ui-toast[role=alert] pre').textContent.includes('native launch rejected')"));
+      await js("previewFixture.openFailure(false);document.querySelector('#draft').focus()");
+      win.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 });
+      await wait("!document.querySelector('.ui-toast[role=alert]')", "action notice expires");
       await click(".file-tab-strip > button:last-child"); await wait("previewFixture.pending.size===0 && previewFixture.workers.size===0", "hidden releases resources");
     });
     await step("Conversation image cards, attachments and references use centered dialogs", async () => {
+      const clickEmptyCanvas = async () => {
+        const point = { x: 4, y: 60 };
+        assert.equal(await js("document.elementFromPoint(4, 60).matches('dialog:modal.sent-image-dialog')"), true);
+        win.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...point });
+        win.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...point });
+      };
       const checkLightbox = async selector => {
         const surfaces = await js(`(() => {
-          const backdrop = document.querySelector('.sent-image-backdrop');
+          const backdrop = document.querySelector('dialog:modal.sent-image-dialog');
           const colors = [];
           for (let element = document.querySelector(${JSON.stringify(selector)}).parentElement; element !== backdrop; element = element.parentElement) {
             colors.push(getComputedStyle(element).backgroundColor);
           }
-          return { scrim: getComputedStyle(backdrop).backgroundColor, colors };
+          colors.push(getComputedStyle(backdrop).backgroundColor);
+          return { scrim: getComputedStyle(backdrop, '::backdrop').backgroundColor, colors };
         })()`);
         assert.match(surfaces.scrim, /^rgba\(.+, 0\.\d+\)$/, "the conversation shows through the scrim");
         assert.ok(surfaces.colors.every(color => color === "rgba(0, 0, 0, 0)"), "no opaque canvas behind the image");
@@ -349,12 +429,19 @@ app.whenReady().then(async () => {
       assert.ok(await js("document.querySelector('.file-image-dialog .file-document').getBoundingClientRect().right<=innerWidth-16"));
       win.setSize(1200, 900); await js("document.documentElement.dataset.theme='light'");
       await click(".file-image-dialog .file-open-split button:last-child");
-      await wait("!!document.querySelector('[role=menu]')", "image application menu");
-      await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
+      await wait("!!document.querySelector('dialog:modal [role=menu]')", "image application menu inside the active dialog");
+      await checkBorderlessLayer(win, ".ui-popover.file-open-menu:popover-open", "file-open-with");
+      assert.equal(await js("document.activeElement.closest('[role=menu]') === document.querySelector('dialog:modal [role=menu]')"), true);
+      assert.equal(await js(`(() => {
+        const item = document.querySelector('dialog:modal [role=menuitem]'), r = item.getBoundingClientRect();
+        return item.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      })()`), true, "the visible menu item receives pointer input");
+      win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+      win.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
       await wait("!document.querySelector('[role=menu]')", "Escape closes nested menu first");
       assert.equal(await js("!!document.querySelector('.file-image-dialog')"), true);
       await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
-      await wait("!document.querySelector('[role=dialog]') && previewFixture.pending.size===0", "Escape closes and releases image");
+      await wait("!document.querySelector('dialog:modal') && previewFixture.pending.size===0", "Escape closes and releases image");
       await wait("document.activeElement===document.querySelector('#chat-image-card .turn-file-card')", "focus returns to image card");
       win.setSize(640, 800);
       await click("#chat-images .sent-image-tile");
@@ -373,7 +460,7 @@ app.whenReady().then(async () => {
       await capture("attachment-preview-light");
       await click(".image-preview-stage img");
       assert.ok(await js("!!document.querySelector('.sent-image-dialog')"), "clicking the image keeps it open");
-      await click(".image-preview-stage"); await wait("!document.querySelector('[role=dialog]')", "empty canvas closes attachment");
+      await clickEmptyCanvas(); await wait("!document.querySelector('dialog:modal')", "empty canvas closes attachment");
       await js("document.documentElement.dataset.theme='dark'");
       await click("#chat-images .sent-image-item:nth-child(2) .sent-image-tile");
       await wait("document.querySelector('.image-preview-stage img')?.naturalWidth===96", "small attachment expands in dialog");
@@ -393,13 +480,14 @@ app.whenReady().then(async () => {
       await js("document.getElementById('root').classList.remove('desktop-platform-darwin')");
       await js("document.getElementById('root').classList.add('desktop-platform-win32')");
       assert.ok(await js(`(() => {
-        const backdrop = document.querySelector('.sent-image-backdrop').getBoundingClientRect();
+        const backdrop = document.querySelector('dialog:modal.sent-image-dialog').getBoundingClientRect();
         const close = document.querySelector('.image-preview-toolbar button').getBoundingClientRect();
         const captionHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--desktop-caption-height'));
-        return captionHeight > 0 && backdrop.top === captionHeight && close.top >= captionHeight && backdrop.bottom === innerHeight;
+        const scrimTop = parseFloat(getComputedStyle(document.querySelector('dialog:modal'), '::backdrop').top);
+        return captionHeight > 0 && scrimTop === captionHeight && backdrop.top === captionHeight && close.top >= captionHeight && backdrop.bottom === innerHeight;
       })()`), "Windows lightbox stays below the system caption");
       await js("document.getElementById('root').classList.remove('desktop-platform-win32')");
-      await click(".sent-image-backdrop"); await wait("!document.querySelector('[role=dialog]')", "backdrop closes attachment");
+      await clickEmptyCanvas(); await wait("!document.querySelector('dialog:modal')", "backdrop closes attachment");
       await js(`void (window.lxe = {desktop: {previewDraftConversationFile: async () => ({
         data_url: document.querySelector('#chat-images .sent-image-tile img').src
       })}})`);
@@ -408,22 +496,22 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.querySelector('.image-preview-toolbar .image-preview-source')"), null, "draft has no historical source label");
       assert.deepEqual(await closeBounds(), wideClose);
       await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
-      await wait("!document.querySelector('[role=dialog]')", "Escape closes draft preview");
+      await wait("!document.querySelector('dialog:modal')", "Escape closes draft preview");
       await js("delete window.lxe");
       win.setSize(1200, 900); await js("document.documentElement.dataset.theme='light'");
       await click("#chat-images .message-reference");
       await wait("!!document.querySelector('.file-image-dialog .file-image img')", "chat image reference uses dialog");
       await click(".sent-image-dialog > header button");
-      await wait("!document.querySelector('[role=dialog]') && previewFixture.pending.size===0", "close button releases image reference");
+      await wait("!document.querySelector('dialog:modal') && previewFixture.pending.size===0", "close button releases image reference");
       assert.equal(await js("document.querySelector('#draft').value"), "keep this draft");
     });
     await step("File-tree images stay in sidebar and dialogs preserve the active tab", async () => {
       await click(".file-header-actions button");
-      await click("[role=tab][title='工作区文件']");
+      await click("[role=tab][aria-label='工作区文件']");
       await wait("!!document.querySelector('.file-tree button[title=\"图.png\"]')", "image in file tree");
       await click('.file-tree button[title="图.png"]');
       await wait("document.querySelector('.file-sidebar .file-image img')?.naturalWidth > 0", "file tree still opens sidebar image");
-      assert.equal(await js("!!document.querySelector('[role=dialog]')"), false);
+      assert.equal(await js("!!document.querySelector('dialog:modal')"), false);
       const count = await js("document.querySelectorAll('[role=tab]').length");
       const saved = await js("localStorage.getItem('lxe.file-preview.v1.first')");
       await click("#chat-image-card .turn-file-card");
@@ -445,18 +533,46 @@ app.whenReady().then(async () => {
       await js("previewFixture.change();window.dispatchEvent(new Event('focus'))");
       await wait(`previewFixture.calls.filter(c=>c==='prepare').length>${before} && document.querySelector('.file-image-dialog .file-image img')?.naturalWidth===960`, "image refreshes after file change");
       await js("previewFixture.switchSession()");
-      await wait("!document.querySelector('[role=dialog]') && previewFixture.pending.size===0", "session navigation closes image and releases handle");
+      await wait("!document.querySelector('dialog:modal') && previewFixture.pending.size===0", "session navigation closes image and releases handle");
       await js("previewFixture.switchSession();previewFixture.slowPrepare(true)");
       await wait("previewFixture.session==='first'", "return to original session before clicking");
       await click("#chat-image-card .turn-file-card");
       await wait("!!document.querySelector('.file-image-dialog') && previewFixture.pending.size===1", "image preparation in flight");
       await click(".sent-image-dialog > header button");
       await wait("previewFixture.pending.size===0", "closing cancels preparation");
-      await delay(3200); assert.equal(await js("!!document.querySelector('[role=dialog]')"), false, "late preparation does not reopen image");
+      await delay(3200); assert.equal(await js("!!document.querySelector('dialog:modal')"), false, "late preparation does not reopen image");
       await js("previewFixture.slowPrepare(false);previewFixture.slow(true);document.querySelector('#chat-image-card .turn-file-card').click();previewFixture.switchSession()");
       await delay(650);
-      assert.equal(await js("!!document.querySelector('[role=dialog]') || !!document.querySelector('.file-sidebar')"), false, "late metadata cannot take over another session");
+      assert.equal(await js("!!document.querySelector('dialog:modal') || !!document.querySelector('.file-sidebar')"), false, "late metadata cannot take over another session");
       await js("previewFixture.slow(false);previewFixture.images(false)");
+    });
+    await step("Code preview reuses highlighted nodes across checks and same-content reloads", async () => {
+      const path = require("node:path").join(output, "fixtures", "source.js");
+      const write = value => require("node:fs").writeFileSync(path, "const first = 1;\n" + "// line\n".repeat(4999) + value);
+      const reads = "previewFixture.calls.filter(c => c.startsWith('readText:source.js:')).length";
+      write("const last = 2;");
+      await click("#open-6");
+      await wait("!!document.querySelector('.numbered-code .hljs-keyword')", "code highlighted");
+      await click(".file-load-more");
+      await wait("document.querySelector('[data-line=\"5001\"]')?.textContent === 'const last = 2;'", "second page displayed");
+      const keyword = "document.querySelector('.numbered-code .hljs-keyword')";
+      await js(`window.originalKeyword = ${keyword}; void 0`);
+      const before = await js(reads);
+      const stats = await js("previewFixture.calls.filter(c => c === 'stat').length");
+      await click(".file-document-toolbar button[aria-pressed]");
+      await wait(`previewFixture.calls.filter(c => c === 'stat').length > ${stats}`, "active file checked again");
+      assert.equal(await js(reads), before, "unchanged checks skip file reads");
+      assert.ok(await js(`${keyword} === window.originalKeyword`), "wrapping and polling preserve mounted nodes");
+      await js("previewFixture.change(); window.dispatchEvent(new Event('focus'))");
+      await wait(`${reads} >= ${before + 2} && !document.querySelector('.file-document-content .ui-loading-state')`, "version change reread both pages");
+      assert.ok(await js(`${keyword} === window.originalKeyword`), "same text keeps the original highlighted node");
+      write("const last = 3;");
+      await js("previewFixture.change(); window.dispatchEvent(new Event('focus'))");
+      await wait("document.querySelector('[data-line=\"5001\"]')?.textContent === 'const last = 3;'", "edited second page refreshed");
+      await js("previewFixture.fault('source.js', 'permission_denied'); window.dispatchEvent(new Event('focus'))");
+      await wait("document.querySelector('.file-failure-panel')?.textContent.includes('没有权限') && !document.querySelector('.numbered-code')", "inaccessible code is removed");
+      await js("previewFixture.fault('source.js'); window.dispatchEvent(new Event('focus'))");
+      await wait("document.querySelector('[data-line=\"5001\"]')?.textContent === 'const last = 3;'", "code returns after access is restored");
     });
     console.log("LXE_PREVIEW_RESULT="+JSON.stringify({passed})); win.destroy(); app.exit(0);
   } catch(error) { console.error(error.stack||error); console.error(JSON.stringify({passed,errors})); console.error(await js("(()=>{const text=document.body.innerText;return text.length>2500?text.slice(0,800)+'\\n[truncated]\\n'+text.slice(-1400):text})()").catch(String)); console.error(await js("[...document.querySelectorAll('.file-error-details pre')].map(e=>e.textContent)").catch(String)); try {require('node:fs').writeFileSync(require('node:path').join(profile,'failure.png'),(await win.webContents.capturePage()).toPNG());}catch{} win.destroy(); app.exit(1); }

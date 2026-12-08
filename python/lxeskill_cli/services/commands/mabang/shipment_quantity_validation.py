@@ -162,7 +162,7 @@ def _parse_optional_msku_ship_quantity(value: Any) -> Decimal | None:
     return quantity
 
 
-def _read_delivery_rows(csv_path: str | Path) -> tuple[list[str], list[dict[str, str]]]:
+def _read_delivery_rows(csv_path: str | Path, *, expected_ship_no: str | None = None) -> tuple[list[str], list[dict[str, str]]]:
     source_path = Path(csv_path).expanduser()
     if not source_path.is_file():
         raise FileNotFoundError(f"找不到发货单 CSV: {source_path}")
@@ -172,7 +172,19 @@ def _read_delivery_rows(csv_path: str | Path) -> tuple[list[str], list[dict[str,
             with source_path.open("r", encoding=encoding, newline="") as handle:
                 reader = csv.DictReader(handle)
                 headers = [clean_cell(name) for name in list(reader.fieldnames or [])]
-                rows = [{clean_cell(key): clean_cell(value) for key, value in row.items()} for row in reader]
+                ship_column = next((
+                    name for name in reader.fieldnames or []
+                    if expected_ship_no and name.strip() == "发货单号"
+                ), None)
+                rows = []
+                for row in reader:
+                    cells = {clean_cell(key): clean_cell(value) for key, value in row.items()}
+                    row_sp = str(row.get(ship_column) or "").strip().upper() if ship_column else ""
+                    if row_sp and row_sp != expected_ship_no:
+                        raise ValueError(
+                            f"{source_path} 第{reader.reader.line_num}行发货单号 {row_sp} 与指定的 {expected_ship_no} 不一致"
+                        )
+                    rows.append(cells)
                 return headers, rows
         except UnicodeDecodeError as exc:
             last_error = exc

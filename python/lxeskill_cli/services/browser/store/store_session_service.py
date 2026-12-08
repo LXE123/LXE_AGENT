@@ -29,11 +29,15 @@ def _catalog_entry(browser: dict[str, Any]) -> dict[str, Any]:
     browser_id = _safe_browser_id(item.get("browserId"))
     browser_oauth = str(item.get("browserOauth") or "").strip()
     browser_name = str(item.get("browserName") or browser_oauth or browser_id or "").strip()
-    return {
+    entry = {
         "browserOauth": browser_oauth,
         "browserId": browser_id,
         "browserName": browser_name,
     }
+    site_id = item.get("siteId")
+    if type(site_id) in (str, int) and str(site_id).strip():
+        entry["siteId"] = str(site_id).strip()
+    return entry
 
 
 def _running_browser_id(entry: dict[str, Any]) -> int:
@@ -118,9 +122,9 @@ class StoreSessionService:
                 seen_browser_ids.add(browser_id)
             summaries.append(
                 {
+                    **catalog_entry,
                     "browserOauth": browser_oauth,
                     "browserId": browser_id,
-                    "browserName": str(catalog_entry.get("browserName") or "").strip(),
                     "running": True,
                 }
             )
@@ -304,6 +308,9 @@ class StoreSessionService:
         status = self.list_store_status()
         return [dict(item or {}) for item in list(status.get("running_stores") or [])]
 
+    def ensure_client_ready(self) -> None:
+        self._browser.open_client()
+
     def list_store_status(self) -> dict[str, list[dict[str, Any]]]:
         # Status reads must never trigger client startup, downloads or updates.
         catalog_entries, catalog_by_id, catalog_by_oauth = self._browser_catalog(reuse_only=True)
@@ -330,11 +337,7 @@ class StoreSessionService:
             if str(item.get("browserOauth") or "").strip()
         }
         inactive_stores = [
-            {
-                "browserOauth": str(item.get("browserOauth") or "").strip(),
-                "browserId": int(item.get("browserId") or 0),
-                "browserName": str(item.get("browserName") or "").strip(),
-            }
+            dict(item)
             for item in catalog_entries
             if int(item.get("browserId") or 0) > 0
             and int(item.get("browserId") or 0) not in running_browser_ids
@@ -342,11 +345,7 @@ class StoreSessionService:
         ]
         return {
             "running_stores": [
-                {
-                    "browserOauth": str(item.get("browserOauth") or "").strip(),
-                    "browserId": int(item.get("browserId") or 0),
-                    "browserName": str(item.get("browserName") or "").strip(),
-                }
+                {key: value for key, value in item.items() if key != "running"}
                 for item in running_stores
             ],
             "inactive_stores": inactive_stores,

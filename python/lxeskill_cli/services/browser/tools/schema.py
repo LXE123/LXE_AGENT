@@ -49,9 +49,13 @@ def _normalize_ziniao_browser_arguments(arguments: dict[str, Any]) -> dict[str, 
         normalized["store_id"] = store_id
         return normalized
 
-    extra_keys = sorted(set(arguments) - {"action"})
-    if extra_keys:
-        raise ValueError("get_status does not accept extra arguments")
+    if set(arguments) - {"action", "ensure_client"}:
+        raise ValueError("get_status only accepts ensure_client")
+    if "ensure_client" in arguments:
+        ensure_client = arguments["ensure_client"]
+        if not isinstance(ensure_client, bool):
+            raise ValueError("get_status requires ensure_client to be a boolean")
+        normalized["ensure_client"] = ensure_client
     return normalized
 
 

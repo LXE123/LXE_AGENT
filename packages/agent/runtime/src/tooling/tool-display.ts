@@ -65,21 +65,24 @@ const withoutImageData = (value: unknown): unknown => {
   return typeof value === "string" && /^data:image\//iu.test(value) ? "[Image data omitted from tool details]" : value;
 };
 
+function displayJson(value: unknown): string {
+  return JSON.stringify(value, (key, item: unknown) => {
+    if (SECRET_NAME.test(key) && !/tokens$/i.test(key)) return "[redacted]";
+    if (key === "base64" && typeof item === "string") return "[data omitted]";
+    return typeof item === "string" ? sanitize(item, Infinity, true) : item;
+  }, 2);
+}
+
 /** Keep the small row summary independent of the desktop's expanded input preview. */
 function desktopInputBlock(name: string, input: JsonObject): ToolDisplayBlock {
   const script = name === "codemode" && typeof input.code === "string" && Object.keys(input).length === 1;
-  const source = script ? String(input.code) : JSON.stringify(withoutImageData(input), (key, value) => {
-    if (SECRET_NAME.test(key) && !/tokens$/i.test(key)) return "[redacted]";
-    if (key === "base64" && typeof value === "string") return "[data omitted]";
-    return value;
-  }, 2);
-  const text = sanitize(source, Infinity, true);
+  const text = script ? sanitize(input.code, Infinity, true) : displayJson(withoutImageData(input));
   const marker = "\n… [input truncated]";
   return { language: script ? "text" : "json",
-    content: text.length > INPUT_LIMIT ? text.slice(0, INPUT_LIMIT - marker.length) + marker : text };
+    content: name !== "exec" && text.length > INPUT_LIMIT ? text.slice(0, INPUT_LIMIT - marker.length) + marker : text };
 }
 
-const stringifyDisplay = (value: unknown, limit: number): ToolDisplayBlock | undefined => {
+const stringifyDisplay = (value: unknown, limit: number, structured = false): ToolDisplayBlock | undefined => {
   if (value === undefined || value === null) return undefined;
   if (Array.isArray(value) && value.length === 0) return undefined;
   let language: ToolDisplayBlock["language"] = "text";
@@ -91,16 +94,16 @@ const stringifyDisplay = (value: unknown, limit: number): ToolDisplayBlock | und
       const parsed: unknown = JSON.parse(trimmed);
       if (parsed !== null && typeof parsed === "object") {
         language = "json";
-        content = JSON.stringify(parsed, null, 2);
+        content = structured ? displayJson(parsed) : JSON.stringify(parsed, null, 2);
       } else content = trimmed;
     } catch {
       content = trimmed;
     }
   } else if (typeof value === "object") {
     language = "json";
-    try { content = JSON.stringify(value, null, 2); } catch { content = String(value); }
+    try { content = structured ? displayJson(value) : JSON.stringify(value, null, 2); } catch { content = String(value); }
   } else content = String(value);
-  content = sanitize(content, limit, true);
+  content = structured && language === "json" ? truncate(content, limit) : sanitize(content, limit, true);
   return content ? { language, content } : undefined;
 };
 
@@ -125,7 +128,7 @@ export function buildExecOutputStep(snapshot: JsonObject, showResultDetails = tr
   ].filter(Boolean).join("\n") : undefined;
   const step = buildToolDisplayStep(String(snapshot.tool_call_id), "exec", { command: snapshot.command ?? "" },
     status === "running" ? "success" : status, Number(snapshot.duration_sec ?? 0) * 1_000,
-    { content, showResultDetails: status === "running" || showResultDetails });
+    { content, showInput: true, showResultDetails: status === "running" || showResultDetails });
   return { ...step, status };
 }
 
@@ -154,15 +157,16 @@ export function buildToolDisplayStep(
     }
     return scalar(value);
   }).filter(Boolean).join(" ");
-  // The command is reader-visible execution state, just like the persisted
-  // tool call shown after the turn. Keep it byte-for-byte apart from trimming
-  // surrounding whitespace so live and historical views do not disagree.
-  const safeDetail = isExec ? detail : sanitize(detail);
+  // Keep full commands and newlines. Desktop applies the same redaction to both preview fields.
+  const safeDetail = isExec ? (options.showInput ? sanitize(detail, Infinity, true) : detail) : sanitize(detail);
+  // User-question results are a JSON document inside the runtime's text envelope.
+  const content = safeName === "ask_user_question" && options.showInput && Array.isArray(options.content)
+    && options.content.length === 1 && options.content[0]?.type === "text" ? options.content[0].text : options.content;
   const resultBlock = status === "success" && options.showResultDetails
-    ? stringifyDisplay(withoutImageData(options.content), RESULT_LIMIT)
+    ? stringifyDisplay(withoutImageData(content), safeName === "ask_user_question" && options.showInput ? INPUT_LIMIT : RESULT_LIMIT, options.showInput)
     : undefined;
   const errorBlock = status === "error"
-    ? stringifyDisplay(withoutImageData(options.content), ERROR_LIMIT)
+    ? stringifyDisplay(withoutImageData(options.content), ERROR_LIMIT, options.showInput)
     : undefined;
   return {
     id: String(id ?? "").trim(),

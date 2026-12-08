@@ -44,6 +44,8 @@ MCP 设置页通过 `dashboard_call` 的 `mcp.servers.list/add/update` 查看配
 
 方法名、参数和通知列表统一以 [`AgentCommandPayloads` 与 `AgentEvent`](../../../packages/foundation/desktop-protocol/src/index.ts) 为准。执行与控制使用 `run_turn`、`cancel_turn`、`steer_turn`，会话状态使用 `session_status`；Dashboard 查询使用 `dashboard_call` 携带 `{ operation, input }`。方法只接受对象参数，省略 params 按空对象校验。
 
+永久删除会话前，桌面通过 `session_attachment_paths` 取得该会话的历史附件路径。删除成功后，通过 `unused_attachment_paths` 分批核对待清理的粘贴文件。agent-cli 只返回所有会话历史都没有引用、且桌面上报的接收会话都已删除的路径。文件由 Electron 清理。
+
 桌面问题通过 `sessions.questions` 查询当前快照、`sessions.answer` 提交答案，均由专用 Dashboard operation 到达 Runtime，不进入普通消息队列。`session.changed` 的 `questions` 变化只通知客户端重新查询，详见 [结构化提问](../../harness/runtime/tools/ask-user-question.md)。
 
 Gateway 生成 UUID 请求 ID；通用解析器接受字符串、有限数值与 null，并原样回传。
@@ -56,7 +58,11 @@ Gateway 生成 UUID 请求 ID；通用解析器接受字符串、有限数值与
 原事件的路由字段与 payload 放进 params；Gateway 校验后转成内部 AgentEvent，
 其 type、路由和 payload 保持，内部事件不包含协议版本。
 
-`conversation.stream.delta.params.payload` 仍为现有展示 batch，包含有序 mutations。
+`conversation.stream.delta.params.payload` 按 `seq` 交付展示更新。`item_upsert` 写入完整
+`ConversationItem`，`item_delta` 追加文本，`turn_updated` 更新状态和展示指标。
+同一条流的 `revision` 单调递增。`persisted_revision` 是已写入 transcript 的事件计数，
+可与 `sessions.detail` 返回的 `turns[].persisted_revision` 对照。历史页的 `items`
+沿用流式条目 ID，`created_at` 使用毫秒。分页游标覆盖含内部消息的展示组。
 `context_source` 允许省略或取 `estimated`、`usage_calibrated`。协议 batch 与展示 batch
 是两个不同层次：前者合并 RPC 消息，后者承载一轮展示更新。
 
@@ -80,7 +86,7 @@ Invalid Request。Gateway 正常业务仍逐行发送单条请求，响应可乱
 生成器是精确锁定的开发依赖，不进入 agent-cli 打包产物。发布版生成器输出的普通
 interface 由生成脚本转换为等价 type 别名，遇到未支持的声明形式直接失败。
 TypeScript 检查字段结构和判别联合；长度、数值范围等约束仍由 Ajv 在运行时检查。
-Ajv 显式注册本地共享 Schema，不下载引用文件。展示流报错按 `kind`、`type` 选择实际
+Ajv 显式注册本地共享 Schema，不下载引用文件。展示流报错按 `kind`、`item.kind` 选择实际
 分支，避免将其他分支缺少的字段误报为当前消息错误。业务契约变化时同步更新共享版本和两端校验，不能只更新文档或生成类型。
 
 ### 错误码
@@ -99,7 +105,7 @@ Ajv 显式注册本地共享 Schema，不下载引用文件。展示流报错按
 原字符串错误码放进 `error.data.code`。Gateway 保留字符串 code 和数值 rpcCode；
 message 保留实际异常，脱敏后最多 8 KiB，截断时明确标记。错误不携带原始请求、
 凭证、SDK 对象或堆栈。流式联合 Schema 的诊断按 mutation.kind 定位分支，指出
-实际字段路径，避免 stream_updated 错误被描述为缺少 part。
+实际字段路径，例如 `turn_updated.display_metrics` 中的具体字段。
 
 `run_turn` 在任务结束后响应，期间继续推送通知；取消和 steering 独立分发。
 Gateway 顺序交付通知，但独立匹配响应，慢回调不会堵住取消请求。消费者异常只记录，

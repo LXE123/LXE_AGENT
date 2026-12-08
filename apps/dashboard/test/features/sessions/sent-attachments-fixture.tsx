@@ -15,7 +15,7 @@ function Fixture() {
   const [imageCount, setImageCount] = useState(2);
   Object.assign(window, { fixtureSession: setSession, fixtureText: setText, fixtureImageCount: setImageCount });
   const row: ConversationRow = { id: "row", groupId: "group", turnId: "turn", kind: "message", status: "completed", createdAt: 1,
-    message: { role: "user", display_group_id: "group", content: text, attachments: [...files, ...images.slice(0, imageCount)] } };
+    item: { kind: "user", id: "row", created_at: 1, revision: 1, display_group_id: "group", text, attachments: [...files, ...images.slice(0, imageCount)] } };
   return <main className="conversation-feed" style={{ paddingTop: 60 }}>
     <UnifiedConversationRow row={row} expanded={false} onToggle={() => {}} onOpenFile={async () => {}}
       onRevealFile={async () => {}} onOpenAttachment={async (id) => { Object.assign(window, { openedAttachment: id }); }} attachmentSessionId={session} />

@@ -3,10 +3,10 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
-import { DesktopCloudService } from "../apps/desktop/src/main/desktop-cloud";
-import { DesktopCloudContextClient, CloudContextError } from "../apps/desktop/src/main/cloud-context";
+import { DesktopCloudService } from "../apps/desktop/src/main/cloud/desktop-cloud";
+import { DesktopCloudContextClient, CloudContextError } from "../apps/desktop/src/main/cloud/cloud-context";
 import { DesktopConfigStore } from "../apps/desktop/src/main/config-store";
-import { DesktopCloudEnrollmentManager } from "../apps/desktop/src/main/cloud-enrollment";
+import { DesktopCloudEnrollmentManager } from "../apps/desktop/src/main/cloud/rules/cloud-enrollment";
 import { createLogger } from "../packages/foundation/core/src/logging";
 
 const root = resolve(import.meta.dirname, "..");
@@ -58,7 +58,10 @@ function App() { const [state, setState] = React.useState(null); const [busy, se
 const bundle = await Bun.build({ entrypoints: [entry], target: "browser", jsx: { runtime: "classic" } });
 if (!bundle.success) throw new Error(String(bundle.logs));
 const js = await bundle.outputs[0]!.text();
-const css = readFileSync(join(root, "apps/dashboard/src/styles.css"), "utf8");
+// styles.css only @imports its parts under styles/, so serve the bundled result.
+const styleBundle = await Bun.build({ entrypoints: [join(root, "apps/dashboard/src/styles.css")], target: "browser" });
+if (!styleBundle.success) throw new Error(String(styleBundle.logs));
+const css = await styleBundle.outputs.find(output => output.path.endsWith(".css"))!.text();
 const page = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(req) {
   const url = new URL(req.url);
   if (url.pathname === "/scenario") { scenario = url.searchParams.get("value") || "success"; return new Response("ok"); }
@@ -131,6 +134,6 @@ try {
   const child = Bun.spawn([require("electron"), electronScript], { env, stdout: "inherit", stderr: "inherit" });
   const code = await child.exited;
   if (code) throw new Error(`Electron acceptance exited ${code}`);
-  if (config.cloudConfiguration().managed || config.cloudIdentityCredential() || config.environment().LXE_DATA_SERVER_ENABLED !== "0") throw new Error("Discovery changed enrollment or upload configuration");
+  if (config.cloudConfiguration().managed || config.cloudIdentityCredential() || config.environment().LXE_DATA_SERVER_URL !== "http://10.88.0.1:8000") throw new Error("Discovery changed enrollment or upload configuration");
   console.log(JSON.stringify({ context_requests: upstreamCalls.length, only_context: upstreamCalls.every(p => p === "/api/v1/device-context"), artifacts }));
 } finally { await cloud.stop(); page.stop(true); mock.stop(true); rmSync(temporary, { recursive: true, force: true }); }

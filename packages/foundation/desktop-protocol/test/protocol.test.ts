@@ -134,8 +134,8 @@ describe("desktop agent protocol", () => {
       emit_id: "emit-1",
       seq: 1,
       mutations: [{
-        kind: "stream_updated",
-        state: "delta",
+        kind: "turn_updated",
+        revision: 3, state: "delta",
         display_metrics: {
           status: "running",
           phase: "waiting_model",
@@ -163,7 +163,7 @@ describe("desktop agent protocol", () => {
     expect(() => roundTripEvent({ ...event, payload: { ...payload, seq: 0 } }))
       .toThrow("payload is invalid");
     const mutation = payload.mutations[0]!;
-    if (mutation.kind !== "stream_updated") throw new Error("Expected stream_updated fixture");
+    if (mutation.kind !== "turn_updated") throw new Error("Expected turn_updated fixture");
     for (const invalidSource of ["unknown", null]) {
       expect(() => roundTripEvent({
         ...event,
@@ -523,8 +523,10 @@ describe("desktop agent protocol", () => {
       operation: "sessions.send",
       input: { text: "", attachment_ids: manyAttachmentIds },
     });
-    expect(() => parseDashboardRpcCall({ operation: "sessions.send", input: { text: "x".repeat(8_193) } }))
-      .toThrow("too long");
+    const largeMessage = { operation: "sessions.send" as const, input: { text: "字".repeat(460_000) } };
+    expect(parseDashboardRpcCall(largeMessage)).toEqual(largeMessage);
+    expect(() => parseDashboardRpcCall({ ...largeMessage, input: { text: "ok", directory: "x".repeat(1_000_001) } }))
+      .toThrow("too large");
     expect(() => parseDashboardRpcCall({ operation: "sessions.stop", input: { session_id: "s", all: true } }))
       .toThrow("unsupported fields");
     expect(() => parseDashboardRpcCall({ operation: "sessions.pin", input: { session_id: "s", pinned: "yes" } }))

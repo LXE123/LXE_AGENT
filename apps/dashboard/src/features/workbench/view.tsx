@@ -1,35 +1,31 @@
+import { formatBytes } from "../../shared/format";
+import { Card, CardLink } from "../../shared/ui/surface";
+import { EmptyState } from "../../shared/ui/feedback";
+import { Checkbox } from "../../shared/ui/choice";
+import { Table } from "../../shared/ui/table";
+import { Notice } from "../../shared/ui/notice";
+import { Button } from "../../shared/ui/button";
+import { Badge, type BadgeTone } from "../../shared/ui/badge";
 import { useEffect, useMemo, useState } from "react";
-import {
-  CheckCircle2,
-  FileImage,
-  Files,
-  FolderOpen,
-  LoaderCircle,
-  SearchCheck,
-  ShieldAlert,
-  Square,
-  Tag,
-  Video,
-} from "lucide-react";
+import { FileImage, Files, FolderOpen, SearchCheck, ShieldAlert, Square, Tag, Video } from "lucide-react";
 import type {
+  DesktopSyntheticPerformerItem,
   DesktopSyntheticPerformerOutputSelection,
   DesktopSyntheticPerformerSourceSelection,
   DesktopSyntheticPerformerTask,
 } from "@lxe/desktop-protocol";
+import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 import { WorkbenchPageHeader } from "./page-header";
+
+const itemTone: Record<DesktopSyntheticPerformerItem["status"], BadgeTone> = {
+  needs_tag: "warning", already_tagged: "success", tagged: "success", copied: "success", unsupported: "neutral", failed: "danger",
+};
 
 const runningTask = (task: DesktopSyntheticPerformerTask | null): boolean =>
   task?.state === "queued" || task?.state === "running";
 
 const errorText = (error: unknown): string => error instanceof Error ? error.message : String(error);
-
-const formatBytes = (bytes: number): string => {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "—";
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
-};
 
 export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) {
   const text = useUiText();
@@ -65,6 +61,8 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
 
   const busy = runningTask(task);
   const scanComplete = task?.action === "scan" && task.state === "completed";
+  const hasScanResults = scanComplete || task?.action === "apply";
+  const scanning = busy && task?.action === "scan";
   const applyComplete = task?.action === "apply" && task.state === "completed";
   const applyHasFailures = applyComplete && (task.counts.failed ?? 0) > 0;
   const activeSelectionId = selection?.selection_id || task?.selection_id || "";
@@ -157,16 +155,15 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
   return (
     <section className="workbench-page workbench-detail" aria-labelledby="synthetic-performer-title">
       <WorkbenchPageHeader title={t.title} titleId="synthetic-performer-title" description={t.subtitle} onBack={onBack}
-        metadata={<div className="workbench-keyword"><Tag size={14} aria-hidden /><code>contains-synthetic-performer</code></div>} />
+        metadata={<div className="workbench-keyword"><Tag size={ICON.sm} aria-hidden /><code>contains-synthetic-performer</code></div>} />
 
       {!supported ? (
-        <div className="workbench-platform-notice" role="status">
-          <ShieldAlert size={20} />
-          <div><strong>{t.windowsOnly}</strong><p>{t.windowsOnlyHint}</p></div>
-        </div>
+        <Notice tone="warning" icon={ShieldAlert} title={t.windowsOnly} className="workbench-platform-notice">
+          {t.windowsOnlyHint}
+        </Notice>
       ) : null}
       {error || task?.error ? (
-        <div className="dashboard-query-notice" role="alert">{error || task?.error}</div>
+        <Notice tone="danger" className="workbench-detail-notice">{error || task?.error}</Notice>
       ) : null}
 
       <section className="workbench-card">
@@ -174,39 +171,37 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
           <span>1</span><div><h3>{t.sourceTitle}</h3><p>{t.sourceHint}</p></div>
         </div>
         <div className="workbench-source-actions">
-          <button disabled={!supported || busy} onClick={() => selectSources("files")} type="button">
-            <Files size={18} /><span><strong>{t.selectFiles}</strong><small>{t.selectFilesHint}</small></span>
-          </button>
-          <button disabled={!supported || busy} onClick={() => selectSources("folder")} type="button">
-            <FolderOpen size={18} /><span><strong>{t.selectFolder}</strong><small>{t.selectFolderHint}</small></span>
-          </button>
+          <Card>
+            <CardLink disabled={!supported || busy} onClick={() => selectSources("files")}><span className="workbench-source-content">
+              <Files size={ICON.lg} /><span><strong>{t.selectFiles}</strong><small>{t.selectFilesHint}</small></span>
+            </span></CardLink>
+          </Card>
+          <Card>
+            <CardLink disabled={!supported || busy} onClick={() => selectSources("folder")}><span className="workbench-source-content">
+              <FolderOpen size={ICON.lg} /><span><strong>{t.selectFolder}</strong><small>{t.selectFolderHint}</small></span>
+            </span></CardLink>
+          </Card>
         </div>
         {selection ? (
-          <div className="workbench-selection">
-            <CheckCircle2 size={17} />
-            <span><strong>{selection.display_path}</strong><small>{t.selectionReady}</small></span>
-          </div>
+          <Notice tone="success" title={selection.display_path}>{t.selectionReady}</Notice>
         ) : null}
         {selection?.kind === "folder" ? (
-          <label className="workbench-checkbox">
-            <input
-              checked={recursive}
-              disabled={busy}
-              onChange={(event) => setRecursive(event.target.checked)}
-              type="checkbox"
-            />
-            <span>{t.includeSubfolders}</span>
-          </label>
+          <Checkbox className="workbench-checkbox" checked={recursive} disabled={busy}
+            onChange={event => setRecursive(event.target.checked)}>
+            {t.includeSubfolders}
+          </Checkbox>
         ) : null}
-        <button
-          className={scanComplete || task?.action === "apply" ? "workbench-rescan-button" : "workbench-primary-button"}
+        <Button
+          variant={hasScanResults ? "secondary" : "primary"}
+          size="lg"
+          icon={SearchCheck}
+          loading={scanning}
+          className={hasScanResults ? "workbench-rescan-button workbench-action" : "workbench-primary-button workbench-action"}
           disabled={!supported || !selection || busy}
           onClick={scan}
-          type="button"
         >
-          {busy && task?.action === "scan" ? <LoaderCircle className="spin" size={17} /> : <SearchCheck size={17} />}
-          {busy && task?.action === "scan" ? t.scanning : t.scan}
-        </button>
+          {scanning ? t.scanning : t.scan}
+        </Button>
       </section>
 
       {task ? (
@@ -215,13 +210,15 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
             <span>2</span><div><h3>{t.reviewTitle}</h3><p>{t.reviewHint}</p></div>
           </div>
           {busy ? (
-            <div className="workbench-progress" aria-live="polite">
-              <div><strong>{task.current_file || t.preparing}</strong><span>{t.progress(task.processed, task.total)}</span></div>
-              {task.total > 0 ? (
-                <div className="workbench-progress-track" role="progressbar" aria-label={t.progress(task.processed, task.total)} aria-valuemin={0} aria-valuemax={task.total} aria-valuenow={task.processed}><i style={{ width: `${progress}%` }} /></div>
-              ) : <div />}
-              <button onClick={cancel} type="button"><Square size={13} />{t.cancel}</button>
-            </div>
+            <Card aria-live="polite">
+              <div className="workbench-progress">
+                <div><strong>{task.current_file || t.preparing}</strong><span>{t.progress(task.processed, task.total)}</span></div>
+                {task.total > 0 ? (
+                  <div className="workbench-progress-track" role="progressbar" aria-label={t.progress(task.processed, task.total)} aria-valuemin={0} aria-valuemax={task.total} aria-valuenow={task.processed}><i style={{ width: `${progress}%` }} /></div>
+                ) : <div />}
+                <Button size="lg" icon={Square} className="workbench-cancel workbench-action" onClick={cancel}>{t.cancel}</Button>
+              </div>
+            </Card>
           ) : null}
           {countEntries.length ? (
             <div className="workbench-counts">
@@ -231,49 +228,52 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
             </div>
           ) : null}
           {task.items.length ? (
-            <div className="table-shell workbench-table-shell">
-              <table className="workbench-table">
-                <thead><tr><th>{t.file}</th><th>{t.kind}</th><th>{t.size}</th><th>{t.status}</th></tr></thead>
-                <tbody>
-                  {task.items.map((item) => (
-                    <tr key={item.relative_path}>
-                      <td><span className="workbench-file-name">{item.media_type === "video" ? <Video size={15} /> : <FileImage size={15} />}{item.relative_path}</span>{item.error ? <small>{item.error}</small> : null}</td>
-                      <td>{t.mediaTypes[item.media_type]}</td>
-                      <td>{formatBytes(item.size_bytes)}</td>
-                      <td><span className={`workbench-status status-${item.status}`}>{t.statuses[item.status]}</span></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : !busy ? <p className="workbench-empty">{t.noItems}</p> : null}
+            <Table label={t.reviewTitle} minWidth={660}>
+              <colgroup><col style={{ width: "52%" }} /><col /><col /><col /></colgroup>
+              <thead><tr><th scope="col">{t.file}</th><th scope="col">{t.kind}</th><th scope="col" data-numeric>{t.size}</th><th scope="col">{t.status}</th></tr></thead>
+              <tbody>
+                {task.items.map((item) => (
+                  <tr key={item.relative_path}>
+                    <td>
+                      <span className="workbench-file-name">
+                        {item.media_type === "video" ? <Video size={ICON.sm} /> : <FileImage size={ICON.sm} />}
+                        {item.relative_path}
+                      </span>
+                      {item.error ? <small className="workbench-file-error">{item.error}</small> : null}
+                    </td>
+                    <td>{t.mediaTypes[item.media_type]}</td>
+                    <td data-numeric>{formatBytes(item.size_bytes)}</td>
+                    <td><Badge tone={itemTone[item.status]}>{t.statuses[item.status]}</Badge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          ) : !busy ? <EmptyState layout="inline">{t.noItems}</EmptyState> : null}
         </section>
       ) : null}
 
-      {scanComplete || task?.action === "apply" ? (
+      {hasScanResults ? (
         <section className="workbench-card">
           <div className="workbench-step-heading">
             <span>3</span><div><h3>{t.outputTitle}</h3><p>{t.outputHint}</p></div>
           </div>
           {!applyComplete ? (
             <div className="workbench-output-actions">
-              <button disabled={busy} onClick={selectOutput} type="button">
-                <FolderOpen size={17} />{output?.display_path || t.selectOutput}
-              </button>
-              <button className="workbench-primary-button" disabled={!output || busy} onClick={apply} type="button">
-                {busy ? <LoaderCircle className="spin" size={17} /> : <Tag size={17} />}
+              <Button size="lg" icon={FolderOpen} className="workbench-output-picker workbench-action" disabled={busy} onClick={selectOutput}>
+                <span>{output?.display_path || t.selectOutput}</span>
+              </Button>
+              <Button variant="primary" size="lg" icon={Tag} loading={busy} className="workbench-primary-button workbench-action" disabled={!output || busy} onClick={apply}>
                 {busy ? t.generating : t.generate}
-              </button>
+              </Button>
             </div>
           ) : (
-            <div className={applyHasFailures ? "workbench-complete has-failures" : "workbench-complete"}>
-              {applyHasFailures ? <ShieldAlert size={22} /> : <CheckCircle2 size={22} />}
-              <div>
-                <strong>{applyHasFailures ? t.completeWithFailures : t.complete}</strong>
-                <p>{applyHasFailures ? t.completeWithFailuresHint : t.completeHint}</p>
-              </div>
-              <button onClick={openOutput} type="button"><FolderOpen size={16} />{t.openOutput}</button>
-            </div>
+            <Notice
+              tone={applyHasFailures ? "warning" : "success"}
+              title={applyHasFailures ? t.completeWithFailures : t.complete}
+              action={<Button size="lg" icon={FolderOpen} className="workbench-action" onClick={openOutput}>{t.openOutput}</Button>}
+            >
+              {applyHasFailures ? t.completeWithFailuresHint : t.completeHint}
+            </Notice>
           )}
         </section>
       ) : null}

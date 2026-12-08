@@ -1,0 +1,284 @@
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  src: url("../assets/fonts/HarmonyOS_Sans_SC.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root[data-theme-switching],
+:root[data-theme-switching] * {
+  &, &::before, &::after, &::backdrop, &::placeholder, &::marker, &::file-selector-button {
+    transition: none !important;
+  }
+}
+
+:root {
+  color-scheme: light;
+  font-size: 16px;
+  --font-sans:
+    "HarmonyOS Sans SC", -apple-system, BlinkMacSystemFont, "SF Pro Text",
+    "PingFang SC", "Hiragino Sans GB", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  /* UI text uses --font-sans; code, commands, paths and technical values use
+     this one stack. Document viewers keep the fonts declared by the file. */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* Type scale. Every font-size in the app uses one of these steps, and they
+     are rem so the appearance setting (root 15/16/18px) scales all text
+     together. Pixel values below are at the default 16px root. Headings that
+     share a size with text are set apart by weight, not by an extra step. */
+  --font-size-caption: 0.6875rem; /* 11px: badges, counts, fine print */
+  --font-size-small: 0.75rem; /* 12px: secondary text, meta lines, hints */
+  --font-size-ui: 0.8125rem; /* 13px: buttons, list rows, inputs, menus */
+  --font-size-body-sm: 0.875rem; /* 14px: descriptions, dialog copy, plain message text */
+  --font-size-body: 0.9375rem; /* 15px: conversation reading text; section headings at 600 */
+  --font-size-title-sm: 1.125rem; /* 18px: dialog, card and detail titles, key figures */
+  --font-size-title: 1.375rem; /* 22px: page titles */
+  --font-size-display: clamp(1.5rem, 3vw, 2rem); /* 24-32px: hero headings and headline numbers */
+  /* Unitless, so each follows its own element's font size. Use 1 directly for
+     single-line badges and icons that must not add vertical space. */
+  --line-height-tight: 1.25; /* titles and single-line labels */
+  --line-height-ui: 1.5; /* controls and short multi-line UI text */
+  --line-height-read: 1.6; /* paragraphs and conversation text */
+  /* Font weight. The bundled font is variable, so any value renders, but at UI
+     sizes neighbours closer than 100 look the same. There is no bold step:
+     700 is hard to tell from 600 here. */
+  --font-weight-read: 370; /* rendered Markdown body text, a touch lighter for long reading */
+  --font-weight-regular: 400; /* default text, rows, inputs */
+  --font-weight-medium: 500; /* emphasis inside a row: names, values, labels, markdown h6 */
+  --font-weight-semibold: 600; /* headings, buttons, table headers, bold text */
+  /* Corner radius. Pixels, not rem: corners stay the same when the text size
+     setting changes. A nested element can use calc(outer - inset) to keep its
+     corner concentric with its container. */
+  --radius-xs: 4px; /* badges, inline code, small marks */
+  --radius-sm: 6px; /* chips, compact buttons, menu items */
+  --radius-md: 8px; /* buttons, inputs, list rows */
+  --radius-lg: 12px; /* cards, popovers, panels */
+  --radius-xl: 16px; /* dialogs, large cards, the app panel */
+  --radius-full: 999px; /* pills, and circles on square elements */
+  /* Spacing: padding, margin and gap. A 4px grid with 2px half steps at the
+     small end. Pixels, so layout holds when the text size setting changes;
+     prose spacing in rendered markdown stays in rem to follow its text. Values
+     above 48px are clearances tied to other elements (page bottoms that clear
+     the composer, titlebar offsets) and stay as written, as do 1px hairlines. */
+  --space-2: 2px;
+  --space-4: 4px; /* icon to label, tight stacks */
+  --space-6: 6px;
+  --space-8: 8px; /* gaps between controls, compact padding */
+  --space-10: 10px;
+  --space-12: 12px; /* button and row padding, list gaps */
+  --space-16: 16px; /* card and dialog padding */
+  --space-20: 20px;
+  --space-24: 24px; /* section gaps */
+  --space-32: 32px; /* page padding */
+  --space-40: 40px;
+  --space-48: 48px;
+  /* Motion. Transitions and one-shot animations take one of three durations
+     and either a CSS keyword easing or --ease-out. Loops (spinners, skeleton
+     sweeps) keep their own period, and reduced-motion rules still turn motion off. */
+  --duration-fast: 120ms; /* hover, press, color and opacity changes */
+  --duration-base: 160ms; /* toggles, chevrons, knobs, popovers appearing */
+  --duration-slow: 240ms; /* expanding sections, panels, charts drawing in */
+  --spinner-period: 1s;
+  --ease-out: cubic-bezier(0.2, 0.75, 0.25, 1); /* things arriving or settling into place */
+  /* Stacking order across components. Offsets 1–9 order items within a layer. */
+  --layer-raised: 10; /* sticky headers, composer dock, inline notices */
+  --layer-frame: 20; /* window frame, navigation, sidebar and resize handles */
+  --layer-overlay: 30; /* menus, popovers and the full-screen preview sidebar */
+  --layer-dialog: 40; /* dialogs and their backdrops */
+  --layer-toast: 50; /* toast notifications */
+  --layer-system: 60; /* Windows titlebar menu and window controls */
+  /* Control heights. Text controls can grow above their minimum, while
+     square icon buttons use the same step for both dimensions. */
+  --control-xs: 28px;
+  --control-sm: 32px;
+  --control-md: 36px;
+  --control-lg: 40px;
+  /* Icon sizes stay fixed when the user changes the text size. */
+  --icon-xs: 12px; /* Chevrons and disclosure arrows in controls, badge marks, buttons under 28px. */
+  --icon-sm: 14px; /* Beside 11–13px text in small buttons, hints, copy buttons, stat labels and menu items. */
+  --icon-md: 16px; /* Default for 28–32px icon-only buttons, icons beside 14px+ text, tree and list rows. */
+  --icon-lg: 20px; /* Primary navigation rail, headings, categories, notices, confirmations and icon tiles. */
+  --icon-xl: 24px; /* Empty states and image or file placeholder tiles. */
+  /* Color. One neutral palette (CDS values) for the whole app, redefined for
+     dark below. Components use these purpose names; raw colors appear only here,
+     in the syntax theme (code-highlight.css) and in model brand colors
+     (models.css). Two roles that share a value keep separate names only when
+     they paint different things, e.g. --border and --fill-strong. */
+  /* Planes: the page sits on --bg; cards, panels and the conversation column on
+     --surface; menus and popovers float on --surface-popover. */
+  --bg: #fcfcfb;
+  --surface: #ffffff;
+  --surface-popover: #ffffff;
+  --tooltip-bg: #0b0b0b;
+  --tooltip-fg: #ffffff;
+  --surface-chrome: #f7f7f6; /* opaque tint for diagram canvases and title bars */
+  /* Neutral overlays, translucent so they read the same on any plane. */
+  --fill: rgb(11 11 11 / 5%); /* hover, muted blocks, inline code, disabled controls */
+  --fill-strong: rgb(11 11 11 / 10%); /* table headers, tracks, pressed chips */
+  --fill-selected: rgb(11 11 11 / 10%); /* the selected row or option */
+  --field: rgb(255 255 255 / 50%); /* text inputs and selects */
+  --control-thumb: var(--surface-popover); /* switch knobs */
+  --border: rgb(11 11 11 / 10%);
+  --border-strong: rgb(11 11 11 / 20%);
+  --text: #0b0b0b;
+  --text-soft: #52514e; /* secondary copy and descriptions */
+  --text-muted: #898781; /* timestamps, placeholders, meta */
+  --text-disabled: rgb(11 11 11 / 40%);
+  --text-on-accent: #ffffff;
+  --accent: #184f95;
+  --accent-hover: #123e77;
+  --accent-soft: rgb(24 79 149 / 12%);
+  /* CDS focus: a saturated 1px line plus a soft 6px halo (blue/red 450 line, 100 halo; dark halo 600 at 60%). */
+  --focus-color: #2a78d6;
+  --focus-glow: #cde2fb;
+  /* The inner page-colour line keeps the focus line apart from filled buttons. */
+  --focus-shadow: inset 0 0 0 1px var(--bg), 0 0 0 1px var(--focus-color), 0 0 6px 1px var(--focus-glow);
+  --focus-shadow-inset: inset 0 0 0 1px var(--focus-color), inset 0 0 6px 1px var(--focus-glow);
+  --focus-glow-shadow: 0 0 6px 1px var(--focus-glow);
+  /* Invalid bordered controls keep the error colour while focused. */
+  --focus-invalid-color: #d03b3b;
+  --focus-invalid-glow-shadow: 0 0 6px 1px #fad6d6;
+  --success: #287342;
+  --success-soft: #eef7f0;
+  --success-border: #c9e2d0;
+  --warning: #805c13;
+  --warning-soft: #fbf5df;
+  --warning-border: #e9d9a4;
+  --danger: #b42318; /* error text and icons */
+  --danger-soft: #fef3f2;
+  --danger-border: #fecdca;
+  --danger-fill: #b42318; /* destructive buttons, white text on top */
+  --danger-fill-hover: #912018;
+  --scrim: rgb(0 0 0 / 40%);
+  --shadow-soft: rgb(0 0 0 / 5%);
+  --shadow-medium: rgb(0 0 0 / 10%);
+  --shadow-strong: rgb(0 0 0 / 18%);
+  /* Elevation. Three levels built from the shadow colors above, so dark mode
+     follows on its own. Focus shadows can be layered over elevation. */
+  --shadow-sm: 0 1px 2px var(--shadow-soft); /* resting: cards, active tabs and segments */
+  --shadow-md: 0 2px 6px var(--shadow-soft), 0 8px 24px var(--shadow-medium); /* floating: menus, popovers, tooltips, toasts, lifted cards */
+  --shadow-lg: 0 2px 8px var(--shadow-medium), 0 24px 64px var(--shadow-strong); /* over the page: dialogs, the peek sidebar, editors */
+  --scrollbar-thumb: var(--border-strong);
+  /* Data colors: activity charts and heatmaps. */
+  --chart-blue: #2a78d6;
+  --chart-grid: #e1e0d9;
+  --chart-baseline: #c3c2b7;
+  /* Fixed in both themes: document previews (PDF, sheets, HTML) render on paper,
+     and destructive buttons keep white text. */
+  --paper: #ffffff;
+  --paper-ink: #222222;
+  --text-on-danger: #ffffff;
+  --assistant-content-width: 722px;
+
+  /* Windows keeps a scrollbar on screen whether or not it is in use and gives it
+     real width; macOS overlays one only while scrolling. Left at the platform
+     default that means a permanent grey bar down the side of every panel on
+     Windows and nothing at all on macOS. Both properties inherit, so declaring
+     them on the root reaches every scroller in the app. */
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+  scrollbar-width: thin;
+  font-family: var(--font-sans);
+  background: var(--bg);
+  color: var(--text);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+:root[data-font-size="small"] {
+  font-size: var(--font-size-body);
+}
+
+:root[data-font-size="large"] {
+  font-size: var(--font-size-title-sm);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* The browser draws these at 700, which is off the weight scale. :where()
+   keeps this at zero specificity so any component rule still wins. */
+:where(h1, h2, h3, h4, h5, h6, strong, b, th) {
+  font-weight: var(--font-weight-semibold);
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--bg);
+}
+
+#root {
+  min-height: 100vh;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button {
+  color: inherit;
+}
+
+/* Default for native actions and keyboard stops. Menus use a background;
+   cards, image tiles and resize handles paint on their own visible surface. */
+:where(button, a[href], summary, [tabindex="0"]):where(:not(
+  [role^="menuitem"], [role="option"], [role="separator"], .ui-card-link, .sent-image-tile, .input-attachment-image .turn-file-chip
+)):focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  box-shadow: var(--focus-shadow);
+}
+
+/* --------------------------------------------------------------- dark theme
+   Same names, dark values. Planes get lighter as they rise (--bg, --surface,
+   --surface-popover), since shadows barely register on a dark plane and that
+   lightness step is what elevation is made of here. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #151515;
+  --surface: #1a1a19;
+  --surface-popover: #232322;
+  --tooltip-bg: var(--surface-popover);
+  --tooltip-fg: var(--text);
+  --surface-chrome: #1a1a19;
+  --fill: rgb(255 255 255 / 5%);
+  --fill-strong: rgb(255 255 255 / 10%);
+  --fill-selected: rgb(255 255 255 / 15%);
+  --field: var(--fill);
+  --control-thumb: var(--fill-strong);
+  --border: rgb(255 255 255 / 10%);
+  --border-strong: rgb(255 255 255 / 20%);
+  --text: #f5f4ed;
+  --text-soft: #a6a6a6;
+  --text-muted: #9c9a92;
+  --text-disabled: rgb(255 255 255 / 40%);
+  --text-on-accent: #0b0b0b;
+  --accent: #6da7ec;
+  --accent-hover: #92bff2;
+  --accent-soft: rgb(109 167 236 / 14%);
+  --focus-glow: rgb(24 79 149 / 60%);
+  --focus-invalid-glow-shadow: 0 0 6px 1px rgb(142 38 38 / 60%);
+  --success: #8dca8d;
+  --success-soft: #253429;
+  --success-border: #3e5844;
+  --warning: #dec77f;
+  --warning-soft: #363022;
+  --warning-border: #685632;
+  --danger: #f28e85;
+  --danger-soft: #3d2827;
+  --danger-border: #693b38;
+  --scrim: rgb(0 0 0 / 50%);
+  /* Restrained on purpose: a black shadow reads far more strongly against a
+     dark plane than against a light one. */
+  --shadow-soft: rgb(0 0 0 / 20%);
+  --shadow-medium: rgb(0 0 0 / 28%);
+  --shadow-strong: rgb(0 0 0 / 42%);
+  --chart-blue: #3987e5;
+  --chart-grid: #2c2c2a;
+  --chart-baseline: #383835;
+}

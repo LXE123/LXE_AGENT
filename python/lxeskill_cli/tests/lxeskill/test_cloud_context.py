@@ -50,23 +50,45 @@ def test_http_failure_preserves_actual_status_and_redacts_without_retry(status):
     assert 'fixture-secret' not in str(result) and len(calls) == 1
 
 
-def test_nonzero_unassigned_version_and_no_inferred_grants():
+@pytest.mark.parametrize('version', [0, 12])
+def test_profileless_device_preserves_explicit_grants(version, monkeypatch):
     context = deepcopy(CONTEXT)
-    context['permission'].update(profile=None, assignment_version=12)
+    context['permission'].update(profile=None, assignment_version=version)
     context['permission']['grants'] = dict.fromkeys(['skill_types','desktop_features','server_capabilities','erp_actions'], [])
     assert cloud.validate_device_context(context) == context
-    context['permission']['grants']['skill_types'] = ['amazon_fba']
-    with pytest.raises(ValueError, match='Unassigned'):
-        cloud.validate_device_context(context)
+    expected_grants = {
+        'skill_types': ['temu_operations'], 'desktop_features': ['erp_dashboard'],
+        'server_capabilities': ['mabang_read'], 'erp_actions': ['purchase_import'],
+    }
+    context['permission']['grants'] = deepcopy(expected_grants)
+    response = transport.CloudResponse(200, 1, context, json_valid=True, truncated=False)
+    monkeypatch.setattr(cloud, 'query_device_context', lambda client: response)
+    result, code = cloud.run_cloud_context(['--server', 'http://localhost'])
+    assert code == 0
+    assert result['data']['device_context']['permission'] == {
+        'profile': None, 'assignment_version': version, 'grants': expected_grants,
+    }
+
+
+@pytest.mark.parametrize('change', [
+    lambda p: p.update(assignment_version=0),
+    lambda p: p.update(assignment_version=None),
+    lambda p: p.pop('assignment_version'),
+    lambda p: p['profile'].update(revision=0),
+    lambda p: p['profile'].update(revision=None),
+    lambda p: p['profile'].pop('revision'),
+])
+def test_profile_accepts_optional_versions(change):
+    context = deepcopy(CONTEXT)
+    change(context['permission'])
+    assert cloud.validate_device_context(context) == context
 
 
 @pytest.mark.parametrize('change', [
     lambda c: c.update(response_schema='unknown'),
-    lambda c: c['permission'].update(assignment_version=True),
     lambda c: c['permission']['grants'].update(skill_types=['*', 'amazon_fba']),
     lambda c: c['permission']['grants'].update(skill_types=['a', 'a']),
     lambda c: c['device'].update(wireguard_ip='not-an-ip'),
-    lambda c: c['permission']['profile'].update(revision=0),
 ])
 def test_rejects_invalid_response(change):
     context=deepcopy(CONTEXT);change(context)
@@ -74,6 +96,18 @@ def test_rejects_invalid_response(change):
         result, code = cloud.run_cloud_context(['--server', url])
     assert code == 4 and result['error']['code'] == 'cloud_invalid_response'
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize('value', [True, -1, '1', 1.5])
+def test_rejects_invalid_versions(value):
+    context = deepcopy(CONTEXT)
+    context['permission']['assignment_version'] = value
+    with pytest.raises(ValueError, match='assignment version'):
+        cloud.validate_device_context(context)
+    context = deepcopy(CONTEXT)
+    context['permission']['profile']['revision'] = value
+    with pytest.raises(ValueError, match='profile revision'):
+        cloud.validate_device_context(context)
 
 
 def test_read_limit_and_timeout_configuration(monkeypatch):

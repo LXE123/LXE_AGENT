@@ -73,7 +73,7 @@ export function skillTypeLabel(type: string, t: UiText): string {
     amazon_replenish: t.skillTypes.replenishment, // Historical usage detail; not an authorization alias.
     amazon_operations: t.skillTypes.amazon_operations
   };
-  return labels[normalized] || normalized || t.skillTypes.uncategorized;
+  return Object.hasOwn(labels, normalized) ? labels[normalized]! : normalized || t.skillTypes.uncategorized;
 }
 
 function skillTypeRank(type: string): number {
@@ -101,4 +101,11 @@ export function groupSkillsByType<T extends SkillPayload>(skills: T[], t: UiText
       }
       return left.label.localeCompare(right.label);
     });
+}
+
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "—";
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }

@@ -27,7 +27,10 @@ module.exports = async ({win,js,step,load,waitFor,click,key,focus,settle,state})
     await key('Enter'); await renamed('用户标题');
     assert.equal(await js(`document.querySelector(${JSON.stringify(row+' .primary-cell')}).textContent`),'用户标题');
     assert.equal(await js("document.querySelector('#session-title-input')"),null);
-    assert.equal(await js("document.activeElement?.classList.contains('session-index-actions')"),true);
+    await waitFor("document.activeElement?.classList.contains('session-index-actions')",'focus returns to the session actions');
+    // The expanded sidebar's peek-close timer must not take that focus away.
+    await js('new Promise(resolve => setTimeout(resolve, 400))');
+    assert.equal(await js("document.activeElement?.classList.contains('session-index-actions')"),true,'focus stays on the session actions');
   });
   await step('double click opens the same dialog and real failures retain the draft for retry', async () => {
     await js(`document.querySelector(${JSON.stringify(row+' .primary-cell')}).dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
@@ -50,13 +53,14 @@ module.exports = async ({win,js,step,load,waitFor,click,key,focus,settle,state})
     await setTitle('重试标题'); await key('Enter'); await renamed('重试标题');
     assert.equal((await renameCalls()).at(-1).input.title,'重试标题','unchanged names are allowed');
     await click('.workspace-group[data-workspace-directory="/fixture/default"] .workspace-icon-button:last-child');
-    await waitFor("Boolean(document.querySelector('.conversation-welcome')) || document.querySelector('.conversation-header h2')===null",'blank conversation');
+    await waitFor("Boolean(document.querySelector('.conversation-start h1'))",'blank conversation');
     await key('G',modifiers); assert.equal(await js("Boolean(document.querySelector('#session-title-input'))"),false);
     await js(`Array.from(document.querySelectorAll(${JSON.stringify(group+' .session-index-open')})).find(e=>e.title==='重试标题').click()`);
     await renamed('重试标题');
   });
   await step('rename survives refresh and search uses the accepted title', async () => {
     await load('?app=1&workspaces=1&section=sessions');
+    await click('[data-session-id="Default chat"] .session-index-open');
     await renamed('重试标题'); await click('.sidebar-search-button');
     await focus('.search-box input'); await win.webContents.insertText('重试标题');
     await waitFor("document.querySelector('.session-index-panel .primary-cell')?.textContent.includes('重试标题')",'search result');

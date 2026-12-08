@@ -20,10 +20,10 @@ from services.browser.tools.driver_session import (
     select_first_normal_tab,
     select_unique_host_tab,
 )
-from shared.bounded_worker import enter_worker
+from shared.bounded_worker import cancellation, enter_worker, watch_supervisor
 from shared.process_lock import InterProcessLockTimeout
 
-from .page import BrowserOperations
+from .page import BrowserOperations, TemporaryBrowserOperations
 
 
 def running_info(client, store_id: str) -> dict:
@@ -101,8 +101,25 @@ def run_control(node: str, script: str, params: dict, operations: BrowserOperati
                 process.kill()
 
 
+def run_python(script, operations, params):
+    sys.path.insert(0, str(Path(script).parent))
+    try:
+        with redirect_stdout(sys.stderr):
+            return runpy.run_path(script)["run"](operations, params)
+    finally:
+        sys.path.pop(0)
+
+
 def main(request: dict) -> dict:
     deadline = time.monotonic() + request["timeout"]
+    if request.get("temporary"):
+        output = Path(request["output"])
+        operations = TemporaryBrowserOperations(None, downloads=output, output=output, deadline=deadline,
+                                                session_id=request["session_id"])
+        # An interrupted script may be waiting between calls with no active host request.
+        with cancellation(), watch_supervisor(request["supervisor_pid"]):
+            result = run_python(request["script"], operations, request["params"])
+        return {"ok": True, "result": result, "downloads": [], "screenshots": []}
     target = {key: request[key] for key in ("target_host", "target_handle") if key in request}
     python_script = Path(request["script"]).suffix.lower() == ".py"
     if python_script:
@@ -114,15 +131,7 @@ def main(request: dict) -> dict:
                                        session_id=request.get("session_id", ""),
                                        state_directory=Path(request.get("state_directory", request["output"])))
         if python_script:
-            # The existing supervised worker owns the connection and lifetime.
-            # Add only the installed script's directory for its sibling modules.
-            sys.path.insert(0, str(Path(request["script"]).parent))
-            try:
-                with redirect_stdout(sys.stderr):
-                    namespace = runpy.run_path(request["script"])
-                    result = namespace["run"](operations, request["params"])
-            finally:
-                sys.path.pop(0)
+            result = run_python(request["script"], operations, request["params"])
         else:
             result = run_control(request["node"], request["script"], request["params"], operations)
         return {"ok": True, "result": result, "downloads": operations.downloaded_files,

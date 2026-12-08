@@ -20,7 +20,7 @@ flowchart LR
 
 ## 事实来源
 
-- [`apps/desktop/src/main/desktop-gateway.ts`](../../../apps/desktop/src/main/desktop-gateway.ts)：桌面配置、环境和 Gateway 装配。
+- [`apps/desktop/src/main/desktop-gateway.ts`](../../../apps/desktop/src/main/gateway/desktop-gateway.ts)：桌面配置、环境和 Gateway 装配。
 - [`apps/gateway/src/orchestration/composition.ts`](../../../apps/gateway/src/orchestration/composition.ts)：Router、Scheduler、Channel 和 Runtime port 的组合。
 - [`apps/gateway/src/orchestration/lifecycle.ts`](../../../apps/gateway/src/orchestration/lifecycle.ts)：启动、停止、health 和失败回滚。
 - [`apps/gateway/src/orchestration/process-runtime.ts`](../../../apps/gateway/src/orchestration/process-runtime.ts)：受管 `agent-cli` 子进程协议。
@@ -32,7 +32,7 @@ Electron Main 创建 `ProcessAgentRuntime`、桌面 Gateway SQLite store 与可�
 
 `ProcessAgentRuntime.isReady` 是 Runtime readiness 的唯一事实来源。Lifecycle 的 ingress 与 health 每次直接读取该值；composition 只负责在状态通知到达时把当前值同步给 Scheduler 的派发门闩。Desktop 不得直接修改 Scheduler，也不得根据另一份缓存决定是否接受或执行消息。
 
-Desktop Cloud 的设备权限快照决定允许的 skill types，并在初始化 Agent 进程及权限热更新时传递授权结果。实际 `SkillCatalog` 过滤、Workspace scope、`ToolRegistry` 装配和 `LXESKILL_SKILL_SCOPE` 注入由 `AgentRuntimeHost` 执行，Gateway 不导入这些 Runtime 具体类。
+Desktop Cloud 的设备权限快照决定允许的 skill types，并在初始化 Agent 进程及权限热更新时传递授权结果。`AgentRuntimeHost` 按授权类型过滤 `SkillCatalog`、确定 Workspace 中可见的 Skill 并装配 `ToolRegistry`，Gateway 不导入这些 Runtime 具体类。
 
 ## 启动顺序
 

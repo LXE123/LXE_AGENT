@@ -174,7 +174,7 @@ const displayMetrics = (value: JsonValue | undefined): DisplayMetrics => {
   const status = metrics.status === "completed" || metrics.status === "error" || metrics.status === "cancelled"
     ? metrics.status
     : "running";
-  const phase = metrics.phase === "waiting_model" || metrics.phase === "thinking"
+  const phase = metrics.phase === "compacting_context" || metrics.phase === "waiting_model" || metrics.phase === "thinking"
     || metrics.phase === "running_tool" || metrics.phase === "generating_answer"
     ? metrics.phase
     : "preparing_context";

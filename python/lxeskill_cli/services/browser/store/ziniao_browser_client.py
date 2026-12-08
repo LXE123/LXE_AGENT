@@ -8,8 +8,10 @@ import time
 from pathlib import Path
 from typing import Any
 
+from browser_auth_service.binding import page_host_connection
 from shared.diagnostics import diagnostic
 from shared.infra.cloud_client import redact
+from shared.infra.net import local_service_requests_session
 from shared.logging import get_logger
 
 from . import ziniao_config as ziniao_settings
@@ -122,13 +124,21 @@ class ZiniaoBrowserClient:
     def client(self) -> ZiniaoClient:
         return self._client
 
-    def _prepare_client_startup(self) -> None:
+    def _prepare_client_startup(self, *, allow_cleanup: bool) -> None:
         raw_version = ziniao_settings.ZINIAO_BROWSER_VERSION or os.getenv("ZINIAO_BROWSER_VERSION", "v6")
         browser_version = normalize_browser_version(
             str(raw_version)
         )
+        if not allow_cleanup:
+            existing = subprocess.run(["/usr/bin/pgrep", "-x", "ziniao"], capture_output=True, text=True, timeout=5)
+            if existing.returncode == 0:
+                pids = ", ".join(existing.stdout.split())
+                raise RuntimeError(f"紫鸟进程仍在运行（PID {pids}），但控制端口 {self.control_port} 尚不可用。请在紫鸟应用中退出后重试。")
+            if existing.returncode != 1 or existing.stderr.strip():
+                raise RuntimeError(f"检查紫鸟进程失败，pgrep 退出码 {existing.returncode}: {existing.stderr.strip()}")
         download_driver(str(ziniao_settings.ZINIAO_WEBDRIVER_PATH or "").strip())
-        kill_process(browser_version)
+        if allow_cleanup:
+            kill_process(browser_version)
         self._client_ready = False
         self._core_ready = False
 
@@ -171,7 +181,7 @@ class ZiniaoBrowserClient:
                 raise RuntimeError(f"紫鸟内核更新超时: {last_result}")
             time.sleep(_CORE_UPDATE_POLL_SEC)
 
-    def open_client(self, *, allow_start: bool = True) -> bool:
+    def open_client(self, *, allow_start: bool = True, allow_cleanup: bool = True) -> bool:
         if self._client_ready:
             return True
         if self._probe_client():
@@ -179,12 +189,30 @@ class ZiniaoBrowserClient:
         if not allow_start:
             return False
 
-        self._prepare_client_startup()
+        host = page_host_connection() if platform.system() == "Darwin" else None
+        if host is not None:
+            url, token = host
+            with local_service_requests_session.post(
+                f"{url}/v1/browser",
+                json={"operation": "ensure_ziniao_automation", "arguments": {}},
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=600,
+                allow_redirects=False,
+            ) as response:
+                result = response.json()
+                if response.status_code != 200 or result.get("ok") is not True:
+                    raise RuntimeError((result.get("error") or {}).get("message") or
+                                       f"紫鸟启动宿主返回 HTTP {response.status_code}: {diagnostic(result)}")
+            self._client.get_running_info()
+            self._mark_client_ready()
+            return True
+
+        command = _build_client_command(self.control_port)
+        self._prepare_client_startup(allow_cleanup=allow_cleanup)
 
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
         # A file avoids blocking a verbose client on an unread PIPE. Capture the
         # launcher too: macOS open exits before the automation API is ready.
-        command = _build_client_command(self.control_port)
         with tempfile.TemporaryFile() as output:
             process = subprocess.Popen(
                 command,

@@ -1,36 +1,40 @@
 import { DesktopLogisticsSettingsService } from "./main/logistics-settings";
-import { LogisticsLoginHost } from "./main/logistics-login-host";
-import { DesktopVietnamSettingsService } from "./main/vietnam-settings";
-import { DesktopAmazonV2SettingsService } from "./main/amazon-v2-settings";
-import { sendEditingShortcut, titlebarMenuTemplate } from "./main/titlebar-menu";
-import { WINDOWS_TITLEBAR_COLOURS } from "./main/window-options";
+import { logisticsSites, publicLogisticsOrigins } from "./main/logistics-browser";
+import { DesktopAmazonV2SettingsService } from "./main/lxeskill/amazon-v2-settings";
+import { sendEditingShortcut, titlebarMenuTemplate } from "./main/app-shell/titlebar-menu";
+import { conversationLinkMenuTemplate, type ConversationMenuCommand } from "./main/conversations/conversation-link-menu";
+import { WINDOWS_TITLEBAR_COLOURS } from "./main/app-shell/window-options";
 import type { DesktopTitlebarAction } from "@lxe/desktop-protocol";
-import { registerTeamSkillsGuest } from "./main/team-skills-view";
+import { registerTeamSkillsGuest } from "./main/app-shell/team-skills-view";
+import { trackDashboardRendererRecovery } from "./main/app-shell/dashboard-renderer-recovery";
 import { ManualToolsService } from "./main/manual-tools/service";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DeepSeekBalanceService } from "./main/deepseek-balance";
-import { UpdateJournal } from "./main/update-journal";
-import { readFileSync } from "node:fs";
-import { prepareUpdate } from "./main/update-preparation";
-import { DesktopUpdateService } from "./main/update-service";
-import { ElectronUpdateInstaller } from "./main/update-electron";
-import { cleanUpdateCache } from "./main/update-cache";
+import { UpdateJournal } from "./main/updates/update-journal";
+import { existsSync, readFileSync } from "node:fs";
+import { prepareUpdate } from "./main/updates/update-preparation";
+import { DesktopUpdateService } from "./main/updates/update-service";
+import { ElectronUpdateInstaller } from "./main/updates/update-electron";
+import { cleanUpdateCache } from "./main/updates/update-cache";
 import { getAppCacheDir } from "electron-updater/out/AppAdapter";
-import { DesktopUpdateApi, UpdateConnectionMonitor, updateConnectionReady } from "./main/update-api";
+import { DesktopUpdateApi, UpdateConnectionMonitor, updateConnectionReady } from "./main/updates/update-api";
 import { join } from "node:path";
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   Menu,
   nativeTheme,
+  net,
   powerMonitor,
   protocol,
   safeStorage,
   session,
   shell,
   Tray,
+  type MenuItemConstructorOptions,
 } from "electron";
 import { createLogger } from "@lxe/core";
 import type {
@@ -57,32 +61,34 @@ import {
   loadEnvironmentFiles,
 } from "@lxe/gateway/desktop";
 import { IPC_CHANNELS } from "./ipc-channels";
-import { registerDashboardProtocol } from "./main/app-protocol";
+import { registerDashboardProtocol } from "./main/app-shell/app-protocol";
 import { DASHBOARD_CSP, HTML_PREVIEW_SCHEME, registerHtmlPreviewProtocol } from "./main/file-preview/html-protocol";
 import { trackFilePreviewLifecycle } from "./main/file-preview/lifecycle";
-import { createTrayIcon } from "./main/brand";
-import { resolveDesktopBrandAssets } from "./main/brand-assets";
-import { DesktopConversationAttachmentService } from "./main/conversation-attachments";
-import { prepareClipboardScreenshot } from "./main/inbound-image";
-import { DesktopCloudEnrollmentManager } from "./main/cloud-enrollment";
-import { resolveCloudDestinationUrl } from "./main/cloud-destinations";
-import { DesktopConfigStore } from "./main/config-store";
-import { attachmentThumbnail } from "./main/attachment-thumbnail";
-import { DesktopCloudContextClient } from "./main/cloud-context";
-import { DesktopCloudService } from "./main/desktop-cloud";
+import { createTrayIcon } from "./main/app-shell/brand";
+import { resolveDesktopBrandAssets } from "./main/app-shell/brand-assets";
+import { DesktopConversationAttachmentService } from "./main/conversations/conversation-attachments";
+import { prepareClipboardScreenshot } from "./main/conversations/inbound-image";
+import { DesktopCloudEnrollmentManager } from "./main/cloud/rules/cloud-enrollment";
+import { resolveCloudDestinationUrl } from "./main/cloud/cloud-destinations";
+import { DesktopConfigStore, readDesktopLoggingEnvironment } from "./main/config-store";
+import { ensureStartupSecretsReady } from "./main/config-store/secrets-recovery";
+import { attachmentThumbnail } from "./main/conversations/attachment-thumbnail";
+import { DesktopCloudContextClient } from "./main/cloud/cloud-context";
+import { DesktopCloudService } from "./main/cloud/desktop-cloud";
 import {
   ALL_DASHBOARD_DATA_DOMAINS,
   DashboardInvalidationBatcher,
   dashboardDomainsForMutation,
-} from "./main/dashboard-invalidation";
-import { DesktopGateway } from "./main/desktop-gateway";
-import { AuthBrowserHost } from "./main/auth-browser-host";
-import { ElectronAuthBrowserSession } from "./main/auth-browser-session";
+} from "./main/gateway/dashboard-invalidation";
+import { DesktopGateway } from "./main/gateway/desktop-gateway";
+import { AuthBrowserHost } from "./main/auth-browser/auth-browser-host";
+import { ElectronAuthBrowserSession } from "./main/auth-browser/auth-browser-session";
 import { BrowserSessionHost } from "./main/browser-session-host";
 import { ElectronPageBrowserSession } from "./main/page-browser-session";
-import { editContextMenuTemplate } from "./main/edit-context-menu";
+import { editContextMenuTemplate } from "./main/app-shell/edit-context-menu";
 import { DesktopLoggingManager } from "./main/logging";
-import { MacOSWireGuardProvisioner } from "./main/macos-wireguard-provisioner";
+import { MacOSWireGuardProvisioner } from "./main/cloud/macos-wireguard-provisioner";
+import { AccountCredential, FeishuAccount } from "./main/feishu-account";
 import { registerDesktopIpc, type DesktopIpcApplication } from "./main/ipc";
 import {
   isAllowedDesktopNavigation,
@@ -90,23 +96,24 @@ import {
   resolveDesktopLaunchMode,
   usesPackagedRuntime,
   usesProductionRenderer,
-} from "./main/launch-mode";
-import { migrateLegacyArtifacts } from "./main/migration";
+} from "./main/app-shell/launch-mode";
+import { migrateLegacyArtifacts } from "./main/data/migration";
 import { resolveDesktopPaths } from "./main/paths";
-import { configureElectronRuntimeState, prepareDesktopRuntimeState } from "./main/runtime-state";
-import { reportDesktopStartupFailure } from "./main/startup-failure";
-import { DesktopInputAssetsService } from "./main/input-assets";
-import { DesktopSyntheticPerformerService } from "./main/synthetic-performer";
+import { configureElectronRuntimeState, prepareDesktopRuntimeState } from "./main/data/runtime-state";
+import { reportDesktopStartupFailure } from "./main/app-shell/startup-failure";
+import { DesktopInputAssetsService } from "./main/lxeskill/input-assets";
+import { DesktopSyntheticPerformerService } from "./main/lxeskill/synthetic-performer";
+import { desktopLxeSkillClient } from "./main/lxeskill/lxeskill-client";
 import {
   DESKTOP_TITLEBAR_COLOURS,
   DESKTOP_TITLEBAR_HEIGHT,
   desktopWindowAppearance,
-} from "./main/window-options";
-import { WindowsWireGuardProvisioner } from "./main/wireguard-provisioner";
-import { acquireDataRootLock, dataRootInitialized } from "./main/data-migration";
-import { bootstrapUserData } from "./main/data-bootstrap";
+} from "./main/app-shell/window-options";
+import { WindowsWireGuardProvisioner } from "./main/cloud/wireguard-provisioner";
+import { acquireDataRootLock, dataRootInitialized } from "./main/data/data-migration";
+import { bootstrapUserData } from "./main/data/data-bootstrap";
 import { normalizeDesktopPlatform } from "./platform";
-import { MIGRATION_CREDENTIAL_ARGUMENT, runMigrationCredentialProbe, validateCredentialCopy } from "./main/data-credentials";
+import { MIGRATION_CREDENTIAL_ARGUMENT, runMigrationCredentialProbe, validateCredentialCopy } from "./main/data/data-credentials";
 
 const credentialProbe = process.argv.find(value => value.startsWith(MIGRATION_CREDENTIAL_ARGUMENT));
 if (credentialProbe !== undefined) {
@@ -196,8 +203,6 @@ let activeGateway: DesktopGateway | undefined;
 let manualTools: ManualToolsService | undefined;
 let activeAuthBrowserHost: AuthBrowserHost | undefined;
 let activePageBrowserHost: BrowserSessionHost | undefined;
-let activeLogisticsLoginHost: LogisticsLoginHost | undefined;
-let activeLogisticsSettings: DesktopLogisticsSettingsService | undefined;
 const applicationWindows = (): BrowserWindow[] => window && !window.isDestroyed() ? [window] : [];
 let activeCloud: DesktopCloudService | undefined;
 let activeInvalidationBatcher: DashboardInvalidationBatcher | undefined;
@@ -230,10 +235,6 @@ const shutdownApplication = (exitCode = 0): Promise<void> => {
     activeSyntheticPerformer = undefined;
     activeConversationAttachments?.clear();
     activeConversationAttachments = undefined;
-    await activeLogisticsSettings?.stopLogins();
-    activeLogisticsSettings = undefined;
-    await activeLogisticsLoginHost?.stop();
-    activeLogisticsLoginHost = undefined;
     try {
       await activeGateway?.stop();
     } catch (error) {
@@ -264,6 +265,20 @@ const shutdownApplication = (exitCode = 0): Promise<void> => {
 async function bootstrap(): Promise<void> {
   const desktopEnvironment = process.env;
   const paths = desktopPaths;
+  let activeConfig: DesktopConfigStore | undefined;
+  let gateway: DesktopGateway | undefined;
+  const logging = new DesktopLoggingManager({
+    dataRoot: paths.dataRoot,
+    environment: () => ({
+      ...desktopEnvironment,
+      ...(activeConfig ? activeConfig.loggingEnvironment() : readDesktopLoggingEnvironment(paths.dataRoot)),
+    }),
+    onStatusChange: () => {
+      if (gateway) broadcastHealth(gateway.health());
+    },
+  });
+  activeLogging = logging;
+  logging.configure();
   const brandAssets = resolveDesktopBrandAssets({
     packaged: app.isPackaged,
     platform: desktopPlatform,
@@ -271,12 +286,32 @@ async function bootstrap(): Promise<void> {
     sourceRoot: paths.sourceRoot,
   });
   await migrateLegacyArtifacts(paths.dataRoot);
+  const recovery = await ensureStartupSecretsReady({
+    dataRoot: paths.dataRoot, safeStorage, platform: desktopPlatform, packaged: app.isPackaged,
+    appVersion: app.getVersion(), electronVersion: process.versions.electron, llmConfigRoot: paths.llmConfigRoot,
+    showMessageBox: options => dialog.showMessageBox(options),
+    openDiagnostic: async path => {
+      if (existsSync(path)) shell.showItemInFolder(path);
+      else {
+        const error = await shell.openPath(join(paths.dataRoot, "logs"));
+        if (error) throw new Error(error);
+      }
+    },
+  });
+  if (recovery.action === "exit") {
+    void shutdownApplication(1);
+    return;
+  }
   const sourceEnvironment = packagedRuntime
     ? {}
     : loadEnvironmentFiles({ paths: [join(paths.sourceRoot, ".env")], initial: {} });
   const sourceSecretEnvironment = packagedRuntime
     ? {}
     : developmentSecretEnvironment({ ...sourceEnvironment, ...desktopEnvironment });
+  const account = new FeishuAccount(new AccountCredential(join(paths.dataRoot, "config", "account-session.bin"), safeStorage),
+    url => shell.openExternal(url), (input, init) => net.fetch(input, init),
+    packagedRuntime ? undefined : process.env.LXE_ACCOUNT_ORIGIN);
+  app.once("before-quit", () => account.cancel());
   const config = new DesktopConfigStore(
     paths.dataRoot,
     paths.defaultWorkspaceRoot,
@@ -287,12 +322,13 @@ async function bootstrap(): Promise<void> {
       llmConfigRoot: paths.llmConfigRoot,
     },
   );
+  activeConfig = config;
   const usageBalance = new DeepSeekBalanceService(() => config.deepSeekBalanceCredential());
-  const broadcastHealth = (health: DesktopHealth): void => {
+  function broadcastHealth(health: DesktopHealth): void {
     for (const browserWindow of applicationWindows()) {
       if (!browserWindow.isDestroyed()) browserWindow.webContents.send(IPC_CHANNELS.statusChanged, health);
     }
-  };
+  }
   const updateConnection = new UpdateConnectionMonitor();
   const broadcastCloudState = (state: DesktopCloudState): void => {
     if (updateConnection.restored(state)) activeUpdates?.wake();
@@ -328,54 +364,68 @@ async function bootstrap(): Promise<void> {
       }
     }
   };
-  let gateway: DesktopGateway;
-  let cloud: DesktopCloudService | undefined;
-  const logging = new DesktopLoggingManager({
-    dataRoot: paths.dataRoot,
-    environment: () => ({
-      ...desktopEnvironment,
-      ...config.environment(),
-    }),
-    onStatusChange: () => {
-      if (gateway) broadcastHealth(gateway.health());
-    },
-  });
-  activeLogging = logging;
-  logging.configure();
   const invalidations = new DashboardInvalidationBatcher(broadcastInvalidation);
   activeInvalidationBatcher = invalidations;
   const conversationAttachments = new DesktopConversationAttachmentService({
     directory: join(paths.dataRoot, "attachments", "screenshots"),
     prepare: prepareClipboardScreenshot,
-  });
+  }, join(paths.dataRoot, "attachments", "pasted-text"));
   activeConversationAttachments = conversationAttachments;
   const authBrowserHost = new AuthBrowserHost(async headless => new ElectronAuthBrowserSession(headless));
   await authBrowserHost.start();
   activeAuthBrowserHost = authBrowserHost;
-  const pageBrowserHost = new BrowserSessionHost(async args => {
+  const lxeskill = desktopLxeSkillClient(paths);
+  const pageBrowserHost: BrowserSessionHost = new BrowserSessionHost(async args => {
     if (typeof args.chat_session_id !== "string" || !args.chat_session_id) {
       throw new Error("Browser open requires chat_session_id");
     }
-    const workspace = await gateway.resolveWorkspaceDirectory(args.chat_session_id);
+    const workspace = await gateway?.resolveWorkspaceDirectory(args.chat_session_id);
     if (!workspace) throw new Error(`Session workspace not found: ${args.chat_session_id}`);
-    return new ElectronPageBrowserSession(args.chat_session_id);
+    const script = args.script === true;
+    if (!script && args.provider === undefined) return new ElectronPageBrowserSession(args.chat_session_id);
+    if (!script || typeof args.provider !== "string") {
+      throw new Error("Unsupported logistics browser provider");
+    }
+    if (Object.hasOwn(publicLogisticsOrigins, args.provider)) {
+      if (args.profile_id !== undefined || args.expected_revision !== undefined) throw new Error("Public logistics tracking does not take a profile");
+      return new ElectronPageBrowserSession(args.chat_session_id, true, {
+        origins: publicLogisticsOrigins[args.provider as keyof typeof publicLogisticsOrigins],
+      });
+    }
+    if (!Object.hasOwn(logisticsSites, args.provider)) throw new Error("Unsupported logistics browser provider");
+    const site = logisticsSites[args.provider as keyof typeof logisticsSites];
+    const profile = await logisticsSettings.browserProfile(args.provider, args.profile_id, args.expected_revision);
+    return new ElectronPageBrowserSession(args.chat_session_id, true, { account: { site, ...profile } });
   }, {
     route: "/v1/browser",
     environmentPrefix: "LXE_BROWSER_HOST",
     idleMs: 30 * 60_000,
     disconnectPolicy: "keep_session",
+    maxRequestBytes: 128 * 1024,
+    ...(process.platform === "darwin" ? { ensureZiniaoAutomation: async () => {
+      const environment = config.environment();
+      await lxeskill.run(["browser", "automation", "ensure"], { timeoutMs: 600_000, environment: {
+        ZINIAO_CLIENT_PATH: environment.ZINIAO_CLIENT_PATH ?? "",
+        ZINIAO_BROWSER_VERSION: environment.ZINIAO_BROWSER_VERSION ?? "",
+        ZINIAO_WEBDRIVER_PATH: environment.ZINIAO_WEBDRIVER_PATH ?? "",
+      } });
+    } } : {}),
   });
   await pageBrowserHost.start();
   activePageBrowserHost = pageBrowserHost;
   const logisticsSettings = new DesktopLogisticsSettingsService({
-    platform: process.platform, executablePath: paths.lxeskillExecutablePath,
-    dataRoot: paths.dataRoot, managedPath: paths.managedPath, environment: () => config.environment(), safeStorage,
+    lxeskill,
+    dataRoot: paths.dataRoot,
+    safeStorage,
+    clearBrowserProfile: async partition => {
+      await pageBrowserHost.closeProfile(partition);
+      const profile = session.fromPartition(partition, { cache: false });
+      await profile.closeAllConnections();
+      await profile.clearStorageData();
+      await profile.clearCache();
+    },
   });
-  activeLogisticsSettings = logisticsSettings;
-  const logisticsLoginHost = new LogisticsLoginHost((request, signal) => logisticsSettings.ensureLogin(request, signal));
-  await logisticsLoginHost.start();
-  activeLogisticsLoginHost = logisticsLoginHost;
-  gateway = new DesktopGateway({
+  const desktopGateway: DesktopGateway = new DesktopGateway({
     beforeDeleteSession: async sessionId => {
       await Promise.all([manualTools?.closeSession(sessionId), pageBrowserHost.closeOwner(sessionId)]);
     },
@@ -387,10 +437,7 @@ async function bootstrap(): Promise<void> {
     attachments: conversationAttachments,
     authBrowserEnvironment: () => authBrowserHost.environment(),
     browserEnvironment: () => pageBrowserHost.environment(),
-    logisticsLoginEnvironment: () => logisticsLoginHost.environment(),
-    allowedSkillTypes: () => cloud?.allowedSkillTypes()
-      ?? config.cloudPermissionSnapshot()?.allowed_skill_types
-      ?? [],
+    allowedSkillTypes: () => cloud.allowedSkillTypes(),
     onHealthChanged: broadcastHealth,
     onDashboardInvalidated: (domains, sessionIds) => invalidations.push(domains, sessionIds),
     onConversationActivity: broadcastConversationActivity,
@@ -409,11 +456,12 @@ async function bootstrap(): Promise<void> {
       config.invalidateManagedLlmCredential(revision);
       const credential = config.managedLlmCredential();
       // Startup may have awaited while the identity or cache changed. Read the current value.
-      await gateway.updateManagedLlmCredential(credential ? config.managedLlmCredential() : null);
+      await desktopGateway.updateManagedLlmCredential(credential ? config.managedLlmCredential() : null);
       invalidations.push(["models"]);
-      await cloud?.check();
+      await cloud.check();
     },
   });
+  gateway = desktopGateway;
   activeGateway = gateway;
   const cloudLogger = logger.child({ subsystem: "cloud_enrollment" });
   const cloudProvisioner = desktopPlatform === "darwin"
@@ -432,7 +480,7 @@ async function bootstrap(): Promise<void> {
         resourcesPath: process.resourcesPath,
         logger: cloudLogger,
       });
-  cloud = new DesktopCloudService({
+  const cloud = new DesktopCloudService({
     dataRoot: paths.dataRoot,
     llmConfigRoot: paths.llmConfigRoot,
     supported: cloudProvisioner.supported(),
@@ -462,30 +510,16 @@ async function bootstrap(): Promise<void> {
   activeCloud = cloud;
   const syntheticPerformer = new DesktopSyntheticPerformerService({
     platform: process.platform,
-    executablePath: paths.lxeskillExecutablePath,
+    lxeskill,
     exifToolPath: paths.exifToolPath,
-    dataRoot: paths.dataRoot,
-    managedPath: paths.managedPath,
     onTaskChanged: broadcastSyntheticPerformerTask,
     onStderr: (line) => {
       if (line.trim()) process.stderr.write(`[lxeskill-media] ${line}\n`);
     },
   });
   activeSyntheticPerformer = syntheticPerformer;
-  const inputAssets = new DesktopInputAssetsService({
-    platform: process.platform,
-    executablePath: paths.lxeskillExecutablePath,
-    dataRoot: paths.dataRoot,
-    managedPath: paths.managedPath,
-  });
-  const vietnamSettings = new DesktopVietnamSettingsService({
-    platform: process.platform, executablePath: paths.lxeskillExecutablePath,
-    dataRoot: paths.dataRoot, managedPath: paths.managedPath,
-  });
-  const amazonV2Settings = new DesktopAmazonV2SettingsService({
-    platform: process.platform, executablePath: paths.lxeskillExecutablePath,
-    dataRoot: paths.dataRoot, managedPath: paths.managedPath,
-  });
+  const inputAssets = new DesktopInputAssetsService(lxeskill);
+  const amazonV2Settings = new DesktopAmazonV2SettingsService(lxeskill);
   const checkCloudAfterResume = (): void => { void cloud.check(); activeUpdates?.wake(); };
   powerMonitor.on("resume", checkCloudAfterResume);
   removeCloudResumeListener = () => powerMonitor.removeListener("resume", checkCloudAfterResume);
@@ -552,7 +586,35 @@ async function bootstrap(): Promise<void> {
   activeUpdates = updates;
   updates.start();
   let captionMenuOpen = false;
+  let linkMenuGeneration = 0;
   const ipcApplication: DesktopIpcApplication = {
+    showConversationLinkMenu: async request => {
+      const owner = window;
+      if (!owner || owner.isDestroyed()) return null;
+      const frame = owner.webContents.mainFrame;
+      const generation = ++linkMenuGeneration;
+      const current = () => generation === linkMenuGeneration && window === owner && !owner.isDestroyed() && owner.webContents.mainFrame === frame;
+      // The first menu and any follow-up menu share one anchor and one generation.
+      const popup = async (build: (select: (command: ConversationMenuCommand) => void) => MenuItemConstructorOptions[] | Promise<MenuItemConstructorOptions[]>) => {
+        let choose: (command: ConversationMenuCommand | null) => void;
+        const selection = new Promise<ConversationMenuCommand | null>(resolve => { choose = resolve; });
+        const template = await build(command => choose(command));
+        if (!current()) return null;
+        const menu = Menu.buildFromTemplate(template);
+        const zoom = owner.webContents.getZoomFactor();
+        const cancel = () => choose(null);
+        owner.once("closed", cancel);
+        try {
+          menu.popup({ window: owner, x: Math.round(request.x * zoom), y: Math.round(request.y * zoom),
+            callback: () => setImmediate(cancel) });
+          const command = await selection;
+          return command && current() ? await command() : null;
+        } finally { owner.removeListener("closed", cancel); }
+      };
+      return popup(select => conversationLinkMenuTemplate(request, gateway, {
+        copy: text => clipboard.writeText(text), openUrl: url => shell.openExternal(url), platform: process.platform, popup,
+      }, select));
+    },
     showTitlebarMenu: async request => {
       const owner = window;
       if (desktopPlatform !== "win32" || !owner || owner.isDestroyed()) throw new Error("Windows titlebar menus are unavailable");
@@ -654,6 +716,7 @@ async function bootstrap(): Promise<void> {
     previewCloudEnrollment: (filePath) => cloud.select(filePath),
     activateCloudEnrollment: (input: DesktopCloudActivationInput) => cloud.activate(input),
     prepareCloudDependencies: () => cloud.prepareDependencies(),
+    account,
     getCloudState: () => cloud.state(),
     clearCloudModelCache: () => cloud.clearModelCache(),
     refreshCloudContext: () => cloud.check(),
@@ -694,13 +757,10 @@ async function bootstrap(): Promise<void> {
     getLogisticsSettings: () => logisticsSettings.read(),
     saveLogisticsProfile: (input, revision) => logisticsSettings.save(input, revision),
     deleteLogisticsProfile: (id, revision) => logisticsSettings.delete(id, revision),
-    getVietnamSettings: () => vietnamSettings.read(),
     getAmazonV2Settings: () => amazonV2Settings.read(),
     saveAmazonV2Settings: input => amazonV2Settings.save(input),
-    saveVietnamParameters: input => vietnamSettings.save(input),
-    installVietnamTemplate: sourcePath => vietnamSettings.uploadTemplate(sourcePath),
-    exportVietnamTemplate: path => vietnamSettings.exportTemplate(path),
     registerConversationFiles: (selectedPaths) => conversationAttachments.register(selectedPaths),
+    registerPastedConversationText: (text, name) => conversationAttachments.registerTextPaste(text, name),
     registerPastedConversationFiles: (input) => conversationAttachments.registerPaste(input),
     isTrustedFileSender: event => !!window && event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame,
     fileCall: call => gateway.fileCall(call),
@@ -783,7 +843,7 @@ async function bootstrap(): Promise<void> {
       buttons: ["取消", "覆盖安装"], defaultId: 0, cancelId: 0, noLink: true,
     })).response === 1,
   });
-  trackFilePreviewLifecycle(window.webContents, () => gateway.releaseFilePreviews());
+  trackFilePreviewLifecycle(window.webContents, () => { ++linkMenuGeneration; gateway.releaseFilePreviews(); });
   window.webContents.on("context-menu", (_event, params) => {
     const template = editContextMenuTemplate(params);
     const ownerWindow = window;
@@ -809,11 +869,22 @@ async function bootstrap(): Promise<void> {
   });
   window.on("closed", () => { window = undefined; });
   window.once("ready-to-show", () => window?.show());
-  await window.loadURL(
-    productionRenderer
-      ? "app://lxe/"
-      : String(process.env.LXE_DASHBOARD_DEV_URL ?? "http://127.0.0.1:5173"),
-  );
+  const dashboardUrl = productionRenderer
+    ? "app://lxe/"
+    : String(process.env.LXE_DASHBOARD_DEV_URL ?? "http://127.0.0.1:5173");
+  const dashboardWindow = window;
+  await dashboardWindow.loadURL(dashboardUrl);
+  trackDashboardRendererRecovery(dashboardWindow, dashboardUrl, {
+    shuttingDown: () => quitting,
+    logger,
+    confirmReload: async detail => (await dialog.showMessageBox(dashboardWindow, {
+      type: "error", title: "LXE Agent", message: "界面进程已停止", detail,
+      buttons: ["重新加载界面", "取消"], defaultId: 0, cancelId: 1, noLink: true,
+    })).response === 0,
+    showReloadFailure: async detail => {
+      await dialog.showMessageBox(dashboardWindow, { type: "error", title: "LXE Agent", message: "界面重新加载失败", detail });
+    },
+  });
 
   const showWindow = (): void => {
     if (!window) return;

@@ -5,8 +5,8 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve, dirname, join } from "node:path";
 import { IPC_CHANNELS } from "../../src/ipc-channels";
 import { parseDashboardRpcCall } from "@lxe/desktop-protocol";
-import { previewConversationImageView } from "../../src/main/conversation-artifacts";
-import { imageBytesThumbnail, attachmentThumbnail } from "../../src/main/attachment-thumbnail";
+import { previewConversationImageView } from "../../src/main/conversations/conversation-artifacts";
+import { imageBytesThumbnail, attachmentThumbnail } from "../../src/main/conversations/attachment-thumbnail";
 
 app.whenReady().then(async () => {
   const data = JSON.parse(readFileSync(process.argv[4]!, "utf8"));
@@ -49,16 +49,16 @@ app.whenReady().then(async () => {
     assert.equal(await js("document.querySelector('.image-view-group').textContent.includes('调用详情')"), false);
     assert((await js("document.querySelector('.image-view-summary').textContent")).includes("2"));
     await js("document.querySelector('.sent-image-tile').click()");
-    await wait("document.querySelector('[role=dialog] img')?.naturalWidth>320");
-    assert((await js("document.querySelector('[role=dialog]').textContent")).includes("预览历史图片"));
-    await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
-    await wait("!document.querySelector('[role=dialog]')");
+    await wait("document.querySelector('dialog:modal img')?.naturalWidth>320");
+    assert((await js("document.querySelector('dialog:modal').textContent")).includes("预览历史图片"));
+    await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
+    await wait("!document.querySelector('dialog:modal')");
     await js("document.querySelector('.image-view-summary').click()");
     await wait("!document.querySelector('.sent-image-tile')");
     await js("document.querySelector('.image-view-summary').click()");
     await wait("document.querySelectorAll('.sent-image-tile').length===2");
     // Reopen using disk-derived history rather than live state.
-    await js(`window.fixtureHistory(${JSON.stringify(data.messages)})`);
+    await js(`window.fixtureLive(${JSON.stringify(data.historySteps)})`);
     await wait("document.querySelectorAll('.sent-image-tile img').length===2");
     assert.equal(await js("document.querySelectorAll('.image-view-summary').length"), 1);
     assert.deepEqual(await js(`[...document.querySelectorAll('.sent-image-tile')].map(tile=>{
@@ -71,20 +71,20 @@ app.whenReady().then(async () => {
     const paths = Object.values(data.paths) as string[];
     writeFileSync(paths[0]!, readFileSync(paths[1]!));
     await js("document.querySelector('.sent-image-tile').click()");
-    await wait("document.querySelector('[role=dialog] img')?.naturalWidth>document.querySelector('[role=dialog] img')?.naturalHeight");
-    await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
-    await wait("!document.querySelector('[role=dialog]')");
+    await wait("document.querySelector('dialog:modal img')?.naturalWidth>document.querySelector('dialog:modal img')?.naturalHeight");
+    await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
+    await wait("!document.querySelector('dialog:modal')");
     await js("window.fixtureSession('other')");
-    await wait("document.querySelectorAll('.sent-attachment-error').length===2");
+    await wait("document.querySelectorAll('.sent-image-item [role=alert]').length===2");
     rmSync(paths[0]!);
     await js("window.fixtureSession('image-fixture')");
     await wait("document.querySelectorAll('.sent-image-tile img').length===2");
     await js("document.querySelector('.sent-image-tile').click()");
-    await wait("document.querySelector('[role=dialog] img')?.naturalWidth>320");
-    assert((await js("document.querySelector('[role=dialog]').textContent")).includes("预览历史图片"));
+    await wait("document.querySelector('dialog:modal img')?.naturalWidth>320");
+    assert((await js("document.querySelector('dialog:modal').textContent")).includes("预览历史图片"));
     writeFileSync(join(dirname(process.argv[4]!), "history-after-delete.png"), (await window.webContents.capturePage()).toPNG());
-    await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
-    await wait("!document.querySelector('[role=dialog]')");
+    await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
+    await wait("!document.querySelector('dialog:modal')");
     assert((await js("document.querySelector('.image-view-summary').textContent")).includes("2"));
     assert.deepEqual(errors, []);
     console.log(`PASS: sequential reads, grouping, thumbnails, expand/Escape, collapse, cold history, replaced/deleted source, session isolation. Screenshot: ${screenshot}`);

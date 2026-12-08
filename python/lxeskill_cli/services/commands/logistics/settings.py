@@ -18,6 +18,7 @@ from .provider_registry import PROVIDERS, PROVIDER_BY_ID
 
 MAX_REVISION = 9007199254740990
 MAX_PROFILES = 200
+MAX_SNAPSHOT_BYTES = 1024 * 1024
 BASE_INPUT_FIELDS = {"display_name", "provider_id", "enabled", "account_name"}
 INPUT_FIELDS = BASE_INPUT_FIELDS | {"login_username", "credential_id"}
 PROFILE_FIELDS = INPUT_FIELDS | {"profile_id", "created_at", "updated_at"}
@@ -76,8 +77,8 @@ def validate_input(raw: object) -> dict:
         raise ValueError("This provider does not use account_name")
     result.update(provider_id=provider, enabled=raw["enabled"], account_name=account)
     username, credential = raw.get("login_username"), raw.get("credential_id")
-    if spec.transport == "public_http" and (username is not None or credential is not None):
-        raise ValueError("Public HTTP providers must not have login credentials")
+    if provider == "jiufang" and (username is not None or credential is not None):
+        raise ValueError("Jiufang public tracking must not have login credentials")
     if username is not None:
         username = text(username, "login_username", 1, 200)
     if credential is not None:
@@ -118,7 +119,7 @@ def validate_snapshot(raw: object) -> dict:
             # Validate the complete old schema before dropping the obsolete
             # binding. Reading never rewrites the file or credential reference.
             binding = item["store_binding"]
-            if PROVIDER_BY_ID[clean["provider_id"]].requires_store:
+            if clean["provider_id"] != "jiufang":
                 binding = fields(binding, {"store_id", "store_name"})
                 for key in ("store_id", "store_name"):
                     text(binding[key], key, 1, 512)
@@ -145,7 +146,7 @@ def validate_snapshot(raw: object) -> dict:
 def _write(root: Path, snapshot: dict) -> None:
     snapshot = validate_snapshot(snapshot)
     serialized = json.dumps(snapshot, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
-    if len(serialized.encode("utf-8")) > 1024 * 1024:
+    if len(serialized.encode("utf-8")) > MAX_SNAPSHOT_BYTES:
         raise ValueError("Logistics settings exceed 1 MiB")
     temporary = root / f".profiles-{uuid4().hex}.tmp"
     try:
@@ -160,12 +161,14 @@ def _write(root: Path, snapshot: dict) -> None:
 
 def _read(root: Path) -> dict:
     path = root / "profiles.json"
-    if not path.exists():
-        snapshot = {"schema_version": 3, "revision": 0, "profiles": []}
-        _write(root, snapshot)
-        return snapshot
-    if path.stat().st_size > 1024 * 1024:
+    try:
+        with path.open("rb") as stream:
+            serialized = stream.read(MAX_SNAPSHOT_BYTES + 1)
+    except FileNotFoundError:
+        return {"schema_version": 3, "revision": 0, "profiles": []}
+    if len(serialized) > MAX_SNAPSHOT_BYTES:
         raise ValueError("Logistics settings exceed 1 MiB")
+
     def unique_keys(pairs):
         result = {}
         for key, value in pairs:
@@ -173,7 +176,7 @@ def _read(root: Path) -> dict:
                 raise ValueError("Duplicate JSON field")
             result[key] = value
         return result
-    return validate_snapshot(json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_keys))
+    return validate_snapshot(json.loads(serialized.decode("utf-8"), object_pairs_hook=unique_keys))
 
 
 @contextmanager
@@ -185,8 +188,8 @@ def _locked():
 
 
 def read_snapshot() -> dict:
-    with _locked() as root:
-        return _read(root)
+    # Writers publish a complete snapshot with os.replace.
+    return _read(data_directory())
 
 
 def save_profile(raw: object, expected_revision: object) -> dict:

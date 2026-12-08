@@ -67,8 +67,8 @@ app.whenReady().then(async () => {
     assert.equal(await js("window.erpFixture.calls.length"), 0);
 
     await js("window.erpFixture.failSave=true;document.querySelector('button[type=submit]').click()");
-    await waitFor("document.querySelector('.desktop-form-error')");
-    assert.equal(await js("document.querySelector('.desktop-form-error').textContent"), "Mock ERP storage failure: EACCES");
+    await waitFor("document.querySelector('.desktop-settings-content [role=alert]')");
+    assert.equal(await js("document.querySelector('.desktop-settings-content [role=alert]').textContent"), "Mock ERP storage failure: EACCES");
     await tab(1); assert.deepEqual(await inputs(), ["mock-mobile", "draft-yacang-password"]);
     await js("window.erpFixture.failSave=false;document.querySelector('button[type=submit]').click()");
     await waitFor("!document.querySelector('.desktop-settings-modal')");
@@ -86,7 +86,7 @@ app.whenReady().then(async () => {
     await js("document.querySelector('.desktop-clear-integration').click()");
     await waitFor("document.querySelector('.desktop-confirm-dialog')");
     assert.equal(await js("window.erpFixture.calls.length"), 2);
-    await js("document.querySelector('.desktop-confirm-dialog .desktop-danger-button').click()");
+    await js("document.querySelector('.desktop-confirm-dialog button[data-variant=danger]').click()");
     await waitFor("!document.querySelector('.desktop-confirm-dialog') && !document.querySelector('.desktop-clear-integration')");
     assert.deepEqual(await inputs(), ["", ""]);
     assert.deepEqual(await js("Object.keys(window.erpFixture.calls.at(-1)).sort()"), ["logging", "mabangTms", "workspace_root"]);
@@ -122,7 +122,7 @@ app.whenReady().then(async () => {
     await tab(0); assert.deepEqual(await inputs(), ["onboarding-tms", ""]);
     await js("document.querySelector('.desktop-clear-integration').click()");
     await waitFor("document.querySelector('.desktop-confirm-dialog')");
-    await js("document.querySelector('.desktop-confirm-dialog .desktop-danger-button').click()");
+    await js("document.querySelector('.desktop-confirm-dialog button[data-variant=danger]').click()");
     await waitFor("!document.querySelector('.desktop-confirm-dialog') && !document.querySelector('.desktop-clear-integration')");
     await tab(2); assert.equal((await inputs())[0], "onboarding-id");
     await paint();

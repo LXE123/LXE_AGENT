@@ -1,5 +1,6 @@
 export * from "./manual-tools";
 export * from "./team-skills";
+export * from "./skill-tasks";
 import type { TeamSkillsBrowserCommand, TeamSkillsBrowserState, TeamUseRequest } from "./team-skills";
 export type * from "./file-preview";
 import { parseManagedState, type ManagedLlmState } from "@lxe/core/managed-llm";
@@ -47,7 +48,7 @@ export type DesktopDraftAttachmentPayload = DesktopInputAttachmentPayload & {
   reference_key?: string;
 };
 
-export const AGENT_PROTOCOL_VERSION = 32 as const;
+export const AGENT_PROTOCOL_VERSION = 34 as const;
 
 /** Bounded process preview, independent of model stream sequence and wait cursors. */
 export type ExecTaskSnapshotPayload = {
@@ -130,6 +131,8 @@ export type AgentCommandPayloads = {
   resolve_image_view: { session_id: string; view_id: string };
   resolve_image_preview: { session_id: string; kind: "attachment" | "image_view"; id: string };
   resolve_attachment: { session_id: string; attachment_id: string };
+  session_attachment_paths: { session_id: string };
+  unused_attachment_paths: { candidates: { path: string; session_ids: string[] }[] };
   dashboard_call: AgentDashboardRpcCall;
   session_status: SessionStatusRequest;
   shutdown: Record<string, never>;
@@ -420,6 +423,13 @@ export interface DesktopNativeCloudAccess {
   is_admin: boolean;
 }
 
+export interface DesktopAccountProfile {
+  name: string;
+  departments: string[];
+  department_sync_status: "ok" | "failed";
+  offline?: boolean;
+}
+
 export interface DesktopCloudState {
   native_access?: DesktopNativeCloudAccess;
   device_context?: DesktopDeviceContextState;
@@ -691,9 +701,7 @@ export interface DesktopLogisticsProfile extends Omit<DesktopLogisticsProfileInp
 export interface DesktopLogisticsProviderSpec {
   provider_id: DesktopLogisticsProviderId;
   label: string;
-  transport: "ziniao_browser" | "public_http";
-  /** Execution-time browser requirement; profiles never bind to a store. */
-  requires_store: boolean;
+  transport: "account_browser" | "public_http";
   /** Query adapter needs current-page company verification, not a settings field. */
   requires_account_name: boolean;
 }
@@ -702,26 +710,6 @@ export interface DesktopLogisticsSettingsState {
   revision: number;
   profiles: DesktopLogisticsProfile[];
   providers: DesktopLogisticsProviderSpec[];
-}
-
-export interface DesktopVietnamTemplateExportResult { path: string; }
-
-export interface DesktopVietnamParameters {
-  day_adjustment_7d: string;
-  day_adjustment_15d: string;
-  day_adjustment_30d: string;
-  sales_weight_7d: string;
-  sales_weight_15d: string;
-  sales_weight_30d: string;
-  exchange_rate: string;
-}
-
-export interface DesktopVietnamSettingsState {
-  directory: string;
-  parameters: DesktopVietnamParameters | null;
-  parameters_error: string | null;
-  template: DesktopInputAssetVersion | null;
-  template_error: string | null;
 }
 
 export interface DesktopAmazonV2Settings {
@@ -740,6 +728,13 @@ export interface DesktopUsageBalance {
 export interface WorkspaceApplication { id: string; name: string; icon: string | null }
 
 export type { DesktopTitlebarAction, DesktopTitlebarMenuRequest } from "./titlebar";
+export type ConversationFileLinkRef = Extract<import("./file-preview").SessionFileRef, { path: string }>;
+export type ConversationLinkMenuRequest = { language: "zh" | "en"; x: number; y: number; selection?: "copy" | "copy-and-quote" } & (
+  | { kind: "message"; copyMessage: boolean; fork: boolean }
+  | { kind: "web"; url: string; copyMessage: boolean; fork: boolean }
+  | { kind: "file"; ref: ConversationFileLinkRef }
+);
+export type ConversationLinkMenuAction = "sidebar" | "preview" | "copy-message" | "copy-selection" | "quote-selection" | "fork" | null;
 
 export interface LxeDesktopBridge {
   tools?: import("./manual-tools").ManualToolsBridge;
@@ -748,6 +743,7 @@ export interface LxeDesktopBridge {
   desktop: {
     readonly platform: DesktopPlatform;
     showTitlebarMenu?(request: import("./titlebar").DesktopTitlebarMenuRequest): Promise<import("./titlebar").DesktopTitlebarAction>;
+    showConversationLinkMenu?(request: ConversationLinkMenuRequest): Promise<ConversationLinkMenuAction>;
     getUpdateState?(): Promise<import("./updates").DesktopUpdateState>;
     checkForUpdate?(): Promise<import("./updates").DesktopUpdateState>;
     downloadUpdate?(target: import("./updates").DesktopUpdateIdentity): Promise<import("./updates").DesktopUpdateState>;
@@ -760,6 +756,10 @@ export interface LxeDesktopBridge {
     selectCloudEnrollment(): Promise<DesktopCloudEnrollmentSelection | null>;
     activateCloudEnrollment(input: DesktopCloudActivationInput): Promise<DesktopCloudState>;
     prepareCloudDependencies(): Promise<DesktopCloudState>;
+    getAccount(): Promise<DesktopAccountProfile | null>;
+    signInAccount(): Promise<DesktopAccountProfile>;
+    cancelAccountLogin(): Promise<void>;
+    signOutAccount(): Promise<void>;
     getCloudState(): Promise<DesktopCloudState>;
     retryCloudConnection(): Promise<DesktopCloudState>;
     clearCloudModelCache(): Promise<DesktopCloudState>;
@@ -780,8 +780,9 @@ export interface LxeDesktopBridge {
       kind: DesktopSyntheticPerformerSourceKind,
     ): Promise<DesktopSyntheticPerformerSourceSelection | null>;
     selectSyntheticPerformerOutput(): Promise<DesktopSyntheticPerformerOutputSelection | null>;
-    selectConversationFiles(): Promise<DesktopInputAttachmentPayload[]>;
+    selectConversationFiles(options?: { extensions?: string[]; multiple?: boolean }): Promise<DesktopInputAttachmentPayload[]>;
     stageDroppedConversationFiles(files: File[]): Promise<DesktopInputAttachmentPayload[]>;
+    stagePastedConversationText(text: string, name: string): Promise<DesktopDraftAttachmentPayload>;
     stagePastedConversationFiles(files: File[]): Promise<DesktopDraftAttachmentPayload[]>;
     previewDraftConversationFile(attachmentId: string, variant?: "thumbnail" | "expanded"): Promise<{ data_url: string }>;
     discardConversationFiles(attachmentIds: string[]): Promise<void>;
@@ -796,10 +797,6 @@ export interface LxeDesktopBridge {
     getLogisticsSettings(): Promise<DesktopLogisticsSettingsState>;
     saveLogisticsProfile(input: DesktopLogisticsProfileInput, expectedRevision: number): Promise<DesktopLogisticsSettingsState>;
     deleteLogisticsProfile(profileId: string, expectedRevision: number): Promise<DesktopLogisticsSettingsState>;
-    getVietnamSettings(): Promise<DesktopVietnamSettingsState>;
-    saveVietnamParameters(input: DesktopVietnamParameters): Promise<DesktopVietnamSettingsState>;
-    uploadVietnamTemplate(): Promise<DesktopVietnamSettingsState | null>;
-    exportVietnamTemplate(): Promise<DesktopVietnamTemplateExportResult | null>;
     teamSkillsBrowser(mountSrc: string, command: TeamSkillsBrowserCommand): Promise<TeamSkillsBrowserState | null>;
     teamSkillsView(action: "show" | "hide" | "retry"): Promise<string | null>;
     /** Answer a team catalog use request: no error once the draft is written, otherwise the actual error. */
@@ -840,6 +837,8 @@ const agentCommands = new Set<AgentCommand>([
   "resolve_image_view",
   "resolve_image_preview",
   "resolve_attachment",
+  "session_attachment_paths",
+  "unused_attachment_paths",
   "dashboard_call",
   "session_status",
   "shutdown",
@@ -988,6 +987,16 @@ const validateRequestPayload = (command: AgentCommand, payload: Record<string, u
     case "resolve_attachment":
       requireText("session_id");
       requireText("attachment_id");
+      break;
+    case "session_attachment_paths":
+      requireText("session_id");
+      break;
+    case "unused_attachment_paths":
+      if (!Array.isArray(payload.candidates) || payload.candidates.length > 128 || !payload.candidates.every(value => {
+        const candidate = objectValue(value);
+        return typeof candidate?.path === "string" && candidate.path.length > 0 && Array.isArray(candidate.session_ids)
+          && candidate.session_ids.every(id => typeof id === "string" && id.length > 0);
+      })) throw new Error("unused_attachment_paths requires up to 128 paths with originating session IDs");
       break;
     case "dashboard_call":
       parseAgentDashboardRpcCall(payload);

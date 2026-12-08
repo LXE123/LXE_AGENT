@@ -24,28 +24,23 @@ def _client_running() -> bool:
     return ZiniaoLifecycleManager.resolve_client_pid(client.control_port) > 0
 
 
+def _public_store(item: dict[str, Any]) -> dict[str, Any]:
+    result = {
+        "store_id": str(item.get("browserOauth") or "").strip(),
+        "browser_id": int(item.get("browserId") or 0),
+        "store_name": str(item.get("browserName") or "").strip(),
+    }
+    if item.get("siteId"):
+        result["site_id"] = item["siteId"]
+    return result
+
+
 def _status_data(*, service: StoreSessionService | None = None) -> dict[str, Any]:
     safe_service = service or _store_session_service()
     status_data = safe_service.list_store_status()
-    running_stores = list(status_data.get("running_stores") or [])
-    inactive_stores = list(status_data.get("inactive_stores") or [])
     return {
-        "running_stores": [
-            {
-                "store_id": str(item.get("browserOauth") or "").strip(),
-                "browser_id": int(item.get("browserId") or 0),
-                "store_name": str(item.get("browserName") or "").strip(),
-            }
-            for item in running_stores
-        ],
-        "inactive_stores": [
-            {
-                "store_id": str(item.get("browserOauth") or "").strip(),
-                "browser_id": int(item.get("browserId") or 0),
-                "store_name": str(item.get("browserName") or "").strip(),
-            }
-            for item in inactive_stores
-        ],
+        "running_stores": [_public_store(item) for item in status_data.get("running_stores") or []],
+        "inactive_stores": [_public_store(item) for item in status_data.get("inactive_stores") or []],
         "client_running": bool(_client_running()),
     }
 
@@ -110,7 +105,7 @@ def _dispatch_ziniao_browser(arguments: dict[str, Any]) -> dict[str, Any]:
             # startup path; status-only commands remain free of side effects.
             store_id = service.resolve_store_name(store_name)
         with store_lock(store_id):
-            if store_name is not None:
+            if store_name is not None or _client_running():
                 status = _status_data(service=service)
                 running = next(
                     (item for item in status["running_stores"] if item["store_id"] == store_id),
@@ -161,6 +156,8 @@ def _dispatch_ziniao_browser(arguments: dict[str, Any]) -> dict[str, Any]:
         }
 
     if action == "get_status":
+        if arguments.get("ensure_client"):
+            service.ensure_client_ready()
         status = _status_data(service=service)
         return {
             "summary": _format_status_summary(status),

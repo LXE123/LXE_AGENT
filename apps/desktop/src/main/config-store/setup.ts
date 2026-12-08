@@ -1,4 +1,4 @@
-import { companyServerUrl } from "../company-server";
+import { companyServerUrl } from "../cloud/rules/company-server";
 import { withManagedModels, managedTargetKey, managedCredentialFor, parseManagedState, singleManagedState, type ManagedLlmState } from "@lxe/core";
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
@@ -15,22 +15,47 @@ import type {
 import type { LlmProviderCatalog } from "@lxe/core";
 import {
   cloneConfig,
+  type DesktopConfig,
   logProfile,
   logRetention,
   MODEL_AUTH_MIGRATION_VERSION,
+  objectValue,
   text,
   ziniaoVersion,
 } from "./model";
-import type { DesktopConfigRepository } from "./repository";
+import { type DesktopConfigRepository, readPlaintextDesktopSettings } from "./repository";
 import type { DesktopLocalAuthStore } from "./auth-store";
 import { effectiveDesktopSecrets } from "./secrets";
 import type { DesktopConfigValidation } from "./validation";
-import { managedLlmTargetSupported } from "../managed-llm";
+import { managedLlmTargetSupported } from "../cloud/rules/managed-llm";
 
 const sameManagedTarget = (
   left: ManagedLlmTarget,
   right: ManagedLlmTarget,
 ): boolean => left.provider === right.provider && left.model === right.model;
+
+export function loggingEnvironmentFromProfile(logging: DesktopConfig["logging"]): Record<string, string> {
+  const diagnostic = logging.profile === "diagnostic";
+  return {
+    LOCAL_LOGS_ENABLED: logging.profile !== "off" ? "1" : "0",
+    LOCAL_LOG_RETENTION_DAYS: String(logging.retention_days),
+    LOG_LEVEL: diagnostic ? "DEBUG" : "INFO",
+    LOG_LEVELS: "",
+    RUNTIME_LOG_LEVEL: diagnostic ? "DEBUG" : "INFO",
+    AGENT_SSE_WIRE_TRACE_ENABLED: diagnostic ? "1" : "0",
+    ZINIAO_DIAGNOSTIC_TRACE_ENABLED: diagnostic ? "1" : "0",
+    FEISHU_RAW_EVENT_DUMP_ENABLED: diagnostic ? "1" : "0",
+  };
+}
+
+export function readDesktopLoggingEnvironment(dataRoot: string): Record<string, string> {
+  try {
+    const logging = objectValue(readPlaintextDesktopSettings(dataRoot).logging);
+    return loggingEnvironmentFromProfile({ profile: logProfile(logging.profile), retention_days: logRetention(logging.retention_days) });
+  } catch {
+    return loggingEnvironmentFromProfile({ profile: "standard", retention_days: 7 });
+  }
+}
 
 export class DesktopSetupService {
   constructor(
@@ -539,6 +564,10 @@ export class DesktopSetupService {
     this.repository.commit(config, secrets);
   }
 
+  loggingEnvironment(): Record<string, string> {
+    return loggingEnvironmentFromProfile(this.repository.readConfig().logging);
+  }
+
   environment(): Record<string, string> {
     const config = this.repository.readConfig();
     const secrets = this.effectiveSecrets(undefined, config.integrations.shangman.managed, config.integrations.yacang.managed && !config.integrations.yacang.mobile, config.integrations.mabangTms.managed && !config.integrations.mabangTms.account);
@@ -576,8 +605,6 @@ export class DesktopSetupService {
     const ziniaoConfigured = ziniao.managed && this.validation.ziniaoIssues(ziniao, secrets).length === 0;
     const mabangConfigured = mabang.managed && this.validation.mabangIssues(mabang, secrets).length === 0;
     const feishuConfigured = feishu.managed && this.validation.feishuIssues(feishu, secrets).length === 0;
-    const diagnostic = config.logging.profile === "diagnostic";
-    const logsEnabled = config.logging.profile !== "off";
     return {
       AGENT_LLM_PROVIDER: provider,
       AGENT_LLM_CREDENTIAL_SOURCE: config.llm.credential_source,
@@ -610,15 +637,10 @@ export class DesktopSetupService {
       LXE_FEISHU_GATEWAY_ENABLED: feishuConfigured ? "1" : "0",
       FEISHU_APP_ID: feishuConfigured ? feishu.app_id : "",
       FEISHU_APP_SECRET: feishuConfigured ? secrets.feishu_app_secret : "",
-      LOCAL_LOGS_ENABLED: logsEnabled ? "1" : "0",
-      LOCAL_LOG_RETENTION_DAYS: String(config.logging.retention_days),
-      LOG_LEVEL: diagnostic ? "DEBUG" : "INFO",
-      LOG_LEVELS: "",
-      RUNTIME_LOG_LEVEL: diagnostic ? "DEBUG" : "INFO",
-      AGENT_SSE_WIRE_TRACE_ENABLED: diagnostic ? "1" : "0",
-      ZINIAO_DIAGNOSTIC_TRACE_ENABLED: diagnostic ? "1" : "0",
-      FEISHU_RAW_EVENT_DUMP_ENABLED: diagnostic ? "1" : "0",
-      LXE_DATA_SERVER_ENABLED: config.cloud.managed && !config.cloud.switch_in_progress && Boolean(config.cloud.data_server_url) ? "1" : "0",
+      ...loggingEnvironmentFromProfile(config.logging),
+      // Usage statistics upload whenever a company server address is known: enrolled devices use
+      // their enrolled address, every other build (installed, preview, dev) the company default.
+      LXE_DATA_SERVER_ENABLED: companyServerUrl(config.cloud) ? "1" : "0",
       LXE_DATA_SERVER_URL: companyServerUrl(config.cloud),
       BROWSER_AUTH_HEADLESS: "1",
     };

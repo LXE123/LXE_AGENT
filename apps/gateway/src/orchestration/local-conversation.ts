@@ -12,15 +12,11 @@ import type {
 import type {
   AgentJob,
   DesktopStreamBatchRequest,
-  DisplayMetrics,
   JsonObject,
   SessionWorkspaceRequest,
-  ToolStep,
-  ToolDisplayBlock,
-  TurnProcessPart,
-  TurnDisplayPhase,
   WorkspaceContext,
 } from "@lxe/protocol";
+import { validateDesktopStreamBatchRequest } from "@lxe/protocol";
 import { createLogger, resolveWorkspaceContext } from "@lxe/core";
 import { accessSync, constants } from "node:fs";
 import type { ChannelAdapter } from "../channels/registry";
@@ -33,11 +29,6 @@ const DESKTOP_USER_ID = "desktop-local";
 
 const clean = (value: unknown): string => String(value ?? "").trim();
 const integer = (value: unknown): number => Math.max(0, Math.trunc(Number(value) || 0));
-const record = (value: unknown): Record<string, unknown> | undefined =>
-  value !== null && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : undefined;
-
 export interface LocalConversationStorage {
   ensureSession(request: SessionWorkspaceRequest): Promise<void>;
   upsertResponseRoute(request: JsonObject): Promise<void>;
@@ -67,6 +58,7 @@ interface LocalSendInput {
   text: string;
   /** Evaluate staged desktop attachments only for the submission that owns the receipt. */
   attachments?: LocalConversationAttachment[] | (() => LocalConversationAttachment[]);
+  beforeAttachmentAdmission?: (sessionId: string, attachments: LocalConversationAttachment[]) => void;
   client_message_id?: string;
   steer_turn_id?: string;
 }
@@ -120,7 +112,7 @@ export class LocalConversationController {
   private readonly now: () => number;
   private readonly turns = new Map<string, InternalTurn>();
   private readonly sessions = new Map<string, InternalActivity>();
-  private readonly backgroundCompletions = new Map<string, BackgroundTaskChangedEvent>();
+  private readonly backgroundUpdates = new Map<string, BackgroundTaskChangedEvent>();
 
   constructor(private readonly options: LocalConversationControllerOptions) {
     this.id = options.id ?? (() => randomUUID().replaceAll("-", ""));
@@ -214,6 +206,7 @@ export class LocalConversationController {
 
     const createdAtMs = this.now();
     const createdAt = Math.trunc(createdAtMs / 1_000);
+    if (attachments.length) input.beforeAttachmentAdmission?.(sessionId, attachments);
     const userContentBlocks: JsonObject[] = [];
     for (const attachment of attachments) {
       userContentBlocks.push({
@@ -411,7 +404,7 @@ export class LocalConversationController {
       if (activity.latestTurnId && activity.latestTurnId !== turnId) {
         const previous = this.turns.get(activity.latestTurnId);
         this.turns.delete(activity.latestTurnId);
-        if (previous) this.forgetTurnCompletions(previous.sessionId, activity.latestTurnId);
+        if (previous) this.forgetTurnUpdates(previous.sessionId, activity.latestTurnId);
       }
       activity.latestTurnId = turnId;
     }
@@ -421,14 +414,13 @@ export class LocalConversationController {
   handleAgentEvent(event: AgentEvent): void {
     if (event.type === "background_task.changed") {
       // Running previews use the dedicated desktop event, never a full activity refresh.
-      if (event.payload.task.status === "running") return;
       const turn = this.turns.get(clean(event.turn_id));
       if (!turn || turn.sessionId !== clean(event.thread_id)) return;
-      const key = backgroundCompletionKey(event);
-      const previous = this.backgroundCompletions.get(key);
+      const key = backgroundUpdateKey(event);
+      const previous = this.backgroundUpdates.get(key);
       if (previous && previous.payload.task.revision >= event.payload.task.revision) return;
-      this.backgroundCompletions.set(key, event);
-      if (this.applyBackgroundCompletions(turn)) {
+      this.backgroundUpdates.set(key, event);
+      if (this.applyBackgroundUpdates(turn) && event.payload.task.status !== "running") {
         this.publish(event.thread_id);
       }
       return;
@@ -444,28 +436,16 @@ export class LocalConversationController {
   handleOutbound(request: OutboundRequest): void {
     const turn = this.turns.get(clean(request.turn_id));
     if (!turn) return;
-    if (request.action === "send_file") {
-      // Files are rendered from durable transcript artifacts. The desktop
-      // adapter still acknowledges the outbound action, but never forwards a
-      // local path into Renderer-owned activity state.
-      return;
-    }
-    if (request.action === "stream_message") {
-      const stream = sanitizeStream(request.payload);
-      if (!stream || (turn.payload.stream && stream.seq <= turn.payload.stream.seq)) return;
-      turn.payload.stream = stream;
-    } else if (request.action === "send_message") {
-      const markdown = clean(request.payload.markdown);
-      if (!markdown) return;
-      turn.payload.stream = fallbackStream(markdown, (turn.payload.stream?.seq ?? 0) + 1);
-    } else {
-      return;
-    }
-    this.applyBackgroundCompletions(turn);
+    if (request.action !== "send_message") return;
+    const markdown = clean(request.payload.markdown);
+    if (!markdown) return;
+    turn.payload.stream = fallbackStream(markdown, turn.payload, this.now());
+    this.applyBackgroundUpdates(turn);
     this.publish(request.session_id);
   }
 
   handleStreamBatch(request: DesktopStreamBatchRequest): boolean {
+    if (!validateDesktopStreamBatchRequest(request)) return false;
     const turn = this.turns.get(clean(request.turn_id));
     if (!turn || turn.responseRouteId !== clean(request.response_route_id)) return false;
     const sessionId = clean(request.session_id);
@@ -476,64 +456,45 @@ export class LocalConversationController {
       request.seq !== currentSequence + 1) return false;
 
     const previous = turn.payload.stream;
-    const parts = previous?.process_parts.map(cloneProcessPart) ?? [];
-    const indexes = new Map(parts.map((part, index) => [part.part_id, index]));
-    let state: DesktopConversationStreamPayload["state"] = previous?.state ?? "delta";
-    let metrics = previous?.display_metrics ? { ...previous.display_metrics } : undefined;
-    for (const mutation of request.mutations) {
-      if (mutation.kind === "part_delta") {
-        const index = indexes.get(clean(mutation.part_id));
-        const part = index === undefined ? undefined : parts[index];
-        if (!part || (part.type !== "thinking" && part.type !== "text") || !mutation.delta) return false;
-        part.text += mutation.delta;
-        continue;
-      }
-      if (mutation.kind === "stream_updated") {
+    const items = new Map(previous?.items.map(item => [item.id, item]));
+    let state = previous?.state ?? "delta";
+    let metrics = previous?.display_metrics;
+    let revision = previous?.revision ?? 0;
+    let persisted = previous?.persisted_revision;
+    const mutations = structuredClone(request.mutations);
+    for (const mutation of mutations) {
+      const next = mutation.kind === "item_upsert" ? mutation.item.revision : mutation.revision;
+      if (!Number.isSafeInteger(next) || next <= revision) return false;
+      revision = next;
+      if (mutation.kind === "item_delta") {
+        const item = items.get(mutation.item_id);
+        if (!item || (item.kind !== "thinking" && item.kind !== "text") || !mutation.delta) return false;
+        items.set(item.id, { ...item, text: item.text + mutation.delta, revision });
+      } else if (mutation.kind === "turn_updated") {
+        metrics = { ...mutation.display_metrics };
         state = mutation.state;
-        metrics = sanitizeMetrics(mutation.display_metrics);
-        if (!metrics) return false;
-        continue;
+        if (mutation.persisted_revision !== undefined) {
+          if (mutation.persisted_revision < (persisted ?? 0)) return false;
+          persisted = mutation.persisted_revision;
+        }
+      } else {
+        const item = mutation.item;
+        const current = items.get(item.id);
+        if ((item.turn_id && item.turn_id !== request.turn_id) || (current && current.kind !== item.kind)) return false;
+        items.set(item.id, structuredClone(item));
       }
-      const incoming = cloneProcessPart(mutation.part);
-      const index = indexes.get(incoming.part_id);
-      if (index === undefined) {
-        const previousPart = parts.at(-1);
-        if (previousPart && incoming.sequence <= previousPart.sequence) return false;
-        indexes.set(incoming.part_id, parts.length);
-        parts.push(incoming);
-        continue;
-      }
-      const current = parts[index];
-      if (!current || current.type !== incoming.type || current.sequence !== incoming.sequence) return false;
-      parts[index] = incoming;
     }
     if (!metrics) return false;
-    const toolSteps = parts
-      .filter((part): part is Extract<TurnProcessPart, { type: "tool" }> => part.type === "tool")
-      .map((part) => cloneToolStep(part.tool_step));
-    turn.payload.stream = {
-      seq: request.seq,
-      state,
-      content: parts.filter((part) => part.type === "text").map((part) => part.text).join(""),
-      thinking: parts.filter((part) => part.type === "thinking").map((part) => part.text).join(""),
-      redacted_thinking_count: parts
-        .filter((part): part is Extract<TurnProcessPart, { type: "thinking" }> => part.type === "thinking")
-        .reduce((total, part) => total + part.redacted_count, 0),
-      thinking_elapsed_ms: previous?.thinking_elapsed_ms ?? 0,
-      tool_pending: false,
-      tool_elapsed_ms: toolSteps.reduce((total, step) => total + step.duration_ms, 0),
-      tool_steps: toolSteps,
-      process_parts: parts,
-      display_metrics: metrics,
-    };
+    turn.payload.stream = { seq: request.seq, state, revision, items: [...items.values()], display_metrics: metrics,
+      ...(persisted !== undefined ? { persisted_revision: persisted } : {}) };
     turn.streamEmitId = emitId;
-    const completionChanged = this.applyBackgroundCompletions(turn);
+    const completionChanged = this.applyBackgroundUpdates(turn);
     this.options.onStreamBatch?.({
       session_id: sessionId,
       turn_id: request.turn_id,
       emit_id: request.emit_id,
       seq: request.seq,
-      mutations: request.mutations.map(cloneStreamMutation),
+      mutations,
     });
     if (completionChanged) this.publish(sessionId);
     return true;
@@ -542,7 +503,7 @@ export class LocalConversationController {
   dispose(): void {
     this.sessions.clear();
     this.turns.clear();
-    this.backgroundCompletions.clear();
+    this.backgroundUpdates.clear();
   }
 
   forgetSession(sessionId: string): void {
@@ -554,7 +515,7 @@ export class LocalConversationController {
       ...(activity?.latestTurnId ? [activity.latestTurnId] : []),
     ]) {
       this.turns.delete(turnId);
-      this.forgetTurnCompletions(safe, turnId);
+      this.forgetTurnUpdates(safe, turnId);
     }
     this.sessions.delete(safe);
   }
@@ -585,22 +546,7 @@ export class LocalConversationController {
   private publicTurn(turnId: string | undefined): DesktopConversationTurnPayload | null {
     const turn = turnId ? this.turns.get(turnId) : undefined;
     if (!turn) return null;
-    return {
-      ...turn.payload,
-      ...(turn.payload.stream ? {
-        stream: {
-          ...turn.payload.stream,
-          tool_steps: turn.payload.stream.tool_steps.map(cloneToolStep),
-          process_parts: turn.payload.stream.process_parts.map((part) => part.type === "tool"
-            ? { ...part, tool_step: cloneToolStep(part.tool_step) }
-            : { ...part }),
-          display_metrics: { ...turn.payload.stream.display_metrics },
-        },
-      } : {}),
-      ...(turn.payload.attachments ? {
-        attachments: turn.payload.attachments.map((attachment) => ({ ...attachment })),
-      } : {}),
-    };
+    return structuredClone(turn.payload);
   }
 
   private publish(sessionIdInput: string): void {
@@ -610,7 +556,7 @@ export class LocalConversationController {
 
   private removeTurn(sessionId: string, turnId: string): void {
     this.turns.delete(turnId);
-    this.forgetTurnCompletions(sessionId, turnId);
+    this.forgetTurnUpdates(sessionId, turnId);
     const activity = this.sessions.get(sessionId);
     if (!activity) return;
     activity.queuedTurnIds = activity.queuedTurnIds.filter((value) => value !== turnId);
@@ -622,52 +568,39 @@ export class LocalConversationController {
     if (activity.latestTurnId) {
       const turn = this.turns.get(activity.latestTurnId);
       this.turns.delete(activity.latestTurnId);
-      if (turn) this.forgetTurnCompletions(turn.sessionId, activity.latestTurnId);
+      if (turn) this.forgetTurnUpdates(turn.sessionId, activity.latestTurnId);
     }
     activity.latestTurnId = undefined;
   }
 
-  private applyBackgroundCompletions(turn: InternalTurn): boolean {
+  private applyBackgroundUpdates(turn: InternalTurn): boolean {
     const stream = turn.payload.stream;
     if (!stream) return false;
     let changed = false;
-    for (const event of this.backgroundCompletions.values()) {
+    for (const event of this.backgroundUpdates.values()) {
       if (clean(event.thread_id) !== turn.sessionId || clean(event.turn_id) !== turn.payload.turn_id) continue;
-      const displayStatus = event.payload.step.status;
-      const block = event.payload.step.error_block ?? event.payload.step.result_block;
-      const content = block?.content;
-      const update = (step: ToolStep): boolean => {
-        if (step.id !== event.payload.tool_call_id) return false;
-        const durationMs = Math.max(step.duration_ms, Math.trunc(event.payload.task.duration_sec * 1_000));
-        const currentBlock = displayStatus === "success" ? step.result_block : step.error_block;
-        if (step.status === displayStatus && step.duration_ms === durationMs && currentBlock?.content === content) {
-          return false;
-        }
-        step.status = displayStatus;
-        step.duration_ms = durationMs;
-        delete step.result_block;
-        delete step.error_block;
-        if (block && displayStatus === "success") step.result_block = block;
-        else if (block) step.error_block = block;
-        return true;
-      };
-      for (const step of stream.tool_steps) changed = update(step) || changed;
-      for (const part of stream.process_parts) {
-        if (part.type === "tool") changed = update(part.tool_step) || changed;
+      for (const item of stream.items) {
+        if (item.kind !== "tool" || item.call_id !== event.payload.tool_call_id || item.tool.name !== "exec") continue;
+        const step = event.payload.step;
+        if (item.tool.status === step.status && item.tool.duration_ms === step.duration_ms
+          && item.tool.result_block?.content === step.result_block?.content
+          && item.tool.error_block?.content === step.error_block?.content) continue;
+        item.tool = { ...step, ...(item.tool.input_block ? { input_block: item.tool.input_block } : {}) };
+        changed = true;
       }
     }
     return changed;
   }
 
-  private forgetTurnCompletions(sessionId: string, turnId: string): void {
+  private forgetTurnUpdates(sessionId: string, turnId: string): void {
     const prefix = `${sessionId}\u0000${turnId}\u0000`;
-    for (const key of this.backgroundCompletions.keys()) {
-      if (key.startsWith(prefix)) this.backgroundCompletions.delete(key);
+    for (const key of this.backgroundUpdates.keys()) {
+      if (key.startsWith(prefix)) this.backgroundUpdates.delete(key);
     }
   }
 }
 
-function backgroundCompletionKey(event: BackgroundTaskChangedEvent): string {
+function backgroundUpdateKey(event: BackgroundTaskChangedEvent): string {
   return `${clean(event.thread_id)}\u0000${clean(event.turn_id)}\u0000${event.payload.tool_call_id}\u0000${event.payload.task.exec_id}`;
 }
 
@@ -680,206 +613,19 @@ function publicAttachment(attachment: LocalConversationAttachment): DesktopInput
   };
 }
 
-function sanitizeStream(payload: JsonObject): DesktopConversationStreamPayload | undefined {
-  const state = clean(payload.state);
-  if (state !== "delta" && state !== "final" && state !== "error") return undefined;
-  const seq = integer(payload.seq);
-  if (seq < 1) return undefined;
-  const metrics = sanitizeMetrics(payload.display_metrics);
-  if (!metrics) return undefined;
-  const processParts = sanitizeProcessParts(payload.process_parts);
-  if (!processParts) return undefined;
+function fallbackStream(content: string, turn: DesktopConversationTurnPayload, created: number): DesktopConversationStreamPayload {
+  const previous = turn.stream;
+  const revision = (previous?.revision ?? 0) + 1;
   return {
-    seq,
-    state,
-    content: String(payload.content ?? ""),
-    thinking: String(payload.thinking ?? ""),
-    redacted_thinking_count: integer(payload.redacted_thinking_count),
-    thinking_elapsed_ms: integer(payload.thinking_elapsed_ms),
-    tool_pending: payload.tool_pending === true,
-    tool_elapsed_ms: integer(payload.tool_elapsed_ms),
-    tool_steps: Array.isArray(payload.tool_steps)
-      ? payload.tool_steps.map(sanitizeToolStep).filter((step): step is ToolStep => Boolean(step))
-      : [],
-    process_parts: processParts,
-    display_metrics: metrics,
-  };
-}
-
-function cloneProcessPart(part: TurnProcessPart): TurnProcessPart {
-  return part.type === "tool"
-    ? { ...part, tool_step: cloneToolStep(part.tool_step) }
-    : { ...part };
-}
-
-function cloneStreamMutation(
-  mutation: DesktopStreamBatchRequest["mutations"][number],
-): DesktopConversationStreamBatch["mutations"][number] {
-  if (mutation.kind === "part_updated") return { ...mutation, part: cloneProcessPart(mutation.part) };
-  if (mutation.kind === "stream_updated") {
-    const metrics = sanitizeMetrics(mutation.display_metrics);
-    if (!metrics) throw new Error("invalid stream metrics after batch validation");
-    return { ...mutation, display_metrics: metrics };
-  }
-  return { ...mutation };
-}
-
-function sanitizeProcessParts(value: unknown): TurnProcessPart[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const result: TurnProcessPart[] = [];
-  const ids = new Set<string>();
-  let lastSequence = 0;
-  for (const valuePart of value) {
-    const part = record(valuePart);
-    if (!part) return undefined;
-    const type = clean(part.type);
-    const partId = clean(part.part_id);
-    const sequence = Math.trunc(Number(part.sequence));
-    if (!partId || ids.has(partId) || !Number.isSafeInteger(sequence) || sequence <= lastSequence) return undefined;
-    ids.add(partId);
-    lastSequence = sequence;
-    if (type === "thinking") {
-      const status = clean(part.status);
-      if (status !== "streaming" && status !== "completed" && status !== "error") return undefined;
-      const redactedCount = Math.trunc(Number(part.redacted_count));
-      if (!Number.isSafeInteger(redactedCount) || redactedCount < 0) return undefined;
-      result.push({
-        type,
-        part_id: partId,
-        sequence,
-        status,
-        text: String(part.text ?? ""),
-        redacted_count: redactedCount,
-      });
-      continue;
-    }
-    if (type === "text") {
-      const status = clean(part.status);
-      const presentation = clean(part.presentation);
-      if ((status !== "streaming" && status !== "completed" && status !== "error") ||
-        (presentation !== "process" && presentation !== "final")) return undefined;
-      result.push({
-        type,
-        part_id: partId,
-        sequence,
-        status,
-        presentation,
-        text: String(part.text ?? ""),
-      });
-      continue;
-    }
-    if (type === "tool") {
-      const toolStep = sanitizeToolStep(part.tool_step);
-      if (!toolStep) return undefined;
-      result.push({ type, part_id: partId, sequence, tool_step: toolStep });
-      continue;
-    }
-    return undefined;
-  }
-  return result;
-}
-
-function sanitizeToolStep(value: unknown): ToolStep | undefined {
-  const step = record(value);
-  if (!step) return undefined;
-  const status = clean(step.status);
-  const name = clean(step.name);
-  const title = clean(step.title);
-  const iconToken = clean(step.icon_token);
-  if (!name || !title || !iconToken || (status !== "running" && status !== "success" && status !== "error")) {
-    return undefined;
-  }
-  const image = record(step.image_view);
-  const imageView = status === "success" && image && clean(image.view_id) && clean(image.name) && clean(image.media_type)
-    ? { view_id: clean(image.view_id), name: clean(image.name), media_type: clean(image.media_type) } : undefined;
-  const resultBlock = sanitizeToolDisplayBlock(step.result_block);
-  const inputBlock = sanitizeToolDisplayBlock(step.input_block);
-  const errorBlock = sanitizeToolDisplayBlock(step.error_block);
-  return {
-    id: clean(step.id),
-    name,
-    title,
-    // Paths reach the desktop window intact. Shortening them here hid the
-    // reader's own filesystem from them, made a path read one way live and
-    // another in history, and rewrote paths inside real error text.
-    detail: String(step.detail ?? ""),
-    icon_token: iconToken,
-    status,
-    duration_ms: integer(step.duration_ms),
-    ...(imageView ? { image_view: imageView } : {}),
-    ...(inputBlock ? { input_block: inputBlock } : {}),
-    ...(resultBlock ? { result_block: resultBlock } : {}),
-    ...(errorBlock ? { error_block: errorBlock } : {}),
-  };
-}
-
-function sanitizeToolDisplayBlock(value: unknown): ToolDisplayBlock | undefined {
-  const block = record(value);
-  if (!block) return undefined;
-  const language = clean(block.language);
-  if (language !== "json" && language !== "text") return undefined;
-  return { language, content: String(block.content ?? "") };
-}
-
-function cloneToolStep(step: ToolStep): ToolStep {
-  return {
-    ...step,
-    ...(step.input_block ? { input_block: { ...step.input_block } } : {}),
-    ...(step.image_view ? { image_view: { ...step.image_view } } : {}),
-    ...(step.result_block ? { result_block: { ...step.result_block } } : {}),
-    ...(step.error_block ? { error_block: { ...step.error_block } } : {}),
-  };
-}
-
-function sanitizeMetrics(value: unknown): DisplayMetrics | undefined {
-  const metrics = record(value);
-  if (!metrics) return undefined;
-  const status = clean(metrics.status);
-  if (status !== "running" && status !== "completed" && status !== "error" && status !== "cancelled") {
-    return undefined;
-  }
-  const phase = clean(metrics.phase) as TurnDisplayPhase;
-  if (phase !== "preparing_context" && phase !== "waiting_model" && phase !== "thinking"
-    && phase !== "running_tool" && phase !== "generating_answer") return undefined;
-  return {
-    status,
-    phase,
-    elapsed_ms: integer(metrics.elapsed_ms),
-    model: String(metrics.model ?? ""),
-    input_tokens: integer(metrics.input_tokens),
-    output_tokens: integer(metrics.output_tokens),
-    cache_read_input_tokens: integer(metrics.cache_read_input_tokens),
-    cache_creation_input_tokens: integer(metrics.cache_creation_input_tokens),
-    ...(metrics.context_source === "estimated" || metrics.context_source === "usage_calibrated"
-      ? { context_source: metrics.context_source } : {}),
-    context_tokens: integer(metrics.context_tokens),
-    context_window_tokens: integer(metrics.context_window_tokens),
-  };
-}
-
-function fallbackStream(content: string, seq: number): DesktopConversationStreamPayload {
-  return {
-    seq,
+    seq: (previous?.seq ?? 0) + 1,
     state: "final",
-    content,
-    thinking: "",
-    redacted_thinking_count: 0,
-    thinking_elapsed_ms: 0,
-    tool_pending: false,
-    tool_elapsed_ms: 0,
-    tool_steps: [],
-    process_parts: content ? [{
-      type: "text",
-      part_id: randomUUID(),
-      sequence: 1,
-      status: "completed",
-      presentation: "final",
-      text: content,
-    }] : [],
+    revision,
+    ...(previous?.persisted_revision !== undefined ? { persisted_revision: previous.persisted_revision } : {}),
+    items: [...(previous?.items ?? []).filter(item => item.kind !== "text" || item.presentation !== "final"),
+      { kind: "text", id: `${turn.turn_id}:fallback`, turn_id: turn.turn_id, display_group_id: turn.turn_id,
+      revision, created_at: created, presentation: "final", status: "completed", text: content }],
     display_metrics: {
-      status: "completed",
-      phase: "generating_answer",
-      elapsed_ms: 0,
+      elapsed_ms: turn.started_at ? Math.max(0, created - turn.started_at) : 0,
       model: "",
       input_tokens: 0,
       output_tokens: 0,
@@ -887,6 +633,9 @@ function fallbackStream(content: string, seq: number): DesktopConversationStream
       cache_creation_input_tokens: 0,
       context_tokens: 0,
       context_window_tokens: 0,
+      ...previous?.display_metrics,
+      status: "completed",
+      phase: "generating_answer",
     },
   };
 }

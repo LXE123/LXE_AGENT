@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
 from typing import Any
 
+import pytest
 import requests
 
-from services.commands.mabang import erp_packing_upload as cli
+from lxeskill import cli as lxeskill
+from services.commands.mabang import erp_packing_upload as cli, shipment_quantity_validation
 
 
 class FakeResponse:
@@ -48,9 +51,8 @@ def _configure(
 
 
 
-def _use_delivery(monkeypatch, tmp_path: Path, rows: list[tuple[str, str, str]]) -> Path:
+def _use_delivery(tmp_path: Path, rows: list[tuple[str, str, str]]) -> Path:
     path = _write_delivery(tmp_path / "delivery_csv", "SP260710001", rows)
-    monkeypatch.setattr(cli, "resolve_delivery_csv_path", lambda sp_no: path)
     return path
 
 
@@ -104,6 +106,78 @@ def _preview_response(
     return FakeResponse(409, payload)
 
 
+def test_all_unshipped_previews_only_the_named_sp_without_a_csv(monkeypatch, tmp_path):
+    _configure(monkeypatch, tmp_path)
+    preview = _preview_response()
+    preview._payload["summary"].update(actual_quantity=0, difference_quantity=-30, carryover_quantity=30)
+    session = FakeSession([preview])
+    _mock_cloud(monkeypatch, session)
+
+    result = cli.run({"ship_no": "sp260710001", "all_unshipped": True})
+
+    assert result["success"] and result["confirmation_required"]
+    assert result["source_kind"] == "all_unshipped"
+    assert "source_file_path" not in result
+    assert len(session.calls) == 1
+    call = session.calls[0]
+    assert call["url"].endswith("/packing-snapshots/preview")
+    body = call["json"]
+    assert body["sp_no"] == "SP260710001" and body["lines"] == []
+    assert body["source_file_name"] == "人工申报：整单不发"
+    assert body["request_id"].startswith(cli.UNSHIPPED_REQUEST_PREFIX)
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_all_unshipped_never_offers_a_replacement_quote(monkeypatch, tmp_path, stale):
+    _configure(monkeypatch, tmp_path)
+    preview = _preview_response(status="quote_stale" if stale else "confirmation_required")
+    preview._payload.update(action="replace", request_id=cli.UNSHIPPED_REQUEST_PREFIX + "original")
+    session = FakeSession([preview])
+    _mock_cloud(monkeypatch, session)
+    arguments = {"confirm_packing_quote_id": "old"} if stale else {"ship_no": "SP260710001", "all_unshipped": True}
+
+    result = cli.run(arguments)
+
+    assert result["error"]["code"] == "packing_already_recorded"
+    assert "quote_id" not in result and len(session.calls) == 1
+
+
+def test_all_unshipped_requires_a_complete_zero_preview(monkeypatch, tmp_path):
+    _configure(monkeypatch, tmp_path)
+    session = FakeSession([_preview_response()])
+    _mock_cloud(monkeypatch, session)
+    result = cli.run({"ship_no": "SP260710001", "all_unshipped": True})
+    assert result["error"]["code"] == "packing_unshipped_preview_invalid"
+    assert "quote_id" not in result
+
+
+def test_regular_upload_never_infers_a_declaration_from_zero_csv(monkeypatch, tmp_path):
+    _configure(monkeypatch, tmp_path)
+    path = _use_delivery(tmp_path, [("MSKU-A", "0", "SKU-A × 2")])
+    session = FakeSession()
+    _mock_cloud(monkeypatch, session)
+    result = cli.run({"ship_no": "SP260710001", "delivery_csv": str(path)})
+    assert result["success"] is False and not session.calls
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        {"confirm_identical": True},
+        {"confirm_packing_quote_id": "unrelated"},
+        {"delivery_csv": "修订版.csv"},
+        {"delivery_csv": ""},
+    ],
+)
+def test_all_unshipped_rejects_mixed_modes_before_network(monkeypatch, tmp_path, other):
+    _configure(monkeypatch, tmp_path)
+    session = FakeSession()
+    _mock_cloud(monkeypatch, session)
+    result = cli.run({"ship_no": "SP260710001", "all_unshipped": True, **other})
+    assert result["error"]["code"] == "packing_option_conflict"
+    assert not session.calls
+
+
 def _created_response() -> FakeResponse:
     return FakeResponse(
         201,
@@ -154,11 +228,11 @@ def test_upload_is_refused_when_actual_matches_plan_exactly(
 ) -> None:
     """马帮未回填装箱数据时，发货单上还是计划值，传上去只会写一份没有信息的快照。"""
     _configure(monkeypatch, tmp_path)
-    _use_delivery(monkeypatch, tmp_path, [("MSKU-A", "30", "SKU-A × 30")])
+    path = _use_delivery(tmp_path, [("MSKU-A", "30", "SKU-A × 30")])
     session = FakeSession([_identical_preview()])
     _mock_cloud(monkeypatch, session)
 
-    result = cli.run({"ship_no": "SP260710001"})
+    result = cli.run({"ship_no": "SP260710001", "delivery_csv": str(path)})
 
     assert result["success"] is False
     assert result["error"]["code"] == "packing_identical_to_plan"
@@ -173,11 +247,11 @@ def test_confirm_identical_lets_a_genuinely_exact_shipment_through(
 ) -> None:
     """仓库确实如实发货是正当情况，必须留一条明确的出路，而不是把门焊死。"""
     _configure(monkeypatch, tmp_path)
-    _use_delivery(monkeypatch, tmp_path, [("MSKU-A", "30", "SKU-A × 30")])
+    path = _use_delivery(tmp_path, [("MSKU-A", "30", "SKU-A × 30")])
     session = FakeSession([_identical_preview()])
     _mock_cloud(monkeypatch, session)
 
-    result = cli.run({"ship_no": "SP260710001", "confirm_identical": True})
+    result = cli.run({"ship_no": "SP260710001", "delivery_csv": str(path), "confirm_identical": True})
 
     assert result["success"] is True
 
@@ -192,11 +266,11 @@ def test_offsetting_differences_are_not_treated_as_identical(
     会把一批分配错乱的数据当成「与计划一致」而拒收，恰好放过真正该看的问题。
     """
     _configure(monkeypatch, tmp_path)
-    _use_delivery(monkeypatch, tmp_path, [("MSKU-A", "30", "SKU-A × 30")])
+    path = _use_delivery(tmp_path, [("MSKU-A", "30", "SKU-A × 30")])
     session = FakeSession([_identical_preview(carryover_quantity=176)])
     _mock_cloud(monkeypatch, session)
 
-    result = cli.run({"ship_no": "SP260710001"})
+    result = cli.run({"ship_no": "SP260710001", "delivery_csv": str(path)})
 
     assert result["success"] is True
 
@@ -217,6 +291,166 @@ def _write_delivery(directory: Path, ship_no: str, rows: list[tuple[str, str, st
     return path
 
 
+def test_preview_uses_the_selected_revision_even_with_a_newer_export(monkeypatch, tmp_path, capsys):
+    _configure(monkeypatch, tmp_path)
+    ship_no = "SP260710001"
+    export_dir = tmp_path / "exports"
+    latest = _write_delivery(export_dir, ship_no, [("MSKU-A", "8", "SKU-A × 8")])
+    monkeypatch.setattr(shipment_quantity_validation, "DELIVERY_CSV_DIR", export_dir)
+    selected = _write_delivery(tmp_path, ship_no, [
+        ("MSKU-A", "2", "SKU-A × 8"), ("MSKU-B", "0", "SKU-B × 6"),
+    ]).rename(tmp_path / "核对后 发货单.csv")
+    os.utime(selected, (1, 1))
+    session = FakeSession([_preview_response(), _preview_response()])
+    _mock_cloud(monkeypatch, session)
+
+    monkeypatch.setenv("LXE_WORKSPACE_ROOT", str(tmp_path))
+    exit_code = lxeskill.main(["fba", "erp", "packing-upload", "--ship-no", ship_no, "--delivery-csv", selected.name])
+    assert exit_code == 0
+    revision = json.loads(capsys.readouterr().out)["data"]
+    export = cli.run({"ship_no": ship_no, "delivery_csv": str(latest)})
+
+    assert revision["success"] and export["success"]
+    assert revision["source_file_path"] == str(selected)
+    assert revision["source_sha256"] == hashlib.sha256(selected.read_bytes()).hexdigest()
+    assert export["source_file_path"] == str(latest)
+    assert len(session.calls) == 2
+    assert all(call["url"].endswith("/packing-snapshots/preview") for call in session.calls)
+    body = session.calls[0]["json"]
+    assert body["sp_no"] == ship_no
+    assert body["source_file_name"] == selected.name
+    assert body["source_sha256"] == revision["source_sha256"]
+    assert body["lines"] == [{"msku": "MSKU-A", "actual_quantity": "2"}]
+    assert session.calls[1]["json"]["lines"] == [{"msku": "MSKU-A", "actual_quantity": "8"}]
+
+
+@pytest.mark.parametrize(("file_name", "expected_code", "error_text"), [
+    ("找不到.csv", "delivery_csv_missing", "找不到发货单 CSV"),
+    ("装箱.xlsx", "delivery_csv_invalid", "需要是 CSV 文件"),
+    ("错误表头.csv", "delivery_csv_invalid", "发货单 CSV 缺少列"),
+    ("混合发货单.csv", "delivery_csv_invalid", "第3行发货单号 SP260710099 与指定的 SP260710001 不一致"),
+    ("", "delivery_csv_required", "常规预览必须"),
+])
+def test_invalid_selection_does_not_fall_back_or_call_erp(
+    monkeypatch, tmp_path, file_name, expected_code, error_text,
+):
+    _configure(monkeypatch, tmp_path)
+    _write_delivery(tmp_path, "SP260710001", [("MSKU-A", "8", "SKU-A × 8")])
+    monkeypatch.setattr(shipment_quantity_validation, "DELIVERY_CSV_DIR", tmp_path)
+    (tmp_path / "错误表头.csv").write_text("MSKU,装箱数量\nMSKU-A,9\n", encoding="utf-8")
+    (tmp_path / "混合发货单.csv").write_text(
+        DELIVERY_HEADER + "SP260710001,MSKU-A,2,SKU-A × 2\nSP260710099,MSKU-B,3,SKU-B × 3\n",
+        encoding="utf-8",
+    )
+    session = FakeSession()
+    _mock_cloud(monkeypatch, session)
+
+    result = cli.run({"ship_no": "SP260710001", "delivery_csv": str(tmp_path / file_name) if file_name else ""})
+
+    assert result["success"] is False
+    assert result["error"]["code"] == expected_code
+    assert error_text in result["error"]["message"]
+    assert "recovery" not in result
+    assert not session.calls
+
+
+def test_revised_csv_without_sku_ship_qty_column_and_with_blank_row_succeeds(monkeypatch, tmp_path):
+    _configure(monkeypatch, tmp_path)
+    revised = tmp_path / "精简修订版.csv"
+    revised.write_text(
+        "MSKU,MSKU发货量\nMSKU-A,5\nMSKU-ZERO,0\n,\n",
+        encoding="utf-8",
+    )
+    session = FakeSession([_preview_response()])
+    _mock_cloud(monkeypatch, session)
+
+    result = cli.run({"ship_no": "SP260710001", "delivery_csv": str(revised)})
+
+    assert result["success"] is True
+    assert session.calls[0]["json"]["lines"] == [{"msku": "MSKU-A", "actual_quantity": "5"}]
+
+
+def test_duplicate_shipment_quantity_header_stops_before_preview(monkeypatch, tmp_path):
+    _configure(monkeypatch, tmp_path)
+    ship_no = "SP260710001"
+    path = tmp_path / f"{ship_no}_revised.csv"
+    path.write_text("MSKU,MSKU发货量,MSKU发货量\nMSKU-A,8,90\n", encoding="utf-8")
+    monkeypatch.setattr(shipment_quantity_validation, "DELIVERY_CSV_DIR", tmp_path)
+    session = FakeSession()
+    _mock_cloud(monkeypatch, session)
+
+    arguments = {"ship_no": ship_no, "delivery_csv": str(path)}
+    result = cli.run(arguments)
+
+    assert result["error"]["code"] == "delivery_csv_invalid"
+    assert "MSKU发货量" in result["error"]["message"] and "重复" in result["error"]["message"]
+    assert not session.calls
+
+
+@pytest.mark.parametrize("bad_quantity", ["3个", "-2", ""])
+def test_duplicate_msku_invalid_quantity_fails_with_row_number(monkeypatch, tmp_path, bad_quantity):
+    _configure(monkeypatch, tmp_path)
+    revised = tmp_path / "异常数量.csv"
+    revised.write_text(
+        f"MSKU,MSKU发货量\nMSKU-A,5\nMSKU-A,{bad_quantity}\n",
+        encoding="utf-8",
+    )
+    session = FakeSession()
+    _mock_cloud(monkeypatch, session)
+
+    result = cli.run({"ship_no": "SP260710001", "delivery_csv": str(revised)})
+
+    assert result["success"] is False
+    assert result["error"]["code"] == "delivery_csv_invalid"
+    assert "第3行" in result["error"]["message"]
+    assert not session.calls
+
+
+@pytest.mark.parametrize("other_sp", ["SP260710099", "NaN"])
+def test_selected_csv_rejects_mismatched_ship_no_row(monkeypatch, tmp_path, other_sp):
+    _configure(monkeypatch, tmp_path)
+    path = tmp_path / "SP260710001_100001.csv"
+    path.write_text(
+        DELIVERY_HEADER + f"{other_sp},MSKU-A,2,SKU-A × 2\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(shipment_quantity_validation, "DELIVERY_CSV_DIR", tmp_path)
+    session = FakeSession()
+    _mock_cloud(monkeypatch, session)
+
+    result = cli.run({"ship_no": "SP260710001", "delivery_csv": str(path)})
+
+    assert result["success"] is False
+    assert result["error"]["code"] == "delivery_csv_invalid"
+    assert other_sp.upper() in result["error"]["message"]
+    assert not session.calls
+
+
+def test_regular_preview_requires_explicit_csv_even_if_cached(monkeypatch, tmp_path):
+    _configure(monkeypatch, tmp_path)
+    monkeypatch.setattr(shipment_quantity_validation, "DELIVERY_CSV_DIR", tmp_path)
+    session = FakeSession()
+    _mock_cloud(monkeypatch, session)
+
+    _write_delivery(tmp_path, "SP260710001", [("MSKU-A", "30", "SKU-A × 30")])
+    result = cli.run({"ship_no": "SP260710001"})
+
+    assert result["success"] is False
+    assert result["error"]["code"] == "delivery_csv_required"
+    assert not session.calls
+
+
+def test_confirmation_with_a_new_file_requires_a_new_preview(monkeypatch, tmp_path):
+    _configure(monkeypatch, tmp_path)
+    session = FakeSession()
+    _mock_cloud(monkeypatch, session)
+
+    result = cli.run({"confirm_packing_quote_id": "existing-quote", "delivery_csv": "修订版.csv"})
+
+    assert result["error"]["code"] == "packing_input_conflict"
+    assert not session.calls
+
+
 def test_delivery_source_sends_the_same_shape_as_the_wms_source(
     monkeypatch,
     tmp_path: Path,
@@ -228,22 +462,15 @@ def test_delivery_source_sends_the_same_shape_as_the_wms_source(
     """
     _configure(monkeypatch, tmp_path)
     delivery_dir = tmp_path / "delivery_csv"
-    _write_delivery(
+    path = _write_delivery(
         delivery_dir,
         "SP260710001",
         [("MSKU-A", "8", "SKU-A × 8"), ("MSKU-B", "2", "SKU-B × 4")],
     )
-    monkeypatch.setattr(
-        cli, "resolve_delivery_csv_path", lambda sp_no: _write_delivery(
-            delivery_dir,
-            "SP260710001",
-            [("MSKU-A", "8", "SKU-A × 8"), ("MSKU-B", "2", "SKU-B × 4")],
-        )
-    )
     session = FakeSession([_preview_response()])
     _mock_cloud(monkeypatch, session)
 
-    result = cli.run({"ship_no": "SP260710001"})
+    result = cli.run({"ship_no": "SP260710001", "delivery_csv": str(path)})
 
     assert result["success"] is True
     body = session.calls[0]["json"]
@@ -265,11 +492,10 @@ def test_mapped_packing_sp_is_exposed_without_changing_canonical_ship_identity(
         packing_sp_no,
         [("MSKU-A", "8", "SKU-A × 8")],
     )
-    monkeypatch.setattr(cli, "resolve_delivery_csv_path", lambda sp_no: path)
     session = FakeSession([_preview_response(submitted_sp_no=packing_sp_no)])
     _mock_cloud(monkeypatch, session)
 
-    result = cli.run({"ship_no": packing_sp_no})
+    result = cli.run({"ship_no": packing_sp_no, "delivery_csv": str(path)})
 
     assert result["success"] is True
     assert session.calls[0]["json"]["sp_no"] == packing_sp_no
@@ -283,11 +509,11 @@ def test_unmapped_packing_result_does_not_repeat_purchase_sp_as_alias(
     tmp_path: Path,
 ) -> None:
     _configure(monkeypatch, tmp_path)
-    _use_delivery(monkeypatch, tmp_path, [("MSKU-A", "8", "SKU-A × 8")])
+    path = _use_delivery(tmp_path, [("MSKU-A", "8", "SKU-A × 8")])
     session = FakeSession([_preview_response(submitted_sp_no="SP260710001")])
     _mock_cloud(monkeypatch, session)
 
-    result = cli.run({"ship_no": "SP260710001"})
+    result = cli.run({"ship_no": "SP260710001", "delivery_csv": str(path)})
 
     assert result["purchase_sp_no"] == "SP260710001"
     assert result["packing_sp_no"] is None
@@ -298,7 +524,7 @@ def test_purchase_sp_rejection_preserves_required_packing_sp_detail(
     tmp_path: Path,
 ) -> None:
     _configure(monkeypatch, tmp_path)
-    _use_delivery(monkeypatch, tmp_path, [("MSKU-A", "8", "SKU-A × 8")])
+    path = _use_delivery(tmp_path, [("MSKU-A", "8", "SKU-A × 8")])
     session = FakeSession(
         [
             FakeResponse(
@@ -316,7 +542,7 @@ def test_purchase_sp_rejection_preserves_required_packing_sp_detail(
     )
     _mock_cloud(monkeypatch, session)
 
-    result = cli.run({"ship_no": "SP260710001"})
+    result = cli.run({"ship_no": "SP260710001", "delivery_csv": str(path)})
 
     assert result["success"] is False
     assert result["error"]["code"] == "packing_sp_alias_required"
@@ -335,11 +561,10 @@ def test_delivery_source_skips_mskus_that_were_not_shipped(
         "SP260710001",
         [("MSKU-A", "8", "SKU-A × 8"), ("MSKU-ZERO", "0", "SKU-Z × 0")],
     )
-    monkeypatch.setattr(cli, "resolve_delivery_csv_path", lambda sp_no: path)
     session = FakeSession([_preview_response()])
     _mock_cloud(monkeypatch, session)
 
-    result = cli.run({"ship_no": "SP260710001"})
+    result = cli.run({"ship_no": "SP260710001", "delivery_csv": str(path)})
 
     assert result["success"] is True
     assert [line["msku"] for line in session.calls[0]["json"]["lines"]] == ["MSKU-A"]
@@ -351,12 +576,12 @@ def test_delivery_source_skips_mskus_that_were_not_shipped(
 
 def test_request_id_is_deterministic_for_same_source(monkeypatch, tmp_path: Path) -> None:
     _configure(monkeypatch, tmp_path)
-    _use_delivery(monkeypatch, tmp_path, [("MSKU-A", "8", "SKU-A × 8")])
+    path = _use_delivery(tmp_path, [("MSKU-A", "8", "SKU-A × 8")])
     session = FakeSession([_preview_response(), _preview_response()])
     _mock_cloud(monkeypatch, session)
 
-    first = cli.run({"ship_no": "SP260710001"})
-    second = cli.run({"ship_no": "SP260710001"})
+    first = cli.run({"ship_no": "SP260710001", "delivery_csv": str(path)})
+    second = cli.run({"ship_no": "SP260710001", "delivery_csv": str(path)})
 
     assert first["request_id"] == second["request_id"]
     assert session.calls[0]["json"]["request_id"] == session.calls[1]["json"]["request_id"]
@@ -397,22 +622,22 @@ def test_stale_confirmation_returns_latest_preview(monkeypatch, tmp_path: Path) 
 
 def test_missing_erp_credentials_does_not_block_request(monkeypatch, tmp_path: Path) -> None:
     _configure(monkeypatch, tmp_path, api_key="")
-    _use_delivery(monkeypatch, tmp_path, [("M1", "2", "S1 × 2")])
+    path = _use_delivery(tmp_path, [("M1", "2", "S1 × 2")])
     session = FakeSession([_preview_response()])
     _mock_cloud(monkeypatch, session)
-    result = cli.run({"source": "delivery", "ship_no": "SP260710001"})
+    result = cli.run({"source": "delivery", "ship_no": "SP260710001", "delivery_csv": str(path)})
     assert len(session.calls) == 1
     assert result.get("error", {}).get("code") != "erp_credentials_not_configured"
 
 
 def test_transport_error_keeps_real_exception(monkeypatch, tmp_path: Path) -> None:
     _configure(monkeypatch, tmp_path)
-    _use_delivery(monkeypatch, tmp_path, [("MSKU-A", "8", "SKU-A × 8")])
+    path = _use_delivery(tmp_path, [("MSKU-A", "8", "SKU-A × 8")])
     session = FakeSession()
     session.error = requests.Timeout("private ERP timed out after 12 seconds")
     _mock_cloud(monkeypatch, session)
 
-    result = cli.run({"ship_no": "SP260710001"})
+    result = cli.run({"ship_no": "SP260710001", "delivery_csv": str(path)})
 
     assert result["error"]["code"] == "erp_transport_error"
     assert "private ERP timed out after 12 seconds" in result["error"]["message"]

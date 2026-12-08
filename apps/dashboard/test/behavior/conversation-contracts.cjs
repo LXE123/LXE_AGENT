@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
-module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,settle,state}) => {
+const { checkBorderlessLayer } = require('./borderless-layers.cjs');
+module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,focus,settle,state}) => {
   const textClick = async text => { await js(`Array.from(document.querySelectorAll('button')).find(e=>e.textContent===${JSON.stringify(text)}).click()`); await settle(); };
   if (suite === 'conversation-window') {
     await step('long user messages fold by rendered height and keep the full text available', async () => {
@@ -74,6 +75,74 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
       assert.ok(await js(`document.querySelector('[data-conversation-row="next:4"] .redacted')?.textContent`));
       assert.equal(await js(`document.querySelector('${card("write")} .tool-op-summary').getAttribute('aria-expanded')`), 'true');
     });
+    await step('compaction between tool cards has balanced spacing and uses secondary status text', async () => {
+      await win.loadURL(new URL('../features/sessions/process-fixture.html?toolAnswer=compaction', url).href);
+      await waitFor("document.querySelector('.conversation-compaction-marker') && document.querySelectorAll('.tool-op-list').length === 2", 'compaction between calls');
+      for (const theme of ['light', 'dark']) {
+        await js(`document.documentElement.dataset.theme = '${theme}'; document.fonts.ready`);
+        await settle();
+        const { before, after, color, statusColor } = await js(`(() => {
+          const marker = document.querySelector('.conversation-compaction-marker');
+          const range = document.createRange();
+          range.selectNodeContents(marker.querySelector('span'));
+          const text = range.getBoundingClientRect();
+          const card = id => document.querySelector('[data-conversation-row="tool:t:' + id + '"] .tool-op-list').getBoundingClientRect();
+          return { before: text.top - card('c').bottom, after: card('next-read').top - text.bottom,
+            color: getComputedStyle(marker).color, statusColor: getComputedStyle(document.querySelector('.conversation-process-toggle')).color };
+        })()`);
+        assert.ok(Math.abs(before - 12) <= 2 && Math.abs(before - after) <= 2, `${theme}: visible gaps ${before}px / ${after}px`);
+        assert.equal(color, statusColor, `${theme}: marker matches the process status`);
+      }
+    });
+    await step('expanded tool card has matching gaps to the completed label and final answer', async () => {
+      for (const mode of ['blank', 'direct']) {
+        await win.loadURL(new URL('../features/sessions/process-fixture.html?toolAnswer=' + mode, url).href);
+        await textClick('Complete');
+        await click('.conversation-process-toggle');
+        await waitFor("Boolean(document.querySelector('.tool-op-list') && document.querySelector('.response-final-answer'))", 'tool and answer');
+        for (const lang of ['en', 'zh-CN']) {
+          await js(`document.documentElement.lang = ${JSON.stringify(lang)}; document.fonts.ready`);
+          await settle();
+          const gaps = await js(`(() => {
+            function textBounds(selector) {
+              const range = document.createRange();
+              range.selectNodeContents(document.querySelector(selector));
+              return range.getBoundingClientRect();
+            }
+            const label = textBounds('.live-progress-label');
+            const card = document.querySelector('.tool-op-list').getBoundingClientRect();
+            const answer = textBounds('.response-final-answer p strong');
+            return [card.top - label.bottom, answer.top - card.bottom];
+          })()`);
+          assert.ok(gaps[0] >= 17 && gaps[0] <= 21, `${mode}/${lang}: keep the original space below the label, got ${gaps[0]}`);
+          assert.ok(Math.abs(gaps[0] - gaps[1]) <= 2, `${mode}/${lang}: visible tool card gaps ${gaps}`);
+        }
+      }
+    });
+    await step('opening a long process at the top positions every mounted row', async () => {
+      await win.loadURL(new URL('../features/sessions/process-fixture.html?longProcess', url).href);
+      await textClick('Complete');
+      await waitFor("Boolean(document.querySelector('.conversation-process-toggle'))", 'process toggle');
+      // Read from the top. The scroll records the visible rows (user, label, answer); the
+      // first process row is taller than the window, so opening keeps that same range.
+      await js(`{ const t = document.querySelector('.conversation-transcript');
+        t.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -600 })); t.scrollTop = 150; }`);
+      await settle();
+      await js("document.querySelector('.conversation-transcript').scrollTop = 0");
+      await settle();
+      await click('.conversation-process-toggle');
+      await waitFor("document.querySelector('.conversation-process-toggle').getAttribute('aria-expanded') === 'true'", 'process open');
+      await new Promise(resolve => setTimeout(resolve, 300));
+      await settle();
+      const rows = await js(`[...document.querySelectorAll('.conversation-feed > [data-conversation-row]')]
+        .map(el => ({ index: Number(el.dataset.index), top: el.style.top, height: el.offsetHeight })).sort((a, b) => a.index - b.index)`);
+      assert.ok(rows.length > 3, 'process rows mounted');
+      assert.deepEqual(rows.filter(row => !row.top).map(row => row.index), [], `rows without a position: ${JSON.stringify(rows)}`);
+      for (let i = 1; i < rows.length; i++) {
+        assert.ok(Math.abs(parseFloat(rows[i].top) - parseFloat(rows[i - 1].top) - rows[i - 1].height) <= 1,
+          `row ${rows[i].index} follows row ${rows[i - 1].index}: ${JSON.stringify(rows)}`);
+      }
+    });
     await step('resize compensation and row positions agree before the same paint',async()=>{
       for(const theme of ['light','dark']){
         await win.loadURL(new URL('../features/sessions/window-fixture.html',url).href);
@@ -91,21 +160,34 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
           const previous=rows[rows.indexOf(anchor)-1];
           if(!previous)throw new Error('Missing a mounted row above the reading anchor');
           const initial=anchor.getBoundingClientRect().top-top,scroll=root.scrollTop,samples=[];
-          const read=()=>samples.push({offset:anchor.getBoundingClientRect().top-top,scroll:root.scrollTop,connected:anchor.isConnected});
+          const initialHeight=previous.getBoundingClientRect().height;
+          let onSample;
           // The production observer queues its measurement into rAF. Sample after
           // it in that same frame: checking only the settled position misses a flash.
-          const observer=new ResizeObserver(()=>requestAnimationFrame(read));
+          const observer=new ResizeObserver(([entry])=>requestAnimationFrame(()=>{
+            const height=entry.borderBoxSize[0].blockSize;
+            samples.push({height,offset:anchor.getBoundingClientRect().top-top,scroll:root.scrollTop,connected:anchor.isConnected});
+            onSample?.(height);
+          }));
+          const waitForHeight=expected=>new Promise((resolve,reject)=>{
+            const timeout=setTimeout(()=>reject(new Error(document.documentElement.dataset.theme+
+              ': missing resize sample for height '+expected+'; observed '+JSON.stringify(samples))),4000);
+            onSample=height=>{
+              if(Math.abs(height-expected)>0.01)return;
+              clearTimeout(timeout);onSample=undefined;resolve();
+            };
+          });
           observer.observe(previous,{box:'border-box'});
           const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
           const original=previous.style.paddingBottom,padding=parseFloat(getComputedStyle(previous).paddingBottom);
-          // Resizes 155 ms apart land just after the virtualizer's 150 ms scroll-end
-          // fallback, where a stale offset once marked a compensation as an upward
-          // scroll and the next resize went uncompensated.
+          // Cross the virtualizer's 150 ms scroll-end fallback between writes.
+          // A slow renderer must also get to sample each size before we reverse it.
           try{
-            await delay(200);
+            await Promise.all([delay(200),waitForHeight(initialHeight)]);
             for(let i=0;i<8;i++){
-              previous.style.paddingBottom=(padding+(i%2?0:4))+'px';
-              await delay(155);
+              const delta=i%2?0:4;
+              previous.style.paddingBottom=(padding+delta)+'px';
+              await Promise.all([delay(155),waitForHeight(initialHeight+delta)]);
             }
             return {initial,scroll,samples};
           }finally{observer.disconnect();previous.style.paddingBottom=original;}
@@ -175,7 +257,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
       assert.ok(following.every(distance=>Math.abs(distance)<=2),`bottom-follow gaps before paint: ${following}`);
     });
     await step('scrolling up past the top of a tool result releases stream following', async () => {
-      await win.loadURL(new URL('../features/sessions/window-fixture.html', url).href);
+      await win.loadURL(new URL('../features/sessions/window-fixture.html?wheel', url).href);
       const tool = '[data-display-group=g997] .tool-op-summary';
       await waitFor(`Boolean(document.querySelector('${tool}'))`, 'tool mounted');
       await js(`document.querySelector('${tool}').click()`);
@@ -346,15 +428,33 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
         }
       }
       await textClick('Long answer');
-      await js("{const root=document.querySelector('.conversation-transcript');root.dispatchEvent(new WheelEvent('wheel',{bubbles:true,deltaY:-800}));root.scrollTop=0;root.dispatchEvent(new Event('scroll'))}"); await settle();
-      const before=await js("document.querySelector('.conversation-compaction-marker').getBoundingClientRect().top");
-      await js("{const root=document.querySelector('.conversation-transcript');root.scrollTop=60;root.dispatchEvent(new Event('scroll'))}"); await settle();
-      const after=await js("document.querySelector('.conversation-compaction-marker').getBoundingClientRect().top");
-      assert.ok(Math.abs(before-after-60)<3,'marker scrolls with content');
+      const transcript = "document.querySelector('.conversation-transcript')";
+      const marker = "document.querySelector('.conversation-compaction-marker')";
+      // The fixture toolbar can reflow above the transcript. Compare inside the scroll viewport.
+      const markerOffset = `${marker}.getBoundingClientRect().top - ${transcript}.getBoundingClientRect().top`;
+      // The long answer renders before the virtualizer has measured it and followed it to the bottom.
+      await waitFor(`${transcript}.scrollHeight - ${transcript}.clientHeight > 120 &&
+        Math.abs(${transcript}.scrollHeight - ${transcript}.clientHeight - ${transcript}.scrollTop) <= 2`, 'long answer measured at the latest bottom');
+      await js(`${transcript}.dispatchEvent(new WheelEvent('wheel',{bubbles:true,deltaY:-800})); ${transcript}.scrollTop = 0`);
+      await waitFor(`document.querySelector('.conversation-jump-latest') && ${transcript}.scrollTop <= 1 && ${marker}`, 'reading the top of the long answer');
+      const before = await js(markerOffset);
+      await js(`${transcript}.scrollTop = 60`);
+      await waitFor(`Math.abs(${transcript}.scrollTop - 60) <= 1`, 'transcript scrolled 60 pixels');
+      await settle();
+      const after = await js(markerOffset);
+      assert.ok(Math.abs(before-after-60)<3,`marker scrolls with content: ${before} -> ${after}`);
+      const height=await js("document.querySelector('.conversation-transcript').scrollHeight");
       await textClick('Prepend compaction history');
-      await settle(); await settle();
-      const afterPrepend=await js("document.querySelector('.conversation-compaction-marker').getBoundingClientRect().top");
-      assert.ok(Math.abs(afterPrepend-after)<3,'prepending preserves reading anchor');
+      await waitFor(`document.querySelector('.conversation-transcript').scrollHeight>${height}`,'older history rendered');
+      // Compare once row measurement has settled; slow machines need more than two frames.
+      let afterPrepend;
+      for (let frame = 0; frame < 40; frame++) {
+        const previous = afterPrepend;
+        await settle();
+        afterPrepend = await js(markerOffset);
+        if (afterPrepend === previous) break;
+      }
+      assert.ok(Math.abs(afterPrepend-after)<3,`prepending preserves reading anchor: ${after} -> ${afterPrepend}`);
     });
     return;
   }
@@ -362,13 +462,13 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
   await step('copy, code highlighting and wide tables preserve complete message content',async()=>{
     await js("behavior.mountContent();window.copiedText=null;Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.copiedText=text}}})");
     await settle();
-    await click('[data-fixture-row=answer] .message-meta-copy');
+    await click('[data-fixture-row=footer] .message-meta-copy');
     assert.ok((await js('copiedText')).includes('const answer = 42;'));
     await waitFor("document.querySelector('code .hljs-keyword')?.textContent==='const'", 'code highlighting completed');
     const table = await js("({text:document.querySelector('td:last-child').textContent,width:document.documentElement.scrollWidth,viewport:innerWidth})");
     assert.equal(table.text,'long-cell-'.repeat(80));
     assert.ok(table.width<=table.viewport+1,'table does not overflow the page');
-    assert.equal(await js("document.querySelector('[data-fixture-row=answer] time').dateTime"),'1970-01-01T00:00:00.001Z');
+    assert.equal(await js("document.querySelector('[data-fixture-row=footer] time').dateTime"),'1970-01-01T00:00:00.001Z');
   });
   await step('artifact open/reveal and attachment open send opaque IDs and keep actual failures',async()=>{
     const label = await js("document.querySelector('.turn-file-section').getAttribute('aria-label')");
@@ -388,7 +488,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
     await js("behavior.ui.release('sessions.file.open')");
     await waitFor("document.querySelector('.turn-file-card-error')?.textContent.includes('EACCES: fixture sessions.file.open denied')",'file error');
     await js("behavior.ui.fail('sessions.file.open',false)");
-    await click('.turn-file-card'); await click('.turn-file-reveal'); await click('.sent-file-card');
+    await click('.turn-file-card'); await click('.turn-file-reveal'); await click('[data-testid=sent-file-open]');
     const requests=(await state()).calls.filter(c=>c.operation.startsWith('sessions.file.')||c.operation==='sessions.attachment.open');
     assert.deepEqual(requests.map(c=>c.input),[
       {session_id:'content-session',artifact_id:'artifact-handle'}, {session_id:'content-session',artifact_id:'artifact-handle'},
@@ -398,8 +498,9 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
   await step('running process ticks locally and expands through its accessible control',async()=>{
     const script = '[data-fixture-row="live-codemode"]';
     await click(script + ' .tool-op-summary');
-    assert.match(await js(`document.querySelector('${script} .tool-call-args').textContent`), /Input arguments[\s\S]*orders\.csv/i);
-    assert.equal(await js(`Boolean(document.querySelector('${script} .result-block'))`), false);
+    assert.equal(await js(`document.querySelector('${script} .tool-op-body .code-block').textContent`), "return await tools.read({path:'orders.csv'})");
+    assert.equal(await js(`Boolean(document.querySelector('${script} .code-block + .ui-icon-button'))`), true);
+    assert.equal(await js(`Boolean(document.querySelector('${script} .tool-result-full'))`), false);
     await textClick('Finish fixture tool');
     assert.match(await js(`document.querySelector('${script} .tool-op-body').textContent`), /orders\.csv[\s\S]*order-123/);
     await click(script + ' .tool-op-summary');
@@ -411,16 +512,34 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
   });
   await step('model and thinking menus honor keyboard, pending writes and failure rollback',async()=>{
     await load('?app=1&workspaces=1&contracts=1&section=sessions');
+    await click('[data-session-id="Default chat"] .session-index-open');
+    // Give the offscreen window an active document so keyboard focus also applies CSS :focus.
+    win.webContents.debugger.attach('1.3');
+    await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
     await waitFor("Boolean(document.querySelector('.conversation-compose-trailing .conversation-model-trigger'))",'model ready');
-    await click('.conversation-compose-trailing .conversation-model-trigger'); await key('Escape');
+    const modelTrigger = '.conversation-compose-trailing .conversation-model-trigger';
+    const menu = '.conversation-model-menu:popover-open';
+    await realClick(modelTrigger);
+    assert.ok(await js(`document.querySelector('${menu}').getBoundingClientRect().bottom <= document.querySelector('${modelTrigger}').getBoundingClientRect().top`));
+    await checkBorderlessLayer(win, menu, 'composer-model-menu');
+    const enabled = `[...document.querySelectorAll('${menu} [role=menuitemradio]:enabled')]`;
+    assert.ok(await js(`document.activeElement === ${enabled}[0]`));
+    await key('Down');
+    assert.ok(await js(`document.activeElement === ${enabled}[1]`));
+    await key('Escape');
+    assert.equal(await js(`!!document.querySelector('${menu}')`), false);
     assert.equal(await js("document.activeElement.matches('.conversation-compose-trailing .conversation-model-trigger')"),true);
-    await click('.conversation-compose-trailing .conversation-model-trigger');
-    assert.equal(await js("Array.from(document.querySelectorAll('.conversation-model-option')).find(e=>e.textContent.includes('unavailable-model')).disabled"),true);
+    await realClick(modelTrigger);
+    assert.equal(await js(`[...document.querySelectorAll('${menu} [role=menuitemradio]')].find(e=>e.textContent.includes('unavailable-model')).disabled`),true);
     const list = "document.querySelector('.conversation-model-options')";
     assert.ok(await js(`${list}.scrollHeight > ${list}.clientHeight`), 'long model list needs a scroll viewport');
     const point = await js(`(() => { const r=${list}.getBoundingClientRect();return {x:Math.round(r.x+r.width/2), y:Math.round(r.y+r.height/2)}; })()`);
-    win.webContents.sendInputEvent({ type: 'mouseWheel', ...point, deltaY: -1800, canScroll: true });
-    await waitFor(`${list}.scrollTop > 0`, 'native wheel scrolls the model list');
+    // A wheel sent while the popover is still settling can be dropped on slow machines.
+    for (let i = 0; i < 20 && !await js(`${list}.scrollTop > 0`); i++) {
+      win.webContents.sendInputEvent({ type: 'mouseWheel', ...point, deltaY: -1800, canScroll: true });
+      await settle();
+    }
+    assert.ok(await js(`${list}.scrollTop > 0`), 'native wheel scrolls the model list');
     const atEnd = `${list}.lastElementChild.getBoundingClientRect().bottom <= ${list}.getBoundingClientRect().bottom + 1`;
     for (let i = 0; i < 20 && !await js(atEnd); i++) {
       win.webContents.sendInputEvent({ type: 'mouseWheel', ...point, deltaY: -500, canScroll: true });
@@ -428,49 +547,330 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
     }
     assert.ok(await js(atEnd), 'last model is reachable with the wheel');
     await js("behavior.ui.hold('models.update');behavior.ui.fail('models.update',true)");
-    await js("Array.from(document.querySelectorAll('.conversation-model-option')).find(e=>e.textContent.includes('next-model')).click()"); await settle();
+    await realClick(menu + ' .ui-menu-item-text', 'next-model');
+    assert.equal(await js(`!!document.querySelector('${menu}')`), false);
     await waitFor("document.querySelector('.conversation-compose-trailing .conversation-model-trigger').textContent.includes('next-model')",'optimistic model');
     await js("behavior.ui.release('models.update')");
     await waitFor("document.querySelector('.conversation-compose-trailing .conversation-model-trigger').textContent.includes('fixture-model')",'model rollback');
     assert.ok(await js("document.body.textContent.includes('EACCES: fixture models.update denied')"));
-    await click('.conversation-thinking-trigger');
-    await focus('.conversation-thinking-help');
-    await waitFor("getComputedStyle(document.querySelector('.conversation-thinking-tooltip')).opacity === '1'", 'focused help shows the effort description');
+    const thinking = '.conversation-thinking-menu:popover-open';
+    await realClick('.conversation-thinking-trigger');
+    assert.ok(await js(`document.activeElement.matches('${thinking} [role=radiogroup] [role=radio][aria-checked=true]')`));
+    const notches = await js(`document.querySelectorAll('${thinking} [role=radio]').length`);
+    for (let i = 0; i < notches && await js("document.activeElement.matches('.conversation-thinking-level')"); i++) {
+      await key('Tab', ['shift']);
+    }
+    assert.ok(await js("document.activeElement.matches('.conversation-thinking-help')"));
+    await waitFor("getComputedStyle(document.querySelector('[role=tooltip]:popover-open')).opacity === '1'", 'focused help shows the effort description');
     assert.ok(await js(`document.querySelector('.conversation-thinking-help').ariaDescribedByElements[0]
-      === document.querySelector('.conversation-thinking-tooltip')`), 'effort help has an accessible description');
+      === document.querySelector('[role=tooltip]:popover-open')`), 'effort help has an accessible description');
     const thumbColors = [];
     for (const theme of ['dark', 'light']) {
       const colors = await js(`(() => {
         document.documentElement.dataset.theme = '${theme}';
-        const menu = document.querySelector('.conversation-thinking-menu');
-        const tooltip = menu.querySelector('[role="tooltip"]');
+        const menu = document.querySelector('${thinking}');
+        const tooltip = menu.querySelector('.conversation-thinking-help').ariaDescribedByElements[0];
+        const r = tooltip.getBoundingClientRect();
+        const inside = tooltip.matches(':popover-open') && tooltip.parentElement === document.body && r.width > 0 && r.height > 0 && r.left >= 0 && r.top >= 0
+          && r.right <= innerWidth && r.bottom <= innerHeight;
         return {
           thumb: getComputedStyle(menu.querySelector('.conversation-thinking-knob')).backgroundColor,
           track: getComputedStyle(menu.querySelector('.conversation-thinking-levels')).backgroundColor,
-          separated: tooltip.getBoundingClientRect().bottom < menu.getBoundingClientRect().top,
+          inside,
         };
       })()`);
       thumbColors.push(colors.thumb);
       assert.notEqual(colors.thumb, colors.track, theme + ' thumb stands out from the track');
-      assert.ok(colors.separated, theme + ' tooltip leaves the panel edge visible');
+      assert.ok(colors.inside, theme + ' the effort hint is unclipped and on screen');
     }
     assert.notEqual(thumbColors[0], thumbColors[1], 'thumb adapts to the theme');
     await js("behavior.ui.hold('models.thinking.update');behavior.ui.fail('models.thinking.update',true)");
-    await click('.conversation-thinking-level:last-of-type');
+    await realClick(thinking + ' .conversation-thinking-level:last-of-type');
     assert.equal(await js("Array.from(document.querySelectorAll('.conversation-thinking-level')).every(e=>e.disabled)"),true);
     await js("behavior.ui.release('models.thinking.update')");
     await waitFor("document.querySelectorAll('.conversation-thinking-level')[1].getAttribute('aria-checked')==='true'",'thinking rollback');
     await js("behavior.ui.fail('models.thinking.update',false)");
-    await focus('.conversation-thinking-level:last-of-type'); await key('Enter');
+    await key('Escape');
+    assert.equal(await js(`!!document.querySelector('${thinking}')`), false);
+    await realClick('.conversation-thinking-trigger');
+    await key('Tab'); await key('Enter');
     await waitFor("document.querySelector('.conversation-thinking-level:last-of-type').getAttribute('aria-checked')==='true'",'keyboard thinking selection');
     assert.deepEqual((await state()).calls.filter(c=>c.operation==='models.thinking.update').map(c=>c.input),[
       {level:'high',session_id:'Default chat',selection_version:0},
       {level:'high',session_id:'Default chat',selection_version:0},
     ]);
+    win.webContents.debugger.detach();
+  });
+  await step('message context menus stage, preview and remove quotes without editing the draft', async () => {
+    await load('?app=1&workspaces=1&section=sessions&forkFixture=1');
+    const session = '[data-session-id="Default chat"] .session-index-open';
+    await waitFor(`!!document.querySelector(${JSON.stringify(session)})`, 'conversation available');
+    await click(session);
+    const body = '.response-final-answer .message-markdown p';
+    await waitFor(`document.querySelector(${JSON.stringify(body)})?.textContent === 'assistant one'`, 'first answer');
+    const editor = '.reference-editor';
+    await focus(editor);
+    await win.webContents.insertText('existing draft');
+    await settle();
+    await js(`Object.defineProperty(navigator, 'clipboard', { configurable:true, value:{ writeText:async text=>{window.copied=text} } });
+      window.lxe.desktop.showConversationLinkMenu = async request => {
+        window.menuRequest = request;
+        getSelection().removeAllRanges();
+        return window.menuAction;
+      }; void 0;`);
+    const menu = async (selector, action, selected = false) => {
+      assert.equal(await js(`(() => {
+        const element = document.querySelector(${JSON.stringify(selector)});
+        const range = document.createRange();
+        if (${selected}) {
+          range.setStart(element.firstChild, 0);
+          range.setEnd(element.firstChild, 9);
+          getSelection().removeAllRanges(); getSelection().addRange(range);
+        }
+        const rect = (${selected} ? range : element).getBoundingClientRect();
+        window.menuAction = ${JSON.stringify(action)};
+        return !element.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true, cancelable:true, button:2,
+          clientX:rect.left + 3, clientY:rect.top + rect.height/2}));
+      })()`), true);
+      await settle();
+    };
+    await menu('.user-reference-text', 'copy-message');
+    assert.equal(await js("window.copied"), "user one");
+    await menu(body, 'copy-message');
+    assert.equal(await js("window.copied"), "assistant one");
+    assert.equal(await js("menuRequest.kind"), "message");
+    await menu(body, 'copy-selection', true);
+    assert.equal(await js("window.copied"), "assistant");
+    assert.equal(await js("menuRequest.selection"), "copy-and-quote");
+    await menu(body, 'quote-selection', true);
+    const draft = "sessionStorage.getItem('lxe.composer-draft.' + document.querySelector('.reference-editor').dataset.session)";
+    assert.equal(await js(draft), 'existing draft');
+    assert.equal(await js("document.activeElement.matches('.reference-editor')"), true);
+    await click('.composer-quotes .message-quote-open');
+    await waitFor("document.querySelector('.quote-preview blockquote')?.textContent === 'assistant'", 'quote preview');
+    await key('Escape');
+    assert.equal(await js("!!document.querySelector('.composer-quotes')"), true);
+    await click('.composer-quotes .quote-icon');
+    assert.equal(await js("!!document.querySelector('.composer-quotes')"), false);
+    assert.equal(await js(draft), 'existing draft');
+    await win.webContents.insertText('x'.repeat(10000 - (await js(draft)).length));
+    await settle();
+    const fullDraft = await js(draft);
+    assert.equal(fullDraft.length, 10000);
+    assert.ok(fullDraft.includes('existing draft'));
+    await menu(body, 'quote-selection', true);
+    await waitFor("Boolean(document.querySelector('.composer-quotes'))", 'quote added to a long draft');
+    assert.equal(await js(draft), fullDraft);
+    await click('.composer-quotes .quote-icon');
+    await menu(body, 'fork');
+    await waitFor("document.querySelector('.conversation-header h2')?.textContent === 'Default chat(1)'", 'fork from reply body');
+    assert.deepEqual((await state()).calls.filter(c=>c.operation==='sessions.fork').at(-1).input, { session_id:'Default chat', turn_id:'one' });
+    assert.equal(await js("document.querySelector('.reference-editor').textContent"), "");
+  });
+  await step('selection quotes keep comments separate from the draft until confirmed and sent', async () => {
+    await load('?app=1&workspaces=1&section=sessions&forkFixture=1&quoteHistory=1');
+    const shopToggle = '[data-workspace-directory="/fixture/shop"] .workspace-group-toggle';
+    await waitFor(`!!document.querySelector('${shopToggle}')`, 'shop workspace loaded');
+    const wasExpanded = await js(`document.querySelector('${shopToggle}').getAttribute('aria-expanded') === 'true'`);
+    if (!wasExpanded) await click(shopToggle);
+    await click('[data-session-id="Shop chat 2"] .session-index-open');
+    await waitFor("document.querySelector('.response-final-answer .message-markdown p')?.textContent === 'assistant one'", 'shop conversation ready');
+    const body = '.response-final-answer .message-markdown p';
+    const card = '.selection-quote-card';
+    const field = card + ' textarea';
+    const selectText = async () => {
+      await js(`(() => {
+        const element = document.querySelector('${body}');
+        element.scrollIntoView({block:'center'});
+        const r = document.createRange(); r.selectNodeContents(element);
+        getSelection().removeAllRanges(); getSelection().addRange(r);
+      })()`);
+      await waitFor("!!document.querySelector('.quote-trigger')", 'selection quote action');
+    };
+    const openCard = async () => {
+      const point = await js(`(() => { const r = document.querySelector('.quote-trigger').getBoundingClientRect(); return {x: Math.round(r.left+r.width/2), y: Math.round(r.top+r.height/2)}; })()`);
+      win.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...point });
+      win.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...point });
+      await waitFor(`document.activeElement.matches('${field}')`, 'comment editor focused');
+    };
+    const select = async () => { await selectText(); await openCard(); };
+    const outside = () => js("document.querySelector('.conversation-body').dispatchEvent(new PointerEvent('pointerdown', {bubbles:true,button:0}))");
+    await focus('.reference-editor');
+    await win.webContents.insertText('my draft');
+    await settle();
+    await selectText();
+    await checkBorderlessLayer(win, '.selection-quote:has(.quote-trigger)', 'selection-toolbar');
+    await openCard();
+    // The textarea autofocuses on opening. Measure the card's resting shadow after focus leaves.
+    await js(`document.querySelector('${field}').blur()`);
+    await checkBorderlessLayer(win, '.selection-quote:has(.selection-quote-card)', 'selection-card');
+    await outside(); await settle();
+    assert.equal(await js(`!!document.querySelector('${card}')`), false);
+    await select();
+    const fieldHeight = () => js(`document.querySelector('${field}').clientHeight`);
+    const initialHeight = await fieldHeight();
+    assert.equal(await js(`document.querySelector('${card} blockquote').textContent`), 'assistant one');
+    assert.equal(await js("CSS.highlights.get('lxe-quote-source').values().next().value.toString()"), 'assistant one');
+    assert.ok(await js(`document.querySelector('${card}').getBoundingClientRect().height <= 70`), 'short excerpt and empty editor stay compact');
+    await win.webContents.insertText('line\n'.repeat(3));
+    await settle();
+    assert.ok(await fieldHeight() > initialHeight, 'multiline comments expand the editor');
+    await win.webContents.insertText('line\n'.repeat(20));
+    await waitFor(`document.querySelector('${field}').scrollHeight > document.querySelector('${field}').clientHeight`, 'long comment scrolls inside the editor');
+    await click(card + ' .quote-icon');
+    assert.equal(await js(`!!document.querySelector('${card}')`), false);
+    assert.equal(await js("CSS.highlights.has('lxe-quote-source')"), false);
+    await select();
+    await win.webContents.insertText('unconfirmed');
+    await js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',isComposing:true,bubbles:true,cancelable:true}))`);
+    await js(`(() => {
+      const field = document.activeElement;
+      const enter = () => field.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true}));
+      field.dispatchEvent(new CompositionEvent('compositionstart', {bubbles:true}));
+      enter();
+      field.dispatchEvent(new CompositionEvent('compositionend', {bubbles:true}));
+      enter();
+    })()`);
+    assert.equal(await js(`document.querySelector('${field}').value`), 'unconfirmed');
+    await key('Escape');
+    assert.equal(await js(`!!document.querySelector('${card}')`), false);
+    assert.equal(await js("document.querySelector('.reference-editor').textContent"), 'my draft');
+    await select();
+    assert.equal(await js(`document.querySelector('${field}').value`), '');
+    await win.webContents.insertText('why?');
+    await outside(); await settle();
+    assert.equal(await js(`document.querySelector('${field}').value`), 'why?');
+    await key('Enter', ['shift']);
+    await win.webContents.insertText('details');
+    const multilineComment = 'why?\ndetails';
+    assert.equal(await js(`document.querySelector('${field}').value`), multilineComment);
+    await key('Enter');
+    assert.equal(await js(`!!document.querySelector('${card}')`), false);
+    assert.equal(await js("document.querySelector('.reference-editor').textContent"), 'my draft');
+    assert.equal((await state()).calls.filter(c => c.operation === 'sessions.send').length, 0);
+    await click('[data-session-id="Default chat"] .session-index-open');
+    await waitFor("!document.querySelector('.composer-quotes')", 'quotes are scoped to their conversation');
+    await load('?app=1&workspaces=1&section=sessions&forkFixture=1&quoteHistory=1');
+    await waitFor(`!!document.querySelector('[data-session-id="Shop chat 2"] .session-index-open')`, 'shop chat restored');
+    await click('[data-session-id="Shop chat 2"] .session-index-open');
+    await waitFor("document.querySelector('.reference-editor')?.textContent === 'my draft' && !!document.querySelector('.composer-quotes .message-quote-open')", 'draft and quote restored after reload');
+    await click('.composer-quotes .message-quote-open');
+    assert.equal(await js("document.querySelector('.quote-preview blockquote').textContent"), 'assistant one');
+    assert.equal(await js("document.querySelector('.quote-preview p').textContent"), multilineComment);
+    await key('Escape');
+    await select();
+    await click('.quote-confirm'); // No comment stages an ordinary excerpt.
+    const bubble = '.message-card.role-user:has(.sent-message-quotes)';
+    const checkBubble = async () => {
+      await waitFor(`document.querySelector('${bubble} .user-reference-text')?.textContent === 'my draft'`, 'reader-facing message body');
+      assert.equal(await js(`document.querySelector('${bubble}').textContent.includes('<!--')`), false);
+      assert.equal(await js(`document.querySelectorAll('${bubble} .quote-icon').length`), 0);
+      for (const [index, comment] of [[1, multilineComment], [2, '']]) {
+        const group = `${bubble} .sent-message-quote:nth-child(${index})`;
+        assert.equal(await js(`document.querySelector('${group} blockquote').innerText`), 'assistant one');
+        assert.equal(await js(`document.querySelector('${group} blockquote + p')?.innerText ?? ''`), comment);
+        await click(`${group} .sent-quote-open`);
+        assert.equal(await js("document.querySelector('.quote-preview blockquote').textContent"), 'assistant one');
+        assert.equal(await js("document.querySelector('.quote-preview p')?.textContent ?? ''"), comment);
+        await key('Escape');
+      }
+    };
+    await js("behavior.failWorkspaceSend(true)");
+    await click('.conversation-send-button');
+    await waitFor("document.querySelector('.conversation-compose-error')?.textContent.includes('EACCES')", 'send error');
+    assert.equal(await js("document.querySelector('.reference-editor').textContent"), 'my draft');
+    assert.equal(await js("!!document.querySelector('.composer-quotes')"), true);
+    await js("behavior.failWorkspaceSend(false);behavior.holdWorkspaceSend(true)");
+    await click('.conversation-send-button');
+    await checkBubble();
+    await js("behavior.releaseWorkspaceSend()");
+    await waitFor("!document.querySelector('.composer-quotes') && !document.querySelector('.reference-editor').textContent", 'sent quotes clear');
+    assert.equal((await state()).calls.findLast(c=>c.operation==='sessions.send').input.text, '<!-- reply 1 -->\n> assistant one\n\nwhy?\ndetails\n\n\n<!-- attach -->\n> assistant one\n\nmy draft');
+    await load('?app=1&workspaces=1&section=sessions&forkFixture=1&quoteHistory=1');
+    await click('[data-session-id="Shop chat 2"] .session-index-open');
+    await checkBubble();
+    const longLine = 'unbroken'.repeat(18);
+    const history = '<!-- reply 1 -->\n> first line\n> ' + longLine + '\n\nmy comment\n\n\nfinal text';
+    await js(`sessionStorage.setItem('sent-quote-fixture.Shop chat 2', ${JSON.stringify(history)})`);
+    await load('?app=1&workspaces=1&section=sessions&forkFixture=1&quoteHistory=1');
+    await click('[data-session-id="Shop chat 2"] .session-index-open');
+    await waitFor(`document.querySelector('${bubble} .user-reference-text')?.textContent === 'final text'`, 'multiline quote from history');
+    for (const [lang, lineHeight] of [['en', '22.5px'], ['zh-CN', '24px']]) {
+      const typography = await js(`(() => {
+        const card = document.querySelector('${bubble}');
+        card.lang = '${lang}';
+        const metrics = ['.user-reference-text', '.sent-quote-open', 'blockquote + p'].map(selector => {
+          const style = getComputedStyle(card.querySelector(selector));
+          return [style.fontSize, style.lineHeight, style.fontWeight];
+        });
+        card.removeAttribute('lang');
+        return metrics;
+      })()`);
+      for (const style of typography) assert.deepEqual(style, ['15px', lineHeight, '400'], lang);
+    }
+    for (const theme of ['dark', 'light']) {
+      const layout = await js(`(() => {
+        document.documentElement.dataset.theme = '${theme}';
+        const card = document.querySelector('${bubble}');
+        const excerpt = card.querySelector('.sent-quote-open');
+        const comment = card.querySelector('blockquote + p');
+        return {
+          excerpt: excerpt.innerText, wraps: excerpt.clientHeight > 2 * parseFloat(getComputedStyle(excerpt).lineHeight),
+          fits: excerpt.scrollWidth <= excerpt.clientWidth && excerpt.getBoundingClientRect().right <= card.getBoundingClientRect().right,
+          rail: parseFloat(getComputedStyle(excerpt.parentElement).borderInlineStartWidth),
+          quoteColor: getComputedStyle(excerpt).color, commentColor: getComputedStyle(comment).color,
+          bodyColor: getComputedStyle(card.querySelector('.user-reference-text')).color,
+        };
+      })()`);
+      assert.equal(layout.excerpt, 'first line\n' + longLine);
+      assert.ok(layout.wraps && layout.fits && layout.rail > 0, theme + ' inline excerpt wraps within the bubble beside its rule');
+      assert.notEqual(layout.quoteColor, layout.commentColor);
+      assert.equal(layout.commentColor, layout.bodyColor);
+    }
+    await click('[data-session-id="Default chat"] .session-index-open');
+    if (!wasExpanded) await click(shopToggle);
+  });
+  await step('long composer quotes keep their remove buttons in view', async () => {
+    const quotes = [
+      {id: 'plain', text: '合同模板与系统记录的版本。'.repeat(60), comment: ''},
+      {id: 'reply', text: 'purchase_contract_'.repeat(70) + '.xlsx\nSecond line', comment: 'Check this version'},
+    ];
+    await js(`sessionStorage.setItem('lxe.composer-quotes.Default chat', ${JSON.stringify(JSON.stringify(quotes))})`);
+    await load('?app=1&workspaces=1&section=sessions&forkFixture=1');
+    await click('[data-session-id="Default chat"] .session-index-open');
+    const list = '.composer-quotes';
+    await waitFor(`document.querySelectorAll('${list} .message-quote-row').length === 2`, 'both quotes restored');
+    for (const width of ['', '320px']) {
+      await js(`document.querySelector('.conversation-composer').style.maxWidth = '${width}'`);
+      await settle();
+      const layout = await js(`(() => {
+        const list = document.querySelector('.composer-quotes');
+        return {
+          viewport: list.clientWidth, content: list.scrollWidth,
+          rows: [...list.children].map(row => {
+            const label = row.querySelector('.message-quote-open > span');
+            const button = row.querySelector('.quote-icon'), rect = button.getBoundingClientRect();
+            return { truncated: label.scrollWidth > label.clientWidth,
+              reachable: button.contains(document.elementFromPoint(rect.x + rect.width/2, rect.y + rect.height/2)) };
+          })
+        };
+      })()`);
+      assert.ok(layout.content <= layout.viewport + 1, `quote list overflows: ${JSON.stringify(layout)}`);
+      for (const row of layout.rows) assert.ok(row.truncated && row.reachable, JSON.stringify(row));
+    }
+    for (const quote of quotes) {
+      await click(list + ' .message-quote-open');
+      assert.equal(await js("document.querySelector('.quote-preview blockquote').textContent"), quote.text);
+      assert.equal(await js("document.querySelector('.quote-preview p')?.textContent ?? ''"), quote.comment);
+      await key('Escape');
+      await click(list + ' .quote-icon');
+    }
+    assert.equal(await js("!!document.querySelector('.composer-quotes')"), false);
   });
   await step('assistant Markdown links open in the originating session file sidebar', async () => {
     await load('?app=1&workspaces=1&section=sessions&fileLinks=1');
     const report = '.conversation-feed .markdown-file-link[title="reports/测试 report.md"]';
+    const website = '.conversation-feed .message-markdown a[href="https://example.com/docs"]';
     const shopToggle = '[data-workspace-directory="/fixture/shop"] .workspace-group-toggle';
     await waitFor(`Boolean(document.querySelector(${JSON.stringify(shopToggle)}))`, 'shop workspace');
     await click(shopToggle);
@@ -480,21 +880,31 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
       await click(row);
       await waitFor(`document.querySelector('.conversation-header h2')?.textContent === ${JSON.stringify(session)} && Boolean(document.querySelector(${JSON.stringify(report)}))`, 'report link in selected chat');
       if (session === 'Default chat') {
-        const element = `document.querySelector(${JSON.stringify(report)})`;
-        const colors = () => js(`((s) => [s.color, s.textDecorationColor])(getComputedStyle(${element}))`);
-        for (const theme of ['light', 'dark']) {
-          await js(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}; ${element}.scrollIntoView({ block: 'center' })`);
+        async function checkHover(selector, theme) {
+          const element = `document.querySelector(${JSON.stringify(selector)})`;
+          const colors = () => js(`((s) => [s.color, s.textDecorationColor])(getComputedStyle(${element}))`);
+          await js(`${element}.scrollIntoView({ block: 'center' })`);
           win.webContents.sendInputEvent({ type: 'mouseMove', x: 1, y: 1 });
           await settle();
           const [text, underline] = await colors();
           assert.notEqual(underline, text);
-          const point = await js(`((r) => ({x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2)}))(${element}.getBoundingClientRect())`);
+          // The link can wrap; aim at its first line box.
+          const point = await js(`((r) => ({x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2)}))(${element}.getClientRects()[0])`);
+          assert.ok(await js(`${element}.contains(document.elementFromPoint(${point.x}, ${point.y}))`), `${theme} ${selector} is visible`);
           win.webContents.sendInputEvent({ type: 'mouseMove', ...point });
-          await waitFor(`${element}.matches(':hover')`, theme + ' file link hover');
-          assert.deepEqual(await colors(), [text, text]);
+          await waitFor(`${element}.matches(':hover')`, `${theme} ${selector} hover`);
+          assert.deepEqual(await colors(), [text, text], `${theme} ${selector} hover colors`);
           win.webContents.sendInputEvent({ type: 'mouseMove', x: 1, y: 1 });
           await settle();
           assert.deepEqual(await colors(), [text, underline]);
+          return [text, underline];
+        }
+        for (const theme of ['dark', 'light']) {
+          // Release follow mode so both links can scroll into view.
+          await js(`document.documentElement.dataset.theme = ${JSON.stringify(theme)};
+            document.querySelector('.conversation-transcript').dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -50 }))`);
+          const fileColors = await checkHover(report, theme);
+          assert.deepEqual(await checkHover(website, theme), fileColors);
         }
       }
       await focus(report);
@@ -521,11 +931,35 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,key,focus,sett
     await waitFor("!!document.querySelector('.file-sidebar .code-line[data-line=\"1\"]')", 'return to beginning of distant source link');
     await click(link(9999));
     await waitFor("!!document.querySelector('.file-sidebar .file-line-missing')", 'line past end of file');
-    await click('.conversation-feed .markdown-file-link[data-linked-path="/fixture/shared/reference.ts"]');
+    const menu = async (selector, action) => js(`(() => {
+      window.lxe.desktop.showConversationLinkMenu = async request => { window.lastLinkMenu = request; return ${JSON.stringify(action)}; };
+      const link = document.querySelector(${JSON.stringify(selector)});
+      return !link.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
+    })()`);
+    assert.equal(await menu('.conversation-feed .markdown-file-link[data-linked-path="/fixture/shared/reference.ts"]', 'preview'), true);
+    assert.deepEqual(await js("lastLinkMenu.ref"), { kind: 'linked', session_id: 'Shop chat 1', path: '/fixture/shared/reference.ts' });
     await waitFor("document.querySelectorAll('.file-sidebar .file-target-line').length === 9", 'external file source range');
     assert.deepEqual(await js("Array.from(document.querySelectorAll('.file-sidebar .file-target-line'), row => Number(row.dataset.line))"),
       [42, 43, 44, 45, 46, 47, 48, 49, 50]);
     assert.ok((await state()).calls.some(call => call.operation === 'prepare' && call.input.ref.kind === 'linked'
       && call.input.ref.path === '/fixture/shared/reference.ts' && call.input.ref.session_id === 'Shop chat 1'));
+
+    await js(`Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { window.copied = text; } } });
+      let live;
+      window.lxe.tools = { subscribe: () => () => {}, call: async ({operation, input}) => {
+        if (operation === 'browser.create') return live ??= { ...input, mountSrc: 'about:blank#menu-test', title: 'Docs' };
+        if (operation === 'browser.get') return live;
+        if (operation === 'browser.visible') return true;
+      } }; void 0;`);
+    assert.equal(await menu(website, 'copy-message'), true);
+    await waitFor("window.copied?.includes('[查看完整分析]')", 'copy the whole reply from the website menu');
+    assert.equal(await js("lastLinkMenu.fork"), true);
+    assert.equal(await menu(website, 'sidebar'), true);
+    await waitFor("!!document.querySelector('.sidebar-browser-frame:not([hidden])')", 'open website in an active browser tab');
+    assert.equal(await js("document.querySelector('.tool-browser-restore') === null"), true);
+    assert.equal(await js("JSON.parse(localStorage.getItem('lxe.file-preview.v1.Shop chat 1')).tabs.find(t => t.kind === 'browser').url"), 'https://example.com/docs');
+    assert.equal(await menu(website, 'fork'), true);
+    await waitFor("document.querySelector('.conversation-header h2')?.textContent === 'Default chat(1)'", 'fork from the linked reply');
+    assert.deepEqual((await state()).calls.filter(call => call.operation === 'sessions.fork').at(-1).input, { session_id: 'Shop chat 1', turn_id: 'one' });
   });
 };

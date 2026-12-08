@@ -843,7 +843,7 @@ describe("TypeScriptAgentRuntime", () => {
     await runtime.stop();
   });
 
-  test("counts every skill read request and command call independently of execution results", async () => {
+  test("counts repeated Skill reads and reports exec failures as tool usage", async () => {
     const skillPath = join(process.cwd(), "skills/amazon-replenishment/SKILL.md");
     const store = new MemoryStore();
     const tools = new ToolRegistry();
@@ -885,7 +885,6 @@ describe("TypeScriptAgentRuntime", () => {
     const runtime = new TypeScriptAgentRuntime({ permissionPolicy,
       store,
       tools,
-      commandSkills: async () => [{ command: "lxeskill replenish store resolve", skill: "amazon-replenishment" }],
       provider: { summarize, turn: async () => responses.shift()! },
       emitter: { emit: async (request) => { emitted.push(request); }, typing: async () => undefined },
       systemPrompt: (context) => {
@@ -921,26 +920,17 @@ describe("TypeScriptAgentRuntime", () => {
       skill: "amazon-replenishment",
       module: "replenishment",
     }, { skill: "amazon-replenishment", module: "replenishment" }]);
-    expect(store.metrics[0]?.executions).toEqual([]);
+    expect(store.metrics[0]?.uses).toEqual([{
+      skill: "amazon-replenishment", module: "replenishment", source: "implicit",
+    }]);
+    expect(store.metrics[1]?.uses).toEqual([]);
     expect(store.metrics[1]?.tools).toContainEqual(expect.objectContaining({
       name: "exec",
       calls: 2,
       errors: 1,
     }));
     expect(store.metrics[1]?.activations).toEqual([]);
-    expect(store.metrics[1]?.executions).toEqual([
-      expect.objectContaining({
-        skill: "amazon-replenishment",
-        module: "replenishment",
-        command: "replenish store resolve",
-      }),
-      expect.objectContaining({
-        skill: "amazon-replenishment",
-        module: "replenishment",
-        command: "replenish store resolve",
-      }),
-    ]);
-    expect(JSON.stringify(store.metrics[1]?.executions)).not.toContain("--store-name");
+    expect(JSON.stringify(store.metrics[1])).not.toContain("--store-name");
     const failedToolResult = store.messages.flatMap((message) =>
       message.role === "tool" && Array.isArray(message.content)
         ? message.content.filter((block) => block.type === "tool_result" && block.is_error === true)
@@ -959,7 +949,7 @@ describe("TypeScriptAgentRuntime", () => {
     expect(displayedFailure?.error_block?.content).toBe("command failed");
   });
 
-  test("does not count static tool ownership as a skill execution", async () => {
+  test("does not count static tool ownership as a skill use", async () => {
     const store = new MemoryStore();
     const tools = new ToolRegistry();
     tools.register({
@@ -986,7 +976,7 @@ describe("TypeScriptAgentRuntime", () => {
     await runtime.runTurn(job(), handle());
     await runtime.stop();
 
-    expect(store.metrics[0]?.executions).toEqual([]);
+    expect(store.metrics[0]?.uses).toEqual([]);
   });
 
   test("keeps concurrent turns on the skill snapshot acquired at their own start", async () => {
@@ -1606,7 +1596,7 @@ describe("TypeScriptAgentRuntime", () => {
     await runtime.stop();
   });
 
-  test("uses lightweight batches for Desktop and a full terminal reconciliation frame", async () => {
+  test("uses item deltas and a terminal turn update for Desktop", async () => {
     const store = new MemoryStore();
     const frames: EmitRequest[] = [];
     const batches: DesktopStreamBatchRequest[] = [];
@@ -1622,7 +1612,7 @@ describe("TypeScriptAgentRuntime", () => {
           }
           await request.onEvent?.(eventFixture("text_end", "answer-1", ""));
           return messageFixture({
-            content: [{ type: "text", text: "desktop answer" }],
+            id: "answer-1", content: [{ type: "text", text: "desktop answer" }],
             stopReason: "stop",
             usage: { input_tokens: 1, output_tokens: 2 },
           });
@@ -1644,14 +1634,10 @@ describe("TypeScriptAgentRuntime", () => {
 
     expect(batches.length).toBeGreaterThan(0);
     expect(batches.flatMap((batch) => batch.mutations).some((mutation) =>
-      mutation.kind === "part_delta" && mutation.delta === "desktop answer")).toBe(true);
+      mutation.kind === "item_delta" && mutation.delta === "desktop answer")).toBe(true);
     const streamFrames = frames.filter((request) => request.emit_kind === "stream");
-    expect(streamFrames).toHaveLength(1);
-    expect(streamFrames[0]).toEqual(expect.objectContaining({
-      state: "final",
-      content: "desktop answer",
-      seq: batches.at(-1)!.seq + 1,
-    }));
+    expect(streamFrames).toHaveLength(0);
+    expect(batches.at(-1)?.mutations.at(-1)).toMatchObject({ kind: "turn_updated", state: "final" });
     await runtime.stop();
   });
 
@@ -1749,9 +1735,9 @@ describe("TypeScriptAgentRuntime", () => {
           desktopStream: async batch => {
             batches.push(batch);
             for (const mutation of batch.mutations) {
-              if (mutation.kind === "part_updated"
-                && mutation.part.type === "tool" && mutation.part.tool_step.status === status) {
-                displayed.resolve(mutation.part.tool_step);
+              if (mutation.kind === "item_upsert"
+                && mutation.item.kind === "tool" && mutation.item.tool.status === status) {
+                displayed.resolve(mutation.item.tool);
               }
             }
           },
@@ -1767,7 +1753,7 @@ describe("TypeScriptAgentRuntime", () => {
         expect(block?.content).toContain(text);
         expect(status === "success" ? step.error_block : step.result_block).toBeUndefined();
         expect(frames.some(frame => frame.state === "final")).toBe(false);
-        expect(batches.flatMap(batch => batch.mutations).filter(mutation => mutation.kind === "stream_updated")
+        expect(batches.flatMap(batch => batch.mutations).filter(mutation => mutation.kind === "turn_updated")
           .every(mutation => mutation.state === "delta")).toBe(true);
         const saved = store.messages.flatMap(message => message.role === "tool" && Array.isArray(message.content)
           ? message.content.filter(block => block.type === "tool_result" && block.tool_call_id === "live-result") : [])[0];
@@ -2253,6 +2239,41 @@ describe("TypeScriptAgentRuntime", () => {
     } finally { await runtime.stop(); }
   });
 
+  test.each(["pre_call", "overflow"] as const)("streams the %s compaction phase until the next model call", async trigger => {
+    const store = new MemoryStore();
+    store.messages = [{ role: "user", content: "a".repeat(120_000) }, { role: "assistant", content: "previous answer" }];
+    let latestPhase: string | undefined;
+    const observed: Array<string | undefined> = [];
+    const samplePhase = async () => {
+      // Keep the provider request in flight across a desktop stream batch.
+      await Bun.sleep(40);
+      observed.push(latestPhase);
+    };
+    const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store, tools: new ToolRegistry(), systemPrompt: "test",
+      contextWindowTokens: trigger === "pre_call" ? 45_000 : 100_000,
+      provider: {
+        summarize: async () => { await samplePhase(); return summarize(); },
+        turn: async () => {
+          await samplePhase();
+          if (trigger === "overflow" && observed.length === 1) throw new Error("maximum context length exceeded");
+          return messageFixture({ content: [{ type: "text", text: "done" }] });
+        },
+      },
+      emitter: { emit: async () => {}, typing: async () => {}, desktopStream: async batch => {
+        for (const mutation of batch.mutations) {
+          if (mutation.kind === "turn_updated" && mutation.state === "delta") latestPhase = mutation.display_metrics.phase;
+        }
+      } },
+    });
+    await runtime.start();
+    try {
+      const outcome = await runtime.runTurn(job({ source: { platform: "desktop" } }), handle());
+      expect(outcome.status).toBe("completed");
+      expect(observed).toEqual(trigger === "pre_call" ? ["compacting_context", "waiting_model"]
+        : ["waiting_model", "compacting_context", "waiting_model"]);
+    } finally { await runtime.stop(); }
+  });
+
   test.each(["success", "second overflow"] as const)("Gemini input overflow triggers one compacted retry: %s", async result => {
     const store = new MemoryStore();
     store.messages = [{ role: "user", content: "Archived request " + "a".repeat(90_000) },
@@ -2287,7 +2308,7 @@ describe("TypeScriptAgentRuntime", () => {
     } finally { await runtime.stop(); }
   });
 
-  test("forces one compaction and retries once after provider context overflow", async () => {
+  test.each(["short", "oversized"])("overflow compaction keeps the request with the Skill (%s)", async (size) => {
     const store = new MemoryStore();
     store.messages = [
       ...["old-1", "old-2", "old-3"].flatMap((label): RuntimeMessage[] => [
@@ -2297,14 +2318,18 @@ describe("TypeScriptAgentRuntime", () => {
     ];
     let providerCalls = 0;
     let summaryCalls = 0;
+    let turnPrefix = "";
     let retriedMessages: RuntimeMessage[] = [];
+    const task = "/report preserve the exact columns";
     const runtime = new TypeScriptAgentRuntime({ permissionPolicy,
       store,
       tools: new ToolRegistry(),
       contextWindowTokens: 100_000,
+      resolveInvokedSkill: async name => ({ name, root: "/skills/report", content: "Required columns\n".repeat(size === "short" ? 1 : 5_000) }),
       provider: {
-        summarize: async () => {
+        summarize: async request => {
           summaryCalls += 1;
+          if (request.kind === "midturn") turnPrefix = String(request.messages[0]?.content);
           return { text: "preserved old decision", usage: { input_tokens: 20, output_tokens: 5 } };
         },
         turn: async (request) => {
@@ -2322,13 +2347,18 @@ describe("TypeScriptAgentRuntime", () => {
       systemPrompt: "test",
     });
     await runtime.start();
-    const outcome = await runtime.runTurn(job(), handle());
+    const outcome = await runtime.runTurn(job({ user_input: task }), handle());
     expect(outcome).toEqual(expect.objectContaining({ status: "completed", reply: "recovered" }));
     expect(providerCalls).toBe(2);
-    expect(summaryCalls).toBe(1);
+    expect(summaryCalls).toBe(size === "short" ? 1 : 2);
     expect(JSON.stringify(retriedMessages)).toContain("preserved old decision");
+    const original = retriedMessages.find(m => m.role === "user" && m.message_id === "m1");
+    const keptOrSummarized = size === "short" ? original?.content : turnPrefix;
+    expect(keptOrSummarized).toContain(`</skill_content>\n\n${task}`);
     expect(store.replacements.some((messages) => JSON.stringify(messages).includes("preserved old decision"))).toBe(true);
-    expect(store.metrics.at(-1)).toEqual(expect.objectContaining({ api_calls: 3, input_tokens: 30, output_tokens: 7 }));
+    expect(store.metrics.at(-1)).toEqual(expect.objectContaining({
+      api_calls: providerCalls + summaryCalls, input_tokens: 10 + 20 * summaryCalls, output_tokens: 2 + 5 * summaryCalls,
+    }));
     await runtime.stop();
   });
 
@@ -2493,14 +2523,14 @@ describe("TypeScriptAgentRuntime", () => {
   test.each([false, true])("continues the same turn for steering during a final response (streamed: %s)", async streamed => {
     const store = new MemoryStore();
     const queue: ReturnType<RuntimeHandle["drainSteering"]> = [];
-    const frames: EmitRequest[] = [];
+    const batches: DesktopStreamBatchRequest[] = [];
     const requests: RuntimeProviderRequest[] = [];
     const runHandle: RuntimeHandle = { ...handle(), drainSteering: () => queue.splice(0) };
     const runtime = new TypeScriptAgentRuntime({ permissionPolicy,
       store, tools: new ToolRegistry(), systemPrompt: "test",
       provider: { summarize, turn: async request => {
         requests.push(request);
-        expect(frames.filter(frame => frame.state === "final")).toEqual([]);
+        expect(batches.flatMap(b => b.mutations).some(m => m.kind === "turn_updated" && m.state === "final")).toBe(false);
         expect(store.metrics).toEqual([]);
         const text = requests.length === 1 ? "原回答" : "已处理补充指令";
         if (streamed) {
@@ -2512,11 +2542,11 @@ describe("TypeScriptAgentRuntime", () => {
         if (requests.length === 1) {
           queue.push({ text: "先检查原因" }, { text: "  " }, { text: "然后解释" });
         }
-        return messageFixture({ content: [{ type: "text", text }], usage: { input_tokens: 3, output_tokens: 2 } });
+        return messageFixture({ id: `answer-${requests.length}`, content: [{ type: "text", text }], usage: { input_tokens: 3, output_tokens: 2 } });
       } },
       emitter: {
-        emit: async frame => { frames.push(structuredClone(frame)); },
-        desktopStream: async () => undefined,
+        emit: async () => {},
+        desktopStream: async batch => { batches.push(batch); },
         typing: async () => undefined,
       },
     });
@@ -2538,12 +2568,13 @@ describe("TypeScriptAgentRuntime", () => {
       expect(store.messageReasons.filter(reason => reason === "steering")).toHaveLength(2);
       expect(store.metrics).toHaveLength(1);
       expect(store.metrics[0]).toMatchObject({ input_tokens: 6, output_tokens: 4, api_calls: 2 });
-      const finals = frames.filter(frame => frame.emit_kind === "stream" && frame.state === "final");
-      expect(finals).toHaveLength(1);
-      expect(finals[0]).toMatchObject({ turn_id: "j1", content: "已处理补充指令", process_parts: [
-        expect.objectContaining({ type: "text", text: "原回答", presentation: "process", status: "completed" }),
-        expect.objectContaining({ type: "text", text: "已处理补充指令", presentation: "final", status: "completed" }),
-      ] });
+      const mutations = batches.flatMap(b => b.mutations);
+      expect(mutations.at(-1)).toMatchObject({ kind: "turn_updated", state: "final" });
+      const items = new Map(mutations.flatMap(m => m.kind === "item_upsert" ? [[m.item.id, m.item] as const] : []));
+      expect([...items.values()]).toMatchObject([
+        { id: "answer-1:0", kind: "text", text: "原回答", presentation: "process", status: "completed" },
+        { id: "answer-2:0", kind: "text", text: "已处理补充指令", presentation: "final", status: "completed" },
+      ]);
       expect(queue).toEqual([]);
     } finally { await runtime.stop(); }
   });
@@ -2911,7 +2942,36 @@ test("accounts failed attempts once and isolates their streamed text from the re
   expect(terminal.process_parts.filter((p) => p.type === "text").map((p) => p.status)).toEqual(["error", "completed"]);
 });
 
-test.each(["error", "aborted"] as const)("archives streamed text on %s and omits it on resume and fork", async reason => {
+test.each(["mixed", "empty"] as const)("saves only visible blocks from an interrupted %s reply", async scenario => {
+  const store = new MemoryStore();
+  const mixed = scenario === "mixed";
+  const failed = messageFixture({ stopReason: "error", content: [
+    { type: "text", text: mixed ? "first" : "", textSignature: "text-signature" },
+    { type: "tool_call", id: "unfinished", name: "orders" },
+    { type: "thinking", thinking: mixed ? "checking" : "", thinkingSignature: "thinking-signature" },
+    { type: "thinking", thinking: "", redacted: mixed, thinkingSignature: "opaque" },
+    { type: "thinking", thinking: "" },
+  ] });
+  const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store, tools: new ToolRegistry(), systemPrompt: "test",
+    provider: { summarize, turn: async request => {
+      await request.onEvent?.({ type: "error", reason: "error", error: failed });
+      throw new RuntimeProviderError("connection lost", "test", "transport", false);
+    } },
+    emitter: { emit: async () => {}, typing: async () => {} },
+  });
+  await runtime.start();
+  try {
+    expect((await runtime.runTurn(job(), handle())).status).toBe("error");
+    const partials = store.messages.filter((_, index) => store.messageReasons[index] === "assistant_partial");
+    expect(partials.map(message => message.content)).toEqual(mixed ? [[
+      { type: "text", text: "first", textSignature: "text-signature", contentIndex: 0 },
+      { type: "thinking", thinking: "checking", thinkingSignature: "thinking-signature", contentIndex: 2 },
+      { type: "thinking", thinking: "", redacted: true, thinkingSignature: "opaque", contentIndex: 3 },
+    ]] : []);
+  } finally { await runtime.stop(); }
+});
+
+test.each(["error", "aborted"] as const)("archives streamed reasoning and text on %s and omits both on resume and fork", async reason => {
   const root = mkdtempSync(join(tmpdir(), "lxe-partial-"));
   const store = new SqliteRuntimeStore(join(root, "agent.sqlite3"));
   const controller = new AbortController();
@@ -2957,9 +3017,9 @@ test.each(["error", "aborted"] as const)("archives streamed text on %s and omits
       const partial = readTranscript().filter(entry => entry.reason === "assistant_partial");
       expect(partial).toHaveLength(1);
       expect(partial[0]?.message).toMatchObject({ stopReason: reason, content: [
+        { type: "thinking", thinking: "private reasoning", contentIndex: 0 },
         { type: "text", text: "unfinished summary", contentIndex: 1 },
       ] });
-      expect(JSON.stringify(partial)).not.toContain("private reasoning");
       expect(JSON.stringify(partial)).not.toContain("unfinished-tool");
       expect((await runtime.runTurn(job({ session_id: id, job_id: "continue-" + id, message_id: "m2", user_input: "continue" }), handle())).status).toBe("completed");
       expect(readTranscript().filter(entry => entry.reason === "assistant_partial")).toEqual(partial);
@@ -2968,6 +3028,7 @@ test.each(["error", "aborted"] as const)("archives streamed text on %s and omits
     for (const request of subsequentRequests) {
       const body = JSON.stringify(request);
       expect(body).toContain("20 orders");
+      expect(body).not.toContain("private reasoning");
       expect(body).not.toContain("unfinished summary");
       expect(body).not.toContain("unfinished-tool");
       expect(body.includes("<turn_aborted>")).toBe(reason === "aborted");
@@ -3197,10 +3258,41 @@ test.each(["error","cancelled"] as const)("saves final consumption on %s without
   await runtime.start();
   expect((await runtime.runTurn(job(),turnHandle)).status).toBe(status);
   expect(store.turnEnds).toEqual([{ turnId: "j1", status }]);
-  expect(store.messageReasons).not.toContain("assistant_partial");
+  expect(store.messageReasons.filter(reason => reason === "assistant_partial")).toHaveLength(1);
+  expect(store.messages[store.messageReasons.indexOf("assistant_partial")]?.content).toEqual([
+    { type: "thinking", thinking: "unfinished reasoning", contentIndex: 0 },
+  ]);
   await runtime.stop();
   expect(snapshots.at(-1)).toMatchObject({input_tokens:100,output_tokens:3,context_source:"estimated"});
   expect(snapshots.at(-1)!.context_tokens).toBe(snapshots.at(-2)!.context_tokens);
+});
+
+test("resuming after interrupted reasoning excludes it from the first occupancy snapshot", async () => {
+  const { requestContextTokenEstimate } = await import("../../src/engine/context");
+  const store = new MemoryStore() as MemoryStore & Pick<RuntimeStore, "beginContextDisplay" | "saveContextDisplay">;
+  store.messages = [
+    { role: "user", content: "earlier question" },
+    messageFixture({ stopReason: "aborted", content: [{ type: "thinking", thinking: "unfinished reasoning", contentIndex: 0 }] }),
+  ];
+  const tokens: number[] = [];
+  store.beginContextDisplay = async () => "epoch";
+  store.saveContextDisplay = async (_id, _epoch, snapshot) => { tokens.push(snapshot.context_tokens); };
+  let expectedInitial: number | undefined;
+  const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store, tools: new ToolRegistry(), systemPrompt: "test",
+    provider: { summarize, turn: async request => {
+      // The runtime appends the first environment message after publishing its initial estimate.
+      const history = request.messages.filter(message => !(message.role === "user" && message.environmentContext));
+      expectedInitial = requestContextTokenEstimate(request.system, history, request.tools);
+      return messageFixture({ content: [{ type: "text", text: "continued" }] });
+    } },
+    emitter: { emit: async () => {}, typing: async () => {} },
+  });
+  await runtime.start();
+  try {
+    expect((await runtime.runTurn(job(), handle())).status).toBe("completed");
+    expect(tokens[0]).toBeDefined();
+    expect(tokens[0]).toBe(expectedInitial);
+  } finally { await runtime.stop(); }
 });
 
 test.each(["read", "text", "mcp", "failed", "storage-failed", "cancelled"] as const)("image view runtime delivery: %s", async scenario => {
@@ -3238,8 +3330,8 @@ test.each(["read", "text", "mcp", "failed", "storage-failed", "cancelled"] as co
     expect(store.imageViews).toHaveLength(scenario === "read" ? 2 : 0);
     expect(JSON.stringify(batches)).not.toContain("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=");
     const seen = new Set(batches.flatMap(batch => batch.mutations.flatMap(mutation =>
-      mutation.kind === "part_updated" && mutation.part.type === "tool" && mutation.part.tool_step.image_view
-        ? [mutation.part.tool_step.image_view.view_id] : [])));
+      mutation.kind === "item_upsert" && mutation.item.kind === "tool" && mutation.item.tool.image_view
+        ? [mutation.item.tool.image_view.view_id] : [])));
     expect(seen.size).toBe(scenario === "read" ? 2 : 0);
   } finally { await runtime.stop(); }
 });
@@ -3247,14 +3339,14 @@ test.each(["read", "text", "mcp", "failed", "storage-failed", "cancelled"] as co
 describe("skill loading", () => {
   test.each([
     { scenario: "business phrase", text: "查询越南备货", currentFile: false, previousFile: false },
-    { scenario: "calculation request with XLSX", text: "帮我计算一下越南备货", currentFile: true, previousFile: false },
+    { scenario: "spreadsheet calculation request with XLSX", text: "帮我计算一下这个表", currentFile: true, previousFile: false },
     { scenario: "XLSX upload alone", text: "", currentFile: true, previousFile: false },
     { scenario: "reply after an XLSX upload", text: "继续查询", currentFile: false, previousFile: true },
   ])("leaves $scenario to the model without loading a Skill or probing attachments", async ({ text, currentFile, previousFile }) => {
     const store = new MemoryStore(), tools = new ToolRegistry();
     let loads = 0, attachmentReads = 0, executions = 0, providerCalls = 0;
-    const attachment = { type: "local_file", attachment_id: "vietnam-template", turn_id: previousFile ? "previous-turn" : "j1",
-      path: "/uploads/东南亚越南备货清单.xlsx", name: "东南亚越南备货清单.xlsx", size_bytes: 100,
+    const attachment = { type: "local_file", attachment_id: "uploaded-workbook", turn_id: previousFile ? "previous-turn" : "j1",
+      path: "/uploads/workbook.xlsx", name: "workbook.xlsx", size_bytes: 100,
       media_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ts: 1 };
     if (previousFile) store.messages = [{ role: "user", message_id: "previous-message", content: [attachment] }];
     store.resolveAttachment = async () => { attachmentReads++; return undefined; };
@@ -3262,14 +3354,14 @@ describe("skill loading", () => {
       execute: async () => { executions++; return { content: [] }; } });
     const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store, tools,
       emitter: { emit: async () => {}, typing: async () => {} },
-      skillSnapshot: () => ({ names: ["vietnam-replenishment"], modules: { "vietnam-replenishment": "replenishment" },
-        prompt: "Available skills: vietnam-replenishment — /skills/vietnam-replenishment/SKILL.md" }),
+      skillSnapshot: () => ({ names: ["unrequested-skill"], modules: { "unrequested-skill": "fixture" },
+        prompt: "Available skills: unrequested-skill — /skills/unrequested-skill/SKILL.md" }),
       systemPrompt: context => context.skillPrompt,
-      resolveInvokedSkill: async name => { loads++; return { name, root: "/skills/vietnam-replenishment", content: "Unrequested skill instructions" }; },
+      resolveInvokedSkill: async name => { loads++; return { name, root: "/skills/unrequested-skill", content: "Unrequested skill instructions" }; },
       provider: { summarize, turn: async request => {
         providerCalls++;
-        expect(request.system).toContain("Available skills: vietnam-replenishment");
-        expect(request.system).toContain("/skills/vietnam-replenishment/SKILL.md");
+        expect(request.system).toContain("Available skills: unrequested-skill");
+        expect(request.system).toContain("/skills/unrequested-skill/SKILL.md");
         expect(JSON.stringify(request.messages)).not.toContain("<skill_content");
         expect(JSON.stringify(request.messages)).not.toContain("Unrequested skill instructions");
         if (currentFile || previousFile) expect(JSON.stringify(request.messages)).toContain(attachment.path);
@@ -3314,6 +3406,12 @@ describe("skill loading", () => {
   test("injects only direct input, exposes owned tools, persists immutable load evidence and avoids replay loads", async () => {
     const store = new MemoryStore(), tools = new ToolRegistry(), looked: string[] = [];
     store.messages = [{ role: "user", content: "/history-skill" }];
+    const task = "use /office-xlsx /office-xlsx /missing-skill";
+    const inputBlocks = [
+      { type: "text", text: task }, { type: "text", text: "attachment /attachment-skill" },
+      { type: "local_file", attachment_id: "sheet", turn_id: "j1", path: "/uploads/report.xlsx", name: "report.xlsx",
+        size_bytes: 100, media_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ts: 1 },
+    ];
     tools.register({ name: "office_action", description: "fixture", input_schema: { type: "object" }, exposure: "deferred", ownerSkills: ["office-xlsx"], execute: async () => ({ content: [] }) });
     let calls = 0;
     const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store, tools, systemPrompt: "test",
@@ -3322,22 +3420,26 @@ describe("skill loading", () => {
       provider: { summarize, turn: async request => {
         if (calls++ === 0) {
           expect(request.tools.some(t => t.name === "office_action")).toBe(true);
-          expect(JSON.stringify(request.messages)).toContain("Unique instructions");
-          expect(request.messages.filter(m => m.role === "user" && typeof m.content === "string" && m.content.startsWith("<skill_content"))).toHaveLength(1);
         }
+        const original = request.messages.find(m => m.role === "user" && m.message_id === "m1");
+        expect(JSON.stringify(request.messages).match(/Unique instructions/g)).toHaveLength(1);
+        expect(original?.content).toEqual([{ type: "text", text: expect.stringContaining("Unique instructions") }, ...inputBlocks]);
         return messageFixture({ stopReason: "stop", content: [{ type: "text", text: "done" }] });
       } },
     });
     await runtime.start();
     try {
-      await runtime.runTurn(job({ user_input: "use /office-xlsx /office-xlsx /missing-skill", user_content_blocks: [{ type: "text", text: "attachment /attachment-skill" }] }), handle());
+      expect((await runtime.runTurn(job({ user_input: task, user_content_blocks: inputBlocks }), handle())).status).toBe("completed");
       expect(looked).toEqual(["office-xlsx", "missing-skill"]);
       const user = store.messages.find(m => m.role === "user" && m.message_id === "m1");
+      expect(user).toMatchObject({ content: inputBlocks });
       expect(user && "invoked_skills" in user && user.invoked_skills).toEqual(["office-xlsx"]);
+      expect(store.metrics[0]?.uses).toEqual([{ skill: "office-xlsx", module: "", source: "explicit" }]);
       expect(store.messageReasons.filter(r => r === "skill_invocation")).toHaveLength(1);
       expect(store.metrics[0]?.activations).toEqual([]);
-      await runtime.runTurn(job({ job_id: "j2", user_input: "continue" }), handle());
+      expect((await runtime.runTurn(job({ job_id: "j2", message_id: "m2", user_input: "continue" }), handle())).status).toBe("completed");
       expect(looked).toEqual(["office-xlsx", "missing-skill"]);
+      expect(store.metrics[1]?.uses).toEqual([]);
     } finally { await runtime.stop(); }
   });
   test("real skill-load errors stop before provider and are not reported as success", async () => {
@@ -3361,18 +3463,22 @@ test("explicit skills deduplicate a steering batch and never scan tool output", 
   const store = new MemoryStore(), tools = new ToolRegistry(), looked: string[] = [];
   const queue: ReturnType<RuntimeHandle["drainSteering"]> = [];
   let round = 0, invalidations = 0;
-  tools.register({ name: "fixture", description: "fixture", input_schema: { type: "object" }, execute: async () => ({ content: [{ type: "text", text: "/tool-output-skill" }] }) });
+  tools.register({ name: "read", description: "fixture", input_schema: { type: "object" }, execute: async () => ({ content: [{ type: "text", text: "/tool-output-skill" }] }) });
   const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store, tools, systemPrompt: "test",
     emitter: { emit: async () => {}, typing: async () => {} },
     onToolResult: () => { invalidations++; },
-    toolExposure: { allowedSkills: new Set(["one", "two"]) },
+    skillSnapshot: () => ({ names: ["one", "two"], prompt: "", modules: { one: "demo", two: "demo" },
+      locations: { [skillPathKey("/skills/one/SKILL.md")]: "one" } }),
     resolveInvokedSkill: async name => { looked.push(name); return { name, root: "/skills/" + name, content: "Instructions " + name }; },
     provider: { summarize, turn: async request => {
       if (round++ === 0) {
         queue.push({ text: "/one /two /blocked" }, { text: "/two continue" });
-        return messageFixture({ stopReason: "toolUse", content: [{ type: "tool_call", id: "c", name: "fixture", arguments: {} }] });
+        return messageFixture({ stopReason: "toolUse", content: [{ type: "tool_call", id: "c", name: "read", arguments: { path: "/skills/one/SKILL.md" } }] });
       }
-      expect(request.messages.filter(m => m.role === "user" && typeof m.content === "string" && m.content.startsWith("<skill_content"))).toHaveLength(2);
+      const expanded = request.messages.filter(m => m.role === "user" && typeof m.content === "string" && m.content.startsWith("<skill_content"));
+      expect(expanded).toHaveLength(1);
+      expect(expanded[0]?.content).toMatch(/Instructions one[\s\S]*Instructions two[\s\S]*<\/skill_content>\n\n\/one \/two \/blocked$/);
+      expect(request.messages.some(m => m.role === "user" && m.content === "/two continue")).toBe(true);
       return messageFixture({ stopReason: "stop", content: [{ type: "text", text: "done" }] });
     } },
   });
@@ -3380,6 +3486,11 @@ test("explicit skills deduplicate a steering batch and never scan tool output", 
   try {
     expect((await runtime.runTurn(job(), { ...handle(), drainSteering: () => queue.splice(0) })).status).toBe("completed");
     expect(looked).toEqual(["one", "two"]); expect(invalidations).toBeGreaterThan(0);
+    expect(store.metrics[0]?.activations).toEqual([{ skill: "one", module: "demo" }]);
+    expect(store.metrics[0]?.uses).toEqual([
+      { skill: "one", module: "demo", source: "explicit" },
+      { skill: "two", module: "demo", source: "explicit" },
+    ]);
     expect(store.messageReasons.filter(reason => reason === "skill_invocation")).toHaveLength(2);
   } finally { await runtime.stop(); }
 });

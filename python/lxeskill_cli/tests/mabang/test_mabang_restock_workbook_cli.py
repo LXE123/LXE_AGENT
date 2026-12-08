@@ -185,7 +185,7 @@ def _write_delivery_csv(
     lines = [",".join(f'"{header}"' for header in headers)]
     country_values = list(countries or [])
     for index, value in enumerate(rows):
-        fields = ["SP260508022", value]
+        fields = [path.stem.partition("_")[0], value]
         if product_names is not None:
             fields.append(product_names[index] if index < len(product_names) else "")
         if include_country or countries is not None:
@@ -1445,10 +1445,10 @@ def test_generate_fba_restock_workbook_writes_single_sp_restock_sheet(tmp_path):
     )
 
     payload = restock_cli.generate_fba_restock_workbook(
-        ["SP260605003"],
+        "SP260605003", csv_dir / "SP260605003_1.csv",
         master_xlsx=master_path,
         gross_margin="0.3",
-        csv_dir=csv_dir,
+
         output_dir=tmp_path,
         today=date(2026, 6, 8),
     )
@@ -1536,10 +1536,10 @@ def test_generate_fba_restock_workbook_uses_unknown_country_when_country_column_
     )
 
     payload = restock_cli.generate_fba_restock_workbook(
-        ["SP260605003"],
+        "SP260605003", csv_dir / "SP260605003_1.csv",
         master_xlsx=master_path,
         gross_margin="0.3",
-        csv_dir=csv_dir,
+
         output_dir=tmp_path,
         today=date(2026, 7, 2),
     )
@@ -1561,10 +1561,10 @@ def test_generate_fba_restock_workbook_uses_unknown_country_when_country_is_empt
     )
 
     payload = restock_cli.generate_fba_restock_workbook(
-        ["SP260605003"],
+        "SP260605003", csv_dir / "SP260605003_1.csv",
         master_xlsx=master_path,
         gross_margin="0.3",
-        csv_dir=csv_dir,
+
         output_dir=tmp_path,
         today=date(2026, 12, 5),
     )
@@ -1593,10 +1593,10 @@ def test_generate_fba_restock_workbook_uses_first_country_and_sanitizes_file_nam
     )
 
     payload = restock_cli.generate_fba_restock_workbook(
-        ["SP260605003"],
+        "SP260605003", csv_dir / "SP260605003_1.csv",
         master_xlsx=master_path,
         gross_margin="0.3",
-        csv_dir=csv_dir,
+
         output_dir=tmp_path,
         today=date(2026, 6, 8),
     )
@@ -1620,10 +1620,10 @@ def test_generate_fba_restock_workbook_writes_zhengfei_average_sale_price(tmp_pa
     )
 
     payload = restock_cli.generate_fba_restock_workbook(
-        ["SP260508022"],
+        "SP260508022", csv_dir / "SP260508022_1.csv",
         master_xlsx=master_path,
         gross_margin="0.3",
-        csv_dir=csv_dir,
+
         output_dir=tmp_path,
         today=date(2026, 6, 8),
     )
@@ -1933,10 +1933,10 @@ def test_generate_fba_restock_workbook_accepts_tax_rate_forms_for_sale_price(tmp
     )
 
     payload = restock_cli.generate_fba_restock_workbook(
-        ["SP260508022"],
+        "SP260508022", csv_dir / "SP260508022_1.csv",
         master_xlsx=master_path,
         gross_margin="0.3",
-        csv_dir=csv_dir,
+
         output_dir=tmp_path,
         today=date(2026, 6, 8),
     )
@@ -1951,7 +1951,7 @@ def test_generate_fba_restock_workbook_accepts_tax_rate_forms_for_sale_price(tmp
 def test_generate_fba_restock_workbook_rejects_invalid_gross_margin(gross_margin):
     with pytest.raises(ValueError, match="毛利率必须是 0.2～0.5 之间的数字"):
         restock_cli.generate_fba_restock_workbook(
-            ["SP260508022"],
+            "SP260508022", Path(".") / "SP260508022_1.csv",
             master_xlsx="missing.xlsx",
             gross_margin=gross_margin,
         )
@@ -1971,10 +1971,10 @@ def test_generate_fba_restock_workbook_rejects_missing_tax_rate(tmp_path):
 
     with pytest.raises(RuntimeError, match="备货单售价计算缺少税率"):
         restock_cli.generate_fba_restock_workbook(
-            ["SP260508022"],
+            "SP260508022", csv_dir / "SP260508022_1.csv",
             master_xlsx=master_path,
             gross_margin="0.3",
-            csv_dir=csv_dir,
+
             output_dir=tmp_path,
         )
 
@@ -1992,10 +1992,10 @@ def test_generate_fba_restock_workbook_rejects_unmapped_tax_rate(tmp_path):
 
     with pytest.raises(RuntimeError, match="备货单售价计算缺少税率"):
         restock_cli.generate_fba_restock_workbook(
-            ["SP260508022"],
+            "SP260508022", csv_dir / "SP260508022_1.csv",
             master_xlsx=master_path,
             gross_margin="0.3",
-            csv_dir=csv_dir,
+
             output_dir=tmp_path,
         )
 
@@ -2016,10 +2016,10 @@ def test_generate_fba_restock_workbook_rejects_conflicting_tax_rate(tmp_path):
 
     with pytest.raises(RuntimeError, match="备货单售价计算缺少税率"):
         restock_cli.generate_fba_restock_workbook(
-            ["SP260508022"],
+            "SP260508022", csv_dir / "SP260508022_1.csv",
             master_xlsx=master_path,
             gross_margin="0.3",
-            csv_dir=csv_dir,
+
             output_dir=tmp_path,
         )
 
@@ -2037,29 +2037,17 @@ def test_generate_fba_restock_workbook_rejects_invalid_tax_rate(tmp_path):
 
     with pytest.raises(RuntimeError, match="备货单售价计算税率无法解析"):
         restock_cli.generate_fba_restock_workbook(
-            ["SP260508022"],
+            "SP260508022", csv_dir / "SP260508022_1.csv",
             master_xlsx=master_path,
             gross_margin="0.3",
-            csv_dir=csv_dir,
+
             output_dir=tmp_path,
         )
 
 
-def test_generate_fba_restock_workbook_rejects_multiple_delivery_nos(tmp_path):
-    master_path = tmp_path / "export_tax.xlsx"
-    _write_master_xlsx(
-        master_path,
-        [{"库存sku": "SKU-A", "产品名称": "产品A", "型号": "M-A", "原价": 2, "厂家": "厂家A"}],
-    )
-
-    with pytest.raises(ValueError, match="一次只能处理一个 --delivery-no"):
-        restock_cli.generate_fba_restock_workbook(
-            ["SP260508022", "SP260508023"],
-            master_xlsx=master_path,
-            gross_margin="0.3",
-            csv_dir=tmp_path,
-            output_dir=tmp_path,
-        )
+def test_single_restock_rejects_multiple_files():
+    result = restock_cli.run({"delivery_csv": ["SP1=one.csv", "SP2=two.csv"]})
+    assert not result["success"] and "只接受一项" in result["error"]["message"]
 
 
 def test_generate_fba_restock_workbook_missing_local_delivery_csv_fails(tmp_path):
@@ -2069,12 +2057,12 @@ def test_generate_fba_restock_workbook_missing_local_delivery_csv_fails(tmp_path
         [{"库存sku": "SKU-A", "产品名称": "产品A", "型号": "M-A", "原价": 2, "厂家": "厂家A"}],
     )
 
-    with pytest.raises(RuntimeError, match="本地未找到发货单 CSV"):
+    with pytest.raises(FileNotFoundError, match="找不到发货单 CSV"):
         restock_cli.generate_fba_restock_workbook(
-            ["SP260508022"],
+            "SP260508022", tmp_path / "missing" / "SP260508022_1.csv",
             master_xlsx=master_path,
             gross_margin="0.3",
-            csv_dir=tmp_path / "missing",
+
             output_dir=tmp_path,
         )
 
@@ -2086,10 +2074,10 @@ def test_generate_fba_restock_workbook_missing_master_fails(tmp_path):
 
     with pytest.raises(RuntimeError, match="找不到出口退税总表"):
         restock_cli.generate_fba_restock_workbook(
-            ["SP260508022"],
+            "SP260508022", csv_dir / "SP260508022_1.csv",
             master_xlsx=tmp_path / "missing.xlsx",
             gross_margin="0.3",
-            csv_dir=csv_dir,
+
             output_dir=tmp_path,
         )
 
@@ -2112,10 +2100,10 @@ def test_generate_fba_restock_workbook_warns_same_model_across_manufacturers(tmp
     )
 
     payload = restock_cli.generate_fba_restock_workbook(
-        ["SP260508022"],
+        "SP260508022", csv_dir / "SP260508022_1.csv",
         master_xlsx=master_path,
         gross_margin="0.3",
-        csv_dir=csv_dir,
+
         output_dir=tmp_path,
         today=date(2026, 6, 8),
     )
@@ -2188,10 +2176,10 @@ def test_generate_fba_restock_workbook_rejects_same_manufacturer_model_with_diff
 
     with pytest.raises(RuntimeError, match="同一厂家同一型号的原价不一致"):
         restock_cli.generate_fba_restock_workbook(
-            ["SP260508022"],
+            "SP260508022", csv_dir / "SP260508022_1.csv",
             master_xlsx=master_path,
             gross_margin="0.3",
-            csv_dir=csv_dir,
+
             output_dir=tmp_path,
         )
 
@@ -2206,12 +2194,13 @@ def test_fba_restock_main_outputs_success_json(monkeypatch, tmp_path, capsys):
         [{"库存sku": "SKU-A", "产品名称": "产品A", "型号": "M-A", "原价": 2, "厂家": "厂家A"}],
         contract_rows=[{"供货方": "厂家A", "单位": "个", "合同产品名称": "合同产品A", "税率": "13%"}],
     )
-    monkeypatch.setattr(restock_cli, "DELIVERY_CSV_DIR", csv_dir)
     monkeypatch.setattr(restock_cli, "OUTPUT_DIR", tmp_path / "out")
 
-    payload = restock_cli.run({"delivery_no": "SP260508022", "master_xlsx": str(master_path), "gross_margin": "0.3"})
+    payload = restock_cli.run({"delivery_csv": f"SP260508022={csv_dir}/SP260508022_1.csv", "master_xlsx": str(master_path), "gross_margin": "0.3"})
     assert payload["success"] is True
     assert payload["source"] == "fba_restock_workbook"
+    assert payload["csv_paths"] == [payload["csv_path"]] == [str(csv_dir / "SP260508022_1.csv")]
+    assert payload["delivery_csvs"] == [{"delivery_no": "SP260508022", "csv_path": payload["csv_path"]}]
     assert payload["gross_margin"] == "0.3"
     today = date.today()
     assert Path(payload["output_xlsx"]).name == f"{today.month}.{today.day}-SP260508022-新棱镜备货-德国.xlsx"
@@ -2220,7 +2209,7 @@ def test_fba_restock_main_outputs_success_json(monkeypatch, tmp_path, capsys):
 
 def test_fba_restock_main_outputs_failure_json_for_invalid_gross_margin(monkeypatch, tmp_path, capsys):
 
-    payload = restock_cli.run({"delivery_no": "SP260508022", "master_xlsx": str(tmp_path / "missing.xlsx"), "gross_margin": "0.9"})
+    payload = restock_cli.run({"delivery_csv": "SP260508022=missing.csv", "master_xlsx": str(tmp_path / "missing.xlsx"), "gross_margin": "0.9"})
     assert payload["success"] is False
     assert payload["gross_margin"] == "0.9"
     assert payload["exception"] == "毛利率必须是 0.2～0.5 之间的数字"

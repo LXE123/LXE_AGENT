@@ -44,13 +44,13 @@ export function bypassesProxy(url: URL, patterns: string[], environment = false)
   });
 }
 
-/** Explicit environment choices (including NO_PROXY) precede system settings. */
-export function environmentRoute(url: URL, env: Environment): ProxyRoute | undefined {
-  const bypass = env.no_proxy || env.NO_PROXY || "";
+/** Resolve the environment branch, including NO_PROXY and the protocol-specific proxy. */
+export function environmentRoute(url: URL, env: Environment, uppercaseFirst = false): ProxyRoute | undefined {
+  const valueFor = (key: string) => uppercaseFirst ? env[key] || env[key.toLowerCase()] : env[key.toLowerCase()] || env[key];
+  const bypass = valueFor("NO_PROXY") ?? "";
   if (isLoopback(url) || bypassesProxy(url, bypass.split(/[,\s]+/u), true)) return { proxy: false, source: "bypass" };
-  const key = url.protocol === "https:" ? "https_proxy" : "http_proxy";
-  const specific = env[key] || env[key.toUpperCase()];
-  const fallback = env.all_proxy || env.ALL_PROXY;
+  const specific = valueFor(url.protocol === "https:" ? "HTTPS_PROXY" : "HTTP_PROXY");
+  const fallback = valueFor("ALL_PROXY");
   // Like Bun's HTTP transport, do not treat a SOCKS-only ALL_PROXY as an HTTP proxy.
   const value = specific || (fallback && !/^(?!https?:)[a-z][a-z\d+.-]*:\/\//iu.test(fallback) ? fallback : undefined);
   return value?.trim() ? { proxy: httpProxyUrl(value.trim()), source: "environment" } : undefined;

@@ -1,0 +1,1100 @@
+/* The caption and exposed corner share the shell background. The body owns
+   the chat canvas, including the dock and scroll fades, below the caption. */
+.conversation-view {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.conversation-body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.conversation-header {
+  position: relative;
+  z-index: calc(var(--layer-raised) + 1);
+  display: grid;
+  /* Keep the title row aligned with the sidebar while retaining 30px controls. */
+  min-height: var(--app-titlebar-height);
+  flex-shrink: 0;
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-8);
+  padding: calc((var(--app-titlebar-height) - 30px) / 2) var(--space-16);
+  /* The macOS shell draws the shared caption edge; retain the transcript fade. */
+  border-bottom: 0;
+  background: var(--bg);
+  backdrop-filter: none;
+}
+
+.desktop-platform-darwin .sessions-focus .conversation-header {
+  z-index: calc(var(--layer-frame) + 2);
+  background: var(--bg);
+}
+
+.desktop-window-frame .app-shell.sidebar-collapsed.sessions-focus .conversation-header {
+  padding-left: calc(var(--sidebar-control-left) + 44px - var(--app-navigation-width));
+}
+
+.conversation-header-copy {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.conversation-header-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+/* Match the regular weight of titles in the session list. */
+.conversation-header-copy h2 {
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-regular);
+  letter-spacing: -0.005em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversation-transcript {
+  padding: 0;
+  scrollbar-gutter: stable;
+  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.conversation-transcript:hover {
+  scrollbar-color: color-mix(in srgb, var(--text-muted) 60%, transparent) transparent;
+}
+
+.conversation-transcript::-webkit-scrollbar {
+  width: 10px;
+}
+
+.conversation-transcript::-webkit-scrollbar-track,
+.conversation-transcript::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.conversation-transcript::-webkit-scrollbar-thumb {
+  min-height: 44px;
+  border: 3px solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--border-strong);
+  background-clip: padding-box;
+}
+
+.conversation-transcript:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--text-muted) 60%, transparent);
+}
+
+.conversation-transcript::-webkit-scrollbar-thumb:hover {
+  background-color: var(--text-muted);
+}
+
+.conversation-transcript::-webkit-scrollbar-thumb:active {
+  background-color: var(--accent);
+}
+
+/* One centered column for user bubbles, tool traces, replies and the composer.
+   The shared cap leaves room on both sides without shrinking narrow windows. */
+.conversation-feed {
+  display: flex;
+  width: min(var(--assistant-content-width), calc(100% - 48px));
+  min-width: 0;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-inline: auto;
+  padding: var(--space-24) 0 var(--space-32);
+}
+
+.message-with-meta {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.message-with-meta.role-assistant {
+  width: 100%;
+  align-items: flex-start;
+}
+
+.message-with-meta.role-user {
+  margin-inline-start: auto;
+  position: relative;
+  width: fit-content;
+  max-width: min(620px, 78%);
+  align-self: flex-end;
+  align-items: flex-end;
+  padding-bottom: var(--space-32);
+}
+
+.conversation-feed .message-with-meta > .message-card {
+  margin-bottom: 0;
+}
+
+.conversation-feed .message-with-meta.role-user > .message-card.role-user {
+  width: 100%;
+  max-width: 100%;
+  align-self: stretch;
+}
+
+.message-meta {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  gap: var(--space-8);
+  margin-top: var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.message-meta.role-assistant {
+  width: min(100%, var(--assistant-content-width));
+  min-height: 19px;
+  justify-content: flex-start;
+  gap: var(--space-6);
+  margin-top: 0;
+  font-size: var(--font-size-caption);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-1px);
+  transition: opacity var(--duration-fast) ease, transform var(--duration-fast) ease;
+}
+
+/* Assistant meta mirrors the user bubble: only revealed while the pointer is
+   over this message's own content box. */
+.message-with-meta.role-assistant:hover .message-meta,
+.message-with-meta.role-assistant:focus-within .message-meta {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.message-meta.role-user {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  min-height: 25px;
+  justify-content: flex-end;
+  gap: var(--space-6);
+  margin-top: 0;
+  font-size: var(--font-size-caption);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-1px);
+  transition: opacity var(--duration-fast) ease, transform var(--duration-fast) ease;
+}
+
+.message-with-meta.role-user:hover .message-meta,
+.message-with-meta.role-user:focus-within .message-meta {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.message-meta time {
+  white-space: nowrap;
+}
+
+@media (hover: none) {
+  .message-meta.role-user,
+  .message-meta.role-assistant {
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message-meta.role-user,
+  .message-meta.role-assistant {
+    transition: none;
+  }
+}
+
+.process-message-content {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4);
+}
+
+.process-thinking-text {
+  min-width: 0;
+  padding: 0;
+  color: var(--text-soft);
+  font-size: var(--font-size-ui);
+  line-height: var(--line-height-read);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.process-thinking-text.redacted {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.process-message-content > .message-markdown {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--font-size-ui);
+}
+
+.process-message-content > .message-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.conversation-feed .message-card {
+  min-width: 0;
+}
+
+.conversation-feed .message-card.role-assistant {
+  width: 100%;
+  margin-top: var(--space-8);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.conversation-feed .message-card.role-assistant.response-final-answer {
+  margin-top: 0;
+}
+
+.conversation-feed .message-card.role-assistant::before,
+.conversation-feed .message-card.role-assistant::after {
+  display: none;
+}
+
+.conversation-feed .message-card.role-user {
+  width: fit-content;
+  max-width: min(620px, 78%);
+  align-self: flex-end;
+  justify-self: end;
+  margin: var(--space-20) 0 1px;
+  padding: var(--space-10) var(--space-12);
+  border: 0;
+  border-radius: var(--radius-xl);
+  background: var(--fill);
+}
+
+.conversation-feed .message-card.role-user > .message-content,
+.conversation-feed .message-card.role-user .message-block-list {
+  justify-items: start;
+}
+
+.conversation-feed .message-card.role-user > .message-content > *,
+.conversation-feed .message-card.role-user .message-block {
+  max-width: 100%;
+}
+
+.conversation-feed .message-card.role-user.has-attachments {
+  min-width: min(320px, 100%);
+}
+
+.conversation-feed .message-card.role-user.has-attachments > .message-content > *,
+.conversation-feed .message-card.role-user.has-attachments .message-block {
+  width: 100%;
+}
+
+.conversation-feed .message-card.role-user .message-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.conversation-feed .message-card.role-system,
+.conversation-feed .message-card.role-unknown {
+  margin-block: var(--space-12);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border);
+  background: var(--bg);
+}
+
+.conversation-feed .message-text {
+  font-size: var(--font-size-body-sm);
+  font-weight: var(--font-weight-read);
+  line-height: var(--line-height-read);
+}
+
+.conversation-feed .thinking-block {
+  border-radius: var(--radius-md);
+  background: transparent;
+}
+
+.conversation-feed .thinking-block-toggle {
+  min-height: var(--control-sm);
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-md);
+}
+
+.conversation-feed .thinking-block-toggle:hover:not(:disabled) {
+  background: var(--bg);
+}
+
+.conversation-feed .thinking-block-body {
+  margin-left: var(--space-12);
+  padding: var(--space-4) var(--space-10) var(--space-8);
+  border-left: 2px solid var(--border);
+}
+
+.optimistic-message-state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--text-soft);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+}
+
+.optimistic-message-state {
+  justify-content: flex-end;
+  margin-top: var(--space-4);
+  opacity: 0.8;
+}
+
+.turn-file-section {
+  width: min(100%, var(--assistant-content-width));
+  margin: var(--space-8) 0 var(--space-12);
+}
+
+/* Two columns only while both are wide enough to hold a name. Below that a
+   fixed pair just truncates every row; one full-width column reads better than
+   two clipped ones. 330px is where the longest names stop fitting. */
+.turn-file-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr));
+  gap: var(--space-8);
+}
+
+.turn-file-item {
+  display: grid;
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-4) var(--space-8);
+  padding-right: var(--space-8);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: background-color var(--duration-base) ease;
+}
+
+.turn-file-card {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-10);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.turn-file-item:has(> .turn-file-card:hover:not(:disabled)) {
+  background: var(--fill);
+}
+
+.conversation-transcript:focus-visible,
+.turn-file-card:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
+}
+
+.turn-file-card:disabled {
+  cursor: progress;
+}
+
+/* Kept on every row, including when the whole set shares a type, because it is
+   the anchor the eye lands on - a list of bare names reads as a wall of text.
+   Quiet and narrow so it stops competing with the name for both width and
+   attention: no filled accent pill, just a label. */
+.turn-file-extension {
+  display: grid;
+  width: 30px;
+  place-items: center;
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.03em;
+}
+
+/* Colored file-type marks at the badge's footprint; they are self-colored
+   art, so unlike the old line icon they take no tint from the row. */
+.turn-file-extension > img {
+  width: 22px;
+  height: 22px;
+}
+
+.turn-file-name {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Sibling buttons share the outer card without nesting interactive controls. */
+.turn-file-reveal {
+  opacity: 0;
+}
+
+.turn-file-item:hover .turn-file-reveal,
+.turn-file-reveal:focus-visible {
+  opacity: 1;
+}
+
+/* Progress still belongs on the card itself. */
+.turn-file-action {
+  color: var(--text-soft);
+  opacity: 0;
+  transition: opacity var(--duration-fast) ease, color var(--duration-fast) ease;
+}
+
+.turn-file-card:hover:not(:disabled) .turn-file-action,
+.turn-file-card:focus-visible .turn-file-action,
+.turn-file-card:disabled .turn-file-action {
+  opacity: 1;
+  color: var(--accent);
+}
+
+/* Progress is feedback, not decoration - it shows whether or not you hover. */
+.turn-file-action.ui-spinner {
+  opacity: 1;
+}
+
+.turn-file-card-error {
+  grid-column: 1 / -1;
+  padding: 0 var(--space-10) var(--space-8);
+}
+
+.turn-file-list {
+  gap: var(--space-8);
+  padding: var(--space-8) 0 var(--space-2);
+}
+
+.turn-file-chip,
+.input-attachment-chip {
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+
+.turn-file-chip {
+  padding: var(--space-6) var(--space-8);
+}
+
+.conversation-composer-dock {
+  position: relative;
+  z-index: var(--layer-raised);
+  flex: 0 0 auto;
+  padding: 0 var(--space-24) var(--space-16);
+  background: linear-gradient(to bottom, transparent, var(--bg) 18px);
+}
+
+.conversation-body:has(.conversation-start) { overflow-y: auto; }
+
+.conversation-composer-dock.conversation-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-12);
+  margin-block: auto;
+  padding-block: var(--space-20);
+  background: transparent;
+}
+
+.conversation-start h1 {
+  margin: 0 0 var(--space-8);
+  color: var(--text);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  text-align: center;
+}
+
+.conversation-start > .conversation-workspace {
+  width: min(var(--assistant-content-width), 100%);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Same axis as .conversation-feed — both track --assistant-content-width. */
+.conversation-composer {
+  width: min(var(--assistant-content-width), 100%);
+  margin-inline: auto;
+}
+
+.conversation-composer {
+  gap: var(--space-4);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.conversation-compose-box {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-8);
+  border: 0.5px solid var(--border-strong);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  --composer-shadow: var(--shadow-md);
+  box-shadow: var(--composer-shadow);
+}
+
+.conversation-composer.drag-active .conversation-compose-box {
+  border-color: var(--accent);
+  --composer-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.conversation-composer.drag-active {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.conversation-compose-box > textarea {
+  min-height: var(--control-lg);
+  max-height: 200px;
+  padding: var(--space-8) var(--space-8);
+  font-size: var(--font-size-body-sm);
+}
+
+.conversation-compose-actions,
+.conversation-compose-leading,
+.conversation-compose-trailing {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.conversation-compose-actions {
+  --composer-control-size: var(--control-sm);
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+}
+
+.conversation-compose-leading,
+.conversation-compose-trailing {
+  max-width: 100%;
+}
+
+.conversation-compose-leading {
+  gap: var(--space-4);
+}
+
+.conversation-compose-trailing {
+  --picker-outer-gap: var(--space-16);
+  margin-inline-start: auto;
+}
+
+.conversation-compose-trailing > * + :not(.conversation-thinking-picker) {
+  margin-inline-start: var(--space-4);
+}
+
+.conversation-compose-trailing > .conversation-context-meter + .conversation-model-picker {
+  /* The painted ring is about 14px across and centered in the button. */
+  margin-inline-start: calc(var(--picker-outer-gap) - (var(--composer-control-size) - 14px) / 2);
+}
+
+.conversation-compose-trailing > :is(.conversation-model-picker, .conversation-thinking-picker) + .conversation-send-button {
+  margin-inline-start: var(--picker-outer-gap);
+}
+
+.conversation-model-picker,
+.conversation-thinking-picker {
+  position: relative;
+  min-width: 0;
+}
+
+.composer-toolbar-control,
+.conversation-send-button {
+  display: inline-flex;
+  min-height: var(--composer-control-size);
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+.composer-toolbar-control {
+  gap: var(--space-4);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-soft);
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-ui);
+}
+
+.conversation-attach-button,
+.conversation-context-trigger,
+.conversation-send-button {
+  width: var(--composer-control-size);
+  height: var(--composer-control-size);
+  flex: none;
+}
+
+.conversation-model-trigger {
+  padding-inline: var(--space-8);
+  max-width: min(100%, 180px);
+}
+
+.permission-picker > .conversation-model-trigger {
+  padding-inline: var(--space-8);
+}
+
+.conversation-model-picker:has(+ .conversation-thinking-picker) > .conversation-model-trigger,
+.conversation-thinking-trigger {
+  padding-inline: var(--space-4);
+}
+
+.conversation-model-trigger:enabled > .conversation-model-name {
+  color: var(--text);
+}
+
+.conversation-thinking-trigger {
+  max-width: min(100%, 112px);
+}
+
+.conversation-model-trigger > span,
+.conversation-thinking-trigger > span {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversation-model-trigger > svg,
+.conversation-model-trigger > img,
+.conversation-thinking-trigger > svg {
+  flex: 0 0 auto;
+}
+
+.composer-toolbar-control:hover:not(:disabled) {
+  background: var(--fill);
+  color: var(--text);
+}
+
+.composer-toolbar-control:is(:active, [aria-expanded="true"]):not(:disabled) {
+  background: var(--fill-selected);
+  color: var(--text);
+}
+
+.composer-toolbar-control:disabled {
+  color: var(--text-disabled);
+  cursor: default;
+}
+
+.composer-toolbar-control:disabled .provider-brand-mark {
+  opacity: .4;
+}
+
+.conversation-send-button {
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+
+.conversation-send-button:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.conversation-send-button[data-mode="stop"] {
+  background: var(--text);
+  color: var(--surface-popover);
+}
+
+.conversation-send-button[data-mode="stop"]:hover:not(:disabled) {
+  background: var(--text-soft);
+}
+
+.conversation-send-button:disabled {
+  background: var(--fill);
+  color: var(--text-disabled);
+  cursor: default;
+}
+
+.conversation-context-meter {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.conversation-context-ring {
+  width: 16px;
+  height: 16px;
+}
+
+.conversation-context-ring circle {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.conversation-context-ring-track {
+  stroke: var(--border-strong);
+}
+
+.conversation-context-ring-value {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: center;
+  transition: stroke-dashoffset var(--duration-slow) ease;
+}
+
+.conversation-context-trigger[data-level="warn"] .conversation-context-ring-value {
+  stroke: var(--warning);
+}
+
+.conversation-context-trigger[data-level="critical"] .conversation-context-ring-value {
+  stroke: var(--danger);
+}
+
+.ui-popover.conversation-context-panel { width: min(268px, calc(100vw - 52px)); }
+
+.conversation-context-content {
+  display: grid;
+  gap: var(--space-8);
+  font-size: var(--font-size-caption);
+}
+
+.conversation-context-panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-8);
+  color: var(--text-soft);
+  font-weight: var(--font-weight-semibold);
+}
+
+.conversation-context-panel-head strong {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.conversation-context-panel-head em {
+  color: var(--text-soft);
+  font-style: normal;
+  font-weight: var(--font-weight-semibold);
+}
+
+.conversation-context-bar {
+  overflow: hidden;
+  height: 5px;
+  border-radius: var(--radius-xs);
+  background: var(--fill);
+}
+
+.conversation-context-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-xs);
+  background: var(--accent);
+}
+
+.conversation-context-rows {
+  display: grid;
+  margin: 0;
+  gap: var(--space-4);
+}
+
+.conversation-context-rows > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+
+.conversation-context-rows dt {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--text-soft);
+}
+
+.conversation-context-rows dd {
+  margin: 0;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.conversation-context-swatch {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-xs);
+}
+
+.conversation-context-swatch.used {
+  background: var(--accent);
+}
+
+.conversation-context-swatch.free {
+  background: var(--fill);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.conversation-context-section {
+  margin-top: var(--space-2);
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--border);
+  color: var(--text-soft);
+  font-weight: var(--font-weight-semibold);
+}
+
+.conversation-context-panel small {
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-ui);
+}
+
+.ui-menu.conversation-model-menu { width: min(320px, calc(100vw - 52px)); }
+
+.conversation-model-options {
+  max-height: min(360px, 46vh);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.conversation-model-menu-footer {
+  margin: var(--space-6) var(--space-8) var(--space-4);
+  font-size: var(--font-size-caption);
+}
+
+.ui-popover.conversation-thinking-menu { width: min(226px, calc(100vw - 52px)); }
+
+.conversation-thinking-content {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.conversation-thinking-heading,
+.conversation-thinking-scale-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.conversation-thinking-heading {
+  color: var(--text-soft);
+  font-size: var(--font-size-caption);
+}
+
+.conversation-thinking-heading strong {
+  color: var(--text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.conversation-thinking-help {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  place-items: center;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: help;
+}
+
+.conversation-thinking-help:hover,
+.conversation-thinking-help:focus-visible {
+  color: var(--text-soft);
+}
+
+.conversation-thinking-scale-labels {
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+}
+
+/* The levels row is the slider track itself: a solid pill bar with a notch
+   dot per level and a knob that glides to the selected one. Notches are
+   absolutely positioned (first at 0%, last at 100%) so the extreme levels sit
+   close to the track ends. */
+.conversation-thinking-levels {
+  display: flex;
+  align-items: center;
+  padding: var(--space-2) var(--space-12);
+  border-radius: var(--radius-full);
+  background: var(--fill);
+  touch-action: none;
+  user-select: none;
+}
+
+/* The resize arrows only appear while a drag is actually in progress; at rest
+   the track and notches keep the default cursor. Pointer capture keeps the
+   drag cursor on the track for the whole gesture. */
+.conversation-thinking-levels.dragging,
+.conversation-thinking-levels.dragging .conversation-thinking-level {
+  cursor: ew-resize;
+}
+
+.conversation-thinking-cells {
+  position: relative;
+  height: 18px;
+  flex: 1;
+}
+
+.conversation-thinking-level {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  display: grid;
+  width: 26px;
+  height: 18px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-soft);
+  transform: translate(-50%, -50%);
+}
+
+.conversation-thinking-dot {
+  display: block;
+  width: 4px;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--text-muted);
+  transition: background var(--duration-fast) ease;
+}
+
+.conversation-thinking-level:hover:not(:disabled) .conversation-thinking-dot {
+  background: var(--text-soft);
+}
+
+/* The knob is positioned by the selected index and glides between notches via
+   the left transition, instead of the selected dot morphing in place. */
+.conversation-thinking-knob {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  transition: left var(--duration-base) ease;
+}
+
+/* While dragging, the knob follows the pointer exactly — the snap-back glide
+   only plays when the pointer is released. */
+.conversation-thinking-knob.dragging {
+  transition: none;
+}
+
+.conversation-thinking-level:disabled {
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conversation-thinking-knob {
+    transition: none;
+  }
+}
+
+.conversation-input-hint,
+.conversation-compose-error {
+  padding-inline: var(--space-4);
+}
+
+.conversation-drop-hint {
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+}
+
+.sessions-focus .runtime-status-floating {
+  right: 18px;
+  bottom: 18px;
+}
+
+@media (max-width: 1060px) {
+  .sessions-focus .runtime-status-floating {
+    right: 12px;
+    bottom: 114px;
+  }
+}
+
+@media (max-width: 760px) {
+  .conversation-header {
+    padding-inline: var(--space-10);
+  }
+
+  .conversation-feed {
+    width: calc(100% - 28px);
+    padding-block: var(--space-20) var(--space-24);
+  }
+
+  .conversation-feed .message-card.role-user {
+    max-width: 90%;
+  }
+
+  .conversation-feed .message-with-meta.role-user {
+    max-width: 90%;
+  }
+
+  .conversation-feed .message-with-meta.role-user > .message-card.role-user {
+    max-width: 100%;
+  }
+
+  .conversation-composer-dock {
+    padding: 0 var(--space-12) var(--space-12);
+  }
+
+  .conversation-input-hint {
+    display: none;
+  }
+
+  .conversation-model-trigger {
+    max-width: min(100%, 120px);
+  }
+
+  .conversation-thinking-trigger {
+    max-width: min(100%, 84px);
+  }
+
+  .sessions-focus .runtime-status-floating {
+    right: 12px;
+    bottom: 114px;
+  }
+}
+
+@container dashboard-main (max-width: 620px) {
+  .turn-file-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

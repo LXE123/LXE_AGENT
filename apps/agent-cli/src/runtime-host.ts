@@ -35,7 +35,6 @@ import {
   createRuntimeProvider,
   DeepSeekFilesService,
   ExecShellAdapter,
-  queryLxeSkillCommandSkills,
   addMcpServer,
   loadMcpConfig,
   mcpNamespace,
@@ -96,6 +95,8 @@ export interface AgentRuntimeHost {
   resolveImagePreview: SqliteRuntimeStore["resolveImagePreview"];
   resolveImageView(sessionId: string, viewId: string): Promise<{ path: string } | undefined>;
   resolveAttachment(sessionId: string, attachmentId: string): Promise<{ path: string } | undefined>;
+  sessionAttachmentPaths: SqliteRuntimeStore["attachmentPaths"];
+  unusedAttachmentPaths: SqliteRuntimeStore["unusedAttachmentPaths"];
   dashboardCall<O extends AgentDashboardRpcOperation>(
     call: AgentDashboardRpcCall<O>,
   ): Promise<DashboardRpcResult<O>>;
@@ -189,10 +190,7 @@ export function createAgentRuntimeHost(
     repositorySkillsRoot: options.skillsRoot,
     userSkillsRoot: options.userSkillsRoot,
     execShell,
-    execEnv: ({ skillNames }) => ({
-      LXESKILL_SKILL_SCOPE: skillNames.join(","),
-      ...(sourceRoot && { LXE_AGENT_CLI_BUN: process.execPath }),
-    }),
+    ...(sourceRoot ? { execEnv: () => ({ LXE_AGENT_CLI_BUN: process.execPath }) } : {}),
     ...(options.onBackgroundTaskChanged ? { onExecUpdate: options.onBackgroundTaskChanged } : {}),
   });
   const runtimeServices: Array<{
@@ -279,7 +277,6 @@ export function createAgentRuntimeHost(
   });
   const providerDescriptor = providerManager.acquire().descriptor;
   const runtime = new TypeScriptAgentRuntime({
-    commandSkills: () => queryLxeSkillCommandSkills({ cwd: options.dataRoot, environment }),
     permissionPolicy, executionPaths, approvalAvailable: true,
     store, sessionTitles,
     providerManager,
@@ -366,6 +363,8 @@ export function createAgentRuntimeHost(
     },
     resolveImagePreview: (sessionId, kind, id) => store.resolveImagePreview(sessionId, kind, id),
     resolveImageView: (sessionId, viewId) => store.resolveImageView(sessionId, viewId),
+    sessionAttachmentPaths: id => store.attachmentPaths(id),
+    unusedAttachmentPaths: candidates => store.unusedAttachmentPaths(candidates),
     resolveAttachment: async (sessionId, attachmentId) => {
       const attachment = await store.resolveAttachment(sessionId, attachmentId);
       return attachment ? { path: attachment.path } : undefined;

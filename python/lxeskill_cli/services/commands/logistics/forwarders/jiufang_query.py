@@ -1,21 +1,15 @@
-"""One anonymous Jiufang query, with auditable box-ID normalization.
-
-This fixed public HTTP endpoint was verified without cookies or authentication
-on 2026-10-16. This adapter does not control a browser or access session state.
-"""
+"""Anonymous Jiufang tracking with box-ID normalization."""
 from __future__ import annotations
 
-import json
 import math
 import re
-import time
 from datetime import datetime, timezone
 from typing import Any
 
-import requests
 from shared.diagnostics import diagnostic, exception_text, safe_output
 from shared.fba_identifiers import FBA_PATTERN
 
+from .public_http import read_json
 from .validation import (
     clean_arguments,
     prepare_query_arguments,
@@ -23,7 +17,6 @@ from .validation import (
 )
 
 URL = "https://www.jiufanglogistics.cn/test-api/seaair/waybills/selectWaybillStatusByWaybillNo"
-MAX_BYTES = 2 * 1024 * 1024
 ROW_FIELDS = ("volume", "referenceNo", "trackNumber", "loadingPort", "shipmentId",
               "destination", "weight", "shippingWay", "waybillNo", "packageNum")
 LINE_FIELDS = ("status", "content", "operationDateTime", "remark", "state")
@@ -34,26 +27,6 @@ def _validate(arguments: dict[str, Any]) -> dict[str, Any]:
     warehouse = args.get("expected_warehouse", "")
     validate_warehouse(warehouse)
     return {**args, "expected_warehouse": warehouse}
-
-
-def _read_public(fba: str) -> tuple[int, str, bytes]:
-    # A fresh session with trust_env=False also prevents implicit .netrc auth.
-    # No Cookie, Authorization, browser state, account config or caller URL.
-    with requests.Session() as session:
-        session.trust_env = False
-        deadline = time.monotonic() + 40
-        with session.post(URL, json=[fba], timeout=(10, 30), stream=True,
-                          allow_redirects=False) as response:
-            chunks = []
-            size = 0
-            for chunk in response.iter_content(chunk_size=65536):
-                size += len(chunk)
-                if size > MAX_BYTES:
-                    raise ValueError(f"Response exceeded {MAX_BYTES} bytes [truncated]")
-                if time.monotonic() > deadline:
-                    raise TimeoutError("Public query response exceeded 40 seconds")
-                chunks.append(chunk)
-            return response.status_code, response.headers.get("Content-Type", ""), b"".join(chunks)
 
 
 def parse_result(payload: Any, arguments: dict[str, Any], http_status: int = 200) -> dict[str, Any]:
@@ -168,14 +141,10 @@ def run(arguments: dict[str, Any]) -> dict[str, Any]:
         result.update(args, queried_at=datetime.now(timezone.utc).isoformat(),
                       source={"url": URL, "method": "POST", "body": [args["fba"]], "authentication": "anonymous"})
         result["request_attempted"] = True
-        status, content_type, body = _read_public(args["fba"])
-        result.update(http_status=status, content_type=diagnostic(content_type))
-        try:
-            payload = json.loads(body)
-        except (ValueError, UnicodeError) as exc:
-            result["body_preview"] = diagnostic(body.decode("utf-8", errors="replace"), truncated=len(body) > 2000)
-            raise ValueError(f"Invalid JSON response, HTTP {status}: {exc}; {result['body_preview']}") from exc
-        result.update(parse_result(payload, args, status))
+        meta, payload = read_json("POST", URL, json=[args["fba"]])
+        result.update(meta)
+        if "error" not in meta:
+            result.update(parse_result(payload, args, meta["http_status"]))
     except Exception as exc:
         result["error"] = {"code": "query_failed", "message": diagnostic(exception_text(exc))}
     return safe_output(result)

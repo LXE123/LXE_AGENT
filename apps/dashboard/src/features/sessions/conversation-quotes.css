@@ -1,0 +1,61 @@
+.composer-quotes { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); min-width: 0; max-width: 100%; max-height: 24vh; overflow: auto; }
+.sent-message-quotes { display: grid; gap: var(--space-6); min-width: 0; max-width: 100%; }
+.sent-message-quotes + .user-reference-text { margin-block-start: var(--space-6); }
+.sent-message-quote { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sent-message-quote blockquote {
+  margin: 0; padding-inline-start: var(--space-8); border-inline-start: 2px solid var(--border-strong);
+}
+.sent-message-quote p { margin: var(--space-4) 0 0; }
+.sent-quote-open {
+  display: block; max-width: 100%; padding: 0; border: 0; background: transparent;
+  color: var(--text-soft); font: inherit; text-align: start; white-space: inherit;
+  overflow-wrap: anywhere; user-select: text; cursor: pointer;
+}
+.message-quote-row, .selection-quote { color: var(--text); }
+.message-quote-row { display: flex; align-items: center; padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); background: var(--fill); }
+.message-quote-row .message-quote-open {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-6);
+  border: 0; background: transparent; color: var(--text-soft); font: inherit; cursor: pointer;
+}
+.message-quote-row .message-quote-open:hover { color: var(--text); background: var(--fill-strong); }
+pre.quote-preview-content:focus-visible,
+.message-quote-row .message-quote-open:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
+}
+.message-quote-row .message-quote-open { flex: 1; min-width: 0; justify-content: flex-start; padding: var(--space-6) var(--space-8); border-radius: var(--radius-sm); text-align: left; font-size: var(--font-size-ui); }
+.message-quote-open > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.message-quote-open > :is(svg, small) { flex: none; }
+.message-quote-open small { margin-inline-start: auto; color: var(--text-soft); }
+.selection-quote { background: var(--surface-popover); box-shadow: var(--shadow-md); }
+.selection-quote { position: fixed; z-index: var(--layer-overlay); border-radius: var(--radius-lg); overflow: auto; max-height: 60vh; font-size: var(--font-size-ui); }
+.selection-quote:has(.selection-quote-card) {
+  width: 268px; box-sizing: border-box; border-radius: var(--radius-lg);
+}
+.selection-quote:has(textarea:focus-visible) {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  border-color: var(--focus-color);
+  box-shadow: var(--focus-glow-shadow), var(--shadow-md);
+}
+::highlight(lxe-quote-source) { background-color: Highlight; color: HighlightText; }
+.selection-quote-card { padding: var(--space-8) var(--space-8) var(--space-6) var(--space-12); }
+.selection-quote-card blockquote, .quote-preview blockquote { margin: 0; padding-inline-start: var(--space-10); border-inline-start: 2px solid var(--border-strong); color: var(--text-soft); }
+.selection-quote-card blockquote {
+  padding-inline-start: var(--space-8); margin-block-end: var(--space-4); overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  font-size: var(--font-size-small); line-height: var(--line-height-ui);
+}
+.quote-comment-controls { display: flex; align-items: center; gap: var(--space-4); }
+.selection-quote-card textarea {
+  flex: 1; min-width: 0; box-sizing: border-box; field-sizing: content; resize: none;
+  min-height: 1lh; max-height: min(5lh, 28vh); padding: 0; overflow-y: auto;
+  border: 0; outline: none; background: transparent; color: var(--text);
+  font: inherit; font-size: var(--font-size-ui); line-height: var(--line-height-ui);
+}
+.quote-comment-controls :is(.quote-icon, .quote-confirm) { align-self: flex-end; }
+.selection-quote-card .ui-inline-error { margin-top: var(--space-4); }
+.quote-preview-content { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.quote-preview-content { margin: 0; max-height: none; overflow: visible; }
+.quote-preview-content p { margin: var(--space-12) 0 0; }

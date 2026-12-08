@@ -22,28 +22,44 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
   await step("activity preserves range queries, chart modes, keyboard data access and breakdowns", async () => {
     await open("activity");
     await waitFor("document.querySelectorAll('.usage-chart-day').length===30", "30 days rendered");
-    assert.equal(await js("document.querySelectorAll('.usage-summary-value').length"), 6);
+    assert.equal(await js("document.querySelectorAll('.usage-summary-value').length"), 5);
     await focus('.usage-chart-day[tabindex="0"]');
-    await waitFor("Boolean(document.querySelector('[role=tooltip]'))", "focused day data");
-    assert.ok(await js("document.querySelector('[role=tooltip]').textContent.includes(document.activeElement.dataset.day)"));
+    await waitFor("Boolean(document.querySelector('.usage-chart-tooltip[role=tooltip]'))", "focused day data");
+    assert.ok(await js("document.querySelector('.usage-chart-tooltip[role=tooltip]').textContent.includes(document.activeElement.dataset.day)"));
     await key("Left");
     assert.equal(await js("document.activeElement.dataset.day===document.querySelectorAll('.usage-chart-day')[28].dataset.day"), true);
     await key("Home");
     assert.equal(await js("document.activeElement===document.querySelector('.usage-chart-day')"), true);
-    await key("Escape"); assert.equal(await js("Boolean(document.querySelector('[role=tooltip]'))"), false);
-    await click('.usage-chart-side .usage-range-button:last-child');
-    assert.equal(await js("document.querySelectorAll('.usage-chart-lines polyline').length"), 2);
-    for (const [index, days] of [[0, 7], [2, 90], [1, 30]]) {
-      await click(`.usage-page > .usage-range .usage-range-button:nth-child(${index + 1})`);
+    await key("Escape"); assert.equal(await js("Boolean(document.querySelector('.usage-chart-tooltip[role=tooltip]'))"), false);
+    await click('.usage-chart-side input[value=line]');
+    assert.equal(await js("document.querySelectorAll('.usage-chart-lines polyline').length"), 1);
+    for (const days of [7, 90, 30]) {
+      await click(`.usage-page > .usage-range input[value="${days}"]`);
       await waitFor(`document.querySelectorAll('.usage-chart-day').length===${days} && !document.querySelector('.dashboard-refresh-indicator')`, "range ready");
       for (const operation of ["stats.overview", "stats.skills.list", "stats.tools.list"]) {
         assert.ok((await state()).calls.some(c => c.operation === operation && c.input.days === days));
       }
-      assert.equal(await js("document.querySelectorAll('.usage-page > .usage-range [aria-pressed=true]').length"), 1);
+      assert.equal(await js("document.querySelectorAll('.usage-page > .usage-range input:checked').length"), 1);
     }
-    for (let i = 1; i <= 3; i++) {
+    for (let i = 1; i <= 2; i++) {
       await click(`.usage-breakdown:nth-child(${i}) > summary`);
       assert.ok(await js(`document.querySelector('.usage-breakdown:nth-child(${i})').open && document.querySelector('.usage-breakdown:nth-child(${i}) tbody tr').checkVisibility()`));
+    }
+    for (const theme of ["light", "dark"]) {
+      await js(`document.documentElement.dataset.theme='${theme}'`); await settle();
+      const tables = await js(`[...document.querySelectorAll('.usage-breakdown table')].map(table => {
+        const section = table.closest('details'), scroller = table.parentElement;
+        let surface = section;
+        while (getComputedStyle(surface).backgroundColor === 'rgba(0, 0, 0, 0)') surface = surface.parentElement;
+        return {
+          named: table.ariaLabel === section.querySelector('summary span').textContent,
+          maxHeight: getComputedStyle(scroller).maxHeight,
+          headerMatchesSurface: getComputedStyle(table.tHead).backgroundColor === getComputedStyle(surface).backgroundColor,
+          numeric: [...table.tHead.rows[0].cells].map(th => th.hasAttribute('data-numeric')),
+        };
+      })`);
+      assert.deepEqual(tables, [[false, true, false], [false, true, true, true, true, false]].map(numeric =>
+        ({ named: true, maxHeight: "360px", headerMatchesSurface: true, numeric })));
     }
   });
   await step("activity charts remain readable across themes and narrow windows", async () => {
@@ -56,18 +72,18 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
         await js(`document.documentElement.dataset.theme='${theme}'`); await settle();
         await noOverflow(".content-panel, .workspace-view, .usage-page, .usage-summary-value");
         const colors = await js("Array.from(document.querySelectorAll('.usage-chart-legend i')).map(e=>getComputedStyle(e).backgroundColor)");
-        assert.equal(new Set(colors).size, 2);
+        assert.equal(colors.length, 1);
         assert.notEqual(colors[0], await js("getComputedStyle(document.querySelector('.tone-danger .usage-summary-value')).color"));
         await screenshot("activity-" + theme);
       }
-      await click(".usage-chart-side .usage-range-button:last-child");
+      await click(".usage-chart-side input[value=line]");
       await screenshot("activity-line-dark");
       await focus('.usage-chart-day[tabindex="0"]'); await key("Left");
       await screenshot("activity-keyboard-dark");
       await win.setContentSize(480, 900);
       await open("activity", "en");
       await waitFor("document.querySelectorAll('.usage-chart-day').length===30", "narrow chart");
-      await click(".usage-page > .usage-range .usage-range-button:last-child");
+      await click(".usage-page > .usage-range input[value='90']");
       await waitFor("document.querySelectorAll('.usage-chart-day').length===90 && !document.querySelector('.dashboard-refresh-indicator')", "90 days");
       await noOverflow(".content-panel, .workspace-view, .usage-page, .usage-chart, .usage-summary-value");
       const labels = await js("Array.from(document.querySelectorAll('.usage-chart-label')).filter(e=>e.textContent).map(e=>{const r=document.createRange();r.selectNodeContents(e);const b=r.getBoundingClientRect();return {left:b.left,right:b.right}})");
@@ -79,11 +95,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     } finally { win.webContents.debugger.detach(); await win.setContentSize(1200, 900); }
   });
   await step("workbench directory preserves all destinations and works in both themes", async () => {
-    const tab = index => `.workbench-subnav .workspace-subnav-item:nth-child(${index})`;
+    const tab = index => `.workbench-index-header nav button:nth-child(${index})`;
     const listed = (index, count) => `document.querySelector('${tab(index)}')?.getAttribute('aria-current')==='page' && document.querySelectorAll('.workbench-tool-card').length===${count}`;
-    const groups = [{ index: 1, count: 1, name: "tasks" }, { index: 2, count: 4, name: "tools" }];
+    // No installed skill declares a task here, so the tasks page explains where tasks come from.
+    const noTasks = `${listed(1, 0)} && Boolean(document.querySelector('.workbench-task-notice button'))`;
+    const groups = [{ index: 1, count: 0, name: "tasks" }, { index: 2, count: 3, name: "tools" }];
     await open("workbench");
-    await waitFor(listed(1, 1), "workbench opens on skill tasks");
+    await waitFor(noTasks, "workbench opens on skill tasks");
     for (const group of groups) {
       await click(tab(group.index));
       await waitFor(listed(group.index, group.count), group.name + " directory");
@@ -100,11 +118,11 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
         await waitFor(listed(group.index, group.count), "back returns to the tool's sub-page");
       }
     }
-    const toggle = index => `.workbench-layout-toggle button:nth-child(${index})`;
+    const toggle = layout => `.workbench-index-bar input[value=${layout}]`;
     await click(tab(2));
-    await waitFor(listed(2, 4), "tools before card view");
-    assert.equal(await js(`document.querySelector('${toggle(2)}').getAttribute('aria-pressed')`), "true");
-    await click(toggle(1));
+    await waitFor(listed(2, 3), "tools before card view");
+    assert.equal(await js(`document.querySelector('${toggle("list")}').checked`), true);
+    await click(toggle("grid"));
     await waitFor("document.querySelector('.workbench-tool-grid')?.dataset.layout==='grid'", "card view");
     assert.deepEqual(await js("(() => { const [a, b] = [...document.querySelectorAll('.workbench-tool-card')].map(card => card.getBoundingClientRect()); return [Math.round(a.top) === Math.round(b.top), b.left > a.right]; })()"), [true, true]);
     for (const theme of ["light", "dark"]) {
@@ -114,14 +132,14 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     }
     await open("workbench");
     await waitFor("document.querySelector('.workbench-tool-grid')?.dataset.layout==='grid'", "card view is remembered");
-    await click(toggle(2));
+    await click(toggle("list"));
     await waitFor("document.querySelector('.workbench-tool-grid')?.dataset.layout==='list'", "back to list view");
     await win.setContentSize(480, 900);
     await open("workbench", "en");
-    await waitFor(listed(1, 1), "narrow directory");
+    await waitFor(noTasks, "narrow directory");
     await click(tab(2));
-    await waitFor(listed(2, 4), "narrow tools");
-    await noOverflow(".content-panel, .workbench-index, .workbench-tool-card, .workbench-subnav");
+    await waitFor(listed(2, 3), "narrow tools");
+    await noOverflow(".content-panel, .workbench-index, .workbench-tool-card, .workbench-index-header nav");
     await screenshot("workbench-narrow-en");
     await win.setContentSize(1200, 900);
   });
@@ -183,14 +201,14 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
       for (const type of ["mouseDown", "mouseUp"]) win.webContents.sendInputEvent({ type, x, y, button: "left", clickCount: 1 });
     };
     mouseClick(Math.round(trigger.x + trigger.width / 2), Math.round(trigger.y + trigger.height / 2));
-    await waitFor("!!document.querySelector('.runtime-status-popover')", "status opens over the guest");
+    await waitFor("!!document.querySelector('.runtime-status-popover:popover-open')", "status opens over the guest");
     assert.deepEqual(await sample(), before, "catalog remains visible behind the popover");
     assert.equal(await guest.executeJavaScript("document.querySelector('input').value"), "filter in progress");
     mouseClick(point.x, point.y);
-    await waitFor("!document.querySelector('.runtime-status-popover')", "outside click dismisses the status");
+    await waitFor("!document.querySelector('.runtime-status-popover:popover-open')", "outside click dismisses the status");
     assert.equal(await js("document.querySelector('.team-skills-viewport > iframe')?.contentDocument.querySelector('webview').getWebContentsId()"), guest.id);
     await js("history.back()");
-    await waitFor("document.querySelectorAll('.workbench-tool-card').length===1", "back restores the directory");
+    await waitFor("Boolean(document.querySelector('.workbench-task-notice'))", "back restores the directory");
     assert.ok(!guest.isDestroyed(), "switching away keeps the catalog guest alive");
     assert.ok(await js("document.querySelector('.team-skills-page').hidden"));
     await click(".tab-team-skills");

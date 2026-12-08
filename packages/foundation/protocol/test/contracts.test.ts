@@ -115,9 +115,9 @@ describe("protocol contracts", () => {
       emit_id: "emit-1",
       seq: 1,
       mutations: [
-        { kind: "part_updated", part: validEmitRequest.process_parts[0] },
-        { kind: "part_delta", part_id: "part-thinking", field: "text", delta: "hello" },
-        { kind: "stream_updated", state: "delta", display_metrics: validEmitRequest.display_metrics },
+        { kind: "item_upsert", item: { kind: "thinking", id: "part-thinking", revision: 1, display_group_id: "turn-1", created_at: 1, status: "streaming", text: "", redacted_count: 0 } },
+        { kind: "item_delta", revision: 2, item_id: "part-thinking", field: "text", delta: "hello" },
+        { kind: "turn_updated", revision: 3, state: "delta", display_metrics: validEmitRequest.display_metrics },
       ],
     };
     expect(validateDesktopStreamBatchRequest(batch)).toBe(true);
@@ -126,11 +126,11 @@ describe("protocol contracts", () => {
     expect(validateDesktopStreamBatchRequest({ ...batch, mutations: [] })).toBe(false);
     expect(validateDesktopStreamBatchRequest({
       ...batch,
-      mutations: [{ kind: "part_delta", part_id: "part-thinking", field: "content", delta: "x" }],
+      mutations: [{ kind: "item_delta", revision: 2, item_id: "part-thinking", field: "content", delta: "x" }],
     })).toBe(false);
     expect(validateDesktopStreamBatchRequest({
       ...batch,
-      mutations: [{ kind: "part_delta", part_id: "part-thinking", field: "text", delta: "" }],
+      mutations: [{ kind: "item_delta", revision: 2, item_id: "part-thinking", field: "text", delta: "" }],
     })).toBe(false);
   });
 

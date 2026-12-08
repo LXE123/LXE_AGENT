@@ -1,7 +1,7 @@
 import React from "react";
-import { isRecord, splitContentBlocks } from "../../shared/content";
+import { isRecord } from "../../shared/content";
 import { useUiText } from "../../shared/i18n";
-import type { ToolOperation } from "./conversation";
+import type { ToolStep } from "../../api/payloads";
 
 interface QuestionAnswerSummary {
   id: string;
@@ -16,18 +16,11 @@ function readJson(value: unknown): unknown {
 
 /** Read existing records without imposing the current tool's option/count limits.
  * Incomplete or unfamiliar records keep the generic view with their actual payload. */
-export function questionAnswerSummary(operation: ToolOperation): QuestionAnswerSummary[] | undefined {
-  if (operation.name !== "ask_user_question" || operation.status !== "success") return;
-  const call = isRecord(operation.call) ? operation.call : undefined;
-  const result = operation.result;
-  const preview = isRecord(result) && isRecord(result.input_block) ? result.input_block.content : undefined;
-  const input = readJson(call ? call.input ?? call.arguments : preview ?? operation.argument);
-  if (!isRecord(input) || !Array.isArray(input.questions) || !input.questions.length || !isRecord(result)
-    || result.is_error || result.error_block) return;
-  const content = isRecord(result.result_block) ? result.result_block.content : result.content;
-  const blocks = splitContentBlocks(content);
-  if (blocks.residual.length && !isRecord(content)) return;
-  const output = readJson(isRecord(content) ? content : blocks.text);
+export function questionAnswerSummary(step: ToolStep): QuestionAnswerSummary[] | undefined {
+  if (step.name !== "ask_user_question" || step.status !== "success" || step.error_block) return;
+  const input = readJson(step.input_block?.content);
+  if (!isRecord(input) || !Array.isArray(input.questions) || !input.questions.length) return;
+  const output = readJson(step.result_block?.content);
   if (!isRecord(output) || !Array.isArray(output.answers) || output.answers.length !== input.questions.length) return;
   const answers = new Map<string, string[]>();
   for (const answer of output.answers) {

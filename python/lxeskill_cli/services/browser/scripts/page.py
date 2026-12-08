@@ -41,6 +41,7 @@ class BrowserOperations:
     """
 
     diagnostics = diagnostics
+    is_temporary = False
     shadow_dom_helpers = SHADOW_DOM_HELPERS_JS
     validate_target_handle = staticmethod(validate_target_handle)
 
@@ -136,3 +137,13 @@ class BrowserOperations:
                 return str(target)
             previous = changed
             time.sleep(min(0.5, remaining))
+
+
+class TemporaryBrowserOperations(BrowserOperations):
+    is_temporary = True
+
+    def temporary_browser(self, *, provider, profile_id=None, revision=None):
+        from .temporary import temporary_browser
+
+        return temporary_browser(self.session_id, script=True, provider=provider,
+                                 profile_id=profile_id, revision=revision)

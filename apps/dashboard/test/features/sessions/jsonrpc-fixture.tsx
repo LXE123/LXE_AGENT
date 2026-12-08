@@ -20,7 +20,7 @@ function Fixture() {
   useEffect(() => { const timer = setInterval(() => { void refresh(); }, 100); return () => clearInterval(timer); }, []);
   const activity = snapshot?.activity;
   const turns = activity ? [activity.active ?? activity.latest, ...activity.queued].filter((turn) => turn !== null) : [];
-  const rows = conversationRows([], turns, []);
+  const rows = conversationRows({items: [], turns: []}, turns, []);
   return <div style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
     <div style={{ padding: 16 }}><button onClick={() => void refresh("send")}>发送 fixture 消息</button> <button onClick={() => void refresh("stop")}>停止</button>
       <span> Gateway / agent-cli：{snapshot?.health.state ?? "starting"}；任务：{turns[0]?.state ?? "idle"}</span>

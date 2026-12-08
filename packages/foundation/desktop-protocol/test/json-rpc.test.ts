@@ -27,6 +27,8 @@ const methods = {
   resolve_image_view: { session_id: "session", view_id: "view" },
   resolve_image_preview: { session_id: "session", kind: "attachment", id: "image" },
   resolve_attachment: { session_id: "session", attachment_id: "file" },
+  session_attachment_paths: { session_id: "session" },
+  unused_attachment_paths: { candidates: [{ path: "/example.txt", session_ids: ["session"] }] },
   dashboard_call: { operation: "models.list", input: {} },
   session_status: {action:"list",session_ids:["session"]},
   shutdown: {},
@@ -35,7 +37,7 @@ const methods = {
 describe("JSON-RPC boundary", () => {
   test("all command names remain reachable with their business payloads", () => {
     const names: Array<keyof AgentCommandPayloads> = Object.keys(methods) as Array<keyof AgentCommandPayloads>;
-    expect(names).toHaveLength(16);
+    expect(names).toHaveLength(18);
     for (const method of names) {
       const request = { jsonrpc: "2.0", id: method, method, params: methods[method] };
       expect(parseAgentCall(request)).toEqual(expect.objectContaining(request));
@@ -77,7 +79,7 @@ describe("JSON-RPC boundary", () => {
       { type: "item.completed", thread_id: emit.session_id, turn_id: emit.turn_id, payload: emit as unknown as Extract<AgentEvent, { type: "item.completed" }>["payload"] },
       { type: "conversation.stream.delta", ...scope, payload: {
         session_id: "s", turn_id: "t", response_route_id: "r", emit_id: "e", seq: 1,
-        mutations: [{ kind: "part_delta", part_id: "p", field: "text", delta: "你好\n世界" }],
+        mutations: [{ kind: "item_delta", revision: 2, item_id: "p", field: "text", delta: "你好\n世界" }],
       } },
       { type: "typing.changed", ...scope, payload: { session_id: "s", turn_id: "t", response_route_id: "r", operation: "start", emit_id: "e" } },
       { type: "background_task.changed", ...scope, payload: { tool_call_id: "tool", task: {

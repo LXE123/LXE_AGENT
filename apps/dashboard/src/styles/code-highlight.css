@@ -1,0 +1,299 @@
+/* ------------------------------------------------------ tool call detail */
+
+.tool-call-args {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.tool-call-path {
+  padding: var(--space-2) var(--space-2) 0;
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-caption);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.tool-call-rest {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.tool-call-rest-label {
+  padding-left: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+}
+
+.tool-call-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  padding-left: var(--space-2);
+}
+
+.tool-call-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-caption);
+}
+
+.tool-call-chip-key {
+  color: var(--text-muted);
+}
+
+.tool-call-chip-value {
+  color: var(--text-soft);
+}
+
+.tool-call-long-values {
+  display: grid;
+  gap: var(--space-6);
+  padding: 0 var(--space-2);
+}
+
+.tool-call-long-value {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-8);
+}
+
+.tool-call-long-value > .tool-call-rest-label {
+  padding: var(--space-2) 0 0;
+}
+
+.tool-call-long-value > .message-json {
+  min-width: 0;
+  padding: 0;
+}
+
+.code-block {
+  border-radius: var(--radius-md);
+  background: transparent;
+  /* Identifiers and paths break badly under `anywhere`; let a genuinely long
+     token scroll instead of splitting mid-word. */
+  overflow-wrap: normal;
+}
+
+/* A code block with a copy button: the button sits in the top-right corner
+   and the code keeps clear of it. */
+.code-block-frame {
+  position: relative;
+  min-width: 0;
+}
+
+.code-block-frame > .code-block {
+  min-height: calc(var(--control-xs) + var(--space-8));
+  margin: 0;
+}
+
+.code-block-frame > .code-block > code {
+  padding-inline-end: var(--control-xs);
+}
+
+.code-block-copy {
+  position: absolute;
+  inset-block-start: var(--space-4);
+  inset-inline-end: var(--space-4);
+}
+
+/* The button appears while the pointer is over the block or focus is inside it,
+   so it never sits on top of code the reader is just reading. Devices without
+   hover always show it. */
+@media (hover: hover) {
+  .code-block-frame > .code-block-copy {
+    opacity: 0;
+  }
+
+  .code-block-frame:is(:hover, :focus-within) > .code-block-copy {
+    opacity: 1;
+  }
+}
+
+.code-block > code {
+  display: block;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-mono);
+}
+
+/* highlight.js emits class names rather than inline colours, so the palette
+   below is the app's own — it follows the theme instead of fighting it. */
+.hljs-comment,
+.hljs-quote {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-doctag {
+  color: var(--accent);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-addition {
+  color: var(--success);
+}
+
+.hljs-number,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-attr,
+.hljs-selector-attr {
+  color: var(--warning);
+}
+
+.hljs-title,
+.hljs-section,
+.hljs-name,
+.hljs-selector-id,
+.hljs-selector-class {
+  color: var(--accent);
+}
+
+.hljs-type,
+.hljs-attribute,
+.hljs-meta,
+.hljs-built_in,
+.hljs-symbol {
+  color: var(--text-soft);
+}
+
+.hljs-deletion {
+  color: var(--danger);
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Shared code palette: conversation fences, tool commands, source results and
+   file previews use the same token colors. Prose and skill docs stay separate. */
+:root:not([data-theme="dark"]) .conversation-feed .message-markdown pre.code-block {
+  border-color: var(--border);
+  background: var(--surface);
+  color: #1a1a1a;
+}
+
+:root:not([data-theme="dark"]) :is(.conversation-feed, .file-document) .code-block {
+  color: #1a1a1a;
+}
+
+:root:not([data-theme="dark"]) :is(.conversation-feed, .file-document) .code-block :is(.hljs-comment, .hljs-quote) {
+  color: #999;
+  font-style: normal;
+}
+
+:root:not([data-theme="dark"]) :is(.conversation-feed, .file-document) .code-block :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-doctag, .hljs-number, .hljs-function, .hljs-operator) {
+  color: #c6631b;
+}
+
+:root:not([data-theme="dark"]) :is(.conversation-feed, .file-document) .code-block :is(.hljs-string, .hljs-regexp, .hljs-addition) {
+  color: #1f9e3c;
+}
+
+:root:not([data-theme="dark"]) :is(.conversation-feed, .file-document) .code-block :is(.hljs-title, .hljs-section, .hljs-name, .hljs-selector-id, .hljs-selector-class, .hljs-built_in, .hljs-type) {
+  color: #0273e7;
+}
+
+:root:not([data-theme="dark"]) :is(.conversation-feed, .file-document) .code-block :is(.hljs-variable, .hljs-template-variable, .hljs-attr, .hljs-selector-attr, .hljs-attribute, .hljs-property, .hljs-params, .hljs-symbol) {
+  color: #1a1a1a;
+}
+
+:root:not([data-theme="dark"]) :is(.conversation-feed, .file-document) .code-block :is(.hljs-punctuation, .hljs-meta) {
+  color: #737373;
+}
+
+:root:not([data-theme="dark"]) :is(.conversation-feed, .file-document) .code-block .hljs-deletion {
+  color: #8e2726;
+}
+
+/* Dark chat prose takes the palette like everything else; only the code
+   colours below are its own. */
+:root[data-theme="dark"] :is(.conversation-scroll-area, .conversation-feed) {
+  background-color: var(--bg);
+}
+
+:root[data-theme="dark"] .conversation-feed :is(.message-card.role-assistant, .timeline-text.process-message-content) .message-markdown pre.code-block {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+/* Preserve the Markdown palette independently of enclosing UI theme aliases. */
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block {
+  color: #d3d7df;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block :is(.hljs-comment, .hljs-quote) {
+  color: #8e857c;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block :is(.hljs-selector-tag, .hljs-literal, .hljs-doctag) {
+  color: #efad8a;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block .hljs-regexp {
+  color: #8dca8d;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block :is(.hljs-variable, .hljs-template-variable, .hljs-attr, .hljs-selector-attr) {
+  color: #dfb268;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block :is(.hljs-section, .hljs-name, .hljs-selector-id, .hljs-selector-class) {
+  color: #9bcbe8;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block :is(.hljs-attribute, .hljs-meta, .hljs-symbol) {
+  color: #cfad7c;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block .hljs-keyword {
+  color: #cc7bf4;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block :is(.hljs-title, .hljs-built_in) {
+  color: #70b8ff;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block :is(.hljs-type, .hljs-params) {
+  color: #fbae60;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block.language-typescript :is(.hljs-built_in, .hljs-params .hljs-attr) {
+  color: #fbae60;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block :is(.hljs-string, .hljs-addition) {
+  color: #9ce963;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block .hljs-number {
+  color: #5eedee;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block.language-json .hljs-attr {
+  color: #ebecf0;
+}
+
+:root[data-theme="dark"] :is(.conversation-feed, .file-document) .code-block .hljs-deletion {
+  color: #f57b85;
+}

@@ -1,3 +1,4 @@
+export { projectConversation, textPresentation, conversationToolStep } from "./display/conversation-projection";
 export * from "./permissions/approvals";
 export * from "./permissions/execution-paths";
 export * from "./tooling/user-questions";
@@ -9,7 +10,6 @@ export * from "./tooling/exec-shell";
 export * from "./tooling/mcp";
 export * from "./operations/turn-usage-sync";
 export * from "./statistics/turn-statistics";
-export * from "./statistics/lxeskill";
 export * from "./providers/model-image";
 export * from "./providers/config-paths";
 export * from "./engine/runtime";

@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { displayText, splitContentBlocks } from "../../src/shared/content";
-import { splitCallArguments } from "../../src/features/sessions/conversation";
+import { splitContentBlocks } from "../../src/shared/content";
 import { languageForPath, normalizeCodeLanguage } from "../../src/shared/ui/code-block";
 
 describe("splitContentBlocks", () => {
@@ -10,7 +9,7 @@ describe("splitContentBlocks", () => {
 
     // The regression this guards: JSON.stringify turns the block's newlines
     // into literal backslash-n and the output arrives as one unreadable wall.
-    expect(displayText(content)).toContain("\\n");
+    expect(JSON.stringify(content)).toContain("\\n");
     expect(splitContentBlocks(content).text).toBe("status: completed\nexit_code: 0");
     expect(splitContentBlocks(content).text).not.toContain("\\n");
   });
@@ -32,33 +31,6 @@ describe("splitContentBlocks", () => {
       text: "",
       residual: [{ unexpected: true }],
     });
-  });
-});
-
-describe("splitCallArguments", () => {
-  test("leads with the value that describes the call and keeps the rest", () => {
-    const call = { input: { command: "ls -la", timeout: 120 } };
-
-    expect(splitCallArguments(call)).toEqual({ primary: "ls -la", rest: { timeout: 120 } });
-  });
-
-  test("prefers the descriptive key over declaration order", () => {
-    const call = { input: { limit: 12, path: "src/app.ts" } };
-
-    expect(splitCallArguments(call).primary).toBe("src/app.ts");
-    expect(splitCallArguments(call).rest).toEqual({ limit: 12 });
-  });
-
-  test("falls back to any scalar when no known key is present", () => {
-    expect(splitCallArguments({ input: { unknown_key: "value" } })).toEqual({
-      primary: "value",
-      rest: {},
-    });
-  });
-
-  test("survives a call with no input at all", () => {
-    expect(splitCallArguments(undefined)).toEqual({ primary: "", rest: {} });
-    expect(splitCallArguments({ input: {} })).toEqual({ primary: "", rest: {} });
   });
 });
 

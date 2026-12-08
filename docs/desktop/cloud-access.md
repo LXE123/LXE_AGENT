@@ -4,11 +4,11 @@
 
 ## 接入与自动发现
 
-电脑已连接公司 WireGuard 时，安装版、源码开发和预览目录都可自动识别设备，无需每个目录重复导入接入包。未配置接入信息时使用公司默认地址；已接入目录使用自己的服务器地址；切换绑定期间暂停查询和地址注入。地址选择以 [company-server.ts](../../apps/desktop/src/main/company-server.ts) 为准。
+电脑已连接公司 WireGuard 时，安装版、源码开发和预览目录都可自动识别设备，无需每个目录重复导入接入包。未配置接入信息时使用公司默认地址；已接入目录使用自己的服务器地址；切换绑定期间暂停查询和地址注入。地址选择以 [company-server.ts](../../apps/desktop/src/main/cloud/rules/company-server.ts) 为准。
 
 建立或更换受管连接仍需接入包：v5 用于受管 WireGuard，v4 用于已有手工隧道或更换凭据。Windows 通过 UAC 安装或复用隧道，关闭桌面不卸载系统隧道；macOS 源码环境见 [WireGuard 服务](macos-wireguard-service.md)。旧身份的恢复流程见 [身份迁移](identity-migration.md)。
 
-自动识别不会伪造接入配置、激活本目录或自动开启统计上传。统计启用仍由本目录接入配置决定；赛狐专用 MCP 已暂时撤下，已有配置的处理见[停用说明](../saihu-device-access.md)。各目录分别保存配置和缓存，不复制聊天、工作区、实例 ID 或上传进度。
+自动识别设备后，本目录仍需受管接入配置才能激活和定时上传 Agent 回合统计。各目录分别保存配置和缓存，不复制聊天、工作区、实例 ID 或上传进度。lxeskillCLI 的业务命令调用有独立的上传规则，见[业务命令调用统计](../lxeskill-cli/usage-statistics.md)。赛狐专用 MCP 已暂时撤下，已有配置的处理见[停用说明](../saihu-device-access.md)。
 
 ## 调用链与职责
 
@@ -35,16 +35,18 @@
 
 | 情况 | 处理 |
 | --- | --- |
-| 首次识别 | 接受结构合法的设备及权限响应 |
+| 首次查询前或首次离线 | 仅显示通用办公（`default`）类别。首次同步后使用服务器返回的完整范围，包括空列表 |
 | 已有接入配置 | 核对设备 ID、WireGuard 地址；冲突时通过接入切换流程处理 |
 | 仅有自动识别记录，身份变化 | 清空旧权限和模型缓存，等待确认；确认时重新查询并核对新身份 |
 | 断网、超时、服务器临时错误 | 保留已验证缓存，显示错误和最近验证时间，不申请新的网页会话 |
-| 权限查询返回 401／403 或身份不匹配 | 清除权限和模型缓存；已识别身份记录保留 |
+| 权限查询返回 401／403 或身份不匹配 | 清除权限和模型缓存，保留已识别身份。离线重启后仍须等待重新授权 |
 | 模型访问返回 401／403 | 清除公司模型缓存并标记拒绝；业务入口的专项拒绝按各自错误处理 |
 | 服务器返回收权或空授权 | 直接应用，不叠加旧范围 |
-| 版本倒退、同版本内容变化、无效 CLI 输出 | 拒绝新数据并保留诊断；不回退旧授权接口 |
+| 无效 CLI 输出 | 保留已有快照和本次查询的诊断 |
 
-权限快照记录设备归属、分配版本和模板版本。旧缓存兼容与类型改名见 [权限兼容与迁移](permission-migration.md)。刷新权限本身不安装或重连 WireGuard；页面上的重连操作单独处理隧道。
+直接授权由服务器按设备返回。兼容字段 `profile` 可以是 ID 为 `direct` 的对象，也可以为 `null`。直接授权和模板授权均以当前请求通过校验的响应为准，即使分配版本或模板版本缺失、持平或降低也会应用。缓存保留这两个版本字段，缺失时记为 `0`。历史缓存与类型改名见 [权限兼容与迁移](permission-migration.md)。
+
+刷新权限本身不安装或重连 WireGuard；页面上的重连操作单独处理隧道。
 
 ## 模型与网页登录
 
@@ -74,8 +76,8 @@
 
 服务端需先具备对应原生接口和会话来源迁移（`0039_native_browser_sessions`），再更新客户端。旧身份、权限类型的升级和回退按各自迁移手册处理；是否已部署必须核实实际环境，不能从历史验收推断。
 
-- [desktop-cloud.ts](../../apps/desktop/src/main/desktop-cloud.ts)、[cloud-permissions.ts](../../apps/desktop/src/main/cloud-permissions.ts)：权限同步、身份连续性、缓存和版本校验。
-- [native-cloud-access.ts](../../apps/desktop/src/main/native-cloud-access.ts)、[native-cloud-client.ts](../../apps/desktop/src/main/native-cloud-client.ts)：模型凭据、网页交接与原生 HTTP；[cloud-context.ts](../../apps/desktop/src/main/cloud-context.ts)：CLI 进程桥接。
+- [desktop-cloud.ts](../../apps/desktop/src/main/cloud/desktop-cloud.ts)、[cloud-permissions.ts](../../apps/desktop/src/main/cloud/rules/cloud-permissions.ts)：权限同步、身份连续性、缓存和版本校验。
+- [native-cloud-access.ts](../../apps/desktop/src/main/cloud/native-cloud-access.ts)、[native-cloud-client.ts](../../apps/desktop/src/main/cloud/native-cloud-client.ts)：模型凭据、网页交接与原生 HTTP；[cloud-context.ts](../../apps/desktop/src/main/cloud/cloud-context.ts)：CLI 进程桥接。
 - [桌面云端测试](../../apps/desktop/test/desktop-cloud.test.ts)、[自动访问测试](../../apps/desktop/test/native-cloud-access.test.ts)、[CLI 桥接测试](../../apps/desktop/test/cloud-context.test.ts)：按改动范围选用。
 - 隔离页面验收：`bun scripts/device-context-acceptance.ts` 与 `bun scripts/native-cloud-acceptance.ts`。使用临时配置、本地模拟服务、实际 CLI 和 Electron 组件；截图默认位于系统临时目录，不代替完整桌面或 Windows 真机联调。
 

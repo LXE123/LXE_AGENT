@@ -35,20 +35,32 @@ export async function withinBrowserDeadline<T>(operation: Promise<T>, timeout: n
   }
 }
 
-/** Wait for DOM readiness, preserving loadURL failures and releasing every listener. */
-export async function navigateBrowserPage(contents: WebContents, url: string, timeout: number): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
+interface NavigationResponse {
+  url: string;
+  status: number;
+  status_text: string;
+}
+
+/** Wait for DOM readiness and return the final top-level HTTP response, when available. */
+export async function navigateBrowserPage(contents: WebContents, url: string, timeout: number): Promise<NavigationResponse | undefined> {
+  return new Promise((resolve, reject) => {
+    let response: NavigationResponse | undefined;
+    const navigated = (_event: Electron.Event, url: string, status: number, statusText: string): void => {
+      response = status >= 100 ? { url, status, status_text: statusText } : undefined;
+    };
     const cleanup = (): void => {
       clearTimeout(timer);
+      contents.off("did-navigate", navigated);
       contents.off("dom-ready", ready);
       contents.off("destroyed", destroyed);
     };
-    const ready = (): void => { cleanup(); resolve(); };
+    const ready = (): void => { cleanup(); resolve(response); };
     const destroyed = (): void => { cleanup(); reject(new Error("Browser page closed during navigation")); };
     const timer = setTimeout(() => {
       cleanup();
       reject(browserTimeoutError(`Browser navigation DOM wait timed out after ${timeout} ms: ${url}`));
     }, timeout);
+    contents.on("did-navigate", navigated);
     contents.once("dom-ready", ready);
     contents.once("destroyed", destroyed);
     void contents.loadURL(url).catch(error => { cleanup(); reject(error); });

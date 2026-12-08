@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   resolveDataServerRuntimeEnvironment,
   withoutDataServerEnvironment,
-} from "../src/main/data-server-policy";
+} from "../src/main/cloud/data-server-policy";
 
 describe("desktop data server policy", () => {
   test("uses only scoped desktop configuration in source development and Preview", () => {
@@ -24,12 +24,10 @@ describe("desktop data server policy", () => {
         LXE_DATA_SERVER_API_KEY: "managed-secret",
         LXE_ERP_API_KEY: "managed-erp-secret",
       },
-      machineIdentityPath: "/worktree/var/db/machine_identity.json",
     });
 
-    expect(environment).toMatchObject({
+    expect(environment).toEqual({
       LXE_DATA_SERVER_ENABLED: "0", LXE_DATA_SERVER_URL: "",
-      LXE_DATA_SERVER_MACHINE_ID_PATH: "/worktree/var/db/machine_identity.json",
     });
     expect(JSON.stringify(environment)).not.toContain("source-secret");
   });
@@ -53,13 +51,11 @@ describe("desktop data server policy", () => {
         LXE_DATA_SERVER_API_KEY: "managed-secret",
         LXE_ERP_API_KEY: "managed-erp-secret",
       },
-      machineIdentityPath: "C:\\LXE Agent\\var\\db\\machine_identity.json",
     });
 
     expect(environment).toEqual({
       LXE_DATA_SERVER_ENABLED: "1",
       LXE_DATA_SERVER_URL: "http://10.88.0.1:8000",
-      LXE_DATA_SERVER_MACHINE_ID_PATH: "C:\\LXE Agent\\var\\db\\machine_identity.json",
     });
     expect(JSON.stringify(environment)).not.toContain("source-secret");
     expect(JSON.stringify(environment)).not.toContain("source-erp-secret");
@@ -74,14 +70,5 @@ describe("desktop data server policy", () => {
       LXE_DATA_SERVER_MACHINE_ID_PATH: "/untrusted/machine.json",
       LXE_ERP_API_KEY: "untrusted-erp-secret",
     })).toEqual({ AGENT_LLM_PROVIDER: "kimi_coding" });
-  });
-
-  test("always replaces an attempted machine identity override with the canonical path", () => {
-    expect(resolveDataServerRuntimeEnvironment({
-      packaged: false,
-      sourceEnvironment: { LXE_DATA_SERVER_MACHINE_ID_PATH: "/untrusted/machine.json" },
-      managedEnvironment: {},
-      machineIdentityPath: "/repo/var/db/machine_identity.json",
-    }).LXE_DATA_SERVER_MACHINE_ID_PATH).toBe("/repo/var/db/machine_identity.json");
   });
 });

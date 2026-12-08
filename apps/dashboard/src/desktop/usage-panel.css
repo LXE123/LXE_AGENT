@@ -2,59 +2,34 @@
   align-items: center;
 }
 
-.desktop-usage-refresh {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  color: var(--text);
-  background: var(--surface);
-  font: inherit;
-  font-size: 0.75rem;
-  cursor: pointer;
-}
-
-.desktop-usage-refresh:disabled { opacity: 0.55; cursor: wait; }
-.desktop-usage-refresh:hover:not(:disabled) { background: var(--surface-muted); }
-
-.desktop-usage-card {
-  min-width: 0;
-  padding: 22px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface-muted);
-}
-
 .desktop-usage-account {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .desktop-usage-account strong {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  color: var(--text-strong);
-  font-size: 0.875rem;
+  gap: var(--space-8);
+  color: var(--text);
+  font-size: var(--font-size-body-sm);
 }
 
 .desktop-usage-account > span,
 .desktop-usage-label,
-.desktop-usage-hint { color: var(--muted); font-size: 0.75rem; }
+.desktop-usage-hint { color: var(--text-soft); font-size: var(--font-size-small); }
 
-.desktop-usage-value { display: grid; gap: 6px; margin-top: 26px; }
-.desktop-usage-amount { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; color: var(--text-strong); }
-.desktop-usage-amount > span { font-size: 1.25rem; }
+.desktop-usage-value { display: grid; gap: var(--space-6); margin-top: var(--space-24); }
+.desktop-usage-amount { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-8); color: var(--text); }
+.desktop-usage-amount > span { font-size: var(--font-size-title-sm); }
 .desktop-usage-amount strong,
-.desktop-usage-placeholder { font-size: 2.25rem; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.desktop-usage-amount small { color: var(--muted); font-size: 0.625rem; }
-.desktop-usage-hint { margin: 18px 0 0; }
-.desktop-usage-error { margin-top: 18px; color: var(--muted); font-size: 0.75rem; }
-.desktop-usage-error p { margin: 0 0 8px; }
+.desktop-usage-placeholder { font-size: var(--font-size-display); font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.desktop-usage-amount small { color: var(--text-soft); font-size: var(--font-size-caption); }
+.desktop-usage-hint { margin: var(--space-16) 0 0; }
+.desktop-usage-error { margin-top: var(--space-16); color: var(--text-soft); font-size: var(--font-size-small); }
+.desktop-usage-error p { margin: 0 0 var(--space-8); }
 .desktop-usage-error summary { cursor: pointer; }
 .desktop-usage-error pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-family: var(--font-mono); }

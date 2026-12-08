@@ -7,9 +7,9 @@ import { join } from "node:path";
 import type { Logger } from "@lxe/core";
 import { resolveMachineIdentity } from "@lxe/core/machine-identity";
 import { DesktopConfigStore } from "../src/main/config-store";
-import { DesktopCloudService } from "../src/main/desktop-cloud";
-import { DesktopCloudEnrollmentManager } from "../src/main/cloud-enrollment";
-import { resolveDataServerRuntimeEnvironment } from "../src/main/data-server-policy";
+import { DesktopCloudService } from "../src/main/cloud/desktop-cloud";
+import { DesktopCloudEnrollmentManager } from "../src/main/cloud/rules/cloud-enrollment";
+import { resolveDataServerRuntimeEnvironment } from "../src/main/cloud/data-server-policy";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -65,7 +65,7 @@ test("server role controls management while runtime credentials remain scoped in
     expect(await service.adminDashboardUrl()).toBe(`http://10.88.0.1:8000/admin?auth=identity-v1#handoff=${code}`);
     for (const packaged of [false, true]) {
       const environment = resolveDataServerRuntimeEnvironment({ packaged, sourceEnvironment: { LXE_DATA_SERVER_API_KEY: rootToken },
-        managedEnvironment: config.environment(), machineIdentityPath: join(root, "db", "machine_identity.json") });
+        managedEnvironment: config.environment() });
       expect(environment.LXE_DATA_SERVER_API_KEY).toBeUndefined();
       expect(environment.LXE_ERP_API_KEY).toBeUndefined();
       expect(environment.LXE_SAIHU_MCP_API_KEY).toBeUndefined();

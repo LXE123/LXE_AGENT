@@ -1,0 +1,857 @@
+.section-title-button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  gap: var(--space-10);
+  padding: var(--space-6) var(--space-8);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration-base) ease;
+}
+
+.section-title-button:hover,
+.section-title-button:focus-visible {
+  background: var(--fill);
+}
+
+.section-title-button h2 {
+  font-size: var(--font-size-body);
+}
+
+.section-title-button p {
+  margin-top: var(--space-2);
+  color: var(--text-soft);
+  font-size: var(--font-size-small);
+}
+
+.session-detail {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.conversation-view {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  /* The element also carries .session-detail, whose grid gap survives the
+     switch to flex and inserts a band between the header and the transcript. */
+  gap: 0;
+}
+
+.conversation-transcript {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-4);
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-right: var(--space-4);
+}
+
+/* Children keep their natural height instead of being squeezed to fit. */
+.conversation-transcript > * {
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 0 auto;
+}
+
+.conversation-scroll-area {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+/* The mirror of the composer dock's fade at the other end: text dissolves into
+   the plane as it passes under the header rather than being cut through the
+   middle of a glyph. */
+.conversation-scroll-area::before,
+.conversation-scroll-area::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  left: 0;
+  height: 26px;
+  pointer-events: none;
+}
+
+.conversation-scroll-area::before {
+  top: 0;
+  background: linear-gradient(to bottom, var(--bg) 30%, transparent);
+}
+
+/* Fade only at the composer edge, reaching full opacity at the boundary
+   rather than hiding an extra band of text above the input. */
+.conversation-scroll-area::after {
+  bottom: 0;
+  height: 12px;
+  background: linear-gradient(to top, var(--bg), transparent);
+}
+
+.conversation-jump-latest {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-sm);
+  gap: var(--space-6);
+  padding: var(--space-4) var(--space-12);
+  transform: translateX(-50%);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-soft);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+}
+
+.conversation-jump-latest:hover {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.turn-file-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-4) var(--space-2);
+}
+
+.turn-file-label {
+  color: var(--text-soft);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+}
+
+.turn-file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  max-width: 100%;
+  padding: var(--space-4) var(--space-10);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-size-small);
+  cursor: pointer;
+}
+
+.turn-file-chip:hover {
+  border-color: var(--border-strong);
+}
+
+.turn-file-chip:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.turn-file-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.turn-file-error {
+  flex-basis: 100%;
+}
+
+.input-attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: min(100%, 320px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+}
+
+.input-attachment-chip .turn-file-chip {
+  min-width: 0;
+  border: 0;
+  background: transparent;
+}
+
+.input-attachment-remove {
+  margin-right: var(--space-4);
+}
+
+.live-progress-status {
+  display: flex;
+  width: min(100%, var(--assistant-content-width));
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-4) 0;
+  color: var(--text-soft);
+  font-family: inherit;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  text-align: left;
+}
+
+.live-progress-status.state-error {
+  color: var(--danger);
+}
+
+.live-progress-elapsed {
+  color: var(--text-muted);
+  font-weight: var(--font-weight-medium);
+}
+
+.conversation-composer {
+  position: relative;
+  z-index: 5;
+  display: grid;
+  gap: var(--space-6);
+  padding: var(--space-10);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  box-shadow: 0 -10px 30px color-mix(in srgb, var(--shadow-strong) 12%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+.conversation-composer.drag-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.conversation-drop-hint {
+  color: var(--accent);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  text-align: center;
+}
+
+.conversation-compose-box {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-8);
+}
+
+.conversation-compose-box > textarea {
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+  min-height: var(--control-lg);
+  max-height: 180px;
+  resize: none;
+  padding: var(--space-8) var(--space-10);
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  line-height: var(--line-height-ui);
+}
+
+.conversation-compose-box > textarea::placeholder {
+  color: var(--text-muted);
+}
+
+.message-page-error {
+  margin-top: var(--space-4);
+}
+
+.message-card {
+  position: relative;
+  min-width: 0;
+  padding: var(--space-12);
+  border-left: 2px solid var(--border);
+  border-right: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.message-card.role-user {
+  border-left: 0;
+  border-right: 2px solid var(--accent);
+}
+
+.message-card.role-assistant {
+  border-left: 2px solid var(--border-strong);
+  border-right: 0;
+}
+
+.message-card.role-assistant::before,
+.message-card.role-assistant::after {
+  position: absolute;
+  left: -2px;
+  display: none;
+  width: 2px;
+  background: var(--border-strong);
+  content: "";
+  pointer-events: none;
+}
+
+.message-card.role-tool {
+  border-left: 2px solid var(--border-strong);
+  border-right: 0;
+}
+
+.message-card.role-user > .message-content,
+.message-card.role-user .message-block-list {
+  justify-items: end;
+}
+
+.message-card.role-user > .message-content > .message-text,
+.message-card.role-user > .message-content > .message-markdown,
+.message-card.role-user > .message-content > .message-json,
+.message-card.role-user .message-block {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.message-card.role-assistant > .message-content,
+.message-card.role-tool > .message-content,
+.message-card.role-assistant .message-block-list,
+.message-card.role-tool .message-block-list {
+  justify-items: start;
+}
+
+.message-card.role-assistant > .message-content,
+.message-card.role-assistant > .message-content > .message-block-list,
+.message-card.role-assistant > .message-content > .message-text,
+.message-card.role-assistant > .message-content > .message-markdown,
+.message-card.role-assistant > .message-content > .message-json,
+.message-card.role-assistant > .message-content > .message-block-list > .message-text,
+.message-card.role-assistant > .message-content > .message-block-list > .message-markdown,
+.message-card.role-assistant > .message-content > .message-block-list > .message-json,
+.message-card.role-assistant > .message-content > .message-block-list > .message-block {
+  width: min(100%, var(--assistant-content-width));
+  justify-self: start;
+}
+
+.message-card.role-assistant > .message-content > .message-block-list {
+  justify-items: stretch;
+}
+
+.message-card.role-system {
+  border-left-color: var(--border);
+}
+
+.message-card.role-unknown {
+  border-left-color: var(--border);
+}
+
+.tool-turn-group {
+  min-width: 0;
+  width: 100%;
+}
+
+.tool-op-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  list-style: none;
+}
+
+.tool-op {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.tool-op-summary {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 100%;
+  gap: var(--space-8);
+  min-height: var(--control-sm);
+  padding: var(--space-4) var(--space-8);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--font-size-small);
+  text-align: left;
+}
+
+.tool-op-summary:disabled {
+  cursor: default;
+}
+
+.tool-op-summary:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
+}
+
+.tool-op-name {
+  flex: 0 0 auto;
+  color: var(--text-soft);
+  font-weight: var(--font-weight-medium);
+}
+
+.tool-op-argument {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-op.state-error .tool-op-name {
+  color: var(--danger);
+}
+
+.tool-op-body {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-10) var(--space-10);
+}
+
+.tool-op-body:empty {
+  display: none;
+}
+
+.message-content,
+.message-block-list {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.message-text {
+  color: var(--text);
+  font-size: var(--font-size-ui);
+  line-height: var(--line-height-read);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Shared Markdown typography for conversations and skill previews. */
+.message-markdown {
+  color: var(--text);
+  font-size: var(--font-size-body-sm);
+  font-weight: var(--font-weight-read);
+  line-height: var(--line-height-read);
+  overflow-wrap: anywhere;
+}
+
+/* Streaming prose is a grid item before it becomes a final-answer card.
+   Let it shrink to the chat column so wide tables scroll inside their wrapper
+   instead of giving every paragraph the table's intrinsic width. */
+.conversation-feed .message-markdown {
+  min-width: 0;
+}
+
+.message-card.role-assistant .message-block-list > .message-text,
+.message-card.role-assistant .message-block-list > .message-markdown {
+  margin-block: var(--space-4);
+}
+
+.message-markdown > :first-child {
+  margin-top: 0;
+}
+
+.message-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+/* Every level is spaced the same way, and the space above is the larger one, so
+   a heading always sits nearer the text it introduces than the text it follows.
+   Left to the browser, h4 and below do the reverse: their default margins are
+   set in em and keep growing as the type shrinks. */
+.message-markdown h1,
+.message-markdown h2,
+.message-markdown h3,
+.message-markdown h4,
+.message-markdown h5,
+.message-markdown h6 {
+  margin: var(--space-12) 0 var(--space-4);
+  color: var(--text);
+  line-height: var(--line-height-tight);
+}
+
+.message-markdown h1 {
+  font-size: var(--font-size-title-sm);
+}
+
+.message-markdown h2 {
+  font-size: var(--font-size-body);
+}
+
+.message-markdown h3 {
+  font-size: var(--font-size-body);
+}
+
+/* The ladder stops at body size. A heading set smaller than the text under it
+   stops reading as a heading at all, so the last levels are told apart by
+   weight and colour rather than by shrinking further. */
+.message-markdown h4,
+.message-markdown h5,
+.message-markdown h6 {
+  font-size: var(--font-size-body-sm);
+}
+
+/* Set here rather than left to the browser's bold, so every Markdown view
+   (conversation, file preview, skill details) uses the same weights. */
+.message-markdown :is(h1, h2, h3, h4, h5, strong, b, th) {
+  font-weight: var(--font-weight-semibold);
+}
+
+.message-markdown h6 {
+  font-weight: var(--font-weight-medium);
+}
+
+.message-markdown p,
+.message-markdown ul,
+.message-markdown ol,
+.message-markdown blockquote,
+.message-markdown .markdown-table-scroll,
+.message-markdown .code-block-frame,
+.message-markdown pre,
+.message-markdown hr {
+  margin: 0 0 var(--space-8);
+}
+
+.message-markdown ul,
+.message-markdown ol {
+  padding-left: var(--space-20);
+}
+
+.message-markdown li + li {
+  margin-top: var(--space-4);
+}
+
+.conversation-feed :is(.message-card.role-user, .message-card.role-assistant, .timeline-text.process-message-content) .message-markdown {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-ui);
+
+  &:lang(zh), &:lang(ja), &:lang(ko) {
+    line-height: var(--line-height-read);
+  }
+}
+
+/* Assistant Markdown lays out paragraphs and headings as separate blocks. */
+.conversation-feed :is(.message-card.role-assistant, .timeline-text.process-message-content) .message-markdown {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 0.75rem;
+
+  & > * {
+    min-width: 0;
+    margin-block: 0;
+  }
+
+  & :is(h1, h2, h3, h4, h5, h6) {
+    margin-block: 0.5rem 0;
+    line-height: var(--line-height-ui);
+  }
+  /* Tighten the grid gap after a heading. Nested quotes and list items use
+     normal block flow and have no grid gap to offset. */
+  & > :is(h1, h2, h3, h4, h5, h6) { margin-bottom: -0.25rem; }
+
+  & :is(h1, h2) {
+    margin-top: 0.75rem;
+  }
+
+  & h1 { font-size: var(--font-size-title); }
+  & h2 { font-size: var(--font-size-title-sm); }
+  & :is(h3, h4) { font-size: var(--font-size-body); }
+  & :is(h5, h6) {
+    font-size: var(--font-size-body-sm);
+    line-height: var(--line-height-ui);
+  }
+
+  & :is(ul, ol) {
+    padding-inline-start: 2rem;
+    margin-block: 0 0.75rem;
+  }
+  & li { padding-inline-start: 0.5rem; }
+  & li + li { margin-top: 0.25rem; }
+  & li :is(ul, ol) { margin-block: 0.25rem 0; }
+
+  & blockquote {
+    margin-inline-start: 0.5rem;
+    padding-inline-start: 1rem;
+    border-inline-start-width: 4px;
+  }
+
+  & table {
+    font-size: var(--font-size-body-sm);
+    line-height: var(--line-height-read);
+  }
+  & th { font-size: inherit; }
+
+  & code:not(pre code) {
+    font-size: 0.9em;
+    line-height: 1;
+  }
+  & pre, & pre code {
+    font-size: var(--font-size-body-sm);
+    line-height: var(--line-height-read);
+  }
+
+  & > :first-child, & blockquote > :first-child { margin-top: 0; }
+  & > :last-child, & blockquote > :last-child { margin-bottom: 0; }
+}
+
+.message-markdown .markdown-file-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  user-select: text;
+}
+
+.message-markdown a,
+.message-markdown .markdown-file-link {
+  color: var(--accent);
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.conversation-feed .message-markdown :is(a[href], .markdown-file-link):is(:hover, :focus-visible) {
+  --markdown-link-underline: currentColor;
+}
+
+/* A link the shell will not follow reads as the text it wraps, so nothing in
+   the transcript looks clickable unless it actually is. */
+.message-markdown .markdown-inert-link {
+  color: inherit;
+  font-weight: inherit;
+  text-decoration: none;
+}
+
+.message-markdown hr {
+  height: 1px;
+  border: 0;
+  background: var(--border);
+}
+
+/* Chat prose: more room around rules and a quieter link than shared Markdown previews. */
+.conversation-feed .message-markdown hr {
+  margin: var(--space-20) 0;
+}
+
+.conversation-feed .message-markdown :is(a[href], .markdown-file-link) {
+  font-weight: var(--font-weight-medium);
+  text-decoration-color: var(--markdown-link-underline, color-mix(in srgb, var(--accent) 40%, transparent));
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+/* A quote carries no vertical padding of its own: the rail hugs the text and
+   the block keeps the same rhythm as a paragraph, so quoting a line never
+   pushes the text around it. The margin reset has to be repeated here because
+   the document-level one is scoped to direct children and cannot reach the
+   paragraph the markdown renderer nests inside the quote. */
+.message-markdown blockquote {
+  padding: 0 0 0 var(--space-10);
+  border-left: 2px solid var(--border-strong);
+  background: transparent;
+  color: var(--text-soft);
+}
+
+/* A wider inset at every quote level in chat prose. */
+.conversation-feed .message-markdown blockquote {
+  margin-left: var(--space-8);
+  padding-left: var(--space-12);
+  border-left: 4px solid var(--border);
+}
+
+.message-markdown blockquote > :first-child {
+  margin-top: 0;
+}
+
+.message-markdown blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.message-markdown code {
+  padding: 1px var(--space-4);
+  border-radius: var(--radius-xs);
+  background: var(--fill);
+  color: var(--text);
+  font-size: var(--font-size-ui);
+}
+
+.message-markdown pre {
+  max-width: 100%;
+  overflow: auto;
+  padding: var(--space-10);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: transparent;
+}
+
+.message-markdown pre code {
+  padding: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.markdown-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.message-markdown table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 3px;
+}
+
+.message-markdown th,
+.message-markdown td {
+  /* When the columns no longer fit at a readable width, scroll the wrapper. */
+  min-width: 6rem;
+  padding: var(--space-8) var(--space-12);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--fill);
+  overflow-wrap: normal;
+  text-align: left;
+  vertical-align: top;
+}
+
+.message-markdown th {
+  background: var(--fill-strong);
+  color: var(--text);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+}
+
+.message-block {
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+
+.message-block.tool-block {
+  background: transparent;
+}
+
+.message-block.media-block {
+  background: var(--bg);
+}
+
+.message-block.thinking-block {
+  background: var(--bg);
+}
+
+.message-block.thinking-block.redacted {
+  background: var(--bg);
+}
+
+.block-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-10);
+  color: var(--text-soft);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+}
+
+.block-title-split {
+  justify-content: space-between;
+}
+
+.block-title-main {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.thinking-block-toggle {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.thinking-block-toggle:disabled {
+  cursor: default;
+}
+
+.thinking-block-toggle:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
+}
+
+.message-card.role-assistant .thinking-block-toggle,
+.message-card.role-tool .thinking-block-toggle {
+  flex-direction: row;
+}
+
+.message-card.role-assistant .thinking-block > .block-title:not(.thinking-block-toggle),
+.message-card.role-tool .thinking-block > .block-title:not(.thinking-block-toggle) {
+  justify-content: flex-start;
+}
+
+.thinking-block-body {
+  padding: var(--space-10);
+}
+
+code {
+  padding: 1px var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--fill);
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+
+.message-json {
+  max-height: 320px;
+  border-radius: 0;
+  background: transparent;
+}
+
+.code-block.tool-result-full {
+  max-height: min(620px, 70vh);
+  background: transparent;
+}
+
+.tool-result-truncation {
+  color: var(--text-soft);
+  font-size: var(--font-size-small);
+  margin: var(--space-8) 0 0;
+}
+
+.message-json.tool-result-residual {
+  max-height: 240px;
+  margin-top: var(--space-6);
+}

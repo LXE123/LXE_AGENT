@@ -1,0 +1,13 @@
+# 工作台「技能任务」的表单定义；执行方式见 SKILL.md 的「工作台任务」一节。
+version: 1
+tasks:
+  - id: store-msku
+    title: 店铺 MSKU 数据
+    summary: 选择店铺，下载并核验店铺的 MSKU 源表。
+    icon: table
+    fields:
+      - id: stores
+        label: 店铺
+        type: multi-choice
+        required: true
+        options: [Amazon-XIUTAI-US, Amazon-YYH-US, Amazon-YRZ-US, Amazon-HSP-US, Amazon-LEIXIUER-US, Amazon-Yunjian-US, Amazon-Liansheng-US]

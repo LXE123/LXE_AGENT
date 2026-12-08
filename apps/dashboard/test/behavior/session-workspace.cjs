@@ -4,18 +4,19 @@ module.exports = async ({js, step, settle, load, state, waitFor}) => {
   await js('behavior.mountSessionWorkspace()');
   const current = () => js('JSON.parse(document.querySelector("#session-state").textContent)');
   const actions = 'behavior.session.current.actions';
-  const navigate = 'behavior.session.navigation';
+  const navigate = 'behavior.session.navigation.navigate';
   const create = async directory => {
     await js(`${actions}.startNewConversation(behavior.registerWorkspace(${JSON.stringify(directory)}))`);
     await waitFor(`behavior.session.current.selection.selectedSession?.workspace.directory === ${JSON.stringify(directory)}`, 'selected new workspace');
   };
+  await js(`${actions}.openSession(behavior.state().sessions.find(s => s.session_id === "Default chat"))`);
   await waitFor('behavior.session.current.selection.selectedSessionId === "Default chat"', 'initial selected conversation');
 
   await step('late creation respects page changes, existing selection and reversed response order', async () => {
     await js(`behavior.holdCreation(true); ${actions}.startNewConversation(behavior.registerWorkspace('/fixture/late-page'))`); await settle();
-    await js(`${navigate}.openDashboardSection('home')`); await settle();
+    await js(`${navigate}('workbench')`); await settle();
     await js('behavior.releaseCreation(0)'); await settle();
-    assert.equal((await current()).section, 'home');
+    assert.equal((await current()).section, 'workbench');
     await js(`${actions}.startNewConversation(behavior.registerWorkspace('/fixture/late-session'))`); await settle();
     await js(`${actions}.openSession(behavior.state().sessions.find(s => s.session_id === 'Shop chat 1'))`); await settle();
     await js('behavior.releaseCreation(0)'); await settle();
@@ -27,24 +28,22 @@ module.exports = async ({js, step, settle, load, state, waitFor}) => {
     assert.equal((await current()).selection.selectedSessionId, selected);
     assert.equal((await current()).selection.selectedSession.workspace.directory, '/fixture/second');
   });
-  await step('text and screenshot merge limits preserve both drafts, attachments and selection', async () => {
+  await step('long drafts merge and screenshot overflow preserves both drafts', async () => {
     await create('/fixture/limit-target');
     const target = (await current()).selection.selectedSessionId;
-    await js(`behavior.session.draft(${JSON.stringify(target)}, 'T'.repeat(8190), 3)`);
+    await js(`behavior.session.draft(${JSON.stringify(target)}, 'T'.repeat(12000), 0)`);
     await create('/fixture/limit-source');
     const source = (await current()).selection.selectedSessionId;
     await js(`behavior.session.draft(${JSON.stringify(source)}, 'source', 3); ${actions}.switchConversationWorkspace('/fixture/limit-target')`);
-    await waitFor('document.querySelector("#session-state").textContent.includes("Draft exceeds 8192")', 'text limit');
-    assert.equal((await current()).selection.selectedSessionId, source);
-    assert.equal(await js(`sessionStorage.getItem('lxe.composer-draft.' + ${JSON.stringify(source)})`), 'source');
-    assert.equal(await js(`sessionStorage.getItem('lxe.composer-draft.' + ${JSON.stringify(target)}).length`), 8190);
+    await waitFor(`behavior.session.current.selection.selectedSessionId === ${JSON.stringify(target)}`, 'merged long draft');
+    assert.equal(await js(`sessionStorage.getItem('lxe.composer-draft.' + ${JSON.stringify(target)})`), "T".repeat(12000) + "\n\nsource");
     await create('/fixture/image-target');
     const imageTarget = (await current()).selection.selectedSessionId;
-    await js(`behavior.session.draft(${JSON.stringify(imageTarget)}, 'target', 3); ${actions}.openSession(behavior.state().sessions.find(s=>s.session_id===${JSON.stringify(source)}))`); await settle();
+    await js(`behavior.session.draft(${JSON.stringify(imageTarget)}, 'target', 3); ${actions}.openSession(behavior.state().sessions.find(s=>s.session_id===${JSON.stringify(target)}))`); await settle();
     await js(`${actions}.switchConversationWorkspace('/fixture/image-target')`);
     await waitFor('document.querySelector("#session-state").textContent.includes("Fixture screenshot limit")', 'screenshot limit');
-    assert.equal((await current()).selection.selectedSessionId, source);
-    for (const id of [target, source, imageTarget]) assert.equal(await js(`behavior.session.attachments(${JSON.stringify(id)}).length`), 3);
+    assert.equal((await current()).selection.selectedSessionId, target);
+    for (const id of [target, imageTarget]) assert.equal(await js(`behavior.session.attachments(${JSON.stringify(id)}).length`), 3);
     assert.equal(await js(`sessionStorage.getItem('lxe.composer-draft.' + ${JSON.stringify(imageTarget)})`), 'target');
   });
   await step('unready runtime defers creation and adopts the draft once ready', async () => {
@@ -106,22 +105,23 @@ module.exports = async ({js, step, settle, load, state, waitFor}) => {
     const draft=await js(`sessionStorage.getItem('lxe.composer-draft.' + ${JSON.stringify(id)})`);
     assert.match(draft, /Use the office-xlsx skill/);
     await js(`behavior.holdCreation(true); void ${actions}.startSkillConversation('create')`); await settle();
-    await js(`${navigate}.openDashboardSection('home')`); await settle();
+    await js(`${navigate}('workbench')`); await settle();
     await js('behavior.releaseCreations()'); await settle();
-    assert.equal((await current()).section, 'home');
+    assert.equal((await current()).section, 'workbench');
     assert.equal(await js(`sessionStorage.getItem('lxe.composer-draft.' + ${JSON.stringify(id)})`), draft);
   });
   await step('browser back and forward retain the conversation and restore capability preference', async () => {
     const selection=(await current()).selection.selectedSessionId, viewKey=(await current()).viewKey;
-    await js(`${navigate}.openCapabilityView('models')`); await settle();
-    await js(`${navigate}.openDashboardSection('home')`); await settle();
-    await js('history.back()'); await waitFor('behavior.session.navigation.activeSection === "capabilities"', 'back');
-    assert.equal((await current()).capabilityView, 'models');
-    await js('history.forward()'); await waitFor('behavior.session.navigation.activeSection === "home"', 'forward');
+    await js(`${navigate}('capabilities', 'models')`); await settle();
+    await js(`${navigate}('workbench')`); await settle();
+    await js('history.back()'); await waitFor('behavior.session.navigation.route.section === "capabilities"', 'back');
+    assert.equal((await current()).view, 'models');
+    await js('history.forward()'); await waitFor('behavior.session.navigation.route.section === "workbench"', 'forward');
     assert.equal((await current()).selection.selectedSessionId, selection);
     assert.equal((await current()).viewKey, viewKey);
     assert.equal(await js('localStorage.getItem("lxe.window.main.capability-view.v1")'), 'models');
     await js('behavior.mountSessionWorkspace()'); await settle();
-    assert.equal((await current()).capabilityView, 'models');
+    await js(`${navigate}('capabilities')`); await settle();
+    assert.equal((await current()).view, 'models');
   });
 };

@@ -11,7 +11,7 @@ from typing import Any
 from services.mabang.official_api import RequestMetrics, catalog_client_scope, invalid, observe_requests, post_json
 from shared.logging import get_logger
 from .combo_sku import (
-    COMBO_WORKERS, ComboComponent, ComboSku, _fetch_combo, _parse_combo, _progress,
+    ComboComponent, ComboSku, _parse_combo, _progress, fetch_combo_sku_map,
     clean_text, normalize_sku_key,
 )
 from .store_resolver import FbaStore
@@ -149,24 +149,13 @@ async def _fetch_local_sku_definitions(local_skus: list[str]) -> tuple[LocalSkuD
             found.update(await _stock_batch(values[offset:offset + STOCK_BATCH_SIZE]))
             _progress(f"库存 SKU 类型核验 {min(offset + STOCK_BATCH_SIZE, len(values))}/{len(values)}，命中={len(found)}")
     results = {key: LocalSkuDefinition(unique[key], 1) for key in found}
-    missing = iter((key, sku) for key, sku in unique.items() if key not in found)
-
-    async def worker() -> None:
-        for key, sku in missing:
-            combo_metrics.batch_count += 1
-            combo = await _fetch_combo(sku, allow_missing=True)
-            results[key] = LocalSkuDefinition(sku, None) if combo is None else LocalSkuDefinition(sku, 2, combo.components)
-            _progress(f"商品类型核验 {len(results)}/{len(unique)}")
-
+    missing = [sku for key, sku in unique.items() if key not in found]
     with _query_timing("combo") as combo_metrics:
-        tasks = [asyncio.create_task(worker()) for _ in range(min(COMBO_WORKERS, len(unique) - len(found)))]
-        try:
-            await asyncio.gather(*tasks)
-        finally:
-            for task in tasks:
-                if not task.done():
-                    task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+        combos = await fetch_combo_sku_map(missing, allow_missing=True, metrics=combo_metrics)
+    for sku in missing:
+        key = normalize_sku_key(sku)
+        combo = combos.get(key)
+        results[key] = LocalSkuDefinition(sku, None) if combo is None else LocalSkuDefinition(sku, 2, combo.components)
     ordered = tuple(results[key] for key in unique)
     definition_map(ordered)
     _progress(f"商品类型核验完成: 普通={len(found)}，组合={sum(s.stock_type == 2 for s in ordered)}，未命中={sum(s.stock_type is None for s in ordered)}")

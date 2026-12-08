@@ -16,6 +16,8 @@ interface Closure {
 export interface BrowserSession {
   readonly currentUrl: string;
   readonly ownerSessionId?: string;
+  readonly profilePartition?: string | undefined;
+  readonly closeOnDisconnect?: boolean;
   invoke(operation: string, arguments_: Record<string, unknown>): Promise<unknown>;
   close(): Promise<void>;
   diagnostic(error: unknown): { exception_type: string; message: string };
@@ -45,6 +47,8 @@ export class BrowserSessionHost {
       environmentPrefix: string;
       idleMs?: number;
       disconnectPolicy?: "close_session" | "keep_session";
+      maxRequestBytes?: number;
+      ensureZiniaoAutomation?: () => Promise<void>;
       logger?: Logger;
     },
   ) {
@@ -100,6 +104,12 @@ export class BrowserSessionHost {
       .map(([id]) => this.closeLease(id, "owner_deleted")));
   }
 
+  async closeProfile(partition: string): Promise<void> {
+    await Promise.all([...this.leases]
+      .filter(([, lease]) => lease.session.profilePartition === partition)
+      .map(([id]) => this.closeLease(id, "explicit_close")));
+  }
+
   private async closeLease(id: string, reason: CloseReason): Promise<void> {
     const lease = this.leases.get(id);
     if (!lease) return;
@@ -153,7 +163,8 @@ export class BrowserSessionHost {
       const chunks: Buffer[] = [];
       for await (const chunk of request) {
         bytes += chunk.length;
-        if (bytes > 16384) throw new Error("Browser request exceeds 16 KiB");
+        const maxBytes = this.options.maxRequestBytes ?? 16384;
+        if (bytes > maxBytes) throw new Error(`Browser request exceeds ${maxBytes} bytes`);
         chunks.push(chunk);
       }
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
@@ -164,7 +175,11 @@ export class BrowserSessionHost {
       }
       const args = arguments_ as Record<string, unknown>;
       let result: unknown;
-      if (operation === "open") {
+      if (operation === "ensure_ziniao_automation" && this.options.ensureZiniaoAutomation) {
+        if (Object.keys(args).length !== 0 || body.session_id) throw new Error("Ziniao startup does not accept arguments");
+        await this.options.ensureZiniaoAutomation();
+        result = null;
+      } else if (operation === "open") {
         const session = await this.createSession(args);
         if (this.stopping || response.destroyed) {
           await session.close();
@@ -200,7 +215,7 @@ export class BrowserSessionHost {
           const disconnected = (): void => {
             if (response.writableEnded || disconnectRecorded) return;
             disconnectRecorded = true;
-            const policy = this.options.disconnectPolicy ?? "close_session";
+            const policy = lease?.session.closeOnDisconnect ? "close_session" : this.options.disconnectPolicy ?? "close_session";
             this.logger.warn("browser_request_disconnected", {
               browser_session_id: id,
               owner_session_id: lease?.session.ownerSessionId,

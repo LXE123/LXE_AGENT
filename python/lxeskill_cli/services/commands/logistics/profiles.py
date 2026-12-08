@@ -9,7 +9,7 @@ from .settings import profile_id, read_snapshot
 
 
 def require_provider_scope(provider: str) -> None:
-    owner = "jiufang-logistics-query" if provider == "jiufang" else "fba-logistics-query"
+    owner = "jiufang-logistics-query" if provider == "jiufang" else "fba-us-logistics-workflow"
     scope = os.environ.get("LXESKILL_SKILL_SCOPE")
     if scope is not None and owner not in {part.strip() for part in scope.split(",")}:
         raise ValueError(f"Provider {provider} requires skill {owner} in the execution scope")

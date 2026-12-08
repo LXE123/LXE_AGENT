@@ -31,12 +31,15 @@ def diagnostic(message: str, store_id: str) -> str:
     return message if len(message) <= 8192 else message[:8192] + " … [truncated]"
 
 
-def run_script(arguments: dict[str, Any], session_id: str) -> tuple[dict, list[str]]:
-    extra = arguments.keys() - {"store_id", "script_file", "params_file", "timeout_sec", "target_host", "target_handle"}
+def run_script(arguments: dict[str, Any], session_id: str, *, temporary: bool = False) -> tuple[dict, list[str]]:
+    allowed = {"script_file", "params_file", "timeout_sec"}
+    if not temporary:
+        allowed.update({"store_id", "target_host", "target_handle"})
+    extra = arguments.keys() - allowed
     if extra:
         raise ValueError(f"Unknown script options: {', '.join(sorted(extra))}")
-    store_id = arguments.get("store_id")
-    if not isinstance(store_id, str) or not store_id.strip():
+    store_id = arguments.get("store_id", "")
+    if not temporary and (not isinstance(store_id, str) or not store_id.strip()):
         raise ValueError("store_id is required")
     timeout = arguments.get("timeout_sec", 180)
     if type(timeout) is not int or not 1 <= timeout <= 600:
@@ -44,8 +47,9 @@ def run_script(arguments: dict[str, Any], session_id: str) -> tuple[dict, list[s
     if not isinstance(arguments.get("script_file"), str) or not arguments["script_file"].strip():
         raise ValueError("script_file is required")
     script = Path(arguments["script_file"]).expanduser().resolve(strict=True)
-    if not script.is_file() or script.suffix.lower() not in {".js", ".py"}:
-        raise ValueError(f"Expected a .js or .py file: {script}")
+    extensions = {".py"} if temporary else {".js", ".py"}
+    if not script.is_file() or script.suffix.lower() not in extensions:
+        raise ValueError(f"Expected a {' or '.join(sorted(extensions))} file: {script}")
     target_host = arguments.get("target_host", "")
     if not isinstance(target_host, str) or ("target_host" in arguments and not target_host.strip()):
         raise ValueError("target_host must be a nonempty hostname")
@@ -70,7 +74,9 @@ def run_script(arguments: dict[str, Any], session_id: str) -> tuple[dict, list[s
     try:
         request = dict(store_id=store_id.strip(), script=str(script), params=params,
                        timeout=timeout, output=str(output), node=node, session_id=session_id,
-                       state_directory=str(root / "state"))
+                       state_directory=str(root / "state"), temporary=temporary)
+        if temporary:
+            request["supervisor_pid"] = os.getpid()
         if target_host:
             request.update(target_host=target_host, target_handle=target_handle)
         process = run_worker("services.browser.scripts.worker", [],

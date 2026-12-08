@@ -1,6 +1,7 @@
 // Local Electron renderer only; this never connects to a store browser.
 const { app, BrowserWindow, clipboard, session } = require("electron");
 const assert = require("node:assert/strict");
+const { checkBorderlessLayer } = require("./borderless-layers.cjs");
 const [suite, profile, url] = process.argv.slice(2);
 // DOM/input regression tests must also run in remote Windows sessions without a GPU.
 app.disableHardwareAcceleration();
@@ -53,13 +54,33 @@ app.whenReady().then(async () => {
   };
   const focus = async selector => {
     win.webContents.focus();
-    await js(`document.querySelector(${JSON.stringify(selector)}).focus()`);
+    await waitFor(`(() => {
+      const element = document.querySelector(${JSON.stringify(selector)});
+      if (!element) return false;
+      element.focus();
+      return true;
+    })()`, `focus target: ${selector}`);
   };
   const click = async selector => {
     await focus(selector);
     // Focus may scroll an offscreen sidebar row; finish that scroll before opening its menu.
     await settle();
     await js(`document.querySelector(${JSON.stringify(selector)}).click()`);
+    await settle();
+  };
+  const realClick = async (selector, label) => {
+    const point = await js(`(() => {
+      const target = [...document.querySelectorAll(${JSON.stringify(selector)})]
+        .find(el => ${label === undefined ? "true" : "el.textContent.trim() === " + JSON.stringify(label)});
+      if (!target) throw Error("Missing click target: " + ${JSON.stringify(label ?? selector)});
+      target.scrollIntoView({block: "nearest", inline: "nearest", behavior: "instant"});
+      const r = target.getBoundingClientRect();
+      const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+      if (!target.contains(document.elementFromPoint(x, y))) throw Error("Obscured click target: " + target.outerHTML);
+      return {x, y};
+    })()`);
+    win.webContents.sendInputEvent({ type: "mouseMove", ...point });
+    for (const type of ["mouseDown", "mouseUp"]) win.webContents.sendInputEvent({ type, button: "left", clickCount: 1, ...point });
     await settle();
   };
   const key = async (keyCode, modifiers = []) => {
@@ -78,8 +99,12 @@ app.whenReady().then(async () => {
   };
   try {
     await load();
-    if (suite === "app-frame") {
+    if (suite === "settings-shell") {
+      await require("../desktop/settings-shell.cjs")({ win, js, step, load, waitFor, click, focus });
+    } else if (suite === "app-frame") {
       await require("./app-frame.cjs")({win,js,step,load,waitFor,click,settle,delay});
+    } else if (suite === "conversation-showcase") {
+      await require("./conversation-showcase.cjs")({win,js,step,load,waitFor,click,realClick,key,focus,settle});
     } else if (suite === "workspace-deletion") {
       await require("./workspace-deletion.cjs")({win,js,step,load,waitFor,click,key,focus,settle,state});
     } else if (suite === "session-fork") {
@@ -89,135 +114,25 @@ app.whenReady().then(async () => {
     } else if (suite === "streaming-markdown") {
       await require("./streaming-markdown.cjs")({win, js, step, settle, waitFor});
     } else if (suite === "markdown") {
-      await require("./markdown.cjs")({win, js, step, settle, waitFor});
+      await require("./markdown.cjs")({win, js, step, settle, waitFor, focus, key});
     } else if (suite === "conversation-content" || suite === "conversation-window") {
-      await require("./conversation-contracts.cjs")({suite, win, url, js, step, load, waitFor, click, key, focus, settle, state});
+      await require("./conversation-contracts.cjs")({suite, win, url, js, step, load, waitFor, click, realClick, key, focus, settle, state});
+    } else if (suite === "needs-input") {
+      await require("./needs-input.cjs")({ win, js, step, load, waitFor, click, focus, key, settle });
     } else if (suite === "navigation-rail") {
       await require("./navigation-rail.cjs")({win, js, step, load, waitFor, click, key, focus, settle});
     } else if (suite === "dashboard-pages") {
-      await require("./dashboard-pages.cjs")({win, js, step, load, waitFor, click, key, focus, settle, state});
+      await require("./dashboard-pages.cjs")({win, js, step, load, waitFor, click, realClick, key, focus, settle, state});
     } else if (suite === "overview-pages") {
       await require("./overview-pages.cjs")({win, js, step, load, waitFor, click, key, focus, settle, state});
-    } else if (suite === "home-page") {
-      await require("./home-page.cjs")({win, js, step, load, waitFor, click, key, focus, settle, state});
+    } else if (suite === "start-page") {
+      await require("./start-page.cjs")({win, js, step, load, waitFor, click, key, focus, settle, state});
     } else if (suite === "workbench-details") {
       await require("./workbench-details.cjs")({win, js, step, load, waitFor, click, key, focus, settle, state});
     } else if (suite === "session-workspace") {
       await require("./session-workspace.cjs")({js, step, settle, load, state, waitFor});
     } else if (suite === "app-actions" || suite === "conversation-events") {
       await require("./app-actions.cjs")({suite, js, step, settle, click, type, focus, key, state, waitFor});
-    } else if (suite === "vietnam-settings") {
-      const openSettings = async () => {
-        const tools = ".workbench-subnav .workspace-subnav-item:nth-child(2)";
-        await waitFor(`Boolean(document.querySelector(${JSON.stringify(tools)}))`, "workbench sub-pages");
-        await js(`document.querySelector(${JSON.stringify(tools)}).click()`);
-        const card = "[...document.querySelectorAll('.workbench-tool-card')].find(el => el.textContent.includes('Vietnam replenishment settings'))";
-        await waitFor(`Boolean(${card})`, "Vietnam settings card");
-        await js(`${card}.click()`);
-        await waitFor("document.querySelectorAll('.vietnam-settings-view input').length === 7", "Vietnam parameters loaded");
-      };
-      const input = async (index, value) => {
-        await js(`(() => { const element = document.querySelectorAll('.vietnam-settings-view input')[${index}]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(element, ${JSON.stringify(value)}); element.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-        await settle();
-      };
-      await step("tool page loads saved defaults with visible day adjustments", async () => {
-        await load("?app&section=workbench&complete=true"); await openSettings();
-        assert.deepEqual(await js("[...document.querySelectorAll('.vietnam-settings-view input')].map(el => el.value)"), ["60", "30", "10", "3900", "0", "0.8", "0.8"]);
-        assert.equal(await js("document.querySelector('.vietnam-settings-view details')"), null);
-        assert.equal(await js("document.body.innerText.includes('Day adjustments')"), true);
-        assert.equal(await js("document.body.innerText.includes('Advanced ·')"), false);
-      });
-      await step("only template upload is available before a template is saved", async () => {
-        assert.equal(await js("document.querySelector('.vietnam-template-export').disabled"), true);
-        assert.equal(await js("document.querySelectorAll('.vietnam-template-actions button').length"), 2);
-        assert.equal(await js("document.querySelector('.vietnam-template-upload').disabled"), false);
-      });
-      await step("invalid totals stay local, valid percentages save proportions without restart", async () => {
-        await input(0, "70"); await click(".vietnam-save button");
-        assert.match(await js("document.querySelector('[role=alert]').textContent"), /100%/);
-        assert.equal((await state()).calls.filter(call => call.operation === "vietnam.save").length, 0);
-        await input(1, "20"); await click(".vietnam-save button");
-        await waitFor("document.body.innerText.includes('Parameters saved')", "parameter save completed");
-        const saves = (await state()).calls.filter(call => call.operation === "vietnam.save");
-        assert.equal(Number(saves[0].input.sales_weight_7d), 0.7);
-        assert.equal(Number(saves[0].input.sales_weight_15d), 0.2);
-        assert.equal((await state()).calls.filter(call => /restart|saveSetup/.test(call.operation)).length, 0);
-      });
-      await step("upload preserves parameter drafts and displays actual failures", async () => {
-        await input(3, "4200"); await js("behavior.vietnamUploadFailure(true)");
-        await click(".vietnam-template-upload");
-        assert.match(await js("document.querySelector('[role=alert]').textContent"), /BadZipFile/);
-        assert.equal(await js("document.querySelectorAll('.vietnam-settings-view input')[3].value"), "4200");
-        await js("behavior.vietnamUploadFailure(false)"); await click(".vietnam-template-upload");
-        await waitFor("document.body.innerText.includes('越南备货清单.xlsx')", "uploaded template shown");
-        assert.equal(await js("document.querySelectorAll('.vietnam-settings-view input')[3].value"), "4200");
-        const status = await js("document.querySelector('.vietnam-file-status').textContent");
-        const findings = "越南备货模板表校验未通过。\n越南备货清单!B2 · SKU VN-A · 成本: 必须是有限正数";
-        await js(`behavior.vietnamUploadFailure(${JSON.stringify(findings)})`);
-        await click(".vietnam-template-upload");
-        assert.equal(await js("document.querySelector('[role=alert]').innerText"), findings);
-        assert.equal(await js("getComputedStyle(document.querySelector('[role=alert]')).whiteSpace"), "pre-wrap");
-        assert.equal(await js("document.querySelector('.vietnam-file-status').textContent"), status);
-        assert.equal(await js("document.body.innerText.includes('template saved')"), false);
-        if (process.env.LXE_VIETNAM_SCREENSHOT) require('node:fs').writeFileSync(process.env.LXE_VIETNAM_SCREENSHOT.replace(/\.png$/, '-errors.png'), (await win.webContents.capturePage()).toPNG());
-        await js("behavior.vietnamUploadFailure(false)");
-      });
-      await step("reopening shows saved settings and the uploaded template", async () => {
-        await click(".vietnam-save button"); await click(".workbench-back"); await openSettings();
-        assert.equal(await js("document.querySelectorAll('.vietnam-settings-view input')[3].value"), "4200");
-        assert.match(await js("document.body.innerText"), /越南备货清单.xlsx/);
-        await settle(); await delay(300);
-        if (process.env.LXE_VIETNAM_SCREENSHOT) require('node:fs').writeFileSync(process.env.LXE_VIETNAM_SCREENSHOT, (await win.webContents.capturePage()).toPNG());
-      });
-      await step("current export preserves parameter drafts, file status and actual errors", async () => {
-        await input(3, "4300");
-        const status = await js("document.querySelector('.vietnam-file-status').textContent");
-        assert.equal(await js("document.querySelector('.vietnam-template-export').disabled"), false);
-        await js("behavior.vietnamExportMode('hold')"); await click(".vietnam-template-export");
-        assert.equal(await js("document.querySelector('.vietnam-template-export').disabled"), true);
-        assert.equal(await js("document.querySelector('.vietnam-template-upload').disabled"), true);
-        await js("behavior.releaseVietnamExport()");
-        await waitFor("document.body.innerText.includes('/fixture/导出 文件/current-template.xlsx')", "current template exported");
-        await js("behavior.vietnamExportMode('cancel')"); await click(".vietnam-template-export");
-        assert.equal(await js("document.body.innerText.includes('File saved to:')"), false);
-        await js("behavior.vietnamExportMode('success')");
-        await click(".vietnam-template-export");
-        await waitFor("document.body.innerText.includes('/fixture/导出 文件/current-template.xlsx')", "current template exported");
-        assert.equal((await state()).calls.filter(call => call.operation === "vietnam.export-template").at(-1).input, "current");
-        await js("behavior.vietnamExportMode('error')"); await click(".vietnam-template-export");
-        assert.match(await js("document.querySelector('[role=alert]').textContent"), /PermissionError: fixture export denied/);
-        assert.equal(await js("document.body.innerText.includes('File saved to:')"), false);
-        assert.equal(await js("document.querySelectorAll('.vietnam-settings-view input')[3].value"), "4300");
-        assert.equal(await js("document.querySelector('.vietnam-file-status').textContent"), status);
-        await js("behavior.vietnamExportMode('success')");
-      });
-      await step("template actions localize and wrap inside narrow cards", async () => {
-        await load();
-        await js("window.lxe.desktop.uploadVietnamTemplate()");
-        win.setSize(500, 900);
-        for (const language of ['zh', 'en']) {
-          await js(`behavior.mountVietnam('${language}')`);
-          await waitFor("document.querySelectorAll('.vietnam-settings-view input').length === 7", "localized settings loaded");
-          await settle();
-          const labels = await js("[...document.querySelectorAll('.vietnam-template-actions button')].map(el => el.textContent)");
-          assert.deepEqual(labels, language === 'zh' ? ['导出当前模板表', '替换模板表'] : ['Export current template', 'Replace template']);
-          assert.equal(await js("(() => { const card=document.querySelector('.vietnam-template-card').getBoundingClientRect(); return [...document.querySelectorAll('.vietnam-template-actions button')].every(el => {const box=el.getBoundingClientRect(); return box.left >= card.left && box.right <= card.right;}); })()"), true);
-          await click(".vietnam-template-export");
-          assert.equal(await js(`document.body.innerText.includes('${language === 'zh' ? '文件已保存至：' : 'File saved to:'}')`), true);
-          if (process.env.LXE_VIETNAM_SCREENSHOT) require('node:fs').writeFileSync(process.env.LXE_VIETNAM_SCREENSHOT.replace(/\.png$/, `-${language}-narrow.png`), (await win.webContents.capturePage()).toPNG());
-        }
-      });
-      await step("template upload remains available with broken settings or a failed settings read", async () => {
-        await js("behavior.vietnamCorruptSettings(); behavior.mountVietnam('en')");
-        await waitFor("document.body.innerText.includes('JSONDecodeError')", "invalid parameters reported");
-        assert.equal(await js("document.querySelector('.vietnam-template-export').disabled"), true);
-        await click(".vietnam-template-upload");
-        await waitFor("document.body.innerText.includes('越南备货清单.xlsx')", "template upload independent of broken config");
-        await js("behavior.vietnamReadFailure(true); behavior.mountVietnam('en')");
-        await waitFor("document.body.innerText.includes('fixture settings denied')", "settings failure reported");
-        await click(".vietnam-template-upload");
-        await waitFor("document.body.innerText.includes('越南备货清单.xlsx')", "template upload independent of read failure");
-      });
     } else if (suite === "updates") {
       await js("behavior.mountUpdates()");
       await step("checking discovers an update without downloading", async () => {
@@ -225,7 +140,7 @@ app.whenReady().then(async () => {
         await click(".lxe-update-manual-button");
         assert.deepEqual((await state()).calls.map(c=>c.operation), ["update.check"]);
         assert.equal(await js("document.querySelector('.lxe-update-manual-button').innerText"), "Download update");
-        assert.equal(await js("document.querySelectorAll('[role=dialog]').length"), 0);
+        assert.equal(await js("document.querySelectorAll('dialog:modal').length"), 0);
       });
       await step("download binds the shown release and suppresses duplicate clicks", async () => {
         await click(".lxe-update-manual-button");
@@ -240,7 +155,7 @@ app.whenReady().then(async () => {
       });
       await step("later preserves the download and installation is explicit", async () => {
         await click(".lxe-update-actions button:first-child");
-        assert.equal(await js("document.querySelectorAll('[role=dialog]').length"),0);
+        assert.equal(await js("document.querySelectorAll('dialog:modal').length"),0);
         await click(".lxe-update-manual-button"); await click(".lxe-update-primary");
         const installs=(await state()).calls.filter(c=>c.operation==="update.install");
         assert.equal(installs.length,1); assert.equal(installs[0].input.build_id,"renderer-build");
@@ -259,9 +174,8 @@ app.whenReady().then(async () => {
       await js("behavior.mountPermissions()");
       const mode = () => js("document.querySelector('.permission-picker > button').innerText");
       const choose = async value => {
-        await click(".permission-picker > button");
-        await js(`Array.from(document.querySelectorAll('.permission-menu button')).find(b=>b.innerText.includes(${JSON.stringify(value)})).click()`);
-        await settle();
+        await realClick(".permission-picker > button");
+        await realClick(".permission-menu:popover-open .ui-menu-item-text", value);
       };
       await step("running session switches from workspace write to read only", async () => {
         await waitFor("document.querySelector('.permission-picker > button')?.innerText.includes('Workspace Write')", "initial server mode");
@@ -272,33 +186,37 @@ app.whenReady().then(async () => {
       });
       await step("full access requires confirmation; cancel preserves mode", async () => {
         await choose("Full access");
-        await waitFor("Boolean(document.querySelector('#permission-full-title'))", "confirmation shown");
+        await waitFor("Boolean(document.querySelector('dialog:modal.permission-confirm-dialog h2'))", "confirmation shown");
+        await key("Escape");
+        await waitFor("!document.querySelector('dialog:modal.permission-confirm-dialog')", "Escape closes confirmation");
+        assert.ok(await js("document.activeElement.matches('.permission-picker > button')"));
+        await choose("Full access");
         await click(".session-delete-dialog footer button:first-child");
         assert.match(await mode(), /Read Only/);
         await choose("Full access");
         await click(".session-delete-dialog footer button:last-child");
-        await waitFor("!document.querySelector('#permission-full-title') && document.querySelector('.permission-picker > button').innerText.includes('Full access')", "full saved");
+        await waitFor("!document.querySelector('dialog:modal.permission-confirm-dialog h2') && document.querySelector('.permission-picker > button').innerText.includes('Full access')", "full saved");
       });
       await step("approval takeover hides the toolbar and restores drafts after separate decisions", async () => {
         await type("Keep this draft");
         await js("behavior.chooseFile('draft.txt')"); await click('[aria-label="Add files"]');
         await js("behavior.permissionApprovals()");
-        await waitFor("document.querySelector('.permission-approval')?.innerText.includes('python report.py --all')", "first approval");
+        await waitFor("document.querySelector('[data-testid=permission-approval]')?.innerText.includes('python report.py --all')", "first approval");
         assert.equal(await js("document.querySelector('.permission-command').textContent"), "python report.py --all");
         assert.match(await js("document.querySelector('.permission-target').innerText"), /outside/);
-        assert.equal(await js("document.querySelectorAll('.permission-picker, .conversation-compose-actions, .reference-editor, .permission-approval header button').length"), 0);
-        assert.deepEqual(await js("Array.from(document.querySelectorAll('.permission-approval button')).map(b=>b.innerText)"), ["Reject", "Allow once"]);
+        assert.equal(await js("document.querySelectorAll('.permission-picker, .conversation-compose-actions, .reference-editor, [data-testid=permission-approval] header button').length"), 0);
+        assert.deepEqual(await js("Array.from(document.querySelectorAll('[data-testid=permission-approval] button')).map(b=>b.innerText)"), ["Reject", "Allow once"]);
         const fileCalls = (await state()).calls.filter(call => call.operation === "dropFiles").length;
         await js("behavior.drop(); behavior.remotePermission('read-only')"); await settle();
         assert.equal((await state()).calls.filter(call => call.operation === "dropFiles").length, fileCalls);
-        assert.equal(await js("document.querySelector('.permission-approval').dataset.requestId"), "permission-0");
-        await click(".permission-approval footer button:last-child");
-        await waitFor("document.querySelector('.permission-approval')?.dataset.requestId === 'permission-1'", "second approval");
+        assert.equal(await js("document.querySelector('[data-testid=permission-approval]').dataset.requestId"), "permission-0");
+        await click("[data-testid=permission-approval] footer button:last-child");
+        await waitFor("document.querySelector('[data-testid=permission-approval]')?.dataset.requestId === 'permission-1'", "second approval");
         assert.equal(await js("document.querySelector('.permission-operation-details').open"), false);
         await click(".permission-operation-details summary");
         assert.equal(await js("document.querySelector('.permission-operation-details pre').textContent"), "Complete proposed contents");
-        await click(".permission-approval footer button:first-child");
-        await waitFor("!document.querySelector('.permission-approval')", "approvals completed");
+        await click("[data-testid=permission-approval] footer button:first-child");
+        await waitFor("!document.querySelector('[data-testid=permission-approval]')", "approvals completed");
         const decisions = (await state()).calls.filter(call => call.operation === "sessions.approval.decide");
         assert.deepEqual(decisions.map(call => call.input.decision), ["allow", "deny"]);
         assert.equal((await state()).stops, 0, "rejecting an operation does not stop the turn");
@@ -332,11 +250,11 @@ app.whenReady().then(async () => {
         await waitFor("document.querySelector('.permission-picker > button').innerText.includes('Read Only')", "other window change");
         await js("behavior.permissionApprovals(); behavior.updateComposer({runtimeReady:false})"); await settle();
         await js("behavior.updateComposer({runtimeReady:true})");
-        await waitFor("Boolean(document.querySelector('.permission-approval'))", "pending restored after reconnect");
-        await click(".permission-approval footer button:first-child");
-        await waitFor("document.querySelector('.permission-approval')?.dataset.requestId === 'permission-1'", "next pending approval");
-        await click(".permission-approval footer button:first-child");
-        await waitFor("!document.querySelector('.permission-approval')", "requests rejected");
+        await waitFor("Boolean(document.querySelector('[data-testid=permission-approval]'))", "pending restored after reconnect");
+        await click("[data-testid=permission-approval] footer button:first-child");
+        await waitFor("document.querySelector('[data-testid=permission-approval]')?.dataset.requestId === 'permission-1'", "next pending approval");
+        await click("[data-testid=permission-approval] footer button:first-child");
+        await waitFor("!document.querySelector('[data-testid=permission-approval]')", "requests rejected");
         await click(".conversation-send-button[data-mode='send']");
         assert.equal((await state()).sends.at(-1).text, "Keep this draft");
         await click(".conversation-send-button[data-mode='stop']");
@@ -352,19 +270,19 @@ app.whenReady().then(async () => {
         tool, target_mode: "workspace-write", justification: "创建测试文件，验证权限申请流程。", arguments: {}, preview });
       const show = async value => {
         await js(`behavior.permissionRequests([${JSON.stringify(value)}])`);
-        await waitFor(`document.querySelector('.permission-approval')?.dataset.requestId === ${JSON.stringify(value.request_id)}`, "approval preview");
+        await waitFor(`document.querySelector('[data-testid=permission-approval]')?.dataset.requestId === ${JSON.stringify(value.request_id)}`, "approval preview");
       };
       await step("failed and delayed decisions preserve the card without duplicate submissions or toolbar flashes", async () => {
         await show(request("delayed", "write", { path: "/work/report.txt", content: "Exact contents\nnext line" }));
-        await js("behavior.approvalFailure(true)"); await click(".permission-approval footer button:last-child");
-        await waitFor("document.querySelector('.permission-error')?.innerText.includes('ENOSPC: fixture approval audit failed')", "actual approval error");
+        await js("behavior.approvalFailure(true)"); await click("[data-testid=permission-approval] footer button:last-child");
+        await waitFor("document.querySelector('.permission-approval-error > .ui-notice[data-tone=danger]')?.innerText.includes('ENOSPC: fixture approval audit failed')", "actual approval error");
         assert.equal(await js("document.querySelectorAll('.conversation-compose-actions').length"), 0);
         await js("behavior.approvalFailure(false); behavior.holdApproval(true)");
-        await click(".permission-approval footer button:last-child");
-        await waitFor("document.querySelector('.permission-approval')?.getAttribute('aria-busy') === 'true'", "decision in progress");
-        assert.equal(await js("Array.from(document.querySelectorAll('.permission-approval button')).every(b=>b.disabled)"), true);
+        await click("[data-testid=permission-approval] footer button:last-child");
+        await waitFor("document.querySelector('[data-testid=permission-approval]')?.getAttribute('aria-busy') === 'true'", "decision in progress");
+        assert.equal(await js("Array.from(document.querySelectorAll('[data-testid=permission-approval] button')).every(b=>b.disabled)"), true);
         assert.equal(await js("document.querySelectorAll('.conversation-compose-box').length"), 0);
-        await js("document.querySelector('.permission-approval footer button:last-child').click()");
+        await js("document.querySelector('[data-testid=permission-approval] footer button:last-child').click()");
         assert.equal((await state()).calls.filter(call => call.operation === "sessions.approval.decide" && call.input.request_id === "delayed").length, 2, "only failed attempt and explicit retry");
         await js("behavior.releaseApproval()");
         await waitFor("Boolean(document.querySelector('.reference-editor'))", "composer restored after acknowledgement");
@@ -392,10 +310,10 @@ app.whenReady().then(async () => {
         for (const theme of ["light", "dark"]) {
           await js(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`);
           await show({ ...value, request_id: `visual-${theme}` }); await settle();
-          assert.ok(await js("document.querySelector('.permission-approval').getBoundingClientRect().height < 240"));
+          assert.ok(await js("document.querySelector('[data-testid=permission-approval]').getBoundingClientRect().height < 240"));
           if (process.env.LXE_APPROVAL_SCREENSHOT) {
             await js("document.fonts.ready.then(() => undefined)"); await settle();
-            const bounds = await js("document.querySelector('.permission-approval').getBoundingClientRect().toJSON()");
+            const bounds = await js("document.querySelector('[data-testid=permission-approval]').getBoundingClientRect().toJSON()");
             const screenshot = await win.webContents.capturePage({ x: Math.floor(bounds.x), y: Math.floor(bounds.y), width: Math.ceil(bounds.width), height: Math.ceil(bounds.height) });
             require("node:fs").writeFileSync(process.env.LXE_APPROVAL_SCREENSHOT.replace(/\.png$/, `-${theme}.png`), screenshot.toPNG());
           }
@@ -403,7 +321,7 @@ app.whenReady().then(async () => {
           await click(".permission-operation-details summary");
           assert.equal(await js("document.querySelector('.permission-operation-details pre').textContent"), value.preview.content);
           assert.ok(await js("(() => { const body=document.querySelector('.permission-approval-body'); return body.scrollHeight > body.clientHeight && body.scrollWidth <= body.clientWidth + 1; })()"));
-          assert.ok(await js("document.querySelector('.permission-approval footer').getBoundingClientRect().bottom <= innerHeight"));
+          assert.ok(await js("document.querySelector('[data-testid=permission-approval] footer').getBoundingClientRect().bottom <= innerHeight"));
           win.setSize(1200, 900); await settle();
         }
       });
@@ -418,6 +336,7 @@ app.whenReady().then(async () => {
         const css = selector => getComputedStyle(document.querySelector(selector));
         return {
           node: css('#mermaid-fixture-0 .node rect').fill,
+          outline: css('#mermaid-fixture-0 .node rect').stroke,
           text: css('#mermaid-fixture-0 .nodeLabel').color,
           line: css('#mermaid-fixture-0 .flowchart-link').stroke,
           arrow: css('#mermaid-fixture-0 marker path').fill,
@@ -435,12 +354,15 @@ app.whenReady().then(async () => {
         return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
       };
       const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
+      const canvas = theme => theme === "dark" ? "rgb(26, 26, 25)" : "rgb(247, 247, 246)";
       const ready = theme => waitFor(`document.querySelectorAll('.mermaid-block svg').length === 2
-        && getComputedStyle(document.querySelector('#mermaid-fixture-0 .node rect')).fill === ${JSON.stringify(theme === "dark" ? "rgb(48, 47, 46)" : "rgb(244, 244, 244)")}`, `${theme} diagrams`);
+        && getComputedStyle(document.querySelector('#mermaid-fixture-0 .node rect')).fill === ${JSON.stringify(canvas(theme))}`, `${theme} diagrams`);
       await step("light and dark diagrams have neutral nodes and readable labels, arrows and sequence notes", async () => {
         for (const theme of ["light", "dark"]) {
           await setTheme(theme); await mount([chart, sequence]); await ready(theme);
           const colors = await palette();
+          assert.equal(colors.node, colors.background);
+          assert.ok(contrast(colors.outline, colors.background) >= 3);
           assert.equal(colors.actor, colors.node);
           assert.equal(colors.arrow, colors.line);
           assert.ok(contrast(colors.text, colors.node) >= 4.5, JSON.stringify(colors));
@@ -461,9 +383,9 @@ app.whenReady().then(async () => {
         await setTheme("dark"); await settle(); await setTheme("light"); await settle(); await setTheme("dark");
         await ready("dark");
         await js("document.documentElement.dataset.fontSize='large'");
-        await waitFor("document.querySelector('#mermaid-fixture-0 svg') && getComputedStyle(document.querySelector('#mermaid-fixture-0 svg')).fontSize === '18px'", "large diagram text");
+        await waitFor("document.querySelector('#mermaid-fixture-0 svg') && getComputedStyle(document.querySelector('#mermaid-fixture-0 svg')).fontSize === '16.875px'", "large diagram text");
         await js("document.documentElement.dataset.fontSize='standard'");
-        await waitFor("document.querySelector('#mermaid-fixture-0 svg') && getComputedStyle(document.querySelector('#mermaid-fixture-0 svg')).fontSize === '16px'", "standard diagram text");
+        await waitFor("document.querySelector('#mermaid-fixture-0 svg') && getComputedStyle(document.querySelector('#mermaid-fixture-0 svg')).fontSize === '15px'", "standard diagram text");
         assert.equal(await js("document.querySelectorAll('#mermaid-fixture-0 .node').length"), 7);
         assert.ok((await js("getComputedStyle(document.querySelector('#mermaid-fixture-0 svg')).fontFamily")).includes("HarmonyOS Sans SC"));
       });
@@ -472,15 +394,41 @@ app.whenReady().then(async () => {
         for (const theme of ["light", "dark"]) {
           await setTheme(theme);
           await waitFor(`document.querySelector('#mermaid-fixture-0 .node:not(.highlight) rect')
-            && getComputedStyle(document.querySelector('#mermaid-fixture-0 .node:not(.highlight) rect')).fill === ${JSON.stringify(theme === "dark" ? "rgb(48, 47, 46)" : "rgb(244, 244, 244)")}`, "custom diagram rendered in current theme");
+            && getComputedStyle(document.querySelector('#mermaid-fixture-0 .node:not(.highlight) rect')).fill === ${JSON.stringify(canvas(theme))}`, "custom diagram rendered in current theme");
           await settle();
           assert.equal(await js("getComputedStyle(document.querySelector('#mermaid-fixture-0 .highlight rect')).fill"), "rgb(52, 86, 120)");
         }
       });
+      await step("short diagrams center at natural size and wide diagrams scroll inside the frame", async () => {
+        await mount(["flowchart LR\nA[开始] --> B[结束]", "flowchart LR\nA[开始] --> B[输入资料] --> C[登录验证] --> D[选择商品] --> E[确认订单] --> F[完成]"]);
+        await ready("dark");
+        const sizes = await js(`Array.from(document.querySelectorAll('.mermaid-block')).map(frame => {
+          frame.style.maxWidth = '420px';
+          const svg = frame.querySelector('svg');
+          const diagram = svg.getBoundingClientRect(), box = frame.getBoundingClientRect();
+          frame.scrollLeft = frame.scrollWidth;
+          return { width: diagram.width, natural: svg.viewBox.baseVal.width, scroll: frame.scrollLeft,
+            leftGap: diagram.left - box.left, rightGap: box.right - diagram.right };
+        })`);
+        for (const size of sizes) assert.ok(Math.abs(size.width - size.natural) <= 1);
+        assert.equal(sizes[0].scroll, 0);
+        assert.ok(Math.abs(sizes[0].leftGap - sizes[0].rightGap) <= 1);
+        assert.ok(sizes[1].scroll > 0 && sizes[1].leftGap >= 0);
+      });
     } else if (suite === "dialog") {
+      const pointer = async (down, up = down) => {
+        win.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...down });
+        win.webContents.sendInputEvent({ type: "mouseMove", ...up });
+        win.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...up });
+        await settle();
+      };
+      const outside = { x: 4, y: 4 };
       await step("focus enters the first visible control and wraps in both directions", async () => {
         await js("behavior.mountDialog()"); await click("#opener");
         assert.equal((await state()).active, "first", "initial focus skips hidden and disabled controls");
+        assert.equal(await js("document.querySelector('dialog:modal').parentElement === document.body"), true);
+        await focus("#outside");
+        assert.equal((await state()).active, "first", "the background is inert");
         await key("Tab", ["shift"]);
         assert.equal((await state()).active, "last");
         await key("Tab");
@@ -502,12 +450,48 @@ app.whenReady().then(async () => {
         assert.equal((await state()).active, "opener", "unmounted dialog no longer traps keys");
       });
       await step("an empty dialog keeps focus until Escape", async () => {
-        await js("behavior.mountDialog(true)"); await click("#opener");
+        await js("behavior.mountDialog('empty')"); await click("#opener");
+        assert.equal(await js("document.activeElement.matches('dialog:modal')"), true);
         for (const modifiers of [[], ["shift"]]) {
           await key("Tab", modifiers);
-          assert.equal(await js("document.activeElement.getAttribute('role')"), "dialog");
+          assert.equal(await js("document.activeElement.matches('dialog:modal')"), true);
         }
         await key("Escape"); assert.equal((await state()).active, "opener");
+      });
+      await step("footer receives focus and default backdrop keeps the dialog open", async () => {
+        await js("behavior.mountDialog('footer')"); await click("#opener");
+        assert.equal((await state()).active, "footer");
+        await pointer(outside);
+        assert.deepEqual((await state()).dialogs, ["Outer"]);
+        await js("document.querySelector('dialog:modal').close()");
+        await waitFor("!document.querySelector('dialog')", "native close unmounts the dialog");
+        assert.equal((await state()).active, "opener");
+      });
+      await step("backdrop dismissal requires both ends of the gesture outside", async () => {
+        await js("behavior.mountDialog('dismissible')"); await click("#opener");
+        const inside = await js("(() => { const r=document.querySelector('dialog:modal').getBoundingClientRect(); return { x:Math.round(r.left+4), y:Math.round(r.top+4) }; })()");
+        await pointer(inside, outside);
+        assert.deepEqual((await state()).dialogs, ["Outer"]);
+        await pointer(outside);
+        assert.deepEqual((await state()).dialogs, []);
+        assert.equal((await state()).active, "opener");
+      });
+      await step("busy dialogs ignore Escape and backdrop and recover from a native close", async () => {
+        await js("behavior.mountDialog('busy')"); await click("#opener");
+        assert.equal(await js("document.querySelector('dialog:modal header button').disabled"), true);
+        await key("Escape"); await pointer(outside);
+        assert.deepEqual((await state()).dialogs, ["Outer"]);
+        await js("document.querySelector('dialog:modal').close()");
+        await waitFor("document.querySelector('dialog:modal')?.getAttribute('aria-busy') === 'true'", "busy dialog reopened");
+      });
+      await step("confirm focuses Cancel and locks both actions during confirmation", async () => {
+        await js("behavior.mountDialog('confirm')"); await click("#opener");
+        assert.equal(await js("document.activeElement.textContent"), "Cancel");
+        await click("dialog:modal footer button:last-child");
+        assert.equal(await js("document.querySelectorAll('dialog:modal[aria-busy=true] footer button:disabled').length"), 2);
+        assert.equal(await js("!!document.querySelector('dialog:modal footer button[aria-busy=true] .ui-spinner')"), true);
+        await key("Escape");
+        assert.deepEqual((await state()).dialogs, ["Delete item"]);
       });
     } else if (suite === "composer") {
       await step("toolbar controls fit a narrow chat column and identify the open picker in both themes", async () => {
@@ -519,13 +503,13 @@ app.whenReady().then(async () => {
           const bounds = await js(`(() => {
             const bar = document.querySelector('.conversation-compose-actions');
             const rect = bar.getBoundingClientRect();
-            return Array.from(bar.querySelectorAll('button'), button => {
+            return Array.from(bar.querySelectorAll('button')).filter(button => !button.closest('[popover]')).map(button => {
               const {left, right, height} = button.getBoundingClientRect();
               return {inside: left >= rect.left - 1 && right <= rect.right + 1, height};
             });
           })()`);
           assert.ok(bounds.length >= 5);
-          assert.ok(bounds.every(button => button.inside && button.height === 30));
+          assert.ok(bounds.every(button => button.inside && button.height === 32));
           const modelName = await js(`(async () => {
             await document.fonts.ready;
             const label = document.querySelector('.conversation-model-name');
@@ -536,7 +520,7 @@ app.whenReady().then(async () => {
             return { top: text.top - box.top, bottom: box.bottom - text.bottom, color: getComputedStyle(label).color };
           })()`);
           assert.ok(modelName.top >= -0.5 && modelName.bottom >= -0.5, `Model name clipped: ${JSON.stringify(modelName)}`);
-          assert.equal(modelName.color, theme === "dark" ? "rgb(255, 255, 255)" : "rgb(11, 11, 11)");
+          assert.equal(modelName.color, theme === "dark" ? "rgb(245, 244, 237)" : "rgb(11, 11, 11)");
           const gaps = await js(`(() => {
             const bounds = selector => document.querySelector(selector).getBoundingClientRect();
             const track = document.querySelector('.conversation-context-ring-track');
@@ -571,7 +555,6 @@ app.whenReady().then(async () => {
       });
       await step("IME confirmation does not send; Shift+Enter inserts a line; Enter sends once", async () => {
         await js("behavior.mountComposer()"); await type("中文");
-        assert.equal(await js("Number(document.querySelector('.reference-editor').dataset.maxlength)"), 8192);
         // Synthetic composition metadata covers React's nativeEvent.isComposing;
         // normal Enter/Tab/Shift+Enter use Chromium native input below.
         await js("behavior.composeEnter()"); await settle();
@@ -634,6 +617,7 @@ app.whenReady().then(async () => {
         assert.deepEqual((await state()).calls.filter(call => !call.operation.includes(".")), [{ operation: "dropFiles", input: ["fixture.txt"] }], "drop listener is exercised after recovery");
       });
     } else if (suite === "references") {
+      const mod = process.platform === "darwin" ? "meta" : "control";
       const draft = () => js("sessionStorage.getItem('lxe.composer-draft.' + document.querySelector('.reference-editor').dataset.session) || ''");
       const mount = async () => { await js("behavior.mountReferences()"); await settle(); };
       const options = () => waitFor("document.querySelectorAll('.composer-candidate').length > 0 && document.querySelector('.composer-candidate-viewport').getAttribute('aria-busy') === 'false'", "candidates ready");
@@ -651,13 +635,17 @@ app.whenReady().then(async () => {
         require('node:fs').writeFileSync(require('node:path').join(dir, name), (await win.webContents.capturePage(rect)).toPNG());
       };
       await step("bare triggers show compact rows without redundant root paths or skill icons", async () => {
-        await mount(); await type("@"); await options();
+        await mount();
+        // Leave room around this standalone fixture to capture the full menu shadow.
+        await js("document.querySelector('[data-test-ui]').style.marginInline = '16px'");
+        await type("@"); await options();
         assert.equal(await js("document.querySelectorAll('.composer-candidate').length"), 3);
         assert.equal(await js("document.querySelectorAll('.composer-candidate-description').length"), 0);
-        assert.equal(await js("document.querySelector('.composer-candidate').getBoundingClientRect().height"), 34);
+        assert.equal(await js("document.querySelector('.composer-candidate').getBoundingClientRect().height"), 32);
         assert.equal(await js("document.querySelector('.composer-candidate kbd').getBoundingClientRect().width > 0"), true);
         assert.equal(await js("Math.abs(document.querySelector('.composer-candidates').getBoundingClientRect().width - document.querySelector('.reference-composer').getBoundingClientRect().width) < 1"), true);
         await captureMenu("at-root-menu-fixture-light.png");
+        await checkBorderlessLayer(win, ".composer-candidates", "composer-candidates");
         await pointer('#composer-candidate-1'); assert.equal(await draft(), "@销售.md ");
         assert.equal(await js("document.activeElement.classList.contains('reference-editor')"), true);
         await mount(); await type("/"); await options();
@@ -750,7 +738,6 @@ app.whenReady().then(async () => {
       });
       await step("atomic file references support undo, redo and plain-text copy", async () => {
         await mount(); await type("@销售"); await options(); await key("Enter");
-        const mod = process.platform === "darwin" ? "meta" : "control";
         await key("z", [mod]); assert.equal(await draft(), "@销售");
         await key("z", [mod, "shift"]); assert.equal(await draft(), "@销售.md ");
         // copy() completes asynchronously in the renderer; slow hosts need more than two frames.
@@ -768,9 +755,61 @@ app.whenReady().then(async () => {
         assert.equal(await js("document.querySelectorAll('[data-file-reference]').length"), 1);
         await click('.message-reference'); await waitFor("Boolean(document.querySelector('.file-sidebar'))", "history file preview");
       });
-      await step("serialized length never exceeds 8192 and emails/paths do not trigger menus", async () => {
+      await step("single large pastes become removable file references without editing the selection", async () => {
+        await mount();
+        const paste = async expression => {
+          await js(`(() => {
+            const data = new DataTransfer(); data.setData("text/plain", ${expression});
+            document.querySelector(".reference-editor").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, cancelable: true, bubbles: true }));
+          })()`);
+          await settle();
+        };
+        await type("keep draft");
+        await key("a", [mod]);
+        await paste("'😀'.repeat(5001)");
+        const chips = ".input-attachment-draft .input-attachment-file";
+        const cardCount = () => js(`document.querySelectorAll('${chips}').length`);
+        await waitFor(`Boolean(document.querySelector('${chips}'))`, "pasted text file card");
+        const card = await js(`(() => {
+          const button = document.querySelector('${chips} .turn-file-chip');
+          return { lines: button.innerText.trim().split(/\\s*\\n\\s*/), name: button.querySelector('.file-card-title').textContent };
+        })()`);
+        assert.deepEqual(card.lines, [card.name, "TXT"]);
+        assert.equal(await draft(), "keep draft");
+        assert.equal(await js("getSelection().toString()"), "keep draft");
+        await paste("'j'.repeat(480581)");
+        assert.equal(await cardCount(), 2);
+        await click(chips + " .turn-file-chip");
+        assert.equal(await js("document.querySelector('dialog:modal pre').textContent"), '😀'.repeat(5001));
+        await key("Escape");
+        await click(chips + " .input-attachment-remove");
+        assert.equal(await cardCount(), 1);
+        await click(".conversation-send-button");
+        const sent = (await state()).sends.at(-1);
+        assert.equal(sent.text, "keep draft");
+        assert.equal(sent.attachments.length, 1);
+        assert.equal(sent.attachments[0].media_type, "text/plain");
+        assert.match(sent.attachments[0].name, / 2\.txt$/);
+        assert.equal(sent.attachments[0].size_bytes, 480581);
+        await mount(); await focus(".reference-editor");
+        await paste("'😀'.repeat(5000)");
+        for (let i = 0; i < 2; i++) await paste("'a'.repeat(2000)");
+        assert.equal(Array.from(await draft()).length, 9000);
+        assert.equal(await cardCount(), 0);
+        await paste("'b'.repeat(2000)");
+        assert.equal(Array.from(await draft()).length, 11000);
+        assert.equal(await cardCount(), 0);
+        await key("a", [mod]); await paste("'replacement'");
+        assert.equal(await draft(), "replacement");
+      });
+      await step("long plain drafts stay editable and emails/paths do not trigger menus", async () => {
         await mount(); await type("a@b.test /usr/bin 5/8"); assert.equal(await js("Boolean(document.querySelector('.composer-candidates'))"), false);
-        await mount(); await type("x".repeat(8192)); await win.webContents.insertText("y"); await settle(); assert.equal((await draft()).length, 8192);
+        await mount(); await type("文".repeat(460000)); await win.webContents.insertText("y"); await settle();
+        assert.equal((await draft()).length, 460001);
+        await key("Enter");
+        const sent = (await state()).sends.at(-1);
+        assert.equal(sent.text, "文".repeat(460000) + "y");
+        assert.equal(sent.attachments.length, 0);
       });
       await step("narrow/dark layouts retain candidate actions and file chip ellipsis", async () => {
         await mount(); win.setSize(420, 650); await js("document.documentElement.dataset.theme='dark'"); await type("@报"); await options();
@@ -795,9 +834,9 @@ app.whenReady().then(async () => {
       });
     } else if (suite === "readiness") {
       for (const [section, expected] of [
-        ["home", ["sessions.list", "models.current", "channels.health", "stats.overview", "stats.skills.list"]],
+        ["workbench", ["sessions.list", "models.current", "channels.health", "skills.list"]],
         ["activity", ["sessions.list", "models.current", "stats.overview", "stats.skills.list", "stats.tools.list"]],
-        ["sessions", ["sessions.list", "models.current", "models.list", "channels.health"]],
+        ["sessions", ["sessions.list", "models.current", "models.list", "channels.health", "sessions.create"]],
       ]) {
         await step(`${section}: both runtime processes gate requests and recovery loads data`, async () => {
           await load(`?app=1&section=${section}`);
@@ -817,6 +856,10 @@ app.whenReady().then(async () => {
       await step("real settings dialog restores focus to its sidebar trigger", async () => {
         await click(".sidebar-settings-button");
         assert.equal(await js("document.querySelector('.desktop-settings-modal').contains(document.activeElement)"), true);
+        win.webContents.sendInputEvent({ type: "mouseDown", x: 3, y: 45, button: "left", clickCount: 1 });
+        win.webContents.sendInputEvent({ type: "mouseUp", x: 3, y: 45, button: "left", clickCount: 1 });
+        await settle();
+        assert.equal(await js("!!document.querySelector('dialog:modal.desktop-settings-modal')"), true);
         await key("Escape");
         assert.equal(await js("Boolean(document.querySelector('.desktop-settings-modal'))"), false);
         assert.equal(await js("document.activeElement.matches('.sidebar-settings-button')"), true);
@@ -832,9 +875,10 @@ app.whenReady().then(async () => {
         assert.match(placeholder, /model/i);
         assert.deepEqual((await state()).calls.filter(call => call.operation.includes(".")), []);
         await js("behavior.setHealth({gateway:'ready',agent_cli:'ready'})");
-        await waitFor("document.querySelectorAll('.welcome-metrics dd').length > 0", "welcome statistics after runtime recovery");
+        await waitFor("document.querySelector('.reference-editor')?.isContentEditable", "composer recovers");
         assert.equal(await js("(document.querySelector('.reference-editor').contentEditable === 'false')"), false);
-        assert.equal(await js("document.querySelector('.welcome-metrics dd').textContent"), "7");
+        await click(".tab-activity");
+        await waitFor("document.querySelector('.usage-summary-value')?.textContent === '7'", "usage statistics after runtime recovery");
       });
     } else if (suite === "sidebar") {
       const sidebarQuery = "?app=1&workspaces=1&section=sessions";
@@ -855,7 +899,7 @@ app.whenReady().then(async () => {
       await waitFor("document.querySelectorAll('.workspace-group').length === 3", "workspace list ready");
       const railWidth = (await rect(".app-navigation")).width;
       await step("navigation is separate from the workspace list and preserves its expansion", async () => {
-        assert.equal(await js("document.querySelectorAll('.app-navigation nav button').length"), 7);
+        assert.equal(await js("document.querySelectorAll('.app-navigation nav button').length"), 6);
         assert.ok(Math.abs(railWidth - 56 * 0.95) < 0.02);
         assert.ok(Math.abs((await rect(".app-sidebar")).top - (process.platform === "win32" ? 41 : 43)) < 0.02);
         assert.equal((await rect(".app-sidebar")).left, railWidth + 1);
@@ -866,9 +910,9 @@ app.whenReady().then(async () => {
         assert.ok(workspaceScroll.height > 0);
         assert.ok(Math.abs(workspaceScroll.bottom - (sidebar.bottom - bottomInset)) < 1,
           `workspace list fills the space below its controls: ${JSON.stringify({ workspaceScroll, sidebar, bottomInset })}`);
-        await click(".tab-home");
-        assert.equal(await js("document.querySelector('.tab-home').getAttribute('aria-current')"), "page");
-        assert.equal(await expanded(), true);
+        await click(".tab-workbench");
+        assert.equal(await js("document.querySelector('.tab-workbench').getAttribute('aria-current')"), "page");
+        assert.equal(await js("document.querySelector('.app-sidebar').inert"), true);
         await click(".tab-sessions");
         assert.equal(await expanded(), true);
       });
@@ -877,7 +921,7 @@ app.whenReady().then(async () => {
         await click(".sidebar-toggle-button"); await delay(220);
         assert.equal(await js("document.querySelector('.app-sidebar').inert"), true);
         assert.equal((await rect(".main-panel")).left, railWidth + 1);
-        await click(".tab-home"); await click(".tab-sessions");
+        await click(".tab-workbench"); await click(".tab-sessions");
         assert.equal(await expanded(), false);
         await click(".sidebar-settings-button");
         assert.equal(await js("document.querySelector('.desktop-settings-modal').contains(document.activeElement)"), true);
@@ -893,6 +937,14 @@ app.whenReady().then(async () => {
         assert.equal(await js("getComputedStyle(document.querySelector('.lxe-update-label')).display"), "none");
         await click(".lxe-update-button");
         assert.equal(await js("Boolean(document.querySelector('.lxe-update-dialog'))"), true);
+        await key("Escape");
+        await click(".sidebar-settings-button");
+        await waitFor("document.querySelector('.desktop-settings-modal .lxe-update-manual-button')?.textContent", "settings update control");
+        await click(".desktop-settings-modal .lxe-update-manual-button");
+        assert.equal(await js("document.querySelectorAll('dialog:modal').length"), 2);
+        await key("Escape");
+        assert.equal(await js("document.querySelectorAll('dialog:modal').length"), 1);
+        assert.equal(await js("document.activeElement.matches('.desktop-settings-modal .lxe-update-manual-button')"), true);
         await key("Escape");
         await js("window.lxe.desktop.getUpdateState=async()=>({phase:'unsupported'});undefined");
       });
@@ -911,8 +963,14 @@ app.whenReady().then(async () => {
         await waitFor("document.activeElement.matches('.search-box input')", "search focused in peek");
         await win.webContents.insertText("Archived project"); await settle();
         await waitFor("document.querySelector('.session-workspace-result')?.textContent === '/fixture/archive'", "search works in peek");
-        await focus(".sidebar-toggle-button"); await key("Escape"); await delay(150);
-        assert.equal(await js("document.querySelector('.app-sidebar').inert"), true);
+        // The pointer still rests on Search, so its hover tooltip opens on top of the peek.
+        // Each Escape closes one layer: the tooltip first, then the peek.
+        await waitFor("document.querySelector('.ui-tooltip:popover-open')?.textContent === 'Search sessions'", "search tooltip");
+        await focus(".sidebar-toggle-button"); await key("Escape");
+        assert.deepEqual(await js("[!!document.querySelector('.ui-tooltip:popover-open'), document.querySelector('.app-sidebar').classList.contains('is-peek')]"),
+          [false, true], "the first Escape closes only the tooltip");
+        await key("Escape");
+        await waitFor("document.querySelector('.app-sidebar').inert", "the second Escape closes the peek");
       });
       await step("dragged list width and expansion persist across reload independently of the rail", async () => {
         move(800, 400); await delay(180);
@@ -947,8 +1005,8 @@ app.whenReady().then(async () => {
         await click(".sidebar-dismiss"); await delay(220);
         assert.equal(await expanded(), false);
         assert.equal(await js("document.documentElement.scrollWidth > innerWidth"), false);
-        await click(".tab-home");
-        assert.equal(await js("document.querySelector('.tab-home').getAttribute('aria-current')"), "page");
+        await click(".tab-workbench");
+        assert.equal(await js("document.querySelector('.tab-workbench').getAttribute('aria-current')"), "page");
         await click(".tab-sessions");
         win.setContentSize(1200, 900); await delay(250);
       });
@@ -982,8 +1040,8 @@ app.whenReady().then(async () => {
               const body = await rect(".conversation-body"), header = await rect(".conversation-header");
               assert.ok(Math.abs(body.top - header.bottom) <= 1.02, "chat canvas begins below its caption");
               await assertCorner(".app-content-frame", true, `${platform} ${theme} chat ${open}`);
-              await click(".tab-home");
-              await assertCorner(".app-content-frame", true, `${platform} ${theme} home ${open}`);
+              await click(".tab-workbench");
+              await assertCorner(".app-content-frame", true, `${platform} ${theme} workbench ${open}`);
               await click(".tab-sessions");
               if (open) {
                 const sidebar = await rect(".app-sidebar"), resize = await rect(".sidebar-resizer");
@@ -992,8 +1050,8 @@ app.whenReady().then(async () => {
                 if (platform === "darwin") {
                   assert.ok(Math.abs((await rect(".conversation-header")).bottom - sidebar.top) <= 1.02, "chat header meets sidebar edge");
                   assert.equal(await js(`document.elementFromPoint(${resize.left + resize.width / 2}, ${sidebar.top / 2})?.closest('.sidebar-resizer') !== null`), false, "caption must not become a sidebar resize target");
-                  await click(".tab-home");
-                  assert.ok(Math.abs((await rect(".content-panel")).top - sidebar.top) < 0.02, "home canvas meets the same caption edge");
+                  await click(".tab-workbench");
+                  assert.ok(Math.abs((await rect(".content-panel")).top - sidebar.top) < 0.02, "workbench canvas meets the same caption edge");
                   await click(".tab-sessions");
                 }
               }
@@ -1020,8 +1078,8 @@ app.whenReady().then(async () => {
           require("node:fs").writeFileSync(process.env.LXE_SIDEBAR_SCREENSHOT.replace(/\.png$/, "-capabilities.png"), (await win.webContents.capturePage()).toPNG());
           await js("document.documentElement.dataset.theme='light'"); await delay(250);
           require("node:fs").writeFileSync(process.env.LXE_SIDEBAR_SCREENSHOT.replace(/\.png$/, "-capabilities-light.png"), (await win.webContents.capturePage()).toPNG());
-          await click(".tab-home"); await delay(250);
-          require("node:fs").writeFileSync(process.env.LXE_SIDEBAR_SCREENSHOT.replace(/\.png$/, "-home.png"), (await win.webContents.capturePage()).toPNG());
+          await click(".tab-workbench"); await delay(250);
+          require("node:fs").writeFileSync(process.env.LXE_SIDEBAR_SCREENSHOT.replace(/\.png$/, "-workbench.png"), (await win.webContents.capturePage()).toPNG());
         }
       });
     } else if (suite === "windows-titlebar" || suite === "windows-menu") {
@@ -1059,25 +1117,25 @@ app.whenReady().then(async () => {
       });
       await step("group new chat creates a blank in its directory without sending", async () => {
         await click(shop + " .workspace-group-header > button:last-child");
-        await waitFor("Boolean(document.querySelector('.conversation-workspace select'))", "draft directory selector");
-        assert.equal(await js("document.querySelector('.conversation-workspace select').value"), "/fixture/shop");
+        await waitFor("Boolean(document.querySelector('.conversation-workspace-trigger'))", "draft directory selector");
+        assert.equal(await js("document.querySelector('.conversation-workspace-trigger').value"), "/fixture/shop");
         await type("Prepare the project report");
         assert.equal((await state()).calls.filter(call => call.operation === "sessions.send").length, 0);
         if (process.env.LXE_WORKSPACE_SCREENSHOT) {
           require("node:fs").writeFileSync(process.env.LXE_WORKSPACE_SCREENSHOT, (await win.webContents.capturePage()).toPNG());
         }
       });
-      await step("cancel, choose, open and failed send preserve the draft and actual directory", async () => {
+      await step("cancel, choose and failed send preserve the draft and actual directory", async () => {
         await js("behavior.chooseDirectory(null)");
-        await click(".conversation-workspace button[aria-label='Choose workspace']");
+        await click(".conversation-workspace-trigger"); await click(".conversation-workspace-add");
         assert.equal(await js("(sessionStorage.getItem('lxe.composer-draft.' + document.querySelector('.reference-editor').dataset.session) || '')"), "Prepare the project report");
-        assert.equal(await js("document.querySelector('.conversation-workspace select').value"), "/fixture/shop");
+        assert.equal(await js("document.querySelector('.conversation-workspace-trigger').value"), "/fixture/shop");
         await js('behavior.chooseDirectory("D:\\\\资料\\\\采购")');
-        await click(".conversation-workspace button[aria-label='Choose workspace']");
-        const selected = await js("document.querySelector('.conversation-workspace select').value");
+        await click(".conversation-workspace-trigger"); await click(".conversation-workspace-add");
+        const selected = await js("document.querySelector('.conversation-workspace-trigger').value");
         assert.equal(selected, "D:\\资料\\采购");
-        await click(".conversation-workspace .workspace-open-split button:first-child");
-        assert.equal((await state()).calls.findLast(call => call.operation === "openWorkspace").input, selected);
+        assert.equal(await js("document.querySelector('.conversation-workspace-trigger').title"), selected, "chip shows the chosen path on hover");
+        assert.equal(await js("document.querySelector('.conversation-workspace .workspace-open-split')"), null, "new conversation has no open button");
         await js("behavior.failWorkspaceSend(true)");
         await focus(".reference-editor"); await key("Enter");
         await waitFor("document.body.textContent.includes('EACCES: fixture directory denied')", "actual failure displayed");
@@ -1085,19 +1143,19 @@ app.whenReady().then(async () => {
         assert.equal(sent.directory, undefined);
         assert.equal((await state()).sessions.find(row => row.session_id === sent.session_id).workspace.directory, selected);
         assert.equal(await js("(sessionStorage.getItem('lxe.composer-draft.' + document.querySelector('.reference-editor').dataset.session) || '')"), "Prepare the project report");
-        assert.equal(await js("document.querySelector('.conversation-workspace select').disabled"), false);
+        assert.equal(await js("document.querySelector('.conversation-workspace-trigger').disabled"), false);
       });
       await step("pending first send locks its directory and a late reply cannot switch a newer draft", async () => {
         await click(group("/fixture/default") + " .workspace-group-header > button:last-child");
         await js("behavior.failWorkspaceSend(false); behavior.holdWorkspaceSend(true)");
         await type("Shared default task"); await key("Enter");
-        await waitFor("document.querySelector('.conversation-workspace select').disabled", "directory locked");
+        await waitFor("document.querySelector('.conversation-workspace-trigger').disabled", "directory locked");
         const sent = (await state()).calls.findLast(call => call.operation === "sessions.send").input;
         assert.equal((await state()).sessions.find(row => row.session_id === sent.session_id).workspace.directory, "/fixture/default");
         await click(shop + " .workspace-group-header > button:last-child");
         await js("behavior.releaseWorkspaceSend()");
         await settle();
-        await waitFor("Boolean(document.querySelector('.conversation-workspace select')) && document.querySelector('.conversation-workspace select').value === '/fixture/shop'", "new draft retained");
+        await waitFor("Boolean(document.querySelector('.conversation-workspace-trigger')) && document.querySelector('.conversation-workspace-trigger').value === '/fixture/shop'", "new draft retained");
         assert.equal(await js("(sessionStorage.getItem('lxe.composer-draft.' + document.querySelector('.reference-editor').dataset.session) || '')"), "");
       });
       await step("global search labels the directory and an existing chat cannot change it", async () => {
@@ -1105,8 +1163,8 @@ app.whenReady().then(async () => {
         await focus(".search-box input"); await win.webContents.insertText("Archived project"); await settle();
         await waitFor("document.querySelector('.session-workspace-result')?.textContent === '/fixture/archive'", "search directory label");
         await click(".session-index-open");
-        await waitFor("document.querySelector('.conversation-workspace.is-readonly .workspace-open-split button')?.title.endsWith('/fixture/archive')", "existing chat directory");
-        assert.equal(await js("Boolean(document.querySelector('.conversation-workspace select'))"), false);
+        await waitFor("document.querySelector('.conversation-workspace.is-readonly .workspace-open-split button')?.ariaDescribedByElements[0]?.textContent.endsWith('/fixture/archive')", "existing chat directory");
+        assert.equal(await js("Boolean(document.querySelector('.conversation-workspace-trigger'))"), false);
         await click(".conversation-workspace .workspace-open-split button:first-child");
         assert.equal((await state()).calls.findLast(call => call.operation === "openWorkspace").input, "/fixture/archive");
       });
@@ -1115,7 +1173,7 @@ app.whenReady().then(async () => {
         await js('behavior.chooseDirectory("/fixture/empty")');
         const sends = (await state()).calls.filter(call => call.operation === 'sessions.send').length;
         await click('.workspace-index-heading button');
-        await waitFor('document.querySelector(".conversation-workspace select")?.value === "/fixture/empty"', 'registered draft');
+        await waitFor('document.querySelector(".conversation-workspace-trigger")?.value === "/fixture/empty"', 'registered draft');
         assert.equal((await state()).calls.filter(call => call.operation === 'sessions.send').length, sends);
         assert.match(await js('document.querySelector(' + JSON.stringify(group('/fixture/empty')) + ').textContent'), /New chat/);
         await load('?app=1&workspaces=1&section=sessions');
@@ -1134,13 +1192,13 @@ app.whenReady().then(async () => {
         assert.equal(await label('/fixture/archive'), '采购项目');
         if (await expanded('/fixture/archive') !== 'true') await click(group('/fixture/archive') + ' .workspace-group-toggle');
         await click(group('/fixture/archive') + ' .session-index-open');
-        await waitFor("document.querySelector('.conversation-workspace.is-readonly .workspace-open-split button')?.title.endsWith('/fixture/archive')", 'conversation retains directory after rename');
+        await waitFor("document.querySelector('.conversation-workspace.is-readonly .workspace-open-split button')?.ariaDescribedByElements[0]?.textContent.endsWith('/fixture/archive')", 'conversation retains directory after rename');
         await click(group('/fixture/archive') + ' .workspace-group-header > button:last-child');
-        assert.equal(await js('document.querySelector(".conversation-workspace select option:checked").textContent'), '采购项目');
+        assert.equal(await js('document.querySelector(".conversation-workspace-name").textContent'), '采购项目');
         await beginRename('/fixture/archive'); await enterName('');
         await waitFor('!document.querySelector(".workspace-rename-dialog")', 'reset saved');
         assert.equal(await label('/fixture/archive'), 'archive');
-        assert.equal(await js('document.querySelector(".conversation-workspace select option:checked").textContent'), 'archive');
+        assert.equal(await js('document.querySelector(".conversation-workspace-name").textContent'), 'archive');
       });
       await step('default aliases, duplicate names and default-directory changes remain distinct', async () => {
         await beginRename('/fixture/default'); await enterName('日常工作');
@@ -1190,12 +1248,12 @@ app.whenReady().then(async () => {
         await js('behavior.chooseDirectory(null)'); await click('.workspace-index-heading button');
         assert.equal((await state()).calls.filter(call => call.operation === 'workspaces.register').length, before);
         await js('behavior.chooseDirectory("/fixture/retry"); behavior.failRegistration(true)');
-        await click('.conversation-workspace button[aria-label="Choose workspace"]');
+        await click('.conversation-workspace-trigger'); await click('.conversation-workspace-add');
         await waitFor('document.querySelector(".conversation-workspace")?.textContent.includes("SQLITE_FULL")', 'registration failure');
         assert.equal(await js('(sessionStorage.getItem("lxe.composer-draft." + document.querySelector(".reference-editor").dataset.session) || "")'), 'Keep my draft');
-        assert.equal(await js('document.querySelector(".conversation-workspace select").value'), '/fixture/shop');
-        await js('behavior.failRegistration(false)'); await click('.conversation-workspace button[aria-label="Choose workspace"]');
-        await waitFor('document.querySelector(".conversation-workspace select").value === "/fixture/retry"', 'retry registered');
+        assert.equal(await js('document.querySelector(".conversation-workspace-trigger").value'), '/fixture/shop');
+        await js('behavior.failRegistration(false)'); await click('.conversation-workspace-trigger'); await click('.conversation-workspace-add');
+        await waitFor('document.querySelector(".conversation-workspace-trigger").value === "/fixture/retry"', 'retry registered');
         assert.equal(await js('(sessionStorage.getItem("lxe.composer-draft." + document.querySelector(".reference-editor").dataset.session) || "")'), 'Keep my draft');
       });
       await step('late registration cannot switch a newer draft or pull the user off another page', async () => {
@@ -1204,28 +1262,29 @@ app.whenReady().then(async () => {
         await click(shop + ' .workspace-group-header > button:last-child');
         await js('behavior.releaseRegistration()'); await settle();
         await waitFor('Boolean(document.querySelector(' + JSON.stringify(group('/fixture/late')) + '))', 'late directory registered');
-        assert.equal(await js('document.querySelector(".conversation-workspace select").value'), '/fixture/shop');
+        assert.equal(await js('document.querySelector(".conversation-workspace-trigger").value'), '/fixture/shop');
         await js('behavior.chooseDirectory("/fixture/later")'); await click('.workspace-index-heading button');
-        await click('.app-navigation .tab-home');
+        await click('.app-navigation .tab-workbench');
         await js('behavior.releaseRegistration()'); await settle();
         assert.equal(await js('Boolean(document.querySelector(".conversation-workspace"))'), false);
+        await click('.tab-sessions');
         await click('.session-new-button');
       });
       await step('workspace drafts merge text and attachments while sidebar new keeps them separate', async () => {
         await js('behavior.holdRegistration(false); behavior.chooseDirectory("/fixture/merge-a")');
         await click('.workspace-index-heading button');
-        await waitFor('document.querySelector(".conversation-workspace select")?.value === "/fixture/merge-a"', 'first blank');
+        await waitFor('document.querySelector(".conversation-workspace-trigger")?.value === "/fixture/merge-a"', 'first blank');
         await type('Draft A'); await js('behavior.chooseFile("a.txt")'); await click('[aria-label="Add files"]');
         await waitFor('document.querySelectorAll(".input-attachment-draft .input-attachment-chip").length === 1', 'first attachment');
         await js('behavior.chooseDirectory("/fixture/merge-b")'); await click('.workspace-index-heading button');
-        await waitFor('document.querySelector(".conversation-workspace select")?.value === "/fixture/merge-b"', 'second blank');
+        await waitFor('document.querySelector(".conversation-workspace-trigger")?.value === "/fixture/merge-b"', 'second blank');
         assert.equal(await js('(sessionStorage.getItem("lxe.composer-draft." + document.querySelector(".reference-editor").dataset.session) || "")'), '');
         assert.equal(await js('document.querySelectorAll(".input-attachment-draft .input-attachment-chip").length'), 0);
         await type('Draft B'); await js('behavior.chooseFile("b.txt"); behavior.chooseDirectory("/fixture/merge-a")');
         await click('[aria-label="Add files"]');
         await waitFor('document.querySelectorAll(".input-attachment-draft .input-attachment-chip").length === 1', 'second attachment');
-        await click('.conversation-workspace button[aria-label="Choose workspace"]');
-        await waitFor('document.querySelector(".conversation-workspace select")?.value === "/fixture/merge-a"', 'merged blank');
+        await click('.conversation-workspace-trigger'); await click('.conversation-workspace-add');
+        await waitFor('document.querySelector(".conversation-workspace-trigger")?.value === "/fixture/merge-a"', 'merged blank');
         assert.equal(await js('(sessionStorage.getItem("lxe.composer-draft." + document.querySelector(".reference-editor").dataset.session) || "")'), 'Draft A\n\nDraft B');
         assert.equal(await js('document.querySelectorAll(".input-attachment-draft .input-attachment-chip").length'), 2);
       });
@@ -1239,14 +1298,14 @@ app.whenReady().then(async () => {
       await step('late blank creation cannot steal selection and repeated clicks reuse one blank', async () => {
         await js('behavior.holdCreation(true)'); await click('.session-new-button');
         await click(shop + ' .session-index-open');
-        await waitFor('!document.querySelector(".conversation-workspace select")', 'history selected');
+        await waitFor('!document.querySelector(".conversation-workspace-trigger")', 'history selected');
         await js('behavior.releaseCreations()'); await settle();
-        assert.equal(await js('Boolean(document.querySelector(".conversation-workspace select"))'), false);
+        assert.equal(await js('Boolean(document.querySelector(".conversation-workspace-trigger"))'), false);
         await js('behavior.holdCreation(true)');
         await click(shop + ' .workspace-group-header > button:last-child');
         await click(shop + ' .workspace-group-header > button:last-child');
         await js('behavior.releaseCreations()');
-        await waitFor('document.querySelector(".conversation-workspace select")?.value === "/fixture/shop"', 'reused blank selected');
+        await waitFor('document.querySelector(".conversation-workspace-trigger")?.value === "/fixture/shop"', 'reused blank selected');
         assert.equal((await state()).sessions.filter(row => row.blank && row.workspace.directory === '/fixture/shop').length, 1);
       });
       await step('corrupt preferences and blocked local storage still allow toggling', async () => {

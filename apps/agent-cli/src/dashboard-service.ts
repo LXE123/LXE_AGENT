@@ -15,7 +15,7 @@ import {
   type DashboardRpcResult,
   type DashboardRpcSpec,
 } from "@lxe/desktop-protocol";
-import type { JsonObject } from "@lxe/protocol";
+import type { ConversationItem, ToolDisplayBlock, JsonObject } from "@lxe/protocol";
 import { createLogger, loadLlmProviderCatalog, normalizeProviderKey, type LlmProviderSpec } from "@lxe/core";
 import {
   InvalidTranscriptCursorError,
@@ -38,6 +38,7 @@ import {
 } from "@lxe/runtime";
 
 import { TeamSkillInstaller } from "./team-skill-installer";
+import { readSkillTasks } from "./skill-tasks";
 
 type Environment = Record<string, string | undefined>;
 
@@ -131,20 +132,10 @@ const utf8Suffix = (value: string, maximumBytes: number): string => {
   return value.slice(start);
 };
 
-const toolResultText = (value: unknown): string => {
-  if (typeof value === "string") return value;
-  try {
-    return JSON.stringify(value ?? "", null, 2);
-  } catch {
-    return String(value ?? "");
-  }
-};
-
 const truncateToolResult = (
-  value: unknown,
+  original: string,
   maximumBytes: number,
 ): { content: string; originalBytes: number; previewBytes: number } => {
-  const original = toolResultText(value);
   const originalBytes = utf8Bytes(original);
   if (originalBytes <= maximumBytes) {
     return { content: original, originalBytes, previewBytes: originalBytes };
@@ -162,57 +153,41 @@ const truncateToolResult = (
   return { content, originalBytes, previewBytes: utf8Bytes(content) };
 };
 
-export const dashboardSessionDetailPreview = (
-  detail: JsonObject,
-  execSnapshots: readonly JsonObject[] = [],
-): JsonObject => {
+export function dashboardSessionDetailPreview<T extends { items: ConversationItem[] }>(
+  detail: T, execSnapshots: readonly JsonObject[] = [],
+): T {
   const preview = structuredClone(detail);
-  const messages = Array.isArray(preview.messages) ? preview.messages : [];
-  const results: Array<Record<string, unknown>> = [];
-  const resultTurns = new Map<Record<string, unknown>, string>();
-  for (const message of messages) {
-    const record = object(message);
-    if (!Array.isArray(record.content)) continue;
-    for (const candidate of record.content) {
-      const block = object(candidate);
-      if (block.type === "tool_result") {
-        results.push(block);
-        resultTurns.set(block, text(object(record.turn).turn_id));
-      }
+  const taskKey = (turnId: string, callId: string) => JSON.stringify([turnId, callId]);
+  const updates = new Map(execSnapshots.map(execDisplayUpdate).filter(update => update !== undefined)
+    .map(update => [taskKey(update.task.origin_turn_id, update.tool_call_id), update]));
+  const answers: ToolDisplayBlock[] = [];
+  const results: ToolDisplayBlock[] = [];
+  for (const item of preview.items) {
+    if (item.kind !== "tool") continue;
+    const update = item.tool.name === "exec" && updates.get(taskKey(item.turn_id ?? "", item.call_id));
+    if (update) item.tool = { ...update.step, ...(item.tool.input_block ? { input_block: item.tool.input_block } : {}) };
+    const block = item.tool.result_block ?? item.tool.error_block;
+    if (block) (item.tool.name === "ask_user_question" && block.language === "json" ? answers : results).push(block);
+  }
+  // Preserve parseable question summaries before dividing the remaining budget among logs.
+  let remainingBytes = DASHBOARD_TOOL_RESULT_PAGE_PREVIEW_BYTES;
+  for (const block of answers) {
+    const size = utf8Bytes(block.content);
+    if (size <= Math.min(remainingBytes, DASHBOARD_TOOL_RESULT_PREVIEW_BYTES)) remainingBytes -= size;
+    else results.push(block);
+  }
+  results.sort((a, b) => utf8Bytes(a.content) - utf8Bytes(b.content));
+  for (const [index, block] of results.entries()) {
+    const allocation = Math.min(DASHBOARD_TOOL_RESULT_PREVIEW_BYTES, Math.floor(remainingBytes / (results.length - index)));
+    const result = truncateToolResult(block.content, allocation);
+    remainingBytes -= result.previewBytes;
+    if (result.originalBytes > result.previewBytes) {
+      block.content = result.content;
+      block.language = "text";
     }
   }
-  let remainingBytes = DASHBOARD_TOOL_RESULT_PAGE_PREVIEW_BYTES;
-  for (let index = 0; index < results.length; index += 1) {
-    const block = results[index]!;
-    const remainingResults = results.length - index;
-    const allocation = Math.min(
-      DASHBOARD_TOOL_RESULT_PREVIEW_BYTES,
-      Math.max(0, Math.floor(remainingBytes / remainingResults)),
-    );
-    const result = truncateToolResult(block.content, allocation);
-    remainingBytes = Math.max(0, remainingBytes - result.previewBytes);
-    if (result.originalBytes <= result.previewBytes) continue;
-    block.content = result.content;
-    block.dashboard_truncation = {
-      truncated: true,
-      original_bytes: result.originalBytes,
-      preview_bytes: result.previewBytes,
-    };
-  }
-  const taskKey = (turnId: string, callId: string) => JSON.stringify([turnId, callId]);
-  const updates = new Map(execSnapshots.map(execDisplayUpdate).filter((item): item is NonNullable<typeof item> => Boolean(item))
-    .map(update => [taskKey(update.task.origin_turn_id, update.tool_call_id), update]));
-  for (const block of results) {
-    const update = updates.get(taskKey(resultTurns.get(block) ?? "", text(block.tool_call_id)));
-    if (!update) continue;
-    block.display_status = update.step.status;
-    block.content = (update.step.error_block ?? update.step.result_block)?.content ?? "";
-    if (update.step.status === "error") block.is_error = true;
-    else delete block.is_error;
-    delete block.dashboard_truncation;
-  }
   return preview;
-};
+}
 
 const safeChild = (root: string, rawPath: string, extension?: string): string | undefined => {
   const requested = rawPath.replaceAll("\\", "/");
@@ -426,7 +401,7 @@ export class DashboardService {
   }
 
   private async session(input: DashboardRpcSpec["sessions.detail"]["input"]): Promise<JsonObject> {
-    let detail: JsonObject | undefined;
+    let detail: Awaited<ReturnType<SqliteRuntimeStore["sessionDetail"]>>;
     try {
       detail = await this.options.store.sessionDetail(input.session_id, {
         limit: integer(input.message_limit, 10, 1, 200),
@@ -480,11 +455,11 @@ export class DashboardService {
       name: manifest.name,
       type: manifest.type,
       description: manifest.description,
-      commands: manifest.commands,
       location: manifest.location,
       references: manifest.references,
       source: manifest.source,
       ...(diagnostics.length ? { diagnostics } : {}),
+      ...readSkillTasks(manifest.root),
       ...(includeContent ? { content: manifest.content } : {}),
     };
   }

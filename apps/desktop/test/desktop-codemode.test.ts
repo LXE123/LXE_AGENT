@@ -9,8 +9,8 @@ import { ProcessAgentRuntime, type DirectGatewayComposition } from "@lxe/gateway
 import { RunHandle } from "../../gateway/src/orchestration/scheduler";
 import type { AgentJob } from "@lxe/protocol";
 import deepseek from "../../../config/llm/providers/deepseek.json";
-import { DesktopAutomations } from "../src/main/automations";
-import { NodeAutomationStore } from "../src/main/automation-store";
+import { DesktopAutomations } from "../src/main/gateway/automations";
+import { NodeAutomationStore } from "../src/main/gateway/automation-store";
 import { desktopCodemodeReport } from "./fixtures/desktop-codemode-script";
 import { runPiReference } from "./fixtures/pi-codemode-reference";
 import { prepareExecSandbox } from "../../../scripts/prepare-exec-sandbox";
@@ -149,8 +149,8 @@ test.each(["compile", "build"] as const)("%s artifact discovers and calls deskto
     };
     verifyFailedReport(3);
     const detail = await runtime.dashboardCall({ operation: "sessions.detail", input: { session_id: job.session_id } });
-    expect(detail.messages).toContainEqual(expect.objectContaining({
-      content: expect.arrayContaining([expect.objectContaining({ tool_call_id: "call_3", is_error: true })]),
+    expect(detail.items).toContainEqual(expect.objectContaining({
+      kind: "tool", call_id: "call_3", tool: expect.objectContaining({ status: "error" }),
     }));
 
     const piCli = process.env.LXE_TEST_PI_CLI;

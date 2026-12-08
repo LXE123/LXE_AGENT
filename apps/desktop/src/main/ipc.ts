@@ -1,6 +1,7 @@
 import { registerLogisticsIpc } from "./logistics-ipc";
-import { validateTitlebarMenu } from "./titlebar-menu";
-import { isAmazonV2Settings } from "./amazon-v2-settings";
+import { validateTitlebarMenu } from "./app-shell/titlebar-menu";
+import { validateConversationLinkMenu } from "./conversations/conversation-link-menu";
+import { isAmazonV2Settings } from "./lxeskill/amazon-v2-settings";
 import { fileResult } from "./file-preview/errors";
 import { mkdirSync } from "node:fs";
 import { app, dialog, ipcMain, shell } from "electron";
@@ -16,8 +17,6 @@ import type {
   DesktopLogisticsSettingsState,
   DesktopLogisticsProfileInput,
   DesktopInputAssetSlot,
-  DesktopVietnamSettingsState,
-  DesktopVietnamTemplateExportResult,
   DesktopAmazonV2Settings,
   DesktopInputAttachmentPayload,
   DesktopDraftAttachmentPayload,
@@ -35,8 +34,9 @@ import { IPC_CHANNELS } from "../ipc-channels";
 import { workspaceDirectory } from "./workspace-directory";
 import { WorkspaceApplications } from "./workspace-apps/service";
 import { bundleIconDataUrl } from "./workspace-apps/icons";
-import { readClipboardFilePaths } from "./clipboard-files";
+import { readClipboardFilePaths } from "./conversations/clipboard-files";
 import {
+  conversationFileDialogOptions,
   validateDraftImagePreviewVariant,
   validateCloudActivationInput,
   validateCloudDestination,
@@ -51,6 +51,7 @@ import {
 } from "./ipc-validation";
 
 export interface DesktopIpcApplication {
+  showConversationLinkMenu?(request: import("@lxe/desktop-protocol").ConversationLinkMenuRequest): Promise<import("@lxe/desktop-protocol").ConversationLinkMenuAction>;
   showTitlebarMenu?(request: import("@lxe/desktop-protocol").DesktopTitlebarMenuRequest): Promise<import("@lxe/desktop-protocol").DesktopTitlebarAction>;
   isTrustedFileSender(event: Pick<Electron.IpcMainInvokeEvent, "sender" | "senderFrame">): boolean;
   clickedFileLink(session: string, path: string): void;
@@ -72,6 +73,7 @@ export interface DesktopIpcApplication {
   previewCloudEnrollment(filePath: string): DesktopCloudEnrollmentSelection;
   activateCloudEnrollment(input: DesktopCloudActivationInput): Promise<DesktopCloudState>;
   prepareCloudDependencies(): Promise<DesktopCloudState>;
+  account: Pick<import("./feishu-account").FeishuAccount, "current" | "signIn" | "cancel" | "signOut">;
   getCloudState(): DesktopCloudState;
   clearCloudModelCache(): Promise<DesktopCloudState>;
   refreshCloudContext(): Promise<DesktopCloudState>;
@@ -94,13 +96,10 @@ export interface DesktopIpcApplication {
   getLogisticsSettings(): Promise<DesktopLogisticsSettingsState>;
   saveLogisticsProfile(input: DesktopLogisticsProfileInput, revision: number): Promise<DesktopLogisticsSettingsState>;
   deleteLogisticsProfile(id: string, revision: number): Promise<DesktopLogisticsSettingsState>;
-  getVietnamSettings(): Promise<DesktopVietnamSettingsState>;
-  saveVietnamParameters(input: unknown): Promise<DesktopVietnamSettingsState>;
   getAmazonV2Settings(): Promise<DesktopAmazonV2Settings>;
   saveAmazonV2Settings(input: unknown): Promise<DesktopAmazonV2Settings>;
-  installVietnamTemplate(sourcePath: string): Promise<DesktopVietnamSettingsState>;
-  exportVietnamTemplate(path: string): Promise<DesktopVietnamTemplateExportResult>;
   registerConversationFiles(paths: string[]): DesktopInputAttachmentPayload[];
+  registerPastedConversationText(text: unknown, name: unknown): Promise<DesktopDraftAttachmentPayload>;
   registerPastedConversationFiles(input: unknown): DesktopDraftAttachmentPayload[];
   previewDraftConversationFile(attachmentId: string, variant?: "thumbnail" | "expanded"): Promise<{ data_url: string }>;
   discardConversationFiles(attachmentIds: string[]): void;
@@ -147,6 +146,10 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
     if (!application.fileRead) throw new Error("File previews are unavailable");
     return application.fileRead(handle, relativeImage);
   }));
+  ipcMain.handle(IPC_CHANNELS.conversationLinkMenu, (event, input: unknown) => {
+    if (!application.isTrustedFileSender(event) || !application.showConversationLinkMenu) throw new Error("Conversation menus require the desktop main frame");
+    return application.showConversationLinkMenu(validateConversationLinkMenu(input));
+  });
   ipcMain.handle(IPC_CHANNELS.showTitlebarMenu, (event, input: unknown) => {
     if (!application.isTrustedFileSender(event)) throw new Error("Titlebar menus are only available to the desktop main frame");
     if (!application.showTitlebarMenu) throw new Error("Windows titlebar menus are unavailable");
@@ -207,6 +210,18 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
   ipcMain.handle(IPC_CHANNELS.activateCloudEnrollment, (_event, input: unknown) =>
     application.activateCloudEnrollment(validateCloudActivationInput(input)));
   ipcMain.handle(IPC_CHANNELS.prepareCloudDependencies, () => application.prepareCloudDependencies());
+  const accountHandlers = {
+    [IPC_CHANNELS.getAccount]: () => application.account.current(),
+    [IPC_CHANNELS.signInAccount]: () => application.account.signIn(),
+    [IPC_CHANNELS.cancelAccountLogin]: () => application.account.cancel(),
+    [IPC_CHANNELS.signOutAccount]: () => application.account.signOut(),
+  };
+  for (const [channel, handle] of Object.entries(accountHandlers)) {
+    ipcMain.handle(channel, event => {
+      if (!application.isTrustedFileSender(event)) throw new Error("Account access requires the desktop main frame");
+      return handle();
+    });
+  }
   ipcMain.handle(IPC_CHANNELS.getCloudState, () => application.getCloudState());
   ipcMain.handle(IPC_CHANNELS.clearCloudModelCache, () => application.clearCloudModelCache());
   ipcMain.handle(IPC_CHANNELS.refreshCloudContext, () => application.refreshCloudContext());
@@ -253,16 +268,20 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
     const path = selection.canceled ? undefined : selection.filePaths[0];
     return path ? application.registerSyntheticPerformerOutput(path) : null;
   });
-  ipcMain.handle(IPC_CHANNELS.selectConversationFiles, async () => {
+  ipcMain.handle(IPC_CHANNELS.selectConversationFiles, async (_event, input: unknown) => {
     const selection = await dialog.showOpenDialog({
       title: "选择对话文件",
       buttonLabel: "添加",
-      properties: ["openFile", "multiSelections"],
+      ...conversationFileDialogOptions(input),
     });
     return selection.canceled ? [] : application.registerConversationFiles(selection.filePaths);
   });
   ipcMain.handle(IPC_CHANNELS.stageDroppedConversationFiles, (_event, paths: unknown) =>
     application.registerConversationFiles(stringArray(paths, "dropped file paths")));
+  ipcMain.handle(IPC_CHANNELS.stagePastedConversationText, (event, text: unknown, name: unknown) => {
+    if (!application.isTrustedFileSender(event)) throw new Error("Text attachments are only available to the desktop main frame");
+    return application.registerPastedConversationText(text, name);
+  });
   ipcMain.handle(IPC_CHANNELS.stagePastedConversationFiles, (_event, input: unknown) =>
     application.registerPastedConversationFiles(input));
   ipcMain.handle(IPC_CHANNELS.readClipboardConversationFiles, async () =>
@@ -285,14 +304,6 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
   });
   ipcMain.handle(IPC_CHANNELS.listInputAssets, () => application.listInputAssets());
   registerLogisticsIpc(ipcMain, application);
-  ipcMain.handle(IPC_CHANNELS.getVietnamSettings, (event) => {
-    trustedWorkspaceSender(event);
-    return application.getVietnamSettings();
-  });
-  ipcMain.handle(IPC_CHANNELS.saveVietnamParameters, (event, input: unknown) => {
-    trustedWorkspaceSender(event);
-    return application.saveVietnamParameters(input);
-  });
   ipcMain.handle(IPC_CHANNELS.getAmazonV2Settings, (event) => {
     trustedWorkspaceSender(event);
     return application.getAmazonV2Settings();
@@ -303,25 +314,6 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
       throw new Error("peak_boost_enabled must be a boolean; peak_boost_days must be an integer between 0 and 120 when enabled, otherwise null is allowed");
     }
     return application.saveAmazonV2Settings(input);
-  });
-  ipcMain.handle(IPC_CHANNELS.uploadVietnamTemplate, async (event) => {
-    trustedWorkspaceSender(event);
-    const selection = await dialog.showOpenDialog({
-      title: "选择越南备货模板表", properties: ["openFile"],
-      filters: [{ name: "Excel 工作簿", extensions: ["xlsx"] }],
-    });
-    if (selection.canceled || !selection.filePaths[0]) return null;
-    return application.installVietnamTemplate(selection.filePaths[0]);
-  });
-  ipcMain.handle(IPC_CHANNELS.exportVietnamTemplate, async (event) => {
-    trustedWorkspaceSender(event);
-    const selection = await dialog.showSaveDialog({
-      defaultPath: "越南备货模板表.xlsx",
-      filters: [{ name: "Excel 工作簿", extensions: ["xlsx"] }],
-      properties: ["createDirectory", "showOverwriteConfirmation"],
-    });
-    if (selection.canceled || !selection.filePath) return null;
-    return application.exportVietnamTemplate(selection.filePath);
   });
   ipcMain.handle(IPC_CHANNELS.revealInputAssetSlot, async (_event, slot: unknown) => {
     const directory = await application.inputAssetSlotDirectory(inputAssetSlotId(slot));

@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import rehypeKatex from "rehype-katex";
 import type { Components, Options } from "react-markdown";
 
@@ -26,38 +26,45 @@ export function loadMermaid(): Promise<MermaidApi> {
   return mermaidLoader;
 }
 
-function renderMermaidChart(id: string, chart: string) {
+function renderMermaidChart(id: string, chart: string, container: HTMLDivElement) {
   // initialize changes Mermaid's global configuration. Keep it and the entire
   // async render together so several diagrams cannot overwrite each other's theme.
   const render = mermaidRenderQueue.then(async () => {
     const mermaid = await loadMermaid();
     const root = document.documentElement;
-    const styles = getComputedStyle(root);
+    const styles = getComputedStyle(container.closest(".message-markdown") ?? root);
     const color = (token: string) => styles.getPropertyValue(token).trim();
-    const text = color("--text");
-    const border = color("--border-strong");
+    const text = styles.color;
+    const canvas = color("--surface-chrome");
+    const stroke = color("--text-muted");
+    const fontPixels = Number.parseFloat(styles.fontSize);
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: "strict",
       theme: "base",
+      sequence: {
+        actorFontSize: fontPixels,
+        messageFontSize: fontPixels,
+        noteFontSize: fontPixels,
+      },
       themeVariables: {
         darkMode: root.dataset.theme === "dark",
-        background: color("--surface"),
-        primaryColor: color("--conversation-muted-fill"),
-        secondaryColor: color("--surface-subtle"),
-        tertiaryColor: color("--surface"),
+        background: canvas,
+        primaryColor: canvas,
+        secondaryColor: color("--bg"),
+        tertiaryColor: canvas,
         primaryTextColor: text,
         secondaryTextColor: text,
         tertiaryTextColor: text,
-        primaryBorderColor: border,
-        secondaryBorderColor: border,
-        tertiaryBorderColor: border,
-        lineColor: color("--muted"),
-        arrowheadColor: color("--muted"),
-        edgeLabelBackground: color("--surface"),
-        noteBkgColor: color("--surface-subtle"),
+        primaryBorderColor: stroke,
+        secondaryBorderColor: stroke,
+        tertiaryBorderColor: stroke,
+        lineColor: stroke,
+        arrowheadColor: stroke,
+        edgeLabelBackground: canvas,
+        noteBkgColor: color("--bg"),
         noteTextColor: text,
-        noteBorderColor: border,
+        noteBorderColor: stroke,
         fontFamily: color("--font-sans"),
         fontSize: styles.fontSize,
       },
@@ -84,7 +91,7 @@ export const markdownComponents = {
       return <a {...props} href={target} rel="noreferrer noopener" target="_blank">{children}</a>;
     }
     const link = openFile && workspaceFileLink(target, openFile.directory);
-    if (openFile && link) return <button type="button" role="link" className="markdown-file-link" title={props.title ?? link.path + (link.line ? ":" + link.line : "") + (link.endLine ? "-" + link.endLine : "")}
+    if (openFile && link) return <button type="button" role="link" className="markdown-file-link" data-file-href={target} title={props.title ?? link.path + (link.line ? ":" + link.line : "") + (link.endLine ? "-" + link.endLine : "")}
       data-linked-session={link.kind === "linked" ? openFile.sessionId : undefined} data-linked-path={link.kind === "linked" ? link.path : undefined}
       onClick={event => {
         if (event.detail > 0 && window.getSelection()?.isCollapsed === false) return;
@@ -93,7 +100,8 @@ export const markdownComponents = {
     if ("data-footnote-backref" in props) return null;
     return <span className="markdown-inert-link">{children}</span>;
   },
-  pre({ children, ...props }) {
+  pre: function MarkdownPre({ children, ...props }) {
+    const t = useUiText();
     const child = React.Children.count(children) === 1 ? React.Children.only(children) : null;
     if (React.isValidElement<{ className?: string; children?: React.ReactNode }>(child)) {
       const className = String(child.props.className || "");
@@ -102,7 +110,7 @@ export const markdownComponents = {
         return <MermaidBlock chart={code} />;
       }
       const language = CODE_LANGUAGE_PATTERN.exec(className)?.[1] || "";
-      return <CodeBlock autoDetect={!language} code={code} language={language} />;
+      return <CodeBlock autoDetect={!language} code={code} language={language} copyLabel={t.message.copyCode} />;
     }
     return <pre {...props}>{children}</pre>;
   },
@@ -113,9 +121,6 @@ export const markdownComponents = {
       </code>
     );
   },
-  // A bare <table> in a narrow column shrinks to fit and breaks names and dates
-  // mid-word. The wrapper takes the overflow so the table can stay at its
-  // natural width and scroll instead.
   table({ children, ...props }) {
     return (
       <div className="markdown-table-scroll">
@@ -128,6 +133,7 @@ export const markdownComponents = {
 
 export function MermaidBlock({ chart }: { chart: string }) {
   const t = useUiText();
+  const container = useRef<HTMLDivElement>(null);
   const reactId = useId();
   const mermaidId = useMemo(
     () => `skill-mermaid-${reactId.replace(/[^a-zA-Z0-9_-]/g, "-")}`,
@@ -137,6 +143,15 @@ export function MermaidBlock({ chart }: { chart: string }) {
   const [error, setError] = useState("");
   const chartText = chart.trim();
 
+  useLayoutEffect(() => {
+    const diagram = container.current?.querySelector("svg");
+    // Mermaid emits responsive SVGs with width="100%". Keep their drawing
+    // scale when the viewport narrows so labels stay legible while scrolling.
+    if (diagram?.getAttribute("width") === "100%" && diagram.viewBox.baseVal.width > 0) {
+      diagram.setAttribute("width", String(diagram.viewBox.baseVal.width));
+    }
+  }, [svg]);
+
   useEffect(() => {
     let cancelled = false;
     let revision = 0;
@@ -145,11 +160,11 @@ export function MermaidBlock({ chart }: { chart: string }) {
       const currentRevision = ++revision;
       setSvg("");
       setError("");
-      if (!chartText) {
+      if (!chartText || !container.current) {
         return;
       }
       try {
-        const result = await renderMermaidChart(mermaidId, chartText);
+        const result = await renderMermaidChart(mermaidId, chartText, container.current);
         if (!cancelled && currentRevision === revision) {
           setSvg(result.svg);
         }
@@ -174,7 +189,7 @@ export function MermaidBlock({ chart }: { chart: string }) {
 
   if (error) {
     return (
-      <div className="mermaid-block error">
+      <div ref={container} className="mermaid-block error">
         <div className="mermaid-block-status error">{t.mermaid.renderError(error)}</div>
         <pre className="mermaid-source-fallback">{chart}</pre>
       </div>
@@ -182,11 +197,12 @@ export function MermaidBlock({ chart }: { chart: string }) {
   }
 
   if (!svg) {
-    return <div className="mermaid-block-status">{t.mermaid.rendering}</div>;
+    return <div ref={container} className="mermaid-block-status">{t.mermaid.rendering}</div>;
   }
 
   return (
     <div
+      ref={container}
       className="mermaid-block"
       dangerouslySetInnerHTML={{ __html: svg }}
     />

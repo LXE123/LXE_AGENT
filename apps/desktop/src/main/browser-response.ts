@@ -6,6 +6,7 @@ export interface BrowserResponse {
   url: string;
   status: number;
   method: string;
+  retry_after?: string;
   body?: string;
   body_error?: { exception_type: string; message: string };
 }
@@ -57,7 +58,9 @@ export async function armBrowserResponse(
         } catch { /* Non-URL network events cannot be the login request. */ }
       }
       if (method === "Network.responseReceived" && requests.has(params.requestId)) {
-        matched = { id: params.requestId, response: { ...requests.get(params.requestId)!, status: params.response.status } };
+        const header = Object.entries(params.response.headers ?? {}).find(([name]) => name.toLowerCase() === "retry-after")?.[1];
+        matched = { id: params.requestId, response: { ...requests.get(params.requestId)!, status: params.response.status,
+          ...(typeof header === "string" && header.length <= 128 ? { retry_after: header } : {}) } };
       }
       if (method === "Network.loadingFailed" && requests.has(params.requestId)) {
         fail(new Error(`Browser request failed: ${params.errorText}`));
@@ -71,6 +74,9 @@ export async function armBrowserResponse(
             deadline - Date.now(),
             `Network.getResponseBody exceeded host deadline of ${timeout} ms`,
           );
+          if (Buffer.byteLength(body.body, body.base64Encoded ? "base64" : "utf8") > 2 * 1024 * 1024) {
+            throw new Error("Browser response exceeds 2 MiB [truncated]");
+          }
           result.body = body.base64Encoded ? Buffer.from(body.body, "base64").toString("utf8") : body.body;
         } catch (error) {
           result.body_error = diagnostic(error);
@@ -79,8 +85,14 @@ export async function armBrowserResponse(
         resolve(result);
       }
     };
-    const timer = setTimeout(() => fail(timeoutError(`Browser response wait timed out after ${timeout} ms`)),
-      Math.max(0, deadline - Date.now()));
+    const timer = setTimeout(() => {
+      const observation = matched
+        ? `HTTP ${matched.response.status} received, response body did not finish`
+        : requests.size > 0
+          ? "matching request observed, no response headers received"
+          : "no matching request observed";
+      fail(timeoutError(`Browser response wait timed out after ${timeout} ms (${observation})`));
+    }, Math.max(0, deadline - Date.now()));
     cancel = () => fail(new Error("Browser response capture cancelled"));
     debugger_.on("message", listener);
     debugger_.once("detach", detached);

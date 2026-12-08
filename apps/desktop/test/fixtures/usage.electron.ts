@@ -28,7 +28,7 @@ app.whenReady().then(async () => {
   assert.equal(await js("document.querySelector('.desktop-usage-amount strong').textContent"), "5.72");
   assert.equal(await js("document.querySelector('.desktop-settings-modal button[type=submit]')===null"), true);
   assert.equal(await js("window.usageFixture.calls"), 1);
-  assert.equal(await js("document.querySelector('.desktop-usage-value').title.length>0"), true);
+  assert.equal(await js("document.querySelector('.desktop-usage-value').ariaDescribedByElements[0]?.textContent.length>0"), true);
   assert.equal(await js("document.querySelector('.desktop-settings-nav-item.active').previousElementSibling.textContent.includes('模型设置')"), true);
   for (const width of [1100, 600]) {
     window.setSize(width, 850);

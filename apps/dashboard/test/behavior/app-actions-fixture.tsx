@@ -1,3 +1,4 @@
+import { answer } from "../features/sessions/conversation-fixture";
 import React, { useState } from "react";
 import { useModelActions } from "../../src/api/model-actions";
 import { useMcpActions } from "../../src/api/mcp-actions";
@@ -42,8 +43,7 @@ export const actionFixture = {
     const activity: DesktopConversationActivityPayload = {
       session_id: id, queued: [], latest: null,
       active: { turn_id: "event-turn", message_id: "event-message", text: "hello", state: "running", started_at: 1, user_persisted_at: 1, settled_at: 0,
-        stream: { seq, state: "delta", content: text, thinking: "", redacted_thinking_count: 0, thinking_elapsed_ms: 0, tool_pending: false, tool_elapsed_ms: 0, tool_steps: [],
-          process_parts: [{ type: "text", part_id: "answer", sequence: 1, status: "streaming", presentation: "final", text }],
+        stream: { seq, revision: seq, state: "delta", items: [answer("answer", text, { revision: seq, status:"streaming", turn_id:"event-turn" })],
           display_metrics: { status: "running", phase: "thinking", elapsed_ms: 1, model: "first", input_tokens: 0, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, context_tokens: 0, context_window_tokens: 100 } } },
     };
     activities.set(id, activity);
@@ -51,7 +51,7 @@ export const actionFixture = {
   },
   batch(seq: number, delta: string, id = "event-session") {
     streamListeners.forEach(listener => listener({ batch: { session_id: id, turn_id: "event-turn", emit_id: "event", seq,
-      mutations: [{ kind: "part_delta", part_id: "answer", field: "text", delta }] } }));
+      mutations: [{ kind: "item_delta", revision: seq, item_id: "answer", field: "text", delta }] } }));
   },
   finish() {
     const activity = structuredClone(activities.get("event-session")!);

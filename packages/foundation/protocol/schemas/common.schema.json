@@ -488,6 +488,7 @@
     "TurnDisplayPhase": {
       "enum": [
         "preparing_context",
+        "compacting_context",
         "waiting_model",
         "thinking",
         "running_tool",
@@ -502,14 +503,14 @@
           "additionalProperties": false,
           "required": [
             "kind",
-            "part"
+            "item"
           ],
           "properties": {
             "kind": {
-              "const": "part_updated"
+              "const": "item_upsert"
             },
-            "part": {
-              "$ref": "common.schema.json#/$defs/TurnProcessPart"
+            "item": {
+              "$ref": "common.schema.json#/$defs/ConversationItem"
             }
           }
         },
@@ -518,15 +519,16 @@
           "additionalProperties": false,
           "required": [
             "kind",
-            "part_id",
+            "item_id",
             "field",
-            "delta"
+            "delta",
+            "revision"
           ],
           "properties": {
             "kind": {
-              "const": "part_delta"
+              "const": "item_delta"
             },
-            "part_id": {
+            "item_id": {
               "type": "string",
               "minLength": 1
             },
@@ -536,6 +538,10 @@
             "delta": {
               "type": "string",
               "minLength": 1
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
             }
           }
         },
@@ -545,11 +551,12 @@
           "required": [
             "kind",
             "state",
-            "display_metrics"
+            "display_metrics",
+            "revision"
           ],
           "properties": {
             "kind": {
-              "const": "stream_updated"
+              "const": "turn_updated"
             },
             "state": {
               "enum": [
@@ -560,11 +567,440 @@
             },
             "display_metrics": {
               "$ref": "common.schema.json#/$defs/DisplayMetrics"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "persisted_revision": {
+              "type": "integer",
+              "minimum": 1
             }
           }
         }
       ],
       "title": "DesktopStreamMutation"
+    },
+    "DesktopInputAttachmentPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "attachment_id",
+        "name",
+        "size_bytes",
+        "media_type"
+      ],
+      "properties": {
+        "attachment_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "media_type": {
+          "type": "string"
+        }
+      },
+      "title": "DesktopInputAttachmentPayload"
+    },
+    "SessionArtifactPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifact_id",
+        "turn_id",
+        "tool_call_id",
+        "name"
+      ],
+      "properties": {
+        "artifact_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "turn_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tool_call_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "title": "SessionArtifactPayload"
+    },
+    "ConversationItem": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "display_group_id",
+            "created_at",
+            "revision",
+            "text"
+          ],
+          "properties": {
+            "kind": {
+              "const": "user"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "display_group_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "turn_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "created_at": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Epoch milliseconds."
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "client_message_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "message_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "steering": {
+              "type": "boolean"
+            },
+            "text": {
+              "type": "string"
+            },
+            "attachments": {
+              "type": "array",
+              "items": {
+                "$ref": "common.schema.json#/$defs/DesktopInputAttachmentPayload"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "display_group_id",
+            "created_at",
+            "revision",
+            "text",
+            "redacted_count",
+            "status"
+          ],
+          "properties": {
+            "kind": {
+              "const": "thinking"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "display_group_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "turn_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "created_at": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Epoch milliseconds."
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "text": {
+              "type": "string"
+            },
+            "redacted_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "status": {
+              "enum": [
+                "streaming",
+                "completed",
+                "error"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "display_group_id",
+            "created_at",
+            "revision",
+            "text",
+            "presentation",
+            "status"
+          ],
+          "properties": {
+            "kind": {
+              "const": "text"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "display_group_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "turn_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "created_at": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Epoch milliseconds."
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "text": {
+              "type": "string"
+            },
+            "presentation": {
+              "enum": [
+                "process",
+                "final"
+              ]
+            },
+            "status": {
+              "enum": [
+                "streaming",
+                "completed",
+                "error"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "display_group_id",
+            "created_at",
+            "revision",
+            "call_id",
+            "tool"
+          ],
+          "properties": {
+            "kind": {
+              "const": "tool"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "display_group_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "turn_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "created_at": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Epoch milliseconds."
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "call_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tool": {
+              "$ref": "common.schema.json#/$defs/ToolStep"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "display_group_id",
+            "created_at",
+            "revision"
+          ],
+          "properties": {
+            "kind": {
+              "const": "compaction"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "display_group_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "turn_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "created_at": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Epoch milliseconds."
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "compacted_count": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "display_group_id",
+            "created_at",
+            "revision",
+            "message"
+          ],
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "display_group_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "turn_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "created_at": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Epoch milliseconds."
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "message": {
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "title": "ConversationItem"
+    },
+    "ConversationTurnMeta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "turn_id",
+        "status",
+        "elapsed_ms",
+        "artifacts",
+        "revision"
+      ],
+      "properties": {
+        "turn_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "queued",
+            "running",
+            "stopping",
+            "completed",
+            "cancelled",
+            "error",
+            null
+          ]
+        },
+        "phase": {
+          "$ref": "common.schema.json#/$defs/TurnDisplayPhase"
+        },
+        "started_at": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Epoch milliseconds."
+        },
+        "elapsed_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "forkable": {
+          "type": "boolean"
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/SessionArtifactPayload"
+          }
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "persisted_revision": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "title": "ConversationTurnMeta"
     }
   }
 }

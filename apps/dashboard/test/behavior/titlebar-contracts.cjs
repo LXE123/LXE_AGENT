@@ -28,7 +28,7 @@ module.exports = async ({suite,win,js,step,load,waitFor,click,key,focus,settle,d
         await js(`window.captionAction='settings';window.captionChecks=0;window.captionInstalls=0;window.lxe.desktop.showTitlebarMenu=async()=>captionAction;window.lxe.desktop.getUpdateState=async()=>({phase:'idle'});window.lxe.desktop.checkForUpdate=async()=>{captionChecks++;return {phase:'idle',message:'Already current'};};window.lxe.desktop.installUpdate=async()=>{captionInstalls++;return {phase:'ready'};};undefined`);
         await click(menu);
         await waitFor("Boolean(document.querySelector('.desktop-settings-modal'))", "settings via menu");
-        assert.equal((await rect('.desktop-settings-backdrop')).top,await captionBottom());
+        assert.equal(await js("parseFloat(getComputedStyle(document.querySelector('dialog:modal.desktop-settings-modal'), '::backdrop').top)"),await captionBottom());
         assert.equal(await js('captionChecks'),0);
         await js("window.captionAction='check-updates'"); await click(menu);
         await waitFor('captionChecks===1', 'single manual update check');
@@ -87,7 +87,7 @@ module.exports = async ({suite,win,js,step,load,waitFor,click,key,focus,settle,d
             await click('.sidebar-toggle-button'); await delay(220);
           }
         }
-        for (const tab of ['home','workbench','capabilities','activity','sessions']) {
+        for (const tab of ['workbench','automations','capabilities','activity','team-skills','sessions']) {
           const exists = await js(`Boolean(document.querySelector('.tab-${tab}'))`);
           if (exists) { await click(`.tab-${tab}`); assert.equal((await rect('.main-panel')).top,1 + await captionBottom()); }
         }

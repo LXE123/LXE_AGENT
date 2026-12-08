@@ -1,7 +1,11 @@
+import { Tooltip } from "../../shared/ui/tooltip";
+import { Notice } from "../../shared/ui/notice";
+import { IconButton } from "../../shared/ui/button";
+import { ICON } from "../../shared/icon-size";
 import { AppCaption } from "../../shared/app-frame";
 import { tabFavicon } from "./browser-favicon";
 import { BrowserPanel, StartPanel, TerminalPanel, toolBridge } from "./ToolPanels";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Plus, Compass, Globe, TerminalSquare, FolderOpen, PanelRight, X, Maximize2, Minimize2, FileText, Image, FileSpreadsheet, File } from "lucide-react";
 import type { FileMetadata, SessionFileRef } from "@lxe/desktop-protocol";
 import { useUiText } from "../../shared/i18n";
@@ -14,28 +18,28 @@ import { readingState, forgetReadingTab, moveReadingTab } from "./reading-state"
 import { checkFile, fileRefKey } from "./application-state";
 import "./sidebar.css";
 function TabIcon({ tab }: { tab: PreviewTab }) {
-  if (tab.key === "tree") return <FolderOpen size={14} />;
-  if (tab.kind === "start") return <Compass size={14} />;
-  if (tab.kind === "terminal") return <TerminalSquare size={14} />;
+  if (tab.key === "tree") return <FolderOpen size={ICON.sm} />;
+  if (tab.kind === "start") return <Compass size={ICON.sm} />;
+  if (tab.kind === "terminal") return <TerminalSquare size={ICON.sm} />;
   if (tab.kind === "browser") {
     return tab.favicon?.startsWith("data:image/png;base64,")
       ? <img className="file-tab-favicon" src={tab.favicon} width={14} height={14} alt="" />
-      : <Globe size={14} />;
+      : <Globe size={ICON.sm} />;
   }
   const ext = tab.name.split(".").pop()?.toLowerCase() ?? "";
   const Icon = ["xlsx", "xls", "csv", "tsv"].includes(ext) ? FileSpreadsheet
     : ["png", "jpg", "jpeg", "svg", "gif", "webp", "bmp"].includes(ext) ? Image
     : ["pdf", "md", "txt", "doc", "docx"].includes(ext) ? FileText : File;
-  return <Icon size={14} />;
+  return <Icon size={ICON.sm} />;
 }
-interface Controls { session: string; shown: boolean; toggleRef: RefObject<HTMLButtonElement | null>; open(ref: SessionFileRef, name?: string, imageTarget?: "dialog" | "sidebar", line?: number, endLine?: number): Promise<void>; toggle(): void }
+interface Controls { session: string; shown: boolean; toggleRef: RefObject<HTMLButtonElement | null>; open(ref: SessionFileRef, name?: string, imageTarget?: "dialog" | "sidebar", line?: number, endLine?: number): Promise<void>; openBrowser(url: string): Promise<void>; toggle(): void }
 const Context = createContext<Controls | null>(null);
 export const usePreviewSidebar = () => useContext(Context);
 function storage() { try { return window.localStorage; } catch { return undefined; } }
 export function PreviewHeaderActions() {
   const panel = usePreviewSidebar(), t = useUiText().filePreview;
   if (!panel?.session || panel.shown) return null;
-  return <div className="file-header-actions"><button type="button" ref={panel.toggleRef} title={t.toggle} aria-label={t.toggle} aria-expanded={false} onClick={panel.toggle}><PanelRight size={17} strokeWidth={1.5} aria-hidden="true" /></button></div>;
+  return <div className="file-header-actions"><IconButton size="sm" icon={PanelRight} ref={panel.toggleRef} label={t.toggle} aria-expanded={false} onClick={panel.toggle} /></div>;
 }
 export function FilePreviewLayout({ sessionId, children }: { sessionId: string; children: ReactNode }) {
   const t = useUiText().filePreview, toolsText = useUiText().manualTools, sidebarText = useUiText().sidebar, frame = useRef<HTMLDivElement>(null), sessionNow = useRef(sessionId); sessionNow.current = sessionId;
@@ -45,6 +49,8 @@ export function FilePreviewLayout({ sessionId, children }: { sessionId: string; 
   const toolError = toolErrors[sessionId] ?? "";
   const setToolError = (error: string) => setToolErrors(all => ({ ...all, [sessionId]: error }));
   const intent = useRef(0), tabsRef = useRef<HTMLDivElement>(null);
+  const id = useId(), panelId = `${id}-panel`;
+  const tabId = (key: string) => `${id}-tab-${encodeURIComponent(key)}`;
   const toggleRef = useRef<HTMLButtonElement>(null), hideRef = useRef<HTMLButtonElement>(null), focusToggle = useRef(false);
   const saved = useMemo(() => restoreLayout(storage(), sessionId), [sessionId]);
   const layout = layouts[sessionId] ?? saved;
@@ -96,7 +102,20 @@ export function FilePreviewLayout({ sessionId, children }: { sessionId: string; 
       return openTab({ ...current, tabs: current.tabs.filter(tab => !existing || tab.key !== existing.key || existing.key === key) }, { key, name: name ?? existing?.name ?? metadata?.name ?? ("path" in ref ? ref.path.split(/[\\/]/).pop()! : ref.id), ref });
     });
   }, [update]);
-  const controls = useMemo<Controls>(() => ({ session: sessionId, shown: layout.shown, toggleRef, open, toggle: () => { ++intent.current; focusToggle.current = true; update(current => current.tabs.length ? { ...current, shown: !current.shown } : openTab(current, { key: "start", name: toolsText.start, kind: "start" })); } }), [sessionId, layout.shown, open, update, toolsText.start]);
+  const openBrowser = useCallback(async (url: string) => {
+    const request = ++intent.current;
+    const id = `browser:${crypto.randomUUID()}`;
+    const api = toolBridge();
+    // The explicit click creates a live tab. Restoring a saved URL still requires confirmation.
+    const tab = await api.call({ operation: "browser.create", input: { sessionId, id, url } });
+    if (sessionNow.current !== sessionId || intent.current !== request) {
+      await api.call({ operation: "browser.close", input: { sessionId, id } });
+      return;
+    }
+    setImage(undefined);
+    update(current => openToolTab(current, { key: id, kind: "browser", name: toolsText.browser, url: tab.url }));
+  }, [sessionId, toolsText.browser, update]);
+  const controls = useMemo<Controls>(() => ({ session: sessionId, shown: layout.shown, toggleRef, open, openBrowser, toggle: () => { ++intent.current; focusToggle.current = true; update(current => current.tabs.length ? { ...current, shown: !current.shown } : openTab(current, { key: "start", name: toolsText.start, kind: "start" })); } }), [sessionId, layout.shown, open, openBrowser, update, toolsText.start]);
   useEffect(() => {
     if (!focusToggle.current) return;
     focusToggle.current = false;
@@ -168,27 +187,42 @@ export function FilePreviewLayout({ sessionId, children }: { sessionId: string; 
     {layout.shown && sessionId ? <>
       {!full ? <div className="file-preview-resizer" role="separator" tabIndex={0} aria-label={t.resize} aria-orientation="vertical" aria-valuenow={Math.round(width)} aria-valuemin={320} aria-valuemax={Math.max(320, room - 400)} onKeyDown={e => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); update(l => ({ ...l, width: Math.max(320, Math.min(room - 400, width + (e.key === "ArrowLeft" ? 20 : -20))) })); } }} onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) update(l => ({ ...l, width: Math.max(320, Math.min(room - 400, (frame.current?.getBoundingClientRect().right ?? 0) - e.clientX)) })); }} onPointerUp={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); }} /> : null}
       <aside className="file-sidebar tool-sidebar-theme" tabIndex={-1} aria-label={t.toggle} onKeyDown={e => {
-        if ([...document.querySelectorAll('[role="menu"], [role="dialog"]')].some(element => element.getClientRects().length > 0)) return;
+        if ([...document.querySelectorAll('dialog:modal, [role="menu"], [role="dialog"]')].some(element => element.getClientRects().length > 0)) return;
         const mac = window.lxe?.desktop?.platform === "darwin" || /Mac/.test(navigator.platform);
         if (!(mac ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey) return;
         if (e.key.toLowerCase() === "w") { e.preventDefault(); e.stopPropagation(); if (active) close(active.key); }
         if (e.key.toLowerCase() === "r") { e.preventDefault(); e.stopPropagation(); e.currentTarget.querySelector<HTMLButtonElement>('[data-preview-refresh]')?.click(); }
       }}>
-        <AppCaption kind="tools" width={width + 5} expanded={full}><div className="file-tab-strip"><div className="file-tabs" role="tablist" ref={tabsRef} onKeyDown={e => {
+        <AppCaption kind="tools" width={width + 5} expanded={full}><div className="file-tab-strip"><div className="file-tabs" role="tablist" aria-label={t.openTabs} ref={tabsRef} onKeyDown={e => {
           const direction = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
           if (!direction && e.key !== "Home" && e.key !== "End") return;
           e.preventDefault(); ++intent.current;
           const index = layout.tabs.findIndex(tab => tab.key === layout.active);
           const next = layout.tabs[e.key === "Home" ? 0 : e.key === "End" ? layout.tabs.length - 1 : (index + direction + layout.tabs.length) % layout.tabs.length];
           if (next) { update(l => ({ ...l, active: next.key })); requestAnimationFrame(() => tabsRef.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus()); }
-        }}>{layout.tabs.map(tab => <div className={`file-tab${layout.active === tab.key ? " active" : ""}`} key={tab.key}><button role="tab" tabIndex={layout.active === tab.key ? 0 : -1} aria-selected={layout.active === tab.key} title={label(tab)} onClick={() => { ++intent.current; update(l => ({ ...l, active: tab.key })); }}><TabIcon tab={tab} /><span>{label(tab)}</span></button><button aria-label={`${t.close} ${tab.name}`} onClick={() => close(tab.key)}><X size={12} /></button></div>)}</div>
-          <button className="file-tab-new" aria-label={toolsText.newTab} title={toolsText.newTab} onClick={start}><Plus size={16} /></button>
-          <button className="file-panel-expand" aria-label={layout.expanded ? t.collapse : t.expand} title={layout.expanded ? t.collapse : t.expand} onClick={() => update(l => ({ ...l, expanded: !l.expanded }))}>{layout.expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
-          <button className="file-panel-hide" ref={hideRef} aria-label={sidebarText.collapse} title={sidebarText.collapse} aria-expanded={true} onClick={controls.toggle}><PanelRight size={17} strokeWidth={1.5} aria-hidden="true" /></button>
+        }}>{layout.tabs.map(tab => <div className={`file-tab${layout.active === tab.key ? " active" : ""}`} role="none" key={tab.key}>
+          <Tooltip content={label(tab)}>
+            <button className="file-tab-control" role="tab" id={tabId(tab.key)} aria-label={label(tab)} tabIndex={layout.active === tab.key ? 0 : -1}
+              aria-controls={layout.active === tab.key ? panelId : undefined}
+              onKeyDown={e => { if (e.key === "Delete") { e.preventDefault(); void close(tab.key); } }}
+              aria-selected={layout.active === tab.key} onClick={() => { ++intent.current; update(l => ({ ...l, active: tab.key })); }}>
+              <TabIcon tab={tab} /><span>{label(tab)}</span>
+            </button>
+          </Tooltip>
+          <Tooltip content={`${t.close} ${tab.name}`}>
+            <button className="file-tab-control file-tab-close" aria-label={`${t.close} ${tab.name}`} tabIndex={-1} aria-hidden="true"
+              onMouseDown={e => e.preventDefault()} onClick={() => close(tab.key)}><X size={ICON.xs} /></button>
+          </Tooltip>
+        </div>)}</div>
+          <IconButton size="sm" icon={Plus} className="file-tab-new" label={toolsText.newTab} onClick={start} />
+          <IconButton size="sm" icon={layout.expanded ? Minimize2 : Maximize2} className="file-panel-expand" label={layout.expanded ? t.collapse : t.expand} onClick={() => update(l => ({ ...l, expanded: !l.expanded }))} />
+          <IconButton size="sm" icon={PanelRight} className="file-panel-hide" ref={hideRef} label={sidebarText.collapse} aria-expanded={true} onClick={controls.toggle} />
         </div>
         </AppCaption>
-        {toolError ? <div className="tool-error" role="alert">{toolError}</div> : null}
-        {active?.key === "start" ? <StartPanel open={createTool} /> : active?.kind === "terminal" ? <TerminalPanel key={`${sessionId}:${active.key}`} sessionId={sessionId} tab={active} restart={() => { void close(active.key).then(closed => { if (closed !== false) createTool("terminal"); }); }} /> : active?.kind === "browser" ? <BrowserPanel key={`${sessionId}:${active.key}`} sessionId={sessionId} tab={active} /> : active?.key === "tree" ? <FileTree key={sessionId} session={sessionId} state={readingState(sessionId, "tree")} open={(ref, name) => void open(ref, name, "sidebar")} /> : active?.ref && activeReading ? <DocumentViewer key={`${sessionId}:${active.key}:${activeReading.lineRequest?.id ?? 0}`} file={active.ref} name={active.name} state={activeReading} resolved={info => canonicalize(active.ref!, info)} /> : null}
+        {toolError ? <div className="tool-error"><Notice tone="danger">{toolError}</Notice></div> : null}
+        {active && <div className="file-tab-panel" role="tabpanel" id={panelId} aria-labelledby={tabId(active.key)}>
+          {active.key === "start" ? <StartPanel open={createTool} /> : active.kind === "terminal" ? <TerminalPanel key={`${sessionId}:${active.key}`} sessionId={sessionId} tab={active} restart={() => { void close(active.key).then(closed => { if (closed !== false) createTool("terminal"); }); }} /> : active.kind === "browser" ? <BrowserPanel key={`${sessionId}:${active.key}`} sessionId={sessionId} tab={active} /> : active.key === "tree" ? <FileTree key={sessionId} session={sessionId} state={readingState(sessionId, "tree")} open={(ref, name) => void open(ref, name, "sidebar")} /> : active.ref && activeReading ? <DocumentViewer key={`${sessionId}:${active.key}:${activeReading.lineRequest?.id ?? 0}`} file={active.ref} name={active.name} state={activeReading} resolved={info => canonicalize(active.ref!, info)} /> : null}
+        </div>}
       </aside>
     </> : null}
   </div>{image?.ref.session_id === sessionId ? <ImagePreviewDialog key={`${sessionId}:${image.key}`} attachment={image} onClose={() => { ++intent.current; setImage(undefined); requestAnimationFrame(() => { if (image.opener?.isConnected) image.opener.focus(); }); }}>

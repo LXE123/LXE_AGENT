@@ -22,18 +22,81 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
     mkdirSync(process.env.LXE_FRAME_SCREENSHOTS, { recursive: true });
     writeFileSync(join(process.env.LXE_FRAME_SCREENSHOTS, name + ".png"), (await win.webContents.capturePage()).toPNG());
   };
+  await step("account settings retry an offline profile and support sign-in and logout", async () => {
+    await load("?app=1&workspaces=1&contracts=1&language=en");
+    await js(`let reads = 0;
+      Object.assign(window.lxe.desktop, {
+      getAccount: async () => {
+        reads++;
+        if (reads === 2) throw new Error("HTTP 404");
+        const offline = reads === 1;
+        return {name:offline ? "Cached fixture" : "Refreshed fixture",departments:["Sales"],department_sync_status:"ok",offline};
+      },
+      signInAccount: async () => ({name:"Account fixture",departments:["Sales","AI"],department_sync_status:"ok"}),
+      signOutAccount: async () => {}
+    }); void 0`);
+    await click(".sidebar-settings-button");
+    await js(`[...document.querySelectorAll('.desktop-settings-nav-item')].find(el => el.querySelector('strong')?.textContent === "Account").click()`);
+    const notice = "document.querySelector('.desktop-settings-content [role=status]')?.textContent";
+    const actions = "[...document.querySelectorAll('.desktop-account-actions button')].map(el => el.textContent)";
+    await waitFor(notice + " === 'Offline — showing cached account info'", "offline notice");
+    assert.ok(await js("document.querySelector('.desktop-settings-content').textContent.includes('Cached fixture')"));
+    assert.deepEqual(await js(actions), ["Sign out", "Retry"]);
+    const retry = () => js(`[...document.querySelectorAll('.desktop-account-actions button')].find(el => el.textContent === "Retry").click()`);
+    await retry();
+    await waitFor("document.querySelector('.desktop-settings-content [role=alert]')?.textContent === 'HTTP 404'", "API error");
+    assert.equal(await js(notice), undefined);
+    assert.equal(await js("document.querySelector('.desktop-settings-content').textContent.includes('Cached fixture')"), false);
+    await retry();
+    await waitFor("document.querySelector('.desktop-settings-content').textContent.includes('Refreshed fixture')", "refreshed profile");
+    assert.equal(await js(notice), undefined);
+    assert.deepEqual(await js(actions), ["Sign out"]);
+    await click(".desktop-account-actions button");
+    await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu'", "signed-out account");
+    await click(".desktop-account-actions button");
+    await waitFor("document.querySelector('.desktop-settings-content').textContent.includes('Account fixture')", "account name");
+    const identity = ".desktop-account-identity";
+    assert.equal(await js(`document.querySelector('${identity} [role=group]').textContent`), "Sales · AI");
+    const name = await rect(identity + " h4");
+    const departments = await rect(identity + " [role=group]");
+    assert.equal(departments.left, name.left);
+    assert.ok(departments.top >= name.bottom && departments.top - name.bottom <= 8, "departments sit just below the name");
+    await click(".desktop-account-actions button");
+    await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu'", "logged out");
+  });
   await step("appearance settings send the selected mode, including a return to system", async () => {
     await load("?app=1&workspaces=1&contracts=1&theme=system&language=en");
-    await js("window.appearanceChoices = []; window.lxe.desktop.applyAppearance = async value => { window.appearanceChoices.push(value); }; void 0");
     await click(".sidebar-settings-button");
     await click(".desktop-settings-nav-item");
     await waitFor("Boolean(document.querySelector('.desktop-appearance-panel'))", "appearance settings");
-    for (const [index, mode] of [[3, "dark"], [2, "light"], [1, "system"]]) {
-      await click(`[aria-label="Appearance theme"] .desktop-appearance-option:nth-child(${index})`);
-      assert.equal(await js("window.appearanceChoices.at(-1)"), mode);
+    // The selected font-size segment stays mounted and selected across theme changes.
+    // Sample in the native appearance callback, before the click helper waits for paint.
+    await js(`window.fontSegment = document.querySelector('[aria-label="Font size"] input:checked + .ui-segment-body');
+      window.lxe.desktop.applyAppearance = async mode => {
+        const probe = window.fontSegment.appendChild(document.createElement('span'));
+        probe.style.backgroundColor = 'var(--control-thumb)';
+        window.appearanceSample = { mode, expected: getComputedStyle(probe).backgroundColor,
+          actual: getComputedStyle(window.fontSegment).backgroundColor,
+          transitioning: window.fontSegment.getAnimations().some(a => a instanceof CSSTransition && a.playState === 'running') };
+        probe.remove();
+      }; void 0`);
+    for (const mode of ["dark", "light", "system"]) {
+      const previous = await js("getComputedStyle(window.fontSegment).backgroundColor");
+      const previousTheme = await js("document.documentElement.dataset.theme");
+      const transition = await js("getComputedStyle(window.fontSegment).transitionProperty");
+      await click(`[aria-label="Appearance theme"] input[value="${mode}"]`);
+      const sample = await js("window.appearanceSample");
+      assert.equal(sample.mode, mode);
+      assert.equal(sample.transitioning, false, mode);
+      assert.equal(sample.actual, sample.expected, mode);
+      // Transitions come back once the new palette has painted. Compare with the value before the
+      // switch: under reduced motion (common on CI machines) the segment has no transition at all.
+      await waitFor("!('themeSwitching' in document.documentElement.dataset)", `${mode}: theme switch mark cleared`);
+      assert.equal(await js("getComputedStyle(window.fontSegment).transitionProperty"), transition, mode);
       assert.equal(await js("localStorage.getItem('lxe.window.main.theme.v1')"), mode);
-      assert.equal(await js("document.documentElement.dataset.theme"), mode === "system"
-        ? await js("matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'") : mode);
+      const resolved = mode === "system" ? await js("matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'") : mode;
+      assert.equal(await js("document.documentElement.dataset.theme"), resolved);
+      if (resolved !== previousTheme) assert.notEqual(sample.actual, previous, mode);
     }
   });
   for (const platform of ["darwin", "win32"]) {
@@ -44,7 +107,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
       for (const theme of ["light", "dark"]) {
         await js(`document.documentElement.dataset.theme='${theme}'`);
         const first = await checkFrame();
-        for (const page of ["home", "workbench", "automations", "capabilities", "activity", "team-skills", "sessions"]) {
+        for (const page of ["workbench", "automations", "capabilities", "activity", "team-skills", "sessions"]) {
           await click(".tab-" + page); await delay(220);
           assert.deepEqual(await checkFrame(), first, `${page}: outer bounds stay fixed`);
           if (page === "capabilities") {
@@ -63,12 +126,18 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
       const first = await checkFrame();
       await js(`window.frameFilesCall = window.lxe.files.call;
         window.lxe.files.call = call => { if (call.operation === 'focus-preview') window.framePreviewFocused = call.input.focused; return window.frameFilesCall(call); }; void 0`);
+      // The preview hears about focus through focusin, which Chromium only fires while the window
+      // has system focus. The suite took focus when it loaded, but other apps can take it since.
+      if (process.platform === "darwin") require("electron").app.focus({ steal: true });
+      win.focus(); win.webContents.focus();
+      await waitFor("document.hasFocus()", "test window regains system focus before opening tools");
       await click(".file-header-actions button");
       await waitFor("Boolean(document.querySelector('.file-sidebar'))", "tools visible");
       await settle();
       assert.equal(await js("document.querySelectorAll('.file-header-actions button, .file-panel-hide').length"), 1, "only the far-right tools toggle remains when open");
       assert.equal(await js("document.activeElement === document.querySelector('.file-panel-hide')"), true, "focus follows the visible toggle");
-      assert.equal(await js("window.framePreviewFocused"), true, "opening tools also transfers native preview focus");
+      assert.equal(await js("window.framePreviewFocused"), true, await js("document.hasFocus()")
+        ? "opening tools also transfers native preview focus" : "test window lost system focus while opening tools, so no focusin fired");
       await click('.file-tab [role="tab"]');
       assert.equal(await js("window.framePreviewFocused"), true, "caption tabs keep native preview focus");
       const modifier = platform === "darwin" || process.platform === "darwin" ? "metaKey" : "ctrlKey";

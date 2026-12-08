@@ -1,13 +1,14 @@
 import { validTeamSkillId, validTeamVersion, parseTeamInstallTicket, type TeamInstallTicket, type TeamInstallResult, type TeamUninstallTarget, type TeamUseTarget } from "./team-skills";
 import { AUTOMATION_OPERATIONS, parseAutomationCall, type AutomationRpcSpec, type AutomationOperation } from "./automations";
+import type { SkillTask } from "./skill-tasks";
 import { parsePermissionMode, type PermissionMode, type PendingApproval, type ApprovalDecision } from "@lxe/protocol";
 export type { PermissionMode, PendingApproval, ApprovalDecision } from "@lxe/protocol";
-import type { DesktopStreamMutation, DisplayMetrics, ToolStep, TurnProcessPart } from "@lxe/protocol";
+import type { ConversationItem, ConversationTurnMeta, DesktopInputAttachmentPayload, SessionArtifactPayload, DesktopStreamMutation, DisplayMetrics, ToolStep } from "@lxe/protocol";
 import type { BackgroundTaskChangedPayload } from "./index";
 import { parseUserQuestionSubmission, type PendingUserQuestion, type SubmitUserQuestionAnswer } from "@lxe/protocol/user-questions";
 export type { PendingUserQuestion, UserQuestion, UserQuestionAnswer, SubmitUserQuestionAnswer } from "@lxe/protocol/user-questions";
 import { validateSessionStatusRequest, type SessionStatusSnapshot } from "@lxe/protocol/session-status";
-export type { TurnProcessPart } from "@lxe/protocol";
+export type { ConversationItem, ConversationTurnMeta, DesktopInputAttachmentPayload, SessionArtifactPayload, TurnProcessPart } from "@lxe/protocol";
 
 export type CapabilityPayload = {
   provider: string;
@@ -124,20 +125,6 @@ export type SessionTurnDisplayPayload = {
   elapsed_ms: number | null;
 };
 
-export type DesktopInputAttachmentPayload = {
-  attachment_id: string;
-  name: string;
-  size_bytes: number;
-  media_type: string;
-};
-
-export type SessionArtifactPayload = {
-  artifact_id: string;
-  turn_id: string;
-  tool_call_id: string;
-  name: string;
-};
-
 export type DashboardContentTruncationPayload = {
   truncated: true;
   original_bytes: number;
@@ -165,29 +152,17 @@ export type SessionDetailPayload = {
   context_reset_at?: number;
   latest_turn_usage?: import("@lxe/protocol").ContextDisplayUsage | null;
   session: SessionPayload;
-  messages: SessionMessage[];
+  items: ConversationItem[];
+  turns: ConversationTurnMeta[];
   messages_page: MessagesPagePayload;
 };
 
-export type DesktopConversationTurnState =
-  | "queued"
-  | "running"
-  | "stopping"
-  | "completed"
-  | "cancelled"
-  | "error";
+export type DesktopConversationTurnState = NonNullable<ConversationTurnMeta["status"]>;
 
-export type DesktopConversationStreamPayload = {
+export type DesktopConversationStreamPayload = Pick<ConversationTurnMeta, "revision" | "persisted_revision"> & {
   seq: number;
   state: "delta" | "final" | "error";
-  content: string;
-  thinking: string;
-  redacted_thinking_count: number;
-  thinking_elapsed_ms: number;
-  tool_pending: boolean;
-  tool_elapsed_ms: number;
-  tool_steps: ToolStep[];
-  process_parts: TurnProcessPart[];
+  items: ConversationItem[];
   display_metrics: DisplayMetrics;
 };
 
@@ -307,17 +282,20 @@ export type SkillPayload = {
   name: string;
   type: string;
   description: string;
-  commands: string[];
   location: string;
   references: SkillReferencePayload[];
   source?: "repository" | "user" | "shared";
   diagnostics?: Array<{
-    code: "user_skill_shadowed" | "skill_invalid" | "skill_name_conflict" | "skill_command_conflict";
+    code: "user_skill_shadowed" | "skill_invalid" | "skill_name_conflict";
     message: string;
     skill_name: string;
     repository_path?: string;
     user_path: string;
   }>;
+  /** Workbench tasks from the skill's valid `agents/lxe.yaml`. */
+  tasks?: SkillTask[];
+  /** Why `agents/lxe.yaml` was not used; the skill still works in conversations. */
+  tasks_error?: string;
 };
 
 export type UserSkillPayload = SkillPayload & {
@@ -352,7 +330,6 @@ export type CliCommandPayload = {
   command: string;
   name: string;
   visibility: "business" | "browser" | "maintenance" | "internal";
-  ownerSkills: string[];
 };
 
 export type ToolPayload = {
@@ -438,10 +415,6 @@ export type SkillStatPayload = {
   name: string;
   module: string;
   activations: number;
-  executions: number;
-  failures: number;
-  execution_turns: number;
-  duration_ms: number;
   last_used_at: number;
 };
 
@@ -451,14 +424,6 @@ export type SkillUsageDetailPayload = {
   daily: Array<{
     day: string;
     activations: number;
-    executions: number;
-    failures: number;
-  }>;
-  recent_failures: Array<{
-    turn_id: string;
-    session_id: string;
-    started_at: number;
-    command: string;
   }>;
 };
 
@@ -483,23 +448,11 @@ export type StatsOverviewPayload = {
     input_tokens: number;
     output_tokens: number;
     skill_activations?: number;
-    skill_executions: number;
-    skill_failures: number;
   };
-  modules: Array<{
-    module: string;
-    skills: number;
-    turns: number;
-    executions: number;
-    failures: number;
-    duration_ms: number;
-  }>;
   daily: Array<{
     day: string;
     turns: number;
     tool_calls: number;
-    executions: number;
-    failures: number;
   }>;
 };
 
@@ -714,11 +667,11 @@ const exactKeys = (value: Record<string, unknown>, allowed: readonly string[], l
 const textValue = (
   value: unknown,
   label: string,
-  options: { optional?: boolean; allowEmpty?: boolean } = {},
+  options: { optional?: boolean; allowEmpty?: boolean; conversation?: boolean } = {},
 ): string | undefined => {
   if (value === undefined && options.optional) return undefined;
   if (typeof value !== "string") throw new DashboardRpcError("invalid_request", `${label} must be a string`);
-  if (value.length > MAX_TEXT_LENGTH) rpcError(`${label} is too long`);
+  if (!options.conversation && value.length > MAX_TEXT_LENGTH) rpcError(`${label} is too long`);
   const normalized = value.trim();
   if (!normalized && !options.allowEmpty) rpcError(`${label} must be a non-empty string`);
   return normalized;
@@ -820,7 +773,8 @@ export function parseDashboardRpcCall(value: unknown): DashboardRpcCall {
   const input = objectValue(call.input, `${operation}.input`);
   let encoded: string;
   try {
-    encoded = JSON.stringify(input);
+    // Bound metadata independently of the user-authored message body.
+    encoded = JSON.stringify(operation === "sessions.send" && typeof input.text === "string" ? { ...input, text: "" } : input);
   } catch {
     return rpcError("Dashboard RPC input must be JSON serializable");
   }
@@ -926,7 +880,7 @@ export function parseDashboardRpcCall(value: unknown): DashboardRpcCall {
     case "sessions.send": {
       exactKeys(input, ["session_id", "directory", "text", "attachment_ids", "client_message_id", "steer_turn_id"], `${operation}.input`);
       if (input.session_id !== undefined && input.directory !== undefined) rpcError("Existing sessions cannot change workspace");
-      const text = textValue(input.text, `${operation}.text`, { allowEmpty: true })!;
+      const text = textValue(input.text, `${operation}.text`, { allowEmpty: true, conversation: true })!;
       if (input.steer_turn_id !== undefined && !input.session_id) rpcError("Steering requires an existing session");
       const attachmentIds = attachmentIdsValue(input.attachment_ids, `${operation}.attachment_ids`);
       if (!text && !attachmentIds?.length) rpcError(`${operation} requires text or an attachment`);

@@ -592,7 +592,7 @@ describe("DesktopConfigStore", () => {
       credential_source: "cloud",
     });
     expect(store.environment()).toMatchObject({
-      LXE_DATA_SERVER_ENABLED: "0",
+      LXE_DATA_SERVER_ENABLED: "1",
       LXE_MANAGED_LLM_API_KEY: "",
     });
     encryptedSecrets = readFileSync(join(root, "config", "secrets.bin"), "utf8");

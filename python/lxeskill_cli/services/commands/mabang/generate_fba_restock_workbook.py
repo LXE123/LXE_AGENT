@@ -9,9 +9,9 @@ from typing import Any
 
 from services.commands._shared.json_cli import exception_text as _exception_text
 from services.commands.mabang import generate_restock_workbook as _purchase
+from services.commands.mabang.delivery_csv_inputs import delivery_path, parse_delivery_inputs
 from shared.datasets import dataset_dir
 
-DELIVERY_CSV_DIR = _purchase.DELIVERY_CSV_DIR
 OUTPUT_DIR = dataset_dir("fba_restock_workbook")
 SOURCE = "fba_restock_workbook"
 RESTOCK_SHEET_NAME = "备货单"
@@ -48,38 +48,13 @@ PRICING_BASIS = "tax_exclusive_cost"
 
 
 
-def _normalize_single_delivery_no(delivery_nos: str | list[str]) -> str:
-    values = [delivery_nos] if isinstance(delivery_nos, str) else list(delivery_nos or [])
-    if len(values) != 1:
-        raise ValueError("备货单一次只能处理一个 --delivery-no；多个 SP 请拆分运行")
-    return _purchase._require_delivery_no(values[0])
-
-
-def _find_required_delivery_csv(delivery_no: str, *, csv_dir: str | Path | None = None) -> Path:
-    target = _purchase._require_delivery_no(delivery_no)
-    directory = Path(DELIVERY_CSV_DIR if csv_dir is None else csv_dir)
-    csv_path = _purchase.find_latest_delivery_csv(target, csv_dir=directory)
-    if csv_path is None:
-        raise RuntimeError(f"本地未找到发货单 CSV: {directory / f'{target}_*.csv'}")
-    return csv_path
-
-
 def summarize_single_delivery_quantities(
-    delivery_no: str,
-    *,
-    csv_dir: str | Path | None = None,
+    delivery_no: str, csv_path: Path,
 ) -> tuple[OrderedDict[str, Decimal], OrderedDict[str, list[str]], str, str]:
-    target = _purchase._require_delivery_no(delivery_no)
-    csv_path = _find_required_delivery_csv(target, csv_dir=csv_dir)
-    summary = OrderedDict(
-        (sku, quantity)
-        for sku, quantity in _purchase.summarize_tax_sku_quantities_in_delivery_order(csv_path).items()
-        if quantity > 0
+    summary, sources, (sp,), (source,) = _purchase.summarize_explicit_delivery_quantities(
+        [(delivery_no, csv_path)]
     )
-    if not summary:
-        raise RuntimeError("发货单 CSV 汇总后没有正数 SKU 发货量")
-    sku_sources = OrderedDict((sku, [target]) for sku in summary)
-    return summary, sku_sources, target, str(csv_path)
+    return summary, sources, sp, source
 
 
 def _append_cross_manufacturer_model_warning(
@@ -338,6 +313,23 @@ def write_fba_restock_workbook(
     output_dir: str | Path | None = None,
     allow_missing_zhengfei_average: bool = False,
 ) -> Path:
+    rows = _project_restock_rows(restock_rows, gross_margin=gross_margin, generated_date=today,
+                                 allow_missing_zhengfei_average=allow_missing_zhengfei_average)
+    return write_restock_rows(rows, unmatched_rows, delivery_no=delivery_no, country=country,
+                              today=today, output_dir=output_dir)
+
+
+def write_restock_rows(
+    rows: list[list[Any]],
+    unmatched_rows: list[list[Any]],
+    *,
+    delivery_no: str,
+    country: str,
+    today: date,
+    output_dir: str | Path | None = None,
+    columns: tuple[str, ...] = RESTOCK_COLUMNS,
+    inventory_only: bool = False,
+) -> Path:
     directory = Path(OUTPUT_DIR if output_dir is None else output_dir)
     directory.mkdir(parents=True, exist_ok=True)
     output_path = directory / _output_file_name(delivery_no, country=country, today=today)
@@ -354,13 +346,9 @@ def write_fba_restock_workbook(
         restock_sheet = workbook.create_sheet(RESTOCK_SHEET_NAME)
         _purchase._write_rows(
             restock_sheet,
-            RESTOCK_COLUMNS,
-            _project_restock_rows(
-                restock_rows,
-                gross_margin=gross_margin,
-                generated_date=today,
-                allow_missing_zhengfei_average=allow_missing_zhengfei_average,
-            ),
+            columns,
+            rows,
+            inventory_only=inventory_only,
             append_total=True,
         )
 
@@ -386,19 +374,18 @@ def _manufacturer_count(rows: list[list[Any]]) -> int:
 
 
 def generate_fba_restock_workbook(
-    delivery_nos: str | list[str],
+    delivery_no: str,
+    csv_path: Path,
     *,
     master_xlsx: str | Path,
     gross_margin: Any,
-    csv_dir: str | Path | None = None,
     output_dir: str | Path | None = None,
     today: date | None = None,
 ) -> dict[str, Any]:
     parsed_gross_margin = _parse_gross_margin(gross_margin)
-    delivery_no = _normalize_single_delivery_no(delivery_nos)
     summary, sku_sources, normalized_delivery_no, csv_path = summarize_single_delivery_quantities(
         delivery_no,
-        csv_dir=csv_dir,
+        delivery_path(csv_path),
     )
     country, country_warnings = _delivery_country_metadata(csv_path)
     products = _purchase.load_master_products(master_xlsx)
@@ -430,6 +417,7 @@ def generate_fba_restock_workbook(
         "delivery_nos": [normalized_delivery_no],
         "csv_path": csv_path,
         "csv_paths": [csv_path],
+        "delivery_csvs": [{"delivery_no": normalized_delivery_no, "csv_path": csv_path}],
         "country": country,
         "master_xlsx": str(Path(master_xlsx).expanduser()),
         "output_xlsx": str(output_xlsx),
@@ -464,12 +452,12 @@ def run(arguments: dict[str, Any]) -> dict[str, Any]:
     master_xlsx = ""
     gross_margin = ""
     try:
-        raw = arguments.get("delivery_no")
-        delivery_nos = [raw] if isinstance(raw, str) else list(raw or [])
+        ((sp, raw_path),) = parse_delivery_inputs(arguments, single=True)
+        delivery_nos = [sp]
         master_xlsx = str(arguments.get("master_xlsx") or "")
         gross_margin = str(arguments.get("gross_margin") or "")
         return generate_fba_restock_workbook(
-            delivery_nos,
+            sp, Path(raw_path),
             master_xlsx=master_xlsx,
             gross_margin=gross_margin,
         )
@@ -480,5 +468,6 @@ def run(arguments: dict[str, Any]) -> dict[str, Any]:
             "master_xlsx": master_xlsx,
             "gross_margin": gross_margin,
             "exception": _exception_text(exc),
+            "error": {"code": "restock_generation_failed", "message": _exception_text(exc)},
             "source": SOURCE,
         }

@@ -36,7 +36,8 @@ def validate_device_context(value):
     for key in ("id", "display_name", "wireguard_ip"):
         require(isinstance(device.get(key), str) and bool(device[key].strip()), f"Invalid device {key}")
     ip_address(device["wireguard_ip"])
-    require(integer(permission.get("assignment_version")), "Invalid permission assignment version")
+    if permission.get("assignment_version") is not None:
+        require(integer(permission["assignment_version"], 0), "Invalid permission assignment version")
     grants = permission.get("grants")
     require(isinstance(grants, dict), "Missing permission grants")
     for key in ("skill_types", "desktop_features", "server_capabilities", "erp_actions"):
@@ -46,11 +47,10 @@ def validate_device_context(value):
         require(len(names) == len(set(names)) and ("*" not in names or len(names) == 1), f"Invalid grant list {key}")
     require("profile" in permission, "Missing permission profile")
     profile = permission["profile"]
-    if profile is None:
-        require(not any(grants[k] for k in ("skill_types", "desktop_features", "server_capabilities", "erp_actions")), "Unassigned device has grants")
-    else:
+    if profile is not None:
         require(isinstance(profile, dict) and isinstance(profile.get("id"), str) and PROFILE.fullmatch(profile["id"]), "Invalid profile id")
-        require(integer(permission["assignment_version"], 1) and integer(profile.get("revision"), 1), "Invalid profile version")
+        if profile.get("revision") is not None:
+            require(integer(profile["revision"], 0), "Invalid profile revision")
         labels = profile.get("labels")
         require(isinstance(labels, dict), "Invalid profile labels")
         for locale in ("zh-CN", "en-US"):

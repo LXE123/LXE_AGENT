@@ -30,8 +30,8 @@ describe("source-separated model gallery", () => {
     expect(cards).toHaveLength(2);
     for (const card of cards) {
       const active = card.includes(`data-credential-source="${source}"`);
-      expect(card.includes('class="model-current-badge"')).toBe(active);
-      expect(card.includes('class="model-variant-current"')).toBe(active);
+      expect(card.includes('class="ui-badge model-current-badge"')).toBe(active);
+      expect(card.includes('class="ui-badge model-variant-current"')).toBe(active);
       expect(card.includes('class="active"')).toBe(active);
       expect(card.includes('class="metric-positive"')).toBe(card.includes('data-credential-source="cloud"'));
     }

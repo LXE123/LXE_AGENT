@@ -1,0 +1,740 @@
+/* Reserve empty columns so cloud and local cards have the same width. */
+.models-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: var(--space-16);
+}
+
+.models-page {
+  display: grid;
+  width: min(1480px, 100%);
+  gap: var(--space-16);
+  margin: 0 auto;
+}
+
+.models-source-section {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-16);
+  margin-top: var(--space-8);
+}
+
+.models-source-heading-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-16);
+}
+
+.models-source-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: 0;
+  color: var(--text);
+  font-size: var(--font-size-title-sm);
+}
+
+.models-source-heading h2 svg {
+  color: var(--accent);
+}
+
+.models-source-heading p {
+  margin: var(--space-6) 0 0;
+  color: var(--text-soft);
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-read);
+}
+
+.models-source-heading .models-source-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-12);
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.models-source-counts strong {
+  font-weight: var(--font-weight-semibold);
+}
+
+.model-showcase-unavailable {
+  margin: 0;
+  color: var(--model-card-text);
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-ui);
+  overflow-wrap: anywhere;
+}
+
+.models-grid .model-card {
+  --model-hue: var(--accent);
+  --model-hue-strong: var(--accent);
+  --model-soft: var(--accent-soft);
+  --model-ring: var(--border-strong);
+  --model-card-bg: linear-gradient(150deg, var(--surface) 68%, var(--model-soft) 150%);
+  --model-card-active-bg: linear-gradient(145deg, var(--surface) 55%, var(--model-soft) 140%);
+  --model-card-text: var(--text);
+  --model-card-muted: var(--text-soft);
+  --model-card-soft-text: var(--text-soft);
+  --model-panel-bg: rgba(255, 255, 255, 0.56);
+  --model-panel-border: var(--border);
+  position: relative;
+  display: flex;
+  width: 100%;
+  max-width: 420px;
+  min-height: 365px;
+  flex-direction: column;
+  padding: var(--space-20);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--model-card-bg);
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--duration-base) ease, box-shadow var(--duration-base) ease, transform var(--duration-base) ease;
+  container-name: model-card;
+  container-type: inline-size;
+}
+
+.models-grid .model-card::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--model-hue);
+  content: "";
+  opacity: 0.78;
+  z-index: 2;
+}
+
+.models-grid .model-card::after {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  pointer-events: none;
+  content: "";
+}
+
+.models-grid .model-card:hover {
+  border-color: var(--model-ring);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+
+.models-grid .model-card.item-active {
+  border-color: var(--model-ring);
+  background: var(--model-card-active-bg);
+  box-shadow: 0 0 0 1px var(--model-ring), var(--shadow-md);
+}
+
+.model-card[data-provider="kimi_coding"] {
+  --kimi-signal: #1783ff;
+  --model-hue: #f7f7f5;
+  --model-hue-strong: #ffffff;
+  --model-soft: rgba(255, 255, 255, 0.055);
+  --model-ring: rgba(255, 255, 255, 0.3);
+  --model-card-bg: linear-gradient(150deg, #030303 0%, #070708 58%, #111113 100%);
+  --model-card-active-bg: linear-gradient(150deg, #030303 0%, #070708 58%, #111113 100%);
+  --model-card-text: #f7f7f5;
+  --model-card-muted: #aaaab0;
+  --model-card-soft-text: #d3d3d5;
+  --model-panel-bg: rgba(255, 255, 255, 0.035);
+  --model-panel-border: rgba(255, 255, 255, 0.11);
+  overflow: hidden;
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.26);
+}
+
+.model-card[data-provider="deepseek"] {
+  --model-hue: #4d6bfe;
+  --model-hue-strong: #294bcf;
+  --model-soft: #e7edff;
+  --model-ring: #bdcbff;
+  --model-card-bg: #f3f7ff;
+  --model-card-active-bg: #eef4ff;
+  --model-card-text: #153b72;
+  --model-card-muted: #5a6f91;
+  --model-card-soft-text: #405b83;
+  --model-panel-bg: rgba(255, 255, 255, 0.62);
+  --model-panel-border: #d5e0f5;
+  border-color: #d3def3;
+  box-shadow: 0 18px 40px rgba(45, 76, 138, 0.12);
+}
+
+.model-card[data-provider="zhipuai"],
+.model-card[data-provider="zhipuai_coding_plan"] {
+  --model-hue: #1f63ec;
+  --model-hue-strong: #143f9e;
+  --model-soft: #e7eeff;
+  --model-ring: #bccbf8;
+  --model-card-bg: #f3f6ff;
+  --model-card-active-bg: #eef3ff;
+  --model-card-text: #16386f;
+  --model-card-muted: #5a6f96;
+  --model-card-soft-text: #405a8c;
+  --model-panel-bg: rgba(255, 255, 255, 0.62);
+  --model-panel-border: #d5def5;
+  border-color: #d3dcf3;
+  box-shadow: 0 18px 40px rgba(23, 56, 111, 0.12);
+}
+
+.model-card[data-provider="openrouter"] {
+  --model-hue: #7624f4;
+  --model-hue-strong: #5a14cf;
+  --model-soft: #f0e8fe;
+  --model-ring: #d6c4fa;
+  --model-card-bg: #f8f5ff;
+  --model-card-active-bg: #f4efff;
+  --model-card-text: #2e1a5e;
+  --model-card-muted: #6d6390;
+  --model-card-soft-text: #50406f;
+  --model-panel-bg: rgba(255, 255, 255, 0.62);
+  --model-panel-border: #e2d8f5;
+  border-color: #ddd2f2;
+  box-shadow: 0 18px 40px rgba(88, 45, 150, 0.12);
+}
+
+.model-card[data-provider="kimi_coding"]::after {
+  background:
+    radial-gradient(
+      circle at 84% 13%,
+      rgba(23, 131, 255, 0.2) 0 3px,
+      rgba(23, 131, 255, 0.08) 4px 11px,
+      transparent 29px
+    ),
+    repeating-linear-gradient(0deg, transparent 0 39px, rgba(255, 255, 255, 0.018) 40px 41px);
+  opacity: 0.78;
+  transition: opacity var(--duration-slow) ease;
+}
+
+.model-card[data-provider="kimi_coding"]::before {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.92),
+    rgba(255, 255, 255, 0.16) 74%,
+    var(--kimi-signal)
+  );
+}
+
+.model-card[data-provider="kimi_coding"]:hover::after {
+  opacity: 0.94;
+}
+
+.model-card[data-provider="kimi_coding"].item-active::after {
+  animation: kimi-eclipse-drift 10s ease-in-out infinite;
+}
+
+@keyframes kimi-eclipse-drift {
+  0%,
+  100% {
+    background-position: 0 0;
+    opacity: 0.72;
+    transform: translate3d(0, 0, 0);
+  }
+
+  50% {
+    background-position: 9px 0;
+    opacity: 0.94;
+    transform: translate3d(-4px, 2px, 0);
+  }
+}
+
+.model-card[data-provider="deepseek"]::after {
+  background: radial-gradient(circle at 88% 4%, rgba(77, 107, 254, 0.18), transparent 33%);
+}
+
+.model-card[data-provider="openrouter"]::after {
+  background: radial-gradient(circle at 88% 4%, rgba(118, 36, 244, 0.16), transparent 33%);
+}
+
+.model-card[data-provider="zhipuai"]::after,
+.model-card[data-provider="zhipuai_coding_plan"]::after {
+  background: radial-gradient(circle at 88% 4%, rgba(31, 99, 236, 0.16), transparent 33%);
+}
+
+.model-card > :not(.model-brand-watermark, .model-kimi-dust, .model-deepseek-waves) {
+  position: relative;
+  z-index: 1;
+}
+
+.model-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-width: 0;
+  gap: var(--space-12);
+}
+
+.item-card {
+  appearance: none;
+  min-width: 0;
+  padding: var(--space-12);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: inherit;
+  text-align: left;
+}
+
+.item-active {
+  border-color: var(--border-strong);
+  background: var(--accent-soft);
+}
+
+.item-heading {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-10);
+}
+
+.models-grid .item-heading {
+  align-items: center;
+}
+
+.models-grid .item-icon {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--model-ring);
+  border-radius: var(--radius-lg);
+  background: var(--model-soft);
+  color: var(--model-hue-strong);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--model-hue) 8%, transparent);
+}
+
+.provider-brand-mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  line-height: 0;
+}
+
+.provider-brand-mark > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.provider-brand-mark > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* The DeepSeek mark is a currentColor SVG. Give it the brand hue directly so
+   neutral menu text cannot turn the whale grey. */
+.provider-brand-mark[data-provider-mark="deepseek"] {
+  color: #4d6bfe;
+}
+
+:root[data-theme="dark"] .provider-brand-mark[data-provider-mark="deepseek"] {
+  color: #9db4f5;
+}
+
+.provider-brand-mark[data-provider-mark="openai"] {
+  color: var(--text);
+}
+
+/* The OpenRouter mark is a currentColor SVG. Give it the official brand
+   colors directly: purple #7624F4 on light surfaces, lime #C8FF00 on dark. */
+.provider-brand-mark[data-provider-mark="openrouter"] {
+  color: #7624f4;
+}
+
+:root[data-theme="dark"] .provider-brand-mark[data-provider-mark="openrouter"] {
+  color: #c8ff00;
+}
+
+/* The Zhipu mark is a currentColor SVG carrying the official Z.ai blue. */
+.provider-brand-mark[data-provider-mark="zhipu"] {
+  color: #1f63ec;
+}
+
+:root[data-theme="dark"] .provider-brand-mark[data-provider-mark="zhipu"] {
+  color: #8aa9f5;
+}
+
+.model-card[data-provider="kimi_coding"] .item-icon {
+  overflow: hidden;
+  border-color: rgba(255, 255, 255, 0.16);
+  border-radius: var(--radius-full);
+  background: #000000;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.04),
+    0 10px 24px rgba(0, 0, 0, 0.32);
+}
+
+.model-card[data-provider="kimi_coding"] .item-icon .provider-brand-mark {
+  width: 34px !important;
+  height: 34px !important;
+}
+
+.item-heading div:nth-child(2) {
+  min-width: 0;
+}
+
+.item-heading h3 {
+  overflow: hidden;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-heading-copy {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4);
+}
+
+.models-grid .model-heading-copy h3 {
+  color: var(--model-card-text);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.01em;
+}
+
+.model-card[data-provider="kimi_coding"] .model-heading-copy h3 {
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.02em;
+}
+
+.model-heading-copy > span {
+  color: var(--model-card-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-caption);
+  letter-spacing: 0.02em;
+}
+
+.model-showcase-provider-state {
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-top: var(--space-16);
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--model-panel-border);
+  color: var(--model-card-muted);
+  font-size: var(--font-size-caption);
+}
+
+.model-showcase-provider-state > span {
+  display: inline-flex;
+  min-height: 22px;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-8);
+  border: 1px solid var(--model-panel-border);
+  border-radius: var(--radius-full);
+  background: var(--model-panel-bg);
+}
+
+/* Availability belongs to the displayed target in this source section. */
+.model-source-chip {
+  padding-right: var(--space-4);
+  padding-left: var(--space-6);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.02em;
+}
+
+.model-source-chip-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-6) 0 var(--space-4);
+  margin-left: var(--space-2);
+  border-left: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.model-source-chip-state::before {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-full);
+  background: currentColor;
+  content: "";
+}
+
+.model-showcase-provider-state .configured {
+  color: var(--model-hue-strong);
+}
+
+.model-showcase-provider-state .unconfigured {
+  color: var(--warning);
+}
+
+.model-showcase-variants {
+  display: grid;
+  gap: var(--space-10);
+  margin-top: var(--space-12);
+}
+
+.model-showcase-variant {
+  display: grid;
+  gap: var(--space-12);
+  padding: var(--space-12);
+  overflow: hidden;
+  border: 1px solid var(--model-panel-border);
+  border-radius: var(--radius-lg);
+  background: var(--model-panel-bg);
+  backdrop-filter: blur(8px);
+}
+
+.model-showcase-variant.current {
+  border-color: var(--model-ring);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--model-hue) 22%, transparent);
+}
+
+.model-showcase-variant-header {
+  display: grid;
+  min-width: 0;
+  align-items: end;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-6) var(--space-10);
+}
+
+.model-showcase-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: var(--space-8) 0;
+  border-block: 1px solid var(--model-panel-border);
+}
+
+.model-showcase-metrics > div {
+  min-width: 0;
+  padding: 0 var(--space-8);
+}
+
+.model-showcase-metrics > div:first-child {
+  padding-left: 0;
+}
+
+.model-showcase-metrics > div:last-child {
+  padding-right: 0;
+}
+
+.model-showcase-metrics > div + div {
+  border-left: 1px solid var(--model-panel-border);
+}
+
+.model-showcase-metrics dt,
+.model-showcase-metrics dd {
+  margin: 0;
+}
+
+.model-showcase-metrics dt {
+  color: var(--model-card-muted);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+}
+
+.model-showcase-metrics dd {
+  margin-top: var(--space-4);
+  color: var(--model-card-text);
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.model-showcase-metrics dd.metric-positive {
+  color: var(--model-hue-strong);
+}
+
+.model-showcase-thinking {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-10);
+}
+
+.model-showcase-thinking-label {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: var(--space-4);
+  color: var(--model-card-muted);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+}
+
+.model-showcase-thinking-label svg {
+  color: var(--model-hue-strong);
+}
+
+.model-showcase-thinking-levels {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.model-showcase-thinking-levels > span,
+.model-showcase-readout {
+  color: var(--model-card-soft-text);
+  font-size: var(--font-size-caption);
+}
+
+.model-showcase-thinking-levels > span {
+  padding: var(--space-4) var(--space-6);
+  border: 1px solid var(--model-panel-border);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--model-panel-bg) 78%, transparent);
+}
+
+.model-showcase-thinking-levels > span.active {
+  border-color: var(--model-ring);
+  background: var(--model-soft);
+  color: var(--model-hue-strong);
+  font-weight: var(--font-weight-semibold);
+}
+
+.description {
+  display: -webkit-box;
+  min-height: 44px;
+  margin-top: var(--space-12);
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: var(--font-size-ui);
+  line-height: var(--line-height-ui);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.mcp-toggle {
+  justify-self: start;
+  min-width: 96px;
+}
+
+@container dashboard-main (max-width: 760px) {
+  .connection-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-8) var(--space-12);
+  }
+
+  .connection-row-meta {
+    grid-column: 1;
+    padding-left: var(--space-40);
+  }
+
+  .mcp-toggle {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}
+
+.pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  margin-top: var(--space-12);
+}
+
+@container model-card (max-width: 340px) {
+  .model-showcase-thinking {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+.toolset-stack {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.toolset-section {
+  display: grid;
+  gap: var(--space-10);
+}
+
+/* Keep each brand's dark surface subdued, with neutral text and brighter
+   accents for legibility. Kimi has a complete dark palette of its own. */
+:root[data-theme="dark"] .model-card:not([data-provider="kimi_coding"]) {
+  --model-soft: color-mix(in srgb, var(--model-hue) 10%, var(--model-dark-surface, var(--surface)));
+  --model-ring: color-mix(in srgb, var(--model-hue-strong) 42%, var(--model-dark-surface, var(--surface)));
+  --model-card-bg: var(--model-dark-surface, var(--surface));
+  --model-card-active-bg: var(--model-card-bg);
+  --model-card-text: #f1f2f4;
+  --model-card-muted: #a9adb5;
+  --model-card-soft-text: #c7cbd2;
+  --model-panel-bg: color-mix(in srgb, var(--model-dark-surface, var(--surface)) 82%, #000);
+  --model-panel-border: color-mix(in srgb, var(--model-hue-strong) 16%, var(--model-dark-surface, var(--surface)));
+  border-color: var(--model-panel-border);
+  box-shadow: var(--shadow-sm);
+}
+
+:root[data-theme="dark"] .model-card:not([data-provider="kimi_coding"]):hover {
+  border-color: var(--model-ring);
+}
+
+:root[data-theme="dark"] .model-card:not([data-provider="kimi_coding"]).item-active {
+  border-color: var(--model-ring);
+  box-shadow: 0 0 0 1px var(--model-ring), var(--shadow-sm);
+}
+
+:root[data-theme="dark"] .model-card:not([data-provider="kimi_coding"])::after {
+  background: none;
+}
+
+:root[data-theme="dark"] .model-card[data-provider="deepseek"] {
+  --model-dark-surface: #242936;
+  --model-hue-strong: #9db4f5;
+}
+
+:root[data-theme="dark"] .model-card[data-provider="openrouter"] {
+  --model-dark-surface: #272a23;
+  --model-hue: #c8ff00;
+  --model-hue-strong: #c8df87;
+}
+
+:root[data-theme="dark"] .model-card[data-provider="zhipuai"],
+:root[data-theme="dark"] .model-card[data-provider="zhipuai_coding_plan"] {
+  --model-dark-surface: #232e33;
+  --model-hue-strong: #8aa9f5;
+}
+
+/* Runtime status chips carry the same brand hues as the model cards. */
+.runtime-status-item[data-provider="kimi_coding"] .runtime-status-icon {
+  border: 1px solid #303033;
+  background: #0b0b0c;
+  color: #f7f7f5;
+  box-shadow: inset 0 0 12px rgba(255, 255, 255, 0.05);
+}
+
+.runtime-status-item[data-provider="kimi_coding"] .runtime-status-icon .provider-brand-mark {
+  width: 24px !important;
+  height: 24px !important;
+}
+
+.runtime-status-item[data-provider="kimi_coding"] .runtime-status-value-line strong {
+  color: #1c1c1e;
+}
+
+.runtime-status-item[data-provider="deepseek"] .runtime-status-icon {
+  border: 1px solid #cbd7ff;
+  background: #edf2ff;
+  color: #294bcf;
+}
+
+.runtime-status-item[data-provider="deepseek"] .runtime-status-value-line strong {
+  color: #294bcf;
+}
+
+/* The runtime-status chip carries the same brand hues as the model cards and
+   needs the same treatment: keep the hue, move the surface under it. */
+:root[data-theme="dark"] .runtime-status-item[data-provider="deepseek"] .runtime-status-icon {
+  border-color: #33417a;
+  background: #1d2440;
+  color: #9db4f5;
+}
+
+:root[data-theme="dark"] .runtime-status-item[data-provider="deepseek"] .runtime-status-value-line strong {
+  color: #9db4f5;
+}
