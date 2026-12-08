@@ -370,6 +370,40 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await win.setContentSize(1200, 900);
   });
   const invoiceField = { id: "source", label: "发货单", type: "file", multiple: false, required: true, extensions: ["xlsx"] };
+  await step("Date pickers clear, enforce bounds and submit an inclusive period", async () => {
+    await open(1, "en", "tasks", () => js(`
+      localStorage.removeItem('${storageKey("runs")}');
+      localStorage.removeItem('${storageKey("form")}');
+      localStorage.setItem('${storageKey("full-access")}', 'false');
+      behavior.skillTask.dateFields();
+      behavior.skillTask.phase('completed');
+    `));
+    const trigger = name => `button[name="${name}"]`;
+    const day = date => `:popover-open [role="gridcell"][aria-label="${date}"]`;
+    await waitFor("Boolean(document.querySelector('button[name=ship_date]'))", "date fields ready");
+    await click(".skill-task-chips input");
+    await click(trigger("ship_date"));
+    assert.equal(await js(`document.querySelector('${day("2026-11-30")}').disabled`), true);
+    await click(':popover-open .ui-button');
+    assert.match(await js("document.querySelector('button[name=ship_date]').textContent"), /Choose/);
+    // An empty picker opens at the nearest allowed month when today falls outside its bounds.
+    await click(trigger("ship_date"));
+    await click(day("2026-12-09"));
+    await click(trigger("period.start"));
+    await click(day("2026-12-08"));
+    await click(trigger("period.end"));
+    assert.equal(await js(`document.querySelector('${day("2026-12-07")}').disabled`), true);
+    await click(day("2026-12-11"));
+    await click(".skill-task-start button");
+    assert.match(await js("document.querySelector('fieldset [role=alert]').textContent"), /at most 3 days/);
+    assert.equal((await state()).calls.some(call => call.operation === "sessions.send"), false);
+    await click(trigger("period.end"));
+    await click(day("2026-12-10"));
+    await click(".skill-task-start button");
+    await waitFor("Boolean(document.querySelector('.skill-task-scope'))", "date task sent");
+    const send = (await state()).calls.find(call => call.operation === "sessions.send");
+    assert.ok(send.input.text.includes('  ship_date: "2026-12-09"\n  period: { start: "2026-12-08", end: "2026-12-10" }'));
+  });
   const openFileTask = (fields, fullAccess) => open(1, "zh", "tasks", () => js(`
     localStorage.removeItem('${storageKey("runs")}');
     localStorage.removeItem('${storageKey("form")}');

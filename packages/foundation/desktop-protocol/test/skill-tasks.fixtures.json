@@ -103,13 +103,13 @@
   },
   {
     "title": "unknown field type",
-    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date}\n",
-    "error": "tasks[0].fields[0].type: must be text, number, choice, multi-choice, switch or file"
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: time}\n",
+    "error": "tasks[0].fields[0].type: must be text, number, choice, multi-choice, switch, file, date or date-range"
   },
   {
     "title": "inherited property is not a field type",
     "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: constructor}\n",
-    "error": "tasks[0].fields[0].type: must be text, number, choice, multi-choice, switch or file"
+    "error": "tasks[0].fields[0].type: must be text, number, choice, multi-choice, switch, file, date or date-range"
   },
   {
     "title": "choice without options",
@@ -286,5 +286,175 @@
     "title": "unknown file field key",
     "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, accept: csv}\n",
     "error": "tasks[0].fields[0].accept: unknown key"
+  },
+  {
+    "title": "unquoted leap day and fixed inclusive bounds",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, min: '2024-02-29', max: 2024-02-29, default: 2024-02-29}\n",
+    "error": null
+  },
+  {
+    "title": "relative offset limits",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, min: today-3660, max: today+3660, default: today}\n",
+    "error": null
+  },
+  {
+    "title": "relative bounds are checked at form time",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, min: today+2, max: today, default: '2026-12-08'}\n",
+    "error": null
+  },
+  {
+    "title": "mixed range defaults are checked at form time",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, min: today, max_days: 1, default: {start: 2024-01-01, end: today-1}}\n",
+    "error": null
+  },
+  {
+    "title": "inclusive relative span exactly at maximum",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, max_days: 3660, default: {start: today-3659, end: today}}\n",
+    "error": null
+  },
+  {
+    "title": "same-day fixed range",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, max_days: 1, default: {start: 0001-01-01, end: '0001-01-01'}}\n",
+    "error": null
+  },
+  {
+    "title": "impossible date",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, default: 2026-02-30}\n",
+    "error": "tasks[0].fields[0].default: must be a calendar date or today with an optional offset of 1 to 3660 days"
+  },
+  {
+    "title": "invalid leap year",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, min: 1900-02-29}\n",
+    "error": "tasks[0].fields[0].min: must be a calendar date or today with an optional offset of 1 to 3660 days"
+  },
+  {
+    "title": "year zero",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, default: '0000-01-01'}\n",
+    "error": "tasks[0].fields[0].default: must be a calendar date or today with an optional offset of 1 to 3660 days"
+  },
+  {
+    "title": "zero offset",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, min: today-0}\n",
+    "error": "tasks[0].fields[0].min: must be a calendar date or today with an optional offset of 1 to 3660 days"
+  },
+  {
+    "title": "offset too large",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, max: today+3661}\n",
+    "error": "tasks[0].fields[0].max: must be a calendar date or today with an optional offset of 1 to 3660 days"
+  },
+  {
+    "title": "literal cannot contain time",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, max: 2026-01-01T00:00:00Z}\n",
+    "error": "tasks[0].fields[0].max: must be a calendar date or today with an optional offset of 1 to 3660 days"
+  },
+  {
+    "title": "date requires padded month and day",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, default: '2026-2-12'}\n",
+    "error": "tasks[0].fields[0].default: must be a calendar date or today with an optional offset of 1 to 3660 days"
+  },
+  {
+    "title": "null literal",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, min: null}\n",
+    "error": "tasks[0].fields[0].min: must be a calendar date or today with an optional offset of 1 to 3660 days"
+  },
+  {
+    "title": "unknown date key",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, max_days: 1}\n",
+    "error": "tasks[0].fields[0].max_days: unknown key"
+  },
+  {
+    "title": "fixed bounds reversed",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, min: 2026-01-01, max: 2025-12-31}\n",
+    "error": "tasks[0].fields[0].min: must not be greater than max"
+  },
+  {
+    "title": "date before minimum",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, min: 2026-01-01, default: 2025-12-31}\n",
+    "error": "tasks[0].fields[0].default: out of range"
+  },
+  {
+    "title": "date after maximum",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, max: 2025-12-31, default: 2026-01-01}\n",
+    "error": "tasks[0].fields[0].default: out of range"
+  },
+  {
+    "title": "unknown range key",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, multiple: true}\n",
+    "error": "tasks[0].fields[0].multiple: unknown key"
+  },
+  {
+    "title": "range limit cannot be zero",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, max_days: 0}\n",
+    "error": "tasks[0].fields[0].max_days: must be an integer from 1 to 3660"
+  },
+  {
+    "title": "range limit cannot exceed 3660",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, max_days: 3661}\n",
+    "error": "tasks[0].fields[0].max_days: must be an integer from 1 to 3660"
+  },
+  {
+    "title": "range limit must be integral",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, max_days: 1.5}\n",
+    "error": "tasks[0].fields[0].max_days: must be an integer from 1 to 3660"
+  },
+  {
+    "title": "boolean range limit",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, max_days: true}\n",
+    "error": "tasks[0].fields[0].max_days: must be an integer from 1 to 3660"
+  },
+  {
+    "title": "range bounds reversed",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, min: 2026-01-02, max: 2026-01-01}\n",
+    "error": "tasks[0].fields[0].min: must not be greater than max"
+  },
+  {
+    "title": "range needs a mapping",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, default: today}\n",
+    "error": "tasks[0].fields[0].default: must be a mapping"
+  },
+  {
+    "title": "missing range start",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, default: {end: today}}\n",
+    "error": "tasks[0].fields[0].default.start: must be a calendar date or today with an optional offset of 1 to 3660 days"
+  },
+  {
+    "title": "missing range end",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, default: {start: today}}\n",
+    "error": "tasks[0].fields[0].default.end: must be a calendar date or today with an optional offset of 1 to 3660 days"
+  },
+  {
+    "title": "unknown range default key",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, default: {start: today, end: today, days: 1}}\n",
+    "error": "tasks[0].fields[0].default.days: unknown key"
+  },
+  {
+    "title": "mixed range starts below fixed bound",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, min: 2026-01-01, default: {start: 2025-12-31, end: today}}\n",
+    "error": "tasks[0].fields[0].default.start: out of range"
+  },
+  {
+    "title": "mixed range ends above fixed bound",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, max: 2026-01-01, default: {start: today, end: 2026-01-02}}\n",
+    "error": "tasks[0].fields[0].default.end: out of range"
+  },
+  {
+    "title": "reversed fixed range",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, default: {start: 2026-01-01, end: 2025-12-31}}\n",
+    "error": "tasks[0].fields[0].default: start must not be after end"
+  },
+  {
+    "title": "reversed relative range",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, default: {start: today+1, end: today}}\n",
+    "error": "tasks[0].fields[0].default: start must not be after end"
+  },
+  {
+    "title": "leap day counts in fixed span",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, max_days: 2, default: {start: 2024-02-28, end: 2024-03-01}}\n",
+    "error": "tasks[0].fields[0].default: range exceeds max_days"
+  },
+  {
+    "title": "relative inclusive span exceeds limit",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, max_days: 2, default: {start: today-1, end: today+1}}\n",
+    "error": "tasks[0].fields[0].default: range exceeds max_days"
   }
 ]

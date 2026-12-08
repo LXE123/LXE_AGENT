@@ -61,7 +61,7 @@ module.exports = async ({ select, chooseWorkspace, theme, resize, js, load, wait
   }
   passed.push(`${theme}: visual presets and one-time/interval inputs preview through the real scheduler without exposing rule syntax`);
 
-  const calendar = 'dialog:modal .automation-calendar-popup:popover-open';
+  const calendar = 'dialog:modal .ui-calendar-popup:popover-open';
   await click('button[name=onceDate]'); await wait(`document.querySelector('${calendar} [role=grid]')`);
   await key('Right'); await key('Enter');
   assert.equal(await js(`!!document.querySelector('${calendar}')`), false);

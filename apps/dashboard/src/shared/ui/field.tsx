@@ -87,10 +87,11 @@ interface SelectButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>
  * A button that looks like a Select, for pickers that open their own popup (dates, times, custom lists).
  * The caller owns the popup and aria-expanded. `className` goes on the outer box, like Select.
  */
-export function SelectButton({ size = "md", className, children, ...props }: SelectButtonProps) {
+export function SelectButton({ size = "md", className, children, id, ...props }: SelectButtonProps) {
+  const control = useControlProps(id, props["aria-describedby"], undefined, props["aria-invalid"]);
   return (
     <span className={withClass("ui-select", className)} data-size={size}>
-      <button {...props} type="button" className="ui-control ui-select-control ui-select-button" data-size={size}>{children}</button>
+      <button {...props} {...control} type="button" className="ui-control ui-select-control ui-select-button" data-size={size}>{children}</button>
       <ChevronDown aria-hidden="true" size={ICON.xs} className="ui-select-arrow" />
     </span>
   );

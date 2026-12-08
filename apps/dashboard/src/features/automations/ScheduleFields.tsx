@@ -1,7 +1,8 @@
 import { CheckboxChip } from "../../shared/ui/choice";
 import { Input, Select } from "../../shared/ui/field";
 import { Button } from "../../shared/ui/button";
-import { ChoiceField, DateField, TimeField } from "./SchedulePickers";
+import { DateField } from "../../shared/ui/date-field";
+import { ChoiceField, TimeField } from "./SchedulePickers";
 import { Temporal } from "@js-temporal/polyfill";
 import { calendarFrequency, changeScheduleMode, frequencies, newScheduleDraft, weekdays, weekdayNames } from "./form";
 import type { Frequency, ScheduleDraft, ScheduleMode } from "./form";
