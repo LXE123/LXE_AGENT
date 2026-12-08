@@ -122,6 +122,7 @@ export interface DesktopGatewayOptions {
 
 export class DesktopGateway {
   private updatePreparing = false;
+  private stopping = false;
   private automations: DesktopAutomations | undefined;
   private readonly imageProcessor = new ElectronInboundImageProcessor();
   private composition: DirectGatewayComposition | undefined;
@@ -191,6 +192,7 @@ export class DesktopGateway {
   async start(): Promise<void> {
     if (this.updatePreparing) throw new Error("Application update is preparing");
     if (this.composition) return;
+    this.stopping = false;
     this.gatewayState = "starting";
     this.publishHealth();
     const setup = this.options.config.state();
@@ -403,7 +405,13 @@ export class DesktopGateway {
     await this.automations?.close(); this.automations = undefined;
   }
 
+  pauseForSwitch(): void {
+    this.stopping = true;
+    this.composition?.parts.scheduler?.beginUpdate(true);
+  }
+
   async stop(strict = false): Promise<void> {
+    this.pauseForSwitch();
     await this.automations?.service.stop();
     await this.lxeskillHealth?.stop();
     await this.files?.dispose(); this.files = undefined;
@@ -419,6 +427,7 @@ export class DesktopGateway {
     this.store = undefined;
     this.runtime = undefined;
     this.dashboardObservedRuntimeReady = false;
+    this.stopping = false;
     this.gatewayState = "stopped";
     this.publishHealth();
   }
@@ -496,6 +505,7 @@ export class DesktopGateway {
   }
 
   async dashboardCall<O extends DashboardRpcOperation>(call: DashboardRpcCall<O>): Promise<DashboardRpcResult<O>> {
+    if (this.stopping) throw new Error("Desktop Gateway is stopping");
     if (call.operation === "commands.list") {
       if (!this.lxeskillQueryOptions) throw new Error("Desktop CLI configuration is not ready");
       return await listLxeSkillCommands(this.lxeskillQueryOptions) as DashboardRpcResult<O>;

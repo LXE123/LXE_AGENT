@@ -23,10 +23,26 @@ type ProxyRoute =
   | { kind: "http" | "https"; url: URL }
   | { kind: "socks5"; host: string; port: number };
 
-function parseProxyRoute(pac: string): ProxyRoute {
-  if (!pac.trim()) return { kind: "direct" };
+class ProxyConnectError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
+}
+
+function trackProxyConnect(req: http.ClientRequest, reject: (error: unknown) => void, signal?: AbortSignal): void {
+  let connected = false;
+  req.once("socket", socket => { socket.once("connect", () => { connected = true; }); });
+  req.once("error", error => reject(!connected && !signal?.aborted ? new ProxyConnectError(error) : error));
+}
+
+function parseProxyRoutes(pac: string): ProxyRoute[] {
+  if (!pac.trim()) return [{ kind: "direct" }];
+  const routes: ProxyRoute[] = [];
   for (const entry of pac.split(";")) {
-    if (entry.trim().toUpperCase() === "DIRECT") return { kind: "direct" };
+    if (entry.trim().toUpperCase() === "DIRECT") {
+      routes.push({ kind: "direct" });
+      break;
+    }
     const match = /^(PROXY|HTTP|HTTPS|SOCKS5)\s+(\[[\da-f:.]+\]|[\w.-]+):(\d+)$/iu.exec(entry.trim());
     if (!match) continue;
     const port = Number(match[3]);
@@ -35,18 +51,18 @@ function parseProxyRoute(pac: string): ProxyRoute {
     const kind = directive === "HTTPS" ? "https" : "http";
     const url = URL.parse(`${kind}://${match[2]}:${port}`);
     if (!url) continue;
-    if (directive === "SOCKS5") return { kind: "socks5", host: hostname(url), port };
-    return { kind, url };
+    routes.push(directive === "SOCKS5" ? { kind: "socks5", host: hostname(url), port } : { kind, url });
   }
+  if (routes.length) return routes;
   throw new Error(`Unsupported system proxy configuration: ${pac.replace(/[^\s;]+@/gu, "[redacted]@")}`);
 }
 
-async function resolveRoute(url: URL, resolveProxy: ResolveProxy, signal?: AbortSignal): Promise<ProxyRoute> {
+async function resolveRoutes(url: URL, resolveProxy: ResolveProxy, signal?: AbortSignal): Promise<ProxyRoute[]> {
   // Chromium's resolver has no cancellation parameter. Abort the caller's wait
   // even if system proxy discovery is still pending.
   let abort: (() => void) | undefined;
   try {
-    const resolving = Promise.resolve().then(() => resolveProxy(url.href)).catch(() => "").then(parseProxyRoute);
+    const resolving = Promise.resolve().then(() => resolveProxy(url.href)).then(parseProxyRoutes);
     if (!signal) return await resolving;
     return await Promise.race([resolving, new Promise<never>((_, reject) => {
       abort = () => reject(signal.reason);
@@ -96,7 +112,12 @@ async function openSocks5Tunnel(host: string, port: number, target: URL, signal?
   targetPort.writeUInt16BE(Number(target.port || (target.protocol === "https:" ? 443 : 80)));
   const socket = net.connect({ host, port, signal });
   try {
-    await once(socket, "connect");
+    try {
+      await once(socket, "connect");
+    } catch (error) {
+      if (!signal?.aborted) throw new ProxyConnectError(error);
+      throw error;
+    }
     socket.write(Buffer.from([5, 1, 0]));
     const [version, method] = await readSocks5Bytes(socket, 2);
     if (version !== 5) throw new Error(`Invalid SOCKS5 greeting version ${version}`);
@@ -126,7 +147,7 @@ function openTunnel(proxy: URL, target: URL, signal?: AbortSignal) {
     // A CONNECT is addressed to the proxy. Origin credentials belong only to the inner request.
     const req = transport(proxy).request(proxy, { ...tlsEndpoint(proxy), method: "CONNECT", path: authority,
       agent: false, signal, setDefaultHeaders: false, headers: { Host: authority } });
-    req.once("error", reject);
+    trackProxyConnect(req, reject, signal);
     req.once("connect", (response, socket, head) => {
       if (response.statusCode !== 200) {
         socket.destroy();
@@ -173,6 +194,53 @@ function cloudResponse(message: http.IncomingMessage, method: string): Response 
   return new Response(body, { status, headers });
 }
 
+async function sendOverRoute(
+  url: URL,
+  method: string,
+  headers: Record<string, string>,
+  body: string | Uint8Array | undefined,
+  route: ProxyRoute,
+  signal?: AbortSignal,
+): Promise<Response> {
+  signal?.throwIfAborted();
+  let destination = url;
+  const request: https.RequestOptions = { method, signal, agent: false, headers: { ...headers } };
+  const proxy = route.kind === "http" || route.kind === "https" ? route.url : undefined;
+  const socket = route.kind === "socks5" ? await openSocks5Tunnel(route.host, route.port, url, signal)
+    : proxy && url.protocol === "https:" ? await openTunnel(proxy, url, signal) : undefined;
+  try {
+    signal?.throwIfAborted();
+    if (socket && url.protocol === "https:") {
+      const agent = new https.Agent({ keepAlive: false });
+      agent.createConnection = () => tls.connect({ socket, ...tlsEndpoint(url) });
+      request.agent = agent;
+    } else if (socket) {
+      const agent = new http.Agent({ keepAlive: false });
+      agent.createConnection = () => socket;
+      request.agent = agent;
+      request.path = url.pathname + url.search;
+    } else if (proxy) {
+      destination = proxy;
+      request.path = url.href;
+      request.headers = { ...request.headers, host: url.host };
+      if (proxy.protocol === "https:") request.servername = tlsEndpoint(proxy).servername;
+    }
+    return await new Promise<Response>((resolve, reject) => {
+      const req = transport(destination).request(destination, request, message => {
+        if (socket) message.once("close", () => socket.destroy());
+        try { resolve(cloudResponse(message, method)); }
+        catch (error) { message.destroy(); reject(error); }
+      });
+      if (proxy && !socket) trackProxyConnect(req, reject, signal);
+      else req.once("error", reject);
+      req.end(body);
+    });
+  } catch (error) {
+    socket?.destroy();
+    throw error;
+  }
+}
+
 export function createNodeCloudFetch(options: { resolveProxy?: ResolveProxy } = {}): CloudFetch {
   return async (input, init = {}) => {
     const url = new URL(input);
@@ -186,46 +254,25 @@ export function createNodeCloudFetch(options: { resolveProxy?: ResolveProxy } = 
     const headers = new Headers(init.headers);
     for (const name of ["origin", "sec-fetch-site", "referer", "cookie", "proxy-authorization", "host"]) headers.delete(name);
     headers.set("accept-encoding", "identity");
-    const body = init.body instanceof ArrayBuffer ? new Uint8Array(init.body) : init.body;
-    if (body != null && typeof body !== "string" && !(body instanceof Uint8Array)) {
+    const body = init.body instanceof ArrayBuffer ? new Uint8Array(init.body) : init.body ?? undefined;
+    if (body !== undefined && typeof body !== "string" && !(body instanceof Uint8Array)) {
       throw new TypeError("Unsupported cloud request body");
     }
-    const route: ProxyRoute = options.resolveProxy ? await resolveRoute(url, options.resolveProxy, signal) : { kind: "direct" };
-    signal?.throwIfAborted();
-    let destination = url;
-    const request: https.RequestOptions = { method, signal, agent: false, headers: Object.fromEntries(headers) };
-    const proxy = route.kind === "http" || route.kind === "https" ? route.url : undefined;
-    const socket = route.kind === "socks5" ? await openSocks5Tunnel(route.host, route.port, url, signal)
-      : proxy && url.protocol === "https:" ? await openTunnel(proxy, url, signal) : undefined;
-    try {
-      signal?.throwIfAborted();
-      if (socket && url.protocol === "https:") {
-        const agent = new https.Agent({ keepAlive: false });
-        agent.createConnection = () => tls.connect({ socket, ...tlsEndpoint(url) });
-        request.agent = agent;
-      } else if (socket) {
-        const agent = new http.Agent({ keepAlive: false });
-        agent.createConnection = () => socket;
-        request.agent = agent;
-        request.path = url.pathname + url.search;
-      } else if (proxy) {
-        destination = proxy;
-        request.path = url.href;
-        request.headers = { ...request.headers, host: url.host };
-        if (proxy.protocol === "https:") request.servername = tlsEndpoint(proxy).servername;
+    const routes: ProxyRoute[] = options.resolveProxy
+      ? await resolveRoutes(url, options.resolveProxy, signal)
+      : [{ kind: "direct" }];
+    const requestHeaders = Object.fromEntries(headers);
+    for (let i = 0; i < routes.length; i++) {
+      try {
+        return await sendOverRoute(url, method, requestHeaders, body, routes[i]!, signal);
+      } catch (error) {
+        if (error instanceof ProxyConnectError) {
+          if (!signal?.aborted && i + 1 < routes.length) continue;
+          throw error.cause;
+        }
+        throw error;
       }
-      return await new Promise<Response>((resolve, reject) => {
-        const req = transport(destination).request(destination, request, message => {
-          if (socket) message.once("close", () => socket.destroy());
-          try { resolve(cloudResponse(message, method)); }
-          catch (error) { message.destroy(); reject(error); }
-        });
-        req.once("error", reject);
-        req.end(body);
-      });
-    } catch (error) {
-      socket?.destroy();
-      throw error;
     }
+    throw new Error("No cloud proxy route available");
   };
 }

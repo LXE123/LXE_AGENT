@@ -17,6 +17,13 @@ async function listen(server: net.Server) {
   return (server.address() as net.AddressInfo).port;
 }
 
+async function unusedPort() {
+  const probe = net.createServer();
+  const port = await listen(probe);
+  await new Promise<void>(resolve => probe.close(() => resolve()));
+  return port;
+}
+
 async function close(server: http.Server) {
   await new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); });
 }
@@ -77,10 +84,17 @@ async function directRequests() {
       await assert.rejects(createNodeCloudFetch({ resolveProxy: async () => pac })(origin), /Unsupported system proxy configuration:/);
     }
     assert.equal(seen.length, requestsBefore);
-    for (const resolveProxy of [async () => "DIRECT; PROXY invalid:12", async () => "SOCKS4 127.0.0.1:1080; DIRECT", async () => "  ",
-      async () => { throw new Error("PAC unavailable"); }]) {
+    for (const resolveProxy of [async () => "DIRECT; PROXY invalid:12", async () => "SOCKS4 127.0.0.1:1080; DIRECT", async () => "  "]) {
       assert.equal((await createNodeCloudFetch({ resolveProxy })(origin + "/empty")).status, 204);
     }
+    const afterDirect = seen.length;
+    await assert.rejects(createNodeCloudFetch({ resolveProxy: async () => { throw new Error("PAC unavailable"); } })(origin + "/empty"), /PAC unavailable/);
+    assert.equal(seen.length, afterDirect);
+    const deadPort = await unusedPort();
+    assert.equal((await createNodeCloudFetch({ resolveProxy: async () => `PROXY 127.0.0.1:${deadPort}; DIRECT` })(origin + "/empty")).status, 204);
+    assert.equal(seen.length, afterDirect + 1);
+    await assert.rejects(createNodeCloudFetch({ resolveProxy: async () => `PROXY 127.0.0.1:${deadPort}` })(origin + "/empty"), /ECONNREFUSED/);
+    assert.equal(seen.length, afterDirect + 1);
     const waiting = createNodeCloudFetch({ resolveProxy: () => new Promise(() => {}) });
     const abort = new AbortController();
     const pending = waiting(origin, { signal: abort.signal });
@@ -209,6 +223,10 @@ async function socks5Requests(tlsPort: number, tlsRequests: http.IncomingMessage
         Buffer.from("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nearly")]));
       client.resume();
     }, async fetch => assert.equal(await (await fetch(origin)).text(), "early"));
+    const deadSocksPort = await unusedPort();
+    assert.equal(await (await createNodeCloudFetch({
+      resolveProxy: async () => `SOCKS5 127.0.0.1:${deadSocksPort}; DIRECT`,
+    })(origin)).text(), "through HTTP");
 
     const waiting = Promise.withResolvers<void>(), closed = Promise.withResolvers<void>();
     await withSocks5Proxy(async client => {
@@ -312,6 +330,13 @@ async function proxyRequests(root: string, suite: string) {
         tlsAbort.abort();
         await assert.rejects(handshake, /abort/i);
         await handshakeClosed.promise;
+        const deadProxyPort = await unusedPort();
+        assert.equal(await (await createNodeCloudFetch({
+          resolveProxy: async () => `${secure ? "HTTPS" : "PROXY"} 127.0.0.1:${deadProxyPort}; DIRECT`,
+        })("https://127.0.0.1:" + port + "/inside")).text(), "through TLS");
+        assert.equal(await (await createNodeCloudFetch({
+          resolveProxy: async () => `PROXY 127.0.0.1:${deadProxyPort}; ${secure ? "HTTPS" : "PROXY"} 127.0.0.1:${proxyPort}`,
+        })("https://cloud.invalid:4443/inside")).text(), "through TLS");
       } finally { await close(proxy); }
     }
   } finally { await close(origin); }

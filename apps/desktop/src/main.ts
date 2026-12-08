@@ -445,6 +445,7 @@ async function bootstrap(): Promise<void> {
     contextClient: new DesktopCloudContextClient({ executablePath: paths.lxeskillExecutablePath, cwd: paths.dataRoot }),
     onChannelSwitching: async () => {
       cloudProxy.rotateToken();
+      gateway.pauseForSwitch();
       if (gatewayStartup && !updateShutdown && !quitting) {
         gatewayRefresh = Promise.allSettled([gatewayStartup, gatewayRefresh]).then(() => gateway.stop());
         await gatewayRefresh;
