@@ -7,6 +7,20 @@ metadata:
 
 # 海外仓报表
 
+## 工作台任务
+
+收到工作台任务 `export-warehouse-reports` 时，按表单确认的 `params.source` 执行。
+
+| `source` | 执行 |
+| --- | --- |
+| `merged` | `country=philippines` 运行 `lxeskill philippines reports export`。`country=vietnam` 运行 `lxeskill vietnam reports export`。按下文的合并报表流程处理登录、续跑和交付。 |
+| `yacang` | 运行 `lxeskill yacang reports export`，为每项 `yacang_reports` 加一个 `--report`。只选 `products` 时省略仓库参数。选择动销或当前库存时，为每个所选 `yacang_warehouses` 加一个 `--warehouse`，未选仓库时先请用户确认。 |
+| `tms` | 运行 `lxeskill mabang-tms products export --warehouse <tms_warehouse>`，使用所选的 PH1、VN1 或 all。 |
+| `shangman` | 运行 `lxeskill shangman products export`。 |
+| `brazil` | 运行 `lxeskill mabang brazil reports export`，为每项 `brazil_reports` 加一个 `--report`。 |
+
+等待命令结束后，用 `send_files` 交付最终结果的 `files` 中已完成的文件，工作台会显示这些文件。最后说明选定的范围、出表结果和失败原因。需要登录或补选仓库时，在当前任务的对话中处理。
+
 ## 选择报表入口
 
 | 需求 | 命令 |

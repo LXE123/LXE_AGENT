@@ -70,7 +70,7 @@ def task_integer(loader, node):
 TaskLoader.add_constructor("tag:yaml.org,2002:int", task_integer)
 
 TASK_KEYS = {"id", "title", "summary", "icon", "full_access", "fields"}
-COMMON_KEYS = {"id", "label", "type", "required", "default", "help"}
+COMMON_KEYS = {"id", "label", "type", "required", "default", "help", "show_when"}
 FIELD_KEYS = {
     "text": {"pattern", "placeholder", "max_length", "multiple"},
     "number": {"min", "max", "integer"},
@@ -237,6 +237,8 @@ def check_field(raw, path):
     elif kind == "switch":
         flag(raw.get("default"), f"{path}.default")
     elif kind == "file":
+        if "show_when" in raw:
+            raise ValueError(f"{path}.show_when: file fields cannot be conditional")
         if "default" in raw:
             raise ValueError(f"{path}.default: file fields cannot have a default")
         flag(raw.get("multiple"), f"{path}.multiple")
@@ -264,6 +266,21 @@ def check_task(raw, path):
         fields = items(raw["fields"], f"{path}.fields", 30)
         ids = [check_field(field, f"{path}.fields[{i}]") for i, field in enumerate(fields)]
         check_unique_ids(ids, f"{path}.fields")
+        choices = {}
+        for index, field in enumerate(fields):
+            field_path = f"{path}.fields[{index}]"
+            if "show_when" in field:
+                condition_path = f"{field_path}.show_when"
+                condition = mapping(field["show_when"], condition_path)
+                known_keys(condition, {"field", "equals"}, condition_path)
+                reference = text_value(condition.get("field"), f"{condition_path}.field", 200)
+                expected = text_value(condition.get("equals"), f"{condition_path}.equals", 200)
+                if reference not in choices:
+                    raise ValueError(f"{condition_path}.field: must refer to an earlier unconditional choice field")
+                if expected not in choices[reference]:
+                    raise ValueError(f"{condition_path}.equals: must be one of the referenced option values")
+            elif field["type"] == "choice":
+                choices[field["id"]] = option_values(field["options"], f"{field_path}.options")
     text_value(raw.get("title"), f"{path}.title", 16)
     text_value(raw.get("summary"), f"{path}.summary", 40)
     return identifier

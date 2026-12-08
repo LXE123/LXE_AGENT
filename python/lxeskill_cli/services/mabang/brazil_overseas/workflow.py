@@ -82,9 +82,9 @@ async def execute(arguments):
                             raise BrazilError('coverage_mismatch', '库存列表内容与总数不一致')
                         task.update(reported_total=page.total, count_unit='库存列表记录')
                         if page.total:
-                            body = await client.inventory_download()
+                            body = await client.inventory_download(listing.get('searchToken'))
                             metadata = validate_download(folder,body,report,expected_total=page.total,sample_skus=sample)
-                            # Recheck total after downloading the session-filtered export.
+                            # Recheck the active search total before publishing.
                             after = pagination(await client.inventory_page(),page=1,size=50)
                             if after.total != page.total:
                                 raise BrazilError('total_changed',f'库存查询总数从 {page.total} 变为 {after.total}')

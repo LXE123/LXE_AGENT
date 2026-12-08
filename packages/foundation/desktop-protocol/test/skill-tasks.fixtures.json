@@ -283,6 +283,11 @@
     "error": "tasks[0].fields[0].multiple: must be true or false"
   },
   {
+    "title": "file field cannot be conditional",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: mode, label: Mode, type: choice, options: [import, export]}\n      - {id: source, label: File, type: file, show_when: {field: mode, equals: import}}\n",
+    "error": "tasks[0].fields[1].show_when: file fields cannot be conditional"
+  },
+  {
     "title": "unknown file field key",
     "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, accept: csv}\n",
     "error": "tasks[0].fields[0].accept: unknown key"

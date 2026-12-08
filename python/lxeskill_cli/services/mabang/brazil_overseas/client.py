@@ -2,7 +2,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 import aiohttp
 from shared.infra.net import erp_http_session, external_http_session
 from services.mabang.cookies import build_cookie_header, extract_named_cookies
@@ -31,8 +31,10 @@ class BrazilClient:
     def diagnostic(self, value):
         return diagnostic(value, self.secrets)
 
-    async def request(self, base, mod, *, data=None, json_result=True, query=False, external_url=None):
+    async def request(self, base, mod, *, data=None, json_result=True, query=False, external_url=None, query_string=''):
         url = external_url or f'{base}/index.php?mod={mod}'
+        if query_string:
+            url += '&' + query_string
         headers = {} if external_url else request_headers(self.private_cookie if base == PRIVATE else self.cookie, origin=base, referer=base+'/')
         session = external_http_session if external_url else erp_http_session
         attempts = 3 if query else 1
@@ -73,13 +75,20 @@ class BrazilClient:
 
     async def inventory_search(self):
         form = inventory_form() + [('rowsPerPage', '50')]
-        return await self.request(AMZ, 'warehouse.searchwarehousestock', data=form, query=True)
+        listing = await self.request(AMZ, 'warehouse.searchwarehousestock', data=form, query=True)
+        search_token = listing.get('searchToken')
+        if isinstance(search_token, str) and search_token.strip():
+            self.secrets.append(search_token)
+        return listing
 
     async def inventory_page(self):
         return await self.request(AMZ, 'warehouse.getSearchWarehouseStockPage', data={'page':'1','rowsPerPage':'50'}, query=True)
 
-    async def inventory_download(self):
-        return await self.request(AMZ, 'warehouse.doexportwarehousestock&flag=1&showRmbColumn=0', json_result=False)
+    async def inventory_download(self, search_token):
+        if not isinstance(search_token, str) or not search_token.strip():
+            raise BrazilError('missing_search_token', '马帮库存搜索未返回有效 searchToken，无法导出本次搜索结果')
+        query = urlencode({'flag': 1, 'showRmbColumn': 0, 'searchToken': search_token})
+        return await self.request(AMZ, 'warehouse.doexportwarehousestock', query_string=query, json_result=False)
 
     async def allocation_search(self, kind, page):
         form = [(k, str(page) if k == 'page' else v) for k,v in allocation_form(kind)]
