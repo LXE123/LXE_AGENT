@@ -37,6 +37,17 @@ tasks:
           - csv
           - { value: xlsx, label: Excel 工作簿 }
         default: xlsx
+      - id: ship_date
+        label: 发货日期
+        type: date
+        min: "2026-01-01"
+        max: today
+      - id: period
+        label: 统计日期范围
+        type: date-range
+        max: today
+        max_days: 90
+        default: { start: today-29, end: today }
       - id: columns
         label: 明细列
         type: multi-choice
@@ -76,10 +87,14 @@ tasks:
 | --- | --- | --- |
 | `text` | `multiple`、`pattern`、`placeholder`、`max_length` | `multiple: true` 表示每行一个值，默认是单值。`pattern` 和 `placeholder` 各 ≤200 字。`max_length` 是正整数。默认值用字符串，多行也写成一段文本。每个非空值都要满足正则和长度限制。 |
 | `number` | `min`、`max`、`integer` | 写有限数字，上下限可分别省略，两者都有时 min ≤ max。默认值必须在范围内（含边界）。`integer: true` 要求取整型值。 |
+| `date` | `min`、`max` | 选一天。上下限和 `default` 都可写固定或相对日期。可单独设置上限或下限，边界当天也可选。 |
+| `date-range` | `min`、`max`、`max_days` | 起止日期都受上下限约束。默认值须同时写 `start` 和 `end`，开始日期可以等于结束日期。`max_days` 是 1–3660 的整数，天数包含首尾，同一天算 1 天。 |
 | `choice` | `options` | 必填，1–100 项。每项可写字符串，也可写含 `value` 和可选 `label` 的映射。两者都是 ≤200 字的文本。省略标签时显示 value，value 去掉首尾空白后不能重复。默认值必须与某个 value 完全一致。 |
 | `multi-choice` | `options` | 与单选的选项规则相同。默认值可写选项 value 的列表（最多 100 项），也可写 `all` 表示全选。列表会去重并按选项顺序排列。 |
 | `switch` | 无 | 默认值只接受布尔值，省略时开关关闭。 |
 | `file` | `multiple`、`extensions` | 可点按钮选择，也可拖入。默认单选，再选会替换。`multiple: true` 时每个字段最多 20 个文件。`extensions` 最多写 20 项，每项只用小写英文字母和数字，如 `[xlsx, csv]`。重复项只保留第一次。省略或写 `[]` 接受任意扩展名。文件字段不能写 `default`，包括 `default: null`。 |
+
+固定日期按 `YYYY-MM-DD` 写，建议加引号，如 `"2026-12-08"`。相对日期按打开或重置表单时用户设备的本地日期计算。`today` 是当天，`today-N` 和 `today+N` 分别往前、往后推 N 天，N 取 1–3660。例如 12 月 8 日打开表单，`today-29` 到 `today` 就是 11 月 9 日到 12 月 8 日，共 30 天。默认值或上次填写的日期超出当次范围时，表单会提示修改。
 
 正则用 JavaScript 和 Python 都支持的常见写法，避开命名分组等引擎专有语法。YAML 里用单引号保留反斜杠。要匹配整个输入就写上首尾锚点，如 `'^SP\d+$'`。
 
@@ -101,6 +116,8 @@ params:
     - SP456
   days: 30
   format: xlsx
+  ship_date: "2026-12-08"
+  period: { start: "2026-11-09", end: "2026-12-08" }
   columns:
     - sku
     - quantity
@@ -112,7 +129,7 @@ params:
 1. source（发货单）："orders.xlsx"
 ````
 
-`params` 用字段 ID 作键。单行 text 是去掉首尾空白的字符串。多行 text 是字符串列表，每行去掉首尾空白，跳过空行，重复值只保留第一次。number 是数字。choice 给出所选 value，multi-choice 给出去重后的 value 列表，顺序与 `options` 一致。未填的可选文本、数字和未选的可选单选、多选都会省略。switch 总是发送布尔值，关闭时也发送 `false`。没有参数时消息里写 `params: {}`。
+`params` 用字段 ID 作键。单行 text 是去掉首尾空白的字符串。多行 text 是字符串列表，每行去掉首尾空白，跳过空行，重复值只保留第一次。number 是数字。choice 给出所选 value，multi-choice 给出去重后的 value 列表，顺序与 `options` 一致。date 给出 `YYYY-MM-DD` 字符串，date-range 给出含 `start` 和 `end` 的映射，两端都是已换算的日期字符串。可选范围可以两端都留空，只填一端会提示补全。未填的可选文本、数字、日期、日期范围和未选的可选单选、多选都会省略。switch 总是发送布尔值，关闭时也发送 `false`。没有参数时消息里写 `params: {}`。
 
 ## 写进目标技能的 SKILL.md
 

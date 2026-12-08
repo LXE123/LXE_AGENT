@@ -97,7 +97,16 @@ describe("DashboardService", () => {
     roots.push(root);
     const official = join(root, "skills");
     for (const [name, tasks] of [
-      ["with-tasks", "version: 1\ntasks:\n  - id: run\n    title: Run\n    summary: Run it.\n    fields:\n      - { id: stores, label: Stores, type: multi-choice, options: [A, B], default: all }\n"],
+      ["with-tasks", `version: 1
+tasks:
+  - id: run
+    title: Run
+    summary: Run it.
+    fields:
+      - { id: stores, label: Stores, type: multi-choice, options: [A, B], default: all }
+      - { id: day, label: Day, type: date, default: 2026-12-08, min: today-1 }
+      - { id: period, label: Period, type: date-range, max: today, max_days: 30, default: {start: today-29, end: today} }
+`],
       ["bad-tasks", "version: 1\ntasks:\n  - id: run\n    title: Run\n    summary: Run it.\n    fields:\n      - { id: x, label: X, type: choice }\n"],
       ["no-tasks", undefined],
     ] as const) {
@@ -118,7 +127,9 @@ describe("DashboardService", () => {
       expect(byName["with-tasks"]!.tasks).toEqual([{ id: "run", title: "Run", summary: "Run it.", full_access: "offer", fields: [{
         id: "stores", label: "Stores", type: "multi-choice", required: false, default: ["A", "B"],
         options: [{ value: "A", label: "A" }, { value: "B", label: "B" }],
-      }] }]);
+      }, { id: "day", label: "Day", type: "date", required: false, default: "2026-12-08", min: "today-1" },
+      { id: "period", label: "Period", type: "date-range", required: false, max: "today", max_days: 30,
+        default: { start: "today-29", end: "today" } }] }]);
       expect(byName["bad-tasks"]).toMatchObject({ tasks_error: "agents/lxe.yaml: tasks[0].fields[0].options: required for choice fields" });
       expect(byName["bad-tasks"]!.tasks).toBeUndefined();
       expect(byName["no-tasks"]!.tasks).toBeUndefined();

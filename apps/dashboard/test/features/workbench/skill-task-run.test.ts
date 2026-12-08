@@ -1,10 +1,10 @@
 import { answer, detail, meta, user } from "../sessions/conversation-fixture";
 import { describe, expect, test } from "bun:test";
-import type { SkillTask, SkillTaskFileField } from "@lxe/desktop-protocol";
+import type { SkillTask, SkillTaskDateField, SkillTaskDateRangeField, SkillTaskFileField } from "@lxe/desktop-protocol";
 import type { ConversationItem } from "../../../src/api/payloads";
 import {
   forgetRun, initialForm, loadForm, loadRuns, recordRun, restoreForm, runOutcome, runScope, runState, runsWithFullAccess,
-  loadFullAccess, saveForm, saveFullAccess, scopeSummary, selectTaskFiles, taskParams, taskPrompt, type SkillTaskRun,
+  loadFullAccess, localToday, resolveDateLiteral, saveForm, saveFullAccess, scopeSummary, selectTaskFiles, taskParams, taskPrompt, type SkillTaskRun,
 } from "../../../src/features/workbench/skill-task-run";
 
 const task: SkillTask = {
@@ -96,6 +96,63 @@ describe("skill task form", () => {
       { label: "试运行", value: "开" },
     ]);
     expect(scopeSummary(scope)).toBe("SP1、SP2 · 自动拆分");
+  });
+});
+
+describe("skill task dates", () => {
+  const today = "2024-03-01";
+  const day: SkillTaskDateField = { id: "day", label: "Day", type: "date", required: false, default: "today-1", min: "today-2", max: "today" };
+  const period: SkillTaskDateRangeField = { id: "period", label: "Period", type: "date-range", required: false,
+    min: "today-2", max: "today+1", max_days: 3, default: { start: "today-2", end: "today" } };
+  const dates = { ...task, fields: [day, period] };
+
+  test("uses the local civil day and crosses leap days, months and years", () => {
+    expect(localToday(new Date(2026, 11, 8, 0, 1))).toBe("2026-12-08");
+    expect(localToday(new Date(2026, 11, 8, 23, 59))).toBe("2026-12-08");
+    expect(resolveDateLiteral("today", today)).toBe(today);
+    expect(resolveDateLiteral("today-1", today)).toBe("2024-02-29");
+    expect(resolveDateLiteral("today+1", "2023-12-31")).toBe("2024-01-01");
+    expect(resolveDateLiteral("2026-12-08", today)).toBe("2026-12-08");
+  });
+
+  test("resolves defaults on open and preserves actual days across a later restore", () => {
+    const form = initialForm(dates, today);
+    expect(form).toEqual({ day: "2024-02-29", period: { start: "2024-02-28", end: today } });
+    const { params, problems } = taskParams(dates, form, undefined, today);
+    expect(problems).toEqual({});
+    expect(params).toEqual(form);
+    expect(taskPrompt("s", dates, params)).toContain('  day: "2024-02-29"\n  period: { start: "2024-02-28", end: "2024-03-01" }');
+    expect(runScope(dates, params, { on: "on", off: "off" })[1]?.value).toBe("2024-02-28 – 2024-03-01");
+    const storage = memory();
+    saveForm("s", dates, form, storage);
+    const restored = loadForm("s", dates, storage, "2024-03-04");
+    expect(restored).toEqual(params);
+    expect(taskParams(dates, restored, undefined, "2024-03-04").problems)
+      .toEqual({ day: { kind: "date_min", limit: "2024-03-02" }, period: { kind: "date_min", limit: "2024-03-02" } });
+    expect(restoreForm(dates, { day: "2024-02-30", period: { start: today } }, today)).toEqual(form);
+  });
+
+  test("reports required, partial, reversed, out-of-bounds and excessive inclusive spans", () => {
+    const form = { day: "", period: { start: "", end: "" } };
+    const submit = (start: string, end: string) => taskParams(dates, { ...form, period: { start, end } }, undefined, today);
+    expect(submit("", "")).toEqual({ params: {}, problems: {}, attachmentIds: [] });
+    expect(taskPrompt("s", dates, submit("", "").params)).toContain("params: {}");
+    expect(taskParams({ ...dates, fields: dates.fields.map(f => ({ ...f, required: true })) }, form, undefined, today).problems)
+      .toEqual({ day: { kind: "required" }, period: { kind: "required" } });
+    expect(submit(today, "").problems.period).toEqual({ kind: "partial_range" });
+    expect(submit("", today).problems.period).toEqual({ kind: "partial_range" });
+    expect(submit(today, "2024-02-29").problems.period).toEqual({ kind: "date_order" });
+    expect(submit("2024-02-28", "2024-03-02").problems.period).toEqual({ kind: "max_days", limit: 3 });
+    expect(submit("2024-02-27", today).problems.period).toEqual({ kind: "date_min", limit: "2024-02-28" });
+    expect(submit(today, "2024-03-03").problems.period).toEqual({ kind: "date_max", limit: "2024-03-02" });
+    expect(submit("2024-02-30", today).problems.period).toEqual({ kind: "invalid_date" });
+  });
+
+  test("reports resolved defaults and bounds that conflict without changing their values", () => {
+    const invalid = { ...dates, fields: [{ ...day, default: "today+1" }, { ...period, min: "today+2" }] };
+    const form = initialForm(invalid, today);
+    expect(form.day).toBe("2024-03-02");
+    expect(taskParams(invalid, form, undefined, today).problems).toEqual({ day: { kind: "date_max", limit: today }, period: { kind: "date_bounds" } });
   });
 });
 

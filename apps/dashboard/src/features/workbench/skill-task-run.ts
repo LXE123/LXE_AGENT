@@ -1,17 +1,23 @@
 import type { DesktopDraftAttachmentPayload, SessionArtifactPayload, SessionDetailPayload } from "@lxe/desktop-protocol";
-import { skillTaskLines, type SkillTask, type SkillTaskField, type SkillTaskFileField } from "@lxe/desktop-protocol/skill-tasks";
+import {
+  calendarDayDifference, isSkillTaskDate, relativeDateOffset, skillTaskLines, type SkillTask, type SkillTaskDateField,
+  type SkillTaskDateRange, type SkillTaskDateRangeField, type SkillTaskField, type SkillTaskFileField,
+} from "@lxe/desktop-protocol/skill-tasks";
+import { Temporal } from "@js-temporal/polyfill";
 import type { SessionRunPhase } from "@lxe/protocol/session-status";
 
 /** What the form holds while editing: text and number fields keep the typed text. */
-export type SkillTaskFormValue = string | boolean | string[];
+export type SkillTaskFormValue = string | boolean | string[] | SkillTaskDateRange;
 export type SkillTaskForm = Record<string, SkillTaskFormValue>;
 /** What is sent to the skill, keyed by field id. */
-export type SkillTaskParam = string | number | boolean | string[];
+export type SkillTaskParam = string | number | boolean | string[] | SkillTaskDateRange;
 export type SkillTaskParams = Record<string, SkillTaskParam>;
 
 export type SkillTaskProblem =
   | { kind: "required" | "pick" | "number" | "integer" | "file" }
-  | { kind: "min" | "max" | "too_long"; limit: number }
+  | { kind: "min" | "max" | "too_long" | "max_days"; limit: number }
+  | { kind: "date_min" | "date_max"; limit: string }
+  | { kind: "partial_range" | "date_order" | "date_bounds" | "invalid_date" }
   | { kind: "pattern"; values: string[] };
 
 export interface SkillTaskRun {
@@ -29,11 +35,24 @@ export type SkillTaskRunState =
   | "completed" | "error" | "cancelled" | "unknown" | "missing";
 
 /** Empty form for a task: the declared defaults, else nothing chosen. */
-export function initialForm(task: SkillTask): SkillTaskForm {
-  return Object.fromEntries(task.fields.map(field => [field.id, defaultValue(field)]));
+export function initialForm(task: SkillTask, today = localToday()): SkillTaskForm {
+  return Object.fromEntries(task.fields.map(field => [field.id, defaultValue(field, today)]));
 }
 
-function defaultValue(field: SkillTaskField): SkillTaskFormValue {
+export function localToday(now = new Date()): string {
+  return Temporal.PlainDate.from({ year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() }).toString();
+}
+
+export function resolveDateLiteral(literal: string, today: string): string {
+  const days = relativeDateOffset(literal);
+  return days === undefined ? literal : Temporal.PlainDate.from(today).add({ days }).toString();
+}
+
+export function resolvedDateBounds(field: SkillTaskDateField | SkillTaskDateRangeField, today: string) {
+  return { min: field.min && resolveDateLiteral(field.min, today), max: field.max && resolveDateLiteral(field.max, today) };
+}
+
+function defaultValue(field: SkillTaskField, today: string): SkillTaskFormValue {
   switch (field.type) {
     case "text": return field.default ?? "";
     case "number": return field.default === undefined ? "" : String(field.default);
@@ -41,12 +60,23 @@ function defaultValue(field: SkillTaskField): SkillTaskFormValue {
     case "multi-choice": return field.default ?? [];
     case "switch": return field.default ?? false;
     case "file": return [];
+    case "date": return field.default ? resolveDateLiteral(field.default, today) : "";
+    case "date-range": return field.default
+      ? { start: resolveDateLiteral(field.default.start, today), end: resolveDateLiteral(field.default.end, today) }
+      : { start: "", end: "" };
   }
+}
+
+function dateRange(value: unknown): value is SkillTaskDateRange {
+  return typeof value === "object" && value !== null && "start" in value && "end" in value
+    && typeof value.start === "string" && typeof value.end === "string";
 }
 
 function fitsControl(field: SkillTaskField, value: unknown): value is SkillTaskFormValue {
   switch (field.type) {
     case "text": return typeof value === "string";
+    case "date": return value === "" || isSkillTaskDate(value);
+    case "date-range": return dateRange(value) && (!value.start || isSkillTaskDate(value.start)) && (!value.end || isSkillTaskDate(value.end));
     case "switch": return typeof value === "boolean";
     case "file": return false;
     case "multi-choice": return Array.isArray(value) && value.every(item => field.options.some(option => option.value === item));
@@ -57,8 +87,8 @@ function fitsControl(field: SkillTaskField, value: unknown): value is SkillTaskF
 }
 
 /** Keeps saved values that still fit the current definition; anything else falls back to the default. */
-export function restoreForm(task: SkillTask, saved: unknown): SkillTaskForm {
-  const form = initialForm(task);
+export function restoreForm(task: SkillTask, saved: unknown, today = localToday()): SkillTaskForm {
+  const form = initialForm(task, today);
   if (!saved || typeof saved !== "object") return form;
   const values = saved as Record<string, unknown>;
   for (const field of task.fields) {
@@ -106,15 +136,40 @@ export function selectTaskFiles(field: SkillTaskFileField, current: readonly Des
   return { items: items.length ? items : [...current], rejected };
 }
 
+export function dateProblem(field: SkillTaskDateField | SkillTaskDateRangeField, value: SkillTaskFormValue | undefined,
+  { min, max }: ReturnType<typeof resolvedDateBounds>): SkillTaskProblem | undefined {
+  if (min && max && min > max) return { kind: "date_bounds" };
+  if (value !== undefined && (field.type === "date" ? typeof value !== "string" : !dateRange(value))) return { kind: "invalid_date" };
+  const single = typeof value === "string" ? value : "";
+  const { start, end } = field.type === "date-range" && dateRange(value) ? value : { start: single, end: single };
+  if (!start && !end) return field.required ? { kind: "required" } : undefined;
+  if (!start || !end) return { kind: "partial_range" };
+  if (!isSkillTaskDate(start) || !isSkillTaskDate(end)) return { kind: "invalid_date" };
+  if (min && (start < min || end < min)) return { kind: "date_min", limit: min };
+  if (max && (start > max || end > max)) return { kind: "date_max", limit: max };
+  if (start > end) return { kind: "date_order" };
+  if (field.type === "date-range" && field.max_days && calendarDayDifference(start, end) + 1 > field.max_days) {
+    return { kind: "max_days", limit: field.max_days };
+  }
+}
+
 /** File names go in the parameters; their draft IDs travel separately in the same order. */
 export function taskParams(task: SkillTask, form: SkillTaskForm,
-  files: ReadonlyMap<string, { items: readonly DesktopDraftAttachmentPayload[] }> = new Map()) {
+  files: ReadonlyMap<string, { items: readonly DesktopDraftAttachmentPayload[] }> = new Map(), today = localToday()) {
   const params: SkillTaskParams = Object.create(null);
   const problems: Record<string, SkillTaskProblem> = Object.create(null);
   const attachmentIds: string[] = [];
   for (const field of task.fields) {
     const value = form[field.id];
     switch (field.type) {
+      case "date":
+      case "date-range": {
+        const problem = dateProblem(field, value, resolvedDateBounds(field, today));
+        if (problem) problems[field.id] = problem;
+        else if (field.type === "date" && typeof value === "string" && value) params[field.id] = value;
+        else if (dateRange(value) && value.start) params[field.id] = { start: value.start, end: value.end };
+        break;
+      }
       case "file": {
         const items = files.get(field.id)?.items ?? [];
         if (items.length) {
@@ -177,6 +232,7 @@ function scalar(value: string | number | boolean): string {
 export function taskPrompt(skill: string, task: SkillTask, params: SkillTaskParams): string {
   const lines = Object.entries(params).flatMap(([key, value]) => Array.isArray(value)
     ? value.length ? [`  ${key}:`, ...value.map(item => `    - ${scalar(item)}`)] : [`  ${key}: []`]
+    : dateRange(value) ? [`  ${key}: { start: ${scalar(value.start)}, end: ${scalar(value.end)} }`]
     : [`  ${key}: ${scalar(value)}`]);
   const attachments = task.fields.filter(field => field.type === "file").flatMap(field => {
     const names = params[field.id];
@@ -207,6 +263,7 @@ export function runScope(task: SkillTask, params: SkillTaskParams, words: { on: 
     const label = (item: string) => "options" in field ? field.options.find(option => option.value === item)?.label ?? item : item;
     const text = Array.isArray(value) ? value.map(label).join("、")
       : typeof value === "boolean" ? value ? words.on : words.off
+      : dateRange(value) ? `${value.start} – ${value.end}`
       : label(String(value));
     return [{ label: field.label, value: text }];
   });
@@ -299,8 +356,8 @@ export function forgetRun(skill: string, task: string, id: string, storage: Stor
   return runs;
 }
 
-export function loadForm(skill: string, task: SkillTask, storage: Storage | null = browserStorage()): SkillTaskForm {
-  return restoreForm(task, readJson(key(skill, task.id, "form"), storage));
+export function loadForm(skill: string, task: SkillTask, storage: Storage | null = browserStorage(), today = localToday()): SkillTaskForm {
+  return restoreForm(task, readJson(key(skill, task.id, "form"), storage), today);
 }
 
 export function saveForm(skill: string, task: SkillTask, form: SkillTaskForm, storage: Storage | null = browserStorage()): void {
