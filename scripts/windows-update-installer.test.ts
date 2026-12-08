@@ -35,3 +35,19 @@ test("retained uninstaller uses its own root and guards shared registration",()=
  expect(result).not.toContain('RMDir /r "$APPDATA');
  expect(()=>adapter.uninstaller(source.replace('  !insertmacro initMultiUser','changed'))).toThrow('template changed');
 });
+
+test("visible update skips setup questions and the finish page, then starts the app from the section",()=>{
+ const ui=adapter.assisted(readFileSync(join(templates,"assistedInstaller.nsh"),"utf8"),"C:\\out\\multiUserUi.nsh");
+ expect(ui).toContain('!include "C:\\out\\multiUserUi.nsh"');
+ const finish=ui.slice(ui.indexOf("!define MUI_PAGE_CUSTOMFUNCTION_PRE LxeFinishPagePre"));
+ expect(finish.indexOf("!insertmacro MUI_PAGE_FINISH")).toBeGreaterThan(0);
+ expect(finish.slice(finish.indexOf("Function LxeFinishPagePre"),finish.indexOf("FunctionEnd"))).toContain("${If} ${isUpdated}\n        Abort");
+ const mode=adapter.multiUserUi(readFileSync(join(templates,"multiUserUi.nsh"),"utf8"));
+ const pre=mode.slice(mode.indexOf('Function "${UNINSTALLER_FUNCPREFIX}${PRE}"'));
+ expect(pre.indexOf("${If} ${isUpdated}")).toBeLessThan(pre.indexOf("${if} ${UAC_IsInnerInstance}"));
+ expect(()=>adapter.multiUserUi("changed")).toThrow("template changed");
+ const result=adapter.installSection(section,"installer-helper.nsh");
+ const start=result.slice(result.lastIndexOf("${if} ${isForceRun}"));
+ expect(start).toContain("${orIf} ${isUpdated}");
+ expect(start.indexOf("${orIf} ${isUpdated}")).toBeLessThan(start.indexOf("!insertmacro doStartApp"));
+});

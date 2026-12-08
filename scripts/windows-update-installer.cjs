@@ -21,14 +21,24 @@ function installSection(source,helper){
  s=replaceOnce(s,'StrCpy $appExe "$INSTDIR\\${APP_EXECUTABLE_FILENAME}"','!insertmacro LxeStageApplication\nStrCpy $appExe "$INSTDIR\\${APP_EXECUTABLE_FILENAME}"');
  s=replaceOnce(s,'!ifdef UNINSTALLER_ICON\n  File /oname=uninstallerIcon.ico "${UNINSTALLER_ICON}"\n!endif\n','');
  s=replaceOnce(s,'!insertmacro installApplicationFiles','Call LxePromoteApplication');
+ // Updates show the progress window but skip the finish page, so the section starts the app.
+ s=replaceOnce(s,`  \${if} \${isForceRun}
+  \${andIf} \${Silent}
+    !insertmacro doStartApp
+  \${endIf}`,`  \${if} \${isForceRun}
+    \${if} \${Silent}
+    \${orIf} \${isUpdated}
+      !insertmacro doStartApp
+    \${endIf}
+  \${endIf}`);
  return s;
 }
 function installerHelper(source){
  return replaceOnce(source.replaceAll('\r\n','\n'),'      !insertmacro copyFile "$EXEPATH" "$LOCALAPPDATA\\${APP_INSTALLER_STORE_FILE}"','      # Cache replacement is deferred until LxeCommitApplication.');
 }
-function assisted(source){
+function assisted(source,multiUserUi='multiUserUi.nsh'){
  let s=source.replaceAll('\r\n','\n');
- s=replaceOnce(s,'  !include multiUserUi.nsh','  !ifndef BUILD_UNINSTALLER\n    !include multiUserUi.nsh\n  !endif');
+ s=replaceOnce(s,'  !include multiUserUi.nsh',`  !ifndef BUILD_UNINSTALLER\n    !include "${multiUserUi}"\n  !endif`);
  s=replaceOnce(s,'    !include StrContains.nsh','    # The directory page uses the exact selected path.');
  s=replaceOnce(s,'    !insertmacro skipPageIfUpdated\n    !insertmacro MUI_PAGE_DIRECTORY',`    !define MUI_PAGE_CUSTOMFUNCTION_PRE LxeDirectoryPagePre
     !insertmacro MUI_PAGE_DIRECTORY
@@ -49,7 +59,30 @@ function assisted(source){
     !insertmacro PAGE_INSTALL_MODE
   !endif
   !insertmacro MUI_UNPAGE_INSTFILES`,`  !insertmacro MUI_UNPAGE_INSTFILES`);
+ // The install section starts the updated app (--force-run), then the window closes.
+ s=replaceOnce(s,`    !insertmacro MUI_PAGE_FINISH
+  !endif
+!else`,`    !define MUI_PAGE_CUSTOMFUNCTION_PRE LxeFinishPagePre
+    !insertmacro MUI_PAGE_FINISH
+    Function LxeFinishPagePre
+      \${If} \${isUpdated}
+        Abort
+      \${EndIf}
+    FunctionEnd
+  !endif
+!else`);
  return s;
+}
+function multiUserUi(source){
+ // An update keeps the install mode initMultiUser read from the registry, as a
+ // silent update always did, instead of asking who the program is for again.
+ return replaceOnce(source.replaceAll('\r\n','\n'),'\tFunction "${UNINSTALLER_FUNCPREFIX}${PRE}"\n',`\tFunction "\${UNINSTALLER_FUNCPREFIX}\${PRE}"
+\t\t!ifndef BUILD_UNINSTALLER
+\t\t\${If} \${isUpdated}
+\t\t\tAbort
+\t\t\${EndIf}
+\t\t!endif
+`);
 }
 function uninstaller(source){
  let s=source.replaceAll('\r\n','\n');
@@ -116,10 +149,11 @@ async function installAdapter(context){
  const templates=join(dirname(builderRequire.resolve('app-builder-lib/package.json')),'templates/nsis');
  NsisTarget.prototype.computeFinalScript=async function(source,...args){
   const output=join(this.outDir,'.nsis-update-installer');await mkdir(output,{recursive:true});
-  const helper=join(output,'installer.nsh'),section=join(output,'installSection.nsh'),ui=join(output,'assistedInstaller.nsh');
+  const helper=join(output,'installer.nsh'),section=join(output,'installSection.nsh'),ui=join(output,'assistedInstaller.nsh'),modeUi=join(output,'multiUserUi.nsh');
   await writeFile(helper,installerHelper(await readFile(join(templates,'include/installer.nsh'),'utf8')));
   await writeFile(section,installSection(await readFile(join(templates,'installSection.nsh'),'utf8'),helper));
-  await writeFile(ui,assisted(await readFile(join(templates,'assistedInstaller.nsh'),'utf8')));
+  await writeFile(modeUi,multiUserUi(await readFile(join(templates,'multiUserUi.nsh'),'utf8')));
+  await writeFile(ui,assisted(await readFile(join(templates,'assistedInstaller.nsh'),'utf8'),modeUi));
   const uninstall=join(output,'uninstaller.nsh');
   await writeFile(uninstall,uninstaller(await readFile(join(templates,'uninstaller.nsh'),'utf8')));
   const sourceTool=join(zipRoot,'win/x64/7za.exe'),tool=join(output,'7za.exe');await copyFile(sourceTool,tool);await this.packager.sign(tool);
@@ -135,4 +169,4 @@ async function installAdapter(context){
  };
 }
 module.exports=installAdapter;
-Object.assign(module.exports,{replaceOnce,installSection,installerHelper,assisted,uninstaller,cleanupExits,installUtil});
+Object.assign(module.exports,{replaceOnce,installSection,installerHelper,assisted,multiUserUi,uninstaller,cleanupExits,installUtil});

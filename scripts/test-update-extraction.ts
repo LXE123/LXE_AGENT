@@ -22,6 +22,8 @@ writeFileSync(source,`Unicode true
 RequestExecutionLevel user
 SilentInstall silent
 OutFile "${nsis(executable)}"
+LoadLanguageFile "\${NSISDIR}\\Contrib\\Language files\\English.nlf"
+LoadLanguageFile "\${NSISDIR}\\Contrib\\Language files\\SimpChinese.nlf"
 !include "FileFunc.nsh"
 Var installMode
 !define APP_INSTALLER_STORE_FILE "lxe-extraction-fixture\\installer.exe"

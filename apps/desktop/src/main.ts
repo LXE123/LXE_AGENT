@@ -11,7 +11,8 @@ import { DeepSeekBalanceService } from "./main/deepseek-balance";
 import { UpdateJournal } from "./main/updates/update-journal";
 import { existsSync, readFileSync } from "node:fs";
 import { prepareUpdate } from "./main/updates/update-preparation";
-import { DesktopUpdateService } from "./main/updates/update-service";
+import { DesktopUpdateService, updateDiagnostic } from "./main/updates/update-service";
+import { installerRunning, UPDATE_INSTALL_PROBE_MS } from "./main/updates/update-in-progress";
 import { ElectronUpdateInstaller } from "./main/updates/update-electron";
 import { cleanUpdateCache } from "./main/updates/update-cache";
 import { getAppCacheDir } from "electron-updater/out/AppAdapter";
@@ -155,6 +156,26 @@ const desktopPaths = (() => { try { return resolveDesktopPaths({
   app.exit(1);
   throw error;
 } })();
+const installingUpdate = packagedRuntime && process.platform === "win32" ? (() => {
+  try {
+    const target = new UpdateJournal(join(desktopPaths.dataRoot, "updates", "last-attempt.json"))
+      .pending(app.getVersion(), dataIdentity.lxeBuildId, UPDATE_INSTALL_PROBE_MS);
+    return target && installerRunning() ? target : undefined;
+  } catch (error) {
+    // Never block startup on the probe; the update panel still reports the attempt.
+    process.stderr.write(`desktop_update_install_probe_failed: ${updateDiagnostic(error)}\n`);
+    return undefined;
+  }
+})() : undefined;
+if (installingUpdate) {
+  // This is the old program. Starting it would hold files the installer must replace.
+  void app.whenReady().then(() => dialog.showMessageBox({
+    type: "info", title: "LXE Agent 正在更新", buttons: ["知道了"],
+    message: `正在安装 ${installingUpdate}，完成后会自动打开新版本。`,
+    detail: "请等待安装窗口完成，无需重新打开应用。",
+  })).finally(() => app.exit(0));
+  return;
+}
 let runtimeStateReady = false;
 let needsDataBootstrap = false;
 let releaseDataLock: (() => void) | undefined;
