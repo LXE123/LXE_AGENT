@@ -121,7 +121,7 @@ export function WorkbenchIndex({
           <Button className="workbench-action" size="lg" trailingIcon={ArrowUpRight} onClick={onOpenTeamSkills}>{copy.openTeamSkills}</Button>
         }>{copy.tasksEmpty}</Notice> : !skills.error ? <p className="workbench-index-subtitle">{copy.tasksLoading}</p> : null : null}
         {taskCount > 0 ? <div className="workbench-task-filters">
-          {groups.length > 1 ? typeOptions.length <= 5
+          {groups.length ? typeOptions.length <= 5
             ? <SegmentedControl size="sm" label={copy.typeFilter} value={taskType} options={typeOptions} onChange={selectType} />
             : <Select size="sm" aria-label={copy.typeFilter} value={taskType} onChange={event => selectType(event.target.value)}>
               {typeOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
