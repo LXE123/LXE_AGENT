@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Temporal } from "@js-temporal/polyfill";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ICON } from "../icon-size";
-import { ZH_TEXT, type UiText } from "../i18n";
+import { useUiText, type UiText } from "../i18n";
 import { Button } from "./button";
 import { Picker } from "./picker";
 import "./date-field.css";
@@ -66,7 +66,9 @@ type DateFieldProps = Omit<CalendarProps, "copy"> & {
   clearable?: boolean; copy?: UiText["datePicker"];
 };
 
-export function DateField({ name, label, value, min, max, onChange, disabled, clearable, invalid, describedBy, copy = ZH_TEXT.datePicker }: DateFieldProps) {
+export function DateField({ name, label, value, min, max, onChange, disabled, clearable, invalid, describedBy, copy: override }: DateFieldProps) {
+  const defaultCopy = useUiText().datePicker;
+  const copy = override ?? defaultCopy;
   const date = value ? Temporal.PlainDate.from(value) : undefined;
   return <Picker wide name={name} label={label} value={date ? copy.day(date.year, date.month, date.day) : ""}
     placeholder={copy.placeholder} disabled={disabled} invalid={invalid} describedBy={describedBy}>{close => <>

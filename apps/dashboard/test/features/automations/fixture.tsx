@@ -13,7 +13,7 @@ params.set("app", "1");
 params.set("workspaces", "1");
 params.set("contracts", "1");
 params.set("section", "automations");
-params.set("language", "zh");
+if (!params.has("language")) params.set("language", "zh");
 params.set("runtime", scenario === "offline" ? "offline" : "ready");
 history.replaceState(null, "", `${location.pathname}?${params}`);
 

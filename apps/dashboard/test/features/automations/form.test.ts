@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { buildSchedule, changeScheduleMode, draftLabel, instant, localTime, newScheduleDraft, scheduleDraft, scheduleLabel } from "../../../src/features/automations/form";
+import { buildSchedule, changeScheduleMode, draftLabel, instant, localTime, newScheduleDraft, scheduleDraft, scheduleLabel, ScheduleValidationError } from "../../../src/features/automations/form";
+import { automationsEn as en, automationsZh as zh } from "../../../src/shared/text/automations";
 import type { AutomationDefinition } from "@lxe/desktop-protocol";
 import { nextNominal, validateAutomationTime } from "../../../../gateway/src/orchestration/automation-time";
 
@@ -28,7 +29,7 @@ test("visual presets compile to the existing schedule contract and human descrip
     const input = changeScheduleMode(draft(), mode), schedule = buildSchedule(input, zone);
     expect(schedule).toEqual({ kind: "rrule", rule, start_at: Date.parse("2026-10-23T16:00:00Z") });
     validateAutomationTime(definition(schedule));
-    expect(scheduleLabel(definition(schedule))).toBe(label);
+    expect(scheduleLabel(definition(schedule), zh.schedule)).toBe(label);
     expect(buildSchedule(scheduleDraft(definition(schedule)), zone)).toEqual(schedule);
   }
 });
@@ -42,7 +43,8 @@ test("custom multi-week schedule preserves weekdays and has real scheduler occur
   expect(localTime(first, zone)).toBe("2026-10-26T14:35");
   expect(localTime(second, zone)).toBe("2026-10-30T14:35");
   expect(localTime(nextNominal(task, second)!, zone)).toBe("2026-11-09T14:35");
-  expect(draftLabel(scheduleDraft(task))).toBe("每 2 周（周一、周五） 14:35");
+  expect(draftLabel(scheduleDraft(task), zh.schedule)).toBe("每 2 周（周一、周五） 14:35");
+  expect(scheduleLabel(task, en.schedule)).toBe("Every 2 weeks on Mon, Fri at 14:35");
 });
 
 test("monthly and yearly calendars skip nonexistent dates through the real scheduler", () => {
@@ -77,8 +79,8 @@ test("complex, restricted and unrepresentable schedules are kept out of lossy fo
   for (const rule of rules) {
     const task = definition({ kind: "rrule", rule, start_at: now });
     expect(scheduleDraft(task).mode).toBe("preserved");
-    expect(scheduleLabel(task)).toBe("已保存的自定义计划");
-    expect(() => buildSchedule(scheduleDraft(task), zone)).toThrow("重新设置时间");
+    expect(scheduleLabel(task, zh.schedule)).toBe("已保存的自定义计划");
+    expect(() => buildSchedule(scheduleDraft(task), zone)).toThrow("resetSchedule");
   }
   expect(scheduleDraft(definition({ kind: "rrule", rule: "FREQ=DAILY", start_at: now + 30_000 })).mode).toBe("preserved");
 });
@@ -88,26 +90,46 @@ test.each([1, 2])("yearly month-day expansion without BYMONTH is preserved at in
   expect(localTime(nextNominal(task, Date.parse("2026-10-01T12:00Z"))!, "UTC")).toBe("2026-11-01T09:00");
   expect(localTime(nextNominal(task, Date.parse("2026-12-01T12:00Z"))!, "UTC")).toBe(`${2026 + every}-01-01T09:00`);
   expect(scheduleDraft(task).mode).toBe("preserved");
-  expect(scheduleLabel(task)).toBe("已保存的自定义计划");
-  expect(() => buildSchedule({ ...scheduleDraft(task), time: "10:00" }, "UTC")).toThrow("重新设置时间");
+  expect(scheduleLabel(task, zh.schedule)).toBe("已保存的自定义计划");
+  expect(() => buildSchedule({ ...scheduleDraft(task), time: "10:00" }, "UTC")).toThrow("resetSchedule");
 });
 
 test("one-time and interval schedules retain their distinct semantics", () => {
   const once = buildSchedule({ ...draft(), mode: "once", onceAt: "2026-10-25T10:20" }, zone);
   expect(once).toEqual({ kind: "once", at: Date.parse("2026-10-25T02:20:00Z") });
   expect(buildSchedule(scheduleDraft(definition(once)), zone)).toEqual(once);
+  expect(scheduleLabel(definition(once), zh.schedule)).toBe("仅执行一次");
   const interval = buildSchedule({ ...draft(), mode: "interval", minutes: 45 }, zone);
   expect(interval).toEqual({ kind: "interval", minutes: 45 });
   expect(buildSchedule(scheduleDraft(definition(interval)), zone)).toEqual(interval);
+  expect(scheduleLabel(definition(interval), zh.schedule)).toBe("每 45 分钟");
+  expect(scheduleLabel(definition(interval), en.schedule)).toBe("Every 45 minutes");
+  expect(draftLabel({ ...draft(), mode: "interval", minutes: 1 }, en.schedule)).toBe("Every 1 minute");
+  expect(draftLabel(draft(), en.schedule)).toBe("Every day at 09:00");
+  expect(draftLabel({ ...draft(), mode: "yearly" }, en.schedule)).toBe("Every year on October 24 at 09:00");
 });
 
 test("invalid visual inputs cannot create broadened or empty schedules", () => {
-  for (const every of [0, -1, 1.5, 1000, NaN]) expect(() => buildSchedule({ ...draft(), mode: "custom", every }, zone)).toThrow();
-  for (const minutes of [0, -1, 1.5, 525601, NaN]) expect(() => buildSchedule({ ...draft(), mode: "interval", minutes }, zone)).toThrow();
-  expect(() => buildSchedule({ ...draft(), mode: "weekly", weekdays: [] }, zone)).toThrow("至少选择");
-  expect(() => buildSchedule({ ...draft(), time: "24:00" }, zone)).toThrow();
+  for (const every of [0, -1, 1.5, 1000, NaN]) expect(() => buildSchedule({ ...draft(), mode: "custom", every }, zone)).toThrow("repeatInterval");
+  for (const minutes of [0, -1, 1.5, 525601, NaN]) expect(() => buildSchedule({ ...draft(), mode: "interval", minutes }, zone)).toThrow("intervalMinutes");
+  expect(() => buildSchedule({ ...draft(), mode: "weekly", weekdays: [] }, zone)).toThrow("missingWeekday");
+  expect(() => buildSchedule({ ...draft(), time: "24:00" }, zone)).toThrow("invalidTime");
   expect(() => buildSchedule({ ...draft(), startDate: "2026-02-30" }, zone)).toThrow();
   expect(() => buildSchedule(draft(), "not-a-timezone")).toThrow();
+});
+
+test("schedule validation carries the issue and bounds needed for localized diagnostics", () => {
+  expect.assertions(4);
+  try {
+    buildSchedule({ ...draft(), mode: "interval", minutes: 0 }, zone);
+  } catch (error) {
+    expect(error).toBeInstanceOf(ScheduleValidationError);
+    if (!(error instanceof ScheduleValidationError) || error.issue.code !== "intervalMinutes") throw error;
+    const { code, min, max } = error.issue;
+    expect([min, max]).toEqual([1, 525600]);
+    expect(zh.validation[code](min, max)).toBe("间隔需要是 1 至 525600 的整数分钟。");
+    expect(en.validation[code](min, max)).toBe("Choose a whole number of minutes from 1 to 525600.");
+  }
 });
 
 test("new schedules default to daily at nine; switching to once uses the next whole local hour with rollover", () => {
