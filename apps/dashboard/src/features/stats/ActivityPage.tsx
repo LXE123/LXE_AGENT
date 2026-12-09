@@ -1,5 +1,6 @@
 import { useUiText } from "../../shared/i18n";
 import { StatsView } from "./view";
+import "./activity.css";
 
 export function ActivityPage({ enabled }: { enabled: boolean }) {
   const t = useUiText();

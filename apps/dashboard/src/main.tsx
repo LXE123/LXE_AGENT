@@ -15,7 +15,6 @@ import type {
 
 import "./styles.css";
 import "./features/capabilities/theme.css";
-import "./features/stats/theme.css";
 import "./features/workbench/index-theme.css";
 import "./features/workbench/detail-theme.css";
 import "./desktop/update-control.css";

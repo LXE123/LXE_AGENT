@@ -247,24 +247,8 @@
     transition: none;
   }
 
-  .usage-chart-bar,
-  .usage-chart-lines,
-  .usage-chart-points,
-  .usage-chart-point {
-    animation: none;
-  }
-
   .catalog-collapsible,
   .catalog-collapsible-inner {
     transition: none;
-  }
-
-  .usage-chart-point {
-    transition: none;
-  }
-
-  .usage-skel-block,
-  .usage-skel-bar {
-    animation: none;
   }
 }
