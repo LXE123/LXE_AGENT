@@ -108,7 +108,7 @@ async function imageRequest(provider: Provider, fields: Record<string, string>, 
     return { url: `https://api.openai.com/v1/images/${form ? "edits" : "generations"}`, body: form ?? JSON.stringify(fields) };
   }
   return { url: "https://ark.cn-beijing.volces.com/api/v3/images/generations",
-    body: JSON.stringify({ ...fields, response_format: "b64_json", ...(sources.length ? { image: sources } : {}) }) };
+    body: JSON.stringify({ ...fields, response_format: "b64_json", watermark: false, ...(sources.length ? { image: sources } : {}) }) };
 }
 
 async function readGeneratedPng(response: Response, provider: Provider, key: string, signal: AbortSignal) {

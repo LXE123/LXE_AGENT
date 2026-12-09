@@ -142,7 +142,7 @@ test("Ark uses its own key and endpoint for generation and ordered edits, includ
     expect(request.url).toBe("https://ark.cn-beijing.volces.com/api/v3/images/generations");
     expect(request.headers.get("authorization")).toBe("Bearer ark");
   }
-  const fields = { model: result.model, output_format: "png", response_format: "b64_json" };
+  const fields = { model: result.model, output_format: "png", response_format: "b64_json", watermark: false };
   expect(await requests[1]!.json()).toEqual({ ...fields, prompt: "scene", size: "2K" });
   expect(await requests[2]!.json()).toEqual({ ...fields, prompt: "composite", background: "transparent", image: Array(2).fill("data:image/png;base64," + png) });
   await expect(tool.run({ prompt: "x", quality: "max" }, "volcengine_imagegen")).rejects.toThrow("Unknown volcengine_imagegen argument");
