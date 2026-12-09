@@ -684,7 +684,7 @@ describe("DesktopConfigStore", () => {
     const image = store.saveLocalModelCredential({ provider: "volcengine", api_key: "image-key" });
     expect(image.provider).toBe(chat.provider);
     expect(image.local_provider).toBe(chat.local_provider);
-    expect(open().state().local_model_providers).toContainEqual({ provider: "volcengine", label: "火山方舟 · Seedream", configured: true });
+    expect(open().state().local_model_providers).toContainEqual({ provider: "volcengine", label: "火山方舟", configured: true });
     const cleared = store.deleteLocalModelCredential("volcengine");
     expect(cleared.provider).toBe(chat.provider);
     expect(cleared.local_model_providers.find(item => item.provider === "volcengine")?.configured).toBe(false);

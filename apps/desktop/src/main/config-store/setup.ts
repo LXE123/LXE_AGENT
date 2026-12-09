@@ -127,7 +127,7 @@ export class DesktopSetupService {
         provider: provider.name,
         label: provider.label,
         configured: Boolean(localAuth.configured[provider.name]),
-      })).concat({ provider: "volcengine", label: "火山方舟 · Seedream", configured: Boolean(localAuth.configured.volcengine) }),
+      })).concat({ provider: "volcengine", label: "火山方舟", configured: Boolean(localAuth.configured.volcengine) }),
       local_auth_path: this.auth.path,
       local_auth_error: localAuth.error,
       workspace_root: workspaceRoot,
