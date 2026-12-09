@@ -65,12 +65,12 @@ function App(){
  const [value,setValue]=React.useState(null),[busy,setBusy]=React.useState(false),[result,setResult]=React.useState("");
  const headingRef=React.useRef(null),lang=new URLSearchParams(location.search).get("lang") || "zh";
  async function run(action){setBusy(true);try{const next=await(await fetch("/"+action,{method:"POST"})).json();setValue(next);return next;}finally{setBusy(false);}}
- React.useEffect(()=>{window.lxe={desktop:{platform:location.search.includes("mac-dev")?"darwin":"win32",clearCloudModelCache:()=>run("clear")}};
+ React.useEffect(()=>{window.lxe={desktop:{platform:location.search.includes("mac-dev")?"darwin":"win32",getAccount:async()=>null,clearCloudModelCache:()=>run("clear")}};
  run("refresh");},[]);
  if(!value)return <p>Loading</p>;
  return <I18nContext.Provider value={UI_TEXT[lang]}><main style={{maxWidth:960,margin:"24px auto",padding:20}}>
  <p data-mode>{value.mode}</p>
- <DesktopCloudPanel cloud={value.cloud} activating={busy} enrollment={null} headingRef={headingRef} password="" enrollmentError=""
+ <DesktopCloudPanel desktop={window.lxe.desktop} cloud={value.cloud} activating={busy} enrollment={null} headingRef={headingRef} password="" enrollmentError=""
  onRefreshContext={()=>run("refresh")} onConfirmDevice={()=>run("confirm")} onRetry={()=>run("refresh")}
  onOpenDestination={async target=>{const r=await(await fetch("/open?target="+target,{method:"POST"})).json();setResult(r.result)}}
  onActivate={()=>{}} onPasswordChange={()=>{}} onPrepareDependencies={()=>{}} onSelect={()=>{}} onSwitchBinding={()=>{}}/>
@@ -141,13 +141,16 @@ app.whenReady().then(async()=>{try{
  if(!await js(w,'document.querySelector(".conversation-model-trigger").disabled'))throw Error('Denied models selectable');
  await js(w,"fetch('/scenario?value=success')");await click(w,'.device-permission-refresh');
  await wait(w,'document.body.innerText.includes("云端模型已同步")');
- await js(w,'Array.from(document.querySelectorAll("button")).find(b=>b.textContent.includes("清除本目录模型缓存")).click()');
+ await click(w,'.desktop-cloud-advanced > summary');
+ await click(w,'.desktop-cloud-cache button');
+ await wait(w,'!!document.querySelector(".desktop-confirm-dialog:modal")');
+ await click(w,'.desktop-confirm-dialog [data-variant=danger]');
  await wait(w,'document.body.innerText.includes("暂无可用云端模型")');
  await click(w,'.device-permission-refresh');await wait(w,'document.body.innerText.includes("云端模型已同步")');
  w.setSize(390,1000);await new Promise(r=>setTimeout(r,200));
  if(await js(w,'document.documentElement.scrollWidth>innerWidth'))throw Error('Narrow overflow');
  fs.writeFileSync(artifacts+'/windows-dev-narrow.png',(await w.webContents.capturePage()).toPNG());
- await js(w,'document.querySelector(".device-permission-refresh").focus()');
+ await js(w,'document.querySelector(".desktop-cloud-shortcuts .ui-card:last-child button").focus()');
  w.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab'});w.webContents.sendInputEvent({type:'keyUp',keyCode:'Tab'});
  await wait(w,'document.activeElement.tagName==="SUMMARY"');
  console.log('PASS native cloud: three launch modes, both languages, model selection, scoped shortcuts, offline, denial, clear/refetch, narrow screen, keyboard');

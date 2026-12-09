@@ -15,25 +15,29 @@ export function DesktopConfirmationDialog({
   onConfirm,
 }: {
   settingsTheme: boolean;
-  confirmation: DesktopConfirmation;
+  confirmation: DesktopConfirmation | { kind: "clear-model-cache" };
   onCancel: () => void;
   onConfirm: () => void;
 }) {
   const t = useUiText();
-  const diagnostic = confirmation.kind === "diagnostic";
-  const deletingKey = confirmation.kind === "delete-local-model";
-  const title = diagnostic
-    ? t.desktop.confirm.diagnosticTitle
-    : deletingKey
-      ? t.desktop.confirm.deleteKeyTitle(confirmation.label)
-      : t.desktop.confirm.clearTitle(confirmation.label);
-  const description = diagnostic
-    ? t.desktop.confirm.diagnosticDescription
-    : deletingKey
-      ? t.desktop.confirm.deleteKeyDescription
-      : t.desktop.confirm.clearDescription(confirmation.label);
+  const copy = t.desktop.confirm;
+  function labels(): [title: string, description: string, confirmLabel: string] {
+    switch (confirmation.kind) {
+      case "diagnostic":
+        return [copy.diagnosticTitle, copy.diagnosticDescription, copy.diagnosticConfirm];
+      case "delete-local-model":
+        return [copy.deleteKeyTitle(confirmation.label), copy.deleteKeyDescription, copy.deleteKeyConfirm];
+      case "clear-integration":
+        return [copy.clearTitle(confirmation.label), copy.clearDescription(confirmation.label), copy.clearConfirm];
+      case "clear-model-cache": {
+        const access = t.desktop.cloud.nativeAccess;
+        return [access.clearCache, access.cacheHint, access.clearConfirm];
+      }
+    }
+  }
+  const [title, description, confirmLabel] = labels();
   return <ConfirmDialog className={`desktop-confirm-dialog${settingsTheme ? " desktop-settings-theme" : ""}`}
-    title={title} description={description} tone={diagnostic ? "primary" : "danger"}
-    confirmLabel={diagnostic ? t.desktop.confirm.diagnosticConfirm : deletingKey ? t.desktop.confirm.deleteKeyConfirm : t.desktop.confirm.clearConfirm}
+    title={title} description={description} tone={confirmation.kind === "diagnostic" ? "primary" : "danger"}
+    confirmLabel={confirmLabel}
     cancelLabel={t.desktop.cancel} onCancel={onCancel} onConfirm={onConfirm} />;
 }

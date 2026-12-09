@@ -48,12 +48,18 @@ const cloud = new DesktopCloudService({ dataRoot: temporary, config, supported: 
 const entry = join(temporary, "view.tsx");
 writeFileSync(entry, `import React from ${JSON.stringify(join(root, "apps/dashboard/node_modules/react/index.js"))};
 import { createRoot } from ${JSON.stringify(join(root, "apps/dashboard/node_modules/react-dom/client.js"))};
-import { DeviceContextPanel } from ${JSON.stringify(join(root, "apps/dashboard/src/desktop/device-context-panel.tsx"))};
+import { DesktopCloudPanel } from ${JSON.stringify(join(root, "apps/dashboard/src/desktop/cloud-panel.tsx"))};
+import ${JSON.stringify(join(root, "apps/dashboard/src/desktop/settings-theme.css"))};
 import { I18nContext, UI_TEXT } from ${JSON.stringify(join(root, "apps/dashboard/src/shared/i18n.tsx"))};
-function App() { const [state, setState] = React.useState(null); const [busy, setBusy] = React.useState(false);
+const desktop = { platform: 'darwin', getAccount: async () => null };
+function App() { const [state, setState] = React.useState(null); const [busy, setBusy] = React.useState(false); const headingRef = React.useRef(null);
  async function run(action) { setBusy(true); try { setState(await (await fetch('/' + action, {method:'POST'})).json()); } finally { setBusy(false); } }
  React.useEffect(() => { run('refresh'); }, []);
- return <I18nContext.Provider value={UI_TEXT[new URLSearchParams(location.search).get('lang') || 'zh']}><main className="desktop-settings-section desktop-cloud-panel" style={{maxWidth: 960, margin:'40px auto',padding:24}}>{state && <DeviceContextPanel cloud={state} busy={busy} onRefresh={()=>run('refresh')} onConfirm={()=>run('confirm')} />}</main></I18nContext.Provider>;
+ return <I18nContext.Provider value={UI_TEXT[new URLSearchParams(location.search).get('lang') || 'zh']}><main style={{maxWidth: 960, margin:'40px auto',padding:24}}>
+ {state && <DesktopCloudPanel desktop={desktop} cloud={state} activating={busy} headingRef={headingRef} enrollment={null} password="" enrollmentError=""
+   onRefreshContext={()=>run('refresh')} onConfirmDevice={()=>run('confirm')} onRetry={()=>run('refresh')}
+   onOpenDestination={()=>{}} onActivate={()=>{}} onPasswordChange={()=>{}} onPrepareDependencies={()=>{}} onSelect={()=>{}} onSwitchBinding={()=>{}} />}
+ </main></I18nContext.Provider>;
 } createRoot(document.getElementById('root')).render(<App/>);`);
 const bundle = await Bun.build({ entrypoints: [entry], target: "browser", jsx: { runtime: "classic" } });
 if (!bundle.success) throw new Error(String(bundle.logs));
@@ -61,7 +67,8 @@ const js = await bundle.outputs[0]!.text();
 // styles.css only @imports its parts under styles/, so serve the bundled result.
 const styleBundle = await Bun.build({ entrypoints: [join(root, "apps/dashboard/src/styles.css")], target: "browser" });
 if (!styleBundle.success) throw new Error(String(styleBundle.logs));
-const css = await styleBundle.outputs.find(output => output.path.endsWith(".css"))!.text();
+const css = (await Promise.all([...styleBundle.outputs, ...bundle.outputs]
+  .filter(output => output.path.endsWith(".css")).map(output => output.text()))).join("\n");
 const page = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(req) {
   const url = new URL(req.url);
   if (url.pathname === "/scenario") { scenario = url.searchParams.get("value") || "success"; return new Response("ok"); }
@@ -78,7 +85,7 @@ const electronScript = join(temporary, "acceptance.cjs");
 writeFileSync(electronScript, `const {app,BrowserWindow,session}=require('electron'); const fs=require('fs');
 app.setPath('userData',${JSON.stringify(join(temporary, "electron"))});
 const base=${JSON.stringify(origin)};
-const wait=async(w,text)=>{const until=Date.now()+15000;while(Date.now()<until){if(await w.webContents.executeJavaScript('document.body.innerText.includes('+JSON.stringify(text)+') && !document.querySelector("button:disabled")'))return;await new Promise(r=>setTimeout(r,100));}throw Error('Timed out: '+text);};
+const wait=async(w,text)=>{const until=Date.now()+15000;while(Date.now()<until){if(await w.webContents.executeJavaScript('document.body.innerText.includes('+JSON.stringify(text)+') && !document.querySelector(".device-permission-refresh:disabled")'))return;await new Promise(r=>setTimeout(r,100));}throw Error('Timed out: '+text);};
 const click=async(w,text)=>w.webContents.executeJavaScript('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.includes('+JSON.stringify(text)+')).click()');
 app.whenReady().then(async()=>{try {
  session.defaultSession.webRequest.onBeforeRequest((d,cb)=>cb({cancel: !d.url.startsWith(base+'/')}));
@@ -90,30 +97,30 @@ app.whenReady().then(async()=>{try {
  if(await w.webContents.executeJavaScript('document.body.textContent.includes("10.88.0.1:8000")'))throw Error('Server address rendered');
  fs.writeFileSync(${JSON.stringify(join(artifacts, "permissions-zh.png"))},(await w.webContents.capturePage()).toPNG());
  w.focus(); w.webContents.focus();
- await w.webContents.executeJavaScript('document.querySelector(".device-permission-refresh").focus()');
+ await w.webContents.executeJavaScript('document.querySelector(".desktop-cloud-shortcuts .ui-card:last-child button").focus()');
  w.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab'}); w.webContents.sendInputEvent({type:'keyUp',keyCode:'Tab'});
  await new Promise(r=>setTimeout(r,150));
- if(!await w.webContents.executeJavaScript('document.activeElement === document.querySelector(".device-permission-details summary")'))throw Error('Details not reachable by Tab');
+ if(!await w.webContents.executeJavaScript('document.activeElement === document.querySelector(".desktop-cloud-permissions summary")'))throw Error('Details not reachable by Tab');
  w.webContents.sendInputEvent({type:'keyDown',keyCode:'Return'}); w.webContents.sendInputEvent({type:'char',keyCode:'\\r'}); w.webContents.sendInputEvent({type:'keyUp',keyCode:'Return'});
  await wait(w,'马帮查询'); await new Promise(r=>setTimeout(r,200));
- if(!await w.webContents.executeJavaScript('document.querySelector(".device-permission-details").open'))throw Error('Keyboard did not open details');
+ if(!await w.webContents.executeJavaScript('document.querySelector(".desktop-cloud-permissions").open'))throw Error('Keyboard did not open details');
  fs.writeFileSync(${JSON.stringify(join(artifacts, "permissions-zh-expanded.png"))},(await w.webContents.capturePage()).toPNG());
  if(await w.webContents.executeJavaScript('document.body.textContent.includes("10.88.0.1:8000")'))throw Error('Expanded details exposed server');
  w.webContents.sendInputEvent({type:'keyDown',keyCode:'Space'}); w.webContents.sendInputEvent({type:'keyUp',keyCode:'Space'});
  await new Promise(r=>setTimeout(r,100));
- if(await w.webContents.executeJavaScript('document.querySelector(".device-permission-details").open'))throw Error('Keyboard did not close details');
+ if(await w.webContents.executeJavaScript('document.querySelector(".desktop-cloud-permissions").open'))throw Error('Keyboard did not close details');
  if(await w.webContents.executeJavaScript("fetch('/calls').then(r=>r.json())")!==initialCalls)throw Error('Disclosure sent a context request');
  if(await w.webContents.executeJavaScript('JSON.stringify(localStorage)')!==initialStorage)throw Error('Disclosure persisted browser state');
- await w.webContents.executeJavaScript("fetch('/scenario?value=offline')"); await click(w,'刷新权限'); await wait(w,'使用缓存');
+ await w.webContents.executeJavaScript("fetch('/scenario?value=offline')"); await click(w,'刷新'); await wait(w,'使用缓存');
  if(await w.webContents.executeJavaScript('document.querySelector(".device-permission-error").open'))throw Error('Error initially open');
  fs.writeFileSync(${JSON.stringify(join(artifacts, "permissions-cache.png"))},(await w.webContents.capturePage()).toPNG());
- await w.webContents.executeJavaScript('document.querySelector(".device-permission-error summary").click()'); await wait(w,'test server unavailable');
+ await w.webContents.executeJavaScript('document.querySelector(".desktop-cloud-permissions summary").click();document.querySelector(".device-permission-error summary").click()'); await wait(w,'test server unavailable');
  await w.webContents.executeJavaScript('document.querySelector(".device-permission-error summary").click()');
- await w.webContents.executeJavaScript("fetch('/scenario?value=changed')"); await click(w,'刷新权限'); await wait(w,'确认使用当前设备');
+ await w.webContents.executeJavaScript("fetch('/scenario?value=changed')"); await click(w,'刷新'); await wait(w,'确认使用当前设备');
  fs.writeFileSync(${JSON.stringify(join(artifacts, "identity-change.png"))},(await w.webContents.capturePage()).toPNG());
  await click(w,'确认使用当前设备'); await wait(w,'已验证');
  if(await w.webContents.executeJavaScript('!!Array.from(document.querySelectorAll("button")).find(b=>b.textContent.includes("确认使用当前设备"))'))throw Error('Confirmation did not clear');
- await w.webContents.executeJavaScript("fetch('/scenario?value=denied')"); await click(w,'刷新权限'); await wait(w,'查询被拒绝');
+ await w.webContents.executeJavaScript("fetch('/scenario?value=denied')"); await click(w,'刷新'); await wait(w,'查询被拒绝');
  if(!await w.webContents.executeJavaScript('document.body.innerText.includes("已清空本地授权")'))throw Error('Denial is hidden');
  await w.webContents.executeJavaScript('document.querySelector(".device-permission-error summary").click()'); await wait(w,'test device suspended');
  if(await w.webContents.executeJavaScript('document.body.innerText.includes("马帮查询")'))throw Error('Denied grants remain');
@@ -121,7 +128,7 @@ app.whenReady().then(async()=>{try {
  w.setSize(430,900); await new Promise(r=>setTimeout(r,150));
  if(await w.webContents.executeJavaScript('document.documentElement.scrollWidth > innerWidth'))throw Error('Horizontal overflow');
  fs.writeFileSync(${JSON.stringify(join(artifacts, "permissions-en-mobile.png"))},(await w.webContents.capturePage()).toPNG());
- await w.webContents.executeJavaScript('document.querySelector(".device-permission-details summary").click()'); await wait(w,'Mabang queries'); await new Promise(r=>setTimeout(r,200));
+ await w.webContents.executeJavaScript('document.querySelector(".desktop-cloud-permissions summary").click()'); await wait(w,'Mabang queries'); await new Promise(r=>setTimeout(r,200));
  if(await w.webContents.executeJavaScript('document.documentElement.scrollWidth > innerWidth'))throw Error('Expanded horizontal overflow');
  fs.writeFileSync(${JSON.stringify(join(artifacts, "permissions-en-mobile-expanded.png"))},(await w.webContents.capturePage()).toPNG());
  console.log('PASS: summary, keyboard disclosures, address omission, no toggle requests/storage, cache, identity confirmation, denial, English narrow layout'); w.destroy(); app.exit(0);

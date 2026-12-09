@@ -391,6 +391,33 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     await js("behavior.ui.cloud({account_expired:true})"); await settle();
     assert.equal(await js("Boolean(document.querySelector('.desktop-cloud-shortcuts'))"), false);
   });
+  await step('device import focuses enrollment and clearing model cache requires confirmation', async () => {
+    await settings(); await textClick('Account & Cloud', '.desktop-settings-nav');
+    await js("behavior.ui.cloud({configured:false, connection:'not_configured', native_access:{status:'offline',model_status:'cached',verified_at:1,last_error:'',is_admin:false}})");
+    await waitFor("document.querySelector('.desktop-account-identity h4')?.textContent==='Not connected'", 'disconnected identity');
+    assert.equal(await js("document.querySelector('.desktop-account-actions [data-variant=primary]').textContent"), 'Sign in with Feishu');
+    assert.equal(await js("Boolean(document.querySelector('.desktop-cloud-shortcuts, .desktop-cloud-permissions'))"), false);
+    assert.equal(await js("document.querySelector('.desktop-cloud-advanced').open"), false);
+    await click('.desktop-cloud-import');
+    assert.equal(await js("document.querySelector('.desktop-cloud-advanced').open && document.activeElement.matches('.desktop-cloud-enrollment')"), true);
+    const clear = '.desktop-cloud-cache button';
+    const dialog = '.desktop-confirm-dialog:modal';
+    const clearCalls = async () => (await operations()).filter(op => op === 'clearCloudModelCache').length;
+    assert.equal(await js(`document.querySelector('${clear}').dataset.variant`), 'secondary');
+    await click(clear);
+    assert.equal(await js(`document.querySelector('${dialog} .ui-dialog-description').textContent === document.querySelector('.desktop-cloud-cache p').textContent`), true);
+    assert.equal(await clearCalls(), 0);
+    await click(dialog + ' [data-autofocus]');
+    assert.equal(await clearCalls(), 0);
+    await click(clear);
+    await js("behavior.ui.hold('clearCloudModelCache'); behavior.ui.fail('clearCloudModelCache', true)");
+    await click(dialog + ' [data-variant=danger]');
+    assert.equal(await clearCalls(), 1);
+    assert.equal(await js(`document.querySelector('${clear}').disabled`), true);
+    await js("behavior.ui.release('clearCloudModelCache')");
+    await waitFor("document.querySelector('.desktop-cloud-advanced [role=alert]')?.textContent.includes('EACCES: fixture clearCloudModelCache denied')", 'cache error');
+    assert.equal(await js(`document.querySelector('${clear}').disabled`), false);
+  });
   await step('local credential save holds input, preserves real failure and allows retry', async () => {
     await settings(); await textClick('Model settings', '.desktop-settings-nav');
     await waitFor("Boolean(document.querySelector('.desktop-local-model-card'))", 'local credential form');

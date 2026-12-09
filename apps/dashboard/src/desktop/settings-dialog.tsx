@@ -10,7 +10,6 @@ import { EmptyState } from "../shared/ui/feedback";
 import { LanguageSwitch } from "../shared/ui/language-switch";
 import { Notice } from "../shared/ui/notice";
 import { Tooltip } from "../shared/ui/tooltip";
-import { AccountPanel } from "./account-panel";
 import { DesktopAppearancePanel } from "./appearance-panel";
 import { CloudBindingDialog, DesktopCloudPanel } from "./cloud-panel";
 import { DesktopConfirmationDialog } from "./confirmation-dialog";
@@ -154,6 +153,7 @@ function SettingsSection({ settings, preferences, baseline }: {
     case "account":
       return (
         <DesktopCloudPanel
+          desktop={desktop}
           activating={cloudActivating}
           cloud={cloud}
           enrollment={cloudEnrollment}
@@ -169,9 +169,7 @@ function SettingsSection({ settings, preferences, baseline }: {
           onSwitchBinding={actions.openCloudBindingDialog}
           password={cloudPassword}
           enrollmentError={cloudEnrollmentError}
-        >
-          <AccountPanel desktop={desktop} cloud={cloud} />
-        </DesktopCloudPanel>
+        />
       );
     case "appearance":
       return (
