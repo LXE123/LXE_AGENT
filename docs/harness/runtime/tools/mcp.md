@@ -166,6 +166,8 @@ stdio 保留 SDK 原本的探测子进程机制，只记录 SDK 建连与工具�
 
 ### 在 codemode 中查找和调用工具
 
+内置的 `imagegen` 服务只在 Code Mode 脚本中提供 `openai_imagegen` 和 `volcengine_imagegen`。`tool_search` 会跳过这两个工具。脚本可以把第一步返回的 PNG 路径传给另一家供应商继续编辑。桌面端沿用文件链接和右侧预览，模型能从每次调用的结果中读取型号和路径。
+
 agentcli 在 `mcp_servers` 目录中列出当前平台已启用的 `codemode` 和 `deferred` 服务。每行给出命名空间、发现入口和一句简介，例如 `- mcp__lxe_desktop (codemode): Manage scheduled tasks in the desktop app.`。简介优先取配置 `connector_description` 的首行，其次取当前连接的服务端 instructions 首行。两者都为空时只列名称和入口。没有符合条件的服务时省略整段。
 
 第一轮把目录放在初始指令里。后续每一步模型调用重新检查目录，即使仍在同一轮内。支持中途指令的模型会在观察到变化的位置收到新版目录，最后一个服务撤下时会收到目录已清空的说明。其他模型在开头的指令里收到最新目录。续聊和分叉按各自的历史回放，压缩摘要保存截断处生效的目录和工具清单。各模型的请求布局见 [模型目录与选择](../../llm/provider_catalog.md)。

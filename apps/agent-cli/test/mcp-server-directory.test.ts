@@ -151,6 +151,9 @@ test("desktop and CLI turns send platform-scoped MCP directories to the model", 
       .toEqual(["edit", "exec", "read", "wait", "write"]);
     expect(first.tools).toContain("codemode");
     expect(first.tools.some(name => name.startsWith("mcp__lxe_desktop__"))).toBe(false);
+    expect(first.prompt).toContain("- mcp__imagegen (codemode)");
+    expect(first.tools.some(name => name.includes("imagegen"))).toBe(false);
+    await host.dashboardCall({ operation: "mcp.servers.update", input: { name: "imagegen", enabled: false } });
     const cli = await turn("cli", "cli");
     expect(cli.prompt).not.toContain("## mcp_servers");
     expect(cli.prompt).toContain("agent-cli mcp list");

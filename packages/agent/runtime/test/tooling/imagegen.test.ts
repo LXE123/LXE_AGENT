@@ -5,10 +5,10 @@ import { join } from "node:path";
 import type { JsonObject } from "@lxe/protocol";
 import { ExecutionPaths } from "../../src/permissions/execution-paths";
 import { readLocalApiKey } from "../../src/providers/provider";
-import { createImagegenTool } from "../../src/tooling/imagegen";
-import { ToolExecutionError, ToolRegistry } from "../../src/tooling/registry";
+import { createImageService } from "../../src/tooling/imagegen";
+import { ToolExecutionError } from "../../src/tooling/registry";
 import { removeTemporaryRoot } from "../temp-directory";
-import { policyFor, workspaceFor } from "../workspace";
+import { policyFor } from "../workspace";
 
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=";
 const roots: string[] = [];
@@ -16,23 +16,18 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await removeTemporaryRoot(root);
 });
 
-function setup(send: NonNullable<Parameters<typeof createImagegenTool>[2]>) {
+function setup(send: NonNullable<Parameters<typeof createImageService>[2]>) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "lxe-imagegen-")));
   roots.push(root);
   const workspace = join(root, "workspace");
   mkdirSync(workspace);
   const auth = join(root, "auth.json");
-  const saveKey = (key: string) => writeFileSync(auth, JSON.stringify({ openai: { type: "api_key", key } }));
-  const registry = new ToolRegistry();
-  registry.register(createImagegenTool(new ExecutionPaths(root), () => readLocalApiKey(auth, "openai"), send));
+  const saveKey = (key: string, provider = "openai") => writeFileSync(auth, JSON.stringify({ [provider]: { type: "api_key", key } }));
+  const generate = createImageService(new ExecutionPaths(root), provider => readLocalApiKey(auth, provider), send);
   const controller = new AbortController();
-  const context = {
-    executionPolicy: { ...policyFor(workspace), mode: "workspace-write" as const },
-    handle: { signal: controller.signal, cancelled: false, drainSteering: () => [], registerProcess: () => () => {} },
-    session_id: "s1", workspace: workspaceFor(workspace), exposureState: registry.createExposureState(),
-  };
-  const run = (input: JsonObject) => registry.execute("imagegen", input, context);
-  return { run, root, workspace, controller, context, saveKey, registry };
+  const policy = { ...policyFor(workspace), mode: "workspace-write" as const };
+  const run = (input: JsonObject, tool = "openai_imagegen") => generate(tool, input, policy, controller.signal);
+  return { run, root, workspace, controller, policy, generate, saveKey };
 }
 
 test("generates through the official endpoint, uploads original references in order, and edits the returned PNG", async () => {
@@ -41,13 +36,12 @@ test("generates through the official endpoint, uploads original references in or
     requests.push(new Request(String(url), init));
     return Response.json({ data: [{ b64_json: png }] });
   });
-  expect(tool.context.exposureState.isExposed("imagegen")).toBe(true);
   tool.saveKey("first-personal-key");
   const generated = await tool.run({ prompt: "White ceramic cup", size: "1024x1024", transparent_background: true });
-  const [original] = generated.files!;
+  const original = generated.path;
   expect(original).toStartWith(join(tool.workspace, ".lxeagent", "artifacts", "images"));
   expect(readFileSync(original!).toString("base64")).toBe(png);
-  expect(generated.content).toEqual([{ type: "text", text: `Image model: gpt-image-2.6-flare\nSaved PNG: ${original}` }]);
+  expect(generated.model).toBe("gpt-image-2.6-flare");
   const generation = requests[0]!;
   expect(generation.url).toBe("https://api.openai.com/v1/images/generations");
   expect(generation.method).toBe("POST");
@@ -61,7 +55,7 @@ test("generates through the official endpoint, uploads original references in or
   writeFileSync(attachment, jpeg);
   tool.saveKey("updated-personal-key");
   const edited = await tool.run({ prompt: "Place the first image in the second scene", model: "gpt-image-2.6-sunburst", referenced_image_paths: [original!, attachment] });
-  expect(edited.content).toEqual([{ type: "text", text: `Image model: gpt-image-2.6-sunburst\nSaved PNG: ${edited.files![0]}` }]);
+  expect(edited.model).toBe("gpt-image-2.6-sunburst");
   const request = requests[1]!;
   expect(request.url).toBe("https://api.openai.com/v1/images/edits");
   expect(request.headers.get("authorization")).toBe("Bearer updated-personal-key");
@@ -73,8 +67,8 @@ test("generates through the official endpoint, uploads original references in or
   expect(images.map(file => file.type)).toEqual(["image/png", "image/jpeg"]);
   expect(Buffer.from(await images[0]!.arrayBuffer()).toString("base64")).toBe(png);
   expect(Buffer.from(await images[1]!.arrayBuffer())).toEqual(Buffer.from(jpeg));
-  expect(edited.files![0]).not.toBe(original);
-  expect(readFileSync(edited.files![0]!).toString("base64")).toBe(png);
+  expect(edited.path).not.toBe(original);
+  expect(readFileSync(edited.path).toString("base64")).toBe(png);
   expect(readFileSync(original!).toString("base64")).toBe(png);
 });
 
@@ -84,14 +78,13 @@ test("missing personal key, invalid edit inputs and read-only policy fail before
   await expect(tool.run({ prompt: "draw" })).rejects.toThrow("个人 OpenAI API Key");
   tool.saveKey("test-key");
   writeFileSync(join(tool.workspace, "fake.png"), "not an image");
-  await expect(tool.run({ prompt: "draw", model: "unknown" })).rejects.toThrow("imagegen model");
-  await expect(tool.run({ prompt: "draw", model: null })).rejects.toThrow("imagegen model");
+  await expect(tool.run({ prompt: "draw", model: "unknown" })).rejects.toThrow("OpenAI image model");
+  await expect(tool.run({ prompt: "draw", model: null })).rejects.toThrow("OpenAI image model");
   await expect(tool.run({ prompt: "edit", referenced_image_paths: ["fake.png"] })).rejects.toThrow("Expected PNG, JPEG or WebP");
   await expect(tool.run({ prompt: "edit", referenced_image_paths: ["missing.png"] })).rejects.toThrow("ENOENT");
   await expect(tool.run({ prompt: "edit", referenced_image_paths: [] })).rejects.toThrow("file paths");
-  await expect(tool.run({ prompt: "edit", image_paths: ["fake.png"] })).rejects.toThrow("Unknown imagegen argument");
-  await expect(tool.registry.execute("imagegen", { prompt: "draw" }, { ...tool.context,
-    executionPolicy: { ...tool.context.executionPolicy, mode: "read-only" } })).rejects.toThrow("read-only");
+  await expect(tool.run({ prompt: "edit", image_paths: ["fake.png"] })).rejects.toThrow("Unknown openai_imagegen argument");
+  await expect(tool.generate("openai_imagegen", { prompt: "draw" }, { ...tool.policy, mode: "read-only" }, tool.controller.signal)).rejects.toThrow("read-only");
   expect(calls).toBe(0);
 });
 
@@ -126,4 +119,43 @@ test("cancelling an in-flight call and receiving corrupt image data leave no art
   broken.saveKey("test-key");
   await expect(broken.run({ prompt: "draw" })).rejects.toThrow("b64_json");
   expect(existsSync(join(broken.workspace, ".lxeagent"))).toBe(false);
+});
+
+test("Ark uses its own key and endpoint for generation and ordered edits, including OpenAI output", async () => {
+  const requests: Request[] = [];
+  const tool = setup(async (url, init) => {
+    requests.push(new Request(String(url), init));
+    return Response.json({ model: requests.length === 2 ? "provider-reported-version" : undefined, data: [{ b64_json: png }] });
+  });
+  tool.saveKey("oa");
+  const original = await tool.run({ prompt: "product", quality: "max" });
+  expect(await requests[0]!.json()).toMatchObject({ quality: "max" });
+  await expect(tool.run({ prompt: "scene" }, "volcengine_imagegen")).rejects.toThrow("火山方舟");
+  tool.saveKey("ark", "volcengine");
+  const scene = await tool.run({ prompt: "scene", size: "2K" }, "volcengine_imagegen");
+  expect(scene.model).toBe("provider-reported-version");
+  const result = await tool.run({ prompt: "composite", referenced_image_paths: [original.path, scene.path], transparent_background: true }, "volcengine_imagegen");
+  expect(result.model).toBe("doubao-seedream-5-5-261028");
+  expect(result.path).not.toBe(scene.path);
+  expect(readFileSync(result.path).toString("base64")).toBe(png);
+  for (const request of requests.slice(1)) {
+    expect(request.url).toBe("https://ark.cn-beijing.volces.com/api/v3/images/generations");
+    expect(request.headers.get("authorization")).toBe("Bearer ark");
+  }
+  const fields = { model: result.model, output_format: "png", response_format: "b64_json" };
+  expect(await requests[1]!.json()).toEqual({ ...fields, prompt: "scene", size: "2K" });
+  expect(await requests[2]!.json()).toEqual({ ...fields, prompt: "composite", background: "transparent", image: Array(2).fill("data:image/png;base64," + png) });
+  await expect(tool.run({ prompt: "x", quality: "max" }, "volcengine_imagegen")).rejects.toThrow("Unknown volcengine_imagegen argument");
+  await expect(tool.run({ prompt: "x", referenced_image_paths: Array(11).fill(scene.path) }, "volcengine_imagegen")).rejects.toThrow("1 to 10");
+  expect(requests).toHaveLength(3);
+});
+
+test("Ark surfaces per-image errors on HTTP 200 with a redacted diagnostic", async () => {
+  const tool = setup(async () => Response.json({ data: [{ error: { code: "ImageRejected", message: "Rejected secret-test" } }] },
+    { headers: { "x-tt-logid": "ark-log" } }));
+  tool.saveKey("secret-test", "volcengine");
+  const error = await tool.run({ prompt: "x" }, "volcengine_imagegen").catch(cause => cause);
+  expect(error.message).toContain("ImageRejected");
+  expect(error.message).toContain("ark-log");
+  expect(error.message).not.toContain("secret-test");
 });

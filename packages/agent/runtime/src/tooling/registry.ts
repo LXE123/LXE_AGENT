@@ -19,6 +19,7 @@ export interface ToolDefinition extends ToolSchema {
   /** Add model-facing descriptions to this request's schemas while this tool is exposed. */
   describeModelTools?: (schemas: readonly ToolSchema[], exposure: ToolExposureState) => void;
   exposure?: ToolExposure;
+  scriptOnly?: boolean;
   /** Explicit opt-in for calls that may overlap with adjacent safe calls. */
   supportsParallelCalls?: boolean;
   ownerSkills?: string[];
@@ -42,6 +43,7 @@ export interface ToolDefinition extends ToolSchema {
     workspace: WorkspaceContext;
     platform?: string;
     workspaceSearch?: WorkspaceSearchService;
+    publishArtifact?: (path: string) => void;
   }): Promise<ToolExecutionResult>;
 }
 
@@ -250,7 +252,7 @@ export class ToolExposureState {
   }
 
   private allowed(definition: NormalizedToolDefinition): boolean {
-    if (definition.exposure === "hidden") return false;
+    if (definition.exposure === "hidden" || (definition.scriptOnly && this.scope !== "codemode")) return false;
     if (this.scope === "codemode" && definition.source !== "mcp"
       && !(definition.codemodeResult && this.parent?.isExposed(definition.name))) return false;
     if (definition.availableOn && !definition.availableOn(this.options.platform)) return false;
@@ -314,7 +316,7 @@ export class ToolRegistry {
   ): Promise<ToolExecutionResult> {
     const definition = this.definitions.get(name.trim());
     if (!definition) throw new Error(`unknown tool: ${name}`);
-    if (definition.exposure === "hidden" || (definition.availableOn && !definition.availableOn(context.platform))) {
+    if (definition.exposure === "hidden" || (definition.scriptOnly && context.exposureState?.scope !== "codemode") || (definition.availableOn && !definition.availableOn(context.platform))) {
       throw new ToolExecutionError("unavailable", `tool is not available for this turn: ${name}`);
     }
     if (definition.platforms && !definition.platforms.includes(context.platform ?? "")) {

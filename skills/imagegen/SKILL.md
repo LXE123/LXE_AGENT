@@ -1,15 +1,26 @@
 ---
 name: imagegen
-description: 用文字生成图片，或用用户提供的图片和上一轮的生成结果进行改图、合成和透明背景处理。适用于商品图、插画、海报等位图。
+description: 用 OpenAI 或火山方舟 Seedream 生成图片，或用附件、本地参考图及上一轮的成图进行编辑、合成和透明背景处理。
 ---
 
 # 生成与编辑图片
 
-调用内置工具 `imagegen`。在 `prompt` 中写明主体、用途和画面要求。画面需要出现文字时，逐字给出用户指定的文案。
+使用 `codemode` 在 `imagegen` MCP 服务中按供应商找工具。默认选 `openai_imagegen`。用户点名 Seedream、豆包生图或火山方舟时选 `volcengine_imagegen`。沿用用户指定的供应商完成后续修改，用户也可以要求换供应商继续改同一张图。
 
-- **从文字生成**时只需填写 `prompt`。用户指定尺寸时传 `size`，例如 `1536x1024`。需要透明 PNG 时传 `transparent_background: true`。
-- **选择型号**时按用户的要求填写 `model`。例如「用 Sunburst 把背景改成夜景」传 `gpt-image-2.6-sunburst`。省略时默认使用 Flare（`gpt-image-2.6-flare`）。生图和改图都支持这两个型号。
-- **编辑或参考已有图片**时，将用户选中的附件或本地图片路径按顺序放入 `referenced_image_paths`。在提示中说明每张图的作用、要修改的部分，以及要保留的细节。例如用第一张的商品和第二张的布景时，说明商品的形状、标签文字和视角是否需要保留。
-- **继续修改**时，使用上一轮工具返回的 PNG 路径作为输入。用户点名较早的版本时选对应文件。如果有多张候选图且指代不清，先确认目标。
+- **OpenAI** 默认 Flare，适合快速迭代。用户指定 Sunburst 时传 `model: "gpt-image-2.6-sunburst"`，适合更精细的细节、构图和编辑。用户指定渲染质量时传 `quality`，支持 `auto`、`low`、`medium`、`high`、`xhigh`、`max`。尺寸可用 `auto` 或像素宽高。最多 16 张参考图。
+- **火山方舟** 使用 Seedream 5.5。可传 `size: "1K"`、`"1.5K"`、`"2K"` 或具体像素宽高，省略时由方舟使用默认尺寸。最多 10 张参考图。
+- **生图**只需填写 `prompt`，说明主体、用途和画面要求。需要透明 PNG 时传 `transparent_background: true`。
+- **改图**把原图路径按顺序放入 `referenced_image_paths`，并在提示中说明每张图的角色、要修改和保留的细节。两个工具都接收 PNG、JPEG 和 WebP。继续修改时直接使用对应产物的 `path`，包括另一家供应商的输出。
 
-工具返回本次使用的型号和独立 PNG 的路径。回复中可用该路径提供文件链接。回答「刚才用了什么型号」时，引用对应调用的结果。需要查看成图细节时，可用 `read` 打开返回的路径。
+例如，用 Seedream 给已有商品换背景时，在 Code Mode 中执行：
+
+```js
+const name = "mcp__imagegen__volcengine_imagegen";
+const result = await tools[name]({
+  prompt: "把背景改成白色摄影棚，保留商品轮廓、标签文字和拍摄角度。",
+  referenced_image_paths: ["/实际路径/商品.png"],
+});
+return result.isError ? result.content : result.structuredContent;
+```
+
+两个工具都返回实际型号 `model` 和独立 PNG 的绝对路径 `path`。用返回路径提供文件链接，需要检查画面时再读取图片。用户询问所用型号时，以对应调用的结果为准。

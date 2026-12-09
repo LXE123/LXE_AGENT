@@ -42,7 +42,7 @@ export class DesktopConfigStore {
     const auth = new DesktopLocalAuthStore(
       dataRoot,
       validation.platform,
-      catalog.providers.map((provider) => provider.name),
+      [...catalog.providers.map((provider) => provider.name), "volcengine"],
     );
     this.setup = new DesktopSetupService(
       dataRoot,

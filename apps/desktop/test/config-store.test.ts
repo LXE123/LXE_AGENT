@@ -676,6 +676,20 @@ describe("DesktopConfigStore", () => {
     expect(auth().google).toBeUndefined();
   });
 
+  test("the Ark image key persists separately from the active chat provider", () => {
+    const root = createRoot();
+    const open = () => new DesktopConfigStore(root, join(root, "workspace"), safeStorage);
+    const store = open();
+    const chat = store.saveLocalModelCredential({ provider: "openai", api_key: "chat-key" });
+    const image = store.saveLocalModelCredential({ provider: "volcengine", api_key: "image-key" });
+    expect(image.provider).toBe(chat.provider);
+    expect(image.local_provider).toBe(chat.local_provider);
+    expect(open().state().local_model_providers).toContainEqual({ provider: "volcengine", label: "火山方舟 · Seedream", configured: true });
+    const cleared = store.deleteLocalModelCredential("volcengine");
+    expect(cleared.provider).toBe(chat.provider);
+    expect(cleared.local_model_providers.find(item => item.provider === "volcengine")?.configured).toBe(false);
+  });
+
   test("selects OpenRouter from the shipped catalog for local and managed credentials", () => {
     const localRoot = createRoot();
     const local = new DesktopConfigStore(localRoot, join(localRoot, "workspace"), safeStorage);

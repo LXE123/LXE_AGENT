@@ -31,6 +31,9 @@ if (mode === "relocate-data") {
     process.stderr.write(`${error instanceof Error ? error.stack : error}\n`);
     process.exitCode = 1;
   });
+} else if (mode === "image-mcp") {
+  const { serveImageMcp } = await import("./image-mcp-server");
+  serveImageMcp(optionValue("--data-root"));
 } else if (mode === "mcp") {
   void runMcpCommand(arguments_.slice(1)).then(code => { process.exitCode = code; }).catch(error => {
     process.stderr.write(`agent-cli mcp: ${error instanceof Error ? error.message : String(error)}\n`);

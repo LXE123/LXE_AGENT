@@ -1,3 +1,4 @@
+import { IMAGE_MCP_NAME } from "./image-mcp";
 import { parseArgs } from "node:util";
 import { DESKTOP_MCP_NAME } from "@lxe/desktop-protocol";
 import { mcpNamespace } from "@lxe/runtime";
@@ -47,6 +48,7 @@ export function parseMcpCommand([kind, ...args]: string[]): Command {
   if (!/^[A-Za-z0-9_-]+$/.test(name)) throw new Error(`Invalid MCP server name "${name}". Use letters, digits, underscores or hyphens.`);
   if (rest.length === 1 && ["--help", "-h"].includes(rest[0]!)) return { kind: "help" };
   if (kind === "remove" || kind === "add") {
+    if (mcpNamespace(name) === mcpNamespace(IMAGE_MCP_NAME)) throw new Error("imagegen is a built-in MCP service");
     if (mcpNamespace(name) === mcpNamespace(DESKTOP_MCP_NAME)) throw new Error("The mcp__lxe_desktop namespace is managed by the desktop app");
   }
   if (kind === "remove" || kind === "logout") {

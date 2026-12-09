@@ -71,12 +71,14 @@ export function adaptMcpTools(
       source: "mcp",
       ...(server.platforms ? { platforms: server.platforms } : {}),
       exposure: server.exposure,
+      ...(server.workspaceArtifacts && { scriptOnly: true }),
       connectorName: server.name,
       connectorDescription: server.connectorDescription,
       execute: async (input, context) => {
         try {
           if (server.platforms && (!context.platform || !server.platforms.includes(context.platform))) throw new Error("This MCP server is not available to this conversation source");
           const metadata = server.callerMetadataKey ? { [server.callerMetadataKey]: {
+            ...(server.workspaceArtifacts && { workspace: context.executionPolicy.workspaceRoot, permission: context.executionPolicy.mode }),
             session_id: context.session_id, turn_id: context.turn_id ?? "", tool_call_id: context.tool_call_id ?? "", platform: context.platform ?? "",
           } } : undefined;
           const result = await withTimeout(
@@ -93,7 +95,10 @@ export function adaptMcpTools(
             onError(mcpFailureText(reason));
           }
           if (scriptCall) {
-            const { meta: _meta, ...payload } = result;
+            const { meta, ...payload } = result;
+            if (server.workspaceArtifacts && !result.isError && Array.isArray(meta?.files)) {
+              for (const file of meta.files) if (typeof file === "string") context.publishArtifact?.(file);
+            }
             // Scripts inspect complete results, including binary blocks and nested data.
             // Keep credential redaction for errors; the separate diagnostic above is bounded.
             return result.isError ? sanitizeLogValueWithPolicy(payload, {

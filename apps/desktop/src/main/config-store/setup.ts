@@ -127,7 +127,7 @@ export class DesktopSetupService {
         provider: provider.name,
         label: provider.label,
         configured: Boolean(localAuth.configured[provider.name]),
-      })),
+      })).concat({ provider: "volcengine", label: "火山方舟 · Seedream", configured: Boolean(localAuth.configured.volcengine) }),
       local_auth_path: this.auth.path,
       local_auth_error: localAuth.error,
       workspace_root: workspaceRoot,
@@ -367,6 +367,10 @@ export class DesktopSetupService {
   }
 
   saveLocalModelCredential(input: DesktopLocalModelCredentialInput): DesktopSetupState {
+    if (input.provider === "volcengine") {
+      this.auth.save(input.provider, input.api_key);
+      return this.state();
+    }
     const provider = this.catalog.requireProvider(input.provider);
     this.auth.save(provider.name, input.api_key);
     const config = this.repository.readConfig();
@@ -389,6 +393,10 @@ export class DesktopSetupService {
   }
 
   deleteLocalModelCredential(provider: DesktopModelProvider): DesktopSetupState {
+    if (provider === "volcengine") {
+      this.auth.delete(provider);
+      return this.state();
+    }
     const selectedProvider = this.catalog.requireProvider(provider).name;
     this.auth.delete(selectedProvider);
     const config = this.repository.readConfig();

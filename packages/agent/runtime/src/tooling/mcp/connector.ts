@@ -153,7 +153,7 @@ export class OfficialMcpConnector implements McpConnector {
         callTool: async (name, arguments_, signal, metadata) => {
           let result;
           try {
-            result = await client.callTool({ name, arguments: arguments_, ...(metadata ? { _meta: metadata } : {}) }, signal ? { signal } : {});
+            result = await client.callTool({ name, arguments: arguments_, ...(metadata ? { _meta: metadata } : {}) }, { ...(signal && { signal }), timeout: server.toolTimeoutMs });
           } catch (error) {
             if (oauth && error instanceof SdkHttpError && error.status === 401) {
               throw new McpLoginRequired(challenge ?? { url: server.url }, error);
