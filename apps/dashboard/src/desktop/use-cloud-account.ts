@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { DesktopAccountProfile, DesktopCloudState, LxeDesktopBridge } from "@lxe/desktop-protocol";
+import type { DesktopAccountProfile, LxeDesktopBridge } from "@lxe/desktop-protocol";
 
 export type AccountBridge = Pick<LxeDesktopBridge["desktop"], "getAccount" | "signInAccount" | "cancelAccountLogin" | "signOutAccount">;
 export function useCloudAccount(desktop: AccountBridge) {
@@ -39,10 +39,4 @@ export function useCloudAccount(desktop: AccountBridge) {
     finally { void run("read"); }
   };
   return { profile, busy, error, readFailed, run, cancel };
-}
-
-export function cloudIdentityKind(cloud: DesktopCloudState, profile: DesktopAccountProfile | null) {
-  if (cloud.auth_mode === "account" || profile) return "account";
-  if (cloud.device_context?.device || cloud.configured || cloud.native_access?.status === "connected") return "device";
-  return "disconnected";
 }

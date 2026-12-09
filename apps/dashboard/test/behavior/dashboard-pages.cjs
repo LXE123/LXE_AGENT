@@ -388,8 +388,17 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
       require("node:fs").mkdirSync(process.env.LXE_OVERVIEW_SCREENSHOTS, { recursive: true });
       require("node:fs").writeFileSync(require("node:path").join(process.env.LXE_OVERVIEW_SCREENSHOTS, "cloud-shortcuts.png"), image.toPNG());
     }
+    await textClick('Appearance', '.desktop-settings-nav');
+    await js(`window.lxe.desktop.getAccount = async () => ({
+      name: 'Active account', departments: [], department_sync_status: 'ok', expired: false
+    }); void 0`);
+    await textClick('Account & Cloud', '.desktop-settings-nav');
+    await waitFor("document.querySelector('.desktop-account-identity h4')?.textContent === 'Active account'", 'active profile loaded');
+    assert.equal(await js(`document.querySelector('${buttons}').disabled`), false);
     await js("behavior.ui.cloud({account_expired:true})"); await settle();
     assert.equal(await js("Boolean(document.querySelector('.desktop-cloud-shortcuts'))"), false);
+    await js("behavior.ui.cloud({auth_mode:'device', configured:true})"); await settle();
+    assert.equal(await js("Boolean(document.querySelector('.desktop-cloud-shortcuts'))"), false, 'the loaded account still owns the identity');
   });
   await step('device import focuses enrollment and clearing model cache requires confirmation', async () => {
     await settings(); await textClick('Account & Cloud', '.desktop-settings-nav');

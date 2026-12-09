@@ -6,22 +6,25 @@ import { Badge, type BadgeTone } from "../shared/ui/badge";
 import { Button } from "../shared/ui/button";
 import { Notice } from "../shared/ui/notice";
 import { Panel } from "../shared/ui/surface";
-import type { cloudIdentityKind, useCloudAccount } from "./use-cloud-account";
+import type { CloudIdentity } from "./cloud-identity";
+import type { useCloudAccount } from "./use-cloud-account";
 
 const permissionTone: Record<DesktopCloudPermissionStatus, BadgeTone> = {
   pending_verification: "neutral", verified: "success", cached: "warning", unassigned: "neutral", denied: "danger", error: "danger",
 };
 
-function NativeAccessStatus({ cloud, busy, onRefresh }: { cloud: DesktopCloudState; busy: boolean; onRefresh: () => void }) {
+function NativeAccessStatus({ cloud, identity, busy, onRefresh }: {
+  cloud: DesktopCloudState; identity: CloudIdentity; busy: boolean; onRefresh: () => void;
+}) {
   const desktop = useUiText().desktop;
   const t = desktop.cloud.nativeAccess;
   const access = cloud.native_access;
   if (!access) return null;
-  const model = cloud.auth_mode === "account" && access.status === "connected"
+  const model = identity.accountMode && identity.connected
     && access.model_status === "unavailable" && !access.last_error
     ? desktop.account.noModel : t.models[access.model_status];
   const verified = access.verified_at > 0 && new Date(access.verified_at * 1000).toLocaleString(t.locale);
-  const tone = access.status === "connected" ? "success" : ["denied", "error"].includes(access.status) ? "danger" : "neutral";
+  const tone = identity.connected ? "success" : ["denied", "error"].includes(access.status) ? "danger" : "neutral";
   return <>
     <div className="desktop-cloud-status">
       <p role="status"><Badge tone={tone}>{t.states[access.status]}</Badge> · {model}
@@ -29,13 +32,13 @@ function NativeAccessStatus({ cloud, busy, onRefresh }: { cloud: DesktopCloudSta
       </p>
       <Button icon={RotateCcw} className="device-permission-refresh" disabled={busy} onClick={onRefresh}>{t.refresh}</Button>
     </div>
-    {!cloud.account_expired && access.last_error && <Notice tone="danger">{access.last_error}</Notice>}
+    {!identity.expired && access.last_error && <Notice tone="danger">{access.last_error}</Notice>}
   </>;
 }
 
-export function CloudIdentityCard({ cloud, kind, account, busy, onRefresh, onConfirm, onOpenEnrollment }: {
+export function CloudIdentityCard({ cloud, identity, account, busy, onRefresh, onConfirm, onOpenEnrollment }: {
   cloud: DesktopCloudState;
-  kind: ReturnType<typeof cloudIdentityKind>;
+  identity: CloudIdentity;
   account: ReturnType<typeof useCloudAccount>;
   busy: boolean;
   onRefresh: () => void;
@@ -47,7 +50,7 @@ export function CloudIdentityCard({ cloud, kind, account, busy, onRefresh, onCon
   const { profile, busy: accountBusy, run, cancel, readFailed, error } = account;
   const device = cloud.device_context?.device;
   const pending = cloud.device_context?.pending_device;
-  const expired = kind === "account" && (profile?.expired || cloud.account_expired);
+  const { kind, expired } = identity;
   const note = permission.notes[cloud.permission_status];
   const Icon = kind === "account" ? UserRound : kind === "device" ? Monitor : CloudOff;
   const name = kind === "account" ? profile?.name || device?.display_name || t.identity
@@ -92,6 +95,6 @@ export function CloudIdentityCard({ cloud, kind, account, busy, onRefresh, onCon
     {pending && <Notice tone="warning" role="alert" title={permission.changed} action={
       <Button disabled={busy} onClick={onConfirm}>{permission.confirm}</Button>
     }>{pending.display_name} · {pending.wireguard_ip}</Notice>}
-    <NativeAccessStatus cloud={cloud} busy={busy} onRefresh={onRefresh} />
+    <NativeAccessStatus cloud={cloud} identity={identity} busy={busy} onRefresh={onRefresh} />
   </div></Panel>;
 }

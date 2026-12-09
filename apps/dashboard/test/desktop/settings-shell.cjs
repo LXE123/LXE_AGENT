@@ -23,8 +23,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
     await waitFor("document.querySelector('.desktop-settings-content [role=alert]')?.textContent.includes('session expired')", "expired account notice");
     const actions = ".desktop-account-actions button";
     assert.deepEqual(await js(`[...document.querySelectorAll('${actions}')].map(button => button.textContent)`), ["Sign in again", "Sign out"]);
+    assert.equal(await js("Boolean(document.querySelector('.desktop-cloud-shortcuts'))"), false, "profile expiry hides company pages");
     await click(actions);
     await waitFor("document.querySelector('.desktop-account-identity h4')?.textContent === 'Active account'", "signed in again");
+    assert.equal(await js("document.querySelector('[data-destination=erp_dashboard]').disabled"), false);
     await selectSection("Appearance"); await selectSection("Account & Cloud");
     await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in again'", "restored expired account");
     await click(actions + ":last-child");

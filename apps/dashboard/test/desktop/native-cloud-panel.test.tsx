@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { DesktopAccountProfile, DesktopCloudState } from "@lxe/desktop-protocol";
 import { CloudIdentityCard } from "../../src/desktop/cloud-identity-card";
-import { cloudIdentityKind } from "../../src/desktop/use-cloud-account";
+import { cloudIdentity } from "../../src/desktop/cloud-identity";
 import { I18nContext, UI_TEXT } from "../../src/shared/i18n";
 import { cloudState } from "./settings-fixture-data";
 import { renderCloudSettings } from "./render-cloud-settings";
@@ -10,7 +10,7 @@ import { renderCloudSettings } from "./render-cloud-settings";
 function renderIdentity(cloud: DesktopCloudState, profile: DesktopAccountProfile | null = null, language: "zh" | "en" = "zh") {
   const account = { profile, busy: null, readFailed: false, error: "", run: async () => {}, cancel: async () => {} };
   return renderToStaticMarkup(<I18nContext.Provider value={UI_TEXT[language]}>
-    <CloudIdentityCard account={account} cloud={cloud} kind={cloudIdentityKind(cloud, profile)} busy={false}
+    <CloudIdentityCard account={account} cloud={cloud} identity={cloudIdentity(cloud, profile)} busy={false}
       onRefresh={() => {}} onConfirm={() => {}} onOpenEnrollment={() => {}} />
   </I18nContext.Provider>);
 }
@@ -48,6 +48,17 @@ test("a loaded Feishu profile takes precedence over the recognized device", () =
   expect(html).toContain("退出登录");
   expect(html).not.toContain("Finance-PC-01");
   expect(html).not.toContain("使用飞书登录");
+});
+
+test("profile expiry suppresses the native error even before the cloud state reports expiry", () => {
+  const last_error = "Fixture native access error";
+  const cloud = cloudState({ auth_mode: "account", account_expired: false,
+    native_access: { ...cloudState().native_access!, last_error } });
+  const profile: DesktopAccountProfile = { name: "Sales user", departments: [], department_sync_status: "ok" };
+  expect(renderIdentity(cloud, profile, "en")).toContain(last_error);
+  const expired = renderIdentity(cloud, { ...profile, expired: true }, "en");
+  expect(expired).not.toContain(last_error);
+  expect(expired).toContain(UI_TEXT.en.desktop.account.expired);
 });
 
 test.each([true, false])("a recognized device offers secondary Feishu sign-in (enrolled: %s)", configured => {
