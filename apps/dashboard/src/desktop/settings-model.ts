@@ -12,6 +12,7 @@ import type {
   DesktopZiniaoVersion,
 } from "@lxe/desktop-protocol";
 import type { UiText } from "../shared/i18n";
+import { cloudIdentity } from "./cloud-identity";
 
 export interface DesktopLoggingSinkView {
   label: string;
@@ -27,13 +28,12 @@ export const desktopCloudShortcutAvailable = (
   destination: DesktopCloudDestination,
   cloud: Pick<DesktopCloudState, "auth_mode" | "account_role" | "account_web_destinations" | "account_expired"
     | "is_admin" | "desktop_features" | "native_access">,
+  identity = cloudIdentity(cloud),
 ): boolean => {
-  if (cloud.auth_mode === "account") {
-    if (cloud.account_expired) return false;
-    if (cloud.account_web_destinations !== undefined && !cloud.account_web_destinations.includes(destination)) return false;
-  }
+  if (identity.expired) return false;
+  if (identity.accountMode && cloud.account_web_destinations !== undefined && !cloud.account_web_destinations.includes(destination)) return false;
   if (destination === "agent_dashboard" || destination === "admin_dashboard") {
-    return cloud.auth_mode === "account" ? cloud.account_role === "admin" : cloud.native_access?.is_admin ?? false;
+    return identity.isAdmin;
   }
   if (destination === "erp_dashboard") {
     return cloud.desktop_features.includes("*")

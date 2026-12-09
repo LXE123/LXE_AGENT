@@ -9,10 +9,11 @@ import { Dialog } from "../shared/ui/dialog";
 import { Field, Input } from "../shared/ui/field";
 import { Notice } from "../shared/ui/notice";
 import { Card, CardLink } from "../shared/ui/surface";
+import { cloudIdentity, type CloudIdentity } from "./cloud-identity";
 import { CloudIdentityCard } from "./cloud-identity-card";
 import { CloudModelCache } from "./cloud-model-cache";
 import { CloudPermissionDetails } from "./device-context-panel";
-import { cloudIdentityKind, useCloudAccount, type AccountBridge } from "./use-cloud-account";
+import { useCloudAccount, type AccountBridge } from "./use-cloud-account";
 import { desktopCloudBindingSwitchAvailable, desktopCloudShortcutAvailable } from "./settings-model";
 import { DesktopSectionHeading } from "./settings-section-heading";
 
@@ -30,18 +31,17 @@ interface EnrollmentProps {
   onSwitchBinding: () => void;
 }
 
-function DeviceEnrollment({ activating, cloud, enrollment, password, enrollmentError, onActivate, platform,
-  onPasswordChange, onPrepareDependencies, onRetry, onSelect, onSwitchBinding }: EnrollmentProps & { platform: DesktopPlatform }) {
+function DeviceEnrollment({ activating, cloud, identity, enrollment, password, enrollmentError, onActivate, platform,
+  onPasswordChange, onPrepareDependencies, onRetry, onSelect, onSwitchBinding }: EnrollmentProps & { identity: CloudIdentity; platform: DesktopPlatform }) {
   const t = useUiText();
   const deviceIdentity = [cloud.device_name.trim(), cloud.vpn_ip.trim()].filter(Boolean).join(" · ");
-  if (cloud.auth_mode === "account") {
+  if (identity.accountMode) {
     return <>
       <p className="desktop-form-hint">{cloud.configured ? t.desktop.account.deviceFallback : t.desktop.account.deviceEnrollmentHint}</p>
       {cloud.configured && <p>{t.desktop.cloud.bindingDialog.currentDevice} · {deviceIdentity || cloud.device_id}</p>}
     </>;
   }
   const connected = cloud.connection === "connected";
-  const nativeConnected = cloud.native_access?.status === "connected";
   const supported = cloud.connection !== "unsupported";
   const dependenciesReady = cloud.dependency_state === "ready"
     || cloud.dependency_state === "not_required";
@@ -53,8 +53,8 @@ function DeviceEnrollment({ activating, cloud, enrollment, password, enrollmentE
         {supported ? t.desktop.cloud.unconfiguredBadge : t.desktop.cloud.unsupportedBadge}
       </Badge>}
     </h3>
-    {!cloud.configured && nativeConnected ? <p className="desktop-form-hint">{t.desktop.cloud.permission.enrollmentUnconfigured}</p> : null}
-    {!cloud.configured && !nativeConnected ? <p className="desktop-form-hint">{t.desktop.cloud.permission.enrollmentHint}</p> : null}
+    {!cloud.configured && identity.connected ? <p className="desktop-form-hint">{t.desktop.cloud.permission.enrollmentUnconfigured}</p> : null}
+    {!cloud.configured && !identity.connected ? <p className="desktop-form-hint">{t.desktop.cloud.permission.enrollmentHint}</p> : null}
     {supported && !dependenciesReady ? (
       <Notice tone={cloud.dependency_error ? "danger" : "warning"} title={t.desktop.cloud.dependencies.title} action={
         <Button icon={Settings2} disabled={activating || dependenciesInstalling} onClick={onPrepareDependencies}>
@@ -94,7 +94,7 @@ function DeviceEnrollment({ activating, cloud, enrollment, password, enrollmentE
         </div>
       </div>
     ) : null}
-    {!supported && !nativeConnected ? (
+    {!supported && !identity.connected ? (
       <p className="desktop-form-hint">{t.desktop.cloud.unsupportedHint}</p>
     ) : supported && !cloud.configured && dependenciesReady ? (
       <div className="desktop-cloud-activation">
@@ -138,19 +138,17 @@ export function DesktopCloudPanel({ desktop, headingRef, onOpenDestination, onRe
   const t = useUiText();
   const { cloud, activating } = enrollmentProps;
   const account = useCloudAccount(desktop);
-  const kind = cloudIdentityKind(cloud, account.profile);
+  const identity = cloudIdentity(cloud, account.profile);
   const advancedRef = useRef<HTMLDetailsElement>(null);
   const enrollmentRef = useRef<HTMLElement>(null);
   // On account expiry, connection and last_error describe the Feishu session.
-  const expiredAccount = cloud.auth_mode === "account" && cloud.account_expired;
   const connectionNeedsAttention = cloud.configured ? cloud.connection !== "connected" : Boolean(cloud.last_error);
-  const needsAttention = (!expiredAccount && connectionNeedsAttention) || cloud.dependency_state === "error"
+  const needsAttention = (!identity.expired && connectionNeedsAttention) || cloud.dependency_state === "error"
     || Boolean(cloud.dependency_error || enrollmentProps.enrollmentError);
   function openEnrollment() {
     if (advancedRef.current) advancedRef.current.open = true;
     enrollmentRef.current?.focus();
   }
-  const canOpen = cloud.native_access?.status === "connected" && !(cloud.auth_mode === "account" && cloud.account_expired);
   const shortcuts: Array<{
     description: string;
     destination: DesktopCloudDestination;
@@ -176,17 +174,17 @@ export function DesktopCloudPanel({ desktop, headingRef, onOpenDestination, onRe
       description: t.desktop.cloud.shortcuts.adminDescription,
     },
   ];
-  const availableShortcuts = shortcuts.filter(shortcut => desktopCloudShortcutAvailable(shortcut.destination, cloud));
+  const availableShortcuts = shortcuts.filter(shortcut => desktopCloudShortcutAvailable(shortcut.destination, cloud, identity));
   return (
     <section className="desktop-settings-section desktop-cloud-panel">
       <DesktopSectionHeading description={t.desktop.cloud.description} headingRef={headingRef} title={t.desktop.sectionTitles.account} />
-      <CloudIdentityCard cloud={cloud} kind={kind} account={account} busy={activating}
+      <CloudIdentityCard cloud={cloud} identity={identity} account={account} busy={activating}
         onRefresh={onRefreshContext} onConfirm={onConfirmDevice} onOpenEnrollment={openEnrollment} />
-      {(cloud.auth_mode === "account" || cloud.configured || cloud.device_context?.device) && !account.profile?.expired && availableShortcuts.length > 0 ? (
+      {(identity.accountMode || cloud.configured || cloud.device_context?.device) && !identity.expired && availableShortcuts.length > 0 ? (
         <div className="desktop-cloud-shortcuts">
           <div className="desktop-cloud-shortcuts-heading">
             <h4>{t.desktop.cloud.shortcuts.title}</h4>
-            {!canOpen ? (
+            {!identity.usable ? (
               <span className="desktop-cloud-shortcuts-unavailable">
                 {t.desktop.cloud.shortcuts.unavailable}
               </span>
@@ -199,7 +197,7 @@ export function DesktopCloudPanel({ desktop, headingRef, onOpenDestination, onRe
                 <Card key={shortcut.destination} padding="sm" variant="raised">
                   <CardLink data-destination={shortcut.destination}
                     aria-label={`${shortcut.label}: ${shortcut.description}`}
-                    disabled={!canOpen}
+                    disabled={!identity.usable}
                     onClick={() => onOpenDestination(shortcut.destination)}
                   >
                     <span className="desktop-cloud-shortcut">
@@ -217,14 +215,14 @@ export function DesktopCloudPanel({ desktop, headingRef, onOpenDestination, onRe
           </div>
         </div>
       ) : null}
-      {(kind !== "disconnected" || cloud.device_context) && <CloudPermissionDetails cloud={cloud} />}
+      {(identity.kind !== "disconnected" || cloud.device_context) && <CloudPermissionDetails cloud={cloud} />}
       <details className="desktop-cloud-advanced" open={needsAttention} ref={advancedRef}>
         <summary><ChevronDown size={ICON.sm} aria-hidden />{t.desktop.cloud.advanced}<span>{t.desktop.cloud.advancedHint}</span></summary>
         <div className="desktop-cloud-advanced-body">
           {cloud.native_access && <CloudModelCache />}
           <section className="desktop-cloud-enrollment" aria-label={t.desktop.cloud.permission.enrollmentTitle}
             ref={enrollmentRef} tabIndex={-1}>
-            <DeviceEnrollment {...enrollmentProps} platform={desktop.platform} />
+            <DeviceEnrollment {...enrollmentProps} identity={identity} platform={desktop.platform} />
           </section>
         </div>
       </details>
