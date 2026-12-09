@@ -3,6 +3,7 @@ Var LxeFinal
 Var LxeStage
 Var LxeBackup
 Var LxeCommitted
+Var LxeRollbackFailed
 Var LxeResult
 Var LxeReason
 Var LxeReasonText
@@ -30,6 +31,8 @@ LangString LxeUpdateFailedText ${LANG_ENGLISH} "Update failed. The previous vers
 LangString LxeUpdateFailedText ${LANG_SIMPCHINESE} "更新失败，已尽量保留原版本。"
 LangString LxeFailureReasonLabel ${LANG_ENGLISH} "Reason: "
 LangString LxeFailureReasonLabel ${LANG_SIMPCHINESE} "原因："
+LangString LxeCleanupFailedText ${LANG_ENGLISH} "The previous version was kept. These temporary folders could not be removed automatically. You can delete them manually:"
+LangString LxeCleanupFailedText ${LANG_SIMPCHINESE} "已保留原版本。以下临时文件夹未能自动清理，可以手动删除："
 LangString LxeDirectoryNotEmptyText ${LANG_ENGLISH} "This folder already contains other files and is not an LXE Agent installation. To avoid overwriting them, choose an empty folder or the folder where LXE Agent is already installed. You can also add \LXE Agent to the end of the path to create a new folder."
 LangString LxeDirectoryNotEmptyText ${LANG_SIMPCHINESE} "这个文件夹里已经有其他文件，而且不是 LXE Agent 的安装目录。为了不覆盖这些文件，请选择一个空文件夹，或原来安装 LXE Agent 的文件夹。也可以在路径末尾加上 \LXE Agent，让安装器新建一个文件夹。"
 LangString LxeOtherSessionText ${LANG_ENGLISH} "LXE Agent is still open for another Windows user on this computer. Ask them to close it or sign out, then click Retry. Cancel keeps the current version."
@@ -88,22 +91,116 @@ Function LxeReadFailureReason
   ${EndIf}
 FunctionEnd
 
+# Write $R1 to the open log handle $R2. FileWrite uses the system ANSI code
+# page, while the transaction helper appends UTF-8. System is already bundled.
+Function LxeWriteLogUTF8
+  StrLen $R3 $R1
+  ${If} $R3 > 0
+    # Each UTF-16 code unit needs at most three UTF-8 bytes. Exclude the NUL.
+    IntOp $R4 $R3 * 3
+    System::Alloc $R4
+    Pop $R5
+    ${If} $R5 != 0
+      System::Call 'kernel32::WideCharToMultiByte(i 65001, i 0, w r11, i r13, p r15, i r14, p 0, p 0) i .r13'
+      ${If} $R3 > 0
+        System::Call 'kernel32::WriteFile(p r12, p r15, i r13, *i .r14, p 0) i'
+      ${EndIf}
+      System::Free $R5
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
 Function LxeInstallFailure
   Push 0
   Call LxeProgressMarquee
-  DetailPrint "Update failed. Diagnostic: $LxeResult; backup: $LxeBackup"
-  StrCpy $R5 ""
-  ${If} $LxeReasonText != ""
-    StrCpy $R5 "$(LxeFailureReasonLabel)$LxeReasonText$\r$\n$\r$\n"
-  ${EndIf}
-  # Failures before the transaction leave no backup; do not point at an empty path.
+  StrCpy $LxeCommitted "failed"
   StrCpy $R6 ""
-  ${If} ${FileExists} "$LxeBackup\*.*"
-    StrCpy $R6 "$\r$\nBackup: $LxeBackup"
+  ${If} $LxeRollbackFailed == 1
+    ${If} ${FileExists} "$LxeBackup\*.*"
+      StrCpy $R6 "$\r$\nBackup: $LxeBackup"
+    ${EndIf}
+    ${If} ${FileExists} "$LxeStage\*.*"
+      StrCpy $R6 "$R6$\r$\nStage: $LxeStage"
+    ${EndIf}
+  ${Else}
+    ${If} ${FileExists} "$LxeStage\*.*"
+      StrCpy $R6 "$\r$\n$LxeStage"
+    ${EndIf}
+    ${If} ${FileExists} "$LxeBackup\*.*"
+      StrCpy $R6 "$R6$\r$\n$LxeBackup"
+    ${EndIf}
+    ${If} $R6 != ""
+      StrCpy $R6 "$\r$\n$\r$\n$(LxeCleanupFailedText)$R6"
+    ${EndIf}
   ${EndIf}
-  MessageBox MB_OK|MB_ICONSTOP "$(LxeUpdateFailedText)$\r$\n$\r$\n$R5Update failed ($LxeResultCode). Diagnostic: $LxeResult$R6" /SD IDOK
+  StrCpy $R1 "$(LxeUpdateFailedText)$\r$\n$\r$\n"
+  StrCpy $R6 "Update failed ($LxeResultCode). Diagnostic: $LxeResult$R6"
+  ${If} $LxeReasonText != ""
+    # Reserve space for the exit code, log and surviving paths before adding the reason.
+    StrLen $R3 "$R1$R6$(LxeFailureReasonLabel)$\r$\n$\r$\n"
+    IntOp $R3 ${NSIS_MAX_STRLEN} - $R3
+    IntOp $R3 $R3 - 1
+    ${If} $R3 > 3
+      StrLen $R4 $LxeReasonText
+      ${If} $R4 > $R3
+        IntOp $R3 $R3 - 3
+        StrCpy $R4 $LxeReasonText $R3
+        StrCpy $R4 "$R4..."
+      ${Else}
+        StrCpy $R4 $LxeReasonText
+      ${EndIf}
+      StrCpy $R1 "$R1$(LxeFailureReasonLabel)$R4$\r$\n$\r$\n"
+    ${EndIf}
+  ${EndIf}
+  StrCpy $R1 "$R1$R6"
+  DetailPrint $R1
+  FileOpen $R2 "$LxeResult" a
+  ${If} $R2 != ""
+    FileSeek $R2 0 END
+    FileWrite $R2 "$\r$\nFailure dialog: "
+    Call LxeWriteLogUTF8
+    FileClose $R2
+  ${EndIf}
+  MessageBox MB_OK|MB_ICONSTOP "$R1" /SD IDOK
   SetErrorLevel 2
   Quit
+FunctionEnd
+
+# $R1 is the combined 7za output captured by nsExec. Keep the first ERROR:
+# even when it occurs in the middle of a line (e.g. "Open ERROR: ...").
+Function LxeReadExtractionReason
+  StrCpy $LxeReasonText "7-Zip exit code $LxeResultCode"
+  StrCpy $R2 0
+  ${Do}
+    StrCpy $R3 $R1 6 $R2
+    ${If} $R3 == ""
+      Return
+    ${EndIf}
+    ${If} $R3 S== "ERROR:"
+      ${Break}
+    ${EndIf}
+    IntOp $R2 $R2 + 1
+  ${Loop}
+  StrCpy $R4 $R2
+  StrCpy $R5 0
+  ${Do}
+    StrCpy $R3 $R1 1 $R2
+    ${If} $R3 == ""
+    ${OrIf} $R3 == "$\r"
+    ${OrIf} $R3 == "$\n"
+      ${Break}
+    ${EndIf}
+    IntOp $R2 $R2 + 1
+    ${If} $R3 != " "
+    ${AndIf} $R3 != "$\t"
+      IntOp $R5 $R2 - $R4
+    ${EndIf}
+  ${Loop}
+  StrCpy $LxeReasonText $R1 $R5 $R4
+  ${If} $R5 > 600
+    StrCpy $LxeReasonText $LxeReasonText 600
+    StrCpy $LxeReasonText "$LxeReasonText..."
+  ${EndIf}
 FunctionEnd
 
 !macro LxeExtractPayload FILE
@@ -112,9 +209,12 @@ FunctionEnd
   Pop $R1
   ${If} $LxeResultCode != 0
     FileOpen $R2 "$LxeResult" w
-    FileWrite $R2 "7za exit: $LxeResultCode$\r$\n$R1"
-    FileClose $R2
-    Call LxeReadFailureReason
+    ${If} $R2 != ""
+      FileWrite $R2 "7za exit: $LxeResultCode$\r$\n"
+      Call LxeWriteLogUTF8
+      FileClose $R2
+    ${EndIf}
+    Call LxeReadExtractionReason
     Push $LxeResultCode
     Call LxeCleanupApplication
     Pop $LxeResultCode
@@ -151,6 +251,7 @@ FunctionEnd
   StrCpy $LxeResult "$TEMP\lxe-update-$0.log"
   StrCpy $LxeReason "$TEMP\lxe-update-$0.reason.txt"
   StrCpy $LxeCommitted ""
+  StrCpy $LxeRollbackFailed ""
   ClearErrors
   CreateDirectory "$LxeStage"
   ${If} ${Errors}
@@ -236,18 +337,21 @@ Function LxePromoteApplication
   !insertmacro LxeRunTransaction Promote
   ${If} $LxeResultCode == 3
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(LxeOtherSessionText)" /SD IDCANCEL IDRETRY retry_promote
-    Call LxeCleanupApplication
-    SetErrorLevel 2
-    Quit
-  ${ElseIf} $LxeResultCode != 0
-    # The helper already attempted rollback. Cleanup rolls back again only if the
-    # journal still lists moves, and discards the staged copy only after that
-    # succeeds; otherwise it keeps the backup and staged files untouched.
+  ${EndIf}
+  ${If} $LxeResultCode != 0
+    # Cleanup repeats the rollback while the journal exists and records whether
+    # it failed; only then may the dialog point at a backup that must be kept.
     Call LxeReadFailureReason
     Push $LxeResultCode
     Call LxeCleanupApplication
     Pop $LxeResultCode
-    StrCpy $LxeCommitted "failed"
+    # Cancel at the other-session prompt only needs a second dialog if cleanup left folders.
+    ${If} $LxeResultCode == 3
+    ${AndIfNot} ${FileExists} "$LxeStage\*.*"
+    ${AndIfNot} ${FileExists} "$LxeBackup\*.*"
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
     Call LxeInstallFailure
   ${EndIf}
   StrCpy $INSTDIR $LxeFinal
@@ -263,9 +367,14 @@ Function LxeCleanupApplication
   ${If} ${FileExists} "$LxeBackup\transaction.json"
     !insertmacro LxeRunTransaction Rollback
     ${If} $LxeResultCode != 0
-      StrCpy $LxeCommitted "failed"
-      Return
+      StrCpy $LxeRollbackFailed 1
+    ${Else}
+      StrCpy $LxeRollbackFailed ""
     ${EndIf}
+  ${EndIf}
+  ${If} $LxeRollbackFailed == 1
+    StrCpy $LxeCommitted "failed"
+    Return
   ${EndIf}
   # Only directories owned by this installer are discarded.
   !insertmacro LxeRunTransaction Commit
@@ -303,6 +412,7 @@ Function LxeCommitApplication
   ${EndIf}
   ${If} $1 == 0
     FileOpen $R3 "$LxeResult" a
+    FileSeek $R3 0 END
     FileWrite $R3 "$\r$\nInstalled successfully; installer cache replacement failed (Win32=$R2). Next update may download the complete installer."
     FileClose $R3
     Delete "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}.new"

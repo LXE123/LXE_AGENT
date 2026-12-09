@@ -13,9 +13,9 @@ const builder=createRequire(require.resolve("electron-builder/package.json"));
 const lib=createRequire(builder.resolve("app-builder-lib/package.json"));
 const sevenZip=lib("7zip-bin").path7za;
 const root=mkdtempSync(join(tmpdir(),"lxe-extraction "));
-const nsis=(path:string)=>path.replaceAll("$","$$");
+const nsis=(path:string)=>path.replaceAll("$",()=>"$$");
 const install=join(root,"安装"),stage=install+".new-fixture",backup=install+".old-fixture";
-const diagnostic=join(root,"diagnostic.log"),executable=join(root,"extraction.exe");
+const diagnostic=join(root,"解压.log"),executable=join(root,"extraction.exe");
 writeFileSync(join(root,"corrupt.7z"),"deliberately invalid archive");
 const source=join(root,"extraction.nsi");
 writeFileSync(source,`Unicode true
@@ -28,6 +28,8 @@ LoadLanguageFile "\${NSISDIR}\\Contrib\\Language files\\SimpChinese.nlf"
 Var installMode
 # This standalone extraction fixture runs without electron-builder's --updated flag.
 !define isUpdated '0 = 1'
+!define PRODUCT_NAME "LXE extraction fixture"
+!define APP_EXECUTABLE_FILENAME "fixture.exe"
 !define APP_INSTALLER_STORE_FILE "lxe-extraction-fixture\\installer.exe"
 !include "${nsis(resolve("apps/desktop/resources/update-installer.nsh"))}"
 Section
@@ -40,20 +42,25 @@ Section
  StrCpy $LxeStage "${nsis(stage)}"
  StrCpy $LxeBackup "${nsis(backup)}"
  StrCpy $LxeResult "${nsis(diagnostic)}"
+ StrCpy $LxeReason "${nsis(join(root,"extraction.reason.txt"))}"
  StrCpy $INSTDIR $LxeStage
  CreateDirectory $INSTDIR
  !insertmacro LxeExtractPayload "$PLUGINSDIR\\corrupt.7z"
  SetErrorLevel 99
 SectionEnd
 `);
-execFileSync(compiler,["/V2","/NOCD",source],{stdio:"inherit"});
+execFileSync(compiler,["/V2","/NOCD","/INPUTCHARSET","UTF8",source],{stdio:"inherit"});
 const child=Bun.spawn([executable,"/S"],{stdin:"ignore",stdout:"ignore",stderr:"ignore"});
 const timeout=setTimeout(()=>{try{execFileSync("taskkill",["/PID",String(child.pid),"/T","/F"],{stdio:"ignore"});}catch{}},180_000);
 let code:number;
 try{code=await child.exited;}finally{clearTimeout(timeout);}
 const detail=existsSync(diagnostic)?readFileSync(diagnostic,"utf8"):"No extraction diagnostic";
-if(code!==2||!detail.includes("7za exit: 2")||!detail.includes("Commit succeeded")||existsSync(stage)||existsSync(backup)){
+const [transaction,dialog=""]=detail.split("\r\nFailure dialog: ");
+const error=transaction.match(/ERROR:[^\r\n]*/)?.[0].trimEnd();
+if(code!==2||!transaction.includes("7za exit: 2")||!transaction.includes("Commit succeeded")||existsSync(stage)||existsSync(backup)
+ ||!error||!dialog.split(/\r?\n/).some(line=>line.endsWith(error))||dialog.includes("7-Zip exit code")
+ ||!dialog.includes("Update failed (2)")||!dialog.includes(diagnostic)){
  throw new Error(`Extraction qualification failed (exit ${code}): ${detail}; artifacts: ${root}`);
 }
 writeFileSync(join(root,"results.json"),JSON.stringify({exit_code:code,original_error_preserved:true,stage_removed:true}));
-console.log("PASS native NSIS extraction failure retains exit code and diagnostics through staging cleanup: "+root);
+console.log("PASS native NSIS extraction failure shows the 7-Zip error and preserves the UTF-8 diagnostic path after cleanup: "+root);

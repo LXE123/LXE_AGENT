@@ -39,6 +39,9 @@ function Data-Hashes {
 $before = Data-Hashes
 $appFile = Join-Path $install ($q.productName + '.exe')
 $oldProgram = (Get-FileHash -LiteralPath $appFile -Algorithm SHA512).Hash
+# The qualification builds share an Electron executable; app.asar contains the version.
+$asarFile = Join-Path $install 'resources\app.asar'
+$oldAsar = (Get-FileHash -LiteralPath $asarFile -Algorithm SHA512).Hash
 $oldCache = (Get-FileHash -LiteralPath (Join-Path $cache 'installer.exe') -Algorithm SHA512).Hash
 $locked = [IO.File]::Open($appFile, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
 try {
@@ -56,6 +59,61 @@ function Transaction-Leftovers([string]$root) {
 $leftovers = Transaction-Leftovers $install
 Assert (-not $leftovers.Count) "Failed upgrade left transaction folders: $($leftovers -join ', ')"
 Write-Host 'PASS locked installed executable prevents replacement; old program, data and cache survive; staged files removed'
+Write-Host 'Testing cleanup while the staged executable is locked'
+$parent = Split-Path -Parent $install
+$stagePrefix = (Split-Path -Leaf $install) + '.new-'
+$stage = $null
+$stageLock = $null
+$openError = ''
+$failed = Start-Process -FilePath $q.artifacts[1] -ArgumentList ('/S --updated "/D=' + $install + '"') -PassThru
+try {
+    $null = $failed.Handle
+    $deadline = [DateTime]::UtcNow.AddMinutes(5)
+    while (-not $stageLock) {
+        if ($failed.HasExited) { throw "Installer exited before the stage was locked: $($failed.ExitCode)" }
+        Assert ([DateTime]::UtcNow -lt $deadline) "Timed out waiting for the staged executable under $parent. $openError"
+        if (-not $stage) {
+            $stage = Get-ChildItem -LiteralPath $parent -Directory -Filter ($stagePrefix + '*') | Select-Object -First 1
+        }
+        if ($stage) {
+            $stagedExe = Join-Path $stage.FullName ($q.productName + '.exe')
+            if ([IO.File]::Exists($stagedExe)) {
+                # 7za can finish writing; Promote cannot rename the open file.
+                try { $stageLock = [IO.File]::Open($stagedExe, 'Open', 'Read', 'ReadWrite') }
+                catch [IO.IOException] { $openError = $_.Exception.Message }
+            }
+        }
+        if (-not $stageLock) { Start-Sleep -Milliseconds 50 }
+    }
+    # Allow time for extraction, the 180 s move retry and the 30 s cleanup retry.
+    Assert ($failed.WaitForExit(600000)) 'Locked-stage installer timed out'
+    Assert ($failed.ExitCode -eq 2) "Expected staged replacement failure, received $($failed.ExitCode)"
+} finally {
+    try {
+        if (-not $failed.HasExited) { & taskkill.exe /PID $failed.Id /T /F }
+    } finally {
+        if ($stageLock) { $stageLock.Dispose() }
+        $failed.Dispose()
+    }
+}
+Assert ((Get-FileHash -LiteralPath $appFile -Algorithm SHA512).Hash -eq $oldProgram) 'Staged lock changed the old program'
+Assert ((Get-FileHash -LiteralPath $asarFile -Algorithm SHA512).Hash -eq $oldAsar) 'Staged lock changed the old application payload'
+Assert ((Data-Hashes) -eq $before) 'Staged lock changed var'
+$leftovers = @(Transaction-Leftovers $install)
+Assert ($leftovers.Count -eq 1 -and $leftovers[0] -eq $stage.Name) "Expected only the stage to remain: $($leftovers -join ', ')"
+$transactionId = $stage.Name.Substring($stagePrefix.Length)
+$log = [IO.File]::ReadAllText((Join-Path $env:TEMP "lxe-update-$transactionId.log"))
+Assert ($log.Contains("Could not remove $($stage.FullName): ")) "Missing stage removal error: $log"
+Assert (($log -split '\r?\n') -contains "Removed $install.old-$transactionId") "Missing backup removal result: $log"
+$dialogMarker = "`r`nFailure dialog: "
+$markerIndex = $log.IndexOf($dialogMarker)
+Assert ($markerIndex -ge 0) "Missing failure dialog: $log"
+$dialog = $log.Substring($markerIndex + $dialogMarker.Length)
+Assert ($dialog.Contains("Update failed (2)") -and $dialog.Contains("Could not move ${stagedExe}: ")) "Lost the Promote failure: $dialog"
+Assert (($dialog -split '\r?\n') -contains $stage.FullName) "Dialog did not list the surviving stage: $dialog"
+Assert (-not $dialog.Contains("$install.old-$transactionId")) "Dialog listed the removed backup: $dialog"
+Remove-Item -LiteralPath $stage.FullName -Recurse -Force
+Write-Host 'PASS staged lock preserves the old program and var, removes the backup and reports the remaining stage'
 $occupied = $install + ' occupied'
 [IO.Directory]::CreateDirectory($occupied) | Out-Null
 [IO.File]::WriteAllText((Join-Path $occupied 'other-file.txt'), 'unrelated file')
@@ -156,5 +214,5 @@ public static extern bool WritePrivateProfileStringW(string section, string key,
     }
     Write-Host 'PASS silent updates of coexisting installs preserve both registry scopes when neither folder records its scope'
 }
-[IO.File]::WriteAllText((Join-Path $q.output 'install-results.json'), '{"legacy_upgrade":true,"new_upgrade":true,"var_preserved":true,"cache_matches":true,"locked_file_rollback":true,"uninstall_keep":true,"legacy_delete_ignored":true}')
+[IO.File]::WriteAllText((Join-Path $q.output 'install-results.json'), '{"legacy_upgrade":true,"new_upgrade":true,"var_preserved":true,"cache_matches":true,"locked_file_rollback":true,"locked_stage_cleanup":true,"uninstall_keep":true,"legacy_delete_ignored":true}')
 Write-Host "PASS both default and legacy deletion uninstall retain data; no real tunnel changed"
