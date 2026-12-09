@@ -13,8 +13,11 @@ import { ConfirmDialog } from "../../shared/ui/dialog";
 import "./permissions.css";
 
 const modes = ["read-only", "workspace-write", "danger-full-access"] as const;
-const icons = { "read-only": ShieldCheck, "workspace-write": Shield, "danger-full-access": ShieldAlert };
-const labels = { "read-only": "Read Only", "workspace-write": "Workspace Write", "danger-full-access": "Full access" };
+export const permissionOptions = {
+  "workspace-write": { label: "Workspace Write", description: "workspaceWrite", icon: Shield },
+  "read-only": { label: "Read Only", description: "readOnly", icon: ShieldCheck },
+  "danger-full-access": { label: "Full access", description: "fullAccess", icon: ShieldAlert },
+} as const;
 
 /** Mount by session id: responses for a previous session only update that session's query. */
 export function PermissionPicker({ sessionId, initialMode, ready }: { sessionId: string; initialMode: PermissionMode; ready: boolean }) {
@@ -22,7 +25,7 @@ export function PermissionPicker({ sessionId, initialMode, ready }: { sessionId:
   const query = useSessionPermissionQuery(sessionId, ready);
   const mutation = useSessionPermissionMutation();
   const current = query.data ?? initialMode;
-  const Icon = icons[current];
+  const { icon: Icon, label } = permissionOptions[current];
   const { triggerProps, menuProps } = useMenu({ placement: "top-start" });
   const [confirm, setConfirm] = useState(false), [saving, setSaving] = useState(false), [error, setError] = useState("");
   const busy = useRef(false);
@@ -35,18 +38,17 @@ export function PermissionPicker({ sessionId, initialMode, ready }: { sessionId:
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { busy.current = false; setSaving(false); }
   };
-  const descriptions = { "read-only": t.readOnly, "workspace-write": t.workspaceWrite, "danger-full-access": t.fullAccess };
   return <div className="conversation-model-picker permission-picker">
     <button type="button" {...triggerProps} className="composer-toolbar-control conversation-model-trigger" disabled={!ready || saving || !sessionId}
-      aria-label={`${t.mode}: ${labels[current]}`}>
-      <Icon size={ICON.md} strokeWidth={1.75} /><span>{labels[current]}</span><ChevronDown size={ICON.xs} />
+      aria-label={`${t.mode}: ${label}`}>
+      <Icon size={ICON.md} strokeWidth={1.75} /><span>{label}</span><ChevronDown size={ICON.xs} />
     </button>
     <Menu {...menuProps} label={t.mode} className="permission-menu">
-      {modes.map(mode => <MenuItemRadio key={mode} checked={mode === current} icon={icons[mode]}
-        description={descriptions[mode]} onSelect={() => {
+      {modes.map(mode => <MenuItemRadio key={mode} checked={mode === current} icon={permissionOptions[mode].icon}
+        description={t[permissionOptions[mode].description]} onSelect={() => {
           if (mode === current) return;
           if (mode === "danger-full-access") { setError(""); setConfirm(true); } else void save(mode);
-        }}>{labels[mode]}</MenuItemRadio>)}
+        }}>{permissionOptions[mode].label}</MenuItemRadio>)}
     </Menu>
     {!confirm && (error || query.error) ? <InlineError className="permission-error">{error || (query.error instanceof Error ? query.error.message : String(query.error))}</InlineError> : null}
     {confirm ? <FullAccessConfirmation pending={saving} ready={ready} error={error} onCancel={() => { if (!busy.current) setConfirm(false); }} onConfirm={() => void save("danger-full-access")} /> : null}
@@ -84,7 +86,7 @@ export function ApprovalCard({ request, count, onChanged, onBusy }: { request: P
   return <Panel title={title} headingLevel={3} data-testid="permission-approval" aria-busy={busy} data-request-id={request.request_id}
     actions={count > 1 ? <span className="permission-approval-count">{count} {t.pending}</span> : undefined}>
     <div className="permission-approval-body">
-      <p className="permission-approval-mode">{t.requestedMode} <strong>{labels[request.target_mode]}</strong></p>
+      <p className="permission-approval-mode">{t.requestedMode} <strong>{permissionOptions[request.target_mode].label}</strong></p>
       <p className="permission-approval-reason">{request.justification}</p>
       <ApprovalOperation request={request} />
     </div>

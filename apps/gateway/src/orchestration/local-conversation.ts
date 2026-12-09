@@ -22,7 +22,7 @@ import { accessSync, constants } from "node:fs";
 import type { ChannelAdapter } from "../channels/registry";
 import type { OutboundRequest, ResponseRouteRecord } from "../state/models";
 import { SchedulerBusyError, type SchedulerJobStateEvent, type SessionScheduler } from "./scheduler";
-import { AutomationBlockedError } from "./automations";
+import { AutomationBlockedError, AutomationPreparationError } from "./automations";
 
 const DESKTOP_PLATFORM = "desktop";
 const DESKTOP_USER_ID = "desktop-local";
@@ -186,7 +186,11 @@ export class LocalConversationController {
 
     if (automation) {
       automation.assertCurrent();
-      await automation.prepareSession?.();
+      try {
+        await automation.prepareSession?.();
+      } catch (error) {
+        throw new AutomationPreparationError(error instanceof Error ? error.message : String(error), { cause: error });
+      }
     }
     const turnId = automation?.turn_id ?? this.id();
     const messageId = this.id();

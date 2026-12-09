@@ -5,6 +5,8 @@ import { DESKTOP_MCP_NAME, parseDashboardRpcCall, type AutomationDefinition, typ
 import { startDesktopPipe } from "@lxe/desktop-protocol/local-pipe-server";
 import { desktopTools } from "../../mcp/tools";
 
+const PERMISSION_RANK = { "read-only": 0, "workspace-write": 1, "danger-full-access": 2 } as const;
+
 const object = (value: unknown): Record<string, unknown> => {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Desktop tool arguments must be an object");
   return value as Record<string, unknown>;
@@ -90,7 +92,8 @@ export class DesktopAutomations {
       text: `[定时任务：${run.definition.name}]\n\n${run.definition.prompt}`,
       client_message_id: `automation:${run.id}`,
     }, { id: run.automation_id, session_id: run.session_id, turn_id: run.turn_id, fresh: target.mode === "new", assertCurrent,
-      ...(target.mode === "new" && (target.model || target.effort !== undefined) ? { prepareSession: async () => {
+      ...(target.mode === "new" && (target.permission_mode || target.model || target.effort !== undefined) ? { prepareSession: async () => {
+        if (target.permission_mode) await this.options.runtime.dashboardCall({ operation: "sessions.permission.set", input: { session_id: run.session_id, permission_mode: target.permission_mode } });
         if (target.model) await this.options.runtime.dashboardCall({ operation: "models.update", input: { ...target.model, session_id: run.session_id, remember_default: false } });
         if (target.effort !== undefined) await this.options.runtime.dashboardCall({ operation: "models.thinking.update", input: { level: target.effort, session_id: run.session_id, remember_default: false } });
       } } : {}),
@@ -173,6 +176,18 @@ export class DesktopAutomations {
       if (args.mode === "create" || args.mode === "update") {
         const definition = object(structuredClone(args.definition));
         const target = object(definition.target);
+        if ("permission_mode" in target) throw new Error("Only the user can set target.permission_mode in the scheduled task editor");
+        if (args.mode === "update" && target.mode === "new" && typeof args.id === "string") {
+          const previous = this.service.get(args.id.trim()).target;
+          if (previous.mode === "new" && previous.permission_mode) {
+            // An Agent may not rewrite a task that runs with more access than its own conversation has.
+            const own = (await this.options.runtime.dashboardCall({ operation: "sessions.detail", input: { session_id: caller.session_id, message_limit: 1 } })).session.permission_mode;
+            if (PERMISSION_RANK[previous.permission_mode] > (PERMISSION_RANK[own] ?? -1)) {
+              throw new Error(`This task runs with ${previous.permission_mode}, above this chat's ${own}; ask the user to edit it in the scheduled task editor`);
+            }
+            target.permission_mode = previous.permission_mode;
+          }
+        }
         if (target.mode === "reuse" && target.session_id === "current") target.session_id = caller.session_id;
         call = parseDashboardRpcCall({ operation: "automations.save", input: { definition,
           ...(args.mode === "update" ? { id: args.id, version: args.version } : {}) } });

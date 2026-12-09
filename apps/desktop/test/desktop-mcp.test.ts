@@ -25,11 +25,12 @@ test("real Runtime -> managed MCP stdio -> authenticated desktop pipe -> persist
   const db = new Database(join(root,"gateway.sqlite3"));
   const environment: Record<string,string|undefined> = {};
   let active = true;
+  let callerMode = "workspace-write";
   const app = new DesktopAutomations({ store: new NodeAutomationStore(db as unknown as DatabaseSync), environment,
     node: process.execPath, script: join(import.meta.dir,"../src/mcp/server.ts"), changed() {}, onError(error) { throw error; },
     runtime: { isReady:true, dashboardCall: async (call: {operation:string}) => {
       if (call.operation === "sessions.workspaces") return {items:[{workspace_id:"ws",directory:root}]};
-      if (call.operation === "sessions.detail") return {session:{source_summary:{platform:"desktop"}}};
+      if (call.operation === "sessions.detail") return {session:{source_summary:{platform:"desktop"},permission_mode:callerMode}};
       throw new Error(`unexpected RPC ${call.operation}`);
     } } as unknown as ConstructorParameters<typeof DesktopAutomations>[0]["runtime"],
     composition: { parts:{scheduler:{isSessionDeletionFenced:()=>false,activeRun:()=> active ? {jobId:"t1", originJob:{source:{platform:"desktop"}},cancelled:false} : undefined}} } as unknown as ConstructorParameters<typeof DesktopAutomations>[0]["composition"],
@@ -57,6 +58,37 @@ test("real Runtime -> managed MCP stdio -> authenticated desktop pipe -> persist
       expect(connection.protocolVersion).toBe("2026-07-28");
       expect((await connection.callTool("automation_list",{})).isError).toBe(true);
       expect((await connection.callTool("automation_list",{},undefined,{"lxe.desktop/caller":{session_id:"s1",turn_id:"t1",tool_call_id:"foreign",platform:"feishu"}})).isError).toBe(true);
+      const schema = connection.tools.find(tool => tool.name === "automation_update")?.inputSchema;
+      expect(schema).toBeDefined();
+      expect(JSON.stringify(schema)).not.toContain("permission_mode");
+      const caller = { "lxe.desktop/caller": { session_id: "s1", turn_id: "t1", tool_call_id: "edit", platform: "desktop" } };
+      const target = { mode: "new", workspace_id: "ws" } as const;
+      const definition = { name: "check", prompt: "report", timezone: "UTC", schedule: { kind: "interval", minutes: 60 } as const, target };
+      const task = app.service.list()[0]!;
+      const configured = await app.service.save({ id: task.id, version: task.version,
+        definition: { ...definition, target: { ...target, permission_mode: "read-only" } } });
+      const update = { mode: "update", id: configured.id, version: configured.version };
+      for (const args of [{ mode: "create" }, update]) {
+        const rejected = await connection.callTool("automation_update", { ...args,
+          definition: { ...definition, target: { ...target, permission_mode: "danger-full-access" } } }, undefined, caller);
+        expect(rejected.isError).toBe(true);
+        expect(rejected.content[0]?.text).toContain("Only the user can set target.permission_mode");
+      }
+      const edit = await connection.callTool("automation_update", { ...update, definition: { ...definition, prompt: "updated report" } }, undefined, caller);
+      expect(edit.isError).not.toBe(true);
+      expect(app.service.get(task.id)).toMatchObject({ prompt: "updated report", target: { ...target, permission_mode: "read-only" } });
+      // A chat may not rewrite a task that runs with more access than the chat itself has.
+      const elevated = await app.service.save({ id: task.id, version: app.service.get(task.id).version,
+        definition: { ...definition, target: { ...target, permission_mode: "danger-full-access" } } });
+      const elevatedUpdate = { mode: "update", id: elevated.id, version: elevated.version };
+      const escalation = await connection.callTool("automation_update", { ...elevatedUpdate, definition: { ...definition, prompt: "anything" } }, undefined, caller);
+      expect(escalation.isError).toBe(true);
+      expect(escalation.content[0]?.text).toContain("above this chat's workspace-write");
+      expect(app.service.get(task.id)).toMatchObject({ prompt: "report", target: { permission_mode: "danger-full-access" } });
+      callerMode = "danger-full-access";
+      const trusted = await connection.callTool("automation_update", { ...elevatedUpdate, definition: { ...definition, prompt: "full report" } }, undefined, caller);
+      expect(trusted.isError).not.toBe(true);
+      expect(app.service.get(task.id)).toMatchObject({ prompt: "full report", target: { ...target, permission_mode: "danger-full-access" } });
       active=false;
       expect((await connection.callTool("automation_list",{},undefined,{"lxe.desktop/caller":{session_id:"s1",turn_id:"t1",tool_call_id:"stale",platform:"desktop"}})).isError).toBe(true);
     } finally { await connection.close(); }
