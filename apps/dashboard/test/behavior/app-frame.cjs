@@ -37,22 +37,23 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
     }); void 0`);
     await click(".sidebar-settings-button");
     await js(`[...document.querySelectorAll('.desktop-settings-nav-item')].find(el => el.querySelector('strong')?.textContent === "Account & Cloud").click()`);
-    const notice = "document.querySelector('.desktop-account-panel [role=status]')?.textContent";
+    const notice = "document.querySelector('.desktop-cloud-identity .ui-notice[role=status]')?.textContent";
     const actions = "[...document.querySelectorAll('.desktop-account-actions button')].map(el => el.textContent)";
     await waitFor(notice + " === 'Offline — showing cached account info'", "offline notice");
     assert.ok(await js("document.querySelector('.desktop-settings-content').textContent.includes('Cached fixture')"));
     assert.deepEqual(await js(actions), ["Sign out", "Retry"]);
     const retry = () => js(`[...document.querySelectorAll('.desktop-account-actions button')].find(el => el.textContent === "Retry").click()`);
     await retry();
-    await waitFor("document.querySelector('.desktop-account-panel [role=alert]')?.textContent === 'HTTP 404'", "API error");
+    await waitFor("document.querySelector('.desktop-cloud-identity [role=alert]')?.textContent === 'HTTP 404'", "API error");
     assert.equal(await js(notice), undefined);
+    assert.deepEqual(await js(actions), ["Sign in with Feishu instead", "Sign out", "Retry"]);
     assert.equal(await js("document.querySelector('.desktop-settings-content').textContent.includes('Cached fixture')"), false);
     await retry();
     await waitFor("document.querySelector('.desktop-settings-content').textContent.includes('Refreshed fixture')", "refreshed profile");
     assert.equal(await js(notice), undefined);
     assert.deepEqual(await js(actions), ["Sign out"]);
     await click(".desktop-account-actions button");
-    await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu'", "signed-out account");
+    await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu instead'", "device restored after sign-out");
     await click(".desktop-account-actions button");
     await waitFor("document.querySelector('.desktop-settings-content').textContent.includes('Account fixture')", "account name");
     const identity = ".desktop-account-identity";
@@ -62,7 +63,17 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
     assert.equal(departments.left, name.left);
     assert.ok(departments.top >= name.bottom && departments.top - name.bottom <= 8, "departments sit just below the name");
     await click(".desktop-account-actions button");
-    await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu'", "logged out");
+    await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu instead'", "logged out");
+    await js(`Object.assign(window.lxe.desktop, {
+      signInAccount: () => new Promise(resolve => { window.finishLogin = resolve; }),
+      cancelAccountLogin: async () => {}, getAccount: async () => null
+    }); void 0`);
+    await click(".desktop-account-actions button");
+    await waitFor("document.querySelector('.desktop-account-actions [role=status]')?.textContent === 'Waiting for browser authorization…'", "login waiting");
+    await click(".desktop-account-actions button");
+    await js("window.finishLogin({name:'Cancelled account', departments:[], department_sync_status:'ok'})");
+    await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu instead'", "cancelled login");
+    assert.equal(await js("document.querySelector('.desktop-account-identity h4').textContent"), "Finance-PC-01");
   });
   await step("appearance settings send the selected mode, including a return to system", async () => {
     await load("?app=1&workspaces=1&contracts=1&theme=system&language=en");

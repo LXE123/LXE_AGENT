@@ -700,6 +700,7 @@ export const ZH_TEXT = {
     },
     erpConfiguredCount: (count: number, total: number) => `已配置 ${count}/${total}`,
     account: { signIn: "使用飞书登录", signOut: "退出登录", cancel: "取消登录", waiting: "等待浏览器授权…",
+      signInInstead: "改用飞书账号登录",
       expired: "飞书账号会话已失效或已被管理员停用，请重新登录或退出账号", signInAgain: "重新登录", identity: "飞书账号",
       deviceFallback: "已保留此目录的设备绑定。退出飞书账号后即可使用或切换绑定。",
       deviceEnrollmentHint: "如需通过 WireGuard 接入内网，请退出飞书账号，再导入设备文件。",
@@ -753,7 +754,11 @@ export const ZH_TEXT = {
       themeAria: "外观主题"
     },
     cloud: {
-      description: "管理飞书登录，查看云端连接和当前权限，打开已授权的公司页面。",
+      description: "你的身份、能打开的公司页面和权限。",
+      networkIdentity: "通过公司内网识别此设备", wireguardIdentity: "通过 WireGuard 设备接入",
+      notConnected: "未连接云端", signInHint: "登录后同步公司模型、业务权限和公司页面入口。",
+      importDevice: "在公司内网？导入设备文件",
+      advanced: "高级", advancedHint: "模型缓存、WireGuard 接入",
       unconfiguredBadge: "未配置",
       unsupportedBadge: "平台不支持",
       unsupportedHint: "请使用 Windows 10/11 x64 安装包，或在 Apple Silicon Mac 开发版中导入设备文件。",
@@ -800,7 +805,7 @@ export const ZH_TEXT = {
         switchedRetry: (device: string) => `已切换到 ${device || "新设备"}，等待联网验证`
       },
       nativeAccess: {
-        title: "云端状态", locale: "zh-CN", checked: "最近验证", clearCache: "清除本目录模型缓存",
+        locale: "zh-CN", checked: "最近验证", refresh: "刷新", clearCache: "清除缓存", clearConfirm: "清除",
         cacheHint: "模型缓存保存在本目录。清除后，连接云端并刷新即可重新同步。",
         states: { pending: "等待连接", checking: "正在验证身份", connected: "云端已连接", offline: "云端离线", denied: "云端访问被拒绝", error: "云端访问异常" },
         models: { pending: "等待模型同步", ready: "云端模型已同步", cached: "模型使用缓存", unavailable: "暂无可用云端模型", upgrade_required: "使用云端模型需要升级 Agent" },
@@ -813,6 +818,9 @@ export const ZH_TEXT = {
         unassigned: "未分配",
         labelLocale: "zh-CN",
         details: "权限详情", errorDetails: "查看错误详情",
+        scopeState: (name: string, state: string) => `${name}${state}`,
+        skillCount: (n: number) => `${n} 类技能`, featureCount: (n: number) => `${n} 项桌面功能`,
+        serviceCount: (n: number) => `${n} 项业务服务`, actionCount: (n: number) => `${n} 项 ERP 操作`,
         allSkills: "全部技能", allFeatures: "全部桌面功能", allServices: "全部业务服务", allActions: "全部操作",
         notes: {
           verified: "", cached: "本次未更新，正在使用上次验证的权限。", pending_verification: "正在等待云端验证权限。",
@@ -823,14 +831,12 @@ export const ZH_TEXT = {
           actions: { purchase_import: "采购导入", purchase_cancel: "撤销采购", packing_confirm: "装箱确认", packing_cancel: "撤销装箱",
           packing_sp_update: "装箱 SP 映射", reconciliation_adjust: "对账调整", inventory_import: "历史库存补录", inventory_cancel: "撤销库存补录", supplier_rename: "供应商更名" },
         },
-        contextTitle: "当前身份与权限", previousDevice: "上次确认的设备",
-        enrollmentTitle: "内网设备接入",
-        enrollmentAdvanced: "内网设备接入（WireGuard 备用）",
+        previousDevice: "上次确认的设备", enrollmentTitle: "WireGuard 设备接入",
         enrollmentUnconfigured: "本目录尚未配置接入；不影响模型同步和已授权的网页登录。",
         enrollmentHint: "公司 VPN 已连接时，模型和网页登录可自动识别设备。此处仅管理本目录的设备接入与隧道。",
         server: "公司服务器", device: "当前设备", skills: "可见技能类别", features: "桌面功能",
         services: "业务服务", actions: "ERP 操作", unknown: "待查询", empty: "未授权",
-        refresh: "刷新权限", confirm: "确认使用当前设备",
+        confirm: "确认使用当前设备",
         changed: "当前网络设备身份已变化，原权限已清空。请确认后重新查询；此操作不转移凭据或历史数据。",
         checked: "最近验证", loginMissing: "验证设备后即可打开已授权网页。",
         status: {
@@ -843,16 +849,14 @@ export const ZH_TEXT = {
         }
       },
       shortcuts: {
-        title: "快速访问",
-        description: "使用系统默认浏览器打开公司云端页面。",
+        title: "公司页面",
         unavailable: "连接后可用",
         agentTitle: "Agent 数据看板",
         agentDescription: "查看运行数据与使用统计",
         erpTitle: "FBA ERP",
         erpDescription: "查看采购、合同与库存对账",
         adminTitle: "云端管理后台",
-        adminDescription: "管理设备与服务配置",
-        adminBadge: "管理员"
+        adminDescription: "管理设备与服务配置"
       }
     },
     base: {
@@ -1661,6 +1665,7 @@ export const UI_TEXT: Record<Language, UiText> = {
       },
       erpConfiguredCount: (count: number, total: number) => `Configured ${count}/${total}`,
       account: { signIn: "Sign in with Feishu", signOut: "Sign out", cancel: "Cancel sign-in", waiting: "Waiting for browser authorization…",
+        signInInstead: "Sign in with Feishu instead",
         expired: "Your Feishu session expired or an administrator disabled your account. Sign in again or sign out.",
         signInAgain: "Sign in again", identity: "Feishu account",
         deviceFallback: "This directory retains its device binding. Sign out of Feishu to use or switch the binding.",
@@ -1715,7 +1720,11 @@ export const UI_TEXT: Record<Language, UiText> = {
         themeAria: "Appearance theme"
       },
       cloud: {
-        description: "Manage Feishu sign-in, check your cloud connection and permissions, and open company pages you have access to.",
+        description: "Your identity, the company pages you can open, and your permissions.",
+        networkIdentity: "Recognized on the company network", wireguardIdentity: "Connected with WireGuard enrollment",
+        notConnected: "Not connected", signInHint: "Sign in to sync company models, permissions, and links to company pages.",
+        importDevice: "On the company network? Import a device file",
+        advanced: "Advanced", advancedHint: "Model cache, WireGuard enrollment",
         unconfiguredBadge: "Not configured",
         unsupportedBadge: "Unsupported platform",
         unsupportedHint: "Use the Windows 10/11 x64 installer or the Apple Silicon Mac development build.",
@@ -1762,7 +1771,7 @@ export const UI_TEXT: Record<Language, UiText> = {
           switchedRetry: (device: string) => `Switched to ${device || "the new device"}; waiting for network verification`
         },
         nativeAccess: {
-        title: "Cloud status", locale: "en-US", checked: "Last verified", clearCache: "Clear model cache in this directory",
+        locale: "en-US", checked: "Last verified", refresh: "Refresh", clearCache: "Clear cache", clearConfirm: "Clear",
         cacheHint: "Models are cached in this directory. After clearing the cache, refresh while connected to sync again.",
         states: { pending: "Waiting for connection", checking: "Verifying identity", connected: "Connected to the cloud", offline: "Cloud offline", denied: "Cloud access denied", error: "Cloud access error" },
         models: { pending: "Waiting for models", ready: "Cloud models synchronized", cached: "Using cached models", unavailable: "No cloud models available", upgrade_required: "Upgrade Agent to use cloud models" },
@@ -1775,6 +1784,11 @@ export const UI_TEXT: Record<Language, UiText> = {
           unassigned: "Unassigned",
           labelLocale: "en-US",
           details: "Permission details", errorDetails: "View error details",
+          scopeState: (name: string, state: string) => `${name}: ${state}`,
+          skillCount: (n: number) => `${n} skill type${n === 1 ? "" : "s"}`,
+          featureCount: (n: number) => `${n} desktop feature${n === 1 ? "" : "s"}`,
+          serviceCount: (n: number) => `${n} business service${n === 1 ? "" : "s"}`,
+          actionCount: (n: number) => `${n} ERP action${n === 1 ? "" : "s"}`,
           allSkills: "All skills", allFeatures: "All desktop features", allServices: "All business services", allActions: "All actions",
           notes: {
             verified: "", cached: "This refresh did not update permissions. Using the last verified result.", pending_verification: "Waiting for the server to verify permissions.",
@@ -1785,14 +1799,12 @@ export const UI_TEXT: Record<Language, UiText> = {
             actions: { purchase_import: "Import purchases", purchase_cancel: "Cancel purchases", packing_confirm: "Confirm packing", packing_cancel: "Cancel packing",
             packing_sp_update: "Packing SP mapping", reconciliation_adjust: "Adjust reconciliation", inventory_import: "Import historical inventory", inventory_cancel: "Cancel inventory import", supplier_rename: "Rename suppliers" },
           },
-          contextTitle: "Current identity and permissions", previousDevice: "Last confirmed device",
-          enrollmentTitle: "Intranet device access",
-          enrollmentAdvanced: "Intranet device access (WireGuard fallback)",
+          previousDevice: "Last confirmed device", enrollmentTitle: "WireGuard enrollment",
           enrollmentUnconfigured: "This directory is not enrolled. Model sync and authorized web login are available independently.",
           enrollmentHint: "On the company VPN, models and web login recognize this device automatically. This section manages enrollment and the tunnel for this directory.",
           server: "Company server", device: "Current device", skills: "Visible skill categories", features: "Desktop features",
           services: "Business services", actions: "ERP actions", unknown: "Awaiting query", empty: "No grants",
-          refresh: "Refresh permissions", confirm: "Confirm current device",
+          confirm: "Confirm current device",
           changed: "The network device identity changed. Previous grants were cleared. Confirm to query again; credentials and historical data are not transferred.",
           checked: "Last verified", loginMissing: "Verify the device to open authorized web pages.",
           status: {
@@ -1805,16 +1817,14 @@ export const UI_TEXT: Record<Language, UiText> = {
           }
         },
         shortcuts: {
-          title: "Quick access",
-          description: "Open company cloud pages in your default browser.",
+          title: "Company pages",
           unavailable: "Available when connected",
           agentTitle: "Agent dashboard",
           agentDescription: "View runtime data and usage statistics",
           erpTitle: "FBA ERP",
           erpDescription: "Review purchases, contracts, and inventory",
           adminTitle: "Cloud administration",
-          adminDescription: "Manage devices and service configuration",
-          adminBadge: "Admin"
+          adminDescription: "Manage devices and service configuration"
         }
       },
       base: {

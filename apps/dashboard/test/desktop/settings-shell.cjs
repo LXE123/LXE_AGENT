@@ -13,7 +13,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
     assert.equal(await js("Boolean(document.querySelector('.sidebar-settings-button'))"), false);
     assert.equal(await js("document.querySelector('.desktop-settings-nav-item[aria-current=page] strong').textContent"), "Account & Cloud");
     assert.ok(await js("document.querySelector('.desktop-onboarding-footer').textContent.includes('Sign in with Feishu')"));
-    await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu'", "onboarding sign-in");
+    await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu instead'", "onboarding with a recognized device");
     await js(`Object.assign(window.lxe.desktop, {
       getAccount: async () => ({ name: "Expired account", departments: [], department_sync_status: "ok", expired: true }),
       signInAccount: async () => ({ name: "Active account", departments: [], department_sync_status: "ok" }),
@@ -28,7 +28,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
     await selectSection("Appearance"); await selectSection("Account & Cloud");
     await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in again'", "restored expired account");
     await click(actions + ":last-child");
-    await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu'", "signed out from lock");
+    await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu instead'", "signed out from lock");
   });
 
   await step("complete setup renders the app and each settings section", async () => {
