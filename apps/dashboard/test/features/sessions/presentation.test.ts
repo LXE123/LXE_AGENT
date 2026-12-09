@@ -1,23 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { acknowledgeConversationSend, conversationRows, type PendingMessage } from "../../../src/features/sessions/presentation";
 import { boundConversationWindow, appendConversationWindow, prependConversationWindow } from "../../../src/features/sessions/model";
-import { answer, detail, meta, liveTurn, tool, user } from "./conversation-fixture";
+import { answer, detail, meta, liveTurn, user } from "./conversation-fixture";
 
 const page = (start:number,end:number) => detail(Array.from({length:end-start},(_,i) =>
   user(String(start+i),"message",{display_group_id:"g"+(start+i),turn_id:undefined})));
 const pending: PendingMessage = {pendingId:"client",sessionId:"s",text:"same text",attachments:[],createdAt:1000};
 const stored = user("client",pending.text);
 const turn = liveTurn([], {client_message_id:"client",message_id:"server",text:pending.text,state:"completed"});
-test("only imagegen artifacts are shown as generated images across history and live reconciliation", () => {
-  const generated = { artifact_id: "a", name: "image.png", turn_id: "turn", tool_call_id: "image-call" };
-  const ordinary = { ...generated, artifact_id: "b", tool_call_id: "other-call" };
-  const turns = [meta("turn", { artifacts: [ordinary, generated, generated] })];
-  const calls = [tool("image-call", "imagegen"), tool("other-call", "exec")];
-  for (const rows of [conversationRows(detail([stored, ...calls], turns), [], []),
-    conversationRows(detail([stored], turns), [liveTurn(calls)], [])]) {
-    expect(rows.find(row => row.kind === "artifacts")?.artifacts).toEqual([ordinary, { ...generated, generatedImage: true }]);
-  }
-});
 test("steering stays between generations in history, partial history and live snapshots", () => {
   const before = answer("before","Checking",{presentation:"process"});
   const steering = user("second","New direction",{steering:true});

@@ -538,10 +538,6 @@ export interface DashboardRpcSpec extends AutomationRpcSpec {
     input: { session_id: string; artifact_id: string };
     result: DesktopConversationFileOpenPayload;
   };
-  "sessions.artifact.thumbnail": {
-    input: { session_id: string; artifact_id: string };
-    result: { data_url: string };
-  };
   "sessions.file.reveal": {
     input: { session_id: string; artifact_id: string };
     result: DesktopConversationFileRevealPayload;
@@ -611,7 +607,7 @@ export type AgentDashboardRpcOperation = Exclude<
   DashboardRpcOperation,
   AutomationOperation | "commands.list" | "channels.health" | "sessions.send" | "sessions.stop" | "sessions.activity"
     | "sessions.status.list" | "sessions.status.ack"
-    | "sessions.file.open" | "sessions.file.reveal" | "sessions.artifact.thumbnail" | "sessions.attachment.open" | "sessions.attachment.preview" | "sessions.image_view.preview"
+    | "sessions.file.open" | "sessions.file.reveal" | "sessions.attachment.open" | "sessions.attachment.preview" | "sessions.image_view.preview"
 >;
 
 export type AgentDashboardRpcCall<
@@ -917,7 +913,6 @@ export function parseDashboardRpcCall(value: unknown): DashboardRpcCall {
       validateSessionStatusRequest({action:"ack",...input});
       return {operation,input:{session_id:input.session_id as string,turn_id:input.turn_id as string,version:input.version as number}};
     case "sessions.file.open":
-    case "sessions.artifact.thumbnail":
     case "sessions.file.reveal":
       exactKeys(input, ["session_id", "artifact_id"], `${operation}.input`);
       return { operation, input: {
@@ -1057,7 +1052,6 @@ export function parseAgentDashboardRpcCall(value: unknown): AgentDashboardRpcCal
     || call.operation === "sessions.status.list"
     || call.operation === "sessions.status.ack"
     || call.operation === "sessions.file.open"
-    || call.operation === "sessions.artifact.thumbnail"
     || call.operation === "sessions.file.reveal"
     || call.operation === "sessions.attachment.open"
     || call.operation === "sessions.attachment.preview"

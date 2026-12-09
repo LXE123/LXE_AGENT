@@ -15,9 +15,6 @@ import "../../../src/desktop/windows-titlebar.css";
 const imageSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540"><rect width="960" height="540" fill="#dbeafe"/><rect x="80" y="80" width="800" height="380" rx="28" fill="#2563eb"/><text x="480" y="270" text-anchor="middle" fill="white" font-size="48">Image preview</text></svg>';
 const smallImageSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" rx="18" fill="#dbeafe"/><circle cx="48" cy="48" r="27" fill="#2563eb"/></svg>';
 setDashboardTransportForTests({ call: async call => {
-  if (call.operation === "sessions.artifact.thumbnail" && call.input.artifact_id === "图.png") {
-    return { data_url: "/fixtures/" + encodeURIComponent("图.png") };
-  }
   if (call.operation === "sessions.attachment.preview") {
     calls.push(`attachment:${call.input.variant}`);
     const svg = call.input.attachment_id === "small.svg" ? smallImageSvg : imageSvg;
@@ -82,9 +79,6 @@ function Fixture() {
   const [session, setSession] = useState("first"), [cards, setCards] = useState(false), [images, setImages] = useState(false);
   (window as any).previewFixture = { session, calls, pending, workers, watches, cards: setCards, images: setImages, slowPrepare: (value: boolean) => { slowPrepare = value; }, fault: (path: string, kind?: "not_found" | "permission_denied") => { if (kind) faults.set(path, kind); else faults.delete(path); }, appFailure: (value: boolean) => { appFailure = value; }, openFailure: (value: boolean) => { openFailure = value; }, removeTreeFile: () => { removedTreeFile = true; version = String(Number(version) + 1); }, diagnostics: () => ({ reading: readingState("first", "first文档.md"), scroll: document.querySelector(".file-text-scroll")?.scrollTop, visible: document.visibilityState, focused: document.hasFocus() }), slow: (value: boolean) => { slow = value; }, change: () => { version = String(Number(version) + 1); }, switchSession: () => setSession(s => s === "first" ? "second" : "first") };
   return <FilePreviewLayout sessionId={session}><Controls session={session} />{images ? <div id="chat-images" style={{ padding: 20, minWidth: 260 }}>
-    <UnifiedConversationRow row={{ id: "generated", kind: "artifacts", groupId: "test", turnId: "test", createdAt: 1,
-      artifacts: [{ artifact_id: "图.png", turn_id: "test", tool_call_id: "imagegen-call", name: "图.png", generatedImage: true }] }}
-      expanded={false} onToggle={() => {}} onOpenFile={async () => {}} onRevealFile={async () => {}} onOpenAttachment={async () => {}} attachmentSessionId={session} />
     <div id="chat-image-card"><UnifiedConversationRow row={{ id: "test-image", kind: "artifacts", groupId: "test", turnId: "test", createdAt: 1, artifacts: [{ artifact_id: "截图示例.svg", turn_id: "test", tool_call_id: "fixture", name: "截图示例.svg" }] }} expanded={false} onToggle={() => {}} onOpenFile={async () => {}} onRevealFile={async () => {}} onOpenAttachment={async () => {}} attachmentSessionId={session} /></div>
     <SentAttachmentList key={session} attachments={[
       { attachment_id: "图.png", name: "已发送图片.png", media_type: "image/png", size_bytes: 100 },

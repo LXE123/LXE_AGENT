@@ -1,4 +1,4 @@
-import { DashboardRpcError, type SessionFileRef } from "@lxe/desktop-protocol";
+import type { SessionFileRef } from "@lxe/desktop-protocol";
 import { previewConversationAttachment, previewConversationImageView } from "../../conversations/conversation-artifacts";
 import type { DashboardHandlerContext, DashboardHandlers } from "./context";
 
@@ -13,12 +13,6 @@ async function openFile(context: DashboardHandlerContext, ref: SessionFileRef, r
 }
 
 export const fileHandlers: DashboardHandlers = {
-  "sessions.artifact.thumbnail": async ({ input }, { runtime, thumbnails }) => {
-    const path = await runtime.resolveArtifact(input.session_id, input.artifact_id);
-    if (!path) throw new DashboardRpcError("not_found", "Artifact is not part of this conversation");
-    return { data_url: await thumbnails.thumbnail(path, 800) };
-  },
-
   "sessions.file.open": async (call, context) => {
     const { ok, error } = await openFile(context, { session_id: call.input.session_id, kind: "artifact", id: call.input.artifact_id });
     return { opened: ok, error };
