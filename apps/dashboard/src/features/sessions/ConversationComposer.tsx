@@ -127,10 +127,10 @@ export function ConversationModelPicker({
 }) {
   const t = useUiText();
   const { triggerProps, menuProps } = useMenu({ placement: "top-end" });
-  const choices = useMemo(() => conversationModelChoices(models), [models]);
+  const choices = useMemo(() => conversationModelChoices(models, t.models.credentialCloud), [models, t.models.credentialCloud]);
   const triggerLabel = loading
     ? t.common.loading
-    : current?.credential_source === "cloud" ? "云端" : currentModelDisplayName(current) || t.models.modelOptionUnavailable;
+    : current?.credential_source === "cloud" ? t.models.credentialCloud : currentModelDisplayName(current) || t.models.modelOptionUnavailable;
 
   return (
     <div className="conversation-model-picker">

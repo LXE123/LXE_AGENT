@@ -1,5 +1,6 @@
 import { Check } from "lucide-react";
 import { ICON } from "../../shared/icon-size";
+import { useUiText } from "../../shared/i18n";
 import { Picker } from "../../shared/ui/picker";
 
 export function ChoiceField({ name, label, value, options, onChange }: {
@@ -18,7 +19,8 @@ export function ChoiceField({ name, label, value, options, onChange }: {
 }
 
 export function TimeField({ name, label, value, onChange }: { name: string; label: string; value: string; onChange(value: string): void }) {
-  return <Picker name={name} label={label} value={value}>{close => <div className="automation-time-columns">{["小时", "分钟"].map((label, col) =>
+  const copy = useUiText().automations.schedule;
+  return <Picker name={name} label={label} value={value}>{close => <div className="automation-time-columns">{[copy.hours, copy.minutes].map((label, col) =>
     <div key={label}><span>{label}</span><div role="listbox" aria-label={label} onKeyDown={event => {
       const options = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="option"]')];
       const index = options.indexOf(document.activeElement as HTMLElement);

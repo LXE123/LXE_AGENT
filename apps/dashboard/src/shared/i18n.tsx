@@ -1,6 +1,7 @@
 import React from "react";
 import type { DesktopSkillType } from "@lxe/desktop-protocol";
 import { skillDisplayName } from "./skill-labels";
+import { automationsEn, automationsZh } from "./text/automations";
 
 export const LANGUAGE_STORAGE_KEY = "lxe.window.main.language.v1";
 const LEGACY_LANGUAGE_STORAGE_KEY = "agent-dashboard-language";
@@ -279,12 +280,11 @@ export const ZH_TEXT = {
     greeting: (name: string) => `${name}，接下来做点什么？`,
     greetingAnonymous: "接下来做点什么？"
   },
-  automations: {
-    empty: "暂无定时任务", emptyHint: "设置时间和提示词，让 Agent 按计划开始或继续对话。", create: "新建任务",
-    noMatches: "没有匹配的任务", filterHint: "调整搜索词或状态筛选，查看其他任务。", loading: "正在加载定时任务…",
-    loadingRuns: "正在加载运行记录…", noRuns: "首次运行后，记录会出现在这里。",
-  },
+  automations: automationsZh,
   common: {
+    locale: "zh-CN",
+    choose: "请选择",
+    labeledValue: (label: string, value: string) => `${label}：${value}`,
     loading: "加载中…",
     retry: "重试",
     updating: "正在更新…",
@@ -631,6 +631,7 @@ export const ZH_TEXT = {
     rendering: "正在渲染 Mermaid 图..."
   },
   desktop: {
+    titlebar: { menu: "应用菜单", application: "应用", edit: "编辑" },
     loading: "正在加载 LXE Agent…",
     preloadUnavailable: "桌面 preload bridge 不可用，LXE Agent 无法在普通浏览器中运行。",
     settingsTitle: "设置",
@@ -1244,12 +1245,11 @@ export const UI_TEXT: Record<Language, UiText> = {
       greeting: (name: string) => `What's next, ${name}?`,
       greetingAnonymous: "What's next?"
     },
-    automations: {
-      empty: "No scheduled tasks", emptyHint: "Set a time and a prompt for the agent to start or continue a conversation.", create: "New task",
-      noMatches: "No matching tasks", filterHint: "Change the search or status filter to see other tasks.", loading: "Loading scheduled tasks…",
-      loadingRuns: "Loading run history…", noRuns: "Runs will appear here after the first execution.",
-    },
+    automations: automationsEn,
     common: {
+      locale: "en-US",
+      choose: "Choose…",
+      labeledValue: (label, value) => `${label}: ${value}`,
       loading: "Loading…",
       retry: "Retry",
       updating: "Updating…",
@@ -1596,6 +1596,7 @@ export const UI_TEXT: Record<Language, UiText> = {
       rendering: "Rendering Mermaid diagram..."
     },
     desktop: {
+      titlebar: { menu: "Application menu", application: "Application", edit: "Edit" },
       loading: "Loading LXE Agent…",
       preloadUnavailable: "The desktop preload bridge is unavailable; LXE Agent cannot run in a regular browser.",
       settingsTitle: "Settings",

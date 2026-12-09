@@ -24,8 +24,8 @@ app.whenReady().then(async () => {
     for (const end = Date.now() + limit; Date.now() < end; await delay(30)) if (await js(`Boolean(${code})`)) return;
     throw new Error(`Timed out: ${code}\n${await js("document.body.innerText.slice(0, 2500)")}`);
   }
-  async function load(theme, scenario = "normal") {
-    await win.loadURL(`${url}?theme=${theme}&scenario=${scenario}`);
+  async function load(theme, scenario = "normal", language = "zh") {
+    await win.loadURL(`${url}?theme=${theme}&scenario=${scenario}&language=${language}`);
     // A cold Vite dev server (fresh CI runner, no cache) transforms the whole app on first request.
     await wait("document.querySelector('.automations-page')", 30_000);
     if (!win.webContents.debugger.isAttached()) win.webContents.debugger.attach("1.3");
@@ -104,6 +104,36 @@ app.whenReady().then(async () => {
   const create = ".automation-create", search = "input[aria-label='搜索定时任务']";
   const name = "input[name='name']", prompt = "textarea[name='prompt']", save = "button[type='submit']";
   try {
+    await load("light", "normal", "en");
+    const activeIndex = await js("[...document.querySelectorAll('.automation-row')].findIndex(row => row.querySelector('strong').textContent === '每日运营简报')");
+    assert.ok(activeIndex >= 0);
+    await click(`.automation-row:nth-of-type(${activeIndex + 1})`);
+    await wait("document.querySelector('.automation-runs li strong')?.textContent === 'Completed'");
+    assert.equal(await js("document.querySelector('.automations-header h1').textContent"), "Automations");
+    assert.equal(await js("document.querySelector('.automation-create').textContent"), "New task");
+    assert.equal(await js("document.querySelector('.automations-list input').placeholder"), "Search tasks");
+    assert.deepEqual(await js("[...document.querySelectorAll('.automation-status-filter option')].map(o => o.text)"), ["All tasks", "Active", "Paused", "Finished"]);
+    assert.equal(await js("document.querySelector('.automation-row.selected small').textContent"), "Active");
+    assert.equal(await js("document.querySelector('.automation-next span').textContent"), "Asia/Shanghai · Every day at 09:00");
+    await click('.automation-detail-heading button');
+    await wait("document.querySelector('dialog[open] button[name=schedule]')");
+    await click('.automation-advanced-toggle');
+    await wait("document.querySelector('select[name=effort] option[value=high]')");
+    assert.equal(await js("document.querySelector('dialog button[name=schedule]').textContent"), "Every day");
+    const chrome = await js(`(() => {
+      const page = document.querySelector('.automations-page').cloneNode(true);
+      const dialog = document.querySelector('dialog[open]').cloneNode(true);
+      // Task titles and prompts are user content. The workspace and model names come from the fixture's providers.
+      page.querySelectorAll('.automation-row strong, .automation-detail-heading h2, .automation-prompt').forEach(el => el.remove());
+      dialog.querySelector('textarea[name=prompt]').textContent = '';
+      dialog.querySelectorAll('select[name=workspace] option:not([value=""]), select[name=model] option:not([value=""])').forEach(el => el.remove());
+      return [page, dialog].flatMap(root => [root.textContent, ...Array.from(root.querySelectorAll('[aria-label], [placeholder], [title]'),
+        el => ['aria-label', 'placeholder', 'title'].map(attr => el.getAttribute(attr)).join(' '))]).join('\\n');
+    })()`);
+    assert.match(chrome, /Task prompt/);
+    assert.match(chrome, /Thinking effort/);
+    assert.doesNotMatch(chrome, /\p{Script=Han}/u);
+    passed.push("English page and editor chrome, task status, run state, dates and schedule summary");
     for (const theme of ["light", "dark"]) {
       await load(theme);
       const geometry = selector => js(`(() => { const e=document.querySelector(${JSON.stringify(selector)}),r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:r.x,y:r.y,width:r.width,font:s.fontSize,weight:s.fontWeight,line:s.lineHeight};})()`);
