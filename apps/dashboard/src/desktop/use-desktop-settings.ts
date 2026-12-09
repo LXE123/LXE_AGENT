@@ -27,7 +27,7 @@ export function useDesktopSettings() {
   const [cloud, setCloud] = useState<DesktopCloudState | null>(null);
   const [form, setForm] = useState<DesktopSettingsFormValue | null>(null);
   const [activeErp, setActiveErp] = useState<ErpIntegrationName>("mabangTms");
-  const [activeSettingsSection, setActiveSettingsSection] = useState<DesktopSettingsSection>("cloud");
+  const [activeSettingsSection, setActiveSettingsSection] = useState<DesktopSettingsSection>("account");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [updateCheckRequest, setUpdateCheckRequest] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -232,7 +232,7 @@ export function useDesktopSettings() {
     }
   };
   const openCloudDestination = async (destination: DesktopCloudDestination): Promise<void> => {
-    if (cloud.native_access?.status !== "connected") return;
+    if (cloud.auth_mode === "account" || cloud.native_access?.status !== "connected") return;
     setError("");
     try {
       await desktop.openCloudDestination(destination);

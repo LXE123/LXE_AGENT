@@ -19,18 +19,22 @@ const skills = [
 ] as never[];
 
 describe("groupDirectoryTasks", () => {
-  test("groups by skill type: business types first, unknown types next, untyped tasks last as 其他", () => {
-    const groups = groupDirectoryTasks(skills, t);
+  test("uses catalog order and names, retaining each unregistered code", () => {
+    const groups = groupDirectoryTasks(skills, t, [
+      { id: "default", name_zh: "日常", name_en: "Daily", sort_order: 0, description: "" },
+      { id: "amazon_fba", name_zh: "物流", name_en: "Logistics", sort_order: 1, description: "" },
+    ]);
     expect(groups.map(group => [group.type, group.label, group.tasks.length])).toEqual([
-      ["amazon_fba", "Amazon FBA", 3],
-      ["replenishment", "备货", 2],
-      ["ziniao_browser", "ziniao_browser", 1],
-      ["default", "其他", 2],
+      ["default", "日常", 2],
+      ["amazon_fba", "物流", 3],
+      ["replenishment", "replenishment · 未登记", 1],
+      ["ziniao_browser", "ziniao_browser · 未登记", 1],
+      ["amazon_replenish", "amazon_replenish · 未登记", 1],
     ]);
   });
 
   test("keeps skill catalog order and each skill's own task order inside a group", () => {
-    const [fba] = groupDirectoryTasks(skills, t);
+    const fba = groupDirectoryTasks(skills, t).find(group => group.type === "amazon_fba");
     expect(fba!.tasks.map(({ skill, task }) => `${skill}/${task.id}`)).toEqual([
       "fba-purchase/create-purchase-batch", "fba-purchase/create-stock-shipment", "mabang-delivery-data/packing-list",
     ]);
@@ -46,7 +50,7 @@ describe("filterDirectoryTasks", () => {
   });
 
   test("a type shows only that group", () => {
-    expect(titles("replenishment", "")).toEqual([["replenishment", ["店铺 MSKU 数据", "旧备货任务"]]]);
+    expect(titles("replenishment", "")).toEqual([["replenishment", ["店铺 MSKU 数据"]]]);
   });
 
   test("search matches title and summary, every word, any case, and drops empty groups", () => {
@@ -62,6 +66,14 @@ describe("task type filter storage", () => {
     const values = new Map<string, string>();
     const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => void values.set(key, value) };
     expect(readTaskTypeFilter(storage)).toBe(ALL_TASK_TYPES);
+    storage.setItem("lxe.workbench.task-type.v1", "all");
+    expect(readTaskTypeFilter(storage)).toBe(ALL_TASK_TYPES);
+    storage.setItem("lxe.workbench.task-type.v1", "amazon_fba");
+    expect(readTaskTypeFilter(storage)).toBe("amazon_fba");
+    storeTaskTypeFilter(storage, "all");
+    expect(readTaskTypeFilter(storage)).toBe("all");
+    const groupsWithAll = groupDirectoryTasks([{ name: "special", type: "all", tasks: [task("one", "One")] }, ...skills], t);
+    expect(filterDirectoryTasks(groupsWithAll, "all", "").map(group => group.type)).toEqual(["all"]);
     storeTaskTypeFilter(storage, "replenishment");
     expect(readTaskTypeFilter(storage)).toBe("replenishment");
 

@@ -97,6 +97,7 @@ export interface DesktopSecrets {
   cloud_identity_candidate: string;
   cloud_permission_snapshot: DesktopCloudPermissionSnapshot | null;
   cloud_permission_checked: boolean;
+  cloud_account_session_digest?: string;
   cloud_observed_device: DesktopObservedDevice | null;
   cloud_wireguard: WireGuardTunnelConfiguration | null;
   managed_llm_credential: ManagedLlmCredential | null;
@@ -509,6 +510,7 @@ export const parseSecrets = (raw: unknown): DesktopSecrets => {
     cloud_permission_snapshot: parseStoredDevicePermission(
       value.cloud_permission_snapshot,
     ),
+    cloud_account_session_digest: text(value.cloud_account_session_digest),
     // Older clients kept the observed identity after discarding revoked grants.
     cloud_permission_checked: value.cloud_permission_checked === true
       || value.cloud_permission_snapshot != null || value.cloud_observed_device != null,

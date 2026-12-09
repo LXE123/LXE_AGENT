@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { SkillTypeCatalogContext } from "../../shared/skill-type-catalog";
 import { Inbox } from "lucide-react";
 import { EmptyState } from "../../shared/ui/feedback";
 import {
@@ -52,6 +54,7 @@ export function SkillsView({
   onOpenUser?: (skill: UserSkillPayload) => void;
 }) {
   const t = useUiText();
+  const typeCatalog = useContext(SkillTypeCatalogContext);
   const [expandedSections, setSectionExpanded] = useStoredExpanded(SKILLS_EXPANDED_STORAGE_KEY);
   const maintenanceExpanded = expandedSections.maintenance ?? false;
 
@@ -59,7 +62,7 @@ export function SkillsView({
   if (!catalog.length && !commands.some(command => command.visibility === "maintenance")) {
     return <EmptyState icon={Inbox}>{t.skills.empty}</EmptyState>;
   }
-  const groups = groupSkillsByType(catalog, t, skill => isManagedSkill(skill) ? "default" : skill.type);
+  const groups = groupSkillsByType(catalog, t, typeCatalog);
   const maintenanceCommands = commands.filter((command) => command.visibility === "maintenance");
   return (
     <div className="catalog-page skills-catalog">
@@ -106,7 +109,9 @@ export function SkillsView({
           </section>
         ) : null}
         {groups.map((group, groupIndex) => {
-          const expanded = expandedSections[group.type] ?? (groupIndex === 0);
+          // "maintenance" is already the saved key for the command section.
+          const sectionKey = group.type === "maintenance" || group.type.startsWith("type:") ? `type:${group.type}` : group.type;
+          const expanded = Object.hasOwn(expandedSections, sectionKey) ? expandedSections[sectionKey] : groupIndex === 0;
           const GroupIcon = skillGroupIcon(group.type);
           return (
             <section className="toolset-section catalog-section" key={group.type}>
@@ -114,7 +119,7 @@ export function SkillsView({
                 className="section-title-button catalog-section-toggle"
                 type="button"
                 aria-expanded={expanded}
-                onClick={() => setSectionExpanded(group.type, !expanded)}
+                onClick={() => setSectionExpanded(sectionKey, !expanded)}
               >
                 <span className="catalog-section-icon">
                   <GroupIcon size={ICON.lg} />

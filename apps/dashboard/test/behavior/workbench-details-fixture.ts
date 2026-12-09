@@ -100,6 +100,14 @@ export function createSkillTaskFixture(calls: { operation: string; input?: unkno
       phase(value: typeof phase) { phase = value; },
       deleteSession(id: string) { deleted.add(id); },
       extraFields(fields: SkillTaskField[]) { extraFields = fields; },
+      dateFields() {
+        extraFields = [
+          { id: "ship_date", label: "Ship date", type: "date", required: false,
+            min: "2026-12-01", max: "2026-12-31", default: "2026-12-08" },
+          { id: "period", label: "Period", type: "date-range", required: true,
+            min: "2026-12-01", max: "2026-12-31", max_days: 3 },
+        ];
+      },
       /** More installed skills with tasks, listed after the fixture skill on the next `skills.list`. */
       extraSkills(skills: unknown[]) { extraSkills = skills; },
       sendError(message: string) { sendError = message; },

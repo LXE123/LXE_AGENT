@@ -5,8 +5,10 @@ import type {
   DesktopLogRetentionDays,
   DesktopLoggingSinkStatus,
   DesktopModelProvider,
+  DesktopPlatform,
   DesktopSetupInput,
   DesktopSetupState,
+  DesktopZiniaoApp,
   DesktopZiniaoVersion,
 } from "@lxe/desktop-protocol";
 import type { UiText } from "../shared/i18n";
@@ -23,8 +25,9 @@ export const desktopCloudBindingSwitchAvailable = (cloud: DesktopCloudState): bo
 
 export const desktopCloudShortcutAvailable = (
   destination: DesktopCloudDestination,
-  cloud: Pick<DesktopCloudState, "is_admin" | "desktop_features" | "native_access">,
+  cloud: Pick<DesktopCloudState, "is_admin" | "desktop_features" | "native_access" | "auth_mode">,
 ): boolean => {
+  if (cloud.auth_mode === "account") return false;
   if (destination === "admin_dashboard") return cloud.native_access?.is_admin ?? false;
   if (destination === "erp_dashboard") {
     return cloud.desktop_features.includes("*")
@@ -177,3 +180,20 @@ export const desktopYacangCredentialsChanged = (
   form: DesktopSettingsFormValue,
   setup: DesktopSetupState,
 ): boolean => form.yacangMobile !== setup.yacang.mobile || form.yacangPassword.length > 0;
+
+export function selectZiniaoAppCandidate({ apps, form, saved, platform, manual }: {
+  apps: readonly DesktopZiniaoApp[];
+  form: DesktopSettingsFormValue;
+  saved: DesktopSetupState["ziniao"];
+  platform: DesktopPlatform;
+  manual: boolean;
+}): DesktopZiniaoApp | null {
+  const version = platform === "darwin" ? "v6" : form.ziniaoVersion;
+  const sameVersion = apps.find(app => app.version === version);
+  if (manual) return sameVersion ?? apps[0] ?? null;
+
+  const hasAccount = [saved.company, saved.username, form.ziniaoCompany, form.ziniaoUsername].some(value => value.trim());
+  if (!hasAccount || form.ziniaoAppPath !== saved.app_path) return null;
+  if (!saved.app_path) return apps[0] ?? null;
+  return saved.app_path_missing ? sameVersion ?? null : null;
+}

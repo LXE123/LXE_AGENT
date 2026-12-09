@@ -12,7 +12,7 @@ const normalize = (selector: string) => selector.replace(/\s+/g, " ");
 const stateLayers = new Map([
   [".ui-segment-input:checked:focus-visible + .ui-segment-body", "var(--shadow-sm)"],
   ['.user-question-option[data-selected="true"]:has(input:focus-visible)', "inset 0 0 0 1px var(--accent)"],
-  [".automation-editor .automation-calendar [aria-current=date]:focus-visible", "inset 0 0 0 1px var(--border)"],
+  [".ui-calendar [aria-current=date]:focus-visible", "inset 0 0 0 1px var(--border)"],
   [".conversation-jump-latest.conversation-chrome-theme:focus-visible", "var(--shadow-sm)"],
   [".input-attachment-draft .input-attachment-overlay-remove:focus-visible", "var(--shadow-sm)"],
   [".selection-quote:has(textarea:focus-visible)", "var(--shadow-md)"],

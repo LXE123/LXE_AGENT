@@ -9,16 +9,19 @@ const state: DesktopCloudState = {
   last_error: "", last_checked_at: 0, dependency_state: "not_required", dependency_error: "",
   permission_status: "verified", permission_profile: "custom", permission_version: 1, profile_revision: 2,
   profile_labels: { "zh-CN": "测试权限", "en-US": "Test profile" }, permission_verified_at: 100,
+  skill_type_catalog: [{ id: "replenishment", name_zh: "供应计划", name_en: "Supply planning", description: "", sort_order: 0 }],
   desktop_features: ["erp_dashboard"], device_context: { server_url: "http://10.88.0.1:8000",
     device: { id: "A", display_name: "Device A", wireguard_ip: "10.88.0.8", kind: "managed_device", server_url: "http://10.88.0.1:8000" },
-    pending_device: null, skill_types: ["replenishment"], server_capabilities: ["mabang_read"], erp_actions: [],
+    pending_device: null, skill_types: ["custom", "replenishment"], server_capabilities: ["mabang_read"], erp_actions: [],
   },
 };
 test.each(["zh", "en"] as const)("unbound device permissions render in %s independently of credential readiness", language => {
   const html = renderToStaticMarkup(<I18nContext.Provider value={UI_TEXT[language]}><DeviceContextPanel cloud={state} busy={false} onRefresh={() => {}} onConfirm={() => {}} /></I18nContext.Provider>);
   expect(html).toContain("Device A");
   expect(html).toContain(UI_TEXT[language].desktop.cloud.permission.labels.services.mabang_read);
-  expect(html).toContain(UI_TEXT[language].skillTypes.replenishment);
+  expect(html).toContain(language === "zh"
+    ? "<li>供应计划</li><li>custom · 未登记</li>"
+    : "<li>Supply planning</li><li>custom · Unregistered</li>");
   expect(html).not.toMatch(/权限分配版本|模板发布版本|Permission assignment version|Published profile version/);
   expect(html).not.toContain(UI_TEXT[language].desktop.cloud.permission.loginMissing);
   expect(html).not.toContain(UI_TEXT[language].desktop.cloud.permission.confirm);
@@ -44,7 +47,7 @@ test.each(["zh", "en"] as const)("shows direct authorization and visible categor
   const context = { ...state.device_context!, skill_types: ["default", "temu_operations", "constructor"], erp_actions: ["purchase_import"] };
   for (const profile of ["direct", null]) {
     const html = render({ permission_profile: profile, profile_labels: {}, device_context: context }, language);
-    for (const value of [t.directGrants, t.skills, t.labels.skills.default, "temu_operations", "constructor",
+    for (const value of [t.directGrants, t.skills, UI_TEXT[language].unregisteredSkillType("default"), "temu_operations", "constructor",
       t.labels.features.erp_dashboard, t.labels.services.mabang_read, t.labels.actions.purchase_import]) {
       expect(html).toContain(value);
     }
@@ -56,10 +59,10 @@ test.each(["zh", "en"] as const)("shows direct authorization and visible categor
   expect(render({ ...cached, device_context: { ...empty, erp_actions: ["purchase_import"] } }, language)).toContain(t.directGrants);
 });
 
-test("first-sync fallback shows General Office while cloud authorization is pending", () => {
-  const html = render({ permission_profile: null, permission_status: "pending_verification", permission_verified_at: 0,
+test("first-sync fallback shows the raw default code while cloud authorization is pending", () => {
+  const html = render({ skill_type_catalog: undefined, permission_profile: null, permission_status: "pending_verification", permission_verified_at: 0,
     desktop_features: [], device_context: { ...state.device_context!, skill_types: ["default"], server_capabilities: null, erp_actions: null } });
-  expect(html).toContain(UI_TEXT.zh.desktop.cloud.permission.labels.skills.default);
+  expect(html).toContain("<li>default</li>");
   expect(html).not.toContain(UI_TEXT.zh.desktop.cloud.permission.directGrants);
 });
 

@@ -148,24 +148,28 @@ export class DesktopConfigStore {
   managedLlmVerifiedAt(): number { return this.cloud.managedLlmVerifiedAt(); }
   saveManagedLlmOwner(owner: import("@lxe/desktop-protocol").DesktopObservedDevice | null, verifiedAt = 0): void { this.cloud.saveManagedLlmOwner(owner, verifiedAt); }
 
+  cloudCacheMatchesAccount(token: string): boolean { return this.cloud.matchesAccountSession(token); }
+
   cloudObservedDevice() { return this.cloud.observedDevice(); }
 
   cloudPermissionChecked(): boolean { return this.cloud.permissionChecked(); }
 
-  cloudPermissionSnapshot(): DesktopCloudPermissionSnapshot | null {
-    return this.cloud.permissionSnapshot();
+  cloudPermissionSnapshot(expectedServerUrl?: string): DesktopCloudPermissionSnapshot | null {
+    return this.cloud.permissionSnapshot(expectedServerUrl);
   }
 
   cloudWireGuardConfiguration(): WireGuardTunnelConfiguration | null {
     return this.cloud.wireGuardConfiguration();
   }
 
-  clearCloudPermissionSnapshot(): void { this.cloud.clearPermissionSnapshot(); }
+  clearCloudPermissionSnapshot(clearObserved = false): void { this.cloud.clearPermissionSnapshot(clearObserved); }
 
   saveCloudPermissionSnapshot(
     snapshot: DesktopCloudPermissionSnapshot,
+    expectedServerUrl?: string,
+    accountToken?: string,
   ): DesktopCloudPermissionSnapshot {
-    return this.cloud.savePermissionSnapshot(snapshot);
+    return this.cloud.savePermissionSnapshot(snapshot, expectedServerUrl, accountToken);
   }
 
   environment(): Record<string, string> {

@@ -63,7 +63,7 @@ describe("DashboardService", () => {
     const official = join(root, "skills"), user = join(root, "user"), shared = join(root, "shared");
     for (const [base, name, type] of [
       [official, "lark-im", "default"],
-      [user, "dws", "default"],
+      [user, "dws", "productivity"],
       [shared, "lark-meeting", "default"],
       [shared, "dingtalk-chat", "default"],
       [official, "restricted", "amazon_fba"],
@@ -72,18 +72,21 @@ describe("DashboardService", () => {
       writeFileSync(join(base!, name!, "SKILL.md"), `---\nname: ${name}\ntype: ${type}\ndescription: CLI fixture\n---\n# ${name}\n`);
     }
     const store = new SqliteRuntimeStore(join(root, "agent.sqlite3"), { legacyWorkspace: workspaceFor(root) });
+    const knownTypes = new Set(["default", "productivity", "amazon_fba"]);
     const service = new DashboardService({ stateRoot: root, llmConfigRoot: join(root, "llm"),
       skillsRoot: official, userSkillsRoot: user, sharedSkillsRoot: shared,
       environment: {}, store, tools: new ToolRegistry(),
-      mcpConfig: { servers: [] }, allowedSkillTypes: new Set(["default"]) });
+      mcpConfig: { servers: [] }, skillOptions: () => ({ allowedTypes: new Set(["default"]), knownTypes }) });
     const names = async () => (await service.call({ operation: "skills.list", input: {} })).items.map(item => item.name).sort();
     try {
+      expect(await names()).toEqual(["dingtalk-chat", "lark-im", "lark-meeting"]);
+      knownTypes.delete("productivity");
       expect(await names()).toEqual(["dingtalk-chat", "dws", "lark-im", "lark-meeting"]);
       expect(await service.call({ operation: "skills.content", input: { name: "lark-im" } }))
         .toMatchObject({ name: "lark-im", content: expect.stringContaining("# lark-im") });
       const managed = await service.call({ operation: "skills.user.list", input: {} });
       const dws = managed.items.find(item => item.name === "dws")!;
-      expect(dws).toBeDefined();
+      expect(dws).toMatchObject({ type: "productivity", available: true });
       await service.call({ operation: "skills.user.setEnabled", input: { id: dws.id, version: dws.version, enabled: false } });
       expect(await names()).toEqual(["dingtalk-chat", "lark-im", "lark-meeting"]);
     } finally { await store.stop(); }
@@ -94,7 +97,16 @@ describe("DashboardService", () => {
     roots.push(root);
     const official = join(root, "skills");
     for (const [name, tasks] of [
-      ["with-tasks", "version: 1\ntasks:\n  - id: run\n    title: Run\n    summary: Run it.\n    fields:\n      - { id: stores, label: Stores, type: multi-choice, options: [A, B], default: all }\n"],
+      ["with-tasks", `version: 1
+tasks:
+  - id: run
+    title: Run
+    summary: Run it.
+    fields:
+      - { id: stores, label: Stores, type: multi-choice, options: [A, B], default: all }
+      - { id: day, label: Day, type: date, default: 2026-12-08, min: today-1 }
+      - { id: period, label: Period, type: date-range, max: today, max_days: 30, default: {start: today-29, end: today} }
+`],
       ["bad-tasks", "version: 1\ntasks:\n  - id: run\n    title: Run\n    summary: Run it.\n    fields:\n      - { id: x, label: X, type: choice }\n"],
       ["no-tasks", undefined],
     ] as const) {
@@ -115,7 +127,9 @@ describe("DashboardService", () => {
       expect(byName["with-tasks"]!.tasks).toEqual([{ id: "run", title: "Run", summary: "Run it.", full_access: "offer", fields: [{
         id: "stores", label: "Stores", type: "multi-choice", required: false, default: ["A", "B"],
         options: [{ value: "A", label: "A" }, { value: "B", label: "B" }],
-      }] }]);
+      }, { id: "day", label: "Day", type: "date", required: false, default: "2026-12-08", min: "today-1" },
+      { id: "period", label: "Period", type: "date-range", required: false, max: "today", max_days: 30,
+        default: { start: "today-29", end: "today" } }] }]);
       expect(byName["bad-tasks"]).toMatchObject({ tasks_error: "agents/lxe.yaml: tasks[0].fields[0].options: required for choice fields" });
       expect(byName["bad-tasks"]!.tasks).toBeUndefined();
       expect(byName["no-tasks"]!.tasks).toBeUndefined();
@@ -791,7 +805,7 @@ test("composer candidates and skills use the session workspace and current catal
   await store.ensureSession({ session_id: "a", workspace: workspaceFor(a), source: { platform: "desktop" } });
   await store.ensureSession({ session_id: "b", workspace: workspaceFor(b), source: { platform: "desktop" } });
   const service = new DashboardService({ stateRoot: root, llmConfigRoot: join(root, "llm"), skillsRoot, userSkillsRoot: userRoot,
-    sharedSkillsRoot: false, environment: {}, store, tools: new ToolRegistry(), mcpConfig: { servers: [] }, allowedSkillTypes: new Set(["default"]) });
+    sharedSkillsRoot: false, environment: {}, store, tools: new ToolRegistry(), mcpConfig: { servers: [] }, skillOptions: () => ({ allowedTypes: new Set(["default"]) }) });
   const candidates = (session_id: string, query = "") => service.call({ operation: "sessions.files.candidates", input: { session_id, query } });
   try {
     expect((await candidates("a")).items).toEqual([{ path: "中文 file.md", kind: "file" }]);

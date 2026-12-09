@@ -51,6 +51,7 @@ import { useThreeStateSidebar } from "./shared/use-three-state-sidebar";
 import { SidebarResizer } from "./shared/sidebar-resizer";
 import { NavigationRail } from "./shared/navigation-rail";
 import { DASHBOARD_SECTION_IDS } from "./shared/navigation";
+import { SkillTypeCatalogContext } from "./shared/skill-type-catalog";
 import { AppFrame } from "./shared/app-frame";
 
 function App({
@@ -142,7 +143,7 @@ function App({
   ].filter(Boolean).join(" ");
 
   return (
-    <>
+    <SkillTypeCatalogContext.Provider value={desktopCloud.skill_type_catalog}>
       <AppFrame className={shellClassName}
         navigation={<NavigationRail
           items={railItems}
@@ -184,7 +185,7 @@ function App({
       <div className={["runtime-status-host", activePage.focusClassName].filter(Boolean).join(" ")}>
         {runtimeStatusPopover}
       </div>
-    </>
+    </SkillTypeCatalogContext.Provider>
   );
 }
 

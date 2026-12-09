@@ -6,6 +6,7 @@ import math
 import re
 import stat
 import sys
+from datetime import date
 from pathlib import Path
 
 import yaml
@@ -78,6 +79,8 @@ FIELD_KEYS = {
     "multi-choice": {"options"},
     "switch": set(),
     "file": {"multiple", "extensions"},
+    "date": {"min", "max"},
+    "date-range": {"min", "max", "max_days"},
 }
 # ECMAScript String.trim() counts the BOM as whitespace, but keeps U+0085.
 JS_WHITESPACE = " \t\n\v\f\r\xa0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff" + "".join(
@@ -203,6 +206,60 @@ def check_number(raw, path):
             raise ValueError(f"{path}.default: out of range")
 
 
+def date_literal(value, path):
+    """Return a calendar date or a day offset from today."""
+    if type(value) is date:
+        return value
+    if isinstance(value, str):
+        if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+            try:
+                return date.fromisoformat(value)
+            except ValueError:
+                pass
+        if value == "today":
+            return 0
+        if re.fullmatch(r"today[+-][1-9][0-9]{0,3}", value):
+            offset = int(value[5:])
+            if abs(offset) <= 3660:
+                return offset
+    raise ValueError(f"{path}: must be a calendar date or today with an optional offset of 1 to 3660 days")
+
+
+def check_date(raw, path):
+    minimum = date_literal(raw["min"], f"{path}.min") if "min" in raw else None
+    maximum = date_literal(raw["max"], f"{path}.max") if "max" in raw else None
+    if isinstance(minimum, date) and isinstance(maximum, date) and minimum > maximum:
+        raise ValueError(f"{path}.min: must not be greater than max")
+
+    def bounded_default(value, location):
+        literal = date_literal(value, location)
+        if isinstance(literal, date) and (
+            (isinstance(minimum, date) and literal < minimum) or (isinstance(maximum, date) and literal > maximum)
+        ):
+            raise ValueError(f"{location}: out of range")
+        return literal
+
+    location = f"{path}.default"
+    if raw["type"] == "date":
+        if "default" in raw:
+            bounded_default(raw["default"], location)
+        return
+    days = raw.get("max_days")
+    if "max_days" in raw and (type(days) not in (int, float) or not 1 <= days <= 3660 or not float(days).is_integer()):
+        raise ValueError(f"{path}.max_days: must be an integer from 1 to 3660")
+    if "default" in raw:
+        default = mapping(raw["default"], location)
+        known_keys(default, {"start", "end"}, location)
+        start = bounded_default(default.get("start"), f"{location}.start")
+        end = bounded_default(default.get("end"), f"{location}.end")
+        if type(start) is type(end):
+            difference = (end - start).days if isinstance(start, date) else end - start
+            if difference < 0:
+                raise ValueError(f"{location}: start must not be after end")
+            if days is not None and difference + 1 > days:
+                raise ValueError(f"{location}: range exceeds max_days")
+
+
 def check_choice(raw, path):
     options = option_values(raw.get("options"), f"{path}.options")
     default = raw.get("default")
@@ -224,7 +281,7 @@ def check_field(raw, path):
         raise ValueError(f"{path}.id: must use lowercase letters, digits and underscores, starting with a letter")
     kind = raw.get("type")
     if not isinstance(kind, str) or kind not in FIELD_KEYS:
-        raise ValueError(f"{path}.type: must be text, number, choice, multi-choice, switch or file")
+        raise ValueError(f"{path}.type: must be text, number, choice, multi-choice, switch, file, date or date-range")
     known_keys(raw, COMMON_KEYS | FIELD_KEYS[kind], path)
     text_value(raw.get("label"), f"{path}.label", 40)
     flag(raw.get("required"), f"{path}.required")
@@ -234,6 +291,8 @@ def check_field(raw, path):
         check_text(raw, path)
     elif kind == "number":
         check_number(raw, path)
+    elif kind in ("date", "date-range"):
+        check_date(raw, path)
     elif kind == "switch":
         flag(raw.get("default"), f"{path}.default")
     elif kind == "file":

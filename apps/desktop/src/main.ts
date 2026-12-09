@@ -24,7 +24,6 @@ import {
   dialog,
   Menu,
   nativeTheme,
-  net,
   powerMonitor,
   protocol,
   safeStorage,
@@ -71,6 +70,8 @@ import { DesktopConfigStore, readDesktopLoggingEnvironment } from "./main/config
 import { ensureStartupSecretsReady } from "./main/config-store/secrets-recovery";
 import { attachmentThumbnail } from "./main/conversations/attachment-thumbnail";
 import { DesktopCloudContextClient } from "./main/cloud/cloud-context";
+import { DesktopCloudProxy } from "./main/cloud/cloud-proxy";
+import { DEVICE_PORTAL_ONLY } from "./main/cloud/account-cloud-client";
 import { DesktopCloudService } from "./main/cloud/desktop-cloud";
 import {
   ALL_DASHBOARD_DATA_DOMAINS,
@@ -84,6 +85,7 @@ import { editContextMenuTemplate } from "./main/app-shell/edit-context-menu";
 import { DesktopLoggingManager } from "./main/logging";
 import { MacOSWireGuardProvisioner } from "./main/cloud/macos-wireguard-provisioner";
 import { AccountCredential, FeishuAccount } from "./main/feishu-account";
+import { createNodeCloudFetch } from "./main/cloud/node-cloud-fetch";
 import { registerDesktopIpc, type DesktopIpcApplication } from "./main/ipc";
 import {
   isAllowedDesktopNavigation,
@@ -196,6 +198,7 @@ let shutdownPromise: Promise<void> | undefined;
 let removeIpcHandlers: (() => void) | undefined;
 let activeGateway: DesktopGateway | undefined;
 let manualTools: ManualToolsService | undefined;
+let activeCloudProxy: DesktopCloudProxy | undefined;
 let activeAuthBrowserHost: AuthBrowserHost | undefined;
 const applicationWindows = (): BrowserWindow[] => window && !window.isDestroyed() ? [window] : [];
 let activeCloud: DesktopCloudService | undefined;
@@ -235,6 +238,8 @@ const shutdownApplication = (exitCode = 0): Promise<void> => {
       logger.error("desktop_gateway_stop_failed", { error });
     }
     try { await manualTools?.stop(); } catch (error) { logger.error("manual_tools_stop_failed", { error }); }
+    await activeCloudProxy?.stop();
+    activeCloudProxy = undefined;
     await activeAuthBrowserHost?.stop();
     activeAuthBrowserHost = undefined;
     removeIpcHandlers?.();
@@ -300,8 +305,9 @@ async function bootstrap(): Promise<void> {
   const sourceSecretEnvironment = packagedRuntime
     ? {}
     : developmentSecretEnvironment({ ...sourceEnvironment, ...desktopEnvironment });
+  const cloudFetch = createNodeCloudFetch({ resolveProxy: url => session.defaultSession.resolveProxy(url) });
   const account = new FeishuAccount(new AccountCredential(join(paths.dataRoot, "config", "account-session.bin"), safeStorage),
-    url => shell.openExternal(url), (input, init) => net.fetch(input, init),
+    url => shell.openExternal(url), cloudFetch,
     packagedRuntime ? undefined : process.env.LXE_ACCOUNT_ORIGIN);
   app.once("before-quit", () => account.cancel());
   const config = new DesktopConfigStore(
@@ -363,6 +369,9 @@ async function bootstrap(): Promise<void> {
     prepare: prepareClipboardScreenshot,
   }, join(paths.dataRoot, "attachments", "pasted-text"));
   activeConversationAttachments = conversationAttachments;
+  const cloudProxy = new DesktopCloudProxy(account, cloudFetch);
+  await cloudProxy.start();
+  activeCloudProxy = cloudProxy;
   const authBrowserHost = new AuthBrowserHost(async headless => new ElectronAuthBrowserSession(headless));
   await authBrowserHost.start();
   activeAuthBrowserHost = authBrowserHost;
@@ -375,7 +384,10 @@ async function bootstrap(): Promise<void> {
     desktopLoggingStatus: () => logging.status(),
     attachments: conversationAttachments,
     authBrowserEnvironment: () => authBrowserHost.environment(),
+    cloudProxyEnvironment: () => cloudProxy.environment(account.sessionMode(), account.serverOrigin),
+    usageOwner: () => cloud.usageOwner(),
     allowedSkillTypes: () => cloud.allowedSkillTypes(),
+    knownSkillTypes: () => cloud.knownSkillTypes(),
     onHealthChanged: broadcastHealth,
     onDashboardInvalidated: (domains, sessionIds) => invalidations.push(domains, sessionIds),
     onConversationActivity: broadcastConversationActivity,
@@ -418,7 +430,11 @@ async function bootstrap(): Promise<void> {
         resourcesPath: process.resourcesPath,
         logger: cloudLogger,
       });
+  let gatewayStartup: Promise<void> | undefined;
+  let gatewayRefresh = Promise.resolve();
   const cloud = new DesktopCloudService({
+    account,
+    accountFetch: cloudFetch,
     dataRoot: paths.dataRoot,
     llmConfigRoot: paths.llmConfigRoot,
     supported: cloudProvisioner.supported(),
@@ -428,15 +444,29 @@ async function bootstrap(): Promise<void> {
     logger: cloudLogger,
     provisioner: cloudProvisioner,
     contextClient: new DesktopCloudContextClient({ executablePath: paths.lxeskillExecutablePath, cwd: paths.dataRoot }),
+    onChannelSwitching: async () => {
+      cloudProxy.rotateToken();
+      gateway.pauseForSwitch();
+      if (gatewayStartup && !updateShutdown && !quitting) {
+        gatewayRefresh = Promise.allSettled([gatewayStartup, gatewayRefresh]).then(() => gateway.stop());
+        await gatewayRefresh;
+      }
+      broadcastHealth(gateway.health());
+    },
     onConfigured: async () => {
-      await gateway.restart();
+      cloudProxy.rotateToken();
+      if (gatewayStartup && !updateShutdown && !quitting) {
+        gatewayRefresh = Promise.allSettled([gatewayStartup, gatewayRefresh]).then(() => gateway.restart());
+        await gatewayRefresh;
+      }
       invalidations.push(ALL_DASHBOARD_DATA_DOMAINS);
       broadcastHealth(gateway.health());
     },
-    onPermissionChanged: (allowedSkillTypes) =>
-      gateway.updateSkillPermissions(allowedSkillTypes),
+    onPermissionChanged: (allowedSkillTypes, knownSkillTypes) =>
+      gateway.updateSkillPermissions(allowedSkillTypes, knownSkillTypes),
     onManagedLlmCredentialChanged: async (credential) => {
-      if (gateway.health().gateway === "stopped") await gateway.start();
+      if (!gatewayStartup || updateShutdown || quitting) return;
+      await Promise.allSettled([gatewayStartup, gatewayRefresh]);
       // Startup may have awaited while the identity or cache changed. Read the current value.
       await gateway.updateManagedLlmCredential(credential ? config.managedLlmCredential() : null);
       if (config.state().complete) await gateway.syncModelConfiguration();
@@ -444,6 +474,10 @@ async function bootstrap(): Promise<void> {
       broadcastHealth(gateway.health());
     },
     onStateChanged: broadcastCloudState,
+  });
+  account.onDidChange(() => {
+    if (account.sessionMode() === "account" && !account.isExpired()) cloudProxy.rotateToken();
+    void cloud.handleAccountChanged().catch(error => cloudLogger.error("account_channel_refresh_failed", { error }));
   });
   activeCloud = cloud;
   const lxeskill = desktopLxeSkillClient(paths);
@@ -477,7 +511,9 @@ async function bootstrap(): Promise<void> {
     recordError: error => updateJournal.error(error),
     supported: updateSupported,
     configured: () => updateConnectionReady(cloud.state()),
-    api: new DesktopUpdateApi(() => cloud.state(), app.getVersion(), installedBuild),
+    api: new DesktopUpdateApi(() => cloud.state(), app.getVersion(), installedBuild,
+      (url, init) => cloudFetch(url.href, init), { origin: account.serverOrigin, get mode() { return account.sessionMode(); },
+        get token() { return account.activeToken(); }, onUnauthorized: token => account.markSessionExpired(token) }),
     installer: updateSupported ? new ElectronUpdateInstaller(error => activeUpdates?.recordFailure(error), message => logger.info("desktop_update_download", {message}), updateCacheCleanup) : {
       download: async () => { throw new Error("Updates unsupported"); },
       verify: async () => {}, install: () => {},
@@ -511,9 +547,11 @@ async function bootstrap(): Promise<void> {
       await manualTools?.closeSession();
       gatewayStopStarted = true;
       await gateway.stop(true);
+      await cloudProxy.stop();
       await authBrowserHost.stop(true);
     },
     recover: async () => {
+      await cloudProxy.start();
       await authBrowserHost.start();
       if (gatewayStopStarted) await gateway.recoverAfterUpdate();
       gatewayStopStarted = false;
@@ -661,6 +699,7 @@ async function bootstrap(): Promise<void> {
     retryCloudConnection: () => cloud.retry(),
     openCloudDestination: async (destination: DesktopCloudDestination): Promise<void> => {
       const state = cloud.state();
+      if (state.auth_mode === "account") throw new Error(DEVICE_PORTAL_ONLY);
       const dataServerUrl = state.device_context?.server_url ?? "";
       if (destination === "admin_dashboard") {
         await shell.openExternal(await cloud.adminDashboardUrl());
@@ -730,7 +769,8 @@ async function bootstrap(): Promise<void> {
 
   await cloud.start();
   try {
-    await gateway.start();
+    gatewayStartup = gateway.start();
+    await gatewayStartup;
   } catch (error) {
     logger.error("desktop_gateway_start_failed", { error });
   }

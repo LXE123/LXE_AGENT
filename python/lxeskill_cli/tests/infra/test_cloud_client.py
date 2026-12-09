@@ -141,3 +141,46 @@ def test_diagnostic_redacts_without_replacing_actual_error(monkeypatch):
     assert 'actual failure' in safe and '[REDACTED]' in safe and '[truncated]' in safe
     assert 'configured-secret' not in safe and 'hidden' not in safe
     assert value['detail']['token'] == 'hidden'
+
+
+def test_scoped_loopback_forwarding_for_bytes_and_async_json(monkeypatch):
+    import asyncio
+    from shared.infra.cloud_async import AsyncCloudClient
+
+    upstream = "https://company.test"
+    token = "local-proxy-fixture"
+    with server(body=b'{"ok":true}') as (url, calls):
+        monkeypatch.setenv("LXE_CLOUD_PROXY_URL", url + "/")
+        monkeypatch.setenv("LXE_CLOUD_PROXY_TOKEN", token)
+        monkeypatch.setenv("LXE_CLOUD_PROXY_UPSTREAM", upstream + "/")
+        client = cloud.CloudClient(upstream)
+        assert client.request_bytes("GET", "/download").content == b'{"ok":true}'
+
+        async def query():
+            async with AsyncCloudClient(upstream) as client:
+                return await client.request_json("POST", "/example", json_body={"arg": 1})
+
+        assert asyncio.run(query()).payload == {"ok": True}
+        assert client.server_url == upstream
+        assert [(call[0], call[1]) for call in calls] == [("GET", "/download"), ("POST", "/example")]
+        for _, _, headers, _ in calls:
+            headers = {key.lower(): value for key, value in headers.items()}
+            assert headers["x-lxe-client"] == "cli" and headers["x-lxe-proxy-token"] == token
+            assert "authorization" not in headers
+        assert token not in cloud.diagnostic("error: " + token)
+
+
+@pytest.mark.parametrize("proxy, upstream, token", [
+    ("http://other.test:8080", "https://company.test", "secret"),
+    ("http://127.0.0.1:8080/path", "https://company.test", "secret"),
+    ("http://127.0.0.1:8080@other.test", "https://company.test", "secret"),
+    ("http://127.0.0.1:70000", "https://company.test", "secret"),
+    ("http://127.0.0.1:8080", "https://other.test", "secret"),
+    ("http://127.0.0.1:8080", "bad origin", "secret"),
+    ("http://127.0.0.1:8080", "https://company.test", " "),
+])
+def test_unusable_proxy_never_adds_credential(monkeypatch, proxy, upstream, token):
+    monkeypatch.setenv("LXE_CLOUD_PROXY_URL", proxy)
+    monkeypatch.setenv("LXE_CLOUD_PROXY_TOKEN", token)
+    monkeypatch.setenv("LXE_CLOUD_PROXY_UPSTREAM", upstream)
+    assert cloud.resolve_transport("https://company.test") == ("https://company.test", {})

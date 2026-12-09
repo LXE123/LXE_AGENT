@@ -115,16 +115,24 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     const loadTasks = async () => {
       await load("?app=1&workspaces=1&contracts=1&workbench-fixture=1&section=workbench&platform=darwin&language=zh");
       await waitFor("document.querySelectorAll('.workbench-tool-card').length === 1", "directory ready");
+      // Even a single type shows the filter, so the type is visible at a glance.
+      assert.equal(await js("document.querySelectorAll('.workbench-task-filters input[type=radio]').length"), 2, "one type still has a filter");
+      assert.equal(await js("document.querySelector('.workbench-task-filters .ui-segment')?.textContent"), "全部 1");
+      const catalog = [
+        { id: "amazon_fba", name_zh: "仓储", name_en: "Warehousing", description: "", sort_order: 1 },
+        { id: "default", name_zh: "办公", name_en: "Office", description: "", sort_order: 2 },
+      ];
+      await js(`behavior.ui.cloud({skill_type_catalog: ${JSON.stringify(catalog)}})`);
       // A runtime restart refetches the skills, now with two more installed.
       await js("behavior.setHealth({gateway: 'starting'})"); await settle();
       await js(`behavior.skillTask.extraSkills(${JSON.stringify(more)}); behavior.setHealth({gateway: 'ready'})`);
       await waitFor("document.querySelectorAll('.workbench-task-filters input[type=radio]').length === 4", "type filter ready");
     };
-    await js("localStorage.removeItem('lxe.workbench.task-type.v1')");
+    await js("localStorage.removeItem('lxe.workbench.task-type.v2')");
     await loadTasks();
-    assert.deepEqual(await js(headings), ["Amazon FBA2", "备货1", "其他1"], "business types first, untyped skills last");
-    assert.deepEqual(await js(cards), ["正常采购", "获取装箱数据", "店铺 MSKU 数据", "FBA 库容报告"]);
-    assert.deepEqual(await js("[...document.querySelectorAll('.workbench-task-filters .ui-segment')].map(e => e.textContent)"), ["全部 4", "Amazon FBA 2", "备货 1", "其他 1"]);
+    assert.deepEqual(await js(headings), ["仓储2", "办公1", "replenishment · 未登记1"], "server order followed by unregistered types");
+    assert.deepEqual(await js(cards), ["正常采购", "获取装箱数据", "FBA 库容报告", "店铺 MSKU 数据"]);
+    assert.deepEqual(await js("[...document.querySelectorAll('.workbench-task-filters .ui-segment')].map(e => e.textContent)"), ["全部 4", "仓储 2", "办公 1", "replenishment · 未登记 1"]);
 
     await click(".workbench-task-filters input[value=replenishment]");
     await waitFor(`JSON.stringify(${cards}) === '["店铺 MSKU 数据"]'`, "one type shown");
@@ -139,11 +147,11 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await click(".workbench-directory > .ui-notice button");
     await waitFor(`${cards}.length === 4`, "filters cleared");
     assert.equal(await js(`document.querySelector('${search}').value`), "");
-    assert.equal(await js("localStorage.getItem('lxe.workbench.task-type.v1')"), "all");
+    assert.equal(await js("localStorage.getItem('lxe.workbench.task-type.v2')"), "");
 
     await click(search); await win.webContents.insertText("sp 拆分");
     await waitFor(`JSON.stringify(${cards}) === '["获取装箱数据"]'`, "search matches the summary, every word, any case");
-    assert.deepEqual(await js(headings), ["Amazon FBA1"], "groups without a match are hidden");
+    assert.deepEqual(await js(headings), ["仓储1"], "groups without a match are hidden");
     await js(`(() => { const input = document.querySelector('${search}'); input.focus(); input.select(); })()`);
     await win.webContents.insertText("库容");
     await waitFor(`JSON.stringify(${cards}) === '["FBA 库容报告"]'`, "search spans every type");
@@ -161,7 +169,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
       }
       await js("document.querySelector('.workbench-index-bar input[value=list]')?.click()");
     }
-    await js("localStorage.removeItem('lxe.workbench.task-type.v1')");
+    await js("localStorage.removeItem('lxe.workbench.task-type.v2')");
   });
   await step("A refreshed skill definition reconciles the open form, its submission and its saved edits", async () => {
     const options = (...values) => values.map(value => ({ value, label: value }));
@@ -362,6 +370,40 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await win.setContentSize(1200, 900);
   });
   const invoiceField = { id: "source", label: "发货单", type: "file", multiple: false, required: true, extensions: ["xlsx"] };
+  await step("Date pickers clear, enforce bounds and submit an inclusive period", async () => {
+    await open(1, "en", "tasks", () => js(`
+      localStorage.removeItem('${storageKey("runs")}');
+      localStorage.removeItem('${storageKey("form")}');
+      localStorage.setItem('${storageKey("full-access")}', 'false');
+      behavior.skillTask.dateFields();
+      behavior.skillTask.phase('completed');
+    `));
+    const trigger = name => `button[name="${name}"]`;
+    const day = date => `:popover-open [role="gridcell"][aria-label="${date}"]`;
+    await waitFor("Boolean(document.querySelector('button[name=ship_date]'))", "date fields ready");
+    await click(".skill-task-chips input");
+    await click(trigger("ship_date"));
+    assert.equal(await js(`document.querySelector('${day("2026-11-30")}').disabled`), true);
+    await click(':popover-open .ui-button');
+    assert.match(await js("document.querySelector('button[name=ship_date]').textContent"), /Choose/);
+    // An empty picker opens at the nearest allowed month when today falls outside its bounds.
+    await click(trigger("ship_date"));
+    await click(day("2026-12-09"));
+    await click(trigger("period.start"));
+    await click(day("2026-12-08"));
+    await click(trigger("period.end"));
+    assert.equal(await js(`document.querySelector('${day("2026-12-07")}').disabled`), true);
+    await click(day("2026-12-11"));
+    await click(".skill-task-start button");
+    assert.match(await js("document.querySelector('fieldset [role=alert]').textContent"), /at most 3 days/);
+    assert.equal((await state()).calls.some(call => call.operation === "sessions.send"), false);
+    await click(trigger("period.end"));
+    await click(day("2026-12-10"));
+    await click(".skill-task-start button");
+    await waitFor("Boolean(document.querySelector('.skill-task-scope'))", "date task sent");
+    const send = (await state()).calls.find(call => call.operation === "sessions.send");
+    assert.ok(send.input.text.includes('  ship_date: "2026-12-09"\n  period: { start: "2026-12-08", end: "2026-12-10" }'));
+  });
   const openFileTask = (fields, fullAccess) => open(1, "zh", "tasks", () => js(`
     localStorage.removeItem('${storageKey("runs")}');
     localStorage.removeItem('${storageKey("form")}');

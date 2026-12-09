@@ -1,4 +1,5 @@
 import React from "react";
+import type { DesktopSkillType } from "@lxe/desktop-protocol";
 import { skillDisplayName } from "./skill-labels";
 
 export const LANGUAGE_STORAGE_KEY = "lxe.window.main.language.v1";
@@ -161,7 +162,14 @@ export const ZH_TEXT = {
     saved: "旺季加成设置已保存。", saving: "正在保存…",
     loading: "正在读取设置…", retry: "重试", unavailable: "请在桌面应用工作台中打开亚马逊备货旺季加成。",
   },
+  datePicker: {
+    previous: "上个月", next: "下个月", choose: "选择日期", placeholder: "请选择", clear: "清除日期",
+    week: ["一", "二", "三", "四", "五", "六", "日"],
+    month: (year: number, month: number) => `${year} 年 ${month} 月`,
+    day: (year: number, month: number, day: number) => `${year}年${month}月${day}日`,
+  },
   skillTask: {
+    rangeStart: "开始", rangeEnd: "结束",
     start: "开始", starting: "正在启动…",
     notReady: "LXE 还在启动，稍后再试。", unavailable: "请在桌面应用的工作台中打开。",
     checkingSkill: "正在读取技能…", installSkill: "去团队技能安装",
@@ -198,6 +206,10 @@ export const ZH_TEXT = {
     problems: {
       required: "必填。", pick: "至少选择一项。", number: "请填写数字。", integer: "请填写整数。",
       file: "请至少选择一个文件。",
+      partial_range: "请同时选择开始和结束日期。", date_order: "开始日期不能晚于结束日期。",
+      date_bounds: "此表单的最早日期晚于最晚日期。", invalid_date: "请选择有效的日期。",
+      date_min: (limit: string) => `日期不能早于 ${limit}。`, date_max: (limit: string) => `日期不能晚于 ${limit}。`,
+      max_days: (limit: number) => `含首尾两天，最多可选 ${limit} 天。`,
       min: (limit: number) => `不能小于 ${limit}。`, max: (limit: number) => `不能大于 ${limit}。`,
       too_long: (limit: number) => `不能超过 ${limit} 个字。`,
       pattern: (values: string[]) => `格式不对：${values.slice(0, 3).join("、")}${values.length > 3 ? ` 等 ${values.length} 项` : ""}`,
@@ -213,7 +225,6 @@ export const ZH_TEXT = {
     tasksEmpty: "还没有可以在工作台运行的技能任务。技能自带任务表单时，安装后会出现在这里。",
     openTeamSkills: "去团队技能",
     brokenTasks: "以下技能的任务表单有问题，暂不显示：",
-    otherTasks: "其他",
     typeFilter: "任务类型",
     allTypes: "全部",
     searchTasks: "搜索任务",
@@ -552,8 +563,6 @@ export const ZH_TEXT = {
     maintenanceCommands: "维护命令",
     maintenanceDescription: "系统维护与诊断入口",
     maintenanceNote: "由 Bun Maintenance 自动调度，也可手动执行；它不是模型 Tool。",
-    defaultGroup: "默认",
-    uncategorized: "未分类"
   },
   usage: {
     title: "使用统计",
@@ -615,13 +624,8 @@ export const ZH_TEXT = {
     paramOptional: "可选",
     paramRequired: "必填"
   },
-  skillTypes: {
-    default: "默认",
-    amazon_fba: "Amazon FBA",
-    replenishment: "备货",
-    amazon_operations: "Amazon Operations",
-    uncategorized: "未分类"
-  },
+  skillTypeName: (entry: DesktopSkillType) => entry.name_zh,
+  unregisteredSkillType: (id: string) => `${id} · 未登记`,
   mermaid: {
     renderError: (message: string) => `Mermaid 渲染错误：${message}`,
     rendering: "正在渲染 Mermaid 图..."
@@ -696,6 +700,9 @@ export const ZH_TEXT = {
     },
     erpConfiguredCount: (count: number, total: number) => `已配置 ${count}/${total}`,
     account: { signIn: "使用飞书登录", signOut: "退出登录", cancel: "取消登录", waiting: "等待浏览器授权…",
+      expired: "飞书账号会话已失效或已被管理员停用，请重新登录或退出账号", signInAgain: "重新登录", identity: "飞书账号",
+      deviceFallback: "当前使用飞书账号权限。退出账号后，将恢复此设备的 WireGuard 权限。",
+      noModel: "此账号暂无可用的公司模型。请联系管理员分配模型，或在模型设置中配置自己的密钥。",
       offline: "当前处于离线状态，显示最近一次缓存的账号信息",
       department: "所在部门", missing: "暂无部门信息", syncFailed: "部门同步失败", retry: "重试", loading: "正在读取账号…" },
     sectionTitles: {
@@ -811,7 +818,6 @@ export const ZH_TEXT = {
           denied: "权限查询被拒绝，已清空本地授权。", error: "未取得有效的查询结果，请查看错误详情或重试。", unassigned: "服务器当前未向此设备授予任何权限。",
         },
         labels: {
-          skills: { default: "通用办公", amazon_operations: "Amazon 运营", shopee_operations: "Shopee 运营", ziniao_browser: "紫鸟浏览器" },
           features: { erp_dashboard: "FBA ERP" }, services: { erp: "ERP", mabang_read: "马帮查询", saihu: "赛狐" },
           actions: { purchase_import: "采购导入", purchase_cancel: "撤销采购", packing_confirm: "装箱确认", packing_cancel: "撤销装箱",
           packing_sp_update: "装箱 SP 映射", reconciliation_adjust: "对账调整", inventory_import: "历史库存补录", inventory_cancel: "撤销库存补录", supplier_rename: "供应商更名" },
@@ -868,7 +874,7 @@ export const ZH_TEXT = {
       selectFolder: "选择文件夹"
     },
     ziniao: {
-      description: "整组留空即可跳过；开始填写后，所有字段都需要完整。",
+      description: "使用紫鸟自动化时，请填写公司名、账号和密码，并选择紫鸟 APP。驱动会在首次使用时自动下载。",
       company: "公司名",
       account: "账号",
       accountPlaceholder: "紫鸟账号",
@@ -876,11 +882,15 @@ export const ZH_TEXT = {
       passwordPlaceholder: "紫鸟密码",
       appVersion: "APP 版本",
       appPath: "紫鸟 APP 文件地址",
-      appPathPlaceholderMac: "/Applications/紫鸟浏览器.app",
-      appPathPlaceholderWindows: "C:\\Program Files\\ZiNiao\\ZiNiao.exe",
+      appPathPlaceholderMac: "/Applications/ziniao.app",
+      appPathPlaceholderWindows: "点击自动检测，或选择紫鸟的 .exe 文件",
+      detectApp: "自动检测",
+      detectedApp: (path: string, version: string) => `检测到紫鸟：${path}（${version}）`,
+      useApp: "使用",
+      notDetected: "未检测到紫鸟，请点右侧的文件夹按钮手动选择。",
       selectApp: "选择紫鸟 APP",
+      advanced: "高级",
       webdriverPath: "浏览器驱动安装目录",
-      webdriverPlaceholder: "驱动可以在首次运行时自动下载",
       selectWebdriver: "选择驱动目录"
     },
     mabangTms: { description: "配置马帮 TMS数据导出。密码加密保存，每次任务自动登录。", account: "账号", password: "马帮 TMS密码" },
@@ -927,6 +937,7 @@ export const ZH_TEXT = {
       eyebrow: "首次启动",
       title: "配置你的 LXE Agent",
       copy: "模型设置完成即可启动，业务集成也可以稍后在设置中补充。",
+      footerAccount: "使用飞书登录即可同步公司模型和业务权限，无需配置 WireGuard",
       footerAppearance: "外观选择会自动保存在当前设备",
       footerCloud: "连接公司云端后会自动启用公司模型",
       footerBase: "模型设置完成后即可启动",
@@ -1110,7 +1121,14 @@ export const UI_TEXT: Record<Language, UiText> = {
       saved: "Seasonal boost settings saved.", saving: "Saving…",
       loading: "Loading settings…", retry: "Retry", unavailable: "Open Amazon replenishment seasonal boost in the desktop workbench.",
     },
+    datePicker: {
+      previous: "Previous month", next: "Next month", choose: "Choose a date", placeholder: "Choose…", clear: "Clear date",
+      week: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
+      month: (year, month) => `${year}-${String(month).padStart(2, "0")}`,
+      day: (year, month, day) => [String(year).padStart(4, "0"), String(month).padStart(2, "0"), String(day).padStart(2, "0")].join("-"),
+    },
     skillTask: {
+      rangeStart: "Start", rangeEnd: "End",
       start: "Start", starting: "Starting…",
       notReady: "LXE is still starting. Try again shortly.", unavailable: "Open this from the desktop workbench.",
       checkingSkill: "Reading skills…", installSkill: "Install from team skills",
@@ -1147,6 +1165,10 @@ export const UI_TEXT: Record<Language, UiText> = {
       problems: {
         required: "Required.", pick: "Select at least one.", number: "Enter a number.", integer: "Enter a whole number.",
         file: "Select at least one file.",
+        partial_range: "Select both a start and an end date.", date_order: "Start must be on or before end.",
+        date_bounds: "The earliest allowed date is later than the latest.", invalid_date: "Choose a valid date.",
+        date_min: (limit: string) => `Choose a date on or after ${limit}.`, date_max: (limit: string) => `Choose a date on or before ${limit}.`,
+        max_days: (limit: number) => `Choose at most ${limit} ${limit === 1 ? "day" : "days"}, including both ends.`,
         min: (limit: number) => `Must be at least ${limit}.`, max: (limit: number) => `Must be at most ${limit}.`,
         too_long: (limit: number) => `At most ${limit} characters.`,
         pattern: (values: string[]) => `Wrong format: ${values.slice(0, 3).join(", ")}${values.length > 3 ? ` and ${values.length - 3} more` : ""}`,
@@ -1162,7 +1184,6 @@ export const UI_TEXT: Record<Language, UiText> = {
       tasksEmpty: "No skill tasks yet. Skills that come with a task form show up here once installed.",
       openTeamSkills: "Open team skills",
       brokenTasks: "These skills have a task form with problems and are not shown:",
-      otherTasks: "Other",
       typeFilter: "Task type",
       allTypes: "All",
       searchTasks: "Search tasks",
@@ -1501,8 +1522,6 @@ export const UI_TEXT: Record<Language, UiText> = {
       maintenanceCommands: "Maintenance commands",
       maintenanceDescription: "System maintenance and diagnostics",
       maintenanceNote: "Scheduled by Bun Maintenance and available for manual use; this is not a model Tool.",
-      defaultGroup: "Default",
-      uncategorized: "Uncategorized"
     },
     usage: {
       title: "Usage Stats",
@@ -1564,13 +1583,8 @@ export const UI_TEXT: Record<Language, UiText> = {
       paramOptional: "Optional",
       paramRequired: "Required"
     },
-    skillTypes: {
-      default: "Default",
-      amazon_fba: "Amazon FBA",
-      replenishment: "Replenishment",
-      amazon_operations: "Amazon Operations",
-      uncategorized: "Uncategorized"
-    },
+    skillTypeName: (entry: DesktopSkillType) => entry.name_en,
+    unregisteredSkillType: (id: string) => `${id} · Unregistered`,
     mermaid: {
       renderError: (message: string) => `Mermaid render error: ${message}`,
       rendering: "Rendering Mermaid diagram..."
@@ -1645,6 +1659,10 @@ export const UI_TEXT: Record<Language, UiText> = {
       },
       erpConfiguredCount: (count: number, total: number) => `Configured ${count}/${total}`,
       account: { signIn: "Sign in with Feishu", signOut: "Sign out", cancel: "Cancel sign-in", waiting: "Waiting for browser authorization…",
+        expired: "Your Feishu session expired or an administrator disabled your account. Sign in again or sign out.",
+        signInAgain: "Sign in again", identity: "Feishu account",
+        deviceFallback: "Feishu account permissions are active. Sign out to restore this device’s WireGuard permissions.",
+        noModel: "No company model is available for this account. Ask your administrator to assign one, or add your own key in model settings.",
         offline: "Offline — showing cached account info",
         department: "Departments", missing: "No departments", syncFailed: "Department sync failed", retry: "Retry", loading: "Loading account…" },
       sectionTitles: {
@@ -1760,7 +1778,6 @@ export const UI_TEXT: Record<Language, UiText> = {
             denied: "The permission query was denied. Local grants have been cleared.", error: "No valid query result was received. View error details or retry.", unassigned: "The server currently grants no permissions to this device.",
           },
           labels: {
-            skills: { default: "General Office", amazon_operations: "Amazon Operations", shopee_operations: "Shopee Operations", ziniao_browser: "ZiNiao Browser" },
             features: { erp_dashboard: "FBA ERP" }, services: { erp: "ERP", mabang_read: "Mabang queries", saihu: "Saihu" },
             actions: { purchase_import: "Import purchases", purchase_cancel: "Cancel purchases", packing_confirm: "Confirm packing", packing_cancel: "Cancel packing",
             packing_sp_update: "Packing SP mapping", reconciliation_adjust: "Adjust reconciliation", inventory_import: "Import historical inventory", inventory_cancel: "Cancel inventory import", supplier_rename: "Rename suppliers" },
@@ -1817,7 +1834,7 @@ export const UI_TEXT: Record<Language, UiText> = {
         selectFolder: "Choose folder"
       },
       ziniao: {
-        description: "Leave the whole group blank to skip; once you start filling it in, every field is required.",
+        description: "To use ZiNiao automation, enter your company name, account and password, then choose the app. The driver downloads automatically on first use.",
         company: "Company name",
         account: "Account",
         accountPlaceholder: "ZiNiao account",
@@ -1825,11 +1842,15 @@ export const UI_TEXT: Record<Language, UiText> = {
         passwordPlaceholder: "ZiNiao password",
         appVersion: "App version",
         appPath: "ZiNiao app file path",
-        appPathPlaceholderMac: "/Applications/紫鸟浏览器.app",
-        appPathPlaceholderWindows: "C:\\Program Files\\ZiNiao\\ZiNiao.exe",
+        appPathPlaceholderMac: "/Applications/ziniao.app",
+        appPathPlaceholderWindows: "Click Auto-detect or choose the ZiNiao .exe file",
+        detectApp: "Auto-detect",
+        detectedApp: (path: string, version: string) => `ZiNiao detected: ${path} (${version})`,
+        useApp: "Use",
+        notDetected: "ZiNiao was not detected. Click the folder button on the right to choose it manually.",
         selectApp: "Choose the ZiNiao app",
+        advanced: "Advanced",
         webdriverPath: "Browser driver install directory",
-        webdriverPlaceholder: "The driver can be downloaded automatically on first run",
         selectWebdriver: "Choose the driver directory"
       },
       mabangTms: { description: "Configure Mabang TMS exports. Passwords are stored encrypted; each task signs in automatically.", account: "Account", password: "Mabang TMS password" },
@@ -1876,6 +1897,7 @@ export const UI_TEXT: Record<Language, UiText> = {
         eyebrow: "First launch",
         title: "Set up your LXE Agent",
         copy: "Finish the model settings to start; business integrations can be added later in Settings.",
+        footerAccount: "Sign in with Feishu to sync company models and permissions without configuring WireGuard.",
         footerAppearance: "Appearance choices are saved automatically on this device",
         footerCloud: "Connecting company cloud automatically enables the company model",
         footerBase: "Finish the model settings to start",

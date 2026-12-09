@@ -135,6 +135,57 @@ async function verifyReadinessOrder() {
   assert.deepEqual(forwarded, ["sessions.rename"]);
 }
 
+async function verifyStopAdmissionFence() {
+  const stopGate = Promise.withResolvers<void>();
+  const fencedWith: boolean[] = [];
+  const received: string[] = [];
+  const automations = {
+    service: { stop: () => stopGate.promise },
+    call: async () => { received.push("automation"); return {}; },
+    close: async () => {},
+  };
+  const runtime = {
+    isReady: true,
+    hasProcess: false,
+    status: () => ({ state: "ready" }),
+    dashboardCall: async (rpc: { operation: string }) => { received.push(rpc.operation); return {}; },
+  };
+  const composition = {
+    parts: {
+      scheduler: { beginUpdate: (allowBusy = false) => { fencedWith.push(allowBusy); return () => {}; } },
+      conversations: { send: async () => { received.push("send"); } },
+      lifecycle: {},
+    },
+    stop: async () => {},
+  };
+  const gateway: DesktopGateway = Object.assign(Object.create(DesktopGateway.prototype), {
+    automations,
+    runtime,
+    composition,
+    gatewayState: "ready",
+    lastError: "",
+    dashboardObservedRuntimeReady: true,
+    options: {
+      version: "test",
+      paths: { resourceRoot: "", dataRoot: "" },
+      config: { state: () => ({ workspace_root: "" }) },
+      desktopLoggingStatus: () => ({}),
+    },
+  });
+
+  const stopPromise = gateway.stop();
+  assert.deepEqual(fencedWith, [true]);
+  await assert.rejects(gateway.dashboardCall({ operation: "sessions.send", input: { session_id: "chat", text: "hi" } } as never),
+    /Desktop Gateway is stopping/);
+  await assert.rejects(gateway.dashboardCall({ operation: "automations.list", input: {} } as never),
+    /Desktop Gateway is stopping/);
+  assert.deepEqual(received, []);
+
+  stopGate.resolve();
+  await stopPromise;
+  assert.equal(gateway.health().gateway, "stopped");
+}
+
 app.disableHardwareAcceleration();
 app.setPath("userData", join(process.argv[2]!, "profile"));
 app.whenReady().then(async () => {
@@ -143,6 +194,7 @@ app.whenReady().then(async () => {
   await verifyTaskOptions();
   await verifyModelPreferenceScope();
   await verifyReadinessOrder();
+  await verifyStopAdmissionFence();
   console.log("automation-stop-routing-passed");
   app.exit(0);
 }).catch(error => { console.error(error); app.exit(1); });

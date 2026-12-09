@@ -81,6 +81,7 @@ describe("preload bridge", () => {
       "selectSyntheticPerformerOutput",
       "selectSyntheticPerformerSources",
       "selectWorkspace",
+      "detectZiniaoApps",
       "selectZiniaoApp",
       "selectZiniaoWebDriverDirectory",
       "stageDroppedConversationFiles",
@@ -98,6 +99,7 @@ describe("preload bridge", () => {
     await bridge.desktop.getCloudState();
     await bridge.desktop.retryCloudConnection();
     await bridge.desktop.openCloudDestination("erp_dashboard");
+    await bridge.desktop.detectZiniaoApps();
     await bridge.desktop.selectZiniaoApp();
     await bridge.desktop.selectZiniaoWebDriverDirectory();
     await bridge.desktop.openLogsDirectory();
@@ -219,6 +221,7 @@ describe("preload bridge", () => {
       IPC_CHANNELS.getCloudState,
       IPC_CHANNELS.retryCloudConnection,
       IPC_CHANNELS.openCloudDestination,
+      IPC_CHANNELS.detectZiniaoApps,
       IPC_CHANNELS.selectZiniaoApp,
       IPC_CHANNELS.selectZiniaoWebDriverDirectory,
       IPC_CHANNELS.openLogsDirectory,

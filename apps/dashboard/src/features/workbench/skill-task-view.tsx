@@ -1,13 +1,14 @@
 import { CheckboxChip, Switch } from "../../shared/ui/choice";
 import { EmptyState } from "../../shared/ui/feedback";
 import { Field, Input, Select, Textarea } from "../../shared/ui/field";
+import { DateField } from "../../shared/ui/date-field";
 import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import { Badge, type BadgeTone } from "../../shared/ui/badge";
 import { StreamingMarkdown } from "../../shared/ui/streaming-markdown";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, CircleAlert, CircleCheck, CircleX, Play, RefreshCw, Square, Trash2, X } from "lucide-react";
-import type { DashboardRpcCall, SessionPayload, SkillTaskField } from "@lxe/desktop-protocol";
+import type { DashboardRpcCall, SessionPayload, SkillTaskDateRange, SkillTaskField } from "@lxe/desktop-protocol";
 import { useSkillsQuery } from "../../api/queries";
 import { sessionActions } from "../../api/session-actions";
 import { useUiText, type UiText } from "../../shared/i18n";
@@ -16,7 +17,7 @@ import { FullAccessConfirmation } from "../sessions/permissions";
 import { WorkbenchPageHeader } from "./page-header";
 import { TaskFileField, useTaskFileDrafts } from "./skill-task-files";
 import {
-  conversationDeleted, forgetRun, loadForm, loadFullAccess, loadRuns, recordRun, restoreForm, runOutcome, runScope, runState,
+  conversationDeleted, dateProblem, forgetRun, loadForm, loadFullAccess, loadRuns, localToday, recordRun, resolvedDateBounds, restoreForm, runOutcome, runScope, runState,
   runsWithFullAccess, saveForm, saveFullAccess, scopeSummary, settled, taskParams, taskPrompt,
   type SkillTaskForm, type SkillTaskFormValue, type SkillTaskProblem, type SkillTaskRun, type SkillTaskRunState,
 } from "./skill-task-run";
@@ -54,7 +55,8 @@ async function sendWithFullAccess(directory: string, input: DashboardRpcCall<"se
 
 function problemText(copy: Copy, problem: SkillTaskProblem): string {
   switch (problem.kind) {
-    case "min": case "max": case "too_long": return copy.problems[problem.kind](problem.limit);
+    case "min": case "max": case "too_long": case "max_days": return copy.problems[problem.kind](problem.limit);
+    case "date_min": case "date_max": return copy.problems[problem.kind](problem.limit);
     case "pattern": return copy.problems.pattern(problem.values);
     default: return copy.problems[problem.kind];
   }
@@ -81,8 +83,8 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
   const task = skill?.tasks?.find(item => item.id === taskId) ?? null;
   const known = skills.data !== undefined;
 
-  const [form, setForm] = useState<SkillTaskForm | null>(null);
-  const shownForm = useMemo(() => task && form ? restoreForm(task, form) : null, [task, form]);
+  const [form, setForm] = useState<{ today: string; values: SkillTaskForm } | null>(null);
+  const shownForm = useMemo(() => task && form ? restoreForm(task, form.values, form.today) : null, [task, form]);
   const [problems, setProblems] = useState<Record<string, SkillTaskProblem>>({});
   const [runs, setRuns] = useState<SkillTaskRun[]>(() => loadRuns(skillName, taskId));
   const [activeId, setActiveId] = useState<string | null>(() => loadRuns(skillName, taskId)[0]?.id ?? null);
@@ -108,7 +110,11 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
   const latestBusy = latest !== null && (latestState === null || !settled(latestState));
 
   // The form fills once the definition is known, from the last values used for this task.
-  useEffect(() => { if (task && form === null) setForm(loadForm(skillName, task)); }, [task, form, skillName]);
+  useEffect(() => {
+    if (!task || form !== null) return;
+    const today = localToday();
+    setForm({ today, values: loadForm(skillName, task, undefined, today) });
+  }, [task, form, skillName]);
 
   const conversationGone = useCallback(async (run: SkillTaskRun) => {
     try { await sessionActions.detail({ session_id: run.session_id, message_limit: 1 }); return false; }
@@ -205,9 +211,9 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
     setProblems(previous => { if (!(id in previous)) return previous; const rest = { ...previous }; delete rest[id]; return rest; });
   };
   const change = (id: string, value: SkillTaskFormValue) => {
-    if (!task || !shownForm) return;
+    if (!task || !form || !shownForm) return;
     const next = { ...shownForm, [id]: value };
-    setForm(next); saveForm(skillName, task, next); clearProblem(id);
+    setForm({ ...form, values: next }); saveForm(skillName, task, next); clearProblem(id);
   };
 
   const updateFullAccess = (next: typeof fullAccess) => {
@@ -216,8 +222,8 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
   };
 
   const start = async (confirmedNow = false) => {
-    if (!canStart || !task || !shownForm) return;
-    const { params, attachmentIds, problems: found } = taskParams(task, shownForm, fileInputs.drafts);
+    if (!canStart || !task || !form || !shownForm) return;
+    const { params, attachmentIds, problems: found } = taskParams(task, shownForm, fileInputs.drafts, form.today);
     setProblems(found);
     if (Object.keys(found).length) { setError(copy.fixFields); return; }
     setError("");
@@ -288,13 +294,13 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
 
     <div className="skill-task-layout">
     <div className="skill-task-side">
-    {task && shownForm ? <article className="workbench-settings-card skill-task-form">
+    {task && form && shownForm ? <article className="workbench-settings-card skill-task-form">
       {task.fields.map(field => field.type === "file"
         ? <TaskFileField key={field.id} field={field} draft={fileInputs.drafts.get(field.id)} disabled={busy || !desktop}
             problem={problems[field.id] && problemText(copy, problems[field.id]!)}
             onStage={async load => { if (await fileInputs.stage(field, load)) clearProblem(field.id); }}
             onRemove={item => fileInputs.remove(field.id, item)} />
-        : <TaskField key={field.id} copy={copy} field={field} value={shownForm[field.id]!} problem={problems[field.id]}
+        : <TaskField key={field.id} copy={copy} field={field} today={form.today} value={shownForm[field.id]!} problem={problems[field.id]}
             disabled={busy} onChange={value => change(field.id, value)} />)}
       {task.full_access === "offer" ? <div className="skill-task-access">
         <Switch className="skill-task-switch" checked={fullAccess.enabled} disabled={busy}
@@ -386,17 +392,50 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
 }
 
 /** One form control, chosen by the field's type. */
-function TaskField({ copy, field, value, problem, disabled, onChange }: {
+function TaskField({ copy, field, today, value, problem, disabled, onChange }: {
   copy: Copy;
+  today: string;
   field: Exclude<SkillTaskField, { type: "file" }>;
   value: SkillTaskFormValue;
   problem: SkillTaskProblem | undefined;
   disabled: boolean;
   onChange(value: SkillTaskFormValue): void;
 }) {
+  const t = useUiText();
+  const descriptionId = useId();
   const error = problem ? problemText(copy, problem) : undefined;
   const optional = !field.required && field.type !== "switch";
   switch (field.type) {
+    case "date":
+    case "date-range": {
+      const bounds = resolvedDateBounds(field, today);
+      // Wrong values show while editing; missing ones wait for submit, like the other fields.
+      const live = dateProblem(field, value, bounds);
+      const issue = problem ?? (live && live.kind !== "required" && live.kind !== "partial_range" ? live : undefined);
+      const message = issue && problemText(copy, issue);
+      const picker = { min: bounds.min ?? "0001-01-01", max: bounds.max ?? "9999-12-31", copy: t.datePicker, disabled, clearable: optional };
+      if (field.type === "date") return <Field label={field.label} optional={optional} error={message} hint={field.help}>
+        <DateField {...picker} name={field.id} label={field.label} value={value as string} onChange={onChange}/>
+      </Field>;
+      const range = value as SkillTaskDateRange;
+      const describedBy = [field.help && `${descriptionId}-help`, message && `${descriptionId}-error`].filter(Boolean).join(" ") || undefined;
+      return <fieldset aria-describedby={describedBy} aria-invalid={issue ? true : undefined}>
+        <legend>{field.label}{optional && <span className="skill-task-count">{t.common.optional}</span>}</legend>
+        <div className="skill-task-range">
+          {(["start", "end"] as const).map(end => {
+            const label = end === "start" ? copy.rangeStart : copy.rangeEnd;
+            return <Field key={end} label={label}>
+              <DateField {...picker} name={`${field.id}.${end}`} label={`${field.label} ${label}`} value={range[end]}
+                describedBy={describedBy} invalid={Boolean(issue)}
+                min={end === "end" && range.start > picker.min ? range.start : picker.min}
+                onChange={date => onChange({ ...range, [end]: date })}/>
+            </Field>;
+          })}
+        </div>
+        {field.help && <p className="skill-task-hint" id={`${descriptionId}-help`}>{field.help}</p>}
+        {message && <p className="skill-task-error" role="alert" id={`${descriptionId}-error`}>{message}</p>}
+      </fieldset>;
+    }
     case "text":
       return <Field label={field.label} optional={optional} error={error}
         hint={field.multiple ? [copy.oneLine, field.help].filter(Boolean).join(" ") : field.help}>

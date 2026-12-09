@@ -120,6 +120,7 @@ describe("DesktopConfigStore", () => {
     const environment = store.environment();
     expect(environment).toMatchObject({
       ZINIAO_PASSWORD: "ziniao-secret",
+      ZINIAO_WEBDRIVER_PATH: join(root, "drivers"),
       MABANG_PASSWORD: "mabang-secret",
       LXE_FEISHU_GATEWAY_ENABLED: "1",
       FEISHU_APP_SECRET: "feishu-secret",
@@ -312,6 +313,7 @@ describe("DesktopConfigStore", () => {
     mkdirSync(appPath);
     const store = new DesktopConfigStore(root, join(root, "workspace"), safeStorage, { platform: "darwin" });
     expect(store.state().logging).toMatchObject({ profile: "standard", retention_days: 7 });
+    expect(store.environment().ZINIAO_WEBDRIVER_PATH).toBe(join(root, "ziniao", "webdriver"));
     store.saveLocalModelCredential({ provider: "kimi_coding", api_key: "secret" });
     const state = store.save({
       workspace_root: join(root, "workspace"),
@@ -322,10 +324,19 @@ describe("DesktopConfigStore", () => {
         password: "secret",
         app_version: "v5",
         app_path: appPath,
-        webdriver_path: join(root, "drivers"),
+        webdriver_path: "",
       },
     });
-    expect(state.ziniao.app_version).toBe("v6");
+    const defaultPath = join(root, "ziniao", "webdriver");
+    expect(state.ziniao).toMatchObject({
+      app_version: "v6", configured: true, issues: [], app_path_missing: false, webdriver_path: "", webdriver_default_path: defaultPath,
+    });
+    expect(store.environment().ZINIAO_WEBDRIVER_PATH).toBe(defaultPath);
+    const persisted = JSON.parse(readFileSync(join(root, "config/settings.json"), "utf8")).integrations.ziniao;
+    expect(persisted.webdriver_path).toBe("");
+    expect(persisted).not.toHaveProperty("webdriver_default_path");
+    rmSync(appPath, { recursive: true });
+    expect(store.state().ziniao).toMatchObject({ configured: false, issues: ["紫鸟 APP 文件不存在"], app_path_missing: true });
   });
 
   test("fails closed when operating-system encryption is unavailable", () => {

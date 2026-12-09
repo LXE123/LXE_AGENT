@@ -96,7 +96,9 @@ class SplitGatewayStorage implements DirectGatewayStorage {
 }
 
 export interface DesktopGatewayOptions {
+  usageOwner?: () => string;
   beforeDeleteSession?: (sessionId: string) => Promise<void>;
+  cloudProxyEnvironment?: () => Record<string, string>;
   authBrowserEnvironment?: () => Record<string, string>;
   paths: DesktopPaths;
   config: DesktopConfigStore;
@@ -105,6 +107,7 @@ export interface DesktopGatewayOptions {
   desktopLoggingStatus: () => DesktopLoggingSinkStatus;
   attachments: DesktopConversationAttachmentService;
   allowedSkillTypes: () => readonly string[];
+  knownSkillTypes?: () => readonly string[] | undefined;
   onHealthChanged?: (health: DesktopHealth) => void;
   onDashboardInvalidated?: (
     domains: DesktopDashboardDataDomain[],
@@ -120,6 +123,7 @@ export interface DesktopGatewayOptions {
 
 export class DesktopGateway {
   private updatePreparing = false;
+  private stopping = false;
   private automations: DesktopAutomations | undefined;
   private readonly imageProcessor = new ElectronInboundImageProcessor();
   private composition: DirectGatewayComposition | undefined;
@@ -189,6 +193,7 @@ export class DesktopGateway {
   async start(): Promise<void> {
     if (this.updatePreparing) throw new Error("Application update is preparing");
     if (this.composition) return;
+    this.stopping = false;
     this.gatewayState = "starting";
     this.publishHealth();
     const setup = this.options.config.state();
@@ -238,7 +243,8 @@ export class DesktopGateway {
       ...resolveDataServerRuntimeEnvironment({
         packaged: this.options.packaged,
         sourceEnvironment: { ...configuredEnvironment, ...processEnvironment },
-        managedEnvironment: configuredEnvironment,
+        managedEnvironment: { ...configuredEnvironment, ...this.options.cloudProxyEnvironment?.(),
+          LXE_USAGE_OWNER: this.options.usageOwner?.() ?? "device" },
       }),
     }), this.options.paths.managedPath);
     void this.lxeskillHealth?.stop();
@@ -266,6 +272,7 @@ export class DesktopGateway {
       dataRoot: this.options.paths.dataRoot,
       legacyWorkspace,
       allowedSkillTypes,
+      ...(this.options.knownSkillTypes ? { knownSkillTypes: this.options.knownSkillTypes } : {}),
       managedLlmState: this.options.config.managedLlmState(),
       mcpServerPresets: loadDesktopMcpPresets(this.options.paths.mcpDefaultPath),
       onEmit: async (request) => {
@@ -400,7 +407,13 @@ export class DesktopGateway {
     await this.automations?.close(); this.automations = undefined;
   }
 
+  pauseForSwitch(): void {
+    this.stopping = true;
+    this.composition?.parts.scheduler?.beginUpdate(true);
+  }
+
   async stop(strict = false): Promise<void> {
+    this.pauseForSwitch();
     await this.automations?.service.stop();
     await this.lxeskillHealth?.stop();
     await this.files?.dispose(); this.files = undefined;
@@ -416,6 +429,7 @@ export class DesktopGateway {
     this.store = undefined;
     this.runtime = undefined;
     this.dashboardObservedRuntimeReady = false;
+    this.stopping = false;
     this.gatewayState = "stopped";
     this.publishHealth();
   }
@@ -458,10 +472,10 @@ export class DesktopGateway {
     return this.health();
   }
 
-  async updateSkillPermissions(allowedSkillTypes: readonly string[]): Promise<void> {
+  async updateSkillPermissions(allowedSkillTypes: readonly string[], knownSkillTypes?: readonly string[]): Promise<void> {
     if (!this.runtime) return;
     try {
-      await this.runtime.updateSkillPermissions(allowedSkillTypes);
+      await this.runtime.updateSkillPermissions(allowedSkillTypes, knownSkillTypes);
     } catch {
       await this.runtime.restart();
     }
@@ -493,6 +507,7 @@ export class DesktopGateway {
   }
 
   async dashboardCall<O extends DashboardRpcOperation>(call: DashboardRpcCall<O>): Promise<DashboardRpcResult<O>> {
+    if (this.stopping) throw new Error("Desktop Gateway is stopping");
     if (call.operation === "commands.list") {
       if (!this.lxeskillQueryOptions) throw new Error("Desktop CLI configuration is not ready");
       return await listLxeSkillCommands(this.lxeskillQueryOptions) as DashboardRpcResult<O>;

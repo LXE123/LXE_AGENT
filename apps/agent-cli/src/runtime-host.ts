@@ -72,6 +72,7 @@ export interface AgentRuntimeHostOptions {
   environment: Environment;
   emitter: RuntimeEmitter;
   allowedSkillTypes?: ReadonlySet<string>;
+  knownSkillTypes?: ReadonlySet<string>;
   managedLlmState?: ManagedLlmState;
   onBackgroundTaskChanged?: (snapshot: JsonObject) => Promise<void> | void;
   onSkillsChanged?: (revision: number) => Promise<void> | void;
@@ -101,7 +102,7 @@ export interface AgentRuntimeHost {
   dashboardCall<O extends AgentDashboardRpcOperation>(
     call: AgentDashboardRpcCall<O>,
   ): Promise<DashboardRpcResult<O>>;
-  updateSkillPermissions(allowedSkillTypes: readonly string[]): void;
+  updateSkillPermissions(allowedSkillTypes: readonly string[], nextKnownSkillTypes?: readonly string[]): void;
   updateManagedLlmCredential?(
     credential: ManagedLlmCredential | null,
     target?: ManagedLlmTarget,
@@ -110,11 +111,23 @@ export interface AgentRuntimeHost {
   health(): JsonObject;
 }
 
+const normalizeSkillTypes = (types: readonly string[]): Set<string> =>
+  new Set(types.map(type => type.trim()).filter(Boolean));
+
+const sameSkillTypes = (left: ReadonlySet<string> | undefined, right: ReadonlySet<string> | undefined): boolean =>
+  left === right || (left !== undefined && right !== undefined
+    && left.size === right.size && [...left].every(type => right.has(type)));
+
 export function createAgentRuntimeHost(
   options: AgentRuntimeHostOptions,
 ): AgentRuntimeHost {
   const logger = options.logger ?? createLogger("agent.host");
-  const allowedSkillTypes = new Set(options.allowedSkillTypes ?? []);
+  let allowedSkillTypes = new Set(options.allowedSkillTypes ?? []);
+  let knownSkillTypes = options.knownSkillTypes ? new Set(options.knownSkillTypes) : undefined;
+  const skillOptions = () => ({
+    allowedTypes: allowedSkillTypes,
+    ...(knownSkillTypes ? { knownTypes: knownSkillTypes } : {}),
+  });
   let managedLlmState = options.managedLlmState;
   const environment: Environment = {
     ...options.environment,
@@ -258,7 +271,7 @@ export function createAgentRuntimeHost(
       refreshMcpConfig();
     },
     skillCatalog,
-    allowedSkillTypes,
+    skillOptions,
     providerManager,
     managedLlmState: () => managedLlmState,
     reloadWorkspace: async (sessionId) => {
@@ -277,7 +290,7 @@ export function createAgentRuntimeHost(
   workspaceInstances = new WorkspaceInstanceManager({
     createSearch: root => new WorkspaceSearchService(root, environment.LXE_FD_PATH ? { fdPath: environment.LXE_FD_PATH } : {}),
     skillCatalog,
-    skillOptions: () => ({ allowedTypes: allowedSkillTypes }),
+    skillOptions,
   });
   const providerDescriptor = providerManager.acquire().descriptor;
   const runtime = new TypeScriptAgentRuntime({
@@ -300,7 +313,7 @@ export function createAgentRuntimeHost(
     onToolResult: session => dashboardService.invalidateFileCandidates(session),
     resolveInvokedSkill: async name => {
       await skillCatalog.refreshForUse();
-      return skillCatalog.get(name, { allowedTypes: allowedSkillTypes });
+      return skillCatalog.get(name, skillOptions());
     },
     contextWindowTokens: providerDescriptor.contextWindowTokens,
     display: {
@@ -376,15 +389,14 @@ export function createAgentRuntimeHost(
     },
     dashboardCall: (call) => dashboardService.call(call),
     sessionStatus: (request) => store.sessionStatus(request),
-    updateSkillPermissions: (nextAllowedSkillTypes) => {
-      const normalized = new Set(
-        nextAllowedSkillTypes.map((item) => item.trim()).filter(Boolean),
-      );
-      if (normalized.size === allowedSkillTypes.size
-        && [...normalized].every((item) => allowedSkillTypes.has(item))) return;
-      allowedSkillTypes.clear();
-      for (const item of normalized) allowedSkillTypes.add(item);
+    updateSkillPermissions: (nextAllowedSkillTypes, nextKnownSkillTypes) => {
+      const normalized = normalizeSkillTypes(nextAllowedSkillTypes);
+      const normalizedKnown = nextKnownSkillTypes && normalizeSkillTypes(nextKnownSkillTypes);
+      if (sameSkillTypes(normalized, allowedSkillTypes) && sameSkillTypes(normalizedKnown, knownSkillTypes)) return;
+      allowedSkillTypes = normalized;
+      knownSkillTypes = normalizedKnown;
       workspaceInstances.invalidate("device_permission_update");
+      skillCatalog.invalidateSnapshots();
     },
     updateManagedLlmCredential: async (credential, target, state) => {
       managedLlmState = state ?? singleManagedState(credential, target);

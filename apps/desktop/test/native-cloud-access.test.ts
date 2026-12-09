@@ -6,6 +6,7 @@ import type { Logger } from "@lxe/core";
 import { DesktopCloudService } from "../src/main/cloud/desktop-cloud";
 import { DesktopCloudEnrollmentManager } from "../src/main/cloud/rules/cloud-enrollment";
 import { DesktopConfigStore } from "../src/main/config-store";
+import { AccountCloudClient } from "../src/main/cloud/account-cloud-client";
 import { CloudContextError } from "../src/main/cloud/cloud-context";
 import { CloudHttpError, parseCloudError } from "../src/main/cloud/cloud-errors";
 import { DirectNativeCloudClient } from "../src/main/cloud/native-cloud-client";
@@ -193,4 +194,46 @@ test("a missing native endpoint asks for a server upgrade and never falls back t
     expect(f.config.managedLlmState().credentials).toHaveLength(0);
     expect(f.config.cloudConfiguration().managed).toBe(false);
   }finally{await s.stop();upstream.stop(true);}
+});
+
+test("account context and native access pin the origin, scrub diagnostics and lock the requesting session", async () => {
+  const origin = "https://account.test", token = "s".repeat(43);
+  let active: string | null = token;
+  const revoked: string[] = [], calls: string[] = [];
+  let respond = () => Response.json({ok:true});
+  const client = new AccountCloudClient({serverOrigin:origin,sessionMode:()=>"account",activeToken:()=>active,
+    isExpired:()=>!active,markSessionExpired:expected=>{revoked.push(expected);if(active===expected)active=null;}},
+    async(url,init)=>{
+      calls.push(url); expect(init).toMatchObject({redirect:"error",cache:"no-store",credentials:"omit"});
+      expect(new Headers(init.headers).get("Authorization")).toBe("Bearer "+token);
+      expect(new Headers(init.headers).get("X-LXE-Client")).toBe("cli");
+      expect(new Headers(init.headers).get("Accept")).toBe("application/json");
+      return respond();
+    });
+  const signal = new AbortController().signal;
+  const path = "/api/v1/device-access";
+  await expect(client.request(origin,path+"/browser-handoff",signal)).rejects.toThrow("WireGuard");
+  await expect(client.query("https://other.test",signal)).rejects.toThrow("origin");
+  await expect(client.request(origin,"/api/v1/desktop-updates/latest",signal)).rejects.toThrow("path");
+  expect(calls).toEqual([]);
+  expect(await client.query(origin,signal)).toEqual({ok:true});
+  const json = JSON.stringify({ ok: true });
+  respond = () => new Response(json.padEnd(3 * 1024 ** 2));
+  expect(await client.query(origin, signal)).toEqual({ ok: true });
+  respond = () => new Response(json.padEnd(4 * 1024 ** 2 + 1));
+  await expect(client.query(origin, signal)).rejects.toThrow("Cloud response exceeded 4194304 bytes [truncated]");
+  respond = () => Response.json({detail:{code:token,user_message:"retry "+token}},{status:429,headers:{"Retry-After":"12"}});
+  const busy = await client.request(origin,path,signal).catch(error=>error as CloudHttpError) as CloudHttpError;
+  expect(busy).toBeInstanceOf(CloudHttpError);
+  expect(busy.detail.code).toBeUndefined();
+  expect(busy.message).toContain("Retry-After: 12"); expect(busy.detail.diagnostic).not.toContain(token);
+  expect(busy.message).not.toContain(token);
+  for (const operation of [()=>client.query(origin,signal), ()=>client.request(origin,path,signal),
+    ()=>client.request(origin,path+"/llm-credential?model=a",signal)]) {
+    active = token; respond = () => new Response(null,{status:401});
+    await expect(operation()).rejects.toThrow("会话已失效");
+    const n = calls.length;
+    await expect(operation()).rejects.toThrow("会话已失效"); expect(calls).toHaveLength(n);
+  }
+  expect(revoked).toEqual([token,token,token]);
 });

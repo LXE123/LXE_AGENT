@@ -60,46 +60,58 @@ def _log_failure(exc: BaseException) -> None:
 
 
 def _record(command: str, skills: list[str], ok: bool, duration_ms: int, occurred_at: str) -> None:
+    owner = (os.getenv("LXE_USAGE_OWNER") or "").strip() or "device"
     # Avoid waiting behind business writes. Never hold a write transaction over HTTP.
     with connection_scope(timeout=0.05) as db:
+        db.execute("BEGIN IMMEDIATE")
         db.execute("""
             CREATE TABLE IF NOT EXISTS command_calls (
                 event_id TEXT PRIMARY KEY NOT NULL, command TEXT NOT NULL, skills TEXT NOT NULL,
                 ok INTEGER NOT NULL CHECK (ok IN (0, 1)), duration_ms INTEGER NOT NULL,
-                occurred_at TEXT NOT NULL, uploaded_at REAL
+                occurred_at TEXT NOT NULL, uploaded_at REAL, owner_key TEXT NOT NULL DEFAULT 'device'
             )
         """)
-        db.execute("CREATE INDEX IF NOT EXISTS command_calls_queue ON command_calls(uploaded_at, occurred_at)")
+        if "owner_key" not in {row["name"] for row in db.execute("PRAGMA table_info(command_calls)")}:
+            db.execute("ALTER TABLE command_calls ADD COLUMN owner_key TEXT NOT NULL DEFAULT 'device'")
+        db.execute("CREATE INDEX IF NOT EXISTS command_calls_owner_queue ON command_calls(owner_key, uploaded_at, occurred_at)")
         db.execute("""
-            CREATE TABLE IF NOT EXISTS command_call_upload_state (
-                singleton INTEGER PRIMARY KEY CHECK (singleton = 1), retry_after REAL NOT NULL
+            CREATE TABLE IF NOT EXISTS command_call_owner_upload_state (
+                owner_key TEXT PRIMARY KEY, retry_after REAL NOT NULL
             )
         """)
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='command_call_upload_state'").fetchone():
+            db.execute("""
+                INSERT OR IGNORE INTO command_call_owner_upload_state(owner_key, retry_after)
+                SELECT 'device', retry_after FROM command_call_upload_state WHERE singleton = 1
+            """)
         db.execute("""
-            INSERT INTO command_calls(event_id, command, skills, ok, duration_ms, occurred_at)
-            VALUES (?, ?, ?, ?, ?, ?)
-        """, (str(uuid4()), command, json.dumps(skills), ok, duration_ms, occurred_at))
+            INSERT INTO command_calls(event_id, command, skills, ok, duration_ms, occurred_at, owner_key)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (str(uuid4()), command, json.dumps(skills), ok, duration_ms, occurred_at, owner))
         db.execute("DELETE FROM command_calls WHERE uploaded_at < ?", (time.time() - 30 * 86400,))
         db.execute("""
             DELETE FROM command_calls WHERE rowid IN (
-                SELECT rowid FROM command_calls WHERE uploaded_at IS NULL
+                SELECT rowid FROM command_calls WHERE owner_key = ? AND uploaded_at IS NULL
                 ORDER BY occurred_at DESC, rowid DESC LIMIT -1 OFFSET 5000
             )
-        """)
+        """, (owner,))
         db.commit()
+        if owner == "unattributed":
+            return
         server = os.getenv("LXE_DATA_SERVER_URL") or DEFAULT_COMMAND_USAGE_SERVER
-        _upload(db, normalize_server_url(server))
+        _upload(db, normalize_server_url(server), owner)
 
 
-def _upload(db: sqlite3.Connection, server: str) -> None:
+def _upload(db: sqlite3.Connection, server: str, owner: str) -> None:
     deadline = time.monotonic() + UPLOAD_SECONDS
     for _ in range(MAX_BATCHES):
-        if db.execute("SELECT 1 FROM command_call_upload_state WHERE retry_after > ?", (time.time(),)).fetchone():
+        if db.execute("SELECT 1 FROM command_call_owner_upload_state WHERE owner_key = ? AND retry_after > ?",
+                      (owner, time.time())).fetchone():
             return
         rows = db.execute("""
             SELECT event_id, command, skills, ok, duration_ms, occurred_at FROM command_calls
-            WHERE uploaded_at IS NULL ORDER BY occurred_at, rowid LIMIT ?
-        """, (BATCH_SIZE,)).fetchall()
+            WHERE owner_key = ? AND uploaded_at IS NULL ORDER BY occurred_at, rowid LIMIT ?
+        """, (owner, BATCH_SIZE)).fetchall()
         if not rows or time.monotonic() >= deadline:
             return
         calls = [dict(row, skills=json.loads(row["skills"]), ok=bool(row["ok"])) for row in rows]
@@ -117,14 +129,14 @@ def _upload(db: sqlite3.Connection, server: str) -> None:
                 raise ValueError(f"command-calls ACK accepted {counts[0]} plus {counts[1]} duplicates for {len(calls)} calls")
         except Exception:
             db.execute("""
-                INSERT INTO command_call_upload_state(singleton, retry_after) VALUES (1, ?)
-                ON CONFLICT(singleton) DO UPDATE SET retry_after = MAX(retry_after, excluded.retry_after)
-            """, (time.time() + BACKOFF_SECONDS,))
+                INSERT INTO command_call_owner_upload_state(owner_key, retry_after) VALUES (?, ?)
+                ON CONFLICT(owner_key) DO UPDATE SET retry_after = MAX(retry_after, excluded.retry_after)
+            """, (owner, time.time() + BACKOFF_SECONDS))
             db.commit()
             raise
         uploaded_at = time.time()
-        db.executemany("UPDATE command_calls SET uploaded_at = ? WHERE event_id = ? AND uploaded_at IS NULL",
-                       [(uploaded_at, call["event_id"]) for call in calls])
+        db.executemany("UPDATE command_calls SET uploaded_at = ? WHERE owner_key = ? AND event_id = ? AND uploaded_at IS NULL",
+                       [(uploaded_at, owner, call["event_id"]) for call in calls])
         db.commit()
         if len(calls) < BATCH_SIZE:
             return
