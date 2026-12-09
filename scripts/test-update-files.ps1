@@ -10,6 +10,7 @@ function Prepare([string]$name) {
     $script:stage = $install + '.new-test'
     $script:backup = $install + '.old-test'
     $script:result = $install + '.log'
+    $script:reason = $install + '.reason.txt'
     [IO.Directory]::CreateDirectory((Join-Path $install 'var\db')) | Out-Null
     [IO.Directory]::CreateDirectory($stage) | Out-Null
     foreach ($root in @($install, $stage)) {
@@ -25,8 +26,14 @@ function Prepare([string]$name) {
 # The installer is 32-bit and starts 32-bit PowerShell; run the helper the same way.
 $powershell = Join-Path $env:SystemRoot 'SysWOW64\WindowsPowerShell\v1.0\powershell.exe'
 if (-not (Test-Path -LiteralPath $powershell)) { $powershell = 'powershell.exe' }
+function Reason {
+    Assert ([IO.File]::Exists($reason)) 'Failure reason was not written'
+    $text = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($reason))
+    Assert ($text -and $text -notmatch '[\r\n]') "Failure reason is not one line: $text"
+    return $text
+}
 function Run([string]$action, [int]$expected=0, [int]$retrySeconds=180) {
-    & $powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $helper -Action $action -InstallRoot $install -StageRoot $stage -BackupRoot $backup -ResultPath $result -ExecutableName 'a.exe' -MoveRetrySeconds $retrySeconds
+    & $powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $helper -Action $action -InstallRoot $install -StageRoot $stage -BackupRoot $backup -ResultPath $result -ReasonPath $reason -ExecutableName 'a.exe' -MoveRetrySeconds $retrySeconds
     Assert ($LASTEXITCODE -eq $expected) "$action exit $LASTEXITCODE, expected $expected`: $([IO.File]::ReadAllText($result))"
     Assert ([IO.File]::ReadAllText((Join-Path $install 'var\db\agent.sqlite3')) -eq 'database sentinel') 'var was modified'
 }
@@ -35,6 +42,7 @@ Run 'Promote'
 Assert ([IO.File]::ReadAllText((Join-Path $install 'a.exe')) -eq 'new-a') 'New program not promoted'
 Run 'Commit'
 Assert (-not (Test-Path -LiteralPath $backup)) 'Backup not cleaned after commit'
+Assert (-not (Test-Path -LiteralPath $reason)) 'Success wrote a failure reason'
 $passed += 'promote/commit preserves var and handles Unicode/space paths'
 Prepare 'running-old'
 $sibling = $install + '.other'
@@ -254,7 +262,9 @@ $handle = [IO.File]::Open((Join-Path $stage 'z.exe'), [IO.FileMode]::Open, [IO.F
 try { Run 'Promote' 2 3 } finally { $handle.Dispose() }
 Assert ([IO.File]::ReadAllText((Join-Path $install 'a.exe')) -eq 'old-a') 'Partial new promotion failed to restore'
 Assert ([IO.File]::ReadAllText((Join-Path $install 'z.exe')) -eq 'old-z') 'Old program was lost'
-$passed += 'locked new file rolls back after partial promotion'
+$lockedReason = Reason
+Assert ($lockedReason.StartsWith("Could not move $(Join-Path $stage 'z.exe'): ")) "Locked-file reason does not name the file: $lockedReason"
+$passed += 'locked new file rolls back after partial promotion and reports the IO error'
 Prepare 'unsafe-payload'
 [IO.Directory]::CreateDirectory((Join-Path $stage 'var')) | Out-Null
 Run 'Promote' 2
@@ -277,6 +287,8 @@ Prepare 'unrelated-directory'
 Remove-Item -LiteralPath (Join-Path $install 'resources\app.asar')
 Run 'Promote' 2
 Assert ([IO.File]::ReadAllText((Join-Path $install 'a.exe')) -eq 'old-a') 'Unrelated nonempty directory was overwritten'
-$passed += 'unrelated nonempty directories are rejected without changes'
+$unrelatedReason = Reason
+Assert ($unrelatedReason -eq "Installation directory is not empty and is not an LXE installation: $install") "Unexpected reason: $unrelatedReason"
+$passed += 'unrelated nonempty directories are rejected without changes and report the folder'
 $passed | ForEach-Object { Write-Host "PASS $_" }
 Write-Host "Passed $($passed.Count) Windows filesystem scenarios. Artifacts: $OutputRoot"

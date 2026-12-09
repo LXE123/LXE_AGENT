@@ -4,6 +4,8 @@ param(
     [Parameter(Mandatory=$true)][string]$StageRoot,
     [Parameter(Mandatory=$true)][string]$BackupRoot,
     [Parameter(Mandatory=$true)][string]$ResultPath,
+    # One line with the actual error, shown in the installer's failure dialog.
+    [string]$ReasonPath,
     [string]$ProductName = 'LXE Agent',
     [string]$ExecutableName = 'LXE Agent.exe',
     [ValidateRange(0, 3600)][int]$MoveRetrySeconds = 180
@@ -85,7 +87,10 @@ function Move-Entry([string]$from, [string]$to, [switch]$Promoting) {
             $failure = $_.Exception
             if ($failure -is [Management.Automation.MethodInvocationException] -and $failure.InnerException) { $failure = $failure.InnerException }
             # Access denied, sharing violation, lock violation.
-            if ($failure.HResult -notin @(-2147024891, -2147024864, -2147024863) -or $wait.ElapsedMilliseconds -ge $MoveRetrySeconds * 1000) { throw }
+            if ($failure.HResult -notin @(-2147024891, -2147024864, -2147024863) -or $wait.ElapsedMilliseconds -ge $MoveRetrySeconds * 1000) {
+                # File.Move omits the path from its message; name the entry and keep the original as the inner exception.
+                throw (New-Object IO.IOException ("Could not move ${from}: " + $failure.Message), $failure)
+            }
             $failures++
             if ($wait.ElapsedMilliseconds -ge $nextLog) {
                 [IO.File]::AppendAllText($ResultPath, ("`r`nMove of $from failed, retrying ($($wait.ElapsedMilliseconds) ms): " + $failure.GetType().FullName + ': ' + $failure.Message), $utf8)
@@ -98,6 +103,10 @@ function Move-Entry([string]$from, [string]$to, [switch]$Promoting) {
             Start-Sleep -Milliseconds 250
         }
     }
+}
+function Get-Reason([Exception]$failure) {
+    if ($failure -is [Management.Automation.MethodInvocationException] -and $failure.InnerException) { $failure = $failure.InnerException }
+    return ($failure.Message -replace '\s*[\r\n]+\s*', ' ').Trim()
 }
 function Write-Journal {
     $temporary = $script:journalPath + '.tmp'
@@ -187,9 +196,20 @@ try {
     exit 0
 } catch {
     $diagnostic = $_.Exception.ToString()
+    $reason = Get-Reason $_.Exception
     if ($Action -eq 'Promote') {
-        try { Restore-Program } catch { $diagnostic += "`r`nRollback failed: " + $_.Exception.ToString() }
+        try { Restore-Program } catch {
+            $diagnostic += "`r`nRollback failed: " + $_.Exception.ToString()
+            $reason += ' / Rollback failed: ' + (Get-Reason $_.Exception)
+        }
     }
     [IO.File]::AppendAllText($ResultPath, ("`r`n" + $diagnostic + "`r`nBackup retained at: " + $BackupRoot), $utf8)
+    if ($ReasonPath) {
+        if ($reason.Length -gt 600) { $reason = $reason.Substring(0, 600) + '...' }
+        # NSIS reads this with FileReadUTF16LE, which keeps Chinese paths intact on every locale.
+        try { [IO.File]::WriteAllBytes($ReasonPath, [Text.Encoding]::Unicode.GetBytes($reason)) } catch {
+            [IO.File]::AppendAllText($ResultPath, ("`r`nFailed to write failure reason: " + $_.Exception.ToString()), $utf8)
+        }
+    }
     exit 2
 }

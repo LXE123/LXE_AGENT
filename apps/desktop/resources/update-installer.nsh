@@ -4,6 +4,7 @@ Var LxeStage
 Var LxeBackup
 Var LxeCommitted
 Var LxeResult
+Var LxeReason
 Var LxeResultCode
 Var LxePrevious
 Var LxePreviousUser
@@ -26,6 +27,10 @@ LangString LxeStatusFinishingInstall ${LANG_ENGLISH} "Finishing installation..."
 LangString LxeStatusFinishingInstall ${LANG_SIMPCHINESE} "正在完成安装…"
 LangString LxeUpdateFailedText ${LANG_ENGLISH} "Update failed. The previous version has been kept where possible."
 LangString LxeUpdateFailedText ${LANG_SIMPCHINESE} "更新失败，已尽量保留原版本。"
+LangString LxeFailureReasonLabel ${LANG_ENGLISH} "Reason: "
+LangString LxeFailureReasonLabel ${LANG_SIMPCHINESE} "原因："
+LangString LxeDirectoryNotEmptyText ${LANG_ENGLISH} "This folder already contains other files and is not an LXE Agent installation. To avoid overwriting them, choose an empty folder or the folder where LXE Agent is already installed. You can also add \LXE Agent to the end of the path to create a new folder."
+LangString LxeDirectoryNotEmptyText ${LANG_SIMPCHINESE} "这个文件夹里已经有其他文件，而且不是 LXE Agent 的安装目录。为了不覆盖这些文件，请选择一个空文件夹，或原来安装 LXE Agent 的文件夹。也可以在路径末尾加上 \LXE Agent，让安装器新建一个文件夹。"
 LangString LxeOtherSessionText ${LANG_ENGLISH} "LXE Agent is still open for another Windows user on this computer. Ask them to close it or sign out, then click Retry. Cancel keeps the current version."
 LangString LxeOtherSessionText ${LANG_SIMPCHINESE} "这台电脑上的其他 Windows 用户还开着 LXE Agent。请他们关闭程序或注销，然后点击“重试”。点击“取消”会保留当前版本。"
 
@@ -64,7 +69,7 @@ Function LxeProgressMarquee
 FunctionEnd
 
 !macro LxeRunTransaction ACTION
-  nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\lxe-update-files.ps1" -Action ${ACTION} -InstallRoot "$LxeFinal" -StageRoot "$LxeStage" -BackupRoot "$LxeBackup" -ResultPath "$LxeResult" -ProductName "${PRODUCT_NAME}" -ExecutableName "${APP_EXECUTABLE_FILENAME}"'
+  nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\lxe-update-files.ps1" -Action ${ACTION} -InstallRoot "$LxeFinal" -StageRoot "$LxeStage" -BackupRoot "$LxeBackup" -ResultPath "$LxeResult" -ReasonPath "$LxeReason" -ProductName "${PRODUCT_NAME}" -ExecutableName "${APP_EXECUTABLE_FILENAME}"'
   Pop $LxeResultCode
   Pop $R1
   DetailPrint $R1
@@ -74,7 +79,23 @@ Function LxeInstallFailure
   Push 0
   Call LxeProgressMarquee
   DetailPrint "Update failed. Diagnostic: $LxeResult; backup: $LxeBackup"
-  MessageBox MB_OK|MB_ICONSTOP "$(LxeUpdateFailedText)$\r$\n$\r$\nUpdate failed ($LxeResultCode). Diagnostic: $LxeResult$\r$\nBackup: $LxeBackup" /SD IDOK
+  # The helper writes the actual error as one UTF-16 line; the log keeps the full details.
+  StrCpy $R5 ""
+  ClearErrors
+  FileOpen $R4 "$LxeReason" r
+  ${IfNot} ${Errors}
+    FileReadUTF16LE $R4 $R5
+    FileClose $R4
+  ${EndIf}
+  ${If} $R5 != ""
+    StrCpy $R5 "$(LxeFailureReasonLabel)$R5$\r$\n$\r$\n"
+  ${EndIf}
+  # Failures before the transaction leave no backup; do not point at an empty path.
+  StrCpy $R6 ""
+  ${If} ${FileExists} "$LxeBackup\*.*"
+    StrCpy $R6 "$\r$\nBackup: $LxeBackup"
+  ${EndIf}
+  MessageBox MB_OK|MB_ICONSTOP "$(LxeUpdateFailedText)$\r$\n$\r$\n$R5Update failed ($LxeResultCode). Diagnostic: $LxeResult$R6" /SD IDOK
   SetErrorLevel 2
   Quit
 FunctionEnd
@@ -121,6 +142,7 @@ FunctionEnd
   StrCpy $LxeStage "$INSTDIR.new-$0"
   StrCpy $LxeBackup "$INSTDIR.old-$0"
   StrCpy $LxeResult "$TEMP\lxe-update-$0.log"
+  StrCpy $LxeReason "$TEMP\lxe-update-$0.reason.txt"
   StrCpy $LxeCommitted ""
   ClearErrors
   CreateDirectory "$LxeStage"
@@ -164,6 +186,41 @@ FunctionEnd
   StrCpy $INSTDIR $LxeFinal
   SetOutPath $PLUGINSDIR
 !macroend
+
+# Runs when leaving the directory page of a manual installation. Matches the
+# helper's Promote check, so the user can pick another folder before extraction.
+Function LxeDirectoryPageLeave
+  ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+  ${AndIf} ${FileExists} "$INSTDIR\resources\app.asar"
+    Return
+  ${EndIf}
+  Push $R0
+  Push $R1
+  Push $R2
+  StrCpy $R2 ""
+  ClearErrors
+  FindFirst $R0 $R1 "$INSTDIR\*.*"
+  ${DoWhile} $R1 != ""
+    ${If} $R1 != "."
+    ${AndIf} $R1 != ".."
+    ${AndIf} $R1 != "var"
+      StrCpy $R2 $R1
+      ${Break}
+    ${EndIf}
+    FindNext $R0 $R1
+  ${Loop}
+  FindClose $R0
+  ${If} $R2 != ""
+    Pop $R2
+    Pop $R1
+    Pop $R0
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(LxeDirectoryNotEmptyText)$\r$\n$\r$\n$INSTDIR"
+    Abort
+  ${EndIf}
+  Pop $R2
+  Pop $R1
+  Pop $R0
+FunctionEnd
 
 Function LxePromoteApplication
   !insertmacro LxeStatus "$(LxeStatusReplacing)"
