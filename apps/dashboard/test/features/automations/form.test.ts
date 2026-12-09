@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { buildSchedule, changeScheduleMode, draftLabel, instant, localTime, newScheduleDraft, scheduleDraft, scheduleLabel, ScheduleValidationError } from "../../../src/features/automations/form";
-import { automationsEn as en, automationsZh as zh } from "../../../src/shared/text/automations";
+import { automationsEn, automationsZh } from "../../../src/shared/text/automations";
 import type { AutomationDefinition } from "@lxe/desktop-protocol";
 import { nextNominal, validateAutomationTime } from "../../../../gateway/src/orchestration/automation-time";
+
+const zh = automationsZh.automations, en = automationsEn.automations;
 
 const zone = "Asia/Shanghai", now = Date.parse("2026-10-24T01:00:00Z");
 const draft = () => newScheduleDraft(zone, now);
