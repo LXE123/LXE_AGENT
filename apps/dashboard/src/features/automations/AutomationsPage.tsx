@@ -10,6 +10,8 @@ import { ICON } from "../../shared/icon-size";
 import { AutomationResumeDialog } from "./AutomationResumeDialog";
 import { Clock3, Plus, Play, Pause, Pencil, Trash2, ArrowUpRight, ChevronDown } from "lucide-react";
 import type { Automation, AutomationDefinition, AutomationRunView, SessionPayload } from "@lxe/desktop-protocol";
+import { DEFAULT_PERMISSION_MODE, type PermissionMode } from "@lxe/protocol/permissions";
+import { FullAccessConfirmation, permissionOptions } from "../sessions/permissions";
 import { automationActions } from "../../api/automation-actions";
 import { sessionActions } from "../../api/session-actions";
 import { queryError, useCurrentModelQuery, useModelsQuery, useSessionWorkspacesQuery } from "../../api/queries";
@@ -93,6 +95,7 @@ export function AutomationsPage({ ready, onOpenSession, defaultWorkspaceId }: { 
 }
 
 function AutomationEditor({ task, onClose, onSaved, defaultWorkspaceId }: { task?: Automation; defaultWorkspaceId?: string | null; onClose(): void; onSaved(task: Automation): Promise<void> }) {
+  const permissionText = useUiText().permissions;
   const [name, setName] = useState(task?.name ?? "");
   const [prompt, setPrompt] = useState(task?.prompt ?? "");
   const [mode, setMode] = useState<"new" | "reuse">(task?.target.mode ?? "new");
@@ -103,6 +106,8 @@ function AutomationEditor({ task, onClose, onSaved, defaultWorkspaceId }: { task
   const [sessionSearch, setSessionSearch] = useState("");
   const [model, setModel] = useState(task?.target.mode === "new" && task.target.model ? JSON.stringify(task.target.model) : "");
   const [effort, setEffort] = useState(task?.target.mode === "new" ? task.target.effort ?? "" : "");
+  const [permission, setPermission] = useState<PermissionMode>((task?.target.mode === "new" ? task.target.permission_mode : undefined) ?? DEFAULT_PERMISSION_MODE);
+  const [confirmFullAccess, setConfirmFullAccess] = useState(false);
   const [zone, setZone] = useState(task?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [initialSchedule] = useState(() => task ? scheduleDraft(task) : newScheduleDraft(zone));
   const [schedule, setSchedule] = useState(initialSchedule);
@@ -121,7 +126,10 @@ function AutomationEditor({ task, onClose, onSaved, defaultWorkspaceId }: { task
     if (mode === "new" && !workspace) { setAdvanced(true); throw new Error("请选择任务工作区。"); }
     if (mode === "reuse" && !session) { setAdvanced(true); throw new Error("请选择要沿用的对话。"); }
     if (mode === "new" && effort && !levels.includes(effort)) { setAdvanced(true); throw new Error("请选择当前模型支持的思考强度。"); }
-    return { name, prompt, timezone: zone, target: mode === "reuse" ? { mode, session_id: session } : { mode, workspace_id: workspace, ...(effort ? { effort } : {}), ...(model ? { model: JSON.parse(model) } : {}) },
+    return { name, prompt, timezone: zone, target: mode === "reuse" ? { mode, session_id: session } : {
+      mode, workspace_id: workspace, ...(effort ? { effort } : {}), ...(model ? { model: JSON.parse(model) } : {}),
+      ...(permission !== DEFAULT_PERMISSION_MODE ? { permission_mode: permission } : {}),
+    },
       // Preserve anchors, seconds and conditions exactly when only task content changes.
       schedule: task && schedule === initialSchedule && zone === task.timezone ? task.schedule : buildSchedule(schedule, zone) };
   }
@@ -154,10 +162,24 @@ function AutomationEditor({ task, onClose, onSaved, defaultWorkspaceId }: { task
           {!workspaceInBasics && workspaceField}
           <label className="automation-schedule-row"><span>模型</span><Select name="model" value={model} onChange={event => { setModel(event.target.value); setEffort(""); }}><option value="">默认模型</option>{models.data?.items.flatMap(provider => provider.model_options.map(option => { const value = JSON.stringify({ provider: provider.provider, model: option.model, credential_source: provider.credential_source }); return <option key={value} value={value} disabled={!provider.selectable}>{provider.label} · {option.display_name ?? option.model}</option>; }))}</Select></label>
           <label className="automation-schedule-row"><span>思考强度</span><Select name="effort" value={effort} disabled={!levels.length && !effort} onChange={event => setEffort(event.target.value)}><option value="">{!selectedModel ? "正在读取模型设置…" : !levels.length ? selectedModel.capabilities.supports_thinking ? "由模型管理" : "不支持思考" : "跟随模型设置"}</option>{effort && !levels.includes(effort) && <option value={effort} disabled>{effort}（不可用，请重新选择）</option>}{levels.map(level => <option key={level} value={level}>{effortLabel(level)}</option>)}</Select></label>
+          <div className="automation-schedule-row">
+            <label htmlFor="automation-permission">权限</label>
+            <div>
+              <Select id="automation-permission" name="permission" value={permission} aria-describedby="automation-permission-description" onChange={event => {
+                const next = event.target.value as PermissionMode;
+                if (next === "danger-full-access") setConfirmFullAccess(true);
+                else setPermission(next);
+              }}>
+                {Object.entries(permissionOptions).map(([mode, option]) =>
+                  <option key={mode} value={mode} title={permissionText[option.description]}>{option.label}</option>)}
+              </Select>
+              <small id="automation-permission-description" className="automation-muted">{permissionText[permissionOptions[permission].description]}</small>
+            </div>
+          </div>
         </> : <>
           <label className="automation-schedule-row"><span>查找对话</span><Input value={sessionSearch} onChange={event => setSessionSearch(event.target.value)} placeholder="输入对话标题"/></label>
           <label className="automation-schedule-row"><span>绑定对话</span><Select name="session" required value={session} onChange={event => setSession(event.target.value)}><option value="">选择桌面对话</option>{session && !options.some(item => item.session_id === session) && <option value={session}>{session}</option>}{options.map(item => <option value={item.session_id} key={item.session_id}>{item.title || item.session_id}</option>)}</Select></label>
-          <p className="automation-schedule-row automation-muted">模型和思考强度沿用该对话的设置。</p>
+          <p className="automation-schedule-row automation-muted">模型、思考强度和权限沿用该对话的设置。</p>
         </>}
         <ScheduleAdvanced value={schedule} zone={zone} onChange={value => { setSchedule(value); setPreview(undefined); }} onZoneChange={value => { setZone(value); setPreview(undefined); }}/>
       </div>}
@@ -166,5 +188,7 @@ function AutomationEditor({ task, onClose, onSaved, defaultWorkspaceId }: { task
     {preview && <Notice tone="neutral" title="接下来的计划时间">{preview.times.map(time => <div key={time}>{date(time, zone)}</div>)}{preview.jitter_seconds > 0 && <small>实际触发会错开约 ±{preview.jitter_seconds} 秒，以分散同时间任务。</small>}</Notice>}
     <p className="automation-muted automation-editor-note">应用保持运行时，任务会按所选时区执行。</p>
     {saving && <p className="automation-muted" role="status">正在处理，请稍候…</p>}
+    {confirmFullAccess && <FullAccessConfirmation pending={saving} ready={!saving} error="" onCancel={() => setConfirmFullAccess(false)}
+      onConfirm={() => { setPermission("danger-full-access"); setConfirmFullAccess(false); }} />}
   </Dialog>;
 }

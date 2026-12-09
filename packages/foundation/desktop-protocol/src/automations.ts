@@ -1,3 +1,5 @@
+import { parsePermissionMode, type PermissionMode } from "@lxe/protocol";
+
 /** Desktop-owned schedules. Agent execution state is queried through Agent RPC. */
 export type AutomationSchedule =
   | { kind: "once"; at: number }
@@ -6,7 +8,13 @@ export type AutomationSchedule =
 
 export type AutomationTarget =
   | { mode: "reuse"; session_id: string }
-  | { mode: "new"; workspace_id: string; effort?: string; model?: { provider: string; model: string; credential_source: "local" | "cloud" } };
+  | {
+    mode: "new";
+    workspace_id: string;
+    effort?: string;
+    model?: { provider: string; model: string; credential_source: "local" | "cloud" };
+    permission_mode?: PermissionMode;
+  };
 
 export interface AutomationDefinition {
   name: string;
@@ -112,8 +120,9 @@ export function parseAutomationDefinition(value: unknown, allowEmptyName = false
     keys(targetInput, ["mode", "session_id"]);
     target = { mode: "reuse", session_id: text(targetInput.session_id, "session_id", 128) };
   } else if (targetInput.mode === "new") {
-    keys(targetInput, ["mode", "workspace_id", "model", "effort"]);
+    keys(targetInput, ["mode", "workspace_id", "model", "effort", "permission_mode"]);
     target = { mode: "new", workspace_id: text(targetInput.workspace_id, "workspace_id", 128) };
+    if (targetInput.permission_mode !== undefined) target.permission_mode = parsePermissionMode(targetInput.permission_mode);
     if (targetInput.effort !== undefined) target.effort = text(targetInput.effort, "effort", 64);
     if (targetInput.model !== undefined) {
       const model = object(targetInput.model);
