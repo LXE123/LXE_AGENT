@@ -37,6 +37,11 @@ nsis:
   useZip: false
   differentialPackage: true
   oneClick: false
+  # The update status text is translated for exactly these; NSIS follows the
+  # Windows display language and falls back to English.
+  installerLanguages:
+    - en_US
+    - zh_CN
   perMachine: false
   allowElevation: true
   allowToChangeInstallationDirectory: true

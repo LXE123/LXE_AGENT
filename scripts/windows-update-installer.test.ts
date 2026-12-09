@@ -9,6 +9,7 @@ const section=readFileSync(join(templates,"installSection.nsh"),"utf8"),helper=r
 test("pinned installer stages before shutdown and promotes before registration",()=>{
  const result=adapter.installSection(section,"installer-helper.nsh");
  expect(result.indexOf("!insertmacro LxeStageApplication")).toBeLessThan(result.indexOf("!insertmacro CHECK_APP_RUNNING"));
+ expect(result).toContain('  ${ifNot} ${UAC_IsInnerInstance}\n  ${andIfNot} ${isUpdated}\n    !insertmacro CHECK_APP_RUNNING');
  expect(result.indexOf("Call LxePromoteApplication")).toBeLessThan(result.indexOf("!insertmacro registryAddInstallInfo"));
  expect(result).not.toContain('Call uninstallOldVersion');
  expect(adapter.installerHelper(helper)).not.toContain('!insertmacro copyFile "$EXEPATH"');
@@ -26,6 +27,32 @@ test("manual installations retain the directory page and update skips it without
  expect(result.slice(0,result.indexOf('!macro initMultiUser'))).not.toContain('StrCpy $INSTDIR');
 });
 
+test("initMultiUser selects the update scope from the target's INI or a unique registered folder",()=>{
+ const source=readFileSync(join(templates,"assistedInstaller.nsh"),"utf8");
+ const result=adapter.assisted(source);
+ const init=result.slice(result.indexOf("!macro initMultiUser"));
+ const options=init.indexOf('${GetOptions} $R0 "/currentuser" $R1');
+ const selection=init.indexOf('${if} $hasPerUserInstallation == "1"');
+ expect(options).toBeGreaterThan(0);
+ expect(selection).toBeGreaterThan(options);
+ expect(init.slice(options,selection).split("\n").map(line=>line.trim()).filter(line=>line&&!line.startsWith("#"))).toEqual([
+  '${GetOptions} $R0 "/currentuser" $R1','${IfNot} ${Errors}',
+  'StrCpy $hasPerMachineInstallation "0"','StrCpy $hasPerUserInstallation "1"','${EndIf}',
+  '!ifndef BUILD_UNINSTALLER','${If} ${isUpdated}','${StdUtils.GetParameter} $INSTDIR "D" "$INSTDIR"','${If} $INSTDIR != ""',
+  'ReadINIStr $R2 "$INSTDIR\\lxe-legacy-data.ini" "LXE" "scope"','ClearErrors',
+  '${If} $R2 == "all"','StrCpy $hasPerMachineInstallation "1"','StrCpy $hasPerUserInstallation "0"',
+  '${ElseIf} $R2 == "CurrentUser"','StrCpy $hasPerMachineInstallation "0"','StrCpy $hasPerUserInstallation "1"',
+  '${Else}','StrCpy $R2 "0"','StrCpy $R3 "0"',
+  '${If} $INSTDIR == $perMachineInstallationFolder','${OrIf} "$INSTDIR\\" == $perMachineInstallationFolder',
+  '${OrIf} $INSTDIR == "$perMachineInstallationFolder\\"','StrCpy $R2 "1"','${EndIf}',
+  '${If} $INSTDIR == $perUserInstallationFolder','${OrIf} "$INSTDIR\\" == $perUserInstallationFolder',
+  '${OrIf} $INSTDIR == "$perUserInstallationFolder\\"','StrCpy $R3 "1"','${EndIf}',
+  '${If} $R2 != $R3','StrCpy $hasPerMachineInstallation $R2','StrCpy $hasPerUserInstallation $R3','${EndIf}',
+  '${EndIf}','${EndIf}','${EndIf}','!endif',
+ ]);
+ expect(()=>adapter.assisted(source.replace('/currentuser','/changed'))).toThrow("template changed");
+});
+
 test("retained uninstaller uses its own root and guards shared registration",()=>{
  const source=readFileSync(join(templates,"uninstaller.nsh"),"utf8");
  const result=adapter.uninstaller(source);
@@ -34,4 +61,32 @@ test("retained uninstaller uses its own root and guards shared registration",()=
  expect(result).toContain('${If} $LxeOwnsRegistration == "1"');
  expect(result).not.toContain('RMDir /r "$APPDATA');
  expect(()=>adapter.uninstaller(source.replace('  !insertmacro initMultiUser','changed'))).toThrow('template changed');
+});
+
+test("visible update skips setup questions and the finish page, then starts the app from the section",()=>{
+ const ui=adapter.assisted(readFileSync(join(templates,"assistedInstaller.nsh"),"utf8"),"C:\\out\\multiUserUi.nsh");
+ expect(ui).toContain('!ifndef BUILD_UNINSTALLER\n    !include "C:\\out\\multiUserUi.nsh"\n  !endif');
+ const finish=ui.slice(ui.indexOf("!define MUI_PAGE_CUSTOMFUNCTION_PRE LxeFinishPagePre"));
+ expect(finish.indexOf("!insertmacro MUI_PAGE_FINISH")).toBeGreaterThan(0);
+ expect(finish.slice(finish.indexOf("Function LxeFinishPagePre"),finish.indexOf("FunctionEnd"))).toContain("${If} ${isUpdated}\n        Abort");
+ const result=adapter.installSection(section,"installer-helper.nsh");
+ const start=result.slice(result.lastIndexOf("${if} ${isForceRun}"));
+ expect(start).toContain("${orIf} ${isUpdated}");
+ expect(start.indexOf("${orIf} ${isUpdated}")).toBeLessThan(start.indexOf("!insertmacro doStartApp"));
+});
+
+test("visible per-machine update elevates from the installer page only when needed",()=>{
+ const instructions=(source:string)=>source.split(/\r?\n/).map(line=>line.trim()).filter(line=>line&&!line.startsWith("#")).join("\n");
+ const installer=instructions(readFileSync(join(templates,"installer.nsi"),"utf8"));
+ // Match the pinned silent branch, including its switch for success, cancellation and errors.
+ const elevation=installer.match(/^ShowWindow \$HWNDPARENT \$\{SW_HIDE\}\n!insertmacro UAC_RunElevated\n[\s\S]*?^Quit$/m);
+ expect(elevation).not.toBeNull();
+ const mode=instructions(adapter.multiUserUi(readFileSync(join(templates,"multiUserUi.nsh"),"utf8")));
+ expect(mode).toContain([
+  'Function "${UNINSTALLER_FUNCPREFIX}${PRE}"',
+  '${if} ${UAC_IsInnerInstance}','${andIf} ${UAC_IsAdmin}','!insertmacro setInstallModePerAllUsers','Abort','${endIf}',
+  '!ifndef BUILD_UNINSTALLER','${If} ${isUpdated}','${If} $installMode == "all"','${AndIfNot} ${UAC_IsAdmin}',
+  elevation![0],'${EndIf}','Abort','${EndIf}','!endif','StrCpy $isForceMachineInstall "0"',
+ ].join("\n"));
+ expect(()=>adapter.multiUserUi("changed")).toThrow("template changed");
 });

@@ -5,13 +5,99 @@ param(
     [Parameter(Mandatory=$true)][string]$BackupRoot,
     [Parameter(Mandatory=$true)][string]$ResultPath,
     [string]$ProductName = 'LXE Agent',
-    [string]$ExecutableName = 'LXE Agent.exe'
+    [string]$ExecutableName = 'LXE Agent.exe',
+    [ValidateRange(0, 3600)][int]$MoveRetrySeconds = 180
 )
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
-function Move-Entry([string]$from, [string]$to) {
-    if ([IO.Directory]::Exists($from)) { [IO.Directory]::Move($from, $to) }
-    else { [IO.File]::Move($from, $to) }
+function Stop-RunningPrograms([switch]$BeforeTransaction) {
+    # Win32_Process reports paths of both 32- and 64-bit programs to the 32-bit helper.
+    try { $running = @(Get-CimInstance Win32_Process -ErrorAction Stop) }
+    catch {
+        # Never block the update on a broken process list: a program that still holds
+        # files makes the move fail and roll back with the real error.
+        [IO.File]::AppendAllText($ResultPath, ("`r`nFailed to list running programs: " + $_.Exception.ToString()), $utf8)
+        return
+    }
+    $sameSession = foreach ($item in $running) {
+        $path = $item.ExecutablePath
+        if ($item.ProcessId -eq $PID -or -not $path) { continue }
+        # Programs under var can keep running because Promote never moves that folder.
+        if ($path.StartsWith($varPrefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
+        $inInstall = $path.StartsWith($installPrefix, [StringComparison]::OrdinalIgnoreCase)
+        $inBackup = -not $BeforeTransaction -and $path.StartsWith($backupPrefix, [StringComparison]::OrdinalIgnoreCase)
+        if (-not ($inInstall -or $inBackup)) { continue }
+        if ($item.SessionId -ne $helperSession) {
+            if ($reportedOtherProcesses.Add("$($item.ProcessId)/$($item.CreationDate.Ticks)")) {
+                [IO.File]::AppendAllText($ResultPath, "`r`nProgram is open in another Windows session; leaving it running: PID $($item.ProcessId), session $($item.SessionId), $path", $utf8)
+            }
+            continue
+        }
+        $item
+    }
+    # Exit before stopping anyone or creating a journal. The installer can retry this check.
+    if ($BeforeTransaction -and $reportedOtherProcesses.Count) { exit 3 }
+    $stopped = foreach ($item in $sameSession) {
+        $path = $item.ExecutablePath
+        try {
+            $process = Get-Process -Id $item.ProcessId -ErrorAction Stop
+            # Keep a handle to this process so we can wait even if it exits immediately.
+            $null = $process.Handle
+            # The process id may have been reused since the listing.
+            if ($process.SessionId -ne $helperSession -or [Math]::Abs(($process.StartTime - $item.CreationDate).TotalSeconds) -gt 1) { continue }
+            Stop-Process -InputObject $process -Force -ErrorAction Stop
+            @{ Process = $process; Path = $path }
+        } catch {
+            [IO.File]::AppendAllText($ResultPath, ("`r`nFailed to stop $($item.ProcessId) ${path}: " + $_.Exception.ToString()), $utf8)
+        }
+    }
+    $wait = [Diagnostics.Stopwatch]::StartNew()
+    foreach ($target in $stopped) {
+        $process = $target.Process
+        try {
+            $remaining = [int][Math]::Max(0L, 15000 - $wait.ElapsedMilliseconds)
+            if ($process.WaitForExit($remaining)) {
+                $message = "Stopped running program before replacement: $($process.Id) $($target.Path)"
+            } else {
+                $message = "Timed out waiting for $($process.Id) $($target.Path) to exit before replacement"
+            }
+        } catch {
+            $message = "Failed to wait for $($process.Id) $($target.Path): " + $_.Exception.ToString()
+        }
+        [IO.File]::AppendAllText($ResultPath, ("`r`n" + $message), $utf8)
+    }
+}
+function Move-Entry([string]$from, [string]$to, [switch]$Promoting) {
+    # Windows Compatibility Telemetry (compattelrunner.exe) reads every program file of a newly
+    # installed app, which took about 2 minutes for resources\runtime. While anything inside a
+    # folder is open, Windows refuses to move the folder. A move happens whole or not at all,
+    # so wait for the scan instead of rolling back the update.
+    $wait = [Diagnostics.Stopwatch]::StartNew()
+    $failures = 0
+    $nextLog = 0
+    while ($true) {
+        try {
+            if ([IO.Directory]::Exists($from)) { [IO.Directory]::Move($from, $to) }
+            else { [IO.File]::Move($from, $to) }
+            if ($failures) { [IO.File]::AppendAllText($ResultPath, ("`r`nMoved $from after $failures failed attempts in $($wait.ElapsedMilliseconds) ms"), $utf8) }
+            return
+        } catch {
+            $failure = $_.Exception
+            if ($failure -is [Management.Automation.MethodInvocationException] -and $failure.InnerException) { $failure = $failure.InnerException }
+            # Access denied, sharing violation, lock violation.
+            if ($failure.HResult -notin @(-2147024891, -2147024864, -2147024863) -or $wait.ElapsedMilliseconds -ge $MoveRetrySeconds * 1000) { throw }
+            $failures++
+            if ($wait.ElapsedMilliseconds -ge $nextLog) {
+                [IO.File]::AppendAllText($ResultPath, ("`r`nMove of $from failed, retrying ($($wait.ElapsedMilliseconds) ms): " + $failure.GetType().FullName + ': ' + $failure.Message), $utf8)
+                $nextLog = $wait.ElapsedMilliseconds + 10000
+            }
+            if ($Promoting -and $sinceProcessScan.ElapsedMilliseconds -ge 2000) {
+                Stop-RunningPrograms
+                $sinceProcessScan.Restart()
+            }
+            Start-Sleep -Milliseconds 250
+        }
+    }
 }
 function Write-Journal {
     $temporary = $script:journalPath + '.tmp'
@@ -68,20 +154,28 @@ try {
         }
         if (Test-Path -LiteralPath (Join-Path $StageRoot 'var')) { throw 'Installer payload must not contain var' }
         if (-not [IO.Directory]::Exists($StageRoot)) { throw "Staged application is missing: $StageRoot" }
-        [IO.Directory]::CreateDirectory($InstallRoot) | Out-Null
-        [IO.Directory]::CreateDirectory((Join-Path $BackupRoot 'program')) | Out-Null
         if ([IO.File]::Exists($journalPath)) { throw 'Transaction already exists; restore it before retrying' }
+        $installPrefix = $InstallRoot + '\'
+        $varPrefix = $InstallRoot + '\var\'
+        $backupProgram = Join-Path $BackupRoot 'program'
+        $backupPrefix = $backupProgram + '\'
+        $helperSession = [Diagnostics.Process]::GetCurrentProcess().SessionId
+        $reportedOtherProcesses = New-Object 'System.Collections.Generic.HashSet[string]'
+        Stop-RunningPrograms -BeforeTransaction
+        $sinceProcessScan = [Diagnostics.Stopwatch]::StartNew()
+        [IO.Directory]::CreateDirectory($InstallRoot) | Out-Null
+        [IO.Directory]::CreateDirectory($backupProgram) | Out-Null
         $script:journal = @{install=$InstallRoot;stage=$StageRoot;backup=$BackupRoot;old=@();new=@()}
         Write-Journal
         # var remains in place, including when it is a user-managed junction.
         foreach ($entry in Get-ChildItem -LiteralPath $InstallRoot -Force) {
             if ($entry.Name -eq 'var') { continue }
             $journal.old += $entry.Name; Write-Journal
-            Move-Entry $entry.FullName (Join-Path (Join-Path $BackupRoot 'program') $entry.Name)
+            Move-Entry $entry.FullName (Join-Path $backupProgram $entry.Name) -Promoting
         }
         foreach ($entry in Get-ChildItem -LiteralPath $StageRoot -Force) {
             $journal.new += $entry.Name; Write-Journal
-            Move-Entry $entry.FullName (Join-Path $InstallRoot $entry.Name)
+            Move-Entry $entry.FullName (Join-Path $InstallRoot $entry.Name) -Promoting
         }
     } elseif ($Action -eq 'Rollback') { Restore-Program }
     elseif ($Action -eq 'Commit') {
