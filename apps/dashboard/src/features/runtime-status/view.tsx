@@ -172,7 +172,7 @@ export function RuntimeStatusPopover({
             icon={<Cloud size={ICON.md} />}
             label={t.home.companyCloud}
             meta={cloudChecked}
-            onClick={() => closeAndRun(() => onOpenSettings("cloud"))}
+            onClick={() => closeAndRun(() => onOpenSettings("account"))}
             tone={desktopCloud.device_context ? (["verified", "unassigned"].includes(desktopCloud.permission_status) ? "healthy" : "warning") : cloudTone(desktopCloud.connection)}
             value={desktopCloud.device_context ? t.desktop.cloud.permission.status[desktopCloud.permission_status] : t.home.cloudStates[desktopCloud.connection]}
           />

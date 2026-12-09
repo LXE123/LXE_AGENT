@@ -346,12 +346,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     await win.setSize(1200,900); await settle();
   });
   await step('cloud shortcut permissions update from desktop events and send fixed destinations', async () => {
-    await settings(); await textClick('Company cloud', '.desktop-settings-nav');
+    await settings(); await textClick('Account & Cloud', '.desktop-settings-nav');
     await waitFor("Boolean(document.querySelector('.desktop-cloud-shortcuts'))", 'cloud shortcuts');
     const buttons = '.desktop-cloud-shortcuts button';
-    assert.equal(await js(`document.querySelectorAll('${buttons}').length`), 2, 'admin shortcut is hidden');
-    await click(`${buttons}[data-destination=agent_dashboard]`);
-    assert.equal((await state()).calls.find(c => c.operation === 'openCloudDestination').input, 'agent_dashboard');
+    const destinations = () => js(`Array.from(document.querySelectorAll('${buttons}'), button => button.dataset.destination)`);
+    assert.deepEqual(await destinations(), ['erp_dashboard']);
+    await click(`${buttons}[data-destination=erp_dashboard]`);
+    assert.equal((await state()).calls.find(c => c.operation === 'openCloudDestination').input, 'erp_dashboard');
     await js("behavior.ui.cloud({native_access:{status:'denied',model_status:'unavailable',last_error:'Denied by server',verified_at:2,is_admin:false}})"); await settle();
     assert.equal(await js(`Array.from(document.querySelectorAll('${buttons}')).every(e=>e.disabled)`), true);
     const count = (await operations()).filter(op => op === 'openCloudDestination').length;
@@ -361,6 +362,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal(await js(`document.querySelectorAll('${buttons}').length`), 3);
     await click(`${buttons}[data-destination=admin_dashboard]`);
     assert.equal((await state()).calls.filter(c => c.operation === 'openCloudDestination').at(-1).input, 'admin_dashboard');
+    await js("behavior.ui.cloud({auth_mode:'account', configured:false, account_role:'member', is_admin:false, native_access:{status:'connected',model_status:'ready',last_error:'',verified_at:4,is_admin:false}})"); await settle();
+    assert.deepEqual(await destinations(), ['erp_dashboard']);
+    assert.equal(await js("document.querySelector('.desktop-cloud-advanced').open"), false);
+    await js("behavior.ui.cloud({account_role:'admin'})"); await settle();
+    assert.deepEqual(await destinations(), ['agent_dashboard', 'erp_dashboard', 'admin_dashboard']);
+    await click(`${buttons}[data-destination=agent_dashboard]`);
+    assert.equal((await state()).calls.filter(c => c.operation === 'openCloudDestination').at(-1).input, 'agent_dashboard');
     // The cards sit straight on the white settings body, so they use the raised card and keep the
     // open icon on each card's right edge whatever the title length.
     const layout = await js(`Array.from(document.querySelectorAll('.desktop-cloud-shortcuts .ui-card')).map(card => {
@@ -380,6 +388,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
       require("node:fs").mkdirSync(process.env.LXE_OVERVIEW_SCREENSHOTS, { recursive: true });
       require("node:fs").writeFileSync(require("node:path").join(process.env.LXE_OVERVIEW_SCREENSHOTS, "cloud-shortcuts.png"), image.toPNG());
     }
+    await js("behavior.ui.cloud({account_expired:true})"); await settle();
+    assert.equal(await js("Boolean(document.querySelector('.desktop-cloud-shortcuts'))"), false);
   });
   await step('local credential save holds input, preserves real failure and allows retry', async () => {
     await settings(); await textClick('Model settings', '.desktop-settings-nav');

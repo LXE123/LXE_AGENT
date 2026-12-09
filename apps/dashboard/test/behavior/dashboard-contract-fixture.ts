@@ -5,7 +5,7 @@ import { modelOption, modelRow } from "../features/models/source-fixtures";
 type Call = { operation: string; input?: unknown };
 export function createDashboardContractFixture(calls: Call[]) {
   let setup = setupState();
-  let cloud = cloudState({ native_access: { status: "connected", model_status: "ready", last_error: "", verified_at: 1, is_admin: false } });
+  let cloud = cloudState();
   const cloudListeners = new Set<(value: DesktopCloudState) => void>();
   const taskListeners = new Set<(value: DesktopSyntheticPerformerTask) => void>();
   const failures = new Set<string>();

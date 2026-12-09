@@ -1492,6 +1492,7 @@ describe("DesktopCloudService", () => {
 });
 
 describe("independent CLI skill permissions", () => {
+  const accountProfile = { name: "Employee", departments: [], department_sync_status: "ok" };
   const catalogEntry = (id: string, sort_order: number) => ({ id, sort_order, name_zh: "类型", name_en: "Type", description: "" });
   function fixture(enrolled = true) {
     const root = mkdtempSync(join(tmpdir(), "lxe-skill-context-service-")); roots.push(root);
@@ -1520,7 +1521,7 @@ describe("independent CLI skill permissions", () => {
   function enrolledAccountFixture() {
     const f = fixture(true);
     const credential = new AccountCredential(join(f.root, "account-session.bin"), safeStorage);
-    const account = new FeishuAccount(credential, async () => {}, async () => new Response(null, { status: 204 }));
+    const account = new FeishuAccount(credential, async () => {}, async () => Response.json(accountProfile));
     const employee = { kind: "account_user", id: "employee-id", display_name: "Employee", wireguard_ip: "" };
     return { ...f, account, employee, signIn: () => credential.save("a".repeat(43)) };
   }
@@ -1644,7 +1645,9 @@ describe("independent CLI skill permissions", () => {
     }
     const binding = f.config.cloudConfiguration(), wg = f.config.cloudWireGuardConfiguration(), key = f.config.cloudIdentityCredential();
     const credential = new AccountCredential(join(f.root, "account-session.bin"), safeStorage);
-    const account = new FeishuAccount(credential, async () => {});
+    let role: "admin" | "member" = "admin";
+    let web_destinations: string[] | undefined;
+    const account = new FeishuAccount(credential, async () => {}, async () => Response.json({ ...accountProfile, role, web_destinations }));
     const expected = "a".repeat(43);
     const device = {kind:"account_user", id:"account-id", display_name:"Account", wireguard_ip:""};
     const revision = "1".repeat(64), target = {provider:"deepseek",model:"deepseek-v4-flash"};
@@ -1654,13 +1657,19 @@ describe("independent CLI skill permissions", () => {
     const ownersAtDeviceProbe: Array<string | undefined> = [];
     f.setQuery(async () => { queries++; ownersAtDeviceProbe.push(refreshes.at(-1)); return f.context(["device_only"]); });
     const models: Array<string | null> = [];
+    const publishedRoles: Array<string | undefined> = [];
     const service = f.make(undefined, false, {account, onConfigured:async()=>{refreshes.push(service.usageOwner());},
+      onStateChanged:state=>{publishedRoles.push(state.account_role);},
       onManagedLlmCredentialChanged:value=>{models.push(value?.api_key ?? null);},
       accountFetch:async(url, init)=>{
         expect(new Headers(init.headers).get("Authorization")).toBe("Bearer "+expected);
         expect(url.startsWith(account.serverOrigin+"/api/v1/device-")).toBe(true);
         if (deny) return new Response(null,{status:401});
-        if (url.endsWith("/device-context")) return Response.json({...f.context(["account_only"]),device});
+        if (url.endsWith("/device-context")) {
+          const context = f.context(["account_only"]);
+          return Response.json({ ...context, device, permission: { ...context.permission,
+            grants: { ...context.permission.grants, desktop_features: ["erp_dashboard"] } } });
+        }
         if (url.endsWith("/device-access")) return Response.json({response_schema:"lxe.device-access.v1",device,
           management_role:"administrator",management_version:1,managed_llm_v2:{revision:1, default_target:target,
             models:[{...target,available:true,credential_revision:revision}]}});
@@ -1668,22 +1677,42 @@ describe("independent CLI skill permissions", () => {
       }});
     let changed: Promise<unknown> | undefined;
     account.onDidChange(()=>{changed=service.handleAccountChanged();});
+    account.onProfileDidChange(() => service.refreshAccountState());
     try {
       await service.start();
       expect(service.allowedSkillTypes()).toEqual(["device_only"]);
       const previousProbes = probes, previousQueries = queries;
       credential.save(expected);
-      expect(await service.handleAccountChanged()).toMatchObject({auth_mode:"account", account_expired:false,
+      expect(await service.handleAccountChanged()).toMatchObject({auth_mode:"account", account_expired:false, account_role:"admin",
         configured:enrolled, is_admin:false, native_access:{status:"connected",model_status:"ready",is_admin:false},
         device_context:{server_url:account.serverOrigin,device,pending_device:null,skill_types:["account_only"]}});
       expect(models.at(-1)).toBe("fixture-model-key"); expect(f.config.cloudPermissionSnapshot()).toBeNull();
       expect(f.config.cloudPermissionSnapshot(account.serverOrigin)?.device_id).toBe(device.id);
       await expect(service.adminDashboardUrl()).rejects.toThrow("WireGuard");
       await expect(service.erpDashboardUrl()).rejects.toThrow("WireGuard");
+      expect(service.state()).not.toHaveProperty("account_web_destinations");
+      expect(await service.destinationUrl("agent_dashboard")).toBe(account.serverOrigin + "/dashboard");
+      expect(await service.destinationUrl("admin_dashboard")).toBe(account.serverOrigin + "/admin");
+      role = "member";
+      await account.current();
+      expect(publishedRoles.at(-1)).toBe("member");
+      await expect(service.destinationUrl("agent_dashboard")).rejects.toThrow("只有管理员");
+      await expect(service.destinationUrl("admin_dashboard")).rejects.toThrow("只有管理员");
+      expect(await service.destinationUrl("erp_dashboard")).toBe(account.serverOrigin + "/erp");
+      role = "admin";
+      expect(await service.retry()).toMatchObject({account_role:"admin", is_admin:false, native_access:{is_admin:false}});
+      web_destinations = ["erp_dashboard"];
+      await account.refreshProfile();
+      expect(service.state().account_web_destinations).toEqual(["erp_dashboard"]);
+      await expect(service.destinationUrl("agent_dashboard")).rejects.toThrow("该网页当前未在公网开放或当前账号没有访问权限");
+      await expect(service.destinationUrl("admin_dashboard")).rejects.toThrow("该网页当前未在公网开放或当前账号没有访问权限");
+      expect(await service.destinationUrl("erp_dashboard")).toBe(account.serverOrigin + "/erp");
       deny = true;
       await service.retry(); await changed;
       expect(account.isExpired()).toBe(true);
-      expect(service.state()).toMatchObject({auth_mode:"account", account_expired:true, permission_status:"denied",
+      expect(service.state().account_web_destinations).toEqual([]);
+      await expect(service.destinationUrl("erp_dashboard")).rejects.toThrow("飞书账号会话已失效");
+      expect(service.state()).toMatchObject({auth_mode:"account", account_expired:true, account_role:"member", permission_status:"denied",
         native_access:{status:"denied"},device_context:{device:null,pending_device:null,skill_types:[]}});
       expect(f.updates.at(-1)).toEqual([]); expect(models.at(-1)).toBeNull();
       expect(f.config.cloudPermissionSnapshot(account.serverOrigin)).toBeNull();
@@ -1692,6 +1721,8 @@ describe("independent CLI skill permissions", () => {
       expect(probes).toBe(previousProbes); expect(queries).toBe(previousQueries);
       const signout = account.signOut();
       expect(service.state().auth_mode).toBe("device");
+      expect(service.state()).not.toHaveProperty("account_role");
+      expect(service.state()).not.toHaveProperty("account_web_destinations");
       await signout; await changed;
       expect(refreshes).toEqual(["account:account-id", "unattributed", "device"]);
       expect(ownersAtDeviceProbe.at(-1)).toBe("device");
@@ -1705,7 +1736,10 @@ describe("independent CLI skill permissions", () => {
   test("offline restart reuses only the account session that verified the cached grants and model", async () => {
     const f = fixture(false);
     const credential = new AccountCredential(join(f.root, "account-session.bin"), safeStorage);
-    const account = new FeishuAccount(credential, async () => {});
+    const account = new FeishuAccount(credential, async () => {}, async () => {
+      if (offline) throw new Error("offline");
+      return Response.json(accountProfile);
+    });
     credential.save("a".repeat(43));
     const device = { kind: "feishu_user", id: "user-1", display_name: "First", wireguard_ip: "" };
     const target = { provider: "deepseek", model: "deepseek-v4-flash" }, revision = "1".repeat(64);
@@ -1750,7 +1784,7 @@ describe("independent CLI skill permissions", () => {
     let finishIdentity!: (value: Response) => void;
     f.setIdentity(() => new Promise(resolve => { finishIdentity = resolve; }));
     const credential = new AccountCredential(join(f.root,"account-session.bin"),safeStorage);
-    const account = new FeishuAccount(credential,async()=>{});
+    const account = new FeishuAccount(credential, async () => {}, async () => Response.json(accountProfile));
     let finish!: (value: unknown) => void;
     f.setQuery(()=>new Promise(resolve=>{finish=resolve;}));
     const device = {kind:"feishu_user",id:"new-user",display_name:"Account",wireguard_ip:""};

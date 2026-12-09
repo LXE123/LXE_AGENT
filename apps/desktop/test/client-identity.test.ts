@@ -62,7 +62,8 @@ test("server role controls management while runtime credentials remain scoped in
   try {
     expect(await service.start()).toMatchObject({ connection: "connected", is_admin: true, permission_profile: "replenishment" });
     expect(service.allowedSkillTypes()).toEqual(["replenishment", "default"]);
-    expect(await service.adminDashboardUrl()).toBe(`http://10.88.0.1:8000/admin?auth=identity-v1#handoff=${code}`);
+    expect(await service.destinationUrl("agent_dashboard")).toBe("http://10.88.0.1:8000/dashboard");
+    expect(await service.destinationUrl("admin_dashboard")).toBe(`http://10.88.0.1:8000/admin?auth=identity-v1#handoff=${code}`);
     for (const packaged of [false, true]) {
       const environment = resolveDataServerRuntimeEnvironment({ packaged, sourceEnvironment: { LXE_DATA_SERVER_API_KEY: rootToken },
         managedEnvironment: config.environment() });
@@ -74,7 +75,8 @@ test("server role controls management while runtime credentials remain scoped in
     }
     identity.management_role = "member"; identity.management_version += 1;
     expect(await service.check()).toMatchObject({ is_admin: false, permission_profile: "replenishment" });
-    await expect(service.adminDashboardUrl()).rejects.toThrow("设备权限");
+    await expect(service.destinationUrl("admin_dashboard")).rejects.toThrow("设备权限");
+    await expect(service.destinationUrl("agent_dashboard")).rejects.toThrow("只有管理员");
     expect(requests.some((url) => url.includes("/admin/status"))).toBe(false);
     expect(requests.some((url) => url.includes("/business-credential"))).toBe(false);
   } finally { await service.stop(); }
@@ -146,7 +148,7 @@ test("ERP shortcut hands both administrators and members into a device session",
   });
   try {
     await service.start();
-    expect(await service.erpDashboardUrl()).toBe(`http://10.88.0.1:8000/erp?auth=identity-v1#handoff=${erpCode}`);
+    expect(await service.destinationUrl("erp_dashboard")).toBe(`http://10.88.0.1:8000/erp?auth=identity-v1#handoff=${erpCode}`);
     expect(requests).toEqual([JSON.stringify({ target: "erp" })]);
     wrongScope = true;
     await expect(service.erpDashboardUrl()).rejects.toThrow("Invalid browser handoff response");

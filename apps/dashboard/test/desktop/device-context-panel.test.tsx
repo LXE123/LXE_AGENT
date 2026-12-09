@@ -59,6 +59,17 @@ test.each(["zh", "en"] as const)("shows direct authorization and visible categor
   expect(render({ ...cached, device_context: { ...empty, erp_actions: ["purchase_import"] } }, language)).toContain(t.directGrants);
 });
 
+test.each(["zh", "en"] as const)("account permissions identify the user even with a saved device binding (%s)", language => {
+  const t = UI_TEXT[language].desktop;
+  const context = { ...state.device_context!, device: { ...state.device_context!.device!,
+    kind: "feishu_user" as const, display_name: "Sales user", wireguard_ip: "" } };
+  const patch = { auth_mode: "account" as const, configured: true, device_name: "Saved device", device_context: context };
+  const html = render(patch, language);
+  for (const label of [t.cloud.permission.contextTitle, "Sales user", t.account.identity]) expect(html).toContain(label);
+  expect(html).not.toContain("Saved device");
+  expect(render({ ...patch, device_context: { ...context, device: null } }, language)).not.toContain("Saved device");
+});
+
 test("first-sync fallback shows the raw default code while cloud authorization is pending", () => {
   const html = render({ skill_type_catalog: undefined, permission_profile: null, permission_status: "pending_verification", permission_verified_at: 0,
     desktop_features: [], device_context: { ...state.device_context!, skill_types: ["default"], server_capabilities: null, erp_actions: null } });

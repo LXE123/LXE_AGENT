@@ -6,6 +6,7 @@ const connectedInput = {
   connection: "connected" as const,
   dataServerUrl: "http://10.88.0.1:8000",
   desktopFeatures: ["erp_dashboard"],
+  isAdmin: true,
 };
 
 describe("cloud destination URLs", () => {
@@ -39,6 +40,16 @@ describe("cloud destination URLs", () => {
     })).toThrow("当前未连接");
   });
 
+  test.each([
+    ["agent_dashboard", "/dashboard"], ["erp_dashboard", "/erp"], ["admin_dashboard", "/admin"],
+  ] as const)("%s must be listed when the server supplies web destinations", (destination, path) => {
+    const input = { ...connectedInput, desktopFeatures: ["*"], destination };
+    expect(() => resolveCloudDestinationUrl({ ...input, allowedDestinations: [] }))
+      .toThrow("该网页当前未在公网开放或当前账号没有访问权限");
+    expect(resolveCloudDestinationUrl({ ...input, allowedDestinations: [destination] })).toBe(input.dataServerUrl + path);
+    expect(resolveCloudDestinationUrl({ ...input, allowedDestinations: undefined })).toBe(input.dataServerUrl + path);
+  });
+
   test("uses the server-granted desktop feature for ERP access", () => {
     expect(resolveCloudDestinationUrl({
       ...connectedInput,
@@ -48,6 +59,7 @@ describe("cloud destination URLs", () => {
       ...connectedInput,
       desktopFeatures: [],
       destination: "erp_dashboard",
+      allowedDestinations: ["erp_dashboard"],
     })).toThrow("没有 FBA ERP 访问权限");
     expect(resolveCloudDestinationUrl({
       ...connectedInput,
@@ -56,17 +68,23 @@ describe("cloud destination URLs", () => {
     })).toBe("http://10.88.0.1:8000/erp");
   });
 
-  test("does not apply the ERP permission profile to other cloud destinations", () => {
-    expect(resolveCloudDestinationUrl({
-      ...connectedInput,
-      desktopFeatures: [],
-      destination: "agent_dashboard",
-    })).toBe("http://10.88.0.1:8000/dashboard");
-    expect(resolveCloudDestinationUrl({
-      ...connectedInput,
-      desktopFeatures: [],
-      destination: "admin_dashboard",
-    })).toBe("http://10.88.0.1:8000/admin");
+  test.each([
+    ["agent_dashboard", "/dashboard", "只有管理员可以打开 Agent 数据看板"],
+    ["admin_dashboard", "/admin", "只有管理员可以打开云端管理后台"],
+  ] as const)("%s requires an explicit admin role even with wildcard features", (destination, path, error) => {
+    for (const dataServerUrl of [connectedInput.dataServerUrl, "https://www.leixiuer.com"]) {
+      const input = { ...connectedInput, dataServerUrl, destination };
+      const wildcard = { configured: true, connection: input.connection, dataServerUrl, destination, desktopFeatures: ["*"] };
+      expect(() => resolveCloudDestinationUrl(wildcard)).toThrow(error);
+      expect(() => resolveCloudDestinationUrl({ ...wildcard, isAdmin: false, allowedDestinations: [destination] })).toThrow(error);
+      expect(resolveCloudDestinationUrl({ ...input, desktopFeatures: [] })).toBe(dataServerUrl + path);
+    }
+  });
+
+  test("opens the public ERP page for a member without forwarding URL credentials", () => {
+    expect(resolveCloudDestinationUrl({ ...connectedInput, destination: "erp_dashboard", isAdmin: false,
+      dataServerUrl: "https://user:password@www.leixiuer.com/old?token=secret#handoff=secret" }))
+      .toBe("https://www.leixiuer.com/erp");
   });
 
   test("rejects malformed and non-web server addresses", () => {

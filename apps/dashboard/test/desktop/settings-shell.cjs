@@ -11,7 +11,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
     await load("?app=1&complete=false");
     await waitFor("document.querySelector('[data-lxe-root-state=setup] h1')?.textContent === 'Set up your LXE Agent'", "first launch");
     assert.equal(await js("Boolean(document.querySelector('.sidebar-settings-button'))"), false);
-    assert.equal(await js("document.querySelector('.desktop-settings-nav-item[aria-current=page] strong').textContent"), "Account");
+    assert.equal(await js("document.querySelector('.desktop-settings-nav-item[aria-current=page] strong').textContent"), "Account & Cloud");
     assert.ok(await js("document.querySelector('.desktop-onboarding-footer').textContent.includes('Sign in with Feishu')"));
     await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu'", "onboarding sign-in");
     await js(`Object.assign(window.lxe.desktop, {
@@ -19,13 +19,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
       signInAccount: async () => ({ name: "Active account", departments: [], department_sync_status: "ok" }),
       signOutAccount: async () => {}
     }); void 0`);
-    await selectSection("Appearance"); await selectSection("Account");
+    await selectSection("Appearance"); await selectSection("Account & Cloud");
     await waitFor("document.querySelector('.desktop-settings-content [role=alert]')?.textContent.includes('session expired')", "expired account notice");
     const actions = ".desktop-account-actions button";
     assert.deepEqual(await js(`[...document.querySelectorAll('${actions}')].map(button => button.textContent)`), ["Sign in again", "Sign out"]);
     await click(actions);
     await waitFor("document.querySelector('.desktop-account-identity h4')?.textContent === 'Active account'", "signed in again");
-    await selectSection("Appearance"); await selectSection("Account");
+    await selectSection("Appearance"); await selectSection("Account & Cloud");
     await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in again'", "restored expired account");
     await click(actions + ":last-child");
     await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu'", "signed out from lock");
@@ -40,8 +40,17 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
       saveSetup: async () => { window.settingsSaveCalls++; }
     }); window.settingsSaveCalls = 0`);
     await click(".sidebar-settings-button");
-    assert.equal(await js("document.querySelectorAll('dialog:modal .desktop-settings-nav-item').length"), 10);
-    for (const label of ["Runtime status", "Account", "Appearance", "Company cloud", "Model settings",
+    assert.equal(await js("document.querySelectorAll('dialog:modal .desktop-settings-nav-item').length"), 9);
+    for (const [query, single] of [["Account", false], ["Company cloud", true]]) {
+      await focus(".desktop-settings-search input");
+      await win.webContents.insertText(query);
+      await waitFor("Array.from(document.querySelectorAll('.desktop-settings-nav-item strong')).some(el => el.textContent === 'Account & Cloud')", query);
+      if (single) {
+        assert.deepEqual(await js("Array.from(document.querySelectorAll('.desktop-settings-nav-item strong'), el => el.textContent)"), ["Account & Cloud"]);
+      }
+      await click(".desktop-settings-search button");
+    }
+    for (const label of ["Runtime status", "Account & Cloud", "Appearance", "Model settings",
       "Usage", "ZiNiao automation", "ERP accounts", "Feishu", "Logs & diagnostics"]) {
       await selectSection(label, label === "ERP accounts" ? "Mabang TMS" : label);
     }

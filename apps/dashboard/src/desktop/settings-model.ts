@@ -25,15 +25,21 @@ export const desktopCloudBindingSwitchAvailable = (cloud: DesktopCloudState): bo
 
 export const desktopCloudShortcutAvailable = (
   destination: DesktopCloudDestination,
-  cloud: Pick<DesktopCloudState, "is_admin" | "desktop_features" | "native_access" | "auth_mode">,
+  cloud: Pick<DesktopCloudState, "auth_mode" | "account_role" | "account_web_destinations" | "account_expired"
+    | "is_admin" | "desktop_features" | "native_access">,
 ): boolean => {
-  if (cloud.auth_mode === "account") return false;
-  if (destination === "admin_dashboard") return cloud.native_access?.is_admin ?? false;
+  if (cloud.auth_mode === "account") {
+    if (cloud.account_expired) return false;
+    if (cloud.account_web_destinations !== undefined && !cloud.account_web_destinations.includes(destination)) return false;
+  }
+  if (destination === "agent_dashboard" || destination === "admin_dashboard") {
+    return cloud.auth_mode === "account" ? cloud.account_role === "admin" : cloud.native_access?.is_admin ?? false;
+  }
   if (destination === "erp_dashboard") {
     return cloud.desktop_features.includes("*")
       || cloud.desktop_features.includes("erp_dashboard");
   }
-  return true;
+  return false;
 };
 
 export const desktopLoggingSinkView = (
@@ -55,7 +61,6 @@ export type DesktopSettingsSection =
   | "status"
   | "account"
   | "appearance"
-  | "cloud"
   | "base"
   | "usage"
   | "ziniao"
@@ -63,7 +68,7 @@ export type DesktopSettingsSection =
   | "feishu"
   | "logging";
 
-export type EditableDesktopSettingsSection = Exclude<DesktopSettingsSection, "status" | "appearance" | "cloud" | "usage" | "account">;
+export type EditableDesktopSettingsSection = Exclude<DesktopSettingsSection, "status" | "appearance" | "usage" | "account">;
 
 export interface DesktopSettingsFormValue {
   localProvider: DesktopModelProvider;

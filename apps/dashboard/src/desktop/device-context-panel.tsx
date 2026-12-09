@@ -3,7 +3,7 @@ import { EmptyState } from "../shared/ui/feedback";
 import { Notice } from "../shared/ui/notice";
 import { Button } from "../shared/ui/button";
 import { Badge, type BadgeTone } from "../shared/ui/badge";
-import { ChevronDown, Monitor, RotateCcw } from "lucide-react";
+import { ChevronDown, Monitor, RotateCcw, UserRound } from "lucide-react";
 import type { DesktopCloudPermissionStatus, DesktopCloudState } from "@lxe/desktop-protocol";
 import { ICON } from "../shared/icon-size";
 import { useUiText } from "../shared/i18n";
@@ -30,7 +30,8 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
   const skillTypes = skillTypeDisplay(text, cloud.skill_type_catalog);
   const grantList = (group: keyof typeof t.labels, values: string[] | null | undefined, all: string) =>
     !known || values == null ? t.unknown : !values.length ? t.empty : values.map(value => value === "*" ? all : label(group, value)).join(" · ");
-  const note = cloud.account_expired ? text.desktop.account.expired : t.notes[cloud.permission_status];
+  const note = t.notes[cloud.permission_status];
+  const IdentityIcon = cloud.auth_mode === "account" ? UserRound : Monitor;
   const hasGrants = [context?.skill_types, cloud.desktop_features, context?.server_capabilities, context?.erp_actions]
     .some(grants => grants && grants.length > 0);
   const direct = cloud.permission_profile === "direct" || (cloud.permission_profile === null && hasGrants);
@@ -40,7 +41,7 @@ export function DeviceContextPanel({ cloud, busy, onRefresh, onConfirm }: {
 
   return <Panel><section className={`desktop-cloud-permission desktop-device-context ${cloud.permission_status}`} aria-label={t.contextTitle}>
     <header className="device-permission-header">
-      <span className="device-permission-icon"><Monitor size={ICON.lg} aria-hidden /></span>
+      <span className="device-permission-icon"><IdentityIcon size={ICON.lg} aria-hidden /></span>
       <div className="device-permission-identity">
         {pending ? <span className="device-permission-eyebrow">{t.previousDevice}</span> : null}
         <div className="device-permission-title">
