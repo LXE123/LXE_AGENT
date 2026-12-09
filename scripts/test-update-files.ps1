@@ -25,8 +25,8 @@ function Prepare([string]$name) {
 # The installer is 32-bit and starts 32-bit PowerShell; run the helper the same way.
 $powershell = Join-Path $env:SystemRoot 'SysWOW64\WindowsPowerShell\v1.0\powershell.exe'
 if (-not (Test-Path -LiteralPath $powershell)) { $powershell = 'powershell.exe' }
-function Run([string]$action, [int]$expected=0) {
-    & $powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $helper -Action $action -InstallRoot $install -StageRoot $stage -BackupRoot $backup -ResultPath $result -ExecutableName 'a.exe'
+function Run([string]$action, [int]$expected=0, [int]$retrySeconds=180) {
+    & $powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $helper -Action $action -InstallRoot $install -StageRoot $stage -BackupRoot $backup -ResultPath $result -ExecutableName 'a.exe' -MoveRetrySeconds $retrySeconds
     Assert ($LASTEXITCODE -eq $expected) "$action exit $LASTEXITCODE, expected $expected`: $([IO.File]::ReadAllText($result))"
     Assert ([IO.File]::ReadAllText((Join-Path $install 'var\db\agent.sqlite3')) -eq 'database sentinel') 'var was modified'
 }
@@ -67,48 +67,58 @@ Assert ([IO.File]::ReadAllText((Join-Path $install 'a.exe')) -eq 'old-a') 'Rollb
 $passed += 'explicit rollback is repeatable'
 Prepare 'locked-old'
 $handle = [IO.File]::Open((Join-Path $install 'z.exe'), [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
-try { Run 'Promote' 2 } finally { $handle.Dispose() }
+try { Run 'Promote' 2 3 } finally { $handle.Dispose() }
 Assert ([IO.File]::ReadAllText((Join-Path $install 'a.exe')) -eq 'old-a') 'Partial backup failed to restore'
 Assert ([IO.File]::ReadAllText($result).Contains('IOException')) 'Actual lock error not retained'
 Assert ([IO.File]::ReadAllText($result).Contains('failed, retrying')) 'Lock was not retried before giving up'
 $passed += 'locked old file restores previously moved files'
-Prepare 'brief-lock'
-# Another program holds a file inside resources until the helper has retried once, then lets go.
-$ready = $install + '.ready'
-$holder = Start-Job -ArgumentList (Join-Path $install 'resources\app.asar'), $ready, $result -ScriptBlock {
-    param($target, $ready, $result)
-    $handle = [IO.File]::Open($target, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
-    try {
-        [IO.File]::WriteAllText($ready, 'locked')
-        $wait = [Diagnostics.Stopwatch]::StartNew()
-        while ($wait.ElapsedMilliseconds -lt 20000) {
-            if ([IO.File]::Exists($result)) {
-                $stream = [IO.File]::Open($result, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
-                try { $text = (New-Object IO.StreamReader($stream)).ReadToEnd() } finally { $stream.Dispose() }
-                if ($text.Contains('failed, retrying')) { break }
+# Another program holds a file inside resources until the helper has retried, then lets go.
+function Promote-WhileHeld([int]$holdMs) {
+    $ready = $install + '.ready'
+    $holder = Start-Job -ArgumentList (Join-Path $install 'resources\app.asar'), $ready, $result, $holdMs -ScriptBlock {
+        param($target, $ready, $result, $holdMs)
+        $handle = [IO.File]::Open($target, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
+        try {
+            [IO.File]::WriteAllText($ready, 'locked')
+            $wait = [Diagnostics.Stopwatch]::StartNew()
+            while ($wait.ElapsedMilliseconds -lt 20000) {
+                if ([IO.File]::Exists($result)) {
+                    $stream = [IO.File]::Open($result, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+                    try { $text = (New-Object IO.StreamReader($stream)).ReadToEnd() } finally { $stream.Dispose() }
+                    if ($text.Contains('failed, retrying')) { break }
+                }
+                Start-Sleep -Milliseconds 100
             }
+            Start-Sleep -Milliseconds $holdMs
+        } finally { $handle.Dispose() }
+    }
+    try {
+        $wait = [Diagnostics.Stopwatch]::StartNew()
+        while (-not [IO.File]::Exists($ready)) {
+            Assert ($holder.State -eq 'Running' -and $wait.ElapsedMilliseconds -lt 30000) "Lock holder did not start: $($holder.State)"
             Start-Sleep -Milliseconds 100
         }
-        Start-Sleep -Milliseconds 500
-    } finally { $handle.Dispose() }
+        Run 'Promote'
+    } finally { $holder | Wait-Job -Timeout 60 | Out-Null; $holder | Remove-Job -Force }
+    $log = [IO.File]::ReadAllText($result)
+    Assert ([IO.File]::ReadAllText((Join-Path $install 'a.exe')) -eq 'new-a') "New program not promoted after a $holdMs ms lock"
+    Assert ($log -match 'failed, retrying \(\d+ ms\): System\.IO\.IOException') "Lock error not logged: $log"
+    Assert ($log -match 'Moved .*resources after \d+ failed attempts in (\d+) ms') "Retry success not logged: $log"
+    Assert ([int]$Matches[1] -ge $holdMs) "Move finished before the lock was released: $log"
+    Run 'Commit'
+    return $log
 }
-try {
-    $wait = [Diagnostics.Stopwatch]::StartNew()
-    while (-not [IO.File]::Exists($ready)) {
-        Assert ($holder.State -eq 'Running' -and $wait.ElapsedMilliseconds -lt 30000) "Lock holder did not start: $($holder.State)"
-        Start-Sleep -Milliseconds 100
-    }
-    Run 'Promote'
-} finally { $holder | Wait-Job -Timeout 30 | Out-Null; $holder | Remove-Job -Force }
-$log = [IO.File]::ReadAllText($result)
-Assert ([IO.File]::ReadAllText((Join-Path $install 'a.exe')) -eq 'new-a') 'New program not promoted after a brief lock'
-Assert ($log.Contains('failed, retrying: System.IO.IOException')) "Brief lock error not logged: $log"
-Assert ($log -match 'Moved .*resources after \d+ failed attempts') "Retry success not logged: $log"
-Run 'Commit'
+Prepare 'brief-lock'
+$null = Promote-WhileHeld 500
 $passed += 'brief lock on resources is retried and the update completes'
+Prepare 'long-lock'
+$log = Promote-WhileHeld 15000
+$retryLines = ([regex]::Matches($log, 'failed, retrying')).Count
+Assert ($retryLines -ge 2 -and $retryLines -le 3) "Expected one retry line per 10 seconds, got $retryLines`: $log"
+$passed += 'a 15-second lock is waited out with one log line per 10 seconds'
 Prepare 'locked-new'
 $handle = [IO.File]::Open((Join-Path $stage 'z.exe'), [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
-try { Run 'Promote' 2 } finally { $handle.Dispose() }
+try { Run 'Promote' 2 3 } finally { $handle.Dispose() }
 Assert ([IO.File]::ReadAllText((Join-Path $install 'a.exe')) -eq 'old-a') 'Partial new promotion failed to restore'
 Assert ([IO.File]::ReadAllText((Join-Path $install 'z.exe')) -eq 'old-z') 'Old program was lost'
 $passed += 'locked new file rolls back after partial promotion'

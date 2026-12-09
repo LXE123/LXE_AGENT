@@ -5,15 +5,19 @@ param(
     [Parameter(Mandatory=$true)][string]$BackupRoot,
     [Parameter(Mandatory=$true)][string]$ResultPath,
     [string]$ProductName = 'LXE Agent',
-    [string]$ExecutableName = 'LXE Agent.exe'
+    [string]$ExecutableName = 'LXE Agent.exe',
+    [ValidateRange(0, 3600)][int]$MoveRetrySeconds = 180
 )
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 function Move-Entry([string]$from, [string]$to) {
-    # Antivirus or indexing can open a file inside the program for a moment. A move either
-    # happens whole or not at all, so retry briefly instead of rolling back the update.
+    # Windows Compatibility Telemetry (compattelrunner.exe) reads every program file of a newly
+    # installed app, which took about 2 minutes for resources\runtime. While anything inside a
+    # folder is open, Windows refuses to move the folder. A move happens whole or not at all,
+    # so wait for the scan instead of rolling back the update.
     $wait = [Diagnostics.Stopwatch]::StartNew()
     $failures = 0
+    $nextLog = 0
     while ($true) {
         try {
             if ([IO.Directory]::Exists($from)) { [IO.Directory]::Move($from, $to) }
@@ -24,9 +28,12 @@ function Move-Entry([string]$from, [string]$to) {
             $failure = $_.Exception
             if ($failure -is [Management.Automation.MethodInvocationException] -and $failure.InnerException) { $failure = $failure.InnerException }
             # Access denied, sharing violation, lock violation.
-            if ($failure.HResult -notin @(-2147024891, -2147024864, -2147024863) -or $wait.ElapsedMilliseconds -ge 10000) { throw }
+            if ($failure.HResult -notin @(-2147024891, -2147024864, -2147024863) -or $wait.ElapsedMilliseconds -ge $MoveRetrySeconds * 1000) { throw }
             $failures++
-            [IO.File]::AppendAllText($ResultPath, ("`r`nMove of $from failed, retrying: " + $failure.GetType().FullName + ': ' + $failure.Message), $utf8)
+            if ($wait.ElapsedMilliseconds -ge $nextLog) {
+                [IO.File]::AppendAllText($ResultPath, ("`r`nMove of $from failed, retrying ($($wait.ElapsedMilliseconds) ms): " + $failure.GetType().FullName + ': ' + $failure.Message), $utf8)
+                $nextLog = $wait.ElapsedMilliseconds + 10000
+            }
             Start-Sleep -Milliseconds 250
         }
     }
