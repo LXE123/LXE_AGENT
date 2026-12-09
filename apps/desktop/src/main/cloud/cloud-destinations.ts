@@ -15,6 +15,7 @@ export interface CloudDestinationUrlInput {
   dataServerUrl: string;
   destination: DesktopCloudDestination;
   desktopFeatures: readonly string[];
+  isAdmin?: boolean;
 }
 
 export function resolveCloudDestinationUrl(input: CloudDestinationUrlInput): string {
@@ -23,7 +24,13 @@ export function resolveCloudDestinationUrl(input: CloudDestinationUrlInput): str
   if (input.destination === "erp_dashboard"
     && !input.desktopFeatures.includes("*")
     && !input.desktopFeatures.includes("erp_dashboard")) {
-    throw new Error("当前设备没有 FBA ERP 访问权限");
+    throw new Error("当前账号或设备没有 FBA ERP 访问权限");
+  }
+  if (input.destination === "agent_dashboard" && input.isAdmin !== true) {
+    throw new Error("只有管理员可以打开 Agent 数据看板");
+  }
+  if (input.destination === "admin_dashboard" && input.isAdmin !== true) {
+    throw new Error("只有管理员可以打开云端管理后台");
   }
 
   let target: URL;

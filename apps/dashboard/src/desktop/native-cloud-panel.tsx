@@ -6,15 +6,19 @@ import { useState } from "react";
 import { useUiText } from "../shared/i18n";
 
 export function NativeCloudPanel({ cloud }: { cloud: DesktopCloudState }) {
-  const t = useUiText().desktop.cloud.nativeAccess;
+  const desktop = useUiText().desktop;
+  const t = desktop.cloud.nativeAccess;
   const access = cloud.native_access;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   if (!access) return null;
+  const modelStatus = cloud.auth_mode === "account" && access.status === "connected" && access.model_status === "unavailable"
+    ? desktop.account.noModel : t.models[access.model_status];
+  const accessError = error || (!cloud.account_expired && access.last_error);
   return <Panel title={t.title} headingLevel={3}><div className="desktop-device-context native-cloud-access">
-    <p className="device-permission-note" role="status">{t.states[access.status]} · {t.models[access.model_status]}</p>
+    <p className="device-permission-note" role="status">{t.states[access.status]} · {modelStatus}</p>
     {access.verified_at > 0 ? <p className="device-permission-checked">{t.checked} · {new Date(access.verified_at * 1000).toLocaleString(t.locale)}</p> : null}
-    {access.last_error || error ? <Notice tone="danger">{error || access.last_error}</Notice> : null}
+    {accessError ? <Notice tone="danger">{accessError}</Notice> : null}
     <p className="device-permission-note">{t.cacheHint}</p>
     <Button variant="danger" className="native-cloud-clear" disabled={busy} onClick={async () => {
       setBusy(true); setError("");

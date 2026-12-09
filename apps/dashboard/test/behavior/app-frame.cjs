@@ -36,15 +36,15 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
       signOutAccount: async () => {}
     }); void 0`);
     await click(".sidebar-settings-button");
-    await js(`[...document.querySelectorAll('.desktop-settings-nav-item')].find(el => el.querySelector('strong')?.textContent === "Account").click()`);
-    const notice = "document.querySelector('.desktop-settings-content [role=status]')?.textContent";
+    await js(`[...document.querySelectorAll('.desktop-settings-nav-item')].find(el => el.querySelector('strong')?.textContent === "Account & Cloud").click()`);
+    const notice = "document.querySelector('.desktop-account-panel [role=status]')?.textContent";
     const actions = "[...document.querySelectorAll('.desktop-account-actions button')].map(el => el.textContent)";
     await waitFor(notice + " === 'Offline — showing cached account info'", "offline notice");
     assert.ok(await js("document.querySelector('.desktop-settings-content').textContent.includes('Cached fixture')"));
     assert.deepEqual(await js(actions), ["Sign out", "Retry"]);
     const retry = () => js(`[...document.querySelectorAll('.desktop-account-actions button')].find(el => el.textContent === "Retry").click()`);
     await retry();
-    await waitFor("document.querySelector('.desktop-settings-content [role=alert]')?.textContent === 'HTTP 404'", "API error");
+    await waitFor("document.querySelector('.desktop-account-panel [role=alert]')?.textContent === 'HTTP 404'", "API error");
     assert.equal(await js(notice), undefined);
     assert.equal(await js("document.querySelector('.desktop-settings-content').textContent.includes('Cached fixture')"), false);
     await retry();

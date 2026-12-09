@@ -2,6 +2,7 @@ import { NativeCloudAccess, NativeIdentityChanged } from "./native-cloud-access"
 import { DirectNativeCloudClient, type NativeCloudClient } from "./native-cloud-client";
 import { AccountCloudClient, ACCOUNT_EXPIRED, DEVICE_PORTAL_ONLY, type CloudAccount, type CloudFetch } from "./account-cloud-client";
 import { companyServerUrl } from "./rules/company-server";
+import { resolveCloudDestinationUrl } from "./cloud-destinations";
 import { isAccountPrincipalKind, type DesktopObservedDevice } from "@lxe/desktop-protocol";
 import { CloudHttpError, cloudErrorMessage, limitCloudText, parseCloudError } from "./cloud-errors";
 import { randomUUID } from "node:crypto";
@@ -12,6 +13,7 @@ import { resolveMachineIdentity } from "@lxe/core/machine-identity";
 import type {
   DesktopCloudActivationInput,
   DesktopCloudDependencyState,
+  DesktopCloudDestination,
   DesktopCloudEnrollmentSelection,
   DesktopCloudPermissionSnapshot,
   DesktopCloudState,
@@ -227,6 +229,7 @@ export class DesktopCloudService {
       native_access: native,
       auth_mode: mode,
       account_expired: expired,
+      ...(mode === "account" ? { account_role: expired ? "member" : this.options.account?.webRole?.() ?? "member" } : {}),
       configured: cloud.managed && !switching,
       is_admin: mode === "device" && this.isAdmin,
       device_name: switching ? "" : cloud.device_name,
@@ -286,6 +289,22 @@ export class DesktopCloudService {
     return ["default"];
   }
 
+  async destinationUrl(destination: DesktopCloudDestination): Promise<string> {
+    const state = this.state();
+    const accountMode = state.auth_mode === "account";
+    if (accountMode && state.account_expired) throw new Error(ACCOUNT_EXPIRED);
+    if (!accountMode && destination === "admin_dashboard") return this.adminDashboardUrl();
+    if (!accountMode && destination === "erp_dashboard") return this.erpDashboardUrl();
+    return resolveCloudDestinationUrl({
+      destination,
+      configured: accountMode || Boolean(state.device_context?.device),
+      connection: state.native_access?.status === "connected" ? "connected" : "offline",
+      dataServerUrl: state.device_context?.server_url ?? "",
+      desktopFeatures: state.desktop_features,
+      isAdmin: accountMode ? state.account_role === "admin" : Boolean(state.native_access?.is_admin || state.is_admin),
+    });
+  }
+
   async erpDashboardUrl(): Promise<string> {
     if (this.activeMode() === "account") throw new Error(DEVICE_PORTAL_ONLY);
     if (!this.state().desktop_features.some(name => name === "erp_dashboard" || name === "*")) {
@@ -334,6 +353,8 @@ export class DesktopCloudService {
   }
 
   handleAccountChanged(): Promise<DesktopCloudState> { return this.resetChannel(true); }
+
+  refreshAccountState(): void { this.publishState(); }
 
   private async resetChannel(refreshEnvironment: boolean): Promise<DesktopCloudState> {
     const generation = ++this.sessionGeneration;
@@ -466,9 +487,11 @@ export class DesktopCloudService {
     if (this.confirmation) return this.confirmation;
     if (this.round) return this.round;
     if (this.options.account?.isExpired()) return Promise.resolve(this.publishState());
-    const identity = this.activeMode() === "device" ? this.checkIdentityConnection(showProgress) : undefined;
+    const identity = this.activeMode() === "device"
+      ? this.checkIdentityConnection(showProgress)
+      : this.options.account?.refreshProfile?.();
     const tracked = Promise.allSettled([identity, this.syncSkillPermission()])
-      .then(() => this.state()).finally(() => { if (this.round === tracked) this.round = undefined; });
+      .then(() => this.publishState()).finally(() => { if (this.round === tracked) this.round = undefined; });
     this.round = tracked;
     return tracked;
   }

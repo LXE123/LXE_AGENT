@@ -79,6 +79,59 @@ test("system browser hands off to the initiating loopback listener, restart rest
   expect(await restored.current()).toBeNull();
 });
 
+test("role refreshes update the encrypted profile and notify only profile listeners", async () => {
+  credential.save(token, profile);
+  let role: string | undefined;
+  let requests = 0;
+  const account = new FeishuAccount(credential, async () => {}, async url => {
+    expect(new URL(url).pathname).toBe("/account/desktop/me");
+    requests++;
+    return Response.json({ ...profile, role });
+  });
+  const roles: string[] = [];
+  let sessionChanges = 0;
+  account.onDidChange(() => { sessionChanges++; });
+  const unsubscribe = account.onProfileDidChange(() => roles.push(account.webRole()));
+  expect(account.webRole()).toBe("member");
+  expect(await account.current()).not.toHaveProperty("role");
+  role = "admin";
+  const [updated] = await Promise.all([account.current(), account.refreshProfile()]);
+  expect(updated?.role).toBe("admin");
+  expect(requests).toBe(2);
+  expect(readFileSync(file).includes("admin")).toBe(false);
+  expect(new AccountCredential(file, storage).readState()).toEqual({ token, profile: { ...profile, role } });
+  await account.refreshProfile();
+  expect(roles).toEqual(["admin"]);
+  role = "member";
+  expect((await account.current())?.role).toBe("member");
+  expect(roles).toEqual(["admin", "member"]);
+  unsubscribe();
+  role = "admin";
+  await account.refreshProfile();
+  role = "unknown";
+  expect(await account.current()).not.toHaveProperty("role");
+  expect(account.webRole()).toBe("member");
+  expect(roles).toEqual(["admin", "member"]);
+  expect(sessionChanges).toBe(0);
+});
+
+test("background refresh preserves an offline admin and drops web access on expiry", async () => {
+  const admin = { ...profile, role: "admin" as const };
+  let status = 503;
+  const account = new FeishuAccount(credential, async () => {}, async () => new Response(null, { status }));
+  credential.save(token);
+  await account.refreshProfile();
+  expect(account.webRole()).toBe("member");
+  credential.save(token, admin);
+  await account.refreshProfile();
+  expect(account.webRole()).toBe("admin");
+  status = 401;
+  await account.refreshProfile();
+  expect(account.isExpired()).toBe(true);
+  expect(account.webRole()).toBe("member");
+  expect(await account.current()).toMatchObject({ role: "member", expired: true });
+});
+
 test("HTTP 401 atomically locks the session until explicit sign out", async () => {
   credential.save(token, profile);
   const account = new FeishuAccount(credential, async () => {}, async () => new Response(null, { status: 401 }));

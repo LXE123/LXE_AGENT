@@ -14,7 +14,7 @@ import { DesktopUpdateApi } from "../../src/main/updates/update-api";
 
 const root = process.argv.at(-1)!;
 const token = "a".repeat(43);
-const profile = { name: "Test user", departments: [], department_sync_status: "ok" };
+const profile = { name: "Test user", departments: [], department_sync_status: "ok", role: "admin" };
 const device = { kind: "feishu_user", id: "user-1", display_name: "Test user", wireguard_ip: "" };
 const target = { provider: "deepseek", model: "deepseek-v4-flash" }, revision = "1".repeat(64);
 const shops = "/api/v1/data-sources/mabang/shops/list";
@@ -75,8 +75,10 @@ async function verify() {
     assert.equal(baseline.status, 403);
     assert.deepEqual(await baseline.json(), { detail: { code: "business_browser_denied" } });
     assert.deepEqual(rejected, ["none"]);
-    assert.deepEqual(await account.current(), { ...profile, offline: false });
     const state = await cloud.start();
+    assert.deepEqual(credential.readState()?.profile, profile);
+    assert.equal(state.account_role, "admin");
+    assert.equal(state.native_access?.is_admin, false);
     assert.equal(state.permission_status, "verified", state.permission_error);
     assert.equal(state.native_access?.model_status, "ready", state.native_access?.last_error);
     assert.equal(cloud.usageOwner(), "account:user-1");
@@ -89,7 +91,7 @@ async function verify() {
     const api = new DesktopUpdateApi(() => cloud.state(), "1.0.0", "fixture", (url, init) => cloudFetch(url.href, init),
       { origin, mode: account.sessionMode(), token: account.activeToken() });
     assert.deepEqual(await api.latest(), { state: "up_to_date", release: null });
-    assert.deepEqual(accepted, [...routes.keys()]);
+    assert.deepEqual(accepted.sort(), [...routes.keys()].sort());
     assert.deepEqual(rejected, ["none"]);
   } finally {
     await cloud.stop();

@@ -12,6 +12,8 @@ export interface CloudAccount {
   sessionMode(): "account" | "device";
   activeToken(): string | null;
   isExpired(): boolean;
+  webRole?(): "member" | "admin";
+  refreshProfile?(): Promise<void>;
   markSessionExpired(expectedToken: string): void;
 }
 

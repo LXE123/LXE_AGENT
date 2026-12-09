@@ -150,3 +150,9 @@
   font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui);
 }
 .desktop-account-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-12); }
+.desktop-account-panel, .desktop-cloud-enrollment { display: grid; gap: var(--space-12); }
+.desktop-cloud-permission-heading { margin: 0; }
+.desktop-cloud-enrollment h3 { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); }
+.desktop-cloud-advanced { padding-top: var(--space-16); border-top: 1px solid var(--border); color: var(--text-soft); }
+.desktop-cloud-advanced summary { width: fit-content; cursor: pointer; font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); }
+.desktop-cloud-advanced p { margin: var(--space-8) 0 0; font-size: var(--font-size-small); }

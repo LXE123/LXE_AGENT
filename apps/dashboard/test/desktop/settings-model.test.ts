@@ -19,7 +19,7 @@ const text = ZH_TEXT.desktop;
 
 describe("desktop settings navigation model", () => {
   test("identifies the sections that edit the setup form, including every ERP tab", () => {
-    for (const section of ["status", "account", "appearance", "cloud", "usage"] as const) {
+    for (const section of ["status", "account", "appearance", "usage"] as const) {
       expect(desktopSettingsSectionHasForm(section)).toBe(false);
     }
     for (const section of ["base", "ziniao", "erp", "feishu", "logging", ...ERP_INTEGRATIONS] as const) {
@@ -27,34 +27,30 @@ describe("desktop settings navigation model", () => {
     }
   });
 
-  test("shows the FBA ERP shortcut only when granted by the server", () => {
-    expect(desktopCloudShortcutAvailable("erp_dashboard", cloudState({
-      desktop_features: ["erp_dashboard"],
-    }))).toBe(true);
-    expect(desktopCloudShortcutAvailable("erp_dashboard", cloudState({
-      permission_profile: "shopee",
-      desktop_features: [],
-    }))).toBe(false);
-    expect(desktopCloudShortcutAvailable("erp_dashboard", cloudState({
-      desktop_features: ["*"],
-    }))).toBe(true);
+  test.each(["account", "device"] as const)("ERP access in %s mode requires the feature or wildcard", auth_mode => {
+    for (const desktop_features of [["erp_dashboard"], ["*"], [], ["agent_dashboard"]]) {
+      const cloud = cloudState({ auth_mode, account_role: "admin", desktop_features });
+      expect(desktopCloudShortcutAvailable("erp_dashboard", cloud)).toBe(
+        desktop_features.includes("erp_dashboard") || desktop_features.includes("*"));
+    }
   });
 
-  test("keeps Agent access general and Admin access tied to the admin role", () => {
-    expect(desktopCloudShortcutAvailable("agent_dashboard", cloudState({
-      permission_profile: null,
-    }))).toBe(true);
-    expect(desktopCloudShortcutAvailable("admin_dashboard", cloudState({
-      is_admin: false,
-      native_access: { status: "connected", model_status: "ready", is_admin: true, verified_at: 100, last_error: "" },
-      permission_profile: "replenishment",
-      desktop_features: [],
-    }))).toBe(true);
-    expect(desktopCloudShortcutAvailable("admin_dashboard", cloudState({
-      is_admin: false,
-      permission_profile: "full_access",
-      desktop_features: ["erp_dashboard"],
-    }))).toBe(false);
+  test.each(["agent_dashboard", "admin_dashboard"] as const)("%s requires an admin in the active mode", destination => {
+    const device = cloudState({ account_role: "admin", is_admin: true, desktop_features: ["*"] });
+    const nativeAdmin = { ...device.native_access!, is_admin: true };
+    expect(desktopCloudShortcutAvailable(destination, device)).toBe(false);
+    expect(desktopCloudShortcutAvailable(destination, { ...device, native_access: nativeAdmin })).toBe(true);
+    const account = cloudState({ auth_mode: "account", native_access: nativeAdmin, desktop_features: ["*"] });
+    expect(desktopCloudShortcutAvailable(destination, account)).toBe(false);
+    expect(desktopCloudShortcutAvailable(destination, { ...account, account_role: "member" })).toBe(false);
+    expect(desktopCloudShortcutAvailable(destination, { ...account, account_role: "admin", native_access: device.native_access })).toBe(true);
+  });
+
+  test("expiry disables every account shortcut even with cached grants", () => {
+    const cloud = cloudState({ auth_mode: "account", account_role: "admin", account_expired: true, desktop_features: ["*"] });
+    for (const destination of ["agent_dashboard", "admin_dashboard", "erp_dashboard"] as const) {
+      expect(desktopCloudShortcutAvailable(destination, cloud)).toBe(false);
+    }
   });
 
   test("offers binding switches only for configured managed devices", () => {

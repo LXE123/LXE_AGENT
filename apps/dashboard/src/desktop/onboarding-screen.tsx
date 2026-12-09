@@ -30,9 +30,7 @@ export function OnboardingScreen({ settings, frameClassName, dragRegion, childre
         <footer className="desktop-onboarding-footer">
           <span>{activeSettingsSection === "account" ? t.desktop.onboarding.footerAccount : activeSettingsSection === "appearance"
             ? t.desktop.onboarding.footerAppearance
-            : activeSettingsSection === "cloud"
-              ? t.desktop.onboarding.footerCloud
-              : t.desktop.onboarding.footerBase}</span>
+            : t.desktop.onboarding.footerBase}</span>
           <Button
             size="lg"
             className="desktop-onboarding-skip"

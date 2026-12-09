@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve, basename, relative } from "node:path";
 import { createRequire } from "node:module";
 import { DesktopCloudService } from "../apps/desktop/src/main/cloud/desktop-cloud";
+import { validateCloudDestination } from "../apps/desktop/src/main/ipc-validation";
 import { DesktopConfigStore } from "../apps/desktop/src/main/config-store";
 import { DesktopCloudEnrollmentManager } from "../apps/desktop/src/main/cloud/rules/cloud-enrollment";
 import { DesktopCloudContextClient } from "../apps/desktop/src/main/cloud/cloud-context";
@@ -95,7 +96,7 @@ const page=Bun.serve({hostname:"127.0.0.1",port:0,async fetch(req){
  if(u.pathname==="/confirm"){await cloud.confirmDevice();return Response.json(payload());}
  if(u.pathname==="/select"){config.saveRuntimePreference("deepseek",u.searchParams.get("model")!,"high","cloud");return Response.json(payload());}
  if(u.pathname==="/open"){
-   const target=u.searchParams.get("target");const url=target==="admin_dashboard"?await cloud.adminDashboardUrl():target==="erp_dashboard"?await cloud.erpDashboardUrl():cloud.state().device_context?.server_url+"/dashboard";
+   const url = await cloud.destinationUrl(validateCloudDestination(u.searchParams.get("target")));
    return Response.json({result:new URL(url).pathname}); // Never send the one-time code to the renderer fixture.
  }
  const asset=assets.get(u.pathname);if(asset)return new Response(Bun.file(asset.path));
@@ -122,9 +123,11 @@ app.whenReady().then(async()=>{try{
   await wait(w,'document.querySelectorAll("[role=menuitemradio]").length===2');
   await js(w,'Array.from(document.querySelectorAll("[role=menuitemradio]")).find(b=>b.textContent.includes("deepseek-v4-pro")).click()');
   await wait(w,'document.querySelector("[data-selection]").textContent==="deepseek-v4-pro"');
-  await click(w,'.desktop-cloud-shortcuts-grid button:nth-child(2)');
+  await click(w,'.desktop-cloud-shortcuts-grid button[data-destination=agent_dashboard]');
+  await wait(w,'document.querySelector("output").textContent==="/dashboard"');
+  await click(w,'.desktop-cloud-shortcuts-grid button[data-destination=erp_dashboard]');
   await wait(w,'document.querySelector("output").textContent==="/erp"');
-  await click(w,'.desktop-cloud-shortcuts-grid button:nth-child(3)');
+  await click(w,'.desktop-cloud-shortcuts-grid button[data-destination=admin_dashboard]');
   await wait(w,'document.querySelector("output").textContent==="/admin"');
   await js(w,'window.scrollTo(0,0)');
   if(mode==='windows-dev')fs.writeFileSync(artifacts+'/'+mode+'-'+lang+'.png',(await w.webContents.capturePage()).toPNG());
@@ -134,7 +137,7 @@ app.whenReady().then(async()=>{try{
  await wait(w,'document.body.innerText.includes("模型使用缓存")');
  if(await js(w,'document.querySelectorAll(".desktop-cloud-shortcuts-grid button:not(:disabled)").length'))throw Error('Offline login enabled');
  await js(w,"fetch('/scenario?value=denied')");await click(w,'.device-permission-refresh');
- await wait(w,'document.body.innerText.includes("设备访问被拒绝")');
+ await wait(w,'document.body.innerText.includes("云端访问被拒绝")');
  if(!await js(w,'document.querySelector(".conversation-model-trigger").disabled'))throw Error('Denied models selectable');
  await js(w,"fetch('/scenario?value=success')");await click(w,'.device-permission-refresh');
  await wait(w,'document.body.innerText.includes("云端模型已同步")');

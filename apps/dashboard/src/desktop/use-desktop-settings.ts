@@ -232,7 +232,7 @@ export function useDesktopSettings() {
     }
   };
   const openCloudDestination = async (destination: DesktopCloudDestination): Promise<void> => {
-    if (cloud.auth_mode === "account" || cloud.native_access?.status !== "connected") return;
+    if (cloud.native_access?.status !== "connected" || (cloud.auth_mode === "account" && cloud.account_expired)) return;
     setError("");
     try {
       await desktop.openCloudDestination(destination);

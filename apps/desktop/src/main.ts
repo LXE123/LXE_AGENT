@@ -65,13 +65,11 @@ import { resolveDesktopBrandAssets } from "./main/app-shell/brand-assets";
 import { DesktopConversationAttachmentService } from "./main/conversations/conversation-attachments";
 import { prepareClipboardScreenshot } from "./main/conversations/inbound-image";
 import { DesktopCloudEnrollmentManager } from "./main/cloud/rules/cloud-enrollment";
-import { resolveCloudDestinationUrl } from "./main/cloud/cloud-destinations";
 import { DesktopConfigStore, readDesktopLoggingEnvironment } from "./main/config-store";
 import { ensureStartupSecretsReady } from "./main/config-store/secrets-recovery";
 import { attachmentThumbnail } from "./main/conversations/attachment-thumbnail";
 import { DesktopCloudContextClient } from "./main/cloud/cloud-context";
 import { DesktopCloudProxy } from "./main/cloud/cloud-proxy";
-import { DEVICE_PORTAL_ONLY } from "./main/cloud/account-cloud-client";
 import { DesktopCloudService } from "./main/cloud/desktop-cloud";
 import {
   ALL_DASHBOARD_DATA_DOMAINS,
@@ -479,6 +477,7 @@ async function bootstrap(): Promise<void> {
     if (account.sessionMode() === "account" && !account.isExpired()) cloudProxy.rotateToken();
     void cloud.handleAccountChanged().catch(error => cloudLogger.error("account_channel_refresh_failed", { error }));
   });
+  account.onProfileDidChange(() => cloud.refreshAccountState());
   activeCloud = cloud;
   const lxeskill = desktopLxeSkillClient(paths);
   const syntheticPerformer = new DesktopSyntheticPerformerService({
@@ -698,24 +697,7 @@ async function bootstrap(): Promise<void> {
     confirmCloudDevice: () => cloud.confirmDevice(),
     retryCloudConnection: () => cloud.retry(),
     openCloudDestination: async (destination: DesktopCloudDestination): Promise<void> => {
-      const state = cloud.state();
-      if (state.auth_mode === "account") throw new Error(DEVICE_PORTAL_ONLY);
-      const dataServerUrl = state.device_context?.server_url ?? "";
-      if (destination === "admin_dashboard") {
-        await shell.openExternal(await cloud.adminDashboardUrl());
-        return;
-      }
-      if (destination === "erp_dashboard") {
-        await shell.openExternal(await cloud.erpDashboardUrl());
-        return;
-      }
-      await shell.openExternal(resolveCloudDestinationUrl({
-        configured: Boolean(state.device_context?.device),
-        connection: state.native_access?.status === "connected" ? "connected" : "offline",
-        dataServerUrl,
-        destination,
-        desktopFeatures: state.desktop_features,
-      }));
+      await shell.openExternal(await cloud.destinationUrl(destination));
     },
     logsDirectory: join(paths.dataRoot, "logs"),
     registerSyntheticPerformerSources: (kind, selectedPaths) =>

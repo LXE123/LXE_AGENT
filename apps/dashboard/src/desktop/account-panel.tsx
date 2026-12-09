@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { DesktopAccountProfile, DesktopCloudState, LxeDesktopBridge } from "@lxe/desktop-protocol";
 import { useUiText } from "../shared/i18n";
 import { Button } from "../shared/ui/button";
 import { Notice } from "../shared/ui/notice";
 
 type AccountBridge = Pick<LxeDesktopBridge["desktop"], "getAccount" | "signInAccount" | "cancelAccountLogin" | "signOutAccount">;
-export function AccountPanel({ desktop, headingRef, cloud, onboarding }: {
-  desktop: AccountBridge; headingRef: RefObject<HTMLHeadingElement | null>; cloud: DesktopCloudState; onboarding: boolean;
+export function AccountPanel({ desktop, cloud }: {
+  desktop: AccountBridge; cloud: DesktopCloudState;
 }) {
   const t = useUiText().desktop;
   const [profile, setProfile] = useState<DesktopAccountProfile | null>(null);
@@ -45,20 +45,14 @@ export function AccountPanel({ desktop, headingRef, cloud, onboarding }: {
     finally { void run("read"); }
   };
   const expired = profile?.expired || cloud.account_expired;
-  const access = cloud.native_access;
-  return <section className="desktop-settings-section">
-    <div className="desktop-section-heading"><h3 ref={headingRef} tabIndex={-1}>{t.sectionTitles.account}</h3></div>
+  return <section className="desktop-account-panel" aria-label={t.account.identity}>
+    <h3 className="desktop-cloud-permission-heading">{t.account.identity}</h3>
     {profile && <div className="desktop-account-identity">
       <h4>{profile.name}</h4>
       <div role="group" aria-label={t.account.department}>{profile.department_sync_status === "failed" ? t.account.syncFailed
         : profile.departments.join(" · ") || t.account.missing}</div>
     </div>}
     {expired && <Notice tone="danger">{t.account.expired}</Notice>}
-    {onboarding && profile && !expired && access && <Notice>{
-      access.last_error || (access.status === "checking" || access.status === "pending" ? t.cloud.nativeAccess.models.pending
-        : access.status === "connected" && access.model_status === "unavailable"
-        ? t.account.noModel : t.cloud.nativeAccess.models[access.model_status])
-    }</Notice>}
     {profile?.offline && !expired && <Notice>{t.account.offline}</Notice>}
     {error && <Notice tone="danger">{error}</Notice>}
     <div className="desktop-account-actions">

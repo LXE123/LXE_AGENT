@@ -14,10 +14,10 @@ const randomToken = () => randomBytes(32).toString("base64url");
 
 function parseProfile(value: unknown): DesktopAccountProfile | null {
   if (!value || typeof value !== "object") return null;
-  const { name, departments, department_sync_status } = value as Record<string, unknown>;
+  const { name, departments, department_sync_status, role } = value as Record<string, unknown>;
   if (typeof name !== "string" || !Array.isArray(departments) || !departments.every(d => typeof d === "string")
     || (department_sync_status !== "ok" && department_sync_status !== "failed")) return null;
-  return { name, departments, department_sync_status };
+  return { name, departments, department_sync_status, ...(role === "admin" || role === "member" ? { role } : {}) };
 }
 
 type ActiveSession = { token: string; profile: DesktopAccountProfile | null };
@@ -25,6 +25,7 @@ type AccountSession = ActiveSession | { expired: true; profile: DesktopAccountPr
 
 const expiredProfile = (profile: DesktopAccountProfile | null): DesktopAccountProfile => ({
   ...(profile ?? { name: "", departments: [], department_sync_status: "ok" }), offline: false, expired: true,
+  ...(profile?.role && { role: "member" }),
 });
 
 export class AccountCredential {
@@ -90,8 +91,10 @@ export class AccountCredential {
 
 export class FeishuAccount {
   private pending: { controller: AbortController; result: Promise<DesktopAccountProfile> } | undefined;
+  private profileCheck: { token: string; result: Promise<DesktopAccountProfile | null> } | undefined;
 
   private readonly listeners = new Set<() => void>();
+  private readonly profileListeners = new Set<() => void>();
   readonly serverOrigin: string;
 
   constructor(private readonly credential: AccountCredential,
@@ -118,6 +121,15 @@ export class FeishuAccount {
   onDidChange(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  webRole(): "member" | "admin" {
+    return !this.isExpired() && this.credential.readState()?.profile?.role === "admin" ? "admin" : "member";
+  }
+
+  onProfileDidChange(listener: () => void): () => void {
+    this.profileListeners.add(listener);
+    return () => this.profileListeners.delete(listener);
   }
 
   private notify(): void { for (const listener of this.listeners) listener(); }
@@ -164,6 +176,20 @@ export class FeishuAccount {
     const state = this.credential.readSession();
     if (!state) return null;
     if ("expired" in state) return expiredProfile(state.profile);
+    if (this.profileCheck?.token === state.token) return this.profileCheck.result;
+    const result = this.readCurrentProfile(state).finally(() => {
+      if (this.profileCheck?.result === result) this.profileCheck = undefined;
+    });
+    this.profileCheck = { token: state.token, result };
+    return result;
+  }
+
+  async refreshProfile(): Promise<void> {
+    // Background checks are best-effort. Opening account settings still surfaces errors from current().
+    await this.current().catch(() => {});
+  }
+
+  private async readCurrentProfile(state: ActiveSession): Promise<DesktopAccountProfile | null> {
     const profile = await this.profile(state.token, state.profile);
     const latest = this.credential.readSession();
     if (latest && "expired" in latest) return expiredProfile(latest.profile);
@@ -174,6 +200,9 @@ export class FeishuAccount {
     }
     if (profile.offline) return profile;
     this.credential.save(state.token, profile);
+    if (latest.profile?.role !== profile.role) {
+      for (const listener of this.profileListeners) listener();
+    }
     return { ...profile, offline: false };
   }
 

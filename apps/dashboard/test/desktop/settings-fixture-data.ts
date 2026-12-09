@@ -1,6 +1,8 @@
 import type { DesktopCloudState, DesktopSetupState } from "@lxe/desktop-protocol";
 
 export const cloudState = (patch: Partial<DesktopCloudState> = {}): DesktopCloudState => ({
+  auth_mode: "device",
+  native_access: { status: "connected", model_status: "ready", verified_at: 1, last_error: "", is_admin: false },
   configured: true,
   is_admin: false,
   device_name: "Finance-PC-01",
