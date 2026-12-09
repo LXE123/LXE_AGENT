@@ -49,7 +49,23 @@ try {
 Assert ((Get-FileHash -LiteralPath $appFile -Algorithm SHA512).Hash -eq $oldProgram) 'Failed upgrade changed the old program'
 Assert ((Get-FileHash -LiteralPath (Join-Path $cache 'installer.exe') -Algorithm SHA512).Hash -eq $oldCache) 'Failed upgrade replaced the old installer cache'
 Assert ((Data-Hashes) -eq $before) 'Failed upgrade changed var'
-Write-Host 'PASS locked installed executable prevents replacement; old program, data and cache survive'
+function Transaction-Leftovers([string]$root) {
+    $leaf = Split-Path -Leaf $root
+    return @(Get-ChildItem -LiteralPath (Split-Path -Parent $root) -Directory | Where-Object { $_.Name.StartsWith($leaf + '.new-') -or $_.Name.StartsWith($leaf + '.old-') } | ForEach-Object Name)
+}
+$leftovers = Transaction-Leftovers $install
+Assert (-not $leftovers.Count) "Failed upgrade left transaction folders: $($leftovers -join ', ')"
+Write-Host 'PASS locked installed executable prevents replacement; old program, data and cache survive; staged files removed'
+$occupied = $install + ' occupied'
+[IO.Directory]::CreateDirectory($occupied) | Out-Null
+[IO.File]::WriteAllText((Join-Path $occupied 'other-file.txt'), 'unrelated file')
+$rejected = Start-Process -FilePath $q.artifacts[1] -ArgumentList ('/S --updated "/D=' + $occupied + '"') -Wait -PassThru
+Assert ($rejected.ExitCode -eq 2) "Expected an unrelated folder to be rejected, received $($rejected.ExitCode)"
+Assert (((Get-ChildItem -LiteralPath $occupied -Force | ForEach-Object Name) -join ',') -eq 'other-file.txt') 'Rejected install changed the unrelated folder'
+$leftovers = Transaction-Leftovers $occupied
+Assert (-not $leftovers.Count) "Rejected install left transaction folders: $($leftovers -join ', ')"
+Remove-Item -LiteralPath $occupied -Recurse -Force
+Write-Host 'PASS an unrelated nonempty folder is rejected without changes or staged files'
 for ($i=1; $i -lt 3; $i++) {
     Install $q.artifacts[$i] $true
     Assert ((Data-Hashes) -eq $before) 'Database, settings or workspace changed during update'

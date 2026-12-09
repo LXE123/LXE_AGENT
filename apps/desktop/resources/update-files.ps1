@@ -203,7 +203,8 @@ try {
             $reason += ' / Rollback failed: ' + (Get-Reason $_.Exception)
         }
     }
-    [IO.File]::AppendAllText($ResultPath, ("`r`n" + $diagnostic + "`r`nBackup retained at: " + $BackupRoot), $utf8)
+    if ([IO.Directory]::Exists($BackupRoot)) { $diagnostic += "`r`nBackup retained at: " + $BackupRoot }
+    [IO.File]::AppendAllText($ResultPath, ("`r`n" + $diagnostic), $utf8)
     if ($ReasonPath) {
         if ($reason.Length -gt 600) { $reason = $reason.Substring(0, 600) + '...' }
         # NSIS reads this with FileReadUTF16LE, which keeps Chinese paths intact on every locale.

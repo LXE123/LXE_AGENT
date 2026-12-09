@@ -5,6 +5,7 @@ Var LxeBackup
 Var LxeCommitted
 Var LxeResult
 Var LxeReason
+Var LxeReasonText
 Var LxeResultCode
 Var LxePrevious
 Var LxePreviousUser
@@ -75,20 +76,25 @@ FunctionEnd
   DetailPrint $R1
 !macroend
 
+# The helper writes the actual error as one UTF-16 line; the log keeps the full
+# details. Read it before cleanup, whose own Rollback/Commit may rewrite the file.
+Function LxeReadFailureReason
+  StrCpy $LxeReasonText ""
+  ClearErrors
+  FileOpen $R4 "$LxeReason" r
+  ${IfNot} ${Errors}
+    FileReadUTF16LE $R4 $LxeReasonText
+    FileClose $R4
+  ${EndIf}
+FunctionEnd
+
 Function LxeInstallFailure
   Push 0
   Call LxeProgressMarquee
   DetailPrint "Update failed. Diagnostic: $LxeResult; backup: $LxeBackup"
-  # The helper writes the actual error as one UTF-16 line; the log keeps the full details.
   StrCpy $R5 ""
-  ClearErrors
-  FileOpen $R4 "$LxeReason" r
-  ${IfNot} ${Errors}
-    FileReadUTF16LE $R4 $R5
-    FileClose $R4
-  ${EndIf}
-  ${If} $R5 != ""
-    StrCpy $R5 "$(LxeFailureReasonLabel)$R5$\r$\n$\r$\n"
+  ${If} $LxeReasonText != ""
+    StrCpy $R5 "$(LxeFailureReasonLabel)$LxeReasonText$\r$\n$\r$\n"
   ${EndIf}
   # Failures before the transaction leave no backup; do not point at an empty path.
   StrCpy $R6 ""
@@ -108,6 +114,7 @@ FunctionEnd
     FileOpen $R2 "$LxeResult" w
     FileWrite $R2 "7za exit: $LxeResultCode$\r$\n$R1"
     FileClose $R2
+    Call LxeReadFailureReason
     Push $LxeResultCode
     Call LxeCleanupApplication
     Pop $LxeResultCode
@@ -233,7 +240,13 @@ Function LxePromoteApplication
     SetErrorLevel 2
     Quit
   ${ElseIf} $LxeResultCode != 0
-    # The helper already attempted rollback and retained exact error details.
+    # The helper already attempted rollback. Cleanup rolls back again only if the
+    # journal still lists moves, and discards the staged copy only after that
+    # succeeds; otherwise it keeps the backup and staged files untouched.
+    Call LxeReadFailureReason
+    Push $LxeResultCode
+    Call LxeCleanupApplication
+    Pop $LxeResultCode
     StrCpy $LxeCommitted "failed"
     Call LxeInstallFailure
   ${EndIf}
