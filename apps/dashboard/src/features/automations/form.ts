@@ -136,7 +136,7 @@ export function buildSchedule(draft: ScheduleDraft, zone: string): AutomationSch
   return { kind: "rrule", rule: parts.join(";"), start_at: Temporal.PlainDate.from(draft.startDate).toZonedDateTime(zone).epochMilliseconds };
 }
 
-type ScheduleText = typeof automationsZh.schedule;
+type ScheduleText = typeof automationsZh.automations.schedule;
 
 export function draftLabel(draft: ScheduleDraft, text: ScheduleText): string {
   if (draft.mode === "preserved") return text.preserved;

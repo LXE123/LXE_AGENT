@@ -6,8 +6,7 @@ import { API } from "typescript/unstable/async";
 import { isJsxText, isStringLiteralLikeNode, isTemplateLiteralLikeNode, type Node, type SourceFile } from "typescript/unstable/ast";
 
 function allowsHan(file: string) {
-  return file === "shared/i18n.tsx" // Main translation table.
-    || file.startsWith("shared/text/") // Section-specific translation tables.
+  return file.startsWith("shared/text/") // Module translation tables.
     || file === "features/workbench/skill-task-run.ts"; // Builds a prompt for the model.
 }
 
