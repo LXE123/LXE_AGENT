@@ -61,6 +61,26 @@ try {
 }
 Run 'Commit'
 $passed += 'running-old stops the install runner and leaves the sibling runner running'
+Prepare 'var-tool'
+$workspace = Join-Path $install 'var\workspace'
+[IO.Directory]::CreateDirectory($workspace) | Out-Null
+$toolPath = Join-Path $workspace 'tool.exe'
+Copy-Item -LiteralPath $ping -Destination $toolPath
+$tool = Start-Process -FilePath $toolPath -ArgumentList '-n 600 127.0.0.1' -WindowStyle Hidden -PassThru
+try {
+    $null = $tool.Handle
+    Run 'Promote'
+    Assert (-not $tool.HasExited) 'Promote stopped the workspace tool'
+    $log = [IO.File]::ReadAllText($result)
+    Assert ($log -notmatch "\b$($tool.Id)\b") "Workspace tool PID was logged: $log"
+    Assert (-not $log.Contains('Program is open in another Windows session')) "Unexpected session warning: $log"
+    Run 'Commit'
+    Assert (-not $tool.HasExited) 'Commit stopped the workspace tool'
+    Assert ([IO.File]::Exists($toolPath)) 'Workspace tool file was removed'
+} finally {
+    if (-not $tool.HasExited) { Stop-Process -InputObject $tool -Force }
+}
+$passed += 'var-tool keeps the workspace tool running through promote and commit'
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Write-Host 'SKIP other-session requires an elevated administrator to start a scheduled task'

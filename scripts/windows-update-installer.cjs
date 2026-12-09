@@ -63,6 +63,24 @@ function assisted(source,multiUserUi='multiUserUi.nsh'){
           \${ElseIf} $R2 == "CurrentUser"
             StrCpy $hasPerMachineInstallation "0"
             StrCpy $hasPerUserInstallation "1"
+          \${Else}
+            # Without a recorded scope, use the only registration pointing to /D, ignoring a trailing backslash.
+            StrCpy $R2 "0"
+            StrCpy $R3 "0"
+            \${If} $INSTDIR == $perMachineInstallationFolder
+            \${OrIf} "$INSTDIR\\" == $perMachineInstallationFolder
+            \${OrIf} $INSTDIR == "$perMachineInstallationFolder\\"
+              StrCpy $R2 "1"
+            \${EndIf}
+            \${If} $INSTDIR == $perUserInstallationFolder
+            \${OrIf} "$INSTDIR\\" == $perUserInstallationFolder
+            \${OrIf} $INSTDIR == "$perUserInstallationFolder\\"
+              StrCpy $R3 "1"
+            \${EndIf}
+            \${If} $R2 != $R3
+              StrCpy $hasPerMachineInstallation $R2
+              StrCpy $hasPerUserInstallation $R3
+            \${EndIf}
           \${EndIf}
         \${EndIf}
       \${EndIf}

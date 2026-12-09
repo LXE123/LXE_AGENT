@@ -27,7 +27,7 @@ test("manual installations retain the directory page and update skips it without
  expect(result.slice(0,result.indexOf('!macro initMultiUser'))).not.toContain('StrCpy $INSTDIR');
 });
 
-test("initMultiUser reads the update target's scope after options and before selecting the mode",()=>{
+test("initMultiUser selects the update scope from the target's INI or a unique registered folder",()=>{
  const source=readFileSync(join(templates,"assistedInstaller.nsh"),"utf8");
  const result=adapter.assisted(source);
  const init=result.slice(result.indexOf("!macro initMultiUser"));
@@ -42,6 +42,12 @@ test("initMultiUser reads the update target's scope after options and before sel
   'ReadINIStr $R2 "$INSTDIR\\lxe-legacy-data.ini" "LXE" "scope"','ClearErrors',
   '${If} $R2 == "all"','StrCpy $hasPerMachineInstallation "1"','StrCpy $hasPerUserInstallation "0"',
   '${ElseIf} $R2 == "CurrentUser"','StrCpy $hasPerMachineInstallation "0"','StrCpy $hasPerUserInstallation "1"',
+  '${Else}','StrCpy $R2 "0"','StrCpy $R3 "0"',
+  '${If} $INSTDIR == $perMachineInstallationFolder','${OrIf} "$INSTDIR\\" == $perMachineInstallationFolder',
+  '${OrIf} $INSTDIR == "$perMachineInstallationFolder\\"','StrCpy $R2 "1"','${EndIf}',
+  '${If} $INSTDIR == $perUserInstallationFolder','${OrIf} "$INSTDIR\\" == $perUserInstallationFolder',
+  '${OrIf} $INSTDIR == "$perUserInstallationFolder\\"','StrCpy $R3 "1"','${EndIf}',
+  '${If} $R2 != $R3','StrCpy $hasPerMachineInstallation $R2','StrCpy $hasPerUserInstallation $R3','${EndIf}',
   '${EndIf}','${EndIf}','${EndIf}','!endif',
  ]);
  expect(()=>adapter.assisted(source.replace('/currentuser','/changed'))).toThrow("template changed");

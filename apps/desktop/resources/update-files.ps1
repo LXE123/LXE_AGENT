@@ -22,6 +22,8 @@ function Stop-RunningPrograms([switch]$BeforeTransaction) {
     $sameSession = foreach ($item in $running) {
         $path = $item.ExecutablePath
         if ($item.ProcessId -eq $PID -or -not $path) { continue }
+        # Programs under var can keep running because Promote never moves that folder.
+        if ($path.StartsWith($varPrefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
         $inInstall = $path.StartsWith($installPrefix, [StringComparison]::OrdinalIgnoreCase)
         $inBackup = -not $BeforeTransaction -and $path.StartsWith($backupPrefix, [StringComparison]::OrdinalIgnoreCase)
         if (-not ($inInstall -or $inBackup)) { continue }
@@ -154,6 +156,7 @@ try {
         if (-not [IO.Directory]::Exists($StageRoot)) { throw "Staged application is missing: $StageRoot" }
         if ([IO.File]::Exists($journalPath)) { throw 'Transaction already exists; restore it before retrying' }
         $installPrefix = $InstallRoot + '\'
+        $varPrefix = $InstallRoot + '\var\'
         $backupProgram = Join-Path $BackupRoot 'program'
         $backupPrefix = $backupProgram + '\'
         $helperSession = [Diagnostics.Process]::GetCurrentProcess().SessionId
