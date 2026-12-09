@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { DesktopCloudDestination } from "@lxe/desktop-protocol";
 import { setupState, cloudState } from "./settings-fixture-data";
 import {
   desktopCloudBindingSwitchAvailable,
@@ -46,8 +47,37 @@ describe("desktop settings navigation model", () => {
     expect(desktopCloudShortcutAvailable(destination, { ...account, account_role: "admin", native_access: device.native_access })).toBe(true);
   });
 
+  test("an account admin with ERP access sees exactly the server-listed shortcuts", () => {
+    const destinations: DesktopCloudDestination[] = ["agent_dashboard", "erp_dashboard", "admin_dashboard"];
+    const lists: (DesktopCloudDestination[] | undefined)[] = [
+      ["erp_dashboard"], ["agent_dashboard", "admin_dashboard"], [], undefined,
+    ];
+    for (const account_web_destinations of lists) {
+      const cloud = cloudState({ auth_mode: "account", account_role: "admin", desktop_features: ["erp_dashboard"],
+        account_web_destinations });
+      expect(destinations.filter(destination => desktopCloudShortcutAvailable(destination, cloud)))
+        .toEqual(account_web_destinations ?? destinations);
+    }
+  });
+
+  test("listed account destinations still require the role and ERP feature", () => {
+    const destinations: DesktopCloudDestination[] = ["agent_dashboard", "erp_dashboard", "admin_dashboard"];
+    const cloud = cloudState({ auth_mode: "account", account_role: "member", desktop_features: [],
+      account_web_destinations: destinations });
+    expect(destinations.filter(destination => desktopCloudShortcutAvailable(destination, cloud))).toEqual([]);
+  });
+
+  test("device shortcuts ignore account web destinations", () => {
+    const cloud = cloudState({ auth_mode: "device", account_web_destinations: [], desktop_features: ["erp_dashboard"] });
+    cloud.native_access = { ...cloud.native_access!, is_admin: true };
+    for (const destination of ["agent_dashboard", "erp_dashboard", "admin_dashboard"] as const) {
+      expect(desktopCloudShortcutAvailable(destination, cloud)).toBe(true);
+    }
+  });
+
   test("expiry disables every account shortcut even with cached grants", () => {
-    const cloud = cloudState({ auth_mode: "account", account_role: "admin", account_expired: true, desktop_features: ["*"] });
+    const cloud = cloudState({ auth_mode: "account", account_role: "admin", account_expired: true, desktop_features: ["*"],
+      account_web_destinations: ["agent_dashboard", "erp_dashboard", "admin_dashboard"] });
     for (const destination of ["agent_dashboard", "admin_dashboard", "erp_dashboard"] as const) {
       expect(desktopCloudShortcutAvailable(destination, cloud)).toBe(false);
     }

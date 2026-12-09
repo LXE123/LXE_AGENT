@@ -25,9 +25,13 @@ export const desktopCloudBindingSwitchAvailable = (cloud: DesktopCloudState): bo
 
 export const desktopCloudShortcutAvailable = (
   destination: DesktopCloudDestination,
-  cloud: Pick<DesktopCloudState, "auth_mode" | "account_role" | "account_expired" | "is_admin" | "desktop_features" | "native_access">,
+  cloud: Pick<DesktopCloudState, "auth_mode" | "account_role" | "account_web_destinations" | "account_expired"
+    | "is_admin" | "desktop_features" | "native_access">,
 ): boolean => {
-  if (cloud.auth_mode === "account" && cloud.account_expired) return false;
+  if (cloud.auth_mode === "account") {
+    if (cloud.account_expired) return false;
+    if (cloud.account_web_destinations !== undefined && !cloud.account_web_destinations.includes(destination)) return false;
+  }
   if (destination === "agent_dashboard" || destination === "admin_dashboard") {
     return cloud.auth_mode === "account" ? cloud.account_role === "admin" : cloud.native_access?.is_admin ?? false;
   }

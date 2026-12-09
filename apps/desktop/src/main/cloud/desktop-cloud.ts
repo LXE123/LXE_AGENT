@@ -217,7 +217,9 @@ export class DesktopCloudService {
   state(): DesktopCloudState {
     const cloud = this.options.config.cloudConfiguration();
     const mode = this.activeMode();
-    const expired = mode === "account" && this.options.account!.isExpired();
+    const account = mode === "account" ? this.options.account : undefined;
+    const expired = account?.isExpired() ?? false;
+    const webDestinations = expired ? [] : account?.webDestinations?.();
     const switching = mode === "device" && cloud.switch_in_progress;
     const server = this.activeServerUrl(cloud, mode);
     const snapshot = this.activeSnapshot(mode, server, switching || expired);
@@ -229,7 +231,8 @@ export class DesktopCloudService {
       native_access: native,
       auth_mode: mode,
       account_expired: expired,
-      ...(mode === "account" ? { account_role: expired ? "member" : this.options.account?.webRole?.() ?? "member" } : {}),
+      ...(account ? { account_role: expired ? "member" : account.webRole?.() ?? "member" } : {}),
+      ...(webDestinations !== undefined ? { account_web_destinations: webDestinations } : {}),
       configured: cloud.managed && !switching,
       is_admin: mode === "device" && this.isAdmin,
       device_name: switching ? "" : cloud.device_name,
@@ -301,6 +304,7 @@ export class DesktopCloudService {
       connection: state.native_access?.status === "connected" ? "connected" : "offline",
       dataServerUrl: state.device_context?.server_url ?? "",
       desktopFeatures: state.desktop_features,
+      allowedDestinations: accountMode ? state.account_web_destinations : undefined,
       isAdmin: accountMode ? state.account_role === "admin" : Boolean(state.native_access?.is_admin || state.is_admin),
     });
   }

@@ -1646,7 +1646,8 @@ describe("independent CLI skill permissions", () => {
     const binding = f.config.cloudConfiguration(), wg = f.config.cloudWireGuardConfiguration(), key = f.config.cloudIdentityCredential();
     const credential = new AccountCredential(join(f.root, "account-session.bin"), safeStorage);
     let role: "admin" | "member" = "admin";
-    const account = new FeishuAccount(credential, async () => {}, async () => Response.json({ ...accountProfile, role }));
+    let web_destinations: string[] | undefined;
+    const account = new FeishuAccount(credential, async () => {}, async () => Response.json({ ...accountProfile, role, web_destinations }));
     const expected = "a".repeat(43);
     const device = {kind:"account_user", id:"account-id", display_name:"Account", wireguard_ip:""};
     const revision = "1".repeat(64), target = {provider:"deepseek",model:"deepseek-v4-flash"};
@@ -1689,6 +1690,7 @@ describe("independent CLI skill permissions", () => {
       expect(f.config.cloudPermissionSnapshot(account.serverOrigin)?.device_id).toBe(device.id);
       await expect(service.adminDashboardUrl()).rejects.toThrow("WireGuard");
       await expect(service.erpDashboardUrl()).rejects.toThrow("WireGuard");
+      expect(service.state()).not.toHaveProperty("account_web_destinations");
       expect(await service.destinationUrl("agent_dashboard")).toBe(account.serverOrigin + "/dashboard");
       expect(await service.destinationUrl("admin_dashboard")).toBe(account.serverOrigin + "/admin");
       role = "member";
@@ -1699,9 +1701,16 @@ describe("independent CLI skill permissions", () => {
       expect(await service.destinationUrl("erp_dashboard")).toBe(account.serverOrigin + "/erp");
       role = "admin";
       expect(await service.retry()).toMatchObject({account_role:"admin", is_admin:false, native_access:{is_admin:false}});
+      web_destinations = ["erp_dashboard"];
+      await account.refreshProfile();
+      expect(service.state().account_web_destinations).toEqual(["erp_dashboard"]);
+      await expect(service.destinationUrl("agent_dashboard")).rejects.toThrow("该网页当前未在公网开放或当前账号没有访问权限");
+      await expect(service.destinationUrl("admin_dashboard")).rejects.toThrow("该网页当前未在公网开放或当前账号没有访问权限");
+      expect(await service.destinationUrl("erp_dashboard")).toBe(account.serverOrigin + "/erp");
       deny = true;
       await service.retry(); await changed;
       expect(account.isExpired()).toBe(true);
+      expect(service.state().account_web_destinations).toEqual([]);
       await expect(service.destinationUrl("erp_dashboard")).rejects.toThrow("飞书账号会话已失效");
       expect(service.state()).toMatchObject({auth_mode:"account", account_expired:true, account_role:"member", permission_status:"denied",
         native_access:{status:"denied"},device_context:{device:null,pending_device:null,skill_types:[]}});
@@ -1713,6 +1722,7 @@ describe("independent CLI skill permissions", () => {
       const signout = account.signOut();
       expect(service.state().auth_mode).toBe("device");
       expect(service.state()).not.toHaveProperty("account_role");
+      expect(service.state()).not.toHaveProperty("account_web_destinations");
       await signout; await changed;
       expect(refreshes).toEqual(["account:account-id", "unattributed", "device"]);
       expect(ownersAtDeviceProbe.at(-1)).toBe("device");

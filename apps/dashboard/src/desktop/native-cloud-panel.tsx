@@ -12,7 +12,8 @@ export function NativeCloudPanel({ cloud }: { cloud: DesktopCloudState }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   if (!access) return null;
-  const modelStatus = cloud.auth_mode === "account" && access.status === "connected" && access.model_status === "unavailable"
+  const modelStatus = cloud.auth_mode === "account" && access.status === "connected"
+    && access.model_status === "unavailable" && !access.last_error
     ? desktop.account.noModel : t.models[access.model_status];
   const accessError = error || (!cloud.account_expired && access.last_error);
   return <Panel title={t.title} headingLevel={3}><div className="desktop-device-context native-cloud-access">

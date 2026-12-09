@@ -115,8 +115,41 @@ test("role refreshes update the encrypted profile and notify only profile listen
   expect(sessionChanges).toBe(0);
 });
 
+test("destination refreshes persist canonical lists and notify only on changed profile access", async () => {
+  credential.save(token, profile);
+  let destinations: unknown[] | undefined;
+  const account = new FeishuAccount(credential, async () => {}, async () =>
+    Response.json({ ...profile, web_destinations: destinations }));
+  const changes: (string[] | undefined)[] = [];
+  let sessionChanges = 0;
+  account.onProfileDidChange(() => changes.push(account.webDestinations()));
+  account.onDidChange(() => { sessionChanges++; });
+  expect(account.webDestinations()).toBeUndefined();
+  expect(await account.current()).not.toHaveProperty("web_destinations");
+
+  const canonical = ["agent_dashboard", "erp_dashboard", "admin_dashboard"];
+  destinations = ["admin_dashboard", "erp_dashboard", "unknown", 1, "agent_dashboard", "erp_dashboard"];
+  expect((await account.current())?.web_destinations).toEqual(canonical);
+  expect(JSON.parse(storage.decryptString(readFileSync(file))).profile.web_destinations).toEqual(canonical);
+  account.webDestinations()!.pop();
+  expect(account.webDestinations()).toEqual(canonical);
+  destinations = canonical;
+  await account.refreshProfile();
+
+  destinations = ["erp_dashboard"];
+  await account.refreshProfile();
+  destinations = [];
+  await account.refreshProfile();
+  expect(new AccountCredential(file, storage).readState()?.profile?.web_destinations).toEqual([]);
+  destinations = undefined;
+  await account.refreshProfile();
+  expect(credential.readState()?.profile).not.toHaveProperty("web_destinations");
+  expect(changes).toEqual([canonical, ["erp_dashboard"], [], undefined]);
+  expect(sessionChanges).toBe(0);
+});
+
 test("background refresh preserves an offline admin and drops web access on expiry", async () => {
-  const admin = { ...profile, role: "admin" as const };
+  const admin = { ...profile, role: "admin" as const, web_destinations: ["admin_dashboard" as const] };
   let status = 503;
   const account = new FeishuAccount(credential, async () => {}, async () => new Response(null, { status }));
   credential.save(token);
@@ -125,11 +158,13 @@ test("background refresh preserves an offline admin and drops web access on expi
   credential.save(token, admin);
   await account.refreshProfile();
   expect(account.webRole()).toBe("admin");
+  expect(account.webDestinations()).toEqual(["admin_dashboard"]);
   status = 401;
   await account.refreshProfile();
   expect(account.isExpired()).toBe(true);
   expect(account.webRole()).toBe("member");
-  expect(await account.current()).toMatchObject({ role: "member", expired: true });
+  expect(account.webDestinations()).toEqual([]);
+  expect(await account.current()).toMatchObject({ role: "member", expired: true, web_destinations: [] });
 });
 
 test("HTTP 401 atomically locks the session until explicit sign out", async () => {

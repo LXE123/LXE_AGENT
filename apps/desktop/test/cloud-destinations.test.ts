@@ -40,6 +40,16 @@ describe("cloud destination URLs", () => {
     })).toThrow("当前未连接");
   });
 
+  test.each([
+    ["agent_dashboard", "/dashboard"], ["erp_dashboard", "/erp"], ["admin_dashboard", "/admin"],
+  ] as const)("%s must be listed when the server supplies web destinations", (destination, path) => {
+    const input = { ...connectedInput, desktopFeatures: ["*"], destination };
+    expect(() => resolveCloudDestinationUrl({ ...input, allowedDestinations: [] }))
+      .toThrow("该网页当前未在公网开放或当前账号没有访问权限");
+    expect(resolveCloudDestinationUrl({ ...input, allowedDestinations: [destination] })).toBe(input.dataServerUrl + path);
+    expect(resolveCloudDestinationUrl({ ...input, allowedDestinations: undefined })).toBe(input.dataServerUrl + path);
+  });
+
   test("uses the server-granted desktop feature for ERP access", () => {
     expect(resolveCloudDestinationUrl({
       ...connectedInput,
@@ -49,6 +59,7 @@ describe("cloud destination URLs", () => {
       ...connectedInput,
       desktopFeatures: [],
       destination: "erp_dashboard",
+      allowedDestinations: ["erp_dashboard"],
     })).toThrow("没有 FBA ERP 访问权限");
     expect(resolveCloudDestinationUrl({
       ...connectedInput,
@@ -65,7 +76,7 @@ describe("cloud destination URLs", () => {
       const input = { ...connectedInput, dataServerUrl, destination };
       const wildcard = { configured: true, connection: input.connection, dataServerUrl, destination, desktopFeatures: ["*"] };
       expect(() => resolveCloudDestinationUrl(wildcard)).toThrow(error);
-      expect(() => resolveCloudDestinationUrl({ ...wildcard, isAdmin: false })).toThrow(error);
+      expect(() => resolveCloudDestinationUrl({ ...wildcard, isAdmin: false, allowedDestinations: [destination] })).toThrow(error);
       expect(resolveCloudDestinationUrl({ ...input, desktopFeatures: [] })).toBe(dataServerUrl + path);
     }
   });

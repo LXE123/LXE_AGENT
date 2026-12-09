@@ -19,6 +19,21 @@ test.each(["zh", "en"] as const)("native access separates directory binding and 
   expect(html).not.toContain(t.desktop.cloud.unsupportedHint);
 });
 
+test.each(["zh", "en"] as const)("account model assignment guidance depends on the sync error (%s)", language => {
+  const t = UI_TEXT[language];
+  const render = (last_error: string) => renderToStaticMarkup(<I18nContext.Provider value={t}>
+    <NativeCloudPanel cloud={cloudState({ auth_mode: "account", native_access: {
+      status: "connected", model_status: "unavailable", last_error, verified_at: 1, is_admin: false,
+    } })} />
+  </I18nContext.Provider>);
+  expect(render("")).toContain(t.desktop.account.noModel);
+  const error = "HTTP 503: temporary outage";
+  const html = render(error);
+  expect(html).toContain(error);
+  expect(html).toContain(t.desktop.cloud.nativeAccess.models.unavailable);
+  expect(html).not.toContain(t.desktop.account.noModel);
+});
+
 function renderSettings(cloud: DesktopCloudState, language: "zh" | "en") {
   const t = UI_TEXT[language];
   const noop = () => {};
