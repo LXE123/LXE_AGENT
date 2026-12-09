@@ -10,8 +10,26 @@ param(
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 function Move-Entry([string]$from, [string]$to) {
-    if ([IO.Directory]::Exists($from)) { [IO.Directory]::Move($from, $to) }
-    else { [IO.File]::Move($from, $to) }
+    # Antivirus or indexing can open a file inside the program for a moment. A move either
+    # happens whole or not at all, so retry briefly instead of rolling back the update.
+    $wait = [Diagnostics.Stopwatch]::StartNew()
+    $failures = 0
+    while ($true) {
+        try {
+            if ([IO.Directory]::Exists($from)) { [IO.Directory]::Move($from, $to) }
+            else { [IO.File]::Move($from, $to) }
+            if ($failures) { [IO.File]::AppendAllText($ResultPath, ("`r`nMoved $from after $failures failed attempts in $($wait.ElapsedMilliseconds) ms"), $utf8) }
+            return
+        } catch {
+            $failure = $_.Exception
+            if ($failure -is [Management.Automation.MethodInvocationException] -and $failure.InnerException) { $failure = $failure.InnerException }
+            # Access denied, sharing violation, lock violation.
+            if ($failure.HResult -notin @(-2147024891, -2147024864, -2147024863) -or $wait.ElapsedMilliseconds -ge 10000) { throw }
+            $failures++
+            [IO.File]::AppendAllText($ResultPath, ("`r`nMove of $from failed, retrying: " + $failure.GetType().FullName + ': ' + $failure.Message), $utf8)
+            Start-Sleep -Milliseconds 250
+        }
+    }
 }
 function Write-Journal {
     $temporary = $script:journalPath + '.tmp'
