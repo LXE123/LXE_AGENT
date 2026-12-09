@@ -9,6 +9,7 @@ const section=readFileSync(join(templates,"installSection.nsh"),"utf8"),helper=r
 test("pinned installer stages before shutdown and promotes before registration",()=>{
  const result=adapter.installSection(section,"installer-helper.nsh");
  expect(result.indexOf("!insertmacro LxeStageApplication")).toBeLessThan(result.indexOf("!insertmacro CHECK_APP_RUNNING"));
+ expect(result).toContain('  ${ifNot} ${UAC_IsInnerInstance}\n  ${andIfNot} ${isUpdated}\n    !insertmacro CHECK_APP_RUNNING');
  expect(result.indexOf("Call LxePromoteApplication")).toBeLessThan(result.indexOf("!insertmacro registryAddInstallInfo"));
  expect(result).not.toContain('Call uninstallOldVersion');
  expect(adapter.installerHelper(helper)).not.toContain('!insertmacro copyFile "$EXEPATH"');
@@ -24,6 +25,26 @@ test("manual installations retain the directory page and update skips it without
  expect(result).toContain("MUI_PAGE_DIRECTORY");expect(result).toContain("Function LxeDirectoryPagePre");
  expect(result).toContain('${If} ${isUpdated}');
  expect(result.slice(0,result.indexOf('!macro initMultiUser'))).not.toContain('StrCpy $INSTDIR');
+});
+
+test("initMultiUser reads the update target's scope after options and before selecting the mode",()=>{
+ const source=readFileSync(join(templates,"assistedInstaller.nsh"),"utf8");
+ const result=adapter.assisted(source);
+ const init=result.slice(result.indexOf("!macro initMultiUser"));
+ const options=init.indexOf('${GetOptions} $R0 "/currentuser" $R1');
+ const selection=init.indexOf('${if} $hasPerUserInstallation == "1"');
+ expect(options).toBeGreaterThan(0);
+ expect(selection).toBeGreaterThan(options);
+ expect(init.slice(options,selection).split("\n").map(line=>line.trim()).filter(line=>line&&!line.startsWith("#"))).toEqual([
+  '${GetOptions} $R0 "/currentuser" $R1','${IfNot} ${Errors}',
+  'StrCpy $hasPerMachineInstallation "0"','StrCpy $hasPerUserInstallation "1"','${EndIf}',
+  '!ifndef BUILD_UNINSTALLER','${If} ${isUpdated}','${StdUtils.GetParameter} $INSTDIR "D" "$INSTDIR"','${If} $INSTDIR != ""',
+  'ReadINIStr $R2 "$INSTDIR\\lxe-legacy-data.ini" "LXE" "scope"','ClearErrors',
+  '${If} $R2 == "all"','StrCpy $hasPerMachineInstallation "1"','StrCpy $hasPerUserInstallation "0"',
+  '${ElseIf} $R2 == "CurrentUser"','StrCpy $hasPerMachineInstallation "0"','StrCpy $hasPerUserInstallation "1"',
+  '${EndIf}','${EndIf}','${EndIf}','!endif',
+ ]);
+ expect(()=>adapter.assisted(source.replace('/currentuser','/changed'))).toThrow("template changed");
 });
 
 test("retained uninstaller uses its own root and guards shared registration",()=>{

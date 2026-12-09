@@ -21,6 +21,10 @@ function installSection(source,helper){
  s=replaceOnce(s,'StrCpy $appExe "$INSTDIR\\${APP_EXECUTABLE_FILENAME}"','!insertmacro LxeStageApplication\nStrCpy $appExe "$INSTDIR\\${APP_EXECUTABLE_FILENAME}"');
  s=replaceOnce(s,'!ifdef UNINSTALLER_ICON\n  File /oname=uninstallerIcon.ico "${UNINSTALLER_ICON}"\n!endif\n','');
  s=replaceOnce(s,'!insertmacro installApplicationFiles','Call LxePromoteApplication');
+ // Promote checks the target path and Windows session. The stock update check
+ // uses taskkill by image and username before Promote can see other sessions.
+ s=replaceOnce(s,'  ${ifNot} ${UAC_IsInnerInstance}\n    !insertmacro CHECK_APP_RUNNING',
+  '  ${ifNot} ${UAC_IsInnerInstance}\n  ${andIfNot} ${isUpdated}\n    !insertmacro CHECK_APP_RUNNING');
  // Updates show the progress window but skip the finish page, so the section starts the app.
  s=replaceOnce(s,`  \${if} \${isForceRun}
   \${andIf} \${Silent}
@@ -38,6 +42,33 @@ function installerHelper(source){
 }
 function assisted(source,multiUserUi='multiUserUi.nsh'){
  let s=source.replaceAll('\r\n','\n');
+ const currentUserOption=`    \${GetOptions} $R0 "/currentuser" $R1
+    \${IfNot} \${Errors}
+      StrCpy $hasPerMachineInstallation "0"
+      StrCpy $hasPerUserInstallation "1"
+    \${EndIf}`;
+ const selectMode='    ${if} $hasPerUserInstallation == "1"';
+ s=replaceOnce(s,currentUserOption+'\n\n'+selectMode,`${currentUserOption}
+
+    !ifndef BUILD_UNINSTALLER
+      \${If} \${isUpdated}
+        # Use the same /D parser as setInstallModePerUser for quoted paths.
+        \${StdUtils.GetParameter} $INSTDIR "D" "$INSTDIR"
+        \${If} $INSTDIR != ""
+          ReadINIStr $R2 "$INSTDIR\\lxe-legacy-data.ini" "LXE" "scope"
+          ClearErrors
+          \${If} $R2 == "all"
+            StrCpy $hasPerMachineInstallation "1"
+            StrCpy $hasPerUserInstallation "0"
+          \${ElseIf} $R2 == "CurrentUser"
+            StrCpy $hasPerMachineInstallation "0"
+            StrCpy $hasPerUserInstallation "1"
+          \${EndIf}
+        \${EndIf}
+      \${EndIf}
+    !endif
+
+${selectMode}`);
  s=replaceOnce(s,'  !include multiUserUi.nsh',`  !ifndef BUILD_UNINSTALLER\n    !include "${multiUserUi}"\n  !endif`);
  s=replaceOnce(s,'    !include StrContains.nsh','    # The directory page uses the exact selected path.');
  s=replaceOnce(s,'    !insertmacro skipPageIfUpdated\n    !insertmacro MUI_PAGE_DIRECTORY',`    !define MUI_PAGE_CUSTOMFUNCTION_PRE LxeDirectoryPagePre
@@ -75,7 +106,7 @@ function assisted(source,multiUserUi='multiUserUi.nsh'){
 }
 function multiUserUi(source){
  // The elevated inner instance has already selected all users and skipped the
- // page. The outer instance uses the registry mode selected by initMultiUser.
+ // page. The outer instance uses the mode selected by initMultiUser.
  const anchor='\t\tStrCpy $isForceMachineInstall "0"';
  return replaceOnce(source.replaceAll('\r\n','\n'),anchor,`    !ifndef BUILD_UNINSTALLER
       \${If} \${isUpdated}

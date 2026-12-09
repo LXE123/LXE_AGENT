@@ -26,6 +26,8 @@ LangString LxeStatusFinishingInstall ${LANG_ENGLISH} "Finishing installation..."
 LangString LxeStatusFinishingInstall ${LANG_SIMPCHINESE} "正在完成安装…"
 LangString LxeUpdateFailedText ${LANG_ENGLISH} "Update failed. The previous version has been kept where possible."
 LangString LxeUpdateFailedText ${LANG_SIMPCHINESE} "更新失败，已尽量保留原版本。"
+LangString LxeOtherSessionText ${LANG_ENGLISH} "LXE Agent is still open for another Windows user on this computer. Ask them to close it or sign out, then click Retry. Cancel keeps the current version."
+LangString LxeOtherSessionText ${LANG_SIMPCHINESE} "这台电脑上的其他 Windows 用户还开着 LXE Agent。请他们关闭程序或注销，然后点击“重试”。点击“取消”会保留当前版本。"
 
 # The template hides details for interactive installs; show only the status line.
 !macro LxeStatus TEXT
@@ -166,8 +168,14 @@ FunctionEnd
 Function LxePromoteApplication
   !insertmacro LxeStatus "$(LxeStatusReplacing)"
   SetOutPath $PLUGINSDIR
+  retry_promote:
   !insertmacro LxeRunTransaction Promote
-  ${If} $LxeResultCode != 0
+  ${If} $LxeResultCode == 3
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(LxeOtherSessionText)" /SD IDCANCEL IDRETRY retry_promote
+    Call LxeCleanupApplication
+    SetErrorLevel 2
+    Quit
+  ${ElseIf} $LxeResultCode != 0
     # The helper already attempted rollback and retained exact error details.
     StrCpy $LxeCommitted "failed"
     Call LxeInstallFailure

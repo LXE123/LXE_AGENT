@@ -61,6 +61,64 @@ try {
 }
 Run 'Commit'
 $passed += 'running-old stops the install runner and leaves the sibling runner running'
+$principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    Write-Host 'SKIP other-session requires an elevated administrator to start a scheduled task'
+} else {
+    Prepare 'other-session'
+    $blockerPath = Join-Path $install 'blocker.exe'
+    Copy-Item -LiteralPath $ping -Destination $blockerPath
+    $taskName = 'LxeUpdateTest-' + [guid]::NewGuid().ToString('N')
+    $ownSession = [Diagnostics.Process]::GetCurrentProcess().SessionId
+    # A SYSTEM task runs in session 0. Over SSH the runner itself is in session 0, so run
+    # the blocker on this user's signed-in desktop instead.
+    if ($ownSession -eq 0) {
+        $taskUser = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive
+    } else {
+        $taskUser = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount
+    }
+    $taskCreated = $false
+    $blocker = $null
+    $instance = $null
+    try {
+        Register-ScheduledTask -TaskName $taskName -Action (New-ScheduledTaskAction -Execute $blockerPath -Argument '-n 600 127.0.0.1') -Principal $taskUser | Out-Null
+        $taskCreated = $true
+        Start-ScheduledTask -TaskName $taskName
+        $deadline = [DateTime]::UtcNow.AddSeconds(30)
+        do {
+            $instance = Get-CimInstance Win32_Process -Filter "Name = 'blocker.exe'" |
+                Where-Object { $_.ExecutablePath -eq $blockerPath -and $_.SessionId -ne $ownSession } | Select-Object -First 1
+            if ($instance) { break }
+            Start-Sleep -Milliseconds 200
+        } while ([DateTime]::UtcNow -lt $deadline)
+        if (-not $instance -and $ownSession -eq 0) {
+            Write-Host 'SKIP other-session needs this user signed in on the desktop when the runner is in session 0'
+        } else {
+            Assert ($null -ne $instance) "Scheduled task did not start $blockerPath in another session"
+            $blocker = Get-Process -Id $instance.ProcessId
+            $null = $blocker.Handle
+            Run 'Promote' 3 5
+            Assert (-not $blocker.HasExited) 'Promote stopped the other session'
+            Assert ([IO.File]::ReadAllText($result).Contains("PID $($blocker.Id), session $($instance.SessionId), $blockerPath")) 'Other-session process was not logged'
+            Assert (-not (Test-Path -LiteralPath (Join-Path $backup 'transaction.json'))) 'Promote started a transaction before checking sessions'
+            Assert ([IO.File]::Exists((Join-Path $install 'resources\app.asar'))) 'Old resources moved'
+            Assert ([IO.File]::ReadAllText((Join-Path $install 'a.exe')) -eq 'old-a') 'Old a.exe changed'
+            Assert ([IO.File]::ReadAllText((Join-Path $install 'z.exe')) -eq 'old-z') 'Old z.exe changed'
+            Assert ([IO.File]::ReadAllText((Join-Path $stage 'a.exe')) -eq 'new-a') 'Staged program changed'
+        }
+    } finally {
+        if ($taskCreated) {
+            Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
+        }
+        if ($blocker -and -not $blocker.WaitForExit(5000)) { $blocker.Kill(); $blocker.WaitForExit() }
+    }
+    if ($instance) {
+        Run 'Promote'
+        Run 'Commit'
+        $passed += "other-session leaves the program running in session $($instance.SessionId) and the old program intact; retry succeeds after it exits"
+    }
+}
 Prepare 'rollback'
 Run 'Promote'; Run 'Rollback'; Run 'Rollback'
 Assert ([IO.File]::ReadAllText((Join-Path $install 'a.exe')) -eq 'old-a') 'Rollback did not restore old program'
@@ -73,11 +131,14 @@ Assert ([IO.File]::ReadAllText($result).Contains('IOException')) 'Actual lock er
 Assert ([IO.File]::ReadAllText($result).Contains('failed, retrying')) 'Lock was not retried before giving up'
 $passed += 'locked old file restores previously moved files'
 # Another program holds a file inside resources until the helper has retried, then lets go.
-function Promote-WhileHeld([int]$holdMs) {
-    $ready = $install + '.ready'
-    $holder = Start-Job -ArgumentList (Join-Path $install 'resources\app.asar'), $ready, $result, $holdMs -ScriptBlock {
-        param($target, $ready, $result, $holdMs)
+function Promote-WhileHeld([int]$holdMs, [string]$reopenPath) {
+    $ready = $install + '.' + [guid]::NewGuid().ToString('N') + '.ready'
+    [IO.File]::WriteAllText($result, '')
+    $holder = Start-Job -ArgumentList (Join-Path $install 'resources\app.asar'), $ready, $result, $holdMs, $reopenPath -ScriptBlock {
+        param($target, $ready, $result, $holdMs, $reopenPath)
+        $ErrorActionPreference = 'Stop'
         $handle = [IO.File]::Open($target, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
+        $reopened = $null
         try {
             [IO.File]::WriteAllText($ready, 'locked')
             $wait = [Diagnostics.Stopwatch]::StartNew()
@@ -89,8 +150,41 @@ function Promote-WhileHeld([int]$holdMs) {
                 }
                 Start-Sleep -Milliseconds 100
             }
-            Start-Sleep -Milliseconds $holdMs
-        } finally { $handle.Dispose() }
+            if (-not $text -or -not $text.Contains('failed, retrying')) { throw "Missing retry in $result" }
+            if ($reopenPath) {
+                $env:LXE_TEST_LOCK = Join-Path (Split-Path -Parent $target) 'held.txt'
+                $env:LXE_TEST_READY = $ready + '.reopened'
+                $command = @'
+$ErrorActionPreference = 'Stop'
+$lock = [IO.File]::Open($env:LXE_TEST_LOCK, 'Open', 'Read', 'None')
+try {
+    [IO.File]::WriteAllText($env:LXE_TEST_READY, 'locked')
+    Start-Sleep -Seconds 120
+} finally { $lock.Dispose() }
+'@
+                $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
+                $wait.Restart()
+                while (-not [IO.File]::Exists($env:LXE_TEST_READY)) {
+                    if ($wait.ElapsedMilliseconds -gt 15000) { throw "Reopened process did not lock $env:LXE_TEST_LOCK" }
+                    # A rescan can kill PowerShell during startup, before its command has run.
+                    if (-not $reopened -or $reopened.HasExited) {
+                        if ([IO.File]::Exists($env:LXE_TEST_READY)) { break }
+                        if ($reopened -and $reopened.ExitCode -ne -1) { throw "holder.exe exited during startup: $($reopened.ExitCode)" }
+                        $reopened = Start-Process $reopenPath -ArgumentList "-NoProfile -NonInteractive -EncodedCommand $encoded" -WindowStyle Hidden -PassThru
+                    }
+                    Start-Sleep -Milliseconds 50
+                }
+                # Only holder.exe now keeps resources locked. Keep the job alive until Promote stops it.
+                $handle.Dispose()
+                if (-not $reopened.WaitForExit(30000)) { throw 'Promote did not stop holder.exe within 30 seconds' }
+                $reopened.Id
+            } else {
+                Start-Sleep -Milliseconds $holdMs
+            }
+        } finally {
+            $handle.Dispose()
+            if ($reopened -and -not $reopened.HasExited) { Stop-Process -InputObject $reopened -Force }
+        }
     }
     try {
         $wait = [Diagnostics.Stopwatch]::StartNew()
@@ -98,13 +192,22 @@ function Promote-WhileHeld([int]$holdMs) {
             Assert ($holder.State -eq 'Running' -and $wait.ElapsedMilliseconds -lt 30000) "Lock holder did not start: $($holder.State)"
             Start-Sleep -Milliseconds 100
         }
+        $wait.Restart()
         Run 'Promote'
-    } finally { $holder | Wait-Job -Timeout 60 | Out-Null; $holder | Remove-Job -Force }
+        $elapsed = $wait.Elapsed
+        $holder | Wait-Job | Out-Null
+        $reopenedId = Receive-Job $holder -ErrorAction Stop
+    } finally { $holder | Remove-Job -Force }
     $log = [IO.File]::ReadAllText($result)
     Assert ([IO.File]::ReadAllText((Join-Path $install 'a.exe')) -eq 'new-a') "New program not promoted after a $holdMs ms lock"
     Assert ($log -match 'failed, retrying \(\d+ ms\): System\.IO\.IOException') "Lock error not logged: $log"
     Assert ($log -match 'Moved .*resources after \d+ failed attempts in (\d+) ms') "Retry success not logged: $log"
     Assert ([int]$Matches[1] -ge $holdMs) "Move finished before the lock was released: $log"
+    if ($reopenPath) {
+        Assert ($elapsed.TotalSeconds -lt 60) "Promote took $elapsed after reopening"
+        Assert ($log.Contains("Stopped running program before replacement: $reopenedId $reopenPath")) "Missing stop for reopened holder.exe: $log"
+        Assert (-not (Get-Process -Id $reopenedId -ErrorAction SilentlyContinue)) 'Reopened holder.exe is still running'
+    }
     Run 'Commit'
     return $log
 }
@@ -116,6 +219,16 @@ $log = Promote-WhileHeld 15000
 $retryLines = ([regex]::Matches($log, 'failed, retrying')).Count
 Assert ($retryLines -ge 2 -and $retryLines -le 3) "Expected one retry line per 10 seconds, got $retryLines`: $log"
 $passed += 'a 15-second lock is waited out with one log line per 10 seconds'
+Prepare 'reopened-during-move'
+$reopenPath = Join-Path $install 'resources\holder.exe'
+$systemPowerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+Copy-Item -LiteralPath $systemPowerShell -Destination $reopenPath
+if (Test-Path -LiteralPath ($systemPowerShell + '.config')) {
+    Copy-Item -LiteralPath ($systemPowerShell + '.config') -Destination ($reopenPath + '.config')
+}
+[IO.File]::WriteAllText((Join-Path $install 'resources\held.txt'), 'second lock')
+$null = Promote-WhileHeld 0 $reopenPath
+$passed += 'a program reopened during a move is stopped and the update completes'
 Prepare 'locked-new'
 $handle = [IO.File]::Open((Join-Path $stage 'z.exe'), [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
 try { Run 'Promote' 2 3 } finally { $handle.Dispose() }
