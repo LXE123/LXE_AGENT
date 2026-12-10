@@ -43,9 +43,17 @@ test.each([
       parameters: { ratio: "adaptive", duration: -1, resolution: "720P", audio: false, reference_task_type: type } });
     return reply("PENDING");
   });
-  expect(await run({ prompt: "手表", ...(media.length && { media }), resolution: "720P", audio: false,
+  expect(await run({ prompt: "手表", ...(media.length && { media }), audio: false,
     ...(["edit", "extend"].includes(type) && { task_type: type }) })).toEqual({ task_id: "task-a", model: "happywan", status: "PENDING" });
   expect(calls).toBe(1);
+});
+
+test.each(["480P", "1080P"])("submits an explicitly requested %s resolution", async resolution => {
+  const { run } = fixture(async (_endpoint, init) => {
+    expect(JSON.parse(String(init?.body)).parameters.resolution).toBe(resolution);
+    return reply("PENDING");
+  });
+  expect(await run({ prompt: "手表", resolution })).toMatchObject({ status: "PENDING" });
 });
 
 test("local files use a scoped OSS upload policy, with ordered and reused inputs", async () => {

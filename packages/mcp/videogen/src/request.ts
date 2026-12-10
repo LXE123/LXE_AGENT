@@ -2,6 +2,7 @@ import Ajv from "ajv";
 
 export const VIDEO_TOOL = "aliyun_videogen";
 export const MODEL = "happywan";
+const DEFAULT_RESOLUTION = "720P";
 const mediaLimits = { first_frame: 1, last_frame: 1, reference_image: 50, reference_video: 10, reference_audio: 10 };
 export type Media = { type: keyof typeof mediaLimits; source: string };
 type TaskType = "auto" | "reference" | "edit" | "extend";
@@ -25,7 +26,7 @@ export const videoTool = {
         },
       } },
       task_type: { type: "string", enum: ["auto", "reference", "edit", "extend"], description: "Text and frame inputs use auto. Reference media defaults to reference. Choose edit or extend for an existing video." },
-      resolution: { type: "string", enum: ["480P", "720P", "1080P"] },
+      resolution: { type: "string", enum: ["480P", "720P", "1080P"], default: DEFAULT_RESOLUTION },
       duration: { type: "integer", anyOf: [{ const: -1 }, { minimum: 2, maximum: 45 }], description: "Seconds, or -1 for automatic duration. Editing requires -1." },
       ratio: { type: "string", enum: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"] },
       audio: { type: "boolean", description: "Include generated audio (default true)." },
@@ -58,6 +59,6 @@ export function parseRequest(input: unknown) {
   if ((task === "edit" || task === "extend") && input.ratio && input.ratio !== "adaptive") throw new Error("Edit and extend tasks require adaptive ratio.");
   if (task === "edit" && input.duration !== undefined && input.duration !== -1) throw new Error("Video editing requires automatic duration (-1).");
   const parameters = { reference_task_type: task, ratio: input.ratio ?? "adaptive", duration: input.duration ?? -1,
-    ...(input.resolution && { resolution: input.resolution }), ...(input.audio !== undefined && { audio: input.audio }) };
+    resolution: input.resolution ?? DEFAULT_RESOLUTION, ...(input.audio !== undefined && { audio: input.audio }) };
   return { kind: "submit" as const, media, prompt, parameters };
 }

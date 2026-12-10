@@ -17,7 +17,7 @@ description: 用阿里云百炼 HappyWan 生成视频，包括用文字、起止
 | 编辑已有视频 | 用 `task_type: "edit"`，提供原片 `reference_video` 和修改要求；可加入参考图或音频。比例为 `adaptive`，时长为 `-1`。 |
 | 延长已有视频 | 用 `task_type: "extend"`，只传视频，在提示词里写向前、向后或双向延长。单向返回新增片段，双向返回完整片段；前者的 `duration` 是新增时长，后者是总时长。 |
 
-每个素材写成 `{type, source}`。可以直接用用户的附件路径、上一轮产物路径、可公开访问的 HTTP(S) URL 或百炼临时 OSS 地址。本地文件由工具上传至百炼临时存储。首尾帧和参考素材分属不同的输入组合。输出支持 480P、720P、1080P，时长支持 2–45 秒或自动（`-1`）；省略时使用服务默认的 1080P 和自动时长。
+每个素材写成 `{type, source}`。可以直接用用户的附件路径、上一轮产物路径、可公开访问的 HTTP(S) URL 或百炼临时 OSS 地址。本地文件由工具上传至百炼临时存储。首尾帧和参考素材分属不同的输入组合。工具默认输出 720P，也可以按用户要求指定 480P 或 1080P。时长默认为自动（`-1`），可指定为 2–45 秒。
 
 **一次生成只提交一次。** 比如，先为两张产品图生成过渡：
 
@@ -26,7 +26,7 @@ const [tool] = await searchTools("aliyun_videogen", {namespace: "videogen"});
 const result = await tools[tool.name]({
   prompt: "镜头保持固定，盒盖慢慢打开，最后停在表盘上。",
   media: [{type: "first_frame", source: "合盒.png"}, {type: "last_frame", source: "开盒.png"}],
-  duration: 5, resolution: "720P"
+  duration: 5
 });
 return result.isError ? result.content : result.structuredContent;
 ```
