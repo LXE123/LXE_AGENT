@@ -628,6 +628,19 @@
   user-select: text;
 }
 
+.message-markdown .markdown-file-link:has(> .chat-markdown-image),
+.chat-markdown-image {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.chat-markdown-image img {
+  display: block;
+  max-width: 100%;
+  max-height: min(320px, 50vh);
+}
+
 .message-markdown a,
 .message-markdown .markdown-file-link {
   color: var(--accent);
