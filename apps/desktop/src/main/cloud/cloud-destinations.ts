@@ -15,15 +15,26 @@ export interface CloudDestinationUrlInput {
   dataServerUrl: string;
   destination: DesktopCloudDestination;
   desktopFeatures: readonly string[];
+  allowedDestinations?: readonly DesktopCloudDestination[] | undefined;
+  isAdmin?: boolean;
 }
 
 export function resolveCloudDestinationUrl(input: CloudDestinationUrlInput): string {
   if (!input.configured) throw new Error("公司云端尚未配置");
   if (input.connection !== "connected") throw new Error("公司云端当前未连接");
+  if (input.allowedDestinations !== undefined && !input.allowedDestinations.includes(input.destination)) {
+    throw new Error("该网页当前未在公网开放或当前账号没有访问权限");
+  }
   if (input.destination === "erp_dashboard"
     && !input.desktopFeatures.includes("*")
     && !input.desktopFeatures.includes("erp_dashboard")) {
-    throw new Error("当前设备没有 FBA ERP 访问权限");
+    throw new Error("当前账号或设备没有 FBA ERP 访问权限");
+  }
+  if (input.destination === "agent_dashboard" && input.isAdmin !== true) {
+    throw new Error("只有管理员可以打开 Agent 数据看板");
+  }
+  if (input.destination === "admin_dashboard" && input.isAdmin !== true) {
+    throw new Error("只有管理员可以打开云端管理后台");
   }
 
   let target: URL;

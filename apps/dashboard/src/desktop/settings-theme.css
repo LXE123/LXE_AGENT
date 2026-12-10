@@ -142,7 +142,7 @@
 }
 
 .desktop-account-identity {
-  display: grid; gap: var(--space-4); min-width: 0; overflow-wrap: anywhere;
+  display: grid; flex: 1 1 16ch; gap: var(--space-4); min-width: 0; overflow-wrap: anywhere;
   color: var(--text-soft); font-size: var(--font-size-body-sm); line-height: var(--line-height-read);
 }
 .desktop-account-identity h4 {
@@ -150,3 +150,19 @@
   font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui);
 }
 .desktop-account-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-12); }
+.desktop-cloud-enrollment, .desktop-cloud-advanced-body { display: grid; gap: var(--space-12); }
+.desktop-cloud-permission-heading { margin: 0; }
+.desktop-cloud-enrollment h3 { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); }
+.desktop-cloud-permissions, .desktop-cloud-advanced { min-width: 0; padding-top: var(--space-16); border-top: 1px solid var(--border); }
+:is(.desktop-cloud-permissions, .desktop-cloud-advanced) > summary {
+  display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: var(--space-8);
+  cursor: pointer; list-style: none; font-size: var(--font-size-ui); font-weight: var(--font-weight-medium);
+}
+:is(.desktop-cloud-permissions, .desktop-cloud-advanced):not([open]) > summary > svg { transform: rotate(-90deg); }
+:is(.desktop-cloud-permissions, .desktop-cloud-advanced) > summary > span {
+  color: var(--text-soft); font-size: var(--font-size-small); font-weight: var(--font-weight-regular);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.desktop-cloud-advanced-body, .device-permission-details { padding-top: var(--space-16); }
+.desktop-cloud-advanced-body { gap: var(--space-20); }
+.desktop-cloud-enrollment p { margin: 0; font-size: var(--font-size-small); }

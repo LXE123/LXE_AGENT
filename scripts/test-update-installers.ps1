@@ -10,9 +10,12 @@ function Wait-Removed([string]$path) {
     while ((Test-Path -LiteralPath $path) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 200 }
     Assert (-not (Test-Path -LiteralPath $path)) "Uninstaller did not remove: $path"
 }
-function Install([string]$file,[bool]$update=$false) {
-    Write-Host "Installing $file (update=$update)"
-    $arguments = '/S ' + $(if ($update) { '--updated ' } else { '' }) + '"/D=' + $install + '"'
+function Install([string]$file,[bool]$update=$false,[string]$root=$install,[string]$scopeOption='') {
+    Write-Host "Installing $file into $root (update=$update)"
+    $arguments = '/S'
+    if ($update) { $arguments += ' --updated' }
+    if ($scopeOption) { $arguments += ' ' + $scopeOption }
+    $arguments += ' "/D=' + $root + '"'
     $process = Start-Process -FilePath $file -ArgumentList $arguments -Wait -PassThru
     Assert ($process.ExitCode -eq 0) "Installer exit code: $($process.ExitCode)"
     Write-Host "Installed $file"
@@ -66,5 +69,76 @@ $process = Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S /DELE
 Assert ($process.ExitCode -eq 0) 'Uninstall with the legacy data flag failed'
 Wait-Removed (Join-Path $install ($q.productName + '.exe'))
 Assert ((Data-Hashes) -eq $before) 'Legacy deletion flag removed data'
+function Assert-Registration([Microsoft.Win32.RegistryHive]$hive,[string]$root,[string]$version,[string]$scope) {
+    # check64BitAndSetRegView selects the 64-bit view for this x64 qualification.
+    $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey($hive, [Microsoft.Win32.RegistryView]::Registry64)
+    $locationKey = $base.OpenSubKey("Software\$appGuid")
+    $uninstallKey = $base.OpenSubKey("Software\Microsoft\Windows\CurrentVersion\Uninstall\$appGuid")
+    try {
+        Assert ($null -ne $locationKey -and $null -ne $uninstallKey) "Missing $hive registration for $appGuid"
+        $location = $locationKey.GetValue('InstallLocation')
+        $displayVersion = $uninstallKey.GetValue('DisplayVersion')
+        Assert ($location -eq $root) "$hive InstallLocation is '$location', expected '$root'"
+        Assert ($displayVersion -eq $version) "$hive DisplayVersion is '$displayVersion', expected '$version'"
+    } finally {
+        if ($locationKey) { $locationKey.Dispose() }
+        if ($uninstallKey) { $uninstallKey.Dispose() }
+        $base.Dispose()
+    }
+    $marker = Get-Content -LiteralPath (Join-Path $root 'lxe-legacy-data.ini') -Encoding Unicode
+    if ($scope) { Assert ($marker -contains "scope=$scope") "Expected scope=$scope in $root" }
+    else { Assert (-not ($marker -match '^scope=')) "Expected no scope record in $root" }
+}
+function Uninstall-CoexistingCopy([string]$root,[string]$scopeOption) {
+    if (-not (Test-Path -LiteralPath $root)) { return }
+    $exe = @(Get-ChildItem -LiteralPath $root -Filter 'Uninstall*.exe')
+    Assert ($exe.Count -eq 1) "Expected one qualification uninstaller in $root"
+    $process = Start-Process -FilePath $exe[0].FullName -ArgumentList "/S $scopeOption" -Wait -PassThru
+    Assert ($process.ExitCode -eq 0) "Uninstall of $root failed: $($process.ExitCode)"
+    Wait-Removed (Join-Path $root ($q.productName + '.exe'))
+}
+$principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    Write-Host 'SKIP coexisting installs requires an elevated administrator for the HKLM installation'
+} else {
+    # NsisTarget uses the same UUIDv5 for APP_GUID and UNINSTALL_APP_KEY for this appId.
+    $appGuid = & bun -e "import {installerMutexName} from './apps/desktop/src/main/updates/update-in-progress.ts'; console.log(installerMutexName(process.argv[1]))" $q.appId
+    Assert ($LASTEXITCODE -eq 0 -and $appGuid -match '^[a-f0-9-]{36}$') "Could not derive the isolated install key for $($q.appId)"
+    $parent = Split-Path -Parent $install
+    $userRoot = Join-Path $parent 'per-user'
+    $machineRoot = Join-Path $parent 'per-machine'
+    Assert (-not (Test-Path -LiteralPath $userRoot) -and -not (Test-Path -LiteralPath $machineRoot)) "Coexistence test requires fresh folders under $parent"
+    try {
+        Install $q.artifacts[1] $false $userRoot '/currentuser'
+        Install $q.artifacts[1] $false $machineRoot '/allusers'
+        Assert-Registration CurrentUser $userRoot '0.0.2' 'CurrentUser'
+        Assert-Registration LocalMachine $machineRoot '0.0.2' 'all'
+        Add-Type -Namespace LxeUpdateTest -Name Ini -MemberDefinition @'
+[DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+public static extern bool WritePrivateProfileStringW(string section, string key, string value, string path);
+'@
+        # Installs made before v0.3.4 have no scope record. A silent update run by an administrator
+        # with both registrations would otherwise always pick all users, so the per-user update
+        # below is the case that proves the registry fallback.
+        foreach ($root in @($machineRoot, $userRoot)) {
+            $marker = Join-Path $root 'lxe-legacy-data.ini'
+            # PowerShell 5.1 converts $null to an empty string for string parameters.
+            $removed = [LxeUpdateTest.Ini]::WritePrivateProfileStringW('LXE', 'scope', [NullString]::Value, $marker)
+            Assert $removed "Failed to remove scope from $marker (Win32 error $([Runtime.InteropServices.Marshal]::GetLastWin32Error()))"
+            Assert ((Get-Content -LiteralPath $marker -Raw -Encoding Unicode) -notmatch '(?im)^scope=') "scope still present in $marker"
+        }
+        Install $q.artifacts[2] $true $machineRoot
+        Assert-Registration LocalMachine $machineRoot '0.0.3' 'all'
+        # The per-user copy is not updated yet and still has no scope record.
+        Assert-Registration CurrentUser $userRoot '0.0.2' ''
+        Install $q.artifacts[2] $true $userRoot
+        Assert-Registration CurrentUser $userRoot '0.0.3' 'CurrentUser'
+        Assert-Registration LocalMachine $machineRoot '0.0.3' 'all'
+    } finally {
+        try { Uninstall-CoexistingCopy $machineRoot '/allusers' }
+        finally { Uninstall-CoexistingCopy $userRoot '/currentuser' }
+    }
+    Write-Host 'PASS silent updates of coexisting installs preserve both registry scopes when neither folder records its scope'
+}
 [IO.File]::WriteAllText((Join-Path $q.output 'install-results.json'), '{"legacy_upgrade":true,"new_upgrade":true,"var_preserved":true,"cache_matches":true,"locked_file_rollback":true,"uninstall_keep":true,"legacy_delete_ignored":true}')
 Write-Host "PASS both default and legacy deletion uninstall retain data; no real tunnel changed"

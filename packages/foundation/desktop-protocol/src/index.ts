@@ -443,6 +443,8 @@ export interface DesktopNativeCloudAccess {
 
 export interface DesktopAccountProfile {
   name: string;
+  role?: "member" | "admin";
+  web_destinations?: DesktopCloudDestination[];
   departments: string[];
   department_sync_status: "ok" | "failed";
   offline?: boolean;
@@ -451,6 +453,8 @@ export interface DesktopAccountProfile {
 
 export interface DesktopCloudState {
   auth_mode?: "account" | "device";
+  account_role?: "member" | "admin";
+  account_web_destinations?: DesktopCloudDestination[];
   account_expired?: boolean;
   native_access?: DesktopNativeCloudAccess;
   device_context?: DesktopDeviceContextState;

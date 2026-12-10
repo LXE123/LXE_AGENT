@@ -32,7 +32,8 @@ export class PrivateNsisUpdater extends NsisUpdater {
  async launchInstaller():Promise<void> {
   const file=this.installerPath;
   if(!file||!this.downloadedUpdateHelper?.downloadedFileInfo)throw new Error("No verified installer available");
-  const args=["--updated","/S","--force-run",`/D=${app.getAppPath().replace(/[\\/]resources[\\/]app\.asar$/,"")}`];
+  // Not silent: the installer window is the only visible progress while the app is closed.
+  const args=["--updated","--force-run",`/D=${app.getAppPath().replace(/[\\/]resources[\\/]app\.asar$/,"")}`];
   const elevated=()=>launchUpdateInstaller(file,args,true);
   if(this.downloadedUpdateHelper.downloadedFileInfo.isAdminRightsRequired)await elevated();
   else try{await launchUpdateInstaller(file,args);}catch(error){

@@ -10,6 +10,59 @@ Var LxePreviousUser
 Var LxePreviousMachine
 Var LxePriorSource
 
+# The installer languages are limited to these two in electron-builder.yml; NSIS
+# picks one from the Windows display language.
+LangString LxeStatusPreparing ${LANG_ENGLISH} "Preparing the update..."
+LangString LxeStatusPreparing ${LANG_SIMPCHINESE} "正在准备更新…"
+LangString LxeStatusExtracting ${LANG_ENGLISH} "Extracting the new version. This can take a few minutes..."
+LangString LxeStatusExtracting ${LANG_SIMPCHINESE} "正在解压新版本，可能需要几分钟…"
+LangString LxeStatusPrerequisites ${LANG_ENGLISH} "Checking required system components..."
+LangString LxeStatusPrerequisites ${LANG_SIMPCHINESE} "正在检查所需的系统组件…"
+LangString LxeStatusReplacing ${LANG_ENGLISH} "Replacing program files..."
+LangString LxeStatusReplacing ${LANG_SIMPCHINESE} "正在替换程序文件…"
+LangString LxeStatusFinishing ${LANG_ENGLISH} "Finishing. LXE Agent will start automatically..."
+LangString LxeStatusFinishing ${LANG_SIMPCHINESE} "即将完成，LXE Agent 会自动启动…"
+LangString LxeStatusFinishingInstall ${LANG_ENGLISH} "Finishing installation..."
+LangString LxeStatusFinishingInstall ${LANG_SIMPCHINESE} "正在完成安装…"
+LangString LxeUpdateFailedText ${LANG_ENGLISH} "Update failed. The previous version has been kept where possible."
+LangString LxeUpdateFailedText ${LANG_SIMPCHINESE} "更新失败，已尽量保留原版本。"
+LangString LxeOtherSessionText ${LANG_ENGLISH} "LXE Agent is still open for another Windows user on this computer. Ask them to close it or sign out, then click Retry. Cancel keeps the current version."
+LangString LxeOtherSessionText ${LANG_SIMPCHINESE} "这台电脑上的其他 Windows 用户还开着 LXE Agent。请他们关闭程序或注销，然后点击“重试”。点击“取消”会保留当前版本。"
+
+# The template hides details for interactive installs; show only the status line.
+!macro LxeStatus TEXT
+  ${IfNot} ${Silent}
+    SetDetailsPrint textonly
+    DetailPrint "${TEXT}"
+    SetDetailsPrint none
+  ${EndIf}
+!macroend
+
+# Extraction and file replacement are single long commands that never move the
+# progress bar. A marquee shows the installer is still working. Push 1 or 0.
+Function LxeProgressMarquee
+  Exch $R9
+  Push $R7
+  Push $R8
+  ${IfNot} ${Silent}
+    FindWindow $R7 "#32770" "" $HWNDPARENT
+    GetDlgItem $R7 $R7 1004
+    ${If} $R7 != 0
+      System::Call 'user32::GetWindowLong(p r17, i -16) i .r18'
+      ${If} $R9 == 1
+        IntOp $R8 $R8 | 0x08
+      ${Else}
+        IntOp $R8 $R8 & -9
+      ${EndIf}
+      System::Call 'user32::SetWindowLong(p r17, i -16, i r18)'
+      SendMessage $R7 0x40A $R9 30
+    ${EndIf}
+  ${EndIf}
+  Pop $R8
+  Pop $R7
+  Pop $R9
+FunctionEnd
+
 !macro LxeRunTransaction ACTION
   nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\lxe-update-files.ps1" -Action ${ACTION} -InstallRoot "$LxeFinal" -StageRoot "$LxeStage" -BackupRoot "$LxeBackup" -ResultPath "$LxeResult" -ProductName "${PRODUCT_NAME}" -ExecutableName "${APP_EXECUTABLE_FILENAME}"'
   Pop $LxeResultCode
@@ -18,8 +71,10 @@ Var LxePriorSource
 !macroend
 
 Function LxeInstallFailure
+  Push 0
+  Call LxeProgressMarquee
   DetailPrint "Update failed. Diagnostic: $LxeResult; backup: $LxeBackup"
-  MessageBox MB_OK|MB_ICONSTOP "Update failed ($LxeResultCode). Diagnostic: $LxeResult$\r$\nBackup: $LxeBackup" /SD IDOK
+  MessageBox MB_OK|MB_ICONSTOP "$(LxeUpdateFailedText)$\r$\n$\r$\nUpdate failed ($LxeResultCode). Diagnostic: $LxeResult$\r$\nBackup: $LxeBackup" /SD IDOK
   SetErrorLevel 2
   Quit
 FunctionEnd
@@ -40,6 +95,9 @@ FunctionEnd
 !macroend
 
 !macro LxeStageApplication
+  !insertmacro LxeStatus "$(LxeStatusPreparing)"
+  Push 1
+  Call LxeProgressMarquee
   # Older desktops inject their default var into every child process. It is not
   # a user override; carrying it across an update would suppress first-run migration.
   ${If} ${isUpdated}
@@ -73,6 +131,7 @@ FunctionEnd
   File /oname=$PLUGINSDIR\lxe-update-files.ps1 "${PROJECT_DIR}\resources\update-files.ps1"
   StrCpy $INSTDIR $LxeStage
   SetOutPath $INSTDIR
+  !insertmacro LxeStatus "$(LxeStatusExtracting)"
   !insertmacro installApplicationFiles
   # A UTF-16 BOM makes WriteINIStr preserve Chinese paths on every system locale.
   ClearErrors
@@ -100,15 +159,23 @@ FunctionEnd
   IfFileExists "$INSTDIR\resources\app.asar" +2 0
     Abort "Staged application is missing: $INSTDIR\resources\app.asar"
   # Any prerequisite failure occurs before touching the installed program.
+  !insertmacro LxeStatus "$(LxeStatusPrerequisites)"
   Call LxeOfficePrerequisites
   StrCpy $INSTDIR $LxeFinal
   SetOutPath $PLUGINSDIR
 !macroend
 
 Function LxePromoteApplication
+  !insertmacro LxeStatus "$(LxeStatusReplacing)"
   SetOutPath $PLUGINSDIR
+  retry_promote:
   !insertmacro LxeRunTransaction Promote
-  ${If} $LxeResultCode != 0
+  ${If} $LxeResultCode == 3
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(LxeOtherSessionText)" /SD IDCANCEL IDRETRY retry_promote
+    Call LxeCleanupApplication
+    SetErrorLevel 2
+    Quit
+  ${ElseIf} $LxeResultCode != 0
     # The helper already attempted rollback and retained exact error details.
     StrCpy $LxeCommitted "failed"
     Call LxeInstallFailure
@@ -142,6 +209,11 @@ FunctionEnd
 Function LxeCommitApplication
   # Never roll back after deleting any part of the old program.
   StrCpy $LxeCommitted "1"
+  ${If} ${isUpdated}
+    !insertmacro LxeStatus "$(LxeStatusFinishing)"
+  ${Else}
+    !insertmacro LxeStatus "$(LxeStatusFinishingInstall)"
+  ${EndIf}
   !insertmacro LxeRunTransaction Commit
   ${If} $LxeResultCode != 0
     DetailPrint "Installed successfully; backup cleanup failed. See $LxeResult"

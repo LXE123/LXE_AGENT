@@ -5,7 +5,7 @@ import { modelOption, modelRow } from "../features/models/source-fixtures";
 type Call = { operation: string; input?: unknown };
 export function createDashboardContractFixture(calls: Call[]) {
   let setup = setupState();
-  let cloud = cloudState({ native_access: { status: "connected", model_status: "ready", last_error: "", verified_at: 1, is_admin: false } });
+  let cloud = cloudState();
   const cloudListeners = new Set<(value: DesktopCloudState) => void>();
   const taskListeners = new Set<(value: DesktopSyntheticPerformerTask) => void>();
   const failures = new Set<string>();
@@ -64,6 +64,7 @@ export function createDashboardContractFixture(calls: Call[]) {
     getCloudState: async () => structuredClone(cloud),
     onCloudStateChanged: (listener: (state: DesktopCloudState) => void) => { cloudListeners.add(listener); return () => { cloudListeners.delete(listener); }; },
     openCloudDestination: async destination => { await record("openCloudDestination", destination); },
+    clearCloudModelCache: async () => { await record("clearCloudModelCache"); return structuredClone(cloud); },
     saveLocalModelCredential: async input => { await record("saveLocalModelCredential", input); setup = { ...setup,
       local_model_providers: setup.local_model_providers.map(row => row.provider === input.provider ? { ...row, configured: true } : row) }; return structuredClone(setup); },
     selectSyntheticPerformerSources: async kind => { await record("selectSyntheticPerformerSources", kind); return { kind, selection_id: "source-handle", display_path: "Fixture media", selected_count: 1 }; },

@@ -5,6 +5,7 @@ import type {
   DesktopModelProvider, DesktopSetupInput, DesktopSetupState,
 } from "@lxe/desktop-protocol";
 import { useUiText } from "../shared/i18n";
+import { cloudIdentity } from "./cloud-identity";
 import type { DesktopConfirmation } from "./confirmation-dialog";
 import { desktopSuccessNotice, type DesktopNoticeState } from "./notice-model";
 import { initialOnboardingDismissed, storeOnboardingDismissed } from "./onboarding-preference";
@@ -232,7 +233,7 @@ export function useDesktopSettings() {
     }
   };
   const openCloudDestination = async (destination: DesktopCloudDestination): Promise<void> => {
-    if (cloud.auth_mode === "account" || cloud.native_access?.status !== "connected") return;
+    if (!cloudIdentity(cloud).usable) return;
     setError("");
     try {
       await desktop.openCloudDestination(destination);

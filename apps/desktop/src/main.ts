@@ -11,7 +11,8 @@ import { DeepSeekBalanceService } from "./main/deepseek-balance";
 import { UpdateJournal } from "./main/updates/update-journal";
 import { existsSync, readFileSync } from "node:fs";
 import { prepareUpdate } from "./main/updates/update-preparation";
-import { DesktopUpdateService } from "./main/updates/update-service";
+import { DesktopUpdateService, updateDiagnostic } from "./main/updates/update-service";
+import { DESKTOP_APP_ID, installerMutexName, installerRunning, UPDATE_INSTALL_PROBE_MS } from "./main/updates/update-in-progress";
 import { ElectronUpdateInstaller } from "./main/updates/update-electron";
 import { cleanUpdateCache } from "./main/updates/update-cache";
 import { getAppCacheDir } from "electron-updater/out/AppAdapter";
@@ -65,13 +66,11 @@ import { resolveDesktopBrandAssets } from "./main/app-shell/brand-assets";
 import { DesktopConversationAttachmentService } from "./main/conversations/conversation-attachments";
 import { prepareClipboardScreenshot } from "./main/conversations/inbound-image";
 import { DesktopCloudEnrollmentManager } from "./main/cloud/rules/cloud-enrollment";
-import { resolveCloudDestinationUrl } from "./main/cloud/cloud-destinations";
 import { DesktopConfigStore, readDesktopLoggingEnvironment } from "./main/config-store";
 import { ensureStartupSecretsReady } from "./main/config-store/secrets-recovery";
 import { attachmentThumbnail } from "./main/conversations/attachment-thumbnail";
 import { DesktopCloudContextClient } from "./main/cloud/cloud-context";
 import { DesktopCloudProxy } from "./main/cloud/cloud-proxy";
-import { DEVICE_PORTAL_ONLY } from "./main/cloud/account-cloud-client";
 import { DesktopCloudService } from "./main/cloud/desktop-cloud";
 import {
   ALL_DASHBOARD_DATA_DOMAINS,
@@ -155,6 +154,27 @@ const desktopPaths = (() => { try { return resolveDesktopPaths({
   app.exit(1);
   throw error;
 } })();
+const installingUpdate = packagedRuntime && process.platform === "win32" ? (() => {
+  try {
+    const target = new UpdateJournal(join(desktopPaths.dataRoot, "updates", "last-attempt.json"))
+      .pending(app.getVersion(), dataIdentity.lxeBuildId, UPDATE_INSTALL_PROBE_MS);
+    return target && installerRunning(installerMutexName(dataIdentity.lxeDataAppId ?? DESKTOP_APP_ID)) ? target : undefined;
+  } catch (error) {
+    // Never block startup on the probe; the update panel still reports the attempt.
+    process.stderr.write(`desktop_update_install_probe_failed: ${updateDiagnostic(error)}\n`);
+    return undefined;
+  }
+})() : undefined;
+if (installingUpdate) {
+  // This is the old program. Starting it would hold files the installer must replace.
+  // The installer stops it before replacing files if the notice is still open.
+  void app.whenReady().then(() => dialog.showMessageBox({
+    type: "info", title: "LXE Agent 正在更新", buttons: ["知道了"],
+    message: `正在安装 ${installingUpdate}，完成后会自动打开新版本。`,
+    detail: "请等待安装窗口完成，无需重新打开应用。",
+  })).finally(() => app.exit(0));
+  return;
+}
 let runtimeStateReady = false;
 let needsDataBootstrap = false;
 let releaseDataLock: (() => void) | undefined;
@@ -479,6 +499,7 @@ async function bootstrap(): Promise<void> {
     if (account.sessionMode() === "account" && !account.isExpired()) cloudProxy.rotateToken();
     void cloud.handleAccountChanged().catch(error => cloudLogger.error("account_channel_refresh_failed", { error }));
   });
+  account.onProfileDidChange(() => cloud.refreshAccountState());
   activeCloud = cloud;
   const lxeskill = desktopLxeSkillClient(paths);
   const syntheticPerformer = new DesktopSyntheticPerformerService({
@@ -698,24 +719,7 @@ async function bootstrap(): Promise<void> {
     confirmCloudDevice: () => cloud.confirmDevice(),
     retryCloudConnection: () => cloud.retry(),
     openCloudDestination: async (destination: DesktopCloudDestination): Promise<void> => {
-      const state = cloud.state();
-      if (state.auth_mode === "account") throw new Error(DEVICE_PORTAL_ONLY);
-      const dataServerUrl = state.device_context?.server_url ?? "";
-      if (destination === "admin_dashboard") {
-        await shell.openExternal(await cloud.adminDashboardUrl());
-        return;
-      }
-      if (destination === "erp_dashboard") {
-        await shell.openExternal(await cloud.erpDashboardUrl());
-        return;
-      }
-      await shell.openExternal(resolveCloudDestinationUrl({
-        configured: Boolean(state.device_context?.device),
-        connection: state.native_access?.status === "connected" ? "connected" : "offline",
-        dataServerUrl,
-        destination,
-        desktopFeatures: state.desktop_features,
-      }));
+      await shell.openExternal(await cloud.destinationUrl(destination));
     },
     logsDirectory: join(paths.dataRoot, "logs"),
     registerSyntheticPerformerSources: (kind, selectedPaths) =>
