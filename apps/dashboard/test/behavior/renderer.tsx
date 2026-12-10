@@ -181,7 +181,7 @@ function workspaceRpc(call: { operation: string; input: Record<string, unknown> 
         const ids = origin?.turn_id === "one" ? ["one"] : ["one", "two"];
         const items = ids.flatMap((id,index) => {
           const fields = { turn_id:id, created_at:(index+1)*1000 };
-          if (chatImagesFixture) return [answer(id + "image", id === "two"
+          if (chatImagesFixture && session.session_id === "Default chat") return [answer(id + "image", id === "two"
             ? "![视频首帧预览](./.lxeagent/artifacts/images/首%20帧.png)\n\n![缺少图片](./missing.png) · ![工作区外](../outside.png) · [![链接图片](./.lxeagent/artifacts/images/首%20帧.png)](https://example.com/docs)"
             : "视频首帧", { ...fields, display_group_id:id+"1" })];
           return [user(id+"user", "user "+id, {...fields, display_group_id:id+"0"}),

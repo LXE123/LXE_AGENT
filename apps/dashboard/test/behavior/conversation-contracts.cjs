@@ -879,9 +879,11 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     assert.ok(height > 0 && height <= Math.min(320, viewport / 2));
     assert.ok(Math.abs(width / height - 9 / 16) < 0.01);
     await waitFor("!!document.querySelector('.chat-markdown-image[title*=ENOENT]')", 'missing image falls back to a file link');
-    assert.ok(await js("!!document.querySelector('a[href=\"https://example.com/docs\"] > .chat-markdown-image > img[alt=\"链接图片\"]')"));
+    const linkedImage = 'a[href="https://example.com/docs"] > .chat-markdown-image';
+    await js(`document.querySelector('${linkedImage}').scrollIntoView({ block: 'center' })`);
+    await waitFor(`document.querySelector('${linkedImage} > img[alt="链接图片"]')?.naturalHeight === 1024`, 'image decoded inside the explicit link');
     assert.ok(!(await state()).calls.some(call => call.operation === 'read-workspace-image' && call.input.path.includes('outside')));
-    await realClick(image);
+    await click(image);
     await waitFor("document.querySelector('.file-sidebar .file-image img')?.naturalHeight === 1024", 'original in the right sidebar');
     assert.ok((await state()).calls.some(call => call.operation === 'prepare' && call.input.ref.session_id === 'Default chat'
       && call.input.ref.kind === 'workspace' && call.input.ref.path === '.lxeagent/artifacts/images/首 帧.png'));
