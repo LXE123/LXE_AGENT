@@ -7,13 +7,75 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
     await waitFor(`document.querySelector('.desktop-settings-content h3')?.textContent === ${JSON.stringify(heading)}`, heading);
   };
 
-  await step("incomplete setup shows onboarding", async () => {
+  const welcome = ".desktop-onboarding-actions";
+  const primary = welcome + " button[data-variant=primary]";
+  const secondary = welcome + " button[data-variant=ghost]";
+  const ready = "Boolean(document.querySelector('[data-lxe-root-state=ready]'))";
+  const verifyReopen = async () => {
+    await load("?app=1&complete=false&keepPreferences=1");
+    await waitFor(ready, "welcome choice survives reload");
+  };
+
+  await step("first launch offers Feishu sign-in and remembers skipping", async () => {
+    await load("?app=1&complete=false&platform=win32");
+    await waitFor("document.querySelector('h1')?.textContent === 'Welcome to LXE Agent'", "first launch");
+    assert.deepEqual(await js(`[...document.querySelectorAll('${welcome} button')].map(el => el.textContent)`),
+      ["Sign in with Feishu", "Skip for now"]);
+    assert.equal(await js("Boolean(document.querySelector('.desktop-settings-nav, [role=alert]'))"), false);
+    await click(secondary);
+    await waitFor(ready, "skip without model");
+    await verifyReopen();
+  });
+
+  await step("browser login supports cancellation, late callbacks, retry and success without a model", async () => {
     await load("?app=1&complete=false");
-    await waitFor("document.querySelector('[data-lxe-root-state=setup] h1')?.textContent === 'Set up your LXE Agent'", "first launch");
-    assert.equal(await js("Boolean(document.querySelector('.sidebar-settings-button'))"), false);
-    assert.equal(await js("document.querySelector('.desktop-settings-nav-item[aria-current=page] strong').textContent"), "Account & Cloud");
-    assert.ok(await js("document.querySelector('.desktop-onboarding-footer').textContent.includes('Sign in with Feishu')"));
-    await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu instead'", "onboarding with a recognized device");
+    await waitFor(`Boolean(document.querySelector('${primary}'))`, "welcome");
+    await js(`Object.assign(window.lxe.desktop, {
+      signInAccount: () => new Promise(resolve => { window.finishLogin = resolve; }),
+      cancelAccountLogin: async () => { window.cancelled = true; }
+    }); void 0`);
+    await click(primary);
+    await waitFor(`document.querySelector('${secondary}').textContent === 'Cancel sign-in'`, "browser authorization");
+    assert.equal(await js(`document.querySelector('${primary}').disabled`), true);
+    await click(secondary);
+    await js('window.finishLogin({name:"Late response"}); void 0');
+    await waitFor(`window.cancelled && document.querySelector('${secondary}').textContent === 'Skip for now'`, "cancelled");
+    await js('window.lxe.desktop.signInAccount = async () => { throw new Error("OAuth HTTP 403"); }; void 0');
+    await click(primary);
+    await waitFor("document.querySelector('[role=alert]')?.textContent.includes('OAuth HTTP 403')", "actual login failure");
+    await js('window.lxe.desktop.signInAccount = async () => ({name:"Signed in"}); void 0');
+    await click(primary);
+    await waitFor(ready, "signed in without a model");
+    await verifyReopen();
+  });
+
+  await step("a verified company device bypasses welcome even without a model", async () => {
+    await load("?app=1&complete=false&verified=1");
+    await waitFor(ready, "recognized at startup");
+    await load("?app=1&complete=false");
+    await waitFor(`Boolean(document.querySelector('${primary}'))`, "awaiting identity");
+    for (const patch of [
+      {permission_status: "cached"}, {permission_status: "denied"},
+      {permission_status: "verified", device_context: {pending_device: {display_name: "Replacement"}}},
+    ]) {
+      await js(`behavior.ui.cloud(${JSON.stringify(patch)})`);
+      assert.equal(await js(ready), false);
+    }
+    await js(`Object.assign(window.lxe.desktop, {
+      signInAccount: () => new Promise(resolve => { window.finishLogin = resolve; }),
+      cancelAccountLogin: async () => { window.cancelled = true; }
+    }); void 0`);
+    await click(primary);
+    await js('behavior.ui.cloud({permission_status:"verified", device_context:undefined})');
+    await waitFor(ready, "recognized after startup");
+    await waitFor("window.cancelled", "pending browser login cancelled when the verified device enters");
+    await verifyReopen();
+  });
+
+  await step("account settings can recover an expired account", async () => {
+    await load("?app=1&complete=false&verified=1");
+    await waitFor(ready, "recognized device");
+    await click(".sidebar-settings-button");
     await js(`Object.assign(window.lxe.desktop, {
       getAccount: async () => ({ name: "Expired account", departments: [], department_sync_status: "ok", expired: true }),
       signInAccount: async () => ({ name: "Active account", departments: [], department_sync_status: "ok" }),

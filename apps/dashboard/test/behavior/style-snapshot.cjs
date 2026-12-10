@@ -195,7 +195,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle }) => {
     record("team-skills/guest", await guest.executeJavaScript(`(${collectStyles})()`), w, h);
 
     await load(`?app=1&complete=false&theme=${theme}`);
-    await ready(".desktop-onboarding-footer");
+    await ready(".desktop-onboarding-actions");
     await capture("onboarding");
     await open("sessions");
     await js(`window.lxe.desktop.getUsageBalance = async () => ({ status: "ready", source: "cloud",

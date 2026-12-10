@@ -114,21 +114,8 @@ app.whenReady().then(async () => {
         writeFileSync(`/tmp/lxe-erp-${width}-${language}-${theme}.png`, (await window.webContents.capturePage()).toPNG());
       }
     }
-    await window.loadFile(resolve(process.argv[2]!), { query: { onboarding: "1" } });
-    await waitFor("document.querySelector('.desktop-onboarding-card')");
-    await js("[...document.querySelectorAll('.desktop-settings-nav-item')].find(e=>e.textContent.includes('ERP')).click()");
-    await waitFor("document.querySelectorAll('[role=tab]').length===4");
-    await edit(0, "onboarding-tms"); await tab(2); await edit(0, "onboarding-id");
-    await tab(0); assert.deepEqual(await inputs(), ["onboarding-tms", ""]);
-    await js("document.querySelector('.desktop-clear-integration').click()");
-    await waitFor("document.querySelector('.desktop-confirm-dialog')");
-    await js("document.querySelector('.desktop-confirm-dialog button[data-variant=danger]').click()");
-    await waitFor("!document.querySelector('.desktop-confirm-dialog') && !document.querySelector('.desktop-clear-integration')");
-    await tab(2); assert.equal((await inputs())[0], "onboarding-id");
-    await paint();
-    writeFileSync("/tmp/lxe-erp-onboarding.png", (await window.webContents.capturePage()).toPNG());
     assert.deepEqual(errors, []);
-    console.log("PASS ERP settings: drafts, save failure/retry, blank passwords, targeted clear, keyboard, session selection, onboarding, 8 layout variants");
+    console.log("PASS ERP settings: drafts, save failure/retry, blank passwords, targeted clear, keyboard, session selection, 8 layout variants");
     app.exit(0);
   } catch (error) {
     console.error(error, errors);

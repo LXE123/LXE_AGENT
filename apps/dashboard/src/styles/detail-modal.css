@@ -147,11 +147,6 @@ pre {
     display: none;
   }
 
-  .desktop-onboarding {
-    padding: 52px var(--space-20) var(--space-24);
-  }
-
-  .desktop-onboarding-card,
   .desktop-settings-modal {
     border-radius: var(--radius-xl);
   }
@@ -186,10 +181,6 @@ pre {
 }
 
 @media (max-width: 620px) {
-  .desktop-onboarding {
-    padding-inline: var(--space-12);
-  }
-
   .desktop-log-directory {
     align-items: stretch;
     flex-direction: column;

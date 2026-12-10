@@ -1,7 +1,6 @@
 import { FolderOpen } from "lucide-react";
 import { IconButton } from "../../shared/ui/button";
 import { Field, Input } from "../../shared/ui/field";
-import { Card } from "../../shared/ui/surface";
 import { useUiText } from "../../shared/i18n";
 import type { DesktopSettings } from "../use-desktop-settings";
 import { DesktopSectionHeading } from "../settings-section-heading";
@@ -9,8 +8,7 @@ import { ModelCredentials } from "./model-credentials";
 
 export function BaseSection({ settings }: { settings: DesktopSettings }) {
   const t = useUiText();
-  const { form, sectionHeadingRef: headingRef, onboarding, actions } = settings;
-  const credentials = <ModelCredentials settings={settings} />;
+  const { form, sectionHeadingRef: headingRef, actions } = settings;
   return (
     <section className="desktop-settings-section">
       <DesktopSectionHeading
@@ -19,7 +17,7 @@ export function BaseSection({ settings }: { settings: DesktopSettings }) {
         headingRef={headingRef}
         title={t.desktop.sectionTitles.base}
       />
-      {onboarding ? <Card className="desktop-local-model-container">{credentials}</Card> : credentials}
+      <ModelCredentials settings={settings} />
       <div className="desktop-field-grid">
         <Field layout="row" label={t.desktop.base.workspace}>
           <span className="desktop-path-input">

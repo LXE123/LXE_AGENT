@@ -72,7 +72,8 @@ export function useDesktopSettings() {
       setSetup(nextSetup);
       setupComplete.current = nextSetup.complete;
       setHealth(nextHealth);
-      setCloud(nextCloud);
+      // A live identity change may arrive while the initial health or setup read is pending.
+      setCloud(current => current ?? nextCloud);
       setForm(desktopSettingsForm(nextSetup));
     }).catch((cause: unknown) => {
       if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause));
@@ -100,21 +101,23 @@ export function useDesktopSettings() {
     };
   }, [desktop]);
 
-  const inlineNotice = settingsOpen || (!setup?.complete && !onboardingDismissed);
+  const cloudVerified = cloud && !cloud.account_expired && !cloud.device_context?.pending_device
+    && (cloud.permission_status === "verified" || cloud.permission_status === "unassigned");
+  const skipWelcome = setup?.complete || cloudVerified;
   useEffect(() => {
-    if (!inlineNotice || !notice?.autoDismissMs) return;
+    if (!settingsOpen || !notice?.autoDismissMs) return;
     const noticeId = notice.id;
     const timer = window.setTimeout(() => {
       setNotice((current) => current?.id === noticeId ? null : current);
     }, notice.autoDismissMs);
     return () => window.clearTimeout(timer);
-  }, [notice, inlineNotice]);
+  }, [notice, settingsOpen]);
 
   useEffect(() => {
-    if (!setup?.complete) return;
+    if (!skipWelcome || onboardingDismissed) return;
     storeOnboardingDismissed();
     setOnboardingDismissed(true);
-  }, [setup?.complete]);
+  }, [skipWelcome, onboardingDismissed]);
   if (!desktop) return { status: "fatal" as const };
   if (!setup || !form || !health || !cloud) return { status: "loading" as const, desktop, error };
 
@@ -434,7 +437,7 @@ export function useDesktopSettings() {
 
   return {
     status: "ready" as const, desktop, setup, form, health, cloud,
-    onboarding: !setup.complete && !onboardingDismissed,
+    onboarding: !skipWelcome && !onboardingDismissed,
     appGeneration, settingsOpen, activeSettingsSection, activeErp, sectionHeadingRef,
     updateCheckRequest, saving, credentialBusy, restarting, confirmation, notice, error,
     cloudActivating, cloudEnrollment, cloudEnrollmentError, cloudPassword, cloudBindingDialogOpen,

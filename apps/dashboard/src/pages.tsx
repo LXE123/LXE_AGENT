@@ -20,17 +20,18 @@ export type PageContext = {
   setError: (message: string) => void;
   setDetailTarget: (target: DetailTarget) => void;
   workspace: Pick<SessionWorkspace, "selection" | "conversation" | "sidebar" | "actions" | "queryStatus">;
-  setupComplete: boolean;
+  modelConfigured: boolean;
+  onOpenDesktopSettings?: ComponentProps<typeof ConversationPage>["onOpenDesktopSettings"];
   sessionModel: ComponentProps<typeof ConversationPage>["model"];
   modelsQuery: QueryStatus;
   sessionModelQuery: QueryStatus;
   assetSlots: ComponentProps<typeof WorkbenchPage>["assetSlots"];
 };
 
-function SessionsPage({ workspace, setupComplete, sessionModel, modelsQuery, sessionModelQuery, reportPageQueryStatus }: PageContext) {
+function SessionsPage({ workspace, modelConfigured, onOpenDesktopSettings, sessionModel, modelsQuery, sessionModelQuery, reportPageQueryStatus }: PageContext) {
   usePageQueryStatus("sessions", reportPageQueryStatus, [...workspace.queryStatus, modelsQuery, sessionModelQuery]);
   return <ConversationPage selection={workspace.selection} conversation={workspace.conversation} workspace={workspace.sidebar}
-    actions={workspace.actions} setupComplete={setupComplete} model={sessionModel} />;
+    actions={workspace.actions} modelConfigured={modelConfigured} model={sessionModel} onOpenDesktopSettings={onOpenDesktopSettings} />;
 }
 
 type PageDefinition = {
