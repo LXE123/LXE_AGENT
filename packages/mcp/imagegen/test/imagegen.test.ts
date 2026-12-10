@@ -1,19 +1,19 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { JsonObject } from "@lxe/protocol";
-import { ExecutionPaths } from "../../src/permissions/execution-paths";
-import { readLocalApiKey } from "../../src/providers/provider";
-import { createImageService } from "../../src/tooling/imagegen";
-import { ToolExecutionError } from "../../src/tooling/registry";
-import { removeTemporaryRoot } from "../temp-directory";
-import { policyFor } from "../workspace";
+import { ExecutionPaths } from "@lxe/runtime/permissions/execution-paths";
+import type { ExecutionPolicy } from "@lxe/runtime/permissions/policy";
+import { readLocalApiKey } from "@lxe/runtime/providers/local-auth";
+import { ToolExecutionError } from "@lxe/runtime/tooling/registry";
+import { createImageService } from "../src/imagegen";
 
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=";
 const roots: string[] = [];
 afterEach(async () => {
-  for (const root of roots.splice(0)) await removeTemporaryRoot(root);
+  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true, maxRetries: 19, retryDelay: 50 });
 });
 
 function setup(send: NonNullable<Parameters<typeof createImageService>[2]>) {
@@ -25,7 +25,7 @@ function setup(send: NonNullable<Parameters<typeof createImageService>[2]>) {
   const saveKey = (key: string, provider = "openai") => writeFileSync(auth, JSON.stringify({ [provider]: { type: "api_key", key } }));
   const generate = createImageService(new ExecutionPaths(root), provider => readLocalApiKey(auth, provider), send);
   const controller = new AbortController();
-  const policy = { ...policyFor(workspace), mode: "workspace-write" as const };
+  const policy: ExecutionPolicy = { mode: "workspace-write", workspaceRoot: workspace, sessionId: "s1" };
   const run = (input: JsonObject, tool = "openai_imagegen") => generate(tool, input, policy, controller.signal);
   return { run, root, workspace, controller, policy, generate, saveKey };
 }

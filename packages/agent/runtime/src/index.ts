@@ -2,7 +2,6 @@ export { projectConversation, textPresentation, conversationToolStep } from "./d
 export * from "./permissions/approvals";
 export * from "./permissions/execution-paths";
 export * from "./tooling/user-questions";
-export { createImageService, imageTools } from "./tooling/imagegen";
 export * from "./permissions/policy";
 export * from "./engine/context";
 export * from "./tooling/coding-tools";

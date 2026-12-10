@@ -3,14 +3,14 @@ import { closeSync, mkdirSync, openSync, unlinkSync, writeFileSync } from "node:
 import { stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { JsonObject } from "@lxe/protocol";
-import { harnessFetch } from "../network/fetch";
-import type { ExecutionPolicy } from "../permissions/policy";
-import type { ExecutionPaths } from "../permissions/execution-paths";
-import { inspectFileWriteTarget, recheckFileWriteTarget } from "../permissions/file-write-policy";
-import { detectReadImageMime } from "../providers/model-image";
-import { providerErrorText, safeProviderErrorText } from "../providers/provider-error-details";
-import { CodingPathPolicy } from "./coding/path-policy";
-import { ToolExecutionError } from "./registry";
+import { harnessFetch } from "@lxe/runtime/network/fetch";
+import type { ExecutionPaths } from "@lxe/runtime/permissions/execution-paths";
+import { inspectFileWriteTarget, recheckFileWriteTarget } from "@lxe/runtime/permissions/file-write-policy";
+import type { ExecutionPolicy } from "@lxe/runtime/permissions/policy";
+import { detectReadImageMime } from "@lxe/runtime/providers/model-image";
+import { providerErrorText, safeProviderErrorText } from "@lxe/runtime/providers/provider-error-details";
+import { CodingPathPolicy } from "@lxe/runtime/tooling/coding/path-policy";
+import { ToolExecutionError } from "@lxe/runtime/tooling/registry";
 
 const DEFAULT_MODEL = "gpt-image-2.6-flare";
 const IMAGE_MODELS = [DEFAULT_MODEL, "gpt-image-2.6-sunburst"];

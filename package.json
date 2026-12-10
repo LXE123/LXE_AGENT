@@ -13,7 +13,8 @@
     "packages/foundation/core",
     "packages/foundation/desktop-protocol",
     "packages/foundation/protocol",
-    "packages/agent/runtime"
+    "packages/agent/runtime",
+    "packages/mcp/imagegen"
   ],
   "scripts": {
     "typecheck": "bun run --filter '*' typecheck",

@@ -41,7 +41,6 @@ test("Code Mode discovers the two image tools and delivers originals across prov
     expect(manager.status(server.name)).toMatchObject({ connected: true, toolCount: 2 });
     const exposure = registry.createExposureState();
     expect(exposure.schemas().map(t => t.name)).toEqual(["codemode"]);
-    expect(await exposure.search("imagegen")).toEqual([]);
     const run = (code: string, mode: "workspace-write" | "read-only") => registry.execute("codemode", { code }, {
       session_id: "s", turn_id: "t", workspace, exposureState: exposure, handle: new AgentRunHandle(),
       executionPolicy: { sessionId: "s", workspaceRoot: workspace.directory, mode },

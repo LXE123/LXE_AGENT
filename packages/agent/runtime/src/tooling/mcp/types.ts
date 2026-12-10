@@ -16,7 +16,7 @@ export interface McpServerConfig {
   name: string;
   /** Supplied only by the host, never loaded from user MCP configuration. */
   callerMetadataKey?: string;
-  /** Host-owned local service. Receives call policy and may publish workspace file artifacts from scripts. */
+  /** Host-owned local service. Receives call policy and may publish workspace file artifacts. */
   workspaceArtifacts?: boolean;
   platforms?: readonly string[];
   enabled: boolean;

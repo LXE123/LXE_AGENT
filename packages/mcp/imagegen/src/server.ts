@@ -1,9 +1,14 @@
 import { Server } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { parsePermissionMode, type JsonObject } from "@lxe/protocol";
-import { createImageService, ExecutionPaths, imageTools, readLocalApiKey, ToolExecutionError } from "@lxe/runtime";
+import { ExecutionPaths } from "@lxe/runtime/permissions/execution-paths";
+import { readLocalApiKey } from "@lxe/runtime/providers/local-auth";
+import { ToolExecutionError } from "@lxe/runtime/tooling/registry";
 import { isAbsolute, join } from "node:path";
-import { IMAGE_CALL_META, IMAGE_MCP_NAME } from "./image-mcp";
+import { createImageService, imageTools } from "./imagegen";
+
+export const IMAGE_MCP_NAME = "imagegen";
+export const IMAGE_CALL_META = "lxe/image-call";
 
 export function serveImageMcp(dataRoot: string) {
   if (!isAbsolute(dataRoot)) throw new Error("image-mcp requires an absolute --data-root");

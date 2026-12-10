@@ -1,8 +1,8 @@
 import { extname, join } from "node:path";
-import { type McpServerConfig } from "@lxe/runtime";
+import { IMAGE_CALL_META, IMAGE_MCP_NAME } from "@lxe/imagegen-mcp";
+import type { McpServerConfig } from "@lxe/runtime";
 
-export const IMAGE_MCP_NAME = "imagegen";
-export const IMAGE_CALL_META = "lxe/image-call";
+export { IMAGE_CALL_META, IMAGE_MCP_NAME };
 
 /** The source CLI, built JS CLI and compiled executable all serve the same stdio protocol. */
 export function imageMcpConfig(dataRoot: string): McpServerConfig {

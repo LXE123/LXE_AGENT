@@ -5,6 +5,15 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./network/fetch": "./src/network/fetch.ts",
+    "./permissions/execution-paths": "./src/permissions/execution-paths.ts",
+    "./permissions/file-write-policy": "./src/permissions/file-write-policy.ts",
+    "./permissions/policy": "./src/permissions/policy.ts",
+    "./providers/local-auth": "./src/providers/local-auth.ts",
+    "./providers/model-image": "./src/providers/model-image.ts",
+    "./providers/provider-error-details": "./src/providers/provider-error-details.ts",
+    "./tooling/coding/path-policy": "./src/tooling/coding/path-policy.ts",
+    "./tooling/registry": "./src/tooling/registry.ts",
     "./winhttp-worker": "./src/network/winhttp-worker.ts"
   },
   "scripts": {

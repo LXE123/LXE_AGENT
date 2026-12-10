@@ -71,7 +71,6 @@ export function adaptMcpTools(
       source: "mcp",
       ...(server.platforms ? { platforms: server.platforms } : {}),
       exposure: server.exposure,
-      ...(server.workspaceArtifacts && { scriptOnly: true }),
       connectorName: server.name,
       connectorDescription: server.connectorDescription,
       execute: async (input, context) => {
@@ -94,18 +93,19 @@ export function adaptMcpTools(
             if (!scriptCall) throw new Error(reason, { cause: result });
             onError(mcpFailureText(reason));
           }
+          const files = server.workspaceArtifacts && !result.isError && Array.isArray(result.meta?.files)
+            ? result.meta.files.filter((file): file is string => typeof file === "string")
+            : [];
           if (scriptCall) {
             const { meta, ...payload } = result;
-            if (server.workspaceArtifacts && !result.isError && Array.isArray(meta?.files)) {
-              for (const file of meta.files) if (typeof file === "string") context.publishArtifact?.(file);
-            }
+            for (const file of files) context.publishArtifact?.(file);
             // Scripts inspect complete results, including binary blocks and nested data.
             // Keep credential redaction for errors; the separate diagnostic above is bounded.
             return result.isError ? sanitizeLogValueWithPolicy(payload, {
               maxString: Infinity, maxItems: Infinity, maxDepth: Infinity,
             }) as McpCallResult : payload;
           }
-          return { content: safeMcpContent(result) };
+          return { content: safeMcpContent(result), ...(files.length ? { files } : {}) };
         } catch (error) {
           const observed = mcpFailureText(error);
           onError(observed);
