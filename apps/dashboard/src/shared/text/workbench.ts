@@ -175,6 +175,7 @@ export const workbenchZh = {
     noLogisticsRecord: "暂未查到物流记录",
     missingLogistics: { recent: "暂未查到物流记录，可能尚未出单或录入。", older: "暂未查到物流记录，可能由天美通承运。" },
     attempts: { unverified: "未能核实", not_found: "查无记录", no_shipment: "暂无货件记录", blocked: "查询受阻", deferred: "等候重试" } as Record<string, string>,
+    forwarderLabels: { feiwo: "飞沃 · Feiwo", wesa: "威飒 · Wesa", tiantai: "天泰 · Tiantai", yuntuo: "云驼 · Yuntuo" } as Record<string, string>,
     dateEdit: {
       title: "修改日期", selectAll: "全选", selectRow: (id: string) => `选择货件 ${id}`,
       selection: (count: number) => `已选 ${count} 票`,
@@ -391,6 +392,7 @@ export const workbenchEn: typeof workbenchZh = {
     missingLogistics: { recent: "No logistics record found yet. The shipment may not have a label or been entered yet.",
       older: "No logistics record found yet. Tianmeitong may be the forwarder." },
     attempts: { unverified: "Unverified", not_found: "No record", no_shipment: "No shipment record yet", blocked: "Lookup blocked", deferred: "Waiting to retry" },
+    forwarderLabels: { feiwo: "Feiwo", wesa: "Wesa", tiantai: "Tiantai", yuntuo: "Yuntuo" },
     dateEdit: {
       title: "Change delivery date", selectAll: "Select all", selectRow: (id: string) => `Select shipment ${id}`,
       selection: (count: number) => `${count} selected`,

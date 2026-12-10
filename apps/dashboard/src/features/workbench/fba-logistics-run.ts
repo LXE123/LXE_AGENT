@@ -1,4 +1,5 @@
-import { failureOf, filesApi } from "../file-preview/api";
+import { sessionActions } from "../../api/session-actions";
+import { errorText, failureOf, filesApi } from "../file-preview/api";
 
 export const FBA_LOGISTICS_SKILL = "fba-us-logistics-workflow";
 export const STORES_FILE = "stores.json";
@@ -51,6 +52,7 @@ interface BatchJob {
 const base = "FBA物流与改期";
 const historyKey = "lxe.workbench.fba-logistics.runs.v1";
 const directoryKey = "lxe.workbench.fba-logistics.stores.v1";
+const fullAccessKey = "lxe.workbench.fba-logistics.full-access.v1";
 const defaultForwarders = ["feiwo", "wesa", "yuntuo"];
 const shanghaiDate = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeZone: "Asia/Shanghai" });
 
@@ -103,6 +105,46 @@ function saved(key: string): unknown {
 
 function save(key: string, value: unknown) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* The conversation and its files are the record. */ }
+}
+
+type LogisticsFullAccess = { enabled: boolean; confirmed: boolean };
+
+export function loadLogisticsFullAccess(): LogisticsFullAccess {
+  const value = object(saved(fullAccessKey));
+  return { enabled: value?.enabled !== false, confirmed: value?.confirmed === true };
+}
+
+export function saveLogisticsFullAccess(value: LogisticsFullAccess) {
+  save(fullAccessKey, value);
+}
+
+export async function sendLogisticsTask(text: string, { sessionId, fullAccess, directory, noWorkspace, restorePermissionFailed }: {
+  sessionId?: string;
+  fullAccess: boolean;
+  directory: string;
+  noWorkspace: string;
+  restorePermissionFailed(error: string): string;
+}) {
+  if (!sessionId && !fullAccess) return sessionActions.send({ text });
+  if (!sessionId && !directory) throw new Error(noWorkspace);
+
+  const session = sessionId
+    ? (await sessionActions.detail({ session_id: sessionId, message_limit: 1 })).session
+    : await sessionActions.create((await sessionActions.registerWorkspace(directory)).workspace_id);
+  const previous = session.permission_mode;
+  const desired = fullAccess ? "danger-full-access" : previous === "danger-full-access" ? "workspace-write" : previous;
+  if (desired !== previous) await sessionActions.setPermission(session.session_id, desired);
+  try {
+    return await sessionActions.send({ session_id: session.session_id, text });
+  } catch (cause) {
+    if (fullAccess && desired !== previous) {
+      try { await sessionActions.setPermission(session.session_id, previous); }
+      catch (restoreError) {
+        throw new Error(`${errorText(cause)}\n${restorePermissionFailed(errorText(restoreError))}`, { cause });
+      }
+    }
+    throw cause;
+  }
 }
 
 function turn(value: unknown): LogisticsTurn | null {
@@ -202,6 +244,18 @@ export function deliveryEditPrompt(batch: LogisticsRun, shipmentIds: readonly st
 export interface CurrentDeliveryWindow {
   start: string;
   end: string;
+}
+
+export function isDeliveryWeekUnavailable(row: ReportRow, week: CurrentDeliveryWindow) {
+  return row.candidate_status === "不可选" && row.candidate_start === week.start && row.candidate_end === week.end;
+}
+
+export function logisticsWorkbookName(now: number) {
+  return `改期核验-${new Date(now).toISOString().replace(/[:.]/g, "-")}-${crypto.randomUUID()}.xlsx`;
+}
+
+export function isLogisticsWorkbook(name: string) {
+  return /^改期核验-.*\.xlsx$/i.test(name);
 }
 
 export function reportDeliveryWindow(row: ReportRow): CurrentDeliveryWindow | null {

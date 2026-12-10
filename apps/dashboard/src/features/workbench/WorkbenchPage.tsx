@@ -33,7 +33,7 @@ export function WorkbenchPage({ view, navigate, ready, assetSlots,
     case "synthetic-performer":
       return <SyntheticPerformerWorkbench onBack={onBack} />;
     case FBA_LOGISTICS_TASK_VIEW:
-      return <FbaLogisticsWorkbench ready={ready} onBack={onBack} onOpenSession={onOpenSession}
+      return <FbaLogisticsWorkbench ready={ready} defaultDirectory={defaultDirectory} onBack={onBack} onOpenSession={onOpenSession}
         onInstallSkill={() => navigate("team-skills")} />;
     case "amazon-v2-settings":
       return <AmazonV2SettingsWorkbench onBack={onBack} />;

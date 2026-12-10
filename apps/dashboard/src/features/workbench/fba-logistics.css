@@ -7,6 +7,14 @@
   padding: var(--space-16) 0;
 }
 
+.fba-logistics .fba-logistics-results {
+  position: static;
+}
+
+.fba-logistics-setup .fba-logistics-select {
+  width: 100%;
+}
+
 .fba-logistics-bar {
   display: flex;
   flex-wrap: wrap;
@@ -18,10 +26,6 @@
   display: block;
   margin-bottom: var(--space-4);
   color: var(--text-soft);
-}
-
-.fba-logistics-bar .fba-logistics-select {
-  width: min(15rem, 100%);
 }
 
 .fba-logistics-batch .fba-logistics-bar .fba-logistics-select {

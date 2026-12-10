@@ -6,7 +6,7 @@ import { useUserSkillsQuery } from "../../api/queries";
 import { sessionActions } from "../../api/session-actions";
 import { useUiText } from "../../shared/i18n";
 import { Button, IconButton } from "../../shared/ui/button";
-import { Checkbox, CheckboxChip } from "../../shared/ui/choice";
+import { Checkbox, CheckboxChip, Switch } from "../../shared/ui/choice";
 import { Dialog } from "../../shared/ui/dialog";
 import { Input, Select } from "../../shared/ui/field";
 import { Notice } from "../../shared/ui/notice";
@@ -14,16 +14,18 @@ import { Table } from "../../shared/ui/table";
 import { ViewNav } from "../../shared/ui/tabs";
 import { errorText, failureOf, filesApi } from "../file-preview/api";
 import { OpenFileButton } from "../file-preview/OpenFileButton";
+import { FullAccessConfirmation } from "../sessions/permissions";
 import { runState, settled } from "./skill-task-run";
 import {
   FBA_LOGISTICS_SKILL, FORWARDERS_FILE, REVIEW_FILE, SCAN_FILE, STORES_FILE,
-  amazonDeliveryWeek, deliveryEditBlock, deliveryEditPrompt,
-  loadLogisticsRuns, loadStoreLookup, logisticsOutput, logisticsPrompt, logisticsStoreLabel, missingLogisticsHint, parseForwarders, parseReview, parseScan,
+  amazonDeliveryWeek, deliveryEditBlock, deliveryEditPrompt, isDeliveryWeekUnavailable, isLogisticsWorkbook,
+  loadLogisticsFullAccess, loadLogisticsRuns, loadStoreLookup, logisticsOutput, logisticsPrompt, logisticsStoreLabel, logisticsWorkbookName, missingLogisticsHint, parseForwarders, parseReview, parseScan,
   parseStores, readLogisticsJson, rememberLogisticsRun, reportDeliveryWindow, reviewDecision, reviewDecisionOrder, reviewFields,
-  storeLookup, storeLookupPrompt, trackingFields, showForwarderAttempts,
+  saveLogisticsFullAccess, sendLogisticsTask, storeLookup, storeLookupPrompt, trackingFields, showForwarderAttempts,
   type CurrentDeliveryWindow, type LogisticsRun, type LogisticsTurn, type ReportRow, type ReviewDecision,
 } from "./fba-logistics-run";
 import { WorkbenchPageHeader } from "./page-header";
+import "./skill-task.css";
 import "./fba-logistics.css";
 
 const POLL_MS = 4_000;
@@ -39,7 +41,6 @@ function offsetMonth(month: string, months: number) {
   result.setUTCMonth(result.getUTCMonth() + months);
   return result.toISOString().slice(0, 10);
 }
-const forwarderLabels: Record<string, string> = { feiwo: "飞沃 · Feiwo", wesa: "威飒 · Wesa", tiantai: "天泰 · Tiantai", yuntuo: "云驼 · Yuntuo" };
 const forwarderDone = new Set(["matched", "provided_tracking"]);
 const reviewColumns = [
   ["fba"], ["decision"], ["reason"], ["deadline"], ["store"],
@@ -156,8 +157,7 @@ function DateEditDialog({ rows, storeName, currentWindow, allowed, pending, erro
   const month = shownMonth ?? (initialDate >= currentMonth ? `${initialDate.slice(0, 7)}-01` : currentMonth);
   const week = amazonDeliveryWeek(date);
   const unchanged = !!week && currentWindow?.start === week.start && currentWindow.end === week.end;
-  const isUnavailable = (start: string, end: string) => rows.some(row => row.candidate_status === "不可选"
-    && start === row.candidate_start && end === row.candidate_end);
+  const isUnavailable = (start: string, end: string) => rows.some(row => isDeliveryWeekUnavailable(row, { start, end }));
   const unavailable = !!week && isUnavailable(week.start, week.end);
   const nextMonth = offsetMonth(month, 1);
   const firstVisibleWeek = amazonDeliveryWeek(month)!.start;
@@ -175,7 +175,7 @@ function DateEditDialog({ rows, storeName, currentWindow, allowed, pending, erro
     timeZone: "Asia/Shanghai", dateStyle: "long", timeStyle: "short", hourCycle: "h23",
   }).format(cutoff);
   const close = () => { if (!pending) onClose(); };
-  return <Dialog size="lg" title={copy.dialogTitle} closeLabel={filePreview.close} busy={pending} onClose={close}
+  return <Dialog size="lg" title={copy.dialogTitle} closeLabel={filePreview.close} busy={pending} onClose={close} className="fba-logistics-date-dialog"
       description={copy.hint}
       footerStart={<span className="fba-logistics-meta">{copy.selection(rows.length)}</span>}
       footer={<>
@@ -260,8 +260,11 @@ function DateEditDialog({ rows, storeName, currentWindow, allowed, pending, erro
   </Dialog>;
 }
 
-export function FbaLogisticsWorkbench({ ready, onBack, onOpenSession, onInstallSkill }: {
+type LogisticsAction = { action: "stores" | "scan" | "resume" | "export" } | { action: "date-change"; date: string };
+
+export function FbaLogisticsWorkbench({ ready, defaultDirectory, onBack, onOpenSession, onInstallSkill }: {
   ready: boolean;
+  defaultDirectory: string;
   onBack(): void;
   onOpenSession(session: SessionPayload, turnId: string): Promise<void>;
   onInstallSkill(): void;
@@ -278,6 +281,8 @@ export function FbaLogisticsWorkbench({ ready, onBack, onOpenSession, onInstallS
   const [page, setPage] = useState<keyof typeof copy.pages>("review");
   const [checked, setChecked] = useState<{ turnId: string; ids: Set<string> } | null>(null);
   const [dateDialog, setDateDialog] = useState<ReportRow[] | null>(null);
+  const [fullAccess, setFullAccess] = useState(loadLogisticsFullAccess);
+  const [pendingFullAccess, setPendingFullAccess] = useState<LogisticsAction | null>(null);
   const [now, setNow] = useState(Date.now);
   const [busy, setBusy] = useState(false);
   const actionLock = useRef(false);
@@ -314,7 +319,7 @@ export function FbaLogisticsWorkbench({ ready, onBack, onOpenSession, onInstallS
     queryFn: async () => {
       try {
         const { entries } = await filesApi().call({ operation: "list", input: { session_id: batch!.sessionId, path: batch!.output } });
-        return entries.filter(entry => entry.kind === "file" && /^改期核验-.*\.xlsx$/i.test(entry.name))
+        return entries.filter(entry => entry.kind === "file" && isLogisticsWorkbook(entry.name))
           .sort((a, b) => b.name.localeCompare(a.name));
       } catch (cause) {
         if (failureOf(cause).kind === "not_found") return [];
@@ -386,9 +391,14 @@ export function FbaLogisticsWorkbench({ ready, onBack, onOpenSession, onInstallS
     finally { actionLock.current = false; setBusy(false); }
   };
 
+  const sendTask = (text: string, sessionId?: string) => sendLogisticsTask(text, {
+    sessionId, fullAccess: fullAccess.enabled, directory: defaultDirectory,
+    noWorkspace: common.noWorkspace, restorePermissionFailed: common.restorePermissionFailed,
+  });
+
   const loadStores = () => act(async () => {
     const output = logisticsOutput("stores", crypto.randomUUID());
-    const sent = await sessionActions.send({ text: storeLookupPrompt(output) });
+    const sent = await sendTask(storeLookupPrompt(output));
     const next = { sessionId: sent.session_id, turnId: sent.turn_id, output };
     storeLookup(next); setLookup(next);
   });
@@ -399,11 +409,8 @@ export function FbaLogisticsWorkbench({ ready, onBack, onOpenSession, onInstallS
     if (!target || (action !== "scan" && !source)) return;
     const now = Date.now();
     const output = source?.output ?? logisticsOutput("batch", crypto.randomUUID());
-    const file = action === "export" ? `改期核验-${new Date(now).toISOString().replace(/[:.]/g, "-")}-${crypto.randomUUID()}.xlsx` : undefined;
-    const sent = await sessionActions.send({
-      ...(source ? { session_id: source.sessionId } : {}),
-      text: logisticsPrompt(action, output, target, file),
-    });
+    const file = action === "export" ? logisticsWorkbookName(now) : undefined;
+    const sent = await sendTask(logisticsPrompt(action, output, target, file), source?.sessionId);
     const updated = { sessionId: sent.session_id, turnId: sent.turn_id, output, store: target,
       startedAt: source?.startedAt ?? now, action, ...(file ? { workbookName: file } : {}) };
     setRuns(rememberLogisticsRun(updated, runs)); setSelected(output);
@@ -420,18 +427,33 @@ export function FbaLogisticsWorkbench({ ready, onBack, onOpenSession, onInstallS
     for (const id of requested) {
       const row = current.get(id);
       if (!row || deliveryEditBlock(row, checkedAt)) throw new Error(copy.dateEdit.changed);
-      if (row.candidate_status === "不可选" && week.start === row.candidate_start && week.end === row.candidate_end) {
+      if (isDeliveryWeekUnavailable(row, week)) {
         throw new Error(copy.dateEdit.unavailableWeek);
       }
     }
     if (currentWindow?.start === week.start && currentWindow.end === week.end) return;
-    const sent = await sessionActions.send({ session_id: batch.sessionId, text: deliveryEditPrompt(batch, requested, date, week) });
+    const sent = await sendTask(deliveryEditPrompt(batch, requested, date, week), batch.sessionId);
     const updated: LogisticsRun = { ...batch, sessionId: sent.session_id, turnId: sent.turn_id, action: "date-change" };
     setRuns(rememberLogisticsRun(updated, runs));
     setSelected(updated.output);
     setDateDialog(null);
     setChecked(null);
   });
+
+  const updateFullAccess = (value: typeof fullAccess) => {
+    setFullAccess(value);
+    saveLogisticsFullAccess(value);
+  };
+  const startTask = (task: LogisticsAction, confirmedNow = false) => {
+    if (!canRun || actionLock.current) return;
+    if (fullAccess.enabled && !fullAccess.confirmed) {
+      if (!confirmedNow) { setPendingFullAccess(task); return; }
+      updateFullAccess({ enabled: true, confirmed: true });
+    }
+    if (task.action === "stores") void loadStores();
+    else if (task.action === "date-change") void changeDate(task.date);
+    else void runAction(task.action);
+  };
 
   const openConversation = (turn: LogisticsTurn) => act(async () => {
     const { session } = await sessionActions.detail({ session_id: turn.sessionId, message_limit: 1 });
@@ -452,106 +474,125 @@ export function FbaLogisticsWorkbench({ ready, onBack, onOpenSession, onInstallS
       action={<Button trailingIcon={ArrowUpRight} onClick={onInstallSkill}>{common.installSkill}</Button>}>
       {copy.skillMissing}
     </Notice> : null}
-    <section className="workbench-settings-card fba-logistics-setup" aria-label={copy.store}>
-      <label className="fba-logistics-field-label" htmlFor="fba-logistics-store">{copy.store}</label>
-      <div className="fba-logistics-bar">
-        <Select id="fba-logistics-store" className="fba-logistics-select" value={store ? store.id : ""} disabled={!stores.length || lookupRunning}
-          onChange={event => setStoreId(event.target.value)}>
-          <option value="">{copy.chooseStore}</option>
-          {stores.map(item => <option key={item.id} value={item.id}>{logisticsStoreLabel(item.name)}</option>)}
-        </Select>
-        <Button icon={RefreshCw} loading={lookupRunning} disabled={!canRun} onClick={() => void loadStores()}>
-          {lookup ? copy.refreshStores : copy.loadStores}
-        </Button>
-        <Button variant="primary" icon={Play} disabled={!canRun || !store} onClick={() => void runAction("scan")}>{copy.start}</Button>
-        <span className="fba-logistics-meta">{copy.scope}</span>
-      </div>
-      {lookup && (lookupRunning || (lookupDone && !stores.length)) ? <Notice className="fba-logistics-lookup"
-        action={<>
-          <Button trailingIcon={ArrowUpRight} disabled={busy} onClick={() => void openConversation(lookup)}>{common.openConversation}</Button>
-          {lookupRunning && lookupState && lookupState !== "stopping" && <Button icon={Square} disabled={busy} onClick={() => void stop(lookup, lookupState === "queued")}>{common.stop}</Button>}
-        </>}>
-        {lookupMessage}
-      </Notice> : null}
-    </section>
     {issues.size ? <Notice tone="danger" className="workbench-detail-notice">{[...issues].join("\n")}</Notice> : null}
-    {latest && (
-      <section className="workbench-settings-card fba-logistics-batch" aria-label={copy.batch}>
-        <label className="fba-logistics-field-label" htmlFor="fba-logistics-batch">{copy.batches}</label>
-        <div className="fba-logistics-bar">
-          <Select id="fba-logistics-batch" className="fba-logistics-select" value={batch?.output ?? ""}
-            onChange={event => { setSelected(event.target.value || null); setChecked(null); }}>
-            <option value="">{copy.chooseBatch}</option>
-            {runs.map(item => <option key={item.output} value={item.output}>{logisticsStoreLabel(item.store.name)} · {dateTime(item.startedAt)}</option>)}
-          </Select>
-          {batch && <>
-            <div className="fba-logistics-status-group fba-logistics-meta">
-              <span role="status">{working && batch.action === "export" ? `${copy.exporting} · `
-                : working && batch.action === "date-change" ? `${copy.dateEdit.submitting} · ` : ""}{batchLabel}</span>
-              {withoutDates > 0 && <span>{copy.withoutDates(withoutDates)}</span>}
+    <div className="skill-task-layout">
+      <div className="skill-task-side">
+        <section className="workbench-settings-card skill-task-form fba-logistics-setup" aria-label={copy.store}>
+          <div>
+            <label className="fba-logistics-field-label" htmlFor="fba-logistics-store">{copy.store}</label>
+            <Select id="fba-logistics-store" className="fba-logistics-select" value={store ? store.id : ""} disabled={!stores.length || lookupRunning}
+              onChange={event => setStoreId(event.target.value)}>
+              <option value="">{copy.chooseStore}</option>
+              {stores.map(item => <option key={item.id} value={item.id}>{logisticsStoreLabel(item.name)}</option>)}
+            </Select>
+          </div>
+          <div className="skill-task-access">
+            <Switch className="skill-task-switch" checked={fullAccess.enabled} disabled={busy}
+              aria-describedby="fba-logistics-full-access-hint"
+              onChange={event => updateFullAccess({ ...fullAccess, enabled: event.target.checked })}>
+              {common.fullAccess}
+            </Switch>
+            <p id="fba-logistics-full-access-hint" className="skill-task-hint">{common.fullAccessHint}</p>
+          </div>
+          <div className="fba-logistics-bar">
+            <Button icon={RefreshCw} loading={lookupRunning} disabled={!canRun} onClick={() => startTask({ action: "stores" })}>
+              {lookup ? copy.refreshStores : copy.loadStores}
+            </Button>
+            <Button variant="primary" icon={Play} disabled={!canRun || !store} onClick={() => startTask({ action: "scan" })}>{copy.start}</Button>
+            <span className="fba-logistics-meta">{copy.scope}</span>
+          </div>
+          {lookup && (lookupRunning || (lookupDone && !stores.length)) ? <Notice className="fba-logistics-lookup"
+            action={<>
+              <Button trailingIcon={ArrowUpRight} disabled={busy} onClick={() => void openConversation(lookup)}>{common.openConversation}</Button>
+              {lookupRunning && lookupState && lookupState !== "stopping" && <Button icon={Square} disabled={busy} onClick={() => void stop(lookup, lookupState === "queued")}>{common.stop}</Button>}
+            </>}>
+            {lookupMessage}
+          </Notice> : null}
+        </section>
+      </div>
+      <div className="skill-task-main fba-logistics-results">
+        {latest && (
+          <section className="workbench-settings-card fba-logistics-batch" aria-label={copy.batch}>
+            <label className="fba-logistics-field-label" htmlFor="fba-logistics-batch">{copy.batches}</label>
+            <div className="fba-logistics-bar">
+              <Select id="fba-logistics-batch" className="fba-logistics-select" value={batch?.output ?? ""}
+                onChange={event => { setSelected(event.target.value || null); setChecked(null); }}>
+                <option value="">{copy.chooseBatch}</option>
+                {runs.map(item => <option key={item.output} value={item.output}>{logisticsStoreLabel(item.store.name)} · {dateTime(item.startedAt)}</option>)}
+              </Select>
+              {batch && <>
+                <div className="fba-logistics-status-group fba-logistics-meta">
+                  <span role="status">{working && batch.action === "export" ? `${copy.exporting} · `
+                    : working && batch.action === "date-change" ? `${copy.dateEdit.submitting} · ` : ""}{batchLabel}</span>
+                  {withoutDates > 0 && <span>{copy.withoutDates(withoutDates)}</span>}
+                </div>
+                <Button trailingIcon={ArrowUpRight} disabled={busy || !ready} onClick={() => void openConversation(batch)}>{common.openConversation}</Button>
+                {working && state !== "stopping" ? <Button icon={Square} disabled={busy} onClick={() => void stop(batch, state === "queued")}>{common.stop}</Button> : null}
+                <Button icon={RefreshCw} disabled={busy || !ready} onClick={() => void refresh()}>{common.refresh}</Button>
+                <Button icon={Play} disabled={!canRun || !state || state === "missing"} onClick={() => startTask({ action: "resume" })}>{copy.resume}</Button>
+                <Button icon={Download} disabled={!canRun || !state || state === "missing" || !report.data} onClick={() => startTask({ action: "export" })}>{copy.export}</Button>
+              </>}
             </div>
-            <Button trailingIcon={ArrowUpRight} disabled={busy || !ready} onClick={() => void openConversation(batch)}>{common.openConversation}</Button>
-            {working && state !== "stopping" ? <Button icon={Square} disabled={busy} onClick={() => void stop(batch, state === "queued")}>{common.stop}</Button> : null}
-            <Button icon={RefreshCw} disabled={busy || !ready} onClick={() => void refresh()}>{common.refresh}</Button>
-            <Button icon={Play} disabled={!canRun || !state || state === "missing"} onClick={() => void runAction("resume")}>{copy.resume}</Button>
-            <Button icon={Download} disabled={!canRun || !state || state === "missing" || !report.data} onClick={() => void runAction("export")}>{copy.export}</Button>
-          </>}
-        </div>
-        {batch && (workbook ? <div className="fba-logistics-bar fba-logistics-workbook">
-          <span>{workbook.name}</span><OpenFileButton file={{ session_id: batch.sessionId, kind: "workspace", path: workbook.path }} label />
-        </div> : batch.action === "export" && state && settled(state) && workbooks.data
-          ? <p className="workbench-note">{copy.noWorkbook}</p> : null)}
-      </section>
-    )}
-    {batch ? <>
-      <ViewNav<keyof typeof copy.pages> label={copy.title} value={page} onSelect={setPage}
-        items={(["review", "tracking"] as const).map(id => ({ id, label: copy.pages[id] }))} />
-      {page === "review" && !!rows?.length && <div className="fba-logistics-bar fba-logistics-review-actions">
-        <Button icon={CalendarDays} disabled={!canEditBatch || !chosen.length} onClick={() => { setError(""); setDateDialog(chosen); }}>
-          {copy.dateEdit.title}
-        </Button>
-        <span className="fba-logistics-meta" role="status">{copy.dateEdit.selection(chosen.length)}</span>
-        {decisionGroups.size > 0 && <div className="fba-logistics-decision-select" role="group" aria-label={copy.dateEdit.selectByDecision}>
-          <span className="fba-logistics-meta" aria-hidden="true">{copy.dateEdit.selectByDecision}</span>
-          {reviewDecisionOrder.map(decision => {
-            const group = decisionGroups.get(decision);
-            if (!group) return null;
-            const checked = [...group].every(id => chosenIds.has(id));
-            return <CheckboxChip key={decision} checked={checked} disabled={!canEditBatch}
-              onChange={() => toggleSelection(group, checked)}>
-              {copy.dateEdit.decisions[decision]} · {group.size}
-            </CheckboxChip>;
-          })}
-        </div>}
-      </div>}
-      {rows?.length ? <ReportTable groups={page === "review" ? reviewColumns : trackingColumns} rows={rows} title={copy.pages[page]}
-        logisticsHints={page === "review" ? logisticsHints : undefined}
-        selection={page === "review" ? {
-          blocked, decisions, chosen: chosenIds, disabled: !canEditBatch,
-          toggle: id => toggleSelection([id], chosenIds.has(id)),
-          toggleAll: () => pick(new Set(chosen.length === editable.length ? [] : editable.map(row => String(row.fba)))),
-        } : undefined} />
-        : <p className="workbench-note">{page === "tracking" ? copy.noTracking : polling && !scan.data ? copy.waitingForScan : copy.noReview}</p>}
-      {page === "review" && showProgress.length > 0 ? <section className="fba-logistics-progress" aria-label={copy.progress}>
-        <h2>{copy.progress}</h2>
-        <ul>{showProgress.map(job => {
-          const hint = logisticsHints.get(job.fba);
-          return <li key={job.fba}>
-            <strong>{job.fba}</strong> {job.warehouse} <span>{hint ? copy.noLogisticsRecord : copy.jobs[job.status] ?? job.status}</span>
-            {hint && !reviewed.has(job.fba) && <small>{hint}</small>}
-            {job.retryAt && <small>{copy.retryAt} {displayTime(job.retryAt)}</small>}
-            {job.attempts.length > 0 && showForwarderAttempts(job, state === "completed") && <details className="fba-logistics-diagnostics">
-              <summary>{copy.diagnostics}</summary>
-              {job.attempts.map(attempt => <div key={attempt.provider}>
-                <p>{forwarderLabels[attempt.provider] ?? attempt.provider} · {copy.attempts[attempt.status] ?? attempt.status}</p>
-                {attempt.message && <pre>{attempt.message}</pre>}
-              </div>)}
-            </details>}
-          </li>;
-        })}</ul>
-      </section> : null}
-    </> : !latest && <p className="workbench-note">{copy.noBatch}</p>}
+            {batch && (workbook ? <div className="fba-logistics-bar fba-logistics-workbook">
+              <span>{workbook.name}</span><OpenFileButton file={{ session_id: batch.sessionId, kind: "workspace", path: workbook.path }} label />
+            </div> : batch.action === "export" && state && settled(state) && workbooks.data
+              ? <p className="workbench-note">{copy.noWorkbook}</p> : null)}
+          </section>
+        )}
+        {batch ? <>
+          <ViewNav<keyof typeof copy.pages> label={copy.title} value={page} onSelect={setPage}
+            items={(["review", "tracking"] as const).map(id => ({ id, label: copy.pages[id] }))} />
+          {page === "review" && !!rows?.length && <div className="fba-logistics-bar fba-logistics-review-actions">
+            <Button icon={CalendarDays} disabled={!canEditBatch || !chosen.length} onClick={() => { setError(""); setDateDialog(chosen); }}>
+              {copy.dateEdit.title}
+            </Button>
+            <span className="fba-logistics-meta" role="status">{copy.dateEdit.selection(chosen.length)}</span>
+            {decisionGroups.size > 0 && <div className="fba-logistics-decision-select" role="group" aria-label={copy.dateEdit.selectByDecision}>
+              <span className="fba-logistics-meta" aria-hidden="true">{copy.dateEdit.selectByDecision}</span>
+              {reviewDecisionOrder.map(decision => {
+                const group = decisionGroups.get(decision);
+                if (!group) return null;
+                const checked = [...group].every(id => chosenIds.has(id));
+                return <CheckboxChip key={decision} checked={checked} disabled={!canEditBatch}
+                  onChange={() => toggleSelection(group, checked)}>
+                  {copy.dateEdit.decisions[decision]} · {group.size}
+                </CheckboxChip>;
+              })}
+            </div>}
+          </div>}
+          {rows?.length ? <ReportTable groups={page === "review" ? reviewColumns : trackingColumns} rows={rows} title={copy.pages[page]}
+            logisticsHints={page === "review" ? logisticsHints : undefined}
+            selection={page === "review" ? {
+              blocked, decisions, chosen: chosenIds, disabled: !canEditBatch,
+              toggle: id => toggleSelection([id], chosenIds.has(id)),
+              toggleAll: () => pick(new Set(chosen.length === editable.length ? [] : editable.map(row => String(row.fba)))),
+            } : undefined} />
+            : <p className="workbench-note">{page === "tracking" ? copy.noTracking : polling && !scan.data ? copy.waitingForScan : copy.noReview}</p>}
+          {page === "review" && showProgress.length > 0 ? <section className="fba-logistics-progress" aria-label={copy.progress}>
+            <h2>{copy.progress}</h2>
+            <ul>{showProgress.map(job => {
+              const hint = logisticsHints.get(job.fba);
+              return <li key={job.fba}>
+                <strong>{job.fba}</strong> {job.warehouse} <span>{hint ? copy.noLogisticsRecord : copy.jobs[job.status] ?? job.status}</span>
+                {hint && !reviewed.has(job.fba) && <small>{hint}</small>}
+                {job.retryAt && <small>{copy.retryAt} {displayTime(job.retryAt)}</small>}
+                {job.attempts.length > 0 && showForwarderAttempts(job, state === "completed") && <details className="fba-logistics-diagnostics">
+                  <summary>{copy.diagnostics}</summary>
+                  {job.attempts.map(attempt => <div key={attempt.provider}>
+                    <p>{copy.forwarderLabels[attempt.provider] ?? attempt.provider} · {copy.attempts[attempt.status] ?? attempt.status}</p>
+                    {attempt.message && <pre>{attempt.message}</pre>}
+                  </div>)}
+                </details>}
+              </li>;
+            })}</ul>
+          </section> : null}
+        </> : !latest && <p className="workbench-note">{copy.noBatch}</p>}
+      </div>
+    </div>
     {dateDialog && batch && <DateEditDialog rows={dateDialog} storeName={batch.store.name} currentWindow={currentWindow} allowed={canEditBatch} pending={busy} error={error}
-      onClose={() => { setDateDialog(null); setError(""); }} onSubmit={date => void changeDate(date)} />}
+      onClose={() => { setDateDialog(null); setError(""); }} onSubmit={date => startTask({ action: "date-change", date })} />}
+    {pendingFullAccess && <FullAccessConfirmation pending={busy} ready={canRun} error="" confirmLabel={common.confirmStart}
+      onCancel={() => setPendingFullAccess(null)}
+      onConfirm={() => { setPendingFullAccess(null); startTask(pendingFullAccess, true); }} />}
   </section>;
 }
