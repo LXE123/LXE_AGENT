@@ -52,6 +52,7 @@ export function SessionDetailView({
   newConversation,
   runtimeReady,
   runtimeUnavailableMessage,
+  modelSetupActions,
   loading,
   error,
   hasOlder,
@@ -86,6 +87,7 @@ export function SessionDetailView({
   newConversation: boolean;
   runtimeReady: boolean;
   runtimeUnavailableMessage: string;
+  modelSetupActions?: React.ReactNode;
   loading: boolean;
   error: string;
   hasOlder: boolean;
@@ -173,6 +175,7 @@ export function SessionDetailView({
         <div className={showStart ? "conversation-composer-dock conversation-start" : "conversation-composer-dock"}>
           {showStart && <h1>{t.welcome.greetingAnonymous}</h1>}
           {showStart && workspaceControl}
+          {modelSetupActions}
           <ConversationComposer
             quoteRef={quoteRef}
             permissionSessionId={session?.session_id ?? ""}

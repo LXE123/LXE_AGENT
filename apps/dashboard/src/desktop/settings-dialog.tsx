@@ -49,7 +49,6 @@ function DesktopSettingsNavigation({
   language,
   setup,
   cloud,
-  showStatus,
   onLanguageChange,
   onSelect,
 }: {
@@ -61,7 +60,6 @@ function DesktopSettingsNavigation({
   language: Language;
   setup: DesktopSetupState;
   cloud: DesktopCloudState;
-  showStatus: boolean;
   onLanguageChange: (language: Language) => void;
   onSelect: (section: DesktopSettingsSection) => void;
 }) {
@@ -82,7 +80,7 @@ function DesktopSettingsNavigation({
       ["feishu", t.desktop.sectionTitles.feishu, desktopSettingsSectionStatus(t.desktop, "feishu", setup), Feather],
     ] },
     { label: t.desktop.computerGroup, items: [
-      ...(showStatus ? [["status", t.desktop.sectionTitles.status, t.home.componentStates[health?.gateway ?? "starting"], Activity] as [DesktopSettingsSection, string, string, LucideIcon]] : []),
+      ["status", t.desktop.sectionTitles.status, t.home.componentStates[health?.gateway ?? "starting"], Activity],
       ["logging", t.desktop.sectionTitles.logging, desktopSettingsSectionStatus(t.desktop, "logging", setup), ScrollText],
     ] },
   ];
@@ -116,14 +114,14 @@ function DesktopSettingsNavigation({
 
   return (
     <nav aria-label={t.desktop.menuAria} className="desktop-settings-nav">
-      {showStatus ? <h2 className="desktop-settings-nav-title" id="desktop-settings-title">{t.desktop.settingsTitle}</h2> : null}
-      {showStatus ? <div className="desktop-settings-search">
+      <h2 className="desktop-settings-nav-title" id="desktop-settings-title">{t.desktop.settingsTitle}</h2>
+      <div className="desktop-settings-search">
         <Search aria-hidden size={ICON.md} />
         <input aria-label={t.desktop.searchSettings} placeholder={t.desktop.searchSettings}
           value={search} onChange={event => setSearch(event.target.value)}
           onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }} type="search" />
         {search ? <IconButton size="sm" icon={X} label={t.desktop.clearSearch} onClick={() => setSearch("")} /> : null}
-      </div> : null}
+      </div>
       <div className="desktop-settings-nav-list">
         {filteredGroups.map(group => <div className="desktop-settings-nav-section" key={group.label}>
           <p className="desktop-settings-nav-group">{group.label}</p>
@@ -205,7 +203,7 @@ export function DesktopSettingsWorkspace({ settings, preferences }: {
   settings: DesktopSettings;
   preferences: DesktopSettingsPreferences;
 }) {
-  const { form, setup, health, cloud, saving, onboarding, restarting, activeSettingsSection,
+  const { form, setup, health, cloud, saving, restarting, activeSettingsSection,
     sectionHeadingRef, notice, error, actions } = settings;
   const { fontSize, language, onLanguageChange } = preferences;
   const baseline = desktopSettingsForm(setup);
@@ -222,10 +220,9 @@ export function DesktopSettingsWorkspace({ settings, preferences }: {
         onLanguageChange={onLanguageChange}
         onSelect={actions.selectSettingsSection}
         setup={setup}
-        showStatus={!onboarding}
       />
       <div className="desktop-settings-content">
-        {!onboarding && activeSettingsSection === "status" ? (
+        {activeSettingsSection === "status" ? (
           <DesktopStatusPanel
             headingRef={sectionHeadingRef}
             health={health}
