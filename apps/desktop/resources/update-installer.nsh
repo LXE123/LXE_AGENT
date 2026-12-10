@@ -166,55 +166,19 @@ Function LxeInstallFailure
   Quit
 FunctionEnd
 
-# $R1 is the combined 7za output captured by nsExec. Keep the first ERROR:
-# even when it occurs in the middle of a line (e.g. "Open ERROR: ...").
-Function LxeReadExtractionReason
-  StrCpy $LxeReasonText "7-Zip exit code $LxeResultCode"
-  StrCpy $R2 0
-  ${Do}
-    StrCpy $R3 $R1 6 $R2
-    ${If} $R3 == ""
-      Return
-    ${EndIf}
-    ${If} $R3 S== "ERROR:"
-      ${Break}
-    ${EndIf}
-    IntOp $R2 $R2 + 1
-  ${Loop}
-  StrCpy $R4 $R2
-  StrCpy $R5 0
-  ${Do}
-    StrCpy $R3 $R1 1 $R2
-    ${If} $R3 == ""
-    ${OrIf} $R3 == "$\r"
-    ${OrIf} $R3 == "$\n"
-      ${Break}
-    ${EndIf}
-    IntOp $R2 $R2 + 1
-    ${If} $R3 != " "
-    ${AndIf} $R3 != "$\t"
-      IntOp $R5 $R2 - $R4
-    ${EndIf}
-  ${Loop}
-  StrCpy $LxeReasonText $R1 $R5 $R4
-  ${If} $R5 > 600
-    StrCpy $LxeReasonText $LxeReasonText 600
-    StrCpy $LxeReasonText "$LxeReasonText..."
-  ${EndIf}
-FunctionEnd
-
 !macro LxeExtractPayload FILE
-  nsExec::ExecToStack '"$PLUGINSDIR\lxe-7za.exe" x -y -bd -bb0 "-o$INSTDIR" "${FILE}"'
+  nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\lxe-extract.ps1" -ArchivePath "${FILE}" -Destination "$INSTDIR" -ResultPath "$LxeResult" -ReasonPath "$LxeReason"'
   Pop $LxeResultCode
   Pop $R1
   ${If} $LxeResultCode != 0
-    FileOpen $R2 "$LxeResult" w
-    ${If} $R2 != ""
-      FileWrite $R2 "7za exit: $LxeResultCode$\r$\n"
-      Call LxeWriteLogUTF8
-      FileClose $R2
+    Call LxeReadFailureReason
+    ${If} $LxeReasonText == ""
+      # The helper itself may have failed to start.
+      StrCpy $LxeReasonText $R1
+      ${If} $LxeReasonText == ""
+        StrCpy $LxeReasonText "Extraction helper exit: $LxeResultCode"
+      ${EndIf}
     ${EndIf}
-    Call LxeReadExtractionReason
     Push $LxeResultCode
     Call LxeCleanupApplication
     Pop $LxeResultCode
@@ -258,6 +222,7 @@ FunctionEnd
     Abort "Could not create staging directory: $LxeStage"
   ${EndIf}
   File /oname=$PLUGINSDIR\lxe-7za.exe "${LXE_SEVENZIP_PATH}"
+  File /oname=$PLUGINSDIR\lxe-extract.ps1 "${PROJECT_DIR}\resources\extract-update.ps1"
   File /oname=$PLUGINSDIR\lxe-update-files.ps1 "${PROJECT_DIR}\resources\update-files.ps1"
   StrCpy $INSTDIR $LxeStage
   SetOutPath $INSTDIR
