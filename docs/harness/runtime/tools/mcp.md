@@ -168,6 +168,8 @@ stdio 保留 SDK 原本的探测子进程机制，只记录 SDK 建连与工具�
 
 内置的 `imagegen` MCP 服务提供 `openai_imagegen` 和 `volcengine_imagegen` 两个工具，默认使用 `codemode` 暴露方式。每次调用返回模型名称和 PNG 文件路径，脚本可以把这个路径传给另一家供应商继续编辑。生成的图片可以在桌面端通过文件链接打开，也可以在右侧预览。
 
+独立的 `videogen` 服务通过 Code Mode 提供 `aliyun_videogen`。首次调用提交 HappyWan 任务并返回任务 ID；用同一个工具传入 ID 可以等待结果，并将成片保存到工作区的 `.lxeagent/artifacts/videos/`。桌面端通过专用本机管道按次提供北京地域的百炼凭据。七种用法和本地素材传递方式见[视频生成与编辑 Skill](../../../../skills/videogen/SKILL.md)。
+
 agentcli 在 `mcp_servers` 目录中列出当前平台已启用的 `codemode` 和 `deferred` 服务。每行给出命名空间、发现入口和一句简介，例如 `- mcp__lxe_desktop (codemode): Manage scheduled tasks in the desktop app.`。简介优先取配置 `connector_description` 的首行，其次取当前连接的服务端 instructions 首行。两者都为空时只列名称和入口。没有符合条件的服务时省略整段。
 
 第一轮把目录放在初始指令里。后续每一步模型调用重新检查目录，即使仍在同一轮内。支持中途指令的模型会在观察到变化的位置收到新版目录，最后一个服务撤下时会收到目录已清空的说明。其他模型在开头的指令里收到最新目录。续聊和分叉按各自的历史回放，压缩摘要保存截断处生效的目录和工具清单。各模型的请求布局见 [模型目录与选择](../../llm/provider_catalog.md)。

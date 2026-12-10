@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import type {
   CredentialSource,
   DesktopModelProvider,
+  DesktopLocalModelProvider,
   DesktopLocalModelCredentialInput,
   DesktopSetupInput,
   DesktopSetupState,
@@ -127,11 +128,14 @@ export class DesktopSetupService {
       local_provider: localProvider,
       credential_source: config.llm.credential_source,
       managed_model_configured: managedModelConfigured,
-      local_model_providers: this.catalog.providers.map((provider) => ({
+      local_model_providers: this.catalog.providers.map<DesktopLocalModelProvider>((provider) => ({
         provider: provider.name,
         label: provider.label,
         configured: Boolean(localAuth.configured[provider.name]),
-      })).concat({ provider: "volcengine", label: "火山方舟", configured: Boolean(localAuth.configured.volcengine) }),
+      })).concat(
+        { provider: "volcengine", label: "火山方舟", configured: Boolean(localAuth.configured.volcengine) },
+        { provider: "bailian", label: "阿里云百炼", configured: Boolean(localAuth.configured.bailian && localAuth.bailianWorkspaceId), workspace_id: localAuth.bailianWorkspaceId },
+      ),
       local_auth_path: this.auth.path,
       local_auth_error: localAuth.error,
       workspace_root: workspaceRoot,
@@ -371,9 +375,15 @@ export class DesktopSetupService {
     this.repository.commit(config, secrets);
   }
 
+  bailianCredentials() {
+    const snapshot = this.auth.snapshot();
+    if (snapshot.error) throw new Error(snapshot.error);
+    return { apiKey: snapshot.keys.bailian ?? "", workspaceId: snapshot.bailianWorkspaceId };
+  }
+
   saveLocalModelCredential(input: DesktopLocalModelCredentialInput): DesktopSetupState {
-    if (input.provider === "volcengine") {
-      this.auth.save(input.provider, input.api_key);
+    if (input.provider === "volcengine" || input.provider === "bailian") {
+      this.auth.save(input.provider, input.api_key, input.workspace_id?.trim());
       return this.state();
     }
     const provider = this.catalog.requireProvider(input.provider);
@@ -398,7 +408,7 @@ export class DesktopSetupService {
   }
 
   deleteLocalModelCredential(provider: DesktopModelProvider): DesktopSetupState {
-    if (provider === "volcengine") {
+    if (provider === "volcengine" || provider === "bailian") {
       this.auth.delete(provider);
       return this.state();
     }

@@ -19,6 +19,7 @@
         "@lxe/imagegen-mcp": "workspace:*",
         "@lxe/protocol": "workspace:*",
         "@lxe/runtime": "workspace:*",
+        "@lxe/videogen-mcp": "workspace:*",
         "@modelcontextprotocol/client": "2.3.1",
         "@zip.js/zip.js": "2.25.0",
         "proper-lockfile": "4.1.2",
@@ -181,6 +182,20 @@
         "@lxe/protocol": "workspace:*",
         "@lxe/runtime": "workspace:*",
         "@modelcontextprotocol/server": "2.3.1",
+      },
+      "devDependencies": {
+        "@types/bun": "1.4.2",
+        "typescript": "7.0.2",
+      },
+    },
+    "packages/mcp/videogen": {
+      "name": "@lxe/videogen-mcp",
+      "version": "0.1.0",
+      "dependencies": {
+        "@lxe/protocol": "workspace:*",
+        "@lxe/runtime": "workspace:*",
+        "@modelcontextprotocol/server": "2.3.1",
+        "ajv": "8.20.0",
       },
       "devDependencies": {
         "@types/bun": "1.4.2",
@@ -425,6 +440,8 @@
     "@lxe/protocol": ["@lxe/protocol@workspace:packages/foundation/protocol"],
 
     "@lxe/runtime": ["@lxe/runtime@workspace:packages/agent/runtime"],
+
+    "@lxe/videogen-mcp": ["@lxe/videogen-mcp@workspace:packages/mcp/videogen"],
 
     "@malept/cross-spawn-promise": ["@malept/cross-spawn-promise@2.0.0", "", { "dependencies": { "cross-spawn": "^7.0.1" } }, "sha512-1DpKU0Z5ThltBwjNySMC14g0CkbyhCaz9FkhxqNsZI6uAPJXFS8cMXlBKo26FJ8ZuW6S9GCMcR9IO5k2X5/9Fg=="],
 

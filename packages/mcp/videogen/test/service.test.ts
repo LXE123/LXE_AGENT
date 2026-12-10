@@ -1,0 +1,129 @@
+import { afterEach, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { ExecutionPaths } from "@lxe/runtime/permissions/execution-paths";
+import type { harnessFetch } from "@lxe/runtime/network/fetch";
+import { createVideoService } from "../src/service";
+import { parseRequest } from "../src/request";
+
+const url = "https://media.example/item";
+const first = { type: "first_frame", source: url };
+const last = { type: "last_frame", source: url };
+const image = { type: "reference_image", source: url };
+const video = { type: "reference_video", source: url };
+const audio = { type: "reference_audio", source: url };
+const roots: string[] = [];
+afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
+const key = "test-bailian-secret";
+function fixture(send: typeof harnessFetch) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "videogen-")));
+  roots.push(root);
+  const service = createVideoService(new ExecutionPaths(root), async () => ({ workspaceId: "ws-1", apiKey: key }), send, 0);
+  const run = (input: unknown, mode: "workspace-write" | "read-only" = "workspace-write", signal = new AbortController().signal) =>
+    service(input, { sessionId: "session", workspaceRoot: root, mode }, signal);
+  return { root, run };
+}
+const reply = (status: string, more = {}) => Response.json({ output: { task_id: "task-a", task_status: status, ...more } });
+test.each([
+  ["text", [], "auto"], ["first", [first], "auto"], ["last", [last], "auto"], ["both", [first, last], "auto"],
+  ["reference", [image, video, audio], "reference"], ["edit", [video, image, audio], "edit"], ["extend", [video], "extend"],
+] as const)("%s maps to the HappyWan creation contract", async (_name, media, type) => {
+  let calls = 0;
+  const { run } = fixture(async (endpoint, init) => {
+    calls++;
+    expect(endpoint).toBe("https://ws-1.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis");
+    expect(init?.method).toBe("POST");
+    const headers = new Headers(init?.headers);
+    expect(headers.get("authorization")).toBe("Bearer " + key);
+    expect(headers.get("X-DashScope-Async")).toBe("enable");
+    expect(headers.has("X-DashScope-OssResourceResolve")).toBe(false);
+    expect(JSON.parse(String(init?.body))).toEqual({ model: "happywan", input: { prompt: "手表",
+      ...(media.length && { media: media.map(({ type, source }) => ({ type, url: source })) }) },
+      parameters: { ratio: "adaptive", duration: -1, resolution: "720P", audio: false, reference_task_type: type } });
+    return reply("PENDING");
+  });
+  expect(await run({ prompt: "手表", ...(media.length && { media }), resolution: "720P", audio: false,
+    ...(["edit", "extend"].includes(type) && { task_type: type }) })).toEqual({ task_id: "task-a", model: "happywan", status: "PENDING" });
+  expect(calls).toBe(1);
+});
+
+test("local files use a scoped OSS upload policy, with ordered and reused inputs", async () => {
+  const trace: string[] = [];
+  const { root, run } = fixture(async (endpoint, init) => {
+    const url = String(endpoint);
+    trace.push(url);
+    if (url.includes("getPolicy")) {
+      expect(url).toEndWith("model=happywan");
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer " + key);
+      return Response.json({ data: { upload_host: "https://upload.example", upload_dir: "dashscope-instant/dir",
+        oss_access_key_id: "id", signature: "sig", policy: "policy", x_oss_object_acl: "private", x_oss_forbid_overwrite: "true" } });
+    }
+    if (url === "https://upload.example") {
+      expect(new Headers(init?.headers).has("authorization")).toBe(false);
+      const form = init?.body as FormData;
+      expect(form.get("policy")).toBe("policy");
+      expect(form.get("key")).toMatch(/^dashscope-instant\/dir\/.+\.mp4$/u);
+      expect(await (form.get("file") as Blob).text()).toBe("video fixture");
+      return new Response();
+    }
+    expect(new Headers(init?.headers).get("X-DashScope-OssResourceResolve")).toBe("enable");
+    const media = JSON.parse(String(init?.body)).input.media;
+    expect(media.map((item: { type: string }) => item.type)).toEqual(["reference_video", "reference_audio", "reference_video"]);
+    expect(media[0].url).toStartWith("oss://dashscope-instant/dir/");
+    expect(media[1].url).toBe("oss://dashscope-instant/music");
+    expect(media[2]).toEqual(media[0]);
+    return reply("RUNNING");
+  });
+  writeFileSync(join(root, "clip.mp4"), "video fixture");
+  await run({ task_type: "edit", media: [{ ...video, source: "clip.mp4" }, { ...audio, source: "oss://dashscope-instant/music" }, { ...video, source: "clip.mp4" }] });
+  expect(trace).toHaveLength(3);
+});
+
+test("resume polls without submitting and publishes only a successfully downloaded MP4", async () => {
+  let requests = 0;
+  const { run } = fixture(async (url, init) => {
+    if (String(url).endsWith("/tasks/task-a")) {
+      requests++;
+      expect(init?.method ?? "GET").toBe("GET");
+      return requests < 3 ? reply("RUNNING") : reply("SUCCEEDED", { video_url: "https://video.example/result" });
+    }
+    expect(String(url)).toBe("https://video.example/result");
+    expect(new Headers(init?.headers).has("authorization")).toBe(false);
+    return new Response(Buffer.from("0000ftypisomfixture"));
+  });
+  const result = await run({ task_id: "task-a" });
+  expect(result.status).toBe("SUCCEEDED");
+  expect(readFileSync(result.path!, "utf8")).toBe("0000ftypisomfixture");
+  expect(requests).toBe(3);
+});
+
+test("bounded waits return the original task ID; errors preserve the provider detail and redact secrets", async () => {
+  let polls = 0;
+  const { run } = fixture(async () => ++polls <= 4 ? reply("PENDING") : reply("FAILED", { code: "InvalidParameter", message: "invalid source " + key }));
+  expect(await run({ task_id: "task-a" })).toMatchObject({ task_id: "task-a", status: "PENDING" });
+  expect(polls).toBe(4);
+  const error = await run({ task_id: "task-a" }).catch(e => String(e));
+  expect(error).toContain("task-a: InvalidParameter invalid source ***");
+  expect(error).not.toContain(key);
+});
+
+test("invalid input, read-only and aborted calls cannot reach the provider", async () => {
+  let calls = 0;
+  const { run } = fixture(async () => { calls++; return reply("PENDING"); });
+  for (const bad of [{}, { media: [first, first] }, { media: [last, audio] }, { task_type: "edit", media: [image] },
+    { task_type: "extend", media: [video, image] }, { task_type: "edit", media: [video], duration: 5 },
+    { prompt: "x", duration: 1 }, { prompt: "x", task_id: "task-a" }, { task_id: "../unsafe" }]) expect(() => parseRequest(bad)).toThrow();
+  await expect(run({ prompt: "x" }, "read-only")).rejects.toThrow("read-only");
+  await expect(run({ prompt: "x" }, "workspace-write", AbortSignal.abort())).rejects.toThrow();
+  expect(calls).toBe(0);
+});
+
+test("failed downloads leave no final or partial artifact; the original task can be queried again", async () => {
+  const { root, run } = fixture(async url => String(url).endsWith("/tasks/task-a")
+    ? reply("SUCCEEDED", { video_url: "https://video.example/result" }) : new Response("<html>error</html>"));
+  await expect(run({ task_id: "task-a" })).rejects.toThrow("task-a");
+  const dir = join(root, ".lxeagent/artifacts/videos");
+  expect(existsSync(dir)).toBe(true);
+  expect(readdirSync(dir)).toEqual([]);
+});

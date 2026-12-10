@@ -38,6 +38,10 @@ export function ModelCredentials({ settings }: { settings: DesktopSettings }) {
             ))}
           </Select>
         </Field>
+        {form.localProvider === "bailian" && <Field layout="row" label={t.desktop.base.bailianWorkspaceId}>
+          <Input disabled={credentialBusy} value={form.bailianWorkspaceId}
+            onChange={event => actions.updateForm({ bailianWorkspaceId: event.target.value })} />
+        </Field>}
         <Field layout="row" label={t.desktop.base.apiKey}>
           <Input
             autoComplete="new-password"
@@ -53,7 +57,7 @@ export function ModelCredentials({ settings }: { settings: DesktopSettings }) {
         <Button
           size="lg" icon={FileKey2}
           className="desktop-primary-button"
-          disabled={credentialBusy || form.localApiKey.trim().length === 0}
+          disabled={credentialBusy || !form.localApiKey.trim() || (form.localProvider === "bailian" && !form.bailianWorkspaceId.trim())}
           onClick={actions.saveLocalCredential}
         >
           {credentialBusy ? t.desktop.base.savingLocalKey : t.desktop.base.saveLocalKey}

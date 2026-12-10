@@ -133,7 +133,8 @@ export function useDesktopSettings() {
     queryClient.clear();
     setupComplete.current = next.complete;
     setSetup(next);
-    setForm((current) => current ? { ...current, localApiKey: "" } : desktopSettingsForm(next));
+    setForm((current) => current ? { ...current, localApiKey: "",
+      bailianWorkspaceId: next.local_model_providers.find(item => item.provider === "bailian")?.workspace_id ?? "" } : desktopSettingsForm(next));
     setHealth(await desktop.getHealth());
     setAppGeneration((value) => value + 1);
   };
@@ -307,7 +308,8 @@ export function useDesktopSettings() {
     setCredentialBusy(true);
     setError("");
     try {
-      await refreshCredentialSetup(await desktop.saveLocalModelCredential({ provider, api_key: apiKey }));
+      await refreshCredentialSetup(await desktop.saveLocalModelCredential({ provider, api_key: apiKey,
+        ...(provider === "bailian" && { workspace_id: form.bailianWorkspaceId.trim() }) }));
       showSuccessNotice(t.desktop.base.savedLocalKey(
         setup.local_model_providers.find((item) => item.provider === provider)?.label ?? provider,
       ));

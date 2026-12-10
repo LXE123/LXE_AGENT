@@ -14,7 +14,8 @@
     "packages/foundation/desktop-protocol",
     "packages/foundation/protocol",
     "packages/agent/runtime",
-    "packages/mcp/imagegen"
+    "packages/mcp/imagegen",
+    "packages/mcp/videogen"
   ],
   "scripts": {
     "typecheck": "bun run --filter '*' typecheck",

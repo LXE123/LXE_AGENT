@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { McpManager, SqliteRuntimeStore, ToolRegistry } from "@lxe/runtime";
-import { imageMcpConfig } from "../src/image-mcp";
+import { generationMcpConfigs } from "../src/generation-mcps";
 import { registerMcpDiscoveryTools } from "../src/mcp-discovery";
 import { AgentRunHandle } from "../src/run-handle";
 
@@ -27,7 +27,7 @@ test("Code Mode discovers the two image tools and delivers originals across prov
           && body.image[0] === "data:image/png;base64,${png}")) throw Error("unexpected provider request");
       return Response.json({data: [{b64_json: "${png}"}]});
     }}));`);
-  const server = imageMcpConfig(root);
+  const server = generationMcpConfigs(root, {}).find(item => item.name === "imagegen")!;
   server.args.unshift("--preload", mock);
   const config = { servers: [server] };
   const manager = new McpManager(config);

@@ -57,11 +57,11 @@ function readOrEmpty(path: string): Record<string, unknown> {
   }
 }
 
-export function loadMcpConfig(path: string, env: Environment, defaultCwd = "", builtin?: McpServerConfig): McpConfig {
+export function loadMcpConfig(path: string, env: Environment, defaultCwd = "", builtins: readonly McpServerConfig[] = []): McpConfig {
   try {
     const document = readOrEmpty(path);
     const config = parseMcpConfig(document, env, defaultCwd);
-    if (builtin) {
+    for (const builtin of builtins) {
       const collision = config.servers.find(server => mcpNamespace(server.name) === mcpNamespace(builtin.name));
       if (collision) {
         config.servers = config.servers.filter(server => server !== collision);

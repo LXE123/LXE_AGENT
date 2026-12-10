@@ -31,6 +31,10 @@ if (mode === "relocate-data") {
 } else if (mode === "image-mcp") {
   const { serveImageMcp } = await import("@lxe/imagegen-mcp");
   serveImageMcp(optionValue("--data-root"));
+} else if (mode === "video-mcp") {
+  const { serveVideoMcp } = await import("@lxe/videogen-mcp");
+  const { videoCredentials } = await import("./video-credentials");
+  serveVideoMcp(optionValue("--data-root"), videoCredentials);
 } else if (mode === "mcp") {
   const { runMcpCommand } = await import("./mcp-command");
   void runMcpCommand(arguments_.slice(1)).then(code => { process.exitCode = code; }).catch(error => {

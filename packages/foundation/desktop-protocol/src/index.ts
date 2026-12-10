@@ -73,7 +73,11 @@ export type CredentialSource = "local" | "cloud";
 
 export type DesktopModelProvider = string;
 
+export const VIDEO_CREDENTIAL_PIPE = "LXE_VIDEOGEN_PIPE";
+export const VIDEO_CREDENTIAL_TOKEN = "LXE_VIDEOGEN_TOKEN";
+export const BAILIAN_CREDENTIAL_METHOD = "credentials.bailian.get";
 export interface DesktopLocalModelProvider {
+  workspace_id?: string;
   provider: DesktopModelProvider;
   label: string;
   configured: boolean;
@@ -618,6 +622,7 @@ export interface DesktopSetupInput {
 }
 
 export interface DesktopLocalModelCredentialInput {
+  workspace_id?: string;
   provider: DesktopModelProvider;
   api_key: string;
 }

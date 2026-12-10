@@ -1,4 +1,4 @@
-import { imageMcpConfig, IMAGE_MCP_NAME } from "./image-mcp";
+import { generationMcpConfigs, isGenerationMcp } from "./generation-mcps";
 import { takeDesktopMcpConfig } from "./desktop-mcp";
 import { McpAccess } from "./mcp-access";
 import { McpAuthStore } from "./mcp-auth-store";
@@ -139,6 +139,7 @@ export function createAgentRuntimeHost(
     PYTHONDONTWRITEBYTECODE: "1",
   };
   const desktopMcp = takeDesktopMcpConfig(environment);
+  const builtinMcps = generationMcpConfigs(options.dataRoot, environment);
   const databasePath = String(environment.LXE_AGENT_SQLITE_DB_PATH ?? "").trim()
     || join(options.dataRoot, "db", "agent.sqlite3");
   const store = new SqliteRuntimeStore(databasePath, { legacyWorkspace: options.legacyWorkspace });
@@ -220,9 +221,8 @@ export function createAgentRuntimeHost(
   }];
   const mcpConfigPath = String(environment.LXE_MCP_CONFIG_PATH ?? "").trim()
     || join(options.dataRoot, "config", "mcp_servers.local.json");
-  const imageMcp = imageMcpConfig(options.dataRoot);
   function readMcpConfig() {
-    const config = loadMcpConfig(mcpConfigPath, environment, "", imageMcp);
+    const config = loadMcpConfig(mcpConfigPath, environment, "", builtinMcps);
     for (const error of config.errors ?? []) logger.warn("mcp_config_error", { error });
     if (desktopMcp) {
       if (config.servers.some(server => mcpNamespace(server.name) === mcpNamespace(desktopMcp.name))) throw new Error("The mcp__lxe_desktop namespace is reserved for the app-managed MCP server");
@@ -266,7 +266,7 @@ export function createAgentRuntimeHost(
       mcpConfig.servers.push(server);
     }),
     setMcpEnabled: async (serverName, enabled) => {
-      if (serverName !== desktopMcp?.name) await withMcpConfigLock(mcpConfigPath, () => setMcpServerEnabled(mcpConfigPath, serverName, enabled, serverName === IMAGE_MCP_NAME));
+      if (serverName !== desktopMcp?.name) await withMcpConfigLock(mcpConfigPath, () => setMcpServerEnabled(mcpConfigPath, serverName, enabled, isGenerationMcp(serverName)));
       else desktopMcp.enabled = enabled;
       refreshMcpConfig();
     },
@@ -351,7 +351,8 @@ export function createAgentRuntimeHost(
 
   return {
     syncMcpServerPresets: async servers => {
-      if (servers.some(server => mcpNamespace(server.name) === mcpNamespace(IMAGE_MCP_NAME))) throw new Error("imagegen is a built-in MCP service");
+      const reserved = servers.find(server => isGenerationMcp(server.name));
+      if (reserved) throw new Error(`${reserved.name} is a built-in MCP service`);
       if (desktopMcp && servers.some(server => mcpNamespace(server.name) === mcpNamespace(desktopMcp.name))) {
         throw new Error("The mcp__lxe_desktop namespace is reserved for the app-managed MCP server");
       }

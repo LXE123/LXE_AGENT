@@ -42,7 +42,7 @@ export class DesktopConfigStore {
     const auth = new DesktopLocalAuthStore(
       dataRoot,
       validation.platform,
-      [...catalog.providers.map((provider) => provider.name), "volcengine"],
+      [...catalog.providers.map((provider) => provider.name), "volcengine", "bailian"],
     );
     this.setup = new DesktopSetupService(
       dataRoot,
@@ -85,6 +85,7 @@ export class DesktopConfigStore {
   }
 
   deepSeekBalanceCredential() { return this.setup.deepSeekBalanceCredential(); }
+  bailianCredentials() { return this.setup.bailianCredentials(); }
 
   managedLlmState(): ManagedLlmState { return this.setup.managedLlmState(); }
 

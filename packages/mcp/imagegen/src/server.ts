@@ -7,8 +7,10 @@ import { ToolExecutionError } from "@lxe/runtime/tooling/registry";
 import { isAbsolute, join } from "node:path";
 import { createImageService, imageTools } from "./imagegen";
 
-export const IMAGE_MCP_NAME = "imagegen";
-export const IMAGE_CALL_META = "lxe/image-call";
+import { imageMcp } from "./manifest";
+
+export const IMAGE_MCP_NAME = imageMcp.name;
+export const IMAGE_CALL_META = imageMcp.callerMetadataKey;
 
 export function serveImageMcp(dataRoot: string) {
   if (!isAbsolute(dataRoot)) throw new Error("image-mcp requires an absolute --data-root");
