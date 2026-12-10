@@ -6,11 +6,13 @@ import { useState } from "react";
 import type { Automation } from "@lxe/desktop-protocol";
 import { automationActions } from "../../api/automation-actions";
 import { queryError } from "../../api/queries";
+import { useUiText } from "../../shared/i18n";
 import { instant } from "./form";
 
 export function AutomationResumeDialog({ task, onClose, onSaved }: {
   task: Automation; onClose(): void; onSaved(): Promise<void>;
 }) {
+  const copy = useUiText().automations;
   const [at, setAt] = useState("");
   const [version, setVersion] = useState(task.version);
   const [saving, setSaving] = useState(false);
@@ -28,18 +30,18 @@ export function AutomationResumeDialog({ task, onClose, onSaved }: {
     } catch (cause) { setError(queryError(cause)); } finally { setSaving(false); }
   }
   return <Dialog size="md" className="automation-editor" onClose={onClose} busy={saving}
-    title="恢复定时任务" closeLabel="关闭" form={{ onSubmit: event => { event.preventDefault(); void submit(); } }}
+    title={copy.resumeDialog.title} form={{ onSubmit: event => { event.preventDefault(); void submit(); } }}
     footer={<>
-      <Button size="lg" disabled={saving} onClick={onClose}>取消</Button>
-      <Button variant="primary" size="lg" type="submit" className="automation-primary" disabled={saving}>{saving ? "处理中…" : "保存并恢复"}</Button>
+      <Button size="lg" disabled={saving} onClick={onClose}>{copy.cancel}</Button>
+      <Button variant="primary" size="lg" type="submit" className="automation-primary" disabled={saving}>{saving ? copy.editor.saving : copy.resumeDialog.save}</Button>
     </>}>
-    <Notice id="automation-resume-notice" tone="warning">原定时间已过，请重新选择执行时间。保存后恢复计划。</Notice>
-    <fieldset className="automation-editor-fields" disabled={saving} aria-label="新的执行时间">
-      <Field className="automation-editor-field" label="执行时间" hint={`时区：${task.timezone}。任务提示词和对话设置保持不变。`}>
+    <Notice id="automation-resume-notice" tone="warning">{copy.resumeDialog.notice}</Notice>
+    <fieldset className="automation-editor-fields" disabled={saving} aria-label={copy.resumeDialog.newTime}>
+      <Field className="automation-editor-field" label={copy.schedule.runTime} hint={copy.resumeDialog.hint(task.timezone)}>
         <Input type="datetime-local" required aria-describedby="automation-resume-notice" value={at} onChange={event => setAt(event.target.value)}/>
       </Field>
     </fieldset>
     {error && <Notice tone="danger">{error}</Notice>}
-    {saving && <p className="automation-muted" role="status">正在处理，请稍候…</p>}
+    {saving && <p className="automation-muted" role="status">{copy.working}</p>}
   </Dialog>;
 }

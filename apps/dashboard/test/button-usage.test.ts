@@ -22,7 +22,8 @@ const allowed = {
   "desktop/update-control.tsx": 2, // custom download progress ring.
   "desktop/windows-titlebar.tsx": 1, // Windows title-bar menu.
   "features/automations/AutomationsPage.tsx": 2, // task list row, section disclosure with rotating chevron.
-  "features/automations/SchedulePickers.tsx": 5, // schedule picker option, calendar month navigation, calendar day cell.
+  "features/automations/SchedulePickers.tsx": 2, // schedule choice and time options.
+  "shared/ui/date-field.tsx": 3, // calendar month navigation and day cell.
   "features/file-preview/FileTree.tsx": 1, // file tree entry.
   "features/file-preview/OpenFileButton.tsx": 2, // split open-with control.
   "features/file-preview/Sidebar.tsx": 2, // file tab or its close control.

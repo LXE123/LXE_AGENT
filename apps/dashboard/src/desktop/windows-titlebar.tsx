@@ -1,13 +1,14 @@
 import "./windows-titlebar.css";
 import { useEffect, useRef, useState } from "react";
 import type { DesktopTitlebarAction, DesktopTitlebarMenuRequest } from "@lxe/desktop-protocol";
-import type { Language } from "../shared/i18n";
+import { useUiText, type Language } from "../shared/i18n";
 
 /** Caption buttons share the current editor's focus with a native menu. */
 export function WindowsTitlebar({ language, onAction }: {
   language: Language;
   onAction: (action: DesktopTitlebarAction) => void;
 }) {
+  const copy = useUiText().desktop.titlebar;
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState("");
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
@@ -53,7 +54,7 @@ export function WindowsTitlebar({ language, onAction }: {
     finally { pending.current = false; setOpen(null); }
   };
   return <div className="windows-titlebar-menu">
-    <div role="menubar" aria-label={language === "zh" ? "应用菜单" : "Application menu"}>
+    <div role="menubar" aria-label={copy.menu}>
       {(["application", "edit"] as const).map((menu, index) => <button className="windows-titlebar-menu-item"
         key={menu} ref={element => { buttons.current[index] = element; }}
         type="button" role="menuitem" aria-haspopup="menu" aria-expanded={open === menu}
@@ -69,7 +70,7 @@ export function WindowsTitlebar({ language, onAction }: {
           } else if (event.key === "ArrowDown") { event.preventDefault(); void show(menu, index); }
           else if (event.key === "Escape") { event.preventDefault(); restore.current(); }
         }}
-      >{language === "zh" ? (index === 0 ? "应用" : "编辑") : (index === 0 ? "Application" : "Edit")}</button>)}
+      >{copy[menu]}</button>)}
     </div>
     {error ? <div className="windows-titlebar-error" role="alert" onClick={() => setError("")}>{error}</div> : null}
   </div>;

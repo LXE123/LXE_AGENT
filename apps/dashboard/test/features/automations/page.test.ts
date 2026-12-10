@@ -28,7 +28,7 @@ test("Electron renderer behavior: automations page", async () => {
     expect(line, `Runner did not report completed checks\n${stdout}\n${stderr}`).toBeDefined();
     const report = JSON.parse(line!.slice("LXE_AUTOMATIONS_RESULT=".length));
     expect(report.errors).toEqual([]);
-    expect(report.passed).toHaveLength(46);
+    expect(report.passed).toHaveLength(49);
   } finally {
     clearTimeout(timer);
     if (child.exitCode === null) { child.kill(); await child.exited; }

@@ -13,7 +13,7 @@ const db = new Database(":memory:");
 const store = new NodeAutomationStore(db as unknown as DatabaseSync);
 const service = new AutomationService({store,generateName:async()=>"自动生成的运营简报",execution:{ready:()=>true,validate:async()=>{},blockReason:async()=>null,submit:async(_run,current)=>current(),observe:async()=>"completed"}});
 service.start(); await service.tick();
-const first = await service.save({definition:{name:"每日运营简报",prompt:"汇总昨天的运营数据，列出异常变化与需要关注的事项，并把完整报告保存在当前工作区。",timezone:"Asia/Shanghai",schedule:{kind:"rrule",rule:"FREQ=DAILY;BYHOUR=9;BYMINUTE=0",start_at:Date.now()},target:{mode:"new",workspace_id:"workspace"}}});
+const first = await service.save({definition:{name:"每日运营简报",prompt:"汇总昨天的运营数据，列出异常变化与需要关注的事项，并把完整报告保存在当前工作区。",timezone:"Asia/Shanghai",schedule:{kind:"rrule",rule:"FREQ=DAILY;BYHOUR=9;BYMINUTE=0",start_at:Math.floor(Date.now() / 60_000) * 60_000},target:{mode:"new",workspace_id:"workspace"}}});
 await service.runNow(first.id);
 const paused = await service.save({definition:{name:"补货方案跟进",prompt:"继续整理补货建议。",timezone:"Asia/Shanghai",schedule:{kind:"interval",minutes:60},target:{mode:"reuse",session_id:"chat"}}});
 await service.setStatus(paused.id, paused.version, "paused");

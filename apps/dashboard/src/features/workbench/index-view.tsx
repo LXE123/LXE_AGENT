@@ -1,3 +1,4 @@
+import { SkillTypeCatalogContext } from "../../shared/skill-type-catalog";
 import { ViewNav } from "../../shared/ui/tabs";
 import { SegmentedControl } from "../../shared/ui/choice";
 import { Input, Select } from "../../shared/ui/field";
@@ -5,7 +6,7 @@ import { ArrowUpRight, ChevronRight, FolderTree, Grid2X2, List, Tag, CalendarDay
 import { Badge } from "../../shared/ui/badge";
 import { Button } from "../../shared/ui/button";
 import { Notice } from "../../shared/ui/notice";
-import { useId, useState, type ReactNode } from "react";
+import { useContext, useId, useState, type ReactNode } from "react";
 import { ICON } from "../../shared/icon-size";
 import { useSkillsQuery } from "../../api/queries";
 import { FBA_LOGISTICS_REVIEW_TASK_ID, workbenchTaskView, workbenchTools, type WorkbenchIndexView, type WorkbenchView, type WorkbenchToolView } from "../../shared/navigation";
@@ -54,6 +55,7 @@ export function WorkbenchIndex({
   syntheticPerformerStatus: string;
 }) {
   const t = useUiText();
+  const typeCatalog = useContext(SkillTypeCatalogContext);
   const copy = t.workbenchIndex;
   const tools: Record<WorkbenchToolView, Omit<WorkbenchTool, "view">> = {
     "amazon-v2-settings": { icon: <CalendarDays size={ICON.lg} />, name: t.amazonV2Settings.title, summary: t.amazonV2Settings.subtitle, status: "" },
@@ -84,7 +86,7 @@ export function WorkbenchIndex({
       icon: "truck",
       fields: [],
     }],
-  } : skill), t) : [];
+  } : skill), t, typeCatalog) : [];
   const taskCount = groups.reduce((count, group) => count + group.tasks.length, 0);
   const [selectedType, setSelectedType] = useState(() => readTaskTypeFilter(window.localStorage));
   const [query, setQuery] = useState("");
@@ -132,7 +134,7 @@ export function WorkbenchIndex({
           <Button className="workbench-action" size="lg" trailingIcon={ArrowUpRight} onClick={onOpenTeamSkills}>{copy.openTeamSkills}</Button>
         }>{copy.tasksEmpty}</Notice> : !skills.error ? <p className="workbench-index-subtitle">{copy.tasksLoading}</p> : null : null}
         {taskCount > 0 ? <div className="workbench-task-filters">
-          {groups.length > 1 ? typeOptions.length <= 5
+          {groups.length ? typeOptions.length <= 5
             ? <SegmentedControl size="sm" label={copy.typeFilter} value={taskType} options={typeOptions} onChange={selectType} />
             : <Select size="sm" aria-label={copy.typeFilter} value={taskType} onChange={event => selectType(event.target.value)}>
               {typeOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}

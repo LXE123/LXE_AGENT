@@ -147,6 +147,12 @@ describe("desktop IPC validation", () => {
   });
 
   test("accepts only bounded setup fields", () => {
+    for (const webdriver_path of [undefined, "", "   "]) {
+      expect(validateSetupInput({
+        workspace_root: "C:\\workspace",
+        ziniao: { action: "save", app_version: "v6", webdriver_path },
+      }).ziniao).toMatchObject({ webdriver_path: "" });
+    }
     expect(validateSetupInput({
       workspace_root: " C:\\workspace ",
       ziniao: {

@@ -5,11 +5,14 @@ import type {
   DesktopLogRetentionDays,
   DesktopLoggingSinkStatus,
   DesktopModelProvider,
+  DesktopPlatform,
   DesktopSetupInput,
   DesktopSetupState,
+  DesktopZiniaoApp,
   DesktopZiniaoVersion,
 } from "@lxe/desktop-protocol";
 import type { UiText } from "../shared/i18n";
+import { cloudIdentity } from "./cloud-identity";
 
 export interface DesktopLoggingSinkView {
   label: string;
@@ -23,14 +26,20 @@ export const desktopCloudBindingSwitchAvailable = (cloud: DesktopCloudState): bo
 
 export const desktopCloudShortcutAvailable = (
   destination: DesktopCloudDestination,
-  cloud: Pick<DesktopCloudState, "is_admin" | "desktop_features" | "native_access">,
+  cloud: Pick<DesktopCloudState, "auth_mode" | "account_role" | "account_web_destinations" | "account_expired"
+    | "is_admin" | "desktop_features" | "native_access">,
+  identity = cloudIdentity(cloud),
 ): boolean => {
-  if (destination === "admin_dashboard") return cloud.native_access?.is_admin ?? false;
+  if (identity.expired) return false;
+  if (identity.accountMode && cloud.account_web_destinations !== undefined && !cloud.account_web_destinations.includes(destination)) return false;
+  if (destination === "agent_dashboard" || destination === "admin_dashboard") {
+    return identity.isAdmin;
+  }
   if (destination === "erp_dashboard") {
     return cloud.desktop_features.includes("*")
       || cloud.desktop_features.includes("erp_dashboard");
   }
-  return true;
+  return false;
 };
 
 export const desktopLoggingSinkView = (
@@ -52,7 +61,6 @@ export type DesktopSettingsSection =
   | "status"
   | "account"
   | "appearance"
-  | "cloud"
   | "base"
   | "usage"
   | "ziniao"
@@ -61,7 +69,7 @@ export type DesktopSettingsSection =
   | "feishu"
   | "logging";
 
-export type EditableDesktopSettingsSection = Exclude<DesktopSettingsSection, "status" | "appearance" | "cloud" | "usage" | "account" | "logistics">;
+export type EditableDesktopSettingsSection = Exclude<DesktopSettingsSection, "status" | "appearance" | "usage" | "account" | "logistics">;
 
 export interface DesktopSettingsFormValue {
   localProvider: DesktopModelProvider;
@@ -178,3 +186,20 @@ export const desktopYacangCredentialsChanged = (
   form: DesktopSettingsFormValue,
   setup: DesktopSetupState,
 ): boolean => form.yacangMobile !== setup.yacang.mobile || form.yacangPassword.length > 0;
+
+export function selectZiniaoAppCandidate({ apps, form, saved, platform, manual }: {
+  apps: readonly DesktopZiniaoApp[];
+  form: DesktopSettingsFormValue;
+  saved: DesktopSetupState["ziniao"];
+  platform: DesktopPlatform;
+  manual: boolean;
+}): DesktopZiniaoApp | null {
+  const version = platform === "darwin" ? "v6" : form.ziniaoVersion;
+  const sameVersion = apps.find(app => app.version === version);
+  if (manual) return sameVersion ?? apps[0] ?? null;
+
+  const hasAccount = [saved.company, saved.username, form.ziniaoCompany, form.ziniaoUsername].some(value => value.trim());
+  if (!hasAccount || form.ziniaoAppPath !== saved.app_path) return null;
+  if (!saved.app_path) return apps[0] ?? null;
+  return saved.app_path_missing ? sameVersion ?? null : null;
+}

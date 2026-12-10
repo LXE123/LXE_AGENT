@@ -107,6 +107,7 @@ export type ConversationModelChoice = {
 
 export function conversationModelChoices(
   models: readonly Pick<ModelPayload, "provider" | "label" | "selectable" | "disabled_reason" | "model_options" | "credential_source">[],
+  credentialCloud: string,
 ): ConversationModelChoice[] {
   return modelsInDisplayOrder(models).flatMap((provider) =>
     provider.selectable || provider.credential_source === "cloud"
@@ -117,7 +118,7 @@ export function conversationModelChoices(
         credentialSource: provider.credential_source,
         selectable: provider.selectable,
         disabledReason: provider.disabled_reason,
-        title: provider.credential_source === "cloud" ? "云端" : option.display_name ?? option.model,
+        title: provider.credential_source === "cloud" ? credentialCloud : option.display_name ?? option.model,
         subtitle: provider.credential_source === "cloud"
           ? `${provider.label} · ${option.model}`
           : provider.label,

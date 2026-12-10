@@ -24,6 +24,7 @@ export class UsageStore {
     database.exec(`
       CREATE TABLE IF NOT EXISTS turn_usage (
         turn_id TEXT PRIMARY KEY,
+        upload_owner TEXT NOT NULL DEFAULT 'device',
         sequence INTEGER,
         session_id TEXT NOT NULL,
         started_at REAL NOT NULL,
@@ -60,6 +61,26 @@ export class UsageStore {
         acknowledged_sequence INTEGER NOT NULL DEFAULT 0,
         updated_at REAL NOT NULL DEFAULT 0
       );
+      CREATE TABLE IF NOT EXISTS turn_usage_sync_cursors (
+        target_url TEXT NOT NULL,
+        upload_owner TEXT NOT NULL,
+        acknowledged_sequence INTEGER NOT NULL DEFAULT 0,
+        updated_at REAL NOT NULL DEFAULT 0,
+        PRIMARY KEY (target_url, upload_owner)
+      );
+      INSERT OR IGNORE INTO turn_usage_sync_cursors
+        (target_url, upload_owner, acknowledged_sequence, updated_at)
+        SELECT target_url, 'device', acknowledged_sequence, updated_at FROM turn_usage_sync_state;
+      CREATE TRIGGER IF NOT EXISTS device_usage_cursor_insert AFTER INSERT ON turn_usage_sync_cursors
+        WHEN NEW.upload_owner = 'device' BEGIN
+          INSERT OR IGNORE INTO turn_usage_sync_state (target_url, acknowledged_sequence, updated_at)
+            VALUES (NEW.target_url, NEW.acknowledged_sequence, NEW.updated_at);
+        END;
+      CREATE TRIGGER IF NOT EXISTS device_usage_cursor_update AFTER UPDATE ON turn_usage_sync_cursors
+        WHEN NEW.upload_owner = 'device' BEGIN
+          UPDATE turn_usage_sync_state SET acknowledged_sequence = NEW.acknowledged_sequence,
+            updated_at = NEW.updated_at WHERE target_url = NEW.target_url;
+        END;
       CREATE TABLE IF NOT EXISTS turn_usage_sequence_state (
         singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
         next_sequence INTEGER NOT NULL
@@ -71,6 +92,7 @@ export class UsageStore {
     const usageColumns = allPrepared<{ name: string }>(database, "PRAGMA table_info(turn_usage)");
     for (const [name, declaration] of [
       ["sequence", "INTEGER"],
+      ["upload_owner", "TEXT NOT NULL DEFAULT 'device'"],
       ["platform", "TEXT NOT NULL DEFAULT ''"],
       ["bot_app_id", "TEXT NOT NULL DEFAULT ''"],
       ["bot_id", "TEXT NOT NULL DEFAULT ''"],
@@ -87,6 +109,7 @@ export class UsageStore {
     database.exec(`
       UPDATE turn_usage SET sequence = rowid WHERE sequence IS NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS idx_turn_usage_sequence ON turn_usage (sequence);
+      CREATE INDEX IF NOT EXISTS idx_turn_usage_owner_sequence ON turn_usage (upload_owner, sequence);
       INSERT OR IGNORE INTO turn_usage_sequence_state (singleton, next_sequence)
       SELECT 1, COALESCE(MAX(sequence), 0) + 1 FROM turn_usage;
       UPDATE turn_usage_sequence_state SET next_sequence = MAX(
@@ -150,10 +173,10 @@ export class UsageStore {
     this.database.transaction(() => {
       this.database.query(`
         INSERT INTO turn_usage
-          (sequence, turn_id, session_id, started_at, platform, bot_app_id, bot_id, bot_name,
+          (sequence, turn_id, upload_owner, session_id, started_at, platform, bot_app_id, bot_id, bot_name,
            provider, model, status, elapsed_ms, llm_calls, tool_calls, input_tokens, output_tokens,
            cache_read_input_tokens, cache_creation_input_tokens)
-        VALUES ((SELECT next_sequence FROM turn_usage_sequence_state WHERE singleton = 1), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES ((SELECT next_sequence FROM turn_usage_sequence_state WHERE singleton = 1), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(turn_id) DO UPDATE SET
           session_id = excluded.session_id,
           started_at = excluded.started_at,
@@ -172,7 +195,7 @@ export class UsageStore {
           cache_read_input_tokens = excluded.cache_read_input_tokens,
           cache_creation_input_tokens = excluded.cache_creation_input_tokens
       `).run(
-        turnId, safeSessionId, startedAt,
+        turnId, clippedText(metrics.upload_owner, 128) || "device", safeSessionId, startedAt,
         clippedText(metrics.platform, 64), clippedText(metrics.bot_app_id, 256),
         clippedText(metrics.bot_id, 256), clippedText(metrics.bot_name, 256),
         clippedText(metrics.provider, 128), clippedText(metrics.model, 256),
@@ -356,35 +379,34 @@ export class UsageStore {
     targetUrl: string,
     cutoff: number,
     limit = 200,
+    uploadOwner = "device",
   ): { turns: JsonObject[]; acknowledged_sequence: number; has_more: boolean } {
     const safeTargetUrl = text(targetUrl);
     if (!safeTargetUrl) throw new Error("turn usage sync target URL required");
+    if (uploadOwner === "unattributed") return { turns: [], acknowledged_sequence: 0, has_more: false };
     const safeCutoff = Number.isFinite(cutoff) ? cutoff : Date.now() / 1_000 - 365 * 86_400;
     const safeLimit = Math.max(1, Math.min(Math.trunc(limit), 200));
     this.database.query(`
-      INSERT OR IGNORE INTO turn_usage_sync_state (target_url, acknowledged_sequence, updated_at)
+      INSERT OR IGNORE INTO turn_usage_sync_cursors (target_url, upload_owner, acknowledged_sequence, updated_at)
       VALUES (
-        ?,
+        ?, ?,
         COALESCE(
-          (SELECT MIN(sequence) - 1 FROM turn_usage WHERE started_at >= ?),
+          (SELECT MIN(sequence) - 1 FROM turn_usage WHERE upload_owner = ? AND started_at >= ?),
           (SELECT MAX(sequence) FROM turn_usage),
           0
         ),
         ?
       )
-    `).run(safeTargetUrl, safeCutoff, Date.now() / 1_000);
-    const state = this.get<{ acknowledged_sequence: number }>(`
-      SELECT acknowledged_sequence FROM turn_usage_sync_state WHERE target_url = ?
-    `, safeTargetUrl);
-    const acknowledgedSequence = Number(state?.acknowledged_sequence ?? 0);
+    `).run(safeTargetUrl, uploadOwner, uploadOwner, safeCutoff, Date.now() / 1_000);
+    const acknowledgedSequence = this.turnUsageAcknowledgedSequence(safeTargetUrl, uploadOwner) ?? 0;
     const rows = this.all<Record<string, unknown>>(`
       SELECT sequence, turn_id, started_at, platform, bot_app_id, bot_id, bot_name,
              provider, model, status, elapsed_ms, llm_calls, tool_calls, input_tokens, output_tokens,
              cache_read_input_tokens, cache_creation_input_tokens
       FROM turn_usage
-      WHERE sequence > ?
+      WHERE upload_owner = ? AND sequence > ?
       ORDER BY sequence ASC LIMIT ?
-    `, acknowledgedSequence, safeLimit);
+    `, uploadOwner, acknowledgedSequence, safeLimit);
     const turns = rows.map((row) => ({
       sequence: Number(row.sequence ?? 0),
       turn_id: clippedText(row.turn_id, 256),
@@ -413,7 +435,7 @@ export class UsageStore {
         FROM turn_usage_items AS item
         JOIN (
           SELECT turn_id FROM turn_usage
-          WHERE sequence > ?
+          WHERE upload_owner = ? AND sequence > ?
           ORDER BY sequence ASC LIMIT ?
         ) AS selected ON selected.turn_id = item.turn_id
         WHERE item.kind IN ('tool', 'skill_use')
@@ -425,7 +447,7 @@ export class UsageStore {
             WHERE current.turn_id = item.turn_id AND current.kind = 'skill_use'
           ))
         ORDER BY item.item_id ASC
-      `, acknowledgedSequence, safeLimit);
+      `, uploadOwner, acknowledgedSequence, safeLimit);
       const itemCounts = new Map<string, number>();
       for (const row of items) {
         const turnId = text(row.turn_id);
@@ -448,26 +470,27 @@ export class UsageStore {
     const lastSequence = Number(turns.at(-1)?.sequence ?? acknowledgedSequence);
     const more = this.get<{ present: number }>(`
       SELECT 1 AS present FROM turn_usage
-      WHERE sequence > ? LIMIT 1
-    `, lastSequence);
+      WHERE upload_owner = ? AND sequence > ? LIMIT 1
+    `, uploadOwner, lastSequence);
     return { turns, acknowledged_sequence: acknowledgedSequence, has_more: Boolean(more?.present) };
   }
 
-  acknowledgeTurnUsage(targetUrl: string, sequence: number): void {
+  acknowledgeTurnUsage(targetUrl: string, sequence: number, uploadOwner = "device"): void {
     const safeTargetUrl = text(targetUrl);
     const safeSequence = Math.max(0, Math.trunc(sequence));
-    const result = this.database.query(`
-      UPDATE turn_usage_sync_state SET
+    const row = this.get<{ acknowledged_sequence: number }>(`
+      UPDATE turn_usage_sync_cursors SET
         acknowledged_sequence = MAX(acknowledged_sequence, ?), updated_at = ?
-      WHERE target_url = ?
-    `).run(safeSequence, Date.now() / 1_000, safeTargetUrl);
-    if (Number(result.changes ?? 0) !== 1) throw new Error(`turn usage sync target not initialized: ${safeTargetUrl}`);
+      WHERE target_url = ? AND upload_owner = ?
+      RETURNING acknowledged_sequence
+    `, safeSequence, Date.now() / 1_000, safeTargetUrl, uploadOwner);
+    if (!row) throw new Error(`turn usage sync target not initialized: ${safeTargetUrl}`);
   }
 
-  turnUsageAcknowledgedSequence(targetUrl: string): number | undefined {
+  turnUsageAcknowledgedSequence(targetUrl: string, uploadOwner = "device"): number | undefined {
     const row = this.get<{ acknowledged_sequence: number }>(`
-      SELECT acknowledged_sequence FROM turn_usage_sync_state WHERE target_url = ?
-    `, text(targetUrl));
+      SELECT acknowledged_sequence FROM turn_usage_sync_cursors WHERE target_url = ? AND upload_owner = ?
+    `, text(targetUrl), uploadOwner);
     return row ? Number(row.acknowledged_sequence) : undefined;
   }
 

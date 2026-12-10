@@ -32,6 +32,7 @@ import type {
 } from "@lxe/desktop-protocol";
 import { IPC_CHANNELS } from "../ipc-channels";
 import { workspaceDirectory } from "./workspace-directory";
+import { detectZiniaoApps } from "./config-store/ziniao-detect";
 import { WorkspaceApplications } from "./workspace-apps/service";
 import { bundleIconDataUrl } from "./workspace-apps/icons";
 import { readClipboardFilePaths } from "./conversations/clipboard-files";
@@ -182,6 +183,10 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
   });
   ipcMain.handle(IPC_CHANNELS.getWorkspaceApplications, (event, input: unknown) => { trustedWorkspaceSender(event); return workspaceApps.list(input); });
   ipcMain.handle(IPC_CHANNELS.openWorkspace, (event, directory: unknown, applicationId: unknown) => { trustedWorkspaceSender(event); return workspaceApps.open(directory, applicationId); });
+  ipcMain.handle(IPC_CHANNELS.detectZiniaoApps, (event) => {
+    if (!application.isTrustedFileSender(event)) throw new Error("ZiNiao detection requires the desktop main frame");
+    return detectZiniaoApps();
+  });
   ipcMain.handle(IPC_CHANNELS.selectZiniaoApp, async () => {
     const selection = await dialog.showOpenDialog({
       title: "选择紫鸟 APP",

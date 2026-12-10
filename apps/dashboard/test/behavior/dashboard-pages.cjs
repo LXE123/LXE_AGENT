@@ -346,12 +346,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     await win.setSize(1200,900); await settle();
   });
   await step('cloud shortcut permissions update from desktop events and send fixed destinations', async () => {
-    await settings(); await textClick('Company cloud', '.desktop-settings-nav');
+    await settings(); await textClick('Account & Cloud', '.desktop-settings-nav');
     await waitFor("Boolean(document.querySelector('.desktop-cloud-shortcuts'))", 'cloud shortcuts');
     const buttons = '.desktop-cloud-shortcuts button';
-    assert.equal(await js(`document.querySelectorAll('${buttons}').length`), 2, 'admin shortcut is hidden');
-    await click(`${buttons}[data-destination=agent_dashboard]`);
-    assert.equal((await state()).calls.find(c => c.operation === 'openCloudDestination').input, 'agent_dashboard');
+    const destinations = () => js(`Array.from(document.querySelectorAll('${buttons}'), button => button.dataset.destination)`);
+    assert.deepEqual(await destinations(), ['erp_dashboard']);
+    await click(`${buttons}[data-destination=erp_dashboard]`);
+    assert.equal((await state()).calls.find(c => c.operation === 'openCloudDestination').input, 'erp_dashboard');
     await js("behavior.ui.cloud({native_access:{status:'denied',model_status:'unavailable',last_error:'Denied by server',verified_at:2,is_admin:false}})"); await settle();
     assert.equal(await js(`Array.from(document.querySelectorAll('${buttons}')).every(e=>e.disabled)`), true);
     const count = (await operations()).filter(op => op === 'openCloudDestination').length;
@@ -361,6 +362,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal(await js(`document.querySelectorAll('${buttons}').length`), 3);
     await click(`${buttons}[data-destination=admin_dashboard]`);
     assert.equal((await state()).calls.filter(c => c.operation === 'openCloudDestination').at(-1).input, 'admin_dashboard');
+    await js("behavior.ui.cloud({auth_mode:'account', configured:false, account_role:'member', is_admin:false, native_access:{status:'connected',model_status:'ready',last_error:'',verified_at:4,is_admin:false}})"); await settle();
+    assert.deepEqual(await destinations(), ['erp_dashboard']);
+    assert.equal(await js("document.querySelector('.desktop-cloud-advanced').open"), false);
+    await js("behavior.ui.cloud({account_role:'admin'})"); await settle();
+    assert.deepEqual(await destinations(), ['agent_dashboard', 'erp_dashboard', 'admin_dashboard']);
+    await click(`${buttons}[data-destination=agent_dashboard]`);
+    assert.equal((await state()).calls.filter(c => c.operation === 'openCloudDestination').at(-1).input, 'agent_dashboard');
     // The cards sit straight on the white settings body, so they use the raised card and keep the
     // open icon on each card's right edge whatever the title length.
     const layout = await js(`Array.from(document.querySelectorAll('.desktop-cloud-shortcuts .ui-card')).map(card => {
@@ -380,6 +388,44 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
       require("node:fs").mkdirSync(process.env.LXE_OVERVIEW_SCREENSHOTS, { recursive: true });
       require("node:fs").writeFileSync(require("node:path").join(process.env.LXE_OVERVIEW_SCREENSHOTS, "cloud-shortcuts.png"), image.toPNG());
     }
+    await textClick('Appearance', '.desktop-settings-nav');
+    await js(`window.lxe.desktop.getAccount = async () => ({
+      name: 'Active account', departments: [], department_sync_status: 'ok', expired: false
+    }); void 0`);
+    await textClick('Account & Cloud', '.desktop-settings-nav');
+    await waitFor("document.querySelector('.desktop-account-identity h4')?.textContent === 'Active account'", 'active profile loaded');
+    assert.equal(await js(`document.querySelector('${buttons}').disabled`), false);
+    await js("behavior.ui.cloud({account_expired:true})"); await settle();
+    assert.equal(await js("Boolean(document.querySelector('.desktop-cloud-shortcuts'))"), false);
+    await js("behavior.ui.cloud({auth_mode:'device', configured:true})"); await settle();
+    assert.equal(await js("Boolean(document.querySelector('.desktop-cloud-shortcuts'))"), false, 'the loaded account still owns the identity');
+  });
+  await step('device import focuses enrollment and clearing model cache requires confirmation', async () => {
+    await settings(); await textClick('Account & Cloud', '.desktop-settings-nav');
+    await js("behavior.ui.cloud({configured:false, connection:'not_configured', native_access:{status:'offline',model_status:'cached',verified_at:1,last_error:'',is_admin:false}})");
+    await waitFor("document.querySelector('.desktop-account-identity h4')?.textContent==='Not connected'", 'disconnected identity');
+    assert.equal(await js("document.querySelector('.desktop-account-actions [data-variant=primary]').textContent"), 'Sign in with Feishu');
+    assert.equal(await js("Boolean(document.querySelector('.desktop-cloud-shortcuts, .desktop-cloud-permissions'))"), false);
+    assert.equal(await js("document.querySelector('.desktop-cloud-advanced').open"), false);
+    await click('.desktop-cloud-import');
+    assert.equal(await js("document.querySelector('.desktop-cloud-advanced').open && document.activeElement.matches('.desktop-cloud-enrollment')"), true);
+    const clear = '.desktop-cloud-cache button';
+    const dialog = '.desktop-confirm-dialog:modal';
+    const clearCalls = async () => (await operations()).filter(op => op === 'clearCloudModelCache').length;
+    assert.equal(await js(`document.querySelector('${clear}').dataset.variant`), 'secondary');
+    await click(clear);
+    assert.equal(await js(`document.querySelector('${dialog} .ui-dialog-description').textContent === document.querySelector('.desktop-cloud-cache p').textContent`), true);
+    assert.equal(await clearCalls(), 0);
+    await click(dialog + ' [data-autofocus]');
+    assert.equal(await clearCalls(), 0);
+    await click(clear);
+    await js("behavior.ui.hold('clearCloudModelCache'); behavior.ui.fail('clearCloudModelCache', true)");
+    await click(dialog + ' [data-variant=danger]');
+    assert.equal(await clearCalls(), 1);
+    assert.equal(await js(`document.querySelector('${clear}').disabled`), true);
+    await js("behavior.ui.release('clearCloudModelCache')");
+    await waitFor("document.querySelector('.desktop-cloud-advanced [role=alert]')?.textContent.includes('EACCES: fixture clearCloudModelCache denied')", 'cache error');
+    assert.equal(await js(`document.querySelector('${clear}').disabled`), false);
   });
   await step('local credential save holds input, preserves real failure and allows retry', async () => {
     await settings(); await textClick('Model settings', '.desktop-settings-nav');

@@ -11,10 +11,30 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
     await load("?app=1&complete=false");
     await waitFor("document.querySelector('[data-lxe-root-state=setup] h1')?.textContent === 'Set up your LXE Agent'", "first launch");
     assert.equal(await js("Boolean(document.querySelector('.sidebar-settings-button'))"), false);
+    assert.equal(await js("document.querySelector('.desktop-settings-nav-item[aria-current=page] strong').textContent"), "Account & Cloud");
+    assert.ok(await js("document.querySelector('.desktop-onboarding-footer').textContent.includes('Sign in with Feishu')"));
+    await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu instead'", "onboarding with a recognized device");
+    await js(`Object.assign(window.lxe.desktop, {
+      getAccount: async () => ({ name: "Expired account", departments: [], department_sync_status: "ok", expired: true }),
+      signInAccount: async () => ({ name: "Active account", departments: [], department_sync_status: "ok" }),
+      signOutAccount: async () => {}
+    }); void 0`);
+    await selectSection("Appearance"); await selectSection("Account & Cloud");
+    await waitFor("document.querySelector('.desktop-settings-content [role=alert]')?.textContent.includes('session expired')", "expired account notice");
+    const actions = ".desktop-account-actions button";
+    assert.deepEqual(await js(`[...document.querySelectorAll('${actions}')].map(button => button.textContent)`), ["Sign in again", "Sign out"]);
+    assert.equal(await js("Boolean(document.querySelector('.desktop-cloud-shortcuts'))"), false, "profile expiry hides company pages");
+    await click(actions);
+    await waitFor("document.querySelector('.desktop-account-identity h4')?.textContent === 'Active account'", "signed in again");
+    assert.equal(await js("document.querySelector('[data-destination=erp_dashboard]').disabled"), false);
+    await selectSection("Appearance"); await selectSection("Account & Cloud");
+    await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in again'", "restored expired account");
+    await click(actions + ":last-child");
+    await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu instead'", "signed out from lock");
   });
 
   await step("complete setup renders the app and each settings section", async () => {
-    await load("?app=1");
+    await load("?app=1&platform=win32");
     await waitFor("document.querySelector('[data-lxe-root-state=ready] .sidebar-settings-button')", "app child");
     await js(`Object.assign(window.lxe.desktop, {
       getAccount: async () => null,
@@ -22,8 +42,17 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
       saveSetup: async () => { window.settingsSaveCalls++; }
     }); window.settingsSaveCalls = 0`);
     await click(".sidebar-settings-button");
-    assert.equal(await js("document.querySelectorAll('dialog:modal .desktop-settings-nav-item').length"), 10);
-    for (const label of ["Runtime status", "Account", "Appearance", "Company cloud", "Model settings",
+    assert.equal(await js("document.querySelectorAll('dialog:modal .desktop-settings-nav-item').length"), 9);
+    for (const [query, single] of [["Account", false], ["Company cloud", true]]) {
+      await focus(".desktop-settings-search input");
+      await win.webContents.insertText(query);
+      await waitFor("Array.from(document.querySelectorAll('.desktop-settings-nav-item strong')).some(el => el.textContent === 'Account & Cloud')", query);
+      if (single) {
+        assert.deepEqual(await js("Array.from(document.querySelectorAll('.desktop-settings-nav-item strong'), el => el.textContent)"), ["Account & Cloud"]);
+      }
+      await click(".desktop-settings-search button");
+    }
+    for (const label of ["Runtime status", "Account & Cloud", "Appearance", "Model settings",
       "Usage", "ZiNiao automation", "ERP accounts", "Feishu", "Logs & diagnostics"]) {
       await selectSection(label, label === "ERP accounts" ? "Mabang TMS" : label);
     }
@@ -47,5 +76,53 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
     assert.equal(await js("Boolean(document.querySelector('.desktop-settings-modal:modal'))"), true);
     assert.ok(await js(`Boolean(document.querySelector('${dirty}'))`));
     assert.equal(await js("window.settingsSaveCalls"), 0);
+  });
+
+  const apps = [{ path: "D:\\紫鸟\\ziniao.exe", version: "v6" }, { path: "E:\\SuperBrowser.exe", version: "v5" }];
+  const pathInput = ".desktop-ziniao-app-input input";
+  await step("visiting ZiNiao after clearing its settings still allows saving a Feishu change", async () => {
+    await js(`(async () => {
+      const desktop = window.lxe.desktop;
+      const cleared = await desktop.getSetupState();
+      cleared.ziniao.managed = true;
+      window.scanCount = 0;
+      Object.assign(desktop, {
+        getSetupState: async () => cleared,
+        detectZiniaoApps: async () => { window.scanCount++; return ${JSON.stringify(apps)}; },
+        saveSetup: async input => { window.savedSettings = input; return cleared; }
+      });
+      window.behavior.setHealth({});
+    })()`);
+    await selectSection("ZiNiao automation");
+    await waitFor("document.querySelectorAll('.desktop-ziniao-candidate').length === 2", "ZiNiao suggestions");
+    assert.ok(await js("Boolean(document.querySelector('.desktop-clear-integration'))"));
+    assert.equal(await js("window.scanCount"), 1);
+    assert.equal(await js(`document.querySelector('${pathInput}').value`), "");
+    assert.equal(await js(`Boolean(document.querySelector('${dirty}'))`), false);
+    assert.equal(await js("document.querySelector('.desktop-ziniao-advanced').open"), false);
+    await click(".desktop-ziniao-advanced summary");
+    assert.deepEqual(await js("Array.from(document.querySelectorAll('.desktop-ziniao-advanced input'), el => [el.value, el.placeholder])"),
+      [["", "/data/var/ziniao/webdriver"]]);
+
+    await selectSection("Feishu");
+    await click(".desktop-settings-modal button[type=submit]");
+    await waitFor("Boolean(window.savedSettings) && !document.querySelector('.desktop-settings-modal:modal')", "saved other settings");
+    assert.equal(await js("'ziniao' in window.savedSettings"), false);
+    assert.ok(await js("window.savedSettings.feishu.app_id.includes('-edited')"));
+  });
+
+  await step("explicit ZiNiao app choices sync the path and version", async () => {
+    await click(".sidebar-settings-button");
+    await selectSection("ZiNiao automation");
+    await waitFor("document.querySelectorAll('.desktop-ziniao-candidate').length === 2", "ZiNiao suggestions on re-entry");
+    await click(".desktop-ziniao-app-input .ui-button:not(.ui-icon-button)");
+    assert.equal(await js(`document.querySelector('${pathInput}').value`), apps[0].path);
+    await click(".desktop-ziniao-candidate button");
+    assert.equal(await js(`document.querySelector('${pathInput}').value`), apps[1].path);
+    assert.equal(await js("document.querySelector('.desktop-integration-fields select').value"), "v5");
+    await js("window.lxe.desktop.detectZiniaoApps = async () => []; void 0");
+    await click(".desktop-ziniao-app-input .ui-button:not(.ui-icon-button)");
+    assert.ok(await js("document.querySelector('.desktop-settings-content').innerText.includes('choose it manually')"));
+    assert.equal(await js(`document.querySelector('${pathInput}').value`), apps[1].path);
   });
 };

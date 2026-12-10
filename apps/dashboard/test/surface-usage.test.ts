@@ -58,7 +58,7 @@ const exceptions: Record<string, Record<string, string>> = {
     ".model-showcase-thinking-levels > span": "chip",
   },
   "styles/sessions-index.css": { ".dashboard-refresh-indicator": "layer", ".session-new-button": "field" },
-  "styles/usage.css": { ".usage-chart-tooltip": "layer" },
+  "features/stats/activity.css": { ".usage-chart-tooltip": "layer" },
   "styles/workbench.css": { ".workbench-keyword": "chip" },
 };
 

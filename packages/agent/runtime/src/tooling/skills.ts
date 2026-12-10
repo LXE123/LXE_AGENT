@@ -9,6 +9,7 @@ import type { JsonObject, WorkspaceContext } from "@lxe/protocol";
 
 export interface SkillPromptOptions {
   allowedTypes?: ReadonlySet<string>;
+  knownTypes?: ReadonlySet<string>;
   disabledNames?: ReadonlySet<string>;
 }
 
@@ -205,11 +206,13 @@ interface CachedSkillCatalogSnapshot {
   snapshot: SkillCatalogSnapshot;
 }
 
+const effectiveSkillType = (type: string, knownTypes: ReadonlySet<string> | undefined): string =>
+  knownTypes && !knownTypes.has(type) ? "default" : type;
+
 const allowedBy = (manifest: SkillManifest, options: SkillPromptOptions): boolean => {
   if (options.disabledNames?.has(manifest.name)) return false;
-  return !options.allowedTypes
-    || options.allowedTypes.has("*")
-    || options.allowedTypes.has(manifest.type);
+  if (!options.allowedTypes || options.allowedTypes.has("*")) return true;
+  return options.allowedTypes.has(effectiveSkillType(manifest.type, options.knownTypes));
 };
 
 const sortedSet = (values: ReadonlySet<string> | undefined): string[] | undefined =>
@@ -217,6 +220,7 @@ const sortedSet = (values: ReadonlySet<string> | undefined): string[] | undefine
 
 const optionsKey = (options: SkillPromptOptions): string => JSON.stringify([
   sortedSet(options.allowedTypes),
+  sortedSet(options.knownTypes),
   sortedSet(options.disabledNames),
 ]);
 
@@ -288,6 +292,12 @@ export class SkillCatalog {
 
   revision(): number {
     return this.generation;
+  }
+
+  invalidateSnapshots(): void {
+    this.generation += 1;
+    this.snapshotCache.clear();
+    this.onChanged?.(this.generation);
   }
 
   sourceRoots(): string[] {
@@ -461,12 +471,10 @@ export class SkillCatalog {
     this.catalogDiagnostics = diagnostics;
     this.catalogEntries = entries;
     this.signature = signature;
-    this.generation += 1;
     this.initialized = true;
-    this.snapshotCache.clear();
+    this.invalidateSnapshots();
     this.logger.info("skill_catalog_loaded", { generation: this.generation,
       skill_count: this.manifests.length, diagnostic_count: diagnostics.length });
-    this.onChanged?.(this.generation);
     return true;
   }
 }

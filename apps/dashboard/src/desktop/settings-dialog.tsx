@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Activity, Cloud, Feather, Globe, Languages, Palette, ScrollText, Search, Settings2, Store, Truck, UserRound, Wallet, X, type LucideIcon } from "lucide-react";
+import { Activity, Feather, Globe, Languages, Palette, ScrollText, Search, Settings2, Store, Truck, UserRound, Wallet, X, type LucideIcon } from "lucide-react";
 import type { DesktopCloudState, DesktopHealth, DesktopSetupState } from "@lxe/desktop-protocol";
 import type { DashboardFontSize, DashboardTheme } from "../shared/appearance";
 import { useUiText, type Language, type UiText } from "../shared/i18n";
@@ -10,7 +10,6 @@ import { EmptyState } from "../shared/ui/feedback";
 import { LanguageSwitch } from "../shared/ui/language-switch";
 import { Notice } from "../shared/ui/notice";
 import { Tooltip } from "../shared/ui/tooltip";
-import { AccountPanel } from "./account-panel";
 import { DesktopAppearancePanel } from "./appearance-panel";
 import { CloudBindingDialog, DesktopCloudPanel } from "./cloud-panel";
 import { DesktopConfirmationDialog } from "./confirmation-dialog";
@@ -74,12 +73,12 @@ function DesktopSettingsNavigation({
   const t = useUiText();
   const [search, setSearch] = useState("");
   const query = search.trim().toLocaleLowerCase();
+  const accountStatus = cloud.device_context ? t.desktop.cloud.permission.status[cloud.permission_status] : t.desktop.cloudStates[cloud.connection];
   const groups: Array<{ label: string; items: Array<[DesktopSettingsSection, string, string, LucideIcon]> }> = [
     { label: t.desktop.preferencesGroup, items: [
       ["appearance", t.desktop.sectionTitles.appearance, t.desktop.fontSizeStatus(fontSizeLabel(t.desktop, fontSize)), Palette],
-      ...(showStatus ? [["account", t.desktop.sectionTitles.account, "", UserRound] as [DesktopSettingsSection, string, string, LucideIcon]] : []),
+      ["account", t.desktop.sectionTitles.account, accountStatus, UserRound],
       ["base", t.desktop.sectionTitles.base, desktopSettingsSectionStatus(t.desktop, "base", setup), Settings2],
-      ["cloud", t.desktop.sectionTitles.cloud, cloud.device_context ? t.desktop.cloud.permission.status[cloud.permission_status] : t.desktop.cloudStates[cloud.connection], Cloud],
       ["usage", t.desktop.sectionTitles.usage, t.desktop.usage.availableBalance, Wallet],
     ] },
     { label: t.desktop.integrationsGroup, items: [
@@ -93,8 +92,10 @@ function DesktopSettingsNavigation({
       ["logging", t.desktop.sectionTitles.logging, desktopSettingsSectionStatus(t.desktop, "logging", setup), ScrollText],
     ] },
   ];
-  const filteredGroups = groups.map(group => ({ ...group, items: group.items.filter(([, label, status]) =>
-    `${group.label} ${label} ${status}`.toLocaleLowerCase().includes(query)) })).filter(group => group.items.length > 0);
+  const filteredGroups = groups.map(group => ({ ...group, items: group.items.filter(([section, label, status]) => {
+    const aliases = section === "account" ? [t.desktop.sectionTitles.cloud, t.desktop.account.identity] : [];
+    return [group.label, label, status, ...aliases].join(" ").toLocaleLowerCase().includes(query);
+  }) })).filter(group => group.items.length > 0);
   const item = (section: DesktopSettingsSection, label: string, status: string, Icon: LucideIcon) => {
     const dirty = section === "logistics" ? logisticsDirty : desktopSettingsSectionIsDirty(section, form, baseline);
     const active = activeSection === section;
@@ -155,9 +156,10 @@ function SettingsSection({ settings, preferences, baseline }: {
     cloudPassword, cloudEnrollmentError, actions } = settings;
   const { fontSize, language, onFontSizeChange, onThemeChange, theme } = preferences;
   switch (settings.activeSettingsSection) {
-    case "cloud":
+    case "account":
       return (
         <DesktopCloudPanel
+          desktop={desktop}
           activating={cloudActivating}
           cloud={cloud}
           enrollment={cloudEnrollment}
@@ -175,8 +177,6 @@ function SettingsSection({ settings, preferences, baseline }: {
           enrollmentError={cloudEnrollmentError}
         />
       );
-    case "account":
-      return <AccountPanel desktop={desktop} headingRef={sectionHeadingRef} />;
     case "appearance":
       return (
         <DesktopAppearancePanel

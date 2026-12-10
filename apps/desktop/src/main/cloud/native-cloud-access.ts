@@ -42,7 +42,7 @@ export class NativeCloudAccess {
     this.cancel(); this.device = null;
     this.options.config.clearManagedLlmCredential();
     this.options.config.saveManagedLlmOwner(null);
-    this.value.model_status = "unavailable";
+    this.value = { ...this.value, model_status: "unavailable", verified_at: 0, last_error: "" };
     await this.options.changed(null);
   }
   private assertDevice(value: unknown, expected: DesktopObservedDevice): void {
@@ -52,7 +52,7 @@ export class NativeCloudAccess {
     }
   }
 
-  async sync(device: DesktopObservedDevice): Promise<void> {
+  async sync(device: DesktopObservedDevice, freshGateway = false): Promise<void> {
     this.cancel();
     const epoch = this.epoch;
     const controller = new AbortController(); this.controller = controller;
@@ -77,7 +77,12 @@ export class NativeCloudAccess {
       const next: ManagedLlmState = { ...manifest, credentials: cached.credentials.filter(c =>
         manifest.models.some(m => m.available && managedTargetKey(m) === managedTargetKey(c)
           && m.credential_revision === c.credential_revision && managedLlmTargetSupported(this.options.llmConfigRoot, m, { ...manifest, credentials: [] }))) };
-      await this.save(next, device); assertCurrent(); // Remove revoked revisions before requesting replacements.
+      // A newly started Gateway has an empty model cache. Publish its first manifest
+      // with the fetched credentials. Other syncs must revoke stale revisions immediately.
+      const deferManifest = freshGateway && !cached.credentials.length;
+      if (!deferManifest) {
+        await this.save(next, device); assertCurrent();
+      }
       this.value = { ...this.value, status: "connected", is_admin: status.management_role === "administrator",
         verified_at: Math.floor(this.options.now() / 1000), last_error: "", model_status: "unavailable" };
       let modelError: unknown;
@@ -98,6 +103,9 @@ export class NativeCloudAccess {
           this.logFailure(error);
         }
       }
+      if (deferManifest && !next.credentials.length) {
+        await this.save(next, device); assertCurrent();
+      }
       if (modelError) {
         this.value.last_error = modelError instanceof Error ? modelError.message : contextDiagnostic(String(modelError));
       }
@@ -114,8 +122,12 @@ export class NativeCloudAccess {
   async failed(error: unknown): Promise<void> {
     const http = error instanceof CloudHttpError ? error.httpStatus : error instanceof CloudContextError ? error.httpStatus : undefined;
     const denied = http === 401 || http === 403 || error instanceof NativeIdentityChanged;
-    if (denied) await this.clear();
-    else this.cancel();
+    if (denied) {
+      const cleared = this.clear();
+      const epoch = this.epoch;
+      await cleared;
+      if (epoch !== this.epoch) return;
+    } else this.cancel();
     const temporary = http !== undefined ? http >= 500 :
       error instanceof CloudContextError ? ["cloud_connection_failed", "cloud_context_timeout"].includes(error.code) :
         error instanceof Error && /ECONN|ENET|EHOST|ENOTFOUND|timed out|offline|fetch failed/i.test(error.message);

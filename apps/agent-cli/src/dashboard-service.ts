@@ -29,6 +29,7 @@ import {
   type RuntimeProviderManager,
   type RuntimeModelSelection,
   type SkillManifest,
+  type SkillPromptOptions,
   type SqliteRuntimeStore,
   type ToolRegistry,
   type UserQuestionService,
@@ -70,7 +71,7 @@ interface DashboardServiceOptions {
   providerManager?: RuntimeProviderManager;
   managedLlmState?: () => ManagedLlmState | undefined;
   skillCatalog?: SkillCatalog;
-  allowedSkillTypes?: ReadonlySet<string>;
+  skillOptions?: () => SkillPromptOptions;
   reloadWorkspace?: (sessionId: string) => Promise<JsonObject>;
 }
 
@@ -430,7 +431,7 @@ export class DashboardService {
   }
 
   private skillOptions() {
-    return this.options.allowedSkillTypes ? { allowedTypes: this.options.allowedSkillTypes } : {};
+    return this.options.skillOptions?.() ?? {};
   }
 
   private skills(): SkillManifest[] {

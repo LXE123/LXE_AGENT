@@ -59,6 +59,7 @@ export interface ProcessAgentRuntimeOptions {
   dataRoot: string;
   legacyWorkspace: WorkspaceContext;
   allowedSkillTypes?: readonly string[];
+  knownSkillTypes?: () => readonly string[] | undefined;
   managedLlmState?: ManagedLlmState;
   mcpServerPresets?: McpServerPreset[];
   requestTimeoutMs?: number;
@@ -74,6 +75,13 @@ export interface ProcessAgentRuntimeOptions {
   onStderr?: (line: string) => void;
   logger?: Logger;
 }
+
+const normalizeSkillTypes = (types: readonly string[]): string[] =>
+  [...new Set(types.map(item => item.trim()).filter(Boolean))];
+
+const sameSkillTypes = (left: readonly string[] | undefined, right: readonly string[] | undefined): boolean =>
+  left === right || (left !== undefined && right !== undefined
+    && left.length === right.length && left.every(type => right.includes(type)));
 
 export class AgentProcessError extends Error {
   constructor(
@@ -146,12 +154,13 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
   private restartTimer: ReturnType<typeof setTimeout> | undefined;
   private remoteHealthSnapshot: JsonObject = {};
   private allowedSkillTypes: string[];
+  private knownSkillTypes: readonly string[] | undefined;
 
   constructor(private readonly options: ProcessAgentRuntimeOptions) {
     this.logger = options.logger ?? createLogger("gateway.agent_process");
-    this.allowedSkillTypes = [...new Set(
-      (options.allowedSkillTypes ?? []).map((item) => item.trim()).filter(Boolean),
-    )];
+    this.allowedSkillTypes = normalizeSkillTypes(options.allowedSkillTypes ?? []);
+    const known = options.knownSkillTypes?.();
+    this.knownSkillTypes = known && normalizeSkillTypes(known);
   }
 
   get isReady(): boolean {
@@ -224,6 +233,7 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
       "AgentProcessExited",
     )); });
     try {
+      let permissions = this.skillPermissions();
       this.remoteHealthSnapshot = objectValue(await this.request("initialize", {
         protocol_version: AGENT_PROTOCOL_VERSION,
         skills_root: this.options.skillsRoot,
@@ -231,7 +241,7 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
         llm_config_root: this.options.llmConfigRoot,
         data_root: this.options.dataRoot,
         legacy_workspace: this.options.legacyWorkspace,
-        allowed_skill_types: [...this.allowedSkillTypes],
+        ...permissions,
         ...(this.options.managedLlmState ? { managed_llm_state: this.options.managedLlmState } : {}),
       }, this.options.requestTimeoutMs ?? 30_000));
       if (this.remoteHealthSnapshot.protocol_version !== AGENT_PROTOCOL_VERSION) {
@@ -249,6 +259,13 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
           this.logger.warn("mcp_preset_sync_failed", { error });
         }
         if (this.child !== child) throw new AgentProcessError("agent-cli exited during MCP preset synchronization");
+      }
+      // A cloud refresh can finish while the child is still initializing.
+      while (!sameSkillTypes(permissions.allowed_skill_types, this.allowedSkillTypes)
+        || !sameSkillTypes(permissions.known_skill_types, this.knownSkillTypes)) {
+        permissions = this.skillPermissions();
+        await this.sendSkillPermissions(permissions);
+        if (this.child !== child) throw new AgentProcessError("agent-cli exited during Skill permission synchronization");
       }
       this.setStatus("ready", "agent-cli is ready");
       this.restartAttempt = 0;
@@ -341,18 +358,24 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
     await this.request("ensure_session", { request });
   }
 
-  async updateSkillPermissions(allowedSkillTypes: readonly string[]): Promise<void> {
-    const normalized = [...new Set(
-      allowedSkillTypes.map((item) => item.trim()).filter(Boolean),
-    )];
-    if (normalized.length === this.allowedSkillTypes.length
-      && normalized.every((item) => this.allowedSkillTypes.includes(item))) return;
+  private skillPermissions(): AgentCommandPayloads["update_skill_permissions"] {
+    return {
+      allowed_skill_types: [...this.allowedSkillTypes],
+      ...(this.knownSkillTypes ? { known_skill_types: [...this.knownSkillTypes] } : {}),
+    };
+  }
+
+  async updateSkillPermissions(allowedSkillTypes: readonly string[], knownSkillTypes?: readonly string[]): Promise<void> {
+    const normalized = normalizeSkillTypes(allowedSkillTypes);
+    const normalizedKnown = knownSkillTypes && normalizeSkillTypes(knownSkillTypes);
+    if (sameSkillTypes(normalized, this.allowedSkillTypes) && sameSkillTypes(normalizedKnown, this.knownSkillTypes)) return;
     this.allowedSkillTypes = normalized;
-    if (!this.isReady) return;
-    const result = objectValue(await this.request(
-      "update_skill_permissions",
-      { allowed_skill_types: [...normalized] },
-    ));
+    this.knownSkillTypes = normalizedKnown;
+    if (this.isReady) await this.sendSkillPermissions(this.skillPermissions());
+  }
+
+  private async sendSkillPermissions(permissions: AgentCommandPayloads["update_skill_permissions"]): Promise<void> {
+    const result = objectValue(await this.request("update_skill_permissions", permissions));
     if (result.updated !== true) {
       throw new AgentProcessError(
         "agent-cli rejected the Skill permission update",

@@ -110,13 +110,14 @@ export type AgentInitializePayload = {
   data_root: string;
   legacy_workspace: WorkspaceContext;
   allowed_skill_types?: string[];
+  known_skill_types?: string[];
   managed_llm_state?: ManagedLlmState;
 };
 
 export type AgentCommandPayloads = {
   initialize: AgentInitializePayload;
   sync_mcp_server_presets: { servers: McpServerPreset[] };
-  update_skill_permissions: { allowed_skill_types: string[] };
+  update_skill_permissions: { allowed_skill_types: string[]; known_skill_types?: string[] };
   update_managed_llm_credential: {
     credential: ManagedLlmCredential | null;
     target?: ManagedLlmTarget;
@@ -348,6 +349,10 @@ export interface DesktopLoggingSinkStatus extends JsonObject {
 }
 
 export type DesktopZiniaoVersion = "v5" | "v6";
+export interface DesktopZiniaoApp {
+  path: string;
+  version: DesktopZiniaoVersion;
+}
 
 export type DesktopCloudConnectionState =
   | "not_configured"
@@ -383,10 +388,14 @@ export type DesktopCloudDependencyState =
   | "installing_wireguard_tools"
   | "error";
 
+export function isAccountPrincipalKind(kind: string): kind is "feishu_user" | "account_user" {
+  return kind === "feishu_user" || kind === "account_user";
+}
+
 export interface DesktopObservedDevice {
   server_url: string;
   id: string;
-  kind: "managed_device" | "system_administrator";
+  kind: "managed_device" | "system_administrator" | "feishu_user" | "account_user";
   display_name: string;
   wireguard_ip: string;
 }
@@ -400,6 +409,14 @@ export interface DesktopDeviceContextState {
   erp_actions: string[] | null;
 }
 
+export interface DesktopSkillType {
+  id: string;
+  name_zh: string;
+  name_en: string;
+  description: string;
+  sort_order: number;
+}
+
 export interface DesktopCloudPermissionSnapshot {
   observed_device?: DesktopObservedDevice;
   server_capabilities?: string[];
@@ -411,6 +428,7 @@ export interface DesktopCloudPermissionSnapshot {
   profile_revision: number;
   profile_labels: Record<string, string>;
   allowed_skill_types: string[];
+  skill_type_catalog?: DesktopSkillType[];
   desktop_features: string[];
   verified_at: number;
 }
@@ -425,12 +443,19 @@ export interface DesktopNativeCloudAccess {
 
 export interface DesktopAccountProfile {
   name: string;
+  role?: "member" | "admin";
+  web_destinations?: DesktopCloudDestination[];
   departments: string[];
   department_sync_status: "ok" | "failed";
   offline?: boolean;
+  expired?: boolean;
 }
 
 export interface DesktopCloudState {
+  auth_mode?: "account" | "device";
+  account_role?: "member" | "admin";
+  account_web_destinations?: DesktopCloudDestination[];
+  account_expired?: boolean;
   native_access?: DesktopNativeCloudAccess;
   device_context?: DesktopDeviceContextState;
   configured: boolean;
@@ -450,6 +475,7 @@ export interface DesktopCloudState {
   profile_revision: number;
   profile_labels: Record<string, string>;
   desktop_features: string[];
+  skill_type_catalog?: DesktopSkillType[];
   permission_verified_at: number;
 }
 
@@ -513,7 +539,9 @@ export interface DesktopSetupState {
     password_configured: boolean;
     app_version: DesktopZiniaoVersion;
     app_path: string;
+    readonly app_path_missing: boolean;
     webdriver_path: string;
+    readonly webdriver_default_path: string;
   };
   mabangTms: { managed: boolean; configured: boolean; issues: string[]; account: string; password_configured: boolean };
   yacang: { managed: boolean; configured: boolean; issues: string[]; mobile: string; password_configured: boolean };
@@ -552,7 +580,7 @@ export type DesktopZiniaoSetupInput =
       password?: string;
       app_version: DesktopZiniaoVersion;
       app_path: string;
-      webdriver_path: string;
+      webdriver_path?: string;
     };
 
 export type DesktopMabangTmsSetupInput =
@@ -751,6 +779,7 @@ export interface LxeDesktopBridge {
     selectWorkspace(): Promise<string | null>;
     getWorkspaceApplications(input?: { refresh?: boolean }): Promise<WorkspaceApplication[]>;
     openWorkspace(directory: string, applicationId?: string): Promise<void>;
+    detectZiniaoApps(): Promise<DesktopZiniaoApp[]>;
     selectZiniaoApp(): Promise<string | null>;
     selectZiniaoWebDriverDirectory(): Promise<string | null>;
     selectCloudEnrollment(): Promise<DesktopCloudEnrollmentSelection | null>;
@@ -871,6 +900,12 @@ const validateRequestPayload = (command: AgentCommand, payload: Record<string, u
   const requireObject = (name: string): void => {
     if (!objectValue(payload[name])) throw new Error(`agent protocol ${command}.${name} must be an object`);
   };
+  const requireStringArray = (name: string): void => {
+    const values = payload[name];
+    if (!Array.isArray(values) || values.some(value => typeof value !== "string")) {
+      throw new Error(`agent protocol ${command}.${name} must be a string array`);
+    }
+  };
   const requireWorkspace = (value: unknown, field: string): void => {
     const workspace = objectValue(value);
     if (!workspace) throw new Error(`agent protocol ${field} must be an object`);
@@ -901,19 +936,12 @@ const validateRequestPayload = (command: AgentCommand, payload: Record<string, u
       requireText("data_root");
       requireWorkspace(payload.legacy_workspace, "initialize.legacy_workspace");
       if (payload.managed_llm_state !== undefined) parseManagedState(payload.managed_llm_state);
-      if (payload.allowed_skill_types !== undefined
-        && (!Array.isArray(payload.allowed_skill_types)
-          || payload.allowed_skill_types.some((value) => typeof value !== "string"))) {
-        throw new Error("agent protocol initialize.allowed_skill_types must be a string array");
-      }
+      if (payload.allowed_skill_types !== undefined) requireStringArray("allowed_skill_types");
+      if (payload.known_skill_types !== undefined) requireStringArray("known_skill_types");
       break;
     case "update_skill_permissions":
-      if (!Array.isArray(payload.allowed_skill_types)
-        || payload.allowed_skill_types.some((value) => typeof value !== "string")) {
-        throw new Error(
-          "agent protocol update_skill_permissions.allowed_skill_types must be a string array",
-        );
-      }
+      requireStringArray("allowed_skill_types");
+      if (payload.known_skill_types !== undefined) requireStringArray("known_skill_types");
       break;
     case "update_managed_llm_credential": {
       if (payload.state !== undefined) parseManagedState(payload.state);

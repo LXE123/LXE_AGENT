@@ -69,6 +69,35 @@ describe("skill context", () => {
     expect(prompt).not.toContain("lxeskill hidden run");
   });
 
+  test("filters unregistered types as default across all sources only with a dictionary", () => {
+    const root = mkdtempSync(join(tmpdir(), "lxe-skill-types-")); roots.push(root);
+    for (const [directory, name, type] of [
+      ["skills", "repo-planner", "productivity"], ["user", "user-planner", "productivity"],
+      ["shared", "shared-planner", "productivity"], ["skills", "orders", "amazon_fba"],
+    ] as const) {
+      const path = join(root, directory, name);
+      mkdirSync(path, { recursive: true });
+      writeFileSync(join(path, "SKILL.md"), `---\nname: ${name}\ndescription: Planner\nmetadata:\n  type: ${type}\n---\n`);
+    }
+    const catalog = new SkillCatalog(root, join(root, "user"), { sharedSkillsRoot: join(root, "shared") });
+    catalog.forceRefresh();
+    const allowedTypes = new Set(["default"]);
+    expect(catalog.snapshot({ allowedTypes }).names).toEqual([]);
+    const knownTypes = new Set(["default", "amazon_fba"]);
+    const options = { allowedTypes, knownTypes };
+    const snapshot = catalog.snapshot(options);
+    expect(snapshot.names).toEqual(["repo-planner", "shared-planner", "user-planner"]);
+    expect(catalog.get("user-planner", options)?.type).toBe("productivity");
+    expect(catalog.snapshot({ knownTypes, allowedTypes: new Set(["productivity", "amazon_fba"]) }).names).toEqual(["orders"]);
+    expect(catalog.snapshot({ ...options, knownTypes: new Set() }).names).toContain("orders");
+    knownTypes.add("productivity");
+    expect(catalog.snapshot(options).names).toEqual([]);
+    expect(snapshot.names).toHaveLength(3);
+    expect(catalog.get("user-planner", options)).toBeUndefined();
+    expect(catalog.snapshot({ ...options, allowedTypes: new Set(["*"]), disabledNames: new Set(["orders"]) }).names)
+      .toEqual(snapshot.names);
+  });
+
   test("treats SKILL.md as a package boundary while discovering nested skill groups", () => {
     const root = mkdtempSync(join(tmpdir(), "lxe-skill-boundary-"));
     roots.push(root);

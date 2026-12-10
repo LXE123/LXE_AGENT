@@ -26,7 +26,7 @@ import {
 import { type DesktopConfigRepository, readPlaintextDesktopSettings } from "./repository";
 import type { DesktopLocalAuthStore } from "./auth-store";
 import { effectiveDesktopSecrets } from "./secrets";
-import type { DesktopConfigValidation } from "./validation";
+import { ZINIAO_APP_NOT_FOUND, type DesktopConfigValidation } from "./validation";
 import { managedLlmTargetSupported } from "../cloud/rules/managed-llm";
 
 const sameManagedTarget = (
@@ -68,6 +68,10 @@ export class DesktopSetupService {
     private readonly secretEnvironment: Readonly<Record<string, string | undefined>> = {},
     private readonly llmConfigRoot = join(process.cwd(), "config", "llm"),
   ) {}
+
+  private get defaultWebdriverPath(): string {
+    return join(this.dataRoot, "ziniao", "webdriver");
+  }
 
   private defaultProfile(providerName: string, modelName?: string): { model: string; thinking_level: string } {
     const provider = this.catalog.requireProvider(providerName);
@@ -140,7 +144,9 @@ export class DesktopSetupService {
         password_configured: Boolean(secrets.ziniao_password),
         app_version: ziniao.app_version,
         app_path: ziniao.app_path,
+        app_path_missing: ziniaoIssues.includes(ZINIAO_APP_NOT_FOUND),
         webdriver_path: ziniao.webdriver_path,
+        webdriver_default_path: this.defaultWebdriverPath,
       },
       mabangTms: { managed: mabangTms.managed, configured: mabangTmsConfigured,
         account: mabangTms.account, issues: mabangTms.managed ? mabangTmsIssues : [],
@@ -198,7 +204,6 @@ export class DesktopSetupService {
         !username && "账号",
         !password && "密码",
         !appPath && "紫鸟 APP 文件地址",
-        !webdriverPath && "浏览器驱动安装目录",
       ].filter(Boolean);
       if (missing.length > 0) throw new Error(`紫鸟配置缺少：${missing.join("、")}`);
       this.validation.validateZiniaoPaths(appPath, webdriverPath);
@@ -208,7 +213,7 @@ export class DesktopSetupService {
         username,
         app_version: ziniaoVersion(input.ziniao.app_version, this.validation.platform),
         app_path: resolve(appPath),
-        webdriver_path: resolve(webdriverPath),
+        webdriver_path: webdriverPath ? resolve(webdriverPath) : "",
       };
       if (inputPassword) secrets.ziniao_password = inputPassword;
     }
@@ -623,7 +628,7 @@ export class DesktopSetupService {
       ZINIAO_PASSWORD: ziniaoConfigured ? secrets.ziniao_password : "",
       ZINIAO_BROWSER_VERSION: ziniao.app_version,
       ZINIAO_CLIENT_PATH: ziniaoConfigured ? ziniao.app_path : "",
-      ZINIAO_WEBDRIVER_PATH: ziniaoConfigured ? ziniao.webdriver_path : "",
+      ZINIAO_WEBDRIVER_PATH: ziniao.webdriver_path || this.defaultWebdriverPath,
       LXE_MABANG_TMS_ACCOUNT: mabangTmsConfigured ? mabangTms.account : "",
       LXE_YACANG_MOBILE: yacangConfigured ? yacang.mobile : "",
       LXE_MABANG_TMS_PASSWORD: mabangTmsConfigured ? secrets.mabang_tms_password : "",

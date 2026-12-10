@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
-import { DeviceContextPanel } from "../../src/desktop/device-context-panel";
-import { I18nContext, UI_TEXT } from "../../src/shared/i18n";
+import { UI_TEXT } from "../../src/shared/i18n";
+import { renderCloudSettings } from "./render-cloud-settings";
 import type { DesktopCloudState } from "@lxe/desktop-protocol";
 
 const state: DesktopCloudState = {
@@ -9,16 +8,19 @@ const state: DesktopCloudState = {
   last_error: "", last_checked_at: 0, dependency_state: "not_required", dependency_error: "",
   permission_status: "verified", permission_profile: "custom", permission_version: 1, profile_revision: 2,
   profile_labels: { "zh-CN": "测试权限", "en-US": "Test profile" }, permission_verified_at: 100,
+  skill_type_catalog: [{ id: "replenishment", name_zh: "供应计划", name_en: "Supply planning", description: "", sort_order: 0 }],
   desktop_features: ["erp_dashboard"], device_context: { server_url: "http://10.88.0.1:8000",
     device: { id: "A", display_name: "Device A", wireguard_ip: "10.88.0.8", kind: "managed_device", server_url: "http://10.88.0.1:8000" },
-    pending_device: null, skill_types: ["replenishment"], server_capabilities: ["mabang_read"], erp_actions: [],
+    pending_device: null, skill_types: ["custom", "replenishment"], server_capabilities: ["mabang_read"], erp_actions: [],
   },
 };
 test.each(["zh", "en"] as const)("unbound device permissions render in %s independently of credential readiness", language => {
-  const html = renderToStaticMarkup(<I18nContext.Provider value={UI_TEXT[language]}><DeviceContextPanel cloud={state} busy={false} onRefresh={() => {}} onConfirm={() => {}} /></I18nContext.Provider>);
+  const html = renderCloudSettings(state, language);
   expect(html).toContain("Device A");
   expect(html).toContain(UI_TEXT[language].desktop.cloud.permission.labels.services.mabang_read);
-  expect(html).toContain(UI_TEXT[language].skillTypes.replenishment);
+  expect(html).toContain(language === "zh"
+    ? "<li>供应计划</li><li>custom · 未登记</li>"
+    : "<li>Supply planning</li><li>custom · Unregistered</li>");
   expect(html).not.toMatch(/权限分配版本|模板发布版本|Permission assignment version|Published profile version/);
   expect(html).not.toContain(UI_TEXT[language].desktop.cloud.permission.loginMissing);
   expect(html).not.toContain(UI_TEXT[language].desktop.cloud.permission.confirm);
@@ -27,24 +29,24 @@ test("identity changes render explicit confirmation and clear old grants", () =>
   const cloud: DesktopCloudState = { ...state, permission_status: "denied", desktop_features: [], device_context: {
     ...state.device_context!, pending_device: { ...state.device_context!.device!, id: "B", display_name: "Device B" }, skill_types: [], server_capabilities: null, erp_actions: null,
   } };
-  const html = renderToStaticMarkup(<DeviceContextPanel cloud={cloud} busy={false} onRefresh={() => {}} onConfirm={() => {}} />);
-  expect(html).toContain("确认使用当前设备");
-  expect(html).toContain("Device B");
+  const html = renderCloudSettings(cloud);
+  const identity = html.split('class="desktop-cloud-permissions"')[0];
+  expect(identity).toContain("确认使用当前设备");
+  expect(identity).toContain("Device B");
   expect(html).not.toContain("replenishment");
+  expect(html).not.toContain("供应计划");
   expect(html).toContain("待查询");
 });
 
-const render = (patch: Partial<DesktopCloudState> = {}, language: "zh" | "en" = "zh") => renderToStaticMarkup(
-  <I18nContext.Provider value={UI_TEXT[language]}>
-    <DeviceContextPanel cloud={{ ...state, ...patch }} busy={false} onRefresh={() => {}} onConfirm={() => {}} />
-  </I18nContext.Provider>);
+const render = (patch: Partial<DesktopCloudState> = {}, language: "zh" | "en" = "zh") =>
+  renderCloudSettings({ ...state, ...patch }, language);
 
 test.each(["zh", "en"] as const)("shows direct authorization and visible categories in %s", language => {
   const t = UI_TEXT[language].desktop.cloud.permission;
   const context = { ...state.device_context!, skill_types: ["default", "temu_operations", "constructor"], erp_actions: ["purchase_import"] };
   for (const profile of ["direct", null]) {
     const html = render({ permission_profile: profile, profile_labels: {}, device_context: context }, language);
-    for (const value of [t.directGrants, t.skills, t.labels.skills.default, "temu_operations", "constructor",
+    for (const value of [t.directGrants, t.skills, UI_TEXT[language].unregisteredSkillType("default"), "temu_operations", "constructor",
       t.labels.features.erp_dashboard, t.labels.services.mabang_read, t.labels.actions.purchase_import]) {
       expect(html).toContain(value);
     }
@@ -56,10 +58,23 @@ test.each(["zh", "en"] as const)("shows direct authorization and visible categor
   expect(render({ ...cached, device_context: { ...empty, erp_actions: ["purchase_import"] } }, language)).toContain(t.directGrants);
 });
 
-test("first-sync fallback shows General Office while cloud authorization is pending", () => {
-  const html = render({ permission_profile: null, permission_status: "pending_verification", permission_verified_at: 0,
+test.each(["zh", "en"] as const)("account permissions identify the user even with a saved device binding (%s)", language => {
+  const t = UI_TEXT[language].desktop;
+  const context = { ...state.device_context!, device: { ...state.device_context!.device!,
+    kind: "feishu_user" as const, display_name: "Sales user", wireguard_ip: "" } };
+  const patch = { auth_mode: "account" as const, configured: true, device_name: "Saved device", device_context: context };
+  const html = render(patch, language).split('<details class="desktop-cloud-advanced"')[0];
+  for (const label of [t.cloud.permission.details, "Sales user"]) expect(html).toContain(label);
+  expect(html).not.toContain("Saved device");
+  const fallback = render({ ...patch, device_context: { ...context, device: null } }, language).split('<details class="desktop-cloud-advanced"')[0];
+  expect(fallback).toContain(t.account.identity);
+  expect(fallback).not.toContain("Saved device");
+});
+
+test("first-sync fallback shows the raw default code while cloud authorization is pending", () => {
+  const html = render({ skill_type_catalog: undefined, permission_profile: null, permission_status: "pending_verification", permission_verified_at: 0,
     desktop_features: [], device_context: { ...state.device_context!, skill_types: ["default"], server_capabilities: null, erp_actions: null } });
-  expect(html).toContain(UI_TEXT.zh.desktop.cloud.permission.labels.skills.default);
+  expect(html).toContain("<li>default</li>");
   expect(html).not.toContain(UI_TEXT.zh.desktop.cloud.permission.directGrants);
 });
 
@@ -68,7 +83,9 @@ test("summary omits the server address and keeps details closed without mutating
   const html = render();
   expect(html).not.toContain("10.88.0.1:8000");
   expect(html).not.toContain("公司服务器");
-  expect(html).toContain('<details class="device-permission-details">');
+  expect(html).toContain('<details class="desktop-cloud-permissions">');
+  expect(html).toContain("2 类技能 · 1 项桌面功能 · 1 项业务服务 · ERP 操作未授权");
+  expect(render({}, "en")).toContain("2 skill types · 1 desktop feature · 1 business service");
   expect(html).not.toContain(" open=");
   expect(JSON.stringify(state)).toBe(before);
 });
@@ -92,7 +109,7 @@ test("empty verified grants, unknown grants and scoped wildcards remain distinct
   expect(render({ permission_verified_at: 0, device_context: empty })).not.toContain("未授权");
   const wildcard = { ...empty, skill_types: ["*"], server_capabilities: ["*"], erp_actions: ["*"] };
   const html = render({ desktop_features: ["*"], device_context: wildcard });
-  for (const name of ["全部技能", "全部桌面功能", "全部业务服务", "全部操作"]) expect(html).toContain(name);
+  expect(html).toContain("全部技能 · 全部桌面功能 · 全部业务服务 · 全部操作</span></summary>");
   const unknown = render({ device_context: { ...empty, skill_types: ["future_skill", "mabang_read"], server_capabilities: ["future_service"], erp_actions: ["future_action"] } });
   for (const name of ["future_skill", "mabang_read", "future_service", "future_action"]) expect(unknown).toContain(name);
 });

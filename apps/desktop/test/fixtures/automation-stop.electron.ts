@@ -2,6 +2,8 @@ import { app } from "electron";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
+import { LocalConversationController, type LocalConversationControllerOptions } from "@lxe/gateway/desktop";
+import type { AgentJob } from "@lxe/protocol";
 import { DesktopGateway } from "../../src/main/gateway/desktop-gateway";
 import { DesktopAutomations } from "../../src/main/gateway/automations";
 import { NodeAutomationStore } from "../../src/main/gateway/automation-store";
@@ -64,46 +66,72 @@ async function verifyStop(state: "running" | "queued") {
 async function verifyTaskOptions() {
   const db = new DatabaseSync(":memory:"); const store = new NodeAutomationStore(db);
   const calls: Array<{ operation: string; input: Record<string, unknown> }> = [];
+  let permissionError: Error | undefined;
   const runtime = { isReady: true, dashboardCall: async (call: typeof calls[number]) => {
     calls.push(call);
     switch (call.operation) {
       case "sessions.workspaces": return { items: [{ workspace_id: "ws", directory: process.argv[2]! }] };
       case "models.list": return { items: [{ provider: "p", credential_source: "local", selectable: true, model_options: [{ model: "m", thinking_levels: ["off", "high"] }] }] };
       case "models.current": return { thinking_levels: ["off", "high"] };
+      case "sessions.permission.set":
+        if (permissionError) throw permissionError;
+        return { ...call.input };
       case "models.update": case "models.thinking.update": return {};
       case "titles.generate": return { title: "后台生成的名称" };
       default: throw new Error(`Unexpected task options RPC ${call.operation}`);
     }
   } };
-  const prepared: string[] = [];
-  const composition = { parts: { conversations: { send: async (_input: unknown, admission: { session_id: string; prepareSession?(): Promise<void>; assertCurrent(): void }) => {
-    admission.assertCurrent(); await admission.prepareSession?.(); prepared.push(admission.session_id);
-  } }, sessionStatus: { flush: async () => {} } } };
+  const conversations = new LocalConversationController({
+    defaultWorkspace() { throw new Error("Expected the task workspace"); },
+    storage: {
+      async ensureSession({ session_id }) { calls.push({ operation: "ensureSession", input: { session_id } }); },
+      async getSession() { return undefined; }, async getResponseRoute() { return undefined; }, async upsertResponseRoute() {},
+    },
+    scheduler: { async enqueue(job: AgentJob) {
+      calls.push({ operation: "enqueue", input: { session_id: job.session_id, turn_id: job.job_id } });
+    } } as LocalConversationControllerOptions["scheduler"],
+  });
+  const composition = { parts: { conversations, sessionStatus: { flush: async () => {} } } };
   const automation = new DesktopAutomations({ store, environment: {}, node: process.execPath, script: "unused", changed() {}, onError(error) { throw error; },
     runtime: runtime as unknown as ConstructorParameters<typeof DesktopAutomations>[0]["runtime"],
     composition: composition as unknown as ConstructorParameters<typeof DesktopAutomations>[0]["composition"] });
   try {
     automation.service.start(); await automation.service.tick();
     const definition = { name: "", prompt: "生成报告", timezone: "UTC", schedule: { kind: "interval" as const, minutes: 60 },
-      target: { mode: "new" as const, workspace_id: "ws", effort: "high", model: { provider: "p", model: "m", credential_source: "local" as const } } };
+      target: { mode: "new" as const, workspace_id: "ws", permission_mode: "read-only" as const, effort: "high", model: { provider: "p", model: "m", credential_source: "local" as const } } };
     const task = await automation.service.save({ definition });
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(automation.service.get(task.id).name, "后台生成的名称");
     assert.deepEqual(calls.find(call => call.operation === "titles.generate")?.input, { text: definition.prompt, model: definition.target.model });
-    assert.equal(prepared.length, 0);
+    assert.equal(calls.some(call => call.operation === "ensureSession"), false);
     const run = await automation.service.runNow(task.id);
     assert.equal(run.dispatch_state, "accepted");
-    assert.deepEqual(calls.filter(call => ["models.update", "models.thinking.update"].includes(call.operation)), [
+    assert.deepEqual(calls.slice(calls.findIndex(call => call.operation === "ensureSession")), [
+      { operation: "ensureSession", input: { session_id: run.session_id } },
+      { operation: "sessions.permission.set", input: { session_id: run.session_id, permission_mode: "read-only" } },
       { operation: "models.update", input: { ...definition.target.model, session_id: run.session_id, remember_default: false } },
       { operation: "models.thinking.update", input: { level: "high", session_id: run.session_id, remember_default: false } },
+      { operation: "enqueue", input: { session_id: run.session_id, turn_id: run.turn_id } },
     ]);
     await assert.rejects(automation.service.save({ definition: { ...definition, target: { ...definition.target, effort: "unsupported" } } }), /思考强度/);
     calls.length = 0;
     const defaultModel = await automation.service.save({ definition: { ...definition, name: "手写名称", target: { mode: "new", workspace_id: "ws", effort: "off" } } });
     const secondRun = await automation.service.runNow(defaultModel.id);
     assert.equal(secondRun.dispatch_state, "accepted");
-    assert.equal(calls.some(call => call.operation === "titles.generate" || call.operation === "models.update"), false);
+    assert.equal(calls.some(call => ["titles.generate", "models.update", "sessions.permission.set"].includes(call.operation)), false);
     assert.deepEqual(calls.find(call => call.operation === "models.thinking.update")?.input, { level: "off", session_id: secondRun.session_id, remember_default: false });
+    calls.length = 0;
+    const permissionOnly = await automation.service.save({ definition: { ...definition, name: "权限测试", target: { mode: "new", workspace_id: "ws", permission_mode: "danger-full-access" } } });
+    const thirdRun = await automation.service.runNow(permissionOnly.id);
+    assert.equal(thirdRun.dispatch_state, "accepted");
+    assert.deepEqual(calls.find(call => call.operation === "sessions.permission.set")?.input, { session_id: thirdRun.session_id, permission_mode: "danger-full-access" });
+
+    calls.length = 0;
+    permissionError = new Error("sessions.permission.set: fixture database is read-only");
+    const failed = await automation.service.runNow(task.id);
+    assert.equal(failed.dispatch_state, "failed");
+    assert.equal(failed.error, permissionError.message);
+    assert.deepEqual(calls.slice(calls.findIndex(call => call.operation === "ensureSession")).map(call => call.operation), ["ensureSession", "sessions.permission.set"]);
   } finally { await automation.close(); db.close(); }
 }
 
@@ -135,6 +163,57 @@ async function verifyReadinessOrder() {
   assert.deepEqual(forwarded, ["sessions.rename"]);
 }
 
+async function verifyStopAdmissionFence() {
+  const stopGate = Promise.withResolvers<void>();
+  const fencedWith: boolean[] = [];
+  const received: string[] = [];
+  const automations = {
+    service: { stop: () => stopGate.promise },
+    call: async () => { received.push("automation"); return {}; },
+    close: async () => {},
+  };
+  const runtime = {
+    isReady: true,
+    hasProcess: false,
+    status: () => ({ state: "ready" }),
+    dashboardCall: async (rpc: { operation: string }) => { received.push(rpc.operation); return {}; },
+  };
+  const composition = {
+    parts: {
+      scheduler: { beginUpdate: (allowBusy = false) => { fencedWith.push(allowBusy); return () => {}; } },
+      conversations: { send: async () => { received.push("send"); } },
+      lifecycle: {},
+    },
+    stop: async () => {},
+  };
+  const gateway: DesktopGateway = Object.assign(Object.create(DesktopGateway.prototype), {
+    automations,
+    runtime,
+    composition,
+    gatewayState: "ready",
+    lastError: "",
+    dashboardObservedRuntimeReady: true,
+    options: {
+      version: "test",
+      paths: { resourceRoot: "", dataRoot: "" },
+      config: { state: () => ({ workspace_root: "" }) },
+      desktopLoggingStatus: () => ({}),
+    },
+  });
+
+  const stopPromise = gateway.stop();
+  assert.deepEqual(fencedWith, [true]);
+  await assert.rejects(gateway.dashboardCall({ operation: "sessions.send", input: { session_id: "chat", text: "hi" } } as never),
+    /Desktop Gateway is stopping/);
+  await assert.rejects(gateway.dashboardCall({ operation: "automations.list", input: {} } as never),
+    /Desktop Gateway is stopping/);
+  assert.deepEqual(received, []);
+
+  stopGate.resolve();
+  await stopPromise;
+  assert.equal(gateway.health().gateway, "stopped");
+}
+
 app.disableHardwareAcceleration();
 app.setPath("userData", join(process.argv[2]!, "profile"));
 app.whenReady().then(async () => {
@@ -143,6 +222,7 @@ app.whenReady().then(async () => {
   await verifyTaskOptions();
   await verifyModelPreferenceScope();
   await verifyReadinessOrder();
+  await verifyStopAdmissionFence();
   console.log("automation-stop-routing-passed");
   app.exit(0);
 }).catch(error => { console.error(error); app.exit(1); });

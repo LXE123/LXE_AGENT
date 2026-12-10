@@ -9,7 +9,7 @@ import aiohttp
 
 from .cloud_client import (
     CloudClient, CloudConnectionError, CloudResponse, _validate_path,
-    parse_response, response_headers,
+    parse_response, resolve_transport, response_headers,
 )
 
 
@@ -35,7 +35,8 @@ class AsyncCloudClient:
         _validate_path(path)
         if method not in {"GET", "POST"} or (method == "GET" and json_body is not None):
             raise ValueError("Unsupported cloud request method/body")
-        headers = {"X-LXE-Client": "cli", "Accept": "application/json"}
+        origin, proxy_headers = resolve_transport(self.server_url)
+        headers = {"X-LXE-Client": "cli", "Accept": "application/json", **proxy_headers}
         data = None
         if json_body is not None:
             data = json.dumps(json_body, ensure_ascii=False, allow_nan=False).encode("utf-8")
@@ -45,7 +46,7 @@ class AsyncCloudClient:
         started = time.monotonic()
         status = None
         try:
-            async with self._session.request(method, self.server_url + path, data=data,
+            async with self._session.request(method, origin + path, data=data,
                                             headers=headers, allow_redirects=False) as response:
                 status = response.status
                 chunks = []

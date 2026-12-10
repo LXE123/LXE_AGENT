@@ -5,6 +5,7 @@ import type {
   DesktopModelProvider, DesktopSetupInput, DesktopSetupState,
 } from "@lxe/desktop-protocol";
 import { useUiText } from "../shared/i18n";
+import { cloudIdentity } from "./cloud-identity";
 import type { DesktopConfirmation } from "./confirmation-dialog";
 import { desktopSuccessNotice, type DesktopNoticeState } from "./notice-model";
 import { initialOnboardingDismissed, storeOnboardingDismissed } from "./onboarding-preference";
@@ -28,7 +29,7 @@ export function useDesktopSettings() {
   const [cloud, setCloud] = useState<DesktopCloudState | null>(null);
   const [form, setForm] = useState<DesktopSettingsFormValue | null>(null);
   const [activeErp, setActiveErp] = useState<ErpIntegrationName>("mabangTms");
-  const [activeSettingsSection, setActiveSettingsSection] = useState<DesktopSettingsSection>("cloud");
+  const [activeSettingsSection, setActiveSettingsSection] = useState<DesktopSettingsSection>("account");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const logistics = useLogisticsSettings(desktop, settingsOpen || (!setup?.complete && !onboardingDismissed && activeSettingsSection === "logistics"));
   const [logisticsLeave, setLogisticsLeave] = useState<(() => void) | null>(null);
@@ -251,7 +252,7 @@ export function useDesktopSettings() {
     }
   };
   const openCloudDestination = async (destination: DesktopCloudDestination): Promise<void> => {
-    if (cloud.native_access?.status !== "connected") return;
+    if (!cloudIdentity(cloud).usable) return;
     setError("");
     try {
       await desktop.openCloudDestination(destination);

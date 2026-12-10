@@ -14,7 +14,8 @@ import { DeepSeekBalanceService } from "./main/deepseek-balance";
 import { UpdateJournal } from "./main/updates/update-journal";
 import { existsSync, readFileSync } from "node:fs";
 import { prepareUpdate } from "./main/updates/update-preparation";
-import { DesktopUpdateService } from "./main/updates/update-service";
+import { DesktopUpdateService, updateDiagnostic } from "./main/updates/update-service";
+import { DESKTOP_APP_ID, installerMutexName, installerRunning, UPDATE_INSTALL_PROBE_MS } from "./main/updates/update-in-progress";
 import { ElectronUpdateInstaller } from "./main/updates/update-electron";
 import { cleanUpdateCache } from "./main/updates/update-cache";
 import { getAppCacheDir } from "electron-updater/out/AppAdapter";
@@ -27,7 +28,6 @@ import {
   dialog,
   Menu,
   nativeTheme,
-  net,
   powerMonitor,
   protocol,
   safeStorage,
@@ -69,11 +69,11 @@ import { resolveDesktopBrandAssets } from "./main/app-shell/brand-assets";
 import { DesktopConversationAttachmentService } from "./main/conversations/conversation-attachments";
 import { prepareClipboardScreenshot } from "./main/conversations/inbound-image";
 import { DesktopCloudEnrollmentManager } from "./main/cloud/rules/cloud-enrollment";
-import { resolveCloudDestinationUrl } from "./main/cloud/cloud-destinations";
 import { DesktopConfigStore, readDesktopLoggingEnvironment } from "./main/config-store";
 import { ensureStartupSecretsReady } from "./main/config-store/secrets-recovery";
 import { attachmentThumbnail } from "./main/conversations/attachment-thumbnail";
 import { DesktopCloudContextClient } from "./main/cloud/cloud-context";
+import { DesktopCloudProxy } from "./main/cloud/cloud-proxy";
 import { DesktopCloudService } from "./main/cloud/desktop-cloud";
 import {
   ALL_DASHBOARD_DATA_DOMAINS,
@@ -89,6 +89,7 @@ import { editContextMenuTemplate } from "./main/app-shell/edit-context-menu";
 import { DesktopLoggingManager } from "./main/logging";
 import { MacOSWireGuardProvisioner } from "./main/cloud/macos-wireguard-provisioner";
 import { AccountCredential, FeishuAccount } from "./main/feishu-account";
+import { createNodeCloudFetch } from "./main/cloud/node-cloud-fetch";
 import { registerDesktopIpc, type DesktopIpcApplication } from "./main/ipc";
 import {
   isAllowedDesktopNavigation,
@@ -158,6 +159,27 @@ const desktopPaths = (() => { try { return resolveDesktopPaths({
   app.exit(1);
   throw error;
 } })();
+const installingUpdate = packagedRuntime && process.platform === "win32" ? (() => {
+  try {
+    const target = new UpdateJournal(join(desktopPaths.dataRoot, "updates", "last-attempt.json"))
+      .pending(app.getVersion(), dataIdentity.lxeBuildId, UPDATE_INSTALL_PROBE_MS);
+    return target && installerRunning(installerMutexName(dataIdentity.lxeDataAppId ?? DESKTOP_APP_ID)) ? target : undefined;
+  } catch (error) {
+    // Never block startup on the probe; the update panel still reports the attempt.
+    process.stderr.write(`desktop_update_install_probe_failed: ${updateDiagnostic(error)}\n`);
+    return undefined;
+  }
+})() : undefined;
+if (installingUpdate) {
+  // This is the old program. Starting it would hold files the installer must replace.
+  // The installer stops it before replacing files if the notice is still open.
+  void app.whenReady().then(() => dialog.showMessageBox({
+    type: "info", title: "LXE Agent 正在更新", buttons: ["知道了"],
+    message: `正在安装 ${installingUpdate}，完成后会自动打开新版本。`,
+    detail: "请等待安装窗口完成，无需重新打开应用。",
+  })).finally(() => app.exit(0));
+  return;
+}
 let runtimeStateReady = false;
 let needsDataBootstrap = false;
 let releaseDataLock: (() => void) | undefined;
@@ -201,6 +223,7 @@ let shutdownPromise: Promise<void> | undefined;
 let removeIpcHandlers: (() => void) | undefined;
 let activeGateway: DesktopGateway | undefined;
 let manualTools: ManualToolsService | undefined;
+let activeCloudProxy: DesktopCloudProxy | undefined;
 let activeAuthBrowserHost: AuthBrowserHost | undefined;
 let activePageBrowserHost: BrowserSessionHost | undefined;
 const applicationWindows = (): BrowserWindow[] => window && !window.isDestroyed() ? [window] : [];
@@ -241,6 +264,8 @@ const shutdownApplication = (exitCode = 0): Promise<void> => {
       logger.error("desktop_gateway_stop_failed", { error });
     }
     try { await manualTools?.stop(); } catch (error) { logger.error("manual_tools_stop_failed", { error }); }
+    await activeCloudProxy?.stop();
+    activeCloudProxy = undefined;
     await activeAuthBrowserHost?.stop();
     activeAuthBrowserHost = undefined;
     await activePageBrowserHost?.stop();
@@ -308,8 +333,9 @@ async function bootstrap(): Promise<void> {
   const sourceSecretEnvironment = packagedRuntime
     ? {}
     : developmentSecretEnvironment({ ...sourceEnvironment, ...desktopEnvironment });
+  const cloudFetch = createNodeCloudFetch({ resolveProxy: url => session.defaultSession.resolveProxy(url) });
   const account = new FeishuAccount(new AccountCredential(join(paths.dataRoot, "config", "account-session.bin"), safeStorage),
-    url => shell.openExternal(url), (input, init) => net.fetch(input, init),
+    url => shell.openExternal(url), cloudFetch,
     packagedRuntime ? undefined : process.env.LXE_ACCOUNT_ORIGIN);
   app.once("before-quit", () => account.cancel());
   const config = new DesktopConfigStore(
@@ -371,6 +397,9 @@ async function bootstrap(): Promise<void> {
     prepare: prepareClipboardScreenshot,
   }, join(paths.dataRoot, "attachments", "pasted-text"));
   activeConversationAttachments = conversationAttachments;
+  const cloudProxy = new DesktopCloudProxy(account, cloudFetch);
+  await cloudProxy.start();
+  activeCloudProxy = cloudProxy;
   const authBrowserHost = new AuthBrowserHost(async headless => new ElectronAuthBrowserSession(headless));
   await authBrowserHost.start();
   activeAuthBrowserHost = authBrowserHost;
@@ -437,7 +466,10 @@ async function bootstrap(): Promise<void> {
     attachments: conversationAttachments,
     authBrowserEnvironment: () => authBrowserHost.environment(),
     browserEnvironment: () => pageBrowserHost.environment(),
+    cloudProxyEnvironment: () => cloudProxy.environment(account.sessionMode(), account.serverOrigin),
+    usageOwner: () => cloud.usageOwner(),
     allowedSkillTypes: () => cloud.allowedSkillTypes(),
+    knownSkillTypes: () => cloud.knownSkillTypes(),
     onHealthChanged: broadcastHealth,
     onDashboardInvalidated: (domains, sessionIds) => invalidations.push(domains, sessionIds),
     onConversationActivity: broadcastConversationActivity,
@@ -480,7 +512,11 @@ async function bootstrap(): Promise<void> {
         resourcesPath: process.resourcesPath,
         logger: cloudLogger,
       });
+  let gatewayStartup: Promise<void> | undefined;
+  let gatewayRefresh = Promise.resolve();
   const cloud = new DesktopCloudService({
+    account,
+    accountFetch: cloudFetch,
     dataRoot: paths.dataRoot,
     llmConfigRoot: paths.llmConfigRoot,
     supported: cloudProvisioner.supported(),
@@ -490,15 +526,29 @@ async function bootstrap(): Promise<void> {
     logger: cloudLogger,
     provisioner: cloudProvisioner,
     contextClient: new DesktopCloudContextClient({ executablePath: paths.lxeskillExecutablePath, cwd: paths.dataRoot }),
+    onChannelSwitching: async () => {
+      cloudProxy.rotateToken();
+      gateway.pauseForSwitch();
+      if (gatewayStartup && !updateShutdown && !quitting) {
+        gatewayRefresh = Promise.allSettled([gatewayStartup, gatewayRefresh]).then(() => gateway.stop());
+        await gatewayRefresh;
+      }
+      broadcastHealth(gateway.health());
+    },
     onConfigured: async () => {
-      await gateway.restart();
+      cloudProxy.rotateToken();
+      if (gatewayStartup && !updateShutdown && !quitting) {
+        gatewayRefresh = Promise.allSettled([gatewayStartup, gatewayRefresh]).then(() => gateway.restart());
+        await gatewayRefresh;
+      }
       invalidations.push(ALL_DASHBOARD_DATA_DOMAINS);
       broadcastHealth(gateway.health());
     },
-    onPermissionChanged: (allowedSkillTypes) =>
-      gateway.updateSkillPermissions(allowedSkillTypes),
+    onPermissionChanged: (allowedSkillTypes, knownSkillTypes) =>
+      gateway.updateSkillPermissions(allowedSkillTypes, knownSkillTypes),
     onManagedLlmCredentialChanged: async (credential) => {
-      if (gateway.health().gateway === "stopped") await gateway.start();
+      if (!gatewayStartup || updateShutdown || quitting) return;
+      await Promise.allSettled([gatewayStartup, gatewayRefresh]);
       // Startup may have awaited while the identity or cache changed. Read the current value.
       await gateway.updateManagedLlmCredential(credential ? config.managedLlmCredential() : null);
       if (config.state().complete) await gateway.syncModelConfiguration();
@@ -507,6 +557,11 @@ async function bootstrap(): Promise<void> {
     },
     onStateChanged: broadcastCloudState,
   });
+  account.onDidChange(() => {
+    if (account.sessionMode() === "account" && !account.isExpired()) cloudProxy.rotateToken();
+    void cloud.handleAccountChanged().catch(error => cloudLogger.error("account_channel_refresh_failed", { error }));
+  });
+  account.onProfileDidChange(() => cloud.refreshAccountState());
   activeCloud = cloud;
   const syntheticPerformer = new DesktopSyntheticPerformerService({
     platform: process.platform,
@@ -538,7 +593,9 @@ async function bootstrap(): Promise<void> {
     recordError: error => updateJournal.error(error),
     supported: updateSupported,
     configured: () => updateConnectionReady(cloud.state()),
-    api: new DesktopUpdateApi(() => cloud.state(), app.getVersion(), installedBuild),
+    api: new DesktopUpdateApi(() => cloud.state(), app.getVersion(), installedBuild,
+      (url, init) => cloudFetch(url.href, init), { origin: account.serverOrigin, get mode() { return account.sessionMode(); },
+        get token() { return account.activeToken(); }, onUnauthorized: token => account.markSessionExpired(token) }),
     installer: updateSupported ? new ElectronUpdateInstaller(error => activeUpdates?.recordFailure(error), message => logger.info("desktop_update_download", {message}), updateCacheCleanup) : {
       download: async () => { throw new Error("Updates unsupported"); },
       verify: async () => {}, install: () => {},
@@ -572,10 +629,12 @@ async function bootstrap(): Promise<void> {
       await manualTools?.closeSession();
       gatewayStopStarted = true;
       await gateway.stop(true);
+      await cloudProxy.stop();
       await authBrowserHost.stop(true);
       await pageBrowserHost.stop(true);
     },
     recover: async () => {
+      await cloudProxy.start();
       await authBrowserHost.start();
       await pageBrowserHost.start();
       if (gatewayStopStarted) await gateway.recoverAfterUpdate();
@@ -723,23 +782,7 @@ async function bootstrap(): Promise<void> {
     confirmCloudDevice: () => cloud.confirmDevice(),
     retryCloudConnection: () => cloud.retry(),
     openCloudDestination: async (destination: DesktopCloudDestination): Promise<void> => {
-      const state = cloud.state();
-      const dataServerUrl = state.device_context?.server_url ?? "";
-      if (destination === "admin_dashboard") {
-        await shell.openExternal(await cloud.adminDashboardUrl());
-        return;
-      }
-      if (destination === "erp_dashboard") {
-        await shell.openExternal(await cloud.erpDashboardUrl());
-        return;
-      }
-      await shell.openExternal(resolveCloudDestinationUrl({
-        configured: Boolean(state.device_context?.device),
-        connection: state.native_access?.status === "connected" ? "connected" : "offline",
-        dataServerUrl,
-        destination,
-        desktopFeatures: state.desktop_features,
-      }));
+      await shell.openExternal(await cloud.destinationUrl(destination));
     },
     logsDirectory: join(paths.dataRoot, "logs"),
     registerSyntheticPerformerSources: (kind, selectedPaths) =>
@@ -796,7 +839,8 @@ async function bootstrap(): Promise<void> {
 
   await cloud.start();
   try {
-    await gateway.start();
+    gatewayStartup = gateway.start();
+    await gatewayStartup;
   } catch (error) {
     logger.error("desktop_gateway_start_failed", { error });
   }

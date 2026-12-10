@@ -12,7 +12,10 @@ const fixture = () => {
   const source = join(root, "旧目录 with space", "var"), target = join(root, "用户数据");
   mkdirSync(join(source, "config"), {recursive: true});
   mkdirSync(join(source, "workspace", "empty"), {recursive: true});
-  writeFileSync(join(source, "config", "settings.json"), JSON.stringify({workspace_root: join(source, "workspace"), output_directories: {inside: join(source, "output"), outside: join(root, "external")}}));
+  writeFileSync(join(source, "config", "settings.json"), JSON.stringify({
+    workspace_root: join(source, "workspace"), output_directories: {inside: join(source, "output"), outside: join(root, "external")},
+    integrations: {ziniao: {app_path: join(source, "ziniao.app"), webdriver_path: ""}},
+  }));
   writeFileSync(join(source, "workspace", "中文.txt"), "important bytes");
   writeFileSync(join(source, "config", "secrets.bin"), "opaque encrypted bytes");
   const ports: DataMigrationPorts = {assertIdle: async () => {}, migrateOwnedState: async () => {}, validateCredentials: async copy => {expect(readFileSync(join(copy, "config/secrets.bin"), "utf8")).toBe("opaque encrypted bytes");}};
@@ -26,7 +29,10 @@ test("migration preserves source, moves internal paths and publishes only a comp
   await initializeDataRoot(target, source, ports);
   expect(dataRootInitialized(target)).toBe(true);
   expect(readFileSync(join(source, "config/settings.json"))).toEqual(original);
-  expect(JSON.parse(readFileSync(join(target, "config/settings.json"), "utf8"))).toEqual({workspace_root: join(target, "workspace"), output_directories: {inside: join(target, "output"), outside: join(root, "external")}});
+  expect(JSON.parse(readFileSync(join(target, "config/settings.json"), "utf8"))).toEqual({
+    workspace_root: join(target, "workspace"), output_directories: {inside: join(target, "output"), outside: join(root, "external")},
+    integrations: {ziniao: {app_path: join(target, "ziniao.app"), webdriver_path: ""}},
+  });
   expect(existsSync(join(target, "workspace", "empty"))).toBe(true);
   expect(existsSync(join(target, "tmp"))).toBe(false);
   rmSync(source, {recursive: true});

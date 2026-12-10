@@ -274,8 +274,7 @@
   gap: var(--space-8);
 }
 
-.desktop-cloud-overview .desktop-binding-action,
-.desktop-device-context :is(.device-permission-refresh, .device-permission-confirm, .native-cloud-clear) {
+.desktop-cloud-overview .desktop-binding-action {
   flex: 0 0 auto;
 }
 
@@ -291,13 +290,9 @@
   gap: var(--space-12);
 }
 
-.desktop-cloud-shortcuts-heading > div {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.desktop-cloud-shortcuts-heading strong,
+.desktop-cloud-shortcuts-heading h4,
 .desktop-cloud-permission-heading {
+  margin: 0;
   color: var(--text);
   font-size: var(--font-size-ui);
   font-weight: var(--font-weight-semibold);
@@ -337,10 +332,7 @@
 }
 
 .desktop-cloud-shortcut-copy > strong {
-  display: flex;
   min-width: 0;
-  align-items: center;
-  gap: var(--space-6);
   color: var(--text);
   font-size: var(--font-size-small);
   line-height: var(--line-height-tight);
@@ -598,6 +590,25 @@
 .desktop-integration-fields {
   display: grid;
   gap: var(--space-20);
+}
+
+.desktop-ziniao-app-input {
+  grid-template-columns: minmax(0, 1fr) auto var(--control-lg);
+}
+
+.desktop-ziniao-candidate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  color: var(--text-soft);
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+
+.desktop-ziniao-advanced > summary {
+  cursor: pointer;
+  font-size: var(--font-size-ui);
 }
 
 .desktop-clear-integration {

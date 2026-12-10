@@ -247,6 +247,27 @@ describe("desktop agent protocol", () => {
     }
   });
 
+  test("validates the optional registered Skill type dictionary on initialize and hot updates", () => {
+    for (const request of [
+      { method: "initialize", params: {
+        protocol_version: AGENT_PROTOCOL_VERSION, skills_root: "/skills", user_skills_root: "/user",
+        llm_config_root: "/llm", data_root: "/data", legacy_workspace: { directory: "/work", worktree: "/work" },
+      } },
+      { method: "update_skill_permissions", params: { allowed_skill_types: ["default"] } },
+    ]) {
+      const wire = { jsonrpc: "2.0", id: "permission", ...request };
+      expect(parseAgentWireMessage(JSON.stringify(wire))).not.toHaveProperty("params.known_skill_types");
+      for (const known_skill_types of [[], ["default", "amazon_fba"]]) {
+        const message = { ...wire, params: { ...request.params, known_skill_types } };
+        expect(parseAgentWireMessage(JSON.stringify(message))).toHaveProperty("params.known_skill_types", known_skill_types);
+      }
+      for (const known_skill_types of [null, "default", ["default", 1]]) {
+        expect(() => parseAgentWireMessage(JSON.stringify({ ...wire, params: { ...request.params, known_skill_types } })))
+          .toThrow(`${request.method}.known_skill_types must be a string array`);
+      }
+    }
+  });
+
   test("strictly validates secret-bearing managed credential updates and public auth events", () => {
     const revision = "e".repeat(64);
     const request = {

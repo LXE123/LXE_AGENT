@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[4]
 SCRIPTS = ROOT / "skills/skill-creator/scripts"
@@ -63,6 +64,15 @@ def test_shared_task_fixtures(skill_with_agents_dir, case):
             assert str(caught.value).startswith("agents/lxe.yaml: " + case["error_prefix"])
         else:
             assert str(caught.value) == "agents/lxe.yaml: " + case["error"]
+
+
+def test_safe_load_date_objects_follow_the_same_bounds_as_strings():
+    field = yaml.safe_load("id: p\nlabel: P\ntype: date-range\nmin: 2024-02-29\ndefault: {start: '2024-02-29', end: 2024-03-01}")
+    check = load_script("quick_validate").check_field
+    assert check(field, "field") == "p"
+    field["min"] = "2024-03-02"
+    with pytest.raises(ValueError, match=r"field.default.start: out of range"):
+        check(field, "field")
 
 
 def test_task_file_type_and_byte_limit(skill_with_agents_dir):
