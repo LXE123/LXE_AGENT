@@ -176,30 +176,34 @@ function DateEditDialog({ rows, storeName, currentWindow, allowed, pending, erro
   }).format(cutoff);
   const close = () => { if (!pending) onClose(); };
   return <Dialog size="lg" title={copy.dialogTitle} closeLabel={filePreview.close} busy={pending} onClose={close}
-      description={copy.hint(rows.length)}
+      description={copy.hint}
+      footerStart={<span className="fba-logistics-meta">{copy.selection(rows.length)}</span>}
       footer={<>
         <Button disabled={pending} onClick={close}>{permissions.cancel}</Button>
         <Button variant="primary" disabled={pending || !allowed || !week || date < today || unavailable || unchanged}
           onClick={() => onSubmit(date)}>{copy.submit}</Button>
       </>}>
       <div className="fba-logistics-date-body">
-        {cutoffLabel && <div className="fba-logistics-date-cutoff">
-          <Clock3 size={17} aria-hidden />
-          <span>{deadlines.size > 1 ? copy.earliestDeadline : copy.deadline} <strong>{copy.beijingTime(cutoffLabel)}</strong></span>
-        </div>}
+        {cutoffLabel && <Notice icon={Clock3} role="none">
+          {deadlines.size > 1 ? copy.earliestDeadline : copy.deadline} <strong>{copy.beijingTime(cutoffLabel)}</strong>
+        </Notice>}
         <dl className="fba-logistics-date-selection">
-          <dt>{copy.store}</dt>
-          <dd>{storeName}</dd>
-          <dt>{copy.shipments}</dt>
-          <dd>{rows.length === 1 ? rows[0].fba : <details>
-            <summary>{copy.selection(rows.length)}</summary>
-            <ul>{rows.map((row, index) => <li key={`${row.fba}-${index}`}>{row.fba}</li>)}</ul>
-          </details>}</dd>
+          <div>
+            <dt>{copy.store}</dt>
+            <dd>{storeName}</dd>
+          </div>
+          <div>
+            <dt>{copy.shipments}</dt>
+            <dd>{rows.length === 1 ? rows[0].fba : <details>
+              <summary>{copy.selection(rows.length)}</summary>
+              <ul>{rows.map((row, index) => <li key={`${row.fba}-${index}`}>{row.fba}</li>)}</ul>
+            </details>}</dd>
+          </div>
+          {rows.length === 1 && <div>
+            <dt>{copy.currentWindow}</dt>
+            <dd>{currentWindow ? rangeLabel(currentWindow.start, currentWindow.end) : copy.unknownWindow}</dd>
+          </div>}
         </dl>
-        {rows.length === 1 && <dl className="fba-logistics-date-current">
-          <dt>{copy.currentWindow}</dt>
-          <dd>{currentWindow ? rangeLabel(currentWindow.start, currentWindow.end) : copy.unknownWindow}</dd>
-        </dl>}
         <div className="fba-logistics-date-layout">
           <fieldset className="fba-logistics-calendar" disabled={pending}>
             <legend>{copy.target}</legend>
@@ -251,7 +255,7 @@ function DateEditDialog({ rows, storeName, currentWindow, allowed, pending, erro
             </div>
           </aside>
         </div>
-        {(unavailable || error) && <Notice tone="danger" className="fba-logistics-date-error">{unavailable ? copy.unavailableWeek : error}</Notice>}
+        {(unavailable || error) && <Notice tone="danger">{unavailable ? copy.unavailableWeek : error}</Notice>}
       </div>
   </Dialog>;
 }
@@ -437,13 +441,17 @@ export function FbaLogisticsWorkbench({ ready, onBack, onOpenSession, onInstallS
   const refresh = () => act(() => Promise.all([batchStatus.refetch(), scan.refetch(), forwarders.refetch(), report.refetch(), workbooks.refetch()]));
   const working = state && !settled(state);
   const lookupDone = lookupState && settled(lookupState);
+  const lookupMessage = lookupDone && storesQuery.data?.length === 0 ? copy.noStores
+    : lookupDone && storesQuery.data === null ? copy.noStoreOutput
+    : lookupState ? common.states[lookupState] : common.starting;
 
   return <section className="workbench-tool-view workbench-detail fba-logistics" aria-labelledby="fba-logistics-title">
     <WorkbenchPageHeader title={copy.title} titleId="fba-logistics-title" description={copy.subtitle} onBack={onBack} />
     {!desktop || !ready ? <p className="workbench-note">{desktop ? common.notReady : common.unavailable}</p> : null}
-    {desktop && installed === false ? <div className="fba-logistics-bar workbench-settings-card">
-      <span>{copy.skillMissing}</span><Button trailingIcon={ArrowUpRight} onClick={onInstallSkill}>{common.installSkill}</Button>
-    </div> : null}
+    {desktop && installed === false ? <Notice className="workbench-detail-notice"
+      action={<Button trailingIcon={ArrowUpRight} onClick={onInstallSkill}>{common.installSkill}</Button>}>
+      {copy.skillMissing}
+    </Notice> : null}
     <section className="workbench-settings-card fba-logistics-setup" aria-label={copy.store}>
       <label className="fba-logistics-field-label" htmlFor="fba-logistics-store">{copy.store}</label>
       <div className="fba-logistics-bar">
@@ -458,13 +466,13 @@ export function FbaLogisticsWorkbench({ ready, onBack, onOpenSession, onInstallS
         <Button variant="primary" icon={Play} disabled={!canRun || !store} onClick={() => void runAction("scan")}>{copy.start}</Button>
         <span className="fba-logistics-meta">{copy.scope}</span>
       </div>
-      {lookup ? <div className="fba-logistics-bar fba-logistics-lookup">
-        {lookupRunning && <span role="status">{lookupState ? common.states[lookupState] : common.starting}</span>}
-        {lookupDone && storesQuery.data?.length === 0 && <span>{copy.noStores}</span>}
-        {lookupDone && storesQuery.data === null && <span>{copy.noStoreOutput}</span>}
-        {(lookupRunning || (lookupDone && !stores.length)) && <Button trailingIcon={ArrowUpRight} disabled={busy} onClick={() => void openConversation(lookup)}>{common.openConversation}</Button>}
-        {lookupRunning && lookupState && lookupState !== "stopping" && <Button icon={Square} disabled={busy} onClick={() => void stop(lookup, lookupState === "queued")}>{common.stop}</Button>}
-      </div> : null}
+      {lookup && (lookupRunning || (lookupDone && !stores.length)) ? <Notice className="fba-logistics-lookup"
+        action={<>
+          <Button trailingIcon={ArrowUpRight} disabled={busy} onClick={() => void openConversation(lookup)}>{common.openConversation}</Button>
+          {lookupRunning && lookupState && lookupState !== "stopping" && <Button icon={Square} disabled={busy} onClick={() => void stop(lookup, lookupState === "queued")}>{common.stop}</Button>}
+        </>}>
+        {lookupMessage}
+      </Notice> : null}
     </section>
     {issues.size ? <Notice tone="danger" className="workbench-detail-notice">{[...issues].join("\n")}</Notice> : null}
     {latest && (

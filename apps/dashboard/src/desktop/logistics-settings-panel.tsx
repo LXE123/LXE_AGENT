@@ -1,10 +1,12 @@
 import { useState, type RefObject } from "react";
 import type { DesktopLogisticsProfile, DesktopLogisticsProfileInput } from "@lxe/desktop-protocol";
 import { useUiText } from "../shared/i18n";
+import { Badge } from "../shared/ui/badge";
 import { Button } from "../shared/ui/button";
 import { Checkbox } from "../shared/ui/choice";
 import { ConfirmDialog, Dialog } from "../shared/ui/dialog";
 import { Field, Input, Select } from "../shared/ui/field";
+import { Notice } from "../shared/ui/notice";
 import { logisticsProfileInput } from "./logistics-settings-model";
 import { DesktopSectionHeading } from "./settings-section-heading";
 import type { LogisticsSettingsController } from "./use-logistics-settings";
@@ -39,7 +41,9 @@ export function LogisticsSettingsPanel({ controller: c, headingRef }: {
     if (c.busy || replacing) return;
     if (c.dirty) setReplacing({ input: null }); else c.discard();
   };
-  const error = c.error ? <div className="desktop-form-error" role="alert"><p>{c.error}</p><Button size="sm" disabled={c.busy} onClick={c.reload}>{t.retry}</Button></div> : null;
+  const error = c.error ? <Notice tone="danger" action={<Button size="sm" disabled={c.busy} onClick={c.reload}>{t.retry}</Button>}>
+    {c.error}
+  </Notice> : null;
   return <section className="desktop-settings-section logistics-settings">
     <DesktopSectionHeading title={t.title} description={t.description} headingRef={headingRef} />
     <div className="logistics-actions">
@@ -49,25 +53,29 @@ export function LogisticsSettingsPanel({ controller: c, headingRef }: {
     {!input ? error : null}
     {!state && c.busy ? <p role="status">{t.loading}</p> : null}
     {state && !state.profiles.length ? <p>{t.empty}</p> : null}
-    {state ? <div className="logistics-list">
+    {!!state?.profiles.length && <ul className="logistics-list" role="list">
       {state.profiles.map(profile => {
         const spec = state.providers.find(p => p.provider_id === profile.provider_id);
-        return <article className="logistics-card" key={profile.profile_id}>
-          <h3>{profile.display_name}</h3>
-          <p>{spec?.label ?? profile.provider_id} · {spec?.transport === "account_browser" ? t.browser : t.public}</p>
-          {spec?.transport === "account_browser" ? <>
-            <p>{t.username}: {profile.login_username ?? t.notConfigured}</p>
-            <p>{t.password}: {profile.password_configured ? t.passwordSaved : t.notConfigured}</p>
-          </> : null}
-          <p className="logistics-status">{profile.enabled ? t.active : t.disabled}</p>
+        return <li className="desktop-setting-row" key={profile.profile_id}>
+          <div className="desktop-setting-copy">
+            <div className="logistics-profile-heading">
+              <strong>{profile.display_name}</strong>
+              <Badge tone={profile.enabled ? "success" : "neutral"}>{profile.enabled ? t.active : t.disabled}</Badge>
+            </div>
+            <p>{spec?.label ?? profile.provider_id} · {spec?.transport === "account_browser" ? t.browser : t.public}</p>
+            {spec?.transport === "account_browser" ? <>
+              <p>{t.username}: {profile.login_username ?? t.notConfigured}</p>
+              <p>{t.password}: {profile.password_configured ? t.passwordSaved : t.notConfigured}</p>
+            </> : null}
+          </div>
           <div className="logistics-actions">
             <Button size="sm" disabled={c.busy} onClick={() => begin(logisticsProfileInput(profile))}>{t.edit}</Button>
             <Button size="sm" disabled={c.busy || c.draft !== null} onClick={() => c.save({ ...logisticsProfileInput(profile), enabled: !profile.enabled }, state.revision, false)}>{profile.enabled ? t.disable : t.enable}</Button>
             <Button size="sm" disabled={c.busy || c.draft !== null} onClick={() => setDeleting({ profile, revision: state.revision })}>{t.delete}</Button>
           </div>
-        </article>;
+        </li>;
       })}
-    </div> : null}
+    </ul>}
     {input && state ? <Dialog title={input.profile_id ? t.editTitle : t.add} size="md" className="desktop-settings-theme"
       closeLabel={t.cancel} busy={c.busy} dismissOnBackdrop onClose={closeEditor}
       footer={<>

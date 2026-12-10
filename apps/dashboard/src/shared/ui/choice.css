@@ -48,7 +48,7 @@
   position: absolute;
   width: var(--space-8);
   height: 2px;
-  border-radius: 1px;
+  border-radius: var(--radius-full);
   background: var(--text-on-accent);
   content: "";
   pointer-events: none;
