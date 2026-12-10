@@ -44,7 +44,7 @@ const exceptions: Record<string, Record<string, string>> = {
     ".input-attachment-chip": "chip", ".conversation-composer": "layer",
   },
   "styles/desktop-shell.css": {
-    ".desktop-fatal-card": "layout", ".desktop-onboarding-card": "layout", ".desktop-settings-modal": "dialog",
+    ".desktop-fatal-card": "layout", ".desktop-settings-modal": "dialog",
     ".desktop-cloud-overview": "layout", // Connection overview uses warning/success ink and fill together.
   },
   "styles/detail-modal.css": {

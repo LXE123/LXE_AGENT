@@ -54,17 +54,9 @@ export const desktopSettingsZh = {
     deleteKeyConfirm: "删除本地 Key"
   },
   onboarding: {
-    eyebrow: "首次启动",
-    title: "配置你的 LXE Agent",
-    copy: "模型设置完成即可启动，业务集成也可以稍后在设置中补充。",
-    footerAccount: "使用飞书登录或连接公司内网，即可同步模型和业务权限。",
-    footerAppearance: "外观选择会自动保存在当前设备",
-    footerCloud: "连接公司云端后会自动启用公司模型",
-    footerBase: "模型设置完成后即可启动",
-    applying: "正在应用配置…",
-    starting: "正在启动…",
-    defer: "稍后设置",
-    submit: "保存并启动"
+    title: "欢迎使用 LXE Agent",
+    copy: "登录后即可使用公司分配的模型和业务工具。",
+    skip: "暂时跳过"
   },
   settings: {
     applying: "正在应用配置…",
@@ -167,17 +159,9 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
     deleteKeyConfirm: "Delete local key"
   },
   onboarding: {
-    eyebrow: "First launch",
-    title: "Set up your LXE Agent",
-    copy: "Finish the model settings to start; business integrations can be added later in Settings.",
-    footerAccount: "Sign in with Feishu or connect to the company network to sync models and permissions.",
-    footerAppearance: "Appearance choices are saved automatically on this device",
-    footerCloud: "Connecting company cloud automatically enables the company model",
-    footerBase: "Finish the model settings to start",
-    applying: "Applying configuration…",
-    starting: "Starting…",
-    defer: "Set up later",
-    submit: "Save and start"
+    title: "Welcome to LXE Agent",
+    copy: "Sign in to access the models and tools your company provides.",
+    skip: "Skip for now"
   },
   settings: {
     applying: "Applying configuration…",

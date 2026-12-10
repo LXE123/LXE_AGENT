@@ -869,14 +869,19 @@ app.whenReady().then(async () => {
       });
       await step("incomplete onboarding can be dismissed and explains disabled conversation", async () => {
         await load("?app=1&complete=false&section=sessions");
-        await waitFor("Boolean(document.querySelector('.desktop-onboarding-skip'))", "onboarding skip");
-        await click(".desktop-onboarding-skip");
+        await waitFor("Boolean(document.querySelector('.desktop-onboarding-actions [data-variant=ghost]'))", "onboarding skip");
+        await click(".desktop-onboarding-actions [data-variant=ghost]");
         await click(".session-new-button");
         await waitFor("Boolean(document.querySelector('.reference-editor'))", "conversation after skipping");
         assert.equal(await js("(document.querySelector('.reference-editor').contentEditable === 'false')"), true);
         const placeholder = await js("document.querySelector('.reference-editor').dataset.placeholder");
         assert.match(placeholder, /model/i);
         assert.deepEqual((await state()).calls.filter(call => call.operation.includes(".")), []);
+        for (const [index, heading] of ["Account & Cloud", "Model settings"].entries()) {
+          await click(`.conversation-model-setup button:nth-child(${index + 1})`);
+          await waitFor(`document.querySelector('.desktop-settings-content h3')?.textContent === ${JSON.stringify(heading)}`, heading);
+          await key("Escape");
+        }
         await js("behavior.setHealth({gateway:'ready',agent_cli:'ready'})");
         await waitFor("document.querySelector('.reference-editor')?.isContentEditable", "composer recovers");
         assert.equal(await js("(document.querySelector('.reference-editor').contentEditable === 'false')"), false);

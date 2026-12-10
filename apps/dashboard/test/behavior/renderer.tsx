@@ -26,7 +26,7 @@ import { ConfirmDialog, Dialog } from "../../src/shared/ui/dialog";
 import { MermaidBlock } from "../../src/shared/ui/markdown";
 import { I18nContext, LANGUAGE_STORAGE_KEY, UI_TEXT } from "../../src/shared/i18n";
 import { THEME_STORAGE_KEY } from "../../src/shared/appearance";
-import { setupState, cloudState } from "../desktop/settings-fixture-data";
+import { setupState } from "../desktop/settings-fixture-data";
 import { modelRow, modelOption } from "../features/models/source-fixtures";
 import "../../src/styles.css";
 
@@ -262,11 +262,11 @@ const desktop = {
   openWorkspace: async (directory: string) => { calls.push({ operation: "openWorkspace", input: directory }); },
   platform: fixturePlatform,
   detectZiniaoApps: async () => [],
-  getSetupState: async () => setupState({ complete }),
+  getSetupState: async () => complete ? setupState() : setupState({ complete, local_model_providers: [] }),
   getAccount: async () => null,
   getHealth: async () => ({ ...health }),
   restartAgent: async () => { await contractFixture.controls.restartAgent(); return { ...health }; },
-  getCloudState: async () => cloudState(),
+  getCloudState: contractFixture.desktop.getCloudState,
   getUpdateState: async () => updateState,
   checkForUpdate: async () => { calls.push({operation:"update.check"}); return updateState={phase:"available",release:updateRelease}; },
   downloadUpdate: async target => {
@@ -282,7 +282,7 @@ const desktop = {
     notifyHealth = listener;
     return () => { notifyHealth = undefined; };
   },
-  onCloudStateChanged: subscribe,
+  onCloudStateChanged: contractFixture.desktop.onCloudStateChanged,
   onDashboardInvalidated: listener => {
     invalidateDashboard = () => listener({ revision: Date.now(), domains: ["sessions"], session_ids: [] });
     return () => { invalidateDashboard = undefined; };
@@ -624,7 +624,7 @@ const fixture = {
   },
 };
 Object.assign(window, { behavior: fixture });
-if (!workspaceMode || !sessionStorage.getItem("workspaceFixtureInitialized")) localStorage.clear();
+if (!new URLSearchParams(location.search).has("keepPreferences") && (!workspaceMode || !sessionStorage.getItem("workspaceFixtureInitialized"))) localStorage.clear();
 if (workspaceMode) sessionStorage.setItem("workspaceFixtureInitialized", "true");
 localStorage.setItem(LANGUAGE_STORAGE_KEY, new URLSearchParams(location.search).get("language") || "en");
 const params = new URLSearchParams(location.search);
@@ -633,6 +633,13 @@ if (params.has("app")) {
   if (workspaceMode) Object.assign(health, { gateway: params.get("runtime") === "offline" ? "starting" : "ready",
     agent_cli: params.get("runtime") === "offline" ? "starting" : "ready", workspace_root: "/fixture/default" });
   complete = params.get("complete") !== "false";
+  if (!complete && !params.has("verified")) {
+    contractFixture.controls.cloud({
+      configured: false, connection: "not_configured", permission_status: "pending_verification",
+      native_access: { status: "offline", model_status: "unavailable", last_error: "RemoteDisconnected",
+        is_admin: false, verified_at: 0 },
+    });
+  }
   history.replaceState({ section: params.get("section") || "sessions" }, "");
   await import("../../src/main");
 }

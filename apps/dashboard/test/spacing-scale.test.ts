@@ -38,7 +38,11 @@ test("dashboard CSS takes padding, margin and gap from the spacing scale", () =>
   expect([...base.matchAll(/(--space-\d+)\s*:\s*(\d+)px/g)].map(match => Number(match[2]))).toEqual([2, 4, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48]);
   const all = css.flatMap(({ file, text }) => [...text.matchAll(property)]
     .map(match => ({ file, line: text.slice(0, match.index).split("\n").length, property: match[1], value: match[2].replace(/!important/, "").trim() })));
-  expect(all.length).toBeGreaterThanOrEqual(1254);
+  // Check scan coverage across the shell, shared components and feature styles as the UI changes.
+  const scanned = new Set(all.map(({ file, property }) => `${file}:${property}`));
+  expect(scanned).toContain("styles/desktop-shell.css:margin");
+  expect(scanned).toContain("shared/ui/notice.css:padding");
+  expect(scanned).toContain("features/file-preview/sidebar.css:gap");
   const raw = all.filter(({ file, property, value }) => {
     if (file === "styles/base.css" && /^--space-\d+$/.test(property)) return false; // the scale itself
     if (file === "styles/base.css" && property === "--focus-shadow-inset") return false; // inset shadow, no layout spacing
