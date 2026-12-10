@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { repositoryRoot, resolveWorkspaceContext } from "@lxe/core";
 import type { McpServerConfig } from "@lxe/runtime";
-import { takeDesktopMcpConfig } from "../src/desktop-mcp";
+import { takeDesktopMcpConfig } from "../src/managed-mcps";
 import { renderMcpServerDirectory } from "../src/mcp-server-directory";
 import { AgentRunHandle } from "../src/run-handle";
 import { createAgentRuntimeHost } from "../src/runtime-host";

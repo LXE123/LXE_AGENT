@@ -10,7 +10,7 @@ import { DesktopAutomations } from "../src/main/gateway/automations";
 import { NodeAutomationStore } from "../src/main/gateway/automation-store";
 import { startDesktopPipe } from "@lxe/desktop-protocol/local-pipe-server";
 import { requestDesktopPipe, encodePipeFrame } from "@lxe/desktop-protocol/local-pipe";
-import { takeDesktopMcpConfig } from "../../agent-cli/src/desktop-mcp";
+import { takeDesktopMcpConfig } from "../../agent-cli/src/managed-mcps";
 import { McpManager, OfficialMcpConnector } from "../../../packages/agent/runtime/src/tooling/mcp";
 import { ToolRegistry } from "../../../packages/agent/runtime/src/tooling/registry";
 import { TypeScriptAgentRuntime } from "../../../packages/agent/runtime/src/engine/runtime";

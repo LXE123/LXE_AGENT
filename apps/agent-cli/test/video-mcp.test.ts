@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { BAILIAN_CREDENTIAL_METHOD, VIDEO_CREDENTIAL_PIPE, VIDEO_CREDENTIAL_TOKEN } from "@lxe/desktop-protocol";
 import { startDesktopPipe } from "@lxe/desktop-protocol/local-pipe-server";
 import { McpManager, SqliteRuntimeStore, ToolRegistry } from "@lxe/runtime";
-import { generationMcpConfigs } from "../src/generation-mcps";
+import { generationMcpConfigs } from "../src/managed-mcps";
 import { registerMcpDiscoveryTools } from "../src/mcp-discovery";
 import { AgentRunHandle } from "../src/run-handle";
 

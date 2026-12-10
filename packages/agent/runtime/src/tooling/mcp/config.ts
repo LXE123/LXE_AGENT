@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import type { Environment } from "@lxe/core";
 import type { McpConfig, McpOAuthSettings, McpServerConfig, McpTransportKind } from "./types";
 import { mapping, mcpFailureText, stringMapping } from "./support";
-import { mcpNamespace, reserveMcpNamespace } from "./naming";
+import { reserveMcpNamespace } from "./naming";
 
 const resolvePlaceholders = (value: string, env: Environment, field: string): string =>
   value.replaceAll(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_match, name: string) => {
@@ -57,24 +57,12 @@ function readOrEmpty(path: string): Record<string, unknown> {
   }
 }
 
-export function loadMcpConfig(path: string, env: Environment, defaultCwd = "", builtins: readonly McpServerConfig[] = []): McpConfig {
-  let document: Record<string, unknown> = {};
+export function loadMcpConfig(path: string, env: Environment, defaultCwd = ""): McpConfig {
   let config: McpConfig;
   try {
-    document = readOrEmpty(path);
-    config = parseMcpConfig(document, env, defaultCwd);
+    config = parseMcpConfig(readOrEmpty(path), env, defaultCwd);
   } catch (error) {
     config = { servers: [], errors: [mcpFailureText(error)] };
-  }
-  const preferences = mapping(document.builtin_enabled);
-  for (const builtin of builtins) {
-    const collision = config.servers.find(server => mcpNamespace(server.name) === mcpNamespace(builtin.name));
-    if (collision) {
-      config.servers = config.servers.filter(server => server !== collision);
-      config.errors?.push(`MCP server "${collision.name}" conflicts with the built-in ${builtin.name} service`);
-    }
-    const preference = preferences[builtin.name];
-    config.servers.push({ ...builtin, enabled: typeof preference === "boolean" ? preference : builtin.enabled });
   }
   return { ...config, errors: config.errors?.map(error => `${path}: ${error}`) ?? [] };
 }
@@ -200,12 +188,8 @@ export function removeMcpServer(path: string, name: string): void {
   writeMcpConfigDocument(path, root);
 }
 
-export function setMcpServerEnabled(path: string, serverName: string, enabled: boolean, builtin = false): void {
+export function setMcpServerEnabled(path: string, serverName: string, enabled: boolean): void {
   const root = readOrEmpty(path);
-  if (builtin) {
-    writeMcpConfigDocument(path, { ...root, builtin_enabled: { ...mapping(root.builtin_enabled), [serverName]: enabled } });
-    return;
-  }
   const rootKey = root.mcpServers !== undefined ? "mcpServers" : "servers";
   const servers = mapping(root[rootKey]);
   const server = mapping(servers[serverName]);

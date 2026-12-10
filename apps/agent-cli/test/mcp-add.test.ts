@@ -57,7 +57,7 @@ test("opening settings, saving and toggling either transport never opens a conne
     await host.dashboardCall({ operation: "mcp.servers.add", input: { ...remote, name: "missing", bearer_token_env_var: "UNSET_TOKEN" } });
     await expect(host.dashboardCall({ operation: "mcp.servers.add", input: { ...local, name: "lxe_desktop" } })).rejects.toThrow("reserved");
     await expect(host.dashboardCall({ operation: "mcp.servers.add", input: { ...local, name: "lxe-desktop" } })).rejects.toThrow("reserved");
-    await expect(host.dashboardCall({ operation: "mcp.servers.add", input: { ...local, name: "imagegen" } })).rejects.toThrow("already exists");
+    await expect(host.dashboardCall({ operation: "mcp.servers.add", input: { ...local, name: "imagegen" } })).rejects.toThrow("reserved");
     await expect(host.dashboardCall({ operation: "mcp.servers.add", input: local })).rejects.toThrow("already exists");
     const saved = await list();
     expect(saved.total).toBe(6);
