@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { accessSync, constants } from "node:fs";
 import { AutomationClock, AutomationService, AutomationBlockedError, AutomationTargetMissingError, type DirectGatewayComposition, type ProcessAgentRuntime, type AutomationStore } from "@lxe/gateway/desktop";
-import { DESKTOP_MCP_NAME, parseDashboardRpcCall, type AutomationDefinition, type AutomationOperation, type DashboardRpcCall, type AutomationRun, type AutomationRunView } from "@lxe/desktop-protocol";
+import { parseDashboardRpcCall, type AutomationDefinition, type AutomationOperation, type DashboardRpcCall, type AutomationRun, type AutomationRunView } from "@lxe/desktop-protocol";
 import { startDesktopPipe } from "@lxe/desktop-protocol/local-pipe-server";
 import { desktopTools } from "../../mcp/tools";
 
@@ -123,12 +123,6 @@ export class DesktopAutomations {
   async close(): Promise<void> {
     await this.service.stop();
     await this.pipe?.close(); this.pipe = undefined;
-  }
-  async setMcpEnabled(enabled: boolean) {
-    const result = await this.options.runtime.dashboardCall({ operation: "mcp.servers.update", input: { name: DESKTOP_MCP_NAME, enabled } });
-    this.options.store.setSetting("desktop_mcp_enabled", enabled ? "1" : "0");
-    this.options.environment.LXE_DESKTOP_MCP_ENABLED = enabled ? "1" : "0";
-    return result;
   }
   async call(call: DashboardRpcCall<AutomationOperation>, assertCurrent?: () => void): Promise<unknown> {
     assertCurrent?.();

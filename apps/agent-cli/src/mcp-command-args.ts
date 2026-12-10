@@ -1,7 +1,6 @@
-import { isGenerationMcp } from "./generation-mcps";
 import { parseArgs } from "node:util";
-import { DESKTOP_MCP_NAME } from "@lxe/desktop-protocol";
 import { mcpNamespace } from "@lxe/runtime";
+import { isManagedMcp, managedMcpReserveError } from "./managed-mcps";
 
 export const usage = `Usage: agent-cli mcp <command>
   list [--json]                          Connect to enabled user servers; report tools and errors
@@ -47,9 +46,8 @@ export function parseMcpCommand([kind, ...args]: string[]): Command {
   if (!name || name.startsWith("-")) throw new Error(`Missing MCP server name. Usage: agent-cli mcp ${kind} <name>${kind === "add" ? " [options] (--url <url> | -- <command> [args])" : ""}`);
   if (!/^[A-Za-z0-9_-]+$/.test(name)) throw new Error(`Invalid MCP server name "${name}". Use letters, digits, underscores or hyphens.`);
   if (rest.length === 1 && ["--help", "-h"].includes(rest[0]!)) return { kind: "help" };
-  if (kind === "remove" || kind === "add") {
-    if (isGenerationMcp(name)) throw new Error(`${name} is a built-in MCP service`);
-    if (mcpNamespace(name) === mcpNamespace(DESKTOP_MCP_NAME)) throw new Error("The mcp__lxe_desktop namespace is managed by the desktop app");
+  if ((kind === "remove" || kind === "add") && isManagedMcp(name)) {
+    throw new Error(managedMcpReserveError(name));
   }
   if (kind === "remove" || kind === "logout") {
     parseArgs({ args: rest, options: {}, allowPositionals: false });

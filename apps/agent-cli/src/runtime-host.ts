@@ -1,5 +1,6 @@
-import { generationMcpConfigs, isGenerationMcp } from "./generation-mcps";
-import { takeDesktopMcpConfig } from "./desktop-mcp";
+import {
+  collectManagedMcps, isManagedMcp, managedMcpReserveError, mergeManagedMcps, readManagedMcpEnabled, setManagedMcpEnabled,
+} from "./managed-mcps";
 import { McpAccess, openMcpBrowser } from "./mcp-access";
 import { McpAuthStore } from "./mcp-auth-store";
 import { withMcpConfigLock } from "./mcp-config-lock";
@@ -19,7 +20,6 @@ import type {
 } from "@lxe/protocol";
 import {
   DashboardRpcError,
-  DESKTOP_MCP_NAME,
   type AgentSessionChange,
   type AgentDashboardRpcCall,
   type AgentDashboardRpcOperation,
@@ -140,8 +140,7 @@ export function createAgentRuntimeHost(
     LXE_WORKSPACE_ROOT: join(options.dataRoot, "workspace"),
     PYTHONDONTWRITEBYTECODE: "1",
   };
-  const desktopMcp = takeDesktopMcpConfig(environment);
-  const builtinMcps = generationMcpConfigs(options.dataRoot, environment);
+  const managedMcps = collectManagedMcps(options.dataRoot, environment);
   const databasePath = String(environment.LXE_AGENT_SQLITE_DB_PATH ?? "").trim()
     || join(options.dataRoot, "db", "agent.sqlite3");
   const store = new SqliteRuntimeStore(databasePath, { legacyWorkspace: options.legacyWorkspace });
@@ -224,12 +223,8 @@ export function createAgentRuntimeHost(
   const mcpConfigPath = String(environment.LXE_MCP_CONFIG_PATH ?? "").trim()
     || join(options.dataRoot, "config", "mcp_servers.local.json");
   function readMcpConfig() {
-    const config = loadMcpConfig(mcpConfigPath, environment, "", builtinMcps);
+    const config = mergeManagedMcps(loadMcpConfig(mcpConfigPath, environment), managedMcps, readManagedMcpEnabled(mcpConfigPath));
     for (const error of config.errors ?? []) logger.warn("mcp_config_error", { error });
-    if (desktopMcp) {
-      if (config.servers.some(server => mcpNamespace(server.name) === mcpNamespace(desktopMcp.name))) throw new Error("The mcp__lxe_desktop namespace is reserved for the app-managed MCP server");
-      config.servers.push(desktopMcp);
-    }
     return config;
   }
   const mcpConfig = readMcpConfig();
@@ -268,7 +263,7 @@ export function createAgentRuntimeHost(
     refreshMcpConfig,
     addMcpServer: async ({ name, ...definition }) => {
       await withMcpConfigLock(mcpConfigPath, () => {
-        if (mcpNamespace(name) === mcpNamespace(DESKTOP_MCP_NAME)) throw new DashboardRpcError("invalid_request", "The mcp__lxe_desktop namespace is reserved for the desktop app");
+        if (isManagedMcp(name)) throw new DashboardRpcError("invalid_request", managedMcpReserveError(name));
         const owner = readMcpConfig().servers.find(server => mcpNamespace(server.name) === mcpNamespace(name));
         if (owner) throw new DashboardRpcError("invalid_request", `MCP server already exists in ${mcpNamespace(name)}: ${owner.name}`);
         addMcpServer(mcpConfigPath, name, definition, environment, "");
@@ -276,8 +271,9 @@ export function createAgentRuntimeHost(
       await refreshMcpConfig();
     },
     setMcpEnabled: async (serverName, enabled) => {
-      if (serverName !== desktopMcp?.name) await withMcpConfigLock(mcpConfigPath, () => setMcpServerEnabled(mcpConfigPath, serverName, enabled, isGenerationMcp(serverName)));
-      else desktopMcp.enabled = enabled;
+      await withMcpConfigLock(mcpConfigPath, () => managedMcps.some(server => server.name === serverName)
+        ? setManagedMcpEnabled(mcpConfigPath, serverName, enabled)
+        : setMcpServerEnabled(mcpConfigPath, serverName, enabled));
       await refreshMcpConfig();
     },
     skillCatalog,
@@ -365,11 +361,8 @@ export function createAgentRuntimeHost(
 
   return {
     syncMcpServerPresets: async servers => {
-      const reserved = servers.find(server => isGenerationMcp(server.name));
-      if (reserved) throw new Error(`${reserved.name} is a built-in MCP service`);
-      if (desktopMcp && servers.some(server => mcpNamespace(server.name) === mcpNamespace(desktopMcp.name))) {
-        throw new Error("The mcp__lxe_desktop namespace is reserved for the app-managed MCP server");
-      }
+      const reserved = servers.find(server => isManagedMcp(server.name));
+      if (reserved) throw new Error(managedMcpReserveError(reserved.name));
       const result = await syncMcpServerPresets(mcpConfigPath, servers);
       await refreshMcpConfig();
       return result;

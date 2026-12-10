@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { McpManager, SqliteRuntimeStore, ToolRegistry } from "@lxe/runtime";
-import { generationMcpConfigs } from "../src/generation-mcps";
+import { generationMcpConfigs } from "../src/managed-mcps";
 import { registerMcpDiscoveryTools } from "../src/mcp-discovery";
 import { AgentRunHandle } from "../src/run-handle";
 

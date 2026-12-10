@@ -24,24 +24,30 @@ HTTP 连接和 OAuth 请求统一遵循 Harness 的[环境变量与系统手动�
 | `agent-cli mcp login <名称>` | 按需打开浏览器授权，验证连接。 |
 | `agent-cli mcp logout <名称>` | 删除此服务在本机保存的 OAuth 凭据，保留配置。 |
 
-`list` 在聊天 `exec` 和独立终端中行为一致：每次从用户配置创建临时连接，不读取或替换聊天的现有连接，也不弹出登录页。桌面注入的 `lxe_desktop` 不在用户配置中，因此不参与检查。命令创建的 stdio 连接默认以命令当前目录解析工作目录，配置了共享的服务以 LXE 数据目录解析。
+`list` 在聊天 `exec` 和独立终端中行为一致：每次从用户配置创建临时连接，不读取或替换聊天的现有连接，也不弹出登录页。检查范围是 JSON 中的用户服务和预置服务。命令创建的 stdio 连接默认以命令当前目录解析工作目录，配置了共享的服务以 LXE 数据目录解析。
 
 `login/logout` 在聊天和独立终端中也一致：`login` 临时连接指定服务，需要授权时登录，保存后验证连接并关闭；`logout` 只删除共享凭据。命令不经宿主管道操作聊天连接。等待授权的会话在下一次模型调用前读取新凭据并重连。命令行和桌面的配置变更都在各会话下一次模型调用前读取。
 
 命令输出服务状态、授权进度和实际错误。启用本地日志时，连接阶段耗时与结构化诊断写入 `<工作区>/.lxeagent/logs/runtime/<日期>/mcp-cli.log`，不混入 stdout/stderr，避免挤占模型和桌面的输出预览。工作区取 `LXE_WORKSPACE_ROOT`；独立终端未设置该变量时取当前目录。日志开关、级别和保留期限沿用现有配置。
 
-## 配置文件
+## 配置来源与启停开关
 
-默认读取数据目录中的 `config/mcp_servers.local.json`；可用 `LXE_MCP_CONFIG_PATH` 指定另一个 JSON 文件。文件不存在或 `servers` 为空时，没有用户配置的服务器。
+agentcli 从两层配置组装会话可用的 MCP 服务。默认配置文件为数据目录下的 `config/mcp_servers.local.json`，可通过 `LXE_MCP_CONFIG_PATH` 指定其他路径。
+
+- **用户和预置服务**的连接定义存放在 JSON 的 `servers`（或 `mcpServers`）中，每项通过自己的 `enabled` 字段启停。桌面同步的 `team-skills` 也属于这一层。
+- **宿主管理的服务**由 agentcli 在启动时提供，包括 `imagegen`、`videogen`，以及桌面提供启动参数时的 `lxe_desktop`。如果用户定义与当前托管服务的工具命名空间相同（如 `lxe-desktop` 和 `lxe_desktop`），宿主记录冲突并采用托管定义。用户 JSON 损坏时，宿主报告解析错误并继续加载托管服务。
+
+托管服务共用 JSON 顶层的 `managed_enabled` 开关。对每个服务，优先读取这里的布尔值，其次读取旧字段 `builtin_enabled`，最后使用启动默认值。图像和视频服务默认启用。桌面通过 `LXE_DESKTOP_MCP_ENABLED` 传入旧数据库的选择，值为 `"0"` 时默认停用。管理页切换托管服务时，agentcli 将选择写入 `managed_enabled` 并清理该服务的旧字段。配置文件损坏时，写操作返回实际错误并保留原文件。
 
 桌面每次启动 Harness 时，通过 `sync_mcp_server_presets` RPC 传入[产品预置配置](../../../../config/mcp_servers.default.json)。Harness 加锁读取自己的用户配置，补齐缺失的 `team-skills`（默认启用并设为 `"shared": true`），并同步其 `transport`、`url`、`shared` 和服务简介（`connector_description`）。已有的启用开关、OAuth 设置、请求头及其他服务保留。配置没有变化时不写文件，损坏的 JSON 或冲突配置报告实际错误，不覆盖原文件；桌面把该错误记为警告后照常启动，只是本次未补齐预置服务。新安装和升级使用同一流程，用户删除的 `team-skills` 会在下次桌面启动时补回；要停用它，请关闭开关。
 
-同步完成后桌面才进入就绪状态。同步只维护配置，不连接服务、不发起授权；需要登录时仍由用户主动运行登录命令。`team-skills` 写在普通用户配置中，因此独立终端的 `mcp list/login/logout` 也能使用。独立启动 agentcli 不会自行预置产品服务；`lxe_desktop` 仍由桌面在运行时注入，不写入此文件。
+同步完成后桌面才进入就绪状态。同步只维护配置，不连接服务、不发起授权；需要登录时仍由用户主动运行登录命令。`team-skills` 写在普通用户配置中，因此独立终端的 `mcp list/login/logout` 也能使用。独立启动 agentcli 不会自行预置产品服务。
 
 只支持 JSON。旧的 `mcp_servers.local.yaml` 不读取、不迁移、不删除；它里面的服务器不会自动连接。需要继续使用的服务，由用户写入 JSON 文件。显式指定的文件也按 JSON 解析，格式错误直接报告，不回退到其他文件。单个配置项无效时，记录错误并跳过该项，继续加载其他有效服务；`list` 汇总配置错误并以退出码 1 结束。添加、替换和删除不会改写其他无效项。
 
 ```json
 {
+  "managed_enabled": { "videogen": false },
   "servers": {
     "local_demo": {
       "enabled": true,
@@ -93,7 +99,7 @@ DCR 注册结果在打开浏览器前独立写入 `mcp-auth.json` 的 `registrat
 | `shared-pool.ts` | 按连接参数复用客户端、合并并发启动、通知使用该连接的会话并回收连接 | 工具注册与调用权限由会话管理 |
 | `tool-adapter.ts` | 工具过滤、唯一命名、绑定原始工具名、转换调用结果与实际错误 | 不创建连接，不决定连接生命周期 |
 
-`apps/agent-cli/src/runtime-host.ts` 选择配置路径并组装这些模块。`lxe_desktop` 继续通过宿主注入，开关仍由桌面保存；它的凭据和连接定义不写入用户 JSON。
+`apps/agent-cli/src/runtime-host.ts` 选择配置路径，调用同目录的 `managed-mcps.ts` 合并托管服务并管理其开关。宿主取得桌面和视频管道的启动参数后，立即从普通执行环境及 `process.env` 删除这些参数，管道凭据只传给对应的服务进程。
 
 ## 会话持有运行状态
 

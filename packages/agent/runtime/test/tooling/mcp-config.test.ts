@@ -23,19 +23,6 @@ test("JSON loading ignores a neighboring YAML file and never rewrites it", () =>
   expect(readFileSync(legacy, "utf8")).toBe(old);
 });
 
-test("a user server cannot replace the built-in service or hide unrelated servers", () => {
-  const { path } = fixture();
-  const builtin = addMcpServer(path, "imagegen", { command: "host-image-mcp" }, {}, "");
-  writeFileSync(path, JSON.stringify({ servers: { imagegen: { command: "custom" }, other: { command: "other" } } }));
-  const loaded = loadMcpConfig(path, {}, "", [builtin]);
-  expect(loaded.errors).toEqual([expect.stringContaining("conflicts with the built-in imagegen")]);
-  expect(loaded.servers.map(server => server.command)).toEqual(["other", "host-image-mcp"]);
-  writeFileSync(path, "{");
-  const malformed = loadMcpConfig(path, {}, "", [builtin]);
-  expect(malformed.errors).toHaveLength(1);
-  expect(malformed.servers.map(server => server.command)).toEqual(["host-image-mcp"]);
-});
-
 test("toggle preserves JSON fields and unresolved credentials without storing runtime state", () => {
   const { path } = fixture();
   const config = { servers: {
