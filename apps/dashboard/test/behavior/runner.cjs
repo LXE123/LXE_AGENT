@@ -104,6 +104,8 @@ app.whenReady().then(async () => {
       await require("./style-snapshot.cjs")({ win, js, step, load, waitFor, click, settle });
     } else if (suite === "settings-shell") {
       await require("../desktop/settings-shell.cjs")({ win, js, step, load, waitFor, click, focus });
+    } else if (suite === "fba-logistics") {
+      await require("./fba-logistics.cjs")({ win, js, step, load, waitFor, click, state });
     } else if (suite === "app-frame") {
       await require("./app-frame.cjs")({win,js,step,load,waitFor,click,settle,delay});
     } else if (suite === "conversation-showcase") {
