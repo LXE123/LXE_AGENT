@@ -2,7 +2,6 @@ import { withManagedModels, managedCredentialFor, type ManagedLlmState } from "@
 import { harnessFetch } from "../network/fetch";
 import { canReplayMetadata, legacyMessage, completeTool } from "../messages/replay";
 import { AssistantMessageAccumulator } from "../messages/accumulator";
-import { readFileSync } from "node:fs";
 import { arch, platform, release } from "node:os";
 import { createHash } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
@@ -32,10 +31,12 @@ import type {
 } from "../engine/types";
 import { compactionSummaryProviderText } from "../engine/compaction-summary";
 import { runtimeConfigPaths, runtimeConfigPathsFromRoot } from "./config-paths";
+import { readLocalApiKey } from "./local-auth";
 import { classifyProviderError, RuntimeProviderError } from "./provider-errors";
 import { readProviderPreference } from "./provider-preferences";
 import { AnthropicMessagesStreamAdapter } from "./protocols/anthropic-messages";
 export { RuntimeProviderError } from "./provider-errors";
+export { readLocalApiKey };
 
 export {
   PROVIDER_API_STYLE_ANTHROPIC_MESSAGES,
@@ -139,14 +140,6 @@ export interface AnthropicClientPort {
     };
   };
 }
-
-const readObject = (path: string): Record<string, unknown> => {
-  const value: unknown = JSON.parse(readFileSync(path, "utf8"));
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error(`JSON object required: ${path}`);
-  }
-  return value as Record<string, unknown>;
-};
 
 /**
  * The address a turn's request actually goes to. Diagnostics print this, so it
@@ -258,23 +251,10 @@ export function loadProviderDescriptor(
   const managedProvider = options.managedLlmState ? managedCredential?.provider ?? "" : normalizeProviderKey(envText(env, "LXE_MANAGED_LLM_PROVIDER", ""));
   const managedCredentialModel = options.managedLlmState ? managedCredential?.model ?? "" : envText(env, "LXE_MANAGED_LLM_MODEL", "");
   const invalidRevision = options.managedLlmState ? managedCredential?.invalid_revision ?? "" : envText(env, "LXE_MANAGED_LLM_INVALID_REVISION", "").toLowerCase();
-  let localApiKey = "";
-  if (credentialSource === "local" && options.localAuthPath) {
-    try {
-      const auth = readObject(options.localAuthPath);
-      const credential = auth[name];
-      if (credential !== null && typeof credential === "object" && !Array.isArray(credential)) {
-        const record = credential as Record<string, unknown>;
-        if (record.type === "api_key") localApiKey = String(record.key ?? "").trim();
-      }
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    }
-  }
   const apiKey = credentialSource === "cloud"
     ? options.managedLlmState ? managedCredential?.api_key ?? "" : envText(env, "LXE_MANAGED_LLM_API_KEY", "")
     : options.localAuthPath
-      ? localApiKey
+      ? readLocalApiKey(options.localAuthPath, name)
       : envNames.map((envName) => envText(env, String(envName))).find(Boolean) ?? "";
   if (!options.deferCredential && credentialSource === "cloud" && (
     managedProvider !== name

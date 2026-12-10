@@ -73,6 +73,7 @@ export type EditableDesktopSettingsSection = Exclude<DesktopSettingsSection, "st
 export interface DesktopSettingsFormValue {
   localProvider: DesktopModelProvider;
   localApiKey: string;
+  bailianWorkspaceId: string;
   workspaceRoot: string;
   ziniaoCompany: string;
   ziniaoUsername: string;
@@ -98,6 +99,7 @@ export interface DesktopSettingsFormValue {
 export const desktopSettingsForm = (state: DesktopSetupState): DesktopSettingsFormValue => ({
   localProvider: state.local_provider,
   localApiKey: "",
+  bailianWorkspaceId: state.local_model_providers.find(provider => provider.provider === "bailian")?.workspace_id ?? "",
   workspaceRoot: state.workspace_root,
   ziniaoCompany: state.ziniao.company,
   ziniaoUsername: state.ziniao.username,

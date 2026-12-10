@@ -1,3 +1,6 @@
+import { randomBytes } from "node:crypto";
+import { startDesktopPipe } from "@lxe/desktop-protocol/local-pipe-server";
+import { BAILIAN_CREDENTIAL_METHOD, VIDEO_CREDENTIAL_PIPE, VIDEO_CREDENTIAL_TOKEN } from "@lxe/desktop-protocol";
 import { DesktopAutomations } from "./automations";
 import { loadDesktopMcpPresets } from "./mcp-presets";
 import { AUTOMATION_OPERATIONS, type AutomationOperation } from "@lxe/desktop-protocol";
@@ -125,6 +128,7 @@ export class DesktopGateway {
   private updatePreparing = false;
   private stopping = false;
   private automations: DesktopAutomations | undefined;
+  private videoCredentialPipe?: Awaited<ReturnType<typeof startDesktopPipe>>;
   private readonly imageProcessor = new ElectronInboundImageProcessor();
   private composition: DirectGatewayComposition | undefined;
   private runtime: ProcessAgentRuntime | undefined;
@@ -365,6 +369,13 @@ export class DesktopGateway {
         changed: () => this.options.onDashboardInvalidated?.(["automations"], []),
         onError: error => createLogger("desktop.automations").error("automation_dispatch_error", { error }),
       });
+      const token = randomBytes(32).toString("hex");
+      this.videoCredentialPipe = await startDesktopPipe({ token, call: async method => {
+        if (method !== BAILIAN_CREDENTIAL_METHOD) throw new Error("Unknown video credential method");
+        return this.options.config.bailianCredentials();
+      } });
+      agentEnvironment[VIDEO_CREDENTIAL_PIPE] = this.videoCredentialPipe.path;
+      agentEnvironment[VIDEO_CREDENTIAL_TOKEN] = token;
       await this.automations.openPipe();
       await composition.start();
       // Startup also removes unsent pastes that a crash or forced quit left without an owner.
@@ -404,6 +415,7 @@ export class DesktopGateway {
   }
 
   private async closeDesktopPipes(): Promise<void> {
+    await this.videoCredentialPipe?.close(); delete this.videoCredentialPipe;
     await this.automations?.close(); this.automations = undefined;
   }
 

@@ -42,6 +42,7 @@ export interface ToolDefinition extends ToolSchema {
     workspace: WorkspaceContext;
     platform?: string;
     workspaceSearch?: WorkspaceSearchService;
+    publishArtifact?: (path: string) => void;
   }): Promise<ToolExecutionResult>;
 }
 

@@ -89,8 +89,10 @@ export class McpManager {
     const entry = this.entry(serverName);
     const registry = this.requireRegistry();
     if (!entry.config.enabled) throw new Error(`MCP server ${serverName} is disabled`);
-    void this.reset(entry, "configured", registry);
-    await this.connect(entry, registry);
+    const reset = this.reset(entry, "configured", registry);
+    const generation = entry.generation;
+    await Promise.all([reset, this.connector.invalidate?.(entry.config)]);
+    if (entry.generation === generation) await this.connect(entry, registry);
   }
 
   loginTarget(name: string, knownUrl?: string): McpOAuthChallenge {
@@ -233,7 +235,9 @@ export class McpManager {
             try {
               return await connection.callTool(name, input, signal, metadata);
             } catch (error) {
-              if (error instanceof McpLoginRequired && current() && entry.connection === connection) {
+              // Shared transport closure can arrive before the rejected call delivers its challenge.
+              if (error instanceof McpLoginRequired && current() &&
+                  (entry.connection === connection || (entry.config.shared && entry.state === "disconnected"))) {
                 // Invalidate this generation before closing: concurrent calls and late close events
                 // must not restore ready/disconnected or overwrite a replacement connection.
                 const cleanup = this.reset(entry, "needs_auth", registry);

@@ -23,6 +23,19 @@ test("JSON loading ignores a neighboring YAML file and never rewrites it", () =>
   expect(readFileSync(legacy, "utf8")).toBe(old);
 });
 
+test("a user server cannot replace the built-in service or hide unrelated servers", () => {
+  const { path } = fixture();
+  const builtin = addMcpServer(path, "imagegen", { command: "host-image-mcp" }, {}, "");
+  writeFileSync(path, JSON.stringify({ servers: { imagegen: { command: "custom" }, other: { command: "other" } } }));
+  const loaded = loadMcpConfig(path, {}, "", [builtin]);
+  expect(loaded.errors).toEqual([expect.stringContaining("conflicts with the built-in imagegen")]);
+  expect(loaded.servers.map(server => server.command)).toEqual(["other", "host-image-mcp"]);
+  writeFileSync(path, "{");
+  const malformed = loadMcpConfig(path, {}, "", [builtin]);
+  expect(malformed.errors).toHaveLength(1);
+  expect(malformed.servers.map(server => server.command)).toEqual(["host-image-mcp"]);
+});
+
 test("toggle preserves JSON fields and unresolved credentials without storing runtime state", () => {
   const { path } = fixture();
   const config = { servers: {
@@ -67,6 +80,21 @@ test("normalizes server exposure without rewriting user configuration", () => {
     expect(readFileSync(path, "utf8")).toBe(json);
   }
 });
+
+for (const definition of [{ transport: "stdio", command: "node" }, { transport: "streamable-http", url: "https://example.com/mcp" }]) {
+  test(`${definition.transport} sharing is opt-in and requires a boolean`, () => {
+    const { path } = fixture();
+    for (const shared of [true, false, undefined]) {
+      writeFileSync(path, JSON.stringify({ servers: { example: { ...definition, shared } } }));
+      const config = loadMcpConfig(path, {});
+      expect(config.servers).toHaveLength(1);
+      expect(config.servers[0]!.shared).toBe(shared || undefined);
+    }
+    for (const shared of ["true", 1, null]) {
+      expect(() => addMcpServer(path, "invalid", { ...definition, shared }, {}, "")).toThrow("MCP invalid.shared must be a boolean");
+    }
+  });
+}
 
 test("bad entries are reported while valid servers remain loadable and editable", () => {
   const { path } = fixture();

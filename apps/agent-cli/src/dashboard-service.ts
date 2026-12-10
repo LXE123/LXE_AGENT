@@ -63,7 +63,7 @@ interface DashboardServiceOptions {
   store: SqliteRuntimeStore;
   tools: ToolRegistry;
   mcpConfig: McpConfig;
-  refreshMcpConfig?: () => void;
+  refreshMcpConfig?: () => void | Promise<void>;
   addMcpServer?: (input: DashboardRpcSpec["mcp.servers.add"]["input"]) => void | Promise<void>;
   execSnapshots?: (sessionId: string) => JsonObject[];
   terminateSession?: (sessionId: string) => Promise<void> | void;
@@ -297,7 +297,7 @@ export class DashboardService {
       await this.options.addMcpServer(input);
       return { name: input.name };
     },
-    "mcp.servers.list": () => this.mcpServers() as DashboardRpcResult<"mcp.servers.list">,
+    "mcp.servers.list": () => this.mcpServers() as Promise<DashboardRpcResult<"mcp.servers.list">>,
     "mcp.servers.update": (input) => this.updateMcp(input) as Promise<DashboardRpcResult<"mcp.servers.update">>,
     "stats.overview": (input) => this.overview(input.days) as DashboardRpcResult<"stats.overview">,
     "stats.skills.list": (input) => {
@@ -496,15 +496,15 @@ export class DashboardService {
     };
   }
 
-  private mcpServers(): JsonObject {
-    this.options.refreshMcpConfig?.();
+  private async mcpServers(): Promise<JsonObject> {
+    await this.options.refreshMcpConfig?.();
     const active = this.options.mcpConfig.servers;
     const items = active.map(server => this.mcpServer(server));
     return { items, total: items.length };
   }
 
   private async updateMcp(input: DashboardRpcSpec["mcp.servers.update"]["input"]): Promise<JsonObject> {
-    this.options.refreshMcpConfig?.();
+    await this.options.refreshMcpConfig?.();
     const { name, enabled } = input;
     const server = this.options.mcpConfig.servers.find((item) => item.name === name);
     if (!server) rpcError("not_found", "MCP server not found");

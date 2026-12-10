@@ -1,10 +1,6 @@
 import { createInterface } from "node:readline";
 import { createLogger } from "@lxe/core";
 import type { AgentServerOutput } from "@lxe/desktop-protocol";
-import { AgentProtocolServer } from "./server";
-import { runMcpCommand } from "./mcp-command";
-import { runExecCommand } from "./exec-command";
-import { relocateAgentData } from "@lxe/runtime";
 import { isAbsolute, resolve } from "node:path";
 
 const logger = createLogger("agent.cli.main");
@@ -23,6 +19,7 @@ console.log = (...values: unknown[]): void => {
 };
 
 if (mode === "relocate-data") {
+  const { relocateAgentData } = await import("@lxe/runtime");
   const roots = ["--copy", "--source", "--target"].map(optionValue);
   if (roots.some(value => !isAbsolute(value)) || new Set(roots.map(value => process.platform === "win32" ? resolve(value).toLowerCase() : resolve(value))).size !== 3) {
     process.stderr.write("relocate-data requires distinct absolute --copy, --source and --target paths\n");
@@ -31,12 +28,21 @@ if (mode === "relocate-data") {
     process.stderr.write(`${error instanceof Error ? error.stack : error}\n`);
     process.exitCode = 1;
   });
+} else if (mode === "image-mcp") {
+  const { serveImageMcp } = await import("@lxe/imagegen-mcp");
+  serveImageMcp(optionValue("--data-root"));
+} else if (mode === "video-mcp") {
+  const { serveVideoMcp } = await import("@lxe/videogen-mcp");
+  const { videoCredentials } = await import("./video-credentials");
+  serveVideoMcp(optionValue("--data-root"), videoCredentials);
 } else if (mode === "mcp") {
+  const { runMcpCommand } = await import("./mcp-command");
   void runMcpCommand(arguments_.slice(1)).then(code => { process.exitCode = code; }).catch(error => {
     process.stderr.write(`agent-cli mcp: ${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 1;
   });
 } else if (mode === "exec") {
+  const { runExecCommand } = await import("./exec-command");
   void runExecCommand(arguments_.slice(1)).then((code) => {
     process.exitCode = code;
   }).catch((error) => {
@@ -47,10 +53,11 @@ if (mode === "relocate-data") {
   process.stderr.write(`agent-cli: unsupported mode: ${mode}\n`);
   process.exitCode = 2;
 } else {
-  startServer();
+  const { AgentProtocolServer } = await import("./server");
+  startServer(AgentProtocolServer);
 }
 
-function startServer(): void {
+function startServer(AgentProtocolServer: typeof import("./server").AgentProtocolServer): void {
   for (const [name, value] of [
     ["--input-format", optionValue("--input-format")],
     ["--output-format", optionValue("--output-format")],

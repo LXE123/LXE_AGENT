@@ -1,11 +1,12 @@
+import { generationMcpConfigs, isGenerationMcp } from "./generation-mcps";
 import { takeDesktopMcpConfig } from "./desktop-mcp";
-import { McpAccess } from "./mcp-access";
+import { McpAccess, openMcpBrowser } from "./mcp-access";
 import { McpAuthStore } from "./mcp-auth-store";
 import { withMcpConfigLock } from "./mcp-config-lock";
 import { syncMcpServerPresets } from "./mcp-presets";
 import { registerMcpDiscoveryTools } from "./mcp-discovery";
 import { renderMcpServerDirectory } from "./mcp-server-directory";
-import { SessionMcpPool, sessionMcpConfig } from "./session-mcp";
+import { SessionMcpPool, sessionMcpConfig, sharedMcpServers } from "./session-mcp";
 import { SessionTitleService, TaskTitleService } from "@lxe/runtime";
 import { withManagedModels, managedCredentialFor, managedTargetKey, singleManagedState, loadLlmProviderCatalog, type ManagedLlmState } from "@lxe/core";
 import { existsSync } from "node:fs";
@@ -38,6 +39,8 @@ import {
   addMcpServer,
   loadMcpConfig,
   mcpNamespace,
+  OfficialMcpConnector,
+  SharedMcpConnectionPool,
   TurnUsageSyncService,
   PermissionPolicyService,
   PermissionApprovalService,
@@ -138,6 +141,7 @@ export function createAgentRuntimeHost(
     PYTHONDONTWRITEBYTECODE: "1",
   };
   const desktopMcp = takeDesktopMcpConfig(environment);
+  const builtinMcps = generationMcpConfigs(options.dataRoot, environment);
   const databasePath = String(environment.LXE_AGENT_SQLITE_DB_PATH ?? "").trim()
     || join(options.dataRoot, "db", "agent.sqlite3");
   const store = new SqliteRuntimeStore(databasePath, { legacyWorkspace: options.legacyWorkspace });
@@ -149,16 +153,18 @@ export function createAgentRuntimeHost(
     cachePath: join(options.dataRoot, "cache", "deepseek-files.json"),
     imageDirectory: join(options.dataRoot, "cache", "deepseek-images"),
   });
+  const localAuthPath = join(options.dataRoot, "config", "auth.json");
   const providerManager = new AtomicRuntimeProviderManager(
     options.dataRoot,
     environment,
     descriptor => createRuntimeProvider(descriptor, deepseekFiles),
     options.llmConfigRoot,
-    join(options.dataRoot, "config", "auth.json"),
+    localAuthPath,
     () => managedLlmState,
   );
   const feishu = loadAgentFeishuConfig(environment);
   const tools = new ToolRegistry();
+
   const questions = new UserQuestionService(sessionId => {
     void Promise.resolve().then(() => options.onSessionChanged?.(sessionId, "questions"))
       .catch(error => logger.warn("question_notification_failed", { session_id: sessionId, error }));
@@ -218,7 +224,7 @@ export function createAgentRuntimeHost(
   const mcpConfigPath = String(environment.LXE_MCP_CONFIG_PATH ?? "").trim()
     || join(options.dataRoot, "config", "mcp_servers.local.json");
   function readMcpConfig() {
-    const config = loadMcpConfig(mcpConfigPath, environment);
+    const config = loadMcpConfig(mcpConfigPath, environment, "", builtinMcps);
     for (const error of config.errors ?? []) logger.warn("mcp_config_error", { error });
     if (desktopMcp) {
       if (config.servers.some(server => mcpNamespace(server.name) === mcpNamespace(desktopMcp.name))) throw new Error("The mcp__lxe_desktop namespace is reserved for the app-managed MCP server");
@@ -227,16 +233,22 @@ export function createAgentRuntimeHost(
     return config;
   }
   const mcpConfig = readMcpConfig();
-  const refreshMcpConfig = () => { Object.assign(mcpConfig, readMcpConfig()); return mcpConfig; };
   const nativeTools = tools.definitionsSnapshot();
   registerMcpDiscoveryTools(tools, mcpConfig, store);
   const mcpAuth = new McpAuthStore(options.dataRoot);
-  const sessions = new SessionMcpPool((directory, platform) => {
-    const config = sessionMcpConfig(refreshMcpConfig(), directory, platform);
+  const sharedMcpPool = new SharedMcpConnectionPool(new OfficialMcpConnector(environment, undefined,
+    (name, url, rejected) => mcpAuth.token(name, url, rejected)));
+  const refreshMcpConfig = async () => {
+    Object.assign(mcpConfig, readMcpConfig());
+    await sharedMcpPool.reconcile(sharedMcpServers(mcpConfig, options.dataRoot));
+  };
+  const sessions = new SessionMcpPool(async (directory, platform) => {
+    await refreshMcpConfig();
+    const config = sessionMcpConfig(mcpConfig, directory, platform, options.dataRoot);
     const registry = new ToolRegistry();
     for (const tool of nativeTools) registry.register(tool);
     registerMcpDiscoveryTools(registry, config, store);
-    const access = new McpAccess(config, mcpAuth, environment);
+    const access = new McpAccess(config, mcpAuth, environment, openMcpBrowser, sharedMcpPool);
     return { tools: registry, config, access };
   }, undefined, error => logger.warn("mcp_session_cleanup_failed", { error }));
   let workspaceInstances!: WorkspaceInstanceManager;
@@ -254,17 +266,19 @@ export function createAgentRuntimeHost(
     execSnapshots: (sessionId) => processes.snapshots(sessionId),
     terminateSession: async (sessionId) => { await processes.terminateSession(sessionId); await sessions.dispose(sessionId); },
     refreshMcpConfig,
-    addMcpServer: ({ name, ...definition }) => withMcpConfigLock(mcpConfigPath, () => {
-      if (mcpNamespace(name) === mcpNamespace(DESKTOP_MCP_NAME)) throw new DashboardRpcError("invalid_request", "The mcp__lxe_desktop namespace is reserved for the desktop app");
-      const owner = refreshMcpConfig().servers.find(server => mcpNamespace(server.name) === mcpNamespace(name));
-      if (owner) throw new DashboardRpcError("invalid_request", `MCP server already exists in ${mcpNamespace(name)}: ${owner.name}`);
-      const server = addMcpServer(mcpConfigPath, name, definition, environment, "");
-      mcpConfig.servers.push(server);
-    }),
+    addMcpServer: async ({ name, ...definition }) => {
+      await withMcpConfigLock(mcpConfigPath, () => {
+        if (mcpNamespace(name) === mcpNamespace(DESKTOP_MCP_NAME)) throw new DashboardRpcError("invalid_request", "The mcp__lxe_desktop namespace is reserved for the desktop app");
+        const owner = readMcpConfig().servers.find(server => mcpNamespace(server.name) === mcpNamespace(name));
+        if (owner) throw new DashboardRpcError("invalid_request", `MCP server already exists in ${mcpNamespace(name)}: ${owner.name}`);
+        addMcpServer(mcpConfigPath, name, definition, environment, "");
+      });
+      await refreshMcpConfig();
+    },
     setMcpEnabled: async (serverName, enabled) => {
-      if (serverName !== desktopMcp?.name) await withMcpConfigLock(mcpConfigPath, () => setMcpServerEnabled(mcpConfigPath, serverName, enabled));
+      if (serverName !== desktopMcp?.name) await withMcpConfigLock(mcpConfigPath, () => setMcpServerEnabled(mcpConfigPath, serverName, enabled, isGenerationMcp(serverName)));
       else desktopMcp.enabled = enabled;
-      refreshMcpConfig();
+      await refreshMcpConfig();
     },
     skillCatalog,
     skillOptions,
@@ -279,8 +293,11 @@ export function createAgentRuntimeHost(
   runtimeServices.push({
     async start() {},
     async stop() {
-      await sessions.stop();
-      dashboardService.dispose();
+      try { await sessions.stop(); }
+      finally {
+        await sharedMcpPool.stop();
+        dashboardService.dispose();
+      }
     },
   });
   workspaceInstances = new WorkspaceInstanceManager({
@@ -338,7 +355,8 @@ export function createAgentRuntimeHost(
   runtime.on("before_model_step", async (_event, context) => {
     try {
       const session = await sessions.current(context.sessionId);
-      await session.access.configure(sessionMcpConfig(refreshMcpConfig(), context.workspace.directory, context.toolPlatform));
+      await refreshMcpConfig();
+      await session.access.configure(sessionMcpConfig(mcpConfig, context.workspace.directory, context.toolPlatform, options.dataRoot));
       await session.access.reconnectAfterExternalAuthChange();
     }
     catch (error) { logger.warn("mcp_reconnect_failed", { error }); }
@@ -347,11 +365,13 @@ export function createAgentRuntimeHost(
 
   return {
     syncMcpServerPresets: async servers => {
+      const reserved = servers.find(server => isGenerationMcp(server.name));
+      if (reserved) throw new Error(`${reserved.name} is a built-in MCP service`);
       if (desktopMcp && servers.some(server => mcpNamespace(server.name) === mcpNamespace(desktopMcp.name))) {
         throw new Error("The mcp__lxe_desktop namespace is reserved for the app-managed MCP server");
       }
       const result = await syncMcpServerPresets(mcpConfigPath, servers);
-      refreshMcpConfig();
+      await refreshMcpConfig();
       return result;
     },
     start: async () => {

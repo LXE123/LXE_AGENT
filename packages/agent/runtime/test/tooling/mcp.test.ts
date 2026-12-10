@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   McpManager,
   OfficialMcpConnector,
+  adaptMcpTools,
   loadMcpConfig,
   resolveMcpHttpHeaders,
   setMcpServerEnabled,
@@ -282,6 +283,33 @@ describe("MCP manager", () => {
     expect(manager.status("remote").toolCount).toBe(2);
     await manager.stop();
   });
+});
+
+test("workspace MCP tools publish files in Code Mode and return files on direct calls", async () => {
+  const files = ["first.png", "second.png"];
+  const content = [{ type: "text", text: "created images" }];
+  const tool = adaptMcpTools({
+    name: "images", enabled: true, transport: "stdio", command: "fixture", args: [], env: {}, cwd: "",
+    url: "", headers: {}, envHeaders: {}, bearerTokenEnvVar: "", connectorId: "", connectorName: "", connectorDescription: "",
+    startupTimeoutMs: 1_000, toolTimeoutMs: 1_000, enabledTools: new Set(), disabledTools: new Set(),
+    exposure: "direct", workspaceArtifacts: true,
+  }, [{ name: "draw" }], async () => ({ content, meta: { files: [...files, 42] } }))[0]!;
+  expect(tool).not.toHaveProperty("scriptOnly");
+  const registry = new ToolRegistry();
+  registry.register(tool);
+  const exposure = registry.createExposureState();
+  const published: string[] = [];
+  const context = {
+    session_id: "s1", workspace: testWorkspace, executionPolicy: policyFor(testWorkspace.directory),
+    handle: { signal: new AbortController().signal, cancelled: false, drainSteering: () => [], registerProcess: () => () => {} },
+    publishArtifact: (file: string) => { published.push(file); },
+  };
+  const direct = await registry.execute(tool.name, {}, { ...context, exposureState: exposure });
+  expect(direct).toEqual({ content, files });
+  expect(published).toEqual([]);
+  const script = await registry.execute(tool.name, {}, { ...context, exposureState: exposure.forCodemode() });
+  expect(script).toEqual({ content });
+  expect(published).toEqual(files);
 });
 
 test("validates explicit protocol modes without changing JSON fields", () => {

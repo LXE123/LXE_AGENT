@@ -43,6 +43,13 @@ test("unknown server hints use configured names without silently changing the re
   expect(() => requireMcpServer("missing", [])).toThrow("No MCP servers configured.");
 });
 
+test("add --shared saves the opt-in for either transport", () => {
+  for (const args of [["--", "node", "server.js"], ["--url", "https://example.com/mcp"]]) {
+    expect(parseMcpCommand(["add", "docs", "--shared", ...args])).toMatchObject({ definition: { shared: true } });
+    expect(parseMcpCommand(["add", "docs", ...args])).not.toHaveProperty("definition.shared");
+  }
+});
+
 test("MCP help and invalid arguments finish before opening configuration or connecting to a server", async () => {
   async function cli(args: string[]) {
     const child = Bun.spawn([process.execPath, join(import.meta.dir, "../src/main.ts"), "mcp", ...args], {

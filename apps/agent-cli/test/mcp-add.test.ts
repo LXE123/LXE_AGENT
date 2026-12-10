@@ -46,7 +46,7 @@ test("opening settings, saving and toggling either transport never opens a conne
   const list = () => host.dashboardCall({ operation: "mcp.servers.list", input: {} });
   try {
     await host.start();
-    expect((await list()).total).toBe(0);
+    expect((await list()).items.map(item => item.name)).toEqual(["imagegen", "videogen"]);
     const local = { name: "local", transport: "stdio" as const, command: process.execPath,
       args: [join(source, "packages/agent/runtime/test/tooling/protocol-mcp-server.fixture.ts"), "modern", trace] };
     await host.dashboardCall({ operation: "mcp.servers.add", input: local });
@@ -57,9 +57,10 @@ test("opening settings, saving and toggling either transport never opens a conne
     await host.dashboardCall({ operation: "mcp.servers.add", input: { ...remote, name: "missing", bearer_token_env_var: "UNSET_TOKEN" } });
     await expect(host.dashboardCall({ operation: "mcp.servers.add", input: { ...local, name: "lxe_desktop" } })).rejects.toThrow("reserved");
     await expect(host.dashboardCall({ operation: "mcp.servers.add", input: { ...local, name: "lxe-desktop" } })).rejects.toThrow("reserved");
+    await expect(host.dashboardCall({ operation: "mcp.servers.add", input: { ...local, name: "imagegen" } })).rejects.toThrow("already exists");
     await expect(host.dashboardCall({ operation: "mcp.servers.add", input: local })).rejects.toThrow("already exists");
     const saved = await list();
-    expect(saved.total).toBe(4);
+    expect(saved.total).toBe(6);
     expect(JSON.stringify(saved)).not.toContain("fixture-token");
     const live = saved.items;
     for (const name of ["local", "team-skills", "oauth"]) {

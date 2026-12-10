@@ -222,7 +222,8 @@ export function validateLocalModelCredentialInput(value: unknown): DesktopLocalM
   const input = objectValue(value, "Local model credential input");
   const apiKey = boundedText(input.api_key, "Model API key", 16_384);
   if (!apiKey) throw new Error("Model API key is required");
-  return { provider: validateModelProvider(input.provider), api_key: apiKey };
+  const provider = validateModelProvider(input.provider);
+  return { provider, api_key: apiKey, ...(provider === "bailian" && { workspace_id: boundedText(input.workspace_id, "Bailian workspace ID", 63) }) };
 }
 
 

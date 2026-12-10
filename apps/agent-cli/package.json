@@ -14,6 +14,8 @@
     "@earendil-works/pi-codemode": "1.5.0",
     "@lxe/core": "workspace:*",
     "@lxe/desktop-protocol": "workspace:*",
+    "@lxe/imagegen-mcp": "workspace:*",
+    "@lxe/videogen-mcp": "workspace:*",
     "@lxe/protocol": "workspace:*",
     "@lxe/runtime": "workspace:*",
     "@modelcontextprotocol/client": "2.3.1",

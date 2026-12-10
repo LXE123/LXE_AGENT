@@ -687,6 +687,40 @@ describe("DesktopConfigStore", () => {
     expect(auth().google).toBeUndefined();
   });
 
+  test("Bailian saves a Beijing workspace and key together, without changing chat credentials", () => {
+    const root = createRoot();
+    const open = () => new DesktopConfigStore(root, join(root, "workspace"), safeStorage);
+    const store = open();
+    const before = store.state();
+    const input = { provider: "bailian", api_key: "test-bailian", workspace_id: "ws-one" };
+    const state = store.saveLocalModelCredential(input);
+    expect(state.provider).toBe(before.provider);
+    expect(JSON.stringify(state)).not.toContain(input.api_key);
+    expect(JSON.stringify(store.environment())).not.toContain(input.api_key);
+    expect(state.local_model_providers).toContainEqual({ provider: "bailian", label: "阿里云百炼", configured: true, workspace_id: "ws-one" });
+    store.saveLocalModelCredential({ provider: "volcengine", api_key: "test-ark" });
+    expect(open().bailianCredentials()).toEqual({ workspaceId: "ws-one", apiKey: "test-bailian" });
+    expect(() => store.saveLocalModelCredential({ ...input, workspace_id: "invalid.host" })).toThrow();
+    store.saveLocalModelCredential({ ...input, api_key: "new-bailian", workspace_id: "ws-two" });
+    expect(open().bailianCredentials()).toEqual({ workspaceId: "ws-two", apiKey: "new-bailian" });
+    store.deleteLocalModelCredential("bailian");
+    expect(open().bailianCredentials()).toEqual({ workspaceId: "", apiKey: "" });
+  });
+
+  test("the Ark image key persists separately from the active chat provider", () => {
+    const root = createRoot();
+    const open = () => new DesktopConfigStore(root, join(root, "workspace"), safeStorage);
+    const store = open();
+    const chat = store.saveLocalModelCredential({ provider: "openai", api_key: "chat-key" });
+    const image = store.saveLocalModelCredential({ provider: "volcengine", api_key: "image-key" });
+    expect(image.provider).toBe(chat.provider);
+    expect(image.local_provider).toBe(chat.local_provider);
+    expect(open().state().local_model_providers).toContainEqual({ provider: "volcengine", label: "火山方舟", configured: true });
+    const cleared = store.deleteLocalModelCredential("volcengine");
+    expect(cleared.provider).toBe(chat.provider);
+    expect(cleared.local_model_providers.find(item => item.provider === "volcengine")?.configured).toBe(false);
+  });
+
   test("selects OpenRouter from the shipped catalog for local and managed credentials", () => {
     const localRoot = createRoot();
     const local = new DesktopConfigStore(localRoot, join(localRoot, "workspace"), safeStorage);

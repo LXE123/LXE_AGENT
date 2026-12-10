@@ -18,11 +18,13 @@ import { loadLlmProviderCatalog, repositoryRoot } from "@lxe/core";
 interface StoredApiKeyCredential {
   type: "api_key";
   key: string;
+  workspace_id?: string;
 }
 
 type AuthFile = Record<string, StoredApiKeyCredential>;
 
 export interface DesktopLocalAuthSnapshot {
+  bailianWorkspaceId: string;
   configured: Record<DesktopModelProvider, boolean>;
   keys: Partial<Record<DesktopModelProvider, string>>;
   error: string;
@@ -61,24 +63,27 @@ export class DesktopLocalAuthStore {
           this.providers.map((provider) => [provider, Boolean(keys[provider])]),
         ) as Record<DesktopModelProvider, boolean>,
         keys,
+        bailianWorkspaceId: data.bailian?.workspace_id ?? "",
         error: "",
       };
     } catch (error) {
       return {
         configured: Object.fromEntries(this.providers.map((provider) => [provider, false])),
         keys: {},
+        bailianWorkspaceId: "",
         error: `无法读取本地模型凭证：${errorMessage(error)}`,
       };
     }
   }
 
-  save(provider: DesktopModelProvider, apiKey: string): void {
+  save(provider: DesktopModelProvider, apiKey: string, workspaceId?: string): void {
     const key = apiKey.trim();
     if (!key) throw new Error("Model API key is required");
     if (key.length > MAX_API_KEY_LENGTH) throw new Error("Model API key is too long");
+    if (provider === "bailian" && (!workspaceId || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/iu.test(workspaceId))) throw new Error("请输入有效的阿里云百炼业务空间 ID。");
     this.withLock(() => {
       const current = this.read();
-      current[provider] = { type: "api_key", key };
+      current[provider] = { type: "api_key", key, ...(provider === "bailian" && workspaceId && { workspace_id: workspaceId }) };
       this.write(current);
     });
   }
@@ -128,7 +133,7 @@ export class DesktopLocalAuthStore {
       if (object.type !== "api_key" || !key || key.length > MAX_API_KEY_LENGTH) {
         throw new Error(`auth.json API key credential is invalid: ${provider}`);
       }
-      parsed[provider] = { type: "api_key", key };
+      parsed[provider] = { type: "api_key", key, ...(provider === "bailian" && typeof object.workspace_id === "string" && { workspace_id: object.workspace_id }) };
     }
     return parsed;
   }
