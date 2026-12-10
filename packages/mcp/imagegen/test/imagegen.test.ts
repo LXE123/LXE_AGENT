@@ -17,7 +17,7 @@ afterEach(async () => {
 });
 
 function setup(send: NonNullable<Parameters<typeof createImageService>[2]>) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "lxe-imagegen-")));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "lxe-imagegen-")));
   roots.push(root);
   const workspace = join(root, "workspace");
   mkdirSync(workspace);

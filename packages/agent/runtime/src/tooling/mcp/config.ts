@@ -58,22 +58,25 @@ function readOrEmpty(path: string): Record<string, unknown> {
 }
 
 export function loadMcpConfig(path: string, env: Environment, defaultCwd = "", builtins: readonly McpServerConfig[] = []): McpConfig {
+  let document: Record<string, unknown> = {};
+  let config: McpConfig;
   try {
-    const document = readOrEmpty(path);
-    const config = parseMcpConfig(document, env, defaultCwd);
-    for (const builtin of builtins) {
-      const collision = config.servers.find(server => mcpNamespace(server.name) === mcpNamespace(builtin.name));
-      if (collision) {
-        config.servers = config.servers.filter(server => server !== collision);
-        config.errors?.push(`MCP server "${collision.name}" conflicts with the built-in ${builtin.name} service`);
-      }
-      const preference = mapping(document.builtin_enabled)[builtin.name];
-      config.servers.push({ ...builtin, enabled: typeof preference === "boolean" ? preference : builtin.enabled });
-    }
-    return { ...config, errors: config.errors?.map(error => `${path}: ${error}`) ?? [] };
+    document = readOrEmpty(path);
+    config = parseMcpConfig(document, env, defaultCwd);
   } catch (error) {
-    return { servers: [], errors: [`${path}: ${mcpFailureText(error)}`] };
+    config = { servers: [], errors: [mcpFailureText(error)] };
   }
+  const preferences = mapping(document.builtin_enabled);
+  for (const builtin of builtins) {
+    const collision = config.servers.find(server => mcpNamespace(server.name) === mcpNamespace(builtin.name));
+    if (collision) {
+      config.servers = config.servers.filter(server => server !== collision);
+      config.errors?.push(`MCP server "${collision.name}" conflicts with the built-in ${builtin.name} service`);
+    }
+    const preference = preferences[builtin.name];
+    config.servers.push({ ...builtin, enabled: typeof preference === "boolean" ? preference : builtin.enabled });
+  }
+  return { ...config, errors: config.errors?.map(error => `${path}: ${error}`) ?? [] };
 }
 
 function parseMcpConfig(root: Record<string, unknown>, env: Environment, defaultCwd: string, strict = false): McpConfig {
@@ -87,6 +90,7 @@ function parseMcpConfig(root: Record<string, unknown>, env: Environment, default
         if (!/^[A-Za-z0-9_-]+$/.test(name)) throw new Error(`invalid MCP server name: ${name}`);
         const config = object(raw, `server ${name}`);
         if (config.enabled !== undefined && typeof config.enabled !== "boolean") throw new Error(`MCP ${name}.enabled must be a boolean`);
+        if (config.shared !== undefined && typeof config.shared !== "boolean") throw new Error(`MCP ${name}.shared must be a boolean`);
         for (const field of ["args", "enabled_tools", "disabled_tools", "enabledTools", "disabledTools"]) {
           if (config[field] !== undefined && (!Array.isArray(config[field]) || !(config[field] as unknown[]).every(item => typeof item === "string"))) {
             throw new Error(`MCP ${name}.${field} must be an array of strings`);
@@ -113,6 +117,7 @@ function parseMcpConfig(root: Record<string, unknown>, env: Environment, default
         const parsed: McpServerConfig = {
           name,
           enabled: config.enabled === true,
+          ...(config.shared === true && { shared: true }),
           transport,
           protocolMode,
           command: resolvePlaceholders(String(config.command ?? "").trim(), env, `${name}.command`),

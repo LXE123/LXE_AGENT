@@ -10,7 +10,7 @@ import { registerMcpDiscoveryTools } from "../src/mcp-discovery";
 import { AgentRunHandle } from "../src/run-handle";
 
 test("Code Mode submits and resumes through the video stdio server and delivers the resulting workspace file", async () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "video-mcp-")));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "video-mcp-")));
   const workspace = { directory: root, worktree: root };
   let reads = 0;
   const pipe = await startDesktopPipe({ token: "private-token", call: async method => {
@@ -22,6 +22,7 @@ test("Code Mode submits and resumes through the video stdio server and delivers 
   expect(Object.keys(launch)).toHaveLength(0);
   expect(servers.find(s => s.name === "imagegen")?.env).toEqual({});
   const server = servers.find(s => s.name === "videogen")!;
+  expect(server.shared).toBe(true);
   const fixture = join(root, "happywan.ts");
   const network = resolve(import.meta.dir, "../../../packages/agent/runtime/src/network/fetch.ts");
   writeFileSync(fixture, `import { mock } from "bun:test";

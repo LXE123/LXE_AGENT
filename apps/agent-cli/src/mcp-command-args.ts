@@ -10,7 +10,7 @@ export const usage = `Usage: agent-cli mcp <command>
   remove <name>                          Remove its user configuration (keep credentials)
   login <name> [--timeout <seconds>]     Sign in and verify the connection
   logout <name>                          Forget its saved OAuth credentials
-Add options: --exposure <codemode|deferred|direct|hidden>, --description <text>,
+Add options: --shared, --exposure <codemode|deferred|direct|hidden>, --description <text>,
   stdio: --cwd <dir>, --env KEY=VALUE (repeatable)
   HTTP:  --header KEY=VALUE (repeatable), --bearer-token-env-var <name>
   OAuth: --oauth-client-id <id>, --oauth-client-secret <secret>,
@@ -66,7 +66,7 @@ export function parseMcpCommand([kind, ...args]: string[]): Command {
   const { values: v } = parseArgs({ args: split < 0 ? rest : rest.slice(0, split), allowPositionals: false, options: {
     url: { type: "string" }, cwd: { type: "string" }, env: { type: "string", multiple: true },
     header: { type: "string", multiple: true }, "bearer-token-env-var": { type: "string" },
-    description: { type: "string" }, exposure: { type: "string" },
+    description: { type: "string" }, exposure: { type: "string" }, shared: { type: "boolean" },
     "oauth-client-id": { type: "string" }, "oauth-client-secret": { type: "string" },
     "oauth-callback-port": { type: "string" }, "oauth-client-name": { type: "string" },
     "oauth-client-registration": { type: "string" },
@@ -74,7 +74,8 @@ export function parseMcpCommand([kind, ...args]: string[]): Command {
   if (v.exposure !== undefined && !["codemode", "deferred", "direct", "hidden"].includes(v.exposure)) {
     throw new Error("--exposure must be codemode, deferred, direct or hidden");
   }
-  const common = { exposure: v.exposure ?? "codemode", ...(v.description && { connector_description: v.description }) };
+  const common = { exposure: v.exposure ?? "codemode", ...(v.shared && { shared: true }),
+    ...(v.description && { connector_description: v.description }) };
   if (split >= 0) {
     const [command, ...argv] = rest.slice(split + 1);
     if (!command) throw new Error("Missing executable after --. Usage: agent-cli mcp add <name> [options] -- <command> [args]");

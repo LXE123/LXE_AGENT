@@ -21,7 +21,7 @@ export function generationMcpConfigs(dataRoot: string, environment: Record<strin
     delete process.env[key];
   }
   return services.map(service => ({
-    name: service.name, enabled: true, transport: "stdio", protocolMode: "2026-07-28",
+    name: service.name, enabled: true, shared: true, transport: "stdio", protocolMode: "2026-07-28",
     command: process.execPath, args: [...entry, service.command, "--data-root", dataRoot],
     cwd: dataRoot, env: service.name === videoMcp.name ? videoEnv : {},
     url: "", headers: {}, envHeaders: {}, bearerTokenEnvVar: "", connectorId: service.name,

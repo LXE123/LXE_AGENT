@@ -34,11 +34,12 @@ test("creates missing configuration, restores deleted presets, and leaves an unc
   expect(read()).toEqual(document);
 });
 
-test("adds the preset description to an existing server and exposes it before connection", async () => {
+test("adds the preset description and shared flag to an existing server and exposes it before connection", async () => {
   const { path } = fixture();
   await syncMcpServerPresets(path, [preset]);
-  const described = { ...preset, connector_description: "Install skills in user_skills_root." };
+  const described = { ...preset, shared: true, connector_description: "Install skills in user_skills_root." };
   expect(await syncMcpServerPresets(path, [described])).toEqual({ added: [], updated: ["team-skills"] });
+  expect(loadMcpConfig(path, {}).servers[0]).toMatchObject({ name: "team-skills", shared: true });
   const directory = renderMcpServerDirectory(loadMcpConfig(path, {}), "desktop", { serverInstructions: () => undefined });
   expect(directory).toContain(`- mcp__team_skills (codemode): ${described.connector_description}`);
   expect(await syncMcpServerPresets(path, [described])).toEqual({ added: [], updated: [] });

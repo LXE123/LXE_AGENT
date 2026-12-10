@@ -20,6 +20,7 @@ export interface McpServerConfig {
   workspaceArtifacts?: boolean;
   platforms?: readonly string[];
   enabled: boolean;
+  shared?: boolean;
   transport: McpTransportKind;
   protocolMode?: McpProtocolMode;
   command: string;
@@ -61,7 +62,7 @@ export interface McpConnection {
   onClose?(listener: () => void): () => void;
   protocolVersion?: string;
   protocolEra?: "modern" | "legacy";
-  callTool(name: string, arguments_: JsonObject, signal?: AbortSignal, metadata?: JsonObject): Promise<McpCallResult>;
+  callTool(name: string, arguments_: JsonObject, signal?: AbortSignal, metadata?: JsonObject, timeoutMs?: number): Promise<McpCallResult>;
   close(): Promise<void>;
 }
 
@@ -74,6 +75,7 @@ export interface McpCallResult {
 
 export interface McpConnector {
   connect(server: McpServerConfig, signal?: AbortSignal): Promise<McpConnection>;
+  invalidate?(server: McpServerConfig): Promise<void>;
 }
 
 export type McpConnectionState = "configured" | "disabled" | "connecting" | "needs_auth" | "ready" | "error" | "disconnected";

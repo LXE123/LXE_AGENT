@@ -64,7 +64,7 @@ async function executeMcpCommand(cmd: Exclude<ReturnType<typeof parseMcpCommand>
     if (cmd.kind === "add") process.stdout.write("Check with: agent-cli mcp list\n");
     return 0;
   }
-  const config = sessionMcpConfig(loadMcpConfig(configPath, process.env), process.cwd(), "cli");
+  const config = sessionMcpConfig(loadMcpConfig(configPath, process.env), process.cwd(), "cli", dataRoot);
   const store = new McpAuthStore(dataRoot);
   if (cmd.kind !== "list") {
     for (const error of config.errors ?? []) process.stderr.write(`config error: ${error}\n`);

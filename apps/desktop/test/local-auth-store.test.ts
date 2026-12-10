@@ -48,6 +48,7 @@ describe("DesktopLocalAuthStore", () => {
         zhipuai_coding_plan: false,
       },
       keys: { deepseek: "deepseek-secret", kimi_coding: "kimi-secret" },
+      bailianWorkspaceId: "",
       error: "",
     });
     if (process.platform !== "win32") {

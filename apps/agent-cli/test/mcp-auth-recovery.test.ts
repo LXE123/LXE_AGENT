@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ToolRegistry, type McpServerConfig } from "@lxe/runtime";
+import { OfficialMcpConnector, SharedMcpConnectionPool, ToolRegistry, type McpServerConfig } from "@lxe/runtime";
 import { McpAccess } from "../src/mcp-access";
 import { McpAuthStore } from "../src/mcp-auth-store";
 import { legacyReply, type WireMessage } from "../../../packages/agent/runtime/test/tooling/protocol-mcp-server.fixture";
@@ -10,7 +10,7 @@ import { policyFor, testWorkspace } from "../../../packages/agent/runtime/test/w
 
 type Failure = "no-refresh" | "invalid-grant" | "reject-renewed" | "refresh-unavailable" | "tool-500" | "business-error" | "refresh-ok";
 
-async function fixture(failure: Failure) {
+async function fixture(failure: Failure, shared = false) {
   const root = mkdtempSync(join(tmpdir(), "lxe-mcp-recovery-"));
   let accepted = "access-1", broken = false, refreshes = 0, browsers = 0, calls = 0, handshakes = 0;
   const http = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(req) {
@@ -58,7 +58,7 @@ async function fixture(failure: Failure) {
   } });
   const url = http.url.origin + "/mcp";
   const server: McpServerConfig = {
-    name: "orders", enabled: true, transport: "streamable-http", command: "", args: [], env: {}, cwd: "", url,
+    name: "orders", enabled: true, shared, transport: "streamable-http", command: "", args: [], env: {}, cwd: "", url,
     headers: {}, envHeaders: {}, bearerTokenEnvVar: "", connectorId: "orders", connectorName: "Orders", connectorDescription: "",
     protocolMode: "legacy", startupTimeoutMs: 3000, toolTimeoutMs: 3000, enabledTools: new Set(), disabledTools: new Set(), exposure: "codemode",
   };
@@ -70,7 +70,9 @@ async function fixture(failure: Failure) {
     refresh_token: "refresh-1", issuer: http.url.origin, client: { client_id: "fixture" },
   } }) });
   const registry = new ToolRegistry();
-  const access = new McpAccess({ servers: [server] }, store, {});
+  const pool = shared ? new SharedMcpConnectionPool(new OfficialMcpConnector({}, undefined, (name, url, rejected) => store.token(name, url, rejected))) : undefined;
+  const createAccess = () => new McpAccess({ servers: [structuredClone(server)] }, store, {}, undefined, pool);
+  const access = createAccess();
   await access.manager.start(registry);
   const call = () => registry.execute("mcp__orders__echo", {}, {
     session_id: "audit", workspace: testWorkspace, executionPolicy: policyFor(testWorkspace.directory),
@@ -85,11 +87,32 @@ async function fixture(failure: Failure) {
     const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
     return { out, err, code };
   }
-  return { access, registry, call, cli, counts: () => ({ browsers, refreshes, calls, handshakes }),
+  return { access, createAccess, registry, call, cli, counts: () => ({ browsers, refreshes, calls, handshakes }),
     breakAuthorization: () => { broken = true; if (!["tool-500", "business-error"].includes(failure)) accepted = "revoked"; },
-    async close() { access.stop(); await access.manager.stop(); http.stop(true); rmSync(root, { recursive: true, force: true }); },
+    async close() { access.stop(); await access.manager.stop(); await pool?.stop(); http.stop(true); rmSync(root, { recursive: true, force: true }); },
   };
 }
+
+test("shared HTTP leases detect CLI logout and rejoin after CLI login", async () => {
+  const f = await fixture("no-refresh", true), peer = f.createAccess();
+  try {
+    await peer.manager.start(new ToolRegistry());
+    expect(f.counts().handshakes).toBe(1);
+    const logout = await f.cli("logout", "orders");
+    expect(logout.code, logout.err).toBe(0);
+    expect(await peer.reconnectAfterExternalAuthChange()).toBe(true);
+    expect(peer.manager.state("orders")).toBe("needs_auth");
+    expect(f.access.manager.state("orders")).toBe("disconnected");
+    const login = await f.cli("login", "orders");
+    expect(login.code, login.err).toBe(0);
+    const before = f.counts().handshakes;
+    expect(await peer.reconnectAfterExternalAuthChange()).toBe(true);
+    expect(await f.access.reconnectAfterExternalAuthChange()).toBe(true);
+    expect(f.counts().handshakes).toBe(before + 1);
+    expect(peer.manager.state("orders")).toBe("ready");
+    await f.call();
+  } finally { await peer.manager.stop(); await f.close(); }
+}, 15_000);
 
 for (const failure of ["no-refresh", "invalid-grant", "reject-renewed"] as const) {
   test(`tool authorization failure (${failure}) updates chat state and permits login without logout`, async () => {

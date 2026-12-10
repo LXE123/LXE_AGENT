@@ -9,7 +9,7 @@ export function takeDesktopMcpConfig(environment: Record<string, string | undefi
   if (!command && !script && !pipe && !token) return undefined;
   if (!command || !script || !pipe || !token) throw new Error("Incomplete desktop MCP launch configuration");
   return {
-    name: DESKTOP_MCP_NAME, enabled: enabled !== "0", transport: "stdio", protocolMode: "2026-07-28",
+    name: DESKTOP_MCP_NAME, enabled: enabled !== "0", shared: true, transport: "stdio", protocolMode: "2026-07-28",
     command, args: [script], cwd: "", env: { LXE_DESKTOP_MCP_PIPE: pipe, LXE_DESKTOP_MCP_TOKEN: token },
     url: "", headers: {}, envHeaders: {}, bearerTokenEnvVar: "", connectorId: "", connectorName: "桌面应用",
     connectorDescription: "Manage scheduled tasks in the desktop app.", startupTimeoutMs: 10_000, toolTimeoutMs: 30_000,

@@ -24,7 +24,7 @@ HTTP 连接和 OAuth 请求统一遵循 Harness 的[环境变量与系统手动�
 | `agent-cli mcp login <名称>` | 按需打开浏览器授权，验证连接。 |
 | `agent-cli mcp logout <名称>` | 删除此服务在本机保存的 OAuth 凭据，保留配置。 |
 
-`list` 在聊天 `exec` 和独立终端中行为一致：每次从用户配置创建临时连接，不读取或替换聊天的现有连接，也不弹出登录页。桌面注入的 `lxe_desktop` 不在用户配置中，因此不参与检查。命令创建的 stdio 连接以命令当前目录解析工作目录。
+`list` 在聊天 `exec` 和独立终端中行为一致：每次从用户配置创建临时连接，不读取或替换聊天的现有连接，也不弹出登录页。桌面注入的 `lxe_desktop` 不在用户配置中，因此不参与检查。命令创建的 stdio 连接默认以命令当前目录解析工作目录，配置了共享的服务以 LXE 数据目录解析。
 
 `login/logout` 在聊天和独立终端中也一致：`login` 临时连接指定服务，需要授权时登录，保存后验证连接并关闭；`logout` 只删除共享凭据。命令不经宿主管道操作聊天连接。等待授权的会话在下一次模型调用前读取新凭据并重连。命令行和桌面的配置变更都在各会话下一次模型调用前读取。
 
@@ -34,7 +34,7 @@ HTTP 连接和 OAuth 请求统一遵循 Harness 的[环境变量与系统手动�
 
 默认读取数据目录中的 `config/mcp_servers.local.json`；可用 `LXE_MCP_CONFIG_PATH` 指定另一个 JSON 文件。文件不存在或 `servers` 为空时，没有用户配置的服务器。
 
-桌面每次启动 Harness 时，通过 `sync_mcp_server_presets` RPC 传入[产品预置配置](../../../../config/mcp_servers.default.json)。Harness 加锁读取自己的用户配置，补齐缺失的 `team-skills`（默认启用），并同步其 `transport`、`url` 和服务简介（`connector_description`）。已有的启用开关、OAuth 设置、请求头及其他服务保留。配置没有变化时不写文件，损坏的 JSON 或冲突配置报告实际错误，不覆盖原文件；桌面把该错误记为警告后照常启动，只是本次未补齐预置服务。新安装和升级使用同一流程，用户删除的 `team-skills` 会在下次桌面启动时补回；要停用它，请关闭开关。
+桌面每次启动 Harness 时，通过 `sync_mcp_server_presets` RPC 传入[产品预置配置](../../../../config/mcp_servers.default.json)。Harness 加锁读取自己的用户配置，补齐缺失的 `team-skills`（默认启用并设为 `"shared": true`），并同步其 `transport`、`url`、`shared` 和服务简介（`connector_description`）。已有的启用开关、OAuth 设置、请求头及其他服务保留。配置没有变化时不写文件，损坏的 JSON 或冲突配置报告实际错误，不覆盖原文件；桌面把该错误记为警告后照常启动，只是本次未补齐预置服务。新安装和升级使用同一流程，用户删除的 `team-skills` 会在下次桌面启动时补回；要停用它，请关闭开关。
 
 同步完成后桌面才进入就绪状态。同步只维护配置，不连接服务、不发起授权；需要登录时仍由用户主动运行登录命令。`team-skills` 写在普通用户配置中，因此独立终端的 `mcp list/login/logout` 也能使用。独立启动 agentcli 不会自行预置产品服务；`lxe_desktop` 仍由桌面在运行时注入，不写入此文件。
 
@@ -54,6 +54,7 @@ HTTP 连接和 OAuth 请求统一遵循 Harness 的[环境变量与系统手动�
       "enabled": true,
       "exposure": "deferred",
       "transport": "streamable-http",
+      "shared": true,
       "url": "https://example.com/mcp",
       "headers": { "X-Client": "agentcli" },
       "bearer_token_env_var": "REMOTE_MCP_TOKEN"
@@ -78,9 +79,9 @@ DCR 注册结果在打开浏览器前独立写入 `mcp-auth.json` 的 `registrat
 
 可选字段沿用现有行为：`startup_timeout_s` 默认 10 秒、`tool_timeout_s` 默认 60 秒；`enabled_tools` 与 `disabled_tools` 使用服务端原始工具名，禁用名单优先；`protocol_mode` 默认 `auto`，也可选 `legacy` 或固定的 `2026-07-28`。JSON 仍接受 `mcpServers` 作为 `servers` 的别名，两者不能同时出现。
 
-配置由宿主读取，在 `before_model_step` 中为当前会话应用差异，再检查共享 OAuth 凭据是否变化。未变化的服务保留原连接；失败连接不会仅因进入下一步就反复重试。删除、停用或修改某服务只更新这个会话的管理器，不触碰其他会话的客户端。
+宿主刷新配置时关闭已移除、停用、取消共享或连接参数已变化的共享连接。在 `before_model_step` 中，当前会话应用工具配置差异，再检查 OAuth 凭据是否变化。未变化的服务保留原连接。
 
-## 四块职责
+## 源码职责
 
 源码入口为 `packages/agent/runtime/src/tooling/mcp.ts`，实现位于同级 `mcp/` 目录。
 
@@ -89,22 +90,24 @@ DCR 注册结果在打开浏览器前独立写入 `mcp-auth.json` 的 `registrat
 | `config.ts` | 读取和校验 JSON、展开占位符、写回开关、解析 HTTP 请求头 | 不选择文件存放位置，不保存运行状态 |
 | `connector.ts` | 封装 SDK，建立 stdio/HTTP 通信、协商协议、发现和调用工具、关闭连接、报告底层关闭 | 不重连、不注册 Agent 工具，不识别具体业务服务名 |
 | `manager.ts` | 启停服务器、维护状态、处理超时与取消、HTTP 启动短暂重试、手动重连、注册和移除工具 | 不读写配置文件，不在每个模型 step 反复重试失败连接 |
+| `shared-pool.ts` | 按连接参数复用客户端、合并并发启动、通知使用该连接的会话并回收连接 | 工具注册与调用权限由会话管理 |
 | `tool-adapter.ts` | 工具过滤、唯一命名、绑定原始工具名、转换调用结果与实际错误 | 不创建连接，不决定连接生命周期 |
 
 `apps/agent-cli/src/runtime-host.ts` 选择配置路径并组装这些模块。`lxe_desktop` 继续通过宿主注入，开关仍由桌面保存；它的凭据和连接定义不写入用户 JSON。
 
 ## 会话持有运行状态
 
-`apps/agent-cli/src/session-mcp.ts` 按 `sessionId` 保存运行对象，包含独立的工具注册表、MCP 配置快照和 `McpAccess`（连接管理器与认证检查）。不同会话即使使用同一工作区，也不共享 MCP 客户端。用户 JSON 配置与 `mcp-auth.json` 仍按数据目录共享，一次授权可供多个会话使用。
+`apps/agent-cli/src/session-mcp.ts` 按 `sessionId` 保存独立的工具注册表、工具暴露状态、MCP 配置快照和 `McpAccess`（连接管理器与认证检查）。每次调用按所属会话检查平台，并注入该会话的 `_meta`。用户 JSON 配置与 `mcp-auth.json` 按数据目录共享，一次授权可供多个会话使用。
 
 - 第一次执行回合时创建运行对象。同一会话的并发请求等待同一次初始化；打开历史和设置页不会启动 MCP。
-- stdio 的 `cwd` 省略或为 `.` 时使用会话工作目录；相对路径也从这里解析，绝对路径保持不变。解析结果只留在会话内存，不改写用户配置。
+- `"shared": false` 是默认值，每个会话独立连接。对允许多个会话共用的服务，在配置里写 `"shared": true`，或运行 `agent-cli mcp add <名称> --shared` 后接 `--url <地址>` 或 `-- <程序> [参数...]`。同一宿主进程会复用一个 stdio 子进程或一个 streamable-http MCP 会话。内置的 `lxe_desktop`、`imagegen`、`videogen` 默认共享。
+- 独立 stdio 服务的 `cwd` 默认取会话工作目录，共享 stdio 服务默认取 LXE 数据目录。相对路径从各自的默认目录解析，绝对路径直接使用。
 - 工具声明、实际调用、`codemode`、`tool_search` 和 MCP 目录使用当前会话的工具与连接；终端 `list/login` 独立创建临时连接，`logout` 只删除共享凭据。
-- 整个回合（包括其中的工具调用）持有使用计数。最后一个使用者结束后开始计时，闲置 30 分钟关闭 MCP 连接和 stdio 子进程；再次使用会重建。运行中的回合不会因闲置被回收；独立登录进程自行管理其连接和回调。
-- 删除会话及关闭 Harness 时释放对应连接。停止一个回合只结束本轮使用，不立即关闭会话连接。分叉的新会话使用独立运行对象。
+- 首个会话请求连接时才启动共享服务。并发请求等待同一次启动，各会话可独立取消等待，全部取消才会中止启动。连接成功后，即使最后一个会话退出也保持运行，没有闲置超时。
+- 整个回合（包括工具调用）持有会话运行对象。闲置 30 分钟或删除会话时，宿主回收该对象、关闭其独立连接并释放共享连接的租约。关闭 Harness 时再关闭所有共享连接。分叉的新会话使用独立运行对象。
 - 回收不删除 transcript、工具加载记录、`store()/load()` 数据、配置或凭据，也不终止后台 `exec/wait` 进程。进程级 codemode worker 队列仍由所有会话共用。
 
-当前配置更新在模型调用边界应用，未增加跨配置版本保留旧连接的机制。会话内重连仍遵循管理器的关闭与替换语义；运行中旧调用的完整排空策略留待下一步。
+显式重连会替换共享连接。底层传输关闭时，所有持有租约的会话都会撤下该连接的工具。工具调用遇到无法续期的 OAuth 401 时也会关闭共享连接，发起调用的会话保留授权信息并进入 `needs_auth`。
 
 ## 连接管理
 

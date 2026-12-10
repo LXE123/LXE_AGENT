@@ -8,7 +8,7 @@ import { registerMcpDiscoveryTools } from "../src/mcp-discovery";
 import { AgentRunHandle } from "../src/run-handle";
 
 test("Code Mode discovers the two image tools and delivers originals across providers over stdio", async () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "image-mcp-")));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "image-mcp-")));
   const workspace = { directory: join(root, "work"), worktree: join(root, "work") };
   mkdirSync(workspace.directory);
   mkdirSync(join(root, "config"));
@@ -28,6 +28,7 @@ test("Code Mode discovers the two image tools and delivers originals across prov
       return Response.json({data: [{b64_json: "${png}"}]});
     }}));`);
   const server = generationMcpConfigs(root, {}).find(item => item.name === "imagegen")!;
+  expect(server.shared).toBe(true);
   server.args.unshift("--preload", mock);
   const config = { servers: [server] };
   const manager = new McpManager(config);
