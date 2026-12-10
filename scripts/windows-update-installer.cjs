@@ -90,6 +90,8 @@ ${selectMode}`);
  s=replaceOnce(s,'  !include multiUserUi.nsh',`  !ifndef BUILD_UNINSTALLER\n    !include "${multiUserUi}"\n  !endif`);
  s=replaceOnce(s,'    !include StrContains.nsh','    # The directory page uses the exact selected path.');
  s=replaceOnce(s,'    !insertmacro skipPageIfUpdated\n    !insertmacro MUI_PAGE_DIRECTORY',`    !define MUI_PAGE_CUSTOMFUNCTION_PRE LxeDirectoryPagePre
+    # Reject a folder holding other files here, before anything is extracted.
+    !define MUI_PAGE_CUSTOMFUNCTION_LEAVE LxeDirectoryPageLeave
     !insertmacro MUI_PAGE_DIRECTORY
     Function LxeDirectoryPagePre
       \${If} \${isUpdated}

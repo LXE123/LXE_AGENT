@@ -10,6 +10,7 @@ function Prepare([string]$name) {
     $script:stage = $install + '.new-test'
     $script:backup = $install + '.old-test'
     $script:result = $install + '.log'
+    $script:reason = $install + '.reason.txt'
     [IO.Directory]::CreateDirectory((Join-Path $install 'var\db')) | Out-Null
     [IO.Directory]::CreateDirectory($stage) | Out-Null
     foreach ($root in @($install, $stage)) {
@@ -25,8 +26,14 @@ function Prepare([string]$name) {
 # The installer is 32-bit and starts 32-bit PowerShell; run the helper the same way.
 $powershell = Join-Path $env:SystemRoot 'SysWOW64\WindowsPowerShell\v1.0\powershell.exe'
 if (-not (Test-Path -LiteralPath $powershell)) { $powershell = 'powershell.exe' }
-function Run([string]$action, [int]$expected=0, [int]$retrySeconds=180) {
-    & $powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $helper -Action $action -InstallRoot $install -StageRoot $stage -BackupRoot $backup -ResultPath $result -ExecutableName 'a.exe' -MoveRetrySeconds $retrySeconds
+function Reason {
+    Assert ([IO.File]::Exists($reason)) 'Failure reason was not written'
+    $text = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($reason))
+    Assert ($text -and $text -notmatch '[\r\n]') "Failure reason is not one line: $text"
+    return $text
+}
+function Run([string]$action, [int]$expected=0, [int]$retrySeconds=180, [int]$deleteRetrySeconds=30) {
+    & $powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $helper -Action $action -InstallRoot $install -StageRoot $stage -BackupRoot $backup -ResultPath $result -ReasonPath $reason -ExecutableName 'a.exe' -MoveRetrySeconds $retrySeconds -DeleteRetrySeconds $deleteRetrySeconds
     Assert ($LASTEXITCODE -eq $expected) "$action exit $LASTEXITCODE, expected $expected`: $([IO.File]::ReadAllText($result))"
     Assert ([IO.File]::ReadAllText((Join-Path $install 'var\db\agent.sqlite3')) -eq 'database sentinel') 'var was modified'
 }
@@ -35,7 +42,47 @@ Run 'Promote'
 Assert ([IO.File]::ReadAllText((Join-Path $install 'a.exe')) -eq 'new-a') 'New program not promoted'
 Run 'Commit'
 Assert (-not (Test-Path -LiteralPath $backup)) 'Backup not cleaned after commit'
+Assert (-not (Test-Path -LiteralPath $reason)) 'Success wrote a failure reason'
 $passed += 'promote/commit preserves var and handles Unicode/space paths'
+Prepare 'commit-locked-stage'
+[IO.Directory]::CreateDirectory($backup) | Out-Null
+$handle = [IO.File]::Open((Join-Path $stage 'z.exe'), 'Open', 'Read', 'None')
+try { Run 'Commit' 2 -deleteRetrySeconds 2 } finally { $handle.Dispose() }
+Assert ([IO.Directory]::Exists($stage)) 'Commit lost the locked stage'
+Assert (-not [IO.Directory]::Exists($backup)) 'A locked stage prevented backup removal'
+$log = [IO.File]::ReadAllText($result)
+Assert ($log -match ('(?m)^Could not remove ' + [regex]::Escape($stage) + ': [^\r\n]+')) "Missing stage deletion error: $log"
+Assert (($log -split '\r?\n') -contains "Removed $backup") "Missing backup deletion result: $log"
+$passed += 'commit reports the locked stage and removes the backup independently'
+Prepare 'commit-brief-lock'
+[IO.Directory]::CreateDirectory($backup) | Out-Null
+$ready = $stage + '.ready'
+$holder = Start-Job -ArgumentList $stage, $ready -ScriptBlock {
+    param($stage, $ready)
+    $ErrorActionPreference = 'Stop'
+    $handle = [IO.File]::Open((Join-Path $stage 'z.exe'), 'Open', 'Read', 'None')
+    try {
+        [IO.File]::WriteAllText($ready, 'locked')
+        # Wait for the first recursive delete to reach the stage before timing the lock.
+        $deadline = [DateTime]::UtcNow.AddSeconds(30)
+        while ([IO.File]::Exists((Join-Path $stage 'a.exe'))) {
+            if ([DateTime]::UtcNow -gt $deadline) { throw 'Commit did not start deleting the stage' }
+            Start-Sleep -Milliseconds 50
+        }
+        Start-Sleep -Seconds 1
+    } finally { $handle.Dispose() }
+}
+try {
+    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+    while (-not [IO.File]::Exists($ready)) {
+        Assert ($holder.State -eq 'Running' -and [DateTime]::UtcNow -lt $deadline) "Stage lock holder did not start: $($holder.State)"
+        Start-Sleep -Milliseconds 50
+    }
+    Run 'Commit' -deleteRetrySeconds 10
+    $holder | Wait-Job | Receive-Job -ErrorAction Stop
+} finally { $holder | Remove-Job -Force }
+Assert (-not [IO.Directory]::Exists($stage) -and -not [IO.Directory]::Exists($backup)) 'Commit did not finish after the stage lock was released'
+$passed += 'commit retries a short stage lock and removes both folders'
 Prepare 'running-old'
 $sibling = $install + '.other'
 [IO.Directory]::CreateDirectory($sibling) | Out-Null
@@ -143,6 +190,20 @@ Prepare 'rollback'
 Run 'Promote'; Run 'Rollback'; Run 'Rollback'
 Assert ([IO.File]::ReadAllText((Join-Path $install 'a.exe')) -eq 'old-a') 'Rollback did not restore old program'
 $passed += 'explicit rollback is repeatable'
+Prepare 'failed-rollback'
+Run 'Promote'
+$handle = [IO.File]::Open((Join-Path $backup 'program\z.exe'), 'Open', 'Read', 'None')
+try {
+    # A second Promote rejects the open transaction and tries to restore it.
+    Run 'Promote' 2 0
+    Run 'Rollback' 2 0
+    $retained = @([IO.File]::ReadAllLines($result) | Where-Object { $_ -eq "Backup retained at: $backup" })
+    Assert ($retained.Count -eq 2) 'Both failed rollback attempts should identify the retained backup'
+} finally { $handle.Dispose() }
+Run 'Rollback'
+Assert ([IO.File]::ReadAllText((Join-Path $install 'z.exe')) -eq 'old-z') 'Retry could not restore the retained backup'
+Run 'Commit'
+$passed += 'failed rollback identifies the retained backup and can resume after the lock is released'
 Prepare 'locked-old'
 $handle = [IO.File]::Open((Join-Path $install 'z.exe'), [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
 try { Run 'Promote' 2 3 } finally { $handle.Dispose() }
@@ -254,7 +315,10 @@ $handle = [IO.File]::Open((Join-Path $stage 'z.exe'), [IO.FileMode]::Open, [IO.F
 try { Run 'Promote' 2 3 } finally { $handle.Dispose() }
 Assert ([IO.File]::ReadAllText((Join-Path $install 'a.exe')) -eq 'old-a') 'Partial new promotion failed to restore'
 Assert ([IO.File]::ReadAllText((Join-Path $install 'z.exe')) -eq 'old-z') 'Old program was lost'
-$passed += 'locked new file rolls back after partial promotion'
+$lockedReason = Reason
+Assert (-not [IO.File]::ReadAllText($result).Contains('Backup retained at')) 'Successful Promote rollback reported a retained backup'
+Assert ($lockedReason.StartsWith("Could not move $(Join-Path $stage 'z.exe'): ")) "Locked-file reason does not name the file: $lockedReason"
+$passed += 'locked new file rolls back after partial promotion and reports the IO error'
 Prepare 'unsafe-payload'
 [IO.Directory]::CreateDirectory((Join-Path $stage 'var')) | Out-Null
 Run 'Promote' 2
@@ -277,6 +341,8 @@ Prepare 'unrelated-directory'
 Remove-Item -LiteralPath (Join-Path $install 'resources\app.asar')
 Run 'Promote' 2
 Assert ([IO.File]::ReadAllText((Join-Path $install 'a.exe')) -eq 'old-a') 'Unrelated nonempty directory was overwritten'
-$passed += 'unrelated nonempty directories are rejected without changes'
+$unrelatedReason = Reason
+Assert ($unrelatedReason -eq "Installation directory is not empty and is not an LXE installation: $install") "Unexpected reason: $unrelatedReason"
+$passed += 'unrelated nonempty directories are rejected without changes and report the folder'
 $passed | ForEach-Object { Write-Host "PASS $_" }
 Write-Host "Passed $($passed.Count) Windows filesystem scenarios. Artifacts: $OutputRoot"
