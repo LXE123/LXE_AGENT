@@ -2,16 +2,17 @@ import React, { Fragment, memo, useState } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components, type Options, type UrlTransform } from "react-markdown";
 import { advanceMarkdown, type MarkdownBlock, type MarkdownSnapshot } from "../streaming-markdown";
 import { CodeBlock } from "./code-block";
+import { chatMarkdownComponents } from "./chat-markdown-image";
 import { markdownComponents, markdownRehypePlugins, markdownRemarkPlugins } from "./markdown";
 
 const StandardPre = markdownComponents.pre ?? "pre";
 // Markdown can interpret a Windows drive or a filename before ":42" as a URL scheme.
 // Preserve local destinations for the conversation file-link renderer.
 const chatUrlTransform: UrlTransform = (url, key, node) =>
-  node.tagName === "a" && key === "href" && /^(?:file:\/\/\/|[a-z]:(?:\/|%5c)|[^/:?#]+\.[\w-]+:[1-9]\d*(?:[-:][1-9]\d*)?(?:[?#]|$))/i.test(url)
+  ((node.tagName === "a" && key === "href") || (node.tagName === "img" && key === "src")) && /^(?:file:\/\/\/|[a-z]:(?:\/|%5c)|[^/:?#]+\.[\w-]+:[1-9]\d*(?:[-:][1-9]\d*)?(?:[?#]|$))/i.test(url)
     ? url : defaultUrlTransform(url);
 const previewComponents: Components = {
-  ...markdownComponents,
+  ...chatMarkdownComponents,
   pre(props) {
     const child = React.Children.count(props.children) === 1 ? React.Children.only(props.children) : null;
     if (React.isValidElement<{ className?: string; children?: React.ReactNode }>(child)
@@ -31,7 +32,7 @@ const MarkdownPart = memo(function MarkdownPart({ block }: { block: MarkdownBloc
   const plugins: Options["remarkPlugins"] = block.node
     ? [() => () => ({ type: "root", children: [structuredClone(block.node!)] }), ...markdownRemarkPlugins]
     : markdownRemarkPlugins;
-  return <ReactMarkdown components={block.deferDiagrams ? previewComponents : markdownComponents} urlTransform={chatUrlTransform}
+  return <ReactMarkdown components={block.deferDiagrams ? previewComponents : chatMarkdownComponents} urlTransform={chatUrlTransform}
     remarkPlugins={plugins} rehypePlugins={markdownRehypePlugins}>{block.node ? "" : block.text}</ReactMarkdown>;
 });
 

@@ -45,6 +45,15 @@ let releaseUpdateDownload: (()=>void) | undefined;
 const forkFixture = new URLSearchParams(location.search).has("forkFixture");
 const quoteHistoryFixture = new URLSearchParams(location.search).has("quoteHistory");
 const fileLinksFixture = new URLSearchParams(location.search).has("fileLinks");
+const chatImagesFixture = new URLSearchParams(location.search).has("chatImages");
+const framePath = ".lxeagent/artifacts/images/首 帧.png";
+async function portraitPng() {
+  const canvas = new OffscreenCanvas(576, 1024);
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#357f92";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  return new Uint8Array(await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer());
+}
 const showcaseFixture = new URLSearchParams(location.search).has("showcase");
 const workspaceMode = new URLSearchParams(location.search).has("workspaces");
 let referenceMode = false;
@@ -172,6 +181,9 @@ function workspaceRpc(call: { operation: string; input: Record<string, unknown> 
         const ids = origin?.turn_id === "one" ? ["one"] : ["one", "two"];
         const items = ids.flatMap((id,index) => {
           const fields = { turn_id:id, created_at:(index+1)*1000 };
+          if (chatImagesFixture && session.session_id === "Default chat") return [answer(id + "image", id === "two"
+            ? "![视频首帧预览](./.lxeagent/artifacts/images/首%20帧.png)\n\n![缺少图片](./missing.png) · ![工作区外](../outside.png) · [![链接图片](./.lxeagent/artifacts/images/首%20帧.png)](https://example.com/docs)"
+            : "视频首帧", { ...fields, display_group_id:id+"1" })];
           return [user(id+"user", "user "+id, {...fields, display_group_id:id+"0"}),
             answer(id+"assistant:0", fileLinksFixture ? `[网站](https://example.com/docs) [查看完整分析](./reports/测试%20report.md) [Missing](./missing.txt)\n\n| 文件 | 位置 |\n| --- | --- |\n| [源文件](${session.workspace.directory}/scripts/source.ts) | [起点](${session.workspace.directory}/scripts/source.ts:42) · [终点](${session.workspace.directory}/scripts/source.ts:50) |\n\n[远处](./scripts/source.ts:6500) [越界行](./scripts/source.ts:9999) [对照](file:///fixture/shared/reference.ts#L42-L50)` : "assistant "+id, {...fields, display_group_id:id+"1"})];
         });
@@ -386,14 +398,23 @@ const files = {
     if (!referenceMode && !fileLinksFixture) throw new Error(`Unexpected fixture file operation: ${call.operation}`);
     calls.push(structuredClone(call));
     const ref = call.input.ref;
+    if (chatImagesFixture && call.operation === "read-workspace-image") {
+      return call.input.path === framePath ? { ok: true, value: { bytes: await portraitPng(), extension: ".png" } }
+        : { ok: false, error: { kind: "not_found", operation: call.operation, diagnostic: "ENOENT: " + call.input.path } };
+    }
     if (ref?.path === "missing.txt") return { ok: false, error: { kind: "not_found", operation: call.operation, diagnostic: "ENOENT: fixture missing.txt" } };
     const metadata = { key: ref?.id ?? ref?.path, name: ref?.kind === "skill" ? "SKILL.md" : ref?.path, displayPath: "/fixture/" + (ref?.id ?? ref?.path), size: 20, version: "1", kind: "markdown", extension: ".md", source: "current_file" };
     const sourceFile = ref?.path === "scripts/source.ts" || ref?.path === "/fixture/shared/reference.ts";
     if (sourceFile) Object.assign(metadata, { kind: "text", extension: ".ts" });
+    if (chatImagesFixture && ref?.path === framePath) Object.assign(metadata, { kind: "image", extension: ".png" });
     if (call.operation === "stat") return { ok: true, value: metadata };
     if (call.operation === "applications") return { ok: true, value: [] };
     if (call.operation === "prepare") return { ok: true, value: { handle: sourceFile ? "fixture-source" : fileLinksFixture ? ref.session_id : "fixture-handle", metadata, missingFonts: [] } };
     throw new Error(`Unexpected fixture file operation: ${call.operation}`);
+  },
+  async read(handle: string) {
+    if (!chatImagesFixture || handle !== "Default chat") throw new Error("Unexpected byte read: " + handle);
+    return { ok: true, value: await portraitPng() };
   },
   async readText(handle: string, { offset = 1 } = {}) {
     if (handle === "fixture-source") {

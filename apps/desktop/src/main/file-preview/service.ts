@@ -45,6 +45,15 @@ function linkedPath(directory: string, path: string) {
   return requested;
 }
 export interface FileApplicationLookup { applications: readonly FileApplication[]; error?: string }
+async function readMarkdownImage(root: string, relativePath: string) {
+  const path = await regularFile(await workspacePath(root, relativePath));
+  const extension = extname(path).toLowerCase();
+  if (!IMAGE.has(extension)) throw new Error("Markdown resource is not an image");
+  if ((await stat(path)).size > 16 * MiB) throw new Error("Markdown image exceeds 16 MiB");
+  const bytes = await readLimited(path, 16 * MiB);
+  if (await workspacePath(root, relativePath) !== path) throw new Error("Markdown image changed while reading");
+  return { bytes, extension };
+}
 export class FilePreviewService {
   private requests = new Map<string, Request>();
   private handles = new Map<string, Handle>();
@@ -152,6 +161,11 @@ export class FilePreviewService {
     const call = raw as DesktopFileCall;
     if (!call.input || typeof call.input !== "object") throw new Error("File operation input is required");
     if (call.operation === "release") { this.release(this.requestId(call.input.request_id)); return; }
+    if (call.operation === "read-workspace-image") {
+      const { session_id, path } = call.input;
+      if (typeof session_id !== "string" || !session_id.trim() || typeof path !== "string") throw invalidFileReference("Session and image path are required");
+      return readMarkdownImage(await this.runtime().resolveWorkspaceDirectory(session_id), path);
+    }
     if (call.operation === "html.prepare" || call.operation === "html.version") {
       const handle = this.htmlHandle(call.input.handle);
       if (call.operation === "html.version") return { version: await this.htmlCurrentVersion(handle) };
@@ -272,12 +286,7 @@ export class FilePreviewService {
     if (relativeImage !== undefined) {
       if (value.ref.kind === "linked") throw invalidFileReference("A file link grants only the selected file");
       if (typeof relativeImage !== "string" || value.metadata.kind !== "markdown") throw new Error("Invalid Markdown image request");
-      const path = await regularFile(await workspacePath(dirname(value.path), relativeImage));
-      if (!IMAGE.has(extname(path).toLowerCase())) throw new Error("Markdown resource is not an image");
-      if ((await stat(path)).size > 16 * MiB) throw new Error("Markdown image exceeds 16 MiB");
-      const bytes = await readLimited(path, 16 * MiB);
-      if (await workspacePath(dirname(value.path), relativeImage) !== path) throw new Error("Markdown image changed while reading");
-      return bytes;
+      return (await readMarkdownImage(dirname(value.path), relativeImage)).bytes;
     }
     if (value.mode === "text") throw new Error("Use paged text reads for this preview");
     return value.bytes;
