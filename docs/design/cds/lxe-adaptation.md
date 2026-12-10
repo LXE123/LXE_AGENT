@@ -53,7 +53,7 @@
 | 右侧工具侧栏与文件打开菜单 | [sidebar.css](../../../apps/dashboard/src/features/file-preview/sidebar.css)、[Sidebar.tsx](../../../apps/dashboard/src/features/file-preview/Sidebar.tsx)、[ToolPanels.tsx](../../../apps/dashboard/src/features/file-preview/ToolPanels.tsx)、[OpenFileButton.tsx](../../../apps/dashboard/src/features/file-preview/OpenFileButton.tsx) |
 | 权限审批 | [permissions.tsx](../../../apps/dashboard/src/features/sessions/permissions.tsx)、[permissions.css](../../../apps/dashboard/src/features/sessions/permissions.css) |
 | 新对话起始页 | [conversation-workspace.css](../../../apps/dashboard/src/styles/conversation-workspace.css) |
-| 活动与工作台 | [stats/theme.css](../../../apps/dashboard/src/features/stats/theme.css)、[workbench/detail-theme.css](../../../apps/dashboard/src/features/workbench/detail-theme.css) |
+| 活动与工作台 | [stats/activity.css](../../../apps/dashboard/src/features/stats/activity.css)、[workbench/detail-theme.css](../../../apps/dashboard/src/features/workbench/detail-theme.css) |
 
 组件和页面样式只在生产代码中维护，历史版本由 Git 保存。[设计变量](tokens/README.md)说明当前变量，末尾保留最初引入时的快照及其版本说明。
 

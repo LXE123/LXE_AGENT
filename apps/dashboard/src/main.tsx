@@ -15,7 +15,6 @@ import type {
 
 import "./styles.css";
 import "./features/capabilities/theme.css";
-import "./features/stats/theme.css";
 import "./features/workbench/index-theme.css";
 import "./features/workbench/detail-theme.css";
 import "./desktop/update-control.css";
@@ -59,13 +58,13 @@ function App({
   desktopHealth,
   language,
   onOpenDesktopSettings,
-  setupComplete,
+  modelConfigured,
 }: {
   desktopCloud: DesktopCloudState;
   desktopHealth: DesktopHealth;
   language: Language;
   onOpenDesktopSettings?: (section?: DesktopSettingsSection) => void;
-  setupComplete: boolean;
+  modelConfigured: boolean;
 }) {
   const t = UI_TEXT[language];
   const { route, navigate } = useDashboardNavigation();
@@ -108,7 +107,7 @@ function App({
 
   const pageContext: PageContext = {
     route, navigate, reportPageQueryStatus, runtimeReady: dashboardRuntimeReady,
-    workspace, assetSlots, setupComplete, setError, setDetailTarget,
+    workspace, assetSlots, modelConfigured, onOpenDesktopSettings, setError, setDetailTarget,
     modelsQuery, sessionModelQuery,
     // Read the session query flags only when rendering the conversation.
     get sessionModel() {
@@ -262,13 +261,13 @@ function DashboardApplication() {
         onThemeChange={setTheme}
         theme={theme}
       >
-        {({ cloud, health, openSettings, setupComplete }) => (
+        {({ cloud, health, openSettings, modelConfigured }) => (
           <App
             desktopCloud={cloud}
             desktopHealth={health}
             language={language}
             onOpenDesktopSettings={window.lxe ? openSettings : undefined}
-            setupComplete={setupComplete}
+            modelConfigured={modelConfigured}
           />
         )}
       </DesktopShell>

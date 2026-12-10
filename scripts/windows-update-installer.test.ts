@@ -23,6 +23,7 @@ test("pinned installer stages before shutdown and promotes before registration",
 test("manual installations retain the directory page and update skips it without replacing /D",()=>{
  const result=adapter.assisted(readFileSync(join(templates,"assistedInstaller.nsh"),"utf8"));
  expect(result).toContain("MUI_PAGE_DIRECTORY");expect(result).toContain("Function LxeDirectoryPagePre");
+ expect(result).toContain("!define MUI_PAGE_CUSTOMFUNCTION_LEAVE LxeDirectoryPageLeave\n    !insertmacro MUI_PAGE_DIRECTORY");
  expect(result).toContain('${If} ${isUpdated}');
  expect(result.slice(0,result.indexOf('!macro initMultiUser'))).not.toContain('StrCpy $INSTDIR');
 });

@@ -23,7 +23,7 @@ export function DesktopShell({ children, ...preferences }: DesktopSettingsPrefer
     cloud: DesktopCloudState;
     health: DesktopHealth;
     openSettings: (section?: DesktopSettingsSection) => void;
-    setupComplete: boolean;
+    modelConfigured: boolean;
   }) => ReactNode;
 }) {
   const t = useUiText();
@@ -44,18 +44,15 @@ export function DesktopShell({ children, ...preferences }: DesktopSettingsPrefer
     );
   }
 
-  const workspace = <DesktopSettingsWorkspace settings={settings} preferences={preferences} />;
-  const overlays = <DesktopSettingsOverlays settings={settings} />;
   if (settings.onboarding) {
-    return (
-      <OnboardingScreen settings={settings} frameClassName={frameClassName} dragRegion={dragRegion} overlays={overlays}>
-        {workspace}
-      </OnboardingScreen>
-    );
+    return <OnboardingScreen desktop={desktop} frameClassName={frameClassName} dragRegion={dragRegion}
+      onContinue={settings.actions.dismissOnboarding} />;
   }
 
   const { cloud, health, setup, notice, appGeneration, settingsOpen, actions } = settings;
   const { openSettings } = actions;
+  const modelConfigured = setup.credential_source === "cloud" ? setup.managed_model_configured
+    : setup.local_model_providers.some(provider => provider.provider === setup.provider && provider.configured);
   return (
     <div className={frameClassName} data-lxe-root-state="ready">
       {dragRegion}
@@ -64,13 +61,15 @@ export function DesktopShell({ children, ...preferences }: DesktopSettingsPrefer
         if (!settingsOpen) openSettings();
         if (action === "check-updates") actions.requestUpdateCheck();
       }} /> : null}
-      <div key={appGeneration}>{children({ cloud, health, openSettings, setupComplete: setup.complete })}</div>
+      <div key={appGeneration}>{children({ cloud, health, openSettings, modelConfigured })}</div>
       {notice && !settingsOpen ? (
         <Toast key={notice.id} tone="success" duration={notice.autoDismissMs ?? null} dismissLabel={t.desktop.closeNotice}
           onDismiss={actions.dismissNotice}>{notice.message}</Toast>
       ) : null}
-      {settingsOpen ? <DesktopSettingsDialog settings={settings}>{workspace}</DesktopSettingsDialog> : null}
-      {overlays}
+      {settingsOpen && <DesktopSettingsDialog settings={settings}>
+        <DesktopSettingsWorkspace settings={settings} preferences={preferences} />
+      </DesktopSettingsDialog>}
+      <DesktopSettingsOverlays settings={settings} />
     </div>
   );
 }

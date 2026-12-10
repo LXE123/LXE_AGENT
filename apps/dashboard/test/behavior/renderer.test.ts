@@ -2,8 +2,8 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createRequire } from "node:module";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { resolve, sep } from "node:path";
-import { build } from "vite";
+import { resolve } from "node:path";
+import { buildCatalogGuest, serveRenderer } from "./renderer-server";
 
 let server: ReturnType<typeof Bun.serve> | undefined;
 let output: string;
@@ -11,20 +11,7 @@ let url: string;
 const require = createRequire(import.meta.url);
 beforeAll(async () => {
   output = mkdtempSync(resolve(tmpdir(), "lxe-renderer-build-"));
-  await build({ root: resolve(import.meta.dirname, "../.."), logLevel: "error",
-    build: { outDir: output, emptyOutDir: true, target: "es2022", minify: false,
-      rollupOptions: { input: [
-        resolve(import.meta.dirname, "renderer.html"),
-        resolve(import.meta.dirname, "../features/sessions/window-fixture.html"),
-        resolve(import.meta.dirname, "../features/sessions/process-fixture.html"),
-      ] } } });
-  server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
-    const path = resolve(output, "." + new URL(request.url).pathname);
-    if (!path.startsWith(output + sep)) return new Response("Not found", { status: 404 });
-    const file = Bun.file(path);
-    return await file.exists() ? new Response(file) : new Response("Not found", { status: 404 });
-  } });
-  url = `http://127.0.0.1:${server.port}/test/behavior/renderer.html`;
+  ({ server, url } = await serveRenderer(output));
 }, 120_000);
 afterAll(() => { server?.stop(true); if (output) rmSync(output, { recursive: true, force: true }); });
 
@@ -33,11 +20,7 @@ for (const suite of ["settings-shell", "app-frame", "session-fork", "workspace-d
     const profile = mkdtempSync(resolve(tmpdir(), "lxe-renderer-test-"));
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE;
-    if (suite === "overview-pages") {
-      const guest = await Bun.build({ entrypoints: [resolve(import.meta.dirname, "../../../desktop/src/main/app-shell/team-skills-view.ts")],
-        outdir: profile, naming: "team-skills-view.cjs", target: "node", format: "cjs", external: ["electron"] });
-      expect(guest.success, guest.logs.join("\n")).toBe(true);
-    }
+    if (suite === "overview-pages") await buildCatalogGuest(profile);
     const child = Bun.spawn([
       require(resolve(import.meta.dirname, "../../../desktop/node_modules/electron")),
       // Electron on Windows rejects arguments after a URL; keep the URL last.
@@ -53,7 +36,7 @@ for (const suite of ["settings-shell", "app-frame", "session-fork", "workspace-d
       expect(line, `Renderer did not report completed scenarios\n${stdout}\n${stderr}`).toBeDefined();
       const report = JSON.parse(line!.slice("LXE_BEHAVIOR_RESULT=".length));
       expect(report.suite).toBe(suite);
-      expect(report.passed).toHaveLength({ "settings-shell": 6, "app-frame": 6, "session-fork": 9, "workspace-deletion": 7, "session-titles": 5, "conversation-content": 8, "conversation-showcase": 2, "conversation-window": 14, "dashboard-pages": 15, "needs-input": 11, "navigation-rail": 8, "overview-pages": 5, "start-page": 5, "workbench-details": 9, markdown: 9, "streaming-markdown": 5, "session-workspace": 9, "app-actions": 7, "conversation-events": 4, dialog: 7, composer: 7, references: 14, readiness: 5, sidebar: 10, "windows-titlebar": 2, "windows-menu": 2, workspaces: 15, mermaid: 4, permissions: 10, updates: 4 }[suite]);
+      expect(report.passed).toHaveLength({ "settings-shell": 9, "app-frame": 6, "session-fork": 9, "workspace-deletion": 7, "session-titles": 5, "conversation-content": 9, "conversation-showcase": 2, "conversation-window": 14, "dashboard-pages": 15, "needs-input": 11, "navigation-rail": 8, "overview-pages": 5, "start-page": 5, "workbench-details": 9, markdown: 9, "streaming-markdown": 5, "session-workspace": 9, "app-actions": 7, "conversation-events": 4, dialog: 7, composer: 7, references: 14, readiness: 5, sidebar: 10, "windows-titlebar": 2, "windows-menu": 2, workspaces: 15, mermaid: 4, permissions: 10, updates: 4 }[suite]);
     } finally {
       clearTimeout(timer);
       if (child.exitCode === null) { child.kill(); await child.exited; }

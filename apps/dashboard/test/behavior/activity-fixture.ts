@@ -2,6 +2,14 @@ import type { SkillStatPayload, StatsOverviewPayload, ToolStatPayload } from "@l
 
 // Local rendering data only. Dates are relative so range changes exercise real bars.
 export function activityFixture(operation: string, days: number): unknown {
+  if (!operation.startsWith("stats.")) return undefined;
+  const mode = new URLSearchParams(location.search).get("stats");
+  if (mode === "loading") return new Promise(() => {});
+  if (mode === "empty") {
+    if (operation !== "stats.overview") return { days, items: [] };
+    return { days, peak_hour: null, daily: [], totals: { turns: 0, error_turns: 0, tool_calls: 0,
+      llm_calls: 0, input_tokens: 0, output_tokens: 0, skill_activations: 0 } } satisfies StatsOverviewPayload;
+  }
   const now = new Date();
   const daily: StatsOverviewPayload["daily"] = Array.from({ length: days }, (_, index) => {
     const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days + 1 + index);

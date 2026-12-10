@@ -5,6 +5,10 @@ export class FilePreviewError extends Error {
   constructor(readonly failure: FileFailure) { super(failure.diagnostic); }
 }
 export const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
+export function createImageUrl(bytes: Uint8Array, extension: string): string {
+  const type = extension === ".svg" ? "image/svg+xml" : extension === ".jpg" ? "image/jpeg" : "image/" + extension.slice(1);
+  return URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer], { type }));
+}
 export function failureOf(error: unknown, operation = "preview"): FileFailure {
   return error instanceof FilePreviewError ? error.failure : { kind: "unknown", operation, diagnostic: errorText(error) };
 }

@@ -11,9 +11,8 @@ import type { DesktopSetupInput } from "@lxe/desktop-protocol";
 import { resolveTheme, type DashboardTheme, type DashboardFontSize } from "../../src/shared/appearance";
 import "../../src/styles.css";
 
-const onboarding = new URLSearchParams(location.search).has("onboarding");
 localStorage.removeItem(ONBOARDING_DISMISSED_STORAGE_KEY);
-const initial = setupState({ complete: !onboarding });
+const initial = setupState();
 let saved = structuredClone(initial);
 for (const name of ERP_INTEGRATIONS.slice(0, 3)) {
   Object.assign(saved[name], { managed: true, configured: true, password_configured: true, issues: [] });

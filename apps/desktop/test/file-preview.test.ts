@@ -112,6 +112,24 @@ test("Markdown resources are bound to their document directory and image types",
   await expect(f.service.read(p.handle, "../outside/external.txt")).rejects.toThrow("outside");
   await expect(f.service.read(p.handle, "中文 file.md")).rejects.toThrow("not an image");
 });
+test("chat Markdown images use the originating workspace and the bounded image reader", async () => {
+  const f = await fixture();
+  await mkdir(join(f.workspace, "images"));
+  await writeFile(join(f.workspace, "images", "首 帧.PNG"), "preview");
+  const read = (path: string, session_id = "s") => f.service.call({ operation: "read-workspace-image", input: { session_id, path } });
+  const image = await read("images/首 帧.PNG");
+  expect(image.extension).toBe(".png");
+  expect(Buffer.from(image.bytes).toString()).toBe("preview");
+  await expect(read("images/首 帧.PNG", "other")).rejects.toThrow("Session not found");
+  await expect(read("missing.png")).rejects.toThrow("ENOENT");
+  await expect(read("中文 file.md")).rejects.toThrow("not an image");
+  await expect(read("../outside/image.png")).rejects.toThrow("outside");
+  await writeFile(join(f.outside, "image.png"), "outside");
+  await symlink(f.outside, join(f.workspace, "escape"), process.platform === "win32" ? "junction" : "dir");
+  await expect(read("escape/image.png")).rejects.toThrow("outside");
+  await writeFile(join(f.workspace, "large.png"), Buffer.alloc(16 * 1024 * 1024 + 1));
+  await expect(read("large.png")).rejects.toThrow("16 MiB");
+});
 test("native operations retain actual failures and reject an arbitrary application", async () => {
   const f = await fixture();
   expect(await f.service.call({ operation: "applications", input: { ref } })).toHaveLength(1);

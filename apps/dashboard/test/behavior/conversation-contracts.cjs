@@ -867,6 +867,28 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     }
     assert.equal(await js("!!document.querySelector('.composer-quotes')"), false);
   });
+  await step('local Markdown images fit the chat and open the original in the session sidebar', async () => {
+    await load('?app=1&workspaces=1&section=sessions&fileLinks=1&chatImages=1');
+    await click('[data-session-id="Default chat"] .session-index-open');
+    const image = '.conversation-feed img[alt="视频首帧预览"]';
+    await waitFor(`document.querySelector('${image}')?.naturalHeight === 1024`, 'portrait image decoded inline');
+    const [width, height, viewport] = await js(`(() => {
+      const rect = document.querySelector('${image}').getBoundingClientRect();
+      return [rect.width, rect.height, window.innerHeight];
+    })()`);
+    assert.ok(height > 0 && height <= Math.min(320, viewport / 2));
+    assert.ok(Math.abs(width / height - 9 / 16) < 0.01);
+    await waitFor("!!document.querySelector('.chat-markdown-image[title*=ENOENT]')", 'missing image falls back to a file link');
+    const linkedImage = 'a[href="https://example.com/docs"] > .chat-markdown-image';
+    await js(`document.querySelector('${linkedImage}').scrollIntoView({ block: 'center' })`);
+    await waitFor(`document.querySelector('${linkedImage} > img[alt="链接图片"]')?.naturalHeight === 1024`, 'image decoded inside the explicit link');
+    assert.ok(!(await state()).calls.some(call => call.operation === 'read-workspace-image' && call.input.path.includes('outside')));
+    await click(image);
+    await waitFor("document.querySelector('.file-sidebar .file-image img')?.naturalHeight === 1024", 'original in the right sidebar');
+    assert.ok((await state()).calls.some(call => call.operation === 'prepare' && call.input.ref.session_id === 'Default chat'
+      && call.input.ref.kind === 'workspace' && call.input.ref.path === '.lxeagent/artifacts/images/首 帧.png'));
+    await js("localStorage.removeItem('lxe.file-preview.v1.Default chat')");
+  });
   await step('assistant Markdown links open in the originating session file sidebar', async () => {
     await load('?app=1&workspaces=1&section=sessions&fileLinks=1');
     const report = '.conversation-feed .markdown-file-link[title="reports/测试 report.md"]';

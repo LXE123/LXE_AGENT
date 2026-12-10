@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import { Button } from "../../shared/ui/button";
 import { FilePreviewLayout } from "../file-preview/Sidebar";
 import { useUiText } from "../../shared/i18n";
 import { SessionDetailView } from "./view";
@@ -15,10 +16,11 @@ type Props = Readonly<{
     "forkConversation" | "sendConversation" | "stopConversation" | "openConversationFile" | "revealConversationFile" | "openConversationAttachment">;
   model: Readonly<Pick<ComponentProps<typeof SessionDetailView>,
     "currentModel" | "models" | "modelLoading" | "modelSaving" | "thinkingSaving" | "onModelChange" | "onThinkingLevelChange">>;
-  setupComplete: boolean;
+  modelConfigured: boolean;
+  onOpenDesktopSettings?: (section: "account" | "base") => void;
 }>;
 
-export function ConversationPage({ selection, conversation, workspace, actions, model, setupComplete }: Props) {
+export function ConversationPage({ selection, conversation, workspace, actions, model, modelConfigured, onOpenDesktopSettings }: Props) {
   const t = useUiText();
   const { selectedSessionId, newConversation, selectedSession } = selection;
   const dashboardRuntimeReady = conversation.runtimeReady;
@@ -42,9 +44,15 @@ export function ConversationPage({ selection, conversation, workspace, actions, 
           {...model}
           newConversation={newConversation}
           runtimeReady={dashboardRuntimeReady}
-          runtimeUnavailableMessage={setupComplete
+          runtimeUnavailableMessage={modelConfigured
             ? t.conversation.unavailable
             : t.conversation.modelUnavailable}
+          modelSetupActions={!modelConfigured && onOpenDesktopSettings && (
+            <div className="conversation-model-setup">
+              <Button size="sm" onClick={() => onOpenDesktopSettings("account")}>{t.desktop.sectionTitles.account}</Button>
+              <Button size="sm" onClick={() => onOpenDesktopSettings("base")}>{t.desktop.sectionTitles.base}</Button>
+            </div>
+          )}
           onLoadOlder={actions.loadOlder}
           onLoadNewer={actions.loadNewer}
           onVisibleGroups={actions.visibleGroupsChanged}

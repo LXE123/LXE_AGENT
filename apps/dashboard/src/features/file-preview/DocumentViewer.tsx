@@ -8,7 +8,7 @@ import type { PreparedPreview, SessionFileRef, FileMetadata, FileFailure } from 
 import { useUiText } from "../../shared/i18n";
 import { markdownComponents, markdownRemarkPlugins, markdownRehypePlugins } from "../../shared/ui/markdown";
 import { CodeBlock, languageForPath } from "../../shared/ui/code-block";
-import { errorText, failureOf, filesApi, FilePreviewError } from "./api";
+import { createImageUrl, errorText, failureOf, filesApi, FilePreviewError } from "./api";
 import { FileFailurePanel, ErrorDetails, FileAvailabilityBadge } from "./FileFailure";
 import { checkFile, reportFileFailure, useFileApplications } from "./application-state";
 import { OpenFileButton } from "./OpenFileButton";
@@ -38,10 +38,9 @@ export function viewModes(name: string): ViewMode[] {
   if (["html", "htm"].includes(ext ?? "")) return ["html", "code"];
   return languageForPath(name) || ["ps1", "rs", "go", "c", "cpp", "h", "java", "rb"].includes(ext ?? "") ? ["code", "plain"] : ["txt", "log", "ini", "env", "gitignore"].includes(ext ?? "") ? ["plain"] : ["unsupported"];
 }
-function imageType(extension: string) { return extension === ".svg" ? "image/svg+xml" : extension === ".jpg" ? "image/jpeg" : `image/${extension.slice(1)}`; }
 function useImageUrl(bytes: Uint8Array | undefined, extension: string) {
   const [url, setUrl] = useState("");
-  useEffect(() => { if (!bytes) return; const value = URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer], { type: imageType(extension) })); setUrl(value); return () => URL.revokeObjectURL(value); }, [bytes, extension]);
+  useEffect(() => { if (!bytes) return; const value = createImageUrl(bytes, extension); setUrl(value); return () => URL.revokeObjectURL(value); }, [bytes, extension]);
   return url;
 }
 function LocalImage({ handle, src, alt }: { handle: string; src: string; alt?: string }) {

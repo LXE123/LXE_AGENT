@@ -54,9 +54,9 @@
 }
 
 .desktop-onboarding {
-  align-items: start;
   overflow: auto;
-  padding-block: 64px var(--space-32);
+  padding: max(var(--app-titlebar-height), var(--space-48)) var(--space-24);
+  background: radial-gradient(ellipse at 50% 40%, var(--surface), transparent 65%), var(--bg);
 }
 
 .desktop-loading {
@@ -96,7 +96,6 @@
   margin-top: var(--space-4);
 }
 
-.desktop-onboarding-card,
 .desktop-settings-modal {
   width: min(1040px, calc(100vw - 48px));
   border: 1px solid var(--border);
@@ -105,29 +104,17 @@
   box-shadow: var(--shadow-lg);
 }
 
-.desktop-onboarding-card {
+.desktop-onboarding-welcome {
   display: grid;
-  height: min(720px, calc(100vh - 96px));
-  max-height: calc(100vh - 96px);
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: 0;
-  padding: 0;
-  overflow: hidden;
-}
-
-.desktop-onboarding-header {
-  display: flex;
-  align-items: center;
-  gap: var(--space-16);
-  padding: var(--space-24) var(--space-24);
-  border-bottom: 1px solid var(--border);
+  width: min(100%, 27rem);
+  justify-items: center;
+  margin-block: auto;
 }
 
 .desktop-onboarding-mark {
-  display: grid;
-  width: 54px;
-  height: 54px;
-  place-items: center;
+  width: 72px;
+  aspect-ratio: 1;
+  margin-bottom: var(--space-24);
 }
 
 .desktop-onboarding-mark svg {
@@ -136,31 +123,37 @@
   height: 100%;
 }
 
-.desktop-eyebrow {
-  margin: 0 0 var(--space-4);
-  color: var(--accent);
-  font-size: var(--font-size-caption);
+.desktop-onboarding-welcome h1 {
+  text-align: center;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--font-size-display);
   font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  line-height: var(--line-height-tight);
 }
 
-.desktop-onboarding-card h1,
+.desktop-onboarding-copy {
+  text-align: center;
+  margin: var(--space-12) 0 var(--space-32);
+  color: var(--text-soft);
+  line-height: var(--line-height-read);
+}
+
+.desktop-onboarding-actions {
+  display: grid;
+  width: min(100%, 15rem);
+  gap: var(--space-8);
+}
+
+.desktop-onboarding-error {
+  max-width: 100%;
+  margin-top: var(--space-20);
+}
+
 .desktop-settings-modal h2 {
   margin: 0;
   color: var(--text);
   font-weight: var(--font-weight-semibold);
-}
-
-.desktop-onboarding-card h1 {
-  font-size: var(--font-size-title);
-}
-
-.desktop-onboarding-copy {
-  margin: var(--space-8) 0 0;
-  color: var(--text-soft);
-  font-size: var(--font-size-ui);
-  line-height: var(--line-height-read);
 }
 
 .desktop-settings-section {
@@ -521,7 +514,6 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.desktop-onboarding .desktop-local-model-container { margin-bottom: var(--space-20); }
 
 .desktop-local-model-card {
   display: grid;
@@ -871,22 +863,6 @@
 }
 
 .desktop-version {
-  margin-right: auto;
-  color: var(--text-soft);
-  font-size: var(--font-size-caption);
-}
-
-.desktop-onboarding-footer {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-16);
-  padding: var(--space-12) var(--space-24);
-  border-top: 1px solid var(--border);
-  background: var(--bg);
-}
-
-.desktop-onboarding-footer > span {
   margin-right: auto;
   color: var(--text-soft);
   font-size: var(--font-size-caption);

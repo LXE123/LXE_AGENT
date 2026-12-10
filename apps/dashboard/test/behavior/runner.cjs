@@ -5,6 +5,7 @@ const { checkBorderlessLayer } = require("./borderless-layers.cjs");
 const [suite, profile, url] = process.argv.slice(2);
 // DOM/input regression tests must also run in remote Windows sessions without a GPU.
 app.disableHardwareAcceleration();
+if (suite === "style-snapshot") app.commandLine.appendSwitch("force-device-scale-factor", "1");
 app.setPath("userData", profile);
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const passed = [];
@@ -13,7 +14,7 @@ const errors = [];
 app.whenReady().then(async () => {
   // Caption focus ownership, restoration and chart tooltips need native focus.
   const nativeFocus = suite === 'windows-menu' || suite === 'overview-pages' || suite === 'app-frame';
-  const catalog = suite === "overview-pages";
+  const catalog = suite === "overview-pages" || suite === "style-snapshot";
   // macOS otherwise shrinks shown windows to small CI displays, moving layout under test.
   const win = new BrowserWindow({ width: 1200, height: 900, show: nativeFocus, alwaysOnTop: nativeFocus, enableLargerThanScreen: true,
     webPreferences: { ...(catalog ? { webviewTag: true, preload: require.resolve("./catalog-preload.cjs") } : {}), offscreen: !nativeFocus, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
@@ -99,7 +100,9 @@ app.whenReady().then(async () => {
   };
   try {
     await load();
-    if (suite === "settings-shell") {
+    if (suite === "style-snapshot") {
+      await require("./style-snapshot.cjs")({ win, js, step, load, waitFor, click, settle });
+    } else if (suite === "settings-shell") {
       await require("../desktop/settings-shell.cjs")({ win, js, step, load, waitFor, click, focus });
     } else if (suite === "app-frame") {
       await require("./app-frame.cjs")({win,js,step,load,waitFor,click,settle,delay});
@@ -866,14 +869,19 @@ app.whenReady().then(async () => {
       });
       await step("incomplete onboarding can be dismissed and explains disabled conversation", async () => {
         await load("?app=1&complete=false&section=sessions");
-        await waitFor("Boolean(document.querySelector('.desktop-onboarding-skip'))", "onboarding skip");
-        await click(".desktop-onboarding-skip");
+        await waitFor("Boolean(document.querySelector('.desktop-onboarding-actions [data-variant=ghost]'))", "onboarding skip");
+        await click(".desktop-onboarding-actions [data-variant=ghost]");
         await click(".session-new-button");
         await waitFor("Boolean(document.querySelector('.reference-editor'))", "conversation after skipping");
         assert.equal(await js("(document.querySelector('.reference-editor').contentEditable === 'false')"), true);
         const placeholder = await js("document.querySelector('.reference-editor').dataset.placeholder");
         assert.match(placeholder, /model/i);
         assert.deepEqual((await state()).calls.filter(call => call.operation.includes(".")), []);
+        for (const [index, heading] of ["Account & Cloud", "Model settings"].entries()) {
+          await click(`.conversation-model-setup button:nth-child(${index + 1})`);
+          await waitFor(`document.querySelector('.desktop-settings-content h3')?.textContent === ${JSON.stringify(heading)}`, heading);
+          await key("Escape");
+        }
         await js("behavior.setHealth({gateway:'ready',agent_cli:'ready'})");
         await waitFor("document.querySelector('.reference-editor')?.isContentEditable", "composer recovers");
         assert.equal(await js("(document.querySelector('.reference-editor').contentEditable === 'false')"), false);

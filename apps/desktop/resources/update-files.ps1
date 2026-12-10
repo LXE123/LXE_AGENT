@@ -4,12 +4,17 @@ param(
     [Parameter(Mandatory=$true)][string]$StageRoot,
     [Parameter(Mandatory=$true)][string]$BackupRoot,
     [Parameter(Mandatory=$true)][string]$ResultPath,
+    # One line with the actual error, shown in the installer's failure dialog.
+    [string]$ReasonPath,
     [string]$ProductName = 'LXE Agent',
     [string]$ExecutableName = 'LXE Agent.exe',
-    [ValidateRange(0, 3600)][int]$MoveRetrySeconds = 180
+    [ValidateRange(0, 3600)][int]$MoveRetrySeconds = 180,
+    [ValidateRange(0, 3600)][int]$DeleteRetrySeconds = 30
 )
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
+# Access denied, sharing violation, lock violation.
+$retryableHResults = @(-2147024891, -2147024864, -2147024863)
 function Stop-RunningPrograms([switch]$BeforeTransaction) {
     # Win32_Process reports paths of both 32- and 64-bit programs to the 32-bit helper.
     try { $running = @(Get-CimInstance Win32_Process -ErrorAction Stop) }
@@ -84,8 +89,10 @@ function Move-Entry([string]$from, [string]$to, [switch]$Promoting) {
         } catch {
             $failure = $_.Exception
             if ($failure -is [Management.Automation.MethodInvocationException] -and $failure.InnerException) { $failure = $failure.InnerException }
-            # Access denied, sharing violation, lock violation.
-            if ($failure.HResult -notin @(-2147024891, -2147024864, -2147024863) -or $wait.ElapsedMilliseconds -ge $MoveRetrySeconds * 1000) { throw }
+            if ($failure.HResult -notin $retryableHResults -or $wait.ElapsedMilliseconds -ge $MoveRetrySeconds * 1000) {
+                # File.Move omits the path from its message; name the entry and keep the original as the inner exception.
+                throw (New-Object IO.IOException ("Could not move ${from}: " + $failure.Message), $failure)
+            }
             $failures++
             if ($wait.ElapsedMilliseconds -ge $nextLog) {
                 [IO.File]::AppendAllText($ResultPath, ("`r`nMove of $from failed, retrying ($($wait.ElapsedMilliseconds) ms): " + $failure.GetType().FullName + ': ' + $failure.Message), $utf8)
@@ -98,6 +105,30 @@ function Move-Entry([string]$from, [string]$to, [switch]$Promoting) {
             Start-Sleep -Milliseconds 250
         }
     }
+}
+function Get-Reason([Exception]$failure) {
+    if ($failure -is [Management.Automation.MethodInvocationException] -and $failure.InnerException) { $failure = $failure.InnerException }
+    return ($failure.Message -replace '\s*[\r\n]+\s*', ' ').Trim()
+}
+function Assert-SafeRoot([string]$root) {
+    if ((Test-Path -LiteralPath $root) -and ((Get-Item -LiteralPath $root -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "Installer root is a reparse point: $root" }
+}
+function Remove-TransactionDirectory([string]$root) {
+    $wait = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        try {
+            Assert-SafeRoot $root
+            [IO.Directory]::Delete($root, $true)
+            break
+        } catch [IO.DirectoryNotFoundException] {
+            if ([IO.Directory]::Exists($root)) { throw }
+            return
+        } catch {
+            if ($_.Exception.GetBaseException().HResult -notin $retryableHResults -or $wait.ElapsedMilliseconds -ge $DeleteRetrySeconds * 1000) { throw }
+            Start-Sleep -Milliseconds 250
+        }
+    }
+    return "Removed $root"
 }
 function Write-Journal {
     $temporary = $script:journalPath + '.tmp'
@@ -133,8 +164,10 @@ try {
         -not $BackupRoot.StartsWith($InstallRoot + '.old-', [StringComparison]::OrdinalIgnoreCase) -or
         [IO.Path]::GetDirectoryName($StageRoot) -ne [IO.Path]::GetDirectoryName($InstallRoot) -or
         [IO.Path]::GetDirectoryName($BackupRoot) -ne [IO.Path]::GetDirectoryName($InstallRoot)) { throw 'Unsafe installer transaction roots' }
-    foreach ($root in @($InstallRoot, $StageRoot, $BackupRoot)) {
-        if ((Test-Path -LiteralPath $root) -and ((Get-Item -LiteralPath $root -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "Installer root is a reparse point: $root" }
+    Assert-SafeRoot $InstallRoot
+    if ($Action -ne 'Commit') {
+        Assert-SafeRoot $StageRoot
+        Assert-SafeRoot $BackupRoot
     }
     $script:journalPath = Join-Path $BackupRoot 'transaction.json'
     if ($Action -eq 'Promote') {
@@ -180,16 +213,37 @@ try {
     } elseif ($Action -eq 'Rollback') { Restore-Program }
     elseif ($Action -eq 'Commit') {
         # Only transaction-owned directories are removed. Never walk the install root.
-        if ([IO.Directory]::Exists($StageRoot)) { [IO.Directory]::Delete($StageRoot, $true) }
-        if ([IO.Directory]::Exists($BackupRoot)) { [IO.Directory]::Delete($BackupRoot, $true) }
+        $firstDeleteError = $null
+        $outcomes = foreach ($root in @($StageRoot, $BackupRoot)) {
+            try { Remove-TransactionDirectory $root } catch {
+                "Could not remove ${root}: $(Get-Reason $_.Exception)"
+                if (-not $firstDeleteError) { $firstDeleteError = $_ }
+            }
+        }
+        if ($outcomes) { [IO.File]::AppendAllText($ResultPath, ("`r`n" + ($outcomes -join "`r`n")), $utf8) }
+        if ($firstDeleteError) { throw $firstDeleteError }
     }
     [IO.File]::AppendAllText($ResultPath, ("`r`n" + $Action + ' succeeded'), $utf8)
     exit 0
 } catch {
     $diagnostic = $_.Exception.ToString()
+    $reason = Get-Reason $_.Exception
+    $rollbackFailed = $Action -eq 'Rollback'
     if ($Action -eq 'Promote') {
-        try { Restore-Program } catch { $diagnostic += "`r`nRollback failed: " + $_.Exception.ToString() }
+        try { Restore-Program } catch {
+            $rollbackFailed = $true
+            $diagnostic += "`r`nRollback failed: " + $_.Exception.ToString()
+            $reason += ' / Rollback failed: ' + (Get-Reason $_.Exception)
+        }
     }
-    [IO.File]::AppendAllText($ResultPath, ("`r`n" + $diagnostic + "`r`nBackup retained at: " + $BackupRoot), $utf8)
+    if ($rollbackFailed -and [IO.Directory]::Exists($BackupRoot)) { $diagnostic += "`r`nBackup retained at: " + $BackupRoot }
+    [IO.File]::AppendAllText($ResultPath, ("`r`n" + $diagnostic), $utf8)
+    if ($ReasonPath) {
+        if ($reason.Length -gt 600) { $reason = $reason.Substring(0, 600) + '...' }
+        # NSIS reads this with FileReadUTF16LE, which keeps Chinese paths intact on every locale.
+        try { [IO.File]::WriteAllBytes($ReasonPath, [Text.Encoding]::Unicode.GetBytes($reason)) } catch {
+            [IO.File]::AppendAllText($ResultPath, ("`r`nFailed to write failure reason: " + $_.Exception.ToString()), $utf8)
+        }
+    }
     exit 2
 }
