@@ -64,11 +64,12 @@ export type DesktopSettingsSection =
   | "base"
   | "usage"
   | "ziniao"
+  | "logistics"
   | "erp"
   | "feishu"
   | "logging";
 
-export type EditableDesktopSettingsSection = Exclude<DesktopSettingsSection, "status" | "appearance" | "usage" | "account">;
+export type EditableDesktopSettingsSection = Exclude<DesktopSettingsSection, "status" | "appearance" | "usage" | "account" | "logistics">;
 
 export interface DesktopSettingsFormValue {
   localProvider: DesktopModelProvider;

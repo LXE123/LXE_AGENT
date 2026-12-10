@@ -1,9 +1,12 @@
+import { DesktopLogisticsSettingsService } from "./main/logistics-settings";
+import { logisticsSites, publicLogisticsOrigins } from "./main/logistics-browser";
 import { DesktopAmazonV2SettingsService } from "./main/lxeskill/amazon-v2-settings";
 import { sendEditingShortcut, titlebarMenuTemplate } from "./main/app-shell/titlebar-menu";
 import { conversationLinkMenuTemplate, type ConversationMenuCommand } from "./main/conversations/conversation-link-menu";
 import { WINDOWS_TITLEBAR_COLOURS } from "./main/app-shell/window-options";
 import type { DesktopTitlebarAction } from "@lxe/desktop-protocol";
 import { registerTeamSkillsGuest } from "./main/app-shell/team-skills-view";
+import { trackDashboardRendererRecovery } from "./main/app-shell/dashboard-renderer-recovery";
 import { ManualToolsService } from "./main/manual-tools/service";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -80,6 +83,8 @@ import {
 import { DesktopGateway } from "./main/gateway/desktop-gateway";
 import { AuthBrowserHost } from "./main/auth-browser/auth-browser-host";
 import { ElectronAuthBrowserSession } from "./main/auth-browser/auth-browser-session";
+import { BrowserSessionHost } from "./main/browser-session-host";
+import { ElectronPageBrowserSession } from "./main/page-browser-session";
 import { editContextMenuTemplate } from "./main/app-shell/edit-context-menu";
 import { DesktopLoggingManager } from "./main/logging";
 import { MacOSWireGuardProvisioner } from "./main/cloud/macos-wireguard-provisioner";
@@ -220,6 +225,7 @@ let activeGateway: DesktopGateway | undefined;
 let manualTools: ManualToolsService | undefined;
 let activeCloudProxy: DesktopCloudProxy | undefined;
 let activeAuthBrowserHost: AuthBrowserHost | undefined;
+let activePageBrowserHost: BrowserSessionHost | undefined;
 const applicationWindows = (): BrowserWindow[] => window && !window.isDestroyed() ? [window] : [];
 let activeCloud: DesktopCloudService | undefined;
 let activeInvalidationBatcher: DashboardInvalidationBatcher | undefined;
@@ -262,6 +268,8 @@ const shutdownApplication = (exitCode = 0): Promise<void> => {
     activeCloudProxy = undefined;
     await activeAuthBrowserHost?.stop();
     activeAuthBrowserHost = undefined;
+    await activePageBrowserHost?.stop();
+    activePageBrowserHost = undefined;
     removeIpcHandlers?.();
     removeIpcHandlers = undefined;
     tray?.destroy();
@@ -395,8 +403,61 @@ async function bootstrap(): Promise<void> {
   const authBrowserHost = new AuthBrowserHost(async headless => new ElectronAuthBrowserSession(headless));
   await authBrowserHost.start();
   activeAuthBrowserHost = authBrowserHost;
+  const lxeskill = desktopLxeSkillClient(paths);
+  const pageBrowserHost: BrowserSessionHost = new BrowserSessionHost(async args => {
+    if (typeof args.chat_session_id !== "string" || !args.chat_session_id) {
+      throw new Error("Browser open requires chat_session_id");
+    }
+    const workspace = await gateway?.resolveWorkspaceDirectory(args.chat_session_id);
+    if (!workspace) throw new Error(`Session workspace not found: ${args.chat_session_id}`);
+    const script = args.script === true;
+    if (!script && args.provider === undefined) return new ElectronPageBrowserSession(args.chat_session_id);
+    if (!script || typeof args.provider !== "string") {
+      throw new Error("Unsupported logistics browser provider");
+    }
+    if (Object.hasOwn(publicLogisticsOrigins, args.provider)) {
+      if (args.profile_id !== undefined || args.expected_revision !== undefined) throw new Error("Public logistics tracking does not take a profile");
+      return new ElectronPageBrowserSession(args.chat_session_id, true, {
+        origins: publicLogisticsOrigins[args.provider as keyof typeof publicLogisticsOrigins],
+      });
+    }
+    if (!Object.hasOwn(logisticsSites, args.provider)) throw new Error("Unsupported logistics browser provider");
+    const site = logisticsSites[args.provider as keyof typeof logisticsSites];
+    const profile = await logisticsSettings.browserProfile(args.provider, args.profile_id, args.expected_revision);
+    return new ElectronPageBrowserSession(args.chat_session_id, true, { account: { site, ...profile } });
+  }, {
+    route: "/v1/browser",
+    environmentPrefix: "LXE_BROWSER_HOST",
+    idleMs: 30 * 60_000,
+    disconnectPolicy: "keep_session",
+    maxRequestBytes: 128 * 1024,
+    ...(process.platform === "darwin" ? { ensureZiniaoAutomation: async () => {
+      const environment = config.environment();
+      await lxeskill.run(["browser", "automation", "ensure"], { timeoutMs: 600_000, environment: {
+        ZINIAO_CLIENT_PATH: environment.ZINIAO_CLIENT_PATH ?? "",
+        ZINIAO_BROWSER_VERSION: environment.ZINIAO_BROWSER_VERSION ?? "",
+        ZINIAO_WEBDRIVER_PATH: environment.ZINIAO_WEBDRIVER_PATH ?? "",
+      } });
+    } } : {}),
+  });
+  await pageBrowserHost.start();
+  activePageBrowserHost = pageBrowserHost;
+  const logisticsSettings = new DesktopLogisticsSettingsService({
+    lxeskill,
+    dataRoot: paths.dataRoot,
+    safeStorage,
+    clearBrowserProfile: async partition => {
+      await pageBrowserHost.closeProfile(partition);
+      const profile = session.fromPartition(partition, { cache: false });
+      await profile.closeAllConnections();
+      await profile.clearStorageData();
+      await profile.clearCache();
+    },
+  });
   const desktopGateway: DesktopGateway = new DesktopGateway({
-    beforeDeleteSession: sessionId => manualTools?.closeSession(sessionId) ?? Promise.resolve(),
+    beforeDeleteSession: async sessionId => {
+      await Promise.all([manualTools?.closeSession(sessionId), pageBrowserHost.closeOwner(sessionId)]);
+    },
     paths,
     config,
     version: app.getVersion(),
@@ -404,6 +465,7 @@ async function bootstrap(): Promise<void> {
     desktopLoggingStatus: () => logging.status(),
     attachments: conversationAttachments,
     authBrowserEnvironment: () => authBrowserHost.environment(),
+    browserEnvironment: () => pageBrowserHost.environment(),
     cloudProxyEnvironment: () => cloudProxy.environment(account.sessionMode(), account.serverOrigin),
     usageOwner: () => cloud.usageOwner(),
     allowedSkillTypes: () => cloud.allowedSkillTypes(),
@@ -501,7 +563,6 @@ async function bootstrap(): Promise<void> {
   });
   account.onProfileDidChange(() => cloud.refreshAccountState());
   activeCloud = cloud;
-  const lxeskill = desktopLxeSkillClient(paths);
   const syntheticPerformer = new DesktopSyntheticPerformerService({
     platform: process.platform,
     lxeskill,
@@ -570,10 +631,12 @@ async function bootstrap(): Promise<void> {
       await gateway.stop(true);
       await cloudProxy.stop();
       await authBrowserHost.stop(true);
+      await pageBrowserHost.stop(true);
     },
     recover: async () => {
       await cloudProxy.start();
       await authBrowserHost.start();
+      await pageBrowserHost.start();
       if (gatewayStopStarted) await gateway.recoverAfterUpdate();
       gatewayStopStarted = false;
       cloud.start();
@@ -734,6 +797,9 @@ async function bootstrap(): Promise<void> {
     syntheticPerformerOutputPath: (taskId) => syntheticPerformer.outputPath(taskId),
     listInputAssets: () => inputAssets.list(),
     inputAssetSlotDirectory: (slot) => inputAssets.directoryFor(slot),
+    getLogisticsSettings: () => logisticsSettings.read(),
+    saveLogisticsProfile: (input, revision) => logisticsSettings.save(input, revision),
+    deleteLogisticsProfile: (id, revision) => logisticsSettings.delete(id, revision),
     getAmazonV2Settings: () => amazonV2Settings.read(),
     saveAmazonV2Settings: input => amazonV2Settings.save(input),
     registerConversationFiles: (selectedPaths) => conversationAttachments.register(selectedPaths),
@@ -847,11 +913,22 @@ async function bootstrap(): Promise<void> {
   });
   window.on("closed", () => { window = undefined; });
   window.once("ready-to-show", () => window?.show());
-  await window.loadURL(
-    productionRenderer
-      ? "app://lxe/"
-      : String(process.env.LXE_DASHBOARD_DEV_URL ?? "http://127.0.0.1:5173"),
-  );
+  const dashboardUrl = productionRenderer
+    ? "app://lxe/"
+    : String(process.env.LXE_DASHBOARD_DEV_URL ?? "http://127.0.0.1:5173");
+  const dashboardWindow = window;
+  await dashboardWindow.loadURL(dashboardUrl);
+  trackDashboardRendererRecovery(dashboardWindow, dashboardUrl, {
+    shuttingDown: () => quitting,
+    logger,
+    confirmReload: async detail => (await dialog.showMessageBox(dashboardWindow, {
+      type: "error", title: "LXE Agent", message: "界面进程已停止", detail,
+      buttons: ["重新加载界面", "取消"], defaultId: 0, cancelId: 1, noLink: true,
+    })).response === 0,
+    showReloadFailure: async detail => {
+      await dialog.showMessageBox(dashboardWindow, { type: "error", title: "LXE Agent", message: "界面重新加载失败", detail });
+    },
+  });
 
   const showWindow = (): void => {
     if (!window) return;

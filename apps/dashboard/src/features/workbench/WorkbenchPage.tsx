@@ -1,7 +1,8 @@
 import type { ComponentProps } from "react";
 import { useUiText } from "../../shared/i18n";
-import { parseWorkbenchTaskView, workbenchParent, type Navigate, type WorkbenchView } from "../../shared/navigation";
+import { FBA_LOGISTICS_TASK_VIEW, parseWorkbenchTaskView, workbenchParent, type Navigate, type WorkbenchView } from "../../shared/navigation";
 import { AmazonV2SettingsWorkbench } from "./amazon-v2-settings-view";
+import { FbaLogisticsWorkbench } from "./fba-logistics-view";
 import { SkillTaskWorkbench } from "./skill-task-view";
 import { WorkbenchIndex } from "./index-view";
 import { InputAssetsWorkbench, type useInputAssetSlots } from "./input-assets-view";
@@ -31,6 +32,9 @@ export function WorkbenchPage({ view, navigate, ready, assetSlots,
     }
     case "synthetic-performer":
       return <SyntheticPerformerWorkbench onBack={onBack} />;
+    case FBA_LOGISTICS_TASK_VIEW:
+      return <FbaLogisticsWorkbench ready={ready} defaultDirectory={defaultDirectory} onBack={onBack} onOpenSession={onOpenSession}
+        onInstallSkill={() => navigate("team-skills")} />;
     case "amazon-v2-settings":
       return <AmazonV2SettingsWorkbench onBack={onBack} />;
     case "input-assets":

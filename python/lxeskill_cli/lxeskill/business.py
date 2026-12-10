@@ -84,8 +84,12 @@ def read_catalog() -> dict[str, dict[str, Any]]:
                 if module.startswith("services.commands.shangman.")
                 else f"amazon_fba_{module.rsplit('.', 1)[-1]}"
                 if module.startswith("services.commands.browser.amazon_fba.")
+                else f"browser_{module.rsplit('.', 1)[-1]}"
+                if module.startswith("services.commands.browser.")
                 else f"amazon_operations_{module.rsplit('.', 1)[-1]}"
                 if module.startswith("services.commands.amazon_operations.")
+                else f"logistics_{module.rsplit('.', 1)[-1]}"
+                if module.startswith("services.commands.logistics.")
                 else f"media_{module.rsplit('.', 1)[-1]}"
                 if module.startswith("services.media.")
                 else f"assets_{module.rsplit('.', 1)[-1]}"

@@ -1,3 +1,4 @@
+import { registerLogisticsIpc } from "./logistics-ipc";
 import { validateTitlebarMenu } from "./app-shell/titlebar-menu";
 import { validateConversationLinkMenu } from "./conversations/conversation-link-menu";
 import { isAmazonV2Settings } from "./lxeskill/amazon-v2-settings";
@@ -13,6 +14,8 @@ import type {
   DesktopCloudEnrollmentSelection,
   DesktopCloudState,
   DesktopHealth,
+  DesktopLogisticsSettingsState,
+  DesktopLogisticsProfileInput,
   DesktopInputAssetSlot,
   DesktopAmazonV2Settings,
   DesktopInputAttachmentPayload,
@@ -91,6 +94,9 @@ export interface DesktopIpcApplication {
   syntheticPerformerOutputPath(taskId: string): string;
   listInputAssets(): Promise<DesktopInputAssetSlot[]>;
   inputAssetSlotDirectory(slot: string): Promise<string>;
+  getLogisticsSettings(): Promise<DesktopLogisticsSettingsState>;
+  saveLogisticsProfile(input: DesktopLogisticsProfileInput, revision: number): Promise<DesktopLogisticsSettingsState>;
+  deleteLogisticsProfile(id: string, revision: number): Promise<DesktopLogisticsSettingsState>;
   getAmazonV2Settings(): Promise<DesktopAmazonV2Settings>;
   saveAmazonV2Settings(input: unknown): Promise<DesktopAmazonV2Settings>;
   registerConversationFiles(paths: string[]): DesktopInputAttachmentPayload[];
@@ -302,6 +308,7 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
     if (error) throw new Error(error);
   });
   ipcMain.handle(IPC_CHANNELS.listInputAssets, () => application.listInputAssets());
+  registerLogisticsIpc(ipcMain, application);
   ipcMain.handle(IPC_CHANNELS.getAmazonV2Settings, (event) => {
     trustedWorkspaceSender(event);
     return application.getAmazonV2Settings();

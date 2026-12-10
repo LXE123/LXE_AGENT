@@ -9,9 +9,10 @@ import { Notice } from "../../shared/ui/notice";
 import { useContext, useId, useState, type ReactNode } from "react";
 import { ICON } from "../../shared/icon-size";
 import { useSkillsQuery } from "../../api/queries";
-import { workbenchTaskView, workbenchTools, type WorkbenchIndexView, type WorkbenchView, type WorkbenchToolView } from "../../shared/navigation";
+import { FBA_LOGISTICS_REVIEW_TASK_ID, workbenchTaskView, workbenchTools, type WorkbenchIndexView, type WorkbenchView, type WorkbenchToolView } from "../../shared/navigation";
 import { useUiText } from "../../shared/i18n";
 import { skillTaskIcon } from "./skill-task-icons";
+import { FBA_LOGISTICS_SKILL } from "./fba-logistics-run";
 import {
   ALL_TASK_TYPES, filterDirectoryTasks, groupDirectoryTasks, readTaskTypeFilter, resolveTaskTypeFilter, storeTaskTypeFilter,
   type DirectoryTask,
@@ -72,10 +73,20 @@ export function WorkbenchIndex({
     },
   };
   const views: WorkbenchIndexView[] = ["tasks", "tools"];
-  // Skill tasks come from the installed skills' own task forms, grouped by the skill's `metadata.type`.
   const skills = useSkillsQuery(ready && view === "tasks");
   const skillItems = skills.data?.items ?? [];
-  const groups = view === "tasks" ? groupDirectoryTasks(skillItems, t, typeCatalog) : [];
+  // FBA logistics ships a dedicated page and supplies its directory entry here.
+  const groups = view === "tasks" ? groupDirectoryTasks(skillItems.map(skill => skill.name === FBA_LOGISTICS_SKILL ? {
+    name: skill.name,
+    type: "amazon_fba",
+    tasks: [{
+      id: FBA_LOGISTICS_REVIEW_TASK_ID,
+      title: t.fbaLogistics.title,
+      summary: t.fbaLogistics.subtitle,
+      icon: "truck",
+      fields: [],
+    }],
+  } : skill), t, typeCatalog) : [];
   const taskCount = groups.reduce((count, group) => count + group.tasks.length, 0);
   const [selectedType, setSelectedType] = useState(() => readTaskTypeFilter(window.localStorage));
   const [query, setQuery] = useState("");

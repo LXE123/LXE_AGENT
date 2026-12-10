@@ -9,6 +9,7 @@ import { cloudIdentity } from "./cloud-identity";
 import type { DesktopConfirmation } from "./confirmation-dialog";
 import { desktopSuccessNotice, type DesktopNoticeState } from "./notice-model";
 import { initialOnboardingDismissed, storeOnboardingDismissed } from "./onboarding-preference";
+import { useLogisticsSettings } from "./use-logistics-settings";
 import {
   desktopSettingsForm, desktopSettingsFormAfterClear, desktopSettingsSectionHasForm, desktopYacangCredentialsChanged,
   type DesktopIntegrationName, type DesktopSettingsFormValue, type DesktopSettingsSection, type ErpIntegrationName,
@@ -30,6 +31,8 @@ export function useDesktopSettings() {
   const [activeErp, setActiveErp] = useState<ErpIntegrationName>("mabangTms");
   const [activeSettingsSection, setActiveSettingsSection] = useState<DesktopSettingsSection>("account");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const logistics = useLogisticsSettings(desktop, settingsOpen || (!setup?.complete && !onboardingDismissed && activeSettingsSection === "logistics"));
+  const [logisticsLeave, setLogisticsLeave] = useState<(() => void) | null>(null);
   const [updateCheckRequest, setUpdateCheckRequest] = useState(0);
   const [saving, setSaving] = useState(false);
   const [credentialBusy, setCredentialBusy] = useState(false);
@@ -50,7 +53,7 @@ export function useDesktopSettings() {
     noticeSequence.current += 1;
     setNotice(desktopSuccessNotice(noticeSequence.current, message));
   };
-  const closeSettings = (): void => {
+  const closeSettingsNow = (): void => {
     setConfirmation(null);
     setCloudBindingDialogOpen(false);
     setCloudEnrollment(null);
@@ -58,6 +61,22 @@ export function useDesktopSettings() {
     setCloudEnrollmentError("");
     setSettingsOpen(false);
     setUpdateCheckRequest(0);
+  };
+  const leaveLogistics = (proceed: () => void): void => {
+    if (activeSettingsSection === "logistics" && logistics.mutating) return;
+    if (logistics.dirty) {
+      setLogisticsLeave(() => proceed);
+      return;
+    }
+    logistics.discard();
+    proceed();
+  };
+  const closeSettings = (): void => leaveLogistics(closeSettingsNow);
+  const confirmLogisticsLeave = (): void => {
+    if (!logisticsLeave) return;
+    logistics.discard();
+    setLogisticsLeave(null);
+    logisticsLeave();
   };
 
   useEffect(() => {
@@ -412,8 +431,11 @@ export function useDesktopSettings() {
     }
   };
   const selectSettingsSection = (section: DesktopSettingsSection): void => {
-    setActiveSettingsSection(section);
-    window.requestAnimationFrame(() => sectionHeadingRef.current?.focus());
+    if (section === activeSettingsSection) return;
+    leaveLogistics(() => {
+      setActiveSettingsSection(section);
+      window.requestAnimationFrame(() => sectionHeadingRef.current?.focus());
+    });
   };
   const openSettings = (section: DesktopSettingsSection = "status"): void => {
     setForm(desktopSettingsForm(setup));
@@ -427,19 +449,21 @@ export function useDesktopSettings() {
       setError(cause instanceof Error ? cause.message : String(cause));
     });
   };
-  const dismissOnboarding = (): void => {
+  const dismissOnboarding = (): void => leaveLogistics(() => {
     storeOnboardingDismissed();
     setOnboardingDismissed(true);
-  };
+  });
 
   return {
     status: "ready" as const, desktop, setup, form, health, cloud,
     onboarding: !setup.complete && !onboardingDismissed,
     appGeneration, settingsOpen, activeSettingsSection, activeErp, sectionHeadingRef,
+    logistics, logisticsLeavePending: logisticsLeave !== null,
     updateCheckRequest, saving, credentialBusy, restarting, confirmation, notice, error,
     cloudActivating, cloudEnrollment, cloudEnrollmentError, cloudPassword, cloudBindingDialogOpen,
     actions: {
       openSettings, closeSettings, selectSettingsSection, selectErp: setActiveErp,
+      confirmLogisticsLeave, cancelLogisticsLeave: () => setLogisticsLeave(null),
       requestUpdateCheck: () => setUpdateCheckRequest(value => value + 1),
       updateForm, save, selectWorkspace, selectZiniaoApp, selectZiniaoWebDriverDirectory, openLogsDirectory,
       saveLocalCredential, deleteLocalCredential, clearIntegration,

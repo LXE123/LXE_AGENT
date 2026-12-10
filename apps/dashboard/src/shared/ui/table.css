@@ -18,7 +18,7 @@
   font-size: var(--font-size-ui);
 }
 
-.ui-table > :is(thead, tbody) > tr > :is(th, td) {
+.ui-table:where(:not([data-variant="plain"])) > :is(thead, tbody) > tr > :is(th, td) {
   padding: var(--space-10) var(--space-12);
   text-align: start;
   vertical-align: top;
@@ -32,7 +32,11 @@
   }
 }
 
-.ui-table > thead > tr > th {
+.ui-table[data-variant="plain"] > :is(thead, tbody) > tr > :is(th, td) {
+  padding: 0;
+}
+
+.ui-table:where(:not([data-variant="plain"])) > thead > tr > th {
   border-bottom: 1px solid var(--border);
   color: var(--text-soft);
   font-size: var(--font-size-small);
@@ -46,6 +50,6 @@
   background: var(--surface);
 }
 
-.ui-table > tbody > tr:not(:last-child) > :is(th, td) {
+.ui-table:where(:not([data-variant="plain"])) > tbody > tr:not(:last-child) > :is(th, td) {
   border-bottom: 1px solid var(--fill);
 }
