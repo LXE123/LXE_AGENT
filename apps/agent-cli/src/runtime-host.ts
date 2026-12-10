@@ -271,7 +271,7 @@ export function createAgentRuntimeHost(
       await refreshMcpConfig();
     },
     setMcpEnabled: async (serverName, enabled) => {
-      await withMcpConfigLock(mcpConfigPath, () => isManagedMcp(serverName)
+      await withMcpConfigLock(mcpConfigPath, () => managedMcps.some(server => server.name === serverName)
         ? setManagedMcpEnabled(mcpConfigPath, serverName, enabled)
         : setMcpServerEnabled(mcpConfigPath, serverName, enabled));
       await refreshMcpConfig();

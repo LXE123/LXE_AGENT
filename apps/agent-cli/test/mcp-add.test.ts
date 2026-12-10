@@ -95,3 +95,35 @@ test("a namespace collision in user configuration is reported without overwritin
     expect(loadMcpConfig(path, {}).servers).toHaveLength(1);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test("standalone host disables an existing lxe-desktop user entry via servers instead of managed_enabled", async () => {
+  const source = repositoryRoot(import.meta.dir);
+  const root = mkdtempSync(join(tmpdir(), "mcp-standalone-desktop-name-"));
+  const configDir = join(root, "config");
+  const configPath = join(configDir, "mcp_servers.local.json");
+  mkdirSync(configDir);
+  writeFileSync(join(configDir, "auth.json"), JSON.stringify({ zhipuai: { type: "api_key", key: "fixture" } }));
+  writeFileSync(configPath, JSON.stringify({ servers: { "lxe-desktop": { command: "node", enabled: true } } }));
+
+  const host = createAgentRuntimeHost({
+    dataRoot: root,
+    legacyWorkspace: resolveWorkspaceContext(root),
+    skillsRoot: root,
+    userSkillsRoot: join(root, "user-skills"),
+    llmConfigRoot: join(source, "config/llm"),
+    environment: { AGENT_LLM_PROVIDER: "zhipuai", LOCAL_LOGS_ENABLED: "0", LXE_DATA_SERVER_ENABLED: "0" },
+    emitter: { emit: async () => {}, typing: async () => {} },
+  });
+  try {
+    await host.start();
+    await host.dashboardCall({ operation: "mcp.servers.update", input: { name: "lxe-desktop", enabled: false } });
+    const listed = await host.dashboardCall({ operation: "mcp.servers.list", input: {} });
+    expect(listed.items.find(item => item.name === "lxe-desktop")?.enabled).toBe(false);
+    expect(JSON.parse(readFileSync(configPath, "utf8"))).toEqual({
+      servers: { "lxe-desktop": { command: "node", enabled: false } },
+    });
+  } finally {
+    await host.stop();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

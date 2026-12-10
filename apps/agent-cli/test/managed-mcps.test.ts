@@ -101,3 +101,15 @@ test("desktop keeps the legacy launch default until a managed switch is saved", 
   expect(loadDesktop()?.enabled).toBe(true);
   expect(readMcpConfigDocument(path)).toEqual({ managed_enabled: { imagegen: false, lxe_desktop: true } });
 });
+
+test("invalid servers field preserves managed toggles while still reporting the servers error", () => {
+  writeFileSync(path, JSON.stringify({ servers: [], managed_enabled: { lxe_desktop: false } }));
+  const managed = collectManagedMcps(root, { ...desktopLaunch });
+  const overrides = readManagedMcpEnabled(path);
+  expect(overrides).toEqual({ lxe_desktop: false });
+
+  const config = mergeManagedMcps(loadMcpConfig(path, {}), managed, overrides);
+  expect(config.servers.find(server => server.name === "lxe_desktop")?.enabled).toBe(false);
+  expect(config.errors).toEqual([expect.stringMatching(/servers must be an object/i)]);
+  expect(config.errors?.[0]).toContain(path);
+});

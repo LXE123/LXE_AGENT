@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import { DESKTOP_MCP_META, DESKTOP_MCP_NAME, VIDEO_CREDENTIAL_PIPE, VIDEO_CREDENTIAL_TOKEN } from "@lxe/desktop-protocol";
 import { imageMcp } from "@lxe/imagegen-mcp/manifest";
@@ -76,9 +77,9 @@ function switchMap(value: unknown): Record<string, unknown> {
 export function readManagedMcpEnabled(configPath: string): Record<string, boolean> {
   let root: Record<string, unknown>;
   try {
-    root = readMcpConfigDocument(configPath);
+    root = switchMap(JSON.parse(readFileSync(configPath, "utf8")));
   } catch {
-    // loadMcpConfig reports document errors. Managed services can still use their defaults.
+    // loadMcpConfig reports unreadable or malformed JSON. Managed services can still use their defaults.
     return {};
   }
   return Object.fromEntries([
