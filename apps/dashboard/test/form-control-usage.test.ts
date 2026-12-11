@@ -162,9 +162,7 @@ const embeddedSelectors = new Set([
   ".tool-sidebar-theme .file-document-toolbar select:focus-visible",
   ".tool-sidebar-theme .file-pdf-navigation input:focus-visible",
   ".tool-sidebar-theme .file-zoom-bar select:focus-visible",
-  // Conversation composer and selection comment.
-  ".conversation-compose-box > textarea",
-  ".conversation-compose-box > textarea::placeholder",
+  // Selection comment.
   ".selection-quote-card textarea",
   // Conversation question options keep their own radio/checkbox layout.
   ".user-question-option input",

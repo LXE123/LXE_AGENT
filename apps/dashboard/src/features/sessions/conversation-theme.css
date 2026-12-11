@@ -51,26 +51,6 @@
   color: var(--danger);
 }
 
-/* Colors only: retain the existing geometry, typography and behavior.
-   CDS purpose tokens inform the palette; applying them here is an LXE adaptation. */
-.conversation-compose-box.conversation-chrome-theme {
-  --surface: var(--surface-popover);
-  background: var(--surface);
-  border-color: var(--border);
-}
-.conversation-compose-box.conversation-chrome-theme:has(.reference-editor:focus) {
-  outline: 1px solid transparent;
-  outline-offset: 0;
-  border-color: var(--focus-color);
-  box-shadow: var(--focus-glow-shadow), var(--composer-shadow);
-}
-:root .conversation-compose-box.conversation-chrome-theme .reference-composer {
-  --composer-reference-color: var(--accent);
-  --composer-reference-hover: var(--accent-soft);
-}
-.conversation-chrome-theme .input-attachment-chip { background: var(--fill); }
-.conversation-drop-hint.conversation-chrome-theme { color: var(--accent); }
-
 /* A quiet, flat user-message surface; references and metadata inherit the
    same semantic colors without changing assistant messages or bubble geometry. */
 .user-message-preview[data-truncated] {

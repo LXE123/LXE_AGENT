@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { deriveComposerState } from "../../../src/features/sessions/composer-state";
+import { deriveComposerState } from "../../../src/features/sessions/composer/composer-state";
 
 const initial = {
   runtimeReady: true, hasApproval: false, hasQuestion: false,

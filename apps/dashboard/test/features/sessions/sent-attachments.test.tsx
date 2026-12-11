@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { UnifiedConversationRow } from "../../../src/features/sessions/view";
 import { partitionSentAttachments } from "../../../src/features/sessions/sent-attachments";
-import { FILE_TYPE_ICONS, attachmentSuffix } from "../../../src/features/sessions/file-attachment-display";
+import { FILE_TYPE_ICONS, attachmentSuffix, fileExtensionLabel } from "../../../src/features/sessions/file-attachment-display";
 import type { ConversationRow } from "../../../src/features/sessions/presentation";
 
 const image = { attachment_id: "image", name: "photo.png", size_bytes: 1, media_type: "image/png" };
@@ -39,6 +39,13 @@ test("queued attachments show one status with the message, including when there 
   const withText = markup([file], "Message text", "queued");
   expect(withText.match(/role="status">已排队/g)).toHaveLength(1);
   expect(withText).toMatch(/<article class="message-card role-user">.*已排队<\/div><\/article>/);
+});
+test("output icon labels stay compact without truncating the attachment suffix", () => {
+  expect(fileExtensionLabel("report.xlsx")).toBe("XLSX");
+  expect(fileExtensionLabel("notes.markdown")).toBe("MARKD");
+  expect(attachmentSuffix("notes.markdown")).toBe("MARKDOWN");
+  expect(fileExtensionLabel("README")).toBe("FILE");
+  expect(attachmentSuffix("README")).toBe("");
 });
 test("sent file cards share the draft icon and extension display", () => {
   const attachments = ["orders.csv", "page.html", "old.xls", "new.xlsx", "archive.zip", "README"]

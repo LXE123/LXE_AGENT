@@ -45,7 +45,8 @@
 | 设置页 | [settings-theme.css](../../../apps/dashboard/src/desktop/settings-theme.css) |
 | 能力页与详情 | [theme.css](../../../apps/dashboard/src/features/capabilities/theme.css) |
 | 定时任务列表、详情与编辑器 | [AutomationsPage.tsx](../../../apps/dashboard/src/features/automations/AutomationsPage.tsx)、[theme.css](../../../apps/dashboard/src/features/automations/theme.css) |
-| 会话输入、文件与消息 | [conversation-theme.css](../../../apps/dashboard/src/features/sessions/conversation-theme.css) |
+| 会话输入框、工具栏与草稿附件 | [composer.css](../../../apps/dashboard/src/features/sessions/composer/composer.css) |
+| 消息与已发送的附件 | [conversation-theme.css](../../../apps/dashboard/src/features/sessions/conversation-theme.css)、[attachments.css](../../../apps/dashboard/src/styles/attachments.css) |
 | 控件的名称与补充说明 | [tooltip.tsx](../../../apps/dashboard/src/shared/ui/tooltip.tsx)，用法见[提示气泡](components/tooltip.md) |
 | 加载进度、空态与行内错误 | [spinner.tsx](../../../apps/dashboard/src/shared/ui/spinner.tsx)、[feedback.tsx](../../../apps/dashboard/src/shared/ui/feedback.tsx)，用法见[加载、空态与错误](components/feedback.md) |
 | 会话侧栏 | [sidebar-theme.css](../../../apps/dashboard/src/features/sessions/sidebar-theme.css) |

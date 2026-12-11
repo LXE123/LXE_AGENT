@@ -14,6 +14,13 @@ export const FILE_TYPE_ICONS: Record<string, string> = {
   XLSX: xlsxIcon,
 };
 
+// The compact fallback icon has room for five characters. The file details
+// below the filename still show the complete suffix, if there is one.
+export function fileExtensionLabel(name: string): string {
+  const match = /\.([a-z0-9]{1,8})$/i.exec(name.trim());
+  return match?.[1] ? match[1].slice(0, 5).toUpperCase() : "FILE";
+}
+
 export function attachmentSuffix(name: string): string {
   const dot = name.lastIndexOf(".");
   return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toUpperCase() : "";
