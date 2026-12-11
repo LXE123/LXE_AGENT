@@ -6,51 +6,10 @@ import { elementScroll, useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown } from "lucide-react";
 import { ICON } from "../../shared/icon-size";
 import { useScrollFollowInput } from "./use-scroll-follow-input";
-import { processId } from "./process";
+import { conversationLayout, processId } from "./conversation-layout";
 import type { ConversationRow } from "./presentation";
 import { useUiText } from "../../shared/i18n";
 import "./conversation-theme.css";
-
-function toolCardGroup(row: ConversationRow | undefined) {
-  if (row?.kind !== "tool") return;
-  const tool = row.item?.kind === "tool" ? row.item.tool : undefined;
-  // Questions can turn into a standalone answer summary when the user replies.
-  if (tool && tool.name !== "ask_user_question") return processId(row);
-}
-
-function rowBottomPadding(row: ConversationRow, next: ConversationRow | undefined) {
-  if (row.kind === "compaction" || next?.kind === "compaction") return 12;
-  // The label and the first answer line have different insets inside their rows.
-  if (row.kind === "process" && toolCardGroup(next) === row.id) return 14;
-  if (next?.presentation === "final" && toolCardGroup(row) === processId(next)) return 13;
-  // The status control and the first text line already have vertical insets.
-  if (next && row.turnId === next.turnId) {
-    if ((row.kind === "process" || row.kind === "status") && next.presentation === "final") return 6;
-    if (row.presentation === "final" && next.kind === "artifacts") return 14;
-  }
-  if (row.kind === "process" || row.presentation === "final") return 8;
-  return row.presentation === "process" ? 6 : 12;
-}
-
-function isBlankTextRow(row: ConversationRow) {
-  return row.item?.kind === "text" && row.item.status !== "error" && !row.item.text.trim();
-}
-
-function omitBlankRowsAroundTools(source: ConversationRow[]) {
-  const rows: ConversationRow[] = [];
-  for (let i = 0; i < source.length; i++) {
-    const row = source[i]!;
-    rows.push(row);
-    const group = row.kind === "process" ? row.id : toolCardGroup(row);
-    if (!group) continue;
-    let next = i + 1;
-    while (next < source.length && isBlankTextRow(source[next]!) && processId(source[next]!) === group) next++;
-    const following = source[next];
-    if (toolCardGroup(following) === group ||
-      (row.kind === "tool" && following?.presentation === "final" && processId(following) === group)) i = next - 1;
-  }
-  return rows;
-}
 
 export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasNewer, loadOlder, loadNewer, jumpToLatest, onVisibleGroups, pageError, empty, connection = "attached", onFollowingChange, followingIntent = true, historyTarget, jumpVersion = 0, retryLatest = false }: {
   connection?: "attached" | "detached"; onFollowingChange?: (following: boolean) => void; jumpVersion?: number; retryLatest?: boolean;
@@ -60,7 +19,7 @@ export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasN
   jumpToLatest: () => void; onVisibleGroups: (groups: string[]) => void; pageError: string; empty?: React.ReactNode;
 }) {
   const t = useUiText();
-  const rows = React.useMemo(() => omitBlankRowsAroundTools(sourceRows), [sourceRows]);
+  const { rows, layoutAt } = React.useMemo(() => conversationLayout(sourceRows), [sourceRows]);
   const root = useRef<HTMLDivElement>(null);
   const initial = useRef(false);
   const feed = useRef<HTMLDivElement>(null);
@@ -79,14 +38,6 @@ export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasN
   const [focusedAnswer, setFocusedAnswer] = useState<string>();
   const answerAt = (target: EventTarget | null) => target instanceof Element
     ? target.closest<HTMLElement>("[data-answer-id]")?.dataset.answerId : undefined;
-  const answerByTurn = new Map<string, string>();
-  const answerByGroup = new Map<string, string>();
-  for (const row of rows) if (row.kind === "answer_meta") {
-    if (row.turnId) answerByTurn.set(row.turnId, row.id);
-    answerByGroup.set(row.groupId, row.id);
-  }
-  const answerId = (row: ConversationRow) => row.presentation === "final" || row.kind === "artifacts" || row.kind === "answer_meta"
-    ? answerByTurn.get(row.turnId) ?? answerByGroup.get(row.groupId) : undefined;
   const getItemKey = useCallback((index: number) => rows[index]!.id, [rows]);
   // Direct DOM updates only re-render React when the visible range changes, and they only
   // position rows the virtualizer still lists. Opening a process at the top first renders
@@ -326,11 +277,7 @@ export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasN
       <div className="conversation-feed" ref={setFeed} style={{ position: "relative", paddingBlock: rows.length ? 0 : undefined, minHeight: rows.length ? undefined : "100%" }}>
         {!rows.length ? empty : items.map((item) => {
           const row = rows[item.index]!;
-          const group = toolCardGroup(row);
-          const joinsPrevious = group !== undefined && group === toolCardGroup(rows[item.index - 1]);
-          const joinsNext = group !== undefined && group === toolCardGroup(rows[item.index + 1]);
-          const answer = answerId(row);
-          const paddingBottom = joinsNext ? 0 : rowBottomPadding(row, rows[item.index + 1]);
+          const { joinsPrevious, joinsNext, paddingBottom, answerId: answer } = layoutAt(item.index);
           return <div key={item.key} ref={virtual.measureElement} data-index={item.index}
             data-conversation-row={row.id} data-display-group={row.groupId}
             data-tool-joins-previous={joinsPrevious || undefined} data-tool-joins-next={joinsNext || undefined}

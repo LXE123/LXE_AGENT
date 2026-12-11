@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
+import { processId } from "./conversation-layout";
 import type { ConversationRow } from "./presentation";
 
 export interface ProcessState { status: string; expanded: boolean }
-export const processId = (row: ConversationRow): string => `process:${row.turnId || row.groupId}`;
 export function processHeaders(rows: ConversationRow[]): ConversationRow[] {
   const statuses = new Map(rows.filter(row => row.kind === "status").map(row => [row.turnId || row.groupId, row]));
   const headers = new Map<string, ConversationRow>();
