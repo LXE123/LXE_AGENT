@@ -1,7 +1,8 @@
 import type { JsonObject } from "@lxe/protocol";
 import type { ToolExposure } from "../registry";
 
-export type McpTransportKind = "stdio" | "streamable-http";
+/** "host" is only available through an injected transport, never through user configuration. */
+export type McpTransportKind = "stdio" | "streamable-http" | "host";
 export type McpProtocolMode = "auto" | "legacy" | "2026-07-28";
 
 export interface McpOAuthSettings {

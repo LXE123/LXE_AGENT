@@ -37,6 +37,8 @@ agentcli 从两层配置组装会话可用的 MCP 服务。默认配置文件为
 - **用户和预置服务**的连接定义存放在 JSON 的 `servers`（或 `mcpServers`）中，每项通过自己的 `enabled` 字段启停。桌面同步的 `team-skills` 也属于这一层。
 - **宿主管理的服务**由 agentcli 在启动时提供，包括 `imagegen`、`videogen`，以及桌面提供启动参数时的 `lxe_desktop`。如果用户定义与当前托管服务的工具命名空间相同（如 `lxe-desktop` 和 `lxe_desktop`），宿主记录冲突并采用托管定义。用户 JSON 损坏时，宿主报告解析错误并继续加载托管服务。
 
+托管服务还可以由 Electron 在握手时注入，详见 [Host MCP](../../../desktop/gateway/agent-protocol.md#host-mcp)。这类服务只在桌面会话中通过 `codemode` 提供。设置页会显示 `host` 传输类型，各服务单独开关，只有开关写入 `managed_enabled`。连接和服务定义随当前 agentcli 进程结束。独立运行的 `agent-cli mcp list` 无法查看这个进程里的注入服务，用户 JSON、添加服务和预置同步也不接受 `host` 传输类型。
+
 托管服务共用 JSON 顶层的 `managed_enabled` 开关。对每个服务，优先读取这里的布尔值，其次读取旧字段 `builtin_enabled`，最后使用启动默认值。图像和视频服务默认启用。桌面通过 `LXE_DESKTOP_MCP_ENABLED` 传入旧数据库的选择，值为 `"0"` 时默认停用。管理页切换托管服务时，agentcli 将选择写入 `managed_enabled` 并清理该服务的旧字段。配置文件损坏时，写操作返回实际错误并保留原文件。
 
 桌面每次启动 Harness 时，通过 `sync_mcp_server_presets` RPC 传入[产品预置配置](../../../../config/mcp_servers.default.json)。Harness 加锁读取自己的用户配置，补齐缺失的 `team-skills`（默认启用并设为 `"shared": true`），并同步其 `transport`、`url`、`shared` 和服务简介（`connector_description`）。已有的启用开关、OAuth 设置、请求头及其他服务保留。配置没有变化时不写文件，损坏的 JSON 或冲突配置报告实际错误，不覆盖原文件；桌面把该错误记为警告后照常启动，只是本次未补齐预置服务。新安装和升级使用同一流程，用户删除的 `team-skills` 会在下次桌面启动时补回；要停用它，请关闭开关。

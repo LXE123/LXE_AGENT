@@ -58,7 +58,10 @@ export class McpManager {
     const fingerprint = (server: McpServerConfig) => JSON.stringify(server, (_key, value) => value instanceof Set ? [...value].sort() : value);
     const desired = new Map(config.servers.map(server => [server.name, server]));
     for (const [name, entry] of this.entries) {
-      if (desired.has(name) && fingerprint(entry.config) === fingerprint(desired.get(name)!)) {
+      // An idle session can miss an entire off/on cycle. Reacquire its revoked
+      // host lease even when the current config matches its previous snapshot.
+      const lostHostLease = entry.config.transport === "host" && entry.state === "disconnected";
+      if (!lostHostLease && desired.has(name) && fingerprint(entry.config) === fingerprint(desired.get(name)!)) {
         desired.delete(name);
         continue;
       }

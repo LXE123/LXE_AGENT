@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { extname, join } from "node:path";
-import { DESKTOP_MCP_META, DESKTOP_MCP_NAME, VIDEO_CREDENTIAL_PIPE, VIDEO_CREDENTIAL_TOKEN } from "@lxe/desktop-protocol";
+import { DESKTOP_MCP_META, DESKTOP_MCP_NAME, VIDEO_CREDENTIAL_PIPE, VIDEO_CREDENTIAL_TOKEN, type HostMcpManifest } from "@lxe/desktop-protocol";
 import { imageMcp } from "@lxe/imagegen-mcp/manifest";
 import { videoMcp } from "@lxe/videogen-mcp/manifest";
 import { mcpNamespace, readMcpConfigDocument, writeMcpConfigDocument, type McpConfig, type McpServerConfig } from "@lxe/runtime";
@@ -63,10 +63,20 @@ export function generationMcpConfigs(dataRoot: string, environment: Environment)
   }));
 }
 
-export function collectManagedMcps(dataRoot: string, environment: Environment): McpServerConfig[] {
+export function collectManagedMcps(dataRoot: string, environment: Environment, hostServers: readonly HostMcpManifest[] = []): McpServerConfig[] {
   const servers = generationMcpConfigs(dataRoot, environment);
   const desktop = takeDesktopMcpConfig(environment);
   if (desktop) servers.push(desktop);
+  for (const { name, title, description, enabled } of hostServers) {
+    if (isManagedMcp(name)) throw new Error(managedMcpReserveError(name));
+    servers.push({
+      name, enabled, shared: true, transport: "host", protocolMode: "2026-07-28",
+      command: "", args: [], cwd: "", env: {}, url: "", headers: {}, envHeaders: {}, bearerTokenEnvVar: "",
+      connectorId: name, connectorName: title, connectorDescription: description,
+      startupTimeoutMs: 10_000, toolTimeoutMs: 30_000, enabledTools: new Set(), disabledTools: new Set(),
+      exposure: "codemode", platforms: ["desktop"], callerMetadataKey: DESKTOP_MCP_META,
+    });
+  }
   return servers;
 }
 

@@ -9,6 +9,7 @@ import { registerMcpDiscoveryTools } from "./mcp-discovery";
 import { renderMcpServerDirectory } from "./mcp-server-directory";
 import { SessionMcpPool, sessionMcpConfig, sharedMcpServers } from "./session-mcp";
 import { SessionTitleService, TaskTitleService } from "@lxe/runtime";
+import type { Transport } from "@modelcontextprotocol/client";
 import { withManagedModels, managedCredentialFor, managedTargetKey, singleManagedState, loadLlmProviderCatalog, type ManagedLlmState } from "@lxe/core";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -27,6 +28,7 @@ import {
   type ManagedLlmCredential,
   type ManagedLlmTarget,
   type McpServerPreset,
+  type HostMcpManifest,
 } from "@lxe/desktop-protocol";
 import { assertWorkspaceAvailable, createLogger, type Logger } from "@lxe/core";
 import {
@@ -73,6 +75,7 @@ export interface AgentRuntimeHostOptions {
   legacyWorkspace: WorkspaceContext;
   environment: Environment;
   emitter: RuntimeEmitter;
+  hostMcp?: { servers: readonly HostMcpManifest[]; transport(name: string): Transport };
   allowedSkillTypes?: ReadonlySet<string>;
   knownSkillTypes?: ReadonlySet<string>;
   managedLlmState?: ManagedLlmState;
@@ -140,7 +143,9 @@ export function createAgentRuntimeHost(
     LXE_WORKSPACE_ROOT: join(options.dataRoot, "workspace"),
     PYTHONDONTWRITEBYTECODE: "1",
   };
-  const managedMcps = collectManagedMcps(options.dataRoot, environment);
+  const managedMcps = collectManagedMcps(options.dataRoot, environment, options.hostMcp?.servers);
+  const reservedMcp = (name: string) => isManagedMcp(name)
+    || managedMcps.some(server => mcpNamespace(server.name) === mcpNamespace(name));
   const databasePath = String(environment.LXE_AGENT_SQLITE_DB_PATH ?? "").trim()
     || join(options.dataRoot, "db", "agent.sqlite3");
   const store = new SqliteRuntimeStore(databasePath, { legacyWorkspace: options.legacyWorkspace });
@@ -232,7 +237,7 @@ export function createAgentRuntimeHost(
   registerMcpDiscoveryTools(tools, mcpConfig, store);
   const mcpAuth = new McpAuthStore(options.dataRoot);
   const sharedMcpPool = new SharedMcpConnectionPool(new OfficialMcpConnector(environment, undefined,
-    (name, url, rejected) => mcpAuth.token(name, url, rejected)));
+    (name, url, rejected) => mcpAuth.token(name, url, rejected), undefined, options.hostMcp?.transport));
   const refreshMcpConfig = async () => {
     Object.assign(mcpConfig, readMcpConfig());
     await sharedMcpPool.reconcile(sharedMcpServers(mcpConfig, options.dataRoot));
@@ -263,7 +268,7 @@ export function createAgentRuntimeHost(
     refreshMcpConfig,
     addMcpServer: async ({ name, ...definition }) => {
       await withMcpConfigLock(mcpConfigPath, () => {
-        if (isManagedMcp(name)) throw new DashboardRpcError("invalid_request", managedMcpReserveError(name));
+        if (reservedMcp(name)) throw new DashboardRpcError("invalid_request", managedMcpReserveError(name));
         const owner = readMcpConfig().servers.find(server => mcpNamespace(server.name) === mcpNamespace(name));
         if (owner) throw new DashboardRpcError("invalid_request", `MCP server already exists in ${mcpNamespace(name)}: ${owner.name}`);
         addMcpServer(mcpConfigPath, name, definition, environment, "");
@@ -361,7 +366,7 @@ export function createAgentRuntimeHost(
 
   return {
     syncMcpServerPresets: async servers => {
-      const reserved = servers.find(server => isManagedMcp(server.name));
+      const reserved = servers.find(server => reservedMcp(server.name));
       if (reserved) throw new Error(managedMcpReserveError(reserved.name));
       const result = await syncMcpServerPresets(mcpConfigPath, servers);
       await refreshMcpConfig();

@@ -7,6 +7,9 @@ import { parseManagedState, type ManagedLlmState } from "@lxe/core/managed-llm";
 import { parseJsonRpcEnvelope, parseJsonRpcJson, JsonRpcError,
   type JsonRpcId, type JsonRpcSuccess, type JsonRpcFailure, type JsonRpcResponse } from "./json-rpc";
 export * from "./json-rpc";
+import { parseHostMcpNotification, parseHostMcpServers, type HostMcpManifest, type HostMcpNotification } from "./host-mcp";
+export * from "./host-mcp";
+export * from "./host-mcp-bridge";
 export * from "./updates";
 import {
   desktopStreamBatchValidationError,
@@ -48,7 +51,7 @@ export type DesktopDraftAttachmentPayload = DesktopInputAttachmentPayload & {
   reference_key?: string;
 };
 
-export const AGENT_PROTOCOL_VERSION = 34 as const;
+export const AGENT_PROTOCOL_VERSION = 35 as const;
 
 /** Bounded process preview, independent of model stream sequence and wait cursors. */
 export type ExecTaskSnapshotPayload = {
@@ -116,6 +119,7 @@ export type AgentInitializePayload = {
   allowed_skill_types?: string[];
   known_skill_types?: string[];
   managed_llm_state?: ManagedLlmState;
+  host_mcp_servers?: HostMcpManifest[];
 };
 
 export type AgentCommandPayloads = {
@@ -330,8 +334,8 @@ export type AgentEvent =
 
 export type AgentNotification = AgentEvent extends infer E
   ? E extends AgentEvent ? { jsonrpc: "2.0"; method: E["type"]; params: Omit<E, "type"> } : never : never;
-export type AgentWireMessage = AgentCall | AgentResponse | AgentNotification;
-export type AgentServerOutput = AgentResponse | AgentNotification | AgentResponse[];
+export type AgentWireMessage = AgentCall | AgentResponse | AgentNotification | HostMcpNotification;
+export type AgentServerOutput = AgentResponse | AgentNotification | HostMcpNotification | AgentResponse[];
 
 export type DesktopComponentState = "stopped" | "starting" | "ready" | "error";
 
@@ -903,6 +907,7 @@ const validateRequestPayload = (command: AgentCommand, payload: Record<string, u
       requireText("llm_config_root");
       requireText("data_root");
       requireWorkspace(payload.legacy_workspace, "initialize.legacy_workspace");
+      if (payload.host_mcp_servers !== undefined) payload.host_mcp_servers = parseHostMcpServers(payload.host_mcp_servers);
       if (payload.managed_llm_state !== undefined) parseManagedState(payload.managed_llm_state);
       if (payload.allowed_skill_types !== undefined) requireStringArray("allowed_skill_types");
       if (payload.known_skill_types !== undefined) requireStringArray("known_skill_types");
@@ -1148,6 +1153,7 @@ export function decodeAgentEvent(notification: AgentNotification): AgentEvent {
 export function parseAgentWireValue(value: unknown): AgentWireMessage {
   const message = parseJsonRpcEnvelope(value);
   if (!("method" in message)) return message;
+  if (message.method.startsWith("host_mcp.")) return parseHostMcpNotification(message);
   if (!("id" in message) && agentEventTypes.has(message.method as AgentEvent["type"])) {
     const notification = message as AgentNotification;
     decodeAgentEvent(notification);

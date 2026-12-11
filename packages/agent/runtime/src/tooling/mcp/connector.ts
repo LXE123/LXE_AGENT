@@ -1,4 +1,4 @@
-import { Client, extractWWWAuthenticateParams, SdkHttpError, StreamableHTTPClientTransport, type ClientOptions } from "@modelcontextprotocol/client";
+import { Client, extractWWWAuthenticateParams, SdkHttpError, StreamableHTTPClientTransport, type ClientOptions, type Transport } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import type { JsonObject } from "@lxe/protocol";
 import type { Environment, Logger } from "@lxe/core";
@@ -25,6 +25,7 @@ export class OfficialMcpConnector implements McpConnector {
     private readonly clientFactory: (options: ClientOptions) => McpSdkClientPort = options => new Client({ name: "lxe-agent", version: "0.1.0" }, options),
     private readonly accessToken?: (name: string, url: string, rejectedToken?: string) => string | undefined | Promise<string | undefined>,
     private readonly logger?: Logger,
+    private readonly hostTransport?: (name: string) => Transport,
   ) {}
 
   async connect(server: McpServerConfig, signal?: AbortSignal): Promise<McpConnection> {
@@ -58,7 +59,7 @@ export class OfficialMcpConnector implements McpConnector {
       for (const listener of closeListeners) listener();
       closeListeners.clear();
     };
-    const transport = server.transport === "stdio"
+    const transport = server.transport === "host" ? this.openHostTransport(server.name) : server.transport === "stdio"
       ? new StdioClientTransport({
         command: server.command,
         args: server.args,
@@ -189,5 +190,10 @@ export class OfficialMcpConnector implements McpConnector {
     } finally {
       signal?.removeEventListener("abort", closeOnAbort);
     }
+  }
+
+  private openHostTransport(name: string): Transport {
+    if (!this.hostTransport) throw new Error(`Host MCP transport unavailable for ${name}`);
+    return this.hostTransport(name);
   }
 }
