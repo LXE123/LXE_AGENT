@@ -37,7 +37,9 @@ const allowed = {
   "features/sessions/image-views.tsx": 2, // attachment preview tile or file card, image group disclosure with rotating chevron.
   "features/sessions/permissions.tsx": 1, // Composer permission picker trigger.
   "features/sessions/sent-attachments.tsx": 1, // image preview tile.
-  "features/sessions/ConversationRows.tsx": 3, // Transcript disclosures and file cards.
+  "features/sessions/rows/ProcessRow.tsx": 1, // Process disclosure.
+  "features/sessions/rows/ToolCallRow.tsx": 1, // Tool disclosure.
+  "features/sessions/rows/TurnFileList.tsx": 1, // File card.
   "features/sessions/composer/ComposerAttachments.tsx": 1,
   "features/sessions/composer/ComposerContextMeter.tsx": 1,
   "features/sessions/composer/ComposerModelPicker.tsx": 1,
