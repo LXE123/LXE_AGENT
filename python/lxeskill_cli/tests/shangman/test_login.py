@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import errno
 import io
 import json
 import os
+import stat
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import Mock
 
 import pytest
 from PIL import Image
@@ -57,6 +60,17 @@ def test_long_path_challenge_png_and_private_state(context, long_dir, monkeypatc
     assert not path_exists(path) and store.read_token() == "test-token"
     store.clear()
     assert not path_exists(store.state_path)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX exclusive publish uses hard links")
+def test_prepare_writes_private_png_without_hard_links(context, monkeypatch):
+    _, store = context
+    monkeypatch.setattr(os, "link", Mock(side_effect=OSError(errno.ENOTSUP, "Operation not supported")))
+    image = png()
+    challenge = store.prepare("test-key", image)
+    path = filesystem_path(challenge["image_path"])
+    assert path.read_bytes() == image
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
 @pytest.mark.parametrize("captcha_code,ttl", [("Ab9X", 900), ("wr", 21600)])

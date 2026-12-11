@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
+import stat
 from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
@@ -361,6 +363,16 @@ async def _wait_for_file_url(
     )
 
 
+def _existing_file_mode(path: Path) -> int | None:
+    if os.name == "nt":
+        return None
+    try:
+        st = os.lstat(filesystem_path(path))
+    except FileNotFoundError:
+        return None
+    return stat.S_IMODE(st.st_mode) if stat.S_ISREG(st.st_mode) else None
+
+
 async def download_stock_sku_xlsx_from_url(
     file_url: str,
     *,
@@ -387,7 +399,7 @@ async def download_stock_sku_xlsx_from_url(
         if not body:
             raise StockSkuExportError("下载库存SKU导出xlsx返回空文件")
 
-    return atomic_write_bytes(target_path, body)
+    return atomic_write_bytes(target_path, body, file_mode=_existing_file_mode(target_path))
 
 
 @display_path_errors()

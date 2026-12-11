@@ -1,8 +1,10 @@
+import errno
 import os
 from pathlib import Path
 import re
 import stat
 from types import SimpleNamespace
+from unittest.mock import Mock
 from uuid import UUID
 
 import pytest
@@ -145,6 +147,62 @@ def test_atomic_open_publishes_only_complete_data(long_dir):
     assert not list(filesystem_path(long_dir).glob(".lxe-*.tmp"))
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX exclusive publish uses hard links")
+@pytest.mark.parametrize("errno_name", ["EOPNOTSUPP", "ENOTSUP", "ENOSYS", "EPERM"])
+def test_exclusive_publish_without_hard_links(tmp_path, monkeypatch, errno_name):
+    target = tmp_path / "private.bin"
+    monkeypatch.setattr(os, "link", Mock(side_effect=OSError(getattr(errno, errno_name), "unsupported")))
+    with fs.atomic_open(target, overwrite=False, file_mode=0o600) as stream:
+        stream.write(b"\x00private\xff")
+    assert target.read_bytes() == b"\x00private\xff"
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
+    assert not list(tmp_path.glob(".lxe-*.tmp"))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX exclusive publish uses hard links")
+def test_exclusive_copy_preserves_existing_target(tmp_path, monkeypatch):
+    target = tmp_path / "existing"
+    target.write_bytes(b"original")
+    monkeypatch.setattr(os, "link", Mock(side_effect=OSError(errno.ENOTSUP, "unsupported")))
+    with pytest.raises(FileExistsError):
+        with fs.atomic_open(target, overwrite=False) as stream:
+            stream.write(b"replacement")
+    assert target.read_bytes() == b"original"
+    assert not list(tmp_path.glob(".lxe-*.tmp"))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX exclusive publish uses hard links")
+def test_failed_exclusive_copy_removes_partial_target_and_temp(tmp_path, monkeypatch):
+    def fail_copy(source, destination):
+        destination.write(source.read(1))
+        raise OSError("copy interrupted")
+
+    target = tmp_path / "target"
+    monkeypatch.setattr(os, "link", Mock(side_effect=OSError(errno.ENOTSUP, "unsupported")))
+    monkeypatch.setattr(fs.shutil, "copyfileobj", fail_copy)
+    with pytest.raises(OSError, match="copy interrupted"):
+        with fs.atomic_open(target, overwrite=False) as stream:
+            stream.write(b"contents")
+    assert not target.exists()
+    assert not list(tmp_path.glob(".lxe-*.tmp"))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX exclusive publish uses hard links")
+def test_exclusive_copy_closes_fd_when_fdopen_fails(tmp_path, monkeypatch):
+    target = tmp_path / "target"
+    monkeypatch.setattr(os, "link", Mock(side_effect=OSError(errno.ENOTSUP, "unsupported")))
+    fdopen = Mock(side_effect=OSError("cannot open destination stream"))
+    monkeypatch.setattr(os, "fdopen", fdopen)
+    with pytest.raises(OSError, match="cannot open destination stream"):
+        with fs.atomic_open(target, overwrite=False) as stream:
+            stream.write(b"contents")
+    with pytest.raises(OSError) as closed:
+        os.fstat(fdopen.call_args.args[0])
+    assert closed.value.errno == errno.EBADF
+    assert not target.exists()
+    assert not list(tmp_path.glob(".lxe-*.tmp"))
+
+
 @pytest.mark.parametrize("atomic", [True, False])
 def test_copy_file_preserves_read_only_metadata(long_dir, atomic):
     source, target = long_dir / "source.bin", long_dir / "nested" / "copy.bin"
@@ -183,8 +241,27 @@ def test_failed_copy_preserves_destination_and_removes_read_only_temp(long_dir, 
         filesystem_path(source).chmod(0o600)
 
 
+def test_lock_through_symlink_parent_contends_with_real_path(tmp_path):
+    real = tmp_path / "real"
+    alias = tmp_path / "alias"
+    (real / "sub").mkdir(parents=True)
+    alias.mkdir()
+    link = alias / "link"
+    try:
+        link.symlink_to(real / "sub", target_is_directory=True)
+    except OSError as exc:
+        if os.name == "nt" and exc.winerror == 1314:  # ERROR_PRIVILEGE_NOT_HELD
+            pytest.skip(str(exc))
+        raise
+
+    with interprocess_lock(real / "app.lock"):
+        with pytest.raises(InterProcessLockTimeout):
+            with interprocess_lock(link / ".." / "app.lock", timeout_seconds=0):
+                pytest.fail("contending lock was acquired")
+
+
 def test_long_lock_reports_display_path_and_releases(long_dir):
-    lock = long_dir / "nested" / "process.lock"
+    lock = long_dir / "nested" / ".export.lock"
     with interprocess_lock(lock):
         with pytest.raises(InterProcessLockTimeout) as error:
             with interprocess_lock(filesystem_path(lock), timeout_seconds=0):

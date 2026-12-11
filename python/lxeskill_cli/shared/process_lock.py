@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import BinaryIO, Iterator
 
-from shared.filesystem import display_path, display_path_errors, ensure_dir, filesystem_path
+from shared.filesystem import display_path, display_path_errors, ensure_dir, filesystem_path, resolve_display_path
 
 
 class InterProcessLockTimeout(TimeoutError):
@@ -46,6 +46,17 @@ def _unlock(stream: BinaryIO) -> None:
     fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
 
 
+def _lock_path(path: str | Path) -> Path:
+    path = display_path(path).expanduser()
+    if os.name == "nt" and ".." in path.parts:
+        # Windows realpath normalizes ".." before it follows directory symlinks.
+        prefix = Path()
+        for part in path.parts:
+            prefix = resolve_display_path(prefix).parent if part == ".." else prefix / part
+        path = prefix
+    return filesystem_path(path.resolve())
+
+
 @contextmanager
 def interprocess_lock(
     path: str | Path,
@@ -54,7 +65,7 @@ def interprocess_lock(
     poll_seconds: float = 0.1,
     file_mode: int | None = None,
 ) -> Iterator[None]:
-    fs_lock_path = filesystem_path(os.path.abspath(Path(path).expanduser()))
+    fs_lock_path = _lock_path(path)
     ensure_dir(fs_lock_path.parent)
     deadline = time.monotonic() + max(0.0, float(timeout_seconds))
     with display_path_errors(), fs_lock_path.open("a+b") as stream:

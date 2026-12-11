@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import stat
 from io import BytesIO
 from pathlib import Path
 
@@ -89,6 +91,25 @@ async def _fake_auth_without_memcache(*args, **kwargs) -> MabangAuthContext:
 
 def _step_value(call: dict) -> str:
     return _form_value(call, "step")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
+def test_repeat_stock_sku_download_preserves_mode(monkeypatch, tmp_path):
+    session = _FakeSession([_FakeResponse(body=b"first export"), _FakeResponse(body=b"updated export")])
+    monkeypatch.setattr(stock, "external_http_session", session)
+
+    def download():
+        return asyncio.run(stock.download_stock_sku_xlsx_from_url(
+            "https://cos.example.test/stock.xlsx", delivery_no="SP260508022", batch_index=1, output_dir=tmp_path,
+        ))
+
+    first_path = download()
+    assert first_path.read_bytes() == b"first export"
+    os.chmod(first_path, 0o600)
+    assert download() == first_path
+    assert first_path.read_bytes() == b"updated export"
+    assert stat.S_IMODE(first_path.stat().st_mode) == 0o600
+    assert not list(tmp_path.glob(".lxe-*.tmp"))
 
 
 def test_export_stock_sku_names_runs_subtask_step2_and_parses_xlsx(monkeypatch, long_dir):
