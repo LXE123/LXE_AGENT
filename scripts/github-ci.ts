@@ -1,16 +1,17 @@
 import { githubApi, type RunCommand } from "./github-api";
 
 const windowsJob = "verify:source (Windows)";
-interface WorkflowRun { id: number; head_sha: string; status: string; html_url: string }
+interface WorkflowRun { id: number; head_sha: string; status: string; event: string; head_branch: string | null; html_url: string }
 interface Job { name: string; status: string; conclusion: string | null; html_url: string }
 
 export async function verifyWindowsCi(root: string, commit: string, run?: RunCommand): Promise<{ url?: string }> {
   try {
     const api = githubApi(root, run);
     const { workflow_runs } = api<{ workflow_runs: WorkflowRun[] }>("GET",
-      `actions/workflows/verify.yml/runs?head_sha=${commit}&status=completed&per_page=20`);
-    const runs = workflow_runs.filter(run => run.head_sha === commit && run.status === "completed");
-    if (!runs.length) throw new Error(`No completed verify.yml run for ${commit}`);
+      `actions/workflows/verify.yml/runs?branch=main&event=push&head_sha=${commit}&status=completed&per_page=20`);
+    const runs = workflow_runs.filter(run =>
+      run.head_sha === commit && run.status === "completed" && run.event === "push" && run.head_branch === "main");
+    if (!runs.length) throw new Error(`No completed main push verify.yml run for ${commit}`);
     const details: string[] = [];
     for (const run of runs) {
       const { jobs } = api<{ jobs: Job[] }>("GET", `actions/runs/${run.id}/jobs?per_page=100`);

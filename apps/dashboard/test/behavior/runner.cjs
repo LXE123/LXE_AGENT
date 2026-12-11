@@ -80,7 +80,6 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
   };
   const crash = Promise.withResolvers();
   try {
-    if (partition) clipboard.clear();
     // macOS otherwise shrinks shown windows to small CI displays, moving layout under test.
     win = new BrowserWindow({ width: 1200, height: 900, show: nativeFocus, alwaysOnTop: nativeFocus, enableLargerThanScreen: true,
       webPreferences: { partition, ...(catalog ? { webviewTag: true, preload: require.resolve("./catalog-preload.cjs") } : {}), offscreen: !nativeFocus, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });

@@ -3,9 +3,9 @@ import type { RunCommand } from "./github-api";
 import { verifyWindowsCi } from "./github-ci";
 
 const commit = "a".repeat(40);
-const run = { id: 42, status: "completed", head_sha: commit, html_url: "https://github.com/org/repo/actions/runs/42" };
+const run = { id: 42, status: "completed", event: "push", head_branch: "main", head_sha: commit, html_url: "https://github.com/org/repo/actions/runs/42" };
 const job = { name: "verify:source (Windows)", status: "completed", conclusion: "success", html_url: `${run.html_url}/job/1` };
-const runsPath = `repos/org/repo/actions/workflows/verify.yml/runs?head_sha=${commit}&status=completed&per_page=20`;
+const runsPath = `repos/org/repo/actions/workflows/verify.yml/runs?branch=main&event=push&head_sha=${commit}&status=completed&per_page=20`;
 const jobsPath = (id: number) => `repos/org/repo/actions/runs/${id}/jobs?per_page=100`;
 const fallback = "Wait for Windows CI or run bun run release:build without --trust-ci to verify locally.";
 
@@ -44,10 +44,14 @@ test("uses the workflow URL when the successful job has no URL", async () => {
 });
 for (const [name, runs] of [
   ["no runs", []], ["SHA mismatch", [{ ...run, head_sha: "b".repeat(40) }]], ["running workflow", [{ ...run, status: "in_progress" }]],
+  ["feature pull request", [{ ...run, event: "pull_request", head_branch: "codex/feature" }]],
+  ["main pull request", [{ ...run, event: "pull_request", head_branch: "main" }]],
+  ["feature push", [{ ...run, event: "push", head_branch: "codex/feature" }]],
+  ["manual main run", [{ ...run, event: "workflow_dispatch", head_branch: "main" }]],
 ] as const) {
   test(`rejects ${name} without checking jobs`, async () => {
     const f = fixture({ [runsPath]: response({ workflow_runs: runs }) });
-    await expect(f.check()).rejects.toThrow(`No completed verify.yml run for ${commit}\n${fallback}`);
+    await expect(f.check()).rejects.toThrow(`No completed main push verify.yml run for ${commit}\n${fallback}`);
     expect(f.requests).toEqual([runsPath]);
   });
 }

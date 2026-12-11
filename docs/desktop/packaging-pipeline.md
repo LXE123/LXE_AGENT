@@ -421,7 +421,7 @@ flowchart LR
 bun run release:build
 ```
 
-默认构建无需 GitHub CLI。它先检查 Windows x64 平台和干净源码，同步冻结依赖，准备 fd 和验证运行时，再执行完整的本地 `verify:source`，最后执行 `desktop:dist:win` 并记录当前候选。选择 `--trust-ci` 时，脚本在安装依赖前检查当前提交的 `verify:source (Windows)` 结果，检查失败就停止构建。
+默认构建无需 GitHub CLI。它先检查 Windows x64 平台和干净源码，同步冻结依赖，准备 fd 和验证运行时，再执行完整的本地 `verify:source`，最后执行 `desktop:dist:win` 并记录当前候选。选择 `--trust-ci` 时，脚本在安装依赖前检查将当前提交推送到 `main` 时触发且已完成的 `verify.yml` 运行，确认其中的 `verify:source (Windows)` 作业成功后才继续构建。
 
 ## 当前自动门禁和人工边界
 

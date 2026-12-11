@@ -1,8 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createRequire } from "node:module";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createInterface } from "node:readline";
-import { Readable } from "node:stream";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import nativeFocusSuites from "./native-focus-suites.json";
@@ -64,28 +62,59 @@ async function runNativeSuite(suite: string) {
   } finally { removeProfile(profile); }
 }
 
+const logLimit = 16 * 1024;
+const truncated = Buffer.from("[truncated]\n");
+function appendLog(tail: Buffer, chunk: Uint8Array): Buffer {
+  const size = tail.length + chunk.length;
+  if (size <= logLimit) return Buffer.concat([tail, chunk]);
+  const skip = size - logLimit + truncated.length;
+  return Buffer.concat([truncated, tail.subarray(skip), chunk.subarray(Math.max(0, skip - tail.length))]);
+}
+
 function startWorker() {
   const profile = createProfile();
   let child: ReturnType<typeof spawnRenderer>;
   try { child = spawnRenderer("--worker", profile); }
   catch (error) { removeProfile(profile); throw error; }
-  const stderr = new Response(child.stderr).text();
-  const lines = createInterface({ input: Readable.from(child.stdout), crlfDelay: Infinity })[Symbol.asyncIterator]();
+  let stdout: Buffer = Buffer.alloc(0), stderr: Buffer = Buffer.alloc(0);
+  let prefix = "LXE_BEHAVIOR_WORKER_READY";
+  let reply = Promise.withResolvers<string>();
+  let protocolLine: string | undefined = "";
+  const pipes = new AbortController();
+  const stdoutDone = child.stdout.pipeThrough(new TextDecoderStream()).pipeTo(new WritableStream<string>({
+    write(text) {
+      // Stream ordinary output straight into the tail, even for lines without a newline.
+      for (const part of text.match(/[^\n]*\n|[^\n]+/g) ?? []) {
+        if (protocolLine === undefined) stdout = appendLog(stdout, Buffer.from(part));
+        else {
+          protocolLine += part;
+          if (protocolLine.startsWith(prefix)) {
+            if (part.endsWith("\n")) reply.resolve(protocolLine.slice(prefix.length).trimEnd());
+          } else if (!prefix.startsWith(protocolLine)) {
+            stdout = appendLog(stdout, Buffer.from(protocolLine));
+            protocolLine = undefined;
+          }
+        }
+        if (part.endsWith("\n")) protocolLine = "";
+      }
+    },
+  }), { signal: pipes.signal });
+  const stderrDone = child.stderr.pipeTo(new WritableStream<Uint8Array>({
+    write(chunk) { stderr = appendLog(stderr, chunk); },
+  }), { signal: pipes.signal });
+  const drained = Promise.allSettled([stdoutDone, stderrDone]);
+  const stopped = Promise.all([stderrDone, stdoutDone.then(async () => {
+    throw new Error(`Worker exited (${await child.exited}) waiting for ${prefix}`);
+  })]);
   let id = 0;
-  async function readLine(prefix: string) {
-    let output = "";
-    for (;;) {
-      const line = await lines.next();
-      if (line.done) throw new Error(`Worker exited (${await child.exited}) waiting for ${prefix}\n${output}\n${await stderr}`);
-      if (line.value.startsWith(prefix)) return line.value.slice(prefix.length);
-      output += line.value + "\n";
-    }
-  }
   async function request(suite: string) {
-    if (id === 0) await readLine("LXE_BEHAVIOR_WORKER_READY");
+    if (id === 0) await reply.promise;
+    else { stdout = Buffer.alloc(0); stderr = Buffer.alloc(0); }
+    prefix = "LXE_BEHAVIOR_WORKER_RESULT=";
+    reply = Promise.withResolvers<string>();
     child.stdin.write(JSON.stringify({ id: ++id, suite }) + "\n");
     await child.stdin.flush();
-    const report = JSON.parse(await readLine("LXE_BEHAVIOR_WORKER_RESULT="));
+    const report = JSON.parse(await reply.promise);
     expect(report.id).toBe(id);
     if (!report.ok) {
       expect(report.error).toBeTruthy();
@@ -93,25 +122,42 @@ function startWorker() {
     }
     return report;
   }
+  const exited = () => child.exitCode !== null || child.signalCode !== null;
+  let closing: Promise<void> | undefined;
+  function close(force = false) {
+    return closing ??= shutdown(force);
+  }
+  async function shutdown(force: boolean) {
+    const timer = setTimeout(() => child.kill("SIGKILL"), 2_000);
+    try {
+      if (!exited()) {
+        if (force) child.kill("SIGKILL");
+        else await child.stdin.end(); // EOF asks the worker to exit cleanly.
+      }
+    } finally {
+      try { await child.exited; }
+      finally {
+        clearTimeout(timer);
+        // A descendant can keep the pipes open after Electron exits.
+        await Promise.race([drained, Bun.sleep(1_000)]);
+        pipes.abort();
+        removeProfile(profile);
+      }
+    }
+  }
   return {
-    get exited() { return child.exitCode !== null || child.signalCode !== null; },
+    get exited() { return exited(); },
+    close,
     async run(suite: string) {
       const deadline = Promise.withResolvers<never>();
       const timer = setTimeout(() => deadline.reject(new Error(`Renderer ${suite} timed out after ${suiteTimeout}ms`)), suiteTimeout);
-      try { return await Promise.race([request(suite), deadline.promise]); }
-      finally { clearTimeout(timer); }
-    },
-    async close(force = false) {
-      const timer = setTimeout(() => child.kill("SIGKILL"), 2_000);
       try {
-        if (!this.exited) {
-          if (force) child.kill("SIGKILL");
-          else await child.stdin.end(); // EOF asks the worker to exit cleanly.
-        }
-      } finally {
-        try { await child.exited; }
-        finally { clearTimeout(timer); removeProfile(profile); }
-      }
+        return await Promise.race([request(suite), deadline.promise, stopped]);
+      } catch (error) {
+        await close(true);
+        if (protocolLine) stdout = appendLog(stdout, Buffer.from(protocolLine));
+        throw new Error(`${error instanceof Error ? error.message : String(error)}\nstdout:\n${stdout}\nstderr:\n${stderr}`);
+      } finally { clearTimeout(timer); }
     },
   };
 }
