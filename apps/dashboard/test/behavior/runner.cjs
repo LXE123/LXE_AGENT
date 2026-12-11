@@ -276,11 +276,21 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await click(".conversation-send-button[data-mode='stop']");
         assert.equal((await state()).stops, 1, "normal stop is available after rejection");
       });
-      await step("question card retains permission selector", async () => {
+      await step("a question replaces the editor and toolbar, then restores the draft and attachment", async () => {
+        await type("Keep through question");
+        await js("behavior.quote('Remember this quote'); behavior.chooseFile('question.txt')");
+        await click(".conversation-attach-button");
         await js("behavior.permissionQuestion(true)"); await settle();
-        assert.ok(await js("Boolean(document.querySelector('.user-question-card'))"));
+        assert.equal(await js("document.querySelectorAll('.user-question-stop, .user-question-skip, .user-question-continue').length"), 3);
+        assert.equal(await js("document.querySelectorAll('.conversation-compose-actions, .reference-editor, .input-attachment-draft, .composer-quotes').length"), 0);
+        const beforeDrop = (await state()).calls;
+        await js("behavior.drop()"); await settle();
+        assert.deepEqual((await state()).calls, beforeDrop);
+        await js("behavior.permissionQuestion(false)"); await settle();
+        assert.equal(await js("document.querySelector('.reference-editor').textContent"), "Keep through question");
+        assert.match(await js("document.querySelector('.input-attachment-draft').textContent"), /question.txt/);
+        assert.equal(await js("document.querySelector('.composer-quotes').textContent"), "Remember this quote");
         assert.equal(await js("document.querySelector('.permission-picker > button').disabled"), false);
-        await js("behavior.permissionQuestion(false)");
       });
       const request = (id, tool, preview) => ({ request_id: id, session_id: "permissions-a", turn_id: "turn", tool_call_id: id,
         tool, target_mode: "workspace-write", justification: "创建测试文件，验证权限申请流程。", arguments: {}, preview });
@@ -585,13 +595,24 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await js("behavior.mountComposer({holdSend:true})"); await type("pending");
         await key("Enter"); await key("Enter"); await click(".conversation-send-button");
         assert.equal((await state()).sends.length, 1);
+        const beforeDrop = (await state()).calls;
+        await js("behavior.drop('dragover')");
+        await settle();
+        assert.equal(await js("!!document.querySelector('.conversation-drop-hint')"), false);
+        await js("behavior.drop()"); await settle();
+        assert.deepEqual((await state()).calls, beforeDrop);
         await js("behavior.releaseSend()"); await settle();
         assert.equal(await js("(sessionStorage.getItem('lxe.composer-draft.' + document.querySelector('.reference-editor').dataset.session) || '')"), "");
       });
       await step("a running turn accepts a draft from the button or Enter and stops with an empty draft", async () => {
         await js("behavior.mountComposer({running:true})");
         assert.match(await js("document.querySelector('.reference-editor').dataset.placeholder"), /插话|steer/i);
+        await focus(".reference-editor"); await key("Enter");
+        assert.equal((await state()).stops, 0);
         await type("steering draft");
+        await js("behavior.updateComposer({modelSetup:true})");
+        assert.equal(await js("document.querySelector('.conversation-send-button[data-mode=send]').disabled"), true);
+        await js("behavior.updateComposer({modelSetup:false})");
         await click(".conversation-send-button[data-mode='send']");
         await type("keyboard draft"); await key("Enter");
         assert.deepEqual((await state()).sends.map(input => input.text), ["steering draft", "keyboard draft"]);
@@ -718,6 +739,16 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await mount(); await type("@报"); await options(); await key("Enter");
         assert.equal(await draft(), "@报表/ ");
         await click('[data-folder="true"]'); assert.equal(await js("Boolean(document.querySelector('.file-sidebar'))"), false);
+      });
+      await step("quotes and skills can be drafted before a model is configured", async () => {
+        await mount(); await js("behavior.updateComposer({modelSetup:true}); behavior.quote('Selected text')");
+        await type("/office-xl"); await options(); await key("Enter");
+        assert.equal(await draft(), "/office-xlsx ");
+        assert.equal(await js("document.querySelector('.composer-quotes').textContent"), "Selected text");
+        await key("Enter"); assert.equal((await state()).sends.length, 0);
+        await js("behavior.updateComposer({modelSetup:false})"); await focus(".reference-editor"); await key("Enter");
+        assert.equal((await state()).sends.length, 1);
+        assert.match((await state()).sends[0].text, /Selected text[\s\S]*\/office-xlsx/);
       });
       await step("skill suggestions and manually entered names share editable decoration", async () => {
         await mount(); await type("/office-xl"); await options(); await key("Enter");
@@ -899,6 +930,9 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await waitFor(`${trigger}?.textContent === 'Set up a model' && ${editor}?.isContentEditable && ${editor}.dataset.session !== 'draft:0'`, "model setup ready");
         assert.equal(await js(`${editor}.dataset.placeholder`), "Set up a model to start chatting");
         assert.equal(await js("!!document.querySelector('.conversation-model-setup, .conversation-thinking-picker')"), false);
+        await js("behavior.chooseFile('draft.txt')");
+        await click(".conversation-attach-button");
+        await waitFor("document.querySelector('.input-attachment-draft')?.textContent.includes('draft.txt')", "attach before model setup");
         await type("Keep my draft");
         assert.equal(await js(sendDisabled), true);
         await key("Enter");
@@ -918,6 +952,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await js("behavior.enableModel('current')");
         await waitFor(`${trigger}?.textContent === 'fixture-model' && !${sendDisabled}`, "configured model enables send");
         assert.equal(await js(`${editor}.textContent`), "Keep my draft");
+        assert.match(await js("document.querySelector('.input-attachment-draft').textContent"), /draft.txt/);
         assert.equal(await js("!!document.querySelector('.conversation-thinking-picker')"), true);
         await click(".tab-activity");
         await waitFor("document.querySelector('.usage-summary-value')?.textContent === '7'", "usage statistics after runtime recovery");

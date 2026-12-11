@@ -28,6 +28,7 @@ import { ComposerQuotes } from "./ComposerQuotes";
 import { conversationAttachments, type ComposerAttachment } from "./attachment-draft";
 import { useComposerDraft } from "./composer-draft";
 import { removeQuotes, useComposerQuotes, type ComposerQuoteAction } from "./composer-quotes";
+import { deriveComposerState } from "./composer-state";
 import { selectContextDisplay } from "./context-display";
 import { DraftImageAttachment } from "./draft-image-attachment";
 import { FileAttachmentIcon, FileAttachmentInfo } from "./file-attachment-display";
@@ -535,27 +536,27 @@ export function ConversationComposer({
   });
   const attachments = attachmentDraft.items;
   const quotes = useComposerQuotes(conversationKey);
-  const composedText = composeQuotedMessage(quotes, text);
-  const message = composedText.trim();
-  const hasDraft = Boolean(message || attachments.length);
-  useAutomationEditing(permissionSessionId, runtimeReady && hasDraft);
+  const message = composeQuotedMessage(quotes, text).trim();
+  const state = deriveComposerState({
+    runtimeReady, hasQuestion: Boolean(question), hasApproval: approvals.length > 0,
+    activeState: activity?.active?.state, hasQueued: Boolean(activity?.queued.length),
+    message, hasAttachments: attachments.length > 0, preparingAttachments: attachmentDraft.pending > 0,
+    modelSelectable: Boolean(currentModel?.selectable), modelSetup: Boolean(modelSetup),
+    modelLoading, modelSaving, thinkingSaving, sending, stopping,
+  });
+  const { canAttach, canEdit, modelReady, action, actionBusy } = state;
+  useAutomationEditing(permissionSessionId, runtimeReady && state.hasDraft);
   const [dragActive, setDragActive] = useState(false);
   const textareaRef = useRef<HTMLDivElement>(null);
   const previousConversationKey = useRef(conversationKey);
   const currentConversationKey = useRef(conversationKey);
   currentConversationKey.current = conversationKey;
-  const hasWork = Boolean(activity?.active || activity?.queued.length);
-  const modelReady = runtimeReady && !modelLoading && !modelSetup && currentModel?.selectable;
-  const sendBlocked = !modelReady || Boolean(question) || modelSaving || thinkingSaving || sending || attachmentDraft.pending > 0 || !hasDraft;
-  const showStop = hasWork && (!modelReady || Boolean(question) || (!hasDraft && !attachmentDraft.pending));
-  const placeholder = !runtimeReady ? runtimeUnavailableMessage
-    : modelSetup ? t.conversation.modelUnavailable
-    : activity?.active?.state === "running" ? t.conversation.steerPlaceholder : t.conversation.placeholder;
-  const stopPending = stopping || activity?.active?.state === "stopping";
-  const actionLabel = showStop
-    ? stopPending ? t.conversation.stopping : t.conversation.stop
-    : sending ? t.conversation.sending : t.conversation.send;
+  const placeholder = state.placeholder === "runtimeUnavailable" ? runtimeUnavailableMessage : t.conversation[state.placeholder];
+  const actionLabel = action === "stop"
+    ? actionBusy ? t.conversation.stopping : t.conversation.stop
+    : actionBusy ? t.conversation.sending : t.conversation.send;
   const selectFiles = () => {
+    if (!canAttach) return;
     setError("");
     return attachmentDraft.stage(async () => {
       if (!window.lxe) throw new Error(t.conversation.unavailable);
@@ -563,13 +564,13 @@ export function ConversationComposer({
     });
   };
   const stageDroppedFiles = useCallback((files: File[]) => {
-    if (!runtimeReady || question || sending || !textareaRef.current) return;
+    if (!canAttach || !textareaRef.current) return;
     setError("");
     return attachmentDraft.stage(async () => {
       if (!window.lxe) throw new Error(t.conversation.unavailable);
       return window.lxe.desktop.stageDroppedConversationFiles(files);
     });
-  }, [attachmentDraft, runtimeReady, question, sending, t]);
+  }, [attachmentDraft, canAttach, t]);
   const removeAttachment = (attachmentId: string) => attachmentDraft.remove(attachmentId);
   useEffect(() => {
     if (previousConversationKey.current === conversationKey) return;
@@ -578,10 +579,11 @@ export function ConversationComposer({
   }, [attachmentDraft, conversationKey]);
   useEffect(() => () => { attachmentDraft.callbacks.changed = () => {}; }, [attachmentDraft]);
   useEffect(() => {
+    if (!canAttach) setDragActive(false);
     const dragOver = (event: DragEvent) => {
       if (!event.dataTransfer?.types.includes("Files")) return;
       event.preventDefault();
-      if (!runtimeReady || question || !textareaRef.current) {
+      if (!canAttach || !textareaRef.current) {
         event.dataTransfer.dropEffect = "none";
         return;
       }
@@ -595,7 +597,6 @@ export function ConversationComposer({
       if (!event.dataTransfer?.files.length) return;
       event.preventDefault();
       setDragActive(false);
-      if (!runtimeReady || question || !textareaRef.current) return;
       void stageDroppedFiles(Array.from(event.dataTransfer.files));
     };
     window.addEventListener("dragover", dragOver);
@@ -606,9 +607,9 @@ export function ConversationComposer({
       window.removeEventListener("dragleave", dragLeave);
       window.removeEventListener("drop", drop);
     };
-  }, [runtimeReady, question, stageDroppedFiles]);
+  }, [canAttach, stageDroppedFiles]);
   const submit = async () => {
-    if (sendBlocked) return;
+    if (!state.canSend) return;
     setSending(true);
     setError("");
     const target = conversationKey;
@@ -628,7 +629,7 @@ export function ConversationComposer({
     }
   };
   const stop = async () => {
-    if (!hasWork || stopPending) return;
+    if (!state.canStop) return;
     setStopping(true);
     setError("");
     try {
@@ -644,15 +645,16 @@ export function ConversationComposer({
       <ApprovalGate key={conversationKey} requests={approvals} ready={runtimeReady} onChanged={onApprovalChanged}>
       {dragActive ? <div className="conversation-drop-hint conversation-chrome-theme">{t.conversation.dropFiles}</div> : null}
       <div className="conversation-compose-box conversation-chrome-theme">
-        <UserQuestionGate request={runtimeReady ? question : undefined} conversationKey={runtimeReady ? conversationKey : "offline"} onAnswered={onQuestionAnswered}>
+        <UserQuestionGate request={state.mode === "question" ? question : undefined} conversationKey={runtimeReady ? conversationKey : "offline"} onAnswered={onQuestionAnswered}>
         {attachments.length ? (
-          <InputAttachmentList draft attachments={attachments} onRemove={sending ? undefined : removeAttachment} />
+          <InputAttachmentList draft attachments={attachments} onRemove={canAttach ? removeAttachment : undefined} />
         ) : null}
         {attachmentDraft.pending > 0 ? <span className="conversation-input-hint" role="status">{t.conversation.preparingAttachments}</span> : null}
-        <ComposerQuotes session={conversationKey} quotes={quotes} quoteRef={quoteRef} editorRef={textareaRef} disabled={!runtimeReady} />
+        <ComposerQuotes session={conversationKey} quotes={quotes} quoteRef={quoteRef} editorRef={textareaRef} disabled={!canEdit} />
         <ReferenceComposer ref={textareaRef} session={conversationKey} value={text} onChange={setText}
-          disabled={!runtimeReady} placeholder={placeholder}
+          disabled={!canEdit} placeholder={placeholder}
           onPasteText={pasted => {
+            if (!canAttach) return;
             setError("");
             void attachmentDraft.stageText(pasted, t.conversation.pastedTextName, async (value, name) => {
               if (!window.lxe) throw new Error(t.conversation.unavailable);
@@ -660,43 +662,42 @@ export function ConversationComposer({
             });
           }}
           onSubmit={() => void submit()} onFiles={files => {
-            if (!runtimeReady || sending) return;
+            if (!canAttach) return;
             setError("");
             void attachmentDraft.stage(async () => {
               if (!window.lxe) throw new Error(t.conversation.unavailable);
               return window.lxe.desktop.stagePastedConversationFiles(files);
             });
           }} />
-        </UserQuestionGate>
         <div className="conversation-compose-actions">
           <div className="conversation-compose-leading">
             <Tooltip content={t.conversation.addFiles}>
               <button
                 aria-label={t.conversation.addFiles}
                 className="composer-toolbar-control conversation-attach-button"
-                disabled={!runtimeReady || sending}
+                disabled={!canAttach}
                 onClick={() => void selectFiles()}
                 type="button"
               >
                 <Paperclip size={ICON.md} strokeWidth={1.75} />
               </button>
             </Tooltip>
-            <PermissionPicker key={conversationKey} sessionId={permissionSessionId ?? conversationKey} initialMode={permissionMode} ready={runtimeReady} />
+            <PermissionPicker key={conversationKey} sessionId={permissionSessionId ?? conversationKey} initialMode={permissionMode} ready={canEdit} />
           </div>
           <div className="conversation-compose-trailing">
             <ConversationContextMeter activity={activity} currentModel={modelReady ? currentModel : null} detail={contextDetail} />
             <ConversationModelPicker
               current={currentModel}
               setup={modelSetup}
-              disabled={!runtimeReady || sending || modelSaving || thinkingSaving}
+              disabled={!state.canChangeModel}
               loading={modelLoading}
               models={models}
               onChange={onModelChange}
               saving={modelSaving}
             />
-            {modelReady && <ConversationThinkingPicker
+            {modelReady && currentModel && <ConversationThinkingPicker
               current={currentModel}
-              disabled={!runtimeReady || sending || modelSaving || thinkingSaving}
+              disabled={!state.canChangeModel}
               onChange={onThinkingLevelChange}
               saving={thinkingSaving}
             />}
@@ -704,22 +705,23 @@ export function ConversationComposer({
               <button
                 aria-label={actionLabel}
                 className="conversation-send-button"
-                data-mode={showStop ? "stop" : "send"}
-                disabled={showStop ? stopPending : sendBlocked}
-                onClick={() => void (showStop ? stop() : submit())}
+                data-mode={action}
+                disabled={action === "stop" ? !state.canStop : !state.canSend}
+                onClick={() => void (action === "stop" ? stop() : submit())}
                 type="button"
               >
-                {(showStop ? stopPending : sending)
+                {actionBusy
                   ? <Spinner size="md" />
-                  : showStop
+                  : action === "stop"
                     ? <Square aria-hidden fill="currentColor" size={ICON.sm} strokeWidth={0} />
                     : <ArrowUp aria-hidden size={ICON.md} strokeWidth={2} />}
               </button>
             </Tooltip>
           </div>
         </div>
+        </UserQuestionGate>
       </div>
-      {error ? <InlineError className="conversation-compose-error">{error}</InlineError> : null}
+      {canEdit && error ? <InlineError className="conversation-compose-error">{error}</InlineError> : null}
       </ApprovalGate>
     </div>
   );
