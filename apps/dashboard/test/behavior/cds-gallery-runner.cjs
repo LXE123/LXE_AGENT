@@ -1,6 +1,6 @@
 // Only the local component gallery is loaded. Browser input events exercise real pseudo states.
 // Shared fields are covered on the real Automations page (test/features/automations); this runner
-// covers choice controls, menus, feedback, tooltips, session navigation rows and tool call rows.
+// covers the composer, choice controls, menus, feedback, tooltips, session navigation rows and tool call rows.
 const { app, BrowserWindow } = require("electron");
 const assert = require("node:assert/strict");
 const checkFocus = require("./gallery-focus.cjs");
@@ -269,8 +269,45 @@ app.whenReady().then(async () => {
       passed.push(`toast/${theme}: ${hold} pauses independently, leaving restarts dismissal`);
     }
   }
+  // Existing conversation suites check standard-size picker spacing and plain quotes.
+  // Combine the large type, narrow column and a mixed draft in one gallery visit.
+  async function checkComposer(theme) {
+    await load("composer", theme);
+    await click('.gallery-composer-options .ui-segment:has([value="narrow"])');
+    await click('.gallery-composer-options .ui-segment:has([value="large"])');
+    await click("#quote-summary");
+    await click(".conversation-attach-button");
+    await wait("document.querySelector('.input-attachment-file') && document.querySelector('.input-attachment-preview')?.naturalWidth");
+    const layout = await js(`(() => {
+      const get = selector => document.querySelector(selector);
+      const box = get('.conversation-compose-box');
+      const quote = get('.message-quote-open > span');
+      const close = get('.composer-quotes .quote-icon');
+      const rect = close.getBoundingClientRect();
+      const center = el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+      const controls = ['.conversation-context-trigger', '.conversation-compose-trailing .conversation-model-trigger',
+        '.conversation-thinking-trigger', '.conversation-send-button'].map(get);
+      const [, model, thinking, send] = controls;
+      const labels = [get('.conversation-model-name'), get('.conversation-thinking-trigger > span'),
+        model.querySelector('[data-provider-mark]')];
+      return {
+        font: document.documentElement.dataset.fontSize, width: box.offsetWidth, overflow: box.scrollWidth - box.clientWidth,
+        clipped: quote.scrollWidth > quote.clientWidth,
+        reachable: close.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)),
+        aligned: [...controls, ...labels].every(el => Math.abs(center(el) - center(send)) < 1),
+        gap: send.getBoundingClientRect().left - thinking.getBoundingClientRect().right,
+        ready: !send.disabled && send.dataset.mode === 'send',
+      };
+    })()`);
+    assert.equal(layout.font, "large");
+    assert.equal(layout.width, 300);
+    assert.ok(layout.overflow <= 1 && layout.clipped && layout.reachable, JSON.stringify(layout));
+    assert.ok(layout.aligned && layout.gap >= 16 && layout.ready, JSON.stringify(layout));
+    passed.push(`composer/${theme}: large type, quote removal and toolbar fit with mixed attachments`);
+  }
   try {
     const contrast = {};
+    let composerMs = 0;
     for (const theme of ["light", "dark"]) {
       const surface = id => "document.getElementById(" + JSON.stringify(id) + ")";
       const backing = "getComputedStyle(" + surface("surface-first") + ", '::before')";
@@ -284,6 +321,9 @@ app.whenReady().then(async () => {
       await checkTabs(theme);
       await checkTables(theme, token);
       await checkToasts(theme, token);
+      const start = performance.now();
+      await checkComposer(theme);
+      composerMs += performance.now() - start;
       await load("surface", theme);
       for (const [id, fill, shadow] of [["surface-panel", "--surface", await token("--shadow-sm", "boxShadow")], ["surface-static", "--bg", "none"]]) {
         const style = "getComputedStyle(" + surface(id) + ")";
@@ -580,7 +620,7 @@ app.whenReady().then(async () => {
       }
       passed.push(`tool/${theme}: five statuses hover + status colors`, `tool/${theme}: five statuses focus + expand/collapse`);
     }
-    console.log("LXE_CDS_RESULT=" + JSON.stringify({ passed, errors, contrast }));
+    console.log("LXE_CDS_RESULT=" + JSON.stringify({ passed, errors, contrast, composerMs }));
     win.destroy(); app.exit(0);
   } catch (error) { console.error(error.stack || error); win.destroy(); app.exit(1); }
 });
