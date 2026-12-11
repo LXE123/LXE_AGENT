@@ -21,7 +21,8 @@ flowchart TD
     exec -->|桌面任务事件与 sessions.execTasks| controller
     stream -->|EmitRequest| feishu["Gateway 渠道分发 → 飞书"]
     controller --> rows["presentation.ts 排列展示行<br/>image-view-groups.ts 合并图片，process.ts 折叠过程"]
-    rows --> window["view.tsx · ConversationWindow 虚拟列表<br/>ConversationRows.tsx 绘制可见行"]
+    rows --> layout["conversation-layout.ts 排列相邻行，连接工具卡片"]
+    layout --> window["virtual-window.tsx 管理虚拟滚动<br/>ConversationRows.tsx 绘制可见行"]
 ```
 
 | 层 | 拥有的状态和职责 | 与其他层怎样交接 |
@@ -101,7 +102,8 @@ Runtime 先划定页内展示组，再过滤技能注入、环境上下文和中
 | [live-stream.ts](../../apps/dashboard/src/features/sessions/live-stream.ts) | 把一批 mutations 应用到 activity，报告已应用、已忽略或有缺口，供事件订阅端恢复。 |
 | [presentation.ts](../../apps/dashboard/src/features/sessions/presentation.ts) | 将历史、流和待发送输入排成展示行，安排回合状态、文件和回答页脚的位置。 |
 | [image-view-groups.ts](../../apps/dashboard/src/features/sessions/image-view-groups.ts) / [process.ts](../../apps/dashboard/src/features/sessions/process.ts) | 合并相邻的成功读图行。执行过程折叠思考、工具、过程正文和回合内压缩，标题沿用状态和耗时。用户输入（含中途追加）、最终回答、错误、状态信息、产出文件和回答页脚仍按原规则展示。 |
-| [view.tsx](../../apps/dashboard/src/features/sessions/view.tsx) | `SessionDetailView` 装配详情页，把可见行、翻页和滚动回调交给虚拟列表 [ConversationWindow](../../apps/dashboard/src/features/sessions/virtual-window.tsx)，并接入输入框。 |
+| [conversation-layout.ts](../../apps/dashboard/src/features/sessions/conversation-layout.ts) | 生成过程标题前忽略空思考，保留错误和隐藏提示。展开或折叠后再处理工具前后的空白正文，按相邻行决定卡片连接和间距。最终回答和产出文件按回合关联页脚，找不到时按展示组查找。 |
+| [view.tsx](../../apps/dashboard/src/features/sessions/view.tsx) / [virtual-window.tsx](../../apps/dashboard/src/features/sessions/virtual-window.tsx) | `SessionDetailView` 装配详情页和输入框。`ConversationWindow` 按排版结果测量和挂载可见行，处理翻页、跟随最新消息和恢复阅读位置。 |
 | [ConversationRows.tsx](../../apps/dashboard/src/features/sessions/ConversationRows.tsx) | `UnifiedConversationRow` 绘制用户气泡、回答、思考、工具详情、图片组、错误和文件列表等行。 |
 | [ConversationComposer.tsx](../../apps/dashboard/src/features/sessions/composer/ConversationComposer.tsx) | 组合编辑器、引用、附件和工具栏，处理发送、停止及问题和审批卡片。按钮、回车、粘贴和拖放共用 [composer-state.ts](../../apps/dashboard/src/features/sessions/composer/composer-state.ts) 算出的输入框状态。 |
 | [ComposerToolbar.tsx](../../apps/dashboard/src/features/sessions/composer/ComposerToolbar.tsx) | 排列工具栏按钮。模型、思考强度和上下文用量的弹层由各自的组件处理。输入框样式见 [composer.css](../../apps/dashboard/src/features/sessions/composer/composer.css)，输入框在页面中的位置由 [conversation-workspace.css](../../apps/dashboard/src/styles/conversation-workspace.css) 控制。 |

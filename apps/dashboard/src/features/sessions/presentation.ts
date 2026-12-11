@@ -1,6 +1,7 @@
 import type { ConversationItem, ConversationTurnMeta, DesktopConversationActivityPayload, DesktopConversationSendPayload,
   DesktopConversationTurnPayload, DesktopInputAttachmentPayload, SessionArtifactPayload, SessionDetailPayload } from "../../api/payloads";
 import { compactionBoundaries, isTimelineCompaction, restoreCompactionRows, type CompactionBoundary } from "./compaction-markers";
+import { isInvisibleThinking } from "./conversation-layout";
 import { preferLiveItem } from "./tool-state";
 import { isSettled } from "./model";
 
@@ -40,7 +41,7 @@ export function conversationItemRow(item: ConversationItem): ConversationRow {
   const processItem = item.kind === "thinking" || item.kind === "tool" || (item.kind === "compaction" && !!item.turn_id);
   return { id: item.id, groupId: item.display_group_id, turnId: item.turn_id ?? "", createdAt: item.created_at, item,
     kind: item.kind === "tool" || item.kind === "compaction" ? item.kind : "message",
-    ...(item.kind === "thinking" && item.status !== "error" && !item.redacted_count && !item.text.trim() ? { hidden: true } : {}),
+    ...(isInvisibleThinking(item) ? { hidden: true } : {}),
     presentation: item.kind === "text" ? item.presentation : processItem ? "process" : undefined,
     status: "status" in item ? item.status : item.kind === "user" ? "saved" : undefined };
 }
