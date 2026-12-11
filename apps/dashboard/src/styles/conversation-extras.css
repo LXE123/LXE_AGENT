@@ -48,7 +48,6 @@
 .user-question-summary dd { margin: var(--space-4) 0 0; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 .user-question-summary-skipped { color: var(--text-soft); }
 /* Keep the header and actions visible while longer question content scrolls inside the card. */
-.conversation-compose-box:has(> .user-question-panel) { padding: 0; border: 0; background: transparent; box-shadow: none; gap: var(--space-8); }
 .user-question-panel { width: min(var(--assistant-content-width, 780px), 100%); margin-inline: auto; }
 .user-question-card { --question-option-fill: var(--fill); --question-option-hover: var(--fill-strong); --question-option-selected: var(--accent-soft); display: flex; flex-direction: column; gap: var(--space-12); max-height: calc(min(60dvh, 560px) - 2 * var(--space-12) - 2px); font-size: var(--font-size-ui); }
 .user-question-header { display: flex; align-items: flex-start; gap: var(--space-8); padding: var(--space-2) 0; flex-shrink: 0; }

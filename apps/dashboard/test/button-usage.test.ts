@@ -38,7 +38,11 @@ const allowed = {
   "features/sessions/permissions.tsx": 1, // Composer permission picker trigger.
   "features/sessions/sent-attachments.tsx": 1, // image preview tile.
   "features/sessions/ConversationRows.tsx": 3, // Transcript disclosures and file cards.
-  "features/sessions/ConversationComposer.tsx": 8, // Attachment chips and composer controls.
+  "features/sessions/composer/ComposerAttachments.tsx": 1,
+  "features/sessions/composer/ComposerContextMeter.tsx": 1,
+  "features/sessions/composer/ComposerModelPicker.tsx": 1,
+  "features/sessions/composer/ComposerThinkingPicker.tsx": 3,
+  "features/sessions/composer/ComposerToolbar.tsx": 2,
   "features/sessions/SessionsIndex.tsx": 3, // Session navigation.
   "features/sessions/virtual-window.tsx": 1, // floating jump-to-latest pill; it must stay opaque over transcript text.
   "features/sessions/workspaces.tsx": 2, // workspace group disclosure, sidebar new conversation control.

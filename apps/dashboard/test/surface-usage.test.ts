@@ -36,12 +36,12 @@ const exceptions: Record<string, Record<string, string>> = {
   "styles/app-layout.css": { ".search-box": "field" },
   "styles/attachments.css": { ".sent-image-tile": "icon" },
   "styles/catalog.css": { ".catalog-section-icon": "icon", ".catalog-item .item-icon": "icon" },
-  "styles/conversation-workspace.css": {
-    ".conversation-transcript::-webkit-scrollbar-thumb": "scrollbar", ".conversation-compose-box": "layer",
+  "features/sessions/composer/composer.css": {
+    ".input-attachment-chip": "chip", ".conversation-compose-box": "layer",
   },
+  "styles/conversation-workspace.css": { ".conversation-transcript::-webkit-scrollbar-thumb": "scrollbar" },
   "styles/conversation.css": {
     ".conversation-jump-latest": "layer", ".turn-file-chip": "chip",
-    ".input-attachment-chip": "chip", ".conversation-composer": "layer",
   },
   "styles/desktop-shell.css": {
     ".desktop-fatal-card": "layout", ".desktop-settings-modal": "dialog",

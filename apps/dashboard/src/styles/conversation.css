@@ -174,25 +174,6 @@
   flex-basis: 100%;
 }
 
-.input-attachment-chip {
-  display: inline-flex;
-  align-items: center;
-  max-width: min(100%, 320px);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-full);
-  background: var(--surface);
-}
-
-.input-attachment-chip .turn-file-chip {
-  min-width: 0;
-  border: 0;
-  background: transparent;
-}
-
-.input-attachment-remove {
-  margin-right: var(--space-4);
-}
-
 .live-progress-status {
   display: flex;
   width: min(100%, var(--assistant-content-width));
@@ -214,57 +195,6 @@
 .live-progress-elapsed {
   color: var(--text-muted);
   font-weight: var(--font-weight-medium);
-}
-
-.conversation-composer {
-  position: relative;
-  z-index: 5;
-  display: grid;
-  gap: var(--space-6);
-  padding: var(--space-10);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
-  box-shadow: 0 -10px 30px color-mix(in srgb, var(--shadow-strong) 12%, transparent);
-  backdrop-filter: blur(14px);
-}
-
-.conversation-composer.drag-active {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
-}
-
-.conversation-drop-hint {
-  color: var(--accent);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-  text-align: center;
-}
-
-.conversation-compose-box {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-8);
-}
-
-.conversation-compose-box > textarea {
-  width: 100%;
-  min-width: 0;
-  flex: 1;
-  min-height: var(--control-lg);
-  max-height: 180px;
-  resize: none;
-  padding: var(--space-8) var(--space-10);
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  line-height: var(--line-height-ui);
-}
-
-.conversation-compose-box > textarea::placeholder {
-  color: var(--text-muted);
 }
 
 .message-page-error {

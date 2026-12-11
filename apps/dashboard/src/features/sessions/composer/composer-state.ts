@@ -1,4 +1,4 @@
-import type { DesktopConversationTurnPayload } from "../../api/payloads";
+import type { DesktopConversationTurnPayload } from "../../../api/payloads";
 
 type ComposerContext = {
   runtimeReady: boolean;
@@ -54,3 +54,5 @@ export function deriveComposerState(input: ComposerInput) {
     actionBusy: action === "stop" ? stopPending : action === "send" && input.sending,
   } as const;
 }
+
+export type ComposerState = ReturnType<typeof deriveComposerState>;

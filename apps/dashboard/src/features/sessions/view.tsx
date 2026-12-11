@@ -16,10 +16,9 @@ import { EmptyState, InlineError, LoadingState } from "../../shared/ui/feedback"
 import { OpenMarkdownFileContext } from "../../shared/ui/markdown";
 import { Notice } from "../../shared/ui/notice";
 import { PreviewHeaderActions, usePreviewSidebar } from "../file-preview/Sidebar";
-// Load the conversation theme and session tree before composer styles.
 import { SessionsIndex } from "./SessionsIndex";
-import { ConversationComposer } from "./ConversationComposer";
-import { composerMode } from "./composer-state";
+import { ConversationComposer } from "./composer/ConversationComposer";
+import { composerMode } from "./composer/composer-state";
 import { UnifiedConversationRow } from "./ConversationRows";
 import { ForkMenu } from "./ForkMenu";
 import { SelectionQuote } from "./SelectionQuote";
@@ -32,7 +31,7 @@ import { useConversationLinkMenu } from "./use-conversation-link-menu";
 import { ConversationWindow } from "./virtual-window";
 
 export { ConversationComposer, SessionsIndex, UnifiedConversationRow };
-export { ConversationModelPicker } from "./ConversationComposer";
+export { ComposerModelPicker as ConversationModelPicker } from "./composer/ComposerModelPicker";
 
 /** How close to the bottom still counts as "following the reply". */
 
