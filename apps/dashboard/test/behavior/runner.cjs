@@ -611,6 +611,7 @@ app.whenReady().then(async () => {
         const beforeOffline = (await state()).calls;
         assert.equal(await js("(document.querySelector('.reference-editor').contentEditable === 'false')"), true);
         assert.equal(await js("document.querySelector('.reference-editor').dataset.placeholder"), "Fixture runtime unavailable");
+        assert.doesNotMatch(await js("document.querySelector('.conversation-compose-actions').textContent"), /Fixture runtime unavailable/);
         await click(".conversation-send-button"); await key("Enter");
         await click(".conversation-attach-button"); await js("behavior.drop()"); await settle();
         assert.deepEqual((await state()).sends, []); assert.deepEqual((await state()).calls, beforeOffline);
