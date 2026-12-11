@@ -1,6 +1,6 @@
 # 当前 CDS 适配总表
 
-整理日期：2026-10-20。本表：共享表单字段与选择控件、会话导航行、工具调用条；定时任务页面的独立状态矩阵与实测见 [定时任务适配](automations.md)。不是全站审计，也不是 Claude 全组件规范。
+本表记录共享表单字段与选择控件、会话输入框、会话导航行和工具调用条在 LXE 中的表现。定时任务页面的独立状态矩阵与实测见[定时任务适配](automations.md)。
 
 本表直接手工维护；当前样式以链接的生产源码为准，历史变化通过 Git 查阅。
 
@@ -8,7 +8,7 @@
 
 从仓库根执行 `bun run cds:preview`，打开输出的本地网址。页面并排展示亮暗主题，可输入、选择、Tab 聚焦和展开工具结果；预览 10 分钟后自动关闭，也可 Ctrl+C 结束。
 
-自动检查在普通测试里，CI 每次都跑：[cds-gallery.test.ts](../../../apps/dashboard/test/behavior/cds-gallery.test.ts) 在亮暗两种主题下用真实鼠标和键盘检查选择控件、会话导航行和工具调用条；共享字段的状态在[定时任务页面测试](../../../apps/dashboard/test/features/automations)里检查。不再提交截图和实测记录。
+CI 每次都运行 [cds-gallery.test.ts](../../../apps/dashboard/test/behavior/cds-gallery.test.ts)，在亮暗两种主题下用真实鼠标和键盘检查选择控件、会话输入框、会话导航行和工具调用条。共享字段的状态在[定时任务页面测试](../../../apps/dashboard/test/features/automations)里检查。不再提交截图和实测记录。
 
 入口源码：[展示页](../../../apps/dashboard/test/behavior/cds-gallery.tsx)、[布局样式](../../../apps/dashboard/test/behavior/cds-gallery.css)、[预览脚本](../../../scripts/cds-gallery.ts)、[交互检查](../../../apps/dashboard/test/behavior/cds-gallery-runner.cjs)。
 
@@ -57,6 +57,10 @@
 
 - Claude 字段在所有表面上的最终计算样式未抓取。
 - 占位符、禁用文字的实际合成对比度尚未专项审计。
+
+## 会话输入框
+
+[展示页样本](../../../apps/dashboard/test/behavior/gallery-composer.tsx)直接使用桌面端的输入框。可以并排对照两种主题，也可以单独查看一个主题。自动检查在 300 px 宽的输入框里选用大字号，同时加入长引用、图片和文件，核对移除按钮和工具栏的位置。状态切换与草稿恢复的手动检查方法见[会话输入框](components/composer.md)。
 
 ## 导航行
 

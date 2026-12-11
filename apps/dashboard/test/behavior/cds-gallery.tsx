@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { UserQuestionCard } from "../../src/features/sessions/user-questions";
+import { ComposerSample } from "./gallery-composer";
 import { NavigationRail } from "../../src/shared/navigation-rail";
 import { BrowserToolbar } from "../../src/shared/ui/browser-toolbar";
 import "../../src/shared/navigation-rail.css";
@@ -34,8 +35,10 @@ import "../../src/desktop/settings-theme.css";
 import "../../src/features/sessions/sidebar-theme.css";
 import "./cds-gallery.css";
 
-type Family = "focus" | "field" | "navigation" | "tool" | "menu" | "feedback" | "tooltip" | "surface" | "tabs" | "toast" | "table";
+type Family = "focus" | "field" | "composer" | "navigation" | "tool" | "menu" | "feedback" | "tooltip" | "surface" | "tabs" | "toast" | "table";
 const families: { id: Family; title: string; reuse: string; instructions: string }[] = [
+  { id: "composer", title: "会话输入框", reuse: "ConversationComposer",
+    instructions: "选中文字添加引用，点回形针加入示例图表和文件。切换会话状态会保留草稿，发送和审批都在本地模拟。" },
   { id: "focus", title: "键盘焦点", reuse: "共享控件、会话导航与提问卡片",
     instructions: "用 Tab 移动焦点。点击输入框检查边框，点击按钮后再用键盘聚焦，对照两种状态。" },
   { id: "table", title: "表格", reuse: "共享 Table",
@@ -424,7 +427,7 @@ function Sample() {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const inspect = (event: Event) => {
-      const target = event.target instanceof Element ? event.target.closest("input, select, textarea, .ui-card-link, .ui-panel, .ui-card, .ui-menu-item, .session-index-open, .tool-op-summary") : null;
+      const target = event.target instanceof Element ? event.target.closest("input, select, textarea, .conversation-composer button, .reference-editor, .ui-card-link, .ui-panel, .ui-card, .ui-menu-item, .session-index-open, .tool-op-summary") : null;
       if (!target) return;
       clearTimeout(timer);
       timer = setTimeout(() => {
@@ -452,6 +455,7 @@ function Sample() {
   }, []);
   return <I18nContext.Provider value={UI_TEXT.zh}><div ref={ref} className="sample-root">
     {initialFamily === "focus" ? <FocusSamples /> : initialFamily === "field" ? <Fields /> : initialFamily === "navigation" ? <Navigation />
+      : initialFamily === "composer" ? <ComposerSample theme={theme} />
       : initialFamily === "menu" ? <Menus /> : initialFamily === "feedback" ? <Feedback />
       : initialFamily === "tabs" ? <TabSamples /> : initialFamily === "toast" ? <Toasts /> : initialFamily === "table" ? <Tables />
       : initialFamily === "surface" ? <Surfaces /> : initialFamily === "tooltip" ? <Tooltips /> : <Tools />}
@@ -461,9 +465,11 @@ function Sample() {
 
 function Gallery() {
   const [family, setFamily] = useState<Family>(initialFamily);
+  const [layout, setLayout] = useState("both");
   const [revision, setRevision] = useState(0);
   const [height, setHeight] = useState<Record<string, number>>({});
   const component = families.find(item => item.id === family)!;
+  const sampleHeight = layout === "both" ? Math.max(height.light ?? 400, height.dark ?? 400) : height[layout] ?? 400;
   const light = useRef<HTMLIFrameElement>(null), dark = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
     const receive = (event: MessageEvent) => {
@@ -477,7 +483,7 @@ function Gallery() {
     return () => window.removeEventListener("message", receive);
   }, []);
   const choose = (id: Family) => {
-    setFamily(id); setHeight({});
+    setFamily(id); setHeight({}); setLayout("both");
     const url = new URL(location.href); url.searchParams.set("component", id); history.replaceState(null, "", url);
   };
   const frameUrl = (mode: string) => {
@@ -498,12 +504,14 @@ function Gallery() {
     <section className="gallery-explanation">
       <span className="gallery-reuse">{component.reuse}</span>
       <p>{component.instructions}</p>
+      {family === "composer" && <SegmentedControl label="主题对照" size="sm" value={layout} onChange={setLayout}
+        options={[{ value: "both", label: "并排" }, { value: "light", label: "浅色" }, { value: "dark", label: "暗色" }]} />}
     </section>
     <div className="gallery-pair" key={`${family}-${revision}`}>
-      {["light", "dark"].map(mode => <section key={mode} className={`gallery-pane pane-${mode}`}>
+      {["light", "dark"].map(mode => <section key={mode} hidden={layout !== "both" && layout !== mode} className={`gallery-pane pane-${mode}`}>
         <h2>{mode === "light" ? "浅色" : "暗色"}<small>独立主题作用域</small></h2>
         <iframe ref={mode === "light" ? light : dark} title={`${component.title} · ${mode === "light" ? "浅色" : "暗色"}`}
-          src={frameUrl(mode)} style={{ height: Math.max(height.light ?? 400, height.dark ?? 400) }} />
+          src={frameUrl(mode)} style={{ height: sampleHeight }} />
       </section>)}
     </div>
     <footer className="gallery-footer">
