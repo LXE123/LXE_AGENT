@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, CircleHelp, Cloud, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, ChevronDown, CircleHelp, Cloud, KeyRound, Paperclip, Square, X } from "lucide-react";
 import type { PendingApproval, PendingUserQuestion, PermissionMode } from "@lxe/desktop-protocol";
 import type {
   DesktopConversationActivityPayload,
@@ -12,7 +12,7 @@ import { useUiText } from "../../shared/i18n";
 import { ICON } from "../../shared/icon-size";
 import { IconButton } from "../../shared/ui/button";
 import { EmptyState, InlineError } from "../../shared/ui/feedback";
-import { Menu, MenuItemRadio, MenuLabel, useMenu } from "../../shared/ui/menu";
+import { Menu, MenuItem, MenuItemRadio, MenuLabel, useMenu } from "../../shared/ui/menu";
 import { Popover } from "../../shared/ui/popover";
 import { ProviderBrandMark } from "../../shared/ui/provider-brand-mark";
 import { Spinner } from "../../shared/ui/spinner";
@@ -110,12 +110,18 @@ function InputAttachmentList({
   );
 }
 
+type ModelSetup = {
+  signedIn: boolean;
+  openSettings: (section: "account" | "base") => void;
+};
+
 export function ConversationModelPicker({
   current,
   disabled,
   loading,
   models,
   saving,
+  setup,
   onChange,
 }: {
   current: ModelPayload | null;
@@ -123,31 +129,43 @@ export function ConversationModelPicker({
   loading: boolean;
   models: ModelPayload[];
   saving: boolean;
+  setup?: ModelSetup;
   onChange: (provider: string, model: string, credentialSource: "local" | "cloud") => void;
 }) {
   const t = useUiText();
   const { triggerProps, menuProps } = useMenu({ placement: "top-end" });
   const choices = useMemo(() => conversationModelChoices(models, t.models.credentialCloud), [models, t.models.credentialCloud]);
-  const triggerLabel = loading
-    ? t.common.loading
-    : current?.credential_source === "cloud" ? t.models.credentialCloud : currentModelDisplayName(current) || t.models.modelOptionUnavailable;
+  const canChoose = current && choices.some(choice => choice.selectable);
+  const triggerLabel = loading ? t.common.loading
+    : setup ? t.models.setup
+    : !current?.selectable ? (canChoose ? t.models.choose : t.models.pickerUnavailable)
+    : current.credential_source === "cloud" ? t.models.credentialCloud : currentModelDisplayName(current);
 
   return (
     <div className="conversation-model-picker">
-      <Tooltip content={t.models.effectiveNextTurn}>
+      <Tooltip content={!setup && canChoose ? t.models.effectiveNextTurn : null}>
         <button
           {...triggerProps}
-          aria-label={`${t.models.currentModel}: ${triggerLabel}`}
+          aria-label={!setup && current?.selectable ? `${t.models.currentModel}: ${triggerLabel}` : triggerLabel}
           className="composer-toolbar-control conversation-model-trigger"
-          disabled={disabled || loading || !current}
+          disabled={disabled || loading || (!setup && !canChoose)}
           type="button"
         >
-          <ProviderBrandMark provider={current?.provider} size={ICON.sm} />
+          {!setup && current?.selectable && <ProviderBrandMark provider={current.provider} size={ICON.sm} />}
           <span className="conversation-model-name">{triggerLabel}</span>
+          {setup && <ChevronDown aria-hidden size={ICON.xs} />}
           {saving ? <Spinner size="sm" /> : null}
         </button>
       </Tooltip>
-      <Menu {...menuProps} label={t.models.model} className="conversation-model-menu">
+      {setup ? (
+        <Menu {...menuProps} label={t.models.setup}>
+          <MenuLabel>{t.models.noneAvailable}</MenuLabel>
+          <MenuItem icon={Cloud} onSelect={() => setup.openSettings("account")}>
+            {setup.signedIn ? t.models.viewCloud : t.models.signInForCloud}
+          </MenuItem>
+          <MenuItem icon={KeyRound} onSelect={() => setup.openSettings("base")}>{t.models.setupPersonalKey}</MenuItem>
+        </Menu>
+      ) : <Menu {...menuProps} label={t.models.model} className="conversation-model-menu">
         <MenuLabel>{t.models.model}</MenuLabel>
         <div className="conversation-model-options">
           {choices.length ? choices.map(choice => {
@@ -165,7 +183,7 @@ export function ConversationModelPicker({
           }) : <EmptyState layout="inline">{t.models.modelOptionUnavailable}</EmptyState>}
         </div>
         <p className="conversation-model-menu-footer">{t.models.effectiveNextTurn}</p>
-      </Menu>
+      </Menu>}
     </div>
   );
 }
@@ -466,6 +484,7 @@ export function ConversationComposer({
   activity,
   conversationKey,
   currentModel,
+  modelSetup,
   modelLoading,
   models,
   modelSaving,
@@ -488,6 +507,7 @@ export function ConversationComposer({
   activity: DesktopConversationActivityPayload | null;
   conversationKey: string;
   currentModel: ModelPayload | null;
+  modelSetup?: ModelSetup;
   modelLoading: boolean;
   models: ModelPayload[];
   modelSaving: boolean;
@@ -525,7 +545,12 @@ export function ConversationComposer({
   const currentConversationKey = useRef(conversationKey);
   currentConversationKey.current = conversationKey;
   const hasWork = Boolean(activity?.active || activity?.queued.length);
-  const showStop = hasWork && (Boolean(question) || (!hasDraft && !attachmentDraft.pending));
+  const modelReady = runtimeReady && !modelLoading && !modelSetup && currentModel?.selectable;
+  const sendBlocked = !modelReady || Boolean(question) || modelSaving || thinkingSaving || sending || attachmentDraft.pending > 0 || !hasDraft;
+  const showStop = hasWork && (!modelReady || Boolean(question) || (!hasDraft && !attachmentDraft.pending));
+  const placeholder = !runtimeReady ? runtimeUnavailableMessage
+    : modelSetup ? t.conversation.modelUnavailable
+    : activity?.active?.state === "running" ? t.conversation.steerPlaceholder : t.conversation.placeholder;
   const stopPending = stopping || activity?.active?.state === "stopping";
   const actionLabel = showStop
     ? stopPending ? t.conversation.stopping : t.conversation.stop
@@ -583,7 +608,7 @@ export function ConversationComposer({
     };
   }, [runtimeReady, question, stageDroppedFiles]);
   const submit = async () => {
-    if (!runtimeReady || question || modelSaving || thinkingSaving || sending || attachmentDraft.pending > 0 || (!message && attachments.length === 0)) return;
+    if (sendBlocked) return;
     setSending(true);
     setError("");
     const target = conversationKey;
@@ -626,7 +651,7 @@ export function ConversationComposer({
         {attachmentDraft.pending > 0 ? <span className="conversation-input-hint" role="status">{t.conversation.preparingAttachments}</span> : null}
         <ComposerQuotes session={conversationKey} quotes={quotes} quoteRef={quoteRef} editorRef={textareaRef} disabled={!runtimeReady} />
         <ReferenceComposer ref={textareaRef} session={conversationKey} value={text} onChange={setText}
-          disabled={!runtimeReady} placeholder={runtimeReady ? (activity?.active?.state === "running" ? t.conversation.steerPlaceholder : t.conversation.placeholder) : runtimeUnavailableMessage}
+          disabled={!runtimeReady} placeholder={placeholder}
           onPasteText={pasted => {
             setError("");
             void attachmentDraft.stageText(pasted, t.conversation.pastedTextName, async (value, name) => {
@@ -659,29 +684,28 @@ export function ConversationComposer({
             <PermissionPicker key={conversationKey} sessionId={permissionSessionId ?? conversationKey} initialMode={permissionMode} ready={runtimeReady} />
           </div>
           <div className="conversation-compose-trailing">
-            <ConversationContextMeter activity={activity} currentModel={currentModel} detail={contextDetail} />
+            <ConversationContextMeter activity={activity} currentModel={modelReady ? currentModel : null} detail={contextDetail} />
             <ConversationModelPicker
               current={currentModel}
+              setup={modelSetup}
               disabled={!runtimeReady || sending || modelSaving || thinkingSaving}
               loading={modelLoading}
               models={models}
               onChange={onModelChange}
               saving={modelSaving}
             />
-            <ConversationThinkingPicker
+            {modelReady && <ConversationThinkingPicker
               current={currentModel}
               disabled={!runtimeReady || sending || modelSaving || thinkingSaving}
               onChange={onThinkingLevelChange}
               saving={thinkingSaving}
-            />
+            />}
             <Tooltip content={actionLabel}>
               <button
                 aria-label={actionLabel}
                 className="conversation-send-button"
                 data-mode={showStop ? "stop" : "send"}
-                disabled={showStop
-                  ? stopPending
-                  : !runtimeReady || Boolean(question) || modelSaving || thinkingSaving || sending || attachmentDraft.pending > 0 || !hasDraft}
+                disabled={showStop ? stopPending : sendBlocked}
                 onClick={() => void (showStop ? stop() : submit())}
                 type="button"
               >

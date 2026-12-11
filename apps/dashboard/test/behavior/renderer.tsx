@@ -20,14 +20,14 @@ import React, { useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { DesktopHealth, DesktopInputAttachmentPayload, LxeDesktopBridge, SessionPayload, WorkspaceSummaryPayload } from "@lxe/desktop-protocol";
+import type { DesktopDashboardInvalidation, DesktopHealth, DesktopInputAttachmentPayload, LxeDesktopBridge, SessionPayload, WorkspaceSummaryPayload } from "@lxe/desktop-protocol";
 import { ConversationComposer } from "../../src/features/sessions/view";
 import { ConfirmDialog, Dialog } from "../../src/shared/ui/dialog";
 import { MermaidBlock } from "../../src/shared/ui/markdown";
 import { I18nContext, LANGUAGE_STORAGE_KEY, UI_TEXT } from "../../src/shared/i18n";
 import { THEME_STORAGE_KEY } from "../../src/shared/appearance";
 import { setupState } from "../desktop/settings-fixture-data";
-import { modelRow, modelOption } from "../features/models/source-fixtures";
+import { composerModel, modelRow, modelOption } from "../features/models/source-fixtures";
 import "../../src/styles.css";
 
 // Only external boundaries are substituted. App, Query hooks, composer and
@@ -83,7 +83,11 @@ let holdSessionRename = false;
 let releaseSessionRename: (() => void) | undefined;
 let holdRegistration = false;
 let releaseRegistration: (() => void) | undefined;
-let invalidateDashboard: (() => void) | undefined;
+const dashboardListeners = new Set<(event: DesktopDashboardInvalidation) => void>();
+function invalidateDashboard(domain: "sessions" | "models" = "sessions") {
+  const event = { revision: Date.now(), domains: [domain], session_ids: [] };
+  for (const listener of dashboardListeners) listener(event);
+}
 function workspaceSession(id: string, directory: string, pinned = false): SessionPayload {
   return { session_id: id, permission_mode: "workspace-write", title: id, workspace_id: directory, workspace: { directory, worktree: directory },
     pinned_at: pinned ? 1 : 0, created_at: 1, last_active_at: 100, source: { platform: "desktop" },
@@ -250,7 +254,10 @@ const health: DesktopHealth = {
   logging: { desktop: { local_file_enabled: false, file_path: "", disabled_reason: "disabled_by_config",
     last_error: "", console_level: "info", file_level: "info" } },
 };
-const currentModel = modelRow("deepseek", "local", "DeepSeek", [modelOption("fixture-model")]);
+const currentModel = composerModel();
+const unconfiguredModel = composerModel(false);
+const disabledCloudModel = modelRow("deepseek", "cloud", "Company Flash", [modelOption("cloud-flash")], false);
+let alternativeAvailable = false;
 const subscribe = () => () => {};
 const platformOverride = new URLSearchParams(location.search).get("platform");
 const fixturePlatform = platformOverride === "win32" || platformOverride === "darwin"
@@ -284,8 +291,8 @@ const desktop = {
   },
   onCloudStateChanged: contractFixture.desktop.onCloudStateChanged,
   onDashboardInvalidated: listener => {
-    invalidateDashboard = () => listener({ revision: Date.now(), domains: ["sessions"], session_ids: [] });
-    return () => { invalidateDashboard = undefined; };
+    dashboardListeners.add(listener);
+    return () => { dashboardListeners.delete(listener); };
   },
   onConversationEvent: actionFixture.onActivity,
   onConversationStreamEvent: actionFixture.onStream,
@@ -375,8 +382,9 @@ const dashboard = {
       case "sessions.workspaces": return { items: [registerWorkspace("/fixture")] };
       case "sessions.list": return { items: [], total: 0, offset: 0, limit: 10 };
       case "sessions.questions": return { items: structuredClone(questionRequests) };
-      case "models.current": return currentModel;
-      case "models.list": return { items: [currentModel] };
+      case "models.current": return complete ? currentModel : unconfiguredModel;
+      case "models.list": return { items: complete ? [currentModel] : [unconfiguredModel,
+        alternativeAvailable ? modelRow("kimi_coding", "local", "Kimi", [modelOption("k3")]) : disabledCloudModel] };
       case "channels.health": return { items: {}, total: 0 };
       case "stats.skills.list": case "stats.tools.list": return { items: [], days: call.input.days };
       case "stats.overview": return {
@@ -575,7 +583,7 @@ const fixture = {
   releaseSessionRename() { holdSessionRename = false; releaseSessionRename?.(); },
   holdRegistration(value: boolean) { holdRegistration = value; },
   releaseRegistration() { releaseRegistration?.(); },
-  refreshWorkspaces() { invalidateDashboard?.(); void queryClient?.invalidateQueries({ queryKey: dashboardQueryKeys.sessions.workspaces }); },
+  refreshWorkspaces() { invalidateDashboard(); void queryClient?.invalidateQueries({ queryKey: dashboardQueryKeys.sessions.workspaces }); },
   chooseDirectory(directory: string | null) { chosenDirectory = directory; },
   failWorkspaceSend(value: boolean) { sendFailure = value; },
   holdWorkspaceSend(value: boolean) { holdWorkspaceSend = value; },
@@ -608,9 +616,14 @@ const fixture = {
   },
   state() { return { calls, sends, stops, workspaces: workspaceRegistry, sessions: workspaceSessions, active: document.activeElement?.id,
     dialogs: [...document.querySelectorAll("dialog:modal")].map(el => el.querySelector("h2")?.textContent) }; },
+  enableModel(target: "alternative" | "current") {
+    if (target === "current") complete = true;
+    else alternativeAvailable = true;
+    invalidateDashboard("models");
+  },
   setHealth(patch: Partial<DesktopHealth>) {
     if (workspaceMode && patch.workspace_root) registerWorkspace(patch.workspace_root);
-    Object.assign(health, patch); notifyHealth?.({ ...health }); invalidateDashboard?.();
+    Object.assign(health, patch); notifyHealth?.({ ...health }); invalidateDashboard();
   },
   drop() {
     const data = new DataTransfer(); data.items.add(new File(["fixture"], "fixture.txt", { type: "text/plain" }));

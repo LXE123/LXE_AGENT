@@ -21,6 +21,10 @@ export function modelRow(provider: string, source: "cloud" | "local", label: str
   };
 }
 
+export function composerModel(configured = true): ModelPayload {
+  return modelRow("deepseek", "local", "DeepSeek", [modelOption("fixture-model")], configured);
+}
+
 export function sourceFixtureModels(): ModelPayload[] {
   const shared = "deepseek-v4-flash";
   const local = modelRow("deepseek", "local", "DeepSeek", [modelOption(shared), modelOption("deepseek-v4-pro")], false);

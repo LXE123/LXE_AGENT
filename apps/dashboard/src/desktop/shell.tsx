@@ -23,7 +23,6 @@ export function DesktopShell({ children, ...preferences }: DesktopSettingsPrefer
     cloud: DesktopCloudState;
     health: DesktopHealth;
     openSettings: (section?: DesktopSettingsSection) => void;
-    modelConfigured: boolean;
   }) => ReactNode;
 }) {
   const t = useUiText();
@@ -49,10 +48,8 @@ export function DesktopShell({ children, ...preferences }: DesktopSettingsPrefer
       onContinue={settings.actions.dismissOnboarding} />;
   }
 
-  const { cloud, health, setup, notice, appGeneration, settingsOpen, actions } = settings;
+  const { cloud, health, notice, appGeneration, settingsOpen, actions } = settings;
   const { openSettings } = actions;
-  const modelConfigured = setup.credential_source === "cloud" ? setup.managed_model_configured
-    : setup.local_model_providers.some(provider => provider.provider === setup.provider && provider.configured);
   return (
     <div className={frameClassName} data-lxe-root-state="ready">
       {dragRegion}
@@ -61,7 +58,7 @@ export function DesktopShell({ children, ...preferences }: DesktopSettingsPrefer
         if (!settingsOpen) openSettings();
         if (action === "check-updates") actions.requestUpdateCheck();
       }} /> : null}
-      <div key={appGeneration}>{children({ cloud, health, openSettings, modelConfigured })}</div>
+      <div key={appGeneration}>{children({ cloud, health, openSettings })}</div>
       {notice && !settingsOpen ? (
         <Toast key={notice.id} tone="success" duration={notice.autoDismissMs ?? null} dismissLabel={t.desktop.closeNotice}
           onDismiss={actions.dismissNotice}>{notice.message}</Toast>

@@ -7,7 +7,9 @@ import { ConversationComposer, SessionsIndex, UnifiedConversationRow } from "../
 import { conversationRows } from "../../../src/features/sessions/presentation";
 import type { SessionDetailPayload, SessionPayload } from "../../../src/api/payloads";
 import type { SessionRunSummary } from "@lxe/protocol/session-status";
+import { composerModel } from "../models/source-fixtures";
 import "../../../src/styles.css";
+const model = composerModel();
 const noop = async () => {};
 const sessions: SessionPayload[] = (await callDashboard({ operation: "sessions.list", input: {} })).items.map(session => ({
   ...session, title: session.session_id === "a" ? "店铺资料整理 · 一段很长的会话标题也应该保持单行显示" : `会话 ${session.session_id.toUpperCase()}`,
@@ -46,7 +48,7 @@ function Fixture() {
       ))}
     </div>
     <ConversationComposer question={questions.data?.items.find(q => q.session_id === id)} onQuestionAnswered={() => { void questions.refetch(); }}
-      contextDetail={null} activity={null} conversationKey={id} currentModel={null} modelLoading={false} models={[]}
+      contextDetail={null} activity={null} conversationKey={id} currentModel={model} modelLoading={false} models={[model]}
       modelSaving={false} thinkingSaving={false} runtimeReady runtimeUnavailableMessage="" onModelChange={() => {}} onThinkingLevelChange={() => {}}
       onSend={noop} onStop={async () => { await callDashboard({ operation: "sessions.stop", input: { session_id: id } }); }} />
   </main></div>;

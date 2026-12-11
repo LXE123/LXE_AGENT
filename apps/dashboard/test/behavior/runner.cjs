@@ -868,24 +868,44 @@ app.whenReady().then(async () => {
         assert.equal(await js("Boolean(document.querySelector('.desktop-settings-modal'))"), false);
         assert.equal(await js("document.activeElement.matches('.sidebar-settings-button')"), true);
       });
-      await step("incomplete onboarding can be dismissed and explains disabled conversation", async () => {
+      await step("skipping onboarding offers setup in the model picker and preserves a draft until a model is ready", async () => {
         await load("?app=1&complete=false&section=sessions");
         await waitFor("Boolean(document.querySelector('.desktop-onboarding-actions [data-variant=ghost]'))", "onboarding skip");
         await click(".desktop-onboarding-actions [data-variant=ghost]");
         await click(".session-new-button");
         await waitFor("Boolean(document.querySelector('.reference-editor'))", "conversation after skipping");
         assert.equal(await js("(document.querySelector('.reference-editor').contentEditable === 'false')"), true);
-        const placeholder = await js("document.querySelector('.reference-editor').dataset.placeholder");
-        assert.match(placeholder, /model/i);
+        const picker = ".conversation-compose-trailing .conversation-model-trigger";
+        const trigger = `document.querySelector('${picker}')`;
+        const editor = "document.querySelector('.reference-editor')";
+        const sendDisabled = "document.querySelector('.conversation-send-button').disabled";
+        assert.equal(await js(`${editor}.dataset.placeholder`), "Starting…");
+        assert.equal(await js(`${trigger}.disabled`), true);
         assert.deepEqual((await state()).calls.filter(call => call.operation.includes(".")), []);
-        for (const [index, heading] of ["Account & Cloud", "Model settings"].entries()) {
-          await click(`.conversation-model-setup button:nth-child(${index + 1})`);
+        await js("behavior.setHealth({gateway:'ready',agent_cli:'ready'})");
+        await waitFor(`${trigger}?.textContent === 'Set up a model' && ${editor}?.isContentEditable && ${editor}.dataset.session !== 'draft:0'`, "model setup ready");
+        assert.equal(await js(`${editor}.dataset.placeholder`), "Set up a model to start chatting");
+        assert.equal(await js("!!document.querySelector('.conversation-model-setup, .conversation-thinking-picker')"), false);
+        await type("Keep my draft");
+        assert.equal(await js(sendDisabled), true);
+        await key("Enter");
+        assert.equal((await state()).calls.some(call => call.operation === "sessions.send"), false);
+        for (const [action, heading] of [["Sign in to use cloud models", "Account & Cloud"], ["Set up your own API key", "Model settings"]]) {
+          await realClick(picker);
+          await waitFor("document.querySelector('[role=menu]:popover-open .ui-menu-label')?.textContent === 'No models available'", "setup menu");
+          await realClick("[role=menu]:popover-open [role=menuitem]", action);
           await waitFor(`document.querySelector('.desktop-settings-content h3')?.textContent === ${JSON.stringify(heading)}`, heading);
           await key("Escape");
+          assert.equal(await js(`document.activeElement === ${trigger}`), true);
+          assert.equal(await js(`${editor}.textContent`), "Keep my draft");
         }
-        await js("behavior.setHealth({gateway:'ready',agent_cli:'ready'})");
-        await waitFor("document.querySelector('.reference-editor')?.isContentEditable", "composer recovers");
-        assert.equal(await js("(document.querySelector('.reference-editor').contentEditable === 'false')"), false);
+        await js("behavior.enableModel('alternative')");
+        await waitFor(`${trigger}?.textContent === 'Choose a model' && !${trigger}.disabled`, "switch to a configured alternative");
+        assert.equal(await js(sendDisabled), true);
+        await js("behavior.enableModel('current')");
+        await waitFor(`${trigger}?.textContent === 'fixture-model' && !${sendDisabled}`, "configured model enables send");
+        assert.equal(await js(`${editor}.textContent`), "Keep my draft");
+        assert.equal(await js("!!document.querySelector('.conversation-thinking-picker')"), true);
         await click(".tab-activity");
         await waitFor("document.querySelector('.usage-summary-value')?.textContent === '7'", "usage statistics after runtime recovery");
       });

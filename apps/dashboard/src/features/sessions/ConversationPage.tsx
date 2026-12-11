@@ -1,7 +1,5 @@
 import type { ComponentProps } from "react";
-import { Button } from "../../shared/ui/button";
 import { FilePreviewLayout } from "../file-preview/Sidebar";
-import { useUiText } from "../../shared/i18n";
 import { SessionDetailView } from "./view";
 import { WorkspaceControl } from "./workspaces";
 import type { SessionWorkspace } from "./use-session-workspace";
@@ -15,13 +13,11 @@ type Props = Readonly<{
     "loadOlder" | "loadNewer" | "visibleGroupsChanged" | "jumpToLatest" | "followingChanged" |
     "forkConversation" | "sendConversation" | "stopConversation" | "openConversationFile" | "revealConversationFile" | "openConversationAttachment">;
   model: Readonly<Pick<ComponentProps<typeof SessionDetailView>,
-    "currentModel" | "models" | "modelLoading" | "modelSaving" | "thinkingSaving" | "onModelChange" | "onThinkingLevelChange">>;
-  modelConfigured: boolean;
-  onOpenDesktopSettings?: (section: "account" | "base") => void;
+    "currentModel" | "models" | "modelSetup" | "runtimeUnavailableMessage" | "modelLoading" | "modelSaving" |
+    "thinkingSaving" | "onModelChange" | "onThinkingLevelChange">>;
 }>;
 
-export function ConversationPage({ selection, conversation, workspace, actions, model, modelConfigured, onOpenDesktopSettings }: Props) {
-  const t = useUiText();
+export function ConversationPage({ selection, conversation, workspace, actions, model }: Props) {
   const { selectedSessionId, newConversation, selectedSession } = selection;
   const dashboardRuntimeReady = conversation.runtimeReady;
   return (
@@ -44,15 +40,6 @@ export function ConversationPage({ selection, conversation, workspace, actions, 
           {...model}
           newConversation={newConversation}
           runtimeReady={dashboardRuntimeReady}
-          runtimeUnavailableMessage={modelConfigured
-            ? t.conversation.unavailable
-            : t.conversation.modelUnavailable}
-          modelSetupActions={!modelConfigured && onOpenDesktopSettings && (
-            <div className="conversation-model-setup">
-              <Button size="sm" onClick={() => onOpenDesktopSettings("account")}>{t.desktop.sectionTitles.account}</Button>
-              <Button size="sm" onClick={() => onOpenDesktopSettings("base")}>{t.desktop.sectionTitles.base}</Button>
-            </div>
-          )}
           onLoadOlder={actions.loadOlder}
           onLoadNewer={actions.loadNewer}
           onVisibleGroups={actions.visibleGroupsChanged}

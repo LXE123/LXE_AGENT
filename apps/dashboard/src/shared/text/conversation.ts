@@ -75,7 +75,8 @@ export const conversationZh = {
     cancelled: "已停止",
     error: "执行失败",
     unavailable: "Gateway 或 Agent 尚未就绪",
-    modelUnavailable: "模型未配置，对话暂不可用",
+    starting: "正在启动…",
+    modelUnavailable: "配置模型后即可开始对话",
     contextMeter: {
       noData: "暂无数据",
       latestTurnUsage: "最近一轮累计用量",
@@ -243,7 +244,8 @@ export const conversationEn: typeof conversationZh = {
     cancelled: "Stopped",
     error: "Run failed",
     unavailable: "Gateway or Agent is not ready",
-    modelUnavailable: "No model configured. Chat is unavailable.",
+    starting: "Starting…",
+    modelUnavailable: "Set up a model to start chatting",
     contextMeter: {
     noData: "No data",
     latestTurnUsage: "Latest turn usage",
