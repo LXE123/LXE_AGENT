@@ -1,7 +1,7 @@
 // Local Electron renderer only; this never connects to a store browser.
 const { app, BrowserWindow, clipboard, session } = require("electron");
 const assert = require("node:assert/strict");
-const { createInterface } = require("node:readline");
+const { on } = require("node:events");
 const { checkBorderlessLayer } = require("./borderless-layers.cjs");
 // Caption focus ownership, restoration and chart tooltips need native focus.
 const nativeFocusSuites = require("./native-focus-suites.json");
@@ -1347,14 +1347,13 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
 
 app.whenReady().then(async () => {
   if (mode === "--worker") {
-    const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
-    console.log("LXE_BEHAVIOR_WORKER_READY");
-    for await (const line of lines) {
-      const request = JSON.parse(line);
-      if (request.cmd === "quit") break;
-      const { id, suite } = request;
+    // Windows GUI Electron can see EOF on stdin before the first suite arrives.
+    if (!process.connected) throw new Error("Renderer worker requires a parent IPC channel");
+    const requests = on(process, "message", { close: ["disconnect"] });
+    process.send("ready");
+    for await (const [{ id, suite }] of requests) {
       const report = await runSuite({ suite, profile, url, partition: `behavior-${id}-${suite}` });
-      console.log("LXE_BEHAVIOR_WORKER_RESULT=" + JSON.stringify({ id, ...report }));
+      process.send({ id, ...report });
     }
     app.exit(0);
     return;

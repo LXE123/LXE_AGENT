@@ -31,14 +31,21 @@ function createProfile() {
 function removeProfile(profile: string) {
   rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
 }
-function spawnRenderer(mode: string, profile: string) {
+type WorkerMessage = "ready" | {
+  id: number; suite: string; passed: string[]; ok: boolean;
+  error?: string; errors?: string[]; state?: unknown;
+};
+function spawnRenderer(mode: string, profile: string, ipc?: (message: WorkerMessage) => void) {
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
   return Bun.spawn([
     require(resolve(import.meta.dirname, "../../../desktop/node_modules/electron")),
     // Electron on Windows rejects arguments after a URL; keep the URL last.
     resolve(import.meta.dirname, "runner.cjs"), mode, profile, url,
-  ], { env, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+  ], {
+    env, stdin: "ignore", stdout: "pipe", stderr: "pipe",
+    ...(ipc ? { ipc, serialization: "json" as const } : {}),
+  });
 }
 
 async function runNativeSuite(suite: string) {
@@ -73,48 +80,30 @@ function appendLog(tail: Buffer, chunk: Uint8Array): Buffer {
 
 function startWorker() {
   const profile = createProfile();
+  let reply = Promise.withResolvers<WorkerMessage>();
   let child: ReturnType<typeof spawnRenderer>;
-  try { child = spawnRenderer("--worker", profile); }
+  try { child = spawnRenderer("--worker", profile, message => reply.resolve(message)); }
   catch (error) { removeProfile(profile); throw error; }
   let stdout: Buffer = Buffer.alloc(0), stderr: Buffer = Buffer.alloc(0);
-  let prefix = "LXE_BEHAVIOR_WORKER_READY";
-  let reply = Promise.withResolvers<string>();
-  let protocolLine: string | undefined = "";
   const pipes = new AbortController();
-  const stdoutDone = child.stdout.pipeThrough(new TextDecoderStream()).pipeTo(new WritableStream<string>({
-    write(text) {
-      // Stream ordinary output straight into the tail, even for lines without a newline.
-      for (const part of text.match(/[^\n]*\n|[^\n]+/g) ?? []) {
-        if (protocolLine === undefined) stdout = appendLog(stdout, Buffer.from(part));
-        else {
-          protocolLine += part;
-          if (protocolLine.startsWith(prefix)) {
-            if (part.endsWith("\n")) reply.resolve(protocolLine.slice(prefix.length).trimEnd());
-          } else if (!prefix.startsWith(protocolLine)) {
-            stdout = appendLog(stdout, Buffer.from(protocolLine));
-            protocolLine = undefined;
-          }
-        }
-        if (part.endsWith("\n")) protocolLine = "";
-      }
-    },
+  const stdoutDone = child.stdout.pipeTo(new WritableStream<Uint8Array>({
+    write(chunk) { stdout = appendLog(stdout, chunk); },
   }), { signal: pipes.signal });
   const stderrDone = child.stderr.pipeTo(new WritableStream<Uint8Array>({
     write(chunk) { stderr = appendLog(stderr, chunk); },
   }), { signal: pipes.signal });
   const drained = Promise.allSettled([stdoutDone, stderrDone]);
-  const stopped = Promise.all([stderrDone, stdoutDone.then(async () => {
-    throw new Error(`Worker exited (${await child.exited}) waiting for ${prefix}`);
-  })]);
   let id = 0;
+  const stopped = child.exited.then(code => {
+    throw new Error(`Renderer worker exited (${code}) waiting for ${id === 0 ? "startup" : "suite " + id}`);
+  });
   async function request(suite: string) {
-    if (id === 0) await reply.promise;
+    if (id === 0) expect(await reply.promise).toBe("ready");
     else { stdout = Buffer.alloc(0); stderr = Buffer.alloc(0); }
-    prefix = "LXE_BEHAVIOR_WORKER_RESULT=";
-    reply = Promise.withResolvers<string>();
-    child.stdin.write(JSON.stringify({ id: ++id, suite }) + "\n");
-    await child.stdin.flush();
-    const report = JSON.parse(await reply.promise);
+    reply = Promise.withResolvers<WorkerMessage>();
+    child.send({ id: ++id, suite });
+    const report = await reply.promise;
+    if (report === "ready") throw new Error("Unexpected second renderer worker handshake");
     expect(report.id).toBe(id);
     if (!report.ok) {
       expect(report.error).toBeTruthy();
@@ -132,7 +121,7 @@ function startWorker() {
     try {
       if (!exited()) {
         if (force) child.kill("SIGKILL");
-        else await child.stdin.end(); // EOF asks the worker to exit cleanly.
+        else child.disconnect();
       }
     } finally {
       try { await child.exited; }
@@ -155,7 +144,6 @@ function startWorker() {
         return await Promise.race([request(suite), deadline.promise, stopped]);
       } catch (error) {
         await close(true);
-        if (protocolLine) stdout = appendLog(stdout, Buffer.from(protocolLine));
         throw new Error(`${error instanceof Error ? error.message : String(error)}\nstdout:\n${stdout}\nstderr:\n${stderr}`);
       } finally { clearTimeout(timer); }
     },
