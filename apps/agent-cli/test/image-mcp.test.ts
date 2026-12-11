@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { McpManager, SqliteRuntimeStore, ToolRegistry } from "@lxe/runtime";
 import { generationMcpConfigs } from "../src/managed-mcps";
 import { registerMcpDiscoveryTools } from "../src/mcp-discovery";
@@ -48,16 +48,16 @@ test("Code Mode discovers the two image tools and delivers originals across prov
     });
     const edited = await run(`
       const [oa] = await searchTools("openai_imagegen", {namespace:"imagegen", limit:1});
-      const first = await tools[oa.name]({prompt:"cat"});
+      const first = await tools[oa.name]({prompt:"cat", filename:"橘猫-原图"});
       if (first.isError) return first.content;
-      const next = await tools.mcp__imagegen__volcengine_imagegen({prompt:"snow", referenced_image_paths:[first.structuredContent.path]});
+      const next = await tools.mcp__imagegen__volcengine_imagegen({prompt:"snow", filename:"橘猫-雪景", referenced_image_paths:[first.structuredContent.path]});
       if (next.isError) return next.content;
       return [first.structuredContent, next.structuredContent];
     `, "workspace-write");
     const results = JSON.parse(String(edited.content[0]?.text));
     expect(results).toMatchObject([{ model: "gpt-image-2.6-flare" }, { model: "doubao-seedream-5-5-261028" }]);
     expect(edited.files).toEqual(results.map((item: { path: string }) => item.path));
-    expect(new Set(edited.files).size).toBe(2);
+    expect(edited.files!.map(file => basename(file))).toEqual(["橘猫-原图.png", "橘猫-雪景.png"]);
     for (const file of edited.files!) {
       expect(file).toStartWith(join(workspace.directory, ".lxeagent", "artifacts"));
       expect(readFileSync(file).toString("base64")).toBe(png);
