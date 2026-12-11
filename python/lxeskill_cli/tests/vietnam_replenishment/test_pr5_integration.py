@@ -16,6 +16,8 @@ from services.vietnam_replenishment.workbook import RecommendationConfig
 from services.vietnam_replenishment.yacang_sources import VietnamSources
 from shared import workspace
 
+pytestmark = pytest.mark.xdist_group("office")
+
 
 def _sources() -> VietnamSources:
     """Use the same single-VN8806 source shape as the workflow's Office test."""

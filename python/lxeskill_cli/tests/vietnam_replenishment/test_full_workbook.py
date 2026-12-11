@@ -23,6 +23,8 @@ from services.vietnam_replenishment.full_workbook import (
     combine_full_workbook, validate_full_template,
 )
 
+pytestmark = pytest.mark.xdist_group("office")
+
 
 def _inputs(directory: Path) -> tuple[Path, Path]:
     resource = files("services.vietnam_replenishment").joinpath("resources/skeleton.xlsx")

@@ -20,7 +20,7 @@
   "scripts": {
     "typecheck": "bun run --filter '*' typecheck",
     "test": "bun test --timeout 10000",
-    "test:py-tools": "uv run --frozen pytest -q python/lxeskill_cli/tests skills",
+    "test:py-tools": "bun scripts/run-py-tools-tests.ts",
     "dashboard:build": "bun run --cwd apps/dashboard build",
     "cds:preview": "bun scripts/cds-gallery.ts",
     "agent-cli:build": "bun run --cwd apps/agent-cli build",
@@ -47,6 +47,7 @@
     "verify:platform:win": "bun run release:build",
     "verify:platform:mac": "bun scripts/assert-host-platform.ts darwin && bun run desktop:tools:mac && bun run verify:source && bun scripts/verify-desktop-macos-media.ts",
     "release:build": "bun scripts/release-windows.ts build",
+    "release:build:trust-ci": "bun scripts/release-windows.ts build --trust-ci",
     "release:publish": "bun scripts/release-windows.ts publish",
     "office:prepare": "bun scripts/prepare-office-runtime.ts"
   },

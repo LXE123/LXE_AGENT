@@ -19,6 +19,8 @@ from services.mabang.amazon.fba import replenishment_template as templates
 from services.mabang.amazon.fba import store_msku_replenishment as rep
 from test_mabang_store_msku_replenishment import _inventory_input_row, _write_sales_report
 
+pytestmark = pytest.mark.xdist_group("office")
+
 
 def case_row(msku="ITEM", *, daily=6, fba=430, unlinked=10, weight=100, template_name="test-companion", source_fba=None):
     values = {key: 0.0 for key in formulas.SOURCE_VALUE_COLUMNS}

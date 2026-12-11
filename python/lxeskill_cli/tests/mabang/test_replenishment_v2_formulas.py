@@ -7,6 +7,8 @@ from openpyxl import Workbook, load_workbook
 from services.mabang.amazon.fba.replenishment_v2_formulas import replenishment_v2_formulas
 from shared.office.execution import run_kit_bounded
 
+pytestmark = pytest.mark.xdist_group("office")
+
 # Each row exercises a decision boundary. Inputs may set intermediate cells to
 # isolate a business rule; full source-to-report calculations are tested separately.
 CASES = [
