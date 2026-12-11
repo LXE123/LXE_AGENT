@@ -657,7 +657,6 @@ export function ConversationComposer({
               </button>
             </Tooltip>
             <PermissionPicker key={conversationKey} sessionId={permissionSessionId ?? conversationKey} initialMode={permissionMode} ready={runtimeReady} />
-            {!runtimeReady ? <span className="conversation-input-hint">{runtimeUnavailableMessage}</span> : null}
           </div>
           <div className="conversation-compose-trailing">
             <ConversationContextMeter activity={activity} currentModel={currentModel} detail={contextDetail} />
