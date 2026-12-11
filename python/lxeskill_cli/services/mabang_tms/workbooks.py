@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import io
 import math
-import os
 from collections import Counter
 from datetime import date, datetime, time, timezone
 from itertools import chain
@@ -12,6 +11,8 @@ from zipfile import ZipFile, is_zipfile
 import xlrd
 from openpyxl import Workbook, load_workbook
 from openpyxl.cell import WriteOnlyCell
+
+from shared.filesystem import atomic_open, atomic_write_bytes
 
 from .client import TmsError
 
@@ -172,15 +173,7 @@ def merge_inventory_export(headers, rows, records):
 
 
 def atomic_bytes(path: Path, content: bytes):
-    temporary = path.with_name("." + path.name + ".tmp")
-    try:
-        with temporary.open("xb") as stream:
-            stream.write(content)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    atomic_write_bytes(path, content)
 
 
 def write_merged(path: Path, headers, rows):
@@ -194,8 +187,7 @@ def write_merged(path: Path, headers, rows):
                 cell.data_type = "s"
         sheet.append(cells)
     try:
-        stream = io.BytesIO()
-        wb.save(stream)
-        atomic_bytes(path, stream.getvalue())
+        with atomic_open(path, "wb") as stream:
+            wb.save(stream)
     finally:
         wb.close()

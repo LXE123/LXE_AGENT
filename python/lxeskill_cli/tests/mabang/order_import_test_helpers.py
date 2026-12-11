@@ -3,6 +3,7 @@ from datetime import date
 from pathlib import Path
 import sys
 
+from shared.filesystem import display_path
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import PatternFill
 
@@ -79,7 +80,7 @@ def interfere_with_publication(root, failure):
     def on_event(event, arguments):
         if not active or event != 'os.rename' or observed:
             return
-        target = Path(arguments[1])
+        target = display_path(arguments[1])
         if target.suffix != '.xlsx' or not target.is_relative_to(root):
             return
         outputs.append(target)

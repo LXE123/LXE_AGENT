@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import errno
 import io
 import json
 import os
+import stat
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import Mock
 
 import pytest
 from PIL import Image
@@ -15,6 +18,7 @@ from PIL import Image
 from services.shangman.auth import AuthClient, AuthError, Credentials, LoginToken
 from services.shangman.state import AuthStore, atomic_json, read_json
 from services.shangman import workflow
+from shared.filesystem import filesystem_path, open_file, path_exists
 
 
 @pytest.fixture
@@ -33,6 +37,40 @@ def png():
     target = io.BytesIO()
     Image.new("RGB", (120, 40), "white").save(target, "PNG")
     return target.getvalue()
+
+
+def test_long_path_challenge_png_and_private_state(context, long_dir, monkeypatch):
+    from shared import workspace
+
+    credentials, _ = context
+    monkeypatch.setenv("LXE_DATA_ROOT", str(long_dir))
+    monkeypatch.setattr(workspace, "_artifact_root", filesystem_path(long_dir / "artifacts"))
+    store = AuthStore(credentials)
+    challenge = store.prepare("test-key", png())
+    path = challenge["image_path"]
+    assert path.startswith(str(long_dir))
+    with open_file(path) as source, Image.open(source) as image:
+        assert image.format == "PNG" and image.size == (120, 40)
+    store.save(LoginToken("test-token"))
+    if os.name != "nt":
+        for private in (path, store.state_path, store.root / "auth.lock"):
+            assert filesystem_path(private).stat().st_mode & 0o777 == 0o600
+        assert filesystem_path(store.images).stat().st_mode & 0o777 == 0o700
+    assert store.consume(challenge["challenge_id"]) == ("test-key", "")
+    assert not path_exists(path) and store.read_token() == "test-token"
+    store.clear()
+    assert not path_exists(store.state_path)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX exclusive publish uses hard links")
+def test_prepare_writes_private_png_without_hard_links(context, monkeypatch):
+    _, store = context
+    monkeypatch.setattr(os, "link", Mock(side_effect=OSError(errno.ENOTSUP, "Operation not supported")))
+    image = png()
+    challenge = store.prepare("test-key", image)
+    path = filesystem_path(challenge["image_path"])
+    assert path.read_bytes() == image
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
 @pytest.mark.parametrize("captcha_code,ttl", [("Ab9X", 900), ("wr", 21600)])
@@ -59,7 +97,7 @@ def test_fresh_login_pairs_image_and_key_and_persists(context, monkeypatch, capt
     assert result["expires_at"] - result["logged_in_at"] == ttl
     assert len(calls) == 2
     assert store.read_token() == "private-token"
-    assert not os.path.exists(prepared["image_path"])
+    assert not path_exists(prepared["image_path"])
     assert "private-token" not in json.dumps(result)
     assert store.status()["online_verified"] is False
     again = workflow.run_action("submit", {"challenge_id": prepared["challenge_id"], "captcha_code": captcha_code})
@@ -135,7 +173,7 @@ def test_clear_invalidates_pending_and_inflight_login(context):
     with pytest.raises(AuthError, match="已清除"):
         store.save(LoginToken("late", 300), epoch=epoch)
     assert store.status()["status"] == "missing"
-    assert not os.path.exists(another["image_path"])
+    assert not path_exists(another["image_path"])
 
 
 def test_desktop_revision_invalidates_old_process(context, monkeypatch):
@@ -227,7 +265,7 @@ def test_atomic_write_failure_preserves_previous_token(context, monkeypatch):
     with pytest.raises(OSError, match="replace failed"):
         store.save(LoginToken("new", 300))
     assert store.read_token() == "previous"
-    assert set(p.name for p in store.root.iterdir()) == {"state.json", "auth.lock"}
+    assert set(p.name for p in filesystem_path(store.root).iterdir()) == {"state.json", "auth.lock"}
     if os.name != "nt":
         assert store.state_path.stat().st_mode & 0o777 == 0o600
 

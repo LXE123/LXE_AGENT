@@ -10,8 +10,31 @@ from openpyxl.utils import get_column_letter
 from lxeskill import cli
 from services.commands.mabang import order_import_generate as command
 from services.mabang.order_import import workflow
-from services.mabang.order_import.workbook import OrderImportWorkbookError
+from services.mabang.order_import.workbook import OrderImportWorkbookError, generate_order_workbook
+from shared.filesystem import copy_file, filesystem_path, open_file, read_bytes
 from order_import_test_helpers import LAYOUTS, TEMPLATE, interfere_with_publication, open_sheet, rows, source_workbook
+
+
+def test_long_template_and_output_are_validated_before_publication(long_dir, monkeypatch):
+    from services.mabang.order_import import workbook
+
+    template = copy_file(TEMPLATE, long_dir / "模板.xlsx")
+    output = long_dir / "orders" / "订单.xlsx"
+    arguments = {"template_path": filesystem_path(template), "order_id": "test-order"}
+    result = generate_order_workbook([("SKU-A", 2)], filesystem_path(output), **arguments)
+    assert result["output_xlsx"] == output
+    with open_file(output) as stream, open_sheet(stream) as sheet:
+        assert rows(sheet) == [("SKU-A", 0, 2)]
+    original = read_bytes(output)
+
+    def reject(*args, **kwargs):
+        raise OrderImportWorkbookError("invalid staged workbook")
+
+    monkeypatch.setattr(workbook, "_validate_output", reject)
+    with pytest.raises(OrderImportWorkbookError, match="invalid staged workbook"):
+        generate_order_workbook([("SKU-B", 4)], output, **arguments)
+    assert read_bytes(output) == original
+    assert not list(filesystem_path(output.parent).glob(".lxe-*.tmp"))
 
 
 @pytest.fixture
