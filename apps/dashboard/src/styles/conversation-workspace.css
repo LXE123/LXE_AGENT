@@ -1026,14 +1026,6 @@
   }
 }
 
-.conversation-model-setup {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  margin-bottom: var(--space-8);
-}
-
 .conversation-input-hint,
 .conversation-compose-error {
   padding-inline: var(--space-4);

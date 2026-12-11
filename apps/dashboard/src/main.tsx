@@ -58,13 +58,11 @@ function App({
   desktopHealth,
   language,
   onOpenDesktopSettings,
-  modelConfigured,
 }: {
   desktopCloud: DesktopCloudState;
   desktopHealth: DesktopHealth;
   language: Language;
   onOpenDesktopSettings?: (section?: DesktopSettingsSection) => void;
-  modelConfigured: boolean;
 }) {
   const t = UI_TEXT[language];
   const { route, navigate } = useDashboardNavigation();
@@ -107,14 +105,23 @@ function App({
 
   const pageContext: PageContext = {
     route, navigate, reportPageQueryStatus, runtimeReady: dashboardRuntimeReady,
-    workspace, assetSlots, modelConfigured, onOpenDesktopSettings, setError, setDetailTarget,
+    workspace, assetSlots, setError, setDetailTarget,
     modelsQuery, sessionModelQuery,
     // Read the session query flags only when rendering the conversation.
     get sessionModel() {
+      // The current model can be a default without credentials. Only the catalog tells us if there are alternatives.
+      const models = modelsQuery.data?.items;
+      const modelSetup = dashboardRuntimeReady && onOpenDesktopSettings && models
+        && !models.some(row => row.selectable && row.model_options.length)
+        ? { openSettings: onOpenDesktopSettings, signedIn: desktopCloud.auth_mode === "account" && !desktopCloud.account_expired }
+        : undefined;
       return {
-        currentModel: selectedSessionId ? sessionModelQuery.data ?? null : null,
-        models: modelsQuery.data?.items ?? [],
-        modelLoading: dashboardRuntimeReady && (!selectedSessionId || modelsQuery.isPending || sessionModelQuery.isPending),
+        currentModel: dashboardRuntimeReady && selectedSessionId ? sessionModelQuery.data ?? null : null,
+        models: models ?? [],
+        modelSetup,
+        runtimeUnavailableMessage: desktopHealth.gateway === "starting" || desktopHealth.agent_cli === "starting"
+          ? t.conversation.starting : t.conversation.unavailable,
+        modelLoading: dashboardRuntimeReady && !modelSetup && (!selectedSessionId || modelsQuery.isPending || sessionModelQuery.isPending),
         modelSaving, thinkingSaving,
         onModelChange: setCurrentModel,
         onThinkingLevelChange: setCurrentThinkingLevel,
@@ -261,13 +268,12 @@ function DashboardApplication() {
         onThemeChange={setTheme}
         theme={theme}
       >
-        {({ cloud, health, openSettings, modelConfigured }) => (
+        {({ cloud, health, openSettings }) => (
           <App
             desktopCloud={cloud}
             desktopHealth={health}
             language={language}
             onOpenDesktopSettings={window.lxe ? openSettings : undefined}
-            modelConfigured={modelConfigured}
           />
         )}
       </DesktopShell>
