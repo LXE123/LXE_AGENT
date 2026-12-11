@@ -288,26 +288,26 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
     await queryClient.invalidateQueries({ queryKey: dashboardQueryKeys.sessions.lists });
   }
 
-  async function openConversationFile(artifactId: string): Promise<void> {
+  const openConversationFile = useCallback(async (artifactId: string): Promise<void> => {
     if (!selectedSessionId) return;
     const result = await sessionActions.openFile(selectedSessionId, artifactId);
     // The operating system's own message is the only useful thing to show here.
     if (!result.opened) throw new Error(result.error);
-  }
+  }, [selectedSessionId]);
 
-  async function revealConversationFile(artifactId: string): Promise<void> {
+  const revealConversationFile = useCallback(async (artifactId: string): Promise<void> => {
     if (!selectedSessionId) return;
     const result = await sessionActions.revealFile(selectedSessionId, artifactId);
     // Only the filesystem's own text reaches here; a reveal past that point
     // has nothing to report either way.
     if (!result.revealed) throw new Error(result.error);
-  }
+  }, [selectedSessionId]);
 
-  async function openConversationAttachment(attachmentId: string): Promise<void> {
+  const openConversationAttachment = useCallback(async (attachmentId: string): Promise<void> => {
     if (!selectedSessionId) return;
     const result = await sessionActions.openAttachment(selectedSessionId, attachmentId);
     if (!result.opened) throw new Error(result.error);
-  }
+  }, [selectedSessionId]);
 
   const sessionDetail = sessionDetailQuery.data ?? null;
 
