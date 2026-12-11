@@ -42,7 +42,7 @@ def test_session_is_private_persistent_and_clearable_across_processes(env):
     challenge = auth.prepare('private-key', b'test-image')
     auth.clear()
     assert auth.status()['status'] == 'missing'
-    assert not Path(challenge['image_path']).exists()
+    assert not path_exists(challenge['image_path'])
     with pytest.raises(YacangError) as caught:
         auth.consume(challenge['challenge_id'])
     assert caught.value.code == 'challenge_unavailable'
@@ -51,13 +51,15 @@ def test_session_is_private_persistent_and_clearable_across_processes(env):
 def test_failed_publication_preserves_destination_and_cleans_temporary_files(env):
     auth = YacangAuthState(Credentials.from_environment())
     auth.save_session('old-token')
-    auth.session_path.unlink()
-    auth.session_path.mkdir()
-    before = set(auth.root.iterdir())
+    session = filesystem_path(auth.session_path)
+    session.unlink()
+    session.mkdir()
+    root = filesystem_path(auth.root)
+    before = set(root.iterdir())
     with pytest.raises(OSError):
         auth.save_session('new-token')
-    assert auth.session_path.is_dir()
-    assert set(auth.root.iterdir()) == before
+    assert session.is_dir()
+    assert set(root.iterdir()) == before
 
 
 def test_concurrent_challenge_consumers_only_one_succeeds(env):

@@ -28,7 +28,7 @@ from services.yacang.errors import YacangError, safe_remote_detail
 from services.yacang.state import ExportState
 from services.yacang.auth_state import YacangAuthState
 from services.yacang.validation import INVENTORY_SALES_HEADERS, INVENTORY_LIST_HEADERS, WAREHOUSE_PRODUCTS_HEADERS
-from shared.filesystem import filesystem_path
+from shared.filesystem import atomic_write_bytes, atomic_write_text, filesystem_path, path_exists, read_bytes
 
 
 def xlsx(report, warehouse, empty=False):
@@ -241,8 +241,8 @@ def test_sales_delivery_rejects_unexpected_dimensions_without_publishing(platfor
     result = workflow.run(request(warehouses=['VN8806']))
     assert not result['success'] and not result['artifacts']
     assert '原始报表列范围不是预期的 A1:P' in result['error']['message']
-    assert not list(env.rglob('*.xlsx'))
-    assert not list(env.rglob('.*.xlsx'))
+    assert not list(filesystem_path(env).rglob('*.xlsx'))
+    assert not list(filesystem_path(env).rglob('.*.xlsx'))
 
 
 def test_sales_rewrite_failure_discards_partial_file(platform, env, monkeypatch):
@@ -251,7 +251,7 @@ def test_sales_rewrite_failure_discards_partial_file(platform, env, monkeypatch)
     def fail_sales_rewrite(source, destination):
         path = Path(destination)
         if path.suffix == '.xlsx' and path.name.startswith('.'):
-            assert Path(source).read_bytes().startswith(b'PK')
+            assert read_bytes(source).startswith(b'PK')
             raise OSError('simulated disk full while saving sales')
         return replace(source, destination)
 
@@ -259,8 +259,8 @@ def test_sales_rewrite_failure_discards_partial_file(platform, env, monkeypatch)
     result = workflow.run(request(warehouses=['VN8806']))
     assert not result['success'] and not result['artifacts']
     assert 'simulated disk full while saving sales' in result['error']['message']
-    assert not list(env.rglob('*.xlsx'))
-    assert not list(env.rglob('.lxe-*.tmp'))
+    assert not list(filesystem_path(env).rglob('*.xlsx'))
+    assert not list(filesystem_path(env).rglob('.lxe-*.tmp'))
 
 
 @pytest.mark.parametrize('status', [401, 403, 429, 500])
@@ -638,10 +638,10 @@ def test_login_actions_round_trip_through_single_cli_command(platform, capsys):
     invoke('clear')
     assert not invoke('status')['authenticated']
     prepared = invoke('prepare')
-    assert Path(prepared['image_path']).read_bytes() == captcha_jpeg()
+    assert read_bytes(prepared['image_path']) == captcha_jpeg()
     submitted = invoke('submit', '--challenge-id', prepared['challenge_id'], '--captcha-code', 'Ab9x')
     assert submitted['login_succeeded'] and submitted['persisted']
-    assert not Path(prepared['image_path']).exists()
+    assert not path_exists(prepared['image_path'])
     assert invoke('status')['authenticated']
     assert not invoke('clear')['remote_logout']
     assert not invoke('status')['authenticated']
@@ -650,13 +650,13 @@ def test_login_actions_round_trip_through_single_cli_command(platform, capsys):
 
 def test_captcha_image_login_persists_without_exposing_secrets(platform):
     auth = YacangAuthState(Credentials.from_environment())
-    auth.images.mkdir(parents=True)
+    filesystem_path(auth.images).mkdir(parents=True)
     orphan = auth.images / ('challenge-' + 'a' * 32 + '.jpg')
-    orphan.write_bytes(captcha_jpeg())
+    atomic_write_bytes(orphan, captcha_jpeg())
     prepared = workflow.login_action('prepare', {})
-    assert not orphan.exists()
-    assert prepared['success'] and Path(prepared['image_path']).read_bytes() == captcha_jpeg()
-    with Image.open(prepared['image_path']) as image:
+    assert not path_exists(orphan)
+    assert prepared['success'] and read_bytes(prepared['image_path']) == captcha_jpeg()
+    with Image.open(filesystem_path(prepared['image_path'])) as image:
         image.verify()
     assert 'private-key' not in json.dumps(prepared)
     submitted = workflow.login_action('submit', {'challenge_id': prepared['challenge_id'], 'captcha_code': 'Ab9x'})
@@ -774,7 +774,7 @@ def test_clear_while_http_response_is_pending_prevents_old_login_returning(platf
     assert result['login_succeeded'] == (action == 'submit')
     assert result['error']['code'] == 'login_cleared'
     assert not auth.status()['authenticated']
-    assert not Path(prepared['image_path']).exists()
+    assert not path_exists(prepared['image_path'])
     with pytest.raises(YacangError) as caught:
         auth.consume(prepared['challenge_id'])
     assert caught.value.code == 'challenge_unavailable'
@@ -815,14 +815,14 @@ def test_platform_login_success_and_local_save_failure_are_distinct(platform):
         future = pool.submit(workflow.login_action, 'submit', arguments)
         try:
             assert entered.wait(5), 'HTTP request did not reach the local server'
-            auth.session_path.mkdir()
+            filesystem_path(auth.session_path).mkdir()
         finally:
             release.set()
         result = future.result(timeout=5)
     assert not result['success'] and result['login_succeeded'] and not result['persisted']
     assert auth.session_path.name in result['error']['message']
     assert 'private-token' not in json.dumps(result)
-    assert auth.session_path.is_dir()
+    assert filesystem_path(auth.session_path).is_dir()
     assert workflow.login_action('submit', arguments)['error']['code'] == 'challenge_unavailable'
     assert len([call for call in platform['calls'] if call[1] == '/sys/customer/loginV3']) == 1
 
@@ -830,29 +830,30 @@ def test_platform_login_success_and_local_save_failure_are_distinct(platform):
 def test_unreadable_challenge_preserves_actual_error_and_existing_files(env):
     auth = YacangAuthState(Credentials.from_environment())
     challenge = auth.prepare('private-key', captcha_jpeg())
-    path = auth.root / (challenge['challenge_id'] + '.json')
+    root = filesystem_path(auth.root)
+    path = root / (challenge['challenge_id'] + '.json')
     path.unlink()
     path.mkdir()
-    before = set(auth.root.iterdir())
+    before = set(root.iterdir())
     with pytest.raises(OSError) as caught:
         auth.prepare('another-key', captcha_jpeg())
     assert path.name in str(caught.value)
-    assert set(auth.root.iterdir()) == before
-    assert Path(challenge['image_path']).is_file()
+    assert set(root.iterdir()) == before
+    assert filesystem_path(challenge['image_path']).is_file()
 
 
 @pytest.mark.parametrize('state,detail', [([], 'list'), ({}, 'fingerprint'), ({'fingerprint': 'current'}, 'token')])
 def test_malformed_login_state_reports_actual_shape(env, state, detail):
     auth = YacangAuthState(Credentials.from_environment())
-    auth.root.mkdir(parents=True)
+    filesystem_path(auth.root).mkdir(parents=True)
     if isinstance(state, dict) and state.get('fingerprint') == 'current':
         state['fingerprint'] = auth.fingerprint
-    auth.session_path.write_text(json.dumps(state), encoding='utf-8')
+    atomic_write_text(auth.session_path, json.dumps(state))
     result = workflow.login_action('status', {})
     assert not result['success']
     assert result['error']['code'] == 'auth_state_unavailable'
     assert detail in result['error']['message']
-    assert auth.session_path.exists()
+    assert path_exists(auth.session_path)
 
 
 def test_concurrent_same_account_stops_before_second_login(platform):

@@ -2,7 +2,6 @@ from contextlib import closing
 from functools import partial
 import io
 import json
-from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from openpyxl import Workbook, load_workbook
@@ -15,6 +14,7 @@ from services.mabang_tms.client import TmsClient
 from services.yacang.auth_state import YacangAuthState
 from services.yacang.contracts import Credentials
 from services.yacang.validation import INVENTORY_LIST_HEADERS, INVENTORY_SALES_DELIVERY_HEADERS
+from shared.filesystem import filesystem_path, read_bytes
 from shared.workspace import activate_project_workspace
 
 
@@ -53,7 +53,7 @@ def ph_files(tmp_path):
             sheet.auto_filter.ref = sheet.dimensions
             sheet.sheet_view.showGridLines = False
             paths[key] = str(tmp_path / f"{key}.xlsx")
-            book.save(paths[key])
+            book.save(filesystem_path(paths[key]))
             book.close()
         return paths
     return create
@@ -62,7 +62,7 @@ def ph_files(tmp_path):
 @pytest.fixture
 def ph_rows():
     def read(artifact):
-        with closing(load_workbook(artifact["path"])) as book:
+        with closing(load_workbook(filesystem_path(artifact["path"]))) as book:
             rows = book.worksheets[1].iter_rows(values_only=True)
             headers = next(rows)
             return [dict(zip(headers, row)) for row in rows]
@@ -98,7 +98,7 @@ def ph_online(ph_workspace, monkeypatch):
     """Synthetic HTTP responses; both ERP clients, workflows and storage are real."""
     def install(paths, *, yacang_id="46", tms_id=12107):
         state = {"calls": [], "queue": [], "reject": {}, "downloaded": set(), "tms_records": []}
-        with closing(load_workbook(paths["tms_file"])) as book:
+        with closing(load_workbook(filesystem_path(paths["tms_file"]))) as book:
             rows = book.active.iter_rows(values_only=True)
             headers = next(rows)
             for index, row in enumerate(rows, 1):
@@ -141,7 +141,7 @@ def ph_online(ph_workspace, monkeypatch):
                     report = "sales" if operation == "sales.xlsx" else "inventory"
                     state["downloaded"].add(report)
                     if report == "sales":
-                        with closing(load_workbook(paths["sales_file"])) as book:
+                        with closing(load_workbook(filesystem_path(paths["sales_file"]))) as book:
                             sheet = book.active
                             if sheet.max_column == 15:
                                 sheet.cell(1, 16, "创建日期")
@@ -150,7 +150,7 @@ def ph_online(ph_workspace, monkeypatch):
                             content = io.BytesIO()
                             book.save(content)
                         return response(request, 200, content.getvalue())
-                    return response(request, 200, Path(paths["inventory_file"]).read_bytes())
+                    return response(request, 200, read_bytes(paths["inventory_file"]))
                 if operation in {"queue", "inventory-baseline"}:
                     return response(request, 200, {"status": 1, "data": {"list": state["queue"]}})
                 assert params["warehouse_id"] == yacang_id
@@ -173,7 +173,7 @@ def ph_online(ph_workspace, monkeypatch):
                 assert body["warehouseId"] == tms_id
                 return response(request, 200, {"code": "200", "pop": "https://tms-cos.mabangerp.com/offline.xlsx"})
             assert url.hostname == "tms-cos.mabangerp.com" and operation == "offline.xlsx"
-            return response(request, 200, Path(paths["tms_file"]).read_bytes())
+            return response(request, 200, read_bytes(paths["tms_file"]))
 
         monkeypatch.setattr(requests.Session, "send", send)
         monkeypatch.setattr("services.yacang.state.time.sleep", lambda _: None)

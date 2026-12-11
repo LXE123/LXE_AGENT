@@ -83,7 +83,7 @@ def test_fresh_login_pairs_image_and_key_and_persists(context, monkeypatch, capt
     assert result["expires_at"] - result["logged_in_at"] == ttl
     assert len(calls) == 2
     assert store.read_token() == "private-token"
-    assert not os.path.exists(prepared["image_path"])
+    assert not path_exists(prepared["image_path"])
     assert "private-token" not in json.dumps(result)
     assert store.status()["online_verified"] is False
     again = workflow.run_action("submit", {"challenge_id": prepared["challenge_id"], "captcha_code": captcha_code})
@@ -159,7 +159,7 @@ def test_clear_invalidates_pending_and_inflight_login(context):
     with pytest.raises(AuthError, match="已清除"):
         store.save(LoginToken("late", 300), epoch=epoch)
     assert store.status()["status"] == "missing"
-    assert not os.path.exists(another["image_path"])
+    assert not path_exists(another["image_path"])
 
 
 def test_desktop_revision_invalidates_old_process(context, monkeypatch):
@@ -251,7 +251,7 @@ def test_atomic_write_failure_preserves_previous_token(context, monkeypatch):
     with pytest.raises(OSError, match="replace failed"):
         store.save(LoginToken("new", 300))
     assert store.read_token() == "previous"
-    assert set(p.name for p in store.root.iterdir()) == {"state.json", "auth.lock"}
+    assert set(p.name for p in filesystem_path(store.root).iterdir()) == {"state.json", "auth.lock"}
     if os.name != "nt":
         assert store.state_path.stat().st_mode & 0o777 == 0o600
 

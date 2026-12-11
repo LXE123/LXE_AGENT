@@ -162,10 +162,9 @@ def test_short_pages_continue_until_total_and_original_bytes_preserved(monkeypat
     assert [c[0] for c in client.calls] == ['list', 'export', 'download'] * 2
     assert client.token == ''
     for batch, content in zip(result['batches'], client.contents):
-        from pathlib import Path
-        assert Path(batch['raw_path']).read_bytes() == content
+        assert read_bytes(batch['raw_path']) == content
     assert len(result['artifacts']) == 1
-    wb = load_workbook(result['artifacts'][0]['path'])
+    wb = load_workbook(filesystem_path(result['artifacts'][0]['path']))
     assert wb.active.max_row == 3
     assert wb.active['B2'].value == 97 and wb.active['D2'].value == -1
     wb.close()
@@ -179,7 +178,7 @@ def test_whitespace_sales_do_not_hide_later_values_in_export(monkeypatch, tmp_pa
     result, _ = execute(monkeypatch, tmp_path, [page(records, 2)])
 
     assert result['success'] and result['row_count'] == 1
-    wb = load_workbook(result['artifacts'][0]['path'], data_only=True)
+    wb = load_workbook(filesystem_path(result['artifacts'][0]['path']), data_only=True)
     row = dict(zip([cell.value for cell in wb.active[1]], [cell.value for cell in wb.active[2]]))
     assert (row['7天销量'], row['15天销量'], row['30天销量']) == (7, 15, 30)
     wb.close()
@@ -198,7 +197,7 @@ def test_blank_zero_and_fractional_inventory_and_sales_reach_workbook(monkeypatc
     result, _ = execute(monkeypatch, tmp_path, [page(records, 2)])
 
     assert result['success'] and result['source_row_count'] == 2 and result['row_count'] == 1
-    headers, rows, _ = read_workbook(Path(result['artifacts'][0]['path']).read_bytes())
+    headers, rows, _ = read_workbook(read_bytes(result['artifacts'][0]['path']))
     row = dict(zip(headers, rows[0]))
     assert tuple(row[field] for field in ('可用库存', '7天销量', '15天销量', '30天销量')) == expected
 
@@ -269,7 +268,7 @@ def test_real_client_request_budget_at_known_warehouse_scale(monkeypatch, tmp_pa
         assert result['error']['code'] == 'page_limit' and result['failed_page'] == 100
     output = {}
     for artifact in result['artifacts']:
-        headers, rows, _ = read_workbook(Path(artifact['path']).read_bytes())
+        headers, rows, _ = read_workbook(read_bytes(artifact['path']))
         assert headers == tuple(HEADERS)
         assert {row[5] for row in rows} == {artifact['warehouse']}
         output.update({(row[5], row[0]): row[3] for row in rows})
@@ -331,7 +330,7 @@ def test_coverage_fails_closed(records, rows, code):
 def test_save_failure_reports_both_original_and_publication_error(monkeypatch, tmp_path, publication_timestamp):
     def occupy_output(event):
         if event['stage'] == 'downloaded':
-            raw, = tmp_path.rglob('原始-*.xlsx')
+            raw, = filesystem_path(tmp_path).rglob('原始-*.xlsx')
             (raw.parent / f'马帮TMS-商品-测试仓-部分导出-{publication_timestamp}.xlsx').mkdir()
 
     result, _ = execute(monkeypatch, tmp_path, [page([record(1)], 2), page([], 2, 2)],
@@ -340,7 +339,7 @@ def test_save_failure_reports_both_original_and_publication_error(monkeypatch, t
     assert result['row_count'] == result['distinct_skus'] == 0
     assert result['error']['code'] == 'early_empty_page'
     assert f'测试仓-部分导出-{publication_timestamp}.xlsx' in result['error']['publication_error']
-    raw = Path(result['batches'][0]['raw_path'])
+    raw = filesystem_path(result['batches'][0]['raw_path'])
     assert read_workbook(raw.read_bytes())[1][0][0] == 'SKU-1'
     assert not list(raw.parent.glob('.*.tmp'))
 
@@ -348,7 +347,7 @@ def test_save_failure_reports_both_original_and_publication_error(monkeypatch, t
 def test_atomic_publication_and_literal_strings(tmp_path):
     row = values(record(1, stockSku='=not-a-formula'))
     write_merged(tmp_path / 'out.xlsx', HEADERS, [row])
-    wb = load_workbook(tmp_path / 'out.xlsx')
+    wb = load_workbook(filesystem_path(tmp_path / 'out.xlsx'))
     assert wb.active['A2'].data_type == 's'
     wb.close()
 
@@ -360,7 +359,7 @@ def test_merged_workbook_round_trip_preserves_trailing_empty_columns(tmp_path, b
     path = tmp_path / 'with-empty-columns.xlsx'
     write_merged(path, HEADERS, [row])
 
-    headers, rows, extension = read_workbook(path.read_bytes())
+    headers, rows, extension = read_workbook(read_bytes(path))
 
     assert headers == tuple(HEADERS) and extension == 'xlsx'
     assert rows == [tuple(row)]
@@ -408,7 +407,7 @@ def test_invalid_api_numbers_fail_instead_of_publishing_inventory_or_sales(monke
         assert invalid not in json.dumps(result) and '[REDACTED]' in result['error']['message']
     else:
         assert repr(invalid) in result['error']['message']
-    assert not list(tmp_path.rglob('马帮TMS-商品-*.xlsx'))
+    assert not list(filesystem_path(tmp_path).rglob('马帮TMS-商品-*.xlsx'))
 
 
 def test_selected_warehouse_with_multiple_names_never_overwrites(monkeypatch, tmp_path):
@@ -536,7 +535,7 @@ def test_account_directories_isolated_and_busy_lock_prevents_login(monkeypatch, 
     import hashlib
     from shared.process_lock import interprocess_lock
     account_root = dataset_dir('mabang_tms_exports', hashlib.sha256(b'account').hexdigest())
-    account_root.mkdir(parents=True)
+    filesystem_path(account_root).mkdir(parents=True)
     with interprocess_lock(account_root / '.export.lock', timeout_seconds=0):
         result, client = execute(monkeypatch, tmp_path, [page([], 0)])
     assert not result['success'] and client.login_count == 0
@@ -690,7 +689,7 @@ def test_download_logs_safe_timing_status_and_actual_error(monkeypatch, caplog, 
 def test_download_logging_failure_cannot_change_original_result(monkeypatch, tmp_path, caplog, fails):
     from services.mabang_tms import client as tms_client
     caplog.set_level('INFO', logger=tms_client.logger.name)
-    blocked = tmp_path / 'blocked-log-directory'
+    blocked = filesystem_path(tmp_path / 'blocked-log-directory')
     blocked.write_bytes(b'keep existing file')
     logged = io.StringIO()
     capture = logging.StreamHandler(logged)
@@ -772,10 +771,11 @@ def test_second_download_failure_retains_only_verified_batch_without_resubmissio
     assert [c.args[0] for c in get.call_args_list] == urls
     assert client.token == ''
     session.close.assert_called_once()
-    artifact = Path(result['artifacts'][0]['path'])
+    artifact = filesystem_path(result['artifacts'][0]['path'])
     assert '越南VN1仓-部分导出' in artifact.name
-    assert list(artifact.parent.glob('原始-*')) == [Path(result['batches'][0]['raw_path'])]
-    assert Path(result['batches'][0]['raw_path']).read_bytes() == content
+    raw = filesystem_path(result['batches'][0]['raw_path'])
+    assert list(artifact.parent.glob('原始-*')) == [raw]
+    assert raw.read_bytes() == content
     wb = load_workbook(artifact)
     output = list(wb.active.values)
     assert output[0] == tuple(HEADERS) and len(output) == 2
@@ -841,7 +841,7 @@ def test_scoped_pagination_merges_same_sku_and_uses_top_level_ids(monkeypatch, t
     assert client.warehouse_requests == [('list', warehouse_id), ('export', warehouse_id)] * 2
     assert [value for stage, value in client.calls if stage == 'export'] == [[1], [2, 3]]
     assert client.login_count == 1
-    headers, rows, _ = read_workbook(Path(result['artifacts'][0]['path']).read_bytes())
+    headers, rows, _ = read_workbook(read_bytes(result['artifacts'][0]['path']))
     assert {row[headers.index('仓库')] for row in rows} == {warehouse}
     assert headers == tuple(HEADERS) and [row[0] for row in rows] == ['same-sku']
     assert rows[0][3] == -3
@@ -876,10 +876,10 @@ def test_mixed_warehouse_batch_is_never_published(monkeypatch, tmp_path, stage, 
     assert result['error']['code'] == ('warehouse_scope_mismatch' if stage == 'list' else 'coverage_mismatch')
     assert result['completed_batches'] == failed_page - 1
     assert result['status'] == ('partial_success' if failed_page == 2 else 'failed')
-    assert len(list(tmp_path.rglob('原始-*.xlsx'))) == failed_page - 1
+    assert len(list(filesystem_path(tmp_path).rglob('原始-*.xlsx'))) == failed_page - 1
     if failed_page == 2:
         assert result['remaining_records'] == 1
-        headers, rows, _ = read_workbook(Path(result['artifacts'][0]['path']).read_bytes())
+        headers, rows, _ = read_workbook(read_bytes(result['artifacts'][0]['path']))
         assert len(rows) == 1 and rows[0][headers.index('仓库')] == 'VN1'
     else:
         assert not result['artifacts']
@@ -910,8 +910,8 @@ def test_all_scope_keeps_warehouse_files_separate_on_success_and_partial_failure
     assert client.warehouse_requests == [('list', None), ('export', None)] + ([('list', None)] if partial else [])
     assert result['row_count'] == len(delivered) and result['distinct_skus'] == 1
     artifacts = result['artifacts']
-    paths = [Path(artifact['path']).resolve() for artifact in artifacts]
-    folder = Path(result['batches'][0]['raw_path']).parent.resolve()
+    paths = [filesystem_path(artifact['path']).resolve() for artifact in artifacts]
+    folder = filesystem_path(result['batches'][0]['raw_path']).parent.resolve()
     assert len(artifacts) == len(set(paths)) == len(delivered)
     assert len({unicodedata.normalize('NFC', path.name).casefold() for path in paths}) == len(delivered)
     assert all(path.parent == folder and path.is_file() for path in paths)
@@ -935,7 +935,7 @@ def test_second_warehouse_publication_failure_counts_only_delivered_rows(monkeyp
     def occupy_outputs(event):
         if event['stage'] != 'downloaded':
             return
-        raw, = tmp_path.rglob('原始-*.xlsx')
+        raw, = filesystem_path(tmp_path).rglob('原始-*.xlsx')
         (raw.parent / f'马帮TMS-商品-VN1-{publication_timestamp}.xlsx').mkdir()
         target = raw.parent / f'马帮TMS-商品-PH1-部分导出-{publication_timestamp}.xlsx'
         if occupied_partial == 'file':
@@ -947,7 +947,7 @@ def test_second_warehouse_publication_failure_counts_only_delivered_rows(monkeyp
     result, _ = execute(monkeypatch, tmp_path, [page(records, len(records))],
                         arguments={'warehouse': 'all'}, on_event=occupy_outputs)
 
-    folder = Path(result['batches'][0]['raw_path']).parent
+    folder = filesystem_path(result['batches'][0]['raw_path']).parent
     assert not result['success'] and result['status'] == ('failed' if occupied_partial else 'partial_success')
     assert result['error']['code'] == 'publication_failed'
     assert f'VN1-{publication_timestamp}.xlsx' in result['error']['message']
@@ -970,11 +970,11 @@ def test_second_warehouse_publication_failure_counts_only_delivered_rows(monkeyp
     artifact = result['artifacts'][0]
     assert artifact['row_count'] == 2
     assert artifact['kind'] == '部分导出' and '-部分导出-' in Path(artifact['path']).name
-    headers, rows, _ = read_workbook(Path(artifact['path']).read_bytes())
+    headers, rows, _ = read_workbook(read_bytes(artifact['path']))
     assert {row[headers.index('库存SKU')] for row in rows} == {'shared', 'ph-only'}
     assert {row[headers.index('仓库')] for row in rows} == {'PH1'}
     assert not (folder / f'马帮TMS-商品-PH1-{publication_timestamp}.xlsx').exists()
-    assert {path for path in folder.glob('马帮TMS-商品-*.xlsx') if path.is_file()} == {Path(artifact['path'])}
+    assert {path for path in folder.glob('马帮TMS-商品-*.xlsx') if path.is_file()} == {filesystem_path(artifact['path'])}
 
 
 @pytest.mark.parametrize('arguments', [{'warehouse': ''}, {'warehouse': 'VN8806'}, {'warehouse': 12831},
@@ -1021,7 +1021,7 @@ def test_selected_record_can_still_expand_to_multiple_excel_rows(monkeypatch, tm
     assert result['success'] and result['exported_unique_ids'] == 1 and result['row_count'] == 1
     assert result['source_row_count'] == 2
     assert result['warehouses'] == ['越南 VN1 仓']
-    headers, rows, _ = read_workbook(Path(result['artifacts'][0]['path']).read_bytes())
+    headers, rows, _ = read_workbook(read_bytes(result['artifacts'][0]['path']))
     assert headers == tuple(HEADERS) and len(rows) == 1
     assert (rows[0][3], rows[0][2], rows[0][4], rows[0][1]) == (12, 3, 7, 11)
 
@@ -1040,7 +1040,7 @@ def test_final_filename_identifies_requested_scope_and_retains_partial_marker(mo
     marker = '-部分导出' if partial else ''
     assert re.fullmatch(rf'马帮TMS-商品-{label}{marker}-\d{{8}}-\d{{6}}\.xlsx', path.name)
     assert '合并' not in path.name
-    headers, rows, _ = read_workbook(path.read_bytes())
+    headers, rows, _ = read_workbook(read_bytes(path))
     assert list(headers) == HEADERS and len(rows) == 1
     assert rows == [('SKU-1', 97, 21, -1, 71, records[0]['warehouseName'], -1, 0, 0, 0,
                      '2026-08-25 11:35:29', '123')]
@@ -1064,7 +1064,7 @@ def test_cli_scope_dispatches_real_workflow_and_deliverable(monkeypatch, tmp_pat
     assert cli.main(args) == 0
     result = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert result['ok'] and len(result['files']) == len(chosen)
-    assert all(Path(path).is_file() for path in result['files'])
+    assert all(filesystem_path(path).is_file() for path in result['files'])
     assert result['files'] == [artifact['path'] for artifact in result['data']['artifacts']]
     for path, (name, _) in zip(result['files'], chosen):
         label = {'PH1': '菲律宾PH1仓', 'VN1': '越南VN1仓'}.get(warehouse, name)
@@ -1103,7 +1103,7 @@ def test_agent_cli_scoped_partial_delivers_only_verified_warehouse(monkeypatch, 
     assert cli.main(['mabang-tms', 'products', 'export', '--warehouse', 'VN1']) != 0
     result = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert not result['ok'] and result['data']['status'] == 'partial_success' and len(result['files']) == 1
-    headers, rows, _ = read_workbook(Path(result['files'][0]).read_bytes())
+    headers, rows, _ = read_workbook(read_bytes(result['files'][0]))
     assert {r[headers.index('仓库')] for r in rows} == {'VN1'}
     assert result['data']['error']['code'] == ('warehouse_scope_mismatch' if failure == 'scope' else 'early_empty_page')
     assert result['data']['row_count'] == len(rows) == 1
@@ -1128,7 +1128,7 @@ def test_review_missing_same_sku_inventory_records_cannot_pass_set_coverage(monk
     assert result['error']['code'] == 'coverage_count_mismatch'
     assert result['completed_batches'] == failed_page - 1
     assert result['status'] == ('partial_success' if failed_page == 2 else 'failed')
-    assert len(list(tmp_path.rglob('原始-*.xlsx'))) == failed_page - 1
+    assert len(list(filesystem_path(tmp_path).rglob('原始-*.xlsx'))) == failed_page - 1
 
 
 @pytest.mark.parametrize('total_page', [-1, True, 'invalid', None, 1.5])

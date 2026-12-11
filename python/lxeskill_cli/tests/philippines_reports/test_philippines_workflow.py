@@ -15,6 +15,7 @@ from services.philippines_reports import workflow
 from services.yacang.auth_state import YacangAuthState
 from services.yacang.contracts import Credentials
 from shared.datasets import dataset_dir
+from shared.filesystem import filesystem_path, read_bytes
 
 
 pytestmark = pytest.mark.usefixtures("ph_workspace")
@@ -38,11 +39,11 @@ def test_resume_after_login_keeps_completed_yacang_file(ph_files, ph_online, ph_
     assert failed["stage"] == "yacang_export"
     assert not any(call["source"] == "tms" for call in platform["calls"])
 
-    progress_file, = dataset_dir("philippines_reports").rglob("*.json")
+    progress_file, = filesystem_path(dataset_dir("philippines_reports")).rglob("*.json")
     progress = json.loads(progress_file.read_text(encoding="utf-8"))
     assert progress["submitted_in_run"] is submitted
-    retained = Path(progress["artifacts"][0]["path"])
-    original = retained.read_bytes()
+    retained = progress["artifacts"][0]["path"]
+    original = read_bytes(retained)
     assert not any(secret in progress_file.read_text(encoding="utf-8")
                    for secret in ("yacang-test-password", "yacang-offline-token"))
 
@@ -54,7 +55,7 @@ def test_resume_after_login_keeps_completed_yacang_file(ph_files, ph_online, ph_
     assert len(record["files"]) == len(result["artifacts"]) == 2
     sales_row, inventory_row = (ph_rows(item)[0] for item in result["artifacts"])
     assert (sales_row["7天销量"], inventory_row["可用库存"]) == (12, 130)
-    assert retained.read_bytes() == original
+    assert read_bytes(retained) == original
     assert sum(call["operation"] == "sales-submit" for call in platform["calls"]) == 1
     assert not progress_file.exists()
     with sqlite3.connect(os.environ["LXE_SQLITE_DB_PATH"]) as connection:
@@ -68,7 +69,7 @@ def test_retry_tms_keeps_both_yacang_files(ph_files, ph_online, capfd):
     failed, _ = result_record(capfd)
     assert failed["files"] == [] and failed["data"]["stage"] == "tms_export"
     yacang_calls = [call for call in platform["calls"] if call["source"] == "yacang"]
-    retained = {Path(item["path"]): Path(item["path"]).read_bytes()
+    retained = {Path(item["path"]): read_bytes(item["path"])
                 for item in failed["data"]["source_exports"][0]["artifacts"]}
 
     platform["reject"].clear()
@@ -76,7 +77,7 @@ def test_retry_tms_keeps_both_yacang_files(ph_files, ph_online, capfd):
     record, _ = result_record(capfd)
     assert len(record["files"]) == 2 and record["ok"]
     assert [call for call in platform["calls"] if call["source"] == "yacang"] == yacang_calls
-    assert {path: path.read_bytes() for path in retained} == retained
+    assert {path: read_bytes(path) for path in retained} == retained
 
 
 @pytest.mark.parametrize("country,yacang,tms,label,yacang_id,tms_id", [
@@ -102,7 +103,7 @@ def test_cli_runs_both_real_workflows_and_delivers_only_merged_pair(
     assert result["warehouses"] == {"yacang": yacang, "mabang-tms": tms}
     assert all(Path(path).name.startswith(label) for path in record["files"])
     for source in result["source_files"]:
-        assert source["sha256"] == hashlib.sha256(Path(source["path"]).read_bytes()).hexdigest()
+        assert source["sha256"] == hashlib.sha256(read_bytes(source["path"])).hexdigest()
         assert source["path"] not in record["files"]
     sales, inventory = (ph_rows(item)[0] for item in result["artifacts"])
     assert (sales["7天销量"], sales["可用"], inventory["可用库存"]) == (12, 130, 130)
@@ -155,7 +156,7 @@ def test_failed_http_export_preserves_diagnostic_and_never_delivers_pair(ph_file
     assert "actual upstream response 503" in record["error"]["message"]
     assert all(secret not in json.dumps(record, ensure_ascii=False) for secret in secrets)
     assert "[REDACTED]" in result["error"]["message"]
-    assert not list(dataset_dir("philippines_reports").rglob("*.xlsx"))
+    assert not list(filesystem_path(dataset_dir("philippines_reports")).rglob("*.xlsx"))
     if source == "yacang":
         assert not any(call["source"] == "tms" for call in platform["calls"])
 
@@ -167,7 +168,7 @@ def test_invalid_tms_api_number_blocks_philippines_pair(ph_files, ph_online):
     assert not result["success"] and result["stage"] == "tms_export"
     assert result["artifacts"] == []
     assert "stockQuantity" in result["error"]["message"] and "bad" in result["error"]["message"]
-    assert not list(dataset_dir("philippines_reports").rglob("*.xlsx"))
+    assert not list(filesystem_path(dataset_dir("philippines_reports")).rglob("*.xlsx"))
 
 
 @pytest.mark.parametrize("source", ["yacang", "tms"])
@@ -175,16 +176,17 @@ def test_upstream_warehouse_validation_blocks_wrong_sources(ph_files, ph_online,
     paths = ph_files()
     platform = ph_online(paths)
     if source == "yacang":
-        with closing(load_workbook(paths["inventory_file"])) as book:
+        inventory_file = filesystem_path(paths["inventory_file"])
+        with closing(load_workbook(inventory_file)) as book:
             book.active["E2"] = "VN8806"
-            book.save(paths["inventory_file"])
+            book.save(inventory_file)
     else:
         platform["tms_records"][0]["warehouseId"] = 12831
     result = workflow.export_reports()
     assert not result["success"] and result["artifacts"] == []
     assert result["stage"] == ("yacang_export" if source == "yacang" else "tms_export")
     assert "VN8806" in result["error"]["message"] if source == "yacang" else "12831" in result["error"]["message"]
-    assert not list(dataset_dir("philippines_reports").rglob("*.xlsx"))
+    assert not list(filesystem_path(dataset_dir("philippines_reports")).rglob("*.xlsx"))
 
 
 @pytest.mark.parametrize("source", ["yacang", "tms"])
@@ -196,7 +198,7 @@ def test_changed_source_row_count_prevents_pair_publication(ph_files, ph_online,
             return
         root = dataset_dir("yacang_exports" if source == "yacang" else "mabang_tms_exports")
         prefix = "雅仓-当前库存" if source == "yacang" else "马帮TMS-商品-"
-        path, = (path for path in root.rglob("*.xlsx") if path.name.startswith(prefix))
+        path, = (path for path in filesystem_path(root).rglob("*.xlsx") if path.name.startswith(prefix))
         with closing(load_workbook(path)) as book:
             row = [cell.value for cell in book.active[2]]
             row[1 if source == "yacang" else 0] = "another-sku"
@@ -206,7 +208,7 @@ def test_changed_source_row_count_prevents_pair_publication(ph_files, ph_online,
     result = workflow.export_reports(change_file)
     assert not result["success"] and result["stage"] == "merge"
     assert result["error"]["code"] == "source_count_mismatch" and result["artifacts"] == []
-    assert not list(dataset_dir("philippines_reports").rglob("*.xlsx"))
+    assert not list(filesystem_path(dataset_dir("philippines_reports")).rglob("*.xlsx"))
 
 
 def test_confirmed_empty_tms_still_generates_yacang_reports(ph_files, ph_online, ph_rows):
@@ -218,6 +220,6 @@ def test_confirmed_empty_tms_still_generates_yacang_reports(ph_files, ph_online,
     assert ph_rows(result["artifacts"][1])[0]["可用库存"] == 100
     assert ph_rows(result["artifacts"][0])[0]["7天销量"] == 10
     assert not any(call["operation"] == "exportStockwarehouse" for call in platform["calls"])
-    with closing(load_workbook(result["artifacts"][0]["path"])) as book:
+    with closing(load_workbook(filesystem_path(result["artifacts"][0]["path"]))) as book:
         assert book.worksheets[0].max_column == book.worksheets[1].max_column == 15
         assert book.worksheets[1]["N2"].value == 100
