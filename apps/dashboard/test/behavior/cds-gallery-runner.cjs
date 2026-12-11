@@ -1,9 +1,10 @@
 // Only the local component gallery is loaded. Browser input events exercise real pseudo states.
 // Shared fields are covered on the real Automations page (test/features/automations); this runner
-// covers the composer, choice controls, menus, feedback, tooltips, session navigation rows and tool call rows.
+// covers the conversation, composer, choice controls, menus, feedback, tooltips and navigation.
 const { app, BrowserWindow } = require("electron");
 const assert = require("node:assert/strict");
 const checkFocus = require("./gallery-focus.cjs");
+const checkConversation = require("./gallery-conversation.cjs");
 const [profile, url] = process.argv.slice(2);
 app.disableHardwareAcceleration();
 app.setPath("userData", profile);
@@ -308,7 +309,11 @@ app.whenReady().then(async () => {
   try {
     const contrast = {};
     let composerMs = 0;
+    let conversationMs = 0;
     for (const theme of ["light", "dark"]) {
+      const conversationStart = performance.now();
+      passed.push(...await checkConversation({ theme, load, js, wait, settle, click, hover, themeColor }));
+      conversationMs += performance.now() - conversationStart;
       const surface = id => "document.getElementById(" + JSON.stringify(id) + ")";
       const backing = "getComputedStyle(" + surface("surface-first") + ", '::before')";
       const token = (name, prop) => js(`(() => {
@@ -620,7 +625,7 @@ app.whenReady().then(async () => {
       }
       passed.push(`tool/${theme}: five statuses hover + status colors`, `tool/${theme}: five statuses focus + expand/collapse`);
     }
-    console.log("LXE_CDS_RESULT=" + JSON.stringify({ passed, errors, contrast, composerMs }));
+    console.log("LXE_CDS_RESULT=" + JSON.stringify({ passed, errors, contrast, composerMs, conversationMs }));
     win.destroy(); app.exit(0);
   } catch (error) { console.error(error.stack || error); win.destroy(); app.exit(1); }
 });

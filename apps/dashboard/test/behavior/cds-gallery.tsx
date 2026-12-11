@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { UserQuestionCard } from "../../src/features/sessions/user-questions";
 import { ComposerSample } from "./gallery-composer";
+import { ConversationSample } from "./gallery-conversation";
 import { NavigationRail } from "../../src/shared/navigation-rail";
 import { BrowserToolbar } from "../../src/shared/ui/browser-toolbar";
 import "../../src/shared/navigation-rail.css";
@@ -35,10 +36,12 @@ import "../../src/desktop/settings-theme.css";
 import "../../src/features/sessions/sidebar-theme.css";
 import "./cds-gallery.css";
 
-type Family = "focus" | "field" | "composer" | "navigation" | "tool" | "menu" | "feedback" | "tooltip" | "surface" | "tabs" | "toast" | "table";
+type Family = "focus" | "field" | "composer" | "conversation" | "navigation" | "tool" | "menu" | "feedback" | "tooltip" | "surface" | "tabs" | "toast" | "table";
 const families: { id: Family; title: string; reuse: string; instructions: string }[] = [
   { id: "composer", title: "会话输入框", reuse: "ConversationComposer",
     instructions: "选中文字添加引用，点回形针加入示例图表和文件。切换会话状态会保留草稿，发送和审批都在本地模拟。" },
+  { id: "conversation", title: "会话消息", reuse: "ConversationWindow",
+    instructions: "切换消息场景，展开长消息或工具详情。两侧可分别调整栏宽和字号。打开文件和分支操作仅作演示。" },
   { id: "focus", title: "键盘焦点", reuse: "共享控件、会话导航与提问卡片",
     instructions: "用 Tab 移动焦点。点击输入框检查边框，点击按钮后再用键盘聚焦，对照两种状态。" },
   { id: "table", title: "表格", reuse: "共享 Table",
@@ -456,6 +459,7 @@ function Sample() {
   return <I18nContext.Provider value={UI_TEXT.zh}><div ref={ref} className="sample-root">
     {initialFamily === "focus" ? <FocusSamples /> : initialFamily === "field" ? <Fields /> : initialFamily === "navigation" ? <Navigation />
       : initialFamily === "composer" ? <ComposerSample theme={theme} />
+      : initialFamily === "conversation" ? <ConversationSample />
       : initialFamily === "menu" ? <Menus /> : initialFamily === "feedback" ? <Feedback />
       : initialFamily === "tabs" ? <TabSamples /> : initialFamily === "toast" ? <Toasts /> : initialFamily === "table" ? <Tables />
       : initialFamily === "surface" ? <Surfaces /> : initialFamily === "tooltip" ? <Tooltips /> : <Tools />}
@@ -504,7 +508,7 @@ function Gallery() {
     <section className="gallery-explanation">
       <span className="gallery-reuse">{component.reuse}</span>
       <p>{component.instructions}</p>
-      {family === "composer" && <SegmentedControl label="主题对照" size="sm" value={layout} onChange={setLayout}
+      {(family === "composer" || family === "conversation") && <SegmentedControl label="主题对照" size="sm" value={layout} onChange={setLayout}
         options={[{ value: "both", label: "并排" }, { value: "light", label: "浅色" }, { value: "dark", label: "暗色" }]} />}
     </section>
     <div className="gallery-pair" key={`${family}-${revision}`}>
