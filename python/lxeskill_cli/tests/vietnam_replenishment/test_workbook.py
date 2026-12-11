@@ -23,6 +23,8 @@ from services.yacang.validation import (
     WAREHOUSE_PRODUCTS_HEADERS,
 )
 
+pytestmark = pytest.mark.xdist_group("office")
+
 _LOAD_REAL_SKELETON = writer._load_skeleton
 
 

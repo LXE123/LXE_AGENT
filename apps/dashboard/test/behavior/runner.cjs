@@ -1,41 +1,21 @@
 // Local Electron renderer only; this never connects to a store browser.
 const { app, BrowserWindow, clipboard, session } = require("electron");
 const assert = require("node:assert/strict");
+const { createInterface } = require("node:readline");
 const { checkBorderlessLayer } = require("./borderless-layers.cjs");
-const [suite, profile, url] = process.argv.slice(2);
+// Caption focus ownership, restoration and chart tooltips need native focus.
+const nativeFocusSuites = require("./native-focus-suites.json");
+const [mode, profile, url] = process.argv.slice(2);
 // DOM/input regression tests must also run in remote Windows sessions without a GPU.
 app.disableHardwareAcceleration();
-if (suite === "style-snapshot") app.commandLine.appendSwitch("force-device-scale-factor", "1");
+if (mode === "style-snapshot") app.commandLine.appendSwitch("force-device-scale-factor", "1");
 app.setPath("userData", profile);
+if (mode === "--worker") app.on("window-all-closed", () => {}); // Wait for the next request.
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-const passed = [];
-const errors = [];
 
-app.whenReady().then(async () => {
-  // Caption focus ownership, restoration and chart tooltips need native focus.
-  const nativeFocus = suite === 'windows-menu' || suite === 'overview-pages' || suite === 'app-frame';
-  const catalog = suite === "overview-pages" || suite === "style-snapshot";
-  // macOS otherwise shrinks shown windows to small CI displays, moving layout under test.
-  const win = new BrowserWindow({ width: 1200, height: 900, show: nativeFocus, alwaysOnTop: nativeFocus, enableLargerThanScreen: true,
-    webPreferences: { ...(catalog ? { webviewTag: true, preload: require.resolve("./catalog-preload.cjs") } : {}), offscreen: !nativeFocus, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
-  if (catalog) {
-    require(require("node:path").join(profile, "team-skills-view.cjs")).registerTeamSkillsGuest(win.webContents);
-    const catalogSession = session.fromPartition("persist:lxe-workbench-team-skills");
-    catalogSession.protocol.handle("https", () => new Response(
-      '<body style="background:#24689c"><input aria-label="Filter"></body>', { headers: { "Content-Type": "text/html" } }));
-  }
-  // Do not permit accidental external requests from fixtures or production UI.
-  win.webContents.session.webRequest.onBeforeRequest((details, callback) => {
-    const local = details.url.startsWith(new URL(url).origin + "/") || /^(data:|blob:)/.test(details.url);
-    if (!local) errors.push(`Unexpected network request: ${details.url}`);
-    callback({ cancel: !local });
-  });
-  win.webContents.on("console-message", event => {
-    if (event.level === "error") errors.push(event.message);
-  });
-  win.webContents.on("render-process-gone", (_event, details) => {
-    console.error("Renderer exited:", details); app.exit(1);
-  });
+async function runSuite({ suite, profile, url, partition, nativeFocus = false, catalog = false }) {
+  const passed = [], errors = [];
+  let win;
   const js = code => win.webContents.executeJavaScript(code);
   const settle = () => js("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0))))");
   const state = () => js("window.behavior?.state() ?? {}");
@@ -98,7 +78,41 @@ app.whenReady().then(async () => {
     try { await run(); assert.deepEqual(errors, [], "renderer console/network errors"); passed.push(name); }
     catch (error) { console.error("Failed scenario:", name); throw error; }
   };
+  const crash = Promise.withResolvers();
   try {
+    if (partition) clipboard.clear();
+    // macOS otherwise shrinks shown windows to small CI displays, moving layout under test.
+    win = new BrowserWindow({ width: 1200, height: 900, show: nativeFocus, alwaysOnTop: nativeFocus, enableLargerThanScreen: true,
+      webPreferences: { partition, ...(catalog ? { webviewTag: true, preload: require.resolve("./catalog-preload.cjs") } : {}), offscreen: !nativeFocus, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+    if (catalog) {
+      require(require("node:path").join(profile, "team-skills-view.cjs")).registerTeamSkillsGuest(win.webContents);
+      const catalogSession = session.fromPartition("persist:lxe-workbench-team-skills");
+      catalogSession.protocol.handle("https", () => new Response(
+        '<body style="background:#24689c"><input aria-label="Filter"></body>', { headers: { "Content-Type": "text/html" } }));
+    }
+    // Do not permit accidental external requests from fixtures or production UI.
+    win.webContents.session.webRequest.onBeforeRequest((details, callback) => {
+      const local = details.url.startsWith(new URL(url).origin + "/") || /^(data:|blob:)/.test(details.url);
+      if (!local) errors.push(`Unexpected network request: ${details.url}`);
+      callback({ cancel: !local });
+    });
+    win.webContents.on("console-message", event => {
+      if (event.level === "error") errors.push(event.message);
+    });
+    win.webContents.on("render-process-gone", (_event, details) => {
+      crash.reject(new Error("Renderer exited: " + JSON.stringify(details)));
+    });
+    await Promise.race([runScenarios(), crash.promise]);
+    return { suite, ok: true, passed };
+  } catch (error) {
+    const snapshot = win && !win.isDestroyed() && !win.webContents.isCrashed()
+      ? await Promise.race([state(), crash.promise]).then(value => ({ ...value, sessions: undefined })).catch(String) : {};
+    return { suite, ok: false, error: error.stack || String(error), passed, errors, state: snapshot };
+  } finally {
+    if (win && !win.isDestroyed()) win.destroy();
+  }
+
+  async function runScenarios() {
     await load();
     if (suite === "style-snapshot") {
       await require("./style-snapshot.cjs")({ win, js, step, load, waitFor, click, settle });
@@ -1329,13 +1343,34 @@ app.whenReady().then(async () => {
         assert.equal(await expanded('/fixture/default'), 'true');
       });
     } else throw new Error(`Unknown suite: ${suite}`);
-    console.log("LXE_BEHAVIOR_RESULT=" + JSON.stringify({ suite, passed }));
-    win.destroy(); app.exit(0);
-  } catch (error) {
-    console.error(error.stack || error);
-    console.error("Completed scenarios:", JSON.stringify(passed));
-    console.error("Renderer errors:", JSON.stringify(errors));
-    console.error("State:", JSON.stringify(await state().then(value => ({...value, sessions: undefined})).catch(String)));
-    win.destroy(); app.exit(1);
+  }
+}
+
+app.whenReady().then(async () => {
+  if (mode === "--worker") {
+    const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
+    console.log("LXE_BEHAVIOR_WORKER_READY");
+    for await (const line of lines) {
+      const request = JSON.parse(line);
+      if (request.cmd === "quit") break;
+      const { id, suite } = request;
+      const report = await runSuite({ suite, profile, url, partition: `behavior-${id}-${suite}` });
+      console.log("LXE_BEHAVIOR_WORKER_RESULT=" + JSON.stringify({ id, ...report }));
+    }
+    app.exit(0);
+    return;
+  }
+
+  const report = await runSuite({ suite: mode, profile, url, nativeFocus: nativeFocusSuites.includes(mode),
+    catalog: mode === "overview-pages" || mode === "style-snapshot" });
+  if (report.ok) {
+    console.log("LXE_BEHAVIOR_RESULT=" + JSON.stringify({ suite: mode, passed: report.passed }));
+    app.exit(0);
+  } else {
+    console.error(report.error);
+    console.error("Completed scenarios:", JSON.stringify(report.passed));
+    console.error("Renderer errors:", JSON.stringify(report.errors));
+    console.error("State:", JSON.stringify(report.state));
+    app.exit(1);
   }
 }).catch(error => { console.error(error); app.exit(1); });

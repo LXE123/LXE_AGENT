@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runWorkflow, type WorkflowPorts } from "./release-windows";
+import { parseReleaseArgs, runWorkflow, type WorkflowPorts } from "./release-windows";
 import { sha512, writeJsonAtomic, type ReleaseCandidate } from "./release-candidate";
 
 function fixture() {
@@ -54,6 +54,7 @@ function fixture() {
 
 test("build installs frozen dependencies, verifies and builds once, then publishes the exact candidate", async () => {
   const f = fixture(); try {
+    f.ports.verifyWindowsCi = async () => { throw new Error("Unexpected GitHub CI check in default build"); };
     await runWorkflow("build", f.ports);
     expect(f.calls.map(command => command.slice(1))).toEqual([
       ["install", "--frozen-lockfile"], ["sync", "--frozen"], ["run", "desktop:tools:fd"],
@@ -70,6 +71,86 @@ test("build installs frozen dependencies, verifies and builds once, then publish
     expect(readdirSync(f.directory).some(name => name.endsWith(".tmp"))).toBe(false);
   } finally { f.cleanup(); }
 });
+
+test("only build accepts --trust-ci, including after Bun's argument separator", () => {
+  expect(parseReleaseArgs(["build"])).toEqual({ action: "build", trustCi: false });
+  expect(parseReleaseArgs(["publish"])).toEqual({ action: "publish", trustCi: false });
+  for (const args of [["build", "--trust-ci"], ["build", "--", "--trust-ci"]]) {
+    expect(parseReleaseArgs(args)).toEqual({ action: "build", trustCi: true });
+  }
+  for (const args of [[], ["preview"], ["build", "--unknown"], ["build", "--trust-ci", "--trust-ci"],
+    ["publish", "--", "--trust-ci"], ["publish", "--trust-ci"], ["publish", "extra"]]) {
+    expect(() => parseReleaseArgs(args)).toThrow("Usage:");
+  }
+});
+
+test("trusted CI checks the recorded SHA before install, then builds and validates the candidate", async () => {
+  const f = fixture(); try {
+    const commit = "a".repeat(40), url = "https://github.com/example/project/actions/runs/1/job/2";
+    await runWorkflow("build", { ...f.ports, trustCi: true, verifyWindowsCi: async sha => {
+      expect(f.calls).toEqual([]);
+      expect(f.state()).toEqual({ schema_version: 1, source_commit: sha, status: "building" });
+      expect(sha).toBe(commit);
+      return { url };
+    } });
+    expect(f.calls.map(command => command.slice(1))).toEqual([
+      ["install", "--frozen-lockfile"], ["sync", "--frozen"], ["run", "desktop:tools:fd"], ["run", "desktop:dist:win"],
+    ]);
+    expect(f.logs.filter(line => line.startsWith("==>"))).toEqual([
+      "==> Check GitHub Actions verify:source (Windows)", "==> Install frozen Bun dependencies",
+      "==> Sync frozen Python dependencies", "==> Prepare fd", "==> Build NSIS candidate",
+    ]);
+    expect(f.logs.join("\n")).toContain(`verify:source (Windows) passed for ${commit} (${url})`);
+    expect(f.state()).toMatchObject({ status: "ready", source_commit: commit, candidate: "fixture-build/candidate.json" });
+  } finally { f.cleanup(); }
+});
+
+test("a failed CI check invalidates the previous candidate before running any build command", async () => {
+  const f = fixture(); try {
+    await runWorkflow("build", f.ports);
+    f.calls.length = 0;
+    await expect(runWorkflow("build", { ...f.ports, trustCi: true,
+      verifyWindowsCi: async () => { throw new Error("gh: Bad credentials (HTTP 401)"); },
+    })).rejects.toThrow("Bad credentials (HTTP 401)");
+    expect(f.state()).toMatchObject({ status: "failed", source_commit: "a".repeat(40) });
+    expect(f.state().error).toContain("Bad credentials (HTTP 401)");
+    expect(f.calls).toEqual([]);
+  } finally { f.cleanup(); }
+});
+
+for (const invalid of ["dirty tree", "empty release notes"]) {
+  test(`trusted build rejects ${invalid} before contacting GitHub`, async () => {
+    const f = fixture(); try {
+      if (invalid === "dirty tree") f.dirty();
+      else writeJsonAtomic(join(f.root, "config", "desktop-release.json"), { schema_version: 1, version: "0.2.19", notes: "" });
+      await expect(runWorkflow("build", { ...f.ports, trustCi: true,
+        verifyWindowsCi: async () => { throw new Error("Unexpected GitHub CI check"); },
+      })).rejects.toThrow(invalid === "dirty tree" ? "Working tree is dirty" : "Prepare and commit config/desktop-release.json");
+      expect(f.calls).toEqual([]);
+      expect(f.state().status).toBe("failed");
+    } finally { f.cleanup(); }
+  });
+}
+
+for (const change of ["commit", "notes", "dirty"]) {
+  test(`trusted CI rechecks ${change} before packaging`, async () => {
+    const f = fixture(); try {
+      const run = f.ports.run!;
+      f.ports.run = async (command, env) => {
+        await run(command, env);
+        if (!command.includes("desktop:tools:fd")) return;
+        if (change === "commit") f.commit();
+        if (change === "dirty") f.dirty();
+        if (change === "notes") writeJsonAtomic(join(f.root, "config", "desktop-release.json"),
+          { schema_version: 1, version: "0.2.19", notes: "updated" });
+      };
+      await expect(runWorkflow("build", { ...f.ports, trustCi: true, verifyWindowsCi: async () => ({}) }))
+        .rejects.toThrow(change === "dirty" ? "Working tree is dirty" : "Source changed during verification");
+      expect(f.calls.some(command => command.includes("desktop:dist:win"))).toBe(false);
+      expect(f.state().status).toBe("failed");
+    } finally { f.cleanup(); }
+  });
+}
 
 test("verification receives the prepared Office runtime and rejects a missing executable", async () => {
   for (const missing of [false, true]) {

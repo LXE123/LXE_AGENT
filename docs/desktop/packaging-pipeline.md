@@ -19,6 +19,7 @@
 | 快速检查真实打包目录 | `bun run desktop:pack:win` | `dist/desktop-unpacked/win-unpacked/LXE Agent.exe` |
 | 生成 Windows 安装程序 | `bun run desktop:dist:win` | `dist/desktop/LXE-Agent-<version>-windows-x64.exe` |
 | 构建正式候选 | `bun run release:build` | 同步冻结依赖、准备 fd、完整验证、生成 NSIS 并记录当前候选 |
+| 复用 Windows CI 构建正式候选 | `bun run release:build:trust-ci` | 通过 GitHub CLI 确认同一提交的 Windows 源码验证成功，再打包并执行全部 `afterPack` 校验 |
 | 发布当前候选 | `bun run release:publish` | 校验当前候选，输入 y 后发布 |
 
 平时最常用的是三条：
@@ -420,7 +421,7 @@ flowchart LR
 bun run release:build
 ```
 
-这个命令先检查 Windows x64 平台和干净源码，同步冻结依赖并执行 `desktop:tools:fd`，再执行一次 `verify:source`，最后执行一次 `desktop:dist:win` 并记录当前候选。这样全新工作区也能在真实 `find` 测试开始前获得 fd，不必提前准备整套 Node、Python 和 Office；完整 Runtime 仍在打包阶段准备，同一批生产代码只构建一次。
+默认构建无需 GitHub CLI。它先检查 Windows x64 平台和干净源码，同步冻结依赖，准备 fd 和验证运行时，再执行完整的本地 `verify:source`，最后执行 `desktop:dist:win` 并记录当前候选。选择 `--trust-ci` 时，脚本在安装依赖前检查当前提交的 `verify:source (Windows)` 结果，检查失败就停止构建。
 
 ## 当前自动门禁和人工边界
 

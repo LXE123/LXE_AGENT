@@ -16,6 +16,8 @@ bun run release:publish
 
 `release:build` 检查干净源码和版本说明，安装冻结的 Bun/Python 依赖、准备 fd 和随包运行时，为源码验证提供 Office Node/CLI 路径及 Python UTF-8 环境，再执行一次完整源码验证和一次 NSIS 打包。Office 重算测试因此可以使用真实随包引擎；打包阶段复用已准备的运行时。它不拉取、提交或推送 Git，也不自动递增版本。
 
+当前提交已通过 Windows CI 时，可用 `bun run release:build:trust-ci`（即 `bun scripts/release-windows.ts build --trust-ci`）。脚本先用已登录的 GitHub CLI 查询 `verify.yml`，确认同一提交的 `verify:source (Windows)` 作业成功后，跳过本地源码验证及其运行时准备。打包仍执行全部 `afterPack` 校验。查询失败或尚无成功记录时，等待 CI 或运行 `bun run release:build` 在本地完整验证。
+
 每次构建开始，`dist/desktop-candidates/current.json` 先变为 `building`，使旧候选不可被默认发布。只有整个流程成功才变为 `ready`，保存源码提交和候选相对路径；失败为 `failed`，中断可能保留 `building`。这些状态都不会自动回退发布旧包。历史安装包按下文规则清理，记录继续保留。
 
 生成的 `dist/desktop-candidates/<build-id>/candidate.json` 记录源码提交、独立构建编号、大小和 SHA-512，旁边保存固定安装包和 `.exe.blockmap`。构建编号在打包前生成，连同源码提交号写入安装包，候选记录沿用同一编号。未发布版本可修改源码、提交后重打；每次获得新构建编号。
@@ -41,7 +43,7 @@ bun run release:publish
 
 构建后再次修改代码或 `git pull` 得到新提交，默认发布要求重新构建。上传失败可重试同一命令；`Published ...` 表示 COS 渠道发布成功，随后 `GitHub Release: <地址>` 表示 GitHub 记录完成。发布不会删除当前候选，重复发布同一构建沿用既有幂等规则。
 
-Windows 发布机需安装 [GitHub CLI](https://cli.github.com/)，执行一次 `gh auth login --hostname github.com`，登录对仓库有发布权限的账号，并提前将候选包对应的源码提交推送到 `origin`。脚本从 `origin` 的 GitHub 地址确定仓库，不自动推送源码。构建命令不依赖 GitHub CLI。
+Windows 发布机需安装 [GitHub CLI](https://cli.github.com/)，执行一次 `gh auth login --hostname github.com`，登录对仓库有发布权限的账号，并提前将候选包对应的源码提交推送到 `origin`。脚本从 `origin` 的 GitHub 地址确定仓库，不自动推送源码。默认构建命令 `bun run release:build` 不依赖 GitHub CLI。
 
 COS 发布成功后，`release:publish` 自动创建 `v<版本号>` 标签和同名 GitHub Release。版本号与正文沿用已校验的候选记录（来自 `config/desktop-release.json`），标签指向候选包的 `source_commit`，不会使用当时最新的 `main`。安装包和 blockmap 继续只上传 COS。已有同标签、同源码提交的正式 Release 直接复用，保留人工编辑过的说明；标签指向其他提交或已有记录仍是草稿/预发布时，报错并留给发布者处理，不移动标签或覆盖记录。
 

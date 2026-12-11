@@ -12,6 +12,8 @@ import pytest
 
 from shared.office.execution import run_kit_bounded
 
+pytestmark = pytest.mark.xdist_group("office")
+
 
 @pytest.fixture
 def fake_kit(tmp_path, monkeypatch):

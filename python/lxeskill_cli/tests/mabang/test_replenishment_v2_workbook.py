@@ -10,6 +10,8 @@ from replenishment_cases import STORE, batch, cells, cli, edit_cell, generate, p
 from services.mabang.amazon.fba import replenishment_v2_settings as settings
 from shared.office.execution import run_kit_bounded
 
+pytestmark = pytest.mark.xdist_group("office")
+
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):

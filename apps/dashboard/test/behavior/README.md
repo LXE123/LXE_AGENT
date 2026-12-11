@@ -13,6 +13,7 @@ bun run --cwd apps/dashboard typecheck
 
 每次先构建测试入口，再用随机本机端口提供静态页面。Electron 使用临时用户目录，
 页面中的 RPC 与桌面桥接由内存 fixture 提供，其他网络请求会使测试失败。
+离屏套件共用一个 Electron 进程，每个套件使用独立窗口和内存分区。需要原生焦点的三个套件各自启动进程。
 测试 runner 使用软件离屏渲染，避免远程 Windows 会话的 GPU 初始化和隐藏窗口降帧影响测试；
 仍通过真实的 `requestAnimationFrame` 等待页面更新，并使用原生键盘输入验证交互。
 不改变正式应用的硬件加速设置。启动参数中的页面 URL 放在最后，兼容 Electron 的 Windows 参数检查。
