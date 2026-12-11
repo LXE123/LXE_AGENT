@@ -22,6 +22,7 @@ import { flushSync } from "react-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { DesktopDashboardInvalidation, DesktopHealth, DesktopInputAttachmentPayload, LxeDesktopBridge, SessionPayload, WorkspaceSummaryPayload } from "@lxe/desktop-protocol";
 import { ConversationComposer } from "../../src/features/sessions/view";
+import type { ComposerQuoteAction } from "../../src/features/sessions/composer-quotes";
 import { ConfirmDialog, Dialog } from "../../src/shared/ui/dialog";
 import { MermaidBlock } from "../../src/shared/ui/markdown";
 import { I18nContext, LANGUAGE_STORAGE_KEY, UI_TEXT } from "../../src/shared/i18n";
@@ -435,7 +436,8 @@ const files = {
 };
 window.lxe = { desktop, dashboard, files } as unknown as LxeDesktopBridge;
 
-type ComposerOptions = { runtimeReady?: boolean; modelSaving?: boolean; thinkingSaving?: boolean; running?: boolean; stopping?: boolean; holdSend?: boolean };
+type ComposerOptions = { runtimeReady?: boolean; modelSetup?: boolean; modelSaving?: boolean; thinkingSaving?: boolean; running?: boolean; stopping?: boolean; holdSend?: boolean };
+const quoteRef = React.createRef<ComposerQuoteAction>();
 let composerOptions: ComposerOptions = {};
 let conversationKey = "";
 function composer() { return <ComposerFixture />; }
@@ -447,7 +449,9 @@ function ComposerFixture() {
     contextDetail={null} activity={composerOptions.running ? { session_id: "fixture", latest: null, queued: [],
       active: { turn_id: "running", message_id: "running-message", text: "running",
         state: composerOptions.stopping ? "stopping" : "running", started_at: 1, user_persisted_at: 1, settled_at: 0 } } : null}
-    conversationKey={conversationKey} currentModel={currentModel} modelLoading={false} models={[currentModel]}
+    conversationKey={conversationKey} quoteRef={quoteRef} currentModel={currentModel} modelLoading={false}
+    models={composerOptions.modelSetup ? [] : [currentModel]}
+    modelSetup={composerOptions.modelSetup ? { signedIn: false, openSettings() {} } : undefined}
     modelSaving={composerOptions.modelSaving ?? false} thinkingSaving={composerOptions.thinkingSaving ?? false}
     runtimeReady={composerOptions.runtimeReady ?? true} runtimeUnavailableMessage="Fixture runtime unavailable"
     onModelChange={() => {}} onThinkingLevelChange={() => {}}
@@ -598,6 +602,7 @@ const fixture = {
     reset(); composerOptions = options; conversationKey = `behavior-${++serial}`; renderComposer();
   },
   updateComposer(options: ComposerOptions) { Object.assign(composerOptions, options); renderComposer(); },
+  quote(text: string) { quoteRef.current?.(text); },
   releaseSend() { releaseSend?.(); },
   busySession(id: string) {
     busySessions.add(id);
@@ -625,9 +630,9 @@ const fixture = {
     if (workspaceMode && patch.workspace_root) registerWorkspace(patch.workspace_root);
     Object.assign(health, patch); notifyHealth?.({ ...health }); invalidateDashboard();
   },
-  drop() {
+  drop(event = "drop") {
     const data = new DataTransfer(); data.items.add(new File(["fixture"], "fixture.txt", { type: "text/plain" }));
-    window.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: data }));
+    window.dispatchEvent(new DragEvent(event, { bubbles: true, cancelable: true, dataTransfer: data }));
   },
   composeEnter() {
     const input = document.querySelector(".reference-editor")!;

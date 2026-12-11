@@ -103,5 +103,5 @@ Runtime 先划定页内展示组，再过滤技能注入、环境上下文和中
 | [image-view-groups.ts](../../apps/dashboard/src/features/sessions/image-view-groups.ts) / [process.ts](../../apps/dashboard/src/features/sessions/process.ts) | 合并相邻的成功读图行。执行过程折叠思考、工具、过程正文和回合内压缩，标题沿用状态和耗时。用户输入（含中途追加）、最终回答、错误、状态信息、产出文件和回答页脚仍按原规则展示。 |
 | [view.tsx](../../apps/dashboard/src/features/sessions/view.tsx) | `SessionDetailView` 装配详情页，把可见行、翻页和滚动回调交给虚拟列表 [ConversationWindow](../../apps/dashboard/src/features/sessions/virtual-window.tsx)，并接入输入框。 |
 | [ConversationRows.tsx](../../apps/dashboard/src/features/sessions/ConversationRows.tsx) | `UnifiedConversationRow` 绘制用户气泡、回答、思考、工具详情、图片组、错误和文件列表等行。 |
-| [ConversationComposer.tsx](../../apps/dashboard/src/features/sessions/ConversationComposer.tsx) | 管理草稿与附件，提供发送、停止、模型和思考等级选择，并接入问题和审批卡片。 |
+| [ConversationComposer.tsx](../../apps/dashboard/src/features/sessions/ConversationComposer.tsx) | 管理草稿与附件，接入问题和审批卡片。按钮、回车、粘贴和拖放共用 [composer-state.ts](../../apps/dashboard/src/features/sessions/composer-state.ts) 算出的输入框状态。 |
 | [SessionsIndex.tsx](../../apps/dashboard/src/features/sessions/SessionsIndex.tsx) | 展示可搜索、可分页的会话列表与分支树，提供打开、置顶、重命名等会话操作。 |

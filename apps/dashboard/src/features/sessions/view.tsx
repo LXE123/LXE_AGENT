@@ -19,6 +19,7 @@ import { PreviewHeaderActions, usePreviewSidebar } from "../file-preview/Sidebar
 // Load the conversation theme and session tree before composer styles.
 import { SessionsIndex } from "./SessionsIndex";
 import { ConversationComposer } from "./ConversationComposer";
+import { composerMode } from "./composer-state";
 import { UnifiedConversationRow } from "./ConversationRows";
 import { ForkMenu } from "./ForkMenu";
 import { SelectionQuote } from "./SelectionQuote";
@@ -170,7 +171,7 @@ export function SessionDetailView({
               onFork={onFork} forkDisabled={!!forking || !runtimeReady || row.turnId === activity?.active?.turn_id}
               onOpenFile={onOpenFile} onRevealFile={onRevealFile} onOpenAttachment={onOpenAttachment} attachmentSessionId={messageSessionId} />} />
         </OpenMarkdownFileContext.Provider>}
-        {messageSessionId && runtimeReady && !question && !approvals.length &&
+        {messageSessionId && composerMode({ runtimeReady, hasQuestion: !!question, hasApproval: approvals.length > 0 }) === "compose" &&
           <SelectionQuote key={sessionKey} root={bodyRef} quoteRef={quoteRef} />}
         <div className={showStart ? "conversation-composer-dock conversation-start" : "conversation-composer-dock"}>
           {showStart && <h1>{t.welcome.greetingAnonymous}</h1>}
