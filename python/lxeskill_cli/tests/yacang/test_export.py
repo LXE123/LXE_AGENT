@@ -9,6 +9,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import threading
@@ -284,6 +285,14 @@ def test_unknown_submit_recovers_queue_and_honors_fresh_requirement(platform, re
     platform['reject'][endpoint] = (500, {'msg': 'submit result unknown'})
     first = workflow.run(request(warehouses=['MY8801']))
     assert first['error']['code'] == 'submit_unknown'
+    credentials = Credentials.from_environment()
+    state = ExportState(credentials.account_id)
+    spec, = tasks_for(normalize(request(warehouses=['MY8801'])['params']))
+    key = task_key(credentials.account_id, spec)
+    with state.connection() as conn:
+        assert conn.execute('SELECT account, key FROM yacang_submissions').fetchall() == [(credentials.account_id, key)]
+    assert path_exists(state.root / f'{key}.lock')
+    assert path_exists(state.root / f'account-{credentials.account_id}.lock')
     platform['rows'].append({'id': 'late', 'name': '库存动销导出', 'type': '10',
                             'param_where': json.dumps({
                                 'where': [['user_id', '=', 'fixture-user'], ['warehouse_id', 'in', ['26']]],
@@ -547,10 +556,10 @@ def test_invalid_header_redacts_known_secrets_before_truncation(platform, monkey
     assert 'p' * 10 not in json.dumps(result)
 
 
-def test_long_chinese_path_delivered_by_cli(platform, env, monkeypatch, capsys):
+def test_long_chinese_path_delivered_by_cli(platform, long_dir, monkeypatch, capsys):
     from lxeskill import cli
     from shared import workspace
-    root = env / ('中文 输出目录' * 10) / ('nested' * 10)
+    root = long_dir
     original_activate = cli.activate_project_workspace
     def activate():
         result = original_activate()
@@ -565,7 +574,15 @@ def test_long_chinese_path_delivered_by_cli(platform, env, monkeypatch, capsys):
     assert len(artifact['path']) > 260
     assert not artifact['path'].startswith('\\\\?\\')
     assert Path(artifact['path']).is_relative_to(root)
-    assert filesystem_path(artifact['path']).read_bytes().startswith(b'PK')
+    assert read_bytes(artifact['path']).startswith(b'PK')
+    credentials = Credentials.from_environment()
+    folder = Path(artifact['path']).parent
+    assert re.fullmatch('[0-9a-f]{12}', folder.name)
+    assert folder.parent.name == credentials.account_id[:12]
+    assert re.fullmatch('[0-9a-f]{64}', credentials.account_id)
+    auth = YacangAuthState(credentials)
+    assert auth.root.parts[-2:] == ('yacang-auth', credentials.account_id)
+    assert path_exists(auth.session_path)
     assert result['files'] == [artifact['path']]
     assert list(filesystem_path(artifact['path']).parent.iterdir()) == [filesystem_path(artifact['path'])]
     assert not list(filesystem_path(root).rglob('.*.xlsx'))

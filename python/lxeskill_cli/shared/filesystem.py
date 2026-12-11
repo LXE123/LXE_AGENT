@@ -7,6 +7,7 @@ import errno
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 from typing import Any
@@ -36,24 +37,56 @@ def display_path(path: str | os.PathLike[str]) -> Path:
     return Path(value)
 
 
+# OSError quotes filenames with repr(), so a wrapper may contain doubled
+# backslashes. Match the same separator width throughout either prefix.
+_EXTENDED_PATH_PREFIX = re.compile(
+    r"(?P<sep>\\{1,2})(?P=sep)\?(?P=sep)"
+    r"(?:(?P<unc>UNC)(?P=sep)|(?=[A-Z]:(?P=sep)))",
+    re.IGNORECASE | re.ASCII,
+)
+
+
+def _display_path_message(message: str) -> str:
+    return _EXTENDED_PATH_PREFIX.sub(
+        lambda match: match["sep"] * 2 if match["unc"] else "", message
+    )
+
+
 @contextmanager
 def display_path_errors():
     """Keep native error codes and tracebacks while exposing ordinary Windows filenames."""
     try:
         yield
-    except Exception as exc:
-        # Workbook readers sometimes wrap the OS error and include its exact
-        # text. Clean both views without losing the reader's context or code.
-        error = exc if isinstance(exc, OSError) else exc.__cause__
-        if os.name == "nt" and isinstance(error, OSError):
-            before = str(error)
-            for field in ("filename", "filename2"):
-                name = getattr(error, field, None)
-                if isinstance(name, str) and name.startswith("\\\\?\\"):
-                    setattr(error, field, str(display_path(name)))
-            if exc is not error and str(error) != before:
-                exc.args = tuple(arg.replace(before, str(error)) if isinstance(arg, str) else arg
-                                 for arg in exc.args)
+    except BaseException as exc:
+        if os.name != "nt":
+            raise
+        pending = [exc]
+        seen: set[int] = set()
+        while pending:
+            current = pending.pop()
+            if id(current) in seen:
+                continue
+            seen.add(id(current))
+
+            if isinstance(current, OSError):
+                for field in ("filename", "filename2"):
+                    name = getattr(current, field, None)
+                    if isinstance(name, str) and name.startswith("\\\\?\\"):
+                        setattr(current, field, str(display_path(name)))
+                # OSError formats strerror independently of args.
+                if isinstance(current.strerror, str):
+                    current.strerror = _display_path_message(current.strerror)
+            args = tuple(_display_path_message(arg) if isinstance(arg, str) else arg
+                         for arg in current.args)
+            if args != current.args:
+                current.args = args
+
+            if current.__cause__ is not None:
+                pending.append(current.__cause__)
+            if current.__context__ is not None:
+                pending.append(current.__context__)
+            if isinstance(current, BaseExceptionGroup):
+                pending.extend(current.exceptions)
         raise
 
 

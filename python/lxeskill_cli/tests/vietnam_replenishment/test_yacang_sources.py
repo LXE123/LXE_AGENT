@@ -10,6 +10,7 @@ from services.yacang.validation import (
     WAREHOUSE_PRODUCTS_HEADERS,
 )
 from services.vietnam_replenishment import yacang_sources
+from shared.filesystem import filesystem_path, read_bytes
 
 
 def _workbook(path: Path, headers: tuple[str, ...], rows: list[dict[str, object]]) -> None:
@@ -18,7 +19,7 @@ def _workbook(path: Path, headers: tuple[str, ...], rows: list[dict[str, object]
     sheet.append(headers)
     for values in rows:
         sheet.append([values.get(header) for header in headers])
-    workbook.save(path)
+    workbook.save(filesystem_path(path))
     workbook.close()
 
 
@@ -174,13 +175,13 @@ def _valid_file_arguments(tmp_path):
     return dict(zip(("sales", "inventory", "products"), (entry["path"] for entry in artifacts)))
 
 
-def test_local_files_resolve_workspace_paths_and_record_snapshot_hashes(tmp_path, monkeypatch):
+def test_local_files_resolve_workspace_paths_and_record_snapshot_hashes(long_dir, monkeypatch):
     import hashlib
     from shared import workspace
 
-    paths = _valid_file_arguments(tmp_path)
-    original = {name: Path(path).read_bytes() for name, path in paths.items()}
-    monkeypatch.setattr(workspace, "_workspace_root", tmp_path)
+    paths = _valid_file_arguments(long_dir)
+    original = {name: read_bytes(path) for name, path in paths.items()}
+    monkeypatch.setattr(workspace, "_workspace_root", long_dir)
     sources = yacang_sources.load_vietnam_files(**{name: Path(path).name for name, path in paths.items()})
     assert sources.skus == ("VN-A",)
     assert sources.in_transit["VN-A"] == 3
@@ -188,7 +189,7 @@ def test_local_files_resolve_workspace_paths_and_record_snapshot_hashes(tmp_path
     for report, name in zip(("inventory-sales", "inventory-current-snapshot", "warehouse-products"), paths):
         assert sources.artifacts[report] == Path(paths[name])
         assert sources.file_hashes[report] == hashlib.sha256(original[name]).hexdigest()
-        assert Path(paths[name]).read_bytes() == original[name]
+        assert read_bytes(paths[name]) == original[name]
 
 
 def test_delivered_sales_without_date_preserve_calculation_inputs(tmp_path):

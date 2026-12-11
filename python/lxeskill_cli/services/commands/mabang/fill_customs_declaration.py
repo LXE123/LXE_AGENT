@@ -16,6 +16,7 @@ from services.mabang.amazon.fba.consignment_excel import (
     resolve_column,
 )
 from shared.datasets import dataset_dir
+from shared.filesystem import display_path, display_path_errors, filesystem_path, resolve_display_path
 from shared.workspace import resolve_workspace_input
 
 SOURCE = "customs_declaration_fill"
@@ -402,9 +403,10 @@ def _load_workbook(path: Path, *, data_only: bool = False):
         raise RuntimeError("缺少 openpyxl 依赖，无法处理 xlsx 文件") from exc
 
     try:
-        return load_workbook(path, data_only=data_only)
+        with display_path_errors():
+            return load_workbook(filesystem_path(path), data_only=data_only)
     except Exception as exc:
-        raise RuntimeError(f"读取 xlsx 文件失败: {path}, error={exc}") from exc
+        raise RuntimeError(f"读取 xlsx 文件失败: {display_path(path)}, error={exc}") from exc
 
 
 def _required_header_indexes(
@@ -1437,22 +1439,24 @@ def _fill_formula_sheets(workbook: Any, *, row_count: int) -> dict[str, int]:
     return result
 
 
+@display_path_errors()
+def _consignment_file(excel_path: str | Path) -> Path:
+    path = resolve_display_path(excel_path)
+    if not filesystem_path(path).is_file():
+        raise FileNotFoundError(f"装箱数据 Excel 不存在: {path}")
+    return path
+
+
 def read_consignment_weight_info(excel_path: str | Path) -> ConsignmentWeightInfo:
     try:
         import pandas as pd
     except Exception as exc:
         raise RuntimeError("缺少 pandas 依赖，无法读取装箱数据 Excel") from exc
 
-    source_path = Path(excel_path).expanduser()
-    if not source_path.is_absolute():
-        source_path = (Path.cwd() / source_path).resolve()
-    else:
-        source_path = source_path.resolve()
-    if not source_path.is_file():
-        raise FileNotFoundError(f"装箱数据 Excel 不存在: {source_path}")
+    source_path = _consignment_file(excel_path)
 
     try:
-        with pd.ExcelFile(source_path) as workbook:
+        with display_path_errors(), pd.ExcelFile(filesystem_path(source_path)) as workbook:
             if not workbook.sheet_names:
                 raise RuntimeError("装箱数据 Excel 没有可用 sheet")
             df = pd.read_excel(workbook, sheet_name=workbook.sheet_names[0])
@@ -1505,15 +1509,8 @@ def read_consignment_weight_info(excel_path: str | Path) -> ConsignmentWeightInf
 
 def _resolve_consignment_excel_path(sp_no: str, consignment_excel: str | Path | None = None) -> Path:
     if consignment_excel:
-        path = Path(consignment_excel).expanduser()
-        if not path.is_absolute():
-            path = (Path.cwd() / path).resolve()
-        else:
-            path = path.resolve()
-        if not path.is_file():
-            raise FileNotFoundError(f"装箱数据 Excel 不存在: {path}")
-        return path
-    return Path(find_consignment_excel(sp_no)).resolve()
+        return _consignment_file(consignment_excel)
+    return resolve_display_path(find_consignment_excel(sp_no))
 
 
 def _coerce_input_paths(input_xlsx: str | Path | list[str | Path] | tuple[str | Path, ...]) -> list[Path]:

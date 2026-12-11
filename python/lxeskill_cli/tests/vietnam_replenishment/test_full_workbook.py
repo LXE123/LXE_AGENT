@@ -18,6 +18,7 @@ from openpyxl.utils.datetime import CALENDAR_MAC_1904, CALENDAR_WINDOWS_1900
 import pytest
 
 from services.vietnam_replenishment.asset_contract import AssetContractError, load_template_sku_parameters
+from shared.filesystem import filesystem_path, read_bytes
 from services.vietnam_replenishment.full_workbook import (
     MAIN, CURRENT, REQUIRED_ORDER, UNCHANGED, FullWorkbookError, _sheet_parts,
     combine_full_workbook, validate_full_template,
@@ -35,7 +36,7 @@ def _inputs(directory: Path) -> tuple[Path, Path]:
         sheet["B2"] = "=越南备货清单!H2"
         sheet["C3"] = "SKU-PREVIOUS"
     template = directory / "template.xlsx"
-    original.save(template)
+    original.save(filesystem_path(template))
     original.close()
 
     with resource.open("rb") as handle:
@@ -44,26 +45,31 @@ def _inputs(directory: Path) -> tuple[Path, Path]:
     fresh["越南备货清单"]["E2"].font = Font(bold=True, color="FF112233")
     fresh["雅仓库存"]["B2"] = "SKU-CURRENT"
     current = directory / "current.xlsx"
-    fresh.save(current)
+    fresh.save(filesystem_path(current))
     fresh.close()
     return template, current
 
 
-def test_four_unchanged_sheets_keep_exact_xml_and_current_five_are_inserted(tmp_path: Path) -> None:
-    template, current = _inputs(tmp_path)
-    before = sha256(template.read_bytes()).digest()
-    output = tmp_path / "final.xlsx"
+def test_four_unchanged_sheets_keep_exact_xml_and_current_five_are_inserted(long_dir: Path) -> None:
+    template, current = _inputs(long_dir)
+    before = sha256(read_bytes(template)).digest()
+    output = long_dir / "reports" / "final.xlsx"
 
+    validate_full_template(template)
+    assert load_template_sku_parameters(template, set()) == {}
     combine_full_workbook(template, current, output)
+    with pytest.raises(FileExistsError) as error:
+        combine_full_workbook(template, current, filesystem_path(output))
+    assert str(error.value) == str(output)
 
-    assert sha256(template.read_bytes()).digest() == before
-    with ZipFile(template) as original, ZipFile(output) as result:
+    assert sha256(read_bytes(template)).digest() == before
+    with ZipFile(filesystem_path(template)) as original, ZipFile(filesystem_path(output)) as result:
         names = _sheet_parts(original)
         assert result.testzip() is None
         for name in UNCHANGED:
             assert result.read(names[name]) == original.read(names[name])
 
-    book = load_workbook(output, read_only=False, data_only=False)
+    book = load_workbook(filesystem_path(output), read_only=False, data_only=False)
     try:
         assert tuple(book.sheetnames) == REQUIRED_ORDER
         assert book["越南备货清单"]["E2"].value == "SKU-CURRENT"

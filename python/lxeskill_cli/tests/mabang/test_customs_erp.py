@@ -1,14 +1,18 @@
 from copy import deepcopy
 from dataclasses import replace
 from decimal import Decimal
+import hashlib
 import json
 from pathlib import Path
+import re
+from zipfile import ZipFile
 
 import pytest
 from openpyxl import Workbook, load_workbook
 
 from services.commands.mabang import customs_erp as cli
 from services.commands.mabang.customs_prices import read_prices, match_price
+from shared.filesystem import atomic_write_bytes, copy_file, filesystem_path, read_bytes
 from test_mabang_customs_declaration_fill_cli import _write_template, _write_consignment_excel
 
 
@@ -94,15 +98,30 @@ def test_plain_sku_ending_in_x_digits_is_not_a_quantity(tmp_path):
     assert row.skus == {"SKU-A", "SKU-X123", "SKU-BX456"}
 
 
-def test_preview_then_fill_uses_erp_quantities_and_frozen_prices(setup):
+def test_preview_then_fill_uses_erp_quantities_and_frozen_prices(setup, long_dir, caplog):
     args, erp, downloads, calls, csv = setup
+    for field in ("template_xlsx", "consignment_excel"):
+        source = Path(args[field])
+        args[field] = str(copy_file(source, long_dir / source.name))
+    prices = Path(args["input_xlsx"][0])
+    args["input_xlsx"] = [str(copy_file(prices, long_dir / prices.name))]
+    args["output_dir"] = str(long_dir)
     preview = cli.preview(args)
     assert preview["status"] == "confirmation_required"
     assert preview["model_summary"][0]["shortage_quantity"] == "4"
-    assert not list(Path(preview["preview_path"]).parent.glob("*documents.xlsx"))
+    manifest = Path(preview["preview_path"])
+    assert manifest.parent.parent == long_dir
+    assert re.fullmatch("preview-[0-9a-f]{12}", manifest.parent.name)
+    serialized = read_bytes(manifest)
+    assert manifest.name == hashlib.sha256(serialized).hexdigest() + ".json"
+    data = json.loads(serialized)
+    assert all("\\\\?\\" not in item["original_path"] for item in data["files"])
+    assert data["bundles"][0]["weight"]["excel_path"] == str(manifest.parent / "weight-0.xlsx")
+    assert not list(filesystem_path(manifest.parent).glob("*documents.xlsx"))
+    template_before = read_bytes(manifest.parent / data["template_name"])
     # Original downloads/uploads may change after review; captured files remain authoritative.
     csv.write_text("MSKU,MSKU发货量\nMSKU-A,99\n", encoding="utf-8")
-    Path(args["input_xlsx"][0]).write_bytes(b"replaced upload")
+    atomic_write_bytes(args["input_xlsx"][0], b"replaced upload")
     result = cli.fill(preview["preview_path"])
     assert result["row_count"] == 2
     assert result["total_amount"] == 48  # 4 old * 6 + 2 new * 12; never spreadsheet quantity
@@ -110,9 +129,65 @@ def test_preview_then_fill_uses_erp_quantities_and_frozen_prices(setup):
     assert downloads == ["SP260831008"]
     assert len(calls) == 2 and all(c[1] == cli.API_PATH for c in calls)
     assert calls[0][2] == calls[1][2]
-    wb = load_workbook(result["output_xlsx"])
+    assert result["preview_path"] == preview["preview_path"]
+    assert result["validation_report_xlsx"] == preview["validation_report_xlsx"]
+    for field in ("output_xlsx", "preview_path", "validation_report_xlsx"):
+        assert Path(result[field]).parent == manifest.parent
+        assert "\\\\?\\" not in result[field]
+    assert "\\\\?\\" not in caplog.text
+    assert read_bytes(manifest.parent / data["template_name"]) == template_before
+    wb = load_workbook(filesystem_path(result["output_xlsx"]))
     assert {"申报要素", "报关单", "发票", "箱单", "合同"}.issubset(wb.sheetnames)
     wb.close()
+
+
+def test_failed_render_preserves_previous_workbook(setup, long_dir, monkeypatch):
+    args, *_ = setup
+    args["output_dir"] = str(long_dir)
+    preview = cli.preview(args)
+    manifest = Path(preview["preview_path"])
+    output = cli.fill(manifest)["output_xlsx"]
+    previous = read_bytes(output)
+    directory = filesystem_path(manifest.parent)
+    existing = set(directory.iterdir())
+
+    def fail_save(workbook, stream):
+        stream.write(b"incomplete workbook")
+        raise OSError("simulated write failure")
+
+    monkeypatch.setattr(Workbook, "save", fail_save)
+    with pytest.raises(OSError, match="simulated write failure"):
+        cli.fill(manifest)
+    assert read_bytes(output) == previous
+    assert set(directory.iterdir()) == existing
+
+
+def test_missing_long_path_in_customs_diagnostics(long_dir):
+    path = long_dir / "missing.csv"
+    with pytest.raises(FileNotFoundError) as error:
+        cli.read_actual_lines(filesystem_path(path))
+    assert str(error.value) == f"找不到发货单 CSV: {path}"
+    template = path.with_suffix(".xlsx")
+    with pytest.raises(RuntimeError) as error:
+        cli.template._load_workbook(filesystem_path(template))
+    assert str(template) in str(error.value)
+    assert "\\\\?\\" not in str(error.value)
+    assert error.value.__cause__.filename == str(template)
+
+
+def test_malformed_workbook_preserves_openpyxl_diagnostic(setup, long_dir):
+    args, *_ = setup
+    broken = long_dir / "broken.xlsx"
+    with ZipFile(args["template_xlsx"]) as source, ZipFile(filesystem_path(broken), "w") as target:
+        for name in source.namelist():
+            data = source.read(name)
+            if name == "xl/workbook.xml":
+                data = data.replace(b'state="visible"', b'state="invalid"')
+            target.writestr(name, data)
+    with pytest.raises(RuntimeError) as error:
+        cli.template._load_workbook(filesystem_path(broken))
+    assert f"could not read workbook from {broken}." in str(error.value)
+    assert "\\\\?\\" not in str(error.value.__cause__)
 
 
 @pytest.mark.parametrize("damage", ["manifest", "prices", "erp"])

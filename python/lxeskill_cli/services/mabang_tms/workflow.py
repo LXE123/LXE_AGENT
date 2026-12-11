@@ -79,6 +79,10 @@ def run(arguments):
     return run_with_events(arguments, lambda event: None)
 
 
+def account_dir_id(account: str) -> str:
+    return hashlib.sha256(account.encode()).hexdigest()[:12]
+
+
 def _warehouse_filename(name, used_names):
     safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).strip(" .") or "仓库"
     if safe != name or len(safe) > 100:
@@ -108,10 +112,9 @@ def run_with_events(arguments, on_event):
         warehouse, warehouse_id = warehouse_selection(arguments)
         if not account or not password:
             raise TmsError("credentials_missing", "请在桌面马帮 TMS 设置中配置账号和密码")
-        account_id = hashlib.sha256(account.encode()).hexdigest()
-        root = ensure_dir(dataset_dir("mabang_tms_exports", account_id))
+        root = ensure_dir(dataset_dir("mabang_tms_exports", account_dir_id(account)))
         locks.enter_context(interprocess_lock(root / ".export.lock", timeout_seconds=0))
-        folder = root / uuid.uuid4().hex
+        folder = root / uuid.uuid4().hex[:12]
         ensure_dir(folder, parents=False, exist_ok=False)
         client = TmsClient(account, password)
         client.login()
