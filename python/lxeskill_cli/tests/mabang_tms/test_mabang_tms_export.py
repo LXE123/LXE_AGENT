@@ -17,6 +17,7 @@ from openpyxl import Workbook, load_workbook
 
 from shared import workspace
 from shared.datasets import dataset_dir
+from shared.filesystem import filesystem_path, path_exists, read_bytes
 from services.mabang_tms import workflow
 from services.mabang_tms.client import FIELDS, TmsClient, TmsError, diagnostic
 from services.mabang_tms.workbooks import coverage, merge_inventory_export, read_workbook, write_merged
@@ -121,6 +122,35 @@ def execute(monkeypatch, tmp_path, pages, client=None, arguments=None, on_event=
 
 def page(records, total, number=1):
     return {'code': '200', 'datas': records, 'totalNum': total, 'page': number}
+
+
+@pytest.mark.parametrize("fail_second", [False, True])
+def test_long_path_raw_and_merged_workbooks(monkeypatch, long_dir, publication_timestamp, fail_second):
+    monkeypatch.setattr(workflow, "dataset_dir", lambda *args: filesystem_path(long_dir))
+    records = [record(i, warehouseName=name) for i, name in enumerate(("first", "second"), 1)]
+
+    def block_second(event):
+        if fail_second and event["stage"] == "downloaded":
+            raw, = filesystem_path(long_dir).rglob("原始-*.xlsx")
+            (raw.parent / f"马帮TMS-商品-second-{publication_timestamp}.xlsx").mkdir()
+
+    result, client = execute(monkeypatch, long_dir, [page(records, 2)], on_event=block_second)
+    assert result["status"] == ("partial_success" if fail_second else "completed")
+    raw, = result["batches"]
+    assert raw["raw_path"].startswith(str(long_dir))
+    assert read_bytes(raw["raw_path"]) == client.contents[0]
+    assert len(read_workbook(client.contents[0])[1]) == 2
+    assert len(result["artifacts"]) == (1 if fail_second else 2)
+    for artifact in result["artifacts"]:
+        path = Path(artifact["path"])
+        assert path.is_relative_to(long_dir)
+        headers, rows, _ = read_workbook(read_bytes(path))
+        assert [row[headers.index("仓库")] for row in rows] == [artifact["warehouse"]]
+        assert ("-部分导出-" in path.name) == fail_second
+    if fail_second:
+        assert not path_exists(path.with_name(path.name.replace("-部分导出-", "-")))
+        assert "second-" in result["error"]["message"]
+        assert "\\\\?\\" not in result["error"]["message"]
 
 
 def test_short_pages_continue_until_total_and_original_bytes_preserved(monkeypatch, tmp_path):

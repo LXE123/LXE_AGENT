@@ -17,7 +17,10 @@ from services.mabang_tms import workflow as tms_workflow
 from services.yacang import workflow as yacang_workflow
 from services.yacang.errors import safe_remote_detail
 from shared.datasets import dataset_dir
-from shared.filesystem import display_path, filesystem_path
+from shared.filesystem import (
+    atomic_write_json, display_path, display_path_errors, ensure_dir, filesystem_path,
+    open_file, path_exists, read_text, remove_file, resolve_display_path,
+)
 from shared.workspace import resolve_workspace_input
 
 from .errors import PhilippinesReportError
@@ -63,8 +66,8 @@ def _failure(scope: ReportScope, stage: str, exc: Exception, source_exports: lis
 
 
 def _source(scope: ReportScope, key: str, raw_path: str) -> tuple[Path, dict]:
-    path = filesystem_path(resolve_workspace_input(raw_path))
-    with path.open("rb") as stream:
+    path = resolve_workspace_input(raw_path)
+    with open_file(path) as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     source, report, warehouse = {
         "sales": ("yacang", "inventory-sales", scope.yacang),
@@ -72,19 +75,19 @@ def _source(scope: ReportScope, key: str, raw_path: str) -> tuple[Path, dict]:
         "tms": ("mabang-tms", "inventory-sales", scope.tms),
     }[key]
     return path, {"source": source, "report": report, "warehouse": warehouse,
-                  "path": str(display_path(path)), "sha256": digest}
+                  "path": str(path), "sha256": digest}
 
 
+@display_path_errors()
 def _merge_files(
     *, scope: ReportScope, sales_file: str, inventory_file: str, tms_file: str | None,
     report_date: date, tms_warehouse_name: str, expected_counts: dict[str, int],
 ) -> dict:
-    root = filesystem_path(dataset_dir(scope.dataset))
-    root.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(prefix=".building-", dir=root) as temporary:
-        temporary = Path(temporary)
+    root = ensure_dir(dataset_dir(scope.dataset))
+    with TemporaryDirectory(prefix=".building-", dir=filesystem_path(root)) as temporary:
+        temporary = display_path(temporary)
         outputs = temporary / "outputs"
-        outputs.mkdir()
+        ensure_dir(outputs, parents=False, exist_ok=False)
         paths, sources = {}, []
         for key, raw in (("sales", sales_file), ("inventory", inventory_file), ("tms", tms_file)):
             if key == "tms" and raw is None:
@@ -105,8 +108,8 @@ def _merge_files(
         destination = root / uuid4().hex
         published = []
         for item in artifacts:
-            path = filesystem_path(item["path"])
-            published.append({**item, "path": str(display_path(destination / path.name))})
+            path = display_path(item["path"])
+            published.append({**item, "path": str(resolve_display_path(destination / path.name))})
         result = {
             **built, "success": True, "status": "completed",
             "report_date": report_date.isoformat(), "timezone": "Asia/Shanghai",
@@ -116,7 +119,7 @@ def _merge_files(
             "source_scope": "雅仓与 TMS 来源均已完成导出，按返回文件校验并合并。",
         }
         # Publish the pair together after all data, counts and output checks pass.
-        outputs.rename(destination)
+        filesystem_path(outputs).rename(filesystem_path(destination))
         return result
 
 
@@ -187,9 +190,8 @@ def _tms_file(result: dict, scope: ReportScope) -> tuple[str | None, str, int]:
 def _save_progress(root: Path, resume_id: str | None, report_date: date, artifacts: list[dict], submitted: bool) -> tuple[str, Path]:
     resume_id = resume_id or uuid4().hex
     path = root / ".continuations" / f"{UUID(resume_id).hex}.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"report_date": report_date.isoformat(), "artifacts": artifacts,
-                                "submitted_in_run": submitted}, ensure_ascii=False), encoding="utf-8")
+    atomic_write_json(path, {"report_date": report_date.isoformat(), "artifacts": artifacts,
+                             "submitted_in_run": submitted}, indent=None, trailing_newline=False)
     return resume_id, path
 
 
@@ -200,13 +202,13 @@ def export_reports(
     """Export the two fixed warehouses once and merge the validated files."""
     stage, source_exports, continuation = "yacang_export", [], None
     try:
-        root = filesystem_path(dataset_dir(scope.dataset))
+        root = display_path(dataset_dir(scope.dataset))
         reports = ["inventory-sales", "inventory-current-snapshot"]
         completed = []
         submitted = False
         if resume_id:
             continuation = root / ".continuations" / f"{UUID(resume_id).hex}.json"
-            progress = json.loads(continuation.read_text(encoding="utf-8"))
+            progress = json.loads(read_text(continuation))
             report_date = date.fromisoformat(progress["report_date"])
             completed = progress["artifacts"]
             reports = [report for report in reports if report not in {item["report"] for item in completed}]
@@ -235,10 +237,10 @@ def export_reports(
         on_event({"stage": stage, "message": f"{scope.country}报表：按 SKU 合并并校验两份工作簿"})
         result = _merge_files(scope=scope, **files, tms_file=tms_file, report_date=report_date,
                               tms_warehouse_name=warehouse_name, expected_counts={**counts, "tms_rows": tms_count})
-        continuation.unlink()
+        remove_file(continuation, missing_ok=False)
         return {**result, "source_exports": source_exports}
     except Exception as exc:
         result = _failure(scope, stage, exc, source_exports)
-        if stage != "merge" and continuation and continuation.exists():
+        if stage != "merge" and continuation and path_exists(continuation):
             result["resume_id"] = resume_id
         return result

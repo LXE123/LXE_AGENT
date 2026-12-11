@@ -16,6 +16,10 @@ from services.mabang.auth_constants import PRIVATE_HOST
 from services.mabang.export_common import clean_cell as _clean_cell
 from services.mabang.export_common import configured_text as _configured_text
 from shared.infra.net import erp_http_session, external_http_session
+from shared.filesystem import (
+    atomic_write_bytes, display_path, display_path_errors, ensure_dir, filesystem_path,
+    open_file, resolve_display_path,
+)
 from shared.datasets import dataset_dir
 
 from .auth import get_auth_context, refresh_mabang_auth
@@ -130,8 +134,7 @@ def _resolve_output_dir(output_dir: str | Path | None = None) -> Path:
     else:
         configured = str(mabang_settings.MABANG_STOCK_SKU_EXPORT_DIR or "").strip()
         path = Path(configured) if configured else DEFAULT_OUTPUT_DIR
-    path.mkdir(parents=True, exist_ok=True)
-    return path
+    return ensure_dir(resolve_display_path(path))
 
 
 def _request_headers(cookie_header: str) -> dict[str, str]:
@@ -384,13 +387,13 @@ async def download_stock_sku_xlsx_from_url(
         if not body:
             raise StockSkuExportError("下载库存SKU导出xlsx返回空文件")
 
-    target_path.write_bytes(body)
-    return target_path
+    return atomic_write_bytes(target_path, body)
 
 
+@display_path_errors()
 def load_stock_sku_names(xlsx_path: str | Path) -> OrderedDict[str, str]:
-    source_path = Path(xlsx_path).expanduser()
-    if not source_path.is_file():
+    source_path = display_path(Path(xlsx_path).expanduser())
+    if not filesystem_path(source_path).is_file():
         raise RuntimeError(f"找不到库存SKU导出xlsx: {source_path}")
 
     try:
@@ -399,7 +402,8 @@ def load_stock_sku_names(xlsx_path: str | Path) -> OrderedDict[str, str]:
         raise RuntimeError("缺少 pandas 依赖，无法读取库存SKU导出xlsx") from exc
 
     try:
-        df = pd.read_excel(source_path, sheet_name=0, dtype=str)
+        with open_file(source_path) as stream:
+            df = pd.read_excel(stream, sheet_name=0, dtype=str)
     except Exception as exc:
         raise RuntimeError(f"读取库存SKU导出xlsx失败: {source_path}, error={exc}") from exc
 

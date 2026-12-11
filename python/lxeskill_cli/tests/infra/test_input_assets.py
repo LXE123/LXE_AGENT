@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from shared import input_assets
+from shared.filesystem import atomic_write_text, filesystem_path, read_text
 from services.assets.inspect import run as inspect_assets
 from shared.input_assets import (
     InputAssetError,
@@ -112,12 +113,12 @@ def test_empty_slot_reports_no_current_version(slot_root: Path) -> None:
 def test_failed_first_promotion_never_publishes_a_partial_file(slot_root, tmp_path, monkeypatch):
     source = _write(tmp_path / "template.xlsx", "complete content")
 
-    def partial_copy(_source, destination):
+    def partial_copy(_source, destination, **_kwargs):
         Path(destination).write_text("partial")
         raise OSError(5, "injected copy error")
 
     with monkeypatch.context() as fault:
-        fault.setattr(input_assets.shutil, "copyfile", partial_copy)
+        fault.setattr(input_assets, "copy_file", partial_copy)
         with pytest.raises(OSError, match="injected copy error"):
             promote_asset("contract_template", source)
     assert current_asset("contract_template") is None
@@ -129,7 +130,7 @@ def test_failed_rollback_retains_good_copies_and_the_original_error(slot_root, t
     for index in range(2):
         promote_asset("contract_template", _write(tmp_path / f"v{index}.xlsx", f"v{index}"))
     root = slot_dir("contract_template")
-    original_replace = input_assets.os.replace
+    original_replace = input_assets.replace_path
 
     def fail_current_replace(source, destination):
         if Path(destination) == root / "current":
@@ -137,7 +138,7 @@ def test_failed_rollback_retains_good_copies_and_the_original_error(slot_root, t
         return original_replace(source, destination)
 
     with monkeypatch.context() as fault:
-        fault.setattr(input_assets.os, "replace", fail_current_replace)
+        fault.setattr(input_assets, "replace_path", fail_current_replace)
         with pytest.raises(OSError, match="injected current publication") as raised:
             promote_asset("contract_template", _write(tmp_path / "v2.xlsx", "v2"))
     assert "retained copies" in raised.value.__notes__[0]
@@ -155,13 +156,13 @@ def test_cleanup_failure_does_not_mask_promotion_result(slot_root, tmp_path, mon
     def fail_cleanup(_directory):
         raise OSError(5, "injected cleanup error")
 
-    def fail_copy(_source, _destination):
+    def fail_copy(_source, _destination, **_kwargs):
         raise OSError(5, "injected copy error")
 
     with monkeypatch.context() as fault:
         fault.setattr(input_assets.shutil, "rmtree", fail_cleanup)
         if copy_fails:
-            fault.setattr(input_assets.shutil, "copyfile", fail_copy)
+            fault.setattr(input_assets, "copy_file", fail_copy)
             with pytest.raises(OSError, match="injected copy error"):
                 promote_asset("contract_template", second)
         else:
@@ -194,3 +195,29 @@ def test_unknown_slot_and_missing_file_fail_loudly(slot_root: Path, tmp_path: Pa
         current_asset("not_a_slot")
     with pytest.raises(InputAssetError):
         promote_asset("customs_template", tmp_path / "absent.xlsx")
+
+
+def test_long_path_promotion_and_two_generation_rollback(long_dir, monkeypatch):
+    slot = "contract_template"
+    monkeypatch.setattr(input_assets, "input_root", lambda: filesystem_path(long_dir / "slots"))
+    root = slot_dir(slot)
+    files = [atomic_write_text(long_dir / f"version-{i}.xlsx", f"v{i}") for i in range(3)]
+    for i in range(2):
+        promoted = promote_asset(slot, filesystem_path(files[i]))
+        assert promoted.path == root / "current" / files[i].name
+        assert promoted.path.is_relative_to(long_dir)
+    replace = input_assets.replace_path
+
+    def reject_publication(source, destination):
+        if source.name == "incoming":
+            raise PermissionError("new generation rename failed")
+        return replace(source, destination)
+
+    with monkeypatch.context() as fault:
+        fault.setattr(input_assets, "replace_path", reject_publication)
+        with pytest.raises(PermissionError, match="new generation rename failed"):
+            promote_asset(slot, files[2])
+    assert promote_asset(slot, files[1]) == current_asset(slot)
+    assert read_text(current_asset(slot).path) == "v1"
+    assert read_text(input_assets.previous_asset(slot).path) == "v0"
+    assert {p.name for p in filesystem_path(root).iterdir()} == {"current", "previous"}

@@ -10,6 +10,7 @@ import pytest
 from mabang_test_helpers import _form_value, _form_values, _xlsx_bytes
 from services.mabang.auth import MabangAuthContext
 from services.mabang import stock_sku_export as stock
+from shared.filesystem import filesystem_path
 
 
 async def _async_value(value):
@@ -90,7 +91,7 @@ def _step_value(call: dict) -> str:
     return _form_value(call, "step")
 
 
-def test_export_stock_sku_names_runs_subtask_step2_and_parses_xlsx(monkeypatch, tmp_path):
+def test_export_stock_sku_names_runs_subtask_step2_and_parses_xlsx(monkeypatch, long_dir):
     responses = [
         _FakeResponse({"success_type": 2, "sn": "sn-1", "subtask_num": 6, "chunkNum": 500, "success": True}),
         *[
@@ -110,7 +111,7 @@ def test_export_stock_sku_names_runs_subtask_step2_and_parses_xlsx(monkeypatch, 
         stock.export_stock_sku_names(
             ["SKU-A"],
             delivery_no="SP260508022",
-            output_dir=tmp_path,
+            output_dir=filesystem_path(long_dir),
             timeout_sec=0,
             poll_interval_sec=0.1,
         )
@@ -134,8 +135,8 @@ def test_export_stock_sku_names_runs_subtask_step2_and_parses_xlsx(monkeypatch, 
     assert _form_values(post_calls[0], "map-uq[]") == [uq for _, uq in stock.STOCK_SKU_EXPORT_FIELDS]
     assert _form_value(post_calls[0], "hiddenPage") == ""
     assert result.names_by_key == {"SKU-A": "产品A"}
-    assert result.xlsx_paths == [str(tmp_path / "SP260508022_batch001.xlsx")]
-    assert Path(result.xlsx_paths[0]).is_file()
+    assert result.xlsx_paths == [str(long_dir / "SP260508022_batch001.xlsx")]
+    assert filesystem_path(result.xlsx_paths[0]).is_file()
 
 
 def test_export_stock_sku_names_splits_batches_over_3000(monkeypatch, tmp_path):

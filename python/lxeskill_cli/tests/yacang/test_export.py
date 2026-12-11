@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import base64
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -245,19 +246,21 @@ def test_sales_delivery_rejects_unexpected_dimensions_without_publishing(platfor
 
 
 def test_sales_rewrite_failure_discards_partial_file(platform, env, monkeypatch):
-    original_write = Path.write_bytes
+    replace = os.replace
 
-    def partial_write(path, data):
+    def fail_sales_rewrite(source, destination):
+        path = Path(destination)
         if path.suffix == '.xlsx' and path.name.startswith('.'):
-            original_write(path, b'partial workbook')
+            assert Path(source).read_bytes().startswith(b'PK')
             raise OSError('simulated disk full while saving sales')
-        return original_write(path, data)
+        return replace(source, destination)
 
-    monkeypatch.setattr(Path, 'write_bytes', partial_write)
+    monkeypatch.setattr(os, 'replace', fail_sales_rewrite)
     result = workflow.run(request(warehouses=['VN8806']))
     assert not result['success'] and not result['artifacts']
     assert 'simulated disk full while saving sales' in result['error']['message']
     assert not list(env.rglob('*.xlsx'))
+    assert not list(env.rglob('.lxe-*.tmp'))
 
 
 @pytest.mark.parametrize('status', [401, 403, 429, 500])

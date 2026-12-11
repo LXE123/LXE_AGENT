@@ -5,6 +5,7 @@ import json
 import uuid
 from zoneinfo import ZoneInfo
 from shared.datasets import dataset_dir
+from shared.filesystem import atomic_write_bytes, ensure_dir, resolve_display_path
 from shared.process_lock import InterProcessLockTimeout
 from shared.infra.net.aiohttp_client import HttpSessionRegistry
 from services.mabang import config
@@ -39,7 +40,7 @@ def artifact(folder, report, body, metadata, *, batch=1):
     name = f'马帮-巴西海外仓-{REPORTS[report]}-第{batch:03d}批-{datetime.now(ZoneInfo("Asia/Shanghai")):%Y%m%d-%H%M%S}.{metadata["extension"]}'
     target = folder / name
     publish(target,body)
-    return {**metadata,'report':report,'batch':batch,'path':str(target.resolve()),'filename':name,'source':'mabang_erp','original':True}
+    return {**metadata,'report':report,'batch':batch,'path':str(resolve_display_path(target)),'filename':name,'source':'mabang_erp','original':True}
 
 
 def validate_download(folder, body, report, **kwargs):
@@ -49,8 +50,7 @@ def validate_download(folder, body, report, **kwargs):
         # Quarantine for diagnosis only; never register this path in artifacts/files.
         path = folder / ('.rejected-' + report + '-' + uuid.uuid4().hex + '.bin')
         try:
-            publish(path, body)
-            path.chmod(0o600)
+            atomic_write_bytes(path, body, file_mode=0o600)
         except OSError as write_error:
             raise BrazilError(getattr(exc, 'code', 'validation_failed'), f'{exc}; 异常原件留存也失败: {write_error}') from exc
         raise
@@ -69,7 +69,7 @@ async def execute(arguments):
             client = BrazilClient(context)
             with warehouse_export_lock(context.account):
                 folder = dataset_dir("mabang_brazil_exports",account_digest(context.account),uuid.uuid4().hex)
-                folder.mkdir(parents=True,exist_ok=False)
+                ensure_dir(folder, exist_ok=False)
                 queried_pages = 0
                 for task in tasks:
                     task['status'] = 'running'

@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from contextlib import closing
 from decimal import Decimal
 from pathlib import Path
+from subprocess import CompletedProcess
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.worksheet.formula import ArrayFormula
 import pytest
 
 from services.vietnam_replenishment import workbook as writer
+from services.vietnam_replenishment import recalculation
+from shared.filesystem import atomic_write_bytes, copy_file, filesystem_path, open_file, read_bytes
 from services.vietnam_replenishment.asset_contract import SkuParameters
 from services.vietnam_replenishment.yacang_sources import VietnamSources
 from services.yacang.validation import (
@@ -329,3 +333,33 @@ def test_existing_output_is_never_overwritten(tmp_path: Path) -> None:
     with pytest.raises(FileExistsError):
         writer.write_vietnam_workbook(output, _sources(), _parameters(), writer.RecommendationConfig())
     assert output.read_bytes() == b"untouched"
+
+
+def test_long_workbook_and_office_arguments(long_dir, monkeypatch):
+    draft, output = long_dir / "draft.xlsx", long_dir / "calculated.xlsx"
+    writer.write_vietnam_workbook(draft, _sources(), _parameters(), writer.RecommendationConfig())
+
+    def run_kit(args, **kwargs):
+        assert args == ["recalculate", "--input", str(draft), "--output", str(output)]
+        copy_file(args[2], args[4])
+        return CompletedProcess(args, 0)
+
+    monkeypatch.setattr(recalculation, "run_kit_bounded", run_kit)
+    recalculation.recalculate_with_office(filesystem_path(draft), filesystem_path(output))
+    with open_file(output) as source, closing(load_workbook(source)) as book:
+        assert book["越南备货清单"]["E2"].value == "VN-A"
+
+
+def test_workbook_preserves_racing_writer(long_dir, monkeypatch):
+    output = long_dir / "new.xlsx"
+    save = Workbook.save
+
+    def save_with_race(book, stream):
+        atomic_write_bytes(output, b"other writer")
+        save(book, stream)
+
+    monkeypatch.setattr(Workbook, "save", save_with_race)
+    with pytest.raises(FileExistsError):
+        writer.write_vietnam_workbook(output, _sources(), _parameters(), writer.RecommendationConfig())
+    assert read_bytes(output) == b"other writer"
+    assert not list(filesystem_path(long_dir).glob(".lxe-*.tmp"))

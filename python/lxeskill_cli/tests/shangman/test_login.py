@@ -15,6 +15,7 @@ from PIL import Image
 from services.shangman.auth import AuthClient, AuthError, Credentials, LoginToken
 from services.shangman.state import AuthStore, atomic_json, read_json
 from services.shangman import workflow
+from shared.filesystem import filesystem_path, open_file, path_exists
 
 
 @pytest.fixture
@@ -33,6 +34,29 @@ def png():
     target = io.BytesIO()
     Image.new("RGB", (120, 40), "white").save(target, "PNG")
     return target.getvalue()
+
+
+def test_long_path_challenge_png_and_private_state(context, long_dir, monkeypatch):
+    from shared import workspace
+
+    credentials, _ = context
+    monkeypatch.setenv("LXE_DATA_ROOT", str(long_dir))
+    monkeypatch.setattr(workspace, "_artifact_root", filesystem_path(long_dir / "artifacts"))
+    store = AuthStore(credentials)
+    challenge = store.prepare("test-key", png())
+    path = challenge["image_path"]
+    assert path.startswith(str(long_dir))
+    with open_file(path) as source, Image.open(source) as image:
+        assert image.format == "PNG" and image.size == (120, 40)
+    store.save(LoginToken("test-token"))
+    if os.name != "nt":
+        for private in (path, store.state_path, store.root / "auth.lock"):
+            assert filesystem_path(private).stat().st_mode & 0o777 == 0o600
+        assert filesystem_path(store.images).stat().st_mode & 0o777 == 0o700
+    assert store.consume(challenge["challenge_id"]) == ("test-key", "")
+    assert not path_exists(path) and store.read_token() == "test-token"
+    store.clear()
+    assert not path_exists(store.state_path)
 
 
 @pytest.mark.parametrize("captcha_code,ttl", [("Ab9X", 900), ("wr", 21600)])

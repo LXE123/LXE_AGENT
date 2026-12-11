@@ -1,8 +1,14 @@
 """Keep Windows extended paths at the filesystem boundary, not in tool output."""
 from __future__ import annotations
 
+from contextlib import contextmanager
+import json
 import os
 from pathlib import Path
+import shutil
+import stat
+from typing import Any
+import uuid
 
 
 def filesystem_path(path: str | os.PathLike[str]) -> Path:
@@ -26,3 +32,224 @@ def display_path(path: str | os.PathLike[str]) -> Path:
         elif value.startswith("\\\\?\\") and len(value) > 6 and value[5:7] == ":\\":
             value = value[4:]
     return Path(value)
+
+
+@contextmanager
+def display_path_errors():
+    """Keep native error codes and tracebacks while exposing ordinary Windows filenames."""
+    try:
+        yield
+    except Exception as exc:
+        # Workbook readers sometimes wrap the OS error and include its exact
+        # text. Clean both views without losing the reader's context or code.
+        error = exc if isinstance(exc, OSError) else exc.__cause__
+        if os.name == "nt" and isinstance(error, OSError):
+            before = str(error)
+            for field in ("filename", "filename2"):
+                name = getattr(error, field, None)
+                if isinstance(name, str) and name.startswith("\\\\?\\"):
+                    setattr(error, field, str(display_path(name)))
+            if exc is not error and str(error) != before:
+                exc.args = tuple(arg.replace(before, str(error)) if isinstance(arg, str) else arg
+                                 for arg in exc.args)
+        raise
+
+
+PathLike = str | os.PathLike[str]
+
+
+@display_path_errors()
+def ensure_dir(path: PathLike, *, parents: bool = True, exist_ok: bool = True,
+               mode: int | None = None) -> Path:
+    """Create the directory and enforce the requested POSIX permissions."""
+    fs_path = filesystem_path(path)
+    create_mode = mode if mode is not None and os.name != "nt" else 0o777
+    fs_path.mkdir(mode=create_mode, parents=parents, exist_ok=exist_ok)
+    if mode is not None and os.name != "nt":
+        os.chmod(fs_path, mode)
+    return display_path(path)
+
+
+@display_path_errors()
+def path_exists(path: PathLike) -> bool:
+    """Check whether the filesystem entry exists."""
+    return filesystem_path(path).exists()
+
+
+@display_path_errors()
+def resolve_display_path(path: PathLike) -> Path:
+    """Resolve a path for reporting or passing to an external program."""
+    return display_path(filesystem_path(path).resolve())
+
+
+@display_path_errors()
+def replace_path(src: PathLike, dst: PathLike) -> Path:
+    """Atomically rename a file or directory on the same filesystem."""
+    os.replace(filesystem_path(src), filesystem_path(dst))
+    return display_path(dst)
+
+
+@display_path_errors()
+def remove_file(path: PathLike, *, missing_ok: bool = True) -> None:
+    """Unlink one file, optionally requiring it to exist."""
+    filesystem_path(path).unlink(missing_ok=missing_ok)
+
+
+@display_path_errors()
+def open_file(path: PathLike, mode: str = "rb", *, encoding: str | None = None,
+              newline: str | None = None):
+    """Open a file for the caller to close."""
+    return filesystem_path(path).open(mode, encoding=encoding, newline=newline)
+
+
+def read_bytes(path: PathLike) -> bytes:
+    """Read a complete binary file."""
+    with open_file(path) as stream:
+        return stream.read()
+
+
+def read_text(path: PathLike, *, encoding: str = "utf-8") -> str:
+    """Read a complete text file."""
+    with open_file(path, "r", encoding=encoding) as stream:
+        return stream.read()
+
+
+class AtomicCleanupError(ExceptionGroup):
+    """Secondary close/unlink errors chained to the original write failure."""
+
+
+def _remove_staged(tmp: Path) -> None:
+    try:
+        remove_file(tmp)
+    except PermissionError:
+        # copystat may have applied the source's Windows read-only attribute.
+        with display_path_errors():
+            if os.name != "nt" or tmp.stat().st_mode & stat.S_IWRITE:
+                raise
+            os.chmod(tmp, stat.S_IWRITE)
+        remove_file(tmp)
+
+
+@contextmanager
+def _staged_file(target: Path, mode: str, *, encoding=None, newline=None, private=False):
+    """Own a short, same-volume sibling until the caller closes and publishes it."""
+    ensure_dir(target.parent)
+    tmp = target.parent / f".lxe-{uuid.uuid4().hex[:12]}.tmp"
+    created = False
+    stream = None
+
+    def create_sibling(name, flags):
+        # Text stream initialization can fail after exclusive creation (e.g. an
+        # invalid encoding). Only unlink if this call actually created the file.
+        nonlocal created
+        descriptor = os.open(name, flags, 0o600 if private and os.name != "nt" else 0o666)
+        created = True
+        return descriptor
+
+    try:
+        with display_path_errors():
+            stream = open(tmp, mode, encoding=encoding, newline=newline, opener=create_sibling)
+            yield tmp, stream
+    except BaseException as original:
+        if not created:
+            raise
+        errors = []
+        try:
+            if stream is not None and not stream.closed:
+                with display_path_errors():
+                    stream.close()
+        except Exception as close_error:
+            errors.append(close_error)
+        try:
+            _remove_staged(tmp)
+        except Exception as unlink_error:
+            errors.append(unlink_error)
+        if errors:
+            detail = "; ".join(f"{type(error).__name__}: {error}" for error in errors)
+            raise original from AtomicCleanupError(detail, errors)
+        raise
+
+
+def _sync_and_close(stream) -> None:
+    stream.flush()
+    os.fsync(stream.fileno())
+    stream.close()
+
+
+@contextmanager
+def atomic_open(path: PathLike, mode: str = "wb", *, encoding: str | None = None,
+                newline: str | None = None, file_mode: int | None = None, overwrite: bool = True):
+    """Publish a synced sibling on success. Set overwrite=False for exclusive publication."""
+    if mode not in {"wb", "w"}:
+        raise ValueError(f"unsupported atomic write mode: {mode!r}")
+    target = filesystem_path(path)
+    create_mode = "xb" if mode == "wb" else "x"
+    with _staged_file(target, create_mode, encoding=encoding, newline=newline,
+                      private=file_mode is not None) as (tmp, stream):
+        if file_mode is not None and os.name != "nt":
+            os.chmod(tmp, file_mode)
+        yield stream
+        _sync_and_close(stream)
+        if overwrite:
+            os.replace(tmp, target)
+        elif os.name == "nt":
+            os.rename(tmp, target)  # On Windows rename refuses an existing destination.
+        else:
+            os.link(tmp, target)
+    if not overwrite and os.name != "nt":
+        remove_file(tmp, missing_ok=False)
+
+
+def atomic_write_bytes(path: PathLike, content: bytes, *, file_mode: int | None = None) -> Path:
+    """Publish a complete byte string."""
+    target = filesystem_path(path)
+    with atomic_open(target, file_mode=file_mode) as stream:
+        stream.write(content)
+    return display_path(target)
+
+
+def atomic_write_text(path: PathLike, content: str, *, encoding: str = "utf-8",
+                      newline: str | None = None, file_mode: int | None = None) -> Path:
+    """Publish text with the requested encoding and newline convention."""
+    target = filesystem_path(path)
+    with atomic_open(target, "w", encoding=encoding, newline=newline, file_mode=file_mode) as stream:
+        stream.write(content)
+    return display_path(target)
+
+
+def atomic_write_json(path: PathLike, payload: Any, *, indent: int | None = 2,
+                      ensure_ascii: bool = False, allow_nan: bool = False,
+                      trailing_newline: bool = True, file_mode: int | None = None) -> Path:
+    """Serialize and publish a UTF-8 JSON document."""
+    target = filesystem_path(path)
+    with atomic_open(target, "w", encoding="utf-8", file_mode=file_mode) as stream:
+        json.dump(payload, stream, indent=indent, ensure_ascii=ensure_ascii, allow_nan=allow_nan)
+        if trailing_newline:
+            stream.write("\n")
+    return display_path(target)
+
+
+@display_path_errors()
+def copy_file(src: PathLike, dst: PathLike, *, atomic: bool = True,
+              preserve_metadata: bool = False, file_mode: int | None = None) -> Path:
+    """Copy bytes, optionally preserving metadata. An explicit POSIX mode takes precedence."""
+    fs_src, fs_dst = filesystem_path(src), filesystem_path(dst)
+    if atomic:
+        with _staged_file(fs_dst, "xb", private=preserve_metadata or file_mode is not None) as (tmp, output):
+            with open_file(fs_src) as source:
+                shutil.copyfileobj(source, output)
+            # Sync while writable, then apply metadata even for a read-only source.
+            _sync_and_close(output)
+            if file_mode is not None and os.name != "nt":
+                os.chmod(tmp, file_mode)
+            elif preserve_metadata:
+                shutil.copystat(fs_src, tmp)
+            os.replace(tmp, fs_dst)
+    else:
+        ensure_dir(fs_dst.parent)
+        shutil.copyfile(fs_src, fs_dst)
+        if preserve_metadata:
+            shutil.copystat(fs_src, fs_dst)
+        if file_mode is not None and os.name != "nt":
+            os.chmod(fs_dst, file_mode)
+    return display_path(fs_dst)

@@ -16,6 +16,8 @@ from openpyxl.formula.translate import Translator
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.formula import ArrayFormula
 
+from shared.filesystem import atomic_open, display_path, open_file, path_exists
+
 from .asset_contract import REQUIRED_SHEETS, SkuParameters, validate_sku_parameter_values
 from .formula_dependencies import guarded_mapping_formula
 from .numeric_contract import WorkbookInputError, excel_number
@@ -166,7 +168,7 @@ def validate_recommendation_config(config: RecommendationConfig) -> tuple[Decima
 
 def _load_skeleton():
     resource = files("services.vietnam_replenishment").joinpath("resources", "skeleton.xlsx")
-    with resource.open("rb") as source:
+    with (open_file(resource) if isinstance(resource, Path) else resource.open("rb")) as source:
         return load_workbook(source, data_only=False)
 
 
@@ -234,8 +236,8 @@ def write_vietnam_workbook(
     *, allow_empty_map: bool = False,
 ) -> None:
     """Write only current SKU literals and translated formulas; never overwrite output."""
-    output = Path(path)
-    if output.exists():
+    output = display_path(path)
+    if path_exists(output):
         raise FileExistsError(output)
     rows = _validated_rows(sources, parameters, allow_empty_map=allow_empty_map)
     input_config = validate_recommendation_config(config)
@@ -275,16 +277,8 @@ def write_vietnam_workbook(
             )
             _fill_main(main, row_number, current, blueprint)
 
-        output.parent.mkdir(parents=True, exist_ok=True)
-        created = False
-        try:
-            with output.open("xb") as destination:
-                created = True
-                book.save(destination)
-        except BaseException:
-            if created:
-                output.unlink(missing_ok=True)
-            raise
+        with atomic_open(output, "wb", overwrite=False) as stream:
+            book.save(stream)
     finally:
         book.close()
 

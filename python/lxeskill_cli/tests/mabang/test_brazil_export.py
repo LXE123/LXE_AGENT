@@ -1,6 +1,7 @@
 import asyncio
 import io
 import json
+import os
 from pathlib import Path
 from unittest.mock import AsyncMock
 import pytest
@@ -9,6 +10,7 @@ from services.mabang.auth import MabangAuthContext
 from services.mabang.brazil_overseas import workflow, parsing, workbooks, client
 from services.mabang.brazil_overseas.contracts import ALLOCATION_EXPORT_FIELDS
 from services.mabang.brazil_overseas.errors import BrazilError, diagnostic
+from shared.filesystem import read_bytes
 
 FIXTURES = Path(__file__).parent/'fixtures/brazil'
 INVENTORY='inventory_sales_snapshot'
@@ -91,6 +93,18 @@ def test_multi_page_raw_delivery(monkeypatch,tmp_path):
     assert all(Path(a['path']).read_bytes()==b'original-xls' for a in result['artifacts'])
 
 
+def test_inventory_workbook_published_at_long_display_path(monkeypatch, long_dir):
+    fake = setup_client(monkeypatch, long_dir)
+    monkeypatch.setattr(workflow, "validate", workbooks.validate)
+    body = xlsx([{"库存SKU编号": "SKU", "仓库": "巴西海外仓"}])
+    fake.inventory_download.return_value = body
+    result = workflow.run({"params": {"reports": [INVENTORY]}})
+    assert result["success"], result
+    artifact, = result["artifacts"]
+    assert Path(artifact["path"]).is_relative_to(long_dir)
+    assert read_bytes(artifact["path"]) == body and artifact["row_count"] == 1
+
+
 @pytest.mark.parametrize('failure',['duplicate','early_empty','total_changed','wrong_page','download','validation','budget'])
 def test_later_failure_retains_only_validated_files(monkeypatch,tmp_path,failure):
     fake=setup_client(monkeypatch,tmp_path)
@@ -147,7 +161,7 @@ def test_redact_before_truncate():
 
 
 def test_atomic_publish_failure_leaves_no_file(monkeypatch,tmp_path):
-    monkeypatch.setattr(workbooks.os,'replace',lambda *args: (_ for _ in ()).throw(OSError('disk failed')))
+    monkeypatch.setattr(os,'replace',lambda *args: (_ for _ in ()).throw(OSError('disk failed')))
     with pytest.raises(OSError):workbooks.publish(tmp_path/'a.xls',b'bytes')
     assert not list(tmp_path.iterdir())
 
