@@ -1,43 +1,42 @@
 import { expect, test } from "bun:test";
 import { clearIntegrationInput, desktopSettingsInput, settingsSaveAction } from "../../src/desktop/settings-input";
-import { desktopSettingsForm } from "../../src/desktop/settings-model";
+import { desktopSettingsForm, desktopSettingsFormAfterSave, ERP_INTEGRATIONS } from "../../src/desktop/settings-model";
 import { setupState } from "./settings-fixture-data";
 
-test("settings submission follows the active section and both in-flight operations", () => {
-  const setup = setupState();
-  const form = desktopSettingsForm(setup);
-  const input = { section: "base" as const, setup, form, saving: false, credentialBusy: false };
+test("only a modified section can submit and only logging can ask for diagnostic confirmation", () => {
+  const baseline = desktopSettingsForm(setupState());
+  const form = { ...baseline, localApiKey: "pending", logProfile: "diagnostic" as const };
+  const input = { section: "base" as const, baseline, form, pending: null };
+  expect(settingsSaveAction(input)).toBe("hidden");
+  expect(settingsSaveAction({ ...input, section: "logging" })).toBe("confirmDiagnostic");
+  form.workspaceRoot = "/changed";
   expect(settingsSaveAction(input)).toBe("save");
-  form.logProfile = "diagnostic";
-  expect(settingsSaveAction(input)).toBe("confirmDiagnostic");
-  expect(settingsSaveAction({ ...input, saving: true })).toBe("saving");
-  expect(settingsSaveAction({ ...input, credentialBusy: true })).toBe("credentialBusy");
-  expect(settingsSaveAction({ ...input, section: "account" })).toBe("hidden");
-  setup.logging.profile = "diagnostic";
-  expect(settingsSaveAction(input)).toBe("save");
+  expect(settingsSaveAction({ ...input, pending: "base" })).toBe("saving");
+  expect(settingsSaveAction({ ...input, pending: "logging" })).toBe("blocked");
+  expect(settingsSaveAction({ ...input, pending: "credential" })).toBe("blocked");
+  expect(settingsSaveAction({ ...input, section: "logging", baseline: { ...baseline, logProfile: "diagnostic" } })).toBe("hidden");
 });
 
-test("saving omits untouched credentials and keeps platform-specific app selection", () => {
-  const setup = setupState();
-  const form = desktopSettingsForm(setup);
-  expect(desktopSettingsInput(form, setup, "darwin")).toEqual({
-    workspace_root: "/workspace", logging: { profile: "standard", retention_days: 7 },
-    mabang: { action: "save", account: "seller" }, feishu: { action: "save", app_id: "cli_test" },
+test("save and clear isolate every integration, even when initial setup is incomplete", () => {
+  const setup = setupState({ complete: false });
+  const form = {
+    ...desktopSettingsForm(setup), workspaceRoot: "/draft", localApiKey: "fixture",
+    logProfile: "diagnostic" as const, ziniaoVersion: "v5" as const,
+    feishuAppSecret: "secret", mabangPassword: "password",
+  };
+  for (const name of [...ERP_INTEGRATIONS, "feishu", "ziniao"] as const) {
+    const input = desktopSettingsInput(name, form, setup, "darwin");
+    expect(input).toEqual({ workspace_root: "/workspace", [name]: expect.objectContaining({ action: "save" }) });
+    expect(clearIntegrationInput(setup, name)).toEqual({ workspace_root: "/workspace", [name]: { action: "clear" } });
+  }
+  expect(desktopSettingsInput("base", form, setup, "darwin")).toEqual({ workspace_root: "/draft" });
+  expect(desktopSettingsInput("logging", form, setup, "darwin")).toEqual({
+    workspace_root: "/workspace", logging: { profile: "diagnostic", retention_days: 7 },
   });
-  form.ziniaoVersion = "v5";
-  form.ziniaoCompany = "company";
-  form.feishuAppSecret = "new-secret";
-  expect(desktopSettingsInput(form, setup, "darwin").ziniao).toMatchObject({ action: "save", app_version: "v6" });
-  const windows = desktopSettingsInput(form, setup, "win32");
-  expect(windows.ziniao).toMatchObject({ action: "save", app_version: "v5" });
-  expect(windows.feishu).toMatchObject({ action: "save", app_secret: "new-secret" });
-});
-
-test("clearing an integration sends only the target and saved defaults unless a first workspace is needed", () => {
-  const setup = setupState();
-  const form = { ...desktopSettingsForm(setup), workspaceRoot: "/draft", logProfile: "diagnostic" as const,
-    mabangPassword: "pending-password", localApiKey: "pending-key" };
-  const expected = { workspace_root: "/workspace", logging: { profile: "standard", retention_days: 7 }, feishu: { action: "clear" } };
-  expect(clearIntegrationInput(form, setup, "feishu")).toEqual(expected);
-  expect(clearIntegrationInput(form, { ...setup, complete: false }, "feishu")).toEqual({ ...expected, workspace_root: "/draft" });
+  expect(desktopSettingsInput("ziniao", form, setup, "darwin").ziniao).toMatchObject({ app_version: "v6" });
+  const windows = desktopSettingsInput("ziniao", form, setup, "win32");
+  expect(windows.ziniao).toMatchObject({ app_version: "v5" });
+  expect(windows.ziniao).not.toHaveProperty("password");
+  expect(desktopSettingsInput("feishu", form, setup, "win32").feishu?.app_secret).toBe("secret");
+  expect(desktopSettingsFormAfterSave(form, setup, "feishu")).toEqual({ ...form, feishuAppSecret: "" });
 });

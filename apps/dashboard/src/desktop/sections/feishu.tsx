@@ -1,8 +1,7 @@
-import { Trash2 } from "lucide-react";
-import { Button } from "../../shared/ui/button";
 import { Field, Input } from "../../shared/ui/field";
 import { useUiText } from "../../shared/i18n";
 import type { DesktopSettings } from "../use-desktop-settings";
+import { SettingsSectionForm } from "../settings-section-form";
 import { DesktopSectionHeading } from "../settings-section-heading";
 import { desktopSettingsSectionStatus } from "../settings-model";
 import { IntegrationIssues, integrationStatusTone } from "./integration-issues";
@@ -20,7 +19,7 @@ export function FeishuSection({ settings }: { settings: DesktopSettings }) {
         headingRef={headingRef}
         title={t.desktop.sectionTitles.feishu}
       />
-      <div className="desktop-integration-fields">
+      <SettingsSectionForm settings={settings} section="feishu">
         <IntegrationIssues issues={setup.feishu.issues} />
         <div className="desktop-field-grid">
           <Field layout="row" label="App ID">
@@ -40,12 +39,7 @@ export function FeishuSection({ settings }: { settings: DesktopSettings }) {
             />
           </Field>
         </div>
-        {setup.feishu.managed ? (
-          <Button icon={Trash2} className="desktop-clear-integration" onClick={() => actions.clearIntegration("feishu")}>
-            {t.desktop.clearIntegration}
-          </Button>
-        ) : null}
-      </div>
+      </SettingsSectionForm>
     </section>
   );
 }

@@ -5,16 +5,19 @@ import { useUiText } from "../shared/i18n";
 import { Button } from "../shared/ui/button";
 import { Notice } from "../shared/ui/notice";
 import { DesktopSectionHeading } from "./settings-section-heading";
+import { UpdateControl } from "./update-control";
 
 export function DesktopStatusPanel({
   health,
   headingRef,
   restarting,
+  updateCheckRequest,
   onRestart,
 }: {
   health: DesktopHealth | null;
   headingRef: RefObject<HTMLHeadingElement | null>;
   restarting: boolean;
+  updateCheckRequest: number;
   onRestart: () => void;
 }) {
   const t = useUiText();
@@ -29,6 +32,13 @@ export function DesktopStatusPanel({
         title={t.desktop.sectionTitles.status}
       />
       <div className="desktop-health-grid">
+        <div className="desktop-health-card">
+          <span>{t.desktop.status.version}</span>
+          <div className="desktop-version-updates">
+            <span className="desktop-version">{health?.version ? `v${health.version}` : "—"}</span>
+            <UpdateControl manual checkRequest={updateCheckRequest} />
+          </div>
+        </div>
         {([
           ["Gateway", health?.gateway],
           ["agent-cli", health?.agent_cli],

@@ -105,12 +105,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
     }); window.settingsSaveCalls = 0`);
     await click(".sidebar-settings-button");
     assert.equal(await js("document.querySelectorAll('dialog:modal .desktop-settings-nav-item').length"), 9);
-    for (const [query, single] of [["Account", false], ["Company cloud", true]]) {
+    for (const [query, expected] of [["Account", "Account & Cloud"], ["Company cloud", "Account & Cloud"],
+      ["Language", "Appearance"], ["Version", "Runtime status"]]) {
       await focus(".desktop-settings-search input");
       await win.webContents.insertText(query);
-      await waitFor("Array.from(document.querySelectorAll('.desktop-settings-nav-item strong')).some(el => el.textContent === 'Account & Cloud')", query);
-      if (single) {
-        assert.deepEqual(await js("Array.from(document.querySelectorAll('.desktop-settings-nav-item strong'), el => el.textContent)"), ["Account & Cloud"]);
+      await waitFor(`Array.from(document.querySelectorAll('.desktop-settings-nav-item strong')).some(el => el.textContent === ${JSON.stringify(expected)})`, query);
+      if (query !== "Account") {
+        assert.deepEqual(await js("Array.from(document.querySelectorAll('.desktop-settings-nav-item strong'), el => el.textContent)"), [expected]);
       }
       await click(".desktop-settings-search button");
     }
@@ -127,7 +128,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
     await focus(".desktop-settings-content input");
     await win.webContents.insertText("-edited");
     await waitFor(`Boolean(document.querySelector('${dirty}'))`, "dirty indicator");
-    assert.equal(await js("document.querySelector('.desktop-settings-modal button[type=submit]').textContent"), "Save settings");
+    assert.equal(await js("document.querySelector('.desktop-integration-fields button[type=submit]').textContent"), "Save");
   });
 
   await step("cancelling Clear leaves the draft and the settings dialog open", async () => {
@@ -188,7 +189,11 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
       Object.assign(desktop, {
         getSetupState: async () => cleared,
         detectZiniaoApps: async () => { window.scanCount++; return ${JSON.stringify(apps)}; },
-        saveSetup: async input => { window.savedSettings = input; return cleared; }
+        saveSetup: async input => {
+          window.savedSettings = input;
+          cleared.feishu.app_id = input.feishu.app_id;
+          return structuredClone(cleared);
+        }
       });
       window.behavior.setHealth({});
     })()`);
@@ -205,9 +210,12 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
 
     await selectSection("Feishu");
     await click(".desktop-settings-modal button[type=submit]");
-    await waitFor("Boolean(window.savedSettings) && !document.querySelector('.desktop-settings-modal:modal')", "saved other settings");
+    await waitFor("Boolean(window.savedSettings) && !document.querySelector('.desktop-settings-modal button[type=submit]')", "saved Feishu");
+    assert.ok(await js("Boolean(document.querySelector('.desktop-settings-modal:modal'))"));
+    assert.equal(await js(`Boolean(document.querySelector('${dirty}'))`), false);
     assert.equal(await js("'ziniao' in window.savedSettings"), false);
     assert.ok(await js("window.savedSettings.feishu.app_id.includes('-edited')"));
+    await click(".desktop-settings-dismiss");
   });
 
   await step("explicit ZiNiao app choices sync the path and version", async () => {
@@ -223,5 +231,47 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
     await click(".desktop-ziniao-app-input .ui-button:not(.ui-icon-button)");
     assert.ok(await js("document.querySelector('.desktop-settings-content').innerText.includes('choose it manually')"));
     assert.equal(await js(`document.querySelector('${pathInput}').value`), apps[1].path);
+  });
+
+  await step("saving a workspace keeps the key and diagnostic drafts independent", async () => {
+    await load("?app=1&platform=win32");
+    await js(`window.lxe.desktop.saveSetup = async input => {
+      window.workspaceSaved = input;
+      return { ...await window.lxe.desktop.getSetupState(), workspace_root: input.workspace_root };
+    }; void 0`);
+    await click(".sidebar-settings-button");
+    await selectSection("Logs & diagnostics");
+    await js(`const profile = document.querySelector('.desktop-integration-fields select');
+      profile.value = 'diagnostic'; profile.dispatchEvent(new Event('change', { bubbles: true }))`);
+    const submit = ".desktop-integration-fields button[type=submit]";
+    await click(submit);
+    await waitFor("document.querySelector('.desktop-confirm-dialog:modal')", "diagnostic confirmation");
+    await click(".desktop-confirm-dialog button[data-autofocus]");
+    await selectSection("Model settings");
+    const key = ".desktop-local-model-card input[type=password]";
+    const keySubmit = ".desktop-local-model-card button[type=submit]";
+    assert.equal(await js("document.querySelectorAll('.desktop-settings-modal button[type=submit]').length"), 0);
+    await focus(key);
+    await win.webContents.insertText("fixture-only");
+    await waitFor(`document.querySelector('${dirty}') && document.querySelector('${keySubmit}')`, "unsaved key");
+    assert.equal(await js(`Boolean(document.querySelector('${submit}'))`), false);
+    await focus(".desktop-path-input input");
+    await win.webContents.insertText("-edited");
+    await click(submit);
+    await waitFor(`window.workspaceSaved && !document.querySelector('${submit}')`, "workspace saved alone");
+    assert.deepEqual(await js("Object.keys(window.workspaceSaved)"), ["workspace_root"]);
+    assert.ok(await js("window.workspaceSaved.workspace_root.includes('-edited')"));
+    assert.equal(await js(`document.querySelector('${key}').value`), "fixture-only");
+    assert.equal(await js("document.querySelectorAll('.desktop-settings-nav-item .desktop-settings-dirty-dot').length"), 2);
+    await click(".desktop-settings-dismiss");
+    await waitFor("document.querySelector('.desktop-confirm-dialog:modal h2')?.textContent === 'Discard unsaved changes?'", "discard confirmation");
+    await click(".desktop-confirm-dialog button[data-autofocus]");
+    assert.equal(await js(`document.querySelector('${key}').value`), "fixture-only");
+    await click(".desktop-settings-dismiss");
+    await click(".desktop-confirm-dialog button[data-variant=danger]");
+    await click(".sidebar-settings-button");
+    await selectSection("Model settings");
+    assert.equal(await js(`document.querySelector('${key}').value`), "");
+    assert.equal(await js("document.querySelectorAll('.desktop-settings-dirty-dot').length"), 0);
   });
 };

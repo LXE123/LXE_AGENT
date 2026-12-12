@@ -147,14 +147,31 @@ export const desktopSettingsSectionHasForm = (
 ): section is EditableDesktopSettingsSection | ErpIntegrationName =>
   section === "erp" || Object.hasOwn(SECTION_FIELDS, section);
 
+// Provider selection only chooses the credential editor. Credentials are never sent with saveSetup.
+export function hasLocalCredentialDraft(form: DesktopSettingsFormValue, baseline: DesktopSettingsFormValue): boolean {
+  return form.localApiKey.trim() !== ""
+    || (form.localProvider === "bailian" && form.bailianWorkspaceId.trim() !== baseline.bailianWorkspaceId.trim());
+}
+
+export function hasSettingsDraft(
+  form: DesktopSettingsFormValue, baseline: DesktopSettingsFormValue, section?: DesktopSettingsFormSection,
+): boolean {
+  const changed = (field: keyof DesktopSettingsFormValue) => form[field] !== baseline[field];
+  return section ? SECTION_FIELDS[section].some(changed) : Object.values(SECTION_FIELDS).some(fields => fields.some(changed));
+}
+
 export const desktopSettingsSectionIsDirty = (
   section: DesktopSettingsSection | ErpIntegrationName,
   form: DesktopSettingsFormValue,
   baseline: DesktopSettingsFormValue,
-): boolean => desktopSettingsSectionHasForm(section)
-  && (section === "erp"
-    ? ERP_INTEGRATIONS.some((name) => desktopSettingsSectionIsDirty(name, form, baseline))
-    : SECTION_FIELDS[section].some((field) => form[field] !== baseline[field]));
+  enrollmentDraft = false,
+): boolean => {
+  if (section === "account") return enrollmentDraft;
+  if (section === "base" && hasLocalCredentialDraft(form, baseline)) return true;
+  if (!desktopSettingsSectionHasForm(section)) return false;
+  if (section === "erp") return ERP_INTEGRATIONS.some(name => desktopSettingsSectionIsDirty(name, form, baseline));
+  return hasSettingsDraft(form, baseline, section);
+};
 
 export const desktopSettingsSectionStatus = (
   text: UiText["desktop"],
@@ -172,21 +189,13 @@ export const desktopSettingsSectionStatus = (
       : text.sectionStatus.optional;
 };
 
-// Clearing a platform must leave every other draft (including secrets) untouched.
-export const desktopSettingsFormAfterClear = (
-  current: DesktopSettingsFormValue,
-  next: DesktopSetupState,
-  integration: DesktopIntegrationName,
-): DesktopSettingsFormValue => {
+// A save or clear accepts only the returned fields for the submitted section.
+export function desktopSettingsFormAfterSave(
+  current: DesktopSettingsFormValue, next: DesktopSetupState, section: DesktopSettingsFormSection,
+): DesktopSettingsFormValue {
   const saved = desktopSettingsForm(next);
-  const fields = integration === "yacang" ? ["yacangMobile", "yacangPassword"] as const : SECTION_FIELDS[integration];
-  return { ...current, ...Object.fromEntries(fields.map((field) => [field, saved[field]])) };
-};
-
-export const desktopYacangCredentialsChanged = (
-  form: DesktopSettingsFormValue,
-  setup: DesktopSetupState,
-): boolean => form.yacangMobile !== setup.yacang.mobile || form.yacangPassword.length > 0;
+  return { ...current, ...Object.fromEntries(SECTION_FIELDS[section].map(field => [field, saved[field]])) };
+}
 
 export function selectZiniaoAppCandidate({ apps, form, saved, platform, manual }: {
   apps: readonly DesktopZiniaoApp[];

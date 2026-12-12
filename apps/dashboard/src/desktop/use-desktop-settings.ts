@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
   DesktopCloudState, DesktopHealth,
@@ -6,13 +6,13 @@ import type {
 } from "@lxe/desktop-protocol";
 import { useUiText } from "../shared/i18n";
 import { useCloudEnrollment } from "./use-cloud-enrollment";
-import { clearIntegrationInput, desktopSettingsInput, settingsSaveAction } from "./settings-input";
+import { clearIntegrationInput, desktopSettingsInput, settingsSaveAction, type SettingsSaveTarget } from "./settings-input";
 import type { DesktopConfirmation } from "./confirmation-dialog";
 import { desktopSuccessNotice, type DesktopNoticeState } from "./notice-model";
 import { initialOnboardingDismissed, storeOnboardingDismissed } from "./onboarding-preference";
 import {
-  desktopSettingsForm, desktopSettingsFormAfterClear,
-  type DesktopIntegrationName, type DesktopSettingsFormValue, type DesktopSettingsSection, type ErpIntegrationName,
+  desktopSettingsForm, desktopSettingsFormAfterSave, hasLocalCredentialDraft, hasSettingsDraft,
+  type DesktopIntegrationName, type DesktopSettingsFormSection, type DesktopSettingsFormValue, type DesktopSettingsSection, type ErpIntegrationName,
 } from "./settings-model";
 
 export function useDesktopSettings() {
@@ -30,27 +30,25 @@ export function useDesktopSettings() {
   const [activeSettingsSection, setActiveSettingsSection] = useState<DesktopSettingsSection>("account");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [updateCheckRequest, setUpdateCheckRequest] = useState(0);
-  const [saving, setSaving] = useState(false);
-  const [credentialBusy, setCredentialBusy] = useState(false);
+  const [pendingSave, setPendingSave] = useState<SettingsSaveTarget | null>(null);
+  const saving = pendingSave !== null;
+  const credentialBusy = pendingSave === "credential" || pendingSave === "deleteCredential";
   const [restarting, setRestarting] = useState(false);
   const [confirmation, setConfirmation] = useState<DesktopConfirmation | null>(null);
-  const [notice, setNotice] = useState<DesktopNoticeState | null>(null);
-  const [error, setError] = useState("");
+  const feedbackSection = activeSettingsSection === "erp" ? activeErp : activeSettingsSection;
+  const [notice, setNotice] = useState<(DesktopNoticeState & { section: typeof feedbackSection }) | null>(null);
+  const [failure, setFailure] = useState<{ message: string; section?: typeof feedbackSection } | null>(null);
+  const setError = (message: string, section?: typeof feedbackSection): void =>
+    setFailure(message ? { message, section } : null);
+  const error = failure && (!failure.section || failure.section === feedbackSection) ? failure.message : "";
   const [appGeneration, setAppGeneration] = useState(0);
   const sectionHeadingRef = useRef<HTMLHeadingElement>(null);
   const noticeSequence = useRef(0);
-  const setupComplete = useRef<boolean | null>(null);
   const showSuccessNotice = (message: string): void => {
     noticeSequence.current += 1;
-    setNotice(desktopSuccessNotice(noticeSequence.current, message));
+    setNotice({ ...desktopSuccessNotice(noticeSequence.current, message), section: feedbackSection });
   };
   const enrollment = useCloudEnrollment({ desktop, cloud, setCloud, setError, showSuccessNotice });
-  const closeSettings = (): void => {
-    setConfirmation(null);
-    enrollment?.reset();
-    setSettingsOpen(false);
-    setUpdateCheckRequest(0);
-  };
 
   useEffect(() => {
     if (!desktop) return;
@@ -62,7 +60,6 @@ export function useDesktopSettings() {
     ]) => {
       if (cancelled) return;
       setSetup(nextSetup);
-      setupComplete.current = nextSetup.complete;
       setHealth(nextHealth);
       // A live identity change may arrive while the initial health or setup read is pending.
       setCloud(current => current ?? nextCloud);
@@ -75,10 +72,8 @@ export function useDesktopSettings() {
       setHealth(nextHealth);
       void desktop.getSetupState().then((nextSetup) => {
         if (cancelled) return;
-        const completeChanged = setupComplete.current !== nextSetup.complete;
-        setupComplete.current = nextSetup.complete;
+        // Health updates can arrive during a credential save. Only an explicit action resets drafts.
         setSetup(nextSetup);
-        if (completeChanged) setForm(desktopSettingsForm(nextSetup));
       }).catch((cause: unknown) => {
         if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause));
       });
@@ -114,24 +109,59 @@ export function useDesktopSettings() {
   if (!setup || !form || !health || !cloud) return { status: "loading" as const, desktop, error };
 
   const updateForm = (patch: Partial<DesktopSettingsFormValue>): void => setForm((current) => current ? { ...current, ...patch } : current);
-  const refreshSetup = async (next: DesktopSetupState, clearedIntegration?: DesktopIntegrationName): Promise<void> => {
-    queryClient.clear();
-    setupComplete.current = next.complete;
-    setSetup(next);
-    setForm((current) => current && clearedIntegration
-      ? desktopSettingsFormAfterClear(current, next, clearedIntegration)
-      : desktopSettingsForm(next));
-    setHealth(await desktop.getHealth());
-    setAppGeneration((value) => value + 1);
+  const baseline = desktopSettingsForm(setup);
+  const keyDraft = hasLocalCredentialDraft(form, baseline);
+  const { cloudEnrollment, cloudPassword, cloudBindingDialogOpen } = enrollment.state;
+  const enrollmentDraft = !cloudBindingDialogOpen && (cloudEnrollment !== null || cloudPassword.length > 0);
+  const closeBlocked = saving || (enrollment.state.cloudActivating && enrollmentDraft);
+  const dismissSettings = (): void => {
+    setConfirmation(null);
+    setNotice(null);
+    enrollment.reset();
+    setSettingsOpen(false);
+    setUpdateCheckRequest(0);
   };
-  const refreshCredentialSetup = async (next: DesktopSetupState): Promise<void> => {
-    queryClient.clear();
-    setupComplete.current = next.complete;
-    setSetup(next);
-    setForm((current) => current ? { ...current, localApiKey: "",
-      bailianWorkspaceId: next.local_model_providers.find(item => item.provider === "bailian")?.workspace_id ?? "" } : desktopSettingsForm(next));
-    setHealth(await desktop.getHealth());
-    setAppGeneration((value) => value + 1);
+  const closeSettings = (): void => {
+    if (closeBlocked) return;
+    if (keyDraft || enrollmentDraft || hasSettingsDraft(form, baseline)) {
+      setConfirmation({ kind: "discard-settings" });
+      return;
+    }
+    dismissSettings();
+  };
+  const switchProvider = (provider: DesktopModelProvider) => {
+    updateForm({ localProvider: provider, localApiKey: "", bailianWorkspaceId: baseline.bailianWorkspaceId });
+  };
+  const selectProvider = (provider: DesktopModelProvider) => {
+    if (keyDraft) setConfirmation({ kind: "switch-provider", provider });
+    else switchProvider(provider);
+  };
+  const persist = async (
+    target: SettingsSaveTarget, submit: () => Promise<DesktopSetupState>, success?: string,
+  ): Promise<void> => {
+    if (saving) return;
+    setPendingSave(target);
+    setNotice(null);
+    setError("");
+    try {
+      const next = await submit();
+      queryClient.clear();
+      setSetup(next);
+      if (target === "credential" || target === "deleteCredential") {
+        if (target === "credential" || !keyDraft) {
+          updateForm({ localApiKey: "", bailianWorkspaceId: desktopSettingsForm(next).bailianWorkspaceId });
+        }
+      } else {
+        setForm(current => current ? desktopSettingsFormAfterSave(current, next, target) : desktopSettingsForm(next));
+      }
+      setHealth(await desktop.getHealth());
+      setAppGeneration(value => value + 1);
+      if (success) showSuccessNotice(success);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause), feedbackSection);
+    } finally {
+      setPendingSave(null);
+    }
   };
   const selectWorkspace = async (): Promise<void> => {
     const selected = await desktop.selectWorkspace();
@@ -145,87 +175,53 @@ export function useDesktopSettings() {
     const selected = await desktop.selectZiniaoWebDriverDirectory();
     if (selected) updateForm({ ziniaoWebDriverPath: selected });
   };
-  const saveLocalCredential = async (): Promise<void> => {
+  const providerLabel = (provider: DesktopModelProvider) =>
+    setup.local_model_providers.find(item => item.provider === provider)?.label ?? provider;
+  const saveLocalCredential = (): void => {
     const apiKey = form.localApiKey.trim();
-    if (!apiKey || credentialBusy) return;
     const provider = form.localProvider;
-    setCredentialBusy(true);
-    setError("");
-    try {
-      await refreshCredentialSetup(await desktop.saveLocalModelCredential({ provider, api_key: apiKey,
-        ...(provider === "bailian" && { workspace_id: form.bailianWorkspaceId.trim() }) }));
-      showSuccessNotice(t.desktop.base.savedLocalKey(
-        setup.local_model_providers.find((item) => item.provider === provider)?.label ?? provider,
-      ));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setCredentialBusy(false);
-    }
+    if (!apiKey || (provider === "bailian" && !form.bailianWorkspaceId.trim())) return;
+    void persist("credential", () => desktop.saveLocalModelCredential({
+      provider, api_key: apiKey,
+      ...(provider === "bailian" && { workspace_id: form.bailianWorkspaceId.trim() }),
+    }), t.desktop.base.savedLocalKey(providerLabel(provider)));
   };
-  const performDeleteLocalCredential = async (provider: DesktopModelProvider): Promise<void> => {
-    if (credentialBusy) return;
-    setCredentialBusy(true);
-    setError("");
-    try {
-      await refreshCredentialSetup(await desktop.deleteLocalModelCredential(provider));
-      showSuccessNotice(t.desktop.base.deletedLocalKey(
-        setup.local_model_providers.find((item) => item.provider === provider)?.label ?? provider,
-      ));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setCredentialBusy(false);
-    }
+  const persistSection = (section: DesktopSettingsFormSection): void => {
+    const label = section === "base" ? t.desktop.base.workspace : t.desktop.sectionTitles[section];
+    void persist(section, () => desktop.saveSetup(desktopSettingsInput(section, form, setup, desktop.platform)),
+      t.desktop.settings.saved(label));
   };
-  const persistSetup = async (): Promise<void> => {
-    setSaving(true);
-    setError("");
-    try {
-      await refreshSetup(await desktop.saveSetup(desktopSettingsInput(form, setup, desktop.platform)));
-      closeSettings();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setSaving(false);
-    }
-  };
-  const saveAction = settingsSaveAction({ section: activeSettingsSection, form, setup, saving, credentialBusy });
-  const save = (event: FormEvent): void => {
-    event.preventDefault();
-    if (saveAction === "confirmDiagnostic") setConfirmation({ kind: "diagnostic" });
-    if (saveAction === "save") void persistSetup();
-  };
-  const performClearIntegration = async (name: DesktopIntegrationName): Promise<void> => {
-    setSaving(true);
-    setError("");
-    try {
-      const input = clearIntegrationInput(form, setup, name);
-      await refreshSetup(await desktop.saveSetup(input), name);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setSaving(false);
-    }
+  const saveAction = (section: DesktopSettingsFormSection) =>
+    settingsSaveAction({ section, form, baseline, pending: pendingSave });
+  const save = (section: DesktopSettingsFormSection): void => {
+    const action = saveAction(section);
+    if (action === "confirmDiagnostic") setConfirmation({ kind: "diagnostic" });
+    if (action === "save") persistSection(section);
   };
   const clearIntegration = (name: DesktopIntegrationName): void => {
     setConfirmation({ kind: "clear-integration", integration: name, label: t.desktop.integrationNames[name] });
   };
   const deleteLocalCredential = (provider: DesktopModelProvider): void => {
-    if (credentialBusy) return;
-    const label = setup.local_model_providers.find((item) => item.provider === provider)?.label ?? provider;
+    if (saving) return;
+    const label = providerLabel(provider);
     setConfirmation({ kind: "delete-local-model", provider, label });
   };
   const confirmPendingAction = (): void => {
     const pending = confirmation;
     if (!pending) return;
     setConfirmation(null);
-    if (pending.kind === "diagnostic") {
-      void persistSetup();
+    if (pending.kind === "discard-settings") {
+      setForm(baseline);
+      dismissSettings();
+    } else if (pending.kind === "switch-provider") {
+      switchProvider(pending.provider);
+    } else if (pending.kind === "diagnostic") {
+      persistSection("logging");
     } else if (pending.kind === "clear-integration") {
-      void performClearIntegration(pending.integration);
+      void persist(pending.integration, () => desktop.saveSetup(clearIntegrationInput(setup, pending.integration)));
     } else {
-      void performDeleteLocalCredential(pending.provider);
+      void persist("deleteCredential", () => desktop.deleteLocalModelCredential(pending.provider),
+        t.desktop.base.deletedLocalKey(pending.label));
     }
   };
   const restart = async (): Promise<void> => {
@@ -240,11 +236,18 @@ export function useDesktopSettings() {
     }
   };
   const selectSettingsSection = (section: DesktopSettingsSection): void => {
+    if (section !== activeSettingsSection) {
+      setNotice(null);
+      setError("");
+    }
+    if (section !== "status") setUpdateCheckRequest(0);
     setActiveSettingsSection(section);
     window.requestAnimationFrame(() => sectionHeadingRef.current?.focus());
   };
   const openSettings = (section: DesktopSettingsSection = "status"): void => {
+    if (settingsOpen) return selectSettingsSection(section);
     setForm(desktopSettingsForm(setup));
+    setNotice(null);
     setActiveSettingsSection(section);
     setConfirmation(null);
     setError("");
@@ -261,16 +264,26 @@ export function useDesktopSettings() {
   };
 
   return {
-    status: "ready" as const, desktop, setup, form, health, cloud,
+    status: "ready" as const, desktop, setup, form, baseline, enrollmentDraft, keyDraft, health, cloud,
     onboarding: !skipWelcome && !onboardingDismissed,
     appGeneration, settingsOpen, activeSettingsSection, activeErp, sectionHeadingRef,
-    updateCheckRequest, saveAction, saving, credentialBusy, restarting, confirmation, notice, error,
+    updateCheckRequest, saveAction, saving, credentialBusy, restarting, confirmation, closeBlocked, error,
+    notice: notice?.section === feedbackSection ? notice : null,
     ...enrollment.state,
     actions: {
-      openSettings, closeSettings, selectSettingsSection, selectErp: setActiveErp,
-      requestUpdateCheck: () => setUpdateCheckRequest(value => value + 1),
+      openSettings, closeSettings, selectSettingsSection,
+      selectErp: (name: ErpIntegrationName) => {
+        if (name === activeErp) return;
+        setNotice(null);
+        setError("");
+        setActiveErp(name);
+      },
+      requestUpdateCheck: () => {
+        selectSettingsSection("status");
+        setUpdateCheckRequest(value => value + 1);
+      },
       updateForm, save, selectWorkspace, selectZiniaoApp, selectZiniaoWebDriverDirectory, openLogsDirectory,
-      saveLocalCredential, deleteLocalCredential, clearIntegration,
+      selectProvider, saveLocalCredential, deleteLocalCredential, clearIntegration,
       confirmPendingAction, cancelConfirmation: () => setConfirmation(null),
       dismissOnboarding, dismissNotice: () => setNotice(null),
       ...enrollment.actions,

@@ -16,7 +16,7 @@ export function ModelCredentials({ settings }: { settings: DesktopSettings }) {
   );
   const selectedProviderConfigured = selectedProvider?.configured === true;
   return (
-    <div className="desktop-local-model-card">
+    <form className="desktop-local-model-card" onSubmit={event => { event.preventDefault(); actions.saveLocalCredential(); }}>
       <div className="desktop-local-model-heading">
         <div>
           <strong>{t.desktop.base.localCredentials}</strong>
@@ -31,7 +31,7 @@ export function ModelCredentials({ settings }: { settings: DesktopSettings }) {
           <Select
             disabled={credentialBusy}
             value={form.localProvider}
-            onChange={(event) => actions.updateForm({ localProvider: event.target.value as DesktopModelProvider, localApiKey: "" })}
+            onChange={(event) => actions.selectProvider(event.target.value as DesktopModelProvider)}
           >
             {setup.local_model_providers.map(({ provider, label }) => (
               <option key={provider} value={provider}>{label}</option>
@@ -53,32 +53,28 @@ export function ModelCredentials({ settings }: { settings: DesktopSettings }) {
           />
         </Field>
       </div>
-      <div className="desktop-local-model-actions">
-        <Button
-          size="lg" icon={FileKey2}
-          className="desktop-primary-button"
-          disabled={credentialBusy || !form.localApiKey.trim() || (form.localProvider === "bailian" && !form.bailianWorkspaceId.trim())}
-          onClick={actions.saveLocalCredential}
-        >
-          {credentialBusy ? t.desktop.base.savingLocalKey : t.desktop.base.saveLocalKey}
-        </Button>
-        {selectedProviderConfigured ? (
-          <Button
-            size="lg" icon={Trash2}
-            className="desktop-local-model-delete"
-            disabled={credentialBusy}
-            onClick={() => actions.deleteLocalCredential(form.localProvider)}
-          >
-            {t.desktop.base.deleteLocalKey}
-          </Button>
-        ) : null}
-      </div>
+      {(selectedProviderConfigured || settings.keyDraft) && (
+        <div className="desktop-section-actions desktop-local-model-actions">
+          {selectedProviderConfigured && (
+            <Button size="lg" icon={Trash2} className="desktop-local-model-delete" disabled={credentialBusy}
+              onClick={() => actions.deleteLocalCredential(form.localProvider)}>
+              {t.desktop.base.deleteLocalKey}
+            </Button>
+          )}
+          {settings.keyDraft && (
+            <Button type="submit" size="lg" icon={FileKey2} className="desktop-primary-button" variant="primary"
+              disabled={credentialBusy || !form.localApiKey.trim() || (form.localProvider === "bailian" && !form.bailianWorkspaceId.trim())}>
+              {credentialBusy ? t.desktop.base.savingLocalKey : t.desktop.base.saveLocalKey}
+            </Button>
+          )}
+        </div>
+      )}
       <p className="desktop-form-hint desktop-local-model-warning"><AlertTriangle size={ICON.sm} />{t.desktop.base.plaintextWarning}</p>
       <div className="desktop-local-auth-path">
         <span>{t.desktop.base.localAuthPath}</span>
         <code title={setup.local_auth_path}>{setup.local_auth_path}</code>
       </div>
       {setup.local_auth_error ? <Notice tone="danger">{setup.local_auth_error}</Notice> : null}
-    </div>
+    </form>
   );
 }

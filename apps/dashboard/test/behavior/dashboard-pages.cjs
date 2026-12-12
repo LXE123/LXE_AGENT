@@ -325,6 +325,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
   });
   await step('settings navigation shows real status, version and an independently scrolling body', async () => {
     await settings();
+    assert.equal(await js("Boolean(document.querySelector('.desktop-settings-modal footer, .desktop-settings-nav .language-switch'))"), false);
+    assert.ok(await js("Boolean(document.querySelector('.desktop-status-panel .desktop-version'))"));
     assert.equal(await js("document.querySelector('.desktop-version').textContent"), 'vfixture');
     assert.equal(await js("Boolean(document.querySelector('.desktop-status-panel > .ui-notice[data-tone=danger]'))"), false);
     await js("behavior.setHealth({gateway:'error',message:'EIO: fixture gateway failed',version:''})");
@@ -433,16 +435,32 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.ok(await js("document.querySelector('.desktop-local-auth-path').textContent.includes('/data/var/config/auth.json')"));
     assert.ok(await js("document.querySelector('.desktop-local-model-warning').textContent.length>0"));
     const input = '.desktop-local-model-card input[type=password]';
+    const dot = '.desktop-settings-nav-item.active .desktop-settings-dirty-dot';
+    assert.equal(await js("document.querySelector('.desktop-settings-modal button[type=submit]')"), null);
     await focus(input); await win.webContents.insertText('fixture-only-key');
+    await waitFor(`Boolean(document.querySelector('${dot}'))`, 'pending key marked');
+    assert.equal(await js("document.querySelectorAll('.desktop-settings-modal button[type=submit]').length"), 1);
+    await click('.desktop-settings-dismiss');
+    await waitFor("document.querySelector('.desktop-confirm-dialog:modal')", 'confirm before discarding key');
+    await click('.desktop-confirm-dialog [data-autofocus]');
+    await js(`(() => {const provider = document.querySelector('.desktop-local-model-card select');
+      provider.value = 'deepseek'; provider.dispatchEvent(new Event('change', {bubbles:true})); })()`);
+    await waitFor("document.querySelector('.desktop-confirm-dialog:modal')", 'confirm before switching providers');
+    await click('.desktop-confirm-dialog [data-autofocus]');
+    assert.equal(await js("document.querySelector('.desktop-local-model-card select').value"), 'kimi_coding');
+    assert.equal(await js(`document.querySelector('${input}').value`), 'fixture-only-key');
     await js("behavior.ui.hold('saveLocalModelCredential');behavior.ui.fail('saveLocalModelCredential',true)");
     await click('.desktop-local-model-actions .desktop-primary-button');
     assert.equal(await js(`document.querySelector('${input}').disabled`), true);
     await js("behavior.ui.release('saveLocalModelCredential')");
     await waitFor("document.body.textContent.includes('EACCES: fixture saveLocalModelCredential denied')", 'credential failure');
+    assert.ok(await js(`Boolean(document.querySelector('${dot}'))`));
     assert.equal(await js(`document.querySelector('${input}').value`), 'fixture-only-key');
     await js("behavior.ui.fail('saveLocalModelCredential',false)");
     await click('.desktop-local-model-actions .desktop-primary-button');
     await waitFor(`document.querySelector('${input}').value===''`, 'saved credential input cleared');
+    assert.equal(await js(`Boolean(document.querySelector('${dot}'))`), false);
+    assert.equal(await js("Boolean(document.querySelector('.desktop-local-model-actions button[type=submit]'))"), false);
     assert.deepEqual((await state()).calls.filter(c => c.operation === 'saveLocalModelCredential').map(c => c.input),
       [{provider:'kimi_coding',api_key:'fixture-only-key'},{provider:'kimi_coding',api_key:'fixture-only-key'}]);
   });

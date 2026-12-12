@@ -1,12 +1,11 @@
 import { useState } from "react";
-import { Activity, Feather, Globe, Languages, Palette, ScrollText, Search, Settings2, Store, UserRound, Wallet, X, type LucideIcon } from "lucide-react";
+import { Activity, Feather, Globe, Palette, ScrollText, Search, Settings2, Store, UserRound, Wallet, X, type LucideIcon } from "lucide-react";
 import type { DesktopCloudState, DesktopHealth, DesktopSetupState } from "@lxe/desktop-protocol";
 import type { DashboardFontSize } from "../shared/appearance";
-import { useUiText, type Language, type UiText } from "../shared/i18n";
+import { useUiText, type UiText } from "../shared/i18n";
 import { ICON } from "../shared/icon-size";
 import { IconButton } from "../shared/ui/button";
 import { EmptyState } from "../shared/ui/feedback";
-import { LanguageSwitch } from "../shared/ui/language-switch";
 import { Tooltip } from "../shared/ui/tooltip";
 import {
   desktopSettingsSectionIsDirty, desktopSettingsSectionStatus,
@@ -22,10 +21,9 @@ export function DesktopSettingsNavigation({
   form,
   health,
   fontSize,
-  language,
+  enrollmentDraft = false,
   setup,
   cloud,
-  onLanguageChange,
   onSelect,
 }: {
   activeSection: DesktopSettingsSection;
@@ -33,10 +31,9 @@ export function DesktopSettingsNavigation({
   form: DesktopSettingsFormValue;
   health: DesktopHealth | null;
   fontSize: DashboardFontSize;
-  language: Language;
+  enrollmentDraft?: boolean;
   setup: DesktopSetupState;
   cloud: DesktopCloudState;
-  onLanguageChange: (language: Language) => void;
   onSelect: (section: DesktopSettingsSection) => void;
 }) {
   const t = useUiText();
@@ -61,11 +58,14 @@ export function DesktopSettingsNavigation({
     ] },
   ];
   const filteredGroups = groups.map(group => ({ ...group, items: group.items.filter(([section, label, status]) => {
-    const aliases = section === "account" ? [t.desktop.sectionTitles.cloud, t.desktop.account.identity] : [];
+    const aliases = section === "account" ? [t.desktop.sectionTitles.cloud, t.desktop.account.identity]
+      : section === "appearance" ? [t.desktop.interfaceLanguage, t.desktop.appearance.themeAria, t.desktop.appearance.fontSizeAria]
+      : section === "status" ? [t.desktop.status.version, health?.version, t.updates.check]
+      : [];
     return [group.label, label, status, ...aliases].join(" ").toLocaleLowerCase().includes(query);
   }) })).filter(group => group.items.length > 0);
   const item = (section: DesktopSettingsSection, label: string, status: string, Icon: LucideIcon) => {
-    const dirty = desktopSettingsSectionIsDirty(section, form, baseline);
+    const dirty = desktopSettingsSectionIsDirty(section, form, baseline, enrollmentDraft);
     const active = activeSection === section;
     return (
       <Tooltip key={section} content={status ? `${label} · ${status}` : label}>
@@ -104,12 +104,6 @@ export function DesktopSettingsNavigation({
           {group.items.map(args => item(...args))}
         </div>)}
         {filteredGroups.length === 0 ? <EmptyState layout="inline" className="desktop-settings-search-empty" role="status">{t.desktop.noSettingsFound}</EmptyState> : null}
-      </div>
-      <div className="desktop-settings-nav-footer">
-        <div className="desktop-settings-language">
-          <span><Languages aria-hidden size={ICON.sm} />{t.desktop.interfaceLanguage}</span>
-          <LanguageSwitch language={language} onLanguageChange={onLanguageChange} />
-        </div>
       </div>
     </nav>
   );

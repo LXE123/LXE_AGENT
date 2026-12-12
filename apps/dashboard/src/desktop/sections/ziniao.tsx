@@ -1,10 +1,11 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import type { DesktopZiniaoApp, DesktopZiniaoVersion } from "@lxe/desktop-protocol";
-import { FolderOpen, Trash2 } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 import { Button, IconButton } from "../../shared/ui/button";
 import { Field, Input, Select } from "../../shared/ui/field";
 import { useUiText } from "../../shared/i18n";
 import type { DesktopSettings } from "../use-desktop-settings";
+import { SettingsSectionForm } from "../settings-section-form";
 import { DesktopSectionHeading } from "../settings-section-heading";
 import { desktopSettingsSectionStatus, selectZiniaoAppCandidate } from "../settings-model";
 import { IntegrationIssues, integrationStatusTone } from "./integration-issues";
@@ -49,7 +50,7 @@ export function ZiniaoSection({ settings }: { settings: DesktopSettings }) {
         headingRef={headingRef}
         title={t.desktop.sectionTitles.ziniao}
       />
-      <div className="desktop-integration-fields">
+      <SettingsSectionForm settings={settings} section="ziniao">
         <IntegrationIssues issues={setup.ziniao.issues} />
         <div className="desktop-field-grid">
           <Field layout="row" label={t.desktop.ziniao.company}>
@@ -120,12 +121,7 @@ export function ZiniaoSection({ settings }: { settings: DesktopSettings }) {
             </span>
           </Field>
         </details>
-        {setup.ziniao.managed ? (
-          <Button icon={Trash2} className="desktop-clear-integration" onClick={() => actions.clearIntegration("ziniao")}>
-            {t.desktop.clearIntegration}
-          </Button>
-        ) : null}
-      </div>
+      </SettingsSectionForm>
     </section>
   );
 }

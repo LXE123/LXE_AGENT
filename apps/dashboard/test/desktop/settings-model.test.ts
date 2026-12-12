@@ -5,9 +5,10 @@ import {
   desktopCloudBindingSwitchAvailable,
   desktopCloudShortcutAvailable,
   desktopSettingsForm,
-  desktopSettingsFormAfterClear,
+  desktopSettingsFormAfterSave,
   selectZiniaoAppCandidate,
-  desktopYacangCredentialsChanged,
+  hasSettingsDraft,
+  hasLocalCredentialDraft,
   ERP_INTEGRATIONS,
   desktopLoggingSinkView,
   desktopSettingsSectionHasForm,
@@ -230,7 +231,7 @@ test("clearing one platform preserves all other unsaved credentials and settings
   const current = { ...desktopSettingsForm(next), mabangTmsAccount: "draft-tms", mabangTmsPassword: "secret-tms",
     yacangPassword: "secret-yacang", shangmanTenantId: "draft-id", mabangPassword: "secret-mabang",
     localApiKey: "draft-key", workspaceRoot: "/draft-workspace" };
-  const result = desktopSettingsFormAfterClear(current, next, "mabangTms");
+  const result = desktopSettingsFormAfterSave(current, next, "mabangTms");
   expect(result).toEqual({ ...current, mabangTmsAccount: "", mabangTmsPassword: "" });
   expect(current.mabangTmsPassword).toBe("secret-tms");
 });
@@ -239,6 +240,24 @@ test("ERP settings only track credentials after Vietnam parameters move to the t
   const setup = setupState();
   const form = desktopSettingsForm(setup);
   expect(Object.keys(form).filter(key => key.startsWith("vietnam"))).toEqual([]);
-  expect(desktopYacangCredentialsChanged(form, setup)).toBe(false);
-  expect(desktopYacangCredentialsChanged({ ...form, yacangPassword: "new password" }, setup)).toBe(true);
+  expect(hasSettingsDraft(form, form, "yacang")).toBe(false);
+  expect(hasSettingsDraft({ ...form, yacangPassword: "new password" }, form, "yacang")).toBe(true);
+});
+
+test("model and device credentials mark their own sections independently of workspace changes", () => {
+  const baseline = { ...desktopSettingsForm(setupState()), bailianWorkspaceId: "ws" };
+  const form = { ...baseline, localProvider: "bailian", localApiKey: "   " };
+  expect(desktopSettingsSectionIsDirty("base", form, baseline)).toBe(false);
+  form.bailianWorkspaceId = "";
+  expect(desktopSettingsSectionIsDirty("base", form, baseline)).toBe(true);
+  form.bailianWorkspaceId = "ws";
+  form.localApiKey = "fixture";
+  expect(desktopSettingsSectionIsDirty("base", form, baseline)).toBe(true);
+  expect(hasSettingsDraft(form, baseline)).toBe(false);
+  expect(desktopSettingsSectionIsDirty("account", form, baseline)).toBe(false);
+  expect(desktopSettingsSectionIsDirty("account", form, baseline, true)).toBe(true);
+  form.workspaceRoot = "/another";
+  form.localApiKey = "";
+  expect(hasLocalCredentialDraft(form, baseline)).toBe(false);
+  expect(desktopSettingsSectionIsDirty("base", form, baseline)).toBe(true);
 });

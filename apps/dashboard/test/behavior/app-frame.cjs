@@ -109,6 +109,11 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
       assert.equal(await js("document.documentElement.dataset.theme"), resolved);
       if (resolved !== previousTheme) assert.notEqual(sample.actual, previous, mode);
     }
+    await click(".desktop-appearance-panel .language-switch input[value=zh]");
+    await waitFor("document.querySelector('.desktop-settings-content h3')?.textContent === '外观'", "language applied immediately");
+    assert.equal(await js("document.querySelectorAll('.desktop-settings-modal button[type=submit], .desktop-settings-dirty-dot').length"), 0);
+    await click(".desktop-appearance-panel .language-switch input[value=en]");
+    await waitFor("document.querySelector('.desktop-settings-content h3')?.textContent === 'Appearance'", "English restored");
   });
   for (const platform of ["darwin", "win32"]) {
     await step(`${platform}: every destination shares one rounded canvas in both themes`, async () => {

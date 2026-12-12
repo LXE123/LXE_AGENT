@@ -5,6 +5,8 @@ import type { DesktopIntegrationName } from "./settings-model";
 
 export type DesktopConfirmation =
   | { kind: "diagnostic" }
+  | { kind: "discard-settings" }
+  | { kind: "switch-provider"; provider: DesktopModelProvider }
   | { kind: "clear-integration"; integration: DesktopIntegrationName; label: string }
   | { kind: "delete-local-model"; provider: DesktopModelProvider; label: string };
 
@@ -23,6 +25,10 @@ export function DesktopConfirmationDialog({
   const copy = t.desktop.confirm;
   function labels(): [title: string, description: string, confirmLabel: string] {
     switch (confirmation.kind) {
+      case "discard-settings":
+        return [copy.discardTitle, copy.discardDescription, copy.discardConfirm];
+      case "switch-provider":
+        return [copy.switchProviderTitle, copy.switchProviderDescription, copy.switchProviderConfirm];
       case "diagnostic":
         return [copy.diagnosticTitle, copy.diagnosticDescription, copy.diagnosticConfirm];
       case "delete-local-model":

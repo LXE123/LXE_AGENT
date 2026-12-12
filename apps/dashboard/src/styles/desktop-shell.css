@@ -377,40 +377,6 @@
   overflow: auto;
 }
 
-.desktop-settings-nav-footer {
-  display: grid;
-  flex: 0 0 auto;
-  gap: var(--space-8);
-}
-
-.desktop-settings-language {
-  display: grid;
-  gap: var(--space-6);
-  padding: var(--space-8) var(--space-8);
-  border-top: 1px solid var(--border);
-  color: var(--text-soft);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
-}
-
-.desktop-settings-language > span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-8);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.desktop-settings-language > span > svg {
-  flex: 0 0 auto;
-  color: var(--text-muted);
-}
-
-.desktop-settings-language .language-switch {
-  width: fit-content;
-}
-
 .desktop-settings-nav-item {
   display: flex;
   width: 100%;
@@ -543,12 +509,6 @@
   line-height: var(--line-height-ui);
 }
 
-.desktop-local-model-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-
 .desktop-local-model-warning {
   display: flex;
   align-items: flex-start;
@@ -601,10 +561,6 @@
 .desktop-ziniao-advanced > summary {
   cursor: pointer;
   font-size: var(--font-size-ui);
-}
-
-.desktop-clear-integration {
-  justify-self: end;
 }
 
 .desktop-logging-sinks {
@@ -806,19 +762,6 @@
   border-radius: var(--radius-xl);
 }
 
-.desktop-settings-modal > form > header,
-.desktop-settings-modal > form > footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-}
-
-.desktop-settings-modal > form > header {
-  padding: var(--space-12) var(--space-20);
-  border-bottom: 1px solid var(--border);
-}
-
 .desktop-settings-modal h2 {
   font-size: var(--font-size-title-sm);
 }
@@ -853,19 +796,6 @@
   border-radius: var(--radius-full);
   background: currentColor;
   box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 16%, transparent);
-}
-
-.desktop-settings-modal > form > footer {
-  justify-content: flex-end;
-  padding: var(--space-8) var(--space-20);
-  border-top: 1px solid var(--border);
-  background: var(--bg);
-}
-
-.desktop-version {
-  margin-right: auto;
-  color: var(--text-soft);
-  font-size: var(--font-size-caption);
 }
 
 .desktop-restart-button {

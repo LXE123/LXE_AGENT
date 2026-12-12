@@ -136,6 +136,7 @@ export const desktopCloudZh = {
     updatedAt: (time: string) => `更新于 ${time}`,
   },
   status: {
+    version: "应用版本",
     description: "查看桌面核心组件、运行目录和当前后台状态。",
     maintenance: "运行维护",
     maintenanceHint: "查看目录或重新启动桌面后台。",
@@ -289,6 +290,7 @@ export const desktopCloudEn: typeof desktopCloudZh = {
     updatedAt: (time: string) => `Updated at ${time}`,
   },
   status: {
+    version: "App version",
     description: "View the desktop core components, runtime directories, and current background status.",
     maintenance: "Maintenance",
     maintenanceHint: "Open directories or restart the desktop background services.",

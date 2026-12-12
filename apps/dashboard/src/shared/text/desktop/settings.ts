@@ -43,6 +43,12 @@ export const desktopSettingsZh = {
     optional: "可选"
   },
   confirm: {
+    discardTitle: "放弃未保存的修改？",
+    discardDescription: "关闭设置会清除还没提交的内容。已保存的设置不受影响。",
+    discardConfirm: "放弃并关闭",
+    switchProviderTitle: "切换本地模型服务？",
+    switchProviderDescription: "切换后会清空当前服务中未保存的凭据。",
+    switchProviderConfirm: "放弃并切换",
     diagnosticTitle: "开启排障日志？",
     clearTitle: (label: string) => `清除${label}配置？`,
     deleteKeyTitle: (label: string) => `删除 ${label} 本地 Key？`,
@@ -59,14 +65,16 @@ export const desktopSettingsZh = {
     skip: "暂时跳过"
   },
   settings: {
-    applying: "正在应用配置…",
+    saved: (label: string) => `已保存${label}`,
+    saveWorkspace: "保存工作区",
     saving: "保存中…",
-    submit: "保存设置"
+    submit: "保存"
   },
   appearance: {
     description: "让界面适合你的阅读习惯。更改会立即生效。",
     themeHint: "选择浅色、深色，或跟随系统外观。",
     fontSizeHint: "调整界面和对话中的文字大小。",
+    languageHint: "选择菜单、按钮和提示使用的语言。",
     fontSizeAria: "字体大小",
     themeAria: "外观主题"
   },
@@ -148,6 +156,12 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
     optional: "Optional"
   },
   confirm: {
+    discardTitle: "Discard unsaved changes?",
+    discardDescription: "Closing settings will discard pending changes. Saved settings will stay as they are.",
+    discardConfirm: "Discard and close",
+    switchProviderTitle: "Switch local model provider?",
+    switchProviderDescription: "Switching will discard unsaved credentials for this provider.",
+    switchProviderConfirm: "Discard and switch",
     diagnosticTitle: "Enable diagnostic logs?",
     clearTitle: (label: string) => `Clear ${label} settings?`,
     deleteKeyTitle: (label: string) => `Delete the local ${label} key?`,
@@ -164,14 +178,16 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
     skip: "Skip for now"
   },
   settings: {
-    applying: "Applying configuration…",
+    saved: (label: string) => `${label} saved`,
+    saveWorkspace: "Save workspace",
     saving: "Saving…",
-    submit: "Save settings"
+    submit: "Save"
   },
   appearance: {
     description: "Make the interface comfortable to read. Changes apply immediately.",
     themeHint: "Choose a light or dark appearance, or follow your system.",
     fontSizeHint: "Adjust text size across the interface and conversations.",
+    languageHint: "Choose the language for menus, buttons and prompts.",
     fontSizeAria: "Font size",
     themeAria: "Appearance theme"
   },

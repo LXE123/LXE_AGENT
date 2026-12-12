@@ -11,7 +11,7 @@ module.exports = async function checkDashboard({ theme, js, wait, click, tabTo, 
     return {
       truncated: title.clientWidth > 0 && title.scrollWidth > title.clientWidth && getComputedStyle(title).textOverflow === 'ellipsis',
       dotVisible: dot.width > 0 && title.getBoundingClientRect().right <= dot.left + 1 && dot.right <= row.getBoundingClientRect().right,
-      blocked: document.querySelector('.gallery-settings footer [type=submit]').disabled,
+      blocked: document.querySelector('.gallery-settings .desktop-section-actions [type=submit]').disabled,
     };
   })()`);
   assert.deepEqual(layout, { truncated: true, dotVisible: true, blocked: true });
@@ -27,6 +27,10 @@ module.exports = async function checkDashboard({ theme, js, wait, click, tabTo, 
   await wait("document.querySelector('.desktop-settings-search-empty') && !document.querySelector('.desktop-settings-nav-item')");
   await click(".desktop-settings-search button");
   await wait("document.querySelector('.desktop-settings-nav-item.active .desktop-settings-dirty-dot')");
+  await js("document.querySelectorAll('.gallery-settings input[role=switch]')[1].click()");
+  await wait("document.querySelector('.gallery-settings .desktop-section-actions [type=submit]:enabled')");
+  await click(".gallery-settings .desktop-section-actions [type=submit]");
+  await wait("!document.querySelector('.gallery-settings .desktop-settings-dirty-dot, .gallery-settings [type=submit]')");
   passed.push(`dashboard/${theme}: settings keyboard focus, empty search and restored selection`);
 
   await showPage("models");

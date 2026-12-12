@@ -144,6 +144,7 @@ export function DesktopCloudPanel({ desktop, headingRef, onOpenDestination, onRe
   // On account expiry, connection and last_error describe the Feishu session.
   const connectionNeedsAttention = cloud.configured ? cloud.connection !== "connected" : Boolean(cloud.last_error);
   const needsAttention = (!identity.expired && connectionNeedsAttention) || cloud.dependency_state === "error"
+    || (!cloud.configured && Boolean(enrollmentProps.enrollment || enrollmentProps.password))
     || Boolean(cloud.dependency_error || enrollmentProps.enrollmentError);
   function openEnrollment() {
     if (advancedRef.current) advancedRef.current.open = true;
