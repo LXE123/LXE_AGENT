@@ -119,6 +119,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
   await step("shell motion keeps a steady chat width, survives reversals and honors reduced motion", async () => {
     await load("?app=1&workspaces=1&contracts=1&section=sessions&platform=darwin&language=zh");
     await waitFor("Boolean(document.querySelector('.reference-editor'))", "conversation ready");
+    const size = win.getContentSize();
+    // At this width the preview overlays the chat with the left sidebar open, and splits with it closed.
+    win.setContentSize(1000, 720);
+    await waitFor("!!document.querySelector('.file-layout.preview-full')", "narrow conversation");
     const media = value => win.webContents.debugger.sendCommand("Emulation.setEmulatedMedia",
       { features: [{ name: "prefers-reduced-motion", value }] });
     win.webContents.debugger.attach("1.3");
@@ -143,7 +147,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
         };
         void 0`);
       const finish = async () => { await js("finishTransitions()"); await settle(); };
-      const toggles = [".sidebar-toggle-button", ".sidebar-toggle-button", ".file-header-actions button", ".file-panel-hide"];
+      await click(".file-header-actions button");
+      await finish();
+      assert.equal(await js("chat.parentElement.matches('.has-preview.preview-full')"), true);
+      await click(".file-panel-hide");
+      await finish();
+      assert.equal(await js("chatWidths.size"), 1, "full-width preview leaves the chat layout unchanged");
+      const toggles = [".sidebar-toggle-button", ".file-header-actions button", ".file-panel-hide", ".sidebar-toggle-button"];
       for (const toggle of toggles) {
         await js("chatWidths.clear(); chatWidths.add(chat.offsetWidth); void 0");
         await click(toggle);
@@ -174,7 +184,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
       }
       await checkLayers();
       assert.deepEqual(await js("[...motionEvents]"), []);
-    } finally { win.webContents.debugger.detach(); }
+    } finally {
+      win.webContents.debugger.detach();
+      win.setContentSize(...size);
+    }
   });
   for (const platform of ["darwin", "win32"]) {
     await step(`${platform}: every destination shares one rounded canvas in both themes`, async () => {
@@ -275,7 +288,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
       const pane = left ? ".app-sidebar" : ".file-sidebar";
       const toggle = left ? ".sidebar-toggle-button" : ".file-header-actions button";
       if (!left) {
+        // Leave enough room for the right splitter even on small CI displays.
+        await click(".sidebar-toggle-button");
         if (!await js("!!document.querySelector('.file-sidebar')")) await click(toggle);
+        await waitFor("document.querySelector('.file-preview-resizer')?.ariaValueMax >= 390", "resizable preview");
         await click(".tools-start-card button");
       }
       const tab = "document.querySelector('.file-tab [aria-selected=true]')?.textContent";
