@@ -47,6 +47,30 @@ test("oversize replies fail the matching request immediately, oversize calls nev
   });
 });
 
+test("a newer open replaces a channel whose close was lost, ignoring late frames from the old channel", async () => {
+  const events: string[] = [];
+  const host = new HostMcpBridge(() => {}, [{
+    manifest,
+    connect(link) {
+      const transport = link.transport(value => value);
+      events.push(`open ${link.channel}`);
+      transport.onclose = () => events.push(`close ${link.channel}`);
+      transport.onmessage = () => events.push(`message ${link.channel}`);
+      void transport.start();
+    },
+  }]);
+  const open = (channel: number) => host.accept({ jsonrpc: "2.0", method: "host_mcp.open", params: { ...address, channel } });
+  open(1);
+  open(2);
+  open(1);
+  open(2);
+  host.accept(frame);
+  host.accept({ jsonrpc: "2.0", method: "host_mcp.close", params: address });
+  host.accept({ ...frame, params: { ...frame.params, channel: 2 } });
+  host.dispose();
+  expect(events).toEqual(["open 1", "close 1", "open 2", "message 2", "close 2"]);
+});
+
 test("late messages, duplicate opens and closes cannot revive a channel or reach a different service", async () => {
   const received: string[] = [], closed: string[] = [];
   const services: HostMcpServer[] = ["test_service", "another"].map(name => ({

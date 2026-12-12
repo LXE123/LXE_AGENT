@@ -53,7 +53,9 @@ Harness 在配置文件锁内补齐条目、更新传入的连接字段和简介
 
 外层通知没有 `id`。内层请求由每条通道的 SDK 独立匹配，单条内层消息上限为 10 MiB。工具结果超限时返回带原请求 ID 的错误。Gateway 将这些通知直接交给 [HostMcpBridge](../../../packages/foundation/desktop-protocol/src/host-mcp-bridge.ts)，即使展示事件还在等待，工具处理函数也可以反向发起 `dashboard_call`。
 
-回合取消通过 SDK 的 `notifications/cancelled` 送达对应调用。停用服务会释放共享连接，空闲会话在恢复执行时重新检查开关和连接。子进程退出时 Gateway 关闭该进程的所有通道，旧通道的迟到消息会被丢弃。示例见 [跨进程测试](../../../apps/desktop/test/host-mcp.test.ts)。
+同一服务收到编号更大的 `host_mcp.open` 时，先释放残留的旧通道，再建立新通道。重复或过期的打开请求、旧通道迟到的消息和关闭通知都会被忽略，其他服务的通道不受影响。
+
+回合取消通过 SDK 的 `notifications/cancelled` 送达对应调用。停用服务会释放共享连接，空闲会话在恢复执行时重新检查开关和连接。子进程退出时 Gateway 关闭该进程的所有通道。示例见 [跨进程测试](../../../apps/desktop/test/host-mcp.test.ts)。
 
 ## 请求、响应与通知
 

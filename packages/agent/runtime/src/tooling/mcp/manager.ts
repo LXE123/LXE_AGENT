@@ -16,6 +16,7 @@ interface ServerEntry {
   error: string;
   challenge?: McpOAuthChallenge | undefined;
   generation: number;
+  sharedConfigId?: symbol | undefined;
   toolCount: number;
   tools: McpServerStatus["tools"];
   connection?: McpConnection | undefined;
@@ -58,10 +59,9 @@ export class McpManager {
     const fingerprint = (server: McpServerConfig) => JSON.stringify(server, (_key, value) => value instanceof Set ? [...value].sort() : value);
     const desired = new Map(config.servers.map(server => [server.name, server]));
     for (const [name, entry] of this.entries) {
-      // An idle session can miss an entire off/on cycle. Reacquire its revoked
-      // host lease even when the current config matches its previous snapshot.
-      const lostHostLease = entry.config.transport === "host" && entry.state === "disconnected";
-      if (!lostHostLease && desired.has(name) && fingerprint(entry.config) === fingerprint(desired.get(name)!)) {
+      // An idle session can miss a full off/on cycle with an identical final fingerprint.
+      if (desired.has(name) && fingerprint(entry.config) === fingerprint(desired.get(name)!)
+        && entry.sharedConfigId === this.connector.sharedConfigId?.(entry.config)) {
         desired.delete(name);
         continue;
       }
@@ -208,6 +208,7 @@ export class McpManager {
   private connect(entry: ServerEntry, registry: ToolRegistry): Promise<void> {
     if (entry.pending) return entry.pending.promise;
     const generation = ++entry.generation;
+    entry.sharedConfigId = this.connector.sharedConfigId?.(entry.config);
     const controller = new AbortController();
     const cleanup = entry.cleanup;
     entry.challenge = undefined;

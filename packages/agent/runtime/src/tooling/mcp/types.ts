@@ -76,6 +76,8 @@ export interface McpCallResult {
 
 export interface McpConnector {
   connect(server: McpServerConfig, signal?: AbortSignal): Promise<McpConnection>;
+  /** Stable while this shared configuration stays enabled, independent of transport health. */
+  sharedConfigId?(server: McpServerConfig): symbol | undefined;
   invalidate?(server: McpServerConfig): Promise<void>;
 }
 

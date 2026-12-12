@@ -95,6 +95,8 @@ export class HostMcpBridge {
       if (!registration) throw new Error(`Unregistered Host MCP server: ${server}`);
       // SDK startup can interleave across services. Reject replay per service.
       if (channel <= (this.lastOpened.get(server) ?? 0)) return;
+      // A newer open supersedes this service's old channel even if its close never arrived.
+      this.channels.get(server)?.disconnect();
       const link = this.create(server, channel);
       this.lastOpened.set(server, channel);
       try { registration.connect(link); }

@@ -8,15 +8,21 @@ import { ProcessAgentRuntime } from "@lxe/gateway/desktop";
 import { RunHandle } from "../../gateway/src/orchestration/scheduler";
 import { desktopHostMcp } from "../src/main/gateway/host-mcp";
 
+const switches = { imagegen: false, videogen: false };
+const firstCall = "return await tools.mcp__first__echo({})";
+const secondCall = "return await tools.mcp__second__echo({})";
+
 // Only model output is scripted. Use the real CLI process, codemode worker, SDKs and desktop tool adapter.
-test("desktop serves two Host MCPs over the agent process stream across turns, cancellation and restart", async () => {
+function fixture() {
   const root = mkdtempSync(join(tmpdir(), "lxe-host-mcp-"));
+  const temporary = join(root, "tmp");
+  mkdirSync(temporary);
   const workspace = resolveWorkspaceContext(root);
   const llmConfigRoot = join(root, "config/llm");
   cpSync(resolve("config/llm"), llmConfigRoot, { recursive: true });
   mkdirSync(join(root, "skills"));
   const modelResults: string[] = [];
-  let code = "return await Promise.all([tools.mcp__first__echo({}), tools.mcp__second__echo({})])";
+  let code = firstCall;
   const model = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
     const body = await request.json() as { messages: { role: string; content: unknown }[]; tools?: unknown[] };
     const last = body.messages.at(-1);
@@ -31,25 +37,22 @@ test("desktop serves two Host MCPs over the agent process stream across turns, c
   writeFileSync(provider, JSON.stringify({ ...JSON.parse(readFileSync(provider, "utf8")), base_url: model.url.origin }));
   writeFileSync(join(root, "config/auth.json"), JSON.stringify({ zhipuai: { type: "api_key", key: "fixture" } }));
   const configPath = join(root, "config/mcp_servers.local.json");
-  const switches = { imagegen: false, videogen: false };
   writeFileSync(configPath, JSON.stringify({ managed_enabled: switches }));
 
   const active = new Map<string, RunHandle>();
   const opened: string[] = [], calls: string[] = [];
   const started = Promise.withResolvers<void>(), aborted = Promise.withResolvers<void>();
-  const interrupted = Promise.withResolvers<void>(), disconnected = Promise.withResolvers<void>();
   const unblockEvents = Promise.withResolvers<void>();
+  let blockEvents = false, eventBlocked = false;
+  const stderr: string[] = [];
   const services = ["first", "second"].map(name => {
     const register = desktopHostMcp({ name, title: name, description: "Test echo.", enabled: true },
       [{ name: "echo", inputSchema: { type: "object" } }], async ({ caller, signal, assertCurrent }) => {
         calls.push(`${name}/${caller.session_id}/${caller.turn_id}`);
-        if (caller.session_id === "wait" || caller.session_id === "exit") {
-          const crash = caller.session_id === "exit";
-          (crash ? interrupted : started).resolve();
-          await new Promise<void>(resolve => signal.addEventListener("abort", () => {
-            (crash ? disconnected : aborted).resolve();
-            resolve();
-          }, { once: true }));
+        if (caller.session_id === "wait") {
+          signal.addEventListener("abort", () => aborted.resolve(), { once: true });
+          started.resolve();
+          await aborted.promise;
           assertCurrent();
         }
         if (caller.session_id === "fail") throw new Error('fixture denied token=private-value {"api_key":"private-value"}');
@@ -65,11 +68,27 @@ test("desktop serves two Host MCPs over the agent process stream across turns, c
     } };
   });
   const runtime = new ProcessAgentRuntime({
-    command: process.execPath, arguments: [resolve("apps/agent-cli/src/main.ts")], cwd: process.cwd(),
-    environment: { PATH: process.env.PATH, LOG_LEVEL: "ERROR", LOCAL_LOGS_ENABLED: "0", LXE_DATA_SERVER_ENABLED: "0", AGENT_LLM_PROVIDER: "zhipuai" },
+    command: process.execPath, arguments: [resolve("apps/agent-cli/src/main.ts")], cwd: root,
+    environment: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: temporary, TMP: temporary, TMPDIR: temporary,
+      LOG_LEVEL: "ERROR", LOCAL_LOGS_ENABLED: "0", LXE_DATA_SERVER_ENABLED: "0", AGENT_LLM_PROVIDER: "zhipuai" },
+    requestTimeoutMs: 10_000,
+    onStderr: line => { stderr.push(line); if (stderr.length > 5) stderr.shift(); },
     dataRoot: root, legacyWorkspace: workspace, llmConfigRoot, skillsRoot: join(root, "skills"), userSkillsRoot: join(root, "user-skills"),
-    hostMcpServers: services, onEvent: event => event.type === "turn.started" ? unblockEvents.promise : undefined,
+    hostMcpServers: services, onEvent: event => {
+      if (blockEvents && event.type === "turn.started") {
+        eventBlocked = true;
+        return unblockEvents.promise;
+      }
+    },
   });
+  async function within<T>(stage: string, work: Promise<T>): Promise<T> {
+    const deadline = Promise.withResolvers<never>();
+    const timer = setTimeout(() => deadline.reject(new Error(`Host MCP timed out at ${stage}: ${JSON.stringify({
+      status: runtime.status(), opened, calls, results: modelResults.length, stderr,
+    })}`)), 10_000);
+    try { return await Promise.race([work, deadline.promise]); }
+    finally { clearTimeout(timer); }
+  }
   const run = async (session: string, turn = session + "-job") => {
     const job: AgentJob = { job_id: turn, session_id: session, session_key: session, response_route_id: turn,
       user_id: "user", conversation_id: session, is_group: false, message_id: turn, job_kind: "turn", sender_nick: "test",
@@ -77,67 +96,109 @@ test("desktop serves two Host MCPs over the agent process stream across turns, c
     await runtime.ensureSession({ session_id: session, source: job.source, workspace });
     const handle = new RunHandle(job);
     if (session !== "stale") active.set(session, handle);
-    try { return await runtime.runTurn(job, handle); }
+    try { return await within(`run_turn ${turn}`, runtime.runTurn(job, handle)); }
     finally { active.delete(session); }
   };
   const toggle = (enabled: boolean) => runtime.dashboardCall({ operation: "mcp.servers.update", input: { name: "second", enabled } });
-  try {
-    await runtime.start();
-    const list = await runtime.dashboardCall({ operation: "mcp.servers.list", input: {} });
-    expect(list.items.filter(item => item.transport === "host").map(item => item.name)).toEqual(["first", "second"]);
-    expect(opened).toEqual([]);
-    await expect(runtime.dashboardCall({ operation: "mcp.servers.add", input: { name: "first", transport: "stdio", command: "fake" } })).rejects.toThrow("reserved");
-    const result = await Promise.all([run("one"), run("two")]);
-    unblockEvents.resolve();
-    expect(result.map(turn => turn.reply)).toEqual(["ok", "ok"]);
-    expect(opened.sort()).toEqual(["first", "second"]);
-    expect(calls.sort()).toEqual(["first/one/one-job", "first/two/two-job", "second/one/one-job", "second/two/two-job"]);
-    for (const id of ["one", "two"]) {
-      expect(modelResults.some(text => text.includes("first/" + id) && text.includes("second/" + id))).toBe(true);
-    }
-
-    code = "return await tools.mcp__first__echo({})";
-    const waiting = run("wait");
-    await Promise.race([started.promise, waiting.then(result => { throw new Error(JSON.stringify(result)); })]);
-    await runtime.cancelTurn(active.get("wait")!, "user_stop");
-    expect((await waiting).status).toBe("cancelled");
-    await aborted.promise;
-    await run("stale");
-    expect(modelResults.at(-1)).toContain("not an active desktop turn");
-    await run("fail");
-    expect(modelResults.at(-1)).toContain("fixture denied");
-    expect(modelResults.at(-1)).not.toContain("private-value");
-
-    await toggle(false);
-    code = 'return ["mcp__second__echo" in tools, await tools.mcp__first__echo({})]';
-    await run("single");
-    expect(modelResults.at(-1)).toContain("false");
-    expect(modelResults.at(-1)).toContain("first/single");
-    expect(opened).toHaveLength(2);
-    expect(JSON.parse(readFileSync(configPath, "utf8"))).toEqual({ managed_enabled: { ...switches, second: false } });
-    await toggle(true);
-    code = "return await tools.mcp__second__echo({})";
-    // The idle session missed the off/on cycle. Its original shared lease has been revoked.
-    await run("one", "again");
-    expect(modelResults.at(-1)).toContain("second/one");
-    expect(opened).toEqual(["first", "second", "second"]);
-
-    const pending = run("exit");
-    await Promise.race([interrupted.promise, pending.then(result => { throw new Error(JSON.stringify(result)); })]);
-    const pid = runtime.status().pid;
-    expect(pid).toBeGreaterThan(0);
-    process.kill(pid, "SIGKILL");
-    await expect(pending).rejects.toThrow("agent-cli exited");
-    await disconnected.promise;
-    await runtime.start();
-    expect(runtime.status().pid).not.toBe(pid);
-    await run("restart");
-    expect(modelResults.at(-1)).toContain("second/restart");
-    expect(opened).toHaveLength(5);
-  } finally {
-    unblockEvents.resolve();
-    await runtime.stop();
-    await model.stop(true);
-    rmSync(root, { recursive: true, force: true });
+  async function startWaitingCall() {
+    const pending = run("wait");
+    await within("handler entry", Promise.race([
+      started.promise,
+      pending.then(result => { throw new Error(`Handler did not start: ${JSON.stringify({ result, modelResults, stderr })}`); }),
+    ]));
+    return { pending, handle: active.get("wait")! };
   }
-}, 30_000);
+  return {
+    runtime, run, modelResults, opened, calls, toggle, configPath, startWaitingCall,
+    blockEvents() { blockEvents = true; },
+    get eventBlocked() { return eventBlocked; },
+    set code(value: string) { code = value; },
+    waitForAbort: (stage: string) => within(stage, aborted.promise),
+    async close() {
+      unblockEvents.resolve();
+      try { await runtime.stop(); }
+      finally {
+        await model.stop(true);
+        rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      }
+    },
+  };
+}
+
+function hostTest(name: string, check: (f: ReturnType<typeof fixture>) => Promise<void>) {
+  test("Host MCP " + name, async () => {
+    const f = fixture();
+    try {
+      await f.runtime.start();
+      await check(f);
+    } finally { await f.close(); }
+  }, 30_000);
+}
+
+hostTest("shares two services across concurrent turns while event delivery is blocked", async f => {
+  const list = await f.runtime.dashboardCall({ operation: "mcp.servers.list", input: {} });
+  expect(list.items.filter(item => item.transport === "host").map(item => item.name)).toEqual(["first", "second"]);
+  expect(f.opened).toEqual([]);
+  await expect(f.runtime.dashboardCall({ operation: "mcp.servers.add", input: { name: "first", transport: "stdio", command: "fake" } })).rejects.toThrow("reserved");
+  f.code = "return await Promise.all([tools.mcp__first__echo({}), tools.mcp__second__echo({})])";
+  f.blockEvents();
+  const result = await Promise.all([f.run("one"), f.run("two")]);
+  expect(f.eventBlocked).toBe(true);
+  expect(result.map(turn => turn.reply)).toEqual(["ok", "ok"]);
+  expect(f.opened.sort()).toEqual(["first", "second"]);
+  expect(f.calls.sort()).toEqual(["first/one/one-job", "first/two/two-job", "second/one/one-job", "second/two/two-job"]);
+  for (const id of ["one", "two"]) {
+    expect(f.modelResults.some(text => text.includes("first/" + id) && text.includes("second/" + id))).toBe(true);
+  }
+});
+
+hostTest("propagates turn cancellation and keeps the channel usable", async f => {
+  const { pending, handle } = await f.startWaitingCall();
+  await f.runtime.cancelTurn(handle, "user_stop");
+  expect((await pending).status).toBe("cancelled");
+  await f.waitForAbort("cancel notification");
+  await f.run("after");
+  expect(f.modelResults.at(-1)).toContain("first/after");
+  expect(f.opened).toHaveLength(2);
+});
+
+hostTest("rejects stale callers and redacts service errors", async f => {
+  await f.run("stale");
+  expect(f.modelResults.at(-1)).toContain("not an active desktop turn");
+  await f.run("fail");
+  expect(f.modelResults.at(-1)).toContain("fixture denied");
+  expect(f.modelResults.at(-1)).not.toContain("private-value");
+});
+
+hostTest("restores an idle session after disabling and re-enabling only one service", async f => {
+  f.code = secondCall;
+  await f.run("one");
+  expect(f.modelResults.at(-1)).toContain("second/one");
+  await f.toggle(false);
+  f.code = 'return ["mcp__second__echo" in tools, await tools.mcp__first__echo({})]';
+  await f.run("single");
+  expect(f.modelResults.at(-1)).toContain("false");
+  expect(f.modelResults.at(-1)).toContain("first/single");
+  expect(f.opened).toHaveLength(2);
+  expect(JSON.parse(readFileSync(f.configPath, "utf8"))).toEqual({ managed_enabled: { ...switches, second: false } });
+  await f.toggle(true);
+  f.code = secondCall;
+  await f.run("one", "again");
+  expect(f.modelResults.at(-1)).toContain("second/one");
+  expect(f.opened.sort()).toEqual(["first", "second", "second"]);
+});
+
+hostTest("aborts pending handlers on child exit and rediscovers services after restart", async f => {
+  const { pending } = await f.startWaitingCall();
+  const pid = f.runtime.status().pid;
+  expect(pid).toBeGreaterThan(0);
+  process.kill(pid, "SIGKILL");
+  await expect(pending).rejects.toThrow("agent-cli exited");
+  await f.waitForAbort("child exit cleanup");
+  expect(f.runtime.hasProcess).toBe(false);
+  await f.runtime.start();
+  f.code = secondCall;
+  await f.run("restart");
+  expect(f.modelResults.at(-1)).toContain("second/restart");
+  expect(f.opened.sort()).toEqual(["first", "first", "second", "second"]);
+});
