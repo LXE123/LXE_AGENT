@@ -10,6 +10,7 @@ from typing import Mapping
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 
+from shared.filesystem import display_path_errors, filesystem_path
 from .numeric_contract import WorkbookInputError, excel_number
 
 
@@ -87,8 +88,10 @@ def load_template_sku_parameters(path: str | Path, skus: set[str]) -> dict[str, 
     """
     formulas = values = None
     try:
-        formulas = load_workbook(path, read_only=True, data_only=False)
-        values = load_workbook(path, read_only=True, data_only=True)
+        with display_path_errors():
+            fs_path = filesystem_path(path)
+            formulas = load_workbook(fs_path, read_only=True, data_only=False)
+            values = load_workbook(fs_path, read_only=True, data_only=True)
         if formulas.sheetnames[0] != "越南备货清单" or values.sheetnames != formulas.sheetnames:
             raise AssetContractError("九表模板缺少首张『越南备货清单』")
         source = formulas.worksheets[0]

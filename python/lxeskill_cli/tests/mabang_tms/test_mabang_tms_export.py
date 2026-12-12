@@ -534,13 +534,16 @@ def test_header_change_preserves_only_validated_batch(monkeypatch, tmp_path):
 def test_account_directories_isolated_and_busy_lock_prevents_login(monkeypatch, tmp_path):
     import hashlib
     from shared.process_lock import interprocess_lock
-    account_root = dataset_dir('mabang_tms_exports', hashlib.sha256(b'account').hexdigest())
+    account_root = dataset_dir('mabang_tms_exports', workflow.account_dir_id('account'))
+    assert account_root.name == hashlib.sha256(b'account').hexdigest()[:12]
     filesystem_path(account_root).mkdir(parents=True)
     with interprocess_lock(account_root / '.export.lock', timeout_seconds=0):
         result, client = execute(monkeypatch, tmp_path, [page([], 0)])
     assert not result['success'] and client.login_count == 0
     result, _ = execute(monkeypatch, tmp_path, [page([record(1)], 1)])
-    assert Path(result['artifacts'][0]['path']).is_relative_to(account_root)
+    folder = Path(result['artifacts'][0]['path']).parent
+    assert folder.parent == account_root
+    assert re.fullmatch('[0-9a-f]{12}', folder.name)
 
 
 @pytest.mark.parametrize('failure', [

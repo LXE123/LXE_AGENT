@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 
 from openpyxl import load_workbook
@@ -40,6 +41,8 @@ def test_resume_after_login_keeps_completed_yacang_file(ph_files, ph_online, ph_
     assert not any(call["source"] == "tms" for call in platform["calls"])
 
     progress_file, = filesystem_path(dataset_dir("philippines_reports")).rglob("*.json")
+    assert re.fullmatch("[0-9a-f]{32}", failed["resume_id"])
+    assert progress_file.stem == failed["resume_id"]
     progress = json.loads(progress_file.read_text(encoding="utf-8"))
     assert progress["submitted_in_run"] is submitted
     retained = progress["artifacts"][0]["path"]
@@ -102,6 +105,7 @@ def test_cli_runs_both_real_workflows_and_delivers_only_merged_pair(
     assert set(record["files"]).isdisjoint(paths.values())
     assert result["warehouses"] == {"yacang": yacang, "mabang-tms": tms}
     assert all(Path(path).name.startswith(label) for path in record["files"])
+    assert all(re.fullmatch("[0-9a-f]{12}", Path(path).parent.name) for path in record["files"])
     for source in result["source_files"]:
         assert source["sha256"] == hashlib.sha256(read_bytes(source["path"])).hexdigest()
         assert source["path"] not in record["files"]

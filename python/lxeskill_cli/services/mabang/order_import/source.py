@@ -13,6 +13,7 @@ from openpyxl.utils import coordinate_to_tuple, get_column_letter
 from openpyxl.xml.constants import SHEET_MAIN_NS
 from openpyxl.xml.functions import iterparse
 
+from shared.filesystem import display_path_errors, filesystem_path
 from .workbook import OrderImportWorkbookError
 
 
@@ -44,17 +45,21 @@ def source_worksheets(
     *,
     input_label: str = "备货清单",
 ) -> Iterator[tuple[Any, Any]]:
-    if not input_path.is_file() or input_path.suffix.lower() != ".xlsx":
-        raise OrderImportWorkbookError(f"{input_label}必须是存在的 .xlsx 文件")
+    with display_path_errors():
+        source = filesystem_path(input_path)
+        if not source.is_file() or input_path.suffix.lower() != ".xlsx":
+            raise OrderImportWorkbookError(f"{input_label}必须是存在的 .xlsx 文件")
     try:
-        workbook = load_workbook(input_path, read_only=True, data_only=True)
+        with display_path_errors():
+            workbook = load_workbook(source, read_only=True, data_only=True)
     except Exception as exc:
         raise OrderImportWorkbookError(f"无法读取备货清单 XLSX: {type(exc).__name__}: {exc}") from exc
     formula_workbook = None
     try:
         if sheet_name not in workbook.sheetnames:
             raise OrderImportWorkbookError(f"备货清单缺少必需工作表: {sheet_name}")
-        formula_workbook = load_workbook(input_path, read_only=True, data_only=False)
+        with display_path_errors():
+            formula_workbook = load_workbook(source, read_only=True, data_only=False)
         sheet, formula_sheet = workbook[sheet_name], formula_workbook[sheet_name]
         sheet.reset_dimensions()
         formula_sheet.reset_dimensions()
