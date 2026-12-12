@@ -9,7 +9,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import { Plus, Compass, Globe, TerminalSquare, FolderOpen, PanelRight, X, Maximize2, Minimize2, FileText, Image, FileSpreadsheet, File } from "lucide-react";
 import type { FileMetadata, SessionFileRef } from "@lxe/desktop-protocol";
 import { useUiText } from "../../shared/i18n";
-import { closeTab, openToolTab, openTab, restoreLayout, type PreviewLayout, type PreviewTab } from "./layout-state";
+import { closeTab, openStartTab, openToolTab, openTab, previewPanelState, resizePreview, restoreLayout, tabForKey, togglePreview, type PreviewLayout, type PreviewTab } from "./layout-state";
 import { filesApi } from "./api";
 import { ImagePreviewDialog } from "../../shared/ui/image-preview-dialog";
 import { DocumentViewer, viewModes } from "./DocumentViewer";
@@ -115,15 +115,14 @@ export function FilePreviewLayout({ sessionId, children }: { sessionId: string; 
     setImage(undefined);
     update(current => openToolTab(current, { key: id, kind: "browser", name: toolsText.browser, url: tab.url }));
   }, [sessionId, toolsText.browser, update]);
-  const controls = useMemo<Controls>(() => ({ session: sessionId, shown: layout.shown, toggleRef, open, openBrowser, toggle: () => { ++intent.current; focusToggle.current = true; update(current => current.tabs.length ? { ...current, shown: !current.shown } : openTab(current, { key: "start", name: toolsText.start, kind: "start" })); } }), [sessionId, layout.shown, open, openBrowser, update, toolsText.start]);
+  const controls = useMemo<Controls>(() => ({ session: sessionId, shown: layout.shown, toggleRef, open, openBrowser, toggle: () => { ++intent.current; focusToggle.current = true; update(current => togglePreview(current, toolsText.start)); } }), [sessionId, layout.shown, open, openBrowser, update, toolsText.start]);
   useEffect(() => {
     if (!focusToggle.current) return;
     focusToggle.current = false;
     (layout.shown ? hideRef : toggleRef).current?.focus({ preventScroll: true });
   }, [layout.shown]);
-  const active = layout.tabs.find(tab => tab.key === layout.active), full = layout.expanded || room < 720;
+  const { active, visible, full, resizable, width, minWidth, maxWidth } = previewPanelState(layout, sessionId, room);
   const activeReading = active?.ref ? readingState(sessionId, active.key) : undefined;
-  const width = Math.min(layout.width, Math.max(320, room - 400));
   useLayoutEffect(() => { tabsRef.current?.querySelector('[aria-selected="true"]')?.closest('.file-tab')?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [layout, room, sessionId]);
   const close = async (key: string) => {
     ++intent.current; setToolError("");
@@ -135,7 +134,7 @@ export function FilePreviewLayout({ sessionId, children }: { sessionId: string; 
     update(l => closeTab(l, key));
     requestAnimationFrame(() => tabsRef.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus());
   };
-  const start = () => update(current => openTab(current, { key: "start", name: toolsText.start, kind: "start" }));
+  const start = () => update(current => openStartTab(current, toolsText.start));
   const createTool = (kind: "tree" | "terminal" | "browser") => {
     setToolError(""); ++intent.current;
     const tab: PreviewTab = kind === "tree" ? { key: "tree", name: t.files } : { key: `${kind}:${crypto.randomUUID()}`, name: kind === "terminal" ? toolsText.terminal : toolsText.browser, kind };
@@ -182,10 +181,10 @@ export function FilePreviewLayout({ sessionId, children }: { sessionId: string; 
     return () => { unsubscribe?.(); decoding.clear(); };
   }, [toolsText.browser]);
   const label = (tab: PreviewTab) => tab.key === "tree" ? t.files : tab.key === "start" ? toolsText.start : tab.name;
-  return <Context.Provider value={controls}><div className={`file-layout${layout.shown && sessionId ? " has-preview" : ""}${full ? " preview-full" : ""}`} ref={frame} style={{ "--preview-width": `${width}px` } as React.CSSProperties}>
+  return <Context.Provider value={controls}><div className={`file-layout${visible ? " has-preview" : ""}${full ? " preview-full" : ""}`} ref={frame} style={{ "--preview-width": `${width}px` } as React.CSSProperties}>
     <div className="file-layout-main">{children}</div>
-    {layout.shown && sessionId ? <>
-      {!full ? <div className="file-preview-resizer" role="separator" tabIndex={0} aria-label={t.resize} aria-orientation="vertical" aria-valuenow={Math.round(width)} aria-valuemin={320} aria-valuemax={Math.max(320, room - 400)} onKeyDown={e => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); update(l => ({ ...l, width: Math.max(320, Math.min(room - 400, width + (e.key === "ArrowLeft" ? 20 : -20))) })); } }} onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) update(l => ({ ...l, width: Math.max(320, Math.min(room - 400, (frame.current?.getBoundingClientRect().right ?? 0) - e.clientX)) })); }} onPointerUp={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); }} /> : null}
+    {visible ? <>
+      {resizable ? <div className="file-preview-resizer" role="separator" tabIndex={0} aria-label={t.resize} aria-orientation="vertical" aria-valuenow={Math.round(width)} aria-valuemin={minWidth} aria-valuemax={maxWidth} onKeyDown={e => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); update(l => resizePreview(l, width + (e.key === "ArrowLeft" ? 20 : -20), maxWidth)); } }} onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) update(l => resizePreview(l, (frame.current?.getBoundingClientRect().right ?? 0) - e.clientX, maxWidth)); }} onPointerUp={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); }} /> : null}
       <aside className="file-sidebar tool-sidebar-theme" tabIndex={-1} aria-label={t.toggle} onKeyDown={e => {
         if ([...document.querySelectorAll('dialog:modal, [role="menu"], [role="dialog"]')].some(element => element.getClientRects().length > 0)) return;
         const mac = window.lxe?.desktop?.platform === "darwin" || /Mac/.test(navigator.platform);
@@ -194,12 +193,11 @@ export function FilePreviewLayout({ sessionId, children }: { sessionId: string; 
         if (e.key.toLowerCase() === "r") { e.preventDefault(); e.stopPropagation(); e.currentTarget.querySelector<HTMLButtonElement>('[data-preview-refresh]')?.click(); }
       }}>
         <AppCaption kind="tools" width={width + 5} expanded={full}><div className="file-tab-strip"><div className="file-tabs" role="tablist" aria-label={t.openTabs} ref={tabsRef} onKeyDown={e => {
-          const direction = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-          if (!direction && e.key !== "Home" && e.key !== "End") return;
+          const next = tabForKey(layout, e.key);
+          if (!next) return;
           e.preventDefault(); ++intent.current;
-          const index = layout.tabs.findIndex(tab => tab.key === layout.active);
-          const next = layout.tabs[e.key === "Home" ? 0 : e.key === "End" ? layout.tabs.length - 1 : (index + direction + layout.tabs.length) % layout.tabs.length];
-          if (next) { update(l => ({ ...l, active: next.key })); requestAnimationFrame(() => tabsRef.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus()); }
+          update(l => ({ ...l, active: next.key }));
+          requestAnimationFrame(() => tabsRef.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus());
         }}>{layout.tabs.map(tab => <div className={`file-tab${layout.active === tab.key ? " active" : ""}`} role="none" key={tab.key}>
           <Tooltip content={label(tab)}>
             <button className="file-tab-control" role="tab" id={tabId(tab.key)} aria-label={label(tab)} tabIndex={layout.active === tab.key ? 0 : -1}
