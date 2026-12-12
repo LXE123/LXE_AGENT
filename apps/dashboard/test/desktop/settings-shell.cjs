@@ -253,6 +253,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
     assert.equal(await js("document.querySelector('.desktop-integration-fields select').value === 'diagnostic'"), false);
     await js("document.querySelector('.desktop-integration-fields select').value = 'diagnostic'; document.querySelector('.desktop-integration-fields select').dispatchEvent(new Event('change',{bubbles:true}))");
     await selectSection("Models & balance");
+    await click("[data-provider=deepseek] button");
     const key = ".desktop-local-model-card input[type=password]";
     const keySubmit = ".desktop-local-model-card button[type=submit]";
     assert.equal(await js("document.querySelectorAll('.desktop-settings-modal button[type=submit]').length"), 0);
@@ -278,7 +279,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
     await click(".desktop-confirm-dialog button[data-variant=danger]");
     await click(".sidebar-settings-button");
     await selectSection("Models & balance");
-    assert.equal(await js(`document.querySelector('${key}').value`), "");
+    assert.equal(await js(`Boolean(document.querySelector('${key}'))`), false);
     assert.equal(await js("document.querySelectorAll('.desktop-settings-dirty-dot').length"), 0);
   });
 };

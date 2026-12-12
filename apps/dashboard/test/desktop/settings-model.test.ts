@@ -8,7 +8,7 @@ import {
   resetSettingsSection,
   selectZiniaoAppCandidate,
   hasSettingsDraft,
-  hasLocalCredentialDraft,
+  hasLocalCredentialDraft, credentialDraftFor, withCredentialDraft,
   ERP_INTEGRATIONS,
   desktopLoggingSinkView,
   desktopSettingsSectionHasForm,
@@ -96,9 +96,8 @@ describe("desktop settings navigation model", () => {
   test("projects saved state without returning secrets", () => {
     const form = desktopSettingsForm(setupState());
 
-    expect(form.localProvider).toBe("kimi_coding");
+    expect(form.credentialDrafts).toEqual({});
     expect(form.workspaceRoot).toBe("/workspace");
-    expect(form.localApiKey).toBe("");
     expect(form.mabangPassword).toBe("");
     expect(form.feishuAppSecret).toBe("");
   });
@@ -230,7 +229,7 @@ test("clearing one platform preserves all other unsaved credentials and settings
   const next = setupState();
   const current = { ...desktopSettingsForm(next), mabangTmsAccount: "draft-tms", mabangTmsPassword: "secret-tms",
     yacangPassword: "secret-yacang", shangmanTenantId: "draft-id", mabangPassword: "secret-mabang",
-    localApiKey: "draft-key", workspaceRoot: "/draft-workspace" };
+    credentialDrafts: { deepseek: { apiKey: "draft-key", workspaceId: "" } }, workspaceRoot: "/draft-workspace" };
   const result = resetSettingsSection(current, next, "mabangTms");
   expect(result).toEqual({ ...current, mabangTmsAccount: "", mabangTmsPassword: "" });
   expect(current.mabangTmsPassword).toBe("secret-tms");
@@ -245,19 +244,24 @@ test("ERP settings only track credentials after Vietnam parameters move to the t
 });
 
 test("model and device credentials mark their own sections independently of workspace changes", () => {
-  const baseline = { ...desktopSettingsForm(setupState()), bailianWorkspaceId: "ws" };
-  const form = { ...baseline, localProvider: "bailian", localApiKey: "   " };
+  const setup = setupState();
+  const baseline = desktopSettingsForm(setup);
+  const bailian = { provider: "bailian" as const, label: "Bailian", workspace_id: "ws", configured: true };
+  const kimi = setup.local_model_providers[1]!;
+  let form = withCredentialDraft(baseline, bailian, { apiKey: "   " });
   expect(desktopSettingsSectionIsDirty("models", form, baseline)).toBe(false);
-  form.bailianWorkspaceId = "";
+  form = withCredentialDraft(form, bailian, { workspaceId: "" });
   expect(desktopSettingsSectionIsDirty("models", form, baseline)).toBe(true);
-  form.bailianWorkspaceId = "ws";
-  form.localApiKey = "fixture";
-  expect(desktopSettingsSectionIsDirty("models", form, baseline)).toBe(true);
+  form = withCredentialDraft(form, kimi, { apiKey: "fixture" });
+  expect(credentialDraftFor(form, bailian)).toEqual({ apiKey: "", workspaceId: "" });
+  form = withCredentialDraft(form, bailian, { workspaceId: "ws" });
+  expect(credentialDraftFor(form, kimi).apiKey).toBe("fixture");
+  expect(hasLocalCredentialDraft(form)).toBe(true);
   expect(hasSettingsDraft(form, baseline)).toBe(false);
   expect(desktopSettingsSectionIsDirty("account", form, baseline)).toBe(false);
   expect(desktopSettingsSectionIsDirty("account", form, baseline, true)).toBe(true);
+  form = withCredentialDraft(form, kimi, null);
   form.workspaceRoot = "/another";
-  form.localApiKey = "";
-  expect(hasLocalCredentialDraft(form, baseline)).toBe(false);
+  expect(hasLocalCredentialDraft(form)).toBe(false);
   expect(desktopSettingsSectionIsDirty("general", form, baseline)).toBe(true);
 });

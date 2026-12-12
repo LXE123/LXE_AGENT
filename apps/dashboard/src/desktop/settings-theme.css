@@ -86,10 +86,19 @@
 .desktop-settings-theme .desktop-section-heading { padding-right: var(--space-20); margin-bottom: var(--space-8); }
 .desktop-settings-theme .desktop-section-heading h3 { font-size: var(--font-size-title-sm); font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui); }
 .desktop-settings-theme .desktop-section-heading p { margin-top: var(--space-8); max-width: 60ch; color: var(--text-soft); font-size: var(--font-size-ui); line-height: var(--line-height-read); }
-.desktop-settings-theme .desktop-local-model-card { padding-bottom: var(--space-24); border-bottom: 1px solid var(--fill); }
-.desktop-settings-theme .desktop-local-model-heading strong,
+.desktop-credential { border-bottom: 1px solid var(--fill); }
+.desktop-credential-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center; gap: var(--space-12); padding-block: var(--space-12);
+  font-size: var(--font-size-body-sm); overflow-wrap: anywhere;
+}
+.desktop-credential-editor {
+  display: grid; gap: var(--space-12); padding-bottom: var(--space-20);
+}
+@media (max-width: 640px) {
+  .desktop-credential-row { gap: var(--space-8); }
+}
 .desktop-settings-theme .desktop-maintenance-heading strong { color: var(--text); font-size: var(--font-size-body-sm); font-weight: var(--font-weight-medium); }
-.desktop-settings-theme .desktop-local-model-heading > div > span,
 .desktop-settings-theme .desktop-maintenance-heading span { color: var(--text-soft); font-size: var(--font-size-ui); }
 .desktop-settings-theme .desktop-form-hint { max-width: 65ch; font-size: var(--font-size-small); }
 .desktop-settings-theme .desktop-health-grid { grid-template-columns: 1fr; gap: 0; }

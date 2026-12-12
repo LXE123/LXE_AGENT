@@ -11,6 +11,7 @@ import type { DesktopConfirmation } from "./confirmation-dialog";
 import { desktopSuccessNotice, type DesktopNoticeState } from "./notice-model";
 import { initialOnboardingDismissed, storeOnboardingDismissed } from "./onboarding-preference";
 import {
+  withCredentialDraft, type CredentialDraft, type ModelProviderInfo,
   desktopSettingsForm, resetSettingsSection, hasLocalCredentialDraft, hasSettingsDraft,
   type DesktopIntegrationName, type DesktopSettingsFormSection, type DesktopSettingsFormValue, type DesktopSettingsSection, type ErpIntegrationName,
 } from "./settings-model";
@@ -26,6 +27,7 @@ export function useDesktopSettings() {
   const [health, setHealth] = useState<DesktopHealth | null>(null);
   const [cloud, setCloud] = useState<DesktopCloudState | null>(null);
   const [form, setForm] = useState<DesktopSettingsFormValue | null>(null);
+  const [expandedProvider, setExpandedProvider] = useState<DesktopModelProvider | null>(null);
   const [activeErp, setActiveErp] = useState<ErpIntegrationName>("mabangTms");
   const [activeSettingsSection, setActiveSettingsSection] = useState<DesktopSettingsSection>("general");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -122,13 +124,14 @@ export function useDesktopSettings() {
     setForm(current => current && resetSettingsSection(current, setup, section));
   };
   const baseline = desktopSettingsForm(setup);
-  const keyDraft = hasLocalCredentialDraft(form, baseline);
+  const keyDraft = hasLocalCredentialDraft(form);
   const { cloudEnrollment, cloudPassword, cloudBindingDialogOpen } = enrollment.state;
   const enrollmentDraft = !cloudBindingDialogOpen && (cloudEnrollment !== null || cloudPassword.length > 0);
   const closeBlocked = saving || (enrollment.state.cloudActivating && enrollmentDraft);
   const dismissSettings = (): void => {
     setConfirmation(null);
     setNotice(null);
+    setExpandedProvider(null);
     enrollment.reset();
     setSettingsOpen(false);
     setUpdateCheckRequest(0);
@@ -141,30 +144,33 @@ export function useDesktopSettings() {
     }
     dismissSettings();
   };
-  const switchProvider = (provider: DesktopModelProvider) => {
-    updateForm({ localProvider: provider, localApiKey: "", bailianWorkspaceId: baseline.bailianWorkspaceId });
+  const selectProvider = (provider: DesktopModelProvider | null) => {
+    if (saving) return;
+    clearFeedback();
+    setExpandedProvider(provider);
   };
-  const selectProvider = (provider: DesktopModelProvider) => {
-    if (keyDraft) setConfirmation({ kind: "switch-provider", provider });
-    else switchProvider(provider);
+  const editCredential = (info: ModelProviderInfo, patch: Partial<CredentialDraft> | null) => {
+    if (saving) return;
+    clearFeedback();
+    setForm(current => current && withCredentialDraft(current, info, patch));
   };
   const persist = async (
-    target: SettingsSaveTarget, submit: () => Promise<DesktopSetupState>, success?: string,
+    target: DesktopSettingsFormSection | { action: "credential" | "deleteCredential"; info: ModelProviderInfo },
+    submit: () => Promise<DesktopSetupState>, success?: string,
   ): Promise<void> => {
     if (saving) return;
-    setPendingSave(target);
+    setPendingSave(typeof target === "string" ? target : target.action);
     clearFeedback();
     try {
       const next = await submit();
       queryClient.clear();
       setSetup(next);
-      if (target === "credential" || target === "deleteCredential") {
-        if (target === "credential" || !keyDraft) {
-          updateForm({ localApiKey: "", bailianWorkspaceId: desktopSettingsForm(next).bailianWorkspaceId });
-        }
-      } else {
-        setForm(current => current ? resetSettingsSection(current, next, target) : desktopSettingsForm(next));
-      }
+      setForm(current => {
+        if (!current) return desktopSettingsForm(next);
+        return typeof target === "string"
+          ? resetSettingsSection(current, next, target)
+          : withCredentialDraft(current, target.info, null);
+      });
       setHealth(await desktop.getHealth());
       setAppGeneration(value => value + 1);
       if (success) showSuccessNotice(success);
@@ -186,16 +192,14 @@ export function useDesktopSettings() {
     const selected = await desktop.selectZiniaoWebDriverDirectory();
     if (selected) updateForm({ ziniaoWebDriverPath: selected });
   };
-  const providerLabel = (provider: DesktopModelProvider) =>
-    setup.local_model_providers.find(item => item.provider === provider)?.label ?? provider;
-  const saveLocalCredential = (): void => {
-    const apiKey = form.localApiKey.trim();
-    const provider = form.localProvider;
-    if (!apiKey || (provider === "bailian" && !form.bailianWorkspaceId.trim())) return;
-    void persist("credential", () => desktop.saveLocalModelCredential({
-      provider, api_key: apiKey,
-      ...(provider === "bailian" && { workspace_id: form.bailianWorkspaceId.trim() }),
-    }), t.desktop.base.savedLocalKey(providerLabel(provider)));
+  const saveLocalCredential = (info: ModelProviderInfo): void => {
+    const { provider, label } = info;
+    const draft = form.credentialDrafts[provider];
+    if (!draft?.apiKey.trim() || (provider === "bailian" && !draft.workspaceId.trim())) return;
+    void persist({ action: "credential", info }, () => desktop.saveLocalModelCredential({
+      provider, api_key: draft.apiKey.trim(),
+      ...(provider === "bailian" && { workspace_id: draft.workspaceId.trim() }),
+    }), t.desktop.base.savedLocalKey(label));
   };
   const persistSection = (section: DesktopSettingsFormSection): void => {
     const label = section === "general" ? t.desktop.base.workspace : t.desktop.sectionTitles[section];
@@ -212,10 +216,9 @@ export function useDesktopSettings() {
   const clearIntegration = (name: DesktopIntegrationName): void => {
     setConfirmation({ kind: "clear-integration", integration: name, label: t.desktop.integrationNames[name] });
   };
-  const deleteLocalCredential = (provider: DesktopModelProvider): void => {
-    if (saving) return;
-    const label = providerLabel(provider);
-    setConfirmation({ kind: "delete-local-model", provider, label });
+  const deleteLocalCredential = (info: ModelProviderInfo): void => {
+    if (saving || form.credentialDrafts[info.provider]) return;
+    setConfirmation({ kind: "delete-local-model", provider: info.provider, label: info.label });
   };
   const confirmPendingAction = (): void => {
     const pending = confirmation;
@@ -224,14 +227,14 @@ export function useDesktopSettings() {
     if (pending.kind === "discard-settings") {
       setForm(baseline);
       dismissSettings();
-    } else if (pending.kind === "switch-provider") {
-      switchProvider(pending.provider);
     } else if (pending.kind === "diagnostic") {
       persistSection("logging");
     } else if (pending.kind === "clear-integration") {
       void persist(pending.integration, () => desktop.saveSetup(clearIntegrationInput(setup, pending.integration)));
     } else {
-      void persist("deleteCredential", () => desktop.deleteLocalModelCredential(pending.provider),
+      const info = setup.local_model_providers.find(item => item.provider === pending.provider);
+      if (!info) return;
+      void persist({ action: "deleteCredential", info }, () => desktop.deleteLocalModelCredential(pending.provider),
         t.desktop.base.deletedLocalKey(pending.label));
     }
   };
@@ -274,7 +277,7 @@ export function useDesktopSettings() {
   };
 
   return {
-    status: "ready" as const, desktop, setup, form, baseline, enrollmentDraft, keyDraft, health, cloud,
+    status: "ready" as const, desktop, setup, form, baseline, enrollmentDraft, expandedProvider, health, cloud,
     onboarding: !skipWelcome && !onboardingDismissed,
     appGeneration, settingsOpen, activeSettingsSection, activeErp, sectionHeadingRef,
     updateCheckRequest, saveAction, saving, credentialBusy, restarting, confirmation, closeBlocked, error,
@@ -292,7 +295,7 @@ export function useDesktopSettings() {
         setUpdateCheckRequest(value => value + 1);
       },
       updateForm, save, cancelSection, cancelEnrollment: enrollment.reset, selectWorkspace, selectZiniaoApp, selectZiniaoWebDriverDirectory, openLogsDirectory,
-      selectProvider, saveLocalCredential, deleteLocalCredential, clearIntegration,
+      selectProvider, editCredential, saveLocalCredential, deleteLocalCredential, clearIntegration,
       confirmPendingAction, cancelConfirmation: () => setConfirmation(null),
       dismissOnboarding, dismissNotice: () => setNotice(null),
       ...enrollment.actions,

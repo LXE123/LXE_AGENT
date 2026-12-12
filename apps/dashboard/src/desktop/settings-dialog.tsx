@@ -44,7 +44,7 @@ export function DesktopSettingsWorkspace({ settings, preferences }: {
         <fieldset className="desktop-settings-fieldset" disabled={saving}>
           <Panel settings={settings} preferences={preferences} />
         </fieldset>
-        {!desktopSettingsSectionHasForm(activeSettingsSection) && <SettingsFeedback settings={settings} />}
+        {!desktopSettingsSectionHasForm(activeSettingsSection) && activeSettingsSection !== "models" && <SettingsFeedback settings={settings} />}
       </div>
     </div>
   );

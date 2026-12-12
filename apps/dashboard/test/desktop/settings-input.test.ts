@@ -5,7 +5,7 @@ import { setupState } from "./settings-fixture-data";
 
 test("only a modified section can submit and only logging can ask for diagnostic confirmation", () => {
   const baseline = desktopSettingsForm(setupState());
-  const form = { ...baseline, localApiKey: "pending", logProfile: "diagnostic" as const };
+  const form = { ...baseline, credentialDrafts: { deepseek: { apiKey: "pending", workspaceId: "" } }, logProfile: "diagnostic" as const };
   const input = { section: "general" as const, baseline, form, pending: null };
   expect(settingsSaveAction(input)).toBe("hidden");
   expect(settingsSaveAction({ ...input, section: "logging" })).toBe("confirmDiagnostic");
@@ -20,7 +20,7 @@ test("only a modified section can submit and only logging can ask for diagnostic
 test("save and clear isolate every integration, even when initial setup is incomplete", () => {
   const setup = setupState({ complete: false });
   const form = {
-    ...desktopSettingsForm(setup), workspaceRoot: "/draft", localApiKey: "fixture",
+    ...desktopSettingsForm(setup), workspaceRoot: "/draft", credentialDrafts: { deepseek: { apiKey: "fixture", workspaceId: "" } },
     logProfile: "diagnostic" as const, ziniaoVersion: "v5" as const,
     feishuAppSecret: "secret", mabangPassword: "password",
   };

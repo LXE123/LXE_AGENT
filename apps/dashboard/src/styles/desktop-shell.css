@@ -486,29 +486,6 @@
   gap: var(--space-12);
 }
 
-.desktop-local-model-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-16);
-}
-
-.desktop-local-model-heading > div {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.desktop-local-model-heading strong {
-  color: var(--text);
-  font-size: var(--font-size-ui);
-}
-
-.desktop-local-model-heading > div > span {
-  color: var(--text-soft);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-ui);
-}
-
 .desktop-local-model-warning {
   display: flex;
   align-items: flex-start;

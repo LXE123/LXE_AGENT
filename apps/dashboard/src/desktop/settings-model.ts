@@ -70,10 +70,14 @@ export type DesktopSettingsSection =
 
 export type EditableDesktopSettingsSection = Exclude<DesktopSettingsSection, "status" | "appearance" | "models" | "account">;
 
+export type ModelProviderInfo = DesktopSetupState["local_model_providers"][number];
+export interface CredentialDraft {
+  apiKey: string;
+  workspaceId: string;
+}
+
 export interface DesktopSettingsFormValue {
-  localProvider: DesktopModelProvider;
-  localApiKey: string;
-  bailianWorkspaceId: string;
+  credentialDrafts: Partial<Record<DesktopModelProvider, CredentialDraft>>;
   workspaceRoot: string;
   ziniaoCompany: string;
   ziniaoUsername: string;
@@ -97,9 +101,7 @@ export interface DesktopSettingsFormValue {
 }
 
 export const desktopSettingsForm = (state: DesktopSetupState): DesktopSettingsFormValue => ({
-  localProvider: state.local_provider,
-  localApiKey: "",
-  bailianWorkspaceId: state.local_model_providers.find(provider => provider.provider === "bailian")?.workspace_id ?? "",
+  credentialDrafts: {},
   workspaceRoot: state.workspace_root,
   ziniaoCompany: state.ziniao.company,
   ziniaoUsername: state.ziniao.username,
@@ -147,10 +149,26 @@ export const desktopSettingsSectionHasForm = (
 ): section is EditableDesktopSettingsSection | ErpIntegrationName =>
   section === "erp" || Object.hasOwn(SECTION_FIELDS, section);
 
-// Provider selection only chooses the credential editor. Credentials are never sent with saveSetup.
-export function hasLocalCredentialDraft(form: DesktopSettingsFormValue, baseline: DesktopSettingsFormValue): boolean {
-  return form.localApiKey.trim() !== ""
-    || (form.localProvider === "bailian" && form.bailianWorkspaceId.trim() !== baseline.bailianWorkspaceId.trim());
+// Editor-only drafts. Never include credentials in the shared saveSetup payload.
+export function credentialDraftFor(form: DesktopSettingsFormValue, info: ModelProviderInfo): CredentialDraft {
+  return form.credentialDrafts[info.provider] ?? { apiKey: "", workspaceId: info.workspace_id ?? "" };
+}
+
+export function withCredentialDraft(
+  form: DesktopSettingsFormValue, info: ModelProviderInfo, patch: Partial<CredentialDraft> | null,
+): DesktopSettingsFormValue {
+  const drafts = { ...form.credentialDrafts };
+  const draft = { ...credentialDraftFor(form, info), ...patch };
+  if (!patch || (!draft.apiKey.trim() && draft.workspaceId === (info.workspace_id ?? ""))) {
+    delete drafts[info.provider];
+  } else {
+    drafts[info.provider] = draft;
+  }
+  return { ...form, credentialDrafts: drafts };
+}
+
+export function hasLocalCredentialDraft(form: DesktopSettingsFormValue): boolean {
+  return Object.keys(form.credentialDrafts).length > 0;
 }
 
 export function hasSettingsDraft(
@@ -167,7 +185,7 @@ export const desktopSettingsSectionIsDirty = (
   enrollmentDraft = false,
 ): boolean => {
   if (section === "account") return enrollmentDraft;
-  if (section === "models") return hasLocalCredentialDraft(form, baseline);
+  if (section === "models") return hasLocalCredentialDraft(form);
   if (!desktopSettingsSectionHasForm(section)) return false;
   if (section === "erp") return ERP_INTEGRATIONS.some(name => desktopSettingsSectionIsDirty(name, form, baseline));
   return hasSettingsDraft(form, baseline, section);
