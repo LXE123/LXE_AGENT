@@ -66,8 +66,8 @@ test("Electron renderer behavior: component gallery states", async () => {
     const totals: Record<string, number> = {};
     const checks = reports.map(({ theme, errors, passed, contrast, timings }) => {
       expect(errors, theme).toEqual([]);
-      expect(passed, theme).toHaveLength(73);
-      expect(new Set(passed).size, theme).toBe(73);
+      expect(passed, theme).toHaveLength(74);
+      expect(new Set(passed).size, theme).toBe(passed.length);
       expect(passed.filter(name => !name.match(`^[^/]+/${theme}[:/]`))).toEqual([]);
       expect(Object.keys(contrast).sort()).toEqual(["--app-chrome-bg", "--bg", "--field", "--sidebar-bg", "--surface"]);
       for (const [component, ms] of Object.entries(timings)) totals[component] = (totals[component] ?? 0) + ms;

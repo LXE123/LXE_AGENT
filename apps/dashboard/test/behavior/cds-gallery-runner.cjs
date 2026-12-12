@@ -568,6 +568,7 @@ async function runTheme(theme) {
       passed.push(`choice/${theme}: arrow key selects and focuses the raised segment`);
     });
     await visit("menu", async () => {
+      await motion("no-preference");
       const actions = '#menu-actions', sort = '#menu-sort', popup = '[role="menu"]:popover-open';
       const focused = () => js("document.activeElement.textContent");
       const closed = () => wait("!document.querySelector('.ui-popover:popover-open') && !document.querySelector('[aria-haspopup=menu][aria-expanded=true]')");
@@ -589,6 +590,26 @@ async function runTheme(theme) {
         assert.equal(await focused(), label, code);
       }
       passed.push(`menu/${theme}: arrows wrap, skip disabled items, Home and End jump`);
+
+      // Make the exit finish on the same turn as the real ArrowUp, before React
+      // reopens the menu. No wall-clock timing or scripted focus is involved.
+      await js(`document.querySelector('${popup}').style.setProperty('--duration-fast', '5000ms')`);
+      await key("Escape"); await closed();
+      await js(`{
+        const menu = document.querySelector('[role=menu][aria-label="更多操作"]');
+        const exit = menu.getAnimations();
+        if (!exit.some(a => a.transitionProperty === 'display')) throw Error('Missing menu exit transition');
+        document.addEventListener('keydown', () => exit.forEach(a => a.finish()), { capture: true, once: true });
+      }`);
+      await key("Up"); await opened("更多操作");
+      assert.equal(await focused(), "删除", "ArrowUp at the end of the exit transition");
+      await js(`{
+        const menu = document.querySelector('${popup}');
+        menu.getAnimations().forEach(a => a.finish());
+        menu.style.removeProperty('--duration-fast');
+      }`);
+      passed.push(`menu/${theme}: reopening at the exit boundary focuses the last enabled item`);
+
       await key("Escape"); await closed();
       assert.equal(await js("document.activeElement.id"), "menu-actions");
       passed.push(`menu/${theme}: Escape restores trigger focus`);
