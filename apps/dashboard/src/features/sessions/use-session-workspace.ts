@@ -19,8 +19,7 @@ import { moveConversationAttachments, forgetConversationAttachments } from "./at
 import { forgetComposerEditor } from "./ReferenceComposer";
 import { forgetPreviewSession } from "../file-preview/reading-state";
 import type { SkillConversationAction } from "../skills/user-view";
-
-export type SessionWaitingState = "waiting_input" | "waiting_approval";
+import { sessionWaitingStates } from "./session-waiting";
 
 // Event handlers keep their latest closure without invalidating the sidebar on stream ticks.
 function useLatestCallback<A extends unknown[], R>(callback: (...args: A) => R) {
@@ -70,12 +69,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
   const pendingQuestions = dashboardRuntimeReady ? questionsQuery.data?.items : undefined;
   const approvalsQuery = useApprovalsQuery(dashboardRuntimeReady, selectedSessionId);
   const pendingApprovals = dashboardRuntimeReady ? approvalsQuery.data?.items : undefined;
-  const waitingStates = useMemo(() => {
-    const states = new Map<string, SessionWaitingState>();
-    for (const request of pendingQuestions ?? []) states.set(request.session_id, "waiting_input");
-    for (const request of pendingApprovals ?? []) states.set(request.session_id, "waiting_approval");
-    return states;
-  }, [pendingQuestions, pendingApprovals]);
+  const waitingStates = useMemo(() => sessionWaitingStates(pendingQuestions, pendingApprovals), [pendingQuestions, pendingApprovals]);
   const sessionStatuses=useSessionStatus(sessions.items.map(session=>session.session_id),dashboardRuntimeReady,sessionDetailQuery.display,activeSection==="sessions"&&!newConversation);
 
   useEffect(() => {

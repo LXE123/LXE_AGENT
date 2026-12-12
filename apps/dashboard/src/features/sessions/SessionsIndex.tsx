@@ -15,7 +15,7 @@ import { Tooltip } from "../../shared/ui/tooltip";
 import { groupSidebarSessions } from "./model";
 import { isContextMenuKey, useRowMenuPointer, type RowMenuTarget } from "./row-menu";
 import { sessionBranchPath, sessionTree, type SessionBranch } from "./session-tree";
-import type { SessionWaitingState } from "./use-session-workspace";
+import { sessionActionState, sessionRowState, type SessionRowStatuses } from "./session-row-state";
 import "./conversation-theme.css";
 import "./session-tree.css";
 
@@ -23,39 +23,35 @@ function SessionActionsMenu({
   id,
   anchor,
   focusTarget,
-  deletingBlocked,
+  actions,
   error,
-  pending,
   session,
   onClose,
   onDelete,
   onPin,
   onRename,
   onFork,
-  forkDisabled = false,
 }: RowMenuTarget & {
   id: string;
-  deletingBlocked: boolean;
+  actions: ReturnType<typeof sessionActionState>;
   error: string;
-  pending: boolean;
   session: SessionPayload;
   onClose: () => void;
   onDelete: () => void;
   onPin: () => void;
   onRename?: () => void;
   onFork?: () => void;
-  forkDisabled?: boolean;
 }) {
   const t = useUiText();
   return <Menu id={id} open anchor={anchor} focusTarget={focusTarget} placement={anchor === focusTarget ? "bottom-end" : "bottom-start"}
     onOpenChange={onClose} className="session-actions-menu"
     label={t.sessions.actionsFor(session.title || t.common.unnamedSession)}>
-    {onRename && !session.blank && <MenuItem icon={Pencil} disabled={pending} onSelect={onRename}>{t.sessions.rename}</MenuItem>}
-    {onFork && <MenuItem icon={GitFork} disabled={pending || forkDisabled} onSelect={onFork}>{t.sessions.createBranch}</MenuItem>}
-    <MenuItem icon={session.pinned_at > 0 ? PinOff : Pin} disabled={pending} onSelect={onPin}>
+    {onRename && !session.blank && <MenuItem icon={Pencil} disabled={!actions.canRename} onSelect={onRename}>{t.sessions.rename}</MenuItem>}
+    {onFork && <MenuItem icon={GitFork} disabled={!actions.canFork} onSelect={onFork}>{t.sessions.createBranch}</MenuItem>}
+    <MenuItem icon={session.pinned_at > 0 ? PinOff : Pin} disabled={!actions.canPin} onSelect={onPin}>
       {session.pinned_at > 0 ? t.sessions.unpin : t.sessions.pin}
     </MenuItem>
-    <MenuItem icon={Trash2} tone="danger" disabled={pending || deletingBlocked} onSelect={onDelete}>{t.sessions.delete}</MenuItem>
+    <MenuItem icon={Trash2} tone="danger" disabled={!actions.canDelete} onSelect={onDelete}>{t.sessions.delete}</MenuItem>
     {error && <InlineError className="session-actions-error">{error}</InlineError>}
   </Menu>;
 }
@@ -112,7 +108,7 @@ export const SessionsIndex = React.memo(function SessionsIndex({
   waitingStates,
   statusUnavailable = false,
   statusError = "",
-}: {
+}: SessionRowStatuses & {
   embedded?: boolean;
   sessions: SessionPayload[];
   query: string;
@@ -137,10 +133,6 @@ export const SessionsIndex = React.memo(function SessionsIndex({
   onTransientInteractionChange?: (active: boolean) => void;
   visible?: boolean;
   deleteBlockedSessionIds?: readonly string[];
-  statuses?: ReadonlyMap<string,import("@lxe/protocol/session-status").SessionRunSummary>;
-  waitingStates?: ReadonlyMap<string, SessionWaitingState>;
-  statusUnavailable?: boolean;
-  statusError?: string;
 }) {
   const t = useUiText();
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -248,17 +240,23 @@ export const SessionsIndex = React.memo(function SessionsIndex({
     }
   }
 
+  const menuActions = menu && sessionActionState({
+    pending: actionPending,
+    deleteBlocked: blockedIds.has(menu.session.session_id),
+    blank: menu.session.blank,
+    forking,
+    state: statuses?.get(menu.session.session_id)?.state,
+    waiting: !!waitingStates?.has(menu.session.session_id),
+  });
+
   const renderSession = (session: SessionPayload, guides: readonly boolean[] = [], branch?: SessionBranch) => {
     const selected = selectedSessionId === session.session_id;
     const sessionTitle = session.title || t.common.unnamedSession;
     const menuOpen = menu?.session.session_id === session.session_id;
-    const summary = statuses?.get(session.session_id);
-    const failure = statusError || summary?.error;
-    const runState = statusUnavailable || failure || (statuses && !summary) ? "unavailable" : summary?.state ?? "idle";
-    // A stopping run drops its pending request, so it hides the label; the dot keeps the run state first.
-    const waitingState = runState === "stopping" ? undefined : waitingStates?.get(session.session_id);
+    const { runState, waitingState, dotState, failure } = sessionRowState(session.session_id, {
+      statuses, waitingStates, statusUnavailable, statusError,
+    });
     const waitingLabel = waitingState && t.skillTask.states[waitingState];
-    const dotState = runState === "unavailable" ? runState : waitingState ?? runState;
     const statusLabel = failure ? `${t.sessionStatus.syncError}: ${failure}`
       : dotState === waitingState && waitingLabel ? waitingLabel : t.sessionStatus[runState];
     const hasBranches = Boolean(branch?.children.length);
@@ -400,28 +398,24 @@ export const SessionsIndex = React.memo(function SessionsIndex({
           {embedded && hasMore ? <Button variant="ghost" className="workspace-load-more" disabled={loadingMore} onClick={onLoadMore}>{t.workspaces.loadMore}</Button> : null}
         </div>
       ) : null}
-      {menu ? (
+      {menu && menuActions ? (
         <SessionActionsMenu
           key={menu.pointerTime}
           id={menuId}
           anchor={menu.anchor}
           focusTarget={menu.focusTarget}
-          deletingBlocked={blockedIds.has(menu.session.session_id)}
+          actions={menuActions}
           error={pinFailure?.sessionId === menu.session.session_id ? pinFailure.message : ""}
-          pending={actionPending}
           session={menu.session}
           onClose={closeMenu}
           onDelete={() => {
-            if (blockedIds.has(menu.session.session_id)) return;
+            if (!menuActions.canDelete) return;
             setActionError("");
             setConfirmation(menu.session);
           }}
           onPin={() => void pinSelected()}
           onRename={onRenameSession ? () => onRenameSession(menu.session) : undefined}
           onFork={onForkSession ? () => void onForkSession(menu.session) : undefined}
-          forkDisabled={forking || !!menu.session.blank || blockedIds.has(menu.session.session_id)
-            || ["running", "stopping", "queued"].includes(statuses?.get(menu.session.session_id)?.state ?? "")
-            || waitingStates?.has(menu.session.session_id)}
         />
       ) : null}
       {confirmation ? (
