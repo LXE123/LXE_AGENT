@@ -11,11 +11,13 @@ const checkConversation = require("./gallery-conversation.cjs");
 const [profile, url] = process.argv.slice(2);
 app.disableHardwareAcceleration();
 app.setPath("userData", profile);
-const passed = [], errors = [];
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-app.whenReady().then(async () => {
+
+async function runTheme(theme) {
+  const passed = [], errors = [], timings = {};
+  // Each theme owns its input focus, storage and request filter.
   const win = new BrowserWindow({ width: 1340, height: 1000, show: false,
-    webPreferences: { offscreen: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+    webPreferences: { partition: "gallery-" + theme, offscreen: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
   const js = code => win.webContents.executeJavaScript(code).catch(error => {
     throw new Error(`${error.message}\n${code}\n${errors.join("\n")}`);
   });
@@ -25,7 +27,7 @@ app.whenReady().then(async () => {
     callback({ cancel: !local });
   });
   win.webContents.on("console-message", event => { if (event.level === "error") errors.push(event.message); });
-  win.webContents.on("render-process-gone", (_, details) => { console.error(details); app.exit(1); });
+  win.webContents.on("render-process-gone", (_, details) => { console.error(theme, details); app.exit(1); });
   const settle = () => js("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
   const motion = value => win.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-reduced-motion", value }],
@@ -38,29 +40,51 @@ app.whenReady().then(async () => {
     sample.remove();
     return color;
   })()`);
+  const token = (name, prop) => js(`(() => {
+    const el = document.body.appendChild(document.createElement('span'));
+    el.style[${JSON.stringify(prop)}] = 'var(' + ${JSON.stringify(name)} + ')';
+    const value = getComputedStyle(el)[${JSON.stringify(prop)}]; el.remove(); return value;
+  })()`);
   async function wait(code) {
     for (let i = 0; i < 160; i++) { if (await js(code)) return; await delay(25); }
     throw new Error(`Timed out: ${code}\n${await js("document.body.innerText.slice(0, 2000)")}`);
   }
-  async function load(component, theme) {
-    await win.loadURL(`${url}?sample=1&component=${component}&theme=${theme}`);
-    await wait("document.querySelector('.sample-root')");
+  async function load(component, clock = "") {
+    await win.loadURL(`${url}?sample=1&component=${component}&theme=${theme}&clock=${clock}`);
+    await wait("Boolean(document.querySelector('.sample-root'))");
+    assert.equal(await js("document.documentElement.dataset.theme"), theme);
+    assert.ok(await js(`document.body.classList.contains('sample-${component}')`), component);
     if (!win.webContents.debugger.isAttached()) win.webContents.debugger.attach("1.3");
     await win.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
     await js("document.fonts.ready");
     await settle();
     win.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 });
   }
-  async function key(keyCode, modifiers = []) {
+  async function visit(component, check) {
+    const start = performance.now();
+    try {
+      await load(component);
+      const result = await check();
+      timings[component] = Math.round(performance.now() - start);
+      return result;
+    } catch (error) {
+      console.error(`Gallery failed in ${theme}/${component}`, errors);
+      throw error;
+    }
+  }
+  function sendKey(keyCode, modifiers = []) {
     win.webContents.sendInputEvent({ type: "keyDown", keyCode, modifiers });
     if (keyCode === "Enter") win.webContents.sendInputEvent({ type: "char", keyCode: "\r" });
     win.webContents.sendInputEvent({ type: "keyUp", keyCode, modifiers });
+  }
+  async function key(keyCode, modifiers) {
+    sendKey(keyCode, modifiers);
     await settle();
   }
   async function hover(selector, center = false) {
     const point = await js(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw Error("Missing target"); el.scrollIntoView({block:"nearest"}); const r = el.getBoundingClientRect(); return {x:Math.round(r.x + (${center} ? r.width/2 : Math.min(r.width/2, 100))),y:Math.round(r.y + r.height/2)}; })()`);
-    win.webContents.sendInputEvent({ type: "mouseMove", ...point }); await settle();
-    assert.equal(await js(`document.querySelector(${JSON.stringify(selector)}).matches(':hover')`), true, `Hover reached ${selector}`);
+    win.webContents.sendInputEvent({ type: "mouseMove", ...point });
+    await wait(`document.querySelector(${JSON.stringify(selector)})?.matches(':hover')`);
     return point;
   }
   async function click(selector, center = false) {
@@ -72,7 +96,13 @@ app.whenReady().then(async () => {
   async function tabTo(selector) {
     // Traverse the real tab order; no synthetic .focus() or forced pseudo classes.
     for (let i = 0; i < 40; i++) {
-      await key("Tab");
+      // Wait for delivery of this Tab before inspecting focus. Paint-dependent
+      // checks wait for their own animation or frame at the destination.
+      await js(`window.galleryTabUp = false;
+        window.addEventListener("keyup", event => { window.galleryTabUp = event.key === "Tab"; },
+          { once: true, capture: true })`);
+      sendKey("Tab");
+      await wait("window.galleryTabUp");
       if (await js(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`)) {
         assert.equal(await js("document.activeElement.matches(':focus-visible')"), true); return;
       }
@@ -92,8 +122,7 @@ app.whenReady().then(async () => {
     })()`);
   }
   const axNodes = async () => (await win.webContents.debugger.sendCommand("Accessibility.getFullAXTree")).nodes;
-  async function checkTables(theme, token) {
-    await load("table", theme);
+  async function checkTables() {
     const names = ["文件检查结果", "仓库库存", "工具调用记录"];
     const tree = await axNodes();
     for (const name of names) {
@@ -155,8 +184,7 @@ app.whenReady().then(async () => {
     assert.equal(await js("getComputedStyle(document.querySelector('.message-markdown td')).backgroundColor"), await themeColor("--fill"));
     passed.push(`table/${theme}: message Markdown keeps its tiled cell background`);
   }
-  async function checkTabs(theme) {
-    await load("tabs", theme);
+  async function checkTabs() {
     const selected = "document.querySelector('[role=tab][aria-selected=true]')";
     const panel = "document.querySelector('[role=tabpanel]')";
     await tabTo("[role=tab]");
@@ -198,8 +226,7 @@ app.whenReady().then(async () => {
     passed.push(`view-nav/${theme}: native Tab order and current page moves on activation`);
   }
 
-  async function checkToasts(theme, token) {
-    await load("toast", theme);
+  async function checkToasts() {
     // Record which live regions were present without text before the DOM update.
     await js(`window.primed = new WeakSet(); new MutationObserver(() => {
       for (const el of document.querySelectorAll('.ui-toast:empty')) window.primed.add(el);
@@ -271,11 +298,20 @@ app.whenReady().then(async () => {
     await js(`${remaining}.getAnimations().forEach(a => a.finish())`);
     assert.equal(await js("document.querySelectorAll('.ui-toast').length"), 2);
     passed.push(`toast/${theme}: inert exit and surviving toast settles into the gap`);
+    const checkDismissal = async (visible, remainingMs) => {
+      await wait("toastClock.pending === 1");
+      assert.equal(await js(`toastClock.advance(${remainingMs - 1})`), 0, "no early dismissal");
+      assert.equal(await js("document.querySelectorAll('.ui-toast:not([inert])').length"), visible);
+      assert.equal(await js("toastClock.advance(1)"), 1, "one dismissal at the deadline");
+    };
     for (const hold of ["hover", "focus"]) {
-      await load("toast", theme);
+      await load("toast", "toast");
       await click("#toast-pair");
       const first = ".ui-toast[data-tone=success]";
       await wait(`document.querySelector('${first} button') && document.querySelector('.ui-toast[data-tone=neutral] button')`);
+      // Pause part way through so resuming the old deadline cannot pass as a restart.
+      await wait("toastClock.pending === 2");
+      assert.equal(await js("toastClock.advance(300)"), 0);
       await hover(first);
       if (hold === "focus") {
         await js(`document.querySelector('${first} button').focus()`);
@@ -283,19 +319,21 @@ app.whenReady().then(async () => {
       } else {
         await js(`document.querySelector('${first} button').focus(); document.querySelector('#toast-pair').focus()`);
       }
-      // Its unpaused sibling is the clock: it must expire while this toast stays.
+      // Only the unpaused sibling should expire. Its exit animation stays real.
+      await checkDismissal(2, 600);
       await wait("!document.querySelector('.ui-toast[data-tone=neutral]')");
       assert.ok(await js(`document.querySelector('${first}')?.matches('${hold === "focus" ? ":focus-within" : ":hover"}')`));
       if (hold === "focus") await js("document.querySelector('#toast-pair').focus()");
       else await hover("#toast-pair");
+      await checkDismissal(1, 900);
       await wait("!document.querySelector('.ui-toast-region')");
+      assert.equal(await js("toastClock.pending"), 0);
       passed.push(`toast/${theme}: ${hold} pauses independently, leaving restarts dismissal`);
     }
   }
   // Existing conversation suites check standard-size picker spacing and plain quotes.
   // Combine the large type, narrow column and a mixed draft in one gallery visit.
-  async function checkComposer(theme) {
-    await load("composer", theme);
+  async function checkComposer() {
     await click('.gallery-composer-options .ui-segment:has([value="narrow"])');
     await click('.gallery-composer-options .ui-segment:has([value="large"])');
     await click("#quote-summary");
@@ -329,30 +367,18 @@ app.whenReady().then(async () => {
     passed.push(`composer/${theme}: large type, quote removal and toolbar fit with mixed attachments`);
   }
   try {
-    const contrast = {};
-    let composerMs = 0;
-    let conversationMs = 0;
-    let navigationMs = 0, previewMs = 0, dashboardMs = 0;
-    for (const theme of ["light", "dark"]) {
-      const conversationStart = performance.now();
-      passed.push(...await checkConversation({ theme, load, js, wait, settle, click, hover, themeColor }));
-      conversationMs += performance.now() - conversationStart;
+    await visit("conversation", async () => {
+      passed.push(...await checkConversation({ theme, js, wait, settle, click, hover, themeColor }));
+    });
+    const contrast = await visit("focus", () => checkFocus({ win, js, theme, tabTo, click, key, settle }));
+    passed.push(`focus/${theme}: keyboard indicators, pointer modality, contrast and question field growth`);
+    await visit("tabs", checkTabs);
+    await visit("table", checkTables);
+    await visit("toast", checkToasts);
+    await visit("composer", checkComposer);
+    await visit("surface", async () => {
       const surface = id => "document.getElementById(" + JSON.stringify(id) + ")";
       const backing = "getComputedStyle(" + surface("surface-first") + ", '::before')";
-      const token = (name, prop) => js(`(() => {
-        const el = document.body.appendChild(document.createElement('span'));
-        el.style[${JSON.stringify(prop)}] = 'var(' + ${JSON.stringify(name)} + ')';
-        const value = getComputedStyle(el)[${JSON.stringify(prop)}]; el.remove(); return value;
-      })()`);
-      contrast[theme] = await checkFocus({ win, js, theme, load, tabTo, click, key, settle });
-      passed.push(`focus/${theme}: keyboard indicators, pointer modality, contrast and question field growth`);
-      await checkTabs(theme);
-      await checkTables(theme, token);
-      await checkToasts(theme, token);
-      const start = performance.now();
-      await checkComposer(theme);
-      composerMs += performance.now() - start;
-      await load("surface", theme);
       for (const [id, fill, shadow] of [["surface-panel", "--surface", await token("--shadow-sm", "boxShadow")], ["surface-static", "--bg", "none"]]) {
         const style = "getComputedStyle(" + surface(id) + ")";
         assert.equal(await js(style + ".backgroundColor"), await themeColor(fill));
@@ -407,8 +433,8 @@ app.whenReady().then(async () => {
       win.webContents.sendInputEvent({type: "mouseMove", ...raisedPoint});
       await wait(raised + ".backgroundColor === " + JSON.stringify(await themeColor("--surface")) + " && " + raised + ".backgroundImage === " + JSON.stringify(tint));
       passed.push(`surface/${theme}: raised card fill, edge, hover tint and full-width link`);
-
-      await load("tooltip", theme);
+    });
+    await visit("tooltip", async () => {
       const bubble = ".ui-tooltip:popover-open";
       const showing = text => wait(`document.querySelector('${bubble}')?.textContent === ${JSON.stringify(text)}`);
       await js(`(() => {
@@ -447,6 +473,7 @@ app.whenReady().then(async () => {
       await wait(`!document.querySelector('${bubble}')`);
       passed.push(`tooltip/${theme}: neighbour, disabled button and pointer leave`);
       await tabTo("#hint-description");
+      await wait("Object.hasOwn(hintTimes, 'focus')");
       assert.equal(await js("hintTimes.focus"), true);
       await key("Escape");
       await wait(`!document.querySelector('${bubble}')`);
@@ -487,8 +514,8 @@ app.whenReady().then(async () => {
       await wait("document.activeElement === document.querySelector('#hint-menu-trigger')");
       assert.ok(await js(`!document.querySelector('${bubble}')`), "restored focus shows no tooltip");
       passed.push(`tooltip/${theme}: hover and keyboard help preserve open menu until second Escape`);
-
-      await load("feedback", theme);
+    });
+    await visit("feedback", async () => {
       await motion("no-preference");
       await wait("document.querySelector('#feedback-spinners svg').getAnimations()[0]?.playState === 'running'");
       assert.ok(await js(`Array.from(document.querySelectorAll('#feedback-spinners svg')).every(arc => {
@@ -515,9 +542,9 @@ app.whenReady().then(async () => {
           text.getBoundingClientRect().height > 2 * parseFloat(getComputedStyle(text).lineHeight);
       })()`));
       passed.push(`feedback/${theme}: multi-line diagnostic wraps inside the sample`);
-
+    });
+    await visit("field", async () => {
       // Choice controls: solid accent when checked, opaque fill when disabled, arrow keys move the segment.
-      await load("field", theme);
       const fill = await themeColor("--fill");
       const accent = await themeColor("--accent");
       const thumb = await themeColor("--control-thumb");
@@ -539,8 +566,8 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.activeElement.value"), "7");
       assert.equal((await measure(group + " input:checked + .ui-segment-body")).background, thumb);
       passed.push(`choice/${theme}: arrow key selects and focuses the raised segment`);
-
-      await load("menu", theme);
+    });
+    await visit("menu", async () => {
       const actions = '#menu-actions', sort = '#menu-sort', popup = '[role="menu"]:popover-open';
       const focused = () => js("document.activeElement.textContent");
       const closed = () => wait("!document.querySelector('.ui-popover:popover-open') && !document.querySelector('[aria-haspopup=menu][aria-expanded=true]')");
@@ -599,25 +626,19 @@ app.whenReady().then(async () => {
       await key("Escape"); await closed();
       assert.equal(await js("document.activeElement.id"), "filter-trigger");
       passed.push(`menu/${theme}: Tab enters the filter panel and Escape restores trigger focus`);
-
-      const dashboardStart = performance.now();
-      await load("dashboard", theme);
+    });
+    await visit("dashboard", async () => {
       passed.push(...await checkDashboard({ theme, js, wait, click, tabTo, key, measure, token, themeColor,
         insertText: value => win.webContents.insertText(value) }));
-      dashboardMs += performance.now() - dashboardStart;
-
-      const previewStart = performance.now();
-      await load("preview", theme);
+    });
+    await visit("preview", async () => {
       passed.push(...await checkPreview({ theme, js, wait, click, tabTo, key, measure, token, themeColor }));
-      previewMs += performance.now() - previewStart;
-
-      const navigationStart = performance.now();
-      await load("navigation", theme);
+    });
+    await visit("navigation", async () => {
       passed.push(...await checkNavigation({ theme, js, wait, hover, tabTo, key, measure, token }));
-      navigationMs += performance.now() - navigationStart;
-
+    });
+    await visit("tool", async () => {
       // Tool call rows: hover recolours text only, status colour stays, size is stable; keyboard expands.
-      await load("tool", theme);
       for (const status of ["running", "success", "error"]) {
         const selector = `#tool-${status} .tool-op-summary`;
         win.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 }); await settle();
@@ -646,9 +667,16 @@ app.whenReady().then(async () => {
         await click(selector);
         assert.equal(await js(`document.querySelector(${JSON.stringify(selector)}).getAttribute('aria-expanded')`), "false");
       }
-      passed.push(`tool/${theme}: five statuses hover + status colors`, `tool/${theme}: five statuses focus + expand/collapse`);
-    }
-    console.log("LXE_CDS_RESULT=" + JSON.stringify({ passed, errors, contrast, composerMs, conversationMs, navigationMs, previewMs, dashboardMs }));
-    win.destroy(); app.exit(0);
-  } catch (error) { console.error(error.stack || error); win.destroy(); app.exit(1); }
-});
+      passed.push(`tool/${theme}: three statuses hover + status colors`, `tool/${theme}: three statuses focus + expand/collapse`);
+    });
+    return { theme, passed, errors, contrast, timings };
+  } finally {
+    win.destroy();
+  }
+}
+
+app.whenReady().then(async () => {
+  const reports = await Promise.all(["light", "dark"].map(runTheme));
+  console.log("LXE_CDS_RESULT=" + JSON.stringify(reports));
+  app.exit(0);
+}).catch(error => { console.error(error.stack || error); app.exit(1); });
