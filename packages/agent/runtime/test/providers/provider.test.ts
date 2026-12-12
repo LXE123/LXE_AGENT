@@ -1,5 +1,5 @@
 import { messageFixture } from "../message-fixtures";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { arch, platform, release, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -847,19 +847,25 @@ describe("Anthropic-compatible provider", () => {
     ]);
   });
 
-  test("resets the idle watchdog on activity without imposing a total duration limit", async () => {
+  test("resets the idle watchdog on activity without imposing a total duration limit", () => {
     const parent = new AbortController();
+    jest.useFakeTimers();
     const watchdog = new ProviderIdleWatchdog(parent.signal, 30);
-    for (let index = 0; index < 5; index += 1) {
-      await Bun.sleep(15);
+    try {
+      for (let index = 0; index < 5; index += 1) {
+        jest.advanceTimersByTime(15);
+        expect(watchdog.signal.aborted).toBe(false);
+        watchdog.activity();
+      }
+      jest.advanceTimersByTime(29);
       expect(watchdog.signal.aborted).toBe(false);
-      watchdog.activity();
+      jest.advanceTimersByTime(1);
+      expect(watchdog.signal.aborted).toBe(true);
+      expect(watchdog.timedOut()).toBe(true);
+    } finally {
+      watchdog.cleanup();
+      jest.useRealTimers();
     }
-    expect(watchdog.signal.aborted).toBe(false);
-    await Bun.sleep(45);
-    expect(watchdog.signal.aborted).toBe(true);
-    expect(watchdog.timedOut()).toBe(true);
-    watchdog.cleanup();
   });
 
   test("keeps parent cancellation distinct from an idle timeout", () => {

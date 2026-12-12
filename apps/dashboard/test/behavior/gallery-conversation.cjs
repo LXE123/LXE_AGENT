@@ -1,8 +1,7 @@
 const assert = require("node:assert/strict");
 
 // One renderer visit per theme. Each change mounts a fresh production conversation window.
-module.exports = async function checkConversation({ theme, load, js, wait, settle, click, hover, themeColor }) {
-  await load("conversation", theme);
+module.exports = async function checkConversation({ theme, js, wait, settle, click, hover, themeColor }) {
   const passed = [];
   const scene = async name => {
     await js(`(() => {

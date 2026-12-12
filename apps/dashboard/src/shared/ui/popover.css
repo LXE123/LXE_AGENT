@@ -18,14 +18,23 @@
    A closing layer is purely visual, including during a quick reopen. */
 @media (prefers-reduced-motion: no-preference) {
   .ui-popover {
-    transition: opacity var(--duration-fast) var(--ease-out), scale var(--duration-fast) var(--ease-out),
-      display var(--duration-fast) allow-discrete, overlay var(--duration-fast) allow-discrete;
+    transition-property: opacity, scale;
+    transition-duration: var(--duration-fast);
+    transition-timing-function: var(--ease-out);
     transform-origin: left top;
   }
   .ui-popover[data-placement="bottom-end"] { transform-origin: right top; }
   .ui-popover[data-placement="top-start"] { transform-origin: left bottom; }
   .ui-popover[data-placement="top-end"] { transform-origin: right bottom; }
-  .ui-popover:not(:popover-open) { opacity: 0; pointer-events: none; interactivity: inert; }
+  /* Defer hiding only on exit. Reversing display/overlay on the last frame
+     can leave Chromium reporting every menu item as hidden during focus. */
+  .ui-popover:not(:popover-open) {
+    transition-property: opacity, scale, display, overlay;
+    transition-behavior: allow-discrete;
+    opacity: 0;
+    pointer-events: none;
+    interactivity: inert;
+  }
   @starting-style {
     .ui-popover:popover-open { opacity: 0; scale: .98; }
   }

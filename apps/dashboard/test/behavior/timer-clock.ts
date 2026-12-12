@@ -1,6 +1,6 @@
 // One opted-in renderer document, one timer period. Leave animation frames,
 // input events, Date.now() and all other delays on the browser's real clock.
-const periods = { requests: 5_000, task: 4_000, scrollbar: 800 };
+const periods = { requests: 5_000, task: 4_000, scrollbar: 800, toast: 900 };
 
 export function installTimerClock(name: string | null) {
   if (!name) return;

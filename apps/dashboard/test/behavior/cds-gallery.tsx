@@ -33,6 +33,7 @@ import { tool } from "../features/sessions/conversation-fixture";
 import { Navigation } from "./gallery-navigation";
 import { DashboardSample } from "./gallery-dashboard";
 import { PreviewSample } from "./gallery-preview";
+import { installTimerClock } from "./timer-clock";
 import "../../src/styles.css";
 import "../../src/desktop/settings-theme.css";
 import "../../src/features/sessions/sidebar-theme.css";
@@ -75,6 +76,9 @@ const params = new URLSearchParams(location.search);
 const familyFrom = (value: string | null): Family => families.find(item => item.id === value)?.id ?? "field";
 const initialFamily = familyFrom(params.get("component"));
 const sample = params.get("sample") === "1";
+if (sample && initialFamily === "toast" && params.get("clock") === "toast") {
+  Object.assign(window, { toastClock: installTimerClock("toast") });
+}
 const theme = params.get("theme") === "dark" ? "dark" : "light";
 document.documentElement.dataset.theme = sample ? theme : "light";
 document.body.className = sample ? `cds-sample-body sample-${initialFamily}` : "cds-gallery-body";
