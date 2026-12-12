@@ -26,7 +26,7 @@ const allowed = {
   "shared/ui/date-field.tsx": 3, // calendar month navigation and day cell.
   "features/file-preview/FileTree.tsx": 1, // file tree entry.
   "features/file-preview/OpenFileButton.tsx": 2, // split open-with control.
-  "features/file-preview/Sidebar.tsx": 2, // file tab or its close control.
+  "features/file-preview/PreviewTabs.tsx": 2, // file tab or its close control.
   "features/runtime-status/view.tsx": 2, // runtime status row, runtime status trigger.
   "features/sessions/ComposerCandidateMenu.tsx": 2, // composer file picker navigation.
   "features/sessions/MessageQuoteRow.tsx": 2, // quote preview row with comment indicator, selectable multiline quotation.

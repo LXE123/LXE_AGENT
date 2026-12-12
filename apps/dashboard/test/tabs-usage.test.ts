@@ -18,7 +18,7 @@ test("shared tabs own panel navigation and feature styles only position the stri
     const role = tag.attributes.properties.find(attr => isJsxAttribute(attr) && attr.name.getText() === "role");
     if (!role || !/["']tab(?:list)?["']/.test(role.getText())) return;
     // The document strip has closable files, per-document state and a new-tab button.
-    if (file === "features/file-preview/Sidebar.tsx" && /className="file-(?:tabs|tab-control)"/.test(tag.getText())) return;
+    if (file === "features/file-preview/PreviewTabs.tsx" && /className="file-(?:tabs|tab-control)"/.test(tag.getText())) return;
     customTabs.push(file + " " + role.getText());
   });
   expect(tabs).toBeGreaterThanOrEqual(1);

@@ -20,6 +20,7 @@
 | 检查会话草稿、工具栏、提问与审批 | [会话输入框](components/composer.md) |
 | 对照用户气泡、执行过程、回答和文件的布局 | [会话消息](components/conversation.md) |
 | 检查会话分支、等待徽标与菜单焦点 | [会话侧栏](components/session-sidebar.md) |
+| 检查右侧预览的标签、窄窗和文件缺失提示 | [文件预览](components/file-preview.md) |
 | 选择复选框、多选项块、开关或分段单选组 | [选择控件](components/choice.md) |
 | 选择操作菜单、单选菜单与自定义浮层 | [菜单与浮层](components/menu.md) |
 | 选择状态标签的颜色、尺寸和图标 | [状态标签](components/badge.md) |

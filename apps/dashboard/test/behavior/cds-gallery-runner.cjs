@@ -3,6 +3,7 @@
 // covers the conversation, composer, choice controls, menus, feedback, tooltips and navigation.
 const { app, BrowserWindow } = require("electron");
 const assert = require("node:assert/strict");
+const checkPreview = require("./gallery-preview.cjs");
 const checkNavigation = require("./gallery-navigation.cjs");
 const checkFocus = require("./gallery-focus.cjs");
 const checkConversation = require("./gallery-conversation.cjs");
@@ -311,7 +312,7 @@ app.whenReady().then(async () => {
     const contrast = {};
     let composerMs = 0;
     let conversationMs = 0;
-    let navigationMs = 0;
+    let navigationMs = 0, previewMs = 0;
     for (const theme of ["light", "dark"]) {
       const conversationStart = performance.now();
       passed.push(...await checkConversation({ theme, load, js, wait, settle, click, hover, themeColor }));
@@ -577,6 +578,11 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.activeElement.id"), "filter-trigger");
       passed.push(`menu/${theme}: Tab enters the filter panel and Escape restores trigger focus`);
 
+      const previewStart = performance.now();
+      await load("preview", theme);
+      passed.push(...await checkPreview({ theme, js, wait, click, tabTo, key, measure, token, themeColor }));
+      previewMs += performance.now() - previewStart;
+
       const navigationStart = performance.now();
       await load("navigation", theme);
       passed.push(...await checkNavigation({ theme, js, wait, hover, tabTo, key, measure, token }));
@@ -614,7 +620,7 @@ app.whenReady().then(async () => {
       }
       passed.push(`tool/${theme}: five statuses hover + status colors`, `tool/${theme}: five statuses focus + expand/collapse`);
     }
-    console.log("LXE_CDS_RESULT=" + JSON.stringify({ passed, errors, contrast, composerMs, conversationMs, navigationMs }));
+    console.log("LXE_CDS_RESULT=" + JSON.stringify({ passed, errors, contrast, composerMs, conversationMs, navigationMs, previewMs }));
     win.destroy(); app.exit(0);
   } catch (error) { console.error(error.stack || error); win.destroy(); app.exit(1); }
 });

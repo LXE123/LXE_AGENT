@@ -1,8 +1,9 @@
-import { app, BrowserWindow, webContents } from "electron";
+import { app, BrowserWindow, ipcMain, webContents } from "electron";
 import { strict as assert } from "node:assert";
 import { createServer } from "node:http";
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { IPC_CHANNELS } from "../../src/ipc-channels";
 import { ManualToolsService } from "../../src/main/manual-tools/service";
 import { registerTeamSkillsGuest } from "../../src/main/app-shell/team-skills-view";
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
@@ -16,6 +17,7 @@ void app.whenReady().then(async () => {
   const root = resolve(process.argv[3]!), workspace = join(profile, "工作区 space"); mkdirSync(workspace, { recursive: true }); writeFileSync(join(workspace, "cwd-marker.txt"), "workspace marker");
   const win = new BrowserWindow({ show: true, width: 1200, height: 820, webPreferences: { preload: join(root, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, webviewTag: true } });
   const service = new ManualToolsService(() => win, root, async id => id === "missing" ? undefined : id === "isolated" ? profile : workspace); service.register();
+  ipcMain.handle(IPC_CHANNELS.getWorkspaceApplications, () => []);
   registerTeamSkillsGuest(win.webContents, service.browsers);
   const externalRequests: string[] = [];
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -112,8 +114,8 @@ void app.whenReady().then(async () => {
     await js("document.documentElement.dataset.theme='dark'"); await delay(100);
     writeFileSync(join(profile, "start-dark.png"), (await win.webContents.capturePage()).toPNG());
     await js("document.documentElement.dataset.theme='light'");
-    await click('.tools-start button:nth-of-type(1)'); await wait(() => js("document.body.innerText.includes('notes.txt')"), "files"); passed.push("direct workspace file entry");
-    await click('[aria-label="新标签页"]'); await click('.tools-start button:nth-of-type(2)');
+    await click('.tools-start-card:nth-child(1) button'); await wait(() => js("document.body.innerText.includes('notes.txt')"), "files"); passed.push("direct workspace file entry");
+    await click('[aria-label="新标签页"]'); await click('.tools-start-card:nth-child(2) button');
     await wait(() => js("!!document.querySelector('.xterm-helper-textarea')"), "terminal mount");
     const terminalId = await js("JSON.parse(localStorage.getItem('lxe.file-preview.v1.a')).active");
     await wait(() => service.terminals.get("a", terminalId)?.shell, "PTY ready");
@@ -146,7 +148,7 @@ void app.whenReady().then(async () => {
     await delay(600);
     await service.call({ operation: "terminal.write", input: { sessionId: "a", id: terminalId, data: process.platform === "win32" ? "Write-Output ('CTRL_' + 'OK')\r" : "printf '%s%s\\n' 'CTRL_' 'OK'\r" } });
     await wait(() => terminal().output.includes("CTRL_OK"), "Ctrl+C").catch(error => { console.error(JSON.stringify(terminal())); throw error; }); passed.push("resize and Ctrl+C");
-    await click('[aria-label="新标签页"]'); await click('.tools-start button:nth-of-type(3)'); await wait(async () => Boolean(await activeGuest()), "sidebar webview");
+    await click('[aria-label="新标签页"]'); await click('.tools-start-card:nth-child(3) button'); await wait(async () => Boolean(await activeGuest()), "sidebar webview");
     const externalButton = '[aria-label="用系统浏览器打开"]';
     assert.equal(await js(`document.querySelector(${JSON.stringify(externalButton)}).disabled`), true);
     const browserId = await js("JSON.parse(localStorage.getItem('lxe.file-preview.v1.a')).active");
@@ -177,7 +179,7 @@ void app.whenReady().then(async () => {
     const newBrowser = async (sessionId: string, path: string) => {
       await js("window.toolsFixture.setSession(" + JSON.stringify(sessionId) + ")");
       await click('[aria-label="工具侧栏"]');
-      await click('.tools-start button:nth-of-type(3)');
+      await click('.tools-start-card:nth-child(3) button');
       const id = await js("JSON.parse(localStorage.getItem(" + JSON.stringify("lxe.file-preview.v1." + sessionId) + ")).active");
       await wait(async () => Boolean(await activeGuest()), "new workspace guest");
       await service.call({ operation: "browser.navigate", input: { sessionId, id, url: address + path } });
