@@ -13,6 +13,7 @@ const require = createRequire(import.meta.url);
 beforeAll(async () => {
   output = mkdtempSync(resolve(tmpdir(), "lxe-renderer-build-"));
   ({ server, url } = await serveRenderer(output));
+  await Bun.write(resolve(output, "chat-image.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="576" height="1024"><rect width="100%" height="100%" fill="teal"/></svg>');
 }, 120_000);
 afterAll(async () => {
   try { await worker?.close(); }

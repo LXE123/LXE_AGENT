@@ -161,6 +161,7 @@
 }
 .sent-image-dialog::backdrop { backdrop-filter: blur(1.25px); }
 .sent-image-dialog {
+  overflow: hidden;
   flex-direction: column;
   width: 100%;
   max-width: none;
@@ -180,19 +181,19 @@
   }
   .sent-image-dialog[open], .sent-image-dialog[open]::backdrop { transition-duration: var(--duration-base); }
   .sent-image-dialog:not([open]), .sent-image-dialog:not([open])::backdrop { opacity: 0; pointer-events: none; }
-  .sent-image-dialog :is(.image-preview-stage, .file-image) img {
+  .sent-image-dialog .image-preview-stage img {
     transition: scale var(--duration-fast) var(--ease-out);
   }
-  .sent-image-dialog[open] :is(.image-preview-stage, .file-image) img { transition-duration: var(--duration-base); }
-  .sent-image-dialog:not([open]) :is(.image-preview-stage, .file-image) img { scale: .98; }
+  .sent-image-dialog[open] .image-preview-stage img { transition-duration: var(--duration-base); }
+  .sent-image-dialog:not([open]) .image-preview-stage img { scale: .98; }
   @starting-style {
     .sent-image-dialog[open], .sent-image-dialog[open]::backdrop { opacity: 0; }
-    .sent-image-dialog[open] :is(.image-preview-stage, .file-image) img { scale: .98; }
+    .sent-image-dialog[open] .image-preview-stage img { scale: .98; }
   }
 }
 .image-preview-toolbar {
   position: absolute;
-  inset: 8px 10px auto;
+  inset: var(--space-8) var(--space-12) auto;
   z-index: 1;
   display: flex;
   align-items: center;
@@ -203,16 +204,21 @@
 :root:has(.desktop-platform-darwin) .image-preview-toolbar {
   inset-inline-start: 78px; /* Clear the native traffic lights. */
 }
-.image-preview-info {
-  pointer-events: auto;
-  background: color-mix(in srgb, var(--surface-popover) 94%, transparent);
-  border-radius: var(--radius-full);
-}
-.image-preview-toolbar > .image-preview-close {
-  pointer-events: auto;
-}
-.image-preview-info {
+.image-preview-toolbar, .image-zoom, .image-preview-stage { user-select: none; }
+.image-preview-info, .image-preview-actions, .image-zoom {
   display: flex;
+  align-items: center;
+  pointer-events: auto;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--surface-popover) 96%, transparent);
+  box-shadow: var(--shadow-md);
+}
+.image-preview-actions, .image-zoom {
+  flex: none;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+.image-preview-info {
   align-items: center;
   gap: var(--space-10);
   min-width: 0;
@@ -230,16 +236,50 @@
 .image-preview-name > span:nth-child(2) { flex-shrink: 0; max-width: 12ch; }
 .image-preview-source { flex: none; color: var(--text-soft); font-size: var(--font-size-small); }
 .image-preview-stage {
+  position: absolute;
+  inset: 64px var(--space-16);
   pointer-events: none;
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  place-items: center;
-  padding: 52px var(--space-24);
+  overflow: hidden;
 }
-.image-preview-stage > img { pointer-events: auto; display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+.image-preview-stage > img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: zoom-in;
+  max-width: none;
+  max-height: none;
+  -webkit-user-drag: none;
+}
+.image-preview-stage > img[data-movable] { cursor: grab; }
+.image-preview-stage > img[data-movable]:active { cursor: grabbing; }
+.image-zoom {
+  position: absolute;
+  bottom: var(--space-12);
+  left: 50%;
+  translate: -50% 0;
+  font-variant-numeric: tabular-nums;
+}
+.image-zoom-value { width: 60px; }
+.image-zoom-divider {
+  height: var(--space-16);
+  width: 1px;
+  background: var(--border);
+  margin-inline: var(--space-4);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .image-preview-toolbar, .image-zoom {
+    transition: opacity var(--duration-fast) var(--ease-out);
+  }
+}
+.sent-image-dialog.is-idle:not(:has(:focus-visible, [aria-expanded="true"], .image-preview-toolbar:hover, .image-zoom:hover)) :is(.image-preview-toolbar, .image-zoom) {
+  opacity: 0;
+}
 .image-preview-error {
+  position: absolute;
+  bottom: 56px;
   align-self: center;
   max-width: calc(100% - 32px);
   margin: 0 0 var(--space-16);

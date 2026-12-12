@@ -566,6 +566,7 @@
 }
 
 .chat-markdown-image img {
+  cursor: zoom-in;
   display: block;
   max-width: 100%;
   max-height: min(320px, 50vh);

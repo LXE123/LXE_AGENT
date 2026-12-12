@@ -12,7 +12,7 @@ import { Image as ImageIcon } from "lucide-react";
 import type { DesktopDraftAttachmentPayload, DesktopInputAttachmentPayload } from "@lxe/desktop-protocol";
 import { queryError, useAttachmentPreviewQuery, useDraftImagePreviewQuery } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
-import { ImagePreviewDialog, useImageDialog, type ImageDialogControl } from "../../shared/ui/image-preview-dialog";
+import { ImageViewer, useImageDialog, type ImageDialogControl } from "../../shared/ui/image-preview-dialog";
 import { FileAttachmentIcon, FileAttachmentInfo } from "./file-attachment-display";
 
 export function partitionSentAttachments(items: readonly DesktopInputAttachmentPayload[]) {
@@ -24,7 +24,7 @@ export function partitionSentAttachments(items: readonly DesktopInputAttachmentP
 
 function usePreview(sessionId: string | undefined, id: string, variant: "thumbnail" | "expanded", enabled: boolean) {
   const query = useAttachmentPreviewQuery(sessionId, id, variant, enabled);
-  return { url: query.data?.data_url ?? "", source: query.data?.source, error: queryError(query.error) };
+  return { url: query.data?.data_url ?? "", source: query.data?.source, loading: query.isFetching, error: queryError(query.error) };
 }
 
 function ImagePreview({ attachment, sessionId, thumbnail, dialog }: {
@@ -32,13 +32,16 @@ function ImagePreview({ attachment, sessionId, thumbnail, dialog }: {
 }) {
   const preview = usePreview(sessionId, attachment.attachment_id, "expanded", true);
   const t = useUiText();
-  return <ImagePreviewDialog note={preview.source === "history" ? t.conversation.historicalImage : preview.source === "current_file" ? t.conversation.currentImageFile : undefined} attachment={attachment} url={preview.url || thumbnail} error={preview.error} dialog={dialog} />;
+  const panel = usePreviewSidebar();
+  return <ImageViewer loading={preview.loading}
+    actions={panel && sessionId && <OpenFileButton viewer file={{ session_id: sessionId, kind: "attachment", id: attachment.attachment_id }} />}
+    note={preview.source === "history" ? t.conversation.historicalImage : preview.source === "current_file" ? t.conversation.currentImageFile : undefined} name={attachment.name} url={preview.url || thumbnail} error={preview.error} dialog={dialog} />;
 }
 
 export function DraftImagePreview({ attachment, dialog }: { attachment: DesktopDraftAttachmentPayload; dialog: ImageDialogControl }) {
   const preview = useDraftImagePreviewQuery(attachment.attachment_id, "expanded");
   const error = queryError(preview.error);
-  return <ImagePreviewDialog attachment={attachment} url={preview.data?.data_url || attachment.preview_data_url || ""}
+  return <ImageViewer name={attachment.name} url={preview.data?.data_url || attachment.preview_data_url || ""}
     error={error} loading={preview.isFetching} dialog={dialog} />;
 }
 

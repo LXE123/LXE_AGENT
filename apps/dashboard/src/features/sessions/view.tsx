@@ -120,7 +120,7 @@ export function SessionDetailView({
   const openMarkdownFile = useMemo(() => {
     if (!messageSessionId || !openPreview) return null;
     return { directory, sessionId: messageSessionId, open({ kind, path, line, endLine }: WorkspaceFileLink) {
-      void openPreview({ session_id: messageSessionId, kind, path }, undefined, "sidebar", line, endLine);
+      void openPreview({ session_id: messageSessionId, kind, path }, undefined, "dialog", line, endLine);
     } };
   }, [messageSessionId, openPreview, directory]);
   const rows = display?.rows ?? conversationRows(detail ?? { items: [], turns: [] },

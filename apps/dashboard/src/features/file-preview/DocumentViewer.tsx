@@ -1,3 +1,5 @@
+import { ImageViewer, type ImageDialogControl } from "../../shared/ui/image-preview-dialog";
+import { MenuItem } from "../../shared/ui/menu";
 import { Notice } from "../../shared/ui/notice";
 import { EmptyState, LoadingState } from "../../shared/ui/feedback";
 import { Button, IconButton } from "../../shared/ui/button";
@@ -39,9 +41,14 @@ export function viewModes(name: string): ViewMode[] {
   return languageForPath(name) || ["ps1", "rs", "go", "c", "cpp", "h", "java", "rb"].includes(ext ?? "") ? ["code", "plain"] : ["txt", "log", "ini", "env", "gitignore"].includes(ext ?? "") ? ["plain"] : ["unsupported"];
 }
 function useImageUrl(bytes: Uint8Array | undefined, extension: string) {
-  const [url, setUrl] = useState("");
-  useEffect(() => { if (!bytes) return; const value = createImageUrl(bytes, extension); setUrl(value); return () => URL.revokeObjectURL(value); }, [bytes, extension]);
-  return url;
+  const [source, setSource] = useState<{ bytes: Uint8Array; url: string }>();
+  useEffect(() => {
+    if (!bytes) { setSource(undefined); return; }
+    const url = createImageUrl(bytes, extension);
+    setSource({ bytes, url });
+    return () => URL.revokeObjectURL(url);
+  }, [bytes, extension]);
+  return source && source.bytes === bytes ? source.url : "";
 }
 function LocalImage({ handle, src, alt }: { handle: string; src: string; alt?: string }) {
   const [bytes, setBytes] = useState<Uint8Array>(), [error, setError] = useState("");
@@ -54,7 +61,7 @@ function LocalImage({ handle, src, alt }: { handle: string; src: string; alt?: s
   const url = useImageUrl(bytes, `.${src.split(/[?#]/)[0]?.split(".").pop()?.toLowerCase()}`);
   return url ? <img src={url} alt={alt ?? ""} /> : <span title={error} data-preview-pending-image={!error || undefined}>{alt ?? src}{error ? ` (${error})` : ""}</span>;
 }
-function ImageViewer({ bytes, extension, name, state, failed }: { bytes: Uint8Array; extension: string; name: string; state: ReadingState; failed(error: unknown): void }) {
+function SidebarImage({ bytes, extension, name, state, failed }: { bytes: Uint8Array; extension: string; name: string; state: ReadingState; failed(error: unknown): void }) {
   const url = useImageUrl(bytes, extension), viewport = useRef<HTMLDivElement>(null);
   const [naturalWidth, setNaturalWidth] = useState(0), [width, setWidth] = useState(420);
   const fit = naturalWidth ? (width - 32) / naturalWidth * 100 : 100, { zoom, change } = useZoom(state, viewport, fit);
@@ -110,12 +117,14 @@ function PagedText({ preview, state, mode, wrap, isActive, failed, fromStart }: 
   }, [busy, targetLine, firstLine, mode, state]);
   useLayoutEffect(() => {
     const element = viewport.current;
-    if (!element || !saved.current) return;
+    // A resize can run after readText resolves but before React commits the text.
+    // Never consume the saved position against the empty loading viewport.
+    if (busy || !element || !saved.current) return;
     const restore = () => {
       if (!saved.current) return;
       element.scrollTop = saved.current.top; element.scrollLeft = saved.current.left;
       const pendingImages = element.querySelector('[data-preview-pending-image]') || [...element.querySelectorAll('img')].some(image => !image.complete);
-      if (!restoring.current && (!pendingImages || saved.current.top === 0 && saved.current.left === 0)) saved.current = null;
+      if (!pendingImages || saved.current.top === 0 && saved.current.left === 0) saved.current = null;
     };
     restore();
     const observer = new ResizeObserver(restore);
@@ -145,10 +154,10 @@ function PagedText({ preview, state, mode, wrap, isActive, failed, fromStart }: 
     </div>
   </div>;
 }
-export function DocumentViewer({ file, name, state, resolved }: { file: SessionFileRef; name: string; state: ReadingState; resolved?(metadata: FileMetadata): void }) {
+export function DocumentViewer({ file, name, state, resolved, imageDialog }: { imageDialog?: ImageDialogControl; file: SessionFileRef; name: string; state: ReadingState; resolved?(metadata: FileMetadata): void }) {
   const t = useUiText().filePreview, [metadata, setMetadata] = useState<FileMetadata>();
   const modes = metadata ? metadata.kind === "unsupported" ? ["unsupported" as const] : viewModes("file" + metadata.extension) : viewModes(name);
-  const [mode, setMode] = useState<ViewMode>(state.mode && modes.includes(state.mode) ? state.mode : modes[0]!);
+  const [mode, setMode] = useState<ViewMode>(!imageDialog && state.mode && modes.includes(state.mode) ? state.mode : modes[0]!);
   const [wrap, setWrap] = useState(state.wrap), [revision, setRevision] = useState(0), [preparedMode, setPreparedMode] = useState<ViewMode>(), [preview, setPreview] = useState<PreparedPreview>(), [bytes, setBytes] = useState<Uint8Array>(), [error, setError] = useState<FileFailure>(), [fonts, setFonts] = useState(false);
   const key = JSON.stringify(file), textMode = ["rendered", "plain", "code"].includes(mode);
   const fatal = useRef<(error: unknown) => void>(() => {}), force = useRef(false), onResolved = useRef(resolved); onResolved.current = resolved;
@@ -203,6 +212,35 @@ export function DocumentViewer({ file, name, state, resolved }: { file: SessionF
   useEffect(() => { if (availability.previewError && preview) fatal.current(new FilePreviewError(availability.previewError)); }, [availability.previewError, preview]);
   const labels: Record<ViewMode, string> = { rendered: t.rendered, plain: t.plain, code: metadata?.kind === "html" ? t.htmlSource : t.code, image: t.imageView, table: t.tableView, pdf: "PDF", html: t.html, unsupported: "" };
   const path = metadata?.displayPath ?? name, split = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  const imageUrl = useImageUrl(imageDialog && mode === "image" ? bytes : undefined, preview?.metadata.extension ?? "");
+  const content = <div className="file-document-content">
+      {error ? <FileFailurePanel failure={error} name={name} retry={refresh} /> : !preview || preparedMode !== mode || !textMode && !bytes ? <LoadingState>{t.loading}</LoadingState> : <PreviewBoundary key={mode === "code" ? preview.metadata.key : preview.handle} failed={cause => fatal.current(cause)}><Suspense fallback={<LoadingState>{t.loading}</LoadingState>}>
+        {preview.metadata.kind === "unsupported" ? <EmptyState action={<OpenFileButton file={file} label />}>{t.unsupported}</EmptyState>
+          : textMode ? <PagedText key={mode} preview={preview} state={state} mode={mode} wrap={wrap} isActive={() => liveHandle.current === preview.handle} failed={cause => fatal.current(cause)} fromStart={() => {
+            delete state.scroll[mode]; if (state.lineRequest) delete state.lineRequest.line;
+            state.loadedLines = 0; setPreview(undefined); refresh();
+          }} />
+          : mode === "image" ? <SidebarImage bytes={bytes!} extension={preview.metadata.extension} name={name} state={state} failed={cause => fatal.current(cause)} />
+          : mode === "pdf" ? <PdfViewer bytes={bytes!} state={state} failed={cause => fatal.current(cause)} />
+          : mode === "html" ? <HtmlViewer handle={preview.handle} bytes={bytes!}
+            reload={() => { if (liveHandle.current === preview.handle) refresh(); }}
+            failed={cause => { if (liveHandle.current === preview.handle) fatal.current(cause); }} />
+          : <ExcelViewer bytes={bytes!} name={name} state={state} failed={cause => fatal.current(cause)} />}
+      </Suspense></PreviewBoundary>}
+    </div>;
+  if (imageDialog) {
+    const showingImage = mode === "image" && !error;
+    return <ImageViewer dialog={imageDialog} name={(metadata?.name ?? name).split(/[\\/]/).pop() || name} path={path}
+      url={imageUrl} loading={showingImage && !imageUrl} onDecodeError={cause => fatal.current(cause)}
+      note={preview?.metadata.source === "history" && <>{t.history} <FileAvailabilityBadge file={file} history /></>}
+      actions={<OpenFileButton file={file} viewer>
+        <MenuItem icon={RefreshCw} onSelect={refresh}>{t.refresh}</MenuItem>
+        {modes.filter(value => value !== mode).map(value => <MenuItem key={value} onSelect={() => setMode(value)}>{labels[value]}</MenuItem>)}
+        {textMode && <MenuItem icon={WrapText} onSelect={() => { state.wrap = !wrap; setWrap(!wrap); }}>{t.wrap}</MenuItem>}
+      </OpenFileButton>}>
+      {showingImage ? null : content}
+    </ImageViewer>;
+  }
   return <section className="file-document">
     <header className="file-document-toolbar"><span className="file-display-path" title={path}><span>{path.slice(0, split + 1)}</span>{path.slice(split + 1)}</span>
       {modes.length > 1 ? <select aria-label={t.view} value={mode} onChange={e => { const value = e.target.value as ViewMode; state.mode = value; setMode(value); }}>{modes.map(value => <option key={value} value={value}>{labels[value]}</option>)}</select> : null}
@@ -212,20 +250,6 @@ export function DocumentViewer({ file, name, state, resolved }: { file: SessionF
     </header>
     {fonts && preview?.missingFonts.length ? <div className="file-preview-note" role="status">{t.fonts}{preview.missingFonts.join(", ")}</div> : null}
     {preview?.metadata.source === "history" ? <div className="file-preview-note">{t.history} <FileAvailabilityBadge file={file} history /></div> : null}
-    <div className="file-document-content">
-      {error ? <FileFailurePanel failure={error} name={name} retry={refresh} /> : !preview || preparedMode !== mode || !textMode && !bytes ? <LoadingState>{t.loading}</LoadingState> : <PreviewBoundary key={mode === "code" ? preview.metadata.key : preview.handle} failed={cause => fatal.current(cause)}><Suspense fallback={<LoadingState>{t.loading}</LoadingState>}>
-        {preview.metadata.kind === "unsupported" ? <EmptyState action={<OpenFileButton file={file} label />}>{t.unsupported}</EmptyState>
-          : textMode ? <PagedText key={mode} preview={preview} state={state} mode={mode} wrap={wrap} isActive={() => liveHandle.current === preview.handle} failed={cause => fatal.current(cause)} fromStart={() => {
-            delete state.scroll[mode]; if (state.lineRequest) delete state.lineRequest.line;
-            state.loadedLines = 0; setPreview(undefined); refresh();
-          }} />
-          : mode === "image" ? <ImageViewer bytes={bytes!} extension={preview.metadata.extension} name={name} state={state} failed={cause => fatal.current(cause)} />
-          : mode === "pdf" ? <PdfViewer bytes={bytes!} state={state} failed={cause => fatal.current(cause)} />
-          : mode === "html" ? <HtmlViewer handle={preview.handle} bytes={bytes!}
-            reload={() => { if (liveHandle.current === preview.handle) refresh(); }}
-            failed={cause => { if (liveHandle.current === preview.handle) fatal.current(cause); }} />
-          : <ExcelViewer bytes={bytes!} name={name} state={state} failed={cause => fatal.current(cause)} />}
-      </Suspense></PreviewBoundary>}
-    </div>
+    {content}
   </section>;
 }

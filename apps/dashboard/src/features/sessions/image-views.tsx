@@ -7,13 +7,13 @@ import { queryError, useImageViewPreviewQuery } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
 import type { ConversationRow } from "./presentation";
 import { rowImageView } from "./image-view-groups";
-import { ImagePreviewDialog, useImageDialog, type ImageDialogControl } from "../../shared/ui/image-preview-dialog";
+import { ImageViewer, useImageDialog, type ImageDialogControl } from "../../shared/ui/image-preview-dialog";
 
 function ExpandedImage({ row, sessionId, dialog }: { row: ConversationRow; sessionId?: string; dialog: ImageDialogControl }) {
   const view = rowImageView(row)!;
   const preview = useImageViewPreviewQuery(sessionId, view.view_id, "expanded", true);
   const t = useUiText();
-  return <ImagePreviewDialog attachment={view} url={preview.data?.data_url ?? ""} error={queryError(preview.error)}
+  return <ImageViewer name={view.name} url={preview.data?.data_url ?? ""} error={queryError(preview.error)}
     loading={preview.isLoading} note={preview.data?.source === "history" ? t.conversation.historicalImage : preview.data?.source === "current_file" ? t.conversation.currentImageFile : undefined} dialog={dialog} />;
 }
 

@@ -100,6 +100,8 @@ module.exports = async ({ win, js, step, load, waitFor, key, focus, settle }) =>
       await step(`${theme}: reduced motion disables hover, focus and selection animations`, async () => {
         await media('reduce'); await settle();
         assert.equal(await js("matchMedia('(prefers-reduced-motion: reduce)').matches"), true);
+        // An idle logo gesture can have started before the media preference changed.
+        await waitFor("document.querySelector('.app-navigation .brand-mark').getAnimations({subtree:true}).length === 0", 'previous logo gesture finishes');
         for (const section of sections) {
           await hover(section); await focus(`.tab-${section}`);
           assert.equal(await js(`document.querySelector('.tab-${section}').getAnimations({subtree:true}).length`), 0);
