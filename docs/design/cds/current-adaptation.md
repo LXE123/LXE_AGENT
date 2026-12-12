@@ -68,11 +68,9 @@ CI 每次都运行 [cds-gallery.test.ts](../../../apps/dashboard/test/behavior/c
 
 ## 导航行
 
-会话侧边栏的 SessionsIndex。30px 会话行、10px 工作区间距与文字层级是 LXE 适配；标题用满行宽，尾部以 20px 渐隐代替省略号。悬停、键盘聚焦或菜单打开时，菜单覆盖在右侧，渐隐终点内收 36px，文字位置不变。分组及搜索列表使用靠右的 8px 滚动条轨道，与行背景间隔 2px；滑块仅在滚动或拖动轨道时显示，停止约 800ms 后隐藏，鼠标移入及单纯聚焦不触发，拖动中保持显示，轨道宽度不变。这些尺寸与交互是 LXE 适配，不是已确认的 CDS 原始规则。当前实现见下方生产源码。组件状态由 cds-gallery.test.ts 自动检查，不是所有导航组件的完整审计。
+[会话侧栏](components/session-sidebar.md)复用生产 [SessionsIndex](../../../apps/dashboard/src/features/sessions/SessionsIndex.tsx)。普通会话行高 30 px，标题用满行宽，末尾渐隐。悬停、键盘聚焦或打开菜单时，渐隐终点内收，给菜单按钮留出空间。带分支或等待徽标的长标题使用省略号。
 
-复用方式：**生产 SessionsIndex**。点击切换当前会话；悬停选中与未选中的行；用 Tab / Enter 导航。更多菜单沿用生产组件，动作只修改当前样本数据。
-
-源码：[view.tsx](../../../apps/dashboard/src/features/sessions/view.tsx)、[sidebar-theme.css](../../../apps/dashboard/src/features/sessions/sidebar-theme.css)、[use-sidebar-scrollbar.ts](../../../apps/dashboard/src/features/sessions/use-sidebar-scrollbar.ts)、[styles.css](../../../apps/dashboard/src/styles.css)、[sessions-index.css](../../../apps/dashboard/src/styles/sessions-index.css)、[workspace-sidebar.css](../../../apps/dashboard/src/styles/workspace-sidebar.css)、[conversation-extras.css](../../../apps/dashboard/src/styles/conversation-extras.css)
+分组和搜索列表使用靠右的 8 px 滚动条轨道，与行背景间隔 2 px。滚动或拖动时显示滑块，停止约 800 ms 后隐藏。鼠标移入或单纯聚焦不会触发。实现见 [sidebar-theme.css](../../../apps/dashboard/src/features/sessions/sidebar-theme.css)、[session-tree.css](../../../apps/dashboard/src/features/sessions/session-tree.css) 和 [use-sidebar-scrollbar.ts](../../../apps/dashboard/src/features/sessions/use-sidebar-scrollbar.ts)。
 
 | 状态 | CDS 依据 | LXE 当前实现 | 分类 |
 | --- | --- | --- | --- |
@@ -86,7 +84,7 @@ CI 每次都运行 [cds-gallery.test.ts](../../../apps/dashboard/test/behavior/c
 - **navigation-default**：`.app-sidebar.conversation-chrome-theme / .session-index-item:hover`。读取表面、文字和行悬停背景；点击能切换选中。
 - **navigation-selected**：`.app-sidebar.conversation-chrome-theme .session-index-item.active`。选中持续显示 aria-current=page；移入鼠标保持选中背景。
 - **navigation-focus** 用 Tab 聚焦 `.session-index-open`，读取计算后的内阴影，按 Enter 选中会话。
-- **navigation-na**：`SessionsIndex props`。不伪造整行禁用／错误样本；会话状态图标不在本轮范围。
+- [侧栏自动检查](../../../apps/dashboard/test/behavior/gallery-navigation.cjs)还覆盖两层分支、等待徽标、停止中状态、长标题末尾的菜单按钮和键盘关闭菜单后的焦点。
 
 尚未查清：
 

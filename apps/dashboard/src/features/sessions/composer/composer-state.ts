@@ -1,4 +1,5 @@
 import type { DesktopConversationTurnPayload } from "../../../api/payloads";
+import { pendingRequest } from "../session-waiting";
 
 type ComposerContext = {
   runtimeReady: boolean;
@@ -8,9 +9,7 @@ type ComposerContext = {
 
 export function composerMode({ runtimeReady, hasApproval, hasQuestion }: ComposerContext) {
   if (!runtimeReady) return "offline";
-  if (hasApproval) return "approval";
-  if (hasQuestion) return "question";
-  return "compose";
+  return pendingRequest({ hasApproval, hasQuestion }) ?? "compose";
 }
 
 type ComposerInput = ComposerContext & {

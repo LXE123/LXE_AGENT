@@ -2,7 +2,7 @@ import { Notice } from "../../shared/ui/notice";
 import { LoadingState, InlineError } from "../../shared/ui/feedback";
 import { Button, IconButton } from "../../shared/ui/button";
 import { Badge } from "../../shared/ui/badge";
-import { useCallback, useEffect, useId, useRef, useState, type ComponentProps, type MouseEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type MouseEvent } from "react";
 import { ChevronDown, FolderOpen, FolderPlus, MoreHorizontal, Plus } from "lucide-react";
 import { Menu, MenuItem, MenuItemRadio, MenuSeparator, useMenu } from "../../shared/ui/menu";
 import { ICON } from "../../shared/icon-size";
@@ -17,7 +17,8 @@ import { WorkspaceActionsMenu, WorkspaceDeleteDialog, WorkspaceRenameDialog } fr
 import { isContextMenuKey, useRowMenuPointer, type RowMenuTarget } from "./row-menu";
 
 type IndexProps = ComponentProps<typeof SessionsIndex>;
-type WorkspaceIndexProps = Omit<IndexProps, "onNew"> & {
+type WorkspaceIndexProps = {
+  index: Omit<IndexProps, "onNew"> & { onNew: (id?: string) => void };
   currentBlank?: import("@lxe/desktop-protocol").SessionPayload | null;
   expanded: Record<string, boolean>;
   onExpandedChange: (id: string, expanded: boolean) => void;
@@ -31,7 +32,6 @@ type WorkspaceIndexProps = Omit<IndexProps, "onNew"> & {
   workspaceError: string;
   workspacesLoading: boolean;
   onRetryWorkspaces: () => void;
-  onNew: (id?: string) => void;
   onChoose: () => void;
 };
 
@@ -48,8 +48,15 @@ function WorkspaceGroup({ workspace, label, props, menuId, onActions }: {
   const expanded = props.expanded[key] ?? (id === props.activeWorkspaceId || workspace?.directory === props.defaultDirectory);
   // Ungrouped needs its first page even when collapsed to know whether it exists.
   const query = useSessionsInfiniteQuery("", props.enabled && (expanded || !workspace), id);
-  const sessions = flattenSessionPages(query.data?.pages);
+  const sessions = useMemo(() => flattenSessionPages(query.data?.pages), [query.data?.pages]);
   const blank = props.currentBlank?.workspace_id === id ? props.currentBlank : null;
+  const items = useMemo(() => blank
+    ? [{ ...blank, title: t.conversation.newTitle }, ...sessions.items.filter(item => item.session_id !== blank.session_id)]
+    : sessions.items, [blank, sessions.items, t.conversation.newTitle]);
+  const { fetchNextPage } = query;
+  const { onNew } = props.index;
+  const loadMore = useCallback(() => { void fetchNextPage(); }, [fetchNextPage]);
+  const newSession = useCallback(() => onNew(id ?? undefined), [onNew, id]);
   const statuses = useSessionStatus(sessions.items.map(item => item.session_id), props.enabled && expanded, props.display, false);
   if (!workspace && !sessions.items.length && !blank && !query.isError) return null;
   return <section data-workspace-directory={workspace?.directory} data-workspace-id={key} className="workspace-group">
@@ -72,16 +79,15 @@ function WorkspaceGroup({ workspace, label, props, menuId, onActions }: {
           aria-expanded={!!menuId} aria-controls={menuId} popoverTarget={menuId}
           onClick={event => { event.preventDefault(); onActions(menuId ? null : { workspace, focusTarget: event.currentTarget }); }} />
         <IconButton icon={Plus} className="workspace-icon-button" label={t.workspaces.newIn(label)}
-          onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }} onClick={() => props.onNew(workspace.workspace_id)} />
+          onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }} onClick={() => props.index.onNew(workspace.workspace_id)} />
       </> : null}
     </div>
     {expanded ? <div className="workspace-group-sessions">
-      <SessionsIndex {...props} embedded searchOpen={false} query="" sessions={blank ? [{ ...blank, title: t.conversation.newTitle }, ...sessions.items.filter(item => item.session_id !== blank.session_id)] : sessions.items}
+      <SessionsIndex {...props.index} searchOpen={false} query="" sessions={items}
         statuses={statuses.items} statusUnavailable={!statuses.ready} statusError={statuses.error}
         initialLoading={props.enabled && query.isPending} loadingMore={query.isFetchingNextPage}
         error={queryError(query.error)} loadMoreError={query.isFetchNextPageError ? queryError(query.error) : ""}
-        hasMore={Boolean(query.hasNextPage)} onLoadMore={() => void query.fetchNextPage()}
-        onNew={() => props.onNew(id ?? undefined)} />
+        hasMore={Boolean(query.hasNextPage)} onLoadMore={loadMore} onNew={newSession} />
       {query.isError && !sessions.items.length ? <Button variant="ghost" className="workspace-load-more" onClick={() => void query.refetch()}>{t.workspaces.retry}</Button> : null}
     </div> : null}
   </section>;
@@ -89,6 +95,7 @@ function WorkspaceGroup({ workspace, label, props, menuId, onActions }: {
 
 export function WorkspacesIndex(props: WorkspaceIndexProps) {
   const t = useUiText();
+  const { searchOpen, visible, onTransientInteractionChange } = props.index;
   const groups = workspaceGroups(props.workspaces, props.defaultDirectory);
   const newButton = useRef<HTMLButtonElement>(null);
   const menuId = useId();
@@ -100,19 +107,19 @@ export function WorkspacesIndex(props: WorkspaceIndexProps) {
     setDeleting(null);
     if (deleted) requestAnimationFrame(() => newButton.current?.focus());
   }, []);
-  useEffect(() => { if (!props.visible || props.searchOpen) setMenu(null); }, [props.visible, props.searchOpen]);
+  useEffect(() => { if (!visible || searchOpen) setMenu(null); }, [visible, searchOpen]);
   useEffect(() => {
     if (!menu && !renaming && !deleting) return;
-    props.onTransientInteractionChange?.(true);
-    return () => props.onTransientInteractionChange?.(false);
-  }, [Boolean(menu || renaming || deleting), props.onTransientInteractionChange]);
+    onTransientInteractionChange?.(true);
+    return () => onTransientInteractionChange?.(false);
+  }, [Boolean(menu || renaming || deleting), onTransientInteractionChange]);
   return <div className="workspace-index">
     {pointerAnchor}
-    <button ref={newButton} className="session-new-button" type="button" onClick={() => props.onNew()} aria-label={t.sessions.newConversationAria}><Plus size={ICON.md} />{t.sessions.newConversation}</button>
+    <button ref={newButton} className="session-new-button" type="button" onClick={() => props.index.onNew()} aria-label={t.sessions.newConversationAria}><Plus size={ICON.md} />{t.sessions.newConversation}</button>
     <div className="workspace-index-heading"><span>{t.workspaces.title}</span>
       <IconButton icon={FolderPlus} className="workspace-icon-button" disabled={!props.enabled} label={t.workspaces.choose} onClick={props.onChoose} />
     </div>
-    {props.searchOpen ? <SessionsIndex {...props} embedded onNew={() => props.onNew()} /> : <div className="workspace-index-scroll sidebar-scroll-area" onScroll={() => setMenu(null)}>
+    {searchOpen ? <SessionsIndex {...props.index} /> : <div className="workspace-index-scroll sidebar-scroll-area" onScroll={() => setMenu(null)}>
       {props.workspaceError ? <Notice tone="danger" action={<Button size="sm" onClick={props.onRetryWorkspaces}>{t.workspaces.retry}</Button>}>{props.workspaceError}</Notice> : null}
       {props.workspacesLoading ? <LoadingState layout="inline">{t.sessions.loading}</LoadingState> : null}
       {groups.map(group => <WorkspaceGroup key={group.workspace_id} workspace={group}
