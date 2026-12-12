@@ -110,12 +110,14 @@ function PagedText({ preview, state, mode, wrap, isActive, failed, fromStart }: 
   }, [busy, targetLine, firstLine, mode, state]);
   useLayoutEffect(() => {
     const element = viewport.current;
-    if (!element || !saved.current) return;
+    // A resize can run after readText resolves but before React commits the text.
+    // Never consume the saved position against the empty loading viewport.
+    if (busy || !element || !saved.current) return;
     const restore = () => {
       if (!saved.current) return;
       element.scrollTop = saved.current.top; element.scrollLeft = saved.current.left;
       const pendingImages = element.querySelector('[data-preview-pending-image]') || [...element.querySelectorAll('img')].some(image => !image.complete);
-      if (!restoring.current && (!pendingImages || saved.current.top === 0 && saved.current.left === 0)) saved.current = null;
+      if (!pendingImages || saved.current.top === 0 && saved.current.left === 0) saved.current = null;
     };
     restore();
     const observer = new ResizeObserver(restore);

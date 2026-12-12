@@ -191,7 +191,9 @@ app.whenReady().then(async () => {
       await click("#open-1"); await wait("!!document.querySelector('.fortune-container canvas')", "workbook ready");
       await wait("document.querySelector('.fortune-fx-input')?.textContent === '001'", "selection restored");
       await js("[...document.querySelectorAll('.luckysheet-sheets-item')].find(e=>e.textContent.includes('Notes')).click()"); await delay(150);
+      await js("previewFixture.resizeBeforeTextCommit()");
       await click("#open-0"); await wait("document.querySelector('.file-text-scroll')?.scrollTop > 600", "Markdown position restored");
+      assert.ok(await js("previewFixture.calls.includes('resized-empty-markdown')"), "resized before text commit");
       await click("#open-4"); await wait("document.querySelector('.file-zoom-bar select')?.value === '200'", "image zoom restored");
       await click("#open-1"); await wait("document.querySelector('.luckysheet-sheets-item-active')?.textContent.includes('Notes')", "worksheet restored");
     });
