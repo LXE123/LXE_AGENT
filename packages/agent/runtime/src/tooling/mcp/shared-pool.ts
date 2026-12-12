@@ -29,7 +29,7 @@ export class SharedMcpConnectionPool {
   private readonly instances = new Map<string, Instance>();
   private readonly closing = new Map<Instance, Promise<void>>();
   private readonly logger = createLogger("runtime.mcp");
-  private enabledKeys?: Set<string>;
+  private enabledKeys?: Map<string, symbol>;
   private stopped = false;
 
   constructor(private readonly sharedConnector: McpConnector, private readonly closeTimeoutMs = 5_000) {}
@@ -37,6 +37,7 @@ export class SharedMcpConnectionPool {
   connectorFor(fallback: McpConnector): McpConnector {
     return {
       connect: (server, signal) => server.shared ? this.connect(server, signal) : fallback.connect(server, signal),
+      sharedConfigId: server => server.shared && server.enabled ? this.enabledKeys?.get(sharedMcpConnectionKey(server)) : undefined,
       invalidate: async server => {
         if (server.shared) await this.invalidate(server);
         else await fallback.invalidate?.(server);
@@ -45,7 +46,14 @@ export class SharedMcpConnectionPool {
   }
 
   async reconcile(servers: readonly McpServerConfig[]): Promise<void> {
-    const enabled = new Set(servers.filter(server => server.enabled && server.shared).map(sharedMcpConnectionKey));
+    // Dropping a key ends its current lifetime even if no session is running.
+    // A later re-enable gets a new identity. An SDK disconnect never changes it.
+    const enabled = new Map<string, symbol>();
+    for (const server of servers) {
+      if (!server.enabled || !server.shared) continue;
+      const key = sharedMcpConnectionKey(server);
+      enabled.set(key, this.enabledKeys?.get(key) ?? Symbol(server.name));
+    }
     this.enabledKeys = enabled;
     await this.closeMatching(instance => !enabled.has(instance.key));
   }

@@ -1,14 +1,16 @@
 import { execDisplayUpdate } from "./exec-display";
+import { parseJSONRPCMessage } from "@modelcontextprotocol/client";
+import { safeErrorText } from "@lxe/desktop-protocol/rpc-error";
 import type { AgentJob, EmitRequest, JsonObject, JsonValue } from "@lxe/protocol";
 import {
   configureLogging,
-  sanitizeLogValueWithPolicy,
   createLogger,
   type LoggingController,
   type LoggingStatus,
 } from "@lxe/core";
 import {
   AGENT_PROTOCOL_VERSION,
+  HostMcpBridge,
   parseAgentCall,
   parseJsonRpcEnvelope,
   parseJsonRpcJson,
@@ -47,18 +49,6 @@ export interface AgentProtocolServerOptions {
   exit?: (code: number) => void;
 }
 
-const safeErrorText = (text: string): string => {
-  // SyntaxError excerpts may quote JSON keys; the logger also handles unquoted key=value text.
-  const redacted = text.replace(
-    /("(?:authorization|api[_-]?key|access[_-]?token|refresh[_-]?token|token|secret|cookie|password|signature)"\s*:\s*)"(?:\\.|[^"\\])*"/giu,
-    '$1"[redacted]"',
-  );
-  const sanitized = String(sanitizeLogValueWithPolicy(redacted, { maxString: 32_768 }));
-  const bytes = new TextEncoder().encode(sanitized);
-  if (bytes.length <= 8_192) return sanitized;
-  return `${new TextDecoder().decode(bytes.slice(0, 8_160))}… [truncated]`;
-};
-
 const errorResponse = (id: JsonRpcId, cause: unknown): AgentResponse => {
   const error = cause instanceof Error ? cause : new Error(String(cause));
   const code = typeof (error as Error & { code?: unknown }).code === "string"
@@ -79,6 +69,7 @@ export class AgentProtocolServer {
   private readonly createHost: typeof createAgentRuntimeHost;
   private readonly activeRuns = new Map<string, AgentRunHandle>();
   private host: AgentRuntimeHost | undefined;
+  private hostMcp: HostMcpBridge | undefined;
   private initializing: Promise<JsonValue> | undefined;
   private logging: LoggingController | undefined;
   private shuttingDown = false;
@@ -111,6 +102,11 @@ export class AgentProtocolServer {
         if (!("method" in envelope)) return;
         notification = !("id" in envelope);
         id = envelope.id ?? null;
+        if (notification && envelope.method.startsWith("host_mcp.")) {
+          if (!this.hostMcp) throw new Error("Host MCP is not initialized");
+          this.hostMcp.accept(envelope);
+          return;
+        }
         const request = parseAgentCall(envelope);
         if (request.method !== "initialize" && request.method !== "shutdown" && !this.host) {
           throw new JsonRpcError(-32001, "agent-cli is not initialized");
@@ -247,7 +243,11 @@ export class AgentProtocolServer {
     });
     let host: AgentRuntimeHost | undefined;
     try {
+      const servers = payload.host_mcp_servers;
+      const bridge = servers?.length ? new HostMcpBridge(frame => this.options.write(frame)) : undefined;
+      this.hostMcp = bridge;
       host = this.createHost({
+        ...(servers && bridge && { hostMcp: { servers, transport: name => bridge.clientTransport(name, parseJSONRPCMessage) } }),
         skillsRoot: payload.skills_root,
         userSkillsRoot: payload.user_skills_root,
         llmConfigRoot: payload.llm_config_root,
@@ -327,6 +327,8 @@ export class AgentProtocolServer {
     } catch (cause) {
       logger.error("agent_cli_initialization_failed", { error: cause });
       await host?.stop().catch(() => undefined);
+      this.hostMcp?.dispose();
+      this.hostMcp = undefined;
       if (this.host === host) this.host = undefined;
       await this.closeLogging();
       throw cause;
@@ -444,6 +446,8 @@ export class AgentProtocolServer {
       });
     } finally {
       this.host = undefined;
+      this.hostMcp?.dispose();
+      this.hostMcp = undefined;
       await this.closeLogging();
     }
     if (stopError) throw stopError;

@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadMcpConfig, readMcpConfigDocument } from "@lxe/runtime";
+import { loadMcpConfig, OfficialMcpConnector, readMcpConfigDocument } from "@lxe/runtime";
+import { sessionMcpConfig } from "../src/session-mcp";
 import {
   collectManagedMcps, mergeManagedMcps, readManagedMcpEnabled, setManagedMcpEnabled, takeManagedPipeEnv,
 } from "../src/managed-mcps";
@@ -18,6 +19,27 @@ const desktopLaunch = {
   LXE_DESKTOP_MCP_COMMAND: "node", LXE_DESKTOP_MCP_SCRIPT: "desktop.mjs",
   LXE_DESKTOP_MCP_PIPE: "fixture-pipe", LXE_DESKTOP_MCP_TOKEN: "fixture-token",
 };
+
+test("host services require injection, keep desktop callers isolated and reserve their model namespaces", async () => {
+  const manifest = { name: "test_service", title: "Fixture", description: "Test", enabled: false };
+  const managed = collectManagedMcps(root, { ...desktopLaunch }, [manifest]);
+  for (const name of ["lxe-desktop", "imagegen", "videogen"]) {
+    expect(() => collectManagedMcps(root, {}, [{ ...manifest, name }])).toThrow("reserved");
+  }
+  writeFileSync(path, JSON.stringify({ servers: {
+    "test-service": { transport: "stdio", command: "other", enabled: true },
+    spoof: { transport: "host", enabled: true, command: "fake" },
+  } }));
+  const merged = mergeManagedMcps(loadMcpConfig(path, {}), managed, { test_service: true });
+  expect(merged.errors).toContain(`${path}: unsupported MCP transport: host`);
+  expect(merged.errors).toContain('MCP server "test-service" conflicts with the managed test_service service');
+  const host = sessionMcpConfig(merged, root, "desktop").servers.find(server => server.name === manifest.name)!;
+  expect(host).toMatchObject({ enabled: true, shared: true, transport: "host", callerMetadataKey: "lxe.desktop/caller" });
+  await expect(new OfficialMcpConnector().connect(host)).rejects.toThrow("Host MCP transport unavailable");
+  for (const platform of ["cli", "feishu", undefined]) {
+    expect(sessionMcpConfig(merged, root, platform).servers.map(server => server.name)).toEqual(["imagegen", "videogen"]);
+  }
+});
 
 test("pipe settings are taken from the supplied environment and removed from both environments", () => {
   const keys = ["LXE_TEST_MANAGED_PIPE", "LXE_TEST_MANAGED_TOKEN"] as const;

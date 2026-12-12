@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { startDesktopPipe } from "@lxe/desktop-protocol/local-pipe-server";
 import { BAILIAN_CREDENTIAL_METHOD, VIDEO_CREDENTIAL_PIPE, VIDEO_CREDENTIAL_TOKEN } from "@lxe/desktop-protocol";
 import { DesktopAutomations } from "./automations";
+import type { DesktopHostMcp } from "./host-mcp";
 import { loadDesktopMcpPresets } from "./mcp-presets";
 import { AUTOMATION_OPERATIONS, type AutomationOperation } from "@lxe/desktop-protocol";
 import { FilePreviewService } from "../file-preview/service";
@@ -99,6 +100,7 @@ class SplitGatewayStorage implements DirectGatewayStorage {
 }
 
 export interface DesktopGatewayOptions {
+  hostMcpServers?: readonly DesktopHostMcp[];
   usageOwner?: () => string;
   beforeDeleteSession?: (sessionId: string) => Promise<void>;
   cloudProxyEnvironment?: () => Record<string, string>;
@@ -278,6 +280,10 @@ export class DesktopGateway {
       allowedSkillTypes,
       ...(this.options.knownSkillTypes ? { knownSkillTypes: this.options.knownSkillTypes } : {}),
       managedLlmState: this.options.config.managedLlmState(),
+      hostMcpServers: (this.options.hostMcpServers ?? []).map(register => register(caller => {
+        const run = composition?.parts.scheduler.activeRun(caller.session_id);
+        return run?.jobId === caller.turn_id && run.originJob.source.platform === "desktop" && !run.cancelled;
+      })),
       mcpServerPresets: loadDesktopMcpPresets(this.options.paths.mcpDefaultPath),
       onEmit: async (request) => {
         const emitter = composition?.parts.emitter;
