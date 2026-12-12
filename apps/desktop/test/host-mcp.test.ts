@@ -12,6 +12,13 @@ const switches = { imagegen: false, videogen: false };
 const firstCall = "return await tools.mcp__first__echo({})";
 const secondCall = "return await tools.mcp__second__echo({})";
 
+// Bun's rejects.toThrow can stall child pipe I/O on Windows. Settle the RPC before matching.
+async function expectRpcError(request: Promise<unknown>, message: string) {
+  const error = await request.catch((cause: unknown) => cause);
+  expect(error).toBeInstanceOf(Error);
+  expect((error as Error).message).toContain(message);
+}
+
 // Only model output is scripted. Use the real CLI process, codemode worker, SDKs and desktop tool adapter.
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "lxe-host-mcp-"));
@@ -139,7 +146,9 @@ hostTest("shares two services across concurrent turns while event delivery is bl
   const list = await f.runtime.dashboardCall({ operation: "mcp.servers.list", input: {} });
   expect(list.items.filter(item => item.transport === "host").map(item => item.name)).toEqual(["first", "second"]);
   expect(f.opened).toEqual([]);
-  await expect(f.runtime.dashboardCall({ operation: "mcp.servers.add", input: { name: "first", transport: "stdio", command: "fake" } })).rejects.toThrow("reserved");
+  await expectRpcError(f.runtime.dashboardCall({
+    operation: "mcp.servers.add", input: { name: "first", transport: "stdio", command: "fake" },
+  }), "reserved");
   f.code = "return await Promise.all([tools.mcp__first__echo({}), tools.mcp__second__echo({})])";
   f.blockEvents();
   const result = await Promise.all([f.run("one"), f.run("two")]);
@@ -193,7 +202,7 @@ hostTest("aborts pending handlers on child exit and rediscovers services after r
   const pid = f.runtime.status().pid;
   expect(pid).toBeGreaterThan(0);
   process.kill(pid, "SIGKILL");
-  await expect(pending).rejects.toThrow("agent-cli exited");
+  await expectRpcError(pending, "agent-cli exited");
   await f.waitForAbort("child exit cleanup");
   expect(f.runtime.hasProcess).toBe(false);
   await f.runtime.start();
