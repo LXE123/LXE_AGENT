@@ -7,7 +7,8 @@ import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import { Badge, type BadgeTone } from "../../shared/ui/badge";
 import { useEffect, useMemo, useState } from "react";
-import { FileImage, Files, FolderOpen, SearchCheck, ShieldAlert, Square, Tag, Video } from "lucide-react";
+import { Files, FolderOpen, SearchCheck, ShieldAlert, Square, Tag } from "lucide-react";
+import { FileTypeIcon } from "../../shared/ui/file-type-icon";
 import type {
   DesktopSyntheticPerformerItem,
   DesktopSyntheticPerformerOutputSelection,
@@ -236,7 +237,7 @@ export function SyntheticPerformerWorkbench({ onBack }: { onBack: () => void }) 
                   <tr key={item.relative_path}>
                     <td>
                       <span className="workbench-file-name">
-                        {item.media_type === "video" ? <Video size={ICON.sm} /> : <FileImage size={ICON.sm} />}
+                        <FileTypeIcon name={item.name} fallback={item.media_type} size={ICON.sm} />
                         {item.relative_path}
                       </span>
                       {item.error ? <small className="workbench-file-error">{item.error}</small> : null}

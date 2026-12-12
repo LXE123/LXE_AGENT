@@ -1,0 +1,9 @@
+.file-type-icon { flex: none; }
+.file-type-icon[data-ink="green"] { color: var(--file-icon-green); }
+.file-type-icon[data-ink="blue"] { color: var(--file-icon-blue); }
+.file-type-icon[data-ink="orange"] { color: var(--file-icon-orange); }
+.file-type-icon[data-ink="red"] { color: var(--file-icon-red); }
+.file-type-icon[data-ink="gold"] { color: var(--file-icon-gold); }
+.file-type-icon[data-ink="cyan"] { color: var(--file-icon-cyan); }
+.file-type-icon[data-ink="violet"] { color: var(--file-icon-violet); }
+.file-type-icon[data-ink="pink"] { color: var(--file-icon-pink); }

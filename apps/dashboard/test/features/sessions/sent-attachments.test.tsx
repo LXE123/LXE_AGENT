@@ -4,7 +4,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { UnifiedConversationRow } from "../../../src/features/sessions/view";
 import { partitionSentAttachments } from "../../../src/features/sessions/sent-attachments";
-import { FILE_TYPE_ICONS, attachmentSuffix, fileExtensionLabel } from "../../../src/features/sessions/file-attachment-display";
+import { ComposerAttachments } from "../../../src/features/sessions/composer/ComposerAttachments";
+import { attachmentSuffix } from "../../../src/features/sessions/file-attachment-display";
+import { TurnFileList } from "../../../src/features/sessions/rows/TurnFileList";
 import type { ConversationRow } from "../../../src/features/sessions/presentation";
 
 const image = { attachment_id: "image", name: "photo.png", size_bytes: 1, media_type: "image/png" };
@@ -40,25 +42,35 @@ test("queued attachments show one status with the message, including when there 
   expect(withText.match(/role="status">已排队/g)).toHaveLength(1);
   expect(withText).toMatch(/<article class="message-card role-user">.*已排队<\/div><\/article>/);
 });
-test("output icon labels stay compact without truncating the attachment suffix", () => {
-  expect(fileExtensionLabel("report.xlsx")).toBe("XLSX");
-  expect(fileExtensionLabel("notes.markdown")).toBe("MARKD");
+test("attachment suffixes use the full last extension and skip dotfiles", () => {
+  expect(attachmentSuffix("report.new.XlSx")).toBe("XLSX");
   expect(attachmentSuffix("notes.markdown")).toBe("MARKDOWN");
-  expect(fileExtensionLabel("README")).toBe("FILE");
+  expect(attachmentSuffix(".gitignore")).toBe("");
   expect(attachmentSuffix("README")).toBe("");
 });
-test("sent file cards share the draft icon and extension display", () => {
-  const attachments = ["orders.csv", "page.html", "old.xls", "new.xlsx", "archive.zip", "README"]
+test("all file cards share outline icons and keep the full second line on attachments", () => {
+  const attachments = ["orders.csv", "page.html", "old.xls", "new.XlSx", "archive.zip", "notes.markdown", "movie.mp4", "script.py", "archive.zip.bak", "README"]
     .map((name, index) => ({ ...file, attachment_id: `file-${index}`, name }));
-  const html = markup(attachments);
-  expect(html.match(/data-testid="sent-file-open"/g)).toHaveLength(attachments.length);
-  for (const extension of ["CSV", "HTML", "XLS", "XLSX"]) {
-    expect(html).toContain(`src="${FILE_TYPE_ICONS[extension]}"`);
-    expect(html).toContain(`>${extension}</span>`);
+  const draft = renderToStaticMarkup(<ComposerAttachments attachments={attachments} />);
+  const sent = markup(attachments);
+  const files = attachments.map(({ attachment_id, name }) => ({ artifact_id: attachment_id, name, turn_id: "turn", tool_call_id: "call" }));
+  const output = renderToStaticMarkup(<TurnFileList files={files} onOpenFile={noop} onRevealFile={noop} />);
+  for (const html of [draft, sent, output]) {
+    const icons = html.match(/<svg\b[^>]*\bfile-type-icon\b[^>]*>/g) ?? [];
+    expect(icons.map(tag => tag.match(/data-file-type="([^"]+)"/)?.[1])).toEqual([
+      "table", "web", "spreadsheet", "spreadsheet", "archive", "markdown", "video", "python", "file", "file",
+    ]);
+    for (const icon of icons) {
+      expect(icon).toContain('fill="none"');
+      expect(icon).toContain('aria-hidden="true"');
+    }
+    expect(html).not.toContain("<img");
   }
-  expect(html.match(/class="lucide lucide-file"/g)).toHaveLength(2);
-  expect(html).toContain(">ZIP</span>");
-  expect(html).not.toContain(">FILE</span>");
-  expect(html).not.toContain("input-attachment-remove");
-  expect(attachmentSuffix("README")).toBe("");
+  for (const html of [draft, sent]) {
+    const suffixes = [...html.matchAll(/class="input-attachment-suffix">([^<]+)<\/span>/g)];
+    expect(suffixes.map(match => match[1])).toEqual(["CSV", "HTML", "XLS", "XLSX", "ZIP", "MARKDOWN", "MP4", "PY", "BAK"]);
+  }
+  expect(output).not.toContain("input-attachment-suffix");
+  expect(sent.match(/data-testid="sent-file-open"/g)).toHaveLength(attachments.length);
+  expect(sent).not.toContain("input-attachment-remove");
 });

@@ -395,7 +395,7 @@
 
 .turn-file-card {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) auto;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
   min-width: 0;
   min-height: 44px;
   align-items: center;
@@ -423,27 +423,6 @@
 
 .turn-file-card:disabled {
   cursor: progress;
-}
-
-/* Kept on every row, including when the whole set shares a type, because it is
-   the anchor the eye lands on - a list of bare names reads as a wall of text.
-   Quiet and narrow so it stops competing with the name for both width and
-   attention: no filled accent pill, just a label. */
-.turn-file-extension {
-  display: grid;
-  width: 30px;
-  place-items: center;
-  color: var(--text-muted);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.03em;
-}
-
-/* Colored file-type marks at the badge's footprint; they are self-colored
-   art, so unlike the old line icon they take no tint from the row. */
-.turn-file-extension > img {
-  width: 22px;
-  height: 22px;
 }
 
 .turn-file-name {

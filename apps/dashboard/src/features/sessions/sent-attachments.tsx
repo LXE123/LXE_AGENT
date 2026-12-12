@@ -13,7 +13,8 @@ import type { DesktopDraftAttachmentPayload, DesktopInputAttachmentPayload } fro
 import { queryError, useAttachmentPreviewQuery, useDraftImagePreviewQuery } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
 import { ImageViewer, useImageDialog, type ImageDialogControl } from "../../shared/ui/image-preview-dialog";
-import { FileAttachmentIcon, FileAttachmentInfo } from "./file-attachment-display";
+import { FileTypeIcon } from "../../shared/ui/file-type-icon";
+import { FileAttachmentInfo } from "./file-attachment-display";
 
 export function partitionSentAttachments(items: readonly DesktopInputAttachmentPayload[]) {
   return {
@@ -109,7 +110,7 @@ export function SentAttachmentList({ attachments, sessionId, ready = true, onOpe
           <Tooltip content={t.conversation.openFile(attachment.name)}>
             <CardLink data-testid="sent-file-open" onClick={() => void open(attachment.attachment_id)}>
               <span className="sent-file-card">
-                <FileAttachmentIcon name={attachment.name} />
+                <FileTypeIcon name={attachment.name} />
                 <FileAttachmentInfo name={attachment.name} status={panel && sessionId ? <FileAvailabilityBadge file={{ session_id: sessionId, kind: "attachment", id: attachment.attachment_id }} /> : undefined} />
               </span>
             </CardLink>
