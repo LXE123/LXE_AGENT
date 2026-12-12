@@ -222,7 +222,7 @@ export function DesktopCloudPanel({ desktop, headingRef, onOpenDestination, onRe
       ) : null}
       {(identity.kind !== "disconnected" || cloud.device_context) && <CloudPermissionDetails cloud={cloud} />}
       <details className="desktop-cloud-advanced" open={needsAttention} ref={advancedRef}>
-        <summary><ChevronDown size={ICON.sm} aria-hidden />{t.desktop.cloud.advanced}<span>{t.desktop.cloud.advancedHint}</span></summary>
+        <summary data-setting="device"><ChevronDown size={ICON.sm} aria-hidden />{t.desktop.cloud.advanced}<span>{t.desktop.cloud.advancedHint}</span></summary>
         <div className="desktop-cloud-advanced-body">
           <section className="desktop-cloud-enrollment" aria-label={t.desktop.cloud.permission.enrollmentTitle}
             ref={enrollmentRef} tabIndex={-1}>

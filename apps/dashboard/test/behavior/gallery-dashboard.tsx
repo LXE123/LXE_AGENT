@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { SectionSaveButton } from "../../src/desktop/settings-section-form";
+import { LanguageSwitch } from "../../src/shared/ui/language-switch";
+import { SettingsActions, SectionSaveButton } from "../../src/desktop/settings-section-form";
 import { DesktopAppearancePanel } from "../../src/desktop/appearance-panel";
 import type { DashboardFontSize, DashboardTheme } from "../../src/shared/appearance";
 import { settingsSaveAction } from "../../src/desktop/settings-input";
@@ -26,7 +27,7 @@ const current = models.find(row => row.credential_source === "cloud")!;
 const daily = fillDailyRange([], 7).map((row, index) => ({ ...row, turns: [4, 7, 2, 0, 5, 8, 6][index]! }));
 
 function SettingsSample() {
-  const [language] = useState<Language>("zh");
+  const [language, setLanguage] = useState<Language>("zh");
   const [theme, setTheme] = useState<DashboardTheme>("system");
   const [fontSize, setFontSize] = useState<DashboardFontSize>("standard");
   const [section, setSection] = useState<DesktopSettingsSection>("general");
@@ -50,6 +51,10 @@ function SettingsSample() {
           <form className="desktop-settings-section" onSubmit={event => { event.preventDefault(); if (saveAction === "save") setDirty(false); }}>
             <DesktopSectionHeading title={sectionTitles[section]} headingRef={heading}
               description={language === "zh" ? "切换下面的状态，观察导航圆点和工作区保存按钮。" : "Check the navigation dot and Save button."} />
+            {section === "general" && <div className="desktop-setting-row">
+              <div className="desktop-setting-copy"><strong>{text.desktop.interfaceLanguage}</strong></div>
+              <LanguageSwitch language={language} onLanguageChange={setLanguage} />
+            </div>}
             <Switch checked={dirty} onChange={event => setDirty(event.target.checked)}>
               {language === "zh" ? "工作区有未保存的修改" : "Unsaved workspace changes"}
             </Switch>
@@ -57,7 +62,7 @@ function SettingsSample() {
               {language === "zh" ? "正在保存模型凭据" : "Saving model credentials"}
             </Switch>
             {section === "general" && saveAction !== "hidden" && (
-              <div className="desktop-section-actions"><SectionSaveButton action={saveAction} workspace /></div>
+              <SettingsActions onCancel={() => setDirty(false)}><SectionSaveButton action={saveAction} workspace /></SettingsActions>
             )}
           </form>}
         </div>

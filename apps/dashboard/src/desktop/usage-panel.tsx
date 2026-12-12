@@ -40,7 +40,7 @@ export function UsagePanel({ desktop, language }: {
   ) : undefined;
   const hasBalance = Boolean(balance?.balances.length);
   return (
-    <section className="desktop-settings-section desktop-usage-panel">
+    <section className="desktop-settings-section desktop-usage-panel" data-setting="balance" tabIndex={-1}>
       <div className="desktop-section-heading">
         <h4>{t.desktop.settings.balance}</h4>
         <Button icon={RefreshCw} className="desktop-usage-refresh" disabled={loading} onClick={() => { void refresh(); }}>

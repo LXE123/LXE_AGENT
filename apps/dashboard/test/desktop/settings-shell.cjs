@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 
-module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
+module.exports = async ({ win, js, step, load, waitFor, click, focus, key }) => {
   const selectSection = async (label, heading = label) => {
     await js(`Array.from(document.querySelectorAll('.desktop-settings-nav-item'))
       .find(button => button.querySelector('strong').textContent === ${JSON.stringify(label)}).click()`);
@@ -119,6 +119,39 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
       "General", "ZiNiao automation", "ERP accounts", "Feishu integration", "Logs & diagnostics"]) {
       await selectSection(label, label === "ERP accounts" ? "Mabang TMS" : label);
     }
+  });
+
+  await step("settings search focuses the matching control and opens nested targets without submitting", async () => {
+    await waitFor("document.activeElement.matches('.desktop-settings-content h3')", "navigation focus settled");
+    const search = ".desktop-settings-search input";
+    const find = async (query, label) => {
+      await focus(search);
+      await win.webContents.insertText(query);
+      await waitFor(`document.querySelector('.desktop-search-match')?.textContent.includes(${JSON.stringify(label)})`, query);
+    };
+    await find("Kimi", "Kimi Coding");
+    assert.equal(await js("document.activeElement.matches('.desktop-settings-search input')"), true);
+    await key("Escape");
+    await waitFor("document.querySelector('.desktop-settings-modal:modal') && !document.querySelector('.desktop-settings-search input').value", "escape only clears query");
+    await find("Kimi", "Kimi Coding");
+    await key("Enter");
+    await waitFor("document.activeElement.matches('[data-setting=kimi_coding] input[type=password]')", "Kimi editor");
+    await win.webContents.insertText("not-a-search-result");
+    await focus(search);
+    await win.webContents.insertText("not-a-search-result");
+    await waitFor("document.querySelector('.desktop-settings-search-empty')", "ignore private drafts");
+    await key("Escape");
+    await find("Yacang", "Yacang");
+    await click(".desktop-settings-nav-item");
+    await waitFor("document.querySelector('.desktop-settings-content h3')?.textContent === 'Yacang'", "exact ERP tab");
+    await find("webdriver", "driver");
+    await key("Enter");
+    await waitFor("document.activeElement.matches('details[open] input[data-setting=webdriver]')", "expanded driver input");
+    await find("Kimi", "Kimi Coding");
+    await key("Enter");
+    await waitFor("document.activeElement.value === 'not-a-search-result'", "search retained draft");
+    await click(".desktop-credential-editor .desktop-cancel-changes");
+    assert.equal(await js("window.settingsSaveCalls"), 0);
   });
 
   const dirty = ".desktop-settings-nav-item[aria-current=page] .desktop-settings-dirty-dot";

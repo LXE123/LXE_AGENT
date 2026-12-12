@@ -18,7 +18,7 @@ export function GeneralSection({ settings, preferences }: { settings: DesktopSet
         headingRef={headingRef}
         title={t.desktop.sectionTitles.general}
       />
-      <div className="desktop-setting-row">
+      <div className="desktop-setting-row" data-setting="language">
         <div className="desktop-setting-copy"><strong>{t.desktop.interfaceLanguage}</strong><p>{t.desktop.appearance.languageHint}</p></div>
         <LanguageSwitch language={preferences.language} onLanguageChange={preferences.onLanguageChange} />
       </div>
@@ -26,7 +26,7 @@ export function GeneralSection({ settings, preferences }: { settings: DesktopSet
         <div className="desktop-field-grid">
           <Field layout="row" label={t.desktop.base.workspace}>
             <span className="desktop-path-input">
-              <Input onChange={(event) => actions.updateForm({ workspaceRoot: event.target.value })} value={form.workspaceRoot} />
+              <Input data-setting="workspace" onChange={(event) => actions.updateForm({ workspaceRoot: event.target.value })} value={form.workspaceRoot} />
               <IconButton variant="secondary" size="lg" icon={FolderOpen} onClick={actions.selectWorkspace} label={t.desktop.base.selectFolder} />
             </span>
           </Field>

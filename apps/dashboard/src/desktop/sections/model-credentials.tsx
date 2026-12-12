@@ -17,7 +17,7 @@ function CredentialEditor({ settings, info }: { settings: DesktopSettings; info:
   const needsWorkspace = info.provider === "bailian";
   const dirty = Boolean(form.credentialDrafts[info.provider]);
   return (
-    <form id={`credential-${info.provider}`} className="desktop-credential-editor"
+    <form data-setting={info.provider} id={`credential-${info.provider}`} className="desktop-credential-editor"
       onSubmit={event => { event.preventDefault(); actions.saveLocalCredential(info); }}>
       <div className="desktop-field-grid">
         {needsWorkspace && <Field layout="row" label={t.base.bailianWorkspaceId}>
@@ -57,7 +57,7 @@ export function ModelCredentials({ settings }: { settings: DesktopSettings }) {
   const t = useUiText().desktop.base;
   const { setup, form, expandedProvider, actions } = settings;
   return (
-    <section className="desktop-local-model-card">
+    <section className="desktop-local-model-card" data-setting="credentials" tabIndex={-1}>
       <div className="desktop-setting-copy">
         <strong>{t.localCredentials}</strong>
         <p>{t.localCredentialsDescription}</p>

@@ -32,7 +32,7 @@ export function DesktopStatusPanel({
         title={t.desktop.sectionTitles.status}
       />
       <div className="desktop-health-grid">
-        <div className="desktop-health-card">
+        <div className="desktop-health-card" data-setting="version" tabIndex={-1}>
           <span>{t.desktop.status.version}</span>
           <div className="desktop-version-updates">
             <span className="desktop-version">{health?.version ? `v${health.version}` : "—"}</span>
@@ -44,7 +44,7 @@ export function DesktopStatusPanel({
           ["agent-cli", health?.agent_cli],
           ["lxeskill", health?.lxeskill],
         ] as const).map(([label, value]) => (
-          <div className={`desktop-health-card state-${value ?? "stopped"}`} key={label}>
+          <div className={`desktop-health-card state-${value ?? "stopped"}`} key={label} data-setting={label} tabIndex={-1}>
             <span>{label}</span>
             <strong><i aria-hidden="true" className="desktop-health-dot" />{t.home.componentStates[value ?? "stopped"]}</strong>
           </div>
@@ -52,7 +52,7 @@ export function DesktopStatusPanel({
       </div>
       {health?.message && hasHealthError ? <Notice tone="danger">{health.message}</Notice> : null}
       <div className="desktop-maintenance-panel">
-        <div className="desktop-maintenance-heading">
+        <div className="desktop-maintenance-heading" data-setting="maintenance" tabIndex={-1}>
           <div>
             <strong>{t.desktop.status.maintenance}</strong>
             <span>{t.desktop.status.maintenanceHint}</span>
@@ -62,7 +62,7 @@ export function DesktopStatusPanel({
           </Button>
         </div>
         {health ? (
-          <details className="desktop-diagnostics">
+          <details className="desktop-diagnostics" data-setting="directories">
             <summary>{t.desktop.status.directories}</summary>
             <dl>
               <div><dt>{t.desktop.status.resourceRoot}</dt><dd>{health.resource_root}</dd></div>

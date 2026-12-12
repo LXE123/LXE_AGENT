@@ -24,14 +24,14 @@ export function FeishuSection({ settings }: { settings: DesktopSettings }) {
         <div className="desktop-field-grid">
           <Field layout="row" label="App ID">
             <Input
-              autoComplete="off"
+              data-setting="app-id" autoComplete="off"
               onChange={(event) => actions.updateForm({ feishuAppId: event.target.value })}
               value={form.feishuAppId}
             />
           </Field>
           <Field layout="row" label={<>{t.desktop.feishu.appSecret}{setup.feishu.app_secret_configured ? t.desktop.keepBlankSuffix : ""}</>}>
             <Input
-              autoComplete="new-password"
+              data-setting="app-secret" autoComplete="new-password"
               onChange={(event) => actions.updateForm({ feishuAppSecret: event.target.value })}
               placeholder={setup.feishu.app_secret_configured ? t.desktop.storedPlaceholder : t.desktop.feishu.appSecretPlaceholder}
               type="password"

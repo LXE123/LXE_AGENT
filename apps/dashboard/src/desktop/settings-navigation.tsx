@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Search, X, type LucideIcon } from "lucide-react";
+import { settingsMatches, settingsSearchIndex, type SettingTarget } from "./settings-search";
 import { SETTINGS_PAGES } from "./settings-pages";
 import type { DesktopCloudState, DesktopHealth, DesktopSetupState } from "@lxe/desktop-protocol";
 import type { DashboardFontSize } from "../shared/appearance";
@@ -35,11 +36,11 @@ export function DesktopSettingsNavigation({
   enrollmentDraft?: boolean;
   setup: DesktopSetupState;
   cloud: DesktopCloudState;
-  onSelect: (section: DesktopSettingsSection) => void;
+  onSelect: (section: DesktopSettingsSection, target?: SettingTarget) => void;
 }) {
   const t = useUiText();
   const [search, setSearch] = useState("");
-  const query = search.trim().toLocaleLowerCase();
+  const query = search.trim();
   const accountStatus = cloud.device_context ? t.desktop.cloud.permission.status[cloud.permission_status] : t.desktop.cloudStates[cloud.connection];
   const statusFor = (section: DesktopSettingsSection): string => {
     switch (section) {
@@ -50,37 +51,42 @@ export function DesktopSettingsNavigation({
       default: return desktopSettingsSectionStatus(t.desktop, section, setup);
     }
   };
-  const groups: Array<{ label: string; items: Array<[DesktopSettingsSection, string, string, LucideIcon]> }> = [];
+  type NavItem = { section: DesktopSettingsSection; label: string; status: string; Icon: LucideIcon; target?: SettingTarget };
+  const groups: Array<{ label: string; items: NavItem[] }> = [];
+  const index = query && settingsSearchIndex(t, setup.local_model_providers, Boolean(cloud.native_access), health?.version);
   for (const section of Object.keys(SETTINGS_PAGES) as DesktopSettingsSection[]) {
-    const { group, icon } = SETTINGS_PAGES[section];
-    const label = t.desktop[group];
-    if (groups.at(-1)?.label !== label) groups.push({ label, items: [] });
-    groups.at(-1)!.items.push([section, t.desktop.sectionTitles[section], statusFor(section), icon]);
+    const { group, icon: Icon } = SETTINGS_PAGES[section];
+    const groupLabel = t.desktop[group];
+    const label = t.desktop.sectionTitles[section];
+    const status = statusFor(section);
+    const matches = index ? settingsMatches(index[section], query, [label, status, groupLabel]) : [undefined];
+    for (const target of matches) {
+      if (groups.at(-1)?.label !== groupLabel) groups.push({ label: groupLabel, items: [] });
+      groups.at(-1)!.items.push({ section, label, status, Icon, target });
+    }
   }
-  const filteredGroups = groups.map(group => ({ ...group, items: group.items.filter(([section, label, status]) => {
-    const aliases = section === "account" ? [t.desktop.sectionTitles.cloud, t.desktop.account.identity]
-      : section === "appearance" ? [t.desktop.appearance.themeAria, t.desktop.appearance.fontSizeAria]
-      : section === "general" ? [t.desktop.interfaceLanguage]
-      : section === "status" ? [t.desktop.status.version, health?.version, t.updates.check]
-      : [];
-    return [group.label, label, status, ...aliases].join(" ").toLocaleLowerCase().includes(query);
-  }) })).filter(group => group.items.length > 0);
-  const item = (section: DesktopSettingsSection, label: string, status: string, Icon: LucideIcon) => {
+  const select = ({ section, target }: NavItem) => {
+    setSearch("");
+    onSelect(section, target);
+  };
+  const item = (entry: NavItem) => {
+    const { section, label, status, Icon, target } = entry;
     const dirty = desktopSettingsSectionIsDirty(section, form, baseline, enrollmentDraft);
-    const active = activeSection === section;
+    const active = !query && activeSection === section;
+    const detail = target?.label ?? status;
     return (
-      <Tooltip key={section} content={status ? `${label} · ${status}` : label}>
+      <Tooltip key={`${section}-${target?.provider ?? target?.erp ?? target?.anchor ?? ""}`} content={detail ? `${label} · ${detail}` : label}>
         <button
           data-section={section}
           aria-current={active ? "page" : undefined}
           className={`desktop-settings-nav-item${active ? " active" : ""}`}
-          onClick={() => onSelect(section)}
+          onClick={() => select(entry)}
           type="button"
         >
           <Icon aria-hidden size={ICON.md} />
           <span>
             <strong>{label}</strong>
-            {status && <small>{status}</small>}
+            {detail && <small className={target ? "desktop-search-match" : undefined}>{detail}</small>}
           </span>
           {dirty ? (
             <Tooltip content={t.desktop.unsavedChanges}><i role="img" aria-label={t.desktop.unsavedChanges} className="desktop-settings-dirty-dot" /></Tooltip>
@@ -97,15 +103,26 @@ export function DesktopSettingsNavigation({
         <Search aria-hidden size={ICON.md} />
         <input aria-label={t.desktop.searchSettings} placeholder={t.desktop.searchSettings}
           value={search} onChange={event => setSearch(event.target.value)}
-          onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }} type="search" />
+          type="search" onKeyDown={event => {
+            if (event.nativeEvent.isComposing || !search) return;
+            if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              setSearch("");
+            } else if (event.key === "Enter" && query) {
+              event.preventDefault();
+              const first = groups[0]?.items[0];
+              if (first) select(first);
+            }
+          }} />
         {search ? <IconButton size="sm" icon={X} label={t.desktop.clearSearch} onClick={() => setSearch("")} /> : null}
       </div>
       <div className="desktop-settings-nav-list">
-        {filteredGroups.map(group => <div className="desktop-settings-nav-section" key={group.label}>
+        {groups.map(group => <div className="desktop-settings-nav-section" key={group.label}>
           <p className="desktop-settings-nav-group">{group.label}</p>
-          {group.items.map(args => item(...args))}
+          {group.items.map(item)}
         </div>)}
-        {filteredGroups.length === 0 ? <EmptyState layout="inline" className="desktop-settings-search-empty" role="status">{t.desktop.noSettingsFound}</EmptyState> : null}
+        {groups.length === 0 ? <EmptyState layout="inline" className="desktop-settings-search-empty" role="status">{t.desktop.noSettingsFound}</EmptyState> : null}
       </div>
     </nav>
   );

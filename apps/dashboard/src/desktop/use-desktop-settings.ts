@@ -5,6 +5,7 @@ import type {
   DesktopModelProvider, DesktopSetupState,
 } from "@lxe/desktop-protocol";
 import { useUiText } from "../shared/i18n";
+import { focusSetting, type SettingTarget } from "./settings-search";
 import { useCloudEnrollment } from "./use-cloud-enrollment";
 import { clearIntegrationInput, desktopSettingsInput, settingsSaveAction, type SettingsSaveTarget } from "./settings-input";
 import type { DesktopConfirmation } from "./confirmation-dialog";
@@ -37,7 +38,8 @@ export function useDesktopSettings() {
   const credentialBusy = pendingSave === "credential" || pendingSave === "deleteCredential";
   const [restarting, setRestarting] = useState(false);
   const [confirmation, setConfirmation] = useState<DesktopConfirmation | null>(null);
-  const feedbackSection = activeSettingsSection === "erp" ? activeErp : activeSettingsSection;
+  const feedbackSection = activeSettingsSection === "erp" ? activeErp
+    : activeSettingsSection === "models" && expandedProvider ? expandedProvider : activeSettingsSection;
   const [notice, setNotice] = useState<(DesktopNoticeState & { section: typeof feedbackSection }) | null>(null);
   const [failure, setFailure] = useState<{ message: string; section?: typeof feedbackSection } | null>(null);
   const setError = (message: string, section?: typeof feedbackSection): void =>
@@ -249,13 +251,21 @@ export function useDesktopSettings() {
       setRestarting(false);
     }
   };
-  const selectSettingsSection = (section: DesktopSettingsSection): void => {
-    if (section !== activeSettingsSection) {
+  const selectSettingsSection = (section: DesktopSettingsSection, target?: SettingTarget): void => {
+    if (target?.provider) setExpandedProvider(target.provider);
+    if (target?.erp) setActiveErp(target.erp);
+    if (section !== activeSettingsSection || target?.provider || target?.erp) {
       clearFeedback();
     }
     if (section !== "status") setUpdateCheckRequest(0);
     setActiveSettingsSection(section);
-    window.requestAnimationFrame(() => sectionHeadingRef.current?.focus());
+    const origin = document.activeElement;
+    window.requestAnimationFrame(() => {
+      // Don't take focus back if the user has already moved on.
+      if (document.activeElement === origin || document.activeElement === document.body) {
+        focusSetting(sectionHeadingRef.current, target);
+      }
+    });
   };
   const openSettings = (section: DesktopSettingsSection = "general"): void => {
     if (settingsOpen) return selectSettingsSection(section);

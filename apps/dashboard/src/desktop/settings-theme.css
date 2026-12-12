@@ -67,7 +67,7 @@
 .desktop-settings-theme .desktop-settings-nav-item strong { font-size: var(--font-size-body-sm); font-weight: var(--font-weight-regular); }
 .desktop-settings-theme .desktop-settings-nav-item > svg { width: var(--icon-md); height: var(--icon-md); color: currentColor; }
 /* Status remains available to assistive technology and via the item tooltip. */
-.desktop-settings-theme .desktop-settings-nav-item small {
+.desktop-settings-theme .desktop-settings-nav-item small:not(.desktop-search-match) {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
@@ -111,6 +111,7 @@
 .desktop-settings-theme .desktop-health-dot { width: 6px; height: 6px; box-shadow: none; }
 .desktop-settings-theme .desktop-maintenance-heading { padding-top: var(--space-8); }
 
+.desktop-settings-theme [data-setting][tabindex="-1"]:focus-visible,
 .desktop-settings-nav-item:focus-visible {
   outline: 1px solid transparent;
   outline-offset: -1px;

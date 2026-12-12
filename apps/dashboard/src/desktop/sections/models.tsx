@@ -22,7 +22,7 @@ export function ModelsSection({ settings, language }: { settings: DesktopSetting
       <UsagePanel key={settings.appGeneration} desktop={desktop} language={language} />
       <details className="desktop-models-advanced">
         <summary>{t.settings.advanced}</summary>
-        <div className="desktop-local-auth-path">
+        <div className="desktop-local-auth-path" data-setting="storage" tabIndex={-1}>
           <span>{t.base.localAuthPath}</span>
           <code title={setup.local_auth_path}>{setup.local_auth_path}</code>
         </div>

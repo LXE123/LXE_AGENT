@@ -44,14 +44,14 @@ export function LoggingSection({ settings }: { settings: DesktopSettings }) {
       <SettingsSectionForm settings={settings} section="logging">
         <div className="desktop-field-grid">
           <Field layout="row" label={t.desktop.logging.profile}>
-            <Select onChange={(event) => actions.updateForm({ logProfile: event.target.value as DesktopLogProfile })} value={form.logProfile}>
+            <Select data-setting="profile" onChange={(event) => actions.updateForm({ logProfile: event.target.value as DesktopLogProfile })} value={form.logProfile}>
               <option value="off">{t.desktop.logProfiles.off}</option>
               <option value="standard">{t.desktop.logProfiles.standard}</option>
               <option value="diagnostic">{t.desktop.logProfiles.diagnostic}</option>
             </Select>
           </Field>
           <Field layout="row" label={t.desktop.logging.retention}>
-            <Select
+            <Select data-setting="retention"
               disabled={form.logProfile === "off"}
               onChange={(event) => actions.updateForm({ logRetentionDays: Number(event.target.value) as DesktopLogRetentionDays })}
               value={form.logRetentionDays}
@@ -68,7 +68,7 @@ export function LoggingSection({ settings }: { settings: DesktopSettings }) {
         <LoggingSinkCard label="Desktop / Gateway" status={health.logging.desktop} />
         <LoggingSinkCard label="agent-cli" status={health.logging.agent_cli} />
       </div>
-      <Card padding="sm"><div className="desktop-log-directory">
+      <Card padding="sm"><div className="desktop-log-directory" data-setting="logs" tabIndex={-1}>
         <div><span>{t.desktop.logging.directory}</span><code>{setup.logging.directory}</code></div>
         <Button icon={ExternalLink} onClick={actions.openLogsDirectory}>{t.desktop.logging.openDirectory}</Button>
       </div></Card>

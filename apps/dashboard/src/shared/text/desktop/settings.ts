@@ -227,3 +227,25 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
     notStarted: "Not started"
   },
 };
+
+// Search accepts both languages even before the user switches the interface.
+export const settingsSearchTerms = {
+  language: ["语言", "language", "中文", "English"],
+  workspace: ["工作区", "workspace", "默认目录"],
+  theme: ["主题", "深色", "浅色", "theme", "dark", "light"],
+  font: ["字体", "字号", "font size"],
+  account: ["登录", "飞书登录", "sign in", "Feishu login"],
+  device: ["设备绑定", "device", "lxe-enroll"],
+  credentials: ["API Key", "密钥", "本地模型", "模型设置", "model settings"],
+  bailian: ["百炼"],
+  balance: ["余额", "额度", "balance"],
+  cache: ["缓存", "cache"],
+  company: ["紫鸟", "ziniao"],
+  appPath: ["客户端", "应用路径"],
+  driver: ["驱动", "webdriver", "chromedriver"],
+  feishu: ["飞书", "Feishu", "机器人"],
+  version: ["版本", "更新", "update"],
+  profile: ["排障", "diagnostic"],
+  retention: ["保留", "retention"],
+  logs: ["日志目录", "log directory"],
+};

@@ -23,6 +23,16 @@ module.exports = async function checkDashboard({ theme, js, wait, click, tabTo, 
   await key("Tab");
   assert.equal((await measure(".desktop-settings-nav-item:focus-visible")).shadow, await token("--focus-shadow-inset", "boxShadow"));
   await click(search);
+  await insertText("语言");
+  await wait("document.querySelector('.desktop-search-match')?.textContent === '界面语言'");
+  assert.ok(await js(`(() => {
+    const row = document.querySelector('.desktop-settings-nav-item');
+    const hint = row.querySelector('.desktop-search-match').getBoundingClientRect();
+    return hint.height > 1 && hint.right <= row.querySelector('.desktop-settings-dirty-dot').getBoundingClientRect().left + 1
+      && row.scrollWidth <= row.clientWidth;
+  })()`));
+  await key("Escape");
+  await wait("document.querySelector('.desktop-settings-nav-item.active .desktop-settings-dirty-dot')");
   await insertText("no-matching-setting");
   await wait("document.querySelector('.desktop-settings-search-empty') && !document.querySelector('.desktop-settings-nav-item')");
   await click(".desktop-settings-search button");

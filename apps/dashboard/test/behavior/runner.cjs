@@ -116,7 +116,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
     if (suite === "style-snapshot") {
       await require("./style-snapshot.cjs")({ win, js, step, load, waitFor, click, settle });
     } else if (suite === "settings-shell") {
-      await require("../desktop/settings-shell.cjs")({ win, js, step, load, waitFor, click, focus });
+      await require("../desktop/settings-shell.cjs")({ win, js, step, load, waitFor, click, focus, key });
     } else if (suite === "app-frame") {
       await require("./app-frame.cjs")({win,js,step,load,waitFor,click,settle,delay});
     } else if (suite === "conversation-showcase") {

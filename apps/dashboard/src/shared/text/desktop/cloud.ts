@@ -120,7 +120,7 @@ export const desktopCloudZh = {
     expired: "飞书账号会话已失效或已被管理员停用，请重新登录或退出账号", signInAgain: "重新登录", identity: "飞书账号",
     deviceFallback: "已保留此目录的设备绑定。退出飞书账号后即可使用或切换绑定。",
     deviceEnrollmentHint: "如需通过 WireGuard 接入内网，请退出飞书账号，再导入设备文件。",
-    noModel: "此账号暂无可用的公司模型。请联系管理员分配模型，或在模型设置中配置自己的密钥。",
+    noModel: "此账号暂无可用的公司模型。请联系管理员分配模型，或在「模型与额度」中配置自己的密钥。",
     offline: "当前处于离线状态，显示最近一次缓存的账号信息",
     department: "所在部门", missing: "暂无部门信息", syncFailed: "部门同步失败", retry: "重试", loading: "正在读取账号…" },
   usage: {
@@ -274,7 +274,7 @@ export const desktopCloudEn: typeof desktopCloudZh = {
     signInAgain: "Sign in again", identity: "Feishu account",
     deviceFallback: "This directory retains its device binding. Sign out of Feishu to use or switch the binding.",
     deviceEnrollmentHint: "To connect through WireGuard, sign out of Feishu and import your device enrollment file.",
-    noModel: "No company model is available for this account. Ask your administrator to assign one, or add your own key in model settings.",
+    noModel: "No company model is available for this account. Ask your administrator to assign one, or add your own key in Models & balance.",
     offline: "Offline — showing cached account info",
     department: "Departments", missing: "No departments", syncFailed: "Department sync failed", retry: "Retry", loading: "Loading account…" },
   usage: {

@@ -471,6 +471,14 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     await click('.desktop-credential-editor .desktop-cancel-changes');
     assert.equal(await js(`Boolean(document.querySelector('${dot}'))`), false);
     assert.equal(await js("Boolean(document.querySelector('.desktop-credential-editor button[type=submit]'))"), false);
+    await click(kimi);
+    await click('.desktop-credential-editor .desktop-settings-danger summary');
+    await click('.desktop-credential-editor [data-variant=danger]');
+    await waitFor("document.querySelector('.desktop-confirm-dialog:modal h2')?.textContent.includes('Kimi Coding')", 'explicit provider deletion');
+    assert.equal((await state()).calls.some(c => c.operation === 'deleteLocalModelCredential'), false);
+    await click('.desktop-confirm-dialog button[data-variant=danger]');
+    await waitFor("!document.querySelector('.desktop-credential-editor .desktop-settings-danger')", 'provider removed');
+    assert.deepEqual((await state()).calls.filter(c => c.operation === 'deleteLocalModelCredential').map(c => c.input), ['kimi_coding']);
     assert.deepEqual((await state()).calls.filter(c => c.operation === 'saveLocalModelCredential').map(c => c.input),
       [{provider:'kimi_coding',api_key:'fixture-only-key'},{provider:'kimi_coding',api_key:'fixture-only-key'}]);
   });
