@@ -894,6 +894,13 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     await load('?app=1&workspaces=1&section=sessions&fileLinks=1&chatImages=1');
     await click('[data-session-id="Default chat"] .session-index-open');
     const image = '.conversation-feed img[alt="视频首帧预览"]';
+    // A long draft can push the first image outside the lazy-load margin. Scroll up as a reader would.
+    await waitFor("!!document.querySelector('.conversation-feed .chat-markdown-image')", 'image placeholders in the conversation');
+    await js(`{
+      const feed = document.querySelector('.conversation-transcript');
+      feed.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -600 }));
+      feed.querySelector('.chat-markdown-image').scrollIntoView({ block: 'center', behavior: 'instant' });
+    }`);
     await waitFor(`document.querySelector('${image}')?.naturalHeight === 1024`, 'portrait image decoded inline');
     const [width, height, viewport] = await js(`(() => {
       const rect = document.querySelector('${image}').getBoundingClientRect();
@@ -901,6 +908,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     })()`);
     assert.ok(height > 0 && height <= Math.min(320, viewport / 2));
     assert.ok(Math.abs(width / height - 9 / 16) < 0.01);
+    await js(`document.querySelector('.markdown-file-link[title="missing.png"]').scrollIntoView({ block: 'center' })`);
     await waitFor("!!document.querySelector('.chat-markdown-image[title*=ENOENT]')", 'missing image falls back to a file link');
     const linkedImage = 'a[href="https://example.com/docs"] > .chat-markdown-image';
     await js(`document.querySelector('${linkedImage}').scrollIntoView({ block: 'center' })`);
@@ -917,7 +925,8 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     await js("window.lxe.desktop.showConversationLinkMenu = async request => { window.lastLinkMenu = request; }; void 0;");
     for (const alt of ['链接图片', '文件链接图片', '远程图片']) {
       const selector = '.conversation-feed img[alt="' + alt + '"]';
-      await js(`document.querySelector('${selector}')?.scrollIntoView({block:'center'})`);
+      const target = alt === '文件链接图片' ? '.markdown-file-link[title="reports/测试 report.md"] > .chat-markdown-image' : selector;
+      await js(`document.querySelector('${target}').scrollIntoView({block:'center'})`);
       await waitFor(`document.querySelector('${selector}')?.naturalHeight === 1024`, 'linked image loaded');
       await verifyViewer(selector);
       assert.ok(await js(`!document.querySelector('${selector}').dispatchEvent(new MouseEvent('contextmenu', { bubbles:true, cancelable:true, button:2 }))`));
