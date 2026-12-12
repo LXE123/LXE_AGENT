@@ -77,6 +77,13 @@ export function groupModelsByProvider(models: readonly ModelPayload[]): Showcase
     || a.label.localeCompare(b.label) || a.provider.localeCompare(b.provider));
 }
 
+export function isCurrentProvider(
+  group: Pick<ShowcaseProviderGroup, "provider" | "credentialSource">,
+  current: Pick<ModelPayload, "provider" | "credential_source"> | null,
+): boolean {
+  return current?.provider === group.provider && current.credential_source === group.credentialSource;
+}
+
 export function reconcileShowcaseSelections(
   groups: readonly Pick<ShowcaseProviderGroup, "key" | "provider" | "credentialSource" | "defaultModel" | "variants">[],
   current: Pick<ModelPayload, "provider" | "model" | "credential_source"> | null,
@@ -85,7 +92,7 @@ export function reconcileShowcaseSelections(
   const selections: Record<string, string> = {};
   for (const group of groups) {
     const options = group.variants.map(variant => variant.option.model);
-    const currentModel = current?.provider === group.provider && current.credential_source === group.credentialSource
+    const currentModel = current && isCurrentProvider(group, current)
       ? current.model : "";
     const selection = [existing[group.key], currentModel, group.defaultModel, options[0]]
       .find((model): model is string => Boolean(model && options.includes(model)));
