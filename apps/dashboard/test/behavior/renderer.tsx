@@ -270,7 +270,12 @@ const desktop = {
   openWorkspace: async (directory: string) => { calls.push({ operation: "openWorkspace", input: directory }); },
   platform: fixturePlatform,
   detectZiniaoApps: async () => [],
-  getSetupState: async () => complete ? setupState() : setupState({ complete, local_model_providers: [] }),
+  getSetupState: async () => complete ? setupState() : setupState({
+    complete, local_provider: "deepseek",
+    local_model_providers: setupState().local_model_providers.map(row => ({
+      ...row, configured: row.provider === "volcengine" && params.has("media"),
+    })),
+  }),
   getAccount: async () => null,
   getHealth: async () => ({ ...health }),
   restartAgent: async () => { await contractFixture.controls.restartAgent(); return { ...health }; },
@@ -451,7 +456,7 @@ function ComposerFixture() {
         state: composerOptions.stopping ? "stopping" : "running", started_at: 1, user_persisted_at: 1, settled_at: 0 } } : null}
     conversationKey={conversationKey} quoteRef={quoteRef} currentModel={currentModel} modelLoading={false}
     models={composerOptions.modelSetup ? [] : [currentModel]}
-    modelSetup={composerOptions.modelSetup ? { signedIn: false, openSettings() {} } : undefined}
+    modelSetup={composerOptions.modelSetup ? { signedIn: false, mediaKeysOnly: false, openSettings() {} } : undefined}
     modelSaving={composerOptions.modelSaving ?? false} thinkingSaving={composerOptions.thinkingSaving ?? false}
     runtimeReady={composerOptions.runtimeReady ?? true} runtimeUnavailableMessage="Fixture runtime unavailable"
     onModelChange={() => {}} onThinkingLevelChange={() => {}}
@@ -651,7 +656,11 @@ if (params.has("app")) {
   if (workspaceMode) Object.assign(health, { gateway: params.get("runtime") === "offline" ? "starting" : "ready",
     agent_cli: params.get("runtime") === "offline" ? "starting" : "ready", workspace_root: "/fixture/default" });
   complete = params.get("complete") !== "false";
-  if (!complete && !params.has("verified")) {
+  if (!complete && params.has("noCloudModel")) {
+    contractFixture.controls.cloud({
+      native_access: { status: "connected", model_status: "unavailable", last_error: "", is_admin: false, verified_at: 1 },
+    });
+  } else if (!complete && !params.has("verified")) {
     contractFixture.controls.cloud({
       configured: false, connection: "not_configured", permission_status: "pending_verification",
       native_access: { status: "offline", model_status: "unavailable", last_error: "RemoteDisconnected",

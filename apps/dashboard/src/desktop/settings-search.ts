@@ -34,8 +34,9 @@ export function settingsSearchIndex(
     ],
     models: [
       { label: t.base.localCredentials, anchor: "credentials", keywords: terms.credentials },
-      ...providers.map(({ provider, label }) => ({ label, provider,
-        keywords: provider === "bailian" ? [provider, t.base.bailianWorkspaceId, ...terms.bailian] : [provider] })),
+      ...providers.map(({ provider, label, capabilities }) => ({ label, provider,
+        keywords: [provider, ...capabilities.map(capability => capability === "chat" ? t.base.chatModels : t.base[capability]),
+          ...(provider === "bailian" ? [t.base.bailianWorkspaceId, ...terms.bailian] : [])] })),
       { label: t.settings.balance, anchor: "balance", keywords: terms.balance },
       { label: t.base.localAuthPath, anchor: "storage", keywords: [t.settings.advanced, "auth.json"] },
       ...(hasNativeAccess ? [{ label: t.cloud.nativeAccess.clearCache, anchor: "cache", keywords: terms.cache }] : []),

@@ -86,6 +86,11 @@
 .desktop-settings-theme .desktop-section-heading { padding-right: var(--space-20); margin-bottom: var(--space-8); }
 .desktop-settings-theme .desktop-section-heading h3 { font-size: var(--font-size-title-sm); font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui); }
 .desktop-settings-theme .desktop-section-heading p { margin-top: var(--space-8); max-width: 60ch; color: var(--text-soft); font-size: var(--font-size-ui); line-height: var(--line-height-read); }
+.desktop-local-model-card > section + section { margin-top: var(--space-16); }
+.desktop-credential-name {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-4) var(--space-12);
+}
+.desktop-credential-name span { color: var(--text-soft); font-size: var(--font-size-small); }
 .desktop-credential { border-bottom: 1px solid var(--fill); }
 .desktop-credential-row {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto;

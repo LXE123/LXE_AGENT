@@ -59,8 +59,11 @@ export const desktopSettingsZh = {
   },
   onboarding: {
     title: "欢迎使用 LXE Agent",
-    copy: "登录后即可使用公司分配的模型和业务工具。",
-    skip: "暂时跳过"
+    copy: "使用公司账号或自己的模型开始对话。",
+    personal: "使用自己的 API Key", connect: "连接你的模型", provider: "模型服务商",
+    back: "返回", getKey: "获取 API Key", save: "保存并继续", skip: "稍后设置",
+    syncing: "正在同步公司模型…", retry: "重新同步", noModel: "暂无可用的公司模型",
+    alternatives: "可以重新同步，或使用自己的 API Key。", device: "确认当前设备",
   },
   settings: {
     saved: (label: string) => `已保存${label}`,
@@ -174,8 +177,11 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
   },
   onboarding: {
     title: "Welcome to LXE Agent",
-    copy: "Sign in to access the models and tools your company provides.",
-    skip: "Skip for now"
+    copy: "Start chatting with your company account or your own model.",
+    personal: "Use your own API key", connect: "Connect your model", provider: "Model provider",
+    back: "Back", getKey: "Get an API key", save: "Save and continue", skip: "Skip for now",
+    syncing: "Syncing company models…", retry: "Sync again", noModel: "No company models available",
+    alternatives: "Sync again or use your own API key.", device: "Confirm this device",
   },
   settings: {
     saved: (label: string) => `${label} saved`,

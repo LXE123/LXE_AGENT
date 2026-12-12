@@ -20,6 +20,7 @@ type ComposerInput = ComposerContext & {
   hasAttachments: boolean;
   preparingAttachments: boolean;
   modelSetup: boolean;
+  mediaKeysOnly?: boolean;
   modelLoading: boolean;
   modelSelectable: boolean;
   modelSaving: boolean;
@@ -41,7 +42,7 @@ export function deriveComposerState(input: ComposerInput) {
   const action = mode === "approval" || mode === "question" ? null
     : canEdit && hasWork && !hasDraft && !input.preparingAttachments ? "stop" : "send";
   const placeholder = mode === "offline" ? "runtimeUnavailable"
-    : input.modelSetup ? "modelUnavailable"
+    : input.modelSetup ? (input.mediaKeysOnly ? "chatModelUnavailable" : "modelUnavailable")
     : input.activeState === "running" ? "steerPlaceholder" : "placeholder";
 
   return {

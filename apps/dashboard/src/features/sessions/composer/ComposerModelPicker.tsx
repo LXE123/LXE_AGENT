@@ -12,6 +12,7 @@ import { conversationModelChoices, currentModelDisplayName, modelDisabledReasonL
 
 export type ModelSetup = {
   signedIn: boolean;
+  mediaKeysOnly: boolean;
   openSettings: (section: "account" | "models") => void;
 };
 

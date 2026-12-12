@@ -5,6 +5,7 @@ import { LoadingState } from "../shared/ui/feedback";
 import { Notice } from "../shared/ui/notice";
 import { Toast } from "../shared/ui/toast";
 import { WindowsTitlebar } from "./windows-titlebar";
+import { hasOnlyMediaKeys } from "./model-access";
 import { OnboardingScreen } from "./onboarding-screen";
 import {
   DesktopSettingsDialog,
@@ -22,6 +23,7 @@ export function DesktopShell({ children, ...preferences }: DesktopSettingsPrefer
   children: (context: {
     cloud: DesktopCloudState;
     health: DesktopHealth;
+    mediaKeysOnly: boolean;
     openSettings: (section?: DesktopSettingsSection) => void;
   }) => ReactNode;
 }) {
@@ -44,7 +46,7 @@ export function DesktopShell({ children, ...preferences }: DesktopSettingsPrefer
   }
 
   if (settings.onboarding) {
-    return <OnboardingScreen desktop={desktop} frameClassName={frameClassName} dragRegion={dragRegion}
+    return <OnboardingScreen settings={settings} frameClassName={frameClassName} dragRegion={dragRegion}
       onContinue={settings.actions.dismissOnboarding} />;
   }
 
@@ -58,7 +60,7 @@ export function DesktopShell({ children, ...preferences }: DesktopSettingsPrefer
         if (!settingsOpen) openSettings();
         if (action === "check-updates") actions.requestUpdateCheck();
       }} /> : null}
-      <div key={appGeneration}>{children({ cloud, health, openSettings })}</div>
+      <div key={appGeneration}>{children({ cloud, health, openSettings, mediaKeysOnly: hasOnlyMediaKeys(settings.setup.local_model_providers) })}</div>
       {notice && !settingsOpen ? (
         <Toast key={`notice-${notice.id}`} tone="success" duration={notice.autoDismissMs ?? null} dismissLabel={t.desktop.closeNotice}
           onDismiss={actions.dismissNotice}>{notice.message}</Toast>

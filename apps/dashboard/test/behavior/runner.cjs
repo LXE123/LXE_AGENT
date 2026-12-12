@@ -912,6 +912,39 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.equal(await js("Boolean(document.querySelector('.desktop-settings-modal'))"), false);
         assert.equal(await js("document.activeElement.matches('.sidebar-settings-button')"), true);
       });
+      await step("only media credentials leave the draft intact while a chat key is added", async () => {
+        await load("?app=1&complete=false&section=sessions&media=1");
+        await click(".desktop-onboarding-actions [data-variant=ghost]");
+        await click(".session-new-button");
+        const editor = "document.querySelector('.reference-editor')";
+        await waitFor(`${editor}?.dataset.placeholder === 'Starting…'`, "starting after skipping");
+        await js("behavior.setHealth({gateway:'ready',agent_cli:'ready'})");
+        await waitFor(`${editor}?.isContentEditable && document.querySelector('.conversation-compose-trailing .conversation-model-trigger')?.textContent === 'Set up a model'`, "media-only draft");
+        assert.equal(await js(`${editor}.dataset.placeholder`), "Set up a chat model to start chatting");
+        await js("behavior.chooseFile('keep.txt')");
+        await click(".conversation-attach-button");
+        await waitFor("document.querySelector('.input-attachment-draft')?.textContent.includes('keep.txt')", "attachment");
+        await type("Keep me");
+        await realClick(".conversation-compose-trailing .conversation-model-trigger");
+        await realClick("[role=menu]:popover-open [role=menuitem]", "Set up your own API key");
+        await waitFor("document.querySelector('.desktop-credential-row')", "provider settings");
+        assert.equal(await js("document.querySelectorAll('[data-provider=openai]').length"), 1);
+        assert.equal(await js("document.querySelector('[data-provider=openai]').textContent.includes('Image generation')"), true);
+        assert.equal(await js("document.querySelector('[data-provider=bailian]').closest('section').ariaLabel"), "Image and video generation");
+        await click("[data-provider=deepseek] button");
+        await focus(".desktop-credential-editor input");
+        await win.webContents.insertText("fixture-only");
+        await js(`window.lxe.desktop.saveLocalModelCredential = async () => {
+          behavior.enableModel("current");
+          return window.lxe.desktop.getSetupState();
+        };void 0`);
+        await click(".desktop-credential-editor [type=submit]");
+        await waitFor("!document.querySelector('.desktop-credential-editor [type=submit]')", "chat key saved");
+        await key("Escape");
+        await waitFor("document.querySelector('.conversation-send-button')?.disabled === false", "chat is ready");
+        assert.equal(await js(`${editor}.textContent`), "Keep me");
+        assert.match(await js("document.querySelector('.input-attachment-draft').textContent"), /keep.txt/);
+      });
       await step("skipping onboarding offers setup in the model picker and preserves a draft until a model is ready", async () => {
         await load("?app=1&complete=false&section=sessions");
         await waitFor("Boolean(document.querySelector('.desktop-onboarding-actions [data-variant=ghost]'))", "onboarding skip");
