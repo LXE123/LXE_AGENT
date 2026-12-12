@@ -42,6 +42,9 @@ body.cds-sample-body { margin: 0; min-height: 0; height: auto; overflow: auto; b
 .gallery-stack { display: grid; gap: 16px; padding-top: 16px; border-top: 1px solid var(--fill); }
 .app-sidebar.gallery-sidebar { position: relative; inset: auto; width: 100%; height: auto; max-height: none; padding: 12px; border-radius: 8px; border: 0; transform: none; }
 .gallery-sidebar .sidebar-session-section { min-height: 0; }
+.gallery-navigation-options { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-bottom: var(--space-16); }
+.gallery-sidebar[data-width] { margin-inline: auto; }
+.gallery-sidebar[data-width="narrow"] { max-width: 260px; }
 .conversation-feed.gallery-tools { display: block; width: 100%; max-width: none; padding: 12px; margin: 0; overflow: visible; border-radius: 8px; background: var(--bg); }
 .gallery-tool-case + .gallery-tool-case { margin-top: 18px; }
 .sample-caption { margin: 0 0 6px; color: var(--text-soft); font-size: 12px; }

@@ -9,7 +9,7 @@ import { BrowserToolbar } from "../../src/shared/ui/browser-toolbar";
 import "../../src/shared/navigation-rail.css";
 import "../../src/shared/app-chrome.css";
 import { I18nContext, UI_TEXT, useUiText } from "../../src/shared/i18n";
-import { SessionsIndex, UnifiedConversationRow } from "../../src/features/sessions/view";
+import { UnifiedConversationRow } from "../../src/features/sessions/view";
 import { Field, Input, Select, SelectButton, Textarea } from "../../src/shared/ui/field";
 import { Checkbox, CheckboxChip, SegmentedControl, Switch } from "../../src/shared/ui/choice";
 import { IconButton, Button } from "../../src/shared/ui/button";
@@ -30,7 +30,7 @@ import { Spinner } from "../../src/shared/ui/spinner";
 import { Copy, FolderOpen, LayoutGrid, List, MoreHorizontal, Pencil, Pin, Trash2 } from "lucide-react";
 import type { ToolStep } from "../../src/api/payloads";
 import { tool } from "../features/sessions/conversation-fixture";
-import type { SessionPayload } from "../../src/api/payloads";
+import { Navigation } from "./gallery-navigation";
 import "../../src/styles.css";
 import "../../src/desktop/settings-theme.css";
 import "../../src/features/sessions/sidebar-theme.css";
@@ -52,8 +52,8 @@ const families: { id: Family; title: string; reuse: string; instructions: string
     instructions: "同时显示两条提示，悬停或聚焦其中一条以延长阅读时间。打开对话框后保存，再按 Esc 关闭对话框。" },
   { id: "field", title: "表单字段与选择控件", reuse: "共享表单字段、选择控件及其生产样式",
     instructions: "在普通字段中输入，用 Tab 跳过禁用项并聚焦错误字段。移动鼠标比较字段的边框和焦点环。勾选执行日，再用方向键切换时间范围。" },
-  { id: "navigation", title: "导航行", reuse: "生产 SessionsIndex",
-    instructions: "点击切换当前会话；悬停选中与未选中的行；用 Tab / Enter 导航。更多菜单沿用生产组件，动作只修改当前样本数据。" },
+  { id: "navigation", title: "会话侧栏", reuse: "生产 SessionsIndex",
+    instructions: "切换栏宽，展开分支或搜索标题。等待中的会话可以右键或按 Shift + F10 打开菜单。置顶和删除只影响当前样本。" },
   { id: "tool", title: "工具调用条", reuse: "生产 UnifiedConversationRow",
     instructions: "三种执行状态均可悬停、用 Tab 聚焦和点击展开。示例命令只作为文本展示，不会执行。" },
   { id: "menu", title: "菜单与浮层", reuse: "共享 Menu 与 Popover",
@@ -135,34 +135,6 @@ function Choices() {
   </div>;
 }
 
-function session(id: string, title: string): SessionPayload {
-  return { session_id: id, title, permission_mode: "workspace-write", workspace_id: "cds-gallery",
-    workspace: { directory: "/fixture/cds-gallery", worktree: "/fixture/cds-gallery" },
-    pinned_at: 0, created_at: 1, last_active_at: 1, source: { platform: "desktop" }, source_summary: { platform: "desktop", chat_type: "p2p" },
-    model: "fixture-model", reasoning_effort: "", model_config: {}, message_count: 0, tool_call_count: 0, input_tokens: 0, output_tokens: 0, api_call_count: 0 };
-}
-function Navigation() {
-  const [selected, setSelected] = useState("nav-selected");
-  const [items, setItems] = useState(() => [
-    session("nav-default", "整理 CDS 组件资料"),
-    session("nav-selected", "检查亮暗主题的交互状态"),
-    session("nav-long", "一条用于检查省略和操作按钮遮罩的很长会话标题：输入框、导航行与工具调用条"),
-  ]);
-  return <div>
-    <p className="sample-intro">选中行持续保留背景。点击切换会话，用 Tab / Enter 检查键盘导航。</p>
-    <aside className="app-sidebar conversation-chrome-theme gallery-sidebar" aria-label="会话导航样本">
-      <div className="sidebar-session-section">
-        <SessionsIndex embedded sessions={items} query="" searchOpen={false}
-          initialLoading={false} loadingMore={false} error="" hasMore={false} loadMoreError=""
-          selectedSessionId={selected} onQueryChange={noAction} onSearchClose={noAction} onLoadMore={noAction}
-          onNew={noAction} onOpen={item => setSelected(item.session_id)}
-          onPin={async (item, pinned) => setItems(value => value.map(row => row.session_id === item.session_id ? { ...row, pinned_at: pinned ? 1 : 0 } : row))}
-          onDelete={async item => setItems(value => value.filter(row => row.session_id !== item.session_id))} />
-      </div>
-    </aside>
-    <p className="sample-gap">边界：上游直接证据来自设置导航；会话导航的混色比例是 LXE 选择。此组件没有整行禁用／错误接口。</p>
-  </div>;
-}
 
 const toolStates: ToolStep["status"][] = ["running", "success", "error"];
 function Tools() {
@@ -413,7 +385,7 @@ function FocusSamples() {
     <div className="gallery-focus-navigation desktop-window-frame">
       <NavigationRail label="主导航" activeSection="sessions" onNavigate={noAction} footer={null}
         items={[{ id: "sessions", label: "会话", icon: <FolderOpen /> }, { id: "workbench", label: "工作台", icon: <LayoutGrid /> }]} />
-      <Navigation />
+      <Navigation compact />
     </div>
     <TabSamples />
     <Card><CardLink onClick={noAction}>库存明细.csv</CardLink></Card>

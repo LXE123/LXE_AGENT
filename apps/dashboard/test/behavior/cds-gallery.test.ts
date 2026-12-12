@@ -50,12 +50,13 @@ test("Electron renderer behavior: component gallery states", async () => {
     expect(line, `Runner did not report completed checks\n${stdout}\n${stderr}`).toBeDefined();
     const report = JSON.parse(line!.slice("LXE_CDS_RESULT=".length));
     expect(report.errors).toEqual([]);
-    expect(report.passed).toHaveLength(118);
+    expect(report.passed).toHaveLength(126);
     for (const theme of ["light", "dark"]) {
       expect(Object.keys(report.contrast[theme]).sort()).toEqual(["--app-chrome-bg", "--bg", "--field", "--sidebar-bg", "--surface"]);
     }
     console.info("Gallery renderer", ((performance.now() - started) / 1000).toFixed(2) + "s",
-      "including composer", Math.round(report.composerMs) + "ms, conversation", Math.round(report.conversationMs) + "ms", report.contrast);
+      "including composer", Math.round(report.composerMs) + "ms, conversation", Math.round(report.conversationMs) + "ms, navigation",
+      Math.round(report.navigationMs) + "ms", report.contrast);
   } finally {
     clearTimeout(timer);
     if (child.exitCode === null) { child.kill(); await child.exited; }

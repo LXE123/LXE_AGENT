@@ -3,6 +3,7 @@
 // covers the conversation, composer, choice controls, menus, feedback, tooltips and navigation.
 const { app, BrowserWindow } = require("electron");
 const assert = require("node:assert/strict");
+const checkNavigation = require("./gallery-navigation.cjs");
 const checkFocus = require("./gallery-focus.cjs");
 const checkConversation = require("./gallery-conversation.cjs");
 const [profile, url] = process.argv.slice(2);
@@ -46,10 +47,10 @@ app.whenReady().then(async () => {
     await settle();
     win.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 });
   }
-  async function key(keyCode) {
-    win.webContents.sendInputEvent({ type: "keyDown", keyCode });
+  async function key(keyCode, modifiers = []) {
+    win.webContents.sendInputEvent({ type: "keyDown", keyCode, modifiers });
     if (keyCode === "Enter") win.webContents.sendInputEvent({ type: "char", keyCode: "\r" });
-    win.webContents.sendInputEvent({ type: "keyUp", keyCode });
+    win.webContents.sendInputEvent({ type: "keyUp", keyCode, modifiers });
     await settle();
   }
   async function hover(selector, center = false) {
@@ -310,6 +311,7 @@ app.whenReady().then(async () => {
     const contrast = {};
     let composerMs = 0;
     let conversationMs = 0;
+    let navigationMs = 0;
     for (const theme of ["light", "dark"]) {
       const conversationStart = performance.now();
       passed.push(...await checkConversation({ theme, load, js, wait, settle, click, hover, themeColor }));
@@ -575,23 +577,10 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.activeElement.id"), "filter-trigger");
       passed.push(`menu/${theme}: Tab enters the filter panel and Escape restores trigger focus`);
 
-      // Session navigation rows: selection survives hover; Tab + Enter selects.
+      const navigationStart = performance.now();
       await load("navigation", theme);
-      const first = ".session-index-item:nth-child(1) .session-index-open";
-      const second = ".session-index-item:nth-child(2) .session-index-open";
-      const defaultNav = await measure(first);
-      const selected = await measure(second);
-      await hover(second);
-      assert.equal((await measure(second)).ancestorBackground, selected.ancestorBackground);
-      await hover(first);
-      assert.notEqual((await measure(first)).ancestorBackground, defaultNav.ancestorBackground);
-      passed.push(`navigation/${theme}: persistent selected hover`);
-      await tabTo(first);
-      assert.equal((await measure(first)).shadow, await token("--focus-shadow-inset", "boxShadow"));
-      await key("Enter");
-      assert.equal(await js(`document.querySelector(${JSON.stringify(first)}).getAttribute('aria-current')`), "page");
-      assert.equal(await js("document.querySelectorAll('.session-index-open[aria-current=page]').length"), 1);
-      passed.push(`navigation/${theme}: Tab + Enter selection`);
+      passed.push(...await checkNavigation({ theme, js, wait, hover, tabTo, key, measure, token }));
+      navigationMs += performance.now() - navigationStart;
 
       // Tool call rows: hover recolours text only, status colour stays, size is stable; keyboard expands.
       await load("tool", theme);
@@ -625,7 +614,7 @@ app.whenReady().then(async () => {
       }
       passed.push(`tool/${theme}: five statuses hover + status colors`, `tool/${theme}: five statuses focus + expand/collapse`);
     }
-    console.log("LXE_CDS_RESULT=" + JSON.stringify({ passed, errors, contrast, composerMs, conversationMs }));
+    console.log("LXE_CDS_RESULT=" + JSON.stringify({ passed, errors, contrast, composerMs, conversationMs, navigationMs }));
     win.destroy(); app.exit(0);
   } catch (error) { console.error(error.stack || error); win.destroy(); app.exit(1); }
 });
