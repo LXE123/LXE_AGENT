@@ -19,11 +19,14 @@ description: 用阿里云百炼 HappyWan 生成视频，包括用文字、起止
 
 每个素材写成 `{type, source}`。可以直接用用户的附件路径、上一轮产物路径、可公开访问的 HTTP(S) URL 或百炼临时 OSS 地址。本地文件由工具上传至百炼临时存储。首尾帧和参考素材分属不同的输入组合。工具默认输出 720P，也可以按用户要求指定 480P 或 1080P。时长默认为自动（`-1`），可指定为 2–45 秒。
 
-**一次生成只提交一次。** 比如，先为两张产品图生成过渡：
+首次提交时用 `filename` 传成片文件名，省略目录和扩展名。优先沿用用户指定的名字，否则用用户的语言按主体和用途取短名。多个版本可用镜头或内容区分，如 `手表-开盒特写`、`手表-佩戴演示`。
+
+**一次生成只提交一次。** 下面用两张产品图生成过渡。
 
 ```js
 const [tool] = await searchTools("aliyun_videogen", {namespace: "videogen"});
 const result = await tools[tool.name]({
+  filename: "手表-开盒特写",
   prompt: "镜头保持固定，盒盖慢慢打开，最后停在表盘上。",
   media: [{type: "first_frame", source: "合盒.png"}, {type: "last_frame", source: "开盒.png"}],
   duration: 5
@@ -31,4 +34,4 @@ const result = await tools[tool.name]({
 return result.isError ? result.content : result.structuredContent;
 ```
 
-收到 `PENDING` 或 `RUNNING` 后，继续调用同一个工具，仅传 `{task_id: "上一步返回的 ID"}`。每次查询会短暂等待。直到 `SUCCEEDED`，用结果的 `path` 交付工作区 MP4，并用 `model` 回答型号问题。中断或下载失败时，凭原 ID 继续查询；遇到终止状态则报告实际错误。任务可查询 24 小时。
+收到 `PENDING` 或 `RUNNING` 后，继续调用同一个工具，仅传 `{task_id: "上一步返回的 ID"}`。工具会沿用首次提交的文件名，重名时追加 `-2`、`-3` 等序号。每次查询会短暂等待。收到 `SUCCEEDED` 后，用实际返回的 `path` 交付工作区 MP4，并用 `model` 回答型号问题。中断或下载失败时，凭原 ID 继续查询。遇到终止状态则报告实际错误。任务可查询 24 小时。

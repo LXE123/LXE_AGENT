@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { JsonObject } from "@lxe/protocol";
 import { ExecutionPaths } from "@lxe/runtime/permissions/execution-paths";
 import type { ExecutionPolicy } from "@lxe/runtime/permissions/policy";
@@ -37,9 +37,9 @@ test("generates through the official endpoint, uploads original references in or
     return Response.json({ data: [{ b64_json: png }] });
   });
   tool.saveKey("first-personal-key");
-  const generated = await tool.run({ prompt: "White ceramic cup", size: "1024x1024", transparent_background: true });
+  const generated = await tool.run({ prompt: "White ceramic cup", filename: "白瓷杯-透明底.PNG", size: "1024x1024", transparent_background: true });
   const original = generated.path;
-  expect(original).toStartWith(join(tool.workspace, ".lxeagent", "artifacts", "images"));
+  expect(original).toBe(join(tool.workspace, ".lxeagent", "artifacts", "images", "白瓷杯-透明底.png"));
   expect(readFileSync(original!).toString("base64")).toBe(png);
   expect(generated.model).toBe("gpt-image-2.6-flare");
   const generation = requests[0]!;
@@ -54,12 +54,14 @@ test("generates through the official endpoint, uploads original references in or
   const jpeg = await new Bun.Image(Buffer.from(png, "base64")).jpeg().bytes();
   writeFileSync(attachment, jpeg);
   tool.saveKey("updated-personal-key");
-  const edited = await tool.run({ prompt: "Place the first image in the second scene", model: "gpt-image-2.6-sunburst", referenced_image_paths: [original!, attachment] });
+  const edited = await tool.run({ prompt: "Place the first image in the second scene", filename: "白瓷杯-布景", model: "gpt-image-2.6-sunburst", referenced_image_paths: [original!, attachment] });
+  expect(basename(edited.path)).toBe("白瓷杯-布景.png");
   expect(edited.model).toBe("gpt-image-2.6-sunburst");
   const request = requests[1]!;
   expect(request.url).toBe("https://api.openai.com/v1/images/edits");
   expect(request.headers.get("authorization")).toBe("Bearer updated-personal-key");
   const form = await request.formData();
+  expect(form.has("filename")).toBe(false);
   expect(form.get("prompt")).toBe("Place the first image in the second scene");
   expect(form.get("model")).toBe("gpt-image-2.6-sunburst");
   expect(form.get("output_format")).toBe("png");
@@ -72,12 +74,57 @@ test("generates through the official endpoint, uploads original references in or
   expect(readFileSync(original!).toString("base64")).toBe(png);
 });
 
+test("concurrent results keep distinct names and never overwrite an existing image", async () => {
+  const tool = setup(async () => Response.json({ data: [{ b64_json: png }] }));
+  tool.saveKey("test-key");
+  const input = { prompt: "watch", filename: "手表-主图" };
+  const original = await tool.run(input);
+  writeFileSync(original.path, "keep me");
+  const results = await Promise.all([tool.run(input), tool.run(input)]);
+  expect(results.map(result => basename(result.path)).sort()).toEqual(["手表-主图-2.png", "手表-主图-3.png"]);
+  expect(readFileSync(original.path, "utf8")).toBe("keep me");
+  for (const result of results) expect(readFileSync(result.path).toString("base64")).toBe(png);
+  expect(readdirSync(dirname(original.path))).toHaveLength(3);
+});
+
+test.skipIf(process.platform === "win32")("an existing symlink counts as a collision without following its destination", async () => {
+  const tool = setup(async () => Response.json({ data: [{ b64_json: png }] }));
+  tool.saveKey("test-key");
+  const directory = join(tool.workspace, ".lxeagent", "artifacts", "images");
+  mkdirSync(directory, { recursive: true });
+  const outside = join(tool.root, "outside.png");
+  symlinkSync(outside, join(directory, "手表.png"));
+  const result = await tool.run({ prompt: "watch", filename: "手表" });
+  expect(result.path).toBe(join(directory, "手表-2.png"));
+  expect(existsSync(outside)).toBe(false);
+});
+
+test("filenames are safe single components, and absent or unusable names fall back to local time", async () => {
+  const tool = setup(async () => Response.json({ data: [{ b64_json: png }] }));
+  tool.saveKey("test-key");
+  const directory = join(tool.workspace, ".lxeagent", "artifacts", "images");
+  for (const [filename, expected] of [
+    ["../../商品:细节?*.jpeg", "商品-细节.png"],
+    ["C:\\temp\\CON.png", "_CON.png"],
+    ["\u0000商品|包装.png.png", "商品-包装.png"],
+    ["🍵".repeat(120), "🍵".repeat(60) + ".png"],
+  ] as const) {
+    expect((await tool.run({ prompt: "cup", filename })).path).toBe(join(directory, expected));
+  }
+  for (const args of [{}, { filename: " .. " }, { filename: " ?* " }]) {
+    const { path } = await tool.run({ prompt: "cup", ...args });
+    expect(dirname(path)).toBe(directory);
+    expect(basename(path)).toMatch(/^图片-\d{8}-\d{6}(?:-\d+)?\.png$/u);
+  }
+});
+
 test("missing personal key, invalid edit inputs and read-only policy fail before any API call", async () => {
   let calls = 0;
   const tool = setup(async () => { calls++; throw new Error("unexpected API call"); });
   await expect(tool.run({ prompt: "draw" })).rejects.toThrow("个人 OpenAI API Key");
   tool.saveKey("test-key");
   writeFileSync(join(tool.workspace, "fake.png"), "not an image");
+  await expect(tool.run({ prompt: "draw", filename: 12 })).rejects.toThrow("filename");
   await expect(tool.run({ prompt: "draw", model: "unknown" })).rejects.toThrow("OpenAI image model");
   await expect(tool.run({ prompt: "draw", model: null })).rejects.toThrow("OpenAI image model");
   await expect(tool.run({ prompt: "edit", referenced_image_paths: ["fake.png"] })).rejects.toThrow("Expected PNG, JPEG or WebP");
@@ -132,7 +179,8 @@ test("Ark uses its own key and endpoint for generation and ordered edits, includ
   expect(await requests[0]!.json()).toMatchObject({ quality: "max" });
   await expect(tool.run({ prompt: "scene" }, "volcengine_imagegen")).rejects.toThrow("火山方舟");
   tool.saveKey("ark", "volcengine");
-  const scene = await tool.run({ prompt: "scene", size: "2K" }, "volcengine_imagegen");
+  const scene = await tool.run({ prompt: "scene", filename: "桌面场景", size: "2K" }, "volcengine_imagegen");
+  expect(basename(scene.path)).toBe("桌面场景.png");
   expect(scene.model).toBe("provider-reported-version");
   const result = await tool.run({ prompt: "composite", referenced_image_paths: [original.path, scene.path], transparent_background: true }, "volcengine_imagegen");
   expect(result.model).toBe("doubao-seedream-5-5-261028");

@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, open, rename, unlink } from "node:fs/promises";
-import { dirname, join } from "node:path";
-
+import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { harnessFetch } from "@lxe/runtime/network/fetch";
 import type { ExecutionPaths } from "@lxe/runtime/permissions/execution-paths";
 import { inspectFileWriteTarget, recheckFileWriteTarget } from "@lxe/runtime/permissions/file-write-policy";
 import type { ExecutionPolicy } from "@lxe/runtime/permissions/policy";
 import { providerErrorText, safeProviderErrorText } from "@lxe/runtime/providers/provider-error-details";
+import { saveMediaFile } from "../../shared/media-output";
 import { checkedResponse, prepareMedia } from "./media";
 import { MODEL, parseRequest } from "./request";
+import { videoTaskFilenames } from "./task-filenames";
 
 export type BailianCredentials = { apiKey: string; workspaceId: string };
 type Reply = { request_id?: string; code?: string; message?: string; output?: {
@@ -18,11 +18,12 @@ type Reply = { request_id?: string; code?: string; message?: string; output?: {
 
 export function createVideoService(paths: ExecutionPaths, credentials: (signal: AbortSignal) => Promise<BailianCredentials>,
   send = harnessFetch, pollIntervalMs = 15_000) {
+  const filenames = videoTaskFilenames(paths.dataRoot);
   return async (input: unknown, policy: ExecutionPolicy, signal: AbortSignal) => {
     const request = parseRequest(input);
     // Verify write authority before uploading user media or submitting a billable task.
-    const output = join(paths.artifactRoot(policy), "videos", randomUUID() + ".mp4");
-    const checked = inspectFileWriteTarget(policy, output, true, paths);
+    const temporary = join(paths.artifactRoot(policy), "videos", randomUUID() + ".part");
+    const checked = inspectFileWriteTarget(policy, temporary, true, paths);
     const { apiKey, workspaceId } = await credentials(signal);
     if (!apiKey || !workspaceId) throw new Error("请在「设置 → 模型设置 → 本地模型密钥 → 阿里云百炼」填写北京地域的 API Key 和业务空间 ID。");
     if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/iu.test(workspaceId)) throw new Error("Invalid Bailian workspace ID.");
@@ -60,34 +61,31 @@ export function createVideoService(paths: ExecutionPaths, credentials: (signal: 
         }
       }
       const status = state?.task_status;
-      if (status === "PENDING" || status === "RUNNING") return { model: MODEL, task_id: taskId, status };
-      if (status !== "SUCCEEDED") throw new Error(`HappyWan task status ${status}: ${state?.message ?? ""}`.trim());
+      const pending = status === "PENDING" || status === "RUNNING";
+      if (!pending && status !== "SUCCEEDED") throw new Error(`HappyWan task status ${status}: ${state?.message ?? ""}`.trim());
+      const task = { workspace: policy.workspaceRoot, workspaceId, taskId };
+      if (request.kind === "submit" && request.filename) filenames.set(task, request.filename);
+      if (pending) return { model: MODEL, task_id: taskId, status };
       if (!state?.video_url || new URL(state.video_url).protocol !== "https:") throw new Error("Missing HTTPS video URL in successful HappyWan response.");
+      const filename = request.kind === "submit" ? request.filename : filenames.get(task);
       const response = await checkedResponse(await send(state.video_url, { signal }), "HappyWan MP4 download");
-      if (!response.body) throw new Error("Empty HappyWan video download.");
-      const target = () => recheckFileWriteTarget(policy, output, checked, paths).path;
-      await mkdir(dirname(target()), { recursive: true });
-      const temporary = target() + ".part";
-      const file = await open(temporary, "wx+", 0o600);
-      try {
+      const body = response.body;
+      if (!body) throw new Error("Empty HappyWan video download.");
+      const target = () => recheckFileWriteTarget(policy, temporary, checked, paths).path;
+      const path = await saveMediaFile(target, filename, "mp4", signal, async file => {
+        const reader = body.getReader();
         try {
-          const reader = response.body.getReader();
-          try {
-            for (;;) {
-              const { done, value } = await reader.read();
-              if (done) break;
-              await file.writeFile(value, { signal });
-            }
-          } finally { await reader.cancel(); }
-          const header = Buffer.alloc(12);
-          const { bytesRead } = await file.read(header, 0, header.length, 0);
-          if (bytesRead < 12 || header.toString("ascii", 4, 8) !== "ftyp") throw new Error("Downloaded video has no MP4 file header.");
-          signal.throwIfAborted();
-        } finally { await file.close(); }
-        const path = target();
-        await rename(temporary, path);
-        return { model: MODEL, task_id: taskId, status, path };
-      } catch (error) { await unlink(temporary); throw error; }
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            await file.writeFile(value, { signal });
+          }
+        } finally { await reader.cancel(); }
+        const header = Buffer.alloc(12);
+        const { bytesRead } = await file.read(header, 0, header.length, 0);
+        if (bytesRead < 12 || header.toString("ascii", 4, 8) !== "ftyp") throw new Error("Downloaded video has no MP4 file header.");
+      });
+      return { model: MODEL, task_id: taskId, status, path };
     } catch (error) {
       signal.throwIfAborted();
       const detail = providerErrorText(error).replace(/(https?:\/\/[^\s?"']+)\?[^\s"']+/giu, "$1?[redacted]");
