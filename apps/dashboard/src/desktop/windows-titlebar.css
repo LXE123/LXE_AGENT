@@ -32,7 +32,7 @@
 
 .desktop-platform-win32 .app-navigation { padding-top: var(--space-6); }
 
-.desktop-platform-win32 .app-sidebar.is-expanded {
+.desktop-platform-win32 .app-sidebar:is(.is-expanded, [data-docked]) {
   height: 100%;
   margin-top: 0;
 }
@@ -106,7 +106,7 @@
 }
 
 @media (max-width: 920px) {
-  .desktop-platform-win32 .app-sidebar.is-expanded {
+  .desktop-platform-win32 .app-sidebar:is(.is-expanded, [data-docked]) {
     top: calc(var(--desktop-caption-height) + 8px);
     height: calc(100dvh - var(--desktop-caption-height) - 24px);
   }

@@ -90,7 +90,8 @@
   border-right: 1px solid var(--sidebar-border);
   background: var(--sidebar-bg);
   color: var(--sidebar-ink-soft);
-  transition: opacity var(--duration-fast) ease, transform var(--duration-base) var(--ease-out);
+  transition: opacity var(--duration-fast) var(--ease-out), transform var(--duration-base) var(--ease-out),
+    visibility 0s;
 }
 
 .app-sidebar h1 {
@@ -110,7 +111,7 @@
   -webkit-app-region: no-drag;
 }
 
-.app-sidebar.is-expanded {
+.app-sidebar:is(.is-expanded, [data-docked]) {
   position: relative;
   z-index: 1;
   grid-column: 2;
@@ -126,7 +127,7 @@
 }
 
 .app-sidebar.is-peek,
-.app-sidebar.is-collapsed {
+.app-sidebar.is-collapsed:not([data-docked]) {
   position: fixed;
   z-index: calc(var(--layer-frame) + 4);
   top: 48px;
@@ -149,9 +150,11 @@
 .app-sidebar.is-collapsed {
   opacity: 0;
   pointer-events: none;
-  transform: translateY(-6px);
+  transform: translateX(calc(-1 * var(--space-12)));
   visibility: hidden;
+  transition-duration: var(--duration-fast);
 }
+.app-sidebar.is-collapsed:not([data-docked]) { transform: translateY(-6px); }
 
 .sidebar-list-header {
   display: flex;

@@ -65,9 +65,9 @@ export function DesktopShell({ children, ...preferences }: DesktopSettingsPrefer
         <Toast key={`notice-${notice.id}`} tone="success" duration={notice.autoDismissMs ?? null} dismissLabel={t.desktop.closeNotice}
           onDismiss={actions.dismissNotice}>{notice.message}</Toast>
       ) : null}
-      {settingsOpen && <DesktopSettingsDialog settings={settings}>
+      <DesktopSettingsDialog settings={settings}>
         <DesktopSettingsWorkspace settings={settings} preferences={preferences} />
-      </DesktopSettingsDialog>}
+      </DesktopSettingsDialog>
       <DesktopSettingsOverlays settings={settings} />
     </div>
   );

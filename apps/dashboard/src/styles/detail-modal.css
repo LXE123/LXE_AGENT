@@ -160,7 +160,7 @@ pre {
     background: var(--scrim);
   }
 
-  .app-sidebar.is-expanded {
+  .app-sidebar:is(.is-expanded, [data-docked]) {
     position: fixed;
     z-index: calc(var(--layer-frame) + 4);
     top: 48px;

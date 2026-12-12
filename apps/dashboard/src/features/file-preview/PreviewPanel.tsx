@@ -14,6 +14,8 @@ type Props = {
   layout: PreviewLayout;
   panel: ReturnType<typeof previewPanelState>;
   id: string;
+  slide: boolean;
+  surfaceRef: RefObject<HTMLElement | null>;
   frame: RefObject<HTMLDivElement | null>;
   hideRef: RefObject<HTMLButtonElement | null>;
   toolError: string;
@@ -55,7 +57,7 @@ function panelShortcut(event: KeyboardEvent<HTMLElement>, close: () => void) {
   const key = event.key.toLowerCase();
   if (key !== "w" && key !== "r") return;
   const overlays = document.querySelectorAll('dialog:modal, [role="menu"], [role="dialog"]');
-  if ([...overlays].some(element => element.getClientRects().length > 0)) return;
+  if ([...overlays].some(element => !element.closest("[inert], [popover]:not(:popover-open)") && element.getClientRects().length > 0)) return;
   event.preventDefault();
   event.stopPropagation();
   if (key === "w") close();
@@ -85,7 +87,7 @@ function PreviewContent({ sessionId, tab, createTool, restart, open, canonicaliz
 // Keep streaming conversation children outside this boundary. The viewer still
 // receives its own file updates and a new layout for every explicit open.
 export const PreviewPanel = memo(function PreviewPanel({
-  sessionId, layout, panel, id, frame, hideRef, toolError, setToolError, update, cancelPendingOpen, hide, open, canonicalize,
+  sessionId, layout, panel, id, frame, surfaceRef, slide, hideRef, toolError, setToolError, update, cancelPendingOpen, hide, open, canonicalize,
 }: Props) {
   const { filePreview: t, manualTools } = useUiText();
   const { active } = panel;
@@ -133,14 +135,14 @@ export const PreviewPanel = memo(function PreviewPanel({
 
   return <>
     {panel.resizable && <PreviewResizer panel={panel} frame={frame} update={update} />}
-    <aside className="file-sidebar tool-sidebar-theme" tabIndex={-1} aria-label={t.toggle}
+    <aside ref={surfaceRef} inert={!panel.visible} className="file-sidebar tool-sidebar-theme" tabIndex={-1} aria-label={t.toggle}
       onKeyDown={event => panelShortcut(event, () => { if (active) void close(active.key); })}>
-      <PreviewTabs id={id} layout={layout} panel={panel} tabsRef={tabsRef} hideRef={hideRef}
+      {panel.visible && <PreviewTabs id={id} layout={layout} panel={panel} tabsRef={tabsRef} hideRef={hideRef}
         select={select} close={close} hide={hide}
         start={() => update(current => openStartTab(current, manualTools.start))}
-        toggleExpanded={() => update(current => ({ ...current, expanded: !current.expanded }))} />
+        toggleExpanded={() => update(current => ({ ...current, expanded: !current.expanded }))} />}
       {toolError && <div className="tool-error"><Notice tone="danger">{toolError}</Notice></div>}
-      {active && <div className="file-tab-panel" role="tabpanel" id={`${id}-panel`} aria-labelledby={tabId(id, active.key)}>
+      {active && <div className="file-tab-panel" data-slide={slide || undefined} role="tabpanel" id={`${id}-panel`} aria-labelledby={tabId(id, active.key)}>
         <PreviewContent sessionId={sessionId} tab={active} createTool={createTool} open={open} canonicalize={canonicalize}
           restart={async () => { if (await close(active.key)) createTool("terminal"); }} />
       </div>}

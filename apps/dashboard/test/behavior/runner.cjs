@@ -909,8 +909,9 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await settle();
         assert.equal(await js("!!document.querySelector('dialog:modal.desktop-settings-modal')"), true);
         await key("Escape");
-        assert.equal(await js("Boolean(document.querySelector('.desktop-settings-modal'))"), false);
+        assert.equal(await js("Boolean(document.querySelector('.desktop-settings-modal:modal, .desktop-settings-modal:not([inert])'))"), false);
         assert.equal(await js("document.activeElement.matches('.sidebar-settings-button')"), true);
+        await waitFor("!document.querySelector('.desktop-settings-modal')", "settings unmounted after fading");
       });
       await step("only media credentials leave the draft intact while a chat key is added", async () => {
         await load("?app=1&complete=false&section=sessions&media=1");

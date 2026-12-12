@@ -1,4 +1,7 @@
 import { IconButton } from "../../shared/ui/button";
+import { SidebarExpanded } from "../../shared/app-frame";
+import { useExitPresence } from "../../shared/ui/use-exit-presence";
+import { ConversationPane } from "./ConversationPane";
 import { PreviewPanel } from "./PreviewPanel";
 import { tabFavicon } from "./browser-favicon";
 import { toolBridge } from "./ToolPanels";
@@ -149,11 +152,18 @@ export function FilePreviewLayout({ sessionId, children }: { sessionId: string; 
     return () => { unsubscribe?.(); decoding.clear(); };
   }, [toolsText.browser]);
   const panel = useMemo(() => previewPanelState(layout, sessionId, room), [layout, sessionId, room]);
+  const left = useContext(SidebarExpanded);
+  // A browser guest must detach immediately. Never retain content across sessions or tab closures.
+  const exit = useExitPresence<HTMLElement>(panel.visible, sessionId);
+  const slide = !!panel.active && panel.active.kind !== "browser" && panel.active.kind !== "terminal";
   return <Context.Provider value={controls}>
     <div className={`file-layout${panel.visible ? " has-preview" : ""}${panel.full ? " preview-full" : ""}`}
       ref={frame} style={{ "--preview-width": `${panel.width}px` } as React.CSSProperties}>
-      <div className="file-layout-main">{children}</div>
-      {panel.visible && <PreviewPanel sessionId={sessionId} layout={layout} panel={panel} id={id} frame={frame} hideRef={hideRef}
+      <ConversationPane session={sessionId} left={left} right={panel.visible} full={panel.visible && panel.full}>
+        {children}
+      </ConversationPane>
+      {exit.present && (panel.visible || slide) && <PreviewPanel surfaceRef={exit.ref} slide={slide}
+        sessionId={sessionId} layout={layout} panel={panel} id={id} frame={frame} hideRef={hideRef}
         toolError={toolError} setToolError={setToolError} update={update} cancelPendingOpen={cancelPendingOpen}
         hide={controls.toggle} open={open} canonicalize={canonicalize} />}
     </div>

@@ -196,6 +196,11 @@ export function useThreeStateSidebar(storage?: Storage, available = true) {
 
   const expanded = !collapsed;
   const mode: SidebarDisplayMode = expanded ? "expanded" : available && peekOpen ? "peek" : "collapsed";
+  // Keep the last visible geometry while fading out. A docked list must never
+  // turn into a floating peek on the first frame of a collapse.
+  useLayoutEffect(() => {
+    if (mode !== "collapsed") panelRef.current?.toggleAttribute("data-docked", mode === "expanded");
+  }, [mode]);
   return {
     available,
     collapsed,

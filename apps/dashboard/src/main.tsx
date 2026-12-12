@@ -152,7 +152,7 @@ function App({
 
   return (
     <SkillTypeCatalogContext.Provider value={desktopCloud.skill_type_catalog}>
-      <AppFrame className={shellClassName}
+      <AppFrame className={shellClassName} sidebarExpanded={sidebarAvailable && sidebar.expanded}
         navigation={<NavigationRail
           items={railItems}
           activeSection={activeSection}

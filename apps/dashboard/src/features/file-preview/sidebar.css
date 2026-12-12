@@ -14,6 +14,7 @@
 .file-layout-main>.conversation-view {
   width:100%}
 .file-sidebar {
+  position:relative;
   flex:0 0 var(--preview-width);
   width:var(--preview-width);
   min-width:0;
@@ -22,7 +23,27 @@
   flex-direction:column;
   background:var(--bg);
   border-left:1px solid var(--border)}
-.file-layout.preview-full.has-preview .file-sidebar {
+.file-sidebar[inert] {
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* The resize handle, native browser bounds and tab strip stay fixed. */
+  .file-sidebar { transition: opacity var(--duration-base) var(--ease-out); }
+  .file-tab-panel[data-slide] { transition: transform var(--duration-base) var(--ease-out); }
+  .file-sidebar[inert], .file-sidebar[inert] > .file-tab-panel[data-slide] {
+    transition-duration: var(--duration-fast);
+  }
+  .file-sidebar[inert] > .file-tab-panel[data-slide] { transform: translateX(var(--space-12)); }
+  @starting-style {
+    .file-sidebar:not([inert]) { opacity: 0; }
+    .file-sidebar:not([inert]) > .file-tab-panel[data-slide] { transform: translateX(var(--space-12)); }
+  }
+}
+.file-layout.preview-full .file-sidebar {
   position:absolute;
   inset:0;
   width:100%;
