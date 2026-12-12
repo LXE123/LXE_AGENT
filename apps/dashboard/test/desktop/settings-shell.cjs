@@ -106,7 +106,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
     await click(".sidebar-settings-button");
     assert.equal(await js("document.querySelectorAll('dialog:modal .desktop-settings-nav-item').length"), 9);
     for (const [query, expected] of [["Account", "Account & Cloud"], ["Company cloud", "Account & Cloud"],
-      ["Language", "Appearance"], ["Version", "Runtime status"]]) {
+      ["Language", "General"], ["Version", "Runtime status"]]) {
       await focus(".desktop-settings-search input");
       await win.webContents.insertText(query);
       await waitFor(`Array.from(document.querySelectorAll('.desktop-settings-nav-item strong')).some(el => el.textContent === ${JSON.stringify(expected)})`, query);
@@ -115,15 +115,15 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
       }
       await click(".desktop-settings-search button");
     }
-    for (const label of ["Runtime status", "Account & Cloud", "Appearance", "Model settings",
-      "Usage", "ZiNiao automation", "ERP accounts", "Feishu", "Logs & diagnostics"]) {
+    for (const label of ["Runtime status", "Account & Cloud", "Appearance", "Models & balance",
+      "General", "ZiNiao automation", "ERP accounts", "Feishu integration", "Logs & diagnostics"]) {
       await selectSection(label, label === "ERP accounts" ? "Mabang TMS" : label);
     }
   });
 
   const dirty = ".desktop-settings-nav-item[aria-current=page] .desktop-settings-dirty-dot";
   await step("editing the Feishu App ID marks the section dirty and offers Save", async () => {
-    await selectSection("Feishu");
+    await selectSection("Feishu integration");
     assert.equal(await js(`Boolean(document.querySelector('${dirty}'))`), false);
     await focus(".desktop-settings-content input");
     await win.webContents.insertText("-edited");
@@ -173,7 +173,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
     assert.equal(await js(`document.querySelector('${dialog}').textContent.includes('example.json')`), false);
     assert.equal(await js(`document.querySelector('${submit}').disabled`), true);
     await click(dialog + " footer button:first-child");
-    await selectSection("Feishu");
+    await selectSection("Feishu integration");
     assert.ok(await js(`Boolean(document.querySelector('${dirty}'))`));
     assert.equal(await js("window.settingsSaveCalls"), 0);
   });
@@ -208,7 +208,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
     assert.deepEqual(await js("Array.from(document.querySelectorAll('.desktop-ziniao-advanced input'), el => [el.value, el.placeholder])"),
       [["", "/data/var/ziniao/webdriver"]]);
 
-    await selectSection("Feishu");
+    await selectSection("Feishu integration");
     await click(".desktop-settings-modal button[type=submit]");
     await waitFor("Boolean(window.savedSettings) && !document.querySelector('.desktop-settings-modal button[type=submit]')", "saved Feishu");
     assert.ok(await js("Boolean(document.querySelector('.desktop-settings-modal:modal'))"));
@@ -247,7 +247,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
     await click(submit);
     await waitFor("document.querySelector('.desktop-confirm-dialog:modal')", "diagnostic confirmation");
     await click(".desktop-confirm-dialog button[data-autofocus]");
-    await selectSection("Model settings");
+    await selectSection("Models & balance");
     const key = ".desktop-local-model-card input[type=password]";
     const keySubmit = ".desktop-local-model-card button[type=submit]";
     assert.equal(await js("document.querySelectorAll('.desktop-settings-modal button[type=submit]').length"), 0);
@@ -255,12 +255,14 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
     await win.webContents.insertText("fixture-only");
     await waitFor(`document.querySelector('${dirty}') && document.querySelector('${keySubmit}')`, "unsaved key");
     assert.equal(await js(`Boolean(document.querySelector('${submit}'))`), false);
+    await selectSection("General");
     await focus(".desktop-path-input input");
     await win.webContents.insertText("-edited");
     await click(submit);
     await waitFor(`window.workspaceSaved && !document.querySelector('${submit}')`, "workspace saved alone");
     assert.deepEqual(await js("Object.keys(window.workspaceSaved)"), ["workspace_root"]);
     assert.ok(await js("window.workspaceSaved.workspace_root.includes('-edited')"));
+    await selectSection("Models & balance");
     assert.equal(await js(`document.querySelector('${key}').value`), "fixture-only");
     assert.equal(await js("document.querySelectorAll('.desktop-settings-nav-item .desktop-settings-dirty-dot').length"), 2);
     await click(".desktop-settings-dismiss");
@@ -270,7 +272,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
     await click(".desktop-settings-dismiss");
     await click(".desktop-confirm-dialog button[data-variant=danger]");
     await click(".sidebar-settings-button");
-    await selectSection("Model settings");
+    await selectSection("Models & balance");
     assert.equal(await js(`document.querySelector('${key}').value`), "");
     assert.equal(await js("document.querySelectorAll('.desktop-settings-dirty-dot').length"), 0);
   });

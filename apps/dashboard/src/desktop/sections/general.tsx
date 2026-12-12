@@ -5,21 +5,24 @@ import { useUiText } from "../../shared/i18n";
 import type { DesktopSettings } from "../use-desktop-settings";
 import { SettingsSectionForm } from "../settings-section-form";
 import { DesktopSectionHeading } from "../settings-section-heading";
-import { ModelCredentials } from "./model-credentials";
+import { LanguageSwitch } from "../../shared/ui/language-switch";
+import type { DesktopSettingsPreferences } from "../settings-dialog";
 
-export function BaseSection({ settings }: { settings: DesktopSettings }) {
+export function GeneralSection({ settings, preferences }: { settings: DesktopSettings; preferences: DesktopSettingsPreferences }) {
   const t = useUiText();
   const { form, sectionHeadingRef: headingRef, actions } = settings;
   return (
-    <section className="desktop-settings-section">
+    <section className="desktop-settings-section desktop-general-panel">
       <DesktopSectionHeading
-        badge={t.desktop.base.badge}
-        description={t.desktop.base.description}
+        description={t.desktop.settings.generalHint}
         headingRef={headingRef}
-        title={t.desktop.sectionTitles.base}
+        title={t.desktop.sectionTitles.general}
       />
-      <ModelCredentials settings={settings} />
-      <SettingsSectionForm settings={settings} section="base">
+      <div className="desktop-setting-row">
+        <div className="desktop-setting-copy"><strong>{t.desktop.interfaceLanguage}</strong><p>{t.desktop.appearance.languageHint}</p></div>
+        <LanguageSwitch language={preferences.language} onLanguageChange={preferences.onLanguageChange} />
+      </div>
+      <SettingsSectionForm settings={settings} section="general">
         <div className="desktop-field-grid">
           <Field layout="row" label={t.desktop.base.workspace}>
             <span className="desktop-path-input">

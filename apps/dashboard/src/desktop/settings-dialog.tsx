@@ -5,18 +5,10 @@ import { useUiText, type Language } from "../shared/i18n";
 import { IconButton } from "../shared/ui/button";
 import { Dialog } from "../shared/ui/dialog";
 import { Notice } from "../shared/ui/notice";
-import { DesktopAppearancePanel } from "./appearance-panel";
-import { CloudBindingDialog, DesktopCloudPanel } from "./cloud-panel";
+import { CloudBindingDialog } from "./cloud-panel";
 import { DesktopConfirmationDialog } from "./confirmation-dialog";
-import { ErpSettingsTabs } from "./erp-settings-tabs";
-import { BaseSection } from "./sections/base";
-import { ErpSection } from "./sections/erp";
-import { FeishuSection } from "./sections/feishu";
-import { LoggingSection } from "./sections/logging";
-import { ZiniaoSection } from "./sections/ziniao";
 import { DesktopSettingsNavigation } from "./settings-navigation";
-import { DesktopStatusPanel } from "./status-panel";
-import { UsagePanel } from "./usage-panel";
+import { SETTINGS_PAGES } from "./settings-pages";
 import type { DesktopSettings } from "./use-desktop-settings";
 
 export interface DesktopSettingsPreferences {
@@ -28,63 +20,12 @@ export interface DesktopSettingsPreferences {
   theme: DashboardTheme;
 }
 
-function SettingsSection({ settings, preferences }: {
-  settings: DesktopSettings;
-  preferences: DesktopSettingsPreferences;
-}) {
-  const { desktop, form, baseline, cloud, sectionHeadingRef, activeErp, cloudActivating, cloudEnrollment,
-    cloudPassword, cloudEnrollmentError, actions } = settings;
-  const { language } = preferences;
-  switch (settings.activeSettingsSection) {
-    case "account":
-      return (
-        <DesktopCloudPanel
-          desktop={desktop}
-          activating={cloudActivating}
-          cloud={cloud}
-          enrollment={cloudEnrollment}
-          headingRef={sectionHeadingRef}
-          onActivate={actions.activateCloudEnrollment}
-          onOpenDestination={actions.openCloudDestination}
-          onPasswordChange={actions.setCloudPassword}
-          onPrepareDependencies={actions.prepareCloudDependencies}
-          onRetry={actions.retryCloudConnection}
-          onRefreshContext={() => { void actions.queryCloudContext(); }}
-          onConfirmDevice={() => { void actions.queryCloudContext(true); }}
-          onSelect={actions.selectCloudEnrollment}
-          onSwitchBinding={actions.openCloudBindingDialog}
-          password={cloudPassword}
-          enrollmentError={cloudEnrollmentError}
-        />
-      );
-    case "appearance":
-      return <DesktopAppearancePanel {...preferences} headingRef={sectionHeadingRef} />;
-    case "usage":
-      return <UsagePanel desktop={desktop} headingRef={sectionHeadingRef} language={language} />;
-    case "erp":
-      return (
-        <ErpSettingsTabs active={activeErp} baseline={baseline} form={form} onSelect={actions.selectErp}>
-          <ErpSection settings={settings} />
-        </ErpSettingsTabs>
-      );
-    case "ziniao":
-      return <ZiniaoSection settings={settings} />;
-    case "feishu":
-      return <FeishuSection settings={settings} />;
-    case "logging":
-      return <LoggingSection settings={settings} />;
-    case "base":
-    case "status":
-      return <BaseSection settings={settings} />;
-  }
-}
-
 export function DesktopSettingsWorkspace({ settings, preferences }: {
   settings: DesktopSettings;
   preferences: DesktopSettingsPreferences;
 }) {
-  const { form, baseline, enrollmentDraft, setup, health, cloud, saving, restarting, activeSettingsSection,
-    sectionHeadingRef, notice, error, actions } = settings;
+  const { form, baseline, enrollmentDraft, setup, health, cloud, saving, activeSettingsSection, notice, error, actions } = settings;
+  const { Panel } = SETTINGS_PAGES[activeSettingsSection];
   return (
     <div className="desktop-settings-workspace">
       <DesktopSettingsNavigation
@@ -99,19 +40,9 @@ export function DesktopSettingsWorkspace({ settings, preferences }: {
         setup={setup}
       />
       <div className="desktop-settings-content">
-        {activeSettingsSection === "status" ? (
-          <DesktopStatusPanel
-            headingRef={sectionHeadingRef}
-            health={health}
-            onRestart={actions.restart}
-            restarting={restarting}
-            updateCheckRequest={settings.updateCheckRequest}
-          />
-        ) : (
-          <fieldset className="desktop-settings-fieldset" disabled={saving}>
-            <SettingsSection settings={settings} preferences={preferences} />
-          </fieldset>
-        )}
+        <fieldset className="desktop-settings-fieldset" disabled={saving}>
+          <Panel settings={settings} preferences={preferences} />
+        </fieldset>
         {notice ? (
           <Notice tone="success" className="desktop-settings-feedback" onDismiss={notice.dismissible ? actions.dismissNotice : undefined}>
             {notice.message}

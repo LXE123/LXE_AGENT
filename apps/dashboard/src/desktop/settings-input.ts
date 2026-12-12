@@ -24,7 +24,7 @@ export function desktopSettingsInput(
 ): DesktopSetupInput {
   const workspace_root = setup.workspace_root;
   switch (section) {
-    case "base":
+    case "general":
       return { workspace_root: form.workspaceRoot };
     case "logging":
       return { workspace_root, logging: { profile: form.logProfile, retention_days: form.logRetentionDays } };

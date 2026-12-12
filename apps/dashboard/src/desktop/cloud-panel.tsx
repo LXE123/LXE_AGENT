@@ -11,7 +11,6 @@ import { Notice } from "../shared/ui/notice";
 import { Card, CardLink } from "../shared/ui/surface";
 import { cloudIdentity, type CloudIdentity } from "./cloud-identity";
 import { CloudIdentityCard } from "./cloud-identity-card";
-import { CloudModelCache } from "./cloud-model-cache";
 import { CloudPermissionDetails } from "./device-context-panel";
 import { useCloudAccount, type AccountBridge } from "./use-cloud-account";
 import { desktopCloudBindingSwitchAvailable, desktopCloudShortcutAvailable } from "./settings-model";
@@ -220,7 +219,6 @@ export function DesktopCloudPanel({ desktop, headingRef, onOpenDestination, onRe
       <details className="desktop-cloud-advanced" open={needsAttention} ref={advancedRef}>
         <summary><ChevronDown size={ICON.sm} aria-hidden />{t.desktop.cloud.advanced}<span>{t.desktop.cloud.advancedHint}</span></summary>
         <div className="desktop-cloud-advanced-body">
-          {cloud.native_access && <CloudModelCache />}
           <section className="desktop-cloud-enrollment" aria-label={t.desktop.cloud.permission.enrollmentTitle}
             ref={enrollmentRef} tabIndex={-1}>
             <DeviceEnrollment {...enrollmentProps} identity={identity} platform={desktop.platform} />

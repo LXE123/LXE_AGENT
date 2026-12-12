@@ -937,7 +937,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.equal(await js(sendDisabled), true);
         await key("Enter");
         assert.equal((await state()).calls.some(call => call.operation === "sessions.send"), false);
-        for (const [action, heading] of [["Sign in to use cloud models", "Account & Cloud"], ["Set up your own API key", "Model settings"]]) {
+        for (const [action, heading] of [["Sign in to use cloud models", "Account & Cloud"], ["Set up your own API key", "Models & balance"]]) {
           await realClick(picker);
           await waitFor("document.querySelector('[role=menu]:popover-open .ui-menu-label')?.textContent === 'No models available'", "setup menu");
           await realClick("[role=menu]:popover-open [role=menuitem]", action);
@@ -1016,6 +1016,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.equal(await js("Boolean(document.querySelector('.lxe-update-dialog'))"), true);
         await key("Escape");
         await click(".sidebar-settings-button");
+        await click(".desktop-settings-nav-item[data-section=status]");
         await waitFor("document.querySelector('.desktop-settings-modal .lxe-update-manual-button')?.textContent", "settings update control");
         await click(".desktop-settings-modal .lxe-update-manual-button");
         assert.equal(await js("document.querySelectorAll('dialog:modal').length"), 2);

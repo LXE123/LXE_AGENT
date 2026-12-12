@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Activity, Feather, Globe, Palette, ScrollText, Search, Settings2, Store, UserRound, Wallet, X, type LucideIcon } from "lucide-react";
+import { Search, X, type LucideIcon } from "lucide-react";
+import { SETTINGS_PAGES } from "./settings-pages";
 import type { DesktopCloudState, DesktopHealth, DesktopSetupState } from "@lxe/desktop-protocol";
 import type { DashboardFontSize } from "../shared/appearance";
 import { useUiText, type UiText } from "../shared/i18n";
@@ -40,26 +41,26 @@ export function DesktopSettingsNavigation({
   const [search, setSearch] = useState("");
   const query = search.trim().toLocaleLowerCase();
   const accountStatus = cloud.device_context ? t.desktop.cloud.permission.status[cloud.permission_status] : t.desktop.cloudStates[cloud.connection];
-  const groups: Array<{ label: string; items: Array<[DesktopSettingsSection, string, string, LucideIcon]> }> = [
-    { label: t.desktop.preferencesGroup, items: [
-      ["appearance", t.desktop.sectionTitles.appearance, t.desktop.fontSizeStatus(fontSizeLabel(t.desktop, fontSize)), Palette],
-      ["account", t.desktop.sectionTitles.account, accountStatus, UserRound],
-      ["base", t.desktop.sectionTitles.base, desktopSettingsSectionStatus(t.desktop, "base", setup), Settings2],
-      ["usage", t.desktop.sectionTitles.usage, t.desktop.usage.availableBalance, Wallet],
-    ] },
-    { label: t.desktop.integrationsGroup, items: [
-      ["ziniao", t.desktop.sectionTitles.ziniao, desktopSettingsSectionStatus(t.desktop, "ziniao", setup), Globe],
-      ["erp", t.desktop.sectionTitles.erp, desktopSettingsSectionStatus(t.desktop, "erp", setup), Store],
-      ["feishu", t.desktop.sectionTitles.feishu, desktopSettingsSectionStatus(t.desktop, "feishu", setup), Feather],
-    ] },
-    { label: t.desktop.computerGroup, items: [
-      ["status", t.desktop.sectionTitles.status, t.home.componentStates[health?.gateway ?? "starting"], Activity],
-      ["logging", t.desktop.sectionTitles.logging, desktopSettingsSectionStatus(t.desktop, "logging", setup), ScrollText],
-    ] },
-  ];
+  const statusFor = (section: DesktopSettingsSection): string => {
+    switch (section) {
+      case "appearance": return t.desktop.fontSizeStatus(fontSizeLabel(t.desktop, fontSize));
+      case "account": return accountStatus;
+      case "models": return t.desktop.base.localCredentials;
+      case "status": return t.home.componentStates[health?.gateway ?? "starting"];
+      default: return desktopSettingsSectionStatus(t.desktop, section, setup);
+    }
+  };
+  const groups: Array<{ label: string; items: Array<[DesktopSettingsSection, string, string, LucideIcon]> }> = [];
+  for (const section of Object.keys(SETTINGS_PAGES) as DesktopSettingsSection[]) {
+    const { group, icon } = SETTINGS_PAGES[section];
+    const label = t.desktop[group];
+    if (groups.at(-1)?.label !== label) groups.push({ label, items: [] });
+    groups.at(-1)!.items.push([section, t.desktop.sectionTitles[section], statusFor(section), icon]);
+  }
   const filteredGroups = groups.map(group => ({ ...group, items: group.items.filter(([section, label, status]) => {
     const aliases = section === "account" ? [t.desktop.sectionTitles.cloud, t.desktop.account.identity]
-      : section === "appearance" ? [t.desktop.interfaceLanguage, t.desktop.appearance.themeAria, t.desktop.appearance.fontSizeAria]
+      : section === "appearance" ? [t.desktop.appearance.themeAria, t.desktop.appearance.fontSizeAria]
+      : section === "general" ? [t.desktop.interfaceLanguage]
       : section === "status" ? [t.desktop.status.version, health?.version, t.updates.check]
       : [];
     return [group.label, label, status, ...aliases].join(" ").toLocaleLowerCase().includes(query);
@@ -70,6 +71,7 @@ export function DesktopSettingsNavigation({
     return (
       <Tooltip key={section} content={status ? `${label} · ${status}` : label}>
         <button
+          data-section={section}
           aria-current={active ? "page" : undefined}
           className={`desktop-settings-nav-item${active ? " active" : ""}`}
           onClick={() => onSelect(section)}

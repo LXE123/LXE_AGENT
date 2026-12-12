@@ -27,7 +27,7 @@ export function useDesktopSettings() {
   const [cloud, setCloud] = useState<DesktopCloudState | null>(null);
   const [form, setForm] = useState<DesktopSettingsFormValue | null>(null);
   const [activeErp, setActiveErp] = useState<ErpIntegrationName>("mabangTms");
-  const [activeSettingsSection, setActiveSettingsSection] = useState<DesktopSettingsSection>("account");
+  const [activeSettingsSection, setActiveSettingsSection] = useState<DesktopSettingsSection>("general");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [updateCheckRequest, setUpdateCheckRequest] = useState(0);
   const [pendingSave, setPendingSave] = useState<SettingsSaveTarget | null>(null);
@@ -187,7 +187,7 @@ export function useDesktopSettings() {
     }), t.desktop.base.savedLocalKey(providerLabel(provider)));
   };
   const persistSection = (section: DesktopSettingsFormSection): void => {
-    const label = section === "base" ? t.desktop.base.workspace : t.desktop.sectionTitles[section];
+    const label = section === "general" ? t.desktop.base.workspace : t.desktop.sectionTitles[section];
     void persist(section, () => desktop.saveSetup(desktopSettingsInput(section, form, setup, desktop.platform)),
       t.desktop.settings.saved(label));
   };
@@ -244,7 +244,7 @@ export function useDesktopSettings() {
     setActiveSettingsSection(section);
     window.requestAnimationFrame(() => sectionHeadingRef.current?.focus());
   };
-  const openSettings = (section: DesktopSettingsSection = "status"): void => {
+  const openSettings = (section: DesktopSettingsSection = "general"): void => {
     if (settingsOpen) return selectSettingsSection(section);
     setForm(desktopSettingsForm(setup));
     setNotice(null);

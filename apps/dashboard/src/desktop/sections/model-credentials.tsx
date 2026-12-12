@@ -70,10 +70,6 @@ export function ModelCredentials({ settings }: { settings: DesktopSettings }) {
         </div>
       )}
       <p className="desktop-form-hint desktop-local-model-warning"><AlertTriangle size={ICON.sm} />{t.desktop.base.plaintextWarning}</p>
-      <div className="desktop-local-auth-path">
-        <span>{t.desktop.base.localAuthPath}</span>
-        <code title={setup.local_auth_path}>{setup.local_auth_path}</code>
-      </div>
       {setup.local_auth_error ? <Notice tone="danger">{setup.local_auth_error}</Notice> : null}
     </form>
   );

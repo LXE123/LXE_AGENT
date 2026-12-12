@@ -326,6 +326,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
   await step('settings navigation shows real status, version and an independently scrolling body', async () => {
     await settings();
     assert.equal(await js("Boolean(document.querySelector('.desktop-settings-modal footer, .desktop-settings-nav .language-switch'))"), false);
+    assert.equal(await js("document.querySelector('.desktop-settings-content h3').textContent"), 'General');
+    await textClick('Runtime status', '.desktop-settings-nav');
     assert.ok(await js("Boolean(document.querySelector('.desktop-status-panel .desktop-version'))"));
     assert.equal(await js("document.querySelector('.desktop-version').textContent"), 'vfixture');
     assert.equal(await js("Boolean(document.querySelector('.desktop-status-panel > .ui-notice[data-tone=danger]'))"), false);
@@ -338,7 +340,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
       await js(`document.querySelectorAll('.desktop-settings-nav-item')[${i}].click()`); await settle();
       assert.equal(await js("document.querySelectorAll('.desktop-settings-nav [aria-current=page]').length"), 1);
     }
-    await textClick('Model settings', '.desktop-settings-nav');
+    await textClick('Models & balance', '.desktop-settings-nav');
     await win.setSize(960,640); await settle();
     const geometry = await js(`(() => { const el=document.querySelector('.desktop-settings-content'); const close=document.querySelector('.desktop-settings-dismiss');
       const top=close.getBoundingClientRect().top; el.scrollTop=el.scrollHeight; return {scroll:el.scrollTop,top,after:close.getBoundingClientRect().top,overflow:getComputedStyle(el).overflowY}; })()`);
@@ -411,6 +413,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal(await js("document.querySelector('.desktop-cloud-advanced').open"), false);
     await click('.desktop-cloud-import');
     assert.equal(await js("document.querySelector('.desktop-cloud-advanced').open && document.activeElement.matches('.desktop-cloud-enrollment')"), true);
+    await textClick('Models & balance', '.desktop-settings-nav');
+    await click('.desktop-models-advanced summary');
     const clear = '.desktop-cloud-cache button';
     const dialog = '.desktop-confirm-dialog:modal';
     const clearCalls = async () => (await operations()).filter(op => op === 'clearCloudModelCache').length;
@@ -426,11 +430,11 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal(await clearCalls(), 1);
     assert.equal(await js(`document.querySelector('${clear}').disabled`), true);
     await js("behavior.ui.release('clearCloudModelCache')");
-    await waitFor("document.querySelector('.desktop-cloud-advanced [role=alert]')?.textContent.includes('EACCES: fixture clearCloudModelCache denied')", 'cache error');
+    await waitFor("document.querySelector('.desktop-models-advanced [role=alert]')?.textContent.includes('EACCES: fixture clearCloudModelCache denied')", 'cache error');
     assert.equal(await js(`document.querySelector('${clear}').disabled`), false);
   });
   await step('local credential save holds input, preserves real failure and allows retry', async () => {
-    await settings(); await textClick('Model settings', '.desktop-settings-nav');
+    await settings(); await textClick('Models & balance', '.desktop-settings-nav');
     await waitFor("Boolean(document.querySelector('.desktop-local-model-card'))", 'local credential form');
     assert.ok(await js("document.querySelector('.desktop-local-auth-path').textContent.includes('/data/var/config/auth.json')"));
     assert.ok(await js("document.querySelector('.desktop-local-model-warning').textContent.length>0"));

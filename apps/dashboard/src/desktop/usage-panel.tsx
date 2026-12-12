@@ -1,7 +1,7 @@
 import { Card } from "../shared/ui/surface";
 import { Tooltip } from "../shared/ui/tooltip";
 import { Button } from "../shared/ui/button";
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import type { DesktopUsageBalance, LxeDesktopBridge } from "@lxe/desktop-protocol";
 import { ICON } from "../shared/icon-size";
@@ -9,9 +9,8 @@ import { useUiText, type Language } from "../shared/i18n";
 import { ProviderBrandMark } from "../shared/ui/provider-brand-mark";
 import "./usage-panel.css";
 
-export function UsagePanel({ desktop, headingRef, language }: {
+export function UsagePanel({ desktop, language }: {
   desktop: Pick<LxeDesktopBridge["desktop"], "getUsageBalance">;
-  headingRef: RefObject<HTMLHeadingElement | null>;
   language: Language;
 }) {
   const t = useUiText();
@@ -43,7 +42,7 @@ export function UsagePanel({ desktop, headingRef, language }: {
   return (
     <section className="desktop-settings-section desktop-usage-panel">
       <div className="desktop-section-heading">
-        <h3 ref={headingRef} tabIndex={-1}>{t.desktop.sectionTitles.usage}</h3>
+        <h4>{t.desktop.settings.balance}</h4>
         <Button icon={RefreshCw} className="desktop-usage-refresh" disabled={loading} onClick={() => { void refresh(); }}>
           {loading ? t.desktop.usage.loading : t.desktop.usage.refresh}
         </Button>

@@ -6,12 +6,12 @@ import { setupState } from "./settings-fixture-data";
 test("only a modified section can submit and only logging can ask for diagnostic confirmation", () => {
   const baseline = desktopSettingsForm(setupState());
   const form = { ...baseline, localApiKey: "pending", logProfile: "diagnostic" as const };
-  const input = { section: "base" as const, baseline, form, pending: null };
+  const input = { section: "general" as const, baseline, form, pending: null };
   expect(settingsSaveAction(input)).toBe("hidden");
   expect(settingsSaveAction({ ...input, section: "logging" })).toBe("confirmDiagnostic");
   form.workspaceRoot = "/changed";
   expect(settingsSaveAction(input)).toBe("save");
-  expect(settingsSaveAction({ ...input, pending: "base" })).toBe("saving");
+  expect(settingsSaveAction({ ...input, pending: "general" })).toBe("saving");
   expect(settingsSaveAction({ ...input, pending: "logging" })).toBe("blocked");
   expect(settingsSaveAction({ ...input, pending: "credential" })).toBe("blocked");
   expect(settingsSaveAction({ ...input, section: "logging", baseline: { ...baseline, logProfile: "diagnostic" } })).toBe("hidden");
@@ -29,7 +29,7 @@ test("save and clear isolate every integration, even when initial setup is incom
     expect(input).toEqual({ workspace_root: "/workspace", [name]: expect.objectContaining({ action: "save" }) });
     expect(clearIntegrationInput(setup, name)).toEqual({ workspace_root: "/workspace", [name]: { action: "clear" } });
   }
-  expect(desktopSettingsInput("base", form, setup, "darwin")).toEqual({ workspace_root: "/draft" });
+  expect(desktopSettingsInput("general", form, setup, "darwin")).toEqual({ workspace_root: "/draft" });
   expect(desktopSettingsInput("logging", form, setup, "darwin")).toEqual({
     workspace_root: "/workspace", logging: { profile: "diagnostic", retention_days: 7 },
   });

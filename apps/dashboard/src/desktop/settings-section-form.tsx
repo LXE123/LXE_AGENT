@@ -24,7 +24,7 @@ export function SettingsSectionForm({ settings, section, children }: {
   const t = useUiText();
   const { actions, setup } = settings;
   const action = settings.saveAction(section);
-  const integration = section !== "base" && section !== "logging" && setup[section].managed ? section : null;
+  const integration = section !== "general" && section !== "logging" && setup[section].managed ? section : null;
   return (
     <form className="desktop-integration-fields" onSubmit={event => {
       event.preventDefault();
@@ -38,7 +38,7 @@ export function SettingsSectionForm({ settings, section, children }: {
               {t.desktop.clearIntegration}
             </Button>
           )}
-          <SectionSaveButton action={action} workspace={section === "base"} />
+          <SectionSaveButton action={action} workspace={section === "general"} />
         </div>
       )}
     </form>

@@ -21,10 +21,10 @@ const text = ZH_TEXT.desktop;
 
 describe("desktop settings navigation model", () => {
   test("identifies the sections that edit the setup form, including every ERP tab", () => {
-    for (const section of ["status", "account", "appearance", "usage"] as const) {
+    for (const section of ["status", "account", "appearance", "models"] as const) {
       expect(desktopSettingsSectionHasForm(section)).toBe(false);
     }
-    for (const section of ["base", "ziniao", "erp", "feishu", "logging", ...ERP_INTEGRATIONS] as const) {
+    for (const section of ["general", "ziniao", "erp", "feishu", "logging", ...ERP_INTEGRATIONS] as const) {
       expect(desktopSettingsSectionHasForm(section)).toBe(true);
     }
   });
@@ -106,7 +106,7 @@ describe("desktop settings navigation model", () => {
   test("reports persisted status for every editable menu section", () => {
     const setup = setupState();
 
-    expect(desktopSettingsSectionStatus(text, "base", setup)).toBe(text.sectionStatus.complete);
+    expect(desktopSettingsSectionStatus(text, "general", setup)).toBe(text.base.workspace);
     expect(desktopSettingsSectionStatus(text, "ziniao", setup)).toBe(text.sectionStatus.optional);
     expect(desktopSettingsSectionStatus(text, "mabang", setup)).toBe(text.sectionStatus.incomplete);
     expect(desktopSettingsSectionStatus(text, "feishu", setup)).toBe(text.sectionStatus.configured);
@@ -118,9 +118,9 @@ describe("desktop settings navigation model", () => {
     const form = { ...baseline, mabangPassword: "new-secret" };
 
     expect(desktopSettingsSectionIsDirty("status", form, baseline)).toBe(false);
-    expect(desktopSettingsSectionIsDirty("usage", form, baseline)).toBe(false);
+    expect(desktopSettingsSectionIsDirty("models", form, baseline)).toBe(false);
     expect(desktopSettingsSectionIsDirty("appearance", form, baseline)).toBe(false);
-    expect(desktopSettingsSectionIsDirty("base", form, baseline)).toBe(false);
+    expect(desktopSettingsSectionIsDirty("general", form, baseline)).toBe(false);
     expect(desktopSettingsSectionIsDirty("mabang", form, baseline)).toBe(true);
     expect(desktopSettingsSectionIsDirty("feishu", form, baseline)).toBe(false);
   });
@@ -247,17 +247,17 @@ test("ERP settings only track credentials after Vietnam parameters move to the t
 test("model and device credentials mark their own sections independently of workspace changes", () => {
   const baseline = { ...desktopSettingsForm(setupState()), bailianWorkspaceId: "ws" };
   const form = { ...baseline, localProvider: "bailian", localApiKey: "   " };
-  expect(desktopSettingsSectionIsDirty("base", form, baseline)).toBe(false);
+  expect(desktopSettingsSectionIsDirty("models", form, baseline)).toBe(false);
   form.bailianWorkspaceId = "";
-  expect(desktopSettingsSectionIsDirty("base", form, baseline)).toBe(true);
+  expect(desktopSettingsSectionIsDirty("models", form, baseline)).toBe(true);
   form.bailianWorkspaceId = "ws";
   form.localApiKey = "fixture";
-  expect(desktopSettingsSectionIsDirty("base", form, baseline)).toBe(true);
+  expect(desktopSettingsSectionIsDirty("models", form, baseline)).toBe(true);
   expect(hasSettingsDraft(form, baseline)).toBe(false);
   expect(desktopSettingsSectionIsDirty("account", form, baseline)).toBe(false);
   expect(desktopSettingsSectionIsDirty("account", form, baseline, true)).toBe(true);
   form.workspaceRoot = "/another";
   form.localApiKey = "";
   expect(hasLocalCredentialDraft(form, baseline)).toBe(false);
-  expect(desktopSettingsSectionIsDirty("base", form, baseline)).toBe(true);
+  expect(desktopSettingsSectionIsDirty("general", form, baseline)).toBe(true);
 });

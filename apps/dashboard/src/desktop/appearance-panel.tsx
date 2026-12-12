@@ -1,8 +1,7 @@
 import type { RefObject } from "react";
 import type { DashboardFontSize, DashboardTheme } from "../shared/appearance";
-import { useUiText, type Language } from "../shared/i18n";
+import { useUiText } from "../shared/i18n";
 import { SegmentedControl } from "../shared/ui/choice";
-import { LanguageSwitch } from "../shared/ui/language-switch";
 import { DesktopSectionHeading } from "./settings-section-heading";
 
 const FONT_SIZE_VALUES: ReadonlyArray<DashboardFontSize> = ["small", "standard", "large"];
@@ -11,16 +10,12 @@ const THEME_VALUES: ReadonlyArray<DashboardTheme> = ["system", "light", "dark"];
 export function DesktopAppearancePanel({
   fontSize,
   headingRef,
-  language,
-  onLanguageChange,
   onFontSizeChange,
   onThemeChange,
   theme,
 }: {
   fontSize: DashboardFontSize;
   headingRef: RefObject<HTMLHeadingElement | null>;
-  language: Language;
-  onLanguageChange: (language: Language) => void;
   onFontSizeChange: (fontSize: DashboardFontSize) => void;
   onThemeChange: (theme: DashboardTheme) => void;
   theme: DashboardTheme;
@@ -50,10 +45,6 @@ export function DesktopAppearancePanel({
             return { value, label, title: description };
           })}
           onChange={onFontSizeChange} />
-      </div>
-      <div className="desktop-setting-row">
-        <div className="desktop-setting-copy"><strong>{t.desktop.interfaceLanguage}</strong><p>{t.desktop.appearance.languageHint}</p></div>
-        <LanguageSwitch language={language} onLanguageChange={onLanguageChange} />
       </div>
     </section>
   );

@@ -23,7 +23,7 @@ test.each(["zh", "en"] as const)("native access separates directory binding and 
   const html = renderIdentity(cloud, null, language);
   expect(html).toContain(t.desktop.cloud.nativeAccess.models.cached);
   expect(html).not.toContain(t.desktop.cloud.nativeAccess.clearCache);
-  expect(renderCloudSettings(cloud, language)).toContain(t.desktop.cloud.nativeAccess.clearCache);
+  expect(renderCloudSettings(cloud, language)).not.toContain(t.desktop.cloud.nativeAccess.clearCache);
   expect(html).toContain("&lt;script&gt;bad()&lt;/script&gt;");
   expect(html).not.toContain("<script>");
   expect(html).not.toContain(t.desktop.cloud.unsupportedHint);

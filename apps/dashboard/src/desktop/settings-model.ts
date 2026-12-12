@@ -61,14 +61,14 @@ export type DesktopSettingsSection =
   | "status"
   | "account"
   | "appearance"
-  | "base"
-  | "usage"
+  | "general"
+  | "models"
   | "ziniao"
   | "erp"
   | "feishu"
   | "logging";
 
-export type EditableDesktopSettingsSection = Exclude<DesktopSettingsSection, "status" | "appearance" | "usage" | "account">;
+export type EditableDesktopSettingsSection = Exclude<DesktopSettingsSection, "status" | "appearance" | "models" | "account">;
 
 export interface DesktopSettingsFormValue {
   localProvider: DesktopModelProvider;
@@ -125,7 +125,7 @@ export const desktopSettingsForm = (state: DesktopSetupState): DesktopSettingsFo
 export type DesktopSettingsFormSection = Exclude<EditableDesktopSettingsSection, "erp"> | ErpIntegrationName;
 
 const SECTION_FIELDS: Record<DesktopSettingsFormSection, readonly (keyof DesktopSettingsFormValue)[]> = {
-  base: ["workspaceRoot"],
+  general: ["workspaceRoot"],
   ziniao: [
     "ziniaoCompany",
     "ziniaoUsername",
@@ -167,7 +167,7 @@ export const desktopSettingsSectionIsDirty = (
   enrollmentDraft = false,
 ): boolean => {
   if (section === "account") return enrollmentDraft;
-  if (section === "base" && hasLocalCredentialDraft(form, baseline)) return true;
+  if (section === "models") return hasLocalCredentialDraft(form, baseline);
   if (!desktopSettingsSectionHasForm(section)) return false;
   if (section === "erp") return ERP_INTEGRATIONS.some(name => desktopSettingsSectionIsDirty(name, form, baseline));
   return hasSettingsDraft(form, baseline, section);
@@ -179,7 +179,7 @@ export const desktopSettingsSectionStatus = (
   setup: DesktopSetupState,
 ): string => {
   if (section === "erp") return text.erpConfiguredCount(ERP_INTEGRATIONS.filter((name) => setup[name].configured).length, ERP_INTEGRATIONS.length);
-  if (section === "base") return setup.complete ? text.sectionStatus.complete : text.sectionStatus.required;
+  if (section === "general") return text.base.workspace;
   if (section === "logging") return text.logProfiles[setup.logging.profile];
   const integration = setup[section];
   return integration.configured

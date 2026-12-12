@@ -26,19 +26,19 @@ const current = models.find(row => row.credential_source === "cloud")!;
 const daily = fillDailyRange([], 7).map((row, index) => ({ ...row, turns: [4, 7, 2, 0, 5, 8, 6][index]! }));
 
 function SettingsSample() {
-  const [language, setLanguage] = useState<Language>("zh");
+  const [language] = useState<Language>("zh");
   const [theme, setTheme] = useState<DashboardTheme>("system");
   const [fontSize, setFontSize] = useState<DashboardFontSize>("standard");
-  const [section, setSection] = useState<DesktopSettingsSection>("base");
+  const [section, setSection] = useState<DesktopSettingsSection>("general");
   const [dirty, setDirty] = useState(true);
   const [credentialBusy, setBusy] = useState(true);
   const heading = useRef<HTMLHeadingElement>(null);
   const form = dirty ? { ...baseline, workspaceRoot: "/draft" } : baseline;
-  const saveAction = settingsSaveAction({ section: "base", baseline, form, pending: credentialBusy ? "credential" : null });
+  const saveAction = settingsSaveAction({ section: "general", baseline, form, pending: credentialBusy ? "credential" : null });
   const text = UI_TEXT[language];
   // Exercise a translation that cannot fit the rail, without changing production copy.
   const sectionTitles = { ...text.desktop.sectionTitles,
-    base: language === "zh" ? "模型设置与默认工作区文件夹" : "Model settings and default workspace folder" };
+    general: language === "zh" ? "通用设置与默认工作区文件夹" : "General settings and default workspace folder" };
   return <I18nContext.Provider value={{ ...text, desktop: { ...text.desktop, sectionTitles } }}>
     <div className="gallery-settings desktop-settings-modal desktop-settings-theme">
       <div className="desktop-settings-workspace">
@@ -46,7 +46,7 @@ function SettingsSample() {
           fontSize={fontSize} setup={setup} cloud={cloud} onSelect={setSection} />
         <div className="desktop-settings-content">
           {section === "appearance" ? <DesktopAppearancePanel headingRef={heading} theme={theme} onThemeChange={setTheme}
-            fontSize={fontSize} onFontSizeChange={setFontSize} language={language} onLanguageChange={setLanguage} /> :
+            fontSize={fontSize} onFontSizeChange={setFontSize} /> :
           <form className="desktop-settings-section" onSubmit={event => { event.preventDefault(); if (saveAction === "save") setDirty(false); }}>
             <DesktopSectionHeading title={sectionTitles[section]} headingRef={heading}
               description={language === "zh" ? "切换下面的状态，观察导航圆点和工作区保存按钮。" : "Check the navigation dot and Save button."} />
@@ -56,7 +56,7 @@ function SettingsSample() {
             <Switch checked={credentialBusy} onChange={event => setBusy(event.target.checked)}>
               {language === "zh" ? "正在保存模型凭据" : "Saving model credentials"}
             </Switch>
-            {section === "base" && saveAction !== "hidden" && (
+            {section === "general" && saveAction !== "hidden" && (
               <div className="desktop-section-actions"><SectionSaveButton action={saveAction} workspace /></div>
             )}
           </form>}
