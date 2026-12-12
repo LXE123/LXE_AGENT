@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { closeSync, mkdirSync, openSync, unlinkSync, writeFileSync } from "node:fs";
 import { stat } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import type { JsonObject } from "@lxe/protocol";
 import { harnessFetch } from "@lxe/runtime/network/fetch";
 import type { ExecutionPaths } from "@lxe/runtime/permissions/execution-paths";
@@ -11,6 +10,7 @@ import { detectReadImageMime } from "@lxe/runtime/providers/model-image";
 import { providerErrorText, safeProviderErrorText } from "@lxe/runtime/providers/provider-error-details";
 import { CodingPathPolicy } from "@lxe/runtime/tooling/coding/path-policy";
 import { ToolExecutionError } from "@lxe/runtime/tooling/registry";
+import { saveMediaFile } from "../../shared/media-output";
 
 const DEFAULT_MODEL = "gpt-image-2.6-flare";
 const IMAGE_MODELS = [DEFAULT_MODEL, "gpt-image-2.6-sunburst"];
@@ -27,6 +27,7 @@ function imageTool(name: string, description: string, maxReferences: number, pro
       type: "object" as const, required: ["prompt"], additionalProperties: false,
       properties: {
         prompt: { type: "string", description: "Describe the image or the edits and details to preserve." },
+        filename: { type: "string", description: "Short local output name in the user's language. Omit directories and the .png extension." },
         referenced_image_paths: { type: "array", minItems: 1, maxItems: maxReferences, items: { type: "string" },
           description: "For edits, provide ordered local reference paths, including prior results. Omit for text-only generation." },
         transparent_background: { type: "boolean", description: "True for transparent PNG, false for opaque. Omit for automatic selection." },
@@ -54,6 +55,8 @@ function parseInput(name: string, input: JsonObject) {
     if (!Object.hasOwn(tool.inputSchema.properties, field)) throw new ToolExecutionError("invalid_argument", `Unknown ${name} argument: ${field}`);
   }
   if (typeof input.prompt !== "string" || !input.prompt.trim()) throw new ToolExecutionError("invalid_argument", "Expected a non-empty prompt");
+  const { filename } = input;
+  if (filename !== undefined && typeof filename !== "string") throw new ToolExecutionError("invalid_argument", "filename must be a string");
   const openai = name === OPENAI;
   const model = input.model === undefined ? (openai ? DEFAULT_MODEL : ARK_MODEL) : input.model;
   if (typeof model !== "string" || (openai && !IMAGE_MODELS.includes(model))) {
@@ -72,7 +75,7 @@ function parseInput(name: string, input: JsonObject) {
   }
   if (quality !== undefined && (typeof quality !== "string" || !QUALITY.includes(quality))) throw new ToolExecutionError("invalid_argument", "Invalid OpenAI quality");
   if (transparent !== undefined && typeof transparent !== "boolean") throw new ToolExecutionError("invalid_argument", "transparent_background must be a boolean");
-  return { model, references: refs ?? [], fields: { model, prompt: input.prompt.trim(), output_format: "png",
+  return { model, filename, references: refs ?? [], fields: { model, prompt: input.prompt.trim(), output_format: "png",
     ...(size === undefined ? {} : { size }), ...(quality === undefined ? {} : { quality }),
     ...(transparent === undefined ? {} : { background: transparent ? "transparent" : "opaque" }),
   } };
@@ -141,11 +144,11 @@ async function readGeneratedPng(response: Response, provider: Provider, key: str
 export function createImageService(executionPaths: ExecutionPaths, getApiKey: (provider: Provider) => string,
   send: typeof harnessFetch = harnessFetch) {
   return async (name: string, input: JsonObject, policy: ExecutionPolicy, signal: AbortSignal) => {
-    const { model, fields, references } = parseInput(name, input);
+    const { model, filename, fields, references } = parseInput(name, input);
     const provider = name === OPENAI ? "openai" : "volcengine";
     signal.throwIfAborted();
-    const output = join(executionPaths.artifactRoot(policy), "images", `${randomUUID()}.png`);
-    const checked = inspectFileWriteTarget(policy, output, true, executionPaths);
+    const temporary = join(executionPaths.artifactRoot(policy), "images", `${randomUUID()}.part`);
+    const checked = inspectFileWriteTarget(policy, temporary, true, executionPaths);
     const key = getApiKey(provider);
     if (!key) throw new ToolExecutionError("failed_precondition",
       `请先在「设置 → 模型设置 → 本地模型密钥」保存个人 ${provider === "openai" ? "OpenAI" : "火山方舟"} API Key。`);
@@ -163,15 +166,8 @@ export function createImageService(executionPaths: ExecutionPaths, getApiKey: (p
     }
     const result = await readGeneratedPng(response, provider, key, signal);
     signal.throwIfAborted();
-    const { path } = recheckFileWriteTarget(policy, output, checked, executionPaths);
-    mkdirSync(dirname(path), { recursive: true });
-    const fd = openSync(recheckFileWriteTarget(policy, output, checked, executionPaths).path, "wx");
-    try {
-      try { writeFileSync(fd, result.png); } finally { closeSync(fd); }
-    } catch (error) {
-      unlinkSync(path);
-      throw error;
-    }
+    const path = await saveMediaFile(() => recheckFileWriteTarget(policy, temporary, checked, executionPaths).path,
+      filename, "png", signal, file => file.writeFile(result.png, { signal }));
     return { model: result.model || model, path };
   };
 }

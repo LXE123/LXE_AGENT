@@ -7,7 +7,7 @@ const mediaLimits = { first_frame: 1, last_frame: 1, reference_image: 50, refere
 export type Media = { type: keyof typeof mediaLimits; source: string };
 type TaskType = "auto" | "reference" | "edit" | "extend";
 type Input = {
-  prompt?: string; media?: Media[]; task_type?: TaskType; duration?: number;
+  prompt?: string; filename?: string; media?: Media[]; task_type?: TaskType; duration?: number;
   resolution?: string; ratio?: string; audio?: boolean; task_id?: string;
 };
 
@@ -19,6 +19,7 @@ export const videoTool = {
     properties: {
       task_id: { type: "string", pattern: "^[A-Za-z0-9_-]{1,128}$", description: "Resume an existing task. Pass this field alone." },
       prompt: { type: "string", minLength: 1, maxLength: 25000 },
+      filename: { type: "string", description: "On submission, choose a short local output name in the user's language. Omit directories and the .mp4 extension." },
       media: { type: "array", minItems: 1, maxItems: 70, items: {
         type: "object", required: ["type", "source"], additionalProperties: false, properties: {
           type: { type: "string", enum: Object.keys(mediaLimits) },
@@ -60,5 +61,5 @@ export function parseRequest(input: unknown) {
   if (task === "edit" && input.duration !== undefined && input.duration !== -1) throw new Error("Video editing requires automatic duration (-1).");
   const parameters = { reference_task_type: task, ratio: input.ratio ?? "adaptive", duration: input.duration ?? -1,
     resolution: input.resolution ?? DEFAULT_RESOLUTION, ...(input.audio !== undefined && { audio: input.audio }) };
-  return { kind: "submit" as const, media, prompt, parameters };
+  return { kind: "submit" as const, filename: input.filename, media, prompt, parameters };
 }
