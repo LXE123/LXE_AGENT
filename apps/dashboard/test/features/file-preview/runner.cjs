@@ -221,10 +221,15 @@ app.whenReady().then(async () => {
       await js("var z=document.querySelector('.file-zoom-bar select');z.value='400';z.dispatchEvent(new Event('change',{bubbles:true}))");
       await wait("[...document.querySelectorAll('.file-pdf canvas')].some(c=>c.width*c.height>16000000)", "high DPI 400 percent bitmap actually rendered");
       assert.ok(await js("[...document.querySelectorAll('.file-pdf canvas')].every(c=>c.width*c.height<=16777216)"));
-      await js("var v=document.querySelector('.file-pdf');v.scrollTop=200;v.scrollLeft=150"); await delay(100);
+      await js("var v=document.querySelector('.file-pdf');v.scrollTop=200;v.scrollLeft=150");
+      await wait("Math.abs(document.querySelector('.file-pdf').scrollTop - 200) < 1 && Math.abs(document.querySelector('.file-pdf').scrollLeft - 150) < 1", "PDF scrolled before wheel zoom");
       await js("var v=document.querySelector('.file-pdf'),r=v.getBoundingClientRect(),p=v.querySelector('[data-page]'),b=p.getBoundingClientRect();window.zoomAnchor={x:r.left+100,y:r.top+150,fx:(r.left+100-b.left)/b.width,fy:(r.top+150-b.top)/b.height};v.dispatchEvent(new WheelEvent('wheel',{ctrlKey:true,deltaY:15,clientX:zoomAnchor.x,clientY:zoomAnchor.y,cancelable:true,bubbles:true}))");
-      await delay(80);
-      assert.ok(await js("(()=>{const b=document.querySelector('.file-pdf [data-page]').getBoundingClientRect();return Math.abs(b.left+b.width*zoomAnchor.fx-zoomAnchor.x)<2&&Math.abs(b.top+b.height*zoomAnchor.fy-zoomAnchor.y)<2})()"), "wheel zoom keeps the pointer anchored");
+      await wait(`(() => {
+        const b = document.querySelector('.file-pdf [data-page]').getBoundingClientRect();
+        const zoom = Number(document.querySelector('.file-zoom-bar select').value);
+        return zoom > 0 && zoom < 400 && Math.abs(b.left + b.width * zoomAnchor.fx - zoomAnchor.x) < 2
+          && Math.abs(b.top + b.height * zoomAnchor.fy - zoomAnchor.y) < 2;
+      })()`, "wheel zoom keeps the pointer anchored");
       await js("var z=document.querySelector('.file-zoom-bar select');z.value='400';z.dispatchEvent(new Event('change',{bubbles:true}))");
       await click(".file-pdf-navigation button"); await delay(350);
       if (!process.env.LXE_PREVIEW_OFFICE_PDF) {
@@ -413,6 +418,8 @@ app.whenReady().then(async () => {
         assert.match(surfaces.scrim, /^rgba\(.+, 0\.\d+\)$/, "the conversation shows through the scrim");
         assert.ok(surfaces.colors.every(color => color === "rgba(0, 0, 0, 0)"), "no opaque canvas behind the image");
       };
+      // Exercise a height-constrained image before resizing to a width-constrained window.
+      win.setContentSize(1000, 646);
       await js("previewFixture.images(true)");
       await wait("!!document.querySelector('#chat-images .sent-image-tile img')", "sent attachment thumbnail");
       const layoutBefore = await js("localStorage.getItem('lxe.file-preview.v1.first')");
@@ -423,7 +430,22 @@ app.whenReady().then(async () => {
       assert.equal(await js("localStorage.getItem('lxe.file-preview.v1.first')"), layoutBefore, "dialog never enters saved tabs");
       await checkLightbox("dialog:modal.file-image-dialog .image-preview-stage img");
       assert.equal(await js("document.querySelectorAll('dialog:modal .file-document-toolbar').length"), 0, "no duplicate path toolbar");
-      await wait("document.querySelector('dialog:modal .image-zoom-value')?.textContent==='100%'", "native-size image");
+      // CI can cap the content height, so fit may be less than 100% even in a wide window.
+      const fitsStage = `(() => {
+        const img = document.querySelector('dialog:modal .image-preview-stage img');
+        if (!img?.naturalWidth) return false;
+        const stage = img.parentElement.getBoundingClientRect(), rect = img.getBoundingClientRect();
+        const fit = Math.min(1, stage.width / img.naturalWidth, stage.height / img.naturalHeight);
+        return Math.abs(rect.width - img.naturalWidth * fit) < 1 && Math.abs(rect.height - img.naturalHeight * fit) < 1
+          && Math.abs(rect.left + rect.width / 2 - stage.left - stage.width / 2) < 1
+          && Math.abs(rect.top + rect.height / 2 - stage.top - stage.height / 2) < 1
+          && document.querySelector('dialog:modal .image-zoom-value')?.textContent === Math.round(fit * 100) + '%';
+      })()`;
+      await wait(fitsStage, "image fits initial viewport without upscaling");
+      await click("dialog:modal .image-zoom-value");
+      await wait("!!document.querySelector('dialog:modal [role=menuitemradio]')", "image zoom presets");
+      await js("Array.from(document.querySelectorAll('dialog:modal [role=menuitemradio]')).find(item => item.textContent==='100%').click()");
+      await wait("document.querySelector('dialog:modal .image-zoom-value')?.textContent==='100%'", "explicit native size");
       const plus = await js(`(() => {
         const rect = document.querySelector('dialog:modal .image-zoom-value + button').getBoundingClientRect();
         return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
@@ -446,16 +468,16 @@ app.whenReady().then(async () => {
         new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -100, clientX: innerWidth / 2, clientY: innerHeight / 2 }))`));
       await wait("document.querySelector('dialog:modal .image-zoom-value').textContent==='400%'", "pinch is handled inside the viewer and clamped");
       await click("dialog:modal .image-zoom > button:last-of-type");
-      await wait("document.querySelector('dialog:modal .image-zoom-value')?.textContent==='100%'", "fit restored before capture");
+      await wait(fitsStage, "fit restored before capture");
       await delay(100); await capture("chat-image-dialog-light");
       await js("document.documentElement.dataset.theme='dark'");
       win.setSize(640, 800); await delay(150); await capture("chat-image-dialog-dark-narrow");
-      assert.ok(await js("document.querySelector('.file-image-dialog .image-preview-stage img').getBoundingClientRect().right<=innerWidth-15"));
+      await wait(fitsStage, "image follows narrow viewport");
       const doubleClick = () => js("void document.querySelector('dialog:modal .image-preview-stage img').dispatchEvent(new MouseEvent('dblclick',{bubbles:true,clientX:320,clientY:400}))");
       await doubleClick();
       await wait("document.querySelector('dialog:modal .image-zoom-value').textContent==='100%'", "double click to actual size");
       await doubleClick();
-      await wait("document.querySelector('dialog:modal .image-zoom-value').textContent!=='100%'", "double click to fit");
+      await wait(fitsStage, "double click to fit");
       win.setSize(1200, 900); await js("document.documentElement.dataset.theme='light'");
       const imageMenu = ".file-image-dialog .image-file-actions button:last-child";
       const switchView = async label => {
