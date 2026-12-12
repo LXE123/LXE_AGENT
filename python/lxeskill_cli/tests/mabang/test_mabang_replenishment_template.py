@@ -426,19 +426,23 @@ def test_template_xlsx_rejects_multiple_sea_replenishment_days(tmp_path) -> None
         tmpl.validate_template_xlsx(exported_path)
 
 
-def test_template_xlsx_rejects_multiple_companion_air_days(tmp_path) -> None:
+@pytest.mark.parametrize("row_number", [5, 7])
+def test_template_xlsx_rejects_multiple_companion_air_days(tmp_path, row_number) -> None:
     exported_path = tmpl.export_template_xlsx("2组-US站点-林美淇", output_dir=tmp_path / "editable")
 
     from openpyxl import load_workbook
 
     workbook = load_workbook(exported_path)
     try:
-        workbook["海运同时空运"].cell(row=5, column=2).value = "70,75"
+        sheet = workbook["海运同时空运"]
+        if row_number > 5:
+            sheet.insert_rows(5, row_number - 5)
+        sheet.cell(row=row_number, column=2).value = "70,75"
         workbook.save(exported_path)
     finally:
         workbook.close()
 
-    with pytest.raises(tmpl.ReplenishmentTemplateError, match="海运同时空运第5行同时空运天数只能填写一个正整数"):
+    with pytest.raises(tmpl.ReplenishmentTemplateError, match=f"海运同时空运第{row_number}行同时空运天数只能填写一个正整数"):
         tmpl.validate_template_xlsx(exported_path)
 
 
