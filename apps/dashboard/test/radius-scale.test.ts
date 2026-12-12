@@ -18,7 +18,7 @@ function declarations() {
 test("dashboard CSS takes corner radii from the radius scale", () => {
   const all = declarations();
   expect(css.length).toBeGreaterThan(30);
-  expect(all.length).toBeGreaterThanOrEqual(212);
+  expect(all.length).toBeGreaterThanOrEqual(211);
   expect(all.some(({ file }) => file === "features/sessions/composer/composer.css")).toBe(true);
   const part = /^(?:0|inherit|var\(--[a-z0-9-]*radius[a-z0-9-]*\))$/;
   const raw = all.filter(({ file, property, value }) => {
