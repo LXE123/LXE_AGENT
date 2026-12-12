@@ -50,6 +50,23 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
     await js(`document.querySelector(${JSON.stringify(selector)}).click()`);
     await settle();
   };
+  const resizeContent = async (width, height) => {
+    win.setContentSize(width, height);
+    await waitFor(`innerWidth === ${width} && innerHeight === ${height}`, `viewport resized to ${width}x${height}`);
+    await settle();
+  };
+  // Only the panel and its toggle affect these checks. Child content can animate indefinitely.
+  const waitForSidebar = mode => {
+    const visible = mode !== "collapsed";
+    return waitFor(`(() => {
+      const panel = document.querySelector('.app-sidebar.is-${mode}:not([hidden])');
+      const toggle = document.querySelector('.sidebar-toggle-button');
+      return panel?.inert === ${!visible}
+        && toggle?.getAttribute('aria-expanded') === '${visible}'
+        && panel.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === ${visible}
+        && !panel.getAnimations().length && !toggle.getAnimations().length;
+    })()`, `sidebar settled in ${mode} mode`);
+  };
   const realClick = async (selector, label) => {
     const point = await js(`(() => {
       const target = [...document.querySelectorAll(${JSON.stringify(selector)})]
@@ -119,7 +136,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
     } else if (suite === "settings-shell") {
       await require("../desktop/settings-shell.cjs")({ win, js, step, load, waitFor, click, focus, key });
     } else if (suite === "app-frame") {
-      await require("./app-frame.cjs")({win,js,step,load,waitFor,click,settle,delay});
+      await require("./app-frame.cjs")({win,js,step,load,waitFor,click,settle,resizeContent,waitForSidebar});
     } else if (suite === "conversation-showcase") {
       await require("./conversation-showcase.cjs")({win,js,step,load,waitFor,click,realClick,key,focus,settle});
     } else if (suite === "workspace-deletion") {
@@ -1013,7 +1030,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.equal(await inside(1, 1), !rounded, `${label}: corner cutout`);
         assert.equal(await inside(16, 16), true, `${label}: canvas inside corner`);
       };
-      await load(sidebarQuery);
+      await load(sidebarQuery + "&clock=scrollbar");
       await waitFor("document.querySelectorAll('.workspace-group').length === 3", "workspace list ready");
       const railWidth = (await rect(".app-navigation")).width;
       await step("navigation is separate from the workspace list and preserves its expansion", async () => {
@@ -1034,9 +1051,9 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await click(".tab-sessions");
         assert.equal(await expanded(), true);
       });
-      await require("./sidebar-context.cjs")({win, js, step, load, waitFor, click, delay, rect, move, railWidth});
+      await require("./sidebar-context.cjs")({win, js, step, load, waitFor, click, settle, delay, rect, move, railWidth, resizeContent, waitForSidebar});
       await step("collapsing only hides the list; navigation and settings remain usable", async () => {
-        await click(".sidebar-toggle-button"); await delay(220);
+        await click(".sidebar-toggle-button"); await waitForSidebar("collapsed");
         assert.equal(await js("document.querySelector('.app-sidebar').inert"), true);
         assert.equal((await rect(".main-panel")).left, railWidth + 1);
         await click(".tab-workbench"); await click(".tab-sessions");
@@ -1050,7 +1067,8 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await js("window.lxe.desktop.getUpdateState=async()=>({phase:'ready'});undefined");
         await waitFor("Boolean(document.querySelector('.lxe-update-button.is-ready'))", "update available");
         const update = await rect(".lxe-update-button");
-        move(update.left + 10, update.top + 10); await delay(200);
+        move(update.left + 10, update.top + 10);
+        await waitFor("document.querySelector('.lxe-update-button.is-ready:hover')?.getAnimations().length === 0", "update button hovered");
         assert.ok((await rect(".lxe-update-button")).right <= rail.right, "update control fits the rail on hover");
         assert.equal(await js("getComputedStyle(document.querySelector('.lxe-update-label')).display"), "none");
         await click(".lxe-update-button");
@@ -1068,10 +1086,10 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await js("window.lxe.desktop.getUpdateState=async()=>({phase:'unsupported'});undefined");
       });
       await step("hover peek and search are usable without shifting the main content", async () => {
-        move(800, 400); await delay(180);
+        move(800, 400); await settle();
         const toggle = await rect(".sidebar-toggle-button");
         move(toggle.left + 10, toggle.top + 10);
-        await waitFor("document.querySelector('.app-sidebar').classList.contains('is-peek')", "hover peek");
+        await waitForSidebar("peek");
         assert.equal((await rect(".main-panel")).left, railWidth + 1);
         assert.equal(await js("getComputedStyle(document.querySelector('.sidebar-window-controls'), '::after').backgroundColor"), "rgba(0, 0, 0, 0)",
           "the pointer corridor must remain transparent");
@@ -1092,8 +1110,8 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await waitFor("document.querySelector('.app-sidebar').inert", "the second Escape closes the peek");
       });
       await step("dragged list width and expansion persist across reload independently of the rail", async () => {
-        move(800, 400); await delay(180);
-        await click(".sidebar-toggle-button"); await delay(220);
+        move(800, 400); await waitForSidebar("collapsed");
+        await click(".sidebar-toggle-button"); await waitForSidebar("expanded");
         const handle = await rect(".sidebar-resizer"), before = await rect(".app-sidebar");
         const x = Math.round(handle.left + handle.width / 2);
         move(x, 300);
@@ -1115,19 +1133,19 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.equal(await js("Number(localStorage.getItem('lxe.dashboard.sidebar.width'))"), before.width + 50);
       });
       await step("narrow windows use a dismissible drawer while keeping the rail accessible", async () => {
-        win.setContentSize(800, 900); await delay(250);
+        await resizeContent(800, 900);
         assert.equal((await rect(".main-panel")).left, railWidth + 1);
         await assertCorner(".app-content-frame", true, "narrow chat behind drawer");
         assert.equal(await js("getComputedStyle(document.querySelector('.sidebar-dismiss')).display"), "block");
         const panel = await rect(".app-sidebar");
         assert.ok(panel.left > railWidth && panel.right < 800);
-        await click(".sidebar-dismiss"); await delay(220);
+        await click(".sidebar-dismiss"); await waitForSidebar("collapsed");
         assert.equal(await expanded(), false);
         assert.equal(await js("document.documentElement.scrollWidth > innerWidth"), false);
         await click(".tab-workbench");
         assert.equal(await js("document.querySelector('.tab-workbench').getAttribute('aria-current')"), "page");
         await click(".tab-sessions");
-        win.setContentSize(1200, 900); await delay(250);
+        await resizeContent(1200, 900);
       });
       await step("both desktop title-bar layouts keep controls and list clear in either theme", async () => {
         for (const platform of ["darwin", "win32"]) {
@@ -1137,7 +1155,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
             await js(`document.documentElement.dataset.theme='${theme}'`);
             for (const open of [false, true]) {
               if (await expanded() !== open) await click(".sidebar-toggle-button");
-              await delay(220);
+              await waitForSidebar(open ? "expanded" : "collapsed");
               const toggle = await rect(".sidebar-toggle-button"), title = await rect(".conversation-header-copy");
               assert.ok(platform === "win32" ? title.top >= 40 : title.left >= toggle.right, `${platform} ${theme} ${open}: title avoids toggle`);
               assert.ok((await rect(".navigation-rail-button")).top >= 44);
@@ -1202,7 +1220,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         }
       });
     } else if (suite === "windows-titlebar" || suite === "windows-menu") {
-      await require("./titlebar-contracts.cjs")({suite,win,js,step,load,waitFor,click,key,focus,settle,delay});
+      await require("./titlebar-contracts.cjs")({suite,win,js,step,load,waitFor,click,key,focus,settle,delay,waitForSidebar});
     } else if (suite === "workspaces") {
       await load("?app=1&workspaces=1&section=sessions");
       await waitFor("document.querySelectorAll('.workspace-group').length === 3", "workspace groups");

@@ -8,6 +8,7 @@ import { AppActionsFixture, actionFixture } from "./app-actions-fixture";
 import { MarkdownFixture, type MarkdownSurface } from "./markdown-fixture";
 import { createDashboardContractFixture } from "./dashboard-contract-fixture";
 import { activityFixture } from "./activity-fixture";
+import { installTimerClock } from "./timer-clock";
 import { createWorkbenchDetailsFixture, createSkillTaskFixture, workbenchMediaTask } from "./workbench-details-fixture";
 import { useApprovalsQuery } from "../../src/api/queries";
 import type { DesktopConversationActivityPayload, PendingApproval, PendingUserQuestion, PermissionMode } from "@lxe/desktop-protocol";
@@ -517,7 +518,9 @@ function renderActions(subscribed = true, sessionId?: string) {
     <AppActionsFixture subscribed={subscribed} sessionId={sessionId} />
   </QueryClientProvider></I18nContext.Provider>));
 }
+const params = new URLSearchParams(location.search);
 const fixture = {
+  clock: installTimerClock(params.get("clock")),
   ui: contractFixture.controls,
   mountContent() { reset(); flushSync(() => root!.render(<I18nContext.Provider value={UI_TEXT.en}><ConversationContentFixture /></I18nContext.Provider>)); },
   mountFailure() { reset(); flushSync(() => root!.render(<RendererFailureView />)); },
@@ -655,7 +658,6 @@ Object.assign(window, { behavior: fixture });
 if (!new URLSearchParams(location.search).has("keepPreferences") && (!workspaceMode || !sessionStorage.getItem("workspaceFixtureInitialized"))) localStorage.clear();
 if (workspaceMode) sessionStorage.setItem("workspaceFixtureInitialized", "true");
 localStorage.setItem(LANGUAGE_STORAGE_KEY, new URLSearchParams(location.search).get("language") || "en");
-const params = new URLSearchParams(location.search);
 if (params.has("theme")) localStorage.setItem(THEME_STORAGE_KEY, params.get("theme")!);
 if (params.has("app")) {
   if (workspaceMode) Object.assign(health, { gateway: params.get("runtime") === "offline" ? "starting" : "ready",

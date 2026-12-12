@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { mkdirSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
 
-module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) => {
+module.exports = async ({ win, js, step, load, waitFor, click, settle, resizeContent, waitForSidebar }) => {
   const rect = selector => js(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`);
   const checkFrame = async () => {
     const bounds = await rect(".app-content-frame");
@@ -19,6 +19,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
   };
   const capture = async name => {
     if (!process.env.LXE_FRAME_SCREENSHOTS) return;
+    await waitFor("document.querySelector('.app-navigation').getAnimations({ subtree: true }).length === 0", "navigation ready for screenshot");
+    await settle();
     mkdirSync(process.env.LXE_FRAME_SCREENSHOTS, { recursive: true });
     writeFileSync(join(process.env.LXE_FRAME_SCREENSHOTS, name + ".png"), (await win.webContents.capturePage()).toPNG());
   };
@@ -189,6 +191,14 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
       win.setContentSize(...size);
     }
   });
+  const destinations = {
+    workbench: ".workbench-directory",
+    automations: ".automations-page",
+    capabilities: ".skills-catalog button.catalog-item",
+    activity: ".activity-theme .workspace-view",
+    "team-skills": ".team-skills-page",
+    sessions: ".reference-editor",
+  };
   for (const platform of ["darwin", "win32"]) {
     await step(`${platform}: every destination shares one rounded canvas in both themes`, async () => {
       await load(`?app=1&workspaces=1&contracts=1&section=sessions&platform=${platform}&language=zh`);
@@ -197,13 +207,14 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
       for (const theme of ["light", "dark"]) {
         await js(`document.documentElement.dataset.theme='${theme}'`);
         const first = await checkFrame();
-        for (const page of ["workbench", "automations", "capabilities", "activity", "team-skills", "sessions"]) {
-          await click(".tab-" + page); await delay(220);
+        for (const [page, content] of Object.entries(destinations)) {
+          await click(".tab-" + page);
+          await waitFor(`Boolean(document.querySelector('.tab-${page}[aria-current="page"]'))
+            && document.querySelector('${content}')?.checkVisibility({ visibilityProperty: true, opacityProperty: true })`,
+            `${page} selected and visible`);
           assert.deepEqual(await checkFrame(), first, `${page}: outer bounds stay fixed`);
           if (page === "capabilities") {
-            const card = ".skills-catalog button.catalog-item";
-            await waitFor(`Boolean(document.querySelector('${card}'))`, "skill card mounted");
-            assert.equal(await js(`getComputedStyle(document.querySelector('${card}')).webkitAppRegion`), "none",
+            assert.equal(await js(`getComputedStyle(document.querySelector('${content}')).webkitAppRegion`), "none",
               "scrolling skill cards cannot subtract from the native title-bar drag region");
           }
           await capture(`${platform}-${theme}-${page}`);
@@ -256,9 +267,11 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
       assert.equal(await js("document.querySelector('.app-caption-tools')?.children.length ?? 0"), 0, "closing tools releases its caption slot");
       assert.equal(await js("document.querySelectorAll('.file-header-actions button, .file-panel-hide').length"), 1, "closing tools restores the conversation toggle");
       assert.equal(await js("document.activeElement === document.querySelector('.file-header-actions button')"), true, "focus returns to the conversation toggle");
-      await click(".sidebar-toggle-button"); await delay(220);
+      const expanded = await js("document.querySelector('.app-sidebar').classList.contains('is-expanded')");
+      await click(".sidebar-toggle-button");
+      await waitForSidebar(expanded ? "collapsed" : "expanded");
       assert.deepEqual(await checkFrame(), first);
-      win.setContentSize(800, 700); await delay(250);
+      await resizeContent(800, 700);
       await checkFrame();
       await click(".file-header-actions button"); await settle();
       const strip = await rect(".file-tab-strip"), toggle = await rect(".sidebar-toggle-button");
@@ -270,13 +283,14 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
       await capture(`${platform}-narrow-tools`);
       await click(".file-panel-hide");
       assert.equal(await js("document.querySelector('.reference-editor') === window.frameDraft"), true);
-      win.setContentSize(1200, 900); await delay(250);
+      await resizeContent(1200, 900);
     });
   }
   await step("both splitters collapse at the edge and reverse within one pointer gesture", async () => {
     await load("?app=1&workspaces=1&contracts=1&section=sessions&platform=darwin&language=zh");
     await waitFor("Boolean(document.querySelector('.reference-editor'))", "conversation ready");
     if (await js("document.querySelector('.app-sidebar').inert")) await click(".sidebar-toggle-button");
+    await waitForSidebar("expanded");
     const rail = await rect(".app-navigation");
     const input = async (type, x) => {
       win.webContents.sendInputEvent({ type, button: "left", x, y: 300, clickCount: 1,
@@ -298,36 +312,53 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
       const selected = await js(tab);
       const shown = () => js(`!!document.querySelector('${selector}:not([hidden])')`);
       const center = async () => { const r = await rect(selector); return Math.round(r.left + r.width / 2); };
+      const checkWidth = async (width, label) => {
+        // Drag updates are batched in requestAnimationFrame. Wait for the separator
+        // to report the new value, then check the actual pane independently.
+        await waitFor(`document.querySelector('${selector}')?.ariaValueNow === '${width}'`, `${selector} reports ${width}px`);
+        assert.equal((await rect(pane)).width, width, label);
+      };
+      const resizing = left ? "[data-sidebar-resizing]" : "[data-preview-resizing]";
+      const beginDrag = async x => {
+        win.webContents.sendInputEvent({ type: "mouseMove", x, y: 300 });
+        await waitFor(`Boolean(document.querySelector('${selector}:hover'))`, `${selector} under pointer`);
+        await input("mouseDown", x);
+        await waitFor(`Boolean(document.querySelector('${resizing}'))`, `${selector} drag started`);
+      };
+      const endDrag = async x => {
+        await input("mouseUp", x);
+        await waitFor(`!document.querySelector('${resizing}')`, `${selector} drag released`);
+      };
       const saved = left ? 310 : 380;
       const delta = left ? 1 : -1;
       const x = await center();
       const target = x + delta * (saved - Math.round((await rect(pane)).width));
-      await input("mouseDown", x);
+      await beginDrag(x);
       await input("mouseMove", target);
-      await input("mouseUp", target);
-      assert.equal((await rect(pane)).width, saved);
+      await endDrag(target);
+      await checkWidth(saved);
       const start = await center();
       const moveTo = width => input("mouseMove", start + delta * (width - saved));
-      await input("mouseDown", start);
+      await beginDrag(start);
       await moveTo(155);
-      assert.equal((await rect(pane)).width, left ? 256 : 320);
+      await checkWidth(left ? 256 : 320);
       await moveTo(75);
-      assert.equal(await shown(), false, selector + " hides before mouseup");
+      await waitFor(`Boolean(document.querySelector('${selector}[hidden]'))`, selector + " hides before mouseup");
       assert.deepEqual(await rect(".app-navigation"), rail);
       if (!left) await waitFor("!document.querySelector('.file-sidebar')", "preview fully unmounted");
       await moveTo(94);
       assert.equal(await shown(), false, "small reversals do not reopen the pane");
       await moveTo(120);
-      assert.equal(await shown(), true, "still holding the same pointer");
+      await waitFor(`Boolean(document.querySelector('${selector}:not([hidden])'))`, "reopened while still holding the same pointer");
       await moveTo(saved + 10);
-      assert.equal((await rect(pane)).width, saved + 10);
+      await checkWidth(saved + 10);
       await moveTo(60);
-      await input("mouseUp", start + delta * (60 - saved));
+      await endDrag(start + delta * (60 - saved));
       assert.equal(await shown(), false);
       const fadingWidth = await js(`document.querySelector('${pane}')?.offsetWidth`);
       if (fadingWidth) assert.equal(fadingWidth, left ? 256 : 320, "no width jump during the final fade");
       await click(toggle);
-      assert.equal((await rect(pane)).width, saved, "collapse preserves the last committed width");
+      await checkWidth(saved, "collapse preserves the last committed width");
       if (!left) {
         assert.ok(selected);
         assert.equal(await js(tab), selected);

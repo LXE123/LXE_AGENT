@@ -6,7 +6,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
   const storageKey = (what) => `lxe.workbench.skill-task.amazon-fba-capacity-report/capacity-report.${what}.v1`;
   // Settings and tools sit on the second sub-page; skill tasks open by default.
   const open = async (index, language = "zh", group = "tools", beforeOpen) => {
-    await load(`?app=1&workspaces=1&contracts=1&workbench-fixture=1&section=workbench&platform=darwin&language=${language}`);
+    const clock = group === "tasks" ? "&clock=task" : "";
+    await load(`?app=1&workspaces=1&contracts=1&workbench-fixture=1&section=workbench&platform=darwin&language=${language}${clock}`);
     await waitFor("document.querySelectorAll('.workbench-tool-card').length === 1", "directory ready");
     if (group === "tools") {
       await click(".workbench-index-header nav button:nth-child(2)");
@@ -228,6 +229,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.ok(await js(emptyOutcome), "B keeps its loaded result after A returns");
   });
   await step("A skill task form starts a background run, follows its status and lists what it delivered", async () => {
+    const poll = async (expected = 1) => {
+      await waitFor(`behavior.clock.pending === ${expected}`, `${expected} task polls scheduled`);
+      const lookups = "behavior.state().calls.filter(call => call.operation === 'sessions.turn.lookup').length";
+      const before = await js(lookups);
+      assert.equal(await js(`behavior.clock.advance(3999); ${lookups}`), before, "no early task refresh");
+      assert.equal(await js(`behavior.clock.advance(1); ${lookups}`), before + expected, "one lookup per unfinished task");
+    };
     await open(1, "zh", "tasks");
     await js(`["runs", "form", "full-access"].forEach(what => localStorage.removeItem('lxe.workbench.skill-task.amazon-fba-capacity-report/capacity-report.' + what + '.v1')); behavior.skillTask.phase('running')`);
     await open(1, "zh", "tasks");
@@ -290,6 +298,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.notEqual(await js("getComputedStyle(document.querySelector('.skill-task-state')).backgroundColor"), await js("getComputedStyle(document.querySelector('.skill-task-state[data-state]')).color"), "badge pairs a tint with its text colour");
     await capture("task-running-dark");
     await js("behavior.skillTask.phase('completed')");
+    await poll();
     await waitFor("document.querySelector('.skill-task-state').dataset.state==='completed'", "run completed");
     await waitFor("document.querySelectorAll('.skill-task-files li').length===2", "delivered files listed");
     const detail = (await state()).calls.filter(call => call.operation === "sessions.detail" && call.input.message_turn_id).at(-1);
@@ -321,6 +330,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await click(".skill-task-run > .ui-notice[data-tone=neutral] button");
     await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='running' && !document.querySelector('.skill-task-run > .ui-notice[data-tone=neutral]')", "back on the running run");
     await js("behavior.skillTask.phase('completed')");
+    await poll();
     await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='completed'", "Full access run completed");
     // History rows carry how each run ended; an older run says so and offers the way back.
     await waitFor("[...document.querySelectorAll('.skill-task-dot')].every(dot => dot.dataset.state==='completed')", "history states known");
@@ -338,6 +348,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='queued'", "run queued");
     const beforeStop = (await state()).calls.length;
     await click(".skill-task-actions button:nth-of-type(2)");
+    await poll();
     await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='cancelled'", "queued run stopped");
     const stop = (await state()).calls.slice(beforeStop).find(call => call.operation === "sessions.stop");
     assert.deepEqual(stop.input, { session_id: "task-full-session-2" }, "a queued run is stopped without its turn id");
@@ -360,9 +371,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.ok(await js("[...document.querySelectorAll('.skill-task-actions button')].some(button => button.textContent === '从记录中移除')"), "a finished run can be removed too");
     await win.setContentSize(480, 900); await open(1, "en", "tasks");
     // A reload recreates the in-memory fixture; the run itself comes back from local history.
+    await waitFor("document.querySelector('.skill-task-state')?.dataset.state === 'running' && behavior.clock.pending === 2",
+      "restored current and older runs start polling before completion");
     await js("behavior.skillTask.phase('completed')");
+    await poll(2);
     await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='completed'", "history restored");
     await waitFor("[...document.querySelectorAll('.skill-task-dot')].every(dot => dot.dataset.state==='completed')", "older rows refresh until they settle");
+    assert.equal(await js("behavior.clock.pending"), 0, "settled history stops polling");
     await waitFor("document.querySelectorAll('.skill-task-chips input:checked').length===9", "last values are remembered");
     assert.equal(await js("document.querySelector('.skill-task-form textarea').value"), "SP2600123456");
     assert.equal(await js(`document.querySelector('${toggle}').checked`), true, "Full access choice is remembered");
