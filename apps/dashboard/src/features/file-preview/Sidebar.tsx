@@ -12,7 +12,6 @@ import type { FileMetadata, SessionFileRef } from "@lxe/desktop-protocol";
 import { useUiText } from "../../shared/i18n";
 import { openToolTab, openTab, previewPanelState, resizePreview, restoreLayout, togglePreview, type PreviewLayout, type PreviewTab } from "./layout-state";
 import { filesApi } from "./api";
-import { ImagePreviewDialog } from "../../shared/ui/image-preview-dialog";
 import { DocumentViewer, viewModes } from "./DocumentViewer";
 import { readingState, moveReadingTab } from "./reading-state";
 import { checkFile, fileRefKey } from "./application-state";
@@ -190,15 +189,14 @@ export function FilePreviewLayout({ sessionId, children }: { sessionId: string; 
         toolError={toolError} setToolError={setToolError} update={update} cancelPendingOpen={cancelPendingOpen}
         hide={controls.toggle} open={open} canonicalize={canonicalize} />}
     </div>
-    {image?.ref.session_id === sessionId && <ImagePreviewDialog key={`${sessionId}:${image.key}`} attachment={image}
-      dialog={{ ref: imageRef, open: imageOpen, onClose() {
+    {image?.ref.session_id === sessionId && <DocumentViewer key={`${sessionId}:${image.key}`} file={image.ref} name={image.name}
+      state={readingState(sessionId, `image-dialog:${image.key}`)}
+      imageDialog={{ ref: imageRef, open: imageOpen, onClose() {
         cancelPendingOpen();
         setImage(undefined);
         requestAnimationFrame(() => {
           if (image.opener?.isConnected && !document.querySelector("dialog:modal")) image.opener.focus();
         });
-      } }}>
-      <DocumentViewer file={image.ref} name={image.name} state={readingState(sessionId, `image-dialog:${image.key}`)} />
-    </ImagePreviewDialog>}
+      } }} />}
   </Context.Provider>;
 }

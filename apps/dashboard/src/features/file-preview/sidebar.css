@@ -369,7 +369,7 @@
 .file-visual { flex:1; min-height:0; position:relative; display:flex; flex-direction:column }
 .file-image,.file-pdf { flex:1; min-height:0; height:100%; overflow:auto; padding:var(--space-16) var(--space-16) 64px; position:relative; overflow-anchor:none }
 .file-image img { margin:0 auto; display:block }
-.file-zoom-bar { position:absolute; z-index:5; bottom:16px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:var(--space-2); padding:var(--space-4); border:1px solid var(--border); border-radius:var(--radius-lg); background:var(--surface-popover); color:var(--text); box-shadow:var(--shadow-md) }
+.file-zoom-bar { user-select:none; position:absolute; z-index:5; bottom:16px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:var(--space-2); padding:var(--space-4); border:1px solid var(--border); border-radius:var(--radius-lg); background:var(--surface-popover); color:var(--text); box-shadow:var(--shadow-md) }
 .file-zoom-bar select { border:0; background:transparent; color:inherit; width:95px; text-align:center; font-size:var(--font-size-small) }
 .file-pdf-navigation { display:flex; flex:none; align-items:center; justify-content:space-between; padding:var(--space-4) var(--space-12); font-size:var(--font-size-small) }
 .file-pdf-navigation input { width:48px; border:1px solid var(--border); background:var(--field); color:inherit; border-radius:var(--radius-xs); padding:var(--space-2) }
@@ -459,14 +459,12 @@
 .file-html-preview { display:block; width:100%; flex:1; min-height:0; border:0; background:var(--paper); color-scheme:light; }
 
 /* Image files use the shared lightbox without changing the sidebar underneath. */
-.file-image-dialog > .file-document { align-self:center; width:min(1100px, calc(100% - 32px)); margin-block:52px var(--space-12); overflow:hidden; }
-.file-image-dialog .file-document-toolbar {
-  align-self:flex-end;
-  max-width:100%;
-  border:0;
-  border-radius:var(--radius-lg);
-  background:var(--surface-popover);
+.file-image-dialog > .file-document-content {
+  align-self:center;
+  width:min(1100px, calc(100% - 32px));
+  margin-block:56px var(--space-16);
 }
+.image-file-actions { display:flex; gap:var(--space-2); }
 .file-image-dialog .file-failure-panel {
   flex:0 1 auto;
   align-self:center;
@@ -475,6 +473,4 @@
   background:var(--surface-popover);
 }
 
-.file-image-dialog .file-image { display:flex; }
-.file-image-dialog .file-image img { margin:auto; }
 .file-image-dialog .file-paged-text { background:var(--surface); border-radius:var(--radius-lg); overflow:hidden; }

@@ -57,7 +57,8 @@ setFileBridgeForTests({
   },
   readText: async (handle, range) => {
     const name = pending.get(handle); if (!name) throw new Error("released handle");
-    const response = await fetch('/fixtures/' + encodeURIComponent(name), { cache: "no-store" });
+    const response = name === "截图示例.svg" ? new Response(imageSvg)
+      : await fetch('/fixtures/' + encodeURIComponent(name), { cache: "no-store" });
     if (!response.ok) throw new Error('fixture missing ' + name);
     const text = await response.text(), lines = text.match(/[^\n]*\n|[^\n]+$/g) ?? [], offset = range?.offset ?? 1, limit = range?.limit ?? 5000;
     const page = lines.slice(offset - 1, offset - 1 + limit);

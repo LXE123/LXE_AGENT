@@ -890,7 +890,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     }
     assert.equal(await js("!!document.querySelector('.composer-quotes')"), false);
   });
-  await step('local Markdown images fit the chat and open the original in the session sidebar', async () => {
+  await step('chat image links open the viewer while context menus keep the enclosing destination', async () => {
     await load('?app=1&workspaces=1&section=sessions&fileLinks=1&chatImages=1');
     await click('[data-session-id="Default chat"] .session-index-open');
     const image = '.conversation-feed img[alt="视频首帧预览"]';
@@ -906,8 +906,26 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     await js(`document.querySelector('${linkedImage}').scrollIntoView({ block: 'center' })`);
     await waitFor(`document.querySelector('${linkedImage} > img[alt="链接图片"]')?.naturalHeight === 1024`, 'image decoded inside the explicit link');
     assert.ok(!(await state()).calls.some(call => call.operation === 'read-workspace-image' && call.input.path.includes('outside')));
-    await click(image);
-    await waitFor("document.querySelector('.file-sidebar .file-image img')?.naturalHeight === 1024", 'original in the right sidebar');
+    const verifyViewer = async selector => {
+      await click(selector);
+      await waitFor("document.querySelector('dialog:modal .image-preview-stage img')?.naturalHeight === 1024", 'original in the image viewer');
+      assert.equal(await js("!!document.querySelector('.file-sidebar')"), false, "viewing an image leaves the sidebar closed");
+      await click('dialog:modal .image-preview-close');
+      await waitFor("!document.querySelector('.sent-image-dialog')", 'viewer exited');
+    };
+    await verifyViewer(image);
+    await js("window.lxe.desktop.showConversationLinkMenu = async request => { window.lastLinkMenu = request; }; void 0;");
+    for (const alt of ['链接图片', '文件链接图片', '远程图片']) {
+      const selector = '.conversation-feed img[alt="' + alt + '"]';
+      await js(`document.querySelector('${selector}')?.scrollIntoView({block:'center'})`);
+      await waitFor(`document.querySelector('${selector}')?.naturalHeight === 1024`, 'linked image loaded');
+      await verifyViewer(selector);
+      assert.ok(await js(`!document.querySelector('${selector}').dispatchEvent(new MouseEvent('contextmenu', { bubbles:true, cancelable:true, button:2 }))`));
+      if (alt !== '文件链接图片') assert.equal(await js("lastLinkMenu.url"), 'https://example.com/docs');
+      else assert.equal(await js("lastLinkMenu.ref.path"), 'reports/测试 report.md');
+    }
+    await verifyViewer('.conversation-feed .markdown-file-link[title=".lxeagent/artifacts/images/首 帧.png"]:not(:has(.chat-markdown-image))');
+    await verifyViewer('.conversation-feed .markdown-file-link[data-linked-path="../outside.png"]');
     assert.ok((await state()).calls.some(call => call.operation === 'prepare' && call.input.ref.session_id === 'Default chat'
       && call.input.ref.kind === 'workspace' && call.input.ref.path === '.lxeagent/artifacts/images/首 帧.png'));
     await js("localStorage.removeItem('lxe.file-preview.v1.Default chat')");
