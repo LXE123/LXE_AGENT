@@ -24,6 +24,10 @@ app.whenReady().then(async () => {
   const js = code => win.webContents.executeJavaScript(code);
   const wait = async (condition, label) => { const deadline = Date.now() + 12000; while (Date.now() < deadline) { if (await js(condition)) return; await delay(40); } throw new Error(`Timeout: ${label}\n${JSON.stringify(await js("previewFixture.diagnostics()"))}\n${await js("(()=>{const text=document.body.innerText;return text.length>2500?text.slice(0,800)+'\\n[truncated]\\n'+text.slice(-1400):text})()")}`); };
   const click = async selector => { await js(`document.querySelector(${JSON.stringify(selector)}).click()`); await delay(80); };
+  const clickAt = point => {
+    win.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...point });
+    win.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...point });
+  };
   const capture = async name => {
     if (!process.env.LXE_PREVIEW_CAPTURE_DIR) return;
     const fs=require("node:fs"), path=require("node:path");fs.mkdirSync(process.env.LXE_PREVIEW_CAPTURE_DIR,{recursive:true});
@@ -400,10 +404,8 @@ app.whenReady().then(async () => {
     });
     await step("Conversation image cards, attachments and references use centered dialogs", async () => {
       const clickEmptyCanvas = async () => {
-        const point = { x: 4, y: 60 };
         assert.equal(await js("document.elementFromPoint(4, 60).matches('dialog:modal.sent-image-dialog')"), true);
-        win.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...point });
-        win.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...point });
+        clickAt({ x: 4, y: 60 });
       };
       const checkLightbox = async selector => {
         const surfaces = await js(`(() => {
@@ -593,6 +595,24 @@ app.whenReady().then(async () => {
       await wait("previewFixture.pending.size===0", "closing sidebar releases its image");
     });
     await step("Image dialogs preserve errors and discard late work after close or navigation", async () => {
+      await js("previewFixture.fault('截图示例.svg','not_found')");
+      await click("#chat-image-card .turn-file-card");
+      await wait("document.querySelector('dialog:modal .file-failure-panel')?.textContent.includes('文件不存在')", "missing image");
+      clickAt(await js(`(() => {
+        const box = document.querySelector('dialog:modal .file-error-details summary').getBoundingClientRect();
+        return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
+      })()`));
+      await wait("!!document.querySelector('dialog:modal .file-error-details[open]')", "error details stay interactive");
+      // Hit the transparent area inside the document layout, not the outer window margin.
+      const gap = await js(`(() => {
+        const card = document.querySelector('dialog:modal .file-failure-panel');
+        const layout = card.parentElement.getBoundingClientRect(), box = card.getBoundingClientRect();
+        const x = Math.round((layout.left + box.left) / 2), y = Math.round(box.top + box.height / 2);
+        return { x, y, onBackdrop: x > layout.left && x < box.left && document.elementFromPoint(x, y) === card.closest('dialog') };
+      })()`);
+      assert.ok(gap.onBackdrop, "blank space beside the image error card reaches the backdrop");
+      clickAt({ x: gap.x, y: gap.y });
+      await wait("!document.querySelector('.sent-image-dialog') && previewFixture.pending.size===0", "blank click dismisses the image error");
       await js("previewFixture.fault('截图示例.svg','permission_denied')"); await click("#chat-image-card .turn-file-card");
       await wait("document.querySelector('.file-image-dialog .file-failure-panel')?.textContent.includes('没有权限')", "image error stays in dialog");
       assert.ok(await js("document.querySelector('.file-image-dialog .file-error-details pre').textContent.includes('EACCES')"));

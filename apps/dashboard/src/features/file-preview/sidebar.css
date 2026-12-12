@@ -465,7 +465,10 @@
   margin-block:56px var(--space-16);
 }
 .image-file-actions { display:flex; gap:var(--space-2); }
+/* Let clicks around the error card reach the dialog backdrop. */
+.file-image-dialog > .file-document-content:has(> .file-failure-panel) { pointer-events:none; }
 .file-image-dialog .file-failure-panel {
+  pointer-events:auto;
   flex:0 1 auto;
   align-self:center;
   margin:auto;
