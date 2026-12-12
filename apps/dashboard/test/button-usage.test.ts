@@ -50,7 +50,7 @@ const allowed = {
   "features/sessions/virtual-window.tsx": 1, // floating jump-to-latest pill; it must stay opaque over transcript text.
   "features/sessions/workspaces.tsx": 2, // workspace group disclosure, sidebar new conversation control.
   "features/skills/view.tsx": 3, // catalog section disclosure, catalog item card.
-  "features/stats/view.tsx": 1, // interactive chart bar.
+  "features/stats/UsageDailyChart.tsx": 1, // interactive chart bar.
   "features/tools/view.tsx": 2, // catalog section disclosure, catalog item card.
   "features/workbench/skill-task-view.tsx": 1, // two-line run history row.
   "features/workbench/index-view.tsx": 1, // workbench tool card.
