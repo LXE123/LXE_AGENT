@@ -14,7 +14,7 @@ beforeAll(async () => {
         violations.push(file + " " + tag + " title");
       }
       if (attr.name.getText() === "role" && /["']tooltip["']/.test(attr.initializer?.getText() ?? "")) {
-        const chart = file === "features/stats/view.tsx" && node.getText().includes('className="usage-chart-tooltip"');
+        const chart = file === "features/stats/UsageDailyChart.tsx" && node.getText().includes('className="usage-chart-tooltip"');
         if (file !== "shared/ui/tooltip.tsx" && !chart) violations.push(file + " " + tag + " role");
       }
     }

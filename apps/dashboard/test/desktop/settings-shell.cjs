@@ -140,6 +140,43 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
     assert.equal(await js("window.settingsSaveCalls"), 0);
   });
 
+  await step("device binding keeps errors local and clears the form without losing other drafts", async () => {
+    await js(`Object.assign(window.lxe.desktop, {
+      selectCloudEnrollment: async () => ({ enrollment_id: "fixture", file_name: "example.json" }),
+      activateCloudEnrollment: async input => {
+        if (input.enrollment_id !== "fixture" || input.password !== "fixture-only") throw new Error("Unexpected request");
+        if (!window.bindingRetried) { window.bindingRetried = true; throw new Error("Enrollment HTTP 409"); }
+        return window.lxe.desktop.getCloudState();
+      }
+    }); void 0`);
+    await selectSection("Account & Cloud");
+    const dialog = ".desktop-cloud-binding-dialog";
+    const submit = dialog + " .desktop-primary-button";
+    const open = async () => {
+      await js("document.querySelector('.desktop-cloud-advanced').open = true");
+      await click(".desktop-cloud-overview-actions .desktop-binding-action");
+      await waitFor(`document.querySelector('${dialog}:modal')`, "device binding");
+    };
+    await open();
+    await click(dialog + " .desktop-path-button");
+    await focus(dialog + " input[type=password]");
+    await win.webContents.insertText("fixture-only");
+    await waitFor(`!document.querySelector('${submit}').disabled`, "enrollment ready");
+    await click(submit);
+    await waitFor(`document.querySelector('${dialog} [role=alert]')?.textContent.includes('Enrollment HTTP 409')`, "original activation error");
+    await click(submit);
+    await waitFor(`!document.querySelector('${dialog}')`, "successful retry");
+    assert.ok(await js("document.querySelector('.desktop-settings-feedback')?.textContent.length > 0"));
+    await open();
+    assert.equal(await js(`document.querySelector('${dialog} input[type=password]').value`), "");
+    assert.equal(await js(`document.querySelector('${dialog}').textContent.includes('example.json')`), false);
+    assert.equal(await js(`document.querySelector('${submit}').disabled`), true);
+    await click(dialog + " footer button:first-child");
+    await selectSection("Feishu");
+    assert.ok(await js(`Boolean(document.querySelector('${dirty}'))`));
+    assert.equal(await js("window.settingsSaveCalls"), 0);
+  });
+
   const apps = [{ path: "D:\\紫鸟\\ziniao.exe", version: "v6" }, { path: "E:\\SuperBrowser.exe", version: "v5" }];
   const pathInput = ".desktop-ziniao-app-input input";
   await step("visiting ZiNiao after clearing its settings still allows saving a Feishu change", async () => {

@@ -1,38 +1,32 @@
-import { CheckboxChip, Switch } from "../../shared/ui/choice";
+import { Switch } from "../../shared/ui/choice";
 import { EmptyState } from "../../shared/ui/feedback";
-import { Field, Input, Select, Textarea } from "../../shared/ui/field";
-import { DateField } from "../../shared/ui/date-field";
 import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
 import { Badge, type BadgeTone } from "../../shared/ui/badge";
 import { StreamingMarkdown } from "../../shared/ui/streaming-markdown";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, CircleAlert, CircleCheck, CircleX, Play, RefreshCw, Square, Trash2, X } from "lucide-react";
-import type { DashboardRpcCall, SessionPayload, SkillTaskDateRange, SkillTaskField } from "@lxe/desktop-protocol";
+import type { DashboardRpcCall, SessionPayload } from "@lxe/desktop-protocol";
 import { useSkillsQuery } from "../../api/queries";
 import { sessionActions } from "../../api/session-actions";
 import { useUiText, type UiText } from "../../shared/i18n";
 import { OpenFileButton } from "../file-preview/OpenFileButton";
 import { FullAccessConfirmation } from "../sessions/permissions";
 import { WorkbenchPageHeader } from "./page-header";
+import { useTaskRunProgress, type TaskRunError } from "./use-task-run-progress";
+import { TaskField, problemText } from "./skill-task-field";
 import { TaskFileField, useTaskFileDrafts } from "./skill-task-files";
 import {
-  conversationDeleted, dateProblem, forgetRun, loadForm, loadFullAccess, loadRuns, localToday, recordRun, resolvedDateBounds, restoreForm, runOutcome, runScope, runState,
-  runsWithFullAccess, saveForm, saveFullAccess, scopeSummary, settled, taskParams, taskPrompt,
+  conversationDeleted, errorText, forgetRun, latestRunStatus, loadForm, loadFullAccess, loadRuns, localToday, recordRun, restoreForm, runScope,
+  runsWithFullAccess, saveForm, saveFullAccess, scopeSummary, taskParams, taskPrompt, taskRunControls,
   type SkillTaskForm, type SkillTaskFormValue, type SkillTaskProblem, type SkillTaskRun, type SkillTaskRunState,
 } from "./skill-task-run";
 import "./detail-theme.css";
 import "./skill-task.css";
 
-const POLL_MS = 4_000;
-/** Request the run’s display groups around its turn cursor. */
-const TURN_MESSAGES = 200;
-const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
-const toggled = <T,>(items: readonly T[], item: T) => items.includes(item) ? items.filter(value => value !== item) : [...items, item];
 const time = (value: number) => new Date(value).toLocaleString(undefined, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
 type Copy = UiText["skillTask"];
-type Outcome = { run: string } & ReturnType<typeof runOutcome>;
 
 async function sendWithFullAccess(directory: string, input: DashboardRpcCall<"sessions.send">["input"], copy: Copy) {
   const workspace = await sessionActions.registerWorkspace(directory);
@@ -50,15 +44,6 @@ async function sendWithFullAccess(directory: string, input: DashboardRpcCall<"se
       throw new Error(`${errorText(cause)}\n${copy.restorePermissionFailed(errorText(restoreError))}`, { cause });
     }
     throw cause;
-  }
-}
-
-function problemText(copy: Copy, problem: SkillTaskProblem): string {
-  switch (problem.kind) {
-    case "min": case "max": case "too_long": case "max_days": return copy.problems[problem.kind](problem.limit);
-    case "date_min": case "date_max": return copy.problems[problem.kind](problem.limit);
-    case "pattern": return copy.problems.pattern(problem.values);
-    default: return copy.problems[problem.kind];
   }
 }
 
@@ -88,26 +73,16 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
   const [problems, setProblems] = useState<Record<string, SkillTaskProblem>>({});
   const [runs, setRuns] = useState<SkillTaskRun[]>(() => loadRuns(skillName, taskId));
   const [activeId, setActiveId] = useState<string | null>(() => loadRuns(skillName, taskId)[0]?.id ?? null);
-  const activeIdRef = useRef(activeId);
-  useLayoutEffect(() => { activeIdRef.current = activeId; }, [activeId]);
-  const [state, setState] = useState<SkillTaskRunState | null>(null);
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [busy, setBusy] = useState(false);
   const [fullAccess, setFullAccess] = useState(() => loadFullAccess(skillName, taskId));
   const [confirmFullAccess, setConfirmFullAccess] = useState(false);
-  const [error, setError] = useState<string | { run: string; message: string }>("");
+  const [error, setError] = useState<TaskRunError>("");
   const fileInputs = useTaskFileDrafts(task, setError);
-  const [now, setNow] = useState(() => Date.now());
-  const [pastStates, setPastStates] = useState<Record<string, SkillTaskRunState>>({});
-  // Runs whose conversation was deleted; what they delivered went with it.
-  const [deleted, setDeleted] = useState<Record<string, true>>({});
-  const active = runs.find(run => run.id === activeId) ?? null;
+  const { active, state, outcome, pastStates, deleted, now, markDeleted, loadOutcome } =
+    useTaskRunProgress(runs, activeId, ready, setError);
   const visibleError = typeof error === "string" ? error : error.run === active?.id ? error.message : "";
   const latest = runs[0] ?? null;
-  // Only one run at a time, whichever run is on screen: the newest run's own state decides,
-  // and an unknown state counts as busy until a lookup says otherwise.
-  const latestState = latest === null ? null : latest.id === active?.id ? state : pastStates[latest.id] ?? null;
-  const latestBusy = latest !== null && (latestState === null || !settled(latestState));
+  const { latestState, latestBusy } = latestRunStatus(latest, active, state, pastStates);
 
   // The form fills once the definition is known, from the last values used for this task.
   useEffect(() => {
@@ -115,81 +90,6 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
     const today = localToday();
     setForm({ today, values: loadForm(skillName, task, undefined, today) });
   }, [task, form, skillName]);
-
-  const conversationGone = useCallback(async (run: SkillTaskRun) => {
-    try { await sessionActions.detail({ session_id: run.session_id, message_limit: 1 }); return false; }
-    catch (cause) { return conversationDeleted(cause); }
-  }, []);
-
-  const loadOutcome = useCallback(async (run: SkillTaskRun) => {
-    try {
-      const detail = await sessionActions.detail({ session_id: run.session_id, message_turn_id: run.turn_id, message_limit: TURN_MESSAGES });
-      if (activeIdRef.current === run.id) setOutcome({ run: run.id, ...runOutcome(detail, run.turn_id) });
-    } catch (cause) {
-      if (conversationDeleted(cause)) setDeleted(previous => ({ ...previous, [run.id]: true }));
-      else if (activeIdRef.current === run.id) setError({ run: run.id, message: errorText(cause) });
-    }
-  }, []);
-
-  useEffect(() => {
-    setState(null); setOutcome(null);
-    if (!active || !ready) return;
-    let current = true, timer: ReturnType<typeof setTimeout> | undefined;
-    const poll = async () => {
-      try {
-        const { state: phase } = await sessionActions.turnState(active.session_id, active.turn_id);
-        let waiting = { question: false, approval: false };
-        if (phase === "running") {
-          const [questions, approvals] = await Promise.all([sessionActions.questions(), sessionActions.approvals()]);
-          waiting = {
-            question: questions.items.some(item => item.session_id === active.session_id),
-            approval: approvals.items.some(item => item.session_id === active.session_id),
-          };
-        }
-        if (!current) return;
-        const next = runState(phase, waiting);
-        setState(next);
-        setPastStates(previous => previous[active.id] === next ? previous : { ...previous, [active.id]: next });
-        if (settled(next)) {
-          if (await conversationGone(active)) { if (current) setDeleted(previous => ({ ...previous, [active.id]: true })); return; }
-          if (current && next !== "missing") await loadOutcome(active);
-          return;
-        }
-      } catch (cause) { if (current) setError(errorText(cause)); }
-      if (current) timer = setTimeout(() => void poll(), POLL_MS);
-    };
-    void poll();
-    return () => { current = false; if (timer) clearTimeout(timer); };
-  }, [active, ready, loadOutcome, conversationGone]);
-
-  // Elapsed time ticks only while the shown run is still going.
-  const ticking = state !== null && !settled(state);
-  useEffect(() => {
-    if (!ticking) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1_000);
-    return () => clearInterval(timer);
-  }, [ticking]);
-
-  // Older runs in the history are looked up until they settle, so each row shows how it ended.
-  const pastRef = useRef(pastStates); pastRef.current = pastStates;
-  useEffect(() => {
-    if (!ready || runs.length < 2) return;
-    let current = true, timer: ReturnType<typeof setTimeout> | undefined;
-    const check = async () => {
-      const open = runs.filter(run => run.id !== activeId && !(pastRef.current[run.id] && settled(pastRef.current[run.id]!)));
-      if (!open.length) return;
-      const found = await Promise.all(open.map(async run => {
-        try { return [run.id, runState((await sessionActions.turnState(run.session_id, run.turn_id)).state, { question: false, approval: false })] as const; }
-        catch { return [run.id, "unknown" as const] as const; }
-      }));
-      if (!current) return;
-      setPastStates(previous => ({ ...previous, ...Object.fromEntries(found) }));
-      if (found.some(([, value]) => !settled(value))) timer = setTimeout(() => void check(), POLL_MS);
-    };
-    void check();
-    return () => { current = false; if (timer) clearTimeout(timer); };
-  }, [ready, runs, activeId]);
 
   // The conversation composer is unmounted on the task page. Only a field's dropzone stages files.
   useEffect(() => {
@@ -265,7 +165,7 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
       await onOpenSession(detail.session, run.turn_id);
     } catch (cause) {
       if (!conversationDeleted(cause)) throw cause;
-      setDeleted(previous => ({ ...previous, [run.id]: true }));
+      markDeleted(run.id);
     }
   });
   const forget = (run: SkillTaskRun) => {
@@ -275,9 +175,9 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
 
   const staging = [...fileInputs.drafts.values()].some(draft => draft.pending);
   const canStart = ready && desktop && shownForm !== null && !busy && !staging && !latestBusy;
-  const waiting = state === "waiting_input" || state === "waiting_approval";
   const viewingPast = active !== null && latest !== null && active.id !== latest.id;
   const gone = active !== null && deleted[active.id] === true;
+  const { stopPhase, waiting, progress, refresh, forget: canForget } = taskRunControls(state, gone);
   const note = !ready ? copy.notReady : !known && desktop ? copy.checkingSkill : latestBusy && latestState !== null ? copy.runInProgress : "";
 
   return <section className="workbench-tool-view workbench-detail skill-task" aria-labelledby="skill-task-title">
@@ -348,10 +248,10 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
           <p className="skill-task-meta">{time(active.created_at)}{active.full_access ? ` · ${copy.fullAccessTag}` : ""}</p>
         </div>
         {gone ? <Badge className="skill-task-state" data-state="deleted" role="status" size="md" icon={Trash2}>{copy.conversationDeleted}</Badge>
-          : <StateBadge state={state} label={state ? copy.states[state] ?? state : "…"} />}
+          : <StateBadge state={state} waiting={waiting} label={state ? copy.states[state] ?? state : "…"} />}
       </header>
 
-      {state && !settled(state) ? <div className="skill-task-progress">
+      {progress ? <div className="skill-task-progress">
         <p className="skill-task-elapsed">{copy.elapsed(copy.duration(now - active.created_at))}</p>
         <p className="skill-task-hint">{waiting ? copy.waitingHint : copy.runningHint}</p>
       </div> : null}
@@ -364,9 +264,9 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
       {gone ? <p className="skill-task-hint">{copy.deletedHint}</p> : null}
       <div className="skill-task-actions">
         {!gone ? <Button className="workbench-action" size="lg" trailingIcon={ArrowUpRight} onClick={() => void openConversation(active)}>{copy.openConversation}</Button> : null}
-        {!gone && state && !settled(state) && state !== "stopping" ? <Button className="workbench-action" size="lg" icon={Square} onClick={() => void stop(active, state)}>{copy.stop}</Button> : null}
-        {!gone && state && settled(state) && state !== "missing" ? <Button className="workbench-action" size="lg" icon={RefreshCw} onClick={() => void loadOutcome(active)}>{copy.refresh}</Button> : null}
-        {gone || (state && settled(state)) ? <Button variant="danger" size="lg" icon={X} className="skill-task-forget workbench-action" onClick={() => forget(active)}>{copy.forget}</Button> : null}
+        {stopPhase ? <Button className="workbench-action" size="lg" icon={Square} onClick={() => void stop(active, stopPhase)}>{copy.stop}</Button> : null}
+        {refresh ? <Button className="workbench-action" size="lg" icon={RefreshCw} onClick={() => void loadOutcome(active)}>{copy.refresh}</Button> : null}
+        {canForget ? <Button variant="danger" size="lg" icon={X} className="skill-task-forget workbench-action" onClick={() => forget(active)}>{copy.forget}</Button> : null}
       </div>
       {outcome?.run === active.id && !gone ? <>
         {outcome.error ? <Notice tone="danger">{outcome.error}</Notice> : null}
@@ -391,102 +291,10 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
   </section>;
 }
 
-/** One form control, chosen by the field's type. */
-function TaskField({ copy, field, today, value, problem, disabled, onChange }: {
-  copy: Copy;
-  today: string;
-  field: Exclude<SkillTaskField, { type: "file" }>;
-  value: SkillTaskFormValue;
-  problem: SkillTaskProblem | undefined;
-  disabled: boolean;
-  onChange(value: SkillTaskFormValue): void;
-}) {
-  const t = useUiText();
-  const descriptionId = useId();
-  const error = problem ? problemText(copy, problem) : undefined;
-  const optional = !field.required && field.type !== "switch";
-  switch (field.type) {
-    case "date":
-    case "date-range": {
-      const bounds = resolvedDateBounds(field, today);
-      // Wrong values show while editing; missing ones wait for submit, like the other fields.
-      const live = dateProblem(field, value, bounds);
-      const issue = problem ?? (live && live.kind !== "required" && live.kind !== "partial_range" ? live : undefined);
-      const message = issue && problemText(copy, issue);
-      const picker = { min: bounds.min ?? "0001-01-01", max: bounds.max ?? "9999-12-31", copy: t.datePicker, disabled, clearable: optional };
-      if (field.type === "date") return <Field label={field.label} optional={optional} error={message} hint={field.help}>
-        <DateField {...picker} name={field.id} label={field.label} value={value as string} onChange={onChange}/>
-      </Field>;
-      const range = value as SkillTaskDateRange;
-      const describedBy = [field.help && `${descriptionId}-help`, message && `${descriptionId}-error`].filter(Boolean).join(" ") || undefined;
-      return <fieldset aria-describedby={describedBy} aria-invalid={issue ? true : undefined}>
-        <legend>{field.label}{optional && <span className="skill-task-count">{t.common.optional}</span>}</legend>
-        <div className="skill-task-range">
-          {(["start", "end"] as const).map(end => {
-            const label = end === "start" ? copy.rangeStart : copy.rangeEnd;
-            return <Field key={end} label={label}>
-              <DateField {...picker} name={`${field.id}.${end}`} label={`${field.label} ${label}`} value={range[end]}
-                describedBy={describedBy} invalid={Boolean(issue)}
-                min={end === "end" && range.start > picker.min ? range.start : picker.min}
-                onChange={date => onChange({ ...range, [end]: date })}/>
-            </Field>;
-          })}
-        </div>
-        {field.help && <p className="skill-task-hint" id={`${descriptionId}-help`}>{field.help}</p>}
-        {message && <p className="skill-task-error" role="alert" id={`${descriptionId}-error`}>{message}</p>}
-      </fieldset>;
-    }
-    case "text":
-      return <Field label={field.label} optional={optional} error={error}
-        hint={field.multiple ? [copy.oneLine, field.help].filter(Boolean).join(" ") : field.help}>
-        {field.multiple
-          ? <Textarea rows={4} value={value as string} placeholder={field.placeholder} disabled={disabled} onChange={event => onChange(event.target.value)} />
-          : <Input value={value as string} placeholder={field.placeholder} maxLength={field.max_length} disabled={disabled} onChange={event => onChange(event.target.value)} />}
-      </Field>;
-    case "number":
-      return <Field label={field.label} optional={optional} error={error} hint={field.help}>
-        <Input type="number" inputMode={field.integer ? "numeric" : "decimal"} value={value as string} min={field.min} max={field.max}
-          step={field.integer ? 1 : "any"} disabled={disabled} onChange={event => onChange(event.target.value)} />
-      </Field>;
-    case "choice":
-      return <Field label={field.label} optional={optional} error={error} hint={field.help}>
-        <Select value={value as string} disabled={disabled} onChange={event => onChange(event.target.value)}>
-          {field.default === undefined ? <option value="">{copy.choose}</option> : null}
-          {field.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </Select>
-      </Field>;
-    case "multi-choice": {
-      const picked = value as string[];
-      const all = picked.length === field.options.length;
-      return <fieldset className="skill-task-choices" aria-invalid={error ? true : undefined}>
-        <legend>
-          {field.label}<span className="skill-task-count">{copy.selected(picked.length, field.options.length)}</span>
-          <Button variant="ghost" size="sm" className="skill-task-link workbench-action" disabled={disabled}
-            onClick={() => onChange(all ? [] : field.options.map(option => option.value))}>{all ? copy.clear : copy.selectAll}</Button>
-        </legend>
-        <div className="skill-task-chips">
-          {field.options.map(option => <CheckboxChip key={option.value} checked={picked.includes(option.value)} disabled={disabled}
-            detail={option.label !== option.value ? option.label : undefined} onChange={() => onChange(toggled(picked, option.value))}>
-            {option.value}
-          </CheckboxChip>)}
-        </div>
-        {field.help ? <p className="skill-task-hint">{field.help}</p> : null}
-        {error ? <p className="skill-task-error" role="alert">{error}</p> : null}
-      </fieldset>;
-    }
-    case "switch":
-      return <div className="skill-task-access">
-        <Switch className="skill-task-switch" checked={value === true} disabled={disabled} onChange={event => onChange(event.target.checked)}>{field.label}</Switch>
-        {field.help ? <p className="skill-task-hint">{field.help}</p> : null}
-      </div>;
-  }
-}
-
 /** Status in words with a matching icon. */
-function StateBadge({ state, label }: { state: SkillTaskRunState | null; label: string }) {
+function StateBadge({ state, label, waiting }: { waiting: boolean; state: SkillTaskRunState | null; label: string }) {
   const moving = state === null || state === "queued" || state === "running" || state === "stopping";
   const done = state === "completed", failed = state === "error" || state === "missing";
-  const waiting = state === "waiting_input" || state === "waiting_approval";
   const tone: BadgeTone = moving ? "accent" : done ? "success" : failed ? "danger" : waiting ? "warning" : "neutral";
   return <Badge className="skill-task-state" data-state={state ?? "loading"} role="status" size="md" tone={tone}
     loading={moving} icon={done ? CircleCheck : failed ? CircleX : CircleAlert}>{label}</Badge>;

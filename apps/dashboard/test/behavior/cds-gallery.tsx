@@ -31,13 +31,14 @@ import { Copy, FolderOpen, LayoutGrid, List, MoreHorizontal, Pencil, Pin, Trash2
 import type { ToolStep } from "../../src/api/payloads";
 import { tool } from "../features/sessions/conversation-fixture";
 import { Navigation } from "./gallery-navigation";
+import { DashboardSample } from "./gallery-dashboard";
 import { PreviewSample } from "./gallery-preview";
 import "../../src/styles.css";
 import "../../src/desktop/settings-theme.css";
 import "../../src/features/sessions/sidebar-theme.css";
 import "./cds-gallery.css";
 
-type Family = "focus" | "field" | "composer" | "conversation" | "navigation" | "preview" | "tool" | "menu" | "feedback" | "tooltip" | "surface" | "tabs" | "toast" | "table";
+type Family = "focus" | "field" | "composer" | "conversation" | "navigation" | "preview" | "dashboard" | "tool" | "menu" | "feedback" | "tooltip" | "surface" | "tabs" | "toast" | "table";
 const families: { id: Family; title: string; reuse: string; instructions: string }[] = [
   { id: "composer", title: "会话输入框", reuse: "ConversationComposer",
     instructions: "选中文字添加引用，点回形针加入示例图表和文件。切换会话状态会保留草稿，发送和审批都在本地模拟。" },
@@ -55,6 +56,8 @@ const families: { id: Family; title: string; reuse: string; instructions: string
     instructions: "在普通字段中输入，用 Tab 跳过禁用项并聚焦错误字段。移动鼠标比较字段的边框和焦点环。勾选执行日，再用方向键切换时间范围。" },
   { id: "navigation", title: "会话侧栏", reuse: "生产 SessionsIndex",
     instructions: "切换栏宽，展开分支或搜索标题。等待中的会话可以右键或按 Shift + F10 打开菜单。置顶和删除只影响当前样本。" },
+  { id: "dashboard", title: "设置与业务页面", reuse: "设置导航、模型卡、任务字段和活动图表",
+    instructions: "搜索设置、对比云端与本机同名模型，或试试全选店铺和用方向键读图。设置区只演示导航和保存状态，所有操作都留在示例中。" },
   { id: "preview", title: "文件预览", reuse: "生产 FilePreviewLayout",
     instructions: "切换库存报告、代码和缺失文件。选择单个主题可试左右分栏，切换窄窗可检查工具栏。文件来自本地样本。" },
   { id: "tool", title: "工具调用条", reuse: "生产 UnifiedConversationRow",
@@ -433,6 +436,7 @@ function Sample() {
   }, []);
   return <I18nContext.Provider value={UI_TEXT.zh}><div ref={ref} className="sample-root">
     {initialFamily === "focus" ? <FocusSamples /> : initialFamily === "field" ? <Fields /> : initialFamily === "navigation" ? <Navigation />
+      : initialFamily === "dashboard" ? <DashboardSample />
       : initialFamily === "preview" ? <PreviewSample theme={theme} />
       : initialFamily === "composer" ? <ComposerSample theme={theme} />
       : initialFamily === "conversation" ? <ConversationSample />
@@ -484,7 +488,7 @@ function Gallery() {
     <section className="gallery-explanation">
       <span className="gallery-reuse">{component.reuse}</span>
       <p>{component.instructions}</p>
-      {(family === "composer" || family === "conversation" || family === "preview") && <SegmentedControl label="主题对照" size="sm" value={layout} onChange={setLayout}
+      {(family === "composer" || family === "conversation" || family === "preview" || family === "dashboard") && <SegmentedControl label="主题对照" size="sm" value={layout} onChange={setLayout}
         options={[{ value: "both", label: "并排" }, { value: "light", label: "浅色" }, { value: "dark", label: "暗色" }]} />}
     </section>
     <div className="gallery-pair" key={`${family}-${revision}`}>

@@ -5,7 +5,7 @@ import { classStyleErrors, collectTagClasses, css, featureStyleErrors, tsx, visu
 const sharedStyles = "shared/ui/field.css";
 const exemptTypes = new Set(["hidden", "file", "range"]);
 const rawAllowList = {
-  "desktop/settings-dialog.tsx": 1, // Settings sidebar search.
+  "desktop/settings-navigation.tsx": 1, // Settings sidebar search.
   "features/sessions/SessionsIndex.tsx": 1, // Conversation sidebar search.
   "features/sessions/user-questions.tsx": 1, // Option switches between radio and checkbox.
   "features/sessions/SelectionQuote.tsx": 1, // Embedded selection comment.

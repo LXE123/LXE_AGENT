@@ -60,7 +60,7 @@ export function DesktopShell({ children, ...preferences }: DesktopSettingsPrefer
       }} /> : null}
       <div key={appGeneration}>{children({ cloud, health, openSettings })}</div>
       {notice && !settingsOpen ? (
-        <Toast key={notice.id} tone="success" duration={notice.autoDismissMs ?? null} dismissLabel={t.desktop.closeNotice}
+        <Toast key={`notice-${notice.id}`} tone="success" duration={notice.autoDismissMs ?? null} dismissLabel={t.desktop.closeNotice}
           onDismiss={actions.dismissNotice}>{notice.message}</Toast>
       ) : null}
       {settingsOpen && <DesktopSettingsDialog settings={settings}>
