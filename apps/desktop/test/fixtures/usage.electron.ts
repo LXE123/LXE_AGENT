@@ -25,6 +25,9 @@ app.whenReady().then(async () => {
   await wait("document.querySelector('#open-settings')");
   await js("document.querySelector('#open-settings').click()");
   await wait("document.querySelector('.desktop-usage-amount')");
+  for (const provider of ["volcengine", "bailian"]) {
+    await wait(`document.querySelector('[data-provider="${provider}"] [data-provider-mark="${provider}"] img')?.naturalWidth > 0`);
+  }
   assert.equal(await js("document.querySelector('.desktop-usage-amount strong').textContent"), "5.72");
   assert.equal(await js("document.querySelector('.desktop-settings-modal button[type=submit]')===null"), true);
   assert.equal(await js("window.usageFixture.calls"), 1);
