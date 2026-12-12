@@ -6,6 +6,7 @@ import type {
 } from "@lxe/desktop-protocol";
 import { useUiText } from "../shared/i18n";
 import { focusSetting, type SettingTarget } from "./settings-search";
+import { firstRunState } from "./model-access";
 import { useCloudEnrollment } from "./use-cloud-enrollment";
 import { clearIntegrationInput, desktopSettingsInput, settingsSaveAction, type SettingsSaveTarget } from "./settings-input";
 import type { DesktopConfirmation } from "./confirmation-dialog";
@@ -92,9 +93,9 @@ export function useDesktopSettings() {
     };
   }, [desktop]);
 
-  const cloudVerified = cloud && !cloud.account_expired && !cloud.device_context?.pending_device
-    && (cloud.permission_status === "verified" || cloud.permission_status === "unassigned");
-  const skipWelcome = setup?.complete || cloudVerified;
+  const firstRun = setup && cloud ? firstRunState(setup, cloud) : "login";
+  // A late company sync must not dismiss an API key being edited.
+  const skipWelcome = firstRun === "ready" && !credentialBusy && !(form && hasLocalCredentialDraft(form));
   useEffect(() => {
     if (!settingsOpen || !notice?.autoDismissMs) return;
     const noticeId = notice.id;
@@ -175,7 +176,9 @@ export function useDesktopSettings() {
       });
       setHealth(await desktop.getHealth());
       setAppGeneration(value => value + 1);
-      if (success) showSuccessNotice(success);
+      if (!onboardingDismissed && typeof target !== "string" && target.action === "credential") {
+        dismissOnboarding();
+      } else if (success) showSuccessNotice(success);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause), feedbackSection);
     } finally {
@@ -282,13 +285,15 @@ export function useDesktopSettings() {
     });
   };
   const dismissOnboarding = (): void => {
+    clearFeedback();
+    setForm(current => current && { ...current, credentialDrafts: {} });
     storeOnboardingDismissed();
     setOnboardingDismissed(true);
   };
 
   return {
     status: "ready" as const, desktop, setup, form, baseline, enrollmentDraft, expandedProvider, health, cloud,
-    onboarding: !skipWelcome && !onboardingDismissed,
+    onboarding: !skipWelcome && !onboardingDismissed, firstRun,
     appGeneration, settingsOpen, activeSettingsSection, activeErp, sectionHeadingRef,
     updateCheckRequest, saveAction, saving, credentialBusy, restarting, confirmation, closeBlocked, error,
     notice: notice?.section === feedbackSection ? notice : null,
@@ -304,7 +309,7 @@ export function useDesktopSettings() {
         selectSettingsSection("status");
         setUpdateCheckRequest(value => value + 1);
       },
-      updateForm, save, cancelSection, cancelEnrollment: enrollment.reset, selectWorkspace, selectZiniaoApp, selectZiniaoWebDriverDirectory, openLogsDirectory,
+      clearFeedback, updateForm, save, cancelSection, cancelEnrollment: enrollment.reset, selectWorkspace, selectZiniaoApp, selectZiniaoWebDriverDirectory, openLogsDirectory,
       selectProvider, editCredential, saveLocalCredential, deleteLocalCredential, clearIntegration,
       confirmPendingAction, cancelConfirmation: () => setConfirmation(null),
       dismissOnboarding, dismissNotice: () => setNotice(null),

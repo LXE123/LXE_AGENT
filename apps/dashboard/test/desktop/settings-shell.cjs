@@ -20,7 +20,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key }) => 
     await load("?app=1&complete=false&platform=win32");
     await waitFor("document.querySelector('h1')?.textContent === 'Welcome to LXE Agent'", "first launch");
     assert.deepEqual(await js(`[...document.querySelectorAll('${welcome} button')].map(el => el.textContent)`),
-      ["Sign in with Feishu", "Skip for now"]);
+      ["Sign in with Feishu", "Use your own API key", "Skip for now"]);
     assert.equal(await js("Boolean(document.querySelector('.desktop-settings-nav, [role=alert]'))"), false);
     await click(secondary);
     await waitFor(ready, "skip without model");
@@ -43,13 +43,19 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key }) => 
     await js('window.lxe.desktop.signInAccount = async () => { throw new Error("OAuth HTTP 403"); }; void 0');
     await click(primary);
     await waitFor("document.querySelector('[role=alert]')?.textContent.includes('OAuth HTTP 403')", "actual login failure");
-    await js('window.lxe.desktop.signInAccount = async () => ({name:"Signed in"}); void 0');
+    await js(`Object.assign(window.lxe.desktop, {
+      signInAccount: async () => ({ name: "Signed in" }),
+      refreshCloudContext: async () => ({ ...await window.lxe.desktop.getCloudState(), auth_mode: "account",
+        native_access: { status: "connected", model_status: "unavailable", last_error: "" } }),
+    }); void 0`);
     await click(primary);
-    await waitFor(ready, "signed in without a model");
+    await waitFor("document.querySelector('h1')?.textContent === 'No company models available'", "login alone is insufficient");
+    await click(secondary);
+    await waitFor(ready, "continue without a model");
     await verifyReopen();
   });
 
-  await step("a verified company device bypasses welcome even without a model", async () => {
+  await step("verified devices with a usable model bypass welcome and cancel a pending login", async () => {
     await load("?app=1&complete=false&verified=1");
     await waitFor(ready, "recognized at startup");
     await load("?app=1&complete=false");
@@ -61,14 +67,86 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key }) => 
       await js(`behavior.ui.cloud(${JSON.stringify(patch)})`);
       assert.equal(await js(ready), false);
     }
+    await js('behavior.ui.cloud({permission_status:"pending_verification", device_context:undefined})');
+    await waitFor(`document.querySelector('${primary}').textContent === 'Sign in with Feishu'`, "login available");
     await js(`Object.assign(window.lxe.desktop, {
       signInAccount: () => new Promise(resolve => { window.finishLogin = resolve; }),
       cancelAccountLogin: async () => { window.cancelled = true; }
     }); void 0`);
     await click(primary);
-    await js('behavior.ui.cloud({permission_status:"verified", device_context:undefined})');
+    await js('behavior.ui.cloud({permission_status:"verified", native_access:{status:"connected",model_status:"ready"}})');
     await waitFor(ready, "recognized after startup");
     await waitFor("window.cancelled", "pending browser login cancelled when the verified device enters");
+    await verifyReopen();
+  });
+
+  const personal = welcome + " button[data-variant=secondary]";
+  const connect = ".desktop-onboarding-connect";
+  const apiKey = connect + " input";
+  const saveKey = connect + " button[type=submit]";
+  const unavailable = "document.querySelector('h1')?.textContent === 'No company models available'";
+
+  await step("first run keeps chat key drafts separate and retries only the chosen provider", async () => {
+    await load("?app=1&complete=false");
+    await click(personal);
+    await waitFor(`Boolean(document.querySelector('${apiKey}'))`, "inline key editor");
+    assert.deepEqual(await js("[...document.querySelectorAll('select option')].map(el=>el.value)"),
+      ["deepseek", "kimi_coding", "openrouter", "openai"]);
+    assert.equal(await js("document.querySelector('input').type"), "password");
+    assert.equal(await js(`document.querySelector('${saveKey}').disabled`), true);
+    await focus(apiKey);
+    await win.webContents.insertText("first-provider");
+    await js("const el=document.querySelector('select');el.value='openai';el.dispatchEvent(new Event('change',{bubbles:true}));void 0");
+    await waitFor("document.querySelector('input').value === '' && document.querySelector('a').hostname === 'platform.openai.com'", "provider switch resets visible key and link");
+    await focus(apiKey);
+    await win.webContents.insertText("fixture-only");
+    await js(`window.lxe.desktop.saveLocalModelCredential = async input => {
+      window.savedKey = input;
+      if (!window.retry) throw new Error("fixture EACCES");
+      return { ...await window.lxe.desktop.getSetupState(), complete: true };
+    };void 0`);
+    await click(saveKey);
+    await waitFor("document.querySelector('[role=alert]')?.textContent.includes('fixture EACCES')", "actual error");
+    assert.deepEqual(await js("window.savedKey"), {provider:"openai", api_key:"fixture-only"});
+    assert.equal(await js("document.querySelector('input').value"), "fixture-only");
+    await js("window.retry=true");
+    await click(saveKey);
+    await waitFor(ready, "personal key saved");
+    await verifyReopen();
+  });
+
+  await step("recognized device without a model can retry or choose a personal key", async () => {
+    await load("?app=1&complete=false&noCloudModel=1");
+    await waitFor(unavailable, "recognized but no model");
+    await click(personal);
+    await focus(apiKey);
+    await win.webContents.insertText("discard-on-back");
+    await key("Escape");
+    await waitFor(unavailable, "back to choices");
+    await click(personal);
+    assert.equal(await js(`document.querySelector('${apiKey}').value`), "");
+    await click(connect + " button[data-variant=ghost]");
+    await js(`window.lxe.desktop.refreshCloudContext = () => new Promise(resolve => {
+      window.synced = () => resolve({permission_status:"verified",native_access:{status:"connected",model_status:"ready"}});
+    });void 0`);
+    await click(primary);
+    await waitFor("document.querySelector('[role=status]')?.textContent.includes('Syncing')", "sync in progress");
+    await js("window.synced()");
+    await waitFor(ready, "model available");
+  });
+
+  await step("first run asks for confirmation before accepting a changed device", async () => {
+    await load("?app=1&complete=false");
+    await js(`window.lxe.desktop.confirmCloudDevice = async () => {
+      window.confirmed = true;
+      return { permission_status: "verified", native_access: {status:"connected",model_status:"unavailable"} };
+    };behavior.ui.cloud({device_context:{pending_device:{display_name:"Replacement"}}})`);
+    await waitFor("document.body.textContent.includes('Replacement')", "pending device");
+    assert.equal(await js("!!window.confirmed"), false);
+    await click(primary);
+    await waitFor(unavailable, "confirmed device still needs a model");
+    assert.equal(await js("window.confirmed"), true);
+    await click(secondary);
     await verifyReopen();
   });
 

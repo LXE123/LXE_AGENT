@@ -7,6 +7,8 @@ import { Field, Input } from "../../shared/ui/field";
 import { Notice } from "../../shared/ui/notice";
 import { ProviderBrandMark } from "../../shared/ui/provider-brand-mark";
 import { credentialDraftFor, type ModelProviderInfo } from "../settings-model";
+import { supportsChat } from "../model-access";
+import { ProviderKeyLink } from "../provider-key-link";
 import { SettingsActions, SettingsFeedback } from "../settings-section-form";
 import type { DesktopSettings } from "../use-desktop-settings";
 
@@ -19,6 +21,9 @@ function CredentialEditor({ settings, info }: { settings: DesktopSettings; info:
   return (
     <form data-setting={info.provider} id={`credential-${info.provider}`} className="desktop-credential-editor"
       onSubmit={event => { event.preventDefault(); actions.saveLocalCredential(info); }}>
+      {!supportsChat(info) && <p className="desktop-form-hint">
+        {info.capabilities.includes("video") ? t.base.videoOnly : t.base.imageOnly}
+      </p>}
       <div className="desktop-field-grid">
         {needsWorkspace && <Field layout="row" label={t.base.bailianWorkspaceId}>
           <Input value={draft.workspaceId}
@@ -29,6 +34,7 @@ function CredentialEditor({ settings, info }: { settings: DesktopSettings; info:
             value={draft.apiKey} onChange={event => actions.editCredential(info, { apiKey: event.target.value })} />
         </Field>
       </div>
+      <ProviderKeyLink provider={info.provider} />
       <p className="desktop-form-hint desktop-local-model-warning">
         <AlertTriangle size={ICON.sm} />{t.base.plaintextWarning}
       </p>
@@ -56,16 +62,20 @@ function CredentialEditor({ settings, info }: { settings: DesktopSettings; info:
 export function ModelCredentials({ settings }: { settings: DesktopSettings }) {
   const t = useUiText().desktop.base;
   const { setup, form, expandedProvider, actions } = settings;
+  const groups = [
+    { title: t.chatModels, description: t.chatDescription, providers: setup.local_model_providers.filter(supportsChat) },
+    { title: t.mediaTools, description: t.mediaDescription, providers: setup.local_model_providers.filter(info => !supportsChat(info)) },
+  ];
   return (
     <section className="desktop-local-model-card" data-setting="credentials" tabIndex={-1}>
-      <div className="desktop-setting-copy">
-        <strong>{t.localCredentials}</strong>
-        <p>{t.localCredentialsDescription}</p>
-      </div>
       {setup.local_auth_error && <Notice tone="danger">{setup.local_auth_error}</Notice>}
       {!expandedProvider && <SettingsFeedback settings={settings} />}
-      <div>
-        {setup.local_model_providers.map(info => {
+      {groups.map(({ title, description, providers }) => providers.length > 0 && <section key={title} aria-label={title}>
+        <div className="desktop-setting-copy">
+          <strong>{title}</strong>
+          <p>{description}</p>
+        </div>
+        {providers.map(info => {
           const { provider, label, configured } = info;
           const expanded = provider === expandedProvider;
           const dirty = Boolean(form.credentialDrafts[provider]);
@@ -74,7 +84,10 @@ export function ModelCredentials({ settings }: { settings: DesktopSettings }) {
             <div key={provider} className="desktop-credential" data-provider={provider}>
               <div className="desktop-credential-row">
                 <ProviderBrandMark provider={provider} size={ICON.lg} />
-                <span>{label}</span>
+                <span className="desktop-credential-name">{label}
+                  {info.capabilities.map(capability => capability !== "chat" &&
+                    <span key={capability}>{t[capability]}</span>)}
+                </span>
                 <Badge tone={dirty ? "accent" : configured ? "success" : "neutral"}>
                   {dirty ? t.pendingKey : configured ? t.configured : t.notConfigured}
                 </Badge>
@@ -88,7 +101,7 @@ export function ModelCredentials({ settings }: { settings: DesktopSettings }) {
             </div>
           );
         })}
-      </div>
+      </section>)}
     </section>
   );
 }

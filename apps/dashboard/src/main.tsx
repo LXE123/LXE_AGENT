@@ -56,11 +56,13 @@ import { AppFrame } from "./shared/app-frame";
 function App({
   desktopCloud,
   desktopHealth,
+  mediaKeysOnly,
   language,
   onOpenDesktopSettings,
 }: {
   desktopCloud: DesktopCloudState;
   desktopHealth: DesktopHealth;
+  mediaKeysOnly: boolean;
   language: Language;
   onOpenDesktopSettings?: (section?: DesktopSettingsSection) => void;
 }) {
@@ -113,7 +115,7 @@ function App({
       const models = modelsQuery.data?.items;
       const modelSetup = dashboardRuntimeReady && onOpenDesktopSettings && models
         && !models.some(row => row.selectable && row.model_options.length)
-        ? { openSettings: onOpenDesktopSettings, signedIn: desktopCloud.auth_mode === "account" && !desktopCloud.account_expired }
+        ? { openSettings: onOpenDesktopSettings, mediaKeysOnly, signedIn: desktopCloud.auth_mode === "account" && !desktopCloud.account_expired }
         : undefined;
       return {
         currentModel: dashboardRuntimeReady && selectedSessionId ? sessionModelQuery.data ?? null : null,
@@ -268,9 +270,10 @@ function DashboardApplication() {
         onThemeChange={setTheme}
         theme={theme}
       >
-        {({ cloud, health, openSettings }) => (
+        {({ cloud, health, openSettings, mediaKeysOnly }) => (
           <App
             desktopCloud={cloud}
+            mediaKeysOnly={mediaKeysOnly}
             desktopHealth={health}
             language={language}
             onOpenDesktopSettings={window.lxe ? openSettings : undefined}

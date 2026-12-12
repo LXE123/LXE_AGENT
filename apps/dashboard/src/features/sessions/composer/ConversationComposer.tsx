@@ -45,6 +45,7 @@ export function ConversationComposer({
     activeState: activity?.active?.state, hasQueued: Boolean(activity?.queued.length),
     message, hasAttachments: draft.items.length > 0, preparingAttachments: draft.pending > 0,
     modelSelectable: Boolean(currentModel?.selectable), modelSetup: Boolean(modelSetup),
+    mediaKeysOnly: modelSetup?.mediaKeysOnly,
     modelLoading, modelSaving, thinkingSaving, sending, stopping,
   });
   const files = useComposerAttachments(draft, state.canAttach, editorRef);

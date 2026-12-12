@@ -11,6 +11,13 @@ function state(overrides: Partial<Parameters<typeof deriveComposerState>[0]> = {
   return deriveComposerState({ ...initial, ...overrides });
 }
 
+test("a media key clarifies the missing chat model without blocking draft editing", () => {
+  expect(state({ modelSetup: true, mediaKeysOnly: true, message: "draft" })).toMatchObject({
+    placeholder: "chatModelUnavailable", canEdit: true, canSend: false,
+  });
+  expect(state({ mediaKeysOnly: true, message: "draft" })).toMatchObject({ placeholder: "placeholder", canSend: true });
+});
+
 test("idle and running use one action, and Enter can only send a draft", () => {
   expect(state()).toMatchObject({ action: "send", canSend: false, canStop: false });
   for (const work of [{ activeState: "running" as const }, { hasQueued: true }]) {

@@ -76,7 +76,9 @@ export type DesktopModelProvider = string;
 export const VIDEO_CREDENTIAL_PIPE = "LXE_VIDEOGEN_PIPE";
 export const VIDEO_CREDENTIAL_TOKEN = "LXE_VIDEOGEN_TOKEN";
 export const BAILIAN_CREDENTIAL_METHOD = "credentials.bailian.get";
+export type DesktopProviderCapability = "chat" | "image" | "video";
 export interface DesktopLocalModelProvider {
+  capabilities: DesktopProviderCapability[];
   workspace_id?: string;
   provider: DesktopModelProvider;
   label: string;

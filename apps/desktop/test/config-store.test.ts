@@ -687,6 +687,15 @@ describe("DesktopConfigStore", () => {
     expect(auth().google).toBeUndefined();
   });
 
+  test("the desktop advertises chat and generation separately without duplicating OpenAI", () => {
+    const root = createRoot();
+    const store = new DesktopConfigStore(root, join(root, "workspace"), safeStorage);
+    const providers = store.state().local_model_providers;
+    expect(providers.filter(item => item.provider === "openai").map(item => item.capabilities)).toEqual([["chat", "image"]]);
+    expect(providers.filter(item => !item.capabilities.includes("chat")).map(item => item.provider))
+      .toEqual(["volcengine", "bailian"]);
+  });
+
   test("Bailian saves a Beijing workspace and key together, without changing chat credentials", () => {
     const root = createRoot();
     const open = () => new DesktopConfigStore(root, join(root, "workspace"), safeStorage);
@@ -697,7 +706,7 @@ describe("DesktopConfigStore", () => {
     expect(state.provider).toBe(before.provider);
     expect(JSON.stringify(state)).not.toContain(input.api_key);
     expect(JSON.stringify(store.environment())).not.toContain(input.api_key);
-    expect(state.local_model_providers).toContainEqual({ provider: "bailian", label: "阿里云百炼", configured: true, workspace_id: "ws-one" });
+    expect(state.local_model_providers).toContainEqual({ provider: "bailian", capabilities: ["video"], label: "阿里云百炼", configured: true, workspace_id: "ws-one" });
     store.saveLocalModelCredential({ provider: "volcengine", api_key: "test-ark" });
     expect(open().bailianCredentials()).toEqual({ workspaceId: "ws-one", apiKey: "test-bailian" });
     expect(() => store.saveLocalModelCredential({ ...input, workspace_id: "invalid.host" })).toThrow();
@@ -715,7 +724,7 @@ describe("DesktopConfigStore", () => {
     const image = store.saveLocalModelCredential({ provider: "volcengine", api_key: "image-key" });
     expect(image.provider).toBe(chat.provider);
     expect(image.local_provider).toBe(chat.local_provider);
-    expect(open().state().local_model_providers).toContainEqual({ provider: "volcengine", label: "火山方舟", configured: true });
+    expect(open().state().local_model_providers).toContainEqual({ provider: "volcengine", capabilities: ["image"], label: "火山方舟", configured: true });
     const cleared = store.deleteLocalModelCredential("volcengine");
     expect(cleared.provider).toBe(chat.provider);
     expect(cleared.local_model_providers.find(item => item.provider === "volcengine")?.configured).toBe(false);

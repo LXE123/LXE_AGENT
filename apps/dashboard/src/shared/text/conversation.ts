@@ -76,6 +76,7 @@ export const conversationZh = {
     error: "执行失败",
     unavailable: "Gateway 或 Agent 尚未就绪",
     starting: "正在启动…",
+    chatModelUnavailable: "配置聊天模型后即可开始对话",
     modelUnavailable: "配置模型后即可开始对话",
     contextMeter: {
       noData: "暂无数据",
@@ -245,6 +246,7 @@ export const conversationEn: typeof conversationZh = {
     error: "Run failed",
     unavailable: "Gateway or Agent is not ready",
     starting: "Starting…",
+    chatModelUnavailable: "Set up a chat model to start chatting",
     modelUnavailable: "Set up a model to start chatting",
     contextMeter: {
     noData: "No data",

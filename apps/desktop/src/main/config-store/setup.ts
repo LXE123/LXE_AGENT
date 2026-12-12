@@ -131,10 +131,11 @@ export class DesktopSetupService {
       local_model_providers: this.catalog.providers.map<DesktopLocalModelProvider>((provider) => ({
         provider: provider.name,
         label: provider.label,
+        capabilities: provider.name === "openai" ? ["chat", "image"] : ["chat"],
         configured: Boolean(localAuth.configured[provider.name]),
       })).concat(
-        { provider: "volcengine", label: "火山方舟", configured: Boolean(localAuth.configured.volcengine) },
-        { provider: "bailian", label: "阿里云百炼", configured: Boolean(localAuth.configured.bailian && localAuth.bailianWorkspaceId), workspace_id: localAuth.bailianWorkspaceId },
+        { provider: "volcengine", capabilities: ["image"], label: "火山方舟", configured: Boolean(localAuth.configured.volcengine) },
+        { provider: "bailian", capabilities: ["video"], label: "阿里云百炼", configured: Boolean(localAuth.configured.bailian && localAuth.bailianWorkspaceId), workspace_id: localAuth.bailianWorkspaceId },
       ),
       local_auth_path: this.auth.path,
       local_auth_error: localAuth.error,
