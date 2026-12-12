@@ -10,7 +10,7 @@ import { Tooltip } from "../../../shared/ui/tooltip";
 import { FileAvailabilityBadge } from "../../file-preview/FileFailure";
 import { OpenFileButton } from "../../file-preview/OpenFileButton";
 import { usePreviewSidebar } from "../../file-preview/Sidebar";
-import { FILE_TYPE_ICONS, fileExtensionLabel } from "../file-attachment-display";
+import { FileTypeIcon } from "../../../shared/ui/file-type-icon";
 
 export function TurnFileList({
   sessionId,
@@ -51,15 +51,10 @@ export function TurnFileList({
   const panel = usePreviewSidebar();
   const open = (artifactId: string) => run(artifactId, id => panel && sessionId ? panel.open({ session_id: sessionId, kind: "artifact", id }, files.find(file => file.artifact_id === id)?.name) : onOpenFile(id));
   const reveal = (artifactId: string) => run(artifactId, onRevealFile);
-  // The type marker stays on every row even when the whole set shares a type:
-  // it doubles as the anchor the eye lands on, and without it the list reads as
-  // a wall of text. It earns that by being quiet - the extension itself still
-  // leaves the name, which is where the width was going.
   return (
     <section className="turn-file-section conversation-chrome-theme" aria-label={t.conversation.files(formatNumber(files.length))}>
       <div className="turn-file-grid">
         {files.map((file) => {
-          const extension = fileExtensionLabel(file.name);
           const isOpening = opening.has(file.artifact_id);
           const error = errors.get(file.artifact_id) ?? "";
           return (
@@ -73,11 +68,7 @@ export function TurnFileList({
                   onClick={() => void open(file.artifact_id)}
                   type="button"
                 >
-                  <span aria-hidden="true" className="turn-file-extension">
-                    {FILE_TYPE_ICONS[extension]
-                      ? <img alt="" draggable={false} src={FILE_TYPE_ICONS[extension]} />
-                      : extension}
-                  </span>
+                  <FileTypeIcon name={file.name} />
                   <span className="file-card-title"><span className="turn-file-name" title={file.name}>{file.name}</span>{panel && sessionId ? <FileAvailabilityBadge file={{ session_id: sessionId, kind: "artifact", id: file.artifact_id }} /> : null}</span>
                   {isOpening
                     ? <Spinner size="sm" className="turn-file-action" />

@@ -58,6 +58,7 @@ app.whenReady().then(async () => {
     await step("Markdown, local image and tab deduplication", async () => {
       await click("#open-0"); await wait("document.querySelector('.file-markdown img')?.naturalWidth > 0", "local Markdown image");
       assert.equal(await js("document.querySelector('.file-markdown h1').textContent"), "Preview heading");
+      assert.equal(await js("document.querySelector('.file-tab [role=tab] svg').dataset.fileType"), "markdown");
       assert.equal(await js("Math.round(document.querySelector('.file-sidebar').getBoundingClientRect().width)"), 420);
       await click("#open-0"); assert.equal(await js("document.querySelectorAll('[role=tab]').length"), 1);
       assert.equal(await js("document.querySelector('#draft').value"), "keep this draft");
@@ -580,6 +581,7 @@ app.whenReady().then(async () => {
       await click(".file-header-actions button");
       await click("[role=tab][aria-label='工作区文件']");
       await wait("!!document.querySelector('.file-tree button[title=\"图.png\"]')", "image in file tree");
+      assert.equal(await js("document.querySelector('.file-tree button[title=\"图.png\"] svg').dataset.fileType"), "image");
       await click('.file-tree button[title="图.png"]');
       await wait("document.querySelector('.file-sidebar .file-image img')?.naturalWidth > 0", "file tree still opens sidebar image");
       assert.equal(await js("!!document.querySelector('dialog:modal')"), false);

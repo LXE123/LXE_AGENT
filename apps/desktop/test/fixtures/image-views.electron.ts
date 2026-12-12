@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
     assert.deepEqual(await js(`[...document.querySelectorAll('.sent-image-tile')].map(tile=>{
       const image=tile.querySelector('img'), box=tile.getBoundingClientRect();
       return [box.width,box.height,getComputedStyle(tile).borderRadius,getComputedStyle(image).objectFit,getComputedStyle(image).objectPosition];
-    })`), [[96,96,"10px","cover","50% 50%"],[96,96,"10px","cover","50% 50%"]]);
+    })`), [[96,96,"12px","cover","50% 50%"],[96,96,"12px","cover","50% 50%"]]);
     for (const size of [15, 16, 18]) {
       const font = await js(`document.documentElement.style.fontSize='${size}px';getComputedStyle(document.querySelector('.image-view-summary')).fontSize`);
       assert.equal(parseFloat(font), size * .75, "Image count must follow the compact tool font at every text size");
@@ -64,7 +64,7 @@ app.whenReady().then(async () => {
     assert.deepEqual(await js(`[...document.querySelectorAll('.sent-image-tile')].map(tile=>{
       const image=tile.querySelector('img'), box=tile.getBoundingClientRect();
       return [box.width,box.height,getComputedStyle(tile).borderRadius,getComputedStyle(image).objectFit,getComputedStyle(image).objectPosition];
-    })`), [[96,96,"10px","cover","50% 50%"],[96,96,"10px","cover","50% 50%"]]);
+    })`), [[96,96,"12px","cover","50% 50%"],[96,96,"12px","cover","50% 50%"]]);
     const screenshot = join(dirname(process.argv[4]!), "image-views.png");
     writeFileSync(screenshot, (await window.webContents.capturePage()).toPNG());
     // Expanded queries remount: the saved image must survive source replacement.
