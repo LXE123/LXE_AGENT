@@ -1,83 +1,20 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, GitFork, Inbox, MoreVertical, Pencil, Pin, PinOff, Plus, Search, Trash2, X } from "lucide-react";
+import { Inbox, Plus, Search, X } from "lucide-react";
 import type { SessionPayload } from "../../api/payloads";
 import { formatNumber } from "../../shared/format";
 import { useUiText } from "../../shared/i18n";
 import { ICON } from "../../shared/icon-size";
-import { Badge } from "../../shared/ui/badge";
 import { Button, IconButton } from "../../shared/ui/button";
-import { ConfirmDialog } from "../../shared/ui/dialog";
 import { EmptyState, InlineError, LoadingState } from "../../shared/ui/feedback";
-import { Menu, MenuItem } from "../../shared/ui/menu";
 import { Notice } from "../../shared/ui/notice";
 import { Spinner } from "../../shared/ui/spinner";
-import { Tooltip } from "../../shared/ui/tooltip";
-import { groupSidebarSessions } from "./model";
-import { isContextMenuKey, useRowMenuPointer, type RowMenuTarget } from "./row-menu";
-import { sessionBranchPath, sessionTree, type SessionBranch } from "./session-tree";
-import { sessionActionState, sessionRowState, type SessionRowStatuses } from "./session-row-state";
+import { useRowMenuPointer, type RowMenuTarget } from "./row-menu";
+import { SessionActionsMenu, SessionDeleteDialog } from "./SessionActions";
+import { SessionBranches, useSessionBranches } from "./SessionBranches";
+import { SessionRow, type SessionRowProps } from "./SessionRow";
+import { sessionActionState, type SessionRowStatuses } from "./session-row-state";
 import "./conversation-theme.css";
 import "./session-tree.css";
-
-function SessionActionsMenu({
-  id,
-  anchor,
-  focusTarget,
-  actions,
-  error,
-  session,
-  onClose,
-  onDelete,
-  onPin,
-  onRename,
-  onFork,
-}: RowMenuTarget & {
-  id: string;
-  actions: ReturnType<typeof sessionActionState>;
-  error: string;
-  session: SessionPayload;
-  onClose: () => void;
-  onDelete: () => void;
-  onPin: () => void;
-  onRename?: () => void;
-  onFork?: () => void;
-}) {
-  const t = useUiText();
-  return <Menu id={id} open anchor={anchor} focusTarget={focusTarget} placement={anchor === focusTarget ? "bottom-end" : "bottom-start"}
-    onOpenChange={onClose} className="session-actions-menu"
-    label={t.sessions.actionsFor(session.title || t.common.unnamedSession)}>
-    {onRename && !session.blank && <MenuItem icon={Pencil} disabled={!actions.canRename} onSelect={onRename}>{t.sessions.rename}</MenuItem>}
-    {onFork && <MenuItem icon={GitFork} disabled={!actions.canFork} onSelect={onFork}>{t.sessions.createBranch}</MenuItem>}
-    <MenuItem icon={session.pinned_at > 0 ? PinOff : Pin} disabled={!actions.canPin} onSelect={onPin}>
-      {session.pinned_at > 0 ? t.sessions.unpin : t.sessions.pin}
-    </MenuItem>
-    <MenuItem icon={Trash2} tone="danger" disabled={!actions.canDelete} onSelect={onDelete}>{t.sessions.delete}</MenuItem>
-    {error && <InlineError className="session-actions-error">{error}</InlineError>}
-  </Menu>;
-}
-
-function SessionDeleteDialog({
-  error,
-  pending,
-  session,
-  onCancel,
-  onConfirm,
-}: {
-  error: string;
-  pending: boolean;
-  session: SessionPayload;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  const t = useUiText();
-  const title = session.title || t.common.unnamedSession;
-  return <ConfirmDialog className="session-delete-dialog session-delete-confirm-dialog conversation-chrome-theme"
-    title={t.sessions.deleteTitle} description={t.sessions.deletePrompt(title)} tone="danger"
-    pending={pending} error={error} onCancel={onCancel} onConfirm={onConfirm}
-    cancelLabel={t.sessions.cancelDelete} confirmLabel={pending ? t.sessions.deleting : t.sessions.deleteConfirm}>
-    <p className="session-delete-note">{t.sessions.deleteNote}</p>
-  </ConfirmDialog>;
-}
 
 export const SessionsIndex = React.memo(function SessionsIndex({
   embedded = false,
@@ -150,19 +87,7 @@ export const SessionsIndex = React.memo(function SessionsIndex({
   const [pinFailure, setPinFailure] = useState<{ sessionId: string; message: string } | null>(null);
   const blockedIds = useMemo(() => new Set(deleteBlockedSessionIds), [deleteBlockedSessionIds]);
   const searching = Boolean(trimmedQuery);
-  const { pinned: pinnedSessions, recent: recentSessions } = useMemo(() => groupSidebarSessions(sessions, searching), [sessions, searching]);
-  const trees = useMemo(() => ({ pinned: sessionTree(pinnedSessions, sessions), recent: sessionTree(recentSessions, sessions) }), [pinnedSessions, recentSessions, sessions]);
-  const [collapsedBranches, setCollapsedBranches] = useState<ReadonlySet<string>>(() => new Set());
-  const selectedPath = JSON.stringify(sessionBranchPath([...trees.pinned, ...trees.recent], selectedSessionId).slice(0, -1));
-  useEffect(() => {
-    const ancestors = JSON.parse(selectedPath) as string[];
-    setCollapsedBranches(previous => {
-      if (!ancestors.some(id => previous.has(id))) return previous;
-      const next = new Set(previous);
-      for (const id of ancestors) next.delete(id);
-      return next;
-    });
-  }, [selectedSessionId, selectedPath]);
+  const { trees, recentSessions, collapsedBranches, toggleBranch } = useSessionBranches(sessions, searching, selectedSessionId);
   const transientInteractionActive = Boolean(menu);
 
   useEffect(() => {
@@ -249,94 +174,16 @@ export const SessionsIndex = React.memo(function SessionsIndex({
     waiting: !!waitingStates?.has(menu.session.session_id),
   });
 
-  const renderSession = (session: SessionPayload, guides: readonly boolean[] = [], branch?: SessionBranch) => {
-    const selected = selectedSessionId === session.session_id;
-    const sessionTitle = session.title || t.common.unnamedSession;
-    const menuOpen = menu?.session.session_id === session.session_id;
-    const { runState, waitingState, dotState, failure } = sessionRowState(session.session_id, {
-      statuses, waitingStates, statusUnavailable, statusError,
-    });
-    const waitingLabel = waitingState && t.skillTask.states[waitingState];
-    const statusLabel = failure ? `${t.sessionStatus.syncError}: ${failure}`
-      : dotState === waitingState && waitingLabel ? waitingLabel : t.sessionStatus[runState];
-    const hasBranches = Boolean(branch?.children.length);
-    const expanded = !collapsedBranches.has(session.session_id);
-    const branchLabel = expanded ? t.sessions.collapseBranches(sessionTitle) : t.sessions.expandBranches(sessionTitle);
-    const branchesId = `session-branches-${session.session_id}`;
-    function openMenu(target: RowMenuTarget) {
+  const rowProps: SessionRowProps = {
+    selectedSessionId, menuSessionId: menu?.session.session_id, menuId, searching,
+    status: { statuses, waitingStates, statusUnavailable, statusError },
+    onOpen, onRenameSession, closeMenu, openAtPointer,
+    onMenu(session, target) {
       setPinFailure(null);
       setMenu({ session, ...target });
-    }
-    return (
-      <div className={`session-index-item${selected ? " active" : ""}${menuOpen ? " menu-open" : ""}${hasBranches ? " has-branches" : ""}`}
-        key={session.session_id} data-session-id={session.session_id} data-waiting={waitingState}
-        style={{ "--session-branch-depth": guides.length } as React.CSSProperties}
-        onContextMenu={event => {
-          event.preventDefault();
-          const rowButton = event.currentTarget.querySelector<HTMLButtonElement>(".session-index-open")!;
-          openAtPointer(event, rowButton, openMenu);
-        }}
-        onClick={event => { if (event.target === event.currentTarget) onOpen(session); }}>
-        {guides.length > 0 && <span className="session-branch-guides" aria-hidden="true">
-          {guides.map((continues, index) => <span key={index}
-            className={`session-branch-guide${continues ? " through" : index === guides.length - 1 ? " elbow" : ""}`} />)}
-        </span>}
-        <button
-          aria-current={selected ? "page" : undefined}
-          aria-label={`${sessionTitle} · ${statusLabel}`}
-          className="session-index-open"
-          title={sessionTitle}
-          type="button"
-          aria-keyshortcuts="Shift+F10"
-          onKeyDown={event => {
-            if (!isContextMenuKey(event)) return;
-            event.preventDefault();
-            openMenu({ anchor: event.currentTarget, focusTarget: event.currentTarget });
-          }}
-          onClick={() => onOpen(session)}
-        >
-          <Tooltip content={statusLabel}><span className="session-index-icon" data-session-state={dotState} role="img" aria-label={statusLabel} /></Tooltip>
-          <span className="primary-cell" onDoubleClick={event => { if (session.blank) return; event.preventDefault(); onRenameSession?.(session); }}>{sessionTitle}{trimmedQuery ? <small className="session-workspace-result" title={session.workspace.directory}>{session.workspace.directory}</small> : null}</span>
-        </button>
-        {hasBranches && <Tooltip content={branchLabel}>
-          <button type="button" className="session-branch-toggle" aria-expanded={expanded}
-            aria-controls={branchesId} aria-label={branchLabel}
-            onClick={() => setCollapsedBranches(previous => {
-              const next = new Set(previous);
-              if (expanded) next.add(session.session_id); else next.delete(session.session_id);
-              return next;
-            })}>
-            {expanded ? <ChevronDown size={ICON.xs} aria-hidden="true" /> : <ChevronRight size={ICON.xs} aria-hidden="true" />}
-          </button>
-        </Tooltip>}
-        {/* The row's right end holds one thing: the waiting label, or ⋮. Right-click and Shift+F10 still open the menu. */}
-        {waitingLabel ? <Badge className="session-index-waiting" size="sm" tone="accent" aria-hidden="true">{waitingLabel}</Badge> : <IconButton
-          size="sm" icon={MoreVertical}
-          aria-expanded={menuOpen}
-          aria-haspopup="menu"
-          aria-controls={menuOpen ? menuId : undefined}
-          popoverTarget={menuOpen ? menuId : undefined}
-          label={t.sessions.actionsFor(sessionTitle)}
-          className="session-index-actions"
-          onClick={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            if (menuOpen) closeMenu();
-            else openMenu({ anchor: event.currentTarget, focusTarget: event.currentTarget });
-          }} />}
-      </div>
-    );
+    },
   };
-
-  const renderBranch = (branch: SessionBranch, guides: readonly boolean[] = []): React.ReactNode => (
-    <React.Fragment key={branch.session.session_id}>
-      {renderSession(branch.session, guides, branch)}
-      {branch.children.length > 0 && <div className="session-branch-children" id={`session-branches-${branch.session.session_id}`}
-        hidden={collapsedBranches.has(branch.session.session_id)}>
-        {branch.children.map((child, index) => renderBranch(child, [...guides, index < branch.children.length - 1]))}
-      </div>}
-    </React.Fragment>
-  );
+  const treeProps = { rowProps, collapsed: collapsedBranches, onToggle: toggleBranch };
 
   return (
     <div className="session-index-panel" ref={panelRef}>
@@ -379,14 +226,16 @@ export const SessionsIndex = React.memo(function SessionsIndex({
           ref={sessionListRef}
         >
           {trimmedQuery ? <div className="session-index-heading">{t.sessions.searchResults(formatNumber(sessions.length))}</div> : null}
-          {pinnedSessions.length > 0 ? (
+          {trees.pinned.length > 0 ? (
             <div className="session-index-heading">{t.sessions.pinned}</div>
           ) : null}
-          {trees.pinned.map(branch => renderBranch(branch))}
+          <SessionBranches {...treeProps} branches={trees.pinned} />
           {!embedded && !trimmedQuery && recentSessions.length > 0 ? (
             <div className="session-index-heading">{t.sessions.recent}</div>
           ) : null}
-          {trimmedQuery ? recentSessions.map(session => renderSession(session)) : trees.recent.map(branch => renderBranch(branch))}
+          {searching
+            ? recentSessions.map(session => <SessionRow key={session.session_id} {...rowProps} session={session} />)
+            : <SessionBranches {...treeProps} branches={trees.recent} />}
           {loadingMore ? (
             <span aria-label={t.common.loading} className="sessions-load-more-indicator" role="status">
               <Spinner size="sm" />

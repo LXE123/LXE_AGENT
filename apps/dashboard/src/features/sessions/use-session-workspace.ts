@@ -395,7 +395,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
       cancelSessionRename: () => setRenamingSession(null),
       openConversationFile, revealConversationFile, openConversationAttachment,
       openSearch: handleSessionSearchToggle,
-      changeSearch: (value: string) => setQuery(value),
+      changeSearch: setQuery,
       expandWorkspace: (id: string, expanded: boolean) => setWorkspaceExpanded(id, expanded),
       retryWorkspaces: () => { void workspacesQuery.refetch(); },
       chooseNewWorkspace: () => { void chooseWorkspace(true).catch(cause => onError(queryError(cause))); },

@@ -45,7 +45,8 @@ const allowed = {
   "features/sessions/composer/ComposerModelPicker.tsx": 1,
   "features/sessions/composer/ComposerThinkingPicker.tsx": 3,
   "features/sessions/composer/ComposerToolbar.tsx": 2,
-  "features/sessions/SessionsIndex.tsx": 3, // Session navigation.
+  "features/sessions/SessionsIndex.tsx": 1, // New conversation.
+  "features/sessions/SessionRow.tsx": 2, // Open session and toggle branches.
   "features/sessions/virtual-window.tsx": 1, // floating jump-to-latest pill; it must stay opaque over transcript text.
   "features/sessions/workspaces.tsx": 2, // workspace group disclosure, sidebar new conversation control.
   "features/skills/view.tsx": 3, // catalog section disclosure, catalog item card.
