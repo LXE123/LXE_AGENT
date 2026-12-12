@@ -70,6 +70,7 @@ export const desktopSettingsZh = {
     saveWorkspace: "保存工作区",
     generalHint: "选择界面语言和新会话的默认工作区。",
     advanced: "高级设置",
+    danger: "危险操作",
     balance: "DeepSeek 余额",
     saving: "保存中…",
     submit: "保存"
@@ -187,6 +188,7 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
     saveWorkspace: "Save workspace",
     generalHint: "Choose the interface language and the default workspace for new sessions.",
     advanced: "Advanced settings",
+    danger: "Danger zone",
     balance: "DeepSeek balance",
     saving: "Saving…",
     submit: "Save"

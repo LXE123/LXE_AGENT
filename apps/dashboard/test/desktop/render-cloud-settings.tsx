@@ -12,6 +12,6 @@ export function renderCloudSettings(cloud: DesktopCloudState, language: "zh" | "
     <DesktopCloudPanel desktop={desktop} cloud={cloud} headingRef={{current:null}} activating={false}
       enrollment={null} password="" enrollmentError={enrollmentError} onActivate={noop} onOpenDestination={noop}
       onPasswordChange={noop} onPrepareDependencies={noop} onRetry={noop} onRefreshContext={noop}
-      onConfirmDevice={noop} onSelect={noop} onSwitchBinding={noop} />
+      onConfirmDevice={noop} onSelect={noop} onSwitchBinding={noop} onCancelEnrollment={noop} />
   </I18nContext.Provider>);
 }

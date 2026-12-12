@@ -38,6 +38,7 @@ function AccountSection({ settings }: PageProps) {
       onConfirmDevice={() => { void actions.queryCloudContext(true); }}
       onSelect={actions.selectCloudEnrollment}
       onSwitchBinding={actions.openCloudBindingDialog}
+      onCancelEnrollment={actions.cancelEnrollment}
       password={cloudPassword}
       enrollmentError={cloudEnrollmentError}
     />

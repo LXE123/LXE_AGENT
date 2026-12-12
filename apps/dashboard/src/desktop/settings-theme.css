@@ -164,3 +164,24 @@
 .desktop-cloud-advanced-body, .device-permission-details { padding-top: var(--space-16); }
 .desktop-cloud-advanced-body { gap: var(--space-20); }
 .desktop-cloud-enrollment p { margin: 0; font-size: var(--font-size-small); }
+
+.desktop-settings-danger,
+.desktop-models-advanced {
+  min-width: 0;
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--fill);
+}
+.desktop-settings-danger summary,
+.desktop-models-advanced summary {
+  color: var(--text-soft);
+  cursor: pointer;
+  font-size: var(--font-size-ui);
+}
+.desktop-settings-danger summary:hover,
+.desktop-models-advanced summary:hover { color: var(--text); }
+.desktop-settings-danger > :not(summary),
+.desktop-models-advanced > :not(summary) { margin-top: var(--space-16); }
+.desktop-settings-theme .desktop-integration-fields .desktop-settings-feedback { margin: 0; }
+.desktop-settings-theme .desktop-usage-panel .desktop-section-heading { padding: 0; margin-bottom: 0; }
+.desktop-settings-theme .desktop-models-panel .desktop-setting-row { min-height: 0; padding-top: 0; }
+.desktop-models-panel .desktop-setting-row > span { font-size: var(--font-size-ui); color: var(--text-soft); }

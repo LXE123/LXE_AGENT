@@ -4,7 +4,8 @@ import type { DashboardFontSize, DashboardTheme } from "../shared/appearance";
 import { useUiText, type Language } from "../shared/i18n";
 import { IconButton } from "../shared/ui/button";
 import { Dialog } from "../shared/ui/dialog";
-import { Notice } from "../shared/ui/notice";
+import { SettingsFeedback } from "./settings-section-form";
+import { desktopSettingsSectionHasForm } from "./settings-model";
 import { CloudBindingDialog } from "./cloud-panel";
 import { DesktopConfirmationDialog } from "./confirmation-dialog";
 import { DesktopSettingsNavigation } from "./settings-navigation";
@@ -24,7 +25,7 @@ export function DesktopSettingsWorkspace({ settings, preferences }: {
   settings: DesktopSettings;
   preferences: DesktopSettingsPreferences;
 }) {
-  const { form, baseline, enrollmentDraft, setup, health, cloud, saving, activeSettingsSection, notice, error, actions } = settings;
+  const { form, baseline, enrollmentDraft, setup, health, cloud, saving, activeSettingsSection, actions } = settings;
   const { Panel } = SETTINGS_PAGES[activeSettingsSection];
   return (
     <div className="desktop-settings-workspace">
@@ -43,12 +44,7 @@ export function DesktopSettingsWorkspace({ settings, preferences }: {
         <fieldset className="desktop-settings-fieldset" disabled={saving}>
           <Panel settings={settings} preferences={preferences} />
         </fieldset>
-        {notice ? (
-          <Notice tone="success" className="desktop-settings-feedback" onDismiss={notice.dismissible ? actions.dismissNotice : undefined}>
-            {notice.message}
-          </Notice>
-        ) : null}
-        {error ? <Notice tone="danger" className="desktop-settings-feedback">{error}</Notice> : null}
+        {!desktopSettingsSectionHasForm(activeSettingsSection) && <SettingsFeedback settings={settings} />}
       </div>
     </div>
   );

@@ -5,7 +5,7 @@ import {
   desktopCloudBindingSwitchAvailable,
   desktopCloudShortcutAvailable,
   desktopSettingsForm,
-  desktopSettingsFormAfterSave,
+  resetSettingsSection,
   selectZiniaoAppCandidate,
   hasSettingsDraft,
   hasLocalCredentialDraft,
@@ -231,7 +231,7 @@ test("clearing one platform preserves all other unsaved credentials and settings
   const current = { ...desktopSettingsForm(next), mabangTmsAccount: "draft-tms", mabangTmsPassword: "secret-tms",
     yacangPassword: "secret-yacang", shangmanTenantId: "draft-id", mabangPassword: "secret-mabang",
     localApiKey: "draft-key", workspaceRoot: "/draft-workspace" };
-  const result = desktopSettingsFormAfterSave(current, next, "mabangTms");
+  const result = resetSettingsSection(current, next, "mabangTms");
   expect(result).toEqual({ ...current, mabangTmsAccount: "", mabangTmsPassword: "" });
   expect(current.mabangTmsPassword).toBe("secret-tms");
 });

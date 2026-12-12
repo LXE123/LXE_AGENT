@@ -189,8 +189,8 @@ export const desktopSettingsSectionStatus = (
       : text.sectionStatus.optional;
 };
 
-// A save or clear accepts only the returned fields for the submitted section.
-export function desktopSettingsFormAfterSave(
+// Cancel, save and clear all restore exactly one region from the persisted setup.
+export function resetSettingsSection(
   current: DesktopSettingsFormValue, next: DesktopSetupState, section: DesktopSettingsFormSection,
 ): DesktopSettingsFormValue {
   const saved = desktopSettingsForm(next);

@@ -61,6 +61,11 @@ app.whenReady().then(async () => {
     await edit(1, "draft-yacang-password");
     await tab(2); await edit(0, "edited-id");
     assert.equal((await inputs()).length, 3);
+    await js("document.querySelector('.desktop-cancel-changes').click()");
+    await waitFor("!document.querySelector('.desktop-cancel-changes')");
+    assert.equal((await inputs())[0], "mock-id");
+    assert.equal(await js("document.querySelectorAll('.desktop-erp-tabs .desktop-settings-dirty-dot').length"), 2);
+    await edit(0, "edited-id");
     await tab(0); assert.deepEqual(await inputs(), ["edited-tms", ""]);
     assert.equal(await js("document.querySelectorAll('.desktop-erp-tabs .desktop-settings-dirty-dot').length"), 3);
     assert.equal(await js("Boolean(document.querySelector('.desktop-settings-nav-item.active .desktop-settings-dirty-dot'))"), true);
@@ -91,6 +96,7 @@ app.whenReady().then(async () => {
     assert.equal(tms.mabangTms.account, "edited-tms");
     assert.equal(tms.mabangTms.password, undefined);
     assert.deepEqual(Object.keys(tms).sort(), ["mabangTms", "workspace_root"]);
+    await js("document.querySelector('.desktop-settings-danger summary').click()");
     await js("document.querySelector('.desktop-clear-integration').click()");
     await waitFor("document.querySelector('.desktop-confirm-dialog')");
     assert.equal(await js("window.erpFixture.calls.length"), 3);

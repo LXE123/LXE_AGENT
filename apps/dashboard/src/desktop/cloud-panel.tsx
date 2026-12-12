@@ -28,10 +28,11 @@ interface EnrollmentProps {
   onRetry: () => void;
   onSelect: () => void;
   onSwitchBinding: () => void;
+  onCancelEnrollment: () => void;
 }
 
 function DeviceEnrollment({ activating, cloud, identity, enrollment, password, enrollmentError, onActivate, platform,
-  onPasswordChange, onPrepareDependencies, onRetry, onSelect, onSwitchBinding }: EnrollmentProps & { identity: CloudIdentity; platform: DesktopPlatform }) {
+  onPasswordChange, onPrepareDependencies, onRetry, onSelect, onSwitchBinding, onCancelEnrollment }: EnrollmentProps & { identity: CloudIdentity; platform: DesktopPlatform }) {
   const t = useUiText();
   const deviceIdentity = [cloud.device_name.trim(), cloud.vpn_ip.trim()].filter(Boolean).join(" · ");
   if (identity.accountMode) {
@@ -110,14 +111,18 @@ function DeviceEnrollment({ activating, cloud, identity, enrollment, password, e
             value={password}
           />
         </Field>
-        <Button
-          variant="primary" size="lg" icon={Cloud}
-          className="desktop-primary-button desktop-cloud-activate"
-          disabled={activating || !enrollment || password.trim().length < 12}
-          onClick={onActivate}
-        >
-          {activating ? t.desktop.cloud.activating : t.desktop.cloud.activate}
-        </Button>
+        <div className="desktop-section-actions">
+          {(enrollment || password) && (
+            <Button variant="ghost" size="lg" disabled={activating} onClick={onCancelEnrollment}>{t.desktop.cancel}</Button>
+          )}
+          <Button variant="primary" size="lg" icon={Cloud}
+            className="desktop-primary-button desktop-cloud-activate"
+            disabled={activating || !enrollment || password.trim().length < 12}
+            onClick={onActivate}
+          >
+            {activating ? t.desktop.cloud.activating : t.desktop.cloud.activate}
+          </Button>
+        </div>
       </div>
     ) : null}
     {!cloud.configured && (enrollmentError || cloud.last_error) ? (

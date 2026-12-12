@@ -11,7 +11,7 @@ import type { DesktopConfirmation } from "./confirmation-dialog";
 import { desktopSuccessNotice, type DesktopNoticeState } from "./notice-model";
 import { initialOnboardingDismissed, storeOnboardingDismissed } from "./onboarding-preference";
 import {
-  desktopSettingsForm, desktopSettingsFormAfterSave, hasLocalCredentialDraft, hasSettingsDraft,
+  desktopSettingsForm, resetSettingsSection, hasLocalCredentialDraft, hasSettingsDraft,
   type DesktopIntegrationName, type DesktopSettingsFormSection, type DesktopSettingsFormValue, type DesktopSettingsSection, type ErpIntegrationName,
 } from "./settings-model";
 
@@ -108,7 +108,19 @@ export function useDesktopSettings() {
   if (!desktop || !enrollment) return { status: "fatal" as const };
   if (!setup || !form || !health || !cloud) return { status: "loading" as const, desktop, error };
 
-  const updateForm = (patch: Partial<DesktopSettingsFormValue>): void => setForm((current) => current ? { ...current, ...patch } : current);
+  const clearFeedback = () => {
+    setNotice(null);
+    setError("");
+  };
+  const updateForm = (patch: Partial<DesktopSettingsFormValue>): void => {
+    clearFeedback();
+    setForm(current => current ? { ...current, ...patch } : current);
+  };
+  const cancelSection = (section: DesktopSettingsFormSection) => {
+    if (saving) return;
+    clearFeedback();
+    setForm(current => current && resetSettingsSection(current, setup, section));
+  };
   const baseline = desktopSettingsForm(setup);
   const keyDraft = hasLocalCredentialDraft(form, baseline);
   const { cloudEnrollment, cloudPassword, cloudBindingDialogOpen } = enrollment.state;
@@ -141,8 +153,7 @@ export function useDesktopSettings() {
   ): Promise<void> => {
     if (saving) return;
     setPendingSave(target);
-    setNotice(null);
-    setError("");
+    clearFeedback();
     try {
       const next = await submit();
       queryClient.clear();
@@ -152,7 +163,7 @@ export function useDesktopSettings() {
           updateForm({ localApiKey: "", bailianWorkspaceId: desktopSettingsForm(next).bailianWorkspaceId });
         }
       } else {
-        setForm(current => current ? desktopSettingsFormAfterSave(current, next, target) : desktopSettingsForm(next));
+        setForm(current => current ? resetSettingsSection(current, next, target) : desktopSettingsForm(next));
       }
       setHealth(await desktop.getHealth());
       setAppGeneration(value => value + 1);
@@ -237,8 +248,7 @@ export function useDesktopSettings() {
   };
   const selectSettingsSection = (section: DesktopSettingsSection): void => {
     if (section !== activeSettingsSection) {
-      setNotice(null);
-      setError("");
+      clearFeedback();
     }
     if (section !== "status") setUpdateCheckRequest(0);
     setActiveSettingsSection(section);
@@ -274,15 +284,14 @@ export function useDesktopSettings() {
       openSettings, closeSettings, selectSettingsSection,
       selectErp: (name: ErpIntegrationName) => {
         if (name === activeErp) return;
-        setNotice(null);
-        setError("");
+        clearFeedback();
         setActiveErp(name);
       },
       requestUpdateCheck: () => {
         selectSettingsSection("status");
         setUpdateCheckRequest(value => value + 1);
       },
-      updateForm, save, selectWorkspace, selectZiniaoApp, selectZiniaoWebDriverDirectory, openLogsDirectory,
+      updateForm, save, cancelSection, cancelEnrollment: enrollment.reset, selectWorkspace, selectZiniaoApp, selectZiniaoWebDriverDirectory, openLogsDirectory,
       selectProvider, saveLocalCredential, deleteLocalCredential, clearIntegration,
       confirmPendingAction, cancelConfirmation: () => setConfirmation(null),
       dismissOnboarding, dismissNotice: () => setNotice(null),

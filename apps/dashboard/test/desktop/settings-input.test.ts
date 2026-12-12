@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { clearIntegrationInput, desktopSettingsInput, settingsSaveAction } from "../../src/desktop/settings-input";
-import { desktopSettingsForm, desktopSettingsFormAfterSave, ERP_INTEGRATIONS } from "../../src/desktop/settings-model";
+import { desktopSettingsForm, resetSettingsSection, ERP_INTEGRATIONS } from "../../src/desktop/settings-model";
 import { setupState } from "./settings-fixture-data";
 
 test("only a modified section can submit and only logging can ask for diagnostic confirmation", () => {
@@ -38,5 +38,5 @@ test("save and clear isolate every integration, even when initial setup is incom
   expect(windows.ziniao).toMatchObject({ app_version: "v5" });
   expect(windows.ziniao).not.toHaveProperty("password");
   expect(desktopSettingsInput("feishu", form, setup, "win32").feishu?.app_secret).toBe("secret");
-  expect(desktopSettingsFormAfterSave(form, setup, "feishu")).toEqual({ ...form, feishuAppSecret: "" });
+  expect(resetSettingsSection(form, setup, "feishu")).toEqual({ ...form, feishuAppSecret: "" });
 });

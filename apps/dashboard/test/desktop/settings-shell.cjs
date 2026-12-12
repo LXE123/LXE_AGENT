@@ -132,6 +132,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
   });
 
   await step("cancelling Clear leaves the draft and the settings dialog open", async () => {
+    await click(".desktop-settings-danger summary");
     await click(".desktop-clear-integration");
     await waitFor("document.querySelector('.desktop-confirm-dialog:modal h2')?.textContent === 'Clear Feishu settings?'", "clear confirmation");
     await click(".desktop-confirm-dialog button[data-autofocus]");
@@ -247,6 +248,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus }) => {
     await click(submit);
     await waitFor("document.querySelector('.desktop-confirm-dialog:modal')", "diagnostic confirmation");
     await click(".desktop-confirm-dialog button[data-autofocus]");
+    await click(".desktop-cancel-changes");
+    assert.equal(await js(`Boolean(document.querySelector('${dirty}'))`), false);
+    assert.equal(await js("document.querySelector('.desktop-integration-fields select').value === 'diagnostic'"), false);
+    await js("document.querySelector('.desktop-integration-fields select').value = 'diagnostic'; document.querySelector('.desktop-integration-fields select').dispatchEvent(new Event('change',{bubbles:true}))");
     await selectSection("Models & balance");
     const key = ".desktop-local-model-card input[type=password]";
     const keySubmit = ".desktop-local-model-card button[type=submit]";
