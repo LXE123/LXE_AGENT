@@ -4,6 +4,7 @@ import csv
 import math
 import re
 from collections import OrderedDict
+from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -267,33 +268,29 @@ def read_stock_sku_merge_infos(input_xlsx: str | Path) -> OrderedDict[str, Stock
     if not path.is_file():
         raise FileNotFoundError(f"输入 xlsx 不存在: {path}")
 
-    workbook = load_workbook(path, data_only=True, read_only=True)
-    try:
+    with ExitStack() as stack:
+        workbook = load_workbook(path, data_only=True, read_only=True)
+        stack.callback(workbook.close)
         worksheet = find_merge_detail_sheet(workbook, path)
-        column_indexes = {header: index + 1 for index, header in enumerate(MERGE_DETAIL_HEADERS)}
+        column_indexes = {header: index for index, header in enumerate(MERGE_DETAIL_HEADERS)}
+        rows = worksheet.iter_rows(min_row=2, max_col=len(MERGE_DETAIL_HEADERS), values_only=True)
+        stack.callback(rows.close)
 
         merge_infos: OrderedDict[str, StockSkuMergeInfo] = OrderedDict()
         conflicting_skus: list[str] = []
-        for row_number in range(2, worksheet.max_row + 1):
-            sku = clean_cell(worksheet.cell(row=row_number, column=column_indexes["SKU"]).value)
+        for row_number, row in enumerate(rows, start=2):
+            sku = clean_cell(row[column_indexes["SKU"]])
             if not sku:
                 continue
             sku_key = _normalize_sku_key(sku)
             if not sku_key:
                 continue
             row_context = f"财务合并明细表 {worksheet.title} 第{row_number}行 SKU={sku}"
-            model = clean_cell(worksheet.cell(row=row_number, column=column_indexes["规则型号"]).value)
+            model = clean_cell(row[column_indexes["规则型号"]])
             if not model:
                 raise ValueError(f"{row_context} 缺少规则型号")
-            price = _normalized_price_key(
-                worksheet.cell(row=row_number, column=column_indexes["单价"]).value,
-                row_context=row_context,
-            )
-            quantity = _parse_decimal(
-                worksheet.cell(row=row_number, column=column_indexes["发货量"]).value,
-                field_name="发货量",
-                row_context=row_context,
-            )
+            price = _normalized_price_key(row[column_indexes["单价"]], row_context=row_context)
+            quantity = _parse_decimal(row[column_indexes["发货量"]], field_name="发货量", row_context=row_context)
             merge_key = (model, price)
             existing = merge_infos.get(sku_key)
             if existing is not None:
@@ -322,8 +319,6 @@ def read_stock_sku_merge_infos(input_xlsx: str | Path) -> OrderedDict[str, Stock
         if not merge_infos:
             raise ValueError(f"财务合并明细表 {worksheet.title} 未解析到有效库存 SKU 合并明细")
         return merge_infos
-    finally:
-        workbook.close()
 
 
 def _resolve_required_column(columns: list[str], aliases: tuple[str, ...] | str, *, label: str) -> str:
@@ -464,39 +459,32 @@ def read_expected_stock_sku_quantities(input_xlsx: str | Path) -> OrderedDict[st
     source_path = Path(input_xlsx).expanduser()
     if not source_path.is_file():
         raise FileNotFoundError(f"输入 xlsx 不存在: {source_path}")
-    workbook = load_workbook(source_path, data_only=True, read_only=True)
-    try:
-        worksheet = workbook.worksheets[0]
-        headers = [
-            clean_cell(worksheet.cell(row=1, column=column_index).value)
-            for column_index in range(1, worksheet.max_column + 1)
-        ]
+    with ExitStack() as stack:
+        workbook = load_workbook(source_path, data_only=True, read_only=True)
+        stack.callback(workbook.close)
+        rows = workbook.worksheets[0].iter_rows(values_only=True)
+        stack.callback(rows.close)
+        headers = [clean_cell(value) for value in next(rows, ())]
         if "SKU" not in headers:
-            raise ValueError(f"备货单第一个 sheet 缺少预期数量表头: SKU")
-        sku_col = headers.index("SKU") + 1
-        header_indexes: dict[str, int] = {"SKU": sku_col}
+            raise ValueError("备货单第一个 sheet 缺少预期数量表头: SKU")
+        sku_col = headers.index("SKU")
+        header_indexes: dict[str, int] = {}
         for header in EXPECTED_STOCK_HEADERS:
-            if header == "SKU":
-                continue
             try:
-                offset = headers[sku_col - 1 :].index(header)
+                header_indexes[header] = headers.index(header, sku_col)
             except ValueError as exc:
                 raise ValueError(f"备货单第一个 sheet 缺少预期数量表头: {header}") from exc
-            header_indexes[header] = sku_col + offset
 
         quantities: OrderedDict[str, Decimal] = OrderedDict()
         display_skus: dict[str, str] = {}
-        for row_number in range(2, worksheet.max_row + 1):
-            sku = clean_cell(worksheet.cell(row=row_number, column=header_indexes["SKU"]).value)
-            quantity_cell = worksheet.cell(row=row_number, column=header_indexes["发货量"]).value
-            row_values_by_header = {
-                header: clean_cell(worksheet.cell(row=row_number, column=column_index).value)
-                for header, column_index in header_indexes.items()
-            }
+        for row_number, row in enumerate(rows, start=2):
+            row_values_by_header = {header: clean_cell(row[index]) for header, index in header_indexes.items()}
             if _is_expected_stock_total_or_trailing_row(row_values_by_header):
                 continue
+            sku = row_values_by_header["SKU"]
             if not sku:
                 raise ValueError(f"备货单第一个 sheet 第{row_number}行 SKU 不能为空")
+            quantity_cell = row[header_indexes["发货量"]]
             quantity = _parse_decimal(quantity_cell, field_name="发货量", row_context=f"备货单第一个 sheet 第{row_number}行 SKU={sku}")
             if quantity < 0:
                 raise ValueError(f"备货单第一个 sheet 第{row_number}行 SKU={sku} 发货量不能小于 0")
@@ -506,8 +494,6 @@ def read_expected_stock_sku_quantities(input_xlsx: str | Path) -> OrderedDict[st
         if not quantities:
             raise ValueError(f"备货单第一个 sheet 未解析到预期库存 SKU 发货量: {source_path.name}")
         return OrderedDict((display_skus[key], value) for key, value in quantities.items())
-    finally:
-        workbook.close()
 
 
 def _unit_components(components: OrderedDict[str, Decimal], *, msku: str) -> OrderedDict[str, Decimal]:
