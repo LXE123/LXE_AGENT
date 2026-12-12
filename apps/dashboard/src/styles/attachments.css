@@ -40,20 +40,9 @@
   line-height: var(--line-height-tight);
 }
 
-.input-attachment-file-icon {
-  display: grid;
-  place-items: center;
-  flex: 0 0 40px;
-  height: 40px;
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  color: var(--text-soft);
-}
-
-.input-attachment-file-icon > img {
-  width: 24px;
-  height: 24px;
-  object-fit: contain;
+.input-attachment-file .file-type-icon,
+.sent-file-card .file-type-icon {
+  margin-inline: var(--space-6);
 }
 
 .input-attachment-file .input-attachment-info,

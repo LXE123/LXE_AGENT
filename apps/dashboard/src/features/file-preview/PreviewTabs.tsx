@@ -1,5 +1,6 @@
 import { useLayoutEffect, type RefObject } from "react";
-import { Plus, Compass, Globe, TerminalSquare, FolderOpen, PanelRight, X, Maximize2, Minimize2, FileText, Image, FileSpreadsheet, File } from "lucide-react";
+import { Plus, Compass, Globe, TerminalSquare, FolderOpen, PanelRight, X, Maximize2, Minimize2 } from "lucide-react";
+import { FileTypeIcon } from "../../shared/ui/file-type-icon";
 import { Tooltip } from "../../shared/ui/tooltip";
 import { IconButton } from "../../shared/ui/button";
 import { ICON } from "../../shared/icon-size";
@@ -16,11 +17,7 @@ function TabIcon({ tab }: { tab: PreviewTab }) {
       ? <img className="file-tab-favicon" src={tab.favicon} width={14} height={14} alt="" />
       : <Globe size={ICON.sm} />;
   }
-  const ext = tab.name.split(".").pop()?.toLowerCase() ?? "";
-  const Icon = ["xlsx", "xls", "csv", "tsv"].includes(ext) ? FileSpreadsheet
-    : ["png", "jpg", "jpeg", "svg", "gif", "webp", "bmp"].includes(ext) ? Image
-    : ["pdf", "md", "txt", "doc", "docx"].includes(ext) ? FileText : File;
-  return <Icon size={ICON.sm} />;
+  return <FileTypeIcon name={tab.name} size={ICON.sm} />;
 }
 
 type TabsRef = RefObject<HTMLDivElement | null>;

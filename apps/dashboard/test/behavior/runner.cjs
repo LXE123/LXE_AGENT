@@ -708,7 +708,11 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.equal(await js("Math.abs(document.querySelector('.composer-candidates').getBoundingClientRect().width - document.querySelector('.reference-composer').getBoundingClientRect().width) < 1"), true);
         await captureMenu("at-root-menu-fixture-light.png");
         await checkBorderlessLayer(win, ".composer-candidates", "composer-candidates");
+        assert.equal(await js("!!document.querySelector('#composer-candidate-0 .lucide-folder')"), true);
+        assert.equal(await js("document.querySelector('#composer-candidate-1 svg').dataset.fileType"), "markdown");
         await pointer('#composer-candidate-1'); assert.equal(await draft(), "@销售.md ");
+        assert.equal(await js("document.querySelector('.composer-reference-chip svg').dataset.fileType"), "markdown");
+        assert.equal(await js("document.querySelector('.message-reference svg').dataset.fileType"), "markdown");
         assert.equal(await js("document.activeElement.classList.contains('reference-editor')"), true);
         await mount(); await type("/"); await options();
         assert.equal(await js("document.querySelectorAll('.composer-candidate').length"), 3);

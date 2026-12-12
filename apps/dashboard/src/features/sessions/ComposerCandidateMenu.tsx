@@ -2,7 +2,8 @@ import { EmptyState } from "../../shared/ui/feedback";
 // Adapted from dsh ui-input-trigger/MenuView and ui-reference (MIT).
 // Source and license: THIRD_PARTY_NOTICES.md, public/legal/composer/DeepSeek-MIT.txt.
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
-import { ChevronRight, File as FileIcon, Folder } from "lucide-react";
+import { ChevronRight, Folder } from "lucide-react";
+import { FileTypeIcon } from "../../shared/ui/file-type-icon";
 import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 
@@ -53,14 +54,14 @@ export function ComposerCandidateMenu(props: {
       {props.items.length || props.busy ? <div className="composer-candidate-heading" role="presentation">{props.trigger === "@" ? t.files : t.skills}</div> : null}
       {props.busy && !props.items.length ? <div role="status" aria-label={t.loading} className="composer-candidate-status composer-candidate-loading"><span /><span /></div> : null}
       {props.items.map((item, i) => {
-        const Icon = item.kind === "directory" ? Folder : FileIcon;
         const parent = item.path?.slice(0, Math.max(0, item.path.lastIndexOf("/")));
         const description = item.kind === "skill" ? item.description : hasCrumbs ? undefined : parent;
         const name = item.name + (item.kind === "directory" ? "/" : "");
         return <div id={"composer-candidate-" + i} key={item.path ?? item.name} role="option" aria-selected={i === props.selected} className="composer-candidate"
           onMouseMove={() => { if (i !== props.selected) props.onSelect(i); }}
           onMouseDown={e => { if (e.button !== 0) return; e.preventDefault(); if (!props.busy) props.onChoose(item); }}>
-          {item.kind !== "skill" ? <Icon size={ICON.sm} aria-hidden /> : null}
+          {item.kind === "directory" && <Folder size={ICON.sm} aria-hidden />}
+          {item.kind === "file" && <FileTypeIcon name={item.name} size={ICON.sm} />}
           <span className="composer-candidate-name" title={name}>{name}</span>
           {description ? <span className="composer-candidate-description" title={description}>{description}</span> : null}
           {item.kind === "directory" ? <span className="composer-candidate-trailing">

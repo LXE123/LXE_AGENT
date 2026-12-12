@@ -5,7 +5,8 @@ import { IconButton } from "../../../shared/ui/button";
 import { Tooltip } from "../../../shared/ui/tooltip";
 import type { ComposerAttachment } from "../attachment-draft";
 import { DraftImageAttachment } from "../draft-image-attachment";
-import { FileAttachmentIcon, FileAttachmentInfo } from "../file-attachment-display";
+import { FileTypeIcon } from "../../../shared/ui/file-type-icon";
+import { FileAttachmentInfo } from "../file-attachment-display";
 import { PastedTextPreview } from "../pasted-text-preview";
 
 export function ComposerAttachments({ attachments, onRemove }: {
@@ -33,7 +34,7 @@ export function ComposerAttachments({ attachments, onRemove }: {
                 onClick={() => setPreviewId(attachment.attachment_id)}
                 type="button"
               >
-                <FileAttachmentIcon name={attachment.name} />
+                <FileTypeIcon name={attachment.name} />
                 <FileAttachmentInfo name={attachment.name} />
               </button>
             </Tooltip>
