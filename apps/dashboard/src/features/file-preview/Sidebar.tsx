@@ -1,7 +1,7 @@
 import { IconButton } from "../../shared/ui/button";
 import { useSidebarDrag } from "../../shared/use-sidebar-drag";
 import { SidebarExpanded } from "../../shared/app-frame";
-import { useExitPresence } from "../../shared/ui/use-exit-presence";
+import { useExitPresence, useExitState } from "../../shared/ui/use-exit-presence";
 import { ConversationPane } from "./ConversationPane";
 import { PreviewPanel } from "./PreviewPanel";
 import { tabFavicon } from "./browser-favicon";
@@ -32,7 +32,8 @@ export function FilePreviewLayout({ sessionId, children }: { sessionId: string; 
   const frame = useRef<HTMLDivElement>(null), sessionNow = useRef(sessionId);
   sessionNow.current = sessionId;
   const [layouts, setLayouts] = useState<Record<string, PreviewLayout>>({}), [room, setRoom] = useState(1000);
-  const [image, setImage] = useState<{ ref: SessionFileRef; name: string; key: string; opener: HTMLElement | null }>();
+  const { value: image, open: imageOpen, ref: imageRef, setValue: setImage } =
+    useExitState<HTMLDialogElement, { ref: SessionFileRef; name: string; key: string; opener: HTMLElement | null }>();
   const [toolErrors, setToolErrors] = useState<Record<string, string>>({});
   const toolError = toolErrors[sessionId] ?? "";
   const setToolError = useCallback((error: string) => setToolErrors(all => ({ ...all, [sessionId]: error })), [sessionId]);
@@ -190,11 +191,13 @@ export function FilePreviewLayout({ sessionId, children }: { sessionId: string; 
         hide={controls.toggle} open={open} canonicalize={canonicalize} />}
     </div>
     {image?.ref.session_id === sessionId && <ImagePreviewDialog key={`${sessionId}:${image.key}`} attachment={image}
-      onClose={() => {
+      dialog={{ ref: imageRef, open: imageOpen, onClose() {
         cancelPendingOpen();
         setImage(undefined);
-        requestAnimationFrame(() => { if (image.opener?.isConnected) image.opener.focus(); });
-      }}>
+        requestAnimationFrame(() => {
+          if (image.opener?.isConnected && !document.querySelector("dialog:modal")) image.opener.focus();
+        });
+      } }}>
       <DocumentViewer file={image.ref} name={image.name} state={readingState(sessionId, `image-dialog:${image.key}`)} />
     </ImagePreviewDialog>}
   </Context.Provider>;

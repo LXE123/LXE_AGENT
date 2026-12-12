@@ -84,11 +84,9 @@ export function ComposerToolbar({
             onClick={action === "stop" ? onStop : onSubmit}
             type="button"
           >
-            {actionBusy
-              ? <Spinner size="md" />
-              : action === "stop"
-                ? <Square aria-hidden fill="currentColor" size={ICON.sm} strokeWidth={0} />
-                : <ArrowUp aria-hidden size={ICON.md} strokeWidth={2} />}
+            <ArrowUp aria-hidden className="composer-send-icon" size={ICON.md} strokeWidth={2} />
+            <Square aria-hidden className="composer-stop-icon" fill="currentColor" size={ICON.sm} strokeWidth={0} />
+            {actionBusy && <Spinner size="md" />}
           </button>
         </Tooltip>
       </div>

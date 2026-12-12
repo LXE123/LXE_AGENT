@@ -16,7 +16,9 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ width: 1340, height: 1000, show: false,
     webPreferences: { offscreen: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
-  const js = code => win.webContents.executeJavaScript(code);
+  const js = code => win.webContents.executeJavaScript(code).catch(error => {
+    throw new Error(`${error.message}\n${code}\n${errors.join("\n")}`);
+  });
   win.webContents.session.webRequest.onBeforeRequest((request, callback) => {
     const local = request.url.startsWith(new URL(url).origin + "/") || /^(data:|blob:)/.test(request.url);
     if (!local) errors.push(`Unexpected request: ${request.url}`);
@@ -224,6 +226,7 @@ app.whenReady().then(async () => {
       assert.ok(nodes[0].properties.some(p => p.name === "live" && p.value.value === (role === "alert" ? "assertive" : "polite")));
       passed.push(`toast/${theme}/${tone}: primed live role, tone tokens and elevation`);
     }
+    await wait("[...document.querySelectorAll('.ui-toast')].every(el => !el.getAnimations().length)");
     await click(".ui-toast details summary");
     assert.ok(await js("document.querySelector('.ui-toast details[open] pre').textContent.includes('EACCES')"));
     // Wait for entry animation to finish before comparing the visible edges.
@@ -243,7 +246,7 @@ app.whenReady().then(async () => {
     await wait(`document.querySelectorAll('.ui-toast').length === 4 && document.querySelector('${latest} button')`);
     assert.ok(await js(`(() => { const el = document.querySelector('${latest}'), rect = el.getBoundingClientRect();
       return el.contains(document.elementFromPoint(rect.x + rect.width/2, rect.y + rect.height/2)); })()`));
-    assert.ok(await js(`getComputedStyle(document.querySelector('${latest}')).animationName === 'none'`));
+    assert.ok(await js(`!document.querySelector('${latest}').getAnimations().length`));
     await click(".ui-toast details summary");
     assert.ok(await js("document.activeElement.matches('.ui-toast summary')"));
     await key("Escape");
@@ -252,6 +255,22 @@ app.whenReady().then(async () => {
     await wait("document.querySelectorAll('.ui-toast').length === 3");
     passed.push(`toast/${theme}: modal hit testing, Escape preserves stack, reduced motion`);
     await motion("no-preference");
+    // Stretch only these transitions and finish them ourselves, independent of frame timing.
+    await js(`{
+      const stack = document.querySelector('.ui-toast-region');
+      stack.style.setProperty('--duration-fast', '5000ms');
+      stack.style.setProperty('--duration-base', '5000ms');
+      stack.querySelector('[data-tone=danger] button.ui-notice-dismiss').click();
+    }`);
+    const exiting = "document.querySelector('.ui-toast[inert]')";
+    await wait(`${exiting}?.getAnimations().some(a => a.transitionProperty === 'opacity')`);
+    await js(`${exiting}.getAnimations().forEach(a => a.finish())`);
+    const remaining = "document.querySelector('.ui-toast[data-tone=success]')";
+    await wait(`${remaining}.getAnimations().some(a => a.effect.getKeyframes()[0].translate)`);
+    assert.equal(await js(`getComputedStyle(${remaining}.parentElement).overflow`), "visible");
+    await js(`${remaining}.getAnimations().forEach(a => a.finish())`);
+    assert.equal(await js("document.querySelectorAll('.ui-toast').length"), 2);
+    passed.push(`toast/${theme}: inert exit and surviving toast settles into the gap`);
     for (const hold of ["hover", "focus"]) {
       await load("toast", theme);
       await click("#toast-pair");

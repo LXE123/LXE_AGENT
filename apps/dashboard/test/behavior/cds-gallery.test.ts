@@ -54,7 +54,7 @@ test("Electron renderer behavior: component gallery states", async () => {
     expect(line, `Runner did not report completed checks\n${stdout}\n${stderr}`).toBeDefined();
     const report = JSON.parse(line!.slice("LXE_CDS_RESULT=".length));
     expect(report.errors).toEqual([]);
-    expect(report.passed).toHaveLength(144);
+    expect(report.passed).toHaveLength(146);
     for (const theme of ["light", "dark"]) {
       expect(Object.keys(report.contrast[theme]).sort()).toEqual(["--app-chrome-bg", "--bg", "--field", "--sidebar-bg", "--surface"]);
     }

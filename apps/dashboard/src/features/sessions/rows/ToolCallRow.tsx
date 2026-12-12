@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Check, CircleAlert } from "lucide-react";
 import type { ToolDisplayBlock, ToolStep } from "../../../api/payloads";
 import { isRecord, splitContentBlocks } from "../../../shared/content";
@@ -115,6 +116,19 @@ function ToolExecutionBody({ step }: { step: ToolStep }) {
   </>;
 }
 
+function ToolStatus({ status }: { status: ToolStep["status"] }) {
+  const label = useUiText().message.toolStatuses[status];
+  // Virtual rows remount on scroll. Only reveal a result if this call was running here.
+  const [startedRunning] = useState(status === "running");
+  const StatusIcon = { running: null, success: Check, error: CircleAlert }[status];
+  return <Tooltip content={label}>
+    <span className="tool-status-icon" role="img" aria-label={label} data-tool-status={status}
+      data-reveal={(startedRunning && status !== "running") || undefined}>
+      {StatusIcon ? <StatusIcon aria-hidden="true" size={ICON.sm} /> : <Spinner size="sm" />}
+    </span>
+  </Tooltip>;
+}
+
 export function ToolCallRow({ step, expanded, onToggle }: {
   step: ToolStep;
   expanded: boolean;
@@ -124,17 +138,11 @@ export function ToolCallRow({ step, expanded, onToggle }: {
   const { action, target } = toolOperationPresentation(step);
   const answers = questionAnswerSummary(step);
   if (answers) return <UserQuestionSummary items={answers} />;
-  const StatusIcon = { running: null, success: Check, error: CircleAlert }[step.status];
-  const statusLabel = t.message.toolStatuses[step.status];
   return <section className="tool-turn-group conversation-chrome-theme"><ul className="tool-op-list"><li className={`tool-op state-${step.status}`}>
     <button className="tool-op-summary" type="button" aria-expanded={expanded} onClick={onToggle}>
       <span className="tool-op-name">{t.message.toolActions[action]}</span>
       <span className="tool-op-argument" title={action === "tool" ? target : step.detail}>{target}</span>
-      <Tooltip content={statusLabel}>
-        <span className="tool-status-icon" role="img" aria-label={statusLabel} data-tool-status={step.status}>
-          {StatusIcon ? <StatusIcon aria-hidden="true" size={ICON.sm} /> : <Spinner size="sm" />}
-        </span>
-      </Tooltip>
+      <ToolStatus key={step.id} status={step.status} />
     </button>
     {expanded ? <div className="tool-op-body"><ToolExecutionBody step={step} /></div> : null}
   </li></ul></section>;

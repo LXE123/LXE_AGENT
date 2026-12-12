@@ -161,6 +161,7 @@
 }
 .sent-image-dialog::backdrop { backdrop-filter: blur(1.25px); }
 .sent-image-dialog {
+  flex-direction: column;
   width: 100%;
   max-width: none;
   height: calc(100dvh - var(--desktop-caption-height, 0px));
@@ -170,7 +171,25 @@
   background: transparent;
   -webkit-app-region: no-drag;
 }
-.sent-image-dialog[open] { display: flex; flex-direction: column; }
+.sent-image-dialog[open] { display: flex; }
+/* Keep the hit area and close control fixed. Only the image scales. */
+@media (prefers-reduced-motion: no-preference) {
+  .sent-image-dialog, .sent-image-dialog::backdrop {
+    transition: opacity var(--duration-fast) var(--ease-out),
+      display var(--duration-fast) allow-discrete, overlay var(--duration-fast) allow-discrete;
+  }
+  .sent-image-dialog[open], .sent-image-dialog[open]::backdrop { transition-duration: var(--duration-base); }
+  .sent-image-dialog:not([open]), .sent-image-dialog:not([open])::backdrop { opacity: 0; pointer-events: none; }
+  .sent-image-dialog :is(.image-preview-stage, .file-image) img {
+    transition: scale var(--duration-fast) var(--ease-out);
+  }
+  .sent-image-dialog[open] :is(.image-preview-stage, .file-image) img { transition-duration: var(--duration-base); }
+  .sent-image-dialog:not([open]) :is(.image-preview-stage, .file-image) img { scale: .98; }
+  @starting-style {
+    .sent-image-dialog[open], .sent-image-dialog[open]::backdrop { opacity: 0; }
+    .sent-image-dialog[open] :is(.image-preview-stage, .file-image) img { scale: .98; }
+  }
+}
 .image-preview-toolbar {
   position: absolute;
   inset: 8px 10px auto;

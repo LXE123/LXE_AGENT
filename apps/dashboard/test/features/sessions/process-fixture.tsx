@@ -28,6 +28,7 @@ function Fixture(){
   const [attached,setAttached]=useState(false);
   const [extraFile,setExtraFile]=useState(false);
   const [moreTools,setMoreTools]=useState(false);
+  const [settled,setSettled]=useState(false);
   const [visibleThinking,setVisibleThinking]=useState(false);
   const files=[{artifact_id:"sheet",turn_id:"t",tool_call_id:"c",name:"备货建议.xlsx"},...(extraFile?[{artifact_id:"notes",turn_id:"t",tool_call_id:"c",name:"补充说明.md"}]:[])];
   const items = (longProcess ? longProcessItems() : toolAnswer ? [
@@ -41,17 +42,18 @@ function Fixture(){
     thinking("a:0", "I will inspect the file before answering.\n\nSecond paragraph with\n  indentation preserved.\n\n\nThird paragraph."),
     answer("a:1","Checking the implementation now.",{presentation:"process"}), read("c","example.ts","Example source\n".repeat(100)),
     ...(moreTools ? [thinking("next:0",visibleThinking ? "Checking a detail." : ""),
-      tool("write","write",{detail:"notes.md", status:"running",input_block:{language:"json",content:'{"path":"notes.md"}'}},{turn_id:"t"}),
+      tool("write","write",{detail:"notes.md", status:settled?"success":"running",input_block:{language:"json",content:'{"path":"notes.md"}'}},{turn_id:"t"}),
       thinking("next:2","  \n"),answer("next:3","\t\n",{presentation:"process"}),
       ...(visibleThinking ? [thinking("next:4","",{redacted_count:1})] : []),
-      tool("check","exec",{detail:"ls notes.md",status:"running"},{turn_id:"t"}),
+      tool("check","exec",{detail:"ls notes.md",status:settled?"error":"running"},{turn_id:"t"}),
       answer("after:0","Checking the output.",{presentation:"process"}),read("last","notes.md")] : []),
     thinking("b:0","The result is consistent.\n".repeat(40)), answer("b:1","**Final answer** stays outside the process."),
   ]).map(item => ({...item, turn_id:"t"}));
   const process = useProcessRows(conversationRows(detail(items, [meta("t", {status, elapsed_ms:3723000,
     artifacts: toolAnswer || longProcess ? [] : files})]), [], []),"fixture");
   return <div style={{width:narrow?390:"100%",maxWidth:"100%",height:"100vh",display:"flex",flexDirection:"column"}}>
-    <button onClick={()=>setMoreTools(true)}>Append tool calls</button>
+    {moreTools ? <button onClick={()=>setSettled(true)}>Finish tool calls</button>
+      : <button onClick={()=>setMoreTools(true)}>Append tool calls</button>}
     {moreTools && <button onClick={()=>setVisibleThinking(true)}>Show thinking between calls</button>}
     <div><button onClick={()=>setNarrow(v=>!v)}>Toggle narrow column</button><button onClick={()=>setLongUser(v=>!v)}>Toggle long user</button><button onClick={()=>setAttached(v=>!v)}>Toggle attachment</button><button onClick={()=>setExtraFile(v=>!v)}>Toggle extra file</button><button onClick={()=>setStatus("completed")}>Complete</button><button onClick={()=>setStatus("error")}>Fail</button><button onClick={()=>setStatus("running")}>Run again</button></div>
     <ConversationWindow rows={process.rows} hasOlder={false} hasNewer={false} loadOlder={noop} loadNewer={noop} jumpToLatest={()=>{}} onVisibleGroups={()=>{}} pageError=""

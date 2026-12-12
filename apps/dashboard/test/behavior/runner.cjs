@@ -2,6 +2,7 @@
 const { app, BrowserWindow, clipboard, session } = require("electron");
 const assert = require("node:assert/strict");
 const { on } = require("node:events");
+const observeMotion = require("./observe-motion.cjs");
 const { checkBorderlessLayer } = require("./borderless-layers.cjs");
 // Caption focus ownership, restoration and chart tooltips need native focus.
 const nativeFocusSuites = require("./native-focus-suites.json");
@@ -290,6 +291,8 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.equal(await js("document.querySelector('.reference-editor').textContent"), "Keep through question");
         assert.match(await js("document.querySelector('.input-attachment-draft').textContent"), /question.txt/);
         assert.equal(await js("document.querySelector('.composer-quotes').textContent"), "Remember this quote");
+        assert.deepEqual(await js(`Array.from(document.querySelectorAll('.conversation-compose-box :is(.message-quote-row, .input-attachment-chip)'),
+          item => getComputedStyle(item).transitionDuration)`), ["0s", "0s"], "restoring the draft skips both fades");
         assert.equal(await js("document.querySelector('.permission-picker > button').disabled"), false);
       });
       const request = (id, tool, preview) => ({ request_id: id, session_id: "permissions-a", turn_id: "turn", tool_call_id: id,
@@ -609,7 +612,9 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.match(await js("document.querySelector('.reference-editor').dataset.placeholder"), /插话|steer/i);
         await focus(".reference-editor"); await key("Enter");
         assert.equal((await state()).stops, 0);
+        const checkSwitch = await observeMotion(js, [[".composer-send-icon", "opacity"], [".composer-stop-icon", "opacity"]]);
         await type("steering draft");
+        await checkSwitch();
         await js("behavior.updateComposer({modelSetup:true})");
         assert.equal(await js("document.querySelector('.conversation-send-button[data-mode=send]').disabled"), true);
         await js("behavior.updateComposer({modelSetup:false})");
@@ -623,7 +628,9 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
       await step("an attachment can be sent while stopping", async () => {
         await js("behavior.mountComposer({running:true,stopping:true}); behavior.chooseFile('note.txt')");
         assert.equal(await js("document.querySelector('.conversation-send-button').disabled"), true);
+        const checkChip = await observeMotion(js, [[".input-attachment-chip", "opacity"]]);
         await click(".conversation-attach-button");
+        await checkChip();
         await click(".conversation-send-button[data-mode='send']");
         assert.deepEqual((await state()).sends, [{ text: "", attachments: [
           { attachment_id: "note.txt", name: "note.txt", media_type: "text/plain", size_bytes: 1 },
