@@ -1,17 +1,27 @@
 import { Brain } from "lucide-react";
 import { ICON } from "../icon-size";
 
+import bailianColor from "../../assets/providers/bailian/bailian-color.svg";
 import geminiColor from "../../assets/providers/google/gemini-color.svg";
 import kimiIconRound from "../../assets/providers/kimi/kimi-icon-round.png";
+import volcengineColor from "../../assets/providers/volcengine/volcengine-color.svg";
 
-export type ProviderBrandKind = "kimi" | "deepseek" | "gemini" | "openai" | "openrouter" | "zhipu" | "generic";
+export type ProviderBrandKind = "kimi" | "deepseek" | "gemini" | "openai" | "openrouter" | "zhipu"
+  | "volcengine" | "bailian" | "generic";
+
+const brandImages: Partial<Record<ProviderBrandKind, string>> = {
+  bailian: bailianColor,
+  gemini: geminiColor,
+  kimi: kimiIconRound,
+  volcengine: volcengineColor,
+};
 
 export function providerBrandKind(provider: string | null | undefined): ProviderBrandKind {
   const normalized = String(provider || "").trim().toLowerCase().replaceAll("-", "_");
   if (["kimi", "kimi_coding", "kimi_code"].includes(normalized)) return "kimi";
   if (["deepseek", "deep_seek"].includes(normalized)) return "deepseek";
   if (normalized === "google") return "gemini";
-  if (normalized === "openai") return "openai";
+  if (normalized === "openai" || normalized === "volcengine" || normalized === "bailian") return normalized;
   if (["openrouter", "open_router"].includes(normalized)) return "openrouter";
   if (["zhipu", "zhipuai", "zhipuai_coding_plan", "z_ai"].includes(normalized)) return "zhipu";
   return "generic";
@@ -27,6 +37,7 @@ export function ProviderBrandMark({
   size?: number;
 }) {
   const kind = providerBrandKind(provider);
+  const image = brandImages[kind];
   const classes = className ? `provider-brand-mark ${className}` : "provider-brand-mark";
 
   return (
@@ -36,10 +47,8 @@ export function ProviderBrandMark({
       data-provider-mark={kind}
       style={{ width: size, height: size }}
     >
-      {kind === "kimi" ? (
-        <img alt="" draggable={false} src={kimiIconRound} />
-      ) : kind === "gemini" ? (
-        <img alt="" draggable={false} src={geminiColor} />
+      {image ? (
+        <img alt="" draggable={false} src={image} />
       ) : kind === "deepseek" ? (
         // Official DeepSeek whale silhouette (single filled path) from the
         // Simple Icons "deepseek" glyph (CC0 1.0), retrieved 2026-07-27; see

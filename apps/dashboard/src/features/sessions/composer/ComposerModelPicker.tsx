@@ -12,7 +12,7 @@ import { conversationModelChoices, currentModelDisplayName, modelDisabledReasonL
 
 export type ModelSetup = {
   signedIn: boolean;
-  openSettings: (section: "account" | "base") => void;
+  openSettings: (section: "account" | "models") => void;
 };
 
 export function ComposerModelPicker({
@@ -63,7 +63,7 @@ export function ComposerModelPicker({
           <MenuItem icon={Cloud} onSelect={() => setup.openSettings("account")}>
             {setup.signedIn ? t.models.viewCloud : t.models.signInForCloud}
           </MenuItem>
-          <MenuItem icon={KeyRound} onSelect={() => setup.openSettings("base")}>{t.models.setupPersonalKey}</MenuItem>
+          <MenuItem icon={KeyRound} onSelect={() => setup.openSettings("models")}>{t.models.setupPersonalKey}</MenuItem>
         </Menu>
       ) : <Menu {...menuProps} label={t.models.model} className="conversation-model-menu">
         <MenuLabel>{t.models.model}</MenuLabel>

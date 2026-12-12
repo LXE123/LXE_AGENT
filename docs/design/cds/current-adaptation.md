@@ -103,7 +103,7 @@ CI 每次都运行 [cds-gallery.test.ts](../../../apps/dashboard/test/behavior/c
 
 [页面示例和维护入口](components/dashboard.md)归纳了 Phase 3 的职责划分。[双主题检查](../../../apps/dashboard/test/behavior/gallery-dashboard.cjs)直接使用桌面组件，覆盖以下 LXE 交互。
 
-- 设置导航的选中背景使用 `--fill-selected`，键盘焦点使用 `--focus-shadow-inset`。长标题截断后保留未保存圆点。保存模型凭据时，底栏的提交按钮禁用。
+- 设置导航的选中背景使用 `--fill-selected`，键盘焦点使用 `--focus-shadow-inset`。长标题截断后保留未保存圆点。搜索命中项在页名下方显示目标名称。有改动的区域才显示取消和保存按钮。保存模型凭据时，工作区的保存按钮暂时禁用。
 - 同名模型按凭据来源区分。浏览一个不可用的云端版本时，本机卡片保持原选择。
 - 技能任务的多选项选中后使用 `--accent`。清空示例店铺后，字段旁显示错误。
 - 活动图表切换为折线后仍能用方向键逐日查看，按 Esc 收起提示。

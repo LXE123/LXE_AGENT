@@ -33,6 +33,8 @@ export const setupState = (patch: Partial<DesktopSetupState> = {}): DesktopSetup
     { provider: "deepseek", label: "DeepSeek", configured: false },
     { provider: "kimi_coding", label: "Kimi Coding", configured: true },
     { provider: "openrouter", label: "OpenRouter", configured: false },
+    { provider: "volcengine", label: "火山方舟", configured: true },
+    { provider: "bailian", label: "阿里云百炼", configured: true, workspace_id: "demo" },
   ],
   local_auth_path: "/data/var/config/auth.json",
   local_auth_error: "",

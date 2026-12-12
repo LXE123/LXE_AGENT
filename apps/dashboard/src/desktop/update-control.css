@@ -12,10 +12,9 @@
 .ring-progress { stroke:currentColor; stroke-linecap:round; transition:stroke-dashoffset var(--duration-base) linear; }
 .lxe-update-ring.is-spinning { animation:lxe-update-spin 1s linear infinite; }
 @keyframes lxe-update-spin { to { transform:rotate(270deg); } }
-.desktop-version-updates { display:flex; align-items:center; gap:var(--space-12); min-width:0; margin-right:auto; }
-.desktop-version-updates .desktop-version { flex:none; margin-right:0; }
+.desktop-version-updates { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:var(--space-8); min-width:0; }
 .lxe-update-manual { display:flex; min-width:0; }
-.desktop-settings-modal > form > footer .lxe-update-manual-button {
+.desktop-version-updates .lxe-update-manual-button {
  display:inline-flex; align-items:center; gap:var(--space-6); min-width:0; min-height:var(--control-xs); padding:var(--space-4) var(--space-8);
  border:0; border-radius:var(--radius-sm); background:transparent; color:var(--text-soft); font:inherit; font-size:var(--font-size-small);
  line-height:var(--line-height-read); text-align:left; cursor:pointer;
@@ -24,7 +23,6 @@
 .lxe-update-manual-button:hover:not(:disabled) { background:color-mix(in srgb,var(--text) 7%,transparent); color:var(--text); }
 .lxe-update-manual-button:disabled { cursor:default; opacity:1; }
 .lxe-update-manual-button .lxe-update-ring { position:static; width:16px; height:16px; color:var(--accent); }
-.desktop-settings-modal > form > footer > .desktop-primary-button { flex:none; }
 .lxe-update-dialog p { overflow-wrap:anywhere; }
 .lxe-update-actions { display: contents; }
 .lxe-update-notes { white-space:pre-wrap; }

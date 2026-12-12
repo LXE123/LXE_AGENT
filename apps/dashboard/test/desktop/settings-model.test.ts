@@ -5,9 +5,10 @@ import {
   desktopCloudBindingSwitchAvailable,
   desktopCloudShortcutAvailable,
   desktopSettingsForm,
-  desktopSettingsFormAfterClear,
+  resetSettingsSection,
   selectZiniaoAppCandidate,
-  desktopYacangCredentialsChanged,
+  hasSettingsDraft,
+  hasLocalCredentialDraft, credentialDraftFor, withCredentialDraft,
   ERP_INTEGRATIONS,
   desktopLoggingSinkView,
   desktopSettingsSectionHasForm,
@@ -20,10 +21,10 @@ const text = ZH_TEXT.desktop;
 
 describe("desktop settings navigation model", () => {
   test("identifies the sections that edit the setup form, including every ERP tab", () => {
-    for (const section of ["status", "account", "appearance", "usage"] as const) {
+    for (const section of ["status", "account", "appearance", "models"] as const) {
       expect(desktopSettingsSectionHasForm(section)).toBe(false);
     }
-    for (const section of ["base", "ziniao", "erp", "feishu", "logging", ...ERP_INTEGRATIONS] as const) {
+    for (const section of ["general", "ziniao", "erp", "feishu", "logging", ...ERP_INTEGRATIONS] as const) {
       expect(desktopSettingsSectionHasForm(section)).toBe(true);
     }
   });
@@ -95,9 +96,8 @@ describe("desktop settings navigation model", () => {
   test("projects saved state without returning secrets", () => {
     const form = desktopSettingsForm(setupState());
 
-    expect(form.localProvider).toBe("kimi_coding");
+    expect(form.credentialDrafts).toEqual({});
     expect(form.workspaceRoot).toBe("/workspace");
-    expect(form.localApiKey).toBe("");
     expect(form.mabangPassword).toBe("");
     expect(form.feishuAppSecret).toBe("");
   });
@@ -105,7 +105,7 @@ describe("desktop settings navigation model", () => {
   test("reports persisted status for every editable menu section", () => {
     const setup = setupState();
 
-    expect(desktopSettingsSectionStatus(text, "base", setup)).toBe(text.sectionStatus.complete);
+    expect(desktopSettingsSectionStatus(text, "general", setup)).toBe(text.base.workspace);
     expect(desktopSettingsSectionStatus(text, "ziniao", setup)).toBe(text.sectionStatus.optional);
     expect(desktopSettingsSectionStatus(text, "mabang", setup)).toBe(text.sectionStatus.incomplete);
     expect(desktopSettingsSectionStatus(text, "feishu", setup)).toBe(text.sectionStatus.configured);
@@ -117,9 +117,9 @@ describe("desktop settings navigation model", () => {
     const form = { ...baseline, mabangPassword: "new-secret" };
 
     expect(desktopSettingsSectionIsDirty("status", form, baseline)).toBe(false);
-    expect(desktopSettingsSectionIsDirty("usage", form, baseline)).toBe(false);
+    expect(desktopSettingsSectionIsDirty("models", form, baseline)).toBe(false);
     expect(desktopSettingsSectionIsDirty("appearance", form, baseline)).toBe(false);
-    expect(desktopSettingsSectionIsDirty("base", form, baseline)).toBe(false);
+    expect(desktopSettingsSectionIsDirty("general", form, baseline)).toBe(false);
     expect(desktopSettingsSectionIsDirty("mabang", form, baseline)).toBe(true);
     expect(desktopSettingsSectionIsDirty("feishu", form, baseline)).toBe(false);
   });
@@ -229,8 +229,8 @@ test("clearing one platform preserves all other unsaved credentials and settings
   const next = setupState();
   const current = { ...desktopSettingsForm(next), mabangTmsAccount: "draft-tms", mabangTmsPassword: "secret-tms",
     yacangPassword: "secret-yacang", shangmanTenantId: "draft-id", mabangPassword: "secret-mabang",
-    localApiKey: "draft-key", workspaceRoot: "/draft-workspace" };
-  const result = desktopSettingsFormAfterClear(current, next, "mabangTms");
+    credentialDrafts: { deepseek: { apiKey: "draft-key", workspaceId: "" } }, workspaceRoot: "/draft-workspace" };
+  const result = resetSettingsSection(current, next, "mabangTms");
   expect(result).toEqual({ ...current, mabangTmsAccount: "", mabangTmsPassword: "" });
   expect(current.mabangTmsPassword).toBe("secret-tms");
 });
@@ -239,6 +239,29 @@ test("ERP settings only track credentials after Vietnam parameters move to the t
   const setup = setupState();
   const form = desktopSettingsForm(setup);
   expect(Object.keys(form).filter(key => key.startsWith("vietnam"))).toEqual([]);
-  expect(desktopYacangCredentialsChanged(form, setup)).toBe(false);
-  expect(desktopYacangCredentialsChanged({ ...form, yacangPassword: "new password" }, setup)).toBe(true);
+  expect(hasSettingsDraft(form, form, "yacang")).toBe(false);
+  expect(hasSettingsDraft({ ...form, yacangPassword: "new password" }, form, "yacang")).toBe(true);
+});
+
+test("model and device credentials mark their own sections independently of workspace changes", () => {
+  const setup = setupState();
+  const baseline = desktopSettingsForm(setup);
+  const bailian = { provider: "bailian" as const, label: "Bailian", workspace_id: "ws", configured: true };
+  const kimi = setup.local_model_providers[1]!;
+  let form = withCredentialDraft(baseline, bailian, { apiKey: "   " });
+  expect(desktopSettingsSectionIsDirty("models", form, baseline)).toBe(false);
+  form = withCredentialDraft(form, bailian, { workspaceId: "" });
+  expect(desktopSettingsSectionIsDirty("models", form, baseline)).toBe(true);
+  form = withCredentialDraft(form, kimi, { apiKey: "fixture" });
+  expect(credentialDraftFor(form, bailian)).toEqual({ apiKey: "", workspaceId: "" });
+  form = withCredentialDraft(form, bailian, { workspaceId: "ws" });
+  expect(credentialDraftFor(form, kimi).apiKey).toBe("fixture");
+  expect(hasLocalCredentialDraft(form)).toBe(true);
+  expect(hasSettingsDraft(form, baseline)).toBe(false);
+  expect(desktopSettingsSectionIsDirty("account", form, baseline)).toBe(false);
+  expect(desktopSettingsSectionIsDirty("account", form, baseline, true)).toBe(true);
+  form = withCredentialDraft(form, kimi, null);
+  form.workspaceRoot = "/another";
+  expect(hasLocalCredentialDraft(form)).toBe(false);
+  expect(desktopSettingsSectionIsDirty("general", form, baseline)).toBe(true);
 });

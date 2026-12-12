@@ -28,7 +28,7 @@ export function DesktopAppearancePanel({
         headingRef={headingRef}
         title={t.desktop.sectionTitles.appearance}
       />
-      <div className="desktop-setting-row">
+      <div data-setting="theme" className="desktop-setting-row">
         <div className="desktop-setting-copy"><strong>{t.desktop.appearance.themeAria}</strong><p>{t.desktop.appearance.themeHint}</p></div>
         <SegmentedControl className="desktop-appearance-options" label={t.desktop.appearance.themeAria} value={theme}
           options={THEME_VALUES.map(value => {
@@ -37,7 +37,7 @@ export function DesktopAppearancePanel({
           })}
           onChange={onThemeChange} />
       </div>
-      <div className="desktop-setting-row">
+      <div data-setting="font" className="desktop-setting-row">
         <div className="desktop-setting-copy"><strong>{t.desktop.appearance.fontSizeAria}</strong><p>{t.desktop.appearance.fontSizeHint}</p></div>
         <SegmentedControl className="desktop-appearance-options" label={t.desktop.appearance.fontSizeAria} value={fontSize}
           options={FONT_SIZE_VALUES.map(value => {

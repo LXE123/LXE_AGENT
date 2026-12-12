@@ -78,7 +78,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
   await step("appearance settings send the selected mode, including a return to system", async () => {
     await load("?app=1&workspaces=1&contracts=1&theme=system&language=en");
     await click(".sidebar-settings-button");
-    await click(".desktop-settings-nav-item");
+    await click(".desktop-settings-nav-item[data-section=appearance]");
     await waitFor("Boolean(document.querySelector('.desktop-appearance-panel'))", "appearance settings");
     // The selected font-size segment stays mounted and selected across theme changes.
     // Sample in the native appearance callback, before the click helper waits for paint.
@@ -109,6 +109,12 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
       assert.equal(await js("document.documentElement.dataset.theme"), resolved);
       if (resolved !== previousTheme) assert.notEqual(sample.actual, previous, mode);
     }
+    await click(".desktop-settings-nav-item");
+    await click(".desktop-general-panel .language-switch input[value=zh]");
+    await waitFor("document.querySelector('.desktop-settings-content h3')?.textContent === '通用'", "language applied immediately");
+    assert.equal(await js("document.querySelectorAll('.desktop-settings-modal button[type=submit], .desktop-settings-dirty-dot').length"), 0);
+    await click(".desktop-general-panel .language-switch input[value=en]");
+    await waitFor("document.querySelector('.desktop-settings-content h3')?.textContent === 'General'", "English restored");
   });
   for (const platform of ["darwin", "win32"]) {
     await step(`${platform}: every destination shares one rounded canvas in both themes`, async () => {

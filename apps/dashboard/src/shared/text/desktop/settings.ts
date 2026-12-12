@@ -9,8 +9,9 @@ export const desktopSettingsZh = {
   closeNotice: "关闭提示",
   interfaceLanguage: "界面语言",
   integrationsGroup: "业务集成",
-  preferencesGroup: "偏好与账户",
-  computerGroup: "这台电脑",
+  preferencesGroup: "偏好设置",
+  modelsGroup: "账号与模型",
+  computerGroup: "系统",
   searchSettings: "搜索设置",
   clearSearch: "清除搜索",
   noSettingsFound: "没有匹配的设置项",
@@ -25,14 +26,14 @@ export const desktopSettingsZh = {
     status: "运行状态",
     appearance: "外观",
     cloud: "公司云端",
-    base: "模型设置",
-    usage: "额度",
+    general: "通用",
+    models: "模型与额度",
     ziniao: "紫鸟自动化",
     mabang: "马帮",
     shangman: "上马 ERP",
     mabangTms: "马帮 TMS",
     yacang: "雅仓",
-    feishu: "飞书",
+    feishu: "飞书集成",
     logging: "日志与排障"
   },
   sectionStatus: {
@@ -43,6 +44,9 @@ export const desktopSettingsZh = {
     optional: "可选"
   },
   confirm: {
+    discardTitle: "放弃未保存的修改？",
+    discardDescription: "关闭设置会清除还没提交的内容。已保存的设置不受影响。",
+    discardConfirm: "放弃并关闭",
     diagnosticTitle: "开启排障日志？",
     clearTitle: (label: string) => `清除${label}配置？`,
     deleteKeyTitle: (label: string) => `删除 ${label} 本地 Key？`,
@@ -59,14 +63,20 @@ export const desktopSettingsZh = {
     skip: "暂时跳过"
   },
   settings: {
-    applying: "正在应用配置…",
+    saved: (label: string) => `已保存${label}`,
+    saveWorkspace: "保存工作区",
+    generalHint: "选择界面语言和新会话的默认工作区。",
+    advanced: "高级设置",
+    danger: "危险操作",
+    balance: "DeepSeek 余额",
     saving: "保存中…",
-    submit: "保存设置"
+    submit: "保存"
   },
   appearance: {
     description: "让界面适合你的阅读习惯。更改会立即生效。",
     themeHint: "选择浅色、深色，或跟随系统外观。",
     fontSizeHint: "调整界面和对话中的文字大小。",
+    languageHint: "选择菜单、按钮和提示使用的语言。",
     fontSizeAria: "字体大小",
     themeAria: "外观主题"
   },
@@ -114,8 +124,9 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
   closeNotice: "Dismiss notice",
   interfaceLanguage: "Interface language",
   integrationsGroup: "Integrations",
-  preferencesGroup: "Preferences & account",
-  computerGroup: "This computer",
+  preferencesGroup: "Preferences",
+  modelsGroup: "Account & models",
+  computerGroup: "System",
   searchSettings: "Search settings",
   clearSearch: "Clear search",
   noSettingsFound: "No matching settings",
@@ -130,14 +141,14 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
     status: "Runtime status",
     appearance: "Appearance",
     cloud: "Company cloud",
-    base: "Model settings",
-    usage: "Usage",
+    general: "General",
+    models: "Models & balance",
     ziniao: "ZiNiao automation",
     mabang: "Mabang",
     shangman: "Shangman ERP",
     mabangTms: "Mabang TMS",
     yacang: "Yacang",
-    feishu: "Feishu",
+    feishu: "Feishu integration",
     logging: "Logs & diagnostics"
   },
   sectionStatus: {
@@ -148,6 +159,9 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
     optional: "Optional"
   },
   confirm: {
+    discardTitle: "Discard unsaved changes?",
+    discardDescription: "Closing settings will discard pending changes. Saved settings will stay as they are.",
+    discardConfirm: "Discard and close",
     diagnosticTitle: "Enable diagnostic logs?",
     clearTitle: (label: string) => `Clear ${label} settings?`,
     deleteKeyTitle: (label: string) => `Delete the local ${label} key?`,
@@ -164,14 +178,20 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
     skip: "Skip for now"
   },
   settings: {
-    applying: "Applying configuration…",
+    saved: (label: string) => `${label} saved`,
+    saveWorkspace: "Save workspace",
+    generalHint: "Choose the interface language and the default workspace for new sessions.",
+    advanced: "Advanced settings",
+    danger: "Danger zone",
+    balance: "DeepSeek balance",
     saving: "Saving…",
-    submit: "Save settings"
+    submit: "Save"
   },
   appearance: {
     description: "Make the interface comfortable to read. Changes apply immediately.",
     themeHint: "Choose a light or dark appearance, or follow your system.",
     fontSizeHint: "Adjust text size across the interface and conversations.",
+    languageHint: "Choose the language for menus, buttons and prompts.",
     fontSizeAria: "Font size",
     themeAria: "Appearance theme"
   },
@@ -206,4 +226,26 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
     failed: "Write failed",
     notStarted: "Not started"
   },
+};
+
+// Search accepts both languages even before the user switches the interface.
+export const settingsSearchTerms = {
+  language: ["语言", "language", "中文", "English"],
+  workspace: ["工作区", "workspace", "默认目录"],
+  theme: ["主题", "深色", "浅色", "theme", "dark", "light"],
+  font: ["字体", "字号", "font size"],
+  account: ["登录", "飞书登录", "sign in", "Feishu login"],
+  device: ["设备绑定", "device", "lxe-enroll"],
+  credentials: ["API Key", "密钥", "本地模型", "模型设置", "model settings"],
+  bailian: ["百炼"],
+  balance: ["余额", "额度", "balance"],
+  cache: ["缓存", "cache"],
+  company: ["紫鸟", "ziniao"],
+  appPath: ["客户端", "应用路径"],
+  driver: ["驱动", "webdriver", "chromedriver"],
+  feishu: ["飞书", "Feishu", "机器人"],
+  version: ["版本", "更新", "update"],
+  profile: ["排障", "diagnostic"],
+  retention: ["保留", "retention"],
+  logs: ["日志目录", "log directory"],
 };

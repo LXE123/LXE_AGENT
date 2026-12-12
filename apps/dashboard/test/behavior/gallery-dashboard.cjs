@@ -11,7 +11,7 @@ module.exports = async function checkDashboard({ theme, js, wait, click, tabTo, 
     return {
       truncated: title.clientWidth > 0 && title.scrollWidth > title.clientWidth && getComputedStyle(title).textOverflow === 'ellipsis',
       dotVisible: dot.width > 0 && title.getBoundingClientRect().right <= dot.left + 1 && dot.right <= row.getBoundingClientRect().right,
-      blocked: document.querySelector('.gallery-settings footer [type=submit]').disabled,
+      blocked: document.querySelector('.gallery-settings .desktop-section-actions [type=submit]').disabled,
     };
   })()`);
   assert.deepEqual(layout, { truncated: true, dotVisible: true, blocked: true });
@@ -23,10 +23,24 @@ module.exports = async function checkDashboard({ theme, js, wait, click, tabTo, 
   await key("Tab");
   assert.equal((await measure(".desktop-settings-nav-item:focus-visible")).shadow, await token("--focus-shadow-inset", "boxShadow"));
   await click(search);
+  await insertText("语言");
+  await wait("document.querySelector('.desktop-search-match')?.textContent === '界面语言'");
+  assert.ok(await js(`(() => {
+    const row = document.querySelector('.desktop-settings-nav-item');
+    const hint = row.querySelector('.desktop-search-match').getBoundingClientRect();
+    return hint.height > 1 && hint.right <= row.querySelector('.desktop-settings-dirty-dot').getBoundingClientRect().left + 1
+      && row.scrollWidth <= row.clientWidth;
+  })()`));
+  await key("Escape");
+  await wait("document.querySelector('.desktop-settings-nav-item.active .desktop-settings-dirty-dot')");
   await insertText("no-matching-setting");
   await wait("document.querySelector('.desktop-settings-search-empty') && !document.querySelector('.desktop-settings-nav-item')");
   await click(".desktop-settings-search button");
   await wait("document.querySelector('.desktop-settings-nav-item.active .desktop-settings-dirty-dot')");
+  await js("document.querySelectorAll('.gallery-settings input[role=switch]')[1].click()");
+  await wait("document.querySelector('.gallery-settings .desktop-section-actions [type=submit]:enabled')");
+  await click(".gallery-settings .desktop-section-actions [type=submit]");
+  await wait("!document.querySelector('.gallery-settings .desktop-settings-dirty-dot, .gallery-settings [type=submit]')");
   passed.push(`dashboard/${theme}: settings keyboard focus, empty search and restored selection`);
 
   await showPage("models");

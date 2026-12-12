@@ -18,7 +18,7 @@ export function CloudModelCache() {
     finally { setBusy(false); }
   }
   return <>
-    <div className="desktop-cloud-cache">
+    <div className="desktop-cloud-cache" data-setting="cache" tabIndex={-1}>
       <p className="desktop-form-hint">{t.cacheHint}</p>
       <Button disabled={busy} onClick={() => setConfirming(true)}>{t.clearCache}</Button>
     </div>

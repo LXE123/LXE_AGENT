@@ -65,6 +65,13 @@ export function createDashboardContractFixture(calls: Call[]) {
     onCloudStateChanged: (listener: (state: DesktopCloudState) => void) => { cloudListeners.add(listener); return () => { cloudListeners.delete(listener); }; },
     openCloudDestination: async destination => { await record("openCloudDestination", destination); },
     clearCloudModelCache: async () => { await record("clearCloudModelCache"); return structuredClone(cloud); },
+    getUsageBalance: async () => ({ status: "unconfigured", balances: [], source: "local", updated_at: null, error: null }),
+    deleteLocalModelCredential: async provider => {
+      await record("deleteLocalModelCredential", provider);
+      setup = { ...setup, local_model_providers: setup.local_model_providers.map(row =>
+        row.provider === provider ? { ...row, configured: false } : row) };
+      return structuredClone(setup);
+    },
     saveLocalModelCredential: async input => { await record("saveLocalModelCredential", input); setup = { ...setup,
       local_model_providers: setup.local_model_providers.map(row => row.provider === input.provider ? { ...row, configured: true } : row) }; return structuredClone(setup); },
     selectSyntheticPerformerSources: async kind => { await record("selectSyntheticPerformerSources", kind); return { kind, selection_id: "source-handle", display_path: "Fixture media", selected_count: 1 }; },

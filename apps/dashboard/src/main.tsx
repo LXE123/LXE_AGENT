@@ -156,7 +156,7 @@ function App({
           activeSection={activeSection}
           label={t.nav.aria}
           onNavigate={navigate}
-          footer={<SidebarStatus onOpen={() => onOpenDesktopSettings?.("status")} />}
+          footer={<SidebarStatus onOpen={() => onOpenDesktopSettings?.()} />}
         />}
         sidebar={<SessionSidebar sidebar={sidebar} data={workspace.sidebar} actions={workspace.actions} />}
         resizer={<SidebarResizer expanded={sidebarAvailable && sidebar.expanded} storage={browserStorage()} />}

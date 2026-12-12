@@ -4,7 +4,7 @@ export const desktopCloudZh = {
     networkIdentity: "通过公司内网识别此设备", wireguardIdentity: "通过 WireGuard 设备接入",
     notConnected: "未连接云端", signInHint: "登录后同步公司模型、业务权限和公司页面入口。",
     importDevice: "在公司内网？导入设备文件",
-    advanced: "高级", advancedHint: "模型缓存、WireGuard 接入",
+    advanced: "高级", advancedHint: "设备绑定",
     unconfiguredBadge: "未配置",
     unsupportedBadge: "平台不支持",
     unsupportedHint: "请使用 Windows 10/11 x64 安装包，或在 Apple Silicon Mac 开发版中导入设备文件。",
@@ -120,7 +120,7 @@ export const desktopCloudZh = {
     expired: "飞书账号会话已失效或已被管理员停用，请重新登录或退出账号", signInAgain: "重新登录", identity: "飞书账号",
     deviceFallback: "已保留此目录的设备绑定。退出飞书账号后即可使用或切换绑定。",
     deviceEnrollmentHint: "如需通过 WireGuard 接入内网，请退出飞书账号，再导入设备文件。",
-    noModel: "此账号暂无可用的公司模型。请联系管理员分配模型，或在模型设置中配置自己的密钥。",
+    noModel: "此账号暂无可用的公司模型。请联系管理员分配模型，或在「模型与额度」中配置自己的密钥。",
     offline: "当前处于离线状态，显示最近一次缓存的账号信息",
     department: "所在部门", missing: "暂无部门信息", syncFailed: "部门同步失败", retry: "重试", loading: "正在读取账号…" },
   usage: {
@@ -136,6 +136,7 @@ export const desktopCloudZh = {
     updatedAt: (time: string) => `更新于 ${time}`,
   },
   status: {
+    version: "应用版本",
     description: "查看桌面核心组件、运行目录和当前后台状态。",
     maintenance: "运行维护",
     maintenanceHint: "查看目录或重新启动桌面后台。",
@@ -154,7 +155,7 @@ export const desktopCloudEn: typeof desktopCloudZh = {
     networkIdentity: "Recognized on the company network", wireguardIdentity: "Connected with WireGuard enrollment",
     notConnected: "Not connected", signInHint: "Sign in to sync company models, permissions, and links to company pages.",
     importDevice: "On the company network? Import a device file",
-    advanced: "Advanced", advancedHint: "Model cache, WireGuard enrollment",
+    advanced: "Advanced", advancedHint: "Device enrollment",
     unconfiguredBadge: "Not configured",
     unsupportedBadge: "Unsupported platform",
     unsupportedHint: "Use the Windows 10/11 x64 installer or the Apple Silicon Mac development build.",
@@ -273,7 +274,7 @@ export const desktopCloudEn: typeof desktopCloudZh = {
     signInAgain: "Sign in again", identity: "Feishu account",
     deviceFallback: "This directory retains its device binding. Sign out of Feishu to use or switch the binding.",
     deviceEnrollmentHint: "To connect through WireGuard, sign out of Feishu and import your device enrollment file.",
-    noModel: "No company model is available for this account. Ask your administrator to assign one, or add your own key in model settings.",
+    noModel: "No company model is available for this account. Ask your administrator to assign one, or add your own key in Models & balance.",
     offline: "Offline — showing cached account info",
     department: "Departments", missing: "No departments", syncFailed: "Department sync failed", retry: "Retry", loading: "Loading account…" },
   usage: {
@@ -289,6 +290,7 @@ export const desktopCloudEn: typeof desktopCloudZh = {
     updatedAt: (time: string) => `Updated at ${time}`,
   },
   status: {
+    version: "App version",
     description: "View the desktop core components, runtime directories, and current background status.",
     maintenance: "Maintenance",
     maintenanceHint: "Open directories or restart the desktop background services.",

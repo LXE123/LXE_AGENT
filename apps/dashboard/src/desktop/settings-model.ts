@@ -61,19 +61,23 @@ export type DesktopSettingsSection =
   | "status"
   | "account"
   | "appearance"
-  | "base"
-  | "usage"
+  | "general"
+  | "models"
   | "ziniao"
   | "erp"
   | "feishu"
   | "logging";
 
-export type EditableDesktopSettingsSection = Exclude<DesktopSettingsSection, "status" | "appearance" | "usage" | "account">;
+export type EditableDesktopSettingsSection = Exclude<DesktopSettingsSection, "status" | "appearance" | "models" | "account">;
+
+export type ModelProviderInfo = DesktopSetupState["local_model_providers"][number];
+export interface CredentialDraft {
+  apiKey: string;
+  workspaceId: string;
+}
 
 export interface DesktopSettingsFormValue {
-  localProvider: DesktopModelProvider;
-  localApiKey: string;
-  bailianWorkspaceId: string;
+  credentialDrafts: Partial<Record<DesktopModelProvider, CredentialDraft>>;
   workspaceRoot: string;
   ziniaoCompany: string;
   ziniaoUsername: string;
@@ -97,9 +101,7 @@ export interface DesktopSettingsFormValue {
 }
 
 export const desktopSettingsForm = (state: DesktopSetupState): DesktopSettingsFormValue => ({
-  localProvider: state.local_provider,
-  localApiKey: "",
-  bailianWorkspaceId: state.local_model_providers.find(provider => provider.provider === "bailian")?.workspace_id ?? "",
+  credentialDrafts: {},
   workspaceRoot: state.workspace_root,
   ziniaoCompany: state.ziniao.company,
   ziniaoUsername: state.ziniao.username,
@@ -125,7 +127,7 @@ export const desktopSettingsForm = (state: DesktopSetupState): DesktopSettingsFo
 export type DesktopSettingsFormSection = Exclude<EditableDesktopSettingsSection, "erp"> | ErpIntegrationName;
 
 const SECTION_FIELDS: Record<DesktopSettingsFormSection, readonly (keyof DesktopSettingsFormValue)[]> = {
-  base: ["workspaceRoot"],
+  general: ["workspaceRoot"],
   ziniao: [
     "ziniaoCompany",
     "ziniaoUsername",
@@ -147,14 +149,47 @@ export const desktopSettingsSectionHasForm = (
 ): section is EditableDesktopSettingsSection | ErpIntegrationName =>
   section === "erp" || Object.hasOwn(SECTION_FIELDS, section);
 
+// Editor-only drafts. Never include credentials in the shared saveSetup payload.
+export function credentialDraftFor(form: DesktopSettingsFormValue, info: ModelProviderInfo): CredentialDraft {
+  return form.credentialDrafts[info.provider] ?? { apiKey: "", workspaceId: info.workspace_id ?? "" };
+}
+
+export function withCredentialDraft(
+  form: DesktopSettingsFormValue, info: ModelProviderInfo, patch: Partial<CredentialDraft> | null,
+): DesktopSettingsFormValue {
+  const drafts = { ...form.credentialDrafts };
+  const draft = { ...credentialDraftFor(form, info), ...patch };
+  if (!patch || (!draft.apiKey.trim() && draft.workspaceId === (info.workspace_id ?? ""))) {
+    delete drafts[info.provider];
+  } else {
+    drafts[info.provider] = draft;
+  }
+  return { ...form, credentialDrafts: drafts };
+}
+
+export function hasLocalCredentialDraft(form: DesktopSettingsFormValue): boolean {
+  return Object.keys(form.credentialDrafts).length > 0;
+}
+
+export function hasSettingsDraft(
+  form: DesktopSettingsFormValue, baseline: DesktopSettingsFormValue, section?: DesktopSettingsFormSection,
+): boolean {
+  const changed = (field: keyof DesktopSettingsFormValue) => form[field] !== baseline[field];
+  return section ? SECTION_FIELDS[section].some(changed) : Object.values(SECTION_FIELDS).some(fields => fields.some(changed));
+}
+
 export const desktopSettingsSectionIsDirty = (
   section: DesktopSettingsSection | ErpIntegrationName,
   form: DesktopSettingsFormValue,
   baseline: DesktopSettingsFormValue,
-): boolean => desktopSettingsSectionHasForm(section)
-  && (section === "erp"
-    ? ERP_INTEGRATIONS.some((name) => desktopSettingsSectionIsDirty(name, form, baseline))
-    : SECTION_FIELDS[section].some((field) => form[field] !== baseline[field]));
+  enrollmentDraft = false,
+): boolean => {
+  if (section === "account") return enrollmentDraft;
+  if (section === "models") return hasLocalCredentialDraft(form);
+  if (!desktopSettingsSectionHasForm(section)) return false;
+  if (section === "erp") return ERP_INTEGRATIONS.some(name => desktopSettingsSectionIsDirty(name, form, baseline));
+  return hasSettingsDraft(form, baseline, section);
+};
 
 export const desktopSettingsSectionStatus = (
   text: UiText["desktop"],
@@ -162,7 +197,7 @@ export const desktopSettingsSectionStatus = (
   setup: DesktopSetupState,
 ): string => {
   if (section === "erp") return text.erpConfiguredCount(ERP_INTEGRATIONS.filter((name) => setup[name].configured).length, ERP_INTEGRATIONS.length);
-  if (section === "base") return setup.complete ? text.sectionStatus.complete : text.sectionStatus.required;
+  if (section === "general") return text.base.workspace;
   if (section === "logging") return text.logProfiles[setup.logging.profile];
   const integration = setup[section];
   return integration.configured
@@ -172,21 +207,13 @@ export const desktopSettingsSectionStatus = (
       : text.sectionStatus.optional;
 };
 
-// Clearing a platform must leave every other draft (including secrets) untouched.
-export const desktopSettingsFormAfterClear = (
-  current: DesktopSettingsFormValue,
-  next: DesktopSetupState,
-  integration: DesktopIntegrationName,
-): DesktopSettingsFormValue => {
+// Cancel, save and clear all restore exactly one region from the persisted setup.
+export function resetSettingsSection(
+  current: DesktopSettingsFormValue, next: DesktopSetupState, section: DesktopSettingsFormSection,
+): DesktopSettingsFormValue {
   const saved = desktopSettingsForm(next);
-  const fields = integration === "yacang" ? ["yacangMobile", "yacangPassword"] as const : SECTION_FIELDS[integration];
-  return { ...current, ...Object.fromEntries(fields.map((field) => [field, saved[field]])) };
-};
-
-export const desktopYacangCredentialsChanged = (
-  form: DesktopSettingsFormValue,
-  setup: DesktopSetupState,
-): boolean => form.yacangMobile !== setup.yacang.mobile || form.yacangPassword.length > 0;
+  return { ...current, ...Object.fromEntries(SECTION_FIELDS[section].map(field => [field, saved[field]])) };
+}
 
 export function selectZiniaoAppCandidate({ apps, form, saved, platform, manual }: {
   apps: readonly DesktopZiniaoApp[];

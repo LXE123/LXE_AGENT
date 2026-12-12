@@ -53,6 +53,13 @@ describe("ProviderBrandMark", () => {
     expect(`${kimi}${deepseek}${gemini}${openai}${openrouter}${zhipu}`).not.toMatch(/https?:\/\//u);
   });
 
+  test.each(["volcengine", "bailian"])("renders the bundled %s color mark without a network request", provider => {
+    const mark = renderToStaticMarkup(<ProviderBrandMark provider={provider} />);
+    expect(mark).toContain(`data-provider-mark="${provider}"`);
+    expect(mark).toContain(`${provider}-color.svg`);
+    expect(mark).not.toMatch(/https?:\/\/|lucide-brain/u);
+  });
+
   test("keeps the Kimi icon scalable at compact status sizes", () => {
     for (const size of [16, 20, 24]) {
       const kimi = renderToStaticMarkup(<ProviderBrandMark provider="kimi-code" size={size} />);
