@@ -27,10 +27,10 @@ test("saving omits untouched credentials and keeps platform-specific app selecti
   form.ziniaoVersion = "v5";
   form.ziniaoCompany = "company";
   form.feishuAppSecret = "new-secret";
-  expect(desktopSettingsInput(form, setup, "darwin").ziniao?.app_version).toBe("v6");
+  expect(desktopSettingsInput(form, setup, "darwin").ziniao).toMatchObject({ action: "save", app_version: "v6" });
   const windows = desktopSettingsInput(form, setup, "win32");
-  expect(windows.ziniao?.app_version).toBe("v5");
-  expect(windows.feishu?.app_secret).toBe("new-secret");
+  expect(windows.ziniao).toMatchObject({ action: "save", app_version: "v5" });
+  expect(windows.feishu).toMatchObject({ action: "save", app_secret: "new-secret" });
 });
 
 test("clearing an integration sends only the target and saved defaults unless a first workspace is needed", () => {
