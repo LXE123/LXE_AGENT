@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 
-module.exports = async ({ win, js, step, load, waitFor, click, delay, rect, move, railWidth }) => {
+module.exports = async ({ win, js, step, load, waitFor, click, delay, rect, move, railWidth, resizeContent, waitForSidebar }) => {
   const preference = () => js("localStorage.getItem('lxe.dashboard.sidebar.expanded')");
   const absent = async () => {
     await waitFor(`document.querySelector('.main-panel')?.getBoundingClientRect().left === ${railWidth + 1}`, "content uses the released sidebar space");
@@ -105,7 +105,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, delay, rect, move
 
   await step("leaving a hover peek cancels it without changing the collapsed preference", async () => {
     await click(".sidebar-toggle-button");
-    move(800, 400); await delay(180);
+    move(800, 400); await waitForSidebar("collapsed");
     const toggle = await rect(".sidebar-toggle-button");
     move(toggle.left + 10, toggle.top + 10);
     await waitFor("document.querySelector('.app-sidebar').classList.contains('is-peek')", "peek opened");
@@ -119,7 +119,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, delay, rect, move
     assert.equal(await js("document.querySelector('.app-sidebar').classList.contains('is-collapsed')"), true);
     assert.equal(await js("document.querySelector('.app-sidebar').checkVisibility({visibilityProperty: true})"), false);
     // A pending hover timer must also be discarded if navigation wins the race.
-    move(800, 400); await delay(180);
+    move(800, 400);
+    await waitFor("!document.querySelector('.sidebar-window-controls:hover')", "pointer left the sidebar toggle");
     move(toggle.left + 10, toggle.top + 10);
     await click(".tab-workbench");
     await delay(220); await absent();
@@ -142,7 +143,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, delay, rect, move
     await js("history.forward()");
     await waitFor("document.querySelector('.tab-sessions').getAttribute('aria-current') === 'page'", "history restores Sessions");
     assert.equal(await preference(), before);
-    win.setContentSize(800, 900); await delay(250);
+    await resizeContent(800, 900);
     assert.equal(await js("document.querySelector('.sidebar-dismiss').checkVisibility()"), true);
     await click(".tab-capabilities"); await absent();
     await click(".sidebar-settings-button");
@@ -151,7 +152,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, delay, rect, move
     await click(".tab-sessions");
     assert.equal(await js("document.querySelector('.app-sidebar').checkVisibility()"), true);
     assert.equal(await preference(), before);
-    win.setContentSize(1200, 900); await delay(250);
+    await resizeContent(1200, 900);
     await waitFor("document.querySelectorAll('.workspace-group').length === 3", "workspace list restored");
     const shop = '.workspace-group[data-workspace-directory="/fixture/shop"] .workspace-group-toggle';
     if (await js(`document.querySelector(${JSON.stringify(shop)}).getAttribute('aria-expanded') === 'true'`)) await click(shop);
