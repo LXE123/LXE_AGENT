@@ -6,7 +6,7 @@ import { DocumentViewer } from "./DocumentViewer";
 import { FileTree } from "./FileTree";
 import { BrowserPanel, StartPanel, TerminalPanel, toolBridge } from "./ToolPanels";
 import { focusSelectedTab, PreviewTabs, tabId } from "./PreviewTabs";
-import { closeTab, openStartTab, openToolTab, resizePreview, type PreviewLayout, type PreviewTab, type previewPanelState } from "./layout-state";
+import { closeTab, openStartTab, openToolTab, type PreviewLayout, type PreviewTab, type previewPanelState } from "./layout-state";
 import { forgetReadingTab, readingState } from "./reading-state";
 
 type Props = {
@@ -16,7 +16,6 @@ type Props = {
   id: string;
   slide: boolean;
   surfaceRef: RefObject<HTMLElement | null>;
-  frame: RefObject<HTMLDivElement | null>;
   hideRef: RefObject<HTMLButtonElement | null>;
   toolError: string;
   setToolError(error: string): void;
@@ -26,30 +25,6 @@ type Props = {
   open(ref: SessionFileRef, name: string, target: "sidebar"): Promise<void>;
   canonicalize(ref: SessionFileRef, info: FileMetadata): void;
 };
-
-function PreviewResizer({ panel, frame, update }: Pick<Props, "panel" | "frame" | "update">) {
-  const t = useUiText().filePreview;
-  const resize = (width: number) => update(layout => resizePreview(layout, width, panel.maxWidth));
-  return <div className="file-preview-resizer" role="separator" tabIndex={0} aria-label={t.resize}
-    aria-orientation="vertical" aria-valuenow={Math.round(panel.width)} aria-valuemin={panel.minWidth} aria-valuemax={panel.maxWidth}
-    onKeyDown={event => {
-      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-      event.preventDefault();
-      resize(panel.width + (event.key === "ArrowLeft" ? 20 : -20));
-    }}
-    onPointerDown={event => {
-      event.preventDefault();
-      event.currentTarget.setPointerCapture(event.pointerId);
-    }}
-    onPointerMove={event => {
-      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-        resize((frame.current?.getBoundingClientRect().right ?? 0) - event.clientX);
-      }
-    }}
-    onPointerUp={event => {
-      if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-    }} />;
-}
 
 function panelShortcut(event: KeyboardEvent<HTMLElement>, close: () => void) {
   const mac = window.lxe?.desktop?.platform === "darwin" || /Mac/.test(navigator.platform);
@@ -87,7 +62,7 @@ function PreviewContent({ sessionId, tab, createTool, restart, open, canonicaliz
 // Keep streaming conversation children outside this boundary. The viewer still
 // receives its own file updates and a new layout for every explicit open.
 export const PreviewPanel = memo(function PreviewPanel({
-  sessionId, layout, panel, id, frame, surfaceRef, slide, hideRef, toolError, setToolError, update, cancelPendingOpen, hide, open, canonicalize,
+  sessionId, layout, panel, id, surfaceRef, slide, hideRef, toolError, setToolError, update, cancelPendingOpen, hide, open, canonicalize,
 }: Props) {
   const { filePreview: t, manualTools } = useUiText();
   const { active } = panel;
@@ -134,7 +109,6 @@ export const PreviewPanel = memo(function PreviewPanel({
   }
 
   return <>
-    {panel.resizable && <PreviewResizer panel={panel} frame={frame} update={update} />}
     <aside ref={surfaceRef} inert={!panel.visible} className="file-sidebar tool-sidebar-theme" tabIndex={-1} aria-label={t.toggle}
       onKeyDown={event => panelShortcut(event, () => { if (active) void close(active.key); })}>
       {panel.visible && <PreviewTabs id={id} layout={layout} panel={panel} tabsRef={tabsRef} hideRef={hideRef}

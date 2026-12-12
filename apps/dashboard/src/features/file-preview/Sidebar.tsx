@@ -1,4 +1,5 @@
 import { IconButton } from "../../shared/ui/button";
+import { useSidebarDrag } from "../../shared/use-sidebar-drag";
 import { SidebarExpanded } from "../../shared/app-frame";
 import { useExitPresence } from "../../shared/ui/use-exit-presence";
 import { ConversationPane } from "./ConversationPane";
@@ -9,7 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useR
 import { PanelRight } from "lucide-react";
 import type { FileMetadata, SessionFileRef } from "@lxe/desktop-protocol";
 import { useUiText } from "../../shared/i18n";
-import { openToolTab, openTab, previewPanelState, restoreLayout, togglePreview, type PreviewLayout, type PreviewTab } from "./layout-state";
+import { openToolTab, openTab, previewPanelState, resizePreview, restoreLayout, togglePreview, type PreviewLayout, type PreviewTab } from "./layout-state";
 import { filesApi } from "./api";
 import { ImagePreviewDialog } from "../../shared/ui/image-preview-dialog";
 import { DocumentViewer, viewModes } from "./DocumentViewer";
@@ -27,7 +28,7 @@ export function PreviewHeaderActions() {
   return <div className="file-header-actions"><IconButton size="sm" icon={PanelRight} ref={panel.toggleRef} label={t.toggle} aria-expanded={false} onClick={panel.toggle} /></div>;
 }
 export function FilePreviewLayout({ sessionId, children }: { sessionId: string; children: ReactNode }) {
-  const toolsText = useUiText().manualTools;
+  const { manualTools: toolsText, filePreview } = useUiText();
   const frame = useRef<HTMLDivElement>(null), sessionNow = useRef(sessionId);
   sessionNow.current = sessionId;
   const [layouts, setLayouts] = useState<Record<string, PreviewLayout>>({}), [room, setRoom] = useState(1000);
@@ -151,19 +152,40 @@ export function FilePreviewLayout({ sessionId, children }: { sessionId: string; 
     });
     return () => { unsubscribe?.(); decoding.clear(); };
   }, [toolsText.browser]);
-  const panel = useMemo(() => previewPanelState(layout, sessionId, room), [layout, sessionId, room]);
+  const savedPanel = useMemo(() => previewPanelState(layout, sessionId, room), [layout, sessionId, room]);
+  const resize = (width: number) => update(current => resizePreview(current, width, savedPanel.maxWidth));
+  const drag = useSidebarDrag({
+    side: "right", owner: savedPanel.full ? null : sessionId, visible: savedPanel.visible,
+    width: savedPanel.width, minWidth: savedPanel.minWidth, maxWidth: savedPanel.maxWidth,
+    commit: resize,
+    setExpanded(shown) {
+      cancelPendingOpen();
+      focusToggle.current = true;
+      update(current => ({ ...current, shown }));
+    },
+  });
+  const panel = drag.width === savedPanel.width ? savedPanel : { ...savedPanel, width: drag.width };
   const left = useContext(SidebarExpanded);
   // A browser guest must detach immediately. Never retain content across sessions or tab closures.
   const exit = useExitPresence<HTMLElement>(panel.visible, sessionId);
   const slide = !!panel.active && panel.active.kind !== "browser" && panel.active.kind !== "terminal";
   return <Context.Provider value={controls}>
     <div className={`file-layout${panel.visible ? " has-preview" : ""}${panel.full ? " preview-full" : ""}`}
-      ref={frame} style={{ "--preview-width": `${panel.width}px` } as React.CSSProperties}>
+      ref={frame} data-preview-resizing={drag.dragging || undefined} style={{ "--preview-width": `${panel.width}px` } as React.CSSProperties}>
       <ConversationPane session={sessionId} left={left} right={panel.visible} full={panel.visible && panel.full}>
         {children}
       </ConversationPane>
+      {(panel.resizable || drag.dragging) && <div className="file-preview-resizer" hidden={!panel.resizable}
+        role="separator" tabIndex={0} aria-label={filePreview.resize} aria-orientation="vertical"
+        aria-valuenow={Math.round(panel.width)} aria-valuemin={panel.minWidth} aria-valuemax={panel.maxWidth}
+        onKeyDown={event => {
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          event.preventDefault();
+          resize(panel.width + (event.key === "ArrowLeft" ? 20 : -20));
+        }}
+        {...drag.bindings} />}
       {exit.present && (panel.visible || slide) && <PreviewPanel surfaceRef={exit.ref} slide={slide}
-        sessionId={sessionId} layout={layout} panel={panel} id={id} frame={frame} hideRef={hideRef}
+        sessionId={sessionId} layout={layout} panel={panel} id={id} hideRef={hideRef}
         toolError={toolError} setToolError={setToolError} update={update} cancelPendingOpen={cancelPendingOpen}
         hide={controls.toggle} open={open} canonicalize={canonicalize} />}
     </div>

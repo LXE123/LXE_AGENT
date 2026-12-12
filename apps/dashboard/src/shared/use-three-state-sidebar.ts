@@ -108,22 +108,16 @@ export function useThreeStateSidebar(storage?: Storage, available = true) {
     clearCloseTimer();
   }, [clearCloseTimer, clearOpenTimer]);
 
-  const toggle = useCallback(() => {
+  const setExpanded = useCallback((next: boolean) => {
     if (!available) return;
     clearOpenTimer();
     clearCloseTimer();
-    if (collapsed) {
-      peekSuppressedRef.current = false;
-      keyboardModeRef.current = false;
-      setPeekOpen(false);
-      setCollapsed(false);
-      return;
-    }
-    peekSuppressedRef.current = true;
+    peekSuppressedRef.current = !next;
     keyboardModeRef.current = false;
     setPeekOpen(false);
-    setCollapsed(true);
-  }, [available, clearCloseTimer, clearOpenTimer, collapsed]);
+    setCollapsed(!next);
+  }, [available, clearCloseTimer, clearOpenTimer]);
+  const toggle = useCallback(() => setExpanded(collapsed), [collapsed, setExpanded]);
 
   const openForSearch = useCallback(() => {
     if (available && collapsed && !peekOpen) setPeekOpen(true);
@@ -212,6 +206,7 @@ export function useThreeStateSidebar(storage?: Storage, available = true) {
     panelProps,
     panelRef,
     peekOpen: available && peekOpen,
+    setExpanded,
     toggle,
     toggleRef,
     visible: available && mode !== "collapsed",

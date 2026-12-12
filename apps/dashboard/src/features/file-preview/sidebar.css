@@ -51,6 +51,11 @@
 .file-layout.preview-full.has-preview .file-layout-main {
   visibility:hidden;
   pointer-events:none}
+.file-layout[data-preview-resizing],
+.file-layout[data-preview-resizing] * {
+  cursor: col-resize !important;
+  user-select: none;
+}
 .file-preview-resizer {
   position:relative;
   width:5px;

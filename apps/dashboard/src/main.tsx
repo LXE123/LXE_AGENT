@@ -161,7 +161,8 @@ function App({
           footer={<SidebarStatus onOpen={() => onOpenDesktopSettings?.()} />}
         />}
         sidebar={<SessionSidebar sidebar={sidebar} data={workspace.sidebar} actions={workspace.actions} />}
-        resizer={<SidebarResizer expanded={sidebarAvailable && sidebar.expanded} storage={browserStorage()} />}
+        resizer={<SidebarResizer available={sidebarAvailable} mode={sidebar.mode}
+          setExpanded={sidebar.setExpanded} storage={browserStorage()} />}
       >
         <section className="main-panel">
           <section className={`content-panel ${activePage.contentClassName}`}>
