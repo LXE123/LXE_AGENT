@@ -1,6 +1,6 @@
 # 当前 CDS 适配总表
 
-本表记录共享表单字段与选择控件、会话输入框、会话消息、会话导航行和工具调用条在 LXE 中的表现。定时任务页面的独立状态矩阵与实测见[定时任务适配](automations.md)。
+本表记录共享表单字段与选择控件、会话输入框、会话消息、会话导航行、右侧文件预览和工具调用条在 LXE 中的表现。定时任务页面的独立状态矩阵与实测见[定时任务适配](automations.md)。
 
 本表直接手工维护；当前样式以链接的生产源码为准，历史变化通过 Git 查阅。
 
@@ -8,7 +8,7 @@
 
 从仓库根执行 `bun run cds:preview`，打开输出的本地网址。页面并排展示亮暗主题，可输入、选择、Tab 聚焦和展开工具结果；预览 10 分钟后自动关闭，也可 Ctrl+C 结束。
 
-CI 每次都运行 [cds-gallery.test.ts](../../../apps/dashboard/test/behavior/cds-gallery.test.ts)，在亮暗两种主题下用真实鼠标和键盘检查选择控件、会话输入框、会话消息、会话导航行和工具调用条。共享字段的状态在[定时任务页面测试](../../../apps/dashboard/test/features/automations)里检查。不再提交截图和实测记录。
+CI 每次都运行 [cds-gallery.test.ts](../../../apps/dashboard/test/behavior/cds-gallery.test.ts)，在亮暗两种主题下用真实鼠标和键盘检查选择控件、会话输入框、会话消息、会话导航行、右侧文件预览和工具调用条。共享字段的状态在[定时任务页面测试](../../../apps/dashboard/test/features/automations)里检查。不再提交截图和实测记录。
 
 入口源码：[展示页](../../../apps/dashboard/test/behavior/cds-gallery.tsx)、[布局样式](../../../apps/dashboard/test/behavior/cds-gallery.css)、[预览脚本](../../../scripts/cds-gallery.ts)、[交互检查](../../../apps/dashboard/test/behavior/cds-gallery-runner.cjs)。
 
@@ -90,6 +90,14 @@ CI 每次都运行 [cds-gallery.test.ts](../../../apps/dashboard/test/behavior/c
 
 - 已取得的直接导航证据来自 Claude 设置页，Claude 会话导航的专用状态规则未确认。
 - 菜单、工作区标题、搜索结果与状态图标未纳入本轮完整状态矩阵。
+
+## 右侧文件预览
+
+[文件预览](components/file-preview.md)使用实际预览面板和文档查看器。以下均为 LXE 的交互约定，[双主题检查](../../../apps/dashboard/test/behavior/gallery-preview.cjs)使用示例文件验证。
+
+- 标签选中时用 `--surface-popover` 做底色，键盘焦点用 `--focus-shadow-inset`。长文件名截断后仍能看到关闭按钮。
+- 分栏展开再还原时保留原宽度。320 px 窄窗中，标签列表可以横向滚动，工具栏按钮留在可视范围内。
+- 文件缺失时保留错误详情和重新检查入口。按 Delete 关闭标签后，焦点回到相邻文件。
 
 ## 工具调用条
 
