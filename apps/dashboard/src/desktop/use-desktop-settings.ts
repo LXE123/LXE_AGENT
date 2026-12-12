@@ -2,19 +2,18 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
   DesktopCloudDestination, DesktopCloudEnrollmentSelection, DesktopCloudState, DesktopHealth,
-  DesktopModelProvider, DesktopSetupInput, DesktopSetupState,
+  DesktopModelProvider, DesktopSetupState,
 } from "@lxe/desktop-protocol";
 import { useUiText } from "../shared/i18n";
 import { cloudIdentity } from "./cloud-identity";
+import { clearIntegrationInput, desktopSettingsInput, settingsSaveAction } from "./settings-input";
 import type { DesktopConfirmation } from "./confirmation-dialog";
 import { desktopSuccessNotice, type DesktopNoticeState } from "./notice-model";
 import { initialOnboardingDismissed, storeOnboardingDismissed } from "./onboarding-preference";
 import {
-  desktopSettingsForm, desktopSettingsFormAfterClear, desktopSettingsSectionHasForm, desktopYacangCredentialsChanged,
+  desktopSettingsForm, desktopSettingsFormAfterClear,
   type DesktopIntegrationName, type DesktopSettingsFormValue, type DesktopSettingsSection, type ErpIntegrationName,
 } from "./settings-model";
-
-const hasText = (...values: string[]): boolean => values.some((value) => value.trim().length > 0);
 
 export function useDesktopSettings() {
   const queryClient = useQueryClient();
@@ -245,65 +244,6 @@ export function useDesktopSettings() {
       setError(cause instanceof Error ? cause.message : String(cause));
     }
   };
-  const baseInput = (): DesktopSetupInput => ({
-    workspace_root: form.workspaceRoot,
-    logging: { profile: form.logProfile, retention_days: form.logRetentionDays },
-  });
-  const formInput = (): DesktopSetupInput => {
-    const ziniaoTouched = hasText(
-      form.ziniaoCompany,
-      form.ziniaoUsername,
-      form.ziniaoPassword,
-      form.ziniaoAppPath,
-      form.ziniaoWebDriverPath,
-    ) || setup.ziniao.configured;
-    const mabangTmsTouched = hasText(form.mabangTmsAccount, form.mabangTmsPassword) || setup.mabangTms.configured;
-    const yacangTouched = desktopYacangCredentialsChanged(form, setup);
-    const shangmanTouched = hasText(form.shangmanTenantId, form.shangmanUsername, form.shangmanPassword) || setup.shangman.configured;
-    const mabangTouched = hasText(form.mabangAccount, form.mabangPassword) || setup.mabang.configured;
-    const feishuTouched = hasText(form.feishuAppId, form.feishuAppSecret) || setup.feishu.configured;
-    return {
-      ...baseInput(),
-      ...(ziniaoTouched ? {
-        ziniao: {
-          action: "save" as const,
-          company: form.ziniaoCompany,
-          username: form.ziniaoUsername,
-          ...(form.ziniaoPassword ? { password: form.ziniaoPassword } : {}),
-          app_version: desktop.platform === "darwin" ? "v6" : form.ziniaoVersion,
-          app_path: form.ziniaoAppPath,
-          webdriver_path: form.ziniaoWebDriverPath,
-        },
-      } : {}),
-      ...(mabangTmsTouched ? {
-        mabangTms: { action: "save" as const, account: form.mabangTmsAccount,
-          ...(form.mabangTmsPassword ? { password: form.mabangTmsPassword } : {}) },
-      } : {}),
-      ...(yacangTouched ? {
-        yacang: { action: "save" as const, mobile: form.yacangMobile,
-          ...(form.yacangPassword ? { password: form.yacangPassword } : {}) },
-      } : {}),
-      ...(shangmanTouched ? {
-        shangman: { action: "save" as const, tenant_id: form.shangmanTenantId, username: form.shangmanUsername,
-          ...(form.shangmanPassword ? { password: form.shangmanPassword } : {}),
-        },
-      } : {}),
-      ...(mabangTouched ? {
-        mabang: {
-          action: "save" as const,
-          account: form.mabangAccount,
-          ...(form.mabangPassword ? { password: form.mabangPassword } : {}),
-        },
-      } : {}),
-      ...(feishuTouched ? {
-        feishu: {
-          action: "save" as const,
-          app_id: form.feishuAppId,
-          ...(form.feishuAppSecret ? { app_secret: form.feishuAppSecret } : {}),
-        },
-      } : {}),
-    };
-  };
   const saveLocalCredential = async (): Promise<void> => {
     const apiKey = form.localApiKey.trim();
     if (!apiKey || credentialBusy) return;
@@ -341,7 +281,7 @@ export function useDesktopSettings() {
     setSaving(true);
     setError("");
     try {
-      await refreshSetup(await desktop.saveSetup(formInput()));
+      await refreshSetup(await desktop.saveSetup(desktopSettingsInput(form, setup, desktop.platform)));
       closeSettings();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -349,35 +289,17 @@ export function useDesktopSettings() {
       setSaving(false);
     }
   };
+  const saveAction = settingsSaveAction({ section: activeSettingsSection, form, setup, saving, credentialBusy });
   const save = (event: FormEvent): void => {
     event.preventDefault();
-    if (!desktopSettingsSectionHasForm(activeSettingsSection)) return;
-    if (form.logProfile === "diagnostic" && setup.logging.profile !== "diagnostic") {
-      setConfirmation({ kind: "diagnostic" });
-      return;
-    }
-    void persistSetup();
+    if (saveAction === "confirmDiagnostic") setConfirmation({ kind: "diagnostic" });
+    if (saveAction === "save") void persistSetup();
   };
   const performClearIntegration = async (name: DesktopIntegrationName): Promise<void> => {
     setSaving(true);
     setError("");
     try {
-      const input: DesktopSetupInput = {
-        ...(setup.complete ? {
-          workspace_root: setup.workspace_root,
-          logging: {
-            profile: setup.logging.profile,
-            retention_days: setup.logging.retention_days,
-          },
-        } : {
-          ...baseInput(),
-          logging: {
-            profile: setup.logging.profile,
-            retention_days: setup.logging.retention_days,
-          },
-        }),
-        [name]: { action: "clear" },
-      };
+      const input = clearIntegrationInput(form, setup, name);
       await refreshSetup(await desktop.saveSetup(input), name);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -441,7 +363,7 @@ export function useDesktopSettings() {
     status: "ready" as const, desktop, setup, form, health, cloud,
     onboarding: !skipWelcome && !onboardingDismissed,
     appGeneration, settingsOpen, activeSettingsSection, activeErp, sectionHeadingRef,
-    updateCheckRequest, saving, credentialBusy, restarting, confirmation, notice, error,
+    updateCheckRequest, saveAction, saving, credentialBusy, restarting, confirmation, notice, error,
     cloudActivating, cloudEnrollment, cloudEnrollmentError, cloudPassword, cloudBindingDialogOpen,
     actions: {
       openSettings, closeSettings, selectSettingsSection, selectErp: setActiveErp,
