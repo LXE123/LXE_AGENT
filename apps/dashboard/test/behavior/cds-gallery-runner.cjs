@@ -525,8 +525,10 @@ app.whenReady().then(async () => {
       const actions = '#menu-actions', sort = '#menu-sort', popup = '[role="menu"]:popover-open';
       const focused = () => js("document.activeElement.textContent");
       const closed = () => wait("!document.querySelector('.ui-popover:popover-open') && !document.querySelector('[aria-haspopup=menu][aria-expanded=true]')");
-      await click(actions);
-      await wait("document.querySelector('[aria-label=更多操作]:popover-open')");
+      // Input delivery can lag behind the two paint frames in key(). Wait for
+      // the native popover, then check focus immediately without moving it.
+      const opened = label => wait(`!!document.querySelector('[role=menu][aria-label="${label}"]:popover-open')`);
+      await click(actions); await opened("更多操作");
       assert.equal(await focused(), "重命名");
       assert.equal((await measure(popup)).background, await themeColor("--surface-popover"));
       passed.push(`menu/${theme}: click opens the surface and focuses its first item`);
@@ -545,7 +547,7 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.activeElement.id"), "menu-actions");
       passed.push(`menu/${theme}: Escape restores trigger focus`);
 
-      await key("Up");
+      await key("Up"); await opened("更多操作");
       assert.equal(await focused(), "删除");
       await key("Enter"); await closed();
       assert.equal(await js("document.querySelector('#menu-last').textContent"), "最近操作：删除");
@@ -558,15 +560,15 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.activeElement.matches('.sample-inspector summary')"), true);
       passed.push(`menu/${theme}: outside click dismisses and keeps outside focus`);
 
-      await tabTo(actions); await key("Down");
+      await tabTo(actions); await key("Down"); await opened("更多操作");
       assert.equal(await focused(), "重命名");
       await key("Tab"); await closed();
       assert.equal(await js("document.activeElement.id"), "menu-sort");
-      await key("Enter");
+      await key("Enter"); await opened("排序");
       assert.equal(await js("document.activeElement.getAttribute('aria-checked')"), "true");
       assert.ok(await js("(() => { const r = document.querySelector(':popover-open').getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()"));
       await key("Down"); await key("Enter"); await closed();
-      await click(sort);
+      await click(sort); await opened("排序");
       assert.equal(await js("document.querySelector(':popover-open [aria-checked=true] .ui-menu-item-text').textContent"), "按修改时间");
       passed.push(`menu/${theme}: Tab advances to the right-edge radio menu, which fits the viewport`);
       assert.equal(await color(".ui-menu-item-description"), await themeColor("--text-soft"));

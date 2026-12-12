@@ -116,6 +116,79 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
     await click(".desktop-general-panel .language-switch input[value=en]");
     await waitFor("document.querySelector('.desktop-settings-content h3')?.textContent === 'General'", "English restored");
   });
+  await step("shell motion keeps a steady chat width, survives reversals and honors reduced motion", async () => {
+    await load("?app=1&workspaces=1&contracts=1&section=sessions&platform=darwin&language=zh");
+    await waitFor("Boolean(document.querySelector('.reference-editor'))", "conversation ready");
+    const size = win.getContentSize();
+    // At this width the preview overlays the chat with the left sidebar open, and splits with it closed.
+    win.setContentSize(1000, 720);
+    await waitFor("!!document.querySelector('.file-layout.preview-full')", "narrow conversation");
+    const media = value => win.webContents.debugger.sendCommand("Emulation.setEmulatedMedia",
+      { features: [{ name: "prefers-reduced-motion", value }] });
+    win.webContents.debugger.attach("1.3");
+    try {
+      await media("no-preference");
+      await js(`
+        window.motionEvents = new Set();
+        document.addEventListener("transitionrun", event => {
+          if (event.propertyName !== "opacity") return;
+          for (const name of ["app-sidebar", "file-sidebar", "permission-menu", "desktop-settings-modal"]) {
+            if (event.target.classList.contains(name)) motionEvents.add(name);
+          }
+        });
+        window.chatWidths = new Set();
+        const chat = document.querySelector(".file-layout-main");
+        const widths = new ResizeObserver(() => chatWidths.add(chat.offsetWidth));
+        widths.observe(chat);
+        window.finishTransitions = async () => {
+          await Promise.allSettled(document.getAnimations().filter(a =>
+            a.effect.target?.matches?.(".app-content-frame, .app-sidebar, .file-layout-main, .file-sidebar, .permission-menu, .desktop-settings-modal")
+          ).map(a => a.finished));
+        };
+        void 0`);
+      const finish = async () => { await js("finishTransitions()"); await settle(); };
+      await click(".file-header-actions button");
+      await finish();
+      assert.equal(await js("chat.parentElement.matches('.has-preview.preview-full')"), true);
+      await click(".file-panel-hide");
+      await finish();
+      assert.equal(await js("chatWidths.size"), 1, "full-width preview leaves the chat layout unchanged");
+      const toggles = [".sidebar-toggle-button", ".file-header-actions button", ".file-panel-hide", ".sidebar-toggle-button"];
+      for (const toggle of toggles) {
+        await js("chatWidths.clear(); chatWidths.add(chat.offsetWidth); void 0");
+        await click(toggle);
+        await finish();
+        assert.equal(await js("chatWidths.size"), 2, toggle + " has only initial and final layout widths");
+      }
+      await js("widths.disconnect()");
+      const checkLayers = async () => {
+        await click(".permission-picker > button");
+        await click(".permission-picker > button");
+        assert.equal(await js("!!document.querySelector('.permission-menu:popover-open')"), false);
+        await click(".sidebar-settings-button");
+        await click(".desktop-settings-dismiss");
+        await click(".sidebar-settings-button");
+        await finish();
+        assert.equal(await js("document.querySelectorAll('.desktop-settings-modal:modal').length"), 1);
+        await click(".desktop-settings-dismiss");
+        await finish();
+        assert.equal(await js("!!document.querySelector('.desktop-settings-modal')"), false);
+      };
+      await checkLayers();
+      assert.deepEqual(await js("[...motionEvents].sort()"), ["app-sidebar", "desktop-settings-modal", "file-sidebar", "permission-menu"]);
+      await media("reduce");
+      await js("motionEvents.clear()");
+      for (const toggle of toggles) {
+        await click(toggle);
+        assert.equal(await js("chat.getAnimations().length"), 0);
+      }
+      await checkLayers();
+      assert.deepEqual(await js("[...motionEvents]"), []);
+    } finally {
+      win.webContents.debugger.detach();
+      win.setContentSize(...size);
+    }
+  });
   for (const platform of ["darwin", "win32"]) {
     await step(`${platform}: every destination shares one rounded canvas in both themes`, async () => {
       await load(`?app=1&workspaces=1&contracts=1&section=sessions&platform=${platform}&language=zh`);
@@ -200,4 +273,65 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay }) 
       win.setContentSize(1200, 900); await delay(250);
     });
   }
+  await step("both splitters collapse at the edge and reverse within one pointer gesture", async () => {
+    await load("?app=1&workspaces=1&contracts=1&section=sessions&platform=darwin&language=zh");
+    await waitFor("Boolean(document.querySelector('.reference-editor'))", "conversation ready");
+    if (await js("document.querySelector('.app-sidebar').inert")) await click(".sidebar-toggle-button");
+    const rail = await rect(".app-navigation");
+    const input = async (type, x) => {
+      win.webContents.sendInputEvent({ type, button: "left", x, y: 300, clickCount: 1,
+        modifiers: type === "mouseMove" ? ["leftButtonDown"] : [] });
+      await settle();
+    };
+    for (const left of [true, false]) {
+      const selector = left ? ".sidebar-resizer" : ".file-preview-resizer";
+      const pane = left ? ".app-sidebar" : ".file-sidebar";
+      const toggle = left ? ".sidebar-toggle-button" : ".file-header-actions button";
+      if (!left) {
+        // Leave enough room for the right splitter even on small CI displays.
+        await click(".sidebar-toggle-button");
+        if (!await js("!!document.querySelector('.file-sidebar')")) await click(toggle);
+        await waitFor("document.querySelector('.file-preview-resizer')?.ariaValueMax >= 390", "resizable preview");
+        await click(".tools-start-card button");
+      }
+      const tab = "document.querySelector('.file-tab [aria-selected=true]')?.textContent";
+      const selected = await js(tab);
+      const shown = () => js(`!!document.querySelector('${selector}:not([hidden])')`);
+      const center = async () => { const r = await rect(selector); return Math.round(r.left + r.width / 2); };
+      const saved = left ? 310 : 380;
+      const delta = left ? 1 : -1;
+      const x = await center();
+      const target = x + delta * (saved - Math.round((await rect(pane)).width));
+      await input("mouseDown", x);
+      await input("mouseMove", target);
+      await input("mouseUp", target);
+      assert.equal((await rect(pane)).width, saved);
+      const start = await center();
+      const moveTo = width => input("mouseMove", start + delta * (width - saved));
+      await input("mouseDown", start);
+      await moveTo(155);
+      assert.equal((await rect(pane)).width, left ? 256 : 320);
+      await moveTo(75);
+      assert.equal(await shown(), false, selector + " hides before mouseup");
+      assert.deepEqual(await rect(".app-navigation"), rail);
+      if (!left) await waitFor("!document.querySelector('.file-sidebar')", "preview fully unmounted");
+      await moveTo(94);
+      assert.equal(await shown(), false, "small reversals do not reopen the pane");
+      await moveTo(120);
+      assert.equal(await shown(), true, "still holding the same pointer");
+      await moveTo(saved + 10);
+      assert.equal((await rect(pane)).width, saved + 10);
+      await moveTo(60);
+      await input("mouseUp", start + delta * (60 - saved));
+      assert.equal(await shown(), false);
+      const fadingWidth = await js(`document.querySelector('${pane}')?.offsetWidth`);
+      if (fadingWidth) assert.equal(fadingWidth, left ? 256 : 320, "no width jump during the final fade");
+      await click(toggle);
+      assert.equal((await rect(pane)).width, saved, "collapse preserves the last committed width");
+      if (!left) {
+        assert.ok(selected);
+        assert.equal(await js(tab), selected);
+      }
+    }
+  });
 };

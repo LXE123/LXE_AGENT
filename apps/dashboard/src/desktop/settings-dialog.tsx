@@ -4,6 +4,7 @@ import type { DashboardFontSize, DashboardTheme } from "../shared/appearance";
 import { useUiText, type Language } from "../shared/i18n";
 import { IconButton } from "../shared/ui/button";
 import { Dialog } from "../shared/ui/dialog";
+import { useExitPresence } from "../shared/ui/use-exit-presence";
 import { SettingsFeedback } from "./settings-section-form";
 import { desktopSettingsSectionHasForm } from "./settings-model";
 import { CloudBindingDialog } from "./cloud-panel";
@@ -52,9 +53,11 @@ export function DesktopSettingsWorkspace({ settings, preferences }: {
 
 export function DesktopSettingsDialog({ settings, children }: { settings: DesktopSettings; children: ReactNode }) {
   const t = useUiText();
-  const { actions, closeBlocked: busy } = settings;
+  const { actions, closeBlocked: busy, settingsOpen } = settings;
+  const surface = useExitPresence<HTMLDialogElement>(settingsOpen);
+  if (!surface.present) return null;
   return (
-    <Dialog bare className="desktop-settings-modal desktop-settings-theme" aria-label={t.desktop.settingsTitle}
+    <Dialog bare open={settingsOpen} ref={surface.ref} className="desktop-settings-modal desktop-settings-theme" aria-label={t.desktop.settingsTitle}
       busy={busy} onClose={actions.closeSettings}>
       <IconButton icon={X} label={t.desktop.closeSettings} className="desktop-close-button desktop-settings-dismiss"
         disabled={busy} onClick={actions.closeSettings} />

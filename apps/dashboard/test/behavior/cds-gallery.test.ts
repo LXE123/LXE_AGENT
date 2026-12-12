@@ -40,11 +40,15 @@ test("Electron renderer behavior: component gallery states", async () => {
     // Electron on Windows rejects arguments after a URL; keep the URL last.
     resolve(import.meta.dirname, "cds-gallery-runner.cjs"), profile, url,
   ], { env, stdout: "pipe", stderr: "pipe" });
-  const timer = setTimeout(() => child.kill(), 80_000);
+  // Both themes share one Electron process. Slow CI displays can take over 80s
+  // across all 144 checks. Keep the runner's per-interaction deadlines intact.
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; child.kill(); }, 120_000);
   try {
     const [exitCode, stdout, stderr] = await Promise.all([
       child.exited, new Response(child.stdout).text(), new Response(child.stderr).text(),
     ]);
+    if (timedOut) throw new Error(`Component gallery exceeded 120s\n${stdout}\n${stderr}`);
     expect(exitCode, `Component gallery\n${stdout}\n${stderr}`).toBe(0);
     const line = stdout.split("\n").find(line => line.startsWith("LXE_CDS_RESULT="));
     expect(line, `Runner did not report completed checks\n${stdout}\n${stderr}`).toBeDefined();
@@ -62,4 +66,4 @@ test("Electron renderer behavior: component gallery states", async () => {
     if (child.exitCode === null) { child.kill(); await child.exited; }
     rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
   }
-}, 90_000);
+}, 130_000);

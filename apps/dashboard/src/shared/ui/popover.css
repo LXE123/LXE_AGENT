@@ -14,6 +14,23 @@
   box-shadow: var(--shadow-md);
   -webkit-app-region: no-drag;
 }
+/* Leave native anchor placement, keyboard focus and light dismiss in charge.
+   A closing layer is purely visual, including during a quick reopen. */
+@media (prefers-reduced-motion: no-preference) {
+  .ui-popover {
+    transition: opacity var(--duration-fast) var(--ease-out), scale var(--duration-fast) var(--ease-out),
+      display var(--duration-fast) allow-discrete, overlay var(--duration-fast) allow-discrete;
+    transform-origin: left top;
+  }
+  .ui-popover[data-placement="bottom-end"] { transform-origin: right top; }
+  .ui-popover[data-placement="top-start"] { transform-origin: left bottom; }
+  .ui-popover[data-placement="top-end"] { transform-origin: right bottom; }
+  .ui-popover:not(:popover-open) { opacity: 0; pointer-events: none; interactivity: inert; }
+  @starting-style {
+    .ui-popover:popover-open { opacity: 0; scale: .98; }
+  }
+}
+
 .ui-popover[data-placement="bottom-start"] { position-area: bottom span-right; justify-self: start; }
 .ui-popover[data-placement="bottom-end"] { position-area: bottom span-left; justify-self: end; }
 .ui-popover[data-placement="top-start"] { position-area: top span-right; justify-self: start; }
