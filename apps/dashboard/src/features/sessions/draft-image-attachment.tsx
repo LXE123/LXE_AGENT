@@ -1,6 +1,6 @@
 import { Spinner } from "../../shared/ui/spinner";
 import { InlineError } from "../../shared/ui/feedback";
-import { useState } from "react";
+import { useImageDialog } from "../../shared/ui/image-preview-dialog";
 import { Image as ImageIcon, X } from "lucide-react";
 import type { DesktopDraftAttachmentPayload } from "@lxe/desktop-protocol";
 import { ICON } from "../../shared/icon-size";
@@ -12,14 +12,14 @@ export function DraftImageAttachment({ attachment, onRemove }: {
   attachment: DesktopDraftAttachmentPayload; onRemove?: (id: string) => void;
 }) {
   const t = useUiText();
-  const [expanded, setExpanded] = useState(false);
+  const { show, dialog } = useImageDialog();
   const preview = useDraftImagePreviewQuery(attachment.attachment_id, "thumbnail", !attachment.preview_data_url);
   const url = attachment.preview_data_url || preview.data?.data_url;
   const error = queryError(preview.error);
   return <>
     <span className="input-attachment-chip input-attachment-image">
       <button className="turn-file-chip" type="button" title={attachment.name} aria-label={attachment.name}
-        aria-busy={preview.isFetching} onClick={() => setExpanded(true)}>
+        aria-busy={preview.isFetching} onClick={show}>
         {url ? <img className="input-attachment-preview" src={url} alt={attachment.name} />
           : preview.isFetching ? <Spinner size="md" /> : <ImageIcon size={ICON.md} />}
       </button>
@@ -27,6 +27,6 @@ export function DraftImageAttachment({ attachment, onRemove }: {
         onClick={() => onRemove(attachment.attachment_id)}><X size={ICON.xs} /></button> : null}
     </span>
     {error ? <InlineError className="turn-file-error">{attachment.name}: {error}</InlineError> : null}
-    {expanded ? <DraftImagePreview attachment={attachment} onClose={() => setExpanded(false)} /> : null}
+    {dialog && <DraftImagePreview attachment={attachment} dialog={dialog} />}
   </>;
 }

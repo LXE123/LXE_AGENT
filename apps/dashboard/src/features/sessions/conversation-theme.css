@@ -51,6 +51,19 @@
   color: var(--danger);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  :is(.conversation-process-toggle, .image-view-summary) > svg:last-child {
+    transition: transform var(--duration-base) var(--ease-out);
+  }
+  .tool-status-icon[data-reveal] {
+    animation: tool-result-in var(--duration-fast) var(--ease-out);
+  }
+}
+@keyframes tool-result-in {
+  from { opacity: 0; scale: .8; }
+  to { opacity: 1; scale: 1; }
+}
+
 /* A quiet, flat user-message surface; references and metadata inherit the
    same semantic colors without changing assistant messages or bubble geometry. */
 .user-message-preview[data-truncated] {
@@ -88,6 +101,17 @@
   background: var(--surface-popover);
   border-color: var(--border);
   color: var(--text);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .conversation-jump-latest {
+    transition: opacity var(--duration-fast) var(--ease-out), translate var(--duration-base) var(--ease-out);
+    @starting-style { opacity: 0; translate: 0 var(--space-4); }
+  }
+  .conversation-jump-latest[inert] {
+    opacity: 0;
+    translate: 0 var(--space-4);
+    transition-duration: var(--duration-fast);
+  }
 }
 .conversation-jump-latest.conversation-chrome-theme:hover {
   background: color-mix(in srgb, var(--surface-popover) 95%, var(--text));

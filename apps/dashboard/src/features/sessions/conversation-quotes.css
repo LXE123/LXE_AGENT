@@ -30,6 +30,17 @@ pre.quote-preview-content:focus-visible,
 .message-quote-open small { margin-inline-start: auto; color: var(--text-soft); }
 .selection-quote { background: var(--surface-popover); box-shadow: var(--shadow-md); }
 .selection-quote { position: fixed; z-index: var(--layer-overlay); border-radius: var(--radius-lg); overflow: auto; max-height: 60vh; font-size: var(--font-size-ui); }
+@media (prefers-reduced-motion: no-preference) {
+  .selection-quote {
+    transition: opacity var(--duration-fast) var(--ease-out), scale var(--duration-fast) var(--ease-out);
+    @starting-style { opacity: 0; scale: .98; }
+  }
+  .selection-quote[inert] { opacity: 0; scale: .98; }
+  .selection-quote-card {
+    transition: opacity var(--duration-fast) var(--ease-out);
+    @starting-style { opacity: 0; }
+  }
+}
 .selection-quote:has(.selection-quote-card) {
   width: 268px; box-sizing: border-box; border-radius: var(--radius-lg);
 }

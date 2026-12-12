@@ -1,5 +1,6 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { afterFade } from "./use-exit-presence";
 import { Notice } from "./notice";
 import "./toast.css";
 
@@ -12,10 +13,50 @@ interface ToastProps {
   children: ReactNode;
 }
 
+// Bottom-anchored stack. Measure only when the region resizes, never on
+// animation frames. Add the remaining offset if a second toast arrives mid-move.
+function trackStack(region: HTMLElement) {
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let positions = new Map<HTMLElement, number>();
+  const observer = new ResizeObserver(() => {
+    const height = region.clientHeight;
+    const fits = height < window.innerHeight;
+    const wasFit = region.hasAttribute("data-fit");
+    region.toggleAttribute("data-fit", fits);
+    if (wasFit && !fits) region.scrollTop = region.scrollHeight;
+    if (!fits) {
+      positions.clear();
+      return;
+    }
+    const next = new Map<HTMLElement, number>();
+    for (const toast of region.querySelectorAll<HTMLElement>(":scope > .ui-toast:not(:empty)")) {
+      next.set(toast, toast.offsetTop - height);
+    }
+    if (reduced.matches) {
+      positions = next;
+      return;
+    }
+    const style = getComputedStyle(region);
+    for (const [toast, top] of next) {
+      const previous = positions.get(toast);
+      if (previous === undefined || previous === top) continue;
+      toast.animate([{ translate: `0 ${previous - top}px` }, { translate: "0 0" }], {
+        duration: parseFloat(style.getPropertyValue("--duration-base")),
+        easing: style.getPropertyValue("--ease-out").trim(),
+        composite: "add",
+      });
+    }
+    positions = next;
+  });
+  observer.observe(region);
+  return observer;
+}
+
 function createRegion() {
   const element = document.createElement("div");
   element.className = "ui-toast-region";
   element.popover = "manual";
+  const stack = trackStack(element);
 
   // A body-level sibling of showModal() is inert even when painted in the top layer.
   // Move the one live region, preserving its portals, when the active modal changes.
@@ -34,6 +75,7 @@ function createRegion() {
     element, place, users: 0,
     remove() {
       document.removeEventListener("beforetoggle", onDialogToggle, true);
+      stack.disconnect();
       element.remove();
     },
   };
@@ -46,7 +88,10 @@ export function Toast({ tone, onDismiss, duration = 6000, dismissLabel, children
   const [ready, setReady] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const [leaving, setLeaving] = useState(false);
   const dismiss = useEffectEvent(onDismiss);
+  const close = () => setLeaving(true);
 
   useLayoutEffect(() => {
     const region = sharedRegion ??= createRegion();
@@ -72,19 +117,23 @@ export function Toast({ tone, onDismiss, duration = 6000, dismissLabel, children
     if (ready && region) region.scrollTop = region.scrollHeight;
   }, [region, ready]);
 
-  useEffect(() => {
-    if (!ready || hovered || focused || duration === null) return;
-    const timer = window.setTimeout(dismiss, duration);
-    return () => window.clearTimeout(timer);
-  }, [ready, hovered, focused, duration]);
+  useLayoutEffect(() => {
+    if (leaving) return afterFade(ref.current, dismiss);
+  }, [leaving]);
 
-  const toast = <div className="ui-toast" data-tone={tone} role={tone === "danger" ? "alert" : "status"}
+  useEffect(() => {
+    if (!ready || leaving || hovered || focused || duration === null) return;
+    const timer = window.setTimeout(close, duration);
+    return () => window.clearTimeout(timer);
+  }, [ready, leaving, hovered, focused, duration]);
+
+  const toast = <div ref={ref} inert={leaving} className="ui-toast" data-tone={tone} role={tone === "danger" ? "alert" : "status"}
     onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}
     onFocus={() => setFocused(true)} onBlur={event => {
       if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
     }}>
     {(ready || typeof document === "undefined") &&
-      <Notice tone={tone} role="none" onDismiss={onDismiss} dismissLabel={dismissLabel}>{children}</Notice>}
+      <Notice tone={tone} role="none" onDismiss={close} dismissLabel={dismissLabel}>{children}</Notice>}
   </div>;
   if (typeof document === "undefined") return toast;
   return region ? createPortal(toast, region) : null;

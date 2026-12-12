@@ -13,10 +13,12 @@
   pointer-events: none;
 }
 
+/* A shrinking stack must not clip the toast sliding down from its old position. */
+.ui-toast-region[data-fit] { overflow: visible; }
+
 .ui-toast-region:popover-open {
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
 }
 
 .ui-toast {
@@ -27,11 +29,16 @@
   box-shadow: var(--shadow-md);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .ui-toast:not(:empty) { animation: ui-toast-in var(--duration-base) var(--ease-out); }
-}
+/* An empty live region must not move the stack before its text arrives. */
+.ui-toast:not(:empty) ~ .ui-toast:not(:empty) { margin-top: var(--space-8); }
 
-@keyframes ui-toast-in {
-  from { opacity: 0; transform: translateY(var(--space-4)); }
-  to { opacity: 1; transform: translateY(0); }
+@media (prefers-reduced-motion: no-preference) {
+  .ui-toast {
+    transition: opacity var(--duration-base) var(--ease-out), transform var(--duration-base) var(--ease-out);
+  }
+  .ui-toast:empty, .ui-toast[inert] {
+    opacity: 0;
+    transform: translateY(var(--space-4));
+    transition-duration: var(--duration-fast);
+  }
 }

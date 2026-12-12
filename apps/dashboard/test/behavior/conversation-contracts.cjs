@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const observeMotion = require("./observe-motion.cjs");
 const { checkBorderlessLayer } = require('./borderless-layers.cjs');
 module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,focus,settle,state}) => {
   const textClick = async text => { await js(`Array.from(document.querySelectorAll('button')).find(e=>e.textContent===${JSON.stringify(text)}).click()`); await settle(); };
@@ -63,6 +64,14 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       assert.equal(await js(`document.querySelector('${card("write")} .tool-op-summary').getAttribute('aria-expanded')`), 'true');
       assert.equal(await js(`firstTool === document.querySelector('${card("c")}') && firstTool.querySelector('button').getAttribute('aria-expanded') === 'false'`), true);
       assert.equal(await js(`document.querySelector('${card("check")} .tool-op-summary').getAttribute('aria-expanded')`), 'false');
+      const checkResults = await observeMotion(js, [
+        [card("write") + ' [data-tool-status=success]', 'tool-result-in'],
+        [card("check") + ' [data-tool-status=error]', 'tool-result-in'],
+      ]);
+      await textClick('Finish tool calls');
+      await checkResults();
+      assert.equal(await js("document.querySelectorAll('.tool-status-icon[data-reveal]').length"), 2,
+        'only the two live tool calls animate, not the already completed reads');
       await textClick('Show thinking between calls');
       await js(`{ const transcript = document.querySelector('.conversation-transcript');
         transcript.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -600 }));
@@ -201,6 +210,9 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     await step('streaming preserves earlier text while reading and follows the fully sized feed',async()=>{
       await win.loadURL(new URL('../features/sessions/window-fixture.html',url).href);
       await waitFor("Boolean(document.querySelector('[data-display-group=g999]'))",'latest answer');
+      const checkJump = await observeMotion(js, [
+        ['.conversation-jump-latest:not([inert])', 'translate'], ['.conversation-jump-latest[inert]:disabled', 'opacity'],
+      ]);
       // Measure reading stability after font metrics and resize observers settle.
       // Otherwise startup reflow is counted as a streaming displacement.
       await js("document.fonts.ready.then(() => undefined)");await settle();
@@ -226,6 +238,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       assert.ok(reading.samples.every(s=>s.same&&s.connected&&Math.abs(s.offset)<0.5&&s.scroll===0),JSON.stringify(reading));
       await click('.conversation-jump-latest');
       await waitFor("(()=>{const e=document.querySelector('.conversation-transcript');return e.scrollHeight-e.scrollTop-e.clientHeight<=2})()",'following latest');
+      await checkJump();
       const following = await js(`new Promise((resolve, reject) => {
         const root = document.querySelector('.conversation-transcript');
         const row = root.querySelector('[data-display-group=g999]');
@@ -501,12 +514,16 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     assert.equal(await js(`document.querySelector('${script} .tool-op-body .code-block').textContent`), "return await tools.read({path:'orders.csv'})");
     assert.equal(await js(`Boolean(document.querySelector('${script} .code-block + .ui-icon-button'))`), true);
     assert.equal(await js(`Boolean(document.querySelector('${script} .tool-result-full'))`), false);
+    const checkTool = await observeMotion(js, [
+      ['.tool-status-icon[data-tool-status=success]', 'tool-result-in'], ['.conversation-process-toggle > svg', 'transform'],
+    ]);
     await textClick('Finish fixture tool');
     assert.match(await js(`document.querySelector('${script} .tool-op-body').textContent`), /orders\.csv[\s\S]*order-123/);
     await click(script + ' .tool-op-summary');
     const before=await js("document.querySelector('.live-progress-elapsed').textContent");
     await click('[data-fixture-row=process] button');
     assert.equal(await js("document.querySelector('[data-fixture-row=process] button').getAttribute('aria-expanded')"),'true');
+    await checkTool();
     await waitFor(`document.querySelector('.live-progress-elapsed').textContent!==${JSON.stringify(before)}`,'local elapsed time tick');
     assert.equal((await state()).calls.some(c=>c.operation==='sessions.activity'),false,'clock needs no polling request');
   });
@@ -676,7 +693,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     await click('[data-session-id="Shop chat 2"] .session-index-open');
     await waitFor("document.querySelector('.response-final-answer .message-markdown p')?.textContent === 'assistant one'", 'shop conversation ready');
     const body = '.response-final-answer .message-markdown p';
-    const card = '.selection-quote-card';
+    const card = '.selection-quote:not([inert]) .selection-quote-card';
     const field = card + ' textarea';
     const selectText = async () => {
       await js(`(() => {
@@ -685,7 +702,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
         const r = document.createRange(); r.selectNodeContents(element);
         getSelection().removeAllRanges(); getSelection().addRange(r);
       })()`);
-      await waitFor("!!document.querySelector('.quote-trigger')", 'selection quote action');
+      await waitFor("!!document.querySelector('.selection-quote:not([inert]) .quote-trigger')", 'selection quote action');
     };
     const openCard = async () => {
       const point = await js(`(() => { const r = document.querySelector('.quote-trigger').getBoundingClientRect(); return {x: Math.round(r.left+r.width/2), y: Math.round(r.top+r.height/2)}; })()`);
@@ -698,6 +715,10 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     await focus('.reference-editor');
     await win.webContents.insertText('my draft');
     await settle();
+    const checkQuote = await observeMotion(js, [
+      ['.selection-quote:not([inert])', 'opacity'], ['.selection-quote-card', 'opacity'],
+      ['.selection-quote[inert]', 'opacity'], ['.message-quote-row', 'opacity'],
+    ]);
     await selectText();
     await checkBorderlessLayer(win, '.selection-quote:has(.quote-trigger)', 'selection-toolbar');
     await openCard();
@@ -706,6 +727,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     await checkBorderlessLayer(win, '.selection-quote:has(.selection-quote-card)', 'selection-card');
     await outside(); await settle();
     assert.equal(await js(`!!document.querySelector('${card}')`), false);
+    await waitFor("!document.querySelector('.selection-quote')", "comment card unmounted after exit");
     await select();
     const fieldHeight = () => js(`document.querySelector('${field}').clientHeight`);
     const initialHeight = await fieldHeight();
@@ -745,6 +767,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     const multilineComment = 'why?\ndetails';
     assert.equal(await js(`document.querySelector('${field}').value`), multilineComment);
     await key('Enter');
+    await checkQuote();
     assert.equal(await js(`!!document.querySelector('${card}')`), false);
     assert.equal(await js("document.querySelector('.reference-editor').textContent"), 'my draft');
     assert.equal((await state()).calls.filter(c => c.operation === 'sessions.send').length, 0);

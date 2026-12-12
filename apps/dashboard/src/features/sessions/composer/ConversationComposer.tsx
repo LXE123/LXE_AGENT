@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { PendingApproval, PendingUserQuestion } from "@lxe/desktop-protocol";
 import type { DesktopInputAttachmentPayload } from "../../../api/payloads";
 import { useUiText } from "../../../shared/i18n";
@@ -37,6 +37,7 @@ export function ConversationComposer({
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState("");
   const editorRef = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const draft = useAttachmentDraft(conversationKey, setError);
   const quotes = useComposerQuotes(conversationKey);
   const message = composeQuotedMessage(quotes, text).trim();
@@ -51,6 +52,13 @@ export function ConversationComposer({
   const files = useComposerAttachments(draft, state.canAttach, editorRef);
   useAutomationEditing(toolbar.permissionSessionId, runtimeReady && state.hasDraft);
   const placeholder = state.placeholder === "runtimeUnavailable" ? runtimeUnavailableMessage : t.conversation[state.placeholder];
+
+  // A restored draft is already part of the conversation. Only newly inserted
+  // chips should fade in, even when switching between two non-empty drafts.
+  useLayoutEffect(() => {
+    box.current?.querySelectorAll(".input-attachment-chip, .message-quote-row")
+      .forEach(item => item.setAttribute("data-restored", ""));
+  }, [conversationKey, state.mode]);
 
   const currentConversationKey = useRef(conversationKey);
   currentConversationKey.current = conversationKey;
@@ -93,7 +101,7 @@ export function ConversationComposer({
     <div className={`conversation-composer ${files.dragActive ? "drag-active" : ""}`}>
       <ApprovalGate key={conversationKey} requests={approvals} ready={runtimeReady} onChanged={onApprovalChanged}>
         {files.dragActive && <div className="conversation-drop-hint conversation-chrome-theme">{t.conversation.dropFiles}</div>}
-        <div className="conversation-compose-box conversation-chrome-theme">
+        <div ref={box} className="conversation-compose-box conversation-chrome-theme">
           <UserQuestionGate request={state.mode === "question" ? question : undefined}
             conversationKey={runtimeReady ? conversationKey : "offline"} onAnswered={onQuestionAnswered}>
             {draft.items.length > 0 && <ComposerAttachments attachments={draft.items} onRemove={files.remove} />}

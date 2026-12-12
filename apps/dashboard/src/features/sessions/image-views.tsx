@@ -7,20 +7,20 @@ import { queryError, useImageViewPreviewQuery } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
 import type { ConversationRow } from "./presentation";
 import { rowImageView } from "./image-view-groups";
-import { ImagePreviewDialog } from "./sent-attachments";
+import { ImagePreviewDialog, useImageDialog, type ImageDialogControl } from "../../shared/ui/image-preview-dialog";
 
-function ExpandedImage({ row, sessionId, onClose }: { row: ConversationRow; sessionId?: string; onClose(): void }) {
+function ExpandedImage({ row, sessionId, dialog }: { row: ConversationRow; sessionId?: string; dialog: ImageDialogControl }) {
   const view = rowImageView(row)!;
   const preview = useImageViewPreviewQuery(sessionId, view.view_id, "expanded", true);
   const t = useUiText();
   return <ImagePreviewDialog attachment={view} url={preview.data?.data_url ?? ""} error={queryError(preview.error)}
-    loading={preview.isLoading} note={preview.data?.source === "history" ? t.conversation.historicalImage : preview.data?.source === "current_file" ? t.conversation.currentImageFile : undefined} onClose={onClose} />;
+    loading={preview.isLoading} note={preview.data?.source === "history" ? t.conversation.historicalImage : preview.data?.source === "current_file" ? t.conversation.currentImageFile : undefined} dialog={dialog} />;
 }
 
 function ImageTile({ row, sessionId }: { row: ConversationRow; sessionId?: string }) {
   const view = rowImageView(row)!;
   const [visible, setVisible] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const { show, dialog } = useImageDialog();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ref.current) return;
@@ -35,12 +35,12 @@ function ImageTile({ row, sessionId }: { row: ConversationRow; sessionId?: strin
   const error = queryError(preview.error);
   return <div ref={ref} className="sent-image-item">
     <button type="button" className="sent-image-tile" title={view.name} aria-label={view.name}
-      disabled={!sessionId} onClick={() => setExpanded(true)}>
+      disabled={!sessionId} onClick={show}>
       {preview.data?.data_url ? <img src={preview.data.data_url} alt={view.name} />
         : <>{preview.isLoading ? <Spinner size="lg" /> : <Images size={ICON.xl} />}<span>{view.name}</span></>}
     </button>
     {error ? <InlineError>{error}</InlineError> : null}
-    {expanded ? <ExpandedImage row={row} sessionId={sessionId} onClose={() => setExpanded(false)} /> : null}
+    {dialog && <ExpandedImage row={row} sessionId={sessionId} dialog={dialog} />}
   </div>;
 }
 

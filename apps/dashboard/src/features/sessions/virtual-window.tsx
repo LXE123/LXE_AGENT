@@ -1,4 +1,5 @@
 import { Notice } from "../../shared/ui/notice";
+import { useExitPresence } from "../../shared/ui/use-exit-presence";
 import { LoadingState } from "../../shared/ui/feedback";
 import { Button } from "../../shared/ui/button";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -10,6 +11,15 @@ import { conversationLayout, processId } from "./conversation-layout";
 import type { ConversationRow } from "./presentation";
 import { useUiText } from "../../shared/i18n";
 import "./conversation-theme.css";
+
+function JumpToLatest({ visible, onClick }: { visible: boolean; onClick: () => void }) {
+  const t = useUiText();
+  const { ref, present } = useExitPresence<HTMLButtonElement>(visible);
+  return present ? <button ref={ref} className="conversation-jump-latest conversation-chrome-theme"
+    type="button" inert={!visible} disabled={!visible} onClick={onClick}>
+    <ChevronDown size={ICON.sm} />{t.conversation.jumpToLatest}
+  </button> : null;
+}
 
 export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasNewer, loadOlder, loadNewer, jumpToLatest, onVisibleGroups, pageError, empty, connection = "attached", onFollowingChange, followingIntent = true, historyTarget, jumpVersion = 0, retryLatest = false }: {
   connection?: "attached" | "detached"; onFollowingChange?: (following: boolean) => void; jumpVersion?: number; retryLatest?: boolean;
@@ -290,8 +300,8 @@ export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasN
     </div>
     {loading ? <LoadingState layout="inline">{t.sessionDetail.loading}</LoadingState> : null}
     {pageError ? <Notice tone="danger" className="message-page-error" action={<Button size="sm" onClick={() => retryLatest ? jumpToLatest() : void load(retryDirection.current)}>{t.sessionDetail.retryEarlier}</Button>}>{pageError}</Notice> : null}
-    {!following || connection === "detached" ? <button className="conversation-jump-latest conversation-chrome-theme" type="button" onClick={() => {
+    <JumpToLatest visible={!following || connection === "detached"} onClick={() => {
       scrollInput.clear(); resumeFollowing(); jumpToLatest();
-    }}><ChevronDown size={ICON.sm} />{t.conversation.jumpToLatest}</button> : null}
+    }} />
   </div>;
 }
