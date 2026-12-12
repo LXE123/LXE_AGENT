@@ -1030,7 +1030,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.equal(await inside(1, 1), !rounded, `${label}: corner cutout`);
         assert.equal(await inside(16, 16), true, `${label}: canvas inside corner`);
       };
-      await load(sidebarQuery);
+      await load(sidebarQuery + "&clock=scrollbar");
       await waitFor("document.querySelectorAll('.workspace-group').length === 3", "workspace list ready");
       const railWidth = (await rect(".app-navigation")).width;
       await step("navigation is separate from the workspace list and preserves its expansion", async () => {
@@ -1051,7 +1051,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await click(".tab-sessions");
         assert.equal(await expanded(), true);
       });
-      await require("./sidebar-context.cjs")({win, js, step, load, waitFor, click, delay, rect, move, railWidth, resizeContent, waitForSidebar});
+      await require("./sidebar-context.cjs")({win, js, step, load, waitFor, click, settle, delay, rect, move, railWidth, resizeContent, waitForSidebar});
       await step("collapsing only hides the list; navigation and settings remain usable", async () => {
         await click(".sidebar-toggle-button"); await waitForSidebar("collapsed");
         assert.equal(await js("document.querySelector('.app-sidebar').inert"), true);

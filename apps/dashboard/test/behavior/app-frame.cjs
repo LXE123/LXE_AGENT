@@ -312,6 +312,12 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, resizeCon
       const selected = await js(tab);
       const shown = () => js(`!!document.querySelector('${selector}:not([hidden])')`);
       const center = async () => { const r = await rect(selector); return Math.round(r.left + r.width / 2); };
+      const checkWidth = async (width, label) => {
+        // Drag updates are batched in requestAnimationFrame. Wait for the separator
+        // to report the new value, then check the actual pane independently.
+        await waitFor(`document.querySelector('${selector}')?.ariaValueNow === '${width}'`, `${selector} reports ${width}px`);
+        assert.equal((await rect(pane)).width, width, label);
+      };
       const resizing = left ? "[data-sidebar-resizing]" : "[data-preview-resizing]";
       const beginDrag = async x => {
         win.webContents.sendInputEvent({ type: "mouseMove", x, y: 300 });
@@ -330,29 +336,29 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, resizeCon
       await beginDrag(x);
       await input("mouseMove", target);
       await endDrag(target);
-      assert.equal((await rect(pane)).width, saved);
+      await checkWidth(saved);
       const start = await center();
       const moveTo = width => input("mouseMove", start + delta * (width - saved));
       await beginDrag(start);
       await moveTo(155);
-      assert.equal((await rect(pane)).width, left ? 256 : 320);
+      await checkWidth(left ? 256 : 320);
       await moveTo(75);
-      assert.equal(await shown(), false, selector + " hides before mouseup");
+      await waitFor(`Boolean(document.querySelector('${selector}[hidden]'))`, selector + " hides before mouseup");
       assert.deepEqual(await rect(".app-navigation"), rail);
       if (!left) await waitFor("!document.querySelector('.file-sidebar')", "preview fully unmounted");
       await moveTo(94);
       assert.equal(await shown(), false, "small reversals do not reopen the pane");
       await moveTo(120);
-      assert.equal(await shown(), true, "still holding the same pointer");
+      await waitFor(`Boolean(document.querySelector('${selector}:not([hidden])'))`, "reopened while still holding the same pointer");
       await moveTo(saved + 10);
-      assert.equal((await rect(pane)).width, saved + 10);
+      await checkWidth(saved + 10);
       await moveTo(60);
       await endDrag(start + delta * (60 - saved));
       assert.equal(await shown(), false);
       const fadingWidth = await js(`document.querySelector('${pane}')?.offsetWidth`);
       if (fadingWidth) assert.equal(fadingWidth, left ? 256 : 320, "no width jump during the final fade");
       await click(toggle);
-      assert.equal((await rect(pane)).width, saved, "collapse preserves the last committed width");
+      await checkWidth(saved, "collapse preserves the last committed width");
       if (!left) {
         assert.ok(selected);
         assert.equal(await js(tab), selected);

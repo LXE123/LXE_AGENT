@@ -13,6 +13,22 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
   const indicator = ".tab-sessions .navigation-rail-indicator";
   const attr = (selector, name) => js(`document.querySelector('${selector}').getAttribute('${name}')`);
   const railName = name => waitFor(`document.querySelector('.tab-sessions')?.getAttribute('aria-label') === ${JSON.stringify(name)}`, name);
+  const pollCounts = "['sessions.questions', 'sessions.approvals'].map(op => behavior.state().calls.filter(c => c.operation === op).length)";
+  const pollWaiting = async (questions, approvals) => {
+    await waitFor("behavior.clock.pending >= 2", "question and approval polls scheduled");
+    const [before, early, after] = await js(`(() => {
+      behavior.setWaitingRequests(${JSON.stringify(questions)}, ${JSON.stringify(approvals)});
+      const counts = () => ${pollCounts};
+      const before = counts();
+      behavior.clock.advance(4999);
+      const early = counts();
+      behavior.clock.advance(1);
+      return [before, early, counts()];
+    })()`);
+    assert.deepEqual(early, before, "no early refresh");
+    assert.deepEqual(after, before.map(n => n + 1), "one question and one approval request per poll");
+    return before;
+  };
   const waitForTooltip = label => waitFor(`[...document.querySelectorAll('.ui-tooltip:popover-open')].some(el => el.textContent === ${JSON.stringify(label)})`, label);
   const hover = async selector => {
     const point = await js(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect();
@@ -107,10 +123,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
       { ...parent, workspace_id: null, session_id: 'ungrouped-note', title: '旧笔记' });
     sessionStorage.setItem('workspaceFixture', JSON.stringify({ sessions, registry: workspaces }));
   })()`);
-  await load("?app=1&workspaces=1&section=sessions&language=zh&theme=light");
+  await load("?app=1&workspaces=1&section=sessions&language=zh&theme=light&clock=requests");
   win.webContents.debugger.attach("1.3");
   await win.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await js("behavior.setWaitingRequests(['Default chat'], ['report-branch'])");
+  await pollWaiting(["Default chat"], ["report-branch"]);
 
   await step("question, approval and normal rows expose their own status in the group and fork tree", async () => {
     await railName("会话，2 个会话等你处理");
@@ -137,7 +153,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
     await click(normal + " .session-index-actions");
     assert.equal(await menuCount(), 1);
     assert.ok(await js(`document.querySelector('${visibleMenu}').contains(document.activeElement)`));
-    await js("behavior.setWaitingRequests(['Default chat', 'notes'], ['report-branch'])");
+    await pollWaiting(["Default chat", "notes"], ["report-branch"]);
     await railName("会话，3 个会话等你处理");
     await waitFor(`document.querySelector('${normal} ${badge}')`, "normal row starts waiting");
     assert.equal(await menuCount(), 0);
@@ -270,7 +286,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
   });
 
   await step("approval wins for both requests and the search result opens its own context menu", async () => {
-    await js("behavior.setWaitingRequests(['Default chat', 'report-branch', 'Shop chat 23'], ['report-branch'])");
+    await pollWaiting(["Default chat", "report-branch", "Shop chat 23"], ["report-branch"]);
     await railName("会话，3 个会话等你处理");
     await waitFor(`!document.querySelector('${normal} ${badge}')`, "poll applied the new waiting set");
     assert.equal(await js(`document.querySelector('${branch} ${badge}').textContent`), "等你审批");
@@ -296,8 +312,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
       await js(`document.documentElement.dataset.theme = '${theme}'`);
       await capture(theme, "activity");
     }
-    const pollCounts = "['sessions.questions', 'sessions.approvals'].map(op => behavior.state().calls.filter(c => c.operation === op).length)";
-    const before = await js(`behavior.setWaitingRequests([], []); ${pollCounts}`);
+    const before = await pollWaiting([], []);
     await railName("会话");
     assert.deepEqual(await js(pollCounts), before.map(n => n + 1));
     assert.equal(await js(`!!document.querySelector('${indicator}')`), false);
@@ -306,12 +321,12 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
   });
 
   await step("English names read correctly for one and multiple waiting sessions", async () => {
-    await load("?app=1&workspaces=1&section=sessions&language=en&theme=light");
-    await js("behavior.setWaitingRequests([], ['report-branch'])");
+    await load("?app=1&workspaces=1&section=sessions&language=en&theme=light&clock=requests");
+    await pollWaiting([], ["report-branch"]);
     await railName("Sessions, 1 waiting for you");
     assert.equal(await js(`document.querySelector('${branch} ${badge}').textContent`), "Needs your approval");
     assert.ok((await layout(branch)).whole);
-    await js("behavior.setWaitingRequests(['Default chat'], ['report-branch'])");
+    await pollWaiting(["Default chat"], ["report-branch"]);
     await railName("Sessions, 2 waiting for you");
     assert.equal(await js(`document.querySelector('${parent} ${badge}').textContent`), "Needs your answer");
   });
