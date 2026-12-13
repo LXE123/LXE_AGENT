@@ -172,6 +172,22 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     }
     await js("localStorage.removeItem('lxe.workbench.task-type.v2')");
   });
+  await step("Start using opens the installed FBA form without starting a run or granting permissions", async () => {
+    await load("?app=1&workspaces=1&contracts=1&workbench-fixture=1&section=team-skills&platform=darwin&language=zh");
+    await waitFor("document.querySelector('.tab-team-skills[aria-current=page]')", "team catalog ready");
+    const before = (await state()).calls.length;
+    await js(`behavior.useTeamSkill({requestId:"fba",name:"amazon-fba-capacity-report",taskId:"capacity-report"})`);
+    await waitFor("document.querySelector('.skill-task-start button')", "FBA form ready");
+    assert.deepEqual(await js("behavior.teamUseResult()"), ["fba", null]);
+    assert.equal(await js("document.querySelector('.workbench-detail h1').textContent"), "FBA 库容报告");
+    const form = await js("document.querySelector('.skill-task-form').textContent");
+    assert.match(form, /店铺/);
+    assert.match(form, /站点/);
+    assert.match(await js("document.querySelector('.skill-task-start button').textContent"), /开始/);
+    const writes = (await state()).calls.slice(before).filter(call =>
+      ["sessions.create", "sessions.permission.set", "sessions.send"].includes(call.operation));
+    assert.deepEqual(writes, []);
+  });
   await step("A refreshed skill definition reconciles the open form, its submission and its saved edits", async () => {
     const options = (...values) => values.map(value => ({ value, label: value }));
     const format = { id: "format", label: "格式", type: "choice", required: true, options: options("legacy", "compact"), default: "legacy" };

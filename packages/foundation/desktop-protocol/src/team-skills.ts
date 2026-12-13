@@ -15,11 +15,12 @@ export type TeamInstallResult = string | { localName: string };
 /** Local user entry and content revision used for a confirmed recycle operation. */
 export type TeamUninstallTarget = { id: string; version: string; name: string };
 
-/** The installed skill a catalog card asks to use; LXE writes the conversation draft itself. */
-export type TeamUseTarget = { name: string };
+/** Only the installed skill determines the available destinations. Forms stay in the workbench. */
+export type TeamUseTask = { id: string; title: string };
+export type TeamUseTarget = { name: string; tasks?: TeamUseTask[]; tasksError?: string };
 
-/** Sent to the dashboard, which answers with the request ID once the draft is written or has failed. */
-export type TeamUseRequest = TeamUseTarget & { requestId: string };
+/** A chosen task opens its form. Without a task the dashboard writes a conversation draft. */
+export type TeamUseRequest = { requestId: string; name: string; taskId?: string };
 
 export function parseTeamInstallTicket(raw: unknown): TeamInstallTicket {
   if (!raw || typeof raw !== "object") throw new Error("无效的技能安装凭据");

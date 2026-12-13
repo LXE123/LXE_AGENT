@@ -2,9 +2,9 @@ import { projectWorkspaceData, workspaceRemoved } from "../../api/workspace-memb
 import { projectSessionData } from "../../api/session-titles";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { DashboardRpcResult, DesktopConversationActivityPayload, DesktopInputAttachmentPayload, SkillPayload } from "@lxe/desktop-protocol";
+import type { DashboardRpcResult, DesktopConversationActivityPayload, DesktopInputAttachmentPayload, SkillPayload, TeamUseRequest } from "@lxe/desktop-protocol";
 import type { SessionPayload } from "../../api/payloads";
-import type { DashboardSection } from "../../shared/navigation";
+import { workbenchTaskView, type DashboardSection, type Navigate } from "../../shared/navigation";
 import { useUiText } from "../../shared/i18n";
 import { dashboardQueryKeys } from "../../api/query-keys";
 import { sessionActions } from "../../api/session-actions";
@@ -28,11 +28,11 @@ function useLatestCallback<A extends unknown[], R>(callback: (...args: A) => R) 
   return useCallback((...args: A) => latest.current(...args), []);
 }
 
-export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRuntimeReady, defaultDirectory, onEnterSessions, onOpenSearch, onError }: {
+export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRuntimeReady, defaultDirectory, navigate, onOpenSearch, onError }: {
   activeSection: DashboardSection;
   runtimeReady: boolean;
   defaultDirectory: string;
-  onEnterSessions: () => void;
+  navigate: Navigate;
   onOpenSearch: () => void;
   onError: (message: string) => void;
 }) {
@@ -91,7 +91,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
 
   function openSession(session: SessionPayload) {
     setWorkspaceExpanded(session.workspace_id ?? UNGROUPED_WORKSPACE, true);
-    onEnterSessions();
+    navigate("sessions");
     setSelectedSessionId(session.session_id);
     setNewConversation(session.blank === true);
   }
@@ -127,21 +127,21 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
     }
     setBlankSession(session);
     setWorkspaceExpanded(session.workspace_id ?? UNGROUPED_WORKSPACE, true);
-    onEnterSessions();
+    navigate("sessions");
     setSelectedSessionId(session.session_id); setNewConversation(true);
     return session;
   }
   function startNewConversation(workspaceId?: string): void {
     if (!dashboardRuntimeReady || !workspacesQuery.isSuccess) {
       deferredNewWorkspace.current = workspaceId ?? "";
-      onEnterSessions();
+      navigate("sessions");
       setSelectedSessionId(""); setNewConversation(true);
       return;
     }
     let target: string | undefined;
     try { target = newWorkspaceId(workspaceId); } catch (cause) { onError(queryError(cause)); return; }
     if (!target) {
-      onEnterSessions(); setSelectedSessionId(""); setNewConversation(true); setBlankSession(null);
+      navigate("sessions"); setSelectedSessionId(""); setNewConversation(true); setBlankSession(null);
       return;
     }
     void enterNewConversation(target).catch(cause => onError(queryError(cause)));
@@ -207,18 +207,24 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
   async function startSkillConversation(action: SkillConversationAction, skill?: Pick<SkillPayload, "name">) {
     try { await writeSkillDraft(action, skill); } catch (cause) { onError(queryError(cause)); }
   }
-  const writeSkillDraftRef = useRef(writeSkillDraft);
-  writeSkillDraftRef.current = writeSkillDraft;
-  // 「开始使用」 on a team catalog card writes the same draft as the Skills page's use button,
-  // then reports back so the card shows a real failure instead of a silent no-op.
+  const launchTeamSkill = useLatestCallback(async ({ name, taskId }: TeamUseRequest) => {
+    if (taskId === undefined) {
+      await writeSkillDraft("use", { name }, true);
+      return;
+    }
+    // Don't initialize a form from a cached definition that predates the local install.
+    queryClient.removeQueries({ queryKey: dashboardQueryKeys.skills.list, exact: true, type: "inactive" });
+    navigate("workbench", workbenchTaskView(name, taskId));
+  });
   useEffect(() => {
     const desktop = window.lxe?.desktop;
-    return desktop?.onTeamSkillUse?.(({ requestId, name }) => {
-      void writeSkillDraftRef.current("use", { name }, true)
+    return desktop?.onTeamSkillUse?.(request => {
+      const { requestId } = request;
+      void launchTeamSkill(request)
         .then(() => desktop.teamSkillUseResult(requestId), cause => desktop.teamSkillUseResult(requestId, queryError(cause)))
         .catch(cause => console.error("Failed to report a team skill use result", cause));
     });
-  }, []);
+  }, [launchTeamSkill]);
 
   async function sendConversation(text: string, attachments: DesktopInputAttachmentPayload[]): Promise<void> {
     if (!selectedSessionId) throw new Error(t.workspaces.required);

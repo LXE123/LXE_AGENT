@@ -21,7 +21,7 @@ import React, { useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { DesktopDashboardInvalidation, DesktopHealth, DesktopInputAttachmentPayload, LxeDesktopBridge, SessionPayload, WorkspaceSummaryPayload } from "@lxe/desktop-protocol";
+import type { DesktopDashboardInvalidation, DesktopHealth, DesktopInputAttachmentPayload, LxeDesktopBridge, SessionPayload, TeamUseRequest, WorkspaceSummaryPayload } from "@lxe/desktop-protocol";
 import { ConversationComposer } from "../../src/features/sessions/view";
 import type { ComposerQuoteAction } from "../../src/features/sessions/composer-quotes";
 import { ConfirmDialog, Dialog } from "../../src/shared/ui/dialog";
@@ -85,6 +85,8 @@ let holdSessionRename = false;
 let releaseSessionRename: (() => void) | undefined;
 let holdRegistration = false;
 let releaseRegistration: (() => void) | undefined;
+const teamSkillListeners = new Set<(request: TeamUseRequest) => void>();
+let teamUseResult: [string, string | null] | undefined;
 const dashboardListeners = new Set<(event: DesktopDashboardInvalidation) => void>();
 function invalidateDashboard(domain: "sessions" | "models" = "sessions") {
   const event = { revision: Date.now(), domains: [domain], session_ids: [] };
@@ -302,6 +304,11 @@ const desktop = {
     return () => { notifyHealth = undefined; };
   },
   onCloudStateChanged: contractFixture.desktop.onCloudStateChanged,
+  onTeamSkillUse: listener => {
+    teamSkillListeners.add(listener);
+    return () => { teamSkillListeners.delete(listener); };
+  },
+  teamSkillUseResult: async (id, error) => { teamUseResult = [id, error ?? null]; },
   onDashboardInvalidated: listener => {
     dashboardListeners.add(listener);
     return () => { dashboardListeners.delete(listener); };
@@ -535,6 +542,11 @@ const fixture = {
       <MarkdownFixture surface={surface} content={content} status={status} />
     </I18nContext.Provider>));
   },
+  useTeamSkill(request: TeamUseRequest) {
+    teamUseResult = undefined;
+    for (const listener of teamSkillListeners) listener(request);
+  },
+  teamUseResult: () => teamUseResult,
   session: sessionFixture,
   mountSessionWorkspace() {
     reset(); history.replaceState({ section: "sessions" }, "");
