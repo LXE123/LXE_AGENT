@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { Maximize, Minus, Plus, X } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { ChevronLeft, ChevronRight, Maximize, Minus, Plus, X } from "lucide-react";
 import { useUiText } from "../i18n";
 import { Button, IconButton } from "./button";
 import { Dialog } from "./dialog";
@@ -18,8 +18,9 @@ export interface ImageDialogControl {
 export function useImageDialog() {
   const [open, setOpen] = useState(false);
   const { ref, present } = useExitPresence<HTMLDialogElement>(open);
+  const show = useCallback(() => setOpen(true), []);
   return {
-    show: () => setOpen(true),
+    show,
     dialog: present ? { open, ref, onClose: () => setOpen(false) } : null,
   };
 }
@@ -137,7 +138,8 @@ function ImageCanvas({ url, name, loading, failed }: { url: string; name: string
   </>;
 }
 
-export function ImageViewer({ name, url = "", path, error = "", loading = false, note, actions, children, dialog, onDecodeError }: {
+export function ImageViewer({ name, url = "", path, error = "", loading = false, note, actions, children, dialog, gallery, onDecodeError }: {
+  gallery?: { index: number; count: number; onChange(index: number): void };
   name: string; url?: string; path?: string; error?: string; loading?: boolean; note?: ReactNode;
   actions?: ReactNode; children?: ReactNode; dialog: ImageDialogControl; onDecodeError?(error: Error): void;
 }) {
@@ -147,8 +149,27 @@ export function ImageViewer({ name, url = "", path, error = "", loading = false,
   const dot = name.lastIndexOf(".");
   const hasExtension = dot > 0 && dot < name.length - 1;
   const message = error || (url && broken === url ? t.filePreview.previewFailed : "");
+  function pageBy(direction: -1 | 1) {
+    if (!gallery) return;
+    const next = gallery.index + direction;
+    if (next < 0 || next >= gallery.count) return;
+    // The zoom controls remount, and the last/first page disables the focused
+    // button. Keep focus inside the modal so arrows and Escape still work.
+    const controls = document.activeElement?.closest(".image-zoom");
+    if (controls && (!controls.matches(".image-pager") || next === 0 || next === gallery.count - 1)) {
+      controls.closest("dialog")?.focus({ preventScroll: true });
+    }
+    gallery.onChange(next);
+  }
   return <Dialog bare dismissOnBackdrop className={`sent-image-dialog tool-sidebar-theme${path ? " file-image-dialog" : ""}${idle ? " is-idle" : ""}`}
-    aria-label={name} {...dialog}>
+    aria-label={name} {...dialog} onKeyDown={event => {
+      if (!gallery || gallery.count < 2 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        event.currentTarget.querySelector('[aria-expanded="true"]')) return;
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      event.stopPropagation();
+      pageBy(event.key === "ArrowLeft" ? -1 : 1);
+    }}>
     <header className="image-preview-toolbar">
       <span className="image-preview-info">
         <span className="image-preview-name" title={path || name}>
@@ -163,8 +184,15 @@ export function ImageViewer({ name, url = "", path, error = "", loading = false,
         <IconButton icon={X} className="image-preview-close" label={t.detailModal.close} onClick={dialog.onClose} />
       </div>
     </header>
-    {children ?? (url && broken !== url && <ImageCanvas url={url} name={name} loading={loading}
+    {children ?? (url && broken !== url && <ImageCanvas key={gallery?.index} url={url} name={name} loading={loading}
       failed={() => onDecodeError ? onDecodeError(new Error("Image could not be decoded: " + name)) : setBroken(url)} />)}
     {message && <Notice tone="danger" className="image-preview-error">{message}</Notice>}
+    {gallery && gallery.count > 1 && <div className="image-zoom image-pager">
+      <IconButton icon={ChevronLeft} label={t.conversation.previousImage} disabled={gallery.index === 0}
+        onClick={() => pageBy(-1)} />
+      <span aria-live="polite" aria-atomic="true">{gallery.index + 1} / {gallery.count}</span>
+      <IconButton icon={ChevronRight} label={t.conversation.nextImage} disabled={gallery.index === gallery.count - 1}
+        onClick={() => pageBy(1)} />
+    </div>}
   </Dialog>;
 }

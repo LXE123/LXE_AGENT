@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { compactionBoundaries, restoreCompactionRows } from "../../../src/features/sessions/compaction-markers";
 import { composeConversationRows, conversationRows, projectConversationHistory, type ConversationRow } from "../../../src/features/sessions/presentation";
 import { ConversationDisplayController } from "../../../src/features/sessions/display-controller";
-import { processHeaders, visibleProcessRows } from "../../../src/features/sessions/process";
+import { conversationLayout } from "../../../src/features/sessions/conversation-layout";
 import { UnifiedConversationRow } from "../../../src/features/sessions/view";
 import { I18nContext, UI_TEXT } from "../../../src/shared/i18n";
 import type { ConversationItem } from "../../../src/api/payloads";
@@ -24,30 +24,26 @@ test.each([["zh", "正在压缩上下文"], ["en", "Compacting context"]] as con
   expect(html).toContain(label);
 });
 
-function visibleIds(rows: ConversationRow[], expanded: boolean) {
-  const headers = processHeaders(rows);
-  const states = new Map(headers.map(row => [row.id, { status: row.status!, expanded }]));
-  return visibleProcessRows(rows, headers, states).map(row => row.id);
+function visibleIds(rows: ConversationRow[]) {
+  return conversationLayout(rows).rows.map(row => row.id);
 }
 
-test("the process folds pre-call and post-turn compaction, leaving the answer and footer visible", () => {
+test("pre-call and post-turn compaction stay at their original positions around the answer", () => {
   const rows = conversationRows(detail([
     user("u", "inspect"), turnCompaction("pre"), tool("read", "read"), answer("answer", "done"), turnCompaction("post"),
   ], [meta()]), [], []);
-  expect(visibleIds(rows, false)).toEqual(["user:u", "process:turn", "answer", "answer-meta:turn:turn"]);
-  expect(visibleIds(rows, true)).toEqual([
-    "user:u", "process:turn", "compaction:pre", "tool:turn:read", "answer", "compaction:post", "answer-meta:turn:turn",
+  expect(visibleIds(rows)).toEqual([
+    "user:u", "compaction:pre", "tool:turn:read", "answer", "compaction:post", "answer-meta:turn:turn",
   ]);
 });
 
-test("compaction between turns stays on the timeline when both processes collapse", () => {
+test("compaction between turns stays on the timeline after both turns complete", () => {
   const rows = conversationRows(detail([
     user("one", "first"), turnCompaction("pre"), answer("first", "done"), compactionMessage("between"),
     user("two", "next", { turn_id: "two" }), thinking("think", "working", { turn_id: "two" }),
   ], [meta(), meta("two")]), [], []);
-  const folded = visibleIds(rows, false);
-  expect(folded.filter(id => !id.startsWith("answer-meta:"))).toEqual([
-    "user:one", "process:turn", "first", "compaction:between", "user:two", "process:two",
+  expect(visibleIds(rows).filter(id => !id.startsWith("answer-meta:"))).toEqual([
+    "user:one", "compaction:pre", "first", "compaction:between", "user:two", "think",
   ]);
   expect(rows.find(row => row.id === "compaction:between")?.presentation).toBeUndefined();
 });
@@ -63,10 +59,8 @@ test("a history-only compaction joins a running process at its shared anchors an
   controller.receiveHistory(detail(saved, [meta("turn", { status: "running" })]), "latest");
   const running = controller.getSnapshot().rows;
   expect(running.find(row => row.id === "answer")?.item).toMatchObject({ text: "draft" });
-  const expanded = ["user:user", "process:turn", "think", "compaction:compact", "tool:turn:read", "answer", "answer-meta:turn:turn"];
-  const collapsed = ["user:user", "process:turn", "answer", "answer-meta:turn:turn"];
-  expect(visibleIds(running, true)).toEqual(expanded);
-  expect(visibleIds(running, false)).toEqual(collapsed);
+  const content = ["think", "compaction:compact", "tool:turn:read", "answer", "answer-meta:turn:turn"];
+  expect(visibleIds(running)).toEqual(["user:user", "status:turn", ...content]);
 
   controller.receiveHistory(detail([...saved, { ...draft, status: "completed", text: "done", revision: 2 }],
     [meta("turn", { revision: 2 })]), "latest");
@@ -74,8 +68,7 @@ test("a history-only compaction joins a running process at its shared anchors an
   expect(settled.activity?.latest?.state).toBe("completed");
   expect(settled.activity?.latest?.stream).toBeUndefined();
   expect(settled.rows.find(row => row.id === "answer")?.item).toMatchObject({ text: "done" });
-  expect(visibleIds(settled.rows, true)).toEqual(expanded);
-  expect(visibleIds(settled.rows, false)).toEqual(collapsed);
+  expect(visibleIds(settled.rows)).toEqual(["user:user", ...content]);
 });
 
 test("A → compaction → B keeps its boundary during streaming and history handoff", () => {
@@ -98,8 +91,8 @@ test("before, during and after a turn, consecutive events and identical timestam
   const rows = conversationRows(page(messages), [], []);
   expect(ids(rows)).toEqual(["compaction:before", "user:user", "a:0", "compaction:one", "compaction:two", "b:0", "compaction:after"]);
   expect(rows.filter(row => row.kind !== "compaction")).toEqual(conversationRows(page(messages.filter(message => message.kind !== "compaction")), [], []));
-  const folded = visibleProcessRows(rows, processHeaders(rows), new Map());
-  expect(folded.filter(row => row.kind === "compaction").map(row => row.id)).toEqual(["compaction:before", "compaction:after"]);
+  expect(visibleIds(rows).filter(id => id.startsWith("compaction:")))
+    .toEqual(["compaction:before", "compaction:one", "compaction:two", "compaction:after"]);
 });
 
 test("multiple checkpoints keep their event order while the same turn streams", () => {

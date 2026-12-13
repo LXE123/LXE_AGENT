@@ -72,7 +72,9 @@ Skill 为模型提供工作上下文，具体操作通过工具执行。编写�
 
 所有 handler 接收当前 `RunHandle`。Provider、MCP 和本次 `exec`/`wait` 的观察会监听 turn abort；但进程一旦创建成功，所有权就立即转交 Session 级 manager。最终回复、turn 失败或取消只结束当前观察，不 kill 命令。命令可以在同一应用运行期、同一 Session 的后续 turn 继续用 `wait` 观察。
 
-Session 删除、Runtime 停止和显式 `wait(terminate=true)` 会终止完整进程树。异步 exec 完成只发送 `background_task.changed` UI 事件，用于刷新原工具卡。模型通过 `wait` 获取后台任务结果。
+Session 删除、Runtime 停止和显式 `wait(terminate=true)` 会终止完整进程树。`background_task.changed` 负责实时刷新工具卡。已转入后台的进程退出时，agentcli 还会向会话记录追加一条 `exec_finished`，只保存原回合、工具调用和进程的标识，以及结束状态、退出码、耗时和结束时间。SQLite 索引可以从会话记录重建。
+
+这条记录只用于还原历史工具行，不会新增模型消息、触发下一轮或重复保存命令输出。模型仍通过 `wait` 获取后台任务结果。应用异常退出导致缺少结束记录时，历史界面不会推断命令执行成功。
 
 ## Model-visible result
 

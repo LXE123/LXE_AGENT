@@ -1,21 +1,3 @@
-.conversation-process-toggle {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  width: 100%;
-  padding: var(--space-4) 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.conversation-process-toggle > .live-progress-status {
-  width: auto;
-  padding: 0;
-}
-
 .process-thinking-paragraphs {
   display: grid;
   gap: var(--space-8);
@@ -252,6 +234,18 @@
   font-variant-numeric: tabular-nums;
 }
 .image-zoom-value { width: 60px; }
+.image-pager > span { min-width: 6ch; text-align: center; font-size: var(--font-size-ui); }
+.sent-image-dialog:has(.image-pager) .image-zoom:not(.image-pager) {
+  left: auto;
+  right: var(--space-12);
+  translate: none;
+}
+@media (max-width: 600px) {
+  .image-pager { left: var(--space-12); translate: none; }
+}
+@media (max-width: 380px) {
+  .sent-image-dialog:has(.image-pager) .image-zoom:not(.image-pager) { bottom: 56px; }
+}
 .image-zoom-divider {
   height: var(--space-16);
   width: 1px;

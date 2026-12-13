@@ -30,7 +30,7 @@ export function ConversationContentFixture() {
       }) }} expanded={expanded} onToggle={() => setExpanded(value => !value)} onOpenFile={openFile} onRevealFile={revealFile} onOpenAttachment={openAttachment} />
       <button onClick={() => setToolDone(true)}>Finish fixture tool</button>
     </section>
-    {[...rows, { ...base, id: "process", kind: "process" as const, status: "running" as const, startedAt, phase: "thinking" }].map(row =>
+    {[...rows, { ...base, id: "status", kind: "status" as const, status: "running" as const, startedAt, phase: "thinking" }].map(row =>
       <section key={row.id} data-fixture-row={row.id}>
         <UnifiedConversationRow row={row} expanded={expanded} onToggle={() => setExpanded(value => !value)}
           onOpenFile={openFile} onRevealFile={revealFile} onOpenAttachment={openAttachment} />

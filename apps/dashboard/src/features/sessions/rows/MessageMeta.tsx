@@ -4,14 +4,17 @@ import { copyTextToClipboard } from "../../../shared/content";
 import { formatMessageTime } from "../../../shared/format";
 import { useUiText } from "../../../shared/i18n";
 import { IconButton } from "../../../shared/ui/button";
+import { formatConversationDuration } from "../typography";
 
 export function MessageMeta({
   createdAt,
+  elapsedMs,
   role,
   text,
   children,
 }: {
   createdAt: number;
+  elapsedMs?: number;
   role: "assistant" | "user";
   text: string;
   children?: ReactNode;
@@ -39,12 +42,18 @@ export function MessageMeta({
   const time = timestamp ? (
     <time dateTime={new Date(createdAt).toISOString()}>{timestamp}</time>
   ) : null;
-  if (!copyButton && !time && !children) return null;
+  const duration = elapsedMs !== undefined && (
+    <span className="message-meta-duration">
+      {time && <span aria-hidden="true">· </span>}{t.conversation.replyDuration(formatConversationDuration(elapsedMs))}
+    </span>
+  );
+  if (!copyButton && !time && !children && !duration) return null;
   return (
     <div className={`message-meta role-${role}`}>
       {role === "user" ? time : copyButton}
       {children}
       {role === "user" ? copyButton : time}
+      {duration}
     </div>
   );
 }

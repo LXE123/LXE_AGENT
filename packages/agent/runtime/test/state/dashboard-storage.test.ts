@@ -3,9 +3,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
+import type { JsonObject } from "@lxe/protocol";
 import type { RuntimeMessage } from "../../src/engine/types";
 import { InvalidTranscriptCursorError, SqliteRuntimeStore, transcriptDisplayPage } from "../../src/state/storage";
 import { parseTranscriptText } from "../../src/state/transcript";
+import { formatCommandPayload } from "../../src/tooling/process-output";
 import { removeTemporaryRoot } from "../temp-directory";
 import { testWorkspace } from "../workspace";
 import { appendLegacyResetPatch } from "./legacy-reset-fixture";
@@ -725,6 +727,97 @@ test("legacy calls, orphan results and partial text use the unified identities a
   expect(tail.items).toEqual([]);
   expect(tail.page.group_cursors).toHaveLength(1);
   expect(tail.turns).toMatchObject([{ turn_id: turn, status: "completed", forkable: true }]);
+});
+
+test("a late exec exit updates only its original page, survives an index rebuild and does not extend the conversation", async () => {
+  const { store, path, database } = await compactionStore();
+  const exit = { session_id: "s", origin_turn_id: "first", tool_call_id: "call", exec_id: "exec_a",
+    status: "completed", exit_code: 0, duration_sec: 44.735, ended_at: 55, output_tail: "not for history" };
+  const target = { limit: 2, turnId: "first" };
+  try {
+    for (const [turn, id] of [["first", "exec_a"], ["next", "exec_b"]] as const) {
+      await store.appendMessage("s", { role: "user", content: turn }, "turn_input", turn);
+      await store.appendMessage("s", { role: "assistant", content: [
+        { type: "tool_call", id: "call", name: "exec", arguments: { command: "render" } },
+      ] }, "assistant_response", turn);
+      await store.appendMessage("s", { role: "tool", content: [
+        { type: "tool_result", tool_call_id: "call", content: "trimmed" },
+      ] }, "tool_results", turn, undefined, { id: "call", status: "running", duration_ms: 30_000, exec_id: id });
+      await store.appendTurnEnd("s", turn, "completed");
+    }
+    const before = await store.loadTranscriptDisplayPage("s", target);
+    expect(before.items[1]).toMatchObject({ tool: { status: "running" } });
+    await Promise.all([store.appendExecCompletion(exit), store.appendExecCompletion(exit)]);
+    const raw = readFileSync(path, "utf8");
+    expect(raw).not.toContain("not for history");
+    const events = parseTranscriptText(raw);
+    expect(events.filter(event => event.kind === "exec_finished")).toHaveLength(1);
+    const page = await store.loadTranscriptDisplayPage("s", target);
+    expect(page.page).toEqual(before.page);
+    expect(page.items[1]).toMatchObject({ turn_id: "first", tool: { status: "success", duration_ms: 44_735 } });
+    expect(transcriptDisplayPage("s", events, target).items).toEqual(page.items);
+    expect((await store.loadTranscriptDisplayPage("s", { limit: 1 })).items)
+      .toMatchObject([{ turn_id: "next", tool: { status: "running" } }]);
+
+    await store.stop();
+    const db = new Database(database);
+    try { db.exec("DELETE FROM transcript_exec_completions; DELETE FROM transcript_file_state"); }
+    finally { db.close(); }
+    await store.start();
+    expect((await store.loadTranscriptDisplayPage("s", target)).items).toEqual(page.items);
+    const fork = await store.forkSession("s");
+    await store.deleteSession("s");
+    await store.appendExecCompletion({ ...exit, origin_turn_id: "next", exec_id: "exec_b" });
+    expect(existsSync(path)).toBe(false);
+    expect((await store.loadTranscriptDisplayPage(String(fork.session_id), target)).items[1])
+      .toMatchObject({ tool: { status: "success", duration_ms: 44_735 } });
+  } finally { await store.stop(); }
+});
+
+test("an exit can precede tool display persistence and must match the turn, call and exec", () => {
+  const exit = { kind: "exec_finished", turn_id: "t", tool_call_id: "c", exec_id: "exec_a",
+    status: "killed", duration_ms: 32_000, exit_code: null, ts: 32 };
+  const events: JsonObject[] = [
+    { kind: "message", turn_id: "t", message: { role: "assistant", content: [
+      { type: "tool_call", id: "c", name: "exec", arguments: { command: "render" } },
+    ] } },
+    { kind: "message", turn_id: "t", message: { role: "tool", content: [
+      { type: "tool_result", tool_call_id: "c", content: "trimmed" },
+    ] }, tool_display: { id: "c", status: "running", exec_id: "exec_a", duration_ms: 30_000 } },
+  ];
+  const others = [{ ...exit, exec_id: "exec_b" }, { ...exit, turn_id: "other" }, { ...exit, tool_call_id: "x" }];
+  expect(transcriptDisplayPage("s", [...others, ...events], { limit: 1 }).items)
+    .toMatchObject([{ tool: { status: "running" } }]);
+  expect(transcriptDisplayPage("s", [exit, ...others, ...events], { limit: 1 }).items)
+    .toMatchObject([{ tool: { status: "error", duration_ms: 32_000, error_block: { content: "status: killed" } } }]);
+});
+
+test.each(["completed", "failed", "killed"])("history recovers a yielded exec from its %s wait without live snapshots", status => {
+  const observe = (id: string, name: "exec" | "wait", exec_id: string, state: string, output: string): JsonObject[] => {
+    const args = name === "exec" ? { command: "render" } : { exec_id };
+    const text = formatCommandPayload({ exec_id, status: state, duration_sec: state === "running" ? 30 : 45,
+      [name === "exec" ? "output" : "new_output"]: output });
+    return [
+      { kind: "message", turn_id: "t", message: { role: "assistant", content: [{ type: "tool_call", id, name, arguments: args }] } },
+      { kind: "message", turn_id: "t", message: { role: "tool", content: [
+        { type: "tool_result", tool_call_id: id, content: [{ type: "text", text }] },
+      ] }, tool_display: { id, status: name === "exec" ? "running" : "success", duration_ms: 30_000 } },
+    ];
+  };
+  const events: JsonObject[] = [
+    ...observe("a", "exec", "exec_a", "running", "rendering"),
+    ...observe("b", "exec", "exec_b", "running", "rendering"),
+    ...observe("poll", "wait", "exec_a", "running", "exec_id: exec_b\nstatus: completed"),
+    ...observe("last", "wait", "exec_a", status, "exec_id: exec_b\nstatus: failed"),
+    { kind: "turn_end", turn_id: "t", status: "completed" },
+  ];
+  const { items } = transcriptDisplayPage("s", events, { limit: 10 });
+  expect(items).toMatchObject([
+    { call_id: "a", tool: { status: status === "completed" ? "success" : "error", duration_ms: 45_000, detail: "render" } },
+    { call_id: "b", tool: { status: "running" } },
+    { call_id: "poll", tool: { status: "success" } },
+    { call_id: "last", tool: { status: "success" } },
+  ]);
 });
 
 test("partial reasoning and text project as errors at their original stream indices", () => {

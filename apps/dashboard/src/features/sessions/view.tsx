@@ -24,9 +24,7 @@ import { ForkMenu } from "./ForkMenu";
 import { SelectionQuote } from "./SelectionQuote";
 import type { ComposerQuoteAction } from "./composer-quotes";
 import type { ConversationDisplaySnapshot } from "./display-controller";
-import { groupImageViewRows } from "./image-view-groups";
 import { conversationRows, type PendingMessage } from "./presentation";
-import { useProcessRows } from "./process";
 import { useConversationLinkMenu } from "./use-conversation-link-menu";
 import { ConversationWindow } from "./virtual-window";
 
@@ -133,7 +131,6 @@ export function SessionDetailView({
     openBrowser: panel?.session === messageSessionId ? panel?.openBrowser : undefined,
     fork: runtimeReady && !forking ? onFork : undefined, activeTurn: activity?.active?.turn_id,
   });
-  const process = useProcessRows(groupImageViewRows(rows), sessionKey);
   const [expandedRows, setExpandedRows] = useState<Map<string, boolean>>(() => new Map());
   useEffect(() => { setExpandedRows(new Map()); }, [sessionKey]);
   const toggleRow = useCallback((id: string) => setExpandedRows((current) => new Map(current).set(id, !current.get(id))), []);
@@ -158,7 +155,7 @@ export function SessionDetailView({
       <div className="conversation-body" ref={bodyRef} onContextMenu={linkMenu.show}>
         {linkMenu.error && <InlineError className="conversation-compose-error">{linkMenu.error}</InlineError>}
         {!showStart && <OpenMarkdownFileContext.Provider value={openMarkdownFile}>
-          <ConversationWindow key={sessionKey} rows={process.rows} hasOlder={hasOlder} hasNewer={hasNewer}
+          <ConversationWindow key={sessionKey} sessionId={messageSessionId} rows={rows} hasOlder={hasOlder} hasNewer={hasNewer}
             connection={display?.connection} jumpVersion={display?.jump} onFollowingChange={onFollowingChange}
             followingIntent={display?.following} historyTarget={display?.historyTarget}
             loadOlder={onLoadOlder} loadNewer={onLoadNewer} jumpToLatest={onJumpToLatest} onVisibleGroups={onVisibleGroups}
@@ -166,7 +163,7 @@ export function SessionDetailView({
             empty={loading || display?.loadState === "loading" ? <LoadingState>{t.sessionDetail.loading}</LoadingState>
               : error || display?.error ? <Notice tone="danger" role="none">{t.common.errorPrefix(t.sessionDetail.errorLabel, display?.error || error)}</Notice>
               : <EmptyState role="status">{t.sessionDetail.empty}</EmptyState>}
-            renderRow={(row) => <UnifiedConversationRow row={row} expanded={row.kind === "process" ? process.states.get(row.id)?.expanded ?? false : expandedRows.get(row.id) ?? false} onToggle={row.kind === "process" ? process.toggle : toggleRow}
+            renderRow={(row) => <UnifiedConversationRow row={row} expanded={expandedRows.get(row.id) ?? false} onToggle={toggleRow}
               onFork={onFork} forkDisabled={!!forking || !runtimeReady || row.turnId === activity?.active?.turn_id}
               onOpenFile={onOpenFile} onRevealFile={onRevealFile} onOpenAttachment={onOpenAttachment} attachmentSessionId={messageSessionId} />} />
         </OpenMarkdownFileContext.Provider>}

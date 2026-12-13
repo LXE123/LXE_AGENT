@@ -86,11 +86,13 @@ export class CodingProcessManager {
   async stop(): Promise<void> {
     this.closed = true;
     await Promise.all([...this.admissionTails.values()]);
-    const incomplete = [...this.entries.values()].filter((entry) => entry.endedAt === undefined);
+    const entries = [...this.entries.values()];
+    const incomplete = entries.filter((entry) => entry.endedAt === undefined);
     await Promise.allSettled(incomplete.map((entry) =>
       this.requestTermination(entry, "process_force_killed")));
-    await Promise.allSettled(incomplete.map((entry) => entry.completion));
-    await Promise.allSettled([...this.entries.values()].map((entry) => entry.output.close()));
+    // Even an exited child may still be persisting its outcome before the store closes.
+    await Promise.allSettled(entries.map((entry) => entry.completion));
+    await Promise.allSettled(entries.map((entry) => entry.output.close()));
     await this.sandbox.stop();
   }
 

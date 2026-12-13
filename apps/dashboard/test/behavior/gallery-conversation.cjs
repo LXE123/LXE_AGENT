@@ -30,12 +30,20 @@ module.exports = async function checkConversation({ theme, js, wait, settle, cli
   passed.push(`conversation/${theme}: full history fits the themed viewport`);
 
   await scene("process");
-  const header = month => `[data-conversation-row="process:${month}"] .conversation-process-toggle`;
-  for (const month of ["10", "11"]) await click(header(month));
+  const header = month => `[data-display-group="${month}"] .tool-batch-toggle`;
+  assert.equal(await js("document.querySelectorAll('.live-progress-status, .conversation-process-toggle').length"), 0);
+  await wait("document.querySelectorAll('.tool-batch-toggle[aria-expanded=false]').length === 2");
+  assert.equal(await js("document.querySelectorAll('.tool-op-list').length"), 0);
+  for (const month of ["10", "11"]) {
+    const group = header(month);
+    assert.equal(await js(`document.querySelector('${group}').textContent`), `读取 orders-${month}.csv，运行 1 条命令`);
+    assert.equal(await js(`getComputedStyle(document.querySelector('${group} bdi')).color`), await themeColor("--text"));
+    await click(group);
+  }
   await wait("document.querySelectorAll('.tool-op-list').length === 4");
   const turns = await js(`["10", "11"].map(month => {
     const rect = selector => document.querySelector(selector).getBoundingClientRect();
-    const top = rect('[data-conversation-row="process:' + month + '"] button');
+    const top = rect('[data-display-group="' + month + '"] .tool-batch-toggle');
     const [first, last] = [...document.querySelectorAll('[data-display-group="' + month + '"] .tool-op-list')];
     const a = first.getBoundingClientRect(), b = last.getBoundingClientRect();
     const answer = rect('[data-conversation-row="result-' + month + '"] .message-with-meta');
@@ -83,6 +91,12 @@ module.exports = async function checkConversation({ theme, js, wait, settle, cli
   await wait("document.querySelectorAll('.turn-file-item').length === 5");
   await hover('[data-display-group="two"] .turn-file-item:last-child .turn-file-card');
   await wait("document.querySelector('[data-display-group=two][data-answer-active=true] .answer-footer')");
+  const duration = await js(`(() => {
+    const footer = document.querySelector('[data-display-group=two] .answer-footer .message-meta');
+    const label = footer.querySelector('time + .message-meta-duration');
+    return { text: label?.textContent, fits: footer.scrollWidth <= footer.clientWidth + 1 };
+  })()`);
+  assert.deepEqual(duration, { text: "· 用时 1s", fits: true });
   const files = await js(`[...document.querySelectorAll('.turn-file-section')].map(section => {
     const row = section.parentElement;
     const box = section.getBoundingClientRect();
