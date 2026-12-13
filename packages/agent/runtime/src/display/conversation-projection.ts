@@ -6,6 +6,7 @@ import { omitImageData } from "../messages/image-content";
 import type { RuntimeAttachmentRecord } from "../engine/types";
 import { buildToolDisplayStep, type ToolDisplayOutput } from "../tooling/tool-display";
 import { parseObject, text } from "../state/sql";
+import type { ExecCompletion } from "../state/exec-completions";
 
 export const transcriptAttachment = (value: unknown): RuntimeAttachmentRecord | undefined => {
   const block = parseObject(value);
@@ -140,8 +141,10 @@ function resultStatus(result: JsonObject | undefined, commandStatus?: ToolStep["
 export type ConversationImageView = NonNullable<ToolStep["image_view"]> & { turn_id: string; tool_call_id: string };
 
 /** Unpaired operations can have their other half in a different display page of the same turn. */
-export function projectConversation(messages: readonly JsonObject[], turns: ConversationTurnMeta[], imageViews: readonly ConversationImageView[] = []) {
+export function projectConversation(messages: readonly JsonObject[], turns: ConversationTurnMeta[],
+  imageViews: readonly ConversationImageView[] = [], completions: readonly ExecCompletion[] = []) {
   const byTurn = new Map(turns.map(t => [t.turn_id, t]));
+  const finished = new Map(completions.map(c => [`${conversationToolId(c.turn_id, c.tool_call_id)}:${c.exec_id}`, c]));
   const latest = new Map<string, JsonObject>();
   const views = new Map<string, NonNullable<ToolStep["image_view"]>>();
   for (const { turn_id, tool_call_id, ...view } of imageViews) views.set(conversationToolId(turn_id, tool_call_id), view);
@@ -219,10 +222,11 @@ export function projectConversation(messages: readonly JsonObject[], turns: Conv
         const view = views.get(key);
         const display = operation.display;
         const input = parseObject(operation.call?.arguments ?? operation.call?.input);
-        const trackCommand = name === "wait" || (name === "exec" && (!display || display.status === "running"));
+        const execId = name === "exec" && display?.status === "running" ? text(display.exec_id) : "";
+        const completion = execId ? finished.get(`${key}:${execId}`) : undefined;
+        const trackCommand = name === "wait" || (name === "exec" && !execId && (!display || display.status === "running"));
         const observation = trackCommand && result && !result.is_error ? commandObservation(result) : undefined;
-        // A yielded exec outlives its tool call. After restart its live snapshot
-        // is gone, but a later wait can still confirm its exit, even in another turn.
+        // Legacy transcripts may only have a later wait to confirm the process exit.
         const pending = name === "wait" && observation && text(input.exec_id) === observation.id
           ? pendingExecs.get(observation.id) : undefined;
         if (pending && observation && observation.status !== "running") {
@@ -245,8 +249,18 @@ export function projectConversation(messages: readonly JsonObject[], turns: Conv
             tool[key] = { language: block.language, content: block.content };
           }
         }
-        if (name === "exec" && tool.status === "running" && observation?.status === "running") {
-          pendingExecs.set(observation.id, tool);
+        if (name === "exec" && tool.status === "running") {
+          if (completion) {
+            tool.status = completion.status === "completed" ? "success" : "error";
+            tool.duration_ms = completion.duration_ms;
+            if (tool.status === "error" && !tool.error_block) {
+              const exit = completion.exit_code === null ? "" : `\nexit_code: ${completion.exit_code}`;
+              tool.error_block = { language: "text", content: `status: ${completion.status}${exit}` };
+            }
+          } else {
+            const pendingId = execId || (observation?.status === "running" ? observation.id : undefined);
+            if (pendingId) pendingExecs.set(pendingId, tool);
+          }
         }
         items.push({ ...base, id: key, kind: "tool", call_id: call, tool });
       } else if (block.type === "thinking" || block.type === "redacted_thinking") {

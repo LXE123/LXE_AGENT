@@ -18,6 +18,7 @@ flowchart TD
     stream -->|DesktopStreamBatchRequest| gateway["Gateway · local-conversation.ts<br/>调度队列与内存回合快照"]
     gateway -->|桌面增量与 activity| controller
     exec -->|background_task.changed| gateway
+    exec -->|exec_finished| history
     exec -->|桌面任务事件与 sessions.execTasks| controller
     stream -->|EmitRequest| feishu["Gateway 渠道分发 → 飞书"]
     controller --> rows["presentation.ts 排列展示行<br/>image-view-groups.ts 合并图片，conversation-layout.ts 整理步骤摘要"]
@@ -93,7 +94,9 @@ Runtime 先划定页内展示组，再过滤技能注入、环境上下文和中
 
 **后台 `exec` 有自己的版本号。** 回合已结束时，命令仍可能在运行。agentcli 用同一份任务快照生成工具步骤，实时通过 `background_task.changed` 推送，读取历史时由 `dashboardSessionDetailPreview` 按回合和调用 ID 更新对应的 `exec` 行。Dashboard 先订阅更新，再用 `sessions.execTasks` 补齐快照，按会话、原回合、调用 ID 和 `exec_id` 识别任务，只接受更新的 `task.revision`。这样命令结束时可以单独更新原工具行，保留输入预览，迟到的运行中快照也不会把它改回去。[任务预览](../../apps/agent-cli/src/exec-display.ts) · [前端订阅与恢复](../../apps/dashboard/src/features/sessions/exec-live-output.ts)
 
-**重启后，历史里的「运行中」只说明当时还没跑完。** Runtime 会用同一段历史里后续 `wait` 返回的 `exec_id` 和结束状态，更新原命令的状态和耗时。只读工具返回头里的字段，命令自己打印的内容不参与判断。回合已结束且没有对应的实时任务时，缺少最终结果的命令显示「结果未确认」，工具行和摘要都停止扫光。真正还在后台执行的命令继续跟随任务快照更新。
+**后台命令退出后，重开历史也能看到结果。** `exec` 转入后台时，Runtime 在 `tool_display` 里保存 `exec_id`。进程退出后，Runtime 追加一条 `exec_finished`，按会话、原回合、工具调用和进程标识找到原工具行。即使模型没调用 `wait`，或者退出时已经到了下一轮，单独加载原来那一页也能恢复状态和耗时。记录不重复保存输出，不增加对话消息。
+
+旧记录缺少退出事件时，Runtime 会查找当前加载的历史里匹配的 `wait`，只认工具返回头里的结束状态，忽略命令自己打印的内容。回合已结束、没有实时任务、也没有退出依据时，工具行显示「结果未确认」并停止扫光。仍在后台执行的命令继续跟随实时快照更新。
 
 ## 前端模块怎么找
 

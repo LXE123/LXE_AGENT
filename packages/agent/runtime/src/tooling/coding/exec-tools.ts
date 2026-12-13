@@ -87,6 +87,7 @@ const commandResult = async (
   return {
     content: textBlock(formatted.text),
     ...(displayStatus ? { display_status: displayStatus } : {}),
+    ...(displayStatus === "running" && typeof payload.exec_id === "string" ? { display_exec_id: payload.exec_id } : {}),
   };
 };
 const inputText = (input: JsonObject, key: string): string => String(input[key] ?? "");

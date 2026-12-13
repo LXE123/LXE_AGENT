@@ -897,6 +897,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
           let toolStatus: "success" | "error" = "success";
           let toolDisplayStatus: import("@lxe/protocol").ToolStepStatus = "success";
           let toolDisplayOutput: ToolDisplayOutput | undefined;
+          let execId: string | undefined;
           try {
             const currentSession = await this.options.store.getSession(job.session_id);
             if (!currentSession || !sameWorkspaceContext(currentSession.workspace, workspace)) throw new Error("Session workspace changed before tool execution");
@@ -972,6 +973,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
               ...(toolStatus === "error" ? { is_error: true } : {}),
             };
             toolDisplayStatus = result.display_status ?? toolStatus;
+            execId = result.display_exec_id;
             toolDisplayOutput = { content: result.content };
             if (call.name === "read" && definition?.source !== "mcp" && result.image_view
               && !isCancelled(handle) && toolDisplayStatus === "success"
@@ -1010,7 +1012,8 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
             observer.toolCompleted(step + 1, call.name, call.id, toolStatus, durationMs);
             const displayStep = conversationToolStep(call.id, call.name, call.arguments, toolDisplayStatus, durationMs, toolDisplayOutput);
             const { id, status, duration_ms, result_block, error_block } = displayStep;
-            displays.set(id, { id, status, duration_ms, ...(result_block ? { result_block } : {}), ...(error_block ? { error_block } : {}) });
+            displays.set(id, { id, status, duration_ms, ...(execId ? { exec_id: execId } : {}),
+              ...(result_block ? { result_block } : {}), ...(error_block ? { error_block } : {}) });
             await finalAnswerStreamer?.pushToolFinish(call, toolDisplayStatus, durationMs, toolDisplayOutput, displayStep);
           }
         };
