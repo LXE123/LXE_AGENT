@@ -3,9 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { DesktopFilesApi } from "@lxe/desktop-protocol";
 import { setFileBridgeForTests } from "../../src/features/file-preview/api";
 import { UnifiedConversationRow } from "../../src/features/sessions/ConversationRows";
-import { groupImageViewRows } from "../../src/features/sessions/image-view-groups";
 import { conversationRows } from "../../src/features/sessions/presentation";
-import { useProcessRows } from "../../src/features/sessions/process";
 import { ConversationWindow } from "../../src/features/sessions/virtual-window";
 import type { DashboardFontSize } from "../../src/shared/appearance";
 import { SegmentedControl } from "../../src/shared/ui/choice";
@@ -28,8 +26,7 @@ const noAction = () => {};
 const noPage = async () => {};
 
 function Transcript({ scene }: { scene: Scene }) {
-  const [rows] = useState(() => groupImageViewRows(conversationRows(sceneHistory(scene), [], [])));
-  const process = useProcessRows(rows, scene);
+  const [rows] = useState(() => conversationRows(sceneHistory(scene), [], []));
   const [expanded, setExpanded] = useState(new Map<string, boolean>());
   const toggle = useCallback((id: string) => setExpanded(current => new Map(current).set(id, !current.get(id))), []);
   const [notice, setNotice] = useState("");
@@ -37,11 +34,10 @@ function Transcript({ scene }: { scene: Scene }) {
   const reveal = useCallback(async () => setNotice("示例文件没有本地路径"), []);
   const fork = useCallback(() => setNotice("已模拟从此处分支"), []);
   return <OpenMarkdownFileContext.Provider value={{ sessionId: scene, directory: "/fixture", open }}>
-    <ConversationWindow rows={process.rows} hasOlder={false} hasNewer={false} loadOlder={noPage} loadNewer={noPage}
+    <ConversationWindow rows={rows} hasOlder={false} hasNewer={false} loadOlder={noPage} loadNewer={noPage}
       jumpToLatest={noAction} onVisibleGroups={noAction} pageError=""
       renderRow={row => <UnifiedConversationRow row={row}
-        expanded={row.kind === "process" ? process.states.get(row.id)?.expanded ?? false : expanded.get(row.id) ?? false}
-        onToggle={row.kind === "process" ? process.toggle : toggle}
+        expanded={expanded.get(row.id) ?? false} onToggle={toggle}
         onOpenFile={open} onRevealFile={reveal} onOpenAttachment={open} onFork={fork} />} />
     {notice && <Toast tone="neutral" duration={2000} onDismiss={() => setNotice("")}>{notice}</Toast>}
   </OpenMarkdownFileContext.Provider>;

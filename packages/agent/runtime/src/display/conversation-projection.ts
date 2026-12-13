@@ -113,7 +113,20 @@ export function affectsFinalGeneration(message: JsonObject, reason = ""): boolea
   return message.role === "assistant" && blocksOf(message).some(b => isCall(b) || b.type === "text" && !!text(b.text));
 }
 
-function resultStatus(result: JsonObject | undefined, name: string, turn?: ConversationTurnMeta,
+// exec and wait write control fields before the output body. Never treat lines
+// printed by the command itself as a status or as the identity of another task.
+function commandObservation(result: JsonObject) {
+  const header = blocksOf({ content: result.content ?? "" }).map(b => b.text ?? "").join("\n")
+    .split(/^(?:output|new_output):\s*$/m, 1)[0]!;
+  const id = /^exec_id: (\S+)$/m.exec(header)?.[1];
+  const status = /^status: (running|completed|failed|killed)$/m.exec(header)?.[1];
+  if (!id || !status) return;
+  const durationMs = Math.trunc(Number(/^duration_sec: (\d+(?:\.\d+)?)$/m.exec(header)?.[1]) * 1000);
+  return { id, status: status === "running" ? "running" : status === "completed" ? "success" : "error",
+    durationMs: Number.isSafeInteger(durationMs) ? durationMs : undefined } as const;
+}
+
+function resultStatus(result: JsonObject | undefined, commandStatus?: ToolStep["status"], turn?: ConversationTurnMeta,
   view?: ToolStep["image_view"]): ToolStep["status"] {
   if (!result) {
     if (view) return "success";
@@ -121,14 +134,7 @@ function resultStatus(result: JsonObject | undefined, name: string, turn?: Conve
   }
   if (result.display_status === "running" || result.display_status === "success" || result.display_status === "error") return result.display_status;
   if (result.is_error) return "error";
-  if (name === "exec" || name === "wait") {
-    const header = blocksOf({ content: result.content ?? "" }).map(b => b.text ?? "").join("\n").split(/^(?:output|new_output):\s*$/m, 1)[0]!;
-    if (/^exec_id: \S+$/m.test(header)) {
-      if (/^status: running$/m.test(header)) return "running";
-      if (/^status: (failed|killed)$/m.test(header)) return "error";
-    }
-  }
-  return "success";
+  return commandStatus ?? "success";
 }
 
 export type ConversationImageView = NonNullable<ToolStep["image_view"]> & { turn_id: string; tool_call_id: string };
@@ -176,6 +182,7 @@ export function projectConversation(messages: readonly JsonObject[], turns: Conv
   });
 
   const items: ConversationItem[] = [];
+  const pendingExecs = new Map<string, ToolStep>();
   for (const { message, group, turnId, owner, messageId, blocks, ids } of records) {
     const turn = byTurn.get(turnId);
     const base = { display_group_id: group, ...(turnId ? { turn_id: turnId } : {}),
@@ -211,8 +218,23 @@ export function projectConversation(messages: readonly JsonObject[], turns: Conv
         const name = text(operation.call?.name || result?.tool_name) || "tool";
         const view = views.get(key);
         const display = operation.display;
-        const status = display?.status ?? resultStatus(result, name, turn, view);
-        const tool = conversationToolStep(call, name, parseObject(operation.call?.arguments ?? operation.call?.input),
+        const input = parseObject(operation.call?.arguments ?? operation.call?.input);
+        const trackCommand = name === "wait" || (name === "exec" && (!display || display.status === "running"));
+        const observation = trackCommand && result && !result.is_error ? commandObservation(result) : undefined;
+        // A yielded exec outlives its tool call. After restart its live snapshot
+        // is gone, but a later wait can still confirm its exit, even in another turn.
+        const pending = name === "wait" && observation && text(input.exec_id) === observation.id
+          ? pendingExecs.get(observation.id) : undefined;
+        if (pending && observation && observation.status !== "running") {
+          pending.status = observation.status;
+          pending.duration_ms = observation.durationMs ?? pending.duration_ms;
+          pendingExecs.delete(observation.id);
+        }
+        // A successful poll is complete even if the process is still running.
+        // On older pages with no corresponding exec, retain failures on wait.
+        const commandStatus = name === "exec" || (!pending && observation?.status === "error") ? observation?.status : undefined;
+        const status = display?.status ?? resultStatus(result, commandStatus, turn, view);
+        const tool = conversationToolStep(call, name, input,
           status === "error" || status === "running" ? status : "success", Number(display?.duration_ms ?? result?.duration_ms ?? 0),
           { content: display ? undefined : result?.content, ...(view ? { image_view: view } : {}) });
         // New events retain the bounded display output before model-context trimming.
@@ -222,6 +244,9 @@ export function projectConversation(messages: readonly JsonObject[], turns: Conv
           if ((block.language === "json" || block.language === "text") && typeof block.content === "string") {
             tool[key] = { language: block.language, content: block.content };
           }
+        }
+        if (name === "exec" && tool.status === "running" && observation?.status === "running") {
+          pendingExecs.set(observation.id, tool);
         }
         items.push({ ...base, id: key, kind: "tool", call_id: call, tool });
       } else if (block.type === "thinking" || block.type === "redacted_thinking") {

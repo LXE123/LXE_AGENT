@@ -1,21 +1,3 @@
-.conversation-process-toggle {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  width: 100%;
-  padding: var(--space-4) 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.conversation-process-toggle > .live-progress-status {
-  width: auto;
-  padding: 0;
-}
-
 .process-thinking-paragraphs {
   display: grid;
   gap: var(--space-8);

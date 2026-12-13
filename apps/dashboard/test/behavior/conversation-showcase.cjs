@@ -56,7 +56,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
       await waitFor("document.querySelector('.conversation-feed')?.innerText.includes('其余 5 条各不相同')", "showcase answer");
       assert.equal(await js("document.documentElement.dataset.theme"), theme);
       assert.ok(await js("document.querySelector('.conversation-feed').innerText.includes('退货汇总.xlsx')"));
-      await capture(`${theme}-collapsed`, ["top", 0.35, 0.6, "bottom"]);
+      await capture(`${theme}-collapsed`, positions);
       await scroll("top");
       const inline = await js(`(() => {
         const code = document.querySelector('.response-final-answer .message-markdown code:not(pre code)');
@@ -80,15 +80,35 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
       await checkCopy(fence, "复制代码");
       assert.equal(await js("!!document.querySelector('.selection-quote')"), false);
 
-      // Each turn mounts on approach. Expand its process before visiting the individual calls.
-      for (const where of positions) {
-        await scroll(where);
-        await expand('.conversation-process-toggle[aria-expanded="false"]');
-      }
+      assert.equal(await js("document.querySelectorAll('.conversation-process-toggle, .live-progress-status').length"), 0);
+      await scroll("top");
+      const group = '[data-conversation-row="tool-batch:showcase-1:1"] .tool-batch-toggle';
+      await waitFor(`document.querySelector('${group}')?.getAttribute('aria-expanded') === 'false'`, "folded group in history");
+      assert.equal(await js(`document.querySelector('${group} .tool-batch-copy').textContent`), "读取 orders.csv，运行 1 条命令");
+      assert.equal(await js(`document.querySelector('${group} .tool-batch-failures').textContent`), "1 项失败");
+      await expand('.tool-batch-toggle[aria-expanded="false"]');
       await capture(`${theme}-expanded`, positions);
+      await scroll("top");
+      const thought = '[data-conversation-row="showcase-1:1"]';
+      const card = thought + " .thinking-card";
+      await waitFor(`Boolean(document.querySelector('${card} .thinking-summary[aria-expanded=false]'))`, "folded thinking in history");
+      assert.deepEqual(await js(`Array.from(document.querySelectorAll('${card} .thinking-summary .process-summary-line > span'), el => el.textContent)`),
+        ["思考", "先核对订单号和退货状态，避免同一笔订单被重复统计。 再按 SKU 汇总退货数量和原因。"]);
+      assert.ok(await js(`(() => {
+        const first = document.querySelector('${card}'), next = document.querySelector('.tool-op-list');
+        return Math.abs(first.getBoundingClientRect().bottom - next.getBoundingClientRect().top) < 1 &&
+          first.querySelector('button').offsetHeight === next.querySelector('button').offsetHeight;
+      })()`), "thinking joins the first tool at the same row height");
+      await click(card + " .thinking-summary");
+      assert.equal(await js(`document.querySelector('${card} .thinking-summary').textContent`), "思考");
+      assert.equal(await js(`document.querySelectorAll('${card} .process-thinking-text').length`), 2);
+      assert.equal(await js(`document.querySelector('${card} .thinking-summary').getAttribute('aria-expanded')`), "true");
+      assert.equal(await js(`document.querySelector('${card} .thinking-summary svg')`), null);
+      await capture(`${theme}-thinking`, ["top"]);
       for (const where of ["top", 0.2, 0.4]) {
         await scroll(where);
-        await expand(`.tool-op.state-error > .tool-op-summary[aria-expanded="false"], ${retry} > .tool-op-summary[aria-expanded="false"], .thinking-block-toggle[aria-expanded="false"]`);
+        await expand('.tool-batch-toggle[aria-expanded="false"]');
+        await expand(`.tool-op.state-error > .tool-op-summary[aria-expanded="false"], ${retry} > .tool-op-summary[aria-expanded="false"], .thinking-summary[aria-expanded="false"]`);
       }
       await capture(`${theme}-detail`, ["top", 0.15, 0.3, 0.45]);
       await scroll("top");
@@ -101,7 +121,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
         probe.style.backgroundColor = 'var(--danger-soft)';
         const result = body.querySelector('.tool-result-full');
         const borders = selector => Array.from(document.querySelectorAll(selector), el => getComputedStyle(el).borderTopWidth);
-        const values = { lists: borders('.tool-op-list'), rows: borders('.tool-op'),
+        const values = { lists: borders('.process-card.tool-op-list'), rows: borders('.tool-op'),
           name: getComputedStyle(row.querySelector('.tool-op-name')).color, danger: getComputedStyle(probe).color,
           backgrounds: [body, result].map(el => getComputedStyle(el).backgroundColor), dangerSoft: getComputedStyle(probe).backgroundColor,
           command: argument.textContent, title: argument.title, body: body.textContent,
@@ -110,7 +130,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
         probe.remove();
         return values;
       })()`);
-      // Each call sits in the outlined list; joined neighbours share it, so rows add no lines of their own.
+      // Grouped calls share an outline. Individual rows add no lines of their own.
       assert.ok(details.lists.length > 0 && details.rows.length > 0);
       for (const width of details.lists) assert.equal(width, "1px");
       for (const width of details.rows) assert.equal(width, "0px");

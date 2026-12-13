@@ -2,6 +2,7 @@ import type { ConversationItem, ConversationTurnMeta, DesktopConversationActivit
   DesktopConversationTurnPayload, DesktopInputAttachmentPayload, SessionArtifactPayload, SessionDetailPayload } from "../../api/payloads";
 import { compactionBoundaries, isTimelineCompaction, restoreCompactionRows, type CompactionBoundary } from "./compaction-markers";
 import { isInvisibleThinking } from "./conversation-layout";
+import { turnKey, type summarizeTools } from "./conversation";
 import { preferLiveItem } from "./tool-state";
 import { isSettled } from "./model";
 
@@ -10,14 +11,18 @@ export interface PendingMessage {
   attachments: DesktopInputAttachmentPayload[];
   turnId?: string; messageId?: string; steering?: boolean; error?: string; draftKey?: string;
 }
+export type ThinkingItem = Extract<ConversationItem, { kind: "thinking" }>;
 export interface ConversationRow {
   id: string; groupId: string; turnId: string; createdAt: number;
-  kind: "image_views" | "message" | "tool" | "status" | "artifacts" | "process" | "answer_meta" | "compaction";
+  kind: "image_views" | "message" | "tool" | "tool_batch" | "status" | "artifacts" | "answer_meta" | "compaction";
   item?: ConversationItem;
   hidden?: boolean;
   presentation?: "process" | "final";
   answerMeta?: { text: string; createdAt: number; forkable?: boolean };
   imageRows?: ConversationRow[];
+  standaloneStep?: boolean;
+  toolBatch?: ReturnType<typeof summarizeTools> & { expanded: boolean; groupIds: string[] };
+  thinkingParts?: readonly ThinkingItem[];
   phase?: string; startedAt?: number; elapsedMs?: number;
   forkable?: boolean; status?: string; error?: string; artifacts?: SessionArtifactPayload[];
 }
@@ -45,12 +50,15 @@ export function conversationItemRow(item: ConversationItem): ConversationRow {
     presentation: item.kind === "text" ? item.presentation : processItem ? "process" : undefined,
     status: "status" in item ? item.status : item.kind === "user" ? "saved" : undefined };
 }
-const owner = (row: ConversationRow) => row.turnId ? `turn:${row.turnId}` : `group:${row.groupId}`;
 
 function decorate(content: ConversationRow[], meta?: ConversationTurnMeta): TurnRows {
   const first = content[0]!;
   const start = content.reduce((earliest, row) => Math.min(earliest, row.createdAt), first.createdAt);
-  const rows = [...content];
+  // A saved exec may only describe when it yielded. After the turn ends,
+  // only a current task snapshot can confirm that it is still running.
+  const rows = isSettled(meta?.status) ? content.map(row =>
+    row.item?.kind === "tool" && row.item.tool.name === "exec" && row.item.tool.status === "running"
+      ? { ...row, status: "unconfirmed" } : row) : [...content];
   const base = { turnId: first.turnId, groupId: first.groupId, createdAt: first.createdAt };
   if (meta?.status && meta.status !== "queued") {
     const status: ConversationRow = { ...base, id: `status:${meta.turn_id}`, kind: "status", status: meta.status,
@@ -59,13 +67,15 @@ function decorate(content: ConversationRow[], meta?: ConversationTurnMeta): Turn
   }
   const tail = content.at(-1)!;
   const files = new Map(meta?.artifacts.map(file => [file.artifact_id, file]));
-  if (files.size) rows.push({ ...base, groupId: tail.groupId, id: `artifacts:${owner(tail)}`, kind: "artifacts", artifacts: [...files.values()] });
+  if (files.size) rows.push({ ...base, groupId: tail.groupId, id: `artifacts:${turnKey(tail)}`, kind: "artifacts", artifacts: [...files.values()] });
   const finals = content.filter(row => row.item?.kind === "text" && row.presentation === "final");
   const text = finals.flatMap(row => row.item?.kind === "text" && row.item.text.trim() ? [row.item.text] : []).join("\n\n");
-  if (text || meta?.forkable) {
+  const elapsedMs = meta?.status === "completed" && meta.elapsed_ms != null && meta.elapsed_ms >= 1_000
+    ? meta.elapsed_ms : undefined;
+  if (text || meta?.forkable || (files.size && elapsedMs !== undefined)) {
     const answer = finals.at(-1) ?? tail;
-    rows.push({ ...base, groupId: answer.groupId, createdAt: answer.createdAt, id: `answer-meta:${owner(tail)}`, kind: "answer_meta",
-      answerMeta: { text, createdAt: answer.createdAt, ...(meta?.forkable ? { forkable: true } : {}) } });
+    rows.push({ ...base, groupId: answer.groupId, createdAt: answer.createdAt, id: `answer-meta:${turnKey(tail)}`, kind: "answer_meta",
+      elapsedMs, answerMeta: { text, createdAt: answer.createdAt, ...(meta?.forkable ? { forkable: true } : {}) } });
   }
   return { content, rows, start };
 }
@@ -82,7 +92,7 @@ export function projectConversationHistory(source: History): ConversationHistory
   const buckets = new Map<string, ConversationRow[]>();
   for (const row of raw) {
     if (isTimelineCompaction(row)) continue;
-    const key = owner(row);
+    const key = turnKey(row);
     const bucket = buckets.get(key) ?? [];
     bucket.push(row);
     buckets.set(key, bucket);
@@ -160,7 +170,7 @@ export function composeConversationRows(projection: ConversationHistoryProjectio
     const newRow = userRow(turnId, saved?.groupId ?? `pending:${send.pendingId}`,
       { ...send, client_message_id: send.pendingId, message_id: send.messageId }, send.createdAt,
       send.error ? "error" : send.steering ? "steering" : send.turnId ? "accepted" : "sending", send.steering);
-    const key = owner(newRow);
+    const key = turnKey(newRow);
     const rows = [...groups.get(key)?.content ?? []];
     const index = rows.findIndex(row => row.id === (saved?.id ?? id) || row.item?.kind === "user" && row.item.client_message_id === send.pendingId);
     const existing = rows[index];

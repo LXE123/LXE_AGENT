@@ -276,7 +276,11 @@ function Fixture(){
     }).flat());select("long");await delay(200);
     let maxMounted=0,maxGroups=0,maxError=0;
     for(let i=0;i<99;i++){
-      const root=document.querySelector<HTMLElement>(".conversation-transcript")!;readAt(root,Math.min(140,root.scrollHeight-root.clientHeight));await delay(25);
+      const root=document.querySelector<HTMLElement>(".conversation-transcript")!;
+      // Stay clear of automatic loading at 120px. Let the virtualizer replace
+      // estimated row heights before measuring the explicit prepend below.
+      readAt(root,Math.min(220,root.scrollHeight-root.clientHeight));
+      for(let frame=0;frame<3;frame++)await new Promise(requestAnimationFrame);
       const saved=anchor();await current.current.fetchPreviousPage();await delay(140);const drift=anchorError(saved);if(drift>2)report(`anchor page ${i}: ${saved?.id} drift ${drift.toFixed(2)}`);maxError=Math.max(maxError,drift);
       const snapshot=controller.getSnapshot();const groups=new Set([...snapshot.detail!.items,...snapshot.latest!.items].map(message=>message.display_group_id));
       maxGroups=Math.max(maxGroups,groups.size);maxMounted=Math.max(maxMounted,document.querySelectorAll("[data-conversation-row]").length);
@@ -310,20 +314,20 @@ function Fixture(){
     img.src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='30'%3E%3Crect width='300' height='30' fill='%23ccc'/%3E%3C/svg%3E";
     earlier!.append(img);await delay(160);const afterInsert=anchor();img.style.height="260px";await delay(200);
     const imageError=anchorError(afterInsert);assert(imageError<=2,`image resize anchor error ${imageError}`);img.remove();await delay(160);
-    const header=[...root.querySelectorAll<HTMLButtonElement>(".conversation-process-toggle")].find(element=>element.getBoundingClientRect().top>=root.getBoundingClientRect().top);
-    assert(header,"missing process header");const headerRow=header!.closest<HTMLElement>("[data-conversation-row]")!;
+    const header=[...root.querySelectorAll<HTMLButtonElement>(".tool-batch-toggle")].find(element=>element.getBoundingClientRect().top>=root.getBoundingClientRect().top);
+    assert(header,"missing tool group header");const headerRow=header!.closest<HTMLElement>("[data-conversation-row]")!;
     const headerAnchor={id:headerRow.dataset.conversationRow!,offset:headerRow.getBoundingClientRect().top-root.getBoundingClientRect().top};
-    header!.click();await delay(180);const foldError=anchorError(headerAnchor);assert(foldError<=2,`process expansion drift ${foldError}`);
-    const tool=root.querySelector<HTMLButtonElement>(".tool-op-summary");
+    header!.click();await delay(180);const foldError=anchorError(headerAnchor);assert(foldError<=2,`step group expansion drift ${foldError}`);
+    const tool=root.querySelector<HTMLButtonElement>(`[data-display-group="${headerRow.dataset.displayGroup}"] .tool-op-summary`);
     assert(tool,"missing real tool summary");
     const toolId=tool!.closest<HTMLElement>("[data-conversation-row]")!.dataset.conversationRow!;
     tool!.click();await delay(160);header!.click();await delay(160);header!.click();await delay(160);
-    assert(root.querySelector(`[data-conversation-row="${toolId}"] button`)?.getAttribute("aria-expanded")==="true","tool state reset by process fold");
+    assert(root.querySelector(`[data-conversation-row="${toolId}"] button`)?.getAttribute("aria-expanded")==="true","tool state reset by group fold");
     const scrollPosition=root.scrollTop;root.scrollTop+=root.clientHeight*10;root.dispatchEvent(new Event("scroll"));await delay(160);
     root.scrollTop=scrollPosition;root.dispatchEvent(new Event("scroll"));await delay(200);
     assert(root.querySelector(`[data-conversation-row="${toolId}"] button`)?.getAttribute("aria-expanded")==="true","tool state lost after virtual remount");
-    assert(header!.getAttribute("aria-expanded")==="true","process reopening lost state");
-    report(`image growth anchor ${imageError.toFixed(3)}px; process expansion anchor ${foldError.toFixed(3)}px`);
+    assert(root.querySelector(`[data-conversation-row="${headerAnchor.id}"] button`)?.getAttribute("aria-expanded")==="true","step group lost state after remount");
+    report(`image growth anchor ${imageError.toFixed(3)}px; step group expansion anchor ${foldError.toFixed(3)}px`);
     // A stale page resolves after selection has moved. It must not overwrite the next view.
     pageDelay=180;const obsolete=current.current.fetchPreviousPage();select("race-other");await obsolete;await delay(240);pageDelay=15;
     assert(controller.getSnapshot().sessionId==="race-other"&&controller.getSnapshot().rows.length===0,"old page polluted selection");
@@ -357,63 +361,73 @@ function Fixture(){
     const initial={turn_id:turnId,message_id:"tool-user",text:"执行 fixture",created_at:started,started_at:started,settled_at:0,state:"running"} as DesktopConversationTurnPayload;
     push(sessionId,initial);
     await client.invalidateQueries({queryKey:dashboardQueryKeys.sessions.detailSession(sessionId)});await delay(180);
-    const icon=()=>document.querySelector<HTMLElement>('[data-conversation-row="tool:tool-turn:fixture-call"] [data-tool-status]')!;
-    assert(icon()?.dataset.toolStatus==="running","running call missing");
+    const currentSummary=()=>document.querySelector<HTMLButtonElement>('[data-conversation-row="tool:tool-turn:fixture-call"] .tool-op-summary')!;
+    assert(currentSummary()?.dataset.toolStatus==="running","running call missing");
     const update=(seq:number,status:"running"|"success"|"error",state:DesktopConversationTurnPayload["state"]="running")=>({
       ...initial,state,settled_at:state==="running"?0:started+2000,stream:stream([tool("fixture-call","exec",{...call.tool,status,
         result_block:status==="success"?{language:"text",content:"download complete"}:undefined,
         error_block:status==="error"?{language:"text",content:"fixture actual error"}:undefined},{...base,revision:seq+1})],{seq})});
     push(sessionId,update(1,"running"));await delay(180);
     const row=document.querySelector<HTMLElement>('[data-conversation-row="tool:tool-turn:fixture-call"]')!;
-    const summary=row.querySelector<HTMLButtonElement>(".tool-op-summary")!;
+    const summary=currentSummary();
     const height=summary.getBoundingClientRect().height;
-    assert(!summary.querySelector(".tool-op-chevron"),"tool still has an expand arrow");
-    assert(summary.getBoundingClientRect().right-icon().getBoundingClientRect().right<16,"status is not aligned at the right edge");
     const argument=summary.querySelector<HTMLElement>(".tool-op-argument")!;
-    const originalArgument=argument.textContent;
-    argument.textContent="long-command-argument ".repeat(100);await delay(60);
+    const line=summary.querySelector<HTMLElement>(".process-summary-line")!;
+    const icon=summary.querySelector("svg")!;
+    assert(summary.lastElementChild===icon&&line.lastElementChild===argument,"standalone tool needs a disclosure after its preview");
+    const command=argument.querySelector("span")!;
+    const originalArgument=command.textContent;
+    command.textContent="long-command-argument ".repeat(100);await delay(60);
     assert(argument.scrollWidth>argument.clientWidth,"long argument is not truncated");
-    assert(icon().getBoundingClientRect().width===13&&summary.scrollWidth<=summary.clientWidth,"long argument squeezed status or overflowed summary");
-    argument.textContent=originalArgument;
+    assert(getComputedStyle(command).maskImage.includes("linear-gradient"),"clipped command should fade");
+    const end=icon.getBoundingClientRect().left-parseFloat(getComputedStyle(summary).columnGap);
+    assert(Math.abs(argument.getBoundingClientRect().right-end)<1&&summary.scrollWidth<=summary.clientWidth,"argument does not use the available width");
+    command.textContent=originalArgument;
     assert(summary.getAttribute("aria-expanded")==="false","tool details not collapsed by default");
-    assert(icon().getAttribute("aria-label")==="运行中"&&icon().textContent==="","status should be icon-only with accessible name");
-    const spinner=icon().querySelector<HTMLElement>(".ui-spinner")!;
-    const animation=getComputedStyle(spinner);
-    assert(animation.animationIterationCount==="infinite","spinner does not keep animating");
-    const startedAt=Number(spinner.getAnimations()[0]?.currentTime??0);
+    assert(summary.getAttribute("aria-description")==="运行中","running status missing from accessible description");
+    assert(summary.querySelectorAll("svg").length===1,"running tool should only have its disclosure");
+    const motion=matchMedia("(prefers-reduced-motion: no-preference) and (forced-colors: none)").matches;
+    const sweep=line.getAnimations()[0];
+    assert(motion?getComputedStyle(line).animationName==="process-row-shimmer":!sweep,"unexpected running row motion");
+    const startedAt=Number(sweep?.currentTime??0);
     for(let i=0;i<4;i++){
       await client.invalidateQueries({queryKey:dashboardQueryKeys.sessions.detailSession(sessionId)});await delay(300);
-      assert(icon().dataset.toolStatus==="running","history refresh stopped running tool");
+      assert(currentSummary().dataset.toolStatus==="running","history refresh stopped running tool");
       assert(row===document.querySelector('[data-conversation-row="tool:tool-turn:fixture-call"]'),"tool row remounted");
     }
-    assert(Number(spinner.getAnimations()[0]?.currentTime??0)>startedAt+900,"spinner stopped after one cycle");
+    assert(line.getAnimations()[0]===sweep&&(!motion||Number(sweep?.currentTime)>startedAt+900),"refresh reset the row shimmer");
     summary.click();await delay(120);
     assert(summary.getAttribute("aria-expanded")==="true"&&row.querySelector(".tool-op-body"),"click did not expand tool details");
     summary.click();await delay(120);
     assert(summary.getAttribute("aria-expanded")==="false"&&!row.querySelector(".tool-op-body"),"click did not collapse tool details");
-    assert(icon().dataset.toolStatus==="running","folding changed tool status");
+    assert(currentSummary().dataset.toolStatus==="running","folding changed tool status");
     // The tool invocation yielded, and the turn settled, while its process still runs.
     records.set(sessionId,[user,{...call,tool:{...call.tool,result_block:{language:"text",content:"yielded"}}}]);
     push(sessionId,update(2,"running","completed"));await delay(180);
-    const process=document.querySelector<HTMLButtonElement>(".conversation-process-toggle")!;
-    assert(process.querySelector("svg"),"whole-turn process lost its expand arrow");
-    if(process.getAttribute("aria-expanded")==="false"){process.click();await delay(180);}
+    assert(!document.querySelector(".live-progress-status, .conversation-process-toggle"),"completed turn kept a header");
+    assert(currentSummary()===summary,"turn completion remounted the running tool");
     await client.invalidateQueries({queryKey:dashboardQueryKeys.sessions.detailSession(sessionId)});await delay(180);
-    assert(icon().dataset.toolStatus==="running","yielded tool was treated as completed");
+    assert(currentSummary().dataset.toolStatus==="running","yielded tool was treated as completed");
     push(sessionId,update(2,"success","completed"));await delay(180);
-    assert(icon().dataset.toolStatus==="success"&&icon().getAttribute("aria-label")==="已完成","same-seq completion missing");
-    assert(Math.abs(icon().closest(".tool-op-summary")!.getBoundingClientRect().height-height)<1,"status icon changed summary height");
+    assert(currentSummary().dataset.toolStatus==="success"&&currentSummary().getAttribute("aria-description")==="已完成","same-seq completion missing");
+    assert(currentSummary().querySelector("svg")&&!currentSummary().querySelector(".process-summary-line")!.getAnimations().length,"completion should stop the shimmer and keep the disclosure");
+    assert(currentSummary().textContent==="运行 1 条命令","completed standalone tool should show a short summary");
+    currentSummary().click();await delay(120);
+    const body=document.querySelector(".tool-standalone .tool-op-body")!;
+    assert(body.textContent.includes("fixture download")&&body.textContent.includes("download complete"),"command or result missing from details");
+    currentSummary().click();await delay(120);
+    assert(Math.abs(currentSummary().getBoundingClientRect().height-height)<1,"completion changed summary height");
     push(sessionId,update(3,"running","completed"));await delay(180);
-    assert(icon().dataset.toolStatus==="success","late start regressed completed tool");
+    assert(currentSummary().dataset.toolStatus==="success","late start regressed completed tool");
     // New selection clears lifecycle evidence; cancelled call-only history remains unknown.
     select("tool-unknown");await delay(120);
     records.set("tool-unknown",[{...call,tool:{...call.tool,status:"error"}}]);
     turnMetadata.set(turnId,turnMeta(turnId,{status:"cancelled"}));
     await client.invalidateQueries({queryKey:dashboardQueryKeys.sessions.detailSession("tool-unknown")});await delay(180);
-    assert(icon().dataset.toolStatus==="error"&&icon().getAttribute("aria-label")==="执行失败","cancelled call was treated as success");
+    assert(currentSummary().dataset.toolStatus==="error"&&currentSummary().getAttribute("aria-description")==="执行失败","cancelled call was treated as success");
     push("tool-unknown",update(1,"error","cancelled"));await delay(180);
-    assert(icon().dataset.toolStatus==="error"&&icon().getAttribute("aria-label")==="执行失败","error icon missing");
-    report("Tool lifecycle: three icon-only states; >1s continuous animation through four history refreshes; stable row/height; folds preserve state; same-seq background completion; late start ignored");
+    assert(currentSummary().dataset.toolStatus==="error"&&currentSummary().querySelector(".tool-batch-failures")?.textContent==="1 项失败","failed tool should show the failure count");
+    report("Tool lifecycle: three accessible states; row shimmer preserved through four history refreshes; stable row/height; folds preserve state; same-seq background completion; late start ignored");
   };
   const answerFooter=async()=>{
     select("footer");await delay(150);
@@ -441,17 +455,19 @@ function Fixture(){
       range.selectNodeContents(element);
       return range.getBoundingClientRect();
     };
-    const status=textBounds(document.querySelector(".conversation-process-toggle .live-progress-label")!);
+    assert(!document.querySelector(".live-progress-status, .conversation-process-toggle"),"completed turn kept a header");
+    assert(footer!.querySelector("time + .message-meta-duration")?.textContent==="· 用时 1m39s","missing reply duration");
+    const thought=textBounds(document.querySelector(".thinking-name")!);
     const firstLine=textBounds(body!.querySelector(".message-markdown > :first-child")!);
     const lastLine=textBounds(document.querySelector('[data-conversation-row="footer-answer:1"] .message-markdown > :last-child')!);
     const card=file.querySelector(".turn-file-item")!.getBoundingClientRect();
     const copyIcon=footer!.querySelector(".message-meta-copy svg")!.getBoundingClientRect();
-    const gaps=[firstLine.top-status.bottom,card.top-lastLine.bottom,copyIcon.top-card.bottom];
+    const gaps=[firstLine.top-thought.bottom,card.top-lastLine.bottom,copyIcon.top-card.bottom];
     assert(Math.min(...gaps)>=12&&Math.max(...gaps)-Math.min(...gaps)<=3,`uneven answer section gaps: ${gaps.join(", ")}px`);
     assert(document.querySelectorAll('.answer-footer .message-meta-copy').length===1,"duplicate final copy buttons");
     assert(document.querySelectorAll('.response-final-answer + .message-meta').length===0,"metadata still nested with final body");
-    const toggle=document.querySelector<HTMLButtonElement>('.conversation-process-toggle')!;toggle.click();await delay(180);
-    assert(file.getBoundingClientRect().bottom<=footer!.getBoundingClientRect().top,"process expansion moved footer before files");
+    const toggle=document.querySelector<HTMLButtonElement>('.thinking-summary')!;toggle.click();await delay(180);
+    assert(file.getBoundingClientRect().bottom<=footer!.getBoundingClientRect().top,"thinking expansion moved footer before files");
     let copied="";
     const clipboardDescriptor=Object.getOwnPropertyDescriptor(navigator,"clipboard");
     Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async(text:string)=>{copied=text;}}});
@@ -476,7 +492,7 @@ function Fixture(){
     assert(getComputedStyle(meta).opacity==="1","keyboard focus did not reveal actions");
     meta.querySelector<HTMLButtonElement>("button")!.blur();await delay(180);
     assert(getComputedStyle(meta).opacity==="0","actions stayed visible after focus left");
-    report(`Empty hint: plain text; late files: same body/footer nodes; order: final text → files → copy/time; copied final text only; gaps ${gaps.join(", ")}px; hover/focus reveal passed`);
+    report(`Empty hint: plain text; late files: same body/footer nodes; order: final text → files → copy/time/duration; copied final text only; gaps ${gaps.join(", ")}px; hover/focus reveal passed`);
   };
   return <div style={{height:"100vh",display:"flex",flexDirection:"column"}}>
     <div style={{padding:8,display:"flex",gap:12}}><button disabled={busy} onClick={()=>void run(sendCases)}>Run send scenarios</button><button disabled={busy} onClick={()=>void run(longHistory)}>Run 1000 group history</button>

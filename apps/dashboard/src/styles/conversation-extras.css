@@ -17,17 +17,6 @@
   margin-block: 0;
 }
 
-.tool-status-icon {
-  display: inline-flex;
-  margin-left: auto;
-  width: 13px;
-  height: 13px;
-  flex: 0 0 13px;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-soft);
-}
-.tool-status-icon[data-tool-status="error"] { color: var(--danger); }
 .session-index-icon[data-session-state] { flex: 0 0 6px; width: 6px; height: 6px; }
 .session-index-item .session-index-icon[data-session-state] { color: var(--text-soft); border-color: currentColor; opacity: .55; }
 .session-index-item .session-index-icon[data-session-state="running"],
@@ -120,5 +109,6 @@
 }
 
 
-.image-view-group { min-width: 0; padding: var(--space-6) 0; }
-.image-view-summary { display: flex; align-items: center; gap: var(--space-8); background: none; border: 0; padding: var(--space-6) 0 var(--space-10); font: inherit; font-size: var(--font-size-small); }
+.image-view-group { min-width: 0; }
+.image-view-body .sent-image-list { padding-block: var(--space-2) var(--space-10); }
+.process-card .image-view-body { padding-inline: var(--space-8); }

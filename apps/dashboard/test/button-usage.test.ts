@@ -34,11 +34,11 @@ const allowed = {
   "features/sessions/UserMessagePreview.tsx": 1, // message disclosure.
   "features/sessions/UserReferenceText.tsx": 1, // inline rich-text reference chip.
   "features/sessions/draft-image-attachment.tsx": 2, // attachment preview tile, and the remove button floating over the image.
-  "features/sessions/image-views.tsx": 2, // attachment preview tile or file card, image group disclosure with rotating chevron.
+  "features/sessions/image-views.tsx": 1, // Image preview tile.
   "features/sessions/permissions.tsx": 1, // Composer permission picker trigger.
   "features/sessions/sent-attachments.tsx": 1, // image preview tile.
-  "features/sessions/rows/ProcessRow.tsx": 1, // Process disclosure.
-  "features/sessions/rows/ToolCallRow.tsx": 1, // Tool disclosure.
+  "features/sessions/rows/ProcessRow.tsx": 1, // Tool group disclosure.
+  "features/sessions/rows/ProcessCard.tsx": 1, // Tool, thinking and image disclosures.
   "features/sessions/rows/TurnFileList.tsx": 1, // File card.
   "features/sessions/composer/ComposerAttachments.tsx": 1,
   "features/sessions/composer/ComposerContextMeter.tsx": 1,

@@ -3,9 +3,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
+import type { JsonObject } from "@lxe/protocol";
 import type { RuntimeMessage } from "../../src/engine/types";
 import { InvalidTranscriptCursorError, SqliteRuntimeStore, transcriptDisplayPage } from "../../src/state/storage";
 import { parseTranscriptText } from "../../src/state/transcript";
+import { formatCommandPayload } from "../../src/tooling/process-output";
 import { removeTemporaryRoot } from "../temp-directory";
 import { testWorkspace } from "../workspace";
 import { appendLegacyResetPatch } from "./legacy-reset-fixture";
@@ -725,6 +727,34 @@ test("legacy calls, orphan results and partial text use the unified identities a
   expect(tail.items).toEqual([]);
   expect(tail.page.group_cursors).toHaveLength(1);
   expect(tail.turns).toMatchObject([{ turn_id: turn, status: "completed", forkable: true }]);
+});
+
+test.each(["completed", "failed", "killed"])("history recovers a yielded exec from its %s wait without live snapshots", status => {
+  const observe = (id: string, name: "exec" | "wait", exec_id: string, state: string, output: string): JsonObject[] => {
+    const args = name === "exec" ? { command: "render" } : { exec_id };
+    const text = formatCommandPayload({ exec_id, status: state, duration_sec: state === "running" ? 30 : 45,
+      [name === "exec" ? "output" : "new_output"]: output });
+    return [
+      { kind: "message", turn_id: "t", message: { role: "assistant", content: [{ type: "tool_call", id, name, arguments: args }] } },
+      { kind: "message", turn_id: "t", message: { role: "tool", content: [
+        { type: "tool_result", tool_call_id: id, content: [{ type: "text", text }] },
+      ] }, tool_display: { id, status: name === "exec" ? "running" : "success", duration_ms: 30_000 } },
+    ];
+  };
+  const events: JsonObject[] = [
+    ...observe("a", "exec", "exec_a", "running", "rendering"),
+    ...observe("b", "exec", "exec_b", "running", "rendering"),
+    ...observe("poll", "wait", "exec_a", "running", "exec_id: exec_b\nstatus: completed"),
+    ...observe("last", "wait", "exec_a", status, "exec_id: exec_b\nstatus: failed"),
+    { kind: "turn_end", turn_id: "t", status: "completed" },
+  ];
+  const { items } = transcriptDisplayPage("s", events, { limit: 10 });
+  expect(items).toMatchObject([
+    { call_id: "a", tool: { status: status === "completed" ? "success" : "error", duration_ms: 45_000, detail: "render" } },
+    { call_id: "b", tool: { status: "running" } },
+    { call_id: "poll", tool: { status: "success" } },
+    { call_id: "last", tool: { status: "success" } },
+  ]);
 });
 
 test("partial reasoning and text project as errors at their original stream indices", () => {

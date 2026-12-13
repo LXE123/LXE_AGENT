@@ -39,12 +39,75 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       await waitFor(`Boolean(${preview}.dataset.truncated)`, 'attachment caption folds');
       assert.ok(await js(`!document.querySelector('.sent-attachments').closest('.user-message-preview')`));
     });
-    await step('adjacent tool calls share an outline and expand independently', async () => {
+    await step('step groups follow execution, show failures and preserve a live preview while folded', async () => {
+      await win.loadURL(new URL('../features/sessions/process-fixture.html', url).href);
+      const group = '[data-conversation-row="tool-batch:tool:t:c"] .tool-batch-toggle';
+      const header = `document.querySelector('${group}')`;
+      const tools = "document.querySelectorAll('.tool-op-list').length";
+      await waitFor(`${header}?.getAttribute('aria-expanded') === 'false'`, 'finished mixed steps folded');
+      assert.equal(await js(`${header}.textContent`), '读取 example.ts');
+      await textClick('Append tool calls');
+      await waitFor(`${header}.getAttribute('aria-expanded') === 'true' && ${tools} === 3`, 'running steps open');
+      assert.equal(await js(`${header}.textContent`), '读取 example.ts，写入 notes.md，另 1 项');
+      await textClick('Finish tool calls');
+      await waitFor(`${header}.getAttribute('aria-expanded') === 'false' && ${tools} === 0`, 'settled steps fold');
+      assert.equal(await js(`${header}.querySelector('.tool-batch-failures').textContent`), '1 项失败');
+      await textClick('Show thinking between calls');
+      const live = '[data-conversation-row="next:0"] .thinking-preview';
+      await waitFor(`!!document.querySelector('${live}') && ${tools} === 3`, 'thought reopens group');
+      await focus(group);
+      await key('Enter');
+      assert.equal(await js(tools), 0);
+      assert.equal(await js(`document.querySelector('${live}').textContent`), 'Checking a detail.');
+      await textClick('Continue thinking');
+      await waitFor(`!document.querySelector('${live}') && ${tools} === 0`, 'settled thought folded with tools');
+      await textClick('Toggle narrow column');
+      assert.ok(await js(`(() => {
+        const button = ${header}, line = button.querySelector('.tool-batch-copy');
+        const icon = button.querySelector('svg'), error = button.querySelector('.tool-batch-failures');
+        return button.scrollWidth <= button.clientWidth && icon.getBoundingClientRect().right <= button.getBoundingClientRect().right + 1
+          && error.getBoundingClientRect().right <= icon.getBoundingClientRect().left
+          && (line.scrollWidth <= line.clientWidth || getComputedStyle(line.firstElementChild).maskImage.includes('linear-gradient'));
+      })()`), 'failure count and disclosure stay on screen');
+      const checkArrow = await observeMotion(js, [[group + ' > svg', 'transform']]);
+      await click(group);
+      await waitFor(`${tools} === 3`, 'reopened group');
+      await checkArrow();
+      await textClick('Complete');
+      assert.equal(await js(`${header}.getAttribute('aria-expanded')`), 'true', 'manual choice survives completion');
+      assert.equal(await js("document.querySelectorAll('.conversation-process-toggle, .live-progress-status').length"), 0);
+      assert.equal(await js("document.querySelector('.answer-footer time + .message-meta-duration').textContent"), '· 用时 1h2m3s');
+      await textClick('Fail');
+      assert.ok(await js("document.querySelector('.live-progress-status.state-error') && !document.querySelector('.message-meta-duration')"));
+    });
+    await step('a folded command summary stops shimmering after handoff to history', async () => {
+      await win.loadURL(new URL('../features/sessions/process-fixture.html?toolAnswer=background', url).href);
+      const group = '.tool-batch-toggle';
+      const header = "document.querySelector('.tool-batch-toggle')";
+      const animation = `getComputedStyle(${header}.querySelector('.tool-batch-copy')).animationName`;
+      await waitFor(`${header}?.getAttribute('aria-expanded') === 'true'`, 'open running batch');
+      await click(group);
+      assert.ok(await js(`${header}.hasAttribute('data-running') && ${animation} ===
+        (matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches ? 'none' : 'process-row-shimmer')`));
+      await textClick('Complete');
+      assert.ok(await js(`!${header}.hasAttribute('data-running') && !${header}.hasAttribute('aria-description') &&
+        ${animation} === 'none' && ${header}.querySelector('.tool-batch-failures').textContent === '1 项失败'`));
+      await click(group);
+      const command = "document.querySelector('[data-conversation-row=\"tool:t:render\"] .tool-op-summary')";
+      assert.ok(await js(`${command}.dataset.toolStatus === 'unconfirmed' &&
+        getComputedStyle(${command}.querySelector('.process-summary-line')).animationName === 'none'`));
+      await textClick('Finish tool calls');
+      assert.equal(await js(`${command}.dataset.toolStatus`), 'success');
+      await click(group);
+      assert.equal(await js(animation), 'none');
+    });
+    await step('tools and thinking share an outline and expand independently while streaming', async () => {
       await win.loadURL(new URL('../features/sessions/process-fixture.html', url).href);
       const card = id => `[data-conversation-row="tool:t:${id}"] .tool-op-list`;
-      await waitFor(`Boolean(document.querySelector('${card("c")}'))`, 'first tool');
-      await js(`window.firstTool = document.querySelector('${card("c")}')`);
+      await waitFor("Boolean(document.querySelector('.tool-batch-toggle'))", 'first group');
       await textClick('Append tool calls');
+      await click('[data-conversation-row="tool-batch:tool:t:last"] .tool-batch-toggle');
+      await js(`window.firstTool = document.querySelector('${card("c")}')`);
       for (const theme of ['light', 'dark']) {
         await js(`document.documentElement.dataset.theme = '${theme}'`);
         await settle();
@@ -53,7 +116,9 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
           return {top: rect.top, bottom: rect.bottom, topRadius: parseFloat(style.borderTopLeftRadius),
             bottomRadius: parseFloat(style.borderBottomLeftRadius), topBorder: parseFloat(style.borderTopWidth), bottomBorder: parseFloat(style.borderBottomWidth)};
         })`);
-        assert.ok(first.topRadius > 0 && last.bottomRadius > 0 && separate.topRadius > 0 && separate.bottomRadius > 0);
+        assert.ok(first.topRadius > 0 && last.bottomRadius > 0 && separate.topRadius > 0);
+        const thought = await js(`document.querySelector('[data-conversation-row="b:0"] .thinking-card').getBoundingClientRect().toJSON()`);
+        assert.ok(Math.abs(separate.bottom - thought.top) < 1 && separate.bottomRadius === 0);
         assert.deepEqual([first.bottomRadius, middle.topRadius, middle.bottomRadius, last.topRadius], [0, 0, 0, 0]);
         for (const [above, below] of [[first, middle], [middle, last]]) {
           assert.ok(Math.abs(above.bottom - below.top) < 1, 'no gap between cards');
@@ -64,25 +129,98 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       assert.equal(await js(`document.querySelector('${card("write")} .tool-op-summary').getAttribute('aria-expanded')`), 'true');
       assert.equal(await js(`firstTool === document.querySelector('${card("c")}') && firstTool.querySelector('button').getAttribute('aria-expanded') === 'false'`), true);
       assert.equal(await js(`document.querySelector('${card("check")} .tool-op-summary').getAttribute('aria-expanded')`), 'false');
-      const checkResults = await observeMotion(js, [
-        [card("write") + ' [data-tool-status=success]', 'tool-result-in'],
-        [card("check") + ' [data-tool-status=error]', 'tool-result-in'],
-      ]);
+      for (const id of ['write', 'check']) {
+        assert.ok(await js(`Boolean(document.querySelector('${card(id)} [data-tool-status=running] > .process-summary-line > .tool-op-name + .tool-op-argument:last-child'))`),
+          'a running command has just a label and preview');
+      }
       await textClick('Finish tool calls');
-      await checkResults();
-      assert.equal(await js("document.querySelectorAll('.tool-status-icon[data-reveal]').length"), 2,
-        'only the two live tool calls animate, not the already completed reads');
+      for (const [id, status] of [['write', 'success'], ['check', 'error']]) {
+        assert.ok(await js(`Boolean(document.querySelector('${card(id)} .tool-op-summary[data-tool-status=${status}][aria-description]'))`));
+      }
+      assert.equal(await js("document.querySelectorAll(':is(.tool-op-summary, .thinking-summary) svg').length"), 0,
+        'settled summaries have no trailing icons');
       await textClick('Show thinking between calls');
       await js(`{ const transcript = document.querySelector('.conversation-transcript');
         transcript.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -600 }));
         transcript.scrollTop = 0; }`);
       await waitFor(`Boolean(document.querySelector('${card("c")}') && document.querySelector('${card("check")}'))`, 'tool cards around visible thinking');
-      for (const id of ['c', 'write', 'check']) {
-        assert.equal(await js(`document.querySelector('${card(id)}').closest('[data-conversation-row]').matches('[data-tool-joins-previous], [data-tool-joins-next]')`), false);
-      }
-      assert.equal(await js(`document.querySelector('[data-conversation-row="next:0"]').textContent`), 'Checking a detail.');
-      assert.ok(await js(`document.querySelector('[data-conversation-row="next:4"] .redacted')?.textContent`));
+      const thought = '[data-conversation-row="next:0"]';
+      const redacted = '[data-conversation-row="next:4"]';
+      const toggle = thought + ' .thinking-summary';
+      assert.deepEqual(await js(`Array.from(document.querySelectorAll('[data-tool-joins-previous][data-tool-joins-next]'), el => el.dataset.conversationRow)`),
+        ['next:0', 'tool:t:write', 'next:4']);
+      assert.equal(await js(`document.querySelectorAll('.thinking-body').length`), 0);
+      assert.equal(await js(`document.querySelector('${thought} .thinking-preview').textContent`), 'Checking a detail.');
+      assert.equal(await js(`getComputedStyle(document.querySelector('${thought} .thinking-preview > span')).maskImage`), 'none');
+      assert.match(await js(`document.querySelector('${redacted}').textContent`), /^(思考|Thinking)$/);
+      await focus(toggle);
+      await key('Enter');
+      await waitFor(`document.querySelector('${thought} .thinking-body')?.textContent === 'Checking a detail.'`, 'expanded thought');
+      await js(`window.firstThought = document.querySelector('${toggle}')`);
+      await textClick('Continue thinking');
+      assert.ok(await js(`firstThought === document.querySelector('${toggle}') && firstThought.getAttribute('aria-expanded') === 'true'`));
+      assert.deepEqual(await js(`Array.from(document.querySelectorAll('${thought} .process-thinking-text'), el => el.textContent)`),
+        ['Checking a detail. Done.', 'Another paragraph.\n  Still indented.']);
+      assert.equal(await js(`document.querySelector('[data-conversation-row="next:1"]')`), null);
+      assert.equal(await js(`document.querySelector('${redacted} .redacted')`), null);
+      await click(redacted + ' .thinking-summary');
+      assert.ok(await js(`document.querySelector('${redacted} .redacted')?.textContent`));
+      await click(toggle);
+      assert.equal(await js(`document.querySelectorAll('${thought} .thinking-body').length`), 0);
+      assert.equal(await js(`document.querySelector('${thought} .thinking-preview').textContent`),
+        'Checking a detail. Done. Another paragraph. Still indented.');
+      assert.ok(await js(`document.querySelector('${redacted} .redacted')?.textContent`));
       assert.equal(await js(`document.querySelector('${card("write")} .tool-op-summary').getAttribute('aria-expanded')`), 'true');
+    });
+    await step('folded thinking follows the live tail and restores the start as soon as thinking ends', async () => {
+      await win.loadURL(new URL('../features/sessions/process-fixture.html?liveThought', url).href);
+      await waitFor("Boolean(document.querySelector('.thinking-preview'))", 'first thinking part');
+      const stream = async text => {
+        await js(`{ const input = document.querySelector('#thought'); input.value = ${JSON.stringify(text)};
+          input.dispatchEvent(new Event('input', { bubbles: true })); }`);
+        await settle();
+      };
+      await stream('Short.');
+      await js(`document.fonts.ready.then(() => {
+        window.thoughtRow = document.querySelector('.thinking-summary');
+        window.thoughtLine = thoughtRow.querySelector('.process-summary-line');
+        window.sweep = thoughtLine.getAnimations()[0];
+        window.previewMetrics = () => {
+          const preview = thoughtRow.querySelector('.thinking-preview'), line = preview.firstElementChild;
+          const box = preview.getBoundingClientRect(), text = line.getBoundingClientRect();
+          return { left: text.left - box.left, right: box.right - text.right,
+            clipped: getComputedStyle(preview).maskImage !== 'none',
+            fadedEnd: getComputedStyle(line).maskImage !== 'none', text: line.textContent };
+        };
+      })`);
+      assert.ok(await js(`!thoughtRow.querySelector('svg') && thoughtLine.querySelector(':scope > .thinking-name + .thinking-preview') &&
+        (matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches
+          ? !sweep : sweep?.animationName === 'process-row-shimmer' && getComputedStyle(thoughtLine).maskImage.includes('linear-gradient')
+            && thoughtLine.getAnimations({ subtree: true }).length === 1)`));
+      assert.ok(await js("previewMetrics().left === 0 && !previewMetrics().clipped && !previewMetrics().fadedEnd"));
+      const long = 'Check every order and its return date. '.repeat(12);
+      await stream(long);
+      const atEnd = 'previewMetrics().clipped && !previewMetrics().fadedEnd && Math.abs(previewMetrics().right) < 1';
+      await waitFor(atEnd, 'latest words visible with only the leading edge faded');
+      const left = await js("previewMetrics().left");
+      const checkSlide = await observeMotion(js, [['.thinking-preview > span', 'translate']]);
+      await stream(long + 'New detail.');
+      await checkSlide();
+      await waitFor(atEnd, 'new text scrolled into view');
+      assert.ok(await js(`previewMetrics().left < ${left} && previewMetrics().text.endsWith('New detail.')`));
+      await textClick('Toggle narrow column');
+      await waitFor(atEnd, 'tail remains aligned in a narrow column');
+      await click('.thinking-summary');
+      assert.ok(await js("!document.querySelector('.thinking-preview') && document.querySelector('.thinking-body').textContent.endsWith('New detail.')"));
+      await click('.thinking-summary');
+      await waitFor(atEnd, 'closing a live card resumes following');
+      assert.ok(await js(`thoughtLine === thoughtRow.querySelector('.process-summary-line') && thoughtLine.getAnimations()[0] === sweep
+        && thoughtLine.clientWidth <= thoughtRow.clientWidth`), 'stream updates, resizing and toggles keep a single sweep on the visible row');
+      await textClick('Finish thinking');
+      await waitFor("previewMetrics().fadedEnd && !previewMetrics().clipped && previewMetrics().left === 0", 'opening words restored');
+      assert.ok(await js(`thoughtRow === document.querySelector('.thinking-summary') && previewMetrics().text.startsWith('先核对订单。')
+        && !thoughtLine.getAnimations().length && getComputedStyle(thoughtLine).maskImage === 'none'
+        && !thoughtRow.getAnimations({ subtree: true }).some(a => a.transitionProperty === 'translate')`));
     });
     await step('compaction between tool cards has balanced spacing and uses secondary status text', async () => {
       await win.loadURL(new URL('../features/sessions/process-fixture.html?toolAnswer=compaction', url).href);
@@ -97,18 +235,88 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
           const text = range.getBoundingClientRect();
           const card = id => document.querySelector('[data-conversation-row="tool:t:' + id + '"] .tool-op-list').getBoundingClientRect();
           return { before: text.top - card('c').bottom, after: card('next-read').top - text.bottom,
-            color: getComputedStyle(marker).color, statusColor: getComputedStyle(document.querySelector('.conversation-process-toggle')).color };
+            color: getComputedStyle(marker).color, statusColor: getComputedStyle(document.querySelector('.live-progress-status')).color };
         })()`);
         assert.ok(Math.abs(before - 12) <= 2 && Math.abs(before - after) <= 2, `${theme}: visible gaps ${before}px / ${after}px`);
         assert.equal(color, statusColor, `${theme}: marker matches the process status`);
       }
     });
-    await step('expanded tool card has matching gaps to the completed label and final answer', async () => {
+    await step('image reads fold with adjacent tools and thoughts, keeping individual details in order', async () => {
+      await win.loadURL(new URL('../features/sessions/process-fixture.html?toolAnswer=images', url).href);
+      const toggle = '.tool-batch-toggle';
+      const collapsed = "document.querySelectorAll('.tool-summary-toggle').length === 1 && !document.querySelector('.process-card, .sent-image-tile')";
+      await waitFor(`document.querySelector('.tool-batch-toggle[aria-expanded=false]') && ${collapsed}`, 'one compact group');
+      assert.equal(await js("document.querySelector('.tool-batch-toggle').textContent"), '读取文件 3 次，查看了 2 张图片');
+      await focus(toggle);
+      await key('Enter');
+      await waitFor("document.querySelectorAll('.process-summary').length === 6", 'all six steps visible');
+      await settle();
+      assert.deepEqual(await js(`Array.from(document.querySelectorAll('.process-summary'), el => el.querySelector('.process-name').textContent)`),
+        ['读取', '读取', '查看了 1 张图片', '思考', '查看了 1 张图片', '读取']);
+      assert.ok(await js(`(() => {
+        const cards = [...document.querySelectorAll('.process-card')];
+        return cards.length === 6 && !document.querySelector('.sent-image-tile') && cards.every((el, i) => {
+          const previous = cards[i - 1];
+          return !previous || (Math.abs(previous.getBoundingClientRect().bottom - el.getBoundingClientRect().top) < 1
+            && getComputedStyle(previous).borderBottomWidth === '0px' && getComputedStyle(el).borderTopWidth === '1px');
+        });
+      })()`), 'all steps share one outline with no empty image space');
+      await click('.image-view-summary');
+      await click('.thinking-summary');
+      await waitFor("document.querySelectorAll('.sent-image-tile').length === 1 && !!document.querySelector('.thinking-body')", 'open one image and the thought independently');
+      await click(toggle);
+      await waitFor(collapsed, 'no detached thumbnails or thought after folding');
+      await click(toggle);
+      await waitFor("document.querySelector('.sent-image-tile')?.title === 'first.png' && !!document.querySelector('.thinking-body')", 'restored image and thought');
+      assert.equal(await js("document.querySelectorAll('.image-view-summary[aria-expanded=false]').length"), 1);
+    });
+    await step('standalone thinking and image summaries align with grouped and standalone tools', async () => {
+      await win.loadURL(new URL('../features/sessions/process-fixture.html?toolAnswer=separate-steps', url).href);
+      await waitFor("document.querySelectorAll('.image-view-summary[aria-expanded=false]').length === 2", 'two independent image groups');
+      assert.equal(await js("document.querySelectorAll('.sent-image-list').length"), 0);
+      await settle();
+      const { styles, offsets, gaps } = await js(`(() => {
+        const buttons = [...document.querySelectorAll('.tool-summary-toggle')];
+        const styles = buttons.map(el => {
+          const label = el.querySelector('.thinking-name, .tool-op-name') ?? el.firstElementChild;
+          const style = getComputedStyle(label);
+          return [style.fontSize, style.fontWeight, el.offsetHeight, getComputedStyle(el).gap, label.getBoundingClientRect().left];
+        });
+        const offsets = [...document.querySelectorAll('.image-view-group')].map(group => {
+          const box = group.getBoundingClientRect();
+          const label = group.querySelector('button > span').getBoundingClientRect();
+          return (label.top - box.top) - (box.bottom - label.bottom);
+        });
+        const boxes = [...document.querySelectorAll('.tool-batch-toggle, .image-view-summary, .thinking-card, .tool-standalone')].map(el => el.getBoundingClientRect());
+        return { styles, offsets, gaps: boxes.slice(1).map((box, i) => box.top - boxes[i].bottom) };
+      })()`);
+      assert.equal(styles.length, 5);
+      for (const style of styles) assert.deepEqual(style, styles[0]);
+      assert.deepEqual(offsets, [0, 0], 'image labels are centered within the collapsed groups');
+      assert.deepEqual(gaps, [6, 6, 6, 6], 'only the normal row spacing remains when thumbnails are hidden');
+      const thought = '.thinking-summary';
+      assert.ok(await js(`(() => {
+        const button = document.querySelector('.thinking-summary');
+        return getComputedStyle(button.closest('section')).borderWidth === '0px' &&
+          getComputedStyle(button.querySelector('.thinking-preview')).color !== getComputedStyle(button.querySelector('.thinking-name')).color;
+      })()`), 'the label and quieter preview appear without a surrounding card');
+      await focus(thought);
+      await key('Enter');
+      await waitFor("document.querySelector('.thinking-body')?.textContent === 'Checking the image.'", 'show full thought');
+      assert.ok(await js(`!document.querySelector('.thinking-preview') && getComputedStyle(document.querySelector('.thinking-body')).borderWidth === '1px'`),
+        'only the expanded text has a border');
+      await key('Enter');
+      await waitFor("!document.querySelector('.thinking-body') && !!document.querySelector('.thinking-preview')", 'fold back to a single row');
+    });
+    await step('a standalone tool opens directly from a borderless summary to its arguments and result', async () => {
       for (const mode of ['blank', 'direct']) {
         await win.loadURL(new URL('../features/sessions/process-fixture.html?toolAnswer=' + mode, url).href);
-        await textClick('Complete');
-        await click('.conversation-process-toggle');
-        await waitFor("Boolean(document.querySelector('.tool-op-list') && document.querySelector('.response-final-answer'))", 'tool and answer');
+        const summary = '.tool-standalone .tool-summary-toggle';
+        const button = `document.querySelector('${summary}')`;
+        await waitFor(`${button}?.getAttribute('aria-expanded') === 'false' && !!document.querySelector('.response-final-answer')`, 'tool and answer');
+        assert.equal(await js(`${button}.innerText.replace(/\\s+/g, '')`), '读取progress.md');
+        assert.ok(await js(`${button}.querySelector('svg') && getComputedStyle(${button}.closest('section')).borderWidth === '0px'
+          && !document.querySelector('.tool-op-body, .tool-batch-toggle')`), 'a single disclosure without an enclosing card');
         for (const lang of ['en', 'zh-CN']) {
           await js(`document.documentElement.lang = ${JSON.stringify(lang)}; document.fonts.ready`);
           await settle();
@@ -119,29 +327,71 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
               return range.getBoundingClientRect();
             }
             const label = textBounds('.live-progress-label');
-            const card = document.querySelector('.tool-op-list').getBoundingClientRect();
+            const card = textBounds('.tool-standalone .tool-op-name');
             const answer = textBounds('.response-final-answer p strong');
             return [card.top - label.bottom, answer.top - card.bottom];
           })()`);
-          assert.ok(gaps[0] >= 17 && gaps[0] <= 21, `${mode}/${lang}: keep the original space below the label, got ${gaps[0]}`);
-          assert.ok(Math.abs(gaps[0] - gaps[1]) <= 2, `${mode}/${lang}: visible tool card gaps ${gaps}`);
+          assert.ok(gaps[0] >= 17 && gaps[0] <= 21, `${mode}/${lang}: keep space below the label, got ${gaps[0]}`);
+          assert.ok(Math.abs(gaps[0] - gaps[1]) <= 2, `${mode}/${lang}: visible summary gaps ${gaps}`);
         }
+        await textClick('Complete');
+        assert.equal(await js("document.querySelectorAll('.live-progress-status, .conversation-process-toggle').length"), 0);
+        assert.equal(await js(`${button}.getAttribute('aria-expanded')`), 'false');
+        await focus(summary);
+        await key('Enter');
+        await waitFor(`${button}.getAttribute('aria-expanded') === 'true' && !!document.querySelector('.tool-op-body .tool-result-full')`, 'one click reveals details');
+        assert.ok(await js(`(() => {
+          const body = document.querySelector('.tool-op-body');
+          return getComputedStyle(body).borderTopWidth === '1px' && body.textContent.includes('progress.md')
+            && body.textContent.includes('Done') && body.querySelectorAll('.code-block-copy').length === 2
+            && document.querySelectorAll('.tool-op-summary').length === 1;
+        })()`), 'the panel holds the arguments and result without another disclosure');
+        await click(summary);
+        assert.equal(await js("document.querySelector('.tool-op-body')"), null);
       }
     });
-    await step('opening a long process at the top positions every mounted row', async () => {
+    await step('completing a long turn preserves the reading position inside an open thought', async () => {
       await win.loadURL(new URL('../features/sessions/process-fixture.html?longProcess', url).href);
-      await textClick('Complete');
-      await waitFor("Boolean(document.querySelector('.conversation-process-toggle'))", 'process toggle');
-      // Read from the top. The scroll records the visible rows (user, label, answer); the
-      // first process row is taller than the window, so opening keeps that same range.
+      await waitFor("Boolean(document.querySelector('.response-final-answer'))", 'long answer');
       await js(`{ const t = document.querySelector('.conversation-transcript');
-        t.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -600 })); t.scrollTop = 150; }`);
+        t.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -600 })); t.scrollTop = 0; }`);
+      await waitFor("Boolean(document.querySelector('.thinking-summary[aria-expanded=false]'))", 'long thought is collapsed');
+      const previewWidth = "document.querySelector('.thinking-preview').clientWidth";
+      const fileMask = "getComputedStyle(document.querySelector('.tool-op-argument > span')).maskImage";
+      const wide = await js(previewWidth);
+      assert.equal(await js(fileMask), 'none', 'the full file name fits in a wide column');
+      await textClick('Toggle narrow column');
       await settle();
+      assert.ok(await js(previewWidth) < wide, 'preview adapts to the available width');
+      for (const selector of ['.thinking-preview', '.tool-op-argument']) {
+        assert.ok(await js(`(() => {
+          const preview = document.querySelector('${selector}'), button = preview.closest('button');
+          const icon = button.querySelector('svg');
+          const end = icon ? icon.getBoundingClientRect().left - parseFloat(getComputedStyle(button).columnGap)
+            : button.getBoundingClientRect().right - parseFloat(getComputedStyle(button).paddingRight);
+          return preview.scrollWidth > preview.clientWidth && getComputedStyle(preview).textOverflow === 'clip'
+            && getComputedStyle(preview.firstElementChild).maskImage.includes('linear-gradient')
+            && Boolean(icon) === preview.matches('.tool-op-argument') && Math.abs(preview.getBoundingClientRect().right - end) < 1
+            && button.scrollWidth <= button.clientWidth && button.offsetHeight === document.querySelector('.tool-op-summary').offsetHeight;
+        })()`), `${selector} fades clipped text before the edge or standalone disclosure`);
+      }
+      await textClick('Toggle narrow column');
+      assert.equal(await js(previewWidth), wide);
+      await waitFor(`${fileMask} === 'none'`, 'file name returns to full opacity when it fits');
+      const thoughtTop = "document.querySelector('.thinking-summary').getBoundingClientRect().top";
+      const before = await js(thoughtTop);
+      await click('.thinking-summary');
+      await waitFor("document.querySelector('.thinking-body')?.offsetHeight > innerHeight", 'long thought expands');
+      assert.ok(Math.abs(await js(thoughtTop) - before) <= 2, 'reading stays at the thought header');
+      await js("document.querySelector('.conversation-transcript').scrollTop = 150");
+      await settle();
+      const readingAt = await js(thoughtTop);
+      await textClick('Complete');
+      await waitFor("!document.querySelector('.live-progress-status')", 'status removed on completion');
+      await settle();
+      assert.ok(await js("document.querySelector('.thinking-body')?.offsetHeight > innerHeight"), 'manual expansion survives completion');
+      assert.ok(Math.abs(await js(thoughtTop) - readingAt) <= 2, 'removing status does not move the open thought');
       await js("document.querySelector('.conversation-transcript').scrollTop = 0");
-      await settle();
-      await click('.conversation-process-toggle');
-      await waitFor("document.querySelector('.conversation-process-toggle').getAttribute('aria-expanded') === 'true'", 'process open');
-      await new Promise(resolve => setTimeout(resolve, 300));
       await settle();
       const rows = await js(`[...document.querySelectorAll('.conversation-feed > [data-conversation-row]')]
         .map(el => ({ index: Number(el.dataset.index), top: el.style.top, height: el.offsetHeight })).sort((a, b) => a.index - b.index)`);
@@ -508,22 +758,21 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       {session_id:'content-session',artifact_id:'artifact-handle'}, {session_id:'content-session',attachment_id:'attachment-handle'}]);
     assert.equal(await js("Boolean(document.querySelector('.turn-file-card-error'))"),false);
   });
-  await step('running process ticks locally and expands through its accessible control',async()=>{
+  await step('running status ticks locally while tools expand independently',async()=>{
     const script = '[data-fixture-row="live-codemode"]';
+    assert.ok(await js(`!document.querySelector('.live-progress-status svg') &&
+      (matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches ||
+        getComputedStyle(document.querySelector('.live-progress-label')).animationName === 'process-label-shimmer')`));
     await click(script + ' .tool-op-summary');
     assert.equal(await js(`document.querySelector('${script} .tool-op-body .code-block').textContent`), "return await tools.read({path:'orders.csv'})");
     assert.equal(await js(`Boolean(document.querySelector('${script} .code-block + .ui-icon-button'))`), true);
     assert.equal(await js(`Boolean(document.querySelector('${script} .tool-result-full'))`), false);
-    const checkTool = await observeMotion(js, [
-      ['.tool-status-icon[data-tool-status=success]', 'tool-result-in'], ['.conversation-process-toggle > svg', 'transform'],
-    ]);
     await textClick('Finish fixture tool');
+    assert.equal(await js(`document.querySelector('${script} .tool-op-summary').dataset.toolStatus`), 'success');
     assert.match(await js(`document.querySelector('${script} .tool-op-body').textContent`), /orders\.csv[\s\S]*order-123/);
     await click(script + ' .tool-op-summary');
     const before=await js("document.querySelector('.live-progress-elapsed').textContent");
-    await click('[data-fixture-row=process] button');
-    assert.equal(await js("document.querySelector('[data-fixture-row=process] button').getAttribute('aria-expanded')"),'true');
-    await checkTool();
+    assert.ok(await js("!document.querySelector('[data-fixture-row=status] button') && document.querySelector('[data-fixture-row=status] [aria-live=polite]') !== null"));
     await waitFor(`document.querySelector('.live-progress-elapsed').textContent!==${JSON.stringify(before)}`,'local elapsed time tick');
     assert.equal((await state()).calls.some(c=>c.operation==='sessions.activity'),false,'clock needs no polling request');
   });

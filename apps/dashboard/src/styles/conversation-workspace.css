@@ -329,27 +329,6 @@
   line-height: var(--line-height-read);
 }
 
-.conversation-feed .thinking-block {
-  border-radius: var(--radius-md);
-  background: transparent;
-}
-
-.conversation-feed .thinking-block-toggle {
-  min-height: var(--control-sm);
-  padding: var(--space-4) var(--space-8);
-  border-radius: var(--radius-md);
-}
-
-.conversation-feed .thinking-block-toggle:hover:not(:disabled) {
-  background: var(--bg);
-}
-
-.conversation-feed .thinking-block-body {
-  margin-left: var(--space-12);
-  padding: var(--space-4) var(--space-10) var(--space-8);
-  border-left: 2px solid var(--border);
-}
-
 .optimistic-message-state {
   display: flex;
   align-items: center;

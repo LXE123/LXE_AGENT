@@ -1,12 +1,13 @@
 import { Spinner } from "../../shared/ui/spinner";
 import { InlineError } from "../../shared/ui/feedback";
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, Images } from "lucide-react";
+import { Images } from "lucide-react";
 import { ICON } from "../../shared/icon-size";
 import { queryError, useImageViewPreviewQuery } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
 import type { ConversationRow } from "./presentation";
 import { rowImageView } from "./image-view-groups";
+import { ProcessCard } from "./rows/ProcessCard";
 import { ImageViewer, useImageDialog, type ImageDialogControl } from "../../shared/ui/image-preview-dialog";
 
 function ExpandedImage({ row, sessionId, dialog }: { row: ConversationRow; sessionId?: string; dialog: ImageDialogControl }) {
@@ -44,18 +45,14 @@ function ImageTile({ row, sessionId }: { row: ConversationRow; sessionId?: strin
   </div>;
 }
 
-export function ImageViewGroup({ rows, sessionId }: {
-  rows: ConversationRow[]; sessionId?: string;
+export function ImageViewGroup({ rows, sessionId, standalone, expanded, onToggle }: {
+  rows: ConversationRow[]; sessionId?: string; standalone?: boolean; expanded: boolean; onToggle: () => void;
 }) {
   const t = useUiText();
-  const [expanded, setExpanded] = useState(true);
-  return <section className="image-view-group">
-    <button type="button" className="image-view-summary conversation-chrome-theme" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-      <Images size={ICON.sm} aria-hidden="true" /><span>{t.conversation.viewedImages(rows.length)}</span>
-      <ChevronRight size={ICON.sm} aria-hidden="true" style={{ transform: expanded ? "rotate(90deg)" : undefined }} />
-    </button>
-    {expanded ? <>
-      <div className="sent-image-list">{rows.map(row => <ImageTile key={rowImageView(row)!.view_id} row={row} sessionId={sessionId} />)}</div>
-    </> : null}
-  </section>;
+  return <ProcessCard kind="image-view" label={t.conversation.viewedImages(rows.length)}
+    standalone={standalone} expanded={expanded} onToggle={onToggle}>
+    {expanded && <div className="sent-image-list">
+      {rows.map(row => <ImageTile key={rowImageView(row)!.view_id} row={row} sessionId={sessionId} />)}
+    </div>}
+  </ProcessCard>;
 }

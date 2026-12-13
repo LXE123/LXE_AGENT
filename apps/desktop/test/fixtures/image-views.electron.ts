@@ -33,6 +33,9 @@ app.whenReady().then(async () => {
     await wait("typeof window.fixtureLive==='function'");
     await js(`window.fixtureLive(${JSON.stringify(data.steps.slice(0, 1))})`);
     await wait("document.querySelector('.image-view-summary')?.textContent.includes('1')");
+    assert.equal(await js("document.querySelector('.image-view-summary').getAttribute('aria-expanded')"), "false");
+    assert.equal(await js("document.querySelectorAll('.sent-image-tile').length"), 0);
+    await js("document.querySelector('.image-view-summary').click()");
     await js(`window.fixtureLive(${JSON.stringify(data.steps)})`);
     await wait("document.querySelectorAll('.sent-image-tile img').length===2 && [...document.querySelectorAll('.sent-image-tile img')].every(i=>i.complete&&i.naturalWidth>0)");
     assert.equal(await js("document.querySelectorAll('.image-view-summary').length"), 1);
@@ -42,7 +45,7 @@ app.whenReady().then(async () => {
     })`), [[96,96,"12px","cover","50% 50%"],[96,96,"12px","cover","50% 50%"]]);
     for (const size of [15, 16, 18]) {
       const font = await js(`document.documentElement.style.fontSize='${size}px';getComputedStyle(document.querySelector('.image-view-summary')).fontSize`);
-      assert.equal(parseFloat(font), size * .75, "Image count must follow the compact tool font at every text size");
+      assert.equal(parseFloat(font), size * 13 / 16, "Image count must follow the tool summary font at every text size");
     }
     await js("document.documentElement.style.fontSize=''");
     assert.equal(await js("document.querySelector('.image-view-summary svg').getAttribute('width')"), "14");

@@ -45,8 +45,9 @@ export function showcaseMessages(directory: string) {
   return detail([
     user("showcase-0","帮我汇总一下 11 月的退货数据，看看哪些款式退货最多、为什么退。", {...one,display_group_id:"u1",
       attachments:[{attachment_id:"showcase-orders",name:"orders.csv",media_type:"text/csv",size_bytes:248512}]}),
-    thinking("showcase-1:0","先读订单文件看看列名，再按 SKU 汇总退货数和退货原因。",one),
-    textItem("showcase-1:1","我先看一下订单文件的结构。",{...one,presentation:"process"}),
+    textItem("showcase-1:0","我先看一下订单文件的结构。",{...one,presentation:"process"}),
+    thinking("showcase-1:1","先核对订单号和退货状态，避免同一笔订单被重复统计。",one),
+    thinking("showcase-1:2","再按 SKU 汇总退货数量和原因。",one),
     tool("c1","read",{detail:"orders.csv",input_block:input({path:"orders.csv",limit:20}),
       result_block:output("order_id,sku,status,return_reason,created_at\n100231,SKU-A102,returned,尺码偏小,2026-11-02\n…")},one),
     tool("c2","exec",{detail:command,status:"error",input_block:input({command,cwd:directory}),

@@ -20,7 +20,7 @@ flowchart TD
     exec -->|background_task.changed| gateway
     exec -->|桌面任务事件与 sessions.execTasks| controller
     stream -->|EmitRequest| feishu["Gateway 渠道分发 → 飞书"]
-    controller --> rows["presentation.ts 排列展示行<br/>image-view-groups.ts 合并图片，process.ts 折叠过程"]
+    controller --> rows["presentation.ts 排列展示行<br/>image-view-groups.ts 合并图片，conversation-layout.ts 整理步骤摘要"]
     rows --> layout["conversation-layout.ts 排列相邻行，连接工具卡片"]
     layout --> window["virtual-window.tsx 管理虚拟滚动<br/>ConversationRows.tsx 绘制可见行"]
 ```
@@ -41,14 +41,14 @@ flowchart TD
 | --- | --- |
 | `user` | 用户文字，可带附件、客户端和服务端消息 ID。回合中途追加的输入可带 `steering: true`。 |
 | `thinking` | 执行过程中的思考文字、状态和 `redacted_count`（已隐藏的思考块数）。 |
-| `text` | 助手正文、状态和 `presentation`。`process` 进入执行过程，`final` 显示为回答。 |
+| `text` | 助手正文、状态和 `presentation`。`process` 显示为中间说明，`final` 显示为回答。 |
 | `tool` | `call_id` 关联一次调用，`tool` 保存这次调用的 `ToolStep`，包括状态、耗时和可用的输入、结果或错误预览。 |
-| `compaction` | 上下文压缩标记，可带 `compacted_count`。回合内的压缩随执行过程展开，首轮前和两轮之间的压缩显示在时间线上。 |
+| `compaction` | 上下文压缩标记，可带 `compacted_count`。所有压缩标记都按发生顺序显示在时间线上。 |
 | `error` | 回合错误，用 `message` 携带错误文字。 |
 
 **一个回合共用一份 `ConversationTurnMeta`。** `turn_id` 关联各展示项。`status` 表示排队、运行、停止中或终态，也可为 `null`。`phase` 表示当前执行阶段，`started_at` 是开始时间（毫秒），两者都可省略。`elapsed_ms` 未知时为 `null`，`forkable` 为真时可从这里创建分支。`revision` 和可选的 `persisted_revision` 是读取时已索引的 transcript 事件数，用来判断两次历史读取谁更新。
 
-产出文件随回合信息返回。Runtime 按回合汇总文件，跳过重复的 `artifact_id` 和同一回合内的重复路径，把公开字段写入 `artifacts`。前端直接把这份列表放在回合内容尾部，收起执行过程仍能看到文件。
+产出文件随回合信息返回。Runtime 按回合汇总文件，跳过重复的 `artifact_id` 和同一回合内的重复路径，把公开字段写入 `artifacts`。前端直接把这份列表放在回合内容尾部，展开或收起工具组时仍能看到文件。
 
 **实时更新有三种。** 每个 `DesktopStreamBatchRequest` 用 `seq` 标明批次顺序，`mutations` 中的每个 `DesktopStreamMutation` 表达一次变化。
 
@@ -93,6 +93,8 @@ Runtime 先划定页内展示组，再过滤技能注入、环境上下文和中
 
 **后台 `exec` 有自己的版本号。** 回合已结束时，命令仍可能在运行。agentcli 用同一份任务快照生成工具步骤，实时通过 `background_task.changed` 推送，读取历史时由 `dashboardSessionDetailPreview` 按回合和调用 ID 更新对应的 `exec` 行。Dashboard 先订阅更新，再用 `sessions.execTasks` 补齐快照，按会话、原回合、调用 ID 和 `exec_id` 识别任务，只接受更新的 `task.revision`。这样命令结束时可以单独更新原工具行，保留输入预览，迟到的运行中快照也不会把它改回去。[任务预览](../../apps/agent-cli/src/exec-display.ts) · [前端订阅与恢复](../../apps/dashboard/src/features/sessions/exec-live-output.ts)
 
+**重启后，历史里的「运行中」只说明当时还没跑完。** Runtime 会用同一段历史里后续 `wait` 返回的 `exec_id` 和结束状态，更新原命令的状态和耗时。只读工具返回头里的字段，命令自己打印的内容不参与判断。回合已结束且没有对应的实时任务时，缺少最终结果的命令显示「结果未确认」，工具行和摘要都停止扫光。真正还在后台执行的命令继续跟随任务快照更新。
+
 ## 前端模块怎么找
 
 | 模块 | 负责什么 |
@@ -101,11 +103,11 @@ Runtime 先划定页内展示组，再过滤技能注入、环境上下文和中
 | [model.ts](../../apps/dashboard/src/features/sessions/model.ts) | 按游标拼接前后页、刷新最新页。阅读窗口与保留的最新页合计按 60 组、16 MiB 序列化展示数据控制，优先从远离阅读位置的一端整组淘汰，可见组允许超限。 |
 | [live-stream.ts](../../apps/dashboard/src/features/sessions/live-stream.ts) | 把一批 mutations 应用到 activity，报告已应用、已忽略或有缺口，供事件订阅端恢复。 |
 | [presentation.ts](../../apps/dashboard/src/features/sessions/presentation.ts) | 将历史、流和待发送输入排成展示行，安排回合状态、文件和回答页脚的位置。 |
-| [image-view-groups.ts](../../apps/dashboard/src/features/sessions/image-view-groups.ts) / [process.ts](../../apps/dashboard/src/features/sessions/process.ts) | 合并相邻的成功读图行。执行过程折叠思考、工具、过程正文和回合内压缩，标题沿用状态和耗时。用户输入（含中途追加）、最终回答、错误、状态信息、产出文件和回答页脚仍按原规则展示。 |
-| [conversation-layout.ts](../../apps/dashboard/src/features/sessions/conversation-layout.ts) | 生成过程标题前忽略空思考，保留错误和隐藏提示。展开或折叠后再处理工具前后的空白正文，按相邻行决定卡片连接和间距。最终回答和产出文件按回合关联页脚，找不到时按展示组查找。 |
+| [image-view-groups.ts](../../apps/dashboard/src/features/sessions/image-view-groups.ts) | 在同一轮里按查看记录去重，把连续成功的读图操作合成一行，沿用第一次读取的行 ID。 |
+| [conversation-layout.ts](../../apps/dashboard/src/features/sessions/conversation-layout.ts) | 先整理读图行，再合并相邻的思考、工具和看图操作，生成一条可展开的摘要。布局时跳过成功状态行，保留原始状态供会话列表判断已读。运行中、失败和取消状态直接显示。最终回答和产出文件按回合关联页脚，找不到时按展示组查找。 |
 | [view.tsx](../../apps/dashboard/src/features/sessions/view.tsx) / [virtual-window.tsx](../../apps/dashboard/src/features/sessions/virtual-window.tsx) | `SessionDetailView` 装配详情页和输入框。`ConversationWindow` 按排版结果测量和挂载可见行，处理翻页、跟随最新消息和恢复阅读位置。 |
 | [ConversationRows.tsx](../../apps/dashboard/src/features/sessions/ConversationRows.tsx) | `UnifiedConversationRow` 按行类型选择组件。流式回答更新时，同一会话的文件操作回调保持稳定。行数据和操作都没变就复用原来的显示，比较时跳过共享的消息内容。 |
-| [rows/](../../apps/dashboard/src/features/sessions/rows/) | 用户气泡、助手回答、思考、工具详情、过程状态和文件列表分别由独立组件绘制。用户气泡和回答页脚共用 `MessageMeta` 显示复制按钮和时间。 |
+| [rows/](../../apps/dashboard/src/features/sessions/rows/) | 用户气泡、助手回答、思考、工具详情、过程状态和文件列表分别由独立组件绘制。用户气泡和回答页脚共用 `MessageMeta` 显示复制按钮和时间。成功回复的用时也在页脚显示。 |
 | [ConversationComposer.tsx](../../apps/dashboard/src/features/sessions/composer/ConversationComposer.tsx) | 组合编辑器、引用、附件和工具栏，处理发送、停止及问题和审批卡片。按钮、回车、粘贴和拖放共用 [composer-state.ts](../../apps/dashboard/src/features/sessions/composer/composer-state.ts) 算出的输入框状态。 |
 | [ComposerToolbar.tsx](../../apps/dashboard/src/features/sessions/composer/ComposerToolbar.tsx) | 排列工具栏按钮。模型、思考强度和上下文用量的弹层由各自的组件处理。输入框样式见 [composer.css](../../apps/dashboard/src/features/sessions/composer/composer.css)，输入框在页面中的位置由 [conversation-workspace.css](../../apps/dashboard/src/styles/conversation-workspace.css) 控制。 |
 | [useComposerAttachments.ts](../../apps/dashboard/src/features/sessions/composer/useComposerAttachments.ts) | 接收文件选择、粘贴和拖放，交给 [attachment-draft.ts](../../apps/dashboard/src/features/sessions/attachment-draft.ts) 按会话管理。草稿里的预览和移除入口见 [ComposerAttachments.tsx](../../apps/dashboard/src/features/sessions/composer/ComposerAttachments.tsx)。 |

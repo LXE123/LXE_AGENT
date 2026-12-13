@@ -1,12 +1,10 @@
-import { useEffect, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { Fragment, useEffect, useState } from "react";
 import { useUiText } from "../../../shared/i18n";
-import { ICON } from "../../../shared/icon-size";
-import { Spinner } from "../../../shared/ui/spinner";
 import type { ConversationRow } from "../presentation";
 import { formatConversationDuration } from "../typography";
+import { ProcessChevron } from "./ProcessCard";
 
-function ConversationStatus({ row }: { row: ConversationRow }) {
+export function ConversationStatus({ row }: { row: ConversationRow }) {
   const t = useUiText();
   const active = row.status === "running" || row.status === "stopping";
   const [clock, setClock] = useState(Date.now);
@@ -28,23 +26,39 @@ function ConversationStatus({ row }: { row: ConversationRow }) {
     }
   };
   const label = row.status === "error" ? t.conversation.error : row.status === "cancelled" ? t.conversation.cancelled
-    : row.status === "completed" ? t.conversation.completed
     : row.status === "stopping" ? t.conversation.stopping : phaseLabel();
   return <div aria-live={row.status === "error" ? "assertive" : "polite"} className={`live-progress-status conversation-chrome-theme state-${row.status}`}>
-    {active ? <Spinner size="sm" /> : null}
-    <span className="live-progress-label">{row.kind === "process" && row.status === "completed" ? t.conversation.processCompleted(elapsedMs >= 1_000 ? formatConversationDuration(elapsedMs) : "") : label}</span>
-    {elapsedMs >= 1_000 && !(row.kind === "process" && row.status === "completed") ? <span className="live-progress-elapsed">{formatConversationDuration(elapsedMs)}</span> : null}
+    <span className="live-progress-label">{label}</span>
+    {elapsedMs >= 1_000 && <span className="live-progress-elapsed">{formatConversationDuration(elapsedMs)}</span>}
   </div>;
 }
 
-export function ProcessRow({ row, expanded, onToggle }: {
-  row: ConversationRow;
-  expanded: boolean;
-  onToggle: (id: string) => void;
+function ToolBatchSummary({ batch }: { batch: NonNullable<ConversationRow["toolBatch"]> }) {
+  const { message, conversation } = useUiText();
+  const separator = message.toolBatchSeparator;
+  return <>
+    <span className="tool-batch-copy"><span>
+      {batch.actions.map(({ action, count, target }, index) => <Fragment key={action}>
+        {index > 0 && separator}
+        {action === "images" ? conversation.viewedImages(count)
+          : target ? <>{message.toolActions[action]} <bdi>{target}</bdi></> : message.toolBatchCounts[action](count)}
+      </Fragment>)}
+      {batch.more > 0 && separator + message.toolBatchMore(batch.more)}
+    </span></span>
+    {batch.failures > 0 && <span className="tool-batch-failures">{message.toolBatchFailures(batch.failures)}</span>}
+  </>;
+}
+
+export function ToolBatchToggle({ batch, onToggle }: {
+  batch: NonNullable<ConversationRow["toolBatch"]>;
+  onToggle: () => void;
 }) {
-  if (row.kind === "status") return <ConversationStatus row={row} />;
-  return <button type="button" className="conversation-process-toggle conversation-chrome-theme"
-    aria-expanded={expanded} onClick={() => onToggle(row.id)}>
-    <ConversationStatus row={row} /><ChevronRight size={ICON.sm} style={{transform: expanded ? "rotate(90deg)" : undefined}} />
+  const t = useUiText();
+  return <button type="button" className="tool-batch-toggle tool-summary-toggle conversation-chrome-theme"
+    aria-description={batch.running ? t.message.toolStatuses.running : undefined}
+    data-running={batch.running && !batch.expanded ? true : undefined}
+    aria-expanded={batch.expanded} onClick={onToggle}>
+    <ToolBatchSummary batch={batch} />
+    <ProcessChevron expanded={batch.expanded} />
   </button>;
 }

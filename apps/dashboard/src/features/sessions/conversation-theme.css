@@ -1,28 +1,113 @@
-/* Tool chrome shares CDS surfaces and ink. Syntax colors belong to the shared
+/* Process cards share CDS surfaces and ink. Syntax colors belong to the shared
    conversation code palette in styles.css, independent of these UI tokens. */
-.conversation-feed [data-tool-joins-next] .tool-op-list {
+.conversation-feed [data-tool-joins-next] .process-card {
   border-bottom-width: 0;
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
-.conversation-feed [data-tool-joins-previous] .tool-op-list {
+.conversation-feed [data-tool-joins-previous] .process-card {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
-.tool-turn-group.conversation-chrome-theme .tool-op-name {
+.process-card.conversation-chrome-theme .process-summary {
   color: var(--text-muted);
 }
-.tool-turn-group.conversation-chrome-theme .tool-op-argument {
+.process-card.conversation-chrome-theme .process-summary:is(:hover, :focus-visible) {
   color: var(--text-soft);
 }
-.tool-turn-group.conversation-chrome-theme .tool-op:not(.state-error) .tool-op-summary:not(:disabled):is(:hover, :focus-visible) .tool-op-name {
-  color: var(--text-soft);
-}
-.tool-turn-group.conversation-chrome-theme .tool-op-summary:not(:disabled):is(:hover, :focus-visible) .tool-op-argument {
+.process-card.conversation-chrome-theme .process-summary:is(:hover, :focus-visible) :is(.tool-op-argument, .thinking-preview) {
   color: var(--text);
 }
-.tool-turn-group.conversation-chrome-theme .tool-op.state-error .tool-op-name {
+.conversation-chrome-theme .state-error .thinking-name,
+.process-card.conversation-chrome-theme .state-error .tool-op-name {
   color: var(--danger);
+}
+.tool-summary-toggle {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  min-height: var(--control-sm);
+  gap: var(--space-6);
+  padding: var(--space-4) 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  font: inherit;
+  font-size: var(--font-size-ui);
+  cursor: pointer;
+}
+.tool-summary-toggle .process-name { font-weight: inherit; }
+.thinking-standalone .thinking-summary { width: 100%; }
+.thinking-standalone .thinking-preview { color: color-mix(in srgb, var(--text-soft) 85%, transparent); }
+.thinking-standalone .thinking-summary:is(:hover, :focus-visible) .thinking-preview { color: var(--text-soft); }
+.tool-standalone .process-summary-line { gap: var(--space-4); }
+.tool-standalone .tool-op:not(.state-running) .tool-op-argument {
+  font: inherit;
+  color: var(--text);
+}
+.tool-standalone .tool-op-body,
+.thinking-standalone .thinking-body {
+  margin-block: var(--space-6) var(--space-8);
+  padding: var(--space-10);
+  gap: var(--space-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.tool-standalone .code-block:not(.tool-result-full) {
+  padding: var(--space-8) var(--space-10);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.tool-standalone .tool-result-full {
+  padding: var(--space-4) var(--space-10);
+  color: var(--text-soft);
+}
+.tool-batch-copy {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.tool-batch-copy bdi { color: var(--text); }
+.tool-summary-toggle > svg { flex: none; }
+.tool-batch-failures {
+  flex: none;
+  color: var(--danger);
+  font-size: var(--font-size-small);
+}
+
+/* Fade only clipped previews. Keep the disclosure and errors outside the mask. */
+:is(.tool-op-argument, .thinking-preview, .tool-batch-copy) {
+  container-type: scroll-state;
+  text-align: start;
+}
+:is(.tool-op-argument, .thinking-preview, .tool-batch-copy) > span {
+  display: block;
+}
+@container scroll-state(scrollable: inline-end) {
+  :is(.tool-op-argument, .thinking-preview, .tool-batch-copy) > span {
+    mask-image: linear-gradient(to right, black calc(100% - 3em), transparent);
+  }
+  :is(.tool-op-argument, .thinking-preview, .tool-batch-copy):dir(rtl) > span {
+    mask-image: linear-gradient(to left, black calc(100% - 3em), transparent);
+  }
+}
+.thinking-preview[data-follow] {
+  flex: 1;
+  overflow: clip;
+}
+.thinking-preview[data-follow] > span {
+  width: max-content;
+  translate: calc(-1 * var(--preview-offset, 0px));
+}
+.thinking-preview[data-follow]:dir(rtl) > span {
+  translate: var(--preview-offset, 0px);
+}
+.thinking-preview[data-clipped] {
+  mask-image: linear-gradient(to left, black calc(100% - 3em), transparent);
+}
+.thinking-preview[data-clipped]:dir(rtl) {
+  mask-image: linear-gradient(to right, black calc(100% - 3em), transparent);
 }
 
 .conversation-compaction-marker.conversation-chrome-theme {
@@ -32,36 +117,60 @@
 
 /* Transcript disclosures share color feedback; process errors keep their status color. */
 .live-progress-status.conversation-chrome-theme,
-:is(.conversation-process-toggle, .image-view-summary).conversation-chrome-theme {
+.tool-summary-toggle {
   color: var(--text-soft);
 }
-:is(.conversation-process-toggle, .image-view-summary).conversation-chrome-theme {
-  cursor: default;
-}
-.conversation-process-toggle.conversation-chrome-theme > .live-progress-status:not(.state-error) {
-  color: inherit;
-}
-:is(.conversation-process-toggle, .image-view-summary).conversation-chrome-theme:is(:hover, :focus-visible) {
+.tool-summary-toggle:is(:hover, :focus-visible) {
   color: var(--text);
-}
-.conversation-process-toggle.conversation-chrome-theme:is(:hover, :focus-visible) .live-progress-elapsed {
-  color: inherit;
 }
 .live-progress-status.conversation-chrome-theme.state-error {
   color: var(--danger);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  :is(.conversation-process-toggle, .image-view-summary) > svg:last-child {
-    transition: transform var(--duration-base) var(--ease-out);
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  /* One mask spans the visible text, independent of the scrolling line underneath.
+     Keep the focus ring and expanded details outside it. */
+  .tool-batch-toggle[data-running] .tool-batch-copy,
+  .state-running .process-summary-line {
+    --sweep-rest: color-mix(in srgb, currentColor 72%, transparent);
+    color: color-mix(in srgb, var(--text) 85%, currentColor);
+    mask-image: linear-gradient(to right, var(--sweep-rest) 43.5%, black 49.5% 50.5%, var(--sweep-rest) 56.5%);
+    mask-size: 230% 100%;
+    animation: process-row-shimmer 2.65s linear infinite;
   }
-  .tool-status-icon[data-reveal] {
-    animation: tool-result-in var(--duration-fast) var(--ease-out);
+  .state-running .tool-op-argument {
+    color: color-mix(in srgb, var(--text) 70%, var(--text-soft));
+  }
+  .conversation-chrome-theme .state-running .thinking-preview {
+    color: color-mix(in srgb, var(--text) 55%, var(--text-soft));
+  }
+  .state-running .process-summary:is(:hover, :focus-visible) .process-summary-line {
+    --sweep-rest: color-mix(in srgb, currentColor 88%, transparent);
+  }
+  .live-progress-status:is(.state-running, .state-stopping) .live-progress-label {
+    background-image: linear-gradient(to right, currentColor 39%, var(--text) 49% 51%, currentColor 61%);
+    background-size: 260% 100%;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: process-label-shimmer 1.7s linear infinite;
   }
 }
-@keyframes tool-result-in {
-  from { opacity: 0; scale: .8; }
-  to { opacity: 1; scale: 1; }
+@keyframes process-row-shimmer {
+  from { mask-position: 100% 0; }
+  75%, 100% { mask-position: 0% 0; }
+}
+@keyframes process-label-shimmer {
+  from { background-position-x: 100%; }
+  50%, 100% { background-position-x: 0%; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .thinking-preview > [data-slide] {
+    transition: translate var(--duration-fast) var(--ease-out);
+  }
+  .tool-summary-toggle > svg:last-child {
+    transition: transform var(--duration-base) var(--ease-out);
+  }
 }
 
 /* A quiet, flat user-message surface; references and metadata inherit the
@@ -127,6 +236,11 @@
 .conversation-chrome-theme .file-open-split .file-open-part:hover:not(:disabled) { background: var(--fill); }
 
 .workspace-actions-menu { min-width: min(180px, calc(100vw - var(--space-16))); }
-.answer-footer .message-meta.role-assistant { color: var(--text-muted); }
-.answer-footer .message-meta.role-assistant { gap: var(--space-2); min-height: 24px; }
-.answer-footer .message-meta time { margin-inline-start: var(--space-4); }
+.answer-footer .message-meta.role-assistant {
+  color: var(--text-muted);
+  gap: var(--space-2);
+  min-height: 24px;
+  flex-wrap: wrap;
+}
+.answer-footer .message-meta time,
+.answer-footer .message-meta-duration { margin-inline-start: var(--space-4); white-space: nowrap; }

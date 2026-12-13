@@ -1,8 +1,8 @@
+import { toolImageView, turnKey } from "./conversation";
 import type { ConversationRow } from "./presentation";
 
 export function rowImageView(row: ConversationRow) {
-  const tool = row.item?.kind === "tool" ? row.item.tool : undefined;
-  return row.kind === "tool" && tool?.name === "read" && tool.status === "success" ? tool.image_view : undefined;
+  return row.kind === "tool" && row.item?.kind === "tool" ? toolImageView(row.item.tool) : undefined;
 }
 
 /** Group only adjacent successful reads after live/history reconciliation. */
@@ -12,14 +12,16 @@ export function groupImageViewRows(rows: readonly ConversationRow[]): Conversati
   for (const row of rows) {
     const view = rowImageView(row);
     if (!view) { result.push(row); continue; }
-    const identity = JSON.stringify([row.turnId || row.groupId, view.view_id]);
+    const owner = turnKey(row);
+    const identity = JSON.stringify([owner, view.view_id]);
     if (seen.has(identity)) continue;
     seen.add(identity);
     const previous = result.at(-1);
-    if (previous?.kind === "image_views" && (previous.turnId || previous.groupId) === (row.turnId || row.groupId)) {
+    if (previous?.kind === "image_views" && turnKey(previous) === owner) {
       previous.imageRows!.push(row);
     } else {
-      result.push({ ...row, id: `image-views:${identity}`, kind: "image_views", imageRows: [row] });
+      // Keep the first read's key when it finishes, so an open row or batch stays open.
+      result.push({ ...row, kind: "image_views", imageRows: [row] });
     }
   }
   return result;

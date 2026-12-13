@@ -4,6 +4,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { UnifiedConversationRow } from "../../../src/features/sessions/view";
+import { conversationLayout } from "../../../src/features/sessions/conversation-layout";
 import { conversationItemRow, conversationRows, type ConversationRow } from "../../../src/features/sessions/presentation";
 import type { DesktopConversationTurnPayload } from "../../../src/api/payloads";
 import type { UserQuestion } from "@lxe/protocol/user-questions";
@@ -37,7 +38,7 @@ test.each([
 ])("$name questions use the collapsed generic tool row and read-only details", ({ result, turn, status }) => {
   const row = history(result, turn);
   const collapsed = markup(row);
-  expect(collapsed).toContain('class="tool-op-summary"');
+  expect(collapsed).toContain('class="tool-op-summary process-summary"');
   expect(collapsed).toContain('aria-expanded="false"');
   expect(collapsed).toContain('>调用工具</span>');
   expect(collapsed).toContain('>ask_user_question</span>');
@@ -142,10 +143,33 @@ test("live questions use the same tool row while waiting and after errors", () =
 test("ordinary tool rows retain their arguments and actual results", () => {
   const row = conversationItemRow(tool("read","read",{detail:"/tmp/report.txt",input_block:{language:"json",content:'{"path":"/tmp/report.txt"}'},
     result_block:{language:"text",content:"original file content"}}));
-  expect(markup(row!)).toContain('class="tool-op-summary"');
-  expect(markup(row!)).not.toContain("original file content");
-  expect(markup(row!, true)).toContain('title="/tmp/report.txt">report.txt</span>');
-  expect(markup(row!, true)).toContain("original file content");
+  const collapsed = markup(row!), expanded = markup(row!, true);
+  for (const html of [collapsed, expanded]) {
+    expect(html).toContain('class="tool-op-summary process-summary"');
+    expect(html).toContain('title="/tmp/report.txt"');
+    expect(html).toContain('>report.txt</span>');
+  }
+  expect(collapsed).not.toContain("original file content");
+  expect(expanded).toContain("original file content");
+});
+
+test("a single command shows a compact summary and opens directly to its full command and error", () => {
+  const command = "cat missing.txt";
+  for (const input_block of [undefined, { language: "json" as const, content: JSON.stringify({ command }) }]) {
+    const step = tool("exec", "exec", { status: "error", detail: command, input_block,
+      error_block: { language: "text", content: "cat: missing.txt: No such file or directory" } });
+    const row = conversationLayout([conversationItemRow(step)]).rows[0]!;
+    const folded = markup(row);
+    expect(folded).toContain("运行 1 条命令");
+    expect(folded).toContain("1 项失败");
+    expect(folded).not.toContain("missing.txt");
+    const opened = markup(row, true);
+    expect(opened).toContain('language-bash');
+    expect(opened).toContain(command);
+    expect(opened).toContain("No such file or directory");
+    expect(opened).toContain('aria-label="复制代码"');
+    expect(opened).toContain('aria-label="复制结果"');
+  }
 });
 
 test.each([

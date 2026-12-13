@@ -117,7 +117,7 @@ async function runTheme(theme) {
       const s = getComputedStyle(el), r = el.getBoundingClientRect();
       const color = selector => { const child = el.querySelector(selector); return child ? getComputedStyle(child).color : null; };
       return {background:s.backgroundColor,shadow:s.boxShadow,opacity:s.opacity,width:r.width,height:r.height,
-        name:color('.tool-op-name'),argument:color('.tool-op-argument'),status:color('.tool-status-icon'),
+        name:color('.tool-op-name'),argument:color('.tool-op-argument'),
         ancestorBackground:el.closest('.session-index-item') ? getComputedStyle(el.closest('.session-index-item')).backgroundColor : null};
     })()`);
   }
@@ -659,18 +659,33 @@ async function runTheme(theme) {
       passed.push(...await checkNavigation({ theme, js, wait, hover, tabTo, key, measure, token }));
     });
     await visit("tool", async () => {
-      // Tool call rows: hover recolours text only, status colour stays, size is stable; keyboard expands.
-      for (const status of ["running", "success", "error"]) {
+      // Tool rows keep status on the action label and use the full end of the row for arguments.
+      for (const [status, label] of [["running", "运行中"], ["success", "已完成"], ["error", "执行失败"]]) {
         const selector = `#tool-${status} .tool-op-summary`;
         win.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 }); await settle();
+        assert.equal(await js(`document.querySelector('${selector}').getAttribute('aria-description')`), label);
+        assert.equal(await js(`document.querySelectorAll('${selector} svg').length`), 0);
+        assert.deepEqual(await js(`(() => {
+          const row = document.querySelector('${selector}'), line = row.querySelector('.process-summary-line');
+          return {
+            labelThenArgument: line.children.length === 2 && !!line.querySelector(':scope > .tool-op-name.process-name + .tool-op-argument'),
+            masked: getComputedStyle(line).maskImage.includes('linear-gradient'),
+            animations: row.getAnimations({ subtree: true }).filter(a => a instanceof CSSAnimation)
+              .map(a => [a.animationName, a.effect.target === line]),
+          };
+        })()`), {
+          labelThenArgument: true, masked: status === "running",
+          animations: status === "running" ? [["process-row-shimmer", true]] : [],
+        });
         const rest = await measure(selector);
         await hover(selector);
         const active = await measure(selector);
         assert.equal(active.background, "rgba(0, 0, 0, 0)");
         assert.notEqual(active.argument, rest.argument);
-        assert.equal(active.status, rest.status);
-        if (status === "error") assert.equal(active.name, rest.name);
-        else assert.notEqual(active.name, rest.name);
+        if (status === "error") {
+          assert.equal(rest.name, await themeColor("--danger"));
+          assert.equal(active.name, rest.name);
+        } else assert.notEqual(active.name, rest.name);
         assert.equal(active.width, rest.width); assert.equal(active.height, rest.height);
         await tabTo(selector);
         const focused = await measure(selector);
@@ -688,7 +703,13 @@ async function runTheme(theme) {
         await click(selector);
         assert.equal(await js(`document.querySelector(${JSON.stringify(selector)}).getAttribute('aria-expanded')`), "false");
       }
-      passed.push(`tool/${theme}: three statuses hover + status colors`, `tool/${theme}: three statuses focus + expand/collapse`);
+      await motion("reduce");
+      assert.ok(await js(`(() => {
+        const line = document.querySelector('#tool-running .process-summary-line');
+        return !line.getAnimations({ subtree: true }).length && getComputedStyle(line).maskImage === 'none';
+      })()`), "reduced motion keeps the running row static and unmasked");
+      await motion("no-preference");
+      passed.push(`tool/${theme}: row shimmer, reduced motion + status colors`, `tool/${theme}: three statuses focus + expand/collapse`);
     });
     return { theme, passed, errors, contrast, timings };
   } finally {
