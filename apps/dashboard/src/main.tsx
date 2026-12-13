@@ -80,7 +80,7 @@ function App({
 
   const workspace = useSessionWorkspace({
     activeSection, runtimeReady: dashboardRuntimeReady, defaultDirectory: desktopHealth.workspace_root,
-    onEnterSessions: () => navigate("sessions"), onOpenSearch: sidebar.openForSearch, onError: setError,
+    navigate, onOpenSearch: sidebar.openForSearch, onError: setError,
   });
   const { selectedSessionId } = workspace.selection;
   const waitingCount = workspace.sidebar.waitingStates.size;

@@ -2,7 +2,7 @@ import { app, BrowserWindow, session, webContents } from "electron";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { TEAM_SKILLS_URL } from "@lxe/desktop-protocol/team-skills";
+import { TEAM_SKILLS_URL, type TeamUseTarget } from "@lxe/desktop-protocol/team-skills";
 import { RECENT_SELECTION_MS } from "../../src/main/manual-tools/tab-budget";
 import { ManualBrowsers } from "../../src/main/manual-tools/browsers";
 import { registerTeamSkillsGuest } from "../../src/main/app-shell/team-skills-view";
@@ -27,6 +27,12 @@ void app.whenReady().then(async () => {
   const installed: Record<string, string> = {};
   let approve = false;
   let prompts = 0;
+  const report = { id: "report", title: "库容报告" };
+  const alert = { id: "alert", title: "库容预警" };
+  let target: TeamUseTarget = { name: "demo" };
+  let choose: () => string | null = () => null;
+  let choices = 0;
+  let warnings = 0;
   let duringInstall: (() => Promise<unknown>) | undefined;
   registerTeamSkillsGuest(win.webContents, browsers, {
     preload: join(process.argv[2]!, "team-skills-preload.cjs"),
@@ -38,7 +44,18 @@ void app.whenReady().then(async () => {
     useTarget: async id => {
       assert.equal(id, skillId);
       if (!installed[id]) throw new Error("本机未安装该技能");
-      return { name: "demo" };
+      return target;
+    },
+    chooseTask: async tasks => {
+      assert.deepEqual(tasks, [report, alert]);
+      choices++;
+      return choose();
+    },
+    confirmConversation: async (name, reason) => {
+      assert.equal(name, "demo");
+      assert.equal(reason, "agents/lxe.yaml: invalid version");
+      warnings++;
+      return approve;
     },
     confirmUninstall: async (name, version) => { assert.equal(name, "demo"); assert.equal(version, "1.0.1"); return approve; },
     recycle: async target => {
@@ -124,12 +141,35 @@ void app.whenReady().then(async () => {
     assert.equal(prompts, 2, "only the unmarked namesake prompts; the same-ID update completes directly");
     assert.equal(await catalog.executeJavaScript("window.ticketCalls"), 5, "confirmed overwrite renews its grant");
     await js(`window.teamUse = []; window.teamUseError = undefined;
-      window.lxe.desktop.onTeamSkillUse(({ requestId, name }) => {
-        window.teamUse.push(name);
+      window.lxe.desktop.onTeamSkillUse(({ requestId, name, taskId }) => {
+        window.teamUse.push([name, taskId ?? null]);
         void window.lxe.desktop.teamSkillUseResult(requestId, window.teamUseError);
       }); void 0`);
-    await catalog.executeJavaScript(host + ".use(" + id + ")", true);
-    assert.deepEqual(await js("window.teamUse"), ["demo"], "use resolves only after the dashboard answers");
+    const use = () => catalog.executeJavaScript(host + ".use(" + id + ")", true);
+    await use();
+    assert.deepEqual(await js("window.teamUse"), [["demo", null]], "use resolves only after the dashboard answers");
+    target = { name: "demo", tasks: [report] };
+    await catalog.executeJavaScript(host + ".use(" + id + ", 'other', 'alert')", true);
+    assert.deepEqual(await js("window.teamUse.at(-1)"), ["demo", "report"], "the catalog cannot supply a task ID");
+    assert.equal(choices, 0);
+    target = { name: "demo", tasks: [report, alert] };
+    await use();
+    assert.equal(choices, 1);
+    assert.equal(await js("window.teamUse.length"), 2, "cancelling the menu does not open anything");
+    choose = () => alert.id;
+    await use();
+    assert.deepEqual(await js("window.teamUse.at(-1)"), ["demo", "alert"]);
+    choose = () => { target = { name: "demo", tasks: [report] }; return alert.id; };
+    await assert.rejects(use(), /工作台任务已变化/);
+    target = { name: "demo", tasksError: "agents/lxe.yaml: invalid version" };
+    approve = false;
+    await use();
+    assert.equal(await js("window.teamUse.length"), 3, "changed tasks and declined fallback leave the catalog intact");
+    approve = true;
+    await use();
+    assert.equal(warnings, 2);
+    assert.deepEqual(await js("window.teamUse.at(-1)"), ["demo", null]);
+    target = { name: "demo" };
     await js("window.teamUseError = '请先选择工作区'");
     const failed = await catalog.executeJavaScript("(async () => { try { await " + host + ".use(" + id + "); return 'resolved'; } catch (error) { return error.message; } })()", true);
     assert.match(failed, /请先选择工作区/);

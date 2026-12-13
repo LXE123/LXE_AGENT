@@ -798,7 +798,7 @@ export interface LxeDesktopBridge {
     revealInputAssetSlot(slot: string): Promise<void>;
     teamSkillsBrowser(mountSrc: string, command: TeamSkillsBrowserCommand): Promise<TeamSkillsBrowserState | null>;
     teamSkillsView(action: "show" | "hide" | "retry"): Promise<string | null>;
-    /** Answer a team catalog use request: no error once the draft is written, otherwise the actual error. */
+    /** Acknowledge task navigation or draft creation, reporting the actual failure if any. */
     teamSkillUseResult(requestId: string, error?: string): Promise<void>;
     getAmazonV2Settings(): Promise<DesktopAmazonV2Settings>;
     saveAmazonV2Settings(input: DesktopAmazonV2Settings): Promise<DesktopAmazonV2Settings>;
@@ -811,7 +811,7 @@ export interface LxeDesktopBridge {
     onConversationStreamEvent(listener: (event: DesktopConversationStreamEvent) => void): () => void;
     onExecUpdate(listener: (update: BackgroundTaskChangedPayload) => void): () => void;
     onDashboardInvalidated(listener: (invalidation: DesktopDashboardInvalidation) => void): () => void;
-    /** A team catalog card asked to start a conversation with this installed skill. */
+    /** Open a local task form or conversation for an installed team skill. */
     onTeamSkillUse(listener: (request: TeamUseRequest) => void): () => void;
     onStatusChanged(listener: (health: DesktopHealth) => void): () => void;
   };
