@@ -4,7 +4,6 @@ import { useUiText } from "../../shared/i18n";
 import { InlineError } from "../../shared/ui/feedback";
 import { displayToolStep } from "./conversation";
 import { ForkMenu } from "./ForkMenu";
-import { ImageViewGroup } from "./image-views";
 import type { ConversationRow } from "./presentation";
 import { AssistantMessageRow } from "./rows/AssistantMessageRow";
 import { MessageMeta } from "./rows/MessageMeta";
@@ -54,11 +53,9 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
     </MessageMeta>
   </div>;
   if (row.kind === "artifacts") return <TurnFileList sessionId={attachmentSessionId} files={row.artifacts ?? []} onOpenFile={onOpenFile} onRevealFile={onRevealFile} />;
-  if (row.kind === "image_views") return <ImageViewGroup rows={row.imageRows ?? []} sessionId={attachmentSessionId}
-    standalone={row.standaloneStep} expanded={expanded} onToggle={() => onToggle(row.id)} />;
   if (row.kind === "tool") {
     return row.item?.kind === "tool"
-      ? <ToolCallRow step={displayToolStep(row.item.tool, row.status)} standalone={row.standaloneStep}
+      ? <ToolCallRow step={displayToolStep(row.item.tool, row.status)} standalone={row.standaloneStep} image={row.imageSelection}
         expanded={expanded} onToggle={() => onToggle(row.id)} />
       : null;
   }

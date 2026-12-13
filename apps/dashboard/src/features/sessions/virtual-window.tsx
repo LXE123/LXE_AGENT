@@ -9,6 +9,7 @@ import { ICON } from "../../shared/icon-size";
 import { useScrollFollowInput } from "./use-scroll-follow-input";
 import { batchId, conversationLayout } from "./conversation-layout";
 import { ToolBatchToggle } from "./rows/ProcessRow";
+import { ImageViewGallery } from "./image-views";
 import type { ConversationRow } from "./presentation";
 import { useUiText } from "../../shared/i18n";
 import "./conversation-theme.css";
@@ -22,7 +23,8 @@ function JumpToLatest({ visible, onClick }: { visible: boolean; onClick: () => v
   </button> : null;
 }
 
-export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasNewer, loadOlder, loadNewer, jumpToLatest, onVisibleGroups, pageError, empty, connection = "attached", onFollowingChange, followingIntent = true, historyTarget, jumpVersion = 0, retryLatest = false }: {
+export function ConversationWindow({ rows: sourceRows, sessionId, renderRow, hasOlder, hasNewer, loadOlder, loadNewer, jumpToLatest, onVisibleGroups, pageError, empty, connection = "attached", onFollowingChange, followingIntent = true, historyTarget, jumpVersion = 0, retryLatest = false }: {
+  sessionId?: string;
   connection?: "attached" | "detached"; onFollowingChange?: (following: boolean) => void; jumpVersion?: number; retryLatest?: boolean;
   followingIntent?: boolean; historyTarget?: { turnId: string; version: number };
   rows: ConversationRow[]; renderRow: (row: ConversationRow) => React.ReactNode;
@@ -238,7 +240,6 @@ export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasN
     && item.start <= scrollOffset + viewportHeight).flatMap((item) => {
       const row = rows[item.index]!;
       if (row.toolBatch && !row.toolBatch.expanded) return row.toolBatch.groupIds;
-      if (row.imageRows) return row.imageRows.map(image => image.groupId);
       return row.thinkingParts?.map(part => part.display_group_id) ?? row.groupId;
     });
   const visibleKey = JSON.stringify([...new Set(visibleIds)]);
@@ -258,7 +259,7 @@ export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasN
     if (el.scrollTop <= 120 && hasOlder && !following) void load("older");
     else if (el.scrollHeight - el.scrollTop - el.clientHeight <= 120 && hasNewer) void load("newer");
   }, [pagingBoundary, totalSize, viewportHeight, following, hasOlder, hasNewer, loading, load, pageError, rows.length, allowPagination]);
-  return <div className="conversation-scroll-area">
+  return <ImageViewGallery sessionId={sessionId}><div className="conversation-scroll-area">
     <div className="conversation-transcript" ref={root} style={{ overflowAnchor: "none" }} tabIndex={0}
       {...scrollInput.handlers}
       onMouseOver={(event) => setHoveredAnswer(answerAt(event.target))}
@@ -317,5 +318,5 @@ export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasN
     <JumpToLatest visible={!following || connection === "detached"} onClick={() => {
       scrollInput.clear(); resumeFollowing(); jumpToLatest();
     }} />
-  </div>;
+  </div></ImageViewGallery>;
 }

@@ -5,6 +5,8 @@ import { CodeBlock, languageForPath } from "../../../shared/ui/code-block";
 import { toolOperationPresentation, type DisplayToolStep } from "../conversation";
 import { questionAnswerSummary, UserQuestionSummary } from "../user-question-summary";
 import { ProcessCard } from "./ProcessCard";
+import { ImageViewThumbnail } from "../image-views";
+import type { ImageSelection } from "../image-view-groups";
 
 function ToolResultBlock({ block, language = "" }: { block: ToolDisplayBlock; language?: string }) {
   const t = useUiText();
@@ -121,8 +123,9 @@ function ToolExecutionBody({ step, standalone }: { step: DisplayToolStep; standa
   </>;
 }
 
-export function ToolCallRow({ step, standalone = false, expanded, onToggle }: {
+export function ToolCallRow({ step, standalone = false, expanded, onToggle, image }: {
   step: DisplayToolStep;
+  image?: ImageSelection;
   standalone?: boolean;
   expanded: boolean;
   onToggle: () => void;
@@ -132,10 +135,11 @@ export function ToolCallRow({ step, standalone = false, expanded, onToggle }: {
   if (answers) return <UserQuestionSummary items={answers} />;
   const summary = standalone && step.status !== "running";
   const { action, target } = toolOperationPresentation(step, summary);
-  const label = summary && !target ? t.message.toolBatchCounts[action](1) : t.message.toolActions[action];
+  const label = summary && !target && !image ? t.message.toolBatchCounts[action](1) : t.message.toolActions[action];
   return <ProcessCard kind="tool" standalone={standalone} label={label} status={step.status}
-    preview={target} previewTitle={action === "tool" ? target : step.detail}
+    preview={image?.views[image.index]?.name ?? target} previewTitle={action === "tool" ? target : step.detail}
+    trailing={image && <ImageViewThumbnail selection={image} />}
     expanded={expanded} onToggle={onToggle}>
-    <ToolExecutionBody step={step} standalone={standalone} />
+    <ToolExecutionBody step={step} standalone={standalone || !!image} />
   </ProcessCard>;
 }

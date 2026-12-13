@@ -22,12 +22,12 @@ export function ThinkingRow({ items, standalone, expanded, onToggle }: {
 
 function ThinkingBody({ items }: { items: readonly ThinkingItem[] }) {
   const t = useUiText();
-  return <div className="process-thinking-paragraphs">
+  return <span className="process-thinking-paragraphs">
     {items.map(item => <Fragment key={item.id}>
-      {item.status === "error" && <div className="process-thinking-text">{t.conversation.error}</div>}
+      {item.status === "error" && <span className="process-thinking-text">{t.conversation.error}</span>}
       {thinkingParagraphs(item.text).map((paragraph, index) =>
-        <div className="process-thinking-text" key={index}>{paragraph}</div>)}
-      {item.redacted_count > 0 && <div className="process-thinking-text redacted">{t.message.redactedThinking}</div>}
+        <span className="process-thinking-text" key={index}>{paragraph}</span>)}
+      {item.redacted_count > 0 && <span className="process-thinking-text redacted">{t.message.redactedThinking}</span>}
     </Fragment>)}
-  </div>;
+  </span>;
 }

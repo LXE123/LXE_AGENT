@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { useUiText } from "../../../shared/i18n";
 import { ICON } from "../../../shared/icon-size";
@@ -33,8 +33,9 @@ export function ProcessChevron({ expanded }: { expanded: boolean }) {
   return <ChevronRight size={ICON.sm} aria-hidden="true" style={{transform: expanded ? "rotate(90deg)" : undefined}} />;
 }
 
-export function ProcessCard({ kind, label, preview, previewTitle, status, standalone, expanded, onToggle, children }: {
-  kind: "tool" | "thinking" | "image-view";
+export function ProcessCard({ kind, label, preview, previewTitle, trailing, status, standalone, expanded, onToggle, children }: {
+  kind: "tool" | "thinking";
+  trailing?: ReactNode;
   standalone?: boolean;
   label: string;
   preview?: string;
@@ -45,27 +46,38 @@ export function ProcessCard({ kind, label, preview, previewTitle, status, standa
   children: ReactNode;
 }) {
   const t = useUiText();
+  const textId = useId();
   const name = kind === "tool" ? "tool-op" : kind;
   const followPreview = kind === "thinking" && status === "running";
   const statusLabel = status && t.message.toolStatuses[status];
   const heading = <span className={`${name}-name process-name`}>{label}</span>;
+  const title = kind === "tool" && statusLabel ? <Tooltip content={statusLabel}>{heading}</Tooltip> : heading;
   const card = standalone ? `${kind}-standalone` : "process-card";
-  const rowClass = kind === "tool" ? "tool-op-list" : kind === "thinking" ? "thinking-card" : "image-view-group";
+  const rowClass = kind === "tool" ? "tool-op-list" : "thinking-card";
+  const fullThought = kind === "thinking" && expanded;
+  const toggle = <button className={`${name}-summary process-summary${standalone ? " tool-summary-toggle" : ""}`} type="button"
+    aria-expanded={expanded} aria-label={kind === "thinking" ? label : undefined}
+    aria-describedby={kind === "thinking" && (preview || expanded) ? textId : undefined}
+    onClick={event => {
+      if (fullThought && event.detail && window.getSelection()?.isCollapsed === false) return;
+      onToggle();
+    }}
+    data-tool-status={kind === "tool" ? status : undefined} aria-description={statusLabel}>
+    {fullThought ? <span id={textId} className="thinking-body">{children}</span> :
+      <span className="process-summary-line">
+        {(kind === "tool" || !preview) && title}
+        {preview && <span id={textId} className={kind === "tool" ? "tool-op-argument" : "thinking-preview"} dir="auto" title={previewTitle}
+          key={followPreview ? "latest" : "start"} data-follow={followPreview || undefined} ref={followPreview ? followLatest : undefined}>
+          <span>{preview}</span>
+        </span>}
+      </span>}
+    {standalone && kind === "tool" && status === "error" && <span className="tool-batch-failures">{t.message.toolBatchFailures(1)}</span>}
+    {standalone && kind === "tool" && <ProcessChevron expanded={expanded} />}
+  </button>;
   return <section className={`${card} conversation-chrome-theme ${rowClass}`}>
     <div className={status ? `${name} state-${status}` : name}>
-      <button className={`${name}-summary process-summary${standalone ? " tool-summary-toggle" : ""}`} type="button" aria-expanded={expanded} onClick={onToggle}
-        data-tool-status={kind === "tool" ? status : undefined} aria-description={statusLabel}>
-        <span className="process-summary-line">
-          {kind === "tool" && statusLabel ? <Tooltip content={statusLabel}>{heading}</Tooltip> : heading}
-          {preview && <span className={kind === "tool" ? "tool-op-argument" : "thinking-preview"} dir="auto" title={previewTitle}
-            key={followPreview ? "latest" : "start"} data-follow={followPreview || undefined} ref={followPreview ? followLatest : undefined}>
-            <span>{preview}</span>
-          </span>}
-        </span>
-        {standalone && kind === "tool" && status === "error" && <span className="tool-batch-failures">{t.message.toolBatchFailures(1)}</span>}
-        {standalone && kind !== "thinking" && <ProcessChevron expanded={expanded} />}
-      </button>
-      {expanded && <div className={`${name}-body`}>{children}</div>}
+      {trailing ? <div className="process-with-image">{toggle}{trailing}</div> : toggle}
+      {expanded && kind === "tool" && <div className="tool-op-body">{children}</div>}
     </div>
   </section>;
 }

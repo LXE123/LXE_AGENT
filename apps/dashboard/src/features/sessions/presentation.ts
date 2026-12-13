@@ -5,6 +5,7 @@ import { isInvisibleThinking } from "./conversation-layout";
 import { turnKey, type summarizeTools } from "./conversation";
 import { preferLiveItem } from "./tool-state";
 import { isSettled } from "./model";
+import type { ImageSelection, ImageView } from "./image-view-groups";
 
 export interface PendingMessage {
   pendingId: string; sessionId: string; text: string; createdAt: number;
@@ -14,14 +15,14 @@ export interface PendingMessage {
 export type ThinkingItem = Extract<ConversationItem, { kind: "thinking" }>;
 export interface ConversationRow {
   id: string; groupId: string; turnId: string; createdAt: number;
-  kind: "image_views" | "message" | "tool" | "tool_batch" | "status" | "artifacts" | "answer_meta" | "compaction";
+  kind: "message" | "tool" | "tool_batch" | "status" | "artifacts" | "answer_meta" | "compaction";
   item?: ConversationItem;
   hidden?: boolean;
   presentation?: "process" | "final";
   answerMeta?: { text: string; createdAt: number; forkable?: boolean };
-  imageRows?: ConversationRow[];
+  imageSelection?: ImageSelection;
   standaloneStep?: boolean;
-  toolBatch?: ReturnType<typeof summarizeTools> & { expanded: boolean; groupIds: string[] };
+  toolBatch?: ReturnType<typeof summarizeTools> & { expanded: boolean; groupIds: string[]; images: readonly ImageView[] };
   thinkingParts?: readonly ThinkingItem[];
   phase?: string; startedAt?: number; elapsedMs?: number;
   forkable?: boolean; status?: string; error?: string; artifacts?: SessionArtifactPayload[];

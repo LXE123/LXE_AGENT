@@ -3,6 +3,7 @@ import { useUiText } from "../../../shared/i18n";
 import type { ConversationRow } from "../presentation";
 import { formatConversationDuration } from "../typography";
 import { ProcessChevron } from "./ProcessCard";
+import { ImageViewThumbnail } from "../image-views";
 
 export function ConversationStatus({ row }: { row: ConversationRow }) {
   const t = useUiText();
@@ -54,11 +55,21 @@ export function ToolBatchToggle({ batch, onToggle }: {
   onToggle: () => void;
 }) {
   const t = useUiText();
-  return <button type="button" className="tool-batch-toggle tool-summary-toggle conversation-chrome-theme"
+  const images = batch.expanded ? [] : batch.images;
+  const hidden = Math.max(0, images.length - 3);
+  const toggle = <button type="button" className="tool-batch-toggle tool-summary-toggle conversation-chrome-theme"
     aria-description={batch.running ? t.message.toolStatuses.running : undefined}
     data-running={batch.running && !batch.expanded ? true : undefined}
     aria-expanded={batch.expanded} onClick={onToggle}>
     <ToolBatchSummary batch={batch} />
     <ProcessChevron expanded={batch.expanded} />
+    {hidden > 0 && <span className="image-view-more">+{hidden}</span>}
   </button>;
+  if (!batch.images.length) return toggle;
+  // Keep the focused toggle mounted when the thumbnails move to the detail rows.
+  return <div className={images.length ? "tool-batch-with-images" : undefined}>
+    {toggle}
+    {images.slice(hidden).map((view, offset) =>
+      <ImageViewThumbnail key={view.view_id} selection={{ views: images, index: hidden + offset }} />)}
+  </div>;
 }

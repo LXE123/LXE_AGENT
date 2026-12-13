@@ -155,7 +155,7 @@ export function SessionDetailView({
       <div className="conversation-body" ref={bodyRef} onContextMenu={linkMenu.show}>
         {linkMenu.error && <InlineError className="conversation-compose-error">{linkMenu.error}</InlineError>}
         {!showStart && <OpenMarkdownFileContext.Provider value={openMarkdownFile}>
-          <ConversationWindow key={sessionKey} rows={rows} hasOlder={hasOlder} hasNewer={hasNewer}
+          <ConversationWindow key={sessionKey} sessionId={messageSessionId} rows={rows} hasOlder={hasOlder} hasNewer={hasNewer}
             connection={display?.connection} jumpVersion={display?.jump} onFollowingChange={onFollowingChange}
             followingIntent={display?.following} historyTarget={display?.historyTarget}
             loadOlder={onLoadOlder} loadNewer={onLoadNewer} jumpToLatest={onJumpToLatest} onVisibleGroups={onVisibleGroups}

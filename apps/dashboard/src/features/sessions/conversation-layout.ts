@@ -1,6 +1,6 @@
 import type { ConversationItem } from "../../api/payloads";
 import { displayToolStep, summarizeTools, turnKey } from "./conversation";
-import { groupImageViewRows } from "./image-view-groups";
+import { deduplicateImageReads, rowImageView, type ImageView } from "./image-view-groups";
 import type { ConversationRow, ThinkingItem } from "./presentation";
 
 // Empty thinking must not create a disclosure or split neighboring tools.
@@ -13,7 +13,7 @@ function isThinkingRow(row: ConversationRow | undefined): row is ConversationRow
 }
 
 function processCardGroup(row: ConversationRow | undefined) {
-  if (isThinkingRow(row) || row?.kind === "image_views") return turnKey(row);
+  if (isThinkingRow(row)) return turnKey(row);
   if (row?.kind !== "tool") return;
   const tool = row.item?.kind === "tool" ? row.item.tool : undefined;
   // Questions can turn into a standalone answer summary when the user replies.
@@ -82,24 +82,24 @@ function groupSteps(source: readonly ConversationRow[], choices: ReadonlyMap<str
     const group = processCardGroup(first);
     if (!group || processCardGroup(source[i + 1]) !== group) {
       // Keep the same row key and open details if a tool or thought later joins a group.
-      rows.push(group ? { ...first, standaloneStep: true } : first);
+      const image = rowImageView(first);
+      rows.push(group ? { ...first, standaloneStep: true,
+        ...(image && { imageSelection: { views: [image], index: 0 } }) } : first);
       i++;
       continue;
     }
     const id = batchId(first.id);
     const start = i;
     const steps = [];
+    const images: ImageView[] = [];
     const liveThoughts: ConversationRow[] = [];
     let thinkingErrors = 0;
     const groupIds = new Set<string>();
     while (processCardGroup(source[i]) === group) {
       const row = source[i++]!;
-      if (row.imageRows) {
-        for (const image of row.imageRows) {
-          if (image.item?.kind === "tool") steps.push(image.item.tool);
-          groupIds.add(image.groupId);
-        }
-      } else if (row.item?.kind === "tool") steps.push(displayToolStep(row.item.tool, row.status));
+      if (row.item?.kind === "tool") steps.push(displayToolStep(row.item.tool, row.status));
+      const image = rowImageView(row);
+      if (image) images.push(image);
       if (isThinkingRow(row)) {
         const parts = row.thinkingParts ?? [row.item];
         if (parts.at(-1)?.status === "streaming") liveThoughts.push(row);
@@ -113,10 +113,15 @@ function groupSteps(source: readonly ConversationRow[], choices: ReadonlyMap<str
     const expanded = choices.get(id) ?? (summary.running || liveThoughts.length > 0);
     rows.push({ id, kind: "tool_batch", presentation: "process", groupId: first.groupId,
       turnId: first.turnId, createdAt: first.createdAt, toolBatch: {
-        ...summary, failures: summary.failures + thinkingErrors, expanded, groupIds: [...groupIds],
+        ...summary, failures: summary.failures + thinkingErrors, expanded, groupIds: [...groupIds], images,
       } });
     if (expanded) {
-      for (let j = start; j < i; j++) rows.push(source[j]!);
+      // A single ordered list covers the entire run, including reads separated by thoughts.
+      let index = 0;
+      for (let j = start; j < i; j++) {
+        const row = source[j]!;
+        rows.push(rowImageView(row) ? { ...row, imageSelection: { views: images, index: index++ } } : row);
+      }
     } else {
       rows.push(...liveThoughts);
     }
@@ -127,7 +132,7 @@ function groupSteps(source: readonly ConversationRow[], choices: ReadonlyMap<str
 // Use the full visible sequence for adjacency, even when only part of it is mounted.
 export function conversationLayout(source: readonly ConversationRow[], choices: ReadonlyMap<string, boolean> = new Map()) {
   // Deduplicate image reads before finding adjacent thoughts and forming batches.
-  const { rows, batchOwners } = groupSteps(groupProcessCards(groupImageViewRows(source)), choices);
+  const { rows, batchOwners } = groupSteps(groupProcessCards(deduplicateImageReads(source)), choices);
   const answerByTurn = new Map<string, string>();
   const answerByGroup = new Map<string, string>();
   for (const row of rows) if (row.kind === "answer_meta") {

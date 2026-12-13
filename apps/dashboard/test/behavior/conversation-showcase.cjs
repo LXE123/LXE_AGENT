@@ -93,14 +93,15 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
       const card = thought + " .thinking-card";
       await waitFor(`Boolean(document.querySelector('${card} .thinking-summary[aria-expanded=false]'))`, "folded thinking in history");
       assert.deepEqual(await js(`Array.from(document.querySelectorAll('${card} .thinking-summary .process-summary-line > span'), el => el.textContent)`),
-        ["思考", "先核对订单号和退货状态，避免同一笔订单被重复统计。 再按 SKU 汇总退货数量和原因。"]);
+        ["先核对订单号和退货状态，避免同一笔订单被重复统计。 再按 SKU 汇总退货数量和原因。"]);
       assert.ok(await js(`(() => {
         const first = document.querySelector('${card}'), next = document.querySelector('.tool-op-list');
         return Math.abs(first.getBoundingClientRect().bottom - next.getBoundingClientRect().top) < 1 &&
           first.querySelector('button').offsetHeight === next.querySelector('button').offsetHeight;
       })()`), "thinking joins the first tool at the same row height");
       await click(card + " .thinking-summary");
-      assert.equal(await js(`document.querySelector('${card} .thinking-summary').textContent`), "思考");
+      assert.equal(await js(`document.querySelector('${card} .thinking-summary').getAttribute('aria-label')`), "思考");
+      assert.equal(await js(`document.querySelector('${card} .thinking-summary .thinking-name')`), null);
       assert.equal(await js(`document.querySelectorAll('${card} .process-thinking-text').length`), 2);
       assert.equal(await js(`document.querySelector('${card} .thinking-summary').getAttribute('aria-expanded')`), "true");
       assert.equal(await js(`document.querySelector('${card} .thinking-summary svg')`), null);

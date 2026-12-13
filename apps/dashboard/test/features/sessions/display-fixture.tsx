@@ -457,7 +457,7 @@ function Fixture(){
     };
     assert(!document.querySelector(".live-progress-status, .conversation-process-toggle"),"completed turn kept a header");
     assert(footer!.querySelector("time + .message-meta-duration")?.textContent==="· 用时 1m39s","missing reply duration");
-    const thought=textBounds(document.querySelector(".thinking-name")!);
+    const thought=textBounds(document.querySelector(".thinking-preview > span")!);
     const firstLine=textBounds(body!.querySelector(".message-markdown > :first-child")!);
     const lastLine=textBounds(document.querySelector('[data-conversation-row="footer-answer:1"] .message-markdown > :last-child')!);
     const card=file.querySelector(".turn-file-item")!.getBoundingClientRect();

@@ -19,6 +19,7 @@
   color: var(--text);
 }
 .conversation-chrome-theme .state-error .thinking-name,
+.conversation-chrome-theme .state-error .thinking-preview,
 .process-card.conversation-chrome-theme .state-error .tool-op-name {
   color: var(--danger);
 }
@@ -38,7 +39,11 @@
   cursor: pointer;
 }
 .tool-summary-toggle .process-name { font-weight: inherit; }
+.thinking-summary { text-align: start; }
 .thinking-standalone .thinking-summary { width: 100%; }
+.thinking-summary[aria-expanded="true"] { padding: 0; }
+.thinking-body { width: 100%; user-select: text; }
+.process-card .thinking-body { padding: var(--space-8); }
 .thinking-standalone .thinking-preview { color: color-mix(in srgb, var(--text-soft) 85%, transparent); }
 .thinking-standalone .thinking-summary:is(:hover, :focus-visible) .thinking-preview { color: var(--text-soft); }
 .tool-standalone .process-summary-line { gap: var(--space-4); }

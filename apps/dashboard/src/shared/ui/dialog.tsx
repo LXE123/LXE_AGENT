@@ -18,6 +18,7 @@ type DialogProps = {
   closeButton?: boolean;
   closeLabel?: string;
   dismissOnBackdrop?: boolean;
+  onKeyDown?: React.KeyboardEventHandler<HTMLDialogElement>;
   busy?: boolean;
   footer?: ReactNode;
   footerStart?: ReactNode;
@@ -35,7 +36,7 @@ function availableControls(dialog: HTMLDialogElement, selector: string) {
 
 export function Dialog({
   open = true, ref: forwardedRef, onClose, size = "md", title, eyebrow, description, headerActions, closeButton = true, closeLabel,
-  dismissOnBackdrop = false, busy, footer, footerStart, form, bare, className, children,
+  dismissOnBackdrop = false, busy, footer, footerStart, form, bare, className, children, onKeyDown,
   "aria-label": label, "aria-describedby": extraDescription,
 }: DialogProps) {
   const t = useUiText();
@@ -98,6 +99,8 @@ export function Dialog({
     }}
     onKeyDown={event => {
       if (event.defaultPrevented || (event.target as Element).closest("dialog") !== event.currentTarget) return;
+      onKeyDown?.(event);
+      if (event.defaultPrevented) return;
       if (event.key === "Escape") {
         if (event.currentTarget.querySelector(':popover-open:not([popover="manual"])')) return;
         event.preventDefault();
