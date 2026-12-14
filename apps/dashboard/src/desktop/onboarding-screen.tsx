@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { useUiText } from "../shared/i18n";
 import { ICON } from "../shared/icon-size";
-import { BrandMark } from "../shared/ui/brand-mark";
+import { BrandFamily } from "../shared/ui/brand-mark";
 import { Button } from "../shared/ui/button";
 import { Field, Input, Select } from "../shared/ui/field";
 import { Notice } from "../shared/ui/notice";
@@ -87,7 +87,7 @@ export function OnboardingScreen({ settings, frameClassName, dragRegion, onConti
       {personal && providers.length > 0
         ? <ConnectModel settings={settings} providers={providers} onBack={() => setPersonal(false)} />
         : <section className="desktop-onboarding-welcome" aria-labelledby="welcome-title">
-          <div className="desktop-onboarding-mark"><BrandMark animated /></div>
+          <div className="desktop-onboarding-mark"><BrandFamily title="LXE Agent" /></div>
           <h1 id="welcome-title">{title}</h1>
           <p className="desktop-onboarding-copy" role="status">
             {pending && !waiting && !syncing && <strong>{pending.display_name}</strong>}

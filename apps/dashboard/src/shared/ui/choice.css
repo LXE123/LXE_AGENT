@@ -185,7 +185,7 @@
   cursor: pointer;
 }
 
-.ui-segment-input {
+.ui-segment-input, .ui-visual-input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -233,4 +233,30 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ui-check-input, .ui-chip-body, .ui-switch-input, .ui-switch-input::after, .ui-segment-body { transition: none; }
+}
+
+.ui-visual-choice {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+}
+@container (max-width: 330px) {
+  .ui-visual-choice { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.ui-visual-choice label { display: grid; position: relative; cursor: pointer; }
+.ui-visual-choice label > span {
+  display: grid; place-items: center; color: var(--text-soft);
+  min-height: var(--control-md);
+  border: 1px solid transparent; border-radius: var(--radius-md);
+}
+.ui-visual-choice label:hover > span { background: var(--fill); color: var(--text); }
+.ui-visual-input:checked + span {
+  border-color: var(--accent); background: var(--fill); color: var(--text);
+}
+.ui-visual-input:focus-visible + span {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  border-color: var(--focus-color);
+  box-shadow: var(--focus-glow-shadow);
 }

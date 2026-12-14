@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useContext, useEffect, useState } from "react";
 import { useUiText } from "../../../shared/i18n";
-import { BrandMark } from "../../../shared/ui/brand-mark";
+import { ChatCompanion } from "../../../shared/ui/brand-mark";
+import { CompanionLanding } from "../companion-flight";
 import type { ConversationProgress, ConversationRow } from "../presentation";
 import { formatConversationDuration } from "../typography";
 import { ProcessChevron } from "./ProcessCard";
@@ -21,6 +22,7 @@ function ElapsedTime({ startedAt, elapsedMs }: ConversationProgress) {
 
 export function ConversationStatus({ row, currentTool }: { row: ConversationProgress; currentTool?: ToolBatch["currentTool"] }) {
   const t = useUiText();
+  const land = useContext(CompanionLanding);
   const active = row.status === "running" || row.status === "stopping";
   const phaseLabel = () => {
     switch (row.phase) {
@@ -41,8 +43,8 @@ export function ConversationStatus({ row, currentTool }: { row: ConversationProg
   };
   const label = row.status === "error" ? t.conversation.error : row.status === "cancelled" ? t.conversation.cancelled
     : row.status === "stopping" ? t.conversation.stopping : phaseLabel();
-  return <span className={`live-progress-status conversation-chrome-theme state-${row.status}`}>
-    {active && <BrandMark animated />}
+  return <span ref={active ? land : undefined} className={`live-progress-status conversation-chrome-theme state-${row.status}`}>
+    {active && <ChatCompanion />}
     <span className="live-progress-copy" aria-live={row.status === "error" ? "assertive" : "polite"}>
       <span className="live-progress-label">{label}</span>
     </span>

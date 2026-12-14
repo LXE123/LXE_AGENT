@@ -2,6 +2,7 @@ import type { RefObject } from "react";
 import type { DashboardFontSize, DashboardTheme } from "../shared/appearance";
 import { useUiText } from "../shared/i18n";
 import { SegmentedControl } from "../shared/ui/choice";
+import { CompanionSettings } from "./companion-settings";
 import { DesktopSectionHeading } from "./settings-section-heading";
 
 const FONT_SIZE_VALUES: ReadonlyArray<DashboardFontSize> = ["small", "standard", "large"];
@@ -46,6 +47,7 @@ export function DesktopAppearancePanel({
           })}
           onChange={onFontSizeChange} />
       </div>
+      <CompanionSettings />
     </section>
   );
 }

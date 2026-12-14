@@ -219,3 +219,42 @@ dialog.desktop-settings-modal:not([open]) {
 .desktop-settings-theme .desktop-usage-panel .desktop-section-heading { padding: 0; margin-bottom: 0; }
 .desktop-settings-theme .desktop-models-panel .desktop-setting-row { min-height: 0; padding-top: 0; }
 .desktop-models-panel .desktop-setting-row > span { font-size: var(--font-size-ui); color: var(--text-soft); }
+
+.desktop-companions {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--space-16);
+  padding-block: var(--space-20);
+}
+.companion-heading {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-12);
+}
+.companion-option {
+  display: grid; justify-items: center; gap: var(--space-6); padding-block: var(--space-10);
+  font-size: var(--font-size-small); line-height: var(--line-height-ui);
+}
+.companion-option .brand-mark { width: clamp(32px, 8cqi, 48px); }
+.companion-outfit {
+  display: grid; grid-template-columns: minmax(120px, 32%) minmax(0, 1fr); gap: var(--space-20);
+  align-items: center; padding-block: var(--space-8) var(--space-20); border-bottom: 1px solid var(--fill);
+}
+.companion-sample { display: grid; place-items: center; }
+.companion-sample .brand-mark { width: clamp(88px, 20cqi, 116px); margin-block: var(--space-12); }
+.companion-traits {
+  display: grid; gap: var(--space-8); container-type: inline-size;
+  color: var(--text-soft); font-size: var(--font-size-ui);
+}
+.companion-traits svg { display: block; width: var(--icon-xl); }
+.companion-pigment { display: block; width: 22px; height: 22px; border-radius: var(--radius-full); }
+@container (max-width: 480px) {
+  .companion-outfit { grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
+}
+
+.desktop-about-panel .desktop-version { font-size: var(--font-size-ui); }
+.desktop-about-family { display: grid; justify-items: center; container-type: inline-size; }
+.desktop-portrait {
+  display: grid; justify-items: center; gap: var(--space-8); padding-block: var(--space-24);
+  width: min(90cqi, 380px); color: var(--text-soft); font-weight: var(--font-weight-regular);
+}
+.desktop-portrait strong { font-size: var(--font-size-title); color: var(--text); }
+.desktop-portrait .brand-family { width: 100%; aspect-ratio: 444 / 240; margin-bottom: var(--space-16); }

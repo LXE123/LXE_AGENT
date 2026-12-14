@@ -1,8 +1,7 @@
 import importlib.util
-import math
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
@@ -10,8 +9,8 @@ DASHBOARD_BRAND_ROOT = (
     REPOSITORY_ROOT / "apps" / "dashboard" / "src" / "assets" / "brand"
 )
 DESKTOP_BUILD_ROOT = REPOSITORY_ROOT / "apps" / "desktop" / "build"
-BODY = (0xEE, 0x71, 0x30)
-EYE = (0xFF, 0xF4, 0xE8)
+BODY = (0xFF, 0x51, 0x1C)
+EYE = (0xFF, 0xFE, 0xF9)
 
 
 def load_generator():
@@ -41,31 +40,27 @@ def test_application_icon_is_the_bare_mark_on_a_transparent_canvas() -> None:
     assert EYE in opaque
 
 
-def test_head_turns_left_and_far_eye_is_narrower() -> None:
+def test_chevron_and_spark_stay_separate_and_inside_the_x_at_every_scale() -> None:
     generator = load_generator()
-    left, right = generator.eye_matrices(1.0)
-    # Matrix e is the eye centre; a is its horizontal scale.
-    assert (left[4] + right[4]) / 2 < 60
-    assert abs(left[0]) < abs(right[0])
-
-
-def test_interface_eye_outlines_stay_inside_the_body_and_clear_of_the_bite() -> None:
-    generator = load_generator()
-    outline = generator.eye_outline()
-    bite = generator.bite_center()
-    for pose, look in generator.EYE_POSES.items():
-        for matrix in generator.eye_matrices(generator.INTERFACE_EYE_SCALE, *look):
-            for point in outline:
-                projected = generator.apply(matrix, point)
-                assert math.dist(projected, generator.BODY_CENTER) < generator.BODY_RADIUS - 2, (pose, projected)
-                assert math.dist(projected, bite) > generator.BITE_RADIUS, (pose, projected)
+    for size in (*generator.WINDOWS_TRAY_SIZES, 1024):
+        scale = generator.eye_scale_for(size)
+        left, right = [
+            [generator.apply(matrix, point) for point in generator.outline(shape)]
+            for shape, matrix in zip(generator.EYES, generator.eye_matrices(scale), strict=True)
+        ]
+        assert max(x for x, _ in left) < min(x for x, _ in right)
+        chevron_height = max(y for _, y in left) - min(y for _, y in left)
+        spark_height = max(y for _, y in right) - min(y for _, y in right)
+        assert spark_height > chevron_height
+        body, eyes = generator.masks(256, generator.TIGHT_VIEW, scale)
+        assert ImageChops.subtract(eyes, body).getbbox() is None
 
 
 def test_checked_in_assets_match_the_generator() -> None:
     generator = load_generator()
     geometry = REPOSITORY_ROOT / "apps" / "dashboard" / "src" / "shared" / "ui" / "brand-mark-geometry.ts"
     assert geometry.read_text(encoding="ascii") == generator.interface_geometry_module()
-    assert (DASHBOARD_BRAND_ROOT / "lxe-agent-favicon.svg").read_text(encoding="ascii") == generator.svg_mark(1.45)
+    assert (DASHBOARD_BRAND_ROOT / "lxe-agent-favicon.svg").read_text(encoding="ascii") == generator.svg_mark(generator.eye_scale_for(16))
     expected = generator.color_mark(1024, generator.APP_ICON_VIEW, 1.0)
     assert Image.open(DESKTOP_BUILD_ROOT / "icon-mac.png").convert("RGBA").tobytes() == expected.tobytes()
 

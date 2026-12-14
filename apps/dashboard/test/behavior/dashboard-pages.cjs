@@ -301,7 +301,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal(sidebar.paths.length, 3);
     await load('?app=1&complete=false');
     await waitFor("Boolean(document.querySelector('.desktop-onboarding-mark svg'))", 'onboarding');
-    assert.deepEqual((await drawn('.desktop-onboarding-mark svg')).paths, sidebar.paths);
+    assert.equal(await js("document.querySelectorAll('.desktop-onboarding-mark .brand-pose').length"), 3);
+    assert.deepEqual((await drawn('.desktop-onboarding-mark svg > g:nth-child(2)')).paths, sidebar.paths);
     await load('?contracts=1&language=zh'); await js('behavior.mountFailure()'); await settle();
     assert.deepEqual((await drawn('.desktop-fatal-mark svg')).paths, sidebar.paths);
     for (const theme of ["light", "dark"]) {
@@ -323,16 +324,62 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     }
     assert.equal(await js("document.querySelector('.desktop-fatal').getAttribute('role')"),'alert');
   });
+  async function captureCompanions(name) {
+    const dir = process.env.LXE_OVERVIEW_SCREENSHOTS;
+    if (!dir) return;
+    require("node:fs").mkdirSync(dir, { recursive: true });
+    await js("Promise.allSettled(document.querySelector('.desktop-settings-modal').getAnimations({subtree:true}).map(a => a.finished))");
+    const image = await win.webContents.capturePage();
+    require("node:fs").writeFileSync(require("node:path").join(dir, name + ".png"), image.toPNG());
+  }
+  await step('six companions keep independent looks, respond to keyboard and stop when animations are off', async () => {
+    await settings();
+    await textClick('Appearance', '.desktop-settings-nav');
+    await captureCompanions('appearance');
+    const mark = "document.querySelector('.companion-sample .brand-mark')";
+    const choose = value => click(`.desktop-companions input[value="${value}"]`);
+    assert.equal(await js("document.querySelectorAll('.companion-option .brand-mark').length"), 6);
+    await focus('.desktop-companions input[value="x"]');
+    await key('Right');
+    assert.equal(await js(`${mark}.dataset.shape`), 'e');
+    for (const shape of ['l', 'x', 'e', 'pudding', 'flower', 'comma']) {
+      await choose(shape);
+      assert.equal(await js(`${mark}.dataset.shape`), shape);
+      assert.equal(await js(`document.querySelector('.conversation-companion .brand-mark').dataset.shape`), shape);
+      assert.equal(await js(`document.querySelector('.sidebar-status-icon .brand-mark').dataset.shape`), 'x');
+    }
+    await choose('peek'); await choose('orange');
+    await choose('l');
+    assert.equal(await js(`${mark}.dataset.color`), 'blue');
+    await choose('comma');
+    assert.deepEqual(await js(`[${mark}.dataset.eyes, ${mark}.dataset.color]`), ['peek', 'orange']);
+    await js("document.querySelector('.companion-sample button')?.click()");
+    const reduced = await js("matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden");
+    assert.equal(await js(`${mark}.getAnimations({subtree:true}).length > 0`), !reduced);
+    await click('.desktop-companions [role=switch]');
+    assert.equal(await js(`${mark}.getAnimations({subtree:true}).length`), 0);
+    assert.equal(await js("document.querySelector('.companion-sample button')"), null);
+    await click('.desktop-companions [role=switch]');
+    await choose('squeeze'); await choose('lime'); await choose('x');
+  });
   await step('settings navigation shows real status, version and an independently scrolling body', async () => {
     await settings();
     assert.equal(await js("Boolean(document.querySelector('.desktop-settings-modal footer, .desktop-settings-nav .language-switch'))"), false);
     assert.equal(await js("document.querySelector('.desktop-settings-content h3').textContent"), 'General');
+    await textClick('About LXE', '.desktop-settings-nav');
+    assert.equal(await js("document.querySelector('.desktop-about-panel .desktop-version').textContent"), 'vfixture');
+    assert.equal(await js("document.querySelectorAll('.desktop-portrait .brand-pose').length"), 3);
+    await click('.desktop-about-family button');
+    assert.equal(await js("document.querySelectorAll('.desktop-portrait .brand-pose').length"), 6);
+    await captureCompanions('about');
+    await click('.desktop-about-family button');
+    assert.equal(await js("document.querySelectorAll('.desktop-portrait .brand-pose').length"), 3);
     await textClick('Runtime status', '.desktop-settings-nav');
-    assert.ok(await js("Boolean(document.querySelector('.desktop-status-panel .desktop-version'))"));
-    assert.equal(await js("document.querySelector('.desktop-version').textContent"), 'vfixture');
+    assert.equal(await js("Boolean(document.querySelector('.desktop-version, .lxe-update-manual'))"), false);
     assert.equal(await js("Boolean(document.querySelector('.desktop-status-panel > .ui-notice[data-tone=danger]'))"), false);
     await js("behavior.setHealth({gateway:'error',message:'EIO: fixture gateway failed',version:''})");
     await waitFor("document.querySelector('.desktop-status-panel > .ui-notice[data-tone=danger]')?.textContent==='EIO: fixture gateway failed'", 'actual status error');
+    await textClick('About LXE', '.desktop-settings-nav');
     assert.equal(await js("document.querySelector('.desktop-version').textContent"), '—');
     const nav = await js("Array.from(document.querySelectorAll('.desktop-settings-nav-item')).map(e=>e.textContent)");
     assert.ok(nav.length >= 7);

@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 
-import { BRAND_MARK_EYE_POSES } from "../../src/shared/ui/brand-mark-geometry";
 import { eyeGestureTracks, IDLE_GESTURES, pickIdleGesture } from "../../src/shared/ui/brand-mark-motion";
 
 describe("idle gesture picker", () => {
@@ -31,25 +30,23 @@ describe("eye gestures", () => {
   const gestures = [...IDLE_GESTURES.map(({ name }) => name), "hover"] as const;
   for (const gesture of gestures) {
     test(`${gesture} starts and ends with both eyes at rest`, () => {
-      for (const [index, matrix] of BRAND_MARK_EYE_POSES.rest.entries()) {
-        const tracks = eyeGestureTracks(gesture, index);
-        expect(tracks.length).toBeGreaterThan(0);
-        for (const { target, keyframes, options } of tracks) {
-          const rest = target === "group" ? `matrix(${matrix.join(", ")})` : "scaleY(1)";
-          expect(keyframes[0].transform).toBe(rest);
-          expect(keyframes.at(-1)?.transform).toBe(rest);
-          expect(Number.isFinite(options.duration)).toBe(true);
-          expect(options.iterations ?? 1).toBe(1);
-        }
+      const tracks = eyeGestureTracks(gesture);
+      expect(tracks.length).toBeGreaterThan(0);
+      for (const { target, keyframes, options } of tracks) {
+        const rest = target === "gaze" ? "translate(0, 0)" : "scaleY(1)";
+        expect(keyframes[0].transform).toBe(rest);
+        expect(keyframes.at(-1)?.transform).toBe(rest);
+        expect(Number.isFinite(options.duration)).toBe(true);
+        expect(options.iterations ?? 1).toBe(1);
       }
     });
   }
 
-  test("a double blink has one path animation with a 120 ms open interval", () => {
-    const tracks = eyeGestureTracks("doubleBlink", 0);
+  test("a double blink has one blink animation with a 120 ms open interval", () => {
+    const tracks = eyeGestureTracks("doubleBlink");
     expect(tracks).toHaveLength(1);
     const [{ target, keyframes, options }] = tracks;
-    expect(target).toBe("path");
+    expect(target).toBe("blink");
     expect(options.duration).toBe(600);
     expect(keyframes.filter(frame => frame.transform === "scaleY(1)").map(frame => Number(frame.offset) * 600))
       .toEqual([0, 240, 360, 600]);
@@ -57,31 +54,26 @@ describe("eye gestures", () => {
 
   test("each glance holds its projected pose between the outward and return movements", () => {
     for (const [gesture, pose, hold] of [
-      ["glanceLeft", "left", 900], ["glanceRight", "right", 900], ["lookUp", "up", 600],
+      ["glanceLeft", "translateX(-3px)", 900], ["glanceRight", "translateX(3px)", 900], ["lookUp", "translateY(-4px)", 600],
     ] as const) {
-      for (const [index, matrix] of BRAND_MARK_EYE_POSES[pose].entries()) {
-        const [track] = eyeGestureTracks(gesture, index);
-        expect(track.target).toBe("group");
-        expect(track.options.duration).toBe(200 + hold + 250);
-        for (const [i, time] of [[1, 200], [2, 200 + hold]]) {
-          expect(track.keyframes[i].transform).toBe(`matrix(${matrix.join(", ")})`);
-          expect(Number(track.keyframes[i].offset) * Number(track.options.duration)).toBeCloseTo(time);
-        }
+      const [track] = eyeGestureTracks(gesture);
+      expect(track.target).toBe("gaze");
+      expect(track.options.duration).toBe(200 + hold + 250);
+      for (const [i, time] of [[1, 200], [2, 200 + hold]]) {
+        expect(track.keyframes[i].transform).toBe(pose);
+        expect(Number(track.keyframes[i].offset) * Number(track.options.duration)).toBeCloseTo(time);
       }
     }
   });
 
   test("the hover blink fits inside the rightward hold", () => {
-    for (const [index, matrix] of BRAND_MARK_EYE_POSES.right.entries()) {
-      const [group, path] = eyeGestureTracks("hover", index);
-      expect(group.target).toBe("group");
-      expect(group.options.duration).toBe(900);
-      const look = `matrix(${matrix.join(", ")})`;
-      expect(group.keyframes.slice(1, 3).map(frame => frame.transform)).toEqual([look, look]);
-      expect(path.target).toBe("path");
-      const start = Number(path.options.delay);
-      expect(start).toBeGreaterThanOrEqual(Number(group.keyframes[1].offset) * 900);
-      expect(start + Number(path.options.duration)).toBeLessThanOrEqual(Number(group.keyframes[2].offset) * 900);
-    }
+    const [group, path] = eyeGestureTracks("hover");
+    expect(group.target).toBe("gaze");
+    expect(group.options.duration).toBe(900);
+    expect(group.keyframes.slice(1, 3).map(frame => frame.transform)).toEqual(["translateX(3px)", "translateX(3px)"]);
+    expect(path.target).toBe("blink");
+    const start = Number(path.options.delay);
+    expect(start).toBeGreaterThanOrEqual(Number(group.keyframes[1].offset) * 900);
+    expect(start + Number(path.options.duration)).toBeLessThanOrEqual(Number(group.keyframes[2].offset) * 900);
   });
 });

@@ -1079,7 +1079,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.equal(await js("Boolean(document.querySelector('.lxe-update-dialog'))"), true);
         await key("Escape");
         await click(".sidebar-settings-button");
-        await click(".desktop-settings-nav-item[data-section=status]");
+        await click(".desktop-settings-nav-item[data-section=about]");
         await waitFor("document.querySelector('.desktop-settings-modal .lxe-update-manual-button')?.textContent", "settings update control");
         await click(".desktop-settings-modal .lxe-update-manual-button");
         assert.equal(await js("document.querySelectorAll('dialog:modal').length"), 2);

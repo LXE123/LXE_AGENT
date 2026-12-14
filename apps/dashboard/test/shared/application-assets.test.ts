@@ -10,6 +10,6 @@ test("the document favicon resolves to the bundled small-size application SVG", 
   expect(icons).toEqual([{ href: "/src/assets/brand/lxe-agent-favicon.svg", type: "image/svg+xml" }]);
   const svg = await Bun.file(resolve(root, "." + icons[0]!.href)).text();
   expect(svg).toStartWith('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"');
-  expect(svg).toContain('fill="#EE7130"');
-  expect(svg.match(/fill="#FFF4E8"/g)).toHaveLength(2);
+  expect(svg).toContain('fill="#FF511C"');
+  expect(svg.match(/fill="#FFFEF9"/g)).toHaveLength(2);
 });

@@ -1,3 +1,4 @@
+import { CompanionProvider } from "./shared/companions";
 import { Notice } from "./shared/ui/notice";
 import { dashboardPages, dashboardRailItems, type PageContext } from "./pages";
 import { SessionSidebar } from "./features/sessions/SessionSidebar";
@@ -294,7 +295,7 @@ rootContainer.__appRoot = appRoot;
 appRoot.render(
   <DashboardRootErrorBoundary>
     <DashboardQueryProvider>
-      <DashboardApplication />
+      <CompanionProvider><DashboardApplication /></CompanionProvider>
     </DashboardQueryProvider>
   </DashboardRootErrorBoundary>
 );

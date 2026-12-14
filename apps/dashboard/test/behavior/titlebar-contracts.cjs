@@ -32,6 +32,7 @@ module.exports = async ({suite,win,js,step,load,waitFor,click,key,focus,settle,d
         assert.equal(await js('captionChecks'),0);
         await js("window.captionAction='check-updates'"); await click(menu);
         await waitFor('captionChecks===1', 'single manual update check');
+        assert.equal(await js("document.querySelector('.desktop-about-panel h3')?.textContent"), "About LXE");
         await waitFor("document.querySelector('.lxe-update-manual')?.textContent.includes('No updates available')", "update feedback");
         assert.equal(await js('captionInstalls'),0);
         await key('Escape'); await js("window.captionAction='settings'"); await click(menu); await delay(150);
