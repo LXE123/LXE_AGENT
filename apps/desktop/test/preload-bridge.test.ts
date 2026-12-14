@@ -78,6 +78,7 @@ describe("preload bridge", () => {
       "saveSetup",
       "selectCloudEnrollment",
       "selectConversationFiles",
+      "selectMediaSource",
       "selectSyntheticPerformerOutput",
       "selectSyntheticPerformerSources",
       "selectWorkspace",
@@ -95,6 +96,7 @@ describe("preload bridge", () => {
     await bridge.desktop.deleteLocalModelCredential("deepseek");
     await bridge.desktop.selectCloudEnrollment();
     await bridge.desktop.activateCloudEnrollment({ enrollment_id: "enroll-123", password: "password-value" });
+    await bridge.desktop.selectMediaSource("video", "cloud");
     await bridge.desktop.prepareCloudDependencies();
     await bridge.desktop.getCloudState();
     await bridge.desktop.retryCloudConnection();
@@ -217,6 +219,7 @@ describe("preload bridge", () => {
       IPC_CHANNELS.deleteLocalModelCredential,
       IPC_CHANNELS.selectCloudEnrollment,
       IPC_CHANNELS.activateCloudEnrollment,
+      IPC_CHANNELS.selectMediaSource,
       IPC_CHANNELS.prepareCloudDependencies,
       IPC_CHANNELS.getCloudState,
       IPC_CHANNELS.retryCloudConnection,
@@ -249,6 +252,7 @@ describe("preload bridge", () => {
     expect(invocations.find(call => call.channel === IPC_CHANNELS.previewDraftConversationFile)?.arguments).toEqual(["attachment-1"]);
     expect(invocations[1]?.arguments).toEqual([{ provider: "deepseek", api_key: "local-key" }]);
     expect(invocations[2]?.arguments).toEqual(["deepseek"]);
+    expect(invocations.find(call => call.channel === IPC_CHANNELS.selectMediaSource)?.arguments).toEqual(["video", "cloud"]);
     expect(invocations[4]?.arguments).toEqual([{ enrollment_id: "enroll-123", password: "password-value" }]);
     expect(invocations.find(call => call.channel === IPC_CHANNELS.openCloudDestination)?.arguments).toEqual(["erp_dashboard"]);
     expect(invocations.find(call => call.channel === IPC_CHANNELS.startSyntheticPerformerTask)?.arguments).toEqual([{

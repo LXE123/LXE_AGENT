@@ -21,19 +21,18 @@ export function ModelsSection({ settings, language }: { settings: DesktopSetting
       </div>
       <div className="desktop-field-grid">
         {(["image", "video"] as const).map(kind => {
-          const en = language === "en";
           const personal = setup.local_model_providers.filter(info => info.configured && info.capabilities.includes(kind));
           const company = access?.status === "connected" && !cloud.account_expired && access.media?.includes(kind);
           const current = setup.media_sources?.[kind] ?? (personal.length ? "local" : company ? "cloud" : "");
-          const missing = en ? "Unavailable" : "暂不可用";
+          const missing = t.base.mediaUnavailable;
           const model = kind === "image" ? "Seedream 5.5" : "HappyWan";
           return <Field key={kind} layout="row" label={t.base[kind]}>
             <Select aria-label={t.base[kind]} value={current}
               disabled={settings.saving || settings.selectingMedia || (!company && !personal.length)}
               onChange={e => void settings.actions.selectMediaSource(kind, e.target.value as "cloud" | "local")}>
-              {!current && <option disabled value="">{en ? "No key configured" : "未配置密钥"}</option>}
-              <option value="cloud" disabled={!company}>{en ? "Company" : "公司云端"} · {model}{!company && " · " + missing}</option>
-              <option value="local" disabled={!personal.length}>{en ? "Personal" : "个人配置"} · {personal.map(info => info.label).join(" / ") || missing}</option>
+              {!current && <option disabled value="">{t.base.mediaUnconfigured}</option>}
+              <option value="cloud" disabled={!company}>{t.base.mediaCompany} · {model}{!company && " · " + missing}</option>
+              <option value="local" disabled={!personal.length}>{t.base.mediaPersonal} · {personal.map(info => info.label).join(" / ") || missing}</option>
             </Select>
           </Field>;
         })}
