@@ -1,7 +1,8 @@
 import type { RefObject } from "react";
 import type { DashboardFontSize, DashboardTheme } from "../shared/appearance";
 import { useUiText } from "../shared/i18n";
-import { SegmentedControl } from "../shared/ui/choice";
+import { SegmentedControl, Switch } from "../shared/ui/choice";
+import { setMotion, useMotion } from "../shared/motion";
 import { CompanionSettings } from "./companion-settings";
 import { DesktopSectionHeading } from "./settings-section-heading";
 
@@ -22,6 +23,7 @@ export function DesktopAppearancePanel({
   theme: DashboardTheme;
 }) {
   const t = useUiText();
+  const motion = useMotion();
   return (
     <section className="desktop-settings-section desktop-appearance-panel">
       <DesktopSectionHeading
@@ -46,6 +48,14 @@ export function DesktopAppearancePanel({
             return { value, label, title: description };
           })}
           onChange={onFontSizeChange} />
+      </div>
+      <div data-setting="motion" className="desktop-setting-row">
+        <div className="desktop-setting-copy">
+          <strong>{t.desktop.appearance.motion}</strong>
+          <p id="motion-hint">{t.desktop.appearance.motionHint}</p>
+        </div>
+        <Switch aria-label={t.desktop.appearance.motion} aria-describedby="motion-hint"
+          checked={motion} onChange={event => setMotion(event.target.checked)} />
       </div>
       <CompanionSettings />
     </section>

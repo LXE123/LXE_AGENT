@@ -1,6 +1,6 @@
 # 会话圆点
 
-圆点表示整轮任务状态，选中会话只用背景高亮。运行与停止时呼吸，排队时空心；空闲后，未查看的失败显示红点，成功显示绿点。取消不产生完成提示。系统要求减少动画时停用呼吸。
+圆点表示整轮任务状态，选中会话只用背景高亮。运行与停止时呼吸，排队时空心；空闲后，未查看的失败显示红点，成功显示绿点。取消不产生完成提示。在「设置 → 外观」中关闭「动态效果」后，圆点停止呼吸，颜色仍随任务状态变化。
 
 等待结构化答案时，会话列表左侧显示实心蓝点，悬停提示“等待回答”；当前会话显示分页问题卡片。该标记来自 Runtime 问题快照，任务仍占用本会话的执行位置，不产生完成提示；问题结束或失效后刷新。见 [结构化提问](../harness/runtime/tools/ask-user-question.md)。
 
@@ -37,4 +37,4 @@ bun apps/dashboard/test/features/sessions/session-status-fixture-server.ts
 apps/desktop/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron apps/desktop/test/fixtures/session-status.electron.cjs
 ```
 
-脚本检查两窗口前后台、栏目切换、结果晚加载、已读广播、断连重连、SQLite 关闭重开、窗口重载、遗留任务、深浅主题和减少动画。主题截图输出到系统临时目录。完成后 Ctrl+C 停止 fixture server 并删除临时数据库。此 fixture 不连接模型、渠道或用户数据。
+脚本检查两窗口前后台、栏目切换、结果晚加载、已读广播、断连重连、SQLite 关闭重开、窗口重载、遗留任务、深浅主题和两个窗口间的动效开关同步。主题截图输出到系统临时目录。完成后 Ctrl+C 停止 fixture server 并删除临时数据库。此 fixture 不连接模型、渠道或用户数据。

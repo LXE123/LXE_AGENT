@@ -3,10 +3,8 @@
 .brand-mark[data-greeting]:is([data-color="blue"], [data-color="orange"], [data-color="pink"]) .brand-eye {
   filter: drop-shadow(0 0 3px color-mix(in srgb, currentColor 58%, transparent));
 }
-@media (prefers-reduced-motion: no-preference) {
-  .brand-family[data-motion="true"] .brand-pose {
-    animation: brand-welcome calc(6 * var(--activity-frame)) steps(3) both;
-  }
+.brand-family .brand-pose {
+  animation: brand-welcome calc(6 * var(--activity-frame)) steps(3) both;
 }
 @keyframes brand-welcome {
   0% { opacity: 0; transform: translateY(6px) scale(.86); }

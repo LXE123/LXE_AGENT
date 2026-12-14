@@ -1,10 +1,10 @@
 import { EXPRESSIONS, PIGMENTS, SHAPES, useChangeCompanion, useCompanions } from "../shared/companions";
 import { useUiText } from "../shared/i18n";
 import { BrandMark, EyeSample, Greeting, pigments } from "../shared/ui/brand-mark";
-import { SegmentedControl, Switch, VisualChoice } from "../shared/ui/choice";
+import { SegmentedControl, VisualChoice } from "../shared/ui/choice";
 
 export function CompanionSettings() {
-  const { selected, looks, mode, motion } = useCompanions();
+  const { selected, looks, mode } = useCompanions();
   const change = useChangeCompanion();
   const t = useUiText().desktop.companion;
   const { eyes, color } = looks[selected];
@@ -42,10 +42,6 @@ export function CompanionSettings() {
               value, label: t.pigments[value], sample: <span className="companion-pigment" style={{ background: pigments[value] }} />,
             }))} />
         </div>
-      </div>
-      <div className="companion-heading desktop-setting-copy">
-        <strong>{t.motion}</strong>
-        <Switch aria-label={t.motion} checked={motion} onChange={event => change({ type: "motion", enabled: event.target.checked })} />
       </div>
     </div>
   );

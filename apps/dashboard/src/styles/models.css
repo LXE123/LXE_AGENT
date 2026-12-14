@@ -219,25 +219,6 @@
   opacity: 0.94;
 }
 
-.model-card[data-provider="kimi_coding"].item-active::after {
-  animation: kimi-eclipse-drift 10s ease-in-out infinite;
-}
-
-@keyframes kimi-eclipse-drift {
-  0%,
-  100% {
-    background-position: 0 0;
-    opacity: 0.72;
-    transform: translate3d(0, 0, 0);
-  }
-
-  50% {
-    background-position: 9px 0;
-    opacity: 0.94;
-    transform: translate3d(-4px, 2px, 0);
-  }
-}
-
 .model-card[data-provider="deepseek"]::after {
   background: radial-gradient(circle at 88% 4%, rgba(77, 107, 254, 0.18), transparent 33%);
 }

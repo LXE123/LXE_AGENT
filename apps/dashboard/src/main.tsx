@@ -15,6 +15,7 @@ import type {
 } from "@lxe/desktop-protocol";
 
 import "./styles.css";
+import "./shared/motion";
 import "./features/capabilities/theme.css";
 import "./features/workbench/index-theme.css";
 import "./features/workbench/detail-theme.css";

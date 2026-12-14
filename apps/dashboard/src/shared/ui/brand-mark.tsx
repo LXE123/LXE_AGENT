@@ -1,4 +1,5 @@
-import { memo, useEffect, useRef, useSyncExternalStore } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
+import { useMotion } from "../motion";
 import {
   DEFAULT_LOOKS, SHAPES, useCompanions, type Eyes, type Look, type Pigment, type Shape,
 } from "../companions";
@@ -100,8 +101,8 @@ export const BrandMark = memo(function BrandMark({
   className, title, animation, shape = "x", look = DEFAULT_LOOKS[shape], small,
 }: BrandMarkProps) {
   const mark = useRef<SVGSVGElement>(null);
-  const { motion } = useCompanions();
-  useEffect(() => {
+  const motion = useMotion();
+  useLayoutEffect(() => {
     if (motion && animation && mark.current) return attachBrandMarkMotion(mark.current, animation, shape, look.eyes);
   }, [motion, animation, look.eyes, shape]);
 
@@ -122,18 +123,11 @@ export function ProgressCompanion({ running }: { running: boolean }) {
   </span>;
 }
 
-const reducedMotion = typeof window !== "undefined" ? window.matchMedia?.("(prefers-reduced-motion: reduce)") : undefined;
-function subscribeReducedMotion(notify: () => void) {
-  reducedMotion?.addEventListener("change", notify);
-  return () => reducedMotion?.removeEventListener("change", notify);
-}
-const isReduced = () => Boolean(reducedMotion?.matches);
-
 export function Greeting() {
   const t = useUiText().desktop.companion;
-  const { motion, selected, looks } = useCompanions();
-  const reduced = useSyncExternalStore(subscribeReducedMotion, isReduced, () => false);
-  if (!motion || reduced) return <BrandMark shape={selected} look={looks[selected]} />;
+  const { selected, looks } = useCompanions();
+  const motion = useMotion();
+  if (!motion) return <BrandMark shape={selected} look={looks[selected]} />;
   return <Button variant="plain" aria-label={t.greet(t.shapes[selected])}>
     <BrandMark animation="greeting" shape={selected} look={looks[selected]} />
   </Button>;
@@ -143,9 +137,8 @@ export function Greeting() {
 const word = [[-112, 3, 1], [0, -3, 1.06], [109, 1, .98]];
 const family = [[-57, -48, .94], [50, -45, .97], [162, 1, .93], [-36, 53, 1.02], [-152, 27, 1.02], [70, 55, .91]];
 export function BrandFamily({ together = false, title }: { together?: boolean; title: string }) {
-  const { motion } = useCompanions();
   return <svg key={String(together)} className="brand-family" role="img" aria-label={title}
-    data-motion={motion} viewBox={together ? "-222 -120 444 240" : "-180 -69 360 138"}>
+    viewBox={together ? "-222 -120 444 240" : "-180 -69 360 138"}>
     {(together ? family : word).map(([x, y, k], i) =>
       <g key={SHAPES[i]} transform={`translate(${x} ${y}) scale(${k})`}>
         <g className="brand-pose" style={{ animationDelay: `${alignActivityDelay(i * 65)}ms` }}><Character shape={SHAPES[i]} /></g>

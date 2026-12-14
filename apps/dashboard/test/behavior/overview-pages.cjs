@@ -1,3 +1,4 @@
+const setAnimations = require("./set-animations.cjs");
 const assert = require("node:assert/strict");
 const { mkdirSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
@@ -23,6 +24,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await open("activity");
     await waitFor("document.querySelectorAll('.usage-chart-day').length===30", "30 days rendered");
     assert.equal(await js("document.querySelectorAll('.usage-summary-value').length"), 5);
+    // Keep pointer hover from reopening a tooltip during the keyboard check.
+    win.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 });
     await focus('.usage-chart-day[tabindex="0"]');
     await waitFor("Boolean(document.querySelector('.usage-chart-tooltip[role=tooltip]'))", "focused day data");
     assert.ok(await js("document.querySelector('.usage-chart-tooltip[role=tooltip]').textContent.includes(document.activeElement.dataset.day)"));
@@ -30,7 +33,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     assert.equal(await js("document.activeElement.dataset.day===document.querySelectorAll('.usage-chart-day')[28].dataset.day"), true);
     await key("Home");
     assert.equal(await js("document.activeElement===document.querySelector('.usage-chart-day')"), true);
-    await key("Escape"); assert.equal(await js("Boolean(document.querySelector('.usage-chart-tooltip[role=tooltip]'))"), false);
+    await key("Escape");
+    await waitFor("!document.querySelector('.usage-chart-tooltip[role=tooltip]')", "Escape dismissed the day tooltip");
     await click('.usage-chart-side input[value=line]');
     assert.equal(await js("document.querySelectorAll('.usage-chart-lines polyline').length"), 1);
     for (const days of [7, 90, 30]) {
@@ -65,9 +69,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
   await step("activity charts remain readable across themes and narrow windows", async () => {
     await open("activity");
     await waitFor("document.querySelectorAll('.usage-chart-day').length===30", "chart loaded");
-    win.webContents.debugger.attach("1.3");
     try {
-      await win.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+      await setAnimations(js, false);
       for (const theme of ["light", "dark"]) {
         await js(`document.documentElement.dataset.theme='${theme}'`); await settle();
         await noOverflow(".content-panel, .workspace-view, .usage-page, .usage-summary-value");
@@ -83,6 +86,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
       await win.setContentSize(480, 900);
       await open("activity", "en");
       await waitFor("document.querySelectorAll('.usage-chart-day').length===30", "narrow chart");
+      assert.equal(await js("document.documentElement.dataset.motion"), "off");
       await click(".usage-page > .usage-range input[value='90']");
       await waitFor("document.querySelectorAll('.usage-chart-day').length===90 && !document.querySelector('.dashboard-refresh-indicator')", "90 days");
       await noOverflow(".content-panel, .workspace-view, .usage-page, .usage-chart, .usage-summary-value");
@@ -92,7 +96,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
       await screenshot("activity-narrow-en");
       await click(".usage-breakdown > summary");
       await noOverflow(".content-panel");
-    } finally { win.webContents.debugger.detach(); await win.setContentSize(1200, 900); }
+    } finally { await setAnimations(js, true); await win.setContentSize(1200, 900); }
   });
   await step("workbench directory preserves all destinations and works in both themes", async () => {
     const tab = index => `.workbench-index-header nav button:nth-child(${index})`;
@@ -158,8 +162,15 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     const panel = await js("document.querySelector('.app-content-frame').getBoundingClientRect().toJSON()");
     for (const theme of ["light", "dark"]) {
       await js(`document.documentElement.dataset.theme='${theme}'`); await settle();
-      // Compare pixels from one compositor frame while changing the theme.
-      const image = await win.webContents.capturePage({ x: Math.round(panel.x) - 4, y: Math.round(panel.y), width: 35, height: 31 });
+      // capturePage can still return the previous compositor frame after two
+      // animation frames. Wait only on the outer chrome, never the toolbar under test.
+      const capture = () => win.webContents.capturePage({ x: Math.round(panel.x) - 4, y: Math.round(panel.y), width: 35, height: 31 });
+      const deadline = Date.now() + 2000;
+      let image = await capture();
+      while ((image.toBitmap()[0] > 127) !== (theme === "light") && Date.now() < deadline) {
+        await settle();
+        image = await capture();
+      }
       const size = image.getSize();
       const bitmap = image.toBitmap();
       const pixel = (x, y) => {
@@ -168,6 +179,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
       };
       // Allow antialiasing near the curve: Windows rendered one channel step darker here.
       const cutout = pixel(1, 1), outside = pixel(-4, 1);
+      assert.equal(outside[0] > 127, theme === "light", `${theme}: window chrome painted`);
       assert.ok(cutout.every((channel, i) => Math.abs(channel - outside[i]) <= 2), `${theme}: chrome shows through the curved cutout: ${cutout} vs ${outside}`);
       assert.notDeepEqual(pixel(30, 0), pixel(-4, 1), `${theme}: top edge is visible`);
       assert.notDeepEqual(pixel(0, 30), pixel(-4, 1), `${theme}: left edge is visible`);

@@ -26,7 +26,6 @@ test("fixed mode wins over past assignments and outfit changes are isolated and 
   state = changeCompanion(state, { type: "mode", mode: "fixed" });
   state = changeCompanion(state, { type: "style", look: { eyes: "smile" } });
   state = changeCompanion(state, { type: "style", look: { color: "pink" } });
-  state = changeCompanion(state, { type: "motion", enabled: false });
   expect(state.looks.pudding).toEqual({ eyes: "smile", color: "pink" });
   expect(state.looks.x).toEqual(initialCompanions.looks.x);
   const restored = loadCompanions({ getItem: () => JSON.stringify(state) });

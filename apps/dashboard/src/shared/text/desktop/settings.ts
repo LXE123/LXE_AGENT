@@ -78,7 +78,7 @@ export const desktopSettingsZh = {
   },
   appVersion: "应用版本",
   companion: {
-    title: "助手形象", shape: "身形", eyes: "眼睛", color: "颜色", motion: "形象动效",
+    title: "助手形象", shape: "身形", eyes: "眼睛", color: "颜色",
     mode: "形象切换方式", fixed: "固定", rotate: "新对话轮换", group: "六只合影", word: "返回字标",
     greet: (name: string) => `和${name}打招呼`,
     shapes: { l: "拐拐", x: "叉叉", e: "三三", pudding: "布丁", flower: "花卷", comma: "逗逗" },
@@ -89,6 +89,8 @@ export const desktopSettingsZh = {
     description: "让界面适合你的阅读习惯。更改会立即生效。",
     themeHint: "选择浅色、深色，或跟随系统外观。",
     fontSizeHint: "调整界面和对话中的文字大小。",
+    motion: "动态效果",
+    motionHint: "控制界面过渡、助手动作和文字扫光。",
     languageHint: "选择菜单、按钮和提示使用的语言。",
     fontSizeAria: "字体大小",
     themeAria: "外观主题"
@@ -206,7 +208,7 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
   },
   appVersion: "App version",
   companion: {
-    title: "Companion", shape: "Shape", eyes: "Eyes", color: "Color", motion: "Companion animations",
+    title: "Companion", shape: "Shape", eyes: "Eyes", color: "Color",
     mode: "Companion selection", fixed: "Fixed", rotate: "Rotate on new chat", group: "Meet all six", word: "Back to LXE",
     greet: (name: string) => `Say hi to ${name}`,
     shapes: { l: "Elbow", x: "Cross", e: "Trio", pudding: "Pudding", flower: "Bloom", comma: "Comma" },
@@ -217,6 +219,8 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
     description: "Make the interface comfortable to read. Changes apply immediately.",
     themeHint: "Choose a light or dark appearance, or follow your system.",
     fontSizeHint: "Adjust text size across the interface and conversations.",
+    motion: "Animations",
+    motionHint: "Control interface transitions, companion animations, and text shimmer.",
     languageHint: "Choose the language for menus, buttons and prompts.",
     fontSizeAria: "Font size",
     themeAria: "Appearance theme"
@@ -259,7 +263,8 @@ export const settingsSearchTerms = {
   language: ["语言", "language", "中文", "English"],
   workspace: ["工作区", "workspace", "默认目录"],
   theme: ["主题", "深色", "浅色", "theme", "dark", "light"],
-  companion: ["形象", "伙伴", "眼睛", "颜色", "动效", "轮换", "companion", "mascot", "eyes", "color", "motion", "rotate"],
+  companion: ["形象", "伙伴", "眼睛", "颜色", "轮换", "companion", "mascot", "eyes", "color", "rotate"],
+  motion: ["动画", "动效", "动态效果", "扫光", "过渡", "形象动效", "motion", "animations", "shimmer", "transitions"],
   font: ["字体", "字号", "font size"],
   account: ["登录", "飞书登录", "sign in", "Feishu login"],
   device: ["设备绑定", "device", "lxe-enroll"],

@@ -1,7 +1,6 @@
 import { createContext, useCallback, useMemo, type RefObject } from "react";
-import { useCompanions } from "../../shared/companions";
+import { motionAllowed, useMotion } from "../../shared/motion";
 import { activityTiming } from "../../shared/ui/activity-motion";
-import { motionAllowed } from "../../shared/ui/brand-mark-motion";
 
 type Landing = (node: HTMLSpanElement | null) => void | (() => void);
 export const CompanionLanding = createContext<Landing | undefined>(undefined);
@@ -9,7 +8,7 @@ export const CompanionLanding = createContext<Landing | undefined>(undefined);
 // Capture the welcome pose at submission. Only the first mounted progress row in
 // this conversation can consume it, even if virtualization remounts that row.
 export function useCompanionFlight(sessionKey: string, body: RefObject<HTMLDivElement | null>) {
-  const { motion } = useCompanions();
+  const motion = useMotion();
   const flight = useMemo<{ from?: DOMRect; at?: number }>(() => ({}), [sessionKey, motion]);
   const depart = useCallback(() => {
     if (!motion || !motionAllowed()) return;
@@ -45,18 +44,15 @@ export function useCompanionFlight(sessionKey: string, body: RefObject<HTMLDivEl
         { transform: `translate(${to.left - left}px, ${to.top - top}px) scale(${to.width / width})` },
       ], timing);
       const reveal = target.animate([{ opacity: 0 }, { opacity: 0, offset: .88 }, { opacity: 1 }], timing);
-      const media = window.matchMedia("(prefers-reduced-motion: reduce)");
       function finish() {
         ghost.remove();
         glide.cancel();
         reveal.cancel();
         document.removeEventListener("visibilitychange", finish);
         document.removeEventListener("scroll", finish, true);
-        media.removeEventListener("change", finish);
       }
       document.addEventListener("visibilitychange", finish);
       document.addEventListener("scroll", finish, true);
-      media.addEventListener("change", finish);
       glide.onfinish = finish;
       dispose = finish;
     });

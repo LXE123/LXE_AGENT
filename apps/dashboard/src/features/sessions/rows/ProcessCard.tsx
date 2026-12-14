@@ -1,4 +1,5 @@
-import { useId, type AnimationEvent, type ReactNode } from "react";
+import { observeActivity } from "../../../shared/motion";
+import { useId, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { useUiText } from "../../../shared/i18n";
 import { ICON } from "../../../shared/icon-size";
@@ -9,22 +10,13 @@ export function ProcessChevron({ expanded }: { expanded: boolean }) {
   return <ChevronRight size={ICON.sm} aria-hidden="true" style={{transform: expanded ? "rotate(90deg)" : undefined}} />;
 }
 
-// Share the working companion's clock. Otherwise staggered 24 Hz animations
-// require multiple compositor frames per tick even on a static line.
-function alignSweep(event: AnimationEvent<HTMLSpanElement>) {
-  if (event.target !== event.currentTarget) return;
-  for (const animation of event.currentTarget.getAnimations({ subtree: true })) {
-    if (animation instanceof CSSAnimation && animation.animationName === event.animationName) animation.startTime = 0;
-  }
-}
-
 // Clip the moving mask independently of a long argument's own edge fade.
 export function ProcessSweep({ active, label, children }: {
   active?: boolean; label?: boolean; children: ReactNode;
 }) {
   if (!active) return children;
-  return <span className={label ? "process-sweep progress-sweep" : "process-sweep"}>
-    <span className="process-sweep-mask" onAnimationStart={alignSweep}>{children}</span>
+  return <span ref={observeActivity} className={label ? "process-sweep progress-sweep" : "process-sweep"}>
+    <span className="process-sweep-mask">{children}</span>
   </span>;
 }
 

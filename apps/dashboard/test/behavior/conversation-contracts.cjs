@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const observeMotion = require("./observe-motion.cjs");
+const setAnimations = require("./set-animations.cjs");
 const { checkBorderlessLayer } = require('./borderless-layers.cjs');
 module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,focus,settle,state}) => {
   const textClick = async text => { await js(`Array.from(document.querySelectorAll('button')).find(e=>e.textContent===${JSON.stringify(text)}).click()`); await settle(); };
@@ -89,7 +90,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       const title = "document.querySelector('.live-progress-status')";
       const group = '[data-conversation-row="tool-batch:plan"] .tool-batch-toggle';
       await waitFor(`document.querySelector('${group}[aria-expanded=true] .brand-mark')`, 'live group open');
-      const animate = await js("!document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches");
+      const animate = await js("!document.hidden && document.documentElement.dataset.motion === 'on'");
       const motion = `${title}.querySelector('.brand-mark').getAnimations()`;
       const checkProgress = async label => {
         assert.equal(await js("document.querySelectorAll('.live-progress-status').length"), 1);
@@ -114,6 +115,12 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       };
       await checkProgress('正在写入 pelican.svg');
       if (animate && !await js("matchMedia('(forced-colors: active)').matches")) {
+        await setAnimations(js, false);
+        await waitFor(`${motion}.length === 0 && !${title}.querySelector('.progress-sweep').getAnimations({subtree:true}).length`, 'live animations stopped');
+        assert.equal(await js(`${title}.querySelector('.live-progress-label').textContent`), '正在写入 pelican.svg');
+        assert.equal(await js(`getComputedStyle(${title}.querySelector('.process-sweep-mask')).maskImage`), 'none');
+        await setAnimations(js, true);
+        await checkProgress('正在写入 pelican.svg');
         await waitFor(`(() => {
           const pair = ${title}.querySelector('.progress-sweep').getAnimations({ subtree: true });
           return pair.length === 2 && pair.every(a => a.startTime === 0 &&
@@ -153,7 +160,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       await waitFor(`${header}?.getAttribute('aria-expanded') === 'true'`, 'open running batch');
       await click(group);
       assert.ok(await js(`${header}.hasAttribute('data-running') && ${animation} ===
-        (matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches ? 'none' : 'process-row-shimmer')`));
+        (document.documentElement.dataset.motion === 'off' || matchMedia('(forced-colors: active)').matches ? 'none' : 'process-row-shimmer')`));
       await textClick('Complete');
       assert.ok(await js(`!${header}.hasAttribute('data-running') && !${header}.hasAttribute('aria-description') &&
         ${animation} === 'none' && ${header}.querySelector('.tool-batch-failures').textContent === '1 项失败'`));
@@ -265,7 +272,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
         };
       })`);
       assert.ok(await js(`!thoughtRow.querySelector('svg') && !thoughtLine.querySelector('.thinking-name') && thoughtLine.querySelector(':scope > .thinking-preview') &&
-        (matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches
+        (document.documentElement.dataset.motion === 'off' || matchMedia('(forced-colors: active)').matches
           ? !sweep : sweep?.animationName === 'process-row-shimmer' && getComputedStyle(thoughtLine.parentElement).maskImage.includes('linear-gradient')
             && thoughtLine.getAnimations({ subtree: true }).length === 1)`));
       assert.equal(await js("thoughtLine.textContent"), '先核对订单。 Short.');
@@ -843,7 +850,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
   await step('running status ticks locally while tools expand independently',async()=>{
     const script = '[data-fixture-row="live-codemode"]';
     assert.ok(await js(`document.querySelector('.live-progress-status .brand-mark[aria-hidden=true]') &&
-      (matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches ||
+      (document.documentElement.dataset.motion === 'off' || matchMedia('(forced-colors: active)').matches ||
         getComputedStyle(document.querySelector('.live-progress-copy')).animationName === 'process-label-shimmer')`));
     await click(script + ' .tool-op-summary');
     assert.equal(await js(`document.querySelector('${script} .tool-op-body .code-block').textContent`), "return await tools.read({path:'orders.csv'})");

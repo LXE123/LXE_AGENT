@@ -27,6 +27,7 @@ export function settingsSearchIndex(
     appearance: [
       { label: t.appearance.themeAria, anchor: "theme", keywords: terms.theme },
       { label: t.appearance.fontSizeAria, anchor: "font", keywords: terms.font },
+      { label: t.appearance.motion, anchor: "motion", keywords: terms.motion },
       { label: t.companion.title, anchor: "companion", keywords: [...terms.companion, ...Object.values(t.companion.shapes)] },
     ],
     account: [

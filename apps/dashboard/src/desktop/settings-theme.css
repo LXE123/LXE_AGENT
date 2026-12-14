@@ -14,20 +14,18 @@ dialog.desktop-settings-modal:not([open]) {
   display: none;
   pointer-events: none;
 }
-@media (prefers-reduced-motion: no-preference) {
-  dialog.desktop-settings-modal,
-  dialog.desktop-settings-modal::backdrop {
-    transition: opacity var(--duration-fast) var(--ease-out), scale var(--duration-fast) var(--ease-out),
-      display var(--duration-fast) allow-discrete, overlay var(--duration-fast) allow-discrete;
-  }
-  dialog.desktop-settings-modal[open],
-  dialog.desktop-settings-modal[open]::backdrop { transition-duration: var(--duration-base); }
-  dialog.desktop-settings-modal:not([open]) { opacity: 0; scale: .99; }
-  dialog.desktop-settings-modal:not([open])::backdrop { opacity: 0; pointer-events: none; }
-  @starting-style {
-    dialog.desktop-settings-modal[open] { opacity: 0; scale: .985; }
-    dialog.desktop-settings-modal[open]::backdrop { opacity: 0; }
-  }
+dialog.desktop-settings-modal,
+dialog.desktop-settings-modal::backdrop {
+  transition: opacity var(--duration-fast) var(--ease-out), scale var(--duration-fast) var(--ease-out),
+    display var(--duration-fast) allow-discrete, overlay var(--duration-fast) allow-discrete;
+}
+dialog.desktop-settings-modal[open],
+dialog.desktop-settings-modal[open]::backdrop { transition-duration: var(--duration-base); }
+dialog.desktop-settings-modal:not([open]) { opacity: 0; scale: .99; }
+dialog.desktop-settings-modal:not([open])::backdrop { opacity: 0; pointer-events: none; }
+@starting-style {
+  dialog.desktop-settings-modal[open] { opacity: 0; scale: .985; }
+  dialog.desktop-settings-modal[open]::backdrop { opacity: 0; }
 }
 .desktop-settings-theme .desktop-settings-workspace { grid-template-columns: 228px minmax(0, 1fr); }
 .desktop-settings-theme .desktop-settings-dismiss {
@@ -168,9 +166,6 @@ dialog.desktop-settings-modal:not([open]) {
   .desktop-settings-theme .desktop-settings-nav-item > svg { width: var(--icon-sm); height: var(--icon-sm); }
   .desktop-settings-theme .desktop-settings-content { padding: var(--space-4) var(--space-12) var(--space-20); }
   .desktop-settings-theme .desktop-section-heading { flex-wrap: wrap; padding-right: 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .desktop-settings-theme *, .desktop-settings-theme *::before, .desktop-settings-theme *::after { transition: none !important; animation: none !important; }
 }
 
 .desktop-account-identity {

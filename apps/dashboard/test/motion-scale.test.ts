@@ -31,7 +31,7 @@ test("dashboard motion takes durations and curves from the motion scale", () => 
   expect([...base.matchAll(/(--duration-[a-z]+)\s*:/g)].map(match => match[1])).toEqual(["--duration-fast", "--duration-base", "--duration-slow"]);
   const all = css.flatMap(({ file, text }) => [...text.matchAll(/(?<![\w-])(transition|animation|transition-duration|animation-duration)\s*:\s*([^;{}]+)/g)]
     .map(match => ({ file, line: text.slice(0, match.index).split("\n").length, property: match[1], value: match[2].replace(/!important/, "").trim() })));
-  // Count active motion so grouping reduced-motion resets cannot change the scan guard.
+  // Count active motion so grouping resets cannot change the scan guard.
   expect(all.filter(({ value }) => value !== "none").length).toBeGreaterThanOrEqual(59);
   const raw = all.filter(({ value }) => layers(value).some(layer => {
     if (/cubic-bezier\(/.test(layer)) return true;
@@ -42,4 +42,21 @@ test("dashboard motion takes durations and curves from the motion scale", () => 
     return (duration !== undefined && duration !== 0) || delays.some(delay => delay >= 100);
   }));
   expect(raw.map(({ file, line, property, value }) => `${file}:${line} ${property}: ${value}`)).toEqual([]);
+});
+
+test("CSS and JS share the app preference and the same activity frame", () => {
+  const scripts = [...new Bun.Glob("**/*.{ts,tsx}").scanSync(src)].map(path =>
+    ({ file: path.replaceAll("\\", "/"), text: readFileSync(resolve(src, path), "utf8") }));
+  expect(scripts.length).toBeGreaterThan(100);
+  expect([...css, ...scripts].filter(({ text }) => text.includes("prefers-reduced-motion")).map(s => s.file)).toEqual([]);
+  expect(scripts.filter(({ text }) => /\.animate\(/.test(text)).map(s => s.file).sort()).toEqual([
+    "features/sessions/companion-flight.ts", "shared/motion.ts", "shared/ui/brand-mark-motion.ts",
+  ]);
+  expect(base).toContain("--spinner-period: calc(24 * var(--activity-frame))");
+  const loops = css.flatMap(({ text }) => [...text.matchAll(/[^{};]*\binfinite\b[^{};]*/g)].map(m => m[0]));
+  expect(loops.length).toBeGreaterThanOrEqual(6);
+  for (const loop of loops) {
+    expect(loop).toMatch(/var\(--(?:activity-frame|spinner-period)\)/);
+    expect(loop).toMatch(/steps\(\d+\)/);
+  }
 });

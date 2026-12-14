@@ -1,4 +1,5 @@
 import type { Eyes, Shape } from "../companions";
+import { motionAllowed } from "../motion";
 import { activityTiming, alignActivityDelay } from "./activity-motion";
 
 export const IDLE_GESTURES = [
@@ -82,10 +83,6 @@ export function eyeGestureTracks(gesture: Gesture): EyeTrack[] {
       { ...blink, options: { ...blink.options, delay: 330 } },
     ];
   }
-}
-
-export function motionAllowed() {
-  return document.visibilityState === "visible" && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
 // Keep rotate and scale in the same order so the browser interpolates the
@@ -191,7 +188,6 @@ export function attachBrandMarkMotion(svg: SVGSVGElement, mode: BrandAnimation, 
   const trigger = svg.closest("button") ?? svg;
   const eyes = Array.from(svg.querySelectorAll<SVGElement>(".brand-eye"));
   const gaze = svg.querySelector<SVGElement>(".brand-gaze")!;
-  const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   let previous: IdleGesture | undefined;
   let lastHover = -Infinity;
   let timer: ReturnType<typeof setTimeout>;
@@ -252,13 +248,11 @@ export function attachBrandMarkMotion(svg: SVGSVGElement, mode: BrandAnimation, 
   observer.observe(svg);
   schedule();
   document.addEventListener("visibilitychange", refresh);
-  media?.addEventListener("change", refresh);
   if (mode !== "working") trigger.addEventListener("pointerenter", onPointerEnter);
   if (mode === "greeting") trigger.addEventListener("click", hello);
   return () => {
     observer.disconnect();
     document.removeEventListener("visibilitychange", refresh);
-    media?.removeEventListener("change", refresh);
     trigger.removeEventListener("pointerenter", onPointerEnter);
     trigger.removeEventListener("click", hello);
     reset();

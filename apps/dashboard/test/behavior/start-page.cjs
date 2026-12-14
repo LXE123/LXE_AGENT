@@ -42,7 +42,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     const hero = await rect(".conversation-companion .brand-mark");
     assert.ok(hero.width >= 48 && hero.bottom <= (await rect(".conversation-start h1")).top);
     assert.equal(await js("document.querySelector('.conversation-companion .brand-mark').dataset.shape"), "x");
-    if (await js("!document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches")) {
+    if (await js("!document.hidden && document.documentElement.dataset.motion === 'on'")) {
       const spin = await js(`(() => {
         const button = document.querySelector('.conversation-companion button');
         const pose = button.querySelector('.brand-pose');
@@ -133,7 +133,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await waitFor("document.querySelector('.conversation-start .conversation-workspace-trigger')?.value", "new conversation workspace");
     const id = await js("document.querySelector('.reference-editor').dataset.session");
     const shape = await js("document.querySelector('.conversation-companion .brand-mark').dataset.shape");
-    const animate = await js("!document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches");
+    const animate = await js("!document.hidden && document.documentElement.dataset.motion === 'on'");
     await js(`window.landings = [];
       window.observer = new MutationObserver(records => {
         for (const record of records) for (const mark of record.addedNodes) {

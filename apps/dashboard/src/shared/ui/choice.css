@@ -231,10 +231,6 @@
 .ui-segment-input:disabled + .ui-segment-body { color: var(--text-disabled); }
 .ui-segment:has(.ui-segment-input:disabled) { cursor: not-allowed; }
 
-@media (prefers-reduced-motion: reduce) {
-  .ui-check-input, .ui-chip-body, .ui-switch-input, .ui-switch-input::after, .ui-segment-body { transition: none; }
-}
-
 .ui-visual-choice {
   display: grid;
   grid-auto-flow: column;

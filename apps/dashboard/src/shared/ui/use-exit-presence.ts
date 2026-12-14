@@ -31,7 +31,7 @@ export function useExitState<T extends HTMLElement, V>() {
 }
 
 // Release focus and layout immediately. Keep only the outgoing surface until
-// its CSS fade ends. No timers, and no extra wait with reduced motion.
+// its CSS fade ends. No timers, and no extra wait with animations off.
 export function useExitPresence<T extends HTMLElement>(open: boolean, owner = "") {
   const ref = useRef<T>(null);
   const [lastOpen, setLastOpen] = useState(open ? owner : null);

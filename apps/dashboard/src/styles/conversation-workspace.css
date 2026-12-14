@@ -220,13 +220,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .message-meta.role-user,
-  .message-meta.role-assistant {
-    transition: none;
-  }
-}
-
 .process-message-content {
   display: grid;
   min-width: 0;

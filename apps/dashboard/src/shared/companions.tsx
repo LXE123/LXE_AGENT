@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useReducer, type Dispatch, type ReactNode } from "react";
+import { COMPANION_STORAGE_KEY } from "./appearance";
 
 export const SHAPES = ["l", "x", "e", "pudding", "flower", "comma"] as const;
 export const EXPRESSIONS = ["peek", "spark", "smile", "dots", "sleepy", "squeeze"] as const;
@@ -16,24 +17,22 @@ export const DEFAULT_LOOKS = {
   comma: { eyes: "squeeze", color: "lime" },
 } satisfies Record<Shape, Look>;
 
-const KEY = "lxe.window.main.companions.v1";
 const HISTORY_LIMIT = 128;
 type Assignment = { id: string; shape: Shape };
 interface Preferences {
   mode: "fixed" | "rotate";
-  motion: boolean;
   selected: Shape;
   looks: Record<Shape, Look>;
   recent: Assignment[];
 }
 
 export const initialCompanions: Preferences = {
-  mode: "rotate", motion: true, selected: "x", looks: DEFAULT_LOOKS, recent: [],
+  mode: "rotate", selected: "x", looks: DEFAULT_LOOKS, recent: [],
 };
 
 export function loadCompanions(storage?: Pick<Storage, "getItem">): Preferences {
   try {
-    const data = JSON.parse((storage ?? window.localStorage).getItem(KEY) ?? "null");
+    const data = JSON.parse((storage ?? window.localStorage).getItem(COMPANION_STORAGE_KEY) ?? "null");
     if (!data) return initialCompanions;
     const looks: Preferences["looks"] = { ...DEFAULT_LOOKS };
     for (const shape of SHAPES) {
@@ -43,7 +42,7 @@ export function loadCompanions(storage?: Pick<Storage, "getItem">): Preferences 
       }
     }
     return {
-      looks, mode: data.mode === "fixed" ? "fixed" : "rotate", motion: data.motion !== false,
+      looks, mode: data.mode === "fixed" ? "fixed" : "rotate",
       selected: SHAPES.includes(data.selected) ? data.selected : "x",
       recent: Array.isArray(data.recent) ? data.recent.slice(0, HISTORY_LIMIT)
         .filter((a: Assignment) => typeof a?.id === "string" && a.id && SHAPES.includes(a.shape))
@@ -57,8 +56,7 @@ type Change =
   | { type: "forget"; id: string }
   | { type: "choose"; shape: Shape }
   | { type: "style"; look: Partial<Look> }
-  | { type: "mode"; mode: Preferences["mode"] }
-  | { type: "motion"; enabled: boolean };
+  | { type: "mode"; mode: Preferences["mode"] };
 
 export function changeCompanion(state: Preferences, action: Change): Preferences {
   const { recent, selected, looks } = state;
@@ -77,7 +75,6 @@ export function changeCompanion(state: Preferences, action: Change): Preferences
     case "choose": return { ...state, selected: action.shape,
       recent: recent.map((a, index) => index === 0 ? { ...a, shape: action.shape } : a) };
     case "mode": return { ...state, mode: action.mode };
-    case "motion": return { ...state, motion: action.enabled };
     case "style": return { ...state, looks: { ...looks, [selected]: { ...looks[selected], ...action.look } } };
   }
 }
@@ -90,7 +87,7 @@ export const useChangeCompanion = () => useContext(DispatchContext);
 export function CompanionProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(changeCompanion, undefined, () => loadCompanions());
   useEffect(() => {
-    try { window.localStorage.setItem(KEY, JSON.stringify(state)); }
+    try { window.localStorage.setItem(COMPANION_STORAGE_KEY, JSON.stringify(state)); }
     catch { /* Keep the in-memory selection if storage is unavailable. */ }
   }, [state]);
   return <DispatchContext.Provider value={dispatch}>

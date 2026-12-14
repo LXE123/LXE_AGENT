@@ -1,4 +1,4 @@
-// Match --activity-frame. Sample the entire track, including its own easing
+// Also used as --activity-frame. Sample the entire track, including its easing
 // and holds, on one clock. No per-frame JS or independent steps per keyframe.
 export const ACTIVITY_FRAME_MS = 1000 / 24;
 
