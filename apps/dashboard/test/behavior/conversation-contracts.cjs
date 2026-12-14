@@ -1207,12 +1207,19 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       feed.querySelector('.chat-markdown-image').scrollIntoView({ block: 'center', behavior: 'instant' });
     }`);
     await waitFor(`document.querySelector('${image}')?.naturalHeight === 1024`, 'portrait image decoded inline');
-    const [width, height, viewport] = await js(`(() => {
-      const rect = document.querySelector('${image}').getBoundingClientRect();
-      return [rect.width, rect.height, window.innerHeight];
-    })()`);
-    assert.ok(height > 0 && height <= Math.min(320, viewport / 2));
-    assert.ok(Math.abs(width / height - 9 / 16) < 0.01);
+    const svg = '.conversation-feed img[alt="示意图"]';
+    await js(`document.querySelector('.markdown-file-link[title="diagram.svg"]').scrollIntoView({ block: 'center' })`);
+    await waitFor(`document.querySelector('${svg}')?.naturalWidth > 0`, 'viewBox-only SVG decoded inline');
+    // A decoded SVG can still collapse to 0 × 0 inside the file link.
+    for (const [selector, ratio] of [[image, 9 / 16], [svg, 8 / 5]]) {
+      const [width, height, viewport] = await js(`(() => {
+        const rect = document.querySelector('${selector}').getBoundingClientRect();
+        return [rect.width, rect.height, window.innerHeight];
+      })()`);
+      assert.ok(width > 0 && height > 0, `${selector} rendered at ${width} × ${height}`);
+      assert.ok(height <= Math.min(320, viewport / 2));
+      assert.ok(Math.abs(width / height - ratio) < 0.01);
+    }
     await js(`document.querySelector('.markdown-file-link[title="missing.png"]').scrollIntoView({ block: 'center' })`);
     await waitFor("!!document.querySelector('.chat-markdown-image[title*=ENOENT]')", 'missing image falls back to a file link');
     const linkedImage = 'a[href="https://example.com/docs"] > .chat-markdown-image';

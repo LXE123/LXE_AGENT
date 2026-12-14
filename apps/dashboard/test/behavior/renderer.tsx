@@ -192,6 +192,7 @@ function workspaceRpc(call: { operation: string; input: Record<string, unknown> 
           if (chatImagesFixture && session.session_id === "Default chat") return [answer(id + "image", id === "two"
             ? [
               "![视频首帧预览](./.lxeagent/artifacts/images/首%20帧.png)",
+              "![示意图](./diagram.svg)",
               "![缺少图片](./missing.png) · ![工作区外](../outside.png) · [![链接图片](./.lxeagent/artifacts/images/首%20帧.png)](https://example.com/docs)",
               "[![文件链接图片](./.lxeagent/artifacts/images/首%20帧.png)](./reports/测试%20report.md) · [图片文件](./.lxeagent/artifacts/images/首%20帧.png)",
               `[![远程图片](${location.origin}/chat-image.svg)](https://example.com/docs)`,
@@ -426,6 +427,10 @@ const files = {
     calls.push(structuredClone(call));
     const ref = call.input.ref;
     if (chatImagesFixture && call.operation === "read-workspace-image") {
+      if (call.input.path === "diagram.svg") {
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500"><rect width="800" height="500" fill="teal"/></svg>';
+        return { ok: true, value: { bytes: new TextEncoder().encode(svg), extension: ".svg" } };
+      }
       return call.input.path === framePath ? { ok: true, value: { bytes: await portraitPng(), extension: ".png" } }
         : { ok: false, error: { kind: "not_found", operation: call.operation, diagnostic: "ENOENT: " + call.input.path } };
     }
