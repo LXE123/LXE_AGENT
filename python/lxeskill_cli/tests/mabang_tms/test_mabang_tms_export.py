@@ -3,11 +3,13 @@ from __future__ import annotations
 import io
 import json
 import logging
+import os
 import re
 import ssl
 import unicodedata
 from collections import Counter
 from datetime import datetime
+from multiprocessing import get_context
 from pathlib import Path
 from unittest.mock import MagicMock, Mock
 
@@ -122,6 +124,80 @@ def execute(monkeypatch, tmp_path, pages, client=None, arguments=None, on_event=
 
 def page(records, total, number=1):
     return {'code': '200', 'datas': records, 'totalNum': total, 'page': number}
+
+
+def _export_ph1_in_other_workspace(root, publishing, release):
+    os.environ['LXE_WORKSPACE_ROOT'] = str(root)
+    os.environ['LXE_MABANG_TMS_ACCOUNT'] = 'account'
+    os.environ['LXE_MABANG_TMS_PASSWORD'] = 'password'
+    workspace.activate_project_workspace()
+    client = FakeClient([page([record(1, warehouseId=12107, warehouseName='PH1')], 1)])
+    workflow.TmsClient = lambda *args: client
+    write = workflow.write_merged
+
+    def hold_publication(*args):
+        publishing.set()
+        assert release.wait(30), 'parent did not release PH1 publication'
+        write(*args)
+
+    workflow.write_merged = hold_publication
+    result = workflow.run({'warehouse': 'PH1'})
+    assert result['success'] and len(result['artifacts']) == 1, result
+
+
+@pytest.fixture
+def ph1_publishing(isolated_workspace, tmp_path):
+    ctx = get_context('spawn')
+    publishing, release = ctx.Event(), ctx.Event()
+    child = ctx.Process(target=_export_ph1_in_other_workspace, args=(tmp_path / 'ph1', publishing, release))
+    child.start()
+    try:
+        assert publishing.wait(20), 'PH1 export did not reach publication'
+        yield release
+    finally:
+        release.set()
+        child.join(10)
+        if child.is_alive():
+            child.terminate()
+            child.join()
+        assert child.exitcode == 0
+
+
+def test_same_account_waits_across_workspaces_before_login(monkeypatch, tmp_path, ph1_publishing):
+    client = FakeClient([page([record(2, warehouseId=12831, warehouseName='VN1')], 1)])
+    events = []
+
+    def on_event(event):
+        events.append(event['stage'])
+        if event['stage'] == 'waiting_for_account':
+            assert client.login_count == 0
+            ph1_publishing.set()
+
+    result, _ = execute(monkeypatch, tmp_path, [], client, {'warehouse': 'VN1'}, on_event)
+    assert result['success'] and len(result['artifacts']) == 1, result
+    assert events == ['waiting_for_account', 'authenticated', 'downloaded']
+    assert client.login_count == 1
+
+
+def test_account_timeout_does_not_login_or_block_another_account(monkeypatch, capsys, ph1_publishing):
+    from lxeskill import cli
+
+    client = FakeClient([page([], 0)])
+    monkeypatch.setenv('LXE_MABANG_TMS_ACCOUNT', 'account')
+    monkeypatch.setenv('LXE_MABANG_TMS_PASSWORD', 'password')
+    monkeypatch.setattr(workflow, 'TmsClient', lambda *args: client)
+    monkeypatch.setattr(workflow, 'ACCOUNT_WAIT_SECONDS', 0)
+    assert cli.main(['mabang-tms', 'products', 'export', '--warehouse', 'VN1']) != 0
+    progress, result = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert progress['type'] == 'progress' and progress['stage'] == 'waiting_for_account'
+    assert not result['ok'] and result['data']['error']['code'] == 'tms_export_busy'
+    assert 'timed out waiting for lock' in result['data']['error']['message']
+    assert not client.login_count and not client.calls and not result['files']
+
+    monkeypatch.setenv('LXE_MABANG_TMS_ACCOUNT', 'other')
+    events = []
+    assert workflow.run_with_events({'warehouse': 'VN1'}, events.append)['success']
+    assert [event['stage'] for event in events] == ['authenticated']
 
 
 @pytest.mark.parametrize("fail_second", [False, True])
