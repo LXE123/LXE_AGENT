@@ -1,5 +1,5 @@
 import type { ConversationItem } from "../../api/payloads";
-import { displayToolStep, summarizeTools, turnKey } from "./conversation";
+import { displayToolStep, summarizeTools, toolOperationPresentation, turnKey, type DisplayToolStep } from "./conversation";
 import { deduplicateImageReads, rowImageView, type ImageView } from "./image-view-groups";
 import type { ConversationRow, ThinkingItem } from "./presentation";
 
@@ -8,7 +8,9 @@ export function isInvisibleThinking(item: ConversationItem) {
   return item.kind === "thinking" && item.status !== "error" && !item.redacted_count && !item.text.trim();
 }
 
-function isThinkingRow(row: ConversationRow | undefined): row is ConversationRow & { item: ThinkingItem } {
+type ThoughtRow = ConversationRow & { item: ThinkingItem };
+
+function isThinkingRow(row: ConversationRow | undefined): row is ThoughtRow {
   return row?.kind === "message" && row.item?.kind === "thinking";
 }
 
@@ -40,47 +42,81 @@ function isBlankTextRow(row: ConversationRow) {
   return row.item?.kind === "text" && row.item.status !== "error" && !row.item.text.trim();
 }
 
+function liveStatus(row: ConversationRow | undefined, group: string | undefined) {
+  if (row?.kind === "status" && (row.status === "running" || row.status === "stopping") && turnKey(row) === group) return row;
+}
+
+// A provider can finish several summaries during one thinking phase. Only the
+// trailing preview stays live across those boundaries. Older streams may lack a phase.
+function thinkingStatus(row: ThoughtRow, turn: ConversationRow | undefined, next: ConversationRow | undefined) {
+  if (!turn || row.item.status === "error") return row.item.status;
+  const key = turnKey(row);
+  if (turnKey(turn) !== key) return row.item.status;
+  if (!liveStatus(turn, key)) return "completed";
+  if (!turn.phase) return row.item.status;
+  const latest = !next || next.kind === "answer_meta" || turnKey(next) !== key;
+  return latest && turn.phase === "thinking" ? "streaming" : "completed";
+}
+
 // Keep the first thought's row key as later parts stream in. Only group visible
 // neighbors in the same process, never the underlying transcript items.
 function groupProcessCards(source: readonly ConversationRow[]) {
   const rows: ConversationRow[] = [];
-  let parts: ThinkingItem[] | undefined;
+  const progress = new Map<string, { row: ConversationRow; after: number }>();
+  let turn: ConversationRow | undefined;
+  let merged: (ConversationRow & { thinkingParts: ThinkingItem[] }) | undefined;
   for (let i = 0; i < source.length; i++) {
     const row = source[i]!;
     const previous = rows.at(-1);
     const group = row.kind === "status" ? turnKey(row) : processCardGroup(row);
-    if (isThinkingRow(row) && isThinkingRow(previous) && group === turnKey(previous)) {
-      if (!parts) {
-        parts = [previous.item];
-        rows[rows.length - 1] = { ...previous, thinkingParts: parts };
-      }
-      parts.push(row.item);
-    } else {
-      parts = undefined;
-      // Unread tracking needs the terminal status in the source. Only its duration appears in the reply footer.
-      if (row.kind !== "status" || row.status !== "completed") rows.push(row);
-    }
-    if (!group) continue;
+    if (row.kind === "status") turn = row;
     let next = i + 1;
-    while (next < source.length && isBlankTextRow(source[next]!) && turnKey(source[next]!) === group) next++;
+    if (group) {
+      while (next < source.length && isBlankTextRow(source[next]!) && turnKey(source[next]!) === group) next++;
+    }
     const following = source[next];
+    if (isThinkingRow(row)) {
+      const status = thinkingStatus(row, turn, following);
+      if (isThinkingRow(previous) && group === turnKey(previous)) {
+        if (!merged) {
+          merged = { ...previous, thinkingParts: [previous.item] };
+          rows[rows.length - 1] = merged;
+        }
+        merged.thinkingParts.push(row.item);
+        if (merged.status !== "error") merged.status = status;
+      } else {
+        merged = undefined;
+        rows.push(status === row.status ? row : { ...row, status });
+      }
+    } else {
+      merged = undefined;
+      // Keep source order for unread tracking. Only live status follows the turn's content.
+      if (liveStatus(row, group)) progress.set(turnKey(row), { row, after: rows.length });
+      else if (row.kind !== "status" || row.status !== "completed") rows.push(row);
+    }
+    const active = progress.size ? progress.get(turnKey(row)) : undefined;
+    if (active && row.kind !== "answer_meta" && !isBlankTextRow(row)) active.after = rows.length;
+    if (!group) continue;
     if (processCardGroup(following) === group ||
       (row.kind !== "status" && following?.presentation === "final" && turnKey(following) === group)) i = next - 1;
   }
+  // Insert from the end so offsets for earlier turns remain valid.
+  for (const { row, after } of [...progress.values()].reverse()) rows.splice(after, 0, row);
   return rows;
 }
 
 export const batchId = (firstId: string) => `tool-batch:${firstId}`;
 
-// Consecutive thoughts have already merged, so every run of two or more cards
-// contains a tool. Keep the original row keys and virtualize the open group.
+// An active run gets a disclosure from its first step. Once the next message
+// arrives, it reverts to the usual summary or standalone card with the same keys.
 function groupSteps(source: readonly ConversationRow[], choices: ReadonlyMap<string, boolean>) {
   const rows: ConversationRow[] = [];
   const batchOwners = new Map<string, string>();
   for (let i = 0; i < source.length;) {
     const first = source[i]!;
     const group = processCardGroup(first);
-    if (!group || processCardGroup(source[i + 1]) !== group) {
+    const next = source[i + 1];
+    if (!group || (processCardGroup(next) !== group && !liveStatus(next, group))) {
       // Keep the same row key and open details if a tool or thought later joins a group.
       const image = rowImageView(first);
       rows.push(group ? { ...first, standaloneStep: true,
@@ -90,30 +126,37 @@ function groupSteps(source: readonly ConversationRow[], choices: ReadonlyMap<str
     }
     const id = batchId(first.id);
     const start = i;
-    const steps = [];
+    const steps: DisplayToolStep[] = [];
+    let current: DisplayToolStep | undefined;
     const images: ImageView[] = [];
     const liveThoughts: ConversationRow[] = [];
     let thinkingErrors = 0;
     const groupIds = new Set<string>();
     while (processCardGroup(source[i]) === group) {
       const row = source[i++]!;
-      if (row.item?.kind === "tool") steps.push(displayToolStep(row.item.tool, row.status));
+      if (row.item?.kind === "tool") {
+        const step = displayToolStep(row.item.tool, row.status);
+        steps.push(step);
+        if (step.status === "running") current = step;
+      }
       const image = rowImageView(row);
       if (image) images.push(image);
       if (isThinkingRow(row)) {
         const parts = row.thinkingParts ?? [row.item];
-        if (parts.at(-1)?.status === "streaming") liveThoughts.push(row);
-        if (parts.some(part => part.status === "error")) thinkingErrors++;
+        if (row.status === "streaming") liveThoughts.push(row);
+        if (row.status === "error") thinkingErrors++;
         for (const part of parts) groupIds.add(part.display_group_id);
       }
       groupIds.add(row.groupId);
       batchOwners.set(row.id, id);
     }
+    const progress = liveStatus(source[i], group);
     const summary = summarizeTools(steps);
-    const expanded = choices.get(id) ?? (summary.running || liveThoughts.length > 0);
+    const expanded = choices.get(id) ?? (!!progress || summary.running || liveThoughts.length > 0);
     rows.push({ id, kind: "tool_batch", presentation: "process", groupId: first.groupId,
       turnId: first.turnId, createdAt: first.createdAt, toolBatch: {
-        ...summary, failures: summary.failures + thinkingErrors, expanded, groupIds: [...groupIds], images,
+        ...summary, failures: summary.failures + thinkingErrors, expanded, groupIds: [...groupIds], images, progress,
+        currentTool: progress?.phase === "running_tool" && current ? toolOperationPresentation(current, true) : undefined,
       } });
     if (expanded) {
       // A single ordered list covers the entire run, including reads separated by thoughts.
@@ -122,9 +165,10 @@ function groupSteps(source: readonly ConversationRow[], choices: ReadonlyMap<str
         const row = source[j]!;
         rows.push(rowImageView(row) ? { ...row, imageSelection: { views: images, index: index++ } } : row);
       }
-    } else {
+    } else if (i - start > 1) {
       rows.push(...liveThoughts);
     }
+    if (progress) i++;
   }
   return { rows, batchOwners };
 }

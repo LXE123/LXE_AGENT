@@ -2,7 +2,7 @@ import type { ConversationItem, ConversationTurnMeta, DesktopConversationActivit
   DesktopConversationTurnPayload, DesktopInputAttachmentPayload, SessionArtifactPayload, SessionDetailPayload } from "../../api/payloads";
 import { compactionBoundaries, isTimelineCompaction, restoreCompactionRows, type CompactionBoundary } from "./compaction-markers";
 import { isInvisibleThinking } from "./conversation-layout";
-import { turnKey, type summarizeTools } from "./conversation";
+import { turnKey, type summarizeTools, type toolOperationPresentation } from "./conversation";
 import { preferLiveItem } from "./tool-state";
 import { isSettled } from "./model";
 import type { ImageSelection, ImageView } from "./image-view-groups";
@@ -13,7 +13,10 @@ export interface PendingMessage {
   turnId?: string; messageId?: string; steering?: boolean; error?: string; draftKey?: string;
 }
 export type ThinkingItem = Extract<ConversationItem, { kind: "thinking" }>;
-export interface ConversationRow {
+export interface ConversationProgress {
+  status?: string; phase?: string; startedAt?: number; elapsedMs?: number;
+}
+export interface ConversationRow extends ConversationProgress {
   id: string; groupId: string; turnId: string; createdAt: number;
   kind: "message" | "tool" | "tool_batch" | "status" | "artifacts" | "answer_meta" | "compaction";
   item?: ConversationItem;
@@ -22,10 +25,12 @@ export interface ConversationRow {
   answerMeta?: { text: string; createdAt: number; forkable?: boolean };
   imageSelection?: ImageSelection;
   standaloneStep?: boolean;
-  toolBatch?: ReturnType<typeof summarizeTools> & { expanded: boolean; groupIds: string[]; images: readonly ImageView[] };
+  toolBatch?: ReturnType<typeof summarizeTools> & {
+    expanded: boolean; groupIds: string[]; images: readonly ImageView[];
+    progress?: ConversationProgress; currentTool?: ReturnType<typeof toolOperationPresentation>;
+  };
   thinkingParts?: readonly ThinkingItem[];
-  phase?: string; startedAt?: number; elapsedMs?: number;
-  forkable?: boolean; status?: string; error?: string; artifacts?: SessionArtifactPayload[];
+  forkable?: boolean; error?: string; artifacts?: SessionArtifactPayload[];
 }
 type History = Pick<SessionDetailPayload, "items" | "turns">;
 interface TurnRows {
@@ -71,12 +76,10 @@ function decorate(content: ConversationRow[], meta?: ConversationTurnMeta): Turn
   if (files.size) rows.push({ ...base, groupId: tail.groupId, id: `artifacts:${turnKey(tail)}`, kind: "artifacts", artifacts: [...files.values()] });
   const finals = content.filter(row => row.item?.kind === "text" && row.presentation === "final");
   const text = finals.flatMap(row => row.item?.kind === "text" && row.item.text.trim() ? [row.item.text] : []).join("\n\n");
-  const elapsedMs = meta?.status === "completed" && meta.elapsed_ms != null && meta.elapsed_ms >= 1_000
-    ? meta.elapsed_ms : undefined;
-  if (text || meta?.forkable || (files.size && elapsedMs !== undefined)) {
+  if (text || meta?.forkable || (files.size && meta?.status === "completed")) {
     const answer = finals.at(-1) ?? tail;
     rows.push({ ...base, groupId: answer.groupId, createdAt: answer.createdAt, id: `answer-meta:${turnKey(tail)}`, kind: "answer_meta",
-      elapsedMs, answerMeta: { text, createdAt: answer.createdAt, ...(meta?.forkable ? { forkable: true } : {}) } });
+      answerMeta: { text, createdAt: answer.createdAt, ...(meta?.forkable ? { forkable: true } : {}) } });
   }
   return { content, rows, start };
 }

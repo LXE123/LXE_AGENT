@@ -48,7 +48,7 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
     </div>;
   }
   if (row.kind === "answer_meta") return <div className="answer-footer">
-    <MessageMeta role="assistant" text={row.answerMeta!.text} createdAt={row.answerMeta!.createdAt} elapsedMs={row.elapsedMs}>
+    <MessageMeta role="assistant" text={row.answerMeta!.text} createdAt={row.answerMeta!.createdAt}>
       {onFork && row.answerMeta?.forkable && <ForkMenu placement="reply" disabled={!!forkDisabled} onFork={() => onFork(row.turnId)} />}
     </MessageMeta>
   </div>;
@@ -66,6 +66,7 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
   const stateLabel = row.status === "error" ? t.conversation.error : row.status === "cancelled" ? t.conversation.cancelled
     : row.status === "completed" ? t.conversation.completed : row.status === "queued" ? t.conversation.queued : row.status === "steering" ? t.conversation.steering : t.conversation.running;
   if (item.kind === "thinking") return <ThinkingRow items={row.thinkingParts ?? [item]} standalone={row.standaloneStep}
+    status={row.status === "error" ? "error" : row.status === "streaming" ? "running" : undefined}
     expanded={expanded} onToggle={() => onToggle(row.id)} />;
   if (item.kind === "text") return <AssistantMessageRow item={item} stateLabel={stateLabel} />;
   if (item.kind !== "user") return null;

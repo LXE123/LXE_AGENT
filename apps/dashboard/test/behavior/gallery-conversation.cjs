@@ -91,12 +91,12 @@ module.exports = async function checkConversation({ theme, js, wait, settle, cli
   await wait("document.querySelectorAll('.turn-file-item').length === 5");
   await hover('[data-display-group="two"] .turn-file-item:last-child .turn-file-card');
   await wait("document.querySelector('[data-display-group=two][data-answer-active=true] .answer-footer')");
-  const duration = await js(`(() => {
+  const footerState = await js(`(() => {
     const footer = document.querySelector('[data-display-group=two] .answer-footer .message-meta');
-    const label = footer.querySelector('time + .message-meta-duration');
-    return { text: label?.textContent, fits: footer.scrollWidth <= footer.clientWidth + 1 };
+    const time = footer.querySelector('time').textContent;
+    return { timeOnly: !!time && footer.textContent === time, fits: footer.scrollWidth <= footer.clientWidth + 1 };
   })()`);
-  assert.deepEqual(duration, { text: "· 用时 1s", fits: true });
+  assert.deepEqual(footerState, { timeOnly: true, fits: true });
   const files = await js(`[...document.querySelectorAll('.turn-file-section')].map(section => {
     const row = section.parentElement;
     const box = section.getBoundingClientRect();

@@ -25,13 +25,14 @@ test("live answer and footer keep their IDs as artifacts and persisted text arri
     if(rows.some(row=>row.kind==="artifacts")) expect(rows.at(-2)?.artifacts).toHaveLength(2);
   }
 });
-test("file-only success has a timed footer without copy text; failed and cancelled turns still show files", () => {
+test("file-only success keeps the timestamp without copy text; failed and cancelled turns still show files", () => {
   for (const status of ["completed", "error", "cancelled"] as const) {
-    const source = conversationRows(detail([input, ...process], [{ ...metadata, status }]), [], []);
+    const source = conversationRows(detail([input, ...process], [{ ...metadata, status, elapsed_ms: null }]), [], []);
     const { rows } = conversationLayout(source);
     if (status === "completed") {
       expect(rows.at(-2)?.kind).toBe("artifacts");
-      expect(rows.at(-1)).toMatchObject({ kind: "answer_meta", elapsedMs: 1000, answerMeta: { text: "" } });
+      expect(rows.at(-1)).toMatchObject({ kind: "answer_meta", answerMeta: { text: "", createdAt: 1000 } });
+      expect(rows.at(-1)?.elapsedMs).toBeUndefined();
     } else {
       expect(rows.at(-1)?.kind).toBe("artifacts");
       expect(rows.some(row => row.kind === "answer_meta")).toBe(false);

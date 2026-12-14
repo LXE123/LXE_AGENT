@@ -68,7 +68,7 @@
   padding: var(--space-4) var(--space-10);
   color: var(--text-soft);
 }
-.tool-batch-copy {
+.tool-batch-copy, .live-progress-copy {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -82,18 +82,18 @@
 }
 
 /* Fade only clipped previews. Keep the disclosure and errors outside the mask. */
-:is(.tool-op-argument, .thinking-preview, .tool-batch-copy) {
+:is(.tool-op-argument, .thinking-preview, .tool-batch-copy, .live-progress-copy) {
   container-type: scroll-state;
   text-align: start;
 }
-:is(.tool-op-argument, .thinking-preview, .tool-batch-copy) > span {
+:is(.tool-op-argument, .thinking-preview, .tool-batch-copy, .live-progress-copy) > span {
   display: block;
 }
 @container scroll-state(scrollable: inline-end) {
-  :is(.tool-op-argument, .thinking-preview, .tool-batch-copy) > span {
+  :is(.tool-op-argument, .thinking-preview, .tool-batch-copy, .live-progress-copy) > span {
     mask-image: linear-gradient(to right, black calc(100% - 3em), transparent);
   }
-  :is(.tool-op-argument, .thinking-preview, .tool-batch-copy):dir(rtl) > span {
+  :is(.tool-op-argument, .thinking-preview, .tool-batch-copy, .live-progress-copy):dir(rtl) > span {
     mask-image: linear-gradient(to left, black calc(100% - 3em), transparent);
   }
 }
@@ -247,5 +247,4 @@
   min-height: 24px;
   flex-wrap: wrap;
 }
-.answer-footer .message-meta time,
-.answer-footer .message-meta-duration { margin-inline-start: var(--space-4); white-space: nowrap; }
+.answer-footer .message-meta time { margin-inline-start: var(--space-4); white-space: nowrap; }
