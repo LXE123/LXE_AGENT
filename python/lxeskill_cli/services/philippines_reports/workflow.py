@@ -105,7 +105,7 @@ def _merge_files(
             if actual != count:
                 raise PhilippinesReportError("source_count_mismatch", f"来源元数据 {field}={count}，文件实际为 {actual}")
         artifacts = built["artifacts"]
-        destination = root / uuid4().hex
+        destination = root / uuid4().hex[:12]
         published = []
         for item in artifacts:
             path = display_path(item["path"])

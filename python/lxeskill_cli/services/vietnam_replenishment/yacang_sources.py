@@ -8,7 +8,6 @@ from decimal import Decimal, InvalidOperation
 import hashlib
 import os
 from pathlib import Path
-import shutil
 from tempfile import TemporaryDirectory
 from typing import Mapping
 
@@ -23,7 +22,7 @@ from services.yacang.validation import (
     validate_inventory_sales_workbook,
     validate_warehouse_products_workbook,
 )
-from shared.filesystem import filesystem_path
+from shared.filesystem import copy_file, display_path, display_path_errors, filesystem_path, open_file
 from shared.workspace import resolve_workspace_input
 
 
@@ -85,7 +84,7 @@ def _paths(artifacts: object) -> dict[str, Path]:
         raw_path = entry.get("path")
         if not isinstance(raw_path, (str, Path)) or not str(raw_path):
             raise VietnamSourceError(f"{report} 缺少有效文件路径")
-        paths[report] = Path(raw_path)
+        paths[report] = display_path(raw_path)
 
     if set(paths) != set(_REPORTS):
         raise VietnamSourceError(f"雅仓导出报表不齐，实际为 {sorted(paths)}")
@@ -108,7 +107,7 @@ def _read_rows(path: Path, report: str, *, current_skus: set[str] | None = None)
     headers = _HEADERS[report]
     records: dict[str, dict[str, object]] = {}
     first_rows: dict[str, int] = {}
-    with filesystem_path(path).open("rb") as source:
+    with open_file(path, "rb") as source:
         workbook = load_workbook(source, read_only=True, data_only=False)
         try:
             sheet = workbook.worksheets[0]
@@ -221,11 +220,12 @@ def load_vietnam_files(*, sales: str, inventory: str, products: str) -> VietnamS
         hashes = {}
         for report, path in paths.items():
             try:
-                if not path.is_file() or path.suffix.lower() != ".xlsx":
-                    raise VietnamSourceError(f"{report} 必须是存在的 XLSX 文件: {path}")
+                with display_path_errors():
+                    if not filesystem_path(path).is_file() or path.suffix.lower() != ".xlsx":
+                        raise VietnamSourceError(f"{report} 必须是存在的 XLSX 文件: {path}")
                 snapshot = Path(temporary) / f"{report}.xlsx"
-                shutil.copyfile(filesystem_path(path), snapshot)
-                with snapshot.open("rb") as stream:
+                copy_file(path, snapshot, atomic=False)
+                with open_file(snapshot, "rb") as stream:
                     hashes[report] = hashlib.file_digest(stream, "sha256").hexdigest()
                 artifacts.append({
                     "report": report, "path": snapshot,

@@ -61,6 +61,90 @@ def test_reader_wrapping_native_path_error_keeps_actual_detail(monkeypatch):
     assert "read refused" in str(caught.value)
 
 
+@pytest.mark.parametrize(("raw", "expected"), [
+    (r"\\?\C:\foo\broken.xlsx", r"C:\foo\broken.xlsx"),
+    (r"\\?\UNC\server\share\broken.xlsx", r"\\server\share\broken.xlsx"),
+    (r"\\?\unc\server\share\broken.xlsx", r"\\server\share\broken.xlsx"),
+])
+def test_reader_value_error_displays_workbook_path(monkeypatch, raw, expected):
+    monkeypatch.setattr(fs, "os", SimpleNamespace(name="nt", fspath=os.fspath))
+    detail = "Unable to read workbook: could not read workbook from "
+    with pytest.raises(ValueError) as caught, fs.display_path_errors():
+        raise ValueError(f"{detail}{raw}.")
+    assert str(caught.value) == f"{detail}{expected}."
+
+
+@pytest.mark.parametrize("explicit_cause", [True, False], ids=["cause", "context"])
+def test_reader_error_chain_preserves_detail(monkeypatch, explicit_cause):
+    monkeypatch.setattr(fs, "os", SimpleNamespace(name="nt", fspath=os.fspath))
+    reader = ValueError(r"bad worksheet in \\?\uNc\server\share\book.xlsx", 17)
+    wrapper = RuntimeError(r"opening \\?\d:\input failed; keep \\?\label")
+    with pytest.raises(RuntimeError) as caught, fs.display_path_errors():
+        try:
+            raise reader
+        except ValueError as error:
+            reader_traceback = error.__traceback__
+            if not explicit_cause:
+                raise wrapper
+        raise wrapper from reader
+    assert caught.value is wrapper
+    assert str(wrapper) == r"opening d:\input failed; keep \\?\label"
+    assert wrapper.__cause__ is (reader if explicit_cause else None)
+    assert wrapper.__context__ is (None if explicit_cause else reader)
+    assert reader.__traceback__ is reader_traceback
+    assert reader.args == (r"bad worksheet in \\server\share\book.xlsx", 17)
+
+
+def test_grouped_native_path_error_with_cyclic_cause(monkeypatch):
+    monkeypatch.setattr(fs, "os", SimpleNamespace(name="nt", fspath=os.fspath))
+    native = OSError(errno.EACCES, r"cannot move \\?\C:\input", r"\\?\C:\input",
+                     None, r"\\?\unc\server\share\output")
+    group = BaseExceptionGroup("cleanup failed", [KeyboardInterrupt(), native])
+    native.__cause__ = group
+    with pytest.raises(BaseExceptionGroup) as caught, fs.display_path_errors():
+        raise group
+    assert caught.value is group
+    assert native.__cause__ is group
+    assert native.errno == errno.EACCES
+    assert native.args == (errno.EACCES, r"cannot move C:\input")
+    assert native.strerror == native.args[1]
+    assert native.filename == r"C:\input"
+    assert native.filename2 == r"\\server\share\output"
+
+
+def test_cleanup_group_sanitizes_its_own_message_and_keeps_exception_links(monkeypatch):
+    monkeypatch.setattr(fs, "os", SimpleNamespace(name="nt", fspath=os.fspath))
+    native = PermissionError(errno.EACCES, "locked", r"\\?\C:\report.xlsx")
+    cleanup = fs.AtomicCleanupError(r"unlink \\?\C:\report.xlsx failed", [native])
+    cleanup.add_note("during cleanup")
+    outer = ExceptionGroup("could not publish", [cleanup])
+    native.__context__ = outer
+    original = RuntimeError("write failed")
+    with pytest.raises(ExceptionGroup) as caught, fs.display_path_errors():
+        raise outer from original
+    group = caught.value
+    child, = group.exceptions
+    assert isinstance(child, fs.AtomicCleanupError)
+    assert child.message == child.args[0] == r"unlink C:\report.xlsx failed"
+    assert child.__notes__ == ["during cleanup"]
+    assert child.exceptions == (native,)
+    assert native.filename == r"C:\report.xlsx"
+    assert native.__context__ is group
+    assert group.__cause__ is original and group.__suppress_context__
+    assert group.__context__ is None
+
+
+def test_group_as_cause_displays_ordinary_unc_path(monkeypatch):
+    monkeypatch.setattr(fs, "os", SimpleNamespace(name="nt", fspath=os.fspath))
+    cause = BaseExceptionGroup(r"cleanup \\?\UNC\server\share", [KeyboardInterrupt()])
+    primary = RuntimeError("write failed")
+    with pytest.raises(RuntimeError) as caught, fs.display_path_errors():
+        raise primary from cause
+    assert caught.value is primary
+    assert str(primary.__cause__) == r"cleanup \\server\share (1 sub-exception)"
+    assert primary.__cause__.exceptions == cause.exceptions
+
+
 def test_relative_path_normalized_before_filesystem_access(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "inner").mkdir()

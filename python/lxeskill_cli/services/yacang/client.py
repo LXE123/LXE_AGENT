@@ -11,6 +11,7 @@ import time
 from urllib.parse import urlsplit
 import requests
 from PIL import Image
+from shared.filesystem import display_path_errors, open_file
 from .contracts import REPORTS, export_parameters
 from .errors import YacangError, safe_remote_detail
 
@@ -179,7 +180,7 @@ class YacangClient:
                 if response.status_code != 200:
                     self._http_error(response.status_code, f"HTTP {response.status_code}: {self._body(response)}", "download")
                 size, digest = 0, hashlib.md5(usedforsecurity=False)
-                with destination.open("xb") as output:
+                with display_path_errors(), open_file(destination, "xb") as output:
                     for chunk in response.iter_content(65536):
                         size += len(chunk)
                         if size > MAX_XLSX_BYTES:

@@ -48,7 +48,7 @@ def validate_download(folder, body, report, **kwargs):
         return validate(body, report, **kwargs)
     except Exception as exc:
         # Quarantine for diagnosis only; never register this path in artifacts/files.
-        path = folder / ('.rejected-' + report + '-' + uuid.uuid4().hex + '.bin')
+        path = folder / ('.rejected-' + report + '-' + uuid.uuid4().hex[:12] + '.bin')
         try:
             atomic_write_bytes(path, body, file_mode=0o600)
         except OSError as write_error:
@@ -68,7 +68,7 @@ async def execute(arguments):
             context = await get_auth_context(purpose='brazil_overseas_export')
             client = BrazilClient(context)
             with warehouse_export_lock(context.account):
-                folder = dataset_dir("mabang_brazil_exports",account_digest(context.account),uuid.uuid4().hex)
+                folder = dataset_dir("mabang_brazil_exports", account_digest(context.account)[:12], uuid.uuid4().hex[:12])
                 ensure_dir(folder, exist_ok=False)
                 queried_pages = 0
                 for task in tasks:

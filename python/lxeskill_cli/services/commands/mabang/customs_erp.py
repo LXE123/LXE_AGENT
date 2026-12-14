@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import shutil
 from collections import OrderedDict
 from dataclasses import asdict
 from datetime import datetime, timezone
@@ -18,6 +17,10 @@ from services.commands.mabang import download_fba_delivery_csv as delivery
 from services.commands.mabang.customs_prices import PriceMatchError, candidate_details, key, match_price, number, read_prices
 from services.commands.mabang.erp_http import ErpHttpError, request_json
 from services.commands.mabang.shipment_quantity_validation import _read_delivery_rows
+from shared.filesystem import (
+    atomic_open, atomic_write_text, copy_file, display_path, display_path_errors, ensure_dir,
+    filesystem_path, read_bytes,
+)
 
 API_PATH = "/api/v1/erp/customs-declarations/preview"
 API_SCHEMA = "lxe.erp.customs-preview.v1"
@@ -29,11 +32,19 @@ def _json(value):
 
 
 def _sha(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    return hashlib.sha256(read_bytes(path)).hexdigest()
 
 
 def read_actual_lines(path):
-    headers, rows = _read_delivery_rows(path)
+    source = filesystem_path(path)
+    try:
+        with display_path_errors():
+            headers, rows = _read_delivery_rows(source)
+    except (FileNotFoundError, RuntimeError) as exc:
+        # The CSV reader embeds its input path in missing-file and encoding diagnostics.
+        if len(exc.args) == 1 and isinstance(exc.args[0], str):
+            exc.args = (exc.args[0].replace(str(source), str(display_path(path))),)
+        raise
     if any(name not in headers for name in ("MSKU", "MSKU发货量")):
         raise ValueError(f"{path.name} 缺少 MSKU 或 MSKU发货量列")
     quantities = {}
@@ -158,13 +169,24 @@ def declaration_rows(prices, shipment, *, price_diagnostics=None):
 def _freeze(path, directory, label, files):
     path = template.resolve_workspace_input(path)
     target = directory / f"{label}{path.suffix.lower()}"
-    shutil.copy2(path, target)
+    copy_file(path, target, atomic=False, preserve_metadata=True)
     files.append({"name": target.name, "sha256": _sha(target), "original_path": str(path)})
     return target
 
 
 def _report(directory, erp, summary, errors, price_diagnostics=()):
+    path = directory / "quantity_review.xlsx"
     workbook = Workbook()
+    try:
+        _populate_report(workbook, erp, summary, errors, price_diagnostics)
+        with atomic_open(path, "wb") as stream:
+            workbook.save(stream)
+    finally:
+        workbook.close()
+    return path
+
+
+def _populate_report(workbook, erp, summary, errors, price_diagnostics):
     sheet = workbook.active
     sheet.title = "型号缺货预览"
     sheet.append(["SP", "厂家", "型号", "计划量", "实发量", "缺货量", "多发量"])
@@ -207,10 +229,6 @@ def _report(directory, erp, summary, errors, price_diagnostics=()):
     for sheet in workbook:
         sheet.freeze_panes = "A2"
         sheet.auto_filter.ref = sheet.dimensions
-    path = directory / "quantity_review.xlsx"
-    workbook.save(path)
-    workbook.close()
-    return path
 
 
 def preview(arguments):
@@ -222,8 +240,7 @@ def preview(arguments):
     if len(paths) > 1 and arguments.get("consignment_excel"):
         raise ValueError("多 SP 模式请按 SP 单号准备本地 WMS 装箱资料")
     root = template.resolve_workspace_input(arguments.get("output_dir") or template.DEFAULT_OUTPUT_DIR)
-    directory = root / f"preview-{uuid4().hex}"
-    directory.mkdir(parents=True)
+    directory = ensure_dir(root / f"preview-{uuid4().hex[:12]}", exist_ok=False)
     files, sources, shipments = [], [], []
     template_path = _freeze(arguments.get("template_xlsx") or "", directory, "template", files)
     for index, (path, sp) in enumerate(zip(paths, numbers)):
@@ -263,7 +280,8 @@ def preview(arguments):
         try:
             if template.extract_destination_country_from_filename(original) != shipment["country"]:
                 raise ValueError(f"{original.name} 目的国与 ERP 不一致")
-            prices = read_prices(directory / source["input_name"])
+            with display_path_errors():
+                prices = read_prices(filesystem_path(directory / source["input_name"]))
             rows = declaration_rows(prices, shipment, price_diagnostics=price_diagnostics)
             weight_path = template._resolve_consignment_excel_path(shipment["packing_sp_no"], arguments.get("consignment_excel"))
             weight_path = _freeze(weight_path, directory, f"weight-{index}", files)
@@ -303,7 +321,7 @@ def preview(arguments):
     serialized = _json(data)
     digest = hashlib.sha256(serialized.encode()).hexdigest()
     preview_path = directory / f"{digest}.json"
-    preview_path.write_text(serialized, encoding="utf-8")
+    atomic_write_text(preview_path, serialized)
     result = {"success": not errors, "status": "blocked" if errors else "confirmation_required" if row_count else "no_shipment",
             "can_generate": data["can_generate"], "preview_path": str(preview_path),
             "validation_report_xlsx": str(report), "model_summary": summary, "issues": errors,
@@ -316,7 +334,7 @@ def preview(arguments):
 
 def fill(preview_path):
     path = template.resolve_workspace_input(preview_path)
-    serialized = path.read_bytes()
+    serialized = read_bytes(path)
     if hashlib.sha256(serialized).hexdigest() != path.stem:
         raise ValueError("报关预览已损坏或被修改，请重新预览")
     data = json.loads(serialized)
@@ -350,9 +368,7 @@ def render(bundles, template_path, directory, data, preview_path):
     total_amount = template.calculate_total_amount(rows)
     upper = template.amount_to_chinese_upper_rmb(total_amount)
     output = directory / template._build_output_filename(sp_nos)
-    temporary = output.with_suffix(".tmp.xlsx")
-    shutil.copy2(template_path, temporary)
-    workbook = template._load_workbook(temporary)
+    workbook = template._load_workbook(template_path)
     try:
         sheet = workbook[template.DECLARATION_ELEMENTS_SHEET]
         header = template._find_target_header_row(sheet)
@@ -363,12 +379,12 @@ def render(bundles, template_path, directory, data, preview_path):
             weight_allocation=template._combine_weight_allocations(bundles), box_count=box_count)
         formula_sheets = template._fill_formula_sheets(workbook, row_count=len(rows))
         template._write_uppercase_amount(workbook, upper)
-        workbook.save(temporary)
+        with atomic_open(output, "wb") as stream:
+            workbook.save(stream)
     finally:
         workbook.close()
-    temporary.replace(output)
-    return {"success": True, "output_xlsx": str(output), "preview_path": preview_path,
-            "validation_report_xlsx": str(directory / "quantity_review.xlsx"), "model_summary": data["model_summary"],
+    return {"success": True, "output_xlsx": str(display_path(output)), "preview_path": str(display_path(preview_path)),
+            "validation_report_xlsx": str(display_path(directory / "quantity_review.xlsx")), "model_summary": data["model_summary"],
             "sp_nos": sp_nos, "destination_country": bundles[0].destination_country,
             "quantity_basis": "erp_preview", "row_count": len(rows), "box_count": box_count,
             "total_gross_weight": float(sum(b.consignment_weight_info.total_gross_weight for b in bundles)),

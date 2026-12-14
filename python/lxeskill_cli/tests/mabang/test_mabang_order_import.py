@@ -11,8 +11,30 @@ from lxeskill import cli
 from services.commands.mabang import order_import_generate as command
 from services.mabang.order_import import workflow
 from services.mabang.order_import.workbook import OrderImportWorkbookError, generate_order_workbook
+from shared import workspace
 from shared.filesystem import copy_file, filesystem_path, open_file, read_bytes
 from order_import_test_helpers import LAYOUTS, TEMPLATE, interfere_with_publication, open_sheet, rows, source_workbook
+
+
+def test_long_source_and_export_directory(long_dir, monkeypatch):
+    source = long_dir / "备货.xlsx"
+    source_workbook(filesystem_path(source), "vietnam", {"AQ1": None})
+    monkeypatch.setattr(workspace, "_artifact_root", long_dir)
+    run_id = workflow.uuid4()
+    monkeypatch.setattr(workflow, "uuid4", lambda: run_id)
+    result = workflow.run(country="vietnam", input_xlsx=str(source))
+    artifact, = result["artifacts"]
+    path = Path(artifact["path"])
+    assert path.is_relative_to(long_dir)
+    assert re.fullmatch("[0-9a-f]{12}", path.parent.name)
+    assert "\\\\?\\" not in str(path)
+    with open_file(path) as stream, open_sheet(stream) as sheet:
+        assert rows(sheet) == [("SKU-A", 0, 5)]
+    original = read_bytes(path)
+    with pytest.raises(FileExistsError) as collision:
+        workflow.run(country="vietnam", input_xlsx=str(source))
+    assert collision.value.filename == str(path.parent)
+    assert read_bytes(path) == original
 
 
 def test_long_template_and_output_are_validated_before_publication(long_dir, monkeypatch):

@@ -111,7 +111,9 @@ def run_with_events(arguments, on_event):
         account_id = hashlib.sha256(account.encode()).hexdigest()
         root = ensure_dir(dataset_dir("mabang_tms_exports", account_id))
         locks.enter_context(interprocess_lock(root / ".export.lock", timeout_seconds=0))
-        folder = root / uuid.uuid4().hex
+        # Shorten only new output paths. Older CLIs still lock the full account digest.
+        output_root = ensure_dir(dataset_dir("mabang_tms_exports", account_id[:12]))
+        folder = output_root / uuid.uuid4().hex[:12]
         ensure_dir(folder, parents=False, exist_ok=False)
         client = TmsClient(account, password)
         client.login()

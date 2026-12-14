@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
+from contextlib import suppress
 from datetime import datetime
 import json
 import posixpath
@@ -20,6 +21,10 @@ from openpyxl import load_workbook
 from openpyxl.utils.cell import column_index_from_string, get_column_letter
 
 from shared.datasets import dataset_dir
+from shared.filesystem import (
+    atomic_open, display_path_errors, ensure_dir, filesystem_path, open_file, remove_file,
+    replace_path, resolve_display_path,
+)
 from .auth import BASE_URL, AuthError, Credentials
 from .state import AuthStore
 
@@ -55,7 +60,8 @@ def _header(value: Any) -> str:
 
 def validate_workbook(path: Path) -> dict[str, Any]:
     try:
-        workbook = load_workbook(path, read_only=True, data_only=True)
+        with display_path_errors():
+            workbook = load_workbook(filesystem_path(path), read_only=True, data_only=True)
     except Exception as exc:
         raise AuthError("invalid_workbook", f"下载文件不是可读取的 XLSX: {type(exc).__name__}: {exc}") from exc
     try:
@@ -112,8 +118,9 @@ def _record_key(record: dict[str, Any]) -> tuple[str, str]:
     return goods_no, _time_key(record.get("createTime"))
 
 
+@display_path_errors()
 def _workbook_identity_columns(path: Path) -> tuple[str, int, int, int]:
-    workbook = load_workbook(path, read_only=True, data_only=False)
+    workbook = load_workbook(filesystem_path(path), read_only=True, data_only=False)
     try:
         candidates = []
         for sheet in workbook.worksheets:
@@ -142,7 +149,7 @@ def _write_filtered_workbook(source: Path, target: Path, sheet_name: str,
     package_rel_ns = "http://schemas.openxmlformats.org/package/2006/relationships"
     sheet_tag = f"{{{main_ns}}}sheet"
     relationship_tag = f"{{{package_rel_ns}}}Relationship"
-    with ZipFile(source, "r") as original:
+    with open_file(source) as input_stream, ZipFile(input_stream) as original:
         workbook_xml = ElementTree.fromstring(original.read("xl/workbook.xml"))
         sheet = next((node for node in workbook_xml.iter(sheet_tag) if node.attrib.get("name") == sheet_name), None)
         if sheet is None:
@@ -196,7 +203,7 @@ def _write_filtered_workbook(source: Path, target: Path, sheet_name: str,
                 auto_filter.attrib["ref"] = f"{match.group(1)}:{match.group(2)}{final_row}"
         filtered_sheet = ElementTree.tostring(sheet_xml, encoding="utf-8", xml_declaration=True)
 
-        with ZipFile(target, "w", compression=ZIP_DEFLATED) as filtered:
+        with atomic_open(target) as output, ZipFile(output, "w", compression=ZIP_DEFLATED) as filtered:
             for info in original.infolist():
                 filtered.writestr(info, filtered_sheet if info.filename == sheet_path else original.read(info.filename))
 
@@ -222,7 +229,8 @@ def filter_enabled_rows(source: Path, target: Path, records: list[dict[str, Any]
         raise AuthError("identity_mapping_failed", f"启用列表存在无法唯一关联的商品编码/创建时间键（{len(duplicate_keys)} 组）")
 
     sheet_name, header_row, code_column, time_column = _workbook_identity_columns(source)
-    workbook = load_workbook(source, data_only=False)
+    with display_path_errors():
+        workbook = load_workbook(filesystem_path(source), data_only=False)
     try:
         sheet = workbook[sheet_name]
         if any(cell.data_type == "f" for workbook_sheet in workbook.worksheets
@@ -395,38 +403,33 @@ class GoodsExporter:
                         if response.status == 401 and authenticated_download:
                             self._reject_token(token, detail)
                         raise AuthError("download_failed", detail)
-                    directory = dataset_dir("shangman_goods_export", uuid4().hex)
-                    directory.mkdir(parents=True, exist_ok=False)
+                    directory = ensure_dir(dataset_dir("shangman_goods_export", uuid4().hex[:12]), exist_ok=False)
                     filename = f"上马-商品-{datetime.now(ZoneInfo('Asia/Shanghai')):%Y%m%d-%H%M%S}.xlsx"
                     target = directory / filename
                     temporary = directory / ".download.xlsx"
                     filtered = directory / ".filtered.xlsx"
-                    with temporary.open("wb") as output:
+                    with display_path_errors(), open_file(temporary, "wb") as output:
                         async for chunk in response.content.iter_chunked(65536):
                             output.write(chunk)
                 metadata = validate_workbook(temporary)
                 enabled_rows = await self._enabled_goods(session, headers, token)
             filtered_metadata = filter_enabled_rows(temporary, filtered, enabled_rows)
             final_metadata = validate_workbook(filtered)
-            filtered.replace(target)
-            temporary.unlink(missing_ok=True)
-            return {"success": True, "status": "completed", "artifact_path": str(target.resolve()),
+            replace_path(filtered, target)
+            remove_file(temporary)
+            return {"success": True, "status": "completed", "artifact_path": str(resolve_display_path(target)),
                     "filename": filename, "source": "shangman_goods_export", **metadata,
                     **filtered_metadata, "sheet_names": final_metadata["sheet_names"],
                     "data_sheet": final_metadata["data_sheet"],
                     "notice": "启用商品筛选后，报表包含完整表头，但没有商品数据行。" if filtered_metadata["row_count"] == 0 else ""}
         except Exception as exc:
-            if temporary is not None:
-                temporary.unlink(missing_ok=True)
-            if filtered is not None:
-                filtered.unlink(missing_ok=True)
-            if target is not None:
-                target.unlink(missing_ok=True)
+            for path in (temporary, filtered, target):
+                if path is not None:
+                    with suppress(OSError):
+                        remove_file(path)
             if directory is not None:
-                try:
-                    directory.rmdir()
-                except OSError:
-                    pass
+                with suppress(OSError):
+                    filesystem_path(directory).rmdir()
             message = str(exc) if isinstance(exc, AuthError) else f"{type(exc).__name__}: {exc}"
             # Signed download queries and runtime tokens must not enter terminal output.
             message = _safe_urls(message)

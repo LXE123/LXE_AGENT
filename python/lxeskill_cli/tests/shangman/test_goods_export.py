@@ -16,6 +16,8 @@ from openpyxl import Workbook
 from services.shangman import goods_export as exports
 from services.shangman.auth import AuthError, Credentials, LoginToken
 from services.shangman.state import AuthStore, atomic_json, read_json
+from shared import workspace
+from shared.filesystem import filesystem_path
 
 
 def workbook_bytes(*, empty=False, bilingual=False, bad_dimensions=False, bad_headers=False):
@@ -158,7 +160,8 @@ def server(context, monkeypatch):
 
 
 @pytest.mark.parametrize("options", [{}, {"bilingual": True}, {"bad_dimensions": True}, {"empty": True}])
-def test_real_http_chain_preserves_official_rows_and_does_not_leak_auth(context, server, options):
+def test_real_http_chain_preserves_official_rows_and_does_not_leak_auth(context, server, options, long_dir, monkeypatch, caplog):
+    monkeypatch.setattr(workspace, "_artifact_root", long_dir)
     server["xlsx"] = workbook_bytes(**options)
     if options.get("empty"):
         server["list_rows"] = []
@@ -166,7 +169,7 @@ def test_real_http_chain_preserves_official_rows_and_does_not_leak_auth(context,
     assert result["success"], result
     path = Path(result["artifact_path"])
     from openpyxl import load_workbook
-    output = load_workbook(path, data_only=False)
+    output = load_workbook(filesystem_path(path), data_only=False)
     sheet = output[output.sheetnames[0]]
     headers = [exports._header(cell.value) for cell in sheet[1]]
     assert sheet.max_column == len(sorted(exports.REQUIRED_HEADERS))
@@ -176,7 +179,12 @@ def test_real_http_chain_preserves_official_rows_and_does_not_leak_auth(context,
         assert sheet.cell(2, headers.index("有效库存") + 1).number_format == "0.00"
     output.close()
     assert path.name.startswith("上马-商品-")
-    assert path.parent.parent == context[2] / "artifacts/shangman/indonesia"
+    assert path.parent.parent == long_dir / "shangman/indonesia"
+    assert re.fullmatch("[0-9a-f]{12}", path.parent.name)
+    credentials, store, _ = context
+    assert store.root.parts[-2:] == ("shangman", credentials.account_id)
+    assert re.fullmatch("[0-9a-f]{64}", credentials.account_id)
+    assert "\\\\?\\" not in result["artifact_path"] and "\\\\?\\" not in caplog.text
     assert result["row_count"] == (0 if options.get("empty") else 1)
     assert bool(result["notice"]) == bool(options.get("empty"))
     assert len(server["calls"]) == 3
@@ -190,7 +198,7 @@ def test_real_http_chain_preserves_official_rows_and_does_not_leak_auth(context,
     method, endpoint, list_headers = server["calls"][2]
     assert method == "GET" and endpoint.startswith(exports.LIST_PATH + "?status=2&current=1&size=500")
     assert list_headers["Blade-Auth"] == "bearer private-token"
-    assert not list(path.parent.glob(".*.xlsx"))
+    assert list(filesystem_path(path.parent).iterdir()) == [filesystem_path(path)]
     assert "private-token" not in json.dumps(result)
     assert "signed-private-value" not in json.dumps(result)
 
@@ -445,6 +453,23 @@ def test_enabled_list_business_failure_publishes_nothing(context, server):
     assert "actual list business failure" in result["error"]["message"]
     assert not list((context[2] / "artifacts").rglob("*.xlsx"))
     assert len([call for call in server["calls"] if call[1].startswith(exports.LIST_PATH)]) == 1
+
+
+def test_cleanup_failure_keeps_original_download_diagnostic(server, long_dir, monkeypatch):
+    monkeypatch.setattr(workspace, "_artifact_root", long_dir)
+    server["xlsx"] = b"not a zip file"
+    unlink = Path.unlink
+
+    def deny_download_cleanup(path, *args, **kwargs):
+        if path.name == ".download.xlsx":
+            raise PermissionError(13, "cleanup denied", str(path))
+        return unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", deny_download_cleanup)
+    result = exports.run({})
+    assert result["error"]["code"] == "invalid_workbook"
+    assert "BadZipFile" in result["error"]["message"]
+    assert "\\\\?\\" not in result["error"]["message"]
 
 
 def test_sequential_invocations_use_new_loops_and_unique_output_directories(context, server):

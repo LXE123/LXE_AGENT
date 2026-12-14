@@ -9,8 +9,10 @@ import pytest
 from services.browser.workflows import amazon_fba_shipment_files as fba_shipment_tools
 from services.commands.mabang import download_wms_consignment_excel as cli
 from services.mabang.amazon.fba import consignment_excel as consignment_source
+from services.mabang.amazon.fba import consignment_paths
 import services.mabang.auth as mabang_auth
 import services.mabang.amazon.fba.wms as wms_module
+from shared.filesystem import filesystem_path, resolve_display_path
 from shared.workspace import workspace_root
 
 
@@ -361,9 +363,14 @@ def test_split_four_boxes_does_not_create_split_files(tmp_path):
     assert not (tmp_path / "SP260226004-1.xlsx").exists()
 
 
-def test_split_six_boxes_creates_five_plus_one(tmp_path):
-    excel_path = tmp_path / "SP260226004.xlsx"
-    _write_consignment_excel(excel_path, 6)
+def test_split_six_boxes_creates_five_plus_one(tmp_path, long_dir, monkeypatch):
+    source = tmp_path / "source.xlsx"
+    _write_consignment_excel(source, 6)
+    cache = long_dir / "WMS 资料"
+    monkeypatch.setattr(consignment_paths, "dataset_dir", lambda name: cache)
+    excel_path = wms_module._save_excel("SP260226004", source.read_bytes(), 'attachment; filename="pack.xlsx"')
+    assert excel_path == cache / "SP260226004.xlsx"
+    assert consignment_source.find_consignment_excel("sp260226004") == excel_path
 
     payload = cli.split_consignment_excel_by_box(excel_path)
 
@@ -371,8 +378,9 @@ def test_split_six_boxes_creates_five_plus_one(tmp_path):
     assert payload["split_required"] is True
     paths = [Path(path) for path in payload["split_excel_paths"]]
     assert [path.name for path in paths] == ["SP260226004-1.xlsx", "SP260226004-2.xlsx"]
-    _assert_split_file(paths[0], expected_box_count=5)
-    _assert_split_file(paths[1], expected_box_count=1)
+    assert all(path.parent == resolve_display_path(cache) for path in paths)
+    _assert_split_file(filesystem_path(paths[0]), expected_box_count=5)
+    _assert_split_file(filesystem_path(paths[1]), expected_box_count=1)
 
 
 def test_split_ten_boxes_creates_two_even_files(tmp_path):

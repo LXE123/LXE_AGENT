@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 import aiohttp
 
+from shared.filesystem import atomic_write_bytes
 from shared.infra.net import erp_http_session
 from shared.logging import get_logger
 
@@ -181,7 +182,7 @@ def _save_excel(ship_no: str, body: bytes, content_disposition: str) -> Path:
     filename = _content_filename(content_disposition)
     suffix = ".xlsx" if filename.lower().endswith(".xlsx") else ".xls"
     target = excel_dir / f"{ship_no}{suffix}"
-    target.write_bytes(body)
+    atomic_write_bytes(target, body)
     return target
 
 
