@@ -5,6 +5,26 @@ const { checkBorderlessLayer } = require('./borderless-layers.cjs');
 module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,focus,settle,state}) => {
   const textClick = async text => { await js(`Array.from(document.querySelectorAll('button')).find(e=>e.textContent===${JSON.stringify(text)}).click()`); await settle(); };
   if (suite === 'conversation-window') {
+    await step('a steering bubble stays in place when activity arrives before the send receipt', async () => {
+      await win.loadURL(new URL('../features/sessions/window-fixture.html?steering', url).href);
+      const selector = '[data-conversation-row="user:followup"]';
+      await waitFor(`Boolean(document.querySelector('${selector}'))`, 'pending follow-up');
+      await js(`window.followup = document.querySelector('${selector}'); document.fonts.ready`);
+      await settle();
+      for (const stage of ['activity', 'receipt', 'reply', 'history']) {
+        await textClick(stage);
+        const waiting = stage === 'activity' || stage === 'receipt';
+        assert.equal(await js(`document.querySelectorAll('${selector}').length`), 1, `${stage}: one follow-up`);
+        assert.ok(await js('followup.isConnected'), `${stage}: original bubble retained`);
+        assert.equal(await js("!!followup.querySelector('.optimistic-message-state')"), waiting, `${stage}: delivery status`);
+        assert.equal(await js('followup.nextElementSibling.dataset.conversationRow'), waiting ? 'status:turn' : 'review', `${stage}: follow-up precedes the response`);
+        await waitFor(`(() => {
+          const box = followup.getBoundingClientRect();
+          return Math.abs(box.top - followup.previousElementSibling.getBoundingClientRect().bottom) <= 1
+            && Math.abs(followup.nextElementSibling.getBoundingClientRect().top - box.bottom) <= 1;
+        })()`, `${stage}: no gap or overlap after virtual rows are measured`);
+      }
+    });
     await step('long user messages fold by rendered height and keep the full text available', async () => {
       await win.loadURL(new URL('../features/sessions/process-fixture.html', url).href);
       const preview = "document.querySelector('.user-message-preview')";

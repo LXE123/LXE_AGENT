@@ -143,7 +143,8 @@ export function composeConversationRows(projection: ConversationHistoryProjectio
   if (!live.length && !pending.length) return projection.rows;
   const groups = new Map(projection.groups);
   const metadata = new Map(projection.turns);
-  const liveInputs = new Set(live.map(turn => turn.client_message_id));
+  // Unread steering can become a queued turn of its own before the original receipt arrives.
+  const inputTurns = new Map(live.map(turn => [turn.client_message_id, turn.turn_id]));
   for (const turn of live) {
     const key = `turn:${turn.turn_id}`;
     const saved = groups.get(key)?.content ?? [];
@@ -155,9 +156,16 @@ export function composeConversationRows(projection: ConversationHistoryProjectio
     const userIndex = rows.findIndex(row => row.item?.kind === "user" && !row.item.steering);
     if (userIndex < 0) rows.unshift(userRow(turn.turn_id, groupId, turn, created, state));
     else if (state === "queued") rows[userIndex] = { ...rows[userIndex]!, status: state };
+    // Both the stream and the steering notification can precede the send receipt.
+    // Attach the pending input to its existing row before publishing any virtual list keys.
+    if (pending.length || turn.steering?.length) {
+      for (const { item } of rows) {
+        if (item?.kind === "user" && item.client_message_id) inputTurns.set(item.client_message_id, turn.turn_id);
+      }
+    }
     for (const input of turn.steering ?? []) {
-      if (state === "completed" || liveInputs.has(input.client_message_id)
-        || rows.some(row => row.item?.kind === "user" && row.item.client_message_id === input.client_message_id)) continue;
+      if (state === "completed" || inputTurns.has(input.client_message_id)) continue;
+      inputTurns.set(input.client_message_id, turn.turn_id);
       rows.push(userRow(turn.turn_id, groupId, input, input.created_at, isSettled(state) ? state : "steering", true));
     }
     const liveMeta: ConversationTurnMeta = { ...meta, turn_id: turn.turn_id, status: state, revision: turn.stream?.revision ?? 0,
@@ -170,7 +178,7 @@ export function composeConversationRows(projection: ConversationHistoryProjectio
   for (const send of pending) {
     const id = `user:${send.pendingId}`;
     const saved = projection.users.get(send.pendingId) ?? projection.byId.get(id);
-    const turnId = saved?.turnId || send.turnId || live.find(turn => turn.client_message_id === send.pendingId)?.turn_id || "";
+    const turnId = saved?.turnId || inputTurns.get(send.pendingId) || send.turnId || "";
     const newRow = userRow(turnId, saved?.groupId ?? `pending:${send.pendingId}`,
       { ...send, client_message_id: send.pendingId, message_id: send.messageId }, send.createdAt,
       send.error ? "error" : send.steering ? "steering" : send.turnId ? "accepted" : "sending", send.steering);
