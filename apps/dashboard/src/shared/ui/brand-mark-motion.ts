@@ -80,11 +80,18 @@ export function motionAllowed() {
   return document.visibilityState === "visible" && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
-// The body owns the bounce. The expression adds its own gesture even if
-// someone swaps eyes in Appearance. All tracks settle without an idle loop.
-const poses: Record<Shape, string[]> = {
+// Keep rotate and scale in the same order so the browser interpolates the
+// full turn, even though the first and last frames look identical.
+const spin = [
+  { transform: "rotate(0deg) scale(1)", offset: 0, easing: "ease-out" },
+  { transform: "rotate(-18deg) scale(.93)", offset: .17, easing: "cubic-bezier(.36, 0, .22, 1)" },
+  { transform: "rotate(371deg) scale(1.04)", offset: .74, easing: "ease-in-out" },
+  { transform: "rotate(357deg) scale(.99)", offset: .89, easing: "ease-out" },
+  { transform: "rotate(360deg) scale(1)", offset: 1 },
+];
+
+const poses: Record<Exclude<Shape, "x">, string[]> = {
   l: ["none", "rotate(5deg)", "translate(-4px, -8px) rotate(-11deg)", "rotate(3deg)", "none"],
-  x: ["none", "rotate(6deg) scale(1.04, .92)", "translateY(-6px) rotate(-13deg)", "rotate(-10deg)", "rotate(4deg)", "none"],
   e: ["none", "translateY(2px) scale(1.1, .88)", "translateY(-8px) rotate(-10deg)", "translateY(1px)", "translateY(-3px)", "none"],
   pudding: ["none", "translateY(5px) scale(1.14, .8)", "translateY(-11px) scale(.94, 1.1)", "scale(1.08, .9)", "scale(.96, 1.04)", "none"],
   flower: ["none", "translateY(4px) rotate(13deg)", "translateY(-8px) rotate(-14deg)", "rotate(-6deg)", "none"],
@@ -93,10 +100,22 @@ const poses: Record<Shape, string[]> = {
 
 function greeting(svg: SVGSVGElement, shape: Shape, kind: Eyes, eyes: SVGElement[], gaze: SVGElement) {
   const pose = svg.querySelector<SVGElement>(".brand-pose")!;
-  const duration = kind === "sleepy" || kind === "spark" ? 1450 : 960;
+  const duration = shape === "x" ? 1050 : kind === "sleepy" || kind === "spark" ? 1450 : 960;
   const move = (el: SVGElement, frames: string[]) =>
     el.animate(frames.map(transform => ({ transform, easing: "ease-in-out" })), { duration });
-  const motions = [move(pose, poses[shape])];
+  const motions = [shape === "x" ? pose.animate(spin, { duration }) : move(pose, poses[shape])];
+  // Keep the star on the face throughout the spin, then wink on landing.
+  if (shape === "x" && kind === "spark") {
+    const star = svg.querySelector<SVGElement>(".brand-spark")!;
+    motions.push(star.animate([
+      { transform: "translateX(0) scale(1)" },
+      { transform: "translateX(0) scale(.8)" },
+      { transform: "translateX(2px) scale(1.25)" },
+      { transform: "translateX(0) scale(1)" },
+    ], { delay: 660, duration: 390, easing: "ease-in-out" }));
+    motions.push(eyes[0].animate(blinkFrames, { ...blink.options, delay: 760 }));
+    return motions;
+  }
   const opening = svg.querySelector<SVGElement>(".brand-opening");
   if (opening) motions.push(opening.animate([0, 1, 1, 1, 0].map(opacity => ({ opacity })), { duration }));
   if (kind === "spark") {
@@ -160,7 +179,10 @@ export function attachBrandMarkMotion(svg: SVGSVGElement, playful: boolean, shap
     lastHover = now;
     play("hover");
   }
-  const hello = () => play("hello");
+  const hello = () => {
+    if (shape === "x" && svg.hasAttribute("data-greeting")) return;
+    play("hello");
+  };
   const refresh = () => { reset(); schedule(); };
   const observer = new IntersectionObserver(([entry]) => {
     if (visible === entry.isIntersecting) return;
