@@ -5,6 +5,8 @@ import { companyServerUrl } from "./rules/company-server";
 import { resolveCloudDestinationUrl } from "./cloud-destinations";
 import { isAccountPrincipalKind, type DesktopObservedDevice } from "@lxe/desktop-protocol";
 import { CloudHttpError, cloudErrorMessage, limitCloudText, parseCloudError } from "./cloud-errors";
+import { videoBinding, mediaTargets } from "./media";
+import type { MediaKind } from "@lxe/desktop-protocol";
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { join } from "node:path";
@@ -256,6 +258,47 @@ export class DesktopCloudService {
         erp_actions: snapshot?.erp_actions ?? null,
       },
     };
+  }
+
+  async mediaCredentials(kind: MediaKind, provider: string, model: string, signal: AbortSignal, resume?: string | null) {
+    signal.throwIfAborted();
+    const config = this.options.config;
+    const selected = config.mediaSource(kind);
+    const target = mediaTargets[kind];
+    const personalOpenAI = kind === "image" && provider === "openai"
+      && ["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"].includes(model);
+    if (!personalOpenAI && (provider !== target.provider || model !== target.model)) {
+      throw new Error("Unsupported media model");
+    }
+    if (resume !== undefined && kind !== "video") throw new Error("Invalid resume request");
+    if (resume === null && selected !== "local") throw new Error("找不到视频任务原始凭据来源，请检查提交任务的工作目录。");
+    if (resume && !/^(cloud|local):[a-f0-9]{64}$/u.test(resume)) throw new Error("Invalid task binding");
+    const source = resume ? (resume.startsWith("cloud:") ? "cloud" : "local") : selected;
+    if (!source) throw new Error("请在「设置 → 模型设置」选择可用的图片或视频密钥来源。");
+    if (source === "local") {
+      if (kind === "image") {
+        const apiKey = config.personalImageKey(personalOpenAI ? "openai" : "volcengine");
+        if (!apiKey) throw new Error("当前图片工具缺少个人密钥，请在模型设置中添加或选择已配置的图片工具。");
+        return { apiKey };
+      }
+      const personal = config.bailianCredentials();
+      if (!personal.apiKey || !personal.workspaceId) throw new Error("请在模型设置中添加个人百炼密钥和业务空间 ID。");
+      const binding = videoBinding(personal.workspaceId);
+      if (resume && resume !== binding) throw new Error("请恢复提交任务时使用的个人百炼业务空间。");
+      return { ...personal, binding };
+    }
+    if (personalOpenAI) throw new Error("公司图片生成仅支持 Seedream，请使用 volcengine_imagegen。");
+    const generation = this.sessionGeneration;
+    const owner = this.permissionSnapshot?.observed_device;
+    const valid = () => owner && !this.stopped && !this.pendingDevice && generation === this.sessionGeneration
+      && this.belongsToChannel(owner) && this.cacheMatchesSession() && !config.cloudConfiguration().switch_in_progress;
+    if (!owner || !valid()) throw new Error("请先连接公司并验证当前身份。");
+    const result = await this.native.mediaCredential(kind, owner, signal);
+    if (!valid() || (!resume && source !== config.mediaSource(kind))) throw new NativeIdentityChanged("媒体凭据来源已变更，请重试。");
+    if (kind === "image") return { apiKey: result.apiKey };
+    const binding = videoBinding(result.workspaceId, owner);
+    if (resume && resume !== binding) throw new Error("请使用提交任务时的公司身份和百炼业务空间。");
+    return { ...result, binding };
   }
 
   allowedSkillTypes(): readonly string[] {

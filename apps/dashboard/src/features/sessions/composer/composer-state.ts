@@ -21,6 +21,7 @@ type ComposerInput = ComposerContext & {
   preparingAttachments: boolean;
   modelSetup: boolean;
   mediaKeysOnly?: boolean;
+  missingPersonalKey?: boolean;
   modelLoading: boolean;
   modelSelectable: boolean;
   modelSaving: boolean;
@@ -47,6 +48,8 @@ export function deriveComposerState(input: ComposerInput) {
 
   return {
     mode, hasDraft, modelReady, placeholder, action, canEdit,
+    showMissingPersonalKey: canEdit && !input.modelLoading && !input.modelSelectable
+      && Boolean(input.missingPersonalKey) && (!input.modelSetup || hasDraft),
     canAttach: canEdit && !input.sending,
     canChangeModel: canEdit && !input.sending && !saving && !input.modelLoading,
     canSend: canEdit && modelReady && hasDraft && !saving && !input.sending && !input.preparingAttachments,

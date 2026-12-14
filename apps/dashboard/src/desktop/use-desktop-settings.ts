@@ -46,6 +46,7 @@ export function useDesktopSettings() {
   const setError = (message: string, section?: typeof feedbackSection): void =>
     setFailure(message ? { message, section } : null);
   const error = failure && (!failure.section || failure.section === feedbackSection) ? failure.message : "";
+  const [selectingMedia, setSelectingMedia] = useState(false);
   const [appGeneration, setAppGeneration] = useState(0);
   const sectionHeadingRef = useRef<HTMLHeadingElement>(null);
   const noticeSequence = useRef(0);
@@ -197,6 +198,14 @@ export function useDesktopSettings() {
     const selected = await desktop.selectZiniaoWebDriverDirectory();
     if (selected) updateForm({ ziniaoWebDriverPath: selected });
   };
+  const selectMediaSource = async (kind: "image" | "video", source: "local" | "cloud") => {
+    if (saving || selectingMedia) return;
+    setSelectingMedia(true);
+    clearFeedback();
+    try { setSetup(await desktop.selectMediaSource(kind, source)); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e), feedbackSection); }
+    finally { setSelectingMedia(false); }
+  };
   const saveLocalCredential = (info: ModelProviderInfo): void => {
     const { provider, label } = info;
     const draft = form.credentialDrafts[provider];
@@ -295,7 +304,7 @@ export function useDesktopSettings() {
     status: "ready" as const, desktop, setup, form, baseline, enrollmentDraft, expandedProvider, health, cloud,
     onboarding: !skipWelcome && !onboardingDismissed, firstRun,
     appGeneration, settingsOpen, activeSettingsSection, activeErp, sectionHeadingRef,
-    updateCheckRequest, saveAction, saving, credentialBusy, restarting, confirmation, closeBlocked, error,
+    updateCheckRequest, saveAction, saving, selectingMedia, credentialBusy, restarting, confirmation, closeBlocked, error,
     notice: notice?.section === feedbackSection ? notice : null,
     ...enrollment.state,
     actions: {
@@ -310,7 +319,7 @@ export function useDesktopSettings() {
         setUpdateCheckRequest(value => value + 1);
       },
       clearFeedback, updateForm, save, cancelSection, cancelEnrollment: enrollment.reset, selectWorkspace, selectZiniaoApp, selectZiniaoWebDriverDirectory, openLogsDirectory,
-      selectProvider, editCredential, saveLocalCredential, deleteLocalCredential, clearIntegration,
+      selectMediaSource, selectProvider, editCredential, saveLocalCredential, deleteLocalCredential, clearIntegration,
       confirmPendingAction, cancelConfirmation: () => setConfirmation(null),
       dismissOnboarding, dismissNotice: () => setNotice(null),
       ...enrollment.actions,

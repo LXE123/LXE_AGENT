@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, mkdirSync } from "node:fs";
+import { mkdtempSync, rmSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Logger } from "@lxe/core";
@@ -217,6 +217,8 @@ test("account context and native access pin the origin, scrub diagnostics and lo
   await expect(client.request(origin,"/api/v1/desktop-updates/latest",signal)).rejects.toThrow("path");
   expect(calls).toEqual([]);
   expect(await client.query(origin,signal)).toEqual({ok:true});
+  respond = () => new Response('{"api_key":"private-fixture" malformed');
+  await expect(client.request(origin, path + "/media-credential?kind=image", signal)).rejects.toThrow("Invalid account cloud JSON response");
   const json = JSON.stringify({ ok: true });
   respond = () => new Response(json.padEnd(3 * 1024 ** 2));
   expect(await client.query(origin, signal)).toEqual({ ok: true });
@@ -236,4 +238,128 @@ test("account context and native access pin the origin, scrub diagnostics and lo
     await expect(operation()).rejects.toThrow("会话已失效"); expect(calls).toHaveLength(n);
   }
   expect(revoked).toEqual([token,token,token]);
+});
+
+test("media gets just-in-time, model-bound credentials without persisting the company secret", async () => {
+  const f = fixture();
+  const image = { kind: "image", provider: "volcengine", model: "doubao-seedream-5-5-261028" };
+  const video = { kind: "video", provider: "bailian", model: "happywan" };
+  let prohibited = false;
+  let calls = 0;
+  const cloud = f.make({ accessClient: { request: async (_, path) => {
+    if (path === "/api/v1/device-access") return {
+      response_schema: "lxe.device-access.v1", device: f.device, management_role: "member", management_version: 1,
+      managed_llm_v2: { revision: 1, default_target: null, models: [] }, managed_media_v1: [image, video],
+    };
+    calls++;
+    if (prohibited) throw new Error("revoked");
+    const target = path.includes("kind=image") ? image : video;
+    return { device: f.device, credential: { ...target, api_key: "company-fixture-" + calls,
+      workspace_id: target === video ? "ws-company" : "" } };
+  } } });
+  const signal = new AbortController().signal;
+  const picture = () => cloud.mediaCredentials("image", image.provider, image.model, signal);
+  const movie = (binding?: string) => cloud.mediaCredentials("video", video.provider, video.model, signal, binding);
+  f.config.saveLocalModelCredential({ provider: "volcengine", api_key: "personal-ark" });
+  await cloud.start();
+  try {
+    expect(f.config.state().media_sources).toEqual({ image: "local", video: "cloud" });
+    expect((await picture()).apiKey).toBe("personal-ark");
+    expect(calls).toBe(0);
+    f.config.selectMediaSource("image", "cloud");
+    await expect(cloud.mediaCredentials("image", "openai", "gpt-image-2.6-flare", signal)).rejects.toThrow("Seedream");
+    expect((await picture()).apiKey).toBe("company-fixture-1");
+    const submitted = await movie();
+    expect(submitted).toMatchObject({ apiKey: "company-fixture-2", workspaceId: "ws-company" });
+    f.config.saveLocalModelCredential({ provider: "bailian", api_key: "personal-video", workspace_id: "ws-personal" });
+    f.config.selectMediaSource("video", "local");
+    expect((await movie()).apiKey).toBe("personal-video");
+    expect((await movie("binding" in submitted ? submitted.binding : "")).apiKey).toBe("company-fixture-3");
+    prohibited = true;
+    await expect(picture()).rejects.toThrow("revoked");
+    f.config.deleteLocalModelCredential("bailian");
+    await expect(movie()).rejects.toThrow("百炼");
+    expect(calls).toBe(4);
+    expect(JSON.stringify([cloud.state(), f.config.state(), logs, f.config.environment()])).not.toContain("company-fixture-");
+    for (const file of readdirSync(join(f.root, "config"), { withFileTypes: true })) {
+      if (file.isFile()) expect(readFileSync(join(f.root, "config", file.name)).toString()).not.toContain("company-fixture-");
+    }
+  } finally { await cloud.stop(); }
+  f.restart();
+  expect(f.config.state().media_sources).toEqual({ image: "cloud", video: "local" });
+});
+
+test("deleting a chat key cannot switch to the company payer on refresh or restart", async () => {
+  const f = fixture();
+  f.config.saveLocalModelCredential({ provider: "deepseek", api_key: "personal" });
+  const cloud = f.make();
+  await cloud.start();
+  try {
+    f.config.deleteLocalModelCredential("deepseek");
+    f.setRevision("b");
+    await cloud.check();
+    expect(f.config.state()).toMatchObject({ credential_source: "local", complete: false, managed_model_configured: true });
+  } finally { await cloud.stop(); }
+  f.restart();
+  expect(f.config.state().credential_source).toBe("local");
+});
+
+test("media-only personal keys do not block automatic company chat on first use", async () => {
+  const f = fixture();
+  f.config.saveLocalModelCredential({ provider: "volcengine", api_key: "personal" });
+  const cloud = f.make();
+  await cloud.start();
+  try { expect(f.config.state()).toMatchObject({ credential_source: "cloud", complete: true }); }
+  finally { await cloud.stop(); }
+});
+
+test("account media requests are authenticated, never borrow device access, and reject stale responses", async () => {
+  const f = fixture();
+  const image = { kind: "image", provider: "volcengine", model: "doubao-seedream-5-5-261028" };
+  const device = { kind: "account_user", id: "employee-id", display_name: "Employee", wireguard_ip: "" };
+  const origin = "https://account.test";
+  let token = "a".repeat(43);
+  let replyOwner = device;
+  let requests = 0;
+  const pause = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const cloud = f.make({
+    account: { serverOrigin: origin, sessionMode: () => "account", activeToken: () => token,
+      isExpired: () => false, markSessionExpired() {} },
+    accountFetch: async (url, init) => {
+      const target = new URL(url);
+      expect(target.origin).toBe(origin);
+      expect(new Headers(init.headers).get("Authorization")).toBe("Bearer " + token);
+      if (target.pathname === "/api/v1/device-context") return Response.json({
+        response_schema: "lxe.device-context.v1", device, permission: {
+          assignment_version: 1, profile: { id: "direct", revision: 1, labels: { "zh-CN": "员工", "en-US": "Employee" } },
+          grants: { skill_types: ["default"], desktop_features: [], server_capabilities: ["image_generation"], erp_actions: [] },
+        },
+      });
+      if (target.pathname === "/api/v1/device-access") return Response.json({
+        response_schema: "lxe.device-access.v1", device, management_role: "member", management_version: 1,
+        managed_llm_v2: { revision: 1, default_target: null, models: [] }, managed_media_v1: [image],
+      });
+      expect(target.pathname).toBe("/api/v1/device-access/media-credential");
+      expect(Object.fromEntries(target.searchParams)).toEqual(image);
+      if (++requests === 3) { started.resolve(); await pause.promise; }
+      return Response.json({ device: replyOwner, credential: { ...image, api_key: "simulated-media" } });
+    },
+  });
+  const picture = () => cloud.mediaCredentials("image", image.provider, image.model, new AbortController().signal);
+  try {
+    await cloud.start();
+    expect(cloud.state().native_access?.media).toEqual(["image"]);
+    expect(requests).toBe(0);
+    expect((await picture()).apiKey).toBe("simulated-media");
+    replyOwner = { ...device, id: "different" };
+    await expect(picture()).rejects.toThrow("identity changed");
+    replyOwner = device;
+    const pending = picture();
+    await started.promise;
+    token = "b".repeat(43);
+    pause.resolve();
+    await expect(pending).rejects.toThrow("来源已变更");
+    expect(f.requests).toEqual([]);
+  } finally { pause.resolve(); await cloud.stop(); }
 });

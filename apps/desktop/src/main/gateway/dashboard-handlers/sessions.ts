@@ -58,6 +58,16 @@ export const sessionHandlers: DashboardHandlers = {
   },
 
   "sessions.send": async (call, context) => {
+    // Read the actual session selection, which may differ from the desktop default.
+    // An in-flight steering message continues a turn that already captured its key.
+    if (!call.input.steer_turn_id) {
+      const selected = await context.runtime.dashboardCall({ operation: "models.current",
+        input: call.input.session_id ? { session_id: call.input.session_id } : {} });
+      if (selected.credential_source === "local" && selected.disabled_reason === "missing API key") {
+        throw new DashboardRpcError("failed_precondition",
+          "当前对话的个人密钥已删除或未配置。请在模型设置中重新添加，或在对话框中切换到可用的公司模型。");
+      }
+    }
     const attachmentIds = call.input.attachment_ids ?? [];
     let held = false;
     let rollbackAdmission: (() => void) | undefined;

@@ -405,6 +405,7 @@ async function bootstrap(): Promise<void> {
     attachments: conversationAttachments,
     authBrowserEnvironment: () => authBrowserHost.environment(),
     cloudProxyEnvironment: () => cloudProxy.environment(account.sessionMode(), account.serverOrigin),
+    mediaCredentials: (...args) => cloud.mediaCredentials(...args),
     usageOwner: () => cloud.usageOwner(),
     allowedSkillTypes: () => cloud.allowedSkillTypes(),
     knownSkillTypes: () => cloud.knownSkillTypes(),
@@ -685,6 +686,7 @@ async function bootstrap(): Promise<void> {
       broadcastHealth(gateway.health());
       return state;
     },
+    selectMediaSource: async (kind, source) => config.selectMediaSource(kind, source),
     saveLocalModelCredential: async (
       input: DesktopLocalModelCredentialInput,
     ): Promise<DesktopSetupState> => {

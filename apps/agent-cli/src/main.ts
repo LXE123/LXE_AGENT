@@ -30,7 +30,8 @@ if (mode === "relocate-data") {
   });
 } else if (mode === "image-mcp") {
   const { serveImageMcp } = await import("@lxe/imagegen-mcp");
-  serveImageMcp(optionValue("--data-root"));
+  const { desktopImageResolver } = await import("./image-credentials");
+  serveImageMcp(optionValue("--data-root"), desktopImageResolver());
 } else if (mode === "video-mcp") {
   const { serveVideoMcp } = await import("@lxe/videogen-mcp");
   const { videoCredentials } = await import("./video-credentials");

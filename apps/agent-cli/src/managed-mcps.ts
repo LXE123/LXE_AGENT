@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { extname, join } from "node:path";
-import { DESKTOP_MCP_META, DESKTOP_MCP_NAME, VIDEO_CREDENTIAL_PIPE, VIDEO_CREDENTIAL_TOKEN } from "@lxe/desktop-protocol";
+import { DESKTOP_MCP_META, DESKTOP_MCP_NAME, IMAGE_CREDENTIAL_PIPE, IMAGE_CREDENTIAL_TOKEN, VIDEO_CREDENTIAL_PIPE, VIDEO_CREDENTIAL_TOKEN } from "@lxe/desktop-protocol";
 import { imageMcp } from "@lxe/imagegen-mcp/manifest";
 import { videoMcp } from "@lxe/videogen-mcp/manifest";
 import { mcpNamespace, readMcpConfigDocument, writeMcpConfigDocument, type McpConfig, type McpServerConfig } from "@lxe/runtime";
@@ -48,6 +48,10 @@ export function takeDesktopMcpConfig(environment: Environment): McpServerConfig 
 /** Source, bundled JS and compiled CLI all launch the same independent stdio servers. */
 export function generationMcpConfigs(dataRoot: string, environment: Environment): McpServerConfig[] {
   const entry = Bun.embeddedFiles.length ? [] : [join(import.meta.dir, "main" + extname(import.meta.path))];
+  const imageEnv: Record<string, string> = {};
+  for (const [key, value] of Object.entries(takeManagedPipeEnv(environment, [IMAGE_CREDENTIAL_PIPE, IMAGE_CREDENTIAL_TOKEN]))) {
+    if (value) imageEnv[key] = value;
+  }
   const videoEnv: Record<string, string> = {};
   for (const [key, value] of Object.entries(takeManagedPipeEnv(environment, [VIDEO_CREDENTIAL_PIPE, VIDEO_CREDENTIAL_TOKEN]))) {
     if (value) videoEnv[key] = value;
@@ -55,7 +59,7 @@ export function generationMcpConfigs(dataRoot: string, environment: Environment)
   return generationServices.map(service => ({
     name: service.name, enabled: true, shared: true, transport: "stdio", protocolMode: "2026-07-28",
     command: process.execPath, args: [...entry, service.command, "--data-root", dataRoot],
-    cwd: dataRoot, env: service.name === videoMcp.name ? videoEnv : {},
+    cwd: dataRoot, env: service.name === videoMcp.name ? videoEnv : imageEnv,
     url: "", headers: {}, envHeaders: {}, bearerTokenEnvVar: "", connectorId: service.name,
     connectorName: service.title, connectorDescription: service.description,
     startupTimeoutMs: 15_000, toolTimeoutMs: 600_000, exposure: "codemode", enabledTools: new Set(), disabledTools: new Set(),

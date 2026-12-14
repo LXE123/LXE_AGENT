@@ -9,7 +9,7 @@ import { createVideoService, type BailianCredentials } from "./service";
 
 import { videoMcp } from "./manifest";
 
-export function serveVideoMcp(dataRoot: string, credentials: (signal: AbortSignal) => Promise<BailianCredentials>) {
+export function serveVideoMcp(dataRoot: string, credentials: (signal: AbortSignal, resume?: string | null) => Promise<BailianCredentials>) {
   if (!isAbsolute(dataRoot)) throw new Error("video-mcp requires an absolute --data-root");
   const run = createVideoService(new ExecutionPaths(dataRoot), credentials);
   const server = new Server({ name: videoMcp.name, version: "1.0.0" }, { capabilities: { tools: {} } });

@@ -66,6 +66,7 @@ export interface DesktopIpcApplication {
   getSetupState(): DesktopSetupState;
   getUsageBalance(): Promise<import("@lxe/desktop-protocol").DesktopUsageBalance>;
   saveSetup(input: DesktopSetupInput): Promise<DesktopSetupState>;
+  selectMediaSource(kind: "image" | "video", source: "local" | "cloud"): Promise<DesktopSetupState>;
   saveLocalModelCredential(input: DesktopLocalModelCredentialInput): Promise<DesktopSetupState>;
   deleteLocalModelCredential(provider: DesktopModelProvider): Promise<DesktopSetupState>;
   previewCloudEnrollment(filePath: string): DesktopCloudEnrollmentSelection;
@@ -240,6 +241,12 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
   ipcMain.handle(IPC_CHANNELS.getUsageBalance, () => application.getUsageBalance());
   ipcMain.handle(IPC_CHANNELS.getSetupState, () => application.getSetupState());
   ipcMain.handle(IPC_CHANNELS.saveSetup, (_event, input: unknown) => application.saveSetup(validateSetupInput(input)));
+  ipcMain.handle(IPC_CHANNELS.selectMediaSource, (_event, kind: unknown, source: unknown) => {
+    if ((kind !== "image" && kind !== "video") || (source !== "local" && source !== "cloud")) {
+      throw new Error("Invalid media source");
+    }
+    return application.selectMediaSource(kind, source);
+  });
   ipcMain.handle(IPC_CHANNELS.saveLocalModelCredential, (_event, input: unknown) =>
     application.saveLocalModelCredential(validateLocalModelCredentialInput(input)));
   ipcMain.handle(IPC_CHANNELS.deleteLocalModelCredential, (_event, provider: unknown) =>

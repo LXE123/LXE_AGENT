@@ -52,7 +52,7 @@ export const desktopSettingsZh = {
     deleteKeyTitle: (label: string) => `删除 ${label} 本地 Key？`,
     diagnosticDescription: "排障日志可能包含飞书消息正文、账号标识和页面上下文。仅建议在复现问题时开启，完成后请恢复为标准或关闭。",
     clearDescription: (label: string) => `保存的${label}密码也会被删除，相关集成将立即停用。`,
-    deleteKeyDescription: "该 Key 会从本地 auth.json 中删除；如果它正在使用，应用会尝试切回公司云端模型。",
+    deleteKeyDescription: "删除后，使用该密钥的对话或生成工具将暂停，直到你重新添加密钥或手动切换来源。",
     diagnosticConfirm: "确认开启并保存",
     clearConfirm: "清除并停用",
     deleteKeyConfirm: "删除本地 Key"
@@ -170,7 +170,7 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
     deleteKeyTitle: (label: string) => `Delete the local ${label} key?`,
     diagnosticDescription: "Diagnostic logs may include Feishu message content, account identifiers, and page context. Enable them only while reproducing an issue, then switch back to standard or off.",
     clearDescription: (label: string) => `The saved ${label} password will also be deleted and the integration will stop immediately.`,
-    deleteKeyDescription: "The key is removed from the local auth.json file. If it is active, the app will try to fall back to the company cloud model.",
+    deleteKeyDescription: "Chats and tools using this key will wait until you add it again or choose another source.",
     diagnosticConfirm: "Enable and save",
     clearConfirm: "Clear and disable",
     deleteKeyConfirm: "Delete local key"

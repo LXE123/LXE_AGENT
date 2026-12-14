@@ -12,10 +12,10 @@ import { imageMcp } from "./manifest";
 export const IMAGE_MCP_NAME = imageMcp.name;
 export const IMAGE_CALL_META = imageMcp.callerMetadataKey;
 
-export function serveImageMcp(dataRoot: string) {
+export function serveImageMcp(dataRoot: string, resolveKey?: Parameters<typeof createImageService>[1]) {
   if (!isAbsolute(dataRoot)) throw new Error("image-mcp requires an absolute --data-root");
   const auth = join(dataRoot, "config", "auth.json");
-  const generate = createImageService(new ExecutionPaths(dataRoot), provider => readLocalApiKey(auth, provider));
+  const generate = createImageService(new ExecutionPaths(dataRoot), resolveKey ?? (provider => readLocalApiKey(auth, provider)));
   const server = new Server({ name: IMAGE_MCP_NAME, version: "1.0.0" }, { capabilities: { tools: {} } });
   server.setRequestHandler("tools/list", async () => ({ tools: imageTools }));
   server.setRequestHandler("tools/call", async ({ params }, { mcpReq }) => {

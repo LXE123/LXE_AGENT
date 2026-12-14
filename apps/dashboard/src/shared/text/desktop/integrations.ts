@@ -11,7 +11,7 @@ export const desktopIntegrationsZh = {
   clearIntegration: "清除配置并停用",
   base: {
     badge: "云端优先",
-    description: "公司云端模型默认启用；如需自带密钥，可在此保存本地模型 Key。",
+    description: "在对话中选择聊天模型。图像和视频的密钥来源可在这里分别设置。",
     localCredentials: "本地模型密钥",
     chatModels: "聊天模型",
     chatDescription: "用于对话、推理和工具调用。",
@@ -95,7 +95,7 @@ export const desktopIntegrationsEn: typeof desktopIntegrationsZh = {
   clearIntegration: "Clear configuration and disable",
   base: {
     badge: "Cloud preferred",
-    description: "The company cloud model is enabled by default. Save a local BYOK credential here only when needed.",
+    description: "Choose a chat model in the conversation. Set the key source for images and videos separately here.",
     localCredentials: "Local model credentials",
     chatModels: "Chat models",
     chatDescription: "For conversations, reasoning and tool calls.",

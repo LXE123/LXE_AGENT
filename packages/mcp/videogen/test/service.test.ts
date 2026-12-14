@@ -183,3 +183,22 @@ test("failed downloads leave no final or partial artifact; the original task can
   expect(existsSync(dir)).toBe(true);
   expect(readdirSync(dir)).toEqual([]);
 });
+
+test("an unnamed task remembers the original credential source without storing the key", async () => {
+  const { root } = fixture(async () => reply("PENDING"));
+  const binding = "cloud:" + "a".repeat(64);
+  const policy = { sessionId: "s", workspaceRoot: root, mode: "workspace-write" as const };
+  const signal = new AbortController().signal;
+  const make = () => createVideoService(new ExecutionPaths(root), async (_signal, resume) => ({
+    apiKey: key, workspaceId: "ws-test", binding: resume ?? binding,
+  }), async () => reply("PENDING"), 0);
+  await make()({prompt:"hello"}, policy, signal);
+  expect(videoTaskFilenames(root).binding(root, "task-a")).toBe(binding);
+  expect(readFileSync(join(root, "cache", "videogen-filenames.sqlite3")).includes(key)).toBe(false);
+  const wrong = createVideoService(new ExecutionPaths(root), async (_signal, resume) => {
+    expect(resume).toBe(binding);
+    return { apiKey: key, workspaceId: "ws-other", binding: "local:" + "b".repeat(64) };
+  }, async () => { throw new Error("must not contact provider"); });
+  await expect(wrong({task_id:"task-a"}, policy, signal)).rejects.toThrow("source changed");
+  expect((await make()({task_id:"task-a"}, policy, signal)).task_id).toBe("task-a");
+});

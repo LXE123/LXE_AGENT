@@ -46,6 +46,7 @@ export const IPC_CHANNELS = {
   getUsageBalance: "lxe:desktop:usage-balance",
   getSetupState: "lxe:desktop:get-setup-state",
   saveSetup: "lxe:desktop:save-setup",
+  selectMediaSource: "lxe:desktop:media-source:select",
   saveLocalModelCredential: "lxe:desktop:model-credential:save",
   deleteLocalModelCredential: "lxe:desktop:model-credential:delete",
   selectSyntheticPerformerSources: "lxe:desktop:synthetic-performer:select-sources",
