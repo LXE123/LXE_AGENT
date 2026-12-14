@@ -11,12 +11,12 @@ function state(overrides: Partial<Parameters<typeof deriveComposerState>[0]> = {
   return deriveComposerState({ ...initial, ...overrides });
 }
 
-test("a deleted personal key leaves drafts editable and explains the disabled send action", () => {
-  const missing = { modelSelectable: false, missingPersonalKey: true, message: "existing draft" };
-  expect(state(missing)).toMatchObject({ canEdit: true, canSend: false, canChangeModel: true, showMissingPersonalKey: true });
-  expect(state({ ...missing, modelSetup: true })).toMatchObject({ showMissingPersonalKey: true, canSend: false });
-  expect(state({ ...missing, modelSetup: true, message: "" }).showMissingPersonalKey).toBe(false);
-  expect(state({ ...missing, missingPersonalKey: false }).showMissingPersonalKey).toBe(false);
+test("a deleted personal key keeps the draft and the model picker usable", () => {
+  for (const modelSetup of [true, false]) {
+    expect(state({ modelSelectable: false, modelSetup, message: "draft" })).toMatchObject({
+      canEdit: true, canSend: false, canChangeModel: true,
+    });
+  }
 });
 
 test("a media key clarifies the missing chat model without blocking draft editing", () => {

@@ -47,10 +47,8 @@ export function ConversationComposer({
     message, hasAttachments: draft.items.length > 0, preparingAttachments: draft.pending > 0,
     modelSelectable: Boolean(currentModel?.selectable), modelSetup: Boolean(modelSetup),
     mediaKeysOnly: modelSetup?.mediaKeysOnly,
-    missingPersonalKey: currentModel?.credential_source === "local" && currentModel.disabled_reason === "missing API key",
     modelLoading, modelSaving, thinkingSaving, sending, stopping,
   });
-  const notice = state.showMissingPersonalKey ? t.conversation.missingPersonalKey : error;
   const files = useComposerAttachments(draft, state.canAttach, editorRef);
   useAutomationEditing(toolbar.permissionSessionId, runtimeReady && state.hasDraft);
   const placeholder = state.placeholder === "runtimeUnavailable" ? runtimeUnavailableMessage : t.conversation[state.placeholder];
@@ -115,7 +113,7 @@ export function ConversationComposer({
             <ComposerToolbar {...toolbar} state={state} onSelectFiles={files.selectFiles} onSubmit={submit} onStop={stop} />
           </UserQuestionGate>
         </div>
-        {state.canEdit && notice ? <InlineError className="conversation-compose-error">{notice}</InlineError> : null}
+        {state.canEdit && error ? <InlineError className="conversation-compose-error">{error}</InlineError> : null}
       </ApprovalGate>
     </div>
   );

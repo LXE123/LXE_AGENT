@@ -20,9 +20,9 @@ test("a personal chat with a deleted key stops before admission even if the defa
   const send = (text: string, session_id?: string) => sessionHandlers["sessions.send"]!({
     operation: "sessions.send", input: { text, ...(session_id ? { session_id } : {}) },
   }, context);
-  await expect(send("blocked", "personal")).rejects.toThrow("个人密钥已删除或未配置");
+  await expect(send("blocked", "personal")).rejects.toThrow("当前模型缺少个人密钥");
   source = "local";
-  await expect(send("new chat")).rejects.toThrow("模型设置中重新添加");
+  await expect(send("new chat")).rejects.toThrow("当前模型缺少个人密钥");
   await send("cloud session", "company");
   expect(sent).toEqual(["cloud session"]);
 });

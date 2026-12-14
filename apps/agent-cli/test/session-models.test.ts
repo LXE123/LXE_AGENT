@@ -68,6 +68,27 @@ test("one Google credential enables all three conversation models and preserves 
   expect(await current()).toMatchObject({ model: "gemini-4-hydrogen", selectable: false });
 });
 
+test("deleting a personal key and switching one chat to cloud leaves the other chat on its original source", async () => {
+  const { service, root, store } = await setup();
+  const auth = join(root, "config", "auth.json");
+  const current = (session_id: string) => service.call({ operation: "models.current", input: { session_id } });
+  const choose = (session_id: string, credential_source: "local" | "cloud") => service.call({
+    operation: "models.update", input: { session_id, provider: "deepseek", model: "deepseek-v4-flash", credential_source },
+  });
+  await choose("a", "local");
+  await choose("b", "local");
+  writeFileSync(auth, "{}");
+  const missing = { credential_source: "local", selectable: false, disabled_reason: "missing API key", selection_version: 1 };
+  expect(await current("a")).toMatchObject(missing);
+  await choose("a", "cloud");
+  await store.stop(); await store.start();
+  expect(await current("a")).toMatchObject({ credential_source: "cloud", selectable: true });
+  expect(await current("b")).toMatchObject(missing);
+  writeFileSync(auth, JSON.stringify({ deepseek: { type: "api_key", key: "fixture" } }));
+  expect(await current("b")).toMatchObject({ credential_source: "local", selectable: true });
+  expect(await current("a")).toMatchObject({ credential_source: "cloud", selectable: true });
+});
+
 test("automation model and effort initialization never changes defaults or the next default conversation", async () => {
   const { store, service, environment, providerManager } = await setup(true);
   const before = await service.call({ operation: "models.current", input: {} });

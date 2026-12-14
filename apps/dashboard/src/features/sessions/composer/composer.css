@@ -250,8 +250,27 @@
   padding-inline: var(--space-4);
 }
 
-.conversation-model-trigger:enabled > .conversation-model-name {
+.conversation-model-trigger:enabled:not([data-key-missing]) > .conversation-model-name {
   color: var(--text);
+}
+
+.conversation-model-trigger[data-key-missing] {
+  max-width: min(100%, 240px);
+}
+
+.conversation-model-trigger[data-key-missing] > .conversation-model-name {
+  color: var(--text-disabled);
+}
+
+.conversation-model-missing-mark {
+  filter: grayscale(1);
+  opacity: .55;
+}
+
+.conversation-model-key-status {
+  flex: none;
+  font-size: var(--font-size-caption);
+  color: var(--text-soft);
 }
 
 .conversation-thinking-trigger {

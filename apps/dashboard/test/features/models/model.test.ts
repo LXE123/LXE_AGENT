@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   conversationModelChoices,
   currentModelDisplayName,
+  missingPersonalSelection,
   groupModelsByProvider,
   modelsInDisplayOrder,
   reconcileShowcaseSelections,
@@ -13,6 +14,18 @@ import {
 } from "../../../src/features/models/model";
 import { sourceFixtureModels } from "./source-fixtures";
 import type { ModelPayload } from "../../../src/api/payloads";
+
+test("only the conversation's own unavailable personal model is retained", () => {
+  const [personal, cloud] = sourceFixtureModels();
+  const selected = { ...personal!, selection_version: 1 };
+  expect(missingPersonalSelection(selected)).toBe(selected);
+  expect(missingPersonalSelection(personal!, personal!.model)).toBe(personal!);
+  expect(missingPersonalSelection(personal!)).toBeNull();
+  expect(missingPersonalSelection(personal!, "another-model")).toBeNull();
+  expect(missingPersonalSelection({ ...selected, selectable: true, disabled_reason: "" })).toBeNull();
+  expect(missingPersonalSelection({ ...selected, disabled_reason: "Unsupported model" })).toBeNull();
+  expect(missingPersonalSelection({ ...cloud!, selectable: false, disabled_reason: "missing API key" }, selected.model)).toBeNull();
+});
 
 const showcaseOption = (model: string) => ({
   model,

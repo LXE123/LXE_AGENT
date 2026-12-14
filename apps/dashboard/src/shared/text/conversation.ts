@@ -78,7 +78,6 @@ export const conversationZh = {
     error: "执行失败",
     unavailable: "Gateway 或 Agent 尚未就绪",
     starting: "正在启动…",
-    missingPersonalKey: "当前对话的个人密钥已删除或未配置。请在模型设置中重新添加，或在对话框中切换到可用的公司模型。",
     chatModelUnavailable: "配置聊天模型后即可开始对话",
     modelUnavailable: "配置模型后即可开始对话",
     contextMeter: {
@@ -263,7 +262,6 @@ export const conversationEn: typeof conversationZh = {
     error: "Run failed",
     unavailable: "Gateway or Agent is not ready",
     starting: "Starting…",
-    missingPersonalKey: "The personal key for this chat is missing. Add it in Model Settings or switch to an available company model in this chat.",
     chatModelUnavailable: "Set up a chat model to start chatting",
     modelUnavailable: "Set up a model to start chatting",
     contextMeter: {
