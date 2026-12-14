@@ -31,6 +31,56 @@ test("stopping before consumption settles an accepted steering bubble and clears
   expect(users(controller).find(row => row.id === "user:" + ticket.pendingId)?.status).toBe("cancelled");
 });
 
+test("a steering activity or stream before the send receipt never duplicates the pending row", () => {
+  for (const streamFirst of [false, true]) {
+    const c = setup();
+    const turn = live("original");
+    c.receiveActivity(activity(turn));
+    const ticket = c.beginSend("progress?", [image]);
+    const inserted = user(ticket.pendingId, "progress?", { steering: true, message_id: "inserted" });
+    const steering = [{ client_message_id: ticket.pendingId, message_id: "inserted", text: inserted.text, created_at: 20 }];
+    const before = turn.stream!.items;
+    const reply = answer("answer:1", "Almost done", { revision: 2 });
+    const consumed = { ...turn, stream: stream([...before, inserted, reply], { seq: 2 }) };
+    const check = () => {
+      expect(users(c).map(row => row.id)).toEqual(["user:original", inserted.id]);
+      expect(users(c)[1]?.item).toMatchObject({ steering: true, attachments: [image] });
+    };
+    c.receiveActivity(activity(streamFirst ? consumed : { ...turn, steering }));
+    check();
+    expect(users(c)[1]?.status).toBe(streamFirst ? "saved" : "steering");
+    c.acceptSend(ticket, { ...result, state: "steered", message_id: "inserted" });
+    check();
+    c.receiveActivity(activity({ ...consumed, steering }));
+    check();
+    c.receiveHistory(history([saved("original"), ...before, { ...inserted, attachments: [image] }, reply], "s", "completed"), "latest");
+    check();
+    expect(c.getSnapshot().pending).toBeEmpty();
+  }
+});
+
+test("two distinct steering inputs with identical text keep separate identities", () => {
+  const c = setup();
+  const turn = live("original");
+  c.receiveActivity(activity(turn));
+  const tickets = [c.beginSend("progress?", []), c.beginSend("progress?", [])];
+  c.receiveActivity(activity({ ...turn, steering: tickets.map(({ pendingId }, index) => ({
+    client_message_id: pendingId, message_id: "m" + index, text: "progress?", created_at: 20 + index,
+  })) }));
+  expect(users(c).map(row => row.id)).toEqual(["user:original", ...tickets.map(ticket => "user:" + ticket.pendingId)]);
+});
+
+test("an unread steering input requeued as a new turn takes its pending bubble with it", () => {
+  const c = setup();
+  c.receiveActivity(activity(live("original")));
+  const ticket = c.beginSend("next", [image]);
+  c.acceptSend(ticket, { ...result, state: "steered", message_id: "inserted" });
+  const queued = liveTurn([], { state: "queued", turn_id: "next", client_message_id: ticket.pendingId, message_id: "inserted" });
+  c.receiveActivity({ ...activity(live("original", "completed")), queued: [queued] });
+  expect(users(c).map(row => row.turnId)).toEqual(["turn", "next"]);
+  expect(users(c)[1]).toMatchObject({ status: "queued", item: { attachments: [image] } });
+});
+
 test("a fresh submission during stopping is a normal turn with its attachments", async () => {
   const controller = setup();
   controller.receiveActivity({ session_id: "s", active: live("original", "stopping"), latest: null, queued: [] });
