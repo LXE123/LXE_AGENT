@@ -1,6 +1,6 @@
 import { Fragment, useContext, useEffect, useState } from "react";
 import { useUiText } from "../../../shared/i18n";
-import { ChatCompanion } from "../../../shared/ui/brand-mark";
+import { ProgressCompanion } from "../../../shared/ui/brand-mark";
 import { CompanionLanding } from "../companion-flight";
 import type { ConversationProgress, ConversationRow } from "../presentation";
 import { formatConversationDuration } from "../typography";
@@ -44,7 +44,7 @@ export function ConversationStatus({ row, currentTool }: { row: ConversationProg
   const label = row.status === "error" ? t.conversation.error : row.status === "cancelled" ? t.conversation.cancelled
     : row.status === "stopping" ? t.conversation.stopping : phaseLabel();
   return <span ref={active ? land : undefined} className={`live-progress-status conversation-chrome-theme state-${row.status}`}>
-    {active && <ChatCompanion />}
+    {active && <ProgressCompanion running={row.status === "running"} />}
     <span className="live-progress-copy" aria-live={row.status === "error" ? "assertive" : "polite"}>
       <span className="live-progress-label">{label}</span>
     </span>

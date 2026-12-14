@@ -89,6 +89,8 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       const title = "document.querySelector('.live-progress-status')";
       const group = '[data-conversation-row="tool-batch:plan"] .tool-batch-toggle';
       await waitFor(`document.querySelector('${group}[aria-expanded=true] .brand-mark')`, 'live group open');
+      const animate = await js("!document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches");
+      const motion = `${title}.querySelector('.brand-pose').getAnimations()`;
       const checkProgress = async label => {
         assert.equal(await js("document.querySelectorAll('.live-progress-status').length"), 1);
         assert.equal(await js(`${title}.querySelector('.live-progress-label').textContent`), label);
@@ -99,6 +101,11 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
           return Math.abs(mark.top + mark.height/2 - text.top - text.height/2) <= 1
             && mark.right < text.left && status.scrollWidth <= status.clientWidth + 1;
         })()`), 'the small mark and label align without overflow');
+        if (animate) {
+          await waitFor(`${motion}[0]?.playState === 'running'`, 'working companion in view');
+          assert.ok(await js(`${motion}.length === 1 && ${motion}[0].effect.getTiming().iterations === Infinity
+            && ${motion}[0].startTime === 0`), 'one continuous cycle follows the document clock across progress rows');
+        } else assert.equal(await js(`${motion}.length`), 0);
       };
       await checkProgress('正在写入 pelican.svg');
       await js(`${title}.closest('button').style.maxWidth = '160px'`);
@@ -119,8 +126,10 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       await textClick('Start next thought');
       await checkProgress('正在思考');
       assert.ok(await js(`!!${title}.closest('[data-conversation-row="tool-batch:check"] button[aria-expanded=true]')`));
+      await js(`window.workLoop = ${motion}[0]; void 0`);
       await textClick('Complete');
       assert.equal(await js("document.querySelectorAll('.live-progress-status, .brand-mark').length"), 0);
+      if (animate) assert.equal(await js('window.workLoop.playState'), 'idle', 'completion cancels the loop');
       assert.equal(await js("document.querySelector('.thinking-standalone .thinking-preview').textContent"), '检查喙和翅膀的轮廓。');
     });
     await step('a folded command summary stops shimmering after handoff to history', async () => {

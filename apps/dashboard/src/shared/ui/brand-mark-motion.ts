@@ -10,6 +10,7 @@ export const IDLE_GESTURES = [
 
 type IdleGesture = (typeof IDLE_GESTURES)[number]["name"];
 export type Gesture = IdleGesture | "hover";
+export type BrandAnimation = "idle" | "greeting" | "working";
 
 export function pickIdleGesture(previous: IdleGesture | undefined, random: () => number): IdleGesture {
   const eligible = IDLE_GESTURES.filter(({ name }) => name === "blink" || name !== previous);
@@ -131,7 +132,51 @@ function greeting(svg: SVGSVGElement, shape: Shape, kind: Eyes, eyes: SVGElement
   return motions;
 }
 
-export function attachBrandMarkMotion(svg: SVGSVGElement, playful: boolean, shape: Shape, kind: Eyes): () => void {
+// Distances are in the 108-unit viewBox. At progress size, 7 units are about one pixel.
+function sway(...poses: string[]): Keyframe[] {
+  return [...poses, poses[0]].map(transform => ({ transform, easing: "ease-in-out" }));
+}
+
+const workingPoses: Record<Shape, { duration: number; frames: Keyframe[] }> = {
+  l: { duration: 2100, frames: sway(
+    "translate(-2px, 1px) rotate(-5deg)", "translate(5px, -4px) rotate(15deg)",
+    "translate(3px, 2px) rotate(8deg)", "translate(4px, -2px) rotate(12deg)",
+  ) },
+  x: { duration: 2800, frames: [
+    { transform: "rotate(0deg)", easing: "cubic-bezier(.43, .1, .57, .9)" },
+    { transform: "rotate(360deg)" },
+  ] },
+  e: { duration: 1680, frames: sway(
+    "translateY(2px) rotate(-10deg)", "translateY(-6px) rotate(0deg)",
+    "translateY(2px) rotate(9deg)", "translateY(-3px) rotate(0deg)",
+  ) },
+  pudding: { duration: 1400, frames: [
+    { transform: "translateY(5px) scale(1.1, .88)", offset: 0, easing: "ease-in" },
+    { transform: "translateY(-3px) scale(.94, 1.08)", offset: .16, easing: "ease-out" },
+    { transform: "translateY(-11px) scale(1, 1)", offset: .4, easing: "ease-in" },
+    { transform: "translateY(4px) scale(1.08, .9)", offset: .68, easing: "ease-out" },
+    { transform: "translateY(-2px) scale(.98, 1.04)", offset: .82, easing: "ease-in-out" },
+    { transform: "translateY(5px) scale(1.1, .88)", offset: 1 },
+  ] },
+  flower: { duration: 4200, frames: sway(
+    "translateY(4px) rotate(-16deg) scale(.94)", "translateY(-6px) rotate(16deg) scale(1.04)",
+  ) },
+  comma: { duration: 2100, frames: sway(
+    "translate(-4px, -4px) rotate(-14deg)", "translate(4px, -4px) rotate(22deg)",
+  ) },
+};
+
+function working(svg: SVGSVGElement, shape: Shape) {
+  const { duration, frames } = workingPoses[shape];
+  const pose = svg.querySelector<SVGElement>(".brand-pose")!;
+  const loop = pose.animate(frames, { duration, iterations: Infinity });
+  // Use the document clock so moving between a tool group and the text tail
+  // remounts the mark at the same point in its cycle.
+  loop.startTime = 0;
+  return loop;
+}
+
+export function attachBrandMarkMotion(svg: SVGSVGElement, mode: BrandAnimation, shape: Shape, kind: Eyes): () => void {
   const trigger = svg.closest("button") ?? svg;
   const eyes = Array.from(svg.querySelectorAll<SVGElement>(".brand-eye"));
   const gaze = svg.querySelector<SVGElement>(".brand-gaze")!;
@@ -152,6 +197,10 @@ export function attachBrandMarkMotion(svg: SVGSVGElement, playful: boolean, shap
   function schedule() {
     clearTimeout(timer);
     if (!visible || !motionAllowed()) return;
+    if (mode === "working") {
+      running = [working(svg, shape)];
+      return;
+    }
     timer = setTimeout(() => {
       previous = pickIdleGesture(previous, Math.random);
       play(previous);
@@ -193,8 +242,8 @@ export function attachBrandMarkMotion(svg: SVGSVGElement, playful: boolean, shap
   schedule();
   document.addEventListener("visibilitychange", refresh);
   media?.addEventListener("change", refresh);
-  trigger.addEventListener("pointerenter", onPointerEnter);
-  if (playful) trigger.addEventListener("click", hello);
+  if (mode !== "working") trigger.addEventListener("pointerenter", onPointerEnter);
+  if (mode === "greeting") trigger.addEventListener("click", hello);
   return () => {
     observer.disconnect();
     document.removeEventListener("visibilitychange", refresh);

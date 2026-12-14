@@ -36,6 +36,8 @@ describe("BrandMark", () => {
   });
 
   test("enabling gestures preserves the static markup", () => {
-    expect(renderToStaticMarkup(<BrandMark animated />)).toBe(renderToStaticMarkup(<BrandMark />));
+    for (const animation of ["idle", "greeting", "working"] as const) {
+      expect(renderToStaticMarkup(<BrandMark animation={animation} />)).toBe(renderToStaticMarkup(<BrandMark />));
+    }
   });
 });

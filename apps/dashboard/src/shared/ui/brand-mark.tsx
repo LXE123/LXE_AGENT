@@ -8,7 +8,7 @@ import {
 } from "./brand-mark-geometry";
 import { useUiText } from "../i18n";
 import { Button } from "./button";
-import { attachBrandMarkMotion } from "./brand-mark-motion";
+import { attachBrandMarkMotion, type BrandAnimation } from "./brand-mark-motion";
 import "./brand-mark.css";
 
 export const pigments: Record<Pigment, string> = {
@@ -89,21 +89,20 @@ function Character({ shape, look = DEFAULT_LOOKS[shape], small }: { shape: Shape
 interface BrandMarkProps {
   className?: string;
   title?: string;
-  animated?: boolean;
-  playful?: boolean;
+  animation?: BrandAnimation;
   small?: boolean;
   shape?: Shape;
   look?: Look;
 }
 
 export const BrandMark = memo(function BrandMark({
-  className, title, animated = false, playful = false, shape = "x", look = DEFAULT_LOOKS[shape], small,
+  className, title, animation, shape = "x", look = DEFAULT_LOOKS[shape], small,
 }: BrandMarkProps) {
   const mark = useRef<SVGSVGElement>(null);
   const { motion } = useCompanions();
   useEffect(() => {
-    if (motion && animated && mark.current) return attachBrandMarkMotion(mark.current, playful, shape, look.eyes);
-  }, [motion, animated, playful, look.eyes, shape]);
+    if (motion && animation && mark.current) return attachBrandMarkMotion(mark.current, animation, shape, look.eyes);
+  }, [motion, animation, look.eyes, shape]);
 
   return (
     <svg ref={mark} aria-hidden={title ? undefined : true} aria-label={title || undefined}
@@ -115,9 +114,9 @@ export const BrandMark = memo(function BrandMark({
   );
 });
 
-export function ChatCompanion({ playful = false }: { playful?: boolean }) {
+export function ProgressCompanion({ running }: { running: boolean }) {
   const { selected, looks } = useCompanions();
-  return <BrandMark animated playful={playful} shape={selected} look={looks[selected]} small={!playful} />;
+  return <BrandMark animation={running ? "working" : undefined} shape={selected} look={looks[selected]} small />;
 }
 
 const reducedMotion = typeof window !== "undefined" ? window.matchMedia?.("(prefers-reduced-motion: reduce)") : undefined;
@@ -133,7 +132,7 @@ export function Greeting() {
   const reduced = useSyncExternalStore(subscribeReducedMotion, isReduced, () => false);
   if (!motion || reduced) return <BrandMark shape={selected} look={looks[selected]} />;
   return <Button variant="plain" aria-label={t.greet(t.shapes[selected])}>
-    <ChatCompanion playful />
+    <BrandMark animation="greeting" shape={selected} look={looks[selected]} />
   </Button>;
 }
 
