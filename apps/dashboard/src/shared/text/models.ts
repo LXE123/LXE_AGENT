@@ -54,6 +54,7 @@ export const modelsZh = {
     providerNotSelectable: "WebUI 暂不支持切换",
     missingApiKey: "缺少 API Key",
     keyDeleted: "密钥已删除",
+    missingPersonalKey: "当前模型缺少个人密钥。",
     unsupportedManagedModel: "客户端版本不支持该模型"
   },
 };
@@ -114,6 +115,7 @@ export const modelsEn: typeof modelsZh = {
     providerNotSelectable: "Not selectable in WebUI",
     missingApiKey: "Missing API key",
     keyDeleted: "Key deleted",
+    missingPersonalKey: "This model needs a personal API key.",
     unsupportedManagedModel: "This client version does not support the model"
   },
 };

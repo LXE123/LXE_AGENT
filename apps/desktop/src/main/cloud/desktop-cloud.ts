@@ -228,7 +228,7 @@ export class DesktopCloudService {
     const observed = this.options.config.cloudObservedDevice();
     const native = this.native.state();
     if (mode === "account") native.is_admin = false;
-    if (expired) Object.assign(native, { status: "denied", model_status: "unavailable", last_error: ACCOUNT_EXPIRED, verified_at: 0 });
+    if (expired) Object.assign(native, { status: "denied", media: [], model_status: "unavailable", last_error: ACCOUNT_EXPIRED, verified_at: 0 });
     return {
       native_access: native,
       auth_mode: mode,

@@ -23,8 +23,8 @@ test("only the conversation's own unavailable personal model is retained", () =>
   expect(missingPersonalSelection(personal!)).toBeNull();
   expect(missingPersonalSelection(personal!, "another-model")).toBeNull();
   expect(missingPersonalSelection({ ...selected, selectable: true, disabled_reason: "" })).toBeNull();
-  expect(missingPersonalSelection({ ...selected, disabled_reason: "Unsupported model" })).toBeNull();
-  expect(missingPersonalSelection({ ...cloud!, selectable: false, disabled_reason: "missing API key" }, selected.model)).toBeNull();
+  expect(missingPersonalSelection({ ...selected, disabled_code: "unsupported_model", disabled_reason: "missing API key" })).toBeNull();
+  expect(missingPersonalSelection({ ...cloud!, selectable: false, disabled_code: "cloud_unavailable", disabled_reason: "missing API key" }, selected.model)).toBeNull();
 });
 
 const showcaseOption = (model: string) => ({

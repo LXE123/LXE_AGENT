@@ -131,6 +131,29 @@ test("a named task survives a restart and a failed download without changing its
   expect(readdirSync(directory)).toHaveLength(2);
 });
 
+test("polling waits for another process to release the video binding database", async () => {
+  const { root } = fixture(async () => reply("RUNNING"));
+  const names = videoTaskFilenames(root);
+  const binding = "cloud:" + "b".repeat(64);
+  names.bind(root, "task-a", binding);
+  // The reader is synchronous, so a timer on this thread could never release the lock.
+  const writer = Bun.spawn([process.execPath, "-e", `
+    import { Database } from "bun:sqlite";
+    using db = new Database(process.argv.at(-1));
+    db.run("BEGIN EXCLUSIVE");
+    console.log("locked");
+    await Bun.sleep(250);
+    db.run("ROLLBACK");
+  `, join(root, "cache", "videogen-filenames.sqlite3")], { stdout: "pipe", stderr: "inherit" });
+  try {
+    const ready = await writer.stdout.getReader().read();
+    expect(new TextDecoder().decode(ready.value).trim()).toBe("locked");
+    expect(names.binding(root, "task-a")).toBe(binding);
+  } finally {
+    expect(await writer.exited).toBe(0);
+  }
+});
+
 test("task names are scoped to the workspace and Bailian workspace and expire after 24 hours", async () => {
   const { root, run } = fixture(async () => reply("RUNNING"));
   await run({ prompt: "watch", filename: "手表-开盒" });

@@ -9,6 +9,7 @@ import {
 import { extname, join, relative, resolve, sep } from "node:path";
 import {
   DashboardRpcError,
+  type ModelDisabledCode,
   type AgentDashboardRpcCall,
   type AgentDashboardRpcHandlers,
   type AgentDashboardRpcOperation,
@@ -725,6 +726,7 @@ export class DashboardService {
       model: target.model,
       configured: false,
       selectable: false,
+      disabled_code: "unsupported_model" satisfies ModelDisabledCode,
       disabled_reason: this.options.managedLlmState?.()?.models.find(m => m.provider === target.provider && m.model === target.model)?.unavailable_reason ?? "unsupported managed model",
       model_options: [option],
       thinking_request_style: "none",
@@ -821,6 +823,7 @@ export class DashboardService {
       model,
       configured,
       selectable: configured,
+      ...(!configured && { disabled_code: (credentialSource === "cloud" ? "cloud_unavailable" : "missing_api_key") satisfies ModelDisabledCode }),
       disabled_reason: configured ? "" : credentialSource === "cloud" ? this.options.managedLlmState?.()?.models.find(m => m.provider === name && m.model === model)?.unavailable_reason ?? "company model credential unavailable" : "missing API key",
       model_options: (credentialSource === "cloud" ? [model] : Object.keys(models)).map(option),
       thinking_request_style: text(selected.thinking_request_style),

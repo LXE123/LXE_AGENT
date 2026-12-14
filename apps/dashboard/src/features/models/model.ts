@@ -24,7 +24,7 @@ export function currentModelDisplayName(current: ModelPayload | null): string {
 // A fresh install also has an unconfigured default. Only keep a model that
 // this conversation explicitly selected or used on an earlier turn.
 export function missingPersonalSelection(current: ModelPayload | null, lastModel?: string): ModelPayload | null {
-  if (!current || current.credential_source !== "local" || current.selectable || current.disabled_reason !== "missing API key") {
+  if (!current || current.credential_source !== "local" || current.selectable || current.disabled_code !== "missing_api_key") {
     return null;
   }
   return (current.selection_version ?? 0) > 0 || current.model === lastModel ? current : null;
@@ -229,8 +229,9 @@ export function modelWithOption(
   };
 }
 
-export function modelDisabledReasonLabel(t: UiText, reason: string): string {
-  if (reason === "missing API key") {
+export function modelDisabledReasonLabel(t: UiText, reason: string, code?: ModelPayload["disabled_code"]): string {
+  // Mutation errors may arrive without a code. Only use their text for display.
+  if (code === "missing_api_key" || (!code && reason === "missing API key")) {
     return t.models.missingApiKey;
   }
   if (["unsupported managed model", "agent_upgrade_required", "configuration_unsupported"].includes(reason)) {

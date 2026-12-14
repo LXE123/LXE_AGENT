@@ -37,6 +37,8 @@ export type ModelOptionPayload = {
   capabilities: CapabilityPayload;
 };
 
+export type ModelDisabledCode = "missing_api_key" | "unsupported_model" | "cloud_unavailable";
+
 export type ModelPayload = {
   session_id?: string;
   selection_version?: number;
@@ -47,6 +49,8 @@ export type ModelPayload = {
   model: string;
   configured: boolean;
   selectable: boolean;
+  /** Stable decision code. disabled_reason is diagnostic text only. */
+  disabled_code?: ModelDisabledCode;
   disabled_reason: string;
   model_options: ModelOptionPayload[];
   thinking_request_style: string;
@@ -522,7 +526,9 @@ export interface DashboardRpcSpec extends AutomationRpcSpec {
   };
   "sessions.send": {
     input: { session_id?: string; directory?: string; text: string; attachment_ids?: string[]; client_message_id?: string; steer_turn_id?: string };
-    result: DesktopConversationSendPayload;
+    // The selection can lose its key after the composer checked it. A blocked
+    // message never entered the queue and has no session/turn receipt.
+    result: DesktopConversationSendPayload | { state: "blocked"; code: "missing_api_key" };
   };
   "sessions.stop": {
     input: { session_id: string; turn_id?: string };

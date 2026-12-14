@@ -10,7 +10,7 @@ test("a personal chat with a deleted key stops before admission even if the defa
       dashboardCall: async (call: { operation: string; input: { session_id?: string } }) => {
         expect(call.operation).toBe("models.current");
         if (call.input.session_id === "personal" || (!call.input.session_id && source === "local")) {
-          return { credential_source: "local", configured: false, disabled_reason: "missing API key" };
+          return { credential_source: "local", configured: false, disabled_code: "missing_api_key", disabled_reason: "diagnostic wording changed" };
         }
         return { credential_source: "cloud", configured: true };
       },
@@ -20,9 +20,9 @@ test("a personal chat with a deleted key stops before admission even if the defa
   const send = (text: string, session_id?: string) => sessionHandlers["sessions.send"]!({
     operation: "sessions.send", input: { text, ...(session_id ? { session_id } : {}) },
   }, context);
-  await expect(send("blocked", "personal")).rejects.toThrow("当前模型缺少个人密钥");
+  await expect(send("blocked", "personal")).resolves.toEqual({ state: "blocked", code: "missing_api_key" });
   source = "local";
-  await expect(send("new chat")).rejects.toThrow("当前模型缺少个人密钥");
+  await expect(send("new chat")).resolves.toEqual({ state: "blocked", code: "missing_api_key" });
   await send("cloud session", "company");
   expect(sent).toEqual(["cloud session"]);
 });

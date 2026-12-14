@@ -319,13 +319,14 @@ test("account media requests are authenticated, never borrow device access, and 
   const device = { kind: "account_user", id: "employee-id", display_name: "Employee", wireguard_ip: "" };
   const origin = "https://account.test";
   let token = "a".repeat(43);
+  let expired = false;
   let replyOwner = device;
   let requests = 0;
   const pause = Promise.withResolvers<void>();
   const started = Promise.withResolvers<void>();
   const cloud = f.make({
     account: { serverOrigin: origin, sessionMode: () => "account", activeToken: () => token,
-      isExpired: () => false, markSessionExpired() {} },
+      isExpired: () => expired, markSessionExpired() {} },
     accountFetch: async (url, init) => {
       const target = new URL(url);
       expect(target.origin).toBe(origin);
@@ -350,7 +351,12 @@ test("account media requests are authenticated, never borrow device access, and 
   try {
     await cloud.start();
     expect(cloud.state().native_access?.media).toEqual(["image"]);
+    // Expiry can be observed before the account change listener clears native caches.
+    expired = true;
+    expect(cloud.state()).toMatchObject({ account_expired: true, native_access: { status: "denied", media: [] } });
+    await expect(picture()).rejects.toThrow("请先连接公司");
     expect(requests).toBe(0);
+    expired = false;
     expect((await picture()).apiKey).toBe("simulated-media");
     replyOwner = { ...device, id: "different" };
     await expect(picture()).rejects.toThrow("identity changed");

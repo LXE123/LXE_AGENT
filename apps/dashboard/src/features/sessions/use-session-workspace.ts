@@ -233,7 +233,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
   async function sendConversation(text: string, attachments: DesktopInputAttachmentPayload[]): Promise<void> {
     if (!selectedSessionId) throw new Error(t.workspaces.required);
     const { result, ticket, selected } = await sendConversationMessage(conversationDisplay, text, attachments,
-      sessionActions.send);
+      input => sessionActions.send(input, t.models));
     queryClient.setQueryData<DesktopConversationActivityPayload>(
       dashboardQueryKeys.sessions.activity(result.session_id),
       current => acknowledgeConversationSend(current, result, ticket.message),

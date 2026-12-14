@@ -78,7 +78,7 @@ test("deleting a personal key and switching one chat to cloud leaves the other c
   await choose("a", "local");
   await choose("b", "local");
   writeFileSync(auth, "{}");
-  const missing = { credential_source: "local", selectable: false, disabled_reason: "missing API key", selection_version: 1 };
+  const missing = { credential_source: "local", selectable: false, disabled_code: "missing_api_key", selection_version: 1 };
   expect(await current("a")).toMatchObject(missing);
   await choose("a", "cloud");
   await store.stop(); await store.start();
@@ -130,6 +130,6 @@ test.each(["local", "cloud"] as const)("an unavailable persisted %s choice keeps
   const { store, service } = await setup();
   await store.setSessionModelSelection("a", { provider: "deepseek", model: "removed-model", credential_source, effort: "high", thinking_enabled: true });
   expect(await service.call({ operation: "models.current", input: { session_id: "a" } })).toMatchObject({
-    model: "removed-model", credential_source, selectable: false, thinking_state: { level: "high" },
+    model: "removed-model", credential_source, selectable: false, disabled_code: "unsupported_model", thinking_state: { level: "high" },
   });
 });

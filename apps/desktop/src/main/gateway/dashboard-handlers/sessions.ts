@@ -63,8 +63,8 @@ export const sessionHandlers: DashboardHandlers = {
     if (!call.input.steer_turn_id) {
       const selected = await context.runtime.dashboardCall({ operation: "models.current",
         input: call.input.session_id ? { session_id: call.input.session_id } : {} });
-      if (selected.credential_source === "local" && selected.disabled_reason === "missing API key") {
-        throw new DashboardRpcError("failed_precondition", "当前模型缺少个人密钥。");
+      if (selected.credential_source === "local" && selected.disabled_code === "missing_api_key") {
+        return { state: "blocked", code: selected.disabled_code };
       }
     }
     const attachmentIds = call.input.attachment_ids ?? [];

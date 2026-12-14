@@ -29,6 +29,7 @@ export function videoTaskFilenames(dataRoot: string) {
     binding(workspace: string, taskId: string) {
       if (!existsSync(path)) return null;
       using db = new Database(path, { readonly: true });
+      db.run("PRAGMA busy_timeout = 5000");
       if (!db.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='bindings'").get()) return null;
       return db.query<{ binding: string }, [string, number]>("SELECT binding FROM bindings WHERE id = ? AND expires > ?")
         .get(taskKey({ workspace, taskId, workspaceId: "" }), Date.now())?.binding ?? null;
