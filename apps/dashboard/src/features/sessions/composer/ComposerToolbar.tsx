@@ -62,6 +62,7 @@ export function ComposerToolbar({
         <ComposerContextMeter activity={activity} currentModel={modelReady ? currentModel : null} detail={contextDetail} />
         <ComposerModelPicker
           current={currentModel}
+          lastModel={contextDetail?.session.message_count ? contextDetail.session.model : undefined}
           setup={modelSetup}
           disabled={!state.canChangeModel}
           loading={modelLoading}

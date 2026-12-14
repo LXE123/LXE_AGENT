@@ -459,12 +459,19 @@ const files = {
 };
 window.lxe = { desktop, dashboard, files } as unknown as LxeDesktopBridge;
 
-type ComposerOptions = { runtimeReady?: boolean; modelSetup?: boolean; modelSaving?: boolean; thinkingSaving?: boolean; running?: boolean; stopping?: boolean; holdSend?: boolean };
+type ComposerOptions = { deletedKey?: boolean; runtimeReady?: boolean; modelSetup?: boolean; modelSaving?: boolean; thinkingSaving?: boolean; running?: boolean; stopping?: boolean; holdSend?: boolean };
 const quoteRef = React.createRef<ComposerQuoteAction>();
 let composerOptions: ComposerOptions = {};
 let conversationKey = "";
 function composer() { return <ComposerFixture />; }
+const missingSelection = { ...modelRow("deepseek", "local", "DeepSeek", [
+  { ...modelOption("deepseek-flash"), display_name: "DeepSeek Flash" }, modelOption("deepseek-pro"),
+], false), selection_version: 1 };
+const sameModelInCloud = modelRow("deepseek", "cloud", "DeepSeek", [modelOption("deepseek-flash")]);
 function ComposerFixture() {
+  const [cloudSelected, setCloudSelected] = useState(false);
+  const selected = composerOptions.deletedKey ? (cloudSelected ? sameModelInCloud : missingSelection) : currentModel;
+  const catalog = composerOptions.deletedKey ? [missingSelection, sameModelInCloud] : [currentModel];
   const query = useApprovalsQuery(composerOptions.runtimeReady ?? true, conversationKey);
   return <ConversationComposer
     approvals={query.data?.items.filter(request => request.session_id === conversationKey) ?? []}
@@ -472,12 +479,12 @@ function ComposerFixture() {
     contextDetail={null} activity={composerOptions.running ? { session_id: "fixture", latest: null, queued: [],
       active: { turn_id: "running", message_id: "running-message", text: "running",
         state: composerOptions.stopping ? "stopping" : "running", started_at: 1, user_persisted_at: 1, settled_at: 0 } } : null}
-    conversationKey={conversationKey} quoteRef={quoteRef} currentModel={currentModel} modelLoading={false}
-    models={composerOptions.modelSetup ? [] : [currentModel]}
+    conversationKey={conversationKey} quoteRef={quoteRef} currentModel={selected} modelLoading={false}
+    models={composerOptions.modelSetup ? [] : catalog}
     modelSetup={composerOptions.modelSetup ? { signedIn: false, mediaKeysOnly: false, openSettings() {} } : undefined}
     modelSaving={composerOptions.modelSaving ?? false} thinkingSaving={composerOptions.thinkingSaving ?? false}
     runtimeReady={composerOptions.runtimeReady ?? true} runtimeUnavailableMessage="Fixture runtime unavailable"
-    onModelChange={() => {}} onThinkingLevelChange={() => {}}
+    onModelChange={(_, __, source) => setCloudSelected(source === "cloud")} onThinkingLevelChange={() => {}}
     onSend={async (text, attachments) => {
       sends.push({ text, attachments });
       if (composerOptions.holdSend) await new Promise<void>(resolve => { releaseSend = resolve; });

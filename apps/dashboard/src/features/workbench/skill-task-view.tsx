@@ -26,13 +26,11 @@ import "./skill-task.css";
 
 const time = (value: number) => new Date(value).toLocaleString(undefined, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
-type Copy = UiText["skillTask"];
-
-async function sendWithFullAccess(directory: string, input: DashboardRpcCall<"sessions.send">["input"], copy: Copy) {
+async function sendWithFullAccess(directory: string, input: DashboardRpcCall<"sessions.send">["input"], t: UiText) {
   const workspace = await sessionActions.registerWorkspace(directory);
   // sessions.create may return the user's existing blank conversation in this workspace.
   const { session_id, permission_mode } = await sessionActions.create(workspace.workspace_id);
-  const send = () => sessionActions.send({ ...input, session_id });
+  const send = () => sessionActions.send({ ...input, session_id }, t.models);
   if (permission_mode === "danger-full-access") return send();
   try {
     await sessionActions.setPermission(session_id, "danger-full-access");
@@ -41,7 +39,7 @@ async function sendWithFullAccess(directory: string, input: DashboardRpcCall<"se
     try {
       await sessionActions.setPermission(session_id, permission_mode);
     } catch (restoreError) {
-      throw new Error(`${errorText(cause)}\n${copy.restorePermissionFailed(errorText(restoreError))}`, { cause });
+      throw new Error(`${errorText(cause)}\n${t.skillTask.restorePermissionFailed(errorText(restoreError))}`, { cause });
     }
     throw cause;
   }
@@ -61,7 +59,8 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
   onOpenSession(session: SessionPayload, turnId: string): Promise<void>;
   onInstallSkill(): void;
 }) {
-  const copy = useUiText().skillTask;
+  const t = useUiText();
+  const copy = t.skillTask;
   const desktop = Boolean(window.lxe?.desktop);
   const skills = useSkillsQuery(ready);
   const skill = skills.data?.items.find(item => item.name === skillName) ?? null;
@@ -140,8 +139,8 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
         ...(attachmentIds.length ? { attachment_ids: attachmentIds } : {}),
       };
       const sent = await fileInputs.send(() => effectiveFullAccess
-        ? sendWithFullAccess(defaultDirectory, input, copy)
-        : sessionActions.send(input));
+        ? sendWithFullAccess(defaultDirectory, input, t)
+        : sessionActions.send(input, t.models));
       const run: SkillTaskRun = {
         id: sent.turn_id, created_at: Date.now(), session_id: sent.session_id, turn_id: sent.turn_id,
         scope: runScope(task, params, copy), ...(effectiveFullAccess ? { full_access: true } : {}),

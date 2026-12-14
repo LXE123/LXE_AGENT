@@ -599,6 +599,37 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
           assert.notEqual(await js(`getComputedStyle(document.querySelector('${trigger}')).backgroundColor`), selected);
         }
       });
+      await step("deleting a personal key keeps only the current model until a manual switch", async () => {
+        const trigger = ".conversation-compose-trailing .conversation-model-trigger";
+        const items = "[role=menu]:popover-open [role=menuitemradio]";
+        await js("behavior.mountComposer()"); await type("keep my draft");
+        await js("behavior.updateComposer({deletedKey:true})");
+        assert.equal(await js(`document.querySelector('${trigger}').getAttribute('aria-label')`), "DeepSeek Flash · Key deleted");
+        assert.equal(await js("document.querySelector('.conversation-send-button').disabled"), true);
+        assert.equal(await js("!!document.querySelector('.conversation-compose-error')"), false);
+        await key("Enter");
+        assert.deepEqual((await state()).sends, []);
+        await click(trigger);
+        assert.deepEqual(await js(`Array.from(document.querySelectorAll('${items}'), el =>
+          [el.querySelector('.ui-menu-item-text').textContent, el.disabled, el.getAttribute('aria-checked')])`),
+          [["DeepSeek Flash", true, "true"], ["Cloud", false, "false"]]);
+        await click(items + ":enabled");
+        assert.equal(await js("document.querySelector('.conversation-send-button').disabled"), false);
+        await click(trigger);
+        assert.deepEqual(await js(`Array.from(document.querySelectorAll('${items} .ui-menu-item-text'), el => el.textContent)`), ["Cloud"]);
+        await key("Escape");
+        await click(".conversation-send-button");
+        assert.deepEqual((await state()).sends.map(input => input.text), ["keep my draft"]);
+
+        await js("behavior.mountComposer({deletedKey:true,modelSetup:true})");
+        await js("behavior.composerLanguage('zh')");
+        await click(trigger);
+        assert.match(await js("document.querySelector('[role=menu]:popover-open').textContent"), /密钥已删除.*配置自己的 API Key/);
+        await key("Escape");
+        await js("behavior.updateComposer({deletedKey:false,modelSetup:false})");
+        assert.equal(await js(`document.querySelector('${trigger}').hasAttribute('data-key-missing')`), false);
+        await js("behavior.composerLanguage('en')");
+      });
       await step("IME confirmation does not send; Shift+Enter inserts a line; Enter sends once", async () => {
         await js("behavior.mountComposer()"); await type("中文");
         // Synthetic composition metadata covers React's nativeEvent.isComposing;

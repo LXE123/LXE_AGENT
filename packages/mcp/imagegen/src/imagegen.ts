@@ -141,7 +141,7 @@ async function readGeneratedPng(response: Response, provider: Provider, key: str
   }
 }
 
-export function createImageService(executionPaths: ExecutionPaths, getApiKey: (provider: Provider) => string,
+export function createImageService(executionPaths: ExecutionPaths, getApiKey: (provider: Provider, model: string, signal: AbortSignal) => string | Promise<string>,
   send: typeof harnessFetch = harnessFetch) {
   return async (name: string, input: JsonObject, policy: ExecutionPolicy, signal: AbortSignal) => {
     const { model, filename, fields, references } = parseInput(name, input);
@@ -149,7 +149,8 @@ export function createImageService(executionPaths: ExecutionPaths, getApiKey: (p
     signal.throwIfAborted();
     const temporary = join(executionPaths.artifactRoot(policy), "images", `${randomUUID()}.part`);
     const checked = inspectFileWriteTarget(policy, temporary, true, executionPaths);
-    const key = getApiKey(provider);
+    const key = await getApiKey(provider, model, signal);
+    signal.throwIfAborted();
     if (!key) throw new ToolExecutionError("failed_precondition",
       `请先在「设置 → 模型设置 → 本地模型密钥」保存个人 ${provider === "openai" ? "OpenAI" : "火山方舟"} API Key。`);
     const { url, body } = await imageRequest(provider, fields, references, policy.workspaceRoot, signal);

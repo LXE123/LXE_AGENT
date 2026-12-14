@@ -11,7 +11,22 @@ import {
   setDashboardTransportForTests,
 } from "../src/api/client";
 
+import { sessionActions } from "../src/api/session-actions";
+import { UI_TEXT } from "../src/shared/i18n";
+
 afterEach(() => setDashboardTransportForTests(undefined));
+
+test.each(["zh", "en"] as const)("a rejected send is localized before it can be treated as a receipt (%s)", async language => {
+  setDashboardTransportForTests({
+    call: async <O extends DashboardRpcOperation>(call: DashboardRpcCall<O>) => {
+      expect(call.operation).toBe("sessions.send");
+      return { state: "blocked", code: "missing_api_key" } as DashboardRpcResult<O>;
+    },
+  });
+  await expect(sessionActions.send({ text: "keep my draft" }, UI_TEXT[language].models)).rejects.toThrow(
+    language === "zh" ? "当前模型缺少个人密钥。" : "This model needs a personal API key.",
+  );
+});
 
 describe("Dashboard transport", () => {
   test("routes view helpers through the configured transport", async () => {

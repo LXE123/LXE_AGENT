@@ -147,7 +147,7 @@ export function ModelProviderCard({ group, current, selection, title, onSelect }
             </header>
             {credentialSource === "cloud" && !displayedModel.selectable ? (
               <p className="model-showcase-unavailable" role="status">
-                {modelDisabledReasonLabel(t, displayedModel.disabled_reason) || t.models.unavailable}
+                {modelDisabledReasonLabel(t, displayedModel.disabled_reason, displayedModel.disabled_code) || t.models.unavailable}
               </p>
             ) : null}
             <dl className="model-showcase-metrics">

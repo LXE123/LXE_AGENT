@@ -1,3 +1,5 @@
+import { IMAGE_CREDENTIAL_METHOD, IMAGE_CREDENTIAL_PIPE, IMAGE_CREDENTIAL_TOKEN } from "@lxe/desktop-protocol";
+import { startDesktopPipe } from "@lxe/desktop-protocol/local-pipe-server";
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,12 +9,12 @@ import { generationMcpConfigs } from "../src/managed-mcps";
 import { registerMcpDiscoveryTools } from "../src/mcp-discovery";
 import { AgentRunHandle } from "../src/run-handle";
 
-test("Code Mode discovers the two image tools and delivers originals across providers over stdio", async () => {
+test.each([true, false])("Image MCP delivers originals over stdio, using desktop pipe: %s", async (desktop) => {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "image-mcp-")));
   const workspace = { directory: join(root, "work"), worktree: join(root, "work") };
   mkdirSync(workspace.directory);
   mkdirSync(join(root, "config"));
-  writeFileSync(join(root, "config/auth.json"), JSON.stringify({ openai: { type: "api_key", key: "test-oa" }, volcengine: { type: "api_key", key: "test-ark" } }));
+  if (!desktop) writeFileSync(join(root, "config/auth.json"), JSON.stringify({ openai: { type: "api_key", key: "test-oa" }, volcengine: { type: "api_key", key: "test-ark" } }));
   // Replace only the provider network in the child. Use the production MCP server, SDK, permissions and PNG delivery.
   const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=";
   const mock = join(root, "provider-fixture.ts");
@@ -27,7 +29,17 @@ test("Code Mode discovers the two image tools and delivers originals across prov
           && body.image[0] === "data:image/png;base64,${png}")) throw Error("unexpected provider request");
       return Response.json({data: [{b64_json: "${png}"}]});
     }}));`);
-  const server = generationMcpConfigs(root, {}).find(item => item.name === "imagegen")!;
+  const pipe = desktop ? await startDesktopPipe({ token: "image-test-token", call: async (method, params) => {
+    expect(method).toBe(IMAGE_CREDENTIAL_METHOD);
+    const { provider, model } = params as {provider: string; model: string};
+    expect(model).toBe(provider === "openai" ? "gpt-image-2.6-flare" : "doubao-seedream-5-5-261028");
+    return {apiKey: provider === "openai" ? "test-oa" : "test-ark"};
+  } }) : null;
+  const env = pipe ? { [IMAGE_CREDENTIAL_PIPE]: pipe.path, [IMAGE_CREDENTIAL_TOKEN]: "image-test-token" } : {};
+  const configs = generationMcpConfigs(root, env);
+  expect(env).toEqual({});
+  expect(configs.find(item => item.name === "videogen")!.env).toEqual({});
+  const server = configs.find(item => item.name === "imagegen")!;
   expect(server.shared).toBe(true);
   server.args.unshift("--preload", mock);
   const config = { servers: [server] };
@@ -68,6 +80,7 @@ test("Code Mode discovers the two image tools and delivers originals across prov
     expect(exposure.schemas().map(t => t.name)).toEqual(["codemode"]);
   } finally {
     await manager.stop();
+    await pipe?.close();
     await store.stop();
     rmSync(root, { recursive: true, force: true });
   }

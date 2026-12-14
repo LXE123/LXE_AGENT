@@ -860,9 +860,9 @@ describe("DesktopConfigStore", () => {
       managed_model_configured: true,
     });
     expect(store.deleteLocalModelCredential("deepseek")).toMatchObject({
-      complete: true,
-      provider: "kimi_coding",
-      credential_source: "cloud",
+      complete: false,
+      provider: "deepseek",
+      credential_source: "local",
       local_model_providers: expect.arrayContaining([
         expect.objectContaining({ provider: "deepseek", configured: false }),
       ]),
@@ -870,15 +870,15 @@ describe("DesktopConfigStore", () => {
     });
   });
 
-  test("falls back from a deleted active local key without selecting an unavailable model", () => {
+  test("keeps a deleted active model selected until the user explicitly changes it", () => {
     const root = createRoot();
     const store = new DesktopConfigStore(root, join(root, "workspace"), safeStorage);
     store.saveLocalModelCredential({ provider: "deepseek", api_key: "deepseek-secret" });
     store.saveLocalModelCredential({ provider: "kimi_coding", api_key: "kimi-secret" });
 
     expect(store.deleteLocalModelCredential("kimi_coding")).toMatchObject({
-      complete: true,
-      provider: "deepseek",
+      complete: false,
+      provider: "kimi_coding",
       credential_source: "local",
       local_model_providers: expect.arrayContaining([
         expect.objectContaining({ provider: "kimi_coding", configured: false }),

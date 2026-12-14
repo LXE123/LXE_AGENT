@@ -11,12 +11,12 @@ import { checkedResponse, prepareMedia } from "./media";
 import { MODEL, parseRequest } from "./request";
 import { videoTaskFilenames } from "./task-filenames";
 
-export type BailianCredentials = { apiKey: string; workspaceId: string };
+export type BailianCredentials = { apiKey: string; workspaceId: string; binding?: string };
 type Reply = { request_id?: string; code?: string; message?: string; output?: {
   task_id?: string; task_status?: string; video_url?: string; code?: string; message?: string;
 } };
 
-export function createVideoService(paths: ExecutionPaths, credentials: (signal: AbortSignal) => Promise<BailianCredentials>,
+export function createVideoService(paths: ExecutionPaths, credentials: (signal: AbortSignal, resume?: string | null) => Promise<BailianCredentials>,
   send = harnessFetch, pollIntervalMs = 15_000) {
   const filenames = videoTaskFilenames(paths.dataRoot);
   return async (input: unknown, policy: ExecutionPolicy, signal: AbortSignal) => {
@@ -24,7 +24,9 @@ export function createVideoService(paths: ExecutionPaths, credentials: (signal: 
     // Verify write authority before uploading user media or submitting a billable task.
     const temporary = join(paths.artifactRoot(policy), "videos", randomUUID() + ".part");
     const checked = inspectFileWriteTarget(policy, temporary, true, paths);
-    const { apiKey, workspaceId } = await credentials(signal);
+    const resume = request.kind === "poll" ? filenames.binding(policy.workspaceRoot, request.id) : undefined;
+    const { apiKey, workspaceId, binding } = await credentials(signal, resume);
+    if (resume && binding !== resume) throw new Error("Video task credential source changed.");
     if (!apiKey || !workspaceId) throw new Error("请在「设置 → 模型设置 → 本地模型密钥 → 阿里云百炼」填写北京地域的 API Key 和业务空间 ID。");
     if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/iu.test(workspaceId)) throw new Error("Invalid Bailian workspace ID.");
     const base = `https://${workspaceId}.cn-beijing.maas.aliyuncs.com/api/v1`;
@@ -64,6 +66,7 @@ export function createVideoService(paths: ExecutionPaths, credentials: (signal: 
       const pending = status === "PENDING" || status === "RUNNING";
       if (!pending && status !== "SUCCEEDED") throw new Error(`HappyWan task status ${status}: ${state?.message ?? ""}`.trim());
       const task = { workspace: policy.workspaceRoot, workspaceId, taskId };
+      if (request.kind === "submit" && binding) filenames.bind(policy.workspaceRoot, taskId, binding);
       if (request.kind === "submit" && request.filename) filenames.set(task, request.filename);
       if (pending) return { model: MODEL, task_id: taskId, status };
       if (!state?.video_url || new URL(state.video_url).protocol !== "https:") throw new Error("Missing HTTPS video URL in successful HappyWan response.");

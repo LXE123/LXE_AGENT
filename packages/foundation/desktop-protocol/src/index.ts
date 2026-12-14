@@ -73,6 +73,11 @@ export type CredentialSource = "local" | "cloud";
 
 export type DesktopModelProvider = string;
 
+export type MediaKind = "image" | "video";
+export type MediaSources = Partial<Record<MediaKind, CredentialSource>>;
+export const IMAGE_CREDENTIAL_PIPE = "LXE_IMAGEGEN_PIPE";
+export const IMAGE_CREDENTIAL_TOKEN = "LXE_IMAGEGEN_TOKEN";
+export const IMAGE_CREDENTIAL_METHOD = "credentials.image.get";
 export const VIDEO_CREDENTIAL_PIPE = "LXE_VIDEOGEN_PIPE";
 export const VIDEO_CREDENTIAL_TOKEN = "LXE_VIDEOGEN_TOKEN";
 export const BAILIAN_CREDENTIAL_METHOD = "credentials.bailian.get";
@@ -440,6 +445,7 @@ export interface DesktopCloudPermissionSnapshot {
 }
 
 export interface DesktopNativeCloudAccess {
+  media?: MediaKind[];
   status: "pending" | "checking" | "connected" | "offline" | "denied" | "error";
   model_status: "pending" | "ready" | "cached" | "unavailable" | "upgrade_required";
   last_error: string;
@@ -527,6 +533,7 @@ export interface DesktopHealth {
 }
 
 export interface DesktopSetupState {
+  media_sources?: MediaSources;
   complete: boolean;
   provider: DesktopModelProvider;
   local_provider: DesktopModelProvider;
@@ -776,6 +783,7 @@ export interface LxeDesktopBridge {
     getSetupState(): Promise<DesktopSetupState>;
     getUsageBalance(): Promise<DesktopUsageBalance>;
     saveSetup(input: DesktopSetupInput): Promise<DesktopSetupState>;
+    selectMediaSource(kind: MediaKind, source: CredentialSource): Promise<DesktopSetupState>;
     saveLocalModelCredential(input: DesktopLocalModelCredentialInput): Promise<DesktopSetupState>;
     deleteLocalModelCredential(provider: DesktopModelProvider): Promise<DesktopSetupState>;
     selectSyntheticPerformerSources(
