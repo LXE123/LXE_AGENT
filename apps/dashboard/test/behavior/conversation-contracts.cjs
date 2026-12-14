@@ -237,7 +237,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       assert.ok(await js(`document.querySelector('${redacted} .redacted')?.textContent`));
       assert.equal(await js(`document.querySelector('${card("write")} .tool-op-summary').getAttribute('aria-expanded')`), 'true');
     });
-    await step('folded thinking follows across part boundaries and restores the start on tool execution', async () => {
+    await step('folded thinking stays at the start while the sweep continues across parts', async () => {
       await win.loadURL(new URL('../features/sessions/process-fixture.html?liveThought', url).href);
       await waitFor("Boolean(document.querySelector('.thinking-preview'))", 'first thinking part');
       const stream = async text => {
@@ -250,75 +250,56 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
         window.thoughtRow = document.querySelector('.thinking-summary');
         window.thoughtLine = thoughtRow.querySelector('.process-summary-line');
         window.sweep = thoughtLine.getAnimations()[0];
-        window.previewMetrics = () => {
-          const preview = thoughtRow.querySelector('.thinking-preview'), line = preview.firstElementChild;
-          const box = preview.getBoundingClientRect(), text = line.getBoundingClientRect();
-          return { left: text.left - box.left, right: box.right - text.right,
-            clipped: getComputedStyle(preview).maskImage !== 'none',
-            fadedEnd: getComputedStyle(line).maskImage !== 'none', text: line.textContent };
+        window.atStart = () => {
+          const preview = thoughtRow.querySelector('.thinking-preview');
+          if (!preview) return false;
+          const line = preview.firstElementChild;
+          const first = new Range();
+          first.setStart(line.firstChild, 0);
+          first.setEnd(line.firstChild, 1);
+          return line.textContent.startsWith('先核对订单。 Check every order')
+            && Math.abs(first.getBoundingClientRect().left - preview.getBoundingClientRect().left) < 1
+            && preview.scrollWidth > preview.clientWidth && preview.scrollLeft === 0
+            && getComputedStyle(preview).maskImage === 'none'
+            && getComputedStyle(line).maskImage.includes('linear-gradient') && getComputedStyle(line).translate === 'none';
         };
       })`);
       assert.ok(await js(`!thoughtRow.querySelector('svg') && !thoughtLine.querySelector('.thinking-name') && thoughtLine.querySelector(':scope > .thinking-preview') &&
         (matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches
           ? !sweep : sweep?.animationName === 'process-row-shimmer' && getComputedStyle(thoughtLine.parentElement).maskImage.includes('linear-gradient')
             && thoughtLine.getAnimations({ subtree: true }).length === 1)`));
-      assert.ok(await js("previewMetrics().left === 0 && !previewMetrics().clipped && !previewMetrics().fadedEnd"));
+      assert.equal(await js("thoughtLine.textContent"), '先核对订单。 Short.');
+      assert.equal(await js("getComputedStyle(thoughtLine.querySelector('.thinking-preview > span')).maskImage"), 'none');
       const long = 'Check every order and its return date. '.repeat(12);
       await stream(long);
-      const atEnd = 'previewMetrics().clipped && !previewMetrics().fadedEnd && Math.abs(previewMetrics().right) < 1';
-      await waitFor(atEnd, 'latest words visible with only the leading edge faded');
-      const left = await js("previewMetrics().left");
-      const checkSlide = await observeMotion(js, [['.thinking-preview > span', 'translate']]);
+      await waitFor('atStart()', 'only the end of the overflowing preview fades');
       await stream(long + 'New detail.');
-      await checkSlide();
-      await waitFor(atEnd, 'new text scrolled into view');
-      assert.ok(await js(`previewMetrics().left < ${left} && previewMetrics().text.endsWith('New detail.')`));
-      assert.ok(await js(`(async () => {
-        const input = document.querySelector('#thought'), start = previewMetrics().left;
-        const tail = document.querySelector('.thinking-preview > span');
-        const style = getComputedStyle(tail);
-        if (!matchMedia('(prefers-reduced-motion: reduce)').matches &&
-          (style.transitionTimingFunction !== 'steps(3)' || style.transitionDuration !== '0.125s')) return false;
-        // Appends faster than the first step must not starve the transition.
-        for (let i = 0; i < 14; i++) {
-          input.value += 'x';
-          input.dispatchEvent(new Event('input', { bubbles: true }));
-          await new Promise(resolve => setTimeout(resolve, 14));
-        }
-        return previewMetrics().left < start && tail.textContent.endsWith('x'.repeat(14));
-      })()`), 'scrolling progresses while the content keeps arriving');
-      await stream(long + 'New detail.');
-      await waitFor(atEnd, 'latest offset after replacement');
+      assert.ok(await js("atStart() && thoughtLine.textContent.endsWith('New detail.')"), 'incoming text does not move the first word');
+      await stream(long.repeat(3) + 'New detail.');
       await textClick('Toggle narrow column');
-      await waitFor(atEnd, 'tail remains aligned in a narrow column');
+      await waitFor('atStart()', 'the first word remains in view in a narrow column');
       assert.ok(await js("thoughtLine.getAnimations()[0] === sweep"), 'streaming and resizing keep the original sweep');
       await click('.thinking-summary');
       assert.ok(await js("!document.querySelector('.thinking-preview') && document.querySelector('.thinking-body').textContent.endsWith('New detail.')"));
+      await stream(long.repeat(3) + 'More detail.');
+      assert.ok(await js("document.querySelector('.thinking-body').textContent.endsWith('More detail.')"), 'expanded text continues streaming');
       await click('.thinking-summary');
-      await waitFor(atEnd, 'closing a live card resumes following');
-      await js("window.thoughtLine = thoughtRow.querySelector('.process-summary-line')");
+      await waitFor('atStart()', 'closing a live card keeps the opening words');
+      await js(`window.thoughtLine = thoughtRow.querySelector('.process-summary-line');
+        window.resumedSweep = thoughtLine.getAnimations()[0];
+        window.opening = thoughtLine.textContent`);
       assert.ok(await js(`thoughtLine.getAnimations().length === (sweep ? 1 : 0)
-        && thoughtLine.clientWidth <= thoughtRow.clientWidth`), 'stream updates, resizing and toggles keep a single sweep on the visible row');
-      await js(`window.tailNode = thoughtLine.querySelector('.thinking-preview');
-        window.tailSweep = thoughtLine.getAnimations()[0]; window.tailLeft = previewMetrics().left;
-        window.tailOffset = getComputedStyle(tailNode.firstElementChild).translate`);
-      await textClick('Finish part');
-      // Bounding boxes inherit fractional transforms from the mask. The actual
-      // scroll offset must stay exactly unchanged across a part boundary.
-      assert.deepEqual(await js(`({
-        atEnd: ${atEnd}, sameOffset: getComputedStyle(tailNode.firstElementChild).translate === tailOffset,
-        stable: Math.abs(previewMetrics().left - tailLeft) < 0.01, mounted: tailNode.isConnected,
-        sameSweep: thoughtLine.getAnimations()[0] === tailSweep,
-      })`), { atEnd: true, sameOffset: true, stable: true, mounted: true, sameSweep: true });
-      await textClick('Next part');
-      await waitFor(`${atEnd} && previewMetrics().text.endsWith('Next part.')`, 'following continues with the new part');
-      assert.ok(await js("tailNode.isConnected && thoughtLine.getAnimations()[0] === tailSweep"), 'no reset between parts');
+        && thoughtLine.clientWidth <= thoughtRow.clientWidth`), 'only the visible row shimmers');
+      for (const action of ['Finish part', 'Next part']) {
+        await textClick(action);
+        assert.ok(await js(`atStart() && thoughtLine.isConnected && thoughtLine.textContent === opening
+          && thoughtLine.getAnimations()[0] === resumedSweep`), 'a part boundary does not move the text or restart the sweep');
+      }
       await textClick('Finish thinking');
-      await waitFor("previewMetrics().fadedEnd && !previewMetrics().clipped && previewMetrics().left === 0", 'opening words restored');
-      assert.ok(await js(`thoughtRow === document.querySelector('.thinking-summary') && previewMetrics().text.startsWith('先核对订单。')
-        && !thoughtRow.querySelector('.process-sweep') && getComputedStyle(thoughtRow.querySelector('.process-summary-line')).maskImage === 'none'
+      await waitFor('atStart() && !thoughtRow.querySelector(".process-sweep")', 'only the sweep stops on tool execution');
+      assert.ok(await js(`thoughtRow === document.querySelector('.thinking-summary') && thoughtRow.textContent === opening
         && !thoughtRow.getAnimations({ subtree: true }).some(a => a instanceof CSSAnimation || a.transitionProperty === 'translate')`),
-        'the finished preview has no active mask or slide');
+        'the finished preview stays still');
     });
     await step('compaction between tool cards has balanced spacing and uses secondary status text', async () => {
       await win.loadURL(new URL('../features/sessions/process-fixture.html?toolAnswer=compaction', url).href);

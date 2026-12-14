@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { useUiText } from "../../../shared/i18n";
 import type { ThinkingItem } from "../presentation";
-import { liveThinkingPreview, thinkingParagraphs, thinkingPreview } from "../typography";
+import { thinkingParagraphs, thinkingPreview } from "../typography";
 import { ProcessCard } from "./ProcessCard";
 
 export function ThinkingRow({ items, status, standalone, expanded, onToggle }: {
@@ -12,7 +12,7 @@ export function ThinkingRow({ items, status, standalone, expanded, onToggle }: {
   onToggle: () => void;
 }) {
   const t = useUiText();
-  const preview = expanded ? "" : status === "running" ? liveThinkingPreview(items) : thinkingPreview(items);
+  const preview = expanded ? "" : thinkingPreview(items);
   return <ProcessCard kind="thinking" label={t.message.thinking} expanded={expanded} onToggle={onToggle}
     standalone={standalone} preview={preview} status={status}>
     <ThinkingBody items={items} />

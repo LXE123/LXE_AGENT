@@ -98,23 +98,6 @@
     mask-image: linear-gradient(to left, black calc(100% - 3em), transparent);
   }
 }
-.thinking-preview[data-follow] {
-  flex: 1;
-  overflow: clip;
-}
-.thinking-preview[data-follow] > span {
-  width: max-content;
-  translate: calc(-1 * var(--preview-offset, 0px));
-}
-.thinking-preview[data-follow]:dir(rtl) > span {
-  translate: var(--preview-offset, 0px);
-}
-.thinking-preview[data-clipped] {
-  mask-image: linear-gradient(to left, black calc(100% - 3em), transparent);
-}
-.thinking-preview[data-clipped]:dir(rtl) {
-  mask-image: linear-gradient(to right, black calc(100% - 3em), transparent);
-}
 
 .conversation-compaction-marker.conversation-chrome-theme {
   color: var(--text-soft);
@@ -192,9 +175,6 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .thinking-preview > [data-slide] {
-    transition: translate calc(3 * var(--activity-frame)) steps(3);
-  }
   .tool-summary-toggle > svg:last-child {
     transition: transform var(--duration-base) var(--ease-out);
   }
