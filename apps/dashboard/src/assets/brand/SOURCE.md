@@ -17,6 +17,6 @@ After editing the geometry in `scripts/generate-brand-assets.py`, run
 The small assets enlarge and separate the eyes to keep both legible.
 `shared/ui/brand-mark.tsx` holds the other five silhouettes and the interchangeable expressions.
 Only the active companion and sidebar have idle gestures. They pause offscreen or while the
-document is hidden. The Animations switch in Appearance controls all interface motion independently of the OS.
+document is hidden. The Animations setting in Appearance defaults to On. System follows the OS reduced motion preference. On and Off override it.
 
 The navigation rail renders the three paths from the Team Skill Library’s transparent `lxe-mark.svg` and `lxe-mark-dark.svg` inline in `shared/navigation-icons.tsx`. Both use the orange top layer, with dark lower strokes on light surfaces and white strokes on dark surfaces. The staggered layer motion is adapted from `lxe-mark-animated.svg` for a single hover or keyboard-focus response.

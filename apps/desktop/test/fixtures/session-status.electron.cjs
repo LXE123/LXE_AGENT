@@ -22,12 +22,11 @@ app.whenReady().then(async()=>{try{
  if (await animation(a) !== "session-status-breathe") throw new Error("OS preference overrode the default");
  a.webContents.debugger.detach();
  const b=await window();await focus(b);
- for (const enabled of [false, true]) {
-   await js(b, "statusFixture.setMotion(" + enabled + ")");
-   const expected = enabled ? "on" : "off";
+ for (const expected of ["off", "on"]) {
+   await js(b, `statusFixture.setMotion('${expected}')`);
    for (let i = 0; i < 30 && await js(a, "document.documentElement.dataset.motion") !== expected; i++) await delay(50);
    if (await js(a, "document.documentElement.dataset.motion") !== expected) throw new Error("Motion preference did not reach the other window");
-   if (await animation(b) !== (enabled ? "session-status-breathe" : "none")) throw new Error("Session dot ignored the app switch");
+   if (await animation(b) !== (expected === "on" ? "session-status-breathe" : "none")) throw new Error("Session dot ignored the app setting");
  }
  console.log('PASS initial states, dark/light, system independence and live motion sync between windows');
  await js(a,`statusFixture.select('success')`);await delay(700);await expect(a,'success','completed');

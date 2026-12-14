@@ -100,6 +100,11 @@ export const desktopSettingsZh = {
     standard: { label: "标准", description: "默认" },
     large: { label: "大", description: "更易阅读" }
   },
+  motionOptions: {
+    system: { label: "跟随系统", description: "系统开启「减少动态效果」时关闭动画" },
+    on: { label: "开", description: "始终开启动画" },
+    off: { label: "关", description: "始终关闭动画" }
+  },
   themeOptions: {
     system: { label: "跟随系统", description: "随系统切换" },
     light: { label: "浅色", description: "始终浅色" },
@@ -229,6 +234,11 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
     small: { label: "Small", description: "More compact" },
     standard: { label: "Standard", description: "Default" },
     large: { label: "Large", description: "Easier to read" }
+  },
+  motionOptions: {
+    system: { label: "System", description: "Turn off animations when the system requests reduced motion" },
+    on: { label: "On", description: "Always enable animations" },
+    off: { label: "Off", description: "Always disable animations" }
   },
   themeOptions: {
     system: { label: "System", description: "Follow the OS" },

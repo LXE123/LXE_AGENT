@@ -37,4 +37,4 @@ bun apps/dashboard/test/features/sessions/session-status-fixture-server.ts
 apps/desktop/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron apps/desktop/test/fixtures/session-status.electron.cjs
 ```
 
-脚本检查两窗口前后台、栏目切换、结果晚加载、已读广播、断连重连、SQLite 关闭重开、窗口重载、遗留任务、深浅主题和两个窗口间的动效开关同步。主题截图输出到系统临时目录。完成后 Ctrl+C 停止 fixture server 并删除临时数据库。此 fixture 不连接模型、渠道或用户数据。
+脚本检查两窗口前后台、栏目切换、结果晚加载、已读广播、断连重连、SQLite 关闭重开、窗口重载、遗留任务、深浅主题和两个窗口间的动效偏好同步。主题截图输出到系统临时目录。完成后 Ctrl+C 停止 fixture server 并删除临时数据库。此 fixture 不连接模型、渠道或用户数据。

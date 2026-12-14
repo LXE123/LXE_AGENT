@@ -48,7 +48,8 @@ test("CSS and JS share the app preference and the same activity frame", () => {
   const scripts = [...new Bun.Glob("**/*.{ts,tsx}").scanSync(src)].map(path =>
     ({ file: path.replaceAll("\\", "/"), text: readFileSync(resolve(src, path), "utf8") }));
   expect(scripts.length).toBeGreaterThan(100);
-  expect([...css, ...scripts].filter(({ text }) => text.includes("prefers-reduced-motion")).map(s => s.file)).toEqual([]);
+  expect([...css, ...scripts].filter(({ text }) => text.includes("prefers-reduced-motion")).map(s => s.file))
+    .toEqual(["shared/motion.ts"]);
   expect(scripts.filter(({ text }) => /\.animate\(/.test(text)).map(s => s.file).sort()).toEqual([
     "features/sessions/companion-flight.ts", "shared/motion.ts", "shared/ui/brand-mark-motion.ts",
   ]);

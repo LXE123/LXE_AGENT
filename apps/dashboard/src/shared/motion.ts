@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from "react";
-import { initialMotion, MOTION_STORAGE_KEY } from "./appearance";
+import { DEFAULT_DASHBOARD_MOTION, initialMotion, MOTION_STORAGE_KEY, resolveMotion, type DashboardMotion } from "./appearance";
 import { ACTIVITY_FRAME_MS } from "./ui/activity-motion";
 
-let enabled = initialMotion();
+const reducedMotion = typeof window !== "undefined" ? window.matchMedia?.("(prefers-reduced-motion: reduce)") : undefined;
+let preference = initialMotion();
+let enabled = resolveMotion(preference, !!reducedMotion?.matches);
 const listeners = new Set<() => void>();
 const transitions = new Set<Animation>();
 
@@ -18,19 +20,24 @@ export function useMotion() {
   return useSyncExternalStore(subscribe, motionEnabled, () => true);
 }
 
-function applyMotion(value: boolean) {
-  enabled = value;
-  document.documentElement.dataset.motion = value ? "on" : "off";
-  if (!value) for (const transition of transitions) transition.cancel();
+export function useMotionPreference() {
+  return useSyncExternalStore(subscribe, () => preference, () => DEFAULT_DASHBOARD_MOTION);
+}
+
+function applyMotion(value: DashboardMotion) {
+  preference = value;
+  enabled = resolveMotion(preference, !!reducedMotion?.matches);
+  document.documentElement.dataset.motion = enabled ? "on" : "off";
+  if (!enabled) for (const transition of transitions) transition.cancel();
   for (const notify of listeners) notify();
 }
 
-function saveMotion(value: boolean) {
-  try { window.localStorage.setItem(MOTION_STORAGE_KEY, value ? "on" : "off"); }
+function saveMotion(value: DashboardMotion) {
+  try { window.localStorage.setItem(MOTION_STORAGE_KEY, value); }
   catch { /* The preference is still usable in this window. */ }
 }
 
-export function setMotion(value: boolean) {
+export function setMotion(value: DashboardMotion) {
   applyMotion(value);
   saveMotion(value);
 }
@@ -78,8 +85,11 @@ export function observeActivity(element: Element | null) {
 if (typeof document !== "undefined") {
   // Apply before the first React render, including the onboarding window.
   document.documentElement.style.setProperty("--activity-frame", `${ACTIVITY_FRAME_MS}ms`);
-  applyMotion(enabled);
-  if (!enabled) saveMotion(false);
+  applyMotion(preference);
+  if (preference === "off") saveMotion("off");
+  reducedMotion?.addEventListener("change", () => {
+    if (preference === "system") applyMotion(preference);
+  });
   window.addEventListener("storage", event => {
     if (event.key === MOTION_STORAGE_KEY || event.key === null) applyMotion(initialMotion());
   });

@@ -3,16 +3,24 @@ export const THEME_STORAGE_KEY = "lxe.window.main.theme.v1";
 export const MOTION_STORAGE_KEY = "lxe.window.main.motion.v1";
 export const COMPANION_STORAGE_KEY = "lxe.window.main.companions.v1";
 
-export function initialMotion(storage?: Pick<Storage, "getItem">): boolean {
+export type DashboardMotion = "system" | "on" | "off";
+export const DEFAULT_DASHBOARD_MOTION: DashboardMotion = "on";
+
+export function initialMotion(storage?: Pick<Storage, "getItem">): DashboardMotion {
   try {
     const store = storage ?? window.localStorage;
     const value = store.getItem(MOTION_STORAGE_KEY);
-    if (value !== null) return value !== "off";
+    if (value === "system" || value === "on" || value === "off") return value;
     // The first builds of the companion preview kept this switch with the looks.
-    return JSON.parse(store.getItem(COMPANION_STORAGE_KEY) ?? "null")?.motion !== false;
+    if (value === null && JSON.parse(store.getItem(COMPANION_STORAGE_KEY) ?? "null")?.motion === false) return "off";
   } catch {
-    return true;
+    // Storage can be unavailable or contain malformed preview preferences.
   }
+  return DEFAULT_DASHBOARD_MOTION;
+}
+
+export function resolveMotion(preference: DashboardMotion, prefersReducedMotion: boolean): boolean {
+  return preference === "system" ? !prefersReducedMotion : preference === "on";
 }
 
 /** What the user chose. "system" defers to the OS and keeps following it. */

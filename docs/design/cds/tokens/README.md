@@ -20,7 +20,7 @@ dashboard 的字号、字重、颜色、圆角、阴影、过渡时长、间距�
 | 控件高度 | `--control-xs/sm/md/lg` | 行内操作 xs，菜单和密集列表 sm，常规表单和弹窗按钮 md，主导航和首次设置入口 lg | 图标、布局、内容卡片、开关和嵌套的小控件按各自用途定尺寸 | `control-scale.test.ts` |
 | 图标尺寸 | `ICON.xs/sm/md/lg/xl`、`--icon-xs/sm/md/lg/xl` | 控件内箭头 xs，小字旁 sm，列表行 md，主导航 lg，文件占位图 xl | SVG 填满容器用 `100%`，按比例确定尺寸用 `auto` | `icon-scale.test.ts` |
 
-在「设置 → 外观」中用「动态效果」控制整个界面。默认开启，独立于系统设置。关闭后立即生效，重新打开应用时沿用上次的选择。
+在「设置 → 外观」中用「动态效果」控制整个界面。默认选「开」。选「跟随系统」时，由 `shared/motion.ts` 监听系统的「减少动态效果」偏好。选「开」或「关」时，以应用里的选择为准。切换立即生效，重新打开应用时沿用上次的选择。
 
 [动效管理](../../../../apps/dashboard/src/shared/motion.ts)把[每帧时长](../../../../apps/dashboard/src/shared/ui/activity-motion.ts)写入 `--activity-frame`。助手动作、扫光、加载图标、会话状态点和加载占位动画按每秒 24 帧播放。循环元素用 `ref={observeActivity}`，滚出视野或隐藏窗口就停止，重新可见时跟上当前节奏。短过渡按屏幕刷新率播放。
 

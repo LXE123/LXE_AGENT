@@ -118,7 +118,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, resizeCon
     await click(".desktop-general-panel .language-switch input[value=en]");
     await waitFor("document.querySelector('.desktop-settings-content h3')?.textContent === 'General'", "English restored");
   });
-  await step("shell motion keeps a steady chat width, survives reversals and follows only the app switch", async () => {
+  await step("shell motion keeps a steady chat width, survives reversals and respects explicit motion choices", async () => {
     await load("?app=1&workspaces=1&contracts=1&section=sessions&platform=darwin&language=zh");
     await waitFor("Boolean(document.querySelector('.reference-editor'))", "conversation ready");
     const size = win.getContentSize();

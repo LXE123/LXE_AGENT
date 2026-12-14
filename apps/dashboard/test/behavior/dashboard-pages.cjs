@@ -359,12 +359,15 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal(await js(`${mark}.dataset.color`), 'blue');
     await choose('comma');
     assert.deepEqual(await js(`[${mark}.dataset.eyes, ${mark}.dataset.color]`), ['peek', 'orange']);
-    const toggle = '[data-setting="motion"] [role=switch]';
-    const setting = `document.querySelector('${toggle}')`;
-    assert.equal(await js(`${setting}.checked && document.documentElement.dataset.motion === 'on'`), true);
+    const motion = '[data-setting="motion"] [role=radiogroup]';
+    const selected = `document.querySelector('${motion} input:checked')?.value`;
+    const selectMotion = value => click(`${motion} input[value="${value}"]`);
+    assert.deepEqual(await js(`Array.from(document.querySelectorAll('${motion} input'), input => input.value)`), ['system', 'on', 'off']);
+    assert.equal(await js(selected), 'on');
+    assert.equal(await js("document.documentElement.dataset.motion"), 'on');
     await clickArtwork('.companion-sample button');
     assert.equal(await js(`${mark}.getAnimations({subtree:true}).length > 0`), await js("!document.hidden"));
-    await click(toggle);
+    await selectMotion('off');
     assert.equal(await js(`${mark}.getAnimations({subtree:true}).length`), 0);
     assert.equal(await js("document.querySelector('.companion-sample button')"), null);
     assert.equal(await js("localStorage.getItem('lxe.window.main.motion.v1')"), 'off');
@@ -372,8 +375,24 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal(await js("document.documentElement.dataset.motion"), 'off');
     await click('.sidebar-settings-button');
     await textClick('Appearance', '.desktop-settings-nav');
-    assert.equal(await js(`${setting}.checked`), false);
-    await click(toggle);
+    assert.equal(await js(selected), 'off');
+    const media = value => win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',
+      { features: [{ name: 'prefers-reduced-motion', value }] });
+    win.webContents.debugger.attach('1.3');
+    try {
+      await media('reduce');
+      await selectMotion('system');
+      assert.equal(await js(selected), 'system');
+      assert.equal(await js("document.documentElement.dataset.motion"), 'off');
+      await media('no-preference');
+      await waitFor("document.documentElement.dataset.motion === 'on' && !!document.querySelector('.companion-sample button')", 'system enables motion live');
+      await media('reduce');
+      await waitFor("document.documentElement.dataset.motion === 'off' && !document.querySelector('.companion-sample button')", 'system stops motion live');
+      assert.equal(await js(selected), 'system');
+      assert.equal(await js("localStorage.getItem('lxe.window.main.motion.v1')"), 'system');
+      await selectMotion('on');
+      assert.equal(await js("document.documentElement.dataset.motion"), 'on');
+    } finally { win.webContents.debugger.detach(); }
     assert.equal(await js("localStorage.getItem('lxe.window.main.motion.v1')"), 'on');
     assert.ok(await js("!!document.querySelector('.companion-sample button')"));
     await choose('comma');
