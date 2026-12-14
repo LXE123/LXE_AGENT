@@ -332,6 +332,12 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     const image = await win.webContents.capturePage();
     require("node:fs").writeFileSync(require("node:path").join(dir, name + ".png"), image.toPNG());
   }
+  async function clickArtwork(selector) {
+    await realClick(selector);
+    const hovered = `document.querySelector('${selector}:hover')`;
+    await waitFor(`${hovered}?.getAnimations().length === 0`, `hover settled on ${selector}`);
+    assert.equal(await js(`getComputedStyle(${hovered}).backgroundColor`), 'rgba(0, 0, 0, 0)', selector);
+  }
   await step('six companions keep independent looks, respond to keyboard and stop when animations are off', async () => {
     await settings();
     await textClick('Appearance', '.desktop-settings-nav');
@@ -353,7 +359,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal(await js(`${mark}.dataset.color`), 'blue');
     await choose('comma');
     assert.deepEqual(await js(`[${mark}.dataset.eyes, ${mark}.dataset.color]`), ['peek', 'orange']);
-    await js("document.querySelector('.companion-sample button')?.click()");
+    if (await js("Boolean(document.querySelector('.companion-sample button'))")) await clickArtwork('.companion-sample button');
     const reduced = await js("matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden");
     assert.equal(await js(`${mark}.getAnimations({subtree:true}).length > 0`), !reduced);
     await click('.desktop-companions [role=switch]');
@@ -369,7 +375,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     await textClick('About LXE', '.desktop-settings-nav');
     assert.equal(await js("document.querySelector('.desktop-about-panel .desktop-version').textContent"), 'vfixture');
     assert.equal(await js("document.querySelectorAll('.desktop-portrait .brand-pose').length"), 3);
-    await click('.desktop-about-family button');
+    await clickArtwork('.desktop-about-family button');
     assert.equal(await js("document.querySelectorAll('.desktop-portrait .brand-pose').length"), 6);
     await captureCompanions('about');
     await click('.desktop-about-family button');

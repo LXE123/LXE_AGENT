@@ -49,6 +49,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await checkLayout(); await themes("start-narrow");
     win.setContentSize(1200, 900); await settle();
     if (await js("document.querySelector('.app-sidebar').classList.contains('is-collapsed')")) await click(".sidebar-toggle-button");
+    // The pane slides on sidebar changes. Sample its width only at its final position.
+    await waitFor("document.querySelector('.file-layout-main')?.getAnimations().length === 0", "chat pane settled");
   });
   await step("draft, editor, focus and follow-up text survive the first send and rail return", async () => {
     const id = await js("document.querySelector('.reference-editor').dataset.session");

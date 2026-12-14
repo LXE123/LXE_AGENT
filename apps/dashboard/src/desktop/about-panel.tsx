@@ -16,7 +16,7 @@ export function DesktopAboutPanel({ headingRef, version, updateCheckRequest }: {
     <section className="desktop-settings-section desktop-about-panel">
       <DesktopSectionHeading headingRef={headingRef} title={t.sectionTitles.about} />
       <div className="desktop-about-family" data-setting="portrait" tabIndex={-1}>
-        <Button variant="ghost" aria-label={together ? t.companion.word : t.companion.group} onClick={() => setTogether(v => !v)}>
+        <Button variant="plain" aria-label={together ? t.companion.word : t.companion.group} onClick={() => setTogether(v => !v)}>
           <span className="desktop-portrait">
             <BrandFamily together={together} title={together ? t.companion.group : "LXE"} />
             <strong>LXE Agent</strong>

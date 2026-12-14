@@ -132,7 +132,7 @@ export function Greeting() {
   const { motion, selected, looks } = useCompanions();
   const reduced = useSyncExternalStore(subscribeReducedMotion, isReduced, () => false);
   if (!motion || reduced) return <BrandMark shape={selected} look={looks[selected]} />;
-  return <Button variant="ghost" aria-label={t.greet(t.shapes[selected])}>
+  return <Button variant="plain" aria-label={t.greet(t.shapes[selected])}>
     <ChatCompanion playful />
   </Button>;
 }
