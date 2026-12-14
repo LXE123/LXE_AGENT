@@ -13,6 +13,7 @@ from services.mabang.export_common import configured_text as _configured_text
 from shared.infra.net import erp_http_session, external_http_session
 from shared.logging import get_logger
 from shared.datasets import dataset_dir
+from shared.filesystem import atomic_write_bytes, ensure_dir
 
 from ...auth import get_fba_free_token, refresh_mabang_auth
 from ...errors import MabangAuthError, MabangBusinessError, MabangRequestError
@@ -458,8 +459,7 @@ def _resolve_output_dir(output_dir: str | Path | None = None) -> Path:
     else:
         configured = mabang_settings.FBA_DELIVERY_CSV_DIR
         path = Path(str(configured or DEFAULT_OUTPUT_DIR))
-    path.mkdir(parents=True, exist_ok=True)
-    return path
+    return ensure_dir(path)
 
 
 async def download_csv_from_url(
@@ -485,7 +485,7 @@ async def download_csv_from_url(
         if not body:
             raise BatchDeliveryApiError("下载FBA发货单CSV返回空文件")
 
-    target_path.write_bytes(body)
+    atomic_write_bytes(target_path, body)
     return target_path
 
 

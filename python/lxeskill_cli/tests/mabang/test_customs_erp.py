@@ -12,7 +12,8 @@ from openpyxl import Workbook, load_workbook
 
 from services.commands.mabang import customs_erp as cli
 from services.commands.mabang.customs_prices import read_prices, match_price
-from shared.filesystem import atomic_write_bytes, copy_file, filesystem_path, read_bytes
+from services.mabang.amazon.fba import consignment_paths
+from shared.filesystem import atomic_write_bytes, copy_file, filesystem_path, read_bytes, resolve_display_path
 from test_mabang_customs_declaration_fill_cli import _write_template, _write_consignment_excel
 
 
@@ -139,6 +140,20 @@ def test_preview_then_fill_uses_erp_quantities_and_frozen_prices(setup, long_dir
     wb = load_workbook(filesystem_path(result["output_xlsx"]))
     assert {"申报要素", "报关单", "发票", "箱单", "合同"}.issubset(wb.sheetnames)
     wb.close()
+
+
+def test_preview_finds_cached_consignment_in_long_workspace(setup, long_dir, monkeypatch):
+    args, *_ = setup
+    cache = long_dir / "WMS 装箱资料"
+    monkeypatch.setattr(consignment_paths, "dataset_dir", lambda name: cache)
+    assert consignment_paths.resolve_wms_consignment_dir(create=True) == cache
+    weight = copy_file(args.pop("consignment_excel"), cache / "SP260831008.xlsx")
+    preview = cli.preview(args)
+    assert preview["status"] == "confirmation_required"
+    manifest = json.loads(read_bytes(preview["preview_path"]))
+    captured = next(item for item in manifest["files"] if item["name"] == "weight-0.xlsx")
+    assert captured["original_path"] == str(resolve_display_path(weight))
+    assert cli.fill(preview["preview_path"])["box_count"] == 1
 
 
 def test_failed_render_preserves_previous_workbook(setup, long_dir, monkeypatch):

@@ -52,22 +52,35 @@ def _display_path_message(message: str) -> str:
     )
 
 
-@contextmanager
-def display_path_errors():
-    """Keep native error codes and tracebacks while exposing ordinary Windows filenames."""
-    try:
-        yield
-    except BaseException as exc:
-        if os.name != "nt":
-            raise
-        pending = [exc]
-        seen: set[int] = set()
-        while pending:
-            current = pending.pop()
-            if id(current) in seen:
-                continue
-            seen.add(id(current))
+def _display_group(group: BaseExceptionGroup, members: tuple[BaseException, ...]) -> BaseExceptionGroup:
+    message = _display_path_message(group.message)
+    if message == group.message and all(a is b for a, b in zip(members, group.exceptions)):
+        return group
+    # A group's message and members are read-only. Keep the concrete group
+    # type (e.g. AtomicCleanupError), notes and original traceback.
+    result = BaseExceptionGroup.__new__(type(group), message, members)
+    result.__dict__.update(group.__dict__)
+    result.__traceback__ = group.__traceback__
+    return result
 
+
+def _display_exception(exc: BaseException) -> BaseException:
+    pending = [exc]
+    cleaned: dict[int, BaseException] = {}
+    linked = []
+    while pending:
+        current = pending.pop()
+        if id(current) in cleaned:
+            continue
+        result = current
+        if isinstance(current, BaseExceptionGroup):
+            # Normalize members before rebuilding their parent.
+            if any(id(child) not in cleaned for child in current.exceptions):
+                pending.append(current)
+                pending.extend(current.exceptions)
+                continue
+            result = _display_group(current, tuple(cleaned[id(child)] for child in current.exceptions))
+        else:
             if isinstance(current, OSError):
                 for field in ("filename", "filename2"):
                     name = getattr(current, field, None)
@@ -81,13 +94,39 @@ def display_path_errors():
             if args != current.args:
                 current.args = args
 
-            if current.__cause__ is not None:
-                pending.append(current.__cause__)
-            if current.__context__ is not None:
-                pending.append(current.__context__)
-            if isinstance(current, BaseExceptionGroup):
-                pending.extend(current.exceptions)
-        raise
+        cleaned[id(current)] = result
+        if result is not current or current.__cause__ is not None or current.__context__ is not None:
+            linked.append((current, result))
+            pending.extend(link for link in (current.__cause__, current.__context__) if link is not None)
+
+    # Causes and contexts can form cycles, including links back to a rebuilt group.
+    for source, result in linked:
+        suppress = source.__suppress_context__
+        if source.__cause__ is not None:
+            result.__cause__ = cleaned[id(source.__cause__)]
+        result.__suppress_context__ = suppress
+        if source.__context__ is not None:
+            result.__context__ = cleaned[id(source.__context__)]
+    return cleaned[id(exc)]
+
+
+@contextmanager
+def display_path_errors():
+    """Keep native error codes and tracebacks while exposing ordinary Windows filenames."""
+    try:
+        yield
+    except BaseException as exc:
+        if os.name != "nt":
+            raise
+        cleaned = _display_exception(exc)
+        if cleaned is exc:
+            raise
+        # Raising inside __exit__ implicitly attaches the original group.
+        context = cleaned.__context__
+        try:
+            raise cleaned
+        finally:
+            cleaned.__context__ = context
 
 
 PathLike = str | os.PathLike[str]

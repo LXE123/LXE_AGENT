@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from shared.filesystem import path_exists
 from .consignment_paths import resolve_wms_consignment_dir
 
 
@@ -20,7 +21,7 @@ def resolve_consignment_excel_dir() -> Path:
 def find_consignment_excel(consignment_no: str) -> Path:
     """Find a cached WMS consignment workbook by consignment number."""
     base_dir = resolve_consignment_excel_dir()
-    if not base_dir.exists():
+    if not path_exists(base_dir):
         raise FileNotFoundError(f"托运单 Excel 缓存目录不存在: {base_dir}")
 
     key = normalize_consignment_no(consignment_no)
@@ -31,7 +32,7 @@ def find_consignment_excel(consignment_no: str) -> Path:
         base_dir / f"{key.lower()}.xlsx",
     ]
     for path in candidates:
-        if path.exists():
+        if path_exists(path):
             return path
     raise FileNotFoundError(f"未找到托运单Excel: {key} (目录: {base_dir})")
 

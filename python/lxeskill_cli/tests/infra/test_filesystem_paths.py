@@ -112,6 +112,39 @@ def test_grouped_native_path_error_with_cyclic_cause(monkeypatch):
     assert native.filename2 == r"\\server\share\output"
 
 
+def test_cleanup_group_sanitizes_its_own_message_and_keeps_exception_links(monkeypatch):
+    monkeypatch.setattr(fs, "os", SimpleNamespace(name="nt", fspath=os.fspath))
+    native = PermissionError(errno.EACCES, "locked", r"\\?\C:\report.xlsx")
+    cleanup = fs.AtomicCleanupError(r"unlink \\?\C:\report.xlsx failed", [native])
+    cleanup.add_note("during cleanup")
+    outer = ExceptionGroup("could not publish", [cleanup])
+    native.__context__ = outer
+    original = RuntimeError("write failed")
+    with pytest.raises(ExceptionGroup) as caught, fs.display_path_errors():
+        raise outer from original
+    group = caught.value
+    child, = group.exceptions
+    assert isinstance(child, fs.AtomicCleanupError)
+    assert child.message == child.args[0] == r"unlink C:\report.xlsx failed"
+    assert child.__notes__ == ["during cleanup"]
+    assert child.exceptions == (native,)
+    assert native.filename == r"C:\report.xlsx"
+    assert native.__context__ is group
+    assert group.__cause__ is original and group.__suppress_context__
+    assert group.__context__ is None
+
+
+def test_group_as_cause_displays_ordinary_unc_path(monkeypatch):
+    monkeypatch.setattr(fs, "os", SimpleNamespace(name="nt", fspath=os.fspath))
+    cause = BaseExceptionGroup(r"cleanup \\?\UNC\server\share", [KeyboardInterrupt()])
+    primary = RuntimeError("write failed")
+    with pytest.raises(RuntimeError) as caught, fs.display_path_errors():
+        raise primary from cause
+    assert caught.value is primary
+    assert str(primary.__cause__) == r"cleanup \\server\share (1 sub-exception)"
+    assert primary.__cause__.exceptions == cause.exceptions
+
+
 def test_relative_path_normalized_before_filesystem_access(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "inner").mkdir()
