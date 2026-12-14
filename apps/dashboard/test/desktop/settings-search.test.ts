@@ -9,6 +9,9 @@ test.each(["zh", "en"] as const)("settings search resolves exact ERP names and p
   const match = (page: keyof typeof index, term: string) => settingsMatches(index[page], term, [text.desktop.sectionTitles[page]]);
   expect(match("general", "language")[0]?.anchor).toBe("language");
   expect(match("general", "语言")[0]?.anchor).toBe("language");
+  for (const query of ["动画", "扫光", "动效", "animations", "motion"]) {
+    expect(match("appearance", query)[0]?.anchor).toBe("motion");
+  }
   expect(match("erp", "雅仓")[0]?.erp).toBe("yacang");
   expect(match("erp", "yacang")[0]?.erp).toBe("yacang");
   expect(match("erp", text.desktop.integrationNames.mabang).map(item => item?.erp)).toEqual(["mabang"]);

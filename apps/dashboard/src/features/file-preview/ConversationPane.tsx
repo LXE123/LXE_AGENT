@@ -1,4 +1,5 @@
 import { Component, createRef, type ReactNode } from "react";
+import { animateTransition, motionEnabled } from "../../shared/motion";
 
 type Props = { session: string; left: boolean; right: boolean; full: boolean; children: ReactNode };
 
@@ -12,7 +13,7 @@ export class ConversationPane extends Component<Props, object, number | null> {
     const { session, left, right, full } = this.props;
     if (session !== previous.session || full || previous.full ||
       (left === previous.left && right === previous.right) ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+      !motionEnabled()) return null;
     const rect = this.pane.current!.getBoundingClientRect();
     return rect.left + rect.width / 2;
   }
@@ -27,7 +28,7 @@ export class ConversationPane extends Component<Props, object, number | null> {
     const delta = center - (rect.left + rect.width / 2);
     if (Math.abs(delta) < 1) return;
     const style = getComputedStyle(pane);
-    this.slide = pane.animate([{ transform: `translateX(${delta}px)` }, { transform: "none" }], {
+    this.slide = animateTransition(pane, [{ transform: `translateX(${delta}px)` }, { transform: "none" }], {
       duration: parseFloat(style.getPropertyValue("--duration-base")),
       easing: style.getPropertyValue("--ease-out").trim(),
     });

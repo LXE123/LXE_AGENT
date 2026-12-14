@@ -1,3 +1,4 @@
+import { observeActivity } from "../../shared/motion";
 import type { CSSProperties } from "react";
 import { ChevronDown, ChevronRight, MoreVertical } from "lucide-react";
 import type { SessionPayload } from "../../api/payloads";
@@ -71,7 +72,10 @@ export function SessionRow({
         }}
         onClick={() => onOpen(session)}
       >
-        <Tooltip content={statusLabel}><span className="session-index-icon" data-session-state={dotState} role="img" aria-label={statusLabel} /></Tooltip>
+        <Tooltip content={statusLabel}>
+          <span ref={dotState === "running" || dotState === "stopping" ? observeActivity : undefined}
+            className="session-index-icon" data-session-state={dotState} role="img" aria-label={statusLabel} />
+        </Tooltip>
         <span className="primary-cell" onDoubleClick={event => { if (session.blank) return; event.preventDefault(); onRenameSession?.(session); }}>{sessionTitle}{searching ? <small className="session-workspace-result" title={session.workspace.directory}>{session.workspace.directory}</small> : null}</span>
       </button>
       {branch && <Tooltip content={branchLabel}>

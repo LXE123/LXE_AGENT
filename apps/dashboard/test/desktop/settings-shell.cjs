@@ -182,9 +182,9 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key }) => 
       saveSetup: async () => { window.settingsSaveCalls++; }
     }); window.settingsSaveCalls = 0`);
     await click(".sidebar-settings-button");
-    assert.equal(await js("document.querySelectorAll('dialog:modal .desktop-settings-nav-item').length"), 9);
+    assert.equal(await js("document.querySelectorAll('dialog:modal .desktop-settings-nav-item').length"), 10);
     for (const [query, expected] of [["Account", "Account & Cloud"], ["Company cloud", "Account & Cloud"],
-      ["Language", "General"], ["Version", "Runtime status"]]) {
+      ["Language", "General"], ["Version", "About LXE"], ["Companion", "Appearance"]]) {
       await focus(".desktop-settings-search input");
       await win.webContents.insertText(query);
       await waitFor(`Array.from(document.querySelectorAll('.desktop-settings-nav-item strong')).some(el => el.textContent === ${JSON.stringify(expected)})`, query);
@@ -193,7 +193,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key }) => 
       }
       await click(".desktop-settings-search button");
     }
-    for (const label of ["Runtime status", "Account & Cloud", "Appearance", "Models & balance",
+    for (const label of ["Runtime status", "About LXE", "Account & Cloud", "Appearance", "Models & balance",
       "General", "ZiNiao automation", "ERP accounts", "Feishu integration", "Logs & diagnostics"]) {
       await selectSection(label, label === "ERP accounts" ? "Mabang TMS" : label);
     }

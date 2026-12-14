@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { formatConversationDuration, liveThinkingPreview, thinkingParagraphs, thinkingPreview } from "../../../src/features/sessions/typography";
+import { formatConversationDuration, thinkingParagraphs, thinkingPreview } from "../../../src/features/sessions/typography";
 
 test("conversation duration shows elapsed whole seconds without spaces or zero units", () => {
   for (const [ms, expected] of [[486000,"8m6s"],[3723000,"1h2m3s"],[48000,"48s"],[60000,"1m"],[3600000,"1h"],[3601000,"1h1s"],[59999,"59s"],[3599999,"59m59s"],[500,"0s"],[1200,"1s"],[1999,"1s"],[2000,"2s"],[0,"0s"],[-1,"0s"]] as const) {
@@ -12,7 +12,7 @@ test("thinking blank lines become paragraph boundaries while line breaks and ind
   expect(thinkingParagraphs("")).toEqual([]);
 });
 
-test("folded thinking flows across line breaks, paragraphs and parts without a character cutoff", () => {
+test("folded thinking flows across line breaks, paragraphs and parts including multi-byte characters", () => {
   expect(thinkingPreview([{ text: "  \n" }, { text: "\r\n  查看文件  \r\n继续\n\n  核对" }, { text: "第三段" }]))
     .toBe("查看文件 继续 核对 第三段");
   expect(thinkingPreview([{ text: "" }, { text: "  \n\t" }])).toBe("");
@@ -20,14 +20,12 @@ test("folded thinking flows across line breaks, paragraphs and parts without a c
   expect(thinkingPreview([{ text: prefix + "\n第二行" }])).toBe(prefix + " 第二行");
 });
 
-test("live previews keep a bounded tail, including earlier parts when the last part is short", () => {
-  const start = [{ text: "  First\nline.\n" }, { text: "   Second\tline.  " }];
-  expect(liveThinkingPreview(start)).toBe(thinkingPreview(start));
-  const long = [{ text: "prefix " + "x".repeat(100_000) + " final" }, { text: "\n".repeat(5000) + "detail" }];
-  const tail = liveThinkingPreview(long);
-  expect(tail).toEndWith("final detail");
-  expect(tail.length).toBeLessThanOrEqual(2048);
-  expect(thinkingPreview(long)).toStartWith("prefix ");
-  const emoji = liveThinkingPreview([{ text: "a".repeat(1023) + "📄" + "b".repeat(1023) }]);
-  expect(emoji).toStartWith("📄");
+test("folded thinking keeps a bounded prefix across long streams and new parts", () => {
+  const first = [{ text: "  First\nline." }, { text: "\n".repeat(5000) + "Second\tline. " + "x".repeat(100_000) }];
+  const preview = thinkingPreview(first);
+  expect(preview).toStartWith("First line. Second line. ");
+  expect(preview.length).toBeLessThanOrEqual(1024);
+  expect(thinkingPreview([...first, { text: "New detail." }])).toBe(preview);
+  expect(thinkingPreview([{ text: "a".repeat(1023) + "📄" }])).toBe("a".repeat(1023));
+  expect(thinkingPreview([{ text: "a".repeat(1022) + "📄" }])).toEndWith("📄");
 });

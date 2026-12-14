@@ -21,7 +21,7 @@ const text = ZH_TEXT.desktop;
 
 describe("desktop settings navigation model", () => {
   test("identifies the sections that edit the setup form, including every ERP tab", () => {
-    for (const section of ["status", "account", "appearance", "models"] as const) {
+    for (const section of ["status", "about", "account", "appearance", "models"] as const) {
       expect(desktopSettingsSectionHasForm(section)).toBe(false);
     }
     for (const section of ["general", "ziniao", "erp", "feishu", "logging", ...ERP_INTEGRATIONS] as const) {
@@ -117,6 +117,7 @@ describe("desktop settings navigation model", () => {
     const form = { ...baseline, mabangPassword: "new-secret" };
 
     expect(desktopSettingsSectionIsDirty("status", form, baseline)).toBe(false);
+    expect(desktopSettingsSectionIsDirty("about", form, baseline)).toBe(false);
     expect(desktopSettingsSectionIsDirty("models", form, baseline)).toBe(false);
     expect(desktopSettingsSectionIsDirty("appearance", form, baseline)).toBe(false);
     expect(desktopSettingsSectionIsDirty("general", form, baseline)).toBe(false);

@@ -38,7 +38,30 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     assert.equal(await js("document.querySelector('.app-navigation nav button:first-child').matches('.tab-sessions[aria-current=page]')"), true);
     assert.equal(await js("document.querySelectorAll('.navigation-rail-button').length"), 6);
     assert.equal(await js("document.querySelector('.tab-home')"), null);
-    assert.equal(await js("document.querySelector('.conversation-start').children.length"), 3, "greeting, picker and composer only");
+    assert.equal(await js("document.querySelector('.conversation-start').children.length"), 4, "companion, greeting, picker and composer");
+    const hero = await rect(".conversation-companion .brand-mark");
+    assert.ok(hero.width >= 48 && hero.bottom <= (await rect(".conversation-start h1")).top);
+    assert.equal(await js("document.querySelector('.conversation-companion .brand-mark').dataset.shape"), "x");
+    if (await js("!document.hidden && document.documentElement.dataset.motion === 'on'")) {
+      const spin = await js(`(() => {
+        const button = document.querySelector('.conversation-companion button');
+        const pose = button.querySelector('.brand-pose');
+        button.click();
+        const [turn] = pose.getAnimations();
+        button.click();
+        const frames = turn.effect.getKeyframes();
+        const capped = pose.getAnimations({ subtree: true })
+          .every(a => {
+            const { duration, easing } = a.effect.getTiming();
+            const steps = Number(easing.match(/^steps\\((\\d+)/)?.[1]);
+            return Math.abs(steps * 1000 / duration - 24) < 0.001;
+          });
+        return { uninterrupted: pose.getAnimations()[0] === turn, end: frames.at(-1).transform, capped };
+      })()`);
+      assert.ok(spin.uninterrupted, "repeated clicks should not restart a spin");
+      assert.ok(spin.capped, "the pose and eye details share a 24 Hz cadence");
+      assert.match(spin.end, /rotate\(360deg\)/);
+    }
     assert.equal((await state()).calls.some(c => c.operation === "stats.skills.list"), false, "start page reads no skill stats");
     await checkLayout(); await themes("start-wide");
     win.setContentSize(800, 700); await settle();
@@ -46,6 +69,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await checkLayout(); await themes("start-narrow");
     win.setContentSize(1200, 900); await settle();
     if (await js("document.querySelector('.app-sidebar').classList.contains('is-collapsed')")) await click(".sidebar-toggle-button");
+    // The pane slides on sidebar changes. Sample its width only at its final position.
+    await waitFor("document.querySelector('.file-layout-main')?.getAnimations().length === 0", "chat pane settled");
   });
   await step("draft, editor, focus and follow-up text survive the first send and rail return", async () => {
     const id = await js("document.querySelector('.reference-editor').dataset.session");
@@ -102,6 +127,31 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await waitFor(`document.querySelector(${JSON.stringify(trigger)})?.value === ${JSON.stringify(target)}`, "workspace switched");
     assert.equal(await js("document.querySelector('.conversation-workspace-menu').matches(':popover-open')"), false);
     assert.equal(await js(`document.activeElement === document.querySelector(${JSON.stringify(trigger)})`), true, "focus returns to the chip");
+  });
+  await step("the first send hands the same companion to progress without leaving an overlay", async () => {
+    await open("&contracts=1");
+    await waitFor("document.querySelector('.conversation-start .conversation-workspace-trigger')?.value", "new conversation workspace");
+    const id = await js("document.querySelector('.reference-editor').dataset.session");
+    const shape = await js("document.querySelector('.conversation-companion .brand-mark').dataset.shape");
+    const animate = await js("!document.hidden && document.documentElement.dataset.motion === 'on'");
+    await js(`window.landings = [];
+      window.observer = new MutationObserver(records => {
+        for (const record of records) for (const mark of record.addedNodes) {
+          if (mark.matches?.('.brand-mark')) window.landings.push(mark.dataset.shape);
+        }
+      });
+      window.observer.observe(document.body, { childList: true })`);
+    await focus(editor);
+    await win.webContents.insertText("检查助手形象"); await settle();
+    await key("Enter");
+    await waitFor("behavior.state().calls.some(c => c.operation === 'sessions.send')", "message submitted");
+    await js(`behavior.busySession(${JSON.stringify(id)})`);
+    await waitFor("document.querySelector('.live-progress-status .brand-mark')", "companion running");
+    await settle();
+    assert.equal(await js("document.querySelector('.live-progress-status .brand-mark').dataset.shape"), shape);
+    assert.deepEqual(await js("window.landings"), animate ? [shape] : []);
+    await waitFor("!document.querySelector('body > .brand-mark')", "flight removed");
+    await js("window.observer.disconnect()");
   });
   await step("Activity opens on its statistics", async () => {
     await open("&section=activity&stats=1");

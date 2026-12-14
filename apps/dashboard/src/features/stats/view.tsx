@@ -1,3 +1,4 @@
+import { observeActivity } from "../../shared/motion";
 import { EmptyState } from "../../shared/ui/feedback";
 import { SegmentedControl } from "../../shared/ui/choice";
 import { Table } from "../../shared/ui/table";
@@ -25,7 +26,7 @@ const SKELETON_BAR_HEIGHTS = [42, 68, 30, 82, 56, 74, 46, 88, 60, 36, 70, 52];
 function StatsSkeleton() {
   const t = useUiText();
   return (
-    <div className="usage-page usage-skeleton" aria-busy="true" aria-label={t.usage.loading}>
+    <div ref={observeActivity} className="usage-page usage-skeleton" aria-busy="true" aria-label={t.usage.loading}>
       <span className="usage-skel-block usage-skel-range" />
       <div className="usage-summary-strip">
         {Array.from({ length: 5 }, (_, index) => (

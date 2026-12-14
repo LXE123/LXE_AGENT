@@ -10,7 +10,7 @@
 .lxe-update-ring { position:absolute; inset:0; width:32px; height:32px; transform:rotate(-90deg); fill:none; stroke-width:2; }
 .ring-track { stroke:currentColor; opacity:.2; }
 .ring-progress { stroke:currentColor; stroke-linecap:round; transition:stroke-dashoffset var(--duration-base) linear; }
-.lxe-update-ring.is-spinning { animation:lxe-update-spin 1s linear infinite; }
+.lxe-update-ring.is-spinning { animation:lxe-update-spin var(--spinner-period) steps(24) infinite; }
 @keyframes lxe-update-spin { to { transform:rotate(270deg); } }
 .desktop-version-updates { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:var(--space-8); min-width:0; }
 .lxe-update-manual { display:flex; min-width:0; }
@@ -26,4 +26,3 @@
 .lxe-update-dialog p { overflow-wrap:anywhere; }
 .lxe-update-actions { display: contents; }
 .lxe-update-notes { white-space:pre-wrap; }
-@media (prefers-reduced-motion:reduce) { .lxe-update-button,.ring-progress { transition:none; } .lxe-update-ring.is-spinning { animation:none; } }

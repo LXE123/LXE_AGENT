@@ -220,13 +220,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .message-meta.role-user,
-  .message-meta.role-assistant {
-    transition: none;
-  }
-}
-
 .process-message-content {
   display: grid;
   min-width: 0;
@@ -478,6 +471,9 @@
   padding-block: var(--space-20);
   background: transparent;
 }
+
+.conversation-companion { display: grid; justify-items: center; }
+.conversation-companion .brand-mark { width: clamp(48px, 10vh, 72px); margin-block: var(--space-8); }
 
 .conversation-start h1 {
   margin: 0 0 var(--space-8);

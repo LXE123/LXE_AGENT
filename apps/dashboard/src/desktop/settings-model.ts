@@ -59,6 +59,7 @@ export type DesktopIntegrationName = ErpIntegrationName | "ziniao" | "feishu";
 
 export type DesktopSettingsSection =
   | "status"
+  | "about"
   | "account"
   | "appearance"
   | "general"
@@ -68,7 +69,7 @@ export type DesktopSettingsSection =
   | "feishu"
   | "logging";
 
-export type EditableDesktopSettingsSection = Exclude<DesktopSettingsSection, "status" | "appearance" | "models" | "account">;
+export type EditableDesktopSettingsSection = Exclude<DesktopSettingsSection, "status" | "about" | "appearance" | "models" | "account">;
 
 export type ModelProviderInfo = DesktopSetupState["local_model_providers"][number];
 export interface CredentialDraft {

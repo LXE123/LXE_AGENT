@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as React
 import type { StatsOverviewPayload } from "../../api/payloads";
 import { formatNumber } from "../../shared/format";
 import { useUiText } from "../../shared/i18n";
+import { animateTransition, useMotion } from "../../shared/motion";
 import { SegmentedControl } from "../../shared/ui/choice";
 import { chartTicks, fillDailyRange } from "./usage-chart-model";
 
@@ -24,6 +25,7 @@ function UsageDailyChart({
   mode: "bars" | "line";
 }) {
   const t = useUiText();
+  const motion = useMotion();
   const [tip, setTip] = useState<ChartTip | null>(null);
   const [chartWidth, setChartWidth] = useState(0);
   const [focusedDay, setFocusedDay] = useState<string | null>(null);
@@ -76,7 +78,7 @@ function UsageDailyChart({
     const previousRects = previousRectsRef.current;
     previousRectsRef.current = nextRects;
     lastDaysRef.current = days;
-    if (!daysChanged || !previousRects || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!daysChanged || !previousRects || !motion) return;
     for (const column of columns) {
       const day = column.dataset.day ?? "";
       const previous = previousRects.get(day);
@@ -85,7 +87,7 @@ function UsageDailyChart({
       const deltaX = previous.left - next.left;
       const scaleX = next.width > 0.5 ? previous.width / next.width : 1;
       if (Math.abs(deltaX) < 0.5 && Math.abs(scaleX - 1) < 0.01) continue;
-      column.animate(
+      animateTransition(column,
         [
           { transform: `translateX(${deltaX}px) scaleX(${scaleX})`, transformOrigin: "left center" },
           { transform: "translateX(0px) scaleX(1)", transformOrigin: "left center" }
@@ -93,7 +95,7 @@ function UsageDailyChart({
         { duration: FLIP_DURATION_MS, easing: "cubic-bezier(0.22, 0.68, 0.26, 1)" }
       );
     }
-  }, [filled, days]);
+  }, [filled, days, motion]);
 
   useLayoutEffect(() => {
     // Morph the line between layouts: shared days glide from their old
@@ -117,8 +119,12 @@ function UsageDailyChart({
     const previous = previousLineRef.current;
     previousLineRef.current = next;
     const turnsLine = turnsPolylineRef.current;
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!previous || !turnsLine || reducedMotion) {
+    if (!previous || !turnsLine || !motion) {
+      if (!motion) {
+        // A cancelled morph may have overwritten the points React last rendered.
+        turnsLine?.setAttribute("points", nextFinal.map(point => point.join(",")).join(" "));
+        previousLineRef.current = null;
+      }
       renderedPointsRef.current = nextFinal;
       return;
     }
@@ -148,7 +154,7 @@ function UsageDailyChart({
     };
     step(startTime);
     return () => cancelAnimationFrame(raf);
-  }, [filled, mode, max]);
+  }, [filled, mode, max, motion]);
 
   if (!daily.length) {
     return null;

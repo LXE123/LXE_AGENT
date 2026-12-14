@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
-import { Activity, Brain, Feather, Globe, Palette, ScrollText, Settings2, Store, UserRound, type LucideIcon } from "lucide-react";
+import { Activity, Brain, Feather, Globe, Info, Palette, ScrollText, Settings2, Store, UserRound, type LucideIcon } from "lucide-react";
+import { DesktopAboutPanel } from "./about-panel";
 import { DesktopAppearancePanel } from "./appearance-panel";
 import { DesktopCloudPanel } from "./cloud-panel";
 import { ErpSettingsTabs } from "./erp-settings-tabs";
@@ -65,8 +66,11 @@ export const SETTINGS_PAGES = {
   feishu: { group: "integrationsGroup", icon: Feather, Panel: FeishuSection },
   status: { group: "computerGroup", icon: Activity, Panel: ({ settings }) =>
     <DesktopStatusPanel headingRef={settings.sectionHeadingRef} health={settings.health} onRestart={settings.actions.restart}
-      restarting={settings.restarting} updateCheckRequest={settings.updateCheckRequest} /> },
+      restarting={settings.restarting} /> },
   logging: { group: "computerGroup", icon: ScrollText, Panel: LoggingSection },
+  about: { group: "computerGroup", icon: Info, Panel: ({ settings }) =>
+    <DesktopAboutPanel headingRef={settings.sectionHeadingRef} version={settings.health?.version}
+      updateCheckRequest={settings.updateCheckRequest} /> },
 } as const satisfies Record<DesktopSettingsSection, {
   group: "preferencesGroup" | "modelsGroup" | "integrationsGroup" | "computerGroup";
   icon: LucideIcon;

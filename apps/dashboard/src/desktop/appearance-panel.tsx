@@ -1,11 +1,14 @@
 import type { RefObject } from "react";
-import type { DashboardFontSize, DashboardTheme } from "../shared/appearance";
+import type { DashboardFontSize, DashboardMotion, DashboardTheme } from "../shared/appearance";
 import { useUiText } from "../shared/i18n";
 import { SegmentedControl } from "../shared/ui/choice";
+import { setMotion, useMotionPreference } from "../shared/motion";
+import { CompanionSettings } from "./companion-settings";
 import { DesktopSectionHeading } from "./settings-section-heading";
 
 const FONT_SIZE_VALUES: ReadonlyArray<DashboardFontSize> = ["small", "standard", "large"];
 const THEME_VALUES: ReadonlyArray<DashboardTheme> = ["system", "light", "dark"];
+const MOTION_VALUES: ReadonlyArray<DashboardMotion> = ["system", "on", "off"];
 
 export function DesktopAppearancePanel({
   fontSize,
@@ -21,6 +24,7 @@ export function DesktopAppearancePanel({
   theme: DashboardTheme;
 }) {
   const t = useUiText();
+  const motion = useMotionPreference();
   return (
     <section className="desktop-settings-section desktop-appearance-panel">
       <DesktopSectionHeading
@@ -46,6 +50,19 @@ export function DesktopAppearancePanel({
           })}
           onChange={onFontSizeChange} />
       </div>
+      <div data-setting="motion" className="desktop-setting-row">
+        <div className="desktop-setting-copy">
+          <strong>{t.desktop.appearance.motion}</strong>
+          <p>{t.desktop.appearance.motionHint}</p>
+        </div>
+        <SegmentedControl className="desktop-appearance-options" label={t.desktop.appearance.motion} value={motion}
+          options={MOTION_VALUES.map(value => {
+            const { label, description } = t.desktop.motionOptions[value];
+            return { value, label, title: description };
+          })}
+          onChange={setMotion} />
+      </div>
+      <CompanionSettings />
     </section>
   );
 }

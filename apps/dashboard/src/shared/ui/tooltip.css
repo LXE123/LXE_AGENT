@@ -41,7 +41,3 @@
 @starting-style {
   .ui-tooltip:popover-open { opacity: 0; }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .ui-tooltip { transition: none; }
-}

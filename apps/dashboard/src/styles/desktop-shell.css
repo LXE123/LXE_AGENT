@@ -114,8 +114,8 @@
 }
 
 .desktop-onboarding-mark {
-  width: 72px;
-  aspect-ratio: 1;
+  width: min(210px, 74%);
+  aspect-ratio: 360 / 138;
   margin-bottom: var(--space-24);
 }
 

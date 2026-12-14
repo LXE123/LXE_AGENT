@@ -165,6 +165,3 @@
   .capabilities-theme .models-grid .model-card[data-provider] { padding: var(--space-16); }
 
 }
-@media (prefers-reduced-motion: reduce) {
-  .capabilities-theme *, .capabilities-theme *::before, .capabilities-theme *::after { transition: none !important; animation: none !important; }
-}

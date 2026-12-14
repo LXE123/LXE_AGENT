@@ -10,7 +10,7 @@ export function DesktopSectionHeading({
 }: {
   badge?: string;
   badgeTone?: BadgeTone;
-  description: string;
+  description?: string;
   headingRef: RefObject<HTMLHeadingElement | null>;
   title: string;
 }) {
@@ -18,7 +18,7 @@ export function DesktopSectionHeading({
     <div className="desktop-section-heading">
       <div>
         <h3 ref={headingRef} tabIndex={-1}>{title}</h3>
-        <p>{description}</p>
+        {description && <p>{description}</p>}
       </div>
       {badge ? <Badge tone={badgeTone} size="md">{badge}</Badge> : null}
     </div>

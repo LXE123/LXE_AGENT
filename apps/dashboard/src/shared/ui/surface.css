@@ -95,6 +95,3 @@
   position: relative;
   z-index: 2;
 }
-@media (prefers-reduced-motion: reduce) {
-  .ui-card:has(.ui-card-link)::before { transition: none; }
-}

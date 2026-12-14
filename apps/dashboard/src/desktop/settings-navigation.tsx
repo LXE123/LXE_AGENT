@@ -47,6 +47,7 @@ export function DesktopSettingsNavigation({
       case "appearance": return t.desktop.fontSizeStatus(fontSizeLabel(t.desktop, fontSize));
       case "account": return accountStatus;
       case "models": return t.desktop.base.localCredentials;
+      case "about": return health?.version ? `v${health.version}` : "—";
       case "status": return t.home.componentStates[health?.gateway ?? "starting"];
       default: return desktopSettingsSectionStatus(t.desktop, section, setup);
     }

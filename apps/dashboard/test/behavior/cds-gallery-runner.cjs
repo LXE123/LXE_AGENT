@@ -1,3 +1,4 @@
+const setAnimations = require("./set-animations.cjs");
 // Only the local component gallery is loaded. Browser input events exercise real pseudo states.
 // Shared fields are covered on the real Automations page (test/features/automations); this runner
 // covers the conversation, composer, choice controls, menus, feedback, tooltips and navigation.
@@ -29,9 +30,6 @@ async function runTheme(theme) {
   win.webContents.on("console-message", event => { if (event.level === "error") errors.push(event.message); });
   win.webContents.on("render-process-gone", (_, details) => { console.error(theme, details); app.exit(1); });
   const settle = () => js("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
-  const motion = value => win.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", {
-    features: [{ name: "prefers-reduced-motion", value }],
-  });
   const themeColor = token => js(`(() => {
     const sample = document.createElement('span');
     sample.style.backgroundColor = 'var(' + ${JSON.stringify(token)} + ')';
@@ -268,7 +266,7 @@ async function runTheme(theme) {
     })()`));
     passed.push(`toast/${theme}: wrapped details and newest at the bottom with clear spacing`);
     await click("#toast-dialog"); await wait("document.querySelector('dialog:modal')");
-    await motion("reduce"); await click("#toast-dialog-save");
+    await setAnimations(js, false); await click("#toast-dialog-save");
     const latest = ".ui-toast-region > .ui-toast:last-child";
     await wait(`document.querySelectorAll('.ui-toast').length === 4 && document.querySelector('${latest} button')`);
     assert.ok(await js(`(() => { const el = document.querySelector('${latest}'), rect = el.getBoundingClientRect();
@@ -281,7 +279,7 @@ async function runTheme(theme) {
     await click(latest + " button");
     await wait("document.querySelectorAll('.ui-toast').length === 3");
     passed.push(`toast/${theme}: modal hit testing, Escape preserves stack, reduced motion`);
-    await motion("no-preference");
+    await setAnimations(js, true);
     // Stretch only these transitions and finish them ourselves, independent of frame timing.
     await js(`{
       const stack = document.querySelector('.ui-toast-region');
@@ -412,9 +410,9 @@ async function runTheme(theme) {
       await key("Enter"); await counts(2, 0);
       await click("#surface-pin", true); await counts(2, 1);
       passed.push(`surface/${theme}: Tab focus ring, Enter and independent inner action`);
-      await motion("reduce");
+      await setAnimations(js, false);
       await wait(backing + ".transitionDuration === '0s' && " + backing + ".transitionProperty === 'none'");
-      await motion("no-preference");
+      await setAnimations(js, true);
       passed.push(`surface/${theme}: reduced motion disables backing transitions`);
       const raised = "getComputedStyle(" + surface("surface-raised") + ", '::before')";
       assert.equal(await js(raised + ".backgroundColor"), await themeColor("--surface"));
@@ -485,13 +483,13 @@ async function runTheme(theme) {
       await click("#hint-wrap");
       assert.ok(await js(`document.activeElement.id === 'hint-wrap' && !document.querySelector('${bubble}')`));
       await click("#hint-description"); await wait("document.querySelector('dialog:modal')");
-      await motion("reduce");
+      await setAnimations(js, false);
       await tabTo("dialog:modal .ui-icon-button");
       await showing(await js("document.activeElement.getAttribute('aria-label')"));
       assert.equal(await js(`getComputedStyle(document.querySelector('${bubble}')).transitionDuration`), "0s");
       await key("Escape"); await wait(`document.querySelector('dialog:modal') && !document.querySelector('${bubble}')`);
       await key("Escape"); await wait("!document.querySelector('dialog:modal')");
-      await motion("no-preference");
+      await setAnimations(js, true);
       passed.push(`tooltip/${theme}: pointer down, reduced motion and Tab/Escape inside modal dialog`);
       for (const [selector, text] of [["#hint-right", "窗口右侧的说明"], ["#hint-bottom", "窗口底部的说明"]]) {
         await hover(selector); await showing(text);
@@ -516,19 +514,25 @@ async function runTheme(theme) {
       passed.push(`tooltip/${theme}: hover and keyboard help preserve open menu until second Escape`);
     });
     await visit("feedback", async () => {
-      await motion("no-preference");
+      await setAnimations(js, true);
+      await js("document.querySelector('#feedback-spinners').scrollIntoView({block:'center'})");
       await wait("document.querySelector('#feedback-spinners svg').getAnimations()[0]?.playState === 'running'");
       assert.ok(await js(`Array.from(document.querySelectorAll('#feedback-spinners svg')).every(arc => {
         const s = getComputedStyle(arc);
         return arc.getAnimations()[0]?.playState === 'running' && s.animationDuration === '1s' &&
-          s.animationTimingFunction === 'linear' && s.animationIterationCount === 'infinite';
+          s.animationTimingFunction === 'steps(24)' && s.animationIterationCount === 'infinite';
       })`));
       passed.push(`feedback/${theme}: all four arcs rotate continuously`);
-      await motion("reduce");
+      // Move the group out of view without changing its size or unmounting it.
+      await js("document.querySelector('#feedback-spinners').style.translate = '0 -200vh'");
+      await wait("[...document.querySelectorAll('#feedback-spinners svg')].every(arc => !arc.getAnimations().length)");
+      await js("document.querySelector('#feedback-spinners').style.removeProperty('translate')");
+      await wait("[...document.querySelectorAll('#feedback-spinners svg')].every(arc => arc.getAnimations()[0]?.startTime === 0)");
+      await setAnimations(js, false);
       assert.ok(await js(`Array.from(document.querySelectorAll('#feedback-spinners svg')).every(arc =>
         !arc.getAnimations().length && arc.checkVisibility({opacityProperty:true, visibilityProperty:true}) &&
         arc.getBoundingClientRect().width > 0)`));
-      await motion("no-preference");
+      await setAnimations(js, true);
       passed.push(`feedback/${theme}: reduced motion leaves the stationary arcs visible`);
       assert.equal(await js("document.querySelectorAll('.ui-loading-state[role=status]').length"), 2);
       assert.equal(await js("document.querySelectorAll('.ui-inline-error[role=alert]').length"), 2);
@@ -568,7 +572,7 @@ async function runTheme(theme) {
       passed.push(`choice/${theme}: arrow key selects and focuses the raised segment`);
     });
     await visit("menu", async () => {
-      await motion("no-preference");
+      await setAnimations(js, true);
       const actions = '#menu-actions', sort = '#menu-sort', popup = '[role="menu"]:popover-open';
       const focused = () => js("document.activeElement.textContent");
       const closed = () => wait("!document.querySelector('.ui-popover:popover-open') && !document.querySelector('[aria-haspopup=menu][aria-expanded=true]')");
@@ -669,14 +673,33 @@ async function runTheme(theme) {
           const row = document.querySelector('${selector}'), line = row.querySelector('.process-summary-line');
           return {
             labelThenArgument: line.children.length === 2 && !!line.querySelector(':scope > .tool-op-name.process-name + .tool-op-argument'),
-            masked: getComputedStyle(line).maskImage.includes('linear-gradient'),
+            masked: getComputedStyle(line.parentElement).maskImage.includes('linear-gradient'),
             animations: row.getAnimations({ subtree: true }).filter(a => a instanceof CSSAnimation)
-              .map(a => [a.animationName, a.effect.target === line]),
+              .map(a => [a.animationName, a.effect.target === line ? 'text' : a.effect.target.className]),
           };
         })()`), {
           labelThenArgument: true, masked: status === "running",
-          animations: status === "running" ? [["process-row-shimmer", true]] : [],
+          animations: status === "running" ? [["process-row-shimmer", "process-sweep-mask"], ["process-row-shimmer", "text"]] : [],
         });
+        if (status === "running") {
+          // Scrub both layers without timing assumptions about the display or CI machine.
+          assert.ok(await js(`(() => {
+            const line = document.querySelector('#tool-running .process-summary-line');
+            const mask = line.parentElement, clip = mask.parentElement.getBoundingClientRect();
+            const pair = mask.getAnimations({ subtree: true }).filter(a => a instanceof CSSAnimation);
+            if (!pair.every(a => a.startTime === 0 && a.effect.getKeyframes().every(k => k.transform && !k.maskPosition))) return false;
+            function sample(ms) {
+              for (const a of pair) { a.pause(); a.currentTime = ms; }
+              const text = line.getBoundingClientRect(), layer = mask.getBoundingClientRect();
+              return { x: layer.left, drift: Math.max(Math.abs(text.left - clip.left), Math.abs(text.right - clip.right)) };
+            }
+            const positions = [0, 40, 43, 1000, 2000, 2400].map(sample);
+            for (const a of pair) { a.play(); a.startTime = 0; }
+            const [first, hold, step, middle, end, rest] = positions;
+            return positions.every(p => p.drift < .1) && first.x === hold.x && hold.x < step.x
+              && step.x < middle.x && middle.x < end.x && end.x === rest.x && Math.abs(end.x - clip.left) < .1;
+          })()`), "24 Hz mask moves without displacing text or its right edge");
+        }
         const rest = await measure(selector);
         await hover(selector);
         const active = await measure(selector);
@@ -703,12 +726,12 @@ async function runTheme(theme) {
         await click(selector);
         assert.equal(await js(`document.querySelector(${JSON.stringify(selector)}).getAttribute('aria-expanded')`), "false");
       }
-      await motion("reduce");
+      await setAnimations(js, false);
       assert.ok(await js(`(() => {
         const line = document.querySelector('#tool-running .process-summary-line');
-        return !line.getAnimations({ subtree: true }).length && getComputedStyle(line).maskImage === 'none';
+        return !line.parentElement.getAnimations({ subtree: true }).length && getComputedStyle(line.parentElement).maskImage === 'none';
       })()`), "reduced motion keeps the running row static and unmasked");
-      await motion("no-preference");
+      await setAnimations(js, true);
       passed.push(`tool/${theme}: row shimmer, reduced motion + status colors`, `tool/${theme}: three statuses focus + expand/collapse`);
     });
     return { theme, passed, errors, contrast, timings };

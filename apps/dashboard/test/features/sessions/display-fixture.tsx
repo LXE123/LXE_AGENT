@@ -387,7 +387,7 @@ function Fixture(){
     assert(summary.getAttribute("aria-expanded")==="false","tool details not collapsed by default");
     assert(summary.getAttribute("aria-description")==="运行中","running status missing from accessible description");
     assert(!summary.querySelector("svg"),"running tool should not repeat its group disclosure");
-    const motion=matchMedia("(prefers-reduced-motion: no-preference) and (forced-colors: none)").matches;
+    const motion=document.documentElement.dataset.motion === "on" && matchMedia("(forced-colors: none)").matches;
     const sweep=line.getAnimations()[0];
     assert(motion?getComputedStyle(line).animationName==="process-row-shimmer":!sweep,"unexpected running row motion");
     const startedAt=Number(sweep?.currentTime??0);
