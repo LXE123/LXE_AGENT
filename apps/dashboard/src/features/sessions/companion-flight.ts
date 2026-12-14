@@ -1,5 +1,6 @@
 import { createContext, useCallback, useMemo, type RefObject } from "react";
 import { useCompanions } from "../../shared/companions";
+import { activityTiming } from "../../shared/ui/activity-motion";
 import { motionAllowed } from "../../shared/ui/brand-mark-motion";
 
 type Landing = (node: HTMLSpanElement | null) => void | (() => void);
@@ -21,7 +22,8 @@ export function useCompanionFlight(sessionKey: string, body: RefObject<HTMLDivEl
     if (!status || !from || !flight.at) return;
     flight.from = undefined;
     if (!from.width || performance.now() - flight.at > 1500 || !motionAllowed()) return;
-    const target = status.querySelector<SVGSVGElement>(".brand-mark");
+    // The SVG itself may already be rotating. Measure the stationary slot.
+    const target = status.querySelector<HTMLElement>(".progress-companion");
     if (!target) return;
     // Measure after the virtual list has positioned its items. A floating copy
     // avoids changing scroll bounds or being clipped by the disclosure row.
@@ -30,19 +32,19 @@ export function useCompanionFlight(sessionKey: string, body: RefObject<HTMLDivEl
       if (!target.isConnected || !motionAllowed()) return;
       const to = target.getBoundingClientRect();
       if (!to.width || to.bottom < 0 || to.top > innerHeight) return;
-      const ghost = target.cloneNode(true) as SVGSVGElement;
+      const ghost = target.querySelector("svg")!.cloneNode(true) as SVGSVGElement;
       const { left, top, width, height } = from;
       Object.assign(ghost.style, {
         position: "fixed", left: left + "px", top: top + "px", width: width + "px", height: height + "px",
         pointerEvents: "none", transformOrigin: "top left",
       });
       document.body.append(ghost);
-      const duration = 420;
+      const timing = activityTiming(420);
       const glide = ghost.animate([
-        { transform: "none" },
+        { transform: "none", easing: "cubic-bezier(.32,0,.18,1)" },
         { transform: `translate(${to.left - left}px, ${to.top - top}px) scale(${to.width / width})` },
-      ], { duration, easing: "cubic-bezier(.32,0,.18,1)" });
-      const reveal = target.animate([{ opacity: 0 }, { opacity: 0, offset: .88 }, { opacity: 1 }], duration);
+      ], timing);
+      const reveal = target.animate([{ opacity: 0 }, { opacity: 0, offset: .88 }, { opacity: 1 }], timing);
       const media = window.matchMedia("(prefers-reduced-motion: reduce)");
       function finish() {
         ghost.remove();

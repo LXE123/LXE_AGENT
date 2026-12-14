@@ -1,4 +1,5 @@
 import type { Eyes, Shape } from "../companions";
+import { activityTiming, alignActivityDelay } from "./activity-motion";
 
 export const IDLE_GESTURES = [
   { name: "blink", weight: 0.60 },
@@ -23,21 +24,27 @@ export function pickIdleGesture(previous: IdleGesture | undefined, random: () =>
   return eligible[eligible.length - 1].name;
 }
 
+interface GestureTiming {
+  duration: number;
+  delay?: number;
+  iterations?: number;
+}
+
 interface EyeTrack {
   target: "blink" | "gaze";
   keyframes: Keyframe[];
-  options: KeyframeAnimationOptions;
+  options: GestureTiming;
 }
 
 const blinkDuration = 240;
 const blinkFrames = [
-  { transform: "scaleY(1)", offset: 0 },
+  { transform: "scaleY(1)", offset: 0, easing: "ease-in-out" },
   { transform: "scaleY(0.08)", offset: 0.3 },
-  { transform: "scaleY(0.08)", offset: 0.55 },
+  { transform: "scaleY(0.08)", offset: 0.55, easing: "ease-in-out" },
   { transform: "scaleY(1)", offset: 1 },
 ];
 const blink: EyeTrack = {
-  target: "blink", keyframes: blinkFrames, options: { duration: blinkDuration, easing: "ease-in-out" },
+  target: "blink", keyframes: blinkFrames, options: { duration: blinkDuration },
 };
 const doubleBlink: EyeTrack = {
   target: "blink",
@@ -99,77 +106,81 @@ const poses: Record<Exclude<Shape, "x">, string[]> = {
   comma: ["none", "rotate(-8deg)", "translate(5px, -7px) rotate(18deg)", "rotate(-5deg)", "none"],
 };
 
+function animateGesture(element: SVGElement, frames: Keyframe[], { duration, delay = 0, iterations = 1 }: GestureTiming) {
+  return element.animate(frames, { ...activityTiming(duration), delay: alignActivityDelay(delay), iterations });
+}
+
 function greeting(svg: SVGSVGElement, shape: Shape, kind: Eyes, eyes: SVGElement[], gaze: SVGElement) {
   const pose = svg.querySelector<SVGElement>(".brand-pose")!;
   const duration = shape === "x" ? 1050 : kind === "sleepy" || kind === "spark" ? 1450 : 960;
   const move = (el: SVGElement, frames: string[]) =>
-    el.animate(frames.map(transform => ({ transform, easing: "ease-in-out" })), { duration });
-  const motions = [shape === "x" ? pose.animate(spin, { duration }) : move(pose, poses[shape])];
+    animateGesture(el, frames.map(transform => ({ transform, easing: "ease-in-out" })), { duration });
+  const motions = [shape === "x" ? animateGesture(pose, spin, { duration }) : move(pose, poses[shape])];
   // Keep the star on the face throughout the spin, then wink on landing.
   if (shape === "x" && kind === "spark") {
     const star = svg.querySelector<SVGElement>(".brand-spark")!;
-    motions.push(star.animate([
+    motions.push(animateGesture(star, [
+      { transform: "translateX(0) scale(1)", easing: "ease-in-out" },
+      { transform: "translateX(0) scale(.8)", easing: "ease-in-out" },
+      { transform: "translateX(2px) scale(1.25)", easing: "ease-in-out" },
       { transform: "translateX(0) scale(1)" },
-      { transform: "translateX(0) scale(.8)" },
-      { transform: "translateX(2px) scale(1.25)" },
-      { transform: "translateX(0) scale(1)" },
-    ], { delay: 660, duration: 390, easing: "ease-in-out" }));
-    motions.push(eyes[0].animate(blinkFrames, { ...blink.options, delay: 760 }));
+    ], { delay: 660, duration: 390 }));
+    motions.push(animateGesture(eyes[0], blinkFrames, { ...blink.options, delay: 760 }));
     return motions;
   }
   const opening = svg.querySelector<SVGElement>(".brand-opening");
-  if (opening) motions.push(opening.animate([0, 1, 1, 1, 0].map(opacity => ({ opacity })), { duration }));
+  if (opening) motions.push(animateGesture(opening, [0, 1, 1, 1, 0].map(opacity => ({ opacity })), { duration }));
   if (kind === "spark") {
     const star = svg.querySelector<SVGElement>(".brand-spark")!;
     motions.push(move(star, ["none", "translate(20px, -38px) rotate(60deg)",
       "translate(32px, -44px) rotate(100deg)", "translate(30px, -41px) rotate(130deg)",
       "translate(5px, -19px) rotate(165deg)", "rotate(180deg)"]));
-    motions.push(eyes[0].animate(blinkFrames, { ...blink.options, delay: 1140 }));
+    motions.push(animateGesture(eyes[0], blinkFrames, { ...blink.options, delay: 1140 }));
   } else {
     motions.push(move(gaze, ["none", "translateX(-3px)", "translateX(3px)", "none"]));
-    for (const eye of eyes) motions.push(eye.animate(blinkFrames, { ...blink.options, delay: kind === "sleepy" ? 90 : 600 }));
+    for (const eye of eyes) motions.push(animateGesture(eye, blinkFrames, { ...blink.options, delay: kind === "sleepy" ? 90 : 600 }));
   }
   return motions;
 }
 
-// Distances are in the 108-unit viewBox. At progress size, 7 units are about one pixel.
+// Animate the whole vector image as a layer. Distances are relative to the
+// displayed mark so the motion also scales with the user's font size.
 function sway(...poses: string[]): Keyframe[] {
   return [...poses, poses[0]].map(transform => ({ transform, easing: "ease-in-out" }));
 }
 
 const workingPoses: Record<Shape, { duration: number; frames: Keyframe[] }> = {
   l: { duration: 2100, frames: sway(
-    "translate(-2px, 1px) rotate(-5deg)", "translate(5px, -4px) rotate(15deg)",
-    "translate(3px, 2px) rotate(8deg)", "translate(4px, -2px) rotate(12deg)",
+    "translate(-2%, 1%) rotate(-5deg)", "translate(4.6%, -3.7%) rotate(15deg)",
+    "translate(2.8%, 2%) rotate(8deg)", "translate(3.7%, -2%) rotate(12deg)",
   ) },
   x: { duration: 2800, frames: [
     { transform: "rotate(0deg)", easing: "cubic-bezier(.43, .1, .57, .9)" },
     { transform: "rotate(360deg)" },
   ] },
   e: { duration: 1680, frames: sway(
-    "translateY(2px) rotate(-10deg)", "translateY(-6px) rotate(0deg)",
-    "translateY(2px) rotate(9deg)", "translateY(-3px) rotate(0deg)",
+    "translateY(2%) rotate(-10deg)", "translateY(-5.6%) rotate(0deg)",
+    "translateY(2%) rotate(9deg)", "translateY(-2.8%) rotate(0deg)",
   ) },
   pudding: { duration: 1400, frames: [
-    { transform: "translateY(5px) scale(1.1, .88)", offset: 0, easing: "ease-in" },
-    { transform: "translateY(-3px) scale(.94, 1.08)", offset: .16, easing: "ease-out" },
-    { transform: "translateY(-11px) scale(1, 1)", offset: .4, easing: "ease-in" },
-    { transform: "translateY(4px) scale(1.08, .9)", offset: .68, easing: "ease-out" },
-    { transform: "translateY(-2px) scale(.98, 1.04)", offset: .82, easing: "ease-in-out" },
-    { transform: "translateY(5px) scale(1.1, .88)", offset: 1 },
+    { transform: "translateY(4.6%) scale(1.1, .88)", offset: 0, easing: "ease-in" },
+    { transform: "translateY(-2.8%) scale(.94, 1.08)", offset: .16, easing: "ease-out" },
+    { transform: "translateY(-10.2%) scale(1, 1)", offset: .4, easing: "ease-in" },
+    { transform: "translateY(3.7%) scale(1.08, .9)", offset: .68, easing: "ease-out" },
+    { transform: "translateY(-2%) scale(.98, 1.04)", offset: .82, easing: "ease-in-out" },
+    { transform: "translateY(4.6%) scale(1.1, .88)", offset: 1 },
   ] },
   flower: { duration: 4200, frames: sway(
-    "translateY(4px) rotate(-16deg) scale(.94)", "translateY(-6px) rotate(16deg) scale(1.04)",
+    "translateY(3.7%) rotate(-16deg) scale(.94)", "translateY(-5.6%) rotate(16deg) scale(1.04)",
   ) },
   comma: { duration: 2100, frames: sway(
-    "translate(-4px, -4px) rotate(-14deg)", "translate(4px, -4px) rotate(22deg)",
+    "translate(-3.7%, -3.7%) rotate(-14deg)", "translate(3.7%, -3.7%) rotate(22deg)",
   ) },
 };
 
 function working(svg: SVGSVGElement, shape: Shape) {
   const { duration, frames } = workingPoses[shape];
-  const pose = svg.querySelector<SVGElement>(".brand-pose")!;
-  const loop = pose.animate(frames, { duration, iterations: Infinity });
+  const loop = animateGesture(svg, frames, { duration, iterations: Infinity });
   // Use the document clock so moving between a tool group and the text tail
   // remounts the mark at the same point in its cycle.
   loop.startTime = 0;
@@ -213,7 +224,7 @@ export function attachBrandMarkMotion(svg: SVGSVGElement, mode: BrandAnimation, 
     if (gesture === "hello") svg.setAttribute("data-greeting", "");
     const active = running = gesture === "hello" ? greeting(svg, shape, kind, eyes, gaze)
       : eyeGestureTracks(gesture).flatMap(({ target, keyframes, options }) =>
-        (target === "gaze" ? [gaze] : eyes).map(el => el.animate(keyframes, options)));
+        (target === "gaze" ? [gaze] : eyes).map(el => animateGesture(el, keyframes, options)));
     void Promise.allSettled(active.map(animation => animation.finished)).then(() => {
       if (active !== running) return;
       running = [];

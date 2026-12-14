@@ -69,6 +69,7 @@
   color: var(--text-soft);
 }
 .tool-batch-copy, .live-progress-copy {
+  display: block;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -132,16 +133,35 @@
   color: var(--danger);
 }
 
+.process-sweep, .process-sweep-mask { display: contents; }
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  /* One mask spans the visible text, independent of the scrolling line underneath.
-     Keep the focus ring and expanded details outside it. */
-  .tool-batch-toggle[data-running] .tool-batch-copy,
-  .state-running .process-summary-line {
-    --sweep-rest: color-mix(in srgb, currentColor 72%, transparent);
-    color: color-mix(in srgb, var(--text) 85%, currentColor);
+  /* Padding extends the mask without rounding the text width down and
+     clipping short labels. Counter-translate the text by the same distance. */
+  .process-sweep {
+    display: block;
+    min-width: 0;
+    overflow: clip;
+    --sweep-scale: 2.3;
+    --sweep-rest: color-mix(in srgb, var(--text) 72%, transparent);
+    --sweep-motion: process-row-shimmer calc(64 * var(--activity-frame)) steps(48) infinite;
+  }
+  .process-sweep-mask {
+    display: block;
+    --sweep-distance: calc(100% * (var(--sweep-scale) - 1));
+    padding-right: var(--sweep-distance);
+    margin-right: calc(-1 * var(--sweep-distance));
     mask-image: linear-gradient(to right, var(--sweep-rest) 43.5%, black 49.5% 50.5%, var(--sweep-rest) 56.5%);
-    mask-size: 230% 100%;
-    animation: process-row-shimmer 2.65s linear infinite;
+    --sweep-from: calc(100% / var(--sweep-scale) - 100%);
+  }
+  .process-sweep-mask > span {
+    --sweep-from: var(--sweep-distance);
+  }
+  .process-sweep-mask, .process-sweep-mask > span {
+    animation: var(--sweep-motion);
+  }
+  .process-sweep-mask > .process-summary-line,
+  .process-sweep-mask > .tool-batch-copy {
+    color: color-mix(in srgb, var(--text) 85%, currentColor);
   }
   .state-running .tool-op-argument {
     color: color-mix(in srgb, var(--text) 70%, var(--text-soft));
@@ -149,29 +169,31 @@
   .conversation-chrome-theme .state-running .thinking-preview {
     color: color-mix(in srgb, var(--text) 55%, var(--text-soft));
   }
-  .state-running .process-summary:is(:hover, :focus-visible) .process-summary-line {
-    --sweep-rest: color-mix(in srgb, currentColor 88%, transparent);
+  .process-summary:is(:hover, :focus-visible) .process-sweep {
+    --sweep-rest: color-mix(in srgb, var(--text) 88%, transparent);
   }
-  .live-progress-status:is(.state-running, .state-stopping) .live-progress-label {
-    background-image: linear-gradient(to right, currentColor 39%, var(--text) 49% 51%, currentColor 61%);
-    background-size: 260% 100%;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    animation: process-label-shimmer 1.7s linear infinite;
+  .progress-sweep {
+    --sweep-scale: 2.6;
+    --sweep-rest: color-mix(in srgb, var(--text) 65%, transparent);
+    --sweep-motion: process-label-shimmer calc(40 * var(--activity-frame)) steps(20) infinite;
+    color: var(--text);
+  }
+  .progress-sweep .process-sweep-mask {
+    mask-image: linear-gradient(to right, var(--sweep-rest) 39%, black 49% 51%, var(--sweep-rest) 61%);
   }
 }
 @keyframes process-row-shimmer {
-  from { mask-position: 100% 0; }
-  75%, 100% { mask-position: 0% 0; }
+  from { transform: translateX(var(--sweep-from)); }
+  75%, 100% { transform: translateX(0); }
 }
 @keyframes process-label-shimmer {
-  from { background-position-x: 100%; }
-  50%, 100% { background-position-x: 0%; }
+  from { transform: translateX(var(--sweep-from)); }
+  50%, 100% { transform: translateX(0); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .thinking-preview > [data-slide] {
-    transition: translate var(--duration-fast) var(--ease-out);
+    transition: translate calc(3 * var(--activity-frame)) steps(3);
   }
   .tool-summary-toggle > svg:last-child {
     transition: transform var(--duration-base) var(--ease-out);

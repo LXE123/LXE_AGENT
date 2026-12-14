@@ -5,11 +5,11 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .brand-family[data-motion="true"] .brand-pose {
-    animation: brand-welcome var(--duration-slow) var(--ease-out) both;
+    animation: brand-welcome calc(6 * var(--activity-frame)) steps(3) both;
   }
 }
 @keyframes brand-welcome {
   0% { opacity: 0; transform: translateY(6px) scale(.86); }
-  55% { opacity: 1; transform: translateY(-3px) scale(1.035); }
+  50% { opacity: 1; transform: translateY(-3px) scale(1.035); }
   to { transform: none; }
 }

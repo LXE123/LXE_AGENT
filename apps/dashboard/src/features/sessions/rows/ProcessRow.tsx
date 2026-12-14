@@ -4,7 +4,7 @@ import { ProgressCompanion } from "../../../shared/ui/brand-mark";
 import { CompanionLanding } from "../companion-flight";
 import type { ConversationProgress, ConversationRow } from "../presentation";
 import { formatConversationDuration } from "../typography";
-import { ProcessChevron } from "./ProcessCard";
+import { ProcessChevron, ProcessSweep } from "./ProcessCard";
 import { ImageViewThumbnail } from "../image-views";
 
 type ToolBatch = NonNullable<ConversationRow["toolBatch"]>;
@@ -45,9 +45,11 @@ export function ConversationStatus({ row, currentTool }: { row: ConversationProg
     : row.status === "stopping" ? t.conversation.stopping : phaseLabel();
   return <span ref={active ? land : undefined} className={`live-progress-status conversation-chrome-theme state-${row.status}`}>
     {active && <ProgressCompanion running={row.status === "running"} />}
-    <span className="live-progress-copy" aria-live={row.status === "error" ? "assertive" : "polite"}>
-      <span className="live-progress-label">{label}</span>
-    </span>
+    <ProcessSweep active={active} label>
+      <span className="live-progress-copy" aria-live={row.status === "error" ? "assertive" : "polite"}>
+        <span className="live-progress-label">{label}</span>
+      </span>
+    </ProcessSweep>
     <ElapsedTime startedAt={active ? row.startedAt : undefined} elapsedMs={row.elapsedMs} />
   </span>;
 }
@@ -56,14 +58,17 @@ function ToolBatchSummary({ batch }: { batch: ToolBatch }) {
   const { message, conversation } = useUiText();
   const separator = message.toolBatchSeparator;
   return <>
-    {batch.progress ? <ConversationStatus row={batch.progress} currentTool={batch.currentTool} /> : <span className="tool-batch-copy"><span>
-      {batch.actions.map(({ action, count, target }, index) => <Fragment key={action}>
-        {index > 0 && separator}
-        {action === "images" ? conversation.viewedImages(count)
-          : target ? <>{message.toolActions[action]} <bdi>{target}</bdi></> : message.toolBatchCounts[action](count)}
-      </Fragment>)}
-      {batch.more > 0 && separator + message.toolBatchMore(batch.more)}
-    </span></span>}
+    {batch.progress ? <ConversationStatus row={batch.progress} currentTool={batch.currentTool} /> :
+      <ProcessSweep active={batch.running && !batch.expanded}>
+        <span className="tool-batch-copy"><span>
+          {batch.actions.map(({ action, count, target }, index) => <Fragment key={action}>
+            {index > 0 && separator}
+            {action === "images" ? conversation.viewedImages(count)
+              : target ? <>{message.toolActions[action]} <bdi>{target}</bdi></> : message.toolBatchCounts[action](count)}
+          </Fragment>)}
+          {batch.more > 0 && separator + message.toolBatchMore(batch.more)}
+        </span></span>
+      </ProcessSweep>}
     {batch.failures > 0 && <span className="tool-batch-failures">{message.toolBatchFailures(batch.failures)}</span>}
   </>;
 }

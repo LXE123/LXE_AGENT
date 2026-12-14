@@ -50,9 +50,16 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
         const [turn] = pose.getAnimations();
         button.click();
         const frames = turn.effect.getKeyframes();
-        return { uninterrupted: pose.getAnimations()[0] === turn, end: frames.at(-1).transform };
+        const capped = pose.getAnimations({ subtree: true })
+          .every(a => {
+            const { duration, easing } = a.effect.getTiming();
+            const steps = Number(easing.match(/^steps\\((\\d+)/)?.[1]);
+            return Math.abs(steps * 1000 / duration - 24) < 0.001;
+          });
+        return { uninterrupted: pose.getAnimations()[0] === turn, end: frames.at(-1).transform, capped };
       })()`);
       assert.ok(spin.uninterrupted, "repeated clicks should not restart a spin");
+      assert.ok(spin.capped, "the pose and eye details share a 24 Hz cadence");
       assert.match(spin.end, /rotate\(360deg\)/);
     }
     assert.equal((await state()).calls.some(c => c.operation === "stats.skills.list"), false, "start page reads no skill stats");

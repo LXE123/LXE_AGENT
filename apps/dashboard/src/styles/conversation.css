@@ -201,8 +201,11 @@
   color: inherit;
 }
 
-.live-progress-status .brand-mark {
+.progress-companion {
   flex: none;
+}
+
+.progress-companion .brand-mark {
   width: var(--icon-md);
   height: var(--icon-md);
 }

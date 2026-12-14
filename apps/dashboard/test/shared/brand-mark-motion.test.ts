@@ -1,6 +1,20 @@
 import { describe, expect, test } from "bun:test";
 
 import { eyeGestureTracks, IDLE_GESTURES, pickIdleGesture } from "../../src/shared/ui/brand-mark-motion";
+import { ACTIVITY_FRAME_MS, activityTiming, alignActivityDelay } from "../../src/shared/ui/activity-motion";
+
+test("companion loops, gestures and staggered entrances land on the 24 Hz frame grid", () => {
+  expect(ACTIVITY_FRAME_MS).toBeCloseTo(1000 / 24);
+  for (const ms of [240, 390, 420, 1050, 1400, 1680, 2100, 2800, 4200]) {
+    const { duration, easing } = activityTiming(ms);
+    const count = Math.round(ms * 24 / 1000);
+    expect(easing).toBe(`steps(${count}, end)`);
+    expect(duration).toBeCloseTo(1000 * count / 24);
+    expect(Math.abs(ms - duration)).toBeLessThanOrEqual(ACTIVITY_FRAME_MS / 2);
+  }
+  expect(alignActivityDelay(0)).toBe(0);
+  expect(alignActivityDelay(65)).toBeCloseTo(2 * ACTIVITY_FRAME_MS);
+});
 
 describe("idle gesture picker", () => {
   test("the five weights total one and select the expected bands", () => {

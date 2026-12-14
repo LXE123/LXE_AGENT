@@ -90,13 +90,13 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       const group = '[data-conversation-row="tool-batch:plan"] .tool-batch-toggle';
       await waitFor(`document.querySelector('${group}[aria-expanded=true] .brand-mark')`, 'live group open');
       const animate = await js("!document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches");
-      const motion = `${title}.querySelector('.brand-pose').getAnimations()`;
+      const motion = `${title}.querySelector('.brand-mark').getAnimations()`;
       const checkProgress = async label => {
         assert.equal(await js("document.querySelectorAll('.live-progress-status').length"), 1);
         assert.equal(await js(`${title}.querySelector('.live-progress-label').textContent`), label);
         assert.match(await js(`${title}.querySelector('[role=timer]').textContent`), /^1m[3-5]\ds$/, 'keeps the original turn start');
         assert.ok(await js(`(() => {
-          const status = ${title}, mark = status.querySelector('.brand-mark').getBoundingClientRect();
+          const status = ${title}, mark = status.querySelector('.progress-companion').getBoundingClientRect();
           const text = status.querySelector('.live-progress-label').getBoundingClientRect();
           return Math.abs(mark.top + mark.height/2 - text.top - text.height/2) <= 1
             && mark.right < text.left && status.scrollWidth <= status.clientWidth + 1;
@@ -105,9 +105,22 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
           await waitFor(`${motion}[0]?.playState === 'running'`, 'working companion in view');
           assert.ok(await js(`${motion}.length === 1 && ${motion}[0].effect.getTiming().iterations === Infinity
             && ${motion}[0].startTime === 0`), 'one continuous cycle follows the document clock across progress rows');
+          assert.ok(await js(`(() => {
+            const {duration, easing} = ${motion}[0].effect.getTiming();
+            const steps = Number(easing.match(/^steps\\((\\d+)/)?.[1]);
+            return Math.abs(steps * 1000 / duration - 24) < 0.001;
+          })()`), 'the vector moves at 24 steps per second');
         } else assert.equal(await js(`${motion}.length`), 0);
       };
       await checkProgress('正在写入 pelican.svg');
+      if (animate && !await js("matchMedia('(forced-colors: active)').matches")) {
+        await waitFor(`(() => {
+          const pair = ${title}.querySelector('.progress-sweep').getAnimations({ subtree: true });
+          return pair.length === 2 && pair.every(a => a.startTime === 0 &&
+            a.animationName === 'process-label-shimmer' && Math.abs(a.effect.getTiming().duration - 40000 / 24) < 0.01
+            && getComputedStyle(a.effect.target).animationTimingFunction === 'steps(20)');
+        })()`, 'progress label and companion share the 24 Hz document clock');
+      }
       await js(`${title}.closest('button').style.maxWidth = '160px'`);
       await waitFor(`getComputedStyle(${title}.querySelector('.live-progress-label')).maskImage !== 'none'`, 'long file name fades');
       assert.ok(await js(`${title}.querySelector('[role=timer]').getBoundingClientRect().right <
@@ -182,7 +195,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       assert.equal(await js(`firstTool === document.querySelector('${card("c")}') && firstTool.querySelector('button').getAttribute('aria-expanded') === 'false'`), true);
       assert.equal(await js(`document.querySelector('${card("check")} .tool-op-summary').getAttribute('aria-expanded')`), 'false');
       for (const id of ['write', 'check']) {
-        assert.ok(await js(`Boolean(document.querySelector('${card(id)} [data-tool-status=running] > .process-summary-line > .tool-op-name + .tool-op-argument:last-child'))`),
+        assert.ok(await js(`Boolean(document.querySelector('${card(id)} [data-tool-status=running] .process-summary-line > .tool-op-name + .tool-op-argument:last-child'))`),
           'a running command has just a label and preview');
       }
       await textClick('Finish tool calls');
@@ -247,7 +260,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       })`);
       assert.ok(await js(`!thoughtRow.querySelector('svg') && !thoughtLine.querySelector('.thinking-name') && thoughtLine.querySelector(':scope > .thinking-preview') &&
         (matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches
-          ? !sweep : sweep?.animationName === 'process-row-shimmer' && getComputedStyle(thoughtLine).maskImage.includes('linear-gradient')
+          ? !sweep : sweep?.animationName === 'process-row-shimmer' && getComputedStyle(thoughtLine.parentElement).maskImage.includes('linear-gradient')
             && thoughtLine.getAnimations({ subtree: true }).length === 1)`));
       assert.ok(await js("previewMetrics().left === 0 && !previewMetrics().clipped && !previewMetrics().fadedEnd"));
       const long = 'Check every order and its return date. '.repeat(12);
@@ -260,6 +273,22 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       await checkSlide();
       await waitFor(atEnd, 'new text scrolled into view');
       assert.ok(await js(`previewMetrics().left < ${left} && previewMetrics().text.endsWith('New detail.')`));
+      assert.ok(await js(`(async () => {
+        const input = document.querySelector('#thought'), start = previewMetrics().left;
+        const tail = document.querySelector('.thinking-preview > span');
+        const style = getComputedStyle(tail);
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches &&
+          (style.transitionTimingFunction !== 'steps(3)' || style.transitionDuration !== '0.125s')) return false;
+        // Appends faster than the first step must not starve the transition.
+        for (let i = 0; i < 14; i++) {
+          input.value += 'x';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          await new Promise(resolve => setTimeout(resolve, 14));
+        }
+        return previewMetrics().left < start && tail.textContent.endsWith('x'.repeat(14));
+      })()`), 'scrolling progresses while the content keeps arriving');
+      await stream(long + 'New detail.');
+      await waitFor(atEnd, 'latest offset after replacement');
       await textClick('Toggle narrow column');
       await waitFor(atEnd, 'tail remains aligned in a narrow column');
       assert.ok(await js("thoughtLine.getAnimations()[0] === sweep"), 'streaming and resizing keep the original sweep');
@@ -271,18 +300,25 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       assert.ok(await js(`thoughtLine.getAnimations().length === (sweep ? 1 : 0)
         && thoughtLine.clientWidth <= thoughtRow.clientWidth`), 'stream updates, resizing and toggles keep a single sweep on the visible row');
       await js(`window.tailNode = thoughtLine.querySelector('.thinking-preview');
-        window.tailSweep = thoughtLine.getAnimations()[0]; window.tailLeft = previewMetrics().left`);
+        window.tailSweep = thoughtLine.getAnimations()[0]; window.tailLeft = previewMetrics().left;
+        window.tailOffset = getComputedStyle(tailNode.firstElementChild).translate`);
       await textClick('Finish part');
-      assert.ok(await js(`${atEnd} && previewMetrics().left === tailLeft && tailNode.isConnected
-        && thoughtLine.getAnimations()[0] === tailSweep`), 'a completed part keeps the same preview, offset and shimmer');
+      // Bounding boxes inherit fractional transforms from the mask. The actual
+      // scroll offset must stay exactly unchanged across a part boundary.
+      assert.deepEqual(await js(`({
+        atEnd: ${atEnd}, sameOffset: getComputedStyle(tailNode.firstElementChild).translate === tailOffset,
+        stable: Math.abs(previewMetrics().left - tailLeft) < 0.01, mounted: tailNode.isConnected,
+        sameSweep: thoughtLine.getAnimations()[0] === tailSweep,
+      })`), { atEnd: true, sameOffset: true, stable: true, mounted: true, sameSweep: true });
       await textClick('Next part');
       await waitFor(`${atEnd} && previewMetrics().text.endsWith('Next part.')`, 'following continues with the new part');
       assert.ok(await js("tailNode.isConnected && thoughtLine.getAnimations()[0] === tailSweep"), 'no reset between parts');
       await textClick('Finish thinking');
       await waitFor("previewMetrics().fadedEnd && !previewMetrics().clipped && previewMetrics().left === 0", 'opening words restored');
       assert.ok(await js(`thoughtRow === document.querySelector('.thinking-summary') && previewMetrics().text.startsWith('先核对订单。')
-        && !thoughtLine.getAnimations().length && getComputedStyle(thoughtLine).maskImage === 'none'
-        && !thoughtRow.getAnimations({ subtree: true }).some(a => a.transitionProperty === 'translate')`));
+        && !thoughtRow.querySelector('.process-sweep') && getComputedStyle(thoughtRow.querySelector('.process-summary-line')).maskImage === 'none'
+        && !thoughtRow.getAnimations({ subtree: true }).some(a => a instanceof CSSAnimation || a.transitionProperty === 'translate')`),
+        'the finished preview has no active mask or slide');
     });
     await step('compaction between tool cards has balanced spacing and uses secondary status text', async () => {
       await win.loadURL(new URL('../features/sessions/process-fixture.html?toolAnswer=compaction', url).href);
@@ -827,7 +863,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     const script = '[data-fixture-row="live-codemode"]';
     assert.ok(await js(`document.querySelector('.live-progress-status .brand-mark[aria-hidden=true]') &&
       (matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches ||
-        getComputedStyle(document.querySelector('.live-progress-label')).animationName === 'process-label-shimmer')`));
+        getComputedStyle(document.querySelector('.live-progress-copy')).animationName === 'process-label-shimmer')`));
     await click(script + ' .tool-op-summary');
     assert.equal(await js(`document.querySelector('${script} .tool-op-body .code-block').textContent`), "return await tools.read({path:'orders.csv'})");
     assert.equal(await js(`Boolean(document.querySelector('${script} .code-block + .ui-icon-button'))`), true);

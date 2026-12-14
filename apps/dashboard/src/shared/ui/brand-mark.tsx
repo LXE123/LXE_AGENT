@@ -8,6 +8,7 @@ import {
 } from "./brand-mark-geometry";
 import { useUiText } from "../i18n";
 import { Button } from "./button";
+import { alignActivityDelay } from "./activity-motion";
 import { attachBrandMarkMotion, type BrandAnimation } from "./brand-mark-motion";
 import "./brand-mark.css";
 
@@ -116,7 +117,9 @@ export const BrandMark = memo(function BrandMark({
 
 export function ProgressCompanion({ running }: { running: boolean }) {
   const { selected, looks } = useCompanions();
-  return <BrandMark animation={running ? "working" : undefined} shape={selected} look={looks[selected]} small />;
+  return <span className="progress-companion">
+    <BrandMark animation={running ? "working" : undefined} shape={selected} look={looks[selected]} small />
+  </span>;
 }
 
 const reducedMotion = typeof window !== "undefined" ? window.matchMedia?.("(prefers-reduced-motion: reduce)") : undefined;
@@ -145,7 +148,7 @@ export function BrandFamily({ together = false, title }: { together?: boolean; t
     data-motion={motion} viewBox={together ? "-222 -120 444 240" : "-180 -69 360 138"}>
     {(together ? family : word).map(([x, y, k], i) =>
       <g key={SHAPES[i]} transform={`translate(${x} ${y}) scale(${k})`}>
-        <g className="brand-pose" style={{ animationDelay: `${i * 65}ms` }}><Character shape={SHAPES[i]} /></g>
+        <g className="brand-pose" style={{ animationDelay: `${alignActivityDelay(i * 65)}ms` }}><Character shape={SHAPES[i]} /></g>
       </g>)}
   </svg>;
 }

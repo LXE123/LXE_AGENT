@@ -669,14 +669,33 @@ async function runTheme(theme) {
           const row = document.querySelector('${selector}'), line = row.querySelector('.process-summary-line');
           return {
             labelThenArgument: line.children.length === 2 && !!line.querySelector(':scope > .tool-op-name.process-name + .tool-op-argument'),
-            masked: getComputedStyle(line).maskImage.includes('linear-gradient'),
+            masked: getComputedStyle(line.parentElement).maskImage.includes('linear-gradient'),
             animations: row.getAnimations({ subtree: true }).filter(a => a instanceof CSSAnimation)
-              .map(a => [a.animationName, a.effect.target === line]),
+              .map(a => [a.animationName, a.effect.target === line ? 'text' : a.effect.target.className]),
           };
         })()`), {
           labelThenArgument: true, masked: status === "running",
-          animations: status === "running" ? [["process-row-shimmer", true]] : [],
+          animations: status === "running" ? [["process-row-shimmer", "process-sweep-mask"], ["process-row-shimmer", "text"]] : [],
         });
+        if (status === "running") {
+          // Scrub both layers without timing assumptions about the display or CI machine.
+          assert.ok(await js(`(() => {
+            const line = document.querySelector('#tool-running .process-summary-line');
+            const mask = line.parentElement, clip = mask.parentElement.getBoundingClientRect();
+            const pair = mask.getAnimations({ subtree: true }).filter(a => a instanceof CSSAnimation);
+            if (!pair.every(a => a.startTime === 0 && a.effect.getKeyframes().every(k => k.transform && !k.maskPosition))) return false;
+            function sample(ms) {
+              for (const a of pair) { a.pause(); a.currentTime = ms; }
+              const text = line.getBoundingClientRect(), layer = mask.getBoundingClientRect();
+              return { x: layer.left, drift: Math.max(Math.abs(text.left - clip.left), Math.abs(text.right - clip.right)) };
+            }
+            const positions = [0, 40, 43, 1000, 2000, 2400].map(sample);
+            for (const a of pair) { a.play(); a.startTime = 0; }
+            const [first, hold, step, middle, end, rest] = positions;
+            return positions.every(p => p.drift < .1) && first.x === hold.x && hold.x < step.x
+              && step.x < middle.x && middle.x < end.x && end.x === rest.x && Math.abs(end.x - clip.left) < .1;
+          })()`), "24 Hz mask moves without displacing text or its right edge");
+        }
         const rest = await measure(selector);
         await hover(selector);
         const active = await measure(selector);
@@ -706,7 +725,7 @@ async function runTheme(theme) {
       await motion("reduce");
       assert.ok(await js(`(() => {
         const line = document.querySelector('#tool-running .process-summary-line');
-        return !line.getAnimations({ subtree: true }).length && getComputedStyle(line).maskImage === 'none';
+        return !line.parentElement.getAnimations({ subtree: true }).length && getComputedStyle(line.parentElement).maskImage === 'none';
       })()`), "reduced motion keeps the running row static and unmasked");
       await motion("no-preference");
       passed.push(`tool/${theme}: row shimmer, reduced motion + status colors`, `tool/${theme}: three statuses focus + expand/collapse`);
