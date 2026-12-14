@@ -284,8 +284,8 @@ app.whenReady().then(async () => {
       const before=await js("previewFixture.calls.filter(c=>c==='prepare').length");
       await js("previewFixture.change();window.dispatchEvent(new Event('focus'))");
       await wait(`previewFixture.calls.filter(c=>c==='prepare').length > ${before}`, "version refresh");
-      await click(".file-tab-strip > button:last-child"); await delay(100);
-      assert.equal(await js("previewFixture.pending.size"),0);
+      await click(".file-tab-strip > button:last-child");
+      await wait("previewFixture.pending.size === 0", "closing the refreshed preview releases its handle");
     });
     await step("Narrow layout and persisted tabs survive reload", async () => {
       await click(".file-header-actions button:last-child"); win.setSize(640,800); await delay(200);

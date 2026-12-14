@@ -849,9 +849,17 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
   });
   await step('running status ticks locally while tools expand independently',async()=>{
     const script = '[data-fixture-row="live-codemode"]';
-    assert.ok(await js(`document.querySelector('.live-progress-status .brand-mark[aria-hidden=true]') &&
-      (document.documentElement.dataset.motion === 'off' || matchMedia('(forced-colors: active)').matches ||
-        getComputedStyle(document.querySelector('.live-progress-copy')).animationName === 'process-label-shimmer')`));
+    const status = "document.querySelector('[data-fixture-row=status]')";
+    await js(`${status}.scrollIntoView({block:'center', behavior:'instant'})`);
+    assert.ok(await js(`!!${status}.querySelector('.live-progress-status .brand-mark[aria-hidden=true]')`),
+      'running status shows a decorative companion');
+    const animate = await js("!document.hidden && document.documentElement.dataset.motion === 'on' && !matchMedia('(forced-colors: active)').matches");
+    if (animate) {
+      await waitFor(`!!${status}.querySelector('.progress-sweep[data-activity=visible]')`,
+        'running status is in view after scrolling');
+    }
+    assert.equal(await js(`getComputedStyle(${status}.querySelector('.live-progress-copy')).animationName`),
+      animate ? 'process-label-shimmer' : 'none', 'status label shimmers only when visible and motion is enabled');
     await click(script + ' .tool-op-summary');
     assert.equal(await js(`document.querySelector('${script} .tool-op-body .code-block').textContent`), "return await tools.read({path:'orders.csv'})");
     assert.equal(await js(`Boolean(document.querySelector('${script} .code-block + .ui-icon-button'))`), true);
