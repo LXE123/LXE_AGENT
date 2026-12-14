@@ -10,6 +10,7 @@ import {compactionMessage} from "./compaction-fixture-data";
 import "../../../src/styles.css";
 const noop=async()=>{};
 const toolAnswer = new URLSearchParams(location.search).get("toolAnswer");
+const showProgress = toolAnswer === "progress";
 // A finished turn shaped like a long real run: an answer taller than the viewport and a
 // process whose first row is taller still, followed by many short rows.
 const longProcess = new URLSearchParams(location.search).has("longProcess");
@@ -24,7 +25,10 @@ const longProcessItems = () => [
   answer("b:0", "The final answer is long enough to fill the window before the process opens.\n\n".repeat(30)),
 ];
 function Fixture(){
-  const [status,setStatus]=useState<ConversationTurnMeta["status"]>("running");
+  const [status,setStatus]=useState<ConversationTurnMeta["status"]>(
+    toolAnswer === "images" || toolAnswer === "separate-steps" ? "completed" : "running");
+  const [stage,setStage]=useState(0);
+  const [startedAt]=useState(()=>Date.now()-93000);
   const [tools,setTools]=useState(new Map<string,boolean>());
   const [narrow,setNarrow]=useState(false);
   const [longUser,setLongUser]=useState(false);
@@ -34,11 +38,22 @@ function Fixture(){
   const [settled,setSettled]=useState(false);
   const [visibleThinking,setVisibleThinking]=useState(false);
   const [continued,setContinued]=useState(false);
-  const [stream,setStream]=useState({text:"",done:false});
+  const [thoughtText,setThoughtText]=useState("");
+  const [thoughtStage,setThoughtStage]=useState<"streaming"|"between"|"resumed"|"done">("streaming");
   const files=[{artifact_id:"sheet",turn_id:"t",tool_call_id:"c",name:"备货建议.xlsx"},...(extraFile?[{artifact_id:"notes",turn_id:"t",tool_call_id:"c",name:"补充说明.md"}]:[])];
-  const items = (liveThought ? [
+  const items = (showProgress ? [
+    user("u", "画一只站在木桩上的鹈鹕，导出 SVG。"),
+    thinking("plan", "先确认画布比例和配色。"), read("style", "设计规范.md"),
+    tool("save", "write", { status: stage ? "success" : "running", detail: "images/pelican.svg" }),
+    ...(stage ? [answer("update", "图画好了，我再看一下缩小后的效果。", { presentation: "process" })] : []),
+    ...(stage === 2 ? [thinking("check", "检查喙和翅膀的轮廓。", {status: status === "running" ? "streaming" : "completed"})] : []),
+    ...(status === "completed" ? [answer("final", "缩小后轮廓依然清晰，文件已保存为 pelican.svg。")] : []),
+  ] : liveThought ? [
     thinking("live:0", "先核对订单。"),
-    thinking("live:1", stream.text, {status:stream.done ? "completed" : "streaming"}),
+    thinking("live:1", thoughtText, {status:thoughtStage === "streaming" ? "streaming" : "completed"}),
+    ...(thoughtStage === "resumed" || thoughtStage === "done"
+      ? [thinking("live:2", "Next part.", {status:thoughtStage === "resumed" ? "streaming" : "completed"})] : []),
+    ...(thoughtStage === "done" ? [tool("orders", "read", {status:"running",detail:"orders.csv"})] : []),
   ] : longProcess ? longProcessItems() : toolAnswer === "background" ? [
     tool("render", "exec", { detail: "render", status: settled ? "success" : "running" }, { turn_id: "t" }),
     tool("poll", "wait", {}, { turn_id: "t" }),
@@ -69,12 +84,21 @@ function Fixture(){
     // Reuse the same sequence across turn boundaries to check standalone summary alignment.
     turn_id: toolAnswer === "separate-steps" && index > 1 ? `turn-${index}` : "t",
   }));
-  const rows = conversationRows(detail(items, [meta("t", {status, elapsed_ms:3723000,
+  const rows = conversationRows(detail(items, [meta("t", {status, elapsed_ms:showProgress ? null : 3723000,
+    started_at: showProgress ? startedAt : undefined,
+    phase: liveThought ? (thoughtStage === "done" ? "running_tool" : "thinking")
+      : showProgress ? (stage === 0 ? "running_tool" : stage === 1 ? "generating_answer" : "thinking") : undefined,
     artifacts: toolAnswer || longProcess || liveThought ? [] : files})]), [], []);
   return <div style={{width:narrow?390:"100%",maxWidth:"100%",height:"100vh",display:"flex",flexDirection:"column"}}>
+    {showProgress && <div>
+      <button onClick={()=>setStage(1)}>Add message</button>
+      <button onClick={()=>setStage(2)}>Start next thought</button>
+    </div>}
     {liveThought && <div>
-      <input id="thought" onInput={e=>setStream({ text:e.currentTarget.value, done:false })}/>
-      <button onClick={()=>setStream(old=>({...old,done:true}))}>Finish thinking</button>
+      <input id="thought" onInput={e=>setThoughtText(e.currentTarget.value)}/>
+      <button onClick={()=>setThoughtStage("between")}>Finish part</button>
+      <button onClick={()=>setThoughtStage("resumed")}>Next part</button>
+      <button onClick={()=>setThoughtStage("done")}>Finish thinking</button>
     </div>}
     {moreTools ? <button onClick={()=>setSettled(true)}>Finish tool calls</button>
       : <button onClick={()=>setMoreTools(true)}>Append tool calls</button>}

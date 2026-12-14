@@ -59,8 +59,8 @@ test("a history-only compaction joins a running process at its shared anchors an
   controller.receiveHistory(detail(saved, [meta("turn", { status: "running" })]), "latest");
   const running = controller.getSnapshot().rows;
   expect(running.find(row => row.id === "answer")?.item).toMatchObject({ text: "draft" });
-  const content = ["think", "compaction:compact", "tool:turn:read", "answer", "answer-meta:turn:turn"];
-  expect(visibleIds(running)).toEqual(["user:user", "status:turn", ...content]);
+  const content = ["user:user", "think", "compaction:compact", "tool:turn:read", "answer"];
+  expect(visibleIds(running)).toEqual([...content, "status:turn", "answer-meta:turn:turn"]);
 
   controller.receiveHistory(detail([...saved, { ...draft, status: "completed", text: "done", revision: 2 }],
     [meta("turn", { revision: 2 })]), "latest");
@@ -68,7 +68,7 @@ test("a history-only compaction joins a running process at its shared anchors an
   expect(settled.activity?.latest?.state).toBe("completed");
   expect(settled.activity?.latest?.stream).toBeUndefined();
   expect(settled.rows.find(row => row.id === "answer")?.item).toMatchObject({ text: "done" });
-  expect(visibleIds(settled.rows)).toEqual(["user:user", ...content]);
+  expect(visibleIds(settled.rows)).toEqual([...content, "answer-meta:turn:turn"]);
 });
 
 test("A → compaction → B keeps its boundary during streaming and history handoff", () => {

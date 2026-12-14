@@ -18,8 +18,8 @@ test("completed history shows intermediate notes and step summaries directly in 
   const rows = visible(source);
   expect(rows.map(row => row.id)).toEqual(["user:client", "first:0", "first:1", batch, "last:1", "answer-meta:turn:turn"]);
   expect(rows[0]?.item).toMatchObject({ attachments: [expect.anything()] });
-  expect(rows.at(-1)).toMatchObject({ elapsedMs: 14000, answerMeta: { text: "answer" } });
-  expect(source.find(row => row.kind === "status")?.status).toBe("completed");
+  expect(rows.at(-1)?.answerMeta?.text).toBe("answer");
+  expect(source.find(row => row.kind === "status")).toMatchObject({ status: "completed", elapsedMs: 14000 });
 });
 
 test("manual step expansion survives completion and repeated history delivery", () => {
@@ -35,17 +35,18 @@ test("manual step expansion survives completion and repeated history delivery", 
 test("error, cancellation and stopping keep a visible status and never repeat the timer in the footer", () => {
   for (const status of ["error", "cancelled", "stopping"] as const) {
     const rows = visible(conversationRows(history(status), [], []));
-    expect(rows[1]).toMatchObject({ kind: "status", status, elapsedMs: 14000 });
+    expect(status === "stopping" ? rows.at(-2) : rows[1]).toMatchObject({ kind: "status", status, elapsedMs: 14000 });
     expect(rows.some(row => row.id === "first:1")).toBe(true);
     expect(rows.some(row => row.id === "last:1")).toBe(true);
     expect(rows.at(-1)?.elapsedMs).toBeUndefined();
   }
 });
 
-test("short or untimed replies show neither a placeholder duration nor a completion heading", () => {
-  for (const elapsed_ms of [null, 0, 999]) {
+test("completed replies keep the timestamp without a duration or a completion heading", () => {
+  for (const elapsed_ms of [null, 0, 999, 1000, 166000]) {
     const rows = visible(conversationRows(detail([answer("answer", "only answer")], [meta("turn", { elapsed_ms })]), [], []));
     expect(rows.map(row => row.kind)).toEqual(["message", "answer_meta"]);
+    expect(rows.at(-1)?.answerMeta?.createdAt).toBe(1000);
     expect(rows.at(-1)?.elapsedMs).toBeUndefined();
   }
 });
@@ -77,7 +78,7 @@ test("saved redaction and failed thinking remain visible without text",()=>{
     expect(conversationRows(detail([item]),[],[]).some(row=>row.id==="r")).toBe(true);
   }
 });
-test("direct replies move elapsed time to the footer once through live completion and history handoff",()=>{
+test("direct replies keep elapsed time out of the footer through live completion and history handoff",()=>{
   const item = answer("answer:0","only answer",{status:"streaming"});
   const turn = liveTurn([item],{client_message_id:"client"});
   const completed = {...turn,state:"completed" as const,settled_at:25000};
@@ -85,8 +86,8 @@ test("direct replies move elapsed time to the footer once through live completio
   for(const rows of [conversationRows(detail(),[turn],[]),conversationRows(detail(),[completed],[]),conversationRows(saved,[completed],[]),conversationRows(saved,[],[])]) {
     const rendered = visible(rows);
     const running = rows[1]?.status === "running";
-    expect(rendered.map(row => row.id)).toEqual(["user:client", ...(running ? ["status:turn"] : []), "answer:0", "answer-meta:turn:turn"]);
-    expect(rendered.at(-1)?.elapsedMs).toBe(running ? undefined : 24000);
+    expect(rendered.map(row => row.id)).toEqual(["user:client", "answer:0", ...(running ? ["status:turn"] : []), "answer-meta:turn:turn"]);
+    expect(rendered.at(-1)?.elapsedMs).toBeUndefined();
   }
 });
 test("partial history cannot move a live retry or overwrite a newer process classification",()=>{
@@ -96,7 +97,7 @@ test("partial history cannot move a live retry or overwrite a newer process clas
   const page = detail([{...part,revision:1,presentation:"final"}]);
   const rows=conversationRows(page,[turn],[]);
   expect(rows.filter(row=>row.presentation==="process").map(row=>row.id)).toEqual(["retry","first","tool:turn:call","last:0"]);
-  expect(visible(rows)[1]?.status).toBe("running");
+  expect(visible(rows).at(-2)).toMatchObject({ kind: "status", status: "running" });
   const end = conversationRows(page, [{ ...turn, state: "completed" }], []);
   expect(visible(end).map(row => row.id))
     .toEqual(["user:user", "retry", "first", batch, "last:1", "answer-meta:turn:turn"]);

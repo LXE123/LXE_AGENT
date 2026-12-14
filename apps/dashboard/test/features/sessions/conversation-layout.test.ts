@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import type { ConversationItem } from "../../../src/api/payloads";
 import { batchId, conversationLayout } from "../../../src/features/sessions/conversation-layout";
 import { conversationItemRow, conversationRows, type ConversationRow } from "../../../src/features/sessions/presentation";
 import { answer, detail, meta, thinking, tool, user } from "./conversation-fixture";
@@ -101,7 +102,7 @@ test("without a turn ID, display groups keep tools and answer footers separate",
   expect(layoutAt(5).answerId).toBe(footer.id);
 });
 
-test("running batches open, manual folding keeps the live thought until its last chunk settles", () => {
+test("without a phase, manual folding follows the last visible thought part", () => {
   const active = conversationItemRow(tool("b", "exec", { status: "running" }));
   const failed = conversationItemRow(tool("b", "exec", { status: "error" }));
   const note = conversationItemRow(thinking("note", "Checking."));
@@ -119,6 +120,47 @@ test("running batches open, manual folding keeps the live thought until its last
   const end = [first, failed, note];
   expect(conversationLayout(end).rows.map(row => row.id)).toEqual([id]);
   expect(conversationLayout(end, new Map([[id, true]])).rows.slice(1)).toEqual(end);
+});
+
+test("a thinking phase keeps only its trailing preview live between completed parts", () => {
+  const read = tool("a", "read");
+  const plan = thinking("plan", "Earlier");
+  const part = thinking("note", "First");
+  const next = thinking("more", "Second", { display_group_id: "another" });
+  const running = meta("turn", { status: "running", phase: "thinking" });
+  const id = batchId(plan.id);
+  for (const tail of [
+    [part], [part, thinking("empty", " ")], [part, { ...next, status: "streaming" as const }], [part, next],
+  ]) {
+    const source = conversationRows(detail([plan, read, ...tail], [running]), [], []);
+    const { rows } = conversationLayout(source);
+    expect(rows.map(row => row.id)).toEqual([id, plan.id, first.id, part.id]);
+    expect(rows[1]?.status).toBe("completed");
+    expect(rows[3]?.status).toBe("streaming");
+    const folded = conversationLayout(source, new Map([[id, false]])).rows;
+    expect(folded.map(row => row.id)).toEqual([id, part.id]);
+    expect(folded[1]?.status).toBe("streaming");
+    expect(source.find(row => row.id === part.id)?.status).toBe("completed");
+    expect(part.status).toBe("completed");
+  }
+});
+
+test("tool, text and terminal events end following even with a stale streaming part", () => {
+  const part = thinking("note", "Checking", { status: "streaming" });
+  const running = meta("turn", { status: "running", phase: "thinking" });
+  const open = new Map([[batchId(part.id), true]]);
+  const preview = (turn: typeof running, next: ConversationItem[] = []) =>
+    conversationLayout(conversationRows(detail([part, ...next], [turn]), [], []), open).rows.find(row => row.id === part.id);
+  expect(preview(running)?.status).toBe("streaming");
+  expect(preview(running, [tool("a", "read")])?.status).toBe("completed");
+  expect(preview(running, [answer("body", "Ready")])?.status).toBe("completed");
+  for (const phase of ["running_tool", "generating_answer"] as const) {
+    expect(preview({ ...running, phase })?.status).toBe("completed");
+  }
+  for (const status of ["completed", "cancelled", "error"] as const) {
+    expect(preview({ ...running, status })?.status).toBe("completed");
+  }
+  expect(preview(running, [thinking("error", "", { status: "error" })])?.status).toBe("error");
 });
 
 test("isolated steps, questions, and user messages never get absorbed", () => {
@@ -146,6 +188,57 @@ test("removing the live status keeps the user bubble spacing before any step sum
     const done = conversationLayout([input, { ...status, status: "completed" }, ...steps]);
     expect(done.layoutAt(0).paddingBottom).toBe(live.layoutAt(0).paddingBottom);
   }
+});
+
+test("one live title follows the latest step group, then the next visible text in the same turn", () => {
+  const input = conversationItemRow(user("u", "Draw"));
+  const progress: ConversationRow = { id: "status:turn", kind: "status", turnId: "turn", groupId: "g",
+    createdAt: 1, status: "running", phase: "thinking", startedAt: 1000 };
+  const thought = conversationItemRow(thinking("note", "Checking", { status: "streaming" }));
+  const id = batchId(thought.id);
+  const active = conversationLayout([input, progress, thought, blank]);
+  expect(active.rows.map(row => row.id)).toEqual([input.id, id, thought.id, blank.id]);
+  expect(active.rows[1]?.toolBatch).toMatchObject({ expanded: true, progress });
+  expect(conversationLayout([input, progress, thought], new Map([[id, false]])).rows.map(row => row.id))
+    .toEqual([input.id, id]);
+
+  const write = conversationItemRow(tool("save", "write", { status: "running", detail: "/tmp/pelican.svg" }));
+  const done = conversationItemRow(thinking("note", "Checked"));
+  const writing = { ...progress, phase: "running_tool" };
+  const folded = conversationLayout([input, writing, done, write], new Map([[id, false]]));
+  expect(folded.rows.map(row => row.id)).toEqual([input.id, id]);
+  expect(folded.rows[1]?.toolBatch).toMatchObject({ expanded: false, progress: writing,
+    currentTool: { action: "write", target: "pelican.svg" } });
+
+  const text = conversationItemRow(answer("update", "Drawing ready", { presentation: "process" }));
+  const source = [input, progress, done, first, text];
+  const after = conversationLayout(source);
+  expect(after.rows.map(row => row.id)).toEqual([input.id, id, text.id, progress.id]);
+  expect(after.rows[1]?.toolBatch?.progress).toBeUndefined();
+  expect(after.rows.at(-1)?.startedAt).toBe(1000);
+  const next = conversationLayout([...source, last], new Map([[id, true]]));
+  expect(next.rows.map(row => row.id)).toEqual([input.id, id, done.id, first.id, text.id, batchId(last.id), last.id]);
+  expect(next.rows.filter(row => row.toolBatch?.progress)).toHaveLength(1);
+  expect(next.rows.at(-2)?.toolBatch?.progress).toBe(progress);
+  expect(source[1]).toBe(progress);
+});
+
+test("progress respects turn boundaries, questions and file output", () => {
+  const input = user("u", "Draw");
+  const running = meta("turn", { status: "running" });
+  const start = conversationRows(detail([input], [running]), [], []);
+  expect(conversationLayout(start).rows.map(row => row.id)).toEqual([input.id, "status:turn"]);
+  const other = user("other", "Next", { turn_id: "second" });
+  const items = [input, tool("a", "read"), tool("q", "ask_user_question"), other, tool("c", "exec", {}, { turn_id: "second" })];
+  const page = detail(items, [running, meta("second", { status: "stopping" })]);
+  const { rows } = conversationLayout(conversationRows(page, [], []));
+  expect(rows.map(row => row.id)).toEqual([input.id, first.id, "tool:turn:q", "status:turn", other.id,
+    batchId("tool:second:c"), "tool:second:c"]);
+  expect(rows.at(-2)?.toolBatch?.progress?.status).toBe("stopping");
+
+  const artifacts = [{ artifact_id: "file", name: "result.csv", turn_id: "turn", tool_call_id: "a" }];
+  const files = conversationRows(detail([input, answer("body", "Ready")], [{ ...running, artifacts }]), [], []);
+  expect(conversationLayout(files).rows.map(row => row.kind)).toEqual(["message", "message", "artifacts", "status", "answer_meta"]);
 });
 
 test("a standalone tool or thought keeps its detail key when a later step joins it", () => {

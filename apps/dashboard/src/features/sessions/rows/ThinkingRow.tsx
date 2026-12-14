@@ -4,15 +4,14 @@ import type { ThinkingItem } from "../presentation";
 import { liveThinkingPreview, thinkingParagraphs, thinkingPreview } from "../typography";
 import { ProcessCard } from "./ProcessCard";
 
-export function ThinkingRow({ items, standalone, expanded, onToggle }: {
+export function ThinkingRow({ items, status, standalone, expanded, onToggle }: {
   items: readonly ThinkingItem[];
+  status?: "running" | "error";
   standalone?: boolean;
   expanded: boolean;
   onToggle: () => void;
 }) {
   const t = useUiText();
-  const status = items.some(item => item.status === "error") ? "error"
-    : items.at(-1)?.status === "streaming" ? "running" : undefined;
   const preview = expanded ? "" : status === "running" ? liveThinkingPreview(items) : thinkingPreview(items);
   return <ProcessCard kind="thinking" label={t.message.thinking} expanded={expanded} onToggle={onToggle}
     standalone={standalone} preview={preview} status={status}>

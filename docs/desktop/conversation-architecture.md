@@ -107,10 +107,10 @@ Runtime 先划定页内展示组，再过滤技能注入、环境上下文和中
 | [live-stream.ts](../../apps/dashboard/src/features/sessions/live-stream.ts) | 把一批 mutations 应用到 activity，报告已应用、已忽略或有缺口，供事件订阅端恢复。 |
 | [presentation.ts](../../apps/dashboard/src/features/sessions/presentation.ts) | 将历史、流和待发送输入排成展示行，安排回合状态、文件和回答页脚的位置。 |
 | [image-view-groups.ts](../../apps/dashboard/src/features/sessions/image-view-groups.ts) | 按回合和查看记录 ID 去重，保留每次读取的原始行。文件同名不影响区分。 |
-| [conversation-layout.ts](../../apps/dashboard/src/features/sessions/conversation-layout.ts) | 把同一轮相邻的思考和工具调用整理成一条可展开的摘要。摘要和组内的读图行共用按读取顺序排列的图片列表。布局时跳过成功状态行，保留原始状态供会话列表判断已读。运行中、失败和取消状态直接显示。最终回答和产出文件按回合关联页脚，找不到时按展示组查找。 |
+| [conversation-layout.ts](../../apps/dashboard/src/features/sessions/conversation-layout.ts) | 把同一轮相邻的思考和工具调用整理成一条可展开的摘要。摘要和组内的读图行共用按读取顺序排列的图片列表。运行和停止中的进度提示用作最新步骤组的标题，或跟在最新正文和文件下方。成功后隐藏状态行，保留原始状态供会话列表判断已读。失败和取消状态留在本轮开头。最终回答和产出文件按回合关联页脚，找不到时按展示组查找。 |
 | [view.tsx](../../apps/dashboard/src/features/sessions/view.tsx) / [virtual-window.tsx](../../apps/dashboard/src/features/sessions/virtual-window.tsx) | `SessionDetailView` 装配详情页和输入框。`ConversationWindow` 按排版结果测量和挂载可见行，处理翻页、跟随最新消息和恢复阅读位置。 |
 | [ConversationRows.tsx](../../apps/dashboard/src/features/sessions/ConversationRows.tsx) | `UnifiedConversationRow` 按行类型选择组件。流式回答更新时，同一会话的文件操作回调保持稳定。行数据和操作都没变就复用原来的显示，比较时跳过共享的消息内容。 |
-| [rows/](../../apps/dashboard/src/features/sessions/rows/) | 用户气泡、助手回答、思考、工具详情、过程状态和文件列表分别由独立组件绘制。用户气泡和回答页脚共用 `MessageMeta` 显示复制按钮和时间。成功回复的用时也在页脚显示。 |
+| [rows/](../../apps/dashboard/src/features/sessions/rows/) | 用户气泡、助手回答、思考、工具详情、过程状态和文件列表分别由独立组件绘制。用户气泡和回答页脚共用 `MessageMeta` 显示复制按钮和消息时间。 |
 | [ConversationComposer.tsx](../../apps/dashboard/src/features/sessions/composer/ConversationComposer.tsx) | 组合编辑器、引用、附件和工具栏，处理发送、停止及问题和审批卡片。按钮、回车、粘贴和拖放共用 [composer-state.ts](../../apps/dashboard/src/features/sessions/composer/composer-state.ts) 算出的输入框状态。 |
 | [ComposerToolbar.tsx](../../apps/dashboard/src/features/sessions/composer/ComposerToolbar.tsx) | 排列工具栏按钮。模型、思考强度和上下文用量的弹层由各自的组件处理。输入框样式见 [composer.css](../../apps/dashboard/src/features/sessions/composer/composer.css)，输入框在页面中的位置由 [conversation-workspace.css](../../apps/dashboard/src/styles/conversation-workspace.css) 控制。 |
 | [useComposerAttachments.ts](../../apps/dashboard/src/features/sessions/composer/useComposerAttachments.ts) | 接收文件选择、粘贴和拖放，交给 [attachment-draft.ts](../../apps/dashboard/src/features/sessions/attachment-draft.ts) 按会话管理。草稿里的预览和移除入口见 [ComposerAttachments.tsx](../../apps/dashboard/src/features/sessions/composer/ComposerAttachments.tsx)。 |

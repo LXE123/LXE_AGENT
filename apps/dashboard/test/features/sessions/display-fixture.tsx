@@ -373,19 +373,20 @@ function Fixture(){
     const height=summary.getBoundingClientRect().height;
     const argument=summary.querySelector<HTMLElement>(".tool-op-argument")!;
     const line=summary.querySelector<HTMLElement>(".process-summary-line")!;
-    const icon=summary.querySelector("svg")!;
-    assert(summary.lastElementChild===icon&&line.lastElementChild===argument,"standalone tool needs a disclosure after its preview");
+    const header=document.querySelector(".tool-batch-toggle");
+    assert(header?.querySelector(".live-progress-status .brand-mark") && header.querySelector(":scope > svg")
+      && line.lastElementChild===argument,"the live title owns the disclosure");
     const command=argument.querySelector("span")!;
     const originalArgument=command.textContent;
     command.textContent="long-command-argument ".repeat(100);await delay(60);
     assert(argument.scrollWidth>argument.clientWidth,"long argument is not truncated");
     assert(getComputedStyle(command).maskImage.includes("linear-gradient"),"clipped command should fade");
-    const end=icon.getBoundingClientRect().left-parseFloat(getComputedStyle(summary).columnGap);
+    const end=summary.getBoundingClientRect().right-parseFloat(getComputedStyle(summary).paddingRight);
     assert(Math.abs(argument.getBoundingClientRect().right-end)<1&&summary.scrollWidth<=summary.clientWidth,"argument does not use the available width");
     command.textContent=originalArgument;
     assert(summary.getAttribute("aria-expanded")==="false","tool details not collapsed by default");
     assert(summary.getAttribute("aria-description")==="运行中","running status missing from accessible description");
-    assert(summary.querySelectorAll("svg").length===1,"running tool should only have its disclosure");
+    assert(!summary.querySelector("svg"),"running tool should not repeat its group disclosure");
     const motion=matchMedia("(prefers-reduced-motion: no-preference) and (forced-colors: none)").matches;
     const sweep=line.getAnimations()[0];
     assert(motion?getComputedStyle(line).animationName==="process-row-shimmer":!sweep,"unexpected running row motion");
@@ -401,13 +402,15 @@ function Fixture(){
     summary.click();await delay(120);
     assert(summary.getAttribute("aria-expanded")==="false"&&!row.querySelector(".tool-op-body"),"click did not collapse tool details");
     assert(currentSummary().dataset.toolStatus==="running","folding changed tool status");
-    // The tool invocation yielded, and the turn settled, while its process still runs.
+    // A yielded result alone cannot tell us whether the process is still running after settlement.
     records.set(sessionId,[user,{...call,tool:{...call.tool,result_block:{language:"text",content:"yielded"}}}]);
     push(sessionId,update(2,"running","completed"));await delay(180);
     assert(!document.querySelector(".live-progress-status, .conversation-process-toggle"),"completed turn kept a header");
     assert(currentSummary()===summary,"turn completion remounted the running tool");
     await client.invalidateQueries({queryKey:dashboardQueryKeys.sessions.detailSession(sessionId)});await delay(180);
-    assert(currentSummary().dataset.toolStatus==="running","yielded tool was treated as completed");
+    assert(currentSummary().dataset.toolStatus==="unconfirmed"&&currentSummary().getAttribute("aria-description")==="结果未确认",
+      "a yielded result incorrectly confirmed the background command's status");
+    assert(!currentSummary().querySelector(".process-summary-line")!.getAnimations().length,"unconfirmed command kept shimmering");
     push(sessionId,update(2,"success","completed"));await delay(180);
     assert(currentSummary().dataset.toolStatus==="success"&&currentSummary().getAttribute("aria-description")==="已完成","same-seq completion missing");
     assert(currentSummary().querySelector("svg")&&!currentSummary().querySelector(".process-summary-line")!.getAnimations().length,"completion should stop the shimmer and keep the disclosure");
@@ -427,7 +430,7 @@ function Fixture(){
     assert(currentSummary().dataset.toolStatus==="error"&&currentSummary().getAttribute("aria-description")==="执行失败","cancelled call was treated as success");
     push("tool-unknown",update(1,"error","cancelled"));await delay(180);
     assert(currentSummary().dataset.toolStatus==="error"&&currentSummary().querySelector(".tool-batch-failures")?.textContent==="1 项失败","failed tool should show the failure count");
-    report("Tool lifecycle: three accessible states; row shimmer preserved through four history refreshes; stable row/height; folds preserve state; same-seq background completion; late start ignored");
+    report("Tool lifecycle: four accessible states; row shimmer preserved through four history refreshes and stopped on settlement; stable row/height; same-seq background completion; late start ignored");
   };
   const answerFooter=async()=>{
     select("footer");await delay(150);
@@ -456,7 +459,8 @@ function Fixture(){
       return range.getBoundingClientRect();
     };
     assert(!document.querySelector(".live-progress-status, .conversation-process-toggle"),"completed turn kept a header");
-    assert(footer!.querySelector("time + .message-meta-duration")?.textContent==="· 用时 1m39s","missing reply duration");
+    const timestamp=footer!.querySelector("time")?.textContent;
+    assert(timestamp && footer!.querySelector(".message-meta")?.textContent===timestamp,"expected only the timestamp beside reply actions");
     const thought=textBounds(document.querySelector(".thinking-preview > span")!);
     const firstLine=textBounds(body!.querySelector(".message-markdown > :first-child")!);
     const lastLine=textBounds(document.querySelector('[data-conversation-row="footer-answer:1"] .message-markdown > :last-child')!);
@@ -492,7 +496,7 @@ function Fixture(){
     assert(getComputedStyle(meta).opacity==="1","keyboard focus did not reveal actions");
     meta.querySelector<HTMLButtonElement>("button")!.blur();await delay(180);
     assert(getComputedStyle(meta).opacity==="0","actions stayed visible after focus left");
-    report(`Empty hint: plain text; late files: same body/footer nodes; order: final text → files → copy/time/duration; copied final text only; gaps ${gaps.join(", ")}px; hover/focus reveal passed`);
+    report(`Empty hint: plain text; late files: same body/footer nodes; order: final text → files → copy/time; copied final text only; gaps ${gaps.join(", ")}px; hover/focus reveal passed`);
   };
   return <div style={{height:"100vh",display:"flex",flexDirection:"column"}}>
     <div style={{padding:8,display:"flex",gap:12}}><button disabled={busy} onClick={()=>void run(sendCases)}>Run send scenarios</button><button disabled={busy} onClick={()=>void run(longHistory)}>Run 1000 group history</button>

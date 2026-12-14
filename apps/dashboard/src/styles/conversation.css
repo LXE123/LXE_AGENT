@@ -176,7 +176,8 @@
 
 .live-progress-status {
   display: flex;
-  width: min(100%, var(--assistant-content-width));
+  width: fit-content;
+  max-width: 100%;
   min-width: 0;
   align-items: center;
   gap: var(--space-6);
@@ -188,11 +189,31 @@
   text-align: left;
 }
 
+.live-progress-status:is(.state-running, .state-stopping) {
+  min-height: var(--control-sm);
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-regular);
+}
+
+.tool-batch-toggle .live-progress-status {
+  padding: 0;
+  min-height: auto;
+  color: inherit;
+}
+
+.live-progress-status .brand-mark {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
 .live-progress-status.state-error {
   color: var(--danger);
 }
 
 .live-progress-elapsed {
+  flex: none;
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
   font-weight: var(--font-weight-medium);
 }
