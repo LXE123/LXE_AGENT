@@ -66,7 +66,7 @@ function fixtureClock() {
     apply(target) { return new target(instant).toString(); },
     get(target, key) { return key === "now" ? () => instant : target[key]; },
   });
-  if (window === window.top) { localStorage.clear(); sessionStorage.clear(); }
+  if (window === window.top) { localStorage.clear(); sessionStorage.clear(); localStorage.setItem("lxe.window.main.motion.v1", "off"); }
 }
 
 module.exports = async ({ win, js, step, load, waitFor, click, settle }) => {
@@ -75,7 +75,6 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle }) => {
   await devtools.sendCommand("Page.enable");
   await devtools.sendCommand("Page.addScriptToEvaluateOnNewDocument", { source: `(${fixtureClock})()` });
   await devtools.sendCommand("Emulation.setTimezoneOverride", { timezoneId: "UTC" });
-  await devtools.sendCommand("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   let width, theme;
   const height = 900;
   const viewport = async w => {
@@ -105,7 +104,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle }) => {
       }))`);
       await settle();
       assert.deepEqual(await js(`[innerWidth, innerHeight, devicePixelRatio, document.documentElement.dataset.theme,
-        matchMedia('(prefers-reduced-motion: reduce)').matches, !!document.querySelector(':hover,:focus')]`),
+        document.documentElement.dataset.motion === 'off', !!document.querySelector(':hover,:focus')]`),
         [width, height, 1, theme, true, false]);
       record(page, await js(`(${collectStyles})()`));
     });
@@ -204,7 +203,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle }) => {
     await ready(".desktop-settings-modal:modal");
     const nav = ".desktop-settings-nav-item";
     const labels = await js(`[...document.querySelectorAll('${nav} strong')].map(el => el.textContent)`);
-    assert.equal(labels.length, 9);
+    assert.equal(labels.length, 10);
+    assert.ok(labels.includes("About LXE"));
     for (const label of labels) {
       await js(`[...document.querySelectorAll('${nav}')].find(el => el.querySelector('strong').textContent === ${JSON.stringify(label)}).click()`);
       const heading = label === "ERP accounts" ? "Mabang TMS" : label;

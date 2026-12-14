@@ -269,7 +269,7 @@ export function useDesktopSettings() {
     if (section !== activeSettingsSection || target?.provider || target?.erp) {
       clearFeedback();
     }
-    if (section !== "status") setUpdateCheckRequest(0);
+    if (section !== "about") setUpdateCheckRequest(0);
     setActiveSettingsSection(section);
     const origin = document.activeElement;
     window.requestAnimationFrame(() => {
@@ -315,7 +315,7 @@ export function useDesktopSettings() {
         setActiveErp(name);
       },
       requestUpdateCheck: () => {
-        selectSettingsSection("status");
+        selectSettingsSection("about");
         setUpdateCheckRequest(value => value + 1);
       },
       clearFeedback, updateForm, save, cancelSection, cancelEnrollment: enrollment.reset, selectWorkspace, selectZiniaoApp, selectZiniaoWebDriverDirectory, openLogsDirectory,

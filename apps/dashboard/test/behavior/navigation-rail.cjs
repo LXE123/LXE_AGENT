@@ -1,3 +1,4 @@
+const setAnimations = require("./set-animations.cjs");
 const { assertFocus } = require("./focus.cjs");
 const assert = require('node:assert/strict');
 const { mkdirSync, writeFileSync } = require('node:fs');
@@ -34,9 +35,7 @@ module.exports = async ({ win, js, step, load, waitFor, key, focus, settle }) =>
     await waitFor("document.querySelector('.automation-empty-start')", 'empty automations page');
     win.webContents.debugger.attach('1.3');
     await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
-    const media = value => win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
     try {
-      await media('no-preference');
       await js('document.fonts.ready');
       await step(`${theme}: named destinations with the team catalog below a short divider`, async () => {
         const items = await js("[...document.querySelectorAll('.navigation-rail-button')].map(e=>({id:e.className.match(/tab-([a-z-]+)/)[1],name:e.getAttribute('aria-label'),current:e.getAttribute('aria-current'),icons:e.querySelectorAll('svg[aria-hidden=true][focusable=false]').length,tabIndex:e.tabIndex,width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height}))");
@@ -97,11 +96,9 @@ module.exports = async ({ win, js, step, load, waitFor, key, focus, settle }) =>
         await capture(`narrow-${theme}.png`);
         win.setContentSize(1200, 900); await settle();
       });
-      await step(`${theme}: reduced motion disables hover, focus and selection animations`, async () => {
-        await media('reduce'); await settle();
-        assert.equal(await js("matchMedia('(prefers-reduced-motion: reduce)').matches"), true);
-        // An idle logo gesture can have started before the media preference changed.
-        await waitFor("document.querySelector('.app-navigation .brand-mark').getAnimations({subtree:true}).length === 0", 'previous logo gesture finishes');
+      await step(`${theme}: switching animations off disables hover, focus and selection animations`, async () => {
+        await setAnimations(js, false); await settle();
+        assert.equal(await js("document.querySelector('.app-navigation .brand-mark').getAnimations({subtree:true}).length"), 0);
         for (const section of sections) {
           await hover(section); await focus(`.tab-${section}`);
           assert.equal(await js(`document.querySelector('.tab-${section}').getAnimations({subtree:true}).length`), 0);
@@ -111,7 +108,7 @@ module.exports = async ({ win, js, step, load, waitFor, key, focus, settle }) =>
         assert.equal(await js("document.querySelector('.tab-team-skills').getAttribute('aria-current')"), 'page');
         assert.equal(await js("document.querySelector('.app-navigation').getAnimations({subtree:true}).length"), 0);
       });
-    } finally { win.webContents.debugger.detach(); }
+    } finally { await setAnimations(js, true); win.webContents.debugger.detach(); }
   }
   if (output) writeFileSync(join(output, 'motion.json'), JSON.stringify({ platform:process.platform, verifiedAt:new Date().toISOString(), measurements }, null, 2)+'\n');
 };

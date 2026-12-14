@@ -145,7 +145,7 @@ test("a thinking phase keeps only its trailing preview live between completed pa
   }
 });
 
-test("tool, text and terminal events end following even with a stale streaming part", () => {
+test("tool, text and terminal events end the live thinking state even with a stale streaming part", () => {
   const part = thinking("note", "Checking", { status: "streaming" });
   const running = meta("turn", { status: "running", phase: "thinking" });
   const open = new Map([[batchId(part.id), true]]);

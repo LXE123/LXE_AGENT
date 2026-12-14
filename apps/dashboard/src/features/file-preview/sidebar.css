@@ -30,18 +30,16 @@
   pointer-events: none;
   opacity: 0;
 }
-@media (prefers-reduced-motion: no-preference) {
-  /* The resize handle, native browser bounds and tab strip stay fixed. */
-  .file-sidebar { transition: opacity var(--duration-base) var(--ease-out); }
-  .file-tab-panel[data-slide] { transition: transform var(--duration-base) var(--ease-out); }
-  .file-sidebar[inert], .file-sidebar[inert] > .file-tab-panel[data-slide] {
-    transition-duration: var(--duration-fast);
-  }
-  .file-sidebar[inert] > .file-tab-panel[data-slide] { transform: translateX(var(--space-12)); }
-  @starting-style {
-    .file-sidebar:not([inert]) { opacity: 0; }
-    .file-sidebar:not([inert]) > .file-tab-panel[data-slide] { transform: translateX(var(--space-12)); }
-  }
+/* The resize handle, native browser bounds and tab strip stay fixed. */
+.file-sidebar { transition: opacity var(--duration-base) var(--ease-out); }
+.file-tab-panel[data-slide] { transition: transform var(--duration-base) var(--ease-out); }
+.file-sidebar[inert], .file-sidebar[inert] > .file-tab-panel[data-slide] {
+  transition-duration: var(--duration-fast);
+}
+.file-sidebar[inert] > .file-tab-panel[data-slide] { transform: translateX(var(--space-12)); }
+@starting-style {
+  .file-sidebar:not([inert]) { opacity: 0; }
+  .file-sidebar:not([inert]) > .file-tab-panel[data-slide] { transform: translateX(var(--space-12)); }
 }
 .file-layout.preview-full .file-sidebar {
   position:absolute;

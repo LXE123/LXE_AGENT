@@ -15,7 +15,7 @@ module.exports = async function observeMotion(js, checks) {
     window.endMotionCheck = () => {
       document.removeEventListener("transitionrun", record);
       document.removeEventListener("animationstart", record);
-      return { seen: [...seen], reduced: matchMedia("(prefers-reduced-motion: reduce)").matches };
+      return { seen: [...seen], reduced: document.documentElement.dataset.motion === "off" };
     };
   } true`);
   return async () => {

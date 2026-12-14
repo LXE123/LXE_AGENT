@@ -32,13 +32,11 @@
 /* An empty live region must not move the stack before its text arrives. */
 .ui-toast:not(:empty) ~ .ui-toast:not(:empty) { margin-top: var(--space-8); }
 
-@media (prefers-reduced-motion: no-preference) {
-  .ui-toast {
-    transition: opacity var(--duration-base) var(--ease-out), transform var(--duration-base) var(--ease-out);
-  }
-  .ui-toast:empty, .ui-toast[inert] {
-    opacity: 0;
-    transform: translateY(var(--space-4));
-    transition-duration: var(--duration-fast);
-  }
+.ui-toast {
+  transition: opacity var(--duration-base) var(--ease-out), transform var(--duration-base) var(--ease-out);
+}
+.ui-toast:empty, .ui-toast[inert] {
+  opacity: 0;
+  transform: translateY(var(--space-4));
+  transition-duration: var(--duration-fast);
 }

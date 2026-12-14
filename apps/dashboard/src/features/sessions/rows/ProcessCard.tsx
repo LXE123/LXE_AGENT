@@ -1,3 +1,4 @@
+import { observeActivity } from "../../../shared/motion";
 import { useId, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { useUiText } from "../../../shared/i18n";
@@ -5,32 +6,18 @@ import { ICON } from "../../../shared/icon-size";
 import { Tooltip } from "../../../shared/ui/tooltip";
 import type { DisplayToolStep } from "../conversation";
 
-// React attaches this ref only while a folded preview is streaming. ResizeObserver
-// supplies both sizes after layout, including when the chat column changes width.
-function followLatest(viewport: HTMLSpanElement | null) {
-  if (!viewport) return;
-  const line = viewport.firstElementChild as HTMLSpanElement;
-  let width = 0, length = 0;
-  const observer = new ResizeObserver(entries => {
-    const oldWidth = width, oldLength = length;
-    for (const { target, contentRect } of entries) {
-      if (target === viewport) width = contentRect.width;
-      else length = contentRect.width;
-    }
-    const offset = Math.max(0, length - width);
-    viewport.toggleAttribute("data-clipped", offset > 0);
-    // Snap on mount, resize, or replacement of a whole window of text.
-    const added = length - oldLength;
-    line.toggleAttribute("data-slide", offset > 0 && width === oldWidth && added > 0 && added < width);
-    line.style.setProperty("--preview-offset", `${offset}px`);
-  });
-  observer.observe(viewport);
-  observer.observe(line);
-  return () => observer.disconnect();
-}
-
 export function ProcessChevron({ expanded }: { expanded: boolean }) {
   return <ChevronRight size={ICON.sm} aria-hidden="true" style={{transform: expanded ? "rotate(90deg)" : undefined}} />;
+}
+
+// Clip the moving mask independently of a long argument's own edge fade.
+export function ProcessSweep({ active, label, children }: {
+  active?: boolean; label?: boolean; children: ReactNode;
+}) {
+  if (!active) return children;
+  return <span ref={observeActivity} className={label ? "process-sweep progress-sweep" : "process-sweep"}>
+    <span className="process-sweep-mask">{children}</span>
+  </span>;
 }
 
 export function ProcessCard({ kind, label, preview, previewTitle, trailing, status, standalone, expanded, onToggle, children }: {
@@ -48,7 +35,6 @@ export function ProcessCard({ kind, label, preview, previewTitle, trailing, stat
   const t = useUiText();
   const textId = useId();
   const name = kind === "tool" ? "tool-op" : kind;
-  const followPreview = kind === "thinking" && status === "running";
   const statusLabel = status && t.message.toolStatuses[status];
   const heading = <span className={`${name}-name process-name`}>{label}</span>;
   const title = kind === "tool" && statusLabel ? <Tooltip content={statusLabel}>{heading}</Tooltip> : heading;
@@ -64,13 +50,15 @@ export function ProcessCard({ kind, label, preview, previewTitle, trailing, stat
     }}
     data-tool-status={kind === "tool" ? status : undefined} aria-description={statusLabel}>
     {fullThought ? <span id={textId} className="thinking-body">{children}</span> :
-      <span className="process-summary-line">
-        {(kind === "tool" || !preview) && title}
-        {preview && <span id={textId} className={kind === "tool" ? "tool-op-argument" : "thinking-preview"} dir="auto" title={previewTitle}
-          key={followPreview ? "latest" : "start"} data-follow={followPreview || undefined} ref={followPreview ? followLatest : undefined}>
-          <span>{preview}</span>
-        </span>}
-      </span>}
+      <ProcessSweep active={status === "running"}>
+        <span className="process-summary-line">
+          {(kind === "tool" || !preview) && title}
+          {preview && <span id={textId} className={kind === "tool" ? "tool-op-argument" : "thinking-preview"}
+            dir="auto" title={previewTitle}>
+            <span>{preview}</span>
+          </span>}
+        </span>
+      </ProcessSweep>}
     {standalone && kind === "tool" && status === "error" && <span className="tool-batch-failures">{t.message.toolBatchFailures(1)}</span>}
     {standalone && kind === "tool" && <ProcessChevron expanded={expanded} />}
   </button>;

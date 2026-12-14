@@ -7,6 +7,7 @@ import { ConversationDisplayController } from "../../../src/features/sessions/di
 import { useSessionStatus } from "../../../src/api/queries";
 import { SessionsIndex, SessionDetailView } from "../../../src/features/sessions/view";
 import type { SessionPayload } from "../../../src/api/payloads";
+import { setMotion } from "../../../src/shared/motion";
 import "../../../src/styles.css";
 
 const request = async (operation: string, input = {}) => {
@@ -29,7 +30,7 @@ function Fixture() {
   const [id, select] = useState("idle"), [visible, show] = useState(true), [ready, connect] = useState(true);
   const query = useSessionConversationQuery(id, visible, controller); useConversationActivityQuery(id, visible);
   const status = useSessionStatus(sessions.map(s => s.session_id), ready, query.display, visible);
-  Object.assign(window, { statusFixture: { request, select, show, connect, display: () => query.display, statuses: () => [...status.items.values()], focus: () => document.hasFocus() } });
+  Object.assign(window, { statusFixture: { request, select, show, connect, setMotion, display: () => query.display, statuses: () => [...status.items.values()], focus: () => document.hasFocus() } });
   return <div style={{ display: "flex", height: "100vh" }}>
     <aside className="app-sidebar sidebar-session-section" style={{ width: 320, minWidth: 320, maxWidth: 320, flexShrink: 0 }}>
       <SessionsIndex sessions={sessions} query="" searchOpen={false} initialLoading={false} loadingMore={false} error="" hasMore={false} loadMoreError="" selectedSessionId={id}

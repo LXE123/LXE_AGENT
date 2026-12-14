@@ -145,22 +145,20 @@
 }
 .sent-image-dialog[open] { display: flex; }
 /* Keep the hit area and close control fixed. Only the image scales. */
-@media (prefers-reduced-motion: no-preference) {
-  .sent-image-dialog, .sent-image-dialog::backdrop {
-    transition: opacity var(--duration-fast) var(--ease-out),
-      display var(--duration-fast) allow-discrete, overlay var(--duration-fast) allow-discrete;
-  }
-  .sent-image-dialog[open], .sent-image-dialog[open]::backdrop { transition-duration: var(--duration-base); }
-  .sent-image-dialog:not([open]), .sent-image-dialog:not([open])::backdrop { opacity: 0; pointer-events: none; }
-  .sent-image-dialog .image-preview-stage img {
-    transition: scale var(--duration-fast) var(--ease-out);
-  }
-  .sent-image-dialog[open] .image-preview-stage img { transition-duration: var(--duration-base); }
-  .sent-image-dialog:not([open]) .image-preview-stage img { scale: .98; }
-  @starting-style {
-    .sent-image-dialog[open], .sent-image-dialog[open]::backdrop { opacity: 0; }
-    .sent-image-dialog[open] .image-preview-stage img { scale: .98; }
-  }
+.sent-image-dialog, .sent-image-dialog::backdrop {
+  transition: opacity var(--duration-fast) var(--ease-out),
+    display var(--duration-fast) allow-discrete, overlay var(--duration-fast) allow-discrete;
+}
+.sent-image-dialog[open], .sent-image-dialog[open]::backdrop { transition-duration: var(--duration-base); }
+.sent-image-dialog:not([open]), .sent-image-dialog:not([open])::backdrop { opacity: 0; pointer-events: none; }
+.sent-image-dialog .image-preview-stage img {
+  transition: scale var(--duration-fast) var(--ease-out);
+}
+.sent-image-dialog[open] .image-preview-stage img { transition-duration: var(--duration-base); }
+.sent-image-dialog:not([open]) .image-preview-stage img { scale: .98; }
+@starting-style {
+  .sent-image-dialog[open], .sent-image-dialog[open]::backdrop { opacity: 0; }
+  .sent-image-dialog[open] .image-preview-stage img { scale: .98; }
 }
 .image-preview-toolbar {
   position: absolute;
@@ -252,10 +250,8 @@
   background: var(--border);
   margin-inline: var(--space-4);
 }
-@media (prefers-reduced-motion: no-preference) {
-  .image-preview-toolbar, .image-zoom {
-    transition: opacity var(--duration-fast) var(--ease-out);
-  }
+.image-preview-toolbar, .image-zoom {
+  transition: opacity var(--duration-fast) var(--ease-out);
 }
 .sent-image-dialog.is-idle:not(:has(:focus-visible, [aria-expanded="true"], .image-preview-toolbar:hover, .image-zoom:hover)) :is(.image-preview-toolbar, .image-zoom) {
   opacity: 0;

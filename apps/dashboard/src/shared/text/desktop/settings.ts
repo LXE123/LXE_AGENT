@@ -24,6 +24,7 @@ export const desktopSettingsZh = {
     account: "账号与云端",
     erp: "ERP 账号",
     status: "运行状态",
+    about: "关于 LXE",
     appearance: "外观",
     cloud: "公司云端",
     general: "通用",
@@ -75,10 +76,21 @@ export const desktopSettingsZh = {
     saving: "保存中…",
     submit: "保存"
   },
+  appVersion: "应用版本",
+  companion: {
+    title: "助手形象", shape: "身形", eyes: "眼睛", color: "颜色",
+    mode: "形象切换方式", fixed: "固定", rotate: "新对话轮换", group: "六只合影", word: "返回字标",
+    greet: (name: string) => `和${name}打招呼`,
+    shapes: { l: "拐拐", x: "叉叉", e: "三三", pudding: "布丁", flower: "花卷", comma: "逗逗" },
+    expressions: { peek: "偷瞄", spark: "来电", smile: "弯弯", dots: "芝麻", sleepy: "半醒", squeeze: "挤挤" },
+    pigments: { blue: "电蓝", orange: "朱橙", pink: "桃红", gold: "蜜柚", ink: "黑白", lime: "青柠" },
+  },
   appearance: {
     description: "让界面适合你的阅读习惯。更改会立即生效。",
     themeHint: "选择浅色、深色，或跟随系统外观。",
     fontSizeHint: "调整界面和对话中的文字大小。",
+    motion: "动态效果",
+    motionHint: "控制界面过渡、助手动作和文字扫光。",
     languageHint: "选择菜单、按钮和提示使用的语言。",
     fontSizeAria: "字体大小",
     themeAria: "外观主题"
@@ -87,6 +99,11 @@ export const desktopSettingsZh = {
     small: { label: "小", description: "更紧凑" },
     standard: { label: "标准", description: "默认" },
     large: { label: "大", description: "更易阅读" }
+  },
+  motionOptions: {
+    system: { label: "跟随系统", description: "系统开启「减少动态效果」时关闭动画" },
+    on: { label: "开", description: "始终开启动画" },
+    off: { label: "关", description: "始终关闭动画" }
   },
   themeOptions: {
     system: { label: "跟随系统", description: "随系统切换" },
@@ -142,6 +159,7 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
     account: "Account & Cloud",
     erp: "ERP accounts",
     status: "Runtime status",
+    about: "About LXE",
     appearance: "Appearance",
     cloud: "Company cloud",
     general: "General",
@@ -193,10 +211,21 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
     saving: "Saving…",
     submit: "Save"
   },
+  appVersion: "App version",
+  companion: {
+    title: "Companion", shape: "Shape", eyes: "Eyes", color: "Color",
+    mode: "Companion selection", fixed: "Fixed", rotate: "Rotate on new chat", group: "Meet all six", word: "Back to LXE",
+    greet: (name: string) => `Say hi to ${name}`,
+    shapes: { l: "Elbow", x: "Cross", e: "Trio", pudding: "Pudding", flower: "Bloom", comma: "Comma" },
+    expressions: { peek: "Peek", spark: "Spark", smile: "Smile", dots: "Dots", sleepy: "Sleepy", squeeze: "Squint" },
+    pigments: { blue: "Electric blue", orange: "Vermilion", pink: "Pink", gold: "Honey", ink: "Ink", lime: "Lime" },
+  },
   appearance: {
     description: "Make the interface comfortable to read. Changes apply immediately.",
     themeHint: "Choose a light or dark appearance, or follow your system.",
     fontSizeHint: "Adjust text size across the interface and conversations.",
+    motion: "Animations",
+    motionHint: "Control interface transitions, companion animations, and text shimmer.",
     languageHint: "Choose the language for menus, buttons and prompts.",
     fontSizeAria: "Font size",
     themeAria: "Appearance theme"
@@ -205,6 +234,11 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
     small: { label: "Small", description: "More compact" },
     standard: { label: "Standard", description: "Default" },
     large: { label: "Large", description: "Easier to read" }
+  },
+  motionOptions: {
+    system: { label: "System", description: "Turn off animations when the system requests reduced motion" },
+    on: { label: "On", description: "Always enable animations" },
+    off: { label: "Off", description: "Always disable animations" }
   },
   themeOptions: {
     system: { label: "System", description: "Follow the OS" },
@@ -239,6 +273,8 @@ export const settingsSearchTerms = {
   language: ["语言", "language", "中文", "English"],
   workspace: ["工作区", "workspace", "默认目录"],
   theme: ["主题", "深色", "浅色", "theme", "dark", "light"],
+  companion: ["形象", "伙伴", "眼睛", "颜色", "轮换", "companion", "mascot", "eyes", "color", "rotate"],
+  motion: ["动画", "动效", "动态效果", "扫光", "过渡", "形象动效", "motion", "animations", "shimmer", "transitions"],
   font: ["字体", "字号", "font size"],
   account: ["登录", "飞书登录", "sign in", "Feishu login"],
   device: ["设备绑定", "device", "lxe-enroll"],

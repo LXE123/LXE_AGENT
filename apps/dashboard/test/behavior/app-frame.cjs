@@ -1,3 +1,4 @@
+const setAnimations = require("./set-animations.cjs");
 const assert = require("node:assert/strict");
 const { mkdirSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
@@ -102,8 +103,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, resizeCon
       assert.equal(sample.mode, mode);
       assert.equal(sample.transitioning, false, mode);
       assert.equal(sample.actual, sample.expected, mode);
-      // Transitions come back once the new palette has painted. Compare with the value before the
-      // switch: under reduced motion (common on CI machines) the segment has no transition at all.
+      // Restore the previous transition setting after the palette is painted.
       await waitFor("!('themeSwitching' in document.documentElement.dataset)", `${mode}: theme switch mark cleared`);
       assert.equal(await js("getComputedStyle(window.fontSegment).transitionProperty"), transition, mode);
       assert.equal(await js("localStorage.getItem('lxe.window.main.theme.v1')"), mode);
@@ -118,7 +118,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, resizeCon
     await click(".desktop-general-panel .language-switch input[value=en]");
     await waitFor("document.querySelector('.desktop-settings-content h3')?.textContent === 'General'", "English restored");
   });
-  await step("shell motion keeps a steady chat width, survives reversals and honors reduced motion", async () => {
+  await step("shell motion keeps a steady chat width, survives reversals and respects explicit motion choices", async () => {
     await load("?app=1&workspaces=1&contracts=1&section=sessions&platform=darwin&language=zh");
     await waitFor("Boolean(document.querySelector('.reference-editor'))", "conversation ready");
     const size = win.getContentSize();
@@ -129,7 +129,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, resizeCon
       { features: [{ name: "prefers-reduced-motion", value }] });
     win.webContents.debugger.attach("1.3");
     try {
-      await media("no-preference");
+      await media("reduce");
+      assert.equal(await js("matchMedia('(prefers-reduced-motion: reduce)').matches && document.documentElement.dataset.motion === 'on'"), true);
       await js(`
         window.motionEvents = new Set();
         document.addEventListener("transitionrun", event => {
@@ -178,7 +179,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, resizeCon
       };
       await checkLayers();
       assert.deepEqual(await js("[...motionEvents].sort()"), ["app-sidebar", "desktop-settings-modal", "file-sidebar", "permission-menu"]);
-      await media("reduce");
+      await media("no-preference");
+      await setAnimations(js, false);
       await js("motionEvents.clear()");
       for (const toggle of toggles) {
         await click(toggle);
@@ -187,6 +189,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, resizeCon
       await checkLayers();
       assert.deepEqual(await js("[...motionEvents]"), []);
     } finally {
+      await setAnimations(js, true);
       win.webContents.debugger.detach();
       win.setContentSize(...size);
     }

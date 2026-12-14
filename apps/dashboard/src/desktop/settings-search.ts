@@ -27,6 +27,8 @@ export function settingsSearchIndex(
     appearance: [
       { label: t.appearance.themeAria, anchor: "theme", keywords: terms.theme },
       { label: t.appearance.fontSizeAria, anchor: "font", keywords: terms.font },
+      { label: t.appearance.motion, anchor: "motion", keywords: terms.motion },
+      { label: t.companion.title, anchor: "companion", keywords: [...terms.companion, ...Object.values(t.companion.shapes)] },
     ],
     account: [
       { label: t.account.identity, keywords: [t.sectionTitles.cloud, ...terms.account] },
@@ -55,8 +57,11 @@ export function settingsSearchIndex(
       { label: "App ID", anchor: "app-id", keywords: terms.feishu },
       { label: t.feishu.appSecret, anchor: "app-secret", keywords: ["App Secret"] },
     ],
+    about: [
+      { label: t.appVersion, anchor: "version", keywords: [version ?? "", text.updates.check, ...terms.version] },
+      { label: t.companion.group, anchor: "portrait" },
+    ],
     status: [
-      { label: t.status.version, anchor: "version", keywords: [version ?? "", text.updates.check, ...terms.version] },
       ...["Gateway", "agent-cli", "lxeskill"].map(label => ({ label, anchor: label })),
       { label: t.status.restart, anchor: "maintenance", keywords: [t.status.maintenance] },
       { label: t.status.directories, anchor: "directories", keywords: [t.status.dataRoot, t.status.resourceRoot, t.status.workspaceRoot] },

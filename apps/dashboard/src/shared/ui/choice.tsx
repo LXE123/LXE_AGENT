@@ -116,3 +116,24 @@ export function SegmentedControl<T extends string>({
     </div>
   );
 }
+
+/** Choose by appearance. Keep one native radio group even when the samples wrap. */
+export function VisualChoice<T extends string>({ label, value, options, onChange }: {
+  label: string;
+  value: T;
+  options: readonly { value: NoInfer<T>; label: string; sample: ReactNode }[];
+  onChange(value: NoInfer<T>): void;
+}) {
+  const name = useId();
+  return <div className="ui-visual-choice" role="radiogroup" aria-label={label}>
+    {options.map(option => (
+      <label key={option.value}>
+        <Tooltip content={option.label}>
+          <input className="ui-visual-input" type="radio" name={name} value={option.value} aria-label={option.label}
+            checked={option.value === value} onChange={() => onChange(option.value)} />
+        </Tooltip>
+        <span aria-hidden="true">{option.sample}</span>
+      </label>
+    ))}
+  </div>;
+}

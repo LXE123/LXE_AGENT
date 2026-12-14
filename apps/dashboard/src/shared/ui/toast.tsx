@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { animateTransition, motionEnabled } from "../motion";
 import { afterFade } from "./use-exit-presence";
 import { Notice } from "./notice";
 import "./toast.css";
@@ -16,7 +17,6 @@ interface ToastProps {
 // Bottom-anchored stack. Measure only when the region resizes, never on
 // animation frames. Add the remaining offset if a second toast arrives mid-move.
 function trackStack(region: HTMLElement) {
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let positions = new Map<HTMLElement, number>();
   const observer = new ResizeObserver(() => {
     const height = region.clientHeight;
@@ -32,7 +32,7 @@ function trackStack(region: HTMLElement) {
     for (const toast of region.querySelectorAll<HTMLElement>(":scope > .ui-toast:not(:empty)")) {
       next.set(toast, toast.offsetTop - height);
     }
-    if (reduced.matches) {
+    if (!motionEnabled()) {
       positions = next;
       return;
     }
@@ -40,7 +40,7 @@ function trackStack(region: HTMLElement) {
     for (const [toast, top] of next) {
       const previous = positions.get(toast);
       if (previous === undefined || previous === top) continue;
-      toast.animate([{ translate: `0 ${previous - top}px` }, { translate: "0 0" }], {
+      animateTransition(toast, [{ translate: `0 ${previous - top}px` }, { translate: "0 0" }], {
         duration: parseFloat(style.getPropertyValue("--duration-base")),
         easing: style.getPropertyValue("--ease-out").trim(),
         composite: "add",

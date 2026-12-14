@@ -1,3 +1,4 @@
+import { CompanionProvider } from "./shared/companions";
 import { Notice } from "./shared/ui/notice";
 import { dashboardPages, dashboardRailItems, type PageContext } from "./pages";
 import { SessionSidebar } from "./features/sessions/SessionSidebar";
@@ -14,6 +15,7 @@ import type {
 } from "@lxe/desktop-protocol";
 
 import "./styles.css";
+import "./shared/motion";
 import "./features/capabilities/theme.css";
 import "./features/workbench/index-theme.css";
 import "./features/workbench/detail-theme.css";
@@ -294,7 +296,7 @@ rootContainer.__appRoot = appRoot;
 appRoot.render(
   <DashboardRootErrorBoundary>
     <DashboardQueryProvider>
-      <DashboardApplication />
+      <CompanionProvider><DashboardApplication /></CompanionProvider>
     </DashboardQueryProvider>
   </DashboardRootErrorBoundary>
 );

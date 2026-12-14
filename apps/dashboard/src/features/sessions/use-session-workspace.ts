@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { DashboardRpcResult, DesktopConversationActivityPayload, DesktopInputAttachmentPayload, SkillPayload, TeamUseRequest } from "@lxe/desktop-protocol";
 import type { SessionPayload } from "../../api/payloads";
 import { workbenchTaskView, type DashboardSection, type Navigate } from "../../shared/navigation";
+import { useChangeCompanion } from "../../shared/companions";
 import { useUiText } from "../../shared/i18n";
 import { dashboardQueryKeys } from "../../api/query-keys";
 import { sessionActions } from "../../api/session-actions";
@@ -37,6 +38,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
   onError: (message: string) => void;
 }) {
   const t = useUiText();
+  const changeCompanion = useChangeCompanion();
   const queryClient = useQueryClient();
   const [renamingSession, setRenamingSession] = useState<SessionPayload | null>(null);
   const [query, setQuery] = useState("");
@@ -90,6 +92,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
   }
 
   function openSession(session: SessionPayload) {
+    changeCompanion({ type: "enter", id: session.session_id, origin: "resume" });
     setWorkspaceExpanded(session.workspace_id ?? UNGROUPED_WORKSPACE, true);
     navigate("sessions");
     setSelectedSessionId(session.session_id);
@@ -125,6 +128,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
       moveConversationAttachments(before, session.session_id);
       move();
     }
+    changeCompanion({ type: "enter", id: session.session_id, origin: carry ? "carry" : "create" });
     setBlankSession(session);
     setWorkspaceExpanded(session.workspace_id ?? UNGROUPED_WORKSPACE, true);
     navigate("sessions");
@@ -278,6 +282,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
 
   async function deleteSession(session: SessionPayload): Promise<void> {
     await sessionActions.delete(session.session_id);
+    changeCompanion({ type: "forget", id: session.session_id });
     forgetPreviewSession(session.session_id); forgetComposerEditor(session.session_id);
     forgetConversationAttachments(session.session_id);
     writeQuotes(session.session_id, []);
