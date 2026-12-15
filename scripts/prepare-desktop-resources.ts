@@ -222,7 +222,16 @@ const extraResources: BuilderFileSet[] = [
   {
     from: pythonRoot,
     to: scopeEntry("runtime-python").target,
-    filter: ["**/*", `!${playwrightEmbeddedNodeRelativePath}`],
+    // Filter the copy only. verify-packaged-python.py checks these exclusions
+    // against the wheels and reconciles their RECORDs in the packaged tree.
+    filter: [
+      "**/*",
+      `!${playwrightEmbeddedNodeRelativePath}`,
+      "!Lib/site-packages/numpy/**/tests/**/*",
+      "!Lib/site-packages/pandas/**/tests/**/*",
+      "!Lib/site-packages/selenium/webdriver/common/linux/selenium-manager",
+      "!Lib/site-packages/selenium/webdriver/common/macos/selenium-manager",
+    ],
   },
   {
     from: pythonOverlay,
