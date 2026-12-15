@@ -234,6 +234,10 @@ build/desktop-publish/python-site-packages/
 
 electron-builder 组装时，再把这个 overlay 合并到私有 Python 的 `Lib/site-packages`。因此每次打包都会带上当前 Python 源码，同时可以复用那套很大的基础 Python 解释器与依赖。基础缓存不保存项目 wheel，wheel 构建输出每次重新生成，避免发布旧业务代码。
 
+Windows 复制 Python 依赖时跳过 NumPy、pandas 包内各级 `tests/`，以及 Selenium Manager 的 Linux 和 macOS 可执行文件。保留 `numpy.testing`、`pandas.testing`、`pandas._testing`、原生扩展和 Windows 版 Selenium Manager。开发环境与受管运行时缓存保持完整。
+
+生成安装器前，[`verify-packaged-python.py`](../../scripts/verify-packaged-python.py) 核对这三个依赖的文件清单（`RECORD`），只从交付副本的清单里移除上述条目。文件漏带、应排除的文件仍在包内或清单损坏都会中止打包。随后使用包内 Python 验证数组计算、Excel 写入和读回，并执行 `selenium-manager.exe --version`。验证过程不启动浏览器。
+
 Windows 打包时，通过 `uv` 在临时、可迁移的构建环境中生成标准 `lxeskill.exe`，只取命令入口，放在 `runtime/python/python.exe` 旁边；入口按相对位置寻找解释器，不保留构建机绝对路径，也不分发这个临时环境。源码开发继续使用 `uv sync --frozen` 安装到各自 `.venv` 的入口。macOS 的私有运行时入口位于 `runtime/python/bin/lxeskill`，调用同目录的 `python3`。
 
 桌面业务调用和健康检查使用入口的明确路径；agentcli 的 `exec` 和统计查询使用 PATH，不把 `lxeskill` 改写成 Python 命令。通用 Python 命令的解释器选择与这条 CLI 链路无关。入口构建见 [`prepare-lxeskill-launcher.ts`](../../scripts/prepare-lxeskill-launcher.ts)。打包完成后会在源码目录外、仅含随包工具的 PATH 上执行 `lxeskill list`，验证实际交付的入口。
