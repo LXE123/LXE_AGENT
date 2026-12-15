@@ -1,7 +1,9 @@
 import asyncio
 import io
 import json
+import os
 from pathlib import Path
+import re
 from unittest.mock import AsyncMock
 import pytest
 from openpyxl import Workbook
@@ -9,6 +11,7 @@ from services.mabang.auth import MabangAuthContext
 from services.mabang.brazil_overseas import workflow, parsing, workbooks, client
 from services.mabang.brazil_overseas.contracts import ALLOCATION_EXPORT_FIELDS
 from services.mabang.brazil_overseas.errors import BrazilError, diagnostic
+from shared.filesystem import path_exists, read_bytes
 
 FIXTURES = Path(__file__).parent/'fixtures/brazil'
 INVENTORY='inventory_sales_snapshot'
@@ -75,7 +78,7 @@ def setup_client(monkeypatch,tmp_path):
     fake.inventory_download=AsyncMock(return_value=b'original-xlsx')
     monkeypatch.setattr(workflow,'get_auth_context',AsyncMock(return_value=MabangAuthContext('test','test',{},'', '')))
     monkeypatch.setattr(workflow,'BrazilClient',lambda context:fake)
-    monkeypatch.setattr(workflow,'dataset_dir',lambda *args:tmp_path/'artifacts')
+    monkeypatch.setattr(workflow,'dataset_dir',lambda dataset, *parts: (tmp_path/'artifacts').joinpath(*parts))
     monkeypatch.setenv('LXE_DATA_ROOT',str(tmp_path/'state'))
     monkeypatch.setattr(workflow,'validate',lambda body,report,**kw:dict(row_count=5,headers=['header'],sheet_names=['Sheet1'],extension='xlsx' if report==INVENTORY else 'xls'))
     return fake
@@ -89,6 +92,23 @@ def test_multi_page_raw_delivery(monkeypatch,tmp_path):
     assert result['tasks'][0]['row_count']==10 # not document count
     assert [len(c.args[0]) for c in fake.allocation_download.call_args_list]==[20,3]
     assert all(Path(a['path']).read_bytes()==b'original-xls' for a in result['artifacts'])
+
+
+def test_inventory_workbook_published_at_long_display_path(monkeypatch, long_dir):
+    fake = setup_client(monkeypatch, long_dir)
+    monkeypatch.setattr(workflow, "validate", workbooks.validate)
+    body = xlsx([{"库存SKU编号": "SKU", "仓库": "巴西海外仓"}])
+    fake.inventory_download.return_value = body
+    result = workflow.run({"params": {"reports": [INVENTORY]}})
+    assert result["success"], result
+    artifact, = result["artifacts"]
+    folder = Path(artifact["path"]).parent
+    digest = workflow.account_digest("test")
+    assert folder.parent == long_dir / "artifacts" / digest[:12]
+    assert re.fullmatch("[0-9a-f]{12}", folder.name)
+    assert re.fullmatch("[0-9a-f]{64}", digest)
+    assert path_exists(long_dir / "state/db/lxeskill/mabang" / f"warehouse-{digest}.lock")
+    assert read_bytes(artifact["path"]) == body and artifact["row_count"] == 1
 
 
 @pytest.mark.parametrize('failure',['duplicate','early_empty','total_changed','wrong_page','download','validation','budget'])
@@ -108,6 +128,9 @@ def test_later_failure_retains_only_validated_files(monkeypatch,tmp_path,failure
     assert result['success'] is False and result['status']=='partial_success'
     assert len(result['artifacts'])==1 and result['tasks'][1]['status']=='not_run'
     assert result['tasks'][0]['remaining_document_count']==3
+    if failure == 'validation':
+        rejected, = Path(result['artifacts'][0]['path']).parent.glob('.rejected-*.bin')
+        assert re.fullmatch(rf'\.rejected-{PENDING}-[0-9a-f]{{12}}\.bin', rejected.name)
 
 
 def test_zero_records_no_fake_file(monkeypatch,tmp_path):
@@ -147,7 +170,7 @@ def test_redact_before_truncate():
 
 
 def test_atomic_publish_failure_leaves_no_file(monkeypatch,tmp_path):
-    monkeypatch.setattr(workbooks.os,'replace',lambda *args: (_ for _ in ()).throw(OSError('disk failed')))
+    monkeypatch.setattr(os,'replace',lambda *args: (_ for _ in ()).throw(OSError('disk failed')))
     with pytest.raises(OSError):workbooks.publish(tmp_path/'a.xls',b'bytes')
     assert not list(tmp_path.iterdir())
 

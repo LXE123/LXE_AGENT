@@ -1,13 +1,23 @@
+import { homedir } from "node:os";
 import { resolve } from "node:path";
-import { ToolRegistry, type McpConfig } from "@lxe/runtime";
+import { ToolRegistry, type McpConfig, type McpServerConfig } from "@lxe/runtime";
 import type { McpAccess } from "./mcp-access";
 
 export const MCP_IDLE_TIMEOUT_MS = 30 * 60 * 1_000;
 
-export function sessionMcpConfig(config: McpConfig, directory: string, platform?: string): McpConfig {
+function sharedServerCwd(server: McpServerConfig, sharedCwd: string): string {
+  return server.transport === "stdio" ? (server.cwd ? resolve(sharedCwd, server.cwd) : sharedCwd) : server.cwd;
+}
+
+export function sharedMcpServers(config: McpConfig, sharedCwd = homedir()): McpServerConfig[] {
+  return config.servers.filter(server => server.shared).map(server => ({ ...server, cwd: sharedServerCwd(server, sharedCwd) }));
+}
+
+export function sessionMcpConfig(config: McpConfig, directory: string, platform?: string, sharedCwd = homedir()): McpConfig {
   return { ...config, servers: config.servers.filter(server => !server.platforms || server.platforms.includes(platform ?? ""))
     .map(server => ({ ...structuredClone(server),
-      cwd: server.transport === "stdio" ? resolve(directory, server.cwd || ".") : server.cwd,
+      cwd: server.shared ? sharedServerCwd(server, sharedCwd)
+        : server.transport === "stdio" ? resolve(directory, server.cwd || ".") : server.cwd,
     })) };
 }
 

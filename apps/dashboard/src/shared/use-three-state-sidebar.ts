@@ -108,22 +108,16 @@ export function useThreeStateSidebar(storage?: Storage, available = true) {
     clearCloseTimer();
   }, [clearCloseTimer, clearOpenTimer]);
 
-  const toggle = useCallback(() => {
+  const setExpanded = useCallback((next: boolean) => {
     if (!available) return;
     clearOpenTimer();
     clearCloseTimer();
-    if (collapsed) {
-      peekSuppressedRef.current = false;
-      keyboardModeRef.current = false;
-      setPeekOpen(false);
-      setCollapsed(false);
-      return;
-    }
-    peekSuppressedRef.current = true;
+    peekSuppressedRef.current = !next;
     keyboardModeRef.current = false;
     setPeekOpen(false);
-    setCollapsed(true);
-  }, [available, clearCloseTimer, clearOpenTimer, collapsed]);
+    setCollapsed(!next);
+  }, [available, clearCloseTimer, clearOpenTimer]);
+  const toggle = useCallback(() => setExpanded(collapsed), [collapsed, setExpanded]);
 
   const openForSearch = useCallback(() => {
     if (available && collapsed && !peekOpen) setPeekOpen(true);
@@ -196,6 +190,11 @@ export function useThreeStateSidebar(storage?: Storage, available = true) {
 
   const expanded = !collapsed;
   const mode: SidebarDisplayMode = expanded ? "expanded" : available && peekOpen ? "peek" : "collapsed";
+  // Keep the last visible geometry while fading out. A docked list must never
+  // turn into a floating peek on the first frame of a collapse.
+  useLayoutEffect(() => {
+    if (mode !== "collapsed") panelRef.current?.toggleAttribute("data-docked", mode === "expanded");
+  }, [mode]);
   return {
     available,
     collapsed,
@@ -207,6 +206,7 @@ export function useThreeStateSidebar(storage?: Storage, available = true) {
     panelProps,
     panelRef,
     peekOpen: available && peekOpen,
+    setExpanded,
     toggle,
     toggleRef,
     visible: available && mode !== "collapsed",

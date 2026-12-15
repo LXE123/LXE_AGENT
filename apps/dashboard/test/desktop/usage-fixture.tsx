@@ -32,7 +32,7 @@ function Fixture() {
   return <I18nContext.Provider value={UI_TEXT[language]}>
     <DesktopShell language={language} onLanguageChange={setLanguage} theme="light" fontSize="large"
       onThemeChange={() => {}} onFontSizeChange={() => {}}>
-      {({ openSettings }) => <button id="open-settings" onClick={() => openSettings("usage")}>Open usage</button>}
+      {({ openSettings }) => <button id="open-settings" onClick={() => openSettings("models")}>Open usage</button>}
     </DesktopShell>
   </I18nContext.Provider>;
 }

@@ -13,6 +13,20 @@
   }
 }
 
+/* Only the application UI participates. User documents have their own roots. */
+:root[data-motion="off"],
+:root[data-motion="off"] * {
+  &, &::before, &::after, &::backdrop, &::placeholder, &::marker, &::file-selector-button {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Release offscreen layers. Visible loops rejoin the document clock on start. */
+:is([data-activity="paused"], :root[data-motion-hidden] [data-activity]) {
+  &, & * { animation: none !important; }
+}
+
 :root {
   color-scheme: light;
   font-size: 16px;
@@ -72,13 +86,12 @@
   --space-32: 32px; /* page padding */
   --space-40: 40px;
   --space-48: 48px;
-  /* Motion. Transitions and one-shot animations take one of three durations
-     and either a CSS keyword easing or --ease-out. Loops (spinners, skeleton
-     sweeps) keep their own period, and reduced-motion rules still turn motion off. */
+  /* Short transitions use the display refresh rate. Loop durations are
+     multiples of one activity frame, in sync with activity-motion.ts. */
   --duration-fast: 120ms; /* hover, press, color and opacity changes */
   --duration-base: 160ms; /* toggles, chevrons, knobs, popovers appearing */
   --duration-slow: 240ms; /* expanding sections, panels, charts drawing in */
-  --spinner-period: 1s;
+  --spinner-period: calc(24 * var(--activity-frame));
   --ease-out: cubic-bezier(0.2, 0.75, 0.25, 1); /* things arriving or settling into place */
   /* Stacking order across components. Offsets 1–9 order items within a layer. */
   --layer-raised: 10; /* sticky headers, composer dock, inline notices */
@@ -163,6 +176,15 @@
   --chart-blue: #2a78d6;
   --chart-grid: #e1e0d9;
   --chart-baseline: #c3c2b7;
+  /* File format strokes. Keep these independent from action and status colors. */
+  --file-icon-green: #15814c;
+  --file-icon-blue: #286ac3;
+  --file-icon-orange: #be541e;
+  --file-icon-red: #c93942;
+  --file-icon-gold: #926900;
+  --file-icon-cyan: #007887;
+  --file-icon-violet: #8050b2;
+  --file-icon-pink: #b44075;
   /* Fixed in both themes: document previews (PDF, sheets, HTML) render on paper,
      and destructive buttons keep white text. */
   --paper: #ffffff;
@@ -281,4 +303,12 @@ button {
   --chart-blue: #3987e5;
   --chart-grid: #2c2c2a;
   --chart-baseline: #383835;
+  --file-icon-green: #62c98e;
+  --file-icon-blue: #80b3fc;
+  --file-icon-orange: #ff9969;
+  --file-icon-red: #ff807c;
+  --file-icon-gold: #edca60;
+  --file-icon-cyan: #5bcbdc;
+  --file-icon-violet: #bd9ef5;
+  --file-icon-pink: #f28cb7;
 }

@@ -73,7 +73,7 @@ export async function relocateAgentData(copy: string, source: string, target: st
       }
     }
     // Byte offsets and derived paths must be rebuilt from the relocated transcripts.
-    for (const table of ["transcript_file_state", "transcript_display_groups", "transcript_history_images", "transcript_image_views", "transcript_artifacts", "transcript_attachments"]) {
+    for (const table of ["transcript_file_state", "transcript_display_groups", "transcript_history_images", "transcript_image_views", "transcript_exec_completions", "transcript_artifacts", "transcript_attachments"]) {
       if (db.query("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(table)) db.exec(`DELETE FROM ${table}`);
     }
     db.exec("COMMIT");

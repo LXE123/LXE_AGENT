@@ -110,9 +110,10 @@ test.each(["compile", "build"] as const)("%s artifact discovers and calls deskto
     }));
     writeFileSync(join(root, "config", "auth.json"), JSON.stringify({ deepseek: { type: "api_key", key: "fixture" } }));
     const fixture = { command: process.execPath, args: [join(repo, "packages/agent/runtime/test/tooling/protocol-mcp-server.fixture.ts")] };
-    writeFileSync(join(root, "config", "mcp_servers.local.json"), JSON.stringify({ servers: {
-      reports: { ...fixture, enabled: false, exposure: "deferred" }, custom: { ...fixture, enabled: false },
-    } }));
+    writeFileSync(join(root, "config", "mcp_servers.local.json"), JSON.stringify({
+      managed_enabled: { imagegen: false, videogen: false },
+      servers: { reports: { ...fixture, enabled: false, exposure: "deferred" }, custom: { ...fixture, enabled: false } },
+    }));
     await app.openPipe();
     await runtime.start();
     await runtime.ensureSession({ session_id: job.session_id, source: job.source, workspace });
@@ -219,7 +220,7 @@ test.each(["compile", "build"] as const)("%s artifact discovers and calls deskto
     expect(lastToolOutput(requests.length - 1)).toContain("No matching tools found.");
 
     await toggle("reports", false);
-    await app.setMcpEnabled(false);
+    await toggle("lxe_desktop", false);
     const [empty] = await nextTurn("disabled");
     expect(empty).not.toContain("codemode");
     expect(empty).not.toContain("tool_search");

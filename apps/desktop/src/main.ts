@@ -467,6 +467,7 @@ async function bootstrap(): Promise<void> {
     authBrowserEnvironment: () => authBrowserHost.environment(),
     browserEnvironment: () => pageBrowserHost.environment(),
     cloudProxyEnvironment: () => cloudProxy.environment(account.sessionMode(), account.serverOrigin),
+    mediaCredentials: (...args) => cloud.mediaCredentials(...args),
     usageOwner: () => cloud.usageOwner(),
     allowedSkillTypes: () => cloud.allowedSkillTypes(),
     knownSkillTypes: () => cloud.knownSkillTypes(),
@@ -748,6 +749,7 @@ async function bootstrap(): Promise<void> {
       broadcastHealth(gateway.health());
       return state;
     },
+    selectMediaSource: async (kind, source) => config.selectMediaSource(kind, source),
     saveLocalModelCredential: async (
       input: DesktopLocalModelCredentialInput,
     ): Promise<DesktopSetupState> => {
@@ -872,6 +874,28 @@ async function bootstrap(): Promise<void> {
     install: (ticket, replaceLocalName) => gateway.dashboardCall({ operation: "skills.team.install", input: { ticket, ...(replaceLocalName && { replaceLocalName }) } }),
     uninstallTarget: (id, version) => gateway.dashboardCall({ operation: "skills.team.uninstallTarget", input: { id, version } }),
     useTarget: id => gateway.dashboardCall({ operation: "skills.team.useTarget", input: { id } }),
+    chooseTask: tasks => new Promise<string | null>((resolve, reject) => {
+      const menu = Menu.buildFromTemplate(tasks.map(({ id, title }) => {
+        const label = tasks.some(task => task.id !== id && task.title === title) ? `${title} (${id})` : title;
+        return { label: desktopPlatform === "win32" ? label.replaceAll("&", "&&") : label, click: () => resolve(id) };
+      }));
+      const cancel = () => resolve(null);
+      catalogWindow.once("closed", cancel);
+      try {
+        menu.popup({ window: catalogWindow, callback: () => {
+          catalogWindow.removeListener("closed", cancel);
+          // A native click can arrive just after the menu closes.
+          setImmediate(cancel);
+        } });
+      } catch (error) {
+        catalogWindow.removeListener("closed", cancel);
+        reject(error);
+      }
+    }),
+    confirmConversation: async (name, reason) => (await dialog.showMessageBox(catalogWindow, {
+      type: "warning", title: "工作台表单不可用", message: `「${name}」的工作台表单无法加载，是否改用对话？`,
+      detail: reason, buttons: ["取消", "在对话中使用"], defaultId: 0, cancelId: 0, noLink: true,
+    })).response === 1,
     confirmUninstall: async (name, version) => (await dialog.showMessageBox(catalogWindow, {
       type: "question", title: "从本机卸载", message: `从这台电脑卸载「${name}」v${version}？`,
       detail: "LXE 会将本机技能文件夹和其中的修改一起移入回收目录。团队成员仍可使用技能库中的版本。",

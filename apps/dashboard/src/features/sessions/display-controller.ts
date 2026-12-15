@@ -308,7 +308,7 @@ export class ConversationDisplayController {
         if (item?.kind !== "tool" || item.tool.name !== "exec") return row;
         const step = byCall.get(JSON.stringify([row.turnId, item.call_id]));
         if (!step || step.status === "running" && item.tool.status !== "running") return row;
-        return { ...row, item: { ...item, tool: { ...step, input_block: item.tool.input_block ?? step.input_block } } };
+        return { ...row, status: step.status, item: { ...item, tool: { ...step, input_block: item.tool.input_block ?? step.input_block } } };
       });
     }
     this.state = { ...this.state, pending, rows };

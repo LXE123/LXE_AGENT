@@ -7,7 +7,7 @@ import re
 from xml.dom import minidom
 from zipfile import ZipFile
 
-from shared.filesystem import filesystem_path
+from shared.filesystem import atomic_write_bytes, open_file
 from .errors import YacangError
 
 
@@ -17,7 +17,7 @@ SPREADSHEET_NAMESPACE = "http://schemas.openxmlformats.org/spreadsheetml/2006/ma
 def remove_inventory_sales_creation_date(path: Path) -> None:
     """Update the temporary download in place after its full headers are validated."""
     output = BytesIO()
-    with filesystem_path(path).open("rb") as source, ZipFile(source) as package:
+    with open_file(path) as source, ZipFile(source) as package:
         sheets = [name for name in package.namelist() if name.startswith("xl/worksheets/") and name.endswith(".xml")]
         if len(sheets) != 1:
             raise YacangError("处理库存动销 XLSX", f"工作表 XML 数量异常: {len(sheets)}")
@@ -50,4 +50,4 @@ def remove_inventory_sales_creation_date(path: Path) -> None:
                 published.writestr(member, modified_sheet if member.filename == sheet_name else package.read(member.filename))
     # This is still the unpublished download: the caller removes it on failure
     # and only publishes it once the whole write succeeds.
-    filesystem_path(path).write_bytes(output.getvalue())
+    atomic_write_bytes(path, output.getvalue())

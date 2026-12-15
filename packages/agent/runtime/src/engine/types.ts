@@ -253,7 +253,10 @@ export interface RuntimeAttachmentRecord extends JsonObject {
 
 export type RuntimeSkillSnapshot = SkillCatalogSnapshot;
 
-export type ToolResultDisplay = Pick<ToolStep, "id" | "status" | "duration_ms" | "result_block" | "error_block">;
+export type ToolResultDisplay = Pick<ToolStep, "id" | "status" | "duration_ms" | "result_block" | "error_block"> & {
+  /** Identity of a yielded command, independent of any trimming of the model's result. */
+  exec_id?: string;
+};
 
 export interface MessageWriteReceipt {
   display_group_id: string;
@@ -323,6 +326,7 @@ export interface ToolExecutionResult {
   files?: string[];
   /** Allows a yielded tool call to remain visually running after its handler returns. */
   display_status?: ToolStepStatus;
+  display_exec_id?: string;
 }
 
 export interface RuntimeEmitter {

@@ -400,7 +400,7 @@
 .usage-skel-bar {
   background: linear-gradient(100deg, var(--fill) 36%, var(--surface) 50%, var(--fill) 64%);
   background-size: 220% 100%;
-  animation: usage-skel-sweep 1.5s linear infinite;
+  animation: usage-skel-sweep calc(36 * var(--activity-frame)) steps(36) infinite;
 }
 
 @keyframes usage-skel-sweep {
@@ -482,18 +482,4 @@
 
 @media (max-width: 480px) {
   .content-panel.activity-theme { padding: var(--space-20) var(--space-12) 72px; }
-}
-
-/* Reduced motion for the chart and loading skeleton */
-@media (prefers-reduced-motion: reduce) {
-  .usage-chart-bar,
-  .usage-chart-lines,
-  .usage-chart-points,
-  .usage-chart-point,
-  .usage-skel-block,
-  .usage-skel-bar { animation: none; }
-
-  .usage-chart-bar,
-  .usage-chart-day,
-  .usage-chart-point { transition: none; }
 }

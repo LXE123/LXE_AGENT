@@ -1,16 +1,12 @@
 import { Button } from "../../shared/ui/button";
 import { Badge } from "../../shared/ui/badge";
 import { useState } from "react";
-import { File, FileText, FileSpreadsheet, Image } from "lucide-react";
+import { FileTypeIcon } from "../../shared/ui/file-type-icon";
 import type { FileFailure, SessionFileRef } from "@lxe/desktop-protocol";
 import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 import { useFileApplications } from "./application-state";
-export function FileTypeIcon({ name, size = ICON.xl }: { name: string; size?: number }) {
-  const extension = name.split(".").pop()?.toLowerCase() ?? "";
-  const Icon = /^(xlsx?|csv|tsv)$/.test(extension) ? FileSpreadsheet : /^(png|jpg|jpeg|gif|svg|bmp|webp)$/.test(extension) ? Image : /^(docx?|pdf|txt|md)$/.test(extension) ? FileText : File;
-  return <Icon size={size} aria-hidden="true" />;
-}
+
 export function ErrorDetails({ failure }: { failure: FileFailure }) {
   const t = useUiText().filePreview, [copied, setCopied] = useState(false), [copyError, setCopyError] = useState("");
   return <details className="file-error-details"><summary>{t.errorDetails}</summary><pre>{failure.operation}: {failure.diagnostic}</pre><Button size="sm" className="file-error-copy" onClick={() => { void navigator.clipboard.writeText(`${failure.operation}: ${failure.diagnostic}`).then(() => { setCopied(true); setCopyError(""); }, error => setCopyError(String(error))); }}>{copied ? t.copied : t.copyError}</Button>{copyError ? <pre>{copyError}</pre> : null}</details>;

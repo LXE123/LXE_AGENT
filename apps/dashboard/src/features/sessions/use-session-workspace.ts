@@ -2,9 +2,10 @@ import { projectWorkspaceData, workspaceRemoved } from "../../api/workspace-memb
 import { projectSessionData } from "../../api/session-titles";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { DashboardRpcResult, DesktopConversationActivityPayload, DesktopInputAttachmentPayload, SkillPayload } from "@lxe/desktop-protocol";
+import type { DashboardRpcResult, DesktopConversationActivityPayload, DesktopInputAttachmentPayload, SkillPayload, TeamUseRequest } from "@lxe/desktop-protocol";
 import type { SessionPayload } from "../../api/payloads";
-import type { DashboardSection } from "../../shared/navigation";
+import { workbenchTaskView, type DashboardSection, type Navigate } from "../../shared/navigation";
+import { useChangeCompanion } from "../../shared/companions";
 import { useUiText } from "../../shared/i18n";
 import { dashboardQueryKeys } from "../../api/query-keys";
 import { sessionActions } from "../../api/session-actions";
@@ -19,8 +20,7 @@ import { moveConversationAttachments, forgetConversationAttachments } from "./at
 import { forgetComposerEditor } from "./ReferenceComposer";
 import { forgetPreviewSession } from "../file-preview/reading-state";
 import type { SkillConversationAction } from "../skills/user-view";
-
-export type SessionWaitingState = "waiting_input" | "waiting_approval";
+import { sessionWaitingStates } from "./session-waiting";
 
 // Event handlers keep their latest closure without invalidating the sidebar on stream ticks.
 function useLatestCallback<A extends unknown[], R>(callback: (...args: A) => R) {
@@ -29,15 +29,16 @@ function useLatestCallback<A extends unknown[], R>(callback: (...args: A) => R) 
   return useCallback((...args: A) => latest.current(...args), []);
 }
 
-export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRuntimeReady, defaultDirectory, onEnterSessions, onOpenSearch, onError }: {
+export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRuntimeReady, defaultDirectory, navigate, onOpenSearch, onError }: {
   activeSection: DashboardSection;
   runtimeReady: boolean;
   defaultDirectory: string;
-  onEnterSessions: () => void;
+  navigate: Navigate;
   onOpenSearch: () => void;
   onError: (message: string) => void;
 }) {
   const t = useUiText();
+  const changeCompanion = useChangeCompanion();
   const queryClient = useQueryClient();
   const [renamingSession, setRenamingSession] = useState<SessionPayload | null>(null);
   const [query, setQuery] = useState("");
@@ -70,12 +71,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
   const pendingQuestions = dashboardRuntimeReady ? questionsQuery.data?.items : undefined;
   const approvalsQuery = useApprovalsQuery(dashboardRuntimeReady, selectedSessionId);
   const pendingApprovals = dashboardRuntimeReady ? approvalsQuery.data?.items : undefined;
-  const waitingStates = useMemo(() => {
-    const states = new Map<string, SessionWaitingState>();
-    for (const request of pendingQuestions ?? []) states.set(request.session_id, "waiting_input");
-    for (const request of pendingApprovals ?? []) states.set(request.session_id, "waiting_approval");
-    return states;
-  }, [pendingQuestions, pendingApprovals]);
+  const waitingStates = useMemo(() => sessionWaitingStates(pendingQuestions, pendingApprovals), [pendingQuestions, pendingApprovals]);
   const sessionStatuses=useSessionStatus(sessions.items.map(session=>session.session_id),dashboardRuntimeReady,sessionDetailQuery.display,activeSection==="sessions"&&!newConversation);
 
   useEffect(() => {
@@ -96,8 +92,9 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
   }
 
   function openSession(session: SessionPayload) {
+    changeCompanion({ type: "enter", id: session.session_id, origin: "resume" });
     setWorkspaceExpanded(session.workspace_id ?? UNGROUPED_WORKSPACE, true);
-    onEnterSessions();
+    navigate("sessions");
     setSelectedSessionId(session.session_id);
     setNewConversation(session.blank === true);
   }
@@ -131,23 +128,24 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
       moveConversationAttachments(before, session.session_id);
       move();
     }
+    changeCompanion({ type: "enter", id: session.session_id, origin: carry ? "carry" : "create" });
     setBlankSession(session);
     setWorkspaceExpanded(session.workspace_id ?? UNGROUPED_WORKSPACE, true);
-    onEnterSessions();
+    navigate("sessions");
     setSelectedSessionId(session.session_id); setNewConversation(true);
     return session;
   }
   function startNewConversation(workspaceId?: string): void {
     if (!dashboardRuntimeReady || !workspacesQuery.isSuccess) {
       deferredNewWorkspace.current = workspaceId ?? "";
-      onEnterSessions();
+      navigate("sessions");
       setSelectedSessionId(""); setNewConversation(true);
       return;
     }
     let target: string | undefined;
     try { target = newWorkspaceId(workspaceId); } catch (cause) { onError(queryError(cause)); return; }
     if (!target) {
-      onEnterSessions(); setSelectedSessionId(""); setNewConversation(true); setBlankSession(null);
+      navigate("sessions"); setSelectedSessionId(""); setNewConversation(true); setBlankSession(null);
       return;
     }
     void enterNewConversation(target).catch(cause => onError(queryError(cause)));
@@ -213,23 +211,29 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
   async function startSkillConversation(action: SkillConversationAction, skill?: Pick<SkillPayload, "name">) {
     try { await writeSkillDraft(action, skill); } catch (cause) { onError(queryError(cause)); }
   }
-  const writeSkillDraftRef = useRef(writeSkillDraft);
-  writeSkillDraftRef.current = writeSkillDraft;
-  // 「开始使用」 on a team catalog card writes the same draft as the Skills page's use button,
-  // then reports back so the card shows a real failure instead of a silent no-op.
+  const launchTeamSkill = useLatestCallback(async ({ name, taskId }: TeamUseRequest) => {
+    if (taskId === undefined) {
+      await writeSkillDraft("use", { name }, true);
+      return;
+    }
+    // Don't initialize a form from a cached definition that predates the local install.
+    queryClient.removeQueries({ queryKey: dashboardQueryKeys.skills.list, exact: true, type: "inactive" });
+    navigate("workbench", workbenchTaskView(name, taskId));
+  });
   useEffect(() => {
     const desktop = window.lxe?.desktop;
-    return desktop?.onTeamSkillUse?.(({ requestId, name }) => {
-      void writeSkillDraftRef.current("use", { name }, true)
+    return desktop?.onTeamSkillUse?.(request => {
+      const { requestId } = request;
+      void launchTeamSkill(request)
         .then(() => desktop.teamSkillUseResult(requestId), cause => desktop.teamSkillUseResult(requestId, queryError(cause)))
         .catch(cause => console.error("Failed to report a team skill use result", cause));
     });
-  }, []);
+  }, [launchTeamSkill]);
 
   async function sendConversation(text: string, attachments: DesktopInputAttachmentPayload[]): Promise<void> {
     if (!selectedSessionId) throw new Error(t.workspaces.required);
     const { result, ticket, selected } = await sendConversationMessage(conversationDisplay, text, attachments,
-      sessionActions.send);
+      input => sessionActions.send(input, t.models));
     queryClient.setQueryData<DesktopConversationActivityPayload>(
       dashboardQueryKeys.sessions.activity(result.session_id),
       current => acknowledgeConversationSend(current, result, ticket.message),
@@ -278,6 +282,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
 
   async function deleteSession(session: SessionPayload): Promise<void> {
     await sessionActions.delete(session.session_id);
+    changeCompanion({ type: "forget", id: session.session_id });
     forgetPreviewSession(session.session_id); forgetComposerEditor(session.session_id);
     forgetConversationAttachments(session.session_id);
     writeQuotes(session.session_id, []);
@@ -288,26 +293,26 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
     await queryClient.invalidateQueries({ queryKey: dashboardQueryKeys.sessions.lists });
   }
 
-  async function openConversationFile(artifactId: string): Promise<void> {
+  const openConversationFile = useCallback(async (artifactId: string): Promise<void> => {
     if (!selectedSessionId) return;
     const result = await sessionActions.openFile(selectedSessionId, artifactId);
     // The operating system's own message is the only useful thing to show here.
     if (!result.opened) throw new Error(result.error);
-  }
+  }, [selectedSessionId]);
 
-  async function revealConversationFile(artifactId: string): Promise<void> {
+  const revealConversationFile = useCallback(async (artifactId: string): Promise<void> => {
     if (!selectedSessionId) return;
     const result = await sessionActions.revealFile(selectedSessionId, artifactId);
     // Only the filesystem's own text reaches here; a reveal past that point
     // has nothing to report either way.
     if (!result.revealed) throw new Error(result.error);
-  }
+  }, [selectedSessionId]);
 
-  async function openConversationAttachment(attachmentId: string): Promise<void> {
+  const openConversationAttachment = useCallback(async (attachmentId: string): Promise<void> => {
     if (!selectedSessionId) return;
     const result = await sessionActions.openAttachment(selectedSessionId, attachmentId);
     if (!result.opened) throw new Error(result.error);
-  }
+  }, [selectedSessionId]);
 
   const sessionDetail = sessionDetailQuery.data ?? null;
 
@@ -401,7 +406,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
       cancelSessionRename: () => setRenamingSession(null),
       openConversationFile, revealConversationFile, openConversationAttachment,
       openSearch: handleSessionSearchToggle,
-      changeSearch: (value: string) => setQuery(value),
+      changeSearch: setQuery,
       expandWorkspace: (id: string, expanded: boolean) => setWorkspaceExpanded(id, expanded),
       retryWorkspaces: () => { void workspacesQuery.refetch(); },
       chooseNewWorkspace: () => { void chooseWorkspace(true).catch(cause => onError(queryError(cause))); },

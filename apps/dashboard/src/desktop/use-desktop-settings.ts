@@ -1,21 +1,23 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
-  DesktopCloudDestination, DesktopCloudEnrollmentSelection, DesktopCloudState, DesktopHealth,
-  DesktopModelProvider, DesktopSetupInput, DesktopSetupState,
+  DesktopCloudState, DesktopHealth,
+  DesktopModelProvider, DesktopSetupState,
 } from "@lxe/desktop-protocol";
 import { useUiText } from "../shared/i18n";
-import { cloudIdentity } from "./cloud-identity";
+import { focusSetting, type SettingTarget } from "./settings-search";
+import { firstRunState } from "./model-access";
+import { useCloudEnrollment } from "./use-cloud-enrollment";
+import { clearIntegrationInput, desktopSettingsInput, settingsSaveAction, type SettingsSaveTarget } from "./settings-input";
 import type { DesktopConfirmation } from "./confirmation-dialog";
 import { desktopSuccessNotice, type DesktopNoticeState } from "./notice-model";
 import { initialOnboardingDismissed, storeOnboardingDismissed } from "./onboarding-preference";
 import { useLogisticsSettings } from "./use-logistics-settings";
 import {
-  desktopSettingsForm, desktopSettingsFormAfterClear, desktopSettingsSectionHasForm, desktopYacangCredentialsChanged,
-  type DesktopIntegrationName, type DesktopSettingsFormValue, type DesktopSettingsSection, type ErpIntegrationName,
+  withCredentialDraft, type CredentialDraft, type ModelProviderInfo,
+  desktopSettingsForm, resetSettingsSection, hasLocalCredentialDraft, hasSettingsDraft,
+  type DesktopIntegrationName, type DesktopSettingsFormSection, type DesktopSettingsFormValue, type DesktopSettingsSection, type ErpIntegrationName,
 } from "./settings-model";
-
-const hasText = (...values: string[]): boolean => values.some((value) => value.trim().length > 0);
 
 export function useDesktopSettings() {
   const queryClient = useQueryClient();
@@ -28,39 +30,32 @@ export function useDesktopSettings() {
   const [health, setHealth] = useState<DesktopHealth | null>(null);
   const [cloud, setCloud] = useState<DesktopCloudState | null>(null);
   const [form, setForm] = useState<DesktopSettingsFormValue | null>(null);
+  const [expandedProvider, setExpandedProvider] = useState<DesktopModelProvider | null>(null);
   const [activeErp, setActiveErp] = useState<ErpIntegrationName>("mabangTms");
-  const [activeSettingsSection, setActiveSettingsSection] = useState<DesktopSettingsSection>("account");
+  const [activeSettingsSection, setActiveSettingsSection] = useState<DesktopSettingsSection>("general");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const logistics = useLogisticsSettings(desktop, settingsOpen || (!setup?.complete && !onboardingDismissed && activeSettingsSection === "logistics"));
   const [logisticsLeave, setLogisticsLeave] = useState<(() => void) | null>(null);
   const [updateCheckRequest, setUpdateCheckRequest] = useState(0);
-  const [saving, setSaving] = useState(false);
-  const [credentialBusy, setCredentialBusy] = useState(false);
+  const [pendingSave, setPendingSave] = useState<SettingsSaveTarget | null>(null);
+  const saving = pendingSave !== null;
+  const credentialBusy = pendingSave === "credential" || pendingSave === "deleteCredential";
   const [restarting, setRestarting] = useState(false);
-  const [cloudActivating, setCloudActivating] = useState(false);
-  const [cloudEnrollment, setCloudEnrollment] = useState<DesktopCloudEnrollmentSelection | null>(null);
-  const [cloudPassword, setCloudPassword] = useState("");
-  const [cloudBindingDialogOpen, setCloudBindingDialogOpen] = useState(false);
-  const [cloudEnrollmentError, setCloudEnrollmentError] = useState("");
   const [confirmation, setConfirmation] = useState<DesktopConfirmation | null>(null);
-  const [notice, setNotice] = useState<DesktopNoticeState | null>(null);
-  const [error, setError] = useState("");
+  const feedbackSection = activeSettingsSection === "erp" ? activeErp
+    : activeSettingsSection === "models" && expandedProvider ? expandedProvider : activeSettingsSection;
+  const [notice, setNotice] = useState<(DesktopNoticeState & { section: typeof feedbackSection }) | null>(null);
+  const [failure, setFailure] = useState<{ message: string; section?: typeof feedbackSection } | null>(null);
+  const setError = (message: string, section?: typeof feedbackSection): void =>
+    setFailure(message ? { message, section } : null);
+  const error = failure && (!failure.section || failure.section === feedbackSection) ? failure.message : "";
+  const [selectingMedia, setSelectingMedia] = useState(false);
   const [appGeneration, setAppGeneration] = useState(0);
   const sectionHeadingRef = useRef<HTMLHeadingElement>(null);
   const noticeSequence = useRef(0);
-  const setupComplete = useRef<boolean | null>(null);
   const showSuccessNotice = (message: string): void => {
     noticeSequence.current += 1;
-    setNotice(desktopSuccessNotice(noticeSequence.current, message));
-  };
-  const closeSettingsNow = (): void => {
-    setConfirmation(null);
-    setCloudBindingDialogOpen(false);
-    setCloudEnrollment(null);
-    setCloudPassword("");
-    setCloudEnrollmentError("");
-    setSettingsOpen(false);
-    setUpdateCheckRequest(0);
+    setNotice({ ...desktopSuccessNotice(noticeSequence.current, message), section: feedbackSection });
   };
   const leaveLogistics = (proceed: () => void): void => {
     if (activeSettingsSection === "logistics" && logistics.mutating) return;
@@ -71,13 +66,13 @@ export function useDesktopSettings() {
     logistics.discard();
     proceed();
   };
-  const closeSettings = (): void => leaveLogistics(closeSettingsNow);
   const confirmLogisticsLeave = (): void => {
     if (!logisticsLeave) return;
     logistics.discard();
     setLogisticsLeave(null);
     logisticsLeave();
   };
+  const enrollment = useCloudEnrollment({ desktop, cloud, setCloud, setError, showSuccessNotice });
 
   useEffect(() => {
     if (!desktop) return;
@@ -89,9 +84,9 @@ export function useDesktopSettings() {
     ]) => {
       if (cancelled) return;
       setSetup(nextSetup);
-      setupComplete.current = nextSetup.complete;
       setHealth(nextHealth);
-      setCloud(nextCloud);
+      // A live identity change may arrive while the initial health or setup read is pending.
+      setCloud(current => current ?? nextCloud);
       setForm(desktopSettingsForm(nextSetup));
     }).catch((cause: unknown) => {
       if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause));
@@ -101,10 +96,8 @@ export function useDesktopSettings() {
       setHealth(nextHealth);
       void desktop.getSetupState().then((nextSetup) => {
         if (cancelled) return;
-        const completeChanged = setupComplete.current !== nextSetup.complete;
-        setupComplete.current = nextSetup.complete;
+        // Health updates can arrive during a credential save. Only an explicit action resets drafts.
         setSetup(nextSetup);
-        if (completeChanged) setForm(desktopSettingsForm(nextSetup));
       }).catch((cause: unknown) => {
         if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause));
       });
@@ -119,42 +112,99 @@ export function useDesktopSettings() {
     };
   }, [desktop]);
 
-  const inlineNotice = settingsOpen || (!setup?.complete && !onboardingDismissed);
+  const firstRun = setup && cloud ? firstRunState(setup, cloud) : "login";
+  // A late company sync must not dismiss an API key being edited.
+  const skipWelcome = firstRun === "ready" && !credentialBusy && !(form && hasLocalCredentialDraft(form));
   useEffect(() => {
-    if (!inlineNotice || !notice?.autoDismissMs) return;
+    if (!settingsOpen || !notice?.autoDismissMs) return;
     const noticeId = notice.id;
     const timer = window.setTimeout(() => {
       setNotice((current) => current?.id === noticeId ? null : current);
     }, notice.autoDismissMs);
     return () => window.clearTimeout(timer);
-  }, [notice, inlineNotice]);
+  }, [notice, settingsOpen]);
 
   useEffect(() => {
-    if (!setup?.complete) return;
+    if (!skipWelcome || onboardingDismissed) return;
     storeOnboardingDismissed();
     setOnboardingDismissed(true);
-  }, [setup?.complete]);
-  if (!desktop) return { status: "fatal" as const };
+  }, [skipWelcome, onboardingDismissed]);
+  if (!desktop || !enrollment) return { status: "fatal" as const };
   if (!setup || !form || !health || !cloud) return { status: "loading" as const, desktop, error };
 
-  const updateForm = (patch: Partial<DesktopSettingsFormValue>): void => setForm((current) => current ? { ...current, ...patch } : current);
-  const refreshSetup = async (next: DesktopSetupState, clearedIntegration?: DesktopIntegrationName): Promise<void> => {
-    queryClient.clear();
-    setupComplete.current = next.complete;
-    setSetup(next);
-    setForm((current) => current && clearedIntegration
-      ? desktopSettingsFormAfterClear(current, next, clearedIntegration)
-      : desktopSettingsForm(next));
-    setHealth(await desktop.getHealth());
-    setAppGeneration((value) => value + 1);
+  const clearFeedback = () => {
+    setNotice(null);
+    setError("");
   };
-  const refreshCredentialSetup = async (next: DesktopSetupState): Promise<void> => {
-    queryClient.clear();
-    setupComplete.current = next.complete;
-    setSetup(next);
-    setForm((current) => current ? { ...current, localApiKey: "" } : desktopSettingsForm(next));
-    setHealth(await desktop.getHealth());
-    setAppGeneration((value) => value + 1);
+  const updateForm = (patch: Partial<DesktopSettingsFormValue>): void => {
+    clearFeedback();
+    setForm(current => current ? { ...current, ...patch } : current);
+  };
+  const cancelSection = (section: DesktopSettingsFormSection) => {
+    if (saving) return;
+    clearFeedback();
+    setForm(current => current && resetSettingsSection(current, setup, section));
+  };
+  const baseline = desktopSettingsForm(setup);
+  const keyDraft = hasLocalCredentialDraft(form);
+  const { cloudEnrollment, cloudPassword, cloudBindingDialogOpen } = enrollment.state;
+  const enrollmentDraft = !cloudBindingDialogOpen && (cloudEnrollment !== null || cloudPassword.length > 0);
+  const closeBlocked = saving || (enrollment.state.cloudActivating && enrollmentDraft) || (activeSettingsSection === "logistics" && logistics.mutating);
+  const dismissSettings = (): void => {
+    setConfirmation(null);
+    setNotice(null);
+    setExpandedProvider(null);
+    enrollment.reset();
+    setSettingsOpen(false);
+    setUpdateCheckRequest(0);
+  };
+  const closeSettings = (): void => {
+    if (closeBlocked) return;
+    leaveLogistics(() => {
+      if (keyDraft || enrollmentDraft || hasSettingsDraft(form, baseline)) {
+        setConfirmation({ kind: "discard-settings" });
+        return;
+      }
+      dismissSettings();
+    });
+  };
+  const selectProvider = (provider: DesktopModelProvider | null) => {
+    if (saving) return;
+    clearFeedback();
+    setExpandedProvider(provider);
+  };
+  const editCredential = (info: ModelProviderInfo, patch: Partial<CredentialDraft> | null) => {
+    if (saving) return;
+    clearFeedback();
+    setForm(current => current && withCredentialDraft(current, info, patch));
+  };
+  const persist = async (
+    target: DesktopSettingsFormSection | { action: "credential" | "deleteCredential"; info: ModelProviderInfo },
+    submit: () => Promise<DesktopSetupState>, success?: string,
+  ): Promise<void> => {
+    if (saving) return;
+    setPendingSave(typeof target === "string" ? target : target.action);
+    clearFeedback();
+    try {
+      const next = await submit();
+      queryClient.clear();
+      setSetup(next);
+      setForm(current => {
+        if (!current) return desktopSettingsForm(next);
+        return typeof target === "string"
+          ? resetSettingsSection(current, next, target)
+          : withCredentialDraft(current, target.info, null);
+      });
+      setHealth(await desktop.getHealth());
+      setAppGeneration(value => value + 1);
+      if (!onboardingDismissed && typeof target !== "string" && target.action === "credential") {
+        dismissOnboarding();
+      } else if (success) showSuccessNotice(success);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause), feedbackSection);
+    } finally {
+      setPendingSave(null);
+    }
   };
   const selectWorkspace = async (): Promise<void> => {
     const selected = await desktop.selectWorkspace();
@@ -168,255 +218,58 @@ export function useDesktopSettings() {
     const selected = await desktop.selectZiniaoWebDriverDirectory();
     if (selected) updateForm({ ziniaoWebDriverPath: selected });
   };
-  const selectCloudEnrollment = async (): Promise<void> => {
-    setCloudEnrollmentError("");
-    try {
-      const selection = await desktop.selectCloudEnrollment();
-      if (selection) setCloudEnrollment(selection);
-    } catch (cause) {
-      setCloudEnrollmentError(cause instanceof Error ? cause.message : String(cause));
-    }
+  const selectMediaSource = async (kind: "image" | "video", source: "local" | "cloud") => {
+    if (saving || selectingMedia) return;
+    setSelectingMedia(true);
+    clearFeedback();
+    try { setSetup(await desktop.selectMediaSource(kind, source)); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e), feedbackSection); }
+    finally { setSelectingMedia(false); }
   };
-  const activateCloudEnrollment = async (): Promise<void> => {
-    if (!cloudEnrollment) return;
-    const switchingBinding = cloudBindingDialogOpen;
-    setCloudActivating(true);
-    setCloudEnrollmentError("");
-    try {
-      const nextCloud = await desktop.activateCloudEnrollment({
-        enrollment_id: cloudEnrollment.enrollment_id,
-        password: cloudPassword,
-      });
-      setCloud(nextCloud);
-      if (nextCloud.configured) {
-        setCloudEnrollment(null);
-        setCloudPassword("");
-        setCloudBindingDialogOpen(false);
-        showSuccessNotice(switchingBinding
-          ? nextCloud.connection === "connected"
-            ? t.desktop.cloud.bindingDialog.switchedConnected(nextCloud.device_name)
-            : t.desktop.cloud.bindingDialog.switchedRetry(nextCloud.device_name)
-          : nextCloud.connection === "connected"
-            ? t.desktop.cloud.activatedConnected
-            : t.desktop.cloud.activatedRetry);
-      }
-    } catch (cause) {
-      setCloud(await desktop.getCloudState());
-      setCloudEnrollmentError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setCloudActivating(false);
-    }
+  const saveLocalCredential = (info: ModelProviderInfo): void => {
+    const { provider, label } = info;
+    const draft = form.credentialDrafts[provider];
+    if (!draft?.apiKey.trim() || (provider === "bailian" && !draft.workspaceId.trim())) return;
+    void persist({ action: "credential", info }, () => desktop.saveLocalModelCredential({
+      provider, api_key: draft.apiKey.trim(),
+      ...(provider === "bailian" && { workspace_id: draft.workspaceId.trim() }),
+    }), t.desktop.base.savedLocalKey(label));
   };
-  const openCloudBindingDialog = (): void => {
-    setError("");
-    setCloudEnrollment(null);
-    setCloudPassword("");
-    setCloudEnrollmentError("");
-    setCloudBindingDialogOpen(true);
+  const persistSection = (section: DesktopSettingsFormSection): void => {
+    const label = section === "general" ? t.desktop.base.workspace : t.desktop.sectionTitles[section];
+    void persist(section, () => desktop.saveSetup(desktopSettingsInput(section, form, setup, desktop.platform)),
+      t.desktop.settings.saved(label));
   };
-  const closeCloudBindingDialog = (): void => {
-    if (cloudActivating) return;
-    setCloudBindingDialogOpen(false);
-    setCloudEnrollment(null);
-    setCloudPassword("");
-    setCloudEnrollmentError("");
-  };
-  const retryCloudConnection = async (): Promise<void> => {
-    setCloudActivating(true);
-    setError("");
-    try {
-      setCloud(await desktop.retryCloudConnection());
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setCloudActivating(false);
-    }
-  };
-  const queryCloudContext = async (confirm = false): Promise<void> => {
-    setCloudActivating(true);
-    setError("");
-    try { setCloud(await (confirm ? desktop.confirmCloudDevice() : desktop.refreshCloudContext())); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
-    finally { setCloudActivating(false); }
-  };
-  const prepareCloudDependencies = async (): Promise<void> => {
-    setCloudActivating(true);
-    setCloudEnrollmentError("");
-    try {
-      setCloud(await desktop.prepareCloudDependencies());
-    } catch (cause) {
-      setCloudEnrollmentError(cause instanceof Error ? cause.message : String(cause));
-      setCloud(await desktop.getCloudState());
-    } finally {
-      setCloudActivating(false);
-    }
-  };
-  const openCloudDestination = async (destination: DesktopCloudDestination): Promise<void> => {
-    if (!cloudIdentity(cloud).usable) return;
-    setError("");
-    try {
-      await desktop.openCloudDestination(destination);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    }
-  };
-  const baseInput = (): DesktopSetupInput => ({
-    workspace_root: form.workspaceRoot,
-    logging: { profile: form.logProfile, retention_days: form.logRetentionDays },
-  });
-  const formInput = (): DesktopSetupInput => {
-    const ziniaoTouched = hasText(
-      form.ziniaoCompany,
-      form.ziniaoUsername,
-      form.ziniaoPassword,
-      form.ziniaoAppPath,
-      form.ziniaoWebDriverPath,
-    ) || setup.ziniao.configured;
-    const mabangTmsTouched = hasText(form.mabangTmsAccount, form.mabangTmsPassword) || setup.mabangTms.configured;
-    const yacangTouched = desktopYacangCredentialsChanged(form, setup);
-    const shangmanTouched = hasText(form.shangmanTenantId, form.shangmanUsername, form.shangmanPassword) || setup.shangman.configured;
-    const mabangTouched = hasText(form.mabangAccount, form.mabangPassword) || setup.mabang.configured;
-    const feishuTouched = hasText(form.feishuAppId, form.feishuAppSecret) || setup.feishu.configured;
-    return {
-      ...baseInput(),
-      ...(ziniaoTouched ? {
-        ziniao: {
-          action: "save" as const,
-          company: form.ziniaoCompany,
-          username: form.ziniaoUsername,
-          ...(form.ziniaoPassword ? { password: form.ziniaoPassword } : {}),
-          app_version: desktop.platform === "darwin" ? "v6" : form.ziniaoVersion,
-          app_path: form.ziniaoAppPath,
-          webdriver_path: form.ziniaoWebDriverPath,
-        },
-      } : {}),
-      ...(mabangTmsTouched ? {
-        mabangTms: { action: "save" as const, account: form.mabangTmsAccount,
-          ...(form.mabangTmsPassword ? { password: form.mabangTmsPassword } : {}) },
-      } : {}),
-      ...(yacangTouched ? {
-        yacang: { action: "save" as const, mobile: form.yacangMobile,
-          ...(form.yacangPassword ? { password: form.yacangPassword } : {}) },
-      } : {}),
-      ...(shangmanTouched ? {
-        shangman: { action: "save" as const, tenant_id: form.shangmanTenantId, username: form.shangmanUsername,
-          ...(form.shangmanPassword ? { password: form.shangmanPassword } : {}),
-        },
-      } : {}),
-      ...(mabangTouched ? {
-        mabang: {
-          action: "save" as const,
-          account: form.mabangAccount,
-          ...(form.mabangPassword ? { password: form.mabangPassword } : {}),
-        },
-      } : {}),
-      ...(feishuTouched ? {
-        feishu: {
-          action: "save" as const,
-          app_id: form.feishuAppId,
-          ...(form.feishuAppSecret ? { app_secret: form.feishuAppSecret } : {}),
-        },
-      } : {}),
-    };
-  };
-  const saveLocalCredential = async (): Promise<void> => {
-    const apiKey = form.localApiKey.trim();
-    if (!apiKey || credentialBusy) return;
-    const provider = form.localProvider;
-    setCredentialBusy(true);
-    setError("");
-    try {
-      await refreshCredentialSetup(await desktop.saveLocalModelCredential({ provider, api_key: apiKey }));
-      showSuccessNotice(t.desktop.base.savedLocalKey(
-        setup.local_model_providers.find((item) => item.provider === provider)?.label ?? provider,
-      ));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setCredentialBusy(false);
-    }
-  };
-  const performDeleteLocalCredential = async (provider: DesktopModelProvider): Promise<void> => {
-    if (credentialBusy) return;
-    setCredentialBusy(true);
-    setError("");
-    try {
-      await refreshCredentialSetup(await desktop.deleteLocalModelCredential(provider));
-      showSuccessNotice(t.desktop.base.deletedLocalKey(
-        setup.local_model_providers.find((item) => item.provider === provider)?.label ?? provider,
-      ));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setCredentialBusy(false);
-    }
-  };
-  const persistSetup = async (): Promise<void> => {
-    setSaving(true);
-    setError("");
-    try {
-      await refreshSetup(await desktop.saveSetup(formInput()));
-      closeSettings();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setSaving(false);
-    }
-  };
-  const save = (event: FormEvent): void => {
-    event.preventDefault();
-    if (!desktopSettingsSectionHasForm(activeSettingsSection)) return;
-    if (form.logProfile === "diagnostic" && setup.logging.profile !== "diagnostic") {
-      setConfirmation({ kind: "diagnostic" });
-      return;
-    }
-    void persistSetup();
-  };
-  const performClearIntegration = async (name: DesktopIntegrationName): Promise<void> => {
-    setSaving(true);
-    setError("");
-    try {
-      const input: DesktopSetupInput = {
-        ...(setup.complete ? {
-          workspace_root: setup.workspace_root,
-          logging: {
-            profile: setup.logging.profile,
-            retention_days: setup.logging.retention_days,
-          },
-        } : {
-          ...baseInput(),
-          logging: {
-            profile: setup.logging.profile,
-            retention_days: setup.logging.retention_days,
-          },
-        }),
-        [name]: { action: "clear" },
-      };
-      await refreshSetup(await desktop.saveSetup(input), name);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setSaving(false);
-    }
+  const saveAction = (section: DesktopSettingsFormSection) =>
+    settingsSaveAction({ section, form, baseline, pending: pendingSave });
+  const save = (section: DesktopSettingsFormSection): void => {
+    const action = saveAction(section);
+    if (action === "confirmDiagnostic") setConfirmation({ kind: "diagnostic" });
+    if (action === "save") persistSection(section);
   };
   const clearIntegration = (name: DesktopIntegrationName): void => {
     setConfirmation({ kind: "clear-integration", integration: name, label: t.desktop.integrationNames[name] });
   };
-  const deleteLocalCredential = (provider: DesktopModelProvider): void => {
-    if (credentialBusy) return;
-    const label = setup.local_model_providers.find((item) => item.provider === provider)?.label ?? provider;
-    setConfirmation({ kind: "delete-local-model", provider, label });
+  const deleteLocalCredential = (info: ModelProviderInfo): void => {
+    if (saving || form.credentialDrafts[info.provider]) return;
+    setConfirmation({ kind: "delete-local-model", provider: info.provider, label: info.label });
   };
   const confirmPendingAction = (): void => {
     const pending = confirmation;
     if (!pending) return;
     setConfirmation(null);
-    if (pending.kind === "diagnostic") {
-      void persistSetup();
+    if (pending.kind === "discard-settings") {
+      setForm(baseline);
+      dismissSettings();
+    } else if (pending.kind === "diagnostic") {
+      persistSection("logging");
     } else if (pending.kind === "clear-integration") {
-      void performClearIntegration(pending.integration);
+      void persist(pending.integration, () => desktop.saveSetup(clearIntegrationInput(setup, pending.integration)));
     } else {
-      void performDeleteLocalCredential(pending.provider);
+      const info = setup.local_model_providers.find(item => item.provider === pending.provider);
+      if (!info) return;
+      void persist({ action: "deleteCredential", info }, () => desktop.deleteLocalModelCredential(pending.provider),
+        t.desktop.base.deletedLocalKey(pending.label));
     }
   };
   const restart = async (): Promise<void> => {
@@ -430,15 +283,33 @@ export function useDesktopSettings() {
       setRestarting(false);
     }
   };
-  const selectSettingsSection = (section: DesktopSettingsSection): void => {
-    if (section === activeSettingsSection) return;
-    leaveLogistics(() => {
+  const selectSettingsSection = (section: DesktopSettingsSection, target?: SettingTarget): void => {
+    const applySection = () => {
+      if (target?.provider) setExpandedProvider(target.provider);
+      if (target?.erp) setActiveErp(target.erp);
+      if (section !== activeSettingsSection || target?.provider || target?.erp) {
+        clearFeedback();
+      }
+      if (section !== "about") setUpdateCheckRequest(0);
       setActiveSettingsSection(section);
-      window.requestAnimationFrame(() => sectionHeadingRef.current?.focus());
-    });
+      const origin = document.activeElement;
+      window.requestAnimationFrame(() => {
+        // Don't take focus back if the user has already moved on.
+        if (document.activeElement === origin || document.activeElement === document.body) {
+          focusSetting(sectionHeadingRef.current, target);
+        }
+      });
+    };
+    if (section === activeSettingsSection) {
+      applySection();
+      return;
+    }
+    leaveLogistics(applySection);
   };
-  const openSettings = (section: DesktopSettingsSection = "status"): void => {
+  const openSettings = (section: DesktopSettingsSection = "general"): void => {
+    if (settingsOpen) return selectSettingsSection(section);
     setForm(desktopSettingsForm(setup));
+    setNotice(null);
     setActiveSettingsSection(section);
     setConfirmation(null);
     setError("");
@@ -450,27 +321,37 @@ export function useDesktopSettings() {
     });
   };
   const dismissOnboarding = (): void => leaveLogistics(() => {
+    clearFeedback();
+    setForm(current => current && { ...current, credentialDrafts: {} });
     storeOnboardingDismissed();
     setOnboardingDismissed(true);
   });
 
   return {
-    status: "ready" as const, desktop, setup, form, health, cloud,
-    onboarding: !setup.complete && !onboardingDismissed,
+    status: "ready" as const, desktop, setup, form, baseline, enrollmentDraft, expandedProvider, health, cloud,
+    onboarding: !skipWelcome && !onboardingDismissed, firstRun,
     appGeneration, settingsOpen, activeSettingsSection, activeErp, sectionHeadingRef,
     logistics, logisticsLeavePending: logisticsLeave !== null,
-    updateCheckRequest, saving, credentialBusy, restarting, confirmation, notice, error,
-    cloudActivating, cloudEnrollment, cloudEnrollmentError, cloudPassword, cloudBindingDialogOpen,
+    updateCheckRequest, saveAction, saving, selectingMedia, credentialBusy, restarting, confirmation, closeBlocked, error,
+    notice: notice?.section === feedbackSection ? notice : null,
+    ...enrollment.state,
     actions: {
-      openSettings, closeSettings, selectSettingsSection, selectErp: setActiveErp,
+      openSettings, closeSettings, selectSettingsSection,
       confirmLogisticsLeave, cancelLogisticsLeave: () => setLogisticsLeave(null),
-      requestUpdateCheck: () => setUpdateCheckRequest(value => value + 1),
-      updateForm, save, selectWorkspace, selectZiniaoApp, selectZiniaoWebDriverDirectory, openLogsDirectory,
-      saveLocalCredential, deleteLocalCredential, clearIntegration,
+      selectErp: (name: ErpIntegrationName) => {
+        if (name === activeErp) return;
+        clearFeedback();
+        setActiveErp(name);
+      },
+      requestUpdateCheck: () => {
+        selectSettingsSection("about");
+        setUpdateCheckRequest(value => value + 1);
+      },
+      clearFeedback, updateForm, save, cancelSection, cancelEnrollment: enrollment.reset, selectWorkspace, selectZiniaoApp, selectZiniaoWebDriverDirectory, openLogsDirectory,
+      selectMediaSource, selectProvider, editCredential, saveLocalCredential, deleteLocalCredential, clearIntegration,
       confirmPendingAction, cancelConfirmation: () => setConfirmation(null),
       dismissOnboarding, dismissNotice: () => setNotice(null),
-      selectCloudEnrollment, activateCloudEnrollment, openCloudBindingDialog, closeCloudBindingDialog,
-      setCloudPassword, retryCloudConnection, queryCloudContext, prepareCloudDependencies, openCloudDestination,
+      ...enrollment.actions,
       restart: () => { void restart().catch(cause => setError(cause instanceof Error ? cause.message : String(cause))); },
     },
   };

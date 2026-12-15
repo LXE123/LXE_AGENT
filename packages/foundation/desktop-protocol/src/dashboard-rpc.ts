@@ -37,6 +37,8 @@ export type ModelOptionPayload = {
   capabilities: CapabilityPayload;
 };
 
+export type ModelDisabledCode = "missing_api_key" | "unsupported_model" | "cloud_unavailable";
+
 export type ModelPayload = {
   session_id?: string;
   selection_version?: number;
@@ -47,6 +49,8 @@ export type ModelPayload = {
   model: string;
   configured: boolean;
   selectable: boolean;
+  /** Stable decision code. disabled_reason is diagnostic text only. */
+  disabled_code?: ModelDisabledCode;
   disabled_reason: string;
   model_options: ModelOptionPayload[];
   thinking_request_style: string;
@@ -344,9 +348,9 @@ export type ToolPayload = {
 };
 
 export type McpServerAddInput =
-  | { name: string; transport: "stdio"; command: string; args?: string[]; env?: Record<string, string>; cwd?: string }
+  | { name: string; transport: "stdio"; command: string; args?: string[]; env?: Record<string, string>; cwd?: string; shared?: boolean }
   | { name: string; transport: "streamable-http"; url: string; headers?: Record<string, string>;
-      env_headers?: Record<string, string>; bearer_token_env_var?: string };
+      env_headers?: Record<string, string>; bearer_token_env_var?: string; shared?: boolean };
 
 /** Host-defined connection and description; enabled is used only when adding a missing entry. */
 export type McpServerPreset = McpServerAddInput & { enabled: boolean; connector_description?: string };
@@ -522,7 +526,9 @@ export interface DashboardRpcSpec extends AutomationRpcSpec {
   };
   "sessions.send": {
     input: { session_id?: string; directory?: string; text: string; attachment_ids?: string[]; client_message_id?: string; steer_turn_id?: string };
-    result: DesktopConversationSendPayload;
+    // The selection can lose its key after the composer checked it. A blocked
+    // message never entered the queue and has no session/turn receipt.
+    result: DesktopConversationSendPayload | { state: "blocked"; code: "missing_api_key" };
   };
   "sessions.stop": {
     input: { session_id: string; turn_id?: string };
@@ -739,8 +745,9 @@ function parseMcpServerAdd(input: Record<string, unknown>): McpServerAddInput {
       return [key, value] as const;
     }));
   }
+  const shared = input.shared === undefined ? undefined : booleanValue(input.shared, "shared");
   if (input.transport === "stdio") {
-    exactKeys(input, ["name", "transport", "command", "args", "env", "cwd"], "mcp.servers.add");
+    exactKeys(input, ["name", "transport", "command", "args", "env", "cwd", "shared"], "mcp.servers.add");
     const args = input.args;
     if (args !== undefined && (!Array.isArray(args) || !args.every(arg => typeof arg === "string" && !arg.includes("\0")))) {
       return rpcError("args must be an array of strings without NUL characters");
@@ -749,10 +756,10 @@ function parseMcpServerAdd(input: Record<string, unknown>): McpServerAddInput {
     const env = strings("env", envName, value => !value.includes("\0"));
     const cwd = textValue(input.cwd, "cwd", { optional: true });
     if (command.includes("\0") || cwd?.includes("\0")) return rpcError("MCP process paths cannot contain NUL characters");
-    return { name, transport: "stdio", command, ...(args && { args }), ...(env && { env }), ...(cwd && { cwd }) };
+    return { name, transport: "stdio", command, ...(args && { args }), ...(env && { env }), ...(cwd && { cwd }), ...(shared !== undefined && { shared }) };
   }
   if (input.transport !== "streamable-http") return rpcError("Unsupported MCP transport");
-  exactKeys(input, ["name", "transport", "url", "headers", "env_headers", "bearer_token_env_var"], "mcp.servers.add");
+  exactKeys(input, ["name", "transport", "url", "headers", "env_headers", "bearer_token_env_var", "shared"], "mcp.servers.add");
   const url = textValue(input.url, "url")!;
   if (!URL.canParse(url) || !["https:", "http:"].includes(new URL(url).protocol)) return rpcError("Expected an HTTP or HTTPS service URL");
   const token = textValue(input.bearer_token_env_var, "bearer_token_env_var", { optional: true });
@@ -762,7 +769,7 @@ function parseMcpServerAdd(input: Record<string, unknown>): McpServerAddInput {
   const names = [...Object.keys(headers ?? {}), ...Object.keys(envHeaders ?? {}), ...(token ? ["authorization"] : [])].map(k => k.toLowerCase());
   if (new Set(names).size !== names.length) return rpcError("Duplicate HTTP header");
   return { name, transport: "streamable-http", url, ...(headers && { headers }), ...(envHeaders && { env_headers: envHeaders }),
-    ...(token && { bearer_token_env_var: token }) };
+    ...(token && { bearer_token_env_var: token }), ...(shared !== undefined && { shared }) };
 }
 
 export function parseDashboardRpcCall(value: unknown): DashboardRpcCall {

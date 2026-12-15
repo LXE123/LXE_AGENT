@@ -4,8 +4,9 @@ import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type {
-  CredentialSource,
+  CredentialSource, MediaKind, MediaSources,
   DesktopModelProvider,
+  DesktopLocalModelProvider,
   DesktopLocalModelCredentialInput,
   DesktopSetupInput,
   DesktopSetupState,
@@ -79,6 +80,11 @@ export class DesktopSetupService {
     return { model, thinking_level: provider.models[model]!.thinkingDefault };
   }
 
+  private hasPersonalChatKey() {
+    const { configured } = this.auth.snapshot();
+    return this.catalog.providers.some(provider => configured[provider.name]);
+  }
+
   private localCandidates(preferred: string): DesktopModelProvider[] {
     return [...new Set([preferred, ...this.catalog.providers.map((provider) => provider.name)])];
   }
@@ -125,13 +131,18 @@ export class DesktopSetupService {
       ),
       provider: config.llm.provider,
       local_provider: localProvider,
+      media_sources: { ...config.llm.media_sources },
       credential_source: config.llm.credential_source,
       managed_model_configured: managedModelConfigured,
-      local_model_providers: this.catalog.providers.map((provider) => ({
+      local_model_providers: this.catalog.providers.map<DesktopLocalModelProvider>((provider) => ({
         provider: provider.name,
         label: provider.label,
+        capabilities: provider.name === "openai" ? ["chat", "image"] : ["chat"],
         configured: Boolean(localAuth.configured[provider.name]),
-      })),
+      })).concat(
+        { provider: "volcengine", capabilities: ["image"], label: "火山方舟", configured: Boolean(localAuth.configured.volcengine) },
+        { provider: "bailian", capabilities: ["video"], label: "阿里云百炼", configured: Boolean(localAuth.configured.bailian && localAuth.bailianWorkspaceId), workspace_id: localAuth.bailianWorkspaceId },
+      ),
       local_auth_path: this.auth.path,
       local_auth_error: localAuth.error,
       workspace_root: workspaceRoot,
@@ -371,9 +382,60 @@ export class DesktopSetupService {
     this.repository.commit(config, secrets);
   }
 
+  // Save the initial choice once, including existing personal keys on upgrade. Losing
+  // access or deleting a key must never implicitly move a bill to the other source.
+  initializeMediaSources(available: readonly MediaKind[]) {
+    const config = this.repository.readConfig();
+    const sources: MediaSources = config.llm.media_sources ?? {};
+    if (sources.image && sources.video) return;
+    const auth = this.auth.snapshot();
+    if (auth.error) return;
+    const personal = { image: auth.configured.openai || auth.configured.volcengine,
+      video: auth.configured.bailian && !!auth.bailianWorkspaceId };
+    let changed = false;
+    for (const kind of ["image", "video"] as const) {
+      if (sources[kind] || !(personal[kind] || available.includes(kind))) continue;
+      sources[kind] = personal[kind] ? "local" : "cloud";
+      changed = true;
+    }
+    if (changed) {
+      config.llm.media_sources = sources;
+      this.repository.commit(config, this.repository.readSecrets());
+    }
+  }
+
+  selectMediaSource(kind: MediaKind, source: CredentialSource) {
+    const config = this.repository.readConfig();
+    config.llm.media_sources = { ...config.llm.media_sources, [kind]: source };
+    this.repository.commit(config, this.repository.readSecrets());
+    return this.state();
+  }
+
+  mediaSource(kind: MediaKind) {
+    return this.repository.readConfig().llm.media_sources?.[kind];
+  }
+
+  personalImageKey(provider: "openai" | "volcengine") {
+    const auth = this.auth.snapshot();
+    if (auth.error) throw new Error(auth.error);
+    return auth.keys[provider] ?? "";
+  }
+
+  bailianCredentials() {
+    const snapshot = this.auth.snapshot();
+    if (snapshot.error) throw new Error(snapshot.error);
+    return { apiKey: snapshot.keys.bailian ?? "", workspaceId: snapshot.bailianWorkspaceId };
+  }
+
   saveLocalModelCredential(input: DesktopLocalModelCredentialInput): DesktopSetupState {
+    if (input.provider === "volcengine" || input.provider === "bailian") {
+      this.auth.save(input.provider, input.api_key, input.workspace_id?.trim());
+      this.initializeMediaSources([]);
+      return this.state();
+    }
     const provider = this.catalog.requireProvider(input.provider);
     this.auth.save(provider.name, input.api_key);
+    if (provider.name === "openai") this.initializeMediaSources([]);
     const config = this.repository.readConfig();
     const secrets = this.repository.readSecrets();
     config.llm.profiles[provider.name] ??= this.defaultProfile(provider.name);
@@ -385,7 +447,8 @@ export class DesktopSetupService {
       && managedLlmTargetSupported(this.llmConfigRoot, managedCredential, secrets.managed_llm_state ?? undefined)
       && managedCredential.invalid_revision !== managedCredential.credential_revision,
     );
-    if (!managedConfigured) {
+    if (!managedConfigured && !(config.llm.chat_source_selected && config.llm.credential_source === "cloud")) {
+      config.llm.chat_source_selected = true;
       config.llm.provider = provider.name;
       config.llm.credential_source = "local";
     }
@@ -394,38 +457,19 @@ export class DesktopSetupService {
   }
 
   deleteLocalModelCredential(provider: DesktopModelProvider): DesktopSetupState {
-    const selectedProvider = this.catalog.requireProvider(provider).name;
-    this.auth.delete(selectedProvider);
-    const config = this.repository.readConfig();
-    if (config.llm.credential_source !== "local" || config.llm.provider !== selectedProvider) return this.state();
-    const secrets = this.repository.readSecrets();
-    const managedCredential = secrets.managed_llm_credential;
-    if (managedCredential
-      && sameManagedTarget(managedCredential, config.llm.managed_target)
-      && managedLlmTargetSupported(this.llmConfigRoot, managedCredential, secrets.managed_llm_state ?? undefined)
-      && managedCredential.invalid_revision !== managedCredential.credential_revision) {
-      config.llm.provider = managedCredential.provider;
-      config.llm.credential_source = "cloud";
-      config.llm.profiles[managedCredential.provider] = {
-        model: managedCredential.model,
-        thinking_level: config.llm.profiles[managedCredential.provider]?.thinking_level
-          || this.defaultProfile(managedCredential.provider, managedCredential.model).thinking_level,
-      };
-    } else {
-      const configured = this.auth.snapshot().configured;
-      const candidates = this.localCandidates(config.llm.last_local_provider);
-      const fallback = candidates.find((candidate) => configured[candidate]);
-      if (fallback) {
-        config.llm.provider = fallback;
-        config.llm.credential_source = "local";
-        config.llm.last_local_provider = fallback;
-      } else {
-        config.llm.provider = this.catalog.defaultProvider;
-        config.llm.credential_source = "local";
-        config.llm.last_local_provider = this.catalog.defaultProvider;
-      }
+    if (provider === "volcengine" || provider === "bailian") {
+      this.auth.delete(provider);
+      return this.state();
     }
-    this.repository.commit(config, secrets);
+    const selectedProvider = this.catalog.requireProvider(provider).name;
+    // Persist the user's billing source before deleting the key. A later cloud
+    // refresh must not treat the empty local store as a fresh installation.
+    const config = this.repository.readConfig();
+    if (config.llm.credential_source === "local" && config.llm.provider === selectedProvider) {
+      config.llm.chat_source_selected = true;
+      this.repository.commit(config, this.repository.readSecrets());
+    }
+    this.auth.delete(selectedProvider);
     return this.state();
   }
 
@@ -447,6 +491,7 @@ export class DesktopSetupService {
     const secrets = this.repository.readSecrets();
     config.llm.provider = selectedProvider.name;
     config.llm.credential_source = credentialSource;
+    config.llm.chat_source_selected = true;
     if (credentialSource === "cloud" && secrets.managed_llm_state) {
       const target = { provider: selectedProvider.name, model: selectedModel.id };
       const credential = managedCredentialFor(secrets.managed_llm_state, target);
@@ -502,8 +547,9 @@ export class DesktopSetupService {
     secrets.managed_llm_credential = cached ?? null;
     if (target) config.llm.managed_target = { provider: target.provider, model: target.model };
     // Personal credentials and their model preferences are independent of company publication.
-    if (!Object.values(this.auth.snapshot().configured).some(Boolean)) config.llm.credential_source = "cloud";
+    if (target && !config.llm.chat_source_selected && !this.hasPersonalChatKey()) config.llm.credential_source = "cloud";
     if (config.llm.credential_source === "cloud" && target && managedLlmTargetSupported(this.llmConfigRoot, target, state)) {
+      if (cached) config.llm.chat_source_selected = true;
       config.llm.provider = target.provider;
       const profile = config.llm.profiles[target.provider];
       config.llm.profiles[target.provider] = {
@@ -539,8 +585,9 @@ export class DesktopSetupService {
     secrets.managed_llm_credential = { ...credential, invalid_revision: "" };
     secrets.managed_llm_state = singleManagedState(secrets.managed_llm_credential);
     config.llm.managed_target = { provider: credential.provider, model: credential.model };
-    const hasLocalProvider = Object.values(this.auth.snapshot().configured).some(Boolean);
-    if (config.llm.credential_source === "cloud" || !hasLocalProvider) {
+    const hasLocalProvider = this.hasPersonalChatKey();
+    if (config.llm.credential_source === "cloud" || (!config.llm.chat_source_selected && !hasLocalProvider)) {
+      config.llm.chat_source_selected = true;
       config.llm.provider = credential.provider;
       config.llm.credential_source = "cloud";
       config.llm.profiles[credential.provider] = {

@@ -9,6 +9,7 @@ import { MarkdownFixture, type MarkdownSurface } from "./markdown-fixture";
 import { createDashboardContractFixture } from "./dashboard-contract-fixture";
 import { activityFixture } from "./activity-fixture";
 import { fbaLogisticsFixture } from "./fba-logistics-fixture";
+import { installTimerClock } from "./timer-clock";
 import { createWorkbenchDetailsFixture, createSkillTaskFixture, workbenchMediaTask } from "./workbench-details-fixture";
 import { useApprovalsQuery } from "../../src/api/queries";
 import type { DesktopConversationActivityPayload, PendingApproval, PendingUserQuestion, PermissionMode } from "@lxe/desktop-protocol";
@@ -21,14 +22,15 @@ import React, { useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { DesktopHealth, DesktopInputAttachmentPayload, LxeDesktopBridge, SessionPayload, WorkspaceSummaryPayload } from "@lxe/desktop-protocol";
+import type { DesktopDashboardInvalidation, DesktopHealth, DesktopInputAttachmentPayload, LxeDesktopBridge, SessionPayload, TeamUseRequest, WorkspaceSummaryPayload } from "@lxe/desktop-protocol";
 import { ConversationComposer } from "../../src/features/sessions/view";
+import type { ComposerQuoteAction } from "../../src/features/sessions/composer-quotes";
 import { ConfirmDialog, Dialog } from "../../src/shared/ui/dialog";
 import { MermaidBlock } from "../../src/shared/ui/markdown";
 import { I18nContext, LANGUAGE_STORAGE_KEY, UI_TEXT } from "../../src/shared/i18n";
 import { THEME_STORAGE_KEY } from "../../src/shared/appearance";
-import { setupState, cloudState } from "../desktop/settings-fixture-data";
-import { modelRow, modelOption } from "../features/models/source-fixtures";
+import { setupState } from "../desktop/settings-fixture-data";
+import { composerModel, modelRow, modelOption } from "../features/models/source-fixtures";
 import "../../src/styles.css";
 
 // Only external boundaries are substituted. App, Query hooks, composer and
@@ -47,6 +49,15 @@ let releaseUpdateDownload: (()=>void) | undefined;
 const forkFixture = new URLSearchParams(location.search).has("forkFixture");
 const quoteHistoryFixture = new URLSearchParams(location.search).has("quoteHistory");
 const fileLinksFixture = new URLSearchParams(location.search).has("fileLinks");
+const chatImagesFixture = new URLSearchParams(location.search).has("chatImages");
+const framePath = ".lxeagent/artifacts/images/首 帧.png";
+async function portraitPng() {
+  const canvas = new OffscreenCanvas(576, 1024);
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#357f92";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  return new Uint8Array(await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer());
+}
 const showcaseFixture = new URLSearchParams(location.search).has("showcase");
 const workspaceMode = new URLSearchParams(location.search).has("workspaces");
 let referenceMode = false;
@@ -76,7 +87,13 @@ let holdSessionRename = false;
 let releaseSessionRename: (() => void) | undefined;
 let holdRegistration = false;
 let releaseRegistration: (() => void) | undefined;
-let invalidateDashboard: (() => void) | undefined;
+const teamSkillListeners = new Set<(request: TeamUseRequest) => void>();
+let teamUseResult: [string, string | null] | undefined;
+const dashboardListeners = new Set<(event: DesktopDashboardInvalidation) => void>();
+function invalidateDashboard(domain: "sessions" | "models" = "sessions") {
+  const event = { revision: Date.now(), domains: [domain], session_ids: [] };
+  for (const listener of dashboardListeners) listener(event);
+}
 function workspaceSession(id: string, directory: string, pinned = false): SessionPayload {
   return { session_id: id, permission_mode: "workspace-write", title: id, workspace_id: directory, workspace: { directory, worktree: directory },
     pinned_at: pinned ? 1 : 0, created_at: 1, last_active_at: 100, source: { platform: "desktop" },
@@ -174,6 +191,15 @@ function workspaceRpc(call: { operation: string; input: Record<string, unknown> 
         const ids = origin?.turn_id === "one" ? ["one"] : ["one", "two"];
         const items = ids.flatMap((id,index) => {
           const fields = { turn_id:id, created_at:(index+1)*1000 };
+          if (chatImagesFixture && session.session_id === "Default chat") return [answer(id + "image", id === "two"
+            ? [
+              "![视频首帧预览](./.lxeagent/artifacts/images/首%20帧.png)",
+              "![示意图](./diagram.svg)",
+              "![缺少图片](./missing.png) · ![工作区外](../outside.png) · [![链接图片](./.lxeagent/artifacts/images/首%20帧.png)](https://example.com/docs)",
+              "[![文件链接图片](./.lxeagent/artifacts/images/首%20帧.png)](./reports/测试%20report.md) · [图片文件](./.lxeagent/artifacts/images/首%20帧.png)",
+              `[![远程图片](${location.origin}/chat-image.svg)](https://example.com/docs)`,
+            ].join("\n\n")
+            : "视频首帧", { ...fields, display_group_id:id+"1" })];
           return [user(id+"user", "user "+id, {...fields, display_group_id:id+"0"}),
             answer(id+"assistant:0", fileLinksFixture ? `[网站](https://example.com/docs) [查看完整分析](./reports/测试%20report.md) [Missing](./missing.txt)\n\n| 文件 | 位置 |\n| --- | --- |\n| [源文件](${session.workspace.directory}/scripts/source.ts) | [起点](${session.workspace.directory}/scripts/source.ts:42) · [终点](${session.workspace.directory}/scripts/source.ts:50) |\n\n[远处](./scripts/source.ts:6500) [越界行](./scripts/source.ts:9999) [对照](file:///fixture/shared/reference.ts#L42-L50)` : "assistant "+id, {...fields, display_group_id:id+"1"})];
         });
@@ -240,7 +266,10 @@ const health: DesktopHealth = {
   logging: { desktop: { local_file_enabled: false, file_path: "", disabled_reason: "disabled_by_config",
     last_error: "", console_level: "info", file_level: "info" } },
 };
-const currentModel = modelRow("deepseek", "local", "DeepSeek", [modelOption("fixture-model")]);
+const currentModel = composerModel();
+const unconfiguredModel = composerModel(false);
+const disabledCloudModel = modelRow("deepseek", "cloud", "Company Flash", [modelOption("cloud-flash")], false);
+let alternativeAvailable = false;
 const subscribe = () => () => {};
 const platformOverride = new URLSearchParams(location.search).get("platform");
 const fixturePlatform = platformOverride === "win32" || platformOverride === "darwin"
@@ -252,11 +281,16 @@ const desktop = {
   openWorkspace: async (directory: string) => { calls.push({ operation: "openWorkspace", input: directory }); },
   platform: fixturePlatform,
   detectZiniaoApps: async () => [],
-  getSetupState: async () => setupState({ complete }),
+  getSetupState: async () => complete ? setupState() : setupState({
+    complete, local_provider: "deepseek",
+    local_model_providers: setupState().local_model_providers.map(row => ({
+      ...row, configured: row.provider === "volcengine" && params.has("media"),
+    })),
+  }),
   getAccount: async () => null,
   getHealth: async () => ({ ...health }),
   restartAgent: async () => { await contractFixture.controls.restartAgent(); return { ...health }; },
-  getCloudState: async () => cloudState(),
+  getCloudState: contractFixture.desktop.getCloudState,
   getUpdateState: async () => updateState,
   checkForUpdate: async () => { calls.push({operation:"update.check"}); return updateState={phase:"available",release:updateRelease}; },
   downloadUpdate: async target => {
@@ -272,10 +306,15 @@ const desktop = {
     notifyHealth = listener;
     return () => { notifyHealth = undefined; };
   },
-  onCloudStateChanged: subscribe,
+  onCloudStateChanged: contractFixture.desktop.onCloudStateChanged,
+  onTeamSkillUse: listener => {
+    teamSkillListeners.add(listener);
+    return () => { teamSkillListeners.delete(listener); };
+  },
+  teamSkillUseResult: async (id, error) => { teamUseResult = [id, error ?? null]; },
   onDashboardInvalidated: listener => {
-    invalidateDashboard = () => listener({ revision: Date.now(), domains: ["sessions"], session_ids: [] });
-    return () => { invalidateDashboard = undefined; };
+    dashboardListeners.add(listener);
+    return () => { dashboardListeners.delete(listener); };
   },
   onConversationEvent: actionFixture.onActivity,
   onConversationStreamEvent: actionFixture.onStream,
@@ -367,8 +406,9 @@ const dashboard = {
       case "sessions.workspaces": return { items: [registerWorkspace("/fixture")] };
       case "sessions.list": return { items: [], total: 0, offset: 0, limit: 10 };
       case "sessions.questions": return { items: structuredClone(questionRequests) };
-      case "models.current": return currentModel;
-      case "models.list": return { items: [currentModel] };
+      case "models.current": return complete ? currentModel : unconfiguredModel;
+      case "models.list": return { items: complete ? [currentModel] : [unconfiguredModel,
+        alternativeAvailable ? modelRow("kimi_coding", "local", "Kimi", [modelOption("k3")]) : disabledCloudModel] };
       case "channels.health": return { items: {}, total: 0 };
       case "stats.skills.list": case "stats.tools.list": return { items: [], days: call.input.days };
       case "stats.overview": return {
@@ -392,14 +432,27 @@ const files = {
     if (!referenceMode && !fileLinksFixture) throw new Error(`Unexpected fixture file operation: ${call.operation}`);
     calls.push(structuredClone(call));
     const ref = call.input.ref;
+    if (chatImagesFixture && call.operation === "read-workspace-image") {
+      if (call.input.path === "diagram.svg") {
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500"><rect width="800" height="500" fill="teal"/></svg>';
+        return { ok: true, value: { bytes: new TextEncoder().encode(svg), extension: ".svg" } };
+      }
+      return call.input.path === framePath ? { ok: true, value: { bytes: await portraitPng(), extension: ".png" } }
+        : { ok: false, error: { kind: "not_found", operation: call.operation, diagnostic: "ENOENT: " + call.input.path } };
+    }
     if (ref?.path === "missing.txt") return { ok: false, error: { kind: "not_found", operation: call.operation, diagnostic: "ENOENT: fixture missing.txt" } };
     const metadata = { key: ref?.id ?? ref?.path, name: ref?.kind === "skill" ? "SKILL.md" : ref?.path, displayPath: "/fixture/" + (ref?.id ?? ref?.path), size: 20, version: "1", kind: "markdown", extension: ".md", source: "current_file" };
     const sourceFile = ref?.path === "scripts/source.ts" || ref?.path === "/fixture/shared/reference.ts";
     if (sourceFile) Object.assign(metadata, { kind: "text", extension: ".ts" });
+    if (chatImagesFixture && (ref?.path === framePath || ref?.path === "../outside.png")) Object.assign(metadata, { kind: "image", extension: ".png" });
     if (call.operation === "stat") return { ok: true, value: metadata };
     if (call.operation === "applications") return { ok: true, value: [] };
     if (call.operation === "prepare") return { ok: true, value: { handle: sourceFile ? "fixture-source" : fileLinksFixture ? ref.session_id : "fixture-handle", metadata, missingFonts: [] } };
     throw new Error(`Unexpected fixture file operation: ${call.operation}`);
+  },
+  async read(handle: string) {
+    if (!chatImagesFixture || handle !== "Default chat") throw new Error("Unexpected byte read: " + handle);
+    return { ok: true, value: await portraitPng() };
   },
   async readText(handle: string, { offset = 1 } = {}) {
     const result = logistics?.readText(handle);
@@ -414,11 +467,19 @@ const files = {
 };
 window.lxe = { desktop, dashboard, files } as unknown as LxeDesktopBridge;
 
-type ComposerOptions = { runtimeReady?: boolean; modelSaving?: boolean; thinkingSaving?: boolean; running?: boolean; stopping?: boolean; holdSend?: boolean };
+type ComposerOptions = { deletedKey?: boolean; runtimeReady?: boolean; modelSetup?: boolean; modelSaving?: boolean; thinkingSaving?: boolean; running?: boolean; stopping?: boolean; holdSend?: boolean };
+const quoteRef = React.createRef<ComposerQuoteAction>();
 let composerOptions: ComposerOptions = {};
 let conversationKey = "";
 function composer() { return <ComposerFixture />; }
+const missingSelection = { ...modelRow("deepseek", "local", "DeepSeek", [
+  { ...modelOption("deepseek-flash"), display_name: "DeepSeek Flash" }, modelOption("deepseek-pro"),
+], false), selection_version: 1 };
+const sameModelInCloud = modelRow("deepseek", "cloud", "DeepSeek", [modelOption("deepseek-flash")]);
 function ComposerFixture() {
+  const [cloudSelected, setCloudSelected] = useState(false);
+  const selected = composerOptions.deletedKey ? (cloudSelected ? sameModelInCloud : missingSelection) : currentModel;
+  const catalog = composerOptions.deletedKey ? [missingSelection, sameModelInCloud] : [currentModel];
   const query = useApprovalsQuery(composerOptions.runtimeReady ?? true, conversationKey);
   return <ConversationComposer
     approvals={query.data?.items.filter(request => request.session_id === conversationKey) ?? []}
@@ -426,10 +487,12 @@ function ComposerFixture() {
     contextDetail={null} activity={composerOptions.running ? { session_id: "fixture", latest: null, queued: [],
       active: { turn_id: "running", message_id: "running-message", text: "running",
         state: composerOptions.stopping ? "stopping" : "running", started_at: 1, user_persisted_at: 1, settled_at: 0 } } : null}
-    conversationKey={conversationKey} currentModel={currentModel} modelLoading={false} models={[currentModel]}
+    conversationKey={conversationKey} quoteRef={quoteRef} currentModel={selected} modelLoading={false}
+    models={composerOptions.modelSetup ? [] : catalog}
+    modelSetup={composerOptions.modelSetup ? { signedIn: false, mediaKeysOnly: false, openSettings() {} } : undefined}
     modelSaving={composerOptions.modelSaving ?? false} thinkingSaving={composerOptions.thinkingSaving ?? false}
     runtimeReady={composerOptions.runtimeReady ?? true} runtimeUnavailableMessage="Fixture runtime unavailable"
-    onModelChange={() => {}} onThinkingLevelChange={() => {}}
+    onModelChange={(_, __, source) => setCloudSelected(source === "cloud")} onThinkingLevelChange={() => {}}
     onSend={async (text, attachments) => {
       sends.push({ text, attachments });
       if (composerOptions.holdSend) await new Promise<void>(resolve => { releaseSend = resolve; });
@@ -482,7 +545,9 @@ function renderActions(subscribed = true, sessionId?: string) {
     <AppActionsFixture subscribed={subscribed} sessionId={sessionId} />
   </QueryClientProvider></I18nContext.Provider>));
 }
+const params = new URLSearchParams(location.search);
 const fixture = {
+  clock: installTimerClock(params.get("clock")),
   ui: contractFixture.controls,
   mountContent() { reset(); flushSync(() => root!.render(<I18nContext.Provider value={UI_TEXT.en}><ConversationContentFixture /></I18nContext.Provider>)); },
   mountFailure() { reset(); flushSync(() => root!.render(<RendererFailureView />)); },
@@ -497,6 +562,11 @@ const fixture = {
       <MarkdownFixture surface={surface} content={content} status={status} />
     </I18nContext.Provider>));
   },
+  useTeamSkill(request: TeamUseRequest) {
+    teamUseResult = undefined;
+    for (const listener of teamSkillListeners) listener(request);
+  },
+  teamUseResult: () => teamUseResult,
   session: sessionFixture,
   mountSessionWorkspace() {
     reset(); history.replaceState({ section: "sessions" }, "");
@@ -562,7 +632,7 @@ const fixture = {
   releaseSessionRename() { holdSessionRename = false; releaseSessionRename?.(); },
   holdRegistration(value: boolean) { holdRegistration = value; },
   releaseRegistration() { releaseRegistration?.(); },
-  refreshWorkspaces() { invalidateDashboard?.(); void queryClient?.invalidateQueries({ queryKey: dashboardQueryKeys.sessions.workspaces }); },
+  refreshWorkspaces() { invalidateDashboard(); void queryClient?.invalidateQueries({ queryKey: dashboardQueryKeys.sessions.workspaces }); },
   chooseDirectory(directory: string | null) { chosenDirectory = directory; },
   failWorkspaceSend(value: boolean) { sendFailure = value; },
   holdWorkspaceSend(value: boolean) { holdWorkspaceSend = value; },
@@ -577,6 +647,7 @@ const fixture = {
     reset(); composerOptions = options; conversationKey = `behavior-${++serial}`; renderComposer();
   },
   updateComposer(options: ComposerOptions) { Object.assign(composerOptions, options); renderComposer(); },
+  quote(text: string) { quoteRef.current?.(text); },
   releaseSend() { releaseSend?.(); },
   busySession(id: string) {
     busySessions.add(id);
@@ -595,13 +666,18 @@ const fixture = {
   },
   state() { return { calls, sends, stops, workspaces: workspaceRegistry, sessions: workspaceSessions, active: document.activeElement?.id,
     dialogs: [...document.querySelectorAll("dialog:modal")].map(el => el.querySelector("h2")?.textContent) }; },
+  enableModel(target: "alternative" | "current") {
+    if (target === "current") complete = true;
+    else alternativeAvailable = true;
+    invalidateDashboard("models");
+  },
   setHealth(patch: Partial<DesktopHealth>) {
     if (workspaceMode && patch.workspace_root) registerWorkspace(patch.workspace_root);
-    Object.assign(health, patch); notifyHealth?.({ ...health }); invalidateDashboard?.();
+    Object.assign(health, patch); notifyHealth?.({ ...health }); invalidateDashboard();
   },
-  drop() {
+  drop(event = "drop") {
     const data = new DataTransfer(); data.items.add(new File(["fixture"], "fixture.txt", { type: "text/plain" }));
-    window.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: data }));
+    window.dispatchEvent(new DragEvent(event, { bubbles: true, cancelable: true, dataTransfer: data }));
   },
   composeEnter() {
     const input = document.querySelector(".reference-editor")!;
@@ -611,15 +687,25 @@ const fixture = {
   },
 };
 Object.assign(window, { behavior: fixture });
-if (!workspaceMode || !sessionStorage.getItem("workspaceFixtureInitialized")) localStorage.clear();
+if (!new URLSearchParams(location.search).has("keepPreferences") && (!workspaceMode || !sessionStorage.getItem("workspaceFixtureInitialized"))) localStorage.clear();
 if (workspaceMode) sessionStorage.setItem("workspaceFixtureInitialized", "true");
 localStorage.setItem(LANGUAGE_STORAGE_KEY, new URLSearchParams(location.search).get("language") || "en");
-const params = new URLSearchParams(location.search);
 if (params.has("theme")) localStorage.setItem(THEME_STORAGE_KEY, params.get("theme")!);
 if (params.has("app")) {
   if (workspaceMode) Object.assign(health, { gateway: params.get("runtime") === "offline" ? "starting" : "ready",
     agent_cli: params.get("runtime") === "offline" ? "starting" : "ready", workspace_root: "/fixture/default" });
   complete = params.get("complete") !== "false";
+  if (!complete && params.has("noCloudModel")) {
+    contractFixture.controls.cloud({
+      native_access: { status: "connected", model_status: "unavailable", last_error: "", is_admin: false, verified_at: 1 },
+    });
+  } else if (!complete && !params.has("verified")) {
+    contractFixture.controls.cloud({
+      configured: false, connection: "not_configured", permission_status: "pending_verification",
+      native_access: { status: "offline", model_status: "unavailable", last_error: "RemoteDisconnected",
+        is_admin: false, verified_at: 0 },
+    });
+  }
   history.replaceState({ section: params.get("section") || "sessions" }, "");
   await import("../../src/main");
 }

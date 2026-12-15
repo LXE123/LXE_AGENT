@@ -29,7 +29,10 @@ function declarations() {
 test("dashboard CSS takes font sizes and line heights from the type scale", () => {
   const all = declarations();
   expect(files.length).toBeGreaterThan(30);
-  expect(all.length).toBeGreaterThanOrEqual(561);
+  const scanned = new Set(all.map(({ file, property }) => `${file}:${property}`));
+  expect(scanned).toContain("styles/base.css:font");
+  expect(scanned).toContain("shared/ui/notice.css:line-height");
+  expect(scanned).toContain("features/file-preview/sidebar.css:font-size");
   const raw = all.filter(({ file, property, value }) => {
     if (property === "font") return !/^(?:inherit|var\(--font-size-[a-z-]+\)\/var\(--line-height-[a-z-]+\) .+)$/.test(value);
     if (file === "styles/base.css" && property === "font-size" && value === "16px") return false; // root size for the default setting

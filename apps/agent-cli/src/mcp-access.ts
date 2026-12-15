@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { McpManager, OfficialMcpConnector, type McpConfig } from "@lxe/runtime";
+import { McpManager, OfficialMcpConnector, usesMcpOAuth, type McpConfig, type SharedMcpConnectionPool } from "@lxe/runtime";
 import { createLogger, sanitizeLogValueWithPolicy } from "@lxe/core";
 import { McpAuthStore } from "./mcp-auth-store";
 import { loginToMcp } from "./mcp-oauth";
@@ -15,7 +15,7 @@ export async function openMcpBrowser(url: string): Promise<void> {
   });
 }
 
-/** One session's connections, using grants shared by all Harness processes for this data root. */
+/** Session-local tool and login state, using grants shared by all Harness processes for this data root. */
 export class McpAccess {
   private readonly logger = createLogger("agent.mcp.access");
   readonly manager: McpManager;
@@ -25,14 +25,27 @@ export class McpAccess {
   private configuring: Promise<void> = Promise.resolve();
 
   constructor(private readonly config: McpConfig, private readonly store: McpAuthStore,
-    private readonly environment: Record<string, string | undefined>, private readonly openBrowser = openMcpBrowser) {
-    this.manager = new McpManager(config, new OfficialMcpConnector(environment, undefined, async (name, url, rejected) => {
+    private readonly environment: Record<string, string | undefined>, private readonly openBrowser = openMcpBrowser,
+    sharedPool?: SharedMcpConnectionPool) {
+    const sessionConnector = new OfficialMcpConnector(environment, undefined, async (name, url, rejected) => {
       const token = await store.token(name, url, rejected);
       // Keep the last authenticated connection recognizable until it has been reset,
       // even if an in-flight tool request already observed an external logout.
       if (token || this.manager.state(name) !== "ready") this.lastToken.set(name, token);
       return token;
-    }));
+    });
+    const connector = sharedPool?.connectorFor(sessionConnector);
+    this.manager = new McpManager(config, connector ? {
+      ...connector,
+      connect: async (server, signal) => {
+        if (!server.shared || !usesMcpOAuth(server)) return connector.connect(server, signal);
+        // A reused lease never runs the session connector's credential callback.
+        this.lastToken.set(server.name, this.store.get(server.name, server.url)?.access_token);
+        const lease = await connector.connect(server, signal);
+        this.lastToken.set(server.name, this.store.get(server.name, server.url)?.access_token);
+        return lease;
+      },
+    } : sessionConnector);
   }
 
   configure(config: McpConfig): Promise<void> {
@@ -107,17 +120,20 @@ export class McpAccess {
 
   async reconnectAfterExternalAuthChange(): Promise<boolean> {
     const pending: Promise<void>[] = [];
-    for (const { name, url, transport, enabled } of this.config.servers) {
+    for (const { name, url, transport, enabled, shared } of this.config.servers) {
       const existing = this.reconnects.get(name);
       if (existing) { pending.push(existing); continue; }
       if (!enabled || transport !== "streamable-http" || this.logins.has(name)) continue;
       const state = this.manager.state(name);
       const previous = this.lastToken.get(name);
-      if (state !== "needs_auth" && !(state === "ready" && previous)) continue;
+      const sharedLease = shared && this.lastToken.has(name) && (state === "ready" || state === "disconnected");
+      if (state !== "needs_auth" && !sharedLease && !(state === "ready" && previous)) continue;
       const token = this.store.get(name, url)?.access_token;
-      if (token === previous || (state === "ready" && token)) continue;
+      if (token === previous || (state === "ready" && previous && token)) continue;
       this.lastToken.set(name, token);
-      const reconnect = this.manager.reconnect(name).finally(() => this.reconnects.delete(name));
+      // A peer may already have reauthenticated. Rejoin its connection if we have no live lease.
+      const retry = shared && state !== "ready" ? this.manager.setEnabled(name, true) : this.manager.reconnect(name);
+      const reconnect = retry.finally(() => this.reconnects.delete(name));
       this.reconnects.set(name, reconnect);
       pending.push(reconnect);
     }

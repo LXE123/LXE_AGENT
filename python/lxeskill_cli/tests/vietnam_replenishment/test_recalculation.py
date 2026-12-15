@@ -24,6 +24,8 @@ from services.vietnam_replenishment.workbook import (
 from services.vietnam_replenishment.yacang_sources import VietnamSources
 from services.vietnam_replenishment import recalculation
 
+pytestmark = pytest.mark.xdist_group("office")
+
 
 def _sources() -> VietnamSources:
     return VietnamSources(

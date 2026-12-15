@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from pathlib import Path
-import shutil
 
+from shared.filesystem import copy_file
 from shared.workspace import resolve_workspace_input
 
 
@@ -12,5 +12,5 @@ def snapshot_template(template: str | None, destination: Path) -> tuple[Path, di
     if not isinstance(template, str) or not template.strip():
         return None
     source = resolve_workspace_input(template)
-    shutil.copyfile(source, destination)
+    copy_file(source, destination)
     return source, {"from": "upload", "file_name": source.name}

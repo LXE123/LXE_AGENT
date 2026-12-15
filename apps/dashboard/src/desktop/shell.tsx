@@ -5,6 +5,7 @@ import { LoadingState } from "../shared/ui/feedback";
 import { Notice } from "../shared/ui/notice";
 import { Toast } from "../shared/ui/toast";
 import { WindowsTitlebar } from "./windows-titlebar";
+import { hasOnlyMediaKeys } from "./model-access";
 import { OnboardingScreen } from "./onboarding-screen";
 import {
   DesktopSettingsDialog,
@@ -22,8 +23,8 @@ export function DesktopShell({ children, ...preferences }: DesktopSettingsPrefer
   children: (context: {
     cloud: DesktopCloudState;
     health: DesktopHealth;
+    mediaKeysOnly: boolean;
     openSettings: (section?: DesktopSettingsSection) => void;
-    setupComplete: boolean;
   }) => ReactNode;
 }) {
   const t = useUiText();
@@ -44,17 +45,12 @@ export function DesktopShell({ children, ...preferences }: DesktopSettingsPrefer
     );
   }
 
-  const workspace = <DesktopSettingsWorkspace settings={settings} preferences={preferences} />;
-  const overlays = <DesktopSettingsOverlays settings={settings} />;
   if (settings.onboarding) {
-    return (
-      <OnboardingScreen settings={settings} frameClassName={frameClassName} dragRegion={dragRegion} overlays={overlays}>
-        {workspace}
-      </OnboardingScreen>
-    );
+    return <OnboardingScreen settings={settings} frameClassName={frameClassName} dragRegion={dragRegion}
+      onContinue={settings.actions.dismissOnboarding} />;
   }
 
-  const { cloud, health, setup, notice, appGeneration, settingsOpen, actions } = settings;
+  const { cloud, health, notice, appGeneration, settingsOpen, actions } = settings;
   const { openSettings } = actions;
   return (
     <div className={frameClassName} data-lxe-root-state="ready">
@@ -64,13 +60,15 @@ export function DesktopShell({ children, ...preferences }: DesktopSettingsPrefer
         if (!settingsOpen) openSettings();
         if (action === "check-updates") actions.requestUpdateCheck();
       }} /> : null}
-      <div key={appGeneration}>{children({ cloud, health, openSettings, setupComplete: setup.complete })}</div>
+      <div key={appGeneration}>{children({ cloud, health, openSettings, mediaKeysOnly: hasOnlyMediaKeys(settings.setup.local_model_providers) })}</div>
       {notice && !settingsOpen ? (
-        <Toast key={notice.id} tone="success" duration={notice.autoDismissMs ?? null} dismissLabel={t.desktop.closeNotice}
+        <Toast key={`notice-${notice.id}`} tone="success" duration={notice.autoDismissMs ?? null} dismissLabel={t.desktop.closeNotice}
           onDismiss={actions.dismissNotice}>{notice.message}</Toast>
       ) : null}
-      {settingsOpen ? <DesktopSettingsDialog settings={settings}>{workspace}</DesktopSettingsDialog> : null}
-      {overlays}
+      <DesktopSettingsDialog settings={settings}>
+        <DesktopSettingsWorkspace settings={settings} preferences={preferences} />
+      </DesktopSettingsDialog>
+      <DesktopSettingsOverlays settings={settings} />
     </div>
   );
 }

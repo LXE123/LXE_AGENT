@@ -7,6 +7,7 @@ from typing import Any
 
 from services.commands._shared.json_cli import exception_text as _exception_text
 from services.mabang.amazon.fba import download_consignment_excel_from_wms
+from shared.filesystem import atomic_open, display_path_errors, filesystem_path, resolve_display_path
 
 PREFERRED_SHEET_NAME = "FBA装箱任务"
 BOX_SPLIT_SIZE = 5
@@ -79,16 +80,14 @@ def split_consignment_excel_by_box(
     except Exception as exc:
         raise RuntimeError("缺少 pandas 依赖，无法处理 WMS 装箱 Excel") from exc
 
-    source_path = Path(excel_path).expanduser()
-    if not source_path.is_absolute():
-        source_path = (Path.cwd() / source_path).resolve()
-    else:
-        source_path = source_path.resolve()
-    if not source_path.is_file():
-        raise RuntimeError(f"找不到 WMS 装箱 Excel: {source_path}")
+    source_path = resolve_display_path(excel_path)
+    with display_path_errors():
+        source = filesystem_path(source_path)
+        if not source.is_file():
+            raise RuntimeError(f"找不到 WMS 装箱 Excel: {source_path}")
 
     try:
-        with pd.ExcelFile(source_path) as workbook:
+        with display_path_errors(), pd.ExcelFile(source) as workbook:
             sheet_name = _select_sheet_name([str(name) for name in workbook.sheet_names])
             df = pd.read_excel(workbook, sheet_name=sheet_name)
     except Exception as exc:
@@ -135,7 +134,8 @@ def split_consignment_excel_by_box(
             selected[column] = [box_number_map[box_key] for box_key in selected_keys]
 
         target_path = source_path.with_name(f"{source_path.stem}-{part_index}.xlsx")
-        selected.to_excel(target_path, sheet_name=sheet_name[:31] or "Sheet1", index=False)
+        with atomic_open(target_path) as stream:
+            selected.to_excel(stream, engine="openpyxl", sheet_name=sheet_name[:31] or "Sheet1", index=False)
         split_paths.append(str(target_path))
 
     return {

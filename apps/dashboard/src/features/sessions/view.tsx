@@ -12,26 +12,26 @@ import { projectSessionTitle } from "../../api/session-titles";
 import { AppCaption } from "../../shared/app-frame";
 import { useUiText } from "../../shared/i18n";
 import type { WorkspaceFileLink } from "../../shared/markdown";
+import { Greeting } from "../../shared/ui/brand-mark";
 import { EmptyState, InlineError, LoadingState } from "../../shared/ui/feedback";
 import { OpenMarkdownFileContext } from "../../shared/ui/markdown";
 import { Notice } from "../../shared/ui/notice";
 import { PreviewHeaderActions, usePreviewSidebar } from "../file-preview/Sidebar";
-// Load the conversation theme and session tree before composer styles.
 import { SessionsIndex } from "./SessionsIndex";
-import { ConversationComposer } from "./ConversationComposer";
+import { ConversationComposer } from "./composer/ConversationComposer";
+import { composerMode } from "./composer/composer-state";
 import { UnifiedConversationRow } from "./ConversationRows";
 import { ForkMenu } from "./ForkMenu";
 import { SelectionQuote } from "./SelectionQuote";
 import type { ComposerQuoteAction } from "./composer-quotes";
 import type { ConversationDisplaySnapshot } from "./display-controller";
-import { groupImageViewRows } from "./image-view-groups";
 import { conversationRows, type PendingMessage } from "./presentation";
-import { useProcessRows } from "./process";
 import { useConversationLinkMenu } from "./use-conversation-link-menu";
+import { CompanionLanding, useCompanionFlight } from "./companion-flight";
 import { ConversationWindow } from "./virtual-window";
 
 export { ConversationComposer, SessionsIndex, UnifiedConversationRow };
-export { ConversationModelPicker } from "./ConversationComposer";
+export { ComposerModelPicker as ConversationModelPicker } from "./composer/ComposerModelPicker";
 
 /** How close to the bottom still counts as "following the reply". */
 
@@ -52,6 +52,7 @@ export function SessionDetailView({
   newConversation,
   runtimeReady,
   runtimeUnavailableMessage,
+  modelSetup,
   loading,
   error,
   hasOlder,
@@ -86,6 +87,7 @@ export function SessionDetailView({
   newConversation: boolean;
   runtimeReady: boolean;
   runtimeUnavailableMessage: string;
+  modelSetup?: React.ComponentProps<typeof ConversationComposer>["modelSetup"];
   loading: boolean;
   error: string;
   hasOlder: boolean;
@@ -118,12 +120,17 @@ export function SessionDetailView({
   const openMarkdownFile = useMemo(() => {
     if (!messageSessionId || !openPreview) return null;
     return { directory, sessionId: messageSessionId, open({ kind, path, line, endLine }: WorkspaceFileLink) {
-      void openPreview({ session_id: messageSessionId, kind, path }, undefined, "sidebar", line, endLine);
+      void openPreview({ session_id: messageSessionId, kind, path }, undefined, "dialog", line, endLine);
     } };
   }, [messageSessionId, openPreview, directory]);
   const rows = display?.rows ?? conversationRows(detail ?? { items: [], turns: [] },
     [activity?.latest, activity?.active, ...(activity?.queued ?? [])].filter((turn): turn is DesktopConversationTurnPayload => Boolean(turn)), pendingMessages);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const { depart, land } = useCompanionFlight(sessionKey, bodyRef);
+  const sendFirst = useCallback((text: string, attachments: DesktopInputAttachmentPayload[]) => {
+    depart();
+    return onSend(text, attachments);
+  }, [depart, onSend]);
   const quoteRef = useRef<ComposerQuoteAction>(null);
   const linkMenu = useConversationLinkMenu({
     quote: quoteRef,
@@ -131,7 +138,6 @@ export function SessionDetailView({
     openBrowser: panel?.session === messageSessionId ? panel?.openBrowser : undefined,
     fork: runtimeReady && !forking ? onFork : undefined, activeTurn: activity?.active?.turn_id,
   });
-  const process = useProcessRows(groupImageViewRows(rows), sessionKey);
   const [expandedRows, setExpandedRows] = useState<Map<string, boolean>>(() => new Map());
   useEffect(() => { setExpandedRows(new Map()); }, [sessionKey]);
   const toggleRow = useCallback((id: string) => setExpandedRows((current) => new Map(current).set(id, !current.get(id))), []);
@@ -155,8 +161,8 @@ export function SessionDetailView({
       </header></AppCaption>
       <div className="conversation-body" ref={bodyRef} onContextMenu={linkMenu.show}>
         {linkMenu.error && <InlineError className="conversation-compose-error">{linkMenu.error}</InlineError>}
-        {!showStart && <OpenMarkdownFileContext.Provider value={openMarkdownFile}>
-          <ConversationWindow key={sessionKey} rows={process.rows} hasOlder={hasOlder} hasNewer={hasNewer}
+        {!showStart && <CompanionLanding.Provider value={land}><OpenMarkdownFileContext.Provider value={openMarkdownFile}>
+          <ConversationWindow key={sessionKey} sessionId={messageSessionId} rows={rows} hasOlder={hasOlder} hasNewer={hasNewer}
             connection={display?.connection} jumpVersion={display?.jump} onFollowingChange={onFollowingChange}
             followingIntent={display?.following} historyTarget={display?.historyTarget}
             loadOlder={onLoadOlder} loadNewer={onLoadNewer} jumpToLatest={onJumpToLatest} onVisibleGroups={onVisibleGroups}
@@ -164,13 +170,14 @@ export function SessionDetailView({
             empty={loading || display?.loadState === "loading" ? <LoadingState>{t.sessionDetail.loading}</LoadingState>
               : error || display?.error ? <Notice tone="danger" role="none">{t.common.errorPrefix(t.sessionDetail.errorLabel, display?.error || error)}</Notice>
               : <EmptyState role="status">{t.sessionDetail.empty}</EmptyState>}
-            renderRow={(row) => <UnifiedConversationRow row={row} expanded={row.kind === "process" ? process.states.get(row.id)?.expanded ?? false : expandedRows.get(row.id) ?? false} onToggle={row.kind === "process" ? process.toggle : toggleRow}
+            renderRow={(row) => <UnifiedConversationRow row={row} expanded={expandedRows.get(row.id) ?? false} onToggle={toggleRow}
               onFork={onFork} forkDisabled={!!forking || !runtimeReady || row.turnId === activity?.active?.turn_id}
               onOpenFile={onOpenFile} onRevealFile={onRevealFile} onOpenAttachment={onOpenAttachment} attachmentSessionId={messageSessionId} />} />
-        </OpenMarkdownFileContext.Provider>}
-        {messageSessionId && runtimeReady && !question && !approvals.length &&
+        </OpenMarkdownFileContext.Provider></CompanionLanding.Provider>}
+        {messageSessionId && composerMode({ runtimeReady, hasQuestion: !!question, hasApproval: approvals.length > 0 }) === "compose" &&
           <SelectionQuote key={sessionKey} root={bodyRef} quoteRef={quoteRef} />}
         <div className={showStart ? "conversation-composer-dock conversation-start" : "conversation-composer-dock"}>
+          {showStart && <div className="conversation-companion"><Greeting /></div>}
           {showStart && <h1>{t.welcome.greetingAnonymous}</h1>}
           {showStart && workspaceControl}
           <ConversationComposer
@@ -184,6 +191,7 @@ export function SessionDetailView({
             activity={activity}
             conversationKey={sessionKey}
             currentModel={currentModel}
+            modelSetup={modelSetup}
             modelLoading={modelLoading}
             models={models}
             modelSaving={modelSaving}
@@ -192,7 +200,7 @@ export function SessionDetailView({
             onThinkingLevelChange={onThinkingLevelChange}
             runtimeReady={runtimeReady}
             runtimeUnavailableMessage={runtimeUnavailableMessage}
-            onSend={onSend}
+            onSend={showStart ? sendFirst : onSend}
             onStop={onStop}
           />
         </div>

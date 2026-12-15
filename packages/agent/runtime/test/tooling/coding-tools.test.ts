@@ -428,7 +428,7 @@ describe("native coding tools", () => {
     } finally { await processes.stop(); }
   });
 
-  test("exec yields to a session-owned wait and emits one UI-only completion snapshot", async () => {
+  test("exec yields to a session-owned wait and links its display to a single completion snapshot", async () => {
     const root = projectRoot;
     mkdirSync(join(projectRoot, "var", "tmp"), { recursive: true });
     const cwd = mkdtempSync(join(projectRoot, "var", "tmp", "exec 中文 (space)-"));
@@ -448,6 +448,7 @@ describe("native coding tools", () => {
     expect(started.display_status).toBe("running");
     const execId = startedText.match(/^exec_id: (exec_[a-z0-9]+)/mu)?.[1];
     expect(execId).toMatch(/^exec_/);
+    expect(started.display_exec_id).toBe(execId);
     if (!execId) throw new Error(`missing exec id in: ${startedText}`);
     const polled = String((await registry.execute("wait", { exec_id: execId }, {
       ...context(root),

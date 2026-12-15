@@ -16,6 +16,7 @@ export type TextPageRequest = { offset?: number; limit?: number };
 export type PreviewTextPage = { page: number; text: string; offset: number; lines: number; next: number; eof: boolean; version: string };
 export type PreparedPreview = { handle: string; metadata: FileMetadata; missingFonts: string[] };
 export interface DesktopFileOperations {
+  "read-workspace-image": { input: { session_id: string; path: string }; result: { bytes: Uint8Array; extension: string } };
   "focus-preview": { input: { focused: boolean }; result: void };
   stat: { input: { ref: SessionFileRef; original?: boolean }; result: FileMetadata };
   list: { input: { session_id: string; path: string; offset?: number }; result: DirectoryPage };

@@ -1,3 +1,4 @@
+import { CompanionProvider } from "./shared/companions";
 import { Notice } from "./shared/ui/notice";
 import { dashboardPages, dashboardRailItems, type PageContext } from "./pages";
 import { SessionSidebar } from "./features/sessions/SessionSidebar";
@@ -14,6 +15,7 @@ import type {
 } from "@lxe/desktop-protocol";
 
 import "./styles.css";
+import "./shared/motion";
 import "./features/capabilities/theme.css";
 import "./features/workbench/index-theme.css";
 import "./features/workbench/detail-theme.css";
@@ -56,15 +58,15 @@ import { AppFrame } from "./shared/app-frame";
 function App({
   desktopCloud,
   desktopHealth,
+  mediaKeysOnly,
   language,
   onOpenDesktopSettings,
-  setupComplete,
 }: {
   desktopCloud: DesktopCloudState;
   desktopHealth: DesktopHealth;
+  mediaKeysOnly: boolean;
   language: Language;
   onOpenDesktopSettings?: (section?: DesktopSettingsSection) => void;
-  setupComplete: boolean;
 }) {
   const t = UI_TEXT[language];
   const { route, navigate } = useDashboardNavigation();
@@ -80,7 +82,7 @@ function App({
 
   const workspace = useSessionWorkspace({
     activeSection, runtimeReady: dashboardRuntimeReady, defaultDirectory: desktopHealth.workspace_root,
-    onEnterSessions: () => navigate("sessions"), onOpenSearch: sidebar.openForSearch, onError: setError,
+    navigate, onOpenSearch: sidebar.openForSearch, onError: setError,
   });
   const { selectedSessionId } = workspace.selection;
   const waitingCount = workspace.sidebar.waitingStates.size;
@@ -107,14 +109,23 @@ function App({
 
   const pageContext: PageContext = {
     route, navigate, reportPageQueryStatus, runtimeReady: dashboardRuntimeReady,
-    workspace, assetSlots, setupComplete, setError, setDetailTarget,
+    workspace, assetSlots, setError, setDetailTarget,
     modelsQuery, sessionModelQuery,
     // Read the session query flags only when rendering the conversation.
     get sessionModel() {
+      // The current model can be a default without credentials. Only the catalog tells us if there are alternatives.
+      const models = modelsQuery.data?.items;
+      const modelSetup = dashboardRuntimeReady && onOpenDesktopSettings && models
+        && !models.some(row => row.selectable && row.model_options.length)
+        ? { openSettings: onOpenDesktopSettings, mediaKeysOnly, signedIn: desktopCloud.auth_mode === "account" && !desktopCloud.account_expired }
+        : undefined;
       return {
-        currentModel: selectedSessionId ? sessionModelQuery.data ?? null : null,
-        models: modelsQuery.data?.items ?? [],
-        modelLoading: dashboardRuntimeReady && (!selectedSessionId || modelsQuery.isPending || sessionModelQuery.isPending),
+        currentModel: dashboardRuntimeReady && selectedSessionId ? sessionModelQuery.data ?? null : null,
+        models: models ?? [],
+        modelSetup,
+        runtimeUnavailableMessage: desktopHealth.gateway === "starting" || desktopHealth.agent_cli === "starting"
+          ? t.conversation.starting : t.conversation.unavailable,
+        modelLoading: dashboardRuntimeReady && !modelSetup && (!selectedSessionId || modelsQuery.isPending || sessionModelQuery.isPending),
         modelSaving, thinkingSaving,
         onModelChange: setCurrentModel,
         onThinkingLevelChange: setCurrentThinkingLevel,
@@ -143,16 +154,17 @@ function App({
 
   return (
     <SkillTypeCatalogContext.Provider value={desktopCloud.skill_type_catalog}>
-      <AppFrame className={shellClassName}
+      <AppFrame className={shellClassName} sidebarExpanded={sidebarAvailable && sidebar.expanded}
         navigation={<NavigationRail
           items={railItems}
           activeSection={activeSection}
           label={t.nav.aria}
           onNavigate={navigate}
-          footer={<SidebarStatus onOpen={() => onOpenDesktopSettings?.("status")} />}
+          footer={<SidebarStatus onOpen={() => onOpenDesktopSettings?.()} />}
         />}
         sidebar={<SessionSidebar sidebar={sidebar} data={workspace.sidebar} actions={workspace.actions} />}
-        resizer={<SidebarResizer expanded={sidebarAvailable && sidebar.expanded} storage={browserStorage()} />}
+        resizer={<SidebarResizer available={sidebarAvailable} mode={sidebar.mode}
+          setExpanded={sidebar.setExpanded} storage={browserStorage()} />}
       >
         <section className="main-panel">
           <section className={`content-panel ${activePage.contentClassName}`}>
@@ -261,13 +273,13 @@ function DashboardApplication() {
         onThemeChange={setTheme}
         theme={theme}
       >
-        {({ cloud, health, openSettings, setupComplete }) => (
+        {({ cloud, health, openSettings, mediaKeysOnly }) => (
           <App
             desktopCloud={cloud}
+            mediaKeysOnly={mediaKeysOnly}
             desktopHealth={health}
             language={language}
             onOpenDesktopSettings={window.lxe ? openSettings : undefined}
-            setupComplete={setupComplete}
           />
         )}
       </DesktopShell>
@@ -284,7 +296,7 @@ rootContainer.__appRoot = appRoot;
 appRoot.render(
   <DashboardRootErrorBoundary>
     <DashboardQueryProvider>
-      <DashboardApplication />
+      <CompanionProvider><DashboardApplication /></CompanionProvider>
     </DashboardQueryProvider>
   </DashboardRootErrorBoundary>
 );

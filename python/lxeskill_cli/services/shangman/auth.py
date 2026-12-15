@@ -117,9 +117,10 @@ class AuthClient:
                 if source.width * source.height > 4_000_000:
                     raise ValueError("Captcha image exceeds 4 million pixels")
                 source.load()
-                target = io.BytesIO()
-                source.convert("RGB").save(target, format="PNG")
-            return key, target.getvalue()
+                # The HTTP client returns PNG bytes; AuthStore owns the atomic file write.
+                with source.convert("RGB") as rgb, io.BytesIO() as target:
+                    rgb.save(target, format="PNG")
+                    return key, target.getvalue()
         except Exception as exc:
             raise AuthError("invalid_image", self.credentials.diagnostic(f"{type(exc).__name__}: {exc}", key)) from None
 

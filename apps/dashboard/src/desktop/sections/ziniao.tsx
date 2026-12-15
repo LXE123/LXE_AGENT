@@ -1,10 +1,11 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import type { DesktopZiniaoApp, DesktopZiniaoVersion } from "@lxe/desktop-protocol";
-import { FolderOpen, Trash2 } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 import { Button, IconButton } from "../../shared/ui/button";
 import { Field, Input, Select } from "../../shared/ui/field";
 import { useUiText } from "../../shared/i18n";
 import type { DesktopSettings } from "../use-desktop-settings";
+import { SettingsSectionForm } from "../settings-section-form";
 import { DesktopSectionHeading } from "../settings-section-heading";
 import { desktopSettingsSectionStatus, selectZiniaoAppCandidate } from "../settings-model";
 import { IntegrationIssues, integrationStatusTone } from "./integration-issues";
@@ -49,18 +50,18 @@ export function ZiniaoSection({ settings }: { settings: DesktopSettings }) {
         headingRef={headingRef}
         title={t.desktop.sectionTitles.ziniao}
       />
-      <div className="desktop-integration-fields">
+      <SettingsSectionForm settings={settings} section="ziniao">
         <IntegrationIssues issues={setup.ziniao.issues} />
         <div className="desktop-field-grid">
           <Field layout="row" label={t.desktop.ziniao.company}>
-            <Input
+            <Input data-setting="company"
               onChange={(event) => actions.updateForm({ ziniaoCompany: event.target.value })}
               placeholder={t.desktop.ziniao.company}
               value={form.ziniaoCompany}
             />
           </Field>
           <Field layout="row" label={t.desktop.ziniao.account}>
-            <Input
+            <Input data-setting="ziniao-account"
               autoComplete="username"
               onChange={(event) => actions.updateForm({ ziniaoUsername: event.target.value })}
               placeholder={t.desktop.ziniao.accountPlaceholder}
@@ -68,7 +69,7 @@ export function ZiniaoSection({ settings }: { settings: DesktopSettings }) {
             />
           </Field>
           <Field layout="row" label={<>{t.desktop.ziniao.password}{setup.ziniao.password_configured ? t.desktop.keepBlankSuffix : ""}</>}>
-            <Input
+            <Input data-setting="ziniao-password"
               autoComplete="new-password"
               onChange={(event) => actions.updateForm({ ziniaoPassword: event.target.value })}
               placeholder={setup.ziniao.password_configured ? t.desktop.storedPlaceholder : t.desktop.ziniao.passwordPlaceholder}
@@ -87,7 +88,7 @@ export function ZiniaoSection({ settings }: { settings: DesktopSettings }) {
             </Select>
           </Field>
           <Field layout="row" label={t.desktop.ziniao.appPath} hint={candidates?.length === 0 ? t.desktop.ziniao.notDetected : undefined}>
-            <span className="desktop-path-input desktop-ziniao-app-input">
+            <span className="desktop-path-input desktop-ziniao-app-input" data-setting="app-path">
               <Input
                 onChange={(event) => actions.updateForm({ ziniaoAppPath: event.target.value })}
                 placeholder={platform === "darwin" ? t.desktop.ziniao.appPathPlaceholderMac : t.desktop.ziniao.appPathPlaceholderWindows}
@@ -113,19 +114,14 @@ export function ZiniaoSection({ settings }: { settings: DesktopSettings }) {
             <span className="desktop-path-input">
               <Input
                 onChange={(event) => actions.updateForm({ ziniaoWebDriverPath: event.target.value })}
-                placeholder={setup.ziniao.webdriver_default_path}
+                data-setting="webdriver" placeholder={setup.ziniao.webdriver_default_path}
                 value={form.ziniaoWebDriverPath}
               />
               <IconButton variant="secondary" size="lg" icon={FolderOpen} onClick={actions.selectZiniaoWebDriverDirectory} label={t.desktop.ziniao.selectWebdriver} />
             </span>
           </Field>
         </details>
-        {setup.ziniao.managed ? (
-          <Button icon={Trash2} className="desktop-clear-integration" onClick={() => actions.clearIntegration("ziniao")}>
-            {t.desktop.clearIntegration}
-          </Button>
-        ) : null}
-      </div>
+      </SettingsSectionForm>
     </section>
   );
 }

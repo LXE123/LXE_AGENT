@@ -9,6 +9,7 @@ import {
 import { extname, join, relative, resolve, sep } from "node:path";
 import {
   DashboardRpcError,
+  type ModelDisabledCode,
   type AgentDashboardRpcCall,
   type AgentDashboardRpcHandlers,
   type AgentDashboardRpcOperation,
@@ -63,7 +64,7 @@ interface DashboardServiceOptions {
   store: SqliteRuntimeStore;
   tools: ToolRegistry;
   mcpConfig: McpConfig;
-  refreshMcpConfig?: () => void;
+  refreshMcpConfig?: () => void | Promise<void>;
   addMcpServer?: (input: DashboardRpcSpec["mcp.servers.add"]["input"]) => void | Promise<void>;
   execSnapshots?: (sessionId: string) => JsonObject[];
   terminateSession?: (sessionId: string) => Promise<void> | void;
@@ -297,7 +298,7 @@ export class DashboardService {
       await this.options.addMcpServer(input);
       return { name: input.name };
     },
-    "mcp.servers.list": () => this.mcpServers() as DashboardRpcResult<"mcp.servers.list">,
+    "mcp.servers.list": () => this.mcpServers() as Promise<DashboardRpcResult<"mcp.servers.list">>,
     "mcp.servers.update": (input) => this.updateMcp(input) as Promise<DashboardRpcResult<"mcp.servers.update">>,
     "stats.overview": (input) => this.overview(input.days) as DashboardRpcResult<"stats.overview">,
     "stats.skills.list": (input) => {
@@ -496,15 +497,15 @@ export class DashboardService {
     };
   }
 
-  private mcpServers(): JsonObject {
-    this.options.refreshMcpConfig?.();
+  private async mcpServers(): Promise<JsonObject> {
+    await this.options.refreshMcpConfig?.();
     const active = this.options.mcpConfig.servers;
     const items = active.map(server => this.mcpServer(server));
     return { items, total: items.length };
   }
 
   private async updateMcp(input: DashboardRpcSpec["mcp.servers.update"]["input"]): Promise<JsonObject> {
-    this.options.refreshMcpConfig?.();
+    await this.options.refreshMcpConfig?.();
     const { name, enabled } = input;
     const server = this.options.mcpConfig.servers.find((item) => item.name === name);
     if (!server) rpcError("not_found", "MCP server not found");
@@ -725,6 +726,7 @@ export class DashboardService {
       model: target.model,
       configured: false,
       selectable: false,
+      disabled_code: "unsupported_model" satisfies ModelDisabledCode,
       disabled_reason: this.options.managedLlmState?.()?.models.find(m => m.provider === target.provider && m.model === target.model)?.unavailable_reason ?? "unsupported managed model",
       model_options: [option],
       thinking_request_style: "none",
@@ -821,6 +823,7 @@ export class DashboardService {
       model,
       configured,
       selectable: configured,
+      ...(!configured && { disabled_code: (credentialSource === "cloud" ? "cloud_unavailable" : "missing_api_key") satisfies ModelDisabledCode }),
       disabled_reason: configured ? "" : credentialSource === "cloud" ? this.options.managedLlmState?.()?.models.find(m => m.provider === name && m.model === model)?.unavailable_reason ?? "company model credential unavailable" : "missing API key",
       model_options: (credentialSource === "cloud" ? [model] : Object.keys(models)).map(option),
       thinking_request_style: text(selected.thinking_request_style),

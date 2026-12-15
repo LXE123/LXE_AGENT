@@ -64,6 +64,7 @@ describe("Feishu inbound resources", () => {
       mentions: [], sender_type: "user", sender_open_id: "ou", sender_user_id: "", sender_union_id: "",
     });
     expect(result.userContentBlocks[0]).toMatchObject({ type: "image", source: { type: "base64", media_type: "image/jpeg" } });
+    expect(result.userInput).toContain(`Saved to ${result.resourceMetadata[0]?.saved_path}`);
     expect(result.userInput).toContain("report.xlsx");
     expect(result.userInput).not.toContain("download unavailable");
     expect(result.userInput).not.toContain("expired");

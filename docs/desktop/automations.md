@@ -60,7 +60,7 @@ flowchart LR
 | --- | --- |
 | `automations` | ID、版本、状态与 JSON 定义；名称、提示词、时区、时间规则、目标、计划锚点、名义/实际下次时间、上次触发和阻塞原因 |
 | `automation_runs` | 每次派发的不可变定义快照、触发来源、固定 session/turn ID、派发状态、时间和实际错误 |
-| `automation_settings` | 随机偏移盐、内置桌面 MCP 启停偏好 |
+| `automation_settings` | 随机偏移盐，以及旧版保存的 `desktop_mcp_enabled` 启动默认值 |
 
 派发前在同一 SQLite 事务内记录意图并推进计划；更新使用版本检查，领取使用完整计划状态比较。运行状态通过 `sessions.turn.lookup` 查询 Agent 的事实状态，不由桌面直接读取 Agent 数据库。重启对未确认派发进行查询，无法证实的标记“状态待确认”，不自动重发。需要用户查看会话再决定重新执行，避免重复外部副作用。这里不承诺跨进程的 exactly-once 执行。
 
@@ -70,7 +70,9 @@ flowchart LR
 
 内置服务名 `lxe_desktop`，使用官方 SDK v2 的 STDIO 服务入口，客户端固定协商新版协议。独立进程只负责 MCP 协议适配，业务逻辑仍在 Electron；Windows 通过随机命名管道，macOS/Linux 通过私有临时目录的 Unix socket 连接。每次请求有 1 MiB 大小上限和 30 秒超时，取消及关闭会清理连接。
 
-启动时 Electron 注入命令、脚本、管道地址和随机凭据。agentcli 取得托管配置后从普通执行环境和 `process.env` 移除这些值；其他 CLI、exec 和第三方 MCP 不继承凭据。凭据不写入用户 MCP JSON 配置或命令参数。服务可在 MCP 管理页启停，偏好存在桌面数据库；关闭 MCP 不关闭定时调度或任务页。
+启动时 Electron 注入命令、脚本、管道地址和随机凭据。agentcli 取得托管配置后从普通执行环境和 `process.env` 移除这些值，管道凭据只传给桌面 MCP 子进程。
+
+MCP 管理页通过 agentcli 将桌面服务的启停选择写入 `mcp_servers.local.json` 的 `managed_enabled.lxe_desktop`。已有安装优先使用 JSON 中的开关，缺少开关时沿用 Electron 从 `gateway.sqlite3` 读取的旧值 `desktop_mcp_enabled`。关闭桌面 MCP 后，定时调度和任务页仍可使用。完整的开关优先级见 [MCP 配置来源与启停开关](../harness/runtime/tools/mcp.md#配置来源与启停开关)。
 
 桌面托管的 `lxe_desktop` 采用 `exposure: "codemode"`。只启用这项服务时，模型通过 `codemode` 发现定时任务工具。脚本用 `await searchTools("automation", { namespace: "lxe_desktop" })` 搜索，用 `await describeTool(name)` 查看调用签名，再用 `await tools[name](args)` 读取 MCP 结果。查询计划与运行记录沿用当前桌面回合身份；脚本返回选定的数据，顶层工具清单保持稳定。另有已启用的 `deferred` 服务时，桌面对话才会出现 `tool_search`。
 

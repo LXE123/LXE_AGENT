@@ -61,6 +61,11 @@ app.whenReady().then(async () => {
     await edit(1, "draft-yacang-password");
     await tab(2); await edit(0, "edited-id");
     assert.equal((await inputs()).length, 3);
+    await js("document.querySelector('.desktop-cancel-changes').click()");
+    await waitFor("!document.querySelector('.desktop-cancel-changes')");
+    assert.equal((await inputs())[0], "mock-id");
+    assert.equal(await js("document.querySelectorAll('.desktop-erp-tabs .desktop-settings-dirty-dot').length"), 2);
+    await edit(0, "edited-id");
     await tab(0); assert.deepEqual(await inputs(), ["edited-tms", ""]);
     assert.equal(await js("document.querySelectorAll('.desktop-erp-tabs .desktop-settings-dirty-dot').length"), 3);
     assert.equal(await js("Boolean(document.querySelector('.desktop-settings-nav-item.active .desktop-settings-dirty-dot'))"), true);
@@ -70,26 +75,35 @@ app.whenReady().then(async () => {
     await waitFor("document.querySelector('.desktop-settings-content [role=alert]')");
     assert.equal(await js("document.querySelector('.desktop-settings-content [role=alert]').textContent"), "Mock ERP storage failure: EACCES");
     await tab(1); assert.deepEqual(await inputs(), ["mock-mobile", "draft-yacang-password"]);
+    assert.equal(await js("Boolean(document.querySelector('.desktop-settings-feedback'))"), false);
     await js("window.erpFixture.failSave=false;document.querySelector('button[type=submit]').click()");
-    await waitFor("!document.querySelector('.desktop-settings-modal')");
+    await waitFor("!document.querySelector('button[type=submit]')");
     const saved = await js("window.erpFixture.calls.at(-1)");
-    assert.equal(saved.mabangTms.account, "edited-tms");
-    assert.equal(saved.mabangTms.password, undefined);
+    assert.deepEqual(Object.keys(saved).sort(), ["workspace_root", "yacang"]);
     assert.equal(saved.yacang.password, "draft-yacang-password");
-    assert.equal(saved.shangman.tenant_id, "edited-id");
-    await js("document.querySelector('#open-settings').click()");
-    await waitFor("document.querySelector('[role=tabpanel]')");
+    assert.equal(await js("document.querySelectorAll('.desktop-erp-tabs .desktop-settings-dirty-dot').length"), 2);
     assert.equal(await js("document.querySelector('[role=tab][aria-selected=true]').textContent"), "雅仓");
     assert.deepEqual(await inputs(), ["mock-mobile", ""]);
+    assert.equal(await js("Boolean(document.querySelector('.desktop-settings-feedback'))"), true);
     await edit(1, "keep-this-draft");
+    await tab(2); assert.equal((await inputs())[0], "edited-id");
+    assert.equal(await js("Boolean(document.querySelector('.desktop-settings-feedback'))"), false);
     await tab(0);
+    assert.deepEqual(await inputs(), ["edited-tms", ""]);
+    await js("document.querySelector('button[type=submit]').click()");
+    await waitFor("!document.querySelector('button[type=submit]')");
+    const tms = await js("window.erpFixture.calls.at(-1)");
+    assert.equal(tms.mabangTms.account, "edited-tms");
+    assert.equal(tms.mabangTms.password, undefined);
+    assert.deepEqual(Object.keys(tms).sort(), ["mabangTms", "workspace_root"]);
+    await js("document.querySelector('.desktop-settings-danger summary').click()");
     await js("document.querySelector('.desktop-clear-integration').click()");
     await waitFor("document.querySelector('.desktop-confirm-dialog')");
-    assert.equal(await js("window.erpFixture.calls.length"), 2);
+    assert.equal(await js("window.erpFixture.calls.length"), 3);
     await js("document.querySelector('.desktop-confirm-dialog button[data-variant=danger]').click()");
     await waitFor("!document.querySelector('.desktop-confirm-dialog') && !document.querySelector('.desktop-clear-integration')");
     assert.deepEqual(await inputs(), ["", ""]);
-    assert.deepEqual(await js("Object.keys(window.erpFixture.calls.at(-1)).sort()"), ["logging", "mabangTms", "workspace_root"]);
+    assert.deepEqual(await js("Object.keys(window.erpFixture.calls.at(-1)).sort()"), ["mabangTms", "workspace_root"]);
     await tab(1); assert.deepEqual(await inputs(), ["mock-mobile", "keep-this-draft"]);
     for (const [key, index] of [["ArrowRight", 2], ["End", 3], ["ArrowRight", 0], ["ArrowLeft", 3], ["Home", 0]] as const) {
       await js(`document.querySelector('[role=tab][aria-selected=true]').dispatchEvent(new KeyboardEvent('keydown',{key:'${key}',bubbles:true}))`);
@@ -114,21 +128,8 @@ app.whenReady().then(async () => {
         writeFileSync(`/tmp/lxe-erp-${width}-${language}-${theme}.png`, (await window.webContents.capturePage()).toPNG());
       }
     }
-    await window.loadFile(resolve(process.argv[2]!), { query: { onboarding: "1" } });
-    await waitFor("document.querySelector('.desktop-onboarding-card')");
-    await js("[...document.querySelectorAll('.desktop-settings-nav-item')].find(e=>e.textContent.includes('ERP')).click()");
-    await waitFor("document.querySelectorAll('[role=tab]').length===4");
-    await edit(0, "onboarding-tms"); await tab(2); await edit(0, "onboarding-id");
-    await tab(0); assert.deepEqual(await inputs(), ["onboarding-tms", ""]);
-    await js("document.querySelector('.desktop-clear-integration').click()");
-    await waitFor("document.querySelector('.desktop-confirm-dialog')");
-    await js("document.querySelector('.desktop-confirm-dialog button[data-variant=danger]').click()");
-    await waitFor("!document.querySelector('.desktop-confirm-dialog') && !document.querySelector('.desktop-clear-integration')");
-    await tab(2); assert.equal((await inputs())[0], "onboarding-id");
-    await paint();
-    writeFileSync("/tmp/lxe-erp-onboarding.png", (await window.webContents.capturePage()).toPNG());
     assert.deepEqual(errors, []);
-    console.log("PASS ERP settings: drafts, save failure/retry, blank passwords, targeted clear, keyboard, session selection, onboarding, 8 layout variants");
+    console.log("PASS ERP settings: drafts, save failure/retry, blank passwords, targeted clear, keyboard, session selection, 8 layout variants");
     app.exit(0);
   } catch (error) {
     console.error(error, errors);

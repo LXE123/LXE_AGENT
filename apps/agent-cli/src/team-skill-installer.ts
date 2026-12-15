@@ -5,6 +5,7 @@ import { SkillCatalog, type UserSkillFiles } from "@lxe/runtime";
 import { parseTeamInstallTicket, validTeamVersion, type TeamInstallTicket, type TeamInstallResult, type TeamUseTarget } from "@lxe/desktop-protocol/team-skills";
 import { downloadTeamSkill } from "./team-skill-download";
 import { extractTeamSkill } from "./team-skill-archive";
+import { readSkillTasks } from "./skill-tasks";
 
 const stageName = ".lxe-team-install";
 
@@ -70,7 +71,7 @@ export class TeamSkillInstaller {
 
   /**
    * Resolve a catalog card to its installed skill. Availability is the Skills page's own
-   * verdict, so a card cannot start a conversation that the page would refuse.
+   * verdict, before either form or conversation access.
    */
   useTarget(id: string, listUserSkills: () => ReturnType<UserSkillFiles["list"]>): TeamUseTarget {
     const entry = userRelease(this.inventory(), id);
@@ -84,6 +85,9 @@ export class TeamSkillInstaller {
           : skill.unavailable_reason;
       throw new Error(`本机技能暂不可用：${reason}`);
     }
+    const { tasks, tasks_error } = readSkillTasks(manifest.root);
+    if (tasks_error) return { name: skill.name, tasksError: tasks_error };
+    if (tasks?.length) return { name: skill.name, tasks: tasks.map(({ id, title }) => ({ id, title })) };
     return { name: skill.name };
   }
 

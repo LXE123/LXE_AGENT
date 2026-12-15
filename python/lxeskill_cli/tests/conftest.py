@@ -1,5 +1,17 @@
 import pytest
 
+from shared.filesystem import filesystem_path
+
+
+@pytest.fixture
+def long_dir(tmp_path):
+    """Create a display path beyond MAX_PATH with individually short components."""
+    path = tmp_path
+    while len(str(path)) <= 260:
+        path /= "long-directory-with-spaces and 字符"
+    filesystem_path(path).mkdir(parents=True, exist_ok=True)
+    return path
+
 
 @pytest.fixture(autouse=True)
 def isolate_company_server(monkeypatch):

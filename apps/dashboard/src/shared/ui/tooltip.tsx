@@ -7,6 +7,7 @@ import "./tooltip.css";
 type TriggerProps = HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> };
 interface TooltipProps {
   content: ReactNode;
+  preview?: boolean;
   placement?: "top" | "bottom" | "left" | "right";
   children: ReactElement<TriggerProps>;
 }
@@ -87,7 +88,7 @@ function listen(trigger: HTMLElement, bubble: HTMLDivElement, id: string) {
   return () => { hide(); events.abort(); };
 }
 
-export function Tooltip({ content, placement = "top", children }: TooltipProps) {
+export function Tooltip({ content, placement = "top", preview, children }: TooltipProps) {
   const child = Children.only(children);
   const trigger = useRef<HTMLElement>(null);
   const id = useId();
@@ -120,7 +121,7 @@ export function Tooltip({ content, placement = "top", children }: TooltipProps) 
   const name = explicitName ?? computedName ?? (child.type === "button" && !child.props["aria-labelledby"] ? child.props.children : undefined);
   const repeatsName = typeof content === "string" && content === name;
   const describedBy = [child.props["aria-describedby"], enabled && !repeatsName && id].filter(Boolean).join(" ") || undefined;
-  const bubble = enabled && <div className="ui-tooltip" popover="hint" data-placement={placement}
+  const bubble = enabled && <div className="ui-tooltip" popover="hint" data-placement={placement} data-preview={preview || undefined}
     id={id} role={repeatsName ? undefined : "tooltip"} aria-hidden={repeatsName || undefined}>{content}</div>;
   return <>
     {cloneElement(child, { ref: bindTrigger, "aria-describedby": describedBy })}

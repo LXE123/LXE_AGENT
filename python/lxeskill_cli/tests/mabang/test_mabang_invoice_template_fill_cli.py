@@ -356,18 +356,38 @@ def test_read_invoice_source_rows_rejects_duplicate_required_summary_header(tmp_
         cli.read_invoice_source_rows(input_path)
 
 
+def test_expected_quantities_use_columns_from_sku_onward_and_skip_totals(tmp_path):
+    from openpyxl import Workbook
+
+    path = tmp_path / "stock.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(["发货量", "SKU", "单价", "规则型号", "发货量", "产品名称"])
+    sheet.append([99, "Sku-A", 1.5, "M", 2, "产品"])
+    sheet.append([])
+    sheet.append([99, "SKU-A", 1.5, "M", 3, "产品"])
+    sheet.append([None, None, None, None, 5])
+    workbook.save(path)
+    workbook.close()
+
+    quantities = cli.quantity_validation.read_expected_stock_sku_quantities(path)
+
+    assert list(quantities.items()) == [("Sku-A", cli.Decimal("5"))]
+
+
 def test_read_stock_sku_merge_infos_accepts_merge_detail_sheet_in_any_position(tmp_path):
     input_path = tmp_path / "4.26-SP260414001-新棱镜备货-美国.xlsx"
     _write_invoice_input_workbook_with_order(
         input_path,
         [_valid_source_row(SKU="SKU-A")],
-        merge_rows=[_valid_source_row(SKU="SKU-A", 规格型号="M-1", 单价=1.23, 发货量=5)],
+        merge_rows=[{}, _valid_source_row(SKU="SKU-A", 规格型号="M-1", 单价=1.23, 发货量=5)],
         order=("summary", "other", "merge"),
     )
 
     merge_infos = cli.read_stock_sku_merge_infos(input_path)
 
     info = merge_infos[cli.normalize_sku_key("SKU-A")]
+    assert info.row_number == 3
     assert info.merge_key == ("M-1", cli.Decimal("1.23"))
     assert info.quantity == cli.Decimal("5")
 

@@ -2,12 +2,14 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { UserQuestionCard } from "../../src/features/sessions/user-questions";
+import { ComposerSample } from "./gallery-composer";
+import { ConversationSample } from "./gallery-conversation";
 import { NavigationRail } from "../../src/shared/navigation-rail";
 import { BrowserToolbar } from "../../src/shared/ui/browser-toolbar";
 import "../../src/shared/navigation-rail.css";
 import "../../src/shared/app-chrome.css";
 import { I18nContext, UI_TEXT, useUiText } from "../../src/shared/i18n";
-import { SessionsIndex, UnifiedConversationRow } from "../../src/features/sessions/view";
+import { UnifiedConversationRow } from "../../src/features/sessions/view";
 import { Field, Input, Select, SelectButton, Textarea } from "../../src/shared/ui/field";
 import { Checkbox, CheckboxChip, SegmentedControl, Switch } from "../../src/shared/ui/choice";
 import { IconButton, Button } from "../../src/shared/ui/button";
@@ -28,14 +30,21 @@ import { Spinner } from "../../src/shared/ui/spinner";
 import { Copy, FolderOpen, LayoutGrid, List, MoreHorizontal, Pencil, Pin, Trash2 } from "lucide-react";
 import type { ToolStep } from "../../src/api/payloads";
 import { tool } from "../features/sessions/conversation-fixture";
-import type { SessionPayload } from "../../src/api/payloads";
+import { Navigation } from "./gallery-navigation";
+import { DashboardSample } from "./gallery-dashboard";
+import { PreviewSample } from "./gallery-preview";
+import { installTimerClock } from "./timer-clock";
 import "../../src/styles.css";
 import "../../src/desktop/settings-theme.css";
 import "../../src/features/sessions/sidebar-theme.css";
 import "./cds-gallery.css";
 
-type Family = "focus" | "field" | "navigation" | "tool" | "menu" | "feedback" | "tooltip" | "surface" | "tabs" | "toast" | "table";
+type Family = "focus" | "field" | "composer" | "conversation" | "navigation" | "preview" | "dashboard" | "tool" | "menu" | "feedback" | "tooltip" | "surface" | "tabs" | "toast" | "table";
 const families: { id: Family; title: string; reuse: string; instructions: string }[] = [
+  { id: "composer", title: "会话输入框", reuse: "ConversationComposer",
+    instructions: "选中文字添加引用，点回形针加入示例图表和文件。切换会话状态会保留草稿，发送和审批都在本地模拟。" },
+  { id: "conversation", title: "会话消息", reuse: "ConversationWindow",
+    instructions: "切换消息场景，展开长消息或工具详情。两侧可分别调整栏宽和字号。打开文件和分支操作仅作演示。" },
   { id: "focus", title: "键盘焦点", reuse: "共享控件、会话导航与提问卡片",
     instructions: "用 Tab 移动焦点。点击输入框检查边框，点击按钮后再用键盘聚焦，对照两种状态。" },
   { id: "table", title: "表格", reuse: "共享 Table",
@@ -46,8 +55,12 @@ const families: { id: Family; title: string; reuse: string; instructions: string
     instructions: "同时显示两条提示，悬停或聚焦其中一条以延长阅读时间。打开对话框后保存，再按 Esc 关闭对话框。" },
   { id: "field", title: "表单字段与选择控件", reuse: "共享表单字段、选择控件及其生产样式",
     instructions: "在普通字段中输入，用 Tab 跳过禁用项并聚焦错误字段。移动鼠标比较字段的边框和焦点环。勾选执行日，再用方向键切换时间范围。" },
-  { id: "navigation", title: "导航行", reuse: "生产 SessionsIndex",
-    instructions: "点击切换当前会话；悬停选中与未选中的行；用 Tab / Enter 导航。更多菜单沿用生产组件，动作只修改当前样本数据。" },
+  { id: "navigation", title: "会话侧栏", reuse: "生产 SessionsIndex",
+    instructions: "切换栏宽，展开分支或搜索标题。等待中的会话可以右键或按 Shift + F10 打开菜单。置顶和删除只影响当前样本。" },
+  { id: "dashboard", title: "设置与业务页面", reuse: "设置导航、模型卡、任务字段和活动图表",
+    instructions: "搜索设置、对比云端与本机同名模型，或试试全选店铺和用方向键读图。设置区只演示导航和保存状态，所有操作都留在示例中。" },
+  { id: "preview", title: "文件预览", reuse: "生产 FilePreviewLayout",
+    instructions: "切换库存报告、代码和缺失文件。选择单个主题可试左右分栏，切换窄窗可检查工具栏。文件来自本地样本。" },
   { id: "tool", title: "工具调用条", reuse: "生产 UnifiedConversationRow",
     instructions: "三种执行状态均可悬停、用 Tab 聚焦和点击展开。示例命令只作为文本展示，不会执行。" },
   { id: "menu", title: "菜单与浮层", reuse: "共享 Menu 与 Popover",
@@ -63,6 +76,9 @@ const params = new URLSearchParams(location.search);
 const familyFrom = (value: string | null): Family => families.find(item => item.id === value)?.id ?? "field";
 const initialFamily = familyFrom(params.get("component"));
 const sample = params.get("sample") === "1";
+if (sample && initialFamily === "toast" && params.get("clock") === "toast") {
+  Object.assign(window, { toastClock: installTimerClock("toast") });
+}
 const theme = params.get("theme") === "dark" ? "dark" : "light";
 document.documentElement.dataset.theme = sample ? theme : "light";
 document.body.className = sample ? `cds-sample-body sample-${initialFamily}` : "cds-gallery-body";
@@ -129,34 +145,6 @@ function Choices() {
   </div>;
 }
 
-function session(id: string, title: string): SessionPayload {
-  return { session_id: id, title, permission_mode: "workspace-write", workspace_id: "cds-gallery",
-    workspace: { directory: "/fixture/cds-gallery", worktree: "/fixture/cds-gallery" },
-    pinned_at: 0, created_at: 1, last_active_at: 1, source: { platform: "desktop" }, source_summary: { platform: "desktop", chat_type: "p2p" },
-    model: "fixture-model", reasoning_effort: "", model_config: {}, message_count: 0, tool_call_count: 0, input_tokens: 0, output_tokens: 0, api_call_count: 0 };
-}
-function Navigation() {
-  const [selected, setSelected] = useState("nav-selected");
-  const [items, setItems] = useState(() => [
-    session("nav-default", "整理 CDS 组件资料"),
-    session("nav-selected", "检查亮暗主题的交互状态"),
-    session("nav-long", "一条用于检查省略和操作按钮遮罩的很长会话标题：输入框、导航行与工具调用条"),
-  ]);
-  return <div>
-    <p className="sample-intro">选中行持续保留背景。点击切换会话，用 Tab / Enter 检查键盘导航。</p>
-    <aside className="app-sidebar conversation-chrome-theme gallery-sidebar" aria-label="会话导航样本">
-      <div className="sidebar-session-section">
-        <SessionsIndex embedded sessions={items} query="" searchOpen={false}
-          initialLoading={false} loadingMore={false} error="" hasMore={false} loadMoreError=""
-          selectedSessionId={selected} onQueryChange={noAction} onSearchClose={noAction} onLoadMore={noAction}
-          onNew={noAction} onOpen={item => setSelected(item.session_id)}
-          onPin={async (item, pinned) => setItems(value => value.map(row => row.session_id === item.session_id ? { ...row, pinned_at: pinned ? 1 : 0 } : row))}
-          onDelete={async item => setItems(value => value.filter(row => row.session_id !== item.session_id))} />
-      </div>
-    </aside>
-    <p className="sample-gap">边界：上游直接证据来自设置导航；会话导航的混色比例是 LXE 选择。此组件没有整行禁用／错误接口。</p>
-  </div>;
-}
 
 const toolStates: ToolStep["status"][] = ["running", "success", "error"];
 function Tools() {
@@ -407,7 +395,7 @@ function FocusSamples() {
     <div className="gallery-focus-navigation desktop-window-frame">
       <NavigationRail label="主导航" activeSection="sessions" onNavigate={noAction} footer={null}
         items={[{ id: "sessions", label: "会话", icon: <FolderOpen /> }, { id: "workbench", label: "工作台", icon: <LayoutGrid /> }]} />
-      <Navigation />
+      <Navigation compact />
     </div>
     <TabSamples />
     <Card><CardLink onClick={noAction}>库存明细.csv</CardLink></Card>
@@ -424,7 +412,7 @@ function Sample() {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const inspect = (event: Event) => {
-      const target = event.target instanceof Element ? event.target.closest("input, select, textarea, .ui-card-link, .ui-panel, .ui-card, .ui-menu-item, .session-index-open, .tool-op-summary") : null;
+      const target = event.target instanceof Element ? event.target.closest("input, select, textarea, .conversation-composer button, .reference-editor, .ui-card-link, .ui-panel, .ui-card, .ui-menu-item, .session-index-open, .tool-op-summary") : null;
       if (!target) return;
       clearTimeout(timer);
       timer = setTimeout(() => {
@@ -452,6 +440,10 @@ function Sample() {
   }, []);
   return <I18nContext.Provider value={UI_TEXT.zh}><div ref={ref} className="sample-root">
     {initialFamily === "focus" ? <FocusSamples /> : initialFamily === "field" ? <Fields /> : initialFamily === "navigation" ? <Navigation />
+      : initialFamily === "dashboard" ? <DashboardSample />
+      : initialFamily === "preview" ? <PreviewSample theme={theme} />
+      : initialFamily === "composer" ? <ComposerSample theme={theme} />
+      : initialFamily === "conversation" ? <ConversationSample />
       : initialFamily === "menu" ? <Menus /> : initialFamily === "feedback" ? <Feedback />
       : initialFamily === "tabs" ? <TabSamples /> : initialFamily === "toast" ? <Toasts /> : initialFamily === "table" ? <Tables />
       : initialFamily === "surface" ? <Surfaces /> : initialFamily === "tooltip" ? <Tooltips /> : <Tools />}
@@ -461,9 +453,11 @@ function Sample() {
 
 function Gallery() {
   const [family, setFamily] = useState<Family>(initialFamily);
+  const [layout, setLayout] = useState("both");
   const [revision, setRevision] = useState(0);
   const [height, setHeight] = useState<Record<string, number>>({});
   const component = families.find(item => item.id === family)!;
+  const sampleHeight = layout === "both" ? Math.max(height.light ?? 400, height.dark ?? 400) : height[layout] ?? 400;
   const light = useRef<HTMLIFrameElement>(null), dark = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
     const receive = (event: MessageEvent) => {
@@ -477,7 +471,7 @@ function Gallery() {
     return () => window.removeEventListener("message", receive);
   }, []);
   const choose = (id: Family) => {
-    setFamily(id); setHeight({});
+    setFamily(id); setHeight({}); setLayout("both");
     const url = new URL(location.href); url.searchParams.set("component", id); history.replaceState(null, "", url);
   };
   const frameUrl = (mode: string) => {
@@ -498,12 +492,14 @@ function Gallery() {
     <section className="gallery-explanation">
       <span className="gallery-reuse">{component.reuse}</span>
       <p>{component.instructions}</p>
+      {(family === "composer" || family === "conversation" || family === "preview" || family === "dashboard") && <SegmentedControl label="主题对照" size="sm" value={layout} onChange={setLayout}
+        options={[{ value: "both", label: "并排" }, { value: "light", label: "浅色" }, { value: "dark", label: "暗色" }]} />}
     </section>
     <div className="gallery-pair" key={`${family}-${revision}`}>
-      {["light", "dark"].map(mode => <section key={mode} className={`gallery-pane pane-${mode}`}>
+      {["light", "dark"].map(mode => <section key={mode} hidden={layout !== "both" && layout !== mode} className={`gallery-pane pane-${mode}`}>
         <h2>{mode === "light" ? "浅色" : "暗色"}<small>独立主题作用域</small></h2>
         <iframe ref={mode === "light" ? light : dark} title={`${component.title} · ${mode === "light" ? "浅色" : "暗色"}`}
-          src={frameUrl(mode)} style={{ height: Math.max(height.light ?? 400, height.dark ?? 400) }} />
+          src={frameUrl(mode)} style={{ height: sampleHeight }} />
       </section>)}
     </div>
     <footer className="gallery-footer">

@@ -5,7 +5,7 @@ import { classStyleErrors, collectTagClasses, css, featureStyleErrors, tsx, visu
 const sharedStyles = "shared/ui/field.css";
 const exemptTypes = new Set(["hidden", "file", "range"]);
 const rawAllowList = {
-  "desktop/settings-dialog.tsx": 1, // Settings sidebar search.
+  "desktop/settings-navigation.tsx": 1, // Settings sidebar search.
   "features/sessions/SessionsIndex.tsx": 1, // Conversation sidebar search.
   "features/sessions/user-questions.tsx": 1, // Option switches between radio and checkbox.
   "features/sessions/SelectionQuote.tsx": 1, // Embedded selection comment.
@@ -162,9 +162,7 @@ const embeddedSelectors = new Set([
   ".tool-sidebar-theme .file-document-toolbar select:focus-visible",
   ".tool-sidebar-theme .file-pdf-navigation input:focus-visible",
   ".tool-sidebar-theme .file-zoom-bar select:focus-visible",
-  // Conversation composer and selection comment.
-  ".conversation-compose-box > textarea",
-  ".conversation-compose-box > textarea::placeholder",
+  // Selection comment.
   ".selection-quote-card textarea",
   // Conversation question options keep their own radio/checkbox layout.
   ".user-question-option input",

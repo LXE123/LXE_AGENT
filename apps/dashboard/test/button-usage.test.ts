@@ -17,7 +17,7 @@ const css = files("**/*.css").map(file => {
 });
 
 const allowed = {
-  "desktop/settings-dialog.tsx": 1, // settings navigation item.
+  "desktop/settings-navigation.tsx": 1, // settings navigation item.
   "desktop/sidebar-status.tsx": 1, // sidebar settings and brand mark.
   "desktop/update-control.tsx": 2, // custom download progress ring.
   "desktop/windows-titlebar.tsx": 1, // Windows title-bar menu.
@@ -26,7 +26,7 @@ const allowed = {
   "shared/ui/date-field.tsx": 3, // calendar month navigation and day cell.
   "features/file-preview/FileTree.tsx": 1, // file tree entry.
   "features/file-preview/OpenFileButton.tsx": 2, // split open-with control.
-  "features/file-preview/Sidebar.tsx": 2, // file tab or its close control.
+  "features/file-preview/PreviewTabs.tsx": 2, // file tab or its close control.
   "features/runtime-status/view.tsx": 2, // runtime status row, runtime status trigger.
   "features/sessions/ComposerCandidateMenu.tsx": 2, // composer file picker navigation.
   "features/sessions/MessageQuoteRow.tsx": 2, // quote preview row with comment indicator, selectable multiline quotation.
@@ -34,16 +34,23 @@ const allowed = {
   "features/sessions/UserMessagePreview.tsx": 1, // message disclosure.
   "features/sessions/UserReferenceText.tsx": 1, // inline rich-text reference chip.
   "features/sessions/draft-image-attachment.tsx": 2, // attachment preview tile, and the remove button floating over the image.
-  "features/sessions/image-views.tsx": 2, // attachment preview tile or file card, image group disclosure with rotating chevron.
+  "features/sessions/image-views.tsx": 1, // Image preview tile.
   "features/sessions/permissions.tsx": 1, // Composer permission picker trigger.
   "features/sessions/sent-attachments.tsx": 1, // image preview tile.
-  "features/sessions/ConversationRows.tsx": 3, // Transcript disclosures and file cards.
-  "features/sessions/ConversationComposer.tsx": 8, // Attachment chips and composer controls.
-  "features/sessions/SessionsIndex.tsx": 3, // Session navigation.
+  "features/sessions/rows/ProcessRow.tsx": 1, // Tool group disclosure.
+  "features/sessions/rows/ProcessCard.tsx": 1, // Tool, thinking and image disclosures.
+  "features/sessions/rows/TurnFileList.tsx": 1, // File card.
+  "features/sessions/composer/ComposerAttachments.tsx": 1,
+  "features/sessions/composer/ComposerContextMeter.tsx": 1,
+  "features/sessions/composer/ComposerModelPicker.tsx": 1,
+  "features/sessions/composer/ComposerThinkingPicker.tsx": 3,
+  "features/sessions/composer/ComposerToolbar.tsx": 2,
+  "features/sessions/SessionsIndex.tsx": 1, // New conversation.
+  "features/sessions/SessionRow.tsx": 2, // Open session and toggle branches.
   "features/sessions/virtual-window.tsx": 1, // floating jump-to-latest pill; it must stay opaque over transcript text.
   "features/sessions/workspaces.tsx": 2, // workspace group disclosure, sidebar new conversation control.
   "features/skills/view.tsx": 3, // catalog section disclosure, catalog item card.
-  "features/stats/view.tsx": 1, // interactive chart bar.
+  "features/stats/UsageDailyChart.tsx": 1, // interactive chart bar.
   "features/tools/view.tsx": 2, // catalog section disclosure, catalog item card.
   "features/workbench/skill-task-view.tsx": 1, // two-line run history row.
   "features/workbench/index-view.tsx": 1, // workbench tool card.

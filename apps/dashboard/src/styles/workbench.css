@@ -236,12 +236,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .workbench-progress-track i {
-    transition: none;
-  }
-}
-
 /* Workbench tool index and the read-only asset panel */
 
 .workbench-index,

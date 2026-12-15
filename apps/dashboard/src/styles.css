@@ -28,8 +28,9 @@
 @import "./styles/runtime-status.css";
 /* Conversation workspace: session sidebar layer. */
 @import "./styles/workspace-sidebar.css";
-/* Conversation workspace: view, welcome, turns, composer, pickers. */
+/* Conversation workspace, including the composer dock. */
 @import "./styles/conversation-workspace.css";
+@import "./features/sessions/composer/composer.css";
 /* Workbench pages and input assets. */
 @import "./styles/workbench.css";
 /* Composer and sent attachments, image views. */

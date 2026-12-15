@@ -1,11 +1,12 @@
 import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+export const SidebarExpanded = createContext(false);
 const CaptionContext = createContext<{ title: HTMLDivElement | null; tools: HTMLDivElement | null } | null>(null);
 
 /** One clipped canvas for every page. Caption controls stay outside its edges. */
-export function AppFrame({ className, navigation, sidebar, resizer, children }: {
-  className: string; navigation: ReactNode; sidebar: ReactNode; resizer: ReactNode; children: ReactNode;
+export function AppFrame({ className, navigation, sidebar, sidebarExpanded, resizer, children }: {
+  className: string; navigation: ReactNode; sidebar: ReactNode; sidebarExpanded: boolean; resizer: ReactNode; children: ReactNode;
 }) {
   const [title, setTitle] = useState<HTMLDivElement | null>(null);
   const [tools, setTools] = useState<HTMLDivElement | null>(null);
@@ -19,7 +20,7 @@ export function AppFrame({ className, navigation, sidebar, resizer, children }: 
       </div> : null}
       <div className="app-content-frame">
         {sidebar}
-        {children}
+        <SidebarExpanded.Provider value={sidebarExpanded}>{children}</SidebarExpanded.Provider>
         {resizer}
       </div>
     </main>

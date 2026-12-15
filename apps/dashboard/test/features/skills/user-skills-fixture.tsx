@@ -12,7 +12,9 @@ import type { DetailTarget } from "../../../src/shared/ui/detail-target";
 import { ConversationComposer } from "../../../src/features/sessions/view";
 import { appendComposerDraftPrompt } from "../../../src/features/sessions/composer-draft";
 import { I18nContext, UI_TEXT, useUiText, type Language } from "../../../src/shared/i18n";
+import { composerModel } from "../models/source-fixtures";
 import "../../../src/styles.css";
+const model = composerModel();
 const calls: string[] = [];
 setDashboardTransportForTests({ async call(call) {
   calls.push(call.operation);
@@ -34,8 +36,8 @@ function Fixture() {
     <nav><button onClick={() => showConversation(false)}>技能管理</button><button onClick={() => showConversation(true)}>新对话草稿</button>
       <button onClick={() => { void client.invalidateQueries({ queryKey: ["skills"] }); }}>刷新目录</button></nav>
     <p role="status">已发送消息：{sent}</p>
-    {conversation ? <ConversationComposer contextDetail={null} activity={null} conversationKey="skill-acceptance-draft" currentModel={null}
-      modelLoading={false} models={[]} modelSaving={false} thinkingSaving={false} runtimeReady runtimeUnavailableMessage=""
+    {conversation ? <ConversationComposer contextDetail={null} activity={null} conversationKey="skill-acceptance-draft" currentModel={model}
+      modelLoading={false} models={[model]} modelSaving={false} thinkingSaving={false} runtimeReady runtimeUnavailableMessage=""
       onModelChange={() => {}} onThinkingLevelChange={() => {}} onSend={async () => { setSent(n => n + 1); }} onStop={noop} />
       : <section className="workspace-view"><header className="workspace-view-header">
         <div className="workspace-header-actions"><ViewNav label={t.nav.capabilities} value={t.nav.skills} onSelect={noop}

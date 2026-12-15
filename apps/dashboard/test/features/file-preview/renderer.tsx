@@ -32,6 +32,7 @@ const faults = new Map<string, "not_found" | "permission_denied">();
 let appFailure = false, openFailure = false, slowPrepare = false;
 const fault = (ref: SessionFileRef, operation: string, original = false) => { const kind = faults.get(pathOf(ref)); if (kind && !(ref.kind === "attachment" && !original)) throw new FilePreviewError({kind, operation, diagnostic: `${kind === "not_found" ? "ENOENT" : "EACCES"}: real error shape (test fixture) ${pathOf(ref)}`}); };
 let version = "1", slow = false, removedTreeFile = false;
+let resizeBeforeTextCommit = false;
 const pathOf = (ref: SessionFileRef) => "path" in ref ? ref.path : ref.id;
 function metadata(ref: SessionFileRef): FileMetadata {
   const path = pathOf(ref), extension = path.slice(path.lastIndexOf("."));
@@ -56,11 +57,24 @@ setFileBridgeForTests({
   },
   readText: async (handle, range) => {
     const name = pending.get(handle); if (!name) throw new Error("released handle");
-    const response = await fetch('/fixtures/' + encodeURIComponent(name), { cache: "no-store" });
+    const response = name === "截图示例.svg" ? new Response(imageSvg)
+      : await fetch('/fixtures/' + encodeURIComponent(name), { cache: "no-store" });
     if (!response.ok) throw new Error('fixture missing ' + name);
     const text = await response.text(), lines = text.match(/[^\n]*\n|[^\n]+$/g) ?? [], offset = range?.offset ?? 1, limit = range?.limit ?? 5000;
     const page = lines.slice(offset - 1, offset - 1 + limit);
     calls.push(`readText:${name}:${offset}`);
+    if (resizeBeforeTextCommit) {
+      resizeBeforeTextCommit = false;
+      // Deliver the resize between the read resolving and React painting the page.
+      await new Promise<void>(resolve => requestAnimationFrame(() => {
+        const empty = document.querySelector<HTMLElement>(".file-markdown");
+        if (empty && !empty.hasChildNodes()) {
+          empty.style.minHeight = "2px";
+          calls.push("resized-empty-markdown");
+        }
+        resolve();
+      }));
+    }
     return { page: Math.floor((offset - 1) / limit) + 1, text: page.join(""), offset, lines: page.length, next: offset + page.length, eof: offset - 1 + page.length >= lines.length, version };
   },
   read: async (handle, relative) => {
@@ -77,7 +91,7 @@ function Controls({ session }: { session: string }) {
 }
 function Fixture() {
   const [session, setSession] = useState("first"), [cards, setCards] = useState(false), [images, setImages] = useState(false);
-  (window as any).previewFixture = { session, calls, pending, workers, watches, cards: setCards, images: setImages, slowPrepare: (value: boolean) => { slowPrepare = value; }, fault: (path: string, kind?: "not_found" | "permission_denied") => { if (kind) faults.set(path, kind); else faults.delete(path); }, appFailure: (value: boolean) => { appFailure = value; }, openFailure: (value: boolean) => { openFailure = value; }, removeTreeFile: () => { removedTreeFile = true; version = String(Number(version) + 1); }, diagnostics: () => ({ reading: readingState("first", "first文档.md"), scroll: document.querySelector(".file-text-scroll")?.scrollTop, visible: document.visibilityState, focused: document.hasFocus() }), slow: (value: boolean) => { slow = value; }, change: () => { version = String(Number(version) + 1); }, switchSession: () => setSession(s => s === "first" ? "second" : "first") };
+  (window as any).previewFixture = { session, calls, pending, workers, watches, resizeBeforeTextCommit: () => { resizeBeforeTextCommit = true; }, cards: setCards, images: setImages, slowPrepare: (value: boolean) => { slowPrepare = value; }, fault: (path: string, kind?: "not_found" | "permission_denied") => { if (kind) faults.set(path, kind); else faults.delete(path); }, appFailure: (value: boolean) => { appFailure = value; }, openFailure: (value: boolean) => { openFailure = value; }, removeTreeFile: () => { removedTreeFile = true; version = String(Number(version) + 1); }, diagnostics: () => ({ reading: readingState("first", "first文档.md"), scroll: document.querySelector(".file-text-scroll")?.scrollTop, visible: document.visibilityState, focused: document.hasFocus() }), slow: (value: boolean) => { slow = value; }, change: () => { version = String(Number(version) + 1); }, switchSession: () => setSession(s => s === "first" ? "second" : "first") };
   return <FilePreviewLayout sessionId={session}><Controls session={session} />{images ? <div id="chat-images" style={{ padding: 20, minWidth: 260 }}>
     <div id="chat-image-card"><UnifiedConversationRow row={{ id: "test-image", kind: "artifacts", groupId: "test", turnId: "test", createdAt: 1, artifacts: [{ artifact_id: "截图示例.svg", turn_id: "test", tool_call_id: "fixture", name: "截图示例.svg" }] }} expanded={false} onToggle={() => {}} onOpenFile={async () => {}} onRevealFile={async () => {}} onOpenAttachment={async () => {}} attachmentSessionId={session} /></div>
     <SentAttachmentList key={session} attachments={[

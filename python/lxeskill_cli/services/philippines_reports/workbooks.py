@@ -13,7 +13,7 @@ from pathlib import Path
 from openpyxl.utils import get_column_letter
 
 from services.yacang.validation import INVENTORY_SALES_DELIVERY_HEADERS
-from shared.filesystem import display_path, filesystem_path
+from shared.filesystem import atomic_open, display_path, display_path_errors, ensure_dir, resolve_display_path
 
 from .errors import PhilippinesReportError
 from .sources import (
@@ -103,11 +103,13 @@ def _write_report(source, *, path: Path, headers, rows, source_sheet_name: str, 
                 cell._style = copy(original.cell(source_row, source_column)._style)
             if isinstance(cell.value, str):
                 cell.data_type = "s"
-    book.save(filesystem_path(path))
-    return {"path": str(display_path(path.resolve())), "sheet_names": list(book.sheetnames),
+    with atomic_open(path, "wb") as stream:
+        book.save(stream)
+    return {"path": str(resolve_display_path(path)), "sheet_names": list(book.sheetnames),
             "row_count": len(rows), "source_row_count": len(source.rows)}
 
 
+@display_path_errors()
 def build_reports(
     *, sales_path: Path, inventory_path: Path, tms_path: Path | None,
     output_dir: Path, report_date: date, tms_warehouse_name: str = "菲律宾PH1仓",
@@ -118,16 +120,16 @@ def build_reports(
     ``tms_path=None`` is reserved for an upstream export that proved PH1 empty.
     Publication and temporary-directory cleanup belong to the outer workflow.
     """
-    output_dir = filesystem_path(output_dir)
+    output_dir = display_path(output_dir)
     labels = (("inventory-sales", f"{country_name}库存动销", "雅仓动销", "合并动销"),
               ("inventory", f"{country_name}库存列表", "雅仓库存", "合并库存"))
     paths = [output_dir / f"{label}-{report_date:%Y年%m月%d日}.xlsx" for _report, label, _source, _sheet in labels]
     with ExitStack() as stack:
-        sales = load_yacang(Path(sales_path), "inventory-sales", warehouse=yacang_warehouse)
+        sales = load_yacang(display_path(sales_path), "inventory-sales", warehouse=yacang_warehouse)
         stack.callback(sales.book.close)
-        inventory = load_yacang(Path(inventory_path), "inventory", warehouse=yacang_warehouse)
+        inventory = load_yacang(display_path(inventory_path), "inventory", warehouse=yacang_warehouse)
         stack.callback(inventory.book.close)
-        tms_headers, all_tms = load_tms(Path(tms_path) if tms_path is not None else None, tms_warehouse_name)
+        tms_headers, all_tms = load_tms(display_path(tms_path) if tms_path is not None else None, tms_warehouse_name)
         mappings = {
             "inventory-sales": SALES_MAPPING if tms_headers else {},
             "inventory": INVENTORY_MAPPING if tms_headers else {},
@@ -143,7 +145,7 @@ def build_reports(
             inventory, all_tms, INVENTORY_HEADERS, mappings["inventory"],
             inventory=True, append_skus=active_tms,
         )
-        output_dir.mkdir(parents=True, exist_ok=True)
+        ensure_dir(output_dir)
         artifacts = []
         for path, (report, _label, source_sheet_name, sheet_name), source, headers, rows in zip(
             paths, labels, (sales, inventory), (INVENTORY_SALES_DELIVERY_HEADERS, INVENTORY_HEADERS),

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startDesktopPipe } from "@lxe/desktop-protocol/local-pipe-server";
-import { takeDesktopMcpConfig } from "../../agent-cli/src/desktop-mcp";
+import { takeDesktopMcpConfig } from "../../agent-cli/src/managed-mcps";
 import { OfficialMcpConnector } from "../../../packages/agent/runtime/src/tooling/mcp";
 
 const node = process.env.LXE_OFFICE_NODE || Bun.which("node");

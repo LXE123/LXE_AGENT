@@ -2,7 +2,8 @@ import { Notice } from "../../shared/ui/notice";
 import { EmptyState, LoadingState, InlineError } from "../../shared/ui/feedback";
 import { Button, IconButton } from "../../shared/ui/button";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronRight, File, Folder, RefreshCw } from "lucide-react";
+import { ChevronRight, Folder, RefreshCw } from "lucide-react";
+import { FileTypeIcon } from "../../shared/ui/file-type-icon";
 import type { DirectoryPage, SessionFileRef } from "@lxe/desktop-protocol";
 import { ICON } from "../../shared/icon-size";
 import { WorkspaceOpenButton } from "../workspace-apps/WorkspaceOpenButton";
@@ -57,7 +58,12 @@ function Directory({ session, path, open, refresh, state, rootChanged }: { sessi
     <button className="file-tree-entry" type="button" disabled={entry.kind === "other"} title={entry.path} aria-expanded={entry.kind === "directory" ? state.tree.expanded.has(entry.path) : undefined} onClick={() => {
       if (entry.kind !== "directory") { open({ session_id: session, kind: "workspace", path: entry.path }, entry.name); return; }
       if (state.tree.expanded.has(entry.path)) state.tree.expanded.delete(entry.path); else state.tree.expanded.add(entry.path); rerender(n => n + 1);
-    }}>{entry.kind === "directory" ? <><ChevronRight size={ICON.xs} style={{ transform: state.tree.expanded.has(entry.path) ? "rotate(90deg)" : undefined }} /><Folder size={ICON.sm} /></> : <File size={ICON.sm} />}<span>{entry.name}</span></button>
+    }}>
+      {entry.kind === "directory"
+        ? <><ChevronRight size={ICON.xs} style={{ transform: state.tree.expanded.has(entry.path) ? "rotate(90deg)" : undefined }} /><Folder size={ICON.sm} /></>
+        : <FileTypeIcon name={entry.name} size={ICON.sm} />}
+      <span>{entry.name}</span>
+    </button>
     {entry.kind === "directory" && state.tree.expanded.has(entry.path) ? <Directory session={session} path={entry.path} open={open} refresh={refresh} state={state} rootChanged={rootChanged} /> : null}
   </li>)}
     {busy ? <li><LoadingState layout={page || path ? "inline" : "block"}>{t.loading}</LoadingState></li> : null}

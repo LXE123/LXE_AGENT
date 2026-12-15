@@ -110,6 +110,29 @@ module.exports = async ({js, step, settle, load, state, waitFor}) => {
     assert.equal((await current()).section, 'workbench');
     assert.equal(await js(`sessionStorage.getItem('lxe.composer-draft.' + ${JSON.stringify(id)})`), draft);
   });
+  await step('team catalog opens the selected form without changing the conversation, or drafts a taskless skill', async () => {
+    const id = (await current()).selection.selectedSessionId;
+    const draft = () => js(`sessionStorage.getItem('lxe.composer-draft.' + ${JSON.stringify(id)})`);
+    const original = await draft();
+    const writes = async () => (await state()).calls.filter(c => ['sessions.create', 'sessions.send'].includes(c.operation)).length;
+    const before = await writes();
+    await js(`${navigate}('team-skills')`); await settle();
+    await js(`behavior.useTeamSkill({requestId:'form', name:'fba-report', taskId:'capacity-report'})`);
+    await waitFor('behavior.session.navigation.route.view === "task:fba-report/capacity-report"', 'selected team task');
+    assert.equal((await current()).section, 'workbench');
+    assert.deepEqual(await js('behavior.teamUseResult()'), ['form', null]);
+    assert.equal((await current()).selection.selectedSessionId, id);
+    assert.equal(await draft(), original);
+    assert.equal(await writes(), before);
+    await js('history.back()');
+    await waitFor('behavior.session.navigation.route.section === "team-skills"', 'back to catalog');
+    await js(`behavior.useTeamSkill({requestId:'draft', name:'plain-skill'})`);
+    await waitFor('behavior.teamUseResult()?.[0] === "draft"', 'team draft');
+    assert.deepEqual(await js('behavior.teamUseResult()'), ['draft', null]);
+    assert.equal((await current()).section, 'sessions');
+    const selected = (await current()).selection.selectedSessionId;
+    assert.match(await js(`sessionStorage.getItem('lxe.composer-draft.' + ${JSON.stringify(selected)})`), /Use the plain-skill skill/);
+  });
   await step('browser back and forward retain the conversation and restore capability preference', async () => {
     const selection=(await current()).selection.selectedSessionId, viewKey=(await current()).viewKey;
     await js(`${navigate}('capabilities', 'models')`); await settle();

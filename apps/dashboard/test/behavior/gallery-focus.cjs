@@ -3,8 +3,7 @@ const { mkdirSync, writeFileSync } = require("node:fs");
 const { resolve } = require("node:path");
 const { assertFocus } = require("./focus.cjs");
 
-module.exports = async function checkFocus({ win, js, theme, load, tabTo, click, key, settle }) {
-  await load("focus", theme);
+module.exports = async function checkFocus({ win, js, theme, tabTo, click, key, settle }) {
   const outer = "--focus-shadow", inset = "--focus-shadow-inset", border = "--focus-glow-shadow";
   const ratios = {};
   async function capture(name, selector) {

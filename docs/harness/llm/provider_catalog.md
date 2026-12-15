@@ -11,7 +11,7 @@
 
 两类来源分别解析。公司模型不可用时返回配置或授权错误，不自动换用个人 Key 或本地默认模型。设备同步、加密缓存、下架与断网处理统一见 [云端接入手册](../../desktop/cloud-access.md)。
 
-使用 OpenAI 项目 Key 时，在「设置 → 模型设置 → 本地模型密钥」选择 OpenAI 并保存 Key，即可在对话栏选择 GPT-6.2 Sol、GPT-6.2 Astra 等 GPT-6 型号。独立 CLI 从数据目录的 `config/auth.json` 读取 `openai` 凭据。两个 6.2 型号均使用 272,000 tokens 的本地上下文窗口和 128,000 tokens 的最大输出，推理档位支持 low、medium、high、xhigh、max。完整列表见 [OpenAI 模型配置](../../../config/llm/providers/openai.json)。
+使用 OpenAI 项目 Key 时，在「设置 → 模型与额度 → 本地模型密钥」展开 OpenAI 并保存 Key，即可在对话栏选择 GPT-6.2 Sol、GPT-6.2 Astra 等 GPT-6 型号。独立 CLI 从数据目录的 `config/auth.json` 读取 `openai` 凭据。两个 6.2 型号均使用 272,000 tokens 的本地上下文窗口和 128,000 tokens 的最大输出，推理档位支持 low、medium、high、xhigh、max。完整列表见 [OpenAI 模型配置](../../../config/llm/providers/openai.json)。
 
 内置型号通过目录的 `display_name` 指定桌面显示名称。会话偏好、自动化任务和供应商请求都使用目录中的原始模型 ID，例如 `gpt-6.2-sol`。
 
@@ -43,7 +43,7 @@ Desktop 优先使用 v3，兼容 v2 和旧格式。定义版本与凭据版本�
 
 ## 选择与生效
 
-在「设置 → 模型设置 → 本地模型密钥」选择 Google 并保存个人 Key。聊天输入栏的模型菜单会出现 `gemini-4-hydrogen`、`gemini-4-argon` 和 `gemini-4-carbon`。桌面和指向同一数据目录的独立 agentcli 共用 `config/auth.json` 的 `google` 凭据。
+在「设置 → 模型与额度 → 本地模型密钥」展开 Google 并保存个人 Key。聊天输入栏的模型菜单会出现 `gemini-4-hydrogen`、`gemini-4-argon` 和 `gemini-4-carbon`。桌面和指向同一数据目录的独立 agentcli 共用 `config/auth.json` 的 `google` 凭据。
 
 首次保存 Google Key 时默认选择 Hydrogen 和 high 推理档位。Argon 与 Carbon 的型号默认档位为 medium。三者均支持 low、medium、high，Hydrogen 另支持 xhigh。
 

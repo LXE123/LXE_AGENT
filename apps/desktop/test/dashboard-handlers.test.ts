@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { DESKTOP_MCP_NAME, type DashboardRpcCall, type DashboardRpcOperation } from "@lxe/desktop-protocol";
+import type { DashboardRpcCall, DashboardRpcOperation } from "@lxe/desktop-protocol";
 import { DASHBOARD_HANDLERS, type DashboardHandlerContext, type DashboardHandler } from "../src/main/gateway/dashboard-handlers";
 
 // How the Gateway orders these handlers around agentcli readiness is checked in fixtures/automation-stop.electron.ts.
@@ -118,13 +118,6 @@ test("a model default that cannot be saved fails a global change but not a conve
   expect(await call("models.update", { provider: "p", model: "m", remember_default: false })(context)).toEqual(model);
 });
 
-test("Desktop's own MCP switch stays in Desktop while other MCP servers go to agentcli", async () => {
-  const seen: string[] = [];
-  const context = {
-    runtime: { dashboardCall: async (rpc: { input: { name: string } }) => { seen.push(`agentcli ${rpc.input.name}`); return {}; } },
-    automations: { setMcpEnabled: async (enabled: boolean) => { seen.push(`desktop ${enabled}`); return {}; } },
-  };
-  await call("mcp.servers.update", { name: DESKTOP_MCP_NAME, enabled: false })(context);
-  await call("mcp.servers.update", { name: "github", enabled: true })(context);
-  expect(seen).toEqual(["desktop false", "agentcli github"]);
+test("Desktop forwards all MCP switch updates to agentcli", () => {
+  expect(DASHBOARD_HANDLERS["mcp.servers.update"]).toBeUndefined();
 });

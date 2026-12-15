@@ -6,6 +6,8 @@ from openpyxl import load_workbook
 
 from replenishment_cases import STORE, batch, cli, edit_cell, generate, product
 
+pytestmark = pytest.mark.xdist_group("office")
+
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):

@@ -1,5 +1,5 @@
 import { createLogger } from "@lxe/core";
-import { DESKTOP_MCP_NAME, type AgentDashboardRpcCall, type CredentialSource } from "@lxe/desktop-protocol";
+import type { AgentDashboardRpcCall, CredentialSource } from "@lxe/desktop-protocol";
 import { publicDashboardChannelHealth } from "../dashboard-channel-health";
 import type { DashboardHandler, DashboardHandlers } from "./context";
 
@@ -29,12 +29,6 @@ function rememberModelChoice<O extends "models.update" | "models.thinking.update
 }
 
 export const settingsHandlers: DashboardHandlers = {
-  "mcp.servers.update": async (call, { runtime, automations }) => {
-    if (call.input.name !== DESKTOP_MCP_NAME) return runtime.dashboardCall(call);
-    if (!automations) throw new Error("Desktop automations are unavailable");
-    return automations.setMcpEnabled(call.input.enabled);
-  },
-
   "channels.health": async (_call, { parts }) => {
     const items = publicDashboardChannelHealth(await parts.channels.healthSnapshot());
     return { items, total: Object.keys(items).length };

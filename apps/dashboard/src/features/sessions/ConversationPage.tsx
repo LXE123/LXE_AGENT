@@ -1,6 +1,5 @@
 import type { ComponentProps } from "react";
 import { FilePreviewLayout } from "../file-preview/Sidebar";
-import { useUiText } from "../../shared/i18n";
 import { SessionDetailView } from "./view";
 import { WorkspaceControl } from "./workspaces";
 import type { SessionWorkspace } from "./use-session-workspace";
@@ -14,12 +13,11 @@ type Props = Readonly<{
     "loadOlder" | "loadNewer" | "visibleGroupsChanged" | "jumpToLatest" | "followingChanged" |
     "forkConversation" | "sendConversation" | "stopConversation" | "openConversationFile" | "revealConversationFile" | "openConversationAttachment">;
   model: Readonly<Pick<ComponentProps<typeof SessionDetailView>,
-    "currentModel" | "models" | "modelLoading" | "modelSaving" | "thinkingSaving" | "onModelChange" | "onThinkingLevelChange">>;
-  setupComplete: boolean;
+    "currentModel" | "models" | "modelSetup" | "runtimeUnavailableMessage" | "modelLoading" | "modelSaving" |
+    "thinkingSaving" | "onModelChange" | "onThinkingLevelChange">>;
 }>;
 
-export function ConversationPage({ selection, conversation, workspace, actions, model, setupComplete }: Props) {
-  const t = useUiText();
+export function ConversationPage({ selection, conversation, workspace, actions, model }: Props) {
   const { selectedSessionId, newConversation, selectedSession } = selection;
   const dashboardRuntimeReady = conversation.runtimeReady;
   return (
@@ -42,9 +40,6 @@ export function ConversationPage({ selection, conversation, workspace, actions, 
           {...model}
           newConversation={newConversation}
           runtimeReady={dashboardRuntimeReady}
-          runtimeUnavailableMessage={setupComplete
-            ? t.conversation.unavailable
-            : t.conversation.modelUnavailable}
           onLoadOlder={actions.loadOlder}
           onLoadNewer={actions.loadNewer}
           onVisibleGroups={actions.visibleGroupsChanged}

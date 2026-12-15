@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { toolOperationPresentation } from "../../../src/features/sessions/conversation";
+import { summarizeTools, toolOperationPresentation } from "../../../src/features/sessions/conversation";
 import { composeConversationRows, projectConversationHistory } from "../../../src/features/sessions/presentation";
 import { answer, detail, liveTurn, meta, thinking, tool, user } from "./conversation-fixture";
 
@@ -41,4 +41,29 @@ test.each([
   ["send_files","/tmp/report.csv","send","report.csv"],["codemode","private detail","tool","codemode"],
 ])("presents %s with its runtime detail", (name, detail, action, target)=>{
   expect(toolOperationPresentation(tool("id",name,{detail}).tool)).toMatchObject({action,target});
+});
+
+test("tool summaries combine repeated actions, keep just file names and count hidden actions", () => {
+  const steps = [
+    tool("a", "exec", { detail: "sensitive command".repeat(3000) }),
+    tool("b", "read", { detail: "C:\\project\\README.md" }),
+    tool("c", "exec", { status: "error" }),
+    tool("d", "write", { detail: "/tmp/report.txt" }),
+    tool("e", "grep", { status: "running" }),
+  ].map(row => row.tool);
+  expect(summarizeTools(steps)).toEqual({
+    actions: [{ action: "run", count: 2 }, { action: "read", count: 1, target: "README.md" }],
+    more: 2, failures: 1, running: true,
+  });
+});
+
+test("tool summaries never guess file names from multi-file sends, search text or unknown tools", () => {
+  const sent = tool("a", "send_files", { detail: "one.txt\ntwo.txt" });
+  const custom = tool("b", "inventory_check", { detail: "internal detail" });
+  expect(summarizeTools([sent.tool, custom.tool]).actions).toEqual([
+    { action: "send", count: 1 }, { action: "tool", count: 1, target: "inventory_check" },
+  ]);
+  const reads = ["a", "b"].map(file => tool(file, "read", { detail: file }).tool);
+  expect(summarizeTools([...reads, tool("search", "grep", { detail: "private query" }).tool]).actions)
+    .toEqual([{ action: "read", count: 2 }, { action: "search", count: 1 }]);
 });

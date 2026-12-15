@@ -1,4 +1,4 @@
-import { answer, detail, meta, thinking, tool, user } from "./conversation-fixture";
+import { answer, detail, liveTurn, meta, thinking, tool, user } from "./conversation-fixture";
 // Local browser acceptance fixture. No IPC, model request, or production session is used.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useSessionConversationQuery } from "../../../src/api/queries";
@@ -44,6 +44,31 @@ function QueryProbe(){
     <span id="query-result">{JSON.stringify({requested:session,actual:query.data?.session.session_id,loading:query.isFetchingPreviousPage,oldest:query.data?.messages_page.oldest_cursor})}</span></div>;
 }
 const noop = async () => {};
+function SteeringFixture() {
+  const stages = ["activity", "receipt", "reply", "history"] as const;
+  const [stage, setStage] = useState<typeof stages[number] | "pending">("pending");
+  const original = user("original", "Create a drawing");
+  const steps = [thinking("plan", "Checking the layout"), tool("draw", "write"), tool("check", "read")];
+  const inserted = user("followup", "How far along?", { steering: true });
+  const content = [...steps, inserted, thinking("review", "Checking progress"), answer("reply", "Almost finished.")];
+  const live = liveTurn(stage === "reply" ? content : steps, {
+    client_message_id: "original",
+    steering: stage === "pending" ? [] : [{ client_message_id: "followup", message_id: "m2", text: inserted.text, created_at: 1100 }],
+  });
+  const rows = stage === "history"
+    ? conversationRows(detail([original, ...content], [meta()]), [], [])
+    : conversationRows(detail([original]), [live], [{
+      pendingId: "followup", sessionId: "fixture", text: inserted.text, createdAt: 1100, attachments: [],
+      ...((stage === "receipt" || stage === "reply") && { turnId: "turn", steering: true }),
+    }]);
+  return <div style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
+    <div>{stages.map(name => <button key={name} onClick={() => setStage(name)}>{name}</button>)}</div>
+    <ConversationWindow rows={rows} hasOlder={false} hasNewer={false} loadOlder={noop} loadNewer={noop}
+      jumpToLatest={noop} onVisibleGroups={noop} pageError=""
+      renderRow={row => <UnifiedConversationRow row={row} expanded={false} onToggle={noop}
+        onOpenFile={noop} onRevealFile={noop} onOpenAttachment={noop} />} />
+  </div>;
+}
 function Fixture({wheel = false}: {wheel?: boolean}) {
   const [data,setData]=useState(() => {
     const initial = page(990, 1000);
@@ -190,5 +215,5 @@ function PaginationFixture() {
 }
 const fixtureRoot=createRoot(document.getElementById("root")!);
 const fixtureParams = new URLSearchParams(location.search);
-fixtureRoot.render(<QueryClientProvider client={queryClient}>{fixtureParams.has("run-history") ? <RunHistoryFixture /> : fixtureParams.has("pagination") ? <PaginationFixture /> : fixtureParams.has("compaction") ? <CompactionFixture /> : <Fixture wheel={fixtureParams.has("wheel")} />}</QueryClientProvider>);
+fixtureRoot.render(<QueryClientProvider client={queryClient}>{fixtureParams.has("steering") ? <SteeringFixture /> : fixtureParams.has("run-history") ? <RunHistoryFixture /> : fixtureParams.has("pagination") ? <PaginationFixture /> : fixtureParams.has("compaction") ? <CompactionFixture /> : <Fixture wheel={fixtureParams.has("wheel")} />}</QueryClientProvider>);
 if (import.meta.hot) import.meta.hot.dispose(()=>fixtureRoot.unmount());

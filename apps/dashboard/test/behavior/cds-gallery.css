@@ -7,7 +7,8 @@ body.cds-gallery-body { margin: 0; height: auto; overflow: auto; background: #fc
 .gallery-header h1 { margin: 0; font-size: 32px; font-weight: 600; letter-spacing: -.8px; }
 .gallery-description { margin: 12px 0 0; color: var(--text-soft); line-height: 1.7; }
 .gallery-toolbar { display: flex; align-items: center; justify-content: space-between; margin-top: 36px; border-bottom: 1px solid var(--border); }
-.gallery-toolbar nav { display: flex; gap: 24px; }
+.gallery-toolbar nav { display: flex; flex-wrap: wrap; gap: 0 var(--space-16); }
+.gallery-reset { flex: none; margin-inline-start: var(--space-12); }
 .gallery-toolbar nav button, .gallery-reset { padding: 12px 0; border: 0; border-radius: 0; background: transparent; color: var(--text-soft); font: inherit; cursor: pointer; }
 .gallery-toolbar nav button { border-bottom: 2px solid transparent; }
 .gallery-toolbar nav button[aria-current] { color: var(--text); border-bottom-color: var(--accent); }
@@ -16,8 +17,10 @@ body.cds-gallery-body { margin: 0; height: auto; overflow: auto; background: #fc
 .gallery-shell :is(button, a, summary):focus-visible { outline: 1px solid transparent; outline-offset: 0; box-shadow: var(--focus-shadow); }
 .gallery-explanation { display: flex; align-items: baseline; gap: 14px; margin: 22px 0 18px; font-size: 13px; line-height: 1.7; }
 .gallery-explanation p { margin: 0; color: var(--text-soft); }
+.gallery-explanation .ui-segmented { flex: none; margin-inline-start: auto; }
 .gallery-reuse { flex-shrink: 0; color: var(--text); }
 .gallery-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.gallery-pair:has(.gallery-pane[hidden]) { grid-template-columns: minmax(0, 1fr); }
 .gallery-pane { overflow: hidden; border-radius: 12px; border: 1px solid rgb(11 11 11 / 10%); background: white; }
 .gallery-pane h2 { display: flex; justify-content: space-between; align-items: center; margin: 0; padding: 16px 20px; border-bottom: 1px solid rgb(11 11 11 / 10%); font-size: 14px; font-weight: 600; color: #0b0b0b; }
 .gallery-pane h2 small { font-size: 11px; font-weight: 400; color: #52514e; }
@@ -39,6 +42,9 @@ body.cds-sample-body { margin: 0; min-height: 0; height: auto; overflow: auto; b
 .gallery-stack { display: grid; gap: 16px; padding-top: 16px; border-top: 1px solid var(--fill); }
 .app-sidebar.gallery-sidebar { position: relative; inset: auto; width: 100%; height: auto; max-height: none; padding: 12px; border-radius: 8px; border: 0; transform: none; }
 .gallery-sidebar .sidebar-session-section { min-height: 0; }
+.gallery-navigation-options { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-bottom: var(--space-16); }
+.gallery-sidebar[data-width] { margin-inline: auto; }
+.gallery-sidebar[data-width="narrow"] { max-width: 260px; }
 .conversation-feed.gallery-tools { display: block; width: 100%; max-width: none; padding: 12px; margin: 0; overflow: visible; border-radius: 8px; background: var(--bg); }
 .gallery-tool-case + .gallery-tool-case { margin-top: 18px; }
 .sample-caption { margin: 0 0 6px; color: var(--text-soft); font-size: 12px; }
@@ -71,7 +77,20 @@ body.cds-sample-body { margin: 0; min-height: 0; height: auto; overflow: auto; b
 .gallery-file-list { display: grid; gap: var(--space-12); }
 .gallery-raised-row { display: flex; justify-content: space-between; gap: var(--space-8); }
 .gallery-file-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
-.gallery-toolbar nav { flex-wrap: wrap; }
+:root[data-theme] body:is(.sample-composer, .sample-conversation, .sample-preview, .sample-dashboard) { background: var(--bg); }
+.gallery-composer-options, .gallery-conversation-options, .gallery-composer-actions, .gallery-preview-options {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8);
+}
+.gallery-composer-options .ui-select, .gallery-conversation-options .ui-select { width: 9em; margin-inline-end: auto; }
+.gallery-preview { height: 490px; margin: var(--space-16) auto 0; }
+.gallery-preview[data-width="narrow"] { max-width: 320px; }
+.gallery-preview-files { display: flex; flex-direction: column; align-items: start; gap: var(--space-8); padding: var(--space-16); }
+.gallery-conversation { display: flex; flex-direction: column; height: 560px; margin: var(--space-16) auto 0; }
+.gallery-conversation[data-width="narrow"] { max-width: 360px; }
+.gallery-composer { margin: var(--space-24) auto 0; max-width: var(--assistant-content-width); }
+.gallery-composer[data-width="narrow"] { max-width: 300px; }
+.conversation-feed.gallery-composer-feed { display: block; width: 100%; padding: 0; margin: 0; overflow: visible; }
+.gallery-composer-actions { margin: var(--space-8) 0 var(--space-24); color: var(--text-soft); font-size: var(--font-size-small); }
 .gallery-tabs { display: grid; gap: var(--space-16); width: min(100%, 32ch); }
 .gallery-tabs p { margin: 0; }
 .gallery-tables { display: grid; gap: var(--space-20); max-width: 36rem; }
@@ -87,3 +106,24 @@ body.cds-sample-body { margin: 0; min-height: 0; height: auto; overflow: auto; b
 }
 .gallery-focus-navigation .app-navigation { height: auto; padding-block: var(--space-12); }
 .gallery-focus-navigation .sample-intro, .gallery-focus-navigation .sample-gap { display: none; }
+
+.gallery-dashboard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.gallery-dashboard > :first-child { justify-self: start; }
+.gallery-dashboard .gallery-settings.desktop-settings-modal {
+  display: grid; width: 100%; height: 540px; max-height: none; overflow: hidden;
+}
+.gallery-dashboard .gallery-settings .desktop-settings-workspace { grid-template-columns: 148px minmax(0, 1fr); }
+.gallery-dashboard .gallery-settings .desktop-settings-content { padding: 20px; }
+.gallery-dashboard .skill-task-form { max-width: 380px; }
+
+/* A side-by-side sample iframe can be narrower than the app's minimum window. */
+@media (max-width: 440px) {
+  body.sample-dashboard { min-width: 0; }
+  .sample-dashboard .sample-root { padding: 10px; }
+  .gallery-dashboard .gallery-settings.desktop-settings-modal { height: 660px; }
+  .gallery-dashboard .gallery-settings .desktop-settings-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .gallery-dashboard .gallery-settings .desktop-settings-content { padding: 16px; overflow-wrap: anywhere; }
+}

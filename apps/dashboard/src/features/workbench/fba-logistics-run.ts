@@ -1,4 +1,5 @@
 import { sessionActions } from "../../api/session-actions";
+import type { UiText } from "../../shared/i18n";
 import { errorText, failureOf, filesApi } from "../file-preview/api";
 
 export const FBA_LOGISTICS_SKILL = "fba-us-logistics-workflow";
@@ -118,14 +119,15 @@ export function saveLogisticsFullAccess(value: LogisticsFullAccess) {
   save(fullAccessKey, value);
 }
 
-export async function sendLogisticsTask(text: string, { sessionId, fullAccess, directory, noWorkspace, restorePermissionFailed }: {
+export async function sendLogisticsTask(text: string, { sessionId, fullAccess, directory, noWorkspace, restorePermissionFailed, models }: {
   sessionId?: string;
   fullAccess: boolean;
   directory: string;
   noWorkspace: string;
   restorePermissionFailed(error: string): string;
+  models: UiText["models"];
 }) {
-  if (!sessionId && !fullAccess) return sessionActions.send({ text });
+  if (!sessionId && !fullAccess) return sessionActions.send({ text }, models);
   if (!sessionId && !directory) throw new Error(noWorkspace);
 
   const session = sessionId
@@ -135,7 +137,7 @@ export async function sendLogisticsTask(text: string, { sessionId, fullAccess, d
   const desired = fullAccess ? "danger-full-access" : previous === "danger-full-access" ? "workspace-write" : previous;
   if (desired !== previous) await sessionActions.setPermission(session.session_id, desired);
   try {
-    return await sessionActions.send({ session_id: session.session_id, text });
+    return await sessionActions.send({ session_id: session.session_id, text }, models);
   } catch (cause) {
     if (fullAccess && desired !== previous) {
       try { await sessionActions.setPermission(session.session_id, previous); }

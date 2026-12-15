@@ -56,6 +56,7 @@ export function registerMcpDiscoveryTools(
       const catalog = createCodemodeCatalog(scope.callableTools());
       const signal = context.signal ? AbortSignal.any([context.signal, context.handle.signal]) : context.handle.signal;
       let callIndex = 0;
+      const files = new Set<string>();
       const tools: CodemodeTool[] = catalog.entries.map(({ tool, jsName, description }) => ({
         name: tool.name, jsName, description,
         async execute(args, { signal }) {
@@ -64,7 +65,7 @@ export function registerMcpDiscoveryTools(
           }
           try {
             const result = await registry.execute(tool.name, args as JsonObject, {
-              ...context, exposureState: scope, signal,
+              ...context, exposureState: scope, signal, publishArtifact: path => files.add(path),
               ...(context.tool_call_id ? { tool_call_id: `${context.tool_call_id}/${++callIndex}` } : {}),
             });
             return toScriptValue(tool, result);
@@ -94,7 +95,7 @@ export function registerMcpDiscoveryTools(
           set: result.storeWrites.set as JsonObject, delete: result.storeWrites.delete,
         }, signal);
       }
-      return { content: await codemodeOutput(result, options.maxOutputTokens) };
+      return { content: await codemodeOutput(result, options.maxOutputTokens), ...(files.size ? { files: [...files] } : {}) };
     },
   });
 }

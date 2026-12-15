@@ -98,6 +98,7 @@ export class AccountCloudClient implements CloudContextQuery, NativeCloudClient 
       throw new CloudHttpError(detail, response.status, `HTTP ${response.status}: ${detail.diagnostic}`);
     }
     try { return JSON.parse(text); }
-    catch (error) { throw new Error(parseCloudError(String(error), [token]).diagnostic); }
+    // JSON parser diagnostics may quote plaintext credential fragments.
+    catch { throw new Error("Invalid account cloud JSON response"); }
   }
 }

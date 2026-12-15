@@ -13,6 +13,7 @@ from services.philippines_reports.errors import PhilippinesReportError
 from services.philippines_reports.sources import INVENTORY_HEADERS
 from services.philippines_reports.workbooks import build_reports
 from services.yacang.validation import INVENTORY_SALES_DELIVERY_HEADERS
+from shared.filesystem import copy_file, filesystem_path, open_file
 
 
 @pytest.fixture
@@ -39,6 +40,19 @@ def _edit(path, field, value, *, row=2):
                     empty.value = ""
         book.save(path)
         return cell.data_type if field != "duplicate" else None
+
+
+def test_long_path_report_pair_keeps_readable_display_paths(long_dir, ph_files):
+    sources = {key.replace("_file", "_path"): copy_file(value, long_dir / Path(value).name)
+               for key, value in ph_files().items()}
+    output = long_dir / "reports"
+    built = build_reports(**sources, output_dir=filesystem_path(output), report_date=date(2026, 11, 5))
+    assert len(built["artifacts"]) == 2
+    for artifact in built["artifacts"]:
+        assert Path(artifact["path"]).parent == output
+        with open_file(artifact["path"]) as source, closing(load_workbook(source)) as book:
+            assert book.sheetnames == artifact["sheet_names"]
+            assert book.worksheets[1].max_row == artifact["row_count"] + 1
 
 
 def test_matching_fields_added_and_source_only_rows_follow_business_order(ph_files, ph_rows, build):

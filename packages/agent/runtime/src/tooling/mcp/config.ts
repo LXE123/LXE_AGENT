@@ -58,12 +58,13 @@ function readOrEmpty(path: string): Record<string, unknown> {
 }
 
 export function loadMcpConfig(path: string, env: Environment, defaultCwd = ""): McpConfig {
+  let config: McpConfig;
   try {
-    const config = parseMcpConfig(readOrEmpty(path), env, defaultCwd);
-    return { ...config, errors: config.errors?.map(error => `${path}: ${error}`) ?? [] };
+    config = parseMcpConfig(readOrEmpty(path), env, defaultCwd);
   } catch (error) {
-    return { servers: [], errors: [`${path}: ${mcpFailureText(error)}`] };
+    config = { servers: [], errors: [mcpFailureText(error)] };
   }
+  return { ...config, errors: config.errors?.map(error => `${path}: ${error}`) ?? [] };
 }
 
 function parseMcpConfig(root: Record<string, unknown>, env: Environment, defaultCwd: string, strict = false): McpConfig {
@@ -77,6 +78,7 @@ function parseMcpConfig(root: Record<string, unknown>, env: Environment, default
         if (!/^[A-Za-z0-9_-]+$/.test(name)) throw new Error(`invalid MCP server name: ${name}`);
         const config = object(raw, `server ${name}`);
         if (config.enabled !== undefined && typeof config.enabled !== "boolean") throw new Error(`MCP ${name}.enabled must be a boolean`);
+        if (config.shared !== undefined && typeof config.shared !== "boolean") throw new Error(`MCP ${name}.shared must be a boolean`);
         for (const field of ["args", "enabled_tools", "disabled_tools", "enabledTools", "disabledTools"]) {
           if (config[field] !== undefined && (!Array.isArray(config[field]) || !(config[field] as unknown[]).every(item => typeof item === "string"))) {
             throw new Error(`MCP ${name}.${field} must be an array of strings`);
@@ -103,6 +105,7 @@ function parseMcpConfig(root: Record<string, unknown>, env: Environment, default
         const parsed: McpServerConfig = {
           name,
           enabled: config.enabled === true,
+          ...(config.shared === true && { shared: true }),
           transport,
           protocolMode,
           command: resolvePlaceholders(String(config.command ?? "").trim(), env, `${name}.command`),
@@ -186,7 +189,7 @@ export function removeMcpServer(path: string, name: string): void {
 }
 
 export function setMcpServerEnabled(path: string, serverName: string, enabled: boolean): void {
-  const root = readMcpConfigDocument(path);
+  const root = readOrEmpty(path);
   const rootKey = root.mcpServers !== undefined ? "mcpServers" : "servers";
   const servers = mapping(root[rootKey]);
   const server = mapping(servers[serverName]);

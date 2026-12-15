@@ -7,16 +7,32 @@ import unicodedata
 import uuid
 from contextlib import ExitStack
 from datetime import datetime
-from pathlib import Path
 
 from shared.datasets import dataset_dir
-from shared.process_lock import interprocess_lock
+from shared.filesystem import ensure_dir, path_exists, replace_path, resolve_display_path
+from shared.process_lock import InterProcessLockTimeout, interprocess_lock
+from shared.repository import state_root
 from .client import FIELDS, FILTERS, TmsClient, TmsError, diagnostic
 from .workbooks import atomic_bytes, coverage, merge_inventory_export, read_workbook, write_merged
 
 
 # Confirmed by the user's PH1/VN1 list and export requests (2026-10-16).
 WAREHOUSE_IDS = {"PH1": 12107, "VN1": 12831}
+ACCOUNT_WAIT_SECONDS = 120
+
+
+def _lock_account(locks, account_id, on_event):
+    path = state_root() / "db" / "lxeskill" / "mabang_tms" / f"{account_id}.lock"
+    try:
+        locks.enter_context(interprocess_lock(path, timeout_seconds=0))
+        return
+    except InterProcessLockTimeout:
+        on_event({"stage": "waiting_for_account",
+                  "message": f"马帮 TMS：正在等待同一账号的导出完成，最多等待 {ACCOUNT_WAIT_SECONDS} 秒"})
+    try:
+        locks.enter_context(interprocess_lock(path, timeout_seconds=ACCOUNT_WAIT_SECONDS))
+    except InterProcessLockTimeout as exc:
+        raise TmsError("tms_export_busy", f"马帮 TMS 同账号导出等待超时。{exc}") from exc
 
 
 def warehouse_selection(arguments):
@@ -108,13 +124,17 @@ def run_with_events(arguments, on_event):
         warehouse, warehouse_id = warehouse_selection(arguments)
         if not account or not password:
             raise TmsError("credentials_missing", "请在桌面马帮 TMS 设置中配置账号和密码")
-        account_id = hashlib.sha256(account.encode()).hexdigest()
-        root = dataset_dir("mabang_tms_exports", account_id)
-        root.mkdir(parents=True, exist_ok=True)
-        locks.enter_context(interprocess_lock(root / ".export.lock", timeout_seconds=0))
-        folder = root / uuid.uuid4().hex
-        folder.mkdir()
+        # Start the 15-minute budget before waiting. Login requires both locks.
         client = TmsClient(account, password)
+        account_id = hashlib.sha256(account.encode()).hexdigest()
+        _lock_account(locks, account_id, on_event)
+        # Older CLIs only take the workspace-local lock.
+        root = ensure_dir(dataset_dir("mabang_tms_exports", account_id))
+        locks.enter_context(interprocess_lock(root / ".export.lock", timeout_seconds=0))
+        # Shorten only new output paths. Older CLIs still lock the full account digest.
+        output_root = ensure_dir(dataset_dir("mabang_tms_exports", account_id[:12]))
+        folder = output_root / uuid.uuid4().hex[:12]
+        ensure_dir(folder, parents=False, exist_ok=False)
         client.login()
         on_event({"stage": "authenticated", "message": "马帮 TMS：登录成功"})
         for page in range(1, 101):
@@ -152,7 +172,7 @@ def run_with_events(arguments, on_event):
             # multiple XLS rows and must not multiply its inventory quantity.
             movement_records.extend(records)
             exported.update(ids)
-            batches.append({"page": page, "record_count": len(ids), "row_count": len(batch_rows), "raw_path": str(raw)})
+            batches.append({"page": page, "record_count": len(ids), "row_count": len(batch_rows), "raw_path": str(resolve_display_path(raw))})
             on_event({"stage": "downloaded", "message": f"马帮 TMS：第 {page} 批已校验，累计 {len(exported)}/{total} 条接口记录"})
             client.check_budget()
             if len(seen) == total:
@@ -183,7 +203,7 @@ def run_with_events(arguments, on_event):
                     path = folder / f"马帮TMS-商品-{warehouse_name}{partial}-{timestamp}.xlsx"
                     write_merged(path, headers, group_rows)
                     published_rows.extend(group_rows)
-                    artifacts.append({"path": str(path.resolve()), "warehouse": actual_warehouse,
+                    artifacts.append({"path": str(resolve_display_path(path)), "warehouse": actual_warehouse,
                                       "row_count": len(group_rows), "sheet_names": ["商品"], "kind": label})
                     partial_paths.append(folder / f"马帮TMS-商品-{warehouse_name}-部分导出-{timestamp}.xlsx")
         except Exception as exc:
@@ -196,13 +216,13 @@ def run_with_events(arguments, on_event):
             for artifact, partial_path in zip(artifacts, partial_paths):
                 if artifact["kind"] == "合并":
                     try:
-                        if partial_path.exists():
+                        if path_exists(partial_path):
                             raise FileExistsError(f"部分导出目标已存在: {partial_path}")
-                        Path(artifact["path"]).rename(partial_path)
+                        replace_path(artifact["path"], partial_path)
                     except OSError as mark_error:
                         failure["partial_marking_error"] = client.safe(f"{type(mark_error).__name__}: {mark_error}") if client else diagnostic(f"{type(mark_error).__name__}: {mark_error}", (account, password))
                         continue
-                    artifact.update(path=str(partial_path.resolve()), kind="部分导出")
+                    artifact.update(path=str(resolve_display_path(partial_path)), kind="部分导出")
                 retained.append(artifact)
             artifacts = retained
             if partial_paths:

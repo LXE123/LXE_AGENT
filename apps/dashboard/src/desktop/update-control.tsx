@@ -1,3 +1,4 @@
+import { observeActivity } from "../shared/motion";
 import { Tooltip } from "../shared/ui/tooltip";
 import { Button } from "../shared/ui/button";
 import {useEffect,useRef,useState} from "react";
@@ -68,7 +69,7 @@ export function UpdateControl({manual=false,checkRequest=0}:{manual?:boolean;che
      <button type="button" className="lxe-update-manual-button" disabled={busy||working}
       aria-label={noUpdate?`${manualLabel} · ${t.check}`:manualLabel}
       onClick={()=>{if(ready||available||state.phase==="error")setOpen(true);else void action();}}>
-      {working?<svg aria-hidden="true" viewBox="0 0 32 32" className={"lxe-update-ring"+(percent===undefined?" is-spinning":"")}>
+      {working?<svg ref={percent===undefined?observeActivity:undefined} aria-hidden="true" viewBox="0 0 32 32" className={"lxe-update-ring"+(percent===undefined?" is-spinning":"")}>
        <circle cx="16" cy="16" r="13" className="ring-track"/>
        <circle cx="16" cy="16" r="13" className="ring-progress" pathLength="100" strokeDasharray="100" strokeDashoffset={percent===undefined?72:100-percent}/>
       </svg>:state.phase==="error"?<AlertCircle size={ICON.sm}/>:noUpdate?<Check size={ICON.sm}/>:<RefreshCw size={ICON.sm}/>}
@@ -79,7 +80,7 @@ export function UpdateControl({manual=false,checkRequest=0}:{manual?:boolean;che
    <span className="lxe-update-slot">
     <Tooltip content={label}>
       <button type="button" className={"lxe-update-button"+(ready?" is-ready":"")+(ring?" is-working":"")} aria-label={label} onClick={()=>setOpen(true)}>
-       {ring?<svg aria-hidden="true" viewBox="0 0 32 32" className={"lxe-update-ring"+(percent===undefined?" is-spinning":"")}>
+       {ring?<svg ref={percent===undefined?observeActivity:undefined} aria-hidden="true" viewBox="0 0 32 32" className={"lxe-update-ring"+(percent===undefined?" is-spinning":"")}>
         <circle cx="16" cy="16" r="13" className="ring-track"/>
         <circle cx="16" cy="16" r="13" className="ring-progress" pathLength="100" strokeDasharray="100"
          strokeDashoffset={percent===undefined?72:100-percent}/>

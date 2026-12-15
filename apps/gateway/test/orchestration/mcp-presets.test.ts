@@ -85,6 +85,6 @@ test("a malformed user file is logged with its actual error, left untouched, and
 test("a Harness started without desktop presets does not install product services", async () => {
   const f = fixture();
   await f.runtime.start();
-  expect((await f.runtime.dashboardCall({ operation: "mcp.servers.list", input: {} })).items).toEqual([]);
+  expect((await f.runtime.dashboardCall({ operation: "mcp.servers.list", input: {} })).items.map(item => item.name)).toEqual(["imagegen", "videogen"]);
   expect(existsSync(f.configPath)).toBe(false);
 });

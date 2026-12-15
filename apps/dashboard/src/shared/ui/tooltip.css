@@ -25,11 +25,19 @@
 .ui-tooltip[data-placement="bottom"] { position-area: bottom; }
 .ui-tooltip[data-placement="left"] { position-area: left; }
 .ui-tooltip[data-placement="right"] { position-area: right; }
+.ui-tooltip[data-preview] {
+  position-area: top span-all;
+  justify-self: anchor-center;
+  width: min(320px, calc(100vw - var(--space-24)));
+  max-width: none;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--surface-popover);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+}
 
 @starting-style {
   .ui-tooltip:popover-open { opacity: 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ui-tooltip { transition: none; }
 }

@@ -269,7 +269,7 @@ export function FbaLogisticsWorkbench({ ready, defaultDirectory, onBack, onOpenS
   onOpenSession(session: SessionPayload, turnId: string): Promise<void>;
   onInstallSkill(): void;
 }) {
-  const { fbaLogistics: copy, skillTask: common } = useUiText();
+  const { fbaLogistics: copy, skillTask: common, models } = useUiText();
   const desktop = Boolean(window.lxe?.desktop);
   const enabled = desktop && ready;
   const skills = useUserSkillsQuery();
@@ -393,7 +393,7 @@ export function FbaLogisticsWorkbench({ ready, defaultDirectory, onBack, onOpenS
 
   const sendTask = (text: string, sessionId?: string) => sendLogisticsTask(text, {
     sessionId, fullAccess: fullAccess.enabled, directory: defaultDirectory,
-    noWorkspace: common.noWorkspace, restorePermissionFailed: common.restorePermissionFailed,
+    noWorkspace: common.noWorkspace, restorePermissionFailed: common.restorePermissionFailed, models,
   });
 
   const loadStores = () => act(async () => {

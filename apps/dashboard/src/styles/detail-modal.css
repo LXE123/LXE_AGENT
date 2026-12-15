@@ -147,11 +147,6 @@ pre {
     display: none;
   }
 
-  .desktop-onboarding {
-    padding: 52px var(--space-20) var(--space-24);
-  }
-
-  .desktop-onboarding-card,
   .desktop-settings-modal {
     border-radius: var(--radius-xl);
   }
@@ -165,7 +160,7 @@ pre {
     background: var(--scrim);
   }
 
-  .app-sidebar.is-expanded {
+  .app-sidebar:is(.is-expanded, [data-docked]) {
     position: fixed;
     z-index: calc(var(--layer-frame) + 4);
     top: 48px;
@@ -186,10 +181,6 @@ pre {
 }
 
 @media (max-width: 620px) {
-  .desktop-onboarding {
-    padding-inline: var(--space-12);
-  }
-
   .desktop-log-directory {
     align-items: stretch;
     flex-direction: column;

@@ -87,6 +87,7 @@ export function createDesktopBridge(
       getUsageBalance: () => ipc.invoke(IPC_CHANNELS.getUsageBalance),
       getSetupState: () => ipc.invoke(IPC_CHANNELS.getSetupState),
       saveSetup: (input) => ipc.invoke(IPC_CHANNELS.saveSetup, input),
+      selectMediaSource: (kind, source) => ipc.invoke(IPC_CHANNELS.selectMediaSource, kind, source),
       saveLocalModelCredential: (input) => ipc.invoke(IPC_CHANNELS.saveLocalModelCredential, input),
       deleteLocalModelCredential: (provider) => ipc.invoke(IPC_CHANNELS.deleteLocalModelCredential, provider),
       selectSyntheticPerformerSources: (kind) =>

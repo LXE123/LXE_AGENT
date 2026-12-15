@@ -73,7 +73,18 @@ export type CredentialSource = "local" | "cloud";
 
 export type DesktopModelProvider = string;
 
+export type MediaKind = "image" | "video";
+export type MediaSources = Partial<Record<MediaKind, CredentialSource>>;
+export const IMAGE_CREDENTIAL_PIPE = "LXE_IMAGEGEN_PIPE";
+export const IMAGE_CREDENTIAL_TOKEN = "LXE_IMAGEGEN_TOKEN";
+export const IMAGE_CREDENTIAL_METHOD = "credentials.image.get";
+export const VIDEO_CREDENTIAL_PIPE = "LXE_VIDEOGEN_PIPE";
+export const VIDEO_CREDENTIAL_TOKEN = "LXE_VIDEOGEN_TOKEN";
+export const BAILIAN_CREDENTIAL_METHOD = "credentials.bailian.get";
+export type DesktopProviderCapability = "chat" | "image" | "video";
 export interface DesktopLocalModelProvider {
+  capabilities: DesktopProviderCapability[];
+  workspace_id?: string;
   provider: DesktopModelProvider;
   label: string;
   configured: boolean;
@@ -434,6 +445,7 @@ export interface DesktopCloudPermissionSnapshot {
 }
 
 export interface DesktopNativeCloudAccess {
+  media?: MediaKind[];
   status: "pending" | "checking" | "connected" | "offline" | "denied" | "error";
   model_status: "pending" | "ready" | "cached" | "unavailable" | "upgrade_required";
   last_error: string;
@@ -521,6 +533,7 @@ export interface DesktopHealth {
 }
 
 export interface DesktopSetupState {
+  media_sources?: MediaSources;
   complete: boolean;
   provider: DesktopModelProvider;
   local_provider: DesktopModelProvider;
@@ -618,6 +631,7 @@ export interface DesktopSetupInput {
 }
 
 export interface DesktopLocalModelCredentialInput {
+  workspace_id?: string;
   provider: DesktopModelProvider;
   api_key: string;
 }
@@ -803,6 +817,7 @@ export interface LxeDesktopBridge {
     getSetupState(): Promise<DesktopSetupState>;
     getUsageBalance(): Promise<DesktopUsageBalance>;
     saveSetup(input: DesktopSetupInput): Promise<DesktopSetupState>;
+    selectMediaSource(kind: MediaKind, source: CredentialSource): Promise<DesktopSetupState>;
     saveLocalModelCredential(input: DesktopLocalModelCredentialInput): Promise<DesktopSetupState>;
     deleteLocalModelCredential(provider: DesktopModelProvider): Promise<DesktopSetupState>;
     selectSyntheticPerformerSources(
@@ -828,7 +843,7 @@ export interface LxeDesktopBridge {
     deleteLogisticsProfile(profileId: string, expectedRevision: number): Promise<DesktopLogisticsSettingsState>;
     teamSkillsBrowser(mountSrc: string, command: TeamSkillsBrowserCommand): Promise<TeamSkillsBrowserState | null>;
     teamSkillsView(action: "show" | "hide" | "retry"): Promise<string | null>;
-    /** Answer a team catalog use request: no error once the draft is written, otherwise the actual error. */
+    /** Acknowledge task navigation or draft creation, reporting the actual failure if any. */
     teamSkillUseResult(requestId: string, error?: string): Promise<void>;
     getAmazonV2Settings(): Promise<DesktopAmazonV2Settings>;
     saveAmazonV2Settings(input: DesktopAmazonV2Settings): Promise<DesktopAmazonV2Settings>;
@@ -841,7 +856,7 @@ export interface LxeDesktopBridge {
     onConversationStreamEvent(listener: (event: DesktopConversationStreamEvent) => void): () => void;
     onExecUpdate(listener: (update: BackgroundTaskChangedPayload) => void): () => void;
     onDashboardInvalidated(listener: (invalidation: DesktopDashboardInvalidation) => void): () => void;
-    /** A team catalog card asked to start a conversation with this installed skill. */
+    /** Open a local task form or conversation for an installed team skill. */
     onTeamSkillUse(listener: (request: TeamUseRequest) => void): () => void;
     onStatusChanged(listener: (health: DesktopHealth) => void): () => void;
   };

@@ -7,7 +7,7 @@ import { legacyReply, type WireMessage } from "../../../packages/agent/runtime/t
 import { policyFor, testWorkspace, workspaceFor } from "../../../packages/agent/runtime/test/workspace";
 import { AgentRunHandle } from "../src/run-handle";
 import { registerMcpDiscoveryTools } from "../src/mcp-discovery";
-import { takeDesktopMcpConfig } from "../src/desktop-mcp";
+import { takeDesktopMcpConfig } from "../src/managed-mcps";
 
 const desktopConfig = () => takeDesktopMcpConfig({
   LXE_DESKTOP_MCP_COMMAND: "node", LXE_DESKTOP_MCP_SCRIPT: "server.js",

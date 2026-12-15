@@ -52,6 +52,7 @@ Add or replace a user configuration:
 ```sh
 agent-cli mcp add docs --url https://example.com/mcp --bearer-token-env-var DOCS_TOKEN
 agent-cli mcp add files --cwd /path/to/workspace -- node /path/to/mcp-server.js
+agent-cli mcp add catalog --shared --url https://example.com/catalog/mcp
 ```
 
 `add` saves the definition without starting it. `agent-cli mcp remove <name>`
@@ -81,11 +82,30 @@ OAuth tokens in `config/mcp-auth.json` under the LXE data root.
 ## Configuration scope
 
 Configuration and OAuth credentials are shared by all workspaces using the same
-LXE data root (`LXE_DATA_ROOT`); connections belong to individual chats. Use the
+LXE data root (`LXE_DATA_ROOT`). Use the
 same data root in an independent terminal to manage the same servers and credentials.
 Configuration changes apply before each chat's next model call and on the next
 standalone command. A chat awaiting sign-in also checks for updated credentials
 before its next model call.
+
+Each chat gets its own connection by default (`"shared": false`). For a service
+that can handle calls from different chats, pass `--shared` to `agent-cli mcp add <name>` or set
+`"shared": true` in its server definition. This works for both `stdio` and
+`streamable-http`. Within one running host, chats then reuse one subprocess or
+HTTP MCP session. Each chat still controls tool visibility and supplies its own
+call metadata. The built-in `lxe_desktop`, `imagegen` and `videogen` services
+use shared connections by default.
+
+A shared stdio server starts in the LXE data root when `cwd` is omitted. A
+relative `cwd` resolves from that root. Isolated stdio servers resolve it from
+the chat workspace. Absolute paths work in either mode.
+
+The first chat that connects starts the shared server. Concurrent chats wait for
+that same startup. The connection stays warm after the last chat exits, with no
+idle timeout. The host closes it when the service is disabled or removed, sharing
+is turned off, connection settings change, or the host shuts down. An explicit
+reconnect replaces it. A closed transport or rejected OAuth grant disconnects
+the chats using it.
 
 Commands report results, sign-in progress and actual errors. When local logging is
 enabled, connection-stage diagnostics go to
