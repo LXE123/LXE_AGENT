@@ -135,11 +135,15 @@ describe("ProcessAgentRuntime", () => {
     try { expect(()=>process.kill(pid,0)).not.toThrow();await runtime.stop();expect(runtime.hasProcess).toBe(false);expect(()=>process.kill(pid,0)).toThrow(); }
     finally { try { process.kill(pid,"SIGKILL"); } catch {} }
   });
-  test("restart succeeds when the acknowledged agent exits during taskkill and the tree is confirmed empty", async () => {
+  test.each([false, true])("restart joins a clean exit and an empty tree in either order (exit last=%s)", async exitLast => {
     const environment = { ...process.env, FAKE_SHUTDOWN_WAIT_EOF: "1" };
+    const diagnostics: unknown[] = [];
     const runtime = new ProcessAgentRuntime({
       command: process.execPath, arguments: [resolve(import.meta.dirname, "fixtures/fake-agent-cli.mjs")],
       cwd: process.cwd(), environment, ...resourcePaths(process.cwd()), dataRoot: process.cwd(), legacyWorkspace: testWorkspace,
+      logger: { debug() {}, info() {}, warn(message, fields) {
+        if (message === "agent_cli_exit_confirmed_after_taskkill_failure") diagnostics.push(fields?.error);
+      }, error() {}, child() { return this; } },
     });
     runtimes.push(runtime);
     await runtime.start();
@@ -151,17 +155,23 @@ describe("ProcessAgentRuntime", () => {
     const original = control.terminateProcessTree;
     let checked = false;
     environment.FAKE_SHUTDOWN_WAIT_EOF = "0";
-    control.terminateProcessTree = (pid, acknowledged, logger) =>
-      terminateWindowsProcessTree(pid, acknowledged, logger, async file => {
+    control.terminateProcessTree = (pid, acknowledged, signal) =>
+      terminateWindowsProcessTree(pid, acknowledged, signal, async file => {
         if (file.endsWith("taskkill.exe")) {
-          expect(acknowledged).toBe(first);
-          const exited = once(first, "exit");
-          first.stdin.end();
-          await exited;
+          expect(acknowledged).toBe(true);
+          if (!exitLast) {
+            const exited = once(first, "exit");
+            first.stdin.end();
+            await exited;
+          }
           return { code: 128, stdout: "", stderr: `ERROR: The process "${pid}" not found.` };
         }
         expect(runtime.hasProcess).toBe(true);
         expect(runtime.isReady).toBe(false);
+        if (exitLast) {
+          expect(first.exitCode).toBeNull();
+          setImmediate(() => first.stdin.end());
+        }
         checked = true;
         return { code: 0, stdout: "confirmed", stderr: "" };
       });
@@ -171,7 +181,10 @@ describe("ProcessAgentRuntime", () => {
       expect(first.exitCode).toBe(0);
       expect(control.child).not.toBe(first);
       expect(runtime.isReady).toBe(true);
+      expect(diagnostics).toHaveLength(1);
+      expect((diagnostics[0] as Error).message).toContain(`ERROR: The process "${first.pid}" not found.`);
     } finally {
+      if (!first.stdin.destroyed && !first.stdin.writableEnded) first.stdin.end();
       control.terminateProcessTree = original;
     }
   });
@@ -512,6 +525,23 @@ test.each([false,true])("parent exit cannot release ownership before tree termin
  }else{
   finish();await termination;expect(runtime.hasProcess).toBe(false);
  }
+});
+
+test.each([{ code: 1, signal: null }, { code: null, signal: "SIGTERM" }])("an abnormal exit cannot clear a failed taskkill ($code, $signal)", async exit => {
+  const { EventEmitter } = await import("node:events");
+  const child = Object.assign(new EventEmitter(), { pid: 424242, exitCode: null, signalCode: null });
+  const runtime = new ProcessAgentRuntime({
+    command: "must-not-start", cwd: process.cwd(), environment: {}, ...resourcePaths(process.cwd()),
+    dataRoot: process.cwd(), legacyWorkspace: testWorkspace,
+  });
+  const failure = new Error("taskkill fixture failure");
+  (runtime as any).child = child;
+  (runtime as any).terminateProcessTree = async () => ({ taskkillError: failure });
+  const termination = (runtime as any).terminateChild(child);
+  child.emit("exit", exit.code, exit.signal);
+  await expect(termination).rejects.toThrow(failure.message);
+  expect(runtime.hasProcess).toBe(true);
+  await expect(runtime.start()).rejects.toThrow(failure.message);
 });
 
 test.each([false, true])("concurrent protocol failures and stop share tree termination (failure=%s)", async fail => {

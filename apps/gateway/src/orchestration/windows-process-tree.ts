@@ -1,6 +1,6 @@
-import { execFile, type ChildProcess } from "node:child_process";
+import { execFile } from "node:child_process";
 import { join } from "node:path";
-import type { Logger } from "@lxe/core";
+import { WINDOWS_EXIT_PROBE_MS, WINDOWS_TASKKILL_MS } from "./shutdown-timeouts";
 
 const system32 = join(process.env.SystemRoot || "C:\\Windows", "System32");
 
@@ -13,9 +13,9 @@ export function decodeWindowsOutput(bytes: Buffer): string {
   return bytes.toString("utf8").trim();
 }
 
-function run(file: string, args: string[], timeout: number) {
+function run(file: string, args: string[], timeout: number, signal?: AbortSignal) {
   return new Promise<{ code: number; stdout: string; stderr: string }>((resolve, reject) => {
-    execFile(file, args, { encoding: "buffer", windowsHide: true, timeout }, (error, stdout, stderr) => {
+    execFile(file, args, { encoding: "buffer", windowsHide: true, timeout, signal }, (error, stdout, stderr) => {
       if (error && (error.killed || error.signal || typeof error.code !== "number")) {
         reject(error);
         return;
@@ -28,7 +28,7 @@ function run(file: string, args: string[], timeout: number) {
 
 // Check the agent, every other PID in the failed tree operation and any
 // children left behind by those processes. A reused PID also blocks recovery.
-export async function confirmWindowsAgentExit(pids: number[], execute = run): Promise<void> {
+export async function confirmWindowsAgentExit(pids: number[], execute = run, signal?: AbortSignal): Promise<void> {
   if (!pids.length || pids.some(pid => !Number.isSafeInteger(pid) || pid <= 0)) throw new Error("Invalid process IDs");
   const filter = pids.map(pid => `ProcessId=${pid} OR ParentProcessId=${pid}`).join(" OR ");
   const script = `
@@ -41,7 +41,7 @@ $remaining = @($rows | Where-Object { $_.ProcessId -in $ids -or $_.ParentProcess
 if ($remaining.Count) { throw ('Remaining process IDs: ' + ($remaining.ProcessId -join ',')) }
 Write-Output 'confirmed'`;
   const result = await execute(join(system32, "WindowsPowerShell", "v1.0", "powershell.exe"),
-    ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], 2_500);
+    ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], WINDOWS_EXIT_PROBE_MS, signal);
   if (result.code !== 0 || result.stdout !== "confirmed" || result.stderr) {
     throw new Error(`Win32_Process query (exit ${result.code}): ${result.stderr || result.stdout || "no output"}`);
   }
@@ -49,28 +49,32 @@ Write-Output 'confirmed'`;
 
 export async function terminateWindowsProcessTree(
   pid: number,
-  acknowledgedChild: Pick<ChildProcess, "exitCode" | "signalCode"> | undefined,
-  logger: Pick<Logger, "warn">,
+  acknowledged: boolean,
+  signal: AbortSignal,
   execute = run,
-): Promise<void> {
+): Promise<{ taskkillError: Error } | void> {
   if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error(`Invalid agent-cli PID ${pid}`);
-  const { code, stdout, stderr } = await execute(join(system32, "taskkill.exe"), ["/PID", String(pid), "/T", "/F"], 3_500);
+  signal.throwIfAborted();
+  const { code, stdout, stderr } = await execute(join(system32, "taskkill.exe"), ["/PID", String(pid), "/T", "/F"], WINDOWS_TASKKILL_MS, signal);
+  signal.throwIfAborted();
   if (code === 0) return;
   const detail = [...new Set([stderr, stdout].filter(Boolean))].join("\n");
   const failure = new Error(`taskkill.exe /PID ${pid} /T /F (exit ${code}): ${detail}`);
   // Both 128 and 255 occur when the agent exits between enumeration and termination.
-  // Windows can report its console host too. Numbers in localized diagnostics
-  // only widen the check. Our own PID appears as the parent of agent-cli.
-  const ids = new Set(stderr.match(/\d+/g)?.map(Number));
+  // Keep explicit PID fields (including conhost) and quoted missing processes.
+  // Error codes and other numbers in the localized reason are not process IDs.
+  const ids = new Set<number>();
+  for (const match of stderr.matchAll(/\bPID\s*(?:为|[:：=])?\s*(\d+)\b|(?:\bprocess|进程)\s*"(\d+)"/giu)) {
+    ids.add(Number(match[1] ?? match[2]));
+  }
   ids.delete(process.pid);
-  if (!acknowledgedChild || (code !== 128 && code !== 255) || stdout || !ids.has(pid)) throw failure;
+  if (!acknowledged || (code !== 128 && code !== 255) || stdout || !ids.has(pid)) throw failure;
   try {
-    await confirmWindowsAgentExit([...ids], execute);
+    await confirmWindowsAgentExit([...ids], execute, signal);
+    signal.throwIfAborted();
   } catch (cause) {
     throw new Error(`${failure.message}\n${cause instanceof Error ? cause.message : String(cause)}`, { cause });
   }
-  // The exit event can arrive after taskkill's callback. The runtime also
-  // waits for that event before releasing ownership and allowing a restart.
-  if (acknowledgedChild.exitCode !== 0 || acknowledgedChild.signalCode !== null) throw failure;
-  logger.warn("agent_cli_exit_confirmed_after_taskkill_failure", { pid, error: failure });
+  // The runtime still needs a clean parent exit, which may arrive after this query.
+  return { taskkillError: failure };
 }

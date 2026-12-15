@@ -27,6 +27,7 @@ export function useDesktopSettings() {
     () => initialOnboardingDismissed(),
   );
   const [health, setHealth] = useState<DesktopHealth | null>(null);
+  const runtime = useRef({ ready: false, recoveries: 0 });
   const [cloud, setCloud] = useState<DesktopCloudState | null>(null);
   const [form, setForm] = useState<DesktopSettingsFormValue | null>(null);
   const [expandedProvider, setExpandedProvider] = useState<DesktopModelProvider | null>(null);
@@ -42,7 +43,7 @@ export function useDesktopSettings() {
   const feedbackSection = activeSettingsSection === "erp" ? activeErp
     : activeSettingsSection === "models" && expandedProvider ? expandedProvider : activeSettingsSection;
   const [notice, setNotice] = useState<(DesktopNoticeState & { section: typeof feedbackSection }) | null>(null);
-  const [failure, setFailure] = useState<{ message: string; section?: typeof feedbackSection } | null>(null);
+  const [failure, setFailure] = useState<{ message: string; section?: typeof feedbackSection; source?: "restart" } | null>(null);
   const setError = (message: string, section?: typeof feedbackSection): void =>
     setFailure(message ? { message, section } : null);
   const error = failure && (!failure.section || failure.section === feedbackSection) ? failure.message : "";
@@ -56,9 +57,20 @@ export function useDesktopSettings() {
   };
   const enrollment = useCloudEnrollment({ desktop, cloud, setCloud, setError, showSuccessNotice });
 
+  function updateHealth(next: DesktopHealth) {
+    const ready = next.gateway === "ready" && next.agent_cli === "ready";
+    if (ready && !runtime.current.ready) {
+      runtime.current.recoveries++;
+      setFailure(current => current?.source === "restart" ? null : current);
+    }
+    runtime.current.ready = ready;
+    setHealth(next);
+  }
+
   useEffect(() => {
     if (!desktop) return;
     let cancelled = false;
+    let receivedStatus = false;
     void Promise.all([desktop.getSetupState(), desktop.getHealth(), desktop.getCloudState()]).then(([
       nextSetup,
       nextHealth,
@@ -66,7 +78,7 @@ export function useDesktopSettings() {
     ]) => {
       if (cancelled) return;
       setSetup(nextSetup);
-      setHealth(nextHealth);
+      if (!receivedStatus) updateHealth(nextHealth);
       // A live identity change may arrive while the initial health or setup read is pending.
       setCloud(current => current ?? nextCloud);
       setForm(desktopSettingsForm(nextSetup));
@@ -75,7 +87,8 @@ export function useDesktopSettings() {
     });
     const unsubscribeHealth = desktop.onStatusChanged((nextHealth) => {
       if (cancelled) return;
-      setHealth(nextHealth);
+      receivedStatus = true;
+      updateHealth(nextHealth);
       void desktop.getSetupState().then((nextSetup) => {
         if (cancelled) return;
         // Health updates can arrive during a credential save. Only an explicit action resets drafts.
@@ -175,7 +188,7 @@ export function useDesktopSettings() {
           ? resetSettingsSection(current, next, target)
           : withCredentialDraft(current, target.info, null);
       });
-      setHealth(await desktop.getHealth());
+      updateHealth(await desktop.getHealth());
       setAppGeneration(value => value + 1);
       if (!onboardingDismissed && typeof target !== "string" && target.action === "credential") {
         dismissOnboarding();
@@ -255,10 +268,16 @@ export function useDesktopSettings() {
   const restart = async (): Promise<void> => {
     setRestarting(true);
     setError("");
+    const recoveries = runtime.current.recoveries;
     try {
-      setHealth(await desktop.restartAgent());
+      updateHealth(await desktop.restartAgent());
       queryClient.clear();
       setAppGeneration((value) => value + 1);
+    } catch (cause) {
+      // The IPC rejection can arrive after the runtime has already recovered.
+      if (runtime.current.recoveries === recoveries) {
+        setFailure({ source: "restart", section: "status", message: cause instanceof Error ? cause.message : String(cause) });
+      }
     } finally {
       setRestarting(false);
     }
@@ -323,7 +342,7 @@ export function useDesktopSettings() {
       confirmPendingAction, cancelConfirmation: () => setConfirmation(null),
       dismissOnboarding, dismissNotice: () => setNotice(null),
       ...enrollment.actions,
-      restart: () => { void restart().catch(cause => setError(cause instanceof Error ? cause.message : String(cause))); },
+      restart: () => { void restart(); },
     },
   };
 }

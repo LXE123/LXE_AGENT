@@ -38,6 +38,7 @@ import type {
 } from "./composition";
 import { RuntimeRequestError, type RunHandle, type RoutedSteeringMessage } from "./scheduler";
 import { terminateWindowsProcessTree } from "./windows-process-tree";
+import { AGENT_EXIT_GRACE_MS, AGENT_SHUTDOWN_MS, SIGNAL_TIMEOUT_MS, WINDOWS_TREE_TIMEOUT_MS } from "./shutdown-timeouts";
 
 type Environment = Record<string, string | undefined>;
 type ProcessState = "stopped" | "starting" | "ready" | "error";
@@ -159,7 +160,7 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
   }
 
   get isReady(): boolean {
-    return this.state === "ready" && Boolean(this.child && !this.child.killed);
+    return !this.stopping && !this.treeTermination && this.state === "ready" && Boolean(this.child && !this.child.killed);
   }
 
   status(): AgentProcessStatus {
@@ -292,14 +293,14 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
     const child = this.child;
     let acknowledged = false;
     try {
-      const response = await this.request("shutdown", {}, this.options.shutdownTimeoutMs ?? 5_000);
+      const response = await this.request("shutdown", {}, this.options.shutdownTimeoutMs ?? AGENT_SHUTDOWN_MS);
       acknowledged = objectValue(response).stopped === true;
       if (this.child === child && child.exitCode === null && child.signalCode === null) {
         // The shutdown response is flushed just before exit. Give the real exit
         // event a short grace period instead of racing taskkill against it.
         await new Promise<void>(resolveExit => {
           const finish = () => { clearTimeout(timer); child.off("exit", finish); resolveExit(); };
-          const timer = setTimeout(finish, 250);
+          const timer = setTimeout(finish, AGENT_EXIT_GRACE_MS);
           child.once("exit", finish);
         });
       }
@@ -616,6 +617,7 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
     this.stdout = undefined;
     this.stderr = undefined;
     this.rejectPending(error);
+    if (this.treeTermination?.error) return; // A late parent exit cannot clear a failed tree check.
     const planned = this.stopping || this.manuallyStopped;
     this.setStatus(planned ? "stopped" : "error", planned ? "" : error.message);
     if (!planned) this.scheduleRecovery();
@@ -651,30 +653,39 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
     if (child.exitCode === null && child.signalCode === null) {
       const terminateTree = child.pid ? this.terminateProcessTree : undefined;
       if (terminateTree) this.treeTermination = { pid: child.pid! };
-      try { await new Promise<void>((resolveExit, reject) => {
-        let forceTimer: ReturnType<typeof setTimeout>;
-        let deadline: ReturnType<typeof setTimeout>;
-        let parentExited = false;
-        let treeTerminated = !terminateTree;
-        const cleanup = () => { clearTimeout(forceTimer); clearTimeout(deadline); child.off("exit", exited); };
-        const finish = () => { if (parentExited && treeTerminated) { cleanup(); resolveExit(); } };
-        const exited = () => { parentExited = true; finish(); };
+      const abort = new AbortController();
+      let forceTimer: ReturnType<typeof setTimeout> | undefined;
+      let deadline: ReturnType<typeof setTimeout> | undefined;
+      let parentExited = false;
+      let exited!: (code: number | null, signal: NodeJS.Signals | null) => void;
+      const parent = new Promise<boolean>(resolve => {
+        exited = (code, signal) => {
+          parentExited = true;
+          resolve(code === 0 && signal === null);
+        };
         child.once("exit", exited);
-        forceTimer = setTimeout(() => { if (!terminateTree) try { child.kill("SIGKILL"); } catch (error) { cleanup(); reject(error); } }, 1500);
-        deadline = setTimeout(() => {
-          cleanup();
-          const message = parentExited ? `Process tree exit unconfirmed for PID ${child.pid}` : `agent-cli PID ${child.pid} did not exit after termination`;
-          reject(new AgentProcessError(message, "AgentProcessExitUnconfirmed"));
-        }, 4000);
-        try {
-          if (terminateTree) {
-            void terminateTree(child.pid!, acknowledgedChild === child ? child : undefined, this.logger).then(() => {
-              treeTerminated = true;
-              finish();
-            }, error => { cleanup(); reject(error); });
-          } else child.kill("SIGTERM");
-        } catch (error) { cleanup(); reject(error); }
-      }); } catch (cause) {
+      });
+      try {
+        const timeout = new Promise<never>((_, reject) => {
+          deadline = setTimeout(() => {
+            const message = parentExited ? `Process tree exit unconfirmed for PID ${child.pid}` : `agent-cli PID ${child.pid} did not exit after termination`;
+            const error = new AgentProcessError(message, "AgentProcessExitUnconfirmed");
+            reject(error);
+            abort.abort(error);
+          }, terminateTree ? WINDOWS_TREE_TIMEOUT_MS : SIGNAL_TIMEOUT_MS);
+          if (!terminateTree) forceTimer = setTimeout(() => {
+            try { child.kill("SIGKILL"); } catch (error) { reject(error); }
+          }, 1_500);
+        });
+        const tree = terminateTree?.(child.pid!, acknowledgedChild === child, abort.signal);
+        if (!terminateTree) child.kill("SIGTERM");
+        // The process query and the parent exit event can complete in either order.
+        const [cleanExit, result] = await Promise.race([Promise.all([parent, tree]), timeout]);
+        if (result?.taskkillError) {
+          if (!cleanExit) throw result.taskkillError;
+          this.logger.warn("agent_cli_exit_confirmed_after_taskkill_failure", { pid: child.pid, error: result.taskkillError });
+        }
+      } catch (cause) {
         const error = cause instanceof Error ? cause : new Error(String(cause));
         if (this.treeTermination) {
           // handleExit may already have released the parent. A failed tree kill
@@ -683,6 +694,10 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
           this.setStatus("error", error.message);
         }
         throw error;
+      } finally {
+        clearTimeout(deadline);
+        clearTimeout(forceTimer);
+        child.off("exit", exited);
       }
       this.treeTermination = undefined;
     }
