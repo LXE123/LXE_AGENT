@@ -353,8 +353,20 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       const collapsed = "document.querySelectorAll('.tool-summary-toggle').length === 1 && !document.querySelector('.process-card') && document.querySelectorAll('.tool-batch-with-images .image-view-thumbnail').length === 2";
       await waitFor(`document.querySelector('.tool-batch-toggle[aria-expanded=false]') && ${collapsed}`, 'one compact group');
       assert.equal(await js("document.querySelector('.tool-batch-toggle').textContent"), '读取文件 3 次，查看了 2 张图片');
+      // Let the new document paint before sending native input to the offscreen window.
+      await settle();
       await focus(toggle);
+      await waitFor("document.activeElement?.matches('.tool-batch-toggle')", 'image group focused');
+      await js(`window.imageGroupKeys = [];
+        window.addEventListener('keydown', event => {
+          if (event.key === 'Enter') window.imageGroupKeys.push(event.target.matches('.tool-batch-toggle'));
+        }, true)`);
       await key('Enter');
+      // Retry only a missing input event. A delivered Enter must expand the group on its own.
+      if (await js("!window.imageGroupKeys.length && document.activeElement?.matches('.tool-batch-toggle[aria-expanded=false]')")) {
+        await key('Enter');
+      }
+      assert.deepEqual(await js('window.imageGroupKeys'), [true], 'one Enter reached the focused image group');
       await waitFor("document.querySelectorAll('.process-summary').length === 6", 'all six steps visible');
       await settle();
       assert.deepEqual(await js(`Array.from(document.querySelectorAll('.process-summary'), el => el.querySelector('.process-name')?.textContent ?? el.textContent)`),
