@@ -54,7 +54,7 @@ export function settingsSearchIndex(
       label: t.integrationNames[erp], erp, keywords: [erp, UI_TEXT.zh.desktop.integrationNames[erp], UI_TEXT.en.desktop.integrationNames[erp]],
     })),
     logistics: [
-      { label: t.sectionTitles.logistics, keywords: ["FBA", "logistics", "物流", "货代"] },
+      { label: t.sectionTitles.logistics, keywords: terms.logistics },
     ],
     feishu: [
       { label: "App ID", anchor: "app-id", keywords: terms.feishu },

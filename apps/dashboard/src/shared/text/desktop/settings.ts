@@ -288,6 +288,7 @@ export const settingsSearchTerms = {
   appPath: ["客户端", "应用路径"],
   driver: ["驱动", "webdriver", "chromedriver"],
   feishu: ["飞书", "Feishu", "机器人"],
+  logistics: ["FBA", "logistics", "物流", "货代"],
   version: ["版本", "更新", "update"],
   profile: ["排障", "diagnostic"],
   retention: ["保留", "retention"],
