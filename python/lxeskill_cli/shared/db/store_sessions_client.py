@@ -5,6 +5,10 @@ from __future__ import annotations
 from shared.db.sqlite import store_sessions as _store_sessions
 
 
+def ziniao_store_host_id(host_id: str | None = None) -> str:
+    return _store_sessions.browser_host_id(host_id)
+
+
 def load_ziniao_store_session_state(browser_oauth: str, *, host_id: str | None = None):
     return _store_sessions.load_store_session(browser_oauth, host_id=host_id)
 
@@ -52,4 +56,5 @@ __all__ = [
     "list_ziniao_store_session_states",
     "load_ziniao_store_session_state",
     "upsert_ziniao_store_session_state",
+    "ziniao_store_host_id",
 ]

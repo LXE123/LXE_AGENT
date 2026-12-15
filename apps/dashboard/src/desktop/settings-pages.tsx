@@ -1,9 +1,10 @@
 import type { ComponentType } from "react";
-import { Activity, Brain, Feather, Globe, Info, Palette, ScrollText, Settings2, Store, UserRound, type LucideIcon } from "lucide-react";
+import { Activity, Brain, Feather, Globe, Info, Palette, ScrollText, Settings2, Store, Truck, UserRound, type LucideIcon } from "lucide-react";
 import { DesktopAboutPanel } from "./about-panel";
 import { DesktopAppearancePanel } from "./appearance-panel";
 import { DesktopCloudPanel } from "./cloud-panel";
 import { ErpSettingsTabs } from "./erp-settings-tabs";
+import { LogisticsSettingsPanel } from "./logistics-settings-panel";
 import { GeneralSection } from "./sections/general";
 import { ModelsSection } from "./sections/models";
 import { ErpSection } from "./sections/erp";
@@ -63,6 +64,8 @@ export const SETTINGS_PAGES = {
     <ModelsSection settings={settings} language={preferences.language} /> },
   ziniao: { group: "integrationsGroup", icon: Globe, Panel: ZiniaoSection },
   erp: { group: "integrationsGroup", icon: Store, Panel: ErpAccounts },
+  logistics: { group: "integrationsGroup", icon: Truck, Panel: ({ settings }) =>
+    <LogisticsSettingsPanel controller={settings.logistics} headingRef={settings.sectionHeadingRef} /> },
   feishu: { group: "integrationsGroup", icon: Feather, Panel: FeishuSection },
   status: { group: "computerGroup", icon: Activity, Panel: ({ settings }) =>
     <DesktopStatusPanel headingRef={settings.sectionHeadingRef} health={settings.health} onRestart={settings.actions.restart}

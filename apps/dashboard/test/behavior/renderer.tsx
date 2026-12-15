@@ -8,6 +8,7 @@ import { AppActionsFixture, actionFixture } from "./app-actions-fixture";
 import { MarkdownFixture, type MarkdownSurface } from "./markdown-fixture";
 import { createDashboardContractFixture } from "./dashboard-contract-fixture";
 import { activityFixture } from "./activity-fixture";
+import { fbaLogisticsFixture } from "./fba-logistics-fixture";
 import { installTimerClock } from "./timer-clock";
 import { createWorkbenchDetailsFixture, createSkillTaskFixture, workbenchMediaTask } from "./workbench-details-fixture";
 import { useApprovalsQuery } from "../../src/api/queries";
@@ -39,6 +40,7 @@ const contractMode = new URLSearchParams(location.search).has("contracts");
 const activityMode = new URLSearchParams(location.search).has("stats");
 const workbenchDetailsMode = new URLSearchParams(location.search).has("workbench-fixture");
 const workbenchDetailsFixture = createWorkbenchDetailsFixture(calls);
+const logistics = new URLSearchParams(location.search).has("fba-logistics-fixture") ? fbaLogisticsFixture() : null;
 const skillTaskFixture = createSkillTaskFixture(calls);
 const contractFixture = createDashboardContractFixture(calls);
 const updateRelease: DesktopUpdateRelease = {version:"0.2.0",build_id:"renderer-build",file_name:"fixture.exe",size:100,sha512:"fixture",notes:"Renderer update"};
@@ -343,6 +345,8 @@ let composerLanguage: "en" | "zh" = "en";
 const dashboard = {
   async call(call: { operation: string; input: Record<string, unknown> }) {
     calls.push(structuredClone(call));
+    const result = logistics?.rpc(call);
+    if (result !== undefined) return result;
     if (workbenchDetailsMode) {
       const result = skillTaskFixture.rpc(call);
       if (result !== undefined) return result;
@@ -419,6 +423,8 @@ const dashboard = {
 const files = {
   async call(call: { operation: string; input: any }) {
     if (["focus-preview", "release"].includes(call.operation)) return { ok: true, value: undefined };
+    const result = logistics?.file(call);
+    if (result !== undefined) return result;
     if (workbenchDetailsMode) {
       const result = skillTaskFixture.file(call);
       if (result !== undefined) return result;
@@ -449,6 +455,8 @@ const files = {
     return { ok: true, value: await portraitPng() };
   },
   async readText(handle: string, { offset = 1 } = {}) {
+    const result = logistics?.readText(handle);
+    if (result !== undefined) return result;
     if (handle === "fixture-source") {
       const count = Math.max(0, Math.min(150, 7001 - offset));
       const text = Array.from({ length: count }, (_, i) => `// source line ${offset + i}\n`).join("");

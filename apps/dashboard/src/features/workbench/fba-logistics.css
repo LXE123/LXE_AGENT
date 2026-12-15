@@ -1,0 +1,324 @@
+.workbench-theme .workbench-detail.fba-logistics {
+  width: min(1440px, 100%);
+  max-width: 1440px;
+}
+
+.workbench-theme .fba-logistics :is(.fba-logistics-setup, .fba-logistics-batch) {
+  padding: var(--space-16) 0;
+}
+
+.fba-logistics .fba-logistics-results {
+  position: static;
+}
+
+.fba-logistics-setup .fba-logistics-select {
+  width: 100%;
+}
+
+.fba-logistics-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-12);
+  align-items: center;
+}
+
+.fba-logistics-field-label {
+  display: block;
+  margin-bottom: var(--space-4);
+  color: var(--text-soft);
+}
+
+.fba-logistics-batch .fba-logistics-bar .fba-logistics-select {
+  width: min(20rem, 100%);
+}
+
+.fba-logistics-meta {
+  color: var(--text-soft);
+}
+
+.fba-logistics-status-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-12);
+}
+
+.fba-logistics-lookup,
+.fba-logistics-workbook {
+  margin-top: var(--space-12);
+}
+
+.fba-logistics-workbook {
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+}
+
+.fba-logistics-progress {
+  margin-block: var(--space-16);
+}
+
+.fba-logistics-progress h2 {
+  margin: 0 0 var(--space-8);
+  font-size: var(--font-size-body-sm);
+}
+
+.fba-logistics-progress ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+  max-height: 16rem;
+  overflow: auto;
+  gap: var(--space-8) var(--space-16);
+  margin: 0;
+  padding: 0 var(--space-4);
+  list-style: none;
+}
+
+.fba-logistics-progress li {
+  padding-block: var(--space-6);
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.fba-logistics-progress li span, .fba-logistics-progress li small {
+  color: var(--text-soft);
+}
+
+.fba-logistics-progress li small {
+  display: block;
+}
+
+.fba-logistics-table {
+  margin-top: var(--space-16);
+}
+
+.fba-logistics-review-actions {
+  margin-top: var(--space-12);
+}
+
+.fba-logistics-decision-select {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.fba-logistics-table .fba-logistics-selection-cell {
+  width: 1%;
+  min-width: 0;
+  white-space: nowrap;
+  text-align: start;
+}
+
+.fba-logistics-date-body {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.fba-logistics-date-selection {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+  gap: var(--space-12) var(--space-16);
+  margin: 0;
+  font-size: var(--font-size-body-sm);
+}
+
+.fba-logistics-date-selection dt {
+  margin-bottom: var(--space-4);
+  font-weight: var(--font-weight-semibold);
+}
+
+.fba-logistics-date-selection dd {
+  margin: 0;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.fba-logistics-date-selection ul {
+  max-height: 8rem;
+  overflow: auto;
+  margin-block: var(--space-4) 0;
+  padding-inline-start: var(--space-20);
+}
+
+.fba-logistics-date-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, .55fr);
+  gap: var(--space-16);
+}
+
+.fba-logistics-calendar {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--text);
+}
+
+.fba-logistics-calendar legend {
+  margin-bottom: var(--space-8);
+  padding: 0;
+  font-size: var(--font-size-body-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.fba-logistics-calendar-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+  margin-bottom: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--fill);
+  text-align: center;
+  font-size: var(--font-size-body-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.fba-logistics-calendar-weekday {
+  display: block;
+  padding: var(--space-4) 0;
+  color: var(--text-soft);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+  text-align: center;
+}
+
+.fba-logistics-calendar-day {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: var(--control-sm);
+  font-size: var(--font-size-ui);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.fba-logistics-calendar-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.fba-logistics-calendar-day[data-in-week="false"]:hover:not(:has(input:disabled)) {
+  background: var(--fill);
+}
+
+.fba-logistics-calendar-day[data-in-week="true"], .fba-logistics-calendar-swatch[data-kind="selected"] {
+  background: var(--accent-soft);
+}
+
+.fba-logistics-calendar-day[data-unavailable="true"], .fba-logistics-calendar-swatch[data-kind="unavailable"] {
+  color: var(--text-disabled);
+  background: var(--fill);
+}
+
+.fba-logistics-calendar-day[data-unavailable="false"]:has(input:checked) {
+  color: var(--text-on-accent);
+  background: var(--accent);
+  font-weight: var(--font-weight-semibold);
+}
+
+.fba-logistics-calendar-day:has(input:disabled) {
+  cursor: not-allowed;
+}
+
+.fba-logistics-calendar-day:has(input:focus-visible) {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
+}
+
+.fba-logistics-calendar-summary {
+  align-self: start;
+  display: grid;
+  gap: var(--space-12);
+  padding-block: var(--space-8);
+  font-size: var(--font-size-body-sm);
+}
+
+.fba-logistics-calendar-legend {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+.fba-logistics-calendar-swatch {
+  flex: 0 0 var(--icon-xs);
+  height: var(--icon-xs);
+  margin-top: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+}
+
+.fba-logistics-calendar-summary p {
+  margin: var(--space-4) 0 0;
+  color: var(--text-soft);
+  font-size: var(--font-size-ui);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 550px) {
+  .fba-logistics-date-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+  }
+}
+
+.fba-logistics-report-cell {
+  min-width: 7.5rem;
+  max-width: 16rem;
+}
+
+.fba-logistics-report-cell[data-column="store"] {
+  width: 10.5rem;
+  overflow-wrap: anywhere;
+}
+
+.fba-logistics-review-table [data-column="fba"],
+.fba-logistics-review-table [data-column="decision"] {
+  max-width: 11rem;
+  overflow-wrap: anywhere;
+  font-weight: var(--font-weight-semibold);
+}
+
+.fba-logistics-review-table [data-column="reason"] {
+  min-width: 13rem;
+  max-width: none;
+  overflow-wrap: anywhere;
+  line-height: var(--line-height-read);
+}
+
+.fba-logistics-review-table [data-column="deadline"] {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.fba-logistics-review-table [data-column="store"] {
+  color: var(--text-soft);
+}
+
+.fba-logistics-table small {
+  display: block;
+  margin-top: var(--space-4);
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+}
+
+.fba-logistics-diagnostics {
+  margin-top: var(--space-6);
+}
+
+.fba-logistics-diagnostics summary {
+  cursor: pointer;
+}
+
+.fba-logistics-diagnostics :is(p, pre) {
+  margin: var(--space-6) 0;
+  color: var(--text-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

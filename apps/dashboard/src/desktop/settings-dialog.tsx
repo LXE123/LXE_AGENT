@@ -9,6 +9,7 @@ import { SettingsFeedback } from "./settings-section-form";
 import { desktopSettingsSectionHasForm } from "./settings-model";
 import { CloudBindingDialog } from "./cloud-panel";
 import { DesktopConfirmationDialog } from "./confirmation-dialog";
+import { LogisticsConfirmation } from "./logistics-settings-panel";
 import { DesktopSettingsNavigation } from "./settings-navigation";
 import { SETTINGS_PAGES } from "./settings-pages";
 import type { DesktopSettings } from "./use-desktop-settings";
@@ -26,8 +27,12 @@ export function DesktopSettingsWorkspace({ settings, preferences }: {
   settings: DesktopSettings;
   preferences: DesktopSettingsPreferences;
 }) {
-  const { form, baseline, enrollmentDraft, setup, health, cloud, saving, activeSettingsSection, actions } = settings;
+  const { desktop, form, baseline, enrollmentDraft, setup, health, cloud, saving, activeSettingsSection, actions, logistics } = settings;
+  const t = useUiText();
   const { Panel } = SETTINGS_PAGES[activeSettingsSection];
+  const logisticsSummary = typeof desktop.getLogisticsSettings === "function"
+    ? logistics.state ? t.desktop.logistics.count(logistics.state.profiles.length) : t.desktop.logistics.unknown
+    : undefined;
   return (
     <div className="desktop-settings-workspace">
       <DesktopSettingsNavigation
@@ -40,6 +45,8 @@ export function DesktopSettingsWorkspace({ settings, preferences }: {
         enrollmentDraft={enrollmentDraft}
         onSelect={actions.selectSettingsSection}
         setup={setup}
+        logisticsSummary={logisticsSummary}
+        logisticsDirty={logistics.dirty}
       />
       <div className="desktop-settings-content">
         <fieldset className="desktop-settings-fieldset" disabled={saving}>
@@ -67,9 +74,14 @@ export function DesktopSettingsDialog({ settings, children }: { settings: Deskto
 }
 
 export function DesktopSettingsOverlays({ settings }: { settings: DesktopSettings }) {
+  const t = useUiText();
   const { settingsOpen, confirmation, cloudBindingDialogOpen, cloudActivating, cloud,
     cloudEnrollment, cloudEnrollmentError, cloudPassword, actions } = settings;
   return <>
+    {settings.logisticsLeavePending ? (
+      <LogisticsConfirmation title={t.desktop.logistics.discardTitle} description={t.desktop.logistics.discardDescription}
+        onCancel={actions.cancelLogisticsLeave} onConfirm={actions.confirmLogisticsLeave} />
+    ) : null}
     {confirmation ? (
       <DesktopConfirmationDialog
         settingsTheme={settingsOpen}

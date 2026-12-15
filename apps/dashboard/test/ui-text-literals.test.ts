@@ -7,7 +7,8 @@ import { isJsxText, isStringLiteralLikeNode, isTemplateLiteralLikeNode, type Nod
 
 function allowsHan(file: string) {
   return file.startsWith("shared/text/") // Module translation tables.
-    || file === "features/workbench/skill-task-run.ts"; // Builds a prompt for the model.
+    || file === "features/workbench/skill-task-run.ts" // Builds a prompt for the model.
+    || file === "features/workbench/fba-logistics-run.ts"; // Model prompts and the fixed strings in FBA workflow artifacts.
 }
 
 function offendingText(file: string, source: SourceFile) {

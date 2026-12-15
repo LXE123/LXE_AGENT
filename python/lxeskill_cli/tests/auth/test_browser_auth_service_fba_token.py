@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from browser_auth_service import service
+from browser_auth_service import binding, service
 from browser_auth_service.host import HostBrowserError
 from browser_auth_service.service import _extract_token
 
@@ -39,7 +39,7 @@ class FakePage:
 
 
 def test_launch_chromium_uses_bound_executable_for_both_modes(monkeypatch) -> None:
-    monkeypatch.setattr(service, "bound_executable", lambda: "/browser/chrome")
+    monkeypatch.setattr(binding, "bound_executable", lambda: "/browser/chrome")
     calls: list[dict[str, object]] = []
 
     class FakeChromium:

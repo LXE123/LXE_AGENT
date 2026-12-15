@@ -59,6 +59,8 @@ const WORKBENCH_TOOL_PARENTS = {
 export type WorkbenchToolView = keyof typeof WORKBENCH_TOOL_PARENTS;
 export type WorkbenchTaskView = `task:${string}/${string}`;
 export type WorkbenchView = WorkbenchIndexView | WorkbenchToolView | WorkbenchTaskView;
+export const FBA_LOGISTICS_REVIEW_TASK_ID = "review";
+export const FBA_LOGISTICS_TASK_VIEW = `task:fba-us-logistics-workflow/${FBA_LOGISTICS_REVIEW_TASK_ID}` satisfies WorkbenchTaskView;
 
 const TASK_VIEW = /^task:([^/\s]+)\/([a-z0-9]+(?:-[a-z0-9]+)*)$/;
 
@@ -83,6 +85,7 @@ export function workbenchTools(index: WorkbenchIndexView): WorkbenchToolView[] {
 
 function restoreWorkbenchView(state: HistoryFields): WorkbenchView {
   const value = "view" in state ? state.view : state.workbenchView;
+  if (value === "fba-logistics") return FBA_LOGISTICS_TASK_VIEW;
   if (typeof value === "string" && Object.hasOwn(WORKBENCH_TOOL_PARENTS, value)) return value as WorkbenchToolView;
   const task = parseWorkbenchTaskView(value);
   if (task) return workbenchTaskView(task.skill, task.task);

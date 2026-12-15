@@ -65,11 +65,12 @@ export type DesktopSettingsSection =
   | "general"
   | "models"
   | "ziniao"
+  | "logistics"
   | "erp"
   | "feishu"
   | "logging";
 
-export type EditableDesktopSettingsSection = Exclude<DesktopSettingsSection, "status" | "about" | "appearance" | "models" | "account">;
+export type EditableDesktopSettingsSection = Exclude<DesktopSettingsSection, "status" | "about" | "appearance" | "models" | "account" | "logistics">;
 
 export type ModelProviderInfo = DesktopSetupState["local_model_providers"][number];
 export interface CredentialDraft {

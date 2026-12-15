@@ -26,6 +26,8 @@ export function DesktopSettingsNavigation({
   enrollmentDraft = false,
   setup,
   cloud,
+  logisticsSummary,
+  logisticsDirty = false,
   onSelect,
 }: {
   activeSection: DesktopSettingsSection;
@@ -36,6 +38,8 @@ export function DesktopSettingsNavigation({
   enrollmentDraft?: boolean;
   setup: DesktopSetupState;
   cloud: DesktopCloudState;
+  logisticsSummary?: string;
+  logisticsDirty?: boolean;
   onSelect: (section: DesktopSettingsSection, target?: SettingTarget) => void;
 }) {
   const t = useUiText();
@@ -49,6 +53,7 @@ export function DesktopSettingsNavigation({
       case "models": return t.desktop.base.localCredentials;
       case "about": return health?.version ? `v${health.version}` : "—";
       case "status": return t.home.componentStates[health?.gateway ?? "starting"];
+      case "logistics": return logisticsSummary ?? "";
       default: return desktopSettingsSectionStatus(t.desktop, section, setup);
     }
   };
@@ -56,6 +61,7 @@ export function DesktopSettingsNavigation({
   const groups: Array<{ label: string; items: NavItem[] }> = [];
   const index = query && settingsSearchIndex(t, setup.local_model_providers, Boolean(cloud.native_access), health?.version);
   for (const section of Object.keys(SETTINGS_PAGES) as DesktopSettingsSection[]) {
+    if (section === "logistics" && logisticsSummary === undefined) continue;
     const { group, icon: Icon } = SETTINGS_PAGES[section];
     const groupLabel = t.desktop[group];
     const label = t.desktop.sectionTitles[section];
@@ -72,7 +78,7 @@ export function DesktopSettingsNavigation({
   };
   const item = (entry: NavItem) => {
     const { section, label, status, Icon, target } = entry;
-    const dirty = desktopSettingsSectionIsDirty(section, form, baseline, enrollmentDraft);
+    const dirty = section === "logistics" ? logisticsDirty : desktopSettingsSectionIsDirty(section, form, baseline, enrollmentDraft);
     const active = !query && activeSection === section;
     const detail = target?.label ?? status;
     return (

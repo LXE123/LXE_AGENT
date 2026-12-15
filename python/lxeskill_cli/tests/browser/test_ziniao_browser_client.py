@@ -14,14 +14,17 @@ class FakeClient:
 
     def get_browser_list(self):
         self.calls.append("get_browser_list")
-        failures = sum(1 for call in self.calls if call == "get_browser_list")
-        if failures <= self.failures_before_success:
-            raise RuntimeError("client not ready")
         return []
 
     def get_running_info(self):
         self.calls.append("get_running_info")
+        if self.calls.count("get_running_info") <= self.failures_before_success:
+            raise RuntimeError("client not ready")
         return []
+
+    def update_core(self):
+        self.calls.append("update_core")
+        return {"statusCode": "0"}
 
     def start_browser(self, browser_oauth: str):
         self.calls.append(f"start_browser:{browser_oauth}")
@@ -69,11 +72,12 @@ def test_build_client_command_uses_windows_webdriver_args(monkeypatch, tmp_path)
     ]
 
 
-def test_build_client_command_uses_macos_open_a_for_app_name(monkeypatch, tmp_path):
+def test_build_client_command_starts_new_macos_instance_for_app_name(monkeypatch, tmp_path):
     _configure(monkeypatch, tmp_path, client_path="ziniao", system="Darwin")
 
     assert ziniao_browser_client._build_client_command(19000) == [
         "open",
+        "-n",
         "-a",
         "ziniao",
         "--args",
@@ -92,6 +96,7 @@ def test_build_client_command_resolves_macos_inner_executable_to_app_bundle(monk
 
     assert ziniao_browser_client._build_client_command(19000) == [
         "open",
+        "-n",
         "-a",
         str(tmp_path / "ziniao.app"),
         "--args",
@@ -118,7 +123,7 @@ def test_build_client_command_uses_linux_no_sandbox(monkeypatch, tmp_path):
 
 def test_open_client_api_available_does_not_prepare_or_launch(monkeypatch, tmp_path):
     calls: list[object] = []
-    _configure(monkeypatch, tmp_path)
+    _configure(monkeypatch, tmp_path, client_path=str(tmp_path))
     monkeypatch.setattr(
         ziniao_browser_client,
         "download_driver",
@@ -152,7 +157,7 @@ def test_open_client_api_available_does_not_prepare_or_launch(monkeypatch, tmp_p
     assert client.open_client() is True
     assert client.open_client() is True
 
-    assert fake_client.calls == ["get_browser_list"]
+    assert fake_client.calls == ["get_running_info"]
     assert calls == [("resolve_client_pid", 19000, 0)]
 
 
@@ -171,9 +176,14 @@ def test_open_client_api_unavailable_prepares_launches_and_polls(monkeypatch, tm
     )
     monkeypatch.setattr(ziniao_browser_client.time, "sleep", lambda seconds: calls.append(("sleep", seconds)))
 
-    def fake_popen(cmd, **kwargs):
-        calls.append(("popen", list(cmd), dict(kwargs)))
-        return SimpleNamespace(pid=4321)
+    def fake_popen(cmd, *, stdout, stderr, creationflags):
+        assert not stdout.closed
+        assert stdout.fileno() >= 0
+        assert stderr == ziniao_browser_client.subprocess.STDOUT
+        expected_flags = getattr(ziniao_browser_client.subprocess, "CREATE_NO_WINDOW", 0)
+        assert creationflags == expected_flags
+        calls.append(("popen", list(cmd)))
+        return SimpleNamespace(pid=4321, poll=lambda: None)
 
     def fake_resolve_client_pid(control_port, preferred_pid=0):
         calls.append(("resolve_client_pid", control_port, preferred_pid))
@@ -187,13 +197,13 @@ def test_open_client_api_unavailable_prepares_launches_and_polls(monkeypatch, tm
     )
 
     client = ziniao_browser_client.ZiniaoBrowserClient()
-    fake_client = FakeClient(failures_before_success=1)
+    fake_client = FakeClient(failures_before_success=2)
     client._client = fake_client
 
     assert client.open_client() is True
 
-    assert fake_client.calls == ["get_browser_list", "get_browser_list"]
-    assert calls[0:3] == [
+    assert fake_client.calls == ["get_running_info"] * 3
+    assert calls == [
         ("download_driver", str(tmp_path)),
         ("kill_process", "v6"),
         (
@@ -204,14 +214,10 @@ def test_open_client_api_unavailable_prepares_launches_and_polls(monkeypatch, tm
                 "--ipc_type=http",
                 "--port=19000",
             ],
-            {
-                "stdout": ziniao_browser_client.subprocess.DEVNULL,
-                "stderr": ziniao_browser_client.subprocess.DEVNULL,
-                "creationflags": getattr(ziniao_browser_client.subprocess, "CREATE_NO_WINDOW", 0),
-            },
         ),
+        ("sleep", 1),
+        ("resolve_client_pid", 19000, 4321),
     ]
-    assert calls[-1] == ("resolve_client_pid", 19000, 4321)
     assert client._client_pid == 4321
 
 
@@ -244,8 +250,9 @@ def test_client_ready_prevents_repeated_prepare_across_api_methods(monkeypatch, 
 
     assert calls == []
     assert fake_client.calls == [
+        "get_running_info",
         "get_browser_list",
-        "get_browser_list",
+        "update_core",
         "start_browser:store-1",
         "get_running_info",
     ]
@@ -276,7 +283,7 @@ def test_stop_browser_and_close_client_do_not_start_when_api_unavailable(monkeyp
     client.stop_browser("store-1")
     client.close_client()
 
-    assert fake_client.calls == ["get_browser_list", "get_browser_list"]
+    assert fake_client.calls == ["get_running_info", "get_running_info"]
 
 
 def test_open_client_invalid_browser_version_does_not_launch(monkeypatch, tmp_path):
@@ -305,10 +312,18 @@ def test_open_client_invalid_browser_version_does_not_launch(monkeypatch, tmp_pa
         client.open_client()
 
 
-def test_open_client_rejects_directory_client_path_before_popen(monkeypatch, tmp_path):
+def test_open_client_rejects_directory_client_path_before_startup_preparation(monkeypatch, tmp_path):
     _configure(monkeypatch, tmp_path, client_path=str(tmp_path))
-    monkeypatch.setattr(ziniao_browser_client, "download_driver", lambda path: None)
-    monkeypatch.setattr(ziniao_browser_client, "kill_process", lambda version: None)
+    monkeypatch.setattr(
+        ziniao_browser_client,
+        "download_driver",
+        lambda path: pytest.fail("download_driver should not be called"),
+    )
+    monkeypatch.setattr(
+        ziniao_browser_client,
+        "kill_process",
+        lambda version: pytest.fail("kill_process should not be called"),
+    )
     monkeypatch.setattr(
         ziniao_browser_client.subprocess,
         "Popen",

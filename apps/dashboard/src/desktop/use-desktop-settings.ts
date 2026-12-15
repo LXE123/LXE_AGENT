@@ -12,6 +12,7 @@ import { clearIntegrationInput, desktopSettingsInput, settingsSaveAction, type S
 import type { DesktopConfirmation } from "./confirmation-dialog";
 import { desktopSuccessNotice, type DesktopNoticeState } from "./notice-model";
 import { initialOnboardingDismissed, storeOnboardingDismissed } from "./onboarding-preference";
+import { useLogisticsSettings } from "./use-logistics-settings";
 import {
   withCredentialDraft, type CredentialDraft, type ModelProviderInfo,
   desktopSettingsForm, resetSettingsSection, hasLocalCredentialDraft, hasSettingsDraft,
@@ -34,6 +35,8 @@ export function useDesktopSettings() {
   const [activeErp, setActiveErp] = useState<ErpIntegrationName>("mabangTms");
   const [activeSettingsSection, setActiveSettingsSection] = useState<DesktopSettingsSection>("general");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const logistics = useLogisticsSettings(desktop, settingsOpen || (!setup?.complete && !onboardingDismissed && activeSettingsSection === "logistics"));
+  const [logisticsLeave, setLogisticsLeave] = useState<(() => void) | null>(null);
   const [updateCheckRequest, setUpdateCheckRequest] = useState(0);
   const [pendingSave, setPendingSave] = useState<SettingsSaveTarget | null>(null);
   const saving = pendingSave !== null;
@@ -54,6 +57,21 @@ export function useDesktopSettings() {
   const showSuccessNotice = (message: string): void => {
     noticeSequence.current += 1;
     setNotice({ ...desktopSuccessNotice(noticeSequence.current, message), section: feedbackSection });
+  };
+  const leaveLogistics = (proceed: () => void): void => {
+    if (activeSettingsSection === "logistics" && logistics.mutating) return;
+    if (logistics.dirty) {
+      setLogisticsLeave(() => proceed);
+      return;
+    }
+    logistics.discard();
+    proceed();
+  };
+  const confirmLogisticsLeave = (): void => {
+    if (!logisticsLeave) return;
+    logistics.discard();
+    setLogisticsLeave(null);
+    logisticsLeave();
   };
   const enrollment = useCloudEnrollment({ desktop, cloud, setCloud, setError, showSuccessNotice });
 
@@ -144,7 +162,7 @@ export function useDesktopSettings() {
   const keyDraft = hasLocalCredentialDraft(form);
   const { cloudEnrollment, cloudPassword, cloudBindingDialogOpen } = enrollment.state;
   const enrollmentDraft = !cloudBindingDialogOpen && (cloudEnrollment !== null || cloudPassword.length > 0);
-  const closeBlocked = saving || (enrollment.state.cloudActivating && enrollmentDraft);
+  const closeBlocked = saving || (enrollment.state.cloudActivating && enrollmentDraft) || (activeSettingsSection === "logistics" && logistics.mutating);
   const dismissSettings = (): void => {
     setConfirmation(null);
     setNotice(null);
@@ -155,11 +173,13 @@ export function useDesktopSettings() {
   };
   const closeSettings = (): void => {
     if (closeBlocked) return;
-    if (keyDraft || enrollmentDraft || hasSettingsDraft(form, baseline)) {
-      setConfirmation({ kind: "discard-settings" });
-      return;
-    }
-    dismissSettings();
+    leaveLogistics(() => {
+      if (keyDraft || enrollmentDraft || hasSettingsDraft(form, baseline)) {
+        setConfirmation({ kind: "discard-settings" });
+        return;
+      }
+      dismissSettings();
+    });
   };
   const selectProvider = (provider: DesktopModelProvider | null) => {
     if (saving) return;
@@ -283,20 +303,27 @@ export function useDesktopSettings() {
     }
   };
   const selectSettingsSection = (section: DesktopSettingsSection, target?: SettingTarget): void => {
-    if (target?.provider) setExpandedProvider(target.provider);
-    if (target?.erp) setActiveErp(target.erp);
-    if (section !== activeSettingsSection || target?.provider || target?.erp) {
-      clearFeedback();
-    }
-    if (section !== "about") setUpdateCheckRequest(0);
-    setActiveSettingsSection(section);
-    const origin = document.activeElement;
-    window.requestAnimationFrame(() => {
-      // Don't take focus back if the user has already moved on.
-      if (document.activeElement === origin || document.activeElement === document.body) {
-        focusSetting(sectionHeadingRef.current, target);
+    const applySection = () => {
+      if (target?.provider) setExpandedProvider(target.provider);
+      if (target?.erp) setActiveErp(target.erp);
+      if (section !== activeSettingsSection || target?.provider || target?.erp) {
+        clearFeedback();
       }
-    });
+      if (section !== "about") setUpdateCheckRequest(0);
+      setActiveSettingsSection(section);
+      const origin = document.activeElement;
+      window.requestAnimationFrame(() => {
+        // Don't take focus back if the user has already moved on.
+        if (document.activeElement === origin || document.activeElement === document.body) {
+          focusSetting(sectionHeadingRef.current, target);
+        }
+      });
+    };
+    if (section === activeSettingsSection) {
+      applySection();
+      return;
+    }
+    leaveLogistics(applySection);
   };
   const openSettings = (section: DesktopSettingsSection = "general"): void => {
     if (settingsOpen) return selectSettingsSection(section);
@@ -312,22 +339,24 @@ export function useDesktopSettings() {
       setError(cause instanceof Error ? cause.message : String(cause));
     });
   };
-  const dismissOnboarding = (): void => {
+  const dismissOnboarding = (): void => leaveLogistics(() => {
     clearFeedback();
     setForm(current => current && { ...current, credentialDrafts: {} });
     storeOnboardingDismissed();
     setOnboardingDismissed(true);
-  };
+  });
 
   return {
     status: "ready" as const, desktop, setup, form, baseline, enrollmentDraft, expandedProvider, health, cloud,
     onboarding: !skipWelcome && !onboardingDismissed, firstRun,
     appGeneration, settingsOpen, activeSettingsSection, activeErp, sectionHeadingRef,
+    logistics, logisticsLeavePending: logisticsLeave !== null,
     updateCheckRequest, saveAction, saving, selectingMedia, credentialBusy, restarting, confirmation, closeBlocked, error,
     notice: notice?.section === feedbackSection ? notice : null,
     ...enrollment.state,
     actions: {
       openSettings, closeSettings, selectSettingsSection,
+      confirmLogisticsLeave, cancelLogisticsLeave: () => setLogisticsLeave(null),
       selectErp: (name: ErpIntegrationName) => {
         if (name === activeErp) return;
         clearFeedback();

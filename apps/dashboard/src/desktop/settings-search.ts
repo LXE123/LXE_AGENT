@@ -53,6 +53,9 @@ export function settingsSearchIndex(
     erp: ERP_INTEGRATIONS.map(erp => ({
       label: t.integrationNames[erp], erp, keywords: [erp, UI_TEXT.zh.desktop.integrationNames[erp], UI_TEXT.en.desktop.integrationNames[erp]],
     })),
+    logistics: [
+      { label: t.sectionTitles.logistics, keywords: terms.logistics },
+    ],
     feishu: [
       { label: "App ID", anchor: "app-id", keywords: terms.feishu },
       { label: t.feishu.appSecret, anchor: "app-secret", keywords: ["App Secret"] },

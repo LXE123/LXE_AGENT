@@ -87,14 +87,14 @@ class FakeBrowserClient:
     ) -> None:
         self.browser_list = list(browser_list)
         self.running_info = list(running_info)
-        self.calls: list[tuple[str, str | None]] = []
+        self.calls: list[tuple[str | bool, ...]] = []
 
-    def get_browser_list(self):
-        self.calls.append(("get_browser_list", None))
+    def get_browser_list(self, *, allow_start: bool = True, allow_update: bool = False):
+        self.calls.append(("get_browser_list", allow_start, allow_update))
         return [dict(item) for item in self.browser_list]
 
-    def get_running_info(self):
-        self.calls.append(("get_running_info", None))
+    def get_running_info(self, *, allow_start: bool = True):
+        self.calls.append(("get_running_info", allow_start))
         return [dict(item) for item in self.running_info]
 
     def start_browser(self, browser_oauth: str):
@@ -135,6 +135,10 @@ def test_list_store_status_matches_running_store_by_opaque_browser_oauth() -> No
 
     status = service.list_store_status()
 
+    assert browser.calls == [
+        ("get_browser_list", False, False),
+        ("get_running_info", False),
+    ]
     assert status["running_stores"] == [
         {
             "browserOauth": OPAQUE_STORE_ID,
