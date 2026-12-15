@@ -4,6 +4,7 @@ import type { DesktopHealth } from "@lxe/desktop-protocol";
 import { useUiText } from "../shared/i18n";
 import { Button } from "../shared/ui/button";
 import { Notice } from "../shared/ui/notice";
+import { desktopHealthError } from "./notice-model";
 import { DesktopSectionHeading } from "./settings-section-heading";
 
 export function DesktopStatusPanel({
@@ -18,9 +19,7 @@ export function DesktopStatusPanel({
   onRestart: () => void;
 }) {
   const t = useUiText();
-  const hasHealthError = health
-    ? [health.gateway, health.agent_cli, health.lxeskill].includes("error")
-    : false;
+  const healthError = desktopHealthError(health);
   return (
     <section className="desktop-settings-section desktop-status-panel">
       <DesktopSectionHeading
@@ -40,7 +39,7 @@ export function DesktopStatusPanel({
           </div>
         ))}
       </div>
-      {health?.message && hasHealthError ? <Notice tone="danger">{health.message}</Notice> : null}
+      {healthError ? <Notice tone="danger">{healthError}</Notice> : null}
       <div className="desktop-maintenance-panel">
         <div className="desktop-maintenance-heading" data-setting="maintenance" tabIndex={-1}>
           <div>

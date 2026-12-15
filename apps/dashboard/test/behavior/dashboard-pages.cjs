@@ -415,6 +415,12 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal(await js("Boolean(document.querySelector('.desktop-status-panel > .ui-notice[data-tone=danger]'))"), false);
     await js("behavior.setHealth({gateway:'error',message:'EIO: fixture gateway failed',version:''})");
     await waitFor("document.querySelector('.desktop-status-panel > .ui-notice[data-tone=danger]')?.textContent==='EIO: fixture gateway failed'", 'actual status error');
+    await js("behavior.ui.fail('restartAgent', true)");
+    await click('.desktop-restart-button');
+    await waitFor("document.querySelector('.desktop-settings-feedback')?.textContent==='EACCES: fixture restartAgent denied'", 'distinct restart error');
+    await js("behavior.setHealth({message:'EACCES: fixture restartAgent denied'}); behavior.ui.fail('restartAgent', false)");
+    await waitFor("document.querySelector('.desktop-status-panel > .ui-notice[data-tone=danger]')?.textContent==='EACCES: fixture restartAgent denied'", 'restart error in health');
+    assert.equal(await js("document.querySelectorAll('.desktop-settings-content .ui-notice[data-tone=danger]').length"), 1);
     await textClick('About LXE', '.desktop-settings-nav');
     assert.equal(await js("document.querySelector('.desktop-version').textContent"), '—');
     const nav = await js("Array.from(document.querySelectorAll('.desktop-settings-nav-item')).map(e=>e.textContent)");

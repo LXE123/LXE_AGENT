@@ -186,7 +186,9 @@ for await (const line of input) {
       jsonrpc: "2.0",
       id: request.id,
       result: { stopped: true },
-    })}\n`, () => process.exit(0));
+    })}\n`, () => {
+      if (process.env.FAKE_SHUTDOWN_WAIT_EOF !== "1") process.exit(0);
+    });
     continue;
   }
   write({ jsonrpc: "2.0", id: request.id, result: {} });

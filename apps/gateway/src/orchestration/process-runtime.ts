@@ -1,6 +1,6 @@
 import { type ManagedLlmState } from "@lxe/core";
 import { randomUUID } from "node:crypto";
-import { spawn, execFile, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface, type Interface } from "node:readline";
 import type {
   AgentJob,
@@ -37,6 +37,7 @@ import type {
   DirectRuntimeOutcome,
 } from "./composition";
 import { RuntimeRequestError, type RunHandle, type RoutedSteeringMessage } from "./scheduler";
+import { terminateWindowsProcessTree } from "./windows-process-tree";
 
 type Environment = Record<string, string | undefined>;
 type ProcessState = "stopped" | "starting" | "ready" | "error";
@@ -137,13 +138,7 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
   private child: ChildProcessWithoutNullStreams | undefined;
   private treeTermination: { pid: number; error?: Error } | undefined;
   private termination: Promise<void> | undefined;
-  private terminateProcessTree: ((pid: number) => Promise<void>) | undefined = process.platform === "win32"
-    ? pid => new Promise((resolveTree, reject) => {
-      execFile("taskkill.exe", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, timeout: 3500 }, (error, _stdout, stderr) => {
-        if (error) reject(new Error(`taskkill failed: ${error.message}; ${stderr}`));
-        else resolveTree();
-      });
-    }) : undefined;
+  private terminateProcessTree = process.platform === "win32" ? terminateWindowsProcessTree : undefined;
   private stdout: Interface | undefined;
   private stderr: Interface | undefined;
   private state: ProcessState = "stopped";
@@ -294,10 +289,12 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
       return;
     }
     this.stopping = true;
+    const child = this.child;
+    let acknowledged = false;
     try {
-      await this.request("shutdown", {}, this.options.shutdownTimeoutMs ?? 5_000);
-      const child = this.child;
-      if (child && child.exitCode === null && child.signalCode === null) {
+      const response = await this.request("shutdown", {}, this.options.shutdownTimeoutMs ?? 5_000);
+      acknowledged = objectValue(response).stopped === true;
+      if (this.child === child && child.exitCode === null && child.signalCode === null) {
         // The shutdown response is flushed just before exit. Give the real exit
         // event a short grace period instead of racing taskkill against it.
         await new Promise<void>(resolveExit => {
@@ -309,7 +306,7 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
     } catch {
       // The process may have already exited; termination below is idempotent.
     }
-    await this.terminateChild();
+    await this.terminateChild(acknowledged ? child : undefined);
     this.setStatus("stopped", "");
     this.stopping = false;
   }
@@ -638,15 +635,15 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
     this.restartTimer.unref?.();
   }
 
-  private async terminateChild(): Promise<void> {
+  private async terminateChild(acknowledgedChild?: ChildProcessWithoutNullStreams): Promise<void> {
     if (this.termination) return this.termination;
-    const termination = this.terminateChildOnce();
+    const termination = this.terminateChildOnce(acknowledgedChild);
     this.termination = termination;
     try { await termination; }
     finally { if (this.termination === termination) this.termination = undefined; }
   }
 
-  private async terminateChildOnce(): Promise<void> {
+  private async terminateChildOnce(acknowledgedChild?: ChildProcessWithoutNullStreams): Promise<void> {
     this.assertTreeExitConfirmed();
     const child = this.child;
     if (!child) return;
@@ -664,10 +661,14 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
         const exited = () => { parentExited = true; finish(); };
         child.once("exit", exited);
         forceTimer = setTimeout(() => { if (!terminateTree) try { child.kill("SIGKILL"); } catch (error) { cleanup(); reject(error); } }, 1500);
-        deadline = setTimeout(() => { cleanup(); reject(new AgentProcessError(`agent-cli PID ${child.pid} did not exit after termination`, "AgentProcessExitUnconfirmed")); }, 4000);
+        deadline = setTimeout(() => {
+          cleanup();
+          const message = parentExited ? `Process tree exit unconfirmed for PID ${child.pid}` : `agent-cli PID ${child.pid} did not exit after termination`;
+          reject(new AgentProcessError(message, "AgentProcessExitUnconfirmed"));
+        }, 4000);
         try {
           if (terminateTree) {
-            void terminateTree(child.pid!).then(() => {
+            void terminateTree(child.pid!, acknowledgedChild === child ? child : undefined, this.logger).then(() => {
               treeTerminated = true;
               finish();
             }, error => { cleanup(); reject(error); });

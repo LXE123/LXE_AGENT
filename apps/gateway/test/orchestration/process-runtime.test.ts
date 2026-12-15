@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { once } from "node:events";
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -6,6 +8,7 @@ import { resolveWorkspaceContext } from "@lxe/core";
 import type { AgentJob } from "@lxe/protocol";
 import { AgentProtocolError, type AgentEvent } from "@lxe/desktop-protocol";
 import { ProcessAgentRuntime } from "../../src/orchestration/process-runtime";
+import { terminateWindowsProcessTree } from "../../src/orchestration/windows-process-tree";
 import { RunHandle } from "../../src/orchestration/scheduler";
 import { testWorkspace, workspaceFor } from "../workspace";
 import { legacyReply, type WireMessage } from "../../../../packages/agent/runtime/test/tooling/protocol-mcp-server.fixture";
@@ -131,6 +134,46 @@ describe("ProcessAgentRuntime", () => {
     runtimes.push(runtime);await runtime.start();const pid=Number(readFileSync(pidFile,"utf8"));
     try { expect(()=>process.kill(pid,0)).not.toThrow();await runtime.stop();expect(runtime.hasProcess).toBe(false);expect(()=>process.kill(pid,0)).toThrow(); }
     finally { try { process.kill(pid,"SIGKILL"); } catch {} }
+  });
+  test("restart succeeds when the acknowledged agent exits during taskkill and the tree is confirmed empty", async () => {
+    const environment = { ...process.env, FAKE_SHUTDOWN_WAIT_EOF: "1" };
+    const runtime = new ProcessAgentRuntime({
+      command: process.execPath, arguments: [resolve(import.meta.dirname, "fixtures/fake-agent-cli.mjs")],
+      cwd: process.cwd(), environment, ...resourcePaths(process.cwd()), dataRoot: process.cwd(), legacyWorkspace: testWorkspace,
+    });
+    runtimes.push(runtime);
+    await runtime.start();
+    const control = runtime as unknown as {
+      child: ChildProcessWithoutNullStreams;
+      terminateProcessTree: typeof terminateWindowsProcessTree | undefined;
+    };
+    const first = control.child;
+    const original = control.terminateProcessTree;
+    let checked = false;
+    environment.FAKE_SHUTDOWN_WAIT_EOF = "0";
+    control.terminateProcessTree = (pid, acknowledged, logger) =>
+      terminateWindowsProcessTree(pid, acknowledged, logger, async file => {
+        if (file.endsWith("taskkill.exe")) {
+          expect(acknowledged).toBe(first);
+          const exited = once(first, "exit");
+          first.stdin.end();
+          await exited;
+          return { code: 128, stdout: "", stderr: `ERROR: The process "${pid}" not found.` };
+        }
+        expect(runtime.hasProcess).toBe(true);
+        expect(runtime.isReady).toBe(false);
+        checked = true;
+        return { code: 0, stdout: "confirmed", stderr: "" };
+      });
+    try {
+      await runtime.restart();
+      expect(checked).toBe(true);
+      expect(first.exitCode).toBe(0);
+      expect(control.child).not.toBe(first);
+      expect(runtime.isReady).toBe(true);
+    } finally {
+      control.terminateProcessTree = original;
+    }
   });
   test("an error from a live child preserves ownership until actual exit", async () => {
     const runtime=new ProcessAgentRuntime({command:process.execPath,arguments:[resolve(import.meta.dirname,"fixtures/fake-agent-cli.mjs")],cwd:process.cwd(),environment:process.env,...resourcePaths(process.cwd()),dataRoot:process.cwd(),legacyWorkspace:testWorkspace});

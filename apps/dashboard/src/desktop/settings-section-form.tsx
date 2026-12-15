@@ -3,12 +3,16 @@ import { Trash2 } from "lucide-react";
 import { useUiText } from "../shared/i18n";
 import { Notice } from "../shared/ui/notice";
 import { Button } from "../shared/ui/button";
+import { desktopStatusFeedback } from "./notice-model";
 import type { SettingsSaveAction } from "./settings-input";
 import type { DesktopSettingsFormSection } from "./settings-model";
 import type { DesktopSettings } from "./use-desktop-settings";
 
 export function SettingsFeedback({ settings }: { settings: DesktopSettings }) {
-  const { notice, error, actions } = settings;
+  const { notice, actions } = settings;
+  const error = settings.activeSettingsSection === "status"
+    ? desktopStatusFeedback(settings.health, settings.error)
+    : settings.error;
   return <>
     {notice ? (
       <Notice tone="success" className="desktop-settings-feedback" onDismiss={notice.dismissible ? actions.dismissNotice : undefined}>
