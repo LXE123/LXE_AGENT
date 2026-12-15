@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
   DesktopCloudState, DesktopHealth,
-  DesktopModelProvider, DesktopSetupState,
+  DesktopModelProvider, DesktopSetupState, MediaSourceId,
 } from "@lxe/desktop-protocol";
 import { useUiText } from "../shared/i18n";
 import { focusSetting, type SettingTarget } from "./settings-search";
@@ -198,7 +198,7 @@ export function useDesktopSettings() {
     const selected = await desktop.selectZiniaoWebDriverDirectory();
     if (selected) updateForm({ ziniaoWebDriverPath: selected });
   };
-  const selectMediaSource = async (kind: "image" | "video", source: "local" | "cloud") => {
+  const selectMediaSource = async (kind: MediaSourceId, source: "local" | "cloud") => {
     if (saving || selectingMedia) return;
     setSelectingMedia(true);
     clearFeedback();

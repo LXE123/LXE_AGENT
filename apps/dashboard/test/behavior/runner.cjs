@@ -990,6 +990,10 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await waitFor("document.querySelector('.desktop-credential-row')", "provider settings");
         assert.equal(await js("document.querySelectorAll('[data-provider=openai]').length"), 1);
         assert.equal(await js("document.querySelector('[data-provider=openai]').textContent.includes('Image generation')"), true);
+        assert.deepEqual(await js("Array.from(document.querySelectorAll('select[aria-label^=\"Image generation\"]'), s => [s.ariaLabel, s.value, s.disabled])"), [
+          ["Image generation · Seedream 5.5", "local", false],
+          ["Image generation · GPT Image 2.6", "", true],
+        ]);
         assert.equal(await js("document.querySelector('[data-provider=bailian]').closest('section').ariaLabel"), "Image and video generation");
         await click("[data-provider=deepseek] button");
         await focus(".desktop-credential-editor input");
