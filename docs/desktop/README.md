@@ -16,7 +16,7 @@
 | 公司设备发现、云端授权与凭据 | [云端接入手册](cloud-access.md) |
 | 文件写入权限与单次提权 | [权限专题](../harness/runtime/permission-policy.md) |
 | 程序资源、打包与安装 | [打包手册](packaging-pipeline.md) |
-| 版本发布与客户端更新 | [Windows 更新与发布](updates.md) |
+| 版本发布与客户端更新 | [Windows 更新与发布](updates.md)、[制作版本公告](updates.md#制作版本公告)、[公告模板](release-template.html) |
 | 数据目录、升级迁移与数据库 | [程序与用户数据](data-location.md)、[本地数据与存储](../storage/README.md) |
 | 日志、诊断与实测证据 | [日志与诊断](../logging.md)、[验收记录](../acceptance/README.md) |
 
