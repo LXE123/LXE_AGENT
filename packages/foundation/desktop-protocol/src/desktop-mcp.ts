@@ -1,7 +1,12 @@
 export const DESKTOP_MCP_NAME = "lxe_desktop";
 export const DESKTOP_MCP_META = "lxe.desktop/caller";
 export const DESKTOP_MCP_PIPE_VERSION = 1;
-export interface DesktopMcpCaller { session_id: string; turn_id: string; tool_call_id: string; platform: "desktop" }
+export const DESKTOP_MCP_PLATFORMS = ["desktop", "feishu"] as const;
+export type DesktopMcpPlatform = typeof DESKTOP_MCP_PLATFORMS[number];
+export const isDesktopMcpPlatform = (value: unknown): value is DesktopMcpPlatform =>
+  DESKTOP_MCP_PLATFORMS.some(platform => platform === value);
+
+export interface DesktopMcpCaller { session_id: string; turn_id: string; tool_call_id: string; platform: DesktopMcpPlatform }
 
 export const AUTOMATION_DEFINITION_SCHEMA = {
   type: "object", additionalProperties: false, required: ["prompt", "timezone", "schedule", "target"],
@@ -13,7 +18,7 @@ export const AUTOMATION_DEFINITION_SCHEMA = {
       { type: "object", additionalProperties: false, required: ["kind", "rule", "start_at"], properties: { kind: { const: "rrule" }, rule: { type: "string", description: "Single RRULE, without DTSTART or TZID" }, start_at: { type: "integer", description: "UTC Unix milliseconds of schedule start" } } },
     ] },
     target: { oneOf: [
-      { type: "object", additionalProperties: false, required: ["mode", "session_id"], properties: { mode: { const: "reuse" }, session_id: { type: "string", description: "Use current to bind the calling chat" } } },
+      { type: "object", additionalProperties: false, required: ["mode", "session_id"], properties: { mode: { const: "reuse" }, session_id: { type: "string", description: "Desktop chat ID. Use current only from a desktop chat." } } },
       { type: "object", additionalProperties: false, required: ["mode", "workspace_id"], properties: { mode: { const: "new" }, workspace_id: { type: "string", description: "Workspace ID returned by automation_list" }, model: {
         type: "object", additionalProperties: false, required: ["provider", "model", "credential_source"], properties: { provider: { type: "string" }, model: { type: "string" }, credential_source: { enum: ["local", "cloud"] } },
       }, effort: { type: "string", maxLength: 64, description: "Optional thinking level supported by the selected model; omit to inherit the model setting" } } },

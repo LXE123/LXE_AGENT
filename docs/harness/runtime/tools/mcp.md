@@ -37,6 +37,8 @@ agentcli 从两层配置组装会话可用的 MCP 服务。默认配置文件为
 - **用户和预置服务**的连接定义存放在 JSON 的 `servers`（或 `mcpServers`）中，每项通过自己的 `enabled` 字段启停。桌面同步的 `team-skills` 也属于这一层。
 - **宿主管理的服务**由 agentcli 在启动时提供，包括 `imagegen`、`videogen`，以及桌面提供启动参数时的 `lxe_desktop`。如果用户定义与当前托管服务的工具命名空间相同（如 `lxe-desktop` 和 `lxe_desktop`），宿主记录冲突并采用托管定义。用户 JSON 损坏时，宿主报告解析错误并继续加载托管服务。
 
+托管服务还可以由 Electron 在握手时注入，详见 [Host MCP](../../../desktop/gateway/agent-protocol.md#host-mcp)。这类服务默认向桌面和飞书回合提供 `codemode` 工具。注册时可以用 `platforms` 限制平台。每个回合按 `job.source.platform` 筛选服务目录和可调用工具，同一连接可以跨平台复用。设置页会显示 `host` 传输类型，各服务单独开关，只有开关写入 `managed_enabled`。连接和服务定义随当前 agentcli 进程结束。独立运行的 `agent-cli mcp list` 无法查看这个进程里的注入服务，用户 JSON、添加服务和预置同步也不接受 `host` 传输类型。
+
 托管服务共用 JSON 顶层的 `managed_enabled` 开关。对每个服务，优先读取这里的布尔值，其次读取旧字段 `builtin_enabled`，最后使用启动默认值。图像和视频服务默认启用。桌面通过 `LXE_DESKTOP_MCP_ENABLED` 传入旧数据库的选择，值为 `"0"` 时默认停用。管理页切换托管服务时，agentcli 将选择写入 `managed_enabled` 并清理该服务的旧字段。配置文件损坏时，写操作返回实际错误并保留原文件。
 
 桌面每次启动 Harness 时，通过 `sync_mcp_server_presets` RPC 传入[产品预置配置](../../../../config/mcp_servers.default.json)。Harness 加锁读取自己的用户配置，补齐缺失的 `team-skills`（默认启用并设为 `"shared": true`），并同步其 `transport`、`url`、`shared` 和服务简介（`connector_description`）。已有的启用开关、OAuth 设置、请求头及其他服务保留。配置没有变化时不写文件，损坏的 JSON 或冲突配置报告实际错误，不覆盖原文件；桌面把该错误记为警告后照常启动，只是本次未补齐预置服务。新安装和升级使用同一流程，用户删除的 `team-skills` 会在下次桌面启动时补回；要停用它，请关闭开关。
@@ -94,12 +96,12 @@ DCR 注册结果在打开浏览器前独立写入 `mcp-auth.json` 的 `registrat
 | 文件 | 负责什么 | 不负责什么 |
 | --- | --- | --- |
 | `config.ts` | 读取和校验 JSON、展开占位符、写回开关、解析 HTTP 请求头 | 不选择文件存放位置，不保存运行状态 |
-| `connector.ts` | 封装 SDK，建立 stdio/HTTP 通信、协商协议、发现和调用工具、关闭连接、报告底层关闭 | 不重连、不注册 Agent 工具，不识别具体业务服务名 |
+| `connector.ts` | 封装 SDK，建立 stdio、HTTP 或 Host MCP 通信、协商协议、发现和调用工具、关闭连接、报告底层关闭 | 不重连、不注册 Agent 工具，不识别具体业务服务名 |
 | `manager.ts` | 启停服务器、维护状态、处理超时与取消、HTTP 启动短暂重试、手动重连、注册和移除工具 | 不读写配置文件，不在每个模型 step 反复重试失败连接 |
 | `shared-pool.ts` | 按连接参数复用客户端、合并并发启动、通知使用该连接的会话并回收连接 | 工具注册与调用权限由会话管理 |
 | `tool-adapter.ts` | 工具过滤、唯一命名、绑定原始工具名、转换调用结果与实际错误 | 不创建连接，不决定连接生命周期 |
 
-`apps/agent-cli/src/runtime-host.ts` 选择配置路径，调用同目录的 `managed-mcps.ts` 合并托管服务并管理其开关。宿主取得桌面和视频管道的启动参数后，立即从普通执行环境及 `process.env` 删除这些参数，管道凭据只传给对应的服务进程。
+`apps/agent-cli/src/runtime-host.ts` 选择配置路径，调用同目录的 `managed-mcps.ts` 合并托管服务并管理其开关。宿主取得桌面、图像和视频服务的管道启动参数后，立即从普通执行环境及 `process.env` 删除这些参数，管道凭据只传给对应的服务进程。Host MCP 复用现有的 JSON-RPC 通道，无需这些管道凭据。
 
 ## 会话持有运行状态
 
@@ -110,6 +112,7 @@ DCR 注册结果在打开浏览器前独立写入 `mcp-auth.json` 的 `registrat
 - 独立 stdio 服务的 `cwd` 默认取会话工作目录，共享 stdio 服务默认取 LXE 数据目录。相对路径从各自的默认目录解析，绝对路径直接使用。
 - 工具声明、实际调用、`codemode`、`tool_search` 和 MCP 目录使用当前会话的工具与连接；终端 `list/login` 独立创建临时连接，`logout` 只删除共享凭据。
 - 首个会话请求连接时才启动共享服务。并发请求等待同一次启动，各会话可独立取消等待，全部取消才会中止启动。连接成功后，即使最后一个会话退出也保持运行，没有闲置超时。
+- 停用或移除共享服务会撤销所有会话的旧租约。重新启用时，连接池会给这次启用分配新标识。即使空闲会话错过了整个关停和重开过程，恢复执行时也能按需获取新连接。普通断线和连接失败不会改变标识，也不会触发每个模型步骤重连。
 - 整个回合（包括工具调用）持有会话运行对象。闲置 30 分钟或删除会话时，宿主回收该对象、关闭其独立连接并释放共享连接的租约。关闭 Harness 时再关闭所有共享连接。分叉的新会话使用独立运行对象。
 - 回收不删除 transcript、工具加载记录、`store()/load()` 数据、配置或凭据，也不终止后台 `exec/wait` 进程。进程级 codemode worker 队列仍由所有会话共用。
 

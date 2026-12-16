@@ -4,6 +4,7 @@ import { AutomationClock, AutomationService, AutomationBlockedError, AutomationT
 import { parseDashboardRpcCall, type AutomationDefinition, type AutomationOperation, type DashboardRpcCall, type AutomationRun, type AutomationRunView } from "@lxe/desktop-protocol";
 import { startDesktopPipe } from "@lxe/desktop-protocol/local-pipe-server";
 import { desktopTools } from "../../mcp/tools";
+import { checkMcpCaller } from "./mcp-caller";
 
 const PERMISSION_RANK = { "read-only": 0, "workspace-write": 1, "danger-full-access": 2 } as const;
 
@@ -141,22 +142,15 @@ export class DesktopAutomations {
     signal.throwIfAborted();
     if (method === "tools/list") return { tools: desktopTools };
     if (method !== "tools/call") throw new Error(`Unknown desktop pipe method: ${method}`);
-    const request = object(params), caller = object(request.caller);
-    if (caller.platform !== "desktop" || typeof caller.session_id !== "string" || typeof caller.turn_id !== "string"
-      || typeof caller.tool_call_id !== "string" || !caller.tool_call_id) throw new Error("Desktop caller metadata is required");
-    const assertCaller = () => {
-      signal.throwIfAborted();
-      const active = this.options.composition.parts.scheduler.activeRun(String(caller.session_id));
-      if (!active || active.jobId !== caller.turn_id || active.originJob.source.platform !== "desktop" || active.cancelled) throw new Error("Desktop caller is not an active desktop turn");
-    };
-    assertCaller();
+    const request = object(params);
+    const { caller, assertCurrent } = checkMcpCaller(request.caller,
+      sessionId => this.options.composition.parts.scheduler.activeRun(sessionId), signal);
     const args = object(request.arguments);
     if (request.name === "automation_list") {
       parseDashboardRpcCall({ operation: "automations.list", input: args });
-      return {
-      items: this.service.list(), workspaces: (await this.options.runtime.dashboardCall({ operation: "sessions.workspaces", input: {} })).items,
-      current_session_id: caller.session_id,
-    };
+      const workspaces = await this.options.runtime.dashboardCall({ operation: "sessions.workspaces", input: {} });
+      assertCurrent();
+      return { items: this.service.list(), workspaces: workspaces.items, current_session_id: caller.session_id };
     }
     let call: DashboardRpcCall;
     if (request.name === "automation_runs" || request.name === "automation_run_now") {
@@ -191,6 +185,6 @@ export class DesktopAutomations {
       else throw new Error("Invalid automation_update mode");
     } else throw new Error(`Unknown desktop tool: ${String(request.name)}`);
     signal.throwIfAborted();
-    return this.call(call as DashboardRpcCall<AutomationOperation>, assertCaller);
+    return this.call(call as DashboardRpcCall<AutomationOperation>, assertCurrent);
   }
 }

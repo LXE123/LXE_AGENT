@@ -12,6 +12,9 @@ import type {
 } from "@lxe/protocol";
 import {
   AGENT_PROTOCOL_VERSION,
+  HostMcpBridge,
+  parseHostMcpServers,
+  type HostMcpServer,
   parseAgentRunTurnResult,
   parseJsonRpcEnvelope,
   parseJsonRpcJson,
@@ -64,6 +67,7 @@ export interface ProcessAgentRuntimeOptions {
   knownSkillTypes?: () => readonly string[] | undefined;
   managedLlmState?: ManagedLlmState;
   mcpServerPresets?: McpServerPreset[];
+  hostMcpServers?: readonly HostMcpServer[];
   requestTimeoutMs?: number;
   shutdownTimeoutMs?: number;
   restartDelaysMs?: readonly number[];
@@ -137,6 +141,7 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
   private notifications = Promise.resolve();
   private incompatible = false;
   private child: ChildProcessWithoutNullStreams | undefined;
+  private hostMcp: HostMcpBridge | undefined;
   private treeTermination: { pid: number; error?: Error } | undefined;
   private termination: Promise<void> | undefined;
   private terminateProcessTree = process.platform === "win32" ? terminateWindowsProcessTree : undefined;
@@ -205,6 +210,9 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
     );
     this.child = child;
     const generation = ++this.generation;
+    child.stdin.on("error", error => {
+      if (this.child === child) this.logger.warn("agent_cli_stdin_failed", { error });
+    });
     this.notifications = Promise.resolve();
     this.stdout = createInterface({ input: child.stdout, crlfDelay: Infinity });
     this.stderr = createInterface({ input: child.stderr, crlfDelay: Infinity });
@@ -230,8 +238,17 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
     )); });
     try {
       let permissions = this.skillPermissions();
+      const servers = this.options.hostMcpServers ?? [];
+      const manifests = parseHostMcpServers(servers.map(server => server.manifest));
+      if (servers.length) {
+        this.hostMcp = new HostMcpBridge(frame => new Promise<void>((resolve, reject) => {
+          if (this.child !== child || child.stdin.destroyed) return reject(new AgentProcessError("Host MCP connection closed"));
+          child.stdin.write(`${JSON.stringify(frame)}\n`, error => error ? reject(error) : resolve());
+        }), servers);
+      }
       this.remoteHealthSnapshot = objectValue(await this.request("initialize", {
         protocol_version: AGENT_PROTOCOL_VERSION,
+        ...(manifests.length && { host_mcp_servers: manifests }),
         skills_root: this.options.skillsRoot,
         user_skills_root: this.options.userSkillsRoot,
         llm_config_root: this.options.llmConfigRoot,
@@ -543,6 +560,14 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
         const message = parseJsonRpcEnvelope(item);
         if (!("method" in message)) this.handleResponse(message);
         else if (!("id" in message)) {
+          // An MCP handler can call back into the child while run_turn or an event consumer is waiting.
+          if (message.method.startsWith("host_mcp.")) {
+            try {
+              if (!this.hostMcp) throw new Error("Host MCP is not configured");
+              this.hostMcp.accept(message);
+            } catch (error) { this.logger.warn("host_mcp_notification_failed", { error }); }
+            continue;
+          }
           const event = decodeAgentEvent(message as AgentNotification);
           this.notifications = this.notifications.then(async () => {
             if (generation === this.generation) await this.handleEvent(event, generation);
@@ -609,14 +634,7 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
 
   private handleExit(error: Error): void {
     if (!this.child) return;
-    this.child = undefined;
-    this.generation += 1;
-    this.notifications = Promise.resolve();
-    this.stdout?.close();
-    this.stderr?.close();
-    this.stdout = undefined;
-    this.stderr = undefined;
-    this.rejectPending(error);
+    this.releaseChild(error);
     if (this.treeTermination?.error) return; // A late parent exit cannot clear a failed tree check.
     const planned = this.stopping || this.manuallyStopped;
     this.setStatus(planned ? "stopped" : "error", planned ? "" : error.message);
@@ -704,14 +722,20 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
     // The exit handler may already have released this child. Do not advance the
     // generation twice or discard a replacement process while finishing cleanup.
     if (this.child !== child) return;
+    this.releaseChild(new AgentProcessError("agent-cli stopped", "AgentProcessStopped"));
+  }
+
+  private releaseChild(error: Error): void {
     this.child = undefined;
+    this.hostMcp?.dispose();
+    this.hostMcp = undefined;
     this.generation += 1;
     this.notifications = Promise.resolve();
     this.stdout?.close();
     this.stderr?.close();
     this.stdout = undefined;
     this.stderr = undefined;
-    this.rejectPending(new AgentProcessError("agent-cli stopped", "AgentProcessStopped"));
+    this.rejectPending(error);
   }
 
   private rejectPending(error: Error): void {

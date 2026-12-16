@@ -28,12 +28,16 @@ test("real Runtime -> managed MCP stdio -> authenticated desktop pipe -> persist
   let callerMode = "workspace-write";
   const app = new DesktopAutomations({ store: new NodeAutomationStore(db as unknown as DatabaseSync), environment,
     node: process.execPath, script: join(import.meta.dir,"../src/mcp/server.ts"), changed() {}, onError(error) { throw error; },
-    runtime: { isReady:true, dashboardCall: async (call: {operation:string}) => {
+    runtime: { isReady:true, dashboardCall: async (call: {operation:string; input: {session_id?: string}}) => {
       if (call.operation === "sessions.workspaces") return {items:[{workspace_id:"ws",directory:root}]};
-      if (call.operation === "sessions.detail") return {session:{source_summary:{platform:"desktop"},permission_mode:callerMode}};
+      if (call.operation === "sessions.detail") return {session:{source_summary:{platform:call.input.session_id === "remote" ? "feishu" : "desktop"},permission_mode:callerMode}};
       throw new Error(`unexpected RPC ${call.operation}`);
     } } as unknown as ConstructorParameters<typeof DesktopAutomations>[0]["runtime"],
-    composition: { parts:{scheduler:{isSessionDeletionFenced:()=>false,activeRun:()=> active ? {jobId:"t1", originJob:{source:{platform:"desktop"}},cancelled:false} : undefined}} } as unknown as ConstructorParameters<typeof DesktopAutomations>[0]["composition"],
+    composition: { parts: { scheduler: {
+      isSessionDeletionFenced: () => false,
+      activeRun: (sessionId: string) => active ? { jobId: "t1", cancelled: false,
+        originJob: { source: { platform: sessionId === "remote" ? "feishu" : "desktop" } } } : undefined,
+    } } } as unknown as ConstructorParameters<typeof DesktopAutomations>[0]["composition"],
   });
   await app.openPipe();
   const pipe = environment.LXE_DESKTOP_MCP_PIPE!, token = environment.LXE_DESKTOP_MCP_TOKEN!;
@@ -65,6 +69,23 @@ test("real Runtime -> managed MCP stdio -> authenticated desktop pipe -> persist
       const target = { mode: "new", workspace_id: "ws" } as const;
       const definition = { name: "check", prompt: "report", timezone: "UTC", schedule: { kind: "interval", minutes: 60 } as const, target };
       const task = app.service.list()[0]!;
+      const feishu = { "lxe.desktop/caller": { session_id: "remote", turn_id: "t1", tool_call_id: "schedule", platform: "feishu" } };
+      const list = await connection.callTool("automation_list", {}, undefined, feishu);
+      expect(list.isError).not.toBe(true);
+      expect(list.content[0]?.text).toContain(task.id);
+      const reuse = await connection.callTool("automation_update", { mode: "create",
+        definition: { ...definition, target: { mode: "reuse", session_id: "current" } } }, undefined, feishu);
+      expect(reuse.isError).toBe(true);
+      expect(reuse.content[0]?.text).toContain("定时任务只能绑定桌面对话");
+      const created = await connection.callTool("automation_update", { mode: "create", definition }, undefined, feishu);
+      expect(created.isError).not.toBe(true);
+      const remoteTask = app.service.list().find(item => item.id !== task.id)!;
+      expect(remoteTask.target).toEqual(target);
+      const deleted = await connection.callTool("automation_update", {
+        mode: "delete", id: remoteTask.id, version: remoteTask.version,
+      }, undefined, feishu);
+      expect(deleted.isError).not.toBe(true);
+      expect(app.service.list()).toEqual([task]);
       const configured = await app.service.save({ id: task.id, version: task.version,
         definition: { ...definition, target: { ...target, permission_mode: "read-only" } } });
       const update = { mode: "update", id: configured.id, version: configured.version };

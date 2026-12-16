@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./rpc-error": "./src/rpc-error.ts",
     "./local-pipe-server": "./src/local-pipe-server.ts",
     "./local-pipe": "./src/local-pipe.ts",
     "./team-skills": "./src/team-skills.ts",

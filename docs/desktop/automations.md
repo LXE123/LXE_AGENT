@@ -74,16 +74,18 @@ flowchart LR
 
 MCP 管理页通过 agentcli 将桌面服务的启停选择写入 `mcp_servers.local.json` 的 `managed_enabled.lxe_desktop`。已有安装优先使用 JSON 中的开关，缺少开关时沿用 Electron 从 `gateway.sqlite3` 读取的旧值 `desktop_mcp_enabled`。关闭桌面 MCP 后，定时调度和任务页仍可使用。完整的开关优先级见 [MCP 配置来源与启停开关](../harness/runtime/tools/mcp.md#配置来源与启停开关)。
 
-桌面托管的 `lxe_desktop` 采用 `exposure: "codemode"`。只启用这项服务时，模型通过 `codemode` 发现定时任务工具。脚本用 `await searchTools("automation", { namespace: "lxe_desktop" })` 搜索，用 `await describeTool(name)` 查看调用签名，再用 `await tools[name](args)` 读取 MCP 结果。查询计划与运行记录沿用当前桌面回合身份；脚本返回选定的数据，顶层工具清单保持稳定。另有已启用的 `deferred` 服务时，桌面对话才会出现 `tool_search`。
+服务开启后，桌面对话和已接入的飞书私聊、群聊都可以查看、修改、删除和运行本机的定时任务。两个平台共用同一份任务列表和一个开关。任务仍由桌面应用执行，结果保留在桌面对话中。从飞书创建任务时，可以选择新建桌面对话，也可以指定已有桌面对话 ID。
+
+`lxe_desktop` 采用 `exposure: "codemode"`。脚本用 `await searchTools("automation", { namespace: "lxe_desktop" })` 搜索，用 `await describeTool(name)` 查看调用签名，再用 `await tools[name](args)` 读取 MCP 结果。当前平台另有已启用的 `deferred` 服务时，模型才会看到 `tool_search`。
 
 `lxe_desktop` 连接后提供四个定时任务工具：
 
 - `automation_list`：列出计划、可选工作区与当前会话 ID。
-- `automation_update`：创建、查看、修改、暂停、恢复、删除；修改需当前版本。`session_id=current` 由宿主解析。
+- `automation_update`：创建、查看、修改、暂停、恢复、删除。修改需当前版本。只有桌面对话可以用 `session_id=current` 绑定当前会话。
 - `automation_run_now`：立即执行一次，忙碌复用会话返回实际原因。
 - `automation_runs`：查询派发与执行状态、会话和 turn ID。
 
-调用身份由 Runtime 注入 MCP `_meta`，不由模型参数决定；Electron 再验证调用者确实属于当前桌面活动回合。飞书、已结束回合、无凭据请求不能调用。该边界隔离应用内调用来源，不防御已经控制同一操作系统账号的进程。
+Runtime 将调用身份注入 MCP `_meta`。Electron 通过调度器核对会话、回合和真实来源平台。平台不匹配、回合已取消或结束、缺少凭据的请求都会被拒绝。该检查用于区分应用内的调用来源，无法防御已经控制同一操作系统账号的进程。
 
 ## 与参考实现的取舍及排查
 

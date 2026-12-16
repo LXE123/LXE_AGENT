@@ -8,6 +8,7 @@ import {
   AGENT_PROTOCOL_VERSION,
   DashboardRpcError,
   decodeAgentEvent,
+  isAgentEvent,
   type AgentServerOutput,
   type AgentEvent,
   type AgentResponse,
@@ -16,8 +17,9 @@ import { AgentProtocolServer, type AgentProtocolServerOptions } from "../src/ser
 
 const collect = (output: Array<AgentResponse | AgentEvent>, message: AgentServerOutput): void => {
   for (const item of Array.isArray(message) ? message : [message]) {
-    if ("method" in item && "id" in item) throw new Error("Unexpected reverse RPC");
-    output.push("method" in item ? decodeAgentEvent(item) : item);
+    if (isAgentEvent(item)) output.push(decodeAgentEvent(item));
+    else if ("method" in item) throw new Error(`Unexpected agent-cli call: ${item.method}`);
+    else output.push(item);
   }
 };
 

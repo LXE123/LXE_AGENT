@@ -103,6 +103,64 @@ test("reconcile is lazy and closes disabled, removed, unshared or replaced insta
   }
 });
 
+for (const transport of ["host", "stdio", "streamable-http"] as const) {
+  test(`idle shared ${transport} sessions rejoin once after a missed disable/enable cycle`, async () => {
+    const settings = { ...server, transport };
+    const connect = mock(async () => connection().client);
+    const pool = new SharedMcpConnectionPool({ connect });
+    const a = session(pool, "A", settings), b = session(pool, "B", settings);
+    const refresh = async () => {
+      await pool.reconcile([settings]);
+      await Promise.all([a, b].map(s => s.manager.configure({ servers: [structuredClone(settings)] })));
+    };
+    try {
+      await pool.reconcile([settings]);
+      await Promise.all([a.start(), b.start()]);
+      await refresh();
+      expect(connect).toHaveBeenCalledTimes(1);
+      await pool.reconcile([{ ...settings, enabled: false }]);
+      expect(a.tools.definition(tool)).toBeUndefined();
+      await pool.reconcile([settings]);
+      expect(connect).toHaveBeenCalledTimes(1);
+      await refresh();
+      await Promise.all([a.call(), b.call()]);
+      await refresh();
+      expect(connect).toHaveBeenCalledTimes(2);
+    } finally { await Promise.all([a.manager.stop(), b.manager.stop()]); await pool.stop(); }
+  });
+}
+
+test("ordinary disconnects and failed reconnects stay offline until the shared configuration changes", async () => {
+  const settings = { ...server, transport: "host" as const };
+  const first = connection();
+  const connect = mock().mockResolvedValueOnce(first.client).mockRejectedValueOnce(new Error("fixture failure"))
+    .mockResolvedValue(connection().client);
+  const pool = new SharedMcpConnectionPool({ connect });
+  const a = session(pool, "A", settings);
+  const refresh = async () => {
+    for (let step = 0; step < 3; step++) {
+      await pool.reconcile([settings]);
+      await a.manager.configure({ servers: [structuredClone(settings)] });
+    }
+  };
+  try {
+    await pool.reconcile([settings]);
+    await a.start();
+    first.disconnect();
+    await refresh();
+    expect(a.manager.state(server.name)).toBe("disconnected");
+    expect(connect).toHaveBeenCalledTimes(1);
+    await pool.reconcile([]);
+    await refresh();
+    expect(a.manager.state(server.name)).toBe("error");
+    expect(connect).toHaveBeenCalledTimes(2);
+    await pool.reconcile([]);
+    await refresh();
+    await a.call();
+    expect(connect).toHaveBeenCalledTimes(3);
+  } finally { await a.manager.stop(); await pool.stop(); }
+});
+
 test("reconnect replaces a shared client and transport loss unregisters every active lease", async () => {
   const first = connection(), replacement = connection();
   const connect = mock().mockResolvedValueOnce(first.client).mockResolvedValue(replacement.client);
