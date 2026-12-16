@@ -74,7 +74,9 @@ export type CredentialSource = "local" | "cloud";
 export type DesktopModelProvider = string;
 
 export type MediaKind = "image" | "video";
-export type MediaSources = Partial<Record<MediaKind, CredentialSource>>;
+// Persisted image and video selections remain scoped to Seedream and HappyWan.
+export type MediaSourceId = MediaKind | "openai_image";
+export type MediaSources = Partial<Record<MediaSourceId, CredentialSource>>;
 export const IMAGE_CREDENTIAL_PIPE = "LXE_IMAGEGEN_PIPE";
 export const IMAGE_CREDENTIAL_TOKEN = "LXE_IMAGEGEN_TOKEN";
 export const IMAGE_CREDENTIAL_METHOD = "credentials.image.get";
@@ -445,7 +447,7 @@ export interface DesktopCloudPermissionSnapshot {
 }
 
 export interface DesktopNativeCloudAccess {
-  media?: MediaKind[];
+  media?: MediaSourceId[];
   status: "pending" | "checking" | "connected" | "offline" | "denied" | "error";
   model_status: "pending" | "ready" | "cached" | "unavailable" | "upgrade_required";
   last_error: string;
@@ -783,7 +785,7 @@ export interface LxeDesktopBridge {
     getSetupState(): Promise<DesktopSetupState>;
     getUsageBalance(): Promise<DesktopUsageBalance>;
     saveSetup(input: DesktopSetupInput): Promise<DesktopSetupState>;
-    selectMediaSource(kind: MediaKind, source: CredentialSource): Promise<DesktopSetupState>;
+    selectMediaSource(id: MediaSourceId, source: CredentialSource): Promise<DesktopSetupState>;
     saveLocalModelCredential(input: DesktopLocalModelCredentialInput): Promise<DesktopSetupState>;
     deleteLocalModelCredential(provider: DesktopModelProvider): Promise<DesktopSetupState>;
     selectSyntheticPerformerSources(

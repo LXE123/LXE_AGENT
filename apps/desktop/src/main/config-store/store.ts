@@ -1,7 +1,7 @@
 import type { ManagedLlmState } from "@lxe/core";
 import type {
   DesktopCloudPermissionSnapshot,
-  CredentialSource, MediaKind,
+  CredentialSource, MediaSourceId,
   DesktopLocalModelCredentialInput,
   DesktopModelProvider,
   DesktopSetupInput,
@@ -86,9 +86,9 @@ export class DesktopConfigStore {
   }
 
   deepSeekBalanceCredential() { return this.setup.deepSeekBalanceCredential(); }
-  initializeMediaSources(available: readonly MediaKind[]) { this.setup.initializeMediaSources(available); }
-  selectMediaSource(kind: MediaKind, source: CredentialSource) { return this.setup.selectMediaSource(kind, source); }
-  mediaSource(kind: MediaKind) { return this.setup.mediaSource(kind); }
+  initializeMediaSources(available: readonly MediaSourceId[]) { this.setup.initializeMediaSources(available); }
+  selectMediaSource(kind: MediaSourceId, source: CredentialSource) { return this.setup.selectMediaSource(kind, source); }
+  mediaSource(kind: MediaSourceId) { return this.setup.mediaSource(kind); }
   personalImageKey(provider: "openai" | "volcengine") { return this.setup.personalImageKey(provider); }
   bailianCredentials() { return this.setup.bailianCredentials(); }
 

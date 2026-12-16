@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type {
-  CredentialSource, MediaKind, MediaSources,
+  CredentialSource, MediaSourceId, MediaSources,
   DesktopModelProvider,
   DesktopLocalModelProvider,
   DesktopLocalModelCredentialInput,
@@ -384,16 +384,19 @@ export class DesktopSetupService {
 
   // Save the initial choice once, including existing personal keys on upgrade. Losing
   // access or deleting a key must never implicitly move a bill to the other source.
-  initializeMediaSources(available: readonly MediaKind[]) {
+  initializeMediaSources(available: readonly MediaSourceId[]) {
     const config = this.repository.readConfig();
     const sources: MediaSources = config.llm.media_sources ?? {};
-    if (sources.image && sources.video) return;
+    if (sources.image && sources.openai_image && sources.video) return;
     const auth = this.auth.snapshot();
     if (auth.error) return;
-    const personal = { image: auth.configured.openai || auth.configured.volcengine,
-      video: auth.configured.bailian && !!auth.bailianWorkspaceId };
+    const personal = {
+      image: auth.configured.volcengine,
+      openai_image: auth.configured.openai,
+      video: auth.configured.bailian && !!auth.bailianWorkspaceId,
+    };
     let changed = false;
-    for (const kind of ["image", "video"] as const) {
+    for (const kind of ["image", "openai_image", "video"] as const) {
       if (sources[kind] || !(personal[kind] || available.includes(kind))) continue;
       sources[kind] = personal[kind] ? "local" : "cloud";
       changed = true;
@@ -404,14 +407,14 @@ export class DesktopSetupService {
     }
   }
 
-  selectMediaSource(kind: MediaKind, source: CredentialSource) {
+  selectMediaSource(kind: MediaSourceId, source: CredentialSource) {
     const config = this.repository.readConfig();
     config.llm.media_sources = { ...config.llm.media_sources, [kind]: source };
     this.repository.commit(config, this.repository.readSecrets());
     return this.state();
   }
 
-  mediaSource(kind: MediaKind) {
+  mediaSource(kind: MediaSourceId) {
     return this.repository.readConfig().llm.media_sources?.[kind];
   }
 

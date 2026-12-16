@@ -7,6 +7,12 @@ import { UsagePanel } from "../usage-panel";
 import type { DesktopSettings } from "../use-desktop-settings";
 import { ModelCredentials } from "./model-credentials";
 
+const mediaOptions = [
+  { id: "image", kind: "image", provider: "volcengine", model: "Seedream 5.5" },
+  { id: "openai_image", kind: "image", provider: "openai", model: "GPT Image 2.6" },
+  { id: "video", kind: "video", provider: "bailian", model: "HappyWan" },
+] as const;
+
 export function ModelsSection({ settings, language }: { settings: DesktopSettings; language: Language }) {
   const t = useUiText().desktop;
   const { cloud, setup, desktop } = settings;
@@ -20,19 +26,20 @@ export function ModelsSection({ settings, language }: { settings: DesktopSetting
         <span>{access ? t.cloud.nativeAccess.models[access.model_status] : t.cloudStates[cloud.connection]}</span>
       </div>
       <div className="desktop-field-grid">
-        {(["image", "video"] as const).map(kind => {
-          const personal = setup.local_model_providers.filter(info => info.configured && info.capabilities.includes(kind));
-          const company = access?.status === "connected" && !cloud.account_expired && access.media?.includes(kind);
-          const current = setup.media_sources?.[kind] ?? (personal.length ? "local" : company ? "cloud" : "");
-          const missing = t.base.mediaUnavailable;
-          const model = kind === "image" ? "Seedream 5.5" : "HappyWan";
-          return <Field key={kind} layout="row" label={t.base[kind]}>
-            <Select aria-label={t.base[kind]} value={current}
-              disabled={settings.saving || settings.selectingMedia || (!company && !personal.length)}
-              onChange={e => void settings.actions.selectMediaSource(kind, e.target.value as "cloud" | "local")}>
+        {mediaOptions.map(({ id, kind, provider, model }) => {
+          const personal = setup.local_model_providers.some(info =>
+            info.provider === provider && info.configured && info.capabilities.includes(kind));
+          const company = access?.status === "connected" && !cloud.account_expired && access.media?.includes(id);
+          const current = setup.media_sources?.[id] ?? (personal ? "local" : company ? "cloud" : "");
+          const label = t.base[kind] + " · " + model;
+          const unavailable = " · " + t.base.mediaUnavailable;
+          return <Field key={id} layout="row" label={label}>
+            <Select aria-label={label} value={current}
+              disabled={settings.saving || settings.selectingMedia || (!company && !personal)}
+              onChange={e => void settings.actions.selectMediaSource(id, e.target.value as "cloud" | "local")}>
               {!current && <option disabled value="">{t.base.mediaUnconfigured}</option>}
-              <option value="cloud" disabled={!company}>{t.base.mediaCompany} · {model}{!company && " · " + missing}</option>
-              <option value="local" disabled={!personal.length}>{t.base.mediaPersonal} · {personal.map(info => info.label).join(" / ") || missing}</option>
+              <option value="cloud" disabled={!company}>{t.base.mediaCompany}{!company && unavailable}</option>
+              <option value="local" disabled={!personal}>{t.base.mediaPersonal}{!personal && unavailable}</option>
             </Select>
           </Field>;
         })}
