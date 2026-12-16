@@ -283,6 +283,7 @@ export type SkillReferencePayload = {
 };
 
 export type SkillPayload = {
+  name_zh?: string;
   name: string;
   type: string;
   description: string;
@@ -416,6 +417,7 @@ export type ChannelHealthList = {
 };
 
 export type SkillStatPayload = {
+  name_zh?: string;
   name: string;
   module: string;
   activations: number;

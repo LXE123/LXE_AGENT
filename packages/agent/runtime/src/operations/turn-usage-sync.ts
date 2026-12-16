@@ -1,4 +1,6 @@
 import { hostname } from "node:os";
+import { version } from "../../../../../config/desktop-release.json";
+import type { SkillCatalog } from "../tooling/skills";
 import { nativeCloudFetch, readCloudReceipt } from "../tooling/cloud-http";
 import { createLogger, sanitizeLogValue } from "@lxe/core";
 import type { JsonObject } from "@lxe/protocol";
@@ -6,6 +8,32 @@ import type { SqliteRuntimeStore } from "../state/storage";
 
 type Environment = Record<string, string | undefined>;
 type DataServerTargetName = "cloud";
+
+// Only enrich the wire copy. Never send user files or change the raw ID.
+function withSkillLabels(turn: JsonObject, labels: ReadonlyMap<string, string>): JsonObject {
+  if (!Array.isArray(turn.items)) return turn;
+  let changed = false;
+  const items = turn.items.map(item => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return item;
+    if (item.kind !== "skill_use" && item.kind !== "skill_activation" && item.kind !== "skill_execution") return item;
+    const label = typeof item.name === "string" ? labels.get(item.name) : undefined;
+    if (!label) return item;
+    changed = true;
+    return { ...item, name_zh: label };
+  });
+  return changed ? { ...turn, items } : turn;
+}
+
+function rejectsSkillLabels(text: string): boolean {
+  try {
+    const { detail } = JSON.parse(text);
+    return Array.isArray(detail) && detail.length > 0 && detail.every(error =>
+      error?.type === "extra_forbidden" && Array.isArray(error.loc) &&
+      ["client_version", "name_zh"].includes(error.loc.at(-1)));
+  } catch {
+    return false;
+  }
+}
 
 interface DataServerTarget {
   name: DataServerTargetName;
@@ -48,6 +76,7 @@ const systemClock: TurnUsageSyncClock = {
 interface TurnUsageSyncServiceOptions {
   environment: Environment;
   store: SqliteRuntimeStore;
+  skillCatalog?: Pick<SkillCatalog, "bundledSkillLabels">;
   gatewayId: string;
   fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
   clock?: TurnUsageSyncClock;
@@ -173,6 +202,7 @@ export class TurnUsageSyncService {
 
   private async syncTurnUsageTarget(target: DataServerTarget, uploadOwner: string): Promise<JsonObject> {
     const cutoff = Date.now() / 1_000 - TURN_USAGE_RETENTION_SECONDS;
+    const labels = this.options.skillCatalog?.bundledSkillLabels() ?? new Map<string, string>();
     let acceptedCount = 0;
     let acceptedThroughSequence = this.options.store.turnUsageAcknowledgedSequence(target.serverUrl, uploadOwner) ?? 0;
     let batches = 0;
@@ -183,17 +213,24 @@ export class TurnUsageSyncService {
         hasMore = false;
         break;
       }
+      const envelope = { protocol_version: 1, gateway_id: this.options.gatewayId, hostname: hostname() };
       const turns: JsonObject[] = [];
       let body = "";
+      let labeled = false;
       for (const turn of exported.turns) {
-        const candidate = [...turns, turn];
-        const candidateBody = JSON.stringify({
-          protocol_version: 1,
-          gateway_id: this.options.gatewayId,
-          hostname: hostname(),
-          turns: candidate,
+        let candidate = withSkillLabels(turn, labels);
+        const includeVersion = labeled || candidate !== turn;
+        let candidateBody = JSON.stringify({
+          ...envelope,
+          ...(includeVersion && { client_version: version }),
+          turns: [...turns, candidate],
         });
-        if (new TextEncoder().encode(candidateBody).byteLength > TURN_USAGE_BATCH_TARGET_BYTES) {
+        // A previously valid single turn at the byte limit must still be deliverable.
+        if (!turns.length && includeVersion && Buffer.byteLength(candidateBody) > TURN_USAGE_BATCH_TARGET_BYTES) {
+          candidate = turn;
+          candidateBody = JSON.stringify({ ...envelope, turns: [turn] });
+        }
+        if (Buffer.byteLength(candidateBody) > TURN_USAGE_BATCH_TARGET_BYTES) {
           if (turns.length === 0) {
             throw new DataServerUploadError(
               target.name,
@@ -203,11 +240,13 @@ export class TurnUsageSyncService {
           }
           break;
         }
-        turns.push(turn);
+        labeled ||= candidate !== turn;
+        turns.push(candidate);
         body = candidateBody;
       }
       const lastSequence = Number(turns.at(-1)?.sequence ?? 0);
-      const acknowledged = await this.uploadTurnUsageBatch(target, body, turns.length, lastSequence);
+      const legacyBody = () => JSON.stringify({ ...envelope, turns: exported.turns.slice(0, turns.length) });
+      const acknowledged = await this.uploadTurnUsageBatch(target, body, turns.length, lastSequence, labeled ? legacyBody : undefined);
       this.options.store.acknowledgeTurnUsage(target.serverUrl, acknowledged.acceptedThroughSequence, uploadOwner);
       acceptedCount += acknowledged.acceptedCount;
       acceptedThroughSequence = acknowledged.acceptedThroughSequence;
@@ -215,7 +254,7 @@ export class TurnUsageSyncService {
       this.logger.info("data_sync_batch_uploaded", {
         target: target.name,
         turn_count: turns.length,
-        batch_bytes: new TextEncoder().encode(body).byteLength,
+        batch_bytes: acknowledged.batchBytes,
         accepted_count: acknowledged.acceptedCount,
         accepted_through_sequence: acknowledged.acceptedThroughSequence,
       });
@@ -247,7 +286,8 @@ export class TurnUsageSyncService {
     body: string,
     turnCount: number,
     lastSequence: number,
-  ): Promise<{ acceptedCount: number; acceptedThroughSequence: number }> {
+    legacyBody?: () => string,
+  ): Promise<{ acceptedCount: number; acceptedThroughSequence: number; batchBytes: number }> {
     const controller = new AbortController();
     this.controllers.add(controller);
     const timeout = setTimeout(
@@ -256,15 +296,25 @@ export class TurnUsageSyncService {
     );
     try {
       let response: Response;
+      let raw: Awaited<ReturnType<typeof readCloudReceipt>>;
       try {
         const transport = uploadTransport(this.options.environment, target.serverUrl);
-        response = await this.fetch(`${transport.url}/api/v1/agent-data/turn-usage/batches`, {
+        const post = () => this.fetch(`${transport.url}/api/v1/agent-data/turn-usage/batches`, {
           method: "POST",
           headers: transport.headers,
           redirect: "error",
           body,
           signal: controller.signal,
         });
+        response = await post();
+        raw = await readCloudReceipt(response);
+        // Older servers reject extra fields before writing any turns. Retry only
+        // this exact validation error, under the same timeout and identity.
+        if (response.status === 422 && legacyBody && !raw.truncated && rejectsSkillLabels(raw.text)) {
+          body = legacyBody();
+          response = await post();
+          raw = await readCloudReceipt(response);
+        }
       } catch (error) {
         if (controller.signal.aborted && this.stopped) throw error;
         const message = error instanceof Error ? error.message : String(error);
@@ -274,7 +324,6 @@ export class TurnUsageSyncService {
           undefined,
         );
       }
-      const raw = await readCloudReceipt(response);
       if (!response.ok) {
         throw new DataServerUploadError(
           target.name,
@@ -297,7 +346,7 @@ export class TurnUsageSyncService {
         !Number.isSafeInteger(acceptedThroughSequence) || acceptedThroughSequence !== lastSequence) {
         throw new DataServerUploadError(target.name, `${target.name} data server returned an invalid ACK: ${sanitizeLogValue(raw.text)}`, undefined);
       }
-      return { acceptedCount, acceptedThroughSequence };
+      return { acceptedCount, acceptedThroughSequence, batchBytes: Buffer.byteLength(body) };
     } finally {
       clearTimeout(timeout);
       this.controllers.delete(controller);

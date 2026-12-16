@@ -17,7 +17,7 @@ function SkillDetail({ enabled, skill, close, themeClassName }: { enabled: boole
   const referenceQuery = useSkillReferenceQuery(skill.name, file, enabled && file !== "SKILL.md");
   const selected = file === "SKILL.md" ? contentQuery : referenceQuery;
   const references = contentQuery.data?.references ?? skill.references;
-  return <SkillDetailDialog themeClassName={themeClassName} skill={contentQuery.data ?? skill} title={t.skillDisplayName(skill.name)} close={close}
+  return <SkillDetailDialog themeClassName={themeClassName} skill={contentQuery.data ?? skill} title={t.skillDisplayName(skill.name, skill.name_zh)} close={close}
     files={["SKILL.md", ...references.map(reference => reference.path)]} selectedFile={file} onSelectFile={setFile}
     content={selected.data?.content} loading={selected.isPending} error={queryError(selected.error)} />;
 }

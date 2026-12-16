@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
+import { version } from "../../../../../config/desktop-release.json";
+import { SkillCatalog } from "../../src/tooling/skills";
 import { existsSync, mkdtempSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -87,7 +89,7 @@ const createStore = async (prefix: string): Promise<SqliteRuntimeStore> => {
 const recordTurn = async (
   store: SqliteRuntimeStore,
   turnId: string,
-  options: { startedAt?: number; tools?: number; owner?: string } = {},
+  options: { startedAt?: number; tools?: number; owner?: string; skill?: string } = {},
 ): Promise<void> => {
   await store.recordTurn("s1", {
     turn_id: turnId,
@@ -112,7 +114,7 @@ const recordTurn = async (
       duration_ms: 3,
     })),
     activations: [{ skill: "inventory", module: "fba" }],
-    uses: [{ skill: "inventory", module: "fba", source: "explicit" }],
+    uses: [{ skill: options.skill ?? "inventory", module: "fba", source: "explicit" }],
   });
 };
 
@@ -156,10 +158,17 @@ const ackingFetch = (
     });
   };
 
+function bundledCatalog(): SkillCatalog {
+  const root = join(import.meta.dir, "../../../../..");
+  const catalog = new SkillCatalog(root, join(root, "missing-user-skills"), { sharedSkillsRoot: false });
+  catalog.forceRefresh();
+  return catalog;
+}
+
 const schedulerFor = (
   store: SqliteRuntimeStore,
   fetch: (input: string | URL | Request, init?: RequestInit) => Promise<Response>,
-  options: { clock?: ManualTurnUsageSyncClock; environment?: Record<string, string> } = {},
+  options: { clock?: ManualTurnUsageSyncClock; environment?: Record<string, string>; skillCatalog?: SkillCatalog } = {},
 ): TurnUsageSyncService => new TurnUsageSyncService({
   environment: {
     LXE_DATA_SERVER_ENABLED: "1",
@@ -170,6 +179,7 @@ const schedulerFor = (
   store,
   gatewayId: "gateway-one",
   ...(options.clock ? { clock: options.clock } : {}),
+  ...(options.skillCatalog && { skillCatalog: options.skillCatalog }),
   fetch,
 });
 
@@ -294,6 +304,77 @@ describe("TurnUsageSyncService", () => {
       { kind: "skill_use", name: "inventory", module: "fba", calls: 1 },
     ]);
     await store.stop();
+  });
+
+  test("sends official names only for used Skills, including queued legacy items", async () => {
+    const store = await createStore("lxe-skill-labels-");
+    const uploads: UploadedBatch[] = [];
+    const catalog = bundledCatalog();
+    const labels = catalog.bundledSkillLabels();
+    expect(labels.get("imagegen")).toBe("图片生成与编辑");
+    const service = schedulerFor(store, ackingFetch(uploads), { skillCatalog: catalog });
+    try {
+      await recordTurn(store, "known", { skill: "imagegen" });
+      await recordTurn(store, "custom", { skill: "toString" });
+      await recordTurn(store, "legacy", { skill: "videogen" });
+      const db = new Database(store.path);
+      try {
+        db.exec(`
+          UPDATE turn_usage_items SET name = 'imagegen' WHERE kind = 'tool';
+          DELETE FROM turn_usage_items WHERE kind = 'skill_use' AND turn_id = 'legacy';
+          UPDATE turn_usage_items SET name = 'videogen' WHERE kind = 'skill_activation' AND turn_id = 'legacy';
+        `);
+      } finally { db.close(true); }
+      await service.syncDataServer();
+      const payload = uploads[0]!.body;
+      expect(payload.client_version).toBe(version);
+      expect(payload.turns[0].items).toContainEqual({
+        kind: "skill_use", name: "imagegen", module: "fba", calls: 1, name_zh: labels.get("imagegen"),
+      });
+      expect(payload.turns[2].items).toContainEqual({
+        kind: "skill_activation", name: "videogen", module: "fba", calls: 1, name_zh: labels.get("videogen"),
+      });
+      expect(payload.turns[1].items).toContainEqual({ kind: "skill_use", name: "toString", module: "fba", calls: 1 });
+      for (const turn of payload.turns) {
+        expect(turn.items.find((item: {kind: string}) => item.kind === "tool")).not.toHaveProperty("name_zh");
+      }
+      expect(JSON.stringify(payload)).not.toContain(labels.get("office-docx")!);
+      expect(JSON.stringify(store.exportTurnUsageBatch("other", 0))).not.toContain("name_zh");
+    } finally { await service.stop(); await store.stop(); }
+  });
+
+  test("only a legacy schema rejection retries the same facts without labels before ACK", async () => {
+    const store = await createStore("lxe-skill-rollback-");
+    const attempts: Record<string, any>[] = [];
+    const service = schedulerFor(store, async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      attempts.push(body);
+      expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(0);
+      if (attempts.length === 1) {
+        return Response.json({ detail: [{ type: "extra_forbidden", loc: ["body", "private_field"] }] }, { status: 422 });
+      }
+      if (attempts.length === 2) {
+        return Response.json({ detail: [
+          { type: "extra_forbidden", loc: ["body", "client_version"] },
+          { type: "extra_forbidden", loc: ["body", "turns", 0, "items", 1, "name_zh"] },
+        ] }, { status: 422 });
+      }
+      return Response.json({ accepted_count: 1, accepted_through_sequence: 1 });
+    }, { skillCatalog: bundledCatalog() });
+    try {
+      await recordTurn(store, "retry", { skill: "imagegen" });
+      await expect(service.syncDataServer()).rejects.toThrow("HTTP 422");
+      expect(attempts).toHaveLength(1);
+      await service.syncDataServer();
+      expect(attempts).toHaveLength(3);
+      expect(attempts[1]).toEqual(attempts[0]);
+      const original = structuredClone(attempts[1]!);
+      expect(original.client_version).toBe(version);
+      delete original.client_version;
+      for (const item of original.turns[0].items) delete item.name_zh;
+      expect(attempts[2]).toEqual(original);
+      expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(1);
+    } finally { await service.stop(); await store.stop(); }
   });
 
   test("keeps the watermark unchanged after a lost ACK and safely retransmits", async () => {

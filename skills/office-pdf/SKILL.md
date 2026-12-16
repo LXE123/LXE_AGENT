@@ -1,6 +1,8 @@
 ---
 name: office-pdf
 description: 读取 PDF 的文字和表格、处理扫描页，合并、拆分和旋转页面，填写并校验 PDF 表单，渲染页面检查版式，以及经 Word 生成新 PDF。用于 PDF 文件输入或交付。
+metadata:
+  name_zh: PDF 文档
 ---
 
 # PDF 文档

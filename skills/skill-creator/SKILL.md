@@ -2,6 +2,7 @@
 name: skill-creator
 description: 创建或修改 LXE 用户技能，或把当前对话中已完成的工作方法保存成可复用 Skill。用户要求创建技能、修改技能、保存流程为技能时使用；单次执行已有业务流程不触发。
 metadata:
+  name_zh: 技能创建
   type: default
 ---
 

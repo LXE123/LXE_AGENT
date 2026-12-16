@@ -2,6 +2,7 @@
 name: fba-customs-invoice
 description: FBA 报关资料与发票导入模板填写：结合上传备货单、发货单 CSV 和 WMS 装箱数据，执行两阶段报关预览与生成（申报要素/报关单/发票/箱单/合同），或按 WMS 分箱实发量填写 invoice_Template 发票导入表。
 metadata:
+  name_zh: FBA 报关与发票资料
   type: amazon_fba
 ---
 

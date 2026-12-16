@@ -2,6 +2,7 @@
 name: overseas-warehouse-reports
 description: 导出雅仓、上马、马帮 TMS 和马帮巴西海外仓报表，合并菲律宾和越南库存与动销，支持雅仓和上马单独登录。
 metadata:
+  name_zh: 海外仓报表
   type: replenishment
 ---
 
