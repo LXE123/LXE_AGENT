@@ -1,6 +1,6 @@
 import { CompanionProvider } from "./shared/companions";
 import { Notice } from "./shared/ui/notice";
-import { dashboardPages, dashboardRailItems, type PageContext } from "./pages";
+import { dashboardPages, dashboardNavigation, type PageContext } from "./pages";
 import { SessionSidebar } from "./features/sessions/SessionSidebar";
 import { useDashboardNavigation, browserStorage } from "./shared/use-dashboard-navigation";
 import { useSessionWorkspace } from "./features/sessions/use-session-workspace";
@@ -50,7 +50,7 @@ import type { DesktopSettingsSection } from "./desktop/settings-model";
 import { DashboardRootErrorBoundary } from "./root-error-boundary";
 import { useThreeStateSidebar } from "./shared/use-three-state-sidebar";
 import { SidebarResizer } from "./shared/sidebar-resizer";
-import { NavigationRail } from "./shared/navigation-rail";
+import { NavigationButton, NavigationRail } from "./shared/navigation-rail";
 import { DASHBOARD_SECTION_IDS } from "./shared/navigation";
 import { SkillTypeCatalogContext } from "./shared/skill-type-catalog";
 import { AppFrame } from "./shared/app-frame";
@@ -76,7 +76,7 @@ function App({
   const [error, setError] = useState("");
   const [detailTarget, setDetailTarget] = useState<DetailTarget>(null);
   const sidebarAvailable = activePage.sidebarAvailable ?? false;
-  const sidebar = useThreeStateSidebar(browserStorage(), sidebarAvailable);
+  const sidebar = useThreeStateSidebar(browserStorage(), sidebarAvailable, activeSection === "workbench");
   const dashboardRuntimeReady = desktopHealth.gateway === "ready"
     && desktopHealth.agent_cli === "ready";
 
@@ -86,7 +86,9 @@ function App({
   });
   const { selectedSessionId } = workspace.selection;
   const waitingCount = workspace.sidebar.waitingStates.size;
-  const railItems = dashboardRailItems(t).map(item => item.id === "sessions" && waitingCount > 0
+  const sidebarExpanded = sidebarAvailable && sidebar.expanded;
+  const { rail, sidebarItem } = dashboardNavigation(t, sidebarExpanded);
+  const railItems = rail.map(item => item.id === "sessions" && waitingCount > 0
     ? { ...item, attention: { label: t.nav.sessionsWaiting(item.label, waitingCount) } }
     : item);
   const modelsQuery = useModelsQuery(dashboardRuntimeReady && activeSection === "sessions");
@@ -154,7 +156,7 @@ function App({
 
   return (
     <SkillTypeCatalogContext.Provider value={desktopCloud.skill_type_catalog}>
-      <AppFrame className={shellClassName} sidebarExpanded={sidebarAvailable && sidebar.expanded}
+      <AppFrame className={shellClassName} sidebarExpanded={sidebarExpanded}
         navigation={<NavigationRail
           items={railItems}
           activeSection={activeSection}
@@ -162,7 +164,10 @@ function App({
           onNavigate={navigate}
           footer={<SidebarStatus onOpen={() => onOpenDesktopSettings?.()} />}
         />}
-        sidebar={<SessionSidebar sidebar={sidebar} data={workspace.sidebar} actions={workspace.actions} />}
+        sidebar={<SessionSidebar sidebar={sidebar} data={workspace.sidebar} actions={workspace.actions}>
+          {sidebarItem && <NavigationButton sidebar item={sidebarItem} activeSection={activeSection}
+            onNavigate={section => { sidebar.dismissDrawer(); navigate(section); }} />}
+        </SessionSidebar>}
         resizer={<SidebarResizer available={sidebarAvailable} mode={sidebar.mode}
           setExpanded={sidebar.setExpanded} storage={browserStorage()} />}
       >

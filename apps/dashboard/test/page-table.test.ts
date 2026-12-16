@@ -5,17 +5,21 @@ import {
   isJsxElement, isJsxFragment, isJsxSelfClosingElement, isPropertyAssignment, isStringLiteralLikeNode, isSwitchStatement,
   skipOuterExpressions, SyntaxKind, type Node,
 } from "typescript/unstable/ast";
-import { dashboardPages, dashboardRailItems } from "../src/pages";
+import { dashboardPages, dashboardNavigation } from "../src/pages";
 import { UI_TEXT } from "../src/shared/i18n";
 import { DASHBOARD_SECTION_IDS } from "../src/shared/navigation";
 import { visitTsxSources } from "./support/shared-component-styles";
 
-test("every section has one page, a theme and a localized rail destination", () => {
+test("every section has one localized destination and only Workbench moves into the expanded sidebar", () => {
   expect(DASHBOARD_SECTION_IDS.length).toBeGreaterThan(0);
   expect(Object.keys(dashboardPages).sort()).toEqual([...DASHBOARD_SECTION_IDS].sort());
   for (const language of ["zh", "en"] as const) {
-    const items = dashboardRailItems(UI_TEXT[language]);
+    const { rail: items, sidebarItem } = dashboardNavigation(UI_TEXT[language], false);
+    expect(sidebarItem).toBeUndefined();
     expect(items.map(item => item.id)).toEqual([...DASHBOARD_SECTION_IDS]);
+    const expanded = dashboardNavigation(UI_TEXT[language], true);
+    expect(expanded.sidebarItem).toEqual(items.find(item => item.id === "workbench"));
+    expect(expanded.rail).toEqual(items.filter(item => item.id !== "workbench"));
     for (const { id, label, icon } of items) {
       expect(label.trim().length).toBeGreaterThan(0);
       expect(isValidElement(icon)).toBe(true);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { dashboardRouteFromHistory, readStoredCapabilityView, storeCapabilityView, type CapabilityView, type Navigate } from "./navigation";
+import { dashboardRouteFromHistory, readStoredCapabilityView, storeCapabilityView, workbenchParent, type CapabilityView, type Navigate, type WorkbenchIndexView } from "./navigation";
 
 export function browserStorage(): Storage | undefined {
   try {
@@ -11,6 +11,7 @@ export function browserStorage(): Storage | undefined {
 
 export function useDashboardNavigation() {
   const lastCapabilityView = useRef<CapabilityView>(undefined);
+  const lastWorkbenchIndex = useRef<WorkbenchIndexView>("tasks");
   const lastView = useCallback(() => lastCapabilityView.current ?? readStoredCapabilityView(browserStorage()), []);
   const restore = useCallback(() => dashboardRouteFromHistory(window.history.state, lastView()), [lastView]);
   const [route, setRoute] = useState(restore);
@@ -25,6 +26,7 @@ export function useDashboardNavigation() {
       lastCapabilityView.current = route.view;
       storeCapabilityView(route.view, browserStorage());
     }
+    if (route.section === "workbench") lastWorkbenchIndex.current = workbenchParent(route.view);
   }, [route]);
 
   useEffect(() => {
@@ -34,7 +36,8 @@ export function useDashboardNavigation() {
   }, [restore]);
 
   const navigate: Navigate = (...[section, view]) => {
-    const next = dashboardRouteFromHistory(view === undefined ? { section } : { section, view }, lastView());
+    const destination = section === "workbench" && view === undefined ? lastWorkbenchIndex.current : view;
+    const next = dashboardRouteFromHistory(destination === undefined ? { section } : { section, view: destination }, lastView());
     const current = window.history.state;
     if (window.location.pathname === "/" && current?.section === next.section && current.view === next.view) return;
     window.history.pushState(next, "", "/");

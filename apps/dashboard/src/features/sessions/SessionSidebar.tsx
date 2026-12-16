@@ -1,5 +1,5 @@
 import { IconButton } from "../../shared/ui/button";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { SessionRenameDialog } from "./session-rename";
 import { PanelLeft, Search } from "lucide-react";
 import { useUiText } from "../../shared/i18n";
@@ -10,12 +10,13 @@ import { useSidebarScrollbar } from "./use-sidebar-scrollbar";
 import "./sidebar-theme.css";
 
 type Props = Readonly<{
+  children?: ReactNode;
   sidebar: ReturnType<typeof useThreeStateSidebar>;
   data: SessionWorkspace["sidebar"];
   actions: Pick<SessionWorkspace["actions"], "openSearch" | "expandWorkspace" | "renameWorkspace" | "deleteWorkspace" | "retryWorkspaces" | "chooseNewWorkspace" | "changeSearch" | "sessionIndex" | "renameSession" | "cancelSessionRename">;
 }>;
 
-export function SessionSidebar({ sidebar, data, actions }: Props) {
+export function SessionSidebar({ sidebar, data, actions, children }: Props) {
   const t = useUiText();
   // Only list inputs cross the memo boundary. In particular, display changes on every stream tick.
   const {
@@ -102,7 +103,7 @@ export function SessionSidebar({ sidebar, data, actions }: Props) {
             onQueryChange: actions.changeSearch,
             onTransientInteractionChange: sidebar.onTransientInteractionChange,
           }}
-        />
+        >{children}</WorkspacesIndex>
       </div>
     </aside>
   </>;

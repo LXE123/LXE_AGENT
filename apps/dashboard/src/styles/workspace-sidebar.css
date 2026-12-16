@@ -47,22 +47,36 @@
   gap: var(--space-8);
 }
 
-.sidebar-session-section .session-new-button {
+.sidebar-shortcuts {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.sidebar-shortcuts .sidebar-shortcut {
+  display: flex;
+  align-items: center;
   justify-content: flex-start;
   min-height: var(--control-lg);
-  padding: var(--space-6) var(--space-8);
+  gap: var(--space-8);
+  padding: var(--space-8) var(--sidebar-row-pad);
   border: 0;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--sidebar-ink);
+  cursor: pointer;
+  font: inherit;
   font-size: var(--font-size-ui);
   font-weight: var(--font-weight-regular);
 }
 
-.sidebar-session-section .session-new-button:hover,
-.sidebar-session-section .session-new-button:focus-visible {
+.sidebar-shortcuts .sidebar-shortcut:is(:hover, :focus-visible) {
   background: var(--sidebar-hover);
 }
-.sidebar-session-section .session-new-button:focus-visible {
+.sidebar-shortcuts .sidebar-shortcut[aria-current="page"] {
+  background: var(--sidebar-active);
+}
+.sidebar-shortcuts .sidebar-shortcut:focus-visible {
   outline: 1px solid transparent;
   outline-offset: -1px;
   box-shadow: var(--focus-shadow-inset);

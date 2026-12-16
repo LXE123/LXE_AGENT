@@ -128,6 +128,17 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     assert.equal(await js(`document.querySelector('${toggle("list")}').checked`), true);
     await click(toggle("grid"));
     await waitFor("document.querySelector('.workbench-tool-grid')?.dataset.layout==='grid'", "card view");
+    await click(".tab-sessions");
+    await click(".app-sidebar .tab-workbench");
+    await waitFor(listed(2, 3), "sidebar returns to Settings & tools");
+    win.setContentSize(1050, 900); await settle();
+    const columns = () => js("getComputedStyle(document.querySelector('.workbench-tool-grid')).gridTemplateColumns.split(' ').length");
+    assert.equal(await columns(), 1, "the docked list leaves room for one column");
+    await click(".sidebar-toggle-button");
+    await waitFor("document.querySelector('.main-panel').clientWidth > 800", "sidebar space released");
+    assert.equal(await columns(), 2, "the same window fits two columns with the list collapsed");
+    await click(".sidebar-toggle-button");
+    win.setContentSize(1200, 900); await settle();
     assert.deepEqual(await js("(() => { const [a, b] = [...document.querySelectorAll('.workbench-tool-card')].map(card => card.getBoundingClientRect()); return [Math.round(a.top) === Math.round(b.top), b.left > a.right]; })()"), [true, true]);
     for (const theme of ["light", "dark"]) {
       await js(`document.documentElement.dataset.theme='${theme}'`); await settle();

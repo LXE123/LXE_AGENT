@@ -77,7 +77,7 @@
 
 /* One short response per interaction. A clock animation does not imply a running task. */
 .navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-home-door { animation: navigation-light var(--duration-slow) ease-out; }
-.navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-toolbox-handle { animation: navigation-handle var(--duration-slow) ease-out; }
+.tab-workbench:is(:hover, :focus-visible) .navigation-icon-toolbox-handle { animation: navigation-handle var(--duration-slow) ease-out; }
 .navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-clock-hand { animation: navigation-clock var(--duration-slow) ease-out; }
 .navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-module { animation: navigation-module var(--duration-slow) ease-out; }
 .navigation-rail-button:is(:hover, :focus-visible) .navigation-icon-activity-bar { animation: navigation-bar var(--duration-slow) ease-out; }
