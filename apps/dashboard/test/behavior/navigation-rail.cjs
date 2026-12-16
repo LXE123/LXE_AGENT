@@ -102,6 +102,31 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
         await focus('.tab-sessions'); await key('Tab');
         assert.equal(await js("document.activeElement.matches('.app-navigation .tab-workbench:focus-visible')"), true);
       });
+      await step(`${theme}: the Workbench shortcut never flashes on a standalone page`, async () => {
+        await capture(`collapsed-home-${theme}.png`);
+        await js(`window.railFrames = { sampled: {}, flashes: 0 };
+          function sampleRail() {
+            const current = document.querySelector('.navigation-rail-button[aria-current=page], .sidebar-shortcut[aria-current=page]');
+            const page = current?.className.match(/tab-([a-z-]+)/)?.[1];
+            if (page) {
+              const frames = railFrames.sampled;
+              frames[page] = (frames[page] || 0) + 1;
+              if (page !== 'sessions' && page !== 'workbench' && document.querySelector('.tab-workbench')) railFrames.flashes++;
+            }
+            window.railFrame = requestAnimationFrame(sampleRail);
+          }
+          sampleRail()`);
+        for (const page of sections.slice(1)) {
+          await click('.tab-workbench');
+          await click('.tab-' + page);
+          await click('.tab-sessions');
+        }
+        await js("cancelAnimationFrame(window.railFrame)");
+        const frames = await js("window.railFrames");
+        for (const page of [...sections, 'workbench']) assert.ok(frames.sampled[page] > 0, `sampled ${page} before paint`);
+        assert.equal(frames.flashes, 0, JSON.stringify(frames));
+        if (output) writeFileSync(join(output, `rail-frames-${theme}.json`), JSON.stringify(frames));
+      });
       await step(`${theme}: switching animations off disables hover, focus and selection animations`, async () => {
         await setAnimations(js, false); await settle();
         assert.equal(await js("document.querySelector('.app-navigation .brand-mark').getAnimations({subtree:true}).length"), 0);
