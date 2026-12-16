@@ -161,7 +161,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
     } catch (cause) { onError(queryError(cause)); }
   }, [dashboardRuntimeReady, activeSection, newConversation, selectedSessionId, workspacesQuery.isSuccess]);
 
-  async function chooseWorkspace(newDraft: boolean): Promise<void> {
+  async function chooseConversationWorkspace(): Promise<void> {
     const revision = ++workspaceSelectionRevision.current;
     const before = conversationDisplay.getSnapshot().viewKey;
     const stillCurrent = () => revision === workspaceSelectionRevision.current && conversationDisplay.getSnapshot().viewKey === before;
@@ -175,7 +175,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
       current => ({ items: [...(current?.items ?? []).filter(item => item.workspace_id !== workspace.workspace_id), workspace] }),
     );
     if (!stillCurrent()) return;
-    await enterNewConversation(workspace.workspace_id, !newDraft);
+    await enterNewConversation(workspace.workspace_id, true);
   }
 
   async function renameWorkspace(workspaceId: string, display_name: string): Promise<void> {
@@ -409,8 +409,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
       changeSearch: setQuery,
       expandWorkspace: (id: string, expanded: boolean) => setWorkspaceExpanded(id, expanded),
       retryWorkspaces: () => { void workspacesQuery.refetch(); },
-      chooseNewWorkspace: () => { void chooseWorkspace(true).catch(cause => onError(queryError(cause))); },
-      chooseConversationWorkspace: () => chooseWorkspace(false),
+      chooseConversationWorkspace,
       switchConversationWorkspace: (id: string) => { void enterNewConversation(id, true).catch(cause => onError(queryError(cause))); },
       questionAnswered: () => { void questionsQuery.refetch(); },
       approvalChanged: () => { void approvalsQuery.refetch(); },

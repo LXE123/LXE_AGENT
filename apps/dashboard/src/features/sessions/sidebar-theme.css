@@ -32,20 +32,9 @@
   /* The sidebar owns outer clipping; allow the scrollbar into its end padding. */
   overflow: visible;
 }
-.app-sidebar.conversation-chrome-theme .workspace-index {
-  gap: var(--space-8);
-}
 .app-sidebar.conversation-chrome-theme .sidebar-shortcuts svg {
   width: var(--icon-md);
   height: var(--icon-md);
-}
-.app-sidebar.conversation-chrome-theme .workspace-index-heading {
-  min-height: 32px;
-  margin-top: var(--space-12);
-  padding-inline: var(--sidebar-row-pad) var(--space-4);
-  color: var(--sidebar-label);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-regular);
 }
 .app-sidebar.conversation-chrome-theme .workspace-group {
   margin-bottom: var(--space-10);

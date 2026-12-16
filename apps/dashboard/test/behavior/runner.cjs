@@ -1080,6 +1080,8 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.equal((await rect(".app-sidebar")).left, railWidth + 1);
         assert.equal((await rect(".main-panel")).left, railWidth + 1 + 256);
         const workspaceScroll = await rect(".workspace-index-scroll");
+        const workbench = await rect(".app-sidebar .tab-workbench");
+        assert.equal((await rect(".workspace-group-header")).top - workbench.bottom, 20, "workspace groups start 20px below Workbench");
         const sidebar = await rect(".app-sidebar");
         const bottomInset = await js("(()=>{const style=getComputedStyle(document.querySelector('.app-sidebar'));return parseFloat(style.paddingBottom)+parseFloat(style.borderBottomWidth)})()");
         assert.ok(workspaceScroll.height > 0);
@@ -1286,6 +1288,11 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
       await waitFor("document.querySelectorAll('.workspace-group').length === 3", "workspace groups");
       const shop = '.workspace-group[data-workspace-directory="/fixture/shop"]';
       const group = directory => '.workspace-group[data-workspace-directory=' + JSON.stringify(directory) + ']';
+      const addFolder = async () => {
+        await waitFor('document.querySelector(".conversation-workspace-trigger")?.disabled === false', 'new chat workspace selector');
+        await click('.conversation-workspace-trigger');
+        await click('.conversation-workspace-add');
+      };
       const expanded = directory => js('document.querySelector(' + JSON.stringify(group(directory) + ' .workspace-group-toggle') + ').getAttribute("aria-expanded")');
       const label = directory => js('document.querySelector(' + JSON.stringify(group(directory) + ' .workspace-group-toggle > span') + ').textContent');
       const beginRename = async directory => {
@@ -1324,11 +1331,11 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
       });
       await step("cancel, choose and failed send preserve the draft and actual directory", async () => {
         await js("behavior.chooseDirectory(null)");
-        await click(".conversation-workspace-trigger"); await click(".conversation-workspace-add");
+        await addFolder();
         assert.equal(await js("(sessionStorage.getItem('lxe.composer-draft.' + document.querySelector('.reference-editor').dataset.session) || '')"), "Prepare the project report");
         assert.equal(await js("document.querySelector('.conversation-workspace-trigger').value"), "/fixture/shop");
         await js('behavior.chooseDirectory("D:\\\\资料\\\\采购")');
-        await click(".conversation-workspace-trigger"); await click(".conversation-workspace-add");
+        await addFolder();
         const selected = await js("document.querySelector('.conversation-workspace-trigger').value");
         assert.equal(selected, "D:\\资料\\采购");
         assert.equal(await js("document.querySelector('.conversation-workspace-trigger').title"), selected, "chip shows the chosen path on hover");
@@ -1369,7 +1376,8 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await click('.session-search-close');
         await js('behavior.chooseDirectory("/fixture/empty")');
         const sends = (await state()).calls.filter(call => call.operation === 'sessions.send').length;
-        await click('.workspace-index-heading button');
+        await click('.session-new-button');
+        await addFolder();
         await waitFor('document.querySelector(".conversation-workspace-trigger")?.value === "/fixture/empty"', 'registered draft');
         assert.equal((await state()).calls.filter(call => call.operation === 'sessions.send').length, sends);
         assert.match(await js('document.querySelector(' + JSON.stringify(group('/fixture/empty')) + ').textContent'), /New chat/);
@@ -1442,25 +1450,25 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
       await step('registration cancel and failure retain the draft and retry registers without sending', async () => {
         await type('Keep my draft');
         const before = (await state()).calls.filter(call => call.operation === 'workspaces.register').length;
-        await js('behavior.chooseDirectory(null)'); await click('.workspace-index-heading button');
+        await js('behavior.chooseDirectory(null)'); await addFolder();
         assert.equal((await state()).calls.filter(call => call.operation === 'workspaces.register').length, before);
         await js('behavior.chooseDirectory("/fixture/retry"); behavior.failRegistration(true)');
-        await click('.conversation-workspace-trigger'); await click('.conversation-workspace-add');
+        await addFolder();
         await waitFor('document.querySelector(".conversation-workspace")?.textContent.includes("SQLITE_FULL")', 'registration failure');
         assert.equal(await js('(sessionStorage.getItem("lxe.composer-draft." + document.querySelector(".reference-editor").dataset.session) || "")'), 'Keep my draft');
         assert.equal(await js('document.querySelector(".conversation-workspace-trigger").value'), '/fixture/shop');
-        await js('behavior.failRegistration(false)'); await click('.conversation-workspace-trigger'); await click('.conversation-workspace-add');
+        await js('behavior.failRegistration(false)'); await addFolder();
         await waitFor('document.querySelector(".conversation-workspace-trigger").value === "/fixture/retry"', 'retry registered');
         assert.equal(await js('(sessionStorage.getItem("lxe.composer-draft." + document.querySelector(".reference-editor").dataset.session) || "")'), 'Keep my draft');
       });
       await step('late registration cannot switch a newer draft or pull the user off another page', async () => {
         await js('behavior.chooseDirectory("/fixture/late"); behavior.holdRegistration(true)');
-        await click('.workspace-index-heading button');
+        await addFolder();
         await click(shop + ' .workspace-group-header > button:last-child');
         await js('behavior.releaseRegistration()'); await settle();
         await waitFor('Boolean(document.querySelector(' + JSON.stringify(group('/fixture/late')) + '))', 'late directory registered');
         assert.equal(await js('document.querySelector(".conversation-workspace-trigger").value'), '/fixture/shop');
-        await js('behavior.chooseDirectory("/fixture/later")'); await click('.workspace-index-heading button');
+        await js('behavior.chooseDirectory("/fixture/later")'); await addFolder();
         await click('.app-sidebar .tab-workbench');
         await js('behavior.releaseRegistration()'); await settle();
         assert.equal(await js('Boolean(document.querySelector(".conversation-workspace"))'), false);
@@ -1468,19 +1476,22 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await click('.session-new-button');
       });
       await step('workspace drafts merge text and attachments while sidebar new keeps them separate', async () => {
-        await js('behavior.holdRegistration(false); behavior.chooseDirectory("/fixture/merge-a")');
-        await click('.workspace-index-heading button');
+        await js('behavior.holdRegistration(false); behavior.chooseDirectory("/fixture/merge-b")');
+        await addFolder();
+        await waitFor('document.querySelector(".conversation-workspace-trigger")?.value === "/fixture/merge-b"', 'register second workspace');
+        await js('behavior.chooseDirectory("/fixture/merge-a")');
+        await addFolder();
         await waitFor('document.querySelector(".conversation-workspace-trigger")?.value === "/fixture/merge-a"', 'first blank');
         await type('Draft A'); await js('behavior.chooseFile("a.txt")'); await click('[aria-label="Add files"]');
         await waitFor('document.querySelectorAll(".input-attachment-draft .input-attachment-chip").length === 1', 'first attachment');
-        await js('behavior.chooseDirectory("/fixture/merge-b")'); await click('.workspace-index-heading button');
+        await click(group('/fixture/merge-b') + ' .workspace-group-header > button:last-child');
         await waitFor('document.querySelector(".conversation-workspace-trigger")?.value === "/fixture/merge-b"', 'second blank');
         assert.equal(await js('(sessionStorage.getItem("lxe.composer-draft." + document.querySelector(".reference-editor").dataset.session) || "")'), '');
         assert.equal(await js('document.querySelectorAll(".input-attachment-draft .input-attachment-chip").length'), 0);
         await type('Draft B'); await js('behavior.chooseFile("b.txt"); behavior.chooseDirectory("/fixture/merge-a")');
         await click('[aria-label="Add files"]');
         await waitFor('document.querySelectorAll(".input-attachment-draft .input-attachment-chip").length === 1', 'second attachment');
-        await click('.conversation-workspace-trigger'); await click('.conversation-workspace-add');
+        await addFolder();
         await waitFor('document.querySelector(".conversation-workspace-trigger")?.value === "/fixture/merge-a"', 'merged blank');
         assert.equal(await js('(sessionStorage.getItem("lxe.composer-draft." + document.querySelector(".reference-editor").dataset.session) || "")'), 'Draft A\n\nDraft B');
         assert.equal(await js('document.querySelectorAll(".input-attachment-draft .input-attachment-chip").length'), 2);
