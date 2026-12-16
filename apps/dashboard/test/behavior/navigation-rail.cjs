@@ -4,8 +4,8 @@ const assert = require('node:assert/strict');
 const { mkdirSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 
-module.exports = async ({ win, js, step, load, waitFor, key, focus, settle }) => {
-  const sections = ['sessions', 'workbench', 'automations', 'capabilities', 'activity', 'team-skills'];
+module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settle, waitForSidebar }) => {
+  const sections = ['sessions', 'automations', 'capabilities', 'activity', 'team-skills'];
   const output = process.env.LXE_NAVIGATION_CAPTURE_DIR;
   const measurements = [];
   const capture = async name => {
@@ -18,6 +18,12 @@ module.exports = async ({ win, js, step, load, waitFor, key, focus, settle }) =>
     win.webContents.sendInputEvent({ type: 'mouseMove', ...p });
     await settle();
     assert.equal(await js(`document.querySelector('.tab-${section}').matches(':hover')`), true);
+  };
+  const checkHoverMotion = async (theme, section) => {
+    await hover(section);
+    const timing = await js(`document.querySelector('.tab-${section}').getAnimations({subtree:true}).map(a=>({state:a.playState,...a.effect.getTiming()}))`);
+    assert.ok(timing.length > 0 && timing.every(a => a.state === 'running' && a.iterations === 1 && a.duration <= 320));
+    measurements.push({ theme, section, timing });
   };
   const assertCatalogMotion = async () => {
     const layers = await js(`[...document.querySelectorAll('.navigation-icon-team-skills path')].map(path => {
@@ -56,11 +62,8 @@ module.exports = async ({ win, js, step, load, waitFor, key, focus, settle }) =>
       await step(`${theme}: finite semantic hover animations preserve selection and hit areas`, async () => {
         const selected = await js("getComputedStyle(document.querySelector('.tab-automations')).backgroundColor");
         for (const section of sections) {
-          await hover(section);
-          const timing = await js(`document.querySelector('.tab-${section}').getAnimations({subtree:true}).map(a=>({state:a.playState,...a.effect.getTiming()}))`);
-          assert.ok(timing.length > 0 && timing.every(a => a.state === 'running' && a.iterations === 1 && a.duration <= 320));
+          await checkHoverMotion(theme, section);
           if (section === 'team-skills') await assertCatalogMotion();
-          measurements.push({ theme, section, timing });
           assert.equal(await js("getComputedStyle(document.querySelector('.tab-automations')).backgroundColor"), selected);
           if (section === 'automations') {
             await waitFor("getComputedStyle(document.querySelector('.navigation-icon-clock-hand')).transform !== 'none'", 'clock hand moves');
@@ -74,10 +77,8 @@ module.exports = async ({ win, js, step, load, waitFor, key, focus, settle }) =>
         win.webContents.sendInputEvent({ type: 'mouseMove', x: 700, y: 500 });
         await focus('.tab-sessions');
         assert.equal(await js("document.activeElement.matches('.tab-sessions')"), true);
-        for (const section of ['workbench', 'automations']) {
-          await key('Tab');
-          assert.equal(await js(`document.activeElement.matches('.tab-${section}:focus-visible')`), true);
-        }
+        await key('Tab');
+        assert.equal(await js("document.activeElement.matches('.tab-automations:focus-visible')"), true);
         await assertFocus(js, '--focus-shadow');
         await key('Enter');
         assert.equal(await js("document.querySelector('.tab-automations').getAttribute('aria-current')"), 'page');
@@ -95,17 +96,64 @@ module.exports = async ({ win, js, step, load, waitFor, key, focus, settle }) =>
         assert.equal(await js("[...document.querySelectorAll('.navigation-rail-button')].every(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight})"), true);
         await capture(`narrow-${theme}.png`);
         win.setContentSize(1200, 900); await settle();
+        await click('.tab-sessions');
+        if (await js("document.querySelector('.app-sidebar').inert")) await click('.sidebar-toggle-button');
+        await waitForSidebar('expanded');
+        await checkHoverMotion(theme, 'workbench');
+        win.webContents.sendInputEvent({ type: 'mouseMove', x: 700, y: 500 });
+        await click('.sidebar-toggle-button'); await waitForSidebar('collapsed');
+        await focus('.tab-sessions'); await key('Tab');
+        assert.equal(await js("document.activeElement.matches('.tab-automations:focus-visible')"), true);
+      });
+      await step(`${theme}: primary navigation stays fixed through Home, Workbench and standalone pages`, async () => {
+        await capture(`collapsed-home-${theme}.png`);
+        await js(`window.railFrames = { sampled: {}, flashes: 0 };
+          const expected = ${JSON.stringify(sections)};
+          function sampleRail() {
+            const page = history.state?.section;
+            const primary = page === 'workbench' ? 'sessions' : page;
+            const buttons = [...document.querySelectorAll('.navigation-rail-button')];
+            const frames = railFrames.sampled;
+            frames[page] = (frames[page] || 0) + 1;
+            if (!page || buttons.length !== expected.length || buttons.some((button, i) =>
+              !button.classList.contains('tab-' + expected[i]) ||
+              button.matches('.active[aria-current=page]') !== (primary === expected[i])
+            )) railFrames.flashes++;
+            window.railFrame = requestAnimationFrame(sampleRail);
+          }
+          sampleRail()`);
+        for (const page of sections.slice(1)) {
+          await click('.sidebar-toggle-button'); await waitForSidebar('expanded');
+          await click('.app-sidebar .tab-workbench');
+          await waitFor("document.querySelector('.app-sidebar .tab-workbench.active[aria-current=page]')", 'Workbench selected');
+          if (output && page === 'automations') {
+            await waitFor("[...document.querySelectorAll('.session-index-item, .sidebar-shortcut')].every(el => !el.getAnimations().length)", 'sidebar selection settled');
+            await capture(`workbench-${theme}.png`);
+          }
+          await click('.sidebar-toggle-button'); await waitForSidebar('collapsed');
+          if (page === 'automations') await capture(`collapsed-workbench-${theme}.png`);
+          await click('.tab-' + page);
+          await click('.tab-sessions');
+          await waitForSidebar('collapsed');
+        }
+        await click('.sidebar-toggle-button'); await waitForSidebar('expanded');
+        await js("cancelAnimationFrame(window.railFrame)");
+        const frames = await js("window.railFrames");
+        for (const page of [...sections, 'workbench']) assert.ok(frames.sampled[page] > 0, `sampled ${page} before paint`);
+        assert.equal(frames.flashes, 0, JSON.stringify(frames));
+        if (output) writeFileSync(join(output, `rail-frames-${theme}.json`), JSON.stringify(frames));
       });
       await step(`${theme}: switching animations off disables hover, focus and selection animations`, async () => {
         await setAnimations(js, false); await settle();
         assert.equal(await js("document.querySelector('.app-navigation .brand-mark').getAnimations({subtree:true}).length"), 0);
-        for (const section of sections) {
+        for (const section of ['workbench', ...sections]) {
           await hover(section); await focus(`.tab-${section}`);
           assert.equal(await js(`document.querySelector('.tab-${section}').getAnimations({subtree:true}).length`), 0);
           assert.equal(await js(`getComputedStyle(document.querySelector('.tab-${section}')).transitionDuration`), '0s');
         }
         await key('Enter');
         assert.equal(await js("document.querySelector('.tab-team-skills').getAttribute('aria-current')"), 'page');
+        assert.equal(await js("document.querySelectorAll('.app-navigation .tab-workbench').length"), 0);
         assert.equal(await js("document.querySelector('.app-navigation').getAnimations({subtree:true}).length"), 0);
       });
     } finally { await setAnimations(js, true); win.webContents.debugger.detach(); }

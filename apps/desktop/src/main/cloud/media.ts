@@ -1,15 +1,24 @@
-import type { MediaKind, DesktopObservedDevice } from "@lxe/desktop-protocol";
+import type { MediaKind, MediaSourceId, DesktopObservedDevice } from "@lxe/desktop-protocol";
 import { createHash } from "node:crypto";
 
-export const mediaTargets = {
-  image: { provider: "volcengine", model: "doubao-seedream-5-5-261028" },
-  video: { provider: "bailian", model: "happywan" },
-} as const;
+const mediaTargets = [
+  { id: "image", kind: "image", provider: "volcengine", model: "doubao-seedream-5-5-261028" },
+  { id: "openai_image", kind: "image", provider: "openai", model: "gpt-image-2.6-flare" },
+  { id: "openai_image", kind: "image", provider: "openai", model: "gpt-image-2.6-sunburst" },
+  { id: "video", kind: "video", provider: "bailian", model: "happywan" },
+] as const satisfies readonly { id: MediaSourceId; kind: MediaKind; provider: string; model: string }[];
 
-export function publishedMedia(value: unknown): MediaKind[] {
+export type MediaTarget = typeof mediaTargets[number];
+
+export function mediaTarget(kind: MediaKind, provider: string, model: string) {
+  return mediaTargets.find(t => t.kind === kind && t.provider === provider && t.model === model);
+}
+
+// Never treat a key shared by two variants as permission to use an unlisted one.
+export function publishedMedia(value: unknown): MediaTarget[] {
   if (!Array.isArray(value)) return [];
-  return (["image", "video"] as const).filter(kind => value.some(item =>
-    item?.kind === kind && item.provider === mediaTargets[kind].provider && item.model === mediaTargets[kind].model));
+  return mediaTargets.filter(t => value.some(item =>
+    item?.kind === t.kind && item.provider === t.provider && item.model === t.model));
 }
 
 // Persist only the source and a non-secret identity/workspace fingerprint for resume.

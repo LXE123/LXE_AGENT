@@ -207,6 +207,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, resizeCon
       await load(`?app=1&workspaces=1&contracts=1&section=sessions&platform=${platform}&language=zh`);
       assert.equal(await js("window.lxe.desktop.platform"), platform, "explicit fixture platform overrides the host");
       await waitFor("Boolean(document.querySelector('.reference-editor'))", "conversation ready");
+      if (await js("document.querySelector('.app-sidebar').inert")) await click(".sidebar-toggle-button");
+      await waitForSidebar("expanded");
       for (const theme of ["light", "dark"]) {
         await js(`document.documentElement.dataset.theme='${theme}'`);
         const first = await checkFrame();
@@ -255,6 +257,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, resizeCon
         assert.deepEqual(await checkFrame(), first);
         const pane = await rect(".file-sidebar"), strip = await rect(".file-tab-strip");
         if (platform === "darwin") {
+          assert.equal(strip.bottom, first.top, "file tabs end at the top of the content frame");
           assert.equal(await js("getComputedStyle(document.querySelector('.file-tab-strip')).webkitAppRegion"), "none");
           assert.equal(await js("getComputedStyle(document.querySelector('.file-tab [role=tab]')).webkitAppRegion"), "no-drag");
         }

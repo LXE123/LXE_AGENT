@@ -24,7 +24,7 @@ test.each([true, false])("Image MCP delivers originals over stdio, using desktop
       const body = JSON.parse(init.body);
       const oa = url === "https://api.openai.com/v1/images/generations";
       const ark = url === "https://ark.cn-beijing.volces.com/api/v3/images/generations";
-      if (!(oa && body.model === "gpt-image-2.6-flare" && init.headers.Authorization === "Bearer test-oa")
+      if (!(oa && ["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"].includes(body.model) && init.headers.Authorization === "Bearer test-oa")
         && !(ark && body.model === "doubao-seedream-5-5-261028" && init.headers.Authorization === "Bearer test-ark"
           && body.image[0] === "data:image/png;base64,${png}")) throw Error("unexpected provider request");
       return Response.json({data: [{b64_json: "${png}"}]});
@@ -32,7 +32,7 @@ test.each([true, false])("Image MCP delivers originals over stdio, using desktop
   const pipe = desktop ? await startDesktopPipe({ token: "image-test-token", call: async (method, params) => {
     expect(method).toBe(IMAGE_CREDENTIAL_METHOD);
     const { provider, model } = params as {provider: string; model: string};
-    expect(model).toBe(provider === "openai" ? "gpt-image-2.6-flare" : "doubao-seedream-5-5-261028");
+    expect(provider === "openai" ? ["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"] : ["doubao-seedream-5-5-261028"]).toContain(model);
     return {apiKey: provider === "openai" ? "test-oa" : "test-ark"};
   } }) : null;
   const env = pipe ? { [IMAGE_CREDENTIAL_PIPE]: pipe.path, [IMAGE_CREDENTIAL_TOKEN]: "image-test-token" } : {};
@@ -74,6 +74,8 @@ test.each([true, false])("Image MCP delivers originals over stdio, using desktop
       expect(file).toStartWith(join(workspace.directory, ".lxeagent", "artifacts"));
       expect(readFileSync(file).toString("base64")).toBe(png);
     }
+    const variant = await run('return (await tools.mcp__imagegen__openai_imagegen({prompt:"cat", model:"gpt-image-2.6-sunburst", filename:"sunburst"})).structuredContent', "workspace-write");
+    expect(JSON.parse(String(variant.content[0]?.text))).toMatchObject({ model: "gpt-image-2.6-sunburst" });
     const denied = await run('return (await tools.mcp__imagegen__openai_imagegen({prompt:"cat"})).content', "read-only");
     expect(denied.content[0]?.text).toContain("read-only");
     expect(denied.files).toBeUndefined();

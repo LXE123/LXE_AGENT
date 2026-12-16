@@ -279,7 +279,7 @@ export const parseSettings = (
   }
   if (llm.media_sources !== undefined) {
     const sources = objectValue(llm.media_sources);
-    assertOnlyFields(sources, ["image", "video"], "settings.llm.media_sources");
+    assertOnlyFields(sources, ["image", "openai_image", "video"], "settings.llm.media_sources");
     if (sources !== llm.media_sources || Object.values(sources).some(v => v !== "local" && v !== "cloud")) {
       throw new Error("Invalid media credential source");
     }

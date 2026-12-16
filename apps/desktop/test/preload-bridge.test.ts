@@ -89,7 +89,7 @@ describe("preload bridge", () => {
     await bridge.desktop.deleteLocalModelCredential("deepseek");
     await bridge.desktop.selectCloudEnrollment();
     await bridge.desktop.activateCloudEnrollment({ enrollment_id: "enroll-123", password: "password-value" });
-    await bridge.desktop.selectMediaSource("video", "cloud");
+    await bridge.desktop.selectMediaSource("openai_image", "cloud");
     await bridge.desktop.prepareCloudDependencies();
     await bridge.desktop.getCloudState();
     await bridge.desktop.retryCloudConnection();
@@ -208,7 +208,7 @@ describe("preload bridge", () => {
     expect(invocations.find(call => call.channel === IPC_CHANNELS.previewDraftConversationFile)?.arguments).toEqual(["attachment-1"]);
     expect(invocations[1]?.arguments).toEqual([{ provider: "deepseek", api_key: "local-key" }]);
     expect(invocations[2]?.arguments).toEqual(["deepseek"]);
-    expect(invocations.find(call => call.channel === IPC_CHANNELS.selectMediaSource)?.arguments).toEqual(["video", "cloud"]);
+    expect(invocations.find(call => call.channel === IPC_CHANNELS.selectMediaSource)?.arguments).toEqual(["openai_image", "cloud"]);
     expect(invocations[4]?.arguments).toEqual([{ enrollment_id: "enroll-123", password: "password-value" }]);
     expect(invocations.find(call => call.channel === IPC_CHANNELS.openCloudDestination)?.arguments).toEqual(["erp_dashboard"]);
     expect(invocations.find(call => call.channel === IPC_CHANNELS.applyAppearance)?.arguments).toEqual(["system"]);

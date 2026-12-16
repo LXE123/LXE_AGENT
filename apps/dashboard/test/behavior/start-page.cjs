@@ -36,7 +36,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     assert.equal(await js("document.querySelector('.conversation-start h1').textContent"), "接下来做点什么？");
     assert.equal(await js("document.querySelector('.conversation-header h2').textContent"), "新对话");
     assert.equal(await js("document.querySelector('.app-navigation nav button:first-child').matches('.tab-sessions[aria-current=page]')"), true);
-    assert.equal(await js("document.querySelectorAll('.navigation-rail-button').length"), 6);
+    assert.equal(await js("document.querySelectorAll('.navigation-rail-button').length"), 5);
+    assert.equal(await js("document.querySelector('.session-new-button + .tab-workbench')?.textContent"), "工作台");
     assert.equal(await js("document.querySelector('.tab-home')"), null);
     assert.equal(await js("document.querySelector('.conversation-start').children.length"), 4, "companion, greeting, picker and composer");
     const hero = await rect(".conversation-companion .brand-mark");

@@ -2,7 +2,7 @@ import { Notice } from "../../shared/ui/notice";
 import { LoadingState, InlineError } from "../../shared/ui/feedback";
 import { Button, IconButton } from "../../shared/ui/button";
 import { Badge } from "../../shared/ui/badge";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type MouseEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
 import { ChevronDown, FolderOpen, FolderPlus, MoreHorizontal, Plus } from "lucide-react";
 import { Menu, MenuItem, MenuItemRadio, MenuSeparator, useMenu } from "../../shared/ui/menu";
 import { ICON } from "../../shared/icon-size";
@@ -18,6 +18,7 @@ import { isContextMenuKey, useRowMenuPointer, type RowMenuTarget } from "./row-m
 
 type IndexProps = ComponentProps<typeof SessionsIndex>;
 type WorkspaceIndexProps = {
+  children?: ReactNode;
   index: Omit<IndexProps, "onNew"> & { onNew: (id?: string) => void };
   currentBlank?: import("@lxe/desktop-protocol").SessionPayload | null;
   expanded: Record<string, boolean>;
@@ -32,7 +33,6 @@ type WorkspaceIndexProps = {
   workspaceError: string;
   workspacesLoading: boolean;
   onRetryWorkspaces: () => void;
-  onChoose: () => void;
 };
 
 type WorkspaceMenu = RowMenuTarget & { workspace: SessionWorkspace };
@@ -115,9 +115,11 @@ export function WorkspacesIndex(props: WorkspaceIndexProps) {
   }, [Boolean(menu || renaming || deleting), onTransientInteractionChange]);
   return <div className="workspace-index">
     {pointerAnchor}
-    <button ref={newButton} className="session-new-button" type="button" onClick={() => props.index.onNew()} aria-label={t.sessions.newConversationAria}><Plus size={ICON.md} />{t.sessions.newConversation}</button>
-    <div className="workspace-index-heading"><span>{t.workspaces.title}</span>
-      <IconButton icon={FolderPlus} className="workspace-icon-button" disabled={!props.enabled} label={t.workspaces.choose} onClick={props.onChoose} />
+    <div className="sidebar-shortcuts">
+      <button ref={newButton} className="sidebar-shortcut session-new-button" type="button" onClick={() => props.index.onNew()} aria-label={t.sessions.newConversationAria}>
+        <Plus size={ICON.md} />{t.sessions.newConversation}
+      </button>
+      {props.children}
     </div>
     {searchOpen ? <SessionsIndex {...props.index} /> : <div className="workspace-index-scroll sidebar-scroll-area" onScroll={() => setMenu(null)}>
       {props.workspaceError ? <Notice tone="danger" action={<Button size="sm" onClick={props.onRetryWorkspaces}>{t.workspaces.retry}</Button>}>{props.workspaceError}</Notice> : null}

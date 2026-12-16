@@ -11,6 +11,7 @@
   --sidebar-active: color-mix(in srgb, var(--sidebar-bg) 94%, var(--sidebar-ink));
   --sidebar-action-bg: var(--sidebar-hover);
   --sidebar-row-height: var(--control-sm);
+  --sidebar-row-gap: 1px;
   --sidebar-group-height: var(--control-sm);
   --sidebar-row-pad: 8px;
   --sidebar-icon-column: 16px;
@@ -31,24 +32,9 @@
   /* The sidebar owns outer clipping; allow the scrollbar into its end padding. */
   overflow: visible;
 }
-.app-sidebar.conversation-chrome-theme .workspace-index {
-  gap: var(--space-8);
-}
-.app-sidebar.conversation-chrome-theme .session-new-button {
-  min-height: var(--control-lg);
-  flex-shrink: 0;
-  gap: var(--space-8);
-  padding: var(--space-8) var(--sidebar-row-pad);
-  font-size: var(--font-size-ui);
-  font-weight: var(--font-weight-regular);
-}
-.app-sidebar.conversation-chrome-theme .workspace-index-heading {
-  min-height: 32px;
-  margin-top: var(--space-12);
-  padding-inline: var(--sidebar-row-pad) var(--space-4);
-  color: var(--sidebar-label);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-regular);
+.app-sidebar.conversation-chrome-theme .sidebar-shortcuts svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
 }
 .app-sidebar.conversation-chrome-theme .workspace-group {
   margin-bottom: var(--space-10);
@@ -71,7 +57,6 @@
   line-height: var(--line-height-read);
 }
 .app-sidebar.conversation-chrome-theme .sidebar-session-section .session-index-list {
-  gap: 1px;
   margin-right: 0;
 }
 /* Titles use the full row. Revealing the overlay menu moves only the fade edge,
