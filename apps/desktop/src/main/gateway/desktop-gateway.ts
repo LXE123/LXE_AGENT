@@ -283,10 +283,8 @@ export class DesktopGateway {
       allowedSkillTypes,
       ...(this.options.knownSkillTypes ? { knownSkillTypes: this.options.knownSkillTypes } : {}),
       managedLlmState: this.options.config.managedLlmState(),
-      hostMcpServers: (this.options.hostMcpServers ?? []).map(register => register(caller => {
-        const run = composition?.parts.scheduler.activeRun(caller.session_id);
-        return run?.jobId === caller.turn_id && run.originJob.source.platform === "desktop" && !run.cancelled;
-      })),
+      hostMcpServers: (this.options.hostMcpServers ?? []).map(register =>
+        register(sessionId => composition?.parts.scheduler.activeRun(sessionId))),
       mcpServerPresets: loadDesktopMcpPresets(this.options.paths.mcpDefaultPath),
       onEmit: async (request) => {
         const emitter = composition?.parts.emitter;

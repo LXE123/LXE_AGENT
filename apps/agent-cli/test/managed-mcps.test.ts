@@ -20,7 +20,7 @@ const desktopLaunch = {
   LXE_DESKTOP_MCP_PIPE: "fixture-pipe", LXE_DESKTOP_MCP_TOKEN: "fixture-token",
 };
 
-test("host services require injection, keep desktop callers isolated and reserve their model namespaces", async () => {
+test("host services require injection and reserve their model namespaces on desktop and Feishu", async () => {
   const manifest = { name: "test_service", title: "Fixture", description: "Test", enabled: false };
   const managed = collectManagedMcps(root, { ...desktopLaunch }, [manifest]);
   for (const name of ["lxe-desktop", "imagegen", "videogen"]) {
@@ -36,9 +36,29 @@ test("host services require injection, keep desktop callers isolated and reserve
   const host = sessionMcpConfig(merged, root, "desktop").servers.find(server => server.name === manifest.name)!;
   expect(host).toMatchObject({ enabled: true, shared: true, transport: "host", callerMetadataKey: "lxe.desktop/caller" });
   await expect(new OfficialMcpConnector().connect(host)).rejects.toThrow("Host MCP transport unavailable");
-  for (const platform of ["cli", "feishu", undefined]) {
+  for (const platform of ["desktop", "feishu"]) {
+    expect(sessionMcpConfig(merged, root, platform).servers.map(server => server.name))
+      .toEqual(["imagegen", "videogen", "lxe_desktop", "test_service"]);
+  }
+  for (const platform of ["cli", "unknown", undefined]) {
     expect(sessionMcpConfig(merged, root, platform).servers.map(server => server.name)).toEqual(["imagegen", "videogen"]);
   }
+});
+
+test("per-service platform lists narrow Host MCP access independently of the global switch", () => {
+  const common = { title: "Fixture", description: "Test", enabled: true };
+  const servers = collectManagedMcps(root, {}, [
+    { ...common, name: "both", platforms: ["desktop", "feishu"] },
+    { ...common, name: "local", platforms: ["desktop"] },
+    { ...common, name: "remote", platforms: ["feishu"] },
+    { ...common, name: "none", platforms: [] },
+    { ...common, name: "off", enabled: false },
+  ]);
+  const visible = (platform: string) => sessionMcpConfig({ servers }, root, platform).servers
+    .filter(server => server.transport === "host" && server.enabled).map(server => server.name);
+  expect(visible("desktop")).toEqual(["both", "local"]);
+  expect(visible("feishu")).toEqual(["both", "remote"]);
+  expect(visible("cli")).toEqual([]);
 });
 
 test("pipe settings are taken from the supplied environment and removed from both environments", () => {

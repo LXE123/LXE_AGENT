@@ -47,7 +47,8 @@ test("script search and calls respect tool source, exposure, skill and platform"
   makeTool("other_server", { connectorName: "other", exposure: "deferred" });
   makeTool("native", { source: "native" });
   makeTool("private_tool", { ownerSkills: ["private"] });
-  expect(registry.createExposureState({ platform: "feishu" }).schemas()).toEqual([]);
+  expect(registry.createExposureState({ platform: "feishu" }).schemas().map(tool => tool.name)).toEqual(["codemode"]);
+  expect(registry.createExposureState({ platform: "cli" }).schemas()).toEqual([]);
   const result = await run(`
     return { search: (await searchTools("desktop")).map(t => t.name), callable: Object.keys(tools) };
   `);

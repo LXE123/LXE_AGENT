@@ -7,6 +7,7 @@ import type { AgentJob } from "@lxe/protocol";
 import { ProcessAgentRuntime } from "@lxe/gateway/desktop";
 import { RunHandle } from "../../gateway/src/orchestration/scheduler";
 import { desktopHostMcp } from "../src/main/gateway/host-mcp";
+import { checkMcpCaller } from "../src/main/gateway/mcp-caller";
 
 const switches = { imagegen: false, videogen: false };
 const firstCall = "return await tools.mcp__first__echo({})";
@@ -28,13 +29,14 @@ function fixture() {
   const llmConfigRoot = join(root, "config/llm");
   cpSync(resolve("config/llm"), llmConfigRoot, { recursive: true });
   mkdirSync(join(root, "skills"));
-  const modelResults: string[] = [];
+  const modelResults: string[] = [], prompts: string[] = [];
   let code = firstCall;
   const model = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
     const body = await request.json() as { messages: { role: string; content: unknown }[]; tools?: unknown[] };
     const last = body.messages.at(-1);
     if (last?.role === "tool") modelResults.push(JSON.stringify(last.content));
     const useTool = body.tools?.length && last?.role === "user";
+    if (useTool) prompts.push(String(body.messages[0]?.content));
     const chunk = { id: "test", choices: [useTool ? { index: 0, delta: { tool_calls: [{
       index: 0, id: "call_" + crypto.randomUUID(), type: "function", function: { name: "codemode", arguments: JSON.stringify({ code }) },
     }] }, finish_reason: "tool_calls" } : { index: 0, delta: { content: "ok" }, finish_reason: "stop" }] };
@@ -53,7 +55,8 @@ function fixture() {
   let blockEvents = false, eventBlocked = false;
   const stderr: string[] = [];
   const services = ["first", "second"].map(name => {
-    const register = desktopHostMcp({ name, title: name, description: "Test echo.", enabled: true },
+    const register = desktopHostMcp({ name, title: name, description: "Test echo.", enabled: true,
+      ...(name === "second" && { platforms: ["desktop"] }) },
       [{ name: "echo", inputSchema: { type: "object" } }], async ({ caller, signal, assertCurrent }) => {
         calls.push(`${name}/${caller.session_id}/${caller.turn_id}`);
         if (caller.session_id === "wait") {
@@ -68,7 +71,7 @@ function fixture() {
         assertCurrent();
         return { content: [{ type: "text", text: name + "/" + caller.session_id }] };
       });
-    const server = register(caller => active.get(caller.session_id)?.jobId === caller.turn_id);
+    const server = register(sessionId => active.get(sessionId));
     return { manifest: server.manifest, connect(channel: Parameters<typeof server.connect>[0]) {
       opened.push(name);
       server.connect(channel);
@@ -96,10 +99,10 @@ function fixture() {
     try { return await Promise.race([work, deadline.promise]); }
     finally { clearTimeout(timer); }
   }
-  const run = async (session: string, turn = session + "-job") => {
+  const run = async (session: string, turn = session + "-job", platform = "desktop") => {
     const job: AgentJob = { job_id: turn, session_id: session, session_key: session, response_route_id: turn,
       user_id: "user", conversation_id: session, is_group: false, message_id: turn, job_kind: "turn", sender_nick: "test",
-      source: { platform: "desktop" }, user_input: "hello", raw_data: {}, user_content_blocks: [], diagnostics: [], workspace };
+      source: { platform }, user_input: "hello", raw_data: {}, user_content_blocks: [], diagnostics: [], workspace };
     await runtime.ensureSession({ session_id: session, source: job.source, workspace });
     const handle = new RunHandle(job);
     if (session !== "stale") active.set(session, handle);
@@ -116,7 +119,7 @@ function fixture() {
     return { pending, handle: active.get("wait")! };
   }
   return {
-    runtime, run, modelResults, opened, calls, toggle, configPath, startWaitingCall,
+    runtime, run, modelResults, prompts, opened, calls, toggle, configPath, startWaitingCall,
     blockEvents() { blockEvents = true; },
     get eventBlocked() { return eventBlocked; },
     set code(value: string) { code = value; },
@@ -161,6 +164,38 @@ hostTest("shares two services across concurrent turns while event delivery is bl
   }
 });
 
+hostTest("shares a channel across platforms and refreshes scoped tools when the turn source changes", async f => {
+  f.code = 'return ["mcp__second__echo" in tools, await tools.mcp__first__echo({})]';
+  await f.run("chat", "remote", "feishu");
+  expect(f.prompts.at(-1)).toContain("- mcp__first (codemode)");
+  expect(f.prompts.at(-1)).not.toContain("- mcp__second (codemode)");
+  expect(f.modelResults.at(-1)).toContain("false");
+  expect(f.modelResults.at(-1)).toContain("first/chat");
+  expect(f.opened).toEqual(["first"]);
+  await f.run("chat", "local");
+  expect(f.prompts.at(-1)).toContain("- mcp__second (codemode)");
+  expect(f.modelResults.at(-1)).toContain("true");
+  await f.run("chat", "remote-again", "feishu");
+  expect(f.prompts.at(-1)).not.toContain("- mcp__second (codemode)");
+  expect(f.modelResults.at(-1)).toContain("false");
+  expect(f.opened).toEqual(["first", "second"]);
+  expect(f.calls).toEqual(["first/chat/remote", "first/chat/local", "first/chat/remote-again"]);
+});
+
+test("Electron rechecks the live platform and enforces the service list independently of discovery", () => {
+  const caller = { session_id: "s", turn_id: "t", tool_call_id: "c", platform: "feishu" };
+  const active = new RunHandle({ job_id: "t", session_id: "s", response_route_id: "r", source: { platform: "feishu" } } as AgentJob);
+  const signal = new AbortController().signal;
+  const check = (platform: string) => checkMcpCaller({ ...caller, platform }, () => active, signal);
+  expect(() => check("desktop")).toThrow("does not match");
+  expect(() => check("unknown")).toThrow("metadata");
+  expect(() => checkMcpCaller(caller, () => active, signal, ["desktop"])).toThrow("not available");
+  expect(() => checkMcpCaller(caller, () => active, signal, [])).toThrow("not available");
+  const { assertCurrent } = check("feishu");
+  active.cancelRequested = true;
+  expect(assertCurrent).toThrow("does not match");
+});
+
 hostTest("propagates turn cancellation and keeps the channel usable", async f => {
   const { pending, handle } = await f.startWaitingCall();
   await f.runtime.cancelTurn(handle, "user_stop");
@@ -173,7 +208,7 @@ hostTest("propagates turn cancellation and keeps the channel usable", async f =>
 
 hostTest("rejects stale callers and redacts service errors", async f => {
   await f.run("stale");
-  expect(f.modelResults.at(-1)).toContain("not an active desktop turn");
+  expect(f.modelResults.at(-1)).toContain("does not match an active turn");
   await f.run("fail");
   expect(f.modelResults.at(-1)).toContain("fixture denied");
   expect(f.modelResults.at(-1)).not.toContain("private-value");

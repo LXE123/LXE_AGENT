@@ -38,10 +38,12 @@ Harness 在配置文件锁内补齐条目、更新传入的连接字段和简介
 ### 接入一个服务
 
 1. 在 Electron 中用 [desktopHostMcp](../../../apps/desktop/src/main/gateway/host-mcp.ts) 注册服务清单、MCP 工具声明和调用处理函数。将返回值加入 `DesktopGatewayOptions.hostMcpServers`。两个服务可以各自声明同名工具。
-2. Gateway 把清单放在 `initialize.params.host_mcp_servers`。每项只含 `name`、`title`、`description`、`enabled`。清单在本次进程生命周期内固定，重启时重新发送。服务名中的连字符和下划线会映射到相同的工具命名空间。
-3. 首个启用该服务的桌面会话触发连接。agentcli 通过 MCP SDK 发现工具并注册到会话，后续会话共享连接。开关、平台限制和配置冲突见 [MCP 配置](../../harness/runtime/tools/mcp.md#配置来源与启停开关)。
+2. Gateway 把清单放在 `initialize.params.host_mcp_servers`。每项包含 `name`、`title`、`description`、`enabled` 和可选的 `platforms`。清单在本次进程生命周期内固定，重启时重新发送。服务名中的连字符和下划线会映射到相同的工具命名空间。
+3. agentcli 用当前回合的 `job.source.platform` 筛选服务。首个允许使用该服务的会话触发连接，后续会话共享连接。开关和配置冲突见 [MCP 配置](../../harness/runtime/tools/mcp.md#配置来源与启停开关)。
 
-处理函数收到 `name`、`arguments`、`caller`、`signal` 和 `assertCurrent()`，返回 MCP 的 `CallToolResult`。agentcli 从当前回合生成 `_meta["lxe.desktop/caller"]`，其中包含平台、会话、回合和工具调用 ID。Electron 入口会检查平台、工具名和调度器中的活跃回合。服务还要校验具体参数、资源归属和业务权限，把 `signal` 传给可取消操作，异步等待后在写入前调用 `assertCurrent()`。处理函数抛出的异常经脱敏和限长后以工具错误返回。
+省略 `platforms` 等同于 `["desktop", "feishu"]`。只允许桌面时写 `["desktop"]`，只允许飞书时写 `["feishu"]`，空数组表示两个平台都不可用。握手时会拒绝重复或未知的平台。这个列表控制服务对哪些回合可见和可调用，`enabled` 控制服务的全局开关。
+
+处理函数收到 `name`、`arguments`、`caller`、`signal` 和 `assertCurrent()`，返回 MCP 的 `CallToolResult`。agentcli 从当前回合生成 `_meta["lxe.desktop/caller"]`，其中包含平台、会话、回合和工具调用 ID。Electron 逐次检查工具名和服务允许的平台，并核对调度器中该会话的活跃回合 ID、真实来源平台及取消状态。服务还要校验具体参数、资源归属和业务权限，把 `signal` 传给可取消操作，异步等待后在写入前调用 `assertCurrent()`。处理函数抛出的异常经脱敏和限长后以工具错误返回。
 
 ### 消息和生命周期
 

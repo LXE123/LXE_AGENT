@@ -1,3 +1,4 @@
+import { isDesktopMcpPlatform, type DesktopMcpPlatform } from "./desktop-mcp";
 import { JsonRpcError, parseJsonRpcEnvelope, type JsonRpcCall, type JsonRpcResponse } from "./json-rpc";
 
 /** The only part of a host registration sent to agent-cli. */
@@ -6,6 +7,8 @@ export interface HostMcpManifest {
   title: string;
   description: string;
   enabled: boolean;
+  /** Omission allows all supported conversation sources. An empty list allows none. */
+  platforms?: readonly DesktopMcpPlatform[];
 }
 
 const validName = (name: unknown): name is string =>
@@ -16,17 +19,21 @@ export function parseHostMcpServers(value: unknown): HostMcpManifest[] {
   const names = new Set<string>();
   return value.map((entry, index) => {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)
-      || Object.keys(entry).some(key => !["name", "title", "description", "enabled"].includes(key))
+      || Object.keys(entry).some(key => !["name", "title", "description", "enabled", "platforms"].includes(key))
       || !validName(entry.name) || typeof entry.title !== "string" || !entry.title.trim()
       || typeof entry.description !== "string" || typeof entry.enabled !== "boolean") {
       throw new Error(`Invalid host_mcp_servers[${index}]`);
     }
-    const { name, title, description, enabled } = entry;
+    const { name, title, description, enabled, platforms } = entry;
+    if (platforms !== undefined && (!Array.isArray(platforms) || !platforms.every(isDesktopMcpPlatform)
+      || new Set(platforms).size !== platforms.length)) {
+      throw new Error(`Invalid host_mcp_servers[${index}].platforms`);
+    }
     // As in the model tool registry, '-' and '_' refer to the same namespace.
     const namespace = name.replaceAll("-", "_");
     if (names.has(namespace)) throw new Error(`Duplicate Host MCP namespace: ${name}`);
     names.add(namespace);
-    return { name, title, description, enabled };
+    return { name, title, description, enabled, ...(platforms !== undefined && { platforms: [...platforms] }) };
   });
 }
 

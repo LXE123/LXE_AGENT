@@ -17,6 +17,13 @@ test("initialize accepts only declarative, namespace-unique host manifests", () 
     },
   });
   expect(parseAgentCall(wire([manifest]))).toMatchObject({ params: { host_mcp_servers: [manifest] } });
+  for (const platforms of [[], ["desktop"], ["feishu"], ["desktop", "feishu"]]) {
+    const scoped = { ...manifest, platforms };
+    expect(parseAgentCall(wire([scoped]))).toMatchObject({ params: { host_mcp_servers: [scoped] } });
+  }
+  for (const platforms of [null, "desktop", {}, [false], ["cli"], ["feishu", "unknown"], ["desktop", "desktop"]]) {
+    expect(() => parseAgentCall(wire([{ ...manifest, platforms }]))).toThrow("host_mcp_servers[0].platforms");
+  }
   for (const invalid of [null, {}, [null], [manifest, manifest], [manifest, { ...manifest, name: "test-service" }],
     [{ ...manifest, name: "a.b" }], [{ ...manifest, enabled: 1 }], [{ ...manifest, command: "not allowed" }]]) {
     expect(() => parseAgentCall(wire(invalid))).toThrow();
