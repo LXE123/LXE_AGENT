@@ -4,7 +4,12 @@ import type { BrowserMount, BrowserSnapshot, ManualToolEvent } from "@lxe/deskto
 import { watchFavicons } from "./favicon";
 import { WindowTabBudget, type TrackedPage } from "./tab-budget";
 
-interface Browser {
+export interface Browser {
+  agentCreated?: boolean;
+  selected?: boolean;
+  operating?: boolean;
+  revision: number;
+  ready: boolean;
   owner: WebContents;
   profile: Session;
   partition: string;
@@ -68,12 +73,47 @@ export class ManualBrowsers {
     return tab ? { ...tab.snapshot } : null;
   }
 
+  tabs(sessionId: string): Browser[] {
+    return [...this.items.values()].filter(tab => tab.snapshot.sessionId === sessionId);
+  }
+
+  private select(tab: Browser) {
+    for (const other of this.tabs(tab.snapshot.sessionId)) other.selected = other === tab;
+  }
+
+  presentCreated(mount: BrowserMount, background: boolean): Browser {
+    const tab = this.owned(mount.sessionId, mount.id);
+    if (!tab || tab.mountSrc !== mount.mountSrc) throw new Error("Browser mount expired");
+    tab.agentCreated = true;
+    if (!background) this.select(tab);
+    this.emit({ kind: "browser.present", mount, background });
+    return tab;
+  }
+
+  resume(tab: Browser) {
+    const mount = this.mount(tab);
+    this.select(tab);
+    this.emit({ kind: "browser.present", mount, background: false });
+  }
+
+  dismiss(tab: Browser): void {
+    if (!tab.agentCreated) throw new Error("Only browser tabs created by the agent can be closed");
+    const { sessionId, id } = tab.snapshot;
+    this.close(sessionId, id);
+    this.emit({ kind: "browser.dismiss", sessionId, id });
+  }
+
+  finishOperation(tab: Browser) {
+    tab.operating = false;
+    this.windows.get(tab.owner)?.enforce();
+  }
+
   private newTab(owner: WebContents, workspace: Pick<Browser, "profile" | "partition">, sessionId: string, id: string, url: string): Browser {
     const tab: Browser = { owner, profile: workspace.profile, partition: workspace.partition,
-      attaching: false, restoring: false, favicon: null,
+      attaching: false, restoring: false, favicon: null, revision: 0, ready: false,
       budgetPage: this.budgetFor(owner).track(`chat:${sessionId}`, {
         isLive: () => !!tab.contents && !tab.contents.isDestroyed(),
-        isBusy: () => tab.restoring || !!tab.contents?.isLoading() || !!tab.contents?.isCurrentlyAudible(),
+        isBusy: () => !!tab.operating || tab.restoring || !!tab.contents?.isLoading() || !!tab.contents?.isCurrentlyAudible(),
         suspend: () => this.suspend(tab),
       }),
       snapshot: { id, sessionId, url, title: "", loading: false, canGoBack: false, canGoForward: false, error: "" } };
@@ -89,7 +129,11 @@ export class ManualBrowsers {
       const url = initial ? this.validate(initial) : "";
       tab = this.newTab(owner, this.profile(directory), sessionId, id, url);
     }
-    if (tab.owner !== owner) throw new Error("Browser belongs to another window");
+    return this.mount(tab);
+  }
+
+  private mount(tab: Browser): BrowserMount {
+    if (tab.owner !== this.window()?.webContents || tab.owner.isDestroyed()) throw new Error("Browser belongs to another window");
     tab.mountSrc ??= `about:blank#lxe-browser-${randomUUID()}`;
     return { ...tab.snapshot, mountSrc: tab.mountSrc };
   }
@@ -128,6 +172,7 @@ export class ManualBrowsers {
     const tab = mount.tab;
     tab.attaching = false;
     tab.contents = guest;
+    tab.ready = false;
     this.bind(tab, guest);
     return true;
   }
@@ -148,7 +193,7 @@ export class ManualBrowsers {
         const target = this.validate(url);
         const childId = `browser:${randomUUID()}`;
         this.newTab(tab.owner, tab, sessionId, childId, target);
-        this.emit({ kind: "browser.open", sessionId, id: childId, url: target });
+        this.emit({ kind: "browser.open", sessionId, id: childId, url: target, background: !tab.budgetPage.visible });
       } catch (error) { fail(error); }
       return { action: "deny" };
     });
@@ -170,10 +215,19 @@ export class ManualBrowsers {
       tab.favicon = data;
       this.emit({ kind: "browser.favicon", sessionId, id, data });
     });
+    wc.on("did-start-navigation", event => {
+      if (tab.contents === wc && event.isMainFrame) tab.snapshot.error = "";
+    });
     wc.on("did-start-loading", update);
     wc.on("page-title-updated", update);
-    wc.on("did-navigate", update);
-    wc.on("did-navigate-in-page", update);
+    wc.on("did-navigate", () => {
+      if (tab.contents !== wc) return;
+      tab.revision++; tab.ready = false; update();
+    });
+    wc.on("dom-ready", () => { if (tab.contents === wc) tab.ready = true; });
+    wc.on("did-navigate-in-page", (_event, _url, main) => {
+      if (main && tab.contents === wc) { tab.revision++; update(); }
+    });
     wc.on("did-stop-loading", () => { update(); this.budgetFor(tab.owner).enforce(); });
     wc.on("audio-state-changed", () => this.budgetFor(tab.owner).enforce());
     wc.on("did-fail-load", (_event, code, description, url, main) => { if (main && code !== -3) fail(`${description} (${code}): ${url}`); });
@@ -221,7 +275,7 @@ export class ManualBrowsers {
     const wc = tab.contents;
     if (wc) {
       void wc.loadURL(url).catch(error => {
-        if (tab.contents === wc && !wc.isDestroyed()) { tab.snapshot.error = String(error); this.publish(tab); }
+        if (tab.contents === wc && !wc.isDestroyed() && tab.snapshot.url === url) { tab.snapshot.error = String(error); this.publish(tab); }
       });
     } else delete tab.history;
   }
@@ -241,6 +295,7 @@ export class ManualBrowsers {
   visible(sessionId: string, id: string, mountSrc: string, visible: boolean): boolean {
     const tab = this.owned(sessionId, id);
     if (!tab || tab.mountSrc !== mountSrc) return false;
+    if (visible) this.select(tab);
     tab.budgetPage.setVisible(visible);
     if (visible && tab.favicon) this.emit({ kind: "browser.favicon", sessionId, id, data: tab.favicon });
     return true;

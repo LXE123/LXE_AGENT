@@ -1,0 +1,152 @@
+import { app, BrowserWindow, nativeImage } from "electron";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { join } from "node:path";
+import { ManualToolsService } from "../../src/main/manual-tools/service";
+import { registerTeamSkillsGuest } from "../../src/main/app-shell/team-skills-view";
+import { executeBrowser } from "../../src/main/gateway/browser-mcp";
+
+const root = process.argv[2]!;
+app.setPath("userData", root);
+if (process.platform === "win32") app.disableHardwareAcceleration();
+app.on("window-all-closed", () => {});
+const server = createServer((req, res) => {
+  if (req.url === "/stall") return;
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.end(`<!doctype html><title>Fixture</title><body style="background:#447799;height:3000px">
+    <h1>${req.url === "/two" ? "Second" : "First"} page</h1>
+    <input placeholder="City" oninput="out.textContent=this.value" onkeydown="out.textContent='Key '+event.key">
+    <input type="checkbox" aria-label="Agree"><select aria-label="Color" onchange="out.textContent=this.value"><option>Red</option><option value="b">Blue</option></select>
+    <input type="password" placeholder="Secret" value="never-show"><input type="file" aria-label="File">
+    <button onclick="out.textContent='Clicked';this.remove()">Submit</button><p id="out"></p>
+    <p hidden>Invisible</p><script>document.body.append(document.cookie || 'no-cookie'); document.cookie='profile=shared';</script>`);
+});
+
+void app.whenReady().then(async () => {
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert(address && typeof address !== "string");
+  const url = `http://127.0.0.1:${address.port}/`;
+  const win = new BrowserWindow({ show: false, webPreferences: {
+    preload: join(root, "preload.cjs"), contextIsolation: true, sandbox: true, webviewTag: true,
+  } });
+  const service = new ManualToolsService(() => win, root, async session => session === "other" ? process.cwd() : root);
+  service.register();
+  registerTeamSkillsGuest(win.webContents, service.browsers);
+  await win.loadFile(join(root, "index.html"));
+  const js = (code: string) => win.webContents.executeJavaScript(code);
+  assert.equal(await js("document.body.dataset.ready"), "ok");
+  function session(session_id: string) {
+    return async (name: string, args: Record<string, unknown> = {}, signal = new AbortController().signal) => {
+      const result = await executeBrowser(service, {
+        caller: { session_id, platform: session_id === "local" ? "desktop" : "feishu", turn_id: "t", tool_call_id: "c" },
+        signal, name, arguments: args, assertCurrent() { signal.throwIfAborted(); },
+      });
+      const block = result.content[0]!;
+      if (block.type === "text") return JSON.parse(block.text);
+      assert.equal(block.type, "image");
+      return nativeImage.createFromBuffer(Buffer.from(block.data, "base64"));
+    };
+  }
+  const local = session("local"), remote = session("remote"), other = session("other");
+  const first = await local("navigate", { url });
+  const tabId = first.tabId;
+  assert.equal(first.state, "ready");
+  assert.equal(await js("document.body.dataset.active"), tabId);
+  assert.deepEqual((await remote("tabs_context")).tabs, []);
+  await assert.rejects(remote("read_page", { tabId }), /No matching/);
+  await assert.rejects(remote("tabs_close", { tabId }), /No matching/);
+  const second = await local("tabs_create", { background: true, url });
+  assert(!second.selected && !second.visible);
+  assert.equal((await local("tabs_context")).tabs.length, 2);
+  const hidden = await remote("tabs_create", { url });
+  assert.equal(await js("document.body.dataset.active"), tabId);
+  assert(!hidden.visible);
+  const read = async () => (await remote("read_page")).content as string;
+  const find = async (query: string) => {
+    const result = await remote("find", { query });
+    const match = /\[(ref_[^\]]+)\]/.exec(result.content);
+    assert(match, query + " " + JSON.stringify(result));
+    return match[1]!;
+  };
+  assert.match(await read(), /profile=shared/);
+  assert.doesNotMatch(await read(), /never-show|Invisible/);
+  assert((await remote("read_page", { max_chars: 100 })).truncated);
+  const city = await find("city");
+  await assert.rejects(local("form_input", { ref: city, value: "bad" }), /Stale/);
+  await remote("form_input", { ref: city, value: '上海");document.title="BAD' });
+  assert.match(await read(), /上海/);
+  assert.equal((await remote("tabs_context")).tabs[0].title, "Fixture");
+  await remote("form_input", { ref: await find("Agree"), value: true });
+  assert.match(await read(), /checkbox checked/);
+  await remote("form_input", { ref: await find("Color"), value: "Blue" });
+  assert.match(await read(), /\] p b/);
+  await assert.rejects(remote("form_input", { ref: await find("Secret"), value: "bad" }), /Unsupported/);
+  await assert.rejects(remote("computer", { action: "click", ref: await find("File") }), /Unsupported/);
+  const button = await find("submit");
+  await remote("computer", { action: "click", ref: button });
+  assert.match(await read(), /Clicked/);
+  await assert.rejects(remote("computer", { action: "click", ref: button }), /Stale/);
+  await remote("computer", { action: "key", ref: city, key: "Enter" });
+  assert.match(await read(), /Key Enter/);
+  assert((await remote("computer", { action: "scroll", direction: "down", amount: 300 })).top > 0);
+  const image = await remote("computer", { action: "screenshot" });
+  assert(image.getSize().width >= 1000, JSON.stringify(image.getSize()));
+  const pixels = image.toBitmap();
+  assert(pixels[0] > pixels[2], "expected a blue page, not a blank screenshot");
+  assert.equal(await js("document.body.dataset.active"), tabId);
+  await remote("navigate", { url: url + "two" });
+  assert.match(await read(), /Second page/);
+  await assert.rejects(remote("form_input", { ref: city, value: "bad" }), /Stale/);
+  await remote("navigate", { url: "back" });
+  assert.match(await read(), /First page/);
+  await remote("navigate", { url: "forward" });
+  await remote("navigate", { url: "reload" });
+  assert.match(await read(), /Second page/);
+  await other("tabs_create", { url });
+  assert.match((await other("read_page")).content, /no-cookie/);
+  await local("tabs_select", { tabId: second.tabId });
+  assert.equal(await js("document.body.dataset.active"), second.tabId);
+  await local("tabs_close", { tabId: second.tabId });
+  assert.equal((await local("tabs_context")).tabs.length, 1);
+  service.browsers.create("local", "manual", root);
+  await assert.rejects(local("tabs_close", { tabId: "manual" }), /created by the agent/);
+  await assert.rejects(local("tabs_create", { url: "file:///tmp/test" }), /HTTP/);
+  const blank = await local("tabs_create", { background: true });
+  assert.equal(blank.state, "blank");
+  await assert.rejects(local("read_page", { tabId: blank.tabId }), /Blank/);
+  await local("navigate", { tabId: blank.tabId, url });
+  await local("tabs_close", { tabId: blank.tabId });
+  const unfreeze = service.beginUpdate();
+  await assert.rejects(local("tabs_context"), /update/);
+  unfreeze();
+  const previousRef = await find("City");
+  await win.loadFile(join(root, "index.html"));
+  assert.equal((await remote("tabs_context")).tabs[0].state, "suspended");
+  await assert.rejects(remote("read_page"), /suspended/);
+  await remote("tabs_select", { tabId: hidden.tabId });
+  assert.match(await read(), /Second page/);
+  await assert.rejects(remote("form_input", { ref: previousRef, value: "stale" }), /Stale/);
+  await js("window.dispatchEvent(new Event('leave-conversations'))");
+  const parked = await session("away")("tabs_create", { url });
+  assert.match((await session("away")("read_page")).content, /First page/);
+  const saved = () => js("JSON.parse(localStorage.getItem('lxe.file-preview.v1.away')).tabs");
+  assert.equal((await saved())[0].key, parked.tabId);
+  await session("away")("tabs_close", { tabId: parked.tabId });
+  assert.equal((await saved()).some((tab: { key: string }) => tab.key === parked.tabId), false);
+  const abort = new AbortController();
+  const stalled = remote("navigate", { url: url + "stall" }, abort.signal);
+  setTimeout(() => abort.abort(), 100);
+  await assert.rejects(stalled, /abort/i);
+  await other("tabs_select", { tabId: (await other("tabs_context")).tabs[0].tabId });
+  const pending = assert.rejects(other("navigate", { url: url + "stall" }), /detached/);
+  await assert.rejects(other("read_page"), /in progress/);
+  await service.closeSession("other");
+  await pending;
+  await service.closeSession("remote");
+  assert.deepEqual((await remote("tabs_context")).tabs, []);
+  await service.stop();
+  win.destroy();
+  console.log("BROWSER_MCP_OK");
+  app.exit(0);
+}).catch(error => { console.error(error); app.exit(1); });

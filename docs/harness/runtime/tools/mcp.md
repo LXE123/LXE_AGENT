@@ -35,7 +35,7 @@ HTTP 连接和 OAuth 请求统一遵循 Harness 的[环境变量与系统手动�
 agentcli 从两层配置组装会话可用的 MCP 服务。默认配置文件为数据目录下的 `config/mcp_servers.local.json`，可通过 `LXE_MCP_CONFIG_PATH` 指定其他路径。
 
 - **用户和预置服务**的连接定义存放在 JSON 的 `servers`（或 `mcpServers`）中，每项通过自己的 `enabled` 字段启停。桌面同步的 `team-skills` 也属于这一层。
-- **宿主管理的服务**包括 agentcli 启动的 `imagegen`、`videogen`，以及 Electron 注入的 `scheduler`。如果用户定义与当前托管服务的工具命名空间相同，宿主记录冲突并采用托管定义。用户 JSON 损坏时，宿主报告解析错误并继续加载托管服务。
+- **宿主管理的服务**包括 agentcli 启动的 `imagegen`、`videogen`，以及 Electron 注入的 `scheduler` 和 [`browser`](../../../desktop/file-preview.md#侧边栏浏览器-mcp)。如果用户定义与当前托管服务的工具命名空间相同，宿主记录冲突并采用托管定义。用户 JSON 损坏时，宿主报告解析错误并继续加载托管服务。
 
 托管服务还可以由 Electron 在握手时注入，详见 [Host MCP](../../../desktop/gateway/agent-protocol.md#host-mcp)。这类服务默认向桌面和飞书回合提供 `codemode` 工具。注册时可以用 `platforms` 限制平台。每个回合按 `job.source.platform` 筛选服务目录和可调用工具，同一连接可以跨平台复用。设置页会显示 `host` 传输类型，各服务单独开关，只有开关写入 `managed_enabled`。连接和服务定义随当前 agentcli 进程结束。独立运行的 `agent-cli mcp list` 无法查看这个进程里的注入服务，用户 JSON、添加服务和预置同步也不接受 `host` 传输类型。
 
@@ -110,7 +110,7 @@ DCR 注册结果在打开浏览器前独立写入 `mcp-auth.json` 的 `registrat
 `apps/agent-cli/src/session-mcp.ts` 按 `sessionId` 保存独立的工具注册表、工具暴露状态、MCP 配置快照和 `McpAccess`（连接管理器与认证检查）。每次调用按所属会话检查平台，并注入该会话的 `_meta`。用户 JSON 配置与 `mcp-auth.json` 按数据目录共享，一次授权可供多个会话使用。
 
 - 第一次执行回合时创建运行对象。同一会话的并发请求等待同一次初始化；打开历史和设置页不会启动 MCP。
-- `"shared": false` 是默认值，每个会话独立连接。对允许多个会话共用的服务，在配置里写 `"shared": true`，或运行 `agent-cli mcp add <名称> --shared` 后接 `--url <地址>` 或 `-- <程序> [参数...]`。同一宿主进程会复用一个 stdio 子进程、一个 streamable-http MCP 会话或一条 Host MCP 逻辑通道。内置的 `scheduler`、`imagegen`、`videogen` 默认共享。
+- `"shared": false` 是默认值，每个会话独立连接。对允许多个会话共用的服务，在配置里写 `"shared": true`，或运行 `agent-cli mcp add <名称> --shared` 后接 `--url <地址>` 或 `-- <程序> [参数...]`。同一宿主进程会复用一个 stdio 子进程、一个 streamable-http MCP 会话或一条 Host MCP 逻辑通道。内置的 `scheduler`、`browser`、`imagegen`、`videogen` 默认共享。
 - 独立 stdio 服务的 `cwd` 默认取会话工作目录，共享 stdio 服务默认取 LXE 数据目录。相对路径从各自的默认目录解析，绝对路径直接使用。
 - 工具声明、实际调用、`codemode`、`tool_search` 和 MCP 目录使用当前会话的工具与连接；终端 `list/login` 独立创建临时连接，`logout` 只删除共享凭据。
 - 首个会话请求连接时才启动共享服务。并发请求等待同一次启动，各会话可独立取消等待，全部取消才会中止启动。连接成功后，即使最后一个会话退出也保持运行，没有闲置超时。

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import {
-  DESKTOP_MCP_META, SCHEDULER_MCP_NAME, DESKTOP_MCP_PLATFORMS, IMAGE_CREDENTIAL_PIPE, IMAGE_CREDENTIAL_TOKEN,
+  BROWSER_MCP_NAME, DESKTOP_MCP_META, SCHEDULER_MCP_NAME, DESKTOP_MCP_PLATFORMS, IMAGE_CREDENTIAL_PIPE, IMAGE_CREDENTIAL_TOKEN,
   VIDEO_CREDENTIAL_PIPE, VIDEO_CREDENTIAL_TOKEN, type HostMcpManifest,
 } from "@lxe/desktop-protocol";
 import { imageMcp } from "@lxe/imagegen-mcp/manifest";
@@ -17,7 +17,7 @@ const generationServices = [
 const generationNamespaces = new Set(generationServices.map(service => mcpNamespace(service.name)));
 const legacySchedulerName = "lxe_desktop";
 
-export const isManagedMcp = (name: string): boolean => name === SCHEDULER_MCP_NAME || generationNamespaces.has(mcpNamespace(name));
+export const isManagedMcp = (name: string): boolean => name === BROWSER_MCP_NAME || name === SCHEDULER_MCP_NAME || generationNamespaces.has(mcpNamespace(name));
 export const managedMcpReserveError = (name: string): string =>
   `The ${mcpNamespace(name)} namespace is reserved for a host-managed MCP service`;
 

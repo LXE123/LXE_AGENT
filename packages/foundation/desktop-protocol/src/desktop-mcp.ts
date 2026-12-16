@@ -1,3 +1,4 @@
+export const BROWSER_MCP_NAME = "browser";
 export const SCHEDULER_MCP_NAME = "scheduler";
 export const DESKTOP_MCP_META = "lxe.desktop/caller";
 export const DESKTOP_MCP_PLATFORMS = ["desktop", "feishu"] as const;

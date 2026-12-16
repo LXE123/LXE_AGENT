@@ -33,7 +33,7 @@ Harness 在配置文件锁内补齐条目、更新传入的连接字段和简介
 
 ## Host MCP
 
-从业务协议 v35 起，Electron 可以在启动时给 agentcli 提供多个进程内 MCP 服务。Electron 持有服务端实例，agentcli 持有客户端。两端复用现有子进程的标准输入输出，每个服务有自己的逻辑通道。[定时任务](../automations.md#桌面-mcp-接口)通过 `scheduler` 注册，允许桌面和飞书回合使用。
+从业务协议 v35 起，Electron 可以在启动时给 agentcli 提供多个进程内 MCP 服务。Electron 持有服务端实例，agentcli 持有客户端。两端复用现有子进程的标准输入输出，每个服务有自己的逻辑通道。[定时任务](../automations.md#桌面-mcp-接口)与[侧边栏浏览器](../file-preview.md#侧边栏浏览器-mcp)分别注册为 `scheduler` 和 `browser`，各自允许桌面和飞书回合使用。
 
 ### 接入一个服务
 

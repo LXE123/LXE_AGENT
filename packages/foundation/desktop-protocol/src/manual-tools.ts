@@ -1,4 +1,4 @@
-/** Desktop-owned, user-operated tools. These calls are never exposed to model tools. */
+/** Desktop renderer IPC. The browser Host MCP has a separate, session-scoped tool contract. */
 export interface TerminalSnapshot { id: string; sessionId: string; shell: string; output: string; sequence: number; exited: boolean; exitCode?: number; error?: string }
 export interface BrowserSnapshot { id: string; sessionId: string; url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; error: string }
 export interface BrowserMount extends BrowserSnapshot { mountSrc: string }
@@ -23,7 +23,9 @@ export type ManualToolEvent =
   | { kind: "browser.state"; snapshot: BrowserSnapshot }
   | { kind: "browser.favicon"; sessionId: string; id: string; data: string | null }
   | { kind: "browser.release"; id: string; sessionId: string; mountSrc: string }
-  | { kind: "browser.open"; sessionId: string; id: string; url: string };
+  | { kind: "browser.present"; mount: BrowserMount; background: boolean }
+  | { kind: "browser.dismiss"; id: string; sessionId: string }
+  | { kind: "browser.open"; sessionId: string; id: string; url: string; background: boolean };
 export interface ManualToolsBridge {
   call<K extends ManualToolOperation>(call: ManualToolCall<K>): Promise<ManualToolOperations[K]["result"]>;
   subscribe(listener: (event: ManualToolEvent) => void): () => void;

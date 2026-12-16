@@ -31,8 +31,11 @@ export class ManualToolsService {
     const directory = await this.resolveDirectory(sessionId); if (!directory) throw new Error(`Session workspace not found: ${sessionId}`);
     await access(directory, constants.R_OK | constants.X_OK); return directory;
   }
-  async call(call: ManualToolCall): Promise<unknown> {
+  assertAvailable(): void {
     if (this.updateFenced) throw new Error("Application update is preparing; manual tools are blocked");
+  }
+  async call(call: ManualToolCall): Promise<unknown> {
+    this.assertAvailable();
     const { sessionId, id } = call.input;
     switch (call.operation) {
       case "terminal.create": case "browser.create": {

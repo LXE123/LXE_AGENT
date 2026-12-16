@@ -41,7 +41,26 @@
 
 网页请求另开页面时，允许访问的普通链接会打开为侧栏新标签。带 POST 数据的新窗口请求会静默取消；当前页上的表单可以正常提交。
 
-这两类工具只供用户手动操作，不进入模型工具列表，也不与 Agent 的命令执行或紫鸟浏览器共用资源。Bun Runtime 仍是会话状态的唯一属主；Electron 管理工具资源，PTY 位于独立 utility process。node-pty 的 Node-API 二进制与 spawn helper 放在 ASAR 外，构建后通过 `bun scripts/verify-manual-tools.ts` 在真实 Electron 中验证。
+手动终端仅供用户操作，与 Agent 的命令执行分开。侧栏网页和紫鸟店铺浏览器各自独立。Bun Runtime 仍是会话状态的唯一属主；Electron 管理工具资源，PTY 位于独立 utility process。node-pty 的 Node-API 二进制与 spawn helper 放在 ASAR 外，构建后通过 `bun scripts/verify-manual-tools.ts` 在真实 Electron 中验证。
+
+### 侧边栏浏览器 MCP
+
+Electron 通过 [Host MCP](gateway/agent-protocol.md#host-mcp) 提供 `browser`，默认向桌面、飞书私聊和群聊开放。可在 MCP 管理页单独关闭，手动浏览器仍可用。模型按需通过 codemode 调用 `mcp__browser__` 下的工具。
+
+**标签按会话隔离，登录状态按工作区共享。** 例如桌面对话在某网站登录后，同一工作区的飞书对话可以在自己的新标签里以该账号访问网站。当前没有逐站授权弹窗。模型可以操作本会话中手动打开的网页，只能关闭它自己创建的标签。
+
+| 工具 | 用法 |
+| --- | --- |
+| `tabs_context` | 列出当前会话已登记的标签，返回 `tabId`、网址、标题、状态、选中与可见标记和关闭能力。 |
+| `tabs_create` | 可传 `url`。当前对话默认展示新标签，`background: true` 保持原视图。其他会话不会抢走当前对话。 |
+| `tabs_select` / `tabs_close` | 指定 `tabId` 选中或关闭。挂起的网页需先选中恢复。 |
+| `navigate` | `url` 接受 HTTP(S) 地址或 `back`、`forward`、`reload`。没有标签时传网址会新建。 |
+| `read_page` | 读取主文档可见文本与元素引用。可选 `ref` 限定子树、`depth` 限制深度、`mode: "text"` 只读文字。默认最多 12000 字符，`max_chars` 上限 32000。 |
+| `find` | 用 `query` 匹配标签、文本或角色，优先返回精确匹配和可操作控件，最多 20 个。 |
+| `computer` | `action` 可为 `click`、`key`、`scroll` 或 `screenshot`。点击指定 `ref`，按键发送网页 DOM 事件，滚动按方向和像素距离执行，截图返回当前视口的 JPEG 图片块。 |
+| `form_input` | 对指定 `ref` 写入文本、选择选项或用布尔值设置勾选状态。密码框和上传控件不支持填写。 |
+
+工具从当前回合取得会话身份。共享连接上的调用不能指定另一个会话。多个标签时建议显式传 `tabId`。页面刷新、跳转、挂起恢复或元素被替换后，先重新读取引用。工具不接受自定义脚本。网页可能忽略合成按键或点击，可再读页面确认结果。
 
 ## 支持内容
 
