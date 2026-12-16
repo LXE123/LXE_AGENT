@@ -68,7 +68,6 @@ export type WorkbenchIndexView = typeof WORKBENCH_INDEX_VIEWS[number];
 
 const WORKBENCH_TOOL_PARENTS = {
   "amazon-v2-settings": "tools",
-  "synthetic-performer": "tools",
   "input-assets": "tools",
 } satisfies Record<string, WorkbenchIndexView>;
 export type WorkbenchToolView = keyof typeof WORKBENCH_TOOL_PARENTS;

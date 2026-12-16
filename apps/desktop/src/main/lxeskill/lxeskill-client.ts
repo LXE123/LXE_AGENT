@@ -176,7 +176,7 @@ export class LxeSkillClient {
       cwd: this.options.dataRoot,
       env: this.environment(options.environment),
       stdio: ["pipe", "pipe", "pipe"],
-      // A process group lets cancellation reach tools the command started (for example ExifTool).
+      // A process group lets cancellation reach tools the command started.
       detached: process.platform !== "win32",
       windowsHide: true,
     });

@@ -2,7 +2,7 @@ import { SkillTypeCatalogContext } from "../../shared/skill-type-catalog";
 import { ViewNav } from "../../shared/ui/tabs";
 import { SegmentedControl } from "../../shared/ui/choice";
 import { Input, Select } from "../../shared/ui/field";
-import { ArrowUpRight, ChevronRight, FolderTree, Grid2X2, List, Tag, CalendarDays } from "lucide-react";
+import { ArrowUpRight, ChevronRight, FolderTree, Grid2X2, List, CalendarDays } from "lucide-react";
 import { Badge } from "../../shared/ui/badge";
 import { Button } from "../../shared/ui/button";
 import { Notice } from "../../shared/ui/notice";
@@ -47,7 +47,6 @@ export function WorkbenchIndex({
   assetStatus,
   onOpen,
   onOpenTeamSkills,
-  syntheticPerformerStatus,
 }: {
   view: WorkbenchIndexView;
   query: string;
@@ -57,19 +56,12 @@ export function WorkbenchIndex({
   assetStatus: string;
   onOpen: (view: WorkbenchView) => void;
   onOpenTeamSkills: () => void;
-  syntheticPerformerStatus: string;
 }) {
   const t = useUiText();
   const typeCatalog = useContext(SkillTypeCatalogContext);
   const copy = t.workbenchIndex;
   const tools: Record<WorkbenchToolView, Omit<WorkbenchTool, "view">> = {
     "amazon-v2-settings": { icon: <CalendarDays size={ICON.lg} />, name: t.amazonV2Settings.title, summary: t.amazonV2Settings.subtitle, status: "" },
-    "synthetic-performer": {
-      icon: <Tag size={ICON.lg} />,
-      name: copy.tools.syntheticPerformer.name,
-      summary: copy.tools.syntheticPerformer.summary,
-      status: syntheticPerformerStatus,
-    },
     "input-assets": {
       icon: <FolderTree size={ICON.lg} />,
       name: copy.tools.inputAssets.name,

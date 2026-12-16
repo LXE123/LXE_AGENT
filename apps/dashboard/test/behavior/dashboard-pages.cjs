@@ -110,9 +110,9 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     await waitFor("document.querySelector('.reference-editor').textContent === 'Draft before Workbench'", 'draft entered');
     await click('.tab-workbench');
     await textClick('Settings & tools', '.workbench-index-header nav');
-    await textClick('Amazon AI performer tag', '.workbench-tool-grid');
-    await waitFor("Boolean(document.querySelector('#synthetic-performer-title'))", 'workbench tool visible');
-    assert.deepEqual(await js('history.state'), { section: 'workbench', view: 'synthetic-performer' });
+    await textClick('FBA templates & data sources', '.workbench-tool-grid');
+    await waitFor("Boolean(document.querySelector('#input-assets-title'))", 'workbench tool visible');
+    assert.deepEqual(await js('history.state'), { section: 'workbench', view: 'input-assets' });
     await click('.tab-capabilities');
     const models = "document.querySelector('.tab-capabilities[aria-current=page]') && document.querySelector('.model-card') && document.querySelector('.workspace-view-header nav [aria-current=page]')?.textContent === 'Models'";
     await waitFor(models, 'Models visible');
@@ -120,7 +120,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     await click('.tab-capabilities');
     assert.equal(await js('history.length'), length, 'reopening the current route adds no entry');
     await js('history.back()');
-    await waitFor("document.querySelector('.tab-workbench[aria-current=page]') && document.querySelector('#synthetic-performer-title')", 'Back restores workbench tool');
+    await waitFor("document.querySelector('.tab-workbench[aria-current=page]') && document.querySelector('#input-assets-title')", 'Back restores workbench tool');
     await js('history.forward()');
     await waitFor(models, 'Forward restores Models');
     assert.deepEqual(await js('history.state'), { section: 'capabilities', view: 'models' });
@@ -590,27 +590,5 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.deepEqual((await state()).calls.filter(c => c.operation === 'deleteLocalModelCredential').map(c => c.input), ['kimi_coding']);
     assert.deepEqual((await state()).calls.filter(c => c.operation === 'saveLocalModelCredential').map(c => c.input),
       [{provider:'kimi_coding',api_key:'fixture-only-key'},{provider:'kimi_coding',api_key:'fixture-only-key'}]);
-  });
-  await step('workbench sends opaque handles and releases task subscription on navigation', async () => {
-    await open('workbench', '&platform=win32');
-    await textClick('Settings & tools', '.workbench-index-header nav');
-    await textClick('Amazon AI performer tag', '.workbench-tool-grid');
-    await waitFor("Boolean(document.querySelector('#synthetic-performer-title'))", 'media workbench');
-    assert.equal((await js('behavior.ui.listeners()')).task, 1);
-    await click('.workbench-source-actions button:first-child');
-    await click('.workbench-primary-button');
-    await waitFor("document.querySelector('.workbench-page').textContent.includes('sample.png')", 'task running');
-    assert.deepEqual((await state()).calls.find(c=>c.operation==='startSyntheticPerformerTask').input,
-      {action:'scan',selection_id:'source-handle',recursive:false});
-    await textClick('Cancel task', '.workbench-page');
-    assert.equal((await state()).calls.find(c=>c.operation==='cancelSyntheticPerformerTask').input, 'task-handle');
-    await click('.workbench-primary-button'); await js('behavior.ui.completeTask()'); await settle();
-    await textClick('Select output folder', '.workbench-page');
-    await textClick('Create media copies', '.workbench-page');
-    await js('behavior.ui.completeTask()'); await settle();
-    await textClick('Open output folder', '.workbench-page');
-    assert.equal((await state()).calls.find(c=>c.operation==='openSyntheticPerformerOutput').input, 'task-handle');
-    await click('.tab-sessions');
-    assert.equal((await js('behavior.ui.listeners()')).task, 0);
   });
 };

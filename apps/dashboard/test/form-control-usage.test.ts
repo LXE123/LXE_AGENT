@@ -75,7 +75,7 @@ test("dashboard forms use shared controls and fields", () => {
 });
 
 test("dashboard choices use the shared controls", () => {
-  expect(choiceUses.Checkbox).toBeGreaterThanOrEqual(2);
+  expect(choiceUses.Checkbox).toBeGreaterThanOrEqual(1);
   expect(choiceUses.CheckboxChip).toBeGreaterThanOrEqual(2);
   expect(choiceUses.Switch).toBeGreaterThanOrEqual(1);
   expect(choiceUses.SegmentedControl).toBeGreaterThanOrEqual(7);

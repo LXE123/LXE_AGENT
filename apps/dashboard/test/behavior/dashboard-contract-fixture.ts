@@ -1,4 +1,4 @@
-import type { DesktopCloudState, DesktopSyntheticPerformerTask, LxeDesktopBridge, McpServerPayload, ModelPayload, ToolsetPayload } from "@lxe/desktop-protocol";
+import type { DesktopCloudState, LxeDesktopBridge, McpServerPayload, ModelPayload, ToolsetPayload } from "@lxe/desktop-protocol";
 import { setupState, cloudState } from "../desktop/settings-fixture-data";
 import { modelOption, modelRow } from "../features/models/source-fixtures";
 
@@ -7,7 +7,6 @@ export function createDashboardContractFixture(calls: Call[]) {
   let setup = setupState();
   let cloud = cloudState();
   const cloudListeners = new Set<(value: DesktopCloudState) => void>();
-  const taskListeners = new Set<(value: DesktopSyntheticPerformerTask) => void>();
   const failures = new Set<string>();
   const holds = new Set<string>();
   const pending = new Map<string, () => void>();
@@ -45,15 +44,11 @@ export function createDashboardContractFixture(calls: Call[]) {
     name: "fixture_lookup", raw_name: "lookup", description: "Look up fixture data", parameters: {}, requires_resource: null,
     source: "mcp", exposure: "full", connector_name: "Fixture connector",
   }] }, { name: "mcp:empty-server", label: "Empty server", enabled: false, tools: [] }];
-  let task: DesktopSyntheticPerformerTask | null = null;
   const controls = {
     fail(operation: string, value: boolean) { if (value) failures.add(operation); else failures.delete(operation); },
     hold(operation: string) { holds.add(operation); },
     release(operation: string) { holds.delete(operation); pending.get(operation)?.(); pending.delete(operation); },
     cloud(patch: Partial<DesktopCloudState>) { cloud = { ...cloud, ...patch }; cloudListeners.forEach(listener => listener(structuredClone(cloud))); },
-    listeners() { return { cloud: cloudListeners.size, task: taskListeners.size }; },
-    completeTask() { if (task) { task = { ...task, state: "completed", stage: "done", processed: 1 }; taskListeners.forEach(listener => listener(structuredClone(task!))); } },
-    task(value: DesktopSyntheticPerformerTask) { task = structuredClone(value); taskListeners.forEach(listener => listener(structuredClone(task!))); },
     async restartAgent() {
       await record("restartAgent");
     },
@@ -74,15 +69,6 @@ export function createDashboardContractFixture(calls: Call[]) {
     },
     saveLocalModelCredential: async input => { await record("saveLocalModelCredential", input); setup = { ...setup,
       local_model_providers: setup.local_model_providers.map(row => row.provider === input.provider ? { ...row, configured: true } : row) }; return structuredClone(setup); },
-    selectSyntheticPerformerSources: async kind => { await record("selectSyntheticPerformerSources", kind); return { kind, selection_id: "source-handle", display_path: "Fixture media", selected_count: 1 }; },
-    selectSyntheticPerformerOutput: async () => { await record("selectSyntheticPerformerOutput"); return { output_id: "output-handle", display_path: "Fixture output" }; },
-    getSyntheticPerformerTask: async () => structuredClone(task),
-    onSyntheticPerformerTaskChanged: (listener: (value: DesktopSyntheticPerformerTask) => void) => { taskListeners.add(listener); return () => { taskListeners.delete(listener); }; },
-    startSyntheticPerformerTask: async input => { await record("startSyntheticPerformerTask", input); task = { task_id: "task-handle", action: input.action,
-      state: "running", stage: input.action, processed: 0, total: 1, current_file: "sample.png", selection_id: input.selection_id,
-      recursive: input.recursive, items: [], counts: {}, error: "" }; return structuredClone(task); },
-    cancelSyntheticPerformerTask: async id => { await record("cancelSyntheticPerformerTask", id); task = { ...task!, state: "cancelled" }; return structuredClone(task); },
-    openSyntheticPerformerOutput: async id => { await record("openSyntheticPerformerOutput", id); },
   } satisfies Partial<LxeDesktopBridge["desktop"]>;
   function rpc(call: { operation: string; input: Record<string, unknown> }): unknown {
     switch (call.operation) {

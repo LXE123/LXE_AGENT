@@ -164,10 +164,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle }) => {
     await capture("workbench/skill-task");
     await click(".workbench-back");
     await click(".workbench-index-header nav button:nth-child(2)");
-    await ready(".workbench-tool-card:nth-child(3)");
+    await ready(".workbench-tool-card:nth-child(2)");
     await capture("workbench/tools");
     for (const [i, [name, selector]] of [
-      ["amazon-v2-settings", ".amazon-peak-days"], ["synthetic-performer", ".workbench-source-actions"],
+      ["amazon-v2-settings", ".amazon-peak-days"],
       ["input-assets", ".asset-slot-previous"],
     ].entries()) {
       await click(`.workbench-tool-card:nth-child(${i + 1})`);

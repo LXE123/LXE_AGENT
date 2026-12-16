@@ -50,7 +50,7 @@ Desktop Cloud 的设备权限快照决定允许的 skill types，并在初始化
 
 正常停止先关闭 ingress，再依次停止 channel、scheduler readiness、active run 和 Runtime 子进程。每一步有独立超时与错误收集；重复 stop 共享同一任务。
 
-需要重启后台的配置变更复用同一 stop/start 路径；支持热更新的模型和权限配置按各自接口生效。Main 在后台停止后关闭桌面存储，并清理其持有的媒体任务和认证宿主。马帮认证的受控本机服务是独立链路，见 [浏览器认证](../../../python/lxeskill_cli/browser_auth_service/README.md)。
+需要重启后台的配置变更复用同一 stop/start 路径；支持热更新的模型和权限配置按各自接口生效。Main 在后台停止后关闭桌面存储，并清理其持有的认证宿主。马帮认证的受控本机服务是独立链路，见 [浏览器认证](../../../python/lxeskill_cli/browser_auth_service/README.md)。
 
 ## Health 解释
 

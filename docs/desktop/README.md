@@ -49,7 +49,7 @@ uv sync --frozen --all-groups --python 3.12.10
 | --- | --- |
 | `gateway/` | Desktop Gateway 装配、定时任务、渠道状态；`dashboard-handlers/` 处理需要 Desktop 自己参与的 Dashboard 请求（会话、文件、设置），其余请求原样转给 agentcli |
 | `conversations/` | 对话提交、附件、粘贴文本保留、产物 |
-| `lxeskill/` | lxeskill client、设置页、输入素材、媒体任务、CLI 状态检查 |
+| `lxeskill/` | lxeskill client、设置页、输入素材、CLI 状态检查 |
 | `cloud/` | 公司云端接入、权限、WireGuard、受管模型凭据 |
 | `updates/` | 客户端更新的检查、下载、校验与安装 |
 | `data/` | 数据目录初始化、搬迁、凭据校验和运行时状态 |
@@ -99,7 +99,7 @@ POSIX 创建配置目录时使用 `0700`，`auth.json` 和锁文件使用 `0600`
 
 Electron 通过 lxeskillCLI 暴露的命令调用业务能力。应用只向自己创建的子进程提供私有工具路径，不修改系统 `PATH`。私有 Agent CLI、Python wheel、Node 和外部工具的构建与分发由 [打包手册](packaging-pipeline.md)维护。
 
-Main 进程里的设置页、输入素材、媒体任务和 CLI 状态检查，都通过同一个 [lxeskill client](../../apps/desktop/src/main/lxeskill/lxeskill-client.ts) 启动命令，各功能不再自己拼环境变量、解析输出。client 负责几件事：
+Main 进程里的设置页、输入素材和 CLI 状态检查，都通过同一个 [lxeskill client](../../apps/desktop/src/main/lxeskill/lxeskill-client.ts) 启动命令，各功能不再自己拼环境变量、解析输出。client 负责几件事：
 
 - **环境变量**：继承 Main 进程的变量，去掉业务凭据和只给 Agent 用的变量（`LXE_AGENT_*` 等），再补上数据目录、Skill 目录、私有工具路径和临时目录。数据库位置由 lxeskill 自己根据数据目录决定。
 - **输出解析**：按 CLI 协议严格解析。每行都必须是协议记录，前面是若干 `progress`，最后恰好一条 `result`。
@@ -119,17 +119,9 @@ Desktop 启动时在后台运行 `lxeskill list`，独立展示 CLI 入口状态
 首次进入工作台默认打开「技能任务」。在同一个窗口内切走再回来，会保留上次的子页面、任务搜索和目录滚动位置。
 
 - **技能任务**：填好参数后在后台对话里运行技能，进度和结果回到工作台。卡片来自已安装技能自带的 `agents/lxe.yaml`，格式见 [工作台任务表单](../harness/skill/README.md#工作台任务表单)。
-- **设置与工具**：亚马逊备货旺季加成、亚马逊 AI 人物标签和 FBA 模版与数据源。它们直接读写设置或处理文件，不经过 AI。
+- **设置与工具**：亚马逊备货旺季加成和 FBA 模版与数据源。可以直接调整旺季加成、查看模版和数据源。
 
 从任一卡片点“返回”，回到它所在的子页面。工作台默认使用卡片视图，根据可用宽度显示一列或两列。右上角可切换为列表视图，选择保存在本机。
-
-### 工作台媒体标签
-
-Windows 桌面以及 macOS 源码、预览版的工作台提供“亚马逊 AI 人物标签”。图片支持 JPG、JPEG、PNG，视频支持 MP4 和 MOV。工具向 XMP `dc:subject` 的 `rdf:Bag` 追加 `contains-synthetic-performer`，再重新读取元数据确认写入。它不判断画面是否包含 AI 人物，也不检查其他上传要求。
-
-Electron 管理文件选择和输出目录，Renderer 使用一次性的选择编号和任务编号。Main 调用 `lxeskill media synthetic-performer --stdin-json`，由 CLI 使用私有 ExifTool 处理文件。这条路线不经过 agentcli。原文件保持不变，输出进入独立任务文件夹；同一时间只运行一个媒体任务，关闭应用时清理未完成的处理进程。
-
-macOS 源码启动自动准备并校验项目自己的 ExifTool，缓存于 `build/desktop-runtime/darwin-<arch>/`；也可运行 `bun run desktop:tools:mac` 准备资源，无需另装系统 ExifTool。这项支持覆盖源码开发和预览，不代表已有 macOS 正式发布流水线。
 
 ### 工作台技能任务
 

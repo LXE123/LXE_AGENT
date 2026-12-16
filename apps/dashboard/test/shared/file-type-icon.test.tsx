@@ -36,7 +36,8 @@ test("well-known formats use stroke colors and generic files inherit the surroun
   }
 });
 
-test("the workbench keeps format-specific icons and falls back to detected media for unknown files", () => {
-  expect(renderToStaticMarkup(<FileTypeIcon name="clip" fallback="video" />)).toContain('data-file-type="video"');
-  expect(renderToStaticMarkup(<FileTypeIcon name="motion.gif" fallback="image" />)).toContain('data-file-type="gif"');
+test("file icons distinguish videos, animated images and unknown files", () => {
+  expect(renderToStaticMarkup(<FileTypeIcon name="clip" />)).toContain('data-file-type="file"');
+  expect(renderToStaticMarkup(<FileTypeIcon name="clip.mp4" />)).toContain('data-file-type="video"');
+  expect(renderToStaticMarkup(<FileTypeIcon name="motion.gif" />)).toContain('data-file-type="gif"');
 });

@@ -51,7 +51,6 @@ import type {
   DesktopModelProvider,
   DesktopSetupInput,
   DesktopSetupState,
-  DesktopSyntheticPerformerTask,
 } from "@lxe/desktop-protocol";
 import {
   developmentSecretEnvironment,
@@ -98,7 +97,6 @@ import { resolveDesktopPaths } from "./main/paths";
 import { configureElectronRuntimeState, prepareDesktopRuntimeState } from "./main/data/runtime-state";
 import { reportDesktopStartupFailure } from "./main/app-shell/startup-failure";
 import { DesktopInputAssetsService } from "./main/lxeskill/input-assets";
-import { DesktopSyntheticPerformerService } from "./main/lxeskill/synthetic-performer";
 import { desktopLxeSkillClient } from "./main/lxeskill/lxeskill-client";
 import {
   DESKTOP_TITLEBAR_COLOURS,
@@ -224,7 +222,6 @@ const applicationWindows = (): BrowserWindow[] => window && !window.isDestroyed(
 let activeCloud: DesktopCloudService | undefined;
 let activeInvalidationBatcher: DashboardInvalidationBatcher | undefined;
 let activeLogging: DesktopLoggingManager | undefined;
-let activeSyntheticPerformer: DesktopSyntheticPerformerService | undefined;
 let activeConversationAttachments: DesktopConversationAttachmentService | undefined;
 let removeCloudResumeListener: (() => void) | undefined;
 
@@ -244,12 +241,6 @@ const shutdownApplication = (exitCode = 0): Promise<void> => {
       logger.error("desktop_cloud_stop_failed", { error });
     }
     activeCloud = undefined;
-    try {
-      await activeSyntheticPerformer?.stop();
-    } catch (error) {
-      logger.error("desktop_synthetic_performer_stop_failed", { error });
-    }
-    activeSyntheticPerformer = undefined;
     activeConversationAttachments?.clear();
     activeConversationAttachments = undefined;
     try {
@@ -365,13 +356,6 @@ async function bootstrap(): Promise<void> {
     for (const browserWindow of applicationWindows()) {
       if (!browserWindow.isDestroyed()) {
         browserWindow.webContents.send(IPC_CHANNELS.conversationStreamEvent, event);
-      }
-    }
-  };
-  const broadcastSyntheticPerformerTask = (task: DesktopSyntheticPerformerTask): void => {
-    for (const browserWindow of applicationWindows()) {
-      if (!browserWindow.isDestroyed()) {
-        browserWindow.webContents.send(IPC_CHANNELS.syntheticPerformerTaskChanged, task);
       }
     }
   };
@@ -503,16 +487,6 @@ async function bootstrap(): Promise<void> {
   account.onProfileDidChange(() => cloud.refreshAccountState());
   activeCloud = cloud;
   const lxeskill = desktopLxeSkillClient(paths);
-  const syntheticPerformer = new DesktopSyntheticPerformerService({
-    platform: process.platform,
-    lxeskill,
-    exifToolPath: paths.exifToolPath,
-    onTaskChanged: broadcastSyntheticPerformerTask,
-    onStderr: (line) => {
-      if (line.trim()) process.stderr.write(`[lxeskill-media] ${line}\n`);
-    },
-  });
-  activeSyntheticPerformer = syntheticPerformer;
   const inputAssets = new DesktopInputAssetsService(lxeskill);
   const amazonV2Settings = new DesktopAmazonV2SettingsService(lxeskill);
   const checkCloudAfterResume = (): void => { void cloud.check(); activeUpdates?.wake(); };
@@ -541,11 +515,7 @@ async function bootstrap(): Promise<void> {
       verify: async () => {}, install: () => {},
     },
     prepareInstall: () => prepareUpdate({
-      snapshot: () => {
-        const task = syntheticPerformer.current();
-        return [...gateway.updateTasks(), ...(manualTools?.activity() ?? []),
-          ...(task && ["running", "queued"].includes(task.state) ? ["Synthetic " + task.task_id] : [])];
-      },
+      snapshot: () => [...gateway.updateTasks(), ...(manualTools?.activity() ?? [])],
       confirm: async tasks => {
         const options = {type: "warning" as const, title: "重启并更新 LXE Agent",
           message: tasks.length ? `将停止 ${tasks.length} 项运行中或排队的任务，然后安装更新。` : "将关闭 LXE Agent 并安装已下载的更新。",
@@ -565,7 +535,6 @@ async function bootstrap(): Promise<void> {
       gatewayStopStarted = false;
       await gateway.cancelUpdateTasks();
       await cloud.stop();
-      await syntheticPerformer.stop();
       await manualTools?.closeSession();
       gatewayStopStarted = true;
       await gateway.stop(true);
@@ -724,16 +693,6 @@ async function bootstrap(): Promise<void> {
       await shell.openExternal(await cloud.destinationUrl(destination));
     },
     logsDirectory: join(paths.dataRoot, "logs"),
-    registerSyntheticPerformerSources: (kind, selectedPaths) =>
-      syntheticPerformer.registerSources(kind, selectedPaths),
-    registerSyntheticPerformerOutput: (path) => syntheticPerformer.registerOutput(path),
-    startSyntheticPerformerTask: (input) => {
-      if (updateShutdown) throw new Error("正在准备更新，暂时不能启动任务");
-      return syntheticPerformer.start(input);
-    },
-    getSyntheticPerformerTask: () => syntheticPerformer.current(),
-    cancelSyntheticPerformerTask: (taskId) => syntheticPerformer.cancel(taskId),
-    syntheticPerformerOutputPath: (taskId) => syntheticPerformer.outputPath(taskId),
     listInputAssets: () => inputAssets.list(),
     inputAssetSlotDirectory: (slot) => inputAssets.directoryFor(slot),
     getAmazonV2Settings: () => amazonV2Settings.read(),

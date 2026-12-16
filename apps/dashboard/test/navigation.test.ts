@@ -42,7 +42,7 @@ describe("Dashboard information architecture", () => {
     for (const view of ["models", "skills", "tools", "connections"]) {
       expect(dashboardRouteFromHistory({ section: "capabilities", view }, "skills")).toEqual({ section: "capabilities", view });
     }
-    for (const view of ["tasks", "tools", "synthetic-performer", "input-assets", "amazon-v2-settings", "task:skill/test-id"]) {
+    for (const view of ["tasks", "tools", "input-assets", "amazon-v2-settings", "task:skill/test-id"]) {
       expect(dashboardRouteFromHistory({ section: "workbench", view }, "skills")).toEqual({ section: "workbench", view });
     }
     expect(dashboardRouteFromHistory({ section: "capabilities" }, "tools").view).toBe("tools");
@@ -95,7 +95,7 @@ describe("Dashboard information architecture", () => {
     expect(dashboardRouteFromHistory({ section: "workbench", workbenchView: "tools" }, "skills").view).toBe("tools");
     expect(dashboardRouteFromHistory({ section: "workbench", workbenchView: "index" }, "skills").view).toBe("tasks");
     expect(workbenchTools("tasks")).toEqual([]);
-    expect(workbenchTools("tools")).toEqual(["amazon-v2-settings", "synthetic-performer", "input-assets"]);
+    expect(workbenchTools("tools")).toEqual(["amazon-v2-settings", "input-assets"]);
     expect(workbenchParent(workbenchTaskView("mabang-delivery-data", "packing-list"))).toBe("tasks");
     expect(workbenchParent("input-assets")).toBe("tools");
     expect(workbenchParent("tools")).toBe("tools");

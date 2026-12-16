@@ -9,7 +9,7 @@ test.each(["arm64", "x64"])("Mac %s prepares the existing resource owners in ord
   await prepareDesktopSource({ repositoryRoot: "/repo 中文 space", platform: "darwin", arch, bun: "/bin/bun", environment: {},
     log() {}, async run(command, options) { commands.push(command); expect(options.cwd).toBe("/repo 中文 space"); } });
   expect(commands.map(command => posix.basename(command[1]!))).toEqual([
-    "prepare-desktop-macos-exiftool.ts", "prepare-desktop-fd.ts", "prepare-office-runtime.ts",
+    "prepare-desktop-fd.ts", "prepare-office-runtime.ts",
   ]);
   expect(commands.every(command => command[0] === "/bin/bun")).toBe(true);
 });
@@ -41,7 +41,6 @@ test("Windows pins preparation and consumption to this checkout despite packagin
   expect(consumer.officeNodePath).toBe(paths.node);
   expect(consumer.officeCliPath).toBe(paths.officeCli);
   expect(consumer.fdPath).toBe(paths.fd);
-  expect(consumer.exifToolPath).toBe(paths.exifTool);
   expect(consumer.execSandboxRunnerPath).toBe(paths.sandboxRunner);
   expect(consumer.managedPythonPath).toBe(win32.join(root, ".venv", "Scripts", "python.exe"));
 });

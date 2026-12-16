@@ -24,8 +24,8 @@ test("page tables use Table, name their column headers and only position the sha
   });
   // Message Markdown renders the author's table as part of the prose, with its own tiled cells.
   expect(native.sort()).toEqual(["shared/ui/markdown.tsx", "shared/ui/table.tsx"]);
-  expect(tables).toBeGreaterThanOrEqual(3);
-  expect(headers).toBeGreaterThanOrEqual(13);
+  expect(tables).toBeGreaterThanOrEqual(2);
+  expect(headers).toBeGreaterThanOrEqual(9);
   expect(missingScope).toEqual([]);
   const position = /^(?:(?:min-|max-)?(?:width|inline-size)|position|top|right|bottom|left|inset(?:-.*)?|margin(?:-.*)?|flex(?:-basis|-grow|-shrink)?|grid-(?:area|row|column)(?:-.*)?|(?:align|justify|place)-self|order|z-index)$/;
   expect(featureStyleErrors(stylesheet, /\.ui-table(?:-scroll)?\b\s*[>+~ ]/, name => classes.has(name),

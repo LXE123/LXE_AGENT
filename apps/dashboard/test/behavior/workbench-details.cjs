@@ -11,7 +11,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await waitFor("document.querySelectorAll('.workbench-tool-card').length === 1", "directory ready");
     if (group === "tools") {
       await click(".workbench-index-header nav button:nth-child(2)");
-      await waitFor("document.querySelectorAll('.workbench-tool-card').length === 3", "tools ready");
+      await waitFor("document.querySelectorAll('.workbench-tool-card').length === 2", "tools ready");
     }
     await beforeOpen?.();
     await click(`.workbench-tool-card:nth-child(${index})`);
@@ -39,37 +39,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
       await capture(name + "-" + theme, end);
     }
   };
-  await step("media states preserve actual errors, progress, result counts and the output action", async () => {
-    await open(2); await themes("media-start");
-    await click('.workbench-source-actions button'); await click('.workbench-primary-button');
-    await js("behavior.workbenchMedia('running')"); await settle();
-    assert.equal(await js("document.querySelector('[role=progressbar]').getAttribute('aria-valuenow')"), "2");
-    assert.equal(await js("document.querySelector('.workbench-source-actions button').disabled"), true);
-    await capture("media-running-dark");
-    await js("behavior.workbenchMedia('scan')"); await settle();
-    const results = 'table[aria-label="检查结果"]';
-    assert.equal(await js(`document.querySelectorAll('${results} tbody tr').length`), 4);
-    assert.ok(await js(`document.querySelector('${results} td small').textContent.includes('ExifToolError: File format error')`));
-    assert.notEqual(await js(`getComputedStyle(document.querySelector('${results} .ui-badge[data-tone=neutral]')).color`), await js(`getComputedStyle(document.querySelector('${results} .ui-badge[data-tone=danger]')).color`));
-    assert.equal(await js("document.querySelectorAll('.workbench-primary-button').length"), 1);
-    await themes("media-review", true);
-    await click('.workbench-output-actions button');
-    await click('.workbench-output-actions .workbench-primary-button');
-    await js("behavior.workbenchMedia('apply')"); await settle();
-    assert.ok(await js("Boolean(document.querySelector('.workbench-card .ui-notice[data-tone=warning]'))"));
-    await capture("media-complete-dark", true);
-    await click('.workbench-card .ui-notice[data-tone=warning] button');
-    assert.ok((await state()).calls.some(c => c.operation === "openSyntheticPerformerOutput" && c.input === "task-handle"));
-    await win.setContentSize(480, 900); await open(2, "en");
-    await js("behavior.workbenchMedia('scan')"); await settle();
-    await capture("media-narrow-en");
-    await capture("media-results-narrow-en", true);
-    assert.ok(await js(`(() => { const scroller = document.querySelector('table[aria-label="Review results"]').parentElement;
-      return scroller.scrollWidth > scroller.clientWidth; })()`), "only the table scrolls horizontally");
-    await win.setContentSize(1200, 900);
-  });
   await step("assets show current, previous, empty and error states and preserve refresh and reveal", async () => {
-    await open(3);
+    await open(2);
     await waitFor("document.querySelectorAll('.asset-slot').length===5", "assets ready");
     assert.equal(await js("document.querySelector('#input-assets-title').textContent"), "FBA模版与数据源");
     assert.equal(await js("document.querySelector('.input-assets-view').textContent.includes('越南备货设置')"), false);
@@ -96,9 +67,9 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.ok(await js("Boolean(document.querySelector('.input-assets-view > .ui-empty-state[role=status]'))"));
     await capture("assets-empty-dark");
     await click('.workbench-back');
-    await waitFor("document.querySelectorAll('.workbench-tool-card').length===3", "back returns to settings and tools");
-    assert.equal(await js("document.querySelector('.workbench-tool-card:nth-child(3) .workbench-tool-name').textContent"), "FBA模版与数据源");
-    await win.setContentSize(480, 900); await open(3, "en");
+    await waitFor("document.querySelectorAll('.workbench-tool-card').length===2", "back returns to settings and tools");
+    assert.equal(await js("document.querySelector('.workbench-tool-card:nth-child(2) .workbench-tool-name').textContent"), "FBA模版与数据源");
+    await win.setContentSize(480, 900); await open(2, "en");
     await waitFor("document.querySelectorAll('.asset-slot').length===5", "narrow assets ready");
     await capture("assets-narrow-en");
     await win.setContentSize(1200, 900);
