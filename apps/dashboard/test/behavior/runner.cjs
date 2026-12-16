@@ -1078,7 +1078,9 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.equal(railWidth, 48);
         assert.equal((await rect(".app-sidebar")).top, (await rect(".app-content-frame")).top + 1);
         assert.equal((await rect(".app-sidebar")).left, railWidth + 1);
-        assert.equal((await rect(".main-panel")).left, railWidth + 1 + 256);
+        assert.equal((await rect(".app-sidebar")).width, 230);
+        assert.equal(await js("document.querySelector('.sidebar-resizer').ariaValueMin"), "230");
+        assert.equal((await rect(".main-panel")).left, railWidth + 1 + 230);
         const workspaceScroll = await rect(".workspace-index-scroll");
         const workbench = await rect(".app-sidebar .tab-workbench");
         assert.equal((await rect(".workspace-group-header")).top - workbench.bottom, 20, "workspace groups start 20px below Workbench");

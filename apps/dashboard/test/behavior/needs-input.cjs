@@ -36,6 +36,17 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
     win.webContents.sendInputEvent({ type: "mouseMove", ...point });
     await settle();
   };
+  const checkRowActions = async (row, actions, expectedInsets) => {
+    const geometry = await js(`(() => {
+      const header = document.querySelector('${row}');
+      const bounds = header.getBoundingClientRect();
+      return [...header.querySelectorAll('${actions}')].map(button => {
+        const box = button.getBoundingClientRect();
+        return [box.width, box.height, box.top - bounds.top, bounds.bottom - box.bottom, bounds.right - box.right];
+      });
+    })()`);
+    assert.deepEqual(geometry, expectedInsets.map(right => [24, 24, 4, 4, right]), row);
+  };
   const layout = selector => js(`(() => {
     const row = document.querySelector('${selector}'), title = row.querySelector('.primary-cell');
     const label = row.querySelector('${badge}'), actions = row.querySelector('.session-index-actions');
@@ -149,6 +160,9 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
   });
 
   await step("waiting rows show the label instead of the ellipsis and nothing moves on hover or focus at minimum width", async () => {
+    await hover(normal + " .session-index-actions");
+    await checkRowActions(normal, ".session-index-actions", [4]);
+    await capture("light", "session-action");
     // An ellipsis menu closes and gives focus back to its row when the row starts waiting.
     await click(normal + " .session-index-actions");
     assert.equal(await menuCount(), 1);
@@ -240,12 +254,37 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
     await escapeTo(branch + " .session-index-open");
   });
 
-  await step("workspace header space and toggle open the ellipsis actions at the pointer and restore toggle focus", async () => {
+  await step("workspace actions appear on header hover, keyboard focus and while the menu is open", async () => {
     const trigger = group + " .workspace-actions-trigger", toggle = group + " .workspace-group-toggle";
+    const checkActions = visible => waitFor(`(() => {
+      const buttons = [...document.querySelectorAll('${group} .workspace-icon-button')];
+      return buttons.length === 2 && buttons.every(button => {
+        const style = getComputedStyle(button);
+        return style.opacity === '${visible ? 1 : 0}' && (style.pointerEvents !== 'none') === ${visible};
+      });
+    })()`, `workspace actions ${visible ? 'visible' : 'hidden'}`);
+    await hover(parent);
+    await checkActions(false);
+    const titleWidth = () => js(`document.querySelector('${toggle}').getBoundingClientRect().width`);
+    const before = await titleWidth();
+    await hover(toggle);
+    await checkActions(true);
+    assert.equal(await titleWidth(), before);
+    await hover(trigger);
+    await checkActions(true);
+    await checkRowActions(group + " .workspace-group-header", ".workspace-icon-button", [32, 4]);
+    await capture("dark", "workspace-action");
     await click(trigger);
+    await hover(".tab-sessions");
+    await checkActions(true);
     const expected = await items();
     assert.equal(expected.length, 2);
     await escapeTo(trigger);
+    await key("Tab");
+    assert.ok(await js(`document.activeElement.matches('${group} .workspace-icon-button:last-child:focus-visible')`));
+    await checkActions(true);
+    await focus(".tab-sessions");
+    await checkActions(false);
     for (const theme of ["light", "dark"]) {
       await js(`document.documentElement.dataset.theme = '${theme}'`);
       await atPoint(await rightClick(group + " .workspace-group-header", -2));
@@ -275,6 +314,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
   await step("ungrouped, add-session and disabled workspace controls suppress the context menu", async () => {
     await rightClick('[data-workspace-id="ungrouped"] .workspace-group-toggle', 10);
     assert.equal(await menuCount(), 0);
+    await hover(group + " .workspace-group-toggle");
     await rightClick(group + " .workspace-group-header > button:last-child", 12);
     assert.equal(await menuCount(), 0);
     await js("behavior.setHealth({agent_cli:'starting'})");

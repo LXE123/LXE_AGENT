@@ -44,6 +44,7 @@
 }
 .app-sidebar.conversation-chrome-theme .workspace-group-header {
   min-height: var(--sidebar-group-height);
+  gap: var(--space-4);
   margin-bottom: 0;
   padding-right: var(--space-4);
 }
@@ -68,7 +69,8 @@
   border-radius: var(--radius-md);
 }
 .app-sidebar.conversation-chrome-theme .session-index-item:is(:hover, :focus-within, .menu-open) {
-  --sidebar-title-end: calc(var(--control-xs) + var(--space-4));
+  /* The inset action and its two margins occupy one row-height square. */
+  --sidebar-title-end: var(--sidebar-row-height);
 }
 .app-sidebar.conversation-chrome-theme .session-index-item.menu-open {
   background: var(--sidebar-hover);
@@ -106,7 +108,7 @@
 .app-sidebar.conversation-chrome-theme .sidebar-session-section .session-index-item .session-index-actions {
   position: absolute;
   top: 50%;
-  right: 0;
+  right: var(--space-4);
   transform: translateY(-50%);
   pointer-events: none;
 }

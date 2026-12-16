@@ -87,7 +87,7 @@ export function SessionRow({
       </Tooltip>}
       {/* The row's right end holds one thing: the waiting label, or ⋮. Right-click and Shift+F10 still open the menu. */}
       {waitingLabel ? <Badge className="session-index-waiting" size="sm" tone="accent" aria-hidden="true">{waitingLabel}</Badge> : <IconButton
-        size="sm" icon={MoreVertical}
+        size="xs" icon={MoreVertical}
         aria-expanded={menuOpen}
         aria-haspopup="menu"
         aria-controls={menuOpen ? menuId : undefined}

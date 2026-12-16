@@ -2,7 +2,7 @@
 .app-shell {
   --app-navigation-width: 48px;
   --app-titlebar-height: 38px;
-  --app-sidebar-width: 256px;
+  --app-sidebar-width: 230px;
   --app-panel-radius: var(--radius-xl);
   --sidebar-control-left: calc(var(--app-navigation-width) + 8px);
   --sidebar-bg: var(--bg);
