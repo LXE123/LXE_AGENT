@@ -1083,6 +1083,9 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
           `workspace list fills the space below its controls: ${JSON.stringify({ workspaceScroll, sidebar, bottomInset })}`);
         await click(".tab-workbench");
         assert.equal(await js("document.querySelector('.tab-workbench').getAttribute('aria-current')"), "page");
+        const chat = await rect(".session-new-button"), workbench = await rect(".app-sidebar .tab-workbench");
+        assert.deepEqual([chat.height, workbench.top - chat.bottom, workbench.height], [36, 4, 36],
+          "compact shortcuts keep hover and selection backgrounds separate");
         assert.equal(await js("document.querySelector('.app-sidebar').inert"), false);
         assert.equal(await js("document.querySelectorAll('.app-sidebar [aria-current=page]').length"), 1);
         await click(".tab-sessions");
@@ -1257,6 +1260,17 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
           require("node:fs").writeFileSync(process.env.LXE_SIDEBAR_SCREENSHOT.replace(/\.png$/, "-capabilities-light.png"), (await win.webContents.capturePage()).toPNG());
           await click(".tab-workbench"); await delay(250);
           require("node:fs").writeFileSync(process.env.LXE_SIDEBAR_SCREENSHOT.replace(/\.png$/, "-workbench.png"), (await win.webContents.capturePage()).toPNG());
+          await js("document.documentElement.dataset.theme='dark'"); await settle();
+          const shortcuts = await rect(".sidebar-shortcuts");
+          move(shortcuts.left + 20, shortcuts.top + 16);
+          await waitFor(`(() => {
+            const chat = document.querySelector('.session-new-button:hover');
+            return chat && getComputedStyle(chat).backgroundColor !== "rgba(0, 0, 0, 0)" && !chat.getAnimations().length;
+          })()`, "hover New chat while Workbench is selected");
+          await settle();
+          const preview = await win.webContents.capturePage({ x: Math.floor(shortcuts.left) - 6, y: Math.floor(shortcuts.top) - 6,
+            width: Math.ceil(shortcuts.width) + 12, height: Math.ceil(shortcuts.height) + 12 });
+          require("node:fs").writeFileSync(process.env.LXE_SIDEBAR_SCREENSHOT.replace(/\.png$/, "-workbench-hover.png"), preview.toPNG());
         }
       });
     } else if (suite === "windows-titlebar" || suite === "windows-menu") {

@@ -50,6 +50,7 @@
 .sidebar-shortcuts {
   display: flex;
   flex-direction: column;
+  gap: var(--space-4);
   flex-shrink: 0;
 }
 
@@ -57,9 +58,9 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  min-height: var(--control-lg);
+  min-height: var(--control-md);
   gap: var(--space-8);
-  padding: var(--space-8) var(--sidebar-row-pad);
+  padding: var(--space-6) var(--sidebar-row-pad);
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
