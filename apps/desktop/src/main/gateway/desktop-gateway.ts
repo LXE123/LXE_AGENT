@@ -270,6 +270,8 @@ export class DesktopGateway {
     const allowedSkillTypes = this.options.allowedSkillTypes();
     let composition: DirectGatewayComposition | undefined;
     const agentEnvironment = { ...environment };
+    const activeRun = (sessionId: string) => composition?.parts.scheduler.activeRun(sessionId);
+    const hostMcpServers = (this.options.hostMcpServers ?? []).map(register => register(activeRun));
     const runtime = new ProcessAgentRuntime({
       command: this.options.paths.agentCommand,
       arguments: this.options.paths.agentArguments,
@@ -283,8 +285,7 @@ export class DesktopGateway {
       allowedSkillTypes,
       ...(this.options.knownSkillTypes ? { knownSkillTypes: this.options.knownSkillTypes } : {}),
       managedLlmState: this.options.config.managedLlmState(),
-      hostMcpServers: (this.options.hostMcpServers ?? []).map(register =>
-        register(sessionId => composition?.parts.scheduler.activeRun(sessionId))),
+      hostMcpServers,
       mcpServerPresets: loadDesktopMcpPresets(this.options.paths.mcpDefaultPath),
       onEmit: async (request) => {
         const emitter = composition?.parts.emitter;
@@ -369,10 +370,7 @@ export class DesktopGateway {
       this.automations = new DesktopAutomations({
         timeWorker: this.options.packaged ? join(process.resourcesPath, "app.asar.unpacked", "dist", "automation-time-worker.mjs")
           : join(this.options.paths.sourceRoot, "apps", "desktop", "dist", "automation-time-worker.mjs"),
-        store: store.automations!, composition, runtime, environment: agentEnvironment,
-        node: this.options.paths.officeNodePath,
-        script: this.options.packaged ? join(process.resourcesPath, "app.asar.unpacked", "dist", "desktop-mcp.mjs")
-          : join(this.options.paths.sourceRoot, "apps", "desktop", "dist", "desktop-mcp.mjs"),
+        store: store.automations!, composition, runtime,
         changed: () => this.options.onDashboardInvalidated?.(["automations"], []),
         onError: error => createLogger("desktop.automations").error("automation_dispatch_error", { error }),
       });
@@ -394,7 +392,8 @@ export class DesktopGateway {
       agentEnvironment[IMAGE_CREDENTIAL_TOKEN] = imageToken;
       agentEnvironment[VIDEO_CREDENTIAL_PIPE] = this.videoCredentialPipe.path;
       agentEnvironment[VIDEO_CREDENTIAL_TOKEN] = token;
-      await this.automations.openPipe();
+      // The runtime reads the registrations at launch and on each child restart.
+      hostMcpServers.push(this.automations.hostMcp(activeRun));
       await composition.start();
       // Startup also removes unsent pastes that a crash or forced quit left without an owner.
       void this.collectPastedText(undefined, { orphans: true });
@@ -407,7 +406,7 @@ export class DesktopGateway {
       this.lastError = error.message;
       this.gatewayState = "error";
       await Promise.allSettled([composition.stop()]);
-      await this.closeDesktopPipes();
+      await this.closeGatewayServices();
       store.stop();
       this.composition = undefined;
       this.runtime = undefined;
@@ -432,10 +431,10 @@ export class DesktopGateway {
     return () => { this.updatePreparing = false; release(); };
   }
 
-  private async closeDesktopPipes(): Promise<void> {
+  private async closeGatewayServices(): Promise<void> {
     await this.imageCredentialPipe?.close(); delete this.imageCredentialPipe;
     await this.videoCredentialPipe?.close(); delete this.videoCredentialPipe;
-    await this.automations?.close(); this.automations = undefined;
+    await this.automations?.service.stop(); this.automations = undefined;
   }
 
   pauseForSwitch(): void {
@@ -446,6 +445,7 @@ export class DesktopGateway {
   async stop(strict = false): Promise<void> {
     this.pauseForSwitch();
     await this.automations?.service.stop();
+    this.automations = undefined;
     await this.lxeskillHealth?.stop();
     await this.files?.dispose(); this.files = undefined;
     const composition = this.composition;
@@ -454,7 +454,7 @@ export class DesktopGateway {
     if (strict && composition?.parts.lifecycle.shutdownError) {
       throw new Error("更新前清理失败：" + composition.parts.lifecycle.shutdownError + "。请手动重启应用后重试");
     }
-    await this.closeDesktopPipes();
+    await this.closeGatewayServices();
     this.composition = undefined;
     this.store?.stop();
     this.store = undefined;
@@ -467,7 +467,7 @@ export class DesktopGateway {
 
   async recoverAfterUpdate(): Promise<void> {
     if (this.runtime?.hasProcess) throw new Error("Agent process exit is unconfirmed; restart the application before retrying");
-    await this.closeDesktopPipes();
+    await this.closeGatewayServices();
     this.composition = undefined;
     this.store?.stop(); this.store = undefined; this.runtime = undefined;
     await this.start();

@@ -7,7 +7,7 @@ import { checkMcpCaller, type ActiveRun } from "./mcp-caller";
 
 export type DesktopHostMcp = (activeRun: ActiveRun) => HostMcpServer;
 
-interface DesktopToolCall {
+export interface DesktopToolCall {
   name: string;
   arguments: Record<string, unknown>;
   caller: DesktopMcpCaller;

@@ -55,8 +55,7 @@ test("opening settings, saving and toggling either transport never opens a conne
     await host.dashboardCall({ operation: "mcp.servers.add", input: { name: "oauth", transport: "streamable-http", url: http.url.href } });
     await expect(host.dashboardCall({ operation: "mcp.servers.add", input: { ...remote, name: "team_skills" } })).rejects.toThrow("mcp__team_skills");
     await host.dashboardCall({ operation: "mcp.servers.add", input: { ...remote, name: "missing", bearer_token_env_var: "UNSET_TOKEN" } });
-    await expect(host.dashboardCall({ operation: "mcp.servers.add", input: { ...local, name: "lxe_desktop" } })).rejects.toThrow("reserved");
-    await expect(host.dashboardCall({ operation: "mcp.servers.add", input: { ...local, name: "lxe-desktop" } })).rejects.toThrow("reserved");
+    await expect(host.dashboardCall({ operation: "mcp.servers.add", input: { ...local, name: "scheduler" } })).rejects.toThrow("reserved");
     await expect(host.dashboardCall({ operation: "mcp.servers.add", input: { ...local, name: "imagegen" } })).rejects.toThrow("reserved");
     await expect(host.dashboardCall({ operation: "mcp.servers.add", input: local })).rejects.toThrow("already exists");
     const saved = await list();
@@ -96,14 +95,14 @@ test("a namespace collision in user configuration is reported without overwritin
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test("standalone host disables an existing lxe-desktop user entry via servers instead of managed_enabled", async () => {
+test("standalone host disables an existing scheduler user entry via servers instead of managed_enabled", async () => {
   const source = repositoryRoot(import.meta.dir);
   const root = mkdtempSync(join(tmpdir(), "mcp-standalone-desktop-name-"));
   const configDir = join(root, "config");
   const configPath = join(configDir, "mcp_servers.local.json");
   mkdirSync(configDir);
   writeFileSync(join(configDir, "auth.json"), JSON.stringify({ zhipuai: { type: "api_key", key: "fixture" } }));
-  writeFileSync(configPath, JSON.stringify({ servers: { "lxe-desktop": { command: "node", enabled: true } } }));
+  writeFileSync(configPath, JSON.stringify({ servers: { "scheduler": { command: "node", enabled: true } } }));
 
   const host = createAgentRuntimeHost({
     dataRoot: root,
@@ -116,11 +115,11 @@ test("standalone host disables an existing lxe-desktop user entry via servers in
   });
   try {
     await host.start();
-    await host.dashboardCall({ operation: "mcp.servers.update", input: { name: "lxe-desktop", enabled: false } });
+    await host.dashboardCall({ operation: "mcp.servers.update", input: { name: "scheduler", enabled: false } });
     const listed = await host.dashboardCall({ operation: "mcp.servers.list", input: {} });
-    expect(listed.items.find(item => item.name === "lxe-desktop")?.enabled).toBe(false);
+    expect(listed.items.find(item => item.name === "scheduler")?.enabled).toBe(false);
     expect(JSON.parse(readFileSync(configPath, "utf8"))).toEqual({
-      servers: { "lxe-desktop": { command: "node", enabled: false } },
+      servers: { "scheduler": { command: "node", enabled: false } },
     });
   } finally {
     await host.stop();

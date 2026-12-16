@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadMcpConfig, OfficialMcpConnector, readMcpConfigDocument } from "@lxe/runtime";
+import { scheduler } from "./host-mcp.fixture";
 import { sessionMcpConfig } from "../src/session-mcp";
 import {
   collectManagedMcps, mergeManagedMcps, readManagedMcpEnabled, setManagedMcpEnabled, takeManagedPipeEnv,
@@ -15,15 +16,10 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-const desktopLaunch = {
-  LXE_DESKTOP_MCP_COMMAND: "node", LXE_DESKTOP_MCP_SCRIPT: "desktop.mjs",
-  LXE_DESKTOP_MCP_PIPE: "fixture-pipe", LXE_DESKTOP_MCP_TOKEN: "fixture-token",
-};
-
 test("host services require injection and reserve their model namespaces on desktop and Feishu", async () => {
   const manifest = { name: "test_service", title: "Fixture", description: "Test", enabled: false };
-  const managed = collectManagedMcps(root, { ...desktopLaunch }, [manifest]);
-  for (const name of ["lxe-desktop", "imagegen", "videogen"]) {
+  const managed = collectManagedMcps(root, {}, [scheduler, manifest]);
+  for (const name of ["imagegen", "videogen"]) {
     expect(() => collectManagedMcps(root, {}, [{ ...manifest, name }])).toThrow("reserved");
   }
   writeFileSync(path, JSON.stringify({ servers: {
@@ -38,7 +34,7 @@ test("host services require injection and reserve their model namespaces on desk
   await expect(new OfficialMcpConnector().connect(host)).rejects.toThrow("Host MCP transport unavailable");
   for (const platform of ["desktop", "feishu"]) {
     expect(sessionMcpConfig(merged, root, platform).servers.map(server => server.name))
-      .toEqual(["imagegen", "videogen", "lxe_desktop", "test_service"]);
+      .toEqual(["imagegen", "videogen", "scheduler", "test_service"]);
   }
   for (const platform of ["cli", "unknown", undefined]) {
     expect(sessionMcpConfig(merged, root, platform).servers.map(server => server.name)).toEqual(["imagegen", "videogen"]);
@@ -81,20 +77,20 @@ test("pipe settings are taken from the supplied environment and removed from bot
 
 test("managed definitions win namespace collisions and preserve unrelated user servers and diagnostics", () => {
   writeFileSync(path, JSON.stringify({ servers: {
-    imagegen: { command: "user-image" }, videogen: { command: "user-video" }, "lxe-desktop": { command: "user-desktop" },
+    imagegen: { command: "user-image" }, videogen: { command: "user-video" }, scheduler: { command: "user-scheduler" },
     other: { command: "user-other" }, invalid: null,
   } }));
   const user = loadMcpConfig(path, {});
   const original = structuredClone(user);
-  const managed = collectManagedMcps(root, { ...desktopLaunch });
+  const managed = collectManagedMcps(root, {}, [scheduler]);
   const merged = mergeManagedMcps(user, managed, { imagegen: false });
 
   expect(merged.servers[0]).toMatchObject({ name: "other", command: "user-other" });
   expect(merged.servers.slice(1)).toEqual(managed.map(server => server.name === "imagegen" ? { ...server, enabled: false } : server));
   expect(merged.errors).toHaveLength(4);
   expect(merged.errors).toContain(user.errors![0]!);
-  for (const [name, service] of [["imagegen", "imagegen"], ["videogen", "videogen"], ["lxe-desktop", "lxe_desktop"]]) {
-    expect(merged.errors).toContain(`MCP server "${name}" conflicts with the managed ${service} service`);
+  for (const name of ["imagegen", "videogen", "scheduler"]) {
+    expect(merged.errors).toContain(`MCP server "${name}" conflicts with the managed ${name} service`);
   }
   expect(user).toEqual(original);
   expect(managed[0]?.enabled).toBe(true);
@@ -102,13 +98,13 @@ test("managed definitions win namespace collisions and preserve unrelated user s
 
 test("malformed user JSON keeps all managed services available and survives a failed toggle", () => {
   writeFileSync(path, "{");
-  const managed = collectManagedMcps(root, { ...desktopLaunch });
+  const managed = collectManagedMcps(root, {}, [scheduler]);
   const user = loadMcpConfig(path, {});
   const overrides = readManagedMcpEnabled(path);
   expect(overrides).toEqual({});
   const config = mergeManagedMcps(user, managed, overrides);
   expect(config.errors).toEqual([expect.stringContaining(path)]);
-  expect(config.servers.map(server => server.name)).toEqual(["imagegen", "videogen", "lxe_desktop"]);
+  expect(config.servers.map(server => server.name)).toEqual(["imagegen", "videogen", "scheduler"]);
   expect(() => setManagedMcpEnabled(path, "imagegen", false)).toThrow(SyntaxError);
   expect(readFileSync(path, "utf8")).toBe("{");
 });
@@ -129,29 +125,38 @@ test("managed switches override legacy booleans and migrate one service per writ
   expect(readManagedMcpEnabled(path)).toEqual({ imagegen: false, videogen: false });
 });
 
-test("desktop keeps the legacy launch default until a managed switch is saved", () => {
-  const loadDesktop = () => {
-    const managed = collectManagedMcps(root, { ...desktopLaunch, LXE_DESKTOP_MCP_ENABLED: "0" });
+test("scheduler preserves disabled settings across the rename and migrates only on a scheduler toggle", () => {
+  const enabled = (launchDefault = true) => {
+    const managed = collectManagedMcps(root, {}, [{ ...scheduler, enabled: launchDefault }]);
     return mergeManagedMcps(loadMcpConfig(path, {}), managed, readManagedMcpEnabled(path))
-      .servers.find(server => server.name === "lxe_desktop");
+      .servers.find(server => server.name === "scheduler")!.enabled;
   };
-  expect(readManagedMcpEnabled(path)).toEqual({});
-  expect(loadDesktop()?.enabled).toBe(false);
+  expect(enabled(false)).toBe(false);
+  expect(enabled()).toBe(true);
+  writeFileSync(path, JSON.stringify({ builtin_enabled: { lxe_desktop: false, videogen: true } }));
+  expect(enabled()).toBe(false);
+  const old = { builtin_enabled: { lxe_desktop: true, videogen: true }, managed_enabled: { lxe_desktop: false } };
+  writeFileSync(path, JSON.stringify(old));
+  expect(enabled()).toBe(false);
+  expect(readMcpConfigDocument(path)).toEqual(old);
   setManagedMcpEnabled(path, "imagegen", false);
-  expect(loadDesktop()?.enabled).toBe(false);
-  setManagedMcpEnabled(path, "lxe_desktop", true);
-  expect(loadDesktop()?.enabled).toBe(true);
-  expect(readMcpConfigDocument(path)).toEqual({ managed_enabled: { imagegen: false, lxe_desktop: true } });
+  expect(enabled()).toBe(false);
+  setManagedMcpEnabled(path, "scheduler", true);
+  expect(enabled(false)).toBe(true);
+  expect(readMcpConfigDocument(path)).toEqual({ builtin_enabled: { videogen: true }, managed_enabled: { imagegen: false, scheduler: true } });
+  writeFileSync(path, JSON.stringify({ managed_enabled: { scheduler: false, lxe_desktop: true } }));
+  expect(enabled()).toBe(false);
+  expect(collectManagedMcps(root, {}).map(server => server.name)).toEqual(["imagegen", "videogen"]);
 });
 
 test("invalid servers field preserves managed toggles while still reporting the servers error", () => {
-  writeFileSync(path, JSON.stringify({ servers: [], managed_enabled: { lxe_desktop: false } }));
-  const managed = collectManagedMcps(root, { ...desktopLaunch });
+  writeFileSync(path, JSON.stringify({ servers: [], managed_enabled: { scheduler: false } }));
+  const managed = collectManagedMcps(root, {}, [scheduler]);
   const overrides = readManagedMcpEnabled(path);
-  expect(overrides).toEqual({ lxe_desktop: false });
+  expect(overrides).toEqual({ scheduler: false });
 
   const config = mergeManagedMcps(loadMcpConfig(path, {}), managed, overrides);
-  expect(config.servers.find(server => server.name === "lxe_desktop")?.enabled).toBe(false);
+  expect(config.servers.find(server => server.name === "scheduler")?.enabled).toBe(false);
   expect(config.errors).toEqual([expect.stringMatching(/servers must be an object/i)]);
   expect(config.errors?.[0]).toContain(path);
 });

@@ -40,7 +40,7 @@ test("standalone user commands preserve unrelated config, probe active tools and
     expect(partial.code).toBe(1);
     expect(JSON.parse(partial.out).servers).toContainEqual(expect.objectContaining({ name: "broken", state: "failed", error: expect.stringMatching(/.+/) }));
     expect((await cli("remove", "broken")).code).toBe(0);
-    expect((await cli("remove", "lxe-desktop")).code).not.toBe(0);
+    expect((await cli("remove", "scheduler")).code).not.toBe(0);
     expect((await cli("add", "docs", "--url", url, "--local")).code).toBe(1);
     expect((await cli("add", "docs", "--url", url, "--description", "replacement")).code).toBe(0);
     expect(doc().mcpServers.docs).not.toHaveProperty("headers");

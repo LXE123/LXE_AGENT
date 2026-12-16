@@ -4,6 +4,7 @@ import { parseMcpCommand, requireMcpServer } from "../src/mcp-command-args";
 
 test("MCP arguments distinguish bad commands, missing names, options and transport-specific inputs", () => {
   const cases: Array<[string[], string]> = [
+    [["add", "scheduler", "--", "node"], "reserved"],
     [["logni", "docs"], 'Unknown MCP command "logni"'],
     [["login"], "Missing MCP server name"],
     [["login", "--timeout", "30"], "Missing MCP server name"],
@@ -35,11 +36,11 @@ test("MCP arguments distinguish bad commands, missing names, options and transpo
 });
 
 test("unknown server hints use configured names without silently changing the requested target", () => {
-  const servers = [{ name: "team-skills" }, { name: "lxe_desktop" }];
+  const servers = [{ name: "team-skills" }, { name: "scheduler" }];
   for (const name of ["team_skills", "mcp__team_skills"]) {
     expect(() => requireMcpServer(name, servers)).toThrow('Did you mean "team-skills"?');
   }
-  expect(() => requireMcpServer("missing", servers)).toThrow("Configured servers: team-skills, lxe_desktop.");
+  expect(() => requireMcpServer("missing", servers)).toThrow("Configured servers: team-skills, scheduler.");
   expect(() => requireMcpServer("missing", [])).toThrow("No MCP servers configured.");
 });
 

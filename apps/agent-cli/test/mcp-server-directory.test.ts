@@ -4,20 +4,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { repositoryRoot, resolveWorkspaceContext } from "@lxe/core";
 import type { McpServerConfig } from "@lxe/runtime";
-import { takeDesktopMcpConfig } from "../src/managed-mcps";
+import { parseJSONRPCMessage } from "@modelcontextprotocol/client";
+import { connectHost, scheduler, schedulerConfig } from "./host-mcp.fixture";
 import { renderMcpServerDirectory } from "../src/mcp-server-directory";
 import { AgentRunHandle } from "../src/run-handle";
 import { createAgentRuntimeHost } from "../src/runtime-host";
 
-import { legacyReply, type WireMessage } from "../../../packages/agent/runtime/test/tooling/protocol-mcp-server.fixture";
+import { legacyReply, serveModernFixture, type WireMessage } from "../../../packages/agent/runtime/test/tooling/protocol-mcp-server.fixture";
 
 const source = repositoryRoot(import.meta.dir);
-const desktopEnv = {
-  LXE_DESKTOP_MCP_COMMAND: process.execPath,
-  LXE_DESKTOP_MCP_SCRIPT: join(source, "packages/agent/runtime/test/tooling/protocol-mcp-server.fixture.ts"),
-  LXE_DESKTOP_MCP_PIPE: "test-pipe", LXE_DESKTOP_MCP_TOKEN: "test-token",
-};
-const desktop = takeDesktopMcpConfig({ ...desktopEnv })!;
+const desktop = schedulerConfig();
 const server = (name: string, options: Partial<McpServerConfig> = {}): McpServerConfig => ({
   ...desktop, name, connectorDescription: "", ...options,
 });
@@ -100,14 +96,17 @@ test("desktop and CLI turns send platform-scoped MCP directories to the model", 
   writeFileSync(providerFile, JSON.stringify({ ...provider, base_url: endpoint.url.origin }));
   writeFileSync(join(root, "config/auth.json"), JSON.stringify({ zhipuai: { type: "api_key", key: "fixture" } }));
   writeFileSync(join(root, "config/mcp_servers.local.json"), JSON.stringify({ servers: { orders: {
-    command: process.execPath, args: [desktopEnv.LXE_DESKTOP_MCP_SCRIPT], exposure: "deferred", connector_description: "查询订单",
+    command: process.execPath, args: [join(source, "packages/agent/runtime/test/tooling/protocol-mcp-server.fixture.ts")], exposure: "deferred", connector_description: "查询订单",
   } } }));
   const skillsRoot = join(root, "skills");
   mkdirSync(skillsRoot);
   const workspace = resolveWorkspaceContext(root);
   const host = createAgentRuntimeHost({
     dataRoot: root, legacyWorkspace: workspace, skillsRoot, userSkillsRoot: join(root, "user-skills"), llmConfigRoot,
-    environment: { ...process.env, ...desktopEnv, LXE_SOURCE_ROOT: source, AGENT_LLM_PROVIDER: "zhipuai", LOCAL_LOGS_ENABLED: "0", LXE_DATA_SERVER_ENABLED: "0" },
+    hostMcp: connectHost({ manifest: scheduler, connect(channel) {
+      serveModernFixture(channel.transport(parseJSONRPCMessage));
+    } }),
+    environment: { ...process.env, LXE_SOURCE_ROOT: source, AGENT_LLM_PROVIDER: "zhipuai", LOCAL_LOGS_ENABLED: "0", LXE_DATA_SERVER_ENABLED: "0" },
     emitter: { emit: async () => {}, typing: async () => {} },
   });
   const shellQuote = (value: string) => "'" + value.replaceAll("'", process.platform === "win32" ? "''" : "'\\''") + "'";
@@ -137,7 +136,7 @@ test("desktop and CLI turns send platform-scoped MCP directories to the model", 
     expect(first.prompt).toContain("agent-cli mcp list");
     // A fresh desktop turn has the harness schemas only; the MCP tools are indirect.
     expect(JSON.stringify(received[0]!.tools)).not.toMatch(/\p{Script=Han}/u);
-    expect(first.prompt).toContain("- mcp__lxe_desktop (codemode): Manage scheduled tasks in the desktop app.");
+    expect(first.prompt).toContain("- mcp__scheduler (codemode): Manage scheduled tasks in the desktop app.");
     expect(first.prompt).toContain("batch independent tool calls with Promise.allSettled, chain dependent calls in order, or filter large results");
     for (const name of ["write", "edit"]) {
       expect(first.descriptions.get(name)).toEndWith(`Codemode: \`tools.${name}(args)\` resolves to a string.`);
@@ -150,7 +149,7 @@ test("desktop and CLI turns send platform-scoped MCP directories to the model", 
     expect(first.tools.filter(name => first.descriptions.get(name)!.includes("\n\nCodemode: ")).sort())
       .toEqual(["edit", "exec", "read", "wait", "write"]);
     expect(first.tools).toContain("codemode");
-    expect(first.tools.some(name => name.startsWith("mcp__lxe_desktop__"))).toBe(false);
+    expect(first.tools.some(name => name.startsWith("mcp__scheduler__"))).toBe(false);
     expect(first.prompt).toContain("- mcp__imagegen (codemode)");
     expect(first.tools.some(name => name.includes("imagegen"))).toBe(false);
     expect(first.prompt).toContain("- mcp__videogen (codemode)");
@@ -161,7 +160,7 @@ test("desktop and CLI turns send platform-scoped MCP directories to the model", 
     expect(cli.prompt).not.toContain("## mcp_servers");
     expect(cli.prompt).toContain("agent-cli mcp list");
     expect(cli.tools).not.toContain("codemode");
-    await host.dashboardCall({ operation: "mcp.servers.update", input: { name: "lxe_desktop", enabled: false } });
+    await host.dashboardCall({ operation: "mcp.servers.update", input: { name: "scheduler", enabled: false } });
     const next = await turn("desktop", "desktop");
     expect(next.prompt).toBe(first.prompt.split("\n\n## mcp_servers")[0]!);
     expect(next.tools).not.toContain("codemode");
@@ -169,7 +168,7 @@ test("desktop and CLI turns send platform-scoped MCP directories to the model", 
     await host.dashboardCall({ operation: "mcp.servers.update", input: { name: "orders", enabled: true } });
     const orders = await turn("cli", "cli");
     expect(orders.prompt).toContain("- mcp__orders (tool_search): 查询订单");
-    expect(orders.prompt).not.toContain("mcp__lxe_desktop");
+    expect(orders.prompt).not.toContain("mcp__scheduler");
     expect(orders.tools).toContain("tool_search");
     expect(orders.prompt).not.toContain("Use codemode");
     expect(orders.descriptions.get("exec")).toBe(cli.descriptions.get("exec"));

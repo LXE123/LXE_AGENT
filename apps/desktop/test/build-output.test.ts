@@ -29,6 +29,10 @@ describe("Desktop build output", () => {
     const main = readFileSync(mainPath, "utf8");
     const preload = readFileSync(preloadPath, "utf8");
     expect(main).toMatch(/^\s*import\s/m);
+    expect(main).toContain("automation_run_now");
+    expect(main).not.toContain("LXE_DESKTOP_MCP_");
+    expect(existsSync(join(outputRoot, "desktop-mcp.mjs"))).toBe(false);
+    expect(existsSync(join(outputRoot, "automation-time-worker.mjs"))).toBe(true);
     // The installed ASAR has no workspace node_modules: updater code must be bundled.
     expect(main).toContain("ERR_UPDATER_NO_FILES_PROVIDED");
     expect(main).not.toMatch(/(?:require\(|from\s+)["']electron-updater(?:["'/])/);
