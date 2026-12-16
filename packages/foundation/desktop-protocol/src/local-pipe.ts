@@ -1,6 +1,7 @@
 import net, { type Socket } from "node:net";
 import { randomUUID } from "node:crypto";
-import { DESKTOP_MCP_PIPE_VERSION } from "./desktop-mcp";
+
+export const DESKTOP_PIPE_VERSION = 1;
 
 const MAX_FRAME = 1_048_576;
 export function encodePipeFrame(value: unknown): Buffer {
@@ -66,7 +67,7 @@ export function requestDesktopPipe(path: string, token: string, method: string, 
       } catch (error) { finish(error instanceof Error ? error : new Error(String(error))); }
     }, !!onProgress);
     socket.once("connect", () => {
-      try { socket.write(encodePipeFrame({ jsonrpc: "2.0", id, version: DESKTOP_MCP_PIPE_VERSION, token, method, params,
+      try { socket.write(encodePipeFrame({ jsonrpc: "2.0", id, version: DESKTOP_PIPE_VERSION, token, method, params,
         ...(onProgress && { progress: true }) })); }
       catch (error) { finish(error instanceof Error ? error : new Error(String(error))); }
     });

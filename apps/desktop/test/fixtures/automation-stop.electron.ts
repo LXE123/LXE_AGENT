@@ -32,7 +32,7 @@ async function verifyStop(state: "running" | "queued") {
       },
     },
   } };
-  const automations = new DesktopAutomations({ store, environment: {}, node: process.execPath, script: "unused",
+  const automations = new DesktopAutomations({ store,
     changed() {}, onError(error) { throw error; },
     runtime: runtime as unknown as ConstructorParameters<typeof DesktopAutomations>[0]["runtime"],
     composition: composition as unknown as ConstructorParameters<typeof DesktopAutomations>[0]["composition"],
@@ -60,7 +60,7 @@ async function verifyStop(state: "running" | "queued") {
     const current = automations.service.get(first.id);
     await automations.service.setStatus(first.id, current.version, "paused");
     assert.equal(stopped.length, 2); // Pausing the plan does not call conversation.stop.
-  } finally { await automations.close(); db.close(); }
+  } finally { await automations.service.stop(); db.close(); }
 }
 
 async function verifyTaskOptions() {
@@ -92,7 +92,7 @@ async function verifyTaskOptions() {
     } } as LocalConversationControllerOptions["scheduler"],
   });
   const composition = { parts: { conversations, sessionStatus: { flush: async () => {} } } };
-  const automation = new DesktopAutomations({ store, environment: {}, node: process.execPath, script: "unused", changed() {}, onError(error) { throw error; },
+  const automation = new DesktopAutomations({ store, changed() {}, onError(error) { throw error; },
     runtime: runtime as unknown as ConstructorParameters<typeof DesktopAutomations>[0]["runtime"],
     composition: composition as unknown as ConstructorParameters<typeof DesktopAutomations>[0]["composition"] });
   try {
@@ -132,7 +132,7 @@ async function verifyTaskOptions() {
     assert.equal(failed.dispatch_state, "failed");
     assert.equal(failed.error, permissionError.message);
     assert.deepEqual(calls.slice(calls.findIndex(call => call.operation === "ensureSession")).map(call => call.operation), ["ensureSession", "sessions.permission.set"]);
-  } finally { await automation.close(); db.close(); }
+  } finally { await automation.service.stop(); db.close(); }
 }
 
 async function verifyModelPreferenceScope() {

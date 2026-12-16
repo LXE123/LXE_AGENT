@@ -10,7 +10,6 @@
     "src/team-skills-preload.ts",
     "src/ipc-channels.ts",
     "src/main",
-    "src/mcp",
     "scripts/**/*.ts",
     "../../scripts/device-context-acceptance.ts",
     "../../scripts/native-cloud-acceptance.ts"

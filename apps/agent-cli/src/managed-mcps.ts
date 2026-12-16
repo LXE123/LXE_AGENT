@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import {
-  DESKTOP_MCP_META, DESKTOP_MCP_NAME, DESKTOP_MCP_PLATFORMS, IMAGE_CREDENTIAL_PIPE, IMAGE_CREDENTIAL_TOKEN,
+  DESKTOP_MCP_META, SCHEDULER_MCP_NAME, DESKTOP_MCP_PLATFORMS, IMAGE_CREDENTIAL_PIPE, IMAGE_CREDENTIAL_TOKEN,
   VIDEO_CREDENTIAL_PIPE, VIDEO_CREDENTIAL_TOKEN, type HostMcpManifest,
 } from "@lxe/desktop-protocol";
 import { imageMcp } from "@lxe/imagegen-mcp/manifest";
@@ -14,9 +14,10 @@ const generationServices = [
   { ...imageMcp, command: "image-mcp" },
   { ...videoMcp, command: "video-mcp" },
 ];
-const managedNamespaces = new Set([DESKTOP_MCP_NAME, ...generationServices.map(service => service.name)].map(mcpNamespace));
+const generationNamespaces = new Set(generationServices.map(service => mcpNamespace(service.name)));
+const legacySchedulerName = "lxe_desktop";
 
-export const isManagedMcp = (name: string): boolean => managedNamespaces.has(mcpNamespace(name));
+export const isManagedMcp = (name: string): boolean => name === SCHEDULER_MCP_NAME || generationNamespaces.has(mcpNamespace(name));
 export const managedMcpReserveError = (name: string): string =>
   `The ${mcpNamespace(name)} namespace is reserved for a host-managed MCP service`;
 
@@ -28,24 +29,6 @@ export function takeManagedPipeEnv(environment: Environment, keys: readonly stri
     delete process.env[key];
     return [key, value];
   }));
-}
-
-export function takeDesktopMcpConfig(environment: Environment): McpServerConfig | undefined {
-  const {
-    LXE_DESKTOP_MCP_COMMAND: command, LXE_DESKTOP_MCP_SCRIPT: script,
-    LXE_DESKTOP_MCP_PIPE: pipe, LXE_DESKTOP_MCP_TOKEN: token, LXE_DESKTOP_MCP_ENABLED: enabled,
-  } = takeManagedPipeEnv(environment, [
-    "LXE_DESKTOP_MCP_COMMAND", "LXE_DESKTOP_MCP_SCRIPT", "LXE_DESKTOP_MCP_PIPE", "LXE_DESKTOP_MCP_TOKEN", "LXE_DESKTOP_MCP_ENABLED",
-  ]);
-  if (!command && !script && !pipe && !token) return undefined;
-  if (!command || !script || !pipe || !token) throw new Error("Incomplete desktop MCP launch configuration");
-  return {
-    name: DESKTOP_MCP_NAME, enabled: enabled !== "0", shared: true, transport: "stdio", protocolMode: "2026-07-28",
-    command, args: [script], cwd: "", env: { LXE_DESKTOP_MCP_PIPE: pipe, LXE_DESKTOP_MCP_TOKEN: token },
-    url: "", headers: {}, envHeaders: {}, bearerTokenEnvVar: "", connectorId: "", connectorName: "桌面应用",
-    connectorDescription: "Manage scheduled tasks in the desktop app.", startupTimeoutMs: 10_000, toolTimeoutMs: 30_000,
-    enabledTools: new Set(), disabledTools: new Set(), exposure: "codemode", platforms: DESKTOP_MCP_PLATFORMS, callerMetadataKey: DESKTOP_MCP_META,
-  };
 }
 
 /** Source, bundled JS and compiled CLI all launch the same independent stdio servers. */
@@ -72,10 +55,8 @@ export function generationMcpConfigs(dataRoot: string, environment: Environment)
 
 export function collectManagedMcps(dataRoot: string, environment: Environment, hostServers: readonly HostMcpManifest[] = []): McpServerConfig[] {
   const servers = generationMcpConfigs(dataRoot, environment);
-  const desktop = takeDesktopMcpConfig(environment);
-  if (desktop) servers.push(desktop);
   for (const { name, title, description, enabled, platforms = DESKTOP_MCP_PLATFORMS } of hostServers) {
-    if (isManagedMcp(name)) throw new Error(managedMcpReserveError(name));
+    if (generationNamespaces.has(mcpNamespace(name))) throw new Error(managedMcpReserveError(name));
     servers.push({
       name, enabled, shared: true, transport: "host", protocolMode: "2026-07-28",
       command: "", args: [], cwd: "", env: {}, url: "", headers: {}, envHeaders: {}, bearerTokenEnvVar: "",
@@ -99,10 +80,16 @@ export function readManagedMcpEnabled(configPath: string): Record<string, boolea
     // loadMcpConfig reports unreadable or malformed JSON. Managed services can still use their defaults.
     return {};
   }
-  return Object.fromEntries([
+  const enabled = Object.fromEntries([
     ...Object.entries(switchMap(root.builtin_enabled)),
     ...Object.entries(switchMap(root.managed_enabled)),
   ].filter((entry): entry is [string, boolean] => typeof entry[1] === "boolean"));
+  // Read older switches without rewriting user configuration at startup.
+  if (enabled[legacySchedulerName] !== undefined) {
+    enabled[SCHEDULER_MCP_NAME] ??= enabled[legacySchedulerName];
+    delete enabled[legacySchedulerName];
+  }
+  return enabled;
 }
 
 export function mergeManagedMcps(userConfig: McpConfig, managed: readonly McpServerConfig[], enabledOverrides: Readonly<Record<string, boolean>>): McpConfig {
@@ -129,11 +116,14 @@ export function setManagedMcpEnabled(configPath: string, serverName: string, ena
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     root = {};
   }
-  root.managed_enabled = { ...switchMap(root.managed_enabled), [serverName]: enabled };
+  const managed = switchMap(root.managed_enabled);
   const legacy = switchMap(root.builtin_enabled);
-  if (Object.hasOwn(legacy, serverName)) {
-    delete legacy[serverName];
-    if (!Object.keys(legacy).length) delete root.builtin_enabled;
+  if (serverName === SCHEDULER_MCP_NAME) {
+    delete managed[legacySchedulerName];
+    delete legacy[legacySchedulerName];
   }
+  root.managed_enabled = { ...managed, [serverName]: enabled };
+  delete legacy[serverName];
+  if (root.builtin_enabled === legacy && !Object.keys(legacy).length) delete root.builtin_enabled;
   writeMcpConfigDocument(configPath, root);
 }

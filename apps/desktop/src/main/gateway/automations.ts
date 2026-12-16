@@ -1,24 +1,14 @@
-import { randomBytes } from "node:crypto";
 import { accessSync, constants } from "node:fs";
 import { AutomationClock, AutomationService, AutomationBlockedError, AutomationTargetMissingError, type DirectGatewayComposition, type ProcessAgentRuntime, type AutomationStore } from "@lxe/gateway/desktop";
-import { parseDashboardRpcCall, type AutomationDefinition, type AutomationOperation, type DashboardRpcCall, type AutomationRun, type AutomationRunView } from "@lxe/desktop-protocol";
-import { startDesktopPipe } from "@lxe/desktop-protocol/local-pipe-server";
-import { desktopTools } from "../../mcp/tools";
-import { checkMcpCaller } from "./mcp-caller";
-
-const PERMISSION_RANK = { "read-only": 0, "workspace-write": 1, "danger-full-access": 2 } as const;
-
-const object = (value: unknown): Record<string, unknown> => {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Desktop tool arguments must be an object");
-  return value as Record<string, unknown>;
-};
+import type { AutomationDefinition, AutomationOperation, DashboardRpcCall, AutomationRun, AutomationRunView } from "@lxe/desktop-protocol";
+import { schedulerHostMcp } from "./scheduler-mcp";
+import type { DesktopHostMcp } from "./host-mcp";
 
 export class DesktopAutomations {
   readonly service: AutomationService;
-  private pipe: Awaited<ReturnType<typeof startDesktopPipe>> | undefined;
+  readonly hostMcp: DesktopHostMcp;
   constructor(private readonly options: {
     store: AutomationStore; composition: DirectGatewayComposition; runtime: ProcessAgentRuntime;
-    environment: Record<string, string | undefined>; node: string; script: string;
     timeWorker?: string; changed(): void; onError(error: unknown): void;
   }) {
     this.service = new AutomationService({ clock: new AutomationClock({ workerPath: options.timeWorker }), store: options.store, changed: options.changed, onError: options.onError,
@@ -48,6 +38,7 @@ export class DesktopAutomations {
         submit: (run, assertCurrent) => this.submit(run, assertCurrent),
         observe: run => this.observe(run),
       } });
+    this.hostMcp = schedulerHostMcp(this, options.runtime, options.store.setting("desktop_mcp_enabled") !== "0");
   }
   private async validateTarget(definition: AutomationDefinition): Promise<void> {
     if (definition.target.mode === "reuse") {
@@ -112,19 +103,6 @@ export class DesktopAutomations {
     return questions.items.some(item => item.session_id === run.session_id) ? "waiting_input"
       : approvals.items.some(item => item.session_id === run.session_id) ? "waiting_approval" : state;
   }
-  async openPipe(): Promise<void> {
-    const token = randomBytes(32).toString("hex");
-    this.pipe = await startDesktopPipe({ token, call: (method, params, signal) => this.toolCall(method, params, signal) });
-    Object.assign(this.options.environment, {
-      LXE_DESKTOP_MCP_COMMAND: this.options.node, LXE_DESKTOP_MCP_SCRIPT: this.options.script,
-      LXE_DESKTOP_MCP_PIPE: this.pipe.path, LXE_DESKTOP_MCP_TOKEN: token,
-      LXE_DESKTOP_MCP_ENABLED: this.options.store.setting("desktop_mcp_enabled") ?? "1",
-    });
-  }
-  async close(): Promise<void> {
-    await this.service.stop();
-    await this.pipe?.close(); this.pipe = undefined;
-  }
   async call(call: DashboardRpcCall<AutomationOperation>, assertCurrent?: () => void): Promise<unknown> {
     assertCurrent?.();
     switch (call.operation) {
@@ -137,54 +115,5 @@ export class DesktopAutomations {
       case "automations.preview": return this.service.preview(call.input.definition);
       case "automations.editing": this.service.setEditing(call.input.session_id, call.input.editing); return { accepted: true };
     }
-  }
-  private async toolCall(method: string, params: unknown, signal: AbortSignal): Promise<unknown> {
-    signal.throwIfAborted();
-    if (method === "tools/list") return { tools: desktopTools };
-    if (method !== "tools/call") throw new Error(`Unknown desktop pipe method: ${method}`);
-    const request = object(params);
-    const { caller, assertCurrent } = checkMcpCaller(request.caller,
-      sessionId => this.options.composition.parts.scheduler.activeRun(sessionId), signal);
-    const args = object(request.arguments);
-    if (request.name === "automation_list") {
-      parseDashboardRpcCall({ operation: "automations.list", input: args });
-      const workspaces = await this.options.runtime.dashboardCall({ operation: "sessions.workspaces", input: {} });
-      assertCurrent();
-      return { items: this.service.list(), workspaces: workspaces.items, current_session_id: caller.session_id };
-    }
-    let call: DashboardRpcCall;
-    if (request.name === "automation_runs" || request.name === "automation_run_now") {
-      call = parseDashboardRpcCall({ operation: request.name === "automation_runs" ? "automations.runs" : "automations.run", input: args });
-    } else if (request.name === "automation_update") {
-      const fields = args.mode === "create" ? ["mode", "definition"] : args.mode === "view" ? ["mode", "id"]
-        : args.mode === "update" ? ["mode", "id", "version", "definition"] : ["mode", "id", "version"];
-      const unsupported = Object.keys(args).filter(key => !fields.includes(key));
-      if (unsupported.length) throw new Error(`Unsupported fields: ${unsupported.join(", ")}`);
-      if (args.mode === "view") return this.service.get(String(args.id ?? ""));
-      if (args.mode === "create" || args.mode === "update") {
-        const definition = object(structuredClone(args.definition));
-        const target = object(definition.target);
-        if ("permission_mode" in target) throw new Error("Only the user can set target.permission_mode in the scheduled task editor");
-        if (args.mode === "update" && target.mode === "new" && typeof args.id === "string") {
-          const previous = this.service.get(args.id.trim()).target;
-          if (previous.mode === "new" && previous.permission_mode) {
-            // An Agent may not rewrite a task that runs with more access than its own conversation has.
-            const own = (await this.options.runtime.dashboardCall({ operation: "sessions.detail", input: { session_id: caller.session_id, message_limit: 1 } })).session.permission_mode;
-            if (PERMISSION_RANK[previous.permission_mode] > (PERMISSION_RANK[own] ?? -1)) {
-              throw new Error(`This task runs with ${previous.permission_mode}, above this chat's ${own}; ask the user to edit it in the scheduled task editor`);
-            }
-            target.permission_mode = previous.permission_mode;
-          }
-        }
-        if (target.mode === "reuse" && target.session_id === "current") target.session_id = caller.session_id;
-        call = parseDashboardRpcCall({ operation: "automations.save", input: { definition,
-          ...(args.mode === "update" ? { id: args.id, version: args.version } : {}) } });
-      } else if (args.mode === "pause" || args.mode === "resume") {
-        call = parseDashboardRpcCall({ operation: "automations.status", input: { id: args.id, version: args.version, status: args.mode === "pause" ? "paused" : "active" } });
-      } else if (args.mode === "delete") call = parseDashboardRpcCall({ operation: "automations.delete", input: { id: args.id, version: args.version } });
-      else throw new Error("Invalid automation_update mode");
-    } else throw new Error(`Unknown desktop tool: ${String(request.name)}`);
-    signal.throwIfAborted();
-    return this.call(call as DashboardRpcCall<AutomationOperation>, assertCurrent);
   }
 }

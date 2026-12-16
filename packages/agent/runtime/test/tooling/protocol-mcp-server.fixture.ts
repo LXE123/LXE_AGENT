@@ -1,3 +1,4 @@
+import type { Transport } from "@modelcontextprotocol/client";
 import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { ProtocolError, Server, type CallToolResult, type JSONRPCMessage } from "@modelcontextprotocol/server";
@@ -15,6 +16,10 @@ export function fixtureResult(arguments_: Record<string, unknown> = {}): CallToo
     content: [{ type: "text", text: "fixture result" }],
     ...(Object.hasOwn(arguments_, "value") ? { structuredContent: arguments_.value } : {}),
   };
+}
+
+export function serveModernFixture(transport: Transport) {
+  serveStdio(() => modernFixture(), { transport, legacy: "reject" });
 }
 
 export function modernFixture(onCancel: () => void = () => {}): Server {

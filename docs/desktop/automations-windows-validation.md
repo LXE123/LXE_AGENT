@@ -1,5 +1,7 @@
 # 定时任务的 Windows 实机验证
 
+> 本文保留当时的测试命令和结果。定时任务已迁移到 [scheduler Host MCP](automations.md#桌面-mcp-接口)，下文中关于独立进程和管道的结论只适用于旧版本。
+
 2026-10-23，在 Windows 10 Pro x64（19045）通过 SSH 验证，基线为 PR #115 合并提交 `609bc91f`。使用独立任务 worktree、临时数据和模拟模型执行，没有连接真实业务账号。
 
 环境：Bun 1.4.2、Node 24.14.0、Electron 43.7.0。调度规则沿用同一份 TypeScript 实现，平台重点是本机管道、子进程、文件句柄和 Electron 控件行为。

@@ -33,11 +33,11 @@ Harness 在配置文件锁内补齐条目、更新传入的连接字段和简介
 
 ## Host MCP
 
-从业务协议 v35 起，Electron 可以在启动时给 agentcli 提供多个进程内 MCP 服务。Electron 持有服务端实例，agentcli 持有客户端。两端复用现有子进程的标准输入输出，每个服务有自己的逻辑通道。当前生产环境未注册 Host MCP，定时任务仍使用原来的 `lxe_desktop`。
+从业务协议 v35 起，Electron 可以在启动时给 agentcli 提供多个进程内 MCP 服务。Electron 持有服务端实例，agentcli 持有客户端。两端复用现有子进程的标准输入输出，每个服务有自己的逻辑通道。[定时任务](../automations.md#桌面-mcp-接口)通过 `scheduler` 注册，允许桌面和飞书回合使用。
 
 ### 接入一个服务
 
-1. 在 Electron 中用 [desktopHostMcp](../../../apps/desktop/src/main/gateway/host-mcp.ts) 注册服务清单、MCP 工具声明和调用处理函数。将返回值加入 `DesktopGatewayOptions.hostMcpServers`。两个服务可以各自声明同名工具。
+1. 在 Electron 中用 [desktopHostMcp](../../../apps/desktop/src/main/gateway/host-mcp.ts) 注册服务清单、MCP 工具声明和调用处理函数。将返回值加入 `DesktopGatewayOptions.hostMcpServers`。依赖 Gateway 实例的服务（如 `scheduler`）在实例创建后、`composition.start()` 前加入同一份清单。两个服务可以各自声明同名工具。
 2. Gateway 把清单放在 `initialize.params.host_mcp_servers`。每项包含 `name`、`title`、`description`、`enabled` 和可选的 `platforms`。清单在本次进程生命周期内固定，重启时重新发送。服务名中的连字符和下划线会映射到相同的工具命名空间。
 3. agentcli 用当前回合的 `job.source.platform` 筛选服务。首个允许使用该服务的会话触发连接，后续会话共享连接。开关和配置冲突见 [MCP 配置](../../harness/runtime/tools/mcp.md#配置来源与启停开关)。
 

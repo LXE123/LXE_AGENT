@@ -3,8 +3,7 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdtemp, chmod, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DESKTOP_MCP_PIPE_VERSION } from "./desktop-mcp";
-import { encodePipeFrame, readFrame, pipeRecord } from "./local-pipe";
+import { DESKTOP_PIPE_VERSION, encodePipeFrame, readFrame, pipeRecord } from "./local-pipe";
 import { sanitizeLogValueWithPolicy } from "@lxe/core";
 
 export async function startDesktopPipe(options: {
@@ -28,7 +27,7 @@ export async function startDesktopPipe(options: {
         try {
           const message = pipeRecord(value); id = message.id;
           if (message.jsonrpc !== "2.0" || typeof id !== "string" || typeof message.method !== "string") throw new Error("Invalid desktop pipe request");
-          if (message.version !== DESKTOP_MCP_PIPE_VERSION) throw new Error("Desktop pipe version mismatch");
+          if (message.version !== DESKTOP_PIPE_VERSION) throw new Error("Desktop pipe version mismatch");
           const provided = Buffer.from(typeof message.token === "string" ? message.token : "");
           const expected = Buffer.from(options.token);
           if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) throw new Error("Desktop pipe authentication failed");

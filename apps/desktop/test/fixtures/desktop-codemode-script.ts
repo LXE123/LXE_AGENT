@@ -1,12 +1,12 @@
 // Runs verbatim against both the LXE harness and the Pi reference.
 export const desktopCodemodeReport = `
   async function find(localName) {
-    const [hit] = await searchTools(localName, { namespace: "lxe_desktop", limit: 1 });
+    const [hit] = await searchTools(localName, { namespace: "scheduler", limit: 1 });
     const declaration = await describeTool(hit.name);
     if (!declaration.includes(hit.name + "(args:") || declaration !== hit.description) throw new Error("Missing declaration");
     return hit.name;
   }
-  const namespace = await describeNamespace("mcp__lxe_desktop");
+  const namespace = await describeNamespace("mcp__scheduler");
   const list = await find("automation_list");
   const runs = await find("automation_runs");
   if (!namespace.tools.includes(runs) || !(await describeTool(runs)).includes("id: string")) throw new Error("Missing runs parameter");

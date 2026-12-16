@@ -10,7 +10,7 @@ each server includes its source, exposure, state, tool names and any actual erro
 
 Each run creates temporary connections and closes them afterward, whether run
 through `exec` or in a terminal. This checks connectivity without replacing a
-chat's connections. Desktop-injected services such as `lxe_desktop` are not part
+chat's connections. Desktop-injected services such as `scheduler` are not part
 of this check.
 
 ## Sign in and out
@@ -93,8 +93,9 @@ that can handle calls from different chats, pass `--shared` to `agent-cli mcp ad
 `"shared": true` in its server definition. This works for both `stdio` and
 `streamable-http`. Within one running host, chats then reuse one subprocess or
 HTTP MCP session. Each chat still controls tool visibility and supplies its own
-call metadata. The built-in `lxe_desktop`, `imagegen` and `videogen` services
-use shared connections by default.
+call metadata. The built-in `imagegen` and `videogen` services share their stdio
+connections. The desktop app provides `scheduler` over a shared Host MCP
+channel on its existing JSON-RPC connection to agentcli.
 
 A shared stdio server starts in the LXE data root when `cwd` is omitted. A
 relative `cwd` resolves from that root. Isolated stdio servers resolve it from
