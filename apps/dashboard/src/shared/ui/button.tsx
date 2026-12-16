@@ -24,7 +24,7 @@ interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 
   label: string;
   icon: LucideIcon;
   variant?: ButtonVariant;
-  size?: ButtonSize;
+  size?: "xs" | ButtonSize;
   loading?: boolean;
   ref?: Ref<HTMLButtonElement>;
 }

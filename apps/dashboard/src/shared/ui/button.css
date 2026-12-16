@@ -46,6 +46,11 @@
   padding: 0;
 }
 
+.ui-icon-button:where([data-size="xs"]) {
+  --button-height: calc(var(--control-sm) - 2 * var(--space-4));
+  border-radius: var(--radius-sm);
+}
+
 .ui-button > svg { flex: none; }
 
 /* Electron caption hit testing excludes scrolled controls inside the content frame. */

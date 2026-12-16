@@ -36,6 +36,17 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
     win.webContents.sendInputEvent({ type: "mouseMove", ...point });
     await settle();
   };
+  const checkRowActions = async (row, actions, expectedInsets) => {
+    const geometry = await js(`(() => {
+      const header = document.querySelector('${row}');
+      const bounds = header.getBoundingClientRect();
+      return [...header.querySelectorAll('${actions}')].map(button => {
+        const box = button.getBoundingClientRect();
+        return [box.width, box.height, box.top - bounds.top, bounds.bottom - box.bottom, bounds.right - box.right];
+      });
+    })()`);
+    assert.deepEqual(geometry, expectedInsets.map(right => [24, 24, 4, 4, right]), row);
+  };
   const layout = selector => js(`(() => {
     const row = document.querySelector('${selector}'), title = row.querySelector('.primary-cell');
     const label = row.querySelector('${badge}'), actions = row.querySelector('.session-index-actions');
@@ -149,6 +160,9 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
   });
 
   await step("waiting rows show the label instead of the ellipsis and nothing moves on hover or focus at minimum width", async () => {
+    await hover(normal + " .session-index-actions");
+    await checkRowActions(normal, ".session-index-actions", [4]);
+    await capture("light", "session-action");
     // An ellipsis menu closes and gives focus back to its row when the row starts waiting.
     await click(normal + " .session-index-actions");
     assert.equal(await menuCount(), 1);
@@ -258,6 +272,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
     assert.equal(await titleWidth(), before);
     await hover(trigger);
     await checkActions(true);
+    await checkRowActions(group + " .workspace-group-header", ".workspace-icon-button", [32, 4]);
+    await capture("dark", "workspace-action");
     await click(trigger);
     await hover(".tab-sessions");
     await checkActions(true);

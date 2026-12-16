@@ -74,11 +74,11 @@ function WorkspaceGroup({ workspace, label, props, menuId, onActions }: {
         {workspace?.directory === props.defaultDirectory ? <Badge className="workspace-default-badge">{t.workspaces.defaultBadge}</Badge> : null}
       </button>
       {workspace ? <>
-        <IconButton icon={MoreHorizontal} className="workspace-icon-button workspace-actions-trigger" disabled={!props.enabled}
+        <IconButton size="xs" icon={MoreHorizontal} className="workspace-icon-button workspace-actions-trigger" disabled={!props.enabled}
           tooltip={t.workspaces.actions} label={`${t.workspaces.actions}: ${label}`} aria-haspopup="menu"
           aria-expanded={!!menuId} aria-controls={menuId} popoverTarget={menuId}
           onClick={event => { event.preventDefault(); onActions(menuId ? null : { workspace, focusTarget: event.currentTarget }); }} />
-        <IconButton icon={Plus} className="workspace-icon-button" label={t.workspaces.newIn(label)}
+        <IconButton size="xs" icon={Plus} className="workspace-icon-button" label={t.workspaces.newIn(label)}
           onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }} onClick={() => props.index.onNew(workspace.workspace_id)} />
       </> : null}
     </div>
