@@ -39,14 +39,27 @@ export function renderMcpServerDirectory(config: McpConfig, platform: string, ma
     names.push(line);
     remaining -= line.length + 1;
   }
+  // Only the desktop's in-process servers can supply full prompt instructions.
+  // Reserve namespace names first. Never cut an instruction block mid-rule.
+  const guidance: string[] = [];
+  for (const server of servers.slice(0, names.length)) {
+    if (server.transport !== "host") continue;
+    const instructions = manager.serverInstructions(server.name)?.trim();
+    if (!instructions) continue;
+    const block = `\n\n### ${mcpNamespace(server.name)} instructions\n${instructions}`;
+    if (block.length > remaining) continue;
+    guidance.push(block);
+    remaining -= block.length;
+  }
   const limit = Math.min(SUMMARY_LIMIT, Math.floor(remaining / Math.max(1, names.length)) - 2);
   const lines = names.map((line, index) => {
     const server = servers[index]!;
     if (limit < 2) return line;
-    const text = server.connectorDescription.trim() || manager.serverInstructions(server.name)?.trim() || "";
+    const text = server.connectorDescription.trim() || (server.transport === "host" ? "" : manager.serverInstructions(server.name)?.trim());
+    if (!text) return line;
     const firstLine = text.split(/[\r\n\u2028\u2029]/u, 1)[0]!.trim();
     const summary = firstLine.length > limit ? firstLine.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/u, "").trimEnd() + "…" : firstLine;
     return summary ? `${line}: ${summary}` : line;
   });
-  return [intro, ...lines].join("\n") + omitted;
+  return [intro, ...lines].join("\n") + omitted + guidance.join("");
 }

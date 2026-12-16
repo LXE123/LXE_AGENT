@@ -45,6 +45,12 @@ Harness 在配置文件锁内补齐条目、更新传入的连接字段和简介
 
 处理函数收到 `name`、`arguments`、`caller`、`signal` 和 `assertCurrent()`，返回 MCP 的 `CallToolResult`。agentcli 从当前回合生成 `_meta["lxe.desktop/caller"]`，其中包含平台、会话、回合和工具调用 ID。Electron 逐次检查工具名和服务允许的平台，并核对调度器中该会话的活跃回合 ID、真实来源平台及取消状态。服务还要校验具体参数、资源归属和业务权限，把 `signal` 传给可取消操作，异步等待后在写入前调用 `assertCurrent()`。处理函数抛出的异常经脱敏和限长后以工具错误返回。
 
+### 给模型的使用说明
+
+注册 `desktopHostMcp` 时可与 `description` 一起传入可选的 `instructions` 字符串。简介说明服务能做什么，使用说明交代选择工具、复用现有状态和与用户协作的原则。具体参数仍写在工具的 `description` 和 `inputSchema` 中。示例见 [browser 的注册代码](../../../apps/desktop/src/main/gateway/browser-mcp.ts)。
+
+Electron 在 MCP 的 `server/discover` 握手中返回使用说明，Gateway 启动清单保持原样。agentcli 从当前会话的连接读取说明，按[服务目录的规则](../../harness/runtime/tools/mcp.md)加入模型指令。停用、断开或切换到未开放的平台时，新目录不再包含该服务的使用说明。说明是服务级静态文本，所有使用同一连接的会话都能读到，请勿放入账号、页面或其他会话数据。
+
 ### 消息和生命周期
 
 | 外层通知 | 方向 | 用途 |

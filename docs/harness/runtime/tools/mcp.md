@@ -186,7 +186,9 @@ stdio 保留 SDK 原本的探测子进程机制，只记录 SDK 建连与工具�
 
 三个工具均可用 `filename` 指定本地文件名，目录由工作区决定，扩展名按实际格式补为 `.png` 或 `.mp4`。省略或清理后为空时使用本地时间命名，如 `图片-20261212-153300.png`。重名时从 `-2` 开始追加序号，实际路径以返回的 `path` 为准。视频只在提交时传入文件名，视频 MCP 在本地按工作区、百炼业务空间和任务 ID 缓存名字 24 小时，续查时只传 `task_id`。
 
-agentcli 在 `mcp_servers` 目录中列出当前平台已启用的 `codemode` 和 `deferred` 服务。每行给出命名空间、发现入口和一句简介，例如 `- mcp__scheduler (codemode): Manage scheduled tasks in the desktop app.`。简介优先取配置 `connector_description` 的首行，其次取当前连接的服务端 instructions 首行。两者都为空时只列名称和入口。没有符合条件的服务时省略整段。
+agentcli 在 `mcp_servers` 目录中列出当前平台已启用的 `codemode` 和 `deferred` 服务。每行给出命名空间、发现入口和一句简介，例如 `- mcp__scheduler (codemode): Manage scheduled tasks in the desktop app.`。简介取配置 `connector_description` 的首行。对于 stdio 和 HTTP 服务，未配置简介时沿用服务端 `instructions` 的首行。没有符合条件的服务时省略整段。
+
+已连接的 Host MCP 可以提供多行 `instructions`。agentcli 在目录末尾按命名空间追加使用说明，每个服务只出现一份。整个目录最多 4096 字符，优先保留服务名称，再按名称顺序放入能完整容纳的说明，剩余空间分给简介。即使说明超出预算，codemode 仍可通过 `await describeNamespace("browser")` 等方式读取该服务的完整说明。浏览器的说明包含标签选择、读取与交互、登录协作等原则，不包含网页状态。
 
 第一轮把目录放在初始指令里。后续每一步模型调用重新检查目录，即使仍在同一轮内。支持中途指令的模型会在观察到变化的位置收到新版目录，最后一个服务撤下时会收到目录已清空的说明。其他模型在开头的指令里收到最新目录。续聊和分叉按各自的历史回放，压缩摘要保存截断处生效的目录和工具清单。各模型的请求布局见 [模型目录与选择](../../llm/provider_catalog.md)。
 

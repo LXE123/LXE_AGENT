@@ -22,6 +22,11 @@ test("browser MCP validates callers on one shared channel and exposes only nine 
   expect(config).toMatchObject({ enabled: true, transport: "host", shared: true, exposure: "codemode", platforms: ["desktop", "feishu"] });
   const client = await new OfficialMcpConnector({}, undefined, undefined, undefined, host.transport).connect(config);
   try {
+    expect(host.servers[0]).not.toHaveProperty("instructions");
+    expect(client.instructions).toContain("built-in sidebar browser");
+    expect(client.instructions).toContain("tabs_context");
+    expect(client.instructions).toContain("read_page");
+    expect(client.instructions).toContain("Logins are shared across the workspace.");
     expect(client.tools.map(tool => tool.name).sort()).toEqual(["computer", "find", "form_input", "navigate", "read_page",
       "tabs_close", "tabs_context", "tabs_create", "tabs_select"]);
     expect((await client.callTool("tabs_context", {})).isError).toBe(true);

@@ -15,7 +15,7 @@ import { legacyReply, serveModernFixture, type WireMessage } from "../../../pack
 const source = repositoryRoot(import.meta.dir);
 const desktop = schedulerConfig();
 const server = (name: string, options: Partial<McpServerConfig> = {}): McpServerConfig => ({
-  ...desktop, name, connectorDescription: "", ...options,
+  ...desktop, name, transport: "stdio", connectorDescription: "", ...options,
 });
 
 test("directory uses one line per visible indirect server and bounds model-facing text", () => {
@@ -39,6 +39,47 @@ test("directory uses one line per visible indirect server and bounds model-facin
   expect(listed).toBeLessThan(many.servers.length);
   expect(directory).toEndWith(`… ${many.servers.length - listed} more MCP servers`);
   expect(directory.length).toBeLessThanOrEqual(4096);
+});
+
+test("only listed Host MCPs contribute full instructions, once per service", () => {
+  const config = { servers: [
+    server("first", { transport: "host", connectorDescription: "Open a page" }),
+    server("second", { transport: "host", platforms: ["desktop"] }),
+    server("disabled", { transport: "host", enabled: false }),
+    server("hidden", { transport: "host", exposure: "hidden" }),
+    server("blank", { transport: "host" }), server("offline", { transport: "host" }),
+    server("external", { transport: "streamable-http" }), server("local"),
+  ] };
+  const manager = { serverInstructions(name: string) {
+    if (name === "offline") return undefined;
+    if (name === "blank") return "  \n ";
+    return `  Summary for ${name}\nDetailed rules for ${name}   `;
+  } };
+  const desktopPrompt = renderMcpServerDirectory(config, "desktop", manager);
+  expect(desktopPrompt).toContain("- mcp__first (codemode): Open a page");
+  expect(desktopPrompt).toContain("### mcp__first instructions\nSummary for first\nDetailed rules for first");
+  expect(desktopPrompt.match(/Summary for second/g)).toHaveLength(1);
+  expect(desktopPrompt).toEndWith("Detailed rules for second");
+  expect(desktopPrompt).toContain("- mcp__external (codemode): Summary for external");
+  expect(desktopPrompt).not.toMatch(/Detailed rules for (external|local)|disabled|hidden|### mcp__(blank|offline)/);
+  const feishu = renderMcpServerDirectory(config, "feishu", manager);
+  expect(feishu).toContain("Detailed rules for first");
+  expect(feishu).not.toContain("second");
+  expect(renderMcpServerDirectory(config, "cli", manager)).toBe("");
+});
+
+test("large Host MCP instructions keep the directory bounded without losing names or splitting a rule", () => {
+  const config = { servers: [
+    server("alpha", { transport: "host" }),
+    server("beta", { transport: "host", connectorDescription: "Beta" }),
+  ] };
+  const text = renderMcpServerDirectory(config, "desktop", {
+    serverInstructions: name => name === "alpha" ? "Long rule " + "a".repeat(4096) : "Complete rule",
+  });
+  expect(text.length).toBeLessThanOrEqual(4096);
+  expect(text).toContain("- mcp__alpha (codemode)");
+  expect(text).not.toContain("Long rule");
+  expect(text).toContain("### mcp__beta instructions\nComplete rule");
 });
 
 test("desktop and CLI turns send platform-scoped MCP directories to the model", async () => {
