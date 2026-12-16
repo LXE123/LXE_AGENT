@@ -1,26 +1,22 @@
+import { toolImageView, turnKey } from "./conversation";
 import type { ConversationRow } from "./presentation";
 
+export type ImageView = NonNullable<ReturnType<typeof toolImageView>>;
+export type ImageSelection = { views: readonly ImageView[]; index: number };
+
 export function rowImageView(row: ConversationRow) {
-  const tool = row.item?.kind === "tool" ? row.item.tool : undefined;
-  return row.kind === "tool" && tool?.name === "read" && tool.status === "success" ? tool.image_view : undefined;
+  return row.kind === "tool" && row.item?.kind === "tool" ? toolImageView(row.item.tool) : undefined;
 }
 
-/** Group only adjacent successful reads after live/history reconciliation. */
-export function groupImageViewRows(rows: readonly ConversationRow[]): ConversationRow[] {
-  const result: ConversationRow[] = [];
+/** Live and saved copies share a view ID. Different reads can have identical filenames. */
+export function deduplicateImageReads(rows: readonly ConversationRow[]) {
   const seen = new Set<string>();
-  for (const row of rows) {
+  return rows.filter(row => {
     const view = rowImageView(row);
-    if (!view) { result.push(row); continue; }
-    const identity = JSON.stringify([row.turnId || row.groupId, view.view_id]);
-    if (seen.has(identity)) continue;
+    if (!view) return true;
+    const identity = JSON.stringify([turnKey(row), view.view_id]);
+    if (seen.has(identity)) return false;
     seen.add(identity);
-    const previous = result.at(-1);
-    if (previous?.kind === "image_views" && (previous.turnId || previous.groupId) === (row.turnId || row.groupId)) {
-      previous.imageRows!.push(row);
-    } else {
-      result.push({ ...row, id: `image-views:${identity}`, kind: "image_views", imageRows: [row] });
-    }
-  }
-  return result;
+    return true;
+  });
 }

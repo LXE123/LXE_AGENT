@@ -1,6 +1,7 @@
 // Tests only the local LXE renderer, never an external store browser.
 const { app, BrowserWindow, clipboard, protocol } = require("electron");
 const assert = require("node:assert/strict");
+const observeMotion = require("../../behavior/observe-motion.cjs");
 const { checkBorderlessLayer } = require("../../behavior/borderless-layers.cjs");
 const [profile, output, protocolFile] = process.argv.slice(2);
 const url = "app://lxe/test/features/file-preview/renderer.html";
@@ -23,6 +24,10 @@ app.whenReady().then(async () => {
   const js = code => win.webContents.executeJavaScript(code);
   const wait = async (condition, label) => { const deadline = Date.now() + 12000; while (Date.now() < deadline) { if (await js(condition)) return; await delay(40); } throw new Error(`Timeout: ${label}\n${JSON.stringify(await js("previewFixture.diagnostics()"))}\n${await js("(()=>{const text=document.body.innerText;return text.length>2500?text.slice(0,800)+'\\n[truncated]\\n'+text.slice(-1400):text})()")}`); };
   const click = async selector => { await js(`document.querySelector(${JSON.stringify(selector)}).click()`); await delay(80); };
+  const clickAt = point => {
+    win.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...point });
+    win.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...point });
+  };
   const capture = async name => {
     if (!process.env.LXE_PREVIEW_CAPTURE_DIR) return;
     const fs=require("node:fs"), path=require("node:path");fs.mkdirSync(process.env.LXE_PREVIEW_CAPTURE_DIR,{recursive:true});
@@ -53,6 +58,7 @@ app.whenReady().then(async () => {
     await step("Markdown, local image and tab deduplication", async () => {
       await click("#open-0"); await wait("document.querySelector('.file-markdown img')?.naturalWidth > 0", "local Markdown image");
       assert.equal(await js("document.querySelector('.file-markdown h1').textContent"), "Preview heading");
+      assert.equal(await js("document.querySelector('.file-tab [role=tab] svg').dataset.fileType"), "markdown");
       assert.equal(await js("Math.round(document.querySelector('.file-sidebar').getBoundingClientRect().width)"), 420);
       await click("#open-0"); assert.equal(await js("document.querySelectorAll('[role=tab]').length"), 1);
       assert.equal(await js("document.querySelector('#draft').value"), "keep this draft");
@@ -190,7 +196,9 @@ app.whenReady().then(async () => {
       await click("#open-1"); await wait("!!document.querySelector('.fortune-container canvas')", "workbook ready");
       await wait("document.querySelector('.fortune-fx-input')?.textContent === '001'", "selection restored");
       await js("[...document.querySelectorAll('.luckysheet-sheets-item')].find(e=>e.textContent.includes('Notes')).click()"); await delay(150);
+      await js("previewFixture.resizeBeforeTextCommit()");
       await click("#open-0"); await wait("document.querySelector('.file-text-scroll')?.scrollTop > 600", "Markdown position restored");
+      assert.ok(await js("previewFixture.calls.includes('resized-empty-markdown')"), "resized before text commit");
       await click("#open-4"); await wait("document.querySelector('.file-zoom-bar select')?.value === '200'", "image zoom restored");
       await click("#open-1"); await wait("document.querySelector('.luckysheet-sheets-item-active')?.textContent.includes('Notes')", "worksheet restored");
     });
@@ -218,10 +226,15 @@ app.whenReady().then(async () => {
       await js("var z=document.querySelector('.file-zoom-bar select');z.value='400';z.dispatchEvent(new Event('change',{bubbles:true}))");
       await wait("[...document.querySelectorAll('.file-pdf canvas')].some(c=>c.width*c.height>16000000)", "high DPI 400 percent bitmap actually rendered");
       assert.ok(await js("[...document.querySelectorAll('.file-pdf canvas')].every(c=>c.width*c.height<=16777216)"));
-      await js("var v=document.querySelector('.file-pdf');v.scrollTop=200;v.scrollLeft=150"); await delay(100);
+      await js("var v=document.querySelector('.file-pdf');v.scrollTop=200;v.scrollLeft=150");
+      await wait("Math.abs(document.querySelector('.file-pdf').scrollTop - 200) < 1 && Math.abs(document.querySelector('.file-pdf').scrollLeft - 150) < 1", "PDF scrolled before wheel zoom");
       await js("var v=document.querySelector('.file-pdf'),r=v.getBoundingClientRect(),p=v.querySelector('[data-page]'),b=p.getBoundingClientRect();window.zoomAnchor={x:r.left+100,y:r.top+150,fx:(r.left+100-b.left)/b.width,fy:(r.top+150-b.top)/b.height};v.dispatchEvent(new WheelEvent('wheel',{ctrlKey:true,deltaY:15,clientX:zoomAnchor.x,clientY:zoomAnchor.y,cancelable:true,bubbles:true}))");
-      await delay(80);
-      assert.ok(await js("(()=>{const b=document.querySelector('.file-pdf [data-page]').getBoundingClientRect();return Math.abs(b.left+b.width*zoomAnchor.fx-zoomAnchor.x)<2&&Math.abs(b.top+b.height*zoomAnchor.fy-zoomAnchor.y)<2})()"), "wheel zoom keeps the pointer anchored");
+      await wait(`(() => {
+        const b = document.querySelector('.file-pdf [data-page]').getBoundingClientRect();
+        const zoom = Number(document.querySelector('.file-zoom-bar select').value);
+        return zoom > 0 && zoom < 400 && Math.abs(b.left + b.width * zoomAnchor.fx - zoomAnchor.x) < 2
+          && Math.abs(b.top + b.height * zoomAnchor.fy - zoomAnchor.y) < 2;
+      })()`, "wheel zoom keeps the pointer anchored");
       await js("var z=document.querySelector('.file-zoom-bar select');z.value='400';z.dispatchEvent(new Event('change',{bubbles:true}))");
       await click(".file-pdf-navigation button"); await delay(350);
       if (!process.env.LXE_PREVIEW_OFFICE_PDF) {
@@ -271,8 +284,8 @@ app.whenReady().then(async () => {
       const before=await js("previewFixture.calls.filter(c=>c==='prepare').length");
       await js("previewFixture.change();window.dispatchEvent(new Event('focus'))");
       await wait(`previewFixture.calls.filter(c=>c==='prepare').length > ${before}`, "version refresh");
-      await click(".file-tab-strip > button:last-child"); await delay(100);
-      assert.equal(await js("previewFixture.pending.size"),0);
+      await click(".file-tab-strip > button:last-child");
+      await wait("previewFixture.pending.size === 0", "closing the refreshed preview releases its handle");
     });
     await step("Narrow layout and persisted tabs survive reload", async () => {
       await click(".file-header-actions button:last-child"); win.setSize(640,800); await delay(200);
@@ -392,10 +405,8 @@ app.whenReady().then(async () => {
     });
     await step("Conversation image cards, attachments and references use centered dialogs", async () => {
       const clickEmptyCanvas = async () => {
-        const point = { x: 4, y: 60 };
         assert.equal(await js("document.elementFromPoint(4, 60).matches('dialog:modal.sent-image-dialog')"), true);
-        win.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...point });
-        win.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...point });
+        clickAt({ x: 4, y: 60 });
       };
       const checkLightbox = async selector => {
         const surfaces = await js(`(() => {
@@ -410,25 +421,78 @@ app.whenReady().then(async () => {
         assert.match(surfaces.scrim, /^rgba\(.+, 0\.\d+\)$/, "the conversation shows through the scrim");
         assert.ok(surfaces.colors.every(color => color === "rgba(0, 0, 0, 0)"), "no opaque canvas behind the image");
       };
+      // Exercise a height-constrained image before resizing to a width-constrained window.
+      win.setContentSize(1000, 646);
       await js("previewFixture.images(true)");
       await wait("!!document.querySelector('#chat-images .sent-image-tile img')", "sent attachment thumbnail");
       const layoutBefore = await js("localStorage.getItem('lxe.file-preview.v1.first')");
       await js("document.querySelector('#chat-image-card .turn-file-card').focus()");
       await click("#chat-image-card .turn-file-card");
-      await wait("document.querySelector('.file-image-dialog .file-image img')?.naturalWidth === 960", "artifact image dialog");
+      await wait("document.querySelector('dialog:modal.file-image-dialog .image-preview-stage img')?.naturalWidth === 960", "artifact image dialog");
       assert.equal(await js("!!document.querySelector('.file-sidebar')"), false, "opening a chat image does not reveal the sidebar");
       assert.equal(await js("localStorage.getItem('lxe.file-preview.v1.first')"), layoutBefore, "dialog never enters saved tabs");
-      await checkLightbox(".file-image-dialog .file-image img");
-      await js("var z=document.querySelector('.file-image-dialog .file-zoom-bar select');z.value='200';z.dispatchEvent(new Event('change',{bubbles:true}))");
-      await wait("document.querySelector('.file-image-dialog .file-zoom-bar select')?.value==='200'", "image zoom in dialog");
-      await js("var z=document.querySelector('.file-image-dialog .file-zoom-bar select');z.value='0';z.dispatchEvent(new Event('change',{bubbles:true}))");
-      await wait("document.querySelector('.file-image-dialog .file-zoom-bar select')?.value==='0'", "fit restored before capture");
+      await checkLightbox("dialog:modal.file-image-dialog .image-preview-stage img");
+      assert.equal(await js("document.querySelectorAll('dialog:modal .file-document-toolbar').length"), 0, "no duplicate path toolbar");
+      // CI can cap the content height, so fit may be less than 100% even in a wide window.
+      const fitsStage = `(() => {
+        const img = document.querySelector('dialog:modal .image-preview-stage img');
+        if (!img?.naturalWidth) return false;
+        const stage = img.parentElement.getBoundingClientRect(), rect = img.getBoundingClientRect();
+        const fit = Math.min(1, stage.width / img.naturalWidth, stage.height / img.naturalHeight);
+        return Math.abs(rect.width - img.naturalWidth * fit) < 1 && Math.abs(rect.height - img.naturalHeight * fit) < 1
+          && Math.abs(rect.left + rect.width / 2 - stage.left - stage.width / 2) < 1
+          && Math.abs(rect.top + rect.height / 2 - stage.top - stage.height / 2) < 1
+          && document.querySelector('dialog:modal .image-zoom-value')?.textContent === Math.round(fit * 100) + '%';
+      })()`;
+      await wait(fitsStage, "image fits initial viewport without upscaling");
+      await click("dialog:modal .image-zoom-value");
+      await wait("!!document.querySelector('dialog:modal [role=menuitemradio]')", "image zoom presets");
+      await js("Array.from(document.querySelectorAll('dialog:modal [role=menuitemradio]')).find(item => item.textContent==='100%').click()");
+      await wait("document.querySelector('dialog:modal .image-zoom-value')?.textContent==='100%'", "explicit native size");
+      const plus = await js(`(() => {
+        const rect = document.querySelector('dialog:modal .image-zoom-value + button').getBoundingClientRect();
+        return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
+      })()`);
+      for (const clickCount of [1, 2, 3]) {
+        win.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount, ...plus });
+        win.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount, ...plus });
+      }
+      await wait("document.querySelector('dialog:modal .image-zoom-value')?.textContent==='200%'", "successive clicks step through zoom presets");
+      assert.ok(await js("window.getSelection().isCollapsed"), "triple clicking zoom must not select the image or toolbar");
+      const center = await js("({x: Math.round(innerWidth / 2), y: Math.round(innerHeight / 2)})");
+      win.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...center });
+      win.webContents.sendInputEvent({ type: "mouseMove", modifiers: ["leftButtonDown"], x: center.x + 70, y: center.y });
+      win.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, x: center.x + 70, y: center.y });
+      await wait(`(() => {
+        const rect = document.querySelector('dialog:modal .image-preview-stage img').getBoundingClientRect();
+        return Math.abs(rect.x + rect.width / 2 - innerWidth / 2 - 70) < 1;
+      })()`, "pan the magnified image");
+      assert.ok(await js(`!document.querySelector('dialog:modal .image-preview-stage img').dispatchEvent(
+        new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -100, clientX: innerWidth / 2, clientY: innerHeight / 2 }))`));
+      await wait("document.querySelector('dialog:modal .image-zoom-value').textContent==='400%'", "pinch is handled inside the viewer and clamped");
+      await click("dialog:modal .image-zoom > button:last-of-type");
+      await wait(fitsStage, "fit restored before capture");
       await delay(100); await capture("chat-image-dialog-light");
       await js("document.documentElement.dataset.theme='dark'");
       win.setSize(640, 800); await delay(150); await capture("chat-image-dialog-dark-narrow");
-      assert.ok(await js("document.querySelector('.file-image-dialog .file-document').getBoundingClientRect().right<=innerWidth-16"));
+      await wait(fitsStage, "image follows narrow viewport");
+      const doubleClick = () => js("void document.querySelector('dialog:modal .image-preview-stage img').dispatchEvent(new MouseEvent('dblclick',{bubbles:true,clientX:320,clientY:400}))");
+      await doubleClick();
+      await wait("document.querySelector('dialog:modal .image-zoom-value').textContent==='100%'", "double click to actual size");
+      await doubleClick();
+      await wait(fitsStage, "double click to fit");
       win.setSize(1200, 900); await js("document.documentElement.dataset.theme='light'");
-      await click(".file-image-dialog .file-open-split button:last-child");
+      const imageMenu = ".file-image-dialog .image-file-actions button:last-child";
+      const switchView = async label => {
+        await click(imageMenu);
+        await wait(`Array.from(document.querySelectorAll('dialog:modal [role=menuitem]')).some(item => item.textContent === '${label}')`, "view option " + label);
+        await js(`Array.from(document.querySelectorAll('dialog:modal [role=menuitem]')).find(item => item.textContent === '${label}').click()`);
+      };
+      await switchView("代码");
+      await wait("document.querySelector('dialog:modal .file-paged-text')?.textContent.includes('<svg')", "SVG source remains accessible");
+      await switchView("图片");
+      await wait("document.querySelector('dialog:modal .image-preview-stage img')?.naturalWidth===960", "back to image");
+      await click(imageMenu);
       await wait("!!document.querySelector('dialog:modal [role=menu]')", "image application menu inside the active dialog");
       await checkBorderlessLayer(win, ".ui-popover.file-open-menu:popover-open", "file-open-with");
       assert.equal(await js("document.activeElement.closest('[role=menu]') === document.querySelector('dialog:modal [role=menu]')"), true);
@@ -444,30 +508,35 @@ app.whenReady().then(async () => {
       await wait("!document.querySelector('dialog:modal') && previewFixture.pending.size===0", "Escape closes and releases image");
       await wait("document.activeElement===document.querySelector('#chat-image-card .turn-file-card')", "focus returns to image card");
       win.setSize(640, 800);
+      const checkMotion = await observeMotion(js, [
+        [".sent-image-dialog[open]", "opacity"], [".sent-image-dialog[inert]", "opacity"],
+        [".image-preview-stage img", "scale"],
+      ]);
       await click("#chat-images .sent-image-tile");
-      await wait("document.querySelector('.image-preview-stage img')?.naturalWidth===960", "sent attachment expands in dialog");
+      await wait("document.querySelector('dialog:modal .image-preview-stage img')?.naturalWidth===960", "sent attachment expands in dialog");
       assert.equal(await js("!!document.querySelector('.file-image-dialog') || !!document.querySelector('.file-sidebar')"), false);
       assert.ok(await js("previewFixture.calls.includes('attachment:expanded')"), "uses expanded attachment preview");
-      assert.equal(await js("document.querySelector('.image-preview-toolbar .image-preview-source').textContent"), "预览历史图片");
-      const closeBounds = () => js("document.querySelector('.image-preview-toolbar button').getBoundingClientRect().toJSON()");
+      assert.equal(await js("document.querySelector('dialog:modal .image-preview-toolbar .image-preview-source').textContent"), "预览历史图片");
+      const closeBounds = () => js("document.querySelector('dialog:modal .image-preview-close').getBoundingClientRect().toJSON()");
       const wideClose = await closeBounds();
-      await checkLightbox(".image-preview-stage img");
+      await checkLightbox("dialog:modal .image-preview-stage img");
       assert.ok(await js("innerWidth") - wideClose.right <= 16 && wideClose.top <= 12, "close control is anchored near the window corner");
       assert.ok(await js(`(() => {
-        const img = document.querySelector('.image-preview-stage img'), r = img.getBoundingClientRect();
+        const img = document.querySelector('dialog:modal .image-preview-stage img'), r = img.getBoundingClientRect();
         return r.width > 0 && r.width < img.naturalWidth && Math.abs(r.width / r.height - 960 / 540) < .01;
       })()`), "wide image fits a narrow window proportionally");
       await capture("attachment-preview-light");
-      await click(".image-preview-stage img");
-      assert.ok(await js("!!document.querySelector('.sent-image-dialog')"), "clicking the image keeps it open");
+      await click("dialog:modal .image-preview-stage img");
+      assert.ok(await js("!!document.querySelector('dialog:modal.sent-image-dialog')"), "clicking the image keeps it open");
       await clickEmptyCanvas(); await wait("!document.querySelector('dialog:modal')", "empty canvas closes attachment");
       await js("document.documentElement.dataset.theme='dark'");
       await click("#chat-images .sent-image-item:nth-child(2) .sent-image-tile");
-      await wait("document.querySelector('.image-preview-stage img')?.naturalWidth===96", "small attachment expands in dialog");
+      await wait("document.querySelector('dialog:modal .image-preview-stage img')?.naturalWidth===96", "small attachment expands in dialog");
       assert.deepEqual(await closeBounds(), wideClose, "close button stays at the same coordinates for a small image and a long filename");
-      await checkLightbox(".image-preview-stage img");
+      await checkLightbox("dialog:modal .image-preview-stage img");
+      await js("Promise.allSettled(document.querySelector('dialog:modal .image-preview-stage img').getAnimations().map(a => a.finished)).then(() => true)");
       assert.ok(await js(`(() => {
-        const r = document.querySelector('.image-preview-stage img').getBoundingClientRect();
+        const r = document.querySelector('dialog:modal .image-preview-stage img').getBoundingClientRect();
         const name = document.querySelector('.image-preview-name');
         return r.width === 96 && r.height === 96 && Math.abs(r.x + 48 - innerWidth / 2) < 1
           && Math.abs(r.y + 48 - innerHeight / 2) < 1
@@ -481,7 +550,7 @@ app.whenReady().then(async () => {
       await js("document.getElementById('root').classList.add('desktop-platform-win32')");
       assert.ok(await js(`(() => {
         const backdrop = document.querySelector('dialog:modal.sent-image-dialog').getBoundingClientRect();
-        const close = document.querySelector('.image-preview-toolbar button').getBoundingClientRect();
+        const close = document.querySelector('dialog:modal .image-preview-close').getBoundingClientRect();
         const captionHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--desktop-caption-height'));
         const scrimTop = parseFloat(getComputedStyle(document.querySelector('dialog:modal'), '::backdrop').top);
         return captionHeight > 0 && scrimTop === captionHeight && backdrop.top === captionHeight && close.top >= captionHeight && backdrop.bottom === innerHeight;
@@ -492,53 +561,75 @@ app.whenReady().then(async () => {
         data_url: document.querySelector('#chat-images .sent-image-tile img').src
       })}})`);
       await click("#chat-images .input-attachment-image button");
-      await wait("document.querySelector('.image-preview-stage img')?.naturalWidth===960", "draft thumbnail opens its expanded image");
-      assert.equal(await js("document.querySelector('.image-preview-toolbar .image-preview-source')"), null, "draft has no historical source label");
+      await wait("document.querySelector('dialog:modal .image-preview-stage img')?.naturalWidth===960", "draft thumbnail opens its expanded image");
+      assert.equal(await js("document.querySelector('dialog:modal .image-preview-toolbar .image-preview-source')"), null, "draft has no historical source label");
       assert.deepEqual(await closeBounds(), wideClose);
       await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
       await wait("!document.querySelector('dialog:modal')", "Escape closes draft preview");
+      assert.ok(await js("[...document.querySelectorAll('.sent-image-dialog')].every(d => d.inert && !d.contains(document.activeElement))"),
+        "exiting images immediately release focus and interaction");
       await js("delete window.lxe");
       win.setSize(1200, 900); await js("document.documentElement.dataset.theme='light'");
       await click("#chat-images .message-reference");
-      await wait("!!document.querySelector('.file-image-dialog .file-image img')", "chat image reference uses dialog");
-      await click(".sent-image-dialog > header button");
-      await wait("!document.querySelector('dialog:modal') && previewFixture.pending.size===0", "close button releases image reference");
+      await wait("!!document.querySelector('dialog:modal.file-image-dialog .image-preview-stage img')", "chat image reference uses dialog");
+      await click("dialog:modal .image-preview-close");
+      await wait("!document.querySelector('.sent-image-dialog') && previewFixture.pending.size===0", "close button releases image reference and all exiting dialogs");
+      await checkMotion();
       assert.equal(await js("document.querySelector('#draft').value"), "keep this draft");
     });
     await step("File-tree images stay in sidebar and dialogs preserve the active tab", async () => {
       await click(".file-header-actions button");
       await click("[role=tab][aria-label='工作区文件']");
       await wait("!!document.querySelector('.file-tree button[title=\"图.png\"]')", "image in file tree");
+      assert.equal(await js("document.querySelector('.file-tree button[title=\"图.png\"] svg').dataset.fileType"), "image");
       await click('.file-tree button[title="图.png"]');
       await wait("document.querySelector('.file-sidebar .file-image img')?.naturalWidth > 0", "file tree still opens sidebar image");
       assert.equal(await js("!!document.querySelector('dialog:modal')"), false);
       const count = await js("document.querySelectorAll('[role=tab]').length");
       const saved = await js("localStorage.getItem('lxe.file-preview.v1.first')");
       await click("#chat-image-card .turn-file-card");
-      await wait("!!document.querySelector('.file-image-dialog .file-image img')", "dialog over existing sidebar");
+      await wait("!!document.querySelector('dialog:modal.file-image-dialog .image-preview-stage img')", "dialog over existing sidebar");
       assert.equal(await js("document.querySelectorAll('[role=tab]').length"), count);
-      await click(".sent-image-dialog > header button");
+      await click("dialog:modal .image-preview-close");
       assert.equal(await js("localStorage.getItem('lxe.file-preview.v1.first')"), saved);
       assert.ok(await js("document.querySelector('[role=tab][aria-selected=true]').textContent.includes('图.png')"));
       await click(".file-tab-strip > button:last-child");
       await wait("previewFixture.pending.size===0", "closing sidebar releases its image");
     });
     await step("Image dialogs preserve errors and discard late work after close or navigation", async () => {
+      await js("previewFixture.fault('截图示例.svg','not_found')");
+      await click("#chat-image-card .turn-file-card");
+      await wait("document.querySelector('dialog:modal .file-failure-panel')?.textContent.includes('文件不存在')", "missing image");
+      clickAt(await js(`(() => {
+        const box = document.querySelector('dialog:modal .file-error-details summary').getBoundingClientRect();
+        return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
+      })()`));
+      await wait("!!document.querySelector('dialog:modal .file-error-details[open]')", "error details stay interactive");
+      // Hit the transparent area inside the document layout, not the outer window margin.
+      const gap = await js(`(() => {
+        const card = document.querySelector('dialog:modal .file-failure-panel');
+        const layout = card.parentElement.getBoundingClientRect(), box = card.getBoundingClientRect();
+        const x = Math.round((layout.left + box.left) / 2), y = Math.round(box.top + box.height / 2);
+        return { x, y, onBackdrop: x > layout.left && x < box.left && document.elementFromPoint(x, y) === card.closest('dialog') };
+      })()`);
+      assert.ok(gap.onBackdrop, "blank space beside the image error card reaches the backdrop");
+      clickAt({ x: gap.x, y: gap.y });
+      await wait("!document.querySelector('.sent-image-dialog') && previewFixture.pending.size===0", "blank click dismisses the image error");
       await js("previewFixture.fault('截图示例.svg','permission_denied')"); await click("#chat-image-card .turn-file-card");
       await wait("document.querySelector('.file-image-dialog .file-failure-panel')?.textContent.includes('没有权限')", "image error stays in dialog");
       assert.ok(await js("document.querySelector('.file-image-dialog .file-error-details pre').textContent.includes('EACCES')"));
       await js("previewFixture.fault('截图示例.svg')"); await click(".file-image-dialog .file-failure-panel > button");
-      await wait("document.querySelector('.file-image-dialog .file-image img')?.naturalWidth===960", "retry loads image");
+      await wait("document.querySelector('dialog:modal.file-image-dialog .image-preview-stage img')?.naturalWidth===960", "retry loads image");
       const before = await js("previewFixture.calls.filter(c=>c==='prepare').length");
       await js("previewFixture.change();window.dispatchEvent(new Event('focus'))");
-      await wait(`previewFixture.calls.filter(c=>c==='prepare').length>${before} && document.querySelector('.file-image-dialog .file-image img')?.naturalWidth===960`, "image refreshes after file change");
+      await wait(`previewFixture.calls.filter(c=>c==='prepare').length>${before} && document.querySelector('dialog:modal.file-image-dialog .image-preview-stage img')?.naturalWidth===960`, "image refreshes after file change");
       await js("previewFixture.switchSession()");
       await wait("!document.querySelector('dialog:modal') && previewFixture.pending.size===0", "session navigation closes image and releases handle");
       await js("previewFixture.switchSession();previewFixture.slowPrepare(true)");
       await wait("previewFixture.session==='first'", "return to original session before clicking");
       await click("#chat-image-card .turn-file-card");
       await wait("!!document.querySelector('.file-image-dialog') && previewFixture.pending.size===1", "image preparation in flight");
-      await click(".sent-image-dialog > header button");
+      await click("dialog:modal .image-preview-close");
       await wait("previewFixture.pending.size===0", "closing cancels preparation");
       await delay(3200); assert.equal(await js("!!document.querySelector('dialog:modal')"), false, "late preparation does not reopen image");
       await js("previewFixture.slowPrepare(false);previewFixture.slow(true);document.querySelector('#chat-image-card .turn-file-card').click();previewFixture.switchSession()");

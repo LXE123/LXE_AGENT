@@ -62,6 +62,7 @@ export function ComposerToolbar({
         <ComposerContextMeter activity={activity} currentModel={modelReady ? currentModel : null} detail={contextDetail} />
         <ComposerModelPicker
           current={currentModel}
+          lastModel={contextDetail?.session.message_count ? contextDetail.session.model : undefined}
           setup={modelSetup}
           disabled={!state.canChangeModel}
           loading={modelLoading}
@@ -84,11 +85,9 @@ export function ComposerToolbar({
             onClick={action === "stop" ? onStop : onSubmit}
             type="button"
           >
-            {actionBusy
-              ? <Spinner size="md" />
-              : action === "stop"
-                ? <Square aria-hidden fill="currentColor" size={ICON.sm} strokeWidth={0} />
-                : <ArrowUp aria-hidden size={ICON.md} strokeWidth={2} />}
+            <ArrowUp aria-hidden className="composer-send-icon" size={ICON.md} strokeWidth={2} />
+            <Square aria-hidden className="composer-stop-icon" fill="currentColor" size={ICON.sm} strokeWidth={0} />
+            {actionBusy && <Spinner size="md" />}
           </button>
         </Tooltip>
       </div>

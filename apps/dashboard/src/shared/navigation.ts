@@ -1,8 +1,23 @@
-export const DASHBOARD_SECTION_IDS = [
-  "sessions", "workbench", "automations", "capabilities", "activity", "team-skills",
-] as const;
+// Layouts group pages for rendering. History still addresses each page directly.
+export const HOME_ENTRY = "sessions";
+export const HOME_SHORTCUT_IDS = ["workbench"] as const;
+export const HOME_PAGE_IDS = [HOME_ENTRY, ...HOME_SHORTCUT_IDS] as const;
+export const STANDALONE_PAGE_IDS = ["automations", "capabilities", "activity", "team-skills"] as const;
+export const PRIMARY_NAV_IDS = [HOME_ENTRY, ...STANDALONE_PAGE_IDS] as const;
+export const DASHBOARD_SECTION_IDS = [...HOME_PAGE_IDS, ...STANDALONE_PAGE_IDS] as const;
 
 export type DashboardSection = typeof DASHBOARD_SECTION_IDS[number];
+export type HomePage = typeof HOME_PAGE_IDS[number];
+export type PrimarySection = typeof PRIMARY_NAV_IDS[number];
+
+export function isHomePage(section: DashboardSection): section is HomePage {
+  return HOME_PAGE_IDS.some(id => id === section);
+}
+
+export function primarySectionFor(section: DashboardSection): PrimarySection {
+  return isHomePage(section) ? HOME_ENTRY : section;
+}
+
 type HistoryFields = Record<string, unknown>;
 
 const CAPABILITY_VIEWS = ["models", "skills", "tools", "connections"] as const;
@@ -53,7 +68,6 @@ export type WorkbenchIndexView = typeof WORKBENCH_INDEX_VIEWS[number];
 
 const WORKBENCH_TOOL_PARENTS = {
   "amazon-v2-settings": "tools",
-  "synthetic-performer": "tools",
   "input-assets": "tools",
 } satisfies Record<string, WorkbenchIndexView>;
 export type WorkbenchToolView = keyof typeof WORKBENCH_TOOL_PARENTS;

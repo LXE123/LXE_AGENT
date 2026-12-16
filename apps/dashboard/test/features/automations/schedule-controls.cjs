@@ -67,8 +67,11 @@ module.exports = async ({ select, chooseWorkspace, theme, resize, js, load, wait
   assert.equal(await js(`!!document.querySelector('${calendar}')`), false);
   assert.equal(await js("document.activeElement.name"), 'onceDate');
   await click('button[name=onceDate]'); await noOverflow();
+  // getBoundingClientRect includes the popover's entrance scale.
+  await wait(`document.querySelector('${calendar}')?.getAnimations().length === 0`);
   assert.ok(await js(`(() => { const r = document.querySelector('${calendar}').getBoundingClientRect();
-    return r.width === 292 && r.height > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; })()`));
+    return r.width === 292 && r.height > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; })()`),
+    'the open calendar is 292px wide and fits in the viewport');
   await key('Escape');
   assert.equal(await js(`!!document.querySelector('${calendar}')`), false);
   assert.ok(await js("document.querySelector('dialog:modal')?.open"));

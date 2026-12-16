@@ -2,6 +2,7 @@ import { detail, liveTurn, meta, tool, user } from "./conversation-fixture";
 import { expect, test } from "bun:test";
 import type { BackgroundTaskChangedPayload, DesktopConversationTurnPayload } from "@lxe/desktop-protocol";
 import { ConversationDisplayController } from "../../../src/features/sessions/display-controller";
+import { conversationLayout } from "../../../src/features/sessions/conversation-layout";
 import type { ConversationRow } from "../../../src/features/sessions/presentation";
 const rowStep = (row?: ConversationRow) => row?.item?.kind === "tool" ? row.item.tool : undefined;
 import { connectExecLiveOutput } from "../../../src/features/sessions/exec-live-output";
@@ -67,6 +68,26 @@ test("repeated call IDs in different turns do not share output and stale history
 });
 const turn = (id = "turn"): DesktopConversationTurnPayload => liveTurn([tool("call","exec",update(0).step,{turn_id:id})],
   {turn_id:id,message_id:id,state:"completed",settled_at:2000});
+
+test("a settled turn needs a live task to keep an exec and its folded summary running", () => {
+  const controller = new ConversationDisplayController();
+  controller.select("s");
+  const exec = tool("call", "exec", { status: "running" });
+  const items = [exec, tool("read", "read")];
+  const batch = () => conversationLayout(controller.getSnapshot().rows).rows.find(row => row.toolBatch)!.toolBatch;
+  const row = () => controller.getSnapshot().rows.find(row => row.id === exec.id)!;
+  controller.receiveHistory(detail(items, [meta("turn", { status: "running" })]), "latest");
+  expect(batch()).toMatchObject({ running: true, expanded: true });
+  controller.receiveHistory(detail(items, [meta("turn", { revision: 2 })]), "latest");
+  controller.receiveExecSnapshot([], controller.getRevision());
+  expect(row().status).toBe("unconfirmed");
+  expect(batch()).toMatchObject({ running: false, expanded: false, failures: 0 });
+  controller.receiveExecUpdate(update(1));
+  expect(row().status).not.toBe("unconfirmed");
+  expect(batch()).toMatchObject({ running: true, expanded: true });
+  controller.receiveExecUpdate(update(2, "failed"));
+  expect(batch()).toMatchObject({ running: false, expanded: false, failures: 1 });
+});
 
 test("updates the original row after turn completion and ignores stale streams, snapshots and late running events", () => {
   const controller = new ConversationDisplayController();

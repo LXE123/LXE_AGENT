@@ -115,7 +115,7 @@ app.whenReady().then(async () => {
     await page("1 / 3");
     assert.equal(await js("document.querySelectorAll('.user-question-card fieldset').length"), 1);
     assert.equal(await js("!!document.querySelector('.reference-editor')"), false);
-    assert.equal(await js("document.querySelector('.permission-picker > button').disabled"), false);
+    assert.equal(await js("!!document.querySelector('.permission-picker')"), false, "The question replaces the composer toolbar");
     assert.equal(await js(`document.querySelector(${JSON.stringify(primary)}).disabled`), true);
     assert.equal(await js(`document.querySelector(${JSON.stringify(previous)}).disabled`), true);
     assert.equal(await js("document.querySelectorAll('.user-question-card textarea').length"), 1);
@@ -249,7 +249,7 @@ app.whenReady().then(async () => {
     await click('.user-question-stop');
     await refresh(); await until("!document.querySelector('.user-question-card')");
     const cancelledHistory = await expandHistory(oldB.tool_call_id, "User question cancelled before an answer was accepted");
-    assert.equal(await js(`document.querySelector(${JSON.stringify(`${cancelledHistory} .tool-status-icon`)}).dataset.toolStatus`), "error");
+    assert.equal(await js(`document.querySelector(${JSON.stringify(`${cancelledHistory} .tool-op-summary`)}).dataset.toolStatus`), "error");
     await screenshot("history-cancelled");
     await click(`${cancelledHistory} .tool-op-summary`);
     const assertHiddenStop = async () => {

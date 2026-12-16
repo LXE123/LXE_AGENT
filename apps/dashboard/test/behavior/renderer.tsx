@@ -8,7 +8,8 @@ import { AppActionsFixture, actionFixture } from "./app-actions-fixture";
 import { MarkdownFixture, type MarkdownSurface } from "./markdown-fixture";
 import { createDashboardContractFixture } from "./dashboard-contract-fixture";
 import { activityFixture } from "./activity-fixture";
-import { createWorkbenchDetailsFixture, createSkillTaskFixture, workbenchMediaTask } from "./workbench-details-fixture";
+import { installTimerClock } from "./timer-clock";
+import { createWorkbenchDetailsFixture, createSkillTaskFixture } from "./workbench-details-fixture";
 import { useApprovalsQuery } from "../../src/api/queries";
 import type { DesktopConversationActivityPayload, PendingApproval, PendingUserQuestion, PermissionMode } from "@lxe/desktop-protocol";
 import { FilePreviewLayout } from "../../src/features/file-preview/Sidebar";
@@ -20,7 +21,7 @@ import React, { useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { DesktopDashboardInvalidation, DesktopHealth, DesktopInputAttachmentPayload, LxeDesktopBridge, SessionPayload, WorkspaceSummaryPayload } from "@lxe/desktop-protocol";
+import type { DesktopDashboardInvalidation, DesktopHealth, DesktopInputAttachmentPayload, LxeDesktopBridge, SessionPayload, TeamUseRequest, WorkspaceSummaryPayload } from "@lxe/desktop-protocol";
 import { ConversationComposer } from "../../src/features/sessions/view";
 import type { ComposerQuoteAction } from "../../src/features/sessions/composer-quotes";
 import { ConfirmDialog, Dialog } from "../../src/shared/ui/dialog";
@@ -84,6 +85,8 @@ let holdSessionRename = false;
 let releaseSessionRename: (() => void) | undefined;
 let holdRegistration = false;
 let releaseRegistration: (() => void) | undefined;
+const teamSkillListeners = new Set<(request: TeamUseRequest) => void>();
+let teamUseResult: [string, string | null] | undefined;
 const dashboardListeners = new Set<(event: DesktopDashboardInvalidation) => void>();
 function invalidateDashboard(domain: "sessions" | "models" = "sessions") {
   const event = { revision: Date.now(), domains: [domain], session_ids: [] };
@@ -187,7 +190,13 @@ function workspaceRpc(call: { operation: string; input: Record<string, unknown> 
         const items = ids.flatMap((id,index) => {
           const fields = { turn_id:id, created_at:(index+1)*1000 };
           if (chatImagesFixture && session.session_id === "Default chat") return [answer(id + "image", id === "two"
-            ? "![视频首帧预览](./.lxeagent/artifacts/images/首%20帧.png)\n\n![缺少图片](./missing.png) · ![工作区外](../outside.png) · [![链接图片](./.lxeagent/artifacts/images/首%20帧.png)](https://example.com/docs)"
+            ? [
+              "![视频首帧预览](./.lxeagent/artifacts/images/首%20帧.png)",
+              "![示意图](./diagram.svg)",
+              "![缺少图片](./missing.png) · ![工作区外](../outside.png) · [![链接图片](./.lxeagent/artifacts/images/首%20帧.png)](https://example.com/docs)",
+              "[![文件链接图片](./.lxeagent/artifacts/images/首%20帧.png)](./reports/测试%20report.md) · [图片文件](./.lxeagent/artifacts/images/首%20帧.png)",
+              `[![远程图片](${location.origin}/chat-image.svg)](https://example.com/docs)`,
+            ].join("\n\n")
             : "视频首帧", { ...fields, display_group_id:id+"1" })];
           return [user(id+"user", "user "+id, {...fields, display_group_id:id+"0"}),
             answer(id+"assistant:0", fileLinksFixture ? `[网站](https://example.com/docs) [查看完整分析](./reports/测试%20report.md) [Missing](./missing.txt)\n\n| 文件 | 位置 |\n| --- | --- |\n| [源文件](${session.workspace.directory}/scripts/source.ts) | [起点](${session.workspace.directory}/scripts/source.ts:42) · [终点](${session.workspace.directory}/scripts/source.ts:50) |\n\n[远处](./scripts/source.ts:6500) [越界行](./scripts/source.ts:9999) [对照](file:///fixture/shared/reference.ts#L42-L50)` : "assistant "+id, {...fields, display_group_id:id+"1"})];
@@ -270,7 +279,12 @@ const desktop = {
   openWorkspace: async (directory: string) => { calls.push({ operation: "openWorkspace", input: directory }); },
   platform: fixturePlatform,
   detectZiniaoApps: async () => [],
-  getSetupState: async () => complete ? setupState() : setupState({ complete, local_model_providers: [] }),
+  getSetupState: async () => complete ? setupState() : setupState({
+    complete, local_provider: "deepseek",
+    local_model_providers: setupState().local_model_providers.map(row => ({
+      ...row, configured: row.provider === "volcengine" && params.has("media"),
+    })),
+  }),
   getAccount: async () => null,
   getHealth: async () => ({ ...health }),
   restartAgent: async () => { await contractFixture.controls.restartAgent(); return { ...health }; },
@@ -291,6 +305,11 @@ const desktop = {
     return () => { notifyHealth = undefined; };
   },
   onCloudStateChanged: contractFixture.desktop.onCloudStateChanged,
+  onTeamSkillUse: listener => {
+    teamSkillListeners.add(listener);
+    return () => { teamSkillListeners.delete(listener); };
+  },
+  teamSkillUseResult: async (id, error) => { teamUseResult = [id, error ?? null]; },
   onDashboardInvalidated: listener => {
     dashboardListeners.add(listener);
     return () => { dashboardListeners.delete(listener); };
@@ -408,6 +427,10 @@ const files = {
     calls.push(structuredClone(call));
     const ref = call.input.ref;
     if (chatImagesFixture && call.operation === "read-workspace-image") {
+      if (call.input.path === "diagram.svg") {
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500"><rect width="800" height="500" fill="teal"/></svg>';
+        return { ok: true, value: { bytes: new TextEncoder().encode(svg), extension: ".svg" } };
+      }
       return call.input.path === framePath ? { ok: true, value: { bytes: await portraitPng(), extension: ".png" } }
         : { ok: false, error: { kind: "not_found", operation: call.operation, diagnostic: "ENOENT: " + call.input.path } };
     }
@@ -415,7 +438,7 @@ const files = {
     const metadata = { key: ref?.id ?? ref?.path, name: ref?.kind === "skill" ? "SKILL.md" : ref?.path, displayPath: "/fixture/" + (ref?.id ?? ref?.path), size: 20, version: "1", kind: "markdown", extension: ".md", source: "current_file" };
     const sourceFile = ref?.path === "scripts/source.ts" || ref?.path === "/fixture/shared/reference.ts";
     if (sourceFile) Object.assign(metadata, { kind: "text", extension: ".ts" });
-    if (chatImagesFixture && ref?.path === framePath) Object.assign(metadata, { kind: "image", extension: ".png" });
+    if (chatImagesFixture && (ref?.path === framePath || ref?.path === "../outside.png")) Object.assign(metadata, { kind: "image", extension: ".png" });
     if (call.operation === "stat") return { ok: true, value: metadata };
     if (call.operation === "applications") return { ok: true, value: [] };
     if (call.operation === "prepare") return { ok: true, value: { handle: sourceFile ? "fixture-source" : fileLinksFixture ? ref.session_id : "fixture-handle", metadata, missingFonts: [] } };
@@ -436,12 +459,19 @@ const files = {
 };
 window.lxe = { desktop, dashboard, files } as unknown as LxeDesktopBridge;
 
-type ComposerOptions = { runtimeReady?: boolean; modelSetup?: boolean; modelSaving?: boolean; thinkingSaving?: boolean; running?: boolean; stopping?: boolean; holdSend?: boolean };
+type ComposerOptions = { deletedKey?: boolean; runtimeReady?: boolean; modelSetup?: boolean; modelSaving?: boolean; thinkingSaving?: boolean; running?: boolean; stopping?: boolean; holdSend?: boolean };
 const quoteRef = React.createRef<ComposerQuoteAction>();
 let composerOptions: ComposerOptions = {};
 let conversationKey = "";
 function composer() { return <ComposerFixture />; }
+const missingSelection = { ...modelRow("deepseek", "local", "DeepSeek", [
+  { ...modelOption("deepseek-flash"), display_name: "DeepSeek Flash" }, modelOption("deepseek-pro"),
+], false), selection_version: 1 };
+const sameModelInCloud = modelRow("deepseek", "cloud", "DeepSeek", [modelOption("deepseek-flash")]);
 function ComposerFixture() {
+  const [cloudSelected, setCloudSelected] = useState(false);
+  const selected = composerOptions.deletedKey ? (cloudSelected ? sameModelInCloud : missingSelection) : currentModel;
+  const catalog = composerOptions.deletedKey ? [missingSelection, sameModelInCloud] : [currentModel];
   const query = useApprovalsQuery(composerOptions.runtimeReady ?? true, conversationKey);
   return <ConversationComposer
     approvals={query.data?.items.filter(request => request.session_id === conversationKey) ?? []}
@@ -449,12 +479,12 @@ function ComposerFixture() {
     contextDetail={null} activity={composerOptions.running ? { session_id: "fixture", latest: null, queued: [],
       active: { turn_id: "running", message_id: "running-message", text: "running",
         state: composerOptions.stopping ? "stopping" : "running", started_at: 1, user_persisted_at: 1, settled_at: 0 } } : null}
-    conversationKey={conversationKey} quoteRef={quoteRef} currentModel={currentModel} modelLoading={false}
-    models={composerOptions.modelSetup ? [] : [currentModel]}
-    modelSetup={composerOptions.modelSetup ? { signedIn: false, openSettings() {} } : undefined}
+    conversationKey={conversationKey} quoteRef={quoteRef} currentModel={selected} modelLoading={false}
+    models={composerOptions.modelSetup ? [] : catalog}
+    modelSetup={composerOptions.modelSetup ? { signedIn: false, mediaKeysOnly: false, openSettings() {} } : undefined}
     modelSaving={composerOptions.modelSaving ?? false} thinkingSaving={composerOptions.thinkingSaving ?? false}
     runtimeReady={composerOptions.runtimeReady ?? true} runtimeUnavailableMessage="Fixture runtime unavailable"
-    onModelChange={() => {}} onThinkingLevelChange={() => {}}
+    onModelChange={(_, __, source) => setCloudSelected(source === "cloud")} onThinkingLevelChange={() => {}}
     onSend={async (text, attachments) => {
       sends.push({ text, attachments });
       if (composerOptions.holdSend) await new Promise<void>(resolve => { releaseSend = resolve; });
@@ -507,7 +537,9 @@ function renderActions(subscribed = true, sessionId?: string) {
     <AppActionsFixture subscribed={subscribed} sessionId={sessionId} />
   </QueryClientProvider></I18nContext.Provider>));
 }
+const params = new URLSearchParams(location.search);
 const fixture = {
+  clock: installTimerClock(params.get("clock")),
   ui: contractFixture.controls,
   mountContent() { reset(); flushSync(() => root!.render(<I18nContext.Provider value={UI_TEXT.en}><ConversationContentFixture /></I18nContext.Provider>)); },
   mountFailure() { reset(); flushSync(() => root!.render(<RendererFailureView />)); },
@@ -522,6 +554,11 @@ const fixture = {
       <MarkdownFixture surface={surface} content={content} status={status} />
     </I18nContext.Provider>));
   },
+  useTeamSkill(request: TeamUseRequest) {
+    teamUseResult = undefined;
+    for (const listener of teamSkillListeners) listener(request);
+  },
+  teamUseResult: () => teamUseResult,
   session: sessionFixture,
   mountSessionWorkspace() {
     reset(); history.replaceState({ section: "sessions" }, "");
@@ -575,7 +612,6 @@ const fixture = {
   },
   assets: workbenchDetailsFixture.controls,
   skillTask: skillTaskFixture.controls,
-  workbenchMedia(mode: "scan" | "running" | "apply") { contractFixture.controls.task(workbenchMediaTask(mode)); },
   chooseFile(value: string) { chosenFile = value; },
   failCreation(value: boolean) { creationFailure = value; },
   holdCreation(value: boolean) { holdCreation = value; },
@@ -645,13 +681,16 @@ Object.assign(window, { behavior: fixture });
 if (!new URLSearchParams(location.search).has("keepPreferences") && (!workspaceMode || !sessionStorage.getItem("workspaceFixtureInitialized"))) localStorage.clear();
 if (workspaceMode) sessionStorage.setItem("workspaceFixtureInitialized", "true");
 localStorage.setItem(LANGUAGE_STORAGE_KEY, new URLSearchParams(location.search).get("language") || "en");
-const params = new URLSearchParams(location.search);
 if (params.has("theme")) localStorage.setItem(THEME_STORAGE_KEY, params.get("theme")!);
 if (params.has("app")) {
   if (workspaceMode) Object.assign(health, { gateway: params.get("runtime") === "offline" ? "starting" : "ready",
     agent_cli: params.get("runtime") === "offline" ? "starting" : "ready", workspace_root: "/fixture/default" });
   complete = params.get("complete") !== "false";
-  if (!complete && !params.has("verified")) {
+  if (!complete && params.has("noCloudModel")) {
+    contractFixture.controls.cloud({
+      native_access: { status: "connected", model_status: "unavailable", last_error: "", is_admin: false, verified_at: 1 },
+    });
+  } else if (!complete && !params.has("verified")) {
     contractFixture.controls.cloud({
       configured: false, connection: "not_configured", permission_status: "pending_verification",
       native_access: { status: "offline", model_status: "unavailable", last_error: "RemoteDisconnected",

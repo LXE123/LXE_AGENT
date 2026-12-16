@@ -6,6 +6,7 @@ import { mkdirSync } from "node:fs";
 import { app, dialog, ipcMain, shell } from "electron";
 import type {
   DashboardRpcCall,
+  MediaSourceId,
   DashboardRpcOperation,
   DashboardRpcResult,
   DesktopCloudActivationInput,
@@ -21,11 +22,6 @@ import type {
   DesktopModelProvider,
   DesktopSetupInput,
   DesktopSetupState,
-  DesktopSyntheticPerformerOutputSelection,
-  DesktopSyntheticPerformerSourceKind,
-  DesktopSyntheticPerformerSourceSelection,
-  DesktopSyntheticPerformerTask,
-  DesktopSyntheticPerformerTaskInput,
 } from "@lxe/desktop-protocol";
 import { IPC_CHANNELS } from "../ipc-channels";
 import { workspaceDirectory } from "./workspace-directory";
@@ -43,9 +39,6 @@ import {
   validateLocalModelCredentialInput,
   validateModelProvider,
   validateSetupInput,
-  validateSyntheticPerformerId,
-  validateSyntheticPerformerSourceKind,
-  validateSyntheticPerformerTaskInput,
 } from "./ipc-validation";
 
 export interface DesktopIpcApplication {
@@ -66,6 +59,7 @@ export interface DesktopIpcApplication {
   getSetupState(): DesktopSetupState;
   getUsageBalance(): Promise<import("@lxe/desktop-protocol").DesktopUsageBalance>;
   saveSetup(input: DesktopSetupInput): Promise<DesktopSetupState>;
+  selectMediaSource(kind: MediaSourceId, source: "local" | "cloud"): Promise<DesktopSetupState>;
   saveLocalModelCredential(input: DesktopLocalModelCredentialInput): Promise<DesktopSetupState>;
   deleteLocalModelCredential(provider: DesktopModelProvider): Promise<DesktopSetupState>;
   previewCloudEnrollment(filePath: string): DesktopCloudEnrollmentSelection;
@@ -80,15 +74,6 @@ export interface DesktopIpcApplication {
   openCloudDestination(destination: DesktopCloudDestination): Promise<void>;
   logsDirectory: string;
   applyAppearance(appearance: "system" | "light" | "dark"): void;
-  registerSyntheticPerformerSources(
-    kind: DesktopSyntheticPerformerSourceKind,
-    paths: string[],
-  ): DesktopSyntheticPerformerSourceSelection;
-  registerSyntheticPerformerOutput(path: string): DesktopSyntheticPerformerOutputSelection;
-  startSyntheticPerformerTask(input: DesktopSyntheticPerformerTaskInput): DesktopSyntheticPerformerTask;
-  getSyntheticPerformerTask(): DesktopSyntheticPerformerTask | null;
-  cancelSyntheticPerformerTask(taskId: string): Promise<DesktopSyntheticPerformerTask | null>;
-  syntheticPerformerOutputPath(taskId: string): string;
   listInputAssets(): Promise<DesktopInputAssetSlot[]>;
   inputAssetSlotDirectory(slot: string): Promise<string>;
   getAmazonV2Settings(): Promise<DesktopAmazonV2Settings>;
@@ -240,33 +225,16 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
   ipcMain.handle(IPC_CHANNELS.getUsageBalance, () => application.getUsageBalance());
   ipcMain.handle(IPC_CHANNELS.getSetupState, () => application.getSetupState());
   ipcMain.handle(IPC_CHANNELS.saveSetup, (_event, input: unknown) => application.saveSetup(validateSetupInput(input)));
+  ipcMain.handle(IPC_CHANNELS.selectMediaSource, (_event, kind: unknown, source: unknown) => {
+    if ((kind !== "image" && kind !== "openai_image" && kind !== "video") || (source !== "local" && source !== "cloud")) {
+      throw new Error("Invalid media source");
+    }
+    return application.selectMediaSource(kind, source);
+  });
   ipcMain.handle(IPC_CHANNELS.saveLocalModelCredential, (_event, input: unknown) =>
     application.saveLocalModelCredential(validateLocalModelCredentialInput(input)));
   ipcMain.handle(IPC_CHANNELS.deleteLocalModelCredential, (_event, provider: unknown) =>
     application.deleteLocalModelCredential(validateModelProvider(provider)));
-  ipcMain.handle(IPC_CHANNELS.selectSyntheticPerformerSources, async (_event, rawKind: unknown) => {
-    const kind = validateSyntheticPerformerSourceKind(rawKind);
-    const selection = await dialog.showOpenDialog({
-      title: kind === "folder" ? "选择媒体文件夹" : "选择图片或视频",
-      buttonLabel: "选择",
-      properties: kind === "folder" ? ["openDirectory"] : ["openFile", "multiSelections"],
-      ...(kind === "files" ? {
-        filters: [{ name: "图片和视频", extensions: ["jpg", "jpeg", "png", "mp4", "mov"] }],
-      } : {}),
-    });
-    return selection.canceled
-      ? null
-      : application.registerSyntheticPerformerSources(kind, selection.filePaths);
-  });
-  ipcMain.handle(IPC_CHANNELS.selectSyntheticPerformerOutput, async () => {
-    const selection = await dialog.showOpenDialog({
-      title: "选择合规媒体输出目录",
-      buttonLabel: "选择输出目录",
-      properties: ["openDirectory", "createDirectory"],
-    });
-    const path = selection.canceled ? undefined : selection.filePaths[0];
-    return path ? application.registerSyntheticPerformerOutput(path) : null;
-  });
   ipcMain.handle(IPC_CHANNELS.selectConversationFiles, async (_event, input: unknown) => {
     const selection = await dialog.showOpenDialog({
       title: "选择对话文件",
@@ -291,16 +259,6 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
   });
   ipcMain.handle(IPC_CHANNELS.discardConversationFiles, (_event, attachmentIds: unknown) =>
     application.discardConversationFiles(stringArray(attachmentIds, "attachment IDs")));
-  ipcMain.handle(IPC_CHANNELS.startSyntheticPerformerTask, (_event, input: unknown) =>
-    application.startSyntheticPerformerTask(validateSyntheticPerformerTaskInput(input)));
-  ipcMain.handle(IPC_CHANNELS.getSyntheticPerformerTask, () => application.getSyntheticPerformerTask());
-  ipcMain.handle(IPC_CHANNELS.cancelSyntheticPerformerTask, (_event, taskId: unknown) =>
-    application.cancelSyntheticPerformerTask(validateSyntheticPerformerId(taskId)));
-  ipcMain.handle(IPC_CHANNELS.openSyntheticPerformerOutput, async (_event, taskId: unknown) => {
-    const path = application.syntheticPerformerOutputPath(validateSyntheticPerformerId(taskId));
-    const error = await shell.openPath(path);
-    if (error) throw new Error(error);
-  });
   ipcMain.handle(IPC_CHANNELS.listInputAssets, () => application.listInputAssets());
   ipcMain.handle(IPC_CHANNELS.getAmazonV2Settings, (event) => {
     trustedWorkspaceSender(event);
@@ -325,8 +283,6 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
         && channel !== IPC_CHANNELS.cloudStateChanged
         && channel !== IPC_CHANNELS.conversationEvent
         && channel !== IPC_CHANNELS.dashboardInvalidated) {
-        // Event-only channels do not have invoke handlers.
-        if (channel === IPC_CHANNELS.syntheticPerformerTaskChanged) continue;
         ipcMain.removeHandler(channel);
       }
     }

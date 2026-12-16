@@ -83,6 +83,11 @@
   background: transparent;
 }
 
+.conversation-compose-box :is(.message-quote-row, .input-attachment-chip):not([data-restored]) {
+  transition: opacity var(--duration-fast) var(--ease-out);
+  @starting-style { opacity: 0; }
+}
+
 .input-attachment-remove {
   margin-right: var(--space-4);
 }
@@ -243,8 +248,27 @@
   padding-inline: var(--space-4);
 }
 
-.conversation-model-trigger:enabled > .conversation-model-name {
+.conversation-model-trigger:enabled:not([data-key-missing]) > .conversation-model-name {
   color: var(--text);
+}
+
+.conversation-model-trigger[data-key-missing] {
+  max-width: min(100%, 240px);
+}
+
+.conversation-model-trigger[data-key-missing] > .conversation-model-name {
+  color: var(--text-disabled);
+}
+
+.conversation-model-missing-mark {
+  filter: grayscale(1);
+  opacity: .55;
+}
+
+.conversation-model-key-status {
+  flex: none;
+  font-size: var(--font-size-caption);
+  color: var(--text-soft);
 }
 
 .conversation-thinking-trigger {
@@ -285,9 +309,27 @@
 }
 
 .conversation-send-button {
+  display: inline-grid;
+  place-items: center;
   border-radius: var(--radius-full);
   background: var(--accent);
   color: var(--text-on-accent);
+}
+
+.conversation-send-button > svg {
+  grid-area: 1 / 1;
+  pointer-events: none;
+}
+
+.conversation-send-button[data-mode="stop"] .composer-send-icon,
+.conversation-send-button[data-mode="send"] .composer-stop-icon,
+.conversation-send-button:has(.ui-spinner) :is(.composer-send-icon, .composer-stop-icon) {
+  opacity: 0;
+  scale: .8;
+}
+
+.conversation-send-button :is(.composer-send-icon, .composer-stop-icon) {
+  transition: opacity var(--duration-fast) var(--ease-out), scale var(--duration-fast) var(--ease-out);
 }
 
 .conversation-send-button:hover:not(:disabled) {
@@ -587,12 +629,6 @@
 
 .conversation-thinking-level:disabled {
   cursor: default;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .conversation-thinking-knob {
-    transition: none;
-  }
 }
 
 @media (max-width: 760px) {

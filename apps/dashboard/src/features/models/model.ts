@@ -21,6 +21,15 @@ export function currentModelDisplayName(current: ModelPayload | null): string {
   return current.model_options.find(option => option.model === current.model)?.display_name ?? current.model;
 }
 
+// A fresh install also has an unconfigured default. Only keep a model that
+// this conversation explicitly selected or used on an earlier turn.
+export function missingPersonalSelection(current: ModelPayload | null, lastModel?: string): ModelPayload | null {
+  if (!current || current.credential_source !== "local" || current.selectable || current.disabled_code !== "missing_api_key") {
+    return null;
+  }
+  return (current.selection_version ?? 0) > 0 || current.model === lastModel ? current : null;
+}
+
 /** Resolve the exact target; a provider/source can have multiple cloud rows. */
 export function resolveModelSelection(
   models: readonly ModelPayload[],
@@ -77,6 +86,13 @@ export function groupModelsByProvider(models: readonly ModelPayload[]): Showcase
     || a.label.localeCompare(b.label) || a.provider.localeCompare(b.provider));
 }
 
+export function isCurrentProvider(
+  group: Pick<ShowcaseProviderGroup, "provider" | "credentialSource">,
+  current: Pick<ModelPayload, "provider" | "credential_source"> | null,
+): boolean {
+  return current?.provider === group.provider && current.credential_source === group.credentialSource;
+}
+
 export function reconcileShowcaseSelections(
   groups: readonly Pick<ShowcaseProviderGroup, "key" | "provider" | "credentialSource" | "defaultModel" | "variants">[],
   current: Pick<ModelPayload, "provider" | "model" | "credential_source"> | null,
@@ -85,7 +101,7 @@ export function reconcileShowcaseSelections(
   const selections: Record<string, string> = {};
   for (const group of groups) {
     const options = group.variants.map(variant => variant.option.model);
-    const currentModel = current?.provider === group.provider && current.credential_source === group.credentialSource
+    const currentModel = current && isCurrentProvider(group, current)
       ? current.model : "";
     const selection = [existing[group.key], currentModel, group.defaultModel, options[0]]
       .find((model): model is string => Boolean(model && options.includes(model)));
@@ -213,8 +229,9 @@ export function modelWithOption(
   };
 }
 
-export function modelDisabledReasonLabel(t: UiText, reason: string): string {
-  if (reason === "missing API key") {
+export function modelDisabledReasonLabel(t: UiText, reason: string, code?: ModelPayload["disabled_code"]): string {
+  // Mutation errors may arrive without a code. Only use their text for display.
+  if (code === "missing_api_key" || (!code && reason === "missing API key")) {
     return t.models.missingApiKey;
   }
   if (["unsupported managed model", "agent_upgrade_required", "configuration_unsupported"].includes(reason)) {

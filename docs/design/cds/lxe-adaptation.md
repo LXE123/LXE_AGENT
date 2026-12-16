@@ -16,7 +16,7 @@
 
 活动页的技能和工具用量、工作台的文件检查结果共用 Table。CDS 样式中能看到 Table、DataTable 和数据行变淡的状态。这里的表头、行间细线、数字对齐和滚动沿用 LXE 的统计页设计。消息里的 Markdown 表格保留逐格底色。见[页面数据表格](components/table.md)。
 
-会话运行状态使用 CDS 次文字与弱化计时颜色；过程折叠按钮的文字和箭头在悬停时提亮，保持普通箭头指针，不增加底色。键盘焦点显示蓝色轮廓，错误文字保留语义红色。展开／折叠、计时和布局沿用现有实现。
+会话进度提示使用 16 px 的 LXE 动态标志和次要文字，计时颜色更淡。提示随当前步骤组或新正文移动，成功后消失。关闭「动态效果」时标志保持静止。工具摘要在悬停时提亮文字和箭头，键盘聚焦时显示蓝色轮廓，失败次数标红。
 
 删除会话与删除工作区共用确认弹窗样式：使用弹层表面、alpha 边框、主／次文字和危险操作按钮 token。会话删除保留永久删除历史但不删除附件与产物的说明；工作区删除分别说明从列表移除，以及保留文件夹与会话、会话归入“未分组”的结果。440px 最大宽度、24px 内边距、18px 标题和 32px 按钮是 LXE 的布局选择，不代表已取得 Claude 删除弹窗的完整规范。样式位于 `conversation-theme.css`；重命名和权限弹窗沿用各自样式。
 
@@ -51,7 +51,7 @@
 | 加载进度、空态与行内错误 | [spinner.tsx](../../../apps/dashboard/src/shared/ui/spinner.tsx)、[feedback.tsx](../../../apps/dashboard/src/shared/ui/feedback.tsx)，用法见[加载、空态与错误](components/feedback.md) |
 | 会话侧栏 | [sidebar-theme.css](../../../apps/dashboard/src/features/sessions/sidebar-theme.css) |
 | 浏览器工具栏 | [browser-toolbar.tsx](../../../apps/dashboard/src/shared/ui/browser-toolbar.tsx)、[browser-toolbar.css](../../../apps/dashboard/src/shared/ui/browser-toolbar.css)。对话侧栏与团队技能页共用工具栏。导航按钮组和地址栏以无描边的圆角底色区分，键盘聚焦时显示蓝色焦点环。工具栏使用导航表面色，深色模式比窗口外框略深，浅色模式比外框略浅。团队技能页的目录 Logo 位于最右侧。 |
-| 右侧工具侧栏与文件打开菜单 | [sidebar.css](../../../apps/dashboard/src/features/file-preview/sidebar.css)、[Sidebar.tsx](../../../apps/dashboard/src/features/file-preview/Sidebar.tsx)、[ToolPanels.tsx](../../../apps/dashboard/src/features/file-preview/ToolPanels.tsx)、[OpenFileButton.tsx](../../../apps/dashboard/src/features/file-preview/OpenFileButton.tsx) |
+| 右侧工具侧栏与文件打开菜单 | [sidebar.css](../../../apps/dashboard/src/features/file-preview/sidebar.css)、[Sidebar.tsx](../../../apps/dashboard/src/features/file-preview/Sidebar.tsx)、[PreviewPanel.tsx](../../../apps/dashboard/src/features/file-preview/PreviewPanel.tsx)、[PreviewTabs.tsx](../../../apps/dashboard/src/features/file-preview/PreviewTabs.tsx)、[ToolPanels.tsx](../../../apps/dashboard/src/features/file-preview/ToolPanels.tsx)、[OpenFileButton.tsx](../../../apps/dashboard/src/features/file-preview/OpenFileButton.tsx) |
 | 权限审批 | [permissions.tsx](../../../apps/dashboard/src/features/sessions/permissions.tsx)、[permissions.css](../../../apps/dashboard/src/features/sessions/permissions.css) |
 | 新对话起始页 | [conversation-workspace.css](../../../apps/dashboard/src/styles/conversation-workspace.css) |
 | 活动与工作台 | [stats/activity.css](../../../apps/dashboard/src/features/stats/activity.css)、[workbench/detail-theme.css](../../../apps/dashboard/src/features/workbench/detail-theme.css) |
@@ -94,7 +94,7 @@
 
 ## 布局与作用域
 
-- 设置页：左侧分组导航和搜索，右侧连续表单，底部保存栏；常规宽度的导航为 228px。
+- 设置页左侧是分组导航和搜索，常规宽度的导航为 228px。右侧按区域展示表单，修改后在对应区域显示保存按钮。
 - 能力页：标题、下划线标签、内容区；最大内容宽度 1160px。技能／工具两列平面目录，MCP 连续服务行，模型平面卡片。
 - 能力详情：技能、工具和用户技能弹层继承同一配色，保留源码、参数和操作。
 - 当时仅作用于 `.desktop-settings-theme` 和 `.capabilities-theme`。后续覆盖范围见本页开头；引导流程没有因此整体换主题。

@@ -1,6 +1,6 @@
 # 设计变量
 
-dashboard 的字号、字重、颜色、圆角、阴影、动效、间距、层级、控件高度和图标尺寸都只在 [base.css](../../../../apps/dashboard/src/styles/base.css) 定义一次，组件按用途引用变量。亮暗主题用同一组名称：暗色只在 `:root[data-theme="dark"]` 里改值，组件不用写暗色规则。变量都在根元素上，所以移到 portal 的弹层也能取到。图标尺寸另有一份 TS 常量 [icon-size.ts](../../../../apps/dashboard/src/shared/icon-size.ts)，给组件的 `size` 用。
+dashboard 的字号、字重、颜色、圆角、阴影、过渡时长、间距、层级、控件高度和图标尺寸都只在 [base.css](../../../../apps/dashboard/src/styles/base.css) 定义一次，组件按用途引用变量。亮暗主题用同一组名称：暗色只在 `:root[data-theme="dark"]` 里改值，组件不用写暗色规则。变量都在根元素上，所以移到 portal 的弹层也能取到。图标尺寸另有一份 TS 常量 [icon-size.ts](../../../../apps/dashboard/src/shared/icon-size.ts)，给组件的 `size` 用。
 
 每类变量各有一个测试，新代码写死数值时测试会失败并指出文件和行号。控件高度例外：布局也用高度，测试只检查变量的定义和引用。改值去 `base.css`，图标尺寸还要同步改 `icon-size.ts`，测试会核对两处的值；确实需要新的一档，先在 `base.css` 加变量，再在组件里用。
 
@@ -14,11 +14,23 @@ dashboard 的字号、字重、颜色、圆角、阴影、动效、间距、层�
 | 圆角 | `--radius-xs` 4 / `sm` 6 / `md` 8 / `lg` 12 / `xl` 16 / `full` | 徽标 xs，按钮和输入框 md，卡片和弹层 lg，对话框 xl | 嵌套圆角用 `calc(外层 - 间距)` | `radius-scale.test.ts` |
 | 阴影 | `--shadow-sm` / `md` / `lg` | 静置的卡片 sm；菜单、弹层、提示、悬停抬起的卡片 md；对话框和浮在页面上的面板 lg | 焦点环、`0 0 0 Npx` 描边、inset 边框不算阴影 | `shadow-scale.test.ts` |
 | 焦点 | `--focus-shadow`、`--focus-shadow-inset`、`--focus-glow-shadow` | 普通按钮向外画，滚动列表和标签页向内画；有边框的控件用原边框画线，外侧加光晕 | 菜单项用背景高亮。高对比度模式用 1px 透明 outline 显示系统焦点色 | `focus-usage.test.ts` |
-| 动效 | `--duration-fast` 120ms / `base` 160ms / `slow` 240ms，曲线 `--ease-out` | 悬停和颜色变化 fast；开关、箭头、弹层出现 base；展开区块、面板、图表入场 slow | 循环动画（加载转圈、骨架屏）的周期；100ms 以下的错开延迟 | `motion-scale.test.ts` |
+| 动效 | `--duration-fast` 120ms / `base` 160ms / `slow` 240ms，曲线 `--ease-out` | 悬停、菜单和淡出用 fast，开关、箭头、侧栏和设置弹窗入场用 base，展开区块和图表入场用 slow | 循环动画（加载转圈、骨架屏）的周期；100ms 以下的错开延迟 | `motion-scale.test.ts` |
 | 间距 | `--space-2/4/6/8/10/12/16/20/24/32/40/48` | 图标与文字 4，控件之间 8，按钮和行内边距 12，卡片和对话框 16，分区 24，页面边距 32 | 1px 细线；聊天 markdown 里的 rem 段距；`calc()` 对齐计算；48px 以上用于避让其他元素的距离 | `spacing-scale.test.ts` |
 | 层级 | `--layer-raised/frame/overlay/dialog/toast/system` | 吸顶栏和输入框底座用 raised，窗口外框和导航用 frame，菜单、候选列表和全屏预览侧栏用 overlay，对话框和遮罩用 dialog，提示消息用 toast，Windows 标题栏菜单和窗口按钮用 system | 组件内部的 0–5、`auto` | `layer-scale.test.ts` |
 | 控件高度 | `--control-xs/sm/md/lg` | 行内操作 xs，菜单和密集列表 sm，常规表单和弹窗按钮 md，主导航和首次设置入口 lg | 图标、布局、内容卡片、开关和嵌套的小控件按各自用途定尺寸 | `control-scale.test.ts` |
 | 图标尺寸 | `ICON.xs/sm/md/lg/xl`、`--icon-xs/sm/md/lg/xl` | 控件内箭头 xs，小字旁 sm，列表行 md，主导航 lg，文件占位图 xl | SVG 填满容器用 `100%`，按比例确定尺寸用 `auto` | `icon-scale.test.ts` |
+
+在「设置 → 外观」中用「动态效果」控制整个界面。默认选「开」。选「跟随系统」时，由 `shared/motion.ts` 监听系统的「减少动态效果」偏好。选「开」或「关」时，以应用里的选择为准。切换立即生效，重新打开应用时沿用上次的选择。
+
+[动效管理](../../../../apps/dashboard/src/shared/motion.ts)把[每帧时长](../../../../apps/dashboard/src/shared/ui/activity-motion.ts)写入 `--activity-frame`。助手动作、扫光、加载图标、会话状态点和加载占位动画按每秒 24 帧播放。循环元素用 `ref={observeActivity}`，滚出视野或隐藏窗口就停止，重新可见时跟上当前节奏。短过渡按屏幕刷新率播放。
+
+左右侧栏切换时，聊天区先采用最终宽度，再用位移过渡，避免长消息每帧重新换行。拖动分隔线时直接跟随指针。设置弹窗和菜单关闭时立即释放焦点，淡出期间不接收操作。关闭「动态效果」后，直接切换到最终状态。
+
+对话里的新附件和引用播放入场动效，恢复草稿或滚动浏览历史时跳过。发送和停止按钮立即切换操作，图标交替淡入淡出。点开步骤摘要时只旋转箭头，内容直接展开，保持阅读位置稳定。
+
+运行中的思考行和工具行共用一种文字扫光。预览文字固定在开头，亮光从左到右扫过可见文字，停一小会儿再重复。扫光按每秒 24 帧播放，思考行和工具行每轮约 2.67 秒，进度短标签每轮约 1.67 秒。展开的详情和计时不参与扫光。关闭「动态效果」或启用强制颜色模式时，停止扫光。
+
+「跳到最新」按钮和选区引用浮层退出时立即停止接收操作。图片预览的缩放只作用于图片，关闭按钮保持原位。
 
 同一层里需要分先后时，用 `calc(var(--layer-dialog) + 1)` 这样的写法，偏移可取 1–9。只给组件内部的元素排顺序时，可以直接写 0–5，比如让旋钮盖住轨道。
 

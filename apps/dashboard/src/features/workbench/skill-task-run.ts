@@ -34,6 +34,30 @@ export type SkillTaskRunState =
   | "queued" | "running" | "waiting_input" | "waiting_approval" | "stopping"
   | "completed" | "error" | "cancelled" | "unknown" | "missing";
 
+export const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
+
+export function latestRunStatus(
+  latest: SkillTaskRun | null, active: SkillTaskRun | null,
+  state: SkillTaskRunState | null, pastStates: Readonly<Record<string, SkillTaskRunState>>,
+) {
+  // Only one run at a time, whichever run is on screen: the newest run's own state decides,
+  // and an unknown state counts as busy until a lookup says otherwise.
+  const latestState = latest === null ? null : latest.id === active?.id ? state : pastStates[latest.id] ?? null;
+  const latestBusy = latest !== null && (latestState === null || !settled(latestState));
+  return { latestState, latestBusy };
+}
+
+export function taskRunControls(state: SkillTaskRunState | null, gone: boolean) {
+  const finished = state !== null && settled(state);
+  return {
+    waiting: state === "waiting_input" || state === "waiting_approval",
+    progress: state !== null && !finished,
+    stopPhase: !gone && !finished && state !== "stopping" ? state : null,
+    refresh: !gone && finished && state !== "missing",
+    forget: gone || finished,
+  };
+}
+
 /** Empty form for a task: the declared defaults, else nothing chosen. */
 export function initialForm(task: SkillTask, today = localToday()): SkillTaskForm {
   return Object.fromEntries(task.fields.map(field => [field.id, defaultValue(field, today)]));

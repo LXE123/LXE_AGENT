@@ -16,7 +16,7 @@
 | 公司设备发现、云端授权与凭据 | [云端接入手册](cloud-access.md) |
 | 文件写入权限与单次提权 | [权限专题](../harness/runtime/permission-policy.md) |
 | 程序资源、打包与安装 | [打包手册](packaging-pipeline.md) |
-| 版本发布与客户端更新 | [Windows 更新与发布](updates.md) |
+| 版本发布与客户端更新 | [Windows 更新与发布](updates.md)、[制作版本公告](updates.md#制作版本公告)、[公告模板](release-template.html) |
 | 数据目录、升级迁移与数据库 | [程序与用户数据](data-location.md)、[本地数据与存储](../storage/README.md) |
 | 日志、诊断与实测证据 | [日志与诊断](../logging.md)、[验收记录](../acceptance/README.md) |
 
@@ -49,7 +49,7 @@ uv sync --frozen --all-groups --python 3.12.10
 | --- | --- |
 | `gateway/` | Desktop Gateway 装配、定时任务、渠道状态；`dashboard-handlers/` 处理需要 Desktop 自己参与的 Dashboard 请求（会话、文件、设置），其余请求原样转给 agentcli |
 | `conversations/` | 对话提交、附件、粘贴文本保留、产物 |
-| `lxeskill/` | lxeskill client、设置页、输入素材、媒体任务、CLI 状态检查 |
+| `lxeskill/` | lxeskill client、设置页、输入素材、CLI 状态检查 |
 | `cloud/` | 公司云端接入、权限、WireGuard、受管模型凭据 |
 | `updates/` | 客户端更新的检查、下载、校验与安装 |
 | `data/` | 数据目录初始化、搬迁、凭据校验和运行时状态 |
@@ -65,9 +65,13 @@ uv sync --frozen --all-groups --python 3.12.10
 
 ## 桌面配置与安全
 
-首次打开时可使用飞书登录，同步公司模型和业务权限，也可选「暂时跳过」直接进入应用。已验证的公司设备或已完成模型与工作区配置的用户会直接进入主界面。跳过后，下次启动会记住选择。
+首次打开时，可以用飞书登录同步公司模型和业务权限，也可以选「使用自己的 API Key」，选一个支持聊天的服务商，保存 Key 后进入应用。保存时不会发送测试消息。已有可用聊天模型的用户直接进入主界面。
 
-没有可用模型时，可以先写草稿。点击输入框右下角的「配置模型」，登录账号使用云端模型，或配置自己的 API Key。选好可用模型后就能发送。默认工作区也可在模型设置中修改。未显式选择时使用数据目录下的 `workspace/`，修改默认目录只影响之后新建的对话。公司与个人模型的选择、配置和兼容规则见 [Provider Catalog](../harness/llm/provider_catalog.md)。
+设备已识别但没有可用的公司模型时，欢迎页会提供「重新同步」「使用自己的 API Key」和「稍后设置」。选择「稍后设置」就能先进入应用，下次启动也会记住这个选择。
+
+在「设置 → 模型与额度」里，服务商按用途分组。支持聊天和生图的 OpenAI 只列一次。火山方舟用于生图，阿里云百炼用于生成视频。只配置这两家的 Key 还不能聊天。
+
+没有可用聊天模型时，可以先写草稿。点击输入框右下角的「配置模型」，登录账号使用云端模型，或配置自己的 API Key。选好可用模型后就能发送。在「设置 → 通用」可修改默认工作区和界面语言。未显式选择时使用数据目录下的 `workspace/`，修改默认目录只影响之后新建的对话。公司与个人模型的选择、配置和兼容规则见 [Provider Catalog](../harness/llm/provider_catalog.md)。
 
 下表的 `<data-root>` 表示实际应用数据目录。默认位置、`LXE_DATA_ROOT` 和迁移规则统一见 [程序与用户数据](data-location.md)。
 
@@ -95,7 +99,7 @@ POSIX 创建配置目录时使用 `0700`，`auth.json` 和锁文件使用 `0600`
 
 Electron 通过 lxeskillCLI 暴露的命令调用业务能力。应用只向自己创建的子进程提供私有工具路径，不修改系统 `PATH`。私有 Agent CLI、Python wheel、Node 和外部工具的构建与分发由 [打包手册](packaging-pipeline.md)维护。
 
-Main 进程里的设置页、输入素材、媒体任务和 CLI 状态检查，都通过同一个 [lxeskill client](../../apps/desktop/src/main/lxeskill/lxeskill-client.ts) 启动命令，各功能不再自己拼环境变量、解析输出。client 负责几件事：
+Main 进程里的设置页、输入素材和 CLI 状态检查，都通过同一个 [lxeskill client](../../apps/desktop/src/main/lxeskill/lxeskill-client.ts) 启动命令，各功能不再自己拼环境变量、解析输出。client 负责几件事：
 
 - **环境变量**：继承 Main 进程的变量，去掉业务凭据和只给 Agent 用的变量（`LXE_AGENT_*` 等），再补上数据目录、Skill 目录、私有工具路径和临时目录。数据库位置由 lxeskill 自己根据数据目录决定。
 - **输出解析**：按 CLI 协议严格解析。每行都必须是协议记录，前面是若干 `progress`，最后恰好一条 `result`。
@@ -110,20 +114,14 @@ Desktop 启动时在后台运行 `lxeskill list`，独立展示 CLI 入口状态
 
 ### 工作台分区
 
-工作台分两个子页面，默认打开「技能任务」：
+对话和工作台都在主页内，共用工作区列表。点主页侧栏「新对话」下方的「工作台」即可进入。侧栏收起时，点击侧栏开关或将鼠标悬停在开关上就能看到入口。打开工作台后，最左侧的「主页」仍然高亮。点任意历史对话即可切回对话。
+
+首次进入工作台默认打开「技能任务」。在同一个窗口内切走再回来，会保留上次的子页面、任务搜索和目录滚动位置。
 
 - **技能任务**：填好参数后在后台对话里运行技能，进度和结果回到工作台。卡片来自已安装技能自带的 `agents/lxe.yaml`，格式见 [工作台任务表单](../harness/skill/README.md#工作台任务表单)。
-- **设置与工具**：亚马逊备货旺季加成、亚马逊 AI 人物标签和 FBA 模版与数据源。它们直接读写设置或处理文件，不经过 AI。
+- **设置与工具**：亚马逊备货旺季加成和 FBA 模版与数据源。可以直接调整旺季加成、查看模版和数据源。
 
-从任一卡片点“返回”，回到它所在的子页面。右上角可切换卡片视图（两列）和列表视图，选择保存在本机。
-
-### 工作台媒体标签
-
-Windows 桌面以及 macOS 源码、预览版的工作台提供“亚马逊 AI 人物标签”。图片支持 JPG、JPEG、PNG，视频支持 MP4 和 MOV。工具向 XMP `dc:subject` 的 `rdf:Bag` 追加 `contains-synthetic-performer`，再重新读取元数据确认写入。它不判断画面是否包含 AI 人物，也不检查其他上传要求。
-
-Electron 管理文件选择和输出目录，Renderer 使用一次性的选择编号和任务编号。Main 调用 `lxeskill media synthetic-performer --stdin-json`，由 CLI 使用私有 ExifTool 处理文件。这条路线不经过 agentcli。原文件保持不变，输出进入独立任务文件夹；同一时间只运行一个媒体任务，关闭应用时清理未完成的处理进程。
-
-macOS 源码启动自动准备并校验项目自己的 ExifTool，缓存于 `build/desktop-runtime/darwin-<arch>/`；也可运行 `bun run desktop:tools:mac` 准备资源，无需另装系统 ExifTool。这项支持覆盖源码开发和预览，不代表已有 macOS 正式发布流水线。
+从任一卡片点“返回”，回到它所在的子页面。工作台默认使用卡片视图，根据可用宽度显示一列或两列。右上角可切换为列表视图，选择保存在本机。
 
 ### 工作台技能任务
 

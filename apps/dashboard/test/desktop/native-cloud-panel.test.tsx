@@ -23,7 +23,7 @@ test.each(["zh", "en"] as const)("native access separates directory binding and 
   const html = renderIdentity(cloud, null, language);
   expect(html).toContain(t.desktop.cloud.nativeAccess.models.cached);
   expect(html).not.toContain(t.desktop.cloud.nativeAccess.clearCache);
-  expect(renderCloudSettings(cloud, language)).toContain(t.desktop.cloud.nativeAccess.clearCache);
+  expect(renderCloudSettings(cloud, language)).not.toContain(t.desktop.cloud.nativeAccess.clearCache);
   expect(html).toContain("&lt;script&gt;bad()&lt;/script&gt;");
   expect(html).not.toContain("<script>");
   expect(html).not.toContain(t.desktop.cloud.unsupportedHint);
@@ -34,12 +34,12 @@ test.each(["zh", "en"] as const)("account model assignment guidance depends on t
   const render = (last_error: string) => renderIdentity(cloudState({ auth_mode: "account", native_access: {
       status: "connected", model_status: "unavailable", last_error, verified_at: 1, is_admin: false,
     } }), null, language);
-  expect(render("")).toContain(t.desktop.account.noModel);
+  expect(render("")).toContain(renderToStaticMarkup(<>{t.desktop.account.noModel}</>));
   const error = "HTTP 503: temporary outage";
   const html = render(error);
   expect(html).toContain(error);
   expect(html).toContain(t.desktop.cloud.nativeAccess.models.unavailable);
-  expect(html).not.toContain(t.desktop.account.noModel);
+  expect(html).not.toContain(renderToStaticMarkup(<>{t.desktop.account.noModel}</>));
 });
 
 test("a loaded Feishu profile takes precedence over the recognized device", () => {

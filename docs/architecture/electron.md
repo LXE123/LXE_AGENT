@@ -39,7 +39,7 @@ Dashboard 的 `AppFrame` 统一管理主内容区的边框、四角圆角和外�
 负责连接 agentcli 和 lxeskillCLI，将它们的能力接入桌面应用。
 
 - 启动和管理 agentcli 进程，通过 JSON-RPC 2.0 交换请求、响应和事件。
-- Electron 通过 lxeskillCLI 暴露的命令调用业务能力，例如工作台操作、业务设置和媒体处理。
+- Electron 通过 lxeskillCLI 暴露的命令调用业务能力，例如读取 FBA 模版与数据源、调整亚马逊备货旺季加成。
 - 为子进程配置工作目录、环境变量和数据路径。
 - 检查运行环境与依赖状态，处理进程退出、调用错误和诊断信息。
 

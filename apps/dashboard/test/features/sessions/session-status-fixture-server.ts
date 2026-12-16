@@ -27,7 +27,7 @@ const createCoordinator = () => new SessionStatusCoordinator({
 let coordinator = createCoordinator();
 coordinator.setReady(true);
 const ids = ["running", "stopping", "queued", "success", "failure", "cancelled", "unknown", "idle"];
-const session = (id: string) => ({ session_id: id, title: `${id} · 会话状态验收`, source: {}, source_summary: { platform: "desktop", chat_type: "dm" }, workspace: { directory: "/fixture", worktree: "/fixture" }, model: "fixture", reasoning_effort: "", model_config: {}, pinned_at: 0, created_at: 1, last_active_at: 1, message_count: 2, tool_call_count: 0, input_tokens: 0, output_tokens: 0, api_call_count: 0 });
+const session = (id: string) => ({ session_id: id, permission_mode: "workspace-write", title: `${id} · 会话状态验收`, source: {}, source_summary: { platform: "desktop", chat_type: "dm" }, workspace: { directory: "/fixture", worktree: "/fixture" }, model: "fixture", reasoning_effort: "", model_config: {}, pinned_at: 0, created_at: 1, last_active_at: 1, message_count: 2, tool_call_count: 0, input_tokens: 0, output_tokens: 0, api_call_count: 0 });
 async function transition(id: string, turn: string, state: SessionRunPhase, loaded = true) {
   const key = `${id}:${turn}`;
   if (["queued", "running", "stopping"].includes(state)) live.set(key, { session_id: id, turn_id: turn, state });
@@ -53,6 +53,7 @@ const server = await createServer({ root: resolve("apps/dashboard"), server: { h
       let result: unknown;
       if (operation === "sessions.status.list") result = await coordinator.list(input.session_ids);
       else if (operation === "sessions.status.ack") result = await coordinator.ack(input.session_id, input.turn_id, input.version);
+      else if (operation === "skills.list") result = { items: [], total: 0 };
       else if (operation === "fixture.sessions") result = ids.map(session);
       else if (operation === "fixture.transition") { await transition(input.id, input.turn, input.state, input.loaded !== false); result = true; }
       else if (operation === "fixture.restart") {

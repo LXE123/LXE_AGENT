@@ -1,5 +1,5 @@
 import { answer, detail, meta, tool, user } from "../features/sessions/conversation-fixture";
-import type { DesktopInputAssetSlot, DesktopSyntheticPerformerTask, LxeDesktopBridge, PermissionMode, SessionPayload, SkillTaskField } from "@lxe/desktop-protocol";
+import type { DesktopInputAssetSlot, LxeDesktopBridge, PermissionMode, SessionPayload, SkillTaskField } from "@lxe/desktop-protocol";
 
 // Local example data, opt-in only. No files are read, written or revealed.
 export function createWorkbenchDetailsFixture(calls: { operation: string; input?: unknown }[]) {
@@ -37,21 +37,6 @@ export function createWorkbenchDetailsFixture(calls: { operation: string; input?
         if (revealError) throw new Error("ENOENT: fixture asset folder missing");
       },
     } satisfies Partial<LxeDesktopBridge["desktop"]>,
-  };
-}
-
-export function workbenchMediaTask(mode: "scan" | "running" | "apply"): DesktopSyntheticPerformerTask {
-  const apply = mode === "apply";
-  return { task_id: "task-handle", action: apply ? "apply" : "scan", state: mode === "running" ? "running" : "completed",
-    stage: mode === "running" ? "scan" : "done", processed: mode === "running" ? 2 : apply ? 3 : 4, total: apply ? 3 : 4,
-    current_file: "campaign/autumn-product-video.mp4", selection_id: "source-handle", recursive: false, error: "",
-    counts: apply ? { tagged: 1, copied: 1, failed: 1 } : { needs_tag: 1, already_tagged: 1, unsupported: 1, failed: 1 },
-    items: [
-      { name: "cover.jpg", relative_path: "campaign/cover.jpg", media_type: "image", size_bytes: 482304, status: apply ? "tagged" : "needs_tag" },
-      { name: "video.mp4", relative_path: "campaign/autumn-product-video.mp4", media_type: "video", size_bytes: 18253200, status: apply ? "copied" : "already_tagged" },
-      ...(!apply ? [{ name: "sample.gif", relative_path: "campaign/sample.gif", media_type: "image" as const, size_bytes: 98042, status: "unsupported" as const }] : []),
-      { name: "broken.png", relative_path: "campaign/broken.png", media_type: "image", size_bytes: 100, status: "failed", error: "ExifToolError: File format error — campaign/broken.png" },
-    ],
   };
 }
 

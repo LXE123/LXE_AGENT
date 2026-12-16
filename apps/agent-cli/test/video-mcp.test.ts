@@ -54,7 +54,7 @@ test("Code Mode submits and resumes through the video stdio server and delivers 
       exposureState: exposure, handle: new AgentRunHandle(), executionPolicy: { sessionId: "s", workspaceRoot: root, mode: "workspace-write" } });
     const submitted = await run(`
       const [tool] = await searchTools("aliyun_videogen", { namespace: "videogen" });
-      const r = await tools[tool.name]({ prompt: "海浪" });
+      const r = await tools[tool.name]({ prompt: "海浪", filename: "海浪-日落" });
       return r.isError ? r.content : r.structuredContent;
     `);
     expect(JSON.parse(String(submitted.content[0]?.text))).toEqual({ model: "happywan", task_id: "task-a", status: "PENDING" });
@@ -65,7 +65,7 @@ test("Code Mode submits and resumes through the video stdio server and delivers 
     `);
     const result = JSON.parse(String(finished.content[0]?.text));
     expect(result).toMatchObject({ model: "happywan", status: "SUCCEEDED" });
-    expect(result.path).toStartWith(join(root, ".lxeagent", "artifacts", "videos"));
+    expect(result.path).toBe(join(root, ".lxeagent", "artifacts", "videos", "海浪-日落.mp4"));
     expect(finished.files).toEqual([result.path]);
     expect(readFileSync(result.path, "utf8")).toBe("0000ftypisomfixture");
     expect(reads).toBe(2);

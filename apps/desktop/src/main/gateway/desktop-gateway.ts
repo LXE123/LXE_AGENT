@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { startDesktopPipe } from "@lxe/desktop-protocol/local-pipe-server";
-import { BAILIAN_CREDENTIAL_METHOD, VIDEO_CREDENTIAL_PIPE, VIDEO_CREDENTIAL_TOKEN } from "@lxe/desktop-protocol";
+import { pipeRecord } from "@lxe/desktop-protocol/local-pipe";
+import { IMAGE_CREDENTIAL_METHOD, IMAGE_CREDENTIAL_PIPE, IMAGE_CREDENTIAL_TOKEN, BAILIAN_CREDENTIAL_METHOD, VIDEO_CREDENTIAL_PIPE, VIDEO_CREDENTIAL_TOKEN } from "@lxe/desktop-protocol";
 import { DesktopAutomations } from "./automations";
 import type { DesktopHostMcp } from "./host-mcp";
 import { loadDesktopMcpPresets } from "./mcp-presets";
@@ -101,6 +102,7 @@ class SplitGatewayStorage implements DirectGatewayStorage {
 
 export interface DesktopGatewayOptions {
   hostMcpServers?: readonly DesktopHostMcp[];
+  mediaCredentials?: import("../cloud/desktop-cloud").DesktopCloudService["mediaCredentials"];
   usageOwner?: () => string;
   beforeDeleteSession?: (sessionId: string) => Promise<void>;
   cloudProxyEnvironment?: () => Record<string, string>;
@@ -130,6 +132,7 @@ export class DesktopGateway {
   private updatePreparing = false;
   private stopping = false;
   private automations: DesktopAutomations | undefined;
+  private imageCredentialPipe?: Awaited<ReturnType<typeof startDesktopPipe>>;
   private videoCredentialPipe?: Awaited<ReturnType<typeof startDesktopPipe>>;
   private readonly imageProcessor = new ElectronInboundImageProcessor();
   private composition: DirectGatewayComposition | undefined;
@@ -376,10 +379,21 @@ export class DesktopGateway {
         onError: error => createLogger("desktop.automations").error("automation_dispatch_error", { error }),
       });
       const token = randomBytes(32).toString("hex");
-      this.videoCredentialPipe = await startDesktopPipe({ token, call: async method => {
-        if (method !== BAILIAN_CREDENTIAL_METHOD) throw new Error("Unknown video credential method");
-        return this.options.config.bailianCredentials();
+      this.videoCredentialPipe = await startDesktopPipe({ token, call: async (method, params, signal) => {
+        if (method !== BAILIAN_CREDENTIAL_METHOD || this.stopping || !this.options.mediaCredentials) throw new Error("Video credential unavailable");
+        const { resume } = pipeRecord(params);
+        if (resume !== undefined && resume !== null && typeof resume !== "string") throw new Error("Invalid resume binding");
+        return this.options.mediaCredentials("video", "bailian", "happywan", signal, resume);
       } });
+      const imageToken = randomBytes(32).toString("hex");
+      this.imageCredentialPipe = await startDesktopPipe({ token: imageToken, call: async (method, params, signal) => {
+        if (method !== IMAGE_CREDENTIAL_METHOD || this.stopping || !this.options.mediaCredentials) throw new Error("Image credential unavailable");
+        const { provider, model } = pipeRecord(params);
+        if (typeof provider !== "string" || typeof model !== "string") throw new Error("Invalid image target");
+        return this.options.mediaCredentials("image", provider, model, signal);
+      } });
+      agentEnvironment[IMAGE_CREDENTIAL_PIPE] = this.imageCredentialPipe.path;
+      agentEnvironment[IMAGE_CREDENTIAL_TOKEN] = imageToken;
       agentEnvironment[VIDEO_CREDENTIAL_PIPE] = this.videoCredentialPipe.path;
       agentEnvironment[VIDEO_CREDENTIAL_TOKEN] = token;
       await this.automations.openPipe();
@@ -421,6 +435,7 @@ export class DesktopGateway {
   }
 
   private async closeDesktopPipes(): Promise<void> {
+    await this.imageCredentialPipe?.close(); delete this.imageCredentialPipe;
     await this.videoCredentialPipe?.close(); delete this.videoCredentialPipe;
     await this.automations?.close(); this.automations = undefined;
   }

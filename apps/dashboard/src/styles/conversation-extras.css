@@ -17,31 +17,20 @@
   margin-block: 0;
 }
 
-.tool-status-icon {
-  display: inline-flex;
-  margin-left: auto;
-  width: 13px;
-  height: 13px;
-  flex: 0 0 13px;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-soft);
-}
-.tool-status-icon[data-tool-status="error"] { color: var(--danger); }
 .session-index-icon[data-session-state] { flex: 0 0 6px; width: 6px; height: 6px; }
 .session-index-item .session-index-icon[data-session-state] { color: var(--text-soft); border-color: currentColor; opacity: .55; }
 .session-index-item .session-index-icon[data-session-state="running"],
 .session-index-item .session-index-icon[data-session-state="stopping"],
 .session-index-item .session-index-icon[data-session-state="queued"] { color: var(--sidebar-accent, var(--accent)); opacity: 1; }
 .session-index-item .session-index-icon[data-session-state="running"],
-.session-index-item .session-index-icon[data-session-state="stopping"] { background: currentColor; animation: session-status-breathe 1.8s ease-in-out infinite; }
+.session-index-item .session-index-icon[data-session-state="stopping"] { background: currentColor; animation: session-status-breathe calc(44 * var(--activity-frame)) steps(22) infinite; }
 .session-index-item .session-index-icon[data-session-state="completed"] { color: var(--success); background: currentColor; opacity: 1; }
 .session-index-item .session-index-icon:is([data-session-state="waiting_input"], [data-session-state="waiting_approval"]) { color: var(--sidebar-accent, var(--accent)); background: currentColor; opacity: 1; animation: none; }
 .session-index-item .session-index-icon[data-session-state="error"] { color: var(--danger); background: currentColor; opacity: 1; }
 .session-index-item .session-index-icon[data-session-state="unknown"],
 .session-index-item .session-index-icon[data-session-state="unavailable"] { border-style: dotted; opacity: .8; }
 @keyframes session-status-breathe { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
-@media (prefers-reduced-motion: reduce) { .session-index-item .session-index-icon[data-session-state] { animation: none; } }
+
 .user-question-summary { box-sizing: border-box; width: min(640px, 100%); margin: 0; padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-lg); background: transparent; font-size: var(--font-size-body-sm); line-height: var(--line-height-read); }
 .user-question-summary-item + .user-question-summary-item { margin-top: var(--space-12); }
 .user-question-summary dt { color: var(--text-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -119,6 +108,50 @@
   .skill-detail-body { padding: var(--space-12); }
 }
 
-
-.image-view-group { min-width: 0; padding: var(--space-6) 0; }
-.image-view-summary { display: flex; align-items: center; gap: var(--space-8); background: none; border: 0; padding: var(--space-6) 0 var(--space-10); font: inherit; font-size: var(--font-size-small); }
+.tool-batch-with-images, .process-with-image {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-4);
+}
+.tool-batch-with-images .tool-batch-toggle, .process-with-image .process-summary {
+  flex: 1;
+  min-width: 0;
+}
+.image-view-more { margin-inline-start: auto; padding-inline: var(--space-4); }
+.process-card .process-with-image { padding-inline-end: var(--space-8); }
+.process-with-image .tool-op-argument { font: inherit; color: var(--text); }
+.image-view-thumbnail {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+  background: var(--fill);
+  color: var(--text-soft);
+  cursor: zoom-in;
+}
+.image-view-thumbnail:hover:not(:focus-visible) { outline: 1px solid var(--text-muted); }
+.image-view-thumbnail[data-error] { color: var(--danger); }
+.image-view-thumbnail img { width: 100%; height: 100%; object-fit: cover; }
+.image-view-hover { display: grid; grid-template-columns: minmax(0, 1fr); }
+.image-view-hover img {
+  width: 100%;
+  height: min(240px, 36vh);
+  background: var(--fill);
+  object-fit: contain;
+}
+.image-view-hover > span {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: var(--space-8) var(--space-12);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-soft);
+}
+.image-view-hover bdi { color: var(--text); overflow: hidden; text-overflow: ellipsis; }

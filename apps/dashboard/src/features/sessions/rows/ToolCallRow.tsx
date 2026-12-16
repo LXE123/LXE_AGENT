@@ -1,13 +1,12 @@
-import { Check, CircleAlert } from "lucide-react";
-import type { ToolDisplayBlock, ToolStep } from "../../../api/payloads";
+import type { ToolDisplayBlock } from "../../../api/payloads";
 import { isRecord, splitContentBlocks } from "../../../shared/content";
 import { useUiText } from "../../../shared/i18n";
-import { ICON } from "../../../shared/icon-size";
 import { CodeBlock, languageForPath } from "../../../shared/ui/code-block";
-import { Spinner } from "../../../shared/ui/spinner";
-import { Tooltip } from "../../../shared/ui/tooltip";
-import { toolOperationPresentation } from "../conversation";
+import { toolOperationPresentation, type DisplayToolStep } from "../conversation";
 import { questionAnswerSummary, UserQuestionSummary } from "../user-question-summary";
+import { ProcessCard } from "./ProcessCard";
+import { ImageViewThumbnail } from "../image-views";
+import type { ImageSelection } from "../image-view-groups";
 
 function ToolResultBlock({ block, language = "" }: { block: ToolDisplayBlock; language?: string }) {
   const t = useUiText();
@@ -86,17 +85,22 @@ function ToolCallRest({ rest }: { rest: Record<string, unknown> }) {
   );
 }
 
-function ToolCallArguments({ step }: { step: ToolStep }) {
+function ToolCallArguments({ step, standalone }: { step: DisplayToolStep; standalone: boolean }) {
   const t = useUiText();
   const block = step.input_block;
-  if (!block) return null;
+  if (!block) {
+    // Older calls may only have a display detail. Keep it accessible when
+    // the compact summary omits the command, query or full path.
+    if (!standalone || !step.detail) return null;
+    return <CodeBlock code={step.detail} language={step.name === "exec" ? "bash" : ""} copyLabel={t.message.copyCode} />;
+  }
   if (step.name === "exec" && block.language === "json") {
     try {
       const input: unknown = JSON.parse(block.content);
       if (isRecord(input) && typeof input.command === "string") {
         const { command, ...rest } = input;
         return <div className="tool-call-args">
-          {(command !== step.detail || /[\r\n]/.test(command) || command.length > COMPACT_TOOL_ARGUMENT_MAX_CHARS) &&
+          {(standalone || command !== step.detail || /[\r\n]/.test(command) || command.length > COMPACT_TOOL_ARGUMENT_MAX_CHARS) &&
             <CodeBlock code={command} language="bash" copyLabel={t.message.copyCode} />}
           {Object.keys(rest).length > 0 && <ToolCallRest rest={rest} />}
         </div>;
@@ -107,35 +111,35 @@ function ToolCallArguments({ step }: { step: ToolStep }) {
   return <CodeBlock code={block.content} language={language} copyLabel={t.message.copyCode} />;
 }
 
-function ToolExecutionBody({ step }: { step: ToolStep }) {
+function ToolExecutionBody({ step, standalone }: { step: DisplayToolStep; standalone: boolean }) {
+  const t = useUiText();
+  if (standalone && !step.input_block && !step.detail && !step.result_block && !step.error_block) {
+    return <span className="tool-call-rest-label">{t.message.toolStatuses[step.status]}</span>;
+  }
   return <>
-    <ToolCallArguments step={step} />
+    <ToolCallArguments step={step} standalone={standalone} />
     {step.result_block && <ToolResultBlock block={step.result_block} language={step.name === "read" ? languageForPath(step.detail) : ""} />}
     {step.error_block && <ToolResultBlock block={step.error_block} />}
   </>;
 }
 
-export function ToolCallRow({ step, expanded, onToggle }: {
-  step: ToolStep;
+export function ToolCallRow({ step, standalone = false, expanded, onToggle, image }: {
+  step: DisplayToolStep;
+  image?: ImageSelection;
+  standalone?: boolean;
   expanded: boolean;
   onToggle: () => void;
 }) {
   const t = useUiText();
-  const { action, target } = toolOperationPresentation(step);
-  const answers = questionAnswerSummary(step);
+  const answers = step.status !== "unconfirmed" && questionAnswerSummary(step);
   if (answers) return <UserQuestionSummary items={answers} />;
-  const StatusIcon = { running: null, success: Check, error: CircleAlert }[step.status];
-  const statusLabel = t.message.toolStatuses[step.status];
-  return <section className="tool-turn-group conversation-chrome-theme"><ul className="tool-op-list"><li className={`tool-op state-${step.status}`}>
-    <button className="tool-op-summary" type="button" aria-expanded={expanded} onClick={onToggle}>
-      <span className="tool-op-name">{t.message.toolActions[action]}</span>
-      <span className="tool-op-argument" title={action === "tool" ? target : step.detail}>{target}</span>
-      <Tooltip content={statusLabel}>
-        <span className="tool-status-icon" role="img" aria-label={statusLabel} data-tool-status={step.status}>
-          {StatusIcon ? <StatusIcon aria-hidden="true" size={ICON.sm} /> : <Spinner size="sm" />}
-        </span>
-      </Tooltip>
-    </button>
-    {expanded ? <div className="tool-op-body"><ToolExecutionBody step={step} /></div> : null}
-  </li></ul></section>;
+  const summary = standalone && step.status !== "running";
+  const { action, target } = toolOperationPresentation(step, summary);
+  const label = summary && !target && !image ? t.message.toolBatchCounts[action](1) : t.message.toolActions[action];
+  return <ProcessCard kind="tool" standalone={standalone} label={label} status={step.status}
+    preview={image?.views[image.index]?.name ?? target} previewTitle={action === "tool" ? target : step.detail}
+    trailing={image && <ImageViewThumbnail selection={image} />}
+    expanded={expanded} onToggle={onToggle}>
+    <ToolExecutionBody step={step} standalone={standalone || !!image} />
+  </ProcessCard>;
 }

@@ -226,29 +226,3 @@
     bottom: 16px;
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .app-shell,
-  .app-sidebar {
-    transition: none;
-  }
-
-  .model-card[data-provider="kimi_coding"].item-active::after {
-    animation: none;
-    transform: none;
-  }
-
-  .model-card[data-provider="kimi_coding"]::after {
-    transition: none;
-  }
-
-  .runtime-status-trigger,
-  .runtime-status-trigger-icons svg {
-    transition: none;
-  }
-
-  .catalog-collapsible,
-  .catalog-collapsible-inner {
-    transition: none;
-  }
-}

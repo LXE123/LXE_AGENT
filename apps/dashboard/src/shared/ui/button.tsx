@@ -9,7 +9,7 @@ type ButtonVariant = "primary" | "secondary" | "contrast" | "danger" | "ghost";
 type ButtonSize = "sm" | "md" | "lg";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: ButtonVariant;
+  variant?: ButtonVariant | "plain";
   size?: ButtonSize;
   icon?: LucideIcon;
   trailingIcon?: LucideIcon;
@@ -24,7 +24,7 @@ interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 
   label: string;
   icon: LucideIcon;
   variant?: ButtonVariant;
-  size?: ButtonSize;
+  size?: "xs" | ButtonSize;
   loading?: boolean;
   ref?: Ref<HTMLButtonElement>;
 }

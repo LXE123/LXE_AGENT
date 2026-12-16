@@ -45,7 +45,6 @@ def test_business_navigation_keeps_collection_with_its_business(group, expected,
         assert command in output
     for command in excluded:
         assert command not in output
-    assert 'synthetic-performer' not in output
     assert 'replenishment settings' not in output
 
 

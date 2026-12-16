@@ -12,7 +12,7 @@ export const appZh = {
     apiOffline: "API 离线"
   },
   nav: {
-    sessions: "会话",
+    home: "主页",
     sessionsWaiting: (label: string, count: number) => `${label}，${count} 个会话等你处理`,
     workbench: "工作台",
     automations: "定时任务",
@@ -102,7 +102,7 @@ export const appEn: typeof appZh = {
     apiOffline: "API offline"
   },
   nav: {
-    sessions: "Sessions",
+    home: "Home",
     sessionsWaiting: (label: string, count: number) => `${label}, ${count} waiting for you`,
     workbench: "Workbench",
     automations: "Automations",

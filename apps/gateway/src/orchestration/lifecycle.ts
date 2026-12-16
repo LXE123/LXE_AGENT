@@ -1,5 +1,6 @@
 import type { InboundEvent, JsonObject } from "@lxe/protocol";
 import { createLogger, type Logger } from "@lxe/core";
+import { RUNTIME_STOP_TIMEOUT_MS } from "./shutdown-timeouts";
 
 export class IngressClosedError extends Error {
   constructor() {
@@ -50,7 +51,7 @@ const DEFAULT_SHUTDOWN_TIMEOUTS: GatewayShutdownTimeouts = {
   activeRunsMs: 3_000,
   channelsMs: 8_000,
   // Runtime allows 5s for graceful shutdown, then 4s for confirmed termination.
-  runtimeMs: 10_000,
+  runtimeMs: RUNTIME_STOP_TIMEOUT_MS,
   startupMs: 3_000,
 };
 

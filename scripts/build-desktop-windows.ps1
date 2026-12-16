@@ -122,7 +122,6 @@ $runtimeEnvironment = @{
     LXE_DESKTOP_RG_PATH = [string]$descriptor.inputs.rg_path
     LXE_DESKTOP_FD_PATH = [string]$descriptor.inputs.fd_path
     LXE_DESKTOP_LARK_CLI_PATH = [string]$descriptor.inputs.lark_cli_path
-    LXE_DESKTOP_EXIFTOOL_ROOT = [string]$descriptor.inputs.exiftool_root
     LXE_DESKTOP_OFFICE_ROOT = [string]$descriptor.inputs.office_root
 }
 foreach ($entry in $runtimeEnvironment.GetEnumerator()) {
@@ -137,7 +136,6 @@ $effectiveUvPath = [Environment]::GetEnvironmentVariable("LXE_DESKTOP_UV_PATH")
 $effectiveFdPath = [Environment]::GetEnvironmentVariable("LXE_DESKTOP_FD_PATH")
 $effectiveLarkCliPath = [Environment]::GetEnvironmentVariable("LXE_DESKTOP_LARK_CLI_PATH")
 $effectiveRipgrepPath = [Environment]::GetEnvironmentVariable("LXE_DESKTOP_RG_PATH")
-$effectiveExifToolRoot = [Environment]::GetEnvironmentVariable("LXE_DESKTOP_EXIFTOOL_ROOT")
 $effectiveOfficeRoot = [Environment]::GetEnvironmentVariable("LXE_DESKTOP_OFFICE_ROOT")
 foreach ($requiredPath in @(
     $effectiveNodeRoot,
@@ -146,9 +144,7 @@ foreach ($requiredPath in @(
     $effectiveUvPath,
     $effectiveRipgrepPath,
     $effectiveFdPath,
-    $effectiveLarkCliPath,
-    (Join-Path $effectiveExifToolRoot "exiftool.exe"),
-    (Join-Path $effectiveExifToolRoot "exiftool_files")
+    $effectiveLarkCliPath
 )) {
     if ([string]::IsNullOrWhiteSpace($requiredPath) -or -not (Test-Path -LiteralPath $requiredPath)) {
         throw "Desktop runtime build input is missing: $requiredPath"

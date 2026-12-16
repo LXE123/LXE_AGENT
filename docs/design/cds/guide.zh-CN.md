@@ -77,7 +77,7 @@ Vanilla 文档使用 `--text-primary` 等无前缀变量；桌面 React 打包�
 
 注意：原文另有 `fill-primary = neutral-900` 的用途变量。**“primary 按钮变体”“fill-primary 变量”和“accent 蓝色”不能只看名字就当作同一件事。**本资料没有给所有组件变体做完整运行时映射；LXE 将自己的主操作明确映射成蓝色，是适配选择。
 
-**LXE 适配**：设置页底部保存按钮承担主操作；局部凭证按钮降低为次级。MCP 正常／错误状态用小范围语义色；模型品牌 Logo 保留，背景不再铺品牌色或装饰渐变。没有把 Claude 的 clay 品牌动作体系完整移植进 LXE。
+**LXE 适配**。设置页按区域保存，有改动时在对应区域显示主按钮。MCP 正常／错误状态用小范围语义色。模型品牌 Logo 保留，背景不再铺品牌色或装饰渐变。
 
 出处：[Accent rule](sources/cds-tokens-vanilla.original.md#accent-rule)、[Clay is Claude's color](sources/cds-tokens-vanilla.original.md#clay-is-claudes-color)、[Roles](sources/cds-tokens-vanilla.original.md#roles)。
 

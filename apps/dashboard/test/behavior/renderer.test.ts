@@ -13,6 +13,7 @@ const require = createRequire(import.meta.url);
 beforeAll(async () => {
   output = mkdtempSync(resolve(tmpdir(), "lxe-renderer-build-"));
   ({ server, url } = await serveRenderer(output));
+  await Bun.write(resolve(output, "chat-image.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="576" height="1024"><rect width="100%" height="100%" fill="teal"/></svg>');
 }, 120_000);
 afterAll(async () => {
   try { await worker?.close(); }
@@ -166,6 +167,6 @@ for (const suite of ["settings-shell", "app-frame", "session-fork", "workspace-d
   test(`Chromium renderer behavior: ${suite}`, async () => {
     const report = nativeFocusSuites.includes(suite) ? await runNativeSuite(suite) : await runOffscreenSuite(suite);
     expect(report.suite).toBe(suite);
-    expect(report.passed).toHaveLength({ "settings-shell": 9, "app-frame": 6, "session-fork": 9, "workspace-deletion": 7, "session-titles": 5, "conversation-content": 9, "conversation-showcase": 2, "conversation-window": 14, "dashboard-pages": 15, "needs-input": 11, "navigation-rail": 8, "overview-pages": 5, "start-page": 5, "workbench-details": 9, markdown: 9, "streaming-markdown": 5, "session-workspace": 9, "app-actions": 7, "conversation-events": 4, dialog: 7, composer: 7, references: 15, readiness: 5, sidebar: 10, "windows-titlebar": 2, "windows-menu": 2, workspaces: 15, mermaid: 4, permissions: 10, updates: 4 }[suite]);
+    expect(report.passed).toHaveLength({ "settings-shell": 15, "app-frame": 8, "session-fork": 9, "workspace-deletion": 7, "session-titles": 5, "conversation-content": 9, "conversation-showcase": 2, "conversation-window": 21, "dashboard-pages": 15, "needs-input": 11, "navigation-rail": 10, "overview-pages": 5, "start-page": 6, "workbench-details": 9, markdown: 9, "streaming-markdown": 5, "session-workspace": 10, "app-actions": 7, "conversation-events": 4, dialog: 7, composer: 8, references: 15, readiness: 6, sidebar: 10, "windows-titlebar": 2, "windows-menu": 2, workspaces: 15, mermaid: 4, permissions: 10, updates: 4 }[suite]);
   }, 60_000);
 }

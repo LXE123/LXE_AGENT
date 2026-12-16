@@ -5,6 +5,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { TypeScriptAgentRuntime } from "../packages/agent/runtime/src/engine/runtime";
+import { PermissionPolicyService } from "../packages/agent/runtime/src/permissions/policy";
 import { SqliteRuntimeStore } from "../packages/agent/runtime/src/state/storage";
 import { ToolRegistry } from "../packages/agent/runtime/src/tooling/registry";
 import { registerCodingTools } from "../packages/agent/runtime/src/tooling/coding-tools";
@@ -31,7 +32,7 @@ for (const [i, width, height, color] of [[0, 600, 300, "#45b6bb"], [1, 300, 600,
   await writeFile(path, await new Bun.Image(bmp).png().bytes()); paths.push(path);
 }
 let round = 0;
-const runtime = new TypeScriptAgentRuntime({ store, tools: registry, systemPrompt: "test", provider: {
+const runtime = new TypeScriptAgentRuntime({ store, tools: registry, permissionPolicy: new PermissionPolicyService(), systemPrompt: "test", provider: {
   summarize: async () => ({ text: "unused", usage: { input_tokens: 0, output_tokens: 0 } }),
   turn: async () => {
     const index = round++;
@@ -78,33 +79,33 @@ try {
 if (pendingPreviewCount < 2) throw new Error("Pending preview coverage did not run");
 if (steps.size !== 2) throw new Error(`Expected two real read events, received ${steps.size}`);
 await writeFile(join(out, "data.json"), JSON.stringify({ historySteps, steps: [...steps.values()], paths: resolved, previews, attachmentPreview }));
-for (const [entry, name, target] of [
-  ["apps/desktop/src/preload.ts", "preload.cjs", "node"],
-  ["apps/desktop/test/fixtures/image-views.electron.ts", "main.cjs", "node"],
-  ["apps/dashboard/test/features/sessions/image-views-fixture.tsx", "renderer.js", "browser"],
-] as const) {
-  const result = await Bun.build({ entrypoints: [join(root, entry)], outdir: out, naming: { entry: target === "browser" ? "renderer.[ext]" : name, asset: "[name]-[hash].[ext]", chunk: "[name]-[hash].[ext]" }, target,
-    format: target === "node" ? "cjs" : "esm", external: ["electron"], define: { "process.env.NODE_ENV": JSON.stringify("development") } });
+// The dashboard imports CSS and workers with Vite's ?inline, ?url and ?worker queries.
+const dashboard = join(root, "apps/dashboard");
+const { build } = await import(createRequire(join(dashboard, "package.json")).resolve("vite"));
+const fixtures = ["image-views", "sent-attachments"];
+const ui = join(out, "ui");
+await build({
+  root: dashboard, base: "./", logLevel: "error",
+  build: {
+    outDir: ui, target: "es2022", minify: false, cssCodeSplit: false,
+    rollupOptions: {
+      input: Object.fromEntries(fixtures.map(name => [name, join(dashboard, "test/features/sessions", `${name}-fixture.tsx`)])),
+      output: { entryFileNames: "[name].js", assetFileNames: "assets/[name][extname]" },
+    },
+  },
+});
+for (const name of ["preload", ...fixtures]) {
+  const entry = name === "preload" ? "apps/desktop/src/preload.ts" : `apps/desktop/test/fixtures/${name}.electron.ts`;
+  const result = await Bun.build({ entrypoints: [join(root, entry)], outdir: out,
+    naming: `${name}.cjs`, target: "node", format: "cjs", external: ["electron"] });
   if (!result.success) throw new AggregateError(result.logs, `Build failed: ${entry}`);
 }
-await writeFile(join(out, "index.html"), '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="renderer.css"></head><body><div id="root"></div><script type="module" src="renderer.js"></script></body></html>');
-const sentOut = join(out, "sent");
-for (const [entry, name, target] of [
-  ["apps/desktop/test/fixtures/sent-attachments.electron.ts", "main.cjs", "node"],
-  ["apps/dashboard/test/features/sessions/sent-attachments-fixture.tsx", "renderer.js", "browser"],
-] as const) {
-  const result = await Bun.build({ entrypoints: [join(root, entry)], outdir: sentOut, naming: { entry: target === "browser" ? "renderer.[ext]" : name, asset: "[name]-[hash].[ext]", chunk: "[name]-[hash].[ext]" }, target,
-    format: target === "node" ? "cjs" : "esm", external: ["electron"], define: { "process.env.NODE_ENV": JSON.stringify("development") } });
-  if (!result.success) throw new AggregateError(result.logs, `Build failed: ${entry}`);
-}
-await writeFile(join(sentOut, "index.html"), '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="renderer.css"></head><body><div id="root"></div><script type="module" src="renderer.js"></script></body></html>');
 const electron = createRequire(join(root, "apps/desktop/package.json"))("electron") as string;
-const child = Bun.spawn([electron, join(out, "main.cjs"), join(out, "preload.cjs"), join(out, "index.html"), join(out, "data.json")],
-  { cwd: root, stdout: "inherit", stderr: "inherit", env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined } });
-const code = await child.exited;
-if (code !== 0) throw new Error(`Electron smoke failed with exit code ${code}. Artifacts: ${out}`);
-
-const sentChild = Bun.spawn([electron, join(sentOut, "main.cjs"), join(out, "preload.cjs"), join(sentOut, "index.html"), join(out, "data.json")],
-  { cwd: root, stdout: "inherit", stderr: "inherit", env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined } });
-const sentCode = await sentChild.exited;
-if (sentCode !== 0) throw new Error(`Sent attachment smoke failed with exit code ${sentCode}. Artifacts: ${out}`);
+for (const name of fixtures) {
+  const page = join(ui, `${name}.html`);
+  await writeFile(page, `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="./assets/style.css"><div id="root"></div><script type="module" src="./${name}.js"></script>`);
+  const child = Bun.spawn([electron, join(out, `${name}.cjs`), join(out, "preload.cjs"), page, join(out, "data.json")],
+    { cwd: root, stdout: "inherit", stderr: "inherit", env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined } });
+  const code = await child.exited;
+  if (code !== 0) throw new Error(`${name} smoke failed with exit code ${code}. Artifacts: ${out}`);
+}

@@ -6,7 +6,7 @@ import json
 import sqlite3
 import time
 from shared.db.sqlite.engine import database_path
-from shared.filesystem import filesystem_path
+from shared.filesystem import ensure_dir, filesystem_path
 from shared.process_lock import interprocess_lock
 from shared.repository import state_root
 from .errors import YacangError
@@ -20,7 +20,7 @@ class ExportState:
 
     @contextmanager
     def connection(self):
-        self.db.parent.mkdir(parents=True, exist_ok=True)
+        ensure_dir(self.db.parent)
         conn = sqlite3.connect(self.db, timeout=10)
         try:
             conn.execute("CREATE TABLE IF NOT EXISTS yacang_submissions (key TEXT PRIMARY KEY, account TEXT NOT NULL, baseline TEXT NOT NULL, status TEXT NOT NULL)")

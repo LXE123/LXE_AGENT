@@ -1,6 +1,6 @@
 # 当前 CDS 适配总表
 
-本表记录共享表单字段与选择控件、会话输入框、会话导航行和工具调用条在 LXE 中的表现。定时任务页面的独立状态矩阵与实测见[定时任务适配](automations.md)。
+本表记录共享表单字段与选择控件、会话输入框、会话消息、会话导航行、右侧文件预览和工具调用条在 LXE 中的表现。定时任务页面的独立状态矩阵与实测见[定时任务适配](automations.md)。
 
 本表直接手工维护；当前样式以链接的生产源码为准，历史变化通过 Git 查阅。
 
@@ -8,7 +8,7 @@
 
 从仓库根执行 `bun run cds:preview`，打开输出的本地网址。页面并排展示亮暗主题，可输入、选择、Tab 聚焦和展开工具结果；预览 10 分钟后自动关闭，也可 Ctrl+C 结束。
 
-CI 每次都运行 [cds-gallery.test.ts](../../../apps/dashboard/test/behavior/cds-gallery.test.ts)，在亮暗两种主题下用真实鼠标和键盘检查选择控件、会话输入框、会话导航行和工具调用条。共享字段的状态在[定时任务页面测试](../../../apps/dashboard/test/features/automations)里检查。不再提交截图和实测记录。
+CI 每次都运行 [cds-gallery.test.ts](../../../apps/dashboard/test/behavior/cds-gallery.test.ts)，在亮暗两种主题下用真实鼠标和键盘检查选择控件、会话输入框、会话消息、会话导航行、右侧文件预览和工具调用条。共享字段的状态在[定时任务页面测试](../../../apps/dashboard/test/features/automations)里检查。不再提交截图和实测记录。
 
 入口源码：[展示页](../../../apps/dashboard/test/behavior/cds-gallery.tsx)、[布局样式](../../../apps/dashboard/test/behavior/cds-gallery.css)、[预览脚本](../../../scripts/cds-gallery.ts)、[交互检查](../../../apps/dashboard/test/behavior/cds-gallery-runner.cjs)。
 
@@ -62,13 +62,15 @@ CI 每次都运行 [cds-gallery.test.ts](../../../apps/dashboard/test/behavior/c
 
 [展示页样本](../../../apps/dashboard/test/behavior/gallery-composer.tsx)直接使用桌面端的输入框。可以并排对照两种主题，也可以单独查看一个主题。自动检查在 300 px 宽的输入框里选用大字号，同时加入长引用、图片和文件，核对移除按钮和工具栏的位置。状态切换与草稿恢复的手动检查方法见[会话输入框](components/composer.md)。
 
+## 会话消息
+
+[会话样本](../../../apps/dashboard/test/behavior/gallery-conversation.tsx)用桌面端的消息行和滚动窗口展示六种场景。[自动检查](../../../apps/dashboard/test/behavior/gallery-conversation.cjs)对比有无空思考时的工具间距，检查大字号窄栏下的长引文、图表、文件卡和页脚。更多操作见[会话消息](components/conversation.md)。
+
 ## 导航行
 
-会话侧边栏的 SessionsIndex。30px 会话行、10px 工作区间距与文字层级是 LXE 适配；标题用满行宽，尾部以 20px 渐隐代替省略号。悬停、键盘聚焦或菜单打开时，菜单覆盖在右侧，渐隐终点内收 36px，文字位置不变。分组及搜索列表使用靠右的 8px 滚动条轨道，与行背景间隔 2px；滑块仅在滚动或拖动轨道时显示，停止约 800ms 后隐藏，鼠标移入及单纯聚焦不触发，拖动中保持显示，轨道宽度不变。这些尺寸与交互是 LXE 适配，不是已确认的 CDS 原始规则。当前实现见下方生产源码。组件状态由 cds-gallery.test.ts 自动检查，不是所有导航组件的完整审计。
+[会话侧栏](components/session-sidebar.md)复用生产 [SessionsIndex](../../../apps/dashboard/src/features/sessions/SessionsIndex.tsx)。普通会话行高 30 px，标题用满行宽，末尾渐隐。悬停、键盘聚焦或打开菜单时，渐隐终点内收，给菜单按钮留出空间。带分支或等待徽标的长标题使用省略号。
 
-复用方式：**生产 SessionsIndex**。点击切换当前会话；悬停选中与未选中的行；用 Tab / Enter 导航。更多菜单沿用生产组件，动作只修改当前样本数据。
-
-源码：[view.tsx](../../../apps/dashboard/src/features/sessions/view.tsx)、[sidebar-theme.css](../../../apps/dashboard/src/features/sessions/sidebar-theme.css)、[use-sidebar-scrollbar.ts](../../../apps/dashboard/src/features/sessions/use-sidebar-scrollbar.ts)、[styles.css](../../../apps/dashboard/src/styles.css)、[sessions-index.css](../../../apps/dashboard/src/styles/sessions-index.css)、[workspace-sidebar.css](../../../apps/dashboard/src/styles/workspace-sidebar.css)、[conversation-extras.css](../../../apps/dashboard/src/styles/conversation-extras.css)
+分组和搜索列表使用靠右的 8 px 滚动条轨道，与行背景间隔 2 px。滚动或拖动时显示滑块，停止约 800 ms 后隐藏。鼠标移入或单纯聚焦不会触发。实现见 [sidebar-theme.css](../../../apps/dashboard/src/features/sessions/sidebar-theme.css)、[session-tree.css](../../../apps/dashboard/src/features/sessions/session-tree.css) 和 [use-sidebar-scrollbar.ts](../../../apps/dashboard/src/features/sessions/use-sidebar-scrollbar.ts)。
 
 | 状态 | CDS 依据 | LXE 当前实现 | 分类 |
 | --- | --- | --- | --- |
@@ -82,16 +84,35 @@ CI 每次都运行 [cds-gallery.test.ts](../../../apps/dashboard/test/behavior/c
 - **navigation-default**：`.app-sidebar.conversation-chrome-theme / .session-index-item:hover`。读取表面、文字和行悬停背景；点击能切换选中。
 - **navigation-selected**：`.app-sidebar.conversation-chrome-theme .session-index-item.active`。选中持续显示 aria-current=page；移入鼠标保持选中背景。
 - **navigation-focus** 用 Tab 聚焦 `.session-index-open`，读取计算后的内阴影，按 Enter 选中会话。
-- **navigation-na**：`SessionsIndex props`。不伪造整行禁用／错误样本；会话状态图标不在本轮范围。
+- [侧栏自动检查](../../../apps/dashboard/test/behavior/gallery-navigation.cjs)还覆盖两层分支、等待徽标、停止中状态、长标题末尾的菜单按钮和键盘关闭菜单后的焦点。
 
 尚未查清：
 
 - 已取得的直接导航证据来自 Claude 设置页，Claude 会话导航的专用状态规则未确认。
 - 菜单、工作区标题、搜索结果与状态图标未纳入本轮完整状态矩阵。
 
+## 右侧文件预览
+
+[文件预览](components/file-preview.md)使用实际预览面板和文档查看器。以下均为 LXE 的交互约定，[双主题检查](../../../apps/dashboard/test/behavior/gallery-preview.cjs)使用示例文件验证。
+
+- 标签选中时用 `--surface-popover` 做底色，键盘焦点用 `--focus-shadow-inset`。长文件名截断后仍能看到关闭按钮。
+- 分栏展开再还原时保留原宽度。320 px 窄窗中，标签列表可以横向滚动，工具栏按钮留在可视范围内。
+- 文件缺失时保留错误详情和重新检查入口。按 Delete 关闭标签后，焦点回到相邻文件。
+
+## 设置与业务页面
+
+[页面示例和维护入口](components/dashboard.md)归纳了 Phase 3 的职责划分。[双主题检查](../../../apps/dashboard/test/behavior/gallery-dashboard.cjs)直接使用桌面组件，覆盖以下 LXE 交互。
+
+- 设置导航的选中背景使用 `--fill-selected`，键盘焦点使用 `--focus-shadow-inset`。长标题截断后保留未保存圆点。搜索命中项在页名下方显示目标名称。有改动的区域才显示取消和保存按钮。保存模型凭据时，工作区的保存按钮暂时禁用。
+- 同名模型按凭据来源区分。浏览一个不可用的云端版本时，本机卡片保持原选择。
+- 技能任务的多选项选中后使用 `--accent`。清空示例店铺后，字段旁显示错误。
+- 活动图表切换为折线后仍能用方向键逐日查看，按 Esc 收起提示。
+
 ## 工具调用条
 
-会话中每次工具调用占一行，依次显示动作、参数和状态图标。相邻调用合在一个圆角细线框里，行与行之间一条细线；展开的详情留在框内，和所在行之间不加线。失败时，动作名和状态图标变红。五种执行状态都支持鼠标点击，也可以用 Tab 聚焦、按 Enter 展开。悬停时文字提亮，指向参数可以查看完整值。
+会话中每次工具调用占一行，依次显示动作和参数。运行时亮光从左向右扫过动作名和参数预览，完成后停止，失败时动作名变红。指向动作名可以查看执行状态，指向参数可以查看完整值。相邻的工具和思考行共用一个圆角细线框，行与行之间有一条细线。点击整行或用 Tab 聚焦后按 Enter，详情就在这一行下方展开。
+
+单独出现的思考与工具摘要共用字号和高度，预览贴近「思考」标题，点开后下方显示正文卡片。相邻的工具调用、查看图片与思考共用一行摘要。执行时展开，结束后收起。点摘要可查看每一步，点看图行可展开缩略图。摘要中的文件名用主文字色，失败次数在箭头旁标红。收起时，正在生成的思考仍显示实时预览。
 
 历史记录和流式调用使用相同的详情布局。展开后，超过 80 个字符或含换行的主参数会完整显示。其余简单参数用标签展示，长值和结构化参数排在下面。通用工具保留 JSON 预览，脚本保留代码预览。
 

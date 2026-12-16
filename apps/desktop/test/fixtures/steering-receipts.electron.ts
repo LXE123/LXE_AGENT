@@ -25,7 +25,8 @@ async function verify(root: string) {
   composition.syncRuntimeReadiness();
   const attachments = new DesktopConversationAttachmentService();
   const gateway: DesktopGateway = Object.assign(Object.create(DesktopGateway.prototype), {
-    runtime, composition, options: { attachments },
+    runtime: { ...runtime, dashboardCall: async () => ({ credential_source: "local", configured: true }) },
+    composition, options: { attachments },
   });
   const path = join(root, "note.txt");
   writeFileSync(path, "note");

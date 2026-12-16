@@ -64,10 +64,11 @@ app.whenReady().then(async () => {
         new Set([...document.querySelectorAll('.sent-file-card')].map(e=>e.getBoundingClientRect().top)).size===1,
         document.documentElement.scrollWidth<=innerWidth];
     })()`), [true, true, true, true]);
-    assert.deepEqual(await js(`[...document.querySelectorAll('.sent-file-card')].slice(0,2).map(card=>{
-      const box=card.getBoundingClientRect(),icon=card.querySelector('.input-attachment-file-icon'),image=icon.querySelector('img');
-      return [box.width,box.height,getComputedStyle(card).borderRadius,icon.getBoundingClientRect().width,image?.naturalWidth>0];
-    })`), [[224,54,"10px",40,true],[224,54,"10px",40,true]]);
+    assert.deepEqual(await js(`[...document.querySelectorAll('.sent-attachment')].slice(0,2).map(card=>{
+      const box=card.getBoundingClientRect(),icon=card.querySelector('.file-type-icon');
+      return [box.width,box.height,getComputedStyle(card).borderRadius,icon.getBoundingClientRect().width,
+        getComputedStyle(icon).fill,card.querySelector('.input-attachment-suffix').textContent];
+    })`), [[224,54,"12px",16,"none","XLS"],[224,54,"12px",16,"none","XLSX"]]);
     assert.equal(await js(`(()=>{const list=document.querySelector('.sent-file-list');list.scrollLeft=100;return list.scrollWidth>list.clientWidth && list.scrollLeft>0})()`), true);
     await js("document.querySelector('.sent-file-list').scrollLeft=0");
     await js("window.fixtureImageCount(4)");
@@ -75,7 +76,7 @@ app.whenReady().then(async () => {
     assert.deepEqual(await js(`[...document.querySelectorAll('.sent-image-tile')].map(tile=>{
       const image=tile.querySelector('img'), box=tile.getBoundingClientRect();
       return [box.width,box.height,getComputedStyle(tile).borderRadius,getComputedStyle(image).objectFit,getComputedStyle(image).objectPosition];
-    })`), Array.from({length:4},()=>[96,96,"10px","cover","50% 50%"]));
+    })`), Array.from({length:4},()=>[96,96,"12px","cover","50% 50%"]));
     writeFileSync("/tmp/lxe-sent-attachments-light.png", (await window.webContents.capturePage()).toPNG());
     await js("window.fixtureImageCount(2)");
     await waitFor("document.querySelectorAll('.sent-image-tile').length===2");

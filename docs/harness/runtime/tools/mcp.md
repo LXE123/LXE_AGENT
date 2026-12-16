@@ -96,12 +96,12 @@ DCR 注册结果在打开浏览器前独立写入 `mcp-auth.json` 的 `registrat
 | 文件 | 负责什么 | 不负责什么 |
 | --- | --- | --- |
 | `config.ts` | 读取和校验 JSON、展开占位符、写回开关、解析 HTTP 请求头 | 不选择文件存放位置，不保存运行状态 |
-| `connector.ts` | 封装 SDK，建立 stdio/HTTP 通信、协商协议、发现和调用工具、关闭连接、报告底层关闭 | 不重连、不注册 Agent 工具，不识别具体业务服务名 |
+| `connector.ts` | 封装 SDK，建立 stdio、HTTP 或 Host MCP 通信、协商协议、发现和调用工具、关闭连接、报告底层关闭 | 不重连、不注册 Agent 工具，不识别具体业务服务名 |
 | `manager.ts` | 启停服务器、维护状态、处理超时与取消、HTTP 启动短暂重试、手动重连、注册和移除工具 | 不读写配置文件，不在每个模型 step 反复重试失败连接 |
 | `shared-pool.ts` | 按连接参数复用客户端、合并并发启动、通知使用该连接的会话并回收连接 | 工具注册与调用权限由会话管理 |
 | `tool-adapter.ts` | 工具过滤、唯一命名、绑定原始工具名、转换调用结果与实际错误 | 不创建连接，不决定连接生命周期 |
 
-`apps/agent-cli/src/runtime-host.ts` 选择配置路径，调用同目录的 `managed-mcps.ts` 合并托管服务并管理其开关。宿主取得桌面和视频管道的启动参数后，立即从普通执行环境及 `process.env` 删除这些参数，管道凭据只传给对应的服务进程。
+`apps/agent-cli/src/runtime-host.ts` 选择配置路径，调用同目录的 `managed-mcps.ts` 合并托管服务并管理其开关。宿主取得桌面、图像和视频服务的管道启动参数后，立即从普通执行环境及 `process.env` 删除这些参数，管道凭据只传给对应的服务进程。Host MCP 复用现有的 JSON-RPC 通道，无需这些管道凭据。
 
 ## 会话持有运行状态
 
@@ -181,6 +181,8 @@ stdio 保留 SDK 原本的探测子进程机制，只记录 SDK 建连与工具�
 内置的 `imagegen` MCP 服务提供 `openai_imagegen` 和 `volcengine_imagegen` 两个工具，默认使用 `codemode` 暴露方式。每次调用返回模型名称和 PNG 文件路径，脚本可以把这个路径传给另一家供应商继续编辑。生成的图片可以在桌面端通过文件链接打开，也可以在右侧预览。
 
 独立的 `videogen` 服务通过 Code Mode 提供 `aliyun_videogen`。首次调用提交 HappyWan 任务并返回任务 ID；用同一个工具传入 ID 可以等待结果，并将成片保存到工作区的 `.lxeagent/artifacts/videos/`。桌面端通过专用本机管道按次提供北京地域的百炼凭据。七种用法和本地素材传递方式见[视频生成与编辑 Skill](../../../../skills/videogen/SKILL.md)。
+
+三个工具均可用 `filename` 指定本地文件名，目录由工作区决定，扩展名按实际格式补为 `.png` 或 `.mp4`。省略或清理后为空时使用本地时间命名，如 `图片-20261212-153300.png`。重名时从 `-2` 开始追加序号，实际路径以返回的 `path` 为准。视频只在提交时传入文件名，视频 MCP 在本地按工作区、百炼业务空间和任务 ID 缓存名字 24 小时，续查时只传 `task_id`。
 
 agentcli 在 `mcp_servers` 目录中列出当前平台已启用的 `codemode` 和 `deferred` 服务。每行给出命名空间、发现入口和一句简介，例如 `- mcp__lxe_desktop (codemode): Manage scheduled tasks in the desktop app.`。简介优先取配置 `connector_description` 的首行，其次取当前连接的服务端 instructions 首行。两者都为空时只列名称和入口。没有符合条件的服务时省略整段。
 

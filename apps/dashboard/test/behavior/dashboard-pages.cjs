@@ -17,7 +17,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     .map(call => call.operation).sort();
   await step('primary navigation, capability destinations and active-page query gates', async () => {
     await open('activity');
-    assert.equal(await js("document.querySelectorAll('.navigation-rail-button').length"), 6);
+    assert.equal(await js("document.querySelectorAll('.navigation-rail-button').length"), 5);
     assert.equal((await operations()).includes('models.list'), false);
     assert.equal((await operations()).includes('toolsets.list'), false);
     assert.equal(await js("document.querySelectorAll('.runtime-status-trigger').length"), 1);
@@ -104,11 +104,15 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
   await step('browser Back and Forward restore a workbench tool and the active capabilities view', async () => {
     await open('capabilities', '&platform=win32');
     await textClick('Models', '.workspace-view-header nav');
+    await click('.tab-sessions');
+    await focus('.reference-editor');
+    await win.webContents.insertText('Draft before Workbench');
+    await waitFor("document.querySelector('.reference-editor').textContent === 'Draft before Workbench'", 'draft entered');
     await click('.tab-workbench');
     await textClick('Settings & tools', '.workbench-index-header nav');
-    await textClick('Amazon AI performer tag', '.workbench-tool-grid');
-    await waitFor("Boolean(document.querySelector('#synthetic-performer-title'))", 'workbench tool visible');
-    assert.deepEqual(await js('history.state'), { section: 'workbench', view: 'synthetic-performer' });
+    await textClick('FBA templates & data sources', '.workbench-tool-grid');
+    await waitFor("Boolean(document.querySelector('#input-assets-title'))", 'workbench tool visible');
+    assert.deepEqual(await js('history.state'), { section: 'workbench', view: 'input-assets' });
     await click('.tab-capabilities');
     const models = "document.querySelector('.tab-capabilities[aria-current=page]') && document.querySelector('.model-card') && document.querySelector('.workspace-view-header nav [aria-current=page]')?.textContent === 'Models'";
     await waitFor(models, 'Models visible');
@@ -116,10 +120,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     await click('.tab-capabilities');
     assert.equal(await js('history.length'), length, 'reopening the current route adds no entry');
     await js('history.back()');
-    await waitFor("document.querySelector('.tab-workbench[aria-current=page]') && document.querySelector('#synthetic-performer-title')", 'Back restores workbench tool');
+    await waitFor("document.querySelector('.tab-workbench[aria-current=page]') && document.querySelector('#input-assets-title')", 'Back restores workbench tool');
     await js('history.forward()');
     await waitFor(models, 'Forward restores Models');
     assert.deepEqual(await js('history.state'), { section: 'capabilities', view: 'models' });
+    assert.equal(await js("document.querySelectorAll('.tab-workbench').length"), 0);
+    await click('.tab-sessions');
+    await waitFor("document.querySelector('.reference-editor')?.textContent === 'Draft before Workbench'", 'returning Home restores the draft');
   });
   await step('runtime status works in an existing conversation and restores focus on Escape', async () => {
     await open('sessions');
@@ -301,7 +308,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal(sidebar.paths.length, 3);
     await load('?app=1&complete=false');
     await waitFor("Boolean(document.querySelector('.desktop-onboarding-mark svg'))", 'onboarding');
-    assert.deepEqual((await drawn('.desktop-onboarding-mark svg')).paths, sidebar.paths);
+    assert.equal(await js("document.querySelectorAll('.desktop-onboarding-mark .brand-pose').length"), 3);
+    assert.deepEqual((await drawn('.desktop-onboarding-mark svg > g:nth-child(2)')).paths, sidebar.paths);
     await load('?contracts=1&language=zh'); await js('behavior.mountFailure()'); await settle();
     assert.deepEqual((await drawn('.desktop-fatal-mark svg')).paths, sidebar.paths);
     for (const theme of ["light", "dark"]) {
@@ -323,12 +331,117 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     }
     assert.equal(await js("document.querySelector('.desktop-fatal').getAttribute('role')"),'alert');
   });
+  async function captureCompanions(name) {
+    const dir = process.env.LXE_OVERVIEW_SCREENSHOTS;
+    if (!dir) return;
+    require("node:fs").mkdirSync(dir, { recursive: true });
+    await js("Promise.allSettled(document.querySelector('.desktop-settings-modal').getAnimations({subtree:true}).map(a => a.finished))");
+    const image = await win.webContents.capturePage();
+    require("node:fs").writeFileSync(require("node:path").join(dir, name + ".png"), image.toPNG());
+  }
+  async function clickArtwork(selector) {
+    await realClick(selector);
+    const hovered = `document.querySelector('${selector}:hover')`;
+    await waitFor(`${hovered}?.getAnimations().length === 0`, `hover settled on ${selector}`);
+    assert.equal(await js(`getComputedStyle(${hovered}).backgroundColor`), 'rgba(0, 0, 0, 0)', selector);
+  }
+  await step('six companions keep independent looks, respond to keyboard and stop when animations are off', async () => {
+    await settings();
+    await textClick('Appearance', '.desktop-settings-nav');
+    await captureCompanions('appearance');
+    const mark = "document.querySelector('.companion-sample .brand-mark')";
+    const choose = value => click(`.desktop-companions input[value="${value}"]`);
+    assert.equal(await js("document.querySelectorAll('.companion-option .brand-mark').length"), 6);
+    await focus('.desktop-companions input[value="x"]');
+    await key('Right');
+    assert.equal(await js(`${mark}.dataset.shape`), 'e');
+    for (const shape of ['l', 'x', 'e', 'pudding', 'flower', 'comma']) {
+      await choose(shape);
+      assert.equal(await js(`${mark}.dataset.shape`), shape);
+      assert.equal(await js(`document.querySelector('.conversation-companion .brand-mark').dataset.shape`), shape);
+      assert.equal(await js(`document.querySelector('.sidebar-status-icon .brand-mark').dataset.shape`), 'x');
+    }
+    await choose('peek'); await choose('orange');
+    await choose('l');
+    assert.equal(await js(`${mark}.dataset.color`), 'blue');
+    await choose('comma');
+    assert.deepEqual(await js(`[${mark}.dataset.eyes, ${mark}.dataset.color]`), ['peek', 'orange']);
+    const motion = '[data-setting="motion"] [role=radiogroup]';
+    const selected = `document.querySelector('${motion} input:checked')?.value`;
+    const selectMotion = value => click(`${motion} input[value="${value}"]`);
+    assert.deepEqual(await js(`Array.from(document.querySelectorAll('${motion} input'), input => input.value)`), ['system', 'on', 'off']);
+    assert.equal(await js(selected), 'on');
+    assert.equal(await js("document.documentElement.dataset.motion"), 'on');
+    await clickArtwork('.companion-sample button');
+    assert.equal(await js(`${mark}.getAnimations({subtree:true}).length > 0`), await js("!document.hidden"));
+    await selectMotion('off');
+    assert.equal(await js(`${mark}.getAnimations({subtree:true}).length`), 0);
+    assert.equal(await js("document.querySelector('.companion-sample button')"), null);
+    assert.equal(await js("localStorage.getItem('lxe.window.main.motion.v1')"), 'off');
+    await open('sessions', '&keepPreferences=1');
+    assert.equal(await js("document.documentElement.dataset.motion"), 'off');
+    await click('.sidebar-settings-button');
+    await textClick('Appearance', '.desktop-settings-nav');
+    assert.equal(await js(selected), 'off');
+    const media = value => win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',
+      { features: [{ name: 'prefers-reduced-motion', value }] });
+    win.webContents.debugger.attach('1.3');
+    try {
+      await media('reduce');
+      await selectMotion('system');
+      assert.equal(await js(selected), 'system');
+      assert.equal(await js("document.documentElement.dataset.motion"), 'off');
+      await media('no-preference');
+      await waitFor("document.documentElement.dataset.motion === 'on' && !!document.querySelector('.companion-sample button')", 'system enables motion live');
+      await media('reduce');
+      await waitFor("document.documentElement.dataset.motion === 'off' && !document.querySelector('.companion-sample button')", 'system stops motion live');
+      assert.equal(await js(selected), 'system');
+      assert.equal(await js("localStorage.getItem('lxe.window.main.motion.v1')"), 'system');
+      await selectMotion('on');
+      assert.equal(await js("document.documentElement.dataset.motion"), 'on');
+    } finally { win.webContents.debugger.detach(); }
+    assert.equal(await js("localStorage.getItem('lxe.window.main.motion.v1')"), 'on');
+    assert.ok(await js("!!document.querySelector('.companion-sample button')"));
+    await choose('comma');
+    await choose('squeeze'); await choose('lime'); await choose('x');
+  });
   await step('settings navigation shows real status, version and an independently scrolling body', async () => {
     await settings();
-    assert.equal(await js("document.querySelector('.desktop-version').textContent"), 'vfixture');
+    assert.equal(await js("Boolean(document.querySelector('.desktop-settings-modal footer, .desktop-settings-nav .language-switch'))"), false);
+    assert.equal(await js("document.querySelector('.desktop-settings-content h3').textContent"), 'General');
+    await textClick('About LXE', '.desktop-settings-nav');
+    assert.equal(await js("document.querySelector('.desktop-about-panel .desktop-version').textContent"), 'vfixture');
+    assert.equal(await js("document.querySelectorAll('.desktop-portrait .brand-pose').length"), 3);
+    await clickArtwork('.desktop-about-family button');
+    assert.equal(await js("document.querySelectorAll('.desktop-portrait .brand-pose').length"), 6);
+    await captureCompanions('about');
+    await click('.desktop-about-family button');
+    assert.equal(await js("document.querySelectorAll('.desktop-portrait .brand-pose').length"), 3);
+    await textClick('Runtime status', '.desktop-settings-nav');
+    assert.equal(await js("Boolean(document.querySelector('.desktop-version, .lxe-update-manual'))"), false);
     assert.equal(await js("Boolean(document.querySelector('.desktop-status-panel > .ui-notice[data-tone=danger]'))"), false);
     await js("behavior.setHealth({gateway:'error',message:'EIO: fixture gateway failed',version:''})");
     await waitFor("document.querySelector('.desktop-status-panel > .ui-notice[data-tone=danger]')?.textContent==='EIO: fixture gateway failed'", 'actual status error');
+    await js("behavior.ui.fail('restartAgent', true)");
+    await click('.desktop-restart-button');
+    await waitFor("document.querySelector('.desktop-settings-feedback')?.textContent==='EACCES: fixture restartAgent denied'", 'distinct restart error');
+    await js("behavior.setHealth({message:'EACCES: fixture restartAgent denied'}); behavior.ui.fail('restartAgent', false)");
+    await waitFor("document.querySelector('.desktop-status-panel > .ui-notice[data-tone=danger]')?.textContent==='EACCES: fixture restartAgent denied'", 'restart error in health');
+    assert.equal(await js("document.querySelectorAll('.desktop-settings-content .ui-notice[data-tone=danger]').length"), 1);
+    await js("behavior.setHealth({gateway:'ready',agent_cli:'starting',message:''})");
+    await waitFor("document.querySelector('.desktop-settings-feedback')?.textContent==='EACCES: fixture restartAgent denied'", 'agent still starting');
+    await js("behavior.setHealth({agent_cli:'ready'})");
+    const noErrors = "!document.querySelector('.desktop-settings-content .ui-notice[data-tone=danger]')";
+    await waitFor(noErrors, 'recovered runtime clears restart error');
+
+    await js("behavior.ui.hold('restartAgent'); behavior.ui.fail('restartAgent', true)");
+    await click('.desktop-restart-button');
+    await waitFor("document.querySelector('.desktop-restart-button')?.disabled", 'restart pending');
+    await js("behavior.setHealth({agent_cli:'starting'}); behavior.setHealth({agent_cli:'ready'}); behavior.ui.release('restartAgent')");
+    await waitFor("document.querySelector('.desktop-restart-button')?.disabled===false", 'late restart rejection');
+    assert.ok(await js(noErrors), 'late rejection must not restore an obsolete error');
+    await js("behavior.ui.fail('restartAgent', false)");
+    await textClick('About LXE', '.desktop-settings-nav');
     assert.equal(await js("document.querySelector('.desktop-version').textContent"), '—');
     const nav = await js("Array.from(document.querySelectorAll('.desktop-settings-nav-item')).map(e=>e.textContent)");
     assert.ok(nav.length >= 7);
@@ -336,7 +449,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
       await js(`document.querySelectorAll('.desktop-settings-nav-item')[${i}].click()`); await settle();
       assert.equal(await js("document.querySelectorAll('.desktop-settings-nav [aria-current=page]').length"), 1);
     }
-    await textClick('Model settings', '.desktop-settings-nav');
+    await textClick('Models & balance', '.desktop-settings-nav');
     await win.setSize(960,640); await settle();
     const geometry = await js(`(() => { const el=document.querySelector('.desktop-settings-content'); const close=document.querySelector('.desktop-settings-dismiss');
       const top=close.getBoundingClientRect().top; el.scrollTop=el.scrollHeight; return {scroll:el.scrollTop,top,after:close.getBoundingClientRect().top,overflow:getComputedStyle(el).overflowY}; })()`);
@@ -409,6 +522,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal(await js("document.querySelector('.desktop-cloud-advanced').open"), false);
     await click('.desktop-cloud-import');
     assert.equal(await js("document.querySelector('.desktop-cloud-advanced').open && document.activeElement.matches('.desktop-cloud-enrollment')"), true);
+    await textClick('Models & balance', '.desktop-settings-nav');
+    await click('.desktop-models-advanced summary');
     const clear = '.desktop-cloud-cache button';
     const dialog = '.desktop-confirm-dialog:modal';
     const clearCalls = async () => (await operations()).filter(op => op === 'clearCloudModelCache').length;
@@ -424,48 +539,56 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal(await clearCalls(), 1);
     assert.equal(await js(`document.querySelector('${clear}').disabled`), true);
     await js("behavior.ui.release('clearCloudModelCache')");
-    await waitFor("document.querySelector('.desktop-cloud-advanced [role=alert]')?.textContent.includes('EACCES: fixture clearCloudModelCache denied')", 'cache error');
+    await waitFor("document.querySelector('.desktop-models-advanced [role=alert]')?.textContent.includes('EACCES: fixture clearCloudModelCache denied')", 'cache error');
     assert.equal(await js(`document.querySelector('${clear}').disabled`), false);
   });
   await step('local credential save holds input, preserves real failure and allows retry', async () => {
-    await settings(); await textClick('Model settings', '.desktop-settings-nav');
+    await settings(); await textClick('Models & balance', '.desktop-settings-nav');
     await waitFor("Boolean(document.querySelector('.desktop-local-model-card'))", 'local credential form');
     assert.ok(await js("document.querySelector('.desktop-local-auth-path').textContent.includes('/data/var/config/auth.json')"));
+    const kimi = '.desktop-credential[data-provider=kimi_coding] button';
+    const deepseek = '.desktop-credential[data-provider=deepseek] button';
+    await click(kimi);
     assert.ok(await js("document.querySelector('.desktop-local-model-warning').textContent.length>0"));
     const input = '.desktop-local-model-card input[type=password]';
+    const dot = '.desktop-settings-nav-item.active .desktop-settings-dirty-dot';
+    assert.equal(await js("document.querySelector('.desktop-settings-modal button[type=submit]')"), null);
     await focus(input); await win.webContents.insertText('fixture-only-key');
+    await waitFor(`Boolean(document.querySelector('${dot}'))`, 'pending key marked');
+    assert.equal(await js("document.querySelectorAll('.desktop-settings-modal button[type=submit]').length"), 1);
+    await click('.desktop-settings-dismiss');
+    await waitFor("document.querySelector('.desktop-confirm-dialog:modal')", 'confirm before discarding key');
+    await click('.desktop-confirm-dialog [data-autofocus]');
+    await click(deepseek);
+    assert.equal(await js(`document.querySelector('${input}').value`), '');
+    await focus(input); await win.webContents.insertText('other-draft');
+    await click(kimi);
+    assert.equal(await js(`document.querySelector('${input}').value`), 'fixture-only-key');
     await js("behavior.ui.hold('saveLocalModelCredential');behavior.ui.fail('saveLocalModelCredential',true)");
-    await click('.desktop-local-model-actions .desktop-primary-button');
-    assert.equal(await js(`document.querySelector('${input}').disabled`), true);
+    await click('.desktop-credential-editor button[type=submit]');
+    assert.equal(await js(`document.querySelector('${input}').matches(':disabled')`), true);
     await js("behavior.ui.release('saveLocalModelCredential')");
     await waitFor("document.body.textContent.includes('EACCES: fixture saveLocalModelCredential denied')", 'credential failure');
+    assert.ok(await js(`Boolean(document.querySelector('${dot}'))`));
     assert.equal(await js(`document.querySelector('${input}').value`), 'fixture-only-key');
     await js("behavior.ui.fail('saveLocalModelCredential',false)");
-    await click('.desktop-local-model-actions .desktop-primary-button');
+    await click('.desktop-credential-editor button[type=submit]');
     await waitFor(`document.querySelector('${input}').value===''`, 'saved credential input cleared');
+    assert.equal(await js(`Boolean(document.querySelector('${dot}'))`), true);
+    await click(deepseek);
+    assert.equal(await js(`document.querySelector('${input}').value`), 'other-draft');
+    await click('.desktop-credential-editor .desktop-cancel-changes');
+    assert.equal(await js(`Boolean(document.querySelector('${dot}'))`), false);
+    assert.equal(await js("Boolean(document.querySelector('.desktop-credential-editor button[type=submit]'))"), false);
+    await click(kimi);
+    await click('.desktop-credential-editor .desktop-settings-danger summary');
+    await click('.desktop-credential-editor [data-variant=danger]');
+    await waitFor("document.querySelector('.desktop-confirm-dialog:modal h2')?.textContent.includes('Kimi Coding')", 'explicit provider deletion');
+    assert.equal((await state()).calls.some(c => c.operation === 'deleteLocalModelCredential'), false);
+    await click('.desktop-confirm-dialog button[data-variant=danger]');
+    await waitFor("!document.querySelector('.desktop-credential-editor .desktop-settings-danger')", 'provider removed');
+    assert.deepEqual((await state()).calls.filter(c => c.operation === 'deleteLocalModelCredential').map(c => c.input), ['kimi_coding']);
     assert.deepEqual((await state()).calls.filter(c => c.operation === 'saveLocalModelCredential').map(c => c.input),
       [{provider:'kimi_coding',api_key:'fixture-only-key'},{provider:'kimi_coding',api_key:'fixture-only-key'}]);
-  });
-  await step('workbench sends opaque handles and releases task subscription on navigation', async () => {
-    await open('workbench', '&platform=win32');
-    await textClick('Settings & tools', '.workbench-index-header nav');
-    await textClick('Amazon AI performer tag', '.workbench-tool-grid');
-    await waitFor("Boolean(document.querySelector('#synthetic-performer-title'))", 'media workbench');
-    assert.equal((await js('behavior.ui.listeners()')).task, 1);
-    await click('.workbench-source-actions button:first-child');
-    await click('.workbench-primary-button');
-    await waitFor("document.querySelector('.workbench-page').textContent.includes('sample.png')", 'task running');
-    assert.deepEqual((await state()).calls.find(c=>c.operation==='startSyntheticPerformerTask').input,
-      {action:'scan',selection_id:'source-handle',recursive:false});
-    await textClick('Cancel task', '.workbench-page');
-    assert.equal((await state()).calls.find(c=>c.operation==='cancelSyntheticPerformerTask').input, 'task-handle');
-    await click('.workbench-primary-button'); await js('behavior.ui.completeTask()'); await settle();
-    await textClick('Select output folder', '.workbench-page');
-    await textClick('Create media copies', '.workbench-page');
-    await js('behavior.ui.completeTask()'); await settle();
-    await textClick('Open output folder', '.workbench-page');
-    assert.equal((await state()).calls.find(c=>c.operation==='openSyntheticPerformerOutput').input, 'task-handle');
-    await click('.tab-sessions');
-    assert.equal((await js('behavior.ui.listeners()')).task, 0);
   });
 };

@@ -1,28 +1,102 @@
-/* Tool chrome shares CDS surfaces and ink. Syntax colors belong to the shared
+/* Process cards share CDS surfaces and ink. Syntax colors belong to the shared
    conversation code palette in styles.css, independent of these UI tokens. */
-.conversation-feed [data-tool-joins-next] .tool-op-list {
+.conversation-feed [data-tool-joins-next] .process-card {
   border-bottom-width: 0;
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
-.conversation-feed [data-tool-joins-previous] .tool-op-list {
+.conversation-feed [data-tool-joins-previous] .process-card {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
-.tool-turn-group.conversation-chrome-theme .tool-op-name {
+.process-card.conversation-chrome-theme .process-summary {
   color: var(--text-muted);
 }
-.tool-turn-group.conversation-chrome-theme .tool-op-argument {
+.process-card.conversation-chrome-theme .process-summary:is(:hover, :focus-visible) {
   color: var(--text-soft);
 }
-.tool-turn-group.conversation-chrome-theme .tool-op:not(.state-error) .tool-op-summary:not(:disabled):is(:hover, :focus-visible) .tool-op-name {
-  color: var(--text-soft);
-}
-.tool-turn-group.conversation-chrome-theme .tool-op-summary:not(:disabled):is(:hover, :focus-visible) .tool-op-argument {
+.process-card.conversation-chrome-theme .process-summary:is(:hover, :focus-visible) :is(.tool-op-argument, .thinking-preview) {
   color: var(--text);
 }
-.tool-turn-group.conversation-chrome-theme .tool-op.state-error .tool-op-name {
+.conversation-chrome-theme .state-error .thinking-name,
+.conversation-chrome-theme .state-error .thinking-preview,
+.process-card.conversation-chrome-theme .state-error .tool-op-name {
   color: var(--danger);
+}
+.tool-summary-toggle {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  min-height: var(--control-sm);
+  gap: var(--space-6);
+  padding: var(--space-4) 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  font: inherit;
+  font-size: var(--font-size-ui);
+  cursor: pointer;
+}
+.tool-summary-toggle .process-name { font-weight: inherit; }
+.thinking-summary { text-align: start; }
+.thinking-standalone .thinking-summary { width: 100%; }
+.thinking-summary[aria-expanded="true"] { padding: 0; }
+.thinking-body { width: 100%; user-select: text; }
+.process-card .thinking-body { padding: var(--space-8); }
+.thinking-standalone .thinking-preview { color: color-mix(in srgb, var(--text-soft) 85%, transparent); }
+.thinking-standalone .thinking-summary:is(:hover, :focus-visible) .thinking-preview { color: var(--text-soft); }
+.tool-standalone .process-summary-line { gap: var(--space-4); }
+.tool-standalone .tool-op:not(.state-running) .tool-op-argument {
+  font: inherit;
+  color: var(--text);
+}
+.tool-standalone .tool-op-body,
+.thinking-standalone .thinking-body {
+  margin-block: var(--space-6) var(--space-8);
+  padding: var(--space-10);
+  gap: var(--space-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.tool-standalone .code-block:not(.tool-result-full) {
+  padding: var(--space-8) var(--space-10);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.tool-standalone .tool-result-full {
+  padding: var(--space-4) var(--space-10);
+  color: var(--text-soft);
+}
+.tool-batch-copy, .live-progress-copy {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.tool-batch-copy bdi { color: var(--text); }
+.tool-summary-toggle > svg { flex: none; }
+.tool-batch-failures {
+  flex: none;
+  color: var(--danger);
+  font-size: var(--font-size-small);
+}
+
+/* Fade only clipped previews. Keep the disclosure and errors outside the mask. */
+:is(.tool-op-argument, .thinking-preview, .tool-batch-copy, .live-progress-copy) {
+  container-type: scroll-state;
+  text-align: start;
+}
+:is(.tool-op-argument, .thinking-preview, .tool-batch-copy, .live-progress-copy) > span {
+  display: block;
+}
+@container scroll-state(scrollable: inline-end) {
+  :is(.tool-op-argument, .thinking-preview, .tool-batch-copy, .live-progress-copy) > span {
+    mask-image: linear-gradient(to right, black calc(100% - 3em), transparent);
+  }
+  :is(.tool-op-argument, .thinking-preview, .tool-batch-copy, .live-progress-copy):dir(rtl) > span {
+    mask-image: linear-gradient(to left, black calc(100% - 3em), transparent);
+  }
 }
 
 .conversation-compaction-marker.conversation-chrome-theme {
@@ -32,23 +106,78 @@
 
 /* Transcript disclosures share color feedback; process errors keep their status color. */
 .live-progress-status.conversation-chrome-theme,
-:is(.conversation-process-toggle, .image-view-summary).conversation-chrome-theme {
+.tool-summary-toggle {
   color: var(--text-soft);
 }
-:is(.conversation-process-toggle, .image-view-summary).conversation-chrome-theme {
-  cursor: default;
-}
-.conversation-process-toggle.conversation-chrome-theme > .live-progress-status:not(.state-error) {
-  color: inherit;
-}
-:is(.conversation-process-toggle, .image-view-summary).conversation-chrome-theme:is(:hover, :focus-visible) {
+.tool-summary-toggle:is(:hover, :focus-visible) {
   color: var(--text);
-}
-.conversation-process-toggle.conversation-chrome-theme:is(:hover, :focus-visible) .live-progress-elapsed {
-  color: inherit;
 }
 .live-progress-status.conversation-chrome-theme.state-error {
   color: var(--danger);
+}
+
+.process-sweep, .process-sweep-mask { display: contents; }
+@media (forced-colors: none) {
+  :where(:root:not([data-motion="off"])) {
+    /* Padding extends the mask without rounding the text width down and
+       clipping short labels. Counter-translate the text by the same distance. */
+    .process-sweep {
+      display: block;
+      min-width: 0;
+      overflow: clip;
+      --sweep-scale: 2.3;
+      --sweep-rest: color-mix(in srgb, var(--text) 72%, transparent);
+      --sweep-motion: process-row-shimmer calc(64 * var(--activity-frame)) steps(48) infinite;
+    }
+    .process-sweep-mask {
+      display: block;
+      --sweep-distance: calc(100% * (var(--sweep-scale) - 1));
+      padding-right: var(--sweep-distance);
+      margin-right: calc(-1 * var(--sweep-distance));
+      mask-image: linear-gradient(to right, var(--sweep-rest) 43.5%, black 49.5% 50.5%, var(--sweep-rest) 56.5%);
+      --sweep-from: calc(100% / var(--sweep-scale) - 100%);
+    }
+    .process-sweep-mask > span {
+      --sweep-from: var(--sweep-distance);
+    }
+    .process-sweep-mask, .process-sweep-mask > span {
+      animation: var(--sweep-motion);
+    }
+    .process-sweep-mask > .process-summary-line,
+    .process-sweep-mask > .tool-batch-copy {
+      color: color-mix(in srgb, var(--text) 85%, currentColor);
+    }
+    .state-running .tool-op-argument {
+      color: color-mix(in srgb, var(--text) 70%, var(--text-soft));
+    }
+    .conversation-chrome-theme .state-running .thinking-preview {
+      color: color-mix(in srgb, var(--text) 55%, var(--text-soft));
+    }
+    .process-summary:is(:hover, :focus-visible) .process-sweep {
+      --sweep-rest: color-mix(in srgb, var(--text) 88%, transparent);
+    }
+    .progress-sweep {
+      --sweep-scale: 2.6;
+      --sweep-rest: color-mix(in srgb, var(--text) 65%, transparent);
+      --sweep-motion: process-label-shimmer calc(40 * var(--activity-frame)) steps(20) infinite;
+      color: var(--text);
+    }
+    .progress-sweep .process-sweep-mask {
+      mask-image: linear-gradient(to right, var(--sweep-rest) 39%, black 49% 51%, var(--sweep-rest) 61%);
+    }
+  }
+}
+@keyframes process-row-shimmer {
+  from { transform: translateX(var(--sweep-from)); }
+  75%, 100% { transform: translateX(0); }
+}
+@keyframes process-label-shimmer {
+  from { transform: translateX(var(--sweep-from)); }
+  50%, 100% { transform: translateX(0); }
+}
+
+.tool-summary-toggle > svg:last-child {
+  transition: transform var(--duration-base) var(--ease-out);
 }
 
 /* A quiet, flat user-message surface; references and metadata inherit the
@@ -89,6 +218,15 @@
   border-color: var(--border);
   color: var(--text);
 }
+.conversation-jump-latest {
+  transition: opacity var(--duration-fast) var(--ease-out), translate var(--duration-base) var(--ease-out);
+  @starting-style { opacity: 0; translate: 0 var(--space-4); }
+}
+.conversation-jump-latest[inert] {
+  opacity: 0;
+  translate: 0 var(--space-4);
+  transition-duration: var(--duration-fast);
+}
 .conversation-jump-latest.conversation-chrome-theme:hover {
   background: color-mix(in srgb, var(--surface-popover) 95%, var(--text));
   border-color: var(--border-strong);
@@ -103,6 +241,10 @@
 .conversation-chrome-theme .file-open-split .file-open-part:hover:not(:disabled) { background: var(--fill); }
 
 .workspace-actions-menu { min-width: min(180px, calc(100vw - var(--space-16))); }
-.answer-footer .message-meta.role-assistant { color: var(--text-muted); }
-.answer-footer .message-meta.role-assistant { gap: var(--space-2); min-height: 24px; }
-.answer-footer .message-meta time { margin-inline-start: var(--space-4); }
+.answer-footer .message-meta.role-assistant {
+  color: var(--text-muted);
+  gap: var(--space-2);
+  min-height: 24px;
+  flex-wrap: wrap;
+}
+.answer-footer .message-meta time { margin-inline-start: var(--space-4); white-space: nowrap; }

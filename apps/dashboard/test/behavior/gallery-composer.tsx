@@ -135,7 +135,7 @@ export function ComposerSample({ theme }: { theme: string }) {
         runtimeReady={runtimeReady} runtimeUnavailableMessage="Gateway 或 Agent 尚未就绪"
         currentModel={runtimeReady && !setup ? { ...model, thinking_state: { ...model.thinking_state, level } } : null}
         models={runtimeReady && !setup ? models : []} modelLoading={false} modelSaving={false} thinkingSaving={false}
-        modelSetup={setup ? { signedIn: false, openSettings: () => change("idle", "已模拟配置模型") } : undefined}
+        modelSetup={setup ? { signedIn: false, mediaKeysOnly: false, openSettings: () => change("idle", "已模拟配置模型") } : undefined}
         onModelChange={(_, name) => setModel(models.find(row => row.model === name)!)} onThinkingLevelChange={setLevel}
         onStop={async () => change("idle", "任务已停止")}
         onSend={async (_, files) => {

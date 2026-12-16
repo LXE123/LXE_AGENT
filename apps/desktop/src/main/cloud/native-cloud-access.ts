@@ -6,6 +6,7 @@ import { CloudHttpError } from "./cloud-errors";
 import { CloudContextError, contextDiagnostic } from "./cloud-context";
 import { sameObservedDevice } from "./rules/cloud-permissions";
 import { managedLlmTargetSupported, parseManagedLlmCredential } from "./rules/managed-llm";
+import { type MediaTarget, publishedMedia } from "./media";
 import type { NativeCloudClient } from "./native-cloud-client";
 
 export class NativeIdentityChanged extends Error {}
@@ -17,6 +18,7 @@ export class NativeCloudAccess {
   private controller: AbortController | undefined;
   private device: DesktopObservedDevice | null = null;
   private epoch = 0;
+  private targets: MediaTarget[] = [];
   constructor(private readonly options: {
     config: DesktopConfigStore; client: NativeCloudClient; logger: Logger; llmConfigRoot: string;
     now: () => number; changed: (value: ManagedLlmCredential | null) => Promise<void> | void;
@@ -27,7 +29,8 @@ export class NativeCloudAccess {
   state(): DesktopNativeCloudAccess { return { ...this.value }; }
   cancel(): void {
     this.epoch++; this.controller?.abort(); this.controller = undefined;
-    this.value = { ...this.value, status: "pending", is_admin: false };
+    this.targets = [];
+    this.value = { ...this.value, media: [], status: "pending", is_admin: false };
   }
   private async save(state: ManagedLlmState, device: DesktopObservedDevice): Promise<void> {
     const previous = this.options.config.managedLlmState();
@@ -72,6 +75,9 @@ export class NativeCloudAccess {
       if (status.response_schema !== "lxe.device-access.v1"
         || !["administrator", "member"].includes(status.management_role)
         || !Number.isSafeInteger(status.management_version) || status.management_version < 1) throw new Error("Invalid native cloud status");
+      const targets = publishedMedia(status.managed_media_v1);
+      const media = [...new Set(targets.map(t => t.id))];
+      if (media.length) this.options.config.initializeMediaSources(media);
       const manifest = parseManagedManifest(status.managed_llm_v3 ?? status.managed_llm_v2);
       const cached = this.options.config.managedLlmState();
       const next: ManagedLlmState = { ...manifest, credentials: cached.credentials.filter(c =>
@@ -83,7 +89,8 @@ export class NativeCloudAccess {
       if (!deferManifest) {
         await this.save(next, device); assertCurrent();
       }
-      this.value = { ...this.value, status: "connected", is_admin: status.management_role === "administrator",
+      this.targets = targets;
+      this.value = { ...this.value, media, status: "connected", is_admin: status.management_role === "administrator",
         verified_at: Math.floor(this.options.now() / 1000), last_error: "", model_status: "unavailable" };
       let modelError: unknown;
       for (const model of manifest.models) {
@@ -143,6 +150,30 @@ export class NativeCloudAccess {
       http_status: error instanceof CloudHttpError || error instanceof CloudContextError ? error.httpStatus : undefined, error_code: error instanceof CloudHttpError ? error.detail.code : undefined,
       observed_error: error instanceof CloudHttpError ? error.detail.diagnostic : contextDiagnostic(error instanceof Error ? error.message : String(error)),
     });
+  }
+
+  async mediaCredential(target: MediaTarget, owner: DesktopObservedDevice, signal: AbortSignal) {
+    const device = this.device;
+    if (!device || !sameObservedDevice(device, owner) || !this.controller || this.value.status !== "connected") {
+      throw new Error("公司连接未就绪，请刷新权限后重试。");
+    }
+    const { kind, provider, model } = target;
+    if (!this.targets.some(t => t.kind === kind && t.provider === provider && t.model === model)) throw new Error("公司模型未发布或当前身份未授权，请刷新权限。");
+    const epoch = this.epoch;
+    const active = AbortSignal.any([signal, this.controller.signal]);
+    const query = new URLSearchParams({ kind, provider, model });
+    const result = record(await this.options.client.request(device.server_url,
+      "/api/v1/device-access/media-credential?" + query, active));
+    active.throwIfAborted();
+    if (this.epoch !== epoch) throw new NativeIdentityChanged("Media identity changed");
+    this.assertDevice(result?.device, device);
+    const item = record(result?.credential);
+    if (!item || item.kind !== kind || item.provider !== provider || item.model !== model || typeof item.api_key !== "string"
+      || !/^[!-~]{1,4096}$/u.test(item.api_key)
+      || (kind === "video" && (typeof item.workspace_id !== "string" || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(item.workspace_id)))) {
+      throw new Error("Invalid company media credential response");
+    }
+    return { apiKey: item.api_key as string, workspaceId: kind === "video" ? item.workspace_id as string : "" };
   }
 
   async handoff(target: "admin" | "erp"): Promise<string> {

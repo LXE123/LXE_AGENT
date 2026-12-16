@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactElement } from "react";
+import { Fragment, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { AutomationsPage } from "./features/automations/AutomationsPage";
 import { WorkbenchPage } from "./features/workbench/WorkbenchPage";
 import { ConversationPage } from "./features/sessions/ConversationPage";
@@ -7,7 +7,10 @@ import { ActivityPage } from "./features/stats/ActivityPage";
 import { TeamSkillsPage } from "./features/team-skills/view";
 import type { SessionWorkspace } from "./features/sessions/use-session-workspace";
 import type { UiText } from "./shared/i18n";
-import { DASHBOARD_SECTION_IDS, type DashboardRoute, type DashboardSection, type Navigate } from "./shared/navigation";
+import {
+  HOME_SHORTCUT_IDS, PRIMARY_NAV_IDS,
+  type DashboardRoute, type DashboardSection, type Navigate,
+} from "./shared/navigation";
 import { navigationIcons } from "./shared/navigation-icons";
 import type { DetailTarget } from "./shared/ui/detail-target";
 import { usePageQueryStatus, type QueryStatus, type ReportPageQueryStatus } from "./shared/use-page-query-status";
@@ -37,7 +40,6 @@ type PageDefinition = {
   icon: ReactElement;
   dividerBefore?: boolean;
   contentClassName: string;
-  sidebarAvailable?: boolean;
   focusClassName?: string;
   detailThemeClassName?: string;
   keepAlive?: boolean;
@@ -47,10 +49,9 @@ type PageDefinition = {
 
 export const dashboardPages: Record<DashboardSection, PageDefinition> = {
   sessions: {
-    label: t => t.nav.sessions,
+    label: t => t.nav.home,
     icon: navigationIcons.sessions,
     contentClassName: "content-panel-fill",
-    sidebarAvailable: true,
     focusClassName: "sessions-focus",
     showRefreshIndicator: false,
     render: ctx => <SessionsPage {...ctx} />,
@@ -59,10 +60,11 @@ export const dashboardPages: Record<DashboardSection, PageDefinition> = {
     label: t => t.nav.workbench,
     icon: navigationIcons.workbench,
     contentClassName: "workbench-theme",
-    render: ({ route, navigate, runtimeReady, assetSlots, workspace }) => route.section === "workbench" ? <WorkbenchPage
-      view={route.view} navigate={navigate}
+    keepAlive: true,
+    render: ({ route, navigate, runtimeReady, assetSlots, workspace }) => <WorkbenchPage
+      view={route.section === "workbench" ? route.view : undefined} navigate={navigate}
       ready={runtimeReady} assetSlots={assetSlots} defaultDirectory={workspace.sidebar.defaultDirectory}
-      onOpenSession={workspace.actions.openSessionRun} /> : null,
+      onOpenSession={workspace.actions.openSessionRun} />,
   },
   automations: {
     label: t => t.nav.automations,
@@ -99,9 +101,35 @@ export const dashboardPages: Record<DashboardSection, PageDefinition> = {
   },
 };
 
-export function dashboardRailItems(t: UiText) {
-  return DASHBOARD_SECTION_IDS.map(id => {
-    const { label, icon, dividerBefore } = dashboardPages[id];
-    return { id, label: label(t), icon, dividerBefore };
-  });
+function navigationItem<Id extends DashboardSection>(id: Id, t: UiText) {
+  const { label, icon, dividerBefore } = dashboardPages[id];
+  return { id, label: label(t), icon, dividerBefore };
+}
+
+export function dashboardNavigation(t: UiText) {
+  return PRIMARY_NAV_IDS.map(id => navigationItem(id, t));
+}
+
+export function homeNavigation(t: UiText) {
+  return HOME_SHORTCUT_IDS.map(id => navigationItem(id, t));
+}
+
+/** Only the active layout provides the canvas. Inactive layouts retain keepAlive state. */
+export function PagePanel({ ids, context, status }: {
+  ids: readonly DashboardSection[]; context: PageContext; status: ReactNode;
+}) {
+  const current = context.route.section;
+  const active = ids.includes(current);
+  return <section className={active ? "main-panel" : undefined} hidden={!active}>
+    <section className={active ? `content-panel ${dashboardPages[current].contentClassName}` : undefined}>
+      {active && status}
+      {ids.map(id => {
+        const page = dashboardPages[id];
+        const visible = id === current;
+        return visible || page.keepAlive
+          ? <Fragment key={id}>{page.render(context, visible)}</Fragment>
+          : null;
+      })}
+    </section>
+  </section>;
 }

@@ -47,6 +47,8 @@ export interface DesktopConfig {
   llm: {
     provider: DesktopModelProvider;
     credential_source: CredentialSource;
+    chat_source_selected?: boolean;
+    media_sources?: import("@lxe/desktop-protocol").MediaSources;
     last_local_provider: DesktopModelProvider;
     managed_target: ManagedLlmTarget;
     profiles: Record<DesktopModelProvider, {
@@ -269,9 +271,19 @@ export const parseSettings = (
   const llm = objectValue(value.llm);
   assertOnlyFields(
     llm,
-    ["provider", "credential_source", "last_local_provider", "managed_target", "profiles"],
+    ["provider", "credential_source", "last_local_provider", "managed_target", "profiles", "media_sources", "chat_source_selected"],
     "settings.llm",
   );
+  if (llm.chat_source_selected !== undefined && typeof llm.chat_source_selected !== "boolean") {
+    throw new Error("Invalid chat source selection");
+  }
+  if (llm.media_sources !== undefined) {
+    const sources = objectValue(llm.media_sources);
+    assertOnlyFields(sources, ["image", "openai_image", "video"], "settings.llm.media_sources");
+    if (sources !== llm.media_sources || Object.values(sources).some(v => v !== "local" && v !== "cloud")) {
+      throw new Error("Invalid media credential source");
+    }
+  }
   assertFieldTypes(llm, { provider: "string" }, "settings.llm");
   if (value.schema_version !== 4) {
     assertFieldTypes(llm, { credential_source: "string", last_local_provider: "string" }, "settings.llm");
@@ -418,6 +430,8 @@ export const parseConfig = (
     llm: {
       provider: normalizedProvider,
       credential_source: credentialSource,
+      ...(rawLlm.chat_source_selected === true ? { chat_source_selected: true } : {}),
+      ...(rawLlm.media_sources ? { media_sources: rawLlm.media_sources as NonNullable<DesktopConfig["llm"]["media_sources"]> } : {}),
       last_local_provider: lastLocalProvider,
       managed_target: (() => {
         const target = objectValue(rawLlm.managed_target);

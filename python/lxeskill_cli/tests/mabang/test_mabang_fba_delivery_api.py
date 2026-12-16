@@ -7,6 +7,7 @@ import logging
 import pytest
 
 from services.mabang.amazon.fba import batch_delivery
+from shared.filesystem import filesystem_path, read_bytes
 
 
 def _list_payload(rows: list[dict]) -> dict:
@@ -262,21 +263,41 @@ def test_each_fba_request_resolves_latest_token(monkeypatch) -> None:
     ]
 
 
-def test_download_csv_from_url_does_not_send_authorization(monkeypatch, tmp_path):
+def test_download_csv_from_url_does_not_send_authorization(monkeypatch, long_dir):
     fake_session = _FakeSession([_FakeResponse(body=b"sku,qty\nA,1\n")])
     monkeypatch.setattr(batch_delivery, "external_http_session", fake_session)
+    directory = long_dir / "发货单 CSV"
+    monkeypatch.setattr(batch_delivery.mabang_settings, "FBA_DELIVERY_CSV_DIR", str(directory))
 
     path = asyncio.run(
         batch_delivery.download_csv_from_url(
             "https://cos.example.test/file.csv",
             delivery_no="SP260508022",
             task_id=370502,
-            output_dir=tmp_path,
         )
     )
 
-    assert path.read_bytes() == b"sku,qty\nA,1\n"
+    assert path == directory / "SP260508022_370502.csv"
+    assert read_bytes(path) == b"sku,qty\nA,1\n"
     assert "Authorization" not in fake_session.calls[0].get("headers", {})
+
+
+def test_failed_csv_publish_keeps_previous_download(monkeypatch, long_dir):
+    path = long_dir / "SP260508022_370502.csv"
+    filesystem_path(path).write_bytes(b"previous")
+    monkeypatch.setattr(batch_delivery, "external_http_session", _FakeSession([_FakeResponse(body=b"new")]))
+
+    def refuse_replace(src, dst):
+        raise PermissionError(13, "destination is locked", str(dst))
+
+    monkeypatch.setattr("os.replace", refuse_replace)
+    with pytest.raises(PermissionError, match="destination is locked") as caught:
+        asyncio.run(batch_delivery.download_csv_from_url(
+            "https://cos.example.test/file.csv", delivery_no="SP260508022", task_id=370502, output_dir=long_dir,
+        ))
+    assert caught.value.filename == str(path)
+    assert read_bytes(path) == b"previous"
+    assert list(filesystem_path(long_dir).iterdir()) == [filesystem_path(path)]
 
 
 def test_download_fba_delivery_csv_refreshes_once_after_auth_failure(monkeypatch, tmp_path):

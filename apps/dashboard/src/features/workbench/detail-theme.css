@@ -1,5 +1,5 @@
 /* LXE workbench adaptation: CDS purpose colors and field states, with
-   continuous settings rows, numbered workflow steps and file version lists. */
+   continuous settings rows and file version lists. */
 .workbench-theme .workbench-detail {
   width: min(1040px, 100%); max-width: 1040px; min-width: 0;
   margin: 0 auto; gap: 0; font-size: var(--font-size-body-sm); container-type: inline-size;
@@ -41,7 +41,7 @@
   justify-self: start; margin: 0 0 var(--space-10) calc(var(--space-6) * -1);
 }
 .workbench-theme .workbench-detail-notice { margin-top: var(--space-16); }
-.workbench-theme .workbench-detail :is(.workbench-note, .workbench-disclaimer) {
+.workbench-theme .workbench-detail .workbench-note {
   margin: var(--space-20) 0 0; color: var(--text-soft); font-size: var(--font-size-small); line-height: var(--line-height-read);
 }
 
@@ -52,30 +52,6 @@
   border-radius: 0; background: transparent; box-shadow: none;
 }
 .workbench-theme .workbench-settings-actions { margin: 0; padding: var(--space-24) 0; }
-
-/* Media: restrained steps and status ink keep the files as the main content. */
-.workbench-theme .workbench-keyword {
-  justify-self: start; margin: 0; padding: 0; border: 0; border-radius: 0;
-  background: transparent; color: var(--text-soft); min-width: 0; overflow-wrap: anywhere;
-}
-.workbench-theme .workbench-keyword code { white-space: normal; }
-.workbench-theme .workbench-card {
-  min-width: 0; padding: var(--space-24) 0; gap: var(--space-20); border-bottom: 1px solid var(--border);
-}
-.workbench-theme .workbench-step-heading > span { background: var(--fill); color: var(--text-soft); font-weight: var(--font-weight-medium); }
-.workbench-theme .workbench-step-heading h3 { font-size: var(--font-size-body); font-weight: var(--font-weight-medium); }
-.workbench-source-content > svg { color: var(--text-soft); }
-.workbench-theme .workbench-source-actions strong { font-size: var(--font-size-body-sm); font-weight: var(--font-weight-medium); }
-.workbench-theme .workbench-source-actions small { font-size: var(--font-size-small); font-weight: var(--font-weight-regular); line-height: var(--line-height-read); }
-.workbench-theme .workbench-rescan-button { justify-self: start; }
-.workbench-theme .workbench-progress-track { background: var(--fill-strong); height: 4px; }
-.workbench-theme .workbench-counts { gap: 0; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
-.workbench-theme .workbench-counts > div { padding: var(--space-4) var(--space-16); border-left: 1px solid var(--border); gap: var(--space-6); }
-.workbench-theme .workbench-counts > div:first-child { padding-left: 0; border-left: 0; }
-.workbench-theme .workbench-counts strong { font-size: var(--font-size-title); font-weight: var(--font-weight-medium); font-variant-numeric: tabular-nums; }
-.workbench-theme .workbench-counts span { font-size: var(--font-size-small); }
-.workbench-theme .workbench-counts .status-failed strong { color: var(--danger); }
-.workbench-theme .workbench-platform-notice { margin-top: var(--space-20); }
 
 /* Assets: version labels and metadata carry hierarchy without nested cards. */
 .workbench-theme .asset-slot-list { gap: 0; min-width: 0; }
@@ -102,9 +78,6 @@
 @container (max-width: 620px) {
   .workbench-theme .workbench-detail-heading { align-items: flex-start; flex-wrap: wrap; gap: var(--space-12); }
   .workbench-theme .workbench-detail-heading h1 { font-size: var(--font-size-title-sm); }
-  .workbench-theme .workbench-source-actions { grid-template-columns: minmax(0, 1fr); }
-  .workbench-theme .workbench-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-20) 0; }
-  .workbench-theme .workbench-counts > div:nth-child(odd) { padding-left: 0; border-left: 0; }
   .workbench-theme .asset-slot-header { flex-wrap: wrap; gap: var(--space-12); }
   .workbench-theme .asset-slot-versions > div { grid-template-columns: 64px minmax(0, 1fr); gap: var(--space-12); }
 }

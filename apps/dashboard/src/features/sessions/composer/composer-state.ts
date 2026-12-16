@@ -1,4 +1,5 @@
 import type { DesktopConversationTurnPayload } from "../../../api/payloads";
+import { pendingRequest } from "../session-waiting";
 
 type ComposerContext = {
   runtimeReady: boolean;
@@ -8,9 +9,7 @@ type ComposerContext = {
 
 export function composerMode({ runtimeReady, hasApproval, hasQuestion }: ComposerContext) {
   if (!runtimeReady) return "offline";
-  if (hasApproval) return "approval";
-  if (hasQuestion) return "question";
-  return "compose";
+  return pendingRequest({ hasApproval, hasQuestion }) ?? "compose";
 }
 
 type ComposerInput = ComposerContext & {
@@ -21,6 +20,7 @@ type ComposerInput = ComposerContext & {
   hasAttachments: boolean;
   preparingAttachments: boolean;
   modelSetup: boolean;
+  mediaKeysOnly?: boolean;
   modelLoading: boolean;
   modelSelectable: boolean;
   modelSaving: boolean;
@@ -42,7 +42,7 @@ export function deriveComposerState(input: ComposerInput) {
   const action = mode === "approval" || mode === "question" ? null
     : canEdit && hasWork && !hasDraft && !input.preparingAttachments ? "stop" : "send";
   const placeholder = mode === "offline" ? "runtimeUnavailable"
-    : input.modelSetup ? "modelUnavailable"
+    : input.modelSetup ? (input.mediaKeysOnly ? "chatModelUnavailable" : "modelUnavailable")
     : input.activeState === "running" ? "steerPlaceholder" : "placeholder";
 
   return {

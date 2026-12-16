@@ -1,11 +1,12 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
 import { ExecutionPaths } from "@lxe/runtime/permissions/execution-paths";
 import type { harnessFetch } from "@lxe/runtime/network/fetch";
 import { createVideoService } from "../src/service";
 import { parseRequest } from "../src/request";
+import { videoTaskFilenames } from "../src/task-filenames";
 
 const url = "https://media.example/item";
 const first = { type: "first_frame", source: url };
@@ -17,7 +18,7 @@ const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 const key = "test-bailian-secret";
 function fixture(send: typeof harnessFetch) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "videogen-")));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "videogen-")));
   roots.push(root);
   const service = createVideoService(new ExecutionPaths(root), async () => ({ workspaceId: "ws-1", apiKey: key }), send, 0);
   const run = (input: unknown, mode: "workspace-write" | "read-only" = "workspace-write", signal = new AbortController().signal) =>
@@ -43,7 +44,7 @@ test.each([
       parameters: { ratio: "adaptive", duration: -1, resolution: "720P", audio: false, reference_task_type: type } });
     return reply("PENDING");
   });
-  expect(await run({ prompt: "手表", ...(media.length && { media }), audio: false,
+  expect(await run({ prompt: "手表", filename: "手表-展示", ...(media.length && { media }), audio: false,
     ...(["edit", "extend"].includes(type) && { task_type: type }) })).toEqual({ task_id: "task-a", model: "happywan", status: "PENDING" });
   expect(calls).toBe(1);
 });
@@ -102,8 +103,77 @@ test("resume polls without submitting and publishes only a successfully download
   });
   const result = await run({ task_id: "task-a" });
   expect(result.status).toBe("SUCCEEDED");
+  expect(basename(result.path!)).toMatch(/^视频-\d{8}-\d{6}\.mp4$/u);
   expect(readFileSync(result.path!, "utf8")).toBe("0000ftypisomfixture");
   expect(requests).toBe(3);
+});
+
+test("a named task survives a restart and a failed download without changing its ID or replacing files", async () => {
+  const { root, run } = fixture(async () => reply("PENDING"));
+  const submitted = await run({ prompt: "开盒", filename: "../手表-开盒.MP4" });
+  expect(submitted).toEqual({ task_id: "task-a", model: "happywan", status: "PENDING" });
+  let downloads = 0;
+  const resume = createVideoService(new ExecutionPaths(root), async () => ({ workspaceId: "ws-1", apiKey: key }), async url => {
+    if (String(url).endsWith("/tasks/task-a")) return reply("SUCCEEDED", { video_url: "https://video.example/result" });
+    expect(String(url)).toBe("https://video.example/result");
+    return new Response(++downloads === 1 ? "bad download" : "0000ftypisomfixture");
+  }, 0);
+  const poll = () => resume({ task_id: submitted.task_id }, { sessionId: "restarted", workspaceRoot: root, mode: "workspace-write" }, new AbortController().signal);
+  await expect(poll()).rejects.toThrow("MP4 file header");
+  const directory = join(root, ".lxeagent", "artifacts", "videos");
+  expect(readdirSync(directory)).toEqual([]);
+  const original = join(directory, "手表-开盒.mp4");
+  writeFileSync(original, "existing file");
+  const result = await poll();
+  expect(result.path).toBe(join(directory, "手表-开盒-2.mp4"));
+  expect(readFileSync(original, "utf8")).toBe("existing file");
+  expect(readFileSync(result.path!, "utf8")).toBe("0000ftypisomfixture");
+  expect(readdirSync(directory)).toHaveLength(2);
+});
+
+test("polling waits for another process to release the video binding database", async () => {
+  const { root } = fixture(async () => reply("RUNNING"));
+  const names = videoTaskFilenames(root);
+  const binding = "cloud:" + "b".repeat(64);
+  names.bind(root, "task-a", binding);
+  // The reader is synchronous, so a timer on this thread could never release the lock.
+  const writer = Bun.spawn([process.execPath, "-e", `
+    import { Database } from "bun:sqlite";
+    using db = new Database(process.argv.at(-1));
+    db.run("BEGIN EXCLUSIVE");
+    console.log("locked");
+    await Bun.sleep(250);
+    db.run("ROLLBACK");
+  `, join(root, "cache", "videogen-filenames.sqlite3")], { stdout: "pipe", stderr: "inherit" });
+  try {
+    const ready = await writer.stdout.getReader().read();
+    expect(new TextDecoder().decode(ready.value).trim()).toBe("locked");
+    expect(names.binding(root, "task-a")).toBe(binding);
+  } finally {
+    expect(await writer.exited).toBe(0);
+  }
+});
+
+test("task names are scoped to the workspace and Bailian workspace and expire after 24 hours", async () => {
+  const { root, run } = fixture(async () => reply("RUNNING"));
+  await run({ prompt: "watch", filename: "手表-开盒" });
+  const names = videoTaskFilenames(root);
+  const task = { workspace: root, workspaceId: "ws-1", taskId: "task-a" };
+  expect(names.get(task)).toBe("手表-开盒");
+  expect(names.get({ ...task, workspace: join(root, "other") })).toBeUndefined();
+  expect(names.get({ ...task, workspaceId: "ws-2" })).toBeUndefined();
+  expect(names.get({ ...task, taskId: "task-b" })).toBeUndefined();
+  try {
+    setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+    expect(names.get(task)).toBeUndefined();
+  } finally { setSystemTime(); }
+});
+
+test("an immediately successful submission saves the chosen MP4 name without a separate poll", async () => {
+  const { run } = fixture(async url => String(url).endsWith("video-synthesis")
+    ? reply("SUCCEEDED", { video_url: "https://video.example/result" }) : new Response("0000ftypisomfixture"));
+  const result = await run({ prompt: "watch", filename: "watch-demo.mp4" });
+  expect(basename(result.path!)).toBe("watch-demo.mp4");
 });
 
 test("bounded waits return the original task ID; errors preserve the provider detail and redact secrets", async () => {
@@ -120,6 +190,7 @@ test("invalid input, read-only and aborted calls cannot reach the provider", asy
   let calls = 0;
   const { run } = fixture(async () => { calls++; return reply("PENDING"); });
   for (const bad of [{}, { media: [first, first] }, { media: [last, audio] }, { task_type: "edit", media: [image] },
+    { prompt: "x", filename: 123 }, { task_id: "task-a", filename: "new" },
     { task_type: "extend", media: [video, image] }, { task_type: "edit", media: [video], duration: 5 },
     { prompt: "x", duration: 1 }, { prompt: "x", task_id: "task-a" }, { task_id: "../unsafe" }]) expect(() => parseRequest(bad)).toThrow();
   await expect(run({ prompt: "x" }, "read-only")).rejects.toThrow("read-only");
@@ -134,4 +205,23 @@ test("failed downloads leave no final or partial artifact; the original task can
   const dir = join(root, ".lxeagent/artifacts/videos");
   expect(existsSync(dir)).toBe(true);
   expect(readdirSync(dir)).toEqual([]);
+});
+
+test("an unnamed task remembers the original credential source without storing the key", async () => {
+  const { root } = fixture(async () => reply("PENDING"));
+  const binding = "cloud:" + "a".repeat(64);
+  const policy = { sessionId: "s", workspaceRoot: root, mode: "workspace-write" as const };
+  const signal = new AbortController().signal;
+  const make = () => createVideoService(new ExecutionPaths(root), async (_signal, resume) => ({
+    apiKey: key, workspaceId: "ws-test", binding: resume ?? binding,
+  }), async () => reply("PENDING"), 0);
+  await make()({prompt:"hello"}, policy, signal);
+  expect(videoTaskFilenames(root).binding(root, "task-a")).toBe(binding);
+  expect(readFileSync(join(root, "cache", "videogen-filenames.sqlite3")).includes(key)).toBe(false);
+  const wrong = createVideoService(new ExecutionPaths(root), async (_signal, resume) => {
+    expect(resume).toBe(binding);
+    return { apiKey: key, workspaceId: "ws-other", binding: "local:" + "b".repeat(64) };
+  }, async () => { throw new Error("must not contact provider"); });
+  await expect(wrong({task_id:"task-a"}, policy, signal)).rejects.toThrow("source changed");
+  expect((await make()({task_id:"task-a"}, policy, signal)).task_id).toBe("task-a");
 });

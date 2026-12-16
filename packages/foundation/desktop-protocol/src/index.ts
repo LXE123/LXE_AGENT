@@ -76,10 +76,19 @@ export type CredentialSource = "local" | "cloud";
 
 export type DesktopModelProvider = string;
 
+export type MediaKind = "image" | "video";
+// Persisted image and video selections remain scoped to Seedream and HappyWan.
+export type MediaSourceId = MediaKind | "openai_image";
+export type MediaSources = Partial<Record<MediaSourceId, CredentialSource>>;
+export const IMAGE_CREDENTIAL_PIPE = "LXE_IMAGEGEN_PIPE";
+export const IMAGE_CREDENTIAL_TOKEN = "LXE_IMAGEGEN_TOKEN";
+export const IMAGE_CREDENTIAL_METHOD = "credentials.image.get";
 export const VIDEO_CREDENTIAL_PIPE = "LXE_VIDEOGEN_PIPE";
 export const VIDEO_CREDENTIAL_TOKEN = "LXE_VIDEOGEN_TOKEN";
 export const BAILIAN_CREDENTIAL_METHOD = "credentials.bailian.get";
+export type DesktopProviderCapability = "chat" | "image" | "video";
 export interface DesktopLocalModelProvider {
+  capabilities: DesktopProviderCapability[];
   workspace_id?: string;
   provider: DesktopModelProvider;
   label: string;
@@ -442,6 +451,7 @@ export interface DesktopCloudPermissionSnapshot {
 }
 
 export interface DesktopNativeCloudAccess {
+  media?: MediaSourceId[];
   status: "pending" | "checking" | "connected" | "offline" | "denied" | "error";
   model_status: "pending" | "ready" | "cached" | "unavailable" | "upgrade_required";
   last_error: string;
@@ -529,6 +539,7 @@ export interface DesktopHealth {
 }
 
 export interface DesktopSetupState {
+  media_sources?: MediaSources;
   complete: boolean;
   provider: DesktopModelProvider;
   local_provider: DesktopModelProvider;
@@ -631,65 +642,6 @@ export interface DesktopLocalModelCredentialInput {
   api_key: string;
 }
 
-export type DesktopSyntheticPerformerSourceKind = "files" | "folder";
-
-export interface DesktopSyntheticPerformerSourceSelection {
-  selection_id: string;
-  kind: DesktopSyntheticPerformerSourceKind;
-  display_path: string;
-  selected_count: number;
-}
-
-export interface DesktopSyntheticPerformerOutputSelection {
-  output_id: string;
-  display_path: string;
-}
-
-export type DesktopSyntheticPerformerScanStatus =
-  | "needs_tag"
-  | "already_tagged"
-  | "unsupported"
-  | "failed";
-
-export type DesktopSyntheticPerformerApplyStatus = "tagged" | "copied" | "failed";
-
-export interface DesktopSyntheticPerformerItem {
-  name: string;
-  relative_path: string;
-  media_type: "image" | "video";
-  status: DesktopSyntheticPerformerScanStatus | DesktopSyntheticPerformerApplyStatus;
-  size_bytes: number;
-  error?: string;
-}
-
-export type DesktopSyntheticPerformerTaskInput =
-  | {
-      action: "scan";
-      selection_id: string;
-      recursive: boolean;
-    }
-  | {
-      action: "apply";
-      selection_id: string;
-      output_id: string;
-      recursive: boolean;
-    };
-
-export interface DesktopSyntheticPerformerTask {
-  task_id: string;
-  action: "scan" | "apply";
-  state: "queued" | "running" | "completed" | "cancelled" | "failed";
-  stage: "idle" | "scan" | "apply" | "verify" | "done";
-  processed: number;
-  total: number;
-  current_file: string;
-  selection_id: string;
-  recursive: boolean;
-  items: DesktopSyntheticPerformerItem[];
-  counts: Record<string, number>;
-  error: string;
-}
-
 /** One stored generation of a long-lived user asset. */
 export interface DesktopInputAssetVersion {
   file_name: string;
@@ -778,42 +730,30 @@ export interface LxeDesktopBridge {
     getSetupState(): Promise<DesktopSetupState>;
     getUsageBalance(): Promise<DesktopUsageBalance>;
     saveSetup(input: DesktopSetupInput): Promise<DesktopSetupState>;
+    selectMediaSource(id: MediaSourceId, source: CredentialSource): Promise<DesktopSetupState>;
     saveLocalModelCredential(input: DesktopLocalModelCredentialInput): Promise<DesktopSetupState>;
     deleteLocalModelCredential(provider: DesktopModelProvider): Promise<DesktopSetupState>;
-    selectSyntheticPerformerSources(
-      kind: DesktopSyntheticPerformerSourceKind,
-    ): Promise<DesktopSyntheticPerformerSourceSelection | null>;
-    selectSyntheticPerformerOutput(): Promise<DesktopSyntheticPerformerOutputSelection | null>;
     selectConversationFiles(options?: { extensions?: string[]; multiple?: boolean }): Promise<DesktopInputAttachmentPayload[]>;
     stageDroppedConversationFiles(files: File[]): Promise<DesktopInputAttachmentPayload[]>;
     stagePastedConversationText(text: string, name: string): Promise<DesktopDraftAttachmentPayload>;
     stagePastedConversationFiles(files: File[]): Promise<DesktopDraftAttachmentPayload[]>;
     previewDraftConversationFile(attachmentId: string, variant?: "thumbnail" | "expanded"): Promise<{ data_url: string }>;
     discardConversationFiles(attachmentIds: string[]): Promise<void>;
-    startSyntheticPerformerTask(
-      input: DesktopSyntheticPerformerTaskInput,
-    ): Promise<DesktopSyntheticPerformerTask>;
-    getSyntheticPerformerTask(): Promise<DesktopSyntheticPerformerTask | null>;
-    cancelSyntheticPerformerTask(taskId: string): Promise<DesktopSyntheticPerformerTask | null>;
-    openSyntheticPerformerOutput(taskId: string): Promise<void>;
     listInputAssets(): Promise<DesktopInputAssetSlot[]>;
     revealInputAssetSlot(slot: string): Promise<void>;
     teamSkillsBrowser(mountSrc: string, command: TeamSkillsBrowserCommand): Promise<TeamSkillsBrowserState | null>;
     teamSkillsView(action: "show" | "hide" | "retry"): Promise<string | null>;
-    /** Answer a team catalog use request: no error once the draft is written, otherwise the actual error. */
+    /** Acknowledge task navigation or draft creation, reporting the actual failure if any. */
     teamSkillUseResult(requestId: string, error?: string): Promise<void>;
     getAmazonV2Settings(): Promise<DesktopAmazonV2Settings>;
     saveAmazonV2Settings(input: DesktopAmazonV2Settings): Promise<DesktopAmazonV2Settings>;
-    onSyntheticPerformerTaskChanged(
-      listener: (task: DesktopSyntheticPerformerTask) => void,
-    ): () => void;
     onCloudStateChanged(listener: (state: DesktopCloudState) => void): () => void;
     onConversationEvent(listener: (event: DesktopConversationEvent) => void): () => void;
     onSessionStatus(listener: (snapshot: SessionStatusSnapshot) => void): () => void;
     onConversationStreamEvent(listener: (event: DesktopConversationStreamEvent) => void): () => void;
     onExecUpdate(listener: (update: BackgroundTaskChangedPayload) => void): () => void;
     onDashboardInvalidated(listener: (invalidation: DesktopDashboardInvalidation) => void): () => void;
-    /** A team catalog card asked to start a conversation with this installed skill. */
+    /** Open a local task form or conversation for an installed team skill. */
     onTeamSkillUse(listener: (request: TeamUseRequest) => void): () => void;
     onStatusChanged(listener: (health: DesktopHealth) => void): () => void;
   };

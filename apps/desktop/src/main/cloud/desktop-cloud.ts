@@ -5,6 +5,8 @@ import { companyServerUrl } from "./rules/company-server";
 import { resolveCloudDestinationUrl } from "./cloud-destinations";
 import { isAccountPrincipalKind, type DesktopObservedDevice } from "@lxe/desktop-protocol";
 import { CloudHttpError, cloudErrorMessage, limitCloudText, parseCloudError } from "./cloud-errors";
+import { videoBinding, mediaTarget } from "./media";
+import type { MediaKind } from "@lxe/desktop-protocol";
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { join } from "node:path";
@@ -226,7 +228,7 @@ export class DesktopCloudService {
     const observed = this.options.config.cloudObservedDevice();
     const native = this.native.state();
     if (mode === "account") native.is_admin = false;
-    if (expired) Object.assign(native, { status: "denied", model_status: "unavailable", last_error: ACCOUNT_EXPIRED, verified_at: 0 });
+    if (expired) Object.assign(native, { status: "denied", media: [], model_status: "unavailable", last_error: ACCOUNT_EXPIRED, verified_at: 0 });
     return {
       native_access: native,
       auth_mode: mode,
@@ -256,6 +258,42 @@ export class DesktopCloudService {
         erp_actions: snapshot?.erp_actions ?? null,
       },
     };
+  }
+
+  async mediaCredentials(kind: MediaKind, provider: string, model: string, signal: AbortSignal, resume?: string | null) {
+    signal.throwIfAborted();
+    const config = this.options.config;
+    const target = mediaTarget(kind, provider, model);
+    if (!target) throw new Error("Unsupported media model");
+    const selected = config.mediaSource(target.id);
+    if (resume !== undefined && kind !== "video") throw new Error("Invalid resume request");
+    if (resume === null && selected !== "local") throw new Error("找不到视频任务原始凭据来源，请检查提交任务的工作目录。");
+    if (resume && !/^(cloud|local):[a-f0-9]{64}$/u.test(resume)) throw new Error("Invalid task binding");
+    const source = resume ? (resume.startsWith("cloud:") ? "cloud" : "local") : selected;
+    if (!source) throw new Error("请在「设置 → 模型设置」选择可用的图片或视频密钥来源。");
+    if (source === "local") {
+      if (target.kind === "image") {
+        const apiKey = config.personalImageKey(target.provider);
+        if (!apiKey) throw new Error("当前图片工具缺少个人密钥，请在模型设置中添加或选择已配置的图片工具。");
+        return { apiKey };
+      }
+      const personal = config.bailianCredentials();
+      if (!personal.apiKey || !personal.workspaceId) throw new Error("请在模型设置中添加个人百炼密钥和业务空间 ID。");
+      const binding = videoBinding(personal.workspaceId);
+      if (resume && resume !== binding) throw new Error("请恢复提交任务时使用的个人百炼业务空间。");
+      return { ...personal, binding };
+    }
+    const generation = this.sessionGeneration;
+    const owner = this.permissionSnapshot?.observed_device;
+    const valid = () => owner && !this.stopped && !this.pendingDevice && generation === this.sessionGeneration
+      && this.belongsToChannel(owner) && this.cacheMatchesSession() && !config.cloudConfiguration().switch_in_progress;
+    if (!owner || !valid()) throw new Error("请先连接公司并验证当前身份。");
+    const result = await this.native.mediaCredential(target, owner, signal);
+    if (!valid() || (!resume && source !== config.mediaSource(target.id))) throw new NativeIdentityChanged("媒体凭据来源已变更，请重试。");
+    if (kind === "image") return { apiKey: result.apiKey };
+    const binding = videoBinding(result.workspaceId, owner);
+    if (resume && resume !== binding) throw new Error("请使用提交任务时的公司身份和百炼业务空间。");
+    return { ...result, binding };
   }
 
   allowedSkillTypes(): readonly string[] {

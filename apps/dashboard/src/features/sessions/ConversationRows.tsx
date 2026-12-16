@@ -2,12 +2,12 @@ import React from "react";
 import { replaceEqualDeep } from "@tanstack/react-query";
 import { useUiText } from "../../shared/i18n";
 import { InlineError } from "../../shared/ui/feedback";
+import { displayToolStep } from "./conversation";
 import { ForkMenu } from "./ForkMenu";
-import { ImageViewGroup } from "./image-views";
 import type { ConversationRow } from "./presentation";
 import { AssistantMessageRow } from "./rows/AssistantMessageRow";
 import { MessageMeta } from "./rows/MessageMeta";
-import { ProcessRow } from "./rows/ProcessRow";
+import { ConversationStatus } from "./rows/ProcessRow";
 import { ThinkingRow } from "./rows/ThinkingRow";
 import { ToolCallRow } from "./rows/ToolCallRow";
 import { TurnFileList } from "./rows/TurnFileList";
@@ -40,9 +40,7 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
   row, expanded, onToggle, onOpenFile, onRevealFile, onOpenAttachment, attachmentSessionId, onFork, forkDisabled,
 }: ConversationRowProps) {
   const t = useUiText();
-  if (row.kind === "status" || row.kind === "process") {
-    return <ProcessRow row={row} expanded={expanded} onToggle={onToggle} />;
-  }
+  if (row.kind === "status") return <ConversationStatus row={row} />;
   if (row.kind === "compaction") {
     const count = row.item?.kind === "compaction" ? row.item.compacted_count : undefined;
     return <div className="conversation-compaction-marker conversation-chrome-theme">
@@ -55,10 +53,10 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
     </MessageMeta>
   </div>;
   if (row.kind === "artifacts") return <TurnFileList sessionId={attachmentSessionId} files={row.artifacts ?? []} onOpenFile={onOpenFile} onRevealFile={onRevealFile} />;
-  if (row.kind === "image_views") return <ImageViewGroup rows={row.imageRows ?? []} sessionId={attachmentSessionId} />;
   if (row.kind === "tool") {
     return row.item?.kind === "tool"
-      ? <ToolCallRow step={row.item.tool} expanded={expanded} onToggle={() => onToggle(row.id)} />
+      ? <ToolCallRow step={displayToolStep(row.item.tool, row.status)} standalone={row.standaloneStep} image={row.imageSelection}
+        expanded={expanded} onToggle={() => onToggle(row.id)} />
       : null;
   }
 
@@ -67,7 +65,9 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
   if (item.kind === "error") return <InlineError>{item.message}</InlineError>;
   const stateLabel = row.status === "error" ? t.conversation.error : row.status === "cancelled" ? t.conversation.cancelled
     : row.status === "completed" ? t.conversation.completed : row.status === "queued" ? t.conversation.queued : row.status === "steering" ? t.conversation.steering : t.conversation.running;
-  if (item.kind === "thinking") return <ThinkingRow item={item} stateLabel={stateLabel} />;
+  if (item.kind === "thinking") return <ThinkingRow items={row.thinkingParts ?? [item]} standalone={row.standaloneStep}
+    status={row.status === "error" ? "error" : row.status === "streaming" ? "running" : undefined}
+    expanded={expanded} onToggle={() => onToggle(row.id)} />;
   if (item.kind === "text") return <AssistantMessageRow item={item} stateLabel={stateLabel} />;
   if (item.kind !== "user") return null;
   return <UserMessageRow item={item} status={row.status} error={row.error} stateLabel={stateLabel}

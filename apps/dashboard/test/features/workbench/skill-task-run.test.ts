@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { SkillTask, SkillTaskDateField, SkillTaskDateRangeField, SkillTaskFileField } from "@lxe/desktop-protocol";
 import type { ConversationItem } from "../../../src/api/payloads";
 import {
-  forgetRun, initialForm, loadForm, loadRuns, recordRun, restoreForm, runOutcome, runScope, runState, runsWithFullAccess,
+  forgetRun, initialForm, latestRunStatus, taskRunControls, loadForm, loadRuns, recordRun, restoreForm, runOutcome, runScope, runState, runsWithFullAccess,
   loadFullAccess, localToday, resolveDateLiteral, saveForm, saveFullAccess, scopeSummary, selectTaskFiles, taskParams, taskPrompt, type SkillTaskRun,
 } from "../../../src/features/workbench/skill-task-run";
 
@@ -274,5 +274,30 @@ describe("skill task runs", () => {
     const other:ConversationItem={...failure,id:"err-2",turn_id:"turn-2",message:"other turn"};
     expect(runOutcome(detail([progress,failure,other]),"turn-1")).toMatchObject({reply:"正在生成报表",error:"执行失败: provider offline"});
     expect(runOutcome(detail([failure]),"turn-1")).toMatchObject({reply:"",error:"执行失败: provider offline"});
+  });
+});
+
+describe("skill task run controls", () => {
+  const latest: SkillTaskRun = { id: "new", created_at: 4, session_id: "new", turn_id: "new", scope: [] };
+  const older = { ...latest, id: "old" };
+
+  test("starting depends on the newest run even while reviewing history", () => {
+    expect(latestRunStatus(null, null, null, {}).latestBusy).toBe(false);
+    expect(latestRunStatus(latest, older, "completed", {}).latestBusy).toBe(true);
+    expect(latestRunStatus(latest, older, "completed", { new: "running" }).latestBusy).toBe(true);
+    expect(latestRunStatus(latest, older, "running", { new: "completed" }).latestBusy).toBe(false);
+    expect(latestRunStatus(latest, latest, null, { new: "completed" }).latestBusy).toBe(true);
+  });
+
+  test("waiting, stopping, missing and deleted turns offer distinct actions", () => {
+    for (const state of ["waiting_approval", "waiting_input"] as const) {
+      expect(taskRunControls(state, false)).toEqual({ waiting: true, progress: true, stopPhase: state, refresh: false, forget: false });
+    }
+    expect(taskRunControls("queued", false).stopPhase).toBe("queued");
+    expect(taskRunControls("stopping", false).stopPhase).toBeNull();
+    expect(taskRunControls("completed", false).refresh).toBe(true);
+    expect(taskRunControls("completed", true).refresh).toBe(false);
+    expect(taskRunControls("missing", false)).toEqual({ waiting: false, progress: false, stopPhase: null, refresh: false, forget: true });
+    expect(taskRunControls(null, true).forget).toBe(true);
   });
 });

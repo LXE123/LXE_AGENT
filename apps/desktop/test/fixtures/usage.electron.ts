@@ -25,21 +25,39 @@ app.whenReady().then(async () => {
   await wait("document.querySelector('#open-settings')");
   await js("document.querySelector('#open-settings').click()");
   await wait("document.querySelector('.desktop-usage-amount')");
+  for (const provider of ["volcengine", "bailian"]) {
+    await wait(`document.querySelector('[data-provider="${provider}"] [data-provider-mark="${provider}"] img')?.naturalWidth > 0`);
+  }
   assert.equal(await js("document.querySelector('.desktop-usage-amount strong').textContent"), "5.72");
   assert.equal(await js("document.querySelector('.desktop-settings-modal button[type=submit]')===null"), true);
   assert.equal(await js("window.usageFixture.calls"), 1);
   assert.equal(await js("document.querySelector('.desktop-usage-value').ariaDescribedByElements[0]?.textContent.length>0"), true);
-  assert.equal(await js("document.querySelector('.desktop-settings-nav-item.active').previousElementSibling.textContent.includes('模型设置')"), true);
+  assert.equal(await js("document.querySelector('.desktop-settings-nav-item.active').textContent.includes('模型与额度')"), true);
+  await js("document.querySelector('[data-provider=kimi_coding] button').click()");
+  await wait("document.querySelector('.desktop-credential-editor input')");
+  await js("document.querySelector('.desktop-credential-editor input').focus()");
+  await window.webContents.insertText("fixture-only");
+  await wait("document.querySelector('.desktop-credential-editor [type=submit]')");
   for (const width of [1100, 600]) {
     window.setSize(width, 850);
     for (const language of ["zh", "en"]) for (const theme of ["light", "dark"]) {
       await js(`window.fixtureLanguage('${language}');document.documentElement.dataset.theme='${theme}';document.documentElement.dataset.fontSize='large'`);
-      await wait(`document.querySelector('.desktop-usage-panel h3').textContent==='${language === "zh" ? "额度" : "Usage"}'`);
+      await wait(`document.querySelector('.desktop-models-panel h3').textContent==='${language === "zh" ? "模型与额度" : "Models & balance"}'`);
       await js("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
       assert.equal(await js("(()=>{const e=document.querySelector('.desktop-settings-content');return e.scrollWidth<=e.clientWidth && document.documentElement.scrollWidth<=innerWidth})()"), true);
+      assert.equal(await js(`(() => {
+        const editor = document.querySelector('.desktop-credential-editor');
+        const cancel = editor.querySelector('.desktop-cancel-changes').getBoundingClientRect();
+        const save = editor.querySelector('[type=submit]').getBoundingClientRect();
+        return cancel.right < save.left && cancel.y === save.y && save.right <= editor.getBoundingClientRect().right + 1
+          && [...document.querySelectorAll('.desktop-credential-row')].every(row => row.scrollWidth <= row.clientWidth)
+          && document.querySelector('.desktop-settings-nav-item.active .desktop-settings-dirty-dot') !== null;
+      })()`), true);
       writeFileSync(join(output, `usage-${width}-${language}-${theme}.png`), (await window.webContents.capturePage()).toPNG());
     }
   }
+  await js("document.querySelector('.desktop-credential-editor .desktop-cancel-changes').click()");
+  await wait("!document.querySelector('.desktop-credential-editor [type=submit], .desktop-settings-dirty-dot')");
   await js("window.usageFixture.delay=100;window.usageFixture.value.status='error';window.usageFixture.value.error='DeepSeek balance HTTP 401: authentication_error';document.querySelector('.desktop-usage-refresh').click()");
   await wait("document.querySelector('.desktop-usage-refresh').disabled");
   await wait("document.querySelector('.desktop-usage-error')");

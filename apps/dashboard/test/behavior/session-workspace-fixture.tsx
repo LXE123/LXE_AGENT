@@ -33,7 +33,7 @@ export function SessionWorkspaceFixture() {
   const [error, setError] = useState("");
   const navigation = useDashboardNavigation();
   const workspace = useSessionWorkspace({ activeSection: navigation.route.section, runtimeReady: ready,
-    defaultDirectory: "/fixture/default", onEnterSessions: () => navigation.navigate("sessions"),
+    defaultDirectory: "/fixture/default", navigate: navigation.navigate,
     onOpenSearch() {}, onError: setError });
   useLayoutEffect(() => {
     sessionFixture.current = workspace;

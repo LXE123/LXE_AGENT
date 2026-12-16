@@ -46,6 +46,11 @@
   padding: 0;
 }
 
+.ui-icon-button:where([data-size="xs"]) {
+  --button-height: calc(var(--control-sm) - 2 * var(--space-4));
+  border-radius: var(--radius-sm);
+}
+
 .ui-button > svg { flex: none; }
 
 /* Electron caption hit testing excludes scrolled controls inside the content frame. */
@@ -85,7 +90,8 @@
 }
 .ui-button[data-variant="danger"]:where(:hover:not(:disabled)) { background: var(--danger-fill-hover); }
 
-.ui-button[data-variant="ghost"] {
+.ui-button[data-variant="ghost"],
+.ui-button[data-variant="plain"] {
   color: var(--text-soft);
   font-weight: var(--font-weight-medium);
 }

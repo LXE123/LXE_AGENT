@@ -1,5 +1,5 @@
 import { IconButton } from "../../shared/ui/button";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { SessionRenameDialog } from "./session-rename";
 import { PanelLeft, Search } from "lucide-react";
 import { useUiText } from "../../shared/i18n";
@@ -10,24 +10,30 @@ import { useSidebarScrollbar } from "./use-sidebar-scrollbar";
 import "./sidebar-theme.css";
 
 type Props = Readonly<{
+  children?: ReactNode;
   sidebar: ReturnType<typeof useThreeStateSidebar>;
   data: SessionWorkspace["sidebar"];
-  actions: Pick<SessionWorkspace["actions"], "openSearch" | "expandWorkspace" | "renameWorkspace" | "deleteWorkspace" | "retryWorkspaces" | "chooseNewWorkspace" | "changeSearch" | "sessionIndex" | "renameSession" | "cancelSessionRename">;
+  actions: Pick<SessionWorkspace["actions"], "openSearch" | "expandWorkspace" | "renameWorkspace" | "deleteWorkspace" | "retryWorkspaces" | "changeSearch" | "sessionIndex" | "renameSession" | "cancelSessionRename">;
 }>;
 
-export function SessionSidebar({ sidebar, data, actions }: Props) {
+export function SessionSidebar({ sidebar, data, actions, children }: Props) {
   const t = useUiText();
+  // Only list inputs cross the memo boundary. In particular, display changes on every stream tick.
+  const {
+    currentBlank, expanded, display, workspaces, defaultDirectory, activeWorkspaceId, enabled,
+    workspaceError, workspacesLoading, renamingSession, ...index
+  } = data;
   const sessionSidebarExpanded = sidebar.expanded;
   const sidebarMode = sidebar.mode;
   const sidebarVisible = sidebar.visible;
   useSidebarScrollbar(sidebar.panelRef, sidebarVisible);
   useEffect(() => {
-    if (!data.renamingSession) return;
+    if (!renamingSession) return;
     sidebar.onTransientInteractionChange(true);
     return () => sidebar.onTransientInteractionChange(false);
-  }, [Boolean(data.renamingSession), sidebar.onTransientInteractionChange]);
+  }, [Boolean(renamingSession), sidebar.onTransientInteractionChange]);
   return <>
-    {data.renamingSession ? <SessionRenameDialog key={data.renamingSession.session_id} session={data.renamingSession} onClose={actions.cancelSessionRename} onRename={actions.renameSession} /> : null}
+    {renamingSession ? <SessionRenameDialog key={renamingSession.session_id} session={renamingSession} onClose={actions.cancelSessionRename} onRename={actions.renameSession} /> : null}
     <div
       hidden={!sidebar.available}
       className={sidebarVisible ? "sidebar-window-controls sidebar-visible" : "sidebar-window-controls"}
@@ -68,9 +74,9 @@ export function SessionSidebar({ sidebar, data, actions }: Props) {
         <IconButton
           icon={Search}
           label={t.sessions.searchAria}
-          aria-pressed={data.searchOpen}
+          aria-pressed={index.searchOpen}
           className={
-            data.searchOpen
+            index.searchOpen
               ? "sidebar-icon-button sidebar-search-button is-selected"
               : "sidebar-icon-button sidebar-search-button"
           }
@@ -78,17 +84,25 @@ export function SessionSidebar({ sidebar, data, actions }: Props) {
       </div>
       <div className="sidebar-session-section">
         <WorkspacesIndex
-          {...data}
+          currentBlank={currentBlank}
+          expanded={expanded}
+          display={display}
+          workspaces={workspaces}
+          defaultDirectory={defaultDirectory}
+          activeWorkspaceId={activeWorkspaceId}
+          enabled={enabled}
+          workspaceError={workspaceError}
+          workspacesLoading={workspacesLoading}
           onExpandedChange={actions.expandWorkspace}
           onRename={actions.renameWorkspace}
           onDeleteWorkspace={actions.deleteWorkspace}
           onRetryWorkspaces={actions.retryWorkspaces}
-          onChoose={actions.chooseNewWorkspace}
-          onQueryChange={actions.changeSearch}
-          {...actions.sessionIndex}
-          onTransientInteractionChange={sidebar.onTransientInteractionChange}
-          visible={sidebarVisible}
-        />
+          index={{
+            ...index, ...actions.sessionIndex, embedded: true, visible: sidebarVisible,
+            onQueryChange: actions.changeSearch,
+            onTransientInteractionChange: sidebar.onTransientInteractionChange,
+          }}
+        >{children}</WorkspacesIndex>
       </div>
     </aside>
   </>;

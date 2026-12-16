@@ -47,22 +47,38 @@
   gap: var(--space-8);
 }
 
-.sidebar-session-section .session-new-button {
-  justify-content: flex-start;
-  min-height: var(--control-lg);
-  padding: var(--space-6) var(--space-8);
-  border: 0;
-  background: transparent;
-  color: var(--sidebar-ink);
-  font-size: var(--font-size-ui);
-  font-weight: var(--font-weight-regular);
+.sidebar-shortcuts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sidebar-row-gap);
+  flex-shrink: 0;
 }
 
-.sidebar-session-section .session-new-button:hover,
-.sidebar-session-section .session-new-button:focus-visible {
+.sidebar-shortcuts .sidebar-shortcut {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: var(--sidebar-row-height);
+  gap: var(--space-8);
+  padding: var(--space-4) var(--sidebar-row-pad);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--sidebar-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-ui);
+}
+
+.sidebar-shortcuts .sidebar-shortcut:is(:hover, :focus-visible) {
   background: var(--sidebar-hover);
 }
-.sidebar-session-section .session-new-button:focus-visible {
+.sidebar-shortcuts .sidebar-shortcut[aria-current="page"] {
+  background: var(--sidebar-active);
+}
+.sidebar-shortcuts .sidebar-shortcut:focus-visible {
   outline: 1px solid transparent;
   outline-offset: -1px;
   box-shadow: var(--focus-shadow-inset);
@@ -92,7 +108,7 @@
 }
 
 .sidebar-session-section .session-index-list {
-  gap: 1px;
+  gap: var(--sidebar-row-gap);
   margin-right: calc(var(--space-6) * -1);
   overflow-x: hidden;
   overflow-y: scroll;

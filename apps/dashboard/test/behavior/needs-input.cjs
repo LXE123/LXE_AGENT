@@ -13,12 +13,39 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
   const indicator = ".tab-sessions .navigation-rail-indicator";
   const attr = (selector, name) => js(`document.querySelector('${selector}').getAttribute('${name}')`);
   const railName = name => waitFor(`document.querySelector('.tab-sessions')?.getAttribute('aria-label') === ${JSON.stringify(name)}`, name);
+  const pollCounts = "['sessions.questions', 'sessions.approvals'].map(op => behavior.state().calls.filter(c => c.operation === op).length)";
+  const pollWaiting = async (questions, approvals) => {
+    await waitFor("behavior.clock.pending >= 2", "question and approval polls scheduled");
+    const [before, early, after] = await js(`(() => {
+      behavior.setWaitingRequests(${JSON.stringify(questions)}, ${JSON.stringify(approvals)});
+      const counts = () => ${pollCounts};
+      const before = counts();
+      behavior.clock.advance(4999);
+      const early = counts();
+      behavior.clock.advance(1);
+      return [before, early, counts()];
+    })()`);
+    assert.deepEqual(early, before, "no early refresh");
+    assert.deepEqual(after, before.map(n => n + 1), "one question and one approval request per poll");
+    return before;
+  };
   const waitForTooltip = label => waitFor(`[...document.querySelectorAll('.ui-tooltip:popover-open')].some(el => el.textContent === ${JSON.stringify(label)})`, label);
   const hover = async selector => {
     const point = await js(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect();
       return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
     win.webContents.sendInputEvent({ type: "mouseMove", ...point });
     await settle();
+  };
+  const checkRowActions = async (row, actions, expectedInsets) => {
+    const geometry = await js(`(() => {
+      const header = document.querySelector('${row}');
+      const bounds = header.getBoundingClientRect();
+      return [...header.querySelectorAll('${actions}')].map(button => {
+        const box = button.getBoundingClientRect();
+        return [box.width, box.height, box.top - bounds.top, bounds.bottom - box.bottom, bounds.right - box.right];
+      });
+    })()`);
+    assert.deepEqual(geometry, expectedInsets.map(right => [24, 24, 4, 4, right]), row);
   };
   const layout = selector => js(`(() => {
     const row = document.querySelector('${selector}'), title = row.querySelector('.primary-cell');
@@ -107,13 +134,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
       { ...parent, workspace_id: null, session_id: 'ungrouped-note', title: '旧笔记' });
     sessionStorage.setItem('workspaceFixture', JSON.stringify({ sessions, registry: workspaces }));
   })()`);
-  await load("?app=1&workspaces=1&section=sessions&language=zh&theme=light");
+  await load("?app=1&workspaces=1&section=sessions&language=zh&theme=light&clock=requests");
   win.webContents.debugger.attach("1.3");
   await win.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await js("behavior.setWaitingRequests(['Default chat'], ['report-branch'])");
+  await pollWaiting(["Default chat"], ["report-branch"]);
 
   await step("question, approval and normal rows expose their own status in the group and fork tree", async () => {
-    await railName("会话，2 个会话等你处理");
+    await railName("主页，2 个会话等你处理");
     assert.equal(await js(`document.querySelectorAll('.session-index-item ${badge}').length`), 2);
     assert.equal(await js(`!!document.querySelector('.session-branch-children ${branch} ${badge}')`), true);
     for (const [row, state, label] of [[parent, "waiting_input", "等你回答"], [branch, "waiting_approval", "等你审批"]]) {
@@ -127,18 +154,21 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
     }
     assert.equal(await js(`document.querySelector('[data-session-id="notes"]').querySelector('${badge}') === null`), true);
     await hover(".tab-sessions");
-    await waitForTooltip("会话，2 个会话等你处理");
+    await waitForTooltip("主页，2 个会话等你处理");
     assert.equal(await attr(indicator, "aria-hidden"), "true");
     assert.equal(await attr(".tab-sessions", "aria-current"), "page");
   });
 
   await step("waiting rows show the label instead of the ellipsis and nothing moves on hover or focus at minimum width", async () => {
+    await hover(normal + " .session-index-actions");
+    await checkRowActions(normal, ".session-index-actions", [4]);
+    await capture("light", "session-action");
     // An ellipsis menu closes and gives focus back to its row when the row starts waiting.
     await click(normal + " .session-index-actions");
     assert.equal(await menuCount(), 1);
     assert.ok(await js(`document.querySelector('${visibleMenu}').contains(document.activeElement)`));
-    await js("behavior.setWaitingRequests(['Default chat', 'notes'], ['report-branch'])");
-    await railName("会话，3 个会话等你处理");
+    await pollWaiting(["Default chat", "notes"], ["report-branch"]);
+    await railName("主页，3 个会话等你处理");
     await waitFor(`document.querySelector('${normal} ${badge}')`, "normal row starts waiting");
     assert.equal(await menuCount(), 0);
     assert.equal(await js(`document.querySelectorAll('.session-index-item.menu-open').length`), 0);
@@ -224,12 +254,37 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
     await escapeTo(branch + " .session-index-open");
   });
 
-  await step("workspace header space and toggle open the ellipsis actions at the pointer and restore toggle focus", async () => {
+  await step("workspace actions appear on header hover, keyboard focus and while the menu is open", async () => {
     const trigger = group + " .workspace-actions-trigger", toggle = group + " .workspace-group-toggle";
+    const checkActions = visible => waitFor(`(() => {
+      const buttons = [...document.querySelectorAll('${group} .workspace-icon-button')];
+      return buttons.length === 2 && buttons.every(button => {
+        const style = getComputedStyle(button);
+        return style.opacity === '${visible ? 1 : 0}' && (style.pointerEvents !== 'none') === ${visible};
+      });
+    })()`, `workspace actions ${visible ? 'visible' : 'hidden'}`);
+    await hover(parent);
+    await checkActions(false);
+    const titleWidth = () => js(`document.querySelector('${toggle}').getBoundingClientRect().width`);
+    const before = await titleWidth();
+    await hover(toggle);
+    await checkActions(true);
+    assert.equal(await titleWidth(), before);
+    await hover(trigger);
+    await checkActions(true);
+    await checkRowActions(group + " .workspace-group-header", ".workspace-icon-button", [32, 4]);
+    await capture("dark", "workspace-action");
     await click(trigger);
+    await hover(".tab-sessions");
+    await checkActions(true);
     const expected = await items();
     assert.equal(expected.length, 2);
     await escapeTo(trigger);
+    await key("Tab");
+    assert.ok(await js(`document.activeElement.matches('${group} .workspace-icon-button:last-child:focus-visible')`));
+    await checkActions(true);
+    await focus(".tab-sessions");
+    await checkActions(false);
     for (const theme of ["light", "dark"]) {
       await js(`document.documentElement.dataset.theme = '${theme}'`);
       await atPoint(await rightClick(group + " .workspace-group-header", -2));
@@ -259,6 +314,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
   await step("ungrouped, add-session and disabled workspace controls suppress the context menu", async () => {
     await rightClick('[data-workspace-id="ungrouped"] .workspace-group-toggle', 10);
     assert.equal(await menuCount(), 0);
+    await hover(group + " .workspace-group-toggle");
     await rightClick(group + " .workspace-group-header > button:last-child", 12);
     assert.equal(await menuCount(), 0);
     await js("behavior.setHealth({agent_cli:'starting'})");
@@ -270,8 +326,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
   });
 
   await step("approval wins for both requests and the search result opens its own context menu", async () => {
-    await js("behavior.setWaitingRequests(['Default chat', 'report-branch', 'Shop chat 23'], ['report-branch'])");
-    await railName("会话，3 个会话等你处理");
+    await pollWaiting(["Default chat", "report-branch", "Shop chat 23"], ["report-branch"]);
+    await railName("主页，3 个会话等你处理");
     await waitFor(`!document.querySelector('${normal} ${badge}')`, "poll applied the new waiting set");
     assert.equal(await js(`document.querySelector('${branch} ${badge}').textContent`), "等你审批");
     assert.equal(await js("!!document.querySelector('[data-session-id=\"Shop chat 23\"]')"), false);
@@ -289,30 +345,29 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
 
   await step("Activity shows the global count and both the indicator and its name clear on the next poll", async () => {
     await click(".tab-activity");
-    await railName("会话，3 个会话等你处理");
+    await railName("主页，3 个会话等你处理");
     assert.equal(await attr(".tab-activity", "aria-current"), "page");
     assert.equal(await js(`document.querySelector('${indicator}').checkVisibility()`), true);
     for (const theme of ["light", "dark"]) {
       await js(`document.documentElement.dataset.theme = '${theme}'`);
       await capture(theme, "activity");
     }
-    const pollCounts = "['sessions.questions', 'sessions.approvals'].map(op => behavior.state().calls.filter(c => c.operation === op).length)";
-    const before = await js(`behavior.setWaitingRequests([], []); ${pollCounts}`);
-    await railName("会话");
+    const before = await pollWaiting([], []);
+    await railName("主页");
     assert.deepEqual(await js(pollCounts), before.map(n => n + 1));
     assert.equal(await js(`!!document.querySelector('${indicator}')`), false);
     await hover(".tab-sessions");
-    await waitForTooltip("会话");
+    await waitForTooltip("主页");
   });
 
   await step("English names read correctly for one and multiple waiting sessions", async () => {
-    await load("?app=1&workspaces=1&section=sessions&language=en&theme=light");
-    await js("behavior.setWaitingRequests([], ['report-branch'])");
-    await railName("Sessions, 1 waiting for you");
+    await load("?app=1&workspaces=1&section=sessions&language=en&theme=light&clock=requests");
+    await pollWaiting([], ["report-branch"]);
+    await railName("Home, 1 waiting for you");
     assert.equal(await js(`document.querySelector('${branch} ${badge}').textContent`), "Needs your approval");
     assert.ok((await layout(branch)).whole);
-    await js("behavior.setWaitingRequests(['Default chat'], ['report-branch'])");
-    await railName("Sessions, 2 waiting for you");
+    await pollWaiting(["Default chat"], ["report-branch"]);
+    await railName("Home, 2 waiting for you");
     assert.equal(await js(`document.querySelector('${parent} ${badge}').textContent`), "Needs your answer");
   });
   win.webContents.debugger.detach();

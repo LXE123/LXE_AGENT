@@ -9,8 +9,9 @@ export const desktopSettingsZh = {
   closeNotice: "关闭提示",
   interfaceLanguage: "界面语言",
   integrationsGroup: "业务集成",
-  preferencesGroup: "偏好与账户",
-  computerGroup: "这台电脑",
+  preferencesGroup: "偏好设置",
+  modelsGroup: "账号与模型",
+  computerGroup: "系统",
   searchSettings: "搜索设置",
   clearSearch: "清除搜索",
   noSettingsFound: "没有匹配的设置项",
@@ -23,16 +24,17 @@ export const desktopSettingsZh = {
     account: "账号与云端",
     erp: "ERP 账号",
     status: "运行状态",
+    about: "关于 LXE",
     appearance: "外观",
     cloud: "公司云端",
-    base: "模型设置",
-    usage: "额度",
+    general: "通用",
+    models: "模型与额度",
     ziniao: "紫鸟自动化",
     mabang: "马帮",
     shangman: "上马 ERP",
     mabangTms: "马帮 TMS",
     yacang: "雅仓",
-    feishu: "飞书",
+    feishu: "飞书集成",
     logging: "日志与排障"
   },
   sectionStatus: {
@@ -43,30 +45,53 @@ export const desktopSettingsZh = {
     optional: "可选"
   },
   confirm: {
+    discardTitle: "放弃未保存的修改？",
+    discardDescription: "关闭设置会清除还没提交的内容。已保存的设置不受影响。",
+    discardConfirm: "放弃并关闭",
     diagnosticTitle: "开启排障日志？",
     clearTitle: (label: string) => `清除${label}配置？`,
     deleteKeyTitle: (label: string) => `删除 ${label} 本地 Key？`,
     diagnosticDescription: "排障日志可能包含飞书消息正文、账号标识和页面上下文。仅建议在复现问题时开启，完成后请恢复为标准或关闭。",
     clearDescription: (label: string) => `保存的${label}密码也会被删除，相关集成将立即停用。`,
-    deleteKeyDescription: "该 Key 会从本地 auth.json 中删除；如果它正在使用，应用会尝试切回公司云端模型。",
+    deleteKeyDescription: "删除后，使用该密钥的对话或生成工具将暂停，直到你重新添加密钥或手动切换来源。",
     diagnosticConfirm: "确认开启并保存",
     clearConfirm: "清除并停用",
     deleteKeyConfirm: "删除本地 Key"
   },
   onboarding: {
     title: "欢迎使用 LXE Agent",
-    copy: "登录后即可使用公司分配的模型和业务工具。",
-    skip: "暂时跳过"
+    copy: "使用公司账号或自己的模型开始对话。",
+    personal: "使用自己的 API Key", connect: "连接你的模型", provider: "模型服务商",
+    back: "返回", getKey: "获取 API Key", save: "保存并继续", skip: "稍后设置",
+    syncing: "正在同步公司模型…", retry: "重新同步", noModel: "暂无可用的公司模型",
+    alternatives: "可以重新同步，或使用自己的 API Key。", device: "确认当前设备",
   },
   settings: {
-    applying: "正在应用配置…",
+    saved: (label: string) => `已保存${label}`,
+    saveWorkspace: "保存工作区",
+    generalHint: "选择界面语言和新会话的默认工作区。",
+    advanced: "高级设置",
+    danger: "危险操作",
+    balance: "DeepSeek 余额",
     saving: "保存中…",
-    submit: "保存设置"
+    submit: "保存"
+  },
+  appVersion: "应用版本",
+  companion: {
+    title: "助手形象", shape: "身形", eyes: "眼睛", color: "颜色",
+    mode: "形象切换方式", fixed: "固定", rotate: "新对话轮换", group: "六只合影", word: "返回字标",
+    greet: (name: string) => `和${name}打招呼`,
+    shapes: { l: "拐拐", x: "叉叉", e: "三三", pudding: "布丁", flower: "花卷", comma: "逗逗" },
+    expressions: { peek: "偷瞄", spark: "来电", smile: "弯弯", dots: "芝麻", sleepy: "半醒", squeeze: "挤挤" },
+    pigments: { blue: "电蓝", orange: "朱橙", pink: "桃红", gold: "蜜柚", ink: "黑白", lime: "青柠" },
   },
   appearance: {
     description: "让界面适合你的阅读习惯。更改会立即生效。",
     themeHint: "选择浅色、深色，或跟随系统外观。",
     fontSizeHint: "调整界面和对话中的文字大小。",
+    motion: "动态效果",
+    motionHint: "控制界面过渡、助手动作和文字扫光。",
+    languageHint: "选择菜单、按钮和提示使用的语言。",
     fontSizeAria: "字体大小",
     themeAria: "外观主题"
   },
@@ -74,6 +99,11 @@ export const desktopSettingsZh = {
     small: { label: "小", description: "更紧凑" },
     standard: { label: "标准", description: "默认" },
     large: { label: "大", description: "更易阅读" }
+  },
+  motionOptions: {
+    system: { label: "跟随系统", description: "系统开启「减少动态效果」时关闭动画" },
+    on: { label: "开", description: "始终开启动画" },
+    off: { label: "关", description: "始终关闭动画" }
   },
   themeOptions: {
     system: { label: "跟随系统", description: "随系统切换" },
@@ -114,8 +144,9 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
   closeNotice: "Dismiss notice",
   interfaceLanguage: "Interface language",
   integrationsGroup: "Integrations",
-  preferencesGroup: "Preferences & account",
-  computerGroup: "This computer",
+  preferencesGroup: "Preferences",
+  modelsGroup: "Account & models",
+  computerGroup: "System",
   searchSettings: "Search settings",
   clearSearch: "Clear search",
   noSettingsFound: "No matching settings",
@@ -128,16 +159,17 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
     account: "Account & Cloud",
     erp: "ERP accounts",
     status: "Runtime status",
+    about: "About LXE",
     appearance: "Appearance",
     cloud: "Company cloud",
-    base: "Model settings",
-    usage: "Usage",
+    general: "General",
+    models: "Models & balance",
     ziniao: "ZiNiao automation",
     mabang: "Mabang",
     shangman: "Shangman ERP",
     mabangTms: "Mabang TMS",
     yacang: "Yacang",
-    feishu: "Feishu",
+    feishu: "Feishu integration",
     logging: "Logs & diagnostics"
   },
   sectionStatus: {
@@ -148,30 +180,53 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
     optional: "Optional"
   },
   confirm: {
+    discardTitle: "Discard unsaved changes?",
+    discardDescription: "Closing settings will discard pending changes. Saved settings will stay as they are.",
+    discardConfirm: "Discard and close",
     diagnosticTitle: "Enable diagnostic logs?",
     clearTitle: (label: string) => `Clear ${label} settings?`,
     deleteKeyTitle: (label: string) => `Delete the local ${label} key?`,
     diagnosticDescription: "Diagnostic logs may include Feishu message content, account identifiers, and page context. Enable them only while reproducing an issue, then switch back to standard or off.",
     clearDescription: (label: string) => `The saved ${label} password will also be deleted and the integration will stop immediately.`,
-    deleteKeyDescription: "The key is removed from the local auth.json file. If it is active, the app will try to fall back to the company cloud model.",
+    deleteKeyDescription: "Chats and tools using this key will wait until you add it again or choose another source.",
     diagnosticConfirm: "Enable and save",
     clearConfirm: "Clear and disable",
     deleteKeyConfirm: "Delete local key"
   },
   onboarding: {
     title: "Welcome to LXE Agent",
-    copy: "Sign in to access the models and tools your company provides.",
-    skip: "Skip for now"
+    copy: "Start chatting with your company account or your own model.",
+    personal: "Use your own API key", connect: "Connect your model", provider: "Model provider",
+    back: "Back", getKey: "Get an API key", save: "Save and continue", skip: "Skip for now",
+    syncing: "Syncing company models…", retry: "Sync again", noModel: "No company models available",
+    alternatives: "Sync again or use your own API key.", device: "Confirm this device",
   },
   settings: {
-    applying: "Applying configuration…",
+    saved: (label: string) => `${label} saved`,
+    saveWorkspace: "Save workspace",
+    generalHint: "Choose the interface language and the default workspace for new sessions.",
+    advanced: "Advanced settings",
+    danger: "Danger zone",
+    balance: "DeepSeek balance",
     saving: "Saving…",
-    submit: "Save settings"
+    submit: "Save"
+  },
+  appVersion: "App version",
+  companion: {
+    title: "Companion", shape: "Shape", eyes: "Eyes", color: "Color",
+    mode: "Companion selection", fixed: "Fixed", rotate: "Rotate on new chat", group: "Meet all six", word: "Back to LXE",
+    greet: (name: string) => `Say hi to ${name}`,
+    shapes: { l: "Elbow", x: "Cross", e: "Trio", pudding: "Pudding", flower: "Bloom", comma: "Comma" },
+    expressions: { peek: "Peek", spark: "Spark", smile: "Smile", dots: "Dots", sleepy: "Sleepy", squeeze: "Squint" },
+    pigments: { blue: "Electric blue", orange: "Vermilion", pink: "Pink", gold: "Honey", ink: "Ink", lime: "Lime" },
   },
   appearance: {
     description: "Make the interface comfortable to read. Changes apply immediately.",
     themeHint: "Choose a light or dark appearance, or follow your system.",
     fontSizeHint: "Adjust text size across the interface and conversations.",
+    motion: "Animations",
+    motionHint: "Control interface transitions, companion animations, and text shimmer.",
+    languageHint: "Choose the language for menus, buttons and prompts.",
     fontSizeAria: "Font size",
     themeAria: "Appearance theme"
   },
@@ -179,6 +234,11 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
     small: { label: "Small", description: "More compact" },
     standard: { label: "Standard", description: "Default" },
     large: { label: "Large", description: "Easier to read" }
+  },
+  motionOptions: {
+    system: { label: "System", description: "Turn off animations when the system requests reduced motion" },
+    on: { label: "On", description: "Always enable animations" },
+    off: { label: "Off", description: "Always disable animations" }
   },
   themeOptions: {
     system: { label: "System", description: "Follow the OS" },
@@ -206,4 +266,28 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
     failed: "Write failed",
     notStarted: "Not started"
   },
+};
+
+// Search accepts both languages even before the user switches the interface.
+export const settingsSearchTerms = {
+  language: ["语言", "language", "中文", "English"],
+  workspace: ["工作区", "workspace", "默认目录"],
+  theme: ["主题", "深色", "浅色", "theme", "dark", "light"],
+  companion: ["形象", "伙伴", "眼睛", "颜色", "轮换", "companion", "mascot", "eyes", "color", "rotate"],
+  motion: ["动画", "动效", "动态效果", "扫光", "过渡", "形象动效", "motion", "animations", "shimmer", "transitions"],
+  font: ["字体", "字号", "font size"],
+  account: ["登录", "飞书登录", "sign in", "Feishu login"],
+  device: ["设备绑定", "device", "lxe-enroll"],
+  credentials: ["API Key", "密钥", "本地模型", "模型设置", "model settings"],
+  bailian: ["百炼"],
+  balance: ["余额", "额度", "balance"],
+  cache: ["缓存", "cache"],
+  company: ["紫鸟", "ziniao"],
+  appPath: ["客户端", "应用路径"],
+  driver: ["驱动", "webdriver", "chromedriver"],
+  feishu: ["飞书", "Feishu", "机器人"],
+  version: ["版本", "更新", "update"],
+  profile: ["排障", "diagnostic"],
+  retention: ["保留", "retention"],
+  logs: ["日志目录", "log directory"],
 };

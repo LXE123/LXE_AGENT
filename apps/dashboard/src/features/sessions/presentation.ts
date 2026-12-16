@@ -2,24 +2,35 @@ import type { ConversationItem, ConversationTurnMeta, DesktopConversationActivit
   DesktopConversationTurnPayload, DesktopInputAttachmentPayload, SessionArtifactPayload, SessionDetailPayload } from "../../api/payloads";
 import { compactionBoundaries, isTimelineCompaction, restoreCompactionRows, type CompactionBoundary } from "./compaction-markers";
 import { isInvisibleThinking } from "./conversation-layout";
+import { turnKey, type summarizeTools, type toolOperationPresentation } from "./conversation";
 import { preferLiveItem } from "./tool-state";
 import { isSettled } from "./model";
+import type { ImageSelection, ImageView } from "./image-view-groups";
 
 export interface PendingMessage {
   pendingId: string; sessionId: string; text: string; createdAt: number;
   attachments: DesktopInputAttachmentPayload[];
   turnId?: string; messageId?: string; steering?: boolean; error?: string; draftKey?: string;
 }
-export interface ConversationRow {
+export type ThinkingItem = Extract<ConversationItem, { kind: "thinking" }>;
+export interface ConversationProgress {
+  status?: string; phase?: string; startedAt?: number; elapsedMs?: number;
+}
+export interface ConversationRow extends ConversationProgress {
   id: string; groupId: string; turnId: string; createdAt: number;
-  kind: "image_views" | "message" | "tool" | "status" | "artifacts" | "process" | "answer_meta" | "compaction";
+  kind: "message" | "tool" | "tool_batch" | "status" | "artifacts" | "answer_meta" | "compaction";
   item?: ConversationItem;
   hidden?: boolean;
   presentation?: "process" | "final";
   answerMeta?: { text: string; createdAt: number; forkable?: boolean };
-  imageRows?: ConversationRow[];
-  phase?: string; startedAt?: number; elapsedMs?: number;
-  forkable?: boolean; status?: string; error?: string; artifacts?: SessionArtifactPayload[];
+  imageSelection?: ImageSelection;
+  standaloneStep?: boolean;
+  toolBatch?: ReturnType<typeof summarizeTools> & {
+    expanded: boolean; groupIds: string[]; images: readonly ImageView[];
+    progress?: ConversationProgress; currentTool?: ReturnType<typeof toolOperationPresentation>;
+  };
+  thinkingParts?: readonly ThinkingItem[];
+  forkable?: boolean; error?: string; artifacts?: SessionArtifactPayload[];
 }
 type History = Pick<SessionDetailPayload, "items" | "turns">;
 interface TurnRows {
@@ -45,12 +56,15 @@ export function conversationItemRow(item: ConversationItem): ConversationRow {
     presentation: item.kind === "text" ? item.presentation : processItem ? "process" : undefined,
     status: "status" in item ? item.status : item.kind === "user" ? "saved" : undefined };
 }
-const owner = (row: ConversationRow) => row.turnId ? `turn:${row.turnId}` : `group:${row.groupId}`;
 
 function decorate(content: ConversationRow[], meta?: ConversationTurnMeta): TurnRows {
   const first = content[0]!;
   const start = content.reduce((earliest, row) => Math.min(earliest, row.createdAt), first.createdAt);
-  const rows = [...content];
+  // A saved exec may only describe when it yielded. After the turn ends,
+  // only a current task snapshot can confirm that it is still running.
+  const rows = isSettled(meta?.status) ? content.map(row =>
+    row.item?.kind === "tool" && row.item.tool.name === "exec" && row.item.tool.status === "running"
+      ? { ...row, status: "unconfirmed" } : row) : [...content];
   const base = { turnId: first.turnId, groupId: first.groupId, createdAt: first.createdAt };
   if (meta?.status && meta.status !== "queued") {
     const status: ConversationRow = { ...base, id: `status:${meta.turn_id}`, kind: "status", status: meta.status,
@@ -59,12 +73,12 @@ function decorate(content: ConversationRow[], meta?: ConversationTurnMeta): Turn
   }
   const tail = content.at(-1)!;
   const files = new Map(meta?.artifacts.map(file => [file.artifact_id, file]));
-  if (files.size) rows.push({ ...base, groupId: tail.groupId, id: `artifacts:${owner(tail)}`, kind: "artifacts", artifacts: [...files.values()] });
+  if (files.size) rows.push({ ...base, groupId: tail.groupId, id: `artifacts:${turnKey(tail)}`, kind: "artifacts", artifacts: [...files.values()] });
   const finals = content.filter(row => row.item?.kind === "text" && row.presentation === "final");
   const text = finals.flatMap(row => row.item?.kind === "text" && row.item.text.trim() ? [row.item.text] : []).join("\n\n");
-  if (text || meta?.forkable) {
+  if (text || meta?.forkable || (files.size && meta?.status === "completed")) {
     const answer = finals.at(-1) ?? tail;
-    rows.push({ ...base, groupId: answer.groupId, createdAt: answer.createdAt, id: `answer-meta:${owner(tail)}`, kind: "answer_meta",
+    rows.push({ ...base, groupId: answer.groupId, createdAt: answer.createdAt, id: `answer-meta:${turnKey(tail)}`, kind: "answer_meta",
       answerMeta: { text, createdAt: answer.createdAt, ...(meta?.forkable ? { forkable: true } : {}) } });
   }
   return { content, rows, start };
@@ -82,7 +96,7 @@ export function projectConversationHistory(source: History): ConversationHistory
   const buckets = new Map<string, ConversationRow[]>();
   for (const row of raw) {
     if (isTimelineCompaction(row)) continue;
-    const key = owner(row);
+    const key = turnKey(row);
     const bucket = buckets.get(key) ?? [];
     bucket.push(row);
     buckets.set(key, bucket);
@@ -129,7 +143,8 @@ export function composeConversationRows(projection: ConversationHistoryProjectio
   if (!live.length && !pending.length) return projection.rows;
   const groups = new Map(projection.groups);
   const metadata = new Map(projection.turns);
-  const liveInputs = new Set(live.map(turn => turn.client_message_id));
+  // Unread steering can become a queued turn of its own before the original receipt arrives.
+  const inputTurns = new Map(live.map(turn => [turn.client_message_id, turn.turn_id]));
   for (const turn of live) {
     const key = `turn:${turn.turn_id}`;
     const saved = groups.get(key)?.content ?? [];
@@ -141,9 +156,16 @@ export function composeConversationRows(projection: ConversationHistoryProjectio
     const userIndex = rows.findIndex(row => row.item?.kind === "user" && !row.item.steering);
     if (userIndex < 0) rows.unshift(userRow(turn.turn_id, groupId, turn, created, state));
     else if (state === "queued") rows[userIndex] = { ...rows[userIndex]!, status: state };
+    // Both the stream and the steering notification can precede the send receipt.
+    // Attach the pending input to its existing row before publishing any virtual list keys.
+    if (pending.length || turn.steering?.length) {
+      for (const { item } of rows) {
+        if (item?.kind === "user" && item.client_message_id) inputTurns.set(item.client_message_id, turn.turn_id);
+      }
+    }
     for (const input of turn.steering ?? []) {
-      if (state === "completed" || liveInputs.has(input.client_message_id)
-        || rows.some(row => row.item?.kind === "user" && row.item.client_message_id === input.client_message_id)) continue;
+      if (state === "completed" || inputTurns.has(input.client_message_id)) continue;
+      inputTurns.set(input.client_message_id, turn.turn_id);
       rows.push(userRow(turn.turn_id, groupId, input, input.created_at, isSettled(state) ? state : "steering", true));
     }
     const liveMeta: ConversationTurnMeta = { ...meta, turn_id: turn.turn_id, status: state, revision: turn.stream?.revision ?? 0,
@@ -156,11 +178,11 @@ export function composeConversationRows(projection: ConversationHistoryProjectio
   for (const send of pending) {
     const id = `user:${send.pendingId}`;
     const saved = projection.users.get(send.pendingId) ?? projection.byId.get(id);
-    const turnId = saved?.turnId || send.turnId || live.find(turn => turn.client_message_id === send.pendingId)?.turn_id || "";
+    const turnId = saved?.turnId || inputTurns.get(send.pendingId) || send.turnId || "";
     const newRow = userRow(turnId, saved?.groupId ?? `pending:${send.pendingId}`,
       { ...send, client_message_id: send.pendingId, message_id: send.messageId }, send.createdAt,
       send.error ? "error" : send.steering ? "steering" : send.turnId ? "accepted" : "sending", send.steering);
-    const key = owner(newRow);
+    const key = turnKey(newRow);
     const rows = [...groups.get(key)?.content ?? []];
     const index = rows.findIndex(row => row.id === (saved?.id ?? id) || row.item?.kind === "user" && row.item.client_message_id === send.pendingId);
     const existing = rows[index];

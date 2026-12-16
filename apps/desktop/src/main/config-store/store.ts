@@ -1,7 +1,7 @@
 import type { ManagedLlmState } from "@lxe/core";
 import type {
   DesktopCloudPermissionSnapshot,
-  CredentialSource,
+  CredentialSource, MediaSourceId,
   DesktopLocalModelCredentialInput,
   DesktopModelProvider,
   DesktopSetupInput,
@@ -57,6 +57,7 @@ export class DesktopConfigStore {
     this.cloud = new DesktopCloudConfigService(repository);
     this.setup.migrateModelCredentialStorage();
     this.cloud.migrateManagedLlmOwner();
+    this.setup.initializeMediaSources([]);
   }
 
   state(): DesktopSetupState {
@@ -85,6 +86,10 @@ export class DesktopConfigStore {
   }
 
   deepSeekBalanceCredential() { return this.setup.deepSeekBalanceCredential(); }
+  initializeMediaSources(available: readonly MediaSourceId[]) { this.setup.initializeMediaSources(available); }
+  selectMediaSource(kind: MediaSourceId, source: CredentialSource) { return this.setup.selectMediaSource(kind, source); }
+  mediaSource(kind: MediaSourceId) { return this.setup.mediaSource(kind); }
+  personalImageKey(provider: "openai" | "volcengine") { return this.setup.personalImageKey(provider); }
   bailianCredentials() { return this.setup.bailianCredentials(); }
 
   managedLlmState(): ManagedLlmState { return this.setup.managedLlmState(); }

@@ -1,4 +1,5 @@
 import { Notice } from "../../shared/ui/notice";
+import { useExitPresence } from "../../shared/ui/use-exit-presence";
 import { LoadingState } from "../../shared/ui/feedback";
 import { Button } from "../../shared/ui/button";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -6,12 +7,24 @@ import { elementScroll, useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown } from "lucide-react";
 import { ICON } from "../../shared/icon-size";
 import { useScrollFollowInput } from "./use-scroll-follow-input";
-import { conversationLayout, processId } from "./conversation-layout";
+import { batchId, conversationLayout } from "./conversation-layout";
+import { ToolBatchToggle } from "./rows/ProcessRow";
+import { ImageViewGallery } from "./image-views";
 import type { ConversationRow } from "./presentation";
 import { useUiText } from "../../shared/i18n";
 import "./conversation-theme.css";
 
-export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasNewer, loadOlder, loadNewer, jumpToLatest, onVisibleGroups, pageError, empty, connection = "attached", onFollowingChange, followingIntent = true, historyTarget, jumpVersion = 0, retryLatest = false }: {
+function JumpToLatest({ visible, onClick }: { visible: boolean; onClick: () => void }) {
+  const t = useUiText();
+  const { ref, present } = useExitPresence<HTMLButtonElement>(visible);
+  return present ? <button ref={ref} className="conversation-jump-latest conversation-chrome-theme"
+    type="button" inert={!visible} disabled={!visible} onClick={onClick}>
+    <ChevronDown size={ICON.sm} />{t.conversation.jumpToLatest}
+  </button> : null;
+}
+
+export function ConversationWindow({ rows: sourceRows, sessionId, renderRow, hasOlder, hasNewer, loadOlder, loadNewer, jumpToLatest, onVisibleGroups, pageError, empty, connection = "attached", onFollowingChange, followingIntent = true, historyTarget, jumpVersion = 0, retryLatest = false }: {
+  sessionId?: string;
   connection?: "attached" | "detached"; onFollowingChange?: (following: boolean) => void; jumpVersion?: number; retryLatest?: boolean;
   followingIntent?: boolean; historyTarget?: { turnId: string; version: number };
   rows: ConversationRow[]; renderRow: (row: ConversationRow) => React.ReactNode;
@@ -19,7 +32,9 @@ export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasN
   jumpToLatest: () => void; onVisibleGroups: (groups: string[]) => void; pageError: string; empty?: React.ReactNode;
 }) {
   const t = useUiText();
-  const { rows, layoutAt } = React.useMemo(() => conversationLayout(sourceRows), [sourceRows]);
+  // This window is keyed by session. Only manual choices outlive a running step.
+  const [batchChoices, setBatchChoices] = useState(() => new Map<string, boolean>());
+  const { rows, layoutAt, batchOwners } = React.useMemo(() => conversationLayout(sourceRows, batchChoices), [sourceRows, batchChoices]);
   const root = useRef<HTMLDivElement>(null);
   const initial = useRef(false);
   const feed = useRef<HTMLDivElement>(null);
@@ -40,7 +55,7 @@ export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasN
     ? target.closest<HTMLElement>("[data-answer-id]")?.dataset.answerId : undefined;
   const getItemKey = useCallback((index: number) => rows[index]!.id, [rows]);
   // Direct DOM updates only re-render React when the visible range changes, and they only
-  // position rows the virtualizer still lists. Opening a process at the top first renders
+  // position rows the virtualizer still lists. Opening a group at the top first renders
   // its rows at the estimated size, which mounts extra overscan rows; once they are measured
   // the visible range can be the same as before, so no re-render drops them and they stay
   // unpositioned on top of the list. Compare against the rows React actually rendered.
@@ -143,34 +158,30 @@ export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasN
     for (const key of virtual.itemSizeCache.keys()) if (!ids.has(String(key))) virtual.itemSizeCache.delete(key);
   }, [rows, virtual]);
   const previousRows = useRef(rows);
-  const previousIds = new Set(previousRows.current.map(row => row.id));
   const currentIds = new Set(rows.map(row => row.id));
-  const folding = previousRows.current.some(row => row.presentation === "process" && !currentIds.has(row.id) && currentIds.has(processId(row)));
-  const unfolding = rows.some(row => row.presentation === "process" && !previousIds.has(row.id) && previousIds.has(processId(row)));
   const structureChanged = rows.length !== previousRows.current.length || rows.some((row, index) => row.id !== previousRows.current[index]?.id);
   const oldFirst = previousRows.current[0]?.id;
   const prepended = oldFirst !== undefined && rows[0]?.id !== oldFirst && currentIds.has(oldFirst);
   let anchor: {id: string; offset: number; bottom: boolean} | undefined;
-  if ((folding || unfolding || structureChanged && !following) && root.current) {
+  if (structureChanged && !following && root.current) {
     const el = root.current;
     const top = el.getBoundingClientRect().top;
     const elements = [...el.querySelectorAll<HTMLElement>("[data-conversation-row]")];
-    const first = elements.find(item => item.getBoundingClientRect().bottom > top);
-    if (first) {
-      let id = first.dataset.conversationRow!;
-      let offset = first.getBoundingClientRect().top - top;
-      if (!currentIds.has(id)) {
-        const old = previousRows.current.find(row => row.id === id);
-        if (old) {
-          id = processId(old);
-          const header = elements.find(item => item.dataset.conversationRow === id);
-          offset = header ? Math.max(0, header.getBoundingClientRect().top - top) : 0;
-        }
-      }
+    for (const item of elements) {
+      const rect = item.getBoundingClientRect();
+      if (rect.bottom <= top) continue;
+      const previous = item.dataset.conversationRow!;
+      // When the live status disappears, anchor the first surviving row. A folded
+      // tool still has its group as a stable reading destination.
+      const id = currentIds.has(previous) ? previous : batchOwners.get(previous);
+      if (!id) continue;
+      const header = id !== previous && elements.find(element => element.dataset.conversationRow === id);
+      const offset = id === previous ? rect.top - top : header ? Math.max(0, header.getBoundingClientRect().top - top) : 0;
       anchor = {id, offset, bottom: followIntent.current && connection === "attached"};
+      break;
     }
   }
-  if (manualAnchor.current && (folding || unfolding)) anchor = manualAnchor.current;
+  if (manualAnchor.current && structureChanged) anchor = manualAnchor.current;
   const structureKey = JSON.stringify(rows.map(row => row.id));
   useLayoutEffect(() => { previousRows.current = rows; }, [rows]);
   useLayoutEffect(() => {
@@ -226,7 +237,11 @@ export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasN
   const scrollOffset = virtual.scrollOffset ?? 0;
   const viewportHeight = root.current?.clientHeight ?? 0;
   const visibleIds = items.filter((item) => item.end >= scrollOffset
-    && item.start <= scrollOffset + viewportHeight).map((item) => rows[item.index]!.groupId);
+    && item.start <= scrollOffset + viewportHeight).flatMap((item) => {
+      const row = rows[item.index]!;
+      if (row.toolBatch && !row.toolBatch.expanded) return row.toolBatch.groupIds;
+      return row.thinkingParts?.map(part => part.display_group_id) ?? row.groupId;
+    });
   const visibleKey = JSON.stringify([...new Set(visibleIds)]);
   useLayoutEffect(() => { onVisibleGroups(JSON.parse(visibleKey)); }, [visibleKey, onVisibleGroups]);
   const load = useCallback(async (direction: "older" | "newer") => {
@@ -244,7 +259,7 @@ export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasN
     if (el.scrollTop <= 120 && hasOlder && !following) void load("older");
     else if (el.scrollHeight - el.scrollTop - el.clientHeight <= 120 && hasNewer) void load("newer");
   }, [pagingBoundary, totalSize, viewportHeight, following, hasOlder, hasNewer, loading, load, pageError, rows.length, allowPagination]);
-  return <div className="conversation-scroll-area">
+  return <ImageViewGallery sessionId={sessionId}><div className="conversation-scroll-area">
     <div className="conversation-transcript" ref={root} style={{ overflowAnchor: "none" }} tabIndex={0}
       {...scrollInput.handlers}
       onMouseOver={(event) => setHoveredAnswer(answerAt(event.target))}
@@ -253,13 +268,21 @@ export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasN
       onBlurCapture={(event) => setFocusedAnswer(answerAt(event.relatedTarget))}
       onClickCapture={(event) => {
       const target = event.target as HTMLElement;
-      const button = target.closest(".conversation-process-toggle, .user-message-toggle");
+      const button = target.closest(".tool-batch-toggle, .process-summary, .user-message-toggle");
       const row = button?.closest<HTMLElement>("[data-conversation-row]");
       if (button && row && root.current) {
+        if (button.matches(".process-summary") && button.getAttribute("aria-expanded") === "false") {
+          // Don't collapse a group under someone reading a step when it finishes.
+          const id = row.dataset.conversationRow!;
+          const owner = batchOwners.get(id) ?? batchId(id);
+          setBatchChoices(current => current.has(owner) ? current : new Map(current).set(owner, true));
+        }
+        // Tool results scroll independently. Let wheel input release bottom following.
+        if (button.matches(".tool-op-summary")) return;
         scrollInput.clear();
         stopFollowing();
         const offset = row.getBoundingClientRect().top - root.current.getBoundingClientRect().top;
-        if (button.matches(".conversation-process-toggle")) {
+        if (button.matches(".tool-batch-toggle")) {
           manualAnchor.current = {id: row.dataset.conversationRow!, offset, bottom: false};
         } else if (offset < 0) {
           virtual.scrollToIndex(Number(row.dataset.index), { align: "start" });
@@ -277,21 +300,23 @@ export function ConversationWindow({ rows: sourceRows, renderRow, hasOlder, hasN
       <div className="conversation-feed" ref={setFeed} style={{ position: "relative", paddingBlock: rows.length ? 0 : undefined, minHeight: rows.length ? undefined : "100%" }}>
         {!rows.length ? empty : items.map((item) => {
           const row = rows[item.index]!;
+          const batch = row.toolBatch;
           const { joinsPrevious, joinsNext, paddingBottom, answerId: answer } = layoutAt(item.index);
           return <div key={item.key} ref={virtual.measureElement} data-index={item.index}
             data-conversation-row={row.id} data-display-group={row.groupId}
             data-tool-joins-previous={joinsPrevious || undefined} data-tool-joins-next={joinsNext || undefined}
             data-answer-id={answer} data-answer-active={Boolean(answer && (answer === hoveredAnswer || answer === focusedAnswer)) || undefined}
             style={{ position: "absolute", left: 0, width: "100%", paddingBottom }}>
-            {renderRow(row)}
+            {batch ? <ToolBatchToggle batch={batch}
+              onToggle={() => setBatchChoices(current => new Map(current).set(row.id, !batch.expanded))} /> : renderRow(row)}
           </div>;
         })}
       </div>
     </div>
     {loading ? <LoadingState layout="inline">{t.sessionDetail.loading}</LoadingState> : null}
     {pageError ? <Notice tone="danger" className="message-page-error" action={<Button size="sm" onClick={() => retryLatest ? jumpToLatest() : void load(retryDirection.current)}>{t.sessionDetail.retryEarlier}</Button>}>{pageError}</Notice> : null}
-    {!following || connection === "detached" ? <button className="conversation-jump-latest conversation-chrome-theme" type="button" onClick={() => {
+    <JumpToLatest visible={!following || connection === "detached"} onClick={() => {
       scrollInput.clear(); resumeFollowing(); jumpToLatest();
-    }}><ChevronDown size={ICON.sm} />{t.conversation.jumpToLatest}</button> : null}
-  </div>;
+    }} />
+  </div></ImageViewGallery>;
 }

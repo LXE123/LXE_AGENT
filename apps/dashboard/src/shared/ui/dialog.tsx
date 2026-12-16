@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, type FormHTMLAttributes, type MouseEvent, type ReactNode } from "react";
+import { useId, useImperativeHandle, useLayoutEffect, useRef, type Ref, type FormHTMLAttributes, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useUiText } from "../i18n";
@@ -8,6 +8,8 @@ import "./dialog.css";
 export type DialogSize = "sm" | "md" | "lg";
 
 type DialogProps = {
+  open?: boolean;
+  ref?: Ref<HTMLDialogElement>;
   onClose(): void;
   size?: DialogSize;
   eyebrow?: ReactNode;
@@ -16,6 +18,7 @@ type DialogProps = {
   closeButton?: boolean;
   closeLabel?: string;
   dismissOnBackdrop?: boolean;
+  onKeyDown?: React.KeyboardEventHandler<HTMLDialogElement>;
   busy?: boolean;
   footer?: ReactNode;
   footerStart?: ReactNode;
@@ -28,21 +31,23 @@ type DialogProps = {
 
 function availableControls(dialog: HTMLDialogElement, selector: string) {
   return Array.from(dialog.querySelectorAll<HTMLElement>(selector)).filter(element =>
-    !element.matches(":disabled") && !element.closest("[inert]") && element.checkVisibility({ visibilityProperty: true }));
+    !element.matches(":disabled") && !element.closest("[inert], [popover]:not(:popover-open)") && element.checkVisibility({ visibilityProperty: true }));
 }
 
 export function Dialog({
-  onClose, size = "md", title, eyebrow, description, headerActions, closeButton = true, closeLabel,
-  dismissOnBackdrop = false, busy, footer, footerStart, form, bare, className, children,
+  open = true, ref: forwardedRef, onClose, size = "md", title, eyebrow, description, headerActions, closeButton = true, closeLabel,
+  dismissOnBackdrop = false, busy, footer, footerStart, form, bare, className, children, onKeyDown,
   "aria-label": label, "aria-describedby": extraDescription,
 }: DialogProps) {
   const t = useUiText();
   const ref = useRef<HTMLDialogElement>(null);
+  useImperativeHandle(forwardedRef, () => ref.current!, []);
   const startedOutside = useRef(false);
   const titleId = useId(), descriptionId = useId();
   const describedBy = [description && descriptionId, extraDescription].filter(Boolean).join(" ") || undefined;
 
   useLayoutEffect(() => {
+    if (!open) return;
     const dialog = ref.current!;
     const opener = document.activeElement;
     dialog.showModal();
@@ -53,7 +58,7 @@ export function Dialog({
       dialog.close();
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
     };
-  }, []);
+  }, [open]);
 
   function isBackdropHit(event: MouseEvent<HTMLDialogElement>) {
     if (event.target !== event.currentTarget) return false;
@@ -81,19 +86,21 @@ export function Dialog({
     </footer>}
   </>;
 
-  const element = <dialog ref={ref} tabIndex={-1} className={["ui-dialog", className].filter(Boolean).join(" ")}
+  const element = <dialog ref={ref} inert={!open} tabIndex={-1} className={["ui-dialog", className].filter(Boolean).join(" ")}
     data-size={bare ? undefined : size} aria-label={label}
     aria-labelledby={bare ? undefined : titleId} aria-describedby={describedBy} aria-busy={busy}
     onCancel={event => event.preventDefault()}
     onClose={event => {
       const dialog = event.currentTarget;
       // close() queues an event. Ignore cleanup events after a remount (StrictMode).
-      if (event.target !== dialog || dialog !== ref.current || dialog.open || !dialog.isConnected) return;
+      if (!open || event.target !== dialog || dialog !== ref.current || dialog.open || !dialog.isConnected) return;
       if (busy) dialog.showModal();
       else onClose();
     }}
     onKeyDown={event => {
       if (event.defaultPrevented || (event.target as Element).closest("dialog") !== event.currentTarget) return;
+      onKeyDown?.(event);
+      if (event.defaultPrevented) return;
       if (event.key === "Escape") {
         if (event.currentTarget.querySelector(':popover-open:not([popover="manual"])')) return;
         event.preventDefault();

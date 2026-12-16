@@ -83,7 +83,7 @@ export function useModelActions({ current, models, sessionId, onError }: {
     if (!selection) { onError(t.models.modelOptionUnavailable); return; }
     const { providerModel, selectedOption } = selection;
     if (!providerModel.selectable) {
-      onError(providerModel.disabled_reason ? modelDisabledReasonLabel(t, providerModel.disabled_reason) : t.models.providerNotSelectable);
+      onError(modelDisabledReasonLabel(t, providerModel.disabled_reason, providerModel.disabled_code) || t.models.providerNotSelectable);
       return;
     }
     const sameModel = current?.provider === provider && current.model === model && current.credential_source === credential_source;

@@ -131,27 +131,6 @@
       "input_schema": {"type": "object", "properties": {"action": {"type": "string", "enum": ["list"]}}, "additionalProperties": false}
     , "help": {"group": "common", "section": "应用集成", "summary": "查询长期输入资料的配置与状态", "examples": ["lxeskill assets list"]}},
     {
-      "name": "media_synthetic_performer",
-      "command_path": ["media", "synthetic-performer"],
-      "legacy_aliases": ["media_synthetic_performer"],
-      "visibility": "internal",
-      "session_mode": "none",
-      "module": "services.media.synthetic_performer",
-      "timeout_ms": 1800000,
-      "exposed": false,
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "action": {"type": "string", "enum": ["scan", "apply"]},
-          "sources": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
-          "recursive": {"type": "boolean"},
-          "output_directory": {"type": "string", "minLength": 1}
-        },
-        "required": ["action", "sources"],
-        "additionalProperties": false
-      }
-    , "help": {"group": "operations", "section": "应用集成", "summary": "扫描或写入图片、视频的 AI 人物标签", "examples": ["lxeskill media synthetic-performer --action scan --sources \"<媒体路径>\""]}},
-    {
       "name": "amazon_operations_analyze_listing",
       "command_path": ["amazon", "listing", "analyze"],
       "legacy_aliases": ["amazon_operations_analyze_listing"],
