@@ -59,10 +59,12 @@ export const dashboardPages: Record<DashboardSection, PageDefinition> = {
     label: t => t.nav.workbench,
     icon: navigationIcons.workbench,
     contentClassName: "workbench-theme",
-    render: ({ route, navigate, runtimeReady, assetSlots, workspace }) => route.section === "workbench" ? <WorkbenchPage
-      view={route.view} navigate={navigate}
+    sidebarAvailable: true,
+    keepAlive: true,
+    render: ({ route, navigate, runtimeReady, assetSlots, workspace }) => <WorkbenchPage
+      view={route.section === "workbench" ? route.view : undefined} navigate={navigate}
       ready={runtimeReady} assetSlots={assetSlots} defaultDirectory={workspace.sidebar.defaultDirectory}
-      onOpenSession={workspace.actions.openSessionRun} /> : null,
+      onOpenSession={workspace.actions.openSessionRun} />,
   },
   automations: {
     label: t => t.nav.automations,
@@ -99,9 +101,12 @@ export const dashboardPages: Record<DashboardSection, PageDefinition> = {
   },
 };
 
-export function dashboardRailItems(t: UiText) {
-  return DASHBOARD_SECTION_IDS.map(id => {
+export function dashboardNavigation(t: UiText, sidebarExpanded: boolean) {
+  const items = DASHBOARD_SECTION_IDS.map(id => {
     const { label, icon, dividerBefore } = dashboardPages[id];
     return { id, label: label(t), icon, dividerBefore };
   });
+  // A transient peek must not move the rail buttons under the pointer.
+  const sidebarItem = sidebarExpanded ? items.find(item => item.id === "workbench") : undefined;
+  return { rail: items.filter(item => item !== sidebarItem), sidebarItem };
 }

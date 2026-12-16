@@ -150,12 +150,28 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.equal(await js(`document.querySelector('${search}').value`), "");
     assert.equal(await js("localStorage.getItem('lxe.workbench.task-type.v2')"), "");
 
+    win.setContentSize(1100, 480); await settle();
+    const offset = await js("(() => { const panel = document.querySelector('.workbench-theme'); panel.scrollTop = 120; return panel.scrollTop; })()");
+    assert.ok(offset > 0, "the directory overflows the short window");
+    await click(".tab-sessions"); await click(".app-sidebar .tab-workbench");
+    await waitFor(`document.querySelector('.workbench-theme')?.scrollTop === ${offset}`, "directory scroll restored");
+    win.setContentSize(1200, 900); await settle();
     await click(search); await win.webContents.insertText("sp 拆分");
     await waitFor(`JSON.stringify(${cards}) === '["获取装箱数据"]'`, "search matches the summary, every word, any case");
     assert.deepEqual(await js(headings), ["仓储1"], "groups without a match are hidden");
     await js(`(() => { const input = document.querySelector('${search}'); input.focus(); input.select(); })()`);
     await win.webContents.insertText("库容");
     await waitFor(`JSON.stringify(${cards}) === '["FBA 库容报告"]'`, "search spans every type");
+
+    await click(".workbench-tool-card");
+    await waitFor("Boolean(document.querySelector('.skill-task-form'))", "skill task opened");
+    assert.equal(await js("document.querySelector('.app-sidebar .tab-workbench').getAttribute('aria-current')"), "page");
+    await click(".workbench-back");
+    await waitFor(`document.querySelector('${search}')?.value === '库容'`, "search restored after task details");
+    await click(".session-new-button");
+    await waitFor("Boolean(document.querySelector('.conversation-start'))", "new conversation from Workbench");
+    await click(".app-sidebar .tab-workbench");
+    await waitFor(`document.querySelector('${search}')?.value === '库容'`, "search restored after a new conversation");
 
     await win.setContentSize(560, 900); await settle();
     const sizes = await js("[...document.querySelectorAll('.content-panel, .workbench-task-filters, .workbench-task-group')].map(e => ({ width: e.clientWidth, scroll: e.scrollWidth }))");
@@ -294,6 +310,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.ok(send.input.text.includes("```yaml\ntask: capacity-report\nparams:\n  stores:\n    - Amazon-XIUTAI-US\n    - Amazon-YYH-US\n"), "options keep their declared order");
     assert.ok(send.input.text.includes("  sites:\n    - US\n    - CA\n    - SA\n    - AE\n    - UK\n    - DE\n    - AU\n  delivery_no:\n    - SP2600123456\n```"));
     assert.equal(await js("document.querySelector('.skill-task-start button').disabled"), true, "one run at a time");
+    // At 1200px the docked sidebar leaves the form in its stacked layout.
+    assert.equal(await js("getComputedStyle(document.querySelector('.skill-task-layout')).gridTemplateColumns.split(' ').length"), 1);
+    await click(".sidebar-toggle-button");
+    await waitFor("document.querySelector('.skill-task-layout').clientWidth > 860", "room for side-by-side results");
     // The host's Reduce Motion setting must not decide this assertion.
     win.webContents.debugger.attach("1.3");
     try {

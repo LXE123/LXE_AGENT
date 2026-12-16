@@ -13,7 +13,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay, re
     assert.equal(await js("document.documentElement.scrollWidth > innerWidth"), false);
   };
 
-  await step("only Sessions shows the list, preserving selection, groups and scroll", async () => {
+  await step("Sessions and Workbench share the same list, preserving selection, groups and scroll", async () => {
     const shop = '.workspace-group[data-workspace-directory="/fixture/shop"] .workspace-group-toggle';
     await click(shop);
     await waitFor("document.querySelectorAll('.session-index-item').length > 10", "scrollable session list");
@@ -28,7 +28,24 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay, re
     })()`);
     assert.ok(saved.scroll > 0, "the fixture must actually exercise scroll preservation");
     const before = await preference();
-    for (const section of ["workbench", "automations", "capabilities", "activity", "team-skills"]) {
+    await click(".app-sidebar .tab-workbench");
+    await waitFor("Boolean(document.querySelector('.workbench-index'))", "workbench directory");
+    const chat = await rect(".session-new-button"), workbench = await rect(".app-sidebar .tab-workbench");
+    const session = await rect('[data-session-id="Shop chat 2"] .session-index-open');
+    const nextSession = await rect('[data-session-id="Shop chat 3"] .session-index-open');
+    assert.deepEqual([chat.height, workbench.height], [session.height, nextSession.height], "shortcuts match session title rows");
+    assert.ok(workbench.top > chat.bottom, "hover and selection backgrounds stay separate");
+    assert.equal(workbench.top - chat.bottom, nextSession.top - session.bottom, "shortcuts match the session row gap");
+    assert.equal(await js("document.querySelectorAll('.tab-workbench').length"), 1);
+    assert.equal(await js("document.querySelector('.app-sidebar [aria-current=page]').matches('.tab-workbench')"), true);
+    assert.equal(await js("document.querySelector('.session-index-open[aria-current=page]')"), null);
+    assert.equal(await js("document.querySelector('.workspace-index-scroll') === window.sidebarListBeforeNavigation"), true);
+    assert.equal(await js("document.querySelector('.workspace-index-scroll').scrollTop"), saved.scroll);
+    await click('[data-session-id="Shop chat 1"] .session-index-open');
+    await waitFor("Boolean(document.querySelector('.reference-editor'))", "conversation opened directly from Workbench");
+    assert.equal(await js("document.querySelector('.reference-editor').dataset.session"), saved.session);
+    assert.equal(await js("document.querySelector('.tab-workbench').hasAttribute('aria-current')"), false);
+    for (const section of ["automations", "capabilities", "activity", "team-skills"]) {
       await click(".tab-" + section);
       await absent();
       assert.equal(await preference(), before, "route hiding must not persist a collapse");
@@ -115,7 +132,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay, re
 
     await js("document.querySelector('.workspace-index-scroll').scrollTop = 0");
     await waitFor("Boolean(document.querySelector('.workspace-index-scroll[data-scrollbar-active]'))", "scroll activity before navigation");
-    await click(".tab-workbench");
+    await click(".tab-automations");
     assert.equal(await thumb(), transparent, "hiding the sidebar clears activity immediately");
     assert.equal(await js("behavior.clock.pending"), 0, "navigation cancels idle hiding");
     await click(".tab-sessions");
@@ -129,6 +146,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay, re
     const toggle = await rect(".sidebar-toggle-button");
     move(toggle.left + 10, toggle.top + 10);
     await waitFor("document.querySelector('.app-sidebar').classList.contains('is-peek')", "peek opened");
+    assert.equal(await js("document.querySelectorAll('.app-navigation .tab-workbench').length"), 1, "peek keeps the rail stable");
+    assert.equal(await js("document.querySelectorAll('.app-sidebar .tab-workbench').length"), 0);
     const before = await preference();
     await click(".tab-capabilities");
     await absent();
@@ -142,7 +161,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay, re
     move(800, 400);
     await waitFor("!document.querySelector('.sidebar-window-controls:hover')", "pointer left the sidebar toggle");
     move(toggle.left + 10, toggle.top + 10);
-    await click(".tab-workbench");
+    await click(".tab-activity");
     await delay(220); await absent();
     await click(".tab-sessions");
     assert.equal(await js("document.querySelector('.app-sidebar').classList.contains('is-collapsed')"), true);
@@ -165,6 +184,14 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay, re
     assert.equal(await preference(), before);
     await resizeContent(800, 900);
     assert.equal(await js("document.querySelector('.sidebar-dismiss').checkVisibility()"), true);
+    await click(".app-sidebar .tab-workbench");
+    await waitForSidebar("collapsed");
+    assert.equal(await js("document.querySelector('.app-navigation .tab-workbench').getAttribute('aria-current')"), "page");
+    assert.equal(await preference(), before, "dismissing an overlay leaves the docked preference unchanged");
+    await click(".sidebar-toggle-button"); await waitForSidebar("expanded");
+    await click(".app-sidebar .tab-workbench"); await waitForSidebar("collapsed");
+    await resizeContent(1200, 900); await waitForSidebar("expanded");
+    await resizeContent(800, 900); await waitForSidebar("collapsed");
     await click(".tab-capabilities"); await absent();
     await click(".sidebar-settings-button");
     await waitFor("Boolean(document.querySelector('.desktop-settings-modal'))", "global settings still reachable");

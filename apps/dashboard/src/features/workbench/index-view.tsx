@@ -6,7 +6,7 @@ import { ArrowUpRight, ChevronRight, FolderTree, Grid2X2, List, Tag, CalendarDay
 import { Badge } from "../../shared/ui/badge";
 import { Button } from "../../shared/ui/button";
 import { Notice } from "../../shared/ui/notice";
-import { useContext, useId, useState, type ReactNode } from "react";
+import { useContext, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ICON } from "../../shared/icon-size";
 import { useSkillsQuery } from "../../api/queries";
 import { workbenchTaskView, workbenchTools, type WorkbenchIndexView, type WorkbenchView, type WorkbenchToolView } from "../../shared/navigation";
@@ -20,9 +20,9 @@ import {
 export type WorkbenchLayout = "list" | "grid";
 const LAYOUT_STORAGE_KEY = "lxe.workbench.layout.v1";
 
-/** The directory remembers card or list view per device; unreadable storage falls back to list. */
+/** Start with cards and honor an explicit list preference on this device. */
 export function readWorkbenchLayout(storage?: Pick<Storage, "getItem">): WorkbenchLayout {
-  try { return storage?.getItem(LAYOUT_STORAGE_KEY) === "grid" ? "grid" : "list"; } catch { return "list"; }
+  try { return storage?.getItem(LAYOUT_STORAGE_KEY) === "list" ? "list" : "grid"; } catch { return "grid"; }
 }
 
 function storeWorkbenchLayout(layout: WorkbenchLayout) {
@@ -40,6 +40,9 @@ interface WorkbenchTool {
 
 export function WorkbenchIndex({
   view,
+  query,
+  setQuery,
+  scrollPositions,
   ready,
   assetStatus,
   onOpen,
@@ -47,6 +50,9 @@ export function WorkbenchIndex({
   syntheticPerformerStatus,
 }: {
   view: WorkbenchIndexView;
+  query: string;
+  setQuery: (query: string) => void;
+  scrollPositions: RefObject<Record<WorkbenchIndexView, number>>;
   ready: boolean;
   assetStatus: string;
   onOpen: (view: WorkbenchView) => void;
@@ -78,7 +84,18 @@ export function WorkbenchIndex({
   const groups = view === "tasks" ? groupDirectoryTasks(skillItems, t, typeCatalog) : [];
   const taskCount = groups.reduce((count, group) => count + group.tasks.length, 0);
   const [selectedType, setSelectedType] = useState(() => readTaskTypeFilter(window.localStorage));
-  const [query, setQuery] = useState("");
+  const index = useRef<HTMLElement>(null);
+  const loaded = view === "tools" || !skills.isPending;
+  useLayoutEffect(() => {
+    const panel = index.current?.closest<HTMLElement>(".content-panel");
+    if (!panel || !loaded) return;
+    const positions = scrollPositions.current;
+    panel.scrollTop = positions[view];
+    return () => {
+      positions[view] = panel.scrollTop;
+      panel.scrollTop = 0;
+    };
+  }, [view, loaded, scrollPositions]);
   const taskType = resolveTaskTypeFilter(selectedType, groups);
   const visibleGroups = filterDirectoryTasks(groups, taskType, query);
   const selectType = (type: string) => { setSelectedType(type); storeTaskTypeFilter(window.localStorage, type); };
@@ -103,7 +120,7 @@ export function WorkbenchIndex({
   ] as const;
 
   return (
-    <section className="workbench-index">
+    <section className="workbench-index" ref={index}>
       <header className="workbench-index-header">
         <h1>{copy.eyebrow}</h1>
         <div className="workbench-index-bar">

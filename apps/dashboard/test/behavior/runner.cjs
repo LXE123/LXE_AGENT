@@ -1073,9 +1073,10 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
       await waitFor("document.querySelectorAll('.workspace-group').length === 3", "workspace list ready");
       const railWidth = (await rect(".app-navigation")).width;
       await step("navigation is separate from the workspace list and preserves its expansion", async () => {
-        assert.equal(await js("document.querySelectorAll('.app-navigation nav button').length"), 6);
-        assert.ok(Math.abs(railWidth - 56 * 0.95) < 0.02);
-        assert.ok(Math.abs((await rect(".app-sidebar")).top - (process.platform === "win32" ? 41 : 43)) < 0.02);
+        assert.equal(await js("document.querySelectorAll('.app-navigation nav button').length"), 5);
+        assert.equal(await js("document.querySelectorAll('.app-sidebar .session-new-button + .tab-workbench').length"), 1);
+        assert.equal(railWidth, 48);
+        assert.equal((await rect(".app-sidebar")).top, (await rect(".app-content-frame")).top + 1);
         assert.equal((await rect(".app-sidebar")).left, railWidth + 1);
         assert.equal((await rect(".main-panel")).left, railWidth + 1 + 256);
         const workspaceScroll = await rect(".workspace-index-scroll");
@@ -1086,7 +1087,8 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
           `workspace list fills the space below its controls: ${JSON.stringify({ workspaceScroll, sidebar, bottomInset })}`);
         await click(".tab-workbench");
         assert.equal(await js("document.querySelector('.tab-workbench').getAttribute('aria-current')"), "page");
-        assert.equal(await js("document.querySelector('.app-sidebar').inert"), true);
+        assert.equal(await js("document.querySelector('.app-sidebar').inert"), false);
+        assert.equal(await js("document.querySelectorAll('.app-sidebar [aria-current=page]').length"), 1);
         await click(".tab-sessions");
         assert.equal(await expanded(), true);
       });
@@ -1095,7 +1097,10 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await click(".sidebar-toggle-button"); await waitForSidebar("collapsed");
         assert.equal(await js("document.querySelector('.app-sidebar').inert"), true);
         assert.equal((await rect(".main-panel")).left, railWidth + 1);
-        await click(".tab-workbench"); await click(".tab-sessions");
+        await click(".app-navigation .tab-workbench");
+        assert.equal(await js("document.querySelectorAll('.tab-workbench').length"), 1);
+        assert.equal(await js("document.querySelector('.app-navigation .tab-workbench').getAttribute('aria-current')"), "page");
+        await click(".tab-sessions");
         assert.equal(await expanded(), false);
         await click(".sidebar-settings-button");
         assert.equal(await js("document.querySelector('.desktop-settings-modal').contains(document.activeElement)"), true);
@@ -1197,10 +1202,15 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
               await waitForSidebar(open ? "expanded" : "collapsed");
               const toggle = await rect(".sidebar-toggle-button"), title = await rect(".conversation-header-copy");
               assert.ok(platform === "win32" ? title.top >= 40 : title.left >= toggle.right, `${platform} ${theme} ${open}: title avoids toggle`);
-              assert.ok((await rect(".navigation-rail-button")).top >= 44);
+              const railButton = await rect(".navigation-rail-button");
+              assert.equal(railButton.left, 4);
+              assert.equal(railWidth - railButton.right, 4);
+              assert.equal(railButton.top, (await rect(".app-content-frame")).top + 6);
               assert.equal(await js("getComputedStyle(document.querySelector('.sidebar-toggle-button')).webkitAppRegion"), "no-drag");
               if (platform === "darwin") {
                 const strip = await rect(".desktop-window-drag-region");
+                assert.equal(strip.height, 38);
+                assert.equal(toggle.top, strip.bottom - toggle.bottom, "toggle is centered in the caption");
                 assert.equal(strip.left, 0);
                 assert.equal(strip.right, await js("innerWidth"));
                 assert.equal(strip.bottom, (await rect(".app-content-frame")).top);
@@ -1256,6 +1266,17 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
           require("node:fs").writeFileSync(process.env.LXE_SIDEBAR_SCREENSHOT.replace(/\.png$/, "-capabilities-light.png"), (await win.webContents.capturePage()).toPNG());
           await click(".tab-workbench"); await delay(250);
           require("node:fs").writeFileSync(process.env.LXE_SIDEBAR_SCREENSHOT.replace(/\.png$/, "-workbench.png"), (await win.webContents.capturePage()).toPNG());
+          await js("document.documentElement.dataset.theme='dark'"); await settle();
+          const shortcuts = await rect(".sidebar-shortcuts");
+          move(shortcuts.left + 20, shortcuts.top + 16);
+          await waitFor(`(() => {
+            const chat = document.querySelector('.session-new-button:hover');
+            return chat && getComputedStyle(chat).backgroundColor !== "rgba(0, 0, 0, 0)" && !chat.getAnimations().length;
+          })()`, "hover New chat while Workbench is selected");
+          await settle();
+          const preview = await win.webContents.capturePage({ x: Math.floor(shortcuts.left) - 6, y: Math.floor(shortcuts.top) - 6,
+            width: Math.ceil(shortcuts.width) + 12, height: Math.ceil(shortcuts.height) + 12 });
+          require("node:fs").writeFileSync(process.env.LXE_SIDEBAR_SCREENSHOT.replace(/\.png$/, "-workbench-hover.png"), preview.toPNG());
         }
       });
     } else if (suite === "windows-titlebar" || suite === "windows-menu") {
@@ -1440,7 +1461,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await waitFor('Boolean(document.querySelector(' + JSON.stringify(group('/fixture/late')) + '))', 'late directory registered');
         assert.equal(await js('document.querySelector(".conversation-workspace-trigger").value'), '/fixture/shop');
         await js('behavior.chooseDirectory("/fixture/later")'); await click('.workspace-index-heading button');
-        await click('.app-navigation .tab-workbench');
+        await click('.app-sidebar .tab-workbench');
         await js('behavior.releaseRegistration()'); await settle();
         assert.equal(await js('Boolean(document.querySelector(".conversation-workspace"))'), false);
         await click('.tab-sessions');

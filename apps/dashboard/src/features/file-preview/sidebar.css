@@ -84,7 +84,7 @@
 .file-tab-strip {
   display:flex;
   align-items:center;
-  height:42px;
+  height:var(--app-titlebar-height,42px);
   flex-shrink:0;
   border-bottom:1px solid var(--border);
   background:var(--surface-chrome);

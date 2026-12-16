@@ -8,8 +8,23 @@ const PEEK_CLOSE_DELAY_MS = 120;
 
 export type SidebarDisplayMode = "collapsed" | "peek" | "expanded";
 
-export function useThreeStateSidebar(storage?: Storage, available = true) {
-  const [collapsed, setCollapsed] = useState(() => !initialSidebarExpanded(storage));
+export function useThreeStateSidebar(storage?: Storage, available = true, startDrawerClosed = false) {
+  const [dockCollapsed, setDockCollapsed] = useState(() => !initialSidebarExpanded(storage));
+  const [drawerCollapsed, setDrawerCollapsed] = useState<boolean | null>(null);
+  const collapsed = drawerCollapsed ?? dockCollapsed;
+  // The floating drawer covers the destination. Keep its temporary state separate
+  // from the saved dock preference when entering a page or resizing the window.
+  useLayoutEffect(() => {
+    if (!startDrawerClosed) {
+      setDrawerCollapsed(null);
+      return;
+    }
+    const drawer = window.matchMedia("(max-width: 920px)");
+    const sync = () => setDrawerCollapsed(drawer.matches ? true : null);
+    sync();
+    drawer.addEventListener("change", sync);
+    return () => drawer.removeEventListener("change", sync);
+  }, [startDrawerClosed]);
   const [peekOpen, setPeekOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
@@ -100,8 +115,8 @@ export function useThreeStateSidebar(storage?: Storage, available = true) {
   }, [clearCloseTimer, hasActiveRegion, hidePeek]);
 
   useEffect(() => {
-    storeSidebarExpanded(!collapsed, storage);
-  }, [collapsed, storage]);
+    storeSidebarExpanded(!dockCollapsed, storage);
+  }, [dockCollapsed, storage]);
 
   useEffect(() => () => {
     clearOpenTimer();
@@ -115,8 +130,12 @@ export function useThreeStateSidebar(storage?: Storage, available = true) {
     peekSuppressedRef.current = !next;
     keyboardModeRef.current = false;
     setPeekOpen(false);
-    setCollapsed(!next);
-  }, [available, clearCloseTimer, clearOpenTimer]);
+    if (drawerCollapsed !== null) setDrawerCollapsed(!next);
+    else setDockCollapsed(!next);
+  }, [available, clearCloseTimer, clearOpenTimer, drawerCollapsed]);
+  const dismissDrawer = () => {
+    if (drawerCollapsed === false) setExpanded(false);
+  };
   const toggle = useCallback(() => setExpanded(collapsed), [collapsed, setExpanded]);
 
   const openForSearch = useCallback(() => {
@@ -199,6 +218,7 @@ export function useThreeStateSidebar(storage?: Storage, available = true) {
     available,
     collapsed,
     controlProps,
+    dismissDrawer,
     expanded,
     mode,
     onTransientInteractionChange,
