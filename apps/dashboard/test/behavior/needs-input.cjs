@@ -129,7 +129,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
   await pollWaiting(["Default chat"], ["report-branch"]);
 
   await step("question, approval and normal rows expose their own status in the group and fork tree", async () => {
-    await railName("会话，2 个会话等你处理");
+    await railName("主页，2 个会话等你处理");
     assert.equal(await js(`document.querySelectorAll('.session-index-item ${badge}').length`), 2);
     assert.equal(await js(`!!document.querySelector('.session-branch-children ${branch} ${badge}')`), true);
     for (const [row, state, label] of [[parent, "waiting_input", "等你回答"], [branch, "waiting_approval", "等你审批"]]) {
@@ -143,7 +143,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
     }
     assert.equal(await js(`document.querySelector('[data-session-id="notes"]').querySelector('${badge}') === null`), true);
     await hover(".tab-sessions");
-    await waitForTooltip("会话，2 个会话等你处理");
+    await waitForTooltip("主页，2 个会话等你处理");
     assert.equal(await attr(indicator, "aria-hidden"), "true");
     assert.equal(await attr(".tab-sessions", "aria-current"), "page");
   });
@@ -154,7 +154,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
     assert.equal(await menuCount(), 1);
     assert.ok(await js(`document.querySelector('${visibleMenu}').contains(document.activeElement)`));
     await pollWaiting(["Default chat", "notes"], ["report-branch"]);
-    await railName("会话，3 个会话等你处理");
+    await railName("主页，3 个会话等你处理");
     await waitFor(`document.querySelector('${normal} ${badge}')`, "normal row starts waiting");
     assert.equal(await menuCount(), 0);
     assert.equal(await js(`document.querySelectorAll('.session-index-item.menu-open').length`), 0);
@@ -287,7 +287,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
 
   await step("approval wins for both requests and the search result opens its own context menu", async () => {
     await pollWaiting(["Default chat", "report-branch", "Shop chat 23"], ["report-branch"]);
-    await railName("会话，3 个会话等你处理");
+    await railName("主页，3 个会话等你处理");
     await waitFor(`!document.querySelector('${normal} ${badge}')`, "poll applied the new waiting set");
     assert.equal(await js(`document.querySelector('${branch} ${badge}').textContent`), "等你审批");
     assert.equal(await js("!!document.querySelector('[data-session-id=\"Shop chat 23\"]')"), false);
@@ -305,7 +305,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
 
   await step("Activity shows the global count and both the indicator and its name clear on the next poll", async () => {
     await click(".tab-activity");
-    await railName("会话，3 个会话等你处理");
+    await railName("主页，3 个会话等你处理");
     assert.equal(await attr(".tab-activity", "aria-current"), "page");
     assert.equal(await js(`document.querySelector('${indicator}').checkVisibility()`), true);
     for (const theme of ["light", "dark"]) {
@@ -313,21 +313,21 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key, settl
       await capture(theme, "activity");
     }
     const before = await pollWaiting([], []);
-    await railName("会话");
+    await railName("主页");
     assert.deepEqual(await js(pollCounts), before.map(n => n + 1));
     assert.equal(await js(`!!document.querySelector('${indicator}')`), false);
     await hover(".tab-sessions");
-    await waitForTooltip("会话");
+    await waitForTooltip("主页");
   });
 
   await step("English names read correctly for one and multiple waiting sessions", async () => {
     await load("?app=1&workspaces=1&section=sessions&language=en&theme=light&clock=requests");
     await pollWaiting([], ["report-branch"]);
-    await railName("Sessions, 1 waiting for you");
+    await railName("Home, 1 waiting for you");
     assert.equal(await js(`document.querySelector('${branch} ${badge}').textContent`), "Needs your approval");
     assert.ok((await layout(branch)).whole);
     await pollWaiting(["Default chat"], ["report-branch"]);
-    await railName("Sessions, 2 waiting for you");
+    await railName("Home, 2 waiting for you");
     assert.equal(await js(`document.querySelector('${parent} ${badge}').textContent`), "Needs your answer");
   });
   win.webContents.debugger.detach();

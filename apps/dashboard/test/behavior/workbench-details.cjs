@@ -172,6 +172,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await waitFor("Boolean(document.querySelector('.conversation-start'))", "new conversation from Workbench");
     await click(".app-sidebar .tab-workbench");
     await waitFor(`document.querySelector('${search}')?.value === '库容'`, "search restored after a new conversation");
+    await click(".tab-automations");
+    assert.equal(await js("document.querySelectorAll('.tab-workbench').length"), 0);
+    await js("history.back()");
+    await waitFor(`document.querySelector('${search}')?.value === '库容'`, "Back from Automations restores the Workbench search");
 
     await win.setContentSize(560, 900); await settle();
     const sizes = await js("[...document.querySelectorAll('.content-panel, .workbench-task-filters, .workbench-task-group')].map(e => ({ width: e.clientWidth, scroll: e.scrollWidth }))");

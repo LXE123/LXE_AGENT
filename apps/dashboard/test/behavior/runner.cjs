@@ -154,7 +154,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
     } else if (suite === "needs-input") {
       await require("./needs-input.cjs")({ win, js, step, load, waitFor, click, focus, key, settle });
     } else if (suite === "navigation-rail") {
-      await require("./navigation-rail.cjs")({win, js, step, load, waitFor, click, key, focus, settle});
+      await require("./navigation-rail.cjs")({win, js, step, load, waitFor, click, key, focus, settle, waitForSidebar});
     } else if (suite === "dashboard-pages") {
       await require("./dashboard-pages.cjs")({win, js, step, load, waitFor, click, realClick, key, focus, settle, state});
     } else if (suite === "overview-pages") {
@@ -1095,13 +1095,13 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.equal(await expanded(), true);
       });
       await require("./sidebar-context.cjs")({win, js, step, load, waitFor, click, settle, delay, rect, move, railWidth, resizeContent, waitForSidebar});
-      await step("collapsing only hides the list; navigation and settings remain usable", async () => {
+      await step("collapsing hides all Home shortcuts while primary navigation and settings remain usable", async () => {
         await click(".sidebar-toggle-button"); await waitForSidebar("collapsed");
         assert.equal(await js("document.querySelector('.app-sidebar').inert"), true);
         assert.equal((await rect(".main-panel")).left, railWidth + 1);
-        await click(".app-navigation .tab-workbench");
-        assert.equal(await js("document.querySelectorAll('.tab-workbench').length"), 1);
-        assert.equal(await js("document.querySelector('.app-navigation .tab-workbench').getAttribute('aria-current')"), "page");
+        assert.equal(await js("document.querySelectorAll('.app-navigation .tab-workbench').length"), 0);
+        assert.equal(await js("document.querySelector('.app-sidebar .tab-workbench').checkVisibility({ visibilityProperty: true })"), false);
+        await click(".tab-automations");
         await click(".tab-sessions");
         assert.equal(await expanded(), false);
         await click(".sidebar-settings-button");
@@ -1188,8 +1188,10 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await click(".sidebar-dismiss"); await waitForSidebar("collapsed");
         assert.equal(await expanded(), false);
         assert.equal(await js("document.documentElement.scrollWidth > innerWidth"), false);
-        await click(".tab-workbench");
-        assert.equal(await js("document.querySelector('.tab-workbench').getAttribute('aria-current')"), "page");
+        await click(".sidebar-toggle-button"); await waitForSidebar("expanded");
+        await click(".app-sidebar .tab-workbench"); await waitForSidebar("collapsed");
+        assert.equal(await js("document.querySelector('.app-navigation [aria-current=page]').matches('.tab-sessions')"), true);
+        assert.equal(await js("document.querySelectorAll('.app-navigation .tab-workbench').length"), 0);
         await click(".tab-sessions");
         await resizeContent(1200, 900);
       });
@@ -1228,7 +1230,9 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
               const body = await rect(".conversation-body"), header = await rect(".conversation-header");
               assert.ok(Math.abs(body.top - header.bottom) <= 1.02, "chat canvas begins below its caption");
               await assertCorner(".app-content-frame", true, `${platform} ${theme} chat ${open}`);
-              await click(".tab-workbench");
+              if (!open) { await click(".sidebar-toggle-button"); await waitForSidebar("expanded"); }
+              await click(".app-sidebar .tab-workbench");
+              if (!open) { await click(".sidebar-toggle-button"); await waitForSidebar("collapsed"); }
               await assertCorner(".app-content-frame", true, `${platform} ${theme} workbench ${open}`);
               await click(".tab-sessions");
               if (open) {
@@ -1266,7 +1270,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
           require("node:fs").writeFileSync(process.env.LXE_SIDEBAR_SCREENSHOT.replace(/\.png$/, "-capabilities.png"), (await win.webContents.capturePage()).toPNG());
           await js("document.documentElement.dataset.theme='light'"); await delay(250);
           require("node:fs").writeFileSync(process.env.LXE_SIDEBAR_SCREENSHOT.replace(/\.png$/, "-capabilities-light.png"), (await win.webContents.capturePage()).toPNG());
-          await click(".tab-workbench"); await delay(250);
+          await click(".tab-sessions"); await click(".app-sidebar .tab-workbench"); await delay(250);
           require("node:fs").writeFileSync(process.env.LXE_SIDEBAR_SCREENSHOT.replace(/\.png$/, "-workbench.png"), (await win.webContents.capturePage()).toPNG());
           await js("document.documentElement.dataset.theme='dark'"); await settle();
           const shortcuts = await rect(".sidebar-shortcuts");

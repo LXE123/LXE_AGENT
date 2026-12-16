@@ -1,13 +1,13 @@
 import { CompanionProvider } from "./shared/companions";
 import { Notice } from "./shared/ui/notice";
-import { dashboardPages, dashboardNavigation, type PageContext } from "./pages";
-import { SessionSidebar } from "./features/sessions/SessionSidebar";
-import { useDashboardNavigation, browserStorage } from "./shared/use-dashboard-navigation";
+import { dashboardNavigation, dashboardPages, PagePanel, type PageContext } from "./pages";
+import { HomeLayout, useHomeLayout } from "./HomeLayout";
+import { useDashboardNavigation } from "./shared/use-dashboard-navigation";
 import { useSessionWorkspace } from "./features/sessions/use-session-workspace";
 import { useModelActions } from "./api/model-actions";
 import { usePageQueryReports } from "./shared/use-page-query-status";
 import { useConversationEvents } from "./features/sessions/use-conversation-events";
-import { Fragment, useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type {
   DesktopCloudState,
@@ -48,10 +48,8 @@ import { useInputAssetSlots } from "./features/workbench/input-assets-view";
 import { DesktopShell } from "./desktop/shell";
 import type { DesktopSettingsSection } from "./desktop/settings-model";
 import { DashboardRootErrorBoundary } from "./root-error-boundary";
-import { useThreeStateSidebar } from "./shared/use-three-state-sidebar";
-import { SidebarResizer } from "./shared/sidebar-resizer";
-import { NavigationButton, NavigationRail } from "./shared/navigation-rail";
-import { DASHBOARD_SECTION_IDS } from "./shared/navigation";
+import { NavigationRail } from "./shared/navigation-rail";
+import { HOME_ENTRY, primarySectionFor, STANDALONE_PAGE_IDS } from "./shared/navigation";
 import { SkillTypeCatalogContext } from "./shared/skill-type-catalog";
 import { AppFrame } from "./shared/app-frame";
 
@@ -75,20 +73,17 @@ function App({
   const assetSlots = useInputAssetSlots();
   const [error, setError] = useState("");
   const [detailTarget, setDetailTarget] = useState<DetailTarget>(null);
-  const sidebarAvailable = activePage.sidebarAvailable ?? false;
-  const sidebar = useThreeStateSidebar(browserStorage(), sidebarAvailable, activeSection === "workbench");
+  const home = useHomeLayout(activeSection);
   const dashboardRuntimeReady = desktopHealth.gateway === "ready"
     && desktopHealth.agent_cli === "ready";
 
   const workspace = useSessionWorkspace({
     activeSection, runtimeReady: dashboardRuntimeReady, defaultDirectory: desktopHealth.workspace_root,
-    navigate, onOpenSearch: sidebar.openForSearch, onError: setError,
+    navigate, onOpenSearch: home.sidebar.openForSearch, onError: setError,
   });
   const { selectedSessionId } = workspace.selection;
   const waitingCount = workspace.sidebar.waitingStates.size;
-  const sidebarExpanded = sidebarAvailable && sidebar.expanded;
-  const { rail, sidebarItem } = dashboardNavigation(t, sidebarExpanded);
-  const railItems = rail.map(item => item.id === "sessions" && waitingCount > 0
+  const railItems = dashboardNavigation(t).map(item => item.id === HOME_ENTRY && waitingCount > 0
     ? { ...item, attention: { label: t.nav.sessionsWaiting(item.label, waitingCount) } }
     : item);
   const modelsQuery = useModelsQuery(dashboardRuntimeReady && activeSection === "sessions");
@@ -146,50 +141,31 @@ function App({
       onOpenSettings={(section) => onOpenDesktopSettings?.(section)}
     />
   );
-  const shellClassName = [
-    "app-shell",
-    sidebarAvailable ? "" : "sidebar-unavailable",
-    sidebar.collapsed ? "sidebar-collapsed" : "",
-    sidebar.peekOpen ? "sidebar-peeking" : "",
-    activePage.focusClassName,
-  ].filter(Boolean).join(" ");
+  const shellClassName = ["app-shell", home.className, activePage.focusClassName].filter(Boolean).join(" ");
+  const status = <>
+    {visibleError ? (
+      <Notice tone="danger" className="dashboard-query-notice">
+        {t.common.errorPrefix(t.errors.api, visibleError)}
+      </Notice>
+    ) : null}
+    {showRefreshIndicator ? (
+      <div className="dashboard-refresh-indicator" role="status">{t.common.updating}</div>
+    ) : null}
+  </>;
 
   return (
     <SkillTypeCatalogContext.Provider value={desktopCloud.skill_type_catalog}>
-      <AppFrame className={shellClassName} sidebarExpanded={sidebarExpanded}
+      <AppFrame className={shellClassName}
         navigation={<NavigationRail
           items={railItems}
-          activeSection={activeSection}
+          activeSection={primarySectionFor(activeSection)}
           label={t.nav.aria}
           onNavigate={navigate}
           footer={<SidebarStatus onOpen={() => onOpenDesktopSettings?.()} />}
         />}
-        sidebar={<SessionSidebar sidebar={sidebar} data={workspace.sidebar} actions={workspace.actions}>
-          {sidebarItem && <NavigationButton sidebar item={sidebarItem} activeSection={activeSection}
-            onNavigate={section => { sidebar.dismissDrawer(); navigate(section); }} />}
-        </SessionSidebar>}
-        resizer={<SidebarResizer available={sidebarAvailable} mode={sidebar.mode}
-          setExpanded={sidebar.setExpanded} storage={browserStorage()} />}
       >
-        <section className="main-panel">
-          <section className={`content-panel ${activePage.contentClassName}`}>
-            {visibleError ? (
-              <Notice tone="danger" className="dashboard-query-notice">
-                {t.common.errorPrefix(t.errors.api, visibleError)}
-              </Notice>
-            ) : null}
-            {showRefreshIndicator ? (
-              <div className="dashboard-refresh-indicator" role="status">{t.common.updating}</div>
-            ) : null}
-            {DASHBOARD_SECTION_IDS.map(id => {
-              const page = dashboardPages[id];
-              const visible = id === activeSection;
-              return visible || page.keepAlive
-                ? <Fragment key={id}>{page.render(pageContext, visible)}</Fragment>
-                : null;
-            })}
-          </section>
-        </section>
+        <HomeLayout layout={home} context={pageContext} status={status} />
+        <PagePanel ids={STANDALONE_PAGE_IDS} context={pageContext} status={status} />
       </AppFrame>
       <DetailModal
         themeClassName={activePage.detailThemeClassName}

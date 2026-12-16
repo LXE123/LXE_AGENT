@@ -5,6 +5,7 @@ import { UserQuestionCard } from "../../src/features/sessions/user-questions";
 import { ComposerSample } from "./gallery-composer";
 import { ConversationSample } from "./gallery-conversation";
 import { NavigationRail } from "../../src/shared/navigation-rail";
+import { navigationIcons } from "../../src/shared/navigation-icons";
 import { BrowserToolbar } from "../../src/shared/ui/browser-toolbar";
 import "../../src/shared/navigation-rail.css";
 import "../../src/shared/app-chrome.css";
@@ -394,7 +395,8 @@ function FocusSamples() {
     </div></QueryClientProvider>
     <div className="gallery-focus-navigation desktop-window-frame">
       <NavigationRail label="主导航" activeSection="sessions" onNavigate={noAction} footer={null}
-        items={[{ id: "sessions", label: "会话", icon: <FolderOpen /> }, { id: "workbench", label: "工作台", icon: <LayoutGrid /> }]} />
+        items={[{ id: "sessions", label: "主页", icon: navigationIcons.sessions },
+          { id: "capabilities", label: "能力", icon: navigationIcons.capabilities }]} />
       <Navigation compact />
     </div>
     <TabSamples />

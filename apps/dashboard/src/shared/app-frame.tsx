@@ -5,8 +5,8 @@ export const SidebarExpanded = createContext(false);
 const CaptionContext = createContext<{ title: HTMLDivElement | null; tools: HTMLDivElement | null } | null>(null);
 
 /** One clipped canvas for every page. Caption controls stay outside its edges. */
-export function AppFrame({ className, navigation, sidebar, sidebarExpanded, resizer, children }: {
-  className: string; navigation: ReactNode; sidebar: ReactNode; sidebarExpanded: boolean; resizer: ReactNode; children: ReactNode;
+export function AppFrame({ className, navigation, children }: {
+  className: string; navigation: ReactNode; children: ReactNode;
 }) {
   const [title, setTitle] = useState<HTMLDivElement | null>(null);
   const [tools, setTools] = useState<HTMLDivElement | null>(null);
@@ -18,11 +18,7 @@ export function AppFrame({ className, navigation, sidebar, sidebarExpanded, resi
         <div className="app-caption-title" ref={setTitle} />
         <div className="app-caption-tools tool-sidebar-theme" ref={setTools} />
       </div> : null}
-      <div className="app-content-frame">
-        {sidebar}
-        <SidebarExpanded.Provider value={sidebarExpanded}>{children}</SidebarExpanded.Provider>
-        {resizer}
-      </div>
+      <div className="app-content-frame">{children}</div>
     </main>
   </CaptionContext.Provider>;
 }
