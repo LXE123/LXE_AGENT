@@ -41,6 +41,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay, re
     assert.ok(workbench.top > chat.bottom, "hover and selection backgrounds stay separate");
     assert.equal(workbench.top - chat.bottom, nextSession.top - session.bottom, "shortcuts match the session row gap");
     assert.equal(await js("document.querySelectorAll('.tab-workbench').length"), 1);
+    assert.equal(await js("document.querySelector('.app-navigation [aria-current=page]').matches('.tab-sessions.active')"), true);
     assert.equal(await js("document.querySelector('.app-sidebar [aria-current=page]').matches('.tab-workbench')"), true);
     assert.equal(await js("document.querySelector('.session-index-open[aria-current=page]')"), null);
     assert.equal(await js("document.querySelector('.workspace-index-scroll') === window.sidebarListBeforeNavigation"), true);
@@ -152,10 +153,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay, re
     move(800, 400); await waitForSidebar("collapsed");
     const toggle = await rect(".sidebar-toggle-button");
     move(toggle.left + 10, toggle.top + 10);
-    await waitFor("document.querySelector('.app-sidebar').classList.contains('is-peek')", "peek opened");
-    assert.equal(await js("document.querySelectorAll('.app-navigation .tab-workbench').length"), 1, "peek keeps the rail stable");
-    assert.equal(await js("document.querySelectorAll('.app-sidebar .tab-workbench').length"), 0);
+    await waitForSidebar("peek");
+    assert.equal(await js("document.querySelectorAll('.app-navigation .tab-workbench').length"), 0, "peek keeps the rail stable");
+    assert.equal(await js("document.querySelector('.app-sidebar .tab-workbench').checkVisibility({ visibilityProperty: true })"), true);
     const before = await preference();
+    await click(".app-sidebar .tab-workbench");
+    await waitFor("document.querySelector('.workbench-index')", "Workbench opens from a temporary sidebar");
+    assert.equal(await preference(), before);
     await click(".tab-capabilities");
     await absent();
     move(toggle.left + 10, toggle.top + 10); await delay(220);
@@ -163,7 +167,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay, re
     assert.equal(await preference(), before);
     await click(".tab-sessions");
     assert.equal(await js("document.querySelector('.app-sidebar').classList.contains('is-collapsed')"), true);
-    assert.equal(await js("document.querySelectorAll('.app-navigation .tab-workbench').length"), 1, "returning restores the collapsed sidebar shortcut");
+    assert.equal(await js("document.querySelectorAll('.app-navigation .tab-workbench').length"), 0);
     assert.equal(await js("document.querySelector('.app-sidebar').checkVisibility({visibilityProperty: true})"), false);
     // A pending hover timer must also be discarded if navigation wins the race.
     move(800, 400);
@@ -194,9 +198,12 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay, re
     assert.equal(await js("document.querySelector('.sidebar-dismiss').checkVisibility()"), true);
     await click(".app-sidebar .tab-workbench");
     await waitForSidebar("collapsed");
-    assert.equal(await js("document.querySelector('.app-navigation .tab-workbench').getAttribute('aria-current')"), "page");
+    assert.equal(await js("document.querySelectorAll('.app-navigation .tab-workbench').length"), 0);
+    assert.equal(await js("document.querySelector('.app-navigation [aria-current=page]').matches('.tab-sessions.active')"), true);
+    assert.equal(await js("document.querySelector('.workbench-index').checkVisibility()"), true);
     assert.equal(await preference(), before, "dismissing an overlay leaves the docked preference unchanged");
     await click(".sidebar-toggle-button"); await waitForSidebar("expanded");
+    assert.equal(await js("document.querySelector('.app-sidebar .tab-workbench').getAttribute('aria-current')"), "page");
     await click(".app-sidebar .tab-workbench"); await waitForSidebar("collapsed");
     await resizeContent(1200, 900); await waitForSidebar("expanded");
     await resizeContent(800, 900); await waitForSidebar("collapsed");

@@ -8,8 +8,8 @@ import { TeamSkillsPage } from "./features/team-skills/view";
 import type { SessionWorkspace } from "./features/sessions/use-session-workspace";
 import type { UiText } from "./shared/i18n";
 import {
-  HOME_ENTRY, HOME_SHORTCUT_IDS, STANDALONE_PAGE_IDS,
-  type DashboardRoute, type DashboardSection, type HomePage, type Navigate,
+  HOME_SHORTCUT_IDS, PRIMARY_NAV_IDS,
+  type DashboardRoute, type DashboardSection, type Navigate,
 } from "./shared/navigation";
 import { navigationIcons } from "./shared/navigation-icons";
 import type { DetailTarget } from "./shared/ui/detail-target";
@@ -49,7 +49,7 @@ type PageDefinition = {
 
 export const dashboardPages: Record<DashboardSection, PageDefinition> = {
   sessions: {
-    label: t => t.nav.sessions,
+    label: t => t.nav.home,
     icon: navigationIcons.sessions,
     contentClassName: "content-panel-fill",
     focusClassName: "sessions-focus",
@@ -101,17 +101,17 @@ export const dashboardPages: Record<DashboardSection, PageDefinition> = {
   },
 };
 
-export function dashboardNavigation(t: UiText, homePage: HomePage | undefined, expanded: boolean) {
-  const item = (id: DashboardSection) => {
-    const { label, icon, dividerBefore } = dashboardPages[id];
-    return { id, label: label(t), icon, dividerBefore };
-  };
-  const shortcuts = homePage ? HOME_SHORTCUT_IDS.map(item) : [];
-  // A hover peek keeps the rail stable until the sidebar is explicitly expanded.
-  return {
-    rail: [item(HOME_ENTRY), ...(expanded ? [] : shortcuts), ...STANDALONE_PAGE_IDS.map(item)],
-    shortcuts: expanded ? shortcuts : [],
-  };
+function navigationItem<Id extends DashboardSection>(id: Id, t: UiText) {
+  const { label, icon, dividerBefore } = dashboardPages[id];
+  return { id, label: label(t), icon, dividerBefore };
+}
+
+export function dashboardNavigation(t: UiText) {
+  return PRIMARY_NAV_IDS.map(id => navigationItem(id, t));
+}
+
+export function homeNavigation(t: UiText) {
+  return HOME_SHORTCUT_IDS.map(id => navigationItem(id, t));
 }
 
 /** Only the active layout provides the canvas. Inactive layouts retain keepAlive state. */

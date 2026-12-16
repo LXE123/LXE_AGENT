@@ -1,35 +1,35 @@
 import type { ReactNode } from "react";
-import { PagePanel, type PageContext, type dashboardNavigation } from "./pages";
+import { homeNavigation, PagePanel, type PageContext } from "./pages";
 import { SessionSidebar } from "./features/sessions/SessionSidebar";
 import { SidebarExpanded } from "./shared/app-frame";
-import { HOME_PAGE_IDS, homePageFor, type DashboardSection } from "./shared/navigation";
+import { useUiText } from "./shared/i18n";
+import { HOME_PAGE_IDS, isHomePage, type DashboardSection } from "./shared/navigation";
 import { NavigationButton } from "./shared/navigation-rail";
 import { SidebarResizer } from "./shared/sidebar-resizer";
 import { browserStorage } from "./shared/use-dashboard-navigation";
 import { useThreeStateSidebar } from "./shared/use-three-state-sidebar";
 
 export function useHomeLayout(section: DashboardSection) {
-  const page = homePageFor(section);
-  const sidebar = useThreeStateSidebar(browserStorage(), page !== undefined, page === "workbench");
+  const sidebar = useThreeStateSidebar(browserStorage(), isHomePage(section), section === "workbench");
   const className = sidebar.available ? [
     sidebar.collapsed ? "sidebar-collapsed" : "",
     sidebar.peekOpen ? "sidebar-peeking" : "",
   ].filter(Boolean).join(" ") : "sidebar-unavailable";
-  return { page, sidebar, className };
+  return { sidebar, className };
 }
 
 /** Share the workspace list across Home pages and retain its scroll position while away. */
-export function HomeLayout({ layout, shortcuts, context, status }: {
+export function HomeLayout({ layout, context, status }: {
   layout: ReturnType<typeof useHomeLayout>;
-  shortcuts: ReturnType<typeof dashboardNavigation>["shortcuts"];
   context: PageContext;
   status: ReactNode;
 }) {
+  const t = useUiText();
   const { sidebar } = layout;
   const { workspace, route, navigate } = context;
   return <>
     <SessionSidebar sidebar={sidebar} data={workspace.sidebar} actions={workspace.actions}>
-      {shortcuts.map(item => <NavigationButton key={item.id} sidebar item={item} activeSection={route.section}
+      {sidebar.available && homeNavigation(t).map(item => <NavigationButton key={item.id} sidebar item={item} activeSection={route.section}
         onNavigate={section => { sidebar.dismissDrawer(); navigate(section); }} />)}
     </SessionSidebar>
     <SidebarExpanded.Provider value={sidebar.available && sidebar.expanded}>

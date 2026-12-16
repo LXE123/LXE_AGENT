@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { mkdirSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 
-module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settle }) => {
+module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settle, waitForSidebar }) => {
   const sections = ['sessions', 'automations', 'capabilities', 'activity', 'team-skills'];
   const output = process.env.LXE_NAVIGATION_CAPTURE_DIR;
   const measurements = [];
@@ -97,30 +97,46 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
         await capture(`narrow-${theme}.png`);
         win.setContentSize(1200, 900); await settle();
         await click('.tab-sessions');
-        if (await js("!!document.querySelector('.app-sidebar.is-expanded')")) await click('.sidebar-toggle-button');
+        if (await js("document.querySelector('.app-sidebar').inert")) await click('.sidebar-toggle-button');
+        await waitForSidebar('expanded');
         await checkHoverMotion(theme, 'workbench');
+        win.webContents.sendInputEvent({ type: 'mouseMove', x: 700, y: 500 });
+        await click('.sidebar-toggle-button'); await waitForSidebar('collapsed');
         await focus('.tab-sessions'); await key('Tab');
-        assert.equal(await js("document.activeElement.matches('.app-navigation .tab-workbench:focus-visible')"), true);
+        assert.equal(await js("document.activeElement.matches('.tab-automations:focus-visible')"), true);
       });
-      await step(`${theme}: the Workbench shortcut never flashes on a standalone page`, async () => {
+      await step(`${theme}: primary navigation stays fixed through Home, Workbench and standalone pages`, async () => {
         await capture(`collapsed-home-${theme}.png`);
         await js(`window.railFrames = { sampled: {}, flashes: 0 };
+          const expected = ${JSON.stringify(sections)};
           function sampleRail() {
-            const current = document.querySelector('.navigation-rail-button[aria-current=page], .sidebar-shortcut[aria-current=page]');
-            const page = current?.className.match(/tab-([a-z-]+)/)?.[1];
-            if (page) {
-              const frames = railFrames.sampled;
-              frames[page] = (frames[page] || 0) + 1;
-              if (page !== 'sessions' && page !== 'workbench' && document.querySelector('.tab-workbench')) railFrames.flashes++;
-            }
+            const page = history.state?.section;
+            const primary = page === 'workbench' ? 'sessions' : page;
+            const buttons = [...document.querySelectorAll('.navigation-rail-button')];
+            const frames = railFrames.sampled;
+            frames[page] = (frames[page] || 0) + 1;
+            if (!page || buttons.length !== expected.length || buttons.some((button, i) =>
+              !button.classList.contains('tab-' + expected[i]) ||
+              button.matches('.active[aria-current=page]') !== (primary === expected[i])
+            )) railFrames.flashes++;
             window.railFrame = requestAnimationFrame(sampleRail);
           }
           sampleRail()`);
         for (const page of sections.slice(1)) {
-          await click('.tab-workbench');
+          await click('.sidebar-toggle-button'); await waitForSidebar('expanded');
+          await click('.app-sidebar .tab-workbench');
+          await waitFor("document.querySelector('.app-sidebar .tab-workbench.active[aria-current=page]')", 'Workbench selected');
+          if (output && page === 'automations') {
+            await waitFor("[...document.querySelectorAll('.session-index-item, .sidebar-shortcut')].every(el => !el.getAnimations().length)", 'sidebar selection settled');
+            await capture(`workbench-${theme}.png`);
+          }
+          await click('.sidebar-toggle-button'); await waitForSidebar('collapsed');
+          if (page === 'automations') await capture(`collapsed-workbench-${theme}.png`);
           await click('.tab-' + page);
           await click('.tab-sessions');
+          await waitForSidebar('collapsed');
         }
+        await click('.sidebar-toggle-button'); await waitForSidebar('expanded');
         await js("cancelAnimationFrame(window.railFrame)");
         const frames = await js("window.railFrames");
         for (const page of [...sections, 'workbench']) assert.ok(frames.sampled[page] > 0, `sampled ${page} before paint`);

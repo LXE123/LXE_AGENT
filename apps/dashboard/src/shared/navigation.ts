@@ -3,13 +3,19 @@ export const HOME_ENTRY = "sessions";
 export const HOME_SHORTCUT_IDS = ["workbench"] as const;
 export const HOME_PAGE_IDS = [HOME_ENTRY, ...HOME_SHORTCUT_IDS] as const;
 export const STANDALONE_PAGE_IDS = ["automations", "capabilities", "activity", "team-skills"] as const;
+export const PRIMARY_NAV_IDS = [HOME_ENTRY, ...STANDALONE_PAGE_IDS] as const;
 export const DASHBOARD_SECTION_IDS = [...HOME_PAGE_IDS, ...STANDALONE_PAGE_IDS] as const;
 
 export type DashboardSection = typeof DASHBOARD_SECTION_IDS[number];
 export type HomePage = typeof HOME_PAGE_IDS[number];
+export type PrimarySection = typeof PRIMARY_NAV_IDS[number];
 
-export function homePageFor(section: DashboardSection): HomePage | undefined {
-  return HOME_PAGE_IDS.find(id => id === section);
+export function isHomePage(section: DashboardSection): section is HomePage {
+  return HOME_PAGE_IDS.some(id => id === section);
+}
+
+export function primarySectionFor(section: DashboardSection): PrimarySection {
+  return isHomePage(section) ? HOME_ENTRY : section;
 }
 
 type HistoryFields = Record<string, unknown>;

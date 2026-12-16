@@ -207,6 +207,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, resizeCon
       await load(`?app=1&workspaces=1&contracts=1&section=sessions&platform=${platform}&language=zh`);
       assert.equal(await js("window.lxe.desktop.platform"), platform, "explicit fixture platform overrides the host");
       await waitFor("Boolean(document.querySelector('.reference-editor'))", "conversation ready");
+      if (await js("document.querySelector('.app-sidebar').inert")) await click(".sidebar-toggle-button");
+      await waitForSidebar("expanded");
       for (const theme of ["light", "dark"]) {
         await js(`document.documentElement.dataset.theme='${theme}'`);
         const first = await checkFrame();

@@ -1,8 +1,10 @@
 import { Fragment, type ReactNode } from "react";
-import type { DashboardSection } from "./navigation";
+import type { DashboardSection, PrimarySection } from "./navigation";
 import { Tooltip } from "./ui/tooltip";
 
-type Destination = { id: DashboardSection; label: string; icon: ReactNode; dividerBefore?: boolean; attention?: { label: string } };
+type Destination<Id extends DashboardSection = DashboardSection> = {
+  id: Id; label: string; icon: ReactNode; dividerBefore?: boolean; attention?: { label: string };
+};
 
 export function NavigationButton({ item, activeSection, onNavigate, sidebar = false }: {
   item: Destination;
@@ -26,8 +28,8 @@ export function NavigationButton({ item, activeSection, onNavigate, sidebar = fa
 }
 
 export function NavigationRail({ items, activeSection, label, onNavigate, footer }: {
-  items: Destination[];
-  activeSection: DashboardSection;
+  items: Destination<PrimarySection>[];
+  activeSection: PrimarySection;
   label: string;
   onNavigate: (section: DashboardSection) => void;
   footer: ReactNode;

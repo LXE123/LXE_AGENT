@@ -49,7 +49,7 @@ import { DesktopShell } from "./desktop/shell";
 import type { DesktopSettingsSection } from "./desktop/settings-model";
 import { DashboardRootErrorBoundary } from "./root-error-boundary";
 import { NavigationRail } from "./shared/navigation-rail";
-import { HOME_ENTRY, STANDALONE_PAGE_IDS } from "./shared/navigation";
+import { HOME_ENTRY, primarySectionFor, STANDALONE_PAGE_IDS } from "./shared/navigation";
 import { SkillTypeCatalogContext } from "./shared/skill-type-catalog";
 import { AppFrame } from "./shared/app-frame";
 
@@ -83,8 +83,7 @@ function App({
   });
   const { selectedSessionId } = workspace.selection;
   const waitingCount = workspace.sidebar.waitingStates.size;
-  const { rail, shortcuts } = dashboardNavigation(t, home.page, home.sidebar.expanded);
-  const railItems = rail.map(item => item.id === HOME_ENTRY && waitingCount > 0
+  const railItems = dashboardNavigation(t).map(item => item.id === HOME_ENTRY && waitingCount > 0
     ? { ...item, attention: { label: t.nav.sessionsWaiting(item.label, waitingCount) } }
     : item);
   const modelsQuery = useModelsQuery(dashboardRuntimeReady && activeSection === "sessions");
@@ -159,13 +158,13 @@ function App({
       <AppFrame className={shellClassName}
         navigation={<NavigationRail
           items={railItems}
-          activeSection={activeSection}
+          activeSection={primarySectionFor(activeSection)}
           label={t.nav.aria}
           onNavigate={navigate}
           footer={<SidebarStatus onOpen={() => onOpenDesktopSettings?.()} />}
         />}
       >
-        <HomeLayout layout={home} shortcuts={shortcuts} context={pageContext} status={status} />
+        <HomeLayout layout={home} context={pageContext} status={status} />
         <PagePanel ids={STANDALONE_PAGE_IDS} context={pageContext} status={status} />
       </AppFrame>
       <DetailModal
