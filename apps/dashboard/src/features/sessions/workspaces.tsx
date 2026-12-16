@@ -33,7 +33,6 @@ type WorkspaceIndexProps = {
   workspaceError: string;
   workspacesLoading: boolean;
   onRetryWorkspaces: () => void;
-  onChoose: () => void;
 };
 
 type WorkspaceMenu = RowMenuTarget & { workspace: SessionWorkspace };
@@ -121,9 +120,6 @@ export function WorkspacesIndex(props: WorkspaceIndexProps) {
         <Plus size={ICON.md} />{t.sessions.newConversation}
       </button>
       {props.children}
-    </div>
-    <div className="workspace-index-heading"><span>{t.workspaces.title}</span>
-      <IconButton icon={FolderPlus} className="workspace-icon-button" disabled={!props.enabled} label={t.workspaces.choose} onClick={props.onChoose} />
     </div>
     {searchOpen ? <SessionsIndex {...props.index} /> : <div className="workspace-index-scroll sidebar-scroll-area" onScroll={() => setMenu(null)}>
       {props.workspaceError ? <Notice tone="danger" action={<Button size="sm" onClick={props.onRetryWorkspaces}>{t.workspaces.retry}</Button>}>{props.workspaceError}</Notice> : null}

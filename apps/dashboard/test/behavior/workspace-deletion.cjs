@@ -71,7 +71,10 @@ module.exports = async ({win,js,step,load,waitFor,click,key,focus,settle,state})
     assert.equal(await selected(),'Default chat');
   });
   await step('readding the same directory gives a fresh group without adopting retained sessions', async () => {
-    await js('behavior.chooseDirectory("/fixture/default")'); await click('.workspace-index-heading button');
+    await click('.session-new-button');
+    await waitFor("document.querySelector('.conversation-workspace-trigger')?.value==='/fixture/archive'", 'remaining workspace');
+    await js('behavior.chooseDirectory("/fixture/default")');
+    await click('.conversation-workspace-trigger'); await click('.conversation-workspace-add');
     await waitFor(`Boolean(document.querySelector(${JSON.stringify(group('/fixture/default'))}))`, 'replacement group');
     const replacement=(await state()).workspaces.find(w=>w.directory==='/fixture/default');
     assert.notEqual(replacement.workspace_id,'/fixture/default');

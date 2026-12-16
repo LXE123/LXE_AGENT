@@ -13,7 +13,7 @@ type Props = Readonly<{
   children?: ReactNode;
   sidebar: ReturnType<typeof useThreeStateSidebar>;
   data: SessionWorkspace["sidebar"];
-  actions: Pick<SessionWorkspace["actions"], "openSearch" | "expandWorkspace" | "renameWorkspace" | "deleteWorkspace" | "retryWorkspaces" | "chooseNewWorkspace" | "changeSearch" | "sessionIndex" | "renameSession" | "cancelSessionRename">;
+  actions: Pick<SessionWorkspace["actions"], "openSearch" | "expandWorkspace" | "renameWorkspace" | "deleteWorkspace" | "retryWorkspaces" | "changeSearch" | "sessionIndex" | "renameSession" | "cancelSessionRename">;
 }>;
 
 export function SessionSidebar({ sidebar, data, actions, children }: Props) {
@@ -97,7 +97,6 @@ export function SessionSidebar({ sidebar, data, actions, children }: Props) {
           onRename={actions.renameWorkspace}
           onDeleteWorkspace={actions.deleteWorkspace}
           onRetryWorkspaces={actions.retryWorkspaces}
-          onChoose={actions.chooseNewWorkspace}
           index={{
             ...index, ...actions.sessionIndex, embedded: true, visible: sidebarVisible,
             onQueryChange: actions.changeSearch,
