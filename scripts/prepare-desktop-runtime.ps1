@@ -294,43 +294,16 @@ function Get-LxeCachedArchive {
         $temporary = "$destination.download-$([Guid]::NewGuid().ToString('N'))"
         try {
             Write-Host "Downloading $Label (attempt $attempt/3)..."
-            if ($uri.Host.EndsWith(".sourceforge.net", [StringComparison]::OrdinalIgnoreCase)) {
-                $curlCommand = Get-Command curl.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-                if ($null -eq $curlCommand) {
-                    throw "$Label requires curl.exe to download from SourceForge."
-                }
-                $curlArguments = @(
-                    "--fail",
-                    "--location",
-                    "--silent",
-                    "--show-error",
-                    "--connect-timeout", "30",
-                    "--max-time", "120",
-                    "--output", $temporary,
-                    $Url
-                )
-                if (-not [string]::IsNullOrWhiteSpace($proxy)) {
-                    $curlArguments = @("--proxy", $proxy) + $curlArguments
-                }
-                Invoke-LxeNative `
-                    -Label "$Label download" `
-                    -FilePath $curlCommand.Source `
-                    -Arguments $curlArguments `
-                    -TimeoutSeconds 130 `
-                    -Quiet | Out-Null
+            $requestParameters = @{
+                Uri = $Url
+                OutFile = $temporary
+                UseBasicParsing = $true
+                TimeoutSec = 120
             }
-            else {
-                $requestParameters = @{
-                    Uri = $Url
-                    OutFile = $temporary
-                    UseBasicParsing = $true
-                    TimeoutSec = 120
-                }
-                if (-not [string]::IsNullOrWhiteSpace($proxy)) {
-                    $requestParameters.Proxy = $proxy
-                }
-                Invoke-WebRequest @requestParameters
+            if (-not [string]::IsNullOrWhiteSpace($proxy)) {
+                $requestParameters.Proxy = $proxy
             }
+            Invoke-WebRequest @requestParameters
             Assert-LxeZipArchive -Label $Label -Archive $temporary
             Move-Item -LiteralPath $temporary -Destination $destination -Force
             return $destination
