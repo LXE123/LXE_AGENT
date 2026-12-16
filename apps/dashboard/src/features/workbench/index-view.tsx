@@ -20,9 +20,9 @@ import {
 export type WorkbenchLayout = "list" | "grid";
 const LAYOUT_STORAGE_KEY = "lxe.workbench.layout.v1";
 
-/** The directory remembers card or list view per device; unreadable storage falls back to list. */
+/** Start with cards and honor an explicit list preference on this device. */
 export function readWorkbenchLayout(storage?: Pick<Storage, "getItem">): WorkbenchLayout {
-  try { return storage?.getItem(LAYOUT_STORAGE_KEY) === "grid" ? "grid" : "list"; } catch { return "list"; }
+  try { return storage?.getItem(LAYOUT_STORAGE_KEY) === "list" ? "list" : "grid"; } catch { return "grid"; }
 }
 
 function storeWorkbenchLayout(layout: WorkbenchLayout) {
