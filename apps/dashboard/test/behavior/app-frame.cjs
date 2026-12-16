@@ -347,7 +347,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, resizeCon
       const moveTo = width => input("mouseMove", start + delta * (width - saved));
       await beginDrag(start);
       await moveTo(155);
-      await checkWidth(left ? 256 : 320);
+      await checkWidth(left ? 230 : 320);
       await moveTo(75);
       await waitFor(`Boolean(document.querySelector('${selector}[hidden]'))`, selector + " hides before mouseup");
       assert.deepEqual(await rect(".app-navigation"), rail);
@@ -362,7 +362,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, resizeCon
       await endDrag(start + delta * (60 - saved));
       assert.equal(await shown(), false);
       const fadingWidth = await js(`document.querySelector('${pane}')?.offsetWidth`);
-      if (fadingWidth) assert.equal(fadingWidth, left ? 256 : 320, "no width jump during the final fade");
+      if (fadingWidth) assert.equal(fadingWidth, left ? 230 : 320, "no width jump during the final fade");
       await click(toggle);
       await checkWidth(saved, "collapse preserves the last committed width");
       if (!left) {

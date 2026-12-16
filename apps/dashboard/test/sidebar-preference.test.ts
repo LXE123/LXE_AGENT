@@ -2,11 +2,22 @@ import { describe, expect, test } from "bun:test";
 
 import {
   initialSidebarExpanded,
+  initialSidebarWidth,
   SIDEBAR_EXPANDED_STORAGE_KEY,
   storeSidebarExpanded,
 } from "../src/shared/sidebar-preference";
 
 describe("sidebar preference", () => {
+  test("starts at 230px and restores valid widths including the previous default", () => {
+    const restore = (width: string) => initialSidebarWidth({ getItem: () => width, setItem: () => {} });
+    expect(initialSidebarWidth()).toBe(230);
+    expect(restore("229")).toBe(230);
+    expect(restore("245")).toBe(245);
+    expect(restore("256")).toBe(256);
+    expect(restore("420")).toBe(420);
+    expect(restore("421")).toBe(230);
+  });
+
   test("defaults to expanded and restores a valid stored boolean", () => {
     expect(initialSidebarExpanded()).toBe(true);
     expect(initialSidebarExpanded({
