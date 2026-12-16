@@ -7,19 +7,32 @@ import {
 } from "typescript/unstable/ast";
 import { dashboardPages, dashboardNavigation } from "../src/pages";
 import { UI_TEXT } from "../src/shared/i18n";
-import { DASHBOARD_SECTION_IDS } from "../src/shared/navigation";
+import { DASHBOARD_SECTION_IDS, HOME_PAGE_IDS, STANDALONE_PAGE_IDS, homePageFor } from "../src/shared/navigation";
 import { visitTsxSources } from "./support/shared-component-styles";
 
-test("every section has one localized destination and only Workbench moves into the expanded sidebar", () => {
+test("Workbench follows the conversation sidebar and stays off independent pages", () => {
   expect(DASHBOARD_SECTION_IDS.length).toBeGreaterThan(0);
   expect(Object.keys(dashboardPages).sort()).toEqual([...DASHBOARD_SECTION_IDS].sort());
+  expect(HOME_PAGE_IDS).toEqual(["sessions", "workbench"]);
   for (const language of ["zh", "en"] as const) {
-    const { rail: items, sidebarItem } = dashboardNavigation(UI_TEXT[language], false);
-    expect(sidebarItem).toBeUndefined();
+    const t = UI_TEXT[language];
+    const items = dashboardNavigation(t, "sessions", false).rail;
     expect(items.map(item => item.id)).toEqual([...DASHBOARD_SECTION_IDS]);
-    const expanded = dashboardNavigation(UI_TEXT[language], true);
-    expect(expanded.sidebarItem).toEqual(items.find(item => item.id === "workbench"));
-    expect(expanded.rail).toEqual(items.filter(item => item.id !== "workbench"));
+    const rail = items.filter(item => item.id !== "workbench");
+    const shortcuts = items.filter(item => item.id === "workbench");
+    for (const section of HOME_PAGE_IDS) {
+      const page = homePageFor(section);
+      expect(page).toBe(section);
+      expect(dashboardNavigation(t, page, true)).toEqual({ rail, shortcuts });
+      expect(dashboardNavigation(t, page, false)).toEqual({ rail: items, shortcuts: [] });
+    }
+    for (const section of STANDALONE_PAGE_IDS) {
+      const page = homePageFor(section);
+      expect(page).toBeUndefined();
+      for (const expanded of [true, false]) {
+        expect(dashboardNavigation(t, page, expanded)).toEqual({ rail, shortcuts: [] });
+      }
+    }
     for (const { id, label, icon } of items) {
       expect(label.trim().length).toBeGreaterThan(0);
       expect(isValidElement(icon)).toBe(true);

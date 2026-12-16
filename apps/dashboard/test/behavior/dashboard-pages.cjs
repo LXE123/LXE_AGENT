@@ -17,7 +17,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     .map(call => call.operation).sort();
   await step('primary navigation, capability destinations and active-page query gates', async () => {
     await open('activity');
-    assert.equal(await js("document.querySelectorAll('.navigation-rail-button').length"), 6);
+    assert.equal(await js("document.querySelectorAll('.navigation-rail-button').length"), 5);
     assert.equal((await operations()).includes('models.list'), false);
     assert.equal((await operations()).includes('toolsets.list'), false);
     assert.equal(await js("document.querySelectorAll('.runtime-status-trigger').length"), 1);
@@ -104,6 +104,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
   await step('browser Back and Forward restore a workbench tool and the active capabilities view', async () => {
     await open('capabilities', '&platform=win32');
     await textClick('Models', '.workspace-view-header nav');
+    await click('.tab-sessions');
+    await focus('.reference-editor');
+    await win.webContents.insertText('Draft before Workbench');
+    await waitFor("document.querySelector('.reference-editor').textContent === 'Draft before Workbench'", 'draft entered');
     await click('.tab-workbench');
     await textClick('Settings & tools', '.workbench-index-header nav');
     await textClick('Amazon AI performer tag', '.workbench-tool-grid');
@@ -120,6 +124,9 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     await js('history.forward()');
     await waitFor(models, 'Forward restores Models');
     assert.deepEqual(await js('history.state'), { section: 'capabilities', view: 'models' });
+    assert.equal(await js("document.querySelectorAll('.tab-workbench').length"), 0);
+    await click('.tab-sessions');
+    await waitFor("document.querySelector('.reference-editor')?.textContent === 'Draft before Workbench'", 'returning Home restores the draft');
   });
   await step('runtime status works in an existing conversation and restores focus on Escape', async () => {
     await open('sessions');

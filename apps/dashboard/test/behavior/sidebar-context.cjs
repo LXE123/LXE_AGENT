@@ -4,12 +4,14 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay, re
   const preference = () => js("localStorage.getItem('lxe.dashboard.sidebar.expanded')");
   const absent = async () => {
     await waitFor(`document.querySelector('.main-panel')?.getBoundingClientRect().left === ${railWidth + 1}`, "content uses the released sidebar space");
+    assert.equal(await js("document.querySelectorAll('.content-panel').length"), 1);
     assert.equal(await js("document.querySelector('.app-sidebar').checkVisibility()"), false);
     assert.equal(await js("document.querySelector('.app-sidebar').inert"), true);
     assert.equal(await js("document.querySelector('.sidebar-toggle-button').checkVisibility()"), false);
     assert.equal(await js("document.querySelector('.sidebar-resizer').checkVisibility()"), false);
     assert.equal(await js("Boolean(document.querySelector('.sidebar-dismiss'))"), false);
     assert.equal(await js("document.querySelector('.navigation-rail-button').checkVisibility()"), true);
+    assert.equal(await js("document.querySelectorAll('.tab-workbench').length"), 0, "a page without a session sidebar must not expose Workbench");
     assert.equal(await js("document.documentElement.scrollWidth > innerWidth"), false);
   };
 
@@ -23,6 +25,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay, re
     const saved = await js(`(() => {
       const list = document.querySelector('.workspace-index-scroll');
       window.sidebarListBeforeNavigation = list;
+      window.homePanelBeforeNavigation = document.querySelector('.reference-editor').closest('.main-panel');
       list.scrollTop = 150;
       return {scroll: list.scrollTop, session: document.querySelector('.reference-editor').dataset.session};
     })()`);
@@ -30,6 +33,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay, re
     const before = await preference();
     await click(".app-sidebar .tab-workbench");
     await waitFor("Boolean(document.querySelector('.workbench-index'))", "workbench directory");
+    assert.equal(await js("document.querySelector('.workbench-index').closest('.main-panel') === window.homePanelBeforeNavigation"), true);
     const chat = await rect(".session-new-button"), workbench = await rect(".app-sidebar .tab-workbench");
     const session = await rect('[data-session-id="Shop chat 2"] .session-index-open');
     const nextSession = await rect('[data-session-id="Shop chat 3"] .session-index-open');
@@ -48,6 +52,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay, re
     for (const section of ["automations", "capabilities", "activity", "team-skills"]) {
       await click(".tab-" + section);
       await absent();
+      assert.equal(await js("window.homePanelBeforeNavigation.checkVisibility()"), false);
       assert.equal(await preference(), before, "route hiding must not persist a collapse");
       if (section === "capabilities") {
         for (let i = 0; i < 4; i++) {
@@ -57,7 +62,9 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay, re
       }
     }
     await click(".tab-sessions");
+    assert.equal(await js("document.querySelector('.main-panel') === window.homePanelBeforeNavigation"), true);
     assert.equal(await js("document.querySelector('.app-sidebar').checkVisibility()"), true);
+    assert.equal(await js("document.querySelectorAll('.app-sidebar .tab-workbench').length"), 1, "returning restores the expanded sidebar shortcut");
     await waitFor("Boolean(document.querySelector('.reference-editor'))", "conversation restored");
     assert.equal(await js("document.querySelector('.reference-editor').dataset.session"), saved.session);
     assert.equal(await js("document.querySelector('.workspace-index-scroll') === window.sidebarListBeforeNavigation"), true);
@@ -156,6 +163,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay, re
     assert.equal(await preference(), before);
     await click(".tab-sessions");
     assert.equal(await js("document.querySelector('.app-sidebar').classList.contains('is-collapsed')"), true);
+    assert.equal(await js("document.querySelectorAll('.app-navigation .tab-workbench').length"), 1, "returning restores the collapsed sidebar shortcut");
     assert.equal(await js("document.querySelector('.app-sidebar').checkVisibility({visibilityProperty: true})"), false);
     // A pending hover timer must also be discarded if navigation wins the race.
     move(800, 400);

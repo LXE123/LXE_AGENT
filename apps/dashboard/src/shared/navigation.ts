@@ -1,8 +1,17 @@
-export const DASHBOARD_SECTION_IDS = [
-  "sessions", "workbench", "automations", "capabilities", "activity", "team-skills",
-] as const;
+// Layouts group pages for rendering. History still addresses each page directly.
+export const HOME_ENTRY = "sessions";
+export const HOME_SHORTCUT_IDS = ["workbench"] as const;
+export const HOME_PAGE_IDS = [HOME_ENTRY, ...HOME_SHORTCUT_IDS] as const;
+export const STANDALONE_PAGE_IDS = ["automations", "capabilities", "activity", "team-skills"] as const;
+export const DASHBOARD_SECTION_IDS = [...HOME_PAGE_IDS, ...STANDALONE_PAGE_IDS] as const;
 
 export type DashboardSection = typeof DASHBOARD_SECTION_IDS[number];
+export type HomePage = typeof HOME_PAGE_IDS[number];
+
+export function homePageFor(section: DashboardSection): HomePage | undefined {
+  return HOME_PAGE_IDS.find(id => id === section);
+}
+
 type HistoryFields = Record<string, unknown>;
 
 const CAPABILITY_VIEWS = ["models", "skills", "tools", "connections"] as const;

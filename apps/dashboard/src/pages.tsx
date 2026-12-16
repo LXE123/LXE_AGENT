@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactElement } from "react";
+import { Fragment, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { AutomationsPage } from "./features/automations/AutomationsPage";
 import { WorkbenchPage } from "./features/workbench/WorkbenchPage";
 import { ConversationPage } from "./features/sessions/ConversationPage";
@@ -7,7 +7,10 @@ import { ActivityPage } from "./features/stats/ActivityPage";
 import { TeamSkillsPage } from "./features/team-skills/view";
 import type { SessionWorkspace } from "./features/sessions/use-session-workspace";
 import type { UiText } from "./shared/i18n";
-import { DASHBOARD_SECTION_IDS, type DashboardRoute, type DashboardSection, type Navigate } from "./shared/navigation";
+import {
+  HOME_ENTRY, HOME_SHORTCUT_IDS, STANDALONE_PAGE_IDS,
+  type DashboardRoute, type DashboardSection, type HomePage, type Navigate,
+} from "./shared/navigation";
 import { navigationIcons } from "./shared/navigation-icons";
 import type { DetailTarget } from "./shared/ui/detail-target";
 import { usePageQueryStatus, type QueryStatus, type ReportPageQueryStatus } from "./shared/use-page-query-status";
@@ -37,7 +40,6 @@ type PageDefinition = {
   icon: ReactElement;
   dividerBefore?: boolean;
   contentClassName: string;
-  sidebarAvailable?: boolean;
   focusClassName?: string;
   detailThemeClassName?: string;
   keepAlive?: boolean;
@@ -50,7 +52,6 @@ export const dashboardPages: Record<DashboardSection, PageDefinition> = {
     label: t => t.nav.sessions,
     icon: navigationIcons.sessions,
     contentClassName: "content-panel-fill",
-    sidebarAvailable: true,
     focusClassName: "sessions-focus",
     showRefreshIndicator: false,
     render: ctx => <SessionsPage {...ctx} />,
@@ -59,7 +60,6 @@ export const dashboardPages: Record<DashboardSection, PageDefinition> = {
     label: t => t.nav.workbench,
     icon: navigationIcons.workbench,
     contentClassName: "workbench-theme",
-    sidebarAvailable: true,
     keepAlive: true,
     render: ({ route, navigate, runtimeReady, assetSlots, workspace }) => <WorkbenchPage
       view={route.section === "workbench" ? route.view : undefined} navigate={navigate}
@@ -101,12 +101,35 @@ export const dashboardPages: Record<DashboardSection, PageDefinition> = {
   },
 };
 
-export function dashboardNavigation(t: UiText, sidebarExpanded: boolean) {
-  const items = DASHBOARD_SECTION_IDS.map(id => {
+export function dashboardNavigation(t: UiText, homePage: HomePage | undefined, expanded: boolean) {
+  const item = (id: DashboardSection) => {
     const { label, icon, dividerBefore } = dashboardPages[id];
     return { id, label: label(t), icon, dividerBefore };
-  });
-  // A transient peek must not move the rail buttons under the pointer.
-  const sidebarItem = sidebarExpanded ? items.find(item => item.id === "workbench") : undefined;
-  return { rail: items.filter(item => item !== sidebarItem), sidebarItem };
+  };
+  const shortcuts = homePage ? HOME_SHORTCUT_IDS.map(item) : [];
+  // A hover peek keeps the rail stable until the sidebar is explicitly expanded.
+  return {
+    rail: [item(HOME_ENTRY), ...(expanded ? [] : shortcuts), ...STANDALONE_PAGE_IDS.map(item)],
+    shortcuts: expanded ? shortcuts : [],
+  };
+}
+
+/** Only the active layout provides the canvas. Inactive layouts retain keepAlive state. */
+export function PagePanel({ ids, context, status }: {
+  ids: readonly DashboardSection[]; context: PageContext; status: ReactNode;
+}) {
+  const current = context.route.section;
+  const active = ids.includes(current);
+  return <section className={active ? "main-panel" : undefined} hidden={!active}>
+    <section className={active ? `content-panel ${dashboardPages[current].contentClassName}` : undefined}>
+      {active && status}
+      {ids.map(id => {
+        const page = dashboardPages[id];
+        const visible = id === current;
+        return visible || page.keepAlive
+          ? <Fragment key={id}>{page.render(context, visible)}</Fragment>
+          : null;
+      })}
+    </section>
+  </section>;
 }

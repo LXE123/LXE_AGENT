@@ -1266,7 +1266,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
           require("node:fs").writeFileSync(process.env.LXE_SIDEBAR_SCREENSHOT.replace(/\.png$/, "-capabilities.png"), (await win.webContents.capturePage()).toPNG());
           await js("document.documentElement.dataset.theme='light'"); await delay(250);
           require("node:fs").writeFileSync(process.env.LXE_SIDEBAR_SCREENSHOT.replace(/\.png$/, "-capabilities-light.png"), (await win.webContents.capturePage()).toPNG());
-          await click(".tab-workbench"); await delay(250);
+          await click(".tab-sessions"); await click(".app-sidebar .tab-workbench"); await delay(250);
           require("node:fs").writeFileSync(process.env.LXE_SIDEBAR_SCREENSHOT.replace(/\.png$/, "-workbench.png"), (await win.webContents.capturePage()).toPNG());
           await js("document.documentElement.dataset.theme='dark'"); await settle();
           const shortcuts = await rect(".sidebar-shortcuts");
