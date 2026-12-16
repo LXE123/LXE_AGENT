@@ -119,7 +119,6 @@ const {
   ripgrepExecutable,
   fdExecutable,
   larkCliExecutable,
-  exifToolRoot,
   officeRoot,
 } = runtimeInputs;
 runRequiredBuildCommand("verify Office runtime", [process.execPath, join(repositoryRoot, "scripts", "prepare-office-runtime.ts"), "--verify-only", "--destination", officeRoot, "--node", join(nodeRoot, "node.exe")]);
@@ -134,11 +133,9 @@ for (const path of [
   playwrightEmbeddedNodeSource,
   ripgrepExecutable,
   fdExecutable,
-  join(exifToolRoot, "exiftool.exe"),
 ]) {
   if (!existsSync(path)) throw new Error(`Managed desktop runtime is incomplete: ${path}`);
 }
-requireResourceSourceDirectory(join(exifToolRoot, "exiftool_files"));
 
 rmSync(publishRoot, { recursive: true, force: true });
 const execSandbox = join(publishRoot, "exec-sandbox");
@@ -250,11 +247,6 @@ const extraResources: BuilderFileSet[] = [
   exactFileSet(join(larkCliExecutable, "..", "lark-cli-LICENSE.txt"), "legal/lark-cli-LICENSE.txt"),
   exactFileSet(fdExecutable, `${scopeEntry("runtime-tools").target}/fd.exe`),
   exactFileSet(ripgrepExecutable, `${scopeEntry("runtime-tools").target}/rg.exe`),
-  {
-    from: exifToolRoot,
-    to: `${scopeEntry("runtime-tools").target}/exiftool`,
-    filter: ["**/*"],
-  },
   exactFileSet(join(repositoryRoot, "apps", "agent-cli", "docs", "mcp.md"), `${scopeEntry("runtime-agent-cli").target}/mcp.md`),
   exactFileSet(agentCli, `${scopeEntry("runtime-agent-cli").target}/agent-cli.exe`),
   { from: dashboardRoot, to: scopeEntry("dashboard").target, filter: ["**/*"] },

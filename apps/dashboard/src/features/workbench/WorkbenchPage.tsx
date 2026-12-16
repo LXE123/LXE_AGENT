@@ -5,7 +5,6 @@ import { AmazonV2SettingsWorkbench } from "./amazon-v2-settings-view";
 import { SkillTaskWorkbench } from "./skill-task-view";
 import { WorkbenchIndex } from "./index-view";
 import { InputAssetsWorkbench, type useInputAssetSlots } from "./input-assets-view";
-import { SyntheticPerformerWorkbench } from "./view";
 
 type Props = {
   view: WorkbenchView;
@@ -27,10 +26,8 @@ export function WorkbenchPage({ view, navigate, ready, assetSlots,
       const { slots } = assetSlots;
       const assetStatus = slots ? t.inputAssets.slotSummary(slots.filter(slot => slot.current !== null).length, slots.length) : "";
       return <WorkbenchIndex view={view} ready={ready} assetStatus={assetStatus}
-        onOpen={next => navigate("workbench", next)} onOpenTeamSkills={() => navigate("team-skills")} syntheticPerformerStatus="" />;
+        onOpen={next => navigate("workbench", next)} onOpenTeamSkills={() => navigate("team-skills")} />;
     }
-    case "synthetic-performer":
-      return <SyntheticPerformerWorkbench onBack={onBack} />;
     case "amazon-v2-settings":
       return <AmazonV2SettingsWorkbench onBack={onBack} />;
     case "input-assets":

@@ -636,65 +636,6 @@ export interface DesktopLocalModelCredentialInput {
   api_key: string;
 }
 
-export type DesktopSyntheticPerformerSourceKind = "files" | "folder";
-
-export interface DesktopSyntheticPerformerSourceSelection {
-  selection_id: string;
-  kind: DesktopSyntheticPerformerSourceKind;
-  display_path: string;
-  selected_count: number;
-}
-
-export interface DesktopSyntheticPerformerOutputSelection {
-  output_id: string;
-  display_path: string;
-}
-
-export type DesktopSyntheticPerformerScanStatus =
-  | "needs_tag"
-  | "already_tagged"
-  | "unsupported"
-  | "failed";
-
-export type DesktopSyntheticPerformerApplyStatus = "tagged" | "copied" | "failed";
-
-export interface DesktopSyntheticPerformerItem {
-  name: string;
-  relative_path: string;
-  media_type: "image" | "video";
-  status: DesktopSyntheticPerformerScanStatus | DesktopSyntheticPerformerApplyStatus;
-  size_bytes: number;
-  error?: string;
-}
-
-export type DesktopSyntheticPerformerTaskInput =
-  | {
-      action: "scan";
-      selection_id: string;
-      recursive: boolean;
-    }
-  | {
-      action: "apply";
-      selection_id: string;
-      output_id: string;
-      recursive: boolean;
-    };
-
-export interface DesktopSyntheticPerformerTask {
-  task_id: string;
-  action: "scan" | "apply";
-  state: "queued" | "running" | "completed" | "cancelled" | "failed";
-  stage: "idle" | "scan" | "apply" | "verify" | "done";
-  processed: number;
-  total: number;
-  current_file: string;
-  selection_id: string;
-  recursive: boolean;
-  items: DesktopSyntheticPerformerItem[];
-  counts: Record<string, number>;
-  error: string;
-}
-
 /** One stored generation of a long-lived user asset. */
 export interface DesktopInputAssetVersion {
   file_name: string;
@@ -786,22 +727,12 @@ export interface LxeDesktopBridge {
     selectMediaSource(kind: MediaKind, source: CredentialSource): Promise<DesktopSetupState>;
     saveLocalModelCredential(input: DesktopLocalModelCredentialInput): Promise<DesktopSetupState>;
     deleteLocalModelCredential(provider: DesktopModelProvider): Promise<DesktopSetupState>;
-    selectSyntheticPerformerSources(
-      kind: DesktopSyntheticPerformerSourceKind,
-    ): Promise<DesktopSyntheticPerformerSourceSelection | null>;
-    selectSyntheticPerformerOutput(): Promise<DesktopSyntheticPerformerOutputSelection | null>;
     selectConversationFiles(options?: { extensions?: string[]; multiple?: boolean }): Promise<DesktopInputAttachmentPayload[]>;
     stageDroppedConversationFiles(files: File[]): Promise<DesktopInputAttachmentPayload[]>;
     stagePastedConversationText(text: string, name: string): Promise<DesktopDraftAttachmentPayload>;
     stagePastedConversationFiles(files: File[]): Promise<DesktopDraftAttachmentPayload[]>;
     previewDraftConversationFile(attachmentId: string, variant?: "thumbnail" | "expanded"): Promise<{ data_url: string }>;
     discardConversationFiles(attachmentIds: string[]): Promise<void>;
-    startSyntheticPerformerTask(
-      input: DesktopSyntheticPerformerTaskInput,
-    ): Promise<DesktopSyntheticPerformerTask>;
-    getSyntheticPerformerTask(): Promise<DesktopSyntheticPerformerTask | null>;
-    cancelSyntheticPerformerTask(taskId: string): Promise<DesktopSyntheticPerformerTask | null>;
-    openSyntheticPerformerOutput(taskId: string): Promise<void>;
     listInputAssets(): Promise<DesktopInputAssetSlot[]>;
     revealInputAssetSlot(slot: string): Promise<void>;
     teamSkillsBrowser(mountSrc: string, command: TeamSkillsBrowserCommand): Promise<TeamSkillsBrowserState | null>;
@@ -810,9 +741,6 @@ export interface LxeDesktopBridge {
     teamSkillUseResult(requestId: string, error?: string): Promise<void>;
     getAmazonV2Settings(): Promise<DesktopAmazonV2Settings>;
     saveAmazonV2Settings(input: DesktopAmazonV2Settings): Promise<DesktopAmazonV2Settings>;
-    onSyntheticPerformerTaskChanged(
-      listener: (task: DesktopSyntheticPerformerTask) => void,
-    ): () => void;
     onCloudStateChanged(listener: (state: DesktopCloudState) => void): () => void;
     onConversationEvent(listener: (event: DesktopConversationEvent) => void): () => void;
     onSessionStatus(listener: (snapshot: SessionStatusSnapshot) => void): () => void;

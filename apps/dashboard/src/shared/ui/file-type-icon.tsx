@@ -128,19 +128,18 @@ const specialNames = new Map<string, Kind>([
   [".bashrc", "shell"], [".zshrc", "shell"], [".profile", "shell"],
 ]);
 
-export function fileTypeForName(name: string, fallback: Kind = "file"): Kind {
+export function fileTypeForName(name: string): Kind {
   const base = name.slice(Math.max(name.lastIndexOf("/"), name.lastIndexOf("\\")) + 1).toLowerCase();
   if (base.startsWith(".env.")) return "config";
   const dot = base.lastIndexOf(".");
-  return specialNames.get(base) ?? (dot > 0 ? extensions.get(base.slice(dot + 1)) : undefined) ?? fallback;
+  return specialNames.get(base) ?? (dot > 0 ? extensions.get(base.slice(dot + 1)) : undefined) ?? "file";
 }
 
-export function FileTypeIcon({ name, size = ICON.md, fallback }: {
+export function FileTypeIcon({ name, size = ICON.md }: {
   name: string;
   size?: number;
-  fallback?: "image" | "video";
 }) {
-  const kind = fileTypeForName(name, fallback);
+  const kind = fileTypeForName(name);
   const [Icon, ink] = types[kind];
   return <Icon className="file-type-icon" data-file-type={kind} data-ink={ink}
     size={size} strokeWidth={1.75} aria-hidden="true" />;

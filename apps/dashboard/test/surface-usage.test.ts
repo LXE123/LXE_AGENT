@@ -59,7 +59,6 @@ const exceptions: Record<string, Record<string, string>> = {
   },
   "styles/sessions-index.css": { ".dashboard-refresh-indicator": "layer", ".session-new-button": "field" },
   "features/stats/activity.css": { ".usage-chart-tooltip": "layer" },
-  "styles/workbench.css": { ".workbench-keyword": "chip" },
 };
 
 function drawsBox(rule: Rule) {

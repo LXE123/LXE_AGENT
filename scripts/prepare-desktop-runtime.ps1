@@ -387,9 +387,6 @@ function Assert-LxeLockConfiguration {
     if ([string]$script:RuntimeLock.python.version -ne "3.12.10") {
         throw "The desktop Python runtime must remain pinned to 3.12.10."
     }
-    if ([string]$script:RuntimeLock.exiftool.version -ne "13.59") {
-        throw "The desktop ExifTool runtime must remain pinned to 13.59."
-    }
 }
 
 function Get-LxeLockFingerprint {
@@ -482,8 +479,7 @@ function Assert-LxeRuntimeMarker {
         "tools\fd.exe",
         "tools\lark-cli.exe",
         "tools\lark-cli-LICENSE.txt",
-        "tools\.fd.json",
-        "tools\exiftool\exiftool.exe"
+        "tools\.fd.json"
     )) {
         $absolutePath = Join-Path $Root $requiredPath
         if (-not (Test-Path -LiteralPath $absolutePath -PathType Leaf)) {
@@ -496,10 +492,6 @@ function Assert-LxeRuntimeMarker {
     if ($fdMarker.binary_sha256 -ne (Get-LxeFileSha256 -Path $fdPath)) { throw "Managed fd binary checksum mismatch" }
     $fdVersion = Invoke-LxeNative -Label "fd version" -FilePath $fdPath -Arguments @("--version") -TimeoutSeconds 5 -Quiet
     if ($fdVersion.Stdout -ne "fd $($script:FdLock.version)") { throw "Managed fd version mismatch: $($fdVersion.Stdout)" }
-    $exifToolFiles = Join-Path $Root "tools\exiftool\exiftool_files"
-    if (-not (Test-Path -LiteralPath $exifToolFiles -PathType Container)) {
-        throw "Managed ExifTool support directory is missing: $exifToolFiles"
-    }
 }
 
 function Find-LxeManagedPython {
@@ -681,7 +673,7 @@ function Install-LxePythonRuntime {
     }
 }
 
-function Install-LxeUvRipgrepAndExifTool {
+function Install-LxeCommandLineTools {
     param(
         [Parameter(Mandatory = $true)][string]$Root,
         [Parameter(Mandatory = $true)][string]$WorkRoot
@@ -728,25 +720,6 @@ function Install-LxeUvRipgrepAndExifTool {
     } | ConvertTo-Json) + "`n")
 
     Install-LxeLarkCli -Root $Root -WorkRoot $WorkRoot
-
-    $exifToolArchive = Get-LxeCachedArchive -Label "ExifTool $($script:RuntimeLock.exiftool.version)" -Url $script:RuntimeLock.exiftool.archive_url
-    $exifToolExtract = Join-Path $WorkRoot "exiftool"
-    Expand-LxeArchiveFresh -Archive $exifToolArchive -Destination $exifToolExtract
-    $exifToolCandidates = @(Get-ChildItem -LiteralPath $exifToolExtract -File -Recurse | Where-Object {
-        $_.Name -in @("exiftool(-k).exe", "exiftool.exe")
-    } | Select-Object -First 1)
-    if ($exifToolCandidates.Count -eq 0) {
-        throw "The pinned ExifTool archive did not contain exiftool(-k).exe."
-    }
-    $exifToolSourceRoot = $exifToolCandidates[0].Directory.FullName
-    $exifToolFilesSource = Join-Path $exifToolSourceRoot "exiftool_files"
-    if (-not (Test-Path -LiteralPath $exifToolFilesSource -PathType Container)) {
-        throw "The pinned ExifTool archive did not contain exiftool_files."
-    }
-    $exifToolDestination = Join-Path $Root "tools\exiftool"
-    New-Item -ItemType Directory -Path $exifToolDestination -Force | Out-Null
-    Copy-Item -LiteralPath $exifToolCandidates[0].FullName -Destination (Join-Path $exifToolDestination "exiftool.exe") -Force
-    Copy-LxeDirectoryContents -Source $exifToolFilesSource -Destination (Join-Path $exifToolDestination "exiftool_files")
 }
 
 function Write-LxeRuntimeMarker {
@@ -775,7 +748,6 @@ function Write-LxeRuntimeDescriptor {
             rg_path = Join-Path $Root "tools\rg.exe"
             fd_path = Join-Path $Root "tools\fd.exe"
             lark_cli_path = Join-Path $Root "tools\lark-cli.exe"
-            exiftool_root = Join-Path $Root "tools\exiftool"
             office_root = Join-Path $Root "office"
         }
     }
@@ -924,7 +896,7 @@ try {
     }
 
     if (-not $usedCachedImage) {
-        Install-LxeUvRipgrepAndExifTool -Root $stagedRoot -WorkRoot $workRoot
+        Install-LxeCommandLineTools -Root $stagedRoot -WorkRoot $workRoot
         Install-LxeNodeRuntime -Destination (Join-Path $stagedRoot "node") -WorkRoot $workRoot
         Install-LxePythonRuntime -Destination (Join-Path $stagedRoot "python") -UvExecutable (Join-Path $stagedRoot "uv\uv.exe") -WorkRoot $workRoot
         Invoke-LxeNative -Label "Prepare Office runtime" -FilePath (Get-Command bun -CommandType Application -ErrorAction Stop).Source -Arguments @((Join-Path $script:RepositoryRoot "scripts/prepare-office-runtime.ts"), "--destination", (Join-Path $stagedRoot "office"), "--node", (Join-Path $stagedRoot "node\node.exe")) -TimeoutSeconds 600 | Out-Null
