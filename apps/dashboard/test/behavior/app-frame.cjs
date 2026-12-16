@@ -255,6 +255,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, resizeCon
         assert.deepEqual(await checkFrame(), first);
         const pane = await rect(".file-sidebar"), strip = await rect(".file-tab-strip");
         if (platform === "darwin") {
+          assert.equal(strip.bottom, first.top, "file tabs end at the top of the content frame");
           assert.equal(await js("getComputedStyle(document.querySelector('.file-tab-strip')).webkitAppRegion"), "none");
           assert.equal(await js("getComputedStyle(document.querySelector('.file-tab [role=tab]')).webkitAppRegion"), "no-drag");
         }

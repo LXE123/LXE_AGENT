@@ -9,7 +9,7 @@
   width: var(--app-navigation-width);
   height: 100vh;
   min-height: 0;
-  padding: calc(var(--app-titlebar-height) + 6px) var(--space-6) var(--space-12);
+  padding: calc(var(--app-titlebar-height) + 6px) var(--space-4) var(--space-12);
   background: var(--navigation-bg);
   color: var(--app-chrome-secondary);
 }

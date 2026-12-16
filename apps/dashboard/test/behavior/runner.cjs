@@ -1071,8 +1071,8 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
       await step("navigation is separate from the workspace list and preserves its expansion", async () => {
         assert.equal(await js("document.querySelectorAll('.app-navigation nav button').length"), 5);
         assert.equal(await js("document.querySelectorAll('.app-sidebar .session-new-button + .tab-workbench').length"), 1);
-        assert.ok(Math.abs(railWidth - 56 * 0.95) < 0.02);
-        assert.ok(Math.abs((await rect(".app-sidebar")).top - (process.platform === "win32" ? 41 : 43)) < 0.02);
+        assert.equal(railWidth, 48);
+        assert.equal((await rect(".app-sidebar")).top, (await rect(".app-content-frame")).top + 1);
         assert.equal((await rect(".app-sidebar")).left, railWidth + 1);
         assert.equal((await rect(".main-panel")).left, railWidth + 1 + 256);
         const workspaceScroll = await rect(".workspace-index-scroll");
@@ -1198,10 +1198,15 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
               await waitForSidebar(open ? "expanded" : "collapsed");
               const toggle = await rect(".sidebar-toggle-button"), title = await rect(".conversation-header-copy");
               assert.ok(platform === "win32" ? title.top >= 40 : title.left >= toggle.right, `${platform} ${theme} ${open}: title avoids toggle`);
-              assert.ok((await rect(".navigation-rail-button")).top >= 44);
+              const railButton = await rect(".navigation-rail-button");
+              assert.equal(railButton.left, 4);
+              assert.equal(railWidth - railButton.right, 4);
+              assert.equal(railButton.top, (await rect(".app-content-frame")).top + 6);
               assert.equal(await js("getComputedStyle(document.querySelector('.sidebar-toggle-button')).webkitAppRegion"), "no-drag");
               if (platform === "darwin") {
                 const strip = await rect(".desktop-window-drag-region");
+                assert.equal(strip.height, 38);
+                assert.equal(toggle.top, strip.bottom - toggle.bottom, "toggle is centered in the caption");
                 assert.equal(strip.left, 0);
                 assert.equal(strip.right, await js("innerWidth"));
                 assert.equal(strip.bottom, (await rect(".app-content-frame")).top);

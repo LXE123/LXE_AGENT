@@ -1,7 +1,7 @@
 .desktop-window-frame,
 .app-shell {
-  --app-navigation-width: 53.2px;
-  --app-titlebar-height: 42px;
+  --app-navigation-width: 48px;
+  --app-titlebar-height: 38px;
   --app-sidebar-width: 256px;
   --app-panel-radius: var(--radius-xl);
   --sidebar-control-left: calc(var(--app-navigation-width) + 8px);
@@ -101,7 +101,7 @@
 .sidebar-window-controls {
   position: fixed;
   z-index: calc(var(--layer-frame) + 5);
-  top: 4px;
+  top: calc((var(--app-titlebar-height) - var(--control-sm)) / 2);
   left: var(--sidebar-control-left);
   display: flex;
   align-items: center;
