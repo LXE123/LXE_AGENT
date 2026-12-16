@@ -128,6 +128,6 @@ metadata:
 
 中文界面使用这个展示名。英文界面和没有中文名的 Skill 保留原名。英文 `name` 用于调用、权限和统计分组。请保持同一 `name` 的业务含义稳定。删除预置 Skill 时，可在 [历史名称表](../../../config/retired-skill-labels.json) 留下最后一个中文名，供桌面端查看历史记录。
 
-[统计上传](../runtime/native-statistics-upload.md)只附带本批用过的预置 Skill 中文名。更高版本首次上报对应 Skill 后，服务器更新看板和 Excel 的名称，无需另行维护服务端映射。个人和共享目录里的 Skill 不提供名称。
+[统计上传](../runtime/native-statistics-upload.md)只附带本批用过的预置 Skill 中文名。服务器将最高版本最后写入的有效名称用于看板和 Excel，同版本也可更正名称，无需另行维护服务端映射。个人和共享目录里的 Skill 不提供名称。
 
 修改发现、冲突或用户文件管理时，可从 [Skill 测试](../../../packages/agent/runtime/test/tooling/skills.test.ts)、[用户 Skill 测试](../../../packages/agent/runtime/test/tooling/user-skills.test.ts)选择定向验证；只修改业务指引时，核对对应 Skill 与实际接口即可。

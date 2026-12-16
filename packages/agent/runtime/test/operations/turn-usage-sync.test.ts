@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { version } from "../../../../../config/desktop-release.json";
 import { SkillCatalog } from "../../src/tooling/skills";
@@ -340,6 +340,36 @@ describe("TurnUsageSyncService", () => {
       }
       expect(JSON.stringify(payload)).not.toContain(labels.get("office-docx")!);
       expect(JSON.stringify(store.exportTurnUsageBatch("other", 0))).not.toContain("name_zh");
+    } finally { await service.stop(); await store.stop(); }
+  });
+
+  test("a turn at the 1 MiB limit drops optional labels and waits for its ACK", async () => {
+    const store = await createStore("lxe-skill-size-");
+    const target = "https://cloud.example";
+    const uploads: UploadedBatch[] = [];
+    const ack = ackingFetch(uploads);
+    const service = schedulerFor(store, async (url, init) => {
+      expect(store.turnUsageAcknowledgedSequence(target)).toBe(0);
+      return ack(url, init);
+    }, { skillCatalog: bundledCatalog() });
+    try {
+      await recordTurn(store, "boundary", { skill: "imagegen", tools: 0 });
+      const batch = store.exportTurnUsageBatch(target, 0);
+      const original = { protocol_version: 1, gateway_id: "gateway-one", hostname: hostname(), turns: batch.turns };
+      // Pad the wire fixture, without relying on a specific hostname or timestamp length.
+      const limit = 1024 * 1024;
+      batch.turns[0]!.model = "";
+      batch.turns[0]!.model = "x".repeat(limit - Buffer.byteLength(JSON.stringify(original)));
+      expect(Buffer.byteLength(JSON.stringify(original))).toBe(limit);
+      expect(batch.turns[0]!.items).toContainEqual({ kind: "skill_use", name: "imagegen", module: "fba", calls: 1 });
+      const exporter = spyOn(store, "exportTurnUsageBatch").mockReturnValueOnce(batch);
+      try { await service.syncDataServer(); } finally { exporter.mockRestore(); }
+      expect(uploads).toHaveLength(1);
+      expect(uploads[0]!.bytes).toBe(limit);
+      expect(uploads[0]!.body).toEqual(original);
+      expect(uploads[0]!.body).not.toHaveProperty("client_version");
+      expect(uploads[0]!.body.turns[0].items[0]).not.toHaveProperty("name_zh");
+      expect(store.turnUsageAcknowledgedSequence(target)).toBe(1);
     } finally { await service.stop(); await store.stop(); }
   });
 

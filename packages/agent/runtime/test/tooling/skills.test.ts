@@ -15,6 +15,18 @@ afterEach(() => {
 });
 
 describe("skill context", () => {
+  test("every bundled Skill supplies a server-compatible Chinese display name", () => {
+    const root = join(import.meta.dir, "../../../../..");
+    const catalog = new SkillCatalog(root, join(root, "missing-user-skills"), { sharedSkillsRoot: false });
+    catalog.forceRefresh();
+    const entries = catalog.entries().filter(entry => entry.source === "repository");
+    expect(entries.length).toBeGreaterThan(0);
+    for (const entry of entries) {
+      const label = entry.manifest?.name_zh ?? "";
+      expect(label, entry.location).toMatch(/^(?![=+@-])(?:[^\p{C}\p{Z}]| ){1,80}$/u);
+    }
+  });
+
   test("only bundled metadata supplies display labels and catalog refresh updates them", () => {
     const root = mkdtempSync(join(tmpdir(), "lxe-skill-labels-"));
     roots.push(root);
