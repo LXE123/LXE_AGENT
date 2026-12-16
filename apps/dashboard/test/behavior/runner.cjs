@@ -1083,9 +1083,6 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
           `workspace list fills the space below its controls: ${JSON.stringify({ workspaceScroll, sidebar, bottomInset })}`);
         await click(".tab-workbench");
         assert.equal(await js("document.querySelector('.tab-workbench').getAttribute('aria-current')"), "page");
-        const chat = await rect(".session-new-button"), workbench = await rect(".app-sidebar .tab-workbench");
-        assert.deepEqual([chat.height, workbench.top - chat.bottom, workbench.height], [36, 4, 36],
-          "compact shortcuts keep hover and selection backgrounds separate");
         assert.equal(await js("document.querySelector('.app-sidebar').inert"), false);
         assert.equal(await js("document.querySelectorAll('.app-sidebar [aria-current=page]').length"), 1);
         await click(".tab-sessions");

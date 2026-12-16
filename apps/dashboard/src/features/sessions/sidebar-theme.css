@@ -11,6 +11,7 @@
   --sidebar-active: color-mix(in srgb, var(--sidebar-bg) 94%, var(--sidebar-ink));
   --sidebar-action-bg: var(--sidebar-hover);
   --sidebar-row-height: var(--control-sm);
+  --sidebar-row-gap: 1px;
   --sidebar-group-height: var(--control-sm);
   --sidebar-row-pad: 8px;
   --sidebar-icon-column: 16px;
@@ -67,7 +68,6 @@
   line-height: var(--line-height-read);
 }
 .app-sidebar.conversation-chrome-theme .sidebar-session-section .session-index-list {
-  gap: 1px;
   margin-right: 0;
 }
 /* Titles use the full row. Revealing the overlay menu moves only the fade edge,

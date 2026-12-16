@@ -50,7 +50,7 @@
 .sidebar-shortcuts {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--sidebar-row-gap);
   flex-shrink: 0;
 }
 
@@ -58,9 +58,9 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  min-height: var(--control-md);
+  min-height: var(--sidebar-row-height);
   gap: var(--space-8);
-  padding: var(--space-6) var(--sidebar-row-pad);
+  padding: var(--space-4) var(--sidebar-row-pad);
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
@@ -69,6 +69,7 @@
   font: inherit;
   font-size: var(--font-size-ui);
   font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-ui);
 }
 
 .sidebar-shortcuts .sidebar-shortcut:is(:hover, :focus-visible) {
@@ -107,7 +108,7 @@
 }
 
 .sidebar-session-section .session-index-list {
-  gap: 1px;
+  gap: var(--sidebar-row-gap);
   margin-right: calc(var(--space-6) * -1);
   overflow-x: hidden;
   overflow-y: scroll;

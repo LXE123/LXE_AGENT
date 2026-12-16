@@ -30,6 +30,12 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, delay, re
     const before = await preference();
     await click(".app-sidebar .tab-workbench");
     await waitFor("Boolean(document.querySelector('.workbench-index'))", "workbench directory");
+    const chat = await rect(".session-new-button"), workbench = await rect(".app-sidebar .tab-workbench");
+    const session = await rect('[data-session-id="Shop chat 2"] .session-index-open');
+    const nextSession = await rect('[data-session-id="Shop chat 3"] .session-index-open');
+    assert.deepEqual([chat.height, workbench.height], [session.height, nextSession.height], "shortcuts match session title rows");
+    assert.ok(workbench.top > chat.bottom, "hover and selection backgrounds stay separate");
+    assert.equal(workbench.top - chat.bottom, nextSession.top - session.bottom, "shortcuts match the session row gap");
     assert.equal(await js("document.querySelectorAll('.tab-workbench').length"), 1);
     assert.equal(await js("document.querySelector('.app-sidebar [aria-current=page]').matches('.tab-workbench')"), true);
     assert.equal(await js("document.querySelector('.session-index-open[aria-current=page]')"), null);
