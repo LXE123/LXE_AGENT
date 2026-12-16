@@ -40,6 +40,7 @@ const platform = "win32-x64";
 const environment = process.env;
 const resourceScope = readResourceScope(repositoryRoot);
 const playwrightEmbeddedNodeRelativePath = "Lib/site-packages/playwright/driver/node.exe";
+const excludePythonCache = "!**/__pycache__/*.pyc";
 
 const scopeEntry = (id: string) => {
   const entry = resourceScope.resources.find((candidate) => candidate.id === id);
@@ -162,6 +163,11 @@ const overlayLxeSkillModule = join(pythonOverlay, "lxeskill", "__init__.py");
 if (!existsSync(overlayLxeSkillModule)) {
   throw new Error(`Installed lxeskill publish overlay is missing: ${overlayLxeSkillModule}`);
 }
+// Check both inputs before filtering. Never discard a module's only copy.
+runRequiredBuildCommand("check Python bytecode sources", [
+  join(pythonRoot, "python.exe"), "-I", "-B", "-X", "utf8",
+  join(repositoryRoot, "scripts", "verify-packaged-python.py"), "--check-cache-sources", pythonRoot, pythonOverlay,
+]);
 const lxeSkillLauncher = join(publishRoot, "lxeskill.exe");
 prepareLxeSkillLauncher({
   python: join(pythonRoot, "python.exe"), wheel: projectWheel,
@@ -226,6 +232,7 @@ const extraResources: BuilderFileSet[] = [
     // against the wheels and reconciles their RECORDs in the packaged tree.
     filter: [
       "**/*",
+      excludePythonCache,
       `!${playwrightEmbeddedNodeRelativePath}`,
       "!Lib/site-packages/numpy/**/tests/**/*",
       "!Lib/site-packages/pandas/**/tests/**/*",
@@ -237,7 +244,7 @@ const extraResources: BuilderFileSet[] = [
     from: pythonOverlay,
     to: `${scopeEntry("runtime-python").target}/Lib/site-packages`,
     // Omit --target's build-path launcher; ship the relocatable entry above.
-    filter: ["**/*", "!bin/**/*"],
+    filter: ["**/*", excludePythonCache, "!bin/**/*"],
   },
   exactFileSet(larkCliExecutable, `${scopeEntry("runtime-tools").target}/lark-cli.exe`),
   exactFileSet(join(larkCliExecutable, "..", "lark-cli-LICENSE.txt"), "legal/lark-cli-LICENSE.txt"),

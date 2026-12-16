@@ -236,7 +236,11 @@ electron-builder 组装时，再把这个 overlay 合并到私有 Python 的 `Li
 
 Windows 复制 Python 依赖时跳过 NumPy、pandas 包内各级 `tests/`，以及 Selenium Manager 的 Linux 和 macOS 可执行文件。保留 `numpy.testing`、`pandas.testing`、`pandas._testing`、原生扩展和 Windows 版 Selenium Manager。开发环境与受管运行时缓存保持完整。
 
-生成安装器前，[`verify-packaged-python.py`](../../scripts/verify-packaged-python.py) 核对这三个依赖的文件清单（`RECORD`），只从交付副本的清单里移除上述条目。文件漏带、应排除的文件仍在包内或清单损坏都会中止打包。随后使用包内 Python 验证数组计算、Excel 写入和读回，并执行 `selenium-manager.exe --version`。验证过程不启动浏览器。
+复制私有 Python 和项目 overlay 前，[`verify-packaged-python.py`](../../scripts/verify-packaged-python.py) 检查 `__pycache__/*.pyc` 都有对应源码。复制时跳过这些缓存，保留目录外的独立 `.pyc` 模块。遇到无法识别的缓存或缺失源码时会停止打包并报告路径。
+
+生成安装器前，脚本核对 NumPy、pandas、Selenium 的文件清单（`RECORD`），并从交付副本的相关清单（包括 pip）移除已排除的条目。随后使用包内 Python 验证数组计算、Excel 写入和读回，并执行 `selenium-manager.exe --version`。验证过程不启动浏览器。
+
+Python 和 Office 验证统一使用 `-I -B`，同时为子进程设置 `PYTHONDONTWRITEBYTECODE=1`。隔离模式 `-I` 会忽略 Python 环境变量，因此需要显式指定 `-B`。所有验证结束后再次检查交付目录，若有字节码缓存残留则中止打包。
 
 Windows 打包时，通过 `uv` 在临时、可迁移的构建环境中生成标准 `lxeskill.exe`，只取命令入口，放在 `runtime/python/python.exe` 旁边；入口按相对位置寻找解释器，不保留构建机绝对路径，也不分发这个临时环境。源码开发继续使用 `uv sync --frozen` 安装到各自 `.venv` 的入口。macOS 的私有运行时入口位于 `runtime/python/bin/lxeskill`，调用同目录的 `python3`。
 

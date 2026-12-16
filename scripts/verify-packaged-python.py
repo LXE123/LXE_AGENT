@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+from importlib.util import source_from_cache
 from io import BytesIO
 from pathlib import Path
 import subprocess
@@ -10,7 +11,25 @@ import tempfile
 
 
 MANAGER = "selenium/webdriver/common"
+FILTERED_PACKAGES = ("numpy", "pandas", "selenium")
 OMITTED_MANAGERS = {f"{MANAGER}/{os_name}/selenium-manager" for os_name in ("linux", "macos")}
+
+
+def require_cache_source(cache: Path) -> None:
+    try:
+        source = Path(source_from_cache(str(cache)))
+    except ValueError as error:
+        raise ValueError(f"Unrecognized Python cache {cache}: {error}") from error
+    if not source.is_file():
+        raise FileNotFoundError(f"Missing Python source {source} for cache {cache}")
+
+
+def check_cache_sources(root: Path) -> None:
+    if not root.is_dir():
+        raise NotADirectoryError(root)
+    # Match the builder filter exactly. Standalone .pyc modules are not caches.
+    for cache in root.rglob("__pycache__/*.pyc"):
+        require_cache_source(cache)
 
 
 def filtered(package: str, name: str) -> bool:
@@ -27,11 +46,7 @@ def validate_path(name: str, record: Path) -> None:
         raise ValueError(f"Invalid wheel path {name!r} in {record}")
 
 
-def read_manifest(site: Path, package: str) -> tuple[Path, list[list[str]], int]:
-    records = list(site.glob(f"{package}-*.dist-info/RECORD"))
-    if len(records) != 1:
-        raise ValueError(f"Expected one {package} RECORD in {site}, found {records}")
-    record = records[0]
+def read_manifest(site: Path, record: Path, package: str) -> tuple[Path, list[list[str]], int]:
     retained = []
     seen = set()
     with record.open(encoding="utf-8", newline="") as stream:
@@ -44,22 +59,42 @@ def read_manifest(site: Path, package: str) -> tuple[Path, list[list[str]], int]
                 validate_path(name, record)
                 seen.add(name)
                 path = site / name
-                if filtered(package, name):
+                cache = path.parent.name == "__pycache__" and path.suffix == ".pyc"
+                excluded = filtered(package, name)
+                if excluded or cache:
                     if path.exists():
                         raise ValueError(f"Excluded file still packaged: {path}")
+                    # Tests are filtered together with their sources.
+                    if not excluded:
+                        require_cache_source(path)
                 else:
-                    if not path.is_file():
+                    # Other wheels (notably pip) can list launchers absent from
+                    # the interpreter distribution. Only reconcile their caches.
+                    if package in FILTERED_PACKAGES and not path.is_file():
                         raise FileNotFoundError(f"Missing file listed in {record}: {name}")
                     retained.append(row)
         except csv.Error as error:
             raise ValueError(f"Invalid CSV in {record} at line {reader.line_num}: {error}") from error
-    if record.relative_to(site).as_posix() not in seen or f"{package}/__init__.py" not in seen:
+    if record.relative_to(site).as_posix() not in seen or (
+        package in FILTERED_PACKAGES and f"{package}/__init__.py" not in seen
+    ):
         raise ValueError(f"Incomplete wheel RECORD: {record}")
     return record, retained, len(seen) - len(retained)
 
 
 def reconcile_manifests(site: Path) -> dict[str, int]:
-    manifests = {name: read_manifest(site, name) for name in ("numpy", "pandas", "selenium")}
+    records = {}
+    for record in site.glob("*.dist-info/RECORD"):
+        name = record.parent.name.removesuffix(".dist-info").rsplit("-", 1)[0]
+        if name not in FILTERED_PACKAGES and b"__pycache__/" not in record.read_bytes():
+            continue
+        if name in records:
+            raise ValueError(f"Duplicate {name} RECORD: {records[name]} and {record}")
+        records[name] = record
+    for name in FILTERED_PACKAGES:
+        if name not in records:
+            raise ValueError(f"Missing {name} RECORD in {site}")
+    manifests = {name: read_manifest(site, record, name) for name, record in records.items()}
     for record, rows, removed in manifests.values():
         if not removed:
             continue
@@ -100,6 +135,11 @@ def verify_runtime(site: Path) -> None:
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "--check-cache-sources":
+        python_root, overlay = sys.argv[2:]
+        check_cache_sources(Path(python_root))
+        check_cache_sources(Path(overlay))
+        sys.exit(0)
     root = Path(sys.argv[1]).resolve()
     if (
         sys.platform != "win32"
