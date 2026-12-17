@@ -1,4 +1,5 @@
 const {app,BrowserWindow,protocol,session,nativeImage}=require('electron');
+const {createServer}=require('node:http');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const { checkBorderlessLayer } = require('../../behavior/borderless-layers.cjs');
 const [profile,output]=process.argv.slice(2),passed=[];
@@ -12,9 +13,13 @@ app.whenReady().then(async()=>{
  const options={width:1100,height:740,show:true,webPreferences:{preload:path.join(output,'main','preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,webviewTag:true}};
  const win=new BrowserWindow(options),js=code=>win.webContents.executeJavaScript(code);
  const tools=new host.ManualToolsService(()=>win,output,async()=>profile);tools.register();host.registerTeamSkillsGuest(win.webContents,tools.browsers);
- const visibleBrowser=()=>js("!!document.querySelector('.tool-browser-page iframe:not([hidden])')");
+ const page=createServer((_req,res)=>{res.setHeader('Content-Type','text/html');res.end('<title>Sidebar fixture</title>');});
  const dispose=host.registerDesktopIpc({isTrustedFileSender:event=>event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame});
- const wait=async(condition,label)=>{for(let i=0;i<160;i++){if(await js(condition))return;await delay(50);}throw new Error('Timeout '+label+'\n'+await js('document.body.innerText'));};
+ const wait=async(condition,label)=>{
+  const check=typeof condition==='function'?condition:()=>js(condition);
+  for(let i=0;i<160;i++){if(await check())return;await delay(50);}
+  throw new Error('Timeout '+label+'\n'+await js('document.body.innerText'));
+ };
  const click=async(selector)=>{await js(`document.querySelector(${JSON.stringify(selector)}).click()`);await delay(100);};
  const key=async keyCode=>{
    win.webContents.sendInputEvent({type:'keyDown',keyCode});
@@ -39,15 +44,26 @@ app.whenReady().then(async()=>{
    assert.ok(await js("document.querySelector('#existing .workspace-open-split button').ariaDescribedByElements[0]?.textContent.endsWith('/first')"));
   });
   await step('Popup keyboard navigation, focus return and sidebar webpage',async()=>{
-   await wait("!!document.querySelector('.tool-browser-page iframe:not([hidden])')",'webpage visible before menu');
+   // Blank tabs intentionally hide the native view. Load an actual page before checking the menu.
+   await new Promise((resolve,reject)=>page.once('error',reject).listen(0,'127.0.0.1',resolve));
+   const url='http://127.0.0.1:'+page.address().port+'/';
+   const browser=()=>tools.browsers.tabs('a').find(tab=>tab.snapshot.id==='test');
+   await wait(()=>browser()?.view,'sidebar browser mounted');
+   await tools.call({operation:'browser.navigate',input:{sessionId:'a',id:'test',url}});
+   await wait(()=>browser()?.ready && browser().contents.getURL()===url && browser().view.getVisible(),'webpage visible before menu');
+   const view=browser().view;
    await click('#existing .workspace-open-split button:last-child');
-
+   await wait(()=>browser()?.display==='menu','menu outside the sidebar webpage');
    await key('End');
-   assert.equal(await visibleBrowser(),true,'opening a menu keeps the webpage visible');
+   assert.equal(browser().view,view);
+   assert.ok(view.getVisible(),'opening a non-overlapping menu keeps the webpage visible');
    assert.ok(await js("document.activeElement.textContent.includes('终端')"));
    await key('Escape');
    assert.equal(await js("document.activeElement===document.querySelector('#existing .workspace-open-split button:last-child')"),true);
    assert.equal(await js("!!document.querySelector('.workspace-open-menu')"),false);
+   await wait(()=>browser()?.display==='live','webpage restored after Escape');
+   assert.equal(browser().view,view);
+   assert.ok(view.getVisible());
   });
   await step('Launch errors preserve actual diagnostics and previous preference',async()=>{
    await js("fixture.fail('EACCES: native launcher fixture')");await click('#second .workspace-open-split button:last-child');await click('.workspace-open-menu [role=menuitem]:last-child');
@@ -112,5 +128,5 @@ app.whenReady().then(async()=>{
   });
   console.log('LXE_WORKSPACE_RESULT='+JSON.stringify({passed}));
  }catch(error){console.error(error);process.exitCode=1;}
- finally{dispose();await tools.stop();other?.destroy();win.destroy();app.exit(process.exitCode||0);}
+ finally{page.close();dispose();await tools.stop();other?.destroy();win.destroy();app.exit(process.exitCode||0);}
 });
