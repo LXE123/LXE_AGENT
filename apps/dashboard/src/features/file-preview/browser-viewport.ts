@@ -1,17 +1,5 @@
 import type { BrowserLayout, BrowserMount, ManualToolsBridge } from "@lxe/desktop-protocol";
-
-// Native children sit above the entire document, including the HTML top layer.
-// Auto popovers also need the first outside click for light dismissal.
-const overlays = ':popover-open, [role="dialog"]:not([popover]), .app-sidebar.is-peek, .sidebar-dismiss, .ui-toast';
-
-function covered(rect: DOMRect) {
-  if (document.querySelector('dialog[open], [popover="auto"]:popover-open')) return true;
-  for (const layer of document.querySelectorAll(overlays)) {
-    const box = layer.getBoundingClientRect();
-    if (box.width && box.height && box.left < rect.right && box.right > rect.left && box.top < rect.bottom && box.bottom > rect.top) return true;
-  }
-  return false;
-}
+import { dismissBrowserMenus, observeBrowserOverlays } from "./browser-overlays";
 
 export function bindBrowserViewport(
   element: HTMLElement, mount: BrowserMount, api: ManualToolsBridge,
@@ -19,66 +7,77 @@ export function bindBrowserViewport(
 ) {
   const { sessionId, id, viewId } = mount;
   const send = (layout: BrowserLayout | null) => api.call({ operation: "browser.layout", input: { sessionId, id, viewId, layout } });
-  let disposed = false, pending = 0, generation = 0, previous: BrowserLayout | undefined;
-  let scale = window.devicePixelRatio;
   const canvas = element.closest(".app-content-frame");
   const clear = () => { element.style.backgroundImage = ""; };
+  let previous: BrowserLayout | undefined, scale = window.devicePixelRatio;
+  let generation = 0, timeout = 0, frame = 0;
+  function cancel() {
+    generation++;
+    clearTimeout(timeout);
+    cancelAnimationFrame(frame);
+  }
 
-  function update() {
-    if (disposed || !element.isConnected) return;
-    const rect = element.getBoundingClientRect();
-    const { x, y, width, height } = rect;
-    const radius = canvas ? parseFloat(getComputedStyle(canvas).borderBottomRightRadius) || 0 : 0;
-    const hidden = element.hasAttribute("data-blank") || !element.checkVisibility({ visibilityProperty: true });
-    const layout = { x, y, width, height, radius, covered: hidden || covered(rect) };
-    if (previous && scale === window.devicePixelRatio && previous.covered === layout.covered &&
-      previous.x === x && previous.y === y && previous.width === width && previous.height === height && previous.radius === radius) return;
-    scale = window.devicePixelRatio;
-    if (!layout.covered || !previous?.covered) { generation++; clear(); }
+  function cover(layout: BrowserLayout) {
     const current = generation;
-    previous = layout;
-    void send(layout).then(result => {
-      if (disposed || current !== generation) return;
+    const hide = () => {
+      if (generation !== current) return;
+      cancel();
+      void place({ ...layout, mode: "hidden" });
+    };
+    // A slow compositor or a failed decode must not keep a native view on top
+    // of a dialog. The host blocks input from the start of capture.
+    timeout = window.setTimeout(hide, 500);
+    void send(layout).then(async result => {
+      if (generation !== current) return;
+      if (!result) { cancel(); expired(); return; }
+      if (!result.frame) { hide(); return; }
+      const image = new Image();
+      image.src = result.frame;
+      await image.decode();
+      if (generation !== current) return;
+      element.style.backgroundImage = `url("${result.frame}")`;
+      // Give the Dashboard a paint between installing the JPEG and hiding the guest.
+      frame = requestAnimationFrame(() => { frame = requestAnimationFrame(hide); });
+    }).catch(hide);
+  }
+
+  async function place(layout: BrowserLayout) {
+    const current = generation;
+    try {
+      const result = await send(layout);
+      if (current !== generation) return;
       if (!result) { expired(); return; }
-      if (result.frame && layout.covered) element.style.backgroundImage = `url("${result.frame}")`;
-    }).catch(cause => { if (!disposed) fail(cause); });
+      if (layout.mode !== "hidden" && element.style.backgroundImage) frame = requestAnimationFrame(clear);
+    } catch (cause) { if (current === generation) fail(cause); }
   }
-  function schedule() {
-    if (pending || disposed) return;
-    pending = requestAnimationFrame(() => { pending = 0; update(); });
-  }
-  // A popover changes its top-layer state without changing any DOM attribute.
-  function toggling() { queueMicrotask(update); }
-  const size = new ResizeObserver(update);
-  size.observe(element);
-  // Keep streamed conversation content out of layout measurement. Dialogs can
-  // also unmount without a final toggle event, including while a menu is open.
-  const mutations = new MutationObserver(records => {
-    for (const record of records) {
-      if (record.type === "attributes" || record.target === document.body) return schedule();
-      for (const node of [...record.addedNodes, ...record.removedNodes]) {
-        if (node instanceof Element && node.matches("dialog, [popover], [role=dialog], .sidebar-dismiss, .ui-toast")) return schedule();
-      }
+
+  const unsubscribe = api.subscribe(event => {
+    if (event.kind === "browser.press" && event.sessionId === sessionId && event.id === id &&
+      event.viewId === viewId && previous?.mode === "menu") dismissBrowserMenus();
+  });
+  const stop = observeBrowserOverlays(element, (rect, count, menu) => {
+    const { x, y, width, height } = rect;
+    const hidden = !width || !height || element.hasAttribute("data-blank") || !element.checkVisibility({ visibilityProperty: true });
+    const mode = hidden ? "hidden" : count > 0 ? "capture" : menu ? "menu" : "live";
+    // One capture for the entire interval, including nested layers and resizes.
+    // Restoration always uses the latest measured bounds.
+    if (mode === "capture" && previous?.mode === "capture") return;
+    const radius = canvas ? parseFloat(getComputedStyle(canvas).borderBottomRightRadius) || 0 : 0;
+    if (previous?.mode === mode && scale === window.devicePixelRatio && previous.x === x && previous.y === y &&
+      previous.width === width && previous.height === height && previous.radius === radius) return;
+    scale = window.devicePixelRatio;
+    cancel();
+    previous = { x, y, width, height, radius, mode };
+    if (mode === "capture") cover(previous);
+    else {
+      if (hidden) clear();
+      void place(previous);
     }
   });
-  mutations.observe(document.body, { subtree: true, childList: true });
-  mutations.observe(element, { attributes: true, attributeFilter: ["data-blank"] });
-  const sidebar = document.querySelector(".app-sidebar");
-  if (sidebar) mutations.observe(sidebar, { attributes: true, attributeFilter: ["class"] });
-  window.addEventListener("resize", schedule);
-  document.addEventListener("beforetoggle", toggling, true);
-  document.addEventListener("toggle", update, true);
-  document.addEventListener("transitionend", schedule, true);
-  update();
   return () => {
-    disposed = true;
-    cancelAnimationFrame(pending);
-    size.disconnect();
-    mutations.disconnect();
-    window.removeEventListener("resize", schedule);
-    document.removeEventListener("beforetoggle", toggling, true);
-    document.removeEventListener("toggle", update, true);
-    document.removeEventListener("transitionend", schedule, true);
+    stop();
+    unsubscribe();
+    cancel();
     clear();
     void send(null).catch(() => {});
   };

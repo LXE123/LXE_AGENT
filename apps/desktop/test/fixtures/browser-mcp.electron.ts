@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { ManualToolsService } from "../../src/main/manual-tools/service";
 import { registerTeamSkillsGuest } from "../../src/main/app-shell/team-skills-view";
 import { executeBrowser } from "../../src/main/gateway/browser-mcp";
+import { checkBrowserOverlays } from "./browser-overlays";
 
 const root = process.argv[2]!;
 app.setPath("userData", root);
@@ -101,6 +102,7 @@ void app.whenReady().then(async () => {
   await background.contents!.executeJavaScript("document.body.style.background = '#ee4411'");
   const repaint = (await remote("computer", { action: "screenshot" })).toBitmap();
   assert(repaint[2] > repaint[0], "the second capture must include the background repaint");
+  await checkBrowserOverlays(win, service.browsers.tabs("local")[0]!);
   assert.equal(await js("document.body.dataset.active"), tabId);
   await remote("navigate", { url: url + "two" });
   assert.match(await read(), /Second page/);

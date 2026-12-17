@@ -194,6 +194,18 @@ void app.whenReady().then(async () => {
     assert.equal(await wc.executeJavaScript("document.querySelector('#entry').value"), "unfinished draft");
     const view = activeTab()!.view!;
     await wait(() => view.getVisible() && view.getBounds().x >= 0, "active native view");
+    await js(`document.querySelector('nav [aria-haspopup="menu"]').style.float = "left";
+      window.toolsFixture.setMenu(true)`);
+    await wait(() => activeTab()?.display === "menu", "menu outside the browser");
+    assert(view.getVisible());
+    await wc.executeJavaScript("window.presses=0; document.addEventListener('click', () => presses++); void 0");
+    for (const type of ["mouseDown", "mouseUp"] as const) {
+      wc.sendInputEvent({ type, x: 20, y: 20, button: "left", clickCount: 1 });
+    }
+    await wait(() => js(`document.querySelector('nav [aria-haspopup="menu"]').getAttribute("aria-expanded") === "false"`), "menu dismissed by guest");
+    assert.equal(await wc.executeJavaScript("presses"), 1);
+    await js(`document.querySelector('nav [aria-haspopup="menu"]').style.float = "right"`);
+    passed.push("guest click dismisses a non-overlapping Dashboard menu exactly once");
     for (const layer of ["Modal", "Menu"]) {
       await js("window.toolsFixture.set" + layer + "(true)");
       await wait(() => !view.getVisible(), "native view covered by " + layer);
@@ -201,7 +213,7 @@ void app.whenReady().then(async () => {
       assert.equal((await activeGuest())?.id, wc.id);
       await js("window.toolsFixture.set" + layer + "(false)");
       await wait(() => view.getVisible(), "native view restored after " + layer);
-      assert.equal(await js("document.querySelector('.tool-browser-page').style.backgroundImage"), "");
+      await wait(() => js("document.querySelector('.tool-browser-page').style.backgroundImage === ''"), "clear frame after " + layer);
     }
     const [x, y] = await js("(() => { const r = document.querySelector('.file-preview-resizer').getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)] })()");
     win.focus();

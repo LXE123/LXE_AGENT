@@ -15,6 +15,7 @@ export interface Browser {
   snapshot: BrowserSnapshot;
   favicon: string | null;
   view?: WebContentsView;
+  display?: BrowserLayout["mode"];
   readonly contents: WebContents | undefined;
   history?: { entries: NavigationEntry[]; index: number };
   restoring: boolean;
@@ -167,7 +168,17 @@ export class ManualBrowsers {
       } catch (error) { fail(error); }
       return { action: "deny" };
     });
+    wc.on("before-mouse-event", (event, input) => {
+      if (tab.contents !== wc) return;
+      // The JPEG is still being prepared. The native child must not consume a
+      // click intended for the overlay, even though it is still on screen.
+      if (tab.display === "capture") { event.preventDefault(); return; }
+      if (tab.display === "menu" && input.type === "mouseDown" && tab.view?.getVisible()) {
+        this.emit({ kind: "browser.press", sessionId, id, viewId: wc.id });
+      }
+    });
     wc.on("before-input-event", (event, input) => {
+      if (tab.contents === wc && tab.display === "capture") { event.preventDefault(); return; }
       const refreshModifier = process.platform === "darwin" ? input.meta && !input.control : input.control && !input.meta;
       if (input.type !== "keyDown" || input.key.toLowerCase() !== "r" || !refreshModifier || input.alt || input.shift) return;
       if (tab.contents !== wc || !tab.budgetPage.visible) return;
@@ -282,18 +293,19 @@ export class ManualBrowsers {
     const x = Math.max(0, Math.round(layout.x * zoom)), y = Math.max(0, Math.round(layout.y * zoom));
     const width = Math.min(w, Math.round((layout.x + layout.width) * zoom)) - x;
     const height = Math.min(h, Math.round((layout.y + layout.height) * zoom)) - y;
-    if (layout.covered || width <= 0 || height <= 0 || !tab.snapshot.url) {
-      // A native view sits above even the HTML top layer. Stop hit testing immediately,
-      // without making dismissal wait on a potentially slow compositor.
-      const frame = layout.covered && view.getVisible()
-        ? view.webContents.capturePage() : undefined;
+    tab.display = layout.mode;
+    if (layout.mode === "hidden" || width <= 0 || height <= 0 || !tab.snapshot.url) {
       view.setVisible(false);
-      return frame ? frame.then(image => {
-        if (tab.view !== view || view.getVisible() || image.isEmpty()) return {};
+      return {};
+    }
+    if (layout.mode === "capture") {
+      if (!view.getVisible()) return {};
+      return view.webContents.capturePage().then(image => {
+        if (tab.view !== view || tab.display !== "capture" || image.isEmpty()) return {};
         const size = image.getSize();
         if (Math.max(size.width, size.height) > 1440) image = image.resize(size.width > size.height ? { width: 1440 } : { height: 1440 });
         return { frame: "data:image/jpeg;base64," + image.toJPEG(80).toString("base64") };
-      }).catch(() => ({})) : {};
+      }).catch(() => ({}));
     }
     view.setBounds({ x, y, width, height });
     view.setBorderRadius(Math.round(Math.min(layout.radius * zoom, width / 2, height / 2)));
@@ -302,6 +314,7 @@ export class ManualBrowsers {
   }
 
   private park(tab: Browser) {
+    tab.display = "hidden";
     tab.view?.setVisible(false);
     tab.budgetPage.setVisible(false);
   }
@@ -350,6 +363,7 @@ export class ManualBrowsers {
   private release(tab: Browser): void {
     const view = tab.view;
     delete tab.view;
+    delete tab.display;
     tab.restoring = false;
     if (!view) return;
     const window = this.window();

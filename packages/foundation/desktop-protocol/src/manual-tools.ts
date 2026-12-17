@@ -2,7 +2,11 @@
 export interface TerminalSnapshot { id: string; sessionId: string; shell: string; output: string; sequence: number; exited: boolean; exitCode?: number; error?: string }
 export interface BrowserSnapshot { id: string; sessionId: string; url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; error: string }
 export interface BrowserMount extends BrowserSnapshot { viewId: number }
-export interface BrowserLayout { x: number; y: number; width: number; height: number; radius: number; covered: boolean }
+export interface BrowserLayout {
+  x: number; y: number; width: number; height: number; radius: number;
+  /** A menu outside the view only needs light dismissal. Capture holds input until the Dashboard hides or restores the view. */
+  mode: "live" | "menu" | "capture" | "hidden";
+}
 export interface ManualToolOperations {
   "terminal.create": { input: { sessionId: string; id: string; cols: number; rows: number }; result: TerminalSnapshot };
   "terminal.get": { input: { sessionId: string; id: string }; result: TerminalSnapshot | null };
@@ -13,7 +17,7 @@ export interface ManualToolOperations {
   "browser.get": { input: { sessionId: string; id: string }; result: BrowserSnapshot | null };
   "browser.navigate": { input: { sessionId: string; id: string; url: string }; result: void };
   "browser.command": { input: { sessionId: string; id: string; command: "back" | "forward" | "reload" }; result: void };
-  /** null parks the tab. A covered tab keeps its viewport and can return a still frame for the Dashboard. */
+  /** null parks the tab. Only capture requests a JPEG of the still-visible page. */
   "browser.layout": { input: { sessionId: string; id: string; viewId: number; layout: BrowserLayout | null }; result: { frame?: string } | null };
   "browser.close": { input: { sessionId: string; id: string }; result: void };
 }
@@ -23,6 +27,7 @@ export type ManualToolEvent =
   | { kind: "terminal.output"; sessionId: string; id: string; sequence: number; data: string }
   | { kind: "terminal.state"; snapshot: TerminalSnapshot }
   | { kind: "browser.state"; snapshot: BrowserSnapshot }
+  | { kind: "browser.press"; sessionId: string; id: string; viewId: number }
   | { kind: "browser.favicon"; sessionId: string; id: string; data: string | null }
   | { kind: "browser.present"; mount: BrowserMount; background: boolean }
   | { kind: "browser.dismiss"; id: string; sessionId: string }
@@ -47,7 +52,7 @@ export function parseManualToolCall(value: unknown): ManualToolCall {
     if (!Number.isSafeInteger(input.viewId) || Number(input.viewId) <= 0) throw new Error("Invalid browser view");
     if (input.layout !== null) {
       const layout = input.layout as Record<string, unknown>;
-      if (!layout || typeof layout.covered !== "boolean") throw new Error("Invalid browser layout");
+      if (!layout || !["live", "menu", "capture", "hidden"].some(mode => mode === layout.mode)) throw new Error("Invalid browser layout");
       for (const key of ["x", "y", "width", "height", "radius"]) {
         const n = layout[key];
         if (typeof n !== "number" || !Number.isFinite(n) || n < (key === "x" || key === "y" ? -65536 : 0) || n > 65536) {

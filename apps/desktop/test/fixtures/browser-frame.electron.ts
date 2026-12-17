@@ -77,7 +77,7 @@ void app.whenReady().then(async () => {
     const port = (server.address() as { port: number }).port;
     const base = `http://127.0.0.1:${port}`;
     await win.loadURL("data:text/html," + encodeURIComponent("<main></main>"));
-    const layout = { x: 100, y: 50, width: 400, height: 320, radius: 8, covered: false };
+    const layout = { x: 100, y: 50, width: 400, height: 320, radius: 8, mode: "live" } as const;
     const make = async (id: string, url?: string) => {
       const { viewId } = browsers.create("chat", id, "/fixture", url);
       browsers.layout("chat", id, viewId, layout);
@@ -99,9 +99,11 @@ void app.whenReady().then(async () => {
     await first.guest.executeJavaScript("document.querySelector('input').value='draft'");
     const view = browsers.tabs("chat")[0]!.view!;
     assert.deepEqual(view.getBounds(), { x: 100, y: 50, width: 400, height: 320 });
-    const cover = browsers.layout("chat", "first", first.viewId, { ...layout, covered: true });
-    assert.equal(view.getVisible(), false);
+    const cover = browsers.layout("chat", "first", first.viewId, { ...layout, mode: "capture" });
+    assert.equal(view.getVisible(), true);
     await cover;
+    browsers.layout("chat", "first", first.viewId, { ...layout, mode: "hidden" });
+    assert.equal(view.getVisible(), false);
     browsers.layout("chat", "first", first.viewId, layout);
     assert.equal(view.getVisible(), true);
     assert.equal(await first.guest.executeJavaScript("document.querySelector('input').value"), "draft");
