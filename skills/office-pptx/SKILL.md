@@ -1,6 +1,8 @@
 ---
 name: office-pptx
 description: 创建、读取和修改 PowerPoint 演示文稿（.pptx），处理幻灯片、文字、图片、表格和图表，检查结构，并按需渲染幻灯片或导出 PDF。用于 PPT 文件输入或交付。
+metadata:
+  name_zh: PowerPoint 演示文稿
 ---
 
 # PowerPoint 演示文稿

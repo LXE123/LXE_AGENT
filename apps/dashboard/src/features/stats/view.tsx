@@ -147,7 +147,7 @@ export function StatsView({ enabled = true }: { enabled?: boolean }) {
               <tbody>
                 {skillStats.map((skill) => (
                   <tr key={skill.name}>
-                    <td title={skill.name}>{t.skillDisplayName(skill.name)}</td>
+                    <td title={skill.name}>{t.skillDisplayName(skill.name, skill.name_zh)}</td>
                     <td data-numeric>{formatNumber(skill.activations)}</td>
                     <td>{formatDate(skill.last_used_at)}</td>
                   </tr>

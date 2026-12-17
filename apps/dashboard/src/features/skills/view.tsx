@@ -144,7 +144,7 @@ export function SkillsView({
                           onClick={() => isManagedSkill(skill) ? onOpenUser?.(skill) : onOpen({ type: "skill", item: skill, title: skill.name })}
                         >
                           <div className="item-heading">
-                            <h3 title={skill.name}>{isManagedSkill(skill) ? skill.name : t.skillDisplayName(skill.name)}</h3>
+                            <h3 title={skill.name}>{isManagedSkill(skill) ? skill.name : t.skillDisplayName(skill.name, skill.name_zh)}</h3>
                           </div>
                           <p className="description">{skill.description}</p>
                           {(isManagedSkill(skill) && !skill.available) || skill.source === "shared" || skill.references.length ? (

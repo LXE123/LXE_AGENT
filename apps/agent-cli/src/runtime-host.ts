@@ -203,6 +203,7 @@ export function createAgentRuntimeHost(
   if (!managedPython && sourcePython) environment.LXE_MANAGED_PYTHON = sourcePython;
   const turnUsageSync = new TurnUsageSyncService({
     environment,
+    skillCatalog,
     store,
     gatewayId: feishu.appId || crypto.randomUUID().replaceAll("-", ""),
   });
