@@ -35,17 +35,18 @@ function output({ result, exceptionDetails: error }: Evaluation, values: string[
   const tooLarge = (length: number) => ({ truncated: true, length, message: "Result exceeds 32000 characters. Return a smaller selection." });
   const size = JSON.stringify(result.value).length;
   if (size > limit) return tooLarge(size);
-  function clean(value: unknown): unknown {
-    if (typeof value === "string") return mask(value);
+  // Inspect text and sampled values without treating page data as a log record.
+  function clean(value: unknown, depth = 0): unknown {
+    if (typeof value === "string") return sanitizeLogValueWithPolicy(mask(value), { maxString: limit });
     if (typeof value === "number" && secrets.includes(String(value))) return "[redacted]";
-    if (Array.isArray(value)) return value.map(clean);
     if (value && typeof value === "object") {
-      return Object.fromEntries(Object.entries(value).map(([key, v]) => [mask(key), clean(v)]));
+      if (depth >= 64) return "[max depth]";
+      if (Array.isArray(value)) return value.map(v => clean(v, depth + 1));
+      return Object.fromEntries(Object.entries(value).map(([key, v]) => [mask(key), clean(v, depth + 1)]));
     }
     return value;
   }
-  // Match credential keys before masking any substrings in the keys themselves.
-  const value = clean(sanitizeLogValueWithPolicy(result.value, { maxDepth: 64, maxItems: limit, maxString: limit }));
+  const value = clean(result.value);
   const length = JSON.stringify(value).length;
   return length > limit ? tooLarge(length) : { result: value };
 }

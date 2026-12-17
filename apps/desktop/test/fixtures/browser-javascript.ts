@@ -42,11 +42,14 @@ export async function checkJavaScript(wc: WebContents, desktop: Call, feishu: Ca
   const secret = "document.querySelector('input[type=password]')";
   const protectedResult = await run(`const field = ${secret}, old = field.value;
     field.value = 'changed.secret+';
-    ({old, value: field.value, token: "literal-key", session: document.cookie, plain: 17})`);
-  assert.doesNotMatch(JSON.stringify(protectedResult), /never-show|changed.secret|literal-key|shared/);
+    ({old, value: field.value, nested: [{ token: old }], plain: 17})`);
+  assert.doesNotMatch(JSON.stringify(protectedResult), /never-show|changed.secret/);
   assert.equal(protectedResult.result.plain, 17);
-  const overlap = await run(`${secret}.value = "pass"; ({ password: "hidden-value", plain: "pass" })`);
-  assert.doesNotMatch(JSON.stringify(overlap), /hidden-value|pass/);
+  // Ordinary data can have a field called token, or match a site preference.
+  await wc.executeJavaScript("document.cookie = 'theme=midnight-blue'");
+  const labels = await run('({ token: "column-name", cookie: "label", theme: "midnight-blue" })');
+  assert.deepEqual(labels.result, { token: "column-name", cookie: "label", theme: "midnight-blue" });
+  await run(`${secret}.value = "pass"; void 0`);
   await assert.rejects(run(`throw new Error("bad field " + ${secret}.value)`), error => {
     assert.match(String(error), /bad field/);
     assert.doesNotMatch(String(error), /pass/);

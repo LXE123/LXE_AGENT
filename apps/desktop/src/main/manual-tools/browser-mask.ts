@@ -109,11 +109,6 @@ function collectValues(sensitive: ReturnType<typeof fieldDetector>) {
     }
   }
   visit(document, 0);
-  // A preference cookie such as "theme=1" must not suppress every 1 in the output.
-  for (const pair of document.cookie.split("; ")) {
-    const value = pair.slice(pair.indexOf("=") + 1);
-    add(value.length >= 8 ? value : pair);
-  }
   return [...values];
 }
 
