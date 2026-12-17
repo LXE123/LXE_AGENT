@@ -62,6 +62,8 @@ void app.whenReady().then(async () => {
   const hidden = await remote("tabs_create", { url });
   assert.equal(await js("document.body.dataset.active"), tabId);
   assert(!hidden.visible);
+  const background = service.browsers.tabs("remote")[0]!;
+  assert.equal(background.view?.getVisible(), false);
   const read = async () => (await remote("read_page")).content as string;
   const find = async (query: string) => {
     const result = await remote("find", { query });
@@ -94,6 +96,11 @@ void app.whenReady().then(async () => {
   assert(image.getSize().width >= 1000, JSON.stringify(image.getSize()));
   const pixels = image.toBitmap();
   assert(pixels[0] > pixels[2], "expected a blue page, not a blank screenshot");
+  assert.equal(background.view?.getVisible(), false);
+  assert.equal(background.contents?.getBackgroundThrottling(), true);
+  await background.contents!.executeJavaScript("document.body.style.background = '#ee4411'");
+  const repaint = (await remote("computer", { action: "screenshot" })).toBitmap();
+  assert(repaint[2] > repaint[0], "the second capture must include the background repaint");
   assert.equal(await js("document.body.dataset.active"), tabId);
   await remote("navigate", { url: url + "two" });
   assert.match(await read(), /Second page/);

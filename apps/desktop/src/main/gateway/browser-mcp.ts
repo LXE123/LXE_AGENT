@@ -11,7 +11,7 @@ import { desktopHostMcp, type DesktopToolCall } from "./host-mcp";
 
 function describe(tab: Browser) {
   const { id, title, url, error, canGoBack, canGoForward } = tab.snapshot;
-  const state = !tab.mountSrc ? "suspended" : !tab.contents ? "mounting" : error ? "error"
+  const state = !tab.contents ? "suspended" : error ? "error"
     : !url ? "blank" : tab.ready && !tab.restoring && !tab.contents.isLoadingMainFrame() ? "ready" : "loading";
   return { tabId: id, title: title.slice(0, 512), url, state, selected: !!tab.selected,
     visible: tab.budgetPage.visible, canClose: !!tab.agentCreated, canGoBack, canGoForward, error: error || undefined };
@@ -30,8 +30,21 @@ async function interruptible<T>(pending: Promise<T>, signal: AbortSignal): Promi
   finally { signal.removeEventListener("abort", abort); }
 }
 
-async function screenshot(wc: WebContents): Promise<CallToolResult> {
-  let image = await wc.capturePage();
+async function screenshot(wc: WebContents, signal: AbortSignal): Promise<CallToolResult> {
+  // A newly created hidden view may not have submitted its first compositor frame.
+  // Keep the tab unthrottled only for this capture, including on cancellation.
+  const throttle = wc.getBackgroundThrottling();
+  if (throttle) wc.setBackgroundThrottling(false);
+  let image;
+  try {
+    // A capture can otherwise return the previous surface immediately after input.
+    await interruptible(wc.executeJavaScriptInIsolatedWorld(1004, [{
+      code: "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
+    }]), signal);
+    image = await interruptible(wc.capturePage(), signal);
+  } finally {
+    if (throttle && !wc.isDestroyed()) wc.setBackgroundThrottling(true);
+  }
   if (image.isEmpty()) throw new Error("Browser returned an empty viewport capture");
   const { width, height } = image.getSize();
   if (Math.max(width, height) > 1600) image = image.resize(width > height ? { width: 1600 } : { height: 1600 });
@@ -79,16 +92,15 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
   tab.operating = true;
   try {
     if (name === "tabs_select") browsers.resume(tab);
-    const ticket = tab.mountSrc;
+    const ticket = tab.contents;
     if (!ticket) throw new Error("Tab is suspended. Resume it with tabs_select.");
     function attached() {
       check();
-      if (tab.mountSrc !== ticket || tab.owner.isDestroyed() || tab.contents?.isDestroyed()) {
+      if (tab.contents !== ticket || tab.owner.isDestroyed() || tab.contents?.isDestroyed()) {
         throw new Error("Browser tab was closed or detached");
       }
     }
-    // A renderer mount ticket can exist long before the webview attaches. Never fall
-    // back to the active window, another guest or the previous document during a load.
+    // Wait for the selected document even when the native view already exists.
     async function ready(document: boolean, previous?: number) {
       for (;;) {
         attached();
@@ -128,7 +140,7 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
     attached();
     const revision = tab.revision;
     let result: CallToolResult;
-    if (args.action === "screenshot") result = await interruptible(screenshot(wc), signal);
+    if (args.action === "screenshot") result = await screenshot(wc, signal);
     else {
       const value = await interruptible(operatePage(wc, name, args, revision), signal);
       result = json({ tabId: id, ...value });
@@ -139,7 +151,7 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
     }
     return result;
   } catch (error) {
-    if (create && tab.mountSrc && (!tab.contents || signal.aborted)) browsers.dismiss(tab);
+    if (create && tab.contents && signal.aborted) browsers.dismiss(tab);
     signal.throwIfAborted();
     throw error;
   } finally {

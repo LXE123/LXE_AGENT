@@ -1,4 +1,4 @@
-import type { BrowserMount, ManualToolsBridge } from "@lxe/desktop-protocol";
+import type { ManualToolsBridge } from "@lxe/desktop-protocol";
 import { dismissBrowserTab, presentBrowserTab, restoreLayout, type PreviewLayout } from "./layout-state";
 
 type Change = (layout: PreviewLayout) => PreviewLayout;
@@ -21,7 +21,6 @@ export function watchBrowserTabs(api: ManualToolsBridge, label: string) {
   return api.subscribe(event => {
     if (event.kind === "browser.present") {
       const { mount, background } = event;
-      if (!guests.has(mount.mountSrc)) showBrowserGuest(document.body, mount, api)();
       update(mount.sessionId, layout => presentBrowserTab(layout, {
         key: mount.id, kind: "browser", name: mount.title || label, url: mount.url,
       }, background));
@@ -38,38 +37,4 @@ export function watchBrowserTabs(api: ManualToolsBridge, label: string) {
       update(event.sessionId, layout => dismissBrowserTab(layout, event.id));
     }
   });
-}
-
-const guests = new Map<string, HTMLIFrameElement>();
-
-/** Move the connected iframe atomically so switching tabs preserves its guest. */
-export function showBrowserGuest(viewport: HTMLElement, mount: BrowserMount, api: ManualToolsBridge): () => void {
-  const { mountSrc } = mount;
-  let frame = guests.get(mountSrc);
-  if (!frame) {
-    frame = document.createElement("iframe");
-    frame.className = "sidebar-browser-frame";
-    frame.title = mount.title || "Browser";
-    viewport.appendChild(frame);
-    const body = frame.contentDocument!.body;
-    body.style.margin = "0";
-    const webview = document.createElement("webview");
-    webview.setAttribute("allowpopups", "");
-    webview.setAttribute("src", mountSrc);
-    webview.style.height = "100vh";
-    body.appendChild(webview);
-    const unsubscribe = api.subscribe(event => {
-      if (event.kind !== "browser.release" || event.mountSrc !== mountSrc) return;
-      unsubscribe();
-      guests.get(mountSrc)?.remove();
-      guests.delete(mountSrc);
-    });
-    guests.set(mountSrc, frame);
-  } else viewport.moveBefore(frame, null);
-  frame.inert = false;
-  return () => {
-    if (frame.parentElement !== viewport) return;
-    frame.inert = true;
-    if (viewport !== document.body) document.body.moveBefore(frame, null);
-  };
 }

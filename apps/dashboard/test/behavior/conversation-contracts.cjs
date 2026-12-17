@@ -1404,15 +1404,15 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     await js(`Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { window.copied = text; } } });
       let live;
       window.lxe.tools = { subscribe: () => () => {}, call: async ({operation, input}) => {
-        if (operation === 'browser.create') return live ??= { ...input, mountSrc: 'about:blank#menu-test', title: 'Docs' };
+        if (operation === 'browser.create') return live ??= { ...input, viewId: 42, title: 'Docs' };
         if (operation === 'browser.get') return live;
-        if (operation === 'browser.visible') return true;
+        if (operation === 'browser.layout') { window.browserLayout = input; return {}; }
       } }; void 0;`);
     assert.equal(await menu(website, 'copy-message'), true);
     await waitFor("window.copied?.includes('[查看完整分析]')", 'copy the whole reply from the website menu');
     assert.equal(await js("lastLinkMenu.fork"), true);
     assert.equal(await menu(website, 'sidebar'), true);
-    await waitFor("!!document.querySelector('.sidebar-browser-frame:not([hidden])')", 'open website in an active browser tab');
+    await waitFor("window.browserLayout?.viewId === 42 && window.browserLayout.layout?.width > 0", 'open website in an active browser tab');
     assert.equal(await js("document.querySelector('.tool-browser-restore') === null"), true);
     assert.equal(await js("JSON.parse(localStorage.getItem('lxe.file-preview.v1.Shop chat 1')).tabs.find(t => t.kind === 'browser').url"), 'https://example.com/docs');
     assert.equal(await menu(website, 'fork'), true);

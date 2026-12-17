@@ -1,6 +1,6 @@
-import { app, BrowserWindow, Menu, session, type NavigationEntry, type Session, type WebContents, type WebPreferences } from "electron";
+import { BrowserWindow, Menu, session, WebContentsView, type NavigationEntry, type Session, type WebContents } from "electron";
 import { randomUUID } from "node:crypto";
-import type { BrowserMount, BrowserSnapshot, ManualToolEvent } from "@lxe/desktop-protocol";
+import type { BrowserLayout, BrowserMount, BrowserSnapshot, ManualToolEvent } from "@lxe/desktop-protocol";
 import { watchFavicons } from "./favicon";
 import { WindowTabBudget, type TrackedPage } from "./tab-budget";
 
@@ -12,13 +12,11 @@ export interface Browser {
   ready: boolean;
   owner: WebContents;
   profile: Session;
-  partition: string;
   snapshot: BrowserSnapshot;
   favicon: string | null;
-  mountSrc?: string;
-  contents?: WebContents;
+  view?: WebContentsView;
+  readonly contents: WebContents | undefined;
   history?: { entries: NavigationEntry[]; index: number };
-  attaching: boolean;
   restoring: boolean;
   budgetPage: TrackedPage;
 }
@@ -32,9 +30,8 @@ export function browserUrl(raw: string): string {
 
 export class ManualBrowsers {
   private readonly items = new Map<string, Browser>();
-  private readonly profiles = new Map<string, { partition: string; profile: Session }>();
+  private readonly profiles = new Map<string, Session>();
   private readonly windows = new Map<WebContents, WindowTabBudget>();
-  private readonly attachingGuests = new WeakMap<WebContents, { tab: Browser; mountSrc: string }>();
   constructor(private readonly window: () => BrowserWindow | undefined, private readonly emit: (event: ManualToolEvent) => void) {}
 
   private profile(directory: string) {
@@ -51,9 +48,8 @@ export class ManualBrowsers {
       const entry = [...this.items.values()].find(item => item.contents === contents);
       if (entry) { entry.snapshot.error = "Downloads are disabled in this browser"; this.publish(entry); }
     });
-    const result = { partition, profile };
-    this.profiles.set(directory, result);
-    return result;
+    this.profiles.set(directory, profile);
+    return profile;
   }
 
   private owned(sessionId: string, id: string) {
@@ -83,7 +79,7 @@ export class ManualBrowsers {
 
   presentCreated(mount: BrowserMount, background: boolean): Browser {
     const tab = this.owned(mount.sessionId, mount.id);
-    if (!tab || tab.mountSrc !== mount.mountSrc) throw new Error("Browser mount expired");
+    if (!tab || tab.contents?.id !== mount.viewId) throw new Error("Browser mount expired");
     tab.agentCreated = true;
     if (!background) this.select(tab);
     this.emit({ kind: "browser.present", mount, background });
@@ -108,9 +104,9 @@ export class ManualBrowsers {
     this.windows.get(tab.owner)?.enforce();
   }
 
-  private newTab(owner: WebContents, workspace: Pick<Browser, "profile" | "partition">, sessionId: string, id: string, url: string): Browser {
-    const tab: Browser = { owner, profile: workspace.profile, partition: workspace.partition,
-      attaching: false, restoring: false, favicon: null, revision: 0, ready: false,
+  private newTab(owner: WebContents, profile: Session, sessionId: string, id: string, url: string): Browser {
+    const tab: Browser = { owner, profile, get contents() { return this.view?.webContents; },
+      restoring: false, favicon: null, revision: 0, ready: false,
       budgetPage: this.budgetFor(owner).track(`chat:${sessionId}`, {
         isLive: () => !!tab.contents && !tab.contents.isDestroyed(),
         isBusy: () => !!tab.operating || tab.restoring || !!tab.contents?.isLoading() || !!tab.contents?.isCurrentlyAudible(),
@@ -133,48 +129,22 @@ export class ManualBrowsers {
   }
 
   private mount(tab: Browser): BrowserMount {
-    if (tab.owner !== this.window()?.webContents || tab.owner.isDestroyed()) throw new Error("Browser belongs to another window");
-    tab.mountSrc ??= `about:blank#lxe-browser-${randomUUID()}`;
-    return { ...tab.snapshot, mountSrc: tab.mountSrc };
-  }
-
-  // Only a main-frame IPC caller can obtain a single-use mount URL. The main
-  // process chooses the workspace session and enforces the guest preferences.
-  prepareGuest(owner: WebContents, preferences: WebPreferences, params: Record<string, string>): boolean {
-    const mountSrc = params.src;
-    if (!mountSrc) return false;
-    const tab = [...this.items.values()].find(item => item.owner === owner && item.mountSrc === mountSrc);
-    if (!tab || tab.attaching || tab.contents) return false;
-    tab.attaching = true;
-    preferences.partition = tab.partition;
-    // Electron creates the guest synchronously after will-attach-webview. Bind
-    // that specific WebContents before asynchronous attaches can finish out of order.
-    const created = (_event: Electron.Event, guest: WebContents) => {
-      if (guest.getType() === "webview" && guest.session === tab.profile) {
-        this.attachingGuests.set(guest, { tab, mountSrc });
-      }
-    };
-    app.once("web-contents-created", created);
-    queueMicrotask(() => app.off("web-contents-created", created));
-    // A restored guest must have pristine history. Never navigate to the ticket.
-    params.src = "";
-    return true;
-  }
-
-  attachGuest(owner: WebContents, guest: WebContents): boolean {
-    const mount = this.attachingGuests.get(guest);
-    if (!mount && ![...this.profiles.values()].some(item => item.profile === guest.session)) return false;
-    this.attachingGuests.delete(guest);
-    if (!mount || mount.tab.owner !== owner || mount.tab.mountSrc !== mount.mountSrc) {
-      guest.close();
-      return true;
+    const window = this.window();
+    if (!window || tab.owner !== window.webContents || tab.owner.isDestroyed()) throw new Error("Browser belongs to another window");
+    if (!tab.view) {
+      const view = new WebContentsView({ webPreferences: {
+        session: tab.profile, contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true,
+        webviewTag: false, disableDialogs: true,
+      } });
+      tab.view = view;
+      // A background turn can run before the Dashboard has ever shown this session.
+      view.setBounds({ x: 0, y: 0, width: 1024, height: 768 });
+      view.setVisible(false);
+      window.contentView.addChildView(view);
+      tab.ready = false;
+      this.bind(tab, view.webContents);
     }
-    const tab = mount.tab;
-    tab.attaching = false;
-    tab.contents = guest;
-    tab.ready = false;
-    this.bind(tab, guest);
-    return true;
+    return { ...tab.snapshot, viewId: tab.view.webContents.id };
   }
 
   private bind(tab: Browser, wc: WebContents): void {
@@ -192,7 +162,7 @@ export class ManualBrowsers {
       try {
         const target = this.validate(url);
         const childId = `browser:${randomUUID()}`;
-        this.newTab(tab.owner, tab, sessionId, childId, target);
+        this.newTab(tab.owner, tab.profile, sessionId, childId, target);
         this.emit({ kind: "browser.open", sessionId, id: childId, url: target, background: !tab.budgetPage.visible });
       } catch (error) { fail(error); }
       return { action: "deny" };
@@ -233,8 +203,7 @@ export class ManualBrowsers {
     wc.on("did-fail-load", (_event, code, description, url, main) => { if (main && code !== -3) fail(`${description} (${code}): ${url}`); });
     wc.on("render-process-gone", (_event, details) => fail(`${details.reason} (exit ${details.exitCode})`));
     wc.once("destroyed", () => {
-      if (tab.contents !== wc) return;
-      delete tab.contents; delete tab.mountSrc; tab.attaching = false;
+      if (tab.contents === wc) this.release(tab);
     });
     const history = tab.history;
     if (history) {
@@ -251,7 +220,6 @@ export class ManualBrowsers {
       this.navigate(sessionId, id, tab.snapshot.url);
     }
     update();
-    this.budgetFor(tab.owner).enforce();
   }
 
   private publish(tab: Browser): void {
@@ -292,13 +260,50 @@ export class ManualBrowsers {
     if (index >= 0 && index < history.length()) history.goToIndex(index);
   }
 
-  visible(sessionId: string, id: string, mountSrc: string, visible: boolean): boolean {
-    const tab = this.owned(sessionId, id);
-    if (!tab || tab.mountSrc !== mountSrc) return false;
-    if (visible) this.select(tab);
-    tab.budgetPage.setVisible(visible);
-    if (visible && tab.favicon) this.emit({ kind: "browser.favicon", sessionId, id, data: tab.favicon });
-    return true;
+  layout(sessionId: string, id: string, viewId: number, layout: BrowserLayout | null) {
+    const tab = this.owned(sessionId, id), window = this.window();
+    if (!tab) return {}; // A late layout must not ask the renderer to recreate a closed tab.
+    if (!window || window.isDestroyed() || window.webContents !== tab.owner) throw new Error("Browser belongs to another window");
+    if (!tab.view || tab.view.webContents.id !== viewId) return null;
+    const view = tab.view;
+    if (!layout) {
+      this.park(tab);
+      return {};
+    }
+    if (!tab.budgetPage.visible) {
+      this.select(tab);
+      tab.budgetPage.setVisible(true);
+      for (const other of this.items.values()) {
+        if (other !== tab && other.owner === tab.owner && other.budgetPage.visible) this.park(other);
+      }
+      if (tab.favicon) this.emit({ kind: "browser.favicon", sessionId, id, data: tab.favicon });
+    }
+    const zoom = tab.owner.getZoomFactor(), { width: w, height: h } = window.getContentBounds();
+    const x = Math.max(0, Math.round(layout.x * zoom)), y = Math.max(0, Math.round(layout.y * zoom));
+    const width = Math.min(w, Math.round((layout.x + layout.width) * zoom)) - x;
+    const height = Math.min(h, Math.round((layout.y + layout.height) * zoom)) - y;
+    if (layout.covered || width <= 0 || height <= 0 || !tab.snapshot.url) {
+      // A native view sits above even the HTML top layer. Stop hit testing immediately,
+      // without making dismissal wait on a potentially slow compositor.
+      const frame = layout.covered && view.getVisible()
+        ? view.webContents.capturePage() : undefined;
+      view.setVisible(false);
+      return frame ? frame.then(image => {
+        if (tab.view !== view || view.getVisible() || image.isEmpty()) return {};
+        const size = image.getSize();
+        if (Math.max(size.width, size.height) > 1440) image = image.resize(size.width > size.height ? { width: 1440 } : { height: 1440 });
+        return { frame: "data:image/jpeg;base64," + image.toJPEG(80).toString("base64") };
+      }).catch(() => ({})) : {};
+    }
+    view.setBounds({ x, y, width, height });
+    view.setBorderRadius(Math.round(Math.min(layout.radius * zoom, width / 2, height / 2)));
+    view.setVisible(true);
+    return {};
+  }
+
+  private park(tab: Browser) {
+    tab.view?.setVisible(false);
+    tab.budgetPage.setVisible(false);
   }
 
   private budgetFor(owner: WebContents): WindowTabBudget {
@@ -324,12 +329,15 @@ export class ManualBrowsers {
   }
 
   watchWindow(owner: WebContents): WindowTabBudget {
-    owner.on("did-start-navigation", event => {
-      if (!event.isMainFrame || event.isSameDocument) return;
+    const suspendAll = () => {
       for (const tab of this.items.values()) {
-        if (tab.owner === owner && tab.mountSrc) this.suspend(tab);
+        if (tab.owner === owner && tab.view) this.suspend(tab);
       }
+    };
+    owner.on("did-start-navigation", event => {
+      if (event.isMainFrame && !event.isSameDocument) suspendAll();
     });
+    owner.on("render-process-gone", suspendAll);
     owner.once("destroyed", () => {
       for (const tab of this.items.values()) {
         if (tab.owner === owner) this.close(tab.snapshot.sessionId, tab.snapshot.id);
@@ -340,10 +348,13 @@ export class ManualBrowsers {
   }
 
   private release(tab: Browser): void {
-    const mountSrc = tab.mountSrc, contents = tab.contents;
-    delete tab.contents; delete tab.mountSrc; tab.attaching = false; tab.restoring = false;
-    if (contents && !contents.isDestroyed()) contents.close({ waitForBeforeUnload: false });
-    if (mountSrc) this.emit({ kind: "browser.release", sessionId: tab.snapshot.sessionId, id: tab.snapshot.id, mountSrc });
+    const view = tab.view;
+    delete tab.view;
+    tab.restoring = false;
+    if (!view) return;
+    const window = this.window();
+    if (window && !window.isDestroyed() && window.webContents === tab.owner) window.contentView.removeChildView(view);
+    if (!view.webContents.isDestroyed()) view.webContents.close({ waitForBeforeUnload: false });
   }
 
   close(sessionId: string, id: string): void {

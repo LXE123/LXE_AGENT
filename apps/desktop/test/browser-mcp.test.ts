@@ -50,7 +50,7 @@ test("browser refuses malformed and out-of-scope operations", () => {
   ] as const) expect(() => browserInput(name, args)).toThrow();
 });
 
-test("real sidebar webviews support nine browser operations, hidden Feishu tabs and scoped references", async () => {
+test("real sidebar WebContentsViews support nine browser operations, hidden Feishu tabs and scoped references", async () => {
   const root = mkdtempSync(join(tmpdir(), "lxe-browser-mcp-"));
   const source = (path: string) => resolve(import.meta.dirname, path);
   try {

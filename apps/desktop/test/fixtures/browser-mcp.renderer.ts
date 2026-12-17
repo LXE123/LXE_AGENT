@@ -1,4 +1,5 @@
-import { bindBrowserLayouts, showBrowserGuest, watchBrowserTabs } from "../../../dashboard/src/features/file-preview/browser-guests";
+import { bindBrowserLayouts, watchBrowserTabs } from "../../../dashboard/src/features/file-preview/browser-guests";
+import { bindBrowserViewport } from "../../../dashboard/src/features/file-preview/browser-viewport";
 import { emptyLayout, type PreviewLayout } from "../../../dashboard/src/features/file-preview/layout-state";
 
 const api = window.lxe.tools;
@@ -15,7 +16,7 @@ api.subscribe(event => {
   if (event.kind !== "browser.present" || event.mount.sessionId !== "local" || event.background) return;
   const mount = event.mount;
   hide?.();
-  hide = showBrowserGuest(document.querySelector("main")!, mount, api);
-  void api.call({ operation: "browser.visible", input: { id: mount.id, sessionId: "local", mountSrc: mount.mountSrc, visible: true } });
+  const fail = (error?: unknown) => { throw new Error(String(error ?? "unexpected stale view")); };
+  hide = bindBrowserViewport(document.querySelector("main")!, mount, api, fail, fail);
 });
 document.body.dataset.ready = "ok";

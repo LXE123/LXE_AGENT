@@ -35,7 +35,8 @@ export class ManualToolsService {
     if (this.updateFenced) throw new Error("Application update is preparing; manual tools are blocked");
   }
   async call(call: ManualToolCall): Promise<unknown> {
-    this.assertAvailable();
+    // The Dashboard still needs to cover or detach the page during an update prompt.
+    if (call.operation !== "browser.layout") this.assertAvailable();
     const { sessionId, id } = call.input;
     switch (call.operation) {
       case "terminal.create": case "browser.create": {
@@ -57,7 +58,7 @@ export class ManualToolsService {
       case "browser.get": return this.browsers.get(sessionId, id);
       case "browser.navigate": return this.browsers.navigate(sessionId, id, call.input.url);
       case "browser.command": return this.browsers.command(sessionId, id, call.input.command);
-      case "browser.visible": return this.browsers.visible(sessionId, id, call.input.mountSrc, call.input.visible);
+      case "browser.layout": return this.browsers.layout(sessionId, id, call.input.viewId, call.input.layout);
       case "browser.close": await this.creating.get(JSON.stringify(["browser.create", sessionId, id]))?.catch(() => {}); return this.browsers.close(sessionId, id);
     }
   }

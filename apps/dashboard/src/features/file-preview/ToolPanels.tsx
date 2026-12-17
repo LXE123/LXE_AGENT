@@ -8,7 +8,7 @@ import { FolderOpen, Globe, TerminalSquare } from "lucide-react";
 import type { BrowserSnapshot, ManualToolEvent, TerminalSnapshot } from "@lxe/desktop-protocol";
 import { ICON } from "../../shared/icon-size";
 import { BrowserToolbar } from "../../shared/ui/browser-toolbar";
-import { showBrowserGuest } from "./browser-guests";
+import { bindBrowserViewport } from "./browser-viewport";
 import { useUiText } from "../../shared/i18n";
 import type { PreviewTab } from "./layout-state";
 import "@xterm/xterm/css/xterm.css";
@@ -86,7 +86,6 @@ export function BrowserPanel({ sessionId, tab }: { sessionId: string; tab: Previ
   useLayoutEffect(() => {
     let disposed = false;
     let park: (() => void) | undefined;
-    let mountSrc: string | undefined;
     const api = toolBridge();
     const input = { sessionId, id: tab.key };
     const unsubscribe = api.subscribe(event => {
@@ -99,27 +98,25 @@ export function BrowserPanel({ sessionId, tab }: { sessionId: string; tab: Previ
         if (!disposed) setAwaitingRestore(true);
         return;
       }
-      while (!disposed && viewport.current) {
-        const mount = await api.call({ operation: "browser.create", input: { ...input, url: request?.url ?? savedUrl } });
-        if (disposed) return;
-        mountSrc = mount.mountSrc;
-        // A background page can be suspended while its mount reply is in flight.
-        if (!await api.call({ operation: "browser.visible", input: { ...input, mountSrc, visible: true } })) continue;
-        if (disposed || !viewport.current) return;
-        setAwaitingRestore(false);
-        setState(mount);
-        park = showBrowserGuest(viewport.current, mount, api);
-        return;
-      }
+      if (disposed) return;
+      const mount = await api.call({ operation: "browser.create", input: { ...input, url: request?.url ?? savedUrl } });
+      if (disposed || !viewport.current) return;
+      setAwaitingRestore(false);
+      setState(mount);
+      // A background page may have been suspended while the reply was in flight.
+      park = bindBrowserViewport(viewport.current, mount, api, () => {
+        park?.();
+        void show().catch(fail);
+      }, fail);
     }
-    void show().catch(cause => {
+    function fail(cause: unknown) {
       if (disposed) return;
       setError(errorText(cause));
-      if (savedUrl) setAwaitingRestore(true);
-    });
+      if (savedUrl && !park) setAwaitingRestore(true);
+    }
+    void show().catch(fail);
     return () => {
       disposed = true; unsubscribe(); park?.();
-      if (mountSrc) void api.call({ operation: "browser.visible", input: { ...input, mountSrc, visible: false } }).catch(() => {});
     };
   }, [sessionId, tab.key, savedUrl, request]);
   const pageUrl = awaitingRestore ? savedUrl : state?.url;
@@ -145,7 +142,7 @@ export function BrowserPanel({ sessionId, tab }: { sessionId: string; tab: Previ
       }}
       onOpenExternal={url => { window.open(url, "_blank", "noopener,noreferrer"); }} />
     {error || state?.error ? <div className="tool-error"><Notice tone="danger">{error || state?.error}</Notice></div> : null}
-    <div className="tool-browser-viewport"><div ref={viewport} className="tool-browser-page" />
+    <div className="tool-browser-viewport"><div ref={viewport} className="tool-browser-page" data-blank={!pageUrl || undefined} />
       {awaitingRestore && savedUrl ? <div className="tool-browser-restore">
         <strong>{tab.name}</strong><span>{savedUrl}</span>
         <Button size="sm" disabled={!canNavigate} onClick={() => restore(savedUrl)}>{t.manualTools.restorePage}</Button>
