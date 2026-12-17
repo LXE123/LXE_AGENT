@@ -6,6 +6,7 @@ import { ManualToolsService } from "../../src/main/manual-tools/service";
 import { registerTeamSkillsGuest } from "../../src/main/app-shell/team-skills-view";
 import { executeBrowser } from "../../src/main/gateway/browser-mcp";
 import { checkBrowserOverlays } from "./browser-overlays";
+import { checkHiddenCapture } from "./browser-capture";
 
 const root = process.argv[2]!;
 app.setPath("userData", root);
@@ -103,6 +104,17 @@ void app.whenReady().then(async () => {
   const repaint = (await remote("computer", { action: "screenshot" })).toBitmap();
   assert(repaint[2] > repaint[0], "the second capture must include the background repaint");
   await checkBrowserOverlays(win, service.browsers.tabs("local")[0]!);
+  // Unlike a window created with show:false, a tray window has already been on screen.
+  assert(win.isVisible());
+  win.hide();
+  const cold = session("cold");
+  const created = await cold("tabs_create", { url });
+  await checkHiddenCapture(win, service.browsers.tabs("cold")[0]!, service.browsers.tabs("local")[0]!,
+    signal => cold("computer", { action: "screenshot" }, signal),
+    () => local("computer", { action: "screenshot", tabId }),
+    () => cold("tabs_close", { tabId: created.tabId }));
+  assert.deepEqual((await cold("tabs_context")).tabs, []);
+  win.showInactive();
   assert.equal(await js("document.body.dataset.active"), tabId);
   await remote("navigate", { url: url + "two" });
   assert.match(await read(), /Second page/);

@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import type { WebContents } from "electron";
+import type { NativeImage } from "electron";
 import { BROWSER_MCP_NAME, type BrowserMount } from "@lxe/desktop-protocol";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import type { Browser } from "../manual-tools/browsers";
 import type { ManualToolsService } from "../manual-tools/service";
-import { operatePage } from "../manual-tools/browser-page";
+import { interruptible, operatePage } from "../manual-tools/browser-page";
 import { browserInput, browserTools } from "./browser-tools";
 import { desktopHostMcp, type DesktopToolCall } from "./host-mcp";
 
@@ -21,30 +21,7 @@ function json(value: unknown): CallToolResult {
   return { content: [{ type: "text", text: JSON.stringify(value) }] };
 }
 
-// A guest can stop responding while a capture or isolated-world call is in flight.
-async function interruptible<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
-  const { promise, reject } = Promise.withResolvers<never>();
-  const abort = () => reject(signal.reason);
-  signal.addEventListener("abort", abort, { once: true });
-  try { return await Promise.race([pending, promise]); }
-  finally { signal.removeEventListener("abort", abort); }
-}
-
-async function screenshot(wc: WebContents, signal: AbortSignal): Promise<CallToolResult> {
-  // A newly created hidden view may not have submitted its first compositor frame.
-  // Keep the tab unthrottled only for this capture, including on cancellation.
-  const throttle = wc.getBackgroundThrottling();
-  if (throttle) wc.setBackgroundThrottling(false);
-  let image;
-  try {
-    // A capture can otherwise return the previous surface immediately after input.
-    await interruptible(wc.executeJavaScriptInIsolatedWorld(1004, [{
-      code: "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
-    }]), signal);
-    image = await interruptible(wc.capturePage(), signal);
-  } finally {
-    if (throttle && !wc.isDestroyed()) wc.setBackgroundThrottling(true);
-  }
+function screenshot(image: NativeImage): CallToolResult {
   if (image.isEmpty()) throw new Error("Browser returned an empty viewport capture");
   const { width, height } = image.getSize();
   if (Math.max(width, height) > 1600) image = image.resize(width > height ? { width: 1600 } : { height: 1600 });
@@ -140,7 +117,7 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
     attached();
     const revision = tab.revision;
     let result: CallToolResult;
-    if (args.action === "screenshot") result = await screenshot(wc, signal);
+    if (args.action === "screenshot") result = screenshot(await browsers.capture(tab, signal));
     else {
       const value = await interruptible(operatePage(wc, name, args, revision), signal);
       result = json({ tabId: id, ...value });

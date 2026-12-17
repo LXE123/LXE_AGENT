@@ -73,6 +73,7 @@ test("real sidebar WebContentsViews support nine browser operations, hidden Feis
       expect(exit, out + "\n" + err).toBe(0);
       expect(out).toContain("BROWSER_MCP_OK");
       expect(out).toContain("BROWSER_OVERLAYS_OK");
+      expect(out).toContain("BROWSER_CAPTURE_OK");
     } finally { clearTimeout(timer); if (child.exitCode === null) { child.kill(); await child.exited; } }
   } finally { rmSync(root, { recursive: true, force: true, maxRetries: 5 }); }
 }, 90000);

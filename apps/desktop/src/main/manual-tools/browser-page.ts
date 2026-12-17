@@ -2,6 +2,16 @@ import { randomUUID } from "node:crypto";
 import type { WebContents } from "electron";
 import type { BrowserInput } from "../gateway/browser-tools";
 
+// A guest can stop responding while a capture or isolated-world call is in flight.
+export async function interruptible<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
+  const { promise, reject } = Promise.withResolvers<never>();
+  const abort = () => reject(signal.reason);
+  if (signal.aborted) abort();
+  else signal.addEventListener("abort", abort, { once: true });
+  try { return await Promise.race([promise, pending]); }
+  finally { signal.removeEventListener("abort", abort); }
+}
+
 // Serialized into an isolated main-frame world. Only validated data crosses the boundary.
 // The page cannot read or replace these maps, and a new document has a new global.
 function pageOperation(name: string, args: BrowserInput, revision: number, prefix: string) {

@@ -1,6 +1,7 @@
 import { BrowserWindow, Menu, session, WebContentsView, type NavigationEntry, type Session, type WebContents } from "electron";
 import { randomUUID } from "node:crypto";
 import type { BrowserLayout, BrowserMount, BrowserSnapshot, ManualToolEvent } from "@lxe/desktop-protocol";
+import { captureBrowserPage } from "./browser-capture";
 import { watchFavicons } from "./favicon";
 import { WindowTabBudget, type TrackedPage } from "./tab-budget";
 
@@ -8,6 +9,7 @@ export interface Browser {
   agentCreated?: boolean;
   selected?: boolean;
   operating?: boolean;
+  captureLifetime?: AbortController;
   revision: number;
   ready: boolean;
   owner: WebContents;
@@ -103,6 +105,19 @@ export class ManualBrowsers {
   finishOperation(tab: Browser) {
     tab.operating = false;
     this.windows.get(tab.owner)?.enforce();
+  }
+
+  async capture(tab: Browser, signal: AbortSignal) {
+    const window = this.window();
+    if (!window || window.isDestroyed() || window.webContents !== tab.owner || !tab.view) {
+      throw new Error("Browser tab was closed or detached");
+    }
+    tab.captureLifetime = new AbortController();
+    try {
+      return await captureBrowserPage(window, tab.view, tab.captureLifetime.signal, signal);
+    } finally {
+      delete tab.captureLifetime;
+    }
   }
 
   private newTab(owner: WebContents, profile: Session, sessionId: string, id: string, url: string): Browser {
@@ -361,6 +376,7 @@ export class ManualBrowsers {
   }
 
   private release(tab: Browser): void {
+    tab.captureLifetime?.abort(new Error("Browser tab was closed or detached"));
     const view = tab.view;
     delete tab.view;
     delete tab.display;
