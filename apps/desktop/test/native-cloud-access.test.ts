@@ -55,8 +55,8 @@ test("two independent unbound Windows directories fetch models and open scoped b
     expect(f.config.managedLlmOwner()?.id).toBe("pc");
   }
   expect(x.state().native_access).toMatchObject({status:"connected",model_status:"ready",is_admin:true});
-  expect(await x.adminDashboardUrl()).toContain("/admin?auth=identity-v1#handoff=lxe_handoff_");
-  expect(await x.erpDashboardUrl()).toContain("/erp?auth=identity-v1#handoff=lxe_erp_handoff_");
+  expect(await x.adminDashboardUrl()).toContain("/workbench?open=admin#handoff=lxe_handoff_");
+  expect(await x.erpDashboardUrl()).toContain("/workbench?open=erp#handoff=lxe_erp_handoff_");
   await x.clearModelCache();expect(a.config.managedLlmState().credentials).toHaveLength(0);
   expect(b.config.managedLlmState().credentials).toHaveLength(1);
   await x.check();expect(a.config.managedLlmState().credentials).toHaveLength(1);

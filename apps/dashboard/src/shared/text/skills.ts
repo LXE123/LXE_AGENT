@@ -35,7 +35,7 @@ export const skillsZh = {
     preview: "预览",
     source: "原文"
   },
-  skillDisplayName: (name: string) => skillDisplayName(name, "zh"),
+  skillDisplayName: (name: string, label?: string) => skillDisplayName(name, "zh", label),
   skillTypeName: (entry: DesktopSkillType) => entry.name_zh,
   unregisteredSkillType: (id: string) => `${id} · 未登记`,
 };
@@ -74,7 +74,7 @@ export const skillsEn: typeof skillsZh = {
     preview: "Preview",
     source: "Source"
   },
-  skillDisplayName: (name: string) => skillDisplayName(name, "en"),
+  skillDisplayName: (name: string, label?: string) => skillDisplayName(name, "en", label),
   skillTypeName: (entry: DesktopSkillType) => entry.name_en,
   unregisteredSkillType: (id: string) => `${id} · Unregistered`,
 };

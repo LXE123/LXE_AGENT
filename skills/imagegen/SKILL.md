@@ -1,6 +1,8 @@
 ---
 name: imagegen
 description: 用 OpenAI 或火山方舟 Seedream 生成图片，或用附件、本地参考图及上一轮的成图进行编辑、合成和透明背景处理。
+metadata:
+  name_zh: 图片生成与编辑
 ---
 
 # 生成与编辑图片

@@ -2,6 +2,7 @@
 name: southeast-asia-replenishment-workflow-map
 description: 东南亚备货与报表导航。海外仓报表和登录使用 overseas-warehouse-reports，越南备货使用另行安装的 six-country-replenishment。
 metadata:
+  name_zh: 东南亚备货流程导览
   type: replenishment
 ---
 

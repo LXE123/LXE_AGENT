@@ -1,14 +1,22 @@
 # Agent 统计上传
 
-服务器每次收到回合用量，都根据 WireGuard 来源找到已登记的设备。同一台电脑的安装版、预览版和开发版上传的回合都计入这台设备。每个批次只含 `protocol_version`、`gateway_id`、`hostname` 和 `turns`。客户端不再发送 `machine_id`，这个 ID 只用于桌面身份和激活。
+服务器按已验证的账号或设备记录用量。每批含 `protocol_version`、`gateway_id`、`hostname` 和 `turns`。带有官方 Skill 中文名时还会发送 `client_version`。客户端不再发送 `machine_id`，这个 ID 只用于桌面身份和激活。
 
 ## 启用与数据范围
 
 安装版、预览版和开发版都自动上传，都使用 agentcli 的定时上传服务。只要有公司服务器地址，Electron 就把 `LXE_DATA_SERVER_ENABLED` 设为 `1`：导入过接入包的目录用接入包里的地址，其他目录用公司默认地址 `http://10.88.0.1:8000`。只有切换绑定期间地址为空，上传暂停。没连 WireGuard 时上传失败，回合留在本地，按退避间隔重试。见 [桌面云端接入](../../desktop/cloud-access.md)。
 
-agentcli 从自己的数据库读取回合，用原生 HTTP 直连服务器，请求头带 `X-LXE-Client: cli`。上传不需要 lxeskillCLI、身份文件、Authorization 或 Cookie，也不跟随重定向。
+agentcli 从自己的数据库读取当前身份的回合，使用原生 HTTP 请求并带上 `X-LXE-Client: cli`。设备通过 WireGuard 接入，账号通过桌面本机代理接入。上传不跟随重定向。
 
 新回合上传回合和模型用量，明细为 `tool` 和 `skill_use`。每个回合中，每个用过的 Skill 上传一项，字段为 `kind`、`name`、`module` 和 `calls`（固定为 1）。显式或隐式来源只保存在本地。工具项还上传 `errors` 和 `duration_ms`。升级前记录、还没上传的回合没有 `skill_use`，这些回合照旧上传读取和命令调用记录；服务端按同一口径每回合每个 Skill 计一次，所以升级不会丢数据，也不会重复计数。lxeskillCLI 从自己的数据库单独上传业务命令调用。Skill 目录的使用判定见 [Skill 使用与本地调用统计](../skill/README.md#skill-使用与本地调用统计)。
+
+## Skill 展示名
+
+组装请求时，以英文 `name` 在 [Skill 目录](../../../packages/agent/runtime/src/tooling/skills.ts) 的内存快照中查找预置 Skill，将 `SKILL.md` 中的 `metadata.name_zh` 写入明细的 `name_zh`。按 [desktop-release.json](../../../config/desktop-release.json) 取三段版本号。只处理 `skill_use`、`skill_activation` 和 `skill_execution`。同名工具、未知 Skill、个人和共享目录的 Skill 都不会附带中文名。SQLite 中的原始记录保持不变。
+
+服务器按每个英文标识比较三段数字版本。更高版本会更新名称和版本号，同版本采用最后写入的有效名称，同版本同名跳过更新。较低版本的用量照常入库，不能覆盖名称。名称和版本号来自客户端的明文配置，可以修改。版本号只用于排序，不能证明安装包来源。上报的名称只参与展示，不参与统计分组、筛选和权限判断。
+
+先升级服务端。旧服务器若以 HTTP 422 明确指出只多出了版本或名称字段，Agent 会去掉这两个字段重试一次。单条回合若仅因名称超出 1 MiB，也只发送原始数据。两种情况都需要收到有效 ACK 才推进进度。
 
 ## 调度、确认与失败恢复
 

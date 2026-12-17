@@ -1,6 +1,8 @@
 ---
 name: videogen
 description: 用阿里云百炼 HappyWan 生成视频，包括用文字、起止画面或多种参考素材生成新片，以及编辑和延长已有视频。
+metadata:
+  name_zh: 视频生成与编辑
 ---
 
 # 生成与编辑视频

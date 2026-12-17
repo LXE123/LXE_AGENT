@@ -2,6 +2,7 @@
 name: amazon-review-monitor
 description: Analyze recent Amazon.com product reviews, rating distribution, sentiment keywords, and low-rating issue themes. Use when a user asks about review quality, negative feedback, customer complaints, or recent review themes for an ASIN.
 metadata:
+  name_zh: 亚马逊评论分析
   type: amazon_operations
 license: MIT
 ---

@@ -194,7 +194,7 @@ tasks:
     roots.push(root);
     mkdirSync(join(root, "skills", "demo", "references"), { recursive: true });
     writeFileSync(join(root, "skills", "demo", "SKILL.md"), [
-      "---", "name: demo", "description: Demo skill", "type: default", "---", "# Demo", "",
+      "---", "name: demo", "description: Demo skill", "type: default", "metadata:", "  name_zh: 演示技能", "---", "# Demo", "",
     ].join("\n"), "utf8");
     writeFileSync(join(root, "skills", "demo", "references", "help.md"), "# Help", "utf8");
     mkdirSync(join(root, "user-skills", "demo"), { recursive: true });
@@ -453,7 +453,7 @@ tasks:
     expect(workspaceReloads).toEqual(["session-one"]);
     expect(await call({ operation: "skills.list", input: {} })).toMatchObject({
       items: [{
-        name: "demo",
+        name: "demo", name_zh: "演示技能",
         source: "repository",
         references: [{ path: "references/help.md" }],
         diagnostics: [{ code: "user_skill_shadowed", skill_name: "demo" }],
@@ -498,7 +498,7 @@ tasks:
       days: 7,
       total: 1,
       items: [{
-        name: "demo", module: "default", activations: 1,
+        name: "demo", name_zh: "演示技能", module: "default", activations: 1,
       }],
     });
     expect(await call({ operation: "stats.skills.detail", input: { name: "demo", days: 7 } })).toMatchObject({

@@ -15,6 +15,41 @@ afterEach(() => {
 });
 
 describe("skill context", () => {
+  test("every bundled Skill supplies a server-compatible Chinese display name", () => {
+    const root = join(import.meta.dir, "../../../../..");
+    const catalog = new SkillCatalog(root, join(root, "missing-user-skills"), { sharedSkillsRoot: false });
+    catalog.forceRefresh();
+    const entries = catalog.entries().filter(entry => entry.source === "repository");
+    expect(entries.length).toBeGreaterThan(0);
+    for (const entry of entries) {
+      const label = entry.manifest?.name_zh ?? "";
+      expect(label, entry.location).toMatch(/^(?![=+@-])(?:[^\p{C}\p{Z}]| ){1,80}$/u);
+    }
+  });
+
+  test("only bundled metadata supplies display labels and catalog refresh updates them", () => {
+    const root = mkdtempSync(join(tmpdir(), "lxe-skill-labels-"));
+    roots.push(root);
+    const write = (folder: string, name: string, label: string) => {
+      const dir = join(root, folder, name);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "SKILL.md"), [
+        "---", "name: " + name, "description: Test", "metadata:", "  name_zh: " + label, "---", "",
+      ].join("\n"));
+    };
+    write("skills", "demo", "预置中文名");
+    write("user", "personal", "个人中文名");
+    write("shared", "community", "共享中文名");
+    const catalog = new SkillCatalog(root, join(root, "user"), { sharedSkillsRoot: join(root, "shared") });
+    catalog.forceRefresh();
+    expect(catalog.list()).toHaveLength(3);
+    expect(Object.fromEntries(catalog.bundledSkillLabels())).toEqual({ demo: "预置中文名" });
+    expect(catalog.buildPrompt()).not.toContain("中文名");
+    write("skills", "demo", "新的中文名");
+    catalog.forceRefresh();
+    expect(Object.fromEntries(catalog.bundledSkillLabels())).toEqual({ demo: "新的中文名" });
+  });
+
   test("cached readers never touch disk; concurrent uses share a scan and failed refreshes can retry", async () => {
     const root = mkdtempSync(join(tmpdir(), "lxe-skill-use-")); roots.push(root);
     const directory = join(root, "skills", "demo"); mkdirSync(directory, { recursive: true });

@@ -1691,14 +1691,14 @@ describe("independent CLI skill permissions", () => {
       await expect(service.adminDashboardUrl()).rejects.toThrow("WireGuard");
       await expect(service.erpDashboardUrl()).rejects.toThrow("WireGuard");
       expect(service.state()).not.toHaveProperty("account_web_destinations");
-      expect(await service.destinationUrl("agent_dashboard")).toBe(account.serverOrigin + "/dashboard");
-      expect(await service.destinationUrl("admin_dashboard")).toBe(account.serverOrigin + "/admin");
+      expect(await service.destinationUrl("agent_dashboard")).toBe(account.serverOrigin + "/workbench?open=statistics");
+      expect(await service.destinationUrl("admin_dashboard")).toBe(account.serverOrigin + "/workbench?open=admin");
       role = "member";
       await account.current();
       expect(publishedRoles.at(-1)).toBe("member");
       await expect(service.destinationUrl("agent_dashboard")).rejects.toThrow("只有管理员");
       await expect(service.destinationUrl("admin_dashboard")).rejects.toThrow("只有管理员");
-      expect(await service.destinationUrl("erp_dashboard")).toBe(account.serverOrigin + "/erp");
+      expect(await service.destinationUrl("erp_dashboard")).toBe(account.serverOrigin + "/workbench?open=erp");
       role = "admin";
       expect(await service.retry()).toMatchObject({account_role:"admin", is_admin:false, native_access:{is_admin:false}});
       web_destinations = ["erp_dashboard"];
@@ -1706,7 +1706,7 @@ describe("independent CLI skill permissions", () => {
       expect(service.state().account_web_destinations).toEqual(["erp_dashboard"]);
       await expect(service.destinationUrl("agent_dashboard")).rejects.toThrow("该网页当前未在公网开放或当前账号没有访问权限");
       await expect(service.destinationUrl("admin_dashboard")).rejects.toThrow("该网页当前未在公网开放或当前账号没有访问权限");
-      expect(await service.destinationUrl("erp_dashboard")).toBe(account.serverOrigin + "/erp");
+      expect(await service.destinationUrl("erp_dashboard")).toBe(account.serverOrigin + "/workbench?open=erp");
       deny = true;
       await service.retry(); await changed;
       expect(account.isExpired()).toBe(true);

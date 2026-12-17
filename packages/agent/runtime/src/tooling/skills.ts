@@ -19,6 +19,7 @@ export interface SkillReference extends JsonObject {
 }
 
 export interface SkillManifest {
+  name_zh?: string;
   teamRelease?: { id: string; version: string };
   name: string;
   type: string;
@@ -182,6 +183,7 @@ export const parseSkillManifest = (path: string, source: SkillManifest["source"]
   const references = discoverSkillReferences(root);
   const release = object(metadata.metadata);
   const id = release["team-skills-id"], version = release["team-skills-version"];
+  const label = typeof release.name_zh === "string" ? release.name_zh.trim() : "";
   const nestedType = typeof release.type === "string" ? release.type.trim() : "";
   const topLevelType = typeof metadata.type === "string" ? metadata.type.trim() : "";
   return {
@@ -189,6 +191,7 @@ export const parseSkillManifest = (path: string, source: SkillManifest["source"]
       id: typeof id === "string" ? id : "", version: typeof version === "string" ? version : "",
     } }),
     name,
+    ...(source === "repository" && label && label.length <= 80 && { name_zh: label }),
     type: nestedType || topLevelType || "default",
     description: String(metadata.description ?? "").trim().replaceAll(/\s+/g, " "),
     location: resolve(path),
@@ -316,6 +319,17 @@ export class SkillCatalog {
   get(name: string, options: SkillPromptOptions = {}): SkillManifest | undefined {
     const manifest = this.manifestsByName.get(name.trim());
     return manifest && allowedBy(manifest, options) ? structuredClone(manifest) : undefined;
+  }
+
+  /** Localized display hints never participate in prompt construction or permissions. */
+  bundledSkillLabels(): Map<string, string> {
+    const labels = new Map<string, string>();
+    for (const { manifest } of this.catalogEntries) {
+      if (manifest?.source === "repository" && manifest.name_zh) {
+        labels.set(manifest.name, manifest.name_zh);
+      }
+    }
+    return labels;
   }
 
   buildPrompt(

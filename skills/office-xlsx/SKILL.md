@@ -1,6 +1,8 @@
 ---
 name: office-xlsx
 description: 创建、读取和修改 Excel 工作簿（.xlsx），处理数据、公式、样式和 pandas 分析，以及按需重算公式、生成区域图片和导出 PDF。用于表格文件输入或交付。
+metadata:
+  name_zh: Excel 工作簿
 ---
 
 # Excel 工作簿

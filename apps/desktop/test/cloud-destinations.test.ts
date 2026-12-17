@@ -14,17 +14,17 @@ describe("cloud destination URLs", () => {
     expect(resolveCloudDestinationUrl({
       ...connectedInput,
       destination: "agent_dashboard",
-    })).toBe("http://10.88.0.1:8000/dashboard");
+    })).toBe("http://10.88.0.1:8000/workbench?open=statistics");
     expect(resolveCloudDestinationUrl({
       ...connectedInput,
       dataServerUrl: "https://cloud.example/old/path/?source=settings#section",
       destination: "erp_dashboard",
-    })).toBe("https://cloud.example/erp");
+    })).toBe("https://cloud.example/workbench?open=erp");
     expect(resolveCloudDestinationUrl({
       ...connectedInput,
       dataServerUrl: "https://admin:secret@cloud.example:9443/base",
       destination: "admin_dashboard",
-    })).toBe("https://cloud.example:9443/admin");
+    })).toBe("https://cloud.example:9443/workbench?open=admin");
   });
 
   test("requires a configured and connected cloud", () => {
@@ -41,7 +41,7 @@ describe("cloud destination URLs", () => {
   });
 
   test.each([
-    ["agent_dashboard", "/dashboard"], ["erp_dashboard", "/erp"], ["admin_dashboard", "/admin"],
+    ["agent_dashboard", "/workbench?open=statistics"], ["erp_dashboard", "/workbench?open=erp"], ["admin_dashboard", "/workbench?open=admin"],
   ] as const)("%s must be listed when the server supplies web destinations", (destination, path) => {
     const input = { ...connectedInput, desktopFeatures: ["*"], destination };
     expect(() => resolveCloudDestinationUrl({ ...input, allowedDestinations: [] }))
@@ -54,7 +54,7 @@ describe("cloud destination URLs", () => {
     expect(resolveCloudDestinationUrl({
       ...connectedInput,
       destination: "erp_dashboard",
-    })).toBe("http://10.88.0.1:8000/erp");
+    })).toBe("http://10.88.0.1:8000/workbench?open=erp");
     expect(() => resolveCloudDestinationUrl({
       ...connectedInput,
       desktopFeatures: [],
@@ -65,12 +65,12 @@ describe("cloud destination URLs", () => {
       ...connectedInput,
       desktopFeatures: ["*"],
       destination: "erp_dashboard",
-    })).toBe("http://10.88.0.1:8000/erp");
+    })).toBe("http://10.88.0.1:8000/workbench?open=erp");
   });
 
   test.each([
-    ["agent_dashboard", "/dashboard", "只有管理员可以打开 Agent 数据看板"],
-    ["admin_dashboard", "/admin", "只有管理员可以打开云端管理后台"],
+    ["agent_dashboard", "/workbench?open=statistics", "只有管理员可以打开 Agent 数据看板"],
+    ["admin_dashboard", "/workbench?open=admin", "只有管理员可以打开云端管理后台"],
   ] as const)("%s requires an explicit admin role even with wildcard features", (destination, path, error) => {
     for (const dataServerUrl of [connectedInput.dataServerUrl, "https://www.leixiuer.com"]) {
       const input = { ...connectedInput, dataServerUrl, destination };
@@ -84,7 +84,7 @@ describe("cloud destination URLs", () => {
   test("opens the public ERP page for a member without forwarding URL credentials", () => {
     expect(resolveCloudDestinationUrl({ ...connectedInput, destination: "erp_dashboard", isAdmin: false,
       dataServerUrl: "https://user:password@www.leixiuer.com/old?token=secret#handoff=secret" }))
-      .toBe("https://www.leixiuer.com/erp");
+      .toBe("https://www.leixiuer.com/workbench?open=erp");
   });
 
   test("rejects malformed and non-web server addresses", () => {

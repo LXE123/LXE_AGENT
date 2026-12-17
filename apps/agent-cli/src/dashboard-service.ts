@@ -303,7 +303,12 @@ export class DashboardService {
     "stats.overview": (input) => this.overview(input.days) as DashboardRpcResult<"stats.overview">,
     "stats.skills.list": (input) => {
       const days = this.days(input.days);
-      return { ...this.listPayload(this.options.store.skillUsageStats(days)), days } as DashboardRpcResult<"stats.skills.list">;
+      const labels = this.skillCatalog.bundledSkillLabels();
+      const rows = this.options.store.skillUsageStats(days).map(item => {
+        const label = labels.get(String(item.name));
+        return label ? { ...item, name_zh: label } : item;
+      });
+      return { ...this.listPayload(rows), days } as DashboardRpcResult<"stats.skills.list">;
     },
     "stats.skills.detail": (input) => {
       const days = this.days(input.days);
@@ -333,7 +338,7 @@ export class DashboardService {
   async call<O extends AgentDashboardRpcOperation>(
     call: AgentDashboardRpcCall<O>,
   ): Promise<DashboardRpcResult<O>> {
-    if (["skills.list", "skills.content", "skills.reference", "skills.user.list", "skills.user.content"].includes(call.operation)) {
+    if (["skills.list", "skills.content", "skills.reference", "skills.user.list", "skills.user.content", "stats.skills.list"].includes(call.operation)) {
       await this.skillCatalog.refreshForUse();
     }
     const handler = this.handlers[call.operation] as (
@@ -455,6 +460,7 @@ export class DashboardService {
       .filter((diagnostic) => diagnostic.skill_name === manifest.name);
     return {
       name: manifest.name,
+      ...(manifest.name_zh && { name_zh: manifest.name_zh }),
       type: manifest.type,
       description: manifest.description,
       location: manifest.location,
