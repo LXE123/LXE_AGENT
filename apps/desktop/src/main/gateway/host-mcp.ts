@@ -21,6 +21,7 @@ export function desktopHostMcp(
   { instructions, ...manifest }: HostMcpManifest & { instructions?: string },
   tools: Tool[],
   call: (request: DesktopToolCall) => Promise<CallToolResult>,
+  connected?: (lifetime: AbortSignal) => void,
 ): DesktopHostMcp {
   const logger = createLogger("desktop.host_mcp");
   const guidance = instructions?.trim();
@@ -51,6 +52,7 @@ export function desktopHostMcp(
         legacy: "reject",
         onerror: error => logger.warn("host_mcp_server_failed", { server: manifest.name, error }),
       });
+      connected?.(channel.signal);
     },
   });
 }

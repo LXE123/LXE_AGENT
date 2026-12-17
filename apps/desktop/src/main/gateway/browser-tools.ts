@@ -57,11 +57,18 @@ export const browserTools = [
     { tabId, action: { enum: ["javascript_exec"] },
       text: { type: "string", maxLength: 32000, description: "Page JavaScript. Top-level await works. End with a JSON-serializable expression to return its value." },
     }, ["action", "text"]),
+  tool("read_network_requests", "List recent main-frame HTTP(S) requests, including cross-origin summaries. Pass a requestId instead to read a completed same-origin text response without sending the request again.",
+    { tabId, urlPattern: { type: "string", maxLength: 2048, description: "Literal substring of the displayed, redacted URL." },
+      requestId: { type: "string", maxLength: 128, description: "ID from a listing on this tab. Returns up to 10000 characters." },
+      limit: { type: "integer", minimum: 1, maximum: 500, description: "Most recent matching entries, default 50." } }),
 ] satisfies Tool[];
 
 export interface BrowserInput {
   tabId?: string;
   url?: string;
+  urlPattern?: string;
+  requestId?: string;
+  limit?: number;
   background?: boolean;
   ref?: string;
   query?: string;
@@ -105,6 +112,9 @@ export function browserInput(name: string, args: Record<string, unknown>): Brows
       const empty = key === "text" && args.action === "type" ? !value : !value.trim();
       if (value.length > (field.maxLength ?? Infinity) || (key !== "value" && empty)) throw new Error(`Invalid ${key} length`);
     }
+  }
+  if (name === "read_network_requests" && args.requestId && (args.limit !== undefined || args.urlPattern !== undefined)) {
+    throw new Error("Use requestId alone or list requests with urlPattern and limit.");
   }
   if (name === "computer") {
     const { action, ref, coordinate, region, text } = args as BrowserInput;

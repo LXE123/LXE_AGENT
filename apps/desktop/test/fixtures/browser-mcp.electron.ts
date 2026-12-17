@@ -10,6 +10,7 @@ import { checkHiddenCapture } from "./browser-capture";
 import { checkComputer } from "./browser-computer";
 import { checkBrowserMask } from "./browser-mask";
 import { checkJavaScript } from "./browser-javascript";
+import { checkNetwork } from "./browser-network";
 
 const root = process.argv[2]!;
 app.setPath("userData", root);
@@ -38,6 +39,8 @@ void app.whenReady().then(async () => {
   } });
   const service = new ManualToolsService(() => win, root, async session => session === "other" ? process.cwd() : root);
   service.register();
+  const channel = new AbortController();
+  service.browsers.recordNetwork(channel.signal);
   registerTeamSkillsGuest(win.webContents, service.browsers);
   await win.loadFile(join(root, "index.html"));
   const js = (code: string) => win.webContents.executeJavaScript(code);
@@ -153,6 +156,8 @@ void app.whenReady().then(async () => {
   await remote("navigate", { url: "reload" });
   assert.match(await read(), /Second page/);
   await checkJavaScript(background.contents!, local, remote, tabId);
+  const desktopRequests = await local("read_network_requests", { tabId });
+  assert(desktopRequests.requests.some((entry: { url: string }) => entry.url === url));
   assert.equal(await js("document.body.dataset.active"), tabId);
   await remote("navigate", { url: url + "two" });
   await other("tabs_create", { url });
@@ -187,6 +192,7 @@ void app.whenReady().then(async () => {
   assert.equal((await remote("tabs_context")).tabs[0].state, "suspended");
   await assert.rejects(remote("read_page"), /suspended/);
   await assert.rejects(remote("javascript_tool", { action: "javascript_exec", text: "1" }), /suspended/);
+  await assert.rejects(remote("read_network_requests"), /suspended/);
   await remote("tabs_select", { tabId: hidden.tabId });
   assert.match(await read(), /Second page/);
   await assert.rejects(remote("form_input", { ref: previousRef, value: "stale" }), /Stale/);
@@ -208,6 +214,7 @@ void app.whenReady().then(async () => {
   await pending;
   await service.closeSession("remote");
   assert.deepEqual((await remote("tabs_context")).tabs, []);
+  await checkNetwork(service.browsers, session("network"), session("network-other"), channel);
   await service.stop();
   win.destroy();
   console.log("BROWSER_MCP_OK");

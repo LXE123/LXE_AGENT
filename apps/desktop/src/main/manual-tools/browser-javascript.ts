@@ -51,12 +51,11 @@ function output({ result, exceptionDetails: error }: Evaluation, values: string[
   return length > limit ? tooLarge(length) : { result: value };
 }
 
-// One short-lived debugger session on the sidebar guest only. Attaching afresh
-// lets Runtime.enable report existing contexts and detaching releases all handles.
+// Enable Runtime afresh for each script so Chromium reports existing contexts.
 export async function evaluatePage(tab: Browser, text: string, request: AbortSignal, check: () => void) {
   const wc = tab.contents!, revision = tab.revision;
   const stopped = new AbortController();
-  const signal = AbortSignal.any([request, stopped.signal, AbortSignal.timeout(15000)]);
+  let signal = AbortSignal.any([request, stopped.signal, AbortSignal.timeout(15000)]);
   function current() {
     signal.throwIfAborted();
     check();
@@ -67,16 +66,15 @@ export async function evaluatePage(tab: Browser, text: string, request: AbortSig
   }
   current();
   const debug = wc.debugger;
-  if (debug.isAttached() || wc.isDevToolsOpened()) throw new Error("Another debugger is using this tab. Close it before running JavaScript.");
+  if (!tab.cdp) throw new Error("Browser debugger is not active on this tab.");
+  const { lifetime } = await interruptible(tab.cdp.ensure(), signal);
+  signal = AbortSignal.any([signal, lifetime]);
+  current();
   const navigate = (event: { isMainFrame: boolean }) => {
     if (event.isMainFrame) stopped.abort(new Error("The page started navigating."));
   };
   const closed = () => stopped.abort(new Error("Browser tab was closed or detached."));
-  let owned = true, sent = false;
-  const detached = (_event: unknown, reason: string) => {
-    owned = false;
-    stopped.abort(new Error(`Page debugger detached: ${reason}`));
-  };
+  let sent = false;
   const contexts = new Map<string, string>();
   const message = (_event: unknown, method: string, params: { context?: {
     uniqueId: string; auxData?: { isDefault: boolean; frameId: string };
@@ -86,9 +84,7 @@ export async function evaluatePage(tab: Browser, text: string, request: AbortSig
       contexts.set(ctx.auxData.frameId, ctx.uniqueId);
     }
   };
-  debug.attach();
   debug.on("message", message);
-  debug.once("detach", detached);
   wc.on("did-start-navigation", navigate);
   wc.once("destroyed", closed);
   try {
@@ -104,7 +100,7 @@ export async function evaluatePage(tab: Browser, text: string, request: AbortSig
       sent = true;
       const start = performance.now();
       return interruptible(debug.sendCommand("Runtime.evaluate", {
-        expression, uniqueContextId, replMode, awaitPromise: true, returnByValue: true,
+        expression, uniqueContextId, replMode, awaitPromise: true, returnByValue: true, objectGroup: "sidebar-script",
         allowUnsafeEvalBlockedByCSP: false, timeout: executionMs,
       }), signal).catch(error => {
         // Chromium may report just "Internal error" for a terminated evaluation.
@@ -136,7 +132,9 @@ export async function evaluatePage(tab: Browser, text: string, request: AbortSig
     wc.off("did-start-navigation", navigate);
     wc.off("destroyed", closed);
     debug.off("message", message);
-    debug.off("detach", detached);
-    if (owned && !wc.isDestroyed() && debug.isAttached()) debug.detach();
+    if (!lifetime.aborted && !wc.isDestroyed() && debug.isAttached()) {
+      void debug.sendCommand("Runtime.releaseObjectGroup", { objectGroup: "sidebar-script" }).catch(() => {});
+      void debug.sendCommand("Runtime.disable").catch(() => {});
+    }
   }
 }

@@ -9,7 +9,7 @@ export async function checkJavaScript(wc: WebContents, desktop: Call, feishu: Ca
   const debug = wc.debugger;
   const listeners = debug.listenerCount("message");
   const clean = () => {
-    assert(!debug.isAttached());
+    assert(debug.isAttached());
     assert.equal(debug.listenerCount("message"), listeners);
   };
 
@@ -57,6 +57,7 @@ export async function checkJavaScript(wc: WebContents, desktop: Call, feishu: Ca
   });
   clean();
 
+  debug.detach();
   debug.attach();
   try {
     await assert.rejects(run("window.calls++"), /Another debugger/);
@@ -73,8 +74,9 @@ export async function checkJavaScript(wc: WebContents, desktop: Call, feishu: Ca
   await new Promise(resolve => wc.once("page-title-updated", resolve));
   debug.detach();
   await detached;
-  clean();
+  assert(!debug.isAttached());
   assert.equal((await run("window.calls")).result, 1);
+  clean();
 
   // Replace the main document between context discovery and script dispatch.
   const inspect = wc.executeJavaScriptInIsolatedWorld.bind(wc);

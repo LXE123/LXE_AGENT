@@ -5,11 +5,13 @@ import { captureBrowserPage } from "./browser-capture";
 import { fitsFrame, type Frame } from "./browser-coordinates";
 import { runBrowserInput } from "./browser-input";
 import { evaluatePage } from "./browser-javascript";
+import { BrowserCdp } from "./browser-cdp";
 import type { BrowserInput } from "../gateway/browser-tools";
 import { watchFavicons } from "./favicon";
 import { WindowTabBudget, type TrackedPage } from "./tab-budget";
 
 export interface Browser {
+  cdp?: BrowserCdp;
   agentCreated?: boolean;
   selected?: boolean;
   operating?: boolean;
@@ -45,10 +47,27 @@ function assertPageUncovered(tab: Browser) {
 }
 
 export class ManualBrowsers {
+  private recording?: AbortSignal;
   private readonly items = new Map<string, Browser>();
   private readonly profiles = new Map<string, Session>();
   private readonly windows = new Map<WebContents, WindowTabBudget>();
   constructor(private readonly window: () => BrowserWindow | undefined, private readonly emit: (event: ManualToolEvent) => void) {}
+
+  recordNetwork(lifetime: AbortSignal) {
+    if (lifetime.aborted) return;
+    this.recording = lifetime;
+    for (const tab of this.items.values()) {
+      if (tab.contents) void (tab.cdp ??= new BrowserCdp(tab.contents)).prepare();
+    }
+    lifetime.addEventListener("abort", () => {
+      if (this.recording !== lifetime) return;
+      delete this.recording;
+      for (const tab of this.items.values()) {
+        tab.cdp?.close();
+        delete tab.cdp;
+      }
+    }, { once: true });
+  }
 
   private profile(directory: string) {
     const existing = this.profiles.get(directory);
@@ -193,6 +212,7 @@ export class ManualBrowsers {
   }
 
   private bind(tab: Browser, wc: WebContents): void {
+    if (this.recording) tab.cdp = new BrowserCdp(wc);
     const { id, sessionId } = tab.snapshot;
     const fail = (cause: unknown) => {
       if (tab.contents !== wc) return;
@@ -263,16 +283,24 @@ export class ManualBrowsers {
     wc.on("did-stop-loading", () => { update(); this.budgetFor(tab.owner).enforce(); });
     wc.on("audio-state-changed", () => this.budgetFor(tab.owner).enforce());
     wc.on("did-fail-load", (_event, code, description, url, main) => { if (main && code !== -3) fail(`${description} (${code}): ${url}`); });
-    wc.on("render-process-gone", (_event, details) => fail(`${details.reason} (exit ${details.exitCode})`));
+    wc.on("render-process-gone", (_event, details) => {
+      if (tab.contents !== wc) return;
+      tab.cdp?.close();
+      if (this.recording) tab.cdp = new BrowserCdp(wc);
+      fail(`${details.reason} (exit ${details.exitCode})`);
+    });
     wc.once("destroyed", () => {
       if (tab.contents === wc) this.release(tab);
     });
     const history = tab.history;
     if (history) {
       tab.restoring = true;
+      void tab.cdp?.prepare();
       // restore() throws synchronously for an out-of-range index; keep that inside the
       // promise so it reaches the tab error instead of the main process.
-      void Promise.resolve().then(() => wc.navigationHistory.restore(history)).then(() => {
+      void Promise.resolve().then(() => {
+        if (tab.contents === wc && tab.history === history) return wc.navigationHistory.restore(history);
+      }).then(() => {
         if (tab.contents === wc && tab.history === history) delete tab.history;
       }).catch(fail).finally(() => {
         if (tab.contents !== wc) return;
@@ -304,6 +332,7 @@ export class ManualBrowsers {
     tab.snapshot.url = url; tab.snapshot.error = "";
     const wc = tab.contents;
     if (wc) {
+      void tab.cdp?.prepare();
       void wc.loadURL(url).catch(error => {
         if (tab.contents === wc && !wc.isDestroyed() && tab.snapshot.url === url) { tab.snapshot.error = String(error); this.publish(tab); }
       });
@@ -316,6 +345,7 @@ export class ManualBrowsers {
     const wc = tab.contents;
     if (!wc || wc.isDestroyed()) return;
     tab.snapshot.error = "";
+    void tab.cdp?.prepare();
     if (command === "reload") { wc.reload(); return; }
     const history = wc.navigationHistory;
     const index = history.getActiveIndex() + (command === "back" ? -1 : 1);
@@ -415,6 +445,8 @@ export class ManualBrowsers {
   }
 
   private release(tab: Browser): void {
+    tab.cdp?.close();
+    delete tab.cdp;
     tab.cancelInput?.(true);
     delete tab.frame;
     delete tab.suppressMenuUntil;
