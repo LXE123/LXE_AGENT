@@ -3,11 +3,11 @@ import type {
   DesktopCloudDestination,
 } from "@lxe/desktop-protocol";
 
-const CLOUD_DESTINATION_PATHS: Record<DesktopCloudDestination, string> = {
-  agent_dashboard: "/dashboard",
-  erp_dashboard: "/erp",
-  admin_dashboard: "/admin",
-};
+const WORKBENCH_MODULES = {
+  agent_dashboard: "statistics",
+  erp_dashboard: "erp",
+  admin_dashboard: "admin",
+} as const satisfies Record<DesktopCloudDestination, string>;
 
 export interface CloudDestinationUrlInput {
   configured: boolean;
@@ -37,9 +37,15 @@ export function resolveCloudDestinationUrl(input: CloudDestinationUrlInput): str
     throw new Error("只有管理员可以打开云端管理后台");
   }
 
+  return workbenchUrl(input.dataServerUrl, WORKBENCH_MODULES[input.destination]);
+}
+
+// The browser resolves the module after sign-in. Only a validated single-use
+// device handoff may go in the fragment, never in a request or login redirect.
+export function workbenchUrl(serverUrl: string, module: "statistics" | "admin" | "erp", handoff?: string): string {
   let target: URL;
   try {
-    target = new URL(input.dataServerUrl.trim());
+    target = new URL(serverUrl.trim());
   } catch {
     throw new Error("公司云端服务器地址无效");
   }
@@ -47,10 +53,8 @@ export function resolveCloudDestinationUrl(input: CloudDestinationUrlInput): str
     throw new Error("公司云端服务器地址协议不受支持");
   }
 
-  target.username = "";
-  target.password = "";
-  target.pathname = CLOUD_DESTINATION_PATHS[input.destination];
-  target.search = "";
-  target.hash = "";
-  return target.toString();
+  const url = new URL("/workbench", target.origin);
+  url.searchParams.set("open", module);
+  if (handoff) url.hash = "handoff=" + encodeURIComponent(handoff);
+  return url.toString();
 }
