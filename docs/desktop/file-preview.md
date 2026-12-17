@@ -65,10 +65,30 @@ Electron 通过 [Host MCP](gateway/agent-protocol.md#host-mcp) 提供 `browser`�
 | `navigate` | `url` 接受 HTTP(S) 地址或 `back`、`forward`、`reload`。没有标签时传网址会新建。 |
 | `read_page` | 读取主文档可见文本与元素引用。可选 `ref` 限定子树、`depth` 限制深度、`mode: "text"` 只读文字。默认最多 12000 字符，`max_chars` 上限 32000。 |
 | `find` | 用 `query` 匹配标签、文本或角色，优先返回精确匹配和可操作控件，最多 20 个。 |
-| `computer` | `action` 可为 `click`、`key`、`scroll` 或 `screenshot`。点击指定 `ref`，按键发送网页 DOM 事件，滚动按方向和像素距离执行，截图返回当前视口的 JPEG 图片块。 |
+| `computer` | 通过 `action` 操作指定标签的网页、等待或查看画面。各动作见下表。 |
 | `form_input` | 对指定 `ref` 写入文本、选择选项或用布尔值设置勾选状态。密码框和上传控件不支持填写。 |
 
-工具从当前回合取得会话身份。共享连接上的调用不能指定另一个会话。多个标签时建议显式传 `tabId`。页面刷新、跳转、挂起恢复或元素被替换后，先重新读取引用。工具不接受自定义脚本。网页可能忽略合成按键或点击，可再读页面确认结果。
+工具从当前回合取得会话身份。共享连接上的调用不能指定另一个会话。多个标签时建议显式传 `tabId`。页面刷新、跳转、挂起恢复或元素被替换后，先重新读取引用。工具不接受自定义脚本。
+
+#### computer 的 13 个动作
+
+所有模型都能发现同一组动作。优先用 `find` 或 `read_page` 找到元素引用，纯文本模型也能走这条路径。遇到画布或没有合适引用的控件时，能看图的模型可以先截图，再按坐标操作。
+
+| `action` | 参数和行为 |
+| --- | --- |
+| `left_click`、`right_click`、`double_click`、`triple_click` | `ref` 和 `coordinate: [x, y]` 二选一。可传 `modifiers`，例如 `shift` 或 `ctrl+shift`。右键触发网页自己的菜单，抑制桌面应用的编辑菜单。 |
+| `hover` | 用 `ref` 或 `coordinate` 悬停。 |
+| `left_click_drag` | 按住左键，从 `start_coordinate` 拖到 `coordinate`。 |
+| `scroll` | 在 `ref` 或 `coordinate` 处滚动，支持内层滚动区域。`scroll_direction` 选 `up`、`down`、`left` 或 `right`。`scroll_amount` 为 1–10，默认 3，每单位发送 100 像素的滚轮增量。 |
+| `scroll_to` | 将 `ref` 指向的元素滚入视口。 |
+| `type` | 在当前编辑位置插入 `text`，可传 `ref` 先聚焦。要替换整个字段时用 `form_input`。 |
+| `key` | 用 `text` 传按键，例如 `Shift+Tab Enter`。可传 `ref` 先聚焦、`repeat` 重复整组按键。每次最多 100 次按键。支持常用编辑键和选中全文，限制应用快捷键和剪贴板操作。 |
+| `wait` | 等待 `duration` 秒，默认 1 秒，最多 10 秒。 |
+| `screenshot`、`zoom` | 返回当前视口或指定区域的 JPEG 和尺寸信息。`zoom` 的 `region` 为 `[左, 上, 右, 下]`，不改变网页缩放。可用 `scale`（0.1–1）缩小返回图片。 |
+
+坐标始终以该标签最近一次 `screenshot` 返回的完整画面为准。左上角为原点，宽高为 `frameWidth`、`frameHeight`。例如完整画面宽 1200，缩小后返回的 `imageWidth` 为 600，图片上的 x=150 对应点击坐标 x=300。`zoom` 取局部图后仍用完整画面的坐标。导航、滚动、调整大小或网页缩放后应重新截图。网页可能自行更新，操作后先确认结果再决定是否重试。
+
+鼠标和键盘通过 Electron 的 `sendInputEvent` 发给目标网页，插入文字用 `insertText`。后台标签在隐藏且不可聚焦的辅助窗口中临时接收输入，结束后回到原窗口。可见网页直接接收事件。如果原本是聊天区在接收输入，操作结束时网页取走了焦点且主窗口仍在前台，就将焦点交还 Dashboard。弹层遮住网页时暂停接受 `computer` 输入。操作中切换布局或关闭标签会中止输入，不自动重发。仅支持主文档，不操作系统桌面、文件选择器或密码框。
 
 主窗口隐藏到托盘或最小化后，新标签可能一直没有可供截图的画面。此时 `computer` 截图会把原网页临时移到一个始终隐藏、无法获取焦点的辅助窗口，完成后移回。无需重新加载网页或唤起主窗口。截图中途切换窗口显示状态时，会按新状态重试。重绘和截图共用 5 秒限时，超时或取消后释放辅助窗口。网页文字仍可通过 `read_page` 或 `find` 读取。
 

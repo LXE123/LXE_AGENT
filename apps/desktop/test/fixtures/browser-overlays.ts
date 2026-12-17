@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Browser } from "../../src/main/manual-tools/browsers";
 
-export async function checkBrowserOverlays(win: BrowserWindow, tab: Browser) {
+export async function checkBrowserOverlays(win: BrowserWindow, tab: Browser, click: () => Promise<unknown>) {
   const wc = tab.contents!, view = tab.view!;
   const js = (code: string) => win.webContents.executeJavaScript(code);
   const wait = async (condition: () => unknown, name: string) => {
@@ -75,6 +75,7 @@ export async function checkBrowserOverlays(win: BrowserWindow, tab: Browser) {
   await js(modal);
   await wait(() => tab.display === "capture", "modal backdrop");
   assert(view.getVisible());
+  await assert.rejects(click(), /covered/);
   press();
   await js("modal.close()");
   await wait(() => tab.display === "live", "quick close");
@@ -88,6 +89,7 @@ export async function checkBrowserOverlays(win: BrowserWindow, tab: Browser) {
   wc.capturePage = async () => { throw new Error("test capture failure"); };
   await js("modal.showModal()");
   await wait(() => !view.getVisible(), "hide after capture failure");
+  await assert.rejects(click(), /covered/);
   assert.equal(await js(frame), "");
   await js("modal.remove()");
   await restore();

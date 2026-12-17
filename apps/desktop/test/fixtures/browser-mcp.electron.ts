@@ -7,6 +7,7 @@ import { registerTeamSkillsGuest } from "../../src/main/app-shell/team-skills-vi
 import { executeBrowser } from "../../src/main/gateway/browser-mcp";
 import { checkBrowserOverlays } from "./browser-overlays";
 import { checkHiddenCapture } from "./browser-capture";
+import { checkComputer } from "./browser-computer";
 
 const root = process.argv[2]!;
 app.setPath("userData", root);
@@ -29,7 +30,7 @@ void app.whenReady().then(async () => {
   const address = server.address();
   assert(address && typeof address !== "string");
   const url = `http://127.0.0.1:${address.port}/`;
-  const win = new BrowserWindow({ show: false, webPreferences: {
+  const win = new BrowserWindow({ show: false, focusable: process.env.LXE_BROWSER_FOCUS_TEST === "1", webPreferences: {
     preload: join(root, "preload.cjs"), contextIsolation: true, sandbox: true, webviewTag: true,
   } });
   const service = new ManualToolsService(() => win, root, async session => session === "other" ? process.cwd() : root);
@@ -47,7 +48,13 @@ void app.whenReady().then(async () => {
       const block = result.content[0]!;
       if (block.type === "text") return JSON.parse(block.text);
       assert.equal(block.type, "image");
-      return nativeImage.createFromBuffer(Buffer.from(block.data, "base64"));
+      const image = nativeImage.createFromBuffer(Buffer.from(block.data, "base64"));
+      const info = result.content[1]!;
+      assert.equal(info.type, "text");
+      const meta = JSON.parse(info.text);
+      assert.equal(meta.imageWidth, image.getSize().width);
+      assert.equal(meta.imageHeight, image.getSize().height);
+      return Object.assign(image, { meta });
     };
   }
   const local = session("local"), remote = session("remote"), other = session("other");
@@ -67,8 +74,8 @@ void app.whenReady().then(async () => {
   const background = service.browsers.tabs("remote")[0]!;
   assert.equal(background.view?.getVisible(), false);
   const read = async () => (await remote("read_page")).content as string;
-  const find = async (query: string) => {
-    const result = await remote("find", { query });
+  const find = async (query: string, call = remote) => {
+    const result = await call("find", { query });
     const match = /\[(ref_[^\]]+)\]/.exec(result.content);
     assert(match, query + " " + JSON.stringify(result));
     return match[1]!;
@@ -86,14 +93,15 @@ void app.whenReady().then(async () => {
   await remote("form_input", { ref: await find("Color"), value: "Blue" });
   assert.match(await read(), /\] p b/);
   await assert.rejects(remote("form_input", { ref: await find("Secret"), value: "bad" }), /Unsupported/);
-  await assert.rejects(remote("computer", { action: "click", ref: await find("File") }), /Unsupported/);
+  await assert.rejects(remote("computer", { action: "left_click", ref: await find("File") }), /Unsupported/);
   const button = await find("submit");
-  await remote("computer", { action: "click", ref: button });
+  await remote("computer", { action: "left_click", ref: button });
   assert.match(await read(), /Clicked/);
-  await assert.rejects(remote("computer", { action: "click", ref: button }), /Stale/);
-  await remote("computer", { action: "key", ref: city, key: "Enter" });
+  await assert.rejects(remote("computer", { action: "left_click", ref: button }), /Stale/);
+  await remote("computer", { action: "key", ref: city, text: "Enter" });
   assert.match(await read(), /Key Enter/);
-  assert((await remote("computer", { action: "scroll", direction: "down", amount: 300 })).top > 0);
+  await remote("computer", { action: "scroll", scroll_direction: "down", ref: city });
+  assert(await background.contents!.executeJavaScript("scrollY > 0"));
   const image = await remote("computer", { action: "screenshot" });
   assert(image.getSize().width >= 1000, JSON.stringify(image.getSize()));
   const pixels = image.toBitmap();
@@ -103,7 +111,16 @@ void app.whenReady().then(async () => {
   await background.contents!.executeJavaScript("document.body.style.background = '#ee4411'");
   const repaint = (await remote("computer", { action: "screenshot" })).toBitmap();
   assert(repaint[2] > repaint[0], "the second capture must include the background repaint");
-  await checkBrowserOverlays(win, service.browsers.tabs("local")[0]!);
+  // The test window may be completely occluded by other apps on macOS.
+  // Keep the Dashboard's animation frames running just for the overlay checks.
+  win.webContents.setBackgroundThrottling(false);
+  try {
+    await checkBrowserOverlays(win, service.browsers.tabs("local")[0]!,
+      () => local("computer", { action: "left_click", tabId, coordinate: [25, 25] }));
+  } finally { win.webContents.setBackgroundThrottling(true); }
+  await checkComputer(win, background, find, (args, signal) => remote("computer", args, signal),
+    args => local("computer", { tabId, ...args }), await find("City", local));
+  assert.match((await local("read_page", { tabId })).content, /\] p Pari\b/);
   // Unlike a window created with show:false, a tray window has already been on screen.
   assert(win.isVisible());
   win.hide();
@@ -114,6 +131,12 @@ void app.whenReady().then(async () => {
     () => local("computer", { action: "screenshot", tabId }),
     () => cold("tabs_close", { tabId: created.tabId }));
   assert.deepEqual((await cold("tabs_context")).tabs, []);
+  const draft = await find("Draft");
+  await remote("computer", { action: "left_click", ref: draft });
+  await remote("computer", { action: "type", text: "后台" });
+  assert.match(await background.contents!.executeJavaScript("edit.value"), /后台/);
+  assert(!win.isVisible());
+  assert.equal(background.view?.getVisible(), false);
   win.showInactive();
   assert.equal(await js("document.body.dataset.active"), tabId);
   await remote("navigate", { url: url + "two" });
@@ -137,7 +160,9 @@ void app.whenReady().then(async () => {
   assert.equal(blank.state, "blank");
   await assert.rejects(local("read_page", { tabId: blank.tabId }), /Blank/);
   await local("navigate", { tabId: blank.tabId, url });
+  const waiting = assert.rejects(local("computer", { action: "wait", tabId: blank.tabId, duration: 5 }), /closed or detached/);
   await local("tabs_close", { tabId: blank.tabId });
+  await waiting;
   const unfreeze = service.beginUpdate();
   await assert.rejects(local("tabs_context"), /update/);
   unfreeze();

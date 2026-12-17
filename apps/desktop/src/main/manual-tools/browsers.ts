@@ -2,6 +2,9 @@ import { BrowserWindow, Menu, session, WebContentsView, type NavigationEntry, ty
 import { randomUUID } from "node:crypto";
 import type { BrowserLayout, BrowserMount, BrowserSnapshot, ManualToolEvent } from "@lxe/desktop-protocol";
 import { captureBrowserPage } from "./browser-capture";
+import type { Frame } from "./browser-coordinates";
+import { runBrowserInput } from "./browser-input";
+import type { BrowserInput } from "../gateway/browser-tools";
 import { watchFavicons } from "./favicon";
 import { WindowTabBudget, type TrackedPage } from "./tab-budget";
 
@@ -10,6 +13,9 @@ export interface Browser {
   selected?: boolean;
   operating?: boolean;
   captureLifetime?: AbortController;
+  frame?: Frame;
+  cancelInput?: (closing: boolean) => void;
+  suppressMenuUntil?: number;
   revision: number;
   ready: boolean;
   owner: WebContents;
@@ -120,6 +126,17 @@ export class ManualBrowsers {
     }
   }
 
+  input(tab: Browser, args: BrowserInput, signal: AbortSignal, check: () => void) {
+    const window = this.window();
+    if (!window || window.isDestroyed() || window.webContents !== tab.owner || !tab.view) {
+      throw new Error("Browser tab was closed or detached");
+    }
+    if (tab.display === "capture" || (tab.budgetPage.visible && tab.display === "hidden")) {
+      throw new Error("The sidebar page is covered. Wait for the overlay to close.");
+    }
+    return runBrowserInput(window, tab, args, signal, check);
+  }
+
   private newTab(owner: WebContents, profile: Session, sessionId: string, id: string, url: string): Browser {
     const tab: Browser = { owner, profile, get contents() { return this.view?.webContents; },
       restoring: false, favicon: null, revision: 0, ready: false,
@@ -188,7 +205,7 @@ export class ManualBrowsers {
       // The JPEG is still being prepared. The native child must not consume a
       // click intended for the overlay, even though it is still on screen.
       if (tab.display === "capture") { event.preventDefault(); return; }
-      if (tab.display === "menu" && input.type === "mouseDown" && tab.view?.getVisible()) {
+      if (!tab.cancelInput && tab.display === "menu" && input.type === "mouseDown" && tab.view?.getVisible()) {
         this.emit({ kind: "browser.press", sessionId, id, viewId: wc.id });
       }
     });
@@ -201,6 +218,10 @@ export class ManualBrowsers {
       if (!input.isAutoRepeat) this.command(sessionId, id, "reload");
     });
     wc.on("context-menu", (_event, params) => {
+      if (tab.suppressMenuUntil && Date.now() < tab.suppressMenuUntil) {
+        delete tab.suppressMenuUntil;
+        return;
+      }
       const window = this.window();
       if (!window || window.isDestroyed()) return;
       Menu.buildFromTemplate(params.isEditable ? [{ role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] : [{ role: "copy", enabled: Boolean(params.selectionText) }, { role: "selectAll" }]).popup({ window });
@@ -212,7 +233,10 @@ export class ManualBrowsers {
       this.emit({ kind: "browser.favicon", sessionId, id, data });
     });
     wc.on("did-start-navigation", event => {
-      if (tab.contents === wc && event.isMainFrame) tab.snapshot.error = "";
+      if (tab.contents === wc && event.isMainFrame) {
+        delete tab.frame;
+        tab.snapshot.error = "";
+      }
     });
     wc.on("did-start-loading", update);
     wc.on("page-title-updated", update);
@@ -296,6 +320,7 @@ export class ManualBrowsers {
       this.park(tab);
       return {};
     }
+    tab.cancelInput?.(false);
     if (!tab.budgetPage.visible) {
       this.select(tab);
       tab.budgetPage.setVisible(true);
@@ -322,6 +347,8 @@ export class ManualBrowsers {
         return { frame: "data:image/jpeg;base64," + image.toJPEG(80).toString("base64") };
       }).catch(() => ({}));
     }
+    const prior = view.getBounds();
+    if (prior.width !== width || prior.height !== height) delete tab.frame;
     view.setBounds({ x, y, width, height });
     view.setBorderRadius(Math.round(Math.min(layout.radius * zoom, width / 2, height / 2)));
     view.setVisible(true);
@@ -329,6 +356,7 @@ export class ManualBrowsers {
   }
 
   private park(tab: Browser) {
+    tab.cancelInput?.(false);
     tab.display = "hidden";
     tab.view?.setVisible(false);
     tab.budgetPage.setVisible(false);
@@ -376,6 +404,9 @@ export class ManualBrowsers {
   }
 
   private release(tab: Browser): void {
+    tab.cancelInput?.(true);
+    delete tab.frame;
+    delete tab.suppressMenuUntil;
     tab.captureLifetime?.abort(new Error("Browser tab was closed or detached"));
     const view = tab.view;
     delete tab.view;

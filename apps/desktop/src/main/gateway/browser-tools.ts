@@ -3,9 +3,22 @@ import type { Tool } from "@modelcontextprotocol/server";
 const tabId = { type: "string", maxLength: 160, description: "ID from tabs_context. Defaults to this conversation's selected browser tab." };
 const url = { type: "string", maxLength: 8192, description: "HTTP or HTTPS URL without credentials" };
 const ref = { type: "string", maxLength: 100, description: "Element reference from read_page or find on this tab and document" };
-const keys = ["Enter", "Escape", "Tab", "Backspace", "Delete", "Space", "ArrowUp", "ArrowDown",
-  "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"];
-type Field = { type?: string | string[]; enum?: string[]; description?: string; maxLength?: number; minimum?: number; maximum?: number };
+const clicks = ["left_click", "right_click", "double_click", "triple_click"] as const;
+export const actions = [...clicks, "hover", "left_click_drag", "scroll", "scroll_to", "type", "key", "wait", "screenshot", "zoom"] as const;
+type Action = typeof actions[number];
+type Field = { type?: string | string[]; enum?: string[]; description?: string; maxLength?: number; minimum?: number; maximum?: number;
+  items?: { type: "number"; minimum: number }; minItems?: number; maxItems?: number };
+const numbers = (length: number, description: string): Field => ({
+  type: "array", items: { type: "number", minimum: 0 }, minItems: length, maxItems: length, description,
+});
+const target = ["ref", "coordinate"];
+const click = [...target, "modifiers"];
+const fields: Record<Action, string[]> = {
+  left_click: click, right_click: click, double_click: click, triple_click: click, hover: target,
+  left_click_drag: ["start_coordinate", "coordinate"], scroll: [...target, "scroll_direction", "scroll_amount"],
+  scroll_to: ["ref"], type: ["text", "ref"], key: ["text", "ref", "repeat"], wait: ["duration"],
+  screenshot: ["scale"], zoom: ["region", "scale"],
+};
 function tool(name: string, description: string, properties: Record<string, Field>, required: string[] = []) {
   return { name, description, inputSchema: { type: "object" as const, properties, required, additionalProperties: false } };
 }
@@ -23,9 +36,21 @@ export const browserTools = [
       max_chars: { type: "integer", minimum: 100, maximum: 32000 } }),
   tool("find", "Find up to 20 visible elements by literal text, label, placeholder or role. Returns element references.",
     { tabId, query: { type: "string", maxLength: 256 } }, ["query"]),
-  tool("computer", "Click a ref, send a DOM key event (optionally focus a ref), scroll the page or a ref by pixels, or take a viewport screenshot.",
-    { tabId, action: { enum: ["click", "key", "scroll", "screenshot"] }, ref, key: { enum: keys },
-      direction: { enum: ["up", "down", "left", "right"] }, amount: { type: "integer", minimum: 1, maximum: 10000 } }, ["action"]),
+  tool("computer", "Interact with this tab. Clicks, hover and scroll take either ref or coordinate. Use scroll_to for a ref. " +
+    "Coordinates use the full frame reported by the last screenshot, even when scaled. Retake after scrolling, navigating or resizing. " +
+    "type inserts text, key sends a sequence. Both can focus a ref. zoom returns a crop without changing the page.",
+    { tabId, action: { enum: [...actions] }, ref,
+      coordinate: numbers(2, "[x, y] in the screenshot frame. For left_click_drag this is the endpoint."),
+      start_coordinate: numbers(2, "Start [x, y] for left_click_drag."),
+      region: numbers(4, "zoom rectangle [left, top, right, bottom] in the full screenshot frame."),
+      scale: { type: "number", minimum: 0.1, maximum: 1, description: "Image scale for screenshot and zoom. Default 1." },
+      text: { type: "string", maxLength: 8192, description: "Text to insert or space-separated keys, e.g. Shift+Tab Enter. Clipboard and app shortcuts are unavailable." },
+      modifiers: { type: "string", maxLength: 64, description: "Click modifiers joined with +, e.g. ctrl+shift, cmd or alt." },
+      repeat: { type: "integer", minimum: 1, maximum: 100, description: "Repeat a key sequence. At most 100 total keystrokes." },
+      scroll_direction: { enum: ["up", "down", "left", "right"] },
+      scroll_amount: { type: "number", minimum: 1, maximum: 10, description: "Wheel ticks, default 3." },
+      duration: { type: "number", minimum: 0, maximum: 10, description: "Seconds to wait, default 1." },
+    }, ["action"]),
   tool("form_input", "Replace a text field or select an option by value or label. Pass a boolean for checkboxes. No passwords or file inputs.",
     { tabId, ref, value: { type: ["string", "boolean"], maxLength: 8192 } }, ["ref", "value"]),
 ] satisfies Tool[];
@@ -39,17 +64,25 @@ export interface BrowserInput {
   mode?: "tree" | "text";
   depth?: number;
   max_chars?: number;
-  action?: "click" | "key" | "scroll" | "screenshot";
-  key?: string;
-  direction?: "up" | "down" | "left" | "right";
-  amount?: number;
+  action?: Action;
+  coordinate?: [number, number];
+  start_coordinate?: [number, number];
+  region?: [number, number, number, number];
+  scale?: number;
+  text?: string;
+  modifiers?: string;
+  repeat?: number;
+  scroll_direction?: "up" | "down" | "left" | "right";
+  scroll_amount?: number;
+  duration?: number;
   value?: string | boolean;
 }
 
 function accepts(field: Field, value: unknown): boolean {
   if (field.enum) return typeof value === "string" && field.enum.includes(value);
-  if (field.type === "integer") {
-    return typeof value === "number" && Number.isInteger(value)
+  if (field.type === "array") return Array.isArray(value) && value.length === field.minItems && Array.from(value).every(v => accepts(field.items!, v));
+  if (field.type === "integer" || field.type === "number") {
+    return typeof value === "number" && Number.isFinite(value) && (field.type !== "integer" || Number.isInteger(value))
       && value >= (field.minimum ?? -Infinity) && value <= (field.maximum ?? Infinity);
   }
   return Array.isArray(field.type) ? field.type.includes(typeof value) : typeof value === field.type;
@@ -64,16 +97,25 @@ export function browserInput(name: string, args: Record<string, unknown>): Brows
     if (!Object.hasOwn(schema.properties, key)) throw new Error(`Unsupported field: ${key}`);
     const field = schema.properties[key]!;
     if (!accepts(field, value)) throw new Error(`Invalid ${key}`);
-    if (typeof value === "string" && (value.length > (field.maxLength ?? Infinity) || (key !== "value" && !value.trim()))) {
-      throw new Error(`Invalid ${key} length`);
+    if (typeof value === "string") {
+      const empty = key === "text" && args.action === "type" ? !value : !value.trim();
+      if (value.length > (field.maxLength ?? Infinity) || (key !== "value" && empty)) throw new Error(`Invalid ${key} length`);
     }
   }
   if (name === "computer") {
-    const { action, ref, key, direction, amount } = args;
-    if (action === "click" && !ref) throw new Error("click requires ref");
-    if ((action === "key") !== !!key) throw new Error("key must accompany action=key");
-    if ((action === "scroll") !== !!direction || (action !== "scroll" && amount !== undefined)) throw new Error("scroll requires direction and accepts amount");
-    if (action === "screenshot" && ref) throw new Error("screenshot does not take a ref");
+    const { action, ref, coordinate, region, text } = args as BrowserInput;
+    const allowed = fields[action!];
+    for (const key of Object.keys(args)) {
+      if (key !== "tabId" && key !== "action" && !allowed.includes(key)) throw new Error(`${action} does not take ${key}`);
+    }
+    if (allowed.includes("coordinate") && allowed.includes("ref") && !!ref === !!coordinate) {
+      throw new Error(`${action} requires either ref or coordinate`);
+    }
+    if (action === "left_click_drag" && (!coordinate || !args.start_coordinate)) throw new Error("Drag requires start_coordinate and coordinate");
+    if (action === "scroll" && !args.scroll_direction) throw new Error("Missing scroll_direction");
+    if (action === "scroll_to" && !ref) throw new Error("scroll_to requires ref");
+    if (action === "zoom" && (!region || region[0] >= region[2] || region[1] >= region[3])) throw new Error("zoom requires a nonempty region");
+    if ((action === "type" || action === "key") && !text) throw new Error(`${action} requires text`);
   }
   return args;
 }

@@ -10,6 +10,7 @@ import { connectHost } from "../../agent-cli/test/host-mcp.fixture";
 import { OfficialMcpConnector } from "../../../packages/agent/runtime/src/tooling/mcp";
 import { browserHostMcp } from "../src/main/gateway/browser-mcp";
 import { browserInput } from "../src/main/gateway/browser-tools";
+import { parseKeys } from "../src/main/manual-tools/browser-keys";
 import type { ManualToolsService } from "../src/main/manual-tools/service";
 
 test("browser MCP validates callers on one shared channel and exposes only nine tools", async () => {
@@ -29,6 +30,10 @@ test("browser MCP validates callers on one shared channel and exposes only nine 
     expect(client.instructions).toContain("Logins are shared across the workspace.");
     expect(client.tools.map(tool => tool.name).sort()).toEqual(["computer", "find", "form_input", "navigate", "read_page",
       "tabs_close", "tabs_context", "tabs_create", "tabs_select"]);
+    expect(client.tools.find(tool => tool.name === "computer")?.inputSchema).toMatchObject({
+      properties: { action: { enum: ["left_click", "right_click", "double_click", "triple_click", "hover", "left_click_drag",
+        "scroll", "scroll_to", "type", "key", "wait", "screenshot", "zoom"] } },
+    });
     expect((await client.callTool("tabs_context", {})).isError).toBe(true);
     for (const platform of active.keys()) {
       const meta = { "lxe.desktop/caller": { session_id: platform, turn_id: "t", tool_call_id: "call", platform } };
@@ -48,6 +53,26 @@ test("browser refuses malformed and out-of-scope operations", () => {
     ["computer", { action: "screenshot", ref: "id" }], ["computer", { action: "scroll", direction: "down", amount: 0 }],
     ["find", { query: " " }], ["form_input", { ref: "x", value: {} }], ["tabs_select", {}],
   ] as const) expect(() => browserInput(name, args)).toThrow();
+});
+
+test("computer validates action-specific targets, bounds and key sequences before dispatch", () => {
+  for (const args of [
+    { action: "hover" }, { action: "right_click", ref: "ref", coordinate: [0, 1] },
+    { action: "left_click", coordinate: [1, -1] }, { action: "double_click", coordinate: [1] },
+    { action: "triple_click", coordinate: [1, NaN] }, { action: "left_click_drag", coordinate: [1, 1] },
+    { action: "scroll", ref: "ref" }, { action: "scroll", ref: "ref", scroll_direction: "up", scroll_amount: 11 },
+    { action: "scroll_to", coordinate: [1, 2] }, { action: "zoom", region: [1, 2, 3, 2] },
+    { action: "zoom", region: [0, 0, 10, Infinity] }, { action: "screenshot", scale: 0 },
+    { action: "key", text: " " }, { action: "key", text: "Tab", repeat: 1.5 },
+    { action: "type", text: "" }, { action: "type", text: "abc", repeat: 1 },
+    { action: "wait", duration: 11 }, { action: "wait", sessionId: "foreign" },
+  ]) expect(() => browserInput("computer", args)).toThrow();
+  expect(browserInput("computer", { action: "type", text: " " }).text).toBe(" ");
+  expect(parseKeys("shift+tab Enter", 2).map(k => k.down.keyCode)).toEqual(["Tab", "Enter", "Tab", "Enter"]);
+  expect(() => parseKeys("Tab Enter", 51)).toThrow(/100/);
+  for (const text of ["ctrl+c", "cmd+v", "Shift+Delete", "cmd+q", "ctrl++Enter", "Enter invalid"]) {
+    expect(() => parseKeys(text, 1)).toThrow();
+  }
 });
 
 test("real sidebar WebContentsViews support nine browser operations, hidden Feishu tabs and scoped references", async () => {
@@ -74,6 +99,7 @@ test("real sidebar WebContentsViews support nine browser operations, hidden Feis
       expect(out).toContain("BROWSER_MCP_OK");
       expect(out).toContain("BROWSER_OVERLAYS_OK");
       expect(out).toContain("BROWSER_CAPTURE_OK");
+      expect(out).toContain("BROWSER_COMPUTER_OK");
     } finally { clearTimeout(timer); if (child.exitCode === null) { child.kill(); await child.exited; } }
   } finally { rmSync(root, { recursive: true, force: true, maxRetries: 5 }); }
 }, 90000);
