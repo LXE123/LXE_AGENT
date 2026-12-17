@@ -72,7 +72,7 @@ Electron 通过 [Host MCP](gateway/agent-protocol.md#host-mcp) 提供 `browser`�
 
 #### computer 的 13 个动作
 
-所有模型都能发现同一组动作。优先用 `find` 或 `read_page` 找到元素引用，纯文本模型也能走这条路径。遇到画布或没有合适引用的控件时，能看图的模型可以先截图，再按坐标操作。
+模型根据任务自行选择查看方式，也可以组合使用。`screenshot` 展示页面布局，`read_page` 读取网页结构和文字，`find` 查找元素。点击、悬停和滚动都可以使用截图坐标，或使用 `read_page`、`find` 返回的元素引用（`ref`）。
 
 | `action` | 参数和行为 |
 | --- | --- |

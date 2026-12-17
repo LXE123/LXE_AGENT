@@ -27,12 +27,18 @@ test("browser MCP validates callers on one shared channel and exposes only nine 
     expect(client.instructions).toContain("built-in sidebar browser");
     expect(client.instructions).toContain("tabs_context");
     expect(client.instructions).toContain("read_page");
+    expect(client.instructions).toContain("screenshot");
+    expect(client.instructions).not.toMatch(/prefer (read_page|find|ref|screenshots?)\b|cannot see images/i);
     expect(client.instructions).toContain("Logins are shared across the workspace.");
     expect(client.tools.map(tool => tool.name).sort()).toEqual(["computer", "find", "form_input", "navigate", "read_page",
       "tabs_close", "tabs_context", "tabs_create", "tabs_select"]);
     expect(client.tools.find(tool => tool.name === "computer")?.inputSchema).toMatchObject({
-      properties: { action: { enum: ["left_click", "right_click", "double_click", "triple_click", "hover", "left_click_drag",
-        "scroll", "scroll_to", "type", "key", "wait", "screenshot", "zoom"] } },
+      properties: {
+        action: { enum: ["left_click", "right_click", "double_click", "triple_click", "hover", "left_click_drag",
+          "scroll", "scroll_to", "type", "key", "wait", "screenshot", "zoom"] },
+        ref: { type: "string" },
+        coordinate: { type: "array" },
+      },
     });
     expect((await client.callTool("tabs_context", {})).isError).toBe(true);
     for (const platform of active.keys()) {
