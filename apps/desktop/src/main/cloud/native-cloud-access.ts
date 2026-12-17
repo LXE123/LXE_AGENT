@@ -2,6 +2,7 @@ import type { Logger, ManagedLlmState } from "@lxe/core";
 import { managedTargetKey, parseManagedManifest } from "@lxe/core";
 import type { DesktopNativeCloudAccess, DesktopObservedDevice, ManagedLlmCredential } from "@lxe/desktop-protocol";
 import type { DesktopConfigStore } from "../config-store";
+import { workbenchUrl } from "./cloud-destinations";
 import { CloudHttpError } from "./cloud-errors";
 import { CloudContextError, contextDiagnostic } from "./cloud-context";
 import { sameObservedDevice } from "./rules/cloud-permissions";
@@ -189,7 +190,7 @@ export class NativeCloudAccess {
       this.assertDevice(result?.device, device);
       const pattern = target === "erp" ? /^lxe_erp_handoff_[A-Za-z0-9_-]{32,}$/u : /^lxe_handoff_[A-Za-z0-9_-]{32,}$/u;
       if (!pattern.test(result.code) || !Number.isFinite(result.expires_at)) throw new Error("Invalid browser handoff response");
-      return `${device.server_url}/${target}?auth=identity-v1#handoff=${encodeURIComponent(result.code)}`;
+      return workbenchUrl(device.server_url, target, result.code);
     } catch (error) {
       if (epoch === this.epoch) {
         const code = error instanceof CloudHttpError ? error.detail.code : undefined;
