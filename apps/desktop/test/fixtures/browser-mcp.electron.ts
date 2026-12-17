@@ -9,6 +9,7 @@ import { checkBrowserOverlays } from "./browser-overlays";
 import { checkHiddenCapture } from "./browser-capture";
 import { checkComputer } from "./browser-computer";
 import { checkBrowserMask } from "./browser-mask";
+import { checkJavaScript } from "./browser-javascript";
 
 const root = process.argv[2]!;
 app.setPath("userData", root);
@@ -16,6 +17,7 @@ if (process.platform === "win32") app.disableHardwareAcceleration();
 app.on("window-all-closed", () => {});
 const server = createServer((req, res) => {
   if (req.url === "/stall") return;
+  if (req.url === "/data") return res.end(JSON.stringify({ signedIn: req.headers.cookie?.includes("profile=shared") }));
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.end(`<!doctype html><title>Fixture</title><body style="background:#447799;height:3000px">
     <h1>${req.url === "/two" ? "Second" : "First"} page</h1>
@@ -23,7 +25,7 @@ const server = createServer((req, res) => {
     <input type="checkbox" aria-label="Agree"><select aria-label="Color" onchange="out.textContent=this.value"><option>Red</option><option value="b">Blue</option></select>
     <input type="password" placeholder="Secret" value="never-show"><input type="file" aria-label="File">
     <button onclick="out.textContent='Clicked';this.remove()">Submit</button><p id="out"></p>
-    <p hidden>Invisible</p><script>document.body.append(document.cookie || 'no-cookie'); document.cookie='profile=shared';</script>`);
+    <p hidden>Invisible</p><script>window.fixtureValue=42; document.body.append(document.cookie || 'no-cookie'); document.cookie='profile=shared';</script>`);
 });
 
 void app.whenReady().then(async () => {
@@ -150,11 +152,21 @@ void app.whenReady().then(async () => {
   await remote("navigate", { url: "forward" });
   await remote("navigate", { url: "reload" });
   assert.match(await read(), /Second page/);
+  await checkJavaScript(background.contents!, local, remote, tabId);
+  assert.equal(await js("document.body.dataset.active"), tabId);
+  await remote("navigate", { url: url + "two" });
   await other("tabs_create", { url });
   assert.match((await other("read_page")).content, /no-cookie/);
   await local("tabs_select", { tabId: second.tabId });
   assert.equal(await js("document.body.dataset.active"), second.tabId);
+  const secondContents = service.browsers.tabs("local").find(tab => tab.snapshot.id === second.tabId)!.contents!;
+  const started = new Promise(resolve => secondContents.once("page-title-updated", resolve));
+  const running = assert.rejects(local("javascript_tool", {
+    action: "javascript_exec", text: "document.title='closing'; await new Promise(() => {})", tabId: second.tabId,
+  }), /closed|detach|target/i);
+  await started;
   await local("tabs_close", { tabId: second.tabId });
+  await running;
   assert.equal((await local("tabs_context")).tabs.length, 1);
   service.browsers.create("local", "manual", root);
   await assert.rejects(local("tabs_close", { tabId: "manual" }), /created by the agent/);
@@ -162,6 +174,7 @@ void app.whenReady().then(async () => {
   const blank = await local("tabs_create", { background: true });
   assert.equal(blank.state, "blank");
   await assert.rejects(local("read_page", { tabId: blank.tabId }), /Blank/);
+  await assert.rejects(local("javascript_tool", { action: "javascript_exec", text: "1", tabId: blank.tabId }), /Blank/);
   await local("navigate", { tabId: blank.tabId, url });
   const waiting = assert.rejects(local("computer", { action: "wait", tabId: blank.tabId, duration: 5 }), /closed or detached/);
   await local("tabs_close", { tabId: blank.tabId });
@@ -173,6 +186,7 @@ void app.whenReady().then(async () => {
   await win.loadFile(join(root, "index.html"));
   assert.equal((await remote("tabs_context")).tabs[0].state, "suspended");
   await assert.rejects(remote("read_page"), /suspended/);
+  await assert.rejects(remote("javascript_tool", { action: "javascript_exec", text: "1" }), /suspended/);
   await remote("tabs_select", { tabId: hidden.tabId });
   assert.match(await read(), /Second page/);
   await assert.rejects(remote("form_input", { ref: previousRef, value: "stale" }), /Stale/);

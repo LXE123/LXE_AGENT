@@ -4,15 +4,11 @@ import { interruptible } from "./browser-page";
 type Box = [left: number, top: number, right: number, bottom: number];
 type Regions = Box[] | null;
 
-// Runs in the isolated world. Only normalized rectangles leave the page.
+// Shared by the screenshot and script-result inspections in the isolated world.
 // Remember password fields even if a "show password" button changes their type.
-function collectRegions(): Regions {
+function fieldDetector() {
   const state = globalThis as typeof globalThis & { protectedFields?: WeakSet<Element> };
   const protectedFields = state.protectedFields ??= new WeakSet<Element>();
-  const regions: Box[] = [];
-  const viewport = window.visualViewport;
-  const width = innerWidth / (viewport?.scale ?? 1), height = innerHeight / (viewport?.scale ?? 1);
-  if (!width || !height) return null;
   // Unlabelled card fields may look like order numbers. Use the checksum
   // only as a fallback, never to unmask a field identified by its label.
   function looksLikeCard(value: string) {
@@ -28,7 +24,7 @@ function collectRegions(): Regions {
     return total % 10 === 0;
   }
   type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-  const sensitive = (el: Field) => {
+  return (el: Field) => {
     if (el.type === "password") protectedFields.add(el);
     if (!el.value || el.type === "hidden") return false;
     if (protectedFields.has(el)) return true;
@@ -44,6 +40,14 @@ function collectRegions(): Regions {
     return codeCell || /password|passcode|one.?time.?code|verification.?code|security.?code|\botp|\bpin\b|cvv|cvc|cc-(number|csc|exp)|card.?number|\bssn\b|密码|验证码|卡号|安全码/i.test(label)
       || looksLikeCard(el.value) || /^\d{3}-\d{2}-\d{4}$/.test(el.value.trim());
   };
+}
+
+function collectRegions(sensitive: ReturnType<typeof fieldDetector>): Regions {
+  const regions: Box[] = [];
+  const viewport = window.visualViewport;
+  const width = innerWidth / (viewport?.scale ?? 1), height = innerHeight / (viewport?.scale ?? 1);
+  if (!width || !height) return null;
+  type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
   function cover(x: number, y: number, w: number, h: number) {
     if (w > 0 && h > 0 && x < width && y < height && x + w > 0 && y + h > 0) {
       regions.push([(x - 3) / width, (y - 3) / height, (x + w + 3) / width, (y + h + 3) / height]);
@@ -81,7 +85,47 @@ function collectRegions(): Regions {
   return visit(document, -(viewport?.offsetLeft ?? 0), -(viewport?.offsetTop ?? 0), 0) ? regions : null;
 }
 
-const code = `(${collectRegions.toString()})()`;
+function collectValues(sensitive: ReturnType<typeof fieldDetector>) {
+  const values = new Set<string>();
+  let length = 0;
+  function add(value: string) {
+    if (!value || values.has(value)) return;
+    values.add(value);
+    length += value.length;
+    if (length > 32000 || values.size > 256) throw new Error("Sensitive value inspection limit exceeded");
+  }
+  function visit(root: Document | ShadowRoot, depth: number) {
+    if (depth > 32) throw new Error("Sensitive field nesting limit exceeded");
+    for (const el of root.querySelectorAll("*")) {
+      if (el.shadowRoot) visit(el.shadowRoot, depth + 1);
+      if (el.matches("input,textarea,select")) {
+        const field = el as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+        if (sensitive(field)) add(field.value);
+      }
+      if (el.matches("iframe,frame,object")) {
+        const doc = (el as HTMLIFrameElement).contentDocument;
+        if (doc) visit(doc, depth + 1);
+      }
+    }
+  }
+  visit(document, 0);
+  // A preference cookie such as "theme=1" must not suppress every 1 in the output.
+  for (const pair of document.cookie.split("; ")) {
+    const value = pair.slice(pair.indexOf("=") + 1);
+    add(value.length >= 8 ? value : pair);
+  }
+  return [...values];
+}
+
+const inspectionCode = (fn: typeof collectRegions | typeof collectValues) => `(${fn.toString()})((${fieldDetector.toString()})())`;
+const code = inspectionCode(collectRegions);
+const valueCode = inspectionCode(collectValues);
+
+// Keep these samples local to one tool call. Never include them in diagnostics.
+export function sensitiveValues(wc: WebContents, signal: AbortSignal): Promise<string[]> {
+  signal.throwIfAborted();
+  return interruptible(wc.executeJavaScriptInIsolatedWorld(1004, [{ code: valueCode }]), signal);
+}
 
 // A moving field can land between the two samples. Mask the whole viewport
 // if the reports disagree, and never forward uninspected pixels on failure.

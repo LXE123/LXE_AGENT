@@ -13,7 +13,7 @@ import { browserInput } from "../src/main/gateway/browser-tools";
 import { parseKeys } from "../src/main/manual-tools/browser-keys";
 import type { ManualToolsService } from "../src/main/manual-tools/service";
 
-test("browser MCP validates callers on one shared channel and exposes only nine tools", async () => {
+test("browser MCP validates callers on one shared channel and exposes ten tools", async () => {
   const service = { assertAvailable() {}, browsers: { tabs: () => [] } } as unknown as ManualToolsService;
   const active = new Map(["desktop", "feishu"].map(platform => [platform, new RunHandle({
     session_id: platform, job_id: "t", response_route_id: "route", source: { platform },
@@ -30,8 +30,13 @@ test("browser MCP validates callers on one shared channel and exposes only nine 
     expect(client.instructions).toContain("screenshot");
     expect(client.instructions).not.toMatch(/prefer (read_page|find|ref|screenshots?)\b|cannot see images/i);
     expect(client.instructions).toContain("Logins are shared across the workspace.");
-    expect(client.tools.map(tool => tool.name).sort()).toEqual(["computer", "find", "form_input", "navigate", "read_page",
+    expect(client.instructions).toContain("javascript_tool");
+    expect(client.tools.map(tool => tool.name).sort()).toEqual(["computer", "find", "form_input", "javascript_tool", "navigate", "read_page",
       "tabs_close", "tabs_context", "tabs_create", "tabs_select"]);
+    expect(client.tools.find(tool => tool.name === "javascript_tool")?.inputSchema).toMatchObject({
+      required: ["action", "text"], additionalProperties: false,
+      properties: { tabId: { type: "string" }, action: { enum: ["javascript_exec"] }, text: { type: "string", maxLength: 32000 } },
+    });
     expect(client.tools.find(tool => tool.name === "computer")?.inputSchema).toMatchObject({
       properties: {
         action: { enum: ["left_click", "right_click", "double_click", "triple_click", "hover", "left_click_drag",
@@ -46,8 +51,11 @@ test("browser MCP validates callers on one shared channel and exposes only nine 
       const list = (args = {}) => client.callTool("tabs_context", args, undefined, meta);
       expect(JSON.parse(String((await list()).content[0]?.text))).toEqual({ tabs: [] });
       expect((await list({ sessionId: "other" })).isError).toBe(true);
+      const run = () => client.callTool("javascript_tool", { action: "javascript_exec", text: "1" }, undefined, meta);
+      expect((await run()).content[0]?.text).toContain("No matching browser tab");
       meta["lxe.desktop/caller"].turn_id = "expired";
       expect((await list()).isError).toBe(true);
+      expect((await run()).content[0]?.text).toContain("active turn");
     }
   } finally { await client.close(); }
 }, 15000);
@@ -59,6 +67,16 @@ test("browser refuses malformed and out-of-scope operations", () => {
     ["computer", { action: "screenshot", ref: "id" }], ["computer", { action: "scroll", direction: "down", amount: 0 }],
     ["find", { query: " " }], ["form_input", { ref: "x", value: {} }], ["tabs_select", {}],
   ] as const) expect(() => browserInput(name, args)).toThrow();
+});
+
+test("only javascript_tool accepts page script input and the caller cannot choose a debugger target", () => {
+  const valid = { action: "javascript_exec", text: "await Promise.resolve(1)" };
+  expect(browserInput("javascript_tool", valid)).toEqual(valid);
+  expect(() => browserInput("computer", valid)).toThrow();
+  for (const patch of [{ action: "type" }, { text: " " }, { text: "1".repeat(32001) }, { text: 1 },
+    { sessionId: "other" }, { uniqueContextId: "other" }, { timeout: 0 }, { url: "file:///test" }]) {
+    expect(() => browserInput("javascript_tool", { ...valid, ...patch })).toThrow();
+  }
 });
 
 test("computer validates action-specific targets, bounds and key sequences before dispatch", () => {
@@ -87,7 +105,7 @@ test("computer validates action-specific targets, bounds and key sequences befor
   }
 });
 
-test("real sidebar WebContentsViews support nine browser operations, hidden Feishu tabs and scoped references", async () => {
+test("real sidebar WebContentsViews support ten browser operations, hidden Feishu tabs and scoped references", async () => {
   const root = mkdtempSync(join(tmpdir(), "lxe-browser-mcp-"));
   const source = (path: string) => resolve(import.meta.dirname, path);
   try {
@@ -113,6 +131,7 @@ test("real sidebar WebContentsViews support nine browser operations, hidden Feis
       expect(out).toContain("BROWSER_CAPTURE_OK");
       expect(out).toContain("BROWSER_COMPUTER_OK");
       expect(out).toContain("BROWSER_MASK_OK");
+      expect(out).toContain("BROWSER_JAVASCRIPT_OK");
     } finally { clearTimeout(timer); if (child.exitCode === null) { child.kill(); await child.exited; } }
   } finally { rmSync(root, { recursive: true, force: true, maxRetries: 5 }); }
 }, 90000);

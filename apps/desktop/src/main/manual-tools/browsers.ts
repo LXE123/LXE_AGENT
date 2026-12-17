@@ -4,6 +4,7 @@ import type { BrowserLayout, BrowserMount, BrowserSnapshot, ManualToolEvent } fr
 import { captureBrowserPage } from "./browser-capture";
 import { fitsFrame, type Frame } from "./browser-coordinates";
 import { runBrowserInput } from "./browser-input";
+import { evaluatePage } from "./browser-javascript";
 import type { BrowserInput } from "../gateway/browser-tools";
 import { watchFavicons } from "./favicon";
 import { WindowTabBudget, type TrackedPage } from "./tab-budget";
@@ -35,6 +36,12 @@ export function browserUrl(raw: string): string {
   const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(value) ? value : `https://${value}`);
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new Error("Browser URLs must use HTTP or HTTPS without embedded credentials");
   return url.href;
+}
+
+function assertPageUncovered(tab: Browser) {
+  if (tab.display === "capture" || (tab.budgetPage.visible && tab.display === "hidden")) {
+    throw new Error("The sidebar page is covered. Wait for the overlay to close.");
+  }
 }
 
 export class ManualBrowsers {
@@ -126,14 +133,19 @@ export class ManualBrowsers {
     }
   }
 
+  javascript(tab: Browser, text: string, signal: AbortSignal, check: () => void) {
+    return evaluatePage(tab, text, signal, () => {
+      check();
+      assertPageUncovered(tab);
+    });
+  }
+
   input(tab: Browser, args: BrowserInput, signal: AbortSignal, check: () => void) {
     const window = this.window();
     if (!window || window.isDestroyed() || window.webContents !== tab.owner || !tab.view) {
       throw new Error("Browser tab was closed or detached");
     }
-    if (tab.display === "capture" || (tab.budgetPage.visible && tab.display === "hidden")) {
-      throw new Error("The sidebar page is covered. Wait for the overlay to close.");
-    }
+    assertPageUncovered(tab);
     return runBrowserInput(window, tab, args, signal, check);
   }
 

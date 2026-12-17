@@ -53,6 +53,10 @@ export const browserTools = [
     }, ["action"]),
   tool("form_input", "Replace a text field or select an option by value or label. Pass a boolean for checkboxes. No passwords or file inputs.",
     { tabId, ref, value: { type: ["string", "boolean"], maxLength: 8192 } }, ["ref", "value"]),
+  tool("javascript_tool", "Run JavaScript in the current HTTP(S) page's main frame. Can read and modify the page and make signed-in requests.",
+    { tabId, action: { enum: ["javascript_exec"] },
+      text: { type: "string", maxLength: 32000, description: "Page JavaScript. Top-level await works. End with a JSON-serializable expression to return its value." },
+    }, ["action", "text"]),
 ] satisfies Tool[];
 
 export interface BrowserInput {
@@ -64,7 +68,7 @@ export interface BrowserInput {
   mode?: "tree" | "text";
   depth?: number;
   max_chars?: number;
-  action?: Action;
+  action?: Action | "javascript_exec";
   coordinate?: [number, number];
   start_coordinate?: [number, number];
   region?: [number, number, number, number];
@@ -104,7 +108,7 @@ export function browserInput(name: string, args: Record<string, unknown>): Brows
   }
   if (name === "computer") {
     const { action, ref, coordinate, region, text } = args as BrowserInput;
-    const allowed = fields[action!];
+    const allowed = fields[action as Action];
     for (const key of Object.keys(args)) {
       if (key !== "tabId" && key !== "action" && !allowed.includes(key)) throw new Error(`${action} does not take ${key}`);
     }
