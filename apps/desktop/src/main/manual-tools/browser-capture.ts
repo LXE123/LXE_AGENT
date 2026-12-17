@@ -1,5 +1,6 @@
 import { BaseWindow, type BrowserWindow, type WebContentsView } from "electron";
 import { interruptible } from "./browser-page";
+import { captureMasked } from "./browser-mask";
 
 const CAPTURE_TIMEOUT_MS = 5_000;
 
@@ -64,24 +65,42 @@ export async function captureBrowserPage(window: BrowserWindow, view: WebContent
     `Browser screenshot timed out after ${CAPTURE_TIMEOUT_MS} ms. Try read_page or find for page content.`,
   )), CAPTURE_TIMEOUT_MS);
   const signal = AbortSignal.any([request, lifetime, timeout.signal]);
+  let resized = false;
   try {
     for (;;) {
       signal.throwIfAborted();
       const changed = new AbortController();
       const retry = () => changed.abort();
       const attempt = AbortSignal.any([signal, changed.signal]);
+      if (resized && !view.getVisible()) {
+        // macOS can defer setBounds on a parked view until it becomes
+        // visible. Apply the pending bounds away from the user's window.
+        const restore = borrowView(window, view, true);
+        restore(true);
+      }
       const release = hidden(window) ? borrowView(window, view, false) : undefined;
       // Reattach immediately on restore, and retry a stalled foreground capture
       // on hide. All attempts share the same deadline.
       const stop = watchVisibility(window, retry);
       try {
         if (throttle) wc.setBackgroundThrottling(false);
-        // Wait for the latest input to be painted before reading the surface.
+        // A parked renderer can run animation callbacks while the compositor
+        // still has its previous surface. Invalidate before waiting for paint.
+        if (!view.getVisible()) wc.invalidate();
         await interruptible(wc.executeJavaScriptInIsolatedWorld(1004, [{
           code: "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
         }]), attempt);
         attempt.throwIfAborted();
-        return await interruptible(wc.capturePage(), attempt);
+        if (!release && !view.getVisible()) {
+          await interruptible(wc.capturePage({ x: 0, y: 0, width: 1, height: 1 }), attempt);
+        }
+        const capture = await captureMasked(wc, attempt);
+        const raw = capture.image.getSize(), bounds = view.getBounds();
+        if (Math.abs(raw.height * bounds.width - raw.width * bounds.height) <= 2 * Math.max(bounds.width, bounds.height)) {
+          return capture;
+        }
+        if (resized) throw new Error("Captured image does not match the viewport size. Take a new screenshot.");
+        resized = true;
       } catch (error) {
         if (!changed.signal.aborted) throw error;
       } finally {

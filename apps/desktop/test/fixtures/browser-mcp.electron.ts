@@ -8,6 +8,7 @@ import { executeBrowser } from "../../src/main/gateway/browser-mcp";
 import { checkBrowserOverlays } from "./browser-overlays";
 import { checkHiddenCapture } from "./browser-capture";
 import { checkComputer } from "./browser-computer";
+import { checkBrowserMask } from "./browser-mask";
 
 const root = process.argv[2]!;
 app.setPath("userData", root);
@@ -118,6 +119,7 @@ void app.whenReady().then(async () => {
     await checkBrowserOverlays(win, service.browsers.tabs("local")[0]!,
       () => local("computer", { action: "left_click", tabId, coordinate: [25, 25] }));
   } finally { win.webContents.setBackgroundThrottling(true); }
+  await checkBrowserMask(background.contents!, args => remote("computer", args));
   await checkComputer(win, background, find, (args, signal) => remote("computer", args, signal),
     args => local("computer", { tabId, ...args }), await find("City", local));
   assert.match((await local("read_page", { tabId })).content, /\] p Pari\b/);
@@ -140,6 +142,7 @@ void app.whenReady().then(async () => {
   win.showInactive();
   assert.equal(await js("document.body.dataset.active"), tabId);
   await remote("navigate", { url: url + "two" });
+  await assert.rejects(remote("computer", { action: "left_click", coordinate: [10, 10] }), /new screenshot/);
   assert.match(await read(), /Second page/);
   await assert.rejects(remote("form_input", { ref: city, value: "bad" }), /Stale/);
   await remote("navigate", { url: "back" });

@@ -2,7 +2,7 @@ import { BrowserWindow, Menu, session, WebContentsView, type NavigationEntry, ty
 import { randomUUID } from "node:crypto";
 import type { BrowserLayout, BrowserMount, BrowserSnapshot, ManualToolEvent } from "@lxe/desktop-protocol";
 import { captureBrowserPage } from "./browser-capture";
-import type { Frame } from "./browser-coordinates";
+import { fitsFrame, type Frame } from "./browser-coordinates";
 import { runBrowserInput } from "./browser-input";
 import type { BrowserInput } from "../gateway/browser-tools";
 import { watchFavicons } from "./favicon";
@@ -347,8 +347,7 @@ export class ManualBrowsers {
         return { frame: "data:image/jpeg;base64," + image.toJPEG(80).toString("base64") };
       }).catch(() => ({}));
     }
-    const prior = view.getBounds();
-    if (prior.width !== width || prior.height !== height) delete tab.frame;
+    if (tab.frame && !fitsFrame(tab.frame, width, height)) delete tab.frame;
     view.setBounds({ x, y, width, height });
     view.setBorderRadius(Math.round(Math.min(layout.radius * zoom, width / 2, height / 2)));
     view.setVisible(true);

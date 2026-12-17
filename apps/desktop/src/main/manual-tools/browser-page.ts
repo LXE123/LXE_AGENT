@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { WebContents } from "electron";
 import type { BrowserInput } from "../gateway/browser-tools";
 
+export class CoveredTarget extends Error {}
+
 // A guest can stop responding while a capture or isolated-world call is in flight.
 export async function interruptible<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
   const { promise, reject } = Promise.withResolvers<never>();
@@ -132,7 +134,9 @@ function pageOperation(name: string, args: BrowserInput, revision: number, prefi
       }
       if (!point) throw new Error("Missing input target");
       let hit = document.elementFromPoint(...point);
-      if (element && (!hit || !element.contains(hit))) throw new Error("Element is covered. Read the page again.");
+      if (element && (!hit || !element.contains(hit))) {
+        return { covered: true, error: "Element is covered. Read the page again." };
+      }
       guard(hit);
       while (hit?.shadowRoot) {
         const child: Element | null = hit.shadowRoot.elementFromPoint(...point);
@@ -175,6 +179,7 @@ export async function operatePage(wc: WebContents, name: string, args: BrowserIn
   const data = JSON.stringify([name, args, revision, randomUUID().slice(0, 12), point]);
   const code = `(${pageOperation.toString()})(...${data})`;
   const result = await wc.executeJavaScriptInIsolatedWorld(1004, [{ code }]);
+  if (result?.covered) throw new CoveredTarget(result.error);
   if (result?.error) throw new Error(result.error);
   return result;
 }

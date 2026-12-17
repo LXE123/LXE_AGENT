@@ -4,7 +4,7 @@ import type { BrowserInput } from "../gateway/browser-tools";
 import { currentFrame, framePoint, type Point } from "./browser-coordinates";
 import { borrowView, hidden, watchVisibility } from "./browser-capture";
 import { modifiers, parseKeys } from "./browser-keys";
-import { interruptible, operatePage } from "./browser-page";
+import { CoveredTarget, interruptible, operatePage } from "./browser-page";
 import type { Browser } from "./browsers";
 
 function evaluate(wc: WebContents, code: string, signal: AbortSignal) {
@@ -106,7 +106,6 @@ async function dispatch(tab: Browser, args: BrowserInput, signal: AbortSignal, c
     return interruptible(operatePage(wc, "computer", input, revision, point), signal);
   };
   if (action === "scroll_to") {
-    delete tab.frame;
     return page(args);
   }
   if (action === "type" || action === "key") {
@@ -150,20 +149,36 @@ async function dispatch(tab: Browser, args: BrowserInput, signal: AbortSignal, c
     const { point: [x, y] } = await page(args);
     return [Math.floor(x * zoom), Math.floor(y * zoom)];
   };
-  const end = await target(args.coordinate);
-  const start = args.start_coordinate ? await target(args.start_coordinate) : end;
-  const [x, y] = start;
   const move = ([x, y]: Point, pressed = false) => {
     current();
     wc.sendInputEvent({ type: "mouseMove", x, y, ...(pressed && { button: "left", modifiers: ["leftbuttondown"] }) });
   };
+  // Only retry locating a covered ref. Recompute its position each time,
+  // including after hover, and never replay a press or follow a replacement.
+  async function locate() {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const end = await target(args.coordinate);
+        const start = args.start_coordinate ? await target(args.start_coordinate) : end;
+        if (action !== "hover" && action !== "scroll") {
+          move(start);
+          await page(args, [start[0] / zoom, start[1] / zoom]);
+        }
+        return { start, end };
+      } catch (error) {
+        if (!(error instanceof CoveredTarget) || !args.ref || attempt >= 3) throw error;
+        await delay(200, undefined, { signal });
+      }
+    }
+  }
+  const { start, end } = await locate();
+  const [x, y] = start;
   if (action === "hover") {
     await observed(wc, signal, "mousemove", () => move(end));
     await paint(wc, signal, background);
     return { ok: true };
   }
   if (action === "scroll") {
-    delete tab.frame;
     const dir = args.scroll_direction!;
     const delta = Math.round((args.scroll_amount ?? 3) * 100) * (dir === "up" || dir === "left" ? 1 : -1);
     const horizontal = dir === "left" || dir === "right";
@@ -177,10 +192,8 @@ async function dispatch(tab: Browser, args: BrowserInput, signal: AbortSignal, c
   }
   const button = action === "right_click" ? "right" : "left";
   const count = action === "triple_click" ? 3 : action === "double_click" ? 2 : 1;
-  move(start);
   for (let clickCount = 1; clickCount <= count; clickCount++) {
-    // Hovering or a preceding click can change the hit target.
-    await page(args, [x / zoom, y / zoom]);
+    if (clickCount > 1) await page(args, [x / zoom, y / zoom]);
     if (frame) await currentFrame(tab, signal);
     current();
     let last = start;

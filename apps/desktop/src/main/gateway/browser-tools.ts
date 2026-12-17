@@ -37,14 +37,14 @@ export const browserTools = [
   tool("find", "Find up to 20 visible elements by literal text, label, placeholder or role. Returns element references.",
     { tabId, query: { type: "string", maxLength: 256 } }, ["query"]),
   tool("computer", "Interact with this tab. Clicks, hover and scroll take either ref or coordinate. Use scroll_to for a ref. " +
-    "Coordinates use the full frame reported by the last screenshot, even when scaled. Retake after scrolling, navigating or resizing. " +
+    "Coordinates use the full frame reported by the last screenshot, even when scaled. Retake after navigation, page zoom or significant resizing. " +
     "type inserts text, key sends a sequence. Both can focus a ref. zoom returns a crop without changing the page.",
     { tabId, action: { enum: [...actions] }, ref,
       coordinate: numbers(2, "[x, y] in the screenshot frame. For left_click_drag this is the endpoint."),
       start_coordinate: numbers(2, "Start [x, y] for left_click_drag."),
-      region: numbers(4, "zoom rectangle [left, top, right, bottom] in the full screenshot frame."),
+      region: numbers(4, "zoom rectangle [left, top, right, bottom] in the full viewport image frame. No prior screenshot required for zoom."),
       scale: { type: "number", minimum: 0.1, maximum: 1, description: "Image scale for screenshot and zoom. Default 1." },
-      text: { type: "string", maxLength: 8192, description: "Text to insert or space-separated keys, e.g. Shift+Tab Enter. Clipboard and app shortcuts are unavailable." },
+      text: { type: "string", maxLength: 8192, description: "Text to insert or space-separated keys, e.g. Shift+Tab Enter, F1 through F12, KP_Enter, Ctrl+Shift+Left or punctuation. Clipboard and app shortcuts are unavailable." },
       modifiers: { type: "string", maxLength: 64, description: "Click modifiers joined with +, e.g. ctrl+shift, cmd or alt." },
       repeat: { type: "integer", minimum: 1, maximum: 100, description: "Repeat a key sequence. At most 100 total keystrokes." },
       scroll_direction: { enum: ["up", "down", "left", "right"] },

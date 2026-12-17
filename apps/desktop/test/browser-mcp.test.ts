@@ -75,8 +75,14 @@ test("computer validates action-specific targets, bounds and key sequences befor
   ]) expect(() => browserInput("computer", args)).toThrow();
   expect(browserInput("computer", { action: "type", text: " " }).text).toBe(" ");
   expect(parseKeys("shift+tab Enter", 2).map(k => k.down.keyCode)).toEqual(["Tab", "Enter", "Tab", "Enter"]);
+  expect(parseKeys("Shift+1 Shift+/ + Plus Shift+= ;", 1).map(k => k.char)).toEqual(["!", "?", "+", "+", "+", ";"]);
+  expect(parseKeys("KP_Enter", 1)[0]?.down).toMatchObject({ keyCode: "Enter", modifiers: ["iskeypad"] });
+  expect(parseKeys("F1 F12 Insert Ctrl+Shift+Left", 1).map(k => k.down.keyCode)).toEqual(["F1", "F12", "Insert", "Left"]);
+  const primary = process.platform === "darwin" ? "cmd" : "ctrl";
+  expect(parseKeys(`${primary}+z ${primary}+shift+z ${primary}+b`, 1).every(k => !k.char)).toBe(true);
   expect(() => parseKeys("Tab Enter", 51)).toThrow(/100/);
-  for (const text of ["ctrl+c", "cmd+v", "Shift+Delete", "cmd+q", "ctrl++Enter", "Enter invalid"]) {
+  for (const text of ["ctrl+c", "cmd+v", "Shift+Delete", "cmd+q", "ctrl++Enter", "Enter invalid",
+    "F13", "Alt+F4", "Ctrl+F4", "ctrl+Insert", "Shift+Insert", "Ctrl++", "cmd+"]) {
     expect(() => parseKeys(text, 1)).toThrow();
   }
 });
@@ -106,6 +112,7 @@ test("real sidebar WebContentsViews support nine browser operations, hidden Feis
       expect(out).toContain("BROWSER_OVERLAYS_OK");
       expect(out).toContain("BROWSER_CAPTURE_OK");
       expect(out).toContain("BROWSER_COMPUTER_OK");
+      expect(out).toContain("BROWSER_MASK_OK");
     } finally { clearTimeout(timer); if (child.exitCode === null) { child.kill(); await child.exited; } }
   } finally { rmSync(root, { recursive: true, force: true, maxRetries: 5 }); }
 }, 90000);
