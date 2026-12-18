@@ -27,7 +27,7 @@ export const toolsZh = {
     save: "保存", cancel: "取消", reconnect: "重新连接", reconnecting: "连接中…", details: "查看服务器响应",
     description: "管理向 Agent 提供工具的外部服务。",
   },
-  manualTools: { start: "开始", newTab: "新标签页", newTerminal: "新建终端", terminal: "终端", browser: "浏览器", filesDescription: "浏览此会话工作区里的文件", terminalDescription: "在工作区运行命令", browserDescription: "浏览网页", ended: "终端已结束", reopen: "重新打开", back: "后退", forward: "前进", address: "网页地址", go: "前往", openExternal: "用系统浏览器打开", restorePage: "恢复页面", enterAddress: "输入网址开始浏览" },
+  manualTools: { viewport: "网页尺寸", responsive: "自适应", mobile: "手机", tablet: "平板", temporarySize: "AI 临时尺寸", start: "开始", newTab: "新标签页", newTerminal: "新建终端", terminal: "终端", browser: "浏览器", filesDescription: "浏览此会话工作区里的文件", terminalDescription: "在工作区运行命令", browserDescription: "浏览网页", ended: "终端已结束", reopen: "重新打开", back: "后退", forward: "前进", address: "网页地址", go: "前往", openExternal: "用系统浏览器打开", restorePage: "恢复页面", enterAddress: "输入网址开始浏览" },
 };
 
 export const toolsEn: typeof toolsZh = {
@@ -59,5 +59,5 @@ export const toolsEn: typeof toolsZh = {
     save: "Save", cancel: "Cancel", reconnect: "Reconnect", reconnecting: "Connecting…", details: "View server response",
     description: "Manage external services that provide tools to the agent.",
   },
-  manualTools: { start: "Start", newTab: "New tab", newTerminal: "New terminal", terminal: "Terminal", browser: "Browser", filesDescription: "Browse this session’s workspace", terminalDescription: "Run commands in the workspace", browserDescription: "Browse web pages", ended: "Terminal has ended", reopen: "Reopen", back: "Back", forward: "Forward", address: "Web address", go: "Go", openExternal: "Open in system browser", restorePage: "Restore page", enterAddress: "Enter an address to browse" },
+  manualTools: { viewport: "Viewport", responsive: "Responsive", mobile: "Mobile", tablet: "Tablet", temporarySize: "Temporary agent size", start: "Start", newTab: "New tab", newTerminal: "New terminal", terminal: "Terminal", browser: "Browser", filesDescription: "Browse this session’s workspace", terminalDescription: "Run commands in the workspace", browserDescription: "Browse web pages", ended: "Terminal has ended", reopen: "Reopen", back: "Back", forward: "Forward", address: "Web address", go: "Go", openExternal: "Open in system browser", restorePage: "Restore page", enterAddress: "Enter an address to browse" },
 };

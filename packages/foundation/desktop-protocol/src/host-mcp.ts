@@ -7,6 +7,8 @@ export interface HostMcpManifest {
   title: string;
   description: string;
   enabled: boolean;
+  /** Per-call budget in milliseconds. Omit for the agent's 30 second default. */
+  tool_timeout_ms?: number;
   /** Omission allows all supported conversation sources. An empty list allows none. */
   platforms?: readonly DesktopMcpPlatform[];
 }
@@ -19,12 +21,16 @@ export function parseHostMcpServers(value: unknown): HostMcpManifest[] {
   const names = new Set<string>();
   return value.map((entry, index) => {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)
-      || Object.keys(entry).some(key => !["name", "title", "description", "enabled", "platforms"].includes(key))
+      || Object.keys(entry).some(key => !["name", "title", "description", "enabled", "platforms", "tool_timeout_ms"].includes(key))
       || !validName(entry.name) || typeof entry.title !== "string" || !entry.title.trim()
       || typeof entry.description !== "string" || typeof entry.enabled !== "boolean") {
       throw new Error(`Invalid host_mcp_servers[${index}]`);
     }
-    const { name, title, description, enabled, platforms } = entry;
+    const { name, title, description, enabled, platforms, tool_timeout_ms } = entry;
+    // Larger values overflow JS timers and can accidentally become a 1 ms timeout.
+    if (tool_timeout_ms !== undefined && (!Number.isInteger(tool_timeout_ms) || tool_timeout_ms < 1 || tool_timeout_ms > 2_147_483_647)) {
+      throw new Error(`Invalid host_mcp_servers[${index}].tool_timeout_ms`);
+    }
     if (platforms !== undefined && (!Array.isArray(platforms) || !platforms.every(isDesktopMcpPlatform)
       || new Set(platforms).size !== platforms.length)) {
       throw new Error(`Invalid host_mcp_servers[${index}].platforms`);
@@ -33,7 +39,8 @@ export function parseHostMcpServers(value: unknown): HostMcpManifest[] {
     const namespace = name.replaceAll("-", "_");
     if (names.has(namespace)) throw new Error(`Duplicate Host MCP namespace: ${name}`);
     names.add(namespace);
-    return { name, title, description, enabled, ...(platforms !== undefined && { platforms: [...platforms] }) };
+    return { name, title, description, enabled, ...(platforms !== undefined && { platforms: [...platforms] }),
+      ...(tool_timeout_ms !== undefined && { tool_timeout_ms }) };
   });
 }
 

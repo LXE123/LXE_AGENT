@@ -17,7 +17,7 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 test("host services require injection and reserve their model namespaces on desktop and Feishu", async () => {
-  const manifest = { name: "test_service", title: "Fixture", description: "Test", enabled: false };
+  const manifest = { name: "test_service", title: "Fixture", description: "Test", enabled: false, tool_timeout_ms: 42_000 };
   const managed = collectManagedMcps(root, {}, [scheduler, manifest]);
   for (const name of ["imagegen", "videogen"]) {
     expect(() => collectManagedMcps(root, {}, [{ ...manifest, name }])).toThrow("reserved");
@@ -30,7 +30,8 @@ test("host services require injection and reserve their model namespaces on desk
   expect(merged.errors).toContain(`${path}: unsupported MCP transport: host`);
   expect(merged.errors).toContain('MCP server "test-service" conflicts with the managed test_service service');
   const host = sessionMcpConfig(merged, root, "desktop").servers.find(server => server.name === manifest.name)!;
-  expect(host).toMatchObject({ enabled: true, shared: true, transport: "host", callerMetadataKey: "lxe.desktop/caller" });
+  expect(host).toMatchObject({ enabled: true, shared: true, transport: "host", callerMetadataKey: "lxe.desktop/caller", toolTimeoutMs: 42_000 });
+  expect(managed.find(server => server.name === scheduler.name)?.toolTimeoutMs).toBe(30_000);
   await expect(new OfficialMcpConnector().connect(host)).rejects.toThrow("Host MCP transport unavailable");
   for (const platform of ["desktop", "feishu"]) {
     expect(sessionMcpConfig(merged, root, platform).servers.map(server => server.name))

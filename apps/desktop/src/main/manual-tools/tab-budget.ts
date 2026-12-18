@@ -37,6 +37,7 @@ export function planTabSuspension(
 interface LivePage {
   isLive(): boolean;
   isBusy(): boolean;
+  canSuspend?(): Promise<boolean>;
   suspend(): void;
 }
 
@@ -48,7 +49,8 @@ export interface TrackedPage {
 
 /** One registry and one expiry timer for all browser surfaces in a desktop window. */
 export class WindowTabBudget {
-  private readonly pages = new Map<string, LivePage & { sessionId: string; visible: boolean; lastUsed: number }>();
+  private readonly pages = new Map<string, LivePage & { sessionId: string; visible: boolean; lastUsed: number; retryAt: number }>();
+  private checking = false;
   private readonly selected = new Map<string, { id: string; at: number }>();
   private activeSession?: string;
   private timer?: ReturnType<typeof setTimeout>;
@@ -56,7 +58,7 @@ export class WindowTabBudget {
 
   track(sessionId: string, hooks: LivePage): TrackedPage {
     const id = String(++this.sequence);
-    const page = { ...hooks, sessionId, visible: false, lastUsed: 0 };
+    const page = { ...hooks, sessionId, visible: false, lastUsed: 0, retryAt: 0 };
     this.pages.set(id, page);
     return {
       get visible() { return page.visible; },
@@ -64,6 +66,7 @@ export class WindowTabBudget {
         if (!this.pages.has(id) || page.visible === visible) return;
         page.visible = visible;
         if (visible) {
+          page.retryAt = 0;
           page.lastUsed = ++this.sequence;
           this.activeSession = sessionId;
           this.selected.set(sessionId, { id, at: Date.now() });
@@ -80,17 +83,43 @@ export class WindowTabBudget {
     };
   }
 
-  enforce(): void {
+  private plan() {
     clearTimeout(this.timer);
     const live: BudgetPage[] = [];
+    const now = Date.now();
+    let retry = Infinity;
     for (const [id, page] of this.pages) {
-      if (page.isLive()) live.push({ id, sessionId: page.sessionId, visible: page.visible, lastUsed: page.lastUsed, busy: page.isBusy() });
+      if (!page.isLive()) continue;
+      if (page.retryAt > now) retry = Math.min(retry, page.retryAt);
+      live.push({ id, sessionId: page.sessionId, visible: page.visible, lastUsed: page.lastUsed, busy: page.retryAt > now || page.isBusy() });
     }
-    const { victims, retryAt } = planTabSuspension(live, this.selected, this.activeSession, Date.now());
-    for (const id of victims) this.pages.get(id)?.suspend();
-    if (retryAt !== undefined) {
-      this.timer = setTimeout(() => this.enforce(), Math.max(1, retryAt - Date.now()));
+    const { victims, retryAt } = planTabSuspension(live, this.selected, this.activeSession, now);
+    const next = Math.min(retryAt ?? Infinity, retry);
+    if (Number.isFinite(next) && live.filter(page => !page.visible).length > DETACHED_PAGE_BUDGET) {
+      this.timer = setTimeout(() => this.enforce(), Math.max(1, next - now));
       this.timer.unref();
+    }
+    return victims;
+  }
+
+  enforce(): void {
+    if (this.checking) return;
+    for (const id of this.plan()) {
+      const page = this.pages.get(id);
+      if (!page?.canSuspend) { page?.suspend(); continue; }
+      // Inspect only one candidate at a time. Re-plan after the asynchronous
+      // check: a page may have been selected, replaced or closed in the meantime.
+      this.checking = true;
+      const used = page.lastUsed;
+      void page.canSuspend().catch(() => false).then(safe => {
+        if (this.pages.get(id) !== page || page.lastUsed !== used) return;
+        if (!safe) page.retryAt = Date.now() + 60_000;
+        else if (this.plan()[0] === id) page.suspend();
+      }).finally(() => {
+        this.checking = false;
+        this.enforce();
+      });
+      return;
     }
   }
 }

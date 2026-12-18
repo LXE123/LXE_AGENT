@@ -1,12 +1,25 @@
 import { expect, test } from "bun:test";
 import { parseManualToolCall, parseDashboardRpcCall } from "../src";
-test("manual tool inputs validate bounded terminal writes, dimensions, browser visibility and commands", () => {
+test("manual tool inputs validate bounded terminal writes, dimensions, browser layout and commands", () => {
   const input = { sessionId: "s", id: "tool" };
   expect(parseDashboardRpcCall({ operation: "sessions.create", input: { workspace_id: "workspace" } })).toMatchObject({ operation: "sessions.create" });
   expect(() => parseManualToolCall({ operation: "terminal.create", input: { ...input, cols: 0, rows: 24 } })).toThrow("cols");
   expect(() => parseManualToolCall({ operation: "terminal.write", input: { ...input, data: "界".repeat(22000) } })).toThrow("65536");
-  expect(() => parseManualToolCall({ operation: "browser.visible", input: { ...input, mountSrc: "test", visible: null } })).toThrow("visibility");
+  expect(parseManualToolCall({ operation: "browser.mount", input }).operation).toBe("browser.mount");
+  const layout = { x: 1.5, y: 0, width: 300, height: 250, radius: 10, mode: "live" };
+  const place = (data: unknown, viewId = 1) => parseManualToolCall({ operation: "browser.layout", input: { ...input, viewId, layout: data } });
+  expect(() => place(layout, 0)).toThrow("view");
+  for (const mode of [null, "unknown", ["live"], false]) expect(() => place({ ...layout, mode })).toThrow("layout");
+  for (const mode of ["live", "menu", "capture", "covered", "hidden"]) expect(place({ ...layout, mode }).operation).toBe("browser.layout");
+  for (const width of [NaN, Infinity, -2, "42", 1e9]) expect(() => place({ ...layout, width })).toThrow("width");
+  expect(place(layout).operation).toBe("browser.layout");
   expect(() => parseManualToolCall({ operation: "browser.command", input: { ...input, command: "executeJavaScript" } })).toThrow("command");
-  expect(parseManualToolCall({ operation: "browser.visible", input: { ...input, mountSrc: "test", visible: false } }).operation).toBe("browser.visible");
+  expect(place(null).operation).toBe("browser.layout");
+  const viewport = (size: unknown) => parseManualToolCall({ operation: "browser.viewport", input: { ...input, size } });
+  expect(viewport(null).operation).toBe("browser.viewport");
+  expect(viewport({ width: 375, height: 812 }).operation).toBe("browser.viewport");
+  for (const size of [undefined, {}, { width: 1, height: 0 }, { width: 1.5, height: 1 }, { width: 10000, height: 1 }]) {
+    expect(() => viewport(size)).toThrow("viewport");
+  }
   expect(() => parseManualToolCall({ operation: "terminal.get", input: { id: "x" } })).toThrow("sessionId");
 });

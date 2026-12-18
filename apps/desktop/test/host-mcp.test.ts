@@ -56,7 +56,8 @@ function fixture() {
   const stderr: string[] = [];
   const services = ["first", "second"].map(name => {
     const register = desktopHostMcp({ name, title: name, description: "Test echo.", enabled: true,
-      ...(name === "second" && { platforms: ["desktop"] }) },
+      instructions: `Use ${name} for echoes.\nGuidance for ${name}.`,
+      ...(name === "second" && { platforms: ["desktop"], tool_timeout_ms: 45_000 }) },
       [{ name: "echo", inputSchema: { type: "object" } }], async ({ caller, signal, assertCurrent }) => {
         calls.push(`${name}/${caller.session_id}/${caller.turn_id}`);
         if (caller.session_id === "wait") {
@@ -158,6 +159,10 @@ hostTest("shares two services across concurrent turns while event delivery is bl
   expect(f.eventBlocked).toBe(true);
   expect(result.map(turn => turn.reply)).toEqual(["ok", "ok"]);
   expect(f.opened.sort()).toEqual(["first", "second"]);
+  for (const prompt of f.prompts) {
+    expect(prompt.match(/Guidance for first\./g)).toHaveLength(1);
+    expect(prompt.match(/Guidance for second\./g)).toHaveLength(1);
+  }
   expect(f.calls.sort()).toEqual(["first/one/one-job", "first/two/two-job", "second/one/one-job", "second/two/two-job"]);
   for (const id of ["one", "two"]) {
     expect(f.modelResults.some(text => text.includes("first/" + id) && text.includes("second/" + id))).toBe(true);
@@ -169,14 +174,19 @@ hostTest("shares a channel across platforms and refreshes scoped tools when the 
   await f.run("chat", "remote", "feishu");
   expect(f.prompts.at(-1)).toContain("- mcp__first (codemode)");
   expect(f.prompts.at(-1)).not.toContain("- mcp__second (codemode)");
+  expect(f.prompts.at(-1)).toContain("Guidance for first.");
+  expect(f.prompts.at(-1)).not.toContain("Guidance for second.");
   expect(f.modelResults.at(-1)).toContain("false");
   expect(f.modelResults.at(-1)).toContain("first/chat");
   expect(f.opened).toEqual(["first"]);
   await f.run("chat", "local");
   expect(f.prompts.at(-1)).toContain("- mcp__second (codemode)");
+  expect(f.prompts.at(-1)).toContain("Guidance for second.");
   expect(f.modelResults.at(-1)).toContain("true");
   await f.run("chat", "remote-again", "feishu");
   expect(f.prompts.at(-1)).not.toContain("- mcp__second (codemode)");
+  expect(f.prompts.at(-1)).toContain("Guidance for first.");
+  expect(f.prompts.at(-1)).not.toContain("Guidance for second.");
   expect(f.modelResults.at(-1)).toContain("false");
   expect(f.opened).toEqual(["first", "second"]);
   expect(f.calls).toEqual(["first/chat/remote", "first/chat/local", "first/chat/remote-again"]);
@@ -221,6 +231,8 @@ hostTest("restores an idle session after disabling and re-enabling only one serv
   await f.toggle(false);
   f.code = 'return ["mcp__second__echo" in tools, await tools.mcp__first__echo({})]';
   await f.run("single");
+  expect(f.prompts.at(-1)).not.toContain("Guidance for second.");
+  expect(f.prompts.at(-1)).toContain("Guidance for first.");
   expect(f.modelResults.at(-1)).toContain("false");
   expect(f.modelResults.at(-1)).toContain("first/single");
   expect(f.opened).toHaveLength(2);
@@ -228,6 +240,7 @@ hostTest("restores an idle session after disabling and re-enabling only one serv
   await f.toggle(true);
   f.code = secondCall;
   await f.run("one", "again");
+  expect(f.prompts.at(-1)).toContain("Guidance for second.");
   expect(f.modelResults.at(-1)).toContain("second/one");
   expect(f.opened.sort()).toEqual(["first", "second", "second"]);
 });

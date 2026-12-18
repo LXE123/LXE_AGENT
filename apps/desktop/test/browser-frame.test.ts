@@ -15,7 +15,7 @@ test("window budget counts only live background pages and protects busy and rece
   expect(planTabSuspension(pages, selected, undefined, 110).retryAt).toBe(100 + RECENT_SELECTION_MS);
 });
 
-test("sidebar webview survives menus and restores its history after budget suspension", async () => {
+test("sidebar WebContentsView survives overlays and restores its history after budget suspension", async () => {
   const profile = mkdtempSync(resolve(tmpdir(), "lxe-browser-frame-"));
   try {
     const built = await Bun.build({ entrypoints: [resolve(import.meta.dirname, "fixtures/browser-frame.electron.ts"), resolve(import.meta.dirname, "../src/preload.ts"), resolve(import.meta.dirname, "../src/team-skills-preload.ts")],
@@ -28,7 +28,7 @@ test("sidebar webview survives menus and restores its history after budget suspe
     try {
       const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
       expect(code, stdout + "\n" + stderr).toBe(0);
-      expect(stdout).toContain("BROWSER_FRAME_OK: menu, shared 32/33 budget, catalog and sidebar history, cleanup");
+      expect(stdout).toContain("BROWSER_FRAME_OK: overlays, shared 32/33 budget, catalog and sidebar history, cleanup");
     } finally { clearTimeout(timer); if (child.exitCode === null) { child.kill(); await child.exited; } }
   } finally { rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); }
 }, 120000);

@@ -33,17 +33,25 @@ Harness 在配置文件锁内补齐条目、更新传入的连接字段和简介
 
 ## Host MCP
 
-从业务协议 v35 起，Electron 可以在启动时给 agentcli 提供多个进程内 MCP 服务。Electron 持有服务端实例，agentcli 持有客户端。两端复用现有子进程的标准输入输出，每个服务有自己的逻辑通道。[定时任务](../automations.md#桌面-mcp-接口)通过 `scheduler` 注册，允许桌面和飞书回合使用。
+从业务协议 v35 起，Electron 可以在启动时给 agentcli 提供多个进程内 MCP 服务。Electron 持有服务端实例，agentcli 持有客户端。两端复用现有子进程的标准输入输出，每个服务有自己的逻辑通道。[定时任务](../automations.md#桌面-mcp-接口)与[侧边栏浏览器](../file-preview.md#侧边栏浏览器-mcp)分别注册为 `scheduler` 和 `browser`，各自允许桌面和飞书回合使用。
 
 ### 接入一个服务
 
 1. 在 Electron 中用 [desktopHostMcp](../../../apps/desktop/src/main/gateway/host-mcp.ts) 注册服务清单、MCP 工具声明和调用处理函数。将返回值加入 `DesktopGatewayOptions.hostMcpServers`。依赖 Gateway 实例的服务（如 `scheduler`）在实例创建后、`composition.start()` 前加入同一份清单。两个服务可以各自声明同名工具。
-2. Gateway 把清单放在 `initialize.params.host_mcp_servers`。每项包含 `name`、`title`、`description`、`enabled` 和可选的 `platforms`。清单在本次进程生命周期内固定，重启时重新发送。服务名中的连字符和下划线会映射到相同的工具命名空间。
+2. Gateway 把清单放在 `initialize.params.host_mcp_servers`。每项包含 `name`、`title`、`description`、`enabled` 和可选的 `platforms`、`tool_timeout_ms`。清单在本次进程生命周期内固定，重启时重新发送。服务名中的连字符和下划线会映射到相同的工具命名空间。
 3. agentcli 用当前回合的 `job.source.platform` 筛选服务。首个允许使用该服务的会话触发连接，后续会话共享连接。开关和配置冲突见 [MCP 配置](../../harness/runtime/tools/mcp.md#配置来源与启停开关)。
 
 省略 `platforms` 等同于 `["desktop", "feishu"]`。只允许桌面时写 `["desktop"]`，只允许飞书时写 `["feishu"]`，空数组表示两个平台都不可用。握手时会拒绝重复或未知的平台。这个列表控制服务对哪些回合可见和可调用，`enabled` 控制服务的全局开关。
 
+从业务协议 v36 起，Host MCP 可以用 `tool_timeout_ms` 声明单次工具调用的超时，单位为毫秒，取值为 1 到 2,147,483,647 的整数。agentcli 对未声明的服务沿用 30 秒，包括 `scheduler`。`browser` 声明 45 秒，给最长 30 秒的条件等待留出检查和返回时间。各服务的连接启动超时仍为 10 秒。升级时需同步更新 Electron 和 agentcli。
+
 处理函数收到 `name`、`arguments`、`caller`、`signal` 和 `assertCurrent()`，返回 MCP 的 `CallToolResult`。agentcli 从当前回合生成 `_meta["lxe.desktop/caller"]`，其中包含平台、会话、回合和工具调用 ID。Electron 逐次检查工具名和服务允许的平台，并核对调度器中该会话的活跃回合 ID、真实来源平台及取消状态。服务还要校验具体参数、资源归属和业务权限，把 `signal` 传给可取消操作，异步等待后在写入前调用 `assertCurrent()`。处理函数抛出的异常经脱敏和限长后以工具错误返回。
+
+### 给模型的使用说明
+
+注册 `desktopHostMcp` 时可与 `description` 一起传入可选的 `instructions` 字符串。简介说明服务能做什么，使用说明交代选择工具、复用现有状态和与用户协作的原则。具体参数仍写在工具的 `description` 和 `inputSchema` 中。示例见 [browser 的注册代码](../../../apps/desktop/src/main/gateway/browser-mcp.ts)。
+
+Electron 在 MCP 的 `server/discover` 握手中返回使用说明，Gateway 启动清单保持原样。agentcli 从当前会话的连接读取说明，按[服务目录的规则](../../harness/runtime/tools/mcp.md)加入模型指令。停用、断开或切换到未开放的平台时，新目录不再包含该服务的使用说明。说明是服务级静态文本，所有使用同一连接的会话都能读到，请勿放入账号、页面或其他会话数据。
 
 ### 消息和生命周期
 

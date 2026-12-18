@@ -4,6 +4,7 @@ import { conversationLinkMenuTemplate, type ConversationMenuCommand } from "./ma
 import { WINDOWS_TITLEBAR_COLOURS } from "./main/app-shell/window-options";
 import type { DesktopTitlebarAction } from "@lxe/desktop-protocol";
 import { registerTeamSkillsGuest } from "./main/app-shell/team-skills-view";
+import { browserHostMcp } from "./main/gateway/browser-mcp";
 import { ManualToolsService } from "./main/manual-tools/service";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -379,6 +380,8 @@ async function bootstrap(): Promise<void> {
   await authBrowserHost.start();
   activeAuthBrowserHost = authBrowserHost;
   const desktopGateway: DesktopGateway = new DesktopGateway({
+    hostMcpServers: [browserHostMcp(() => manualTools)],
+    onTurnEnd: (sessionId, turnId) => manualTools?.browsers.endTurn(sessionId, turnId),
     beforeDeleteSession: sessionId => manualTools?.closeSession(sessionId) ?? Promise.resolve(),
     paths,
     config,

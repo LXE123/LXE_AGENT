@@ -51,10 +51,8 @@ void app.whenReady().then(async () => {
   const address = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const js = (code: string) => win.webContents.executeJavaScript(code);
   const click = (selector: string) => js(`document.querySelector(${JSON.stringify(selector)}).click()`);
-  const activeGuest = async () => {
-    const id = await js("(()=>{try{return document.querySelector('.tool-browser-page iframe')?.contentDocument.querySelector('webview')?.getWebContentsId()}catch{return null}})()");
-    return id ? webContents.fromId(id) : undefined;
-  };
+  const activeTab = () => ["a", "b", "isolated"].flatMap(id => service.browsers.tabs(id)).find(tab => tab.budgetPage.visible);
+  const activeGuest = async () => activeTab()?.contents;
   const hasFavicon = () => js("document.querySelector('.file-tabs [aria-selected=true] img')?.naturalWidth === 32");
   const passed: string[] = [];
   try {
@@ -148,7 +146,7 @@ void app.whenReady().then(async () => {
     await delay(600);
     await service.call({ operation: "terminal.write", input: { sessionId: "a", id: terminalId, data: process.platform === "win32" ? "Write-Output ('CTRL_' + 'OK')\r" : "printf '%s%s\\n' 'CTRL_' 'OK'\r" } });
     await wait(() => terminal().output.includes("CTRL_OK"), "Ctrl+C").catch(error => { console.error(JSON.stringify(terminal())); throw error; }); passed.push("resize and Ctrl+C");
-    await click('[aria-label="新标签页"]'); await click('.tools-start-card:nth-child(3) button'); await wait(async () => Boolean(await activeGuest()), "sidebar webview");
+    await click('[aria-label="新标签页"]'); await click('.tools-start-card:nth-child(3) button'); await wait(async () => Boolean(await activeGuest()), "sidebar WebContentsView");
     const externalButton = '[aria-label="用系统浏览器打开"]';
     assert.equal(await js(`document.querySelector(${JSON.stringify(externalButton)}).disabled`), true);
     const browserId = await js("JSON.parse(localStorage.getItem('lxe.file-preview.v1.a')).active");
@@ -194,13 +192,49 @@ void app.whenReady().then(async () => {
     await js("window.toolsFixture.setSession('a')");
     await wait(async () => (await activeGuest())?.id === wc.id, "switch back to the same live page");
     assert.equal(await wc.executeJavaScript("document.querySelector('#entry').value"), "unfinished draft");
-    await js("window.toolsFixture.setModal(true)");
-    assert.equal((await activeGuest())?.id, wc.id);
-    await js("window.toolsFixture.setModal(false)");
+    const view = activeTab()!.view!;
+    await wait(() => view.getVisible() && view.getBounds().x >= 0, "active native view");
+    await js(`document.querySelector('nav [aria-haspopup="menu"]').style.float = "left";
+      window.toolsFixture.setMenu(true)`);
+    await wait(() => activeTab()?.display === "menu", "menu outside the browser");
+    assert(view.getVisible());
+    await wc.executeJavaScript("window.presses=0; document.addEventListener('click', () => presses++); void 0");
+    for (const type of ["mouseDown", "mouseUp"] as const) {
+      wc.sendInputEvent({ type, x: 20, y: 20, button: "left", clickCount: 1 });
+    }
+    await wait(() => js(`document.querySelector('nav [aria-haspopup="menu"]').getAttribute("aria-expanded") === "false"`), "menu dismissed by guest");
+    assert.equal(await wc.executeJavaScript("presses"), 1);
+    await js(`document.querySelector('nav [aria-haspopup="menu"]').style.float = "right"`);
+    passed.push("guest click dismisses a non-overlapping Dashboard menu exactly once");
+    for (const layer of ["Modal", "Menu"]) {
+      await js("window.toolsFixture.set" + layer + "(true)");
+      await wait(() => !view.getVisible(), "native view covered by " + layer);
+      await wait(() => js("document.querySelector('.tool-browser-page').style.backgroundImage.startsWith('url(')"), "static background for " + layer);
+      assert.equal((await activeGuest())?.id, wc.id);
+      await js("window.toolsFixture.set" + layer + "(false)");
+      await wait(() => view.getVisible(), "native view restored after " + layer);
+      await wait(() => js("document.querySelector('.tool-browser-page').style.backgroundImage === ''"), "clear frame after " + layer);
+    }
+    const [x, y] = await js("(() => { const r = document.querySelector('.file-preview-resizer').getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)] })()");
+    win.focus();
+    win.webContents.focus();
+    const start = view.getBounds();
+    win.webContents.sendInputEvent({ type: "mouseDown", x, y, button: "left", clickCount: 1 });
+    for (const delta of [-20, -40, -60, -30, 0, 20, 40]) {
+      win.webContents.sendInputEvent({ type: "mouseMove", x: x + delta, y, button: "left", modifiers: ["leftButtonDown"] });
+      await delay(30);
+    }
+    win.webContents.sendInputEvent({ type: "mouseUp", x: x + 40, y, button: "left", clickCount: 1 });
+    await wait(() => view.getBounds().width === start.width - 40 && view.getBounds().x === start.x + 40, "drag across the native view");
     win.setSize(1000, 700); win.webContents.setZoomFactor(1.25);
-    await wait(() => js("document.querySelector('.tool-browser-page iframe')?.getBoundingClientRect().width > 100"), "webview layout after resize and zoom");
-    passed.push("live page survives switching, dialog, resize and zoom");
-    await wc.executeJavaScript("document.querySelector('#download').click()"); await wait(() => service.browsers.get("a", browserId)?.error.includes("Downloads are disabled"), "download denied"); passed.push("downloads blocked");
+    await wait(async () => {
+      const [x, y, right, bottom] = await js("(() => { const r = document.querySelector('.tool-browser-page').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(n => Math.round(n * 1.25)); })()");
+      const bounds = view.getBounds();
+      return x === bounds.x && y === bounds.y && right === x + bounds.width && bottom === y + bounds.height;
+    }, "native view layout after resize and zoom");
+    assert.equal(await wc.executeJavaScript("document.querySelector('#entry').value"), "unfinished draft");
+    passed.push("live page survives switching, dialog, menu, drag, resize and zoom");
+    await wc.executeJavaScript("document.querySelector('#download').click()"); await wait(() => service.browsers.get("a", browserId)?.warning?.includes("Downloads are disabled"), "download denied"); passed.push("downloads blocked");
     await assert.rejects(service.call({ operation: "browser.navigate", input: { sessionId: "a", id: browserId, url: "file:///etc/passwd" } }), /HTTP/);
     await assert.rejects(service.call({ operation: "terminal.write", input: { sessionId: "b", id: terminalId, data: "no" } }), /another session/); passed.push("ownership and URL checks");
     const tabCount = () => js("document.querySelectorAll('.file-tabs [role=tab]').length");
@@ -224,9 +258,10 @@ void app.whenReady().then(async () => {
       target.sendInputEvent({ type: "keyUp", keyCode: "R", modifiers });
     };
     win.focus();
+    win.webContents.focus();
     await wait(() => js(`document.querySelector('.browser-toolbar input').value === ${JSON.stringify(new URL(address).host)}`), "address shows the committed host");
     await js("document.querySelector('.browser-toolbar input').focus()");
-    assert.equal(await js("document.querySelector('.browser-toolbar input').value"), address + "/popup");
+    await wait(() => js(`document.querySelector('.browser-toolbar input').value === ${JSON.stringify(address + "/popup")}`), "focused address shows the complete URL");
     await js("window.refreshTestMarker = true");
     await wc.executeJavaScript("window.refreshTestMarker = true");
     win.webContents.focus();
