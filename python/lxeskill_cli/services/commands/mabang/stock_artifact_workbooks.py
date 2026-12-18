@@ -31,7 +31,7 @@ def _invalid(message: str) -> erp.PurchaseBatchClientError:
 
 def _source(line, detail, metadata) -> Source:
     supplier = snapshot_fields._snapshot_text(line.get("supplier_name"), field="supplier_name")
-    model = snapshot_fields._snapshot_text(line.get("model"), field="model")
+    model = erp._inventory_document_model(detail, snapshot_fields._snapshot_text(line.get("model"), field="model"))
     contract = snapshot_fields._snapshot_text(detail.get("source_contract_no"), field="source_contract_no")
     price = snapshot_fields._snapshot_decimal(
         detail.get("historical_tax_unit_price"), field="historical_tax_unit_price"

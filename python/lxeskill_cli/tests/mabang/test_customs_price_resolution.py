@@ -195,6 +195,37 @@ def test_same_model_and_price_group_by_purchase_contract(setup, second_contract,
     output.close()
 
 
+def test_print_source_models_for_shipped_stock_and_keep_plan_model(setup):
+    args, erp, *_ = setup
+    _prices(Path(args["input_xlsx"][0]), [
+        (2, "A", "15.4", "22", {"A": 375}, "carryover"),
+        (3, "A", "16", "22", {"A": 125}, "current_purchase"),
+    ])
+    lots = [
+        {**_source("old1", "C1", 300, "15.4"), "source_contract_model": "PG5-42-01"},
+        {**_source("old2", "C1", 75, "15.4"), "source_contract_model": "PG5-42-02"},
+        _source("new", "C2", 125, "16", kind="current_purchase"),
+    ]
+    erp["shipments"][0]["lines"] = [_line("A", "ZYZ-22", lots)]
+    _write_template(Path(args["template_xlsx"]), customs_detail_blocks=3)
+    preview = cli.preview(args)
+    assert preview["can_generate"], preview["issues"]
+    assert [(r["model"], r["actual_quantity"]) for r in preview["model_summary"]] == [("ZYZ-22", "500")]
+    result = cli.fill(preview["preview_path"])
+    assert result["total_amount"] == 11000
+    expected = ["PG5-42-01", "PG5-42-02", "ZYZ-22"]
+    report = load_workbook(result["validation_report_xlsx"], data_only=True)
+    for sheet in ("SKU数量与来源", "售价匹配"):
+        assert [r[2] for r in report[sheet].iter_rows(min_row=2, values_only=True)] == expected
+    report.close()
+    workbook = load_workbook(result["output_xlsx"])
+    sheet = workbook["申报要素"]
+    header = cli.template._find_target_header_row(sheet)
+    assert [sheet.cell(header + i, 6).value for i in (1, 2, 3)] == expected
+    assert [int(workbook["报关单"].cell(row, 7).value) for row in (22, 25, 28)] == [300, 75, 125]
+    workbook.close()
+
+
 def test_contract_split_counts_toward_template_limit(setup):
     args, erp, *_ = setup
     sources = [_source(f"lot-{i}", f"C{i}", 1, "2") for i in range(51)]
@@ -314,11 +345,12 @@ def test_multi_sp_same_model_same_price_stays_separate(setup, monkeypatch):
     assert final["row_count"] == 4 and final["total_amount"] == 1820 and final["box_count"] == 2
 
 
-def test_pre_contract_preview_requires_fresh_confirmation(setup):
+@pytest.mark.parametrize("schema", ["lxe.customs.preview.v1", "lxe.customs.preview.v2"])
+def test_old_preview_requires_fresh_confirmation(setup, schema):
     args, _, _, calls, _ = setup
     path = Path(cli.preview(args)["preview_path"])
     data = json.loads(path.read_bytes())
-    data["schema"] = "lxe.customs.preview.v1"
+    data["schema"] = schema
     serialized = cli._json(data).encode()
     previous = path.with_name(hashlib.sha256(serialized).hexdigest() + ".json")
     previous.write_bytes(serialized)
