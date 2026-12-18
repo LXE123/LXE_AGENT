@@ -65,7 +65,9 @@ test("background browser operations preserve the current file, collapsed view an
   expect(presentBrowserTab(parked, tab, true)).toBe(parked);
   expect(dismissBrowserTab(parked, tab.key)).toEqual({ ...start, shown: false });
   expect(dismissBrowserTab(parked, "file")).toBe(parked);
-  const selected = presentBrowserTab(parked, tab, false);
+  const collapsed = presentBrowserTab(parked, tab, false, false);
+  expect(collapsed).toMatchObject({ active: tab.key, shown: false });
+  const selected = presentBrowserTab(collapsed, tab, false, true);
   expect(selected).toMatchObject({ active: tab.key, shown: true });
   expect(selected.tabs).toHaveLength(2);
   expect(dismissBrowserTab(selected, tab.key)).toEqual(start);

@@ -12,8 +12,14 @@ const unbind = bindBrowserLayouts((session, update) => {
 });
 window.addEventListener("leave-conversations", unbind, { once: true });
 watchBrowserTabs(api, "Browser");
+window.addEventListener("collapse", () => {
+  layouts.get("local")!.shown = false;
+  hide?.();
+  hide = undefined;
+});
 api.subscribe(event => {
   if (event.kind !== "browser.present" || event.mount.sessionId !== "local" || event.background) return;
+  if (!layouts.get("local")?.shown) return;
   const mount = event.mount;
   hide?.();
   const fail = (error?: unknown) => { throw new Error(String(error ?? "unexpected stale view")); };

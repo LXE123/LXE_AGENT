@@ -1405,7 +1405,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       let live;
       window.lxe.tools = { subscribe: () => () => {}, call: async ({operation, input}) => {
         if (operation === 'browser.create') return live ??= { ...input, viewId: 42, title: 'Docs' };
-        if (operation === 'browser.get') return live;
+        if (operation === 'browser.mount') return live;
         if (operation === 'browser.viewport') window.chosenViewport = input;
         if (operation === 'browser.layout') { window.browserLayout = input; return {}; }
       } }; void 0;`);

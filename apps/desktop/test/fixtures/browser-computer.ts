@@ -121,7 +121,7 @@ export async function checkComputer(win: BrowserWindow, tab: Browser, find: (lab
   } finally { wc.sendInputEvent = send; }
   assert.equal(mouseUps, 1);
   assert.equal(tab.view?.getVisible(), false);
-  assert.equal(wc.getBackgroundThrottling(), true);
+  assert.equal(wc.getBackgroundThrottling(), false);
   assert.equal(BaseWindow.getAllWindows().length, 1);
   await run({ action: "scroll", coordinate: point(75, 300), scroll_direction: "right", scroll_amount: 2 });
   await wait("box.scrollLeft>0 && scrollY===0");

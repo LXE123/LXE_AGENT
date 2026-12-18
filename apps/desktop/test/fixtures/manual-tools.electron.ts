@@ -234,7 +234,7 @@ void app.whenReady().then(async () => {
     }, "native view layout after resize and zoom");
     assert.equal(await wc.executeJavaScript("document.querySelector('#entry').value"), "unfinished draft");
     passed.push("live page survives switching, dialog, menu, drag, resize and zoom");
-    await wc.executeJavaScript("document.querySelector('#download').click()"); await wait(() => service.browsers.get("a", browserId)?.error.includes("Downloads are disabled"), "download denied"); passed.push("downloads blocked");
+    await wc.executeJavaScript("document.querySelector('#download').click()"); await wait(() => service.browsers.get("a", browserId)?.warning?.includes("Downloads are disabled"), "download denied"); passed.push("downloads blocked");
     await assert.rejects(service.call({ operation: "browser.navigate", input: { sessionId: "a", id: browserId, url: "file:///etc/passwd" } }), /HTTP/);
     await assert.rejects(service.call({ operation: "terminal.write", input: { sessionId: "b", id: terminalId, data: "no" } }), /another session/); passed.push("ownership and URL checks");
     const tabCount = () => js("document.querySelectorAll('.file-tabs [role=tab]').length");

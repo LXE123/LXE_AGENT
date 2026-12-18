@@ -55,15 +55,19 @@ export class BrowserEmulation {
   private applied?: Applied;
   private pending: Promise<void> | undefined;
   private pane: Pane | undefined;
+  private rollbackOwner: { turn: string } | undefined;
   scheme: Scheme | undefined;
 
   get size() { return this.agent ? this.agent.size : this.manual; }
+  get syncing() { return !!this.pending; }
   get active() { return !!(this.size || this.scheme); }
   get scale() { return this.applied && !this.applied.lifetime.aborted ? this.applied.scale : 1; }
 
   change(size: BrowserSize | null | undefined, turn?: string, scheme?: Scheme) {
     const manual = this.manual, agent = this.agent, color = this.scheme, notice = this.viewportResetNotice;
+    const owner = agent ?? notice;
     if (size !== undefined) {
+      this.rollbackOwner = owner;
       this.viewportResetNotice = undefined;
       const viewport: BrowserViewport | undefined = size ? {
         width: size.width, height: size.height, mobile: size.width < 768, source: turn ? "agent" : "user",
@@ -79,15 +83,17 @@ export class BrowserEmulation {
     return () => {
       // A late failure cannot undo a newer selection or a turn reset.
       if (size !== undefined && this.agent === wanted && this.manual === selected) {
-        this.agent = agent;
+        this.agent = owner === this.rollbackOwner ? agent : undefined;
         this.manual = manual;
-        this.viewportResetNotice = notice;
+        this.viewportResetNotice = owner === this.rollbackOwner ? notice : undefined;
       }
       if (scheme && this.scheme === scheme) this.scheme = color;
     };
   }
 
   reset(turn?: string) {
+    // A pending manual change can temporarily hide this turn's agent size.
+    if (!turn || this.rollbackOwner?.turn === turn) this.rollbackOwner = undefined;
     if (!turn || this.viewportResetNotice?.turn === turn) this.viewportResetNotice = undefined;
     if (!this.agent || (turn && this.agent.turn !== turn)) return false;
     this.agent = undefined;

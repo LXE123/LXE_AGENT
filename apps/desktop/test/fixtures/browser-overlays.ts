@@ -26,7 +26,7 @@ export async function checkBrowserOverlays(win: BrowserWindow, tab: Browser, cli
   await wc.executeJavaScript(`window.clicks=0;
     const button=document.createElement("button");
     button.style.cssText="position:fixed;inset:0 auto auto 0;width:50px;height:50px";
-    button.onclick=()=>window.clicks++; document.body.append(button);
+    button.textContent="Probe"; button.onclick=()=>window.clicks++; document.body.append(button);
     new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`);
   assert(await wc.executeJavaScript("document.elementFromPoint(25,25) === button"));
   const capture = wc.capturePage.bind(wc);
@@ -75,21 +75,22 @@ export async function checkBrowserOverlays(win: BrowserWindow, tab: Browser, cli
   await js(modal);
   await wait(() => tab.display === "capture", "modal backdrop");
   assert(view.getVisible());
-  await assert.rejects(click(), /covered/);
   press();
   await js("modal.close()");
   await wait(() => tab.display === "live", "quick close");
   resume();
   await delay(100);
   assert.equal(await wc.executeJavaScript("clicks"), 1);
-  await wc.executeJavaScript("button.remove()");
   assert(view.getVisible());
   assert.equal(await js(frame), "");
 
   wc.capturePage = async () => { throw new Error("test capture failure"); };
   await js("modal.showModal()");
   await wait(() => !view.getVisible(), "hide after capture failure");
-  await assert.rejects(click(), /covered/);
+  wc.capturePage = capture;
+  await click();
+  assert.equal(await wc.executeJavaScript("clicks"), 2);
+  await wc.executeJavaScript("button.remove()");
   assert.equal(await js(frame), "");
   await js("modal.remove()");
   await restore();

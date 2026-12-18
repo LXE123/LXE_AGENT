@@ -23,7 +23,7 @@ export function watchBrowserTabs(api: ManualToolsBridge, label: string) {
       const { mount, background } = event;
       update(mount.sessionId, layout => presentBrowserTab(layout, {
         key: mount.id, kind: "browser", name: mount.title || label, url: mount.url,
-      }, background));
+      }, background, event.reveal));
     } else if (event.kind === "browser.open") {
       // A popup is mounted lazily on selection. A hidden opener must not replace the current view.
       update(event.sessionId, layout => presentBrowserTab(layout, {

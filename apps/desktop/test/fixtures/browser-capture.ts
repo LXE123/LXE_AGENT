@@ -13,7 +13,7 @@ export async function checkHiddenCapture(win: BrowserWindow, tab: Browser, activ
     assert(win.contentView.children.includes(view));
     assert.equal(tab.contents, wc);
     assert.equal(view.getVisible(), false);
-    assert.equal(wc.getBackgroundThrottling(), true);
+    assert.equal(wc.getBackgroundThrottling(), false);
     assert(!tab.operating);
     assert(win.contentView.children.includes(activeView));
     assert(activeView.getVisible());

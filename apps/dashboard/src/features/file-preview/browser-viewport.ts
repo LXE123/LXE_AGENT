@@ -22,7 +22,7 @@ export function bindBrowserViewport(
     const hide = () => {
       if (generation !== current) return;
       cancel();
-      void place({ ...layout, mode: "hidden" });
+      void place({ ...layout, mode: "covered" });
     };
     // A slow compositor or a failed decode must not keep a native view on top
     // of a dialog. The host blocks input from the start of capture.
@@ -48,7 +48,7 @@ export function bindBrowserViewport(
       const result = await send(layout);
       if (current !== generation) return;
       if (!result) { expired(); return; }
-      if (layout.mode !== "hidden" && element.style.backgroundImage) frame = requestAnimationFrame(clear);
+      if (layout.mode !== "covered" && element.style.backgroundImage) frame = requestAnimationFrame(clear);
     } catch (cause) { if (current === generation) fail(cause); }
   }
 

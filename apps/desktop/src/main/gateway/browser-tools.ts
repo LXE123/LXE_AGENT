@@ -29,7 +29,8 @@ export const browserTools = [
   tool("tabs_context", "List this conversation's sidebar browser tabs, selection, visibility, page state and whether they can be closed.", {}),
   tool("tabs_create", "Create a sidebar tab in this chat. Pass background=true to leave the current view untouched.",
     { url, background: { type: "boolean" } }),
-  tool("tabs_select", "Select and if necessary resume a tab in this chat without switching conversations.", { tabId }, ["tabId"]),
+  tool("tabs_select", "Select or resume a tab in this chat. Keeps a collapsed sidebar closed unless handoff is true. Check paneState before asking the user to act.",
+    { tabId, handoff: { type: "boolean", description: "Ask to show the page for the user to see or use, even if selected. Never switches conversations or raises the window." } }, ["tabId"]),
   tool("tabs_close", "Close an agent-created tab in this chat.", { tabId }, ["tabId"]),
   tool("resize_window", "Emulate a viewport in one tab. Use mobile (375x812), tablet (768x1024), desktop (restore responsive sizing), or both width and height in CSS pixels. Widths below 768 emulate Android Chrome and touch capability. Reload explicitly for load-time checks. colorScheme sets prefers-color-scheme independently.",
     { tabId, preset: { enum: ["mobile", "tablet", "desktop"] },
@@ -91,6 +92,7 @@ export interface BrowserInput {
   requestId?: string;
   limit?: number;
   background?: boolean;
+  handoff?: boolean;
   ref?: string;
   query?: string;
   ref_id?: string;

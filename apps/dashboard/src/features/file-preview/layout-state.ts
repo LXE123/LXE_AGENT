@@ -74,8 +74,8 @@ export function openToolTab(state: PreviewLayout, tab: PreviewTab): PreviewLayou
   return openTab({ ...state, tabs: state.active === "start" ? state.tabs.filter(item => item.key !== "start") : state.tabs }, tab);
 }
 
-export function presentBrowserTab(state: PreviewLayout, tab: PreviewTab, background: boolean): PreviewLayout {
-  if (!background) return openToolTab(state, tab);
+export function presentBrowserTab(state: PreviewLayout, tab: PreviewTab, background: boolean, reveal = true): PreviewLayout {
+  if (!background) return { ...openToolTab(state, tab), shown: reveal || state.shown };
   if (state.tabs.some(item => item.key === tab.key)) return state;
   return { ...state, tabs: [...state.tabs, tab], active: state.active || tab.key };
 }

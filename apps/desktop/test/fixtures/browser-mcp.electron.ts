@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { ManualToolsService } from "../../src/main/manual-tools/service";
 import { registerTeamSkillsGuest } from "../../src/main/app-shell/team-skills-view";
 import { executeBrowser } from "../../src/main/gateway/browser-mcp";
+import { checkLifecycle } from "./browser-lifecycle";
 import { checkBrowserOverlays } from "./browser-overlays";
 import { checkHiddenCapture } from "./browser-capture";
 import { checkComputer } from "./browser-computer";
@@ -20,7 +21,8 @@ app.setPath("userData", root);
 if (process.platform === "win32") app.disableHardwareAcceleration();
 app.on("window-all-closed", () => {});
 const server = createServer((req, res) => {
-  if (req.url === "/stall") return;
+  if (req.url === "/stall" || req.url === "/late") return;
+  if (req.url === "/redirect") return res.writeHead(302, { Location: "/two" }).end();
   if (req.url === "/data") return res.end(JSON.stringify({ signedIn: req.headers.cookie?.includes("profile=shared") }));
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.end(`<!doctype html><title>Fixture</title><body style="background:#447799;height:3000px">
@@ -119,7 +121,7 @@ void app.whenReady().then(async () => {
   const pixels = image.toBitmap();
   assert(pixels[0] > pixels[2], "expected a blue page, not a blank screenshot");
   assert.equal(background.view?.getVisible(), false);
-  assert.equal(background.contents?.getBackgroundThrottling(), true);
+  assert.equal(background.contents?.getBackgroundThrottling(), false);
   await background.contents!.executeJavaScript("document.body.style.background = '#ee4411'");
   const repaint = (await remote("computer", { action: "screenshot" })).toBitmap();
   assert(repaint[2] > repaint[0], "the second capture must include the background repaint");
@@ -128,8 +130,18 @@ void app.whenReady().then(async () => {
   win.webContents.setBackgroundThrottling(false);
   try {
     await checkBrowserOverlays(win, service.browsers.tabs("local")[0]!,
-      () => local("computer", { action: "left_click", tabId, coordinate: [25, 25] }));
+      async () => {
+        assert.equal((await local("tabs_context")).tabs[0].paneState, "covered");
+        await local("javascript_tool", { tabId, action: "javascript_exec", text: "window.checked = true" });
+        await local("form_input", { tabId, ref: await find("City", local), value: "test" });
+        await local("form_input", { tabId, ref: await find("City", local), value: "" });
+        await local("computer", { action: "left_click", tabId, ref: await find("Probe", local) });
+      });
   } finally { win.webContents.setBackgroundThrottling(true); }
+  await js("window.dispatchEvent(new Event('collapse'))");
+  assert.equal((await local("tabs_select", { tabId })).paneState, "hidden");
+  assert.equal((await local("tabs_select", { tabId, handoff: true })).paneState, "displayed");
+  await checkLifecycle(win, root, url, server);
   await checkBrowserMask(background.contents!, args => remote("computer", args));
   await checkComputer(win, background, find, (args, signal) => remote("computer", args, signal),
     args => local("computer", { tabId, ...args }), await find("City", local));

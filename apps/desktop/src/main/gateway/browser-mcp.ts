@@ -10,13 +10,13 @@ import { waitForPage } from "../manual-tools/browser-wait";
 import { browserInput, browserTools, conditionalWait } from "./browser-tools";
 import { desktopHostMcp, type DesktopToolCall } from "./host-mcp";
 
-function describe(tab: Browser) {
+function describe(tab: Browser, paneState: string) {
   const { id, title, url, error, canGoBack, canGoForward } = tab.snapshot;
   const state = !tab.contents ? "suspended" : error ? "error"
     : !url ? "blank" : tab.ready && !tab.restoring && !tab.contents.isLoadingMainFrame() ? "ready" : "loading";
   const { viewport, colorScheme, viewportError } = tab.snapshot;
   return { tabId: id, title: title.slice(0, 512), url, state, selected: !!tab.selected, viewport, colorScheme, viewportError,
-    visible: tab.budgetPage.visible, canClose: !!tab.agentCreated, canGoBack, canGoForward, error: error || undefined };
+    paneState, visible: paneState === "displayed", warning: tab.snapshot.warning, canClose: !!tab.agentCreated, canGoBack, canGoForward, error: error || undefined };
 }
 
 function json(value: unknown): CallToolResult {
@@ -58,7 +58,9 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
   const args = browserInput(name, request.arguments);
   const { browsers } = service;
   const waiting = conditionalWait(args);
-  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(waiting ? 35_000 : 24_000)]);
+  const deadline = AbortSignal.timeout(waiting ? 35_000 : 24_000);
+  const signal = AbortSignal.any([request.signal, deadline]);
+  const summary = (tab: Browser) => describe(tab, browsers.paneState(tab));
   function check() {
     signal.throwIfAborted();
     request.assertCurrent();
@@ -66,14 +68,14 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
   }
   check();
   const tabs = browsers.tabs(sessionId);
-  if (name === "tabs_context") return json({ tabs: tabs.map(describe) });
+  if (name === "tabs_context") return json({ tabs: tabs.map(summary) });
   const history = args.url === "back" || args.url === "forward" || args.url === "reload" ? args.url : undefined;
   const create = name === "tabs_create" || (name === "navigate" && !args.tabId && !tabs.length && !history);
   let target = args.tabId ? tabs.find(tab => tab.snapshot.id === args.tabId)
     : tabs.find(tab => tab.selected) ?? (tabs.length === 1 ? tabs[0] : undefined);
   if (create) {
     const id = `browser:${randomUUID()}`;
-    const mount = await service.call({ operation: "browser.create", input: { sessionId, id, ...(args.url && { url: args.url }) } }) as BrowserMount;
+    const mount = await service.call({ operation: "browser.create", input: { sessionId, id, ...(args.url && { url: args.url }) } }, { signal, check }) as BrowserMount;
     try {
       check();
       target = browsers.presentCreated(mount, !!args.background);
@@ -92,9 +94,18 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
   if (tab.operating) throw new Error("Another browser operation is in progress on this tab");
   tab.operating = true;
   try {
-    if (name === "tabs_select") browsers.resume(tab);
+    if (name === "tabs_select") browsers.resume(tab, !!args.handoff);
     const ticket = tab.contents;
     if (!ticket) throw new Error("Tab is suspended. Resume it with tabs_select.");
+    tab.activity.begin(ticket);
+    const original = tab.revision, initialLoad = tab.navigation;
+    function sameDocument() {
+      attached();
+      if (tab.snapshot.error) throw new Error(tab.snapshot.error);
+      if (original !== tab.revision || initialLoad !== tab.navigation || !tab.ready || tab.restoring || ticket!.isLoadingMainFrame()) {
+        throw new Error("Page changed or is loading. Inspect the page again before acting.");
+      }
+    }
     function attached() {
       check();
       if (tab.contents !== ticket || tab.owner.isDestroyed() || tab.contents?.isDestroyed()) {
@@ -112,39 +123,44 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
       return result;
     }
     // Wait for the selected document even when the native view already exists.
-    async function ready(document: boolean, previous?: number) {
+    async function ready(document: boolean, navigation?: Browser["navigation"]) {
       for (;;) {
         attached();
+        if (navigation?.failure) throw new Error(navigation.failure);
+        if (navigation && tab.navigation !== navigation) {
+          if (navigation.committed) return ticket!;
+          throw new Error("Navigation was replaced before the target page committed. Check the tab before retrying.");
+        }
         if (document && tab.snapshot.error) throw new Error(tab.snapshot.error);
         const wc = tab.contents;
         if (wc && !tab.restoring && (!document ||
-          (tab.ready && tab.revision !== previous && !wc.isLoadingMainFrame() && /^https?:/.test(wc.getURL())))) return wc;
+          (tab.ready && (!navigation || navigation.committed) && !wc.isLoadingMainFrame() && /^https?:/.test(wc.getURL())))) return wc;
         await delay(30, undefined, { signal });
       }
     }
     if (create || name === "tabs_select") {
-      await ready(!!tab.snapshot.url);
-      return json(describe(tab));
+      await ready(!!tab.snapshot.url, create ? initialLoad : undefined);
+      attached();
+      if (args.handoff && tab.snapshot.url) {
+        const until = performance.now() + 750;
+        while (browsers.paneState(tab) === "hidden" && performance.now() < until) {
+          await delay(25, undefined, { signal });
+          attached();
+        }
+      }
+      return json(summary(tab));
     }
     if (name === "navigate") {
       const wc = await ready(false);
       attached();
-      const before = tab.revision;
       if (history) {
         if (history === "back" && !wc.navigationHistory.canGoBack()) throw new Error("No previous history entry");
         if (history === "forward" && !wc.navigationHistory.canGoForward()) throw new Error("No next history entry");
         if (history === "reload" && !tab.snapshot.url) throw new Error("No page to reload");
         browsers.command(sessionId, id, history);
       } else browsers.navigate(sessionId, id, args.url!);
-      try {
-        await ready(true, before);
-      } catch (error) {
-        // Do not cancel a replacement document or another guest on the user's behalf.
-        if (signal.aborted && tab.contents === wc && !wc.isDestroyed() && tab.revision === before &&
-          wc.isLoadingMainFrame() && tab.snapshot.url === args.url) wc.stop();
-        throw error;
-      }
-      return pageResult(describe(tab));
+      await ready(true, tab.navigation);
+      return pageResult(summary(tab));
     }
     if (!tab.snapshot.url) throw new Error("Blank tab. Navigate to a URL first.");
     if (name === "resize_window") {
@@ -158,18 +174,29 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
       return pageResult({ tabId: id, viewport: tab.snapshot.viewport ?? null, colorScheme: tab.snapshot.colorScheme,
         scale: tab.emulation.scale });
     }
+    const writing = name === "javascript_tool" || name === "form_input" ||
+      (name === "computer" && !["wait", "screenshot", "zoom"].includes(args.action!));
+    if (writing) sameDocument();
     if (tab.emulation.needsSync) {
       await interruptible(browsers.syncViewport(tab), signal);
       attached();
     }
+    if (writing) {
+      // The native view is parked only after the Dashboard has received its still frame.
+      while (tab.display === "capture") {
+        sameDocument();
+        await delay(20, undefined, { signal });
+      }
+      sameDocument();
+    }
     // Loading and navigation count against the condition's own deadline.
     if (waiting) {
       const result = await waitForPage(tab, args, signal, attached);
-      return pageResult({ tabId: id, ...result });
+      return pageResult({ tabId: id, paneState: browsers.paneState(tab), ...result });
     }
     if (name === "javascript_tool") {
       // A script targets the document present at dispatch. Never queue it behind a navigation.
-      const value = await browsers.javascript(tab, args.text!, signal, attached);
+      const value = await browsers.javascript(tab, args.text!, signal, sameDocument);
       return pageResult({ tabId: id, ...value });
     }
     const wc = await ready(true);
@@ -198,12 +225,16 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
       }
       return pageResult({ tabId: id, ok: true });
     }
-    const value = name === "computer" ? await browsers.input(tab, args, signal, attached)
+    if (writing) sameDocument();
+    const value = name === "computer" ? await browsers.input(tab, args, signal, sameDocument)
       : await interruptible(operatePage(wc, name, args, revision), signal);
     const read = name === "get_page_text" || name === "read_page" || name === "find";
     return pageResult({ tabId: id, ...value }, read ? revision : undefined);
   } catch (error) {
-    if (create && tab.contents && signal.aborted) browsers.dismiss(tab);
+    if (!request.signal.aborted && (deadline.aborted || (error instanceof Error && /timed out|timeout/i.test(error.message)))) {
+      const cause = deadline.aborted ? deadline.reason : error;
+      throw new Error(`${cause instanceof Error ? cause.message : String(cause)} (sidebar: ${browsers.paneState(tab)})`, { cause });
+    }
     signal.throwIfAborted();
     throw error;
   } finally {
@@ -213,6 +244,7 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
 
 const browserInstructions = `Use LXE's built-in sidebar browser for interactive websites, signed-in pages and tasks the user wants to watch or take over. In codemode, use await describeNamespace("browser") to discover its tools.
 - Use tabs_context to locate an existing page. Open new pages with tabs_create. Set background: true to leave the current view alone. Pass tabId to target a tab and use tabs_select to resume a suspended one.
+- When the user needs to take over, use tabs_select with handoff: true. Check paneState. If it is not displayed, tell the user how to find the tab in this conversation. A cancelled navigation may still complete. Inspect the tab before retrying.
 - Use resize_window for responsive layouts or colorScheme. Respect user-selected sizes in tabs_context. Agent sizes last across navigation until reset, turn end or pane width changes. Use preset=desktop to return to responsive sizing. Take a fresh screenshot after resizing and use its frame coordinates.
 - When summarizing page tool results in codemode, keep viewportContext (emulated size and owner) and any one-time viewportResetNotice. After a reset, discard old coordinates.
 - Use get_page_text for article text, read_page for structure and states, find to locate elements, or computer with action=screenshot to see the layout. Combine these as needed.

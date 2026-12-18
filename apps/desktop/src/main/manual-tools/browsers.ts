@@ -2,6 +2,7 @@ import { BrowserWindow, Menu, session, WebContentsView, type NavigationEntry, ty
 import { randomUUID } from "node:crypto";
 import type { BrowserLayout, BrowserMount, BrowserSize, BrowserSnapshot, ManualToolEvent } from "@lxe/desktop-protocol";
 import { BrowserEmulation } from "./browser-emulation";
+import { BrowserActivity, canSuspendBrowser } from "./browser-activity";
 import { captureBrowserPage } from "./browser-capture";
 import { fitsFrame, type Frame } from "./browser-coordinates";
 import { runBrowserInput } from "./browser-input";
@@ -13,6 +14,8 @@ import { WindowTabBudget, type TrackedPage } from "./tab-budget";
 
 export interface Browser {
   emulation: BrowserEmulation;
+  activity: BrowserActivity;
+  navigation?: Navigation;
   cdp?: BrowserCdp;
   agentCreated?: boolean;
   selected?: boolean;
@@ -42,10 +45,12 @@ export function browserUrl(raw: string): string {
   return url.href;
 }
 
-function assertPageUncovered(tab: Browser) {
-  if (tab.display === "capture" || (tab.budgetPage.visible && tab.display === "hidden")) {
-    throw new Error("The sidebar page is covered. Wait for the overlay to close.");
-  }
+// A new load displaces the previous ticket even for a reload of the same URL.
+interface Navigation {
+  target: string;
+  started?: boolean;
+  committed?: boolean;
+  failure?: string;
 }
 
 export class ManualBrowsers {
@@ -68,6 +73,7 @@ export class ManualBrowsers {
       if (this.recording !== lifetime) return;
       delete this.recording;
       for (const tab of this.items.values()) {
+        tab.activity.clear();
         tab.cdp?.close();
         delete tab.cdp;
         tab.emulation.reset();
@@ -84,6 +90,7 @@ export class ManualBrowsers {
         }
         this.publish(tab);
       }
+      for (const budget of this.windows.values()) budget.enforce();
     }, { once: true });
   }
 
@@ -96,10 +103,17 @@ export class ManualBrowsers {
     profile.setPermissionCheckHandler(() => false);
     profile.setDevicePermissionHandler(() => false);
     profile.setDisplayMediaRequestHandler((_request, callback) => callback({}));
-    profile.on("will-download", (event, _item, contents) => {
+    profile.on("will-download", (event, item, contents) => {
+      const url = item.getURL();
       event.preventDefault();
       const entry = [...this.items.values()].find(item => item.contents === contents);
-      if (entry) { entry.snapshot.error = "Downloads are disabled in this browser"; this.publish(entry); }
+      if (entry) {
+        entry.snapshot.warning = "Downloads are disabled in this browser";
+        if (entry.navigation && !entry.navigation.committed && entry.navigation.target === url) {
+          entry.navigation.failure = entry.snapshot.warning;
+        }
+        this.publish(entry);
+      }
     });
     this.profiles.set(directory, profile);
     return profile;
@@ -139,10 +153,19 @@ export class ManualBrowsers {
     return tab;
   }
 
-  resume(tab: Browser) {
+  resume(tab: Browser, reveal: boolean) {
     const mount = this.mount(tab);
     this.select(tab);
-    this.emit({ kind: "browser.present", mount, background: false });
+    this.emit({ kind: "browser.present", mount, background: false, reveal });
+  }
+
+  paneState(tab: Browser) {
+    const window = this.window();
+    if (!tab.view) return "suspended";
+    if (!tab.selected) return "background";
+    if (!window || window.isDestroyed() || !window.isVisible() || window.isMinimized() || !tab.budgetPage.visible) return "hidden";
+    if (tab.display === "capture" || tab.display === "covered") return "covered";
+    return tab.display !== "hidden" && tab.view.getVisible() && tab.snapshot.url ? "displayed" : "hidden";
   }
 
   dismiss(tab: Browser): void {
@@ -154,6 +177,7 @@ export class ManualBrowsers {
 
   finishOperation(tab: Browser) {
     tab.operating = false;
+    tab.activity.end(() => this.windows.get(tab.owner)?.enforce());
     this.windows.get(tab.owner)?.enforce();
   }
 
@@ -166,10 +190,7 @@ export class ManualBrowsers {
   }
 
   javascript(tab: Browser, text: string, signal: AbortSignal, check: () => void) {
-    return evaluatePage(tab, text, signal, () => {
-      check();
-      assertPageUncovered(tab);
-    });
+    return evaluatePage(tab, text, signal, check);
   }
 
   input(tab: Browser, args: BrowserInput, signal: AbortSignal, check: () => void) {
@@ -177,16 +198,17 @@ export class ManualBrowsers {
     if (!window || window.isDestroyed() || window.webContents !== tab.owner || !tab.view) {
       throw new Error("Browser tab was closed or detached");
     }
-    assertPageUncovered(tab);
     return runBrowserInput(window, tab, args, signal, check);
   }
 
   private newTab(owner: WebContents, profile: Session, sessionId: string, id: string, url: string): Browser {
     const tab: Browser = { owner, profile, emulation: new BrowserEmulation(), get contents() { return this.view?.webContents; },
-      restoring: false, favicon: null, revision: 0, ready: false,
+      activity: new BrowserActivity(), restoring: false, favicon: null, revision: 0, ready: false,
       budgetPage: this.budgetFor(owner).track(`chat:${sessionId}`, {
         isLive: () => !!tab.contents && !tab.contents.isDestroyed(),
-        isBusy: () => !!tab.operating || tab.restoring || !!tab.contents?.isLoading() || !!tab.contents?.isCurrentlyAudible(),
+        isBusy: () => !!tab.operating || tab.activity.active || tab.emulation.syncing ||
+          tab.restoring || !!tab.contents?.isLoading() || !!tab.contents?.isCurrentlyAudible(),
+        canSuspend: () => canSuspendBrowser(tab),
         suspend: () => this.suspend(tab),
       }),
       snapshot: { id, sessionId, url, title: "", loading: false, canGoBack: false, canGoForward: false, error: "" } };
@@ -203,6 +225,11 @@ export class ManualBrowsers {
       tab = this.newTab(owner, this.profile(directory), sessionId, id, url);
     }
     return this.mount(tab);
+  }
+
+  mountExisting(sessionId: string, id: string) {
+    const tab = this.owned(sessionId, id);
+    return tab ? this.mount(tab) : null;
   }
 
   private mount(tab: Browser): BrowserMount {
@@ -231,7 +258,12 @@ export class ManualBrowsers {
       if (tab.contents !== wc) return;
       tab.snapshot.error = String(cause); this.publish(tab);
     };
-    const guard = (event: { preventDefault(): void; url: string }) => { try { this.validate(event.url); } catch (error) { event.preventDefault(); fail(error); } };
+    const warn = (cause: unknown) => {
+      if (tab.contents !== wc) return;
+      tab.snapshot.warning = String(cause);
+      this.publish(tab);
+    };
+    const guard = (event: { preventDefault(): void; url: string }) => { try { this.validate(event.url); } catch (error) { event.preventDefault(); warn(error); } };
     wc.on("will-navigate", guard);
     wc.on("will-redirect", guard);
     wc.setWindowOpenHandler(({ url, postBody }) => {
@@ -242,7 +274,7 @@ export class ManualBrowsers {
         const childId = `browser:${randomUUID()}`;
         this.newTab(tab.owner, tab.profile, sessionId, childId, target);
         this.emit({ kind: "browser.open", sessionId, id: childId, url: target, background: !tab.budgetPage.visible });
-      } catch (error) { fail(error); }
+      } catch (error) { warn(error); }
       return { action: "deny" };
     });
     wc.on("before-mouse-event", (event, input) => {
@@ -279,23 +311,37 @@ export class ManualBrowsers {
     });
     wc.on("did-start-navigation", event => {
       if (tab.contents === wc && event.isMainFrame) {
+        const nav = tab.navigation;
+        if (!nav || nav.started || nav.target !== event.url) tab.navigation = { target: event.url, started: true };
+        else nav.started = true;
         delete tab.frame;
+        delete tab.snapshot.warning;
         tab.snapshot.error = "";
       }
     });
+    wc.on("did-redirect-navigation", event => {
+      if (tab.contents === wc && event.isMainFrame && tab.navigation) tab.navigation.target = event.url;
+    });
     wc.on("did-start-loading", update);
     wc.on("page-title-updated", update);
-    wc.on("did-navigate", () => {
+    const commit = (url: string) => {
+      if (tab.navigation?.target === url) tab.navigation.committed = true;
+      tab.revision++;
+      update();
+    };
+    wc.on("did-navigate", (_event, url) => {
       if (tab.contents !== wc) return;
-      tab.revision++; tab.ready = false; update();
+      tab.ready = false; commit(url);
     });
     wc.on("dom-ready", () => { if (tab.contents === wc) tab.ready = true; });
-    wc.on("did-navigate-in-page", (_event, _url, main) => {
-      if (main && tab.contents === wc) { tab.revision++; update(); }
+    wc.on("did-navigate-in-page", (_event, url, main) => {
+      if (main && tab.contents === wc) commit(url);
     });
     wc.on("did-stop-loading", () => { update(); this.budgetFor(tab.owner).enforce(); });
     wc.on("audio-state-changed", () => this.budgetFor(tab.owner).enforce());
-    wc.on("did-fail-load", (_event, code, description, url, main) => { if (main && code !== -3) fail(`${description} (${code}): ${url}`); });
+    wc.on("did-fail-load", (_event, code, description, url, main) => {
+      if (main && code !== -3 && (!tab.navigation || tab.navigation.target === url)) fail(`${description} (${code}): ${url}`);
+    });
     wc.on("render-process-gone", (_event, details) => {
       if (tab.contents !== wc) return;
       tab.cdp?.close();
@@ -351,8 +397,14 @@ export class ManualBrowsers {
     const wc = tab.contents;
     if (wc) {
       this.prepare(tab);
+      const nav: Navigation = { target: url };
+      tab.navigation = nav;
       void wc.loadURL(url).catch(error => {
-        if (tab.contents === wc && !wc.isDestroyed() && tab.snapshot.url === url) { tab.snapshot.error = String(error); this.publish(tab); }
+        if (tab.contents !== wc || wc.isDestroyed() || tab.navigation !== nav || nav.committed) return;
+        nav.failure ??= String(error);
+        if (error?.code !== "ERR_ABORTED") tab.snapshot.error = nav.failure;
+        else if (wc.getURL()) tab.snapshot.warning = nav.failure;
+        this.publish(tab);
       });
     } else delete tab.history;
   }
@@ -364,10 +416,13 @@ export class ManualBrowsers {
     if (!wc || wc.isDestroyed()) return;
     tab.snapshot.error = "";
     this.prepare(tab);
-    if (command === "reload") { wc.reload(); return; }
+    if (command === "reload") { tab.navigation = { target: wc.getURL() }; wc.reload(); return; }
     const history = wc.navigationHistory;
     const index = history.getActiveIndex() + (command === "back" ? -1 : 1);
-    if (index >= 0 && index < history.length()) history.goToIndex(index);
+    if (index >= 0 && index < history.length()) {
+      tab.navigation = { target: history.getEntryAtIndex(index)!.url };
+      history.goToIndex(index);
+    }
   }
 
   private prepare(tab: Browser) {
@@ -396,6 +451,8 @@ export class ManualBrowsers {
         this.publish(tab);
       }
       throw error;
+    } finally {
+      if (tab.view === view) this.windows.get(tab.owner)?.enforce();
     }
   }
 
@@ -418,6 +475,8 @@ export class ManualBrowsers {
       rollback();
       if (wc === tab.contents) {
         tab.view?.setBounds(tab.emulation.geometry().bounds);
+        // The original CDP rollback may have reapplied a now-expired size.
+        await this.syncViewport(tab, false).catch(() => {});
         this.publish(tab);
       }
       throw error;
@@ -468,7 +527,7 @@ export class ManualBrowsers {
     const width = Math.min(w, Math.round((layout.x + layout.width) * zoom)) - x;
     const height = Math.min(h, Math.round((layout.y + layout.height) * zoom)) - y;
     tab.display = layout.mode;
-    if (layout.mode === "hidden" || width <= 0 || height <= 0 || !tab.snapshot.url) {
+    if (layout.mode === "hidden" || layout.mode === "covered" || width <= 0 || height <= 0 || !tab.snapshot.url) {
       view.setVisible(false);
       return {};
     }
@@ -552,6 +611,8 @@ export class ManualBrowsers {
   }
 
   private release(tab: Browser): void {
+    tab.activity.clear();
+    delete tab.navigation;
     tab.cdp?.close();
     delete tab.cdp;
     tab.cancelInput?.(true);

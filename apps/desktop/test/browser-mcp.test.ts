@@ -108,7 +108,7 @@ test("browser refuses malformed and out-of-scope operations", () => {
     ["read_network_requests", { urlPattern: "x".repeat(2049) }], ["read_network_requests", { includeHeaders: true }],
     ["computer", { action: "key", key: "Control+V" }], ["computer", { action: "click" }],
     ["computer", { action: "screenshot", ref: "id" }], ["computer", { action: "scroll", direction: "down", amount: 0 }],
-    ["find", { query: " " }], ["form_input", { ref: "x", value: {} }], ["tabs_select", {}],
+    ["find", { query: " " }], ["form_input", { ref: "x", value: {} }], ["tabs_select", {}], ["tabs_select", { tabId: "x", handoff: "true" }],
   ] as const) expect(() => browserInput(name, args)).toThrow();
 });
 
@@ -184,6 +184,11 @@ test("real sidebar WebContentsViews support fourteen browser operations, hidden 
       expect(exit, out + "\n" + err).toBe(0);
       expect(out).toContain("BROWSER_MCP_OK");
       expect(out).toContain("BROWSER_OVERLAYS_OK");
+      expect(out).toContain("BROWSER_LIFECYCLE_OK");
+      if (env.LXE_BROWSER_LINGER_TEST === "1") {
+        expect(out).toContain("BROWSER_LINGER_OK");
+        console.log(out.match(/BROWSER_LINGER_OK \d+/)?.[0]);
+      }
       expect(out).toContain("BROWSER_CAPTURE_OK");
       expect(out).toContain("BROWSER_COMPUTER_OK");
       expect(out).toContain("BROWSER_READING_OK");

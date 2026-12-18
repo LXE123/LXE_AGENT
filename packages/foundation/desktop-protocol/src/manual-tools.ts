@@ -5,6 +5,7 @@ export interface BrowserViewport extends BrowserSize { source: "agent" | "user";
 export interface BrowserSnapshot {
   id: string; sessionId: string; url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; error: string;
   viewport?: BrowserViewport;
+  warning?: string;
   colorScheme?: "light" | "dark";
   viewportError?: string;
 }
@@ -12,7 +13,7 @@ export interface BrowserMount extends BrowserSnapshot { viewId: number }
 export interface BrowserLayout {
   x: number; y: number; width: number; height: number; radius: number;
   /** A menu outside the view only needs light dismissal. Capture holds input until the Dashboard hides or restores the view. */
-  mode: "live" | "menu" | "capture" | "hidden";
+  mode: "live" | "menu" | "capture" | "covered" | "hidden";
 }
 export interface ManualToolOperations {
   "terminal.create": { input: { sessionId: string; id: string; cols: number; rows: number }; result: TerminalSnapshot };
@@ -21,7 +22,7 @@ export interface ManualToolOperations {
   "terminal.resize": { input: { sessionId: string; id: string; cols: number; rows: number }; result: void };
   "terminal.close": { input: { sessionId: string; id: string }; result: void };
   "browser.create": { input: { sessionId: string; id: string; url?: string }; result: BrowserMount };
-  "browser.get": { input: { sessionId: string; id: string }; result: BrowserSnapshot | null };
+  "browser.mount": { input: { sessionId: string; id: string }; result: BrowserMount | null };
   "browser.navigate": { input: { sessionId: string; id: string; url: string }; result: void };
   "browser.command": { input: { sessionId: string; id: string; command: "back" | "forward" | "reload" }; result: void };
   "browser.viewport": { input: { sessionId: string; id: string; size: BrowserSize | null }; result: void };
@@ -37,14 +38,14 @@ export type ManualToolEvent =
   | { kind: "browser.state"; snapshot: BrowserSnapshot }
   | { kind: "browser.press"; sessionId: string; id: string; viewId: number }
   | { kind: "browser.favicon"; sessionId: string; id: string; data: string | null }
-  | { kind: "browser.present"; mount: BrowserMount; background: boolean }
+  | { kind: "browser.present"; mount: BrowserMount; background: boolean; reveal?: boolean }
   | { kind: "browser.dismiss"; id: string; sessionId: string }
   | { kind: "browser.open"; sessionId: string; id: string; url: string; background: boolean };
 export interface ManualToolsBridge {
   call<K extends ManualToolOperation>(call: ManualToolCall<K>): Promise<ManualToolOperations[K]["result"]>;
   subscribe(listener: (event: ManualToolEvent) => void): () => void;
 }
-const operations = new Set(["terminal.create", "terminal.get", "terminal.write", "terminal.resize", "terminal.close", "browser.create", "browser.get", "browser.navigate", "browser.command", "browser.viewport", "browser.layout", "browser.close"]);
+const operations = new Set(["terminal.create", "terminal.get", "terminal.write", "terminal.resize", "terminal.close", "browser.create", "browser.mount", "browser.navigate", "browser.command", "browser.viewport", "browser.layout", "browser.close"]);
 export function parseManualToolCall(value: unknown): ManualToolCall {
   if (!value || typeof value !== "object") throw new Error("Invalid manual tool request");
   const { operation, input } = value as { operation: string; input: Record<string, unknown> };
@@ -66,7 +67,7 @@ export function parseManualToolCall(value: unknown): ManualToolCall {
     if (!Number.isSafeInteger(input.viewId) || Number(input.viewId) <= 0) throw new Error("Invalid browser view");
     if (input.layout !== null) {
       const layout = input.layout as Record<string, unknown>;
-      if (!layout || !["live", "menu", "capture", "hidden"].some(mode => mode === layout.mode)) throw new Error("Invalid browser layout");
+      if (!layout || !["live", "menu", "capture", "covered", "hidden"].some(mode => mode === layout.mode)) throw new Error("Invalid browser layout");
       for (const key of ["x", "y", "width", "height", "radius"]) {
         const n = layout[key];
         if (typeof n !== "number" || !Number.isFinite(n) || n < (key === "x" || key === "y" ? -65536 : 0) || n > 65536) {

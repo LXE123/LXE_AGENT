@@ -51,6 +51,21 @@ test("reset notices follow the affected turn and expire on a new size, turn end 
     state.layout({ ...pane, width: 520 });
     return state;
   }
+  for (const turn of ["run", "other", undefined]) {
+    const pending = resized();
+    const undo = pending.change(phone);
+    pending.reset(turn);
+    undo();
+    expect(!!pending.takeViewportResetNotice("run")).toBe(turn === "other");
+
+    const active = new BrowserEmulation();
+    active.change(tablet, "run");
+    const rollback = active.change(phone);
+    active.reset(turn);
+    rollback();
+    expect(active.size?.width).toBe(turn === "other" ? tablet.width : undefined);
+  }
+
   const state = resized();
   state.reset("other");
   state.change(undefined, "run", "dark");

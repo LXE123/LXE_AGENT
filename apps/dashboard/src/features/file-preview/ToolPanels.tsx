@@ -93,14 +93,16 @@ export function BrowserPanel({ sessionId, tab }: { sessionId: string; tab: Previ
       if (event.kind !== "browser.state" || event.snapshot.id !== tab.key || event.snapshot.sessionId !== sessionId || disposed) return;
       setState(event.snapshot);
     });
-    async function show() {
-      // Live, suspended and newly requested popup tabs belong to the current desktop process.
-      if (savedUrl && !request && !await api.call({ operation: "browser.get", input })) {
+    async function show(initial = false) {
+      // Only a new empty manual tab or an explicit restore can create a page.
+      // An agent-created blank has url="" and must also pass the existing-tab check.
+      const mount = initial && (request || savedUrl === undefined)
+        ? await api.call({ operation: "browser.create", input: { ...input, url: request?.url } })
+        : await api.call({ operation: "browser.mount", input });
+      if (!mount) {
         if (!disposed) setAwaitingRestore(true);
         return;
       }
-      if (disposed) return;
-      const mount = await api.call({ operation: "browser.create", input: { ...input, url: request?.url ?? savedUrl } });
       if (disposed || !viewport.current) return;
       setAwaitingRestore(false);
       setState(mount);
@@ -115,7 +117,7 @@ export function BrowserPanel({ sessionId, tab }: { sessionId: string; tab: Previ
       setError(errorText(cause));
       if (savedUrl && !park) setAwaitingRestore(true);
     }
-    void show().catch(fail);
+    void show(true).catch(fail);
     return () => {
       disposed = true; unsubscribe(); park?.();
     };
@@ -135,8 +137,8 @@ export function BrowserPanel({ sessionId, tab }: { sessionId: string; tab: Previ
       }} />}
       canGoBack={state?.canGoBack} canGoForward={state?.canGoForward} loading={state?.loading}
       onAction={action => {
-        if (awaitingRestore && savedUrl) {
-          if (action === "reload") restore(savedUrl);
+        if (awaitingRestore) {
+          if (action === "reload" && savedUrl) restore(savedUrl);
           else if (typeof action === "object") restore(action.url);
           return;
         }
@@ -147,11 +149,11 @@ export function BrowserPanel({ sessionId, tab }: { sessionId: string; tab: Previ
           : toolBridge().call({ operation: "browser.command", input: { ...input, command: action } });
       }}
       onOpenExternal={url => { window.open(url, "_blank", "noopener,noreferrer"); }} />
-    {error || state?.error || state?.viewportError ? <div className="tool-error"><Notice tone="danger">{error || state?.error || state?.viewportError}</Notice></div> : null}
+    {error || state?.error || state?.viewportError || state?.warning ? <div className="tool-error"><Notice tone="danger">{error || state?.error || state?.viewportError || state?.warning}</Notice></div> : null}
     <div className="tool-browser-viewport"><div ref={viewport} className="tool-browser-page" data-blank={!pageUrl || undefined} />
       {awaitingRestore && savedUrl ? <div className="tool-browser-restore">
         <strong>{tab.name}</strong><span>{savedUrl}</span>
         <Button size="sm" disabled={!canNavigate} onClick={() => restore(savedUrl)}>{t.manualTools.restorePage}</Button>
-      </div> : state && !state.url ? <p>{t.manualTools.enterAddress}</p> : null}
+      </div> : (awaitingRestore || (state && !state.url)) ? <p>{t.manualTools.enterAddress}</p> : null}
     </div></div>;
 }

@@ -94,7 +94,7 @@ export async function captureBrowserPage(window: BrowserWindow, tab: Browser, re
       // on hide. All attempts share the same deadline.
       const stop = watchVisibility(window, retry);
       try {
-        if (throttle) wc.setBackgroundThrottling(false);
+        wc.setBackgroundThrottling(false);
         // A parked renderer can run animation callbacks while the compositor
         // still has its previous surface. Invalidate before waiting for paint.
         if (!view.getVisible()) wc.invalidate();

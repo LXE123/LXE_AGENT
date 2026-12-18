@@ -62,6 +62,7 @@ const selectText = `(() => {
 export async function runBrowserInput(window: BrowserWindow, tab: Browser, args: BrowserInput,
   request: AbortSignal, check: () => void) {
   const view = tab.view!, wc = view.webContents, revision = tab.revision;
+  if (args.coordinate && !tab.frame) await currentFrame(tab, request);
   const interrupted = new AbortController();
   const signal = AbortSignal.any([interrupted.signal, request]);
   const visible = view.getVisible();
@@ -85,7 +86,8 @@ export async function runBrowserInput(window: BrowserWindow, tab: Browser, args:
     if (tab.revision !== revision || wc.isLoadingMainFrame()) throw new Error("Page changed during input. Check the page before retrying.");
   }
   try {
-    if (throttle) wc.setBackgroundThrottling(false);
+    // Reapply to the current surface after a window move or renderer swap.
+    wc.setBackgroundThrottling(false);
     if (background) await paint(wc, signal, true);
     current();
     return await dispatch(tab, args, signal, current, background);

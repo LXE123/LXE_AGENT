@@ -5,6 +5,7 @@ import { parseManualToolCall, type ManualToolEvent, type ManualToolCall } from "
 import { IPC_CHANNELS } from "../../ipc-channels";
 import { ManualTerminals } from "./terminals";
 import { ManualBrowsers } from "./browsers";
+import { interruptible } from "./browser-page";
 export class ManualToolsService {
   readonly terminals: ManualTerminals;
   readonly browsers: ManualBrowsers;
@@ -34,7 +35,7 @@ export class ManualToolsService {
   assertAvailable(): void {
     if (this.updateFenced) throw new Error("Application update is preparing; manual tools are blocked");
   }
-  async call(call: ManualToolCall): Promise<unknown> {
+  async call(call: ManualToolCall, admission?: { signal: AbortSignal; check(): void }): Promise<unknown> {
     // The Dashboard still needs to cover or detach the page during an update prompt.
     if (call.operation !== "browser.layout") this.assertAvailable();
     const { sessionId, id } = call.input;
@@ -43,9 +44,13 @@ export class ManualToolsService {
         const key = call.operation === "terminal.create" ? `terminal.create:${id}` : JSON.stringify([call.operation, sessionId, id]);
         let pending = this.creating.get(key);
         if (!pending) {
-          pending = this.directory(sessionId).then<unknown>(directory => call.operation === "terminal.create"
-            ? this.terminals.create(sessionId, id, directory, call.input.cols, call.input.rows)
-            : this.browsers.create(sessionId, id, directory, call.input.url)).finally(() => this.creating.delete(key));
+          const directory = this.directory(sessionId);
+          pending = (admission ? interruptible(directory, admission.signal) : directory).then<unknown>(path => {
+            admission?.check();
+            return call.operation === "terminal.create"
+              ? this.terminals.create(sessionId, id, path, call.input.cols, call.input.rows)
+              : this.browsers.create(sessionId, id, path, call.input.url);
+          }).finally(() => this.creating.delete(key));
           this.creating.set(key, pending);
         }
         const created = await pending;
@@ -55,7 +60,7 @@ export class ManualToolsService {
       case "terminal.write": return this.terminals.write(sessionId, id, call.input.data);
       case "terminal.resize": return this.terminals.resize(sessionId, id, call.input.cols, call.input.rows);
       case "terminal.close": await this.creating.get(`terminal.create:${id}`)?.catch(() => {}); return this.terminals.close(sessionId, id);
-      case "browser.get": return this.browsers.get(sessionId, id);
+      case "browser.mount": return this.browsers.mountExisting(sessionId, id);
       case "browser.navigate": return this.browsers.navigate(sessionId, id, call.input.url);
       case "browser.command": return this.browsers.command(sessionId, id, call.input.command);
       case "browser.viewport": return this.browsers.chooseSize(sessionId, id, call.input.size);
