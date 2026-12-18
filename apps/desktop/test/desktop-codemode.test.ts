@@ -225,7 +225,11 @@ test.each(["compile", "build"] as const)("%s artifact discovers and calls schedu
     await toggle("reports", false);
     await runtime.ensureSession({ session_id: "remote", source: { platform: "feishu" }, workspace });
     const queryScheduler = () => nextCalls.push({ name: "codemode", arguments: { code: `
-      const result = await tools.mcp__scheduler__automation_list({});
+      const docs = await api("scheduler.automation_list", "scheduler.automation_runs");
+      for (const name of ["automation_list", "automation_runs"]) {
+        if (!docs.includes("tools.mcp__scheduler__" + name + "(")) throw new Error("Missing API: " + docs);
+      }
+      const result = await tools.mcp.scheduler.automation_list({});
       const list = JSON.parse(result.content[0].text);
       return [list.items[0].name, list.current_session_id ?? "no-current-session"];` } });
     queryScheduler();

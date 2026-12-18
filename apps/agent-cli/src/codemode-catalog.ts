@@ -1,10 +1,35 @@
 import type { CodemodeJsonSchema, CodemodeTool } from "@earendil-works/pi-codemode";
-import { renderToolOutputType, renderToolSample, toCodemodeIdentifier } from "@earendil-works/pi-codemode/declarations";
+import { describeToolOutput, renderToolSample, toCodemodeIdentifier } from "@earendil-works/pi-codemode/declarations";
+import { discover, DISCOVERY_GLOBALS } from "@earendil-works/pi-codemode/discovery";
 import type { JsonObject } from "@lxe/protocol";
-import { createToolSearchDocument, mcpNamespace, rankDocuments, type NormalizedToolDefinition, type ToolExecutionResult, type ToolExposureState, type ToolSchema } from "@lxe/runtime";
+import { createDiscoveryCatalog, type NormalizedToolDefinition, type ToolExecutionResult, type ToolExposureState, type ToolSchema } from "@lxe/runtime";
 
-// MCP result declaration adapted from Pi. See the MIT notice in runtime's tool-search-ranking.ts.
+/*!
+ * MCP result schema adapted from Pi.
+ * MIT License
+ *
+ * Copyright (c) 2025 Mario Zechner
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
 const CONTENT_BLOCK_SCHEMA = {
+  title: "McpContent",
   type: "object",
   properties: {
     type: { enum: ["text", "image", "audio", "resource_link", "resource"] },
@@ -122,79 +147,40 @@ function scriptToolNames(callable: NormalizedToolDefinition[]) {
   });
 }
 
-/** A short return type for the model. describeTool() carries the full signature in the sandbox. */
-function scriptReturnSummary(tool: NormalizedToolDefinition): string {
-  // The outer MCP envelope is the same regardless of the server-specific structuredContent type.
-  const schema: CodemodeJsonSchema = tool.source === "mcp" ? createMcpResultSchema(undefined) : scriptResultSchema(tool);
-  if (typeof schema === "object" && schema.type === "object" && schema.properties && typeof schema.properties === "object") {
-    const required = new Set(Array.isArray(schema.required) ? schema.required : []);
-    const fields = Object.keys(schema.properties).map(key => required.has(key) ? key : `${key}?`);
-    return `\`{ ${fields.join(", ")} }\``;
-  }
-  const type = renderToolOutputType(schema);
-  return type === "string" ? "a string" : `\`${type}\``;
-}
-
 export function describeCodemodeCalls(schemas: readonly ToolSchema[], exposure: ToolExposureState): void {
   const declared = new Map(schemas.map(schema => [schema.name, schema]));
   for (const { tool, jsName } of scriptToolNames(exposure.forCodemode().callableTools())) {
     const schema = declared.get(tool.name);
-    if (schema) schema.description = `${schema.description.trimEnd()}\n\nCodemode: \`tools.${jsName}(args)\` resolves to ${scriptReturnSummary(tool)}.`;
+    if (!schema) continue;
+    // Keep server-specific structured content in the on-demand declaration.
+    const result = tool.source === "mcp" ? createMcpResultSchema(undefined) : scriptResultSchema(tool);
+    const summary = describeToolOutput(jsName, result) ?? "a string";
+    schema.description = `${schema.description.trimEnd()}\n\nCodemode: \`tools.${jsName}(args)\` resolves to ${summary}.`;
   }
 }
 
-/** One snapshot of the tools permitted in this script; discovery never activates a tool. */
+/** One snapshot of the tools permitted in this script. Discovery never activates a tool. */
 export function createCodemodeCatalog(callable: NormalizedToolDefinition[]) {
-  const entries = scriptToolNames(callable).map(({ tool, jsName }) => {
-    const description = renderToolSample({
-      name: jsName, description: tool.description, inputSchema: tool.input_schema,
-      outputSchema: scriptResultSchema(tool),
-    });
-    const namespace = tool.connectorName ? mcpNamespace(tool.connectorName) : undefined;
-    const summary = tool.connectorDescription;
-    const instructions = tool.connectorInstructions;
-    return {
-      tool, jsName, description, namespace, summary, instructions,
-      document: createToolSearchDocument(tool),
-    };
-  });
-  const byName = new Map(entries.flatMap(entry => [[entry.tool.name, entry], [entry.jsName, entry]] as const));
-  const inNamespace = (name: string) => {
-    if (name.startsWith("mcp__")) {
-      const namespace = mcpNamespace(name.slice("mcp__".length));
-      const matches = entries.filter(entry => entry.namespace === namespace);
-      if (matches.length) return matches;
-    }
-    const namespace = mcpNamespace(name);
-    return entries.filter(entry => entry.namespace === namespace);
-  };
-
-  const globals: CodemodeTool[] = [
-    { name: "searchTools", spread: true, execute(args) {
-      const [query, options] = args as [unknown, { limit?: unknown; namespace?: unknown }?];
-      if (typeof query !== "string") throw new Error("searchTools() expects a query string");
-      const limit = options?.limit ?? 8;
-      if (typeof limit !== "number" || !Number.isInteger(limit) || limit <= 0) throw new Error("searchTools() limit must be a positive integer");
-      const namespace = options?.namespace;
-      if (namespace != null && typeof namespace !== "string") throw new Error("searchTools() namespace must be a string");
-      const matches = namespace ? inNamespace(namespace) : entries;
-      return rankDocuments(query, matches.map(entry => entry.document), limit).map(name => {
-        const entry = byName.get(name)!;
-        return { name: entry.jsName, description: entry.description };
-      });
-    } },
-    { name: "describeTool", execute(name) {
-      if (typeof name !== "string") throw new Error("describeTool() expects a tool name");
-      return byName.get(name)?.description;
-    } },
-    { name: "describeNamespace", execute(name) {
-      if (typeof name !== "string") throw new Error("describeNamespace() expects a namespace name");
-      const matches = inNamespace(name);
-      const first = matches[0];
-      if (!first) return undefined;
-      return { name: first.namespace, ...(first.summary ? { description: first.summary } : {}),
-        ...(first.instructions ? { instructions: first.instructions } : {}), tools: matches.map(entry => entry.jsName) };
-    } },
-  ];
+  const named = scriptToolNames(callable);
+  const catalog = createDiscoveryCatalog(named.map(({ tool, jsName }) => ({
+    ...tool, name: jsName, outputSchema: scriptResultSchema(tool),
+  })));
+  const entries = named.map(({ tool, jsName }, index) => ({
+    tool, jsName, description: renderToolSample(catalog.tools[index]!),
+  }));
+  // Resolve raw native names before Pi normalizes them (my-tool and my_tool may both exist).
+  const aliases = new Map(named.filter(({ tool, jsName }) => tool.name !== jsName).map(({ tool, jsName }) => [tool.name, jsName]));
+  const resolveName = (arg: unknown) => typeof arg === "string" ? aliases.get(arg) ?? arg : arg;
+  const globals: CodemodeTool[] = DISCOVERY_GLOBALS.map(name => ({
+    name, spread: true,
+    execute(args) {
+      const params = args as unknown[];
+      if (aliases.size && name === "api") {
+        return discover(catalog, name, params.map(arg => Array.isArray(arg) ? arg.map(resolveName) : resolveName(arg)));
+      }
+      if (name === "describeTool") return discover(catalog, name, [resolveName(params[0])]);
+      return discover(catalog, name, params);
+    },
+  }));
   return { entries, globals };
 }
