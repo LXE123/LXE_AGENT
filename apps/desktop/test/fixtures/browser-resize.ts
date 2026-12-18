@@ -114,6 +114,9 @@ export async function checkResize(win: BrowserWindow, service: ManualToolsServic
   assert.deepEqual(view.getBounds(), initial);
 
   // The user drags the divider while the agent is waiting on a tablet layout.
+  // An occluded macOS test window can defer the guest's viewport updates.
+  const throttled = wc.getBackgroundThrottling();
+  wc.setBackgroundThrottling(false);
   await layout(419 - initial.width);
   await resize({ preset: "tablet" });
   const pending = computer({ action: "wait", duration: 0.5 });
@@ -124,11 +127,13 @@ export async function checkResize(win: BrowserWindow, service: ManualToolsServic
   assert.equal(waited.viewportResetNotice.reason, "pane_width_changed");
   assert.deepEqual(waited.viewportResetNotice.previous, { width: 768, height: 1024, source: "agent", mobile: false });
   assert.match(waited.viewportResetNotice.message, /fits the sidebar.*fresh screenshot/);
+  assert.match(waited.viewportResetNotice.message, /user may still be adjusting the pane.*cleared again whenever the pane's width changes/);
   assert(!waited.viewportContext);
   const responsive = await local("read_page", { tabId });
   assert.equal(responsive.viewport.width, 430);
   assert(!responsive.viewportResetNotice && !responsive.viewportContext);
   await layout(0);
+  wc.setBackgroundThrottling(throttled);
   console.log("BROWSER_VIEWPORT_NOTICE_OK", waited.viewportResetNotice.previous.width, responsive.viewport.width,
     restored.viewportContext.source, restored.viewportContext.width, phone.meta.frameWidth);
 

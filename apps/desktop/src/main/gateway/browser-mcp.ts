@@ -47,7 +47,9 @@ function viewportFields(tab: Browser, turn: string, frame?: Screenshot["info"]) 
     : "Take a fresh screenshot before using coordinates.";
   return { viewportContext, viewportResetNotice: {
     reason: "pane_width_changed", previous,
-    message: `The sidebar width changed. ${restored}${mobile} ${coordinates} Only resize again if the task requires an exact size.`,
+    message: `The sidebar width changed. ${restored}${mobile} ` +
+      "The user may still be adjusting the pane, and a size you set is cleared again whenever the pane's width changes. " +
+      `${coordinates} Only resize again if the task requires an exact size.`,
   } };
 }
 
