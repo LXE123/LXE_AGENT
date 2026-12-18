@@ -205,18 +205,44 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.equal((await state()).calls.filter(c=>c.operation==="update.check").length,2);
       });
     } else if (suite === "permissions") {
+      await load("?clock=requests");
       await js("behavior.mountPermissions()");
       const mode = () => js("document.querySelector('.permission-picker > button').innerText");
+      const reads = async () => (await state()).calls.filter(call => call.operation === "sessions.detail");
       const choose = async value => {
         await realClick(".permission-picker > button");
         await realClick(".permission-menu:popover-open .ui-menu-item-text", value);
       };
+      await step("the picker shares the session read and ignores timer ticks and other sessions", async () => {
+        await waitFor("behavior.state().calls.some(c => c.operation === 'sessions.detail')", "initial history request");
+        await settle();
+        assert.equal((await reads()).length, 1);
+        assert.ok((await reads())[0].input.message_limit > 1, "use the normal history page");
+        assert.ok(await js("behavior.clock.advance(5000)") > 0, "approval recovery timer fired");
+        await js("behavior.remotePermission('read-only', 'permissions-b')");
+        await settle();
+        assert.equal((await reads()).length, 1);
+        assert.match(await mode(), /Workspace Write/);
+      });
       await step("running session switches from workspace write to read only", async () => {
         await waitFor("document.querySelector('.permission-picker > button')?.innerText.includes('Workspace Write')", "initial server mode");
         assert.equal(await js("document.querySelector('.permission-picker > button').disabled"), false);
         await choose("Read Only");
         await waitFor("document.querySelector('.permission-picker > button').innerText.includes('Read Only')", "read only saved");
+        assert.equal((await reads()).length, 1, "the save response updates the current session immediately");
         assert.equal((await state()).stops, 0);
+      });
+      await step("a failed background read preserves the confirmed mode and leaves the editor clear", async () => {
+        await js("behavior.failDetail(true); behavior.remotePermission('workspace-write')");
+        await settle();
+        assert.equal((await reads()).length, 2);
+        assert.match(await mode(), /Read Only/);
+        assert.equal(await js("document.querySelector('.permission-error')"), null);
+        assert.doesNotMatch(await js("document.querySelector('.conversation-composer').innerText"), /dashboard_call/);
+        await js("behavior.failDetail(false); behavior.remotePermission('workspace-write')");
+        await waitFor("document.querySelector('.permission-picker > button').innerText.includes('Workspace Write')", "next notification recovers");
+        await js("behavior.remotePermission('read-only')");
+        await waitFor("document.querySelector('.permission-picker > button').innerText.includes('Read Only')", "restored mode");
       });
       await step("full access requires confirmation; cancel preserves mode", async () => {
         await choose("Full access");
@@ -227,6 +253,15 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await choose("Full access");
         await click(".session-delete-dialog footer button:first-child");
         assert.match(await mode(), /Read Only/);
+        await js("behavior.permissionFailure(true)");
+        await choose("Full access");
+        await click(".session-delete-dialog footer button:last-child");
+        await waitFor("document.querySelector('dialog:modal.permission-confirm-dialog')?.innerText.includes('fixture permission save failed')", "full access failure stays in the dialog");
+        await key("Escape");
+        await waitFor("!document.querySelector('dialog:modal.permission-confirm-dialog')", "failed confirmation dismissed");
+        assert.equal(await js("document.querySelector('.permission-error')"), null);
+        assert.match(await mode(), /Read Only/);
+        await js("behavior.permissionFailure(false)");
         await choose("Full access");
         await click(".session-delete-dialog footer button:last-child");
         await waitFor("!document.querySelector('dialog:modal.permission-confirm-dialog h2') && document.querySelector('.permission-picker > button').innerText.includes('Full access')", "full saved");
@@ -258,17 +293,39 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.match(await js("document.querySelector('.conversation-compose-box').innerText"), /draft.txt/);
         await waitFor("document.querySelector('.permission-picker > button')?.innerText.includes('Read Only')", "latest mode restored with toolbar");
       });
-      await step("save failure preserves confirmed value and actual error", async () => {
+      await step("save failure preserves the confirmed mode, supports dismissal and explicit retry", async () => {
         await js("behavior.permissionFailure(true)"); await choose("Workspace Write");
         await waitFor("document.querySelector('.permission-error')?.innerText.includes('fixture permission save failed')", "actual save error");
         assert.match(await mode(), /Read Only/);
-        await js("behavior.permissionFailure(false)"); await choose("Workspace Write");
+        assert.ok(await js(`document.querySelector('.reference-editor').getBoundingClientRect().bottom <=
+          document.querySelector('.permission-error').getBoundingClientRect().top`), "permission error must not cover the editor");
+        await click(".permission-error .ui-notice-dismiss");
+        assert.equal(await js("document.querySelector('.permission-error')"), null);
+        assert.match(await mode(), /Read Only/);
+        await choose("Workspace Write");
+        await waitFor("Boolean(document.querySelector('.permission-error .ui-notice-actions button'))", "retry available");
+        await js("behavior.permissionFailure(false)");
+        await click(".permission-error .ui-notice-actions button");
         await waitFor("document.querySelector('.permission-picker > button').innerText.includes('Workspace Write')", "retry saved");
+        assert.equal(await js("document.querySelector('.permission-error')"), null);
+        assert.equal(await js("document.querySelector('.reference-editor').textContent"), "Keep this draft");
+      });
+      await step("a history response predating a save cannot roll back the permission", async () => {
+        const before = (await reads()).length;
+        await js("behavior.holdNextDetail(); void behavior.remotePermission('workspace-write')");
+        await waitFor(`behavior.state().calls.filter(c => c.operation === 'sessions.detail').length > ${before}`, "stale read in flight");
+        await choose("Read Only");
+        await waitFor("document.querySelector('.permission-picker > button').innerText.includes('Read Only')", "save during fetch");
+        await js("behavior.releaseDetail()");
+        await settle();
+        assert.match(await mode(), /Read Only/);
+        await choose("Workspace Write");
+        await waitFor("document.querySelector('.permission-picker > button').innerText.includes('Workspace Write')", "restore mode after race");
       });
       await step("late save response cannot change another session", async () => {
         await js("behavior.holdPermission(true)"); await choose("Read Only");
         assert.equal(await js("document.querySelector('.permission-picker > button').disabled"), true);
-        await js("behavior.permissionSession('permissions-b')"); await settle();
+        await js("behavior.permissionSession('permissions-c')"); await settle();
         assert.match(await mode(), /Workspace Write/);
         await js("behavior.releasePermission()"); await settle();
         assert.match(await mode(), /Workspace Write/);
@@ -276,12 +333,15 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await waitFor("document.querySelector('.permission-picker > button').innerText.includes('Read Only')", "original saved value recovered");
       });
       await step("remote changes and reconnection query server state", async () => {
+        const before = (await reads()).length;
         await js("behavior.updateComposer({runtimeReady:false})"); await settle();
         assert.equal(await js("document.querySelector('.permission-picker > button').disabled"), true);
         await js("behavior.remotePermission('workspace-write'); behavior.updateComposer({runtimeReady:true})");
         await waitFor("document.querySelector('.permission-picker > button').innerText.includes('Workspace Write')", "reconnected value");
+        assert.equal((await reads()).length, before + 1, "one catch-up read on reconnect");
         await js("behavior.remotePermission('read-only')");
         await waitFor("document.querySelector('.permission-picker > button').innerText.includes('Read Only')", "other window change");
+        assert.equal((await reads()).length, before + 2, "one read for one scoped event");
         await js("behavior.permissionApprovals(); behavior.updateComposer({runtimeReady:false})"); await settle();
         await js("behavior.updateComposer({runtimeReady:true})");
         await waitFor("Boolean(document.querySelector('[data-testid=permission-approval]'))", "pending restored after reconnect");
@@ -370,6 +430,21 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
           assert.ok(await js("document.querySelector('[data-testid=permission-approval] footer').getBoundingClientRect().bottom <= innerHeight"));
           win.setSize(1200, 900); await settle();
         }
+      });
+      await step("desktop events refresh the open chat and a failed refresh can be dismissed", async () => {
+        await load("?app=1&workspaces=1&section=sessions");
+        await waitFor("document.querySelector('.permission-picker > button:enabled') && behavior.state().calls.some(c => c.operation === 'sessions.detail')", "workspace-backed chat");
+        const id = JSON.stringify((await reads()).at(-1).input.session_id);
+        await js(`behavior.remotePermission('read-only', ${id})`);
+        await waitFor("document.querySelector('.permission-picker > button')?.innerText.includes('Read Only')", "desktop session notification");
+        await js(`behavior.failDetail(true); behavior.remotePermission('workspace-write', ${id})`);
+        await waitFor("document.querySelector('.dashboard-query-notice')?.innerText.includes('dashboard_call')", "page reports the real background error");
+        assert.match(await mode(), /Read Only/);
+        assert.equal(await js("document.querySelector('.conversation-composer [role=alert]')"), null);
+        await click(".dashboard-query-notice .ui-notice-dismiss");
+        assert.equal(await js("document.querySelector('.dashboard-query-notice')"), null);
+        await js(`behavior.failDetail(false); behavior.remotePermission('workspace-write', ${id})`);
+        await waitFor("document.querySelector('.permission-picker > button')?.innerText.includes('Workspace Write')", "later notification recovers");
       });
     }
     else if (suite === "mermaid") {

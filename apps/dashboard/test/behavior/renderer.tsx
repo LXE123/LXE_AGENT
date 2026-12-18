@@ -10,7 +10,8 @@ import { createDashboardContractFixture } from "./dashboard-contract-fixture";
 import { activityFixture } from "./activity-fixture";
 import { installTimerClock } from "./timer-clock";
 import { createWorkbenchDetailsFixture, createSkillTaskFixture } from "./workbench-details-fixture";
-import { useApprovalsQuery } from "../../src/api/queries";
+import { useApprovalsQuery, useSessionConversationQuery } from "../../src/api/queries";
+import { applyDashboardInvalidation } from "../../src/api/query-client";
 import type { DesktopConversationActivityPayload, PendingApproval, PendingUserQuestion, PermissionMode } from "@lxe/desktop-protocol";
 import { FilePreviewLayout } from "../../src/features/file-preview/Sidebar";
 import { UpdateControl } from "../../src/desktop/update-control";
@@ -88,8 +89,8 @@ let releaseRegistration: (() => void) | undefined;
 const teamSkillListeners = new Set<(request: TeamUseRequest) => void>();
 let teamUseResult: [string, string | null] | undefined;
 const dashboardListeners = new Set<(event: DesktopDashboardInvalidation) => void>();
-function invalidateDashboard(domain: "sessions" | "models" = "sessions") {
-  const event = { revision: Date.now(), domains: [domain], session_ids: [] };
+function invalidateDashboard(domain: "sessions" | "models" = "sessions", sessionIds: string[] = []) {
+  const event = { revision: Date.now(), domains: [domain], session_ids: sessionIds };
   for (const listener of dashboardListeners) listener(event);
 }
 function workspaceSession(id: string, directory: string, pinned = false): SessionPayload {
@@ -336,6 +337,8 @@ let approvalRequests: PendingApproval[] = [];
 let questionRequests: PendingUserQuestion[] = [];
 let fixtureQuestion: PendingUserQuestion | undefined;
 let failPermission = false, holdPermission = false;
+let failDetail = false, holdDetail = false;
+let releaseDetail: (() => void) | undefined;
 let releasePermission: (() => void) | undefined;
 let failApproval = false, holdApproval = false;
 let releaseApproval: (() => void) | undefined;
@@ -373,7 +376,16 @@ const dashboard = {
       const session = workspaceSessions.find(row => row.session_id === id); if (session) session.permission_mode = mode;
       return { session_id: id, permission_mode: mode };
     }
-    if (call.operation === "sessions.detail" && !workspaceMode) return { ...workspaceRpc(call) as object, session: { ...workspaceSession(String(call.input.session_id), "/fixture"), permission_mode: permissionModes.get(String(call.input.session_id)) ?? "workspace-write" }, items: [], turns: [] };
+    if (call.operation === "sessions.detail" && failDetail) throw new Error("AgentProcessError: agent-cli request timed out: dashboard_call");
+    if (call.operation === "sessions.detail" && !workspaceMode) {
+      const id = String(call.input.session_id);
+      const session = { ...workspaceSession(id, "/fixture"), permission_mode: permissionModes.get(id) ?? "workspace-write" };
+      if (holdDetail) {
+        holdDetail = false;
+        await new Promise<void>(resolve => { releaseDetail = resolve; });
+      }
+      return { ...workspaceRpc(call) as object, session, items: [], turns: [] };
+    }
     if (call.operation === "sessions.approvals") return { items: structuredClone(approvalRequests) };
     if (call.operation === "sessions.approval.decide") {
       if (failApproval) throw new Error("ENOSPC: fixture approval audit failed");
@@ -473,7 +485,9 @@ function ComposerFixture() {
   const selected = composerOptions.deletedKey ? (cloudSelected ? sameModelInCloud : missingSelection) : currentModel;
   const catalog = composerOptions.deletedKey ? [missingSelection, sameModelInCloud] : [currentModel];
   const query = useApprovalsQuery(composerOptions.runtimeReady ?? true, conversationKey);
+  const detail = useSessionConversationQuery(conversationKey, composerOptions.runtimeReady ?? true);
   return <ConversationComposer
+    permissionMode={detail.permissionMode}
     approvals={query.data?.items.filter(request => request.session_id === conversationKey) ?? []}
     onApprovalChanged={() => { void query.refetch(); }} question={fixtureQuestion}
     contextDetail={null} activity={composerOptions.running ? { session_id: "fixture", latest: null, queued: [],
@@ -594,7 +608,19 @@ const fixture = {
   permissionFailure(value: boolean) { failPermission = value; },
   holdPermission(value: boolean) { holdPermission = value; },
   releasePermission() { holdPermission = false; releasePermission?.(); },
-  remotePermission(mode: PermissionMode) { permissionModes.set(conversationKey, mode); void queryClient?.invalidateQueries({ queryKey: ["sessions"] }); },
+  failDetail(value: boolean) { failDetail = value; },
+  holdNextDetail() { holdDetail = true; },
+  releaseDetail() { releaseDetail?.(); releaseDetail = undefined; },
+  remotePermission(mode: PermissionMode, id = conversationKey) {
+    if (workspaceMode) {
+      const session = workspaceSessions.find(row => row.session_id === id);
+      if (!session) throw new Error("Missing fixture session");
+      workspaceSessions[workspaceSessions.indexOf(session)] = { ...session, permission_mode: mode };
+      return invalidateDashboard("sessions", [id]);
+    }
+    permissionModes.set(id, mode);
+    return applyDashboardInvalidation(queryClient!, { revision: Date.now(), domains: ["sessions"], session_ids: [id] });
+  },
   permissionQuestion(value: boolean) { fixtureQuestion = value ? { request_id: "question", session_id: conversationKey, turn_id: "turn", tool_call_id: "q", questions: [{ id: "q", question: "Choose a store", options: [{ label: "A" }, { label: "B" }] }] } : undefined; renderComposer(); },
   permissionApprovals() {
     approvalRequests = ["exec", "write"].map((tool, index): PendingApproval => ({ request_id: `permission-${index}`, session_id: conversationKey, turn_id: "turn", tool_call_id: `call-${index}`, tool: tool as "exec" | "write", target_mode: "danger-full-access", justification: "Save the requested report", arguments: tool === "exec" ? { command: "python report.py --all", cwd: "/outside" } : { file_path: "/outside/report.txt", content: "Complete proposed contents" }, preview: tool === "exec" ? { command: "python report.py --all", cwd: "/outside" } : { path: "/outside/report.txt", content: "Complete proposed contents" } }));

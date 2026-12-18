@@ -42,6 +42,7 @@ export function SessionDetailView({
   workspaceControl,
   question, onQuestionAnswered, approvals = [], onApprovalChanged,
   fallbackSession,
+  permissionMode,
   detail,
   activity,
   currentModel,
@@ -77,6 +78,7 @@ export function SessionDetailView({
   question?: PendingUserQuestion;
   onQuestionAnswered?: () => void;
   fallbackSession: SessionPayload | null;
+  permissionMode?: SessionPayload["permission_mode"];
   detail: SessionDetailPayload | null;
   activity: DesktopConversationActivityPayload | null;
   currentModel: ModelPayload | null;
@@ -183,7 +185,7 @@ export function SessionDetailView({
           <ConversationComposer
             quoteRef={quoteRef}
             permissionSessionId={session?.session_id ?? ""}
-            permissionMode={session?.permission_mode ?? "workspace-write"}
+            permissionMode={permissionMode ?? session?.permission_mode ?? "workspace-write"}
             approvals={approvals} onApprovalChanged={onApprovalChanged}
             question={question}
             onQuestionAnswered={onQuestionAnswered}
