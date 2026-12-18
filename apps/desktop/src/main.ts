@@ -74,7 +74,6 @@ import { DesktopCloudService } from "./main/cloud/desktop-cloud";
 import {
   ALL_DASHBOARD_DATA_DOMAINS,
   DashboardInvalidationBatcher,
-  dashboardDomainsForMutation,
 } from "./main/gateway/dashboard-invalidation";
 import { DesktopGateway } from "./main/gateway/desktop-gateway";
 import { AuthBrowserHost } from "./main/auth-browser/auth-browser-host";
@@ -628,7 +627,7 @@ async function bootstrap(): Promise<void> {
     ): Promise<DashboardRpcResult<O>> => {
       if (call.operation === "skills.team.install") throw new Error("请从团队技能库卡片安装");
       const result = await gateway.dashboardCall(call);
-      invalidations.push(dashboardDomainsForMutation(call.operation));
+      invalidations.pushMutation(call);
       return result;
     },
     getHealth: () => gateway.health(),

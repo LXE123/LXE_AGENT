@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import {
   QueryClient,
   QueryClientProvider,
+  type QueryKey,
   useQueryClient,
 } from "@tanstack/react-query";
 import type {
@@ -50,6 +51,13 @@ const allDomains = new Set<DesktopDashboardDataDomain>([
   "tools",
 ]);
 
+async function refreshSessionDetails(client: QueryClient, queryKey: QueryKey) {
+  // invalidateQueries replaces background reads but reuses a pending first
+  // read. That snapshot can predate the event, with no later poll to fix it.
+  await client.cancelQueries({ queryKey, fetchStatus: "fetching", predicate: query => query.state.data === undefined });
+  await client.invalidateQueries({ queryKey });
+}
+
 export async function applyDashboardInvalidation(
   queryClient: QueryClient,
   invalidation: DesktopDashboardInvalidation,
@@ -78,12 +86,10 @@ export async function applyDashboardInvalidation(
       tasks.push(queryClient.invalidateQueries({ queryKey: dashboardQueryKeys.sessions.lists }));
       if (invalidation.session_ids.length) {
         for (const sessionId of new Set(invalidation.session_ids)) {
-          tasks.push(queryClient.invalidateQueries({
-            queryKey: dashboardQueryKeys.sessions.detailSession(sessionId),
-          }));
+          tasks.push(refreshSessionDetails(queryClient, dashboardQueryKeys.sessions.detailSession(sessionId)));
         }
       } else {
-        tasks.push(queryClient.invalidateQueries({ queryKey: dashboardQueryKeys.sessions.details }));
+        tasks.push(refreshSessionDetails(queryClient, dashboardQueryKeys.sessions.details));
       }
       continue;
     }

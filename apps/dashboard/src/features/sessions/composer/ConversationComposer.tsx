@@ -110,7 +110,8 @@ export function ConversationComposer({
             <ReferenceComposer ref={editorRef} session={conversationKey} value={text} onChange={setText}
               disabled={!state.canEdit} placeholder={placeholder}
               onPasteText={files.pasteText} onFiles={files.pasteFiles} onSubmit={submit} />
-            <ComposerToolbar {...toolbar} state={state} onSelectFiles={files.selectFiles} onSubmit={submit} onStop={stop} />
+            <ComposerToolbar key={toolbar.permissionSessionId ?? conversationKey} {...toolbar} state={state}
+              onSelectFiles={files.selectFiles} onSubmit={submit} onStop={stop} />
           </UserQuestionGate>
         </div>
         {state.canEdit && error ? <InlineError className="conversation-compose-error">{error}</InlineError> : null}
