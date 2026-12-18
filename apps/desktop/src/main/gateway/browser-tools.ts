@@ -57,6 +57,10 @@ export const browserTools = [
     { tabId, action: { enum: ["javascript_exec"] },
       text: { type: "string", maxLength: 32000, description: "Page JavaScript. Top-level await works. End with a JSON-serializable expression to return its value." },
     }, ["action", "text"]),
+  tool("read_console_messages", "Read recent main-page console messages, uncaught exceptions and browser diagnostics. Reads do not clear the log.",
+    { tabId, onlyErrors: { type: "boolean", description: "Only errors (including failed assertions), default false." },
+      pattern: { type: "string", maxLength: 2048, description: "Case-sensitive literal substring of the redacted message." },
+      limit: { type: "integer", minimum: 1, maximum: 200, description: "Latest matches, oldest first. Default 50." } }),
   tool("read_network_requests", "List recent main-frame HTTP(S) requests, including cross-origin summaries. Pass a requestId instead to read a completed same-origin text response without sending the request again.",
     { tabId, urlPattern: { type: "string", maxLength: 2048, description: "Literal substring of the displayed, redacted URL." },
       requestId: { type: "string", maxLength: 128, description: "ID from a listing on this tab. Returns up to 10000 characters." },
@@ -66,6 +70,8 @@ export const browserTools = [
 export interface BrowserInput {
   tabId?: string;
   url?: string;
+  onlyErrors?: boolean;
+  pattern?: string;
   urlPattern?: string;
   requestId?: string;
   limit?: number;

@@ -51,7 +51,6 @@ function output({ result, exceptionDetails: error }: Evaluation, values: string[
   return length > limit ? tooLarge(length) : { result: value };
 }
 
-// Enable Runtime afresh for each script so Chromium reports existing contexts.
 export async function evaluatePage(tab: Browser, text: string, request: AbortSignal, check: () => void) {
   const wc = tab.contents!, revision = tab.revision;
   const stopped = new AbortController();
@@ -67,7 +66,7 @@ export async function evaluatePage(tab: Browser, text: string, request: AbortSig
   current();
   const debug = wc.debugger;
   if (!tab.cdp) throw new Error("Browser debugger is not active on this tab.");
-  const { lifetime } = await interruptible(tab.cdp.ensure(), signal);
+  const { lifetime, logs } = await interruptible(tab.cdp.ensure(), signal);
   signal = AbortSignal.any([signal, lifetime]);
   current();
   const navigate = (event: { isMainFrame: boolean }) => {
@@ -75,23 +74,11 @@ export async function evaluatePage(tab: Browser, text: string, request: AbortSig
   };
   const closed = () => stopped.abort(new Error("Browser tab was closed or detached."));
   let sent = false;
-  const contexts = new Map<string, string>();
-  const message = (_event: unknown, method: string, params: { context?: {
-    uniqueId: string; auxData?: { isDefault: boolean; frameId: string };
-  } }) => {
-    const ctx = params.context;
-    if (method === "Runtime.executionContextCreated" && ctx?.auxData?.isDefault) {
-      contexts.set(ctx.auxData.frameId, ctx.uniqueId);
-    }
-  };
-  debug.on("message", message);
   wc.on("did-start-navigation", navigate);
   wc.once("destroyed", closed);
   try {
-    await interruptible(debug.sendCommand("Runtime.enable"), signal);
-    current();
     const { frameTree: { frame } } = await interruptible(debug.sendCommand("Page.getFrameTree"), signal);
-    const uniqueContextId = contexts.get(frame.id);
+    const uniqueContextId = logs.mainContext(frame.id);
     if (!uniqueContextId || frame.unreachableUrl) throw new Error("No live main-frame JavaScript context for this page.");
     current();
     const before = await sensitiveValues(wc, signal);
@@ -131,10 +118,8 @@ export async function evaluatePage(tab: Browser, text: string, request: AbortSig
   } finally {
     wc.off("did-start-navigation", navigate);
     wc.off("destroyed", closed);
-    debug.off("message", message);
     if (!lifetime.aborted && !wc.isDestroyed() && debug.isAttached()) {
       void debug.sendCommand("Runtime.releaseObjectGroup", { objectGroup: "sidebar-script" }).catch(() => {});
-      void debug.sendCommand("Runtime.disable").catch(() => {});
     }
   }
 }

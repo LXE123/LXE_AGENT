@@ -56,6 +56,16 @@ export class BrowserNetwork {
   private readonly current = new Map<string, Entry>();
   private dropped = 0;
 
+  // The initial Document request can identify the main frame before Page.enable replies.
+  get mainDocument() {
+    return this.frame && this.origin ? { ...this.frame, origin: this.origin } : undefined;
+  }
+
+  isPageRequest(rawId: string) {
+    const entry = this.current.get(rawId);
+    return !!entry && entry.loader === this.frame?.loaderId && entry.owner === this.origin && entry.target === this.origin;
+  }
+
   private remove(entry: Entry) {
     this.records.delete(entry.summary.requestId);
     if (this.current.get(entry.rawId) === entry) this.current.delete(entry.rawId);

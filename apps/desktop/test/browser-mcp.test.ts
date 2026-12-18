@@ -13,10 +13,10 @@ import { browserInput } from "../src/main/gateway/browser-tools";
 import { parseKeys } from "../src/main/manual-tools/browser-keys";
 import type { ManualToolsService } from "../src/main/manual-tools/service";
 
-test("browser MCP validates callers on one shared channel and exposes eleven tools", async () => {
+test("browser MCP validates callers on one shared channel and exposes twelve tools", async () => {
   let lifetime!: AbortSignal;
   const service = { assertAvailable() {}, browsers: { tabs: () => [],
-    recordNetwork(signal: AbortSignal) { lifetime = signal; },
+    recordDiagnostics(signal: AbortSignal) { lifetime = signal; },
   } } as unknown as ManualToolsService;
   const active = new Map(["desktop", "feishu"].map(platform => [platform, new RunHandle({
     session_id: platform, job_id: "t", response_route_id: "route", source: { platform },
@@ -36,7 +36,15 @@ test("browser MCP validates callers on one shared channel and exposes eleven too
     expect(client.instructions).toContain("javascript_tool");
     expect(lifetime.aborted).toBe(false);
     expect(client.instructions).toContain("read_network_requests");
-    expect(client.tools.map(tool => tool.name).sort()).toEqual(["computer", "find", "form_input", "javascript_tool", "navigate", "read_network_requests", "read_page",
+    expect(client.instructions).toContain("read_console_messages");
+    expect(client.tools.find(tool => tool.name === "read_console_messages")?.inputSchema).toMatchObject({
+      required: [], additionalProperties: false, properties: {
+        tabId: { type: "string" }, onlyErrors: { type: "boolean" }, pattern: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: 200 },
+      },
+    });
+    expect(client.tools.map(tool => tool.name).sort()).toEqual(["computer", "find", "form_input", "javascript_tool", "navigate",
+      "read_console_messages", "read_network_requests", "read_page",
       "tabs_close", "tabs_context", "tabs_create", "tabs_select"]);
     expect(client.tools.find(tool => tool.name === "javascript_tool")?.inputSchema).toMatchObject({
       required: ["action", "text"], additionalProperties: false,
@@ -59,6 +67,7 @@ test("browser MCP validates callers on one shared channel and exposes eleven too
       const run = () => client.callTool("javascript_tool", { action: "javascript_exec", text: "1" }, undefined, meta);
       expect((await run()).content[0]?.text).toContain("No matching browser tab");
       expect((await client.callTool("read_network_requests", {}, undefined, meta)).content[0]?.text).toContain("No matching browser tab");
+      expect((await client.callTool("read_console_messages", {}, undefined, meta)).content[0]?.text).toContain("No matching browser tab");
       meta["lxe.desktop/caller"].turn_id = "expired";
       expect((await list()).isError).toBe(true);
       expect((await run()).content[0]?.text).toContain("active turn");
@@ -70,6 +79,9 @@ test("browser MCP validates callers on one shared channel and exposes eleven too
 test("browser refuses malformed and out-of-scope operations", () => {
   for (const [name, args] of [
     ["javascript_tool", {}], ["read_page", { max_chars: -1 }], ["tabs_create", { background: "no" }],
+    ["read_console_messages", { onlyErrors: "true" }], ["read_console_messages", { pattern: 5 }],
+    ["read_console_messages", { limit: 201 }], ["read_console_messages", { limit: 0 }],
+    ["read_console_messages", { sessionId: "other" }], ["read_console_messages", { clear: true }],
     ["read_network_requests", { limit: 501 }], ["read_network_requests", { limit: 0 }],
     ["read_network_requests", { requestId: "x", limit: 1 }], ["read_network_requests", { requestId: "" }],
     ["read_network_requests", { urlPattern: "x".repeat(2049) }], ["read_network_requests", { includeHeaders: true }],
@@ -115,7 +127,7 @@ test("computer validates action-specific targets, bounds and key sequences befor
   }
 });
 
-test("real sidebar WebContentsViews support eleven browser operations, hidden Feishu tabs and scoped references", async () => {
+test("real sidebar WebContentsViews support twelve browser operations, hidden Feishu tabs and scoped references", async () => {
   const root = mkdtempSync(join(tmpdir(), "lxe-browser-mcp-"));
   const source = (path: string) => resolve(import.meta.dirname, path);
   try {
@@ -143,6 +155,7 @@ test("real sidebar WebContentsViews support eleven browser operations, hidden Fe
       expect(out).toContain("BROWSER_MASK_OK");
       expect(out).toContain("BROWSER_JAVASCRIPT_OK");
       expect(out).toContain("BROWSER_NETWORK_OK");
+      expect(out).toContain("BROWSER_CONSOLE_OK");
     } finally { clearTimeout(timer); if (child.exitCode === null) { child.kill(); await child.exited; } }
   } finally { rmSync(root, { recursive: true, force: true, maxRetries: 5 }); }
 }, 90000);

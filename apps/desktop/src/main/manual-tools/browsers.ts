@@ -53,7 +53,7 @@ export class ManualBrowsers {
   private readonly windows = new Map<WebContents, WindowTabBudget>();
   constructor(private readonly window: () => BrowserWindow | undefined, private readonly emit: (event: ManualToolEvent) => void) {}
 
-  recordNetwork(lifetime: AbortSignal) {
+  recordDiagnostics(lifetime: AbortSignal) {
     if (lifetime.aborted) return;
     this.recording = lifetime;
     for (const tab of this.items.values()) {

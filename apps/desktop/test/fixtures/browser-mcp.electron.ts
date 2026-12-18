@@ -40,7 +40,7 @@ void app.whenReady().then(async () => {
   const service = new ManualToolsService(() => win, root, async session => session === "other" ? process.cwd() : root);
   service.register();
   const channel = new AbortController();
-  service.browsers.recordNetwork(channel.signal);
+  service.browsers.recordDiagnostics(channel.signal);
   registerTeamSkillsGuest(win.webContents, service.browsers);
   await win.loadFile(join(root, "index.html"));
   const js = (code: string) => win.webContents.executeJavaScript(code);
@@ -156,6 +156,9 @@ void app.whenReady().then(async () => {
   await remote("navigate", { url: "reload" });
   assert.match(await read(), /Second page/);
   await checkJavaScript(background.contents!, local, remote, tabId);
+  await local("javascript_tool", { tabId, action: "javascript_exec", text: "console.info('desktop-only')" });
+  assert.equal((await local("read_console_messages", { tabId, pattern: "desktop-only" })).total, 1);
+  assert.equal((await remote("read_console_messages", { pattern: "desktop-only" })).total, 0);
   const desktopRequests = await local("read_network_requests", { tabId });
   assert(desktopRequests.requests.some((entry: { url: string }) => entry.url === url));
   assert.equal(await js("document.body.dataset.active"), tabId);
@@ -179,6 +182,7 @@ void app.whenReady().then(async () => {
   const blank = await local("tabs_create", { background: true });
   assert.equal(blank.state, "blank");
   await assert.rejects(local("read_page", { tabId: blank.tabId }), /Blank/);
+  await assert.rejects(local("read_console_messages", { tabId: blank.tabId }), /Blank/);
   await assert.rejects(local("javascript_tool", { action: "javascript_exec", text: "1", tabId: blank.tabId }), /Blank/);
   await local("navigate", { tabId: blank.tabId, url });
   const waiting = assert.rejects(local("computer", { action: "wait", tabId: blank.tabId, duration: 5 }), /closed or detached/);
@@ -193,6 +197,7 @@ void app.whenReady().then(async () => {
   await assert.rejects(remote("read_page"), /suspended/);
   await assert.rejects(remote("javascript_tool", { action: "javascript_exec", text: "1" }), /suspended/);
   await assert.rejects(remote("read_network_requests"), /suspended/);
+  await assert.rejects(remote("read_console_messages"), /suspended/);
   await remote("tabs_select", { tabId: hidden.tabId });
   assert.match(await read(), /Second page/);
   await assert.rejects(remote("form_input", { ref: previousRef, value: "stale" }), /Stale/);

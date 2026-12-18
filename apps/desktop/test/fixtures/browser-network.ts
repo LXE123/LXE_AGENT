@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
+import { checkConsole } from "./browser-console";
 import type { ManualBrowsers } from "../../src/main/manual-tools/browsers";
 
 type Call = (name: string, args?: Record<string, unknown>) => Promise<any>;
@@ -24,11 +25,17 @@ export async function checkNetwork(browsers: ManualBrowsers, call: Call, other: 
     res.setHeader("Content-Type", "text/plain");
     if (req.url === "/start") {
       res.setHeader("Content-Type", "text/html");
-      return res.end(`<script>window.early = fetch('/early').then(r => r.text())</script><iframe src="/subframe"></iframe>`);
+      return res.end(`<input type="password" value="hidden-fixture"><script>
+        console.log('early-main', { order: 42 });
+        console.warn('field', document.querySelector('input').value);
+        console.error('token=hidden-token');
+        setTimeout(() => { throw new Error('uncaught-fixture') });
+        Promise.reject(new Error('rejection-fixture'));
+        window.early = fetch('/early').then(r => r.text())</script><iframe src="/subframe"></iframe>`);
     }
     if (req.url === "/subframe") {
       res.setHeader("Content-Type", "text/html");
-      return res.end("<script>fetch('/inside-frame')</script>");
+      return res.end("<script>console.error('child-console');fetch('/inside-frame')</script>");
     }
     if (req.url?.startsWith("/purchase")) {
       writes++;
@@ -92,6 +99,8 @@ export async function checkNetwork(browsers: ManualBrowsers, call: Call, other: 
     await assert.rejects(read({ requestId: hop.requestId }), /redirected/);
     assert.equal((await read({ requestId: (await one("/done")).requestId })).body, "fixture response");
     assert.equal((await one("/missing")).status, 404);
+    const logs = (pattern: string) => call("read_console_messages", { pattern });
+    await checkConsole(wc, call, tabId);
     const large = await read({ requestId: (await one("/large")).requestId });
     assert.equal(large.body.length, 10000);
     assert.equal(large.truncated, true);
@@ -100,12 +109,17 @@ export async function checkNetwork(browsers: ManualBrowsers, call: Call, other: 
     assert(!("body" in binary));
     const sibling = await call("tabs_create", { url, background: true });
     await assert.rejects(read({ tabId: sibling.tabId, requestId: early.requestId }), /Unknown or expired/);
+    assert.equal((await call("read_console_messages", { tabId: sibling.tabId, pattern: "early-main" })).total, 0);
     await call("tabs_close", { tabId: sibling.tabId });
     await other("tabs_create", { url, background: true });
     await assert.rejects(other("read_network_requests", { tabId }), /No matching/);
+    await assert.rejects(other("read_console_messages", { tabId }), /No matching/);
+    assert.equal((await other("read_console_messages")).total, 0);
     await assert.rejects(other("read_network_requests", { requestId: early.requestId }), /Unknown or expired/);
     await call("navigate", { url: url + "/next" });
     assert.equal((await one("/early")).earlierLoad, true);
+    assert.equal((await logs("early-main")).messages[0].earlierLoad, true);
+    assert.equal((await logs("hidden-fixture")).total, 0);
     assert.equal((await read({ urlPattern: "/orders" })).total, 0);
     await script("await fetch('/oversize').then(r => r.arrayBuffer()).then(b => b.byteLength)");
     const big = await one("/oversize");
@@ -115,19 +129,26 @@ export async function checkNetwork(browsers: ManualBrowsers, call: Call, other: 
     await assert.rejects(read({ requestId: first.requestId }), /evict|resource|buffer|data/i);
     assert.equal((await read({ requestId: last.requestId })).body, "b".repeat(10000));
     await call("navigate", { url: apiUrl + "/next" });
+    assert.equal((await logs("early-main")).total, 0);
     await assert.rejects(read({ requestId: early.requestId }), /Unknown or expired/);
     await call("navigate", { url: url + "/after" });
     assert.equal((await read({ urlPattern: "/early" })).total, 0);
+    assert.equal((await logs("early-main")).total, 0);
+    await script("console.log('before-close')");
+    assert.equal((await logs("before-close")).total, 1);
     const beforeClose = await one("/after");
     channel.abort();
     assert(!wc.debugger.isAttached());
-    await wc.executeJavaScript("fetch('/offline').then(r => r.text())");
+    await wc.executeJavaScript("console.log('offline'); fetch('/offline').then(r => r.text())");
     const reconnect = new AbortController();
-    browsers.recordNetwork(reconnect.signal);
+    browsers.recordDiagnostics(reconnect.signal);
     assert.equal((await read({ urlPattern: "/offline" })).total, 0);
     await assert.rejects(read({ requestId: beforeClose.requestId }), /Unknown or expired/);
     await script("await fetch('/online').then(r => r.text())");
     assert.equal((await one("/online")).status, 200);
+    await script("console.log('after-reconnect')");
+    assert.equal((await logs("before-close")).total + (await logs("offline")).total, 0);
+    assert.equal((await logs("after-reconnect")).total, 1);
     reconnect.abort();
     assert(!wc.debugger.isAttached());
     console.log("BROWSER_NETWORK_OK");

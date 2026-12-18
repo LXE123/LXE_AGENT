@@ -4,7 +4,7 @@ import { interruptible } from "./browser-page";
 type Box = [left: number, top: number, right: number, bottom: number];
 type Regions = Box[] | null;
 
-// Shared by the screenshot and script-result inspections in the isolated world.
+// Shared by screenshot, script-result and console inspections in the isolated world.
 // Remember password fields even if a "show password" button changes their type.
 function fieldDetector() {
   const state = globalThis as typeof globalThis & { protectedFields?: WeakSet<Element> };
