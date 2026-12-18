@@ -17,7 +17,8 @@ const click = [...target, "modifiers"];
 const fields: Record<Action, string[]> = {
   left_click: click, right_click: click, double_click: click, triple_click: click, hover: target,
   left_click_drag: ["start_coordinate", "coordinate"], scroll: [...target, "scroll_direction", "scroll_amount"],
-  scroll_to: ["ref"], type: ["text", "ref"], key: ["text", "ref", "repeat"], wait: ["duration"],
+  scroll_to: ["ref"], type: ["text", "ref"], key: ["text", "ref", "repeat"],
+  wait: ["duration", "until_text", "until_text_gone", "until_url"],
   screenshot: ["scale"], zoom: ["region", "scale"],
 };
 function tool(name: string, description: string, properties: Record<string, Field>, required: string[] = []) {
@@ -52,7 +53,10 @@ export const browserTools = [
       repeat: { type: "integer", minimum: 1, maximum: 100, description: "Repeat a key sequence. At most 100 total keystrokes." },
       scroll_direction: { enum: ["up", "down", "left", "right"] },
       scroll_amount: { type: "number", minimum: 1, maximum: 10, description: "Wheel ticks, default 3." },
-      duration: { type: "number", minimum: 0, maximum: 10, description: "Seconds to wait, default 1." },
+      duration: { type: "number", minimum: 0, maximum: 30, description: "Fixed wait in seconds (default 1, max 10). With conditions, a positive timeout (default and max 30)." },
+      until_text: { type: "string", maxLength: 200, description: "Wait for this text in the main document, ignoring case and whitespace differences. Excludes frames and field values." },
+      until_text_gone: { type: "string", maxLength: 200, description: "Wait for this text to disappear. If never observed, returns never_seen." },
+      until_url: { type: "string", maxLength: 200, description: "Wait for this case-sensitive substring in the tab URL. All supplied conditions must hold together." },
     }, ["action"]),
   tool("form_input", "Replace a text field or select an option by value or label. Pass a boolean for checkboxes. No passwords or file inputs.",
     { tabId, ref, value: { type: ["string", "boolean"], maxLength: 8192 } }, ["ref", "value"]),
@@ -96,7 +100,14 @@ export interface BrowserInput {
   scroll_direction?: "up" | "down" | "left" | "right";
   scroll_amount?: number;
   duration?: number;
+  until_text?: string;
+  until_text_gone?: string;
+  until_url?: string;
   value?: string | boolean;
+}
+
+export function conditionalWait(args: BrowserInput) {
+  return args.action === "wait" && (args.until_text !== undefined || args.until_text_gone !== undefined || args.until_url !== undefined);
 }
 
 function accepts(field: Field, value: unknown): boolean {
@@ -131,6 +142,11 @@ export function browserInput(name: string, args: Record<string, unknown>): Brows
     const allowed = fields[action as Action];
     for (const key of Object.keys(args)) {
       if (key !== "tabId" && key !== "action" && !allowed.includes(key)) throw new Error(`${action} does not take ${key}`);
+    }
+    if (action === "wait" && typeof args.duration === "number") {
+      if (conditionalWait(args)) {
+        if (args.duration <= 0) throw new Error("Conditional wait duration must be positive");
+      } else if (args.duration > 10) throw new Error("Fixed waits are limited to 10 seconds");
     }
     if (allowed.includes("coordinate") && allowed.includes("ref") && !!ref === !!coordinate) {
       throw new Error(`${action} requires either ref or coordinate`);

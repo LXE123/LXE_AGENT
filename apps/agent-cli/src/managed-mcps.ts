@@ -55,13 +55,13 @@ export function generationMcpConfigs(dataRoot: string, environment: Environment)
 
 export function collectManagedMcps(dataRoot: string, environment: Environment, hostServers: readonly HostMcpManifest[] = []): McpServerConfig[] {
   const servers = generationMcpConfigs(dataRoot, environment);
-  for (const { name, title, description, enabled, platforms = DESKTOP_MCP_PLATFORMS } of hostServers) {
+  for (const { name, title, description, enabled, platforms = DESKTOP_MCP_PLATFORMS, tool_timeout_ms: toolTimeoutMs = 30_000 } of hostServers) {
     if (generationNamespaces.has(mcpNamespace(name))) throw new Error(managedMcpReserveError(name));
     servers.push({
       name, enabled, shared: true, transport: "host", protocolMode: "2026-07-28",
       command: "", args: [], cwd: "", env: {}, url: "", headers: {}, envHeaders: {}, bearerTokenEnvVar: "",
       connectorId: name, connectorName: title, connectorDescription: description,
-      startupTimeoutMs: 10_000, toolTimeoutMs: 30_000, enabledTools: new Set(), disabledTools: new Set(),
+      startupTimeoutMs: 10_000, toolTimeoutMs, enabledTools: new Set(), disabledTools: new Set(),
       exposure: "codemode", platforms, callerMetadataKey: DESKTOP_MCP_META,
     });
   }

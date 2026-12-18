@@ -23,7 +23,8 @@ test("browser MCP validates callers on one shared channel and exposes thirteen t
   } as AgentJob)]));
   const host = connectHost(browserHostMcp(() => service)(id => active.get(id)));
   const config = collectManagedMcps("", {}, host.servers).find(s => s.name === "browser")!;
-  expect(config).toMatchObject({ enabled: true, transport: "host", shared: true, exposure: "codemode", platforms: ["desktop", "feishu"] });
+  expect(config).toMatchObject({ enabled: true, transport: "host", shared: true, exposure: "codemode", platforms: ["desktop", "feishu"],
+    toolTimeoutMs: 45_000 });
   const client = await new OfficialMcpConnector({}, undefined, undefined, undefined, host.transport).connect(config);
   try {
     expect(host.servers[0]).not.toHaveProperty("instructions");
@@ -33,6 +34,8 @@ test("browser MCP validates callers on one shared channel and exposes thirteen t
     expect(client.instructions).toContain("get_page_text");
     expect(client.instructions).toContain("ref_id");
     expect(client.instructions).toContain("screenshot");
+    expect(client.instructions).toContain("until_text_gone");
+    expect(client.instructions).toContain("status=met");
     expect(client.instructions).not.toMatch(/prefer (read_page|find|ref|screenshots?)\b|cannot see images/i);
     expect(client.instructions).toContain("Logins are shared across the workspace.");
     expect(client.instructions).toContain("javascript_tool");
@@ -61,6 +64,10 @@ test("browser MCP validates callers on one shared channel and exposes thirteen t
           "scroll", "scroll_to", "type", "key", "wait", "screenshot", "zoom"] },
         ref: { type: "string" },
         coordinate: { type: "array" },
+        duration: { type: "number", minimum: 0, maximum: 30 },
+        until_text: { type: "string", maxLength: 200 },
+        until_text_gone: { type: "string", maxLength: 200 },
+        until_url: { type: "string", maxLength: 200 },
       },
     });
     expect((await client.callTool("tabs_context", {})).isError).toBe(true);
@@ -107,6 +114,19 @@ test("only javascript_tool accepts page script input and the caller cannot choos
   for (const patch of [{ action: "type" }, { text: " " }, { text: "1".repeat(32001) }, { text: 1 },
     { sessionId: "other" }, { uniqueContextId: "other" }, { timeout: 0 }, { url: "file:///test" }]) {
     expect(() => browserInput("javascript_tool", { ...valid, ...patch })).toThrow();
+  }
+});
+
+test("computer separates fixed sleeps from conditional waits", () => {
+  const wait = (fields: Record<string, unknown>) => browserInput("computer", { action: "wait", ...fields });
+  expect(wait({ duration: 0 }).duration).toBe(0);
+  expect(wait({ duration: 10 }).duration).toBe(10);
+  expect(wait({ duration: 30, until_text: "ok", until_text_gone: "loading", until_url: "/two" }).duration).toBe(30);
+  for (const key of ["until_text", "until_text_gone", "until_url"]) {
+    expect(wait({ [key]: "x" })).toHaveProperty(key, "x");
+    for (const invalid of ["", "  ", "x".repeat(201), false]) expect(() => wait({ [key]: invalid })).toThrow();
+    for (const duration of [0, 30.1, NaN]) expect(() => wait({ [key]: "x", duration })).toThrow();
+    expect(() => wait({ action: "screenshot", [key]: "x" })).toThrow();
   }
 });
 
@@ -162,6 +182,12 @@ test("real sidebar WebContentsViews support thirteen browser operations, hidden 
       expect(out).toContain("BROWSER_CAPTURE_OK");
       expect(out).toContain("BROWSER_COMPUTER_OK");
       expect(out).toContain("BROWSER_READING_OK");
+      expect(out).toContain("BROWSER_WAIT_OK");
+      if (env.LXE_BROWSER_WAIT_TEST === "1") {
+        const timing = out.match(/BROWSER_WAIT_30_OK (\d+)/);
+        expect(timing).not.toBeNull();
+        console.log(timing![0]);
+      }
       expect(out).toContain("BROWSER_MASK_OK");
       expect(out).toContain("BROWSER_JAVASCRIPT_OK");
       expect(out).toContain("BROWSER_NETWORK_OK");

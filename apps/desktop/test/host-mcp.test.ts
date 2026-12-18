@@ -57,7 +57,7 @@ function fixture() {
   const services = ["first", "second"].map(name => {
     const register = desktopHostMcp({ name, title: name, description: "Test echo.", enabled: true,
       instructions: `Use ${name} for echoes.\nGuidance for ${name}.`,
-      ...(name === "second" && { platforms: ["desktop"] }) },
+      ...(name === "second" && { platforms: ["desktop"], tool_timeout_ms: 45_000 }) },
       [{ name: "echo", inputSchema: { type: "object" } }], async ({ caller, signal, assertCurrent }) => {
         calls.push(`${name}/${caller.session_id}/${caller.turn_id}`);
         if (caller.session_id === "wait") {

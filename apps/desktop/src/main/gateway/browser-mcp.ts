@@ -6,7 +6,8 @@ import type { CallToolResult } from "@modelcontextprotocol/server";
 import type { Browser } from "../manual-tools/browsers";
 import type { ManualToolsService } from "../manual-tools/service";
 import { interruptible, operatePage } from "../manual-tools/browser-page";
-import { browserInput, browserTools } from "./browser-tools";
+import { waitForPage } from "../manual-tools/browser-wait";
+import { browserInput, browserTools, conditionalWait } from "./browser-tools";
 import { desktopHostMcp, type DesktopToolCall } from "./host-mcp";
 
 function describe(tab: Browser) {
@@ -25,7 +26,8 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
   const { name, caller: { session_id: sessionId } } = request;
   const args = browserInput(name, request.arguments);
   const { browsers } = service;
-  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(24000)]);
+  const waiting = conditionalWait(args);
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(waiting ? 35_000 : 24_000)]);
   function check() {
     signal.throwIfAborted();
     request.assertCurrent();
@@ -104,6 +106,12 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
       return json(describe(tab));
     }
     if (!tab.snapshot.url) throw new Error("Blank tab. Navigate to a URL first.");
+    // Loading and navigation count against the condition's own deadline.
+    if (waiting) {
+      const result = await waitForPage(tab, args, signal, attached);
+      attached();
+      return json({ tabId: id, ...result });
+    }
     if (name === "javascript_tool") {
       // A script targets the document present at dispatch. Never queue it behind a navigation.
       const value = await browsers.javascript(tab, args.text!, signal, attached);
@@ -160,6 +168,7 @@ const browserInstructions = `Use LXE's built-in sidebar browser for interactive 
 - Use tabs_context to locate an existing page. Open new pages with tabs_create. Set background: true to leave the current view alone. Pass tabId to target a tab and use tabs_select to resume a suspended one.
 - Use get_page_text for article text, read_page for structure and states, find to locate elements, or computer with action=screenshot to see the layout. Combine these as needed.
 - Use read_page with filter=interactive for controls in the viewport, or pass ref_id to inspect a subtree. If truncated, narrow the scope or increase max_chars.
+- Use computer with action=wait and until_text, until_text_gone or until_url. All conditions must hold together. Check isError, then parse result.content[0].text as JSON. Continue automatically only on status=met. For never_seen, not_met or not_checked, inspect the tab before acting or retrying.
 - Use computer for clicks, hover, typing, keys and scrolling. Clicks, hover and scroll accept either ref or coordinate. Both read_page and find return refs. Refresh them after page changes. Use scroll_to to reveal a ref and form_input to replace field values. Verify the outcome before retrying.
 - For coordinate input, take a screenshot first. Use its full frameWidth and frameHeight even for scaled images or zoom crops. Retake after navigation, page zoom or significant resizing. Scrolling keeps the coordinate frame but moves targets. Check their new positions before clicking.
 - zoom can capture a region directly. Grey boxes cover sensitive fields or unreadable frames. If mask is "whole", the entire image was withheld. Wait for the page to settle before retrying.
@@ -174,7 +183,7 @@ const browserInstructions = `Use LXE's built-in sidebar browser for interactive 
 export function browserHostMcp(service: () => ManualToolsService | undefined) {
   return desktopHostMcp({
     name: BROWSER_MCP_NAME, title: "侧边栏浏览器", enabled: true, platforms: ["desktop", "feishu"],
-    instructions: browserInstructions,
+    instructions: browserInstructions, tool_timeout_ms: 45_000,
     description: "Browse and interact with this conversation's desktop sidebar tabs using the workspace login session.",
   }, browserTools, async request => {
     const tools = service();

@@ -9,6 +9,7 @@ import { checkBrowserOverlays } from "./browser-overlays";
 import { checkHiddenCapture } from "./browser-capture";
 import { checkComputer } from "./browser-computer";
 import { checkReading } from "./browser-reading";
+import { checkWait } from "./browser-wait";
 import { checkBrowserMask } from "./browser-mask";
 import { checkJavaScript } from "./browser-javascript";
 import { checkNetwork } from "./browser-network";
@@ -170,6 +171,8 @@ void app.whenReady().then(async () => {
   await other("tabs_create", { url });
   assert.match((await other("read_page")).content, /no-cookie/);
   await checkReading(service.browsers.tabs("other")[0]!.contents!, other, url);
+  await checkWait(service.browsers.tabs("other")[0]!.contents!, other, url);
+  assert.equal(await js("document.body.dataset.active"), tabId);
   await local("tabs_select", { tabId: second.tabId });
   assert.equal(await js("document.body.dataset.active"), second.tabId);
   const secondContents = service.browsers.tabs("local").find(tab => tab.snapshot.id === second.tabId)!.contents!;
