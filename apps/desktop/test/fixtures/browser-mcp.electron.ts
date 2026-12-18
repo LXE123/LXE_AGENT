@@ -8,6 +8,7 @@ import { executeBrowser } from "../../src/main/gateway/browser-mcp";
 import { checkBrowserOverlays } from "./browser-overlays";
 import { checkHiddenCapture } from "./browser-capture";
 import { checkComputer } from "./browser-computer";
+import { checkReading } from "./browser-reading";
 import { checkBrowserMask } from "./browser-mask";
 import { checkJavaScript } from "./browser-javascript";
 import { checkNetwork } from "./browser-network";
@@ -70,6 +71,8 @@ void app.whenReady().then(async () => {
   assert.equal(await js("document.body.dataset.active"), tabId);
   assert.deepEqual((await remote("tabs_context")).tabs, []);
   await assert.rejects(remote("read_page", { tabId }), /No matching/);
+  await assert.rejects(remote("get_page_text", { tabId }), /No matching/);
+  assert.match((await local("get_page_text", { tabId })).text, /First page/);
   await assert.rejects(remote("tabs_close", { tabId }), /No matching/);
   const second = await local("tabs_create", { background: true, url });
   assert(!second.selected && !second.visible);
@@ -90,6 +93,7 @@ void app.whenReady().then(async () => {
   assert.doesNotMatch(await read(), /never-show|Invisible/);
   assert((await remote("read_page", { max_chars: 100 })).truncated);
   const city = await find("city");
+  await assert.rejects(local("read_page", { ref_id: city }), /Stale/);
   await assert.rejects(local("form_input", { ref: city, value: "bad" }), /Stale/);
   await remote("form_input", { ref: city, value: '上海");document.title="BAD' });
   assert.match(await read(), /上海/);
@@ -165,6 +169,7 @@ void app.whenReady().then(async () => {
   await remote("navigate", { url: url + "two" });
   await other("tabs_create", { url });
   assert.match((await other("read_page")).content, /no-cookie/);
+  await checkReading(service.browsers.tabs("other")[0]!.contents!, other, url);
   await local("tabs_select", { tabId: second.tabId });
   assert.equal(await js("document.body.dataset.active"), second.tabId);
   const secondContents = service.browsers.tabs("local").find(tab => tab.snapshot.id === second.tabId)!.contents!;
@@ -182,6 +187,7 @@ void app.whenReady().then(async () => {
   const blank = await local("tabs_create", { background: true });
   assert.equal(blank.state, "blank");
   await assert.rejects(local("read_page", { tabId: blank.tabId }), /Blank/);
+  await assert.rejects(local("get_page_text", { tabId: blank.tabId }), /Blank/);
   await assert.rejects(local("read_console_messages", { tabId: blank.tabId }), /Blank/);
   await assert.rejects(local("javascript_tool", { action: "javascript_exec", text: "1", tabId: blank.tabId }), /Blank/);
   await local("navigate", { tabId: blank.tabId, url });
@@ -195,6 +201,7 @@ void app.whenReady().then(async () => {
   await win.loadFile(join(root, "index.html"));
   assert.equal((await remote("tabs_context")).tabs[0].state, "suspended");
   await assert.rejects(remote("read_page"), /suspended/);
+  await assert.rejects(remote("get_page_text"), /suspended/);
   await assert.rejects(remote("javascript_tool", { action: "javascript_exec", text: "1" }), /suspended/);
   await assert.rejects(remote("read_network_requests"), /suspended/);
   await assert.rejects(remote("read_console_messages"), /suspended/);

@@ -142,7 +142,8 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
       result = json({ tabId: id, ...value });
     }
     attached();
-    if ((name === "read_page" || name === "find" || picture) && revision !== tab.revision) {
+    if ((name === "get_page_text" || name === "read_page" || name === "find" || picture)
+      && (revision !== tab.revision || wc.isLoadingMainFrame())) {
       throw new Error("Page changed during read. Read it again.");
     }
     return result;
@@ -157,7 +158,8 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
 
 const browserInstructions = `Use LXE's built-in sidebar browser for interactive websites, signed-in pages and tasks the user wants to watch or take over. In codemode, use await describeNamespace("browser") to discover its tools.
 - Use tabs_context to locate an existing page. Open new pages with tabs_create. Set background: true to leave the current view alone. Pass tabId to target a tab and use tabs_select to resume a suspended one.
-- Choose how to inspect the page based on the task. Use computer with action=screenshot to see the layout, read_page to inspect structure and text, or find to locate elements. Combine these as needed.
+- Use get_page_text for article text, read_page for structure and states, find to locate elements, or computer with action=screenshot to see the layout. Combine these as needed.
+- Use read_page with filter=interactive for controls in the viewport, or pass ref_id to inspect a subtree. If truncated, narrow the scope or increase max_chars.
 - Use computer for clicks, hover, typing, keys and scrolling. Clicks, hover and scroll accept either ref or coordinate. Both read_page and find return refs. Refresh them after page changes. Use scroll_to to reveal a ref and form_input to replace field values. Verify the outcome before retrying.
 - For coordinate input, take a screenshot first. Use its full frameWidth and frameHeight even for scaled images or zoom crops. Retake after navigation, page zoom or significant resizing. Scrolling keeps the coordinate frame but moves targets. Check their new positions before clicking.
 - zoom can capture a region directly. Grey boxes cover sensitive fields or unreadable frames. If mask is "whole", the entire image was withheld. Wait for the page to settle before retrying.

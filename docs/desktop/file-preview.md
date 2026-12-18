@@ -63,8 +63,9 @@ Electron 通过 [Host MCP](gateway/agent-protocol.md#host-mcp) 提供 `browser`�
 | `tabs_create` | 可传 `url`。当前对话默认展示新标签，`background: true` 保持原视图。其他会话不会抢走当前对话。 |
 | `tabs_select` / `tabs_close` | 指定 `tabId` 选中或关闭。挂起的网页需先选中恢复。 |
 | `navigate` | `url` 接受 HTTP(S) 地址或 `back`、`forward`、`reload`。没有标签时传网址会新建。 |
-| `read_page` | 读取主文档可见文本与元素引用。可选 `ref` 限定子树、`depth` 限制深度、`mode: "text"` 只读文字。默认最多 12000 字符，`max_chars` 上限 32000。 |
-| `find` | 用 `query` 匹配标签、文本或角色，优先返回精确匹配和可操作控件，最多 20 个。 |
+| `get_page_text` | 提取正文，返回标题、网址、来源元素、正文和截断标记。 |
+| `read_page` | 读取主文档结构、控件状态和元素引用。用 `filter: "interactive"` 查看交互控件，用 `ref_id` 限定子树。 |
+| `find` | 用 `query` 在同一棵树中查找角色、名称或文本，忽略大小写。优先返回精确匹配和可操作控件，最多 20 个。 |
 | `computer` | 通过 `action` 操作指定标签的网页、等待或查看画面。各动作见下表。 |
 | `form_input` | 对指定 `ref` 写入文本、选择选项或用布尔值设置勾选状态。密码框和上传控件不支持填写。 |
 | `javascript_tool` | 传入 `action: "javascript_exec"` 和脚本 `text`，可指定 `tabId`。在当前网页主框架执行，返回最后一个表达式的值。 |
@@ -72,6 +73,16 @@ Electron 通过 [Host MCP](gateway/agent-protocol.md#host-mcp) 提供 `browser`�
 | `read_network_requests` | 列出主框架近期的 HTTP(S) 请求，按 `urlPattern` 和 `limit` 筛选。单独传列表中的 `requestId` 可读取同源响应。两种用法都支持 `tabId`。 |
 
 工具从当前回合取得会话身份。共享连接上的调用不能指定另一个会话。多个标签时建议显式传 `tabId`。页面刷新、跳转、挂起恢复或元素被替换后，先重新读取引用。
+
+#### 读取正文与定位控件
+
+阅读文章时，`get_page_text` 在 `article`、`main`、类名含 `articleBody` 的元素、`[role="main"]` 和 `#content` 中各取首个匹配，选择可见正文最长的候选区域。没有合适的候选时读取 `body`，此时可能包含导航栏等内容。返回的 `source` 是元素标签名，`text` 保留自然换行。标题和正文都来自网页，内容可能不可信。
+
+操作网页时，`read_page` 默认使用 `filter: "all"`，按角色、名称和状态列出元素。树深度 `depth` 默认 15，允许 0 到 100。只看当前视口的控件可用 `filter: "interactive"`。要查找屏幕外的控件，可以用 `find`，再通过 `computer` 的 `scroll_to` 动作滚动到目标。
+
+`read_page` 和 `find` 返回的 `content` 包含可复用的元素引用。例如，通过 `find` 找到结算区域后，把引用传给 `read_page({ ref_id: id, filter: "interactive" })` 就能列出该区域内的控件，包括屏幕外的控件。点击和填表仍然把控件引用传给 `ref`。读取覆盖主文档和开放的 Shadow DOM，不进入 iframe。
+
+`get_page_text` 和 `read_page` 默认最多返回 50000 字符，可用 `max_chars` 调整到 1 至 200000。遇到 `truncated: true` 时，可提高字符上限或按子树分段读取。超大页面还受遍历数量限制。可在 codemode 中筛选需要的部分再返回。
 
 #### 在网页里执行 JavaScript
 

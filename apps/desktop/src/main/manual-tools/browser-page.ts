@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { WebContents } from "electron";
 import type { BrowserInput } from "../gateway/browser-tools";
+import { getPageText, readStructure } from "./browser-reading";
 
 export class CoveredTarget extends Error {}
 
@@ -16,7 +17,8 @@ export async function interruptible<T>(pending: Promise<T>, signal: AbortSignal)
 
 // Serialized into an isolated main-frame world. Only validated data crosses the boundary.
 // The page cannot read or replace these maps, and a new document has a new global.
-function pageOperation(name: string, args: BrowserInput, revision: number, prefix: string, point?: [number, number]) {
+function pageOperation(describe: typeof readStructure | null, name: string, args: BrowserInput,
+  revision: number, prefix: string, point?: [number, number]) {
   type Refs = { revision: number; ids: WeakMap<Element, string>; nodes: Map<string, WeakRef<Element>> };
   const world = globalThis as typeof globalThis & { browserRefs?: Refs };
   if (world.browserRefs?.revision !== revision) {
@@ -30,74 +32,31 @@ function pageOperation(name: string, args: BrowserInput, revision: number, prefi
       id = "ref_" + prefix + "_" + ++sequence;
       ids.set(element, id);
     }
+    nodes.delete(id);
     if (nodes.size >= 8000) nodes.delete(nodes.keys().next().value!);
     nodes.set(id, new WeakRef(element));
     return id;
   }
   function visible(el: Element) {
-    return el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !el.closest("[inert],[aria-hidden=true]");
+    if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+    for (;;) {
+      if (el.closest("[inert],[aria-hidden=true]")) return false;
+      const root = el.getRootNode();
+      if (!(root instanceof ShadowRoot)) return true;
+      el = root.host;
+    }
   }
   function resolve(ref: string) {
     const el = nodes.get(ref)?.deref();
     if (!el?.isConnected || el.ownerDocument !== document || !visible(el)) throw new Error("Stale or invisible reference. Read the current page again.");
     return el;
   }
-  function describe(root: Element) {
-    const query = args.query?.trim().toLowerCase();
-    const max = args.max_chars ?? 12000;
-    const matches: { score: number; line: string }[] = [];
-    let length = 0, visited = 0, truncated = false;
-    const lines: string[] = [];
-    const clean = (s: string) => s.replace(/\s+/g, " ").trim();
-    function write(line: string) {
-      const room = max - length;
-      if (line.length > room) truncated = true;
-      if (room > 0) lines.push(line.slice(0, room));
-      length += line.length + 1;
-    }
-    function walk(el: Element, depth: number) {
-      if (++visited > 20000 || matches.length >= 200 || length >= max) truncated = true;
-      if (depth > (args.depth ?? 64) || truncated) return;
-      if (el.matches("script,style,noscript,template,[hidden],[inert],[aria-hidden=true]")) return;
-      if (!visible(el) && getComputedStyle(el).display !== "contents") return;
-      const control = el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement;
-      const atomic = control || el.matches("a,button,img,[role=button],[role=link],h1,h2,h3,h4,h5,h6");
-      const role = el.getAttribute("role") || (el instanceof HTMLInputElement ? el.type : el.localName);
-      const label = el.getAttribute("aria-label") || (control && el.labels?.[0]?.textContent) || el.getAttribute("alt")
-        || el.getAttribute("placeholder") || el.getAttribute("title") || "";
-      const checked = el instanceof HTMLInputElement && ["checkbox", "radio"].includes(el.type) ? (el.checked ? " checked" : " unchecked") : "";
-      const state = checked + (el.matches(":disabled,[aria-disabled=true]") ? " disabled" : "");
-      const direct = Array.from(el.childNodes).filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join(" ");
-      const text = clean(atomic && !control && el instanceof HTMLElement ? el.innerText : control ? "" : direct);
-      const options = el instanceof HTMLSelectElement ? Array.from(el.options).slice(0, 40).map(o => o.label).join(" | ") : "";
-      const detail = clean([label, text, options].filter(Boolean).join(" "));
-      const interactive = atomic || el.matches("[role],[tabindex],[contenteditable],summary");
-      if ((interactive || detail) && (!query || (role + " " + detail).toLowerCase().includes(query))) {
-        const indent = "  ".repeat(Math.min(8, depth));
-        if (args.mode === "text") { if (detail) write(detail); }
-        else {
-          const line = indent + "[" + identify(el) + "] " + role + state + " " + (query ? detail.slice(0, 400) : detail);
-          if (query) {
-            const exact = [role, label, text].some(value => value.trim().toLowerCase() === query);
-            matches.push({ line, score: Number(exact) * 2 + Number(interactive) });
-          } else write(line);
-        }
-      }
-      if (!control && (!atomic || el.querySelector("a,button,input,select,textarea,[role],[tabindex]"))) {
-        for (const child of Array.from(el.children)) {
-          if (truncated) break;
-          walk(child, depth + 1);
-        }
-      }
-    }
-    walk(root, 0);
-    if (matches.length > 20) truncated = true;
-    for (const match of matches.sort((a, b) => b.score - a.score).slice(0, 20)) write(match.line);
-    return { content: lines.join("\n"), truncated };
-  }
   try {
+    if (describe) {
+      const root = args.ref_id ? resolve(args.ref_id) : document.body ?? document.documentElement;
+      return describe(root, args, identify, visible);
+    }
     const element = args.ref ? resolve(args.ref) : undefined;
-    if (name === "read_page" || name === "find") return describe(element ?? document.body ?? document.documentElement);
     if (args.action === "scroll_to" && element) {
       element.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
       return { ok: true };
@@ -115,9 +74,9 @@ function pageOperation(name: string, args: BrowserInput, revision: number, prefi
       }
       if (args.action === "type" || args.action === "key") {
         if (element instanceof HTMLElement) element.focus({ preventScroll: true });
-        if (element && document.activeElement !== element) throw new Error("Could not focus element for keyboard input");
         let focused = document.activeElement;
         while (focused?.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement;
+        if (element && focused !== element) throw new Error("Could not focus element for keyboard input");
         guard(focused);
         if (args.action === "type" && (!(focused instanceof HTMLElement) || !(focused.isContentEditable ||
           focused.matches("textarea:not([readonly]),input:not([readonly]):is([type=text],[type=email],[type=url],[type=tel],[type=search],[type=number],:not([type]))")))) {
@@ -134,16 +93,16 @@ function pageOperation(name: string, args: BrowserInput, revision: number, prefi
       }
       if (!point) throw new Error("Missing input target");
       let hit = document.elementFromPoint(...point);
-      if (element && (!hit || !element.contains(hit))) {
-        return { covered: true, error: "Element is covered. Read the page again." };
-      }
-      guard(hit);
+      let onTarget = !element || element.contains(hit);
       while (hit?.shadowRoot) {
+        guard(hit);
         const child: Element | null = hit.shadowRoot.elementFromPoint(...point);
         if (!child || child === hit) break;
-        guard(child);
+        if (element?.contains(child)) onTarget = true;
         hit = child;
       }
+      if (!onTarget) return { covered: true, error: "Element is covered. Read the page again." };
+      guard(hit);
       return { point };
     }
     guard(element ?? null);
@@ -177,7 +136,9 @@ function pageOperation(name: string, args: BrowserInput, revision: number, prefi
 
 export async function operatePage(wc: WebContents, name: string, args: BrowserInput, revision: number, point?: [number, number]) {
   const data = JSON.stringify([name, args, revision, randomUUID().slice(0, 12), point]);
-  const code = `(${pageOperation.toString()})(...${data})`;
+  const describe = name === "read_page" || name === "find" ? readStructure.toString() : "null";
+  const code = name === "get_page_text" ? `(${getPageText.toString()})(${JSON.stringify(args.max_chars)})`
+    : `(${pageOperation.toString()})(${describe}, ...${data})`;
   const result = await wc.executeJavaScriptInIsolatedWorld(1004, [{ code }]);
   if (result?.covered) throw new CoveredTarget(result.error);
   if (result?.error) throw new Error(result.error);
