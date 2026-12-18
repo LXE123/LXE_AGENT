@@ -24,7 +24,8 @@ from shared.filesystem import (
 
 API_PATH = "/api/v1/erp/customs-declarations/preview"
 API_SCHEMA = "lxe.erp.customs-preview.v1"
-PREVIEW_SCHEMA = "lxe.customs.preview.v1"
+# v1 froze rows that could span multiple purchase contracts.
+PREVIEW_SCHEMA = "lxe.customs.preview.v3"
 
 
 def _json(value):
@@ -100,6 +101,17 @@ def model_summary(erp):
     return json.loads(_json(list(groups.values())))
 
 
+def _contract_no(source):
+    value = source.get("source_contract_no")
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _declaration_model(line, source):
+    if source["source_kind"] == "carryover":
+        return str(source.get("source_contract_model") or "").strip() or line["model"]
+    return line["model"]
+
+
 def declaration_rows(prices, shipment, *, price_diagnostics=None):
     groups = OrderedDict()
     matches = []
@@ -112,20 +124,30 @@ def declaration_rows(prices, shipment, *, price_diagnostics=None):
             quantity = number(source["actual_quantity"], "ERP 来源实发量")
             if quantity == 0:
                 continue
+            contract_no = _contract_no(source)
+            model = _declaration_model(line, source)
             source_cost = number(source["purchase_price"], f"ERP SKU={line['stock_sku']} 来源采购价")
             diagnostic = {
                 "sp_no": shipment["sp_no"], "supplier_name": line["supplier_name"],
-                "model": line["model"], "stock_sku": line["stock_sku"], "product_name": line["product_name"],
+                "model": model, "stock_sku": line["stock_sku"], "product_name": line["product_name"],
                 "source_id": source.get("source_id"), "source_kind": source["source_kind"],
-                "source_contract_no": source.get("source_contract_no"), "source_sp_no": source.get("source_sp_no"),
+                "source_contract_no": contract_no, "source_sp_no": source.get("source_sp_no"),
                 "purchase_price": source_cost, "planned_quantity": source["planned_quantity"],
                 "actual_quantity": quantity,
             }
             if price_diagnostics is not None:
                 price_diagnostics.append(diagnostic)
+            if not contract_no:
+                message = (
+                    f"SP={shipment['sp_no']}，SKU={line['stock_sku']}，型号={model}，"
+                    f"来源={source['source_kind']}，来源ID={source.get('source_id') or '未知'}，"
+                    f"实发量={quantity}，缺少采购合同号，请在 ERP 补齐后重新预览"
+                )
+                diagnostic.update(status="blocked", error=message, candidates=[])
+                raise ValueError(message)
             try:
                 price = match_price(prices, line["stock_sku"], source,
-                                    sp_no=shipment["sp_no"], model=line["model"])
+                                    sp_no=shipment["sp_no"], model=model)
             except PriceMatchError as exc:
                 diagnostic.update(status="blocked", candidates=candidate_details(exc.candidates), error=str(exc))
                 raise
@@ -134,15 +156,15 @@ def declaration_rows(prices, shipment, *, price_diagnostics=None):
                               matched_summary_rows=sorted({item.row_number for item in price.matched_rows}))
             display_row = min(item.row_number for item in price.matched_rows)
             values = {
-                "row_number": display_row, "source_name": line["product_name"], "model": line["model"],
+                "row_number": display_row, "source_name": line["product_name"], "model": model,
                 "quantity": Decimal(0), "commodity_name": line["commodity_name"],
                 "sale_price": price.sale_price, "unit": line["unit"], "sku": line["stock_sku"],
                 "purchase_price": source_cost,
                 "source_kind": source["source_kind"],
             }
             classification = template.classify_declaration(template.SourceDeclarationRow(**values, total_price=0))
-            group = (line["supplier_name"], line["model"], line["commodity_name"], line["unit"],
-                     price.sale_price, classification.hs_code, classification.declaration_element)
+            group = (line["supplier_name"], model, line["commodity_name"], line["unit"],
+                     price.sale_price, classification.hs_code, classification.declaration_element, contract_no)
             row = groups.setdefault(group, values)
             # These fields describe a rendered row, not a fictitious single lot.
             # Complete lot and Excel provenance stays in price_diagnostics.
@@ -200,8 +222,8 @@ def _populate_report(workbook, erp, summary, errors, price_diagnostics):
     for shipment in erp["shipments"]:
         for line in shipment["lines"]:
             for source in line["sources"]:
-                detail.append([shipment["sp_no"], line["stock_sku"], line["model"], float(line["planned_quantity"]),
-                               float(line["actual_quantity"]), source["source_kind"], source["source_contract_no"],
+                detail.append([shipment["sp_no"], line["stock_sku"], _declaration_model(line, source), float(line["planned_quantity"]),
+                               float(line["actual_quantity"]), source["source_kind"], _contract_no(source),
                                float(source["planned_quantity"]), float(source["actual_quantity"])])
         for line in shipment["excluded_lines"]:
             excluded.append([shipment["sp_no"], line["msku"], line["stock_sku"], line["tracking_mode"], float(line["actual_quantity"])])
@@ -338,7 +360,9 @@ def fill(preview_path):
     if hashlib.sha256(serialized).hexdigest() != path.stem:
         raise ValueError("报关预览已损坏或被修改，请重新预览")
     data = json.loads(serialized)
-    if data.get("schema") != PREVIEW_SCHEMA or not data.get("can_generate"):
+    if data.get("schema") != PREVIEW_SCHEMA:
+        raise ValueError("报关明细已按采购合同号和原合同型号分行，请重新预览并确认")
+    if not data.get("can_generate"):
         raise ValueError("此预览不能生成报关资料，请解决问题后重新预览")
     for source in data["files"]:
         name = source["name"]

@@ -8,7 +8,9 @@
 
 Runtime 在 `agent_sessions.permission_mode` 保存会话权限模式，不写入 `source` 或工具 `state_patch`。新建普通会话和空白会话使用 [默认值](../../../packages/foundation/protocol/src/permissions.ts) Workspace Write；[存储迁移](../../../packages/agent/runtime/src/state/storage.ts)为旧数据库补列时初始化为 Full access。恢复、再次收消息、更新元数据和复用空白会话都保留已有模式。各模块的数据归属见 [架构简介](../../architecture/README.md#3-数据归属)。
 
-`sessions.permission.set` 校验并保存模式，返回实际保存值，通过 `session.changed` 通知所有窗口。输入区选择器在回合运行或等待提问时仍可使用；审批卡显示期间隐藏输入区及工具栏，待审批项处理完后恢复。选择 Full access 需要确认。界面以服务端状态为准，重连重新查询，切换会话不会应用上一会话晚到的响应。
+打开或切换会话时，输入区从会话详情读取权限模式，不再为权限单独轮询。`sessions.permission.set` 校验并保存模式，当前窗口直接显示返回的实际值。各窗口收到 `session.changed` 后按会话 ID 刷新详情，运行时重连后重新同步。旧请求晚到也不会覆盖新保存的权限或影响其他会话。
+
+后台刷新失败时保留已确认的模式。手动切换失败时，输入区单独显示具体错误，可关闭或重试。选择 Full access 需要确认，失败后只能在确认框里重试。回合运行中仍可切换模式，审批或提问卡出现时暂时隐藏工具栏。
 
 每次模型请求（包括重试和压缩之后）以及每次工具调用开始时，都读取最新模式。一次调用取得不可变策略快照，排队和审批期间不改用后来的会话模式。已经启动的进程及其后代保留原策略；切换模式不取消它们，也不撤销已发起的审批。
 

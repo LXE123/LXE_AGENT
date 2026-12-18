@@ -383,6 +383,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
       question: newConversation ? undefined : pendingQuestions?.find(q => q.session_id === selectedSessionId),
       approvals: pendingApprovals?.filter(request => request.session_id === selectedSessionId) ?? [],
       fallbackSession: selectedSession,
+      permissionMode: sessionDetailQuery.permissionMode,
       detail: sessionDetail,
       activity: conversationActivity,
       newConversation,

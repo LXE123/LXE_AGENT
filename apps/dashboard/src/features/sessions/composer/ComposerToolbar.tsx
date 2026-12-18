@@ -5,7 +5,7 @@ import { useUiText } from "../../../shared/i18n";
 import { ICON } from "../../../shared/icon-size";
 import { Spinner } from "../../../shared/ui/spinner";
 import { Tooltip } from "../../../shared/ui/tooltip";
-import { PermissionPicker } from "../permissions";
+import { usePermissionPicker } from "../permissions";
 import { ComposerContextMeter } from "./ComposerContextMeter";
 import { ComposerModelPicker, type ModelSetup } from "./ComposerModelPicker";
 import { ComposerThinkingPicker } from "./ComposerThinkingPicker";
@@ -39,10 +39,12 @@ export function ComposerToolbar({
 }) {
   const t = useUiText();
   const { action, actionBusy, canAttach, canEdit, modelReady } = state;
+  const permission = usePermissionPicker(permissionSessionId ?? conversationKey, permissionMode, canEdit);
   const actionLabel = action === "stop"
     ? actionBusy ? t.conversation.stopping : t.conversation.stop
     : actionBusy ? t.conversation.sending : t.conversation.send;
-  return (
+  return <>
+    {permission.notice}
     <div className="conversation-compose-actions">
       <div className="conversation-compose-leading">
         <Tooltip content={t.conversation.addFiles}>
@@ -56,7 +58,7 @@ export function ComposerToolbar({
             <Paperclip size={ICON.md} strokeWidth={1.75} />
           </button>
         </Tooltip>
-        <PermissionPicker key={conversationKey} sessionId={permissionSessionId ?? conversationKey} initialMode={permissionMode} ready={canEdit} />
+        {permission.picker}
       </div>
       <div className="conversation-compose-trailing">
         <ComposerContextMeter activity={activity} currentModel={modelReady ? currentModel : null} detail={contextDetail} />
@@ -92,5 +94,5 @@ export function ComposerToolbar({
         </Tooltip>
       </div>
     </div>
-  );
+  </>;
 }

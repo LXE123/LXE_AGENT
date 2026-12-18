@@ -150,7 +150,11 @@ function App({
   const shellClassName = ["app-shell", home.className, activePage.focusClassName].filter(Boolean).join(" ");
   const status = <>
     {visibleError ? (
-      <Notice tone="danger" className="dashboard-query-notice">
+      <Notice tone="danger" className="dashboard-query-notice"
+        onDismiss={() => {
+          if (error) setError("");
+          else if (report) reportPageQueryStatus(activeSection, { ...report, refetchError: "" });
+        }}>
         {t.common.errorPrefix(t.errors.api, visibleError)}
       </Notice>
     ) : null}

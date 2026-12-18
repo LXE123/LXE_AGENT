@@ -23,8 +23,7 @@ const chart = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120"><re
   '<path d="M14 87L36 73 58 78 80 48 102 22 124 45 146 38" fill="none" stroke="#2460bd" stroke-width="7" stroke-linejoin="round"/></svg>';
 
 // Each sample has its own browsing context. Never forward a gallery action to the desktop.
-function sampleBridge(change: (state: Scenario, notice: string) => void) {
-  let permission: PermissionMode = "workspace-write";
+function sampleBridge(change: (state: Scenario, notice: string) => void, setPermission: (mode: PermissionMode) => void) {
   const images = new Map<string, string>();
   const stage = async (files: File[]) => files.map(file => {
     const attachment_id = crypto.randomUUID();
@@ -48,10 +47,9 @@ function sampleBridge(change: (state: Scenario, notice: string) => void) {
   } satisfies Partial<LxeDesktopBridge["desktop"]>;
   async function call(request: DashboardRpcCall) {
     switch (request.operation) {
-      case "sessions.detail": return { session: { session_id: request.input.session_id, permission_mode: permission } };
       case "sessions.permission.set":
-        permission = request.input.permission_mode;
-        return { session_id: request.input.session_id, permission_mode: permission };
+        setPermission(request.input.permission_mode);
+        return request.input;
       case "sessions.answer":
         change("running", "已回答，继续整理周报");
         return { accepted: true, request_id: request.input.request_id };
@@ -81,7 +79,8 @@ function activity(session_id: string, state: Scenario): DesktopConversationActiv
 
 export function ComposerSample({ theme }: { theme: string }) {
   const [client] = useState(() => new QueryClient());
-  const [bridge] = useState(() => sampleBridge(change));
+  const [permission, setPermission] = useState<PermissionMode>("workspace-write");
+  const [bridge] = useState(() => sampleBridge(change, setPermission));
   const [state, setState] = useState<Scenario>("idle");
   const [notice, setNotice] = useState("");
   const [width, setWidth] = useState("auto");
@@ -126,7 +125,7 @@ export function ComposerSample({ theme }: { theme: string }) {
         <Button id="quote-summary" variant="ghost" size="sm" disabled={!editable} onClick={() => quoteRef.current?.(summary)}>引用整段</Button>
         <span role="status">{notice}</span>
       </div>
-      <ConversationComposer conversationKey={session} quoteRef={quoteRef} contextDetail={null} activity={activity(session, state)}
+      <ConversationComposer conversationKey={session} permissionMode={permission} quoteRef={quoteRef} contextDetail={null} activity={activity(session, state)}
         question={state === "question" ? { ...request, questions: [{ id: "period", question: "周报需要汇总哪个时间段？",
           options: [{ label: "最近 7 天" }, { label: "本月截至今天" }] }] } : undefined}
         approvals={state === "approval" ? [{ ...request, tool: "write", target_mode: "workspace-write",

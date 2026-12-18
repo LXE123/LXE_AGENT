@@ -1,13 +1,12 @@
 import { Panel } from "../../shared/ui/surface";
-import { InlineError } from "../../shared/ui/feedback";
 import { Menu, MenuItemRadio, useMenu } from "../../shared/ui/menu";
 import { Notice } from "../../shared/ui/notice";
 import { Button } from "../../shared/ui/button";
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ChevronDown, Shield, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { PendingApproval, PermissionMode } from "@lxe/desktop-protocol";
 import { ICON } from "../../shared/icon-size";
-import { useApprovalActions, useSessionPermissionMutation, useSessionPermissionQuery } from "../../api/queries";
+import { useApprovalActions, useSessionPermissionMutation } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
 import { ConfirmDialog } from "../../shared/ui/dialog";
 import "./permissions.css";
@@ -19,27 +18,24 @@ export const permissionOptions = {
   "danger-full-access": { label: "Full access", description: "fullAccess", icon: ShieldAlert },
 } as const;
 
-/** Mount by session id: responses for a previous session only update that session's query. */
-export function PermissionPicker({ sessionId, initialMode, ready }: { sessionId: string; initialMode: PermissionMode; ready: boolean }) {
-  const t = useUiText().permissions;
-  const query = useSessionPermissionQuery(sessionId, ready);
-  const mutation = useSessionPermissionMutation();
-  const current = query.data ?? initialMode;
+/** The toolbar is keyed by session. Keep feedback in flow, outside the row of controls. */
+export function usePermissionPicker(sessionId: string, current: PermissionMode, ready: boolean) {
+  const { permissions: t, common } = useUiText();
+  const { mutate, isPending, error, variables, reset } = useSessionPermissionMutation();
   const { icon: Icon, label } = permissionOptions[current];
   const { triggerProps, menuProps } = useMenu({ placement: "top-start" });
-  const [confirm, setConfirm] = useState(false), [saving, setSaving] = useState(false), [error, setError] = useState("");
-  const busy = useRef(false);
-  const save = async (mode: PermissionMode) => {
-    if (!ready || busy.current) return;
-    busy.current = true; setSaving(true); setError("");
-    try {
-      await mutation.mutateAsync({ session_id: sessionId, permission_mode: mode });
-      setConfirm(false);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
-    finally { busy.current = false; setSaving(false); }
+  const [confirm, setConfirm] = useState(false);
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  // A delayed acknowledgement or a change from another window supersedes a failed choice.
+  useEffect(() => {
+    if (error && variables?.permission_mode === current) { reset(); setConfirm(false); }
+  }, [current, error, variables, reset]);
+  const save = (mode: PermissionMode) => {
+    if (!ready || isPending || !sessionId) return;
+    mutate({ session_id: sessionId, permission_mode: mode }, { onSuccess: () => setConfirm(false) });
   };
-  return <div className="conversation-model-picker permission-picker">
-    <button type="button" {...triggerProps} className="composer-toolbar-control conversation-model-trigger" disabled={!ready || saving || !sessionId}
+  const picker = <div className="conversation-model-picker permission-picker">
+    <button type="button" {...triggerProps} className="composer-toolbar-control conversation-model-trigger" disabled={!ready || isPending || !sessionId}
       aria-label={`${t.mode}: ${label}`}>
       <Icon size={ICON.md} strokeWidth={1.75} /><span>{label}</span><ChevronDown size={ICON.xs} />
     </button>
@@ -47,12 +43,22 @@ export function PermissionPicker({ sessionId, initialMode, ready }: { sessionId:
       {modes.map(mode => <MenuItemRadio key={mode} checked={mode === current} icon={permissionOptions[mode].icon}
         description={t[permissionOptions[mode].description]} onSelect={() => {
           if (mode === current) return;
-          if (mode === "danger-full-access") { setError(""); setConfirm(true); } else void save(mode);
+          if (mode === "danger-full-access") { reset(); setConfirm(true); } else save(mode);
         }}>{permissionOptions[mode].label}</MenuItemRadio>)}
     </Menu>
-    {!confirm && (error || query.error) ? <InlineError className="permission-error">{error || (query.error instanceof Error ? query.error.message : String(query.error))}</InlineError> : null}
-    {confirm ? <FullAccessConfirmation pending={saving} ready={ready} error={error} onCancel={() => { if (!busy.current) setConfirm(false); }} onConfirm={() => void save("danger-full-access")} /> : null}
+    {confirm ? <FullAccessConfirmation pending={isPending} ready={ready} error={message}
+      onCancel={() => { if (!isPending) { reset(); setConfirm(false); } }} onConfirm={() => save("danger-full-access")} /> : null}
   </div>;
+  const failedMode = error && variables?.permission_mode;
+  const notice = !confirm && failedMode && failedMode !== "danger-full-access" && failedMode !== current
+    ? <div className="permission-error">
+        <Notice tone="danger" title={t.saveFailed(permissionOptions[failedMode].label)} onDismiss={reset}
+          action={<Button size="sm" disabled={!ready} onClick={() => save(failedMode)}>{common.retry}</Button>}>
+          {message}
+        </Notice>
+      </div>
+    : null;
+  return { picker, notice };
 }
 
 export function FullAccessConfirmation({ pending, ready, error, confirmLabel, onCancel, onConfirm }: { pending: boolean; ready: boolean; error: string; confirmLabel?: string; onCancel(): void; onConfirm(): void }) {
