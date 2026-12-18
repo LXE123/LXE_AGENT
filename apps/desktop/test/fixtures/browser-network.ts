@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
+import { checkCdpGuard } from "./browser-cdp-guard";
 import { checkConsole } from "./browser-console";
 import type { ManualBrowsers } from "../../src/main/manual-tools/browsers";
 
@@ -149,6 +150,7 @@ export async function checkNetwork(browsers: ManualBrowsers, call: Call, other: 
     await script("console.log('after-reconnect')");
     assert.equal((await logs("before-close")).total + (await logs("offline")).total, 0);
     assert.equal((await logs("after-reconnect")).total, 1);
+    await checkCdpGuard(browsers.tabs("network")[0]!, browsers.tabs("network-other")[0]!, call, other, (await one("/online")).requestId);
     reconnect.abort();
     assert(!wc.debugger.isAttached());
     console.log("BROWSER_NETWORK_OK");

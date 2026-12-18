@@ -4,10 +4,10 @@ import { BrowserNetwork } from "../src/main/manual-tools/browser-network";
 
 const origin = "https://www.example.com";
 const frame = { id: "main", loaderId: "first", url: origin };
-function fixture() {
+function fixture(floodedUntil = 0) {
   const network = new BrowserNetwork();
   network.navigate(frame);
-  const logs = new BrowserConsole(network);
+  const logs = new BrowserConsole(network, floodedUntil);
   const timestamp = Date.now() + 1;
   const context = (id: number, frameId: string, source = origin, isDefault = true) =>
     logs.event("Runtime.executionContextCreated", { context: { id, origin: source, uniqueId: "ctx-" + id, auxData: { frameId, isDefault } } });
@@ -75,16 +75,19 @@ test("console limits records and text independently and returns latest literal m
   expect(logs.list(origin, { limit: 1 }, []).messages[0]?.text.length).toBe(7999);
 });
 
-test("console flood interrupts one tab, then resumes with fresh contexts and no backlog", () => {
-  const { logs, context, send } = fixture();
-  for (let i = 0; i < 40_000; i++) send("spam");
-  expect(send("overflow")).toBe("pause");
-  expect(logs.list(origin, {}, []).interrupted).toBe(true);
-  expect(() => logs.mainContext(frame.id)).toThrow("flood");
-  logs.resume();
-  expect(logs.mainContext(frame.id)).toBeUndefined();
-  context(6, frame.id);
-  send("replay", 6, "log", 1);
-  send("recovered", 6, "log", Date.now() + 1);
-  expect(logs.list(origin, { pattern: "re" }, []).messages.map(m => m.text)).toEqual(["recovered"]);
+test("the rate window follows Chromium timestamps even when the debugger drains a backlog", () => {
+  const { send, timestamp } = fixture(Infinity);
+  for (let i = 0; i < 5000; i++) send("previous", 1, "log", timestamp + i);
+  expect(send("first", 1, "log", timestamp + 5000)).toBeUndefined();
+  for (let i = 1; i < 5000; i++) send("burst", 1, "log", timestamp + 5000 + i);
+  expect(send("last", 1, "log", timestamp + 9999)).toBe("flood");
+});
+
+test("a recent flood lowers the threshold only during its cooldown", () => {
+  for (const [until, limit] of [[0, 40_000], [Infinity, 5_000], [performance.now() - 1, 40_000]] as const) {
+    const { send } = fixture(until);
+    let events = 0;
+    while (events <= limit && send("spam") !== "flood") events++;
+    expect(events).toBe(limit);
+  }
 });

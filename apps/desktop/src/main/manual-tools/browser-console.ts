@@ -61,27 +61,24 @@ export class BrowserConsole {
   private origin: string | undefined;
   private chars = 0;
   private dropped = 0;
-  private since = Date.now();
-  private windowStart = performance.now();
+  private readonly since = Date.now();
+  private windowStart = 0;
   private count = 0;
-  private interrupted = false;
-  private paused = false;
 
-  constructor(private readonly network: BrowserNetwork) {}
+  constructor(private readonly network: BrowserNetwork, private readonly floodedUntil = 0) {}
 
   // Runtime.enable reports all existing default worlds, including child frames.
   mainContext(frameId: string) {
-    if (this.paused) throw new Error("Console flood protection paused JavaScript on this tab for 10 seconds. Retry after it resumes.");
     for (const ctx of this.contexts.values()) {
       if (ctx.auxData?.frameId === frameId) return ctx.uniqueId;
     }
   }
 
-  resume() {
-    this.paused = false;
-    this.since = Date.now();
-    this.windowStart = performance.now();
-    this.count = 0;
+  clear() {
+    this.contexts.clear();
+    this.messages.length = 0;
+    this.chars = 0;
+    this.dropped = 0;
   }
 
   private document() {
@@ -91,14 +88,12 @@ export class BrowserConsole {
       this.messages.length = 0;
       this.chars = 0;
       this.dropped = 0;
-      this.interrupted = false;
     }
     return frame;
   }
 
   event(method: string, params: Diagnostic) {
     if (method === "Page.frameNavigated") { this.document(); return; }
-    if (this.paused) return;
     if (method === "Runtime.executionContextsCleared") { this.contexts.clear(); return; }
     if (method === "Runtime.executionContextDestroyed") { this.contexts.delete(params.executionContextId!); return; }
     if (method === "Runtime.executionContextCreated") {
@@ -111,18 +106,16 @@ export class BrowserConsole {
     const hasObject = error?.exception?.objectId || (args ?? entry?.args)?.some(a => a.objectId);
     const release = hasObject ? "release" : undefined;
     // Both domains replay cached events on enable, including activity while MCP was off.
-    if ((entry?.timestamp ?? params.timestamp ?? 0) <= this.since) return release;
-    const now = performance.now();
-    if (now - this.windowStart >= 5000) {
-      this.windowStart = now;
+    const timestamp = entry?.timestamp ?? params.timestamp ?? 0;
+    // CDP timestamps can include a fraction of the millisecond we attached in.
+    if (Math.trunc(timestamp) <= this.since) return release;
+    // A busy main process can spend longer than five seconds draining one burst.
+    // Count by Chromium's event time. Cooldown still uses the local monotonic clock.
+    if (Math.abs(timestamp - this.windowStart) >= 5000) {
+      this.windowStart = timestamp;
       this.count = 0;
     }
-    if (++this.count > 40_000) {
-      this.paused = true;
-      this.interrupted = true;
-      this.contexts.clear();
-      return "pause";
-    }
+    if (++this.count > (performance.now() < this.floodedUntil ? 5_000 : 40_000)) return "flood";
     const frame = this.document();
     if (!frame) return release;
     if (entry) {
@@ -169,6 +162,6 @@ export class BrowserConsole {
         matches.push({ level: item.level, text: item.text, truncated: item.truncated, earlierLoad: item.loader !== frame.loaderId });
       }
     }
-    return { messages: matches.slice(-limit), total: matches.length, dropped: this.dropped, interrupted: this.interrupted || this.paused };
+    return { messages: matches.slice(-limit), total: matches.length, dropped: this.dropped };
   }
 }

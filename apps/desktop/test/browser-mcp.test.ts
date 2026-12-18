@@ -156,6 +156,7 @@ test("real sidebar WebContentsViews support twelve browser operations, hidden Fe
       expect(out).toContain("BROWSER_JAVASCRIPT_OK");
       expect(out).toContain("BROWSER_NETWORK_OK");
       expect(out).toContain("BROWSER_CONSOLE_OK");
+      expect(out).toContain("BROWSER_CDP_GUARD_OK");
     } finally { clearTimeout(timer); if (child.exitCode === null) { child.kill(); await child.exited; } }
   } finally { rmSync(root, { recursive: true, force: true, maxRetries: 5 }); }
 }, 90000);

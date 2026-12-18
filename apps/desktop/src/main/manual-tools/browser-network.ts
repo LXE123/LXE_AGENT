@@ -66,6 +66,12 @@ export class BrowserNetwork {
     return !!entry && entry.loader === this.frame?.loaderId && entry.owner === this.origin && entry.target === this.origin;
   }
 
+  clear() {
+    this.records.clear();
+    this.current.clear();
+    this.dropped = 0;
+  }
+
   private remove(entry: Entry) {
     this.records.delete(entry.summary.requestId);
     if (this.current.get(entry.rawId) === entry) this.current.delete(entry.rawId);
