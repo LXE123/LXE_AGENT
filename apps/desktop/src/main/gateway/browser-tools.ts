@@ -31,6 +31,10 @@ export const browserTools = [
     { url, background: { type: "boolean" } }),
   tool("tabs_select", "Select and if necessary resume a tab in this chat without switching conversations.", { tabId }, ["tabId"]),
   tool("tabs_close", "Close an agent-created tab in this chat.", { tabId }, ["tabId"]),
+  tool("resize_window", "Emulate a viewport in one tab. Use mobile (375x812), tablet (768x1024), desktop (restore responsive sizing), or both width and height in CSS pixels. Widths below 768 emulate Android Chrome and touch capability. Reload explicitly for load-time checks. colorScheme sets prefers-color-scheme independently.",
+    { tabId, preset: { enum: ["mobile", "tablet", "desktop"] },
+      width: { type: "number", minimum: 1, maximum: 9999 }, height: { type: "number", minimum: 1, maximum: 9999 },
+      colorScheme: { enum: ["light", "dark"] } }),
   tool("navigate", "Open a URL in a tab (creates one if none exist), or use back, forward or reload.",
     { tabId, url: { ...url, description: "HTTP(S) URL, back, forward or reload" } }, ["url"]),
   tool("get_page_text", "Extract visible article or main text, falling back to the document body. Returns title, URL, source element, text and truncation status.",
@@ -76,6 +80,10 @@ export const browserTools = [
 
 export interface BrowserInput {
   tabId?: string;
+  preset?: "mobile" | "tablet" | "desktop";
+  width?: number;
+  height?: number;
+  colorScheme?: "light" | "dark";
   url?: string;
   onlyErrors?: boolean;
   pattern?: string;
@@ -133,6 +141,11 @@ export function browserInput(name: string, args: Record<string, unknown>): Brows
       const empty = key === "text" && args.action === "type" ? !value : !value.trim();
       if (value.length > (field.maxLength ?? Infinity) || (key !== "value" && empty)) throw new Error(`Invalid ${key} length`);
     }
+  }
+  if (name === "resize_window") {
+    if ((args.width === undefined) !== (args.height === undefined)) throw new Error("Provide both width and height.");
+    if (args.preset && args.width !== undefined) throw new Error("Choose a preset or custom dimensions.");
+    if (!args.preset && args.width === undefined && !args.colorScheme) throw new Error("Provide a preset, width and height, or colorScheme.");
   }
   if (name === "read_network_requests" && args.requestId && (args.limit !== undefined || args.urlPattern !== undefined)) {
     throw new Error("Use requestId alone or list requests with urlPattern and limit.");

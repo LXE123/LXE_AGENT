@@ -62,6 +62,7 @@ Electron 通过 [Host MCP](gateway/agent-protocol.md#host-mcp) 提供 `browser`�
 | `tabs_context` | 列出当前会话已登记的标签，返回 `tabId`、网址、标题、状态、选中与可见标记和关闭能力。 |
 | `tabs_create` | 可传 `url`。当前对话默认展示新标签，`background: true` 保持原视图。其他会话不会抢走当前对话。 |
 | `tabs_select` / `tabs_close` | 指定 `tabId` 选中或关闭。挂起的网页需先选中恢复。 |
+| `resize_window` | 调整当前标签的模拟视口，支持预设、自定义宽高和网页配色。可用 `tabId` 指定标签。 |
 | `navigate` | `url` 接受 HTTP(S) 地址或 `back`、`forward`、`reload`。没有标签时传网址会新建。 |
 | `get_page_text` | 提取正文，返回标题、网址、来源元素、正文和截断标记。 |
 | `read_page` | 读取主文档结构、控件状态和元素引用。用 `filter: "interactive"` 查看交互控件，用 `ref_id` 限定子树。 |
@@ -73,6 +74,16 @@ Electron 通过 [Host MCP](gateway/agent-protocol.md#host-mcp) 提供 `browser`�
 | `read_network_requests` | 列出主框架近期的 HTTP(S) 请求，按 `urlPattern` 和 `limit` 筛选。单独传列表中的 `requestId` 可读取同源响应。两种用法都支持 `tabId`。 |
 
 工具从当前回合取得会话身份。共享连接上的调用不能指定另一个会话。多个标签时建议显式传 `tabId`。页面刷新、跳转、挂起恢复或元素被替换后，先重新读取引用。
+
+#### 网页尺寸
+
+工具栏的“网页尺寸”菜单提供自适应、手机、平板、1024 × 768 和 1280 × 800。手动选择跟随这个标签，刷新、切换标签和挂起恢复后仍然保留。关闭标签或退出应用后不保存。即使关闭浏览器 MCP，菜单也能用。
+
+`resize_window` 只调整目标网页。传 `preset: "mobile"` 模拟 375 × 812，`"tablet"` 模拟 768 × 1024，`"desktop"` 恢复自适应。自定义尺寸时同时传 `width` 和 `height`，每项为 1 到 9999 个 CSS 像素，四舍五入，不能与预设混用。宽度低于 768 时模拟 Android Chrome、触摸能力和 2 倍像素密度。页面不会自动刷新，验证首次加载的行为时可再调用 `navigate` 刷新。
+
+AI 设的尺寸可以跨页面跳转。本回合结束或同一缩放倍率下侧栏宽度相对起点变化超过 1 个逻辑像素时，自动回到用户选的尺寸，未选过则自适应。仅改变高度会重新缩放画面。用户随时可以从菜单接管。用 `tabs_context` 的 `viewport.source` 区分手动选择（`user`）和临时尺寸（`agent`）。`colorScheme` 可以单独传 `"light"` 或 `"dark"`，影响网页的 `prefers-color-scheme`，独立于尺寸，直到再次指定、标签关闭或浏览器 MCP 断开。
+
+页面按比例缩小并居中靠上。调整尺寸后先重新截图再按坐标操作。前台缩小的页面优先通过 CDP 取清晰图，预计超过 1200 万设备像素时改用原生画面。后台模拟页使用隐藏辅助窗口和原生截图。两条路径共用敏感区域遮盖，交给模型的 JPEG 长边最多 1600 像素。
 
 #### 读取正文与定位控件
 

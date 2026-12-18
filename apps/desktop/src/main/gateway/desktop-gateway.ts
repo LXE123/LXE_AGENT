@@ -105,6 +105,7 @@ export interface DesktopGatewayOptions {
   mediaCredentials?: import("../cloud/desktop-cloud").DesktopCloudService["mediaCredentials"];
   usageOwner?: () => string;
   beforeDeleteSession?: (sessionId: string) => Promise<void>;
+  onTurnEnd?: (sessionId: string, turnId: string) => void;
   cloudProxyEnvironment?: () => Record<string, string>;
   authBrowserEnvironment?: () => Record<string, string>;
   paths: DesktopPaths;
@@ -302,6 +303,9 @@ export class DesktopGateway {
         await composition?.parts.emitter?.typing(request);
       },
       onEvent: (event) => {
+        if (event.type === "turn.completed" || event.type === "turn.failed") {
+          this.options.onTurnEnd?.(event.thread_id, event.turn_id);
+        }
         if (event.type === "managed_llm.authentication_failed") {
           void this.options.onManagedLlmAuthenticationFailure?.(
             event.payload.credential_revision,

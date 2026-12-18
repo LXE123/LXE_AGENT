@@ -1,4 +1,5 @@
-import { BaseWindow, type BrowserWindow, type WebContentsView } from "electron";
+import { BaseWindow, nativeImage, type BrowserWindow, type WebContentsView } from "electron";
+import type { Browser } from "./browsers";
 import { interruptible } from "./browser-page";
 import { captureMasked } from "./browser-mask";
 
@@ -56,15 +57,16 @@ export function borrowView(window: BrowserWindow, view: WebContentsView, forInpu
 // A window hidden after being shown can stop submitting compositor frames even
 // when the page still runs animation callbacks. A never-shown BaseWindow can
 // host the same view without loading another renderer or activating the app.
-export async function captureBrowserPage(window: BrowserWindow, view: WebContentsView,
-  lifetime: AbortSignal, request: AbortSignal) {
+export async function captureBrowserPage(window: BrowserWindow, tab: Browser, request: AbortSignal) {
+  const view = tab.view!, emulated = tab.emulation.size;
+  const lifetime = new AbortController();
   const wc = view.webContents;
   const throttle = wc.getBackgroundThrottling();
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(new Error(
     `Browser screenshot timed out after ${CAPTURE_TIMEOUT_MS} ms. Try read_page or find for page content.`,
   )), CAPTURE_TIMEOUT_MS);
-  const signal = AbortSignal.any([request, lifetime, timeout.signal]);
+  const signal = AbortSignal.any([request, lifetime.signal, timeout.signal]);
   let resized = false;
   try {
     for (;;) {
@@ -78,7 +80,16 @@ export async function captureBrowserPage(window: BrowserWindow, view: WebContent
         const restore = borrowView(window, view, true);
         restore(true);
       }
-      const release = hidden(window) ? borrowView(window, view, false) : undefined;
+      // Hidden Chromium surfaces can stall Page.captureScreenshot on Windows.
+      // Present the view at its real bounds in the never-shown helper instead.
+      const parked = !!emulated && (hidden(window) || !view.getVisible());
+      const release = parked || hidden(window) ? borrowView(window, view, parked) : undefined;
+      tab.cancelCapture = closing => {
+        if (!closing && !emulated && !tab.emulation.size) return;
+        lifetime.abort(new Error(closing ? "Browser tab was closed or detached" : "Browser layout changed. Take a new screenshot."));
+        // Restore the borrowed view before a layout can write new bounds.
+        release?.(!closing);
+      };
       // Reattach immediately on restore, and retry a stalled foreground capture
       // on hide. All attempts share the same deadline.
       const stop = watchVisibility(window, retry);
@@ -94,9 +105,22 @@ export async function captureBrowserPage(window: BrowserWindow, view: WebContent
         if (!release && !view.getVisible()) {
           await interruptible(wc.capturePage({ x: 0, y: 0, width: 1, height: 1 }), attempt);
         }
-        const capture = await captureMasked(wc, attempt);
+        const capture = await captureMasked(wc, attempt, async () => {
+          // Avoid allocating an unbounded full-device bitmap for custom sizes.
+          if (emulated && !parked && view.getBounds().width < emulated.width) {
+            const ratio = await interruptible(wc.executeJavaScriptInIsolatedWorld(1004, [{ code: "devicePixelRatio" }]), attempt);
+            const density = Math.max(1, ratio, ratio / wc.getZoomFactor());
+            if (emulated.width * emulated.height * density ** 2 <= 12_000_000) {
+              attempt.throwIfAborted();
+              const { data } = await wc.debugger.sendCommand("Page.captureScreenshot", { format: "png" });
+              attempt.throwIfAborted();
+              return nativeImage.createFromBuffer(Buffer.from(data, "base64"));
+            }
+          }
+          return wc.capturePage();
+        });
         const raw = capture.image.getSize(), bounds = view.getBounds();
-        if (Math.abs(raw.height * bounds.width - raw.width * bounds.height) <= 2 * Math.max(bounds.width, bounds.height)) {
+        if (Math.abs(raw.height * bounds.width - raw.width * bounds.height) <= 2 * Math.max(bounds.width, bounds.height, raw.width, raw.height)) {
           return capture;
         }
         if (resized) throw new Error("Captured image does not match the viewport size. Take a new screenshot.");
@@ -105,7 +129,8 @@ export async function captureBrowserPage(window: BrowserWindow, view: WebContent
         if (!changed.signal.aborted) throw error;
       } finally {
         stop();
-        release?.(!lifetime.aborted);
+        delete tab.cancelCapture;
+        release?.(tab.view === view);
       }
     }
   } finally {

@@ -1,6 +1,13 @@
 /** Desktop renderer IPC. The browser Host MCP has a separate, session-scoped tool contract. */
 export interface TerminalSnapshot { id: string; sessionId: string; shell: string; output: string; sequence: number; exited: boolean; exitCode?: number; error?: string }
-export interface BrowserSnapshot { id: string; sessionId: string; url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; error: string }
+export interface BrowserSize { width: number; height: number }
+export interface BrowserViewport extends BrowserSize { source: "agent" | "user"; mobile: boolean }
+export interface BrowserSnapshot {
+  id: string; sessionId: string; url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; error: string;
+  viewport?: BrowserViewport;
+  colorScheme?: "light" | "dark";
+  viewportError?: string;
+}
 export interface BrowserMount extends BrowserSnapshot { viewId: number }
 export interface BrowserLayout {
   x: number; y: number; width: number; height: number; radius: number;
@@ -17,8 +24,9 @@ export interface ManualToolOperations {
   "browser.get": { input: { sessionId: string; id: string }; result: BrowserSnapshot | null };
   "browser.navigate": { input: { sessionId: string; id: string; url: string }; result: void };
   "browser.command": { input: { sessionId: string; id: string; command: "back" | "forward" | "reload" }; result: void };
+  "browser.viewport": { input: { sessionId: string; id: string; size: BrowserSize | null }; result: void };
   /** null parks the tab. Only capture requests a JPEG of the still-visible page. */
-  "browser.layout": { input: { sessionId: string; id: string; viewId: number; layout: BrowserLayout | null }; result: { frame?: string } | null };
+  "browser.layout": { input: { sessionId: string; id: string; viewId: number; layout: BrowserLayout | null }; result: { frame?: string; size?: BrowserSize } | null };
   "browser.close": { input: { sessionId: string; id: string }; result: void };
 }
 export type ManualToolOperation = keyof ManualToolOperations;
@@ -36,7 +44,7 @@ export interface ManualToolsBridge {
   call<K extends ManualToolOperation>(call: ManualToolCall<K>): Promise<ManualToolOperations[K]["result"]>;
   subscribe(listener: (event: ManualToolEvent) => void): () => void;
 }
-const operations = new Set(["terminal.create", "terminal.get", "terminal.write", "terminal.resize", "terminal.close", "browser.create", "browser.get", "browser.navigate", "browser.command", "browser.layout", "browser.close"]);
+const operations = new Set(["terminal.create", "terminal.get", "terminal.write", "terminal.resize", "terminal.close", "browser.create", "browser.get", "browser.navigate", "browser.command", "browser.viewport", "browser.layout", "browser.close"]);
 export function parseManualToolCall(value: unknown): ManualToolCall {
   if (!value || typeof value !== "object") throw new Error("Invalid manual tool request");
   const { operation, input } = value as { operation: string; input: Record<string, unknown> };
@@ -48,6 +56,12 @@ export function parseManualToolCall(value: unknown): ManualToolCall {
   if (operation === "terminal.write" && (typeof input.data !== "string" || new TextEncoder().encode(input.data).length > 65536)) throw new Error("Terminal input exceeds 65536 bytes or is invalid");
   if ((operation === "browser.navigate" || operation === "browser.create" && input.url !== undefined) && (typeof input.url !== "string" || input.url.length > 8192)) throw new Error("Invalid browser URL");
   if (operation === "browser.command" && !["back", "forward", "reload"].includes(String(input.command))) throw new Error("Invalid browser command");
+  if (operation === "browser.viewport" && input.size !== null) {
+    const size = input.size as BrowserSize;
+    if (!size || ![size.width, size.height].every(n => Number.isInteger(n) && n >= 1 && n <= 9999)) {
+      throw new Error("Invalid browser viewport");
+    }
+  }
   if (operation === "browser.layout") {
     if (!Number.isSafeInteger(input.viewId) || Number(input.viewId) <= 0) throw new Error("Invalid browser view");
     if (input.layout !== null) {

@@ -10,6 +10,7 @@ import { checkHiddenCapture } from "./browser-capture";
 import { checkComputer } from "./browser-computer";
 import { checkReading } from "./browser-reading";
 import { checkWait } from "./browser-wait";
+import { checkResize } from "./browser-resize";
 import { checkBrowserMask } from "./browser-mask";
 import { checkJavaScript } from "./browser-javascript";
 import { checkNetwork } from "./browser-network";
@@ -133,6 +134,7 @@ void app.whenReady().then(async () => {
   await checkComputer(win, background, find, (args, signal) => remote("computer", args, signal),
     args => local("computer", { tabId, ...args }), await find("City", local));
   assert.match((await local("read_page", { tabId })).content, /\] p Pari\b/);
+  await checkResize(win, service, local, session("resize"), tabId, url);
   // Unlike a window created with show:false, a tray window has already been on screen.
   assert(win.isVisible());
   win.hide();
@@ -201,6 +203,7 @@ void app.whenReady().then(async () => {
   await assert.rejects(local("tabs_context"), /update/);
   unfreeze();
   const previousRef = await find("City");
+  await service.browsers.chooseSize("remote", hidden.tabId, { width: 768, height: 1024 });
   await win.loadFile(join(root, "index.html"));
   assert.equal((await remote("tabs_context")).tabs[0].state, "suspended");
   await assert.rejects(remote("read_page"), /suspended/);
@@ -210,6 +213,10 @@ void app.whenReady().then(async () => {
   await assert.rejects(remote("read_console_messages"), /suspended/);
   await remote("tabs_select", { tabId: hidden.tabId });
   assert.match(await read(), /Second page/);
+  const resumed = service.browsers.tabs("remote")[0]!;
+  assert.equal(resumed.snapshot.viewport?.source, "user");
+  assert.equal(await resumed.contents!.executeJavaScript("innerWidth"), 768);
+  await service.browsers.chooseSize("remote", hidden.tabId, null);
   await assert.rejects(remote("form_input", { ref: previousRef, value: "stale" }), /Stale/);
   await js("window.dispatchEvent(new Event('leave-conversations'))");
   const parked = await session("away")("tabs_create", { url });
@@ -230,6 +237,14 @@ void app.whenReady().then(async () => {
   await service.closeSession("remote");
   assert.deepEqual((await remote("tabs_context")).tabs, []);
   await checkNetwork(service.browsers, session("network"), session("network-other"), channel);
+  // User sizing remains available with the Browser MCP disabled.
+  const offline = service.browsers.tabs("network")[0]!;
+  const choose = (size: { width: number; height: number } | null) => service.browsers.chooseSize("network", offline.snapshot.id, size);
+  await choose({ width: 768, height: 1024 });
+  assert.equal(offline.cdp?.diagnostics, false);
+  assert.equal(await offline.contents!.executeJavaScript("innerWidth"), 768);
+  await choose(null);
+  assert(!offline.contents!.debugger.isAttached());
   await service.stop();
   win.destroy();
   console.log("BROWSER_MCP_OK");

@@ -8,7 +8,7 @@ export function bindBrowserViewport(
   const { sessionId, id, viewId } = mount;
   const send = (layout: BrowserLayout | null) => api.call({ operation: "browser.layout", input: { sessionId, id, viewId, layout } });
   const canvas = element.closest(".app-content-frame");
-  const clear = () => { element.style.backgroundImage = ""; };
+  const clear = () => { element.style.backgroundImage = ""; element.style.backgroundSize = ""; };
   let previous: BrowserLayout | undefined, scale = window.devicePixelRatio;
   let generation = 0, timeout = 0, frame = 0;
   function cancel() {
@@ -35,6 +35,7 @@ export function bindBrowserViewport(
       image.src = result.frame;
       await image.decode();
       if (generation !== current) return;
+      if (result.size) element.style.backgroundSize = `${result.size.width}px ${result.size.height}px`;
       element.style.backgroundImage = `url("${result.frame}")`;
       // Give the Dashboard a paint between installing the JPEG and hiding the guest.
       frame = requestAnimationFrame(() => { frame = requestAnimationFrame(hide); });

@@ -58,6 +58,7 @@ export class ManualToolsService {
       case "browser.get": return this.browsers.get(sessionId, id);
       case "browser.navigate": return this.browsers.navigate(sessionId, id, call.input.url);
       case "browser.command": return this.browsers.command(sessionId, id, call.input.command);
+      case "browser.viewport": return this.browsers.chooseSize(sessionId, id, call.input.size);
       case "browser.layout": return this.browsers.layout(sessionId, id, call.input.viewId, call.input.layout);
       case "browser.close": await this.creating.get(JSON.stringify(["browser.create", sessionId, id]))?.catch(() => {}); return this.browsers.close(sessionId, id);
     }

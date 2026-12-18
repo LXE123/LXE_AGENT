@@ -139,15 +139,28 @@ async function dispatch(tab: Browser, args: BrowserInput, signal: AbortSignal, c
 
   const mods = modifiers(args.modifiers);
   const frame = args.coordinate ? await currentFrame(tab, signal) : undefined;
-  const zoom = wc.getZoomFactor();
+  // Electron routes view-local DIPs through Chromium's device emulation.
+  // Only DOM hit tests and ref centers need the CSS-to-view transform.
+  const viewport = tab.emulation.size ? await evaluate(wc,
+    "[visualViewport.scale,visualViewport.offsetLeft,visualViewport.offsetTop]", signal) as number[] : undefined;
+  const zoom = wc.getZoomFactor() * tab.emulation.scale * (viewport?.[0] ?? 1);
+  const dx = viewport?.[1] ?? 0, dy = viewport?.[2] ?? 0;
+  const css = ([x, y]: Point): Point => [x / zoom + dx, y / zoom + dy];
   const target = async (coordinate?: Point): Promise<Point> => {
     if (frame && coordinate) {
       const [x, y] = framePoint(frame, coordinate);
-      await page(args, [x / zoom, y / zoom]);
+      await page(args, css([x, y]));
       return [x, y];
     }
     const { point: [x, y] } = await page(args);
-    return [Math.floor(x * zoom), Math.floor(y * zoom)];
+    const point: Point = [Math.floor((x - dx) * zoom), Math.floor((y - dy) * zoom)];
+    if (viewport) {
+      const { width, height } = tab.view!.getBounds();
+      if (point[0] < 0 || point[1] < 0 || point[0] >= width || point[1] >= height) {
+        throw new Error("Target is outside the simulated viewport. Scroll to the element first.");
+      }
+    }
+    return point;
   };
   const move = ([x, y]: Point, pressed = false) => {
     current();
@@ -162,7 +175,7 @@ async function dispatch(tab: Browser, args: BrowserInput, signal: AbortSignal, c
         const start = args.start_coordinate ? await target(args.start_coordinate) : end;
         if (action !== "hover" && action !== "scroll") {
           move(start);
-          await page(args, [start[0] / zoom, start[1] / zoom]);
+          await page(args, css(start));
         }
         return { start, end };
       } catch (error) {
@@ -193,7 +206,7 @@ async function dispatch(tab: Browser, args: BrowserInput, signal: AbortSignal, c
   const button = action === "right_click" ? "right" : "left";
   const count = action === "triple_click" ? 3 : action === "double_click" ? 2 : 1;
   for (let clickCount = 1; clickCount <= count; clickCount++) {
-    if (clickCount > 1) await page(args, [x / zoom, y / zoom]);
+    if (clickCount > 1) await page(args, css(start));
     if (frame) await currentFrame(tab, signal);
     current();
     let last = start;
@@ -214,7 +227,7 @@ async function dispatch(tab: Browser, args: BrowserInput, signal: AbortSignal, c
           last = point;
           await delay(16, undefined, { signal });
         }
-        await page(args, [end[0] / zoom, end[1] / zoom]);
+        await page(args, css(end));
         await currentFrame(tab, signal);
         move(end, true);
         last = end;

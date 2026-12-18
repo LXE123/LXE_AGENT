@@ -20,7 +20,9 @@ export class BrowserCdp {
   private floodedUntil = 0;
   private resetReason?: ResetReason;
 
-  constructor(private readonly wc: WebContents) {}
+  constructor(private readonly wc: WebContents, readonly diagnostics = true) {}
+
+  get connected() { return !!this.connection; }
 
   close() {
     this.closed = true;
@@ -73,7 +75,7 @@ export class BrowserCdp {
       lifetime.abort(new Error("Page debugger detached" + (reason ? ": " + reason : "")));
     };
     debug.attach();
-    debug.on("message", message);
+    if (this.diagnostics) debug.on("message", message);
     debug.once("detach", detached);
     const disconnect = (reason?: ResetReason) => {
       if (this.disconnect !== disconnect) return;
@@ -86,6 +88,9 @@ export class BrowserCdp {
     const untrack = browserHeapGuard.track(() => disconnect("heap_pressure"));
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(24000)]);
     this.connection = (async () => {
+      // The Viewport menu works even with Browser MCP disabled. In that case
+      // only send Emulation commands, without enabling recording domains.
+      if (!this.diagnostics) return { network, logs, lifetime: lifetime.signal };
       // A new WebContents has no renderer until its first load. Send domain commands
       // before loadURL without blocking that navigation on a renderer reply.
       await interruptible(Promise.all([

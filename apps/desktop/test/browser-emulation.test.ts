@@ -1,0 +1,68 @@
+import { expect, test } from "bun:test";
+import { BrowserEmulation, fitViewport } from "../src/main/manual-tools/browser-emulation";
+import type { Browser } from "../src/main/manual-tools/browsers";
+
+const pane = { x: 50, y: 20, width: 480, height: 600, zoom: 1 };
+const tablet = { width: 768, height: 1024 };
+const phone = { width: 375, height: 812 };
+
+test("fixed viewports shrink to fit and stay centered at the top", () => {
+  expect(fitViewport(pane, { width: 1440, height: 900 })).toEqual({
+    scale: 1 / 3, bounds: { x: 50, y: 20, width: 480, height: 300 },
+  });
+  expect(fitViewport(pane, phone).bounds).toEqual({ x: 152, y: 20, width: 277, height: 600 });
+  expect(fitViewport(pane, { width: 200, height: 200 }).scale).toBe(1);
+  const state = new BrowserEmulation();
+  state.change({ width: 9999, height: 1 });
+  expect(state.geometry().bounds).toMatchObject({ width: 1600, height: 1 });
+});
+
+test("agent sizes use a fixed width baseline, ignoring height changes and rebasing on zoom", () => {
+  const state = new BrowserEmulation();
+  state.change(tablet);
+  state.change(phone, "run");
+  expect(state.layout(pane)).toBe(false);
+  expect(state.layout({ ...pane, height: 650 })).toBe(false);
+  expect(state.layout({ ...pane, zoom: 2, width: 960 })).toBe(false);
+  expect(state.layout({ ...pane, zoom: 2, width: 959 })).toBe(false);
+  expect(state.layout({ ...pane, zoom: 2, width: 958 })).toBe(true);
+  expect(state.size).toMatchObject({ ...tablet, mobile: false, source: "user" });
+  state.change(null, "next");
+  expect(state.size).toBeUndefined();
+  expect(state.reset("run")).toBe(false);
+  expect(state.reset("next")).toBe(true);
+  expect(state.size).toMatchObject(tablet);
+  const undo = state.change(phone, "last");
+  state.change(null);
+  undo();
+  expect(state.reset("last")).toBe(false);
+  expect(state.size).toBeUndefined();
+});
+
+test("a partial CDP failure restores metrics, preserves the actual error and allows retry", async () => {
+  const state = new BrowserEmulation();
+  const commands: string[] = [];
+  const lifetime = new AbortController();
+  const tab = {
+    view: { setBounds() {}, webContents: { debugger: {
+      async sendCommand(method: string) {
+        commands.push(method);
+        if (commands.length === 2) throw new Error("fixture rejected media");
+      },
+    } } },
+    cdp: { connected: false, ensure: async () => ({ lifetime: lifetime.signal }) },
+  } as unknown as Browser;
+  const undo = state.change(tablet, "run", "dark");
+  await state.sync(tab, false);
+  expect(commands).toEqual([]);
+  await expect(state.sync(tab, true)).rejects.toThrow("fixture rejected media");
+  undo();
+  expect(state.active).toBe(false);
+  expect(commands).toEqual(["Emulation.setDeviceMetricsOverride", "Emulation.setEmulatedMedia",
+    "Emulation.clearDeviceMetricsOverride", "Emulation.setEmulatedMedia"]);
+  state.change(tablet);
+  await state.sync(tab, true);
+  expect(commands.length).toBe(5);
+  await state.sync(tab, true);
+  expect(commands.length).toBe(5);
+});

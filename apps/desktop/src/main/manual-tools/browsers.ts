@@ -1,6 +1,7 @@
 import { BrowserWindow, Menu, session, WebContentsView, type NavigationEntry, type Session, type WebContents } from "electron";
 import { randomUUID } from "node:crypto";
-import type { BrowserLayout, BrowserMount, BrowserSnapshot, ManualToolEvent } from "@lxe/desktop-protocol";
+import type { BrowserLayout, BrowserMount, BrowserSize, BrowserSnapshot, ManualToolEvent } from "@lxe/desktop-protocol";
+import { BrowserEmulation } from "./browser-emulation";
 import { captureBrowserPage } from "./browser-capture";
 import { fitsFrame, type Frame } from "./browser-coordinates";
 import { runBrowserInput } from "./browser-input";
@@ -11,11 +12,12 @@ import { watchFavicons } from "./favicon";
 import { WindowTabBudget, type TrackedPage } from "./tab-budget";
 
 export interface Browser {
+  emulation: BrowserEmulation;
   cdp?: BrowserCdp;
   agentCreated?: boolean;
   selected?: boolean;
   operating?: boolean;
-  captureLifetime?: AbortController;
+  cancelCapture?: (closing: boolean) => void;
   frame?: Frame;
   cancelInput?: (closing: boolean) => void;
   suppressMenuUntil?: number;
@@ -57,7 +59,10 @@ export class ManualBrowsers {
     if (lifetime.aborted) return;
     this.recording = lifetime;
     for (const tab of this.items.values()) {
-      if (tab.contents) void (tab.cdp ??= new BrowserCdp(tab.contents)).prepare();
+      if (!tab.contents) continue;
+      if (tab.cdp && !tab.cdp.diagnostics) tab.cdp.close();
+      if (!tab.cdp?.diagnostics) tab.cdp = new BrowserCdp(tab.contents);
+      this.prepare(tab);
     }
     lifetime.addEventListener("abort", () => {
       if (this.recording !== lifetime) return;
@@ -65,6 +70,19 @@ export class ManualBrowsers {
       for (const tab of this.items.values()) {
         tab.cdp?.close();
         delete tab.cdp;
+        tab.emulation.reset();
+        tab.emulation.scheme = undefined;
+        delete tab.frame;
+        delete tab.snapshot.viewportError;
+        tab.cancelCapture?.(false);
+        if (tab.contents) {
+          if (tab.emulation.active) {
+            tab.cdp = new BrowserCdp(tab.contents, false);
+            this.prepare(tab);
+          }
+          tab.view?.setBounds(tab.emulation.geometry().bounds);
+        }
+        this.publish(tab);
       }
     }, { once: true });
   }
@@ -144,12 +162,7 @@ export class ManualBrowsers {
     if (!window || window.isDestroyed() || window.webContents !== tab.owner || !tab.view) {
       throw new Error("Browser tab was closed or detached");
     }
-    tab.captureLifetime = new AbortController();
-    try {
-      return await captureBrowserPage(window, tab.view, tab.captureLifetime.signal, signal);
-    } finally {
-      delete tab.captureLifetime;
-    }
+    return captureBrowserPage(window, tab, signal);
   }
 
   javascript(tab: Browser, text: string, signal: AbortSignal, check: () => void) {
@@ -169,7 +182,7 @@ export class ManualBrowsers {
   }
 
   private newTab(owner: WebContents, profile: Session, sessionId: string, id: string, url: string): Browser {
-    const tab: Browser = { owner, profile, get contents() { return this.view?.webContents; },
+    const tab: Browser = { owner, profile, emulation: new BrowserEmulation(), get contents() { return this.view?.webContents; },
       restoring: false, favicon: null, revision: 0, ready: false,
       budgetPage: this.budgetFor(owner).track(`chat:${sessionId}`, {
         isLive: () => !!tab.contents && !tab.contents.isDestroyed(),
@@ -202,7 +215,7 @@ export class ManualBrowsers {
       } });
       tab.view = view;
       // A background turn can run before the Dashboard has ever shown this session.
-      view.setBounds({ x: 0, y: 0, width: 1024, height: 768 });
+      view.setBounds(tab.emulation.geometry().bounds);
       view.setVisible(false);
       window.contentView.addChildView(view);
       tab.ready = false;
@@ -212,7 +225,7 @@ export class ManualBrowsers {
   }
 
   private bind(tab: Browser, wc: WebContents): void {
-    if (this.recording) tab.cdp = new BrowserCdp(wc);
+    if (this.recording || tab.emulation.active) tab.cdp = new BrowserCdp(wc, !!this.recording);
     const { id, sessionId } = tab.snapshot;
     const fail = (cause: unknown) => {
       if (tab.contents !== wc) return;
@@ -286,7 +299,8 @@ export class ManualBrowsers {
     wc.on("render-process-gone", (_event, details) => {
       if (tab.contents !== wc) return;
       tab.cdp?.close();
-      if (this.recording) tab.cdp = new BrowserCdp(wc);
+      if (this.recording || tab.emulation.active) tab.cdp = new BrowserCdp(wc, !!this.recording);
+      else delete tab.cdp;
       fail(`${details.reason} (exit ${details.exitCode})`);
     });
     wc.once("destroyed", () => {
@@ -295,7 +309,7 @@ export class ManualBrowsers {
     const history = tab.history;
     if (history) {
       tab.restoring = true;
-      void tab.cdp?.prepare();
+      this.prepare(tab);
       // restore() throws synchronously for an out-of-range index; keep that inside the
       // promise so it reaches the tab error instead of the main process.
       void Promise.resolve().then(() => {
@@ -313,6 +327,10 @@ export class ManualBrowsers {
   }
 
   private publish(tab: Browser): void {
+    if (tab.emulation.size) tab.snapshot.viewport = tab.emulation.size;
+    else delete tab.snapshot.viewport;
+    if (tab.emulation.scheme) tab.snapshot.colorScheme = tab.emulation.scheme;
+    else delete tab.snapshot.colorScheme;
     const wc = tab.contents;
     if (wc && !wc.isDestroyed()) {
       const url = wc.getURL();
@@ -332,7 +350,7 @@ export class ManualBrowsers {
     tab.snapshot.url = url; tab.snapshot.error = "";
     const wc = tab.contents;
     if (wc) {
-      void tab.cdp?.prepare();
+      this.prepare(tab);
       void wc.loadURL(url).catch(error => {
         if (tab.contents === wc && !wc.isDestroyed() && tab.snapshot.url === url) { tab.snapshot.error = String(error); this.publish(tab); }
       });
@@ -345,11 +363,84 @@ export class ManualBrowsers {
     const wc = tab.contents;
     if (!wc || wc.isDestroyed()) return;
     tab.snapshot.error = "";
-    void tab.cdp?.prepare();
+    this.prepare(tab);
     if (command === "reload") { wc.reload(); return; }
     const history = wc.navigationHistory;
     const index = history.getActiveIndex() + (command === "back" ? -1 : 1);
     if (index >= 0 && index < history.length()) history.goToIndex(index);
+  }
+
+  private prepare(tab: Browser) {
+    const cdp = tab.cdp;
+    if (cdp) void cdp.prepare().then(() => {
+      if (cdp === tab.cdp && tab.emulation.active) this.refreshViewport(tab);
+    });
+  }
+
+  private refreshViewport(tab: Browser) {
+    void this.syncViewport(tab, false).catch(() => { /* Published in the toolbar. */ });
+  }
+
+  async syncViewport(tab: Browser, explicit = true) {
+    if (!tab.emulation.needsSync || !tab.contents) return;
+    const view = tab.view;
+    try {
+      await tab.emulation.sync(tab, explicit);
+      if (tab.view === view && tab.snapshot.viewportError) {
+        delete tab.snapshot.viewportError;
+        this.publish(tab);
+      }
+    } catch (error) {
+      if (tab.view === view) {
+        tab.snapshot.viewportError = error instanceof Error ? error.message : String(error);
+        this.publish(tab);
+      }
+      throw error;
+    }
+  }
+
+  async chooseSize(sessionId: string, id: string, size: BrowserSize | null) {
+    const tab = this.owned(sessionId, id);
+    if (!tab?.contents) throw new Error("Browser tab is not active");
+    return this.resize(tab, size);
+  }
+
+  async resize(tab: Browser, size: BrowserSize | null | undefined, turn?: string, scheme?: "light" | "dark") {
+    const wc = tab.contents!;
+    const rollback = tab.emulation.change(size, turn, scheme);
+    delete tab.frame;
+    tab.cancelInput?.(false);
+    tab.cancelCapture?.(false);
+    tab.cdp ??= new BrowserCdp(wc, !!this.recording);
+    try {
+      await this.syncViewport(tab);
+    } catch (error) {
+      rollback();
+      if (wc === tab.contents) {
+        tab.view?.setBounds(tab.emulation.geometry().bounds);
+        this.publish(tab);
+      }
+      throw error;
+    }
+    if (wc !== tab.contents) throw new Error("Browser tab was closed or detached");
+    delete tab.snapshot.viewportError;
+    if (!this.recording && !tab.emulation.active) {
+      tab.cdp.close();
+      delete tab.cdp;
+    }
+    this.publish(tab);
+  }
+
+  endTurn(sessionId: string, turnId: string) {
+    for (const tab of this.tabs(sessionId)) {
+      if (!tab.emulation.reset(turnId)) continue;
+      delete tab.frame;
+      tab.cancelInput?.(false);
+      tab.cancelCapture?.(false);
+      tab.view?.setBounds(tab.emulation.geometry().bounds);
+      this.refreshViewport(tab);
+      this.publish(tab);
+    }
   }
 
   layout(sessionId: string, id: string, viewId: number, layout: BrowserLayout | null) {
@@ -363,6 +454,7 @@ export class ManualBrowsers {
       return {};
     }
     tab.cancelInput?.(false);
+    tab.cancelCapture?.(false);
     if (!tab.budgetPage.visible) {
       this.select(tab);
       tab.budgetPage.setVisible(true);
@@ -386,21 +478,36 @@ export class ManualBrowsers {
         if (tab.view !== view || tab.display !== "capture" || image.isEmpty()) return {};
         const size = image.getSize();
         if (Math.max(size.width, size.height) > 1440) image = image.resize(size.width > size.height ? { width: 1440 } : { height: 1440 });
-        return { frame: "data:image/jpeg;base64," + image.toJPEG(80).toString("base64") };
+        const bounds = view.getBounds();
+        return { frame: "data:image/jpeg;base64," + image.toJPEG(80).toString("base64"),
+          size: { width: bounds.width / zoom, height: bounds.height / zoom } };
       }).catch(() => ({}));
     }
-    if (tab.frame && !fitsFrame(tab.frame, width, height)) delete tab.frame;
-    view.setBounds({ x, y, width, height });
-    view.setBorderRadius(Math.round(Math.min(layout.radius * zoom, width / 2, height / 2)));
+    if (tab.emulation.layout({ x, y, width, height, zoom })) {
+      delete tab.frame;
+      this.publish(tab);
+    }
+    const { bounds } = tab.emulation.geometry();
+    if (tab.frame && !fitsFrame(tab.frame, bounds.width, bounds.height)) delete tab.frame;
+    view.setBounds(bounds);
+    view.setBorderRadius(Math.round(Math.min(layout.radius * zoom, bounds.width / 2, bounds.height / 2)));
+    if (tab.emulation.needsSync) this.refreshViewport(tab);
     view.setVisible(true);
     return {};
   }
 
   private park(tab: Browser) {
     tab.cancelInput?.(false);
+    tab.cancelCapture?.(false);
     tab.display = "hidden";
     tab.view?.setVisible(false);
     tab.budgetPage.setVisible(false);
+    tab.emulation.park();
+    if (tab.emulation.active) {
+      delete tab.frame;
+      tab.view?.setBounds(tab.emulation.geometry().bounds);
+      this.refreshViewport(tab);
+    }
   }
 
   private budgetFor(owner: WebContents): WindowTabBudget {
@@ -450,7 +557,8 @@ export class ManualBrowsers {
     tab.cancelInput?.(true);
     delete tab.frame;
     delete tab.suppressMenuUntil;
-    tab.captureLifetime?.abort(new Error("Browser tab was closed or detached"));
+    tab.cancelCapture?.(true);
+    tab.emulation.park();
     const view = tab.view;
     delete tab.view;
     delete tab.display;

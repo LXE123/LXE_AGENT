@@ -14,5 +14,11 @@ test("manual tool inputs validate bounded terminal writes, dimensions, browser l
   expect(place(layout).operation).toBe("browser.layout");
   expect(() => parseManualToolCall({ operation: "browser.command", input: { ...input, command: "executeJavaScript" } })).toThrow("command");
   expect(place(null).operation).toBe("browser.layout");
+  const viewport = (size: unknown) => parseManualToolCall({ operation: "browser.viewport", input: { ...input, size } });
+  expect(viewport(null).operation).toBe("browser.viewport");
+  expect(viewport({ width: 375, height: 812 }).operation).toBe("browser.viewport");
+  for (const size of [undefined, {}, { width: 1, height: 0 }, { width: 1.5, height: 1 }, { width: 10000, height: 1 }]) {
+    expect(() => viewport(size)).toThrow("viewport");
+  }
   expect(() => parseManualToolCall({ operation: "terminal.get", input: { id: "x" } })).toThrow("sessionId");
 });

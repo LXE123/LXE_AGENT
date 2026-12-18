@@ -8,6 +8,7 @@ import { FolderOpen, Globe, TerminalSquare } from "lucide-react";
 import type { BrowserSnapshot, ManualToolEvent, TerminalSnapshot } from "@lxe/desktop-protocol";
 import { ICON } from "../../shared/icon-size";
 import { BrowserToolbar } from "../../shared/ui/browser-toolbar";
+import { ViewportMenu } from "./ViewportMenu";
 import { bindBrowserViewport } from "./browser-viewport";
 import { useUiText } from "../../shared/i18n";
 import type { PreviewTab } from "./layout-state";
@@ -127,6 +128,11 @@ export function BrowserPanel({ sessionId, tab }: { sessionId: string; tab: Previ
   };
   return <div className="tool-browser">
     <BrowserToolbar url={pageUrl ?? ""} enabled={canNavigate}
+      extraAction={<ViewportMenu state={state} onSelect={size => {
+        setError("");
+        void toolBridge().call({ operation: "browser.viewport", input: { sessionId, id: tab.key, size } })
+          .catch(cause => setError(errorText(cause)));
+      }} />}
       canGoBack={state?.canGoBack} canGoForward={state?.canGoForward} loading={state?.loading}
       onAction={action => {
         if (awaitingRestore && savedUrl) {
@@ -141,7 +147,7 @@ export function BrowserPanel({ sessionId, tab }: { sessionId: string; tab: Previ
           : toolBridge().call({ operation: "browser.command", input: { ...input, command: action } });
       }}
       onOpenExternal={url => { window.open(url, "_blank", "noopener,noreferrer"); }} />
-    {error || state?.error ? <div className="tool-error"><Notice tone="danger">{error || state?.error}</Notice></div> : null}
+    {error || state?.error || state?.viewportError ? <div className="tool-error"><Notice tone="danger">{error || state?.error || state?.viewportError}</Notice></div> : null}
     <div className="tool-browser-viewport"><div ref={viewport} className="tool-browser-page" data-blank={!pageUrl || undefined} />
       {awaitingRestore && savedUrl ? <div className="tool-browser-restore">
         <strong>{tab.name}</strong><span>{savedUrl}</span>

@@ -14,7 +14,8 @@ function describe(tab: Browser) {
   const { id, title, url, error, canGoBack, canGoForward } = tab.snapshot;
   const state = !tab.contents ? "suspended" : error ? "error"
     : !url ? "blank" : tab.ready && !tab.restoring && !tab.contents.isLoadingMainFrame() ? "ready" : "loading";
-  return { tabId: id, title: title.slice(0, 512), url, state, selected: !!tab.selected,
+  const { viewport, colorScheme, viewportError } = tab.snapshot;
+  return { tabId: id, title: title.slice(0, 512), url, state, selected: !!tab.selected, viewport, colorScheme, viewportError,
     visible: tab.budgetPage.visible, canClose: !!tab.agentCreated, canGoBack, canGoForward, error: error || undefined };
 }
 
@@ -106,6 +107,22 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
       return json(describe(tab));
     }
     if (!tab.snapshot.url) throw new Error("Blank tab. Navigate to a URL first.");
+    if (name === "resize_window") {
+      await ready(true);
+      attached();
+      const size = args.preset === "mobile" ? { width: 375, height: 812 }
+        : args.preset === "tablet" ? { width: 768, height: 1024 }
+        : args.preset === "desktop" ? null
+        : args.width !== undefined ? { width: Math.round(args.width), height: Math.round(args.height!) } : undefined;
+      await interruptible(browsers.resize(tab, size, request.caller.turn_id, args.colorScheme), signal);
+      attached();
+      return json({ tabId: id, viewport: tab.snapshot.viewport ?? null, colorScheme: tab.snapshot.colorScheme,
+        scale: tab.emulation.scale });
+    }
+    if (tab.emulation.needsSync) {
+      await interruptible(browsers.syncViewport(tab), signal);
+      attached();
+    }
     // Loading and navigation count against the condition's own deadline.
     if (waiting) {
       const result = await waitForPage(tab, args, signal, attached);
@@ -166,6 +183,7 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
 
 const browserInstructions = `Use LXE's built-in sidebar browser for interactive websites, signed-in pages and tasks the user wants to watch or take over. In codemode, use await describeNamespace("browser") to discover its tools.
 - Use tabs_context to locate an existing page. Open new pages with tabs_create. Set background: true to leave the current view alone. Pass tabId to target a tab and use tabs_select to resume a suspended one.
+- Use resize_window for responsive layouts or colorScheme. Respect user-selected sizes in tabs_context. Agent sizes last across navigation until reset, turn end or pane width changes. Use preset=desktop to return to responsive sizing. Take a fresh screenshot after resizing and use its frame coordinates.
 - Use get_page_text for article text, read_page for structure and states, find to locate elements, or computer with action=screenshot to see the layout. Combine these as needed.
 - Use read_page with filter=interactive for controls in the viewport, or pass ref_id to inspect a subtree. If truncated, narrow the scope or increase max_chars.
 - Use computer with action=wait and until_text, until_text_gone or until_url. All conditions must hold together. Check isError, then parse result.content[0].text as JSON. Continue automatically only on status=met. For never_seen, not_met or not_checked, inspect the tab before acting or retrying.

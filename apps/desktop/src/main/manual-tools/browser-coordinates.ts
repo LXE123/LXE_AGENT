@@ -8,6 +8,8 @@ export type Point = [number, number];
 export interface Frame {
   viewId: number;
   revision: number;
+  emulation: Browser["emulation"]["size"];
+  displayScale: number;
   width: number;
   height: number;
   zoom: number;
@@ -25,7 +27,8 @@ async function viewport(tab: Browser, signal: AbortSignal) {
   }]), signal);
   signal.throwIfAborted();
   const { width, height } = view.getBounds();
-  return { viewId: wc.id, revision: tab.revision, width, height, zoom: wc.getZoomFactor(), scrollX, scrollY, scale };
+  return { viewId: wc.id, revision: tab.revision, width, height, zoom: wc.getZoomFactor(), scrollX, scrollY, scale,
+    emulation: tab.emulation.size, displayScale: tab.emulation.scale };
 }
 
 // Coordinates are viewport-relative. A scroll changes the content, not
@@ -37,6 +40,7 @@ export function fitsFrame(frame: Frame, width: number, height: number) {
 
 function compatible(frame: Frame, now: Awaited<ReturnType<typeof viewport>>) {
   return frame.viewId === now.viewId && frame.revision === now.revision && frame.zoom === now.zoom
+    && frame.emulation === now.emulation && frame.displayScale === now.displayScale
     && Math.abs(now.scale - frame.scale) <= frame.scale * 0.005 && fitsFrame(frame, now.width, now.height);
 }
 
@@ -74,6 +78,7 @@ export async function screenshot(tab: Browser, args: BrowserInput, signal: Abort
   const after = await viewport(tab, signal);
   if (before.viewId !== after.viewId || before.revision !== after.revision || before.width !== after.width ||
       before.height !== after.height || before.zoom !== after.zoom || before.scale !== after.scale ||
+      before.emulation !== after.emulation || before.displayScale !== after.displayScale ||
       before.scrollX !== after.scrollX || before.scrollY !== after.scrollY || (previous && previous !== tab.frame)) {
     throw new Error("Page changed during capture. Take a new screenshot.");
   }

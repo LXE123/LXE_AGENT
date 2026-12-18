@@ -1,0 +1,124 @@
+import type { BrowserWindow } from "electron";
+import assert from "node:assert/strict";
+import type { ManualToolsService } from "../../src/main/manual-tools/service";
+
+type Call = (name: string, args?: Record<string, unknown>) => Promise<any>;
+
+export async function checkResize(win: BrowserWindow, service: ManualToolsService, local: Call, remote: Call, tabId: string, url: string) {
+  const { browsers } = service;
+  const tab = browsers.tabs("local")[0]!, view = tab.view!, wc = view.webContents;
+  const initial = view.getBounds();
+  const js = (code: string) => wc.executeJavaScript(code);
+  const baseline = await js("[navigator.maxTouchPoints, navigator.userAgent]");
+  const resize = (args: object) => local("resize_window", { tabId, ...args });
+  const computer = (args: object) => local("computer", { tabId, ...args });
+  const content = `document.body.innerHTML = '<button style="position:fixed;left:60vw;top:60vh;width:10vw;height:10vh;background:red" onclick="window.hits++">Target</button><input type=password value=test style="position:fixed;left:10vw;top:10vh;width:10vw;height:10vh">';
+    window.hits=0; window.wheels=0; window.addEventListener("wheel",()=>wheels++); scrollTo(0,0)`;
+  const fixture = `document.head.insertAdjacentHTML("beforeend", '<meta name="viewport" content="width=device-width,initial-scale=1">'); ${content}`;
+  await js(fixture);
+  const big = await resize({ width: 1440.2, height: 900, colorScheme: "dark" });
+  assert.equal(big.viewport.width, 1440);
+  assert(big.scale < 1);
+  assert.equal(await js("innerWidth"), 1440);
+  assert.equal(await js("matchMedia('(prefers-color-scheme: dark)').matches"), true);
+  const shot = await computer({ action: "screenshot" });
+  assert.equal(shot.meta.mask, "boxes");
+  assert(shot.meta.frameWidth >= 1440, JSON.stringify(shot.meta));
+  const pixels = shot.toBitmap(), { width, height } = shot.getSize();
+  const sample = (ratio: number) => {
+    const index = 4 * (Math.floor(ratio * height) * width + Math.floor(ratio * width));
+    return [...pixels.subarray(index, index + 3)];
+  };
+  assert(sample(.15).every(channel => Math.abs(channel - 96) < 6), "password mask");
+  assert(sample(.62)[2]! > 225 && sample(.62)[0]! < 30, "red target");
+  const target = (image: any) => [Math.floor(image.meta.frameWidth * 0.65), Math.floor(image.meta.frameHeight * 0.65)];
+  await computer({ action: "left_click", coordinate: target(shot) });
+  const ref = /\[(ref_[^\]]+)\]/.exec((await local("find", { tabId, query: "Target" })).content)![1];
+  await computer({ action: "left_click", ref });
+  assert.equal(await js("hits"), 2);
+  await computer({ action: "scroll", ref, scroll_direction: "down" });
+  assert(await js("wheels>0"));
+  await resize({ preset: "mobile" });
+  await assert.rejects(computer({ action: "left_click", coordinate: [20, 20] }), /new screenshot/);
+  assert.deepEqual(await js("[innerWidth,innerHeight,devicePixelRatio,navigator.maxTouchPoints]"), [375, 812, 2, 5]);
+  assert.match(await js("navigator.userAgent"), /Android.*Mobile/);
+  const overlay = await browsers.layout("local", tabId, wc.id, { ...initial, mode: "capture", radius: 0 });
+  assert(overlay && "frame" in overlay && overlay.frame?.startsWith("data:image/jpeg"));
+  assert.deepEqual(overlay.size, { width: view.getBounds().width, height: view.getBounds().height });
+  await browsers.layout("local", tabId, wc.id, { ...initial, mode: "live", radius: 0 });
+  const phone = await computer({ action: "screenshot" });
+  await computer({ action: "left_click", coordinate: target(phone) });
+  assert.equal(await js("hits"), 3);
+  await local("navigate", { tabId, url: "reload" });
+  assert.equal(await js("screen.width"), 375);
+  // Without viewport meta, Chromium scales a wider CSS layout to fit.
+  await local("navigate", { tabId, url: url + "?legacy" });
+  await js(content);
+  const legacy = await computer({ action: "screenshot" });
+  const layoutInfo = await js("[innerWidth,visualViewport.scale,visualViewport.width]");
+  assert(layoutInfo[0] > 375 && layoutInfo[1] < 1, JSON.stringify(layoutInfo));
+  await computer({ action: "left_click", coordinate: target(legacy) });
+  assert.equal(await js("hits"), 1);
+  await resize({ preset: "desktop" });
+  await local("navigate", { tabId, url });
+  assert.deepEqual(await js("[navigator.maxTouchPoints, navigator.userAgent]"), baseline);
+  assert.equal(await js("matchMedia('(prefers-color-scheme: dark)').matches"), true);
+  assert.deepEqual(view.getBounds(), initial);
+
+  const input = { sessionId: "local", id: tabId };
+  const choose = (size: { width: number; height: number } | null) =>
+    service.call({ operation: "browser.viewport", input: { ...input, size } });
+  await choose({ width: 768, height: 1024 });
+  await resize({ preset: "mobile" });
+  browsers.endTurn("local", "older");
+  assert.equal(tab.snapshot.viewport?.width, 375);
+  browsers.endTurn("local", "t");
+  await browsers.syncViewport(tab);
+  assert.equal(await js("innerWidth"), 768);
+  assert.equal(tab.snapshot.viewport?.source, "user");
+  const layout = (delta: number) => browsers.layout("local", tabId, wc.id, {
+    ...initial, mode: "live", radius: 0, width: initial.width + delta,
+  });
+  await resize({ width: 767, height: 900 });
+  await layout(1);
+  assert.equal(tab.snapshot.viewport?.source, "agent");
+  await layout(2);
+  await browsers.syncViewport(tab);
+  assert.equal(tab.snapshot.viewport?.source, "user");
+  assert.equal(await js("innerWidth"), 768);
+  await layout(0);
+  await choose(null);
+  assert.deepEqual(view.getBounds(), initial);
+
+  const hidden = await remote("tabs_create", { url, background: true });
+  const bg = browsers.tabs("resize")[0]!, guest = bg.contents!;
+  await guest.executeJavaScript(fixture);
+  await remote("resize_window", { preset: "mobile" });
+  guest.debugger.detach();
+  await remote("read_page");
+  assert.equal(await guest.executeJavaScript("innerWidth"), 375);
+  assert.equal(await js("innerWidth"), initial.width);
+  win.hide();
+  const picture = await remote("computer", { action: "screenshot" });
+  assert.equal(picture.meta.mask, "boxes");
+  assert(picture.meta.frameWidth >= 375);
+  await remote("computer", { action: "left_click", coordinate: target(picture) });
+  assert.equal(await guest.executeJavaScript("hits"), 1);
+  assert(!win.isVisible() && !bg.view!.getVisible());
+  await remote("resize_window", { width: 1440, height: 900 });
+  const wide = await remote("computer", { action: "screenshot" });
+  assert(wide.meta.frameWidth >= 1440, JSON.stringify(wide.meta));
+  await remote("computer", { action: "left_click", coordinate: target(wide) });
+  assert.equal(await guest.executeJavaScript("hits"), 2);
+  const interrupted = assert.rejects(browsers.capture(bg, new AbortController().signal), /layout changed/);
+  assert(!win.contentView.children.includes(bg.view!));
+  await browsers.chooseSize("resize", hidden.tabId, { width: 768, height: 1024 });
+  await interrupted;
+  assert(win.contentView.children.includes(bg.view!) && !bg.view!.getVisible());
+  assert.equal(bg.view!.getBounds().width, 768);
+  browsers.endTurn("resize", "t");
+  assert.equal(bg.snapshot.viewport?.source, "user");
+  win.showInactive();
+  await remote("tabs_close", { tabId: hidden.tabId });
+  console.log("BROWSER_RESIZE_OK", shot.meta.frameWidth, phone.meta.frameWidth, picture.meta.frameWidth);
+}

@@ -45,7 +45,11 @@ function fieldDetector() {
 function collectRegions(sensitive: ReturnType<typeof fieldDetector>): Regions {
   const regions: Box[] = [];
   const viewport = window.visualViewport;
-  const width = innerWidth / (viewport?.scale ?? 1), height = innerHeight / (viewport?.scale ?? 1);
+  // On mobile pages without a viewport meta tag Chromium already expands
+  // the CSS layout viewport. On desktop include the scrollbar in the bitmap.
+  const scale = viewport?.scale ?? 1;
+  const width = viewport && scale < 1 ? viewport.width : innerWidth / scale;
+  const height = viewport && scale < 1 ? viewport.height : innerHeight / scale;
   if (!width || !height) return null;
   type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
   function cover(x: number, y: number, w: number, h: number) {
@@ -124,14 +128,14 @@ export function sensitiveValues(wc: WebContents, signal: AbortSignal): Promise<s
 
 // A moving field can land between the two samples. Mask the whole viewport
 // if the reports disagree, and never forward uninspected pixels on failure.
-export async function captureMasked(wc: WebContents, signal: AbortSignal) {
+export async function captureMasked(wc: WebContents, signal: AbortSignal, capture = () => wc.capturePage()) {
   const inspect = (): Promise<Regions> => {
     signal.throwIfAborted();
     return interruptible(wc.executeJavaScriptInIsolatedWorld(1004, [{ code }]), signal);
   };
   const before = await inspect();
   signal.throwIfAborted();
-  const image = await interruptible(wc.capturePage(), signal);
+  const image = await interruptible(capture(), signal);
   const after = await inspect();
   const stable = before && after && JSON.stringify(before) === JSON.stringify(after);
   if (!stable) return { image: mask(image, [[0, 0, 1, 1]]), mask: "whole" };

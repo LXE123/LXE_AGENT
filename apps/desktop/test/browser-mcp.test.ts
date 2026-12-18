@@ -13,7 +13,7 @@ import { browserInput } from "../src/main/gateway/browser-tools";
 import { parseKeys } from "../src/main/manual-tools/browser-keys";
 import type { ManualToolsService } from "../src/main/manual-tools/service";
 
-test("browser MCP validates callers on one shared channel and exposes thirteen tools", async () => {
+test("browser MCP validates callers on one shared channel and exposes fourteen tools", async () => {
   let lifetime!: AbortSignal;
   const service = { assertAvailable() {}, browsers: { tabs: () => [],
     recordDiagnostics(signal: AbortSignal) { lifetime = signal; },
@@ -52,7 +52,7 @@ test("browser MCP validates callers on one shared channel and exposes thirteen t
     expect(properties("get_page_text")).toEqual(["max_chars", "tabId"]);
     expect(properties("read_page")).toEqual(["depth", "filter", "max_chars", "ref_id", "tabId"]);
     expect(client.tools.map(tool => tool.name).sort()).toEqual(["computer", "find", "form_input", "get_page_text", "javascript_tool", "navigate",
-      "read_console_messages", "read_network_requests", "read_page",
+      "read_console_messages", "read_network_requests", "read_page", "resize_window",
       "tabs_close", "tabs_context", "tabs_create", "tabs_select"]);
     expect(client.tools.find(tool => tool.name === "javascript_tool")?.inputSchema).toMatchObject({
       required: ["action", "text"], additionalProperties: false,
@@ -91,6 +91,10 @@ test("browser MCP validates callers on one shared channel and exposes thirteen t
 
 test("browser refuses malformed and out-of-scope operations", () => {
   for (const [name, args] of [
+    ["resize_window", {}], ["resize_window", { tabId: "x" }], ["resize_window", { width: 100 }],
+    ["resize_window", { width: 0, height: 1 }], ["resize_window", { width: 10000, height: 1 }],
+    ["resize_window", { width: 12, height: 20, preset: "mobile" }], ["resize_window", { colorScheme: "auto" }],
+    ["resize_window", { preset: "phone" }], ["resize_window", { preset: "tablet", source: "user" }],
     ["javascript_tool", {}], ["read_page", { max_chars: -1 }], ["tabs_create", { background: "no" }],
     ["get_page_text", { max_chars: 0 }], ["get_page_text", { max_chars: 200001 }], ["get_page_text", { ref: "x" }],
     ["read_page", { ref: "x" }], ["read_page", { mode: "text" }], ["read_page", { mode: "tree" }],
@@ -156,7 +160,7 @@ test("computer validates action-specific targets, bounds and key sequences befor
   }
 });
 
-test("real sidebar WebContentsViews support thirteen browser operations, hidden Feishu tabs and scoped references", async () => {
+test("real sidebar WebContentsViews support fourteen browser operations, hidden Feishu tabs and scoped references", async () => {
   const root = mkdtempSync(join(tmpdir(), "lxe-browser-mcp-"));
   const source = (path: string) => resolve(import.meta.dirname, path);
   try {
@@ -183,6 +187,8 @@ test("real sidebar WebContentsViews support thirteen browser operations, hidden 
       expect(out).toContain("BROWSER_COMPUTER_OK");
       expect(out).toContain("BROWSER_READING_OK");
       expect(out).toContain("BROWSER_WAIT_OK");
+      expect(out).toContain("BROWSER_RESIZE_OK");
+      console.log(out.match(/BROWSER_RESIZE_OK[^\r\n]*/)?.[0]);
       if (env.LXE_BROWSER_WAIT_TEST === "1") {
         const timing = out.match(/BROWSER_WAIT_30_OK (\d+)/);
         expect(timing).not.toBeNull();

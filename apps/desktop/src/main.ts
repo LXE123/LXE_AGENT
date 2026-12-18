@@ -382,6 +382,7 @@ async function bootstrap(): Promise<void> {
   activeAuthBrowserHost = authBrowserHost;
   const desktopGateway: DesktopGateway = new DesktopGateway({
     hostMcpServers: [browserHostMcp(() => manualTools)],
+    onTurnEnd: (sessionId, turnId) => manualTools?.browsers.endTurn(sessionId, turnId),
     beforeDeleteSession: sessionId => manualTools?.closeSession(sessionId) ?? Promise.resolve(),
     paths,
     config,
