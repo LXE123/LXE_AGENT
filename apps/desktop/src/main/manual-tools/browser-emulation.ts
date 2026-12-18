@@ -51,6 +51,7 @@ async function apply(wc: WebContents, next: Applied, previous?: Applied) {
 export class BrowserEmulation {
   private manual: BrowserViewport | undefined;
   private agent: { turn: string; size: BrowserViewport | undefined; pane: Pane | undefined } | undefined;
+  private viewportResetNotice: { turn: string; previous: BrowserViewport } | undefined;
   private applied?: Applied;
   private pending: Promise<void> | undefined;
   private pane: Pane | undefined;
@@ -61,8 +62,9 @@ export class BrowserEmulation {
   get scale() { return this.applied && !this.applied.lifetime.aborted ? this.applied.scale : 1; }
 
   change(size: BrowserSize | null | undefined, turn?: string, scheme?: Scheme) {
-    const manual = this.manual, agent = this.agent, color = this.scheme;
+    const manual = this.manual, agent = this.agent, color = this.scheme, notice = this.viewportResetNotice;
     if (size !== undefined) {
+      this.viewportResetNotice = undefined;
       const viewport: BrowserViewport | undefined = size ? {
         width: size.width, height: size.height, mobile: size.width < 768, source: turn ? "agent" : "user",
       } : undefined;
@@ -76,18 +78,27 @@ export class BrowserEmulation {
     const wanted = this.agent, selected = this.manual;
     return () => {
       // A late failure cannot undo a newer selection or a turn reset.
-      if (this.agent === wanted && this.manual === selected) {
+      if (size !== undefined && this.agent === wanted && this.manual === selected) {
         this.agent = agent;
         this.manual = manual;
+        this.viewportResetNotice = notice;
       }
       if (scheme && this.scheme === scheme) this.scheme = color;
     };
   }
 
   reset(turn?: string) {
+    if (!turn || this.viewportResetNotice?.turn === turn) this.viewportResetNotice = undefined;
     if (!this.agent || (turn && this.agent.turn !== turn)) return false;
     this.agent = undefined;
     return true;
+  }
+
+  takeViewportResetNotice(turn: string) {
+    if (this.viewportResetNotice?.turn !== turn) return;
+    const { previous } = this.viewportResetNotice;
+    this.viewportResetNotice = undefined;
+    return previous;
   }
 
   layout(pane: Pane) {
@@ -95,7 +106,12 @@ export class BrowserEmulation {
     const baseline = this.agent?.pane;
     if (!this.agent) return false;
     if (!baseline || baseline.zoom !== pane.zoom) this.agent.pane = pane;
-    else if (Math.abs(baseline.width - pane.width) > 1) return this.reset();
+    else if (Math.abs(baseline.width - pane.width) > 1) {
+      const { turn, size } = this.agent;
+      if (size) this.viewportResetNotice = { turn, previous: size };
+      this.agent = undefined;
+      return true;
+    }
     return false;
   }
 

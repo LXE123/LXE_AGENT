@@ -25,8 +25,12 @@ test("agent sizes use a fixed width baseline, ignoring height changes and rebasi
   expect(state.layout({ ...pane, height: 650 })).toBe(false);
   expect(state.layout({ ...pane, zoom: 2, width: 960 })).toBe(false);
   expect(state.layout({ ...pane, zoom: 2, width: 959 })).toBe(false);
+  expect(state.takeViewportResetNotice("run")).toBeUndefined();
   expect(state.layout({ ...pane, zoom: 2, width: 958 })).toBe(true);
   expect(state.size).toMatchObject({ ...tablet, mobile: false, source: "user" });
+  expect(state.takeViewportResetNotice("other")).toBeUndefined();
+  expect(state.takeViewportResetNotice("run")).toEqual({ ...phone, mobile: true, source: "agent" });
+  expect(state.takeViewportResetNotice("run")).toBeUndefined();
   state.change(null, "next");
   expect(state.size).toBeUndefined();
   expect(state.reset("run")).toBe(false);
@@ -37,6 +41,34 @@ test("agent sizes use a fixed width baseline, ignoring height changes and rebasi
   undo();
   expect(state.reset("last")).toBe(false);
   expect(state.size).toBeUndefined();
+});
+
+test("reset notices follow the affected turn and expire on a new size, turn end or disconnect", () => {
+  function resized() {
+    const state = new BrowserEmulation();
+    state.layout(pane);
+    state.change(tablet, "run");
+    state.layout({ ...pane, width: 520 });
+    return state;
+  }
+  const state = resized();
+  state.reset("other");
+  state.change(undefined, "run", "dark");
+  const rollback = state.change(phone, "run");
+  rollback();
+  expect(state.takeViewportResetNotice("run")).toMatchObject(tablet);
+
+  for (const expire of [
+    (s: BrowserEmulation) => s.change(phone),
+    (s: BrowserEmulation) => s.change(phone, "run"),
+    (s: BrowserEmulation) => s.change(null, "run"),
+    (s: BrowserEmulation) => s.reset("run"),
+    (s: BrowserEmulation) => s.reset(),
+  ]) {
+    const pending = resized();
+    expire(pending);
+    expect(pending.takeViewportResetNotice("run")).toBeUndefined();
+  }
 });
 
 test("a partial CDP failure restores metrics, preserves the actual error and allows retry", async () => {

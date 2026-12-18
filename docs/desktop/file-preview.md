@@ -83,6 +83,10 @@ Electron 通过 [Host MCP](gateway/agent-protocol.md#host-mcp) 提供 `browser`�
 
 AI 设的尺寸可以跨页面跳转。本回合结束或同一缩放倍率下侧栏宽度相对起点变化超过 1 个逻辑像素时，自动回到用户选的尺寸，未选过则自适应。仅改变高度会重新缩放画面。用户随时可以从菜单接管。用 `tabs_context` 的 `viewport.source` 区分手动选择（`user`）和临时尺寸（`agent`）。`colorScheme` 可以单独传 `"light"` 或 `"dark"`，影响网页的 `prefers-color-scheme`，独立于尺寸，直到再次指定、标签关闭或浏览器 MCP 断开。
 
+模拟尺寸生效时，页面工具的 JSON 结果带有 `viewportContext`，说明宽高、移动模式和设置者。`read_page.viewport` 仍是网页实测的布局尺寸。截图和局部放大仍在 `content[0]` 返回图片，`content[1].text` 返回 JSON。按坐标操作时使用完整截图的 `frameWidth` 和 `frameHeight`。
+
+侧栏宽度变化撤销 AI 的模拟尺寸时，同一回合、同一标签下一次成功的页面操作会带回一次 `viewportResetNotice`，说明原因、原尺寸和恢复后的状态。等待中拖动侧栏，等待结果也能带回提示。`tabs_*` 和失败调用不消耗提示。重新选尺寸、回合结束或断开浏览器 MCP 会清除旧提示。用 codemode 摘取结果时保留这两个可选字段，否则模型可能看不到。
+
 页面按比例缩小并居中靠上。调整尺寸后先重新截图再按坐标操作。前台缩小的页面优先通过 CDP 取清晰图，预计超过 1200 万设备像素时改用原生画面。后台模拟页使用隐藏辅助窗口和原生截图。两条路径共用敏感区域遮盖，交给模型的 JPEG 长边最多 1600 像素。
 
 #### 读取正文与定位控件

@@ -1,5 +1,4 @@
 import type { NativeImage } from "electron";
-import type { CallToolResult } from "@modelcontextprotocol/server";
 import type { BrowserInput } from "../gateway/browser-tools";
 import type { Browser } from "./browsers";
 import { interruptible } from "./browser-page";
@@ -66,7 +65,7 @@ function fit(width: number, height: number, scale = 1) {
 }
 
 export async function screenshot(tab: Browser, args: BrowserInput, signal: AbortSignal,
-  capture: () => Promise<{ image: NativeImage; mask: string }>): Promise<CallToolResult> {
+  capture: () => Promise<{ image: NativeImage; mask: string }>) {
   const region = args.region;
   const before = await viewport(tab, signal);
   if (tab.frame && !compatible(tab.frame, before)) delete tab.frame;
@@ -105,5 +104,5 @@ export async function screenshot(tab: Browser, args: BrowserInput, signal: Abort
   else if (!region) tab.frame = { ...before, frameWidth, frameHeight };
   const info = { tabId: tab.snapshot.id, frameWidth, frameHeight, imageWidth: output.width, imageHeight: output.height,
     region, mask: captured.mask };
-  return { content: [{ type: "image", mimeType: "image/jpeg", data: jpeg.toString("base64") }, { type: "text", text: JSON.stringify(info) }] };
+  return { image: { type: "image" as const, mimeType: "image/jpeg", data: jpeg.toString("base64") }, info };
 }

@@ -42,6 +42,7 @@ test("browser MCP validates callers on one shared channel and exposes fourteen t
     expect(lifetime.aborted).toBe(false);
     expect(client.instructions).toContain("read_network_requests");
     expect(client.instructions).toContain("read_console_messages");
+    expect(client.instructions).toContain("viewportResetNotice");
     expect(client.tools.find(tool => tool.name === "read_console_messages")?.inputSchema).toMatchObject({
       required: [], additionalProperties: false, properties: {
         tabId: { type: "string" }, onlyErrors: { type: "boolean" }, pattern: { type: "string" },
@@ -188,6 +189,8 @@ test("real sidebar WebContentsViews support fourteen browser operations, hidden 
       expect(out).toContain("BROWSER_READING_OK");
       expect(out).toContain("BROWSER_WAIT_OK");
       expect(out).toContain("BROWSER_RESIZE_OK");
+      expect(out).toContain("BROWSER_VIEWPORT_NOTICE_OK");
+      console.log(out.match(/BROWSER_VIEWPORT_NOTICE_OK[^\r\n]*/)?.[0]);
       console.log(out.match(/BROWSER_RESIZE_OK[^\r\n]*/)?.[0]);
       if (env.LXE_BROWSER_WAIT_TEST === "1") {
         const timing = out.match(/BROWSER_WAIT_30_OK (\d+)/);

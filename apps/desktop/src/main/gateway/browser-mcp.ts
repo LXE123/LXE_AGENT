@@ -23,6 +23,34 @@ function json(value: unknown): CallToolResult {
   return { content: [{ type: "text", text: JSON.stringify(value) }] };
 }
 
+type Screenshot = Awaited<ReturnType<typeof screenshot>>;
+
+function viewportFields(tab: Browser, turn: string, frame?: Screenshot["info"]) {
+  const { viewport, viewportError } = tab.snapshot;
+  if (viewportError) return { viewportError };
+  let viewportContext;
+  if (viewport) {
+    let message = viewport.source === "user"
+      ? "Keep the user's chosen size unless asked to change it."
+      : "Temporary agent size. It resets at turn end or when the sidebar width changes by more than 1 px.";
+    if (frame && (frame.frameWidth !== viewport.width || frame.frameHeight !== viewport.height)) {
+      message += ` Use the full ${frame.frameWidth}x${frame.frameHeight} screenshot frame for coordinates.`;
+    }
+    viewportContext = { ...viewport, message };
+  }
+  const previous = tab.emulation.takeViewportResetNotice(turn);
+  if (!previous) return { viewportContext };
+  const restored = viewport ? "The user's chosen size is active again." : "The page now fits the sidebar.";
+  const mobile = previous.mobile && !viewport?.mobile ? " Mobile emulation ended." : "";
+  const coordinates = frame && !frame.region && frame.mask !== "whole"
+    ? "Use this screenshot for new coordinates."
+    : "Take a fresh screenshot before using coordinates.";
+  return { viewportContext, viewportResetNotice: {
+    reason: "pane_width_changed", previous,
+    message: `The sidebar width changed. ${restored}${mobile} ${coordinates} Only resize again if the task requires an exact size.`,
+  } };
+}
+
 export async function executeBrowser(service: ManualToolsService, request: DesktopToolCall): Promise<CallToolResult> {
   const { name, caller: { session_id: sessionId } } = request;
   const args = browserInput(name, request.arguments);
@@ -71,6 +99,16 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
         throw new Error("Browser tab was closed or detached");
       }
     }
+    // A resize may happen during a wait. Only consume the notice on a successful page result.
+    function pageResult(value: object, readRevision?: number, shot?: Screenshot) {
+      attached();
+      if (readRevision !== undefined && (readRevision !== tab.revision || ticket?.isLoadingMainFrame())) {
+        throw new Error("Page changed during read. Read it again.");
+      }
+      const result = json({ ...viewportFields(tab, request.caller.turn_id, shot?.info), ...value });
+      if (shot) result.content.unshift(shot.image);
+      return result;
+    }
     // Wait for the selected document even when the native view already exists.
     async function ready(document: boolean, previous?: number) {
       for (;;) {
@@ -104,7 +142,7 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
           wc.isLoadingMainFrame() && tab.snapshot.url === args.url) wc.stop();
         throw error;
       }
-      return json(describe(tab));
+      return pageResult(describe(tab));
     }
     if (!tab.snapshot.url) throw new Error("Blank tab. Navigate to a URL first.");
     if (name === "resize_window") {
@@ -115,8 +153,7 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
         : args.preset === "desktop" ? null
         : args.width !== undefined ? { width: Math.round(args.width), height: Math.round(args.height!) } : undefined;
       await interruptible(browsers.resize(tab, size, request.caller.turn_id, args.colorScheme), signal);
-      attached();
-      return json({ tabId: id, viewport: tab.snapshot.viewport ?? null, colorScheme: tab.snapshot.colorScheme,
+      return pageResult({ tabId: id, viewport: tab.snapshot.viewport ?? null, colorScheme: tab.snapshot.colorScheme,
         scale: tab.emulation.scale });
     }
     if (tab.emulation.needsSync) {
@@ -126,14 +163,12 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
     // Loading and navigation count against the condition's own deadline.
     if (waiting) {
       const result = await waitForPage(tab, args, signal, attached);
-      attached();
-      return json({ tabId: id, ...result });
+      return pageResult({ tabId: id, ...result });
     }
     if (name === "javascript_tool") {
       // A script targets the document present at dispatch. Never queue it behind a navigation.
       const value = await browsers.javascript(tab, args.text!, signal, attached);
-      attached();
-      return json({ tabId: id, ...value });
+      return pageResult({ tabId: id, ...value });
     }
     const wc = await ready(true);
     attached();
@@ -144,34 +179,27 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
         attached();
         if (revision !== tab.revision || wc.isLoadingMainFrame()) throw new Error("Page changed during browser inspection.");
       });
-      return json({ tabId: id, ...value });
+      return pageResult({ tabId: id, ...value });
     }
-    let result: CallToolResult;
-    const picture = args.action === "screenshot" || args.action === "zoom";
-    if (picture) {
-      result = await screenshot(tab, args, signal, () => {
+    if (args.action === "screenshot" || args.action === "zoom") {
+      const shot = await screenshot(tab, args, signal, () => {
         attached();
         return browsers.capture(tab, signal);
       });
-    } else if (args.action === "wait") {
+      return pageResult(shot.info, revision, shot);
+    }
+    if (args.action === "wait") {
       const until = performance.now() + (args.duration ?? 1) * 1000;
       while (performance.now() < until) {
         await delay(Math.min(100, until - performance.now()), undefined, { signal });
         attached();
       }
-      result = json({ tabId: id, ok: true });
-    } else if (name === "computer") {
-      result = json({ tabId: id, ...await browsers.input(tab, args, signal, attached) });
-    } else {
-      const value = await interruptible(operatePage(wc, name, args, revision), signal);
-      result = json({ tabId: id, ...value });
+      return pageResult({ tabId: id, ok: true });
     }
-    attached();
-    if ((name === "get_page_text" || name === "read_page" || name === "find" || picture)
-      && (revision !== tab.revision || wc.isLoadingMainFrame())) {
-      throw new Error("Page changed during read. Read it again.");
-    }
-    return result;
+    const value = name === "computer" ? await browsers.input(tab, args, signal, attached)
+      : await interruptible(operatePage(wc, name, args, revision), signal);
+    const read = name === "get_page_text" || name === "read_page" || name === "find";
+    return pageResult({ tabId: id, ...value }, read ? revision : undefined);
   } catch (error) {
     if (create && tab.contents && signal.aborted) browsers.dismiss(tab);
     signal.throwIfAborted();
@@ -184,6 +212,7 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
 const browserInstructions = `Use LXE's built-in sidebar browser for interactive websites, signed-in pages and tasks the user wants to watch or take over. In codemode, use await describeNamespace("browser") to discover its tools.
 - Use tabs_context to locate an existing page. Open new pages with tabs_create. Set background: true to leave the current view alone. Pass tabId to target a tab and use tabs_select to resume a suspended one.
 - Use resize_window for responsive layouts or colorScheme. Respect user-selected sizes in tabs_context. Agent sizes last across navigation until reset, turn end or pane width changes. Use preset=desktop to return to responsive sizing. Take a fresh screenshot after resizing and use its frame coordinates.
+- When summarizing page tool results in codemode, keep viewportContext (emulated size and owner) and any one-time viewportResetNotice. After a reset, discard old coordinates.
 - Use get_page_text for article text, read_page for structure and states, find to locate elements, or computer with action=screenshot to see the layout. Combine these as needed.
 - Use read_page with filter=interactive for controls in the viewport, or pass ref_id to inspect a subtree. If truncated, narrow the scope or increase max_chars.
 - Use computer with action=wait and until_text, until_text_gone or until_url. All conditions must hold together. Check isError, then parse result.content[0].text as JSON. Continue automatically only on status=met. For never_seen, not_met or not_checked, inspect the tab before acting or retrying.

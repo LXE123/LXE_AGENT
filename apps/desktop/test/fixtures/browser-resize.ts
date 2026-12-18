@@ -18,11 +18,14 @@ export async function checkResize(win: BrowserWindow, service: ManualToolsServic
   await js(fixture);
   const big = await resize({ width: 1440.2, height: 900, colorScheme: "dark" });
   assert.equal(big.viewport.width, 1440);
+  assert.equal(big.viewportContext.source, "agent");
+  assert.match(big.viewportContext.message, /turn end/);
   assert(big.scale < 1);
   assert.equal(await js("innerWidth"), 1440);
   assert.equal(await js("matchMedia('(prefers-color-scheme: dark)').matches"), true);
   const shot = await computer({ action: "screenshot" });
   assert.equal(shot.meta.mask, "boxes");
+  assert.equal(shot.meta.viewportContext.width, 1440);
   assert(shot.meta.frameWidth >= 1440, JSON.stringify(shot.meta));
   const pixels = shot.toBitmap(), { width, height } = shot.getSize();
   const sample = (ratio: number) => {
@@ -47,6 +50,10 @@ export async function checkResize(win: BrowserWindow, service: ManualToolsServic
   assert.deepEqual(overlay.size, { width: view.getBounds().width, height: view.getBounds().height });
   await browsers.layout("local", tabId, wc.id, { ...initial, mode: "live", radius: 0 });
   const phone = await computer({ action: "screenshot" });
+  assert.equal(phone.meta.viewportContext.mobile, true);
+  if (phone.meta.frameWidth !== 375 || phone.meta.frameHeight !== 812) {
+    assert.match(phone.meta.viewportContext.message, new RegExp(phone.meta.frameWidth + "x" + phone.meta.frameHeight));
+  }
   await computer({ action: "left_click", coordinate: target(phone) });
   assert.equal(await js("hits"), 3);
   await local("navigate", { tabId, url: "reload" });
@@ -57,6 +64,9 @@ export async function checkResize(win: BrowserWindow, service: ManualToolsServic
   const legacy = await computer({ action: "screenshot" });
   const layoutInfo = await js("[innerWidth,visualViewport.scale,visualViewport.width]");
   assert(layoutInfo[0] > 375 && layoutInfo[1] < 1, JSON.stringify(layoutInfo));
+  const read = await local("read_page", { tabId });
+  assert.equal(read.viewport.width, layoutInfo[0]);
+  assert.equal(read.viewportContext.width, 375);
   await computer({ action: "left_click", coordinate: target(legacy) });
   assert.equal(await js("hits"), 1);
   await resize({ preset: "desktop" });
@@ -76,6 +86,10 @@ export async function checkResize(win: BrowserWindow, service: ManualToolsServic
   await browsers.syncViewport(tab);
   assert.equal(await js("innerWidth"), 768);
   assert.equal(tab.snapshot.viewport?.source, "user");
+  const manual = await local("read_page", { tabId });
+  assert.equal(manual.viewportContext.source, "user");
+  assert.match(manual.viewportContext.message, /unless asked/);
+  assert(!manual.viewportResetNotice);
   const layout = (delta: number) => browsers.layout("local", tabId, wc.id, {
     ...initial, mode: "live", radius: 0, width: initial.width + delta,
   });
@@ -86,9 +100,37 @@ export async function checkResize(win: BrowserWindow, service: ManualToolsServic
   await browsers.syncViewport(tab);
   assert.equal(tab.snapshot.viewport?.source, "user");
   assert.equal(await js("innerWidth"), 768);
+  const tabs = await local("tabs_context");
+  assert.equal(tabs.tabs.find((item: { tabId: string }) => item.tabId === tabId).viewport.source, "user");
+  await assert.rejects(computer({ action: "left_click", coordinate: [20, 20] }), /new screenshot/);
+  const restored = (await computer({ action: "screenshot" })).meta;
+  assert.equal(restored.viewportContext.source, "user");
+  assert.equal(restored.viewportContext.width, 768);
+  assert.equal(restored.viewportResetNotice.previous.width, 767);
+  assert.match(restored.viewportResetNotice.message, /user's chosen size.*Mobile emulation ended.*Use this screenshot/);
+  assert(!(await local("read_page", { tabId })).viewportResetNotice);
   await layout(0);
   await choose(null);
   assert.deepEqual(view.getBounds(), initial);
+
+  // The user drags the divider while the agent is waiting on a tablet layout.
+  await layout(419 - initial.width);
+  await resize({ preset: "tablet" });
+  const pending = computer({ action: "wait", duration: 0.5 });
+  await new Promise(resolve => setTimeout(resolve, 80));
+  assert(tab.operating);
+  await layout(430 - initial.width);
+  const waited = await pending;
+  assert.equal(waited.viewportResetNotice.reason, "pane_width_changed");
+  assert.deepEqual(waited.viewportResetNotice.previous, { width: 768, height: 1024, source: "agent", mobile: false });
+  assert.match(waited.viewportResetNotice.message, /fits the sidebar.*fresh screenshot/);
+  assert(!waited.viewportContext);
+  const responsive = await local("read_page", { tabId });
+  assert.equal(responsive.viewport.width, 430);
+  assert(!responsive.viewportResetNotice && !responsive.viewportContext);
+  await layout(0);
+  console.log("BROWSER_VIEWPORT_NOTICE_OK", waited.viewportResetNotice.previous.width, responsive.viewport.width,
+    restored.viewportContext.source, restored.viewportContext.width, phone.meta.frameWidth);
 
   const hidden = await remote("tabs_create", { url, background: true });
   const bg = browsers.tabs("resize")[0]!, guest = bg.contents!;
