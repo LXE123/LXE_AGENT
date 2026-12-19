@@ -1,0 +1,310 @@
+from contextlib import contextmanager
+from dataclasses import replace
+import hashlib
+import io
+import json
+import sys
+from types import SimpleNamespace
+from unittest.mock import Mock
+from zipfile import ZipFile
+
+import pytest
+
+from lxeskill import cli
+from services.browser.feikua import client, commands, discovery, driver
+from services.browser.feikua.client import Client, Endpoint, FeikuaError, Shop
+from services.browser.feikua.discovery import Process, Snapshot
+from shared.process_lock import interprocess_lock
+
+
+A = Shop("f12345", "测试 25店", "running")
+B = Shop("f123456", "测试 26店", "running")
+CTRL = Process(1, "control", (10039,), "", True, 1)
+P = Process(2, "a", (13301,), "--shop-user-data=account_f12345_suffix --remote-debugging-port=13301", session=1)
+Q = Process(3, "b", (13302,), "--shop-user-data=account_f123456_suffix --remote-debugging-port=13302", session=1)
+LIVE = Snapshot(CTRL, 10039, [P, Q], "Windows")
+IDLE = replace(LIVE, browsers=[Q])
+VERSION = Endpoint("140.0.7339.208", "/devtools/browser/id")
+
+
+@pytest.fixture
+def api(tmp_path, monkeypatch):
+    monkeypatch.setenv("LXE_DATA_ROOT", str(tmp_path))
+    monkeypatch.delenv("LXE_AGENT_SESSION_ID", raising=False)
+    monkeypatch.delenv("FEIKUA_CONTROL_PORT", raising=False)
+    runtime = SimpleNamespace(state=LIVE, shops=[A, B], calls=[], connections=[])
+    monkeypatch.setattr(commands, "snapshot", lambda: runtime.state)
+    monkeypatch.setattr(Client, "stores", lambda self: runtime.shops)
+    monkeypatch.setattr(commands, "endpoint", lambda port: VERSION)
+    monkeypatch.setattr(driver, "resolve_driver", lambda version: driver.Driver(tmp_path, "140.0.7339.207", True))
+
+    def request(self, action, shop_id):
+        assert shop_id == A.shop_id
+        runtime.calls.append(action)
+        runtime.state = LIVE if action == "start" else IDLE
+        runtime.shops = [A if action == "start" else replace(A, status="idle"), B]
+        return {"pid": P.pid, "debugger_port": P.debug, "shop_id": shop_id, "core_version": "0.17.11"}
+
+    @contextmanager
+    def attach(binary, port):
+        runtime.connections.append(port)
+        yield SimpleNamespace(current_url="about:blank", window_handles=["test"])
+
+    monkeypatch.setattr(Client, "request", request)
+    monkeypatch.setattr(driver, "attached", attach)
+    return runtime
+
+
+def test_catalog_and_session_gate(api, capsys):
+    assert cli.main(["list"]) == 0
+    names = [entry["command"] for entry in json.loads(capsys.readouterr().out)["data"]["commands"]]
+    assert {n for n in names if n.startswith("feikua ")} == {
+        "feikua doctor", "feikua store list", "feikua store status", "feikua store open", "feikua store close"}
+    assert cli.main(["feikua", "store", "list", "--keyword", "25"]) == 0
+    assert json.loads(capsys.readouterr().out)["data"] == {"total": 1, "stores": [A.summary()]}
+    for verb in ("open", "close"):
+        assert cli.main(["feikua", "store", verb, "--name", A.shop_name]) == cli.EXIT_ENVIRONMENT
+        assert json.loads(capsys.readouterr().out)["error"]["code"] == "session_required"
+    assert cli.main(["feikua", "store", "open", "--shop-id", A.shop_id, "--session-id", "test"]) == 0
+    assert json.loads(capsys.readouterr().out)["data"]["action"] == "reused"
+    assert not api.calls
+
+
+@pytest.mark.parametrize("args", [{}, {"name": " "}, {"shop_id": 1}, {"port": "1111"},
+                                  {"shop_id": A.shop_id, "name": A.shop_name}])
+def test_exact_selector_required(api, args):
+    with pytest.raises(FeikuaError, match="参数|只提供一个"):
+        commands.execute("close", args)
+    assert not api.calls
+
+
+def test_ambiguous_name_or_partial_name_never_selects_first(api):
+    api.shops.append(replace(B, shop_name=A.shop_name))
+    for name, code in [(A.shop_name, "store_ambiguous"), ("测试", "store_not_found")]:
+        with pytest.raises(FeikuaError) as error:
+            commands.execute("open", {"name": name})
+        assert error.value.code == code
+    assert not api.calls and not api.connections
+
+
+def test_two_stores_survive_new_sessions_in_reverse_order(api):
+    api.state = IDLE
+    api.shops = [replace(A, status="idle"), B]
+    args = {"shop_id": A.shop_id}
+    assert not commands.execute("status", args)["browser"]["running"]
+    assert commands.execute("open", args)["action"] == "opened"
+    api.state = replace(LIVE, browsers=[Q, P])
+    assert commands.execute("status", {"name": B.shop_name})["page"]["state"] == "blank"
+    assert commands.execute("open", args)["action"] == "reused"
+    assert commands.execute("close", args)["action"] == "closed"
+    assert commands.execute("close", args)["action"] == "already_closed"
+    assert commands.execute("status", {"shop_id": B.shop_id})["browser"]["attachable"]
+    assert api.connections == [P.debug, Q.debug, P.debug, Q.debug]
+    assert api.calls == ["start", "stop"]
+
+
+@pytest.mark.parametrize("state", ["idle", "running", "opening"])
+def test_manual_store_and_stale_status_never_restart_or_stop(api, state):
+    api.state = replace(LIVE, browsers=[replace(P, ports=()), Q])
+    api.shops = [replace(A, status=state), B]
+    args = {"name": A.shop_name}
+    assert commands.execute("status", args)["browser"] == {"running": True, "attachable": False}
+    for action in ("open", "close"):
+        with pytest.raises(FeikuaError) as exc:
+            commands.execute(action, args)
+        assert exc.value.code == "store_unattachable"
+    assert not api.calls and not api.connections
+
+
+def test_409_or_not_yet_ready_does_not_repeat_start(api, monkeypatch):
+    api.state, api.shops = IDLE, [replace(A, status="idle"), B]
+    start = Mock(side_effect=FeikuaError("store_conflict", "HTTP 409 already running or opening"))
+    monkeypatch.setattr(Client, "request", start)
+    with pytest.raises(FeikuaError, match="HTTP 409"):
+        commands.execute("open", {"shop_id": A.shop_id})
+    start.assert_called_once_with("start", A.shop_id)
+
+
+@pytest.mark.parametrize("mode", ["pid_reused", "endpoint_changed", "controller_changed"])
+def test_identity_revalidated_after_download(api, monkeypatch, mode):
+    def download(version):
+        if mode == "pid_reused":
+            api.state = replace(LIVE, browsers=[replace(P, birth="new")])
+        elif mode == "controller_changed":
+            api.state = replace(LIVE, controller=replace(CTRL, birth="new"))
+        else:
+            monkeypatch.setattr(commands, "endpoint", lambda port: replace(VERSION, instance="new"))
+        return driver.Driver(None, "140.0.7339.207", False)
+
+    monkeypatch.setattr(driver, "resolve_driver", download)
+    with pytest.raises(FeikuaError, match="变化"):
+        commands.execute("open", {"shop_id": A.shop_id})
+    assert not api.calls and not api.connections
+
+
+def test_mac_blank_title_exact_identity_and_name_collision(api, monkeypatch):
+    native = SimpleNamespace(trusted=lambda: True, titles=lambda pid: [("测试 25店" if pid == 2 else "测试 26店")
+                                                                      + " - Chromium"])
+    monkeypatch.setitem(sys.modules, "services.browser.feikua.macos", native)
+    api.state = replace(LIVE, system="Darwin", browsers=[Q, P])
+    assert commands.execute("status", {"name": A.shop_name})["browser"]["attachable"]
+    assert api.connections == [P.debug]
+    native.titles = lambda pid: ["登录 测试 25店 - Chromium"]
+    with pytest.raises(FeikuaError, match="窗口标题"):
+        commands.execute("open", {"shop_id": A.shop_id})
+    api.shops.append(replace(B, shop_name=A.shop_name))
+    with pytest.raises(FeikuaError, match="同名"):
+        commands.execute("close", {"shop_id": A.shop_id})
+    native.trusted = lambda: False
+    with pytest.raises(FeikuaError, match="辅助功能"):
+        commands.execute("open", {"shop_id": A.shop_id})
+    assert not api.calls
+
+
+def test_windows_owner_session_and_command_field(api, monkeypatch):
+    other = replace(P, session=9)
+    unrelated = replace(P, command="feikua.exe https://example.test/?id=f12345")
+    monkeypatch.setattr(discovery.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(discovery, "_windows", lambda: [CTRL, other, unrelated, Q])
+    live = discovery.snapshot()
+    assert live.find(A, [A, B]) is None
+    assert live.find(B, [A, B]) == Q
+    with pytest.raises(FeikuaError, match="多个飞跨浏览器"):
+        replace(live, browsers=[P, replace(P, pid=8)]).find(A, [A, B])
+
+
+def test_endpoint_checks_loopback_browser_identity(monkeypatch):
+    info = {"Browser": "Chrome/140.0.7339.208", "webSocketDebuggerUrl": "ws://localhost:13301/devtools/browser/id"}
+    monkeypatch.setattr(client.http, "get", lambda *a, **kw: SimpleNamespace(status_code=200, json=lambda: info))
+    assert client.endpoint(13301) == VERSION
+    for url in ["ws://example.test:13301/devtools/browser/id", "ws://localhost:13302/devtools/browser/id"]:
+        info["webSocketDebuggerUrl"] = url
+        with pytest.raises(FeikuaError, match="端点"):
+            client.endpoint(13301)
+
+
+def test_client_no_redirects_and_actual_sanitized_errors(monkeypatch):
+    fake = Mock(return_value=SimpleNamespace(status_code=409, json=lambda: {
+        "code": 9, "msg": "shop is already running or opening", "data": {"reason": "token=abc"}}))
+    monkeypatch.setattr(client.http, "post", fake)
+    with pytest.raises(FeikuaError) as exc:
+        Client(10039).request("start", A.shop_id)
+    assert exc.value.code == "store_conflict"
+    assert "HTTP 409" in str(exc.value) and "already running" in str(exc.value) and "abc" not in str(exc.value)
+    assert fake.call_args.kwargs["allow_redirects"] is False
+    assert fake.call_args.kwargs["json"] == {"shop_id": A.shop_id}
+
+
+def test_driver_download_once_then_offline_reuse(tmp_path, monkeypatch):
+    monkeypatch.setenv("LXE_DATA_ROOT", str(tmp_path))
+    monkeypatch.setenv("HTTPS_PROXY", "http://localhost:8080")
+    monkeypatch.setenv("SE_DRIVER_MIRROR_URL", "https://example.test")
+    monkeypatch.setattr(driver.SeleniumManager, "_get_binary", staticmethod(lambda: tmp_path / "manager"))
+    name = "chromedriver.exe" if sys.platform == "win32" else "chromedriver"
+    binary = driver.cache_root() / "chromedriver" / driver._platform() / "140.0.7339.207" / name
+    downloads = []
+
+    def run(argv, **options):
+        if "--version" in argv:
+            return SimpleNamespace(returncode=0, stdout="ChromeDriver 140.0.7339.207", stderr="")
+        assert argv[argv.index("--browser-version") + 1] == "140.0.7339.208"
+        assert "--avoid-browser-download" in argv and "--skip-driver-in-path" in argv
+        assert not {"HTTPS_PROXY", "SE_DRIVER_MIRROR_URL"} & options["env"].keys()
+        downloads.append(argv)
+        binary.parent.mkdir(parents=True)
+        binary.touch()
+        output = json.dumps({"result": {"code": 0, "driver_path": str(binary)}})
+        return SimpleNamespace(returncode=0, stdout=output)
+
+    monkeypatch.setattr(driver.subprocess, "run", run)
+    assert not driver.resolve_driver(VERSION.version).cached
+    assert driver.resolve_driver(VERSION.version).cached
+    assert len(downloads) == 1
+    monkeypatch.setattr(driver.subprocess, "run", lambda *a, **kw: SimpleNamespace(
+        returncode=0, stdout="ChromeDriver 140.0.8000.001", stderr=""))
+    with pytest.raises(FeikuaError, match="140.0.8000"):
+        driver.resolve_driver(VERSION.version)
+
+
+def test_attachment_detaches_without_browser_quit(monkeypatch, tmp_path):
+    service = Mock(path=str(tmp_path))
+    service.env_path.return_value = None
+    chrome = Mock(service=service)
+    monkeypatch.setattr(driver, "Service", lambda **kwargs: service)
+    monkeypatch.setattr(driver.webdriver, "Chrome", lambda **kwargs: chrome)
+    with pytest.raises(ValueError):
+        with driver.attached(driver.Driver(tmp_path, "1", True), P.debug):
+            raise ValueError("test")
+    chrome.quit.assert_not_called()
+    chrome.command_executor.close.assert_called_once()
+    service.stop.assert_called_once()
+
+
+def test_store_lock_rejects_same_store_only(api, tmp_path):
+    key = hashlib.sha256(A.shop_id.encode()).hexdigest()[:24]
+    with interprocess_lock(tmp_path / "tmp" / "lxeskill" / f"feikua-{key}.lock"):
+        with pytest.raises(FeikuaError) as error:
+            commands.execute("open", {"shop_id": A.shop_id})
+        assert error.value.code == "store_busy"
+        assert commands.execute("status", {"shop_id": B.shop_id})["browser"]["attachable"]
+    assert api.connections == [Q.debug]
+
+
+def test_doctor_no_driver_or_shop_launch(api, monkeypatch):
+    monkeypatch.setattr(driver, "doctor", lambda: {"manager_available": True, "cached_versions": []})
+    monkeypatch.setattr(driver, "resolve_driver", lambda *_: pytest.fail("must not download"))
+    assert commands.execute("doctor", {})["ready"]
+    assert not api.calls and not api.connections
+
+
+def test_stop_waits_for_pid_and_transient_cim_without_repeating_post(api, monkeypatch):
+    snapshots = iter([LIVE, LIVE, LIVE, replace(LIVE, browsers=[replace(P, command=""), Q]),
+                      replace(IDLE, browsers=[replace(P, pid=99, command=""), Q]), IDLE])
+    monkeypatch.setattr(commands, "snapshot", lambda: next(snapshots))
+    monkeypatch.setattr(commands.time, "sleep", lambda _: None)
+    assert commands.execute("close", {"name": A.shop_name})["action"] == "closed"
+    assert api.calls == ["stop"]
+    assert next(snapshots, None) is None
+
+
+def test_success_without_matching_live_process_is_not_open(api, monkeypatch):
+    api.state, api.shops = IDLE, [replace(A, status="idle"), B]
+    monkeypatch.setattr(commands, "snapshot", lambda: IDLE)
+    monkeypatch.setattr(commands, "time", SimpleNamespace(monotonic=Mock(side_effect=[0, 31])))
+    with pytest.raises(FeikuaError) as exc:
+        commands.execute("open", {"name": A.shop_name})
+    assert exc.value.code == "start_unverified"
+    assert api.calls == ["start"] and not api.connections
+
+
+def test_direct_google_fallback_never_extracts_other_members(tmp_path, monkeypatch):
+    monkeypatch.setenv("LXE_DATA_ROOT", str(tmp_path))
+    platform = driver._platform()
+    name = "chromedriver.exe" if sys.platform == "win32" else "chromedriver"
+    stream = io.BytesIO()
+    with ZipFile(stream, "w") as archive:
+        archive.writestr(f"chromedriver-{platform}/{name}", b"driver")
+        archive.writestr("../unexpected", b"ignore")
+    failure = FeikuaError("driver_download_failed", "error decoding response body")
+    monkeypatch.setattr(driver, "_manager_download", Mock(side_effect=failure))
+    urls = []
+
+    @contextmanager
+    def get(url, **kwargs):
+        urls.append(url)
+        assert not kwargs["allow_redirects"]
+        yield SimpleNamespace(status_code=200, text="140.0.7339.207", iter_content=lambda _: [stream.getvalue()])
+
+    monkeypatch.setattr(driver.external_requests_session, "get", get)
+    path, reason = driver._download(VERSION.version)
+    assert path.read_bytes() == b"driver" and reason == str(failure)
+    assert not list(tmp_path.rglob("unexpected"))
+    assert urls == [
+        "https://googlechromelabs.github.io/chrome-for-testing/LATEST_RELEASE_140.0.7339",
+        f"https://storage.googleapis.com/chrome-for-testing-public/140.0.7339.207/{platform}/chromedriver-{platform}.zip",
+    ]
+    stream.seek(0)
+    stream.truncate()
+    with pytest.raises(FeikuaError, match="error decoding response body.*not a zip"):
+        driver._download(VERSION.version)
+    assert path.read_bytes() == b"driver"

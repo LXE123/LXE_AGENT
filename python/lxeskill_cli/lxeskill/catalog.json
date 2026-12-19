@@ -30,6 +30,61 @@
     {"name": "shangman_login_status", "command_path": ["shangman", "login", "status"], "visibility": "business", "session_mode": "none", "module": "services.commands.shangman.login_status", "timeout_ms": 60000, "exposed": true, "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}, "help": {"group": "replenishment", "section": "上马数据采集的登录准备", "summary": "查询登录状态", "examples": ["lxeskill shangman login status"]}},
     {"name": "shangman_login_clear", "command_path": ["shangman", "login", "clear"], "visibility": "business", "session_mode": "none", "module": "services.commands.shangman.login_clear", "timeout_ms": 60000, "exposed": true, "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}, "help": {"group": "replenishment", "section": "上马数据采集的登录准备", "summary": "清除登录状态", "examples": ["lxeskill shangman login clear"]}},
     {
+      "name": "feikua_doctor",
+      "command_path": ["feikua", "doctor"],
+      "visibility": "browser",
+      "session_mode": "none",
+      "handler": "feikua",
+      "timeout_ms": 60000,
+      "exposed": true,
+      "input_schema": {"type": "object", "properties": {}, "additionalProperties": false},
+      "help": {"group": "common", "section": "飞跨浏览器", "summary": "检查飞跨主控、登录接口、Mac 辅助功能和驱动缓存，不启动店铺。", "examples": ["lxeskill feikua doctor"]}
+    },
+    {
+      "name": "feikua_store_list",
+      "command_path": ["feikua", "store", "list"],
+      "visibility": "browser",
+      "session_mode": "none",
+      "handler": "feikua",
+      "timeout_ms": 60000,
+      "exposed": true,
+      "input_schema": {"type": "object", "properties": {"keyword": {"type": "string", "description": "店名包含的关键词，忽略大小写。"}}, "additionalProperties": false},
+      "help": {"group": "common", "section": "飞跨浏览器", "summary": "列出当前账号的飞跨店铺，可按店名筛选。", "examples": ["lxeskill feikua store list --keyword Shopee"]}
+    },
+    {
+      "name": "feikua_store_status",
+      "command_path": ["feikua", "store", "status"],
+      "visibility": "browser",
+      "session_mode": "none",
+      "handler": "feikua",
+      "timeout_ms": 420000,
+      "exposed": true,
+      "input_schema": {"type": "object", "properties": {"shop_id": {"type": "string", "x-lxe-single-occurrence": true, "description": "飞跨店铺 ID，与 --name 二选一。"}, "name": {"type": "string", "x-lxe-single-occurrence": true, "description": "唯一的完整店名，与 --shop-id 二选一。"}}, "additionalProperties": false, "oneOf": [{"required": ["shop_id"]},{"required": ["name"]}]},
+      "help": {"group": "common", "section": "飞跨浏览器", "summary": "查询飞跨店铺状态。对已运行的实例验证 Selenium 连接，首次按需下载驱动，不启动店铺。", "examples": ["lxeskill feikua store status --name \"示例店铺\""]}
+    },
+    {
+      "name": "feikua_store_open",
+      "command_path": ["feikua", "store", "open"],
+      "visibility": "browser",
+      "session_mode": "lxe_session",
+      "handler": "feikua",
+      "timeout_ms": 600000,
+      "exposed": true,
+      "input_schema": {"type": "object", "properties": {"shop_id": {"type": "string", "x-lxe-single-occurrence": true, "description": "飞跨店铺 ID，与 --name 二选一。"}, "name": {"type": "string", "x-lxe-single-occurrence": true, "description": "唯一的完整店名，与 --shop-id 二选一。"}}, "additionalProperties": false, "oneOf": [{"required": ["shop_id"]},{"required": ["name"]}]},
+      "help": {"group": "common", "section": "飞跨浏览器", "summary": "打开或复用指定飞跨店铺并验证 Selenium 连接。无法确认身份时保留窗口。", "examples": ["lxeskill feikua store open --shop-id <ID>"]}
+    },
+    {
+      "name": "feikua_store_close",
+      "command_path": ["feikua", "store", "close"],
+      "visibility": "browser",
+      "session_mode": "lxe_session",
+      "handler": "feikua",
+      "timeout_ms": 120000,
+      "exposed": true,
+      "input_schema": {"type": "object", "properties": {"shop_id": {"type": "string", "x-lxe-single-occurrence": true, "description": "飞跨店铺 ID，与 --name 二选一。"}, "name": {"type": "string", "x-lxe-single-occurrence": true, "description": "唯一的完整店名，与 --shop-id 二选一。"}}, "additionalProperties": false, "oneOf": [{"required": ["shop_id"]},{"required": ["name"]}]},
+      "help": {"group": "common", "section": "飞跨浏览器", "summary": "仅在用户明确要求关闭时停止已确认的飞跨自动化店铺。", "examples": ["lxeskill feikua store close --shop-id <ID>"]}
+    },
+    {
       "name": "ziniao_browser",
       "command_path": ["browser", "store"],
       "legacy_aliases": ["ziniao_browser"],

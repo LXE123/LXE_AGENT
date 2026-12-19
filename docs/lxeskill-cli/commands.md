@@ -15,6 +15,7 @@
 - [公共能力与维护](#公共能力与维护)
 - [典型调用示例](#典型调用示例)
 - [查看具体参数](#查看具体参数)
+- [飞跨店铺接管](#飞跨店铺接管)
 
 <!-- BEGIN GENERATED COMMAND REFERENCE -->
 
@@ -151,6 +152,13 @@ $ lxeskill help common
 
 公共能力与维护：浏览器操作与共用认证维护
 
+飞跨浏览器：
+  feikua doctor        检查飞跨主控、登录接口、Mac 辅助功能和驱动缓存，不启动店铺。
+  feikua store list    列出当前账号的飞跨店铺，可按店名筛选。
+  feikua store status  查询飞跨店铺状态。对已运行的实例验证 Selenium 连接，首次按需下载驱动，不启动店铺。
+  feikua store open    打开或复用指定飞跨店铺并验证 Selenium 连接。无法确认身份时保留窗口。
+  feikua store close   仅在用户明确要求关闭时停止已确认的飞跨自动化店铺。
+
 浏览器操作：
   browser store       管理紫鸟店铺浏览器
   browser script run  运行紫鸟浏览器自动化脚本
@@ -214,6 +222,28 @@ lxeskill describe mabang delivery export
 帮助输出只读文本，不执行业务、不联网，不初始化业务目录或日志，也不要求配置业务账号。`list`、`describe`、`datasets list` 返回结构化 JSON，业务命令的结果同样通过 stdout 返回 JSON，诊断输出到 stderr。
 
 `list` 列出全部非 `internal` 命令。知道完整路径的调用方也可通过 `describe` 查询内部命令。服务器管理 Skill 可见性、服务端 API 权限和 Web 界面权限。业务调用需要相应账号和文件写入权限。日志容错与诊断规则见 [日志与诊断](../logging.md)。
+
+## 飞跨店铺接管
+
+先在 Windows 或 macOS 启动飞跨客户端，登录并保持主控运行。Mac 还需要为启动 CLI 的应用授予辅助功能权限。运行 `lxeskill feikua doctor` 检查 `ready`、可见店铺数量和本机驱动缓存。主控端口默认从 10039 开始，自动识别受飞跨进程持有的本机监听端口。多端口无法唯一确定时可用 `FEIKUA_CONTROL_PORT` 指定。
+
+```bash
+lxeskill feikua doctor
+lxeskill feikua store list --keyword Shopee
+lxeskill feikua store status --name "示例店铺"
+lxeskill feikua store open --shop-id <ID>
+lxeskill feikua store status --shop-id <ID>
+# 只在明确需要关闭时执行
+lxeskill feikua store close --shop-id <ID>
+```
+
+`open` 和 `close` 需要 LXE 会话，桌面端会传入 `LXE_AGENT_SESSION_ID`，手动执行可传 `--session-id`。店铺操作用飞跨的 `--shop-id` 或唯一完整的 `--name` 二选一。Windows 按飞跨店铺进程参数识别，Mac 按原生窗口标题识别，Mac 上同名店铺无法安全区分时会拒绝操作。
+
+`list` 只读取飞跨报告的状态。`status` 不启动店铺，遇到已运行的可调试实例会短暂连接 Selenium。`open` 返回 `opened` 或 `reused`。两者都会在退出时断开驱动、保留店铺，下一次重新核对实时进程和端口。`browser.attachable` 表示本次接管是否成功，`page.state` 仅描述当前标签页。停在检测页、登录页或验证页时，仍需用户按提示处理。命令不会点击进入卖家中心。
+
+若手动打开的窗口没有可用调试端口，或实际进程与主控状态不一致，先让用户核实并处理原窗口。CLI 不会强制重启。若启动成功后驱动下载失败，保留已有窗口并用 `status` 重试即可。`close` 只对身份、进程和调试端口都已核实的实例发出一次停止请求，并复核退出状态。
+
+驱动按实际 Chromium 版本的前三段匹配，在首次接管时通过 Selenium Manager 从 Google 按需下载。下载失败时按同一构建号从 [Chrome for Testing 官方源](https://github.com/GoogleChromeLabs/chrome-for-testing#json-api-endpoints) 直连重试，成功时 `manager_error` 保留首次失败原因。驱动保存在 `<数据目录>/feikua/webdriver/`，按平台和版本复用。没有持久化店铺与端口的映射，也不使用紫鸟的驱动目录。
 
 ## 维护这份手册
 

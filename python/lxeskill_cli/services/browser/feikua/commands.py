@@ -1,0 +1,194 @@
+"""Feikua store lifecycle. Only an explicit close may issue stores/stop."""
+
+from __future__ import annotations
+
+import hashlib
+import subprocess
+import time
+from urllib.parse import urlsplit
+
+from selenium.common.exceptions import WebDriverException
+
+from shared.process_lock import InterProcessLockTimeout, interprocess_lock
+from shared.repository import state_root
+
+from . import driver
+from .client import Client, Endpoint, FeikuaError, Shop, diagnostic, endpoint, resolve
+from .discovery import Process, Snapshot, snapshot
+
+
+def _page(browser) -> dict:
+    """Only inspect the selected tab. A site URL by itself does not prove login."""
+    url = urlsplit(browser.current_url)
+    state = "unknown"
+    if url.scheme == "about" and url.path == "blank":
+        state = "blank"
+    elif url.scheme == "chrome-extension" and "飞跨检测" in browser.title:
+        state = "detection"
+    elif url.scheme == "https" and "/verify/captcha" in url.path:
+        state = "verification_required"
+    elif url.scheme == "https" and "/login" in url.path:
+        state = "login_required"
+    return {"state": state, "tabs": len(browser.window_handles)}
+
+
+def _result(shop: Shop, process: Process | None, attached: bool, **details) -> dict:
+    return {**shop.summary(), "browser": {"running": process is not None, "attachable": attached}, **details}
+
+
+class StoreSession:
+    def __init__(self, initial: Snapshot, client: Client, shop: Shop):
+        self.initial = initial
+        self.client = client
+        self.target = shop
+
+    def current(self, *, stopping: Process | None = None) -> tuple[Shop, Process | None]:
+        live = snapshot()
+        if live.controller.identity != self.initial.controller.identity or live.port != self.initial.port:
+            raise FeikuaError("controller_changed", "操作期间飞跨主控发生变化。")
+        shops = self.client.stores()
+        shop = resolve(shops, shop_id=self.target.shop_id)
+        if shop.shop_name != self.target.shop_name:
+            raise FeikuaError("store_changed", "操作期间店铺名称发生变化。")
+        if stopping is not None:
+            # Do not report success while the original process still exists,
+            # even if its command line or window title has already disappeared.
+            if any(p.identity == stopping.identity for p in live.browsers):
+                return shop, stopping
+        return shop, live.find(shop, shops)
+
+    def verify(self, expected: Process, instance: Endpoint) -> Shop:
+        shop, actual = self.current()
+        if (shop.status != "running" or not actual or actual.identity != expected.identity
+                or not actual.bound or actual.debug != expected.debug or endpoint(actual.debug) != instance):
+            raise FeikuaError("store_changed", "飞跨店铺进程、状态或调试端点发生变化。")
+        return shop
+
+    def probe(self, process: Process, action: str) -> dict:
+        instance = endpoint(process.debug)
+        binary = driver.resolve_driver(instance.version)
+        self.verify(process, instance)
+        with driver.attached(binary, process.debug) as browser:
+            page = _page(browser)
+        shop = self.verify(process, instance)
+        return _result(shop, process, True, action=action, page=page, chromium_version=instance.version,
+                       driver_version=binary.version, driver_cached=binary.cached,
+                       **({"manager_error": binary.manager_error} if binary.manager_error else {}))
+
+    def open_idle(self) -> dict:
+        try:
+            reply = self.client.request("start", self.target.shop_id)
+        except FeikuaError as exc:
+            if exc.code == "store_conflict":
+                shop, process = self.current()
+                if shop.status == "running" and process and process.bound:
+                    return self.probe(process, "reused")
+            raise
+        try:
+            pid, port = int(reply["pid"]), int(reply["debugger_port"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise FeikuaError("invalid_response", f"stores/start pid/debugger_port: {exc}") from exc
+        if pid <= 0 or not 1024 <= port <= 65535:
+            raise FeikuaError("invalid_response", "stores/start 返回无效的 PID 或端口。")
+
+        deadline = time.monotonic() + 30
+        last = "等待新进程与店铺身份匹配"
+        while True:
+            try:
+                shop, process = self.current()
+                if process and (process.pid != pid or process.debug not in (0, port)):
+                    raise FeikuaError("store_changed", "实际店铺与 stores/start 返回的 PID 或端口不符。")
+                last = f"status={shop.status}, found={bool(process)}, bound={bool(process and process.bound)}"
+                if process and process.bound and shop.status == "running":
+                    endpoint(process.debug)
+                    break
+            except FeikuaError as exc:
+                if exc.code not in {"window_unavailable", "endpoint_unavailable"}:
+                    raise
+                last = str(exc)
+            if time.monotonic() >= deadline:
+                raise FeikuaError("start_unverified", f"stores/start 后未能确认可连接的店铺，未重启。{last}")
+            time.sleep(0.6)
+        return self.probe(process, "opened")
+
+    def close(self, process: Process) -> dict:
+        self.verify(process, endpoint(process.debug))
+        self.client.request("stop", self.target.shop_id)
+        deadline = time.monotonic() + 20
+        while True:
+            try:
+                shop, current = self.current(stopping=process)
+            except FeikuaError as exc:
+                # Windows CIM can lose the command line of an exiting child
+                # before its process record disappears. Only repeat reads.
+                if exc.code not in {"discovery_failed", "window_unavailable"} or time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.5)
+                continue
+            if current is None and shop.status == "idle":
+                return _result(shop, None, False, action="closed")
+            if current and current.identity != process.identity:
+                raise FeikuaError("store_changed", "停止时店铺进程已更换，未再次发送停止指令。")
+            if time.monotonic() >= deadline:
+                raise FeikuaError("stop_unverified", f"stores/stop 后 status={shop.status}, found={bool(current)}")
+            time.sleep(0.5)
+
+    def run(self, action: str) -> dict:
+        shop, process = self.current()
+        if not process and shop.status == "idle":
+            if action == "open":
+                return self.open_idle()
+            return _result(shop, None, False, action="already_closed" if action == "close" else "status")
+        if shop.status != "running" or not process or not process.bound:
+            reason = (f"status={shop.status}, found={bool(process)}, "
+                      f"debug_port_bound={bool(process and process.bound)}")
+            if action == "status":
+                return _result(shop, process, False, action="status", reason=reason)
+            raise FeikuaError("store_unattachable", f"无法确认可接管的店铺，保留现有窗口。{reason}")
+        if action == "close":
+            return self.close(process)
+        return self.probe(process, "reused" if action == "open" else "status")
+
+
+def execute(action: str, arguments: dict) -> dict:
+    fields = {"doctor": (), "list": ("keyword",), "open": ("name", "shop_id"),
+              "close": ("name", "shop_id"), "status": ("name", "shop_id")}
+    if action not in fields or any(key not in fields[action] or not isinstance(value, str) or not value.strip()
+                                   for key, value in arguments.items()):
+        raise FeikuaError("invalid_arguments", f"feikua {action} 参数无效，请检查 --help。")
+    if action not in ("list", "doctor") and len(arguments) != 1:
+        raise FeikuaError("invalid_arguments", "请提供 --shop-id 或 --name，且只提供一个。")
+    try:
+        initial = snapshot()
+        client = Client(initial.port)
+        shops = client.stores()
+        if action == "doctor":
+            accessibility = None
+            if initial.system == "Darwin":
+                from .macos import trusted
+
+                accessibility = trusted()
+            info = driver.doctor()
+            return {"platform": initial.system, "api_available": True, "store_count": len(shops),
+                    "accessibility_trusted": accessibility, "driver": info,
+                    "ready": accessibility is not False and info["manager_available"]}
+        if action == "list":
+            keyword = arguments.get("keyword", "").casefold()
+            stores = [s.summary() for s in shops if keyword in s.shop_name.casefold()]
+            return {"total": len(stores), "stores": stores}
+
+        shop = resolve(shops, **arguments)
+        if initial.system == "Darwin":
+            from .macos import trusted
+
+            if not trusted():
+                raise FeikuaError("accessibility_required", "请在 macOS 辅助功能中授权运行 LXE 的应用。")
+        key = hashlib.sha256(shop.shop_id.encode()).hexdigest()[:24]
+        lock = state_root() / "tmp" / "lxeskill" / f"feikua-{key}.lock"
+        try:
+            with interprocess_lock(lock, timeout_seconds=0):
+                return StoreSession(initial, client, shop).run(action)
+        except InterProcessLockTimeout as exc:
+            raise FeikuaError("store_busy", diagnostic(exc)) from exc
+    except (OSError, ValueError, WebDriverException, subprocess.SubprocessError) as exc:
+        raise FeikuaError("feikua_environment", f"{type(exc).__name__}: {diagnostic(exc)}") from exc

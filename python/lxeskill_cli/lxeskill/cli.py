@@ -369,6 +369,21 @@ def _run_entry(entry: dict[str, Any], argv: list[str]) -> int:
         except Exception as exc:
             raise LxeSkillError("auth_browser_unavailable", _diagnostic(exc), exit_code=EXIT_ENVIRONMENT) from exc
         files = []
+    elif entry.get("handler") == "feikua":
+        from services.browser.feikua.commands import FeikuaError, execute
+
+        try:
+            data = execute(entry["command_path"][-1], arguments)
+        except FeikuaError as exc:
+            if exc.code == "invalid_arguments":
+                exit_code = EXIT_USAGE
+            elif exc.code in {"controller_unavailable", "accessibility_required", "platform_unsupported",
+                              "store_busy", "driver_busy", "feikua_environment", "driver_download_failed"}:
+                exit_code = EXIT_ENVIRONMENT
+            else:
+                exit_code = EXIT_BUSINESS
+            raise LxeSkillError(exc.code, str(exc), exit_code=exit_code) from exc
+        files = []
     elif str(entry.get("handler") or "") == "browser":
         try:
             data, files = asyncio.run(execute_browser_command(entry, arguments, session_id))
