@@ -474,6 +474,8 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     await step('completing a long turn preserves the reading position inside an open thought', async () => {
       await win.loadURL(new URL('../features/sessions/process-fixture.html?longProcess', url).href);
       await waitFor("Boolean(document.querySelector('.response-final-answer'))", 'long answer');
+      await js("document.fonts.ready.then(() => undefined)");
+      await settle();
       await js(`{ const t = document.querySelector('.conversation-transcript');
         t.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -600 })); t.scrollTop = 0; }`);
       await waitFor("Boolean(document.querySelector('.thinking-summary[aria-expanded=false]'))", 'long thought is collapsed');
@@ -499,19 +501,47 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       await textClick('Toggle narrow column');
       assert.equal(await js(previewWidth), wide);
       await waitFor(`${fileMask} === 'none'`, 'file name returns to full opacity when it fits');
-      const thoughtTop = "document.querySelector('.thinking-summary').getBoundingClientRect().top";
-      const before = await js(thoughtTop);
+      // Width changes remeasure virtual rows on later frames. Take a baseline only
+      // after both the row and the scroller settle, without waiting for a target offset.
+      const thoughtPosition = () => js(`(async () => {
+        const root = document.querySelector('.conversation-transcript');
+        await document.fonts.ready;
+        let previous, stable = 0;
+        for (let frame = 0; frame < 30; frame++) {
+          await new Promise(requestAnimationFrame);
+          const box = root.querySelector('.thinking-summary').getBoundingClientRect();
+          const current = {top: box.top, height: box.height, scroll: root.scrollTop, extent: root.scrollHeight};
+          stable = previous && Object.keys(current).every(key => current[key] === previous[key]) ? stable + 1 : 0;
+          if (stable === 2) return current;
+          previous = current;
+        }
+        throw new Error('Thought layout did not settle: ' + JSON.stringify(previous));
+      })()`);
+      const before = await thoughtPosition();
       await click('.thinking-summary');
       await waitFor("document.querySelector('.thinking-body')?.offsetHeight > innerHeight", 'long thought expands');
-      assert.ok(Math.abs(await js(thoughtTop) - before) <= 2, 'reading stays at the thought header');
-      await js("document.querySelector('.conversation-transcript').scrollTop = 150");
-      await settle();
-      const readingAt = await js(thoughtTop);
+      const expanded = await thoughtPosition();
+      assert.ok(Math.abs(expanded.top - before.top) <= 2,
+        'reading stays at the thought header: ' + JSON.stringify({before, expanded}));
+      // Place the top of the viewport inside the thought regardless of the height
+      // of the user message and group heading on each platform.
+      await js(`{
+        const root = document.querySelector('.conversation-transcript');
+        const body = root.querySelector('.thinking-body').getBoundingClientRect();
+        root.scrollTop += body.top - root.getBoundingClientRect().top + 48;
+      }`);
+      const readingAt = await thoughtPosition();
+      assert.ok(await js(`(() => {
+        const root = document.querySelector('.conversation-transcript').getBoundingClientRect();
+        const body = document.querySelector('.thinking-body').getBoundingClientRect();
+        return body.top < root.top && body.bottom > root.top;
+      })()`), 'reading inside the expanded thought before completion');
       await textClick('Complete');
       await waitFor("!document.querySelector('.live-progress-status')", 'status removed on completion');
-      await settle();
+      const completed = await thoughtPosition();
       assert.ok(await js("document.querySelector('.thinking-body')?.offsetHeight > innerHeight"), 'manual expansion survives completion');
-      assert.ok(Math.abs(await js(thoughtTop) - readingAt) <= 2, 'removing status does not move the open thought');
+      assert.ok(Math.abs(completed.top - readingAt.top) <= 2,
+        'removing status does not move the open thought: ' + JSON.stringify({readingAt, completed}));
       await js("document.querySelector('.conversation-transcript').scrollTop = 0");
       await settle();
       const rows = await js(`[...document.querySelectorAll('.conversation-feed > [data-conversation-row]')]
