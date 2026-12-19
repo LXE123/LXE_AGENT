@@ -474,6 +474,8 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     await step('completing a long turn preserves the reading position inside an open thought', async () => {
       await win.loadURL(new URL('../features/sessions/process-fixture.html?longProcess', url).href);
       await waitFor("Boolean(document.querySelector('.response-final-answer'))", 'long answer');
+      await js("document.fonts.ready.then(() => undefined)");
+      await settle();
       await js(`{ const t = document.querySelector('.conversation-transcript');
         t.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -600 })); t.scrollTop = 0; }`);
       await waitFor("Boolean(document.querySelector('.thinking-summary[aria-expanded=false]'))", 'long thought is collapsed');
@@ -499,19 +501,35 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       await textClick('Toggle narrow column');
       assert.equal(await js(previewWidth), wide);
       await waitFor(`${fileMask} === 'none'`, 'file name returns to full opacity when it fits');
-      const thoughtTop = "document.querySelector('.thinking-summary').getBoundingClientRect().top";
-      const before = await js(thoughtTop);
+      const thoughtPosition = () => js(`(() => {
+        const transcript = document.querySelector('.conversation-transcript');
+        const top = transcript.getBoundingClientRect().top;
+        const header = transcript.querySelector('.thinking-summary').getBoundingClientRect().top;
+        return { top, header, offset: header - top, scroll: transcript.scrollTop, fonts: document.fonts.status };
+      })()`);
+      const checkMovement = (before, after, delta, label) => {
+        assert.ok(Math.abs(after.offset - before.offset - delta) <= 2, `${label}: ${JSON.stringify({ before, after })}`);
+      };
+      // Simulate the fixture toolbar changing height independently of the transcript.
+      const initial = await thoughtPosition();
+      await js("document.querySelector('#root button').style.marginBottom = '10px'");
+      await settle();
+      const before = await thoughtPosition();
+      assert.ok(before.top - initial.top > 2, 'the fixture moved the transcript in the viewport');
+      checkMovement(initial, before, 0, 'toolbar reflow preserves reading position');
       await click('.thinking-summary');
       await waitFor("document.querySelector('.thinking-body')?.offsetHeight > innerHeight", 'long thought expands');
-      assert.ok(Math.abs(await js(thoughtTop) - before) <= 2, 'reading stays at the thought header');
+      const expanded = await thoughtPosition();
+      checkMovement(before, expanded, 0, 'reading stays at the thought header');
       await js("document.querySelector('.conversation-transcript').scrollTop = 150");
       await settle();
-      const readingAt = await js(thoughtTop);
+      const readingAt = await thoughtPosition();
+      checkMovement(expanded, readingAt, -150, 'scrolling moves the header within the transcript');
       await textClick('Complete');
       await waitFor("!document.querySelector('.live-progress-status')", 'status removed on completion');
       await settle();
       assert.ok(await js("document.querySelector('.thinking-body')?.offsetHeight > innerHeight"), 'manual expansion survives completion');
-      assert.ok(Math.abs(await js(thoughtTop) - readingAt) <= 2, 'removing status does not move the open thought');
+      checkMovement(readingAt, await thoughtPosition(), 0, 'removing status does not move the open thought');
       await js("document.querySelector('.conversation-transcript').scrollTop = 0");
       await settle();
       const rows = await js(`[...document.querySelectorAll('.conversation-feed > [data-conversation-row]')]

@@ -19,6 +19,7 @@ import { buildSchedule, newScheduleDraft, scheduleDraft, scheduleLabel, Schedule
 import { ScheduleFields, ScheduleAdvanced } from "./ScheduleFields";
 import "./theme.css";
 
+const automationListKey = ["automations", "list"] as const;
 const date = (at: number | null, zone: string, locale: string) => at === null ? "—" : new Intl.DateTimeFormat(locale, { timeZone: zone, dateStyle: "medium", timeStyle: "short" }).format(at);
 
 export function AutomationsPage({ ready, onOpenSession, defaultWorkspaceId }: { ready: boolean; defaultWorkspaceId?: string | null; onOpenSession(session: SessionPayload, turnId: string): Promise<void> }) {
@@ -32,13 +33,27 @@ export function AutomationsPage({ ready, onOpenSession, defaultWorkspaceId }: { 
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const query = useQuery({ queryKey: ["automations", "list"], queryFn: () => automationActions.list(), refetchInterval: 15_000 });
+  const query = useQuery({ queryKey: automationListKey, queryFn: () => automationActions.list(), refetchInterval: 15_000 });
   const items = query.data?.items ?? [];
   const empty = query.isSuccess && items.length === 0;
   const visible = items.filter(item => (filter === "all" || item.status === filter) && `${item.name} ${item.prompt}`.toLowerCase().includes(search.toLowerCase()));
   const task = visible.find(item => item.id === selected) ?? visible[0];
   const runs = useQuery({ queryKey: ["automations", "runs", task?.id], queryFn: () => automationActions.runs(task!.id), enabled: ready && !!task, refetchInterval: 5_000 });
   const refresh = () => client.invalidateQueries({ queryKey: ["automations"] });
+  async function onSaved(saved: Automation) {
+    // A poll started before the save must not restore the previous selection or version.
+    await client.cancelQueries({ queryKey: automationListKey });
+    client.setQueryData<typeof query.data>(automationListKey, current => ({
+      items: [saved, ...(current?.items ?? []).filter(item => item.id !== saved.id)],
+    }));
+    select(saved.id);
+    setSearch("");
+    setFilter("all");
+    setDeleting(false);
+    setError("");
+    setEditor(null);
+    await refresh();
+  }
   async function act(action: () => Promise<unknown>) {
     setPending(true); setError("");
     try { await action(); await refresh(); } catch (cause) { setError(queryError(cause)); } finally { setPending(false); }
@@ -88,7 +103,7 @@ export function AutomationsPage({ ready, onOpenSession, defaultWorkspaceId }: { 
       </> : <EmptyState title={copy.noMatches}>{copy.filterHint}</EmptyState>}
     </div></div>}
     {resuming && <AutomationResumeDialog key={resuming.id} task={resuming} onClose={() => { setResuming(null); void refresh(); }} onSaved={async () => { setResuming(null); await refresh(); }}/>}
-    {editor && <AutomationEditor defaultWorkspaceId={defaultWorkspaceId} key={editor === "new" ? "new" : editor.id} task={editor === "new" ? undefined : editor} onClose={() => setEditor(null)} onSaved={async task => { select(task.id); setSearch(""); setFilter("all"); setEditor(null); await refresh(); }}/>}
+    {editor && <AutomationEditor defaultWorkspaceId={defaultWorkspaceId} key={editor === "new" ? "new" : editor.id} task={editor === "new" ? undefined : editor} onClose={() => setEditor(null)} onSaved={onSaved}/>}
   </section>;
 }
 
