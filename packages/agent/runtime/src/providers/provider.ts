@@ -600,14 +600,6 @@ const providerMetadata = (
   return user ? { metadata: { user_id: user } } : {};
 };
 
-export const buildSummaryThinkingPayload = (
-  descriptor: ProviderDescriptor,
-  maxOutputTokens = descriptor.maxTokens,
-): Record<string, unknown> => buildThinkingPayload({
-  ...descriptor,
-  maxTokens: Math.min(descriptor.maxTokens, Math.max(1, Math.trunc(maxOutputTokens))),
-});
-
 /** Optional call temperature is omitted for models/routes that reject the field. */
 export function providerTemperature(descriptor: ProviderDescriptor, temperature?: number): Record<string, unknown> {
   if (temperature === undefined || descriptor.supportsTemperature === false || descriptor.compat?.supportsTemperature === false) return {};

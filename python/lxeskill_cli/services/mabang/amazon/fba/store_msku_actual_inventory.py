@@ -25,7 +25,7 @@ from services.mabang.auth_constants import (
     PRIVATE_AMZ_HOST,
 )
 from services.mabang.export_common import configured_text as _configured_text
-from shared.infra.net import erp_http_session, external_http_session
+from shared.infra.net import erp_http_session
 from shared.datasets import dataset_dir
 
 from .combo_sku import ComboComponent, ComboSku, normalize_sku_key
@@ -465,26 +465,6 @@ def _warehouse_export_url() -> str:
 
 def _ids_lines(values: list[str]) -> str:
     return "\r\n".join(values) + "\r\n"
-
-
-async def _download_xlsx_from_url(file_url: str, target_path: Path, *, action: str) -> Path:
-    url = _clean_text(file_url)
-    if not url:
-        raise ValueError("file_url 不能为空")
-    target_path.parent.mkdir(parents=True, exist_ok=True)
-    headers = {
-        "Accept": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/octet-stream,*/*"
-    }
-    async with external_http_session.get(url, headers=headers) as resp:
-        status_code = int(getattr(resp, "status", 0) or 0)
-        body = await resp.read()
-        if status_code >= 400:
-            msg = body.decode("utf-8", errors="replace")[:300] if body else "empty response"
-            raise MabangRequestError(f"{action}失败(status={status_code}): {msg}")
-        if not body:
-            raise StoreMskuActualInventoryError(f"{action}返回空文件")
-    target_path.write_bytes(body)
-    return target_path
 
 
 def _warehouse_search_form_data(stock_skus: list[str]) -> list[tuple[str, str]]:

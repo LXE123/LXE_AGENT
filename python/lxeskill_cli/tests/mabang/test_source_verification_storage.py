@@ -53,7 +53,8 @@ def test_large_metadata_roundtrip_and_report_propagation(tmp_path, monkeypatch):
     monkeypatch.setattr(inventory, 'parse_stock_inventory_xlsx', lambda path: {'S': Decimal(100)})
     analysis = sales.analyze_store_msku_sales('shop', input_dir=path.parent, output_dir=tmp_path / 'sales')
     stock = asyncio.run(inventory.export_store_msku_actual_inventory('shop', input_dir=path.parent, output_dir=tmp_path / 'inventory'))
-    assert verification.require_matching_reports(analysis.report_xlsx_path, stock.shenzhen_warehouse_inventory_report_xlsx_path, store_name='shop') == metadata
+    assert verification.read_report_metadata(analysis.report_xlsx_path) == metadata
+    assert verification.read_report_metadata(stock.shenzhen_warehouse_inventory_report_xlsx_path) == metadata
     final = replenishment.write_replenishment_report([case_row()], tmp_path / 'final.xlsx', source_metadata=metadata)
     assert verification.read_report_metadata(final) == metadata
 

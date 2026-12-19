@@ -294,22 +294,3 @@ def stamp_report(path: str | Path, metadata: dict[str, Any]) -> None:
         workbook.close()
     if read_report_metadata(path) != metadata:
         raise SourceVerificationError("报表保存后读回的核验信息与写入前不一致")
-
-
-def require_matching_reports(sales: Path, inventory: Path, *, store_name: str) -> dict[str, Any]:
-    from openpyxl import load_workbook
-    items = []
-    for path in (sales, inventory):
-        workbook = load_workbook(path, read_only=True, data_only=True)
-        try:
-            metadata, _ = _read_info(workbook)
-            if store_name not in (metadata["store_name"], metadata["requested_store_name"]):
-                raise SourceVerificationError(f"报表源数据核验店铺不一致: {path}")
-            items.append(metadata)
-        finally:
-            workbook.close()
-    if items[0] != items[1]:
-        raise SourceVerificationError("销量与库存报表的源数据快照或源数据指纹不一致，请使用同一源表重跑")
-    if not items[0]["binding_verified_row_count"]:
-        raise SourceVerificationError("无可计算记录：没有通过本地 SKU 绑定核验的 MSKU")
-    return items[0]

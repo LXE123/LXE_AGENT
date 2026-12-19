@@ -157,62 +157,6 @@ return false;
     )
 
 
-def _click_dropdown_by_selector(driver: Any, selector: str) -> bool:
-    return bool(
-        _execute_page_script(
-            driver,
-            """
-const selector = String(arguments[0] || '');
-
-function clickElement(el) {
-  if (!el) return false;
-  try {
-    el.scrollIntoView({ block: 'center', inline: 'center' });
-  } catch (error) {}
-  try {
-    el.click();
-    return true;
-  } catch (error) {}
-  try {
-    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    return true;
-  } catch (error) {}
-  return false;
-}
-
-const root = deepQuerySelector(selector);
-if (!root) return false;
-const header = deepQuerySelector('.select-header[part="dropdown-header"]', root);
-if (header && clickElement(header)) return true;
-return clickElement(root);
-""",
-            selector,
-        )
-    )
-
-
-def _read_dropdown_value(driver: Any, selector: str) -> str:
-    raw_value = _execute_page_script(
-        driver,
-        """
-const root = deepQuerySelector(String(arguments[0] || ''));
-if (!root) return '';
-for (const value of [root.value, root.getAttribute('value')]) {
-  if (value === undefined || value === null) continue;
-  const text = String(value).trim();
-  if (text) return text;
-}
-return '';
-""",
-        selector,
-    )
-    return str(raw_value or "").strip()
-
-
-def _dropdown_value_equals(driver: Any, selector: str, expected_value: str) -> bool:
-    return _read_dropdown_value(driver, selector).upper() == str(expected_value or "").strip().upper()
-
-
 def _select_dropdown_option_by_value(
     driver: Any,
     dropdown_selector: str,
@@ -2057,25 +2001,6 @@ def _prepare_phase_3_ca_carrier_tile(driver: Any, *, timeout_seconds: int) -> No
         timeout_seconds=min(timeout_seconds, 10),
         driver=driver,
     )
-
-
-def _wait_for_dropdown_value(
-    driver: Any,
-    *,
-    dropdown_selector: str,
-    expected_value: str,
-    label: str,
-    timeout_seconds: int,
-) -> None:
-    deadline = time.time() + max(1, int(timeout_seconds or 0))
-    while time.time() < deadline:
-        _raise_if_returned_to_step2_start(driver)
-        if _dropdown_value_equals(driver, dropdown_selector, expected_value):
-            return
-        time.sleep(0.2)
-    _raise_if_returned_to_step2_start(driver)
-    current_value = _read_dropdown_value(driver, dropdown_selector)
-    raise RuntimeError(f"{label}未选择为 {expected_value}，当前值: {current_value or '空'}")
 
 
 def _phase_3_2_dropdown_display_selected(driver: Any, dropdown_selector: str, expected_value: str, expected_text: str) -> bool:

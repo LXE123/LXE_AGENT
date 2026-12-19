@@ -255,11 +255,6 @@ export const buildResponsesThinkingPayload = (descriptor: ProviderDescriptor): R
   return { reasoning: { effort: responsesEffort(descriptor) } };
 };
 
-/** Summaries follow the active session's thinking setting. */
-export const buildResponsesSummaryThinkingPayload = (
-  descriptor: ProviderDescriptor,
-): Record<string, unknown> => buildResponsesThinkingPayload(descriptor);
-
 export function buildResponsesRequest(
   descriptor: ProviderDescriptor,
   request: Pick<RuntimeProviderRequest, "system" | "messages" | "tools" | "toolChoice" | "userIdentity" | "temperature" | "auxiliary" | "currentMcpDirectory">,

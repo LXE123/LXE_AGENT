@@ -41,19 +41,6 @@ export const managedLlmTargetSupported = (
   return Boolean(provider && catalog.resolveModel(provider, target.model));
 };
 
-export const parseManagedLlmStatus = (value: unknown): ManagedLlmStatus | undefined => {
-  if (value === undefined || value === null) return undefined;
-  const object = objectValue(value);
-  if (!object || typeof object.available !== "boolean") {
-    throw new Error("invalid managed LLM status response");
-  }
-  const target = targetValue(object);
-  if (!object.available) return { available: false, ...(target ?? {}) };
-  const revision = revisionValue(object.credential_revision);
-  if (!target || !revision) throw new Error("invalid managed LLM configuration");
-  return { available: true, ...target, credential_revision: revision };
-};
-
 export const parseManagedLlmCredential = (
   value: unknown,
   expected: Extract<ManagedLlmStatus, { available: true }>,

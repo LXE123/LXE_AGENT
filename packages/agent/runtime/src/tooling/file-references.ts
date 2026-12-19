@@ -11,12 +11,6 @@ import { lstat, readdir } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 export interface FileReferenceCandidate { path: string; kind: "file" | "directory" }
 
-
-
-/** Default maximum file and directory candidates rendered for one query. */
-export const DEFAULT_FILE_SEARCH_MAX_RESULTS = 20
-/** Default maximum entries retained in one workspace search index. */
-export const DEFAULT_FILE_SEARCH_MAX_ENTRIES = 50_000
 /**
  * Directory basenames omitted from traversal unless the deployment overrides
  * them: version-control and dependency stores plus build-output names that no
