@@ -74,7 +74,7 @@ Electron 启动 agentcli 时，在 `initialize.params.host_mcp_servers` 清单�
 
 服务开启后，桌面对话和已接入的飞书私聊、群聊都可以查看、修改、删除和运行本机的定时任务。两个平台共用同一份任务列表和一个开关。任务仍由桌面应用执行，结果保留在桌面对话中。从飞书创建任务时，可以选择新建桌面对话，也可以指定已有桌面对话 ID。
 
-`scheduler` 采用 `exposure: "codemode"`。脚本用 `await searchTools("automation", { namespace: "scheduler" })` 搜索，用 `await describeTool(name)` 查看调用签名，再用 `await tools[name](args)` 读取 MCP 结果。当前平台另有已启用的 `deferred` 服务时，模型才会看到 `tool_search`。
+`scheduler` 采用 `exposure: "codemode"`。脚本用 `return await api("scheduler")` 了解工具，用 `return await api("scheduler.automation_list")` 查看具体签名，再用 `await tools.mcp__scheduler__automation_list({})` 读取任务列表。当前平台另有已启用的 `deferred` 服务时，模型才会看到 `tool_search`。
 
 `mcp__scheduler__` 命名空间提供四个工具。
 

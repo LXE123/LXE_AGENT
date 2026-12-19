@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 
-module.exports = async ({ select, chooseWorkspace, theme, resize, js, load, wait, click, hover, key, tabTo, type, measure, noOverflow, passed }) => {
+module.exports = async ({ select, chooseWorkspace, theme, resize, js, load, wait, click, hover, key, tabTo, type, measure, noOverflow, passed, saveWithPendingList }) => {
   const save = "button[type=submit]", preview = 'dialog:modal .ui-dialog-footer-start button';
   const latest = operation => js(`window.automationFixtureCalls.filter(c=>c.operation===${JSON.stringify(operation)}).at(-1)?.input.definition`);
   const noRawRule = async () => {
@@ -38,7 +38,9 @@ module.exports = async ({ select, chooseWorkspace, theme, resize, js, load, wait
   assert.equal(await js("!!document.querySelector('select[name=effort]')"), false);
   await key('Escape'); await api('automations.delete', { id: named.id, version: named.version });
   passed.push(`${theme}: blank name generated without execution; thinking choice persists, unsupported model resets and reuse inherits chat settings`);
-  await load(theme, 'empty'); await click('.automation-create');
+  await load(theme);
+  await click("button[aria-label='删除任务']"); await wait("document.querySelector('.automation-danger')");
+  await click('.automation-create');
   await wait("document.querySelector('dialog')?.open");
   await type('input[name=name]', title); await type('textarea[name=prompt]', '汇总本周变化。');
   await chooseWorkspace(); await click('.automation-advanced-toggle');
@@ -111,14 +113,24 @@ module.exports = async ({ select, chooseWorkspace, theme, resize, js, load, wait
   await noRawRule(); await noOverflow();
   await resize(390, 844); await noOverflow();
   await resize(1280, 1000);
-  await click(save); await wait("!document.querySelector('dialog')");
-  assert.deepEqual((await latest('automations.save')).schedule, definition.schedule);
-  assert.match(await js("document.querySelector('.automation-next').textContent"), /每 2 周（周一、周五） 09:00/);
-  await click("button[aria-label='编辑任务']"); await wait("document.querySelector('dialog')?.open");
+  await saveWithPendingList(async () => {
+    assert.deepEqual((await latest('automations.save')).schedule, definition.schedule);
+    await wait(`document.querySelector('.automation-detail h2')?.textContent === ${JSON.stringify(title)}
+      && document.querySelector('.automation-next span')?.textContent.includes('每 2 周（周一、周五） 09:00')`);
+    assert.equal(await js("document.querySelector('.automation-row.selected strong').textContent"), title);
+    assert.equal(await js("document.querySelector('.automation-danger')"), null, 'a delete confirmation belongs to the previous task');
+    await click("button[aria-label='编辑任务']"); await wait("document.querySelector('dialog')?.open");
+    assert.equal(await js("document.querySelector('input[name=name]').value"), title);
+  });
   assert.match(await js("document.querySelector('button[name=schedule]').textContent"), /自定义/);
   assert.equal(await js("document.querySelector('input[name=every]').value"), '2');
   assert.deepEqual(await js("[...document.querySelectorAll('input[name=weekdays]:checked')].map(e=>e.value)"), ['MO', 'FR']);
-  await type('textarea[name=prompt]', '汇总本周变化，并列出异常。'); await click(save); await wait("!document.querySelector('dialog')");
+  await type('textarea[name=prompt]', '汇总本周变化，并列出异常。');
+  await saveWithPendingList(async () => {
+    assert.equal(await js("document.querySelector('.automation-prompt').textContent"), '汇总本周变化，并列出异常。');
+    assert.equal(await js("document.querySelectorAll('.automation-row').length"), 3, 'editing replaces the saved row');
+  });
+  passed.push(`${theme}: saved task is selected, editable and updated while the list refresh is pending`);
   assert.deepEqual((await latest('automations.save')).schedule, definition.schedule);
   passed.push(`${theme}: custom weekday keyboard controls, invalid inputs, preview invalidation, narrow layout and save/edit round-trip`);
 

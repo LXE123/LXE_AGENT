@@ -26,8 +26,8 @@ export function registerMcpDiscoveryTools(
     availableOn: platform => hasEnabledServer("codemode", platform),
     describeModelTools: describeCodemodeCalls,
     description: "Run JavaScript that combines local and connected MCP tools in a QuickJS sandbox. Top-level await and return work. " +
-      "Use await searchTools(query, { limit?, namespace? }) to find tools by capability, await describeTool(name) for a TypeScript declaration, " +
-      "or await describeNamespace(name) for server information and tool names. ALL_TOOLS lists callable tools. " +
+      'Before first use, return await api(...) for TypeScript documentation. Pass a namespace, "namespace.tool", ' +
+      'or {query: "what you need", namespace?} to search. Ask for several in one call. If api points to a longer guide, use the indicated function to read it. ' +
       "Call await tools[name](args). File tools return text; read may return an image {type, data, mimeType, note} suitable for image(). " +
       "Read an existing file before editing or overwriting it. Writes and commands use the session permissions. " +
       "Use tools.exec for directory listings and file searches. exec returns {status, exec_id, output, ...}. On running, return the id or call tools.wait({exec_id}) for new_output and, once finished, exit_code. " +

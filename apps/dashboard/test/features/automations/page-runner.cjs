@@ -103,6 +103,16 @@ app.whenReady().then(async () => {
   }
   const create = ".automation-create", search = "input[aria-label='搜索定时任务']";
   const name = "input[name='name']", prompt = "textarea[name='prompt']", save = "button[type='submit']";
+  async function saveWithPendingList(check) {
+    await js("window.listRefresh.hold()");
+    try {
+      await click(save);
+      await wait("!document.querySelector('dialog') && window.listRefresh.pending");
+      await check();
+    } finally {
+      await js("window.listRefresh.release()");
+    }
+  }
   try {
     await load("light", "normal", "en");
     const activeIndex = await js("[...document.querySelectorAll('.automation-row')].findIndex(row => row.querySelector('strong').textContent === '每日运营简报')");
@@ -239,9 +249,11 @@ app.whenReady().then(async () => {
       await resize(390, 844); await noOverflow(); await resize(1280, 1000);
       passed.push(`${theme}: full-page empty view has one create action and no inactive list/filter`);
       await click(create); await wait("document.querySelector('dialog')?.open");
-      await type(name, '第一个任务'); await type(prompt, '生成一份简报'); await chooseWorkspace(); await click(save);
-      await wait("!document.querySelector('dialog') && document.querySelectorAll('.automation-row').length === 1");
-      assert.equal(await js("document.querySelector('.automation-detail h2').textContent"), '第一个任务');
+      await type(name, '第一个任务'); await type(prompt, '生成一份简报'); await chooseWorkspace();
+      await saveWithPendingList(async () => {
+        assert.equal(await js("document.querySelectorAll('.automation-row').length"), 1);
+        assert.equal(await js("document.querySelector('.automation-detail h2')?.textContent"), '第一个任务');
+      });
       assert.equal(await js("!!document.querySelector('.automations-list input')"), true);
       const savedTarget = () => js("window.automationFixtureCalls.filter(c => c.operation === 'automations.save').at(-1).input.definition.target");
       assert.equal(Object.hasOwn(await savedTarget(), 'permission_mode'), false);
@@ -344,7 +356,7 @@ app.whenReady().then(async () => {
       await tabTo(save); assert.equal(await js("document.activeElement.type"), "submit");
       passed.push(`${theme}: 390px page and dialog do not overflow; footer reachable by keyboard`);
       await resize(1280, 1000);
-      await require('./schedule-controls.cjs')({ select, chooseWorkspace, theme, resize, js, load, wait, click, hover, key, tabTo, type, measure, noOverflow, passed });
+      await require('./schedule-controls.cjs')({ select, chooseWorkspace, theme, resize, js, load, wait, click, hover, key, tabTo, type, measure, noOverflow, passed, saveWithPendingList });
     }
     assert.deepEqual(errors, []);
     console.log("LXE_AUTOMATIONS_RESULT=" + JSON.stringify({ passed, errors }));

@@ -48,6 +48,10 @@ test("script search and calls respect tool source, exposure, skill and platform"
     return { search: (await searchTools("desktop")).map(t => t.name), callable: Object.keys(tools) };
   `);
   expect(JSON.parse(String(result.content[0]?.text))).toEqual({ search: ["visible", "other_server"], callable: ["visible", "other_server"] });
+  const docs = await run('return await api("scheduler", "other", {query: "desktop"})');
+  expect(docs.content[0]?.text).toContain("tools.visible(");
+  expect(docs.content[0]?.text).toContain("tools.other_server(");
+  expect(docs.content[0]?.text).not.toMatch(/hidden_tool|unrelated_platform|private_tool|tools\.native/);
   registry.unregisterWhere(name => name === "visible" || name === "other_server");
   expect((await run('return await searchTools("desktop")')).content[0]?.text).toBe("[]");
 });
@@ -444,6 +448,69 @@ test("discovery, declarations and scripts share names; tools/call carries each o
   } finally { await manager.stop(); endpoint.stop(true); }
 });
 
+test("api returns signatures together, points to long instructions, and never executes or loads a tool", async () => {
+  const { makeTool, registry, handle } = await setup();
+  const guide = "Guide for this namespace. ".repeat(165);
+  let executions = 0;
+  for (const name of ["open", "close"]) {
+    makeTool("mcp__team_skills__" + name, {
+      connectorName: "team-skills", connectorInstructions: guide, exposure: "deferred",
+      input_schema: { type: "object", properties: { tab: { type: "string" } }, required: ["tab"] },
+      outputSchema: { type: "object", properties: { count: { type: "number" } }, required: ["count"] },
+      execute: async () => { executions++; return { content: [] }; },
+    });
+  }
+  const loaded: string[] = [];
+  const state = registry.createExposureState({
+    platform: "desktop", onToolsLoaded: async refs => { loaded.push(...refs.map(r => r.name)); },
+  });
+  const before = state.schemas();
+  const result = await registry.execute("codemode", { code: `
+    return {
+      docs: await api("team-skills.open", "team-skills.close"),
+      namespace: await api("team-skills"),
+      guide: (await describeNamespace("team-skills")).instructions,
+      hits: await searchTools("Guide", {namespace: "team-skills"}),
+    };
+  ` }, { handle, session_id: "s1", platform: "desktop", exposureState: state, workspace: testWorkspace,
+    executionPolicy: policyFor(testWorkspace.directory) });
+  const value = JSON.parse(String(result.content[0]?.text));
+  for (const docs of [value.docs, value.namespace]) {
+    expect(docs).toContain('describeNamespace("mcp__team_skills")');
+    expect(docs).not.toContain("Guide for this namespace");
+    expect(docs).toContain("tools.mcp__team_skills__open(");
+    expect(docs).toContain("tools.mcp__team_skills__close(");
+    expect(docs).toContain("tab: string");
+    expect(docs).toContain("count: number");
+    expect(docs.match(/type McpContent =/g)).toHaveLength(1);
+  }
+  expect(value.guide).toBe(guide);
+  expect(value.hits).toEqual([]); // Shared namespace text cannot distinguish tools in a scoped search.
+  expect(state.schemas()).toEqual(before);
+  expect(loaded).toEqual([]);
+  expect(executions).toBe(0);
+});
+
+test("native collisions use the same callable aliases in discovery and in the sandbox", async () => {
+  const { makeTool, run } = await setup();
+  for (const name of ["my-tool", "my_tool"]) makeTool(name, {
+    source: "native", exposure: "direct", codemodeResult: "text",
+    execute: async () => ({ content: [{ type: "text", text: name }] }),
+  });
+  const result = await run(`
+    const hits = await searchTools("desktop");
+    const values = await Promise.all(hits.map(t => tools[t.name]({})));
+    return { values, docs: await api(hits.map(t => t.name)), single: await api("my-tool"), raw: await describeTool("my-tool") };
+  `);
+  const value = JSON.parse(String(result.content[0]?.text));
+  expect(value.values.sort()).toEqual(["my-tool", "my_tool"]);
+  expect(value.docs).toContain("tools.my$tool(");
+  expect(value.docs).toContain("tools.my_tool(");
+  expect(value.single).toContain("tools.my$tool(");
+  expect(value.single).not.toContain("tools.my_tool(");
+  expect(value.raw).toContain("my$tool(args:");
+});
+
 test("Pi discovery offers ranked callable names, signatures and scoped namespace information", async () => {
   const { makeTool, run } = await setup();
   const name = "mcp__scheduler__list_widgets";
@@ -462,6 +529,7 @@ test("Pi discovery offers ranked callable names, signatures and scoped namespace
       hit, same: decl === hit.description && decl === (await describeTool(${JSON.stringify(name)}))
         && decl === ALL_TOOLS.find(t => t.name === hit.name).description,
       ns: await describeNamespace("scheduler"), empty: await searchTools("", { limit: 2 }),
+      docs: await api("scheduler.list_widgets"),
       missing: (await describeTool("secret")) === undefined && (await describeNamespace("absent")) === undefined,
     };
   `);
@@ -471,6 +539,9 @@ test("Pi discovery offers ranked callable names, signatures and scoped namespace
   expect(value.hit.description).toContain("owner: string");
   expect(value.hit.description).toContain("Array<number>");
   expect(value.same).toBe(true);
+  expect(value.docs).toContain("Desktop instructions");
+  expect(value.docs).toContain("owner: string");
+  expect(value.docs).not.toContain("mcp__other");
   expect(value.missing).toBe(true);
   expect(value.empty).toEqual([]);
   expect(value.ns).toEqual({ name: "mcp__scheduler", description: "Manage scheduled tasks in the desktop app.", instructions: "Desktop instructions", tools: [name] });

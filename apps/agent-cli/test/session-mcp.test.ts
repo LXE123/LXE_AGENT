@@ -69,6 +69,15 @@ test("session leases isolate cwd, registry, codemode and discovery; reuse one in
     await first.access.configure(disabled);
     expect(first.tools.definition("mcp__local__where")).toBeUndefined();
     expect(rebuilt.tools.definition("mcp__local__where")).toBeDefined();
+    const lookup = async (lease: typeof first, id: string, directory: string) => {
+      const result = await lease.tools.execute("codemode", { code: 'return await api({query: "workspace identity"})' },
+        { ...context(id, directory), exposureState: lease.tools.createExposureState({ platform: "cli" }) });
+      return result.content[0]?.text;
+    };
+    const [disabledDocs, enabledDocs] = await Promise.all([lookup(first, "A", a), lookup(rebuilt, "B", b)]);
+    expect(disabledDocs).toContain("mcp__catalog__where");
+    expect(disabledDocs).not.toContain("mcp__local__where");
+    expect(enabledDocs).toContain("mcp__local__where");
     first.release(); duplicate.release(); sameWorkspace.release(); rebuilt.release();
   } finally { await pool.stop(); await store.stop(); rmSync(root, { recursive: true, force: true }); }
 }, 20_000);
