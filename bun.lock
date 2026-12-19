@@ -13,7 +13,7 @@
       "name": "@lxe/agent-cli",
       "version": "0.1.0",
       "dependencies": {
-        "@earendil-works/pi-codemode": "1.5.0",
+        "@earendil-works/pi-codemode": "1.10.0",
         "@lxe/core": "workspace:*",
         "@lxe/desktop-protocol": "workspace:*",
         "@lxe/imagegen-mcp": "workspace:*",
@@ -126,6 +126,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@anthropic-ai/sdk": "0.111.0",
+        "@earendil-works/pi-codemode": "1.10.0",
         "@lxe/core": "workspace:*",
         "@lxe/protocol": "workspace:*",
         "@modelcontextprotocol/client": "2.3.1",
@@ -263,7 +264,7 @@
 
     "@develar/schema-utils": ["@develar/schema-utils@2.6.5", "", { "dependencies": { "ajv": "^6.12.0", "ajv-keywords": "^3.4.1" } }, "sha512-0cp4PsWQ/9avqTVMCtZ+GirikIA36ikvjtHweU4/j8yLtgObI0+JUPhYFScgwlteveGB1rt3Cm8UhN04XayDig=="],
 
-    "@earendil-works/pi-codemode": ["@earendil-works/pi-codemode@1.5.0", "", { "dependencies": { "quickjs-wasi": "3.6.2" } }, "sha512-PLBJZ17AEWGzOlAAcFuOkw3PxkOti0JlFuZQyeF2GRTqbpuYo4k9t8YqUV2uOQVzrUnKdxahwaFUqc1eNS1WAg=="],
+    "@earendil-works/pi-codemode": ["@earendil-works/pi-codemode@1.10.0", "", { "dependencies": { "quickjs-wasi": "3.6.2" } }, "sha512-IRnv8LrzH/6W7Eb84MZpOMZiMazBX6BrOvOeOGOoFVF09Aan7nAvv4RuFJ68PB33Jpt+GeZsdWKLqdA0ymXXBA=="],
 
     "@electron-internal/extract-zip": ["@electron-internal/extract-zip@1.0.4", "", {}, "sha512-Zr1Vs7E9tpCNhZHDAbFVXc2gEVCG9RqPDjrno5+bdgB6LRAuvgyMHJut4NCVyYwtAieapMzc3fiQ3CSTi75ARg=="],
 

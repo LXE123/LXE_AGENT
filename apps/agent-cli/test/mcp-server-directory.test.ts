@@ -20,7 +20,7 @@ const server = (name: string, options: Partial<McpServerConfig> = {}): McpServer
 
 test("directory uses one line per visible indirect server and bounds model-facing text", () => {
   const config = { servers: [
-    server("z", { connectorDescription: "Configured\nsecond line" }), server("a", { exposure: "deferred" }),
+    server("z", { connectorDescription: "Configured\nsecond line" }), server("a", { transport: "stdio", exposure: "deferred" }),
     server("b"), server("direct", { exposure: "direct" }), server("hidden", { exposure: "hidden" }),
     server("disabled", { enabled: false }),
   ] };
@@ -39,6 +39,19 @@ test("directory uses one line per visible indirect server and bounds model-facin
   expect(listed).toBeLessThan(many.servers.length);
   expect(directory).toEndWith(`… ${many.servers.length - listed} more MCP servers`);
   expect(directory.length).toBeLessThanOrEqual(4096);
+});
+
+test("a long Host guide stays on demand and leaves space for every desktop summary", () => {
+  const names = ["browser", "imagegen", "scheduler", "team-skills", "videogen"];
+  const servers = names.map(name => server(name, { connectorDescription: `Summary for ${name}` }));
+  const manager = { serverInstructions: () => "Private guide. ".repeat(260) };
+  const directory = renderMcpServerDirectory({ servers }, "desktop", manager);
+  expect(directory.length).toBeLessThanOrEqual(4096);
+  expect(directory).toContain('return await api("<namespace>")');
+  for (const name of names) expect(directory).toContain(`Summary for ${name}`);
+  expect(directory).not.toContain("Private guide.");
+  expect(renderMcpServerDirectory({ servers: [server("blank")] }, "desktop", manager))
+    .toEndWith("- mcp__blank (codemode)");
 });
 
 test("desktop and CLI turns send platform-scoped MCP directories to the model", async () => {
@@ -137,6 +150,9 @@ test("desktop and CLI turns send platform-scoped MCP directories to the model", 
     // A fresh desktop turn has the harness schemas only; the MCP tools are indirect.
     expect(JSON.stringify(received[0]!.tools)).not.toMatch(/\p{Script=Han}/u);
     expect(first.prompt).toContain("- mcp__scheduler (codemode): Manage scheduled tasks in the desktop app.");
+    expect(first.prompt).toContain("return await api(");
+    expect(first.descriptions.get("codemode")).toContain("return await api(");
+    expect(first.descriptions.get("codemode")).not.toMatch(/searchTools|describeTool|describeNamespace/);
     expect(first.prompt).toContain("batch independent tool calls with Promise.allSettled, chain dependent calls in order, or filter large results");
     for (const name of ["write", "edit"]) {
       expect(first.descriptions.get(name)).toEndWith(`Codemode: \`tools.${name}(args)\` resolves to a string.`);
@@ -171,6 +187,7 @@ test("desktop and CLI turns send platform-scoped MCP directories to the model", 
     expect(orders.prompt).not.toContain("mcp__scheduler");
     expect(orders.tools).toContain("tool_search");
     expect(orders.prompt).not.toContain("Use codemode");
+    expect(orders.prompt).not.toContain("return await api(");
     expect(orders.descriptions.get("exec")).toBe(cli.descriptions.get("exec"));
     expect(orders.descriptions.get("exec")).not.toContain("Codemode: ");
     await host.dashboardCall({ operation: "mcp.servers.add", input: { name: "team-skills", transport: "streamable-http", url: protectedServer.url.href } });
