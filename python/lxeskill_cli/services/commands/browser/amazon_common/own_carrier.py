@@ -157,40 +157,6 @@ return false;
     )
 
 
-def _click_dropdown_by_selector(driver: Any, selector: str) -> bool:
-    return bool(
-        _execute_page_script(
-            driver,
-            """
-const selector = String(arguments[0] || '');
-
-function clickElement(el) {
-  if (!el) return false;
-  try {
-    el.scrollIntoView({ block: 'center', inline: 'center' });
-  } catch (error) {}
-  try {
-    el.click();
-    return true;
-  } catch (error) {}
-  try {
-    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    return true;
-  } catch (error) {}
-  return false;
-}
-
-const root = deepQuerySelector(selector);
-if (!root) return false;
-const header = deepQuerySelector('.select-header[part="dropdown-header"]', root);
-if (header && clickElement(header)) return true;
-return clickElement(root);
-""",
-            selector,
-        )
-    )
-
-
 def _read_dropdown_value(driver: Any, selector: str) -> str:
     raw_value = _execute_page_script(
         driver,

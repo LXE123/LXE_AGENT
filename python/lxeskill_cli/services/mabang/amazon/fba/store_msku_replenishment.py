@@ -1338,15 +1338,6 @@ def write_replenishment_report(
     return target_path
 
 
-def _detail_sort_key(row: ReplenishmentRow) -> tuple[int, str, str]:
-    quantity = row.replenish_quantity or row.sea_quantity or 0
-    return (-quantity, row.parent_asin, row.msku)
-
-
-def _shortage_sort_key(row: dict[str, Any]) -> tuple[float, str, str]:
-    return (-float(row.get("库存缺口") or 0), _clean_text(row.get("父ASIN")), _clean_text(row.get("MSKU")))
-
-
 def calculate_store_msku_replenishment(
     inputs: ReplenishmentInputs,
     *,

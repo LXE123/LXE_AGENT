@@ -728,7 +728,6 @@ def test_export_store_msku_actual_inventory_success_with_fake_network(monkeypatc
         ]
     )
     monkeypatch.setattr(inv, "erp_http_session", fake_session)
-    monkeypatch.setattr(inv, "external_http_session", fake_session)
     monkeypatch.setattr(inv, "get_auth_context", _fake_auth_context)
     monkeypatch.setattr(inv, "_timestamp_text", lambda *_args, **_kwargs: "202605271530")
     sleep_calls: list[float] = []
@@ -786,8 +785,9 @@ def test_export_store_msku_actual_inventory_success_with_fake_network(monkeypatc
     assert no_local_records[0]["商品链接"] == "https://example.test/no-local"
     assert _load_records(report_path, "无库存数据") == []
 
-    post_calls = [call for call in fake_session.calls if call["method"] == "POST"]
-    assert len(post_calls) == 1
+    assert [call["method"] for call in fake_session.calls] == ["POST", "GET"]
+    search, download = fake_session.calls
+    assert "searchToken=synthetic-search-token" in download["url"]
     assert sleep_calls == []
-    assert _form_value(post_calls[0], "stockSkuStr") == "SKU-A\r\nSTOCK-A\r\nSTOCK-B\r\n"
-    assert _form_value(post_calls[0], "warehouseIds[]") == "1014318"
+    assert _form_value(search, "stockSkuStr") == "SKU-A\r\nSTOCK-A\r\nSTOCK-B\r\n"
+    assert _form_value(search, "warehouseIds[]") == "1014318"

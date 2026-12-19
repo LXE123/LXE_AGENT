@@ -214,48 +214,6 @@ def compute_sales_metrics(sales_7d: Any, sales_14d: Any, sales_30d: Any) -> Sale
     )
 
 
-def _load_rows(xlsx_path: str | Path) -> tuple[list[str], list[dict[str, Any]]]:
-    try:
-        from openpyxl import load_workbook
-    except Exception as exc:
-        raise RuntimeError("缺少 openpyxl 依赖，无法读取店铺MSKU数据Excel") from exc
-
-    source_path = Path(xlsx_path)
-    if not source_path.is_file():
-        raise FileNotFoundError(f"店铺MSKU数据Excel不存在: {source_path}")
-
-    workbook = None
-    try:
-        workbook = load_workbook(source_path, read_only=True, data_only=True)
-        worksheet = workbook.worksheets[0]
-        rows = worksheet.iter_rows(values_only=True)
-        header_values = next(rows, None)
-        headers = [_clean_text(cell) for cell in list(header_values or [])]
-        if not any(headers):
-            raise StoreMskuSalesAnalysisError("店铺MSKU数据Excel表头为空")
-        missing = [column for column in REQUIRED_COLUMNS if column not in headers]
-        if missing:
-            raise StoreMskuSalesAnalysisError(f"店铺MSKU数据缺少列: {', '.join(missing)}")
-
-        records: list[dict[str, Any]] = []
-        for values in rows:
-            row = dict(zip(headers, list(values or []), strict=False))
-            if any(_clean_text(value) for value in row.values()):
-                records.append(row)
-    except StoreMskuSalesAnalysisError:
-        raise
-    except Exception as exc:
-        raise RuntimeError(f"读取店铺MSKU数据Excel失败: {source_path}, error={exc}") from exc
-    finally:
-        try:
-            if workbook is not None:
-                workbook.close()
-        except Exception:
-            pass
-
-    return headers, records
-
-
 def _sales_totals(row: dict[str, Any]) -> dict[str, float]:
     return {column: _number(row.get(column)) for column in SALES_COLUMNS}
 
