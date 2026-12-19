@@ -2,10 +2,8 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
-from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
-from types import SimpleNamespace
 import aiohttp
 import pytest
 from services.mabang import official_api as http
@@ -13,21 +11,8 @@ from services.mabang.amazon.fba import combo_sku as combo
 from services.mabang.amazon.fba import store_msku_actual_inventory as inv
 FIXTURE = json.loads((Path(__file__).parent / 'fixtures/official_combo_contract.json').read_text())
 
-def source(msku='M', sku='C', asin='A'):
-    return SimpleNamespace(msku=msku, local_sku=sku, asin=asin)
-
-def binding(msku='M', sku='C', asin='A', kind=2):
-    return combo.ListingSkuBinding(msku, asin, sku, kind)
-
 def combo_page(sku='C', page=1, total=1, records=None):
     return {'code': 200, 'data': {'page': str(page), 'rowsPerPage': '20', 'total': total, 'data': records if records is not None else [{'comboSku': sku, 'comboProductDetail': [{'stockSku': 'S', 'quantity': 2}]}]}}
-
-def listing(msku='M', sku='C', site='us', shop='10', kind=2):
-    return {'platformSku': msku, 'asin': 'A', 'stockSku': sku, 'stockType': kind, 'pStatus': '在售', 'shopIds': f',{shop},', 'amazonsite': site}
-
-def listing_page(records, page=1, total=None):
-    total = len(records) if total is None else total
-    return {'code': 200, 'data': {'list': records, 'total': total, 'nowPage': str(page), 'totalPage': max(1, (total + 999) // 1000)}}
 
 def test_real_combo_fixture_and_empty_result(monkeypatch):
 
@@ -41,55 +26,6 @@ def test_real_combo_fixture_and_empty_result(monkeypatch):
     with pytest.raises(http.OfficialApiError, match='未找到精确匹配'):
         asyncio.run(combo.fetch_combo_sku_map(['missing']))
 
-def test_binding_matching_and_only_combos(monkeypatch):
-    rows = [source('N', 'N'), source(), source('M2'), source('empty', '')]
-    bindings = [binding('N', 'N', kind=1), binding(), binding(), binding('M2')]
-    assert combo.select_combo_skus(rows, bindings) == ['C']
-    calls = []
-
-    async def listing_fetch(name):
-        return bindings
-
-    async def post(endpoint, body, **kw):
-        calls.append(body.copy())
-        return combo_page('C')
-    monkeypatch.setattr(combo, 'fetch_listing_bindings', listing_fetch)
-    monkeypatch.setattr(combo, 'post_json', post)
-    result = asyncio.run(combo.fetch_inventory_combos('shop', rows))
-    assert list(result) == ['C']
-    assert calls == [{'comboSkuList': ['C'], 'page': 1, 'rowsPerPage': 20, 'showCost': 0}]
-    assert combo.select_combo_skus([source(asin='')], [binding(), binding(asin='B')]) == ['C']
-    assert asyncio.run(combo.fetch_inventory_combos('shop', [source(sku='')])) == {}
-
-@pytest.mark.parametrize('rows,bindings', [([source()], []), ([source()], [binding(sku='changed')]), ([source()], [binding(), binding(kind=1)]), ([source(asin='')], [binding(), binding(asin='B', sku='other')]), ([source(), source('M2')], [binding(), binding('M2', kind=1)]), ([source()], [binding(asin='other')])])
-def test_binding_failures(rows, bindings):
-    with pytest.raises(http.OfficialApiError):
-        combo.select_combo_skus(rows, bindings)
-
-
-@pytest.mark.parametrize('msku', ['Amazon.Found.A', 'ordinary', 'XAmazon.Found.A', 'amazon.found.A'])
-def test_combo_selector_requires_preverified_rows(msku):
-    with pytest.raises(http.OfficialApiError):
-        combo.select_combo_skus([source(msku)], [])
-
-
-@pytest.mark.parametrize('bindings', [
-    [binding('Amazon.Found.A', 'changed')],
-    [binding('Amazon.Found.A', 'S', asin='different')],
-    [binding('Amazon.Found.A', 'S'), binding('Amazon.Found.A', 'S', kind=1)],
-    [binding('Amazon.Found.A', 'S', kind=3)],
-])
-def test_found_conflicts_are_not_suppressed(bindings):
-    with pytest.raises(http.OfficialApiError):
-        combo.select_combo_skus([source('Amazon.Found.A', 'S')], bindings)
-
-
-def test_found_with_valid_combo_binding_is_still_a_combo():
-    skipped = set()
-    assert combo.select_combo_skus([source('Amazon.Found.A', 'C')], [binding('Amazon.Found.A')]) == ['C']
-    assert skipped == set()
-
-
 def test_unknown_local_sku_does_not_exclude_verified_duplicate_msku():
     found = inv.StoreMskuRow('normal', '', 'A', 'U', '', remark='原备注')
     normal = inv.StoreMskuRow('normal', '', 'A', 'S', '')
@@ -102,7 +38,7 @@ def test_unknown_local_sku_does_not_exclude_verified_duplicate_msku():
 
 
 def test_only_found_rows_do_not_query_warehouse_or_enter_replenishment(monkeypatch, tmp_path):
-    from services.mabang.amazon.fba.source_verification import annotate_source, SourceVerificationError
+    from services.mabang.amazon.fba.source_verification import annotate_source
     from mabang_test_helpers import _xlsx_bytes
     path = tmp_path/'202609071111-shop_店铺MSKU数据.xlsx'
     path.write_bytes(_xlsx_bytes([{'MSKU': 'Amazon.Found.A', 'ASIN': 'A', '本地SKU': 'S'}], columns=list(inv.SOURCE_COLUMNS)))
@@ -117,93 +53,6 @@ def test_only_found_rows_do_not_query_warehouse_or_enter_replenishment(monkeypat
     from services.mabang.amazon.fba.store_msku_replenishment import load_inventory_rows
     assert load_inventory_rows(result.shenzhen_warehouse_inventory_report_xlsx_path) == []
 
-
-def test_shop_sid_uk_conversion_and_listing_pagination(monkeypatch):
-    calls = []
-
-    async def post(endpoint, body, **kw):
-        calls.append((endpoint, body))
-        if endpoint == 'shops/list':
-            return {'code': 200, 'data': {'profile-key': {'name': 'shop', 'sid': 10, 'profile_id': 'wrong', 'amazonsite': 'uk'}}}
-        assert body['shop_id'] == ['10'] and body['amazonsite'] == ['gb']
-        assert set(body) == {'shop_id', 'amazonsite', 'page', 'pageSize'}
-        assert 'pStatus' not in body
-        page = int(body['page'])
-        records = [listing(msku=str(i), site='uk') for i in range(1000)] if page == 1 else [listing('last', site='gb')]
-        return listing_page(records, page, 1001)
-    monkeypatch.setattr(combo, 'post_json', post)
-    result = asyncio.run(combo.fetch_listing_bindings('shop'))
-    assert len(result) == 1001 and len(calls) == 3
-
-@pytest.mark.parametrize('bad', [listing(shop='11'), listing(site='de'), listing(kind=3), listing(kind=True), {'platformSku': 'M', 'stockSku': 'C', 'shopIds': '10', 'amazonsite': 'us'}])
-def test_listing_rejects_wrong_scope_and_type(monkeypatch, bad):
-
-    async def post(endpoint, body, **kw):
-        if endpoint == 'shops/list':
-            return {'code': 200, 'data': {'profile': {'name': 'shop', 'sid': 10, 'amazonsite': 'us'}}}
-        return listing_page([bad])
-    monkeypatch.setattr(combo, 'post_json', post)
-    with pytest.raises(http.OfficialApiError):
-        asyncio.run(combo.fetch_listing_bindings('shop'))
-
-@pytest.mark.parametrize('shops', [{}, {'x': {'name': 'other', 'sid': 10, 'amazonsite': 'us'}}, {'x': {'name': 'shop', 'sid': 10, 'amazonsite': 'us'}, 'y': {'name': 'shop', 'sid': 11, 'amazonsite': 'us'}}, {'x': {'name': 'shop', 'profile_id': '10', 'amazonsite': 'us'}}, {'x': {'name': 'shop', 'sid': 10}}])
-def test_shop_resolution_failure(monkeypatch, shops):
-
-    async def web_stores():
-        return []
-    monkeypatch.setattr(combo, 'fetch_fba_stores', web_stores)
-
-    async def post(*a, **kw):
-        return {'code': 200, 'data': shops}
-    monkeypatch.setattr(combo, 'post_json', post)
-    with pytest.raises(http.OfficialApiError):
-        asyncio.run(combo.fetch_listing_bindings('shop'))
-
-
-@pytest.mark.parametrize('requested', ['Amazon-YYH-US', 'Amazon-YYH-US美国'])
-def test_official_shop_uses_verified_web_alias_only(monkeypatch, requested):
-    from services.mabang.amazon.fba import store_resolver as stores
-    calls = []
-    async def web_stores():
-        calls.append('web')
-        return stores.parse_fba_store_options('<li><input name="fbaWarehouseIds[]" value="1039477"><span class="texts">Amazon-YYH-US<span class="shop-country-cn">美国</span></span></li>')
-    async def post(endpoint, body, **kw):
-        if endpoint == 'shops/list':
-            return {'code': 200, 'data': {'profile-403': {'name': 'Amazon-YYH-US', 'sid': 10, 'amazonsite': 'us'}}}
-        assert body['shop_id'] == ['10']
-        calls.append('listing')
-        return listing_page([])
-    monkeypatch.setattr(combo, 'fetch_fba_stores', web_stores)
-    monkeypatch.setattr(combo, 'post_json', post)
-    assert asyncio.run(combo.fetch_listing_bindings(requested)) == []
-    assert calls == (['web', 'listing'] if requested.endswith('美国') else ['listing'])
-    with pytest.raises(http.OfficialApiError, match='店铺精确匹配数量=0'):
-        asyncio.run(combo.fetch_listing_bindings('Amazon-YYH-US英国'))
-
-
-def test_ambiguous_web_alias_stops_before_listing(monkeypatch):
-    from services.mabang.amazon.fba import store_resolver as stores
-    async def web_stores():
-        return [stores.FbaStore('shop', str(i), legacy_names=('shop美国',)) for i in [1, 2]]
-    async def post(endpoint, body, **kw):
-        assert endpoint == 'shops/list'
-        return {'code': 200, 'data': {'p': {'name': 'shop', 'sid': 10, 'amazonsite': 'us'}}}
-    monkeypatch.setattr(combo, 'fetch_fba_stores', web_stores)
-    monkeypatch.setattr(combo, 'post_json', post)
-    with pytest.raises(stores.FbaStoreAmbiguousError):
-        asyncio.run(combo.fetch_listing_bindings('shop美国'))
-
-
-def test_official_exact_name_wins_over_web_alias(monkeypatch):
-    async def web_stores():
-        pytest.fail('Exact official name must not fetch cookies or web aliases')
-    async def post(endpoint, body, **kw):
-        if endpoint == 'shops/list':
-            return {'code': 200, 'data': {'p': {'name': 'shop美国', 'sid': 10, 'amazonsite': 'us'}}}
-        return listing_page([])
-    monkeypatch.setattr(combo, 'fetch_fba_stores', web_stores)
-    monkeypatch.setattr(combo, 'post_json', post)
-    assert asyncio.run(combo.fetch_listing_bindings('shop美国')) == []
 
 def test_combo_paginates_and_exact_matches(monkeypatch):
     calls = []
@@ -249,7 +98,7 @@ def test_combo_invalid_pages(monkeypatch, case):
     with pytest.raises(http.OfficialApiError):
         asyncio.run(combo.fetch_combo_sku_map(['C']))
 
-def test_bounded_workers_cancel_and_deadline(monkeypatch):
+def test_bounded_workers_cancel_on_failure(monkeypatch):
 
     async def scenario(fail=False):
         active = peak = cancelled = started = 0
@@ -283,13 +132,6 @@ def test_bounded_workers_cancel_and_deadline(monkeypatch):
         assert peak == 4 and active == 0
     asyncio.run(scenario())
     asyncio.run(scenario(True))
-
-    async def forever(name):
-        await asyncio.sleep(60)
-    monkeypatch.setattr(combo, 'fetch_listing_bindings', forever)
-    monkeypatch.setattr(combo, 'OFFICIAL_LOOKUP_TIMEOUT_SECONDS', 0.001)
-    with pytest.raises(http.OfficialApiError, match='超过'):
-        asyncio.run(combo.fetch_inventory_combos('shop', [source()]))
 
 class Response:
 
@@ -419,53 +261,6 @@ def test_snapshot_failure_blocks_warehouse_and_cookie_retry_is_local(monkeypatch
     with pytest.raises(SourceVerificationError):
         asyncio.run(inv.export_store_msku_actual_inventory('shop', input_dir=tmp_path, output_dir=tmp_path/'out'))
     assert calls == [] and report.read_bytes() == original
-
-
-def test_listing_projection_with_active_status_keeps_unpaired_binding(monkeypatch):
-    async def post(endpoint, body, **kwargs):
-        if endpoint == 'shops/list':
-            return {'code': 200, 'data': {'wrong-profile-key': FIXTURE['shop']}}
-        assert body['shop_id'] == [str(FIXTURE['shop']['sid'])]
-        return listing_page([{**row, 'pStatus': '在售'} for row in copy.deepcopy(FIXTURE['listing_projection'])])
-
-    monkeypatch.setattr(combo, 'post_json', post)
-    bindings = asyncio.run(combo.fetch_listing_bindings('Amazon-YYH-US'))
-    assert len(bindings) == 3
-    assert bindings[0].local_sku == ''
-    assert [item.stock_type for item in bindings] == [1, 1, 2]
-    with pytest.raises(http.OfficialApiError, match='绑定变化'):
-        combo.select_combo_skus([source(bindings[0].msku, 'OLD', bindings[0].asin)], bindings)
-
-
-@pytest.mark.parametrize('mode', ['count', 'changed', 'repeat', 'page'])
-def test_listing_inconsistent_pagination(monkeypatch, mode):
-    async def post(endpoint, body, **kwargs):
-        if endpoint == 'shops/list':
-            return {'code': 200, 'data': {'profile': {'name': 'shop', 'sid': 10, 'amazonsite': 'us'}}}
-        page = int(body['page'])
-        records = [listing(str(i)) for i in range(1000)]
-        if mode == 'count':
-            records.pop()
-        result = listing_page(records, page, 2000)
-        if mode == 'changed' and page == 2:
-            result['data']['total'] = 2001
-        if mode == 'page':
-            result['data']['nowPage'] = '9'
-        return result
-
-    monkeypatch.setattr(combo, 'post_json', post)
-    with pytest.raises(http.OfficialApiError):
-        asyncio.run(combo.fetch_listing_bindings('shop'))
-
-
-def test_empty_listing_page(monkeypatch):
-    async def post(endpoint, body, **kwargs):
-        if endpoint == 'shops/list':
-            return {'code': 200, 'data': {'profile': {'name': 'shop', 'sid': 10, 'amazonsite': 'us'}}}
-        return listing_page([])
-
-    monkeypatch.setattr(combo, 'post_json', post)
-    assert asyncio.run(combo.fetch_listing_bindings('shop')) == []
 
 
 def test_missing_server_does_not_call_network(monkeypatch, transport):

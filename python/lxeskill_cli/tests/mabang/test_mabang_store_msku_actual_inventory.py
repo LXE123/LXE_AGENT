@@ -28,7 +28,7 @@ def _stock_xlsx_bytes(rows: list[dict]) -> bytes:
 
 
 def test_old_and_clean_store_names_preserve_existing_file_identity(monkeypatch, tmp_path):
-    from services.mabang.amazon.fba import combo_sku as combo, store_resolver as stores
+    from services.mabang.amazon.fba import combo_sku, sku_catalog
     from services.mabang.amazon.fba import store_msku_sales_analysis as sales
     from services.mabang.amazon.fba import store_msku_replenishment as repl
     from services.mabang.amazon.fba.replenishment_template import get_template
@@ -40,13 +40,6 @@ def test_old_and_clean_store_names_preserve_existing_file_identity(monkeypatch, 
         row.update({'MSKU': f'M{index}', '父ASIN': 'P', 'ASIN': 'A', '本地SKU': 'S', '商品链接': 'https://www.amazon.com/dp/A', '7天销量': 7, '14天销量': 14, '30天销量': 30, '90天销量': 90, '计划入库': 0})
         _write_xlsx(tmp_path/'source'/f'20260907090{index}-{name}_店铺MSKU数据.xlsx', [row], columns=[*inv.SOURCE_COLUMNS, '90天销量', '计划入库', '单品重量(g)(cm)'])
 
-    async def web_stores():
-        return stores.parse_fba_store_options('<li><input name="fbaWarehouseIds[]" value="1039477"><span class="texts">Amazon-YYH-US<span class="shop-country-cn">美国</span></span></li>')
-    async def post(endpoint, body, **kwargs):
-        if endpoint == 'shops/list':
-            return {'code': 200, 'data': {'profile': {'name': names[0], 'sid': 10, 'amazonsite': 'us'}}}
-        assert endpoint == 'listings/search' and body['shop_id'] == ['10']
-        return {'code': 200, 'data': {'list': [{'platformSku': f'M{i}', 'asin': 'A', 'stockSku': 'S', 'stockType': 1, 'shopIds': '10', 'amazonsite': 'us'} for i in range(2)], 'total': 2, 'nowPage': 1, 'totalPage': 1}}
     stock_path = tmp_path/'stock.xlsx'
     stock_path.write_bytes(_stock_xlsx_bytes([{'库存SKU编号': 'S', '可用库存量': 100}]))
     async def search(skus):
@@ -54,8 +47,12 @@ def test_old_and_clean_store_names_preserve_existing_file_identity(monkeypatch, 
         return '', 'synthetic-search-token'
     async def download(**kwargs):
         return stock_path
-    monkeypatch.setattr(combo, 'fetch_fba_stores', web_stores)
-    monkeypatch.setattr(combo, 'post_json', post)
+
+    async def unexpected_query(endpoint, *args, **kwargs):
+        pytest.fail(f"Verified inventory queried {endpoint} again")
+
+    monkeypatch.setattr(combo_sku, 'post_json', unexpected_query)
+    monkeypatch.setattr(sku_catalog, 'post_json', unexpected_query)
     monkeypatch.setattr(inv, 'search_warehouse_stock', search)
     monkeypatch.setattr(inv, 'download_warehouse_stock_xlsx', download)
     template = get_template('默认')

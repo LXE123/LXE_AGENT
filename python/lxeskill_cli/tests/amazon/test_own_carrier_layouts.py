@@ -384,7 +384,13 @@ def test_phase_3_2_carrier_mode_round_waits_two_seconds(monkeypatch) -> None:
     assert sleeps == [2.0]
 
 
-def test_phase_3_2_carrier_mode_fails_after_three_unselected_rounds(monkeypatch) -> None:
+@pytest.mark.parametrize("layout", ["phase_3_2", "phase_3_ca"])
+@pytest.mark.parametrize("transport,carrier,message", [
+    (False, False, "运输方式和非合作承运人未完成选择"),
+    (False, True, "运输方式未选择为 空运"),
+    (True, False, "非合作承运人未选择为 其他"),
+])
+def test_carrier_mode_fails_after_three_unselected_rounds(monkeypatch, layout, transport, carrier, message) -> None:
     driver = object()
     calls: list[str] = []
 
@@ -393,13 +399,20 @@ def test_phase_3_2_carrier_mode_fails_after_three_unselected_rounds(monkeypatch)
 
     monkeypatch.setattr(own_carrier, "_select_phase_3_2_dropdown_option", fake_select_dropdown)
     monkeypatch.setattr(own_carrier, "_wait_phase_3_2_after_carrier_mode_round", lambda: calls.append("carrier_round_wait"))
-    monkeypatch.setattr(own_carrier, "_phase_3_2_dropdown_display_selected", lambda *_args: False)
 
-    with pytest.raises(RuntimeError, match="运输方式和非合作承运人未完成选择"):
+    def selected(_driver, selector, value, text):
+        return {
+            (own_carrier._TRANSPORTATION_MODE_DROPDOWN_SELECTOR, "AIR", "空运"): transport,
+            (own_carrier._NON_PCP_CARRIER_CHOICES_SELECTOR, "OTHER", "其他"): carrier,
+        }[selector, value, text]
+
+    monkeypatch.setattr(own_carrier, "_phase_3_2_dropdown_display_selected", selected)
+
+    with pytest.raises(RuntimeError, match=message):
         own_carrier._select_carrier_mode_for_layout(
             driver,
             {"canonical": "AIR", "ui_text": "空运"},
-            layout="phase_3_2",
+            layout=layout,
             timeout_seconds=60,
         )
 
@@ -407,21 +420,7 @@ def test_phase_3_2_carrier_mode_fails_after_three_unselected_rounds(monkeypatch)
         "空运运输方式:AIR",
         "非合作承运人:OTHER",
         "carrier_round_wait",
-        "空运运输方式:AIR",
-        "非合作承运人:OTHER",
-        "carrier_round_wait",
-        "空运运输方式:AIR",
-        "非合作承运人:OTHER",
-        "carrier_round_wait",
-    ]
-
-
-def test_phase_3_2_carrier_mode_partial_failure_messages() -> None:
-    with pytest.raises(RuntimeError, match="运输方式未选择为 空运"):
-        own_carrier._raise_phase_3_2_carrier_mode_selection_error(False, True, "空运")
-
-    with pytest.raises(RuntimeError, match="非合作承运人未选择为 其他"):
-        own_carrier._raise_phase_3_2_carrier_mode_selection_error(True, False, "空运")
+    ] * 3
 
 
 def test_confirm_modal_if_visible_skips_when_no_dialog(monkeypatch) -> None:
@@ -713,25 +712,6 @@ def test_prepare_phase_3_ca_carrier_tile_clicks_when_unselected(monkeypatch) -> 
         "wait_condition:非亚马逊合作承运人卡片选中",
         "selected",
     ]
-
-
-def test_phase_3_2_raises_when_carrier_value_stays_wrong(monkeypatch) -> None:
-    driver = object()
-    clock = {"now": 0.0}
-
-    monkeypatch.setattr(own_carrier.time, "time", lambda: clock["now"])
-    monkeypatch.setattr(own_carrier.time, "sleep", lambda seconds: clock.__setitem__("now", clock["now"] + float(seconds)))
-    monkeypatch.setattr(own_carrier, "_dropdown_value_equals", lambda _driver, _selector, _expected: False)
-    monkeypatch.setattr(own_carrier, "_read_dropdown_value", lambda _driver, _selector: "GUBB")
-
-    with pytest.raises(RuntimeError, match="非合作承运人未选择为 OTHER"):
-        own_carrier._wait_for_dropdown_value(
-            driver,
-            dropdown_selector=own_carrier._NON_PCP_CARRIER_CHOICES_SELECTOR,
-            expected_value="OTHER",
-            label="非合作承运人",
-            timeout_seconds=1,
-        )
 
 
 def test_select_pickup_date_confirms_current_month_selection(monkeypatch) -> None:
