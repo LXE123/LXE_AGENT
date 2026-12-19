@@ -710,8 +710,6 @@ const converters: Readonly<Record<string, FeishuMessageConverter>> = {
   system: async (content) => none(`[System message] ${firstText(content) || readableJson(content)}`),
 };
 
-export const FEISHU_CONVERTER_TYPES = Object.freeze(Object.keys(converters));
-
 export const convertFeishuMessage = async (
   snapshot: FeishuMessageSnapshot,
   context: FeishuMessageConverterContext = {},

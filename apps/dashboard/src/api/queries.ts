@@ -226,23 +226,6 @@ export function flattenSessionPages(
   };
 }
 
-export function useSessionDetailQuery(sessionId: string, before: string | undefined, enabled = true) {
-  const pageKey = before ?? "latest";
-  return useQuery({
-    queryKey: dashboardQueryKeys.sessions.detail(sessionId, pageKey),
-    queryFn: () => callDashboard({
-      operation: "sessions.detail",
-      input: {
-        session_id: sessionId,
-        message_limit: SESSION_MESSAGE_PAGE_LIMIT,
-        ...(before === undefined ? {} : { message_before: before }),
-      },
-    }),
-    enabled: enabled && Boolean(sessionId),
-    staleTime: ACTIVE_DATA_STALE_TIME_MS,
-  });
-}
-
 export function useSessionConversationQuery(sessionId: string, enabled = true, suppliedController?: ConversationDisplayController) {
   const queryClient = useQueryClient();
   const [ownedController] = useState(() => new ConversationDisplayController());

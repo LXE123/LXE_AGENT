@@ -166,10 +166,6 @@ function parseLegacyPermission(
   };
 }
 
-export function parseServerDevicePermission(value: unknown, deviceId: string, verifiedAt: number): DesktopCloudPermissionSnapshot {
-  return parseLegacyPermission(value, deviceId, verifiedAt);
-}
-
 function parseV2Profile(value: unknown) {
   if (value === null) {
     return { permission_profile: null, profile_revision: 0, profile_labels: {} };

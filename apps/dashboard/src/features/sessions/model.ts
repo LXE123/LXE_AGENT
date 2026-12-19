@@ -31,10 +31,6 @@ export function normalizeSessionList(payload: SessionListPayload, pageSize: numb
   };
 }
 
-export function shortId(value: string): string {
-  return value.length > 12 ? `${value.slice(0, 8)}...${value.slice(-4)}` : value;
-}
-
 export function groupSidebarSessions(
   sessions: SessionPayload[],
   searching: boolean,

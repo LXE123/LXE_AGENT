@@ -303,11 +303,6 @@ export class SkillCatalog {
     this.onChanged?.(this.generation);
   }
 
-  sourceRoots(): string[] {
-    return [...new Set([this.repositorySkillsRoot, this.userSkillsRoot,
-      ...(this.sharedSkillsRoot ? [this.sharedSkillsRoot] : [])].map(skillPathKey))];
-  }
-
   entries(): SkillCatalogEntry[] {
     return structuredClone(this.catalogEntries);
   }
