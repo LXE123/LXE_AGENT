@@ -1,0 +1,4 @@
+interface:
+  display_name: "飞跨浏览器"
+  short_description: "在 Windows 和 macOS 上接管飞跨店铺，执行网页脚本、截图和下载"
+  default_prompt: "使用 $feikua-browser 检查飞跨环境，列出当前已打开的店铺。"
