@@ -10,3 +10,15 @@ export function withoutRetiredAgentTraceEnvironment(source: Environment): Enviro
   for (const name of RETIRED_AGENT_TRACE_VARIABLES) delete environment[name];
   return environment;
 }
+
+/** Keep bot credentials and card settings in the process that owns the channel. */
+export function agentRuntimeEnvironment(source: Environment, bootId: string): Environment {
+  const environment: Environment = {};
+  for (const [key, value] of Object.entries(source)) {
+    const name = key.toUpperCase();
+    if (name.startsWith("FEISHU_") || name === "LXE_FEISHU_GATEWAY_ENABLED" || name === "LXE_GATEWAY_ID") continue;
+    environment[key] = value;
+  }
+  environment.LXE_GATEWAY_ID = bootId;
+  return environment;
+}

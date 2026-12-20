@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { startDesktopPipe } from "@lxe/desktop-protocol/local-pipe-server";
 import { pipeRecord } from "@lxe/desktop-protocol/local-pipe";
 import { IMAGE_CREDENTIAL_METHOD, IMAGE_CREDENTIAL_PIPE, IMAGE_CREDENTIAL_TOKEN, BAILIAN_CREDENTIAL_METHOD, VIDEO_CREDENTIAL_PIPE, VIDEO_CREDENTIAL_TOKEN } from "@lxe/desktop-protocol";
@@ -58,7 +58,7 @@ import {
   resolveDataServerRuntimeEnvironment,
   withoutDataServerEnvironment,
 } from "../cloud/data-server-policy";
-import { withoutRetiredAgentTraceEnvironment } from "./runtime-environment-policy";
+import { agentRuntimeEnvironment, withoutRetiredAgentTraceEnvironment } from "./runtime-environment-policy";
 
 class SplitGatewayStorage implements DirectGatewayStorage {
   constructor(
@@ -269,7 +269,8 @@ export class DesktopGateway {
     const feishu = loadFeishuConfig(environment);
     const allowedSkillTypes = this.options.allowedSkillTypes();
     let composition: DirectGatewayComposition | undefined;
-    const agentEnvironment = { ...environment };
+    const bootId = randomUUID().replaceAll("-", "");
+    const agentEnvironment = agentRuntimeEnvironment(environment, bootId);
     const activeRun = (sessionId: string) => composition?.parts.scheduler.activeRun(sessionId);
     const hostMcpServers = (this.options.hostMcpServers ?? []).map(register => register(activeRun));
     const runtime = new ProcessAgentRuntime({
@@ -338,6 +339,7 @@ export class DesktopGateway {
     store.start(join(this.options.paths.dataRoot, "attachments", "pasted-text"));
     const splitStorage = new SplitGatewayStorage(store, runtime);
     composition = createDirectGatewayComposition({
+      bootId,
       projectRoot: this.options.paths.dataRoot,
       defaultWorkspace: () => resolveWorkspaceContext(this.options.config.state().workspace_root),
       environment,

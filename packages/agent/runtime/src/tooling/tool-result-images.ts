@@ -27,7 +27,7 @@ export async function normalizeToolResultImages(content: JsonObject[], signal: A
         throw new Error("invalid tool image Base64 data: expected a non-empty Base64 source with valid padding");
       }
       const bytes = Buffer.from(data, "base64");
-      const prepared = await processor.process(bytes, "read");
+      const prepared = await processor.process(bytes);
       signal.throwIfAborted();
       if (prepared.bytes === bytes) {
         // metadata() only reads headers. Decode the full image before trusting passthrough bytes.

@@ -1,4 +1,4 @@
-import type { InboundEvent, JsonObject } from "@lxe/protocol";
+import type { AgentJob, InboundEvent, JsonObject } from "@lxe/protocol";
 import type { OutboundRequest } from "../state/models";
 
 export type InboundSink = (event: InboundEvent) => Promise<void>;
@@ -11,6 +11,7 @@ export class ChannelStartupAbortedError extends Error {
 
 export interface ChannelAdapter {
   readonly platform: string;
+  readonly responseStream?: NonNullable<AgentJob["response_stream"]>;
   handleOutbound(request: OutboundRequest): Promise<void>;
   setInboundSink?(sink: InboundSink): void;
   start?(): Promise<void>;
@@ -41,6 +42,10 @@ export class ChannelRegistry {
 
   keys(): string[] {
     return [...this.adapters.keys()];
+  }
+
+  responseStreamFor(platform: string): AgentJob["response_stream"] {
+    return this.adapters.get(platform.trim())?.responseStream;
   }
 
   wireInbound(sink: InboundSink): void {

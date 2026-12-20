@@ -26,7 +26,7 @@ Dashboard 修改模型、thinking 或技能配置不会改写已开始的快照�
 
 Runtime 加载会话历史，再追加本轮用户输入。入口诊断独立放在 `AgentJob.diagnostics`；Runtime 通过 [`withTurnContext()`](../../../packages/agent/runtime/src/engine/system-events.ts) 把诊断说明合入本轮 user message 后持久化，字段值始终作为数据处理。
 
-用户消息及之后每条有效 steering 都作为独立 user message 追加，保证 replay 与执行时的顺序一致。飞书普通 turn best-effort 设置 typing；桌面、飞书和 CLI 按响应路由创建 `FinalAnswerStreamer`，并初始化 turn/tool/skill usage；本轮用量只结算一次。
+用户消息及之后每条有效 steering 都作为独立 user message 追加，保证 replay 与执行时的顺序一致。任务带有有效的 `response_route_id` 和 `response_stream` 时，Runtime 创建 `FinalAnswerStreamer`，按该轮的 `tool_use_mode` 发送工具进度。仅指定路由的任务直接交付最终答复或错误。每轮都初始化 turn/tool/skill usage 并只结算一次。
 
 宿主通过 `runtime.on(name, (event, ctx) => ...)` 订阅 Runtime 实例的事件，调用返回的函数即可取消本次订阅。Runtime 按注册顺序逐个等待处理函数完成。如果某个订阅者抛错，Runtime 记录实际错误并继续。`ctx` 提供当前的 `sessionId`、`turnId`、工作区、平台和取消信号。
 

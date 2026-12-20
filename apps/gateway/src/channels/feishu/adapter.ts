@@ -72,6 +72,10 @@ const messageItems = (response: JsonObject, operation: string): Record<string, u
 
 export class FeishuAdapter implements ChannelAdapter {
   readonly platform = "feishu";
+  get responseStream() {
+    return { tool_use_mode: this.options.config.cardDisplay.toolUseMode };
+  }
+
   private inboundSink: InboundSink | undefined;
   private sdk: FeishuSdkServices | undefined;
   private cardkit: FeishuCardKit | undefined;

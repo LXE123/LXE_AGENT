@@ -84,6 +84,7 @@ const finalCard = (
 }, loadFeishuConfig(toolSteps.length > 0 ? { FEISHU_TOOL_USE_MODE: "full" } : {}).cardDisplay);
 
 interface SetupOptions {
+  toolUseMode?: string;
   failStart?: boolean;
   hangStart?: boolean;
   hangStop?: boolean;
@@ -163,6 +164,7 @@ const setup = (options: SetupOptions = {}) => {
     config: loadFeishuConfig({
       FEISHU_APP_ID: "cli_test",
       FEISHU_APP_SECRET: "secret",
+      FEISHU_TOOL_USE_MODE: options.toolUseMode,
       ...(options.rawDump ? { LOCAL_LOGS_ENABLED: "1" } : {}),
       ...(options.projectRoot ? { LXE_DATA_ROOT: join(options.projectRoot, "var") } : {}),
     }),
@@ -661,6 +663,10 @@ describe("FeishuAdapter lifecycle and delivery", () => {
     ]);
     expect(result).toBe("stopped");
     expect(state.calls).toContain("stop:true");
+  });
+
+  test.each(["off", "on", "full"])("requests the configured %s tool display for live replies", toolUseMode => {
+    expect(setup({ toolUseMode }).adapter.responseStream).toEqual({ tool_use_mode: toolUseMode });
   });
 
   test("validates outbound shapes and delegates stream, card, typing and files", async () => {

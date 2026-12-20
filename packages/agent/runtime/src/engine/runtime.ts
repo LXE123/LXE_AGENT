@@ -120,7 +120,6 @@ export interface TypeScriptAgentRuntimeOptions {
   display?: {
     model: string;
     contextWindowTokens: number;
-    toolUseMode: "off" | "on" | "full";
   };
   services?: Array<{
     start(registry: ToolRegistry): Promise<void>;
@@ -334,8 +333,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
     });
     const turnPlatform = String(job.source.platform ?? session.source.platform ?? "").trim();
     const userIdentity = { platform: turnPlatform, userId: String(job.user_id ?? "") };
-    const finalAnswerStreamer = job.response_route_id
-      && (turnPlatform === "feishu" || turnPlatform === "desktop" || turnPlatform === "cli")
+    const finalAnswerStreamer = job.response_route_id && job.response_stream
       ? new FinalAnswerStreamer({
           sessionId: job.session_id,
           turnId: job.job_id,
@@ -349,12 +347,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
             model: descriptor?.model ?? this.options.display.model,
             contextWindowTokens: descriptor?.contextWindowTokens ?? this.options.display.contextWindowTokens,
           } : {}),
-          // Desktop owns its own expandable tool-result presentation. Do not
-          // let the Feishu card setting strip successful results from the
-          // local live view; other channels keep their configured behaviour.
-          toolUseMode: turnPlatform === "desktop"
-            ? "full"
-            : (this.options.display?.toolUseMode ?? "on"),
+          toolUseMode: job.response_stream.tool_use_mode,
         })
       : undefined;
     const appendTurnMessage = async (message: RuntimeMessage, reason: string, title?: string, toolDisplay?: ToolResultDisplay) => {

@@ -188,6 +188,39 @@ describe("direct Gateway composition", () => {
     await composition.stop();
   });
 
+  test("selects the current adapter's stream policy for each turn in the same session", async () => {
+    const root = mkdtempSync(join(tmpdir(), "lxe-channel-stream-"));
+    roots.push(root);
+    const received: AgentJob[] = [];
+    const composition = createDirectGatewayComposition({
+      projectRoot: root, defaultWorkspace: () => testWorkspace, storage: storage(),
+      bindingsPath: join(root, "sessions.json"),
+      channels: [
+        { platform: "custom", responseStream: { tool_use_mode: "off" }, handleOutbound: async () => {} },
+        new FakeChannelAdapter("plain"),
+      ],
+      runtime: {
+        isReady: true, start: async () => {}, stop: async () => {},
+        runTurn: async value => {
+          received.push(value);
+          return { status: "completed", reply: "ok", input_tokens: 1, output_tokens: 1, tool_calls: 0, remaining_steering: [] };
+        },
+      },
+    });
+    try {
+      await composition.start();
+      for (const platform of ["custom", "desktop", "plain"]) {
+        await composition.parts.scheduler.enqueue({
+          ...job(), job_id: platform, source: { platform }, response_stream: { tool_use_mode: "on" },
+        });
+        await waitFor(() => !composition.parts.scheduler.hasInflightJobs());
+      }
+      expect(received.map(value => value.response_stream)).toEqual([
+        { tool_use_mode: "off" }, { tool_use_mode: "full" }, undefined,
+      ]);
+    } finally { await composition.stop(); }
+  });
+
   test("uses the Runtime port as the live readiness source for ingress, health, and dispatch", async () => {
     const root = mkdtempSync(join(tmpdir(), "lxe-direct-readiness-"));
     roots.push(root);

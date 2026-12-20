@@ -9,12 +9,15 @@ Channel adapter 隔离平台 SDK 与 Agent 核心。Gateway 只接受统一 `Inb
 [`ChannelAdapter`](/apps/gateway/src/channels/registry.ts) 暴露最小端口：
 
 - `platform`：稳定平台 key，用于 registry 和 response route。
+- `responseStream` 决定是否实时更新回复。省略时只发最终答复。启用后，`tool_use_mode` 决定工具过程的可见程度，`off` 隐藏、`on` 显示摘要、`full` 包含结果详情。
 - `setInboundSink()`：注册统一入站回调。
 - `start()` / `stop()`：可选、幂等生命周期。
 - `handleOutbound()`：处理标准出站 action。
 - `health()`：返回不含密钥的动态状态。
 
 `ChannelRegistry` 拒绝重复 platform，按注册顺序启动、逆序停止。启动失败时会回滚已经登记的 adapter；即使失败发生在 adapter 部分绑定资源之后，也会调用其 stop。stop 与 start 竞态通过 generation 阻止晚到启动复活。
+
+Gateway 每次派发任务时从当前渠道读取 `responseStream`，写入 `AgentJob.response_stream`。飞书适配器读取 `FEISHU_TOOL_USE_MODE`，桌面会话请求完整工具结果。独立 CLI 自行请求摘要。工具展示级别不改变工具权限或执行结果。
 
 ## 入站链路
 
