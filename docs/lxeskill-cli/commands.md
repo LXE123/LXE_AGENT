@@ -158,6 +158,7 @@ $ lxeskill help common
   feikua store status  查询飞跨店铺状态。对已运行的实例验证 Selenium 连接，首次按需下载驱动，不启动店铺。
   feikua store open    打开或复用指定飞跨店铺并验证 Selenium 连接。无法确认身份时保留窗口。
   feikua store close   仅在用户明确要求关闭时停止已确认的飞跨自动化店铺。
+  feikua script run    在已运行的飞跨店铺执行浏览器脚本，保留店铺并归档下载和截图。
 
 浏览器操作：
   browser store       管理紫鸟店铺浏览器
@@ -244,6 +245,29 @@ lxeskill feikua store close --shop-id <ID>
 若手动打开的窗口没有可用调试端口，或实际进程与主控状态不一致，先让用户核实并处理原窗口。CLI 不会强制重启。若启动成功后驱动下载失败，保留已有窗口并用 `status` 重试即可。`close` 只对身份、进程和调试端口都已核实的实例发出一次停止请求，并复核退出状态。
 
 驱动按实际 Chromium 版本的前三段匹配，在首次接管时通过 Selenium Manager 从 Google 按需下载。下载失败时按同一构建号从 [Chrome for Testing 官方源](https://github.com/GoogleChromeLabs/chrome-for-testing#json-api-endpoints) 直连重试，成功时 `manager_error` 保留首次失败原因。驱动保存在 `<数据目录>/feikua/webdriver/`，按平台和版本复用。没有持久化店铺与端口的映射，也不使用紫鸟的驱动目录。
+
+### 在已运行的飞跨店铺执行脚本
+
+`feikua script run` 与紫鸟的 `browser script run` 共用 Node.js 控制脚本和 Selenium 页面操作。先用 `store status` 确认店铺可接管，并在店铺窗口打开目标网页。只有飞跨检测页时，先按提示完成检测。脚本命令需要 LXE 会话，只连接已运行的店铺，退出后保留窗口。独立安装 CLI 时，确保 PATH 能找到 Node.js。控制脚本拥有本地进程权限，只运行可信文件。
+
+```bash
+lxeskill feikua script run --shop-id <ID> --script-file workflow.js
+lxeskill feikua script run --name "示例店铺" --tab-host seller.example.com --script-file workflow.js --params-file params.json --timeout-sec 120
+```
+
+按店铺 ID 或唯一全名指定店铺。省略 `--tab-host` 时选择唯一的 HTTP(S) 网页，只有在没有普通网页时才接受唯一的 `about:blank`。指定主机名时精确匹配，省略协议、端口和路径。匹配多个标签时保留一个目标页再执行。检测页、扩展页和已识别的验证码页均不能作为脚本起点。
+
+`workflow.js` 是异步函数体，直接使用 `await` 和 `return`。例如读取网页标题并保存一张截图。
+
+```js
+const title = await browser.evaluate(() => document.title);
+const screenshot = await browser.screenshot();
+return { title, screenshot };
+```
+
+- `params` 来自可选的 JSON 对象文件，默认值为 `{}`。`browser.navigate(url)` 切换页面，`browser.evaluate(fn, args)` 和 `browser.runScriptFile(path, args)` 执行页面脚本。`browser.uploadFile(selector, path)` 选择本地文件。页面脚本与上传文件的相对路径均从控制脚本所在目录解析。
+- 用 `await browser.download(() => browser.runScriptFile("./download.js", params))` 等待一个文件。回调期间，飞跨店铺浏览器的下载临时指向本次独立目录，结束时恢复默认设置。避免同一店铺的其他标签同时下载。若关闭店铺时出现下载确认框，先核对下载状态，再决定是否退出。
+- `data.result` 是脚本返回的 JSON 值，`files` 汇总 `data.downloads` 和 `data.screenshots`。文件归档到 `feikua_store_agent` 数据集，按会话和运行隔离。默认时限 180 秒，可调范围 1～600 秒。报错或超时后，先核对已执行的操作，再决定是否重试。
 
 ## 维护这份手册
 

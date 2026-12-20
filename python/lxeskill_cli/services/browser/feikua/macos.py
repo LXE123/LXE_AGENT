@@ -46,6 +46,14 @@ def _attribute(node, attr: bytes, expected_type):
         _release(key)
 
 
+def _string(node, attr: bytes) -> str:
+    with _attribute(node, attr, _string_type()) as value:
+        buf = c.create_string_buffer(8192)
+        if not _text(value, buf, len(buf), _utf8):
+            raise FeikuaError("window_unavailable", f"CFStringGetCString failed for {attr.decode()}")
+        return buf.value.decode("utf-8")
+
+
 def titles(pid: int) -> list[str]:
     if not trusted():
         raise FeikuaError("accessibility_required", "请在 macOS 辅助功能中授权运行 LXE 的应用。")
@@ -56,11 +64,10 @@ def titles(pid: int) -> list[str]:
     try:
         with _attribute(app, b"AXWindows", _array_type()) as windows:
             for i in range(_count(windows)):
-                with _attribute(_item(windows, i), b"AXTitle", _string_type()) as title:
-                    buf = c.create_string_buffer(8192)
-                    if not _text(title, buf, len(buf), _utf8):
-                        raise FeikuaError("window_unavailable", "CFStringGetCString failed for AXTitle")
-                    result.append(buf.value.decode("utf-8"))
+                node = _item(windows, i)
+                # Chromium also lists transient download bubbles as AXUnknown.
+                if _string(node, b"AXSubrole") == "AXStandardWindow":
+                    result.append(_string(node, b"AXTitle"))
         return result
     finally:
         _release(app)

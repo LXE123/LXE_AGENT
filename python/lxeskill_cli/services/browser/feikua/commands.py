@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
 import subprocess
 import time
@@ -64,13 +65,20 @@ class StoreSession:
             raise FeikuaError("store_changed", "飞跨店铺进程、状态或调试端点发生变化。")
         return shop
 
-    def probe(self, process: Process, action: str) -> dict:
+    @contextmanager
+    def connection(self, process: Process):
         instance = endpoint(process.debug)
         binary = driver.resolve_driver(instance.version)
-        self.verify(process, instance)
-        with driver.attached(binary, process.debug) as browser:
-            page = _page(browser)
         shop = self.verify(process, instance)
+        with driver.attached(binary, process.debug) as browser:
+            if endpoint(process.debug) != instance:
+                raise FeikuaError("store_changed", "连接期间飞跨调试端点发生变化。")
+            yield browser, shop, instance, binary
+        self.verify(process, instance)
+
+    def probe(self, process: Process, action: str) -> dict:
+        with self.connection(process) as (browser, shop, instance, binary):
+            page = _page(browser)
         return _result(shop, process, True, action=action, page=page, chromium_version=instance.version,
                        driver_version=binary.version, driver_cached=binary.cached,
                        **({"manager_error": binary.manager_error} if binary.manager_error else {}))
@@ -150,6 +158,26 @@ class StoreSession:
         return self.probe(process, "reused" if action == "open" else "status")
 
 
+@contextmanager
+def locked_store(selector: dict[str, str]):
+    """Resolve names before locking so --name and --shop-id serialize together."""
+    initial = snapshot()
+    client = Client(initial.port)
+    shop = resolve(client.stores(), **selector)
+    if initial.system == "Darwin":
+        from .macos import trusted
+
+        if not trusted():
+            raise FeikuaError("accessibility_required", "请在 macOS 辅助功能中授权运行 LXE 的应用。")
+    key = hashlib.sha256(shop.shop_id.encode()).hexdigest()[:24]
+    lock = state_root() / "tmp" / "lxeskill" / f"feikua-{key}.lock"
+    try:
+        with interprocess_lock(lock, timeout_seconds=0):
+            yield StoreSession(initial, client, shop)
+    except InterProcessLockTimeout as exc:
+        raise FeikuaError("store_busy", diagnostic(exc)) from exc
+
+
 def execute(action: str, arguments: dict) -> dict:
     fields = {"doctor": (), "list": ("keyword",), "open": ("name", "shop_id"),
               "close": ("name", "shop_id"), "status": ("name", "shop_id")}
@@ -159,6 +187,9 @@ def execute(action: str, arguments: dict) -> dict:
     if action not in ("list", "doctor") and len(arguments) != 1:
         raise FeikuaError("invalid_arguments", "请提供 --shop-id 或 --name，且只提供一个。")
     try:
+        if action not in ("list", "doctor"):
+            with locked_store(arguments) as session:
+                return session.run(action)
         initial = snapshot()
         client = Client(initial.port)
         shops = client.stores()
@@ -172,23 +203,8 @@ def execute(action: str, arguments: dict) -> dict:
             return {"platform": initial.system, "api_available": True, "store_count": len(shops),
                     "accessibility_trusted": accessibility, "driver": info,
                     "ready": accessibility is not False and info["manager_available"]}
-        if action == "list":
-            keyword = arguments.get("keyword", "").casefold()
-            stores = [s.summary() for s in shops if keyword in s.shop_name.casefold()]
-            return {"total": len(stores), "stores": stores}
-
-        shop = resolve(shops, **arguments)
-        if initial.system == "Darwin":
-            from .macos import trusted
-
-            if not trusted():
-                raise FeikuaError("accessibility_required", "请在 macOS 辅助功能中授权运行 LXE 的应用。")
-        key = hashlib.sha256(shop.shop_id.encode()).hexdigest()[:24]
-        lock = state_root() / "tmp" / "lxeskill" / f"feikua-{key}.lock"
-        try:
-            with interprocess_lock(lock, timeout_seconds=0):
-                return StoreSession(initial, client, shop).run(action)
-        except InterProcessLockTimeout as exc:
-            raise FeikuaError("store_busy", diagnostic(exc)) from exc
+        keyword = arguments.get("keyword", "").casefold()
+        stores = [s.summary() for s in shops if keyword in s.shop_name.casefold()]
+        return {"total": len(stores), "stores": stores}
     except (OSError, ValueError, WebDriverException, subprocess.SubprocessError) as exc:
         raise FeikuaError("feikua_environment", f"{type(exc).__name__}: {diagnostic(exc)}") from exc

@@ -1,4 +1,4 @@
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 import hashlib
 import io
@@ -11,7 +11,7 @@ from zipfile import ZipFile
 import pytest
 
 from lxeskill import cli
-from services.browser.feikua import client, commands, discovery, driver
+from services.browser.feikua import client, commands, discovery, driver, script
 from services.browser.feikua.client import Client, Endpoint, FeikuaError, Shop
 from services.browser.feikua.discovery import Process, Snapshot
 from shared.process_lock import interprocess_lock
@@ -59,7 +59,8 @@ def test_catalog_and_session_gate(api, capsys):
     assert cli.main(["list"]) == 0
     names = [entry["command"] for entry in json.loads(capsys.readouterr().out)["data"]["commands"]]
     assert {n for n in names if n.startswith("feikua ")} == {
-        "feikua doctor", "feikua store list", "feikua store status", "feikua store open", "feikua store close"}
+        "feikua doctor", "feikua store list", "feikua store status", "feikua store open", "feikua store close",
+        "feikua script run"}
     assert cli.main(["feikua", "store", "list", "--keyword", "25"]) == 0
     assert json.loads(capsys.readouterr().out)["data"] == {"total": 1, "stores": [A.summary()]}
     for verb in ("open", "close"):
@@ -171,6 +172,55 @@ def test_windows_owner_session_and_command_field(api, monkeypatch):
     assert live.find(B, [A, B]) == Q
     with pytest.raises(FeikuaError, match="多个飞跨浏览器"):
         replace(live, browsers=[P, replace(P, pid=8)]).find(A, [A, B])
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="uses macOS accessibility bindings")
+def test_mac_download_bubbles_are_not_store_windows(monkeypatch):
+    from services.browser.feikua import macos
+
+    windows = [("AXUnknown", "Recent Download History"), ("AXUnknown", ""),
+               ("AXStandardWindow", "店铺 A - Chromium"), ("AXStandardWindow", "店铺 B - Chromium")]
+    monkeypatch.setattr(macos, "trusted", lambda: True)
+    monkeypatch.setattr(macos, "_application", lambda pid: pid)
+    monkeypatch.setattr(macos, "_release", lambda ptr: None)
+    monkeypatch.setattr(macos, "_attribute", lambda *_: nullcontext(windows))
+    monkeypatch.setattr(macos, "_count", len)
+    monkeypatch.setattr(macos, "_item", lambda items, i: items[i])
+    monkeypatch.setattr(macos, "_string", lambda node, attr: node[0 if attr == b"AXSubrole" else 1])
+    assert macos.titles(P.pid) == ["店铺 A - Chromium", "店铺 B - Chromium"]
+    with pytest.raises(FeikuaError, match="标题不一致"):
+        replace(LIVE, system="Darwin").find(A, [A, B])
+
+
+@pytest.mark.parametrize("state,code", [
+    ("idle", "store_not_running"), ("manual", "store_unattachable"), ("opening", "store_unattachable"),
+])
+def test_scripts_never_change_store_lifecycle(api, state, code, tmp_path):
+    if state == "manual":
+        api.state = replace(LIVE, browsers=[replace(P, ports=()), Q])
+    else:
+        api.state = IDLE
+        api.shops = [replace(A, status=state), B]
+    with pytest.raises(FeikuaError) as exc:
+        with script.running_browser({"name": A.shop_name}, None, tmp_path):
+            pytest.fail("Unexpected script connection")
+    assert exc.value.code == code
+    assert not api.calls and not api.connections
+
+
+def test_script_uses_same_lock_as_close_and_rechecks_driver_identity(api, monkeypatch, tmp_path):
+    with commands.locked_store({"shop_id": A.shop_id}):
+        with pytest.raises(FeikuaError) as busy:
+            with script.running_browser({"name": A.shop_name}, None, tmp_path):
+                pytest.fail("Locked shop attached")
+    assert busy.value.code == "store_busy" and not api.connections
+    changed = replace(VERSION, instance="replacement")
+    monkeypatch.setattr(commands, "endpoint", Mock(side_effect=[VERSION, VERSION, changed]))
+    with pytest.raises(FeikuaError) as exc:
+        with script.running_browser({"name": A.shop_name}, None, tmp_path):
+            pytest.fail("Changed endpoint attached")
+    assert exc.value.code == "store_changed"
+    assert not api.calls and api.connections == [P.debug]
 
 
 def test_endpoint_checks_loopback_browser_identity(monkeypatch):
