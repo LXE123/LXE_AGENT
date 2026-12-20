@@ -1,5 +1,9 @@
+import { Tooltip } from "./tooltip";
+import { Spinner } from "./spinner";
+import { IconButton } from "./button";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, CornerDownLeft, ExternalLink, RotateCw } from "lucide-react";
+import { ICON } from "../icon-size";
 import { useUiText } from "../i18n";
 import "./browser-toolbar.css";
 
@@ -41,12 +45,14 @@ export function BrowserToolbar({ url, enabled, canGoBack, canGoForward, loading,
     <form className="browser-toolbar" aria-label={t.manualTools.browser}
       onSubmit={event => { event.preventDefault(); if (enabled && draft?.trim()) void run({ url: draft }); }}>
       <div className="browser-toolbar-history">
-        <button type="button" aria-label={t.manualTools.back} title={t.manualTools.back}
-          disabled={!enabled || !canGoBack} onClick={() => void run("back")}><ArrowLeft size={16} /></button>
-        <button type="button" aria-label={t.manualTools.forward} title={t.manualTools.forward}
-          disabled={!enabled || !canGoForward} onClick={() => void run("forward")}><ArrowRight size={16} /></button>
-        <button type="button" data-preview-refresh aria-label={t.filePreview.refresh} title={t.filePreview.refresh}
-          disabled={!enabled} onClick={() => void run("reload")}><RotateCw size={16} className={loading ? "is-loading" : undefined} /></button>
+        <IconButton size="sm" icon={ArrowLeft} label={t.manualTools.back}
+          disabled={!enabled || !canGoBack} onClick={() => void run("back")} />
+        <IconButton size="sm" icon={ArrowRight} label={t.manualTools.forward}
+          disabled={!enabled || !canGoForward} onClick={() => void run("forward")} />
+        <Tooltip content={t.filePreview.refresh}>
+          <button className="browser-toolbar-reload" type="button" data-preview-refresh aria-label={t.filePreview.refresh}
+            disabled={!enabled} onClick={() => void run("reload")}>{loading ? <Spinner size="md" /> : <RotateCw size={ICON.md} />}</button>
+        </Tooltip>
       </div>
       <div className="browser-toolbar-address" onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) setDraft(null);
@@ -71,16 +77,18 @@ export function BrowserToolbar({ url, enabled, canGoBack, canGoForward, loading,
             }
           }}
           onChange={event => { setDraft(event.target.value); setMessage(""); }} />
-        {editing && <button type="submit" aria-label={t.manualTools.go} title={t.manualTools.go}
-          disabled={!enabled || !draft.trim()} onMouseDown={event => event.preventDefault()}><CornerDownLeft size={14} /></button>}
+        {editing && <IconButton size="sm" icon={CornerDownLeft} className="browser-toolbar-go" type="submit" label={t.manualTools.go}
+          disabled={!enabled || !draft.trim()} onMouseDown={event => event.preventDefault()} />}
       </div>
       {(onOpenExternal || homePage) && <div className="browser-toolbar-actions">
-        {onOpenExternal && <button type="button" title={t.manualTools.openExternal} aria-label={t.manualTools.openExternal}
-          disabled={!url} onClick={() => onOpenExternal(url)}><ExternalLink size={16} /></button>}
-        {homePage && <button type="button" className="browser-toolbar-home" disabled={!enabled}
-          title={homePage.label} aria-label={homePage.label} onClick={() => void run({ url: homePage.url })}>
-          {homePage.icon}
-        </button>}
+        {onOpenExternal && <IconButton icon={ExternalLink} label={t.manualTools.openExternal}
+          disabled={!url} onClick={() => onOpenExternal(url)} />}
+        {homePage && <Tooltip content={homePage.label}>
+          <button type="button" className="browser-toolbar-home" disabled={!enabled}
+            aria-label={homePage.label} onClick={() => void run({ url: homePage.url })}>
+            {homePage.icon}
+          </button>
+        </Tooltip>}
       </div>}
     </form>
     {message && <div className="browser-toolbar-error" role="alert">{message}</div>}

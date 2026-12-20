@@ -153,6 +153,26 @@ test("use resolves the installed release and follows the Skills page's availabil
   expect(() => installer.useTarget(id, allowing(["replenishment"]))).toThrow("当前设备不允许使用「default」类型的技能");
 });
 
+test("team use reads the current installed task titles in order after checking availability", async () => {
+  const { root, skills, catalog, installer } = setup((_, version) => archive(version));
+  await installer.install(ticket("1.0.0"));
+  const files = new UserSkillFiles(catalog, root);
+  const resolve = () => installer.useTarget(id, () => files.list({}));
+  const dir = join(skills, "demo", "agents");
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, "lxe.yaml");
+  const one = "version: 1\ntasks:\n  - { id: report, title: 库容报告, summary: 生成报告 }\n";
+  writeFileSync(file, one);
+  expect(resolve()).toEqual({ name: "demo", tasks: [{ id: "report", title: "库容报告" }] });
+  writeFileSync(file, one + "  - { id: alert, title: 库容预警, summary: 设置阈值 }\n");
+  expect(resolve().tasks).toEqual([{ id: "report", title: "库容报告" }, { id: "alert", title: "库容预警" }]);
+  writeFileSync(file, "version: 1\ntasks: []");
+  expect(resolve()).toEqual({ name: "demo" });
+  writeFileSync(file, "version: 2\ntasks: []");
+  expect(resolve().tasksError).toContain("version");
+  expect(() => installer.useTarget(id, () => files.list({ allowedTypes: new Set(["other"]) }))).toThrow("当前设备不允许");
+});
+
 test("checking versions restores an interrupted directory replacement", async () => {
   const { skills, installer } = setup((_, v) => archive(v));
   await installer.install(ticket("1.0.0"));

@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
+import stat
 from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,6 +18,10 @@ from services.mabang.auth_constants import PRIVATE_HOST
 from services.mabang.export_common import clean_cell as _clean_cell
 from services.mabang.export_common import configured_text as _configured_text
 from shared.infra.net import erp_http_session, external_http_session
+from shared.filesystem import (
+    atomic_write_bytes, display_path, display_path_errors, ensure_dir, filesystem_path,
+    open_file, resolve_display_path,
+)
 from shared.datasets import dataset_dir
 
 from .auth import get_auth_context, refresh_mabang_auth
@@ -46,6 +52,17 @@ STOCK_SKU_EXPORT_FIELDS: tuple[tuple[str, str], ...] = (
 AUTH_FAIL_STATUS = {401, 403}
 SOURCE = "mabang_stock_sku_export"
 WHITESPACE_PATTERN = re.compile(r"\s+")
+
+
+@dataclass(frozen=True)
+class StockSkuExportOptions:
+    warehouse_id: str = STOCK_SKU_WAREHOUSE_ID
+    field_mappings: tuple[tuple[str, str], ...] = STOCK_SKU_EXPORT_FIELDS
+    field_labels: tuple[str, ...] | None = None
+    hidden_page: str = ""
+
+
+DEFAULT_STOCK_SKU_EXPORT_OPTIONS = StockSkuExportOptions()
 
 
 class StockSkuExportError(MabangBusinessError):
@@ -119,8 +136,7 @@ def _resolve_output_dir(output_dir: str | Path | None = None) -> Path:
     else:
         configured = str(mabang_settings.MABANG_STOCK_SKU_EXPORT_DIR or "").strip()
         path = Path(configured) if configured else DEFAULT_OUTPUT_DIR
-    path.mkdir(parents=True, exist_ok=True)
-    return path
+    return ensure_dir(resolve_display_path(path))
 
 
 def _request_headers(cookie_header: str) -> dict[str, str]:
@@ -183,15 +199,23 @@ async def _resolve_private_auth() -> tuple[str, str]:
     return cookie_header, memcache_key
 
 
-def _step1_form_data(skus: list[str], *, memcache_key: str) -> list[tuple[str, str]]:
+def _step1_form_data(
+    skus: list[str],
+    *,
+    memcache_key: str,
+    options: StockSkuExportOptions = DEFAULT_STOCK_SKU_EXPORT_OPTIONS,
+) -> list[tuple[str, str]]:
     order_ids = "\r\n".join(skus) + "\r\n"
     form: list[tuple[str, str]] = [
         ("backUrl", ""),
         ("orderIds", order_ids),
     ]
-    form.extend(("fieldlabel", uq) for _, uq in STOCK_SKU_EXPORT_FIELDS)
-    form.append(("warehouseIds[]", STOCK_SKU_WAREHOUSE_ID))
-    for name, uq in STOCK_SKU_EXPORT_FIELDS:
+    field_labels = options.field_labels
+    if field_labels is None:
+        field_labels = tuple(code for _, code in options.field_mappings)
+    form.extend(("fieldlabel", code) for code in field_labels)
+    form.append(("warehouseIds[]", options.warehouse_id))
+    for name, uq in options.field_mappings:
         form.extend(
             [
                 ("map-name[]", name),
@@ -211,7 +235,7 @@ def _step1_form_data(skus: list[str], *, memcache_key: str) -> list[tuple[str, s
             ("params", ""),
             ("InterfaceUrl", ""),
             ("mainMenu", ""),
-            ("hiddenPage", ""),
+            ("hiddenPage", options.hidden_page),
             ("hiddenPageSize", ""),
             ("tableBase", ""),
             ("isMerage", "1"),
@@ -339,6 +363,16 @@ async def _wait_for_file_url(
     )
 
 
+def _existing_file_mode(path: Path) -> int | None:
+    if os.name == "nt":
+        return None
+    try:
+        st = os.lstat(filesystem_path(path))
+    except FileNotFoundError:
+        return None
+    return stat.S_IMODE(st.st_mode) if stat.S_ISREG(st.st_mode) else None
+
+
 async def download_stock_sku_xlsx_from_url(
     file_url: str,
     *,
@@ -365,13 +399,13 @@ async def download_stock_sku_xlsx_from_url(
         if not body:
             raise StockSkuExportError("下载库存SKU导出xlsx返回空文件")
 
-    target_path.write_bytes(body)
-    return target_path
+    return atomic_write_bytes(target_path, body, file_mode=_existing_file_mode(target_path))
 
 
+@display_path_errors()
 def load_stock_sku_names(xlsx_path: str | Path) -> OrderedDict[str, str]:
-    source_path = Path(xlsx_path).expanduser()
-    if not source_path.is_file():
+    source_path = display_path(Path(xlsx_path).expanduser())
+    if not filesystem_path(source_path).is_file():
         raise RuntimeError(f"找不到库存SKU导出xlsx: {source_path}")
 
     try:
@@ -380,7 +414,8 @@ def load_stock_sku_names(xlsx_path: str | Path) -> OrderedDict[str, str]:
         raise RuntimeError("缺少 pandas 依赖，无法读取库存SKU导出xlsx") from exc
 
     try:
-        df = pd.read_excel(source_path, sheet_name=0, dtype=str)
+        with open_file(source_path) as stream:
+            df = pd.read_excel(stream, sheet_name=0, dtype=str)
     except Exception as exc:
         raise RuntimeError(f"读取库存SKU导出xlsx失败: {source_path}, error={exc}") from exc
 
@@ -410,6 +445,7 @@ async def export_stock_sku_batch(
     timeout_sec: float = 180,
     poll_interval_sec: float = 3,
     output_dir: str | Path | None = None,
+    options: StockSkuExportOptions = DEFAULT_STOCK_SKU_EXPORT_OPTIONS,
 ) -> StockSkuBatchExport:
     unique = _unique_skus(skus)
     if not unique:
@@ -418,7 +454,7 @@ async def export_stock_sku_batch(
         raise ValueError(f"库存SKU单批最多支持 {MAX_SKUS_PER_BATCH} 个")
 
     step1 = await _post_stock_export(
-        _step1_form_data(unique, memcache_key=""),
+        _step1_form_data(unique, memcache_key="", options=options),
         action="库存SKU导出 Step 1",
     )
     sn, subtask_num, chunk_num = _normalize_step1_response(step1)
@@ -466,6 +502,7 @@ async def _export_stock_sku_names_once(
     timeout_sec: float = 180,
     poll_interval_sec: float = 3,
     output_dir: str | Path | None = None,
+    options: StockSkuExportOptions = DEFAULT_STOCK_SKU_EXPORT_OPTIONS,
 ) -> StockSkuNameExportResult:
     unique = _unique_skus(skus)
     if not unique:
@@ -487,6 +524,7 @@ async def _export_stock_sku_names_once(
             timeout_sec=timeout_sec,
             poll_interval_sec=poll_interval_sec,
             output_dir=output_dir,
+            options=options,
         )
         batches.append(batch)
         for key, name in load_stock_sku_names(batch.xlsx_path).items():
@@ -508,6 +546,7 @@ async def export_stock_sku_names(
     timeout_sec: float = 180,
     poll_interval_sec: float = 3,
     output_dir: str | Path | None = None,
+    options: StockSkuExportOptions = DEFAULT_STOCK_SKU_EXPORT_OPTIONS,
 ) -> StockSkuNameExportResult:
     async def run_once() -> StockSkuNameExportResult:
         return await _export_stock_sku_names_once(
@@ -516,6 +555,7 @@ async def export_stock_sku_names(
             timeout_sec=timeout_sec,
             poll_interval_sec=poll_interval_sec,
             output_dir=output_dir,
+            options=options,
         )
 
     try:
@@ -534,6 +574,7 @@ __all__ = [
     "StockSkuBatchExport",
     "StockSkuExportAuthError",
     "StockSkuExportError",
+    "StockSkuExportOptions",
     "StockSkuExportTimeoutError",
     "StockSkuNameExportResult",
     "download_stock_sku_xlsx_from_url",

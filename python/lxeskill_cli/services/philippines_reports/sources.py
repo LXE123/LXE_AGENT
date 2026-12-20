@@ -1,4 +1,4 @@
-"""Read supplied PH8805/PH1 exports; never fetch or regroup TMS records."""
+"""Read supplied Yacang and TMS exports; never fetch or regroup TMS records."""
 
 from __future__ import annotations
 
@@ -68,7 +68,7 @@ def _check_xlsx(path: Path) -> Path:
     return actual
 
 
-def load_yacang(path: Path, report: str) -> YacangSource:
+def load_yacang(path: Path, report: str, *, warehouse: str | None = None) -> YacangSource:
     """The returned workbook belongs to the caller and retains the source sheet."""
     book = None
     try:
@@ -91,6 +91,10 @@ def load_yacang(path: Path, report: str) -> YacangSource:
                         "unexpected_formula", f"雅仓 {report} {cell.coordinate} 包含公式或 Excel 错误，无法作为原始数值合并",
                     )
             values = dict(zip(headers, (cell.value for cell in cells)))
+            if warehouse is not None and str(values.get("仓库") or "").strip() != warehouse:
+                raise PhilippinesReportError(
+                    "warehouse_mismatch", f"雅仓 {report} 第 {row_number} 行仓库为 {values.get('仓库')!r}，预期 {warehouse}",
+                )
             sku = _sku(values.get("SKU"), source=f"雅仓 {report}", row_number=row_number, seen=rows)
             numbers[sku] = {field: number(values.get(field), source=f"雅仓 {report}", sku=sku, field=field)
                             for field in numeric_fields}
@@ -117,18 +121,18 @@ def load_tms(path: Path | None, warehouse_name: str) -> tuple[tuple[str, ...], d
         rows: dict[str, dict[str, object]] = {}
         for row_number, raw_row in enumerate(raw_rows, 2):
             values = dict(zip(headers, raw_row))
-            sku = _sku(values.get("库存SKU"), source="TMS PH1", row_number=row_number, seen=rows)
+            sku = _sku(values.get("库存SKU"), source=f"TMS {warehouse_name}", row_number=row_number, seen=rows)
             if values.get("仓库") != warehouse_name:
                 raise PhilippinesReportError(
                     "warehouse_mismatch", f"TMS 第 {row_number} 行仓库为 {values.get('仓库')!r}，预期 {warehouse_name!r}",
                 )
             for field in TMS_NUMBER_FIELDS.intersection(headers):
-                values[field] = number(values[field], source="TMS PH1", sku=sku, field=field)
+                values[field] = number(values[field], source=f"TMS {warehouse_name}", sku=sku, field=field)
             rows[sku] = values
         return headers, rows
     except PhilippinesReportError:
         raise
     except Exception as exc:
         raise PhilippinesReportError(
-            str(getattr(exc, "code", "invalid_source")), f"读取 TMS PH1 文件失败: {type(exc).__name__}: {exc}",
+            str(getattr(exc, "code", "invalid_source")), f"读取 TMS {warehouse_name} 文件失败: {type(exc).__name__}: {exc}",
         ) from exc

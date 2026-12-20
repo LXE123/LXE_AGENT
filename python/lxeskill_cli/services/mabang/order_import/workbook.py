@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 from copy import copy
-import os
 from pathlib import Path
-import tempfile
-from typing import Any
+from typing import Any, BinaryIO
 
 from openpyxl import load_workbook
 from openpyxl.utils.cell import get_column_letter
 from openpyxl.utils.cell import range_boundaries
+
+from shared.filesystem import (
+    atomic_open, display_path, display_path_errors, ensure_dir, filesystem_path, open_file,
+)
 
 
 TEMPLATE_SHEET = "订单标准模板"
@@ -35,6 +37,7 @@ def set_literal(cell: Any, value: Any) -> None:
         cell.data_type = "s"
 
 
+@display_path_errors()
 def generate_order_workbook(
     rows: list[tuple[str, Any]],
     output_xlsx: str | Path,
@@ -43,15 +46,15 @@ def generate_order_workbook(
     template_path: str | Path,
 ) -> dict[str, Any]:
     """Write selected SKU rows into a Mabang template and validate the result."""
-    template = Path(template_path)
+    template = filesystem_path(template_path)
     if not template.is_file() or template.suffix.lower() != ".xlsx":
         raise OrderImportWorkbookError("马帮订单导入模板不存在或不是 XLSX 文件")
 
-    output_path = Path(output_xlsx)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    temporary_path: Path | None = None
-    try:
-        workbook = load_workbook(template, data_only=False)
+    output_path = display_path(output_xlsx)
+    ensure_dir(output_path.parent)
+    with atomic_open(output_path, "wb", file_mode=0o600) as stream:
+        with open_file(template) as source:
+            workbook = load_workbook(source, data_only=False)
         try:
             if TEMPLATE_SHEET not in workbook.sheetnames:
                 raise OrderImportWorkbookError(f"本地订单模板缺少工作表: {TEMPLATE_SHEET}")
@@ -92,30 +95,23 @@ def generate_order_workbook(
                 set_literal(sheet.cell(row_index, OUTPUT_UNIT_PRICE_COLUMN), 0)
                 set_literal(sheet.cell(row_index, OUTPUT_QUANTITY_COLUMN), quantity)
 
-            with tempfile.NamedTemporaryFile(
-                prefix=f".{output_path.stem}-", suffix=".xlsx", dir=output_path.parent, delete=False
-            ) as temporary:
-                temporary_path = Path(temporary.name)
-            workbook.save(temporary_path)
+            workbook.save(stream)
             expected_filter = sheet.auto_filter.ref
         finally:
             workbook.close()
-
-        _validate_output(
-            temporary_path,
-            expected_rows=rows,
-            expected_order_id=order_id,
-            expected_headers=headers,
-            expected_defaults=blueprint_values,
-            expected_style_ids=blueprint_style_ids,
-            expected_height=blueprint_height,
-            expected_auto_filter=expected_filter,
-        )
-        os.replace(temporary_path, output_path)
-        temporary_path = None
-    finally:
-        if temporary_path is not None:
-            temporary_path.unlink(missing_ok=True)
+        stream.flush()
+        # Re-open the staged bytes and validate them before atomic publication.
+        with open_file(stream.name) as saved:
+            _validate_output(
+                saved,
+                expected_rows=rows,
+                expected_order_id=order_id,
+                expected_headers=headers,
+                expected_defaults=blueprint_values,
+                expected_style_ids=blueprint_style_ids,
+                expected_height=blueprint_height,
+                expected_auto_filter=expected_filter,
+            )
 
     return {
         "output_xlsx": output_path,
@@ -126,7 +122,7 @@ def generate_order_workbook(
 
 
 def _validate_output(
-    path: Path,
+    stream: BinaryIO,
     *,
     expected_rows: list[tuple[str, Any]],
     expected_order_id: str,
@@ -136,7 +132,7 @@ def _validate_output(
     expected_height: float | None,
     expected_auto_filter: str | None,
 ) -> None:
-    check = load_workbook(path, read_only=False, data_only=False)
+    check = load_workbook(stream, read_only=False, data_only=False)
     try:
         if check.sheetnames != [TEMPLATE_SHEET]:
             raise OrderImportWorkbookError("生成文件工作表结构与本地模板不一致")

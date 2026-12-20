@@ -1,0 +1,460 @@
+[
+  {
+    "title": "five scalar and choice fields and a second task without fields",
+    "yaml": "version: 1\ntasks:\n  - id: export-orders\n    title: 导出订单\n    summary: 按单号导出明细。\n    icon: file-spreadsheet\n    full_access: offer\n    fields:\n      - id: orders\n        label: 单号\n        type: text\n        multiple: true\n        required: true\n        pattern: '^SP\\d+$'\n        placeholder: SP123\n        help: 每行一个单号\n        max_length: 10\n        default: |\n          SP123\n\n          SP234\n          SP123\n      - {id: days, label: 天数, type: number, min: 1, max: 90, integer: true, default: 30}\n      - {id: format, label: 格式, type: choice, options: [csv, {value: xlsx, label: 工作簿}], default: xlsx}\n      - {id: stores, label: 店铺, type: multi-choice, options: [north, south], default: all}\n      - {id: totals, label: 合计, type: switch, default: false}\n  - {id: refresh, title: 刷新, summary: 直接运行。}\n",
+    "error": null,
+    "tasks": [
+      "export-orders",
+      "refresh"
+    ]
+  },
+  {
+    "title": "empty task list",
+    "yaml": "version: 1\ntasks: []\n",
+    "error": null,
+    "tasks": []
+  },
+  {
+    "title": "title has 16 code points after trimming",
+    "yaml": "version: 1\ntasks:\n  - {id: a, title: ' 📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦 ', summary: y}\n",
+    "error": null,
+    "tasks": [
+      "a"
+    ]
+  },
+  {
+    "title": "multi-choice permits repeated defaults and YAML 1.2 string values",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: multi-choice, options: [on, no], default: [no, on, no]}\n",
+    "error": null,
+    "tasks": [
+      "a"
+    ]
+  },
+  {
+    "title": "YAML 1.2 leading zero and exponent numbers",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: number, min: 012, max: 2e1, default: 0o17}\n",
+    "error": null,
+    "tasks": [
+      "a"
+    ]
+  },
+  {
+    "title": "root is a mapping",
+    "yaml": "[]\n",
+    "error": "must be a mapping"
+  },
+  {
+    "title": "unsupported version",
+    "yaml": "version: 2\ntasks: []\n",
+    "error": "version: must be 1"
+  },
+  {
+    "title": "boolean is not version one",
+    "yaml": "version: true\ntasks: []\n",
+    "error": "version: must be 1"
+  },
+  {
+    "title": "unknown root key",
+    "yaml": "version: 1\ntasks: []\nextra: true\n",
+    "error": "extra: unknown key"
+  },
+  {
+    "title": "task list length limit",
+    "yaml": "version: 1\ntasks: [{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}]\n",
+    "error": "tasks: at most 20 items"
+  },
+  {
+    "title": "invalid task id",
+    "yaml": "version: 1\ntasks:\n  - {id: Bad, title: x, summary: y}\n",
+    "error": "tasks[0].id: must use lowercase letters, digits and hyphens"
+  },
+  {
+    "title": "duplicate task id",
+    "yaml": "version: 1\ntasks:\n  - {id: a, title: x, summary: y}\n  - {id: a, title: x, summary: y}\n",
+    "error": "tasks[1].id: duplicate id \"a\""
+  },
+  {
+    "title": "title has 17 code points",
+    "yaml": "version: 1\ntasks:\n  - {id: a, title: '📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦📦', summary: y}\n",
+    "error": "tasks[0].title: at most 16 characters"
+  },
+  {
+    "title": "invalid full access setting",
+    "yaml": "version: 1\ntasks:\n  - {id: a, title: x, summary: y, full_access: always}\n",
+    "error": "tasks[0].full_access: must be offer when present"
+  },
+  {
+    "title": "invalid icon spelling",
+    "yaml": "version: 1\ntasks:\n  - {id: a, title: x, summary: y, icon: File}\n",
+    "error": "tasks[0].icon: must be an icon name such as package"
+  },
+  {
+    "title": "valid unknown icon name",
+    "yaml": "version: 1\ntasks:\n  - {id: a, title: x, summary: y, icon: new-icon}\n",
+    "error": null,
+    "tasks": [
+      "a"
+    ]
+  },
+  {
+    "title": "field list length limit",
+    "yaml": "version: 1\ntasks:\n  - {id: a, fields: [{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}]}\n",
+    "error": "tasks[0].fields: at most 30 items"
+  },
+  {
+    "title": "unknown field type",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: time}\n",
+    "error": "tasks[0].fields[0].type: must be text, number, choice, multi-choice, switch, file, date or date-range"
+  },
+  {
+    "title": "inherited property is not a field type",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: constructor}\n",
+    "error": "tasks[0].fields[0].type: must be text, number, choice, multi-choice, switch, file, date or date-range"
+  },
+  {
+    "title": "choice without options",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: choice}\n",
+    "error": "tasks[0].fields[0].options: required for choice fields"
+  },
+  {
+    "title": "duplicate option value after trimming",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: choice, options: [a, {value: ' a '}]}\n",
+    "error": "tasks[0].fields[0].options[1].value: duplicate value \"a\""
+  },
+  {
+    "title": "invalid choice default",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: choice, options: [a], default: b}\n",
+    "error": "tasks[0].fields[0].default: must be one of the option values"
+  },
+  {
+    "title": "choice defaults must match values exactly",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: choice, options: [a], default: ' a '}\n",
+    "error": "tasks[0].fields[0].default: must be one of the option values"
+  },
+  {
+    "title": "invalid regex '('",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: text, pattern: '('}\n",
+    "error_prefix": "tasks[0].fields[0].pattern: invalid regular expression"
+  },
+  {
+    "title": "invalid regex '['",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: text, pattern: '['}\n",
+    "error_prefix": "tasks[0].fields[0].pattern: invalid regular expression"
+  },
+  {
+    "title": "invalid regex 'a{2,1}'",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: text, pattern: 'a{2,1}'}\n",
+    "error_prefix": "tasks[0].fields[0].pattern: invalid regular expression"
+  },
+  {
+    "title": "misspelled field key",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: text, requried: true}\n",
+    "error": "tasks[0].fields[0].requried: unknown key"
+  },
+  {
+    "title": "duplicate field id",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: switch}\n      - {id: f, label: G, type: switch}\n",
+    "error": "tasks[0].fields[1].id: duplicate id \"f\""
+  },
+  {
+    "title": "boolean number default",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: number, default: true}\n",
+    "error": "tasks[0].fields[0].default: must be a number"
+  },
+  {
+    "title": "required flag is quoted text",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: number, required: \"yes\"}\n",
+    "error": "tasks[0].fields[0].required: must be true or false"
+  },
+  {
+    "title": "multi-choice default includes unknown value",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: multi-choice, options: [a], default: [a, b]}\n",
+    "error": "tasks[0].fields[0].default[1]: must be one of the option values"
+  },
+  {
+    "title": "number default out of range",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: number, min: 1, max: 3, default: 4}\n",
+    "error": "tasks[0].fields[0].default: out of range"
+  },
+  {
+    "title": "max length must be positive",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: text, max_length: 0}\n",
+    "error": "tasks[0].fields[0].max_length: must be a positive integer"
+  },
+  {
+    "title": "choice options are empty",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: choice, options: []}\n",
+    "error": "tasks[0].fields[0].options: must list at least one option"
+  },
+  {
+    "title": "option count limit",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: choice, options: [a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a]}\n",
+    "error": "tasks[0].fields[0].options: at most 100 items"
+  },
+  {
+    "title": "unknown option key",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: choice, options: [{value: foo, id: bar}]}\n",
+    "error": "tasks[0].fields[0].options[0].id: unknown key"
+  },
+  {
+    "title": "numeric bounds reversed",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: number, min: 2, max: 1}\n",
+    "error": "tasks[0].fields[0].min: must not be greater than max"
+  },
+  {
+    "title": "fractional integer default",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: number, integer: true, default: 1.5}\n",
+    "error": "tasks[0].fields[0].default: must be an integer"
+  },
+  {
+    "title": "infinite number",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: number, max: .inf}\n",
+    "error": "tasks[0].fields[0].max: must be a number"
+  },
+  {
+    "title": "numeric switch default",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: switch, default: 1}\n",
+    "error": "tasks[0].fields[0].default: must be true or false"
+  },
+  {
+    "title": "multiline default must be a string",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: text, multiple: true, default: [item]}\n",
+    "error": "tasks[0].fields[0].default: must be text"
+  },
+  {
+    "title": "text default exceeds limit",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: text, max_length: 1, default: 📦📦}\n",
+    "error": "tasks[0].fields[0].default: longer than 1 characters"
+  },
+  {
+    "title": "second text default line fails pattern",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: text, multiple: true, pattern: '^SP\\d+$', default: \" SP1\\nwrong \"}\n",
+    "error": "tasks[0].fields[0].default: does not match ^SP\\d+$"
+  },
+  {
+    "title": "single file with extension filter",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, required: true, extensions: [xlsx, csv], help: 从马帮导出的 Excel}\n",
+    "error": null,
+    "tasks": [
+      "a"
+    ]
+  },
+  {
+    "title": "file extensions allow repeats in declaration order",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, multiple: true, extensions: [xlsx, csv, xlsx]}\n",
+    "error": null,
+    "tasks": [
+      "a"
+    ]
+  },
+  {
+    "title": "file with default",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, default: sheet.csv}\n",
+    "error": "tasks[0].fields[0].default: file fields cannot have a default"
+  },
+  {
+    "title": "file with null default",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, default: null}\n",
+    "error": "tasks[0].fields[0].default: file fields cannot have a default"
+  },
+  {
+    "title": "file extension with a dot",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, extensions: [xlsx, .csv]}\n",
+    "error": "tasks[0].fields[0].extensions[1]: must use lowercase letters and digits only"
+  },
+  {
+    "title": "file extension in uppercase",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, extensions: [CSV]}\n",
+    "error": "tasks[0].fields[0].extensions[0]: must use lowercase letters and digits only"
+  },
+  {
+    "title": "file extension list limit",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, extensions: [csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv, csv]}\n",
+    "error": "tasks[0].fields[0].extensions: at most 20 items"
+  },
+  {
+    "title": "file extension list type",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, extensions: csv}\n",
+    "error": "tasks[0].fields[0].extensions: must be a list"
+  },
+  {
+    "title": "file multiple flag type",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, multiple: 'false'}\n",
+    "error": "tasks[0].fields[0].multiple: must be true or false"
+  },
+  {
+    "title": "unknown file field key",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: source, label: 发货单, type: file, accept: csv}\n",
+    "error": "tasks[0].fields[0].accept: unknown key"
+  },
+  {
+    "title": "unquoted leap day and fixed inclusive bounds",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, min: '2024-02-29', max: 2024-02-29, default: 2024-02-29}\n",
+    "error": null
+  },
+  {
+    "title": "relative offset limits",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, min: today-3660, max: today+3660, default: today}\n",
+    "error": null
+  },
+  {
+    "title": "relative bounds are checked at form time",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, min: today+2, max: today, default: '2026-12-08'}\n",
+    "error": null
+  },
+  {
+    "title": "mixed range defaults are checked at form time",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, min: today, max_days: 1, default: {start: 2024-01-01, end: today-1}}\n",
+    "error": null
+  },
+  {
+    "title": "inclusive relative span exactly at maximum",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, max_days: 3660, default: {start: today-3659, end: today}}\n",
+    "error": null
+  },
+  {
+    "title": "same-day fixed range",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, max_days: 1, default: {start: 0001-01-01, end: '0001-01-01'}}\n",
+    "error": null
+  },
+  {
+    "title": "impossible date",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, default: 2026-02-30}\n",
+    "error": "tasks[0].fields[0].default: must be a calendar date or today with an optional offset of 1 to 3660 days"
+  },
+  {
+    "title": "invalid leap year",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, min: 1900-02-29}\n",
+    "error": "tasks[0].fields[0].min: must be a calendar date or today with an optional offset of 1 to 3660 days"
+  },
+  {
+    "title": "year zero",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, default: '0000-01-01'}\n",
+    "error": "tasks[0].fields[0].default: must be a calendar date or today with an optional offset of 1 to 3660 days"
+  },
+  {
+    "title": "zero offset",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, min: today-0}\n",
+    "error": "tasks[0].fields[0].min: must be a calendar date or today with an optional offset of 1 to 3660 days"
+  },
+  {
+    "title": "offset too large",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, max: today+3661}\n",
+    "error": "tasks[0].fields[0].max: must be a calendar date or today with an optional offset of 1 to 3660 days"
+  },
+  {
+    "title": "literal cannot contain time",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, max: 2026-01-01T00:00:00Z}\n",
+    "error": "tasks[0].fields[0].max: must be a calendar date or today with an optional offset of 1 to 3660 days"
+  },
+  {
+    "title": "date requires padded month and day",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, default: '2026-2-12'}\n",
+    "error": "tasks[0].fields[0].default: must be a calendar date or today with an optional offset of 1 to 3660 days"
+  },
+  {
+    "title": "null literal",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, min: null}\n",
+    "error": "tasks[0].fields[0].min: must be a calendar date or today with an optional offset of 1 to 3660 days"
+  },
+  {
+    "title": "unknown date key",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, max_days: 1}\n",
+    "error": "tasks[0].fields[0].max_days: unknown key"
+  },
+  {
+    "title": "fixed bounds reversed",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, min: 2026-01-01, max: 2025-12-31}\n",
+    "error": "tasks[0].fields[0].min: must not be greater than max"
+  },
+  {
+    "title": "date before minimum",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, min: 2026-01-01, default: 2025-12-31}\n",
+    "error": "tasks[0].fields[0].default: out of range"
+  },
+  {
+    "title": "date after maximum",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date, max: 2025-12-31, default: 2026-01-01}\n",
+    "error": "tasks[0].fields[0].default: out of range"
+  },
+  {
+    "title": "unknown range key",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, multiple: true}\n",
+    "error": "tasks[0].fields[0].multiple: unknown key"
+  },
+  {
+    "title": "range limit cannot be zero",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, max_days: 0}\n",
+    "error": "tasks[0].fields[0].max_days: must be an integer from 1 to 3660"
+  },
+  {
+    "title": "range limit cannot exceed 3660",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, max_days: 3661}\n",
+    "error": "tasks[0].fields[0].max_days: must be an integer from 1 to 3660"
+  },
+  {
+    "title": "range limit must be integral",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, max_days: 1.5}\n",
+    "error": "tasks[0].fields[0].max_days: must be an integer from 1 to 3660"
+  },
+  {
+    "title": "boolean range limit",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, max_days: true}\n",
+    "error": "tasks[0].fields[0].max_days: must be an integer from 1 to 3660"
+  },
+  {
+    "title": "range bounds reversed",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, min: 2026-01-02, max: 2026-01-01}\n",
+    "error": "tasks[0].fields[0].min: must not be greater than max"
+  },
+  {
+    "title": "range needs a mapping",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, default: today}\n",
+    "error": "tasks[0].fields[0].default: must be a mapping"
+  },
+  {
+    "title": "missing range start",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, default: {end: today}}\n",
+    "error": "tasks[0].fields[0].default.start: must be a calendar date or today with an optional offset of 1 to 3660 days"
+  },
+  {
+    "title": "missing range end",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, default: {start: today}}\n",
+    "error": "tasks[0].fields[0].default.end: must be a calendar date or today with an optional offset of 1 to 3660 days"
+  },
+  {
+    "title": "unknown range default key",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, default: {start: today, end: today, days: 1}}\n",
+    "error": "tasks[0].fields[0].default.days: unknown key"
+  },
+  {
+    "title": "mixed range starts below fixed bound",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, min: 2026-01-01, default: {start: 2025-12-31, end: today}}\n",
+    "error": "tasks[0].fields[0].default.start: out of range"
+  },
+  {
+    "title": "mixed range ends above fixed bound",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, max: 2026-01-01, default: {start: today, end: 2026-01-02}}\n",
+    "error": "tasks[0].fields[0].default.end: out of range"
+  },
+  {
+    "title": "reversed fixed range",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, default: {start: 2026-01-01, end: 2025-12-31}}\n",
+    "error": "tasks[0].fields[0].default: start must not be after end"
+  },
+  {
+    "title": "reversed relative range",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, default: {start: today+1, end: today}}\n",
+    "error": "tasks[0].fields[0].default: start must not be after end"
+  },
+  {
+    "title": "leap day counts in fixed span",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, max_days: 2, default: {start: 2024-02-28, end: 2024-03-01}}\n",
+    "error": "tasks[0].fields[0].default: range exceeds max_days"
+  },
+  {
+    "title": "relative inclusive span exceeds limit",
+    "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, max_days: 2, default: {start: today-1, end: today+1}}\n",
+    "error": "tasks[0].fields[0].default: range exceeds max_days"
+  }
+]

@@ -32,7 +32,7 @@ Electron Main 创建 `ProcessAgentRuntime`、桌面 Gateway SQLite store 与可�
 
 `ProcessAgentRuntime.isReady` 是 Runtime readiness 的唯一事实来源。Lifecycle 的 ingress 与 health 每次直接读取该值；composition 只负责在状态通知到达时把当前值同步给 Scheduler 的派发门闩。Desktop 不得直接修改 Scheduler，也不得根据另一份缓存决定是否接受或执行消息。
 
-Desktop Cloud 的设备权限快照决定允许的 skill types，并在初始化 Agent 进程及权限热更新时传递授权结果。实际 `SkillCatalog` 过滤、Workspace scope、`ToolRegistry` 装配和 `LXESKILL_SKILL_SCOPE` 注入由 `AgentRuntimeHost` 执行，Gateway 不导入这些 Runtime 具体类。
+Desktop Cloud 的设备权限快照决定允许的 skill types，并在初始化 Agent 进程及权限热更新时传递授权结果。`AgentRuntimeHost` 按授权类型过滤 `SkillCatalog`、确定 Workspace 中可见的 Skill 并装配 `ToolRegistry`，Gateway 不导入这些 Runtime 具体类。
 
 ## 启动顺序
 
@@ -50,7 +50,7 @@ Desktop Cloud 的设备权限快照决定允许的 skill types，并在初始化
 
 正常停止先关闭 ingress，再依次停止 channel、scheduler readiness、active run 和 Runtime 子进程。每一步有独立超时与错误收集；重复 stop 共享同一任务。
 
-需要重启后台的配置变更复用同一 stop/start 路径；支持热更新的模型和权限配置按各自接口生效。Main 在后台停止后关闭桌面存储，并清理其持有的媒体任务和认证宿主。马帮认证的受控本机服务是独立链路，见 [浏览器认证](../../../python/lxeskill_cli/browser_auth_service/README.md)。
+需要重启后台的配置变更复用同一 stop/start 路径；支持热更新的模型和权限配置按各自接口生效。Main 在后台停止后关闭桌面存储，并清理其持有的认证宿主。马帮认证的受控本机服务是独立链路，见 [浏览器认证](../../../python/lxeskill_cli/browser_auth_service/README.md)。
 
 ## Health 解释
 

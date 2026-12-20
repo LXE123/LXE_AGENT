@@ -16,6 +16,7 @@ interface ServerEntry {
   error: string;
   challenge?: McpOAuthChallenge | undefined;
   generation: number;
+  sharedConfigId?: symbol | undefined;
   toolCount: number;
   tools: McpServerStatus["tools"];
   connection?: McpConnection | undefined;
@@ -58,7 +59,9 @@ export class McpManager {
     const fingerprint = (server: McpServerConfig) => JSON.stringify(server, (_key, value) => value instanceof Set ? [...value].sort() : value);
     const desired = new Map(config.servers.map(server => [server.name, server]));
     for (const [name, entry] of this.entries) {
-      if (desired.has(name) && fingerprint(entry.config) === fingerprint(desired.get(name)!)) {
+      // An idle session can miss a full off/on cycle with an identical final fingerprint.
+      if (desired.has(name) && fingerprint(entry.config) === fingerprint(desired.get(name)!)
+        && entry.sharedConfigId === this.connector.sharedConfigId?.(entry.config)) {
         desired.delete(name);
         continue;
       }
@@ -89,8 +92,10 @@ export class McpManager {
     const entry = this.entry(serverName);
     const registry = this.requireRegistry();
     if (!entry.config.enabled) throw new Error(`MCP server ${serverName} is disabled`);
-    void this.reset(entry, "configured", registry);
-    await this.connect(entry, registry);
+    const reset = this.reset(entry, "configured", registry);
+    const generation = entry.generation;
+    await Promise.all([reset, this.connector.invalidate?.(entry.config)]);
+    if (entry.generation === generation) await this.connect(entry, registry);
   }
 
   loginTarget(name: string, knownUrl?: string): McpOAuthChallenge {
@@ -203,6 +208,7 @@ export class McpManager {
   private connect(entry: ServerEntry, registry: ToolRegistry): Promise<void> {
     if (entry.pending) return entry.pending.promise;
     const generation = ++entry.generation;
+    entry.sharedConfigId = this.connector.sharedConfigId?.(entry.config);
     const controller = new AbortController();
     const cleanup = entry.cleanup;
     entry.challenge = undefined;
@@ -233,7 +239,9 @@ export class McpManager {
             try {
               return await connection.callTool(name, input, signal, metadata);
             } catch (error) {
-              if (error instanceof McpLoginRequired && current() && entry.connection === connection) {
+              // Shared transport closure can arrive before the rejected call delivers its challenge.
+              if (error instanceof McpLoginRequired && current() &&
+                  (entry.connection === connection || (entry.config.shared && entry.state === "disconnected"))) {
                 // Invalidate this generation before closing: concurrent calls and late close events
                 // must not restore ready/disconnected or overwrite a replacement connection.
                 const cleanup = this.reset(entry, "needs_auth", registry);

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { app, session, shell, type DownloadItem, type NavigationEntry, type WebContents } from "electron";
 import { createLogger } from "@lxe/core";
-import { TEAM_SKILLS_URL, isTeamSkillsPage, validTeamSkillId, validTeamVersion, type TeamUninstallTarget, type TeamUseTarget, type TeamUseRequest, parseTeamInstallTicket, type TeamInstallTicket, type TeamInstallResult, type TeamSkillsBrowserState } from "@lxe/desktop-protocol/team-skills";
+import { TEAM_SKILLS_URL, isTeamSkillsPage, validTeamSkillId, validTeamVersion, type TeamUninstallTarget, type TeamUseTarget, type TeamUseTask, type TeamUseRequest, parseTeamInstallTicket, type TeamInstallTicket, type TeamInstallResult, type TeamSkillsBrowserState } from "@lxe/desktop-protocol/team-skills";
 import { IPC_CHANNELS } from "../../ipc-channels";
 import { WindowTabBudget } from "../manual-tools/tab-budget";
 import type { ManualBrowsers } from "../manual-tools/browsers";
@@ -15,9 +15,38 @@ interface CatalogHost {
   install(ticket: TeamInstallTicket, replaceLocalName?: string): Promise<TeamInstallResult>;
   uninstallTarget(id: string, version: string): Promise<TeamUninstallTarget>;
   useTarget(id: string): Promise<TeamUseTarget>;
+  chooseTask(tasks: TeamUseTask[]): Promise<string | null>;
+  confirmConversation(name: string, reason: string): Promise<boolean>;
   confirmUninstall(name: string, version: string): Promise<boolean>;
   recycle(target: TeamUninstallTarget): Promise<void>;
   confirmOverwrite(name: string): Promise<boolean>;
+}
+
+/** The guest supplies only a catalog ID. Resolve both the skill and its destinations locally. */
+async function resolveTeamUse(host: CatalogHost, id: string, checkActive: () => void): Promise<Omit<TeamUseRequest, "requestId"> | null> {
+  const { name, tasks, tasksError } = await host.useTarget(id);
+  checkActive();
+  let selected: TeamUseTask | undefined;
+  if (tasksError) {
+    if (!await host.confirmConversation(name, tasksError)) return null;
+  } else {
+    if (!tasks?.length) return { name };
+    if (tasks.length === 1) return { name, taskId: tasks[0]!.id };
+    const choice = await host.chooseTask(tasks);
+    if (choice === null) return null;
+    selected = tasks.find(task => task.id === choice);
+    if (!selected) throw new Error("所选任务不在该技能的任务列表中");
+  }
+
+  // The skill or its permissions could have changed while the native prompt was open.
+  checkActive();
+  const current = await host.useTarget(id);
+  checkActive();
+  if (current.name !== name || current.tasksError !== tasksError ||
+    (selected && !current.tasks?.some(task => task.id === selected.id && task.title === selected.title))) {
+    throw new Error("本机技能或工作台任务已变化，请重新点击「开始使用」");
+  }
+  return selected ? { name, taskId: selected.id } : { name };
 }
 
 export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: ManualBrowsers, host?: CatalogHost): void {
@@ -32,7 +61,7 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
   let history: { entries: NavigationEntry[]; index: number } | undefined;
   let restoring = false;
   const changingSkills = new Set<string>();
-  /** Use requests waiting for the dashboard to write the draft, by request ID. */
+  /** Use requests waiting for the dashboard to navigate or write the draft, by request ID. */
   const useRequests = new Map<string, (error?: Error) => void>();
   function abandonUseRequests(reason: string): void {
     for (const settle of [...useRequests.values()]) settle(new Error(reason));
@@ -81,7 +110,7 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
   dashboard.ipc.handle(IPC_CHANNELS.teamSkillUseResult, (event, requestId: unknown, error: unknown) => {
     if (event.senderFrame !== dashboard.mainFrame) throw new Error("Team skills requires the desktop main frame");
     if (typeof requestId !== "string" || (error !== undefined && typeof error !== "string")) throw new Error("Invalid team skill use result");
-    useRequests.get(requestId)?.(error === undefined ? undefined : new Error(error.slice(0, 2000) || "LXE 未能打开对话"));
+    useRequests.get(requestId)?.(error === undefined ? undefined : new Error(error.slice(0, 2000) || "LXE 未能打开技能"));
   });
   dashboard.ipc.handle(IPC_CHANNELS.teamSkillsBrowser, async (event, ticket: unknown, command: unknown): Promise<TeamSkillsBrowserState | null> => {
     if (event.senderFrame !== dashboard.mainFrame) throw new Error("Team skills requires the desktop main frame");
@@ -110,7 +139,7 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
   });
   dashboard.on("did-start-navigation", event => {
     if (event.isMainFrame && !event.isSameDocument) {
-      abandonUseRequests("LXE 主窗口已重新加载，未写入对话草稿，请重新点击「开始使用」");
+      abandonUseRequests("LXE 主窗口已重新加载，未能确认技能是否已打开，请重新点击「开始使用」");
       release();
       history = undefined;
       page.setVisible(false);
@@ -130,7 +159,7 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
   };
   profile.on("will-download", onDownload);
   dashboard.once("destroyed", () => {
-    abandonUseRequests("LXE 主窗口已关闭，未写入对话草稿");
+    abandonUseRequests("LXE 主窗口已关闭，未能确认技能是否已打开");
     profile.off("will-download", onDownload);
     release();
     page.remove();
@@ -199,23 +228,30 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
       guest.ipc.handle(IPC_CHANNELS.teamSkillUse, async (event, id: unknown) => {
         requireCatalog(event);
         if (!validTeamSkillId(id)) throw new Error("无效的技能 ID");
-        // The page names only the catalog ID; LXE resolves the local skill and writes the draft.
-        const { name }: TeamUseTarget = await host.useTarget(id);
-        requireCatalog(event);
-        if (dashboard.isDestroyed()) throw new Error("LXE 主窗口已关闭，未写入对话草稿");
-        // Resolve only when the dashboard confirms the draft, so the card reports real failures.
-        const requestId = randomUUID();
-        const written = new Promise<void>((resolve, reject) => {
-          const timer = setTimeout(() => settle(new Error("30 秒内没有收到 LXE 主窗口的结果，对话草稿可能未写入")), 30_000);
-          function settle(error?: Error) {
-            clearTimeout(timer);
-            useRequests.delete(requestId);
-            if (error) reject(error); else resolve();
-          }
-          useRequests.set(requestId, settle);
-        });
-        dashboard.send(IPC_CHANNELS.teamSkillUseRequested, { requestId, name } satisfies TeamUseRequest);
-        await written;
+        if (changingSkills.has(id)) throw new Error("该技能正在处理，请稍后重试");
+        changingSkills.add(id);
+        try {
+          const target = await resolveTeamUse(host, id, () => requireCatalog(event));
+          if (!target) return;
+          requireCatalog(event);
+          if (dashboard.isDestroyed()) throw new Error("LXE 主窗口已关闭");
+          // Start the acknowledgement timeout only after the user has chosen a destination.
+          const requestId = randomUUID();
+          await new Promise<void>((resolve, reject) => {
+            const timer = setTimeout(() => settle(new Error("30 秒内没有收到 LXE 主窗口的结果，请检查技能是否已打开")), 30_000);
+            function settle(error?: Error) {
+              clearTimeout(timer);
+              useRequests.delete(requestId);
+              if (error) reject(error); else resolve();
+            }
+            useRequests.set(requestId, settle);
+            try {
+              dashboard.send(IPC_CHANNELS.teamSkillUseRequested, { requestId, ...target } satisfies TeamUseRequest);
+            } catch (error) {
+              settle(error instanceof Error ? error : new Error(String(error)));
+            }
+          });
+        } finally { changingSkills.delete(id); budget.enforce(); }
       });
       const approvals = new Map<string, { token: string; version: string; sha256: string; localName: string }>();
       guest.on("did-start-navigation", event => { if (event.isMainFrame && !event.isSameDocument) approvals.clear(); });

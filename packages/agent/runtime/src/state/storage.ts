@@ -1,7 +1,8 @@
+import { affectsFinalGeneration, projectConversation, publicMessage, transcriptAttachment, type ConversationImageView } from "../display/conversation-projection";
+import type { ConversationItem, ConversationTurnMeta, SessionArtifactPayload } from "@lxe/protocol";
 import { fallbackSessionTitle, type SessionTitleState, type SessionTitleSource } from "./session-title";
 import { nextForkTitle } from "./session-fork-title";
 import { parseModelSelection } from "./model-selection";
-import { omitImageData } from "../messages/image-content";
 import { DEFAULT_PERMISSION_MODE, parsePermissionMode, type PermissionMode } from "@lxe/protocol";
 import { validContextDisplaySnapshot, type ContextDisplaySnapshot } from "@lxe/protocol";
 import { existsSync, mkdirSync, statSync } from "node:fs";
@@ -13,6 +14,8 @@ import type { SQLQueryBindings } from "bun:sqlite";
 import type { JsonObject, JsonValue, SessionWorkspaceRequest, WorkspaceContext } from "@lxe/protocol";
 import type {
   RuntimeMessage,
+  MessageWriteReceipt,
+  ToolResultDisplay,
   RuntimeModelSelection,
   RuntimeArtifactRecord,
   RuntimeImageViewRecord,
@@ -38,14 +41,16 @@ import {
   legacyTranscriptMigrationHint,
   scanTranscriptBuffer,
   transcriptDisplayMarker,
+  transcriptReplacementKind,
   transcriptHeader,
   tryParseTranscriptEvent,
 } from "./transcript";
 import { allPrepared, getPrepared, parseObject, text } from "./sql";
 import { indexHistoryImages, extractHistoryImage, type HistoryImageLocation } from "./history-images";
 import type { ConversationImagePreviewSource } from "./history-images";
-import { transcriptImageView, indexImageView, attachImageView } from "./image-views";
-import { currentTurnId, headerTurnEnds, isTerminalStatus, legacyTurnEnds, publishTranscript, type TerminalStatus } from "./transcript-nodes";
+import { transcriptImageView, indexImageView } from "./image-views";
+import { transcriptExecCompletion, indexExecCompletion, type ExecCompletion } from "./exec-completions";
+import { currentTurnId, headerTurnEnds, isTerminalStatus, legacyTurnEnds, publishTranscript, startsTurn, type TerminalStatus } from "./transcript-nodes";
 import type { ToolReference } from "../tooling/tool-reference";
 import { UsageStore } from "./usage-store";
 import { SessionStatusStore } from "./session-status-store";
@@ -87,62 +92,12 @@ const transcriptTurnError = (event: JsonObject): TranscriptTurnError | undefined
   return error;
 };
 
-const publicArtifact = (artifact: RuntimeArtifactRecord): JsonObject => ({
+const publicArtifact = (artifact: RuntimeArtifactRecord): SessionArtifactPayload => ({
   artifact_id: artifact.artifact_id,
   turn_id: artifact.turn_id,
   tool_call_id: artifact.tool_call_id,
   name: artifact.name,
 });
-
-const transcriptAttachment = (value: unknown): RuntimeAttachmentRecord | undefined => {
-  const block = parseObject(value);
-  if (text(block.type) !== "local_file") return undefined;
-  const attachment: RuntimeAttachmentRecord = {
-    attachment_id: text(block.attachment_id),
-    turn_id: text(block.turn_id),
-    path: text(block.path),
-    name: basename(text(block.path)),
-    size_bytes: Math.max(0, Math.trunc(Number(block.size_bytes ?? 0))),
-    media_type: text(block.media_type),
-    ts: Number(block.ts ?? 0),
-  };
-  if (!attachment.attachment_id || !attachment.turn_id || !attachment.path || !attachment.name
-    || !isAbsolute(attachment.path) || !attachment.media_type
-    || !Number.isFinite(attachment.ts) || attachment.ts < 0) return undefined;
-  return attachment;
-};
-
-const publicAttachment = (attachment: RuntimeAttachmentRecord): JsonObject => ({
-  attachment_id: attachment.attachment_id,
-  name: attachment.name,
-  size_bytes: attachment.size_bytes,
-  media_type: attachment.media_type,
-});
-
-const publicMessage = (value: JsonObject): JsonObject => {
-  // Attached images already have a preview reference; do not add a visible placeholder.
-  const hasAttachments = Array.isArray(value.content) && value.content.some((block) => transcriptAttachment(block));
-  const message = omitImageData(hasAttachments ? {
-    ...value,
-    content: (value.content as JsonValue[]).filter((block) => parseObject(block).type !== "image"),
-  } : value) as JsonObject;
-  delete message.promptState;
-  delete message.image_views;
-  delete message.artifacts;
-  delete message.attachments;
-  delete message.context_marker; // Only persisted context events can create timeline markers.
-  if (!Array.isArray(message.content)) return message;
-  const attachments: JsonObject[] = [];
-  const content: JsonValue[] = [];
-  for (const block of message.content) {
-    const attachment = transcriptAttachment(block);
-    if (attachment) attachments.push(publicAttachment(attachment));
-    else content.push(block);
-  }
-  message.content = content;
-  if (attachments.length > 0) message.attachments = attachments;
-  return message;
-};
 
 const transcriptEventTimestamp = (event: JsonObject): number => {
   const timestamp = Number(event.ts ?? 0);
@@ -170,8 +125,9 @@ const humanTitleText = (message: RuntimeMessage, reason: string): string => {
 };
 
 interface TranscriptDisplayPage {
-  messages: JsonObject[];
+  items: ConversationItem[];
   page: JsonObject;
+  turns: ConversationTurnMeta[];
 }
 
 export class InvalidTranscriptCursorError extends Error {
@@ -235,119 +191,159 @@ const displayPageMetadata = (
   group_cursors: Array.from({ length: end - start }, (_, i) => displayGroupCursor(sessionId, start + i)),
 });
 
+interface DisplayGroup {
+  number: number;
+  events: JsonObject[];
+  turnId: string;
+  laterGeneration?: boolean;
+}
+
+const displayRole = (message: JsonObject): string =>
+  message.role === "user" && Array.isArray(message.content) && message.content.length > 0
+    && message.content.every(b => parseObject(b).type === "tool_result") ? "tool" : text(message.role);
+
+const markerTurnId = (event: JsonObject, openTurnId: string): string =>
+  transcriptReplacementKind(event) === "compaction" ? openTurnId : "";
+
+/** Advance after assigning the event an owner, since a v2 end may be the compaction itself. */
+function openTurnAfter(event: JsonObject, openTurnId: string, latestTurnId: string, legacyEnds: ReadonlyMap<string, string>): string {
+  // Older transcripts could omit the turn_input reason on the initial user message.
+  const firstInput = !latestTurnId && event.kind === "message" && (!event.reason || event.reason === "runtime")
+    && displayRole(parseObject(event.message)) === "user";
+  if (typeof event.turn_id === "string" && event.turn_id && (startsTurn(event) || firstInput)) openTurnId = event.turn_id;
+  if (event.kind === "turn_end" && event.turn_id === openTurnId) return "";
+  if (typeof event.id === "string" && legacyEnds.get(openTurnId) === event.id) return "";
+  return openTurnId;
+}
+
+interface DisplayMetadata {
+  imageViews: ConversationImageView[];
+  completions: ExecCompletion[];
+}
+
+function projectDisplayGroups(sessionId: string, groups: DisplayGroup[], turns: ConversationTurnMeta[], revision: number, metadata: DisplayMetadata) {
+  const messages: JsonObject[] = [];
+  for (const group of groups) {
+    const groupId = displayGroupCursor(sessionId, group.number);
+    let ordinal = 0;
+    for (const event of group.events) {
+      const error = transcriptTurnError(event);
+      const marker = transcriptDisplayMarker(event);
+      const message = event.kind === "message" ? publicMessage(parseObject(event.message)) : undefined;
+      if (!message && !error && !marker) continue;
+      messages.push({
+        ...(message ?? marker ?? { role: "assistant", content: [{ type: "text", text: error!.message }] }),
+        display_id: error?.turn_id ?? `${groupId}:${ordinal}`,
+        display_group_id: groupId,
+        created_at: transcriptEventTimestamp(event),
+        ...(event.tool_display ? { tool_display: event.tool_display } : {}),
+        source_reason: error ? "turn_error" : text(event.reason),
+        projection_revision: revision,
+        later_generation: group.laterGeneration === true,
+        turn_id: group.turnId,
+      });
+      ordinal++;
+    }
+  }
+  return projectConversation(messages, turns, metadata.imageViews, metadata.completions);
+}
+
+/** Keep a paired tool at its first visible occurrence, including when its result is on another page. */
+function projectWithToolNeighbors(sessionId: string, selected: DisplayGroup[], neighbors: DisplayGroup[],
+  turns: ConversationTurnMeta[], revision: number, metadata: DisplayMetadata): ConversationItem[] {
+  const visible = new Set(selected.map(group => displayGroupCursor(sessionId, group.number)));
+  const groups = [...selected, ...neighbors].sort((left, right) => left.number - right.number);
+  return projectDisplayGroups(sessionId, groups, turns, revision, metadata).items.filter(item => visible.has(item.display_group_id));
+}
+
+function addArtifacts(turns: ConversationTurnMeta[], artifacts: RuntimeArtifactRecord[]): void {
+  const byTurn = new Map(turns.map(t => [t.turn_id, t]));
+  const paths = new Set<string>();
+  const ids = new Set<string>();
+  for (const artifact of artifacts) {
+    const key = JSON.stringify([artifact.turn_id, artifact.path]);
+    const turn = byTurn.get(artifact.turn_id);
+    if (!turn || ids.has(artifact.artifact_id) || paths.has(key)) continue;
+    turn.artifacts.push(publicArtifact(artifact));
+    ids.add(artifact.artifact_id);
+    paths.add(key);
+  }
+}
+
 export const transcriptDisplayPage = (
   sessionId: string,
   events: JsonObject[],
   options: DashboardSessionPageOptions,
 ): TranscriptDisplayPage => {
-  const ranges: Array<[number, number]> = [];
-  let pendingStart: number | undefined;
-  let pendingEnd = 0;
-  const flushPending = (): void => {
-    if (pendingStart === undefined) return;
-    ranges.push([pendingStart, pendingEnd]);
-    pendingStart = undefined;
-    pendingEnd = 0;
-  };
-  for (let index = 0; index < events.length; index += 1) {
-    const event = events[index]!;
-    if (text(event.kind) === "message") {
-      const message = parseObject(event.message);
-      const role = text(message.role).toLowerCase();
-      if (role === "assistant" || role === "tool") {
-        pendingStart ??= index;
-        pendingEnd = index + 1;
-      } else {
-        flushPending();
-        ranges.push([index, index + 1]);
-      }
+  const groups: DisplayGroup[] = [];
+  const latestGeneration = new Map<string, number>();
+  const turnEnds = new Map<string, TerminalStatus>();
+  const legacyEnds = new Map<string, string>();
+  const artifacts: RuntimeArtifactRecord[] = [];
+  const metadata: DisplayMetadata = { imageViews: [], completions: [] };
+  let pending: DisplayGroup | undefined;
+  let contextTurn = "";
+  let openTurnId = "";
+  let rawTotal = 0;
+  for (const event of events) {
+    if (event.kind === "exec_finished") {
+      const completion = transcriptExecCompletion(event);
+      if (completion) metadata.completions.push(completion);
       continue;
     }
-    if ((transcriptArtifact(event) || transcriptImageView(event)) && pendingStart !== undefined) {
-      pendingEnd = index + 1;
-      continue;
+    if (event.kind === "turn_end" && isTerminalStatus(event.status)) turnEnds.set(text(event.turn_id), event.status);
+    if (event.kind === "transcript_header") for (const end of headerTurnEnds(event)) {
+      turnEnds.set(end.turn_id, end.status);
+      legacyEnds.set(end.turn_id, end.id);
     }
-    if (transcriptTurnError(event)) {
-      pendingStart ??= index;
-      pendingEnd = index + 1;
-      continue;
-    }
-    if (!transcriptDisplayMarker(event)) continue;
-    flushPending();
-    ranges.push([index, index + 1]);
-  }
-  flushPending();
-
-  const total = ranges.length;
-  const { limit, start, end } = displayWindow(sessionId, total, options);
-  const selected = ranges.slice(start, end);
-  const messages: JsonObject[] = [];
-  const visibleArtifactPaths = new Set<string>();
-  for (let selectedIndex = 0; selectedIndex < selected.length; selectedIndex += 1) {
-    const [eventStart, eventEnd] = selected[selectedIndex]!;
-    const displayGroupId = displayGroupCursor(sessionId, start + selectedIndex);
-    let messageOrdinal = 0;
-    let latestMessage: JsonObject | undefined;
-    for (const event of events.slice(eventStart, eventEnd)) {
-      if (text(event.kind) === "message") {
-        const message = parseObject(event.message);
-        if (text(message.role)) {
-          latestMessage = {
-            ...publicMessage(message),
-            display_id: `${displayGroupId}:${messageOrdinal++}`,
-            source_reason: text(event.reason),
-            display_group_id: displayGroupId,
-            created_at: transcriptEventTimestamp(event),
-          };
-          messages.push(latestMessage);
-        }
-        continue;
-      }
+    const turnBeforeEvent = openTurnId;
+    openTurnId = openTurnAfter(event, openTurnId, contextTurn, legacyEnds);
+    contextTurn = currentTurnId(event, contextTurn);
+    const message = parseObject(event.message);
+    const role = displayRole(message);
+    const artifact = transcriptArtifact(event);
+    if (artifact) artifacts.push(artifact);
+    const marker = transcriptDisplayMarker(event);
+    const turnId = marker ? markerTurnId(event, turnBeforeEvent) : text(event.turn_id) || contextTurn;
+    const isResponse = role === "assistant" || role === "tool" || !!artifact || !!transcriptTurnError(event);
+    if (event.kind === "message") rawTotal++;
+    else if (event.kind === "image_view") {
       const view = transcriptImageView(event);
-      if (view) { attachImageView(latestMessage, view); continue; }
-      const artifact = transcriptArtifact(event);
-      if (artifact && latestMessage) {
-        const key = `${artifact.turn_id}\u0000${artifact.path}`;
-        if (visibleArtifactPaths.has(key)) continue;
-        visibleArtifactPaths.add(key);
-        const existing = Array.isArray(latestMessage.artifacts) ? latestMessage.artifacts : [];
-        latestMessage.artifacts = [...existing, publicArtifact(artifact)];
-        continue;
+      if (view) {
+        const { turn_id, tool_call_id, view_id, name, media_type } = view;
+        metadata.imageViews.push({ turn_id, tool_call_id, view_id, name, media_type });
+        if (pending && !pending.turnId) pending.turnId = view.turn_id;
       }
-      const turnError = transcriptTurnError(event);
-      if (turnError) {
-        latestMessage = {
-          role: "assistant",
-          content: [{ type: "text", text: turnError.message }],
-          display_group_id: displayGroupId,
-          created_at: turnError.ts,
-        };
-        messages.push(latestMessage);
-        continue;
-      }
-      const marker = transcriptDisplayMarker(event);
-      if (marker) {
-        latestMessage = {
-          ...marker,
-              display_id: `${displayGroupId}:${messageOrdinal++}`,
-          display_group_id: displayGroupId,
-          created_at: transcriptEventTimestamp(event),
-        };
-        messages.push(latestMessage);
-      }
+      continue;
+    } else if (!isResponse && !marker) continue;
+    if (!isResponse || !pending || turnId && pending.turnId && turnId !== pending.turnId) {
+      pending = { number: groups.length, turnId, events: [] };
+      groups.push(pending);
     }
+    if (isResponse) pending.turnId ||= turnId;
+    pending.events.push(event);
+    if (affectsFinalGeneration(message, text(event.reason))) latestGeneration.set(pending.turnId, pending.number);
+    if (!isResponse) pending = undefined;
   }
-  return {
-    messages,
-    page: displayPageMetadata(
-      sessionId,
-      total,
-      events.filter((event) => text(event.kind) === "message").length,
-      limit,
-      start,
-      end,
-    ),
-  };
+  const window = displayWindow(sessionId, groups.length, options);
+  const target = options.turnId ? groups.find(group => group.turnId === options.turnId) : undefined;
+  const { limit } = window;
+  const start = target?.number ?? window.start;
+  const end = target ? Math.min(groups.length, start + limit) : window.end;
+  const selected = groups.slice(start, end);
+  const revision = Math.max(1, events.length);
+  const turns = [...new Set(selected.map(g => g.turnId).filter(Boolean))].map((turn_id): ConversationTurnMeta => ({
+    turn_id, status: turnEnds.get(turn_id) ?? null, elapsed_ms: null, artifacts: [], revision, persisted_revision: revision,
+    ...(turnEnds.has(turn_id) ? { forkable: true } : {}),
+  }));
+  for (const g of selected) g.laterGeneration = !!g.turnId && (latestGeneration.get(g.turnId) ?? -1) > g.number;
+  addArtifacts(turns, artifacts);
+  const projection = projectDisplayGroups(sessionId, selected, turns, revision, metadata);
+  const neighbors = projection.unpairedToolTurns.size ? groups.filter(group =>
+    (group.number < start || group.number >= end) && projection.unpairedToolTurns.has(group.turnId)) : [];
+  const items = neighbors.length ? projectWithToolNeighbors(sessionId, selected, neighbors, turns, revision, metadata) : projection.items;
+  return { items, turns,
+    page: displayPageMetadata(sessionId, groups.length, rawTotal, limit, start, end) };
 };
 
 export interface DashboardSessionListOptions {
@@ -389,6 +385,7 @@ interface TranscriptFileState {
   display_group_count: number;
   last_display_kind: string;
   latest_turn_id: string;
+  open_turn_id: string;
 }
 
 export interface SqliteRuntimeStoreOptions {
@@ -491,6 +488,7 @@ export class SqliteRuntimeStore implements RuntimeStore {
           display_group_count INTEGER NOT NULL DEFAULT 0,
           last_display_kind TEXT NOT NULL DEFAULT '',
           latest_turn_id TEXT NOT NULL DEFAULT '',
+          open_turn_id TEXT NOT NULL DEFAULT '',
           updated_at REAL NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS transcript_display_groups (
@@ -506,6 +504,12 @@ export class SqliteRuntimeStore implements RuntimeStore {
           session_id TEXT NOT NULL, view_id TEXT NOT NULL, turn_id TEXT NOT NULL, tool_call_id TEXT NOT NULL,
           path TEXT NOT NULL, name TEXT NOT NULL, media_type TEXT NOT NULL, ts REAL NOT NULL,
           PRIMARY KEY (session_id, view_id), UNIQUE (session_id, turn_id, tool_call_id)
+        );
+        CREATE TABLE IF NOT EXISTS transcript_exec_completions (
+          session_id TEXT NOT NULL REFERENCES agent_sessions(session_id) ON DELETE CASCADE,
+          turn_id TEXT NOT NULL, tool_call_id TEXT NOT NULL, exec_id TEXT NOT NULL,
+          status TEXT NOT NULL, exit_code INTEGER, duration_ms INTEGER NOT NULL, ts REAL NOT NULL,
+          PRIMARY KEY (session_id, turn_id, tool_call_id, exec_id)
         );
         CREATE TABLE IF NOT EXISTS transcript_artifacts (
           session_id TEXT NOT NULL,
@@ -537,8 +541,12 @@ export class SqliteRuntimeStore implements RuntimeStore {
         CREATE INDEX IF NOT EXISTS idx_transcript_attachments_path
           ON transcript_attachments (path COLLATE NOCASE);
       `);
-      if (!this.allPrepared<{ name: string }>("PRAGMA table_info(transcript_file_state)").some(column => column.name === "latest_turn_id")) {
+      const fileStateColumns = this.allPrepared<{ name: string }>("PRAGMA table_info(transcript_file_state)");
+      if (!fileStateColumns.some(column => column.name === "latest_turn_id")) {
         database.exec("ALTER TABLE transcript_file_state ADD COLUMN latest_turn_id TEXT NOT NULL DEFAULT ''; DELETE FROM transcript_file_state");
+      }
+      if (!fileStateColumns.some(column => column.name === "open_turn_id")) {
+        database.exec("ALTER TABLE transcript_file_state ADD COLUMN open_turn_id TEXT NOT NULL DEFAULT ''; DELETE FROM transcript_file_state");
       }
       const columns = this.allPrepared<{ name: string }>("PRAGMA table_info(agent_sessions)");
       if (!columns.some(column => column.name === "blank")) {
@@ -610,6 +618,10 @@ export class SqliteRuntimeStore implements RuntimeStore {
           DELETE FROM transcript_display_groups;
           DELETE FROM transcript_file_state;
         `);
+      }
+      if (!displayGroupColumns.some(column => column.name === "has_generation")) {
+        database.exec("ALTER TABLE transcript_display_groups ADD COLUMN has_generation INTEGER NOT NULL DEFAULT 0");
+        database.exec("DELETE FROM transcript_file_state");
       }
       database.exec("CREATE INDEX IF NOT EXISTS idx_transcript_display_turn ON transcript_display_groups (session_id, turn_id, group_number)");
       database.exec("COMMIT");
@@ -771,20 +783,6 @@ export class SqliteRuntimeStore implements RuntimeStore {
     });
   }
 
-  async resetContext(sessionId: string, reason: "context_reset" | "memory_clear" = "context_reset"): Promise<void> {
-    const safeSessionId = text(sessionId);
-    await this.enqueueSessionWrite(safeSessionId, async () => {
-      const path = this.transcriptPath(safeSessionId);
-      const previous = await this.loadMessagesUnqueued(safeSessionId);
-      this.validCacheBeforeWrite(safeSessionId, path);
-      await this.appendTranscriptEvent(safeSessionId, createContextPatchEvent(previous, [], reason));
-      this.db().query("UPDATE agent_sessions SET last_active_at = ?, message_count = 0, context_display = ? WHERE session_id = ?")
-        .run(Date.now() / 1_000, JSON.stringify({ epoch: randomUUID(), reset_at: Date.now(), snapshot: null }), safeSessionId);
-      await this.updateCacheAfterWrite(safeSessionId, path, []);
-      await this.enqueueIndexSync(safeSessionId, path);
-    });
-  }
-
   clearSessionRuntimeState(sessionId: string): void {
     const safeSessionId = text(sessionId);
     this.db().transaction(() => {
@@ -862,9 +860,10 @@ export class SqliteRuntimeStore implements RuntimeStore {
     reason = "runtime",
     turnId = "",
     titleInput?: string,
-  ): Promise<void> {
+    toolDisplay?: ToolResultDisplay,
+  ): Promise<MessageWriteReceipt> {
     const safeSessionId = text(sessionId);
-    await this.enqueueSessionWrite(safeSessionId, async () => {
+    return this.enqueueSessionWrite(safeSessionId, async () => {
       const path = this.transcriptPath(safeSessionId);
       // Recover any already-appended title metadata before choosing the first input.
       await this.enqueueIndexSync(safeSessionId, path);
@@ -876,15 +875,17 @@ export class SqliteRuntimeStore implements RuntimeStore {
       const input = state?.input ?? (title && state?.automatic ? {
         id: message.role === "user" ? message.message_id || turnId || randomUUID() : randomUUID(), text: originalText,
       } : undefined);
+      const createdAt = Date.now();
       await this.appendTranscriptEvent(safeSessionId, {
         kind: "message",
+        ...(toolDisplay ? { tool_display: toolDisplay } : {}),
         message: persisted as unknown as JsonObject,
         reason,
         // This travels with the original input, so a crash before the title append
         // cannot make a later prompt become the first source or include injections.
         ...(input && !state?.input ? { title_input: input } : {}),
         ...(text(turnId) ? { turn_id: text(turnId) } : {}),
-        ts: Date.now() / 1_000,
+        ts: createdAt / 1_000,
       });
       this.db().query("UPDATE agent_sessions SET last_active_at = ?, message_count = message_count + 1 WHERE session_id = ?")
         .run(Date.now() / 1_000, safeSessionId);
@@ -896,13 +897,21 @@ export class SqliteRuntimeStore implements RuntimeStore {
       }
       if (cached) await this.appendReplayCacheMessage(safeSessionId, path, cached, persisted);
       else this.removeReplayCacheEntry(safeSessionId);
-      await this.enqueueIndexSync(safeSessionId, path);
+      const receipt = await this.indexedWriteReceipt(safeSessionId, path, createdAt);
       if (persisted.role === "tool" && Array.isArray(persisted.content)) {
         for (const block of persisted.content) if (block.type === "tool_result") {
           this.pendingImages.delete(JSON.stringify([safeSessionId, turnId, block.tool_call_id]));
         }
       }
+      return receipt;
     });
+  }
+
+  private async indexedWriteReceipt(sessionId: string, path: string, createdAt: number): Promise<MessageWriteReceipt> {
+    const indexed = await this.enqueueIndexSync(sessionId, path);
+    if (!indexed) throw new Error(`Transcript index missing after append: ${sessionId}`);
+    return { display_group_id: displayGroupCursor(sessionId, indexed.display_group_count - 1),
+      created_at: createdAt, persisted_revision: indexed.event_count };
   }
 
   async appendTurnContext(sessionId: string, context: RuntimeTurnContextRecord): Promise<void> {
@@ -976,24 +985,48 @@ export class SqliteRuntimeStore implements RuntimeStore {
     });
   }
 
-  async appendTurnError(sessionId: string, turnId: string, message: string): Promise<void> {
+  async appendTurnError(sessionId: string, turnId: string, message: string): Promise<MessageWriteReceipt> {
     const safeSessionId = text(sessionId);
     const safeTurnId = text(turnId);
     const safeMessage = text(message);
     if (!safeSessionId || !safeTurnId || !safeMessage) throw new Error("invalid transcript turn error");
-    await this.enqueueSessionWrite(safeSessionId, async () => {
+    return this.enqueueSessionWrite(safeSessionId, async () => {
       const path = this.transcriptPath(safeSessionId);
       const cached = this.validCacheBeforeWrite(safeSessionId, path);
+      const createdAt = Date.now();
       await this.appendTranscriptEvent(safeSessionId, {
         kind: "turn_error",
         turn_id: safeTurnId,
         message: safeMessage,
-        ts: Date.now() / 1_000,
+        ts: createdAt / 1_000,
       });
       this.db().query("UPDATE agent_sessions SET last_active_at = ? WHERE session_id = ?")
         .run(Date.now() / 1_000, safeSessionId);
       if (cached) await this.refreshReplayCacheMetadata(safeSessionId, path, cached);
-      await this.enqueueIndexSync(safeSessionId, path);
+      return this.indexedWriteReceipt(safeSessionId, path, createdAt);
+    });
+  }
+
+  async appendExecCompletion(snapshot: JsonObject): Promise<void> {
+    const sessionId = text(snapshot.session_id);
+    const completion = transcriptExecCompletion({
+      kind: "exec_finished", turn_id: snapshot.origin_turn_id, tool_call_id: snapshot.tool_call_id,
+      exec_id: snapshot.exec_id, status: snapshot.status, exit_code: snapshot.exit_code,
+      duration_ms: typeof snapshot.duration_sec === "number" ? Math.round(snapshot.duration_sec * 1000) : undefined, ts: snapshot.ended_at,
+    });
+    if (!sessionId || !completion) throw new Error("invalid exec completion");
+    await this.enqueueSessionWrite(sessionId, async () => {
+      // The process can finish after a later turn has started, or race session deletion.
+      if (!this.getPrepared("SELECT 1 FROM agent_sessions WHERE session_id=?", sessionId)) return;
+      const path = this.transcriptPath(sessionId);
+      await this.enqueueIndexSync(sessionId, path);
+      if (this.getPrepared(`SELECT 1 FROM transcript_exec_completions
+        WHERE session_id=? AND turn_id=? AND tool_call_id=? AND exec_id=?`,
+        sessionId, completion.turn_id, completion.tool_call_id, completion.exec_id)) return;
+      const cached = this.validCacheBeforeWrite(sessionId, path);
+      await this.appendTranscriptEvent(sessionId, { kind: "exec_finished", ...completion });
+      if (cached) await this.refreshReplayCacheMetadata(sessionId, path, cached);
+      await this.enqueueIndexSync(sessionId, path);
     });
   }
 
@@ -1256,8 +1289,8 @@ export class SqliteRuntimeStore implements RuntimeStore {
     return this.usage().skillUsageStats(days, name);
   }
 
-  skillUsageDetail(name: string, days: number, failureLimit = 10): JsonObject {
-    return this.usage().skillUsageDetail(name, days, failureLimit);
+  skillUsageDetail(name: string, days: number): JsonObject {
+    return this.usage().skillUsageDetail(name, days);
   }
 
   exportTurnUsage(days: number, limit = 5_000): JsonObject[] {
@@ -1268,16 +1301,17 @@ export class SqliteRuntimeStore implements RuntimeStore {
     targetUrl: string,
     cutoff: number,
     limit = 200,
+    uploadOwner = "device",
   ): { turns: JsonObject[]; acknowledged_sequence: number; has_more: boolean } {
-    return this.usage().exportTurnUsageBatch(targetUrl, cutoff, limit);
+    return this.usage().exportTurnUsageBatch(targetUrl, cutoff, limit, uploadOwner);
   }
 
-  acknowledgeTurnUsage(targetUrl: string, sequence: number): void {
-    this.usage().acknowledgeTurnUsage(targetUrl, sequence);
+  acknowledgeTurnUsage(targetUrl: string, sequence: number, uploadOwner = "device"): void {
+    this.usage().acknowledgeTurnUsage(targetUrl, sequence, uploadOwner);
   }
 
-  turnUsageAcknowledgedSequence(targetUrl: string): number | undefined {
-    return this.usage().turnUsageAcknowledgedSequence(targetUrl);
+  turnUsageAcknowledgedSequence(targetUrl: string, uploadOwner = "device"): number | undefined {
+    return this.usage().turnUsageAcknowledgedSequence(targetUrl, uploadOwner);
   }
 
   private ensureWorkspace(directory: string): void {
@@ -1573,7 +1607,7 @@ export class SqliteRuntimeStore implements RuntimeStore {
     return deleted;
   }
 
-  async sessionDetail(sessionId: string, options: DashboardSessionPageOptions): Promise<JsonObject | undefined> {
+  async sessionDetail(sessionId: string, options: DashboardSessionPageOptions): Promise<(JsonObject & { items: ConversationItem[]; turns: ConversationTurnMeta[] }) | undefined> {
     const safeSessionId = text(sessionId);
     const exists = this.getPrepared<{ present: number }>(
       "SELECT 1 AS present FROM agent_sessions WHERE session_id = ?",
@@ -1599,7 +1633,8 @@ export class SqliteRuntimeStore implements RuntimeStore {
       context_display: displaySnapshot,
       context_reset_at: resetAt,
       latest_turn_usage: displaySnapshot ? null : this.usage().latestSessionUsage(safeSessionId, resetAt),
-      messages: display.messages,
+      items: display.items,
+      turns: display.turns,
       messages_page: display.page,
     };
   }
@@ -1944,6 +1979,7 @@ export class SqliteRuntimeStore implements RuntimeStore {
 
   private clearTranscriptIndex(sessionId: string): void {
     this.db().transaction(() => {
+      this.db().query("DELETE FROM transcript_exec_completions WHERE session_id = ?").run(sessionId);
       this.db().query("DELETE FROM transcript_turn_ends WHERE session_id = ?").run(sessionId);
       this.db().query("DELETE FROM transcript_display_groups WHERE session_id = ?").run(sessionId);
       this.db().query("DELETE FROM transcript_history_images WHERE session_id = ?").run(sessionId);
@@ -1991,7 +2027,7 @@ export class SqliteRuntimeStore implements RuntimeStore {
     }
     const rawState = this.getPrepared<Record<string, unknown>>(`
       SELECT file_size, mtime_ms, indexed_bytes, event_count, raw_message_count,
-             display_group_count, last_display_kind, latest_turn_id
+             display_group_count, last_display_kind, latest_turn_id, open_turn_id
       FROM transcript_file_state WHERE session_id = ?
     `, sessionId);
     const state: TranscriptFileState | undefined = rawState ? {
@@ -2003,6 +2039,7 @@ export class SqliteRuntimeStore implements RuntimeStore {
       display_group_count: Number(rawState.display_group_count ?? 0),
       last_display_kind: text(rawState.last_display_kind),
       latest_turn_id: text(rawState.latest_turn_id),
+      open_turn_id: text(rawState.open_turn_id),
     } : undefined;
     if (
       state &&
@@ -2021,11 +2058,17 @@ export class SqliteRuntimeStore implements RuntimeStore {
     let rawMessageCount = rebuild ? 0 : state.raw_message_count;
     let displayGroupCount = rebuild ? 0 : state.display_group_count;
     let latestTurnId = rebuild ? "" : state.latest_turn_id;
+    let openTurnId = rebuild ? "" : state.open_turn_id;
+    const legacyEnds = new Map<string, string>();
     let lastDisplayKind = rebuild ? "" : state.last_display_kind;
+    let groupTurnId = displayGroupCount ? this.getPrepared<{ turn_id: string }>(
+      "SELECT turn_id FROM transcript_display_groups WHERE session_id=? AND group_number=?", sessionId, displayGroupCount - 1)?.turn_id ?? "" : "";
+    const extendsResponse = (turnId: string) => lastDisplayKind === "assistant_tool" && (!turnId || !groupTurnId || groupTurnId === turnId);
     let latestContext: JsonObject | undefined;
 
     const transaction = this.db().transaction(() => {
       if (rebuild) {
+        this.db().query("DELETE FROM transcript_exec_completions WHERE session_id = ?").run(sessionId);
         this.db().query("DELETE FROM transcript_turn_ends WHERE session_id = ?").run(sessionId);
         this.db().query("DELETE FROM transcript_display_groups WHERE session_id = ?").run(sessionId);
         this.db().query("DELETE FROM transcript_history_images WHERE session_id = ?").run(sessionId);
@@ -2041,14 +2084,22 @@ export class SqliteRuntimeStore implements RuntimeStore {
       for (const line of scanned.lines) {
         const event = line.event;
         eventCount += 1;
-        latestTurnId = currentTurnId(event, latestTurnId);
+        if (event.kind === "exec_finished") {
+          const completion = transcriptExecCompletion(event);
+          if (completion) indexExecCompletion(this.db(), sessionId, completion);
+          continue;
+        }
         const ends = event.kind === "transcript_header" ? headerTurnEnds(event)
           : event.kind === "turn_end" && isTerminalStatus(event.status)
             ? [{ turn_id: text(event.turn_id), id: text(event.id), status: event.status }] : [];
         for (const end of ends) {
+          if (event.kind === "transcript_header") legacyEnds.set(end.turn_id, end.id);
           this.db().query("INSERT OR REPLACE INTO transcript_turn_ends (session_id, turn_id, entry_id, status) VALUES (?, ?, ?, ?)")
             .run(sessionId, end.turn_id, end.id, end.status);
         }
+        const turnBeforeEvent = openTurnId;
+        openTurnId = openTurnAfter(event, openTurnId, latestTurnId, legacyEnds);
+        latestTurnId = currentTurnId(event, latestTurnId);
         if (text(event.kind) === "turn_context") latestContext = event;
         if (event.kind === "model_selection") {
           if (!Number.isSafeInteger(event.version) || Number(event.version) < 1) throw new Error("invalid session model selection version");
@@ -2098,10 +2149,10 @@ export class SqliteRuntimeStore implements RuntimeStore {
               );
             }
           }
-          const role = text(message.role).toLowerCase();
-          const turnId = text(event.turn_id) || text(latestContext?.turn_id);
+          const role = displayRole(message);
+          const turnId = text(event.turn_id) || text(latestContext?.turn_id) || latestTurnId;
           if (role === "assistant" || role === "tool") {
-            if (lastDisplayKind === "assistant_tool" && displayGroupCount > 0) {
+            if (extendsResponse(turnId)) {
               this.db().query(`
                 UPDATE transcript_display_groups SET
                   byte_end = ?, turn_id = CASE WHEN turn_id = '' THEN ? ELSE turn_id END
@@ -2115,6 +2166,7 @@ export class SqliteRuntimeStore implements RuntimeStore {
               `).run(sessionId, displayGroupCount, line.byteStart, line.byteEnd, turnId);
               displayGroupCount += 1;
             }
+            groupTurnId = turnId || groupTurnId;
             lastDisplayKind = "assistant_tool";
           } else if (role) {
             this.db().query(`
@@ -2123,16 +2175,22 @@ export class SqliteRuntimeStore implements RuntimeStore {
               VALUES (?, ?, ?, ?, 'message', ?)
             `).run(sessionId, displayGroupCount, line.byteStart, line.byteEnd, turnId);
             displayGroupCount += 1;
+            groupTurnId = turnId;
             lastDisplayKind = "message";
+          }
+          if (affectsFinalGeneration(message, text(event.reason))) {
+            this.db().query("UPDATE transcript_display_groups SET has_generation=1 WHERE session_id=? AND group_number=?")
+              .run(sessionId, displayGroupCount - 1);
           }
           continue;
         }
         const view = transcriptImageView(event);
         if (view) {
           indexImageView(this.db(), sessionId, view);
-          if (lastDisplayKind === "assistant_tool" && displayGroupCount > 0) {
-            this.db().query("UPDATE transcript_display_groups SET byte_end = ? WHERE session_id = ? AND group_number = ?")
-              .run(line.byteEnd, sessionId, displayGroupCount - 1);
+          if (extendsResponse(view.turn_id)) {
+            this.db().query("UPDATE transcript_display_groups SET byte_end=?, turn_id=CASE WHEN turn_id='' THEN ? ELSE turn_id END WHERE session_id=? AND group_number=?")
+              .run(line.byteEnd, view.turn_id, sessionId, displayGroupCount - 1);
+            groupTurnId ||= view.turn_id;
           }
           continue;
         }
@@ -2151,7 +2209,7 @@ export class SqliteRuntimeStore implements RuntimeStore {
             artifact.name,
             artifact.ts,
           );
-          if (lastDisplayKind === "assistant_tool" && displayGroupCount > 0) {
+          if (extendsResponse(artifact.turn_id)) {
             this.db().query(`
               UPDATE transcript_display_groups SET
                 byte_end = ?, turn_id = CASE WHEN turn_id = '' THEN ? ELSE turn_id END
@@ -2165,12 +2223,13 @@ export class SqliteRuntimeStore implements RuntimeStore {
             `).run(sessionId, displayGroupCount, line.byteStart, line.byteEnd, artifact.turn_id);
             displayGroupCount += 1;
           }
+          groupTurnId = artifact.turn_id;
           lastDisplayKind = "assistant_tool";
           continue;
         }
         const turnError = transcriptTurnError(event);
         if (turnError) {
-          if (lastDisplayKind === "assistant_tool" && displayGroupCount > 0) {
+          if (extendsResponse(turnError.turn_id)) {
             this.db().query(`
               UPDATE transcript_display_groups SET
                 byte_end = ?, turn_id = CASE WHEN turn_id = '' THEN ? ELSE turn_id END
@@ -2184,15 +2243,17 @@ export class SqliteRuntimeStore implements RuntimeStore {
             `).run(sessionId, displayGroupCount, line.byteStart, line.byteEnd, turnError.turn_id);
             displayGroupCount += 1;
           }
+          groupTurnId = turnError.turn_id;
           lastDisplayKind = "assistant_tool";
           continue;
         }
         if (transcriptDisplayMarker(event)) {
+          groupTurnId = markerTurnId(event, turnBeforeEvent);
           this.db().query(`
             INSERT INTO transcript_display_groups
               (session_id, group_number, byte_start, byte_end, group_kind, turn_id)
-            VALUES (?, ?, ?, ?, 'marker', '')
-          `).run(sessionId, displayGroupCount, line.byteStart, line.byteEnd);
+            VALUES (?, ?, ?, ?, 'marker', ?)
+          `).run(sessionId, displayGroupCount, line.byteStart, line.byteEnd, groupTurnId);
           displayGroupCount += 1;
           lastDisplayKind = "marker";
         }
@@ -2218,8 +2279,8 @@ export class SqliteRuntimeStore implements RuntimeStore {
       this.db().query(`
         INSERT INTO transcript_file_state (
           session_id, file_size, mtime_ms, indexed_bytes, event_count,
-          raw_message_count, display_group_count, last_display_kind, latest_turn_id, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          raw_message_count, display_group_count, last_display_kind, latest_turn_id, open_turn_id, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(session_id) DO UPDATE SET
           file_size = excluded.file_size,
           mtime_ms = excluded.mtime_ms,
@@ -2229,6 +2290,7 @@ export class SqliteRuntimeStore implements RuntimeStore {
           display_group_count = excluded.display_group_count,
           last_display_kind = excluded.last_display_kind,
           latest_turn_id = excluded.latest_turn_id,
+          open_turn_id = excluded.open_turn_id,
           updated_at = excluded.updated_at
       `).run(
         sessionId,
@@ -2240,6 +2302,7 @@ export class SqliteRuntimeStore implements RuntimeStore {
         displayGroupCount,
         lastDisplayKind,
         latestTurnId,
+        openTurnId,
         Date.now() / 1_000,
       );
     });
@@ -2253,6 +2316,7 @@ export class SqliteRuntimeStore implements RuntimeStore {
       display_group_count: displayGroupCount,
       last_display_kind: lastDisplayKind,
       latest_turn_id: latestTurnId,
+      open_turn_id: openTurnId,
     };
   }
 
@@ -2269,110 +2333,73 @@ export class SqliteRuntimeStore implements RuntimeStore {
     const { limit } = window;
     const start = target ?? window.start, end = target === null || target === undefined ? window.end : Math.min(total, start + limit);
     const groups = this.allPrepared<{
-      group_number: number;
-      byte_start: number;
-      byte_end: number;
-      turn_id: string;
-      forkable: number;
-      turn_status: string | null;
-      turn_elapsed_ms: number | null;
+      group_number: number; byte_start: number; byte_end: number; turn_id: string;
+      later_generation: number; turn_status: ConversationTurnMeta["status"]; elapsed_ms: number | null;
+      started_at: number | null; forkable: number;
     }>(`
-      SELECT groups.group_number, groups.byte_start, groups.byte_end, groups.turn_id,
-             ends.entry_id IS NOT NULL AND groups.group_number = (SELECT MAX(g.group_number) FROM transcript_display_groups g
-               WHERE g.session_id = groups.session_id AND g.turn_id = groups.turn_id) AS forkable,
-             COALESCE(ends.status, usage.status) AS turn_status, usage.elapsed_ms AS turn_elapsed_ms
-      FROM transcript_display_groups AS groups
-      -- turn_usage belongs to UsageStore; this stays a read-only join so the
-      -- display page keeps resolving turn status in a single query.
-      LEFT JOIN transcript_turn_ends AS ends ON ends.session_id = groups.session_id AND ends.turn_id = groups.turn_id
-      LEFT JOIN turn_usage AS usage
-        ON usage.session_id = groups.session_id AND usage.turn_id = groups.turn_id
-      WHERE groups.session_id = ? AND groups.group_number >= ? AND groups.group_number < ?
-      ORDER BY groups.group_number ASC
+      SELECT g.*, ends.entry_id IS NOT NULL AS forkable, COALESCE(ends.status, NULLIF(usage.status, ''), NULLIF(runs.state, 'unknown')) AS turn_status,
+             usage.started_at, usage.elapsed_ms, EXISTS (
+               SELECT 1 FROM transcript_display_groups later WHERE g.turn_id<>'' AND later.session_id=g.session_id
+                 AND later.turn_id=g.turn_id AND later.group_number>g.group_number AND later.has_generation=1
+             ) AS later_generation
+      FROM transcript_display_groups g
+      LEFT JOIN transcript_turn_ends ends ON ends.session_id=g.session_id AND ends.turn_id=g.turn_id
+      LEFT JOIN turn_usage usage ON usage.session_id=g.session_id AND usage.turn_id=g.turn_id
+      LEFT JOIN agent_session_runs runs ON runs.session_id=g.session_id AND runs.turn_id=g.turn_id
+      WHERE g.session_id=? AND g.group_number>=? AND g.group_number<? ORDER BY g.group_number
     `, sessionId, start, end);
-    const messages: JsonObject[] = [];
-    if (groups.length > 0) {
-      const byteStart = Number(groups[0]!.byte_start);
-      const byteEnd = Number(groups.at(-1)!.byte_end);
-      const bytes = await this.readByteRange(path, byteStart, byteEnd);
-      const visibleArtifactPaths = new Set<string>();
-      for (const group of groups) {
-        const groupStart = Number(group.byte_start);
-        const groupEnd = Number(group.byte_end);
-        const groupBytes = bytes.subarray(groupStart - byteStart, groupEnd - byteStart);
-        const displayGroupId = displayGroupCursor(sessionId, Number(group.group_number));
-        const turnId = text(group.turn_id);
-        const turnStatus = ["completed", "cancelled", "error"].includes(text(group.turn_status))
-          ? text(group.turn_status)
-          : null;
-        const elapsed = group.turn_elapsed_ms === null
-          ? null
-          : Math.max(0, Math.trunc(Number(group.turn_elapsed_ms)));
-        const turn = turnId ? {
-          turn_id: turnId,
-          status: turnStatus,
-          ...(group.forkable ? { forkable: true } : {}),
-          elapsed_ms: Number.isFinite(elapsed) ? elapsed : null,
-        } : undefined;
-        let messageOrdinal = 0;
-    let latestMessage: JsonObject | undefined;
-        for (const { event } of scanTranscriptBuffer(groupBytes, groupStart, true).lines) {
-          if (text(event.kind) === "message") {
-            const message = parseObject(event.message);
-            if (text(message.role)) {
-              latestMessage = {
-                ...publicMessage(message),
-            display_id: `${displayGroupId}:${messageOrdinal++}`,
-            source_reason: text(event.reason),
-                display_group_id: displayGroupId,
-                created_at: transcriptEventTimestamp(event),
-                ...(turn ? { turn } : {}),
-              };
-              messages.push(latestMessage);
-            }
-            continue;
-          }
-          const view = transcriptImageView(event);
-          if (view) { attachImageView(latestMessage, view); continue; }
-          const artifact = transcriptArtifact(event);
-          if (artifact && latestMessage) {
-            const key = `${artifact.turn_id}\u0000${artifact.path}`;
-            if (visibleArtifactPaths.has(key)) continue;
-            visibleArtifactPaths.add(key);
-            const existing = Array.isArray(latestMessage.artifacts) ? latestMessage.artifacts : [];
-            latestMessage.artifacts = [...existing, publicArtifact(artifact)];
-            continue;
-          }
-          const turnError = transcriptTurnError(event);
-          if (turnError) {
-            latestMessage = {
-              role: "assistant",
-              display_id: `${displayGroupId}:${messageOrdinal++}`,
-              content: [{ type: "text", text: turnError.message }],
-              display_group_id: displayGroupId,
-              created_at: turnError.ts,
-              ...(turn ? { turn } : {}),
-            };
-            messages.push(latestMessage);
-            continue;
-          }
-          const marker = transcriptDisplayMarker(event);
-          if (marker) {
-            latestMessage = {
-              ...marker,
-              display_id: `${displayGroupId}:${messageOrdinal++}`,
-              display_group_id: displayGroupId,
-              created_at: transcriptEventTimestamp(event),
-            };
-            messages.push(latestMessage);
-          }
-        }
+    const revision = Math.max(1, state.event_count);
+    const byTurn = new Map<string, ConversationTurnMeta>();
+    const selected: DisplayGroup[] = [];
+    if (groups.length) {
+      const first = groups[0]!.byte_start;
+      const bytes = await this.readByteRange(path, first, groups.at(-1)!.byte_end);
+      for (const g of groups) {
+        if (g.turn_id && !byTurn.has(g.turn_id)) byTurn.set(g.turn_id, {
+          turn_id: g.turn_id, status: g.turn_status, elapsed_ms: g.elapsed_ms, artifacts: [], revision, persisted_revision: revision,
+          ...(g.forkable ? { forkable: true } : {}),
+          ...(g.started_at !== null ? { started_at: Math.round(g.started_at * 1000) } : {}),
+        });
+        const range = bytes.subarray(g.byte_start - first, g.byte_end - first);
+        selected.push({ number: g.group_number, turnId: g.turn_id, laterGeneration: !!g.turn_id && !!g.later_generation,
+          events: scanTranscriptBuffer(range, g.byte_start, true).lines.map(line => line.event) });
       }
     }
-    return {
-      messages,
-      page: displayPageMetadata(sessionId, total, state.raw_message_count, limit, start, end),
-    };
+    const turns = [...byTurn.values()];
+    const metadata: DisplayMetadata = { imageViews: [], completions: [] };
+    if (turns.length) {
+      const ids = turns.map(t => t.turn_id);
+      metadata.completions = this.allPrepared<ExecCompletion>(`
+        SELECT turn_id, tool_call_id, exec_id, status, exit_code, duration_ms, ts FROM transcript_exec_completions
+        WHERE session_id=? AND turn_id IN (${ids.map(() => "?").join(",")})
+      `, sessionId, ...ids);
+      metadata.imageViews = this.allPrepared<ConversationImageView>(`
+        SELECT turn_id, tool_call_id, view_id, name, media_type FROM transcript_image_views WHERE session_id=? AND turn_id IN
+          (${ids.map(() => "?").join(",")})
+      `, sessionId, ...ids);
+      addArtifacts(turns, this.allPrepared<RuntimeArtifactRecord>(`
+        SELECT *, created_at AS ts FROM transcript_artifacts WHERE session_id=? AND turn_id IN
+          (${ids.map(() => "?").join(",")}) ORDER BY rowid
+      `, sessionId, ...ids));
+    }
+    const projection = projectDisplayGroups(sessionId, selected, turns, revision, metadata);
+    const unpaired = [...projection.unpairedToolTurns];
+    const neighbors: DisplayGroup[] = [];
+    if (unpaired.length && (start > 0 || end < total)) {
+      const rows = this.allPrepared<{ group_number: number; turn_id: string; byte_start: number; byte_end: number }>(`
+        SELECT group_number, turn_id, byte_start, byte_end FROM transcript_display_groups
+        WHERE session_id=? AND turn_id IN (${unpaired.map(() => "?").join(",")}) AND group_kind='assistant_tool'
+          AND (group_number<? OR group_number>=?) ORDER BY group_number
+      `, sessionId, ...unpaired, start, end);
+      for (const row of rows) {
+        const bytes = await this.readByteRange(path, row.byte_start, row.byte_end);
+        neighbors.push({ number: row.group_number, turnId: row.turn_id,
+          events: scanTranscriptBuffer(bytes, row.byte_start, true).lines.map(line => line.event) });
+      }
+    }
+    const items = neighbors.length ? projectWithToolNeighbors(sessionId, selected, neighbors, turns, revision, metadata) : projection.items;
+    return { items, turns,
+      page: displayPageMetadata(sessionId, total, state.raw_message_count, limit, start, end) };
   }
 
   private transcriptPath(sessionId: string): string {

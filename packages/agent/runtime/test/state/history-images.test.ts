@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { Database } from "bun:sqlite";
 import { SqliteRuntimeStore } from "../../src/state/storage";
 import { testWorkspace } from "../workspace";
+import { appendLegacyResetPatch } from "./legacy-reset-fixture";
 const image = (data: string) => ({ type: "image", source: { type: "base64", media_type: "image/png", data } });
 
 test("historical attachment and tool images remain independently addressable after compaction, reset, restart and index migration", async () => {
@@ -29,8 +30,8 @@ test("historical attachment and tool images remain independently addressable aft
     }
     writeFileSync(path, "overwritten");
     await store.replaceMessages("s", [{ role: "user", content: "summary" }], "compaction");
-    await store.resetContext("s");
     const transcriptPath = join(root, "session_transcripts", "s.jsonl");
+    appendLegacyResetPatch(transcriptPath, "context_reset", 1);
     const before = readFileSync(transcriptPath, "utf8");
     await store.stop();
     const db = new Database(dbPath); db.exec("DROP TABLE transcript_history_images"); db.close();

@@ -47,7 +47,6 @@ export async function prepareDesktopSource(options: PrepareDesktopSourceOptions 
   const script = (name: string, args: string[] = []) => () => run([bun, path.join(root, "scripts", name), ...args], { cwd: root, env });
   const plans: Partial<Record<NodeJS.Platform, PreparationStep[]>> = {
     darwin: [
-      { name: "ExifTool", run: script("prepare-desktop-macos-exiftool.ts") },
       { name: "fd", run: script("prepare-desktop-fd.ts") },
       { name: "Office", run: script("prepare-office-runtime.ts") },
     ],

@@ -7,17 +7,12 @@ import { legacyReply, type WireMessage } from "../../../packages/agent/runtime/t
 import { policyFor, testWorkspace, workspaceFor } from "../../../packages/agent/runtime/test/workspace";
 import { AgentRunHandle } from "../src/run-handle";
 import { registerMcpDiscoveryTools } from "../src/mcp-discovery";
-import { takeDesktopMcpConfig } from "../src/desktop-mcp";
-
-const desktopConfig = () => takeDesktopMcpConfig({
-  LXE_DESKTOP_MCP_COMMAND: "node", LXE_DESKTOP_MCP_SCRIPT: "server.js",
-  LXE_DESKTOP_MCP_PIPE: "pipe", LXE_DESKTOP_MCP_TOKEN: "test",
-})!;
+import { schedulerConfig } from "./host-mcp.fixture";
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0)) await cleanup(); });
 
-async function setup(servers: McpServerConfig[] = [desktopConfig()]) {
+async function setup(servers: McpServerConfig[] = [schedulerConfig()]) {
   const root = mkdtempSync(join(tmpdir(), "lxe-codemode-store-"));
   const transcript = new SqliteRuntimeStore(join(root, "agent.sqlite3"));
   cleanups.push(async () => { await transcript.stop(); rmSync(root, { recursive: true, force: true }); });
@@ -28,7 +23,7 @@ async function setup(servers: McpServerConfig[] = [desktopConfig()]) {
   const handle = new AgentRunHandle();
   const makeTool = (name: string, options: Partial<ToolDefinition> = {}) => registry.register({
     name, description: "desktop example", input_schema: { type: "object" },
-    source: "mcp", connectorName: "lxe_desktop", connectorDescription: desktopConfig().connectorDescription, platforms: ["desktop"],
+    source: "mcp", connectorName: "scheduler", connectorDescription: schedulerConfig().connectorDescription, platforms: ["desktop"],
     execute: async () => ({ content: [] }), ...options,
   });
   const run = (code: string, sessionId = "s1", turnId = "t1") => registry.execute("codemode", { code }, {
@@ -47,17 +42,22 @@ test("script search and calls respect tool source, exposure, skill and platform"
   makeTool("other_server", { connectorName: "other", exposure: "deferred" });
   makeTool("native", { source: "native" });
   makeTool("private_tool", { ownerSkills: ["private"] });
-  expect(registry.createExposureState({ platform: "feishu" }).schemas()).toEqual([]);
+  expect(registry.createExposureState({ platform: "feishu" }).schemas().map(tool => tool.name)).toEqual(["codemode"]);
+  expect(registry.createExposureState({ platform: "cli" }).schemas()).toEqual([]);
   const result = await run(`
     return { search: (await searchTools("desktop")).map(t => t.name), callable: Object.keys(tools) };
   `);
   expect(JSON.parse(String(result.content[0]?.text))).toEqual({ search: ["visible", "other_server"], callable: ["visible", "other_server"] });
+  const docs = await run('return await api("scheduler", "other", {query: "desktop"})');
+  expect(docs.content[0]?.text).toContain("tools.visible(");
+  expect(docs.content[0]?.text).toContain("tools.other_server(");
+  expect(docs.content[0]?.text).not.toMatch(/hidden_tool|unrelated_platform|private_tool|tools\.native/);
   registry.unregisterWhere(name => name === "visible" || name === "other_server");
   expect((await run('return await searchTools("desktop")')).content[0]?.text).toBe("[]");
 });
 
 test("discovery entries reflect enabled server modes and platform on each step of a turn", async () => {
-  const desktop = desktopConfig();
+  const desktop = schedulerConfig();
   const user: McpServerConfig = { ...desktop, name: "user", platforms: ["desktop", "cli"], exposure: "direct" };
   const { registry } = await setup([desktop, user]);
   const desktopTurn = registry.createExposureState({ platform: "desktop" });
@@ -316,7 +316,7 @@ test("codemode commits only successful script changes as internal transcript ent
   expect(writes[0]).toMatchObject({ turn_id: "t1", set: { ids: [1, 2, 3], metadata: { active: false } }, delete: [] });
   expect(writes[1]).toMatchObject({ parent_id: writes[0].id, set: { metadata: null }, delete: ["ids"] });
   expect(await transcript.loadMessages("s1")).toHaveLength(1);
-  expect((await transcript.loadTranscriptDisplayPage("s1", { limit: 10 })).messages).toHaveLength(1);
+  expect((await transcript.loadTranscriptDisplayPage("s1", { limit: 10 })).items).toHaveLength(1);
 });
 
 test("failed and timed-out scripts retain emitted blocks before the actual diagnostic", async () => {
@@ -411,11 +411,11 @@ test("discovery, declarations and scripts share names; tools/call carries each o
     const reply = legacyReply(msg);
     return reply ? Response.json(reply) : new Response(null, { status: 202 });
   } });
-  const server: McpServerConfig = { ...desktopConfig(), name: "team-skills", transport: "streamable-http",
+  const server: McpServerConfig = { ...schedulerConfig(), name: "team-skills", transport: "streamable-http",
     protocolMode: "legacy", url: endpoint.url.href, exposure: "deferred", disabledTools: new Set(["ignored-tool"]) };
   const manager = new McpManager({ servers: [server] });
   try {
-    const { registry, run, handle } = await setup([server, desktopConfig()]);
+    const { registry, run, handle } = await setup([server, schedulerConfig()]);
     await manager.start(registry);
     const modelName = "mcp__team_skills__list_skills";
     const status = () => manager.status("team-skills").tools;
@@ -448,9 +448,72 @@ test("discovery, declarations and scripts share names; tools/call carries each o
   } finally { await manager.stop(); endpoint.stop(true); }
 });
 
+test("api returns signatures together, points to long instructions, and never executes or loads a tool", async () => {
+  const { makeTool, registry, handle } = await setup();
+  const guide = "Guide for this namespace. ".repeat(165);
+  let executions = 0;
+  for (const name of ["open", "close"]) {
+    makeTool("mcp__team_skills__" + name, {
+      connectorName: "team-skills", connectorInstructions: guide, exposure: "deferred",
+      input_schema: { type: "object", properties: { tab: { type: "string" } }, required: ["tab"] },
+      outputSchema: { type: "object", properties: { count: { type: "number" } }, required: ["count"] },
+      execute: async () => { executions++; return { content: [] }; },
+    });
+  }
+  const loaded: string[] = [];
+  const state = registry.createExposureState({
+    platform: "desktop", onToolsLoaded: async refs => { loaded.push(...refs.map(r => r.name)); },
+  });
+  const before = state.schemas();
+  const result = await registry.execute("codemode", { code: `
+    return {
+      docs: await api("team-skills.open", "team-skills.close"),
+      namespace: await api("team-skills"),
+      guide: (await describeNamespace("team-skills")).instructions,
+      hits: await searchTools("Guide", {namespace: "team-skills"}),
+    };
+  ` }, { handle, session_id: "s1", platform: "desktop", exposureState: state, workspace: testWorkspace,
+    executionPolicy: policyFor(testWorkspace.directory) });
+  const value = JSON.parse(String(result.content[0]?.text));
+  for (const docs of [value.docs, value.namespace]) {
+    expect(docs).toContain('describeNamespace("mcp__team_skills")');
+    expect(docs).not.toContain("Guide for this namespace");
+    expect(docs).toContain("tools.mcp__team_skills__open(");
+    expect(docs).toContain("tools.mcp__team_skills__close(");
+    expect(docs).toContain("tab: string");
+    expect(docs).toContain("count: number");
+    expect(docs.match(/type McpContent =/g)).toHaveLength(1);
+  }
+  expect(value.guide).toBe(guide);
+  expect(value.hits).toEqual([]); // Shared namespace text cannot distinguish tools in a scoped search.
+  expect(state.schemas()).toEqual(before);
+  expect(loaded).toEqual([]);
+  expect(executions).toBe(0);
+});
+
+test("native collisions use the same callable aliases in discovery and in the sandbox", async () => {
+  const { makeTool, run } = await setup();
+  for (const name of ["my-tool", "my_tool"]) makeTool(name, {
+    source: "native", exposure: "direct", codemodeResult: "text",
+    execute: async () => ({ content: [{ type: "text", text: name }] }),
+  });
+  const result = await run(`
+    const hits = await searchTools("desktop");
+    const values = await Promise.all(hits.map(t => tools[t.name]({})));
+    return { values, docs: await api(hits.map(t => t.name)), single: await api("my-tool"), raw: await describeTool("my-tool") };
+  `);
+  const value = JSON.parse(String(result.content[0]?.text));
+  expect(value.values.sort()).toEqual(["my-tool", "my_tool"]);
+  expect(value.docs).toContain("tools.my$tool(");
+  expect(value.docs).toContain("tools.my_tool(");
+  expect(value.single).toContain("tools.my$tool(");
+  expect(value.single).not.toContain("tools.my_tool(");
+  expect(value.raw).toContain("my$tool(args:");
+});
+
 test("Pi discovery offers ranked callable names, signatures and scoped namespace information", async () => {
   const { makeTool, run } = await setup();
-  const name = "mcp__lxe_desktop__list_widgets";
+  const name = "mcp__scheduler__list_widgets";
   makeTool(name, {
     description: "List colorful widgets", connectorInstructions: "Desktop instructions",
     input_schema: { type: "object", required: ["owner"], properties: { owner: { $ref: "#/$defs/Owner" } },
@@ -460,12 +523,13 @@ test("Pi discovery offers ranked callable names, signatures and scoped namespace
   makeTool("mcp__other__list_widgets", { connectorName: "other" });
   makeTool("secret", { exposure: "hidden" });
   const result = await run(`
-    const [hit] = await searchTools("inventory", { namespace: "mcp__lxe_desktop", limit: 1 });
+    const [hit] = await searchTools("inventory", { namespace: "mcp__scheduler", limit: 1 });
     const decl = await describeTool(hit.name);
     return {
       hit, same: decl === hit.description && decl === (await describeTool(${JSON.stringify(name)}))
         && decl === ALL_TOOLS.find(t => t.name === hit.name).description,
-      ns: await describeNamespace("lxe_desktop"), empty: await searchTools("", { limit: 2 }),
+      ns: await describeNamespace("scheduler"), empty: await searchTools("", { limit: 2 }),
+      docs: await api("scheduler.list_widgets"),
       missing: (await describeTool("secret")) === undefined && (await describeNamespace("absent")) === undefined,
     };
   `);
@@ -475,9 +539,12 @@ test("Pi discovery offers ranked callable names, signatures and scoped namespace
   expect(value.hit.description).toContain("owner: string");
   expect(value.hit.description).toContain("Array<number>");
   expect(value.same).toBe(true);
+  expect(value.docs).toContain("Desktop instructions");
+  expect(value.docs).toContain("owner: string");
+  expect(value.docs).not.toContain("mcp__other");
   expect(value.missing).toBe(true);
   expect(value.empty).toEqual([]);
-  expect(value.ns).toEqual({ name: "mcp__lxe_desktop", description: "Manage scheduled tasks in the desktop app.", instructions: "Desktop instructions", tools: [name] });
+  expect(value.ns).toEqual({ name: "mcp__scheduler", description: "Manage scheduled tasks in the desktop app.", instructions: "Desktop instructions", tools: [name] });
   await expect(run('await searchTools("widget", { limit: 0 })')).rejects.toThrow("positive integer");
   await expect(run('await searchTools("widget", { namespace: 2 })')).rejects.toThrow("namespace must be a string");
 });
@@ -485,7 +552,7 @@ test("Pi discovery offers ranked callable names, signatures and scoped namespace
 test("scripts receive MCP content blocks and structured values, server errors resolve and transport errors reject", async () => {
   const { registry, run } = await setup();
   const image = { type: "image", data: "eA==", mimeType: "image/png" };
-  const [tool] = adaptMcpTools(desktopConfig(), [{ name: "probe" }], async (_name, input) => {
+  const [tool] = adaptMcpTools(schedulerConfig(), [{ name: "probe" }], async (_name, input) => {
     if (input.disconnect) throw new Error("transport closed during this call");
     if (input.fail) return { content: [{ type: "text", text: "actual failure token=private-value" }],
       isError: true, structuredContent: { code: 42 }, meta: { internal: "private" } };
@@ -493,7 +560,7 @@ test("scripts receive MCP content blocks and structured values, server errors re
   });
   registry.register(tool!);
   const result = await run(`
-    const probe = tools.mcp__lxe_desktop__probe;
+    const probe = tools.mcp__scheduler__probe;
     const success = await Promise.all([null, false, 0, [], {items:[1]}].map(value => probe({value})));
     return { success, error: await probe({fail:true}) };
   `);
@@ -503,14 +570,14 @@ test("scripts receive MCP content blocks and structured values, server errors re
   expect(error.structuredContent).toEqual({ code: 42 });
   expect(error.content[0].text).toContain("actual failure");
   expect(JSON.stringify(error)).not.toContain("private");
-  await expect(run("await tools.mcp__lxe_desktop__probe({disconnect:true})")).rejects.toThrow("transport closed during this call");
+  await expect(run("await tools.mcp__scheduler__probe({disconnect:true})")).rejects.toThrow("transport closed during this call");
 });
 
 test("both searches rank the same MCP metadata, while only tool_search activates its hits", async () => {
-  const { registry, makeTool } = await setup([{ ...desktopConfig(), exposure: "deferred" }, { ...desktopConfig(), name: "scripts" }]);
+  const { registry, makeTool } = await setup([{ ...schedulerConfig(), exposure: "deferred" }, { ...schedulerConfig(), name: "scripts" }]);
   const state = registry.createExposureState({ platform: "desktop" });
-  makeTool("mcp__lxe_desktop__a", { description: "First line\ninvoice detail", exposure: "codemode" });
-  makeTool("mcp__lxe_desktop__invoice", { description: "Best match\nPrivate second line", exposure: "deferred" });
+  makeTool("mcp__scheduler__a", { description: "First line\ninvoice detail", exposure: "codemode" });
+  makeTool("mcp__scheduler__invoice", { description: "Best match\nPrivate second line", exposure: "deferred" });
   const context = {
     exposureState: state, handle: new AgentRunHandle(), session_id: "s1", platform: "desktop",
     workspace: testWorkspace, executionPolicy: policyFor(testWorkspace.directory),
@@ -520,11 +587,11 @@ test("both searches rank the same MCP metadata, while only tool_search activates
     return JSON.parse(String(result.content[0]?.text));
   };
   const search = () => registry.execute("tool_search", { query: "invoice", limit: 1 }, context);
-  const expected = ["mcp__lxe_desktop__invoice", "mcp__lxe_desktop__a"];
+  const expected = ["mcp__scheduler__invoice", "mcp__scheduler__a"];
   expect(await scriptSearch()).toEqual(expected);
   expect(state.isExposed(expected[0]!)).toBe(false);
-  expect((await search()).content[0]?.text).toBe("- mcp__lxe_desktop__invoice: Best match");
-  expect((await search()).content[0]?.text).toBe("- mcp__lxe_desktop__a: First line");
+  expect((await search()).content[0]?.text).toBe("- mcp__scheduler__invoice: Best match");
+  expect((await search()).content[0]?.text).toBe("- mcp__scheduler__a: First line");
   expect((await search()).content[0]?.text).toBe("No matching tools found.");
   expect(await scriptSearch()).toEqual(expected);
 });

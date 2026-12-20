@@ -4,17 +4,13 @@
 
 ## 数据源与预览命令
 
-- **使用指定文件/修订版**：用户提供发货单附件、指定路径或确认使用修订版时，传 `--delivery-csv` 实际路径。CSV 只需包含 `MSKU` 和 `MSKU发货量` 列（不强制要求 `SKU发货量`）；`MSKU发货量` 表头重复会在预览前报错。若保留 `发货单号` 列，CLI 会逐行核对与 `--ship-no` 一致。未发的 MSKU 可填 `0`（预览时跳过）；空值、非数字或负数会报 `delivery_csv_invalid` 并指出行号。
+- **使用指定文件/修订版**：常规预览必须传 `--delivery-csv` 实际路径。CSV 只需包含 `MSKU` 和 `MSKU发货量` 列（不强制要求 `SKU发货量`）；`MSKU发货量` 表头重复会在预览前报错。若保留 `发货单号` 列，CLI 会逐行核对与 `--ship-no` 一致。未发的 MSKU 可填 `0`（预览时跳过）；空值、非数字或负数会报 `delivery_csv_invalid` 并指出行号。
 
 ```text
 lxeskill fba erp packing-upload --ship-no <ship_no> --delivery-csv "<发货单 CSV 路径>"
 ```
 
-- **按 SP 自动查找**：只提供 SP 号时，CLI 从本地发货单目录按修改时间取该 SP 最新的一份（同样校对表内 `发货单号` 列）。
-
-```text
-lxeskill fba erp packing-upload --ship-no <ship_no>
-```
+没有上传修订版时按 SKILL.md 的路径规则查本地或下载，再将实际路径传给常规预览。使用本地已有文件时展示文件名和修改时间，供仓库核对。
 
 - **待装箱 SP 整单不发**：用户明确整单不发且已确认货物全部到仓留存时，无需本地 CSV，按指定 SP 直接人工申报零实发预览：
 
@@ -77,4 +73,3 @@ lxeskill fba erp packing-upload --confirm-packing-quote-id <quote_id>
   - `packing_sp_alias_required`：说明采购 SP 已绑定专用装箱 SP，从 `error.detail.required_packing_sp_no` 原样展示正确编号并提示改用该编号重试（不得继续用采购 SP 上传）。
 - **缺少发货单 CSV**：
   - 显式指定 `--delivery-csv` 找不到时，展示报错中的路径，请用户核对路径或重新提供。
-  - 按 SP 自动查找返回 `delivery_csv_missing` 时，告知用户本地缺少该 SP 发货单 CSV 并询问是否下载；取得同意后切换到 `mabang-delivery-data` 下载，再重新预览。

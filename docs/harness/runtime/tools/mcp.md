@@ -24,24 +24,34 @@ HTTP 连接和 OAuth 请求统一遵循 Harness 的[环境变量与系统手动�
 | `agent-cli mcp login <名称>` | 按需打开浏览器授权，验证连接。 |
 | `agent-cli mcp logout <名称>` | 删除此服务在本机保存的 OAuth 凭据，保留配置。 |
 
-`list` 在聊天 `exec` 和独立终端中行为一致：每次从用户配置创建临时连接，不读取或替换聊天的现有连接，也不弹出登录页。桌面注入的 `lxe_desktop` 不在用户配置中，因此不参与检查。命令创建的 stdio 连接以命令当前目录解析工作目录。
+`list` 在聊天 `exec` 和独立终端中行为一致：每次从用户配置创建临时连接，不读取或替换聊天的现有连接，也不弹出登录页。检查范围是 JSON 中的用户服务和预置服务。命令创建的 stdio 连接默认以命令当前目录解析工作目录，配置了共享的服务以 LXE 数据目录解析。
 
 `login/logout` 在聊天和独立终端中也一致：`login` 临时连接指定服务，需要授权时登录，保存后验证连接并关闭；`logout` 只删除共享凭据。命令不经宿主管道操作聊天连接。等待授权的会话在下一次模型调用前读取新凭据并重连。命令行和桌面的配置变更都在各会话下一次模型调用前读取。
 
 命令输出服务状态、授权进度和实际错误。启用本地日志时，连接阶段耗时与结构化诊断写入 `<工作区>/.lxeagent/logs/runtime/<日期>/mcp-cli.log`，不混入 stdout/stderr，避免挤占模型和桌面的输出预览。工作区取 `LXE_WORKSPACE_ROOT`；独立终端未设置该变量时取当前目录。日志开关、级别和保留期限沿用现有配置。
 
-## 配置文件
+## 配置来源与启停开关
 
-默认读取数据目录中的 `config/mcp_servers.local.json`；可用 `LXE_MCP_CONFIG_PATH` 指定另一个 JSON 文件。文件不存在或 `servers` 为空时，没有用户配置的服务器。
+agentcli 从两层配置组装会话可用的 MCP 服务。默认配置文件为数据目录下的 `config/mcp_servers.local.json`，可通过 `LXE_MCP_CONFIG_PATH` 指定其他路径。
 
-桌面每次启动 Harness 时，通过 `sync_mcp_server_presets` RPC 传入[产品预置配置](../../../../config/mcp_servers.default.json)。Harness 加锁读取自己的用户配置，补齐缺失的 `team-skills`（默认启用），并同步其 `transport`、`url` 和服务简介（`connector_description`）。已有的启用开关、OAuth 设置、请求头及其他服务保留。配置没有变化时不写文件，损坏的 JSON 或冲突配置报告实际错误，不覆盖原文件；桌面把该错误记为警告后照常启动，只是本次未补齐预置服务。新安装和升级使用同一流程，用户删除的 `team-skills` 会在下次桌面启动时补回；要停用它，请关闭开关。
+- **用户和预置服务**的连接定义存放在 JSON 的 `servers`（或 `mcpServers`）中，每项通过自己的 `enabled` 字段启停。桌面同步的 `team-skills` 也属于这一层。
+- **宿主管理的服务**包括 agentcli 启动的 `imagegen`、`videogen`，以及 Electron 注入的 `scheduler`。如果用户定义与当前托管服务的工具命名空间相同，宿主记录冲突并采用托管定义。用户 JSON 损坏时，宿主报告解析错误并继续加载托管服务。
 
-同步完成后桌面才进入就绪状态。同步只维护配置，不连接服务、不发起授权；需要登录时仍由用户主动运行登录命令。`team-skills` 写在普通用户配置中，因此独立终端的 `mcp list/login/logout` 也能使用。独立启动 agentcli 不会自行预置产品服务；`lxe_desktop` 仍由桌面在运行时注入，不写入此文件。
+托管服务还可以由 Electron 在握手时注入，详见 [Host MCP](../../../desktop/gateway/agent-protocol.md#host-mcp)。这类服务默认向桌面和飞书回合提供 `codemode` 工具。注册时可以用 `platforms` 限制平台。每个回合按 `job.source.platform` 筛选服务目录和可调用工具，同一连接可以跨平台复用。设置页会显示 `host` 传输类型，各服务单独开关，只有开关写入 `managed_enabled`。连接和服务定义随当前 agentcli 进程结束。独立运行的 `agent-cli mcp list` 无法查看这个进程里的注入服务，用户 JSON、添加服务和预置同步也不接受 `host` 传输类型。
+
+托管服务共用 JSON 顶层的 `managed_enabled` 开关。对每个服务，优先读取这里的布尔值，其次读取旧字段 `builtin_enabled`，最后使用启动默认值。图像和视频服务默认启用。管理页切换托管服务时，agentcli 将选择写入 `managed_enabled` 并清理该服务的旧字段。配置文件损坏时，写操作返回实际错误并保留原文件。
+
+定时任务先读 `scheduler` 名下的选择，再兼容旧名 `lxe_desktop`，同名时 `managed_enabled` 优先。JSON 中没有选择时，使用 Electron 从 `gateway.sqlite3` 的 `desktop_mcp_enabled` 读取的默认值，只有 `"0"` 表示停用。启动时不改写文件。切换 `scheduler` 时才移除两个开关表中的旧名。
+
+桌面每次启动 Harness 时，通过 `sync_mcp_server_presets` RPC 传入[产品预置配置](../../../../config/mcp_servers.default.json)。Harness 加锁读取自己的用户配置，补齐缺失的 `team-skills`（默认启用并设为 `"shared": true`），并同步其 `transport`、`url`、`shared` 和服务简介（`connector_description`）。已有的启用开关、OAuth 设置、请求头及其他服务保留。配置没有变化时不写文件，损坏的 JSON 或冲突配置报告实际错误，不覆盖原文件；桌面把该错误记为警告后照常启动，只是本次未补齐预置服务。新安装和升级使用同一流程，用户删除的 `team-skills` 会在下次桌面启动时补回；要停用它，请关闭开关。
+
+同步完成后桌面才进入就绪状态。同步只维护配置，不连接服务、不发起授权；需要登录时仍由用户主动运行登录命令。`team-skills` 写在普通用户配置中，因此独立终端的 `mcp list/login/logout` 也能使用。独立启动 agentcli 不会自行预置产品服务。
 
 只支持 JSON。旧的 `mcp_servers.local.yaml` 不读取、不迁移、不删除；它里面的服务器不会自动连接。需要继续使用的服务，由用户写入 JSON 文件。显式指定的文件也按 JSON 解析，格式错误直接报告，不回退到其他文件。单个配置项无效时，记录错误并跳过该项，继续加载其他有效服务；`list` 汇总配置错误并以退出码 1 结束。添加、替换和删除不会改写其他无效项。
 
 ```json
 {
+  "managed_enabled": { "videogen": false },
   "servers": {
     "local_demo": {
       "enabled": true,
@@ -54,6 +64,7 @@ HTTP 连接和 OAuth 请求统一遵循 Harness 的[环境变量与系统手动�
       "enabled": true,
       "exposure": "deferred",
       "transport": "streamable-http",
+      "shared": true,
       "url": "https://example.com/mcp",
       "headers": { "X-Client": "agentcli" },
       "bearer_token_env_var": "REMOTE_MCP_TOKEN"
@@ -78,33 +89,36 @@ DCR 注册结果在打开浏览器前独立写入 `mcp-auth.json` 的 `registrat
 
 可选字段沿用现有行为：`startup_timeout_s` 默认 10 秒、`tool_timeout_s` 默认 60 秒；`enabled_tools` 与 `disabled_tools` 使用服务端原始工具名，禁用名单优先；`protocol_mode` 默认 `auto`，也可选 `legacy` 或固定的 `2026-07-28`。JSON 仍接受 `mcpServers` 作为 `servers` 的别名，两者不能同时出现。
 
-配置由宿主读取，在 `before_model_step` 中为当前会话应用差异，再检查共享 OAuth 凭据是否变化。未变化的服务保留原连接；失败连接不会仅因进入下一步就反复重试。删除、停用或修改某服务只更新这个会话的管理器，不触碰其他会话的客户端。
+宿主刷新配置时关闭已移除、停用、取消共享或连接参数已变化的共享连接。在 `before_model_step` 中，当前会话应用工具配置差异，再检查 OAuth 凭据是否变化。未变化的服务保留原连接。
 
-## 四块职责
+## 源码职责
 
 源码入口为 `packages/agent/runtime/src/tooling/mcp.ts`，实现位于同级 `mcp/` 目录。
 
 | 文件 | 负责什么 | 不负责什么 |
 | --- | --- | --- |
 | `config.ts` | 读取和校验 JSON、展开占位符、写回开关、解析 HTTP 请求头 | 不选择文件存放位置，不保存运行状态 |
-| `connector.ts` | 封装 SDK，建立 stdio/HTTP 通信、协商协议、发现和调用工具、关闭连接、报告底层关闭 | 不重连、不注册 Agent 工具，不识别具体业务服务名 |
+| `connector.ts` | 封装 SDK，建立 stdio、HTTP 或 Host MCP 通信、协商协议、发现和调用工具、关闭连接、报告底层关闭 | 不重连、不注册 Agent 工具，不识别具体业务服务名 |
 | `manager.ts` | 启停服务器、维护状态、处理超时与取消、HTTP 启动短暂重试、手动重连、注册和移除工具 | 不读写配置文件，不在每个模型 step 反复重试失败连接 |
+| `shared-pool.ts` | 按连接参数复用客户端、合并并发启动、通知使用该连接的会话并回收连接 | 工具注册与调用权限由会话管理 |
 | `tool-adapter.ts` | 工具过滤、唯一命名、绑定原始工具名、转换调用结果与实际错误 | 不创建连接，不决定连接生命周期 |
 
-`apps/agent-cli/src/runtime-host.ts` 选择配置路径并组装这些模块。`lxe_desktop` 继续通过宿主注入，开关仍由桌面保存；它的凭据和连接定义不写入用户 JSON。
+`apps/agent-cli/src/runtime-host.ts` 选择配置路径，调用同目录的 `managed-mcps.ts` 合并托管服务并管理其开关。宿主取得图像和视频服务的管道启动参数后，立即从普通执行环境及 `process.env` 删除这些参数，管道凭据只传给对应的服务进程。Host MCP 复用现有的 JSON-RPC 通道，无需这些管道凭据。
 
 ## 会话持有运行状态
 
-`apps/agent-cli/src/session-mcp.ts` 按 `sessionId` 保存运行对象，包含独立的工具注册表、MCP 配置快照和 `McpAccess`（连接管理器与认证检查）。不同会话即使使用同一工作区，也不共享 MCP 客户端。用户 JSON 配置与 `mcp-auth.json` 仍按数据目录共享，一次授权可供多个会话使用。
+`apps/agent-cli/src/session-mcp.ts` 按 `sessionId` 保存独立的工具注册表、工具暴露状态、MCP 配置快照和 `McpAccess`（连接管理器与认证检查）。每次调用按所属会话检查平台，并注入该会话的 `_meta`。用户 JSON 配置与 `mcp-auth.json` 按数据目录共享，一次授权可供多个会话使用。
 
 - 第一次执行回合时创建运行对象。同一会话的并发请求等待同一次初始化；打开历史和设置页不会启动 MCP。
-- stdio 的 `cwd` 省略或为 `.` 时使用会话工作目录；相对路径也从这里解析，绝对路径保持不变。解析结果只留在会话内存，不改写用户配置。
+- `"shared": false` 是默认值，每个会话独立连接。对允许多个会话共用的服务，在配置里写 `"shared": true`，或运行 `agent-cli mcp add <名称> --shared` 后接 `--url <地址>` 或 `-- <程序> [参数...]`。同一宿主进程会复用一个 stdio 子进程、一个 streamable-http MCP 会话或一条 Host MCP 逻辑通道。内置的 `scheduler`、`imagegen`、`videogen` 默认共享。
+- 独立 stdio 服务的 `cwd` 默认取会话工作目录，共享 stdio 服务默认取 LXE 数据目录。相对路径从各自的默认目录解析，绝对路径直接使用。
 - 工具声明、实际调用、`codemode`、`tool_search` 和 MCP 目录使用当前会话的工具与连接；终端 `list/login` 独立创建临时连接，`logout` 只删除共享凭据。
-- 整个回合（包括其中的工具调用）持有使用计数。最后一个使用者结束后开始计时，闲置 30 分钟关闭 MCP 连接和 stdio 子进程；再次使用会重建。运行中的回合不会因闲置被回收；独立登录进程自行管理其连接和回调。
-- 删除会话及关闭 Harness 时释放对应连接。停止一个回合只结束本轮使用，不立即关闭会话连接。分叉的新会话使用独立运行对象。
+- 首个会话请求连接时才启动共享服务。并发请求等待同一次启动，各会话可独立取消等待，全部取消才会中止启动。连接成功后，即使最后一个会话退出也保持运行，没有闲置超时。
+- 停用或移除共享服务会撤销所有会话的旧租约。重新启用时，连接池会给这次启用分配新标识。即使空闲会话错过了整个关停和重开过程，恢复执行时也能按需获取新连接。普通断线和连接失败不会改变标识，也不会触发每个模型步骤重连。
+- 整个回合（包括工具调用）持有会话运行对象。闲置 30 分钟或删除会话时，宿主回收该对象、关闭其独立连接并释放共享连接的租约。关闭 Harness 时再关闭所有共享连接。分叉的新会话使用独立运行对象。
 - 回收不删除 transcript、工具加载记录、`store()/load()` 数据、配置或凭据，也不终止后台 `exec/wait` 进程。进程级 codemode worker 队列仍由所有会话共用。
 
-当前配置更新在模型调用边界应用，未增加跨配置版本保留旧连接的机制。会话内重连仍遵循管理器的关闭与替换语义；运行中旧调用的完整排空策略留待下一步。
+显式重连会替换共享连接。底层传输关闭时，所有持有租约的会话都会撤下该连接的工具。工具调用遇到无法续期的 OAuth 401 时也会关闭共享连接，发起调用的会话保留授权信息并进入 `needs_auth`。
 
 ## 连接管理
 
@@ -157,7 +171,7 @@ stdio 保留 SDK 原本的探测子进程机制，只记录 SDK 建连与工具�
 
 | `exposure` | 启用服务后，当前平台的模型入口 |
 | --- | --- |
-| `codemode`（默认） | 提供 `codemode`。脚本用 `searchTools()` 发现工具，再用 `tools[name](args)` 调用。脚本搜索保持模型可直接调用的工具清单稳定。 |
+| `codemode`（默认） | 提供 `codemode`。脚本用 `api()` 查询工具文档，再用 `tools[name](args)` 调用。查询不会改变模型可直接调用的工具清单。 |
 | `deferred` | 提供 `tool_search`。模型搜索后，命中的工具从下一步开始可直接调用。 |
 | `direct` | 连接成功后，模型可直接调用具体工具。 |
 | `hidden` | 工具保留在管理目录中，模型和脚本均无法调用。 |
@@ -166,20 +180,37 @@ stdio 保留 SDK 原本的探测子进程机制，只记录 SDK 建连与工具�
 
 ### 在 codemode 中查找和调用工具
 
-agentcli 在 `mcp_servers` 目录中列出当前平台已启用的 `codemode` 和 `deferred` 服务。每行给出命名空间、发现入口和一句简介，例如 `- mcp__lxe_desktop (codemode): Manage scheduled tasks in the desktop app.`。简介优先取配置 `connector_description` 的首行，其次取当前连接的服务端 instructions 首行。两者都为空时只列名称和入口。没有符合条件的服务时省略整段。
+内置的 `imagegen` MCP 服务提供 `openai_imagegen` 和 `volcengine_imagegen` 两个工具，默认使用 `codemode` 暴露方式。每次调用返回模型名称和 PNG 文件路径，脚本可以把这个路径传给另一家供应商继续编辑。生成的图片可以在桌面端通过文件链接打开，也可以在右侧预览。
+
+独立的 `videogen` 服务通过 Code Mode 提供 `aliyun_videogen`。首次调用提交 HappyWan 任务并返回任务 ID；用同一个工具传入 ID 可以等待结果，并将成片保存到工作区的 `.lxeagent/artifacts/videos/`。桌面端通过专用本机管道按次提供北京地域的百炼凭据。七种用法和本地素材传递方式见[视频生成与编辑 Skill](../../../../skills/videogen/SKILL.md)。
+
+三个工具均可用 `filename` 指定本地文件名，目录由工作区决定，扩展名按实际格式补为 `.png` 或 `.mp4`。省略或清理后为空时使用本地时间命名，如 `图片-20261212-153300.png`。重名时从 `-2` 开始追加序号，实际路径以返回的 `path` 为准。视频只在提交时传入文件名，视频 MCP 在本地按工作区、百炼业务空间和任务 ID 缓存名字 24 小时，续查时只传 `task_id`。
+
+agentcli 在 `mcp_servers` 目录中列出当前平台已启用的 `codemode` 和 `deferred` 服务。每行给出命名空间、发现入口和一句简介，例如 `- mcp__scheduler (codemode): Manage scheduled tasks in the desktop app.`。目录总计最多 4096 字符，优先保留名称和入口。简介取配置 `connector_description` 的首行，最多 250 字符。外部服务缺少简介时可以用当前连接的 instructions 首行。Host MCP 的指南按需读取。没有符合条件的服务时省略整段。
 
 第一轮把目录放在初始指令里。后续每一步模型调用重新检查目录，即使仍在同一轮内。支持中途指令的模型会在观察到变化的位置收到新版目录，最后一个服务撤下时会收到目录已清空的说明。其他模型在开头的指令里收到最新目录。续聊和分叉按各自的历史回放，压缩摘要保存截断处生效的目录和工具清单。各模型的请求布局见 [模型目录与选择](../../llm/provider_catalog.md)。
 
 `codemode` 启用时，系统指令建议用 `Promise.allSettled` 批量执行独立调用、按顺序串联有依赖的调用，或先在脚本里筛选大量结果。模型可以直接调用、同时也能在脚本里调用的工具，会在各自的描述末尾注明脚本调用方式和返回类型。例如 `tools.read(args)` 返回字符串或图片对象。通过 `tool_search` 加载的 MCP 工具也遵循同一规则。
 
-`tool_search` 与脚本里的 `searchTools()` 共用 BM25，索引工具名、描述、参数和所属服务的信息。`tool_search` 只搜索当前分支尚未向模型声明的可用间接工具，默认最多加载 8 个。每个命中项只返回名称和首行简介，完整声明从下一次模型请求起生效。脚本搜索可以反复查询已加载的工具，查询本身不会加载它们。
+脚本中首选 `return await api(...)`，返回值是供模型阅读的 TypeScript 文档。可以一次查询多个名称或搜索条件。每次运行都从当前会话允许脚本调用的工具生成目录。查询不会执行工具或将它们加载到模型的直接工具列表里。
+
+| 想了解的内容 | 脚本中的查询 |
+| --- | --- |
+| 定时任务有哪些工具 | `return await api("scheduler")` |
+| 两个工具的完整参数和返回类型 | `return await api("scheduler.automation_list", "scheduler.automation_runs")` |
+| 按用途搜索 | `return await api({ query: "scheduled tasks" })` |
+| 完整服务指南 | `return (await describeNamespace("scheduler"))?.instructions` |
+
+Pi 会按命名空间的大小展示完整文档、简要签名或名称索引。短指南随文档返回，压缩空白后超过 400 字符的指南会显示 `describeNamespace(...)` 提示。查阅文档后，用签名中的名称调用工具，例如 `await tools.mcp__scheduler__automation_list({})`。
+
+脚本发现和 `tool_search` 共用 `@earendil-works/pi-codemode/discovery` 的 BM25 排序，索引工具名、描述、参数和所属服务的信息。限定命名空间搜索时，排序排除该服务所有工具共用的介绍。`tool_search` 只搜索当前分支尚未向模型声明的可用间接工具，默认最多加载 8 个。每个命中项只返回名称和首行简介，完整声明从下一次模型请求起生效。
 
 成功加载的工具记入 transcript。续聊或从加载之后的轮尾分叉时，agentcli 按当前注册表、平台和权限恢复声明；从更早的轮尾分叉只继承当时已加载的工具。新记录从本版本开始写入，旧版搜索结果保留在原对话历史中。
 
 `searchTools(query, { limit?, namespace? })` 按 BM25 排序，默认返回前 8 个匹配。每个匹配包含可调用的 `name` 和带 TypeScript 签名的 `description`。已知名称时，`describeTool(name)` 可直接查询同一份声明。`describeNamespace(name)` 返回当前脚本可见的服务简介、服务端指引（如有）及工具名。查询不到的工具或服务返回 `undefined`。
 
 ```js
-const [hit] = await searchTools("automation_list", { namespace: "lxe_desktop", limit: 1 });
+const [hit] = await searchTools("automation_list", { namespace: "scheduler", limit: 1 });
 if (!hit) return [];
 const result = await tools[hit.name]({});
 if (result.isError) return result.content;
@@ -214,6 +245,6 @@ text(await tools.read({ path: "README.md", limit: 20 }));
 
 ### 在多次脚本调用之间保存数据
 
-脚本可用 `store("taskIds", ["a", "b"])` 保存少量 JSON 数据，同一脚本和本对话后续脚本都能用 `load("taskIds")` 读取。同名写入会覆盖旧值，`store("taskIds", undefined)` 删除该键。读取缺失的键返回 `undefined`。当前 Pi 1.5.0 的沙箱无法跨调用保存名为 `__proto__` 的键。
+脚本可用 `store("taskIds", ["a", "b"])` 保存少量 JSON 数据，同一脚本和本对话后续脚本都能用 `load("taskIds")` 读取。同名写入会覆盖旧值，`store("taskIds", undefined)` 删除该键。读取缺失的键返回 `undefined`。当前 Pi 沙箱无法跨调用保存名为 `__proto__` 的键。
 
 每个成功且有写入的脚本向会话 transcript 追加一条内部记录。脚本报错或执行中被停止时，本次写入会丢弃。重开对话可以恢复已保存的值；从轮尾分叉会继承截至该轮的值，之后两边独立读写。存储记录不会自动进入模型消息，脚本可以用 `return` 或 `text()` 展示需要的部分。

@@ -7,11 +7,13 @@ export type TurnEnd = { turn_id: string; id: string; status: TerminalStatus };
 export const isTerminalStatus = (value: unknown): value is TerminalStatus =>
   value === "completed" || value === "cancelled" || value === "error";
 
+export const startsTurn = (event: JsonObject) => event.kind === "turn_context" ||
+  event.kind === "message" && ["turn_input", "user_input", "inbound"].includes(String(event.reason));
+
 /** Late artifact and title writes cannot move the conversation back to an older turn. */
 export function currentTurnId(event: JsonObject, previous: string): string {
   if (typeof event.turn_id !== "string" || !event.turn_id) return previous;
-  const userInput = event.kind === "message" && ["turn_input", "user_input", "inbound"].includes(String(event.reason));
-  if (!previous || event.kind === "turn_context" || event.kind === "turn_end" || userInput) return event.turn_id;
+  if (!previous || startsTurn(event) || event.kind === "turn_end") return event.turn_id;
   return previous;
 }
 

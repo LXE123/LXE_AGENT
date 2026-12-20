@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   MAX_SKILL_MANIFEST_BYTES,
   SkillCatalog,
   buildSkillIndexPrompt,
+  safeSkillReference,
 } from "../../src/tooling/skills";
 
 const roots: string[] = [];
@@ -14,6 +15,41 @@ afterEach(() => {
 });
 
 describe("skill context", () => {
+  test("every bundled Skill supplies a server-compatible Chinese display name", () => {
+    const root = join(import.meta.dir, "../../../../..");
+    const catalog = new SkillCatalog(root, join(root, "missing-user-skills"), { sharedSkillsRoot: false });
+    catalog.forceRefresh();
+    const entries = catalog.entries().filter(entry => entry.source === "repository");
+    expect(entries.length).toBeGreaterThan(0);
+    for (const entry of entries) {
+      const label = entry.manifest?.name_zh ?? "";
+      expect(label, entry.location).toMatch(/^(?![=+@-])(?:[^\p{C}\p{Z}]| ){1,80}$/u);
+    }
+  });
+
+  test("only bundled metadata supplies display labels and catalog refresh updates them", () => {
+    const root = mkdtempSync(join(tmpdir(), "lxe-skill-labels-"));
+    roots.push(root);
+    const write = (folder: string, name: string, label: string) => {
+      const dir = join(root, folder, name);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "SKILL.md"), [
+        "---", "name: " + name, "description: Test", "metadata:", "  name_zh: " + label, "---", "",
+      ].join("\n"));
+    };
+    write("skills", "demo", "预置中文名");
+    write("user", "personal", "个人中文名");
+    write("shared", "community", "共享中文名");
+    const catalog = new SkillCatalog(root, join(root, "user"), { sharedSkillsRoot: join(root, "shared") });
+    catalog.forceRefresh();
+    expect(catalog.list()).toHaveLength(3);
+    expect(Object.fromEntries(catalog.bundledSkillLabels())).toEqual({ demo: "预置中文名" });
+    expect(catalog.buildPrompt()).not.toContain("中文名");
+    write("skills", "demo", "新的中文名");
+    catalog.forceRefresh();
+    expect(Object.fromEntries(catalog.bundledSkillLabels())).toEqual({ demo: "新的中文名" });
+  });
+
   test("cached readers never touch disk; concurrent uses share a scan and failed refreshes can retry", async () => {
     const root = mkdtempSync(join(tmpdir(), "lxe-skill-use-")); roots.push(root);
     const directory = join(root, "skills", "demo"); mkdirSync(directory, { recursive: true });
@@ -60,11 +96,41 @@ describe("skill context", () => {
       "commands:", "  - lxeskill hidden run", "---", "",
     ].join("\n"), "utf8");
     const prompt = buildSkillIndexPrompt(root, { allowedTypes: new Set(["default"]) });
-    expect(prompt).toContain("demo");
+    expect(prompt).toContain("- demo (default): Demo workflow");
     expect(prompt).toContain(`Instructions: ${join(root, "skills", "demo", "SKILL.md").replaceAll("\\", "/")}`);
-    expect(prompt).toContain("Commands: lxeskill demo run");
+    expect(prompt).not.toContain("Commands:");
+    expect(prompt).not.toContain("lxeskill demo run");
     expect(prompt).not.toContain("blocked");
     expect(prompt).not.toContain("lxeskill hidden run");
+  });
+
+  test("filters unregistered types as default across all sources only with a dictionary", () => {
+    const root = mkdtempSync(join(tmpdir(), "lxe-skill-types-")); roots.push(root);
+    for (const [directory, name, type] of [
+      ["skills", "repo-planner", "productivity"], ["user", "user-planner", "productivity"],
+      ["shared", "shared-planner", "productivity"], ["skills", "orders", "amazon_fba"],
+    ] as const) {
+      const path = join(root, directory, name);
+      mkdirSync(path, { recursive: true });
+      writeFileSync(join(path, "SKILL.md"), `---\nname: ${name}\ndescription: Planner\nmetadata:\n  type: ${type}\n---\n`);
+    }
+    const catalog = new SkillCatalog(root, join(root, "user"), { sharedSkillsRoot: join(root, "shared") });
+    catalog.forceRefresh();
+    const allowedTypes = new Set(["default"]);
+    expect(catalog.snapshot({ allowedTypes }).names).toEqual([]);
+    const knownTypes = new Set(["default", "amazon_fba"]);
+    const options = { allowedTypes, knownTypes };
+    const snapshot = catalog.snapshot(options);
+    expect(snapshot.names).toEqual(["repo-planner", "shared-planner", "user-planner"]);
+    expect(catalog.get("user-planner", options)?.type).toBe("productivity");
+    expect(catalog.snapshot({ knownTypes, allowedTypes: new Set(["productivity", "amazon_fba"]) }).names).toEqual(["orders"]);
+    expect(catalog.snapshot({ ...options, knownTypes: new Set() }).names).toContain("orders");
+    knownTypes.add("productivity");
+    expect(catalog.snapshot(options).names).toEqual([]);
+    expect(snapshot.names).toHaveLength(3);
+    expect(catalog.get("user-planner", options)).toBeUndefined();
+    expect(catalog.snapshot({ ...options, allowedTypes: new Set(["*"]), disabledNames: new Set(["orders"]) }).names)
+      .toEqual(snapshot.names);
   });
 
   test("treats SKILL.md as a package boundary while discovering nested skill groups", () => {
@@ -144,8 +210,7 @@ describe("skill context", () => {
     mkdirSync(join(userRoot, "demo"), { recursive: true });
     writeFileSync(join(root, "skills", "demo", "references", "help.md"), "help", "utf8");
     writeFileSync(join(root, "skills", "demo", "SKILL.md"), [
-      "---", "name: demo", "type: default", "description: Repository version",
-      "references:", "  - path: references/help.md", "---", "# Demo", "",
+      "---", "name: demo", "type: default", "description: Repository version", "---", "# Demo", "",
     ].join("\n"), "utf8");
     writeFileSync(join(userRoot, "demo", "SKILL.md"), "---\nname: demo\ndescription: User version\n---\n", "utf8");
     const catalog = new SkillCatalog(root, userRoot, { sharedSkillsRoot: false });
@@ -160,20 +225,47 @@ describe("skill context", () => {
     })]);
 
     writeFileSync(join(root, "skills", "demo", "SKILL.md"), [
-      "---", "name: demo", "type: default", "description: Repository version updated",
-      "references:", "  - path: references/help.md", "---", "# Demo", "",
+      "---", "name: demo", "type: default", "description: Repository version updated", "---", "# Demo", "",
     ].join("\n"), "utf8");
     catalog.forceRefresh();
     expect(catalog.get("demo")?.description).toBe("Repository version updated");
 
-    mkdirSync(join(root, "skills", "broken"), { recursive: true });
-    writeFileSync(join(root, "skills", "broken", "SKILL.md"), [
-      "---", "name: broken", "references:", "  - path: ../outside.md", "---", "",
+    mkdirSync(join(root, "skills", "legacy"), { recursive: true });
+    writeFileSync(join(root, "skills", "legacy", "SKILL.md"), [
+      "---", "name: legacy", "references:", "  - path: ../outside.md", "---", "Body", "",
     ].join("\n"), "utf8");
-    expect(() => catalog.forceRefresh()).toThrow("skill reference escapes its root");
+    catalog.forceRefresh();
+    expect(catalog.get("legacy")?.references).toEqual([]);
   });
 
-  test("reads plural commands, accepts legacy command, and rejects duplicate ownership", () => {
+  test("auto-discovers nested references directory and skips hidden or escaped entries", () => {
+    const root = mkdtempSync(join(tmpdir(), "lxe-skills-refs-"));
+    roots.push(root);
+    const skillRoot = join(root, "skills", "demo");
+    mkdirSync(join(skillRoot, "references", "nested"), { recursive: true });
+    mkdirSync(join(skillRoot, "references", ".hidden-dir"), { recursive: true });
+    mkdirSync(join(skillRoot, "references", "node_modules"), { recursive: true });
+    mkdirSync(join(skillRoot, "assets"), { recursive: true });
+    writeFileSync(join(skillRoot, "references", "b-guide.md"), "guide", "utf8");
+    writeFileSync(join(skillRoot, "references", "nested", "a-spec.md"), "spec", "utf8");
+    writeFileSync(join(skillRoot, "references", ".hidden.md"), "hidden", "utf8");
+    writeFileSync(join(skillRoot, "references", ".hidden-dir", "ignored.md"), "ignored", "utf8");
+    writeFileSync(join(skillRoot, "references", "node_modules", "ignored.md"), "ignored", "utf8");
+    writeFileSync(join(skillRoot, "assets", "template.txt"), "template", "utf8");
+    writeFileSync(join(root, "outside.md"), "secret", "utf8");
+    symlinkSync(join(root, "outside.md"), join(skillRoot, "references", "escaped.md"));
+    writeFileSync(join(skillRoot, "SKILL.md"), "---\nname: demo\ndescription: Demo\n---\n# Demo\n", "utf8");
+
+    const catalog = new SkillCatalog(root, join(root, "user-skills"), { sharedSkillsRoot: false });
+    catalog.forceRefresh();
+    expect(catalog.get("demo")?.references).toEqual([
+      { path: "references/b-guide.md", description: "" },
+      { path: "references/nested/a-spec.md", description: "" },
+    ]);
+    expect(() => safeSkillReference(skillRoot, "../outside.md")).toThrow("skill reference escapes its root");
+  });
+
+  test("ignores legacy command and commands fields even when skills share a command", () => {
     const root = mkdtempSync(join(tmpdir(), "lxe-skill-commands-"));
     roots.push(root);
     mkdirSync(join(root, "skills", "plural"), { recursive: true });
@@ -182,17 +274,14 @@ describe("skill context", () => {
       "---", "name: plural", "commands:", "  - scripts.one", "  - scripts.two", "---", "",
     ].join("\n"), "utf8");
     writeFileSync(join(root, "skills", "legacy", "SKILL.md"), [
-      "---", "name: legacy", "command: scripts.legacy", "---", "",
+      "---", "name: legacy", "command: scripts.two", "---", "",
     ].join("\n"), "utf8");
     const catalog = new SkillCatalog(root, join(root, "missing-user"), { sharedSkillsRoot: false });
     catalog.forceRefresh();
-    expect(catalog.get("plural")?.commands).toEqual(["scripts.one", "scripts.two"]);
-    expect(catalog.get("legacy")?.commands).toEqual(["scripts.legacy"]);
-    mkdirSync(join(root, "skills", "conflict"), { recursive: true });
-    writeFileSync(join(root, "skills", "conflict", "SKILL.md"), [
-      "---", "name: conflict", "commands: [scripts.two]", "---", "",
-    ].join("\n"), "utf8");
-    expect(() => catalog.forceRefresh()).toThrow("duplicate skill command scripts.two");
+    const manifests = catalog.list();
+    expect(manifests.map(manifest => manifest.name)).toEqual(["legacy", "plural"]);
+    for (const manifest of manifests) expect(manifest).not.toHaveProperty("commands");
+    expect(catalog.diagnostics()).toEqual([]);
   });
 
   test("reuses immutable filtered snapshots until an explicit refresh", () => {
@@ -235,7 +324,7 @@ describe("skill context", () => {
     mkdirSync(join(root, "skills", "first"), { recursive: true });
     mkdirSync(join(root, "skills", "second"), { recursive: true });
     writeFileSync(join(root, "skills", "first", "SKILL.md"), [
-      "---", "name: first", "type: default", "description: First", "commands: [scripts.first]", "---", "",
+      "---", "name: first", "type: default", "description: First", "---", "",
     ].join("\n"), "utf8");
     writeFileSync(join(root, "skills", "second", "SKILL.md"), [
       "---", "name: second", "type: internal", "description: Second", "---", "",
@@ -254,10 +343,8 @@ describe("skill context", () => {
 
     const listed = catalog.list({ allowedTypes: new Set(["default"]) });
     listed[0]!.description = "mutated";
-    listed[0]!.commands.push("scripts.mutated");
     const selected = catalog.get("first", { allowedTypes: new Set(["default"]) })!;
     expect(selected.description).toBe("First");
-    expect(selected.commands).toEqual(["scripts.first"]);
     selected.description = "mutated again";
     expect(catalog.get("first")?.description).toBe("First");
   });
@@ -319,5 +406,28 @@ describe("skill context", () => {
     expect(catalog.list().map(item => item.name)).toEqual(["official"]);
     catalog.forceRefresh();
     expect(catalog.diagnostics()[0]?.message).toContain(`skill YAML is invalid: ${userSkillPath}`);
+  });
+
+  test("prefers metadata.type over top-level type and falls back to default", () => {
+    const root = mkdtempSync(join(tmpdir(), "lxe-skill-metadata-type-"));
+    roots.push(root);
+    const addSkill = (name: string, frontmatter: string) => {
+      mkdirSync(join(root, "skills", name), { recursive: true });
+      writeFileSync(join(root, "skills", name, "SKILL.md"), `---\n${frontmatter}\n---\n`, "utf8");
+    };
+    addSkill("nested-only", "name: nested-only\ndescription: Nested\nmetadata:\n  type: amazon_fba");
+    addSkill("nested-wins", "name: nested-wins\ndescription: Precedence\ntype: legacy_type\nmetadata:\n  type: shopee_operations");
+    addSkill("top-level", "name: top-level\ndescription: Legacy\ntype: ziniao_browser");
+    addSkill("blank-type", "name: blank-type\ndescription: Default\nmetadata:\n  type: \"   \"");
+
+    const catalog = new SkillCatalog(root, join(root, "missing-user"), { sharedSkillsRoot: false });
+    catalog.forceRefresh();
+    expect(Object.fromEntries(catalog.list().map((skill) => [skill.name, skill.type]))).toEqual({
+      "blank-type": "default",
+      "nested-only": "amazon_fba",
+      "nested-wins": "shopee_operations",
+      "top-level": "ziniao_browser",
+    });
+    expect(catalog.list({ allowedTypes: new Set(["amazon_fba"]) }).map((skill) => skill.name)).toEqual(["nested-only"]);
   });
 });

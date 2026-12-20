@@ -88,7 +88,7 @@ export class DesktopCloudContextClient implements CloudContextQuery {
       if (signal.aborted) cancel();
       child.stdout.on("data", (chunk: Buffer) => {
         bytes += chunk.length;
-        if (bytes > 2 * 1024 * 1024) stop(new CloudContextError("cloud-context stdout exceeded 2 MiB [truncated]", "cloud_context_output_limit"));
+        if (bytes > 4 * 1024 * 1024) stop(new CloudContextError("cloud-context stdout exceeded 4 MiB [truncated]", "cloud_context_output_limit"));
         else chunks.push(chunk);
       });
       child.stderr.on("data", (chunk: Buffer) => {

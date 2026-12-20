@@ -1,7 +1,9 @@
 // Inline reference semantics adapted from DeepSeek Harness ui-conversation (MIT).
 import { DecoratorNode, TextNode, type NodeKey, type SerializedLexicalNode, type SerializedTextNode, type EditorConfig } from "lexical";
 import type { ReactNode } from "react";
-import { File, Folder } from "lucide-react";
+import { Folder } from "lucide-react";
+import { FileTypeIcon } from "../../shared/ui/file-type-icon";
+import { ICON } from "../../shared/icon-size";
 
 type FileJSON = SerializedLexicalNode & { reference: string; folder: boolean };
 export class FileReferenceNode extends DecoratorNode<ReactNode> {
@@ -18,8 +20,10 @@ export class FileReferenceNode extends DecoratorNode<ReactNode> {
   updateDOM() { return false; }
   decorate() {
     const path = this.__reference.slice(1).replace(/^"|"$/g, "");
-    const Icon = this.__folder ? Folder : File;
-    return <span data-file-reference={path} data-folder={this.__folder} title={path} className="composer-reference-chip"><Icon size={14} /><span>{path.split(/[\\/]/).filter(Boolean).at(-1)}{this.__folder ? "/" : ""}</span></span>;
+    return <span data-file-reference={path} data-folder={this.__folder} title={path} className="composer-reference-chip">
+      {this.__folder ? <Folder size={ICON.sm} /> : <FileTypeIcon name={path} size={ICON.sm} />}
+      <span>{path.split(/[\\/]/).filter(Boolean).at(-1)}{this.__folder ? "/" : ""}</span>
+    </span>;
   }
 }
 

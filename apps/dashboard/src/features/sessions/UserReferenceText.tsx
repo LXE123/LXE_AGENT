@@ -1,10 +1,26 @@
 // Sent-message projection adapted from DeepSeek Harness ui-primitives/user-text (MIT).
 import type { ReactNode } from "react";
+import { ICON } from "../../shared/icon-size";
 import { parseQuotedMessage } from "./message-quotes";
 import { SentMessageQuote } from "./MessageQuoteRow";
-import { File, Folder } from "lucide-react";
+import { Folder } from "lucide-react";
+import { FileTypeIcon } from "../../shared/ui/file-type-icon";
 import { usePreviewSidebar } from "../file-preview/Sidebar";
-export function UserReferenceText({ text: source, skills = [] }: { text: string; skills?: string[] }) {
+import { useSessionSkillsQuery } from "../../api/queries";
+
+export function UserReferenceText({ text, sessionId }: { text: string; sessionId?: string }) {
+  if (sessionId && /(?:^|\s)\/[a-z0-9]+(?:-[a-z0-9]+)*(?=\s|$)/.test(text)) {
+    return <SentSkillReferences text={text} sessionId={sessionId} />;
+  }
+  return <ReferenceText text={text} />;
+}
+
+function SentSkillReferences({ text, sessionId }: { text: string; sessionId: string }) {
+  const { data } = useSessionSkillsQuery(sessionId);
+  return <ReferenceText text={text} skills={data?.items.map(skill => skill.name)} />;
+}
+
+function ReferenceText({ text: source, skills = [] }: { text: string; skills?: string[] }) {
   const { quotes, text } = parseQuotedMessage(source);
   const panel = usePreviewSidebar(); const parts: ReactNode[] = []; let cursor = 0;
   for (const match of text.matchAll(/(^|\s)(\/[a-z0-9]+(?:-[a-z0-9]+)*(?=\s|$)|@"[^"\n]+"|@[^\s]+)/g)) {
@@ -13,9 +29,12 @@ export function UserReferenceText({ text: source, skills = [] }: { text: string;
     const skill = token.startsWith("/"); if (token.length < 2 || skill && !skills.includes(token.slice(1))) continue;
     const path = token.slice(1).replace(/^"|"$/g, ""), folder = !skill && path.endsWith("/");
     parts.push(text.slice(cursor, start));
-    const Icon = folder ? Folder : File;
-    const content = <>{!skill ? <Icon size={14} /> : null}<span>{skill ? token : path.split(/[\\/]/).filter(Boolean).at(-1)}{folder ? "/" : ""}</span></>;
-    parts.push(folder ? <span key={start} className="message-reference" title={path}>{content}</span> : <button key={start} type="button" className="message-reference" title={path} onClick={event => {
+    const content = <>
+      {folder && <Folder size={ICON.sm} />}
+      {!skill && !folder && <FileTypeIcon name={path} size={ICON.sm} />}
+      <span>{skill ? token : path.split(/[\\/]/).filter(Boolean).at(-1)}{folder ? "/" : ""}</span>
+    </>;
+    parts.push(folder ? <span key={start} className="message-reference" title={path}>{content}</span> : <button key={start} type="button" className="message-reference message-reference-link" title={path} onClick={event => {
       if (event.detail > 1 || event.detail !== 0 && window.getSelection()?.isCollapsed === false || !panel) return;
       void panel.open(skill ? { session_id: panel.session, kind: "skill", id: path } : { session_id: panel.session, kind: "workspace", path }, skill ? path + "/SKILL.md" : undefined);
     }}>{content}</button>);

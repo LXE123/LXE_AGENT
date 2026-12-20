@@ -35,6 +35,31 @@ test.skipIf(process.platform !== 'win32')('queries and invokes a registered Wind
   const runScript = async (source: string): Promise<void> => {
     await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(source, 'utf16le').toString('base64')], signal, 'hidden')
   }
+  const waitForHandlerExit = async () => {
+    let openedPath = ''
+    let pid = 0
+    await waitUntil(async () => {
+      signal.throwIfAborted()
+      let record: string
+      try { record = await readFile(marker, 'utf8') } catch (error) {
+        if (['ENOENT', 'EBUSY', 'EACCES', 'EPERM'].includes((error as NodeJS.ErrnoException).code ?? '')) return false
+        throw error
+      }
+      const [file, processId, end] = record.split(/\r?\n/)
+      openedPath = file ?? ''
+      pid = Number(processId)
+      return openedPath.length > 0 && Number.isSafeInteger(pid) && pid > 0 && end === ''
+    }, { timeout: 8000 })
+    // Windows Shell can expand an 8.3 input path to its long spelling.
+    expect(await realpath(openedPath)).toBe(await realpath(path))
+    await waitUntil(() => {
+      signal.throwIfAborted()
+      try { process.kill(pid, 0); return false } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ESRCH') return true
+        throw error
+      }
+    }, { timeout: 8000 })
+  }
   const cleanup = async () => {
     lifetime.abort()
     await Promise.allSettled([...active])
@@ -87,25 +112,8 @@ $key.SetValue('${extension}', ''); $key.Dispose()
   expect(expected).toMatchObject({ default: true, name: expect.any(String) as string })
   phase = 'invoke handler'
   await openNativeFileApplication(path, expected!.id, signal, { run })
-  phase = 'wait for fixture marker'
-  let opened: string[] = []
-  await waitUntil(async () => {
-    signal.throwIfAborted()
-    try { opened = (await readFile(marker, 'utf8')).trim().split(/\r?\n/) } catch (_error) { return false }
-    return true
-  }, { timeout: 8000 })
-  // Windows Shell can expand an 8.3 input path to its long spelling.
-  expect(await realpath(opened[0]!)).toBe(await realpath(path))
-  const pid = Number(opened[1])
-  expect(pid).toBeGreaterThan(0)
-  phase = 'wait for fixture exit'
-  await waitUntil(() => {
-    signal.throwIfAborted()
-    try { process.kill(pid, 0); return false } catch (error) {
-      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ESRCH') return true
-      throw error
-    }
-  }, { timeout: 8000 })
+  phase = 'wait for selected handler to exit'
+  await waitForHandlerExit()
   phase = 'default Electron open and reveal'
   await rm(marker)
   const electronScript = join(root, 'default-open.cjs')
@@ -115,10 +123,8 @@ app.disableHardwareAcceleration();
 app.whenReady().then(async()=>{const error=await shell.openPath(${JSON.stringify(path)});if(error)throw new Error(error);shell.showItemInFolder(${JSON.stringify(path)});app.exit(0);}).catch(e=>{console.error(e);app.exit(1);});`)
   const electron = createRequire(import.meta.url)(resolve(import.meta.dirname, '../node_modules/electron')) as string
   await run(electron, [electronScript], signal, 'hidden')
-  await waitUntil(async () => {
-    try { return await realpath((await readFile(marker, 'utf8')).trim().split(/\r?\n/)[0]!) === await realpath(path) }
-    catch { return false }
-  }, { timeout: 8000 })
+  phase = 'wait for default handler to exit'
+  await waitForHandlerExit()
   phase = 'reject a stale selected application'
   await rm(executable)
   await expect(openNativeFileApplication(path, expected!.id, signal, { run })).rejects.toThrow()

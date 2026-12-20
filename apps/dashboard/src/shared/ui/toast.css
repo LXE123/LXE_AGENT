@@ -1,0 +1,42 @@
+.ui-toast-region {
+  position: fixed;
+  inset: auto 0 0 auto;
+  margin: 0;
+  padding: var(--space-16);
+  width: min(420px, calc(100vw - 2 * var(--space-16)));
+  box-sizing: content-box;
+  max-height: calc(100dvh - 2 * var(--space-16));
+  overflow: auto;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  pointer-events: none;
+}
+
+/* A shrinking stack must not clip the toast sliding down from its old position. */
+.ui-toast-region[data-fit] { overflow: visible; }
+
+.ui-toast-region:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+
+.ui-toast {
+  flex: none;
+  pointer-events: auto;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+/* An empty live region must not move the stack before its text arrives. */
+.ui-toast:not(:empty) ~ .ui-toast:not(:empty) { margin-top: var(--space-8); }
+
+.ui-toast {
+  transition: opacity var(--duration-base) var(--ease-out), transform var(--duration-base) var(--ease-out);
+}
+.ui-toast:empty, .ui-toast[inert] {
+  opacity: 0;
+  transform: translateY(var(--space-4));
+  transition-duration: var(--duration-fast);
+}

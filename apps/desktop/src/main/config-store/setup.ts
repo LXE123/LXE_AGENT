@@ -4,8 +4,9 @@ import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type {
-  CredentialSource,
+  CredentialSource, MediaSourceId, MediaSources,
   DesktopModelProvider,
+  DesktopLocalModelProvider,
   DesktopLocalModelCredentialInput,
   DesktopSetupInput,
   DesktopSetupState,
@@ -15,22 +16,47 @@ import type {
 import type { LlmProviderCatalog } from "@lxe/core";
 import {
   cloneConfig,
+  type DesktopConfig,
   logProfile,
   logRetention,
   MODEL_AUTH_MIGRATION_VERSION,
+  objectValue,
   text,
   ziniaoVersion,
 } from "./model";
-import type { DesktopConfigRepository } from "./repository";
+import { type DesktopConfigRepository, readPlaintextDesktopSettings } from "./repository";
 import type { DesktopLocalAuthStore } from "./auth-store";
 import { effectiveDesktopSecrets } from "./secrets";
-import type { DesktopConfigValidation } from "./validation";
+import { ZINIAO_APP_NOT_FOUND, type DesktopConfigValidation } from "./validation";
 import { managedLlmTargetSupported } from "../cloud/rules/managed-llm";
 
 const sameManagedTarget = (
   left: ManagedLlmTarget,
   right: ManagedLlmTarget,
 ): boolean => left.provider === right.provider && left.model === right.model;
+
+export function loggingEnvironmentFromProfile(logging: DesktopConfig["logging"]): Record<string, string> {
+  const diagnostic = logging.profile === "diagnostic";
+  return {
+    LOCAL_LOGS_ENABLED: logging.profile !== "off" ? "1" : "0",
+    LOCAL_LOG_RETENTION_DAYS: String(logging.retention_days),
+    LOG_LEVEL: diagnostic ? "DEBUG" : "INFO",
+    LOG_LEVELS: "",
+    RUNTIME_LOG_LEVEL: diagnostic ? "DEBUG" : "INFO",
+    AGENT_SSE_WIRE_TRACE_ENABLED: diagnostic ? "1" : "0",
+    ZINIAO_DIAGNOSTIC_TRACE_ENABLED: diagnostic ? "1" : "0",
+    FEISHU_RAW_EVENT_DUMP_ENABLED: diagnostic ? "1" : "0",
+  };
+}
+
+export function readDesktopLoggingEnvironment(dataRoot: string): Record<string, string> {
+  try {
+    const logging = objectValue(readPlaintextDesktopSettings(dataRoot).logging);
+    return loggingEnvironmentFromProfile({ profile: logProfile(logging.profile), retention_days: logRetention(logging.retention_days) });
+  } catch {
+    return loggingEnvironmentFromProfile({ profile: "standard", retention_days: 7 });
+  }
+}
 
 export class DesktopSetupService {
   constructor(
@@ -44,10 +70,19 @@ export class DesktopSetupService {
     private readonly llmConfigRoot = join(process.cwd(), "config", "llm"),
   ) {}
 
+  private get defaultWebdriverPath(): string {
+    return join(this.dataRoot, "ziniao", "webdriver");
+  }
+
   private defaultProfile(providerName: string, modelName?: string): { model: string; thinking_level: string } {
     const provider = this.catalog.requireProvider(providerName);
     const model = this.catalog.resolveModel(provider, modelName) ?? provider.defaultModel;
     return { model, thinking_level: provider.models[model]!.thinkingDefault };
+  }
+
+  private hasPersonalChatKey() {
+    const { configured } = this.auth.snapshot();
+    return this.catalog.providers.some(provider => configured[provider.name]);
   }
 
   private localCandidates(preferred: string): DesktopModelProvider[] {
@@ -96,13 +131,18 @@ export class DesktopSetupService {
       ),
       provider: config.llm.provider,
       local_provider: localProvider,
+      media_sources: { ...config.llm.media_sources },
       credential_source: config.llm.credential_source,
       managed_model_configured: managedModelConfigured,
-      local_model_providers: this.catalog.providers.map((provider) => ({
+      local_model_providers: this.catalog.providers.map<DesktopLocalModelProvider>((provider) => ({
         provider: provider.name,
         label: provider.label,
+        capabilities: provider.name === "openai" ? ["chat", "image"] : ["chat"],
         configured: Boolean(localAuth.configured[provider.name]),
-      })),
+      })).concat(
+        { provider: "volcengine", capabilities: ["image"], label: "火山方舟", configured: Boolean(localAuth.configured.volcengine) },
+        { provider: "bailian", capabilities: ["video"], label: "阿里云百炼", configured: Boolean(localAuth.configured.bailian && localAuth.bailianWorkspaceId), workspace_id: localAuth.bailianWorkspaceId },
+      ),
       local_auth_path: this.auth.path,
       local_auth_error: localAuth.error,
       workspace_root: workspaceRoot,
@@ -115,7 +155,9 @@ export class DesktopSetupService {
         password_configured: Boolean(secrets.ziniao_password),
         app_version: ziniao.app_version,
         app_path: ziniao.app_path,
+        app_path_missing: ziniaoIssues.includes(ZINIAO_APP_NOT_FOUND),
         webdriver_path: ziniao.webdriver_path,
+        webdriver_default_path: this.defaultWebdriverPath,
       },
       mabangTms: { managed: mabangTms.managed, configured: mabangTmsConfigured,
         account: mabangTms.account, issues: mabangTms.managed ? mabangTmsIssues : [],
@@ -173,7 +215,6 @@ export class DesktopSetupService {
         !username && "账号",
         !password && "密码",
         !appPath && "紫鸟 APP 文件地址",
-        !webdriverPath && "浏览器驱动安装目录",
       ].filter(Boolean);
       if (missing.length > 0) throw new Error(`紫鸟配置缺少：${missing.join("、")}`);
       this.validation.validateZiniaoPaths(appPath, webdriverPath);
@@ -183,7 +224,7 @@ export class DesktopSetupService {
         username,
         app_version: ziniaoVersion(input.ziniao.app_version, this.validation.platform),
         app_path: resolve(appPath),
-        webdriver_path: resolve(webdriverPath),
+        webdriver_path: webdriverPath ? resolve(webdriverPath) : "",
       };
       if (inputPassword) secrets.ziniao_password = inputPassword;
     }
@@ -344,9 +385,63 @@ export class DesktopSetupService {
     this.repository.commit(config, secrets);
   }
 
+  // Save the initial choice once, including existing personal keys on upgrade. Losing
+  // access or deleting a key must never implicitly move a bill to the other source.
+  initializeMediaSources(available: readonly MediaSourceId[]) {
+    const config = this.repository.readConfig();
+    const sources: MediaSources = config.llm.media_sources ?? {};
+    if (sources.image && sources.openai_image && sources.video) return;
+    const auth = this.auth.snapshot();
+    if (auth.error) return;
+    const personal = {
+      image: auth.configured.volcengine,
+      openai_image: auth.configured.openai,
+      video: auth.configured.bailian && !!auth.bailianWorkspaceId,
+    };
+    let changed = false;
+    for (const kind of ["image", "openai_image", "video"] as const) {
+      if (sources[kind] || !(personal[kind] || available.includes(kind))) continue;
+      sources[kind] = personal[kind] ? "local" : "cloud";
+      changed = true;
+    }
+    if (changed) {
+      config.llm.media_sources = sources;
+      this.repository.commit(config, this.repository.readSecrets());
+    }
+  }
+
+  selectMediaSource(kind: MediaSourceId, source: CredentialSource) {
+    const config = this.repository.readConfig();
+    config.llm.media_sources = { ...config.llm.media_sources, [kind]: source };
+    this.repository.commit(config, this.repository.readSecrets());
+    return this.state();
+  }
+
+  mediaSource(kind: MediaSourceId) {
+    return this.repository.readConfig().llm.media_sources?.[kind];
+  }
+
+  personalImageKey(provider: "openai" | "volcengine") {
+    const auth = this.auth.snapshot();
+    if (auth.error) throw new Error(auth.error);
+    return auth.keys[provider] ?? "";
+  }
+
+  bailianCredentials() {
+    const snapshot = this.auth.snapshot();
+    if (snapshot.error) throw new Error(snapshot.error);
+    return { apiKey: snapshot.keys.bailian ?? "", workspaceId: snapshot.bailianWorkspaceId };
+  }
+
   saveLocalModelCredential(input: DesktopLocalModelCredentialInput): DesktopSetupState {
+    if (input.provider === "volcengine" || input.provider === "bailian") {
+      this.auth.save(input.provider, input.api_key, input.workspace_id?.trim());
+      this.initializeMediaSources([]);
+      return this.state();
+    }
     const provider = this.catalog.requireProvider(input.provider);
     this.auth.save(provider.name, input.api_key);
+    if (provider.name === "openai") this.initializeMediaSources([]);
     const config = this.repository.readConfig();
     const secrets = this.repository.readSecrets();
     config.llm.profiles[provider.name] ??= this.defaultProfile(provider.name);
@@ -358,7 +453,8 @@ export class DesktopSetupService {
       && managedLlmTargetSupported(this.llmConfigRoot, managedCredential, secrets.managed_llm_state ?? undefined)
       && managedCredential.invalid_revision !== managedCredential.credential_revision,
     );
-    if (!managedConfigured) {
+    if (!managedConfigured && !(config.llm.chat_source_selected && config.llm.credential_source === "cloud")) {
+      config.llm.chat_source_selected = true;
       config.llm.provider = provider.name;
       config.llm.credential_source = "local";
     }
@@ -367,38 +463,19 @@ export class DesktopSetupService {
   }
 
   deleteLocalModelCredential(provider: DesktopModelProvider): DesktopSetupState {
-    const selectedProvider = this.catalog.requireProvider(provider).name;
-    this.auth.delete(selectedProvider);
-    const config = this.repository.readConfig();
-    if (config.llm.credential_source !== "local" || config.llm.provider !== selectedProvider) return this.state();
-    const secrets = this.repository.readSecrets();
-    const managedCredential = secrets.managed_llm_credential;
-    if (managedCredential
-      && sameManagedTarget(managedCredential, config.llm.managed_target)
-      && managedLlmTargetSupported(this.llmConfigRoot, managedCredential, secrets.managed_llm_state ?? undefined)
-      && managedCredential.invalid_revision !== managedCredential.credential_revision) {
-      config.llm.provider = managedCredential.provider;
-      config.llm.credential_source = "cloud";
-      config.llm.profiles[managedCredential.provider] = {
-        model: managedCredential.model,
-        thinking_level: config.llm.profiles[managedCredential.provider]?.thinking_level
-          || this.defaultProfile(managedCredential.provider, managedCredential.model).thinking_level,
-      };
-    } else {
-      const configured = this.auth.snapshot().configured;
-      const candidates = this.localCandidates(config.llm.last_local_provider);
-      const fallback = candidates.find((candidate) => configured[candidate]);
-      if (fallback) {
-        config.llm.provider = fallback;
-        config.llm.credential_source = "local";
-        config.llm.last_local_provider = fallback;
-      } else {
-        config.llm.provider = this.catalog.defaultProvider;
-        config.llm.credential_source = "local";
-        config.llm.last_local_provider = this.catalog.defaultProvider;
-      }
+    if (provider === "volcengine" || provider === "bailian") {
+      this.auth.delete(provider);
+      return this.state();
     }
-    this.repository.commit(config, secrets);
+    const selectedProvider = this.catalog.requireProvider(provider).name;
+    // Persist the user's billing source before deleting the key. A later cloud
+    // refresh must not treat the empty local store as a fresh installation.
+    const config = this.repository.readConfig();
+    if (config.llm.credential_source === "local" && config.llm.provider === selectedProvider) {
+      config.llm.chat_source_selected = true;
+      this.repository.commit(config, this.repository.readSecrets());
+    }
+    this.auth.delete(selectedProvider);
     return this.state();
   }
 
@@ -420,6 +497,7 @@ export class DesktopSetupService {
     const secrets = this.repository.readSecrets();
     config.llm.provider = selectedProvider.name;
     config.llm.credential_source = credentialSource;
+    config.llm.chat_source_selected = true;
     if (credentialSource === "cloud" && secrets.managed_llm_state) {
       const target = { provider: selectedProvider.name, model: selectedModel.id };
       const credential = managedCredentialFor(secrets.managed_llm_state, target);
@@ -475,8 +553,9 @@ export class DesktopSetupService {
     secrets.managed_llm_credential = cached ?? null;
     if (target) config.llm.managed_target = { provider: target.provider, model: target.model };
     // Personal credentials and their model preferences are independent of company publication.
-    if (!Object.values(this.auth.snapshot().configured).some(Boolean)) config.llm.credential_source = "cloud";
+    if (target && !config.llm.chat_source_selected && !this.hasPersonalChatKey()) config.llm.credential_source = "cloud";
     if (config.llm.credential_source === "cloud" && target && managedLlmTargetSupported(this.llmConfigRoot, target, state)) {
+      if (cached) config.llm.chat_source_selected = true;
       config.llm.provider = target.provider;
       const profile = config.llm.profiles[target.provider];
       config.llm.profiles[target.provider] = {
@@ -512,8 +591,9 @@ export class DesktopSetupService {
     secrets.managed_llm_credential = { ...credential, invalid_revision: "" };
     secrets.managed_llm_state = singleManagedState(secrets.managed_llm_credential);
     config.llm.managed_target = { provider: credential.provider, model: credential.model };
-    const hasLocalProvider = Object.values(this.auth.snapshot().configured).some(Boolean);
-    if (config.llm.credential_source === "cloud" || !hasLocalProvider) {
+    const hasLocalProvider = this.hasPersonalChatKey();
+    if (config.llm.credential_source === "cloud" || (!config.llm.chat_source_selected && !hasLocalProvider)) {
+      config.llm.chat_source_selected = true;
       config.llm.provider = credential.provider;
       config.llm.credential_source = "cloud";
       config.llm.profiles[credential.provider] = {
@@ -540,6 +620,10 @@ export class DesktopSetupService {
     secrets.managed_llm_state = singleManagedState(null);
     secrets.managed_llm_credential = null;
     this.repository.commit(config, secrets);
+  }
+
+  loggingEnvironment(): Record<string, string> {
+    return loggingEnvironmentFromProfile(this.repository.readConfig().logging);
   }
 
   environment(): Record<string, string> {
@@ -579,8 +663,6 @@ export class DesktopSetupService {
     const ziniaoConfigured = ziniao.managed && this.validation.ziniaoIssues(ziniao, secrets).length === 0;
     const mabangConfigured = mabang.managed && this.validation.mabangIssues(mabang, secrets).length === 0;
     const feishuConfigured = feishu.managed && this.validation.feishuIssues(feishu, secrets).length === 0;
-    const diagnostic = config.logging.profile === "diagnostic";
-    const logsEnabled = config.logging.profile !== "off";
     return {
       AGENT_LLM_PROVIDER: provider,
       AGENT_LLM_CREDENTIAL_SOURCE: config.llm.credential_source,
@@ -599,7 +681,7 @@ export class DesktopSetupService {
       ZINIAO_PASSWORD: ziniaoConfigured ? secrets.ziniao_password : "",
       ZINIAO_BROWSER_VERSION: ziniao.app_version,
       ZINIAO_CLIENT_PATH: ziniaoConfigured ? ziniao.app_path : "",
-      ZINIAO_WEBDRIVER_PATH: ziniaoConfigured ? ziniao.webdriver_path : "",
+      ZINIAO_WEBDRIVER_PATH: ziniao.webdriver_path || this.defaultWebdriverPath,
       LXE_MABANG_TMS_ACCOUNT: mabangTmsConfigured ? mabangTms.account : "",
       LXE_YACANG_MOBILE: yacangConfigured ? yacang.mobile : "",
       LXE_MABANG_TMS_PASSWORD: mabangTmsConfigured ? secrets.mabang_tms_password : "",
@@ -613,15 +695,10 @@ export class DesktopSetupService {
       LXE_FEISHU_GATEWAY_ENABLED: feishuConfigured ? "1" : "0",
       FEISHU_APP_ID: feishuConfigured ? feishu.app_id : "",
       FEISHU_APP_SECRET: feishuConfigured ? secrets.feishu_app_secret : "",
-      LOCAL_LOGS_ENABLED: logsEnabled ? "1" : "0",
-      LOCAL_LOG_RETENTION_DAYS: String(config.logging.retention_days),
-      LOG_LEVEL: diagnostic ? "DEBUG" : "INFO",
-      LOG_LEVELS: "",
-      RUNTIME_LOG_LEVEL: diagnostic ? "DEBUG" : "INFO",
-      AGENT_SSE_WIRE_TRACE_ENABLED: diagnostic ? "1" : "0",
-      ZINIAO_DIAGNOSTIC_TRACE_ENABLED: diagnostic ? "1" : "0",
-      FEISHU_RAW_EVENT_DUMP_ENABLED: diagnostic ? "1" : "0",
-      LXE_DATA_SERVER_ENABLED: config.cloud.managed && !config.cloud.switch_in_progress && Boolean(config.cloud.data_server_url) ? "1" : "0",
+      ...loggingEnvironmentFromProfile(config.logging),
+      // Usage statistics upload whenever a company server address is known: enrolled devices use
+      // their enrolled address, every other build (installed, preview, dev) the company default.
+      LXE_DATA_SERVER_ENABLED: companyServerUrl(config.cloud) ? "1" : "0",
       LXE_DATA_SERVER_URL: companyServerUrl(config.cloud),
       BROWSER_AUTH_HEADLESS: "1",
     };

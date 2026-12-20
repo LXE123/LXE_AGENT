@@ -13,11 +13,13 @@ lxeskillCLI 使用 Python 实现，按次启动，执行命令并返回结果，
 负责对外提供统一、可发现的命令接口：
 
 - 解析命令和输入参数，将请求分发到对应处理模块。
-- 通过命令目录（Catalog）定义命令名称、参数结构、技能归属和产物声明。
+- 通过命令目录（Catalog）定义命令名称、参数结构和产物声明。
 - 提供按业务分类的帮助导航，以及 `list`、`describe`、`doctor` 等发现与检查命令。终端帮助与 [lxeskill 命令手册](../lxeskill-cli/commands.md)共用命令定义与帮助生成逻辑。
 - 区分业务命令、浏览器命令、维护命令和内部命令。
 
-`catalog.json` 是 lxeskillCLI 内部维护的命令目录。调用方通过 `list`、`describe` 等 CLI 接口查询所需信息。
+`catalog.json` 是 lxeskillCLI 内部维护的命令目录。调用方通过 `list` 查看公开命令，通过 `describe` 查询指定命令的参数与产物。服务器管理 Skill 可见性、服务端 API 权限和 Web 界面权限，lxeskillCLI 不做命令级授权。
+
+`lxeskill doctor` 检查命令目录结构，返回命令总数以及业务和浏览器命令的合计数。
 
 部分命令用于 Electron 等应用程序的功能集成，不面向 AI 的常规任务调用，因此在命令目录中标记为 `internal`，默认不出现在 `list` 结果中。Electron 等调用方仍通过 lxeskillCLI 暴露的命令使用相应能力。
 

@@ -1,8 +1,12 @@
 import { NativeCloudAccess, NativeIdentityChanged } from "./native-cloud-access";
 import { DirectNativeCloudClient, type NativeCloudClient } from "./native-cloud-client";
+import { AccountCloudClient, ACCOUNT_EXPIRED, DEVICE_PORTAL_ONLY, type CloudAccount, type CloudFetch } from "./account-cloud-client";
 import { companyServerUrl } from "./rules/company-server";
-import type { DesktopObservedDevice } from "@lxe/desktop-protocol";
+import { resolveCloudDestinationUrl } from "./cloud-destinations";
+import { isAccountPrincipalKind, type DesktopObservedDevice } from "@lxe/desktop-protocol";
 import { CloudHttpError, cloudErrorMessage, limitCloudText, parseCloudError } from "./cloud-errors";
+import { videoBinding, mediaTarget } from "./media";
+import type { MediaKind } from "@lxe/desktop-protocol";
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { join } from "node:path";
@@ -11,6 +15,7 @@ import { resolveMachineIdentity } from "@lxe/core/machine-identity";
 import type {
   DesktopCloudActivationInput,
   DesktopCloudDependencyState,
+  DesktopCloudDestination,
   DesktopCloudEnrollmentSelection,
   DesktopCloudPermissionSnapshot,
   DesktopCloudState,
@@ -25,10 +30,9 @@ import {
 } from "./wireguard-provisioner";
 import { wireGuardTunnelFromEnrollment } from "./rules/wireguard-types";
 import {
-  legacySnapshotCanUpgrade,
   parseDeviceContext,
   sameObservedDevice,
-  permissionSnapshotsEqual,
+  validatePermissionUpdate,
 } from "./rules/cloud-permissions";
 import { CloudContextError, contextDiagnostic, type CloudContextQuery } from "./cloud-context";
 
@@ -55,6 +59,8 @@ const systemClock: DesktopCloudClock = {
 };
 
 interface DesktopCloudServiceOptions {
+  account?: CloudAccount;
+  accountFetch?: CloudFetch;
   contextClient?: CloudContextQuery;
   accessClient?: NativeCloudClient;
   dataRoot: string;
@@ -69,8 +75,9 @@ interface DesktopCloudServiceOptions {
   clock?: DesktopCloudClock;
   probeIntervalMs?: number;
   requestTimeoutMs?: number;
+  onChannelSwitching?(): Promise<void> | void;
   onConfigured(): Promise<void>;
-  onPermissionChanged?(allowedSkillTypes: readonly string[]): Promise<void> | void;
+  onPermissionChanged?(allowedSkillTypes: readonly string[], knownSkillTypes?: readonly string[]): Promise<void> | void;
   onManagedLlmCredentialChanged?(credential: ManagedLlmCredential | null): Promise<void> | void;
   onStateChanged?(state: DesktopCloudState): void;
   fetch?: typeof globalThis.fetch;
@@ -103,6 +110,10 @@ const objectValue = (value: unknown): Record<string, unknown> | undefined =>
 
 export class DesktopCloudService {
   private readonly native: NativeCloudAccess;
+  private readonly accountClient?: AccountCloudClient;
+  private sessionGeneration = 0;
+  private refreshAfterCheck = false;
+  private lastConfiguredUsageOwner: string;
   private connection: DesktopCloudState["connection"];
   private isAdmin = false;
   private lastError = "";
@@ -116,6 +127,7 @@ export class DesktopCloudService {
   private contextController: AbortController | undefined;
   private contextGeneration = 0;
   private round: Promise<DesktopCloudState> | undefined;
+  private channelReset: Promise<DesktopCloudState> | undefined;
   private readonly fetch: typeof globalThis.fetch;
   private readonly now: () => number;
   private readonly clock: DesktopCloudClock;
@@ -149,12 +161,54 @@ export class DesktopCloudService {
         previous_removed: true,
       });
     }
-    this.permissionSnapshot = options.config.cloudPermissionSnapshot();
+    const cloud = options.config.cloudConfiguration();
+    const cached = options.config.cloudPermissionSnapshot(this.activeServerUrl(cloud));
+    this.permissionSnapshot = cached && this.cacheMatchesSession() && (cached.observed_device
+      ? this.belongsToChannel(cached.observed_device) : this.activeMode() === "device") ? cached : null;
+    this.lastConfiguredUsageOwner = this.usageOwner();
+    if (options.account) this.accountClient = new AccountCloudClient(options.account, options.accountFetch ?? this.fetch);
+    const deviceClient = options.accessClient ?? new DirectNativeCloudClient();
     this.native = new NativeCloudAccess({ config: options.config,
-      client: options.accessClient ?? new DirectNativeCloudClient(), logger: options.logger,
+      client: { request: (...args) => (this.activeMode() === "account" ? this.accountClient! : deviceClient).request(...args) },
+      logger: options.logger,
       llmConfigRoot: options.llmConfigRoot ?? join(process.cwd(), "config", "llm"),
-      now: this.now, changed: value => options.onManagedLlmCredentialChanged?.(value) });
+      now: this.now, changed: value => {
+        if (!this.refreshAfterCheck) return options.onManagedLlmCredentialChanged?.(value);
+      } });
+  }
 
+  private activeMode(): "account" | "device" { return this.options.account?.sessionMode() ?? "device"; }
+
+  usageOwner(): string {
+    if (this.activeMode() === "device") return "device";
+    if (!this.cacheMatchesSession()) return "unattributed";
+    const principal = this.permissionSnapshot?.observed_device;
+    const observed = this.options.config.cloudObservedDevice();
+    return principal && observed && this.belongsToChannel(principal) && sameObservedDevice(principal, observed)
+      ? "account:" + observed.id : "unattributed";
+  }
+
+  private async refreshGateway(): Promise<void> {
+    const generation = this.sessionGeneration;
+    const owner = this.usageOwner();
+    await this.options.onConfigured();
+    if (generation === this.sessionGeneration) this.lastConfiguredUsageOwner = owner;
+  }
+
+  private activeServerUrl(cloud: ReturnType<DesktopConfigStore["cloudConfiguration"]>, mode = this.activeMode()): string {
+    return mode === "account" ? this.options.account!.serverOrigin : companyServerUrl(cloud);
+  }
+
+  private cacheMatchesSession(): boolean {
+    if (this.activeMode() === "device") return true;
+    const account = this.options.account!;
+    const token = !account.isExpired() && account.activeToken();
+    return !!token && this.options.config.cloudCacheMatchesAccount(token);
+  }
+
+  private belongsToChannel(device: DesktopObservedDevice): boolean {
+    return isAccountPrincipalKind(device.kind) === (this.activeMode() === "account")
+      && device.server_url === this.activeServerUrl(this.options.config.cloudConfiguration());
   }
 
   select(path: string): DesktopCloudEnrollmentSelection {
@@ -163,39 +217,138 @@ export class DesktopCloudService {
   }
 
   state(): DesktopCloudState {
-    const permission = this.permissionState();
     const cloud = this.options.config.cloudConfiguration();
-    const switching = cloud.switch_in_progress;
+    const mode = this.activeMode();
+    const account = mode === "account" ? this.options.account : undefined;
+    const expired = account?.isExpired() ?? false;
+    const webDestinations = expired ? [] : account?.webDestinations?.();
+    const switching = mode === "device" && cloud.switch_in_progress;
+    const server = this.activeServerUrl(cloud, mode);
+    const snapshot = this.activeSnapshot(mode, server, switching || expired);
+    const observed = this.options.config.cloudObservedDevice();
+    const native = this.native.state();
+    if (mode === "account") native.is_admin = false;
+    if (expired) Object.assign(native, { status: "denied", media: [], model_status: "unavailable", last_error: ACCOUNT_EXPIRED, verified_at: 0 });
     return {
-      native_access: this.native.state(),
+      native_access: native,
+      auth_mode: mode,
+      account_expired: expired,
+      ...(account ? { account_role: expired ? "member" : account.webRole?.() ?? "member" } : {}),
+      ...(webDestinations !== undefined ? { account_web_destinations: webDestinations } : {}),
       configured: cloud.managed && !switching,
-      is_admin: this.isAdmin,
+      is_admin: mode === "device" && this.isAdmin,
       device_name: switching ? "" : cloud.device_name,
       device_id: switching ? "" : cloud.device_id,
       vpn_ip: switching ? "" : cloud.vpn_ip,
-      connection: this.connection,
-      last_error: this.lastError,
+      connection: mode === "device" ? this.connection : native.status === "connected" ? "connected" :
+        native.status === "offline" ? "offline" : this.permissionFailure || native.status === "error" || native.status === "denied" ? "error" : "connecting",
+      last_error: mode === "device" ? this.lastError : native.last_error || this.permissionError,
       last_checked_at: this.lastCheckedAt,
       dependency_state: this.dependencyState,
       dependency_error: this.dependencyError,
-      ...permission,
-      permission_error: this.permissionError,
+      ...this.permissionState(snapshot),
+      ...(expired && { permission_status: "denied" as const }),
+      permission_error: expired ? ACCOUNT_EXPIRED : this.permissionError,
       device_context: {
-        server_url: companyServerUrl(cloud),
-        device: switching ? null : this.options.config.cloudObservedDevice(),
+        server_url: server,
+        device: !switching && !expired && observed && this.belongsToChannel(observed) ? observed : null,
         pending_device: switching ? null : this.pendingDevice,
-        skill_types: switching ? [] : [...this.allowedSkillTypes()],
-        server_capabilities: switching ? null : this.permissionSnapshot?.server_capabilities ?? null,
-        erp_actions: switching ? null : this.permissionSnapshot?.erp_actions ?? null,
+        skill_types: this.effectiveSkillTypes(snapshot, mode, switching || expired),
+        server_capabilities: snapshot?.server_capabilities ?? null,
+        erp_actions: snapshot?.erp_actions ?? null,
       },
     };
   }
 
+  async mediaCredentials(kind: MediaKind, provider: string, model: string, signal: AbortSignal, resume?: string | null) {
+    signal.throwIfAborted();
+    const config = this.options.config;
+    const target = mediaTarget(kind, provider, model);
+    if (!target) throw new Error("Unsupported media model");
+    const selected = config.mediaSource(target.id);
+    if (resume !== undefined && kind !== "video") throw new Error("Invalid resume request");
+    if (resume === null && selected !== "local") throw new Error("找不到视频任务原始凭据来源，请检查提交任务的工作目录。");
+    if (resume && !/^(cloud|local):[a-f0-9]{64}$/u.test(resume)) throw new Error("Invalid task binding");
+    const source = resume ? (resume.startsWith("cloud:") ? "cloud" : "local") : selected;
+    if (!source) throw new Error("请在「设置 → 模型设置」选择可用的图片或视频密钥来源。");
+    if (source === "local") {
+      if (target.kind === "image") {
+        const apiKey = config.personalImageKey(target.provider);
+        if (!apiKey) throw new Error("当前图片工具缺少个人密钥，请在模型设置中添加或选择已配置的图片工具。");
+        return { apiKey };
+      }
+      const personal = config.bailianCredentials();
+      if (!personal.apiKey || !personal.workspaceId) throw new Error("请在模型设置中添加个人百炼密钥和业务空间 ID。");
+      const binding = videoBinding(personal.workspaceId);
+      if (resume && resume !== binding) throw new Error("请恢复提交任务时使用的个人百炼业务空间。");
+      return { ...personal, binding };
+    }
+    const generation = this.sessionGeneration;
+    const owner = this.permissionSnapshot?.observed_device;
+    const valid = () => owner && !this.stopped && !this.pendingDevice && generation === this.sessionGeneration
+      && this.belongsToChannel(owner) && this.cacheMatchesSession() && !config.cloudConfiguration().switch_in_progress;
+    if (!owner || !valid()) throw new Error("请先连接公司并验证当前身份。");
+    const result = await this.native.mediaCredential(target, owner, signal);
+    if (!valid() || (!resume && source !== config.mediaSource(target.id))) throw new NativeIdentityChanged("媒体凭据来源已变更，请重试。");
+    if (kind === "image") return { apiKey: result.apiKey };
+    const binding = videoBinding(result.workspaceId, owner);
+    if (resume && resume !== binding) throw new Error("请使用提交任务时的公司身份和百炼业务空间。");
+    return { ...result, binding };
+  }
+
   allowedSkillTypes(): readonly string[] {
-    return [...(this.permissionSnapshot?.allowed_skill_types ?? [])];
+    const cloud = this.options.config.cloudConfiguration();
+    const mode = this.activeMode();
+    const blocked = mode === "account" ? this.options.account!.isExpired() : cloud.switch_in_progress;
+    return this.effectiveSkillTypes(this.activeSnapshot(mode, this.activeServerUrl(cloud, mode), blocked), mode, blocked);
+  }
+
+  /** Ids of every Skill type the server has registered, from the snapshot that grants the active channel's skills. */
+  knownSkillTypes(): readonly string[] | undefined {
+    const cloud = this.options.config.cloudConfiguration();
+    const mode = this.activeMode();
+    const blocked = mode === "account" ? this.options.account!.isExpired() : cloud.switch_in_progress;
+    return this.activeSnapshot(mode, this.activeServerUrl(cloud, mode), blocked)?.skill_type_catalog?.map(entry => entry.id);
+  }
+
+  private notifySkillPermissions(): Promise<void> | void {
+    return this.options.onPermissionChanged?.(this.allowedSkillTypes(), this.knownSkillTypes());
+  }
+
+  private activeSnapshot(mode: "account" | "device", server: string, blocked: boolean): DesktopCloudPermissionSnapshot | null {
+    const snapshot = this.permissionSnapshot;
+    if (blocked || !snapshot) return null;
+    const principal = snapshot.observed_device;
+    if (!principal) return mode === "device" ? snapshot : null;
+    return principal.server_url === server && isAccountPrincipalKind(principal.kind) === (mode === "account") ? snapshot : null;
+  }
+
+  private effectiveSkillTypes(snapshot: DesktopCloudPermissionSnapshot | null, mode: "account" | "device", blocked: boolean): string[] {
+    if (blocked) return [];
+    if (snapshot) return [...snapshot.allowed_skill_types];
+    if (mode === "account" || this.permissionFailure === "denied" || this.options.config.cloudPermissionChecked()) return [];
+    return ["default"];
+  }
+
+  async destinationUrl(destination: DesktopCloudDestination): Promise<string> {
+    const state = this.state();
+    const accountMode = state.auth_mode === "account";
+    if (accountMode && state.account_expired) throw new Error(ACCOUNT_EXPIRED);
+    if (!accountMode && destination === "admin_dashboard") return this.adminDashboardUrl();
+    if (!accountMode && destination === "erp_dashboard") return this.erpDashboardUrl();
+    return resolveCloudDestinationUrl({
+      destination,
+      configured: accountMode || Boolean(state.device_context?.device),
+      connection: state.native_access?.status === "connected" ? "connected" : "offline",
+      dataServerUrl: state.device_context?.server_url ?? "",
+      desktopFeatures: state.desktop_features,
+      allowedDestinations: accountMode ? state.account_web_destinations : undefined,
+      isAdmin: accountMode ? state.account_role === "admin" : Boolean(state.native_access?.is_admin || state.is_admin),
+    });
   }
 
   async erpDashboardUrl(): Promise<string> {
+    if (this.activeMode() === "account") throw new Error(DEVICE_PORTAL_ONLY);
     if (!this.state().desktop_features.some(name => name === "erp_dashboard" || name === "*")) {
       throw new Error("当前设备没有 FBA ERP 访问权限");
     }
@@ -203,6 +356,7 @@ export class DesktopCloudService {
   }
 
   async adminDashboardUrl(destination: "admin" | "erp" = "admin"): Promise<string> {
+    if (this.activeMode() === "account") throw new Error(DEVICE_PORTAL_ONLY);
     try { return await this.native.handoff(destination); }
     finally { this.publishState(); }
   }
@@ -228,17 +382,81 @@ export class DesktopCloudService {
       this.recoveredInterruptedSwitch = false;
       return Promise.resolve(this.setConnection("error", this.lastError));
     }
+    const observed = this.options.config.cloudObservedDevice();
+    const owner = this.options.config.managedLlmOwner();
+    if (this.options.account?.isExpired() || (observed && !this.belongsToChannel(observed))
+      || (owner && !this.belongsToChannel(owner))
+      || ((owner || observed) && !this.cacheMatchesSession())
+      || (owner && observed && !sameObservedDevice(owner, observed))
+      || (this.activeMode() === "account" && !this.permissionSnapshot && this.options.config.cloudPermissionSnapshot())) {
+      return this.resetChannel(false);
+    }
     return this.check();
+  }
+
+  handleAccountChanged(): Promise<DesktopCloudState> { return this.resetChannel(true); }
+
+  refreshAccountState(): void { this.publishState(); }
+
+  private async resetChannel(refreshEnvironment: boolean): Promise<DesktopCloudState> {
+    const generation = ++this.sessionGeneration;
+    this.refreshAfterCheck = refreshEnvironment && this.activeMode() === "account" && !this.options.account!.isExpired();
+    this.cancelContext();
+    for (const controller of this.controllers) controller.abort();
+    this.round = undefined;
+    this.probe = undefined;
+    this.confirmation = undefined;
+    this.pendingDevice = null;
+    this.permissionSnapshot = null;
+    this.permissionFresh = false;
+    this.permissionError = "";
+    this.permissionFailure = undefined;
+    this.isAdmin = false;
+    this.connection = "connecting";
+    this.lastError = "";
+    this.options.config.clearCloudPermissionSnapshot(true);
+    const cleared = Promise.allSettled([this.native.clear(), this.options.onPermissionChanged?.([])]);
+    const current = () => generation === this.sessionGeneration && !this.stopped;
+    const reset = cleared.then(async notifications => {
+      if (!current()) return this.state();
+      try {
+        if (this.refreshAfterCheck) await this.options.onChannelSwitching?.();
+        if (this.activation) await this.activation.catch(() => undefined);
+        if (!current()) return this.state();
+        try {
+          if (refreshEnvironment && !this.refreshAfterCheck) await this.refreshGateway();
+        } finally {
+          if (current()) {
+            this.channelReset = undefined;
+            await this.check();
+          }
+        }
+      } finally {
+        if (current() && this.refreshAfterCheck) {
+          this.refreshAfterCheck = false;
+          await this.refreshGateway();
+        }
+      }
+      for (const notification of notifications) {
+        if (notification.status === "rejected") throw notification.reason;
+      }
+      return this.state();
+    }).finally(() => { if (this.channelReset === reset) this.channelReset = undefined; });
+    // Timer, resume and manual checks join the reset until the old Gateway has stopped.
+    this.channelReset = reset;
+    this.publishState();
+    return reset;
   }
 
   async stop(): Promise<void> {
     this.stopped = true;
+    this.refreshAfterCheck = false;
     this.cancelContext();
     if (this.probeTimer !== undefined) this.clock.clearInterval(this.probeTimer);
     this.probeTimer = undefined;
     for (const controller of this.controllers) controller.abort(new Error("cloud service stopped"));
     const probe = this.probe;
-    await Promise.allSettled([probe, this.round, this.confirmation].filter(Boolean));
+    await Promise.allSettled([probe, this.round, this.channelReset, this.confirmation].filter(Boolean));
   }
 
   async clearModelCache(): Promise<DesktopCloudState> {
@@ -252,7 +470,8 @@ export class DesktopCloudService {
   }
 
   retry(): Promise<DesktopCloudState> {
-    if (!this.options.provisioner.reconnect) return this.checkConnection(true);
+    if (this.channelReset) return this.channelReset;
+    if (this.activeMode() === "account" || !this.options.provisioner.reconnect) return this.checkConnection(true);
     if (this.reconnection) return this.reconnection;
     let tracked: Promise<DesktopCloudState>;
     tracked = this.reconnectOnce().finally(() => {
@@ -279,6 +498,7 @@ export class DesktopCloudService {
   }
 
   activate(input: DesktopCloudActivationInput): Promise<DesktopCloudState> {
+    if (this.activeMode() === "account") return Promise.reject(new Error(DEVICE_PORTAL_ONLY));
     if (this.activation) return this.activation;
     this.cancelContext();
     this.pendingDevice = null;
@@ -286,6 +506,7 @@ export class DesktopCloudService {
     let tracked: Promise<DesktopCloudState>;
     tracked = Promise.resolve().then(async () => {
       if (previousProbe) await previousProbe.catch(() => undefined);
+      if (this.activeMode() !== "device") throw new Error(DEVICE_PORTAL_ONLY);
       await this.activateOnce(input);
       return this.state();
     }).finally(() => {
@@ -303,24 +524,30 @@ export class DesktopCloudService {
   }
 
   private checkConnection(showProgress: boolean): Promise<DesktopCloudState> {
+    if (this.channelReset) return this.channelReset;
     if (this.activation) return this.activation;
     if (this.confirmation) return this.confirmation;
     if (this.round) return this.round;
-    const tracked = Promise.allSettled([this.checkIdentityConnection(showProgress), this.syncSkillPermission()])
-      .then(() => this.state()).finally(() => { if (this.round === tracked) this.round = undefined; });
+    if (this.options.account?.isExpired()) return Promise.resolve(this.publishState());
+    const identity = this.activeMode() === "device"
+      ? this.checkIdentityConnection(showProgress)
+      : this.options.account?.refreshProfile?.();
+    const tracked = Promise.allSettled([identity, this.syncSkillPermission()])
+      .then(() => this.publishState()).finally(() => { if (this.round === tracked) this.round = undefined; });
     this.round = tracked;
     return tracked;
   }
 
   confirmDevice(): Promise<DesktopCloudState> {
     if (this.confirmation) return this.confirmation;
-    if (this.activation || this.options.config.cloudConfiguration().managed || !this.pendingDevice) return Promise.resolve(this.state());
+    if (this.activeMode() === "account" || this.activation || this.options.config.cloudConfiguration().managed || !this.pendingDevice) return Promise.resolve(this.state());
+    const session = this.sessionGeneration;
     const expected = { ...this.pendingDevice };
     this.cancelContext();
     const previous = this.round;
     const work = Promise.resolve().then(async () => {
       if (previous) await previous;
-      if (!this.stopped && !this.activation && !this.options.config.cloudConfiguration().managed) await this.syncSkillPermission(expected);
+      if (session === this.sessionGeneration && !this.stopped && !this.activation && !this.options.config.cloudConfiguration().managed) await this.syncSkillPermission(expected);
       return this.state();
     }).finally(() => { if (this.confirmation === work) this.confirmation = undefined; });
     this.confirmation = work;
@@ -329,7 +556,9 @@ export class DesktopCloudService {
 
   private async syncSkillPermission(confirmedDevice?: DesktopObservedDevice): Promise<void> {
     const cloud = this.options.config.cloudConfiguration();
-    const serverUrl = companyServerUrl(cloud);
+    const accountMode = this.activeMode() === "account";
+    const token = this.options.account?.activeToken();
+    const serverUrl = this.activeServerUrl(cloud);
     if (this.stopped || !serverUrl || cloud.switch_in_progress) return;
     this.cancelContext();
     const generation = this.contextGeneration;
@@ -337,55 +566,78 @@ export class DesktopCloudService {
     this.contextController = controller;
     const current = () => {
       const latest = this.options.config.cloudConfiguration();
-      return !this.stopped && generation === this.contextGeneration && !latest.switch_in_progress
+      return (this.activeMode() === "account") === accountMode && this.options.account?.activeToken() === token
+        && !this.stopped && generation === this.contextGeneration && !latest.switch_in_progress
         && latest.managed === cloud.managed && latest.device_id === cloud.device_id && latest.vpn_ip === cloud.vpn_ip
         && latest.data_server_url === cloud.data_server_url;
     };
     try {
-      if (!this.options.contextClient) throw new CloudContextError("Device permission CLI is not configured", "cloud_context_unavailable");
-      const value = await this.options.contextClient.query(serverUrl, controller.signal);
+      const client = accountMode ? this.accountClient : this.options.contextClient;
+      if (!client) throw new CloudContextError("Device permission CLI is not configured", "cloud_context_unavailable");
+      const value = await client.query(serverUrl, controller.signal);
       if (!current()) return;
-      const next = parseDeviceContext(value, cloud.managed ? cloud.device_id : undefined, cloud.managed ? cloud.vpn_ip : undefined, Math.floor(this.now() / 1_000));
+      const enrolled = !accountMode && cloud.managed;
+      const next = parseDeviceContext(value, enrolled ? cloud.device_id : undefined, enrolled ? cloud.vpn_ip : undefined, Math.floor(this.now() / 1_000));
       const observed = { ...next.observed_device!, server_url: serverUrl };
+      if (isAccountPrincipalKind(observed.kind) !== accountMode) throw new NativeIdentityChanged("Unexpected principal kind for cloud channel");
       next.observed_device = observed;
       const previousDevice = this.options.config.cloudObservedDevice();
-      if (!cloud.managed && (this.pendingDevice || (previousDevice && !sameObservedDevice(previousDevice, observed)))) {
+      if (!accountMode && !cloud.managed && (this.pendingDevice || (previousDevice && this.belongsToChannel(previousDevice) && !sameObservedDevice(previousDevice, observed)))) {
         if (!confirmedDevice || !sameObservedDevice(confirmedDevice, observed)) {
           this.pendingDevice = observed;
           throw new Error("Device context identity mismatch");
         }
       }
-      await this.acceptPermission(next);
-      this.pendingDevice = null;
+      if (accountMode && previousDevice && !sameObservedDevice(previousDevice, observed)) {
+        this.permissionSnapshot = null;
+        this.options.config.clearCloudPermissionSnapshot(true);
+        await Promise.all([this.native.clear(), this.options.onPermissionChanged?.([])]);
+        if (!current()) return;
+      }
+      await this.acceptPermission(next, accountMode && token ? token : undefined);
       if (!current()) return;
+      this.pendingDevice = null;
       this.permissionError = "";
       this.permissionFailure = undefined;
-      await this.native.sync(observed);
+      const switching = this.refreshAfterCheck;
+      if (switching) {
+        this.refreshAfterCheck = false;
+        await this.refreshGateway();
+        if (!current()) return;
+      }
+      await this.native.sync(observed, switching);
       if (!current()) return;
     } catch (error) {
       if (!current()) return;
-      await this.native.failed(error instanceof Error && error.message === "Device context identity mismatch"
-        ? new NativeIdentityChanged(error.message) : error);
-      if (!current()) return;
       this.permissionFresh = false;
       this.permissionError = contextDiagnostic(error instanceof Error ? error.message : String(error));
+      const failure = error instanceof Error && error.message === "Device context identity mismatch"
+        ? new NativeIdentityChanged(error.message) : error;
       const denied = (error instanceof CloudContextError && [401, 403].includes(error.httpStatus ?? 0))
-        || (error instanceof Error && error.message === "Device context identity mismatch")
-        || error instanceof NativeIdentityChanged;
+        || failure instanceof NativeIdentityChanged;
       const temporary = error instanceof CloudContextError && (
         error.code === "cloud_connection_failed" || error.code === "cloud_context_timeout"
         || (error.httpStatus !== undefined && error.httpStatus >= 500));
       this.permissionFailure = denied ? "denied" : temporary ? undefined : "error";
-      if (denied) {
-        this.permissionSnapshot = null;
-        this.options.config.clearCloudPermissionSnapshot();
-        await this.options.onPermissionChanged?.([]);
+      try {
+        if (denied) {
+          this.permissionSnapshot = null;
+          this.options.config.clearCloudPermissionSnapshot();
+          await this.notifySkillPermissions();
+        }
+      } finally {
+        if (current()) await this.native.failed(failure);
       }
+      if (!current()) return;
       this.options.logger.warn("cloud_skill_permission_failed", { observed_error: this.permissionError });
     } finally {
       if (current()) {
         this.contextController = undefined;
         this.publishState();
+        if (accountMode && !this.refreshAfterCheck && this.usageOwner() !== this.lastConfiguredUsageOwner) {
+          try { await this.refreshGateway(); }
+          catch (error) { this.options.logger.error("cloud_gateway_refresh_failed", { error }); }
+        }
       }
     }
   }
@@ -395,9 +647,10 @@ export class DesktopCloudService {
     if (this.probe) return this.probe;
     const legacy = this.options.config.cloudLegacyIdentityCredential();
     if (legacy) {
+      const generation = this.sessionGeneration;
       // Defer execution until this.probe is assigned, including synchronous status callbacks.
       let tracked: Promise<DesktopCloudState>;
-      tracked = Promise.resolve().then(() => this.migrateIdentity(legacy)).finally(() => {
+      tracked = Promise.resolve().then(() => generation === this.sessionGeneration ? this.migrateIdentity(legacy) : this.state()).finally(() => {
         if (this.probe === tracked) this.probe = undefined;
       });
       this.probe = tracked;
@@ -430,6 +683,8 @@ export class DesktopCloudService {
   }
 
   private async migrateIdentity(legacy: string): Promise<DesktopCloudState> {
+    const generation = this.sessionGeneration;
+    if (this.activeMode() !== "device") return this.state();
     this.setConnection("migrating", "");
     try {
       const cloud = this.options.config.cloudConfiguration();
@@ -461,12 +716,14 @@ export class DesktopCloudService {
         : await result(status);
       if (state === "prepared") state = await result(await post("confirm", candidate));
       if (state !== "completed") throw new Error("身份迁移尚未完成，将自动重试");
+      if (generation !== this.sessionGeneration) return this.state();
       this.options.config.completeCloudIdentityMigration(legacy, candidate);
       this.options.logger.info("cloud_identity_migration_completed", { device_id: cloud.device_id });
       const target = this.probeTarget();
       if (!target) throw new Error("迁移后的设备身份未能读取");
       return await this.probeStatus(target, this.options.logger);
     } catch (error) {
+      if (generation !== this.sessionGeneration) return this.state();
       const message = error instanceof CloudHttpError ? error.message : this.diagnosticError(error);
       this.options.logger.warn("cloud_identity_migration_failed", {
         observed_error: error instanceof CloudHttpError ? error.detail.diagnostic : message,
@@ -487,6 +744,7 @@ export class DesktopCloudService {
     let configured = false;
     let switchStarted = false;
     let previousRemoved = false;
+    const generation = this.sessionGeneration;
     const previousPermission = this.permissionSnapshot;
     const previousManagedLlmCredential = this.options.config.managedLlmCredential();
     try {
@@ -516,7 +774,7 @@ export class DesktopCloudService {
         this.permissionSnapshot = null;
         this.permissionFresh = false;
         this.setConnection("provisioning", "");
-        await this.options.onPermissionChanged?.([]);
+        await this.notifySkillPermissions();
         await this.options.onManagedLlmCredentialChanged?.(null);
         await this.options.onConfigured();
       }
@@ -538,7 +796,7 @@ export class DesktopCloudService {
       configured = true;
       this.permissionSnapshot = null;
       this.permissionFresh = false;
-      if (!wasDestructiveSwitch) await this.options.onPermissionChanged?.([]);
+      if (!wasDestructiveSwitch || this.allowedSkillTypes().length) await this.notifySkillPermissions();
       this.options.enrollments.complete(input.enrollment_id);
       this.setConnection("connecting", "");
       stage = "activate_device";
@@ -564,12 +822,12 @@ export class DesktopCloudService {
             this.permissionFresh = false;
           } else {
             this.options.config.abortCloudEnrollmentSwitch();
-            this.permissionSnapshot = previousPermission;
-            this.permissionFresh = false;
-            await this.options.onPermissionChanged?.(
-              previousPermission?.allowed_skill_types ?? [],
-            );
-            await this.options.onManagedLlmCredentialChanged?.(previousManagedLlmCredential);
+            if (generation === this.sessionGeneration) {
+              this.permissionSnapshot = previousPermission;
+              this.permissionFresh = false;
+              await this.notifySkillPermissions();
+              await this.options.onManagedLlmCredentialChanged?.(previousManagedLlmCredential);
+            }
           }
           await this.options.onConfigured();
         } catch (recoveryError) {
@@ -592,9 +850,9 @@ export class DesktopCloudService {
       );
       throw new Error(this.lastError);
     } finally {
-      if (configured && !this.stopped) {
+      if (configured && generation === this.sessionGeneration && !this.stopped) {
         await this.syncSkillPermission();
-        await this.options.onConfigured();
+        if (generation === this.sessionGeneration && !this.stopped) await this.options.onConfigured();
       }
     }
   }
@@ -619,6 +877,8 @@ export class DesktopCloudService {
       vpnIp: target.vpnIp, dataServerUrl: target.dataServerUrl, apiKey: target.apiToken,
       tunnelName: tunnel?.tunnel_name ?? "", ...(tunnel ? { wireGuard: tunnel } : {}) });
     this.permissionSnapshot = null;
+    this.permissionFresh = false;
+    await this.notifySkillPermissions();
     return this.setConnection("connected", "", true, result.management_role === "administrator");
   }
 
@@ -627,6 +887,7 @@ export class DesktopCloudService {
     logger: Logger,
   ): Promise<DesktopCloudState> {
     const startedAt = this.now();
+    const generation = this.sessionGeneration;
     const statusPath = "identity";
     let response: Response;
     try {
@@ -642,6 +903,7 @@ export class DesktopCloudService {
         },
       );
     } catch (error) {
+      if (generation !== this.sessionGeneration) return this.state();
       logger.warn("cloud_status_check_failed", {
         duration_ms: Math.max(0, this.now() - startedAt),
         connection: "offline",
@@ -653,10 +915,12 @@ export class DesktopCloudService {
         true,
       );
     }
+    if (generation !== this.sessionGeneration) return this.state();
     if (!response.ok) {
       return this.httpFailure(response, "status", logger, startedAt, target);
     }
     const payload = objectValue(await response.json().catch(() => undefined));
+    if (generation !== this.sessionGeneration) return this.state();
     if (!payload || payload.status !== "ok" || typeof payload.activation_required !== "boolean") {
       return this.invalidCloudResponse(logger, startedAt, "invalid device status response");
     }
@@ -705,6 +969,7 @@ export class DesktopCloudService {
     expectedIdentity: CloudDeviceIdentity,
   ): Promise<DesktopCloudState> {
     const startedAt = this.now();
+    const generation = this.sessionGeneration;
     const identity = resolveMachineIdentity(join(this.options.dataRoot, "db", "machine_identity.json"));
     let response: Response;
     try {
@@ -721,6 +986,7 @@ export class DesktopCloudService {
         },
       );
     } catch (error) {
+      if (generation !== this.sessionGeneration) return this.state();
       logger.warn("cloud_device_activation_failed", {
         failed_stage: "activate_device",
         duration_ms: Math.max(0, this.now() - startedAt),
@@ -733,10 +999,12 @@ export class DesktopCloudService {
         true,
       );
     }
+    if (generation !== this.sessionGeneration) return this.state();
     if (!response.ok) {
       return this.httpFailure(response, "activation", logger, startedAt, target);
     }
     const payload = objectValue(await response.json().catch(() => undefined));
+    if (generation !== this.sessionGeneration) return this.state();
     const responseIdentity = payload ? this.responseIdentity(payload) : undefined;
     if (!payload || payload.status !== "ok" || !responseIdentity
       || !this.targetIdentityMatches(responseIdentity, expectedIdentity)
@@ -797,7 +1065,9 @@ export class DesktopCloudService {
     startedAt: number,
     target: CloudProbeTarget,
   ): Promise<DesktopCloudState> {
+    const generation = this.sessionGeneration;
     const parsed = parseCloudError(await response.text().catch(() => ""), [target.apiToken, target.dataServerUrl]);
+    if (generation !== this.sessionGeneration) return this.state();
     const observedError = parsed.diagnostic;
     const offline = response.status >= 500;
     const fallback = offline
@@ -842,53 +1112,17 @@ export class DesktopCloudService {
     );
   }
 
-  private async acceptPermission(next: DesktopCloudPermissionSnapshot): Promise<void> {
-    const deviceId = next.device_id;
-    const previous = this.permissionSnapshot;
-    if (previous?.device_id === deviceId) {
-      if (next.permission_version < previous.permission_version) {
-        throw new Error(
-          `device permission version regressed from ${previous.permission_version} `
-          + `to ${next.permission_version}`,
-        );
-      }
-      if (next.permission_version === previous.permission_version) {
-        if (previous.permission_schema === 2 && next.permission_schema === 1) {
-          throw new Error("device permission contract regressed from v2 to v1");
-        }
-        if (legacySnapshotCanUpgrade(previous, next)) {
-          // A verified v2 response replaces the frozen v1 compatibility snapshot.
-        } else if (next.permission_profile !== previous.permission_profile) {
-          throw new Error("device permission profile changed without an assignment version increase");
-        } else if (next.profile_revision < previous.profile_revision) {
-          throw new Error(
-            `device permission profile revision regressed from ${previous.profile_revision} `
-            + `to ${next.profile_revision}`,
-          );
-        } else if (next.profile_revision === previous.profile_revision
-          && !permissionSnapshotsEqual(previous, next)) {
-          throw new Error("device permission content changed without a profile revision increase");
-        }
-      }
-      if (next.permission_version === previous.permission_version
-        && permissionSnapshotsEqual(previous, next)) {
-        this.options.config.saveCloudPermissionSnapshot(next);
-        this.permissionSnapshot = next;
-        this.permissionFresh = true;
-        return;
-      }
-    }
-    this.options.config.saveCloudPermissionSnapshot(next);
+  private async acceptPermission(next: DesktopCloudPermissionSnapshot, accountToken?: string): Promise<void> {
+    const changed = validatePermissionUpdate(this.permissionSnapshot, next);
+    this.options.config.saveCloudPermissionSnapshot(next, next.observed_device?.server_url, accountToken);
     this.permissionSnapshot = next;
     this.permissionFresh = true;
-    if (!previous
-      || previous.allowed_skill_types.length !== next.allowed_skill_types.length
-      || previous.allowed_skill_types.some((item) => !next.allowed_skill_types.includes(item))) {
-      await this.options.onPermissionChanged?.([...next.allowed_skill_types]);
+    if (changed && !this.refreshAfterCheck) {
+      await this.options.onPermissionChanged?.([...next.allowed_skill_types], next.skill_type_catalog?.map(entry => entry.id));
     }
   }
 
-  private permissionState(): Pick<
+  private permissionState(snapshot: DesktopCloudPermissionSnapshot | null): Pick<
     DesktopCloudState,
     | "permission_status"
     | "permission_profile"
@@ -896,25 +1130,29 @@ export class DesktopCloudService {
     | "profile_revision"
     | "profile_labels"
     | "desktop_features"
+    | "skill_type_catalog"
     | "permission_verified_at"
   > {
-    const snapshot = this.permissionSnapshot;
+    const assigned = snapshot && (snapshot.permission_profile !== null || snapshot.allowed_skill_types.length
+      || snapshot.desktop_features.length || snapshot.server_capabilities?.length || snapshot.erp_actions?.length);
     return {
       permission_status: !snapshot
         ? this.permissionFailure ?? "pending_verification"
         : this.permissionFresh
-          ? snapshot.permission_profile === null ? "unassigned" : "verified"
+          ? assigned ? "verified" : "unassigned"
           : "cached",
       permission_profile: snapshot?.permission_profile ?? null,
       permission_version: snapshot?.permission_version ?? 0,
       profile_revision: snapshot?.profile_revision ?? 0,
       profile_labels: { ...(snapshot?.profile_labels ?? {}) },
       desktop_features: [...(snapshot?.desktop_features ?? [])],
+      ...(snapshot?.skill_type_catalog && { skill_type_catalog: snapshot.skill_type_catalog.map(entry => ({ ...entry })) }),
       permission_verified_at: snapshot?.verified_at ?? 0,
     };
   }
 
   private async request(url: string, init: RequestInit): Promise<Response> {
+    if (this.activeMode() !== "device") throw new Error("设备身份验证已取消");
     const controller = new AbortController();
     this.controllers.add(controller);
     const timeout = this.clock.setTimeout(
@@ -922,7 +1160,9 @@ export class DesktopCloudService {
       Math.max(1, Math.trunc(this.options.requestTimeoutMs ?? 10_000)),
     );
     try {
-      return await this.fetch(url, { ...init, signal: controller.signal });
+      const response = await this.fetch(url, { ...init, signal: controller.signal });
+      controller.signal.throwIfAborted();
+      return response;
     } finally {
       this.clock.clearTimeout(timeout);
       this.controllers.delete(controller);

@@ -83,7 +83,9 @@ export function dashboardBoundaryViolations(graph) {
       for (const target of exportedTargets(edge.target)) {
         if (target === "api/client.ts" && !transports.has(file)) errors.push(`${file}: raw transport belongs to query/action modules`);
         if ((file === "main.tsx" || pages.has(file)) && privateState.has(target)) errors.push(`${file}: state/cache ownership must stay behind hooks (${target})`);
-        if (pages.has(file) && ["api/model-actions.ts", "api/mcp-actions.ts", "features/sessions/use-session-workspace.ts", "features/sessions/use-conversation-events.ts"].includes(target))
+        if (target === "api/mcp-actions.ts" && (file === "main.tsx" || (pages.has(file) && file !== "features/capabilities/CapabilitiesPage.tsx")))
+          errors.push(`${file}: the capabilities page owns MCP actions`);
+        if (pages.has(file) && ["api/model-actions.ts", "features/sessions/use-session-workspace.ts", "features/sessions/use-conversation-events.ts"].includes(target))
           errors.push(`${file}: pages receive semantic actions and read-only data (${target})`);
         if (file === "api/session-actions.ts" && (target === "react" || target === "@tanstack/react-query" || target.startsWith("features/sessions/")))
           errors.push(`${file}: protocol requests must not own UI/session state (${target})`);

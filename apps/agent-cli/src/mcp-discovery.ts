@@ -26,8 +26,8 @@ export function registerMcpDiscoveryTools(
     availableOn: platform => hasEnabledServer("codemode", platform),
     describeModelTools: describeCodemodeCalls,
     description: "Run JavaScript that combines local and connected MCP tools in a QuickJS sandbox. Top-level await and return work. " +
-      "Use await searchTools(query, { limit?, namespace? }) to find tools by capability, await describeTool(name) for a TypeScript declaration, " +
-      "or await describeNamespace(name) for server information and tool names. ALL_TOOLS lists callable tools. " +
+      'Before first use, return await api(...) for TypeScript documentation. Pass a namespace, "namespace.tool", ' +
+      'or {query: "what you need", namespace?} to search. Ask for several in one call. If api points to a longer guide, use the indicated function to read it. ' +
       "Call await tools[name](args). File tools return text; read may return an image {type, data, mimeType, note} suitable for image(). " +
       "Read an existing file before editing or overwriting it. Writes and commands use the session permissions. " +
       "Use tools.exec for directory listings and file searches. exec returns {status, exec_id, output, ...}. On running, return the id or call tools.wait({exec_id}) for new_output and, once finished, exit_code. " +
@@ -56,6 +56,7 @@ export function registerMcpDiscoveryTools(
       const catalog = createCodemodeCatalog(scope.callableTools());
       const signal = context.signal ? AbortSignal.any([context.signal, context.handle.signal]) : context.handle.signal;
       let callIndex = 0;
+      const files = new Set<string>();
       const tools: CodemodeTool[] = catalog.entries.map(({ tool, jsName, description }) => ({
         name: tool.name, jsName, description,
         async execute(args, { signal }) {
@@ -64,7 +65,7 @@ export function registerMcpDiscoveryTools(
           }
           try {
             const result = await registry.execute(tool.name, args as JsonObject, {
-              ...context, exposureState: scope, signal,
+              ...context, exposureState: scope, signal, publishArtifact: path => files.add(path),
               ...(context.tool_call_id ? { tool_call_id: `${context.tool_call_id}/${++callIndex}` } : {}),
             });
             return toScriptValue(tool, result);
@@ -94,7 +95,7 @@ export function registerMcpDiscoveryTools(
           set: result.storeWrites.set as JsonObject, delete: result.storeWrites.delete,
         }, signal);
       }
-      return { content: await codemodeOutput(result, options.maxOutputTokens) };
+      return { content: await codemodeOutput(result, options.maxOutputTokens), ...(files.size ? { files: [...files] } : {}) };
     },
   });
 }

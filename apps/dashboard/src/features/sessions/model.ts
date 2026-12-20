@@ -1,7 +1,10 @@
+import { mergeConversationItem } from "./tool-state";
 import type {
   SessionDetailPayload,
   SessionListPayload,
-  SessionMessage,
+  ConversationItem,
+  ConversationTurnMeta,
+  MessagesPagePayload,
   SessionPayload,
   SessionSummaryPayload,
 } from "../../api/payloads";
@@ -43,120 +46,150 @@ export function groupSidebarSessions(
   };
 }
 
-type ConversationDisplayGroup = {
-  id: string;
-  messages: SessionMessage[];
-};
-
-const conversationDisplayGroups = (messages: SessionMessage[]): ConversationDisplayGroup[] => {
-  const groups: ConversationDisplayGroup[] = [];
-  for (const message of messages) {
-    const previous = groups.at(-1);
-    if (previous?.id === message.display_group_id) previous.messages.push(message);
-    else groups.push({ id: message.display_group_id, messages: [message] });
-  }
-  return groups;
-};
-
-const flattenConversationGroups = (groups: ConversationDisplayGroup[]): SessionMessage[] =>
-  groups.flatMap((group) => group.messages);
-
-/** Refreshes the mutable transcript tail while preserving a contiguous loaded prefix. */
-export function mergeLatestConversationWindow(
-  current: SessionDetailPayload | undefined,
-  latest: SessionDetailPayload,
-  following = false,
-): SessionDetailPayload {
-  if (!current || current.session.session_id !== latest.session.session_id) return latest;
-  const currentGroups = conversationDisplayGroups(current.messages);
-  const latestGroups = conversationDisplayGroups(latest.messages);
-  if (!currentGroups.length) return latest;
-  if (!latestGroups.length) return latest.messages_page.total === 0 ? latest : current;
-  const currentIndexes = new Map(currentGroups.map((group, index) => [group.id, index]));
-  const firstOverlap = latestGroups.findIndex((group) => currentIndexes.has(group.id));
-  if (firstOverlap < 0 && following) return latest;
-  if (firstOverlap < 0) return { ...current, has_forkable_turn: latest.has_forkable_turn, context_display: latest.context_display ?? null, context_reset_at: latest.context_reset_at ?? 0, latest_turn_usage: latest.latest_turn_usage ?? null, session: latest.session, messages_page: { ...current.messages_page, total: latest.messages_page.total, has_next: true, next_cursor: current.messages_page.newest_cursor } };
-  const currentCut = currentIndexes.get(latestGroups[firstOverlap]!.id)!;
-  return {
-    ...latest,
-    messages: flattenConversationGroups([
-      ...currentGroups.slice(0, currentCut),
-      ...latestGroups.slice(firstOverlap),
-    ]),
-    messages_page: {
-      ...latest.messages_page,
-      group_cursors: [...pageGroups(current).slice(0, pageGroups(current).indexOf(latestGroups[firstOverlap]!.id)), ...pageGroups(latest).slice(pageGroups(latest).indexOf(latestGroups[firstOverlap]!.id))],
-      oldest_cursor: current.messages_page.oldest_cursor,
-      previous_cursor: current.messages_page.previous_cursor,
-      has_previous: current.messages_page.has_previous,
-    },
-  };
-}
-
-/** Prepends a cursor page without disturbing the latest transcript watermark. */
-export function prependConversationWindow(
-  current: SessionDetailPayload,
-  earlier: SessionDetailPayload,
-): SessionDetailPayload {
-  if (current.session.session_id !== earlier.session.session_id) return current;
-  const currentGroups = conversationDisplayGroups(current.messages);
-  const currentIds = new Set(currentGroups.map((group) => group.id));
-  const earlierGroups = conversationDisplayGroups(earlier.messages)
-    .filter((group) => !currentIds.has(group.id));
-  return {
-    ...current,
-    messages: flattenConversationGroups([...earlierGroups, ...currentGroups]),
-    messages_page: {
-      ...current.messages_page,
-      group_cursors: [...pageGroups(earlier).filter((id) => !pageGroups(current).includes(id)), ...pageGroups(current)],
-      oldest_cursor: earlier.messages_page.oldest_cursor ?? current.messages_page.oldest_cursor,
-      previous_cursor: earlier.messages_page.previous_cursor,
-      has_previous: earlier.messages_page.has_previous,
-    },
-  };
-}
-
 export const CONVERSATION_GROUP_BUDGET = 60;
 export const CONVERSATION_BYTE_BUDGET = 16 * 1024 * 1024;
-const pageGroups = (page: SessionDetailPayload): string[] => page.messages_page.group_cursors
-  ?? [...new Set(page.messages.map((message) => message.display_group_id))];
+export const pageGroups = (page: SessionDetailPayload): string[] => page.messages_page.group_cursors
+  ?? [...new Set(page.items.map(item => item.display_group_id))];
+
+function retainedTurns(items: ConversationItem[], turns: ConversationTurnMeta[]) {
+  const ids = new Set(items.map(item => item.turn_id));
+  return turns.filter(turn => ids.has(turn.turn_id));
+}
+
+/** The cursor list also includes groups whose contents were entirely internal. */
+function mergePage(base: SessionDetailPayload, current: SessionDetailPayload, incoming: SessionDetailPayload,
+  groups: string[], paging: Partial<MessagesPagePayload>): SessionDetailPayload {
+  const byId = new Map(current.items.map(item => [item.id, item]));
+  // Insert previously loaded items at their next shared anchor. A stale page may
+  // omit a steering message between two generations whose IDs it already knows.
+  const incomingIds = new Set(incoming.items.map(item => item.id));
+  const before = new Map<string, ConversationItem[]>();
+  let remaining: ConversationItem[] = [];
+  for (const item of current.items) {
+    if (!incomingIds.has(item.id)) remaining.push(item);
+    else if (remaining.length) {
+      before.set(item.id, remaining);
+      remaining = [];
+    }
+  }
+  const ordered = incoming.items.flatMap(item => [...before.get(item.id) ?? [], mergeConversationItem(byId.get(item.id), item)]);
+  const itemsByGroup = new Map<string, ConversationItem[]>();
+  for (const merged of ordered.concat(remaining)) {
+    const bucket = itemsByGroup.get(merged.display_group_id) ?? [];
+    bucket.push(merged);
+    itemsByGroup.set(merged.display_group_id, bucket);
+  }
+  const items = groups.flatMap(group => itemsByGroup.get(group) ?? []);
+  const turns = new Map(current.turns.map(turn => [turn.turn_id, turn]));
+  for (const turn of incoming.turns) {
+    const previous = turns.get(turn.turn_id);
+    if (previous && (turn.revision < previous.revision ||
+      isSettled(previous.status) && !isSettled(turn.status) ||
+      turn.revision === previous.revision && (turn.persisted_revision ?? 0) < (previous.persisted_revision ?? 0))) continue;
+    turns.set(turn.turn_id, turn);
+  }
+  return { ...base, items, turns: retainedTurns(items, [...turns.values()]),
+    messages_page: { ...base.messages_page, ...paging, group_cursors: groups } };
+}
+
+export function isSettled(status: ConversationTurnMeta["status"] | undefined) {
+  return status === "completed" || status === "error" || status === "cancelled";
+}
+
+export function mergeLatestConversationWindow(current: SessionDetailPayload | undefined, latest: SessionDetailPayload,
+  following = false): SessionDetailPayload {
+  if (!current || current.session.session_id !== latest.session.session_id) return latest;
+  const loaded = pageGroups(current), tail = pageGroups(latest);
+  if (!loaded.length) return latest;
+  if (!tail.length) return latest.messages_page.total === 0 ? latest : current;
+  const overlap = tail.find(id => loaded.includes(id));
+  if (overlap === undefined) {
+    if (following) return latest;
+    return { ...current, session: latest.session, has_forkable_turn: latest.has_forkable_turn,
+      context_display: latest.context_display, context_reset_at: latest.context_reset_at, latest_turn_usage: latest.latest_turn_usage,
+      messages_page: { ...current.messages_page, total: latest.messages_page.total, has_next: true, next_cursor: current.messages_page.newest_cursor } };
+  }
+  const prefix = loaded.slice(0, loaded.indexOf(overlap));
+  const groups = [...prefix, ...tail.slice(tail.indexOf(overlap))];
+  return mergePage(latest, current, latest, groups, { oldest_cursor: current.messages_page.oldest_cursor,
+    previous_cursor: current.messages_page.previous_cursor, has_previous: current.messages_page.has_previous });
+}
+
+/** Keep the latest page independently usable when the reading window is detached. */
+export function refreshLatestPage(current: SessionDetailPayload | undefined, latest: SessionDetailPayload) {
+  const page = current ? mergePage(latest, current, latest, pageGroups(latest), {}) : latest;
+  return boundConversationWindow(page);
+}
+
+export function prependConversationWindow(current: SessionDetailPayload, earlier: SessionDetailPayload): SessionDetailPayload {
+  if (current.session.session_id !== earlier.session.session_id) return current;
+  const groups = [...new Set([...pageGroups(earlier), ...pageGroups(current)])];
+  return mergePage(current, current, earlier, groups, { oldest_cursor: groups[0] ?? null,
+    previous_cursor: earlier.messages_page.previous_cursor, has_previous: earlier.messages_page.has_previous });
+}
+
+export function appendConversationWindow(current: SessionDetailPayload, later: SessionDetailPayload): SessionDetailPayload {
+  if (current.session.session_id !== later.session.session_id) return current;
+  const groups = [...new Set([...pageGroups(current), ...pageGroups(later)])];
+  return mergePage(current, current, later, groups, { newest_cursor: groups.at(-1) ?? null,
+    total: later.messages_page.total, next_cursor: later.messages_page.next_cursor, has_next: later.messages_page.has_next });
+}
 
 /** Evict only whole, non-visible groups. The current visible group may exceed the budget. */
 export function boundConversationWindow(
   page: SessionDetailPayload, visible: readonly string[] = [], direction: "older" | "newer" = "newer",
   budget = { groups: CONVERSATION_GROUP_BUDGET, bytes: CONVERSATION_BYTE_BUDGET },
+  latest?: SessionDetailPayload,
 ): SessionDetailPayload {
   const groups = pageGroups(page).slice();
   const protectedIds = new Set(visible);
-  const sizes = new Map(groups.map((id) => [id, new TextEncoder().encode(JSON.stringify(page.messages.filter((m) => m.display_group_id === id))).byteLength]));
-  let bytes = [...sizes.values()].reduce((a, b) => a + b, 0);
+  const latestGroups = new Set(latest ? pageGroups(latest) : []);
+  let retainedGroups = new Set([...latestGroups, ...groups]).size;
+  const encoder = new TextEncoder();
+  const size = (value: unknown) => encoder.encode(JSON.stringify(value)).byteLength;
+  const sizes = new Map<string, number>();
+  const turnGroups = new Map<string, Set<string>>();
+  const turnSizes = new Map<string, number>();
+  const retainedIds = new Set<string>();
+  for (const item of [...page.items, ...latest?.items ?? []]) {
+    if (retainedIds.has(item.id)) continue;
+    retainedIds.add(item.id);
+    const group = item.display_group_id;
+    sizes.set(group, (sizes.get(group) ?? 0) + size(item));
+    if (item.turn_id) {
+      const owners = turnGroups.get(item.turn_id) ?? new Set<string>();
+      owners.add(group);
+      turnGroups.set(item.turn_id, owners);
+    }
+  }
+  for (const turn of [...page.turns, ...latest?.turns ?? []]) {
+    if (!turnSizes.has(turn.turn_id)) turnSizes.set(turn.turn_id, size(turn));
+  }
+  let bytes = [...sizes.values(), ...turnSizes.values()].reduce((sum, value) => sum + value, 0);
   let removedStart = false, removedEnd = false;
-  while (groups.length > 1 && (groups.length > budget.groups || bytes > budget.bytes)) {
+  while (groups.length > 1 && (retainedGroups > budget.groups || bytes > budget.bytes)) {
     const first = groups[0]!, last = groups.at(-1)!;
     const removeStart = direction === "newer" ? !protectedIds.has(first) : protectedIds.has(last);
     const candidate = removeStart ? first : last;
     if (protectedIds.has(candidate)) break;
-    bytes -= sizes.get(candidate) ?? 0;
+    if (!latestGroups.has(candidate)) {
+      retainedGroups--;
+      bytes -= sizes.get(candidate) ?? 0;
+      for (const [id, owners] of turnGroups) {
+        if (owners.delete(candidate) && !owners.size) bytes -= turnSizes.get(id) ?? 0;
+      }
+    }
     if (removeStart) { groups.shift(); removedStart = true; } else { groups.pop(); removedEnd = true; }
   }
   const ids = new Set(groups);
-  return { ...page, messages: page.messages.filter((m) => ids.has(m.display_group_id)), messages_page: {
+  if (!removedStart && !removedEnd) return page;
+  const items = page.items.filter(item => ids.has(item.display_group_id));
+  return { ...page, items, turns: retainedTurns(items, page.turns), messages_page: {
     ...page.messages_page, group_cursors: groups,
     oldest_cursor: groups[0] ?? null, newest_cursor: groups.at(-1) ?? null,
     previous_cursor: removedStart ? groups[0]! : page.messages_page.previous_cursor,
     has_previous: removedStart || page.messages_page.has_previous,
     next_cursor: removedEnd ? groups.at(-1)! : page.messages_page.next_cursor,
     has_next: removedEnd || page.messages_page.has_next,
-  } };
-}
-
-export function appendConversationWindow(current: SessionDetailPayload, later: SessionDetailPayload): SessionDetailPayload {
-  if (current.session.session_id !== later.session.session_id) return current;
-  const ids = new Set(pageGroups(later));
-  return { ...current, messages: [...current.messages.filter((m) => !ids.has(m.display_group_id)), ...later.messages], messages_page: {
-    ...current.messages_page, total: later.messages_page.total,
-    next_cursor: later.messages_page.next_cursor, has_next: later.messages_page.has_next,
-    newest_cursor: later.messages_page.newest_cursor,
-    group_cursors: [...pageGroups(current).filter((id) => !ids.has(id)), ...pageGroups(later)],
   } };
 }

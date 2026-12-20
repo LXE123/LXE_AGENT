@@ -36,28 +36,16 @@
     "strict": false
   },
   {
-    "title": "missing reference",
-    "content": "---\nname: sample\ndescription: Test\nreferences: [missing.md]\n---\nBody",
-    "compatible": false,
-    "strict": false
+    "title": "legacy references frontmatter ignored",
+    "content": "---\nname: sample\ndescription: Test\nreferences: [missing.md, ../secret, \"C:/secret\"]\n---\nBody",
+    "compatible": true,
+    "strict": true
   },
   {
-    "title": "escaping reference",
-    "content": "---\nname: sample\ndescription: Test\nreferences: [../secret]\n---\nBody",
-    "compatible": false,
-    "strict": false
-  },
-  {
-    "title": "windows absolute reference",
-    "content": "---\nname: sample\ndescription: Test\nreferences: [\"C:/secret\"]\n---\nBody",
-    "compatible": false,
-    "strict": false
-  },
-  {
-    "title": "duplicate commands",
+    "title": "legacy commands frontmatter ignored",
     "content": "---\nname: sample\ndescription: Test\ncommands: [same, same]\n---\nBody",
-    "compatible": false,
-    "strict": false
+    "compatible": true,
+    "strict": true
   },
   {
     "title": "reference and resources",

@@ -1,0 +1,220 @@
+.dashboard-query-notice { margin: 0 0 var(--space-12); }
+
+.dashboard-refresh-indicator {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  right: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  color: var(--text-soft);
+  padding: var(--space-4) var(--space-8);
+  font-size: var(--font-size-caption);
+  box-shadow: var(--shadow-md);
+}
+
+.session-index-panel {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.session-new-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-md);
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-10);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+}
+
+.session-new-button:hover {
+  border-color: var(--accent);
+}
+
+.session-new-button:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  border-color: var(--focus-color);
+  box-shadow: var(--focus-glow-shadow);
+}
+
+.session-index-list {
+  display: grid;
+  min-height: 0;
+  align-content: start;
+  gap: var(--space-4);
+  overflow: auto;
+  padding: var(--space-2) var(--space-2) var(--space-2) 0;
+}
+
+.session-index-item {
+  display: grid;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) 28px;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: background var(--duration-base) ease, color var(--duration-base) ease;
+}
+
+.session-index-open {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 5px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-4) var(--space-8) var(--space-10);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+/* A bare marker, not an icon: every row says "conversation", so a full-weight
+   glyph spends the most valuable 20px of the row repeating itself. */
+.session-index-icon {
+  width: 5px;
+  height: 5px;
+  border: 1.5px solid currentColor;
+  border-radius: var(--radius-full);
+  opacity: 0.4;
+}
+
+.session-index-item.active .session-index-icon {
+  opacity: 0.85;
+}
+
+.session-index-actions {
+  opacity: 0;
+}
+
+.session-index-item:hover .session-index-actions,
+.session-index-item:focus-within .session-index-actions,
+.session-index-item.menu-open .session-index-actions {
+  opacity: 1;
+}
+
+.session-index-open:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
+}
+
+.session-index-item:hover,
+.session-index-item.active {
+  background: var(--fill);
+}
+
+.session-index-item.active .primary-cell {
+  color: var(--text);
+}
+
+.session-index-item .primary-cell {
+  display: block;
+  max-width: 100%;
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-tight);
+}
+
+.session-load-more-error {
+  padding: var(--space-8) var(--space-10);
+  color: var(--danger);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-ui);
+}
+
+.sidebar-status-card {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  flex: 0 0 auto;
+  gap: var(--space-10);
+  margin-top: auto;
+  color: inherit;
+}
+
+.sidebar-status-icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  flex: 0 0 auto;
+}
+
+/* The mark is a bare shape on a transparent canvas: no tile, backing or shadow. */
+.sidebar-status-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.sidebar-status-copy {
+  display: grid;
+  min-width: 0;
+}
+
+.sidebar-status-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-status-title {
+  color: var(--sidebar-ink, var(--text));
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+}
+
+.sessions-load-more-indicator {
+  display: grid;
+  min-height: 24px;
+  place-items: center;
+  color: var(--sidebar-ink-soft, var(--text-soft));
+  opacity: 0.62;
+}
+
+.primary-cell {
+  max-width: 260px;
+  overflow: hidden;
+  font-weight: var(--font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--text-soft);
+  font-size: var(--font-size-small);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.grid-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-12);
+}

@@ -32,7 +32,10 @@ export async function generateTypes(schemaDirectory = resolve(packageRoot, "sche
   }
   return useTypeAliases(await compile({
     title: "ProtocolContracts",
-    anyOf: schemaFiles.slice(0, 3).map((name) => ({ $ref: name })),
+    anyOf: [
+      ...schemaFiles.slice(0, 3).map((name) => ({ $ref: name })),
+      { $ref: "common.schema.json#/$defs/ConversationTurnMeta" },
+    ],
   }, "ProtocolContracts", {
     cwd: schemaDirectory,
     additionalProperties: false,

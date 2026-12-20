@@ -2,6 +2,7 @@ import {
   closeSync,
   existsSync,
   fsyncSync,
+  lstatSync,
   openSync,
   mkdirSync,
   readFileSync,
@@ -14,11 +15,13 @@ import {
 import { createHash, randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseStoredJson } from "./stored-json";
 import type { DesktopPlatform } from "@lxe/desktop-protocol";
 import { loadLlmProviderCatalog, repositoryRoot, type LlmProviderCatalog } from "@lxe/core";
 import {
   cloneConfig,
   cloneSecrets,
+  objectValue,
   type DesktopConfig,
   type DesktopSecrets,
   parseConfig,
@@ -32,10 +35,55 @@ export interface SafeStoragePort {
   decryptString(value: Buffer): string;
 }
 
+/** Read startup preferences without running migrations or opening the credential store. */
+export function readPlaintextDesktopSettings(dataRoot: string): Record<string, unknown> {
+  const directory = join(dataRoot, "config");
+  let raw: string;
+  try {
+    raw = readFileSync(join(directory, "settings.json"), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    raw = readFileSync(join(directory, "desktop.json"), "utf8");
+  }
+  const settings = parseStoredJson(raw);
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) throw new TypeError("Expected desktop settings to be a JSON object");
+  return objectValue(settings);
+}
+
+export function requireSafeStorage(storage: SafeStoragePort): void {
+  if (!storage.isEncryptionAvailable()) {
+    throw new Error("Secure credential storage is unavailable on this system");
+  }
+}
+
+export function decryptDesktopSecretsBuffer(storage: SafeStoragePort, encrypted: Buffer): string {
+  const prefix = encrypted.subarray(0, 3).toString("latin1");
+  // Windows Electron can abort in native code if the 12-byte GCM nonce is incomplete.
+  if ((prefix === "v10" || prefix === "v11" || prefix === "v20") && encrypted.length < 15) {
+    throw new Error(`Truncated ${prefix} credential ciphertext (${encrypted.length} bytes; minimum 15)`);
+  }
+  return storage.decryptString(encrypted);
+}
+
 export interface DesktopConfigFileIo {
   write(descriptor: number, value: Buffer): void;
   sync(descriptor: number): void;
   rename(source: string, target: string): void;
+}
+
+interface CloudBindingReset {
+  cloudStateReset: boolean;
+  settingsError?: unknown;
+}
+
+export const PENDING_SECRETS_RESET_FILE = "secrets-reset.pending.json";
+
+const SETTINGS_LOCK_STALE_MS = 30_000;
+
+export class DesktopSettingsLockedError extends Error {
+  constructor(readonly retryAfterMs: number) {
+    super("settings.json is being updated by another process");
+  }
 }
 
 const fileIo: DesktopConfigFileIo = {
@@ -48,11 +96,21 @@ const persistenceError = (message: string, errors: unknown[]): AggregateError =>
   new AggregateError(errors, `${message}: ${errors.map(error =>
     error instanceof Error ? error.message : String(error)).join("; ")}`, { cause: errors[0] });
 
+function removeAfterFailure(path: string, error: unknown): never {
+  try {
+    rmSync(path, { force: true });
+  } catch (cleanupError) {
+    throw persistenceError(`Configuration file cleanup failed (${path})`, [error, cleanupError]);
+  }
+  throw error;
+}
+
 export class DesktopConfigRepository {
   private readonly configPath: string;
   private readonly legacyConfigPath: string;
   private readonly lockPath: string;
   private readonly secretsPath: string;
+  private readonly pendingResetPath: string;
   private observedConfig = false;
   private configFingerprint: string | undefined;
   readonly hadExistingConfig: boolean;
@@ -70,6 +128,7 @@ export class DesktopConfigRepository {
     this.legacyConfigPath = join(dataRoot, "config", "desktop.json");
     this.lockPath = join(dataRoot, "config", "settings.lock");
     this.secretsPath = join(dataRoot, "config", "secrets.bin");
+    this.pendingResetPath = join(dataRoot, "config", PENDING_SECRETS_RESET_FILE);
     this.hadExistingConfig = existsSync(this.configPath) || existsSync(this.legacyConfigPath);
   }
 
@@ -77,7 +136,7 @@ export class DesktopConfigRepository {
     this.migrateLegacyConfigFile();
     try {
       const raw = readFileSync(this.configPath);
-      const config = parseSettings(JSON.parse(raw.toString("utf8")), this.platform, this.catalog);
+      const config = parseSettings(parseStoredJson(raw.toString("utf8")), this.platform, this.catalog);
       this.observeConfig(raw);
       return config;
     } catch (error) {
@@ -96,13 +155,11 @@ export class DesktopConfigRepository {
       return cloneSecrets();
     }
     this.requireSafeStorage();
-    return parseSecrets(JSON.parse(this.safeStorage.decryptString(encrypted)));
+    return parseSecrets(parseStoredJson(decryptDesktopSecretsBuffer(this.safeStorage, encrypted)));
   }
 
   requireSafeStorage(): void {
-    if (!this.safeStorage.isEncryptionAvailable()) {
-      throw new Error("Secure credential storage is unavailable on this system");
-    }
+    requireSafeStorage(this.safeStorage);
   }
 
   commit(config: DesktopConfig, secrets: DesktopSecrets): void {
@@ -130,20 +187,109 @@ export class DesktopConfigRepository {
     });
   }
 
+  /** Keep ordinary config commits out of the entire backup / reset / rollback transaction. */
+  backupAndResetCloudBinding(stillUnreadable: () => boolean): (CloudBindingReset & { backupPath: string }) | undefined {
+    return this.withFileLock(() => {
+      if (!stillUnreadable()) return undefined;
+      if (!lstatSync(this.secretsPath).isFile()) throw new Error(`Expected a regular credential file: ${this.secretsPath}`);
+      const stamp = new Date().toISOString().replace(/[-:]/gu, "").replace(/\.\d{3}Z$/u, "Z");
+      const base = `${this.secretsPath}.corrupt-${stamp}`;
+      let backupPath = `${base}.bak`;
+      while (lstatSync(backupPath, { throwIfNoEntry: false })) backupPath = `${base}-${randomUUID().slice(0, 8)}.bak`;
+      this.writeJson(this.pendingResetPath, { schema: 1, backup_path: backupPath, started_at: new Date().toISOString() });
+      try {
+        this.io.rename(this.secretsPath, backupPath);
+      } catch (error) {
+        removeAfterFailure(this.pendingResetPath, error);
+      }
+      let reset: CloudBindingReset;
+      try {
+        reset = this.resetCloudBinding();
+      } catch (error) {
+        try {
+          this.io.rename(backupPath, this.secretsPath);
+        } catch (rollbackError) {
+          throw persistenceError(`Cloud binding reset and credential rollback failed (backup: ${backupPath})`, [error, rollbackError]);
+        }
+        removeAfterFailure(this.pendingResetPath, error);
+      }
+      rmSync(this.pendingResetPath, { force: true });
+      return { backupPath, ...reset };
+    });
+  }
+
+  recoverInterruptedReset(): { completed: false } | ({ completed: true } & CloudBindingReset) | undefined {
+    return this.withFileLock(() => {
+      if (!existsSync(this.pendingResetPath)) return undefined;
+      if (existsSync(this.secretsPath)) {
+        rmSync(this.pendingResetPath, { force: true });
+        return { completed: false };
+      }
+      const reset = this.resetCloudBinding();
+      rmSync(this.pendingResetPath, { force: true });
+      return { completed: true, ...reset };
+    });
+  }
+
+  /** Called under settings.lock. Retain the on-disk representation of validated settings.json. */
+  private resetCloudBinding(): CloudBindingReset {
+    const current = this.readRaw(this.configPath);
+    const migrateLegacy = current === undefined;
+    const raw = current ?? this.readRaw(this.legacyConfigPath);
+    if (raw === undefined) return { cloudStateReset: false };
+
+    let settings: Record<string, unknown> | DesktopConfig;
+    try {
+      const parsed = parseStoredJson(raw.toString("utf8"));
+      if (migrateLegacy) {
+        settings = parseConfig(parsed, this.platform, this.catalog);
+      } else {
+        settings = objectValue(parsed);
+        parseSettings(settings, this.platform, this.catalog);
+      }
+    } catch (settingsError) {
+      return { cloudStateReset: false, settingsError };
+    }
+    settings.cloud = {
+      ...objectValue(settings.cloud),
+      managed: false,
+      device_id: "",
+      device_name: "",
+      vpn_ip: "",
+      data_server_url: "",
+      switch_in_progress: false,
+    };
+    const bytes = Buffer.from(`${JSON.stringify(settings, null, 2)}\n`);
+    this.writeRaw(this.configPath, bytes);
+    if (migrateLegacy) {
+      try {
+        this.archiveLegacyConfig();
+      } catch (error) {
+        removeAfterFailure(this.configPath, error);
+      }
+    }
+    this.observeConfig(bytes);
+    return { cloudStateReset: true };
+  }
+
   private migrateLegacyConfigFile(): void {
     if (existsSync(this.configPath) || !existsSync(this.legacyConfigPath)) return;
     this.withFileLock(() => {
       if (existsSync(this.configPath) || !existsSync(this.legacyConfigPath)) return;
       const raw = readFileSync(this.legacyConfigPath, "utf8");
-      const config = parseConfig(JSON.parse(raw), this.platform, this.catalog);
+      const config = parseConfig(parseStoredJson(raw), this.platform, this.catalog);
       this.writeJson(this.configPath, config);
-      const preferredBackup = `${this.legacyConfigPath}.migrated-v3.bak`;
-      const backup = existsSync(preferredBackup)
-        ? `${preferredBackup}.${Date.now()}`
-        : preferredBackup;
-      renameSync(this.legacyConfigPath, backup);
+      this.archiveLegacyConfig();
       this.observeConfig(this.readRaw(this.configPath));
     });
+  }
+
+  private archiveLegacyConfig(): void {
+    const base = `${this.legacyConfigPath}.migrated-v3.bak`;
+    let backup = base;
+    let timestamp = Date.now();
+    while (lstatSync(backup, { throwIfNoEntry: false })) backup = `${base}.${timestamp++}`;
+    this.io.rename(this.legacyConfigPath, backup);
   }
 
   private observeConfig(value: Buffer | undefined): void {
@@ -171,7 +317,9 @@ export class DesktopConfigRepository {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       const age = Date.now() - statSync(this.lockPath).mtimeMs;
-      if (age <= 30_000) throw new Error("settings.json is being updated by another process");
+      if (age <= SETTINGS_LOCK_STALE_MS) {
+        throw new DesktopSettingsLockedError(SETTINGS_LOCK_STALE_MS + 1 - Math.max(0, Math.floor(age)));
+      }
       unlinkSync(this.lockPath);
       descriptor = openSync(this.lockPath, "wx", 0o600);
     }

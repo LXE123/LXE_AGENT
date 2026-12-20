@@ -1,10 +1,10 @@
-import { Client, extractWWWAuthenticateParams, SdkHttpError, StreamableHTTPClientTransport, type ClientOptions } from "@modelcontextprotocol/client";
+import { Client, extractWWWAuthenticateParams, SdkHttpError, StreamableHTTPClientTransport, type ClientOptions, type Transport } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import type { JsonObject } from "@lxe/protocol";
 import type { Environment, Logger } from "@lxe/core";
 import type { McpConnection, McpConnector, McpRemoteTool, McpServerConfig } from "./types";
 import { resolveMcpHttpHeaders } from "./config";
-import { mapping, mcpFailureText } from "./support";
+import { mapping, mcpFailureText, withTimeout } from "./support";
 import { McpConnectionDiagnostics } from "./connection-diagnostics";
 
 type McpSdkClientPort = Pick<Client,
@@ -25,6 +25,7 @@ export class OfficialMcpConnector implements McpConnector {
     private readonly clientFactory: (options: ClientOptions) => McpSdkClientPort = options => new Client({ name: "lxe-agent", version: "0.1.0" }, options),
     private readonly accessToken?: (name: string, url: string, rejectedToken?: string) => string | undefined | Promise<string | undefined>,
     private readonly logger?: Logger,
+    private readonly hostTransport?: (name: string) => Transport,
   ) {}
 
   async connect(server: McpServerConfig, signal?: AbortSignal): Promise<McpConnection> {
@@ -58,7 +59,7 @@ export class OfficialMcpConnector implements McpConnector {
       for (const listener of closeListeners) listener();
       closeListeners.clear();
     };
-    const transport = server.transport === "stdio"
+    const transport = server.transport === "host" ? this.openHostTransport(server.name) : server.transport === "stdio"
       ? new StdioClientTransport({
         command: server.command,
         args: server.args,
@@ -112,12 +113,23 @@ export class OfficialMcpConnector implements McpConnector {
     // Keep the SDK's exact stdio transport: its auto negotiation owns a disposable
     // probe subprocess. HTTP can expose individual RPC stages through Transport.
     const connectionTransport = server.transport === "streamable-http" ? diagnostics.httpTransport(transport) : transport;
+    let terminating: Promise<void> | undefined;
+    const close = async (duringStartup = false) => {
+      try {
+        // HTTP close only stops local I/O. A negotiated session can exist even while discovery is pending.
+        if (server.shared && transport instanceof StreamableHTTPClientTransport && transport.sessionId) {
+          terminating ??= withTimeout(() => transport.terminateSession(), 5_000, `MCP server ${server.name} terminate session`);
+          await terminating;
+        }
+      } finally {
+        await Promise.all([client.close(), duringStartup ? transport.close() : undefined]);
+      }
+    };
     // During v2 discovery the transport is not yet attached to Client. Closing
     // only Client would let the sibling probe finish and spawn a session later.
     const closeOnAbort = (): void => {
       diagnostics.finish(signal?.reason, { aborted: true });
-      void transport.close().catch(() => undefined);
-      void client.close().catch(() => undefined);
+      void close(true).catch(() => undefined);
     };
     signal?.addEventListener("abort", closeOnAbort, { once: true });
     try {
@@ -150,10 +162,10 @@ export class OfficialMcpConnector implements McpConnector {
         },
         ...(protocolVersion === undefined ? {} : { protocolVersion }),
         ...(protocolEra === undefined ? {} : { protocolEra }),
-        callTool: async (name, arguments_, signal, metadata) => {
+        callTool: async (name, arguments_, signal, metadata, timeout = server.toolTimeoutMs) => {
           let result;
           try {
-            result = await client.callTool({ name, arguments: arguments_, ...(metadata ? { _meta: metadata } : {}) }, signal ? { signal } : {});
+            result = await client.callTool({ name, arguments: arguments_, ...(metadata ? { _meta: metadata } : {}) }, { ...(signal && { signal }), timeout });
           } catch (error) {
             if (oauth && error instanceof SdkHttpError && error.status === 401) {
               throw new McpLoginRequired(challenge ?? { url: server.url }, error);
@@ -167,16 +179,21 @@ export class OfficialMcpConnector implements McpConnector {
           return { ...payload, content, ...(isError !== undefined ? { isError } : {}),
             ...(Object.keys(mapping(_meta)).length ? { meta: mapping(_meta) as JsonObject } : {}) };
         },
-        close: () => client.close(),
+        close: () => close(),
       };
     } catch (error) {
       diagnostics.finish(error);
-      await client.close().catch(() => undefined);
-      await transport.close().catch(() => undefined);
-      if (challenge) throw new McpLoginRequired(challenge, error);
+      const rejectedChallenge = challenge;
+      await close(true).catch(() => undefined);
+      if (rejectedChallenge) throw new McpLoginRequired(rejectedChallenge, error);
       throw error;
     } finally {
       signal?.removeEventListener("abort", closeOnAbort);
     }
+  }
+
+  private openHostTransport(name: string): Transport {
+    if (!this.hostTransport) throw new Error(`Host MCP transport unavailable for ${name}`);
+    return this.hostTransport(name);
   }
 }

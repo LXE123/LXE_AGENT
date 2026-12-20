@@ -48,27 +48,6 @@ ripgrep is dual-licensed under the Unlicense and MIT licenses. The installer
 copies the upstream `LICENSE-MIT` and `UNLICENSE` files beside the executable.
 Upstream source and release artifacts: https://github.com/BurntSushi/ripgrep
 
-## ExifTool
-
-Windows x64 installations include the official ExifTool 13.59 64-bit executable
-distribution by Phil Harvey. macOS source development and Preview download the
-official ExifTool 13.59 full Perl distribution into the ignored local build
-cache. In both cases ExifTool is used internally to read, write, and verify
-media metadata. LXE Agent does not expose ExifTool as a general-purpose
-command-line interface.
-
-Copyright 2003-2026 Phil Harvey.
-
-ExifTool is free software distributed under the same terms as Perl itself: the
-GNU General Public License version 1 or later, or the Artistic License. Project,
-license, source, and release information: https://exiftool.org/
-
-The Windows distribution's upstream `LICENSE` and
-`Licenses_Strawberry_Perl.zip` files remain inside the packaged
-`exiftool_files` directory, next to the executable and its bundled Perl runtime.
-The macOS development cache keeps the upstream `exiftool` script and its `lib`
-directory together, as required by the upstream portable installation layout.
-
 ## Amazon Operations Skills
 
 Portions of the Amazon Operations analysis heuristics are adapted
@@ -210,4 +189,26 @@ commit `639ed015397290b3745d163aafe02ffee4aa3f84`, copyright (c) 2026 DeepSeek,
 licensed under MIT. The full license is retained in
 `packages/agent/runtime/native/windows-sandbox/LICENSE` and distributed as
 `runtime/exec-sandbox/DSH-LICENSE`. Koffi 3.1.1 and its license are distributed
-with the native launcher dependencies.
+with the native launcher dependencies. The standalone agent CLI also includes
+Koffi 3.1.1 for its Windows WinHTTP adapter, under the following license.
+
+Copyright (C) 2026 Niels Martignène <niels.martignene@protonmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the “Software”), to deal in
+the Software without restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the
+Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.

@@ -32,6 +32,17 @@ test("thinking levels belong to new conversations and reject malformed inputs", 
   expect(() => parseAutomationDefinition({ ...definition, target: { ...definition.target, effort: "high" } })).toThrow("Unsupported");
 });
 
+test("only new conversations accept an optional permission mode", () => {
+  const target = { mode: "new", workspace_id: "w" } as const;
+  expect(parseAutomationDefinition({ ...definition, target }).target).not.toHaveProperty("permission_mode");
+  for (const permission_mode of ["workspace-write", "read-only", "danger-full-access"] as const) {
+    const configured = { ...target, permission_mode };
+    expect(parseAutomationDefinition({ ...definition, target: configured }).target).toEqual(configured);
+  }
+  expect(() => parseAutomationDefinition({ ...definition, target: { ...target, permission_mode: "admin" } })).toThrow("Invalid permission mode: admin");
+  expect(() => parseAutomationDefinition({ ...definition, target: { ...definition.target, permission_mode: "read-only" } })).toThrow("Unsupported fields: permission_mode");
+});
+
 test("title RPC accepts bounded text and a single model scope", () => {
   expect(parseAgentDashboardRpcCall({ operation: "titles.generate", input: { text: "日报" } })).toMatchObject({ input: { text: "日报" } });
   for (const input of [{ text: "" }, { text: "a".repeat(32769) }, { text: "title", session_id: "s", model: { provider: "p", model: "m", credential_source: "local" } }, { text: "title", tools: [] }]) {

@@ -40,6 +40,7 @@ const platform = "win32-x64";
 const environment = process.env;
 const resourceScope = readResourceScope(repositoryRoot);
 const playwrightEmbeddedNodeRelativePath = "Lib/site-packages/playwright/driver/node.exe";
+const excludePythonCache = "!**/__pycache__/*.pyc";
 
 const scopeEntry = (id: string) => {
   const entry = resourceScope.resources.find((candidate) => candidate.id === id);
@@ -118,7 +119,6 @@ const {
   ripgrepExecutable,
   fdExecutable,
   larkCliExecutable,
-  exifToolRoot,
   officeRoot,
 } = runtimeInputs;
 runRequiredBuildCommand("verify Office runtime", [process.execPath, join(repositoryRoot, "scripts", "prepare-office-runtime.ts"), "--verify-only", "--destination", officeRoot, "--node", join(nodeRoot, "node.exe")]);
@@ -133,11 +133,9 @@ for (const path of [
   playwrightEmbeddedNodeSource,
   ripgrepExecutable,
   fdExecutable,
-  join(exifToolRoot, "exiftool.exe"),
 ]) {
   if (!existsSync(path)) throw new Error(`Managed desktop runtime is incomplete: ${path}`);
 }
-requireResourceSourceDirectory(join(exifToolRoot, "exiftool_files"));
 
 rmSync(publishRoot, { recursive: true, force: true });
 const execSandbox = join(publishRoot, "exec-sandbox");
@@ -162,6 +160,11 @@ const overlayLxeSkillModule = join(pythonOverlay, "lxeskill", "__init__.py");
 if (!existsSync(overlayLxeSkillModule)) {
   throw new Error(`Installed lxeskill publish overlay is missing: ${overlayLxeSkillModule}`);
 }
+// Check both inputs before filtering. Never discard a module's only copy.
+runRequiredBuildCommand("check Python bytecode sources", [
+  join(pythonRoot, "python.exe"), "-I", "-B", "-X", "utf8",
+  join(repositoryRoot, "scripts", "verify-packaged-python.py"), "--check-cache-sources", pythonRoot, pythonOverlay,
+]);
 const lxeSkillLauncher = join(publishRoot, "lxeskill.exe");
 prepareLxeSkillLauncher({
   python: join(pythonRoot, "python.exe"), wheel: projectWheel,
@@ -222,23 +225,28 @@ const extraResources: BuilderFileSet[] = [
   {
     from: pythonRoot,
     to: scopeEntry("runtime-python").target,
-    filter: ["**/*", `!${playwrightEmbeddedNodeRelativePath}`],
+    // Filter the copy only. verify-packaged-python.py checks these exclusions
+    // against the wheels and reconciles their RECORDs in the packaged tree.
+    filter: [
+      "**/*",
+      excludePythonCache,
+      `!${playwrightEmbeddedNodeRelativePath}`,
+      "!Lib/site-packages/numpy/**/tests/**/*",
+      "!Lib/site-packages/pandas/**/tests/**/*",
+      "!Lib/site-packages/selenium/webdriver/common/linux/selenium-manager",
+      "!Lib/site-packages/selenium/webdriver/common/macos/selenium-manager",
+    ],
   },
   {
     from: pythonOverlay,
     to: `${scopeEntry("runtime-python").target}/Lib/site-packages`,
     // Omit --target's build-path launcher; ship the relocatable entry above.
-    filter: ["**/*", "!bin/**/*"],
+    filter: ["**/*", excludePythonCache, "!bin/**/*"],
   },
   exactFileSet(larkCliExecutable, `${scopeEntry("runtime-tools").target}/lark-cli.exe`),
   exactFileSet(join(larkCliExecutable, "..", "lark-cli-LICENSE.txt"), "legal/lark-cli-LICENSE.txt"),
   exactFileSet(fdExecutable, `${scopeEntry("runtime-tools").target}/fd.exe`),
   exactFileSet(ripgrepExecutable, `${scopeEntry("runtime-tools").target}/rg.exe`),
-  {
-    from: exifToolRoot,
-    to: `${scopeEntry("runtime-tools").target}/exiftool`,
-    filter: ["**/*"],
-  },
   exactFileSet(join(repositoryRoot, "apps", "agent-cli", "docs", "mcp.md"), `${scopeEntry("runtime-agent-cli").target}/mcp.md`),
   exactFileSet(agentCli, `${scopeEntry("runtime-agent-cli").target}/agent-cli.exe`),
   { from: dashboardRoot, to: scopeEntry("dashboard").target, filter: ["**/*"] },

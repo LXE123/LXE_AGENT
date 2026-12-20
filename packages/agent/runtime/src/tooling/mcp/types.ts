@@ -1,7 +1,8 @@
 import type { JsonObject } from "@lxe/protocol";
 import type { ToolExposure } from "../registry";
 
-export type McpTransportKind = "stdio" | "streamable-http";
+/** "host" is only available through an injected transport, never through user configuration. */
+export type McpTransportKind = "stdio" | "streamable-http" | "host";
 export type McpProtocolMode = "auto" | "legacy" | "2026-07-28";
 
 export interface McpOAuthSettings {
@@ -16,8 +17,11 @@ export interface McpServerConfig {
   name: string;
   /** Supplied only by the host, never loaded from user MCP configuration. */
   callerMetadataKey?: string;
+  /** Host-owned local service. Receives call policy and may publish workspace file artifacts. */
+  workspaceArtifacts?: boolean;
   platforms?: readonly string[];
   enabled: boolean;
+  shared?: boolean;
   transport: McpTransportKind;
   protocolMode?: McpProtocolMode;
   command: string;
@@ -59,7 +63,7 @@ export interface McpConnection {
   onClose?(listener: () => void): () => void;
   protocolVersion?: string;
   protocolEra?: "modern" | "legacy";
-  callTool(name: string, arguments_: JsonObject, signal?: AbortSignal, metadata?: JsonObject): Promise<McpCallResult>;
+  callTool(name: string, arguments_: JsonObject, signal?: AbortSignal, metadata?: JsonObject, timeoutMs?: number): Promise<McpCallResult>;
   close(): Promise<void>;
 }
 
@@ -72,6 +76,9 @@ export interface McpCallResult {
 
 export interface McpConnector {
   connect(server: McpServerConfig, signal?: AbortSignal): Promise<McpConnection>;
+  /** Stable while this shared configuration stays enabled, independent of transport health. */
+  sharedConfigId?(server: McpServerConfig): symbol | undefined;
+  invalidate?(server: McpServerConfig): Promise<void>;
 }
 
 export type McpConnectionState = "configured" | "disabled" | "connecting" | "needs_auth" | "ready" | "error" | "disconnected";

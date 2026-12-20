@@ -5,7 +5,7 @@ import {
   formatMessageTime,
   formatNumber,
   groupSkillsByType,
-  skillTypeLabel,
+  skillTypeDisplay,
 } from "../../src/shared/format";
 import { UI_TEXT } from "../../src/shared/i18n";
 
@@ -47,25 +47,21 @@ describe("formatMessageTime", () => {
   });
 });
 
-describe("Amazon Operations skill group", () => {
-  test("uses the English module name in both locales", () => {
-    expect(skillTypeLabel("amazon_operations", UI_TEXT.zh)).toBe("Amazon Operations");
-    expect(skillTypeLabel("amazon_operations", UI_TEXT.en)).toBe("Amazon Operations");
+describe("Skill type display", () => {
+  const catalog = [
+    { id: "operations", name_zh: "运营组", name_en: "Operations team", description: "", sort_order: -1 },
+    { id: "default", name_zh: "办公室", name_en: "Office", description: "", sort_order: 1 },
+  ];
+  test.each(["zh", "en"] as const)("uses the server name and marks only unregistered types in %s", language => {
+    const t = UI_TEXT[language];
+    expect(skillTypeDisplay(t, catalog).label("operations")).toBe(language === "zh" ? "运营组" : "Operations team");
+    expect(skillTypeDisplay(t, []).label("productivity")).toBe(language === "zh" ? "productivity · 未登记" : "productivity · Unregistered");
+    expect(skillTypeDisplay(t).label("default")).toBe("default");
   });
 
-  test("sorts the module after the existing Amazon groups", () => {
-    const groups = groupSkillsByType([
-      { name: "operations", type: "amazon_operations" },
-      { name: "replenish", type: "replenishment" },
-      { name: "fba", type: "amazon_fba" },
-      { name: "default", type: "default" },
-    ] as never, UI_TEXT.zh);
-
-    expect(groups.map((group) => group.type)).toEqual([
-      "default",
-      "amazon_fba",
-      "replenishment",
-      "amazon_operations",
-    ]);
+  test("sorts registered types by server order and keeps other types in first-seen order", () => {
+    const types = ["z", "default", "a", "operations", "z"];
+    const groups = groupSkillsByType(types.map(type => ({ type, name: type })), UI_TEXT.zh, catalog);
+    expect(groups.map(group => group.type)).toEqual(["operations", "default", "z", "a"]);
   });
 });

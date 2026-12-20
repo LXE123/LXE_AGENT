@@ -1,3 +1,4 @@
+import { answer, detail, meta } from "./conversation-fixture";
 import { expect, test } from "bun:test";
 import type { SessionRunSummary } from "@lxe/protocol/session-status";
 import type { SessionDetailPayload } from "../../../src/api/payloads";
@@ -26,7 +27,7 @@ test("only loaded matching terminal results in the visible focused conversation 
   c.select("s");
   const read = () => canReadSessionResult(result, c.getSnapshot(), true, true);
   expect(read()).toBe(false);
-  const page = (state: string, turn = "t"): SessionDetailPayload => ({ session: { session_id: "s" }, messages: [{ display_group_id: "g", display_id: "answer", role: "assistant", content: "result", turn: { turn_id: turn, status: state, elapsed_ms: 10 } }], messages_page: { group_cursors: ["g"], has_previous: false, has_next: false } }) as SessionDetailPayload;
+  const page = (status: "running" | "completed", turn = "t") => detail([answer(turn+":answer","result",{turn_id:turn})],[meta(turn,{status})]);
   c.receiveHistory(page("running"), "latest"); expect(read()).toBe(false);
   c.receiveHistory(page("completed", "previous-turn"), "latest"); expect(read()).toBe(false);
   c.receiveHistory(page("completed"), "latest"); expect(read()).toBe(true);
@@ -38,10 +39,10 @@ test("only loaded matching terminal results in the visible focused conversation 
 
 test("live result needs matching terminal status and an actual displayed assistant row", () => {
   const c = new ConversationDisplayController();
-  const base = { ...c.getSnapshot(), sessionId: "s", detail: { messages: [] } as unknown as SessionDetailPayload };
+  const base = { ...c.getSnapshot(), sessionId: "s", detail: detail() };
   const status = { id: "status:t", groupId: "g", turnId: "t", kind: "status" as const, status: "completed", createdAt: 1 };
-  const answer = { id: "answer", groupId: "g", turnId: "t", kind: "message" as const, createdAt: 1, message: { display_group_id: "g", role: "assistant", content: "result" } };
-  expect(canReadSessionResult(result, { ...base, rows: [answer] }, true, true)).toBe(false);
+  const reply = { id: "answer", groupId: "g", turnId: "t", kind: "message" as const, createdAt: 1, item: answer("answer","result",{turn_id:"t"}) };
+  expect(canReadSessionResult(result, { ...base, rows: [reply] }, true, true)).toBe(false);
   expect(canReadSessionResult(result, { ...base, rows: [status] }, true, true)).toBe(false);
-  expect(canReadSessionResult(result, { ...base, rows: [answer, status] }, true, true)).toBe(true);
+  expect(canReadSessionResult(result, { ...base, rows: [reply, status] }, true, true)).toBe(true);
 });

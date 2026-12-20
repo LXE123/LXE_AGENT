@@ -22,7 +22,6 @@ export interface DesktopPaths {
   officeNodePath: string;
   officeCliPath: string;
   execSandboxRunnerPath: string;
-  exifToolPath: string;
   fdPath: string;
   managedPath: string;
 }
@@ -88,11 +87,6 @@ export function resolveDesktopPaths(options: DesktopPathOptions): DesktopPaths {
   const managedPythonPath = options.packaged
     ? targetPath.join(options.resourcesPath, "runtime", "python", platform === "win32" ? "python.exe" : "bin/python3")
     : targetPath.join(sourceRoot, ".venv", platform === "win32" ? "Scripts/python.exe" : "bin/python");
-  const exifToolName = platform === "win32" ? "exiftool.exe" : "exiftool";
-  const exifToolPath = options.packaged
-    ? targetPath.join(options.resourcesPath, "runtime", "tools", "exiftool", exifToolName)
-    : String(environment.LXE_EXIFTOOL_PATH ?? "").trim()
-      || sourceRuntime.exifTool;
   const officeRuntimeRoot = options.packaged
     ? targetPath.join(options.resourcesPath, "runtime")
     : sourceRuntime.runtimeRoot;
@@ -139,7 +133,6 @@ export function resolveDesktopPaths(options: DesktopPathOptions): DesktopPaths {
     execSandboxRunnerPath: options.packaged
       ? targetPath.join(options.resourcesPath, "runtime", "exec-sandbox", "runner.mjs")
       : sourceRuntime.sandboxRunner,
-    exifToolPath,
     fdPath: options.packaged
       ? targetPath.join(options.resourcesPath, "runtime", "tools", `fd${executable}`)
       : String(environment.LXE_FD_PATH ?? "").trim() || sourceRuntime.fd,

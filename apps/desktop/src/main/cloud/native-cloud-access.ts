@@ -2,10 +2,12 @@ import type { Logger, ManagedLlmState } from "@lxe/core";
 import { managedTargetKey, parseManagedManifest } from "@lxe/core";
 import type { DesktopNativeCloudAccess, DesktopObservedDevice, ManagedLlmCredential } from "@lxe/desktop-protocol";
 import type { DesktopConfigStore } from "../config-store";
+import { workbenchUrl } from "./cloud-destinations";
 import { CloudHttpError } from "./cloud-errors";
 import { CloudContextError, contextDiagnostic } from "./cloud-context";
 import { sameObservedDevice } from "./rules/cloud-permissions";
 import { managedLlmTargetSupported, parseManagedLlmCredential } from "./rules/managed-llm";
+import { type MediaTarget, publishedMedia } from "./media";
 import type { NativeCloudClient } from "./native-cloud-client";
 
 export class NativeIdentityChanged extends Error {}
@@ -17,6 +19,7 @@ export class NativeCloudAccess {
   private controller: AbortController | undefined;
   private device: DesktopObservedDevice | null = null;
   private epoch = 0;
+  private targets: MediaTarget[] = [];
   constructor(private readonly options: {
     config: DesktopConfigStore; client: NativeCloudClient; logger: Logger; llmConfigRoot: string;
     now: () => number; changed: (value: ManagedLlmCredential | null) => Promise<void> | void;
@@ -27,7 +30,8 @@ export class NativeCloudAccess {
   state(): DesktopNativeCloudAccess { return { ...this.value }; }
   cancel(): void {
     this.epoch++; this.controller?.abort(); this.controller = undefined;
-    this.value = { ...this.value, status: "pending", is_admin: false };
+    this.targets = [];
+    this.value = { ...this.value, media: [], status: "pending", is_admin: false };
   }
   private async save(state: ManagedLlmState, device: DesktopObservedDevice): Promise<void> {
     const previous = this.options.config.managedLlmState();
@@ -42,7 +46,7 @@ export class NativeCloudAccess {
     this.cancel(); this.device = null;
     this.options.config.clearManagedLlmCredential();
     this.options.config.saveManagedLlmOwner(null);
-    this.value.model_status = "unavailable";
+    this.value = { ...this.value, model_status: "unavailable", verified_at: 0, last_error: "" };
     await this.options.changed(null);
   }
   private assertDevice(value: unknown, expected: DesktopObservedDevice): void {
@@ -52,7 +56,7 @@ export class NativeCloudAccess {
     }
   }
 
-  async sync(device: DesktopObservedDevice): Promise<void> {
+  async sync(device: DesktopObservedDevice, freshGateway = false): Promise<void> {
     this.cancel();
     const epoch = this.epoch;
     const controller = new AbortController(); this.controller = controller;
@@ -72,13 +76,22 @@ export class NativeCloudAccess {
       if (status.response_schema !== "lxe.device-access.v1"
         || !["administrator", "member"].includes(status.management_role)
         || !Number.isSafeInteger(status.management_version) || status.management_version < 1) throw new Error("Invalid native cloud status");
+      const targets = publishedMedia(status.managed_media_v1);
+      const media = [...new Set(targets.map(t => t.id))];
+      if (media.length) this.options.config.initializeMediaSources(media);
       const manifest = parseManagedManifest(status.managed_llm_v3 ?? status.managed_llm_v2);
       const cached = this.options.config.managedLlmState();
       const next: ManagedLlmState = { ...manifest, credentials: cached.credentials.filter(c =>
         manifest.models.some(m => m.available && managedTargetKey(m) === managedTargetKey(c)
           && m.credential_revision === c.credential_revision && managedLlmTargetSupported(this.options.llmConfigRoot, m, { ...manifest, credentials: [] }))) };
-      await this.save(next, device); assertCurrent(); // Remove revoked revisions before requesting replacements.
-      this.value = { ...this.value, status: "connected", is_admin: status.management_role === "administrator",
+      // A newly started Gateway has an empty model cache. Publish its first manifest
+      // with the fetched credentials. Other syncs must revoke stale revisions immediately.
+      const deferManifest = freshGateway && !cached.credentials.length;
+      if (!deferManifest) {
+        await this.save(next, device); assertCurrent();
+      }
+      this.targets = targets;
+      this.value = { ...this.value, media, status: "connected", is_admin: status.management_role === "administrator",
         verified_at: Math.floor(this.options.now() / 1000), last_error: "", model_status: "unavailable" };
       let modelError: unknown;
       for (const model of manifest.models) {
@@ -98,6 +111,9 @@ export class NativeCloudAccess {
           this.logFailure(error);
         }
       }
+      if (deferManifest && !next.credentials.length) {
+        await this.save(next, device); assertCurrent();
+      }
       if (modelError) {
         this.value.last_error = modelError instanceof Error ? modelError.message : contextDiagnostic(String(modelError));
       }
@@ -114,8 +130,12 @@ export class NativeCloudAccess {
   async failed(error: unknown): Promise<void> {
     const http = error instanceof CloudHttpError ? error.httpStatus : error instanceof CloudContextError ? error.httpStatus : undefined;
     const denied = http === 401 || http === 403 || error instanceof NativeIdentityChanged;
-    if (denied) await this.clear();
-    else this.cancel();
+    if (denied) {
+      const cleared = this.clear();
+      const epoch = this.epoch;
+      await cleared;
+      if (epoch !== this.epoch) return;
+    } else this.cancel();
     const temporary = http !== undefined ? http >= 500 :
       error instanceof CloudContextError ? ["cloud_connection_failed", "cloud_context_timeout"].includes(error.code) :
         error instanceof Error && /ECONN|ENET|EHOST|ENOTFOUND|timed out|offline|fetch failed/i.test(error.message);
@@ -133,6 +153,30 @@ export class NativeCloudAccess {
     });
   }
 
+  async mediaCredential(target: MediaTarget, owner: DesktopObservedDevice, signal: AbortSignal) {
+    const device = this.device;
+    if (!device || !sameObservedDevice(device, owner) || !this.controller || this.value.status !== "connected") {
+      throw new Error("公司连接未就绪，请刷新权限后重试。");
+    }
+    const { kind, provider, model } = target;
+    if (!this.targets.some(t => t.kind === kind && t.provider === provider && t.model === model)) throw new Error("公司模型未发布或当前身份未授权，请刷新权限。");
+    const epoch = this.epoch;
+    const active = AbortSignal.any([signal, this.controller.signal]);
+    const query = new URLSearchParams({ kind, provider, model });
+    const result = record(await this.options.client.request(device.server_url,
+      "/api/v1/device-access/media-credential?" + query, active));
+    active.throwIfAborted();
+    if (this.epoch !== epoch) throw new NativeIdentityChanged("Media identity changed");
+    this.assertDevice(result?.device, device);
+    const item = record(result?.credential);
+    if (!item || item.kind !== kind || item.provider !== provider || item.model !== model || typeof item.api_key !== "string"
+      || !/^[!-~]{1,4096}$/u.test(item.api_key)
+      || (kind === "video" && (typeof item.workspace_id !== "string" || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(item.workspace_id)))) {
+      throw new Error("Invalid company media credential response");
+    }
+    return { apiKey: item.api_key as string, workspaceId: kind === "video" ? item.workspace_id as string : "" };
+  }
+
   async handoff(target: "admin" | "erp"): Promise<string> {
     const device = this.device;
     if (!device || this.value.status !== "connected" || (target === "admin" && !this.value.is_admin)) {
@@ -146,7 +190,7 @@ export class NativeCloudAccess {
       this.assertDevice(result?.device, device);
       const pattern = target === "erp" ? /^lxe_erp_handoff_[A-Za-z0-9_-]{32,}$/u : /^lxe_handoff_[A-Za-z0-9_-]{32,}$/u;
       if (!pattern.test(result.code) || !Number.isFinite(result.expires_at)) throw new Error("Invalid browser handoff response");
-      return `${device.server_url}/${target}?auth=identity-v1#handoff=${encodeURIComponent(result.code)}`;
+      return workbenchUrl(device.server_url, target, result.code);
     } catch (error) {
       if (epoch === this.epoch) {
         const code = error instanceof CloudHttpError ? error.detail.code : undefined;

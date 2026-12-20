@@ -53,8 +53,9 @@
 - [FBA 术语与文件对照](lxeskill-cli/fba-glossary.md)：跨马帮、WMS、亚马逊卖家后台与 FBA ERP 的单据、业务文件与动作边界。
 
 - [马帮浏览器认证](../python/lxeskill_cli/browser_auth_service/README.md)：桌面认证窗口、独立 CLI 浏览器绑定和排障。
+- [业务命令调用统计](lxeskill-cli/usage-statistics.md)：记录范围、上传时机与失败重试。
 - [CLI 云端通信与自检](lxeskill-cli/cloud-access.md)：权限查询、连接诊断、公共 HTTP 模块和业务请求。
-- [越南备货实现说明](lxeskill-cli/vietnam-replenishment.md)：输入快照、设置保存、校验和工作簿生成。
+- [越南旧备货实现记录](lxeskill-cli/vietnam-replenishment.md)：记录已退役实现与历史验收，不代表当前执行入口。
 ### 共享能力与诊断
 
 - [Office 文件能力](office-runtime.md)：Electron、模型与业务 CLI 的 Office 接口及运行依赖。
@@ -72,7 +73,7 @@
 - [事故记录](incidents/README.md)：已知事实、调查状态和待解决问题。
 - [历史分叉整合](record/repository-sync-integration.md)：Mac／Windows 来源提交与当时处理范围；日常操作见仓库同步手册。
 - [决策记录](record/)：例如 [仓库结构](record/20260714-repo-structure-contract.md)、[导出流水线边界](record/20260714-mabang-export-pipeline-evaluation.md)、[Transcript v2](record/20260715-transcript-v2.md)、[产品分支](record/20260716-product-lines-branch-migration.md)、[宿主装配](record/20260718-agent-host-composition-boundary.md)、[Workspace Instance](record/20260718-workspace-instance-domain.md)和 [模型消息领域](record/20260905-assistant-message-domain.md)。[早期客户端身份方案](record/20260910-client-identity-v1.md)保留历史背景，当前云端访问从技术手册进入。
-- 版本更新说明随 [发布配置](../config/desktop-release.json)维护，发布操作见 [Windows 更新与发布](desktop/updates.md)。
+- 版本更新说明随 [发布配置](../config/desktop-release.json) 维护。发布操作见 [Windows 更新与发布](desktop/updates.md)，公告模板和导出步骤见 [制作版本公告](desktop/updates.md#制作版本公告)。
 
 ### 文档维护
 

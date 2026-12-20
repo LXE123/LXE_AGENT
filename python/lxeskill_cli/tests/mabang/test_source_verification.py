@@ -109,9 +109,7 @@ def test_full_source_sales_and_verified_inventory_reuse(monkeypatch, tmp_path):
     queries = []
     async def post(endpoint, body, **kwargs):
         queries.append((endpoint, body))
-        assert endpoint == 'combo-skus/search'
-        assert body['comboSku'] == 'C'
-        return {'code': 200, 'data': {'page': 1, 'rowsPerPage': 20, 'total': 1, 'data': [{'comboSku': 'C', 'comboProductDetail': [{'stockSku': 'S', 'quantity': 2}]}]}}
+        pytest.fail(f"Inventory unexpectedly queried {endpoint}")
     async def search(skus):
         assert skus == ['S']
         return '', 'synthetic-search-token'

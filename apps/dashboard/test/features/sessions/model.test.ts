@@ -1,15 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import type { SessionDetailPayload, SessionMessage, SessionPayload } from "../../../src/api/payloads";
+import type { SessionDetailPayload, ConversationItem, SessionPayload } from "../../../src/api/payloads";
 import {
   groupSidebarSessions,
   mergeLatestConversationWindow,
   prependConversationWindow,
 } from "../../../src/features/sessions/model";
 
-const messages = (ids: string[], suffix = "old"): SessionMessage[] => ids.map((id) => ({
+const messages = (ids: string[], suffix = "old"): ConversationItem[] => ids.map((id) => ({
   display_group_id: id,
-  role: "user",
-  content: `${id}-${suffix}`,
+  kind: "user", id: "user:" + id, created_at: 1000, revision: 1,
+  text: `${id}-${suffix}`,
 }));
 
 const detail = (
@@ -17,7 +17,7 @@ const detail = (
   options: { previous?: string | null; fetchedAt?: number; suffix?: string; total?: number } = {},
 ): SessionDetailPayload => ({
   session: {
-    session_id: "session-1",
+    session_id: "session-1", permission_mode: "workspace-write", workspace_id: null,
     title: "Session",
     source: {},
     source_summary: { platform: "desktop", chat_type: "direct" },
@@ -34,7 +34,7 @@ const detail = (
     output_tokens: 0,
     api_call_count: 0,
   },
-  messages: messages(ids, options.suffix),
+  items: messages(ids, options.suffix), turns: [],
   messages_page: {
     fetched_at: options.fetchedAt ?? 1,
     total: options.total ?? ids.length,
@@ -75,9 +75,9 @@ describe("conversation cursor windows", () => {
 
     const merged = mergeLatestConversationWindow(current, latest);
 
-    expect(merged.messages.map((message) => message.display_group_id))
+    expect(merged.items.map((message) => message.display_group_id))
       .toEqual(["g0", "g1", "g2", "g3", "g4"]);
-    expect(merged.messages.find((message) => message.display_group_id === "g3")?.content).toBe("g3-new");
+    expect(merged.items.find((message) => message.display_group_id === "g3")).toMatchObject({ text: "g3-new" });
     expect(merged.messages_page).toMatchObject({
       fetched_at: 20,
       total: 5,
@@ -93,7 +93,7 @@ describe("conversation cursor windows", () => {
       detail(["g0", "g1"]),
       detail(["g10", "g11"], { total: 12 }),
     );
-    expect(merged.messages.map((message) => message.display_group_id)).toEqual(["g0", "g1"]);
+    expect(merged.items.map((message) => message.display_group_id)).toEqual(["g0", "g1"]);
     expect(merged.messages_page.oldest_cursor).toBe("g0");
     expect(merged.messages_page.has_next).toBe(true);
   });
@@ -104,7 +104,7 @@ describe("conversation cursor windows", () => {
 
     const merged = prependConversationWindow(current, earlier);
 
-    expect(merged.messages.map((message) => message.display_group_id))
+    expect(merged.items.map((message) => message.display_group_id))
       .toEqual(["g0", "g1", "g2", "g3"]);
     expect(merged.messages_page).toMatchObject({
       fetched_at: 20,
@@ -125,8 +125,7 @@ test("context display chooses coherent live or durable values, keeps valid zero 
   const activity: import("@lxe/desktop-protocol").DesktopConversationActivityPayload = {
     session_id:"session-1",queued:[],latest:null,active:{
       turn_id:"new",message_id:"m",text:"hello",state:"running",started_at:200,user_persisted_at:200,settled_at:0,
-      stream:{seq:1,state:"delta",content:"",thinking:"",redacted_thinking_count:0,thinking_elapsed_ms:0,
-        tool_pending:false,tool_elapsed_ms:0,tool_steps:[],process_parts:[],
+      stream:{seq:1,state:"delta",revision:1,items:[],
         display_metrics:{status:"running",phase:"waiting_model",elapsed_ms:0,model:"new",
           context_tokens:2000,context_window_tokens:10000,context_source:"estimated",
           input_tokens:0,output_tokens:0,cache_read_input_tokens:0,cache_creation_input_tokens:0}},
@@ -134,10 +133,41 @@ test("context display chooses coherent live or durable values, keeps valid zero 
   };
   expect(selectContextDisplay(activity,saved)).toMatchObject({metrics:{model:"new",context_window_tokens:10000,context_tokens:2000},restored:false});
   expect(selectContextDisplay(activity,{...saved,context_display:null,context_reset_at:300}).metrics).toBeNull();
-  expect(clearResetStreams(activity,300)?.active?.stream).toBeUndefined();
+  expect(clearResetStreams(activity,300)?.active).not.toHaveProperty("stream");
   expect(clearResetStreams(activity,100)).toBe(activity);
   const older={...detail(["g0"]),context_display:{...snapshot,context_tokens:900}};
   expect(prependConversationWindow(saved,older).context_display).toEqual(snapshot);
   const latest={...detail(["g5"]),context_display:{...snapshot,context_tokens:80}};
   expect(mergeLatestConversationWindow(saved,latest).context_display).toEqual(latest.context_display);
+});
+
+test("overlap uses the server's group sequence even for empty groups and interleaved steering", async () => {
+  const { answer, detail: page, meta, user } = await import("./conversation-fixture");
+  const first = answer("one", "before", { revision: 5 });
+  const last = answer("two", "after", { revision: 5 });
+  const steer = user("client", "redirect", { steering: true });
+  const saved = page([first, last], [meta("turn", { revision: 5 })]);
+  saved.messages_page.group_cursors = ["hidden", "g"];
+  const latest = page([{ ...first, text: "stale", revision: 3 }, steer, last], [meta("turn", { status: "running", revision: 2 })]);
+  const result = mergeLatestConversationWindow(saved, latest);
+  expect(result.messages_page.group_cursors).toEqual(["hidden", "g"]);
+  expect(result.items).toEqual([first, steer, last]);
+  expect(result.turns).toEqual(saved.turns);
+  const delayed = mergeLatestConversationWindow(result, saved);
+  expect(delayed.items).toEqual([first, steer, last]);
+});
+
+test("a detached tail and shared turn artifacts count toward the same byte budget", async () => {
+  const { boundConversationWindow } = await import("../../../src/features/sessions/model");
+  const { answer, detail: page, meta } = await import("./conversation-fixture");
+  const old = answer("old", "older", { turn_id: "old", display_group_id: "old" });
+  const shared = answer("shared", "visible", { display_group_id: "visible" });
+  const more = { ...shared, id: "more", display_group_id: "more" };
+  const artifact = { artifact_id: "big", name: "x".repeat(2000), turn_id: "old", tool_call_id: "c" };
+  const current = page([old, shared, more], [meta("old", { artifacts: [artifact] }), meta()]);
+  const latest = page([answer("latest", "tail", { turn_id: "tail", display_group_id: "tail" })], [meta("tail")]);
+  const result = boundConversationWindow(current, ["visible"], "newer", { bytes: 1100, groups: 3 }, latest);
+  expect(result.items).toEqual([shared, more]);
+  expect(result.turns).toEqual([meta()]);
+  expect(result.messages_page.previous_cursor).toBe("visible");
 });

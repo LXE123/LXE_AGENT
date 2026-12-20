@@ -12,7 +12,6 @@ from services.mabang.amazon.fba.replenishment_template import calculate_weighted
 def isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("LXE_DATA_ROOT", str(tmp_path / "state"))
     monkeypatch.setenv("LXE_WORKSPACE_ROOT", str(tmp_path))
-    monkeypatch.setenv("LXESKILL_SKILL_SCOPE", "amazon-replenishment")
     monkeypatch.delenv("LXE_AGENT_SESSION_ID", raising=False)
 
 

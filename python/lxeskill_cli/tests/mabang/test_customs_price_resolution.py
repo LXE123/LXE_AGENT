@@ -83,15 +83,16 @@ def test_real_failure_shapes_preview_fill_and_provenance(setup, case):
     specs, lines, model, quantity, price, amount = _case(case)
     _prices(Path(args["input_xlsx"][0]), specs)
     erp["shipments"][0]["lines"] = lines
-    # US had two spreadsheet rows but only needs one template block after merge.
-    _write_template(Path(args["template_xlsx"]), customs_detail_blocks=1 if case == "us" else 2)
+    expected_rows = 2 if case == "us" else 3
+    _write_template(Path(args["template_xlsx"]), customs_detail_blocks=expected_rows)
     preview = cli.preview(args)
     assert preview["can_generate"], preview["issues"]
-    assert preview["row_count"] == (1 if case == "us" else 2)
+    assert preview["row_count"] == expected_rows
     data = json.loads(Path(preview["preview_path"]).read_text(encoding="utf-8"))
     rows = [row for row in data["bundles"][0]["rows"] if row["model"] == model]
-    assert len(rows) == 1
-    assert (Decimal(rows[0]["quantity"]), Decimal(rows[0]["sale_price"]), Decimal(rows[0]["total_price"])) == (quantity, price, amount)
+    assert [Decimal(row["quantity"]) for row in rows] == ([35, 35] if case == "us" else [30, 50])
+    assert all(Decimal(row["sale_price"]) == price for row in rows)
+    assert sum(Decimal(row["total_price"]) for row in rows) == amount
     summary = next(row for row in preview["model_summary"] if row["model"] == model)
     assert summary["planned_quantity"] == summary["actual_quantity"] == str(quantity)
     matches = [row for row in data["price_diagnostics"] if row["model"] == model]
@@ -99,7 +100,10 @@ def test_real_failure_shapes_preview_fill_and_provenance(setup, case):
     assert len(matches) == sum(len(line["sources"]) for line in lines if line["model"] == model)
     assert {row["source_contract_no"] for row in matches} == {"OLD-A", "OLD-B"}
     assert all(row["source_id"] and row["candidates"] for row in matches)
-    assert len({row["declaration_row_number"] for row in matches}) == 1
+    first_row = 1 if case == "us" else 2
+    assert {(row["source_contract_no"], row["declaration_row_number"]) for row in matches} == {
+        ("OLD-A", first_row), ("OLD-B", first_row + 1)
+    }
     assert all(Decimal(row["sale_price"]) == price for row in matches)
     overlap = next(row for row in matches if len(row["candidates"]) == 2)
     assert overlap["matched_summary_rows"] == ([33, 34] if case == "us" else [16, 17])
@@ -118,7 +122,7 @@ def test_real_failure_shapes_preview_fill_and_provenance(setup, case):
     assert result["row_count"] == preview["row_count"]
     wb = load_workbook(result["output_xlsx"], data_only=False)
     sheet = wb["申报要素"]
-    assert sum(cell.value == model for row in sheet for cell in row) == 1
+    assert sum(cell.value == model for row in sheet for cell in row) == 2
     wb.close()
 
 
@@ -151,11 +155,11 @@ def test_different_prices_without_source_mapping_block_with_actual_diagnostics(s
         cli.fill(result["preview_path"])
 
 
-def test_same_price_across_costs_and_source_kinds_merges_and_rounds_once(tmp_path):
+def test_same_contract_and_price_across_costs_and_source_kinds_merges_and_rounds_once(tmp_path):
     specs = [(2, "A", "2", "0.0005", {"A": 1}, "carryover"),
              (3, "A", "3", "0.00050", {"A": 1}, "current_purchase")]
     prices = read_prices(_prices(tmp_path / "prices.xlsx", specs))
-    sources = [_source("old", "OLD", 1, "2"), _source("new", "NEW", 1, "3", kind="current_purchase")]
+    sources = [_source("old", "C1", 1, "2"), _source("new", "C1", 1, "3", kind="current_purchase")]
     rows = cli.declaration_rows(prices, {"sp_no": "SP1", "lines": [_line("A", "M1", sources)]})
     assert len(rows) == 1
     # Existing customs amounts use three decimals: rounding each source first
@@ -164,13 +168,105 @@ def test_same_price_across_costs_and_source_kinds_merges_and_rounds_once(tmp_pat
     assert rows[0]["source_kind"] == "mixed" and rows[0]["purchase_price"] is None
 
 
+@pytest.mark.parametrize("second_contract,quantities", [("C2", [55, 55]), (" C1 ", [110])])
+def test_same_model_and_price_group_by_purchase_contract(setup, second_contract, quantities):
+    args, erp, *_ = setup
+    _prices(Path(args["input_xlsx"][0]), [
+        (2, "A", "54.24", "58", {"A": 55}, "carryover"),
+        (3, "B", "54.24", "58", {"B": 55}, "carryover"),
+    ])
+    erp["shipments"][0]["lines"] = [
+        _line("A", "ZYZ-33", [_source("lot-1", "C1", 55, "54.24")]),
+        _line("B", "ZYZ-33", [_source("lot-2", second_contract, 55, "54.24")]),
+    ]
+    preview = cli.preview(args)
+    assert preview["can_generate"], preview["issues"]
+    assert preview["row_count"] == len(quantities)
+    assert preview["model_summary"][0]["actual_quantity"] == "110"
+    report = load_workbook(preview["validation_report_xlsx"], data_only=True)
+    matches = list(report["售价匹配"].iter_rows(min_row=2, values_only=True))
+    assert [(row[6], row[14]) for row in matches] == [("C1", 1), (second_contract.strip(), len(quantities))]
+    report.close()
+    result = cli.fill(preview["preview_path"])
+    assert result["total_amount"] == 6380
+    assert result["formula_sheets"] == {name: len(quantities) for name in ("发票", "箱单", "合同")}
+    output = load_workbook(result["output_xlsx"])
+    assert [int(output["报关单"].cell(22 + 3 * i, 7).value) for i in range(len(quantities))] == quantities
+    output.close()
+
+
+def test_print_source_models_for_shipped_stock_and_keep_plan_model(setup):
+    args, erp, *_ = setup
+    _prices(Path(args["input_xlsx"][0]), [
+        (2, "A", "15.4", "22", {"A": 375}, "carryover"),
+        (3, "A", "16", "22", {"A": 125}, "current_purchase"),
+    ])
+    lots = [
+        {**_source("old1", "C1", 300, "15.4"), "source_contract_model": "PG5-42-01"},
+        {**_source("old2", "C1", 75, "15.4"), "source_contract_model": "PG5-42-02"},
+        _source("new", "C2", 125, "16", kind="current_purchase"),
+    ]
+    erp["shipments"][0]["lines"] = [_line("A", "ZYZ-22", lots)]
+    _write_template(Path(args["template_xlsx"]), customs_detail_blocks=3)
+    preview = cli.preview(args)
+    assert preview["can_generate"], preview["issues"]
+    assert [(r["model"], r["actual_quantity"]) for r in preview["model_summary"]] == [("ZYZ-22", "500")]
+    result = cli.fill(preview["preview_path"])
+    assert result["total_amount"] == 11000
+    expected = ["PG5-42-01", "PG5-42-02", "ZYZ-22"]
+    report = load_workbook(result["validation_report_xlsx"], data_only=True)
+    for sheet in ("SKU数量与来源", "售价匹配"):
+        assert [r[2] for r in report[sheet].iter_rows(min_row=2, values_only=True)] == expected
+    report.close()
+    workbook = load_workbook(result["output_xlsx"])
+    sheet = workbook["申报要素"]
+    header = cli.template._find_target_header_row(sheet)
+    assert [sheet.cell(header + i, 6).value for i in (1, 2, 3)] == expected
+    assert [int(workbook["报关单"].cell(row, 7).value) for row in (22, 25, 28)] == [300, 75, 125]
+    workbook.close()
+
+
+def test_contract_split_counts_toward_template_limit(setup):
+    args, erp, *_ = setup
+    sources = [_source(f"lot-{i}", f"C{i}", 1, "2") for i in range(51)]
+    erp["shipments"][0]["lines"] = [_line("SKU-A", "M1", sources)]
+    _write_template(Path(args["template_xlsx"]), customs_detail_blocks=51)
+    preview = cli.preview(args)
+    assert preview["status"] == "blocked" and preview["row_count"] == 51
+    assert any("51 > 50" in issue for issue in preview["issues"])
+
+
+@pytest.mark.parametrize("source_index", [0, 1])
+@pytest.mark.parametrize("missing", [None, "", "   ", "omitted"])
+def test_missing_contract_blocks_preview_and_fill(setup, source_index, missing):
+    args, erp, *_ = setup
+    shipment = erp["shipments"][0]
+    source = shipment["lines"][0]["sources"][source_index]
+    if missing == "omitted":
+        del source["source_contract_no"]
+    else:
+        source["source_contract_no"] = missing
+    preview = cli.preview(args)
+    assert preview["status"] == "blocked" and not preview["can_generate"]
+    message = " ".join(preview["issues"])
+    for token in ("缺少采购合同号", shipment["sp_no"], "SKU-A", "M-1", source["source_id"]):
+        assert token in message
+    report = load_workbook(preview["validation_report_xlsx"], data_only=True)
+    assert report["问题"]["A2"].value == message
+    assert report["售价匹配"].cell(2 + source_index, 16).value == "blocked"
+    assert report["售价匹配"].cell(2 + source_index, 17).value == message
+    report.close()
+    with pytest.raises(ValueError, match="不能生成"):
+        cli.fill(preview["preview_path"])
+
+
 def test_different_prices_resolve_by_sku_kind_or_cost(tmp_path):
     specs = [(2, "A", "2", "5", {"A": 1}, "carryover"),
              (3, "A", "3", "6", {"A": 1}, "carryover"),
              (4, "A", "3", "7", {"A": 1}, "current_purchase"),
              (5, "B", "3", "8", {"B": 1}, "carryover")]
     prices = read_prices(_prices(tmp_path / "prices.xlsx", specs))
-    sources = [_source("o1", "O1", 2, "2"), _source("o2", "O2", 3, "3"),
+    sources = [_source("o1", "O", 2, "2"), _source("o2", "O", 3, "3"),
                _source("n", "N", 4, "3", kind="current_purchase")]
     diagnostic = []
     rows = cli.declaration_rows(prices, {"sp_no": "SP1", "lines": [
@@ -225,7 +321,7 @@ def test_zero_quantity_source_needs_no_price_and_adds_no_match(tmp_path):
     diagnostics = []
     rows = cli.declaration_rows(prices, {"sp_no": "SP1", "lines": [
         _line("A", "M1", [_source("a", "A", 1, "2")]),
-        _line("UNPRICED", "M2", [_source("b", "B", 0, "3")])]}, price_diagnostics=diagnostics)
+        _line("UNPRICED", "M2", [_source("b", "", 0, "3")])]}, price_diagnostics=diagnostics)
     assert len(rows) == len(diagnostics) == 1
 
 
@@ -242,30 +338,44 @@ def test_multi_sp_same_model_same_price_stays_separate(setup, monkeypatch):
     other = deepcopy(erp["shipments"][0])
     other.update(sp_no="SP260831009", packing_sp_no="SP260831009")
     erp["shipments"].append(other)
+    _write_template(Path(args["template_xlsx"]), customs_detail_blocks=4)
     result = cli.preview(args)
-    assert result["row_count"] == 2
+    assert result["row_count"] == 4
     final = cli.fill(result["preview_path"])
-    assert final["row_count"] == 2 and final["total_amount"] == 1820 and final["box_count"] == 2
+    assert final["row_count"] == 4 and final["total_amount"] == 1820 and final["box_count"] == 2
 
 
-def test_legacy_confirmed_preview_keeps_frozen_split_rows(setup):
+@pytest.mark.parametrize("schema", ["lxe.customs.preview.v1", "lxe.customs.preview.v2"])
+def test_old_preview_requires_fresh_confirmation(setup, schema):
+    args, _, _, calls, _ = setup
+    path = Path(cli.preview(args)["preview_path"])
+    data = json.loads(path.read_bytes())
+    data["schema"] = schema
+    serialized = cli._json(data).encode()
+    previous = path.with_name(hashlib.sha256(serialized).hexdigest() + ".json")
+    previous.write_bytes(serialized)
+    with pytest.raises(ValueError, match="重新预览"):
+        cli.fill(previous)
+    assert len(calls) == 1
+
+
+def test_confirmed_preview_keeps_frozen_split_rows(setup):
     args, _, _, _, _ = setup
     result = cli.preview(args)
     path = Path(result["preview_path"])
     data = json.loads(path.read_text(encoding="utf-8"))
-    data.pop("price_diagnostics")
-    # A pre-upgrade preview may have separate rows whose prices are identical.
+    # The renderer must preserve separately confirmed rows with the same price.
     row = data["bundles"][0]["rows"][0]
     duplicate = deepcopy(row)
     original_quantity = Decimal(row["quantity"])
     row["quantity"] = duplicate["quantity"] = str(original_quantity / 2)
     row["total_price"] = duplicate["total_price"] = str(Decimal(row["total_price"]) / 2)
     data["bundles"][0]["rows"].insert(1, duplicate)
-    # Expand only this synthetic old snapshot's template and update its digest.
+    # Expand the synthetic snapshot's template and update its digest.
     _write_template(path.parent / data["template_name"], customs_detail_blocks=3)
     next(item for item in data["files"] if item["name"] == data["template_name"])["sha256"] = cli._sha(path.parent / data["template_name"])
     serialized = cli._json(data)
-    legacy_path = path.with_name(hashlib.sha256(serialized.encode()).hexdigest() + ".json")
-    legacy_path.write_text(serialized, encoding="utf-8")
-    final = cli.fill(legacy_path)
+    split_path = path.with_name(hashlib.sha256(serialized.encode()).hexdigest() + ".json")
+    split_path.write_text(serialized, encoding="utf-8")
+    final = cli.fill(split_path)
     assert final["row_count"] == 3 and final["total_amount"] == 48

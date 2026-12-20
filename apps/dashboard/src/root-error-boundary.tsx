@@ -1,3 +1,4 @@
+import { Button } from "./shared/ui/button";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
 import { UI_TEXT, initialLanguage } from "./shared/i18n";
@@ -24,9 +25,7 @@ export function RendererFailureView(): ReactNode {
         <div className="desktop-fatal-mark"><BrandMark title="LXE Agent" /></div>
         <h1>{t.title}</h1>
         <p>{t.description}</p>
-        <button className="desktop-fatal-reload" onClick={() => reloadDesktopRenderer()} type="button">
-          {t.reload}
-        </button>
+        <Button variant="primary" className="desktop-fatal-reload" onClick={() => reloadDesktopRenderer()}>{t.reload}</Button>
       </section>
     </main>
   );

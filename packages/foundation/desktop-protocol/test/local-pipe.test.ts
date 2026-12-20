@@ -52,3 +52,27 @@ test("authenticated requests stream opt-in progress before completion and preser
     expect(calls).toBe(3);
   } finally { release.resolve(); await pipe.close(); }
 });
+
+test("pipe cancellation reaches the host, bounded framing rejects overflow, and close fails pending requests", async () => {
+  const entered = Promise.withResolvers<void>(), aborted = Promise.withResolvers<void>();
+  const pending = Promise.withResolvers<void>();
+  const pipe = await startDesktopPipe({ token: "secret", call: async (method, _params, signal) => {
+    (method === "cancel" ? entered : pending).resolve();
+    await new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
+    if (method === "cancel") aborted.resolve();
+    return {};
+  } });
+  const controller = new AbortController();
+  const result = requestDesktopPipe(pipe.path, "secret", "cancel", {}, controller.signal).catch(error => error);
+  let closed: Promise<unknown>;
+  try {
+    await entered.promise;
+    controller.abort(new Error("user cancelled"));
+    expect(String(await result)).toContain("user cancelled");
+    await aborted.promise;
+    closed = requestDesktopPipe(pipe.path, "secret", "hang", {}).catch(error => error);
+    await pending.promise;
+  } finally { await pipe.close(); }
+  expect(String(await closed)).toContain("closed");
+  expect(() => encodePipeFrame("x".repeat(1_048_576))).toThrow("1 MiB");
+});

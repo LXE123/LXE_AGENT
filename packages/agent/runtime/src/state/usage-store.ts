@@ -24,6 +24,7 @@ export class UsageStore {
     database.exec(`
       CREATE TABLE IF NOT EXISTS turn_usage (
         turn_id TEXT PRIMARY KEY,
+        upload_owner TEXT NOT NULL DEFAULT 'device',
         sequence INTEGER,
         session_id TEXT NOT NULL,
         started_at REAL NOT NULL,
@@ -60,6 +61,26 @@ export class UsageStore {
         acknowledged_sequence INTEGER NOT NULL DEFAULT 0,
         updated_at REAL NOT NULL DEFAULT 0
       );
+      CREATE TABLE IF NOT EXISTS turn_usage_sync_cursors (
+        target_url TEXT NOT NULL,
+        upload_owner TEXT NOT NULL,
+        acknowledged_sequence INTEGER NOT NULL DEFAULT 0,
+        updated_at REAL NOT NULL DEFAULT 0,
+        PRIMARY KEY (target_url, upload_owner)
+      );
+      INSERT OR IGNORE INTO turn_usage_sync_cursors
+        (target_url, upload_owner, acknowledged_sequence, updated_at)
+        SELECT target_url, 'device', acknowledged_sequence, updated_at FROM turn_usage_sync_state;
+      CREATE TRIGGER IF NOT EXISTS device_usage_cursor_insert AFTER INSERT ON turn_usage_sync_cursors
+        WHEN NEW.upload_owner = 'device' BEGIN
+          INSERT OR IGNORE INTO turn_usage_sync_state (target_url, acknowledged_sequence, updated_at)
+            VALUES (NEW.target_url, NEW.acknowledged_sequence, NEW.updated_at);
+        END;
+      CREATE TRIGGER IF NOT EXISTS device_usage_cursor_update AFTER UPDATE ON turn_usage_sync_cursors
+        WHEN NEW.upload_owner = 'device' BEGIN
+          UPDATE turn_usage_sync_state SET acknowledged_sequence = NEW.acknowledged_sequence,
+            updated_at = NEW.updated_at WHERE target_url = NEW.target_url;
+        END;
       CREATE TABLE IF NOT EXISTS turn_usage_sequence_state (
         singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
         next_sequence INTEGER NOT NULL
@@ -71,6 +92,7 @@ export class UsageStore {
     const usageColumns = allPrepared<{ name: string }>(database, "PRAGMA table_info(turn_usage)");
     for (const [name, declaration] of [
       ["sequence", "INTEGER"],
+      ["upload_owner", "TEXT NOT NULL DEFAULT 'device'"],
       ["platform", "TEXT NOT NULL DEFAULT ''"],
       ["bot_app_id", "TEXT NOT NULL DEFAULT ''"],
       ["bot_id", "TEXT NOT NULL DEFAULT ''"],
@@ -87,6 +109,7 @@ export class UsageStore {
     database.exec(`
       UPDATE turn_usage SET sequence = rowid WHERE sequence IS NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS idx_turn_usage_sequence ON turn_usage (sequence);
+      CREATE INDEX IF NOT EXISTS idx_turn_usage_owner_sequence ON turn_usage (upload_owner, sequence);
       INSERT OR IGNORE INTO turn_usage_sequence_state (singleton, next_sequence)
       SELECT 1, COALESCE(MAX(sequence), 0) + 1 FROM turn_usage;
       UPDATE turn_usage_sequence_state SET next_sequence = MAX(
@@ -147,14 +170,13 @@ export class UsageStore {
     const startedAt = Number(metrics.started_at ?? Date.now() / 1_000);
     const tools = Array.isArray(metrics.tools) ? metrics.tools.map(parseObject) : [];
     const activations = Array.isArray(metrics.activations) ? metrics.activations.map(parseObject) : [];
-    const executions = Array.isArray(metrics.executions) ? metrics.executions.map(parseObject) : [];
     this.database.transaction(() => {
       this.database.query(`
         INSERT INTO turn_usage
-          (sequence, turn_id, session_id, started_at, platform, bot_app_id, bot_id, bot_name,
+          (sequence, turn_id, upload_owner, session_id, started_at, platform, bot_app_id, bot_id, bot_name,
            provider, model, status, elapsed_ms, llm_calls, tool_calls, input_tokens, output_tokens,
            cache_read_input_tokens, cache_creation_input_tokens)
-        VALUES ((SELECT next_sequence FROM turn_usage_sequence_state WHERE singleton = 1), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES ((SELECT next_sequence FROM turn_usage_sequence_state WHERE singleton = 1), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(turn_id) DO UPDATE SET
           session_id = excluded.session_id,
           started_at = excluded.started_at,
@@ -173,7 +195,7 @@ export class UsageStore {
           cache_read_input_tokens = excluded.cache_read_input_tokens,
           cache_creation_input_tokens = excluded.cache_creation_input_tokens
       `).run(
-        turnId, safeSessionId, startedAt,
+        turnId, clippedText(metrics.upload_owner, 128) || "device", safeSessionId, startedAt,
         clippedText(metrics.platform, 64), clippedText(metrics.bot_app_id, 256),
         clippedText(metrics.bot_id, 256), clippedText(metrics.bot_name, 256),
         clippedText(metrics.provider, 128), clippedText(metrics.model, 256),
@@ -189,7 +211,10 @@ export class UsageStore {
           (SELECT COALESCE(MAX(sequence), 0) + 1 FROM turn_usage)
         ) WHERE singleton = 1
       `).run();
-      this.database.query("DELETE FROM turn_usage_items WHERE turn_id = ?").run(turnId);
+      // A retried turn replaces only the kinds this version writes.
+      this.database.query(`
+        DELETE FROM turn_usage_items WHERE turn_id = ? AND kind IN ('tool', 'skill_activation', 'skill_use')
+      `).run(turnId);
       for (const tool of tools) {
         const name = text(tool.name);
         if (!name) continue;
@@ -213,17 +238,12 @@ export class UsageStore {
           turnId, safeSessionId, startedAt, name, text(activation.module),
         );
       }
-      for (const execution of executions) {
-        const name = text(execution.skill);
-        if (!name) continue;
+      for (const use of metrics.uses ?? []) {
         this.database.query(`
           INSERT INTO turn_usage_items
             (turn_id, session_id, started_at, kind, name, module, calls, errors, duration_ms, detail)
-          VALUES (?, ?, ?, 'skill_execution', ?, ?, 1, ?, ?, ?)
-        `).run(
-          turnId, safeSessionId, startedAt, name, text(execution.module), execution.success === false ? 1 : 0,
-          Number(execution.duration_ms ?? 0), text(execution.command),
-        );
+          VALUES (?, ?, ?, 'skill_use', ?, ?, 1, 0, 0, ?)
+        `).run(turnId, safeSessionId, startedAt, use.skill, use.module, use.source);
       }
     })();
   }
@@ -245,24 +265,7 @@ export class UsageStore {
              COALESCE(SUM(tool_calls), 0) AS tool_calls
       FROM turn_usage WHERE started_at >= ? GROUP BY day ORDER BY day ASC
     `, cutoff);
-    const dailyExecutions = this.all<Record<string, unknown>>(`
-      SELECT date(started_at, 'unixepoch', 'localtime') AS day,
-             COALESCE(SUM(calls), 0) AS executions, COALESCE(SUM(errors), 0) AS failures
-      FROM turn_usage_items WHERE kind = 'skill_execution' AND started_at >= ?
-      GROUP BY day ORDER BY day ASC
-    `, cutoff);
     const skillReads = this.get<{ calls: number }>("SELECT COALESCE(SUM(calls), 0) AS calls FROM turn_usage_items WHERE kind = 'skill_activation' AND started_at >= ?", cutoff);
-    const skillTotals = this.get<Record<string, number>>(`
-      SELECT COALESCE(SUM(calls), 0) AS executions, COALESCE(SUM(errors), 0) AS failures
-      FROM turn_usage_items WHERE kind = 'skill_execution' AND started_at >= ?
-    `, cutoff);
-    const modules = this.all<Record<string, unknown>>(`
-      SELECT ${statisticsModule} AS module, COUNT(DISTINCT name) AS skills, COUNT(DISTINCT turn_id) AS turns,
-             COALESCE(SUM(calls), 0) AS executions, COALESCE(SUM(errors), 0) AS failures,
-             COALESCE(SUM(duration_ms), 0) AS duration_ms
-      FROM turn_usage_items WHERE kind = 'skill_execution' AND started_at >= ?
-      GROUP BY ${statisticsModule} ORDER BY executions DESC, module ASC
-    `, cutoff);
     // The hour the operator actually works in, in their own timezone: the busiest
     // one wins, and the earliest breaks a tie so the answer is stable.
     const peak = this.get<Record<string, number>>(`
@@ -271,7 +274,6 @@ export class UsageStore {
       FROM turn_usage WHERE started_at >= ?
       GROUP BY hour ORDER BY turns DESC, hour ASC LIMIT 1
     `, cutoff);
-    const executionsByDay = new Map(dailyExecutions.map((row) => [text(row.day), row]));
     return {
       days: safeDays,
       peak_hour: peak ? Number(peak.hour ?? 0) : null,
@@ -282,20 +284,10 @@ export class UsageStore {
         cache_read_input_tokens: Number(totals.cache_read_input_tokens ?? 0),
         cache_creation_input_tokens: Number(totals.cache_creation_input_tokens ?? 0),
         skill_activations: Number(skillReads?.calls ?? 0),
-        skill_executions: Number(skillTotals?.executions ?? 0), skill_failures: Number(skillTotals?.failures ?? 0),
       },
-      modules: modules.map((row) => ({
-        module: text(row.module), skills: Number(row.skills ?? 0), turns: Number(row.turns ?? 0),
-        executions: Number(row.executions ?? 0), failures: Number(row.failures ?? 0),
-        duration_ms: Number(row.duration_ms ?? 0),
+      daily: dailyTurns.map((row) => ({
+        day: text(row.day), turns: Number(row.turns ?? 0), tool_calls: Number(row.tool_calls ?? 0),
       })),
-      daily: dailyTurns.map((row) => {
-        const execution = executionsByDay.get(text(row.day));
-        return {
-          day: text(row.day), turns: Number(row.turns ?? 0), tool_calls: Number(row.tool_calls ?? 0),
-          executions: Number(execution?.executions ?? 0), failures: Number(execution?.failures ?? 0),
-        };
-      }),
     };
   }
 
@@ -319,53 +311,29 @@ export class UsageStore {
     const skillName = text(name);
     const rows = this.all<Record<string, unknown>>(`
       SELECT name, MAX(${statisticsModule}) AS module,
-             COALESCE(SUM(CASE WHEN kind = 'skill_activation' THEN calls ELSE 0 END), 0) AS activations,
-             COALESCE(SUM(CASE WHEN kind = 'skill_execution' THEN calls ELSE 0 END), 0) AS executions,
-             COALESCE(SUM(CASE WHEN kind = 'skill_execution' THEN errors ELSE 0 END), 0) AS failures,
-             COUNT(DISTINCT CASE WHEN kind = 'skill_execution' THEN turn_id END) AS execution_turns,
-             COALESCE(SUM(CASE WHEN kind = 'skill_execution' THEN duration_ms ELSE 0 END), 0) AS duration_ms,
-             MAX(started_at) AS last_used_at
+             SUM(calls) AS activations, MAX(started_at) AS last_used_at
       FROM turn_usage_items
-      WHERE kind IN ('skill_activation', 'skill_execution') AND started_at >= ? AND (? = '' OR name = ?)
-      GROUP BY name ORDER BY executions DESC, activations DESC, name ASC
+      WHERE kind = 'skill_activation' AND started_at >= ? AND (? = '' OR name = ?)
+      GROUP BY name ORDER BY activations DESC, name ASC
     `, cutoff, skillName, skillName);
     return rows.map((row) => ({
       name: text(row.name), module: text(row.module), activations: Number(row.activations ?? 0),
-      executions: Number(row.executions ?? 0),
-      failures: Number(row.failures ?? 0), duration_ms: Number(row.duration_ms ?? 0),
-      execution_turns: Number(row.execution_turns ?? 0), last_used_at: Number(row.last_used_at ?? 0),
+      last_used_at: Number(row.last_used_at ?? 0),
     }));
   }
 
-  skillUsageDetail(name: string, days: number, failureLimit = 10): JsonObject {
+  skillUsageDetail(name: string, days: number): JsonObject {
     const skillName = text(name);
     const cutoff = Date.now() / 1_000 - Math.max(1, Math.min(Math.trunc(days), 365)) * 86_400;
-    const safeFailureLimit = Math.max(1, Math.min(Math.trunc(failureLimit), 50));
     const daily = this.all<Record<string, unknown>>(`
-      SELECT date(started_at, 'unixepoch', 'localtime') AS day,
-             COALESCE(SUM(CASE WHEN kind = 'skill_activation' THEN calls ELSE 0 END), 0) AS activations,
-             COALESCE(SUM(CASE WHEN kind = 'skill_execution' THEN calls ELSE 0 END), 0) AS executions,
-             COALESCE(SUM(CASE WHEN kind = 'skill_execution' THEN errors ELSE 0 END), 0) AS failures
+      SELECT date(started_at, 'unixepoch', 'localtime') AS day, SUM(calls) AS activations
       FROM turn_usage_items
-      WHERE name = ? AND kind IN ('skill_activation', 'skill_execution') AND started_at >= ?
+      WHERE name = ? AND kind = 'skill_activation' AND started_at >= ?
       GROUP BY day ORDER BY day ASC
     `, skillName, cutoff);
-    const failures = this.all<Record<string, unknown>>(`
-      SELECT turn_id, session_id, started_at, detail
-      FROM turn_usage_items
-      WHERE name = ? AND kind = 'skill_execution' AND errors > 0 AND started_at >= ?
-      ORDER BY started_at DESC LIMIT ?
-    `, skillName, cutoff, safeFailureLimit);
     return {
       name: skillName,
-      daily: daily.map((row) => ({
-        day: text(row.day), activations: Number(row.activations ?? 0),
-        executions: Number(row.executions ?? 0), failures: Number(row.failures ?? 0),
-      })),
-      recent_failures: failures.map((row) => ({
-        turn_id: text(row.turn_id), session_id: text(row.session_id), started_at: Number(row.started_at ?? 0),
-        command: text(row.detail),
-      })),
+      daily: daily.map((row) => ({ day: text(row.day), activations: Number(row.activations ?? 0) })),
     };
   }
 
@@ -411,35 +379,34 @@ export class UsageStore {
     targetUrl: string,
     cutoff: number,
     limit = 200,
+    uploadOwner = "device",
   ): { turns: JsonObject[]; acknowledged_sequence: number; has_more: boolean } {
     const safeTargetUrl = text(targetUrl);
     if (!safeTargetUrl) throw new Error("turn usage sync target URL required");
+    if (uploadOwner === "unattributed") return { turns: [], acknowledged_sequence: 0, has_more: false };
     const safeCutoff = Number.isFinite(cutoff) ? cutoff : Date.now() / 1_000 - 365 * 86_400;
     const safeLimit = Math.max(1, Math.min(Math.trunc(limit), 200));
     this.database.query(`
-      INSERT OR IGNORE INTO turn_usage_sync_state (target_url, acknowledged_sequence, updated_at)
+      INSERT OR IGNORE INTO turn_usage_sync_cursors (target_url, upload_owner, acknowledged_sequence, updated_at)
       VALUES (
-        ?,
+        ?, ?,
         COALESCE(
-          (SELECT MIN(sequence) - 1 FROM turn_usage WHERE started_at >= ?),
+          (SELECT MIN(sequence) - 1 FROM turn_usage WHERE upload_owner = ? AND started_at >= ?),
           (SELECT MAX(sequence) FROM turn_usage),
           0
         ),
         ?
       )
-    `).run(safeTargetUrl, safeCutoff, Date.now() / 1_000);
-    const state = this.get<{ acknowledged_sequence: number }>(`
-      SELECT acknowledged_sequence FROM turn_usage_sync_state WHERE target_url = ?
-    `, safeTargetUrl);
-    const acknowledgedSequence = Number(state?.acknowledged_sequence ?? 0);
+    `).run(safeTargetUrl, uploadOwner, uploadOwner, safeCutoff, Date.now() / 1_000);
+    const acknowledgedSequence = this.turnUsageAcknowledgedSequence(safeTargetUrl, uploadOwner) ?? 0;
     const rows = this.all<Record<string, unknown>>(`
       SELECT sequence, turn_id, started_at, platform, bot_app_id, bot_id, bot_name,
              provider, model, status, elapsed_ms, llm_calls, tool_calls, input_tokens, output_tokens,
              cache_read_input_tokens, cache_creation_input_tokens
       FROM turn_usage
-      WHERE sequence > ?
+      WHERE upload_owner = ? AND sequence > ?
       ORDER BY sequence ASC LIMIT ?
-    `, acknowledgedSequence, safeLimit);
+    `, uploadOwner, acknowledgedSequence, safeLimit);
     const turns = rows.map((row) => ({
       sequence: Number(row.sequence ?? 0),
       turn_id: clippedText(row.turn_id, 256),
@@ -468,12 +435,19 @@ export class UsageStore {
         FROM turn_usage_items AS item
         JOIN (
           SELECT turn_id FROM turn_usage
-          WHERE sequence > ?
+          WHERE upload_owner = ? AND sequence > ?
           ORDER BY sequence ASC LIMIT ?
         ) AS selected ON selected.turn_id = item.turn_id
-        WHERE item.kind IN ('tool', 'skill_activation', 'skill_execution')
+        WHERE item.kind IN ('tool', 'skill_use')
+          -- Turns recorded before skill_use existed still upload their legacy skill rows,
+          -- so an upgrade does not drop usage that was waiting to sync. The server counts
+          -- every skill kind once per turn, so these rows never double count.
+          OR (item.kind IN ('skill_activation', 'skill_execution') AND NOT EXISTS (
+            SELECT 1 FROM turn_usage_items AS current
+            WHERE current.turn_id = item.turn_id AND current.kind = 'skill_use'
+          ))
         ORDER BY item.item_id ASC
-      `, acknowledgedSequence, safeLimit);
+      `, uploadOwner, acknowledgedSequence, safeLimit);
       const itemCounts = new Map<string, number>();
       for (const row of items) {
         const turnId = text(row.turn_id);
@@ -496,26 +470,27 @@ export class UsageStore {
     const lastSequence = Number(turns.at(-1)?.sequence ?? acknowledgedSequence);
     const more = this.get<{ present: number }>(`
       SELECT 1 AS present FROM turn_usage
-      WHERE sequence > ? LIMIT 1
-    `, lastSequence);
+      WHERE upload_owner = ? AND sequence > ? LIMIT 1
+    `, uploadOwner, lastSequence);
     return { turns, acknowledged_sequence: acknowledgedSequence, has_more: Boolean(more?.present) };
   }
 
-  acknowledgeTurnUsage(targetUrl: string, sequence: number): void {
+  acknowledgeTurnUsage(targetUrl: string, sequence: number, uploadOwner = "device"): void {
     const safeTargetUrl = text(targetUrl);
     const safeSequence = Math.max(0, Math.trunc(sequence));
-    const result = this.database.query(`
-      UPDATE turn_usage_sync_state SET
+    const row = this.get<{ acknowledged_sequence: number }>(`
+      UPDATE turn_usage_sync_cursors SET
         acknowledged_sequence = MAX(acknowledged_sequence, ?), updated_at = ?
-      WHERE target_url = ?
-    `).run(safeSequence, Date.now() / 1_000, safeTargetUrl);
-    if (Number(result.changes ?? 0) !== 1) throw new Error(`turn usage sync target not initialized: ${safeTargetUrl}`);
+      WHERE target_url = ? AND upload_owner = ?
+      RETURNING acknowledged_sequence
+    `, safeSequence, Date.now() / 1_000, safeTargetUrl, uploadOwner);
+    if (!row) throw new Error(`turn usage sync target not initialized: ${safeTargetUrl}`);
   }
 
-  turnUsageAcknowledgedSequence(targetUrl: string): number | undefined {
+  turnUsageAcknowledgedSequence(targetUrl: string, uploadOwner = "device"): number | undefined {
     const row = this.get<{ acknowledged_sequence: number }>(`
-      SELECT acknowledged_sequence FROM turn_usage_sync_state WHERE target_url = ?
-    `, text(targetUrl));
+      SELECT acknowledged_sequence FROM turn_usage_sync_cursors WHERE target_url = ? AND upload_owner = ?
+    `, text(targetUrl), uploadOwner);
     return row ? Number(row.acknowledged_sequence) : undefined;
   }
 

@@ -1,6 +1,6 @@
 import { type ManagedLlmState } from "@lxe/core";
 import { randomUUID } from "node:crypto";
-import { spawn, execFile, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface, type Interface } from "node:readline";
 import type {
   AgentJob,
@@ -12,6 +12,9 @@ import type {
 } from "@lxe/protocol";
 import {
   AGENT_PROTOCOL_VERSION,
+  HostMcpBridge,
+  parseHostMcpServers,
+  type HostMcpServer,
   parseAgentRunTurnResult,
   parseJsonRpcEnvelope,
   parseJsonRpcJson,
@@ -37,6 +40,8 @@ import type {
   DirectRuntimeOutcome,
 } from "./composition";
 import { RuntimeRequestError, type RunHandle, type RoutedSteeringMessage } from "./scheduler";
+import { terminateWindowsProcessTree } from "./windows-process-tree";
+import { AGENT_EXIT_GRACE_MS, AGENT_SHUTDOWN_MS, SIGNAL_TIMEOUT_MS, WINDOWS_TREE_TIMEOUT_MS } from "./shutdown-timeouts";
 
 type Environment = Record<string, string | undefined>;
 type ProcessState = "stopped" | "starting" | "ready" | "error";
@@ -59,8 +64,10 @@ export interface ProcessAgentRuntimeOptions {
   dataRoot: string;
   legacyWorkspace: WorkspaceContext;
   allowedSkillTypes?: readonly string[];
+  knownSkillTypes?: () => readonly string[] | undefined;
   managedLlmState?: ManagedLlmState;
   mcpServerPresets?: McpServerPreset[];
+  hostMcpServers?: readonly HostMcpServer[];
   requestTimeoutMs?: number;
   shutdownTimeoutMs?: number;
   restartDelaysMs?: readonly number[];
@@ -74,6 +81,13 @@ export interface ProcessAgentRuntimeOptions {
   onStderr?: (line: string) => void;
   logger?: Logger;
 }
+
+const normalizeSkillTypes = (types: readonly string[]): string[] =>
+  [...new Set(types.map(item => item.trim()).filter(Boolean))];
+
+const sameSkillTypes = (left: readonly string[] | undefined, right: readonly string[] | undefined): boolean =>
+  left === right || (left !== undefined && right !== undefined
+    && left.length === right.length && left.every(type => right.includes(type)));
 
 export class AgentProcessError extends Error {
   constructor(
@@ -127,15 +141,10 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
   private notifications = Promise.resolve();
   private incompatible = false;
   private child: ChildProcessWithoutNullStreams | undefined;
+  private hostMcp: HostMcpBridge | undefined;
   private treeTermination: { pid: number; error?: Error } | undefined;
   private termination: Promise<void> | undefined;
-  private terminateProcessTree: ((pid: number) => Promise<void>) | undefined = process.platform === "win32"
-    ? pid => new Promise((resolveTree, reject) => {
-      execFile("taskkill.exe", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, timeout: 3500 }, (error, _stdout, stderr) => {
-        if (error) reject(new Error(`taskkill failed: ${error.message}; ${stderr}`));
-        else resolveTree();
-      });
-    }) : undefined;
+  private terminateProcessTree = process.platform === "win32" ? terminateWindowsProcessTree : undefined;
   private stdout: Interface | undefined;
   private stderr: Interface | undefined;
   private state: ProcessState = "stopped";
@@ -146,16 +155,17 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
   private restartTimer: ReturnType<typeof setTimeout> | undefined;
   private remoteHealthSnapshot: JsonObject = {};
   private allowedSkillTypes: string[];
+  private knownSkillTypes: readonly string[] | undefined;
 
   constructor(private readonly options: ProcessAgentRuntimeOptions) {
     this.logger = options.logger ?? createLogger("gateway.agent_process");
-    this.allowedSkillTypes = [...new Set(
-      (options.allowedSkillTypes ?? []).map((item) => item.trim()).filter(Boolean),
-    )];
+    this.allowedSkillTypes = normalizeSkillTypes(options.allowedSkillTypes ?? []);
+    const known = options.knownSkillTypes?.();
+    this.knownSkillTypes = known && normalizeSkillTypes(known);
   }
 
   get isReady(): boolean {
-    return this.state === "ready" && Boolean(this.child && !this.child.killed);
+    return !this.stopping && !this.treeTermination && this.state === "ready" && Boolean(this.child && !this.child.killed);
   }
 
   status(): AgentProcessStatus {
@@ -200,6 +210,9 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
     );
     this.child = child;
     const generation = ++this.generation;
+    child.stdin.on("error", error => {
+      if (this.child === child) this.logger.warn("agent_cli_stdin_failed", { error });
+    });
     this.notifications = Promise.resolve();
     this.stdout = createInterface({ input: child.stdout, crlfDelay: Infinity });
     this.stderr = createInterface({ input: child.stderr, crlfDelay: Infinity });
@@ -224,14 +237,24 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
       "AgentProcessExited",
     )); });
     try {
+      let permissions = this.skillPermissions();
+      const servers = this.options.hostMcpServers ?? [];
+      const manifests = parseHostMcpServers(servers.map(server => server.manifest));
+      if (servers.length) {
+        this.hostMcp = new HostMcpBridge(frame => new Promise<void>((resolve, reject) => {
+          if (this.child !== child || child.stdin.destroyed) return reject(new AgentProcessError("Host MCP connection closed"));
+          child.stdin.write(`${JSON.stringify(frame)}\n`, error => error ? reject(error) : resolve());
+        }), servers);
+      }
       this.remoteHealthSnapshot = objectValue(await this.request("initialize", {
         protocol_version: AGENT_PROTOCOL_VERSION,
+        ...(manifests.length && { host_mcp_servers: manifests }),
         skills_root: this.options.skillsRoot,
         user_skills_root: this.options.userSkillsRoot,
         llm_config_root: this.options.llmConfigRoot,
         data_root: this.options.dataRoot,
         legacy_workspace: this.options.legacyWorkspace,
-        allowed_skill_types: [...this.allowedSkillTypes],
+        ...permissions,
         ...(this.options.managedLlmState ? { managed_llm_state: this.options.managedLlmState } : {}),
       }, this.options.requestTimeoutMs ?? 30_000));
       if (this.remoteHealthSnapshot.protocol_version !== AGENT_PROTOCOL_VERSION) {
@@ -249,6 +272,13 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
           this.logger.warn("mcp_preset_sync_failed", { error });
         }
         if (this.child !== child) throw new AgentProcessError("agent-cli exited during MCP preset synchronization");
+      }
+      // A cloud refresh can finish while the child is still initializing.
+      while (!sameSkillTypes(permissions.allowed_skill_types, this.allowedSkillTypes)
+        || !sameSkillTypes(permissions.known_skill_types, this.knownSkillTypes)) {
+        permissions = this.skillPermissions();
+        await this.sendSkillPermissions(permissions);
+        if (this.child !== child) throw new AgentProcessError("agent-cli exited during Skill permission synchronization");
       }
       this.setStatus("ready", "agent-cli is ready");
       this.restartAttempt = 0;
@@ -277,22 +307,24 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
       return;
     }
     this.stopping = true;
+    const child = this.child;
+    let acknowledged = false;
     try {
-      await this.request("shutdown", {}, this.options.shutdownTimeoutMs ?? 5_000);
-      const child = this.child;
-      if (child && child.exitCode === null && child.signalCode === null) {
+      const response = await this.request("shutdown", {}, this.options.shutdownTimeoutMs ?? AGENT_SHUTDOWN_MS);
+      acknowledged = objectValue(response).stopped === true;
+      if (this.child === child && child.exitCode === null && child.signalCode === null) {
         // The shutdown response is flushed just before exit. Give the real exit
         // event a short grace period instead of racing taskkill against it.
         await new Promise<void>(resolveExit => {
           const finish = () => { clearTimeout(timer); child.off("exit", finish); resolveExit(); };
-          const timer = setTimeout(finish, 250);
+          const timer = setTimeout(finish, AGENT_EXIT_GRACE_MS);
           child.once("exit", finish);
         });
       }
     } catch {
       // The process may have already exited; termination below is idempotent.
     }
-    await this.terminateChild();
+    await this.terminateChild(acknowledged ? child : undefined);
     this.setStatus("stopped", "");
     this.stopping = false;
   }
@@ -341,18 +373,24 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
     await this.request("ensure_session", { request });
   }
 
-  async updateSkillPermissions(allowedSkillTypes: readonly string[]): Promise<void> {
-    const normalized = [...new Set(
-      allowedSkillTypes.map((item) => item.trim()).filter(Boolean),
-    )];
-    if (normalized.length === this.allowedSkillTypes.length
-      && normalized.every((item) => this.allowedSkillTypes.includes(item))) return;
+  private skillPermissions(): AgentCommandPayloads["update_skill_permissions"] {
+    return {
+      allowed_skill_types: [...this.allowedSkillTypes],
+      ...(this.knownSkillTypes ? { known_skill_types: [...this.knownSkillTypes] } : {}),
+    };
+  }
+
+  async updateSkillPermissions(allowedSkillTypes: readonly string[], knownSkillTypes?: readonly string[]): Promise<void> {
+    const normalized = normalizeSkillTypes(allowedSkillTypes);
+    const normalizedKnown = knownSkillTypes && normalizeSkillTypes(knownSkillTypes);
+    if (sameSkillTypes(normalized, this.allowedSkillTypes) && sameSkillTypes(normalizedKnown, this.knownSkillTypes)) return;
     this.allowedSkillTypes = normalized;
-    if (!this.isReady) return;
-    const result = objectValue(await this.request(
-      "update_skill_permissions",
-      { allowed_skill_types: [...normalized] },
-    ));
+    this.knownSkillTypes = normalizedKnown;
+    if (this.isReady) await this.sendSkillPermissions(this.skillPermissions());
+  }
+
+  private async sendSkillPermissions(permissions: AgentCommandPayloads["update_skill_permissions"]): Promise<void> {
+    const result = objectValue(await this.request("update_skill_permissions", permissions));
     if (result.updated !== true) {
       throw new AgentProcessError(
         "agent-cli rejected the Skill permission update",
@@ -522,6 +560,14 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
         const message = parseJsonRpcEnvelope(item);
         if (!("method" in message)) this.handleResponse(message);
         else if (!("id" in message)) {
+          // An MCP handler can call back into the child while run_turn or an event consumer is waiting.
+          if (message.method.startsWith("host_mcp.")) {
+            try {
+              if (!this.hostMcp) throw new Error("Host MCP is not configured");
+              this.hostMcp.accept(message);
+            } catch (error) { this.logger.warn("host_mcp_notification_failed", { error }); }
+            continue;
+          }
           const event = decodeAgentEvent(message as AgentNotification);
           this.notifications = this.notifications.then(async () => {
             if (generation === this.generation) await this.handleEvent(event, generation);
@@ -588,14 +634,8 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
 
   private handleExit(error: Error): void {
     if (!this.child) return;
-    this.child = undefined;
-    this.generation += 1;
-    this.notifications = Promise.resolve();
-    this.stdout?.close();
-    this.stderr?.close();
-    this.stdout = undefined;
-    this.stderr = undefined;
-    this.rejectPending(error);
+    this.releaseChild(error);
+    if (this.treeTermination?.error) return; // A late parent exit cannot clear a failed tree check.
     const planned = this.stopping || this.manuallyStopped;
     this.setStatus(planned ? "stopped" : "error", planned ? "" : error.message);
     if (!planned) this.scheduleRecovery();
@@ -615,15 +655,15 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
     this.restartTimer.unref?.();
   }
 
-  private async terminateChild(): Promise<void> {
+  private async terminateChild(acknowledgedChild?: ChildProcessWithoutNullStreams): Promise<void> {
     if (this.termination) return this.termination;
-    const termination = this.terminateChildOnce();
+    const termination = this.terminateChildOnce(acknowledgedChild);
     this.termination = termination;
     try { await termination; }
     finally { if (this.termination === termination) this.termination = undefined; }
   }
 
-  private async terminateChildOnce(): Promise<void> {
+  private async terminateChildOnce(acknowledgedChild?: ChildProcessWithoutNullStreams): Promise<void> {
     this.assertTreeExitConfirmed();
     const child = this.child;
     if (!child) return;
@@ -631,26 +671,39 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
     if (child.exitCode === null && child.signalCode === null) {
       const terminateTree = child.pid ? this.terminateProcessTree : undefined;
       if (terminateTree) this.treeTermination = { pid: child.pid! };
-      try { await new Promise<void>((resolveExit, reject) => {
-        let forceTimer: ReturnType<typeof setTimeout>;
-        let deadline: ReturnType<typeof setTimeout>;
-        let parentExited = false;
-        let treeTerminated = !terminateTree;
-        const cleanup = () => { clearTimeout(forceTimer); clearTimeout(deadline); child.off("exit", exited); };
-        const finish = () => { if (parentExited && treeTerminated) { cleanup(); resolveExit(); } };
-        const exited = () => { parentExited = true; finish(); };
+      const abort = new AbortController();
+      let forceTimer: ReturnType<typeof setTimeout> | undefined;
+      let deadline: ReturnType<typeof setTimeout> | undefined;
+      let parentExited = false;
+      let exited!: (code: number | null, signal: NodeJS.Signals | null) => void;
+      const parent = new Promise<boolean>(resolve => {
+        exited = (code, signal) => {
+          parentExited = true;
+          resolve(code === 0 && signal === null);
+        };
         child.once("exit", exited);
-        forceTimer = setTimeout(() => { if (!terminateTree) try { child.kill("SIGKILL"); } catch (error) { cleanup(); reject(error); } }, 1500);
-        deadline = setTimeout(() => { cleanup(); reject(new AgentProcessError(`agent-cli PID ${child.pid} did not exit after termination`, "AgentProcessExitUnconfirmed")); }, 4000);
-        try {
-          if (terminateTree) {
-            void terminateTree(child.pid!).then(() => {
-              treeTerminated = true;
-              finish();
-            }, error => { cleanup(); reject(error); });
-          } else child.kill("SIGTERM");
-        } catch (error) { cleanup(); reject(error); }
-      }); } catch (cause) {
+      });
+      try {
+        const timeout = new Promise<never>((_, reject) => {
+          deadline = setTimeout(() => {
+            const message = parentExited ? `Process tree exit unconfirmed for PID ${child.pid}` : `agent-cli PID ${child.pid} did not exit after termination`;
+            const error = new AgentProcessError(message, "AgentProcessExitUnconfirmed");
+            reject(error);
+            abort.abort(error);
+          }, terminateTree ? WINDOWS_TREE_TIMEOUT_MS : SIGNAL_TIMEOUT_MS);
+          if (!terminateTree) forceTimer = setTimeout(() => {
+            try { child.kill("SIGKILL"); } catch (error) { reject(error); }
+          }, 1_500);
+        });
+        const tree = terminateTree?.(child.pid!, acknowledgedChild === child, abort.signal);
+        if (!terminateTree) child.kill("SIGTERM");
+        // The process query and the parent exit event can complete in either order.
+        const [cleanExit, result] = await Promise.race([Promise.all([parent, tree]), timeout]);
+        if (result?.taskkillError) {
+          if (!cleanExit) throw result.taskkillError;
+          this.logger.warn("agent_cli_exit_confirmed_after_taskkill_failure", { pid: child.pid, error: result.taskkillError });
+        }
+      } catch (cause) {
         const error = cause instanceof Error ? cause : new Error(String(cause));
         if (this.treeTermination) {
           // handleExit may already have released the parent. A failed tree kill
@@ -659,20 +712,30 @@ export class ProcessAgentRuntime implements DirectAgentRuntime {
           this.setStatus("error", error.message);
         }
         throw error;
+      } finally {
+        clearTimeout(deadline);
+        clearTimeout(forceTimer);
+        child.off("exit", exited);
       }
       this.treeTermination = undefined;
     }
     // The exit handler may already have released this child. Do not advance the
     // generation twice or discard a replacement process while finishing cleanup.
     if (this.child !== child) return;
+    this.releaseChild(new AgentProcessError("agent-cli stopped", "AgentProcessStopped"));
+  }
+
+  private releaseChild(error: Error): void {
     this.child = undefined;
+    this.hostMcp?.dispose();
+    this.hostMcp = undefined;
     this.generation += 1;
     this.notifications = Promise.resolve();
     this.stdout?.close();
     this.stderr?.close();
     this.stdout = undefined;
     this.stderr = undefined;
-    this.rejectPending(new AgentProcessError("agent-cli stopped", "AgentProcessStopped"));
+    this.rejectPending(error);
   }
 
   private rejectPending(error: Error): void {

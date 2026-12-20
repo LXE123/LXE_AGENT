@@ -26,7 +26,6 @@ const runtimeInputFields = [
   ["LXE_DESKTOP_RG_PATH", "rg_path"],
   ["LXE_DESKTOP_FD_PATH", "fd_path"],
   ["LXE_DESKTOP_LARK_CLI_PATH", "lark_cli_path"],
-  ["LXE_DESKTOP_EXIFTOOL_ROOT", "exiftool_root"],
   ["LXE_DESKTOP_OFFICE_ROOT", "office_root"],
 ] as const;
 
@@ -39,7 +38,6 @@ export interface DesktopRuntimeInputs {
   ripgrepExecutable: string;
   fdExecutable: string;
   larkCliExecutable: string;
-  exifToolRoot: string;
   officeRoot: string;
 }
 
@@ -142,7 +140,6 @@ export const resolveDesktopRuntimeInputs = (
     ripgrepExecutable: values.rg_path,
     fdExecutable: values.fd_path,
     larkCliExecutable: values.lark_cli_path,
-    exifToolRoot: values.exiftool_root,
     officeRoot: values.office_root,
   };
 };

@@ -1,7 +1,10 @@
-import { Plus, Plug } from "lucide-react";
+import { Notice } from "../../shared/ui/notice";
+import { EmptyState } from "../../shared/ui/feedback";
+import { Button } from "../../shared/ui/button";
+import { Inbox, Plus, Plug } from "lucide-react";
 import { useState } from "react";
+import { ICON } from "../../shared/icon-size";
 import type { McpServerPayload } from "../../api/payloads";
-import { EmptyState } from "../../shared/components";
 import { useUiText } from "../../shared/i18n";
 import { McpAddForm } from "./add-server-form";
 
@@ -19,7 +22,7 @@ function McpServerRow({
   return (
     <article className="connection-row">
       <div className="connection-row-main">
-        <span className="connection-row-icon"><Plug size={16} /></span>
+        <span className="connection-row-icon"><Plug size={ICON.md} /></span>
         <div className="connection-row-copy">
           <strong>{title}</strong>
           {title !== server.name && <span>{server.name}</span>}
@@ -29,15 +32,14 @@ function McpServerRow({
         <span>{server.transport || t.common.unknown}</span>
       </div>
       <div className="mcp-row-actions">
-        <button
+        <Button
           aria-label={`${server.enabled ? t.tools.disable : t.tools.enable} ${title}`}
           className={server.enabled ? "mcp-toggle on" : "mcp-toggle"}
           disabled={saving}
           onClick={() => onToggle(server)}
-          type="button"
         >
           {saving ? t.tools.saving : server.enabled ? t.tools.disable : t.tools.enable}
-        </button>
+        </Button>
       </div>
     </article>
   );
@@ -65,10 +67,10 @@ export function McpServicesView({
             <h3>{t.mcp.title}</h3>
             <p>{t.mcp.description}</p>
           </div>
-          <button type="button" className="mcp-primary" onClick={() => setAdding(true)}><Plus size={16} />{t.mcp.add}</button>
+          <Button variant="primary" icon={Plus} className="mcp-primary" onClick={() => setAdding(true)}>{t.mcp.add}</Button>
         </div>
         {mcpError ? (
-          <EmptyState label={t.common.errorPrefix(t.errors.api, mcpError)} />
+          <Notice tone="danger">{t.common.errorPrefix(t.errors.api, mcpError)}</Notice>
         ) : mcpServers.length ? (
           <div className="connection-list">
             {mcpServers.map((server) => (
@@ -81,7 +83,7 @@ export function McpServicesView({
             ))}
           </div>
         ) : (
-          <EmptyState label={t.tools.noServers} />
+          <EmptyState icon={Inbox}>{t.tools.noServers}</EmptyState>
         )}
       </section>
     </div>

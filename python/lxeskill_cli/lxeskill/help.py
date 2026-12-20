@@ -14,7 +14,7 @@ BUILTINS = {
     "list": ("查看可用命令及结构化定义", "lxeskill list"),
     "describe": ("查询指定命令的结构化定义", "lxeskill describe <完整命令>"),
     "datasets list": ("查看数据集目录", "lxeskill datasets list"),
-    "doctor": ("检查命令与 Skill 契约", "lxeskill doctor"),
+    "doctor": ("检查命令目录结构", "lxeskill doctor"),
     "cloud-context": ("查看云端身份与授权范围", "lxeskill cloud-context [--server <URL>]"),
     "cloud-status": ("检查云端接入状态", "lxeskill cloud-status [--server <URL>]"),
 }

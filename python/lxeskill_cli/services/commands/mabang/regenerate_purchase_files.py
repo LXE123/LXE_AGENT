@@ -6,6 +6,7 @@ from typing import Any, Mapping
 from urllib.parse import quote
 
 from services.commands._shared.json_cli import exception_text as _exception_text
+from services.commands.mabang import stock_artifact_workbooks
 from services.commands.mabang import erp_http
 from services.commands.mabang import erp_purchase_batch
 from services.commands.mabang import fill_purchase_contracts as contract_workbook
@@ -225,25 +226,37 @@ def run(arguments: dict[str, Any]) -> dict[str, Any]:
             snapshot,
             requested_batch_no=requested_batch_no,
         )
-        if contracts:
-            contract_workbook.validate_contract_template(
-                template_path,
-                [str(contract.get("supplier_name") or "") for contract in contracts],
+        stock_only = snapshot.get("inventory_deduction_mode") == "stock_only"
+        if stock_only:
+            formal = stock_artifact_workbooks.generate(snapshot, gross_margin=gross_margin, today=business_date)
+            contract_result = {"output_files": []}
+        else:
+            if contracts and not arguments.get("contract_template_xlsx"):
+                return {
+                    "success": False,
+                    "error": {"code": "input_required", "message": "正式合同需要采购合同模板"},
+                    "recovery": {"next_action": "ask_user_to_upload_file", "field": "contract_template_xlsx",
+                                 "accepted_extensions": [".xlsx"], "instruction": "请上传采购合同模板汇总。"},
+                }
+            if contracts:
+                contract_workbook.validate_contract_template(
+                    template_path,
+                    [str(contract.get("supplier_name") or "") for contract in contracts],
+                )
+            generated, request_payload, erp_result = (
+                workbooks.generate_purchase_batch_workbooks_from_snapshot(
+                    snapshot,
+                    gross_margin=gross_margin,
+                    today=business_date,
+                )
             )
-        generated, request_payload, erp_result = (
-            workbooks.generate_purchase_batch_workbooks_from_snapshot(
-                snapshot,
-                gross_margin=gross_margin,
-                today=business_date,
+            formal, contract_result = workbooks.render_formal_purchase_artifacts(
+                generated,
+                erp_result,
+                request_payload=request_payload,
+                contract_template_xlsx=template_path,
+                business_date=business_date,
             )
-        )
-        formal, contract_result = workbooks.render_formal_purchase_artifacts(
-            generated,
-            erp_result,
-            request_payload=request_payload,
-            contract_template_xlsx=template_path,
-            business_date=business_date,
-        )
         contract_outputs, contract_paths = _contract_outputs(
             contracts,
             contract_result,
@@ -264,7 +277,8 @@ def run(arguments: dict[str, Any]) -> dict[str, Any]:
             "version_no": version_no,
             "business_date": business_date.isoformat(),
             "gross_margin": formal.get("gross_margin") or gross_margin,
-            "contract_template_xlsx": str(template_path),
+            "contract_template_xlsx": "" if stock_only else str(template_path),
+            **({"unused_assets": ["contract_template_xlsx"]} if stock_only else {}),
             "artifact_summary": {
                 "delivery_count": len(list(formal.get("delivery_nos") or [])),
                 "restock_count": len(restock_paths),

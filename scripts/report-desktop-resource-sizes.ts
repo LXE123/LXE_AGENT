@@ -16,7 +16,7 @@ export interface SizeSummary {
 }
 
 export interface DesktopResourceSizeReport {
-  schema_version: 2;
+  schema_version: 3;
   platform: "win32-x64";
   root: string;
   total: SizeSummary;
@@ -43,9 +43,6 @@ export interface DesktopResourceSizeReport {
         total: SizeSummary;
         ripgrep: SizeSummary;
         fd: SizeSummary;
-        exiftool: SizeSummary;
-        exiftool_executable: SizeSummary;
-        exiftool_support: SizeSummary;
       };
     };
     dashboard: SizeSummary;
@@ -107,7 +104,7 @@ export const createDesktopResourceSizeReport = (unpackedRoot: string): DesktopRe
   const total = summarizePath(root);
   const runtime = summarizePath(runtimeRoot);
   return {
-    schema_version: 2,
+    schema_version: 3,
     platform: "win32-x64",
     root,
     total,
@@ -142,9 +139,6 @@ export const createDesktopResourceSizeReport = (unpackedRoot: string): DesktopRe
           total: summarizePath(join(runtimeRoot, "tools")),
           fd: summarizePath(join(runtimeRoot, "tools", "fd.exe")),
           ripgrep: summarizePath(join(runtimeRoot, "tools", "rg.exe")),
-          exiftool: summarizePath(join(runtimeRoot, "tools", "exiftool")),
-          exiftool_executable: summarizePath(join(runtimeRoot, "tools", "exiftool", "exiftool.exe")),
-          exiftool_support: summarizePath(join(runtimeRoot, "tools", "exiftool", "exiftool_files")),
         },
       },
       dashboard: summarizePath(join(resourcesRoot, "dashboard")),
@@ -169,10 +163,6 @@ export const assertPackagedDesktopResources = (report: DesktopResourceSizeReport
     failures.push(
       `Playwright driver contains a duplicate Node runtime (${playwrightDriverNode.mib} MiB)`,
     );
-  }
-  const tools = report.resources.runtime.tools;
-  if (tools.exiftool_executable.files !== 1 || tools.exiftool_support.files === 0) {
-    failures.push("ExifTool executable or exiftool_files support directory is missing");
   }
   if (failures.length > 0) {
     throw new Error(`Packaged desktop resource validation failed: ${failures.join("; ")}`);

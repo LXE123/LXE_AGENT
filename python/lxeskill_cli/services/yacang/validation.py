@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from openpyxl import load_workbook
-from shared.filesystem import filesystem_path
+from shared.filesystem import open_file
 
 from services.yacang.errors import YacangError, safe_remote_detail
 
@@ -31,7 +31,7 @@ def _workbook_rows(path: Path, stage: str, diagnostic):
     # iterator can otherwise retain a ZipExtFile after workbook.close().
     with ExitStack() as stack:
         try:
-            source = stack.enter_context(filesystem_path(path).open("rb"))
+            source = stack.enter_context(open_file(path, "rb"))
             workbook = load_workbook(source, read_only=True, data_only=True)
         except Exception as exc:
             raise YacangError(stage, f"{type(exc).__name__}: {diagnostic(exc)}") from exc

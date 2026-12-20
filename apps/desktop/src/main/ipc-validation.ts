@@ -5,8 +5,6 @@ import type {
   DesktopLocalModelCredentialInput,
   DesktopModelProvider,
   DesktopSetupInput,
-  DesktopSyntheticPerformerSourceKind,
-  DesktopSyntheticPerformerTaskInput,
 } from "@lxe/desktop-protocol";
 import { parseDashboardRpcCall } from "@lxe/desktop-protocol";
 
@@ -16,6 +14,34 @@ const objectValue = (value: unknown, label: string): Record<string, unknown> => 
   }
   return value as Record<string, unknown>;
 };
+
+export function conversationFileDialogOptions(value: unknown = {}): Electron.OpenDialogOptions {
+  const input = objectValue(value, "Conversation file picker options");
+  const prototype = Object.getPrototypeOf(input);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new Error("Conversation file picker options must be a plain object");
+  }
+  for (const key of Object.keys(input)) {
+    if (key !== "extensions" && key !== "multiple") throw new Error(`Unknown conversation file picker option: ${key}`);
+  }
+  if ("multiple" in input && typeof input.multiple !== "boolean") {
+    throw new Error("multiple must be a boolean");
+  }
+  const options: Electron.OpenDialogOptions = {
+    properties: input.multiple === false ? ["openFile"] : ["openFile", "multiSelections"],
+  };
+  if ("extensions" in input) {
+    const { extensions } = input;
+    if (!Array.isArray(extensions) || extensions.length > 20) throw new Error("extensions must be an array of at most 20 items");
+    for (const extension of extensions) {
+      if (typeof extension !== "string" || !/^[a-z0-9]+$/.test(extension)) {
+        throw new Error("Each file extension must use lowercase letters and digits only");
+      }
+    }
+    if (extensions.length) options.filters = [{ name: "支持的文件", extensions }];
+  }
+  return options;
+}
 
 const boundedText = (value: unknown, label: string, maximum: number): string => {
   if (value === undefined) return "";
@@ -28,45 +54,6 @@ export function validateEnrollmentId(value: unknown): string {
   const enrollmentId = boundedText(value, "Enrollment ID", 128);
   if (!/^[A-Za-z0-9-]+$/u.test(enrollmentId)) throw new Error("Enrollment ID is invalid");
   return enrollmentId;
-}
-
-export function validateSyntheticPerformerId(value: unknown): string {
-  const identifier = boundedText(value, "Synthetic performer identifier", 128);
-  if (!/^[A-Za-z0-9-]+$/u.test(identifier)) {
-    throw new Error("Synthetic performer identifier is invalid");
-  }
-  return identifier;
-}
-
-export function validateSyntheticPerformerSourceKind(
-  value: unknown,
-): DesktopSyntheticPerformerSourceKind {
-  if (value !== "files" && value !== "folder") {
-    throw new Error("Synthetic performer source kind is unsupported");
-  }
-  return value;
-}
-
-export function validateSyntheticPerformerTaskInput(
-  value: unknown,
-): DesktopSyntheticPerformerTaskInput {
-  const input = objectValue(value, "Synthetic performer task input");
-  const selectionId = validateSyntheticPerformerId(input.selection_id);
-  if (typeof input.recursive !== "boolean") {
-    throw new Error("Synthetic performer recursive flag must be a boolean");
-  }
-  if (input.action === "scan") {
-    return { action: "scan", selection_id: selectionId, recursive: input.recursive };
-  }
-  if (input.action === "apply") {
-    return {
-      action: "apply",
-      selection_id: selectionId,
-      output_id: validateSyntheticPerformerId(input.output_id),
-      recursive: input.recursive,
-    };
-  }
-  throw new Error("Synthetic performer task action is unsupported");
 }
 
 export function validateCloudActivationInput(value: unknown): DesktopCloudActivationInput {
@@ -194,7 +181,8 @@ export function validateLocalModelCredentialInput(value: unknown): DesktopLocalM
   const input = objectValue(value, "Local model credential input");
   const apiKey = boundedText(input.api_key, "Model API key", 16_384);
   if (!apiKey) throw new Error("Model API key is required");
-  return { provider: validateModelProvider(input.provider), api_key: apiKey };
+  const provider = validateModelProvider(input.provider);
+  return { provider, api_key: apiKey, ...(provider === "bailian" && { workspace_id: boundedText(input.workspace_id, "Bailian workspace ID", 63) }) };
 }
 
 

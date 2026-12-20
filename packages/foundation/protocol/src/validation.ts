@@ -22,14 +22,14 @@ export const validateDesktopStreamBatchRequest: ValidateFunction<DesktopStreamBa
 // Diagnostic validators select the same schema branches by their actual discriminants.
 // They run only after a rejected batch, without relying on oneOf array positions.
 const mutationBranches = commonSchema.$defs.DesktopStreamMutation.oneOf;
-const partBranches = commonSchema.$defs.TurnProcessPart.oneOf;
+const itemBranches = commonSchema.$defs.ConversationItem.oneOf;
 const kindSelector = {
   type: "object", required: ["kind"],
   properties: { kind: { enum: mutationBranches.map((branch) => branch.properties.kind.const) } },
 };
-const typeSelector = {
-  type: "object", required: ["type"],
-  properties: { type: { enum: partBranches.map((branch) => branch.properties.type.const) } },
+const itemSelector = {
+  type: "object", required: ["kind"],
+  properties: { kind: { enum: itemBranches.map((branch) => branch.properties.kind.const) } },
 };
 const diagnosticValidators = new Map<string, ValidateFunction>();
 function addDiagnosticValidator(key: string, schema: object): void {
@@ -40,11 +40,11 @@ function addDiagnosticValidator(key: string, schema: object): void {
 addDiagnosticValidator("unknown", kindSelector);
 for (const branch of mutationBranches) {
   const kind = branch.properties.kind.const;
-  if ("part" in branch.properties) {
-    addDiagnosticValidator(kind, { ...branch, properties: { ...branch.properties, part: typeSelector } });
-    for (const part of partBranches) {
-      addDiagnosticValidator(`${kind}-${part.properties.type.const}`, {
-        ...branch, properties: { ...branch.properties, part },
+  if ("item" in branch.properties) {
+    addDiagnosticValidator(kind, { ...branch, properties: { ...branch.properties, item: itemSelector } });
+    for (const item of itemBranches) {
+      addDiagnosticValidator(`${kind}-${item.properties.kind.const}`, {
+        ...branch, properties: { ...branch.properties, item },
       });
     }
   } else addDiagnosticValidator(kind, branch);
@@ -65,9 +65,9 @@ export function desktopStreamBatchValidationError(value: unknown): string {
     mutations.forEach((mutation, index) => {
       const object = asObject(mutation);
       const kind = typeof object?.kind === "string" ? object.kind : "";
-      const rawPartType = asObject(object?.part)?.type;
-      const partType = typeof rawPartType === "string" ? rawPartType : "";
-      const validator = diagnosticValidators.get(`${kind}-${partType}`)
+      const rawItemKind = asObject(object?.item)?.kind;
+      const itemKind = typeof rawItemKind === "string" ? rawItemKind : "";
+      const validator = diagnosticValidators.get(`${kind}-${itemKind}`)
         ?? diagnosticValidators.get(kind) ?? diagnosticValidators.get("unknown")!;
       if (!validator(mutation)) {
         relevant.push(...(validator.errors ?? []).map((error) => ({

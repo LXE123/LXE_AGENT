@@ -867,6 +867,7 @@ export class ContextPipeline {
     userIdentity?: RuntimeProviderUserIdentity;
     trigger?: "pre_call" | "overflow" | "post_turn";
     additionalContextTokens?: number;
+    onCompactionStart?: () => void | Promise<void>;
   }): Promise<ContextCompactionResult> {
     const trigger = params.trigger ?? "pre_call";
     const sanitized = sanitizeMessagesForProvider(params.messages);
@@ -908,6 +909,7 @@ export class ContextPipeline {
     systemPrompt: string;
     signal: AbortSignal;
     userIdentity?: RuntimeProviderUserIdentity;
+    onCompactionStart?: () => void | Promise<void>;
   }): Promise<ContextCompactionResult> {
     return this.prepare({
       ...params,
@@ -926,6 +928,7 @@ export class ContextPipeline {
     userIdentity?: RuntimeProviderUserIdentity;
     trigger: "pre_call" | "overflow" | "post_turn";
     beforeTokens: number;
+    onCompactionStart?: () => void | Promise<void>;
   }): Promise<ContextCompactionResult> {
     const usage = emptyUsage();
     let apiCalls = 0;
@@ -954,6 +957,7 @@ export class ContextPipeline {
             previousSummary: preparation.previousSummary,
             inheritedInventory: preparation.inheritedInventory,
           },
+          params.onCompactionStart,
         );
         apiCalls += history.attempts;
         if (!history.text) {
@@ -969,6 +973,7 @@ export class ContextPipeline {
         params.signal,
         usage,
         params.userIdentity ? { userIdentity: params.userIdentity } : {},
+        apiCalls === 0 ? params.onCompactionStart : undefined,
       );
       apiCalls += turnPrefix.attempts;
       if (!turnPrefix.text) {
@@ -1005,6 +1010,7 @@ export class ContextPipeline {
         previousSummary: preparation.previousSummary,
         inheritedInventory: preparation.inheritedInventory,
       },
+      params.onCompactionStart,
     );
     apiCalls += history.attempts;
     if (!history.text) {
@@ -1037,6 +1043,7 @@ export class ContextPipeline {
       previousSummary?: string;
       inheritedInventory?: FileInventory;
     } = {},
+    onCompactionStart?: () => void | Promise<void>,
   ): Promise<{ text: string; attempts: number; fileInventory: FileInventory; error?: string }> {
     const prepared = prepareSummaryMessages(
       messages,
@@ -1056,6 +1063,10 @@ export class ContextPipeline {
     const maxOutputTokens = Math.max(1, Math.floor(this.reserveTokens * (kind === "history" ? 0.8 : 0.5)));
     const maxAttempts = this.summaryMaxRetries + 1;
     let lastError = "";
+    if (onCompactionStart) {
+      signal.throwIfAborted();
+      await onCompactionStart();
+    }
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       if (signal.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
       let retryable = false;

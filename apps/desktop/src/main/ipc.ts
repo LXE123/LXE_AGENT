@@ -6,6 +6,7 @@ import { mkdirSync } from "node:fs";
 import { app, dialog, ipcMain, shell } from "electron";
 import type {
   DashboardRpcCall,
+  MediaSourceId,
   DashboardRpcOperation,
   DashboardRpcResult,
   DesktopCloudActivationInput,
@@ -14,8 +15,6 @@ import type {
   DesktopCloudState,
   DesktopHealth,
   DesktopInputAssetSlot,
-  DesktopVietnamSettingsState,
-  DesktopVietnamTemplateExportResult,
   DesktopAmazonV2Settings,
   DesktopInputAttachmentPayload,
   DesktopDraftAttachmentPayload,
@@ -23,18 +22,15 @@ import type {
   DesktopModelProvider,
   DesktopSetupInput,
   DesktopSetupState,
-  DesktopSyntheticPerformerOutputSelection,
-  DesktopSyntheticPerformerSourceKind,
-  DesktopSyntheticPerformerSourceSelection,
-  DesktopSyntheticPerformerTask,
-  DesktopSyntheticPerformerTaskInput,
 } from "@lxe/desktop-protocol";
 import { IPC_CHANNELS } from "../ipc-channels";
 import { workspaceDirectory } from "./workspace-directory";
+import { detectZiniaoApps } from "./config-store/ziniao-detect";
 import { WorkspaceApplications } from "./workspace-apps/service";
 import { bundleIconDataUrl } from "./workspace-apps/icons";
 import { readClipboardFilePaths } from "./conversations/clipboard-files";
 import {
+  conversationFileDialogOptions,
   validateDraftImagePreviewVariant,
   validateCloudActivationInput,
   validateCloudDestination,
@@ -43,9 +39,6 @@ import {
   validateLocalModelCredentialInput,
   validateModelProvider,
   validateSetupInput,
-  validateSyntheticPerformerId,
-  validateSyntheticPerformerSourceKind,
-  validateSyntheticPerformerTaskInput,
 } from "./ipc-validation";
 
 export interface DesktopIpcApplication {
@@ -66,11 +59,13 @@ export interface DesktopIpcApplication {
   getSetupState(): DesktopSetupState;
   getUsageBalance(): Promise<import("@lxe/desktop-protocol").DesktopUsageBalance>;
   saveSetup(input: DesktopSetupInput): Promise<DesktopSetupState>;
+  selectMediaSource(kind: MediaSourceId, source: "local" | "cloud"): Promise<DesktopSetupState>;
   saveLocalModelCredential(input: DesktopLocalModelCredentialInput): Promise<DesktopSetupState>;
   deleteLocalModelCredential(provider: DesktopModelProvider): Promise<DesktopSetupState>;
   previewCloudEnrollment(filePath: string): DesktopCloudEnrollmentSelection;
   activateCloudEnrollment(input: DesktopCloudActivationInput): Promise<DesktopCloudState>;
   prepareCloudDependencies(): Promise<DesktopCloudState>;
+  account: Pick<import("./feishu-account").FeishuAccount, "current" | "signIn" | "cancel" | "signOut">;
   getCloudState(): DesktopCloudState;
   clearCloudModelCache(): Promise<DesktopCloudState>;
   refreshCloudContext(): Promise<DesktopCloudState>;
@@ -79,23 +74,10 @@ export interface DesktopIpcApplication {
   openCloudDestination(destination: DesktopCloudDestination): Promise<void>;
   logsDirectory: string;
   applyAppearance(appearance: "system" | "light" | "dark"): void;
-  registerSyntheticPerformerSources(
-    kind: DesktopSyntheticPerformerSourceKind,
-    paths: string[],
-  ): DesktopSyntheticPerformerSourceSelection;
-  registerSyntheticPerformerOutput(path: string): DesktopSyntheticPerformerOutputSelection;
-  startSyntheticPerformerTask(input: DesktopSyntheticPerformerTaskInput): DesktopSyntheticPerformerTask;
-  getSyntheticPerformerTask(): DesktopSyntheticPerformerTask | null;
-  cancelSyntheticPerformerTask(taskId: string): Promise<DesktopSyntheticPerformerTask | null>;
-  syntheticPerformerOutputPath(taskId: string): string;
   listInputAssets(): Promise<DesktopInputAssetSlot[]>;
   inputAssetSlotDirectory(slot: string): Promise<string>;
-  getVietnamSettings(): Promise<DesktopVietnamSettingsState>;
-  saveVietnamParameters(input: unknown): Promise<DesktopVietnamSettingsState>;
   getAmazonV2Settings(): Promise<DesktopAmazonV2Settings>;
   saveAmazonV2Settings(input: unknown): Promise<DesktopAmazonV2Settings>;
-  installVietnamTemplate(sourcePath: string): Promise<DesktopVietnamSettingsState>;
-  exportVietnamTemplate(path: string): Promise<DesktopVietnamTemplateExportResult>;
   registerConversationFiles(paths: string[]): DesktopInputAttachmentPayload[];
   registerPastedConversationText(text: unknown, name: unknown): Promise<DesktopDraftAttachmentPayload>;
   registerPastedConversationFiles(input: unknown): DesktopDraftAttachmentPayload[];
@@ -180,6 +162,10 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
   });
   ipcMain.handle(IPC_CHANNELS.getWorkspaceApplications, (event, input: unknown) => { trustedWorkspaceSender(event); return workspaceApps.list(input); });
   ipcMain.handle(IPC_CHANNELS.openWorkspace, (event, directory: unknown, applicationId: unknown) => { trustedWorkspaceSender(event); return workspaceApps.open(directory, applicationId); });
+  ipcMain.handle(IPC_CHANNELS.detectZiniaoApps, (event) => {
+    if (!application.isTrustedFileSender(event)) throw new Error("ZiNiao detection requires the desktop main frame");
+    return detectZiniaoApps();
+  });
   ipcMain.handle(IPC_CHANNELS.selectZiniaoApp, async () => {
     const selection = await dialog.showOpenDialog({
       title: "选择紫鸟 APP",
@@ -208,6 +194,18 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
   ipcMain.handle(IPC_CHANNELS.activateCloudEnrollment, (_event, input: unknown) =>
     application.activateCloudEnrollment(validateCloudActivationInput(input)));
   ipcMain.handle(IPC_CHANNELS.prepareCloudDependencies, () => application.prepareCloudDependencies());
+  const accountHandlers = {
+    [IPC_CHANNELS.getAccount]: () => application.account.current(),
+    [IPC_CHANNELS.signInAccount]: () => application.account.signIn(),
+    [IPC_CHANNELS.cancelAccountLogin]: () => application.account.cancel(),
+    [IPC_CHANNELS.signOutAccount]: () => application.account.signOut(),
+  };
+  for (const [channel, handle] of Object.entries(accountHandlers)) {
+    ipcMain.handle(channel, event => {
+      if (!application.isTrustedFileSender(event)) throw new Error("Account access requires the desktop main frame");
+      return handle();
+    });
+  }
   ipcMain.handle(IPC_CHANNELS.getCloudState, () => application.getCloudState());
   ipcMain.handle(IPC_CHANNELS.clearCloudModelCache, () => application.clearCloudModelCache());
   ipcMain.handle(IPC_CHANNELS.refreshCloudContext, () => application.refreshCloudContext());
@@ -227,38 +225,21 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
   ipcMain.handle(IPC_CHANNELS.getUsageBalance, () => application.getUsageBalance());
   ipcMain.handle(IPC_CHANNELS.getSetupState, () => application.getSetupState());
   ipcMain.handle(IPC_CHANNELS.saveSetup, (_event, input: unknown) => application.saveSetup(validateSetupInput(input)));
+  ipcMain.handle(IPC_CHANNELS.selectMediaSource, (_event, kind: unknown, source: unknown) => {
+    if ((kind !== "image" && kind !== "openai_image" && kind !== "video") || (source !== "local" && source !== "cloud")) {
+      throw new Error("Invalid media source");
+    }
+    return application.selectMediaSource(kind, source);
+  });
   ipcMain.handle(IPC_CHANNELS.saveLocalModelCredential, (_event, input: unknown) =>
     application.saveLocalModelCredential(validateLocalModelCredentialInput(input)));
   ipcMain.handle(IPC_CHANNELS.deleteLocalModelCredential, (_event, provider: unknown) =>
     application.deleteLocalModelCredential(validateModelProvider(provider)));
-  ipcMain.handle(IPC_CHANNELS.selectSyntheticPerformerSources, async (_event, rawKind: unknown) => {
-    const kind = validateSyntheticPerformerSourceKind(rawKind);
-    const selection = await dialog.showOpenDialog({
-      title: kind === "folder" ? "选择媒体文件夹" : "选择图片或视频",
-      buttonLabel: "选择",
-      properties: kind === "folder" ? ["openDirectory"] : ["openFile", "multiSelections"],
-      ...(kind === "files" ? {
-        filters: [{ name: "图片和视频", extensions: ["jpg", "jpeg", "png", "mp4", "mov"] }],
-      } : {}),
-    });
-    return selection.canceled
-      ? null
-      : application.registerSyntheticPerformerSources(kind, selection.filePaths);
-  });
-  ipcMain.handle(IPC_CHANNELS.selectSyntheticPerformerOutput, async () => {
-    const selection = await dialog.showOpenDialog({
-      title: "选择合规媒体输出目录",
-      buttonLabel: "选择输出目录",
-      properties: ["openDirectory", "createDirectory"],
-    });
-    const path = selection.canceled ? undefined : selection.filePaths[0];
-    return path ? application.registerSyntheticPerformerOutput(path) : null;
-  });
-  ipcMain.handle(IPC_CHANNELS.selectConversationFiles, async () => {
+  ipcMain.handle(IPC_CHANNELS.selectConversationFiles, async (_event, input: unknown) => {
     const selection = await dialog.showOpenDialog({
       title: "选择对话文件",
       buttonLabel: "添加",
-      properties: ["openFile", "multiSelections"],
+      ...conversationFileDialogOptions(input),
     });
     return selection.canceled ? [] : application.registerConversationFiles(selection.filePaths);
   });
@@ -278,25 +259,7 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
   });
   ipcMain.handle(IPC_CHANNELS.discardConversationFiles, (_event, attachmentIds: unknown) =>
     application.discardConversationFiles(stringArray(attachmentIds, "attachment IDs")));
-  ipcMain.handle(IPC_CHANNELS.startSyntheticPerformerTask, (_event, input: unknown) =>
-    application.startSyntheticPerformerTask(validateSyntheticPerformerTaskInput(input)));
-  ipcMain.handle(IPC_CHANNELS.getSyntheticPerformerTask, () => application.getSyntheticPerformerTask());
-  ipcMain.handle(IPC_CHANNELS.cancelSyntheticPerformerTask, (_event, taskId: unknown) =>
-    application.cancelSyntheticPerformerTask(validateSyntheticPerformerId(taskId)));
-  ipcMain.handle(IPC_CHANNELS.openSyntheticPerformerOutput, async (_event, taskId: unknown) => {
-    const path = application.syntheticPerformerOutputPath(validateSyntheticPerformerId(taskId));
-    const error = await shell.openPath(path);
-    if (error) throw new Error(error);
-  });
   ipcMain.handle(IPC_CHANNELS.listInputAssets, () => application.listInputAssets());
-  ipcMain.handle(IPC_CHANNELS.getVietnamSettings, (event) => {
-    trustedWorkspaceSender(event);
-    return application.getVietnamSettings();
-  });
-  ipcMain.handle(IPC_CHANNELS.saveVietnamParameters, (event, input: unknown) => {
-    trustedWorkspaceSender(event);
-    return application.saveVietnamParameters(input);
-  });
   ipcMain.handle(IPC_CHANNELS.getAmazonV2Settings, (event) => {
     trustedWorkspaceSender(event);
     return application.getAmazonV2Settings();
@@ -307,25 +270,6 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
       throw new Error("peak_boost_enabled must be a boolean; peak_boost_days must be an integer between 0 and 120 when enabled, otherwise null is allowed");
     }
     return application.saveAmazonV2Settings(input);
-  });
-  ipcMain.handle(IPC_CHANNELS.uploadVietnamTemplate, async (event) => {
-    trustedWorkspaceSender(event);
-    const selection = await dialog.showOpenDialog({
-      title: "选择越南备货模板表", properties: ["openFile"],
-      filters: [{ name: "Excel 工作簿", extensions: ["xlsx"] }],
-    });
-    if (selection.canceled || !selection.filePaths[0]) return null;
-    return application.installVietnamTemplate(selection.filePaths[0]);
-  });
-  ipcMain.handle(IPC_CHANNELS.exportVietnamTemplate, async (event) => {
-    trustedWorkspaceSender(event);
-    const selection = await dialog.showSaveDialog({
-      defaultPath: "越南备货模板表.xlsx",
-      filters: [{ name: "Excel 工作簿", extensions: ["xlsx"] }],
-      properties: ["createDirectory", "showOverwriteConfirmation"],
-    });
-    if (selection.canceled || !selection.filePath) return null;
-    return application.exportVietnamTemplate(selection.filePath);
   });
   ipcMain.handle(IPC_CHANNELS.revealInputAssetSlot, async (_event, slot: unknown) => {
     const directory = await application.inputAssetSlotDirectory(inputAssetSlotId(slot));
@@ -339,8 +283,6 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
         && channel !== IPC_CHANNELS.cloudStateChanged
         && channel !== IPC_CHANNELS.conversationEvent
         && channel !== IPC_CHANNELS.dashboardInvalidated) {
-        // Event-only channels do not have invoke handlers.
-        if (channel === IPC_CHANNELS.syntheticPerformerTaskChanged) continue;
         ipcMain.removeHandler(channel);
       }
     }

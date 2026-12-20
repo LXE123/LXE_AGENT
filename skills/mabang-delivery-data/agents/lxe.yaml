@@ -1,0 +1,35 @@
+# 工作台「技能任务」的表单定义；执行方式见 SKILL.md 的「工作台任务」一节。
+version: 1
+tasks:
+  - id: delivery-csv
+    title: 获取发货单
+    summary: 输入 SP 单号，从马帮导出发货单 SKU CSV。
+    icon: file-spreadsheet
+    fields:
+      - id: delivery_no
+        label: SP 单号
+        type: text
+        multiple: true
+        pattern: '^SP\d+$'
+        placeholder: SP2600123456
+        required: true
+
+  - id: packing-list
+    title: 获取装箱数据
+    summary: 输入 SP 单号，导出 WMS 托运单装箱 Excel。
+    icon: package
+    fields:
+      - id: delivery_no
+        label: SP 单号
+        type: text
+        multiple: true
+        pattern: '^SP\d+$'
+        placeholder: SP2600123456
+        required: true
+      - id: split_mode
+        label: 拆分方式
+        type: choice
+        required: true
+        options:
+          - { value: auto, label: 自动拆分（超过 5 箱每 5 箱一份） }
+          - { value: original, label: 使用原始装箱数据，不拆分 }

@@ -4,7 +4,17 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./network/fetch": "./src/network/fetch.ts",
+    "./permissions/execution-paths": "./src/permissions/execution-paths.ts",
+    "./permissions/file-write-policy": "./src/permissions/file-write-policy.ts",
+    "./permissions/policy": "./src/permissions/policy.ts",
+    "./providers/local-auth": "./src/providers/local-auth.ts",
+    "./providers/model-image": "./src/providers/model-image.ts",
+    "./providers/provider-error-details": "./src/providers/provider-error-details.ts",
+    "./tooling/coding/path-policy": "./src/tooling/coding/path-policy.ts",
+    "./tooling/registry": "./src/tooling/registry.ts",
+    "./winhttp-worker": "./src/network/winhttp-worker.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -12,11 +22,13 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.111.0",
+    "@earendil-works/pi-codemode": "1.10.0",
     "@lxe/core": "workspace:*",
     "@lxe/protocol": "workspace:*",
     "@modelcontextprotocol/client": "2.3.1",
     "eventsource-parser": "3.1.0",
     "iconv-lite": "0.7.3",
+    "koffi": "3.1.1",
     "openai": "7.4.0",
     "undici": "7.28.0",
     "yaml": "2.8.1"

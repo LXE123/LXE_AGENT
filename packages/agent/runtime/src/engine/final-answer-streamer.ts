@@ -1,15 +1,18 @@
 import { randomUUID } from "node:crypto";
 import type {
+  ConversationItem,
   DesktopStreamBatchRequest,
   DesktopStreamMutation,
   DisplayMetrics,
   EmitRequest,
+  JsonObject,
   ToolStep,
   TurnDisplayPhase,
   TurnProcessPart,
 } from "@lxe/protocol";
+import { conversationToolId, conversationToolStep, conversationUserItem, publicMessage, textPresentation } from "../display/conversation-projection";
 import { buildToolDisplayStep, type ToolDisplayOutput } from "../tooling/tool-display";
-import type { AssistantMessageEvent, ToolCallBlock } from "./types";
+import type { AssistantMessage, AssistantMessageEvent, MessageWriteReceipt, RuntimeMessage, ToolCallBlock } from "./types";
 
 interface StreamSnapshot {
   content: string;
@@ -83,6 +86,11 @@ export class FinalAnswerStreamer {
   private deltaFailed = false;
   private terminal = false;
   private pending: Promise<void> | undefined;
+  private revision = 0;
+  private persistedRevision?: number;
+  private readonly itemOrigins = new Map<string, Pick<ConversationItem, "display_group_id" | "created_at">>();
+  private generationHasCalls = false;
+  private generationStopReason: string | undefined;
   private batchDirty = false;
   private queuedMutations: DesktopStreamMutation[] = [];
   private readonly startedAt: number;
@@ -113,6 +121,7 @@ export class FinalAnswerStreamer {
       return;
     }
     if (event.type === "error") {
+      this.generationStopReason = event.reason;
       for (const id of this.generationPartIds) {
         const part = this.processPart(id);
         if (part && part.type !== "tool") {
@@ -126,11 +135,7 @@ export class FinalAnswerStreamer {
       return;
     }
     if (event.type === "done") {
-      for (const [index, block] of event.message.content.entries()) {
-        if (block.type === "text" || block.type === "thinking") {
-          this.reconcilePart(block.type, `${event.message.id}:${index}`, block.type === "text" ? block.text : block.thinking);
-        }
-      }
+      this.reconcileGeneration(event.message);
       return;
     }
     const id = `${event.partial.id}:${event.contentIndex}`;
@@ -156,8 +161,50 @@ export class FinalAnswerStreamer {
         return this.pushDelta({ thinking: event.delta });
       case "text_end": this.reconcilePart("text", id, event.content); return;
       case "thinking_end": this.reconcilePart("thinking", id, event.content); return;
-      case "toolcall_start": case "toolcall_delta": case "toolcall_end": return;
+      case "toolcall_start": case "toolcall_delta": case "toolcall_end": this.generationHasCalls = true; return;
     }
+  }
+
+  reconcileGeneration(message: AssistantMessage): void {
+    this.generationHasCalls = message.content.some(block => block.type === "tool_call");
+    this.generationStopReason = message.stopReason;
+    for (const [index, block] of message.content.entries()) {
+      if (block.type !== "thinking" && block.type !== "text") continue;
+      const id = `${message.id}:${index}`;
+      const full = block.type === "text" ? block.text : block.thinking;
+      const part = this.processPart(id);
+      if (part?.type !== block.type || part.status !== "completed" || part.text !== full) this.reconcilePart(block.type, id, full);
+      const thinking = this.processPart(id);
+      if (block.type === "thinking" && block.redacted && thinking?.type === "thinking" && !thinking.redacted_count) {
+        thinking.redacted_count = 1;
+        this.redactedThinkingCount++;
+        this.queuePartUpdated(thinking);
+      }
+    }
+  }
+
+  messagePersisted(message: RuntimeMessage, reason: string, receipt: MessageWriteReceipt): void {
+    if (!this.options.emitDesktopBatch) return;
+    this.persistedRevision = receipt.persisted_revision;
+    if (message.role === "user" && (reason === "turn_input" || reason === "steering")) {
+      const item = conversationUserItem(publicMessage(message as unknown as JsonObject), {
+        id: `${receipt.display_group_id}:0`, display_group_id: receipt.display_group_id, turn_id: this.options.turnId,
+        created_at: receipt.created_at, revision: ++this.revision,
+      }, reason === "steering");
+      this.queuedMutations.push({ kind: "item_upsert", item });
+    } else if (message.role === "assistant" && "id" in message) {
+      for (const [index, block] of message.content.entries()) {
+        const partIndex = reason === "assistant_partial" && typeof block.contentIndex === "number" ? block.contentIndex : index;
+        const id = block.type === "tool_call" ? conversationToolId(this.options.turnId, block.id) : `${message.id}:${partIndex}`;
+        this.itemOrigins.set(id, { display_group_id: receipt.display_group_id, created_at: receipt.created_at });
+        const part = this.processPart(id);
+        if (part) {
+          if (part.type !== "tool" && (message.stopReason === "aborted" || message.stopReason === "error")) part.status = "error";
+          this.queuePartUpdated(part);
+        }
+      }
+    }
+    this.scheduleDelta();
   }
 
   private reconcilePart(kind: "text" | "thinking", id: string, full: string): void {
@@ -179,7 +226,9 @@ export class FinalAnswerStreamer {
     this.terminalUsageDirty = false;
     if (this.terminal) {
       await this.pending;
-      await this.emitFrame(this.displayStatus === "error" ? "error" : "final");
+      const state = this.displayStatus === "error" ? "error" : "final";
+      if (this.options.emitDesktopBatch) await this.emitDesktopBatch(state);
+      else await this.emitFrame(state);
     } else this.scheduleDelta();
   }
 
@@ -222,13 +271,19 @@ export class FinalAnswerStreamer {
     this.setDisplayPhase("preparing_context");
   }
 
+  async startCompactingContext(): Promise<void> {
+    this.setDisplayPhase("compacting_context");
+  }
+
   async startWaitingModel(): Promise<void> {
     this.completeOpenParts();
     this.generationPartIds = [];
+    this.generationHasCalls = false;
+    this.generationStopReason = undefined;
     this.setDisplayPhase("waiting_model");
   }
 
-  completeModelResponse(content: string, terminal: boolean): void {
+  completeModelResponse(content: string, terminal: boolean, messageId?: string): void {
     if (this.terminal) return;
     this.completeOpenParts();
     const textParts = this.generationPartIds
@@ -236,19 +291,21 @@ export class FinalAnswerStreamer {
       .filter((part): part is Extract<TurnProcessPart, { type: "text" }> => part?.type === "text");
     const canonical = String(content ?? "");
     if (canonical && textParts.length === 0) {
-      const partId = randomUUID();
+      const partId = `${messageId || this.options.turnId}:0`;
       this.addPart({
         type: "text",
         part_id: partId,
         sequence: this.processParts.length + 1,
         status: "completed",
-        presentation: terminal ? "final" : "process",
+        presentation: textPresentation(canonical, terminal, this.generationHasCalls, this.generationStopReason, this.displayStatus),
         text: canonical,
       });
       this.generationPartIds.push(partId);
-    } else if (terminal) {
+    } else {
       for (const part of textParts) {
-        part.presentation = "final";
+        const presentation = textPresentation(part.text, terminal, this.generationHasCalls, this.generationStopReason, this.displayStatus);
+        if (part.presentation === presentation) continue;
+        part.presentation = presentation;
         this.queuePartUpdated(part);
       }
     }
@@ -256,19 +313,20 @@ export class FinalAnswerStreamer {
   }
 
   async startToolPending(): Promise<void> {
-    if (this.terminal || this.toolSteps.length > 0 || this.options.toolUseMode === "off") return;
+    if (this.terminal || this.toolSteps.length > 0 || (this.options.toolUseMode === "off" && !this.options.emitDesktopBatch)) return;
     this.toolPending = true;
     this.scheduleDelta();
   }
 
   async pushToolStart(call: ToolCallBlock): Promise<void> {
-    if (this.terminal || this.options.toolUseMode === "off") return;
+    if (this.terminal || (this.options.toolUseMode === "off" && !this.options.emitDesktopBatch)) return;
     this.displayPhase = "running_tool";
     this.activeToolStartedAt.set(call.id, this.now());
     this.toolPending = false;
     // Same path treatment as the finished step, or the path visibly changes
     // under the reader the moment the call completes.
-    const step = buildToolDisplayStep(call.id, call.name, call.arguments, "running", 0, { showInput: this.options.showToolInput === true });
+    const step = this.options.emitDesktopBatch ? conversationToolStep(call.id, call.name, call.arguments, "running", 0)
+      : buildToolDisplayStep(call.id, call.name, call.arguments, "running", 0, { showInput: this.options.showToolInput === true });
     this.upsertTool(step);
     const partId = `tool:${call.id}`;
     this.toolPartIds.set(call.id, partId);
@@ -286,19 +344,18 @@ export class FinalAnswerStreamer {
     status: ToolStep["status"],
     durationMs: number,
     output?: ToolDisplayOutput,
+    desktopStep?: ToolStep,
   ): Promise<void> {
-    if (this.terminal || this.options.toolUseMode === "off") return;
+    if (this.terminal || (this.options.toolUseMode === "off" && !this.options.emitDesktopBatch)) return;
     this.toolPending = false;
     this.toolElapsedMs += Math.max(0, Math.trunc(durationMs));
     this.activeToolStartedAt.delete(call.id);
     if (status === "running") this.detachedToolIds.add(call.id);
     else this.detachedToolIds.delete(call.id);
-    const step = buildToolDisplayStep(call.id, call.name, call.arguments, status, durationMs, {
-      showResultDetails: this.options.toolUseMode === "full",
-      showInput: this.options.showToolInput === true,
-      ...(output?.image_view ? { image_view: output.image_view } : {}),
-      content: output?.content,
-    });
+    const step = this.options.emitDesktopBatch ? desktopStep ?? conversationToolStep(call.id, call.name, call.arguments, status, durationMs, output)
+      : buildToolDisplayStep(call.id, call.name, call.arguments, status, durationMs, {
+        ...output, showResultDetails: this.options.toolUseMode === "full", showInput: this.options.showToolInput === true,
+      });
     this.upsertTool(step);
     const part = this.processPart(this.toolPartIds.get(call.id) ?? "");
     if (part?.type === "tool") {
@@ -319,9 +376,16 @@ export class FinalAnswerStreamer {
     return this.close("final");
   }
 
-  async fail(content: string): Promise<boolean> {
+  async fail(content: string, receipt?: MessageWriteReceipt): Promise<boolean> {
     if (!this.content) this.content = String(content ?? "").trim();
     this.displayStatus = "error";
+    if (receipt) this.persistedRevision = receipt.persisted_revision;
+    if (content && this.options.emitDesktopBatch) {
+      const turn = this.options.turnId;
+      this.queuedMutations.push({ kind: "item_upsert", item: { kind: "error", message: content,
+        id: `error:${turn}`, turn_id: turn, display_group_id: receipt?.display_group_id ?? turn,
+        created_at: receipt?.created_at ?? this.now(), revision: ++this.revision } });
+    }
     return this.close("error");
   }
 
@@ -343,15 +407,22 @@ export class FinalAnswerStreamer {
     this.terminal = true;
     this.finishTimers();
     this.finalizeRunningTools();
+    if (this.displayStatus === "error" || this.displayStatus === "cancelled") {
+      for (const part of this.processParts) {
+        if (part.type === "text" && part.presentation === "final") {
+          part.presentation = textPresentation(part.text, true, false, undefined, this.displayStatus);
+          this.queuePartUpdated(part);
+        }
+      }
+    }
     await this.pending;
     if (this.options.emitDesktopBatch) {
-      if (!this.deltaFailed && (this.batchDirty || this.queuedMutations.length > 0)) {
-        await this.emitDesktopBatch(state);
-      }
-    } else if (!this.deltaFailed && this.snapshotKey() !== this.lastSent) {
+      return !this.deltaFailed && this.emitDesktopBatch(state);
+    }
+    if (!this.deltaFailed && this.snapshotKey() !== this.lastSent) {
       await this.emitFrame("delta");
     }
-    if (!this.options.emitDesktopBatch && this.deltaFailed && !this.delivered) return false;
+    if (this.deltaFailed && !this.delivered) return false;
     return this.emitFrame(state);
   }
 
@@ -394,9 +465,11 @@ export class FinalAnswerStreamer {
     this.queuedMutations = [];
     this.batchDirty = false;
     mutations.push({
-      kind: "stream_updated",
+      kind: "turn_updated",
+      ...(this.persistedRevision !== undefined ? { persisted_revision: this.persistedRevision } : {}),
+      revision: ++this.revision,
       state,
-      display_metrics: { ...this.snapshot().displayMetrics },
+      display_metrics: { ...this.displayMetrics() },
     });
     this.sequence += 1;
     this.lastAttemptAt = this.now();
@@ -475,19 +548,23 @@ export class FinalAnswerStreamer {
       toolElapsedMs: Math.max(0, Math.trunc(elapsed)),
       toolSteps: cloneSteps(this.toolSteps),
       processParts: cloneProcessParts(this.processParts),
-      displayMetrics: {
-        status: this.displayStatus,
-        phase: this.displayPhase,
-        elapsed_ms: Math.max(0, Math.trunc(this.now() - this.startedAt)),
-        model: String(this.options.model ?? ""),
-        input_tokens: this.inputTokens,
-        output_tokens: this.outputTokens,
-        cache_read_input_tokens: this.cacheReadInputTokens,
-        cache_creation_input_tokens: this.cacheCreationInputTokens,
-        context_tokens: this.contextTokens,
-        ...(this.contextSource ? { context_source: this.contextSource } : {}),
-        context_window_tokens: Math.max(0, Math.trunc(this.options.contextWindowTokens ?? 0)),
-      },
+      displayMetrics: this.displayMetrics(),
+    };
+  }
+
+  private displayMetrics(): DisplayMetrics {
+    return {
+      status: this.displayStatus,
+      phase: this.displayPhase,
+      elapsed_ms: Math.max(0, Math.trunc(this.now() - this.startedAt)),
+      model: String(this.options.model ?? ""),
+      input_tokens: this.inputTokens,
+      output_tokens: this.outputTokens,
+      cache_read_input_tokens: this.cacheReadInputTokens,
+      cache_creation_input_tokens: this.cacheCreationInputTokens,
+      context_tokens: this.contextTokens,
+      ...(this.contextSource ? { context_source: this.contextSource } : {}),
+      context_window_tokens: Math.max(0, Math.trunc(this.options.contextWindowTokens ?? 0)),
     };
   }
 
@@ -546,7 +623,7 @@ export class FinalAnswerStreamer {
   private endPart(type: "text" | "thinking", partId: string): void {
     const part = this.processPart(partId);
     if (part?.type === type) {
-      part.status = "completed";
+      if (part.status !== "error") part.status = "completed";
       this.queuePartUpdated(part);
     }
     if (type === "text" && this.activeTextPartId === partId) this.activeTextPartId = "";
@@ -609,22 +686,28 @@ export class FinalAnswerStreamer {
   private queuePartDelta(partId: string, delta: string): void {
     if (!this.options.emitDesktopBatch || !delta) return;
     const previous = this.queuedMutations.at(-1);
-    if (previous?.kind === "part_delta" && previous.part_id === partId && previous.field === "text") {
+    if (previous?.kind === "item_delta" && previous.item_id === partId && previous.field === "text") {
       previous.delta += delta;
+      previous.revision = ++this.revision;
       return;
     }
-    this.queuedMutations.push({ kind: "part_delta", part_id: partId, field: "text", delta });
+    this.queuedMutations.push({ kind: "item_delta", item_id: partId, revision: ++this.revision, field: "text", delta });
   }
 
   private queuePartUpdated(part: TurnProcessPart): void {
     if (!this.options.emitDesktopBatch) return;
-    const clone = cloneProcessParts([part])[0];
-    if (!clone) return;
+    const turn = this.options.turnId;
+    const id = part.type === "tool" ? conversationToolId(turn, part.tool_step.id) : part.part_id;
+    const origin = this.itemOrigins.get(id) ?? { display_group_id: turn, created_at: this.now() };
+    this.itemOrigins.set(id, origin);
+    const base = { id, ...origin, turn_id: turn, revision: ++this.revision };
+    const item: ConversationItem = part.type === "tool"
+      ? { ...base, kind: "tool", call_id: part.tool_step.id, tool: cloneStep(part.tool_step) }
+      : part.type === "thinking"
+      ? { ...base, kind: "thinking", text: part.text, status: part.status, redacted_count: part.redacted_count }
+      : { ...base, kind: "text", text: part.text, status: part.status, presentation: part.presentation };
     const previous = this.queuedMutations.at(-1);
-    if (previous?.kind === "part_updated" && previous.part.part_id === part.part_id) {
-      previous.part = clone;
-      return;
-    }
-    this.queuedMutations.push({ kind: "part_updated", part: clone });
+    if (previous?.kind === "item_upsert" && previous.item.id === id) previous.item = item;
+    else this.queuedMutations.push({ kind: "item_upsert", item });
   }
 }

@@ -15,7 +15,7 @@ export type DesktopAppearance = "light" | "dark";
  */
 export const DESKTOP_TITLEBAR_COLOURS: Record<DesktopAppearance, { color: string; symbolColor: string }> = {
   light: { color: "#f7f7f6", symbolColor: "#52514e" },
-  dark: { color: "#1a1a19", symbolColor: "#bfbdb5" },
+  dark: { color: "#1a1a19", symbolColor: "#a6a6a6" },
 };
 
 /** Native Windows caption buttons use the same chrome palette as the renderer. */

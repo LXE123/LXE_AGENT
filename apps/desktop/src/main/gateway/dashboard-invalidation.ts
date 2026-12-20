@@ -1,5 +1,6 @@
 import type {
   AgentEvent,
+  DashboardRpcCall,
   DashboardRpcOperation,
   DesktopDashboardDataDomain,
   DesktopDashboardInvalidation,
@@ -91,6 +92,12 @@ export class DashboardInvalidationBatcher {
     private readonly cancelSchedule: CancelSchedule = clearTimeout,
   ) {}
 
+  pushMutation(call: DashboardRpcCall): void {
+    // The write acknowledgement and session.changed can arrive in either order.
+    const ids = call.operation === "sessions.permission.set" ? [call.input.session_id] : [];
+    this.push(dashboardDomainsForMutation(call.operation), ids);
+  }
+
   push(domains: Iterable<DesktopDashboardDataDomain>, sessionIds: Iterable<string> = []): void {
     for (const domain of domains) this.domains.add(domain);
     for (const sessionId of sessionIds) {
@@ -111,10 +118,12 @@ export class DashboardInvalidationBatcher {
       this.timer = undefined;
     }
     this.revision += 1;
+    const domains = ALL_DASHBOARD_DATA_DOMAINS.filter((domain) => this.domains.has(domain));
     const invalidation: DesktopDashboardInvalidation = {
       revision: this.revision,
-      domains: ALL_DASHBOARD_DATA_DOMAINS.filter((domain) => this.domains.has(domain)),
-      session_ids: [...this.sessionIds],
+      domains,
+      // A session event in the same batch must not narrow a runtime restart.
+      session_ids: domains.length === ALL_DASHBOARD_DATA_DOMAINS.length ? [] : [...this.sessionIds],
     };
     this.domains.clear();
     this.sessionIds.clear();

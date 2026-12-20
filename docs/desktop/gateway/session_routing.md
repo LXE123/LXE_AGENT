@@ -82,12 +82,12 @@ Router 在 enqueue 前 upsert route；CardKit 创建后可 patch `platform_messa
 云端设备权限下发的 allowed skill types 和本地 connector enabled state 共同影响：
 
 - Runtime system prompt 中可见 skill。
-- 当前设备 skill scope 内允许执行的 catalog business commands。
+- 可随 Skill 激活的工具。
 - Dashboard skill catalog 与 connector 控件。
 
-这些变化从下一 turn 生效；正在运行的 turn 使用启动时固定的 exposure snapshot。
+正在运行的 turn 使用启动时固定的工具 exposure snapshot。
 
-Desktop Cloud 读取并验证设备权限，Gateway 只传递允许的 Skill 类型，不实例化 `SkillCatalog` 或 `ToolRegistry`。`agent-cli` 中的 `AgentRuntimeHost` 负责把 allowed types 与 Skill 启用状态 转成 Workspace skill scope、工具 exposure 和 `LXESKILL_SKILL_SCOPE`。
+Electron 从设备权限读取 `skill_type_catalog`，将完整目录保存在权限快照中。Dashboard 通过 Electron 读取服务器提供的类型名称，无目录时显示原始代码。Gateway 只将授权类型和目录里的 ID 传给 `agent-cli`。已登记类型需要对应授权，未登记类型按 `default` 判断。缺少目录时严格匹配原始类型，`*` 授权允许全部类型。运行外部命令时，`exec` 通过 `LXE_AGENT_SESSION_ID` 传入当前会话标识。
 
 ## 失败语义
 

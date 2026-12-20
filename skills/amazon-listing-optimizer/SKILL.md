@@ -1,11 +1,9 @@
 ---
 name: amazon-listing-optimizer
 description: Amazon.com listing analysis, autocomplete keyword research, and competitor discovery. Use when a user asks to score or improve an Amazon listing, research Amazon SEO keywords, inspect competing ASINs, or compare these results with Helium 10 or Jungle Scout.
-type: amazon_operations
-commands:
-  - lxeskill amazon listing analyze
-  - lxeskill amazon keywords research
-  - lxeskill amazon competitors research
+metadata:
+  name_zh: 亚马逊 Listing 优化
+  type: amazon_operations
 license: MIT
 ---
 

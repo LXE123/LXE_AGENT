@@ -44,15 +44,14 @@ describe("preload bridge", () => {
       "activateCloudEnrollment",
       "confirmCloudDevice", "refreshCloudContext", "clearCloudModelCache",
       "applyAppearance",
-      "cancelSyntheticPerformerTask",
       "deleteLocalModelCredential",
       "discardConversationFiles",
+      "getAccount", "signInAccount", "signOutAccount", "cancelAccountLogin",
       "getCloudState",
       "teamSkillsBrowser", "teamSkillsView", "teamSkillUseResult", "getAmazonV2Settings", "saveAmazonV2Settings",
       "getHealth",
       "getSetupState",
       "getUsageBalance",
-      "getSyntheticPerformerTask",
       "listInputAssets",
       "onCloudStateChanged",
       "onConversationEvent",
@@ -62,34 +61,27 @@ describe("preload bridge", () => {
       "onTeamSkillUse",
       "onSessionStatus",
       "onStatusChanged",
-      "onSyntheticPerformerTaskChanged",
       "openCloudDestination",
       "openLogsDirectory",
       "openWorkspace", "getWorkspaceApplications",
-      "openSyntheticPerformerOutput",
       "platform",
       "prepareCloudDependencies",
       "previewDraftConversationFile",
       "restartAgent",
       "retryCloudConnection",
       "revealInputAssetSlot",
-      "uploadVietnamTemplate",
-      "exportVietnamTemplate",
-      "getVietnamSettings",
-      "saveVietnamParameters",
       "saveLocalModelCredential",
       "saveSetup",
       "selectCloudEnrollment",
       "selectConversationFiles",
-      "selectSyntheticPerformerOutput",
-      "selectSyntheticPerformerSources",
+      "selectMediaSource",
       "selectWorkspace",
+      "detectZiniaoApps",
       "selectZiniaoApp",
       "selectZiniaoWebDriverDirectory",
       "stageDroppedConversationFiles",
       "stagePastedConversationFiles",
       "stagePastedConversationText",
-      "startSyntheticPerformerTask",
     ].sort());
     expect(bridge.desktop.platform).toBe("win32");
     await bridge.dashboard.call({ operation: "models.list", input: {} });
@@ -97,26 +89,19 @@ describe("preload bridge", () => {
     await bridge.desktop.deleteLocalModelCredential("deepseek");
     await bridge.desktop.selectCloudEnrollment();
     await bridge.desktop.activateCloudEnrollment({ enrollment_id: "enroll-123", password: "password-value" });
+    await bridge.desktop.selectMediaSource("openai_image", "cloud");
     await bridge.desktop.prepareCloudDependencies();
     await bridge.desktop.getCloudState();
     await bridge.desktop.retryCloudConnection();
     await bridge.desktop.openCloudDestination("erp_dashboard");
+    await bridge.desktop.detectZiniaoApps();
     await bridge.desktop.selectZiniaoApp();
     await bridge.desktop.selectZiniaoWebDriverDirectory();
     await bridge.desktop.openLogsDirectory();
     await bridge.desktop.applyAppearance("system");
     await bridge.desktop.getHealth();
-    await bridge.desktop.selectSyntheticPerformerSources("files");
-    await bridge.desktop.selectSyntheticPerformerOutput();
-    await bridge.desktop.startSyntheticPerformerTask({
-      action: "scan",
-      selection_id: "selection-1",
-      recursive: false,
-    });
-    await bridge.desktop.getSyntheticPerformerTask();
-    await bridge.desktop.cancelSyntheticPerformerTask("task-1");
-    await bridge.desktop.openSyntheticPerformerOutput("task-1");
     await bridge.desktop.selectConversationFiles();
+    await bridge.desktop.selectConversationFiles({ multiple: false, extensions: ["xlsx"] });
     await bridge.desktop.stageDroppedConversationFiles([new File(["hello"], "notes.txt")]);
     await bridge.desktop.discardConversationFiles(["attachment-1"]);
     await bridge.desktop.previewDraftConversationFile("attachment-1");
@@ -190,48 +175,24 @@ describe("preload bridge", () => {
     expect(revision).toBe(7);
     unsubscribeInvalidation();
     expect(listeners.has(IPC_CHANNELS.dashboardInvalidated)).toBe(false);
-    let mediaTaskId = "";
-    const unsubscribeMediaTask = bridge.desktop.onSyntheticPerformerTaskChanged((task) => {
-      mediaTaskId = task.task_id;
-    });
-    listeners.get(IPC_CHANNELS.syntheticPerformerTaskChanged)?.({}, {
-      task_id: "task-1",
-      action: "scan",
-      state: "running",
-      stage: "scan",
-      processed: 1,
-      total: 2,
-      current_file: "sample.jpg",
-      selection_id: "selection-1",
-      recursive: false,
-      items: [],
-      counts: {},
-      error: "",
-    });
-    expect(mediaTaskId).toBe("task-1");
-    unsubscribeMediaTask();
-    expect(listeners.has(IPC_CHANNELS.syntheticPerformerTaskChanged)).toBe(false);
     expect(invocations.map((item) => item.channel)).toEqual([
       IPC_CHANNELS.dashboardCall,
       IPC_CHANNELS.saveLocalModelCredential,
       IPC_CHANNELS.deleteLocalModelCredential,
       IPC_CHANNELS.selectCloudEnrollment,
       IPC_CHANNELS.activateCloudEnrollment,
+      IPC_CHANNELS.selectMediaSource,
       IPC_CHANNELS.prepareCloudDependencies,
       IPC_CHANNELS.getCloudState,
       IPC_CHANNELS.retryCloudConnection,
       IPC_CHANNELS.openCloudDestination,
+      IPC_CHANNELS.detectZiniaoApps,
       IPC_CHANNELS.selectZiniaoApp,
       IPC_CHANNELS.selectZiniaoWebDriverDirectory,
       IPC_CHANNELS.openLogsDirectory,
       IPC_CHANNELS.applyAppearance,
       IPC_CHANNELS.getHealth,
-      IPC_CHANNELS.selectSyntheticPerformerSources,
-      IPC_CHANNELS.selectSyntheticPerformerOutput,
-      IPC_CHANNELS.startSyntheticPerformerTask,
-      IPC_CHANNELS.getSyntheticPerformerTask,
-      IPC_CHANNELS.cancelSyntheticPerformerTask,
-      IPC_CHANNELS.openSyntheticPerformerOutput,
+      IPC_CHANNELS.selectConversationFiles,
       IPC_CHANNELS.selectConversationFiles,
       IPC_CHANNELS.stageDroppedConversationFiles,
       IPC_CHANNELS.discardConversationFiles,
@@ -240,22 +201,19 @@ describe("preload bridge", () => {
       IPC_CHANNELS.refreshCloudContext,
       IPC_CHANNELS.clearCloudModelCache,
     ]);
+    expect(invocations.filter(call => call.channel === IPC_CHANNELS.selectConversationFiles).map(call => call.arguments))
+      .toEqual([[], [{ multiple: false, extensions: ["xlsx"] }]]);
     expect(invocations.find(call => call.channel === IPC_CHANNELS.stageDroppedConversationFiles)?.arguments).toEqual([["/private/drop/notes.txt"]]);
     expect(invocations.find(call => call.channel === IPC_CHANNELS.discardConversationFiles)?.arguments).toEqual([["attachment-1"]]);
     expect(invocations.find(call => call.channel === IPC_CHANNELS.previewDraftConversationFile)?.arguments).toEqual(["attachment-1"]);
     expect(invocations[1]?.arguments).toEqual([{ provider: "deepseek", api_key: "local-key" }]);
     expect(invocations[2]?.arguments).toEqual(["deepseek"]);
+    expect(invocations.find(call => call.channel === IPC_CHANNELS.selectMediaSource)?.arguments).toEqual(["openai_image", "cloud"]);
     expect(invocations[4]?.arguments).toEqual([{ enrollment_id: "enroll-123", password: "password-value" }]);
     expect(invocations.find(call => call.channel === IPC_CHANNELS.openCloudDestination)?.arguments).toEqual(["erp_dashboard"]);
-    expect(invocations.find(call => call.channel === IPC_CHANNELS.startSyntheticPerformerTask)?.arguments).toEqual([{
-      action: "scan",
-      selection_id: "selection-1",
-      recursive: false,
-    }]);
     expect(invocations.find(call => call.channel === IPC_CHANNELS.applyAppearance)?.arguments).toEqual(["system"]);
   });
 });
-
 
 test("draft preview bridge forwards the registered ID and requested size only", async () => {
   const calls: unknown[][] = [];
@@ -302,21 +260,5 @@ test("workspace bridge forwards the directory and optional catalog ID without ch
     [IPC_CHANNELS.getWorkspaceApplications, { refresh: true }],
     [IPC_CHANNELS.openWorkspace, "/工作目录 & spaces", undefined],
     [IPC_CHANNELS.openWorkspace, "/工作目录 & spaces", "vscode"],
-  ]);
-});
-
-test("Vietnam template bridge sends no renderer source path or slot", async () => {
-  const calls: unknown[][] = [];
-  const bridge = createDesktopBridge({
-    invoke: async <T>(...args: unknown[]) => { calls.push(args); return null as T; },
-    on: () => {}, removeListener: () => {},
-  }, "darwin");
-  await bridge.desktop.uploadVietnamTemplate();
-  await bridge.desktop.exportVietnamTemplate();
-  await bridge.desktop.getVietnamSettings();
-  expect(calls).toEqual([
-    [IPC_CHANNELS.uploadVietnamTemplate],
-    [IPC_CHANNELS.exportVietnamTemplate],
-    [IPC_CHANNELS.getVietnamSettings],
   ]);
 });

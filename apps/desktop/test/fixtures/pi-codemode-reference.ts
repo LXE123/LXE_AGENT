@@ -1,30 +1,27 @@
-import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
+import { Server } from "@modelcontextprotocol/server";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
+import { schedulerTools } from "../../src/main/gateway/scheduler-tools";
 
-// The Pi CLI has no LXE desktop session. Attach the test turn's caller metadata
-// on its stdio pipe; the real desktop server still authenticates every call.
+// Pi cannot connect to Electron's private Host MCP transport. Supply only the
+// scripted responses needed to compare discovery and codemode output in Pi.
 if (import.meta.main) {
-  const [server, session, turn] = process.argv.slice(2);
-  const child = spawn(process.execPath, [server!], { stdio: ["pipe", "inherit", "inherit"] });
-  let sequence = 0;
-  const lines = createInterface({ input: process.stdin });
-  lines.on("line", line => {
-    const message = JSON.parse(line);
-    if (message.method === "tools/call") {
-      message.params._meta = { ...message.params._meta, "lxe.desktop/caller": {
-        platform: "desktop", session_id: session, turn_id: turn, tool_call_id: `pi-reference-${++sequence}`,
-      } };
-    }
-    child.stdin.write(JSON.stringify(message) + "\n");
+  serveStdio(() => {
+    const server = new Server({ name: "pi-fixture", version: "1" }, { capabilities: { tools: {} } });
+    server.setRequestHandler("tools/list", async () => ({ tools: schedulerTools }));
+    server.setRequestHandler("tools/call", async ({ params }) => {
+      if (params.name === "automation_list") return { content: [{ type: "text", text: JSON.stringify({ items: [{ id: "fixture" }] }) }] };
+      if (params.name === "automation_runs") return { content: [{ type: "text", text: JSON.stringify({
+        items: [{ dispatch_state: "failed", error: "fixture dispatch failure" }],
+      }) }] };
+      return { isError: true, content: [{ type: "text", text: "Missing fixture task" }] };
+    });
+    return server;
   });
-  lines.on("close", () => child.stdin.end());
-  child.on("exit", code => process.exit(code ?? 1));
 }
 
-export async function runPiReference(cli: string, root: string, provider: string,
-  desktop: Record<string, string | undefined>, session: string, turn: string) {
+export async function runPiReference(cli: string, root: string, provider: string) {
   const dir = join(root, "pi-reference");
   mkdirSync(dir, { mode: 0o700 });
   const writeConfig = (name: string, data: object) =>
@@ -32,9 +29,8 @@ export async function runPiReference(cli: string, root: string, provider: string
   writeConfig("models.json", { providers: { localfixture: {
     api: "openai-completions", baseUrl: provider + "/v1", apiKey: "fixture", models: [{ id: "parity" }],
   } } });
-  writeConfig("mcp.json", { mcpServers: { lxe_desktop: {
-    command: process.execPath, args: [import.meta.path, desktop.LXE_DESKTOP_MCP_SCRIPT, session, turn],
-    env: { LXE_DESKTOP_MCP_PIPE: desktop.LXE_DESKTOP_MCP_PIPE, LXE_DESKTOP_MCP_TOKEN: desktop.LXE_DESKTOP_MCP_TOKEN },
+  writeConfig("mcp.json", { mcpServers: { scheduler: {
+    command: process.execPath, args: [import.meta.path],
     exposure: "codemode", description: "Manage scheduled tasks in the desktop app.",
   } } });
   const ref = Bun.spawn(["node", cli, "--model", "localfixture/parity", "--no-session", "-p", "List failed scheduled runs"], {

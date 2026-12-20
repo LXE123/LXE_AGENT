@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { spawn } from "node:child_process";
 
@@ -9,12 +9,11 @@ if (process.env.FAKE_OWNED_CHILD_PID) {
 
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
 const write = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
-const protocolVersion = 33;
+const protocolVersion = 35;
 const event = ({ type, ...params }) => write({ jsonrpc: "2.0", method: type, params });
 let activeRunRequest;
 let steered = [];
 let cancelCount = 0;
-let allowedSkillTypes = [];
 let loggingStatus = {
   local_file_enabled: true,
   file_path: "/tmp/runtime.log",
@@ -26,11 +25,11 @@ let loggingStatus = {
 
 for await (const line of input) {
   const request = JSON.parse(line);
+  if (process.env.FAKE_SKILL_PERMISSION_PATH && ["initialize", "update_skill_permissions"].includes(request.method)) {
+    const { allowed_skill_types, known_skill_types } = request.params;
+    appendFileSync(process.env.FAKE_SKILL_PERMISSION_PATH, JSON.stringify({ allowed_skill_types, known_skill_types }) + "\n");
+  }
   if (request.method === "initialize") {
-    allowedSkillTypes = request.params.allowed_skill_types ?? [];
-    if (process.env.FAKE_SKILL_PERMISSION_PATH) {
-      writeFileSync(process.env.FAKE_SKILL_PERMISSION_PATH, JSON.stringify(allowedSkillTypes), "utf8");
-    }
     event({ type: "system.ready", payload: { state: "ready", logging: loggingStatus } });
     write({
       jsonrpc: "2.0",
@@ -60,11 +59,9 @@ for await (const line of input) {
           emit_id: "emit-1",
           seq: 1,
           mutations: [{
-            kind: "part_updated",
-            part: {
-              type: "text",
-              part_id: "part-1",
-              sequence: 1,
+            kind: "item_upsert",
+            item: {
+              kind: "text", id: "part-1", display_group_id: "turn-1", created_at: 1, revision: 1,
               status: "streaming",
               presentation: "process",
               text: "hello",
@@ -76,10 +73,6 @@ for await (const line of input) {
     continue;
   }
   if (request.method === "update_skill_permissions") {
-    allowedSkillTypes = request.params.allowed_skill_types;
-    if (process.env.FAKE_SKILL_PERMISSION_PATH) {
-      writeFileSync(process.env.FAKE_SKILL_PERMISSION_PATH, JSON.stringify(allowedSkillTypes), "utf8");
-    }
     write({ jsonrpc: "2.0", id: request.id, result: { updated: true } });
     continue;
   }
@@ -193,7 +186,9 @@ for await (const line of input) {
       jsonrpc: "2.0",
       id: request.id,
       result: { stopped: true },
-    })}\n`, () => process.exit(0));
+    })}\n`, () => {
+      if (process.env.FAKE_SHUTDOWN_WAIT_EOF !== "1") process.exit(0);
+    });
     continue;
   }
   write({ jsonrpc: "2.0", id: request.id, result: {} });

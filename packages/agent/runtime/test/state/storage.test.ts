@@ -78,13 +78,14 @@ describe("SqliteRuntimeStore", () => {
     await resumed.start();
     try {
       expect((await resumed.loadMessages("s1")).at(-1)).toEqual(marker);
-      const detail = await resumed.sessionDetail("s1", { limit: 10 }) as { messages: Array<{ source_reason: string; content: string; turn: { turn_id: string } }> };
-      expect(detail.messages.at(-1)).toMatchObject({ source_reason: "turn_aborted", content: marker.content, turn: { turn_id: "j1" } });
+      const detail = await resumed.sessionDetail("s1", { limit: 10 });
+      expect(detail?.items).toMatchObject([{ kind: "user", text: "Actual question" }]);
+      expect(detail?.turns).toMatchObject([{ turn_id: "j1" }]);
       expect(resumed.listSessions({ limit: 10, offset: 0 }).items[0]?.title).toBe("Actual question");
       // Identical user text gets ordinary provenance, never the runtime-only reason.
       await resumed.appendMessage("s1", { role: "user", content: marker.content }, "turn_input", "j2");
       const next = await resumed.sessionDetail("s1", { limit: 10 }) as typeof detail;
-      expect(next.messages.at(-1)?.source_reason).toBe("turn_input");
+      expect(next?.items.at(-1)).toMatchObject({ kind: "user", text: marker.content, turn_id: "j2" });
     } finally { await resumed.stop(); }
   });
 
@@ -173,8 +174,8 @@ describe("SqliteRuntimeStore", () => {
       expect(messages.map(message => message.role)).toEqual(["user", "assistant", "user", "assistant"]);
       expect(messages[2]).toMatchObject({ message_id: "m", client_message_id: "client", content: [attachment, png] });
       const detail = await store.loadTranscriptDisplayPage("s", { limit: 10 });
-      expect(detail.messages.map(message => message.source_reason)).toEqual(["turn_input", "assistant_response", "steering", "assistant_response"]);
-      expect(detail.messages[2]).toMatchObject({ client_message_id: "client", attachments: [{ attachment_id: "screen" }] });
+      expect(detail.items.map(item => item.kind)).toEqual(["user", "text", "user", "text"]);
+      expect(detail.items[2]).toMatchObject({ steering: true, client_message_id: "client", attachments: [{ attachment_id: "screen" }] });
       expect(JSON.stringify(detail)).not.toContain("YWJj");
       expect(await store.resolveAttachment("s", "screen")).toMatchObject({ path: attachment.path, turn_id: "turn" });
     } finally { await store.stop(); }
@@ -220,9 +221,8 @@ describe("SqliteRuntimeStore", () => {
     expect(JSON.stringify(detail)).not.toContain(selectedPath);
     expect(detail).toMatchObject({
       session: { message_count: 1, title: "summarize this" },
-      messages: [{
-        role: "user",
-        content: [{ type: "text", text: "summarize this" }],
+      items: [{
+        kind: "user", text: "summarize this",
         attachments: [{
           attachment_id: "attachment-1",
           name: "selected.csv",
@@ -477,7 +477,7 @@ describe("SqliteRuntimeStore", () => {
     const transcript = join(root, "session_transcripts", "images.jsonl");
     const persisted = readFileSync(transcript, "utf8");
     expect(persisted).toContain("aGVsbG8=");
-    expect(JSON.stringify((await store.sessionDetail("images", { limit: 10 }))?.messages)).not.toContain("aGVsbG8=");
+    expect(JSON.stringify((await store.sessionDetail("images", { limit: 10 }))?.items)).not.toContain("aGVsbG8=");
     expect(store.listSessions({ limit: 10, offset: 0 }).items[0]?.title).toBe("第一条真实用户消息 with title");
 
     await store.loadMessages("images");
@@ -489,37 +489,27 @@ describe("SqliteRuntimeStore", () => {
     await store.stop();
   });
 
-  test("resets context and records independent skill activation and execution usage", async () => {
+  test("reports skill activations from turn usage", async () => {
     const root = mkdtempSync(join(tmpdir(), "lxe-runtime-lifecycle-store-"));
     roots.push(root);
     const databasePath = join(root, "local_agent.sqlite3");
     const store = new SqliteRuntimeStore(databasePath);
     await store.start();
     await store.ensureSession({ workspace: testWorkspace, session_id: "s1", source: { tool_state: { browser: { page: 1 } } } });
-    await store.appendMessage("s1", { role: "user", content: "keep until reset" }, "turn_input");
-    await store.resetContext("s1");
-    expect(await store.loadMessages("s1")).toEqual([]);
     const startedAt = Date.now() / 1_000;
     await store.recordTurn("s1", {
       turn_id: "turn-1", started_at: startedAt, status: "completed", elapsed_ms: 40,
       input_tokens: 1, output_tokens: 1, tool_calls: 2, api_calls: 1, tools: [],
       activations: [{ skill: "demo", module: "replenishment" }],
-      executions: [
-        { skill: "demo", module: "replenishment", command: "replenish store resolve", success: true, duration_ms: 10 },
-        { skill: "demo", module: "replenishment", command: "replenish store resolve", success: false, duration_ms: 20 },
-      ],
     });
     await store.recordTurn("s1", {
       turn_id: "turn-2", started_at: startedAt + 1, status: "completed", elapsed_ms: 30,
       input_tokens: 1, output_tokens: 1, tool_calls: 1, api_calls: 1, tools: [], activations: [],
-      executions: [
-        { skill: "demo", module: "replenishment", command: "replenish store resolve", success: true, duration_ms: 30 },
-      ],
     });
     await store.recordTurn("s1", {
       turn_id: "turn-3", started_at: startedAt + 2, status: "completed", elapsed_ms: 1,
       input_tokens: 0, output_tokens: 0, tool_calls: 0, api_calls: 0, tools: [],
-      activations: [{ skill: "activation-only", module: "amazon_fba" }], executions: [],
+      activations: [{ skill: "activation-only", module: "amazon_fba" }],
     });
 
     const legacy = new Database(databasePath);
@@ -536,32 +526,21 @@ describe("SqliteRuntimeStore", () => {
     }
 
     expect(store.skillUsageStats(30, "demo")).toEqual([{
-      name: "demo", module: "replenishment", activations: 1, executions: 3,
-      failures: 1, execution_turns: 2, duration_ms: 60, last_used_at: startedAt + 1,
+      name: "demo", module: "replenishment", activations: 1, last_used_at: startedAt,
     }]);
     expect(store.skillUsageStats(30, "activation-only")).toEqual([expect.objectContaining({
-      name: "activation-only", module: "amazon_fba", activations: 1, executions: 0,
-      failures: 0, execution_turns: 0, duration_ms: 0,
+      name: "activation-only", module: "amazon_fba", activations: 1,
     })]);
     expect(store.skillUsageStats(30, "legacy")).toEqual([]);
     expect(store.usageOverview(30)).toMatchObject({
-      totals: { skill_executions: 3, skill_failures: 1 },
-      modules: [{
-        module: "replenishment", skills: 1, turns: 2, executions: 3, failures: 1, duration_ms: 60,
-      }],
-      daily: [expect.objectContaining({ executions: 3, failures: 1 })],
+      totals: { skill_activations: 2, turns: 3 },
     });
     expect(store.skillUsageDetail("demo", 30)).toMatchObject({
-      name: "demo",
-      daily: [expect.objectContaining({ activations: 1, executions: 3, failures: 1 })],
-      recent_failures: [{
-        turn_id: "turn-1", session_id: "s1", started_at: startedAt, command: "replenish store resolve",
-      }],
+      name: "demo", daily: [expect.objectContaining({ activations: 1 })],
     });
     const exported = store.exportTurnUsage(30);
     expect(exported.flatMap((turn) => Array.isArray(turn.items) ? turn.items : [])).toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: "skill_activation", name: "demo", module: "replenishment" }),
-      expect.objectContaining({ kind: "skill_execution", name: "demo", detail: "replenish store resolve" }),
     ]));
     expect(JSON.stringify(exported)).not.toContain('"kind":"skill"');
     expect(JSON.stringify(exported)).not.toContain("legacy command");
@@ -575,7 +554,6 @@ describe("SqliteRuntimeStore", () => {
       ],
     });
     expect(JSON.stringify(firstBatch)).not.toContain("session_id");
-    expect(JSON.stringify(firstBatch)).not.toContain("replenish store resolve");
     store.acknowledgeTurnUsage("https://cloud.example", 2);
     expect(store.exportTurnUsageBatch("https://cloud.example", startedAt - 1, 2).turns)
       .toEqual([expect.objectContaining({ sequence: 3, turn_id: "turn-3" })]);
@@ -587,7 +565,7 @@ describe("SqliteRuntimeStore", () => {
     await store.recordTurn("s1", {
       turn_id: "turn-4", started_at: startedAt + 3, status: "completed", elapsed_ms: 1,
       input_tokens: 0, output_tokens: 0, tool_calls: 0, api_calls: 0,
-      tools: [], activations: [], executions: [],
+      tools: [], activations: [],
     });
     expect(store.exportTurnUsageBatch("https://cloud.example", startedAt - 1, 2).turns)
       .toEqual([expect.objectContaining({ sequence: 4, turn_id: "turn-4" })]);
@@ -608,11 +586,10 @@ describe("SqliteRuntimeStore", () => {
       input_tokens: 1, output_tokens: 1, tool_calls: 1, api_calls: 1,
       tools: [{ name: "lxeskill:demo", calls: 1, errors: 0, duration_ms: 4 }],
       activations: [{ skill: "demo", module: "test" }],
-      executions: [{ skill: "demo", module: "test", command: "demo run", success: true, duration_ms: 4 }],
     });
 
     expect(store.listSessions({ limit: 10, offset: 0 }).items).toHaveLength(1);
-    expect((await store.sessionDetail("s1", { limit: 10 }))?.messages).toHaveLength(1);
+    expect((await store.sessionDetail("s1", { limit: 10 }))?.items).toHaveLength(1);
     expect(store.exportTurnUsage(30)).toEqual([
       expect.objectContaining({ turn_id: "turn-1", items: expect.any(Array) }),
     ]);
@@ -653,13 +630,14 @@ test("display cursors page both ways with stable identities and preserve interna
     const tail=await store.sessionDetail("s",{limit:10}) as any;
     const older=await store.sessionDetail("s",{limit:10,before:tail.messages_page.previous_cursor}) as any;
     const again=await store.sessionDetail("s",{limit:10,after:older.messages_page.next_cursor}) as any;
-    expect(again.messages).toEqual(tail.messages);
-    expect(older.messages.find((m:any)=>m.message_id==="m10").source_reason).toBe("environment_context");
-    expect(tail.messages[0].client_message_id).toBe("c15");
+    expect(again.items).toEqual(tail.items);
+    expect(older.items.some((m:any)=>m.message_id==="m10")).toBe(false);
+    expect(older.messages_page.group_cursors).toHaveLength(10);
+    expect(tail.items[0].client_message_id).toBe("c15");
     await expect(store.sessionDetail("s",{limit:10,before:tail.messages_page.previous_cursor,after:older.messages_page.next_cursor})).rejects.toThrow("mutually exclusive");
     const replay=await store.loadMessages("s"); expect((replay[15] as any).client_message_id).toBe("c15");
     await store.appendMessage("s",{role:"user",content:"new"},"turn_input","turn25");
     const reread=await store.sessionDetail("s",{limit:10,after:older.messages_page.next_cursor}) as any;
-    expect(reread.messages.map((m:any)=>m.display_id)).toEqual(tail.messages.map((m:any)=>m.display_id));
+    expect(reread.items.map((m:any)=>m.id)).toEqual(tail.items.map((m:any)=>m.id));
   } finally { await store.stop(); }
 });

@@ -26,11 +26,9 @@ test("image views survive call-only history, deduplication, cold reload and inde
       expect(await store.resolveImageView("s", "v1")).toEqual(view);
       expect(await store.resolveImageView("other", "v1")).toBeUndefined();
       const detail = await store.sessionDetail("s", { limit: 10 });
-      const messages = detail!.messages as Array<{ image_views?: unknown[] }>;
-      expect(messages.flatMap(message => message.image_views ?? [])).toEqual([
-        { view_id: "v1", turn_id: "t", tool_call_id: "a", name: "image.png", media_type: "image/png" },
-        { view_id: "v2", turn_id: "t", tool_call_id: "b", name: "image.png", media_type: "image/png" },
-      ]);
+      expect(detail?.items).toMatchObject(["a", "b"].map((call_id, index) => ({
+        kind: "tool", call_id, tool: { status: "success", image_view: { view_id: `v${index + 1}`, name: "image.png", media_type: "image/png" } },
+      })));
       expect(JSON.stringify(await store.loadMessages("s"))).not.toContain("view_id");
     };
     await check();

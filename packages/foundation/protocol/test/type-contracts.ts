@@ -21,12 +21,12 @@ if (emit.emit_kind === "stream") {
   const empty: "" = emit.stream_type;
   const noMetrics: undefined = emit.display_metrics;
 }
-if (mutation.kind === "part_delta") {
+if (mutation.kind === "item_delta") {
   const text: string = mutation.delta;
   // @ts-expect-error delta mutations do not contain full parts
   mutation.part;
-} else if (mutation.kind === "part_updated") {
-  const processPart: TurnProcessPart = mutation.part;
+} else if (mutation.kind === "item_upsert") {
+  const item: import("../src/index").ConversationItem = mutation.item;
 } else {
   const display: DisplayMetrics = mutation.display_metrics;
 }

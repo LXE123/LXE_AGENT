@@ -6,6 +6,8 @@ import type { DesktopConfig, DesktopSecrets } from "./model";
 import { text } from "./model";
 import type { DesktopConfigStoreOptions } from "./public-types";
 
+export const ZINIAO_APP_NOT_FOUND = "紫鸟 APP 文件不存在";
+
 export class DesktopConfigValidation {
   readonly platform: DesktopPlatform;
   private readonly pathExists: (path: string) => boolean;
@@ -35,7 +37,6 @@ export class DesktopConfigValidation {
       !ziniao.username && "缺少账号",
       !secrets.ziniao_password && "缺少密码",
       !ziniao.app_path && "缺少紫鸟 APP 文件地址",
-      !ziniao.webdriver_path && "缺少浏览器驱动安装目录",
     ].filter((value): value is string => Boolean(value));
     if (ziniao.app_path) {
       try {
@@ -86,7 +87,7 @@ export class DesktopConfigValidation {
   }
 
   validateZiniaoPaths(appPath: string, webdriverPath: string): void {
-    if (!this.pathExists(appPath)) throw new Error("紫鸟 APP 文件不存在");
+    if (!this.pathExists(appPath)) throw new Error(ZINIAO_APP_NOT_FOUND);
     if (this.platform === "win32" && extname(appPath).toLowerCase() !== ".exe") {
       throw new Error("Windows 紫鸟 APP 必须是 .exe 文件");
     }
@@ -100,7 +101,7 @@ export class DesktopConfigValidation {
         throw new Error("macOS 紫鸟 APP 必须是 .app 或可执行文件");
       }
     }
-    if (this.pathExists(webdriverPath) && !this.pathIsDirectory(webdriverPath)) {
+    if (webdriverPath && this.pathExists(webdriverPath) && !this.pathIsDirectory(webdriverPath)) {
       throw new Error("紫鸟浏览器驱动安装地址必须是目录");
     }
   }

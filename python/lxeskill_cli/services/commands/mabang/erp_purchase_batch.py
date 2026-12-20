@@ -34,7 +34,7 @@ UNMATCHED_CONFIRMATION_RESPONSE_SCHEMA = (
 )
 UNMATCHED_ISSUE_CODE = "export_tax_master_stock_sku_not_found"
 FORMAL_QUANTITY_COLUMNS = ("计划发货量", "本次采购量", "留存库存抵扣量")
-INVENTORY_ROW_FILL_COLOR = "FFFFFF00"
+INVENTORY_ROW_FILL_COLOR = purchase_summary.INVENTORY_ROW_FILL_COLOR
 CONTRACT_OUTPUT_DIR = dataset_dir("fba_purchase_contracts")
 _INVALID_FILE_NAME_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 
@@ -149,6 +149,7 @@ def build_purchase_intent(
     *,
     master_xlsx: str | Path,
     csv_dir: str | Path | None = None,
+    delivery_entries: list[tuple[str, Path]] | None = None,
     confirm_inventory_quote_id: str = "",
     inventory_deduction_mode: str = "",
     replace_batch_id: str = "",
@@ -169,7 +170,9 @@ def build_purchase_intent(
             "不扣库存模式不能携带库存抵扣确认报价",
         )
     _batch_summary, _batch_sources, normalized_delivery_nos, csv_paths = (
-        purchase_summary.summarize_delivery_quantities(delivery_nos, csv_dir=csv_dir)
+        purchase_summary.summarize_explicit_delivery_quantities(delivery_entries)
+        if delivery_entries is not None
+        else purchase_summary.summarize_delivery_quantities(delivery_nos, csv_dir=csv_dir)
     )
     products = purchase_summary.load_master_products(master_xlsx)
 
@@ -456,6 +459,10 @@ def build_purchase_intent(
     context = {
         "delivery_nos": normalized_delivery_nos,
         "csv_paths": csv_paths,
+        "delivery_csvs": [
+            {"delivery_no": sp, "csv_path": path}
+            for sp, path in zip(normalized_delivery_nos, csv_paths, strict=True)
+        ],
         "master_xlsx": str(Path(master_xlsx).expanduser()),
         "product_warnings": list(products.warnings),
         "unmatched_summary": unmatched_summary,
@@ -1509,6 +1516,7 @@ def _set_purchase_source_fields(
     *,
     details: list[Mapping[str, Any]],
     product_names: Mapping[tuple[str, str], str],
+    allow_empty_name: bool = False,
 ) -> None:
     if not details:
         raise _incomplete("采购汇总来源行为空", field="purchase_line.allocation_details")
@@ -1526,7 +1534,7 @@ def _set_purchase_source_fields(
             detail.get("quantity"), field=f"{field}.quantity", positive=True
         )
         product_name = product_names.get((sp_no, stock_sku))
-        if not product_name:
+        if product_name is None or (not product_name and not allow_empty_name):
             raise _incomplete(
                 f"SP={sp_no}, SKU={stock_sku} 缺少冻结产品名称",
                 field="request.sps[].planned_lines[].product_name",
@@ -1553,6 +1561,11 @@ def _set_purchase_source_fields(
     values["产品名称（第一行）"] = next(iter(sku_product_names.values()))
 
 
+def _inventory_document_model(detail: Mapping[str, Any], model: Any) -> str:
+    """Keep the allocation key unchanged; use the lot's model for printed stock rows."""
+    return purchase_summary._clean_cell(detail.get("source_contract_model")) or purchase_summary._clean_cell(model)
+
+
 def _purchase_source_rows(
     original: Mapping[str, Any],
     line: Mapping[str, Any],
@@ -1563,7 +1576,7 @@ def _purchase_source_rows(
     current_details: list[Mapping[str, Any]] = []
     current_quantity = Decimal("0")
     inventory_quantity = Decimal("0")
-    inventory_groups: OrderedDict[tuple[str, Decimal], dict[str, Any]] = OrderedDict()
+    inventory_groups: OrderedDict[tuple[str, Decimal, str], dict[str, Any]] = OrderedDict()
     for index, raw_detail in enumerate(
         _required_result_list(
             line.get("allocation_details"), field="purchase_line.allocation_details"
@@ -1596,7 +1609,7 @@ def _purchase_source_rows(
             field=f"{field}.historical_tax_unit_price",
         )
         bucket = inventory_groups.setdefault(
-            (contract_no, price),
+            (contract_no, price, _inventory_document_model(raw_detail, original.get("型号"))),
             {"quantity": Decimal("0"), "details": []},
         )
         bucket["quantity"] += quantity
@@ -1661,9 +1674,10 @@ def _purchase_source_rows(
             )
         )
 
-    for (contract_no, price), bucket in inventory_groups.items():
+    for (contract_no, price, model), bucket in inventory_groups.items():
         quantity = bucket["quantity"]
         values = dict(original)
+        values["型号"] = model
         _set_purchase_source_fields(
             values,
             details=bucket["details"],
@@ -1901,22 +1915,23 @@ def _restock_source_rows(
             )
         )
 
-    grouped: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
+    grouped: OrderedDict[tuple[str, str, str], dict[str, Any]] = OrderedDict()
     for detail in details:
         if detail.get("source_kind") != "carryover":
             continue
         contract_no = purchase_summary._clean_cell(detail.get("source_contract_no"))
         price = _decimal(detail.get("historical_tax_unit_price"))
-        key = (contract_no, _decimal_text(price))
+        key = (contract_no, _decimal_text(price), _inventory_document_model(detail, original.get("型号")))
         bucket = grouped.setdefault(key, {"quantity": Decimal("0"), "skus": OrderedDict()})
         quantity = _decimal(detail.get("quantity"))
         bucket["quantity"] += quantity
         sku = purchase_summary._clean_cell(detail.get("stock_sku"))
         bucket["skus"][sku] = bucket["skus"].get(sku, Decimal("0")) + quantity
-    for (contract_no, price_text), bucket in grouped.items():
+    for (contract_no, price_text, model), bucket in grouped.items():
         quantity = bucket["quantity"]
         price = Decimal(price_text)
         values = dict(original)
+        values["型号"] = model
         values["采购订单号"] = contract_no
         values["原价"] = purchase_summary._decimal_to_cell_value(price)
         apply_price_totals(

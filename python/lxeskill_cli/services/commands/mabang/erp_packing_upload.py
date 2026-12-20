@@ -17,10 +17,9 @@ from services.commands.mabang.shipment_quantity_validation import (
     MSKU_SHIP_QTY_COLUMN,
     _read_delivery_rows,
     clean_cell,
-    resolve_delivery_csv_path,
 )
 from shared.infra.cloud_client import CloudClient, CloudConnectionError, diagnostic, redact
-from shared.workspace import resolve_workspace_input
+from services.commands.mabang.delivery_csv_inputs import delivery_path
 
 
 MAX_RECONCILIATION_LINES = 200
@@ -73,7 +72,7 @@ def _normalized_delivery_quantities(
     数量为 0 的行代表这个 MSKU 最终没发，不能当成装箱条目传给 ERP。
     """
     try:
-        headers, rows = _read_delivery_rows(path)
+        headers, rows = _read_delivery_rows(path, expected_ship_no=expected_ship_no)
     except (RuntimeError, ValueError) as exc:
         raise PackingUploadError("delivery_csv_invalid", str(exc)) from exc
 
@@ -92,18 +91,10 @@ def _normalized_delivery_quantities(
             f"{path.name} 第1行表头重复：请只保留一列 {MSKU_SHIP_QTY_COLUMN}",
         )
 
-    normalized_expected = str(expected_ship_no or "").strip().upper()
     quantities: dict[str, Decimal] = {}
     for index, row in enumerate(rows, start=2):
         if not any(row.values()):
             continue
-        if normalized_expected:
-            row_ship_no = clean_cell(row.get("发货单号")).upper()
-            if row_ship_no and row_ship_no != normalized_expected:
-                raise PackingUploadError(
-                    "delivery_csv_invalid",
-                    f"{path} 第{index}行发货单号 {row_ship_no} 与指定的 {normalized_expected} 不一致",
-                )
         msku = clean_cell(row.get(DELIVERY_MSKU_COLUMN)).upper()
         if not msku:
             raise PackingUploadError(
@@ -144,33 +135,18 @@ def _normalized_delivery_quantities(
     return OrderedDict((msku, quantities[msku]) for msku in sorted(quantities))
 
 
-def _resolve_delivery_source(ship_no: str, arguments: Mapping[str, Any]) -> Path:
-    if "delivery_csv" in arguments:
-        delivery_csv = arguments["delivery_csv"]
-        if not isinstance(delivery_csv, str) or not delivery_csv.strip():
-            raise PackingUploadError("delivery_csv_invalid", "--delivery-csv 需要发货单 CSV 路径")
-        path = resolve_workspace_input(delivery_csv)
-        if path.suffix.lower() != ".csv":
-            raise PackingUploadError("delivery_csv_invalid", f"指定的发货单需要是 CSV 文件: {path}")
-        try:
-            return resolve_delivery_csv_path(ship_no, path)
-        except FileNotFoundError as exc:
-            raise PackingUploadError("delivery_csv_missing", str(exc)) from exc
-    try:
-        return resolve_delivery_csv_path(ship_no)
-    except FileNotFoundError as exc:
+def _resolve_delivery_source(arguments: Mapping[str, Any]) -> Path:
+    raw = arguments.get("delivery_csv")
+    if not isinstance(raw, str) or not raw.strip():
         raise PackingUploadError(
-            "delivery_csv_missing",
-            str(exc),
-            recovery={
-                "next_action": "ask_user_to_download_delivery_csv",
-                "skill": "mabang-delivery-data",
-                "command": (
-                    "lxeskill mabang delivery export "
-                    f"--delivery-no {ship_no}"
-                ),
-            },
-        ) from exc
+            "delivery_csv_required", "常规预览必须用 --delivery-csv 提供发货单 CSV 路径；整单不发请用 --all-unshipped",
+        )
+    try:
+        return delivery_path(raw.strip())
+    except FileNotFoundError as exc:
+        raise PackingUploadError("delivery_csv_missing", str(exc)) from exc
+    except ValueError as exc:
+        raise PackingUploadError("delivery_csv_invalid", str(exc)) from exc
 
 
 def _file_sha256(path: Path) -> str:
@@ -469,8 +445,8 @@ def _result_with_lines(
 
 def run(arguments: dict[str, Any]) -> dict[str, Any]:
     ship_no = ""
+    source: dict[str, str] = {}
     try:
-        base_url, timeout = _connection_settings()
         confirm_quote_id = str(
             arguments.get("confirm_packing_quote_id") or ""
         ).strip()
@@ -488,6 +464,7 @@ def run(arguments: dict[str, Any]) -> dict[str, Any]:
                 raise PackingUploadError(
                     "packing_input_conflict", "--delivery-csv 用于预览，更换文件需先生成新预览",
                 )
+            base_url, timeout = _connection_settings()
             request_id = _confirmation_request_id(confirm_quote_id)
             response = _request_json(
                 "POST",
@@ -524,14 +501,15 @@ def run(arguments: dict[str, Any]) -> dict[str, Any]:
             source = {"source_kind": "all_unshipped"}
         else:
             ship_no = _normalize_ship_no(arguments.get("ship_no"))
-            source_path = _resolve_delivery_source(ship_no, arguments)
+            source_path = _resolve_delivery_source(arguments)
+            source = {"source_file_path": str(source_path)}
             quantities = _normalized_delivery_quantities(
                 source_path, expected_ship_no=ship_no,
             )
             source_name = source_path.name
             source_sha256 = _file_sha256(source_path)
             captured_at = _captured_at(source_path)
-            source = {"source_file_path": str(source_path)}
+        base_url, timeout = _connection_settings()
         request_body: dict[str, Any] = {
             "sp_no": ship_no,
             "source_file_name": source_name,
@@ -575,7 +553,7 @@ def run(arguments: dict[str, Any]) -> dict[str, Any]:
             },
         )
     except PackingUploadError as exc:
-        result = _error_payload(ship_no, exc)
+        result = {**_error_payload(ship_no, exc), **source}
         if arguments.get("all_unshipped") and exc.code in {"packing_has_manual_adjustments", "carryover_already_applied"}:
             result["recovery"] = {"message": "请打开 FBA ERP 当前对账详情，查看已生效的装箱记录。"}
         return result

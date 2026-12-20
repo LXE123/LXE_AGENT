@@ -1,3 +1,4 @@
+import { answer, detail, meta } from "./conversation-fixture";
 // Test-only backend: production coordinator + real Runtime SQLite, no model calls.
 // From the repository root: bun apps/dashboard/test/features/sessions/session-status-fixture-server.ts
 import { Database } from "bun:sqlite";
@@ -26,7 +27,7 @@ const createCoordinator = () => new SessionStatusCoordinator({
 let coordinator = createCoordinator();
 coordinator.setReady(true);
 const ids = ["running", "stopping", "queued", "success", "failure", "cancelled", "unknown", "idle"];
-const session = (id: string) => ({ session_id: id, title: `${id} · 会话状态验收`, source: {}, source_summary: { platform: "desktop", chat_type: "dm" }, workspace: { directory: "/fixture", worktree: "/fixture" }, model: "fixture", reasoning_effort: "", model_config: {}, pinned_at: 0, created_at: 1, last_active_at: 1, message_count: 2, tool_call_count: 0, input_tokens: 0, output_tokens: 0, api_call_count: 0 });
+const session = (id: string) => ({ session_id: id, permission_mode: "workspace-write", title: `${id} · 会话状态验收`, source: {}, source_summary: { platform: "desktop", chat_type: "dm" }, workspace: { directory: "/fixture", worktree: "/fixture" }, model: "fixture", reasoning_effort: "", model_config: {}, pinned_at: 0, created_at: 1, last_active_at: 1, message_count: 2, tool_call_count: 0, input_tokens: 0, output_tokens: 0, api_call_count: 0 });
 async function transition(id: string, turn: string, state: SessionRunPhase, loaded = true) {
   const key = `${id}:${turn}`;
   if (["queued", "running", "stopping"].includes(state)) live.set(key, { session_id: id, turn_id: turn, state });
@@ -52,6 +53,7 @@ const server = await createServer({ root: resolve("apps/dashboard"), server: { h
       let result: unknown;
       if (operation === "sessions.status.list") result = await coordinator.list(input.session_ids);
       else if (operation === "sessions.status.ack") result = await coordinator.ack(input.session_id, input.turn_id, input.version);
+      else if (operation === "skills.list") result = { items: [], total: 0 };
       else if (operation === "fixture.sessions") result = ids.map(session);
       else if (operation === "fixture.transition") { await transition(input.id, input.turn, input.state, input.loaded !== false); result = true; }
       else if (operation === "fixture.restart") {
@@ -60,8 +62,9 @@ const server = await createServer({ root: resolve("apps/dashboard"), server: { h
       } else if (operation === "sessions.activity") result = { session_id: input.session_id, active: null, latest: null, queued: [] };
       else if (operation === "sessions.detail") {
         const record = records.get(input.session_id);
-        const messages = record ? [{ display_group_id: record.turn, display_id: `${record.turn}:answer`, role: "assistant", content: `Fixture result: ${record.state}`, created_at: 1, turn: { turn_id: record.turn, status: record.state, elapsed_ms: 100 } }] : [];
-        result = { session: session(input.session_id), messages, messages_page: { fetched_at: Date.now(), total: messages.length, raw_message_total: messages.length, limit: 10, group_cursors: messages.map(m => m.display_group_id), oldest_cursor: record?.turn ?? null, newest_cursor: record?.turn ?? null, previous_cursor: null, next_cursor: null, has_previous: false, has_next: false } };
+        const items = record ? [answer(record.turn+":answer","Fixture result: "+record.state,{display_group_id:record.turn,turn_id:record.turn})] : [];
+        const turns = record ? [meta(record.turn,{status:record.state==="unknown"?null:record.state,elapsed_ms:100})] : [];
+        result = {...detail(items,turns,input.session_id),session:session(input.session_id)};
         await new Promise(resolve => setTimeout(resolve, 150));
       } else throw new Error(`Unexpected fixture operation ${operation}`);
       res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(result));

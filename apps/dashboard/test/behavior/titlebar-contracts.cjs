@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-module.exports = async ({suite,win,js,step,load,waitFor,click,key,focus,settle,delay}) => {
+module.exports = async ({suite,win,js,step,load,waitFor,click,key,focus,settle,delay,waitForSidebar}) => {
       const rect = selector => js(`(() => { const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return {top:r.top,left:r.left,right:r.right,bottom:r.bottom,width:r.width,height:r.height}; })()`);
       const menu = '.windows-titlebar-menu [role="menuitem"]';
       await load("?app=1&workspaces=1&section=sessions&platform=win32");
@@ -28,10 +28,11 @@ module.exports = async ({suite,win,js,step,load,waitFor,click,key,focus,settle,d
         await js(`window.captionAction='settings';window.captionChecks=0;window.captionInstalls=0;window.lxe.desktop.showTitlebarMenu=async()=>captionAction;window.lxe.desktop.getUpdateState=async()=>({phase:'idle'});window.lxe.desktop.checkForUpdate=async()=>{captionChecks++;return {phase:'idle',message:'Already current'};};window.lxe.desktop.installUpdate=async()=>{captionInstalls++;return {phase:'ready'};};undefined`);
         await click(menu);
         await waitFor("Boolean(document.querySelector('.desktop-settings-modal'))", "settings via menu");
-        assert.equal((await rect('.desktop-settings-backdrop')).top,await captionBottom());
+        assert.equal(await js("parseFloat(getComputedStyle(document.querySelector('dialog:modal.desktop-settings-modal'), '::backdrop').top)"),await captionBottom());
         assert.equal(await js('captionChecks'),0);
         await js("window.captionAction='check-updates'"); await click(menu);
         await waitFor('captionChecks===1', 'single manual update check');
+        assert.equal(await js("document.querySelector('.desktop-about-panel h3')?.textContent"), "About LXE");
         await waitFor("document.querySelector('.lxe-update-manual')?.textContent.includes('No updates available')", "update feedback");
         assert.equal(await js('captionInstalls'),0);
         await key('Escape'); await js("window.captionAction='settings'"); await click(menu); await delay(150);
@@ -44,7 +45,7 @@ module.exports = async ({suite,win,js,step,load,waitFor,click,key,focus,settle,d
           await load("?app=1&workspaces=1&section=sessions&platform=win32");
           await waitFor("Boolean(document.querySelector('.windows-titlebar-menu'))", "fresh caption mounted");
           await js(`document.documentElement.dataset.theme='${theme}'`);
-          for (let i=0;i<2;i++) {
+          for (const open of [true, false]) {
             assert.equal((await rect('.app-navigation')).top, await captionBottom());
             assert.equal((await rect('.main-panel')).top, 1 + await captionBottom());
             const toggle = await rect('.sidebar-toggle-button');
@@ -57,15 +58,13 @@ module.exports = async ({suite,win,js,step,load,waitFor,click,key,focus,settle,d
               await js("getComputedStyle(document.querySelector('.main-panel')).backgroundColor"),
               'caption follows the content theme in either sidebar state',
             );
-            if (i === 1) {
+            if (!open) {
               // Use a real pointer: DOM clicks alone do not exercise :hover or delayed peek.
               await js("document.activeElement.blur()");
               win.webContents.sendInputEvent({ type: 'mouseMove', x: 800, y: 400 });
-              await delay(220);
+              await waitFor("!document.querySelector('.sidebar-window-controls:hover')", 'pointer left the caption toggle');
               win.webContents.sendInputEvent({ type: 'mouseMove', x: Math.round(toggle.left+toggle.width/2), y: Math.round(toggle.top+toggle.height/2) });
-              await settle();
-              await waitFor("document.querySelector('.app-sidebar').classList.contains('is-peek')", 'caption hover peek');
-              await delay(180);
+              await waitForSidebar("peek");
               const contrast = await js(`(() => {
                 const button = document.querySelector('.sidebar-toggle-button');
                 const rgb = value => value.match(/[\\d.]+/g).map(Number);
@@ -84,10 +83,10 @@ module.exports = async ({suite,win,js,step,load,waitFor,click,key,focus,settle,d
               }
               assert.ok(contrast >= 3, `${theme} caption icon must remain visible while peeking (contrast ${contrast})`);
             }
-            await click('.sidebar-toggle-button'); await delay(220);
+            await click('.sidebar-toggle-button'); await waitForSidebar(open ? "collapsed" : "expanded");
           }
         }
-        for (const tab of ['home','workbench','capabilities','activity','sessions']) {
+        for (const tab of ['workbench','automations','capabilities','activity','team-skills','sessions']) {
           const exists = await js(`Boolean(document.querySelector('.tab-${tab}'))`);
           if (exists) { await click(`.tab-${tab}`); assert.equal((await rect('.main-panel')).top,1 + await captionBottom()); }
         }

@@ -22,7 +22,7 @@
 uv run --frozen python scripts/analyze_saihu_msku_compare.py /path/to/isolated-output
 ```
 
-离线分析读取已有采集目录，不再提供在线采集、探测或续采入口。`scripts/source_comparison_helpers.py` 保存共用的数量、去重、文件和脱敏函数；独立的 `check_yyh_inactive_sales.py` 核对功能保持不变。
+离线分析读取已有采集目录，不再提供在线采集、探测或续采入口。`scripts/source_comparison_helpers.py` 保存共用的数量、去重、文件和脱敏函数。
 
 赛狐商品分析真实返回 `shopIdList/marketplaceIdList/mskuList/asinList/productIdList`，销量为 `fieldsMap.*.currValue`。日期虽然在代理文档中可选，上游缺失时实际返回40014。分页、行数、店铺/站点和重复页都需校验；不能因为HTTP成功就认为数据完整。
 

@@ -1,15 +1,21 @@
 import { describe, expect, test } from "bun:test";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ReactMarkdown from "react-markdown";
 import { advanceMarkdown, parseMarkdown, type MarkdownSnapshot } from "../../src/shared/streaming-markdown";
 import { MarkdownSnapshotView } from "../../src/shared/ui/streaming-markdown";
 import { markdownComponents, markdownRemarkPlugins, markdownRehypePlugins } from "../../src/shared/ui/markdown";
 
-const ordinary = (text: string) => renderToStaticMarkup(<div className="message-markdown">
+function markdownMarkup(element: ReactElement) {
+  // React assigns tooltip IDs from the component tree, which differs between the two renderers.
+  return renderToStaticMarkup(element).replace(/(<div class="ui-tooltip"[^>]*?) id="[^"]+"/g, "$1");
+}
+
+const ordinary = (text: string) => markdownMarkup(<div className="message-markdown">
   <ReactMarkdown components={markdownComponents} remarkPlugins={markdownRemarkPlugins}
     rehypePlugins={markdownRehypePlugins}>{text}</ReactMarkdown>
 </div>);
-const render = (snapshot: MarkdownSnapshot) => renderToStaticMarkup(<MarkdownSnapshotView snapshot={snapshot} />);
+const render = (snapshot: MarkdownSnapshot) => markdownMarkup(<MarkdownSnapshotView snapshot={snapshot} />);
 
 const samples = {
   prose: "# 标题 🐉\n\n第一段 **加粗** 和 *强调*。\n\n第二段 [链接](https://example.com) 和 `code`。\n\n尾段。",

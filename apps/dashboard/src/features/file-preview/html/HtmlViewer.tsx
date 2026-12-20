@@ -1,3 +1,4 @@
+import { LoadingState } from "../../../shared/ui/feedback";
 import { useEffect, useRef, useState } from "react";
 import { useUiText } from "../../../shared/i18n";
 import { filesApi } from "../api";
@@ -32,5 +33,5 @@ export default function HtmlViewer({ handle, bytes, reload, failed }: {
   }, [handle, bytes]);
   return url
     ? <iframe key={url} className="file-html-preview" src={url} title={t.html} sandbox="allow-scripts" referrerPolicy="no-referrer" />
-    : <p className="file-preview-loading" role="status">{t.loading}</p>;
+    : <LoadingState>{t.loading}</LoadingState>;
 }

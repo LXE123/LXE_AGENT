@@ -17,16 +17,17 @@ from services.commands.mabang.summarize_fba_delivery_tax_sku import (
     _decimal_to_cell_value,
     _parse_sku_quantity_item,
     _require_delivery_no,
-    _read_delivery_rows,
     _sku_match_key,
     find_latest_delivery_csv,
 )
+from services.commands.mabang.shipment_quantity_validation import _read_delivery_rows
 from shared.datasets import dataset_dir
 
 OUTPUT_DIR = dataset_dir("fba_purchase_summary")
 SOURCE = "fba_purchase_summary"
 
 MASTER_REQUIRED_HEADERS = ("库存sku", "产品名称", "型号", "原价", "厂家", "备用厂家")
+INVENTORY_ROW_FILL_COLOR = "FFFFFF00"
 MASTER_HEADER_ALIASES = {
     "库存SKU": "库存sku",
 }
@@ -457,8 +458,10 @@ def _find_required_delivery_csv(delivery_no: str, *, csv_dir: str | Path | None 
     return csv_path
 
 
-def summarize_tax_sku_quantities_in_delivery_order(csv_path: str | Path) -> OrderedDict[str, Decimal]:
-    headers, rows = _read_delivery_rows(csv_path)
+def summarize_tax_sku_quantities_in_delivery_order(
+    csv_path: str | Path, *, expected_ship_no: str | None = None,
+) -> OrderedDict[str, Decimal]:
+    headers, rows = _read_delivery_rows(csv_path, expected_ship_no=expected_ship_no)
     if SKU_SHIP_QTY_COLUMN not in headers:
         raise RuntimeError(f"发货单 CSV 缺少列: {SKU_SHIP_QTY_COLUMN}")
 
@@ -489,17 +492,31 @@ def summarize_delivery_quantities(
     if not delivery_nos:
         raise ValueError("至少需要一个 --delivery-no")
 
-    normalized_delivery_nos: list[str] = []
-    csv_paths: list[str] = []
+    entries = [
+        (sp, _find_required_delivery_csv(sp, csv_dir=csv_dir))
+        for sp in map(_require_delivery_no, delivery_nos)
+    ]
+    return _summarize_delivery_entries(entries, check_sp=False)
+
+
+def summarize_explicit_delivery_quantities(
+    entries: list[tuple[str, Path]],
+) -> tuple[OrderedDict[str, Decimal], OrderedDict[str, list[str]], list[str], list[str]]:
+    return _summarize_delivery_entries(entries, check_sp=True)
+
+
+def _summarize_delivery_entries(entries: list[tuple[str, Path]], *, check_sp: bool):
+    normalized_delivery_nos = []
+    csv_paths = []
     summary: OrderedDict[str, Decimal] = OrderedDict()
     sku_sources: OrderedDict[str, list[str]] = OrderedDict()
-    for delivery_no in delivery_nos:
-        target = _require_delivery_no(delivery_no)
+    for target, csv_path in entries:
         normalized_delivery_nos.append(target)
-        csv_path = _find_required_delivery_csv(target, csv_dir=csv_dir)
         csv_paths.append(str(csv_path))
-
-        for sku, quantity in summarize_tax_sku_quantities_in_delivery_order(csv_path).items():
+        quantities = summarize_tax_sku_quantities_in_delivery_order(
+            csv_path, expected_ship_no=target if check_sp else None,
+        )
+        for sku, quantity in quantities.items():
             if sku not in summary:
                 summary[sku] = Decimal("0")
                 sku_sources[sku] = []
@@ -864,6 +881,7 @@ def _write_rows(
     rows: list[list[Any]],
     *,
     append_total: bool = False,
+    inventory_only: bool = False,
 ) -> None:
     from openpyxl.styles import Alignment, PatternFill
     from openpyxl.utils import get_column_letter
@@ -903,12 +921,22 @@ def _write_rows(
             if row_index == total_row_index:
                 continue
             worksheet.cell(row=row_index, column=auxiliary_column).fill = auxiliary_fill
+    if inventory_only:
+        inventory_fill = PatternFill(fill_type="solid", fgColor=INVENTORY_ROW_FILL_COLOR)
+        for row in worksheet.iter_rows(min_row=2, max_row=1 + len(rows)):
+            for cell in row:
+                cell.fill = inventory_fill
+        if "总价（售价）" in columns and total_row_index:
+            amount = columns.index("总价（售价）")
+            if any(row[amount] in ("", None) for row in rows):
+                worksheet.cell(total_row_index, amount + 1).value = None
     worksheet.freeze_panes = "A2"
     wrap_alignment = Alignment(wrap_text=True, vertical="top")
     for text_column_name in (
         "库存sku",
         "产品名称",
         "来源SP单号",
+        "资料提示",
         "库存sku（第一行）",
         "产品名称（第一行）",
         "厂家",
@@ -970,6 +998,8 @@ def write_restock_workbook(
     *,
     delivery_nos: list[str],
     output_dir: str | Path | None = None,
+    columns: tuple[str, ...] = MANUFACTURER_COLUMNS,
+    inventory_only: bool = False,
 ) -> Path:
     directory = Path(OUTPUT_DIR if output_dir is None else output_dir)
     directory.mkdir(parents=True, exist_ok=True)
@@ -986,7 +1016,7 @@ def write_restock_workbook(
 
         used_titles = {SUMMARY_SHEET_NAME, UNMATCHED_SHEET_NAME}
         summary_sheet = workbook.create_sheet(SUMMARY_SHEET_NAME)
-        _write_rows(summary_sheet, MANUFACTURER_COLUMNS, summary_rows, append_total=True)
+        _write_rows(summary_sheet, columns, summary_rows, append_total=True, inventory_only=inventory_only)
 
         unmatched_sheet = workbook.create_sheet(UNMATCHED_SHEET_NAME)
         _write_rows(unmatched_sheet, UNMATCHED_COLUMNS, unmatched_rows)
@@ -994,7 +1024,7 @@ def write_restock_workbook(
         for manufacturer, rows in manufacturer_rows.items():
             sheet_title = _safe_sheet_title(manufacturer, used_titles)
             worksheet = workbook.create_sheet(sheet_title)
-            _write_rows(worksheet, MANUFACTURER_COLUMNS, rows, append_total=True)
+            _write_rows(worksheet, columns, rows, append_total=True, inventory_only=inventory_only)
 
         _save_workbook_atomically(workbook, output_path)
     finally:

@@ -12,13 +12,14 @@
 | --- | --- | --- |
 | 开发桌面界面 | `bun run desktop:dev` | Vite 热更新页面和源码运行的 Electron |
 | 预览生产版页面 | `bun run desktop:preview` | 生产版 Dashboard，但 Gateway 和 Agent Runtime 仍从源码运行 |
-| 单独准备 Mac 工具 | `bun run desktop:tools:mac` | 项目私有的 ExifTool 13.59 和 fd 10.5.0；开发和预览会自动执行 |
+| 单独准备 Mac 工具 | `bun run desktop:tools:mac` | 项目私有的 fd 10.5.0 和 Office 运行时，开发和预览会自动准备 |
 | 单独准备文件搜索工具 | `bun run desktop:tools:fd` | 当前平台的固定版本 fd 10.5.0 |
 | 只检查源码 | `bun run verify:source` | 类型检查、Bun 测试和 Python 测试结果，不生成安装包 |
 | 准备 Windows 私有运行环境 | `bun run desktop:runtime:win` | 可重复使用的 Node、Python、Office 和命令行工具等受管 Runtime |
 | 快速检查真实打包目录 | `bun run desktop:pack:win` | `dist/desktop-unpacked/win-unpacked/LXE Agent.exe` |
 | 生成 Windows 安装程序 | `bun run desktop:dist:win` | `dist/desktop/LXE-Agent-<version>-windows-x64.exe` |
 | 构建正式候选 | `bun run release:build` | 同步冻结依赖、准备 fd、完整验证、生成 NSIS 并记录当前候选 |
+| 复用 Windows CI 构建正式候选 | `bun run release:build:trust-ci` | 通过 GitHub CLI 确认同一提交的 Windows 源码验证成功，再打包并执行全部 `afterPack` 校验 |
 | 发布当前候选 | `bun run release:publish` | 校验当前候选，输入 y 后发布 |
 
 平时最常用的是三条：
@@ -27,11 +28,9 @@
 - 想确认真实打包目录时用 `bun run desktop:pack:win`。
 - 准备发布时用 `bun run release:build`；`verify:platform:win` 是其兼容别名。
 
-目前正式打包只支持 **Windows x64**。macOS 可以运行源码版、预览版和工作台媒体标签，但不生成正式 DMG。
+目前正式打包只支持 **Windows x64**。macOS 可以运行源码版和预览版，但不生成正式 DMG。
 
 新 checkout 直接运行 `bun run verify`、`bun run verify:source` 或 `bun run verify:platform` 前，先执行一次 `bun run desktop:tools:fd`。真实 `find` 集成测试必须使用 fd 10.5.0；测试本身不会下载工具，也不会因为缺少 fd 就跳过。Windows 的 `verify:platform:win` 和 Mac 的 `verify:platform:mac` 已在源码验证前自动准备所需工具。准备步骤会校验并复用有效缓存；只有缓存缺失或失效时才下载，准备失败会停止后续验证和打包。
-
-Mac 第一次运行 `desktop:dev` 或 `desktop:preview` 时，会自动下载约 8 MB 的 ExifTool 13.59 完整 Perl 版本，核对固定 SHA-256，再把 `exiftool` 和 `lib` 放进项目的 `build/desktop-runtime/darwin-<arch>` 缓存。以后启动只检查并复用缓存，不要求用户另外安装 ExifTool。这个缓存服务于源码开发，不会把缺少其他私有 Runtime 的 Mac 应用伪装成正式安装包。
 
 ### 正式打包时选择版本
 
@@ -96,7 +95,6 @@ LXE Agent 不是只有一个 Electron 页面。它同时包含 TypeScript、Pyth
 - LibreOffice Kit 及其完整运行依赖，放在 `runtime/office`；版本、准备和验证见 [Office 文件能力](../office-runtime.md)。
 - Electron 提供桌面马帮认证窗口；独立 CLI 使用用户绑定的 Chrome/Edge。安装包保留 Playwright 控制库，不携带独立 Chromium。
 - ripgrep 和 fd。
-- ExifTool，用来读取和写入图片、视频元数据。
 - WireGuard 安装包和受控配置脚本。
 - 独立的 Lark CLI 可执行文件，内嵌飞书技能说明。
 
@@ -149,7 +147,7 @@ flowchart TD
 
 ## 第一步：准备受管 Runtime
 
-Windows 打包首先准备应用自带的运行环境，包括 Node、Python、Office、ripgrep、fd、ExifTool 和 Lark CLI。WireGuard MSI 也会在这个阶段单独准备。
+Windows 打包首先准备应用自带的运行环境，包括 Node、Python、Office、ripgrep、fd 和 Lark CLI。WireGuard MSI 也会在这个阶段单独准备。
 
 第一次联网构建需要下载这些固定版本的文件。准备完成后会保存在本地缓存中，后续构建可以直接复用，避免每次都重新下载几百 MiB 的 Runtime。
 
@@ -233,6 +231,14 @@ build/desktop-publish/python-site-packages/
 
 electron-builder 组装时，再把这个 overlay 合并到私有 Python 的 `Lib/site-packages`。因此每次打包都会带上当前 Python 源码，同时可以复用那套很大的基础 Python 解释器与依赖。基础缓存不保存项目 wheel，wheel 构建输出每次重新生成，避免发布旧业务代码。
 
+Windows 复制 Python 依赖时跳过 NumPy、pandas 包内各级 `tests/`，以及 Selenium Manager 的 Linux 和 macOS 可执行文件。保留 `numpy.testing`、`pandas.testing`、`pandas._testing`、原生扩展和 Windows 版 Selenium Manager。开发环境与受管运行时缓存保持完整。
+
+复制私有 Python 和项目 overlay 前，[`verify-packaged-python.py`](../../scripts/verify-packaged-python.py) 检查 `__pycache__/*.pyc` 都有对应源码。复制时跳过这些缓存，保留目录外的独立 `.pyc` 模块。遇到无法识别的缓存或缺失源码时会停止打包并报告路径。
+
+生成安装器前，脚本核对 NumPy、pandas、Selenium 的文件清单（`RECORD`），并从交付副本的相关清单（包括 pip）移除已排除的条目。随后使用包内 Python 验证数组计算、Excel 写入和读回，并执行 `selenium-manager.exe --version`。验证过程不启动浏览器。
+
+Python 和 Office 验证统一使用 `-I -B`，同时为子进程设置 `PYTHONDONTWRITEBYTECODE=1`。隔离模式 `-I` 会忽略 Python 环境变量，因此需要显式指定 `-B`。所有验证结束后再次检查交付目录，若有字节码缓存残留则中止打包。
+
 Windows 打包时，通过 `uv` 在临时、可迁移的构建环境中生成标准 `lxeskill.exe`，只取命令入口，放在 `runtime/python/python.exe` 旁边；入口按相对位置寻找解释器，不保留构建机绝对路径，也不分发这个临时环境。源码开发继续使用 `uv sync --frozen` 安装到各自 `.venv` 的入口。macOS 的私有运行时入口位于 `runtime/python/bin/lxeskill`，调用同目录的 `python3`。
 
 桌面业务调用和健康检查使用入口的明确路径；agentcli 的 `exec` 和统计查询使用 PATH，不把 `lxeskill` 改写成 Python 命令。通用 Python 命令的解释器选择与这条 CLI 链路无关。入口构建见 [`prepare-lxeskill-launcher.ts`](../../scripts/prepare-lxeskill-launcher.ts)。打包完成后会在源码目录外、仅含随包工具的 PATH 上执行 `lxeskill list`，验证实际交付的入口。
@@ -294,10 +300,7 @@ resources/
 │   └── tools/
 │       ├── rg.exe
 │       ├── fd.exe
-│       ├── lark-cli.exe
-│       └── exiftool/
-│           ├── exiftool.exe
-│           └── exiftool_files/
+│       └── lark-cli.exe
 ├── wireguard/
 ├── skills/
 ├── lxeskill/catalog.json
@@ -376,7 +379,7 @@ LXE Agent/
 2. Main 确定程序资源和独立数据目录，取得单实例锁；首次启动先迁移旧数据，再初始化配置、日志和数据库。
 3. 配置完成后，Main 在自己的进程里启动 Gateway。
 4. Gateway 启动 `resources/runtime/agent-cli/agent-cli.exe` 子进程，通过 JSON-RPC 2.0 与它通信，使用 stdin/stdout 传输和 JSONL（NDJSON）分帧。
-5. Agent CLI 按任务需要调用私有 Python、`lxeskill`、Node CLI、ripgrep 或 fd；马帮认证通过 Main 的受控服务操作独立 Electron 窗口，紫鸟使用用户配置的客户端和配对 Selenium。桌面媒体任务由 Main 调用 `lxeskill` 媒体命令，并使用 ExifTool。
+5. Agent CLI 按任务需要调用私有 Python、`lxeskill`、Node CLI、ripgrep 或 fd；马帮认证通过 Main 的受控服务操作独立 Electron 窗口，紫鸟使用用户配置的客户端和配对 Selenium。
 6. Main 创建 BrowserWindow，通过 Preload 暴露的白名单 IPC，让 Dashboard 与 Main、Gateway 和 Agent 交互。
 
 ```mermaid
@@ -391,7 +394,6 @@ flowchart LR
     AGENT --> LARK["lark-cli.exe<br/>内嵌飞书技能"]
     AGENT --> TOOLS["ripgrep / fd 等工具"]
     MAIN --> AUTH["马帮认证窗口 / 受控服务"]
-    MAIN --> MEDIA["工作台媒体任务<br/>lxeskill → ExifTool"]
 ```
 
 关闭窗口只会把应用隐藏到托盘，Gateway 和 Agent 仍可在后台工作。从托盘选择退出后，Main 才会依次停止 Gateway、Agent 和相关子进程。
@@ -420,7 +422,7 @@ flowchart LR
 bun run release:build
 ```
 
-这个命令先检查 Windows x64 平台和干净源码，同步冻结依赖并执行 `desktop:tools:fd`，再执行一次 `verify:source`，最后执行一次 `desktop:dist:win` 并记录当前候选。这样全新工作区也能在真实 `find` 测试开始前获得 fd，不必提前准备整套 Node、Python 和 Office；完整 Runtime 仍在打包阶段准备，同一批生产代码只构建一次。
+默认构建无需 GitHub CLI。它先检查 Windows x64 平台和干净源码，同步冻结依赖，准备 fd 和验证运行时，再执行完整的本地 `verify:source`，最后执行 `desktop:dist:win` 并记录当前候选。选择 `--trust-ci` 时，脚本在安装依赖前检查将当前提交推送到 `main` 时触发且已完成的 `verify.yml` 运行，确认其中的 `verify:source (Windows)` 作业成功后才继续构建。
 
 ## 当前自动门禁和人工边界
 
@@ -430,13 +432,12 @@ bun run release:build
 desktop-resource-sizes.json
 ```
 
-报告记录解包后文件的字节总量和文件数，按 Electron、Python、Node、Office、Agent CLI 等分类。报告版本为 `schema_version: 2`，不再包含 `budgets` 字段。体积只用于观察，不设固定上限，也不会因为体积增长阻止打包。
+报告记录解包后文件的字节总量和文件数，按 Electron、Python、Node、Office、Agent CLI 等分类。报告版本为 `schema_version: 3`。体积只用于观察，不设固定上限，也不会因为体积增长阻止打包。
 
 资源体积报告中的检查要求：
 
 - 不携带独立的 Playwright Chromium 浏览器目录内容。
 - Python 的 Playwright driver 不携带重复的 Node 可执行文件。
-- ExifTool 可执行文件和非空的 `exiftool_files` 支持目录齐全。
 
 报告先写入磁盘，再检查资源；资源检查失败会终止打包并保留报告。正式路线通过检查后才记录发布候选。
 
@@ -449,7 +450,7 @@ desktop-resource-sizes.json
 - 覆盖升级后实际用户数据目录中的数据库、配置和文件保留；从旧安装目录 `var/` 升级时，另检查迁移与回退，见 [程序与用户数据](data-location.md)。
 - 卸载及旧删除参数均保留用户数据；卸载旧副本不会移除新安装的注册信息和快捷方式。
 - 公司云端设备场景下的 WireGuard UAC 和隧道配置正常。
-- 工作台能分别处理一张图片和一个视频，输出文件带有目标标签，而且原文件没有变化。
+- 工作台的「设置与工具」能打开亚马逊备货旺季加成及 FBA 模版与数据源。
 
 ## 发布边界
 

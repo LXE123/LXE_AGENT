@@ -1,3 +1,21 @@
+// Let CSS fit the first line. Bound the work and keep the preview text stable
+// as more parts arrive far beyond the visible line. Expanded rows use the originals.
+const previewWindow = 1024;
+export function thinkingPreview(items: readonly { text: string }[]): string {
+  let prefix = "";
+  for (const { text } of items) {
+    if (prefix) prefix += " ";
+    for (let start = 0; start < text.length; start += previewWindow) {
+      prefix = (prefix + text.slice(start, start + previewWindow)).replace(/\s+/gu, " ").trimStart();
+      if (prefix.length >= previewWindow) {
+        // Don't split a surrogate pair at the end of the window.
+        return prefix.slice(0, previewWindow).replace(/[\uD800-\uDBFF]$/u, "").trimEnd();
+      }
+    }
+  }
+  return prefix.trimEnd();
+}
+
 /** Display-only paragraph boundaries; preserve indentation and single line breaks. */
 export function thinkingParagraphs(text: string): string[] {
   return text.replace(/\r\n/g, "\n").split(/\n[ \t]*\n(?:[ \t]*\n)*/).filter(paragraph => paragraph.trim().length > 0);

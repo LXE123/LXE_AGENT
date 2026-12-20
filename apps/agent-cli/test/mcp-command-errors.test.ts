@@ -198,9 +198,11 @@ for (const mode of ["chat", "terminal", "cancelled", "timeout"] as const) {
     } }));
     // Replace only the OS browser launcher; exercise the actual command, SDK and OAuth callback.
     const runner = join(root, "command.ts");
+    // The timeout also covers OAuth discovery, dynamic registration and starting the callback listener.
+    const timeout = mode === "timeout" ? "3" : "300";
     writeFileSync(runner, `import { runMcpCommand } from ${JSON.stringify(join(import.meta.dir, "../src/mcp-command.ts"))};
       console.log = (...values) => { process.stderr.write(values.map(String).join(" ") + "\\n"); };
-      process.exitCode = await runMcpCommand(["login", "team-skills", "--timeout", ${JSON.stringify(mode === "timeout" ? "0.5" : "300")}], async () => {});`);
+      process.exitCode = await runMcpCommand(["login", "team-skills", "--timeout", ${JSON.stringify(timeout)}], async () => {});`);
     await access.manager.start(new ToolRegistry());
     const child = Bun.spawn([process.execPath, runner], { cwd: root,
       env: { ...process.env, LOCAL_LOGS_ENABLED: "0", LXE_DATA_ROOT: root,
@@ -208,6 +210,7 @@ for (const mode of ["chat", "terminal", "cancelled", "timeout"] as const) {
         LXE_MCP_CLI_SESSION_ID: "test-chat", ...(mode === "chat" ? { LXE_MCP_CLI_PIPE: "obsolete-pipe", LXE_MCP_CLI_TOKEN: "obsolete-token" } : {}) }, stdout: "pipe", stderr: "pipe" });
     let output = "";
     const advertised = Promise.withResolvers<URL>();
+    const stderr = new Response(child.stderr).text();
     const reading = (async () => {
       const decoder = new TextDecoder();
       for await (const chunk of child.stdout) {
@@ -215,9 +218,8 @@ for (const mode of ["chat", "terminal", "cancelled", "timeout"] as const) {
         const link = output.split("\n").find(line => line.startsWith(http.url.origin + "/authorize?"));
         if (link && output.includes(link + "\n")) advertised.resolve(new URL(link));
       }
-      advertised.reject(new Error("Command exited before reporting an authorization URL"));
+      advertised.reject(new Error(`Command exited before reporting an authorization URL: ${await stderr}`));
     })();
-    const stderr = new Response(child.stderr).text();
     try {
       const url = await advertised.promise;
       expect(child.exitCode).toBeNull();

@@ -1,10 +1,10 @@
 """Validate without changing a single byte of the platform workbook."""
 import io
-import os
 from pathlib import Path
 from zipfile import ZipFile, is_zipfile
 import xlrd
 from openpyxl import load_workbook
+from shared.filesystem import atomic_write_bytes
 from .contracts import ALLOCATION_EXPORT_FIELDS, WAREHOUSE_NAME
 from .errors import BrazilError
 from .legacy_xls import workbook_stream
@@ -93,12 +93,4 @@ def validate(body, report, *, expected_total=None, expected_codes=None, sample_s
 
 
 def publish(path: Path, body: bytes):
-    temporary = path.with_name('.'+path.name+'.tmp')
-    try:
-        with temporary.open('xb') as stream:
-            stream.write(body)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary,path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    atomic_write_bytes(path, body)

@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { resolveWorkspaceContext } from "@lxe/core";
 import type {
   AgentJob,
+  ToolStep,
+  DisplayMetrics,
   DesktopStreamBatchRequest,
   JsonObject,
   SessionWorkspaceRequest,
@@ -75,6 +77,22 @@ class MemoryStorage implements LocalConversationStorage {
   async upsertResponseRoute(request: JsonObject): Promise<void> { this.routes.push(request); }
   async getSession(sessionId: string) { return this.sessions.get(sessionId); }
   async getResponseRoute(): Promise<ResponseRouteRecord | undefined> { return undefined; }
+}
+
+const metrics: DisplayMetrics = {
+  status: "running", phase: "running_tool", elapsed_ms: 10, model: "model",
+  input_tokens: 1, output_tokens: 2, cache_read_input_tokens: 0, cache_creation_input_tokens: 0,
+  context_source: "usage_calibrated", context_tokens: 1, context_window_tokens: 100,
+};
+function toolBatch(tool: ToolStep): DesktopStreamBatchRequest {
+  return {
+    session_id: "session-1", turn_id: "turn-1", response_route_id: "route-1", emit_id: "emit", seq: 1,
+    mutations: [
+      { kind: "item_upsert", item: { id: `tool:turn-1:${tool.id}`, call_id: tool.id, kind: "tool",
+        display_group_id: "turn-1", turn_id: "turn-1", created_at: 1000, revision: 1, tool } },
+      { kind: "turn_updated", state: "delta", revision: 2, display_metrics: metrics, persisted_revision: 1 },
+    ],
+  };
 }
 
 function harness(ids: string[]) {
@@ -209,23 +227,21 @@ describe("LocalConversationController", () => {
       seq: 1,
       mutations: [
         {
-          kind: "part_updated",
-          part: {
-            type: "thinking",
-            part_id: "thinking-1",
-            sequence: 1,
+          kind: "item_upsert",
+          item: {
+            kind: "thinking", id: "thinking-1", display_group_id: "turn-1", created_at: 1, revision: 1,
             status: "streaming",
             text: "",
             redacted_count: 0,
           },
         },
-        { kind: "part_delta", part_id: "thinking-1", field: "text", delta: "inspect" },
-        { kind: "stream_updated", state: "delta", display_metrics: metrics },
+        { kind: "item_delta", revision: 2, item_id: "thinking-1", field: "text", delta: "inspect" },
+        { kind: "turn_updated", revision: 3, state: "delta", display_metrics: metrics },
       ],
     };
     expect(h.controller.handleStreamBatch(batch)).toBe(true);
     expect(h.activities).toHaveLength(beforeActivities);
-    expect(h.controller.activity("session-1").active?.stream?.thinking).toBe("inspect");
+    expect(h.controller.activity("session-1").active?.stream?.items[0]).toMatchObject({ kind: "thinking", text: "inspect", revision: 2 });
     expect(h.controller.activity("session-1").active?.stream?.display_metrics.context_source).toBe("estimated");
     expect(h.controller.activity("session-1").active?.created_at).toBeGreaterThan(0);
     expect(h.streamBatches).toHaveLength(1);
@@ -236,12 +252,10 @@ describe("LocalConversationController", () => {
     expect(h.controller.activity("session-1").active?.stream?.seq).toBe(1);
     const invalidSource = { ...metrics, context_source: "forged" } as unknown as typeof metrics;
     expect(h.controller.handleStreamBatch({ ...batch, seq: 2, mutations: [
-      { kind: "stream_updated", state: "delta", display_metrics: invalidSource },
-    ] })).toBe(true);
-    expect(h.controller.activity("session-1").active?.stream?.display_metrics.context_source).toBeUndefined();
-    const lastMutation = (h.streamBatches.at(-1) as DesktopStreamBatchRequest | undefined)?.mutations.at(-1);
-    if (lastMutation?.kind !== "stream_updated") throw new Error("missing normalized metrics");
-    expect(lastMutation.display_metrics.context_source).toBeUndefined();
+      { kind: "turn_updated", revision: 4, state: "delta", display_metrics: invalidSource },
+    ] })).toBe(false);
+    expect(h.controller.activity("session-1").active?.stream?.seq).toBe(1);
+    expect(h.streamBatches).toHaveLength(1);
   });
   test("continues an existing transcript without changing its source or workspace", async () => {
     const h = harness(["turn-1", "message-1", "route-1"]);
@@ -430,71 +444,10 @@ describe("LocalConversationController", () => {
       workspace: testWorkspace,
     });
     await h.controller.send({ session_id: "session-1", text: "hello" });
-    h.controller.handleOutbound({
-      action: "stream_message",
-      platform: "desktop",
-      session_id: "session-1",
-      turn_id: "turn-1",
-      response_route_id: "secret-route",
-      event_id: "event-1",
-      payload: {
-        state: "delta",
-        seq: 1,
-        content: "answer",
-        thinking: "thought",
-        redacted_thinking_count: 0,
-        thinking_elapsed_ms: 10,
-        tool_pending: false,
-        tool_elapsed_ms: 0,
-        tool_steps: [{
-          id: "tool-1",
-          name: "read",
-          title: "Read",
-          detail: "/private/var/artifacts/report.json not found",
-          input_block: { language: "json", content: '{"path":"report.json","limit":5}' },
-          icon_token: "file-link-text_outlined",
-          status: "running",
-          duration_ms: 0,
-        }],
-        process_parts: [{
-          type: "thinking",
-          part_id: "part-1",
-          sequence: 1,
-          status: "completed",
-          text: "thought",
-          redacted_count: 0,
-        }, {
-          type: "tool",
-          part_id: "part-2",
-          sequence: 2,
-          tool_step: {
-            id: "tool-1",
-            name: "read",
-            title: "Read",
-            detail: "/private/var/artifacts/report.json not found",
-            icon_token: "file-link-text_outlined",
-            status: "success",
-            duration_ms: 10,
-            input_block: { language: "json", content: '{"path":"report.json","limit":5}' },
-            result_block: { language: "text", content: "result" },
-          },
-        }],
-        display_metrics: {
-          status: "running",
-          phase: "running_tool",
-          elapsed_ms: 10,
-          model: "model",
-          input_tokens: 1,
-          output_tokens: 2,
-          cache_read_input_tokens: 0,
-          cache_creation_input_tokens: 0,
-          context_source: "usage_calibrated",
-          context_tokens: 1,
-          context_window_tokens: 100,
-        },
-        files: ["/private/var/artifacts/report.json"],
-      },
-    });
+    const batch = toolBatch({ id: "tool-1", name: "read", title: "Read", detail: "/private/var/artifacts/report.json not found",
+      icon_token: "file", status: "success", duration_ms: 10,
+      input_block: { language: "json", content: '{"path":"report.json","limit":5}' }, result_block: { language: "text", content: "result" } });
+    expect(h.controller.handleStreamBatch(batch)).toBe(true);
     h.controller.handleAgentEvent({
 
       type: "session.changed",
@@ -503,57 +456,18 @@ describe("LocalConversationController", () => {
     });
     const activity = h.controller.activity("session-1");
     expect(activity.active?.user_persisted_at).toBeGreaterThan(0);
-    expect(activity.active?.stream?.content).toBe("answer");
-    expect(activity.active?.stream?.display_metrics.phase).toBe("running_tool");
-    expect(activity.active?.stream?.display_metrics.context_source).toBe("usage_calibrated");
-    expect(activity.active?.stream?.process_parts.map((part) => part.part_id)).toEqual(["part-1", "part-2"]);
-    expect(activity.active?.stream?.process_parts[1]).toEqual(expect.objectContaining({
-      type: "tool",
-      tool_step: expect.objectContaining({ input_block: { language: "json", content: '{"path":"report.json","limit":5}' }, result_block: { language: "text", content: "result" } }),
-    }));
-    // The reader owns this filesystem: a path stays whole, so it reads the same
-    // live as in history and an error keeps saying which file it was about.
-    expect(activity.active?.stream?.tool_steps[0]?.detail)
-      .toBe("/private/var/artifacts/report.json not found");
-    expect(activity.active?.stream?.tool_steps[0]?.input_block?.content).toContain('"limit":5');
-    // Routing identifiers are still not the renderer's business.
-    expect(JSON.stringify(activity)).not.toContain("secret-route");
-    // A stream emit's own `files` field is not a delivery channel: only an
-    // explicit send_file outbound is eligible for artifact persistence.
+    expect(activity.active?.stream).toMatchObject({
+      revision: 2, persisted_revision: 1, display_metrics: metrics,
+      items: [{ kind: "tool", tool: { detail: "/private/var/artifacts/report.json not found",
+        input_block: { language: "json", content: '{"path":"report.json","limit":5}' }, result_block: { content: "result" } } }],
+    });
+    expect(JSON.stringify(activity)).not.toContain("route-1");
     expect(activity.active?.stream).not.toHaveProperty("files");
-    h.controller.handleOutbound({
-      action: "stream_message",
-      platform: "desktop",
-      session_id: "session-1",
-      turn_id: "turn-1",
-      response_route_id: "secret-route",
-      event_id: "event-duplicate-part",
-      payload: {
-        ...activity.active!.stream!,
-        seq: 2,
-        process_parts: [
-          activity.active!.stream!.process_parts[0],
-          { ...activity.active!.stream!.process_parts[1], part_id: "part-1" },
-        ],
-      } as unknown as JsonObject,
-    });
+    expect(h.controller.handleStreamBatch({ ...batch, seq: 2 })).toBe(false);
+    expect(h.controller.handleStreamBatch({ ...batch, seq: 2, mutations: [{
+      kind: "turn_updated", revision: 3, state: "delta", display_metrics: { ...metrics, phase: "waiting_vendor" } as unknown as DisplayMetrics,
+    }] })).toBe(false);
     expect(h.controller.activity("session-1").active?.stream?.seq).toBe(1);
-
-    h.controller.handleOutbound({
-      action: "stream_message",
-      platform: "desktop",
-      session_id: "session-1",
-      turn_id: "turn-1",
-      response_route_id: "secret-route",
-      event_id: "event-2",
-      payload: {
-        ...activity.active!.stream!,
-        seq: 2,
-        display_metrics: { ...activity.active!.stream!.display_metrics, phase: "waiting_vendor" },
-      } as unknown as JsonObject,
-    });
-    expect(h.controller.activity("session-1").active?.stream?.seq).toBe(1);
-
     h.controller.dispose();
   });
 
@@ -586,40 +500,10 @@ describe("LocalConversationController", () => {
       workspace: testWorkspace,
     });
     await h.controller.send({ session_id: "session-1", text: "run it" });
-    h.controller.handleOutbound({
-      action: "stream_message",
-      platform: "desktop",
-      session_id: "session-1",
-      turn_id: "turn-1",
-      response_route_id: "route-1",
-      event_id: "event-1",
-      payload: {
-        state: "final",
-        seq: 1,
-        content: "done",
-        thinking: "",
-        redacted_thinking_count: 0,
-        thinking_elapsed_ms: 0,
-        tool_pending: false,
-        tool_elapsed_ms: 250,
-        tool_steps: [{
-          id: "tool-exec-1", name: "exec", title: "Run command", detail: "sleep",
-          icon_token: "setting_outlined", status: "running", duration_ms: 250,
-        }],
-        process_parts: [{
-          type: "tool", part_id: "part-1", sequence: 1,
-          tool_step: {
-            id: "tool-exec-1", name: "exec", title: "Run command", detail: "sleep",
-            icon_token: "setting_outlined", status: "running", duration_ms: 250,
-          },
-        }],
-        display_metrics: {
-          status: "completed", phase: "generating_answer", elapsed_ms: 300, model: "model",
-          input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0,
-          context_tokens: 1, context_window_tokens: 100,
-        },
-      },
-    });
+    expect(h.controller.handleStreamBatch(toolBatch({
+      id: "tool-exec-1", name: "exec", title: "Run command", detail: "sleep", icon_token: "setting_outlined",
+      status: "running", duration_ms: 250,
+    }))).toBe(true);
     h.controller.handleAgentEvent({
 
       type: "background_task.changed",
@@ -636,15 +520,11 @@ describe("LocalConversationController", () => {
       },
     });
     const stream = h.controller.activity("session-1").active?.stream;
-    expect(stream?.tool_steps[0]).toMatchObject({
+    expect(stream?.items[0]).toMatchObject({ kind: "tool", tool: {
       status: "success",
       duration_ms: 1_000,
       result_block: { language: "text", content: expect.stringContaining("finished") },
-    });
-    expect(stream?.process_parts[0]).toMatchObject({
-      type: "tool",
-      tool_step: { status: "success" },
-    });
+    } });
     expect(stream?.seq).toBe(1);
     h.controller.dispose();
   });
@@ -672,38 +552,14 @@ describe("LocalConversationController", () => {
         step: { id: "tool-exec-1", name: "exec", title: "Run command", detail: "command", icon_token: "setting_outlined", status: "success", duration_ms: 1000, result_block: { language: "text", content: "early" } },
       },
     });
-    h.controller.handleOutbound({
-      action: "stream_message",
-      platform: "desktop",
-      session_id: "session-1",
-      turn_id: "turn-1",
-      response_route_id: "route-1",
-      event_id: "event-1",
-      payload: {
-        state: "final", seq: 1, content: "done", thinking: "", redacted_thinking_count: 0,
-        thinking_elapsed_ms: 0, tool_pending: false, tool_elapsed_ms: 250,
-        tool_steps: [{
-          id: "tool-exec-1", name: "exec", title: "Run command", detail: "true",
-          icon_token: "setting_outlined", status: "running", duration_ms: 250,
-        }],
-        process_parts: [{
-          type: "tool", part_id: "part-1", sequence: 1,
-          tool_step: {
-            id: "tool-exec-1", name: "exec", title: "Run command", detail: "true",
-            icon_token: "setting_outlined", status: "running", duration_ms: 250,
-          },
-        }],
-        display_metrics: {
-          status: "completed", phase: "generating_answer", elapsed_ms: 300, model: "model",
-          input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0,
-          context_tokens: 1, context_window_tokens: 100,
-        },
-      },
-    });
-    expect(h.controller.activity("session-1").active?.stream?.tool_steps[0]).toMatchObject({
+    expect(h.controller.handleStreamBatch(toolBatch({
+      id: "tool-exec-1", name: "exec", title: "Run command", detail: "true", icon_token: "setting_outlined",
+      status: "running", duration_ms: 250,
+    }))).toBe(true);
+    expect(h.controller.activity("session-1").active?.stream?.items[0]).toMatchObject({ tool: {
       status: "success",
       result_block: { content: expect.stringContaining("early") },
-    });
+    } });
     h.controller.dispose();
   });
 
@@ -775,22 +631,14 @@ test("retains image view metadata through stream sanitization and state copies",
   h.storage.sessions.set("session-1", { session_id: "session-1", source: {}, workspace: testWorkspace });
   await h.controller.send({ session_id: "session-1", text: "read image" });
   const image_view = { view_id: "v1", name: "image.png", media_type: "image/png" };
-  const tool = { id: "read-1", name: "read", title: "Read", detail: "image.png",
-    icon_token: "file", status: "success", duration_ms: 1, image_view };
-  h.controller.handleOutbound({ action: "stream_message", platform: "desktop", session_id: "session-1",
-    turn_id: "turn-1", response_route_id: "route-1", event_id: "event-1", payload: {
-      state: "delta", seq: 1, content: "", thinking: "", tool_pending: false,
-      display_metrics: { status: "running", phase: "running_tool", elapsed_ms: 1, model: "test",
-        input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0,
-        context_tokens: 1, context_window_tokens: 100 },
-      tool_steps: [tool], process_parts: [{ type: "tool", part_id: "p1", sequence: 1, tool_step: tool }],
-    },
-  });
-  const stream = h.controller.activity("session-1").active?.stream;
-  expect(stream?.tool_steps[0]?.image_view).toEqual(image_view);
-  expect(stream?.process_parts[0]).toMatchObject({ tool_step: { image_view } });
-  stream!.tool_steps[0]!.image_view!.name = "modified";
-  expect(h.controller.activity("session-1").active?.stream?.tool_steps[0]?.image_view).toEqual(image_view);
+  const batch = toolBatch({ id: "read-1", name: "read", title: "Read", detail: "image.png",
+    icon_token: "file", status: "success", duration_ms: 1, image_view });
+  expect(h.controller.handleStreamBatch(batch)).toBe(true);
+  const item = h.controller.activity("session-1").active?.stream?.items[0];
+  if (item?.kind !== "tool") throw new Error("expected read item");
+  expect(item.tool.image_view).toEqual(image_view);
+  item.tool.image_view!.name = "modified";
+  expect(h.controller.activity("session-1").active?.stream?.items[0]).toMatchObject({ tool: { image_view } });
   h.controller.dispose();
 });
 

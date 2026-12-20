@@ -32,6 +32,14 @@ def _write_delivery_csv(
     )
 
 
+def _input_context(path: Path) -> dict:
+    return {
+        "delivery_nos": ["SP260710001"],
+        "csv_paths": [str(path)],
+        "delivery_csvs": [{"delivery_no": "SP260710001", "csv_path": str(path)}],
+    }
+
+
 def _write_master(path: Path) -> None:
     workbook = Workbook()
     sku = workbook.active
@@ -633,7 +641,9 @@ def test_build_intent_rejects_missing_or_invalid_tax_rate_before_http(
     assert "税率" in str(captured.value)
 
 
-def test_confirmation_response_does_not_generate_files(monkeypatch) -> None:
+def test_confirmation_response_does_not_generate_files(monkeypatch, tmp_path) -> None:
+    selected = tmp_path / "SP260710001.csv"
+    _write_delivery_csv(selected)
     payload = _request_payload()
     response = _quote_response()
     response["server_optional"] = {"trace": "preserved"}
@@ -643,7 +653,7 @@ def test_confirmation_response_does_not_generate_files(monkeypatch) -> None:
         "build_purchase_intent",
         lambda *args, **kwargs: (
             payload,
-            {"delivery_nos": ["SP260710001"], "csv_paths": [], "master_xlsx": "master.xlsx"},
+            {**_input_context(selected), "master_xlsx": "master.xlsx"},
         ),
     )
     monkeypatch.setattr(erp, "import_purchase_intent", lambda _payload: (409, response))
@@ -656,13 +666,15 @@ def test_confirmation_response_does_not_generate_files(monkeypatch) -> None:
 
     result = cli.run(
         {
-            "delivery_no": ["SP260710001"],
+            "delivery_csv": [f"SP260710001={selected}"],
             "master_xlsx": "master.xlsx",
             "contract_template_xlsx": "contracts.xlsx",
             "gross_margin": "0.3",
         }
     )
 
+    assert result["csv_paths"] == [str(selected)]
+    assert result["delivery_csvs"] == _input_context(selected)["delivery_csvs"]
     assert result["success"] is False
     assert result["status"] == "confirmation_required"
     assert result["error"]["code"] == "purchase_inventory_confirmation_required"
@@ -698,13 +710,15 @@ def test_unmatched_sku_requires_local_confirmation_before_template_or_http(
 
     result = cli.run(
         {
-            "delivery_no": ["SP260710001"],
+            "delivery_csv": [f"SP260710001={csv_dir / 'SP260710001_1.csv'}"],
             "master_xlsx": str(master),
             "contract_template_xlsx": "contracts.xlsx",
             "gross_margin": "0.3",
         }
     )
 
+    assert result["csv_paths"] == [str(csv_dir / "SP260710001_1.csv")]
+    assert result["delivery_csvs"] == _input_context(csv_dir / "SP260710001_1.csv")["delivery_csvs"]
     assert result["status"] == "confirmation_required"
     assert result["error"]["code"] == "purchase_unmatched_sku_confirmation_required"
     assert result["confirmation"]["token"] == context["confirm_unmatched_sku_token"]
@@ -736,7 +750,7 @@ def test_confirmed_unmatched_sku_continues_to_erp_and_preserves_token(
 
     result = cli.run(
         {
-            "delivery_no": ["SP260710001"],
+            "delivery_csv": [f"SP260710001={csv_dir / 'SP260710001_1.csv'}"],
             "master_xlsx": str(master),
             "contract_template_xlsx": "contracts.xlsx",
             "gross_margin": "0.3",
@@ -784,7 +798,7 @@ def test_unmatched_confirmation_token_becomes_stale_when_inputs_change(
 
     result = cli.run(
         {
-            "delivery_no": ["SP260710001"],
+            "delivery_csv": [f"SP260710001={csv_dir / 'SP260710001_1.csv'}"],
             "master_xlsx": str(master),
             "contract_template_xlsx": "contracts.xlsx",
             "gross_margin": "0.3",
@@ -801,7 +815,9 @@ def test_unmatched_confirmation_token_becomes_stale_when_inputs_change(
     ]
 
 
-def test_stale_quote_passes_through_latest_confirmation(monkeypatch) -> None:
+def test_stale_quote_passes_through_latest_confirmation(monkeypatch, tmp_path) -> None:
+    selected = tmp_path / "SP260710001.csv"
+    _write_delivery_csv(selected)
     payload = _request_payload()
     response = _quote_response(status="quote_stale")
     monkeypatch.setattr(
@@ -809,7 +825,7 @@ def test_stale_quote_passes_through_latest_confirmation(monkeypatch) -> None:
         "build_purchase_intent",
         lambda *args, **kwargs: (
             payload,
-            {"delivery_nos": ["SP260710001"], "csv_paths": [], "master_xlsx": "master.xlsx"},
+            {**_input_context(selected), "master_xlsx": "master.xlsx"},
         ),
     )
     monkeypatch.setattr(erp, "import_purchase_intent", lambda _payload: (409, response))
@@ -817,7 +833,7 @@ def test_stale_quote_passes_through_latest_confirmation(monkeypatch) -> None:
 
     result = cli.run(
         {
-            "delivery_no": ["SP260710001"],
+            "delivery_csv": [f"SP260710001={selected}"],
             "master_xlsx": "master.xlsx",
             "contract_template_xlsx": "contracts.xlsx",
             "gross_margin": "0.3",
@@ -930,6 +946,8 @@ def test_preview_calls_read_only_erp_and_marks_all_outputs(
     monkeypatch,
     tmp_path: Path,
 ) -> None:
+    selected = tmp_path / "SP260710001.csv"
+    _write_delivery_csv(selected)
     purchase_path = tmp_path / "purchase.xlsx"
     restock_path = tmp_path / "restock.xlsx"
     contract_path = tmp_path / "contract.xlsx"
@@ -943,7 +961,7 @@ def test_preview_calls_read_only_erp_and_marks_all_outputs(
         workbook.save(path)
     generated = {
         "success": True,
-        "delivery_nos": ["SP260710001"],
+        **_input_context(selected),
         "purchase_summary_xlsx": str(purchase_path),
         "restock_xlsx_paths": [str(restock_path)],
         "restock_outputs": [{"delivery_no": "SP260710001", "output_xlsx": str(restock_path)}],
@@ -954,7 +972,7 @@ def test_preview_calls_read_only_erp_and_marks_all_outputs(
         lambda *args, **kwargs: (
             _request_payload(),
             {
-                "delivery_nos": ["SP260710001"],
+                **_input_context(selected),
                 "unmatched_summary": {},
                 "confirm_unmatched_sku_token": "",
             },
@@ -1000,7 +1018,7 @@ def test_preview_calls_read_only_erp_and_marks_all_outputs(
 
     result = cli.run(
         {
-            "delivery_no": ["SP260710001"],
+            "delivery_csv": [f"SP260710001={selected}"],
             "master_xlsx": "master.xlsx",
             "contract_template_xlsx": "contracts.xlsx",
             "gross_margin": "0.3",
@@ -1008,6 +1026,8 @@ def test_preview_calls_read_only_erp_and_marks_all_outputs(
         }
     )
 
+    assert result["csv_paths"] == [str(selected)]
+    assert result["delivery_csvs"] == _input_context(selected)["delivery_csvs"]
     assert result["success"] is True
     assert result["mode"] == "preview"
     assert result["inventory_deduction_mode"] == "fifo"
@@ -1035,7 +1055,9 @@ def test_preview_calls_read_only_erp_and_marks_all_outputs(
             workbook.close()
 
 
-def test_formal_no_deduction_preflights_server_before_import(monkeypatch) -> None:
+def test_formal_no_deduction_preflights_server_before_import(monkeypatch, tmp_path) -> None:
+    selected = tmp_path / "SP260710001.csv"
+    _write_delivery_csv(selected)
     payload = _request_payload()
     payload["inventory_deduction_mode"] = "none"
     calls: list[str] = []
@@ -1043,7 +1065,7 @@ def test_formal_no_deduction_preflights_server_before_import(monkeypatch) -> Non
     def fake_build(*_args, **kwargs):
         assert kwargs["inventory_deduction_mode"] == "none"
         return payload, {
-            "delivery_nos": ["SP260710001"],
+            **_input_context(selected),
             "unmatched_summary": {},
             "confirm_unmatched_sku_token": "",
         }
@@ -1064,7 +1086,7 @@ def test_formal_no_deduction_preflights_server_before_import(monkeypatch) -> Non
 
     result = cli.run(
         {
-            "delivery_no": ["SP260710001"],
+            "delivery_csv": [f"SP260710001={selected}"],
             "master_xlsx": "master.xlsx",
             "contract_template_xlsx": "contracts.xlsx",
             "gross_margin": "0.3",
@@ -1077,7 +1099,9 @@ def test_formal_no_deduction_preflights_server_before_import(monkeypatch) -> Non
     assert result["error"]["code"] == "import_reached"
 
 
-def test_formal_no_deduction_stops_before_import_on_legacy_server(monkeypatch) -> None:
+def test_formal_no_deduction_stops_before_import_on_legacy_server(monkeypatch, tmp_path) -> None:
+    selected = tmp_path / "SP260710001.csv"
+    _write_delivery_csv(selected)
     payload = _request_payload()
     payload["inventory_deduction_mode"] = "none"
     monkeypatch.setattr(
@@ -1086,7 +1110,7 @@ def test_formal_no_deduction_stops_before_import_on_legacy_server(monkeypatch) -
         lambda *args, **kwargs: (
             payload,
             {
-                "delivery_nos": ["SP260710001"],
+                **_input_context(selected),
                 "unmatched_summary": {},
                 "confirm_unmatched_sku_token": "",
             },
@@ -1106,7 +1130,7 @@ def test_formal_no_deduction_stops_before_import_on_legacy_server(monkeypatch) -
 
     result = cli.run(
         {
-            "delivery_no": ["SP260710001"],
+            "delivery_csv": [f"SP260710001={selected}"],
             "master_xlsx": "master.xlsx",
             "contract_template_xlsx": "contracts.xlsx",
             "gross_margin": "0.3",
@@ -1544,7 +1568,9 @@ def test_quote_response_rejects_v1_confirmation_schema() -> None:
     assert captured.value.code == "erp_purchase_confirmation_schema_unsupported"
 
 
-def test_cli_marks_success_validation_failure_as_committed(monkeypatch) -> None:
+def test_cli_marks_success_validation_failure_as_committed(monkeypatch, tmp_path) -> None:
+    selected = tmp_path / "SP260710001.csv"
+    _write_delivery_csv(selected)
     response = deepcopy(_erp_result())
     response["purchase_lines"][0].pop("purchase_quantity")
     monkeypatch.setattr(
@@ -1553,8 +1579,7 @@ def test_cli_marks_success_validation_failure_as_committed(monkeypatch) -> None:
         lambda *args, **kwargs: (
             _request_payload(),
             {
-                "delivery_nos": ["SP260710001"],
-                "csv_paths": [],
+                **_input_context(selected),
                 "master_xlsx": "master.xlsx",
             },
         ),
@@ -1569,13 +1594,15 @@ def test_cli_marks_success_validation_failure_as_committed(monkeypatch) -> None:
 
     result = cli.run(
         {
-            "delivery_no": ["SP260710001"],
+            "delivery_csv": [f"SP260710001={selected}"],
             "master_xlsx": "master.xlsx",
             "contract_template_xlsx": "contracts.xlsx",
             "gross_margin": "0.3",
         }
     )
 
+    assert result["csv_paths"] == [str(selected)]
+    assert result["delivery_csvs"] == _input_context(selected)["delivery_csvs"]
     assert result["success"] is False
     assert result["status"] == "batch_committed_artifact_generation_failed"
     assert result["error"]["code"] == "batch_committed_artifact_generation_failed"
@@ -1587,6 +1614,8 @@ def test_formal_success_renders_contracts_locally_without_erp_download(
     monkeypatch,
     tmp_path: Path,
 ) -> None:
+    selected = tmp_path / "SP260710001.csv"
+    _write_delivery_csv(selected)
     response = deepcopy(_erp_result())
     purchase_path = tmp_path / "purchase.xlsx"
     restock_path = tmp_path / "restock.xlsx"
@@ -1599,8 +1628,7 @@ def test_formal_success_renders_contracts_locally_without_erp_download(
         lambda *args, **kwargs: (
             _request_payload(),
             {
-                "delivery_nos": ["SP260710001"],
-                "csv_paths": [],
+                **_input_context(selected),
                 "master_xlsx": "master.xlsx",
             },
         ),
@@ -1658,13 +1686,15 @@ def test_formal_success_renders_contracts_locally_without_erp_download(
 
     result = cli.run(
         {
-            "delivery_no": ["SP260710001"],
+            "delivery_csv": [f"SP260710001={selected}"],
             "master_xlsx": "master.xlsx",
             "contract_template_xlsx": "contracts.xlsx",
             "gross_margin": "0.3",
         }
     )
 
+    assert result["csv_paths"] == [str(selected)]
+    assert result["delivery_csvs"] == _input_context(selected)["delivery_csvs"]
     assert result["success"] is True
     assert result["status"] == "completed"
     assert result["result_schema"] == "lxe.fba.purchase-summary-result.v1"
@@ -1766,6 +1796,8 @@ def test_formal_success_result_is_compact_and_keeps_every_deliverable_path() -> 
         response,
         contract_result,
         {
+            "csv_paths": formal["csv_paths"],
+            "delivery_csvs": [{"delivery_no": sp, "csv_path": path} for sp, path in zip(formal["delivery_nos"], formal["csv_paths"], strict=True)],
             "unmatched_summary": {
                 "stock_sku_count": 1,
                 "sp_sku_count": 1,
@@ -1800,6 +1832,8 @@ def test_cli_preserves_local_artifacts_when_formal_contract_generation_fails(
     monkeypatch,
     tmp_path: Path,
 ) -> None:
+    selected = tmp_path / "SP260710001.csv"
+    _write_delivery_csv(selected)
     response = deepcopy(_erp_result())
     purchase_path = tmp_path / "purchase.xlsx"
     restock_path = tmp_path / "restock.xlsx"
@@ -1812,8 +1846,7 @@ def test_cli_preserves_local_artifacts_when_formal_contract_generation_fails(
         lambda *args, **kwargs: (
             _request_payload(),
             {
-                "delivery_nos": ["SP260710001"],
-                "csv_paths": [],
+                **_input_context(selected),
                 "master_xlsx": "master.xlsx",
             },
         ),
@@ -1866,7 +1899,7 @@ def test_cli_preserves_local_artifacts_when_formal_contract_generation_fails(
 
     result = cli.run(
         {
-            "delivery_no": ["SP260710001"],
+            "delivery_csv": [f"SP260710001={selected}"],
             "master_xlsx": "master.xlsx",
             "contract_template_xlsx": "contracts.xlsx",
             "gross_margin": "0.3",
@@ -1885,6 +1918,8 @@ def test_cli_preserves_local_artifacts_when_formal_contract_generation_fails(
 
 
 def test_invalid_contract_template_stops_before_erp_commit(monkeypatch, tmp_path: Path) -> None:
+    selected = tmp_path / "SP260710001.csv"
+    _write_delivery_csv(selected)
     invalid_template = tmp_path / "invalid-contract-template.xlsx"
     invalid_template.write_text("not an xlsx", encoding="utf-8")
     monkeypatch.setattr(
@@ -1893,8 +1928,7 @@ def test_invalid_contract_template_stops_before_erp_commit(monkeypatch, tmp_path
         lambda *args, **kwargs: (
             _request_payload(),
             {
-                "delivery_nos": ["SP260710001"],
-                "csv_paths": [],
+                **_input_context(selected),
                 "master_xlsx": "master.xlsx",
             },
         ),
@@ -1907,7 +1941,7 @@ def test_invalid_contract_template_stops_before_erp_commit(monkeypatch, tmp_path
 
     result = cli.run(
         {
-            "delivery_no": ["SP260710001"],
+            "delivery_csv": [f"SP260710001={selected}"],
             "master_xlsx": "master.xlsx",
             "contract_template_xlsx": str(invalid_template),
             "gross_margin": "0.3",
@@ -2041,10 +2075,12 @@ def test_formal_restock_rebuilds_current_and_inventory_skus_and_product_names(
         workbook.close()
 
 
-def test_preview_rejects_inventory_quote_confirmation_without_http() -> None:
+def test_preview_rejects_inventory_quote_confirmation_without_http(tmp_path) -> None:
+    selected = tmp_path / "SP260710001.csv"
+    _write_delivery_csv(selected)
     result = cli.run(
         {
-            "delivery_no": ["SP260710001"],
+            "delivery_csv": [f"SP260710001={selected}"],
             "master_xlsx": "master.xlsx",
             "contract_template_xlsx": "contracts.xlsx",
             "gross_margin": "0.3",
@@ -2089,7 +2125,6 @@ def test_contract_fill_uses_actual_purchase_quantity_and_skips_zero(tmp_path: Pa
 
 
 def test_stock_shipments_quote_and_confirm_each_csv_independently(tmp_path, monkeypatch):
-    from functools import partial
     from services.commands.mabang import create_stock_shipments as shipments
 
     csv_dir = tmp_path / "csv"
@@ -2098,7 +2133,6 @@ def test_stock_shipments_quote_and_confirm_each_csv_independently(tmp_path, monk
     first_sp, second_sp = "SP260710001", "SP260710002"
     original = (csv_dir / f"{first_sp}_1.csv").read_text(encoding="utf-8-sig")
     (csv_dir / f"{second_sp}_1.csv").write_text(original.replace(first_sp, second_sp), encoding="utf-8-sig")
-    monkeypatch.setattr(shipments, "_build_stock_intent", partial(shipments._build_stock_intent, csv_dir=csv_dir))
     observed = []
     quote_id = _quote_response()["confirmation"]["quote_id"]
 
@@ -2126,6 +2160,8 @@ def test_stock_shipments_quote_and_confirm_each_csv_independently(tmp_path, monk
             response["stock_groups"] = stock_groups
             return 409, response
         assert payload["confirm_inventory_quote_id"] == quote_id
+        if payload["request_id"] != observed[1][1]:
+            raise erp.ErpHttpError("purchase_inventory_quote_stale", "报价与输入不一致", http_status=409)
         response = _erp_result()
         response.update(contracts=[], sp_nos=[sp_no], inventory_deduction_mode="stock_only")
         line = response["purchase_lines"][0]
@@ -2138,46 +2174,64 @@ def test_stock_shipments_quote_and_confirm_each_csv_independently(tmp_path, monk
         return 201, response
 
     monkeypatch.setattr(erp, "import_purchase_intent", send)
-    args = {"delivery_no": [first_sp, second_sp]}
+    first_file = (csv_dir / f"{first_sp}_1.csv").rename(tmp_path / "第一份=库存.csv")
+    second_file = (csv_dir / f"{second_sp}_1.csv").rename(tmp_path / "第二份=库存.csv")
+    for sp in (first_sp, second_sp):
+        (csv_dir / f"{sp}_new.csv").write_text("新版无效文件", encoding="utf-8")
+    monkeypatch.setattr(shipments.purchase_summary, "DELIVERY_CSV_DIR", csv_dir)
+    args = {"delivery_csv": [f"{first_sp}={first_file}", f"{second_sp}={second_file}"]}
     first = shipments.run(args)
     assert [item["status"] for item in first["items"]] == ["error", "confirmation_required"], first
     assert first["items"][0]["error"]["detail"]["shortages"][0]["short_quantity"] == 6
     assert first["items"][1]["confirmation"]["quote_id"] == quote_id
-    pending = shipments.run({**args, "delivery_no": [second_sp]})
+    pending = shipments.run({**args, "delivery_csv": [f"{second_sp}={second_file}"]})
     assert pending["success"] and pending["created_or_replayed_count"] == 0
+    assert [item["delivery_csv_path"] for item in first["items"]] == [str(first_file), str(second_file)]
     assert pending["items"][0]["status"] == "confirmation_required"
-    confirmed = shipments.run({**args, "delivery_no": [second_sp], "confirm_quote": [f"{second_sp}={quote_id}"]})
+    confirmed = shipments.run({**args, "delivery_csv": [f"{second_sp}={second_file}"], "confirm_quote": [f"{second_sp}={quote_id}"]})
     assert confirmed["success"], confirmed
+    assert confirmed["items"][0]["delivery_csv_path"] == str(second_file)
     assert confirmed["items"][0]["batch_no"] == "PB20260723-0001"
     assert [sp for sp, _ in observed] == [first_sp, second_sp, second_sp, second_sp]
     assert observed[1][1] == observed[2][1] == observed[3][1] != observed[0][1]
 
+    revised = tmp_path / "修订" / second_file.name
+    revised.parent.mkdir()
+    revised.write_bytes(second_file.read_bytes() + b"\n")
+    changed = shipments.run({"delivery_csv": [f"{second_sp}={revised}"], "confirm_quote": [f"{second_sp}={quote_id}"]})
+    assert not changed["success"]
+    assert changed["items"][0]["error"]["code"] == "purchase_inventory_quote_stale"
+    assert observed[-1][1] != observed[1][1]
+
+    missing = tmp_path / "missing.csv"
+    partial_result = shipments.run({"delivery_csv": [f"{first_sp}={missing}", f"{second_sp}={second_file}"]})
+    failed, quoted = partial_result["items"]
+    assert failed["status"] == "error" and failed["delivery_csv_path"] == str(missing)
+    assert quoted["status"] == "confirmation_required" and quoted["delivery_csv_path"] == str(second_file)
+
+
 
 def test_stock_shipments_refuse_unmatched_skus_and_misbound_confirmations(tmp_path, monkeypatch):
-    from functools import partial
     from services.commands.mabang import create_stock_shipments as shipments
 
     csv_dir, master = _fixture_mixed_inputs(tmp_path)
-    monkeypatch.setattr(shipments, "_build_stock_intent", partial(shipments._build_stock_intent, csv_dir=csv_dir))
     def no_mapping(payload):
         assert {line["stock_sku"] for line in payload["shipment"]["planned_lines"]} == {"SKU-A", "SKU-B"}
         raise erp.ErpHttpError("stock_shipment_sku_mapping_invalid", "SKU 无唯一映射", http_status=409,
                                detail={"issues": [{"stock_sku": "SKU-B", "reason": "missing"}]})
 
     monkeypatch.setattr(erp, "import_purchase_intent", no_mapping)
-    args = {"delivery_no": ["SP260710001"]}
+    args = {"delivery_csv": [f"SP260710001={csv_dir}/SP260710001_1.csv"]}
     assert shipments.run(args)["items"][0]["error"]["code"] == "stock_shipment_sku_mapping_invalid"
     quote_id = _quote_response()["confirmation"]["quote_id"]
     assert shipments.run({**args, "confirm_quote": [f"SP260710002={quote_id}"]})["error"]["code"] == "invalid_quote"
 
 
 def test_stock_shipment_rejects_another_sku_in_erp_response(tmp_path, monkeypatch):
-    from functools import partial
     from services.commands.mabang import create_stock_shipments as shipments
 
     sp = "SP260710001"
     _write_delivery_csv(tmp_path / f"{sp}_1.csv")
-    monkeypatch.setattr(shipments, "_build_stock_intent", partial(shipments._build_stock_intent, csv_dir=tmp_path))
     wrong_group = {
         "supplier_name": "供应商", "lines": [{
             "line_ref": "L0001", "model": "A-1", "planned_shipment_quantity": 10,
@@ -2185,6 +2239,120 @@ def test_stock_shipment_rejects_another_sku_in_erp_response(tmp_path, monkeypatc
         }],
     }
     monkeypatch.setattr(erp, "import_purchase_intent", lambda _: (409, {"stock_groups": [wrong_group]}))
-    result = shipments.run({"delivery_no": [sp]})
+    result = shipments.run({"delivery_csv": [f"{sp}={tmp_path}/{sp}_1.csv"]})
     assert not result["success"]
     assert result["items"][0]["error"]["code"] == "stock_shipment_mapping_mismatch"
+
+
+@pytest.mark.parametrize("operation", ["purchase", "stock", "restock", "packing"])
+def test_mismatched_csv_after_blank_line_stops_before_erp(operation, tmp_path, monkeypatch):
+    from services.commands.mabang import create_stock_shipments, erp_packing_upload, generate_fba_restock_workbook
+
+    path = tmp_path / "实发 = 修订.CSV"
+    path.write_text(
+        '发货单号,MSKU,MSKU发货量,SKU发货量\nSP1,M1,1,SKU-A × 1\n\nSP9,M2,2,SKU-A × 2\n',
+        encoding="gb18030",
+    )
+    monkeypatch.setattr(erp, "import_purchase_intent", lambda *_: pytest.fail("unexpected ERP import"))
+    monkeypatch.setattr(erp_packing_upload, "_request_json", lambda *a, **kw: pytest.fail("unexpected packing preview"))
+    binding = f" sp1 ={path}"
+    if operation == "packing":
+        result = erp_packing_upload.run({"ship_no": "sp1", "delivery_csv": str(path)})
+    elif operation == "restock":
+        result = generate_fba_restock_workbook.run({"delivery_csv": binding, "gross_margin": "0.3"})
+    elif operation == "stock":
+        result = create_stock_shipments.run({"delivery_csv": [binding]})["items"][0]
+        assert result["delivery_csv_path"] == str(path)
+    else:
+        result = cli.run({"delivery_csv": [binding], "gross_margin": "0.3"})
+    message = result["error"]["message"]
+    assert all(part in message for part in (str(path), "第4行", "SP9", "SP1")), result
+
+
+@pytest.mark.parametrize("bad", [
+    {}, {"delivery_no": ["SP1"]}, {"delivery_csv": ["SP1"]},
+    {"delivery_csv": ["SP1="]}, {"delivery_csv": ["=x.csv"]},
+    {"delivery_csv": ["SP 1=x.csv"]}, {"delivery_csv": ["SP1=x.csv", " sp1 =y.csv"]},
+    {"delivery_csv": ["SP1=x.csv", "SP2=./x.csv"]},
+    {"delivery_csv": ["SP1={missing}"]}, {"delivery_csv": ["SP1={wrong}"]},
+])
+def test_invalid_bindings_never_use_cached_file_or_call_erp(bad, tmp_path, monkeypatch):
+    from services.commands.mabang import create_stock_shipments, generate_restock_workbook
+
+    monkeypatch.setattr(generate_restock_workbook, "DELIVERY_CSV_DIR", tmp_path)
+    _write_delivery_csv(tmp_path / "SP1_new.csv")
+    wrong = tmp_path / "delivery.txt"
+    wrong.touch()
+    arguments = dict(bad)
+    if "delivery_csv" in arguments:
+        arguments["delivery_csv"] = [item.format(missing=tmp_path / "missing.csv", wrong=wrong)
+                                     for item in arguments["delivery_csv"]]
+    monkeypatch.setattr(erp, "import_purchase_intent", lambda *_: pytest.fail("unexpected ERP call"))
+    for operation in (cli, create_stock_shipments):
+        result = operation.run({**arguments, "gross_margin": "0.3"})
+        assert not result["success"]
+        if result.get("items"):
+            assert result["items"][0]["status"] == "error"
+            assert str(tmp_path) in result["items"][0]["delivery_csv_path"]
+        else:
+            assert result["error"]["message"]
+
+
+def test_purchase_reads_only_explicit_paths_in_fifo_order(tmp_path, monkeypatch):
+    from services.commands.mabang import generate_restock_workbook
+
+    csv_dir, master = _fixture_inputs(tmp_path)
+    monkeypatch.setattr(generate_restock_workbook, "DELIVERY_CSV_DIR", csv_dir)
+    monkeypatch.setattr(contract_cli, "validate_contract_template", lambda *args: None)
+    bindings, expected = [], []
+    for sp, units in [("SP2", 2), ("SP1", 7)]:
+        path = tmp_path / f"{sp} = 修订.CSV"
+        text = f"发货单号,MSKU,MSKU发货量,SKU发货量,国家\n{sp},M,1,SKU-A × {units},德国\n"
+        path.write_text(text, encoding="gb18030")
+        (csv_dir / f"{sp}_latest.csv").write_text(text.replace(f"× {units}", "× 99"), encoding="utf-8")
+        bindings.append(f"{sp}={path}")
+        expected.append((sp, path.name, str(units)))
+
+    def inspect(payload):
+        assert [(sp["sp_no"], sp["delivery_file_name"], sp["planned_lines"][0]["planned_shipment_quantity"])
+                for sp in payload["sps"]] == expected
+        raise erp.PurchaseBatchClientError("inspected", "检查完毕")
+
+    monkeypatch.setattr(erp, "import_purchase_intent", inspect)
+    result = cli.run({"delivery_csv": bindings, "master_xlsx": str(master), "gross_margin": "0.3"})
+    assert result["error"]["code"] == "inspected", result
+
+
+def test_unmatched_and_quote_confirmations_reuse_selected_file(tmp_path, monkeypatch):
+    csv_dir, master = _fixture_mixed_inputs(tmp_path)
+    selected = csv_dir / "SP260710001_1.csv"
+    args = {"delivery_csv": [f"SP260710001={selected}"], "master_xlsx": str(master), "gross_margin": "0.3"}
+    requests = []
+    quote = _quote_response()
+    monkeypatch.setattr(contract_cli, "validate_contract_template", lambda *args: None)
+
+    def send(request):
+        requests.append(request)
+        if len(requests) == 1:
+            quote["request_id"] = request["request_id"]
+            return 409, quote
+        assert request["confirm_inventory_quote_id"] == quote["confirmation"]["quote_id"]
+        response = _erp_result()
+        response.update(unmatched_stock_sku_count=1, unmatched_component_count=1)
+        return 201, response
+
+    monkeypatch.setattr(erp, "import_purchase_intent", send)
+    monkeypatch.setattr(cli.purchase_summary, "OUTPUT_DIR", tmp_path / "purchase")
+    monkeypatch.setattr(cli.restock_workbook, "OUTPUT_DIR", tmp_path / "restock")
+    monkeypatch.setattr(cli, "render_formal_purchase_artifacts", lambda files, *a, **kw: (files, {}))
+    first = cli.run(args)
+    assert not requests
+    args["confirm_unmatched_sku_token"] = first["confirmation"]["token"]
+    second = cli.run(args)
+    args["confirm_inventory_quote_id"] = second["erp"]["confirmation"]["quote_id"]
+    final = cli.run(args)
+    assert final["success"], final
+    assert requests[0]["sps"] == requests[1]["sps"]
+    for result in (first, second, final):
+        assert result["delivery_csvs"] == _input_context(selected)["delivery_csvs"]
+        assert result["csv_paths"] == [str(selected)]

@@ -3,25 +3,12 @@ import type {
   DesktopConversationStreamBatch,
   DesktopConversationStreamPayload,
   DesktopConversationTurnPayload,
-  TurnProcessPart,
 } from "../../api/payloads";
 
 export type StreamBatchApplyResult =
   | { status: "applied"; activity: DesktopConversationActivityPayload }
   | { status: "ignored"; activity: DesktopConversationActivityPayload }
   | { status: "gap"; activity: DesktopConversationActivityPayload };
-
-const cloneToolStep = (step: Extract<TurnProcessPart, { type: "tool" }>["tool_step"]) => ({
-  ...step,
-  ...(step.input_block ? { input_block: { ...step.input_block } } : {}),
-  ...(step.image_view ? { image_view: { ...step.image_view } } : {}),
-  ...(step.result_block ? { result_block: { ...step.result_block } } : {}),
-  ...(step.error_block ? { error_block: { ...step.error_block } } : {}),
-});
-
-const clonePart = (part: TurnProcessPart): TurnProcessPart => part.type === "tool"
-  ? { ...part, tool_step: cloneToolStep(part.tool_step) }
-  : { ...part };
 
 function applyToTurn(
   turn: DesktopConversationTurnPayload,
@@ -32,59 +19,34 @@ function applyToTurn(
   if (batch.seq <= currentSeq) return { status: "ignored", turn };
   if (batch.seq !== currentSeq + 1) return { status: "gap", turn };
 
-  const parts = turn.stream?.process_parts.slice() ?? [];
-  const indexes = new Map(parts.map((part, index) => [part.part_id, index]));
+  const items = new Map(turn.stream?.items.map(item => [item.id, item]));
+  let revision = turn.stream?.revision ?? 0;
+  let persisted = turn.stream?.persisted_revision;
   let state = turn.stream?.state ?? "delta";
   let metrics = turn.stream?.display_metrics;
   for (const mutation of batch.mutations) {
-    if (mutation.kind === "part_delta") {
-      const index = indexes.get(mutation.part_id);
-      const current = index === undefined ? undefined : parts[index];
-      if (index === undefined || !current || (current.type !== "thinking" && current.type !== "text")) {
-        return { status: "gap", turn };
-      }
-      parts[index] = { ...current, text: current.text + mutation.delta };
-      continue;
-    }
-    if (mutation.kind === "stream_updated") {
+    const next = mutation.kind === "item_upsert" ? mutation.item.revision : mutation.revision;
+    if (!Number.isSafeInteger(next) || next <= revision) return { status: "gap", turn };
+    revision = next;
+    if (mutation.kind === "item_upsert") {
+      const item = mutation.item;
+      const previous = items.get(item.id);
+      if ((item.turn_id && item.turn_id !== turn.turn_id) || (previous && previous.kind !== item.kind)) return { status: "gap", turn };
+      items.set(item.id, item);
+    } else if (mutation.kind === "item_delta") {
+      const item = items.get(mutation.item_id);
+      if (!item || (item.kind !== "thinking" && item.kind !== "text") || !mutation.delta) return { status: "gap", turn };
+      items.set(item.id, { ...item, text: item.text + mutation.delta, revision });
+    } else {
+      if (mutation.persisted_revision !== undefined && mutation.persisted_revision < (persisted ?? 0)) return { status: "gap", turn };
+      persisted = mutation.persisted_revision ?? persisted;
       state = mutation.state;
-      metrics = { ...mutation.display_metrics };
-      continue;
+      metrics = mutation.display_metrics;
     }
-    const incoming = clonePart(mutation.part);
-    const index = indexes.get(incoming.part_id);
-    if (index === undefined) {
-      const last = parts.at(-1);
-      if (last && incoming.sequence <= last.sequence) return { status: "gap", turn };
-      indexes.set(incoming.part_id, parts.length);
-      parts.push(incoming);
-      continue;
-    }
-    const current = parts[index];
-    if (!current || current.type !== incoming.type || current.sequence !== incoming.sequence) {
-      return { status: "gap", turn };
-    }
-    parts[index] = incoming;
   }
   if (!metrics) return { status: "gap", turn };
-  const tools = parts
-    .filter((part): part is Extract<TurnProcessPart, { type: "tool" }> => part.type === "tool")
-    .map((part) => cloneToolStep(part.tool_step));
-  const stream: DesktopConversationStreamPayload = {
-    seq: batch.seq,
-    state,
-    content: parts.filter((part) => part.type === "text").map((part) => part.text).join(""),
-    thinking: parts.filter((part) => part.type === "thinking").map((part) => part.text).join(""),
-    redacted_thinking_count: parts
-      .filter((part): part is Extract<TurnProcessPart, { type: "thinking" }> => part.type === "thinking")
-      .reduce((total, part) => total + part.redacted_count, 0),
-    thinking_elapsed_ms: turn.stream?.thinking_elapsed_ms ?? 0,
-    tool_pending: false,
-    tool_elapsed_ms: tools.reduce((total, step) => total + step.duration_ms, 0),
-    tool_steps: tools,
-    process_parts: parts,
-    display_metrics: metrics,
-  };
+  const stream: DesktopConversationStreamPayload = { seq: batch.seq, revision, state, items: [...items.values()],
+    display_metrics: metrics, ...(persisted !== undefined ? { persisted_revision: persisted } : {}) };
   return { status: "applied", turn: { ...turn, stream } };
 }
 

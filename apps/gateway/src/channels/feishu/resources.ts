@@ -102,7 +102,7 @@ export function createFeishuInboundResourceResolver(options: {
               outputPath: path,
               resource: { ...resource },
             });
-            userInput.push(`[Image: ${basename(processed.savedPath)}]`);
+            userInput.push(`[Image: ${basename(processed.savedPath)}] Saved to ${processed.savedPath}`);
             userContentBlocks.push(processed.modelBlock);
             resourceMetadata.push(processed.metadata);
           } catch (cause) {

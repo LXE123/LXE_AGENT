@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>LXE Agent 0.4.3 更新日志</title>
+<!--
+  LXE Agent 版本公告模板。双击打开，在「编辑公告」里改内容，再导出发布页或长图。
+  若用文本编辑器维护，只需修改下方的 release-data。日期用 YYYY-MM-DD。
+  headline / intro / extra / url 均可留空。items 按数组顺序排版，mark 可选 comma、pudding、flower、l、x、e。
+  不填 url 时显示应用内的更新路径。导出「可编辑模板」可保留全部编辑功能。
+-->
+<script type="application/json" id="release-data">
+{
+  "version": "0.4.3",
+  "date": "2026-12-15",
+  "headline": "六位新搭档，轮流上场",
+  "intro": "选一位常驻，或每次新对话换一位。颜色和表情都由你来定。",
+  "items": [
+    {
+      "mark": "comma",
+      "title": "思考和工具调用，收成一行",
+      "body": "点开摘要就能回看每一步，重开对话也能看到后台命令的结果。中途追加的消息偶尔会重复显示，这个问题也修好了。"
+    },
+    {
+      "mark": "pudding",
+      "title": "从团队技能直达工作台",
+      "body": "点击已安装的技能就能打开表单。多个任务可以从菜单里选。"
+    },
+    {
+      "mark": "flower",
+      "title": "设置可以分区保存了",
+      "body": "现在可以只保存刚改过的那一组设置。生成图片和视频时，也能分别选择用公司的密钥还是自己的 API Key。"
+    }
+  ],
+  "extra": "同一个马帮 TMS 账号跨工作区导出时会自动排队，减少仓库间的数据干扰。\nWindows 安装包更小了，深层目录下的报关和导出文件读写也更稳定。",
+  "path": "设置 > 关于 LXE > 检查更新",
+  "url": ""
+}
+</script>
+<style id="print-design">
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root,[data-theme=light]{color-scheme:light;--paper:#fff;--ink:#17171c;--body:#50525c;--dim:#666874;--line:#e7e8ee;--faint:#f4f5f8;--canvas:#f0f1f5;--blue:#3459fc;--lime:#b6e926;--flower:#131318;--flower-eye:#fffef9;--spark:#ffba13;--pink:#ff488c;--orange:#ff511c;--gold:#ffbd16;--art-ink:#1b1a20;--contrast:#fff;--shadow:0 2px 4px #15183204,0 12px 44px #15183209}
+[data-theme=dark]{color-scheme:dark;--paper:#1b1b1e;--ink:#faf9f5;--body:#c6c6ce;--dim:#a5a5af;--line:#39393f;--faint:#26262b;--canvas:#101013;--blue:#4868ff;--lime:#c2f63f;--flower:#fffef9;--flower-eye:#131318;--spark:#ffcf48;--art-ink:#f9f9f5;--contrast:#17171a;--shadow:0 8px 38px #0002}
+body{margin:0;background:var(--canvas);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased;line-height:1.55}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid #678aff;outline-offset:4px}
+.shell{width:min(808px,calc(100% - 40px));margin:36px auto 48px}
+#poster{position:relative;display:block;container-type:inline-size;overflow:hidden;background:var(--paper);color:var(--ink);border-radius:24px;box-shadow:var(--shadow);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-wrap:anywhere;text-align:left}
+#poster h1,#poster h2,#poster p,#poster figure{margin:0}
+#poster svg{display:block;overflow:visible}
+#poster .gutter{margin-inline:7.45%}
+.mast{display:flex;align-items:center;justify-content:space-between;padding-top:clamp(23px,5.25cqw,48px);gap:12px;line-height:1.25}
+.mast div{display:flex;align-items:center;gap:14px;white-space:nowrap}
+.mast b{font-size:clamp(16px,2.58cqw,22px);font-weight:760;letter-spacing:-.042em}
+.mast span,.mast time{font-size:clamp(13px,1.81cqw,16px);font-weight:480;color:var(--dim)}
+.mast span{padding-left:14px;border-left:1px solid var(--line)}
+.mast time{font-variant-numeric:tabular-nums;letter-spacing:.005em}
+#poster .hero{width:90%;max-width:720px;margin:1.5% auto 1.2%;position:relative}
+.art{display:block;width:100%;border:0;background:transparent;color:var(--ink);padding:0;touch-action:manipulation;border-radius:16px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.art>svg{width:100%;height:auto}
+#poster .lead{text-align:center;margin:0 6.4%;padding-bottom:clamp(24px,4.75cqw,42px)}
+#poster h1{font-size:clamp(26px,4.95cqw,41px);font-weight:730;line-height:1.28;letter-spacing:-.052em;text-wrap:balance}
+#poster .lead p{font-size:clamp(15px,2.18cqw,18px);color:var(--body);line-height:1.7;text-wrap:pretty}
+#poster h1:not([hidden])+p{margin-top:clamp(10px,1.5cqw,15px)}
+.stories{border-top:1px solid var(--line);padding-block:clamp(25px,4.4cqw,38px);display:grid;gap:clamp(24px,3.9cqw,34px)}
+.story{display:grid;grid-template-columns:clamp(42px,8.15cqw,66px) minmax(0,1fr);column-gap:clamp(15px,3.2cqw,27px);align-items:start;break-inside:avoid}
+.story .pet{width:100%;padding-top:2px;user-select:none}
+.pet svg{width:100%;height:auto}
+.story h2{font-size:clamp(18px,2.78cqw,23px);font-weight:680;line-height:1.4;letter-spacing:-.025em;text-wrap:pretty}
+.story p,.lead p,.more li{white-space:pre-line}
+.story p{font-size:clamp(15px,2.06cqw,17px);line-height:1.78;color:var(--body);text-wrap:pretty}
+#poster .story h2+p{margin-top:6px}
+.more{border-top:1px solid var(--line);padding-block:clamp(20px,3.3cqw,30px)}
+.more h2{font-weight:640;font-size:clamp(16px,2.15cqw,18px);line-height:1.45;letter-spacing:-.01em}
+.more ul{display:grid;gap:7px;padding:0;margin:12px 0 0;list-style:none;color:var(--body);font-size:clamp(14px,1.92cqw,16px);line-height:1.68}
+.more li{display:flex;align-items:baseline;gap:12px}
+.more li::before{content:"";display:inline-block;align-self:start;flex:none;width:5px;height:5px;background:var(--dim);border-radius:50%;margin-top:.69em;margin-left:3px}
+#poster .update{display:flex;align-items:center;justify-content:space-between;gap:16px 24px;flex-wrap:wrap;border-top:1px solid var(--line);padding:clamp(21px,3.5cqw,30px) 0 clamp(26px,4.6cqw,40px);font-size:clamp(14px,1.86cqw,16px)}
+.update strong,.update a,.route,.crumb{display:flex;align-items:center}
+.update strong{gap:9px;font-weight:620;white-space:nowrap}
+.update strong>svg{width:19px;height:19px}
+.route{flex-wrap:wrap;gap:6px 12px;color:var(--body)}
+.crumb{gap:12px;max-width:100%}
+.crumb svg{width:13px;height:13px;opacity:.55;flex:none}
+.update a{font-weight:560;text-decoration:none;gap:7px;color:var(--contrast);background:var(--ink);padding:10px 17px;border-radius:12px}
+.update a:hover{opacity:.82}
+.update a svg{width:16px;height:16px}
+.version-label{font-family:"Avenir Next","Segoe UI",Helvetica,Arial,sans-serif;font-weight:800;letter-spacing:-1.25px;fill:#15151a}
+.shape-l{fill:var(--blue)}.shape-x{fill:var(--orange)}.shape-e{fill:var(--pink)}
+.shape-pudding{fill:var(--gold)}.shape-comma{fill:var(--lime)}.shape-flower{fill:var(--flower)}
+.inklet{fill:var(--art-ink)}
+.replay .pop{animation:hop .62s cubic-bezier(.3,0,.24,1) both}
+.replay .pop-x{animation:spin .84s cubic-bezier(.3,0,.24,1) 70ms both}
+.replay .pop-e{animation-delay:170ms}
+.replay .glint{animation:glint .68s ease-in-out 180ms both;transform-origin:center;transform-box:fill-box}
+.replay .surprise{animation:sticker .5s cubic-bezier(.25,1.6,.45,1) 350ms both;transform-box:fill-box;transform-origin:center}
+.replay .peek{animation:blink .3s ease-in-out 600ms both;transform-origin:center;transform-box:fill-box}
+@keyframes blink{48%{transform:scaleY(.09)}}
+@keyframes hop{0%,100%{transform:none}20%{transform:translateY(4px) scale(1.07,.9)}56%{transform:translateY(-10px) rotate(-9deg)}82%{transform:rotate(4deg)}}
+@keyframes spin{0%{transform:none}17%{transform:rotate(-18deg) scale(.92)}74%{transform:rotate(371deg) scale(1.045)}90%{transform:rotate(357deg) scale(.99)}100%{transform:rotate(360deg)}}
+@keyframes glint{0%,100%{transform:none}44%{transform:rotate(20deg) scale(1.25)}}
+@keyframes sticker{from{transform:scale(.72) rotate(14deg)}to{transform:none}}
+@container(max-width:590px){
+  .mast div{gap:9px}.mast span{padding-left:9px}
+  #poster .gutter{margin-inline:6.5%}
+  #poster .hero{width:96%;margin:4% auto 2%}
+  #poster .lead{margin:0 6%}
+  #poster .lead p{text-wrap:balance}
+  .story{grid-template-columns:clamp(38px,9.4cqw,53px) minmax(0,1fr);gap:6px 14px}
+  .story p{line-height:1.72}
+  .route,.crumb{column-gap:6px}
+}
+@container(max-width:460px){
+  #poster .story:not(.plain) .copy{display:contents}
+  .story:not(.plain){align-items:center;column-gap:10px}
+  #poster .story:not(.plain) p{grid-column:1/-1;margin:2px 0 0}
+  #poster .story h2{letter-spacing:-.03em}
+  .mast b{font-size:16px}.mast span,.mast time{font-size:12px}
+  #poster .update{display:grid;justify-content:start;gap:10px}
+  .more li{gap:9px}
+}
+@media(max-width:620px){.shell{width:100%;margin:0 auto}#poster{border-radius:0;box-shadow:none}}
+@media(prefers-reduced-motion:reduce){#poster *{animation:none!important;transition:none!important}}
+@media print{
+  @page{size:A4;margin:13mm}
+  :root,body{background:white}
+  #poster{box-shadow:none;border-radius:0;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .shell{width:100%;margin:0}
+  #poster *{animation:none!important}
+  .update,.more li,.story{break-inside:avoid}
+}
+</style>
+<style data-editor>
+.bar,.actions,.bar button,.row,.lineup,.edit-foot,.edit-head,.line-actions{display:flex;align-items:center}
+.bar{justify-content:space-between;margin:0 1px 15px;gap:8px;position:relative;z-index:1}
+.actions{gap:8px}
+.bar button,#edit button{border:none;border-radius:11px;background:transparent;font-size:14px;font-weight:550;line-height:1.4;min-height:38px;padding:0 13px;justify-content:center;gap:7px;white-space:nowrap}
+.bar button:hover,#edit button:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.bar button:active,#edit button:active{transform:translateY(1px)}
+button svg{flex:none}
+.bar button.highlight,#edit button.highlight{background:var(--ink);color:var(--contrast);padding:0 16px}
+.bar button.highlight:hover,#edit button.highlight:hover{opacity:.88}
+#toggle{width:38px;padding:0}
+[data-theme=light] #sun,[data-theme=dark] #moon{display:none}
+#options{position:absolute;right:0;top:calc(100% + 8px);width:212px;padding:6px;background:var(--paper);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 45px #0c102223}
+#options button{justify-content:flex-start;gap:11px;width:100%;font-weight:460;padding:0 10px;border-radius:9px}
+#options hr{border:0;border-top:1px solid var(--line);margin:5px 8px}
+#edit{width:min(94vw,630px);max-width:none;padding:0;border:1px solid var(--line);max-height:92vh;max-height:92dvh;color:var(--ink);background:var(--paper);border-radius:21px;box-shadow:0 24px 96px #10122626;overflow:hidden}
+#edit::backdrop{background:rgb(19 20 28/.4)}
+body:has(#edit[open]){overflow:hidden}
+#edit form{max-height:calc(92vh - 4px);max-height:calc(92dvh - 4px);display:flex;flex-direction:column;margin:0}
+.edit-head,.edit-foot{flex:none;padding:18px 24px;gap:9px;justify-content:flex-end}
+.edit-head{border-bottom:1px solid var(--line);justify-content:space-between}
+.edit-head h2{margin:0;font-size:20px;letter-spacing:-.03em}
+.edit-foot{border-top:1px solid var(--line)}
+#edit button{display:inline-flex;align-items:center}
+#edit button.soft{background:var(--faint);min-height:34px;font-size:13px}
+#edit button.soft:hover{box-shadow:inset 0 0 0 1px var(--dim)}
+.edit-body{overflow-y:auto;padding:22px 24px;display:grid;gap:18px;overscroll-behavior:contain;scroll-padding-block:12px}
+#edit label,.lineup b{font-size:14px;font-weight:570;display:block;min-width:0}
+.row,.lineup{gap:14px}
+.row>*{flex:1}
+.lineup{justify-content:space-between}
+#edit :is(input,textarea,select){display:block;min-width:0;max-width:100%;padding:9px 11px;background:var(--paper);border:1px solid color-mix(in srgb,var(--ink) 16%,var(--paper));border-radius:9px;width:100%;font-size:15px;font-weight:400;line-height:1.5;margin-top:6px}
+#edit :is(input,textarea,select):focus{outline:2px solid #4766fd;outline-offset:1px}
+#edit textarea{resize:vertical;min-height:60px;field-sizing:content;max-height:14em}
+#edit .entry{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding:14px 0;border-bottom:1px solid var(--line)}
+#edit .entry :is(input,textarea,select){margin-top:0}
+#edit select{width:auto;font-size:14px;padding:5px 8px}
+#edit .entry label{display:flex;align-items:center;gap:8px}
+#edit .line-actions{gap:2px}
+#edit .line-actions button{padding:0;min-width:32px;min-height:32px;color:var(--dim)}
+#edit .line-actions button:last-child:hover{color:#db422e}
+#edit button:disabled{opacity:.35;cursor:default}
+.lineup.section-title{padding-top:17px;border-top:1px solid var(--line)}
+#edit small{color:var(--dim);font-size:12px;font-weight:420;display:block;line-height:1.6}
+#edit .edit-foot small{margin-right:auto}
+#edit #notice{margin:0;color:var(--body);font-size:13px;overflow-wrap:anywhere}
+#edit #notice.error{color:#d74840}
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:10px 17px;background:var(--ink);color:var(--contrast);border-radius:12px;font-size:14px;text-align:center;width:max-content;max-width:90%;box-shadow:0 6px 26px #0001;z-index:5}
+@media(max-width:620px){
+  .bar{margin:0;padding:10px 12px}.actions{gap:5px}#options{right:12px;top:calc(100% - 3px)}
+  .edit-head,.edit-foot{padding:12px 15px}.edit-body{padding:17px 15px}.edit-foot{flex-wrap:wrap}
+  #edit .edit-foot small{font-size:11px;flex:1;min-width:80px}
+  #edit :is(input,textarea){font-size:16px}.row{gap:10px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}
+  #edit .lineup{gap:5px}
+}
+@media print{[data-editor]{display:none!important}}
+</style>
+</head>
+<body>
+<main class="shell">
+<nav class="bar" aria-label="模板工具" data-editor>
+  <button type="button" id="pen" aria-haspopup="dialog"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6l5 5m-1-8a2.9 2.9 0 1 1 4 4L8 20l-6 2 2-6Z"/></svg>编辑公告</button>
+  <div class="actions">
+    <button type="button" id="toggle" aria-label="切换到深色" title="切换到深色"><svg id="moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 13a9 9 0 1 1-10-10 8 8 0 0 0 10 10Z"/></svg><svg id="sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/></svg></button>
+    <button type="button" class="highlight" id="save" aria-expanded="false" aria-controls="options"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg>导出<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+  </div>
+  <div id="options" hidden>
+    <button type="button" data-op="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 9h20M6 6.5h.1m2.4 0h.1"/></svg>发布页 HTML</button>
+    <button type="button" data-op="png"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.7"/><path d="m4 19 5-5 3 3 5-6 4 5"/></svg>高清长图 PNG</button>
+    <button type="button" data-op="copy"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>复制公告文案</button>
+    <hr>
+    <button type="button" data-op="template"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h11l4 4v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Zm4-2v6h8V3M8 21v-7h9v7"/></svg>保存可编辑模板</button>
+  </div>
+</nav>
+<article id="poster">
+  <header class="mast gutter"><div><b>LXE Agent</b><span>更新日志</span></div><time></time></header>
+  <figure class="hero">
+    <button type="button" class="art" aria-label="重播 LXE 字标动画">
+    <svg viewBox="0 0 720 248" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <g fill="none" stroke-linecap="round">
+        <path d="M115 90l-19 -4m28 -9 -19 -19m32 8 -5 -15" stroke="var(--art-ink)" stroke-width="4.6"/>
+        <path d="M559 63q5 -8 14 -13" stroke="var(--pink)" stroke-width="6"/>
+        <path d="M587 148c24 -14 45 -7 43 4 -2 13 -28 1 -15 -16q11 -14 36 -14" stroke="var(--blue)" stroke-width="3.8"/>
+      </g>
+      <g transform="translate(604 80) rotate(11) scale(1.55)"><path class="glint" d="M0 -14C1.82 -14 1.96 -7.84 5.32 -5.04C8.68 -1.82 14 -1.82 14 0C14 1.82 7.84 1.96 5.04 5.32C1.82 8.68 1.82 14 0 14C-1.82 14 -1.96 7.84 -5.32 5.04C-8.68 1.82 -14 1.82 -14 0C-14 -1.82 -7.84 -1.96 -5.04 -5.32C-1.82 -8.68 -1.82 -14 0 -14Z" fill="var(--spark)" stroke="var(--art-ink)" stroke-width="1.6"/></g>
+      <g transform="translate(95 165) rotate(-9) scale(1.12)"><path class="glint" d="M0 -14C1.82 -14 1.96 -7.84 5.32 -5.04C8.68 -1.82 14 -1.82 14 0C14 1.82 7.84 1.96 5.04 5.32C1.82 8.68 1.82 14 0 14C-1.82 14 -1.96 7.84 -5.32 5.04C-8.68 1.82 -14 1.82 -14 0C-14 -1.82 -7.84 -1.96 -5.04 -5.32C-1.82 -8.68 -1.82 -14 0 -14Z" fill="var(--spark)" stroke="var(--art-ink)" stroke-width="2.2"/></g>
+      <circle cx="65" cy="137" r="4.6" fill="var(--pink)"/>
+      <circle cx="277" cy="45" r="5.3" fill="var(--lime)"/>
+      <g transform="translate(204 125) scale(1.28)"><g class="pop pop-l"><g transform="rotate(-7)"><path class="shape-l" d="M-45 15 C-46 4 -46 -17 -43 -28 C-40 -42 -30 -48 -17 -48 C1 -48 10 -39 10 -24 L9 3 C17 2 25 1 32 3 C45 6 49 15 48 25 C47 39 38 45 23 46 Q3 48 -19 46 C-37 45 -45 35 -45 15 Z"/><g transform="translate(-17 -14) rotate(-5) scale(.80)" fill="#fffef9"><g class="peek"><g transform="translate(-13 0)"><ellipse rx="11" ry="16"/><ellipse cx="2" cy="-1" rx="5" ry="6.5" class="shape-l"/></g><g transform="translate(13 0)"><ellipse rx="11" ry="16"/><ellipse cx="2" cy="-1" rx="5" ry="6.5" class="shape-l"/></g></g></g></g></g></g>
+      <g transform="translate(345 108) scale(1.43)"><g class="pop pop-x"><g transform="rotate(5.6)"><path class="shape-x" d="M-1 -27C10 -41 17 -48 28 -47C42 -46 52 -33 47 -19C45 -12 38 -6 32 0C40 7 48 16 47 26C46 41 32 50 19 46C11 44 4 37 -2 30C-10 40 -18 47 -28 46C-43 45 -52 32 -47 17C-44 10 -38 4 -32 -2C-40 -9 -48 -18 -47 -28C-45 -43 -31 -50 -19 -46C-12 -44 -5 -36 -1 -27Z"/><g transform="translate(0 -1) rotate(-8) scale(1.08)" fill="#fffef9"><path transform="translate(-13 0)" d="M-3 -10L7 -2.6C9 -1 9 1 7 2.6L-3 10C-6.6 12.6 -10.2 7.4 -6.8 4.9L-0.3 0L-6.8 -4.9C-10.2 -7.4 -6.6 -12.6 -3 -10Z"/><path transform="translate(13 0)" stroke="var(--orange)" stroke-width="2.5" paint-order="stroke" d="M0 -14C1.82 -14 1.96 -7.84 5.32 -5.04C8.68 -1.82 14 -1.82 14 0C14 1.82 7.84 1.96 5.04 5.32C1.82 8.68 1.82 14 0 14C-1.82 14 -1.96 7.84 -5.32 5.04C-8.68 1.82 -14 1.82 -14 0C-14 -1.82 -7.84 -1.96 -5.04 -5.32C-1.82 -8.68 -1.82 -14 0 -14Z"/></g></g></g></g>
+      <g transform="translate(490 115) scale(1.25)"><g class="pop pop-e"><g transform="rotate(5)"><path class="shape-e" d="M-45 23 Q-47 0 -45 -23 C-44 -40 -36 -46 -19 -47 Q1 -49 26 -47 C38 -46 44 -41 44 -31 C44 -21 37 -17 27 -17 L12 -17 Q8 -17 8 -14 Q8 -11 12 -11 L23 -11 C34 -11 40 -7 40 1 C40 9 34 13 23 13 L12 13 Q8 13 8 16 Q8 19 12 19 L30 19 C41 19 46 24 46 32 C46 43 38 47 26 48 Q3 49 -19 47 C-36 46 -44 40 -45 23 Z"/><g transform="translate(-15 0) scale(.85)" stroke="#fffef9" stroke-width="6" stroke-linecap="round" fill="none"><path d="M-20 4Q-13 -10 -6 4M6 4Q13 -10 20 4"/></g></g></g></g>
+      <g id="sticker" transform="translate(526 181) rotate(-8)"><g class="surprise">
+        <rect x="-70" y="-23" width="144" height="56" rx="26" fill="#17171b"/>
+        <rect x="-72" y="-28" width="144" height="56" rx="26" fill="#ffda48" stroke="#17171b" stroke-width="3"/>
+        <text class="version-label" y="11.5" text-anchor="middle" font-size="33">v0.4.3</text>
+      </g></g>
+    </svg>
+    </button>
+  </figure>
+  <section class="lead"><h1></h1><p></p></section>
+  <section class="stories gutter" aria-label="主要更新"></section>
+  <section class="more gutter"><h2>其他改进</h2><ul></ul></section>
+  <footer class="update gutter">
+    <strong><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 16V8m-4 4 4-4 4 4"/></svg>如何更新</strong>
+    <div class="route"></div>
+    <a hidden rel="noopener noreferrer" target="_blank">下载新版<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a>
+  </footer>
+</article>
+</main>
+<script id="motion">
+(() => {
+  const art = document.querySelector('.art');
+  function play() {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    art.classList.remove('replay');
+    void art.offsetWidth;
+    art.classList.add('replay');
+  }
+  art.addEventListener('click', play);
+  art.addEventListener('animationend', event => {
+    if (event.animationName === 'spin') art.classList.remove('replay');
+  });
+  requestAnimationFrame(play);
+})();
+</script>
+<template data-mark="l" data-editor><svg xmlns="http://www.w3.org/2000/svg" viewBox="-55 -55 110 110" aria-hidden="true"><g transform="rotate(-7)"><path class="shape-l" d="M-45 15 C-46 4 -46 -17 -43 -28 C-40 -42 -30 -48 -17 -48 C1 -48 10 -39 10 -24 L9 3 C17 2 25 1 32 3 C45 6 49 15 48 25 C47 39 38 45 23 46 Q3 48 -19 46 C-37 45 -45 35 -45 15 Z"/><g transform="translate(-17 -14) rotate(-5) scale(.80)" fill="#fffef9"><g class="peek"><g transform="translate(-13 0)"><ellipse rx="11" ry="16"/><ellipse cx="2" cy="-1" rx="5" ry="6.5" class="shape-l"/></g><g transform="translate(13 0)"><ellipse rx="11" ry="16"/><ellipse cx="2" cy="-1" rx="5" ry="6.5" class="shape-l"/></g></g></g></g></svg></template>
+<template data-mark="x" data-editor><svg xmlns="http://www.w3.org/2000/svg" viewBox="-55 -55 110 110" aria-hidden="true"><g transform="rotate(5.6)"><path class="shape-x" d="M-1 -27C10 -41 17 -48 28 -47C42 -46 52 -33 47 -19C45 -12 38 -6 32 0C40 7 48 16 47 26C46 41 32 50 19 46C11 44 4 37 -2 30C-10 40 -18 47 -28 46C-43 45 -52 32 -47 17C-44 10 -38 4 -32 -2C-40 -9 -48 -18 -47 -28C-45 -43 -31 -50 -19 -46C-12 -44 -5 -36 -1 -27Z"/><g transform="translate(0 -1) rotate(-8) scale(1.08)" fill="#fffef9"><path transform="translate(-13 0)" d="M-3 -10L7 -2.6C9 -1 9 1 7 2.6L-3 10C-6.6 12.6 -10.2 7.4 -6.8 4.9L-0.3 0L-6.8 -4.9C-10.2 -7.4 -6.6 -12.6 -3 -10Z"/><path transform="translate(13 0)" stroke="var(--orange)" stroke-width="2.5" paint-order="stroke" d="M0 -14C1.82 -14 1.96 -7.84 5.32 -5.04C8.68 -1.82 14 -1.82 14 0C14 1.82 7.84 1.96 5.04 5.32C1.82 8.68 1.82 14 0 14C-1.82 14 -1.96 7.84 -5.32 5.04C-8.68 1.82 -14 1.82 -14 0C-14 -1.82 -7.84 -1.96 -5.04 -5.32C-1.82 -8.68 -1.82 -14 0 -14Z"/></g></g></svg></template>
+<template data-mark="e" data-editor><svg xmlns="http://www.w3.org/2000/svg" viewBox="-55 -55 110 110" aria-hidden="true"><g transform="rotate(5)"><path class="shape-e" d="M-45 23 Q-47 0 -45 -23 C-44 -40 -36 -46 -19 -47 Q1 -49 26 -47 C38 -46 44 -41 44 -31 C44 -21 37 -17 27 -17 L12 -17 Q8 -17 8 -14 Q8 -11 12 -11 L23 -11 C34 -11 40 -7 40 1 C40 9 34 13 23 13 L12 13 Q8 13 8 16 Q8 19 12 19 L30 19 C41 19 46 24 46 32 C46 43 38 47 26 48 Q3 49 -19 47 C-36 46 -44 40 -45 23 Z"/><g transform="translate(-15 0) scale(.85)" stroke="#fffef9" stroke-width="6" stroke-linecap="round" fill="none"><path d="M-20 4Q-13 -10 -6 4M6 4Q13 -10 20 4"/></g></g></svg></template>
+<template data-mark="pudding" data-editor><svg xmlns="http://www.w3.org/2000/svg" viewBox="-55 -55 110 110" aria-hidden="true"><g transform="rotate(-5)"><path class="shape-pudding" d="M-50 20 C-49 5 -41 -14 -32 -29 C-22 -45 -5 -47 12 -41 C10 -28 24 -19 36 -24 C44 -11 52 11 50 25 C48 41 27 43 1 43 C-24 43 -51 42 -50 20 Z"/><g transform="translate(-6 4) rotate(-6)" fill="#141319"><ellipse cx="-13" cy="1" rx="6.5" ry="9.5"/><ellipse cx="13" cy="-2" rx="5" ry="7.5"/></g></g></svg></template>
+<template data-mark="comma" data-editor><svg xmlns="http://www.w3.org/2000/svg" viewBox="-55 -55 110 110" aria-hidden="true"><g transform="rotate(-8)"><path class="shape-comma" d="M-44 -7 C-43 -33 -21 -49 3 -48 C29 -47 44 -31 44 -6 C44 25 21 47 -6 49 C-12 50 -15 45 -10 41 Q-1 34 2 26 C-24 32 -45 18 -44 -7 Z"/><g transform="translate(5 -10) rotate(-8) scale(1.03)" stroke="#141319" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M-18 -8L-8 0L-18 8M18 -8L8 0L18 8"/></g></g></svg></template>
+<template data-mark="flower" data-editor><svg xmlns="http://www.w3.org/2000/svg" viewBox="-55 -55 110 110" aria-hidden="true"><g transform="rotate(5.6)"><path class="shape-flower" d="M-13 -37 C-5 -54 18 -54 23 -34 C40 -44 56 -19 40 -5 C60 4 49 30 30 28 C31 48 3 55 -6 37 C-21 53 -45 39 -36 19 C-59 16 -55 -13 -37 -15 C-48 -33 -27 -49 -13 -37 Z"/><g transform="translate(2 -2) rotate(7) scale(.97)" fill="var(--flower-eye)"><g transform="translate(-13 0)"><path d="M-11 -2H11C11 18 -11 18 -11 -2Z"/><ellipse cx="-1.5" cy="3" rx="5" ry="4.5" class="shape-flower"/></g><g transform="translate(13 0)"><ellipse rx="11" ry="13"/><ellipse cx="-1.5" cy="-1" rx="5" ry="6.5" class="shape-flower"/></g></g></g></svg></template>
+<template id="story" data-editor>
+  <section class="story"><div class="pet"></div><div class="copy"><h2></h2><p></p></div></section>
+</template>
+<template id="crumb" data-editor><span class="crumb"><span></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></template>
+<template id="item" data-editor>
+  <section class="entry">
+    <div class="lineup">
+      <label><span></span><select aria-label="助手形象">
+        <option value="comma">逗逗</option><option value="pudding">布丁</option><option value="flower">花卷</option>
+        <option value="l">拐拐</option><option value="x">叉叉</option><option value="e">三三</option>
+      </select></label>
+      <div class="line-actions">
+        <button type="button" data-action="up" aria-label="上移" title="上移"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-6 6 6-6 6 6"/></svg></button>
+        <button type="button" data-action="down" aria-label="下移" title="下移"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16m-6-6 6 6 6-6"/></svg></button>
+        <button type="button" data-action="remove" aria-label="移除" title="移除"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button>
+      </div>
+    </div>
+    <input aria-label="更新小标题" placeholder="小标题（选填）">
+    <textarea aria-label="更新内容" placeholder="这项改动给用户带来了什么？" rows="2"></textarea>
+  </section>
+</template>
+<dialog id="edit" aria-labelledby="edit-title" data-editor>
+  <form id="form">
+    <div class="edit-head">
+      <h2 id="edit-title">编辑公告</h2>
+      <button type="button" class="soft" id="pick"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg>导入版本 JSON</button>
+      <input type="file" hidden accept=".json,application/json" id="source">
+    </div>
+    <div class="edit-body">
+      <p hidden id="notice" role="status"></p>
+      <div class="row">
+        <label>版本号<input id="version" required maxlength="24" autocomplete="off" placeholder="0.4.3" autofocus pattern="[vV]?[0-9][0-9A-Za-z.\x2b\x2d_]*" title="以数字或 v 加数字开头，可包含字母、数字、点、加号、连字符和下划线"></label>
+        <label>更新日期<input type="date" id="date" required></label>
+      </div>
+      <label>主标题<input id="headline" placeholder="这一版最大的变化（选填）"></label>
+      <label>导语<textarea id="intro" rows="2" placeholder="用一两句话概括新版亮点（选填）"></textarea></label>
+      <div>
+        <div class="lineup section-title"><b>主要更新</b><button type="button" class="soft" id="add"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16m-8-8h16"/></svg>添加一项</button></div>
+        <div id="entries"></div>
+      </div>
+      <label>其他改进<textarea id="extra" rows="3" placeholder="每行一条，留空会隐藏这部分"></textarea></label>
+      <label>更新路径<input id="path" placeholder="设置 > 关于 LXE > 检查更新"><small>用 &gt; 分隔每一步。路径和链接都留空时隐藏页尾。</small></label>
+      <label>下载链接<input type="url" id="url" placeholder="https://…（选填）" pattern="https?://.+" title="请填写完整的 https:// 或 http:// 链接"></label>
+    </div>
+    <div class="edit-foot">
+      <small>修改后请导出保存</small>
+      <button type="button" id="cancel">取消</button>
+      <button type="submit" class="highlight">更新预览</button>
+    </div>
+  </form>
+</dialog>
+<div id="toast" role="status" hidden data-editor></div>
+<script data-editor>
+'use strict';
+const $ = (selector, parent = document) => parent.querySelector(selector);
+const all = (selector, parent = document) => [...parent.querySelectorAll(selector)];
+const page = document.documentElement;
+const original = page.cloneNode(true);
+const fieldNames = ['version', 'date', 'headline', 'intro', 'extra', 'path', 'url'];
+const marks = all('template[data-mark]').map(el => el.dataset.mark);
+const fallbackMark = index => ['comma', 'pudding', 'flower', 'l', 'x', 'e'][index % 6];
+let data = JSON.parse($('#release-data').textContent);
+let toastTimer;
+function toast(message) {
+  clearTimeout(toastTimer);
+  $('#toast').textContent = message;
+  $('#toast').hidden = false;
+  toastTimer = setTimeout(() => { $('#toast').hidden = true }, 3500);
+}
+function label(el, content) {
+  el.hidden = !content;
+  el.textContent = content || '';
+}
+function clone(selector) {
+  return $(selector).content.firstElementChild.cloneNode(true);
+}
+function today() {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0,10);
+}
+function link(value) {
+  if (!value) return '';
+  try {
+    const parsed = new URL(value);
+    return /^https?:$/.test(parsed.protocol) && !parsed.username && !parsed.password ? parsed.href : '';
+  } catch { return ''; }
+}
+const lines = value => (value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+function parts() {
+  return (data.path || '').split(/\s*(?:>|→|›)\s*/).filter(Boolean);
+}
+function stamp() {
+  const text = $('.version-label');
+  text.textContent = 'v' + data.version;
+  $('.art').setAttribute('aria-label', 'LXE Agent v' + data.version + '，点击重播字标动画');
+  text.setAttribute('font-size', '33');
+  text.setAttribute('y', '11.5');
+  const natural = text.getComputedTextLength();
+  const size = Math.min(33, 33 * 267 / Math.max(1, natural));
+  text.setAttribute('font-size', size.toFixed(2));
+  text.setAttribute('y', (size * .35).toFixed(2));
+  const width = Math.max(142, Math.ceil(text.getComputedTextLength()) + 42);
+  const mid = Math.min(526, 670 - width / 2);
+  $('#sticker').setAttribute('transform','translate(' + mid + ' 181) rotate(-8)');
+  all('#sticker rect').forEach((r,index) => {
+    r.setAttribute('width',width);
+    r.setAttribute('x',-width / 2 + (index === 0 ? 2 : 0));
+  });
+}
+function theme(next) {
+  page.dataset.theme = next;
+  const title = next === 'dark' ? '切换到浅色' : '切换到深色';
+  $('#toggle').title = title;
+  $('#toggle').setAttribute('aria-label',title);
+}
+function render() {
+  data.version = data.version.trim().replace(/^v/i,'');
+  document.title = 'LXE Agent ' + data.version + ' 更新日志';
+  $('.mast time').dateTime = data.date;
+  $('.mast time').textContent = data.date.replace(/-/g,'.');
+  stamp();
+  label($('.lead h1'),data.headline);
+  label($('.lead p'),data.intro);
+  $('.lead').hidden = !data.headline && !data.intro;
+  const stories = $('.stories');
+  stories.replaceChildren();
+  data.items.forEach((point, index) => {
+    if (!point.title && !point.body) return;
+    const row = clone('#story');
+    const mark = marks.includes(point.mark) ? point.mark : fallbackMark(index);
+    $('.pet', row).append(clone('template[data-mark="' + mark + '"]'));
+    row.classList.toggle('plain', !point.title);
+    if (point.title) label($('h2',row),point.title);
+    else $('h2',row).remove();
+    label($('p',row),point.body);
+    stories.append(row);
+  });
+  stories.hidden = !stories.childElementCount;
+  const extra = lines(data.extra);
+  $('.more').hidden = extra.length === 0;
+  $('.more ul').replaceChildren(...extra.map(s => {
+    const li = document.createElement('li');
+    li.textContent = s;
+    return li;
+  }));
+  const steps = parts();
+  $('.route').replaceChildren(...steps.map((step,index) => {
+    const part = clone('#crumb');
+    $('span',part).textContent = step;
+    if (index === steps.length - 1) $('svg',part).remove();
+    return part;
+  }));
+  $('.route').hidden = !steps.length;
+  const a = $('.update a');
+  const href = link(data.url);
+  a.hidden = !href;
+  if (href) a.href = href;
+  else a.removeAttribute('href');
+  $('.update').hidden = !steps.length && !href;
+  theme(page.dataset.theme);
+}
+function renumber() {
+  const entries = all('.entry');
+  entries.forEach((entry, i) => {
+    $('label span',entry).textContent = String(i + 1).padStart(2, '0');
+    $('[data-action=up]',entry).disabled = i === 0;
+    $('[data-action=down]',entry).disabled = i === entries.length - 1;
+  });
+}
+function addItem(point) {
+  const entry = clone('#item');
+  $('select',entry).value = marks.includes(point.mark) ? point.mark : fallbackMark($('#entries').childElementCount);
+  $('input',entry).value = point.title || '';
+  $('textarea',entry).value = point.body || '';
+  $('#entries').append(entry);
+  return entry;
+}
+function formValues() {
+  const values = Object.fromEntries(fieldNames.map(name => [name, $('#' + name).value.trim()]));
+  values.items = all('.entry').map(entry => ({
+    mark: $('select',entry).value, title: $('input',entry).value.trim(), body: $('textarea',entry).value.trim()
+  })).filter(item => item.title || item.body);
+  return values;
+}
+function populate(model) {
+  for (const key of fieldNames) $('#' + key).value = model[key] || '';
+  $('#url').setCustomValidity('');
+  $('#entries').replaceChildren();
+  model.items.forEach(addItem);
+  renumber();
+  $('#notice').hidden = true;
+  $('.edit-body').scrollTop = 0;
+}
+$('#pen').onclick = () => {
+  populate(data);
+  $('#edit').showModal();
+  $('.edit-body').scrollTop = 0;
+  $('#version').select();
+};
+$('#toggle').onclick = () => theme(page.dataset.theme === 'dark' ? 'light' : 'dark');
+$('#cancel').onclick = () => $('#edit').close();
+$('#add').onclick = () => {
+  const entry = addItem({});
+  renumber();
+  $('input',entry).focus();
+};
+$('#entries').onclick = event => {
+  const button = event.target.closest('[data-action]');
+  if (!button) return;
+  const entry = button.closest('.entry');
+  const prev = entry.previousElementSibling;
+  const next = entry.nextElementSibling;
+  const operation = button.dataset.action;
+  if (operation === 'up' && prev) prev.before(entry);
+  if (operation === 'down' && next) next.after(entry);
+  if (operation === 'remove') entry.remove();
+  renumber();
+  const destination = operation === 'remove' ? (next || prev) : entry;
+  if (destination) $('select',destination).focus();
+  else $('#add').focus();
+};
+$('#url').oninput = () => $('#url').setCustomValidity('');
+$('#form').onsubmit = event => {
+  event.preventDefault();
+  const next = formValues();
+  if (next.url && !link(next.url)) {
+    $('#url').setCustomValidity('请填写有效的 HTTP 或 HTTPS 链接，且不要包含登录信息。');
+    $('#url').reportValidity();
+    return;
+  }
+  data = next;
+  render();
+  $('#edit').close();
+  toast('预览已更新，可在「导出」里保存');
+};
+function importRelease(json) {
+  if (!json || typeof json.version !== 'string' || typeof json.notes !== 'string') {
+    throw new Error('请选择包含 version 和 notes 的 desktop-release.json。');
+  }
+  const notes = lines(json.notes).map(note => note.replace(/^[-*•]\s+/, ''));
+  if (!notes.length) throw new Error('这份 JSON 的 notes 为空，请先填写更新说明。');
+  populate({
+    version: json.version,
+    date: /^\d{4}-\d{2}-\d{2}$/.test(json.date || '') ? json.date : today(),
+    headline: '这次更新了什么？',
+    intro: '', path: $('#path').value.trim(), extra: '', url: '',
+    items: notes.map((body, i) => ({ mark: fallbackMark(i), title: '', body }))
+  });
+  return notes.length;
+}
+$('#pick').onclick = () => $('#source').click();
+$('#source').onchange = async () => {
+  const file = $('#source').files[0];
+  if (!file) return;
+  const notice = $('#notice');
+  try {
+    const count = importRelease(JSON.parse((await file.text()).replace(/^\uFEFF/,'')));
+    notice.textContent = '已导入 ' + count + ' 条更新。请核对日期，按需填写标题和下载链接。';
+    notice.className = '';
+  } catch (err) {
+    notice.textContent = '读取失败。' + err.message;
+    notice.className = 'error';
+  }
+  notice.hidden = false;
+  $('.edit-body').scrollTop = 0;
+  $('#source').value = '';
+};
+function published() {
+  const root = page.cloneNode(true);
+  all('[data-editor],#release-data',root).forEach(node => node.remove());
+  for (const child of [...$('head',root).childNodes]) if (child.nodeType === 8) child.remove();
+  $('.art',root).classList.remove('replay');
+  return '<!doctype html>\n' + root.outerHTML;
+}
+function reusable() {
+  const root = original.cloneNode(true);
+  root.dataset.theme = page.dataset.theme;
+  $('title',root).textContent = document.title;
+  $('#release-data',root).textContent = '\n' + JSON.stringify(data, null, 2).replace(/</g,'\\u003c') + '\n';
+  return '<!doctype html>\n' + root.outerHTML;
+}
+function plainText() {
+  return ['LXE Agent v' + data.version + '   ' + data.date, data.headline, data.intro,
+    ...data.items.map((p,i) => (i+1) + '. ' + [p.title,p.body].filter(Boolean).join('\n')),
+    data.extra && ['其他改进',...lines(data.extra).map(t => '• ' + t)].join('\n'),
+    parts().length ? '如何更新\n' + parts().join(' → ') : '', link(data.url)
+  ].filter(Boolean).join('\n\n');
+}
+async function copyNotes() {
+  const content = plainText();
+  try {
+    await navigator.clipboard.writeText(content);
+  } catch {
+    const copy = document.createElement('textarea');
+    copy.value = content;
+    copy.style.cssText = 'position:fixed;left:-200vw;top:0';
+    document.body.append(copy);
+    copy.select();
+    const done = document.execCommand('copy');
+    copy.remove();
+    if (!done) throw new Error('无法访问剪贴板，请允许复制后重试。');
+  }
+  toast('公告文案已复制');
+}
+async function posterPNG() {
+  await document.fonts.ready;
+  const width = 808;
+  const host = document.createElement('div');
+  host.style.cssText = 'position:fixed;left:-9999px;top:0;pointer-events:none;opacity:0';
+  host.setAttribute('aria-hidden', 'true');
+  const box = document.createElement('div');
+  box.style.cssText = 'width:808px;font-size:16px;line-height:1.55';
+  box.dataset.theme = page.dataset.theme;
+  const sheet = $('#poster').cloneNode(true);
+  sheet.style.cssText = 'border-radius:0;box-shadow:none';
+  $('.art',sheet).classList.remove('replay');
+  const style = document.createElement('style');
+  style.textContent = $('#print-design').textContent;
+  box.append(sheet);
+  host.append(box);
+  document.body.append(host);
+  const height = Math.ceil(box.getBoundingClientRect().height);
+  host.remove();
+  box.prepend(style);
+  const factor = Math.min(2, Math.floor(16000 / height));
+  if (!factor) throw new Error('长图超过 16000 像素，请缩短内容或导出 HTML。');
+  const canvas = document.createElement('canvas');
+  canvas.width = width * factor;
+  canvas.height = height * factor;
+  const inner = new XMLSerializer().serializeToString(box);
+  const src = '<svg xmlns="http://www.w3.org/2000/svg" width="' + canvas.width + '" height="' + canvas.height + '" viewBox="0 0 ' + width + ' ' + height + '"><foreignObject width="' + width + '" height="' + height + '">' + inner + '</foreignObject></svg>';
+  const image = new Image();
+  image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(src);
+  await image.decode();
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = getComputedStyle($('#poster')).backgroundColor;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(image, 0, 0);
+  return new Promise((resolve, reject) => canvas.toBlob(blob => {
+    if (blob) resolve(blob);
+    else reject(new Error('图片导出失败，请尝试 Chrome 或 Edge。'));
+  },'image/png'));
+}
+function download(name, blob) {
+  const el = document.createElement('a');
+  el.download = name;
+  el.href = URL.createObjectURL(blob);
+  document.body.append(el);
+  el.click();
+  el.remove();
+  setTimeout(() => URL.revokeObjectURL(el.href), 45000);
+}
+function menu(open) {
+  $('#options').hidden = !open;
+  $('#save').setAttribute('aria-expanded', String(open));
+}
+$('#save').onclick = () => menu($('#options').hidden);
+document.addEventListener('click',event => {
+  if (!event.target.closest('#save,#options')) menu(false);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !$('#options').hidden) {
+    menu(false);
+    $('#save').focus();
+  }
+});
+$('.bar').addEventListener('focusout', event => {
+  if (event.relatedTarget && !event.relatedTarget.closest('#options,#save')) menu(false);
+});
+$('#options').onclick = async event => {
+  const option = event.target.closest('[data-op]');
+  if (!option) return;
+  menu(false);
+  $('#save').focus();
+  const action = option.dataset.op;
+  const name = 'LXE-Agent-v' + data.version;
+  try {
+    if (action === 'copy') return await copyNotes();
+    if (action === 'png') {
+      download(name + '.png', await posterPNG());
+    } else {
+      const editable = action === 'template';
+      download(name + (editable ? '-template' : '') + '.html',
+        new Blob([editable ? reusable() : published()], {type:'text/html;charset=utf-8'}));
+    }
+  } catch (err) {
+    toast('操作未完成。' + err.message);
+  }
+};
+render();
+</script>
+</body>
+</html>

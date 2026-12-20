@@ -4,6 +4,10 @@ import type { FeishuOwnerPayload } from "@lxe/desktop-protocol";
 import { queryError, useFeishuOwnerPairing, useFeishuOwnerQuery } from "../api/queries";
 import { copyTextToClipboard } from "../shared/content";
 import { useUiText } from "../shared/i18n";
+import { ICON } from "../shared/icon-size";
+import { Badge } from "../shared/ui/badge";
+import { Button } from "../shared/ui/button";
+import { Notice } from "../shared/ui/notice";
 import "./feishu-owner-panel.css";
 
 function PairingCode({ code, expires_at }: NonNullable<FeishuOwnerPayload["pairing"]>) {
@@ -25,14 +29,13 @@ function PairingCode({ code, expires_at }: NonNullable<FeishuOwnerPayload["pairi
       <div className="desktop-feishu-owner-code">
         <div className="desktop-feishu-code-control">
           <code>{code}</code>
-          <button aria-label={t.copyCode} title={t.copyCode} type="button" onClick={copy}>
-            {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+          <Button aria-label={t.copyCode} variant="ghost" icon={copied ? Check : Copy} onClick={copy}>
             <span aria-live="polite">{copied ? t.copied : t.copy}</span>
-          </button>
+          </Button>
         </div>
         <time dateTime={expires_at}>{t.expiresAt(new Date(expires_at))}</time>
       </div>
-      {error ? <p className="desktop-feishu-error" role="status">{error}</p> : null}
+      {error ? <Notice tone="danger">{error}</Notice> : null}
     </>
   );
 }
@@ -49,9 +52,9 @@ export function FeishuOwnerPanel({ appId }: { appId: string }) {
         <h4 id="feishu-owner">{t.title}</h4>
         <span aria-live="polite">
           {owner?.available ? (
-            <span className={`desktop-integration-status ${owner.paired ? "configured" : "optional"}`}>
+            <Badge size="md" tone={owner.paired ? "success" : owner.pairing ? "accent" : "neutral"}>
               {owner.paired ? t.paired : owner.pairing ? t.waiting : t.unpaired}
-            </span>
+            </Badge>
           ) : null}
         </span>
       </div>
@@ -73,23 +76,22 @@ export function FeishuOwnerPanel({ appId }: { appId: string }) {
           ) : !owner.paired ? <p>{t.pairHint}</p> : null}
           <div className="desktop-feishu-actions">
             {owner.pairing ? (
-              <a className="desktop-primary-button" href={`https://applink.feishu.cn/client/bot/open?appId=${encodeURIComponent(appId)}`}
-                target="_blank" rel="noreferrer">
-                {t.openChat}<ArrowUpRight size={14} aria-hidden="true" />
+              <a className="desktop-feishu-chat-link" href={`https://applink.feishu.cn/client/bot/open?appId=${encodeURIComponent(appId)}`}
+                target="_blank" rel="noopener noreferrer">
+                {t.openChat}<ArrowUpRight size={ICON.sm} aria-hidden="true" />
               </a>
             ) : null}
-            <button
-              className={owner.paired || owner.pairing ? "desktop-feishu-secondary" : "desktop-primary-button"}
-              disabled={pair.isPending}
+            <Button
+              variant={owner.paired || owner.pairing ? "secondary" : "primary"}
+              loading={pair.isPending}
               onClick={() => pair.mutate()}
-              type="button"
             >
               {pair.isPending ? t.starting : owner.pairing ? t.newCode : owner.paired ? t.rebind : t.pair}
-            </button>
+            </Button>
           </div>
         </>
       )}
-      {error ? <p className="desktop-feishu-error" role="status">{error}</p> : null}
+      {error ? <Notice tone="danger">{error}</Notice> : null}
     </section>
   );
 }

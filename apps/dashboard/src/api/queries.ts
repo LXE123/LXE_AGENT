@@ -2,6 +2,7 @@ import { clearResetStreams } from "../features/sessions/context-display";
 import type { ApprovalDecision, DesktopConversationActivityPayload, PermissionMode, SubmitUserQuestionAnswer, UserSkillPayload } from "@lxe/desktop-protocol";
 import {
   keepPreviousData,
+  queryOptions,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -93,22 +94,6 @@ export function useApprovalsQuery(enabled: boolean, selectedSessionId: string) {
   return query;
 }
 
-export function useSessionPermissionQuery(sessionId: string, enabled: boolean) {
-  const query = useQuery({
-    queryKey: dashboardQueryKeys.sessions.permission(sessionId),
-    queryFn: async ({ signal }) => {
-      const detail = await callDashboard({ operation: "sessions.detail", input: { session_id: sessionId, message_limit: 1 } });
-      signal.throwIfAborted();
-      return detail.session.permission_mode;
-    },
-    enabled: enabled && Boolean(sessionId), retry: false, staleTime: 0,
-    refetchOnMount: "always", refetchOnWindowFocus: "always", refetchInterval: 5_000,
-  });
-  const refetch = query.refetch;
-  useEffect(() => { if (enabled && sessionId) void refetch(); }, [enabled, sessionId, refetch]);
-  return query;
-}
-
 export function useSessionPermissionMutation() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -116,11 +101,15 @@ export function useSessionPermissionMutation() {
     mutationFn: (input: { session_id: string; permission_mode: PermissionMode }) =>
       callDashboard({ operation: "sessions.permission.set", input }),
     onSuccess: async result => {
-      const queryKey = dashboardQueryKeys.sessions.permission(result.session_id);
-      await queryClient.cancelQueries({ queryKey, exact: true });
-      queryClient.setQueryData(queryKey, result.permission_mode);
-      // Reconcile competing changes and only update the response's own session.
-      await queryClient.invalidateQueries({ queryKey: dashboardQueryKeys.sessions.all });
+      const queryKey = dashboardQueryKeys.sessions.detail(result.session_id, "latest");
+      const target = { queryKey, exact: true };
+      // A read started before the write can still return the old mode. Replace
+      // that read without discarding any messages it was meant to refresh.
+      const reading = queryClient.isFetching(target) > 0;
+      if (reading) await queryClient.cancelQueries(target);
+      const updated = queryClient.setQueryData<SessionDetailPayload>(queryKey, page =>
+        page && { ...page, session: { ...page.session, permission_mode: result.permission_mode } });
+      if (reading || !updated) void queryClient.invalidateQueries(target);
     },
   });
 }
@@ -266,7 +255,7 @@ export function useSessionConversationQuery(sessionId: string, enabled = true, s
     controller.select(sessionId);
     requests.current.clear(); setFetching(null); setPageError(null);
     const cached = queryClient.getQueryData<SessionDetailPayload>(dashboardQueryKeys.sessions.detail(sessionId, "latest"));
-    if (cached) controller.receiveHistory(cached, "latest", -1);
+    if (cached) controller.receiveHistory(cached, "latest");
     const activityKey = dashboardQueryKeys.sessions.activity(sessionId);
     const receiveActivity = () => {
       const activity = queryClient.getQueryData<DesktopConversationActivityPayload>(activityKey);
@@ -347,6 +336,9 @@ export function useSessionConversationQuery(sessionId: string, enabled = true, s
   const data = display.sessionId === sessionId ? display.detail : undefined;
   return {
     controller, display, data,
+    // The reading window may be on an older page. Session changes and local
+    // permission saves both update the latest page, independent of scrolling.
+    permissionMode: latestQuery.data?.session.permission_mode,
     error: pageError ?? latestQuery.error,
     isPending: display.loadState === "loading" && !data,
     isFetching: latestQuery.isFetching || fetching !== null,
@@ -600,18 +592,27 @@ export function useUserSkillMutation(onRecycled: (id: string, path: string) => v
   });
 }
 
-/** Imperative completion reads share Query's cache/single-flight transport; the
- * editor owns the short-lived caret request generation, not the server state. */
-export function useComposerDiscovery() {
-  const client = useQueryClient();
-  const skills = useCallback((session_id: string) => client.fetchQuery({
+function sessionSkillOptions(session_id: string) {
+  return queryOptions({
     queryKey: ["composer", "skills", session_id],
     queryFn: async ({ signal }) => {
       const result = await callDashboard({ operation: "skills.list", input: { session_id } });
       signal.throwIfAborted(); return result;
     },
     ...SKILL_QUERY_OPTIONS, gcTime: 0,
-  }), [client]);
+  });
+}
+
+export function useSessionSkillsQuery(sessionId: string) {
+  return useQuery(sessionSkillOptions(sessionId));
+}
+
+
+/** Imperative completion reads share Query's cache/single-flight transport; the
+ * editor owns the short-lived caret request generation, not the server state. */
+export function useComposerDiscovery() {
+  const client = useQueryClient();
+  const skills = useCallback((sessionId: string) => client.fetchQuery(sessionSkillOptions(sessionId)), [client]);
   const files = useCallback((session_id: string, query: string) => client.fetchQuery({
     queryKey: ["composer", "files", session_id, query],
     queryFn: async ({ signal }) => {

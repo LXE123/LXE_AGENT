@@ -1,10 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { InlineError } from "../../shared/ui/feedback";
+import { Button, IconButton } from "../../shared/ui/button";
+import { useExitState } from "../../shared/ui/use-exit-presence";
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { Check, CornerUpLeft, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { useUiText } from "../../shared/i18n";
 import type { ComposerQuoteAction } from "./composer-quotes";
 
 interface Excerpt { text: string; range: Range; firstRect: DOMRect }
+interface QuotePanel { excerpt: Excerpt; editing?: boolean; comment?: string; error?: string }
 
 function selectedExcerpt(root: HTMLElement): Excerpt | undefined {
   const selection = root.ownerDocument.getSelection();
@@ -24,23 +28,21 @@ export function SelectionQuote({ root, quoteRef }: {
 }) {
   const t = useUiText();
   const labels = t.conversation.quoteUi;
-  const [excerpt, setExcerpt] = useState<Excerpt>();
-  const [editing, setEditing] = useState(false);
-  const [comment, setComment] = useState("");
-  const [error, setError] = useState("");
-  const panel = useRef<HTMLDivElement>(null);
+  const { ref: panel, value, open, setValue } = useExitState<HTMLDivElement, QuotePanel>();
+  const { excerpt, editing, comment = "", error } = value ?? {};
+  const setExcerpt = useCallback((next?: Excerpt) => {
+    setValue(next ? { excerpt: next } : undefined);
+  }, [setValue]);
   const composing = useRef(false);
   const compositionEndedAt = useRef(0);
   function dismiss() {
     composing.current = false;
     setExcerpt(undefined);
-    setEditing(false);
-    setComment("");
-    setError("");
   }
 
+  const editingOpen = open && !!editing;
   useEffect(() => {
-    if (editing) return;
+    if (editingOpen) return;
     let dragging = false;
     const inspect = () => setExcerpt(!dragging && root.current && quoteRef.current ? selectedExcerpt(root.current) : undefined);
     const down = (e: PointerEvent) => {
@@ -63,27 +65,27 @@ export function SelectionQuote({ root, quoteRef }: {
       document.removeEventListener("contextmenu", hide);
       document.removeEventListener("keydown", escape);
     };
-  }, [root, quoteRef, editing]);
+  }, [root, quoteRef, editingOpen, setExcerpt]);
 
   useEffect(() => {
-    if (!editing || comment.trim()) return;
+    if (!open || !editing || comment.trim()) return;
     const outside = (event: PointerEvent) => {
       if (event.button === 0 && !panel.current?.contains(event.target as Node)) dismiss();
     };
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
-  }, [editing, comment]);
+  }, [open, editing, comment]);
 
   useLayoutEffect(() => {
-    if (!editing || !excerpt) return;
+    if (!open || !editing || !excerpt) return;
     CSS.highlights.set("lxe-quote-source", new Highlight(excerpt.range));
     return () => { CSS.highlights.delete("lxe-quote-source"); };
-  }, [editing, excerpt]);
+  }, [open, editing, excerpt]);
 
   useLayoutEffect(() => {
     const el = panel.current;
     const viewport = root.current?.querySelector(".conversation-scroll-area");
-    if (!excerpt || !el || !viewport) return;
+    if (!open || !excerpt || !el || !viewport) return;
     const place = () => {
       const bounds = viewport.getBoundingClientRect();
       const anchor = Array.from(excerpt.range.getClientRects()).find(r => r.height && r.width) ?? excerpt.firstRect;
@@ -101,15 +103,15 @@ export function SelectionQuote({ root, quoteRef }: {
     resize.observe(viewport);
     window.addEventListener("scroll", place, true);
     return () => { resize.disconnect(); window.removeEventListener("scroll", place, true); };
-  }, [excerpt, editing, root]);
+  }, [open, excerpt, editing, root, setExcerpt]);
 
   if (!excerpt) return null;
   const confirm = () => {
     if (!quoteRef.current) return;
     try { quoteRef.current(excerpt.text, comment); dismiss(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+    catch (cause) { setValue({ excerpt, editing, comment, error: cause instanceof Error ? cause.message : String(cause) }); }
   };
-  return createPortal(<div ref={panel} className="selection-quote conversation-chrome-theme" onKeyDown={event => {
+  return createPortal(<div ref={panel} inert={!open} className="selection-quote conversation-chrome-theme" onKeyDown={event => {
     if (event.nativeEvent.isComposing || event.keyCode === 229 || composing.current) return;
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); dismiss(); }
     if (event.target instanceof HTMLTextAreaElement && event.key === "Enter" && !event.shiftKey) {
@@ -122,17 +124,17 @@ export function SelectionQuote({ root, quoteRef }: {
     {editing ? <div className="selection-quote-card" role="dialog" aria-label={labels.quote}>
       <blockquote>{excerpt.text}</blockquote>
       <div className="quote-comment-controls">
-        <textarea rows={1} autoFocus aria-label={labels.quoteComment} placeholder={labels.quoteComment} value={comment}
-          onChange={event => { setComment(event.target.value); setError(""); }}
+        <textarea rows={1} autoFocus aria-label={labels.quoteComment} value={comment}
+          onChange={event => setValue({ excerpt, editing, comment: event.target.value })}
           onCompositionStart={() => { composing.current = true; }}
           onCompositionEnd={() => { composing.current = false; compositionEndedAt.current = Date.now(); }} />
-        {comment && <button className="quote-icon" type="button" title={t.workspaces.cancel} aria-label={t.workspaces.cancel} onClick={dismiss}><X size={14} /></button>}
-        <button className="quote-confirm" type="button" title={labels.stageQuote} aria-label={labels.stageQuote} onClick={confirm}><Check size={16} /></button>
+        {comment && <IconButton size="sm" icon={X} className="quote-icon" label={t.workspaces.cancel} onClick={dismiss} />}
+        <IconButton variant="secondary" size="sm" icon={Check} className="quote-confirm" label={labels.stageQuote} onClick={confirm} />
       </div>
-      {error && <div role="alert">{error}</div>}
-    </div> : <button className="quote-trigger" type="button" onMouseDown={e => e.preventDefault()} onClick={() => {
-      setEditing(true);
+      {error && <InlineError>{error}</InlineError>}
+    </div> : <Button variant="ghost" size="sm" className="quote-trigger" onMouseDown={e => e.preventDefault()} onClick={() => {
+      setValue({ excerpt, editing: true });
       document.getSelection()?.removeAllRanges();
-    }}><CornerUpLeft size={14} />{labels.quote}</button>}
+    }}>{labels.quote}</Button>}
   </div>, document.body);
 }

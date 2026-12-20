@@ -136,6 +136,25 @@ describe("Dashboard Query state", () => {
     expect(client.getQueryState(dashboardQueryKeys.sessions.detail("s-2", "latest"))?.isInvalidated).toBe(false);
   });
 
+  test("a session change during the first detail read replaces the stale permission snapshot", async () => {
+    const client = createDashboardQueryClient();
+    const queryKey = dashboardQueryKeys.sessions.detail("s-1", "latest");
+    const original = Promise.withResolvers<string>();
+    let reads = 0;
+    const observer = new QueryObserver(client, {
+      queryKey, queryFn: async () => ++reads === 1 ? original.promise : "read-only",
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      expect(reads).toBe(1);
+      const change = applyDashboardInvalidation(client, { revision: 1, domains: ["sessions"], session_ids: ["s-1"] });
+      original.resolve("workspace-write");
+      await change;
+      expect(reads).toBe(2);
+      expect(client.getQueryData(queryKey)).toBe("read-only");
+    } finally { unsubscribe(); client.clear(); }
+  });
+
   test("clears lifecycle-static data when Gateway becomes ready again", async () => {
     const client = createDashboardQueryClient();
     client.setQueryData(dashboardQueryKeys.models.list, { items: [{ provider: "test" }] });

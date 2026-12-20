@@ -27,6 +27,10 @@ import shutil
 from tempfile import mkdtemp
 from typing import NamedTuple
 
+from shared.filesystem import (
+    copy_file, display_path, display_path_errors, ensure_dir, filesystem_path,
+    open_file, path_exists, read_text, replace_path, resolve_display_path,
+)
 from shared.workspace import input_root
 from shared.logging import get_logger
 
@@ -59,12 +63,12 @@ class AssetVersion(NamedTuple):
 
 
 def _catalog_path() -> Path:
-    return Path(__file__).resolve().parent.parent / "lxeskill" / "catalog.json"
+    return resolve_display_path(__file__).parent.parent / "lxeskill" / "catalog.json"
 
 
 @lru_cache(maxsize=1)
 def load_input_assets() -> dict[str, InputAsset]:
-    document = json.loads(_catalog_path().read_text(encoding="utf-8"))
+    document = json.loads(read_text(_catalog_path()))
     raw = document.get("input_assets")
     if not isinstance(raw, dict) or not raw:
         raise InputAssetError("catalog.json has no input_assets registry")
@@ -120,20 +124,22 @@ def asset(slot_id: str) -> InputAsset:
 
 
 def slot_dir(slot_id: str) -> Path:
-    return input_root() / asset(slot_id).dir
+    return display_path(input_root()) / asset(slot_id).dir
 
 
+@display_path_errors()
 def _generation_file(slot_id: str, generation: str) -> Path | None:
-    directory = slot_dir(slot_id) / generation
+    directory = filesystem_path(slot_dir(slot_id) / generation)
     if not directory.is_dir():
         return None
     files = sorted(item for item in directory.iterdir() if item.is_file())
-    return files[0] if files else None
+    return display_path(files[0]) if files else None
 
 
+@display_path_errors()
 def _describe(path: Path) -> AssetVersion:
-    stamp = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc).astimezone()
-    return AssetVersion(path=path, file_name=path.name, updated_at=stamp.strftime("%Y-%m-%d"))
+    stamp = datetime.fromtimestamp(filesystem_path(path).stat().st_mtime, tz=timezone.utc).astimezone()
+    return AssetVersion(path=display_path(path), file_name=path.name, updated_at=stamp.strftime("%Y-%m-%d"))
 
 
 def current_asset(slot_id: str) -> AssetVersion | None:
@@ -151,9 +157,11 @@ def previous_asset(slot_id: str) -> AssetVersion | None:
 
 
 def _digest(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    with open_file(path) as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+@display_path_errors()
 def promote_asset(slot_id: str, source: str | os.PathLike[str]) -> AssetVersion:
     """Make ``source`` the slot's current version, demoting the old one.
 
@@ -165,8 +173,8 @@ def promote_asset(slot_id: str, source: str | os.PathLike[str]) -> AssetVersion:
     if asset(slot_id).management != "command":
         raise InputAssetError(f"desktop-managed input asset cannot be promoted by command: {slot_id}")
 
-    incoming = Path(source).expanduser()
-    if not incoming.is_file():
+    incoming = display_path(Path(source).expanduser())
+    if not filesystem_path(incoming).is_file():
         raise InputAssetError(f"input asset is not a file: {incoming}")
 
     root = slot_dir(slot_id)
@@ -178,19 +186,14 @@ def promote_asset(slot_id: str, source: str | os.PathLike[str]) -> AssetVersion:
     if existing is not None and _digest(existing) == incoming_digest:
         return _describe(existing)
 
-    root.mkdir(parents=True, exist_ok=True)
-    staging = Path(mkdtemp(prefix=".promote-", dir=root))
+    ensure_dir(root)
+    staging = display_path(mkdtemp(prefix=".promote-", dir=filesystem_path(root)))
     cleanup = True
     try:
         staged_current = staging / "incoming"
-        staged_current.mkdir()
+        ensure_dir(staged_current, parents=False, exist_ok=False)
         copied = staged_current / incoming.name
-        shutil.copyfile(incoming, copied)
-        # Windows fsync requires a writable handle. Apply the source permissions
-        # afterwards so a read-only template can still be staged and synced.
-        with copied.open("r+b") as stream:
-            os.fsync(stream.fileno())
-        shutil.copystat(incoming, copied)
+        copy_file(incoming, copied, preserve_metadata=True)
         if _digest(copied) != incoming_digest:
             raise InputAssetError(f"input asset changed while staging: {incoming}")
         promoted = _describe(copied)._replace(path=current_dir / incoming.name)
@@ -201,24 +204,24 @@ def promote_asset(slot_id: str, source: str | os.PathLike[str]) -> AssetVersion:
         old_previous = staging / _PREVIOUS
         current_moved = previous_moved = demoted = False
         try:
-            if current_dir.exists():
-                os.replace(current_dir, old_current)
+            if path_exists(current_dir):
+                replace_path(current_dir, old_current)
                 current_moved = True
             if existing is not None:
-                if previous_dir.exists():
-                    os.replace(previous_dir, old_previous)
+                if path_exists(previous_dir):
+                    replace_path(previous_dir, old_previous)
                     previous_moved = True
-                os.replace(old_current, previous_dir)
+                replace_path(old_current, previous_dir)
                 demoted = True
-            os.replace(staged_current, current_dir)
+            replace_path(staged_current, current_dir)
         except BaseException as error:
             try:
                 if demoted:
-                    os.replace(previous_dir, current_dir)
+                    replace_path(previous_dir, current_dir)
                 elif current_moved:
-                    os.replace(old_current, current_dir)
+                    replace_path(old_current, current_dir)
                 if previous_moved:
-                    os.replace(old_previous, previous_dir)
+                    replace_path(old_previous, previous_dir)
             except BaseException as rollback_error:
                 # A second filesystem failure must not delete the last good copies.
                 cleanup = False
@@ -229,7 +232,8 @@ def promote_asset(slot_id: str, source: str | os.PathLike[str]) -> AssetVersion:
     finally:
         if cleanup:
             try:
-                shutil.rmtree(staging)
+                with display_path_errors():
+                    shutil.rmtree(filesystem_path(staging))
             except OSError as exc:
                 # Cleanup must not mask an upload error or reject a committed upload.
                 logger.warning("Input asset staging cleanup failed: path=%s; %s: %s", staging, type(exc).__name__, exc)

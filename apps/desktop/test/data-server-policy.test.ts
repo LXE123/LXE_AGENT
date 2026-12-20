@@ -24,12 +24,10 @@ describe("desktop data server policy", () => {
         LXE_DATA_SERVER_API_KEY: "managed-secret",
         LXE_ERP_API_KEY: "managed-erp-secret",
       },
-      machineIdentityPath: "/worktree/var/db/machine_identity.json",
     });
 
-    expect(environment).toMatchObject({
+    expect(environment).toEqual({
       LXE_DATA_SERVER_ENABLED: "0", LXE_DATA_SERVER_URL: "",
-      LXE_DATA_SERVER_MACHINE_ID_PATH: "/worktree/var/db/machine_identity.json",
     });
     expect(JSON.stringify(environment)).not.toContain("source-secret");
   });
@@ -53,13 +51,11 @@ describe("desktop data server policy", () => {
         LXE_DATA_SERVER_API_KEY: "managed-secret",
         LXE_ERP_API_KEY: "managed-erp-secret",
       },
-      machineIdentityPath: "C:\\LXE Agent\\var\\db\\machine_identity.json",
     });
 
     expect(environment).toEqual({
       LXE_DATA_SERVER_ENABLED: "1",
       LXE_DATA_SERVER_URL: "http://10.88.0.1:8000",
-      LXE_DATA_SERVER_MACHINE_ID_PATH: "C:\\LXE Agent\\var\\db\\machine_identity.json",
     });
     expect(JSON.stringify(environment)).not.toContain("source-secret");
     expect(JSON.stringify(environment)).not.toContain("source-erp-secret");
@@ -75,13 +71,11 @@ describe("desktop data server policy", () => {
       LXE_ERP_API_KEY: "untrusted-erp-secret",
     })).toEqual({ AGENT_LLM_PROVIDER: "kimi_coding" });
   });
+});
 
-  test("always replaces an attempted machine identity override with the canonical path", () => {
-    expect(resolveDataServerRuntimeEnvironment({
-      packaged: false,
-      sourceEnvironment: { LXE_DATA_SERVER_MACHINE_ID_PATH: "/untrusted/machine.json" },
-      managedEnvironment: {},
-      machineIdentityPath: "/repo/var/db/machine_identity.json",
-    }).LXE_DATA_SERVER_MACHINE_ID_PATH).toBe("/repo/var/db/machine_identity.json");
-  });
+test("only the desktop-provided loopback proxy environment reaches runtime children", () => {
+  const proxy = {LXE_CLOUD_PROXY_URL:"http://127.0.0.1:1111",LXE_CLOUD_PROXY_TOKEN:"fixture",LXE_CLOUD_PROXY_UPSTREAM:"https://company.test",LXE_USAGE_OWNER:"account:first"};
+  expect(withoutDataServerEnvironment({...proxy,LXE_CLOUD_PROXY_FUTURE:"unused",lxe_cloud_proxy_token:"old",LANG:"en"})).toEqual({LANG:"en"});
+  expect(resolveDataServerRuntimeEnvironment({packaged:true,sourceEnvironment:proxy,managedEnvironment:{}})).toEqual({});
+  expect(resolveDataServerRuntimeEnvironment({packaged:true,sourceEnvironment:{},managedEnvironment:proxy})).toEqual(proxy);
 });

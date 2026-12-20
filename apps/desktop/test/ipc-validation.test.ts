@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  conversationFileDialogOptions,
   validateDraftImagePreviewVariant,
   validateCloudActivationInput,
   validateCloudDestination,
@@ -9,12 +10,33 @@ import {
   validateLocalModelCredentialInput,
   validateModelProvider,
   validateSetupInput,
-  validateSyntheticPerformerId,
-  validateSyntheticPerformerSourceKind,
-  validateSyntheticPerformerTaskInput,
 } from "../src/main/ipc-validation";
 
 describe("desktop IPC validation", () => {
+  test("applies field restrictions to the native file picker and preserves the chat defaults", () => {
+    const multi = { properties: ["openFile", "multiSelections"] };
+    expect(conversationFileDialogOptions()).toEqual(multi);
+    expect(conversationFileDialogOptions({ multiple: true, extensions: [] })).toEqual(multi);
+    expect(conversationFileDialogOptions({ multiple: false, extensions: ["xlsx"] })).toEqual({
+      properties: ["openFile"], filters: [{ name: "支持的文件", extensions: ["xlsx"] }],
+    });
+    const extensions = Array.from({ length: 20 }, (_, i) => `ext${i}`);
+    expect(conversationFileDialogOptions({ extensions })).toEqual({
+      ...multi, filters: [{ name: "支持的文件", extensions }],
+    });
+  });
+
+  test("rejects malformed file picker options before opening the dialog", () => {
+    for (const invalid of [null, [], false, "xlsx", new Date(), { filters: [] }, { multiple: "false" },
+      { multiple: undefined }, { extensions: "xlsx" }, { extensions: Array(21).fill("txt") }]) {
+      expect(() => conversationFileDialogOptions(invalid)).toThrow();
+    }
+    for (const extension of ["", ".xlsx", "XLSX", "*", "a/b", "a b", 42, null]) {
+      expect(() => conversationFileDialogOptions({ extensions: ["csv", extension] })).toThrow("extension");
+    }
+    expect(() => conversationFileDialogOptions({ extensions: Array(1) })).toThrow("extension");
+  });
+
   test("validates custom MCP services before forwarding to the agent", () => {
     const parse = (input: unknown) => validateDashboardRpcCall({ operation: "mcp.servers.add", input });
     const local = { name: "docs", transport: "stdio", command: "node", args: ["with spaces", ""], env: { KEY: " a " } };
@@ -46,34 +68,6 @@ describe("desktop IPC validation", () => {
     expect(() => validateCloudDestination({ destination: "erp_dashboard" })).toThrow("unsupported");
   });
 
-  test("validates the synthetic performer task boundary", () => {
-    expect(validateSyntheticPerformerSourceKind("files")).toBe("files");
-    expect(validateSyntheticPerformerSourceKind("folder")).toBe("folder");
-    expect(() => validateSyntheticPerformerSourceKind("path")).toThrow("unsupported");
-    expect(validateSyntheticPerformerId("task-123")).toBe("task-123");
-    expect(() => validateSyntheticPerformerId("../task")).toThrow("invalid");
-    expect(validateSyntheticPerformerTaskInput({
-      action: "scan",
-      selection_id: "selection-1",
-      recursive: false,
-    })).toEqual({ action: "scan", selection_id: "selection-1", recursive: false });
-    expect(validateSyntheticPerformerTaskInput({
-      action: "apply",
-      selection_id: "selection-1",
-      output_id: "output-1",
-      recursive: true,
-    })).toEqual({
-      action: "apply",
-      selection_id: "selection-1",
-      output_id: "output-1",
-      recursive: true,
-    });
-    expect(() => validateSyntheticPerformerTaskInput({
-      action: "apply",
-      selection_id: "selection-1",
-      recursive: true,
-    })).toThrow("identifier");
-  });
   test("accepts only opaque enrollment ids and bounded passwords", () => {
     expect(validateCloudActivationInput({
       enrollment_id: "enroll-123",
@@ -122,6 +116,12 @@ describe("desktop IPC validation", () => {
   });
 
   test("accepts only bounded setup fields", () => {
+    for (const webdriver_path of [undefined, "", "   "]) {
+      expect(validateSetupInput({
+        workspace_root: "C:\\workspace",
+        ziniao: { action: "save", app_version: "v6", webdriver_path },
+      }).ziniao).toMatchObject({ webdriver_path: "" });
+    }
     expect(validateSetupInput({
       workspace_root: " C:\\workspace ",
       ziniao: {

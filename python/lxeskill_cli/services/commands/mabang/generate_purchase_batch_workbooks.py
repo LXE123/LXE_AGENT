@@ -6,6 +6,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Mapping
 
+from services.commands.mabang.delivery_csv_inputs import delivery_path, parse_delivery_inputs
 from services.commands._shared.json_cli import exception_text as _exception_text
 from services.commands.mabang import fill_purchase_contracts as contract_workbook
 from services.commands.mabang import generate_fba_restock_workbook as restock_workbook
@@ -126,6 +127,8 @@ def _formal_success_result(
             erp_result.get("inventory_deduction_mode") or "fifo"
         ),
         "delivery_nos": delivery_nos,
+        "csv_paths": intent_context["csv_paths"],
+        "delivery_csvs": intent_context["delivery_csvs"],
         "quantity_summary": quantity_summary,
         "artifact_summary": {
             "delivery_count": len(delivery_nos),
@@ -220,6 +223,8 @@ def _preview_success_result(
             erp_result.get("inventory_deduction_mode") or "fifo"
         ),
         "delivery_nos": delivery_nos,
+        "csv_paths": intent_context["csv_paths"],
+        "delivery_csvs": intent_context["delivery_csvs"],
         "quantity_summary": quantity_summary,
         "artifact_summary": {
             "delivery_count": len(delivery_nos),
@@ -813,14 +818,16 @@ def generate_purchase_batch_workbooks(
     master_xlsx: str | Path,
     gross_margin: Any,
     csv_dir: str | Path | None = None,
+    delivery_entries: list[tuple[str, Path]] | None = None,
     purchase_output_dir: str | Path | None = None,
     restock_output_dir: str | Path | None = None,
     today: date | None = None,
 ) -> dict[str, Any]:
     parsed_gross_margin = restock_workbook._parse_gross_margin(gross_margin)
-    batch_summary, batch_sources, normalized_delivery_nos, csv_paths = purchase_summary.summarize_delivery_quantities(
-        delivery_nos,
-        csv_dir=csv_dir,
+    batch_summary, batch_sources, normalized_delivery_nos, csv_paths = (
+        purchase_summary.summarize_explicit_delivery_quantities(delivery_entries)
+        if delivery_entries is not None
+        else purchase_summary.summarize_delivery_quantities(delivery_nos, csv_dir=csv_dir)
     )
     products = purchase_summary.load_master_products(master_xlsx)
     zhengfei_average_prices = purchase_summary.zhengfei_average_prices_for_summary(
@@ -933,8 +940,8 @@ def run(arguments: dict[str, Any]) -> dict[str, Any]:
     contract_template_xlsx = ""
     gross_margin = ""
     try:
-        raw = arguments.get("delivery_no")
-        delivery_nos = [raw] if isinstance(raw, str) else list(raw or [])
+        entries = [(sp, delivery_path(raw)) for sp, raw in parse_delivery_inputs(arguments)]
+        delivery_nos = [sp for sp, _ in entries]
         master_xlsx = str(arguments.get("master_xlsx") or "")
         contract_template_xlsx = str(arguments.get("contract_template_xlsx") or "")
         gross_margin = str(arguments.get("gross_margin") or "")
@@ -973,6 +980,7 @@ def run(arguments: dict[str, Any]) -> dict[str, Any]:
             )
         request_payload, intent_context = erp_purchase_batch.build_purchase_intent(
             delivery_nos,
+            delivery_entries=entries,
             master_xlsx=master_xlsx,
             confirm_inventory_quote_id="" if preview else confirm_quote_id,
             inventory_deduction_mode=inventory_deduction_mode,
@@ -993,6 +1001,8 @@ def run(arguments: dict[str, Any]) -> dict[str, Any]:
                     stale=bool(confirm_unmatched_sku_token),
                 ),
                 "delivery_nos": intent_context["delivery_nos"],
+                "csv_paths": intent_context["csv_paths"],
+                "delivery_csvs": intent_context["delivery_csvs"],
                 "master_xlsx": master_xlsx,
                 "contract_template_xlsx": contract_template_xlsx,
                 "gross_margin": gross_margin,
@@ -1043,6 +1053,8 @@ def run(arguments: dict[str, Any]) -> dict[str, Any]:
                     request_payload=request_payload,
                 ),
                 "delivery_nos": intent_context["delivery_nos"],
+                "csv_paths": intent_context["csv_paths"],
+                "delivery_csvs": intent_context["delivery_csvs"],
                 "master_xlsx": master_xlsx,
                 "contract_template_xlsx": contract_template_xlsx,
                 "gross_margin": gross_margin,
@@ -1064,6 +1076,7 @@ def run(arguments: dict[str, Any]) -> dict[str, Any]:
             )
             generated = generate_purchase_batch_workbooks(
                 delivery_nos,
+                delivery_entries=entries,
                 master_xlsx=master_xlsx,
                 gross_margin=gross_margin,
             )
@@ -1097,6 +1110,7 @@ def run(arguments: dict[str, Any]) -> dict[str, Any]:
             )
             generated = generate_purchase_batch_workbooks(
                 delivery_nos,
+                delivery_entries=entries,
                 master_xlsx=master_xlsx,
                 gross_margin=gross_margin,
             )
@@ -1134,6 +1148,8 @@ def run(arguments: dict[str, Any]) -> dict[str, Any]:
                 "success": False,
                 "status": "batch_committed_artifact_generation_failed",
                 "delivery_nos": intent_context["delivery_nos"],
+                "csv_paths": intent_context["csv_paths"],
+                "delivery_csvs": intent_context["delivery_csvs"],
                 "master_xlsx": master_xlsx,
                 "contract_template_xlsx": contract_template_xlsx,
                 "gross_margin": gross_margin,

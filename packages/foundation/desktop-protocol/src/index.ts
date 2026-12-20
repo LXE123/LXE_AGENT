@@ -1,11 +1,15 @@
 export * from "./manual-tools";
 export * from "./team-skills";
+export * from "./skill-tasks";
 import type { TeamSkillsBrowserCommand, TeamSkillsBrowserState, TeamUseRequest } from "./team-skills";
 export type * from "./file-preview";
 import { parseManagedState, type ManagedLlmState } from "@lxe/core/managed-llm";
 import { parseJsonRpcEnvelope, parseJsonRpcJson, JsonRpcError,
   type JsonRpcId, type JsonRpcSuccess, type JsonRpcFailure, type JsonRpcResponse } from "./json-rpc";
 export * from "./json-rpc";
+import { parseHostMcpNotification, parseHostMcpServers, type HostMcpManifest, type HostMcpNotification } from "./host-mcp";
+export * from "./host-mcp";
+export * from "./host-mcp-bridge";
 export * from "./updates";
 import {
   desktopStreamBatchValidationError,
@@ -47,7 +51,7 @@ export type DesktopDraftAttachmentPayload = DesktopInputAttachmentPayload & {
   reference_key?: string;
 };
 
-export const AGENT_PROTOCOL_VERSION = 33 as const;
+export const AGENT_PROTOCOL_VERSION = 35 as const;
 
 /** Bounded process preview, independent of model stream sequence and wait cursors. */
 export type ExecTaskSnapshotPayload = {
@@ -72,7 +76,20 @@ export type CredentialSource = "local" | "cloud";
 
 export type DesktopModelProvider = string;
 
+export type MediaKind = "image" | "video";
+// Persisted image and video selections remain scoped to Seedream and HappyWan.
+export type MediaSourceId = MediaKind | "openai_image";
+export type MediaSources = Partial<Record<MediaSourceId, CredentialSource>>;
+export const IMAGE_CREDENTIAL_PIPE = "LXE_IMAGEGEN_PIPE";
+export const IMAGE_CREDENTIAL_TOKEN = "LXE_IMAGEGEN_TOKEN";
+export const IMAGE_CREDENTIAL_METHOD = "credentials.image.get";
+export const VIDEO_CREDENTIAL_PIPE = "LXE_VIDEOGEN_PIPE";
+export const VIDEO_CREDENTIAL_TOKEN = "LXE_VIDEOGEN_TOKEN";
+export const BAILIAN_CREDENTIAL_METHOD = "credentials.bailian.get";
+export type DesktopProviderCapability = "chat" | "image" | "video";
 export interface DesktopLocalModelProvider {
+  capabilities: DesktopProviderCapability[];
+  workspace_id?: string;
   provider: DesktopModelProvider;
   label: string;
   configured: boolean;
@@ -109,13 +126,15 @@ export type AgentInitializePayload = {
   data_root: string;
   legacy_workspace: WorkspaceContext;
   allowed_skill_types?: string[];
+  known_skill_types?: string[];
   managed_llm_state?: ManagedLlmState;
+  host_mcp_servers?: HostMcpManifest[];
 };
 
 export type AgentCommandPayloads = {
   initialize: AgentInitializePayload;
   sync_mcp_server_presets: { servers: McpServerPreset[] };
-  update_skill_permissions: { allowed_skill_types: string[] };
+  update_skill_permissions: { allowed_skill_types: string[]; known_skill_types?: string[] };
   update_managed_llm_credential: {
     credential: ManagedLlmCredential | null;
     target?: ManagedLlmTarget;
@@ -324,8 +343,8 @@ export type AgentEvent =
 
 export type AgentNotification = AgentEvent extends infer E
   ? E extends AgentEvent ? { jsonrpc: "2.0"; method: E["type"]; params: Omit<E, "type"> } : never : never;
-export type AgentWireMessage = AgentCall | AgentResponse | AgentNotification;
-export type AgentServerOutput = AgentResponse | AgentNotification | AgentResponse[];
+export type AgentWireMessage = AgentCall | AgentResponse | AgentNotification | HostMcpNotification;
+export type AgentServerOutput = AgentResponse | AgentNotification | HostMcpNotification | AgentResponse[];
 
 export type DesktopComponentState = "stopped" | "starting" | "ready" | "error";
 
@@ -347,6 +366,10 @@ export interface DesktopLoggingSinkStatus extends JsonObject {
 }
 
 export type DesktopZiniaoVersion = "v5" | "v6";
+export interface DesktopZiniaoApp {
+  path: string;
+  version: DesktopZiniaoVersion;
+}
 
 export type DesktopCloudConnectionState =
   | "not_configured"
@@ -382,10 +405,14 @@ export type DesktopCloudDependencyState =
   | "installing_wireguard_tools"
   | "error";
 
+export function isAccountPrincipalKind(kind: string): kind is "feishu_user" | "account_user" {
+  return kind === "feishu_user" || kind === "account_user";
+}
+
 export interface DesktopObservedDevice {
   server_url: string;
   id: string;
-  kind: "managed_device" | "system_administrator";
+  kind: "managed_device" | "system_administrator" | "feishu_user" | "account_user";
   display_name: string;
   wireguard_ip: string;
 }
@@ -399,6 +426,14 @@ export interface DesktopDeviceContextState {
   erp_actions: string[] | null;
 }
 
+export interface DesktopSkillType {
+  id: string;
+  name_zh: string;
+  name_en: string;
+  description: string;
+  sort_order: number;
+}
+
 export interface DesktopCloudPermissionSnapshot {
   observed_device?: DesktopObservedDevice;
   server_capabilities?: string[];
@@ -410,11 +445,13 @@ export interface DesktopCloudPermissionSnapshot {
   profile_revision: number;
   profile_labels: Record<string, string>;
   allowed_skill_types: string[];
+  skill_type_catalog?: DesktopSkillType[];
   desktop_features: string[];
   verified_at: number;
 }
 
 export interface DesktopNativeCloudAccess {
+  media?: MediaSourceId[];
   status: "pending" | "checking" | "connected" | "offline" | "denied" | "error";
   model_status: "pending" | "ready" | "cached" | "unavailable" | "upgrade_required";
   last_error: string;
@@ -422,7 +459,21 @@ export interface DesktopNativeCloudAccess {
   is_admin: boolean;
 }
 
+export interface DesktopAccountProfile {
+  name: string;
+  role?: "member" | "admin";
+  web_destinations?: DesktopCloudDestination[];
+  departments: string[];
+  department_sync_status: "ok" | "failed";
+  offline?: boolean;
+  expired?: boolean;
+}
+
 export interface DesktopCloudState {
+  auth_mode?: "account" | "device";
+  account_role?: "member" | "admin";
+  account_web_destinations?: DesktopCloudDestination[];
+  account_expired?: boolean;
   native_access?: DesktopNativeCloudAccess;
   device_context?: DesktopDeviceContextState;
   configured: boolean;
@@ -442,6 +493,7 @@ export interface DesktopCloudState {
   profile_revision: number;
   profile_labels: Record<string, string>;
   desktop_features: string[];
+  skill_type_catalog?: DesktopSkillType[];
   permission_verified_at: number;
 }
 
@@ -487,6 +539,7 @@ export interface DesktopHealth {
 }
 
 export interface DesktopSetupState {
+  media_sources?: MediaSources;
   complete: boolean;
   provider: DesktopModelProvider;
   local_provider: DesktopModelProvider;
@@ -505,7 +558,9 @@ export interface DesktopSetupState {
     password_configured: boolean;
     app_version: DesktopZiniaoVersion;
     app_path: string;
+    readonly app_path_missing: boolean;
     webdriver_path: string;
+    readonly webdriver_default_path: string;
   };
   mabangTms: { managed: boolean; configured: boolean; issues: string[]; account: string; password_configured: boolean };
   yacang: { managed: boolean; configured: boolean; issues: string[]; mobile: string; password_configured: boolean };
@@ -544,7 +599,7 @@ export type DesktopZiniaoSetupInput =
       password?: string;
       app_version: DesktopZiniaoVersion;
       app_path: string;
-      webdriver_path: string;
+      webdriver_path?: string;
     };
 
 export type DesktopMabangTmsSetupInput =
@@ -582,67 +637,9 @@ export interface DesktopSetupInput {
 }
 
 export interface DesktopLocalModelCredentialInput {
+  workspace_id?: string;
   provider: DesktopModelProvider;
   api_key: string;
-}
-
-export type DesktopSyntheticPerformerSourceKind = "files" | "folder";
-
-export interface DesktopSyntheticPerformerSourceSelection {
-  selection_id: string;
-  kind: DesktopSyntheticPerformerSourceKind;
-  display_path: string;
-  selected_count: number;
-}
-
-export interface DesktopSyntheticPerformerOutputSelection {
-  output_id: string;
-  display_path: string;
-}
-
-export type DesktopSyntheticPerformerScanStatus =
-  | "needs_tag"
-  | "already_tagged"
-  | "unsupported"
-  | "failed";
-
-export type DesktopSyntheticPerformerApplyStatus = "tagged" | "copied" | "failed";
-
-export interface DesktopSyntheticPerformerItem {
-  name: string;
-  relative_path: string;
-  media_type: "image" | "video";
-  status: DesktopSyntheticPerformerScanStatus | DesktopSyntheticPerformerApplyStatus;
-  size_bytes: number;
-  error?: string;
-}
-
-export type DesktopSyntheticPerformerTaskInput =
-  | {
-      action: "scan";
-      selection_id: string;
-      recursive: boolean;
-    }
-  | {
-      action: "apply";
-      selection_id: string;
-      output_id: string;
-      recursive: boolean;
-    };
-
-export interface DesktopSyntheticPerformerTask {
-  task_id: string;
-  action: "scan" | "apply";
-  state: "queued" | "running" | "completed" | "cancelled" | "failed";
-  stage: "idle" | "scan" | "apply" | "verify" | "done";
-  processed: number;
-  total: number;
-  current_file: string;
-  selection_id: string;
-  recursive: boolean;
-  items: DesktopSyntheticPerformerItem[];
-  counts: Record<string, number>;
-  error: string;
 }
 
 /** One stored generation of a long-lived user asset. */
@@ -668,26 +665,6 @@ export interface DesktopInputAssetSlot {
   current: DesktopInputAssetVersion | null;
   /** Retained rollback copy. Shown to the user, never to the model. */
   previous: DesktopInputAssetVersion | null;
-}
-
-export interface DesktopVietnamTemplateExportResult { path: string; }
-
-export interface DesktopVietnamParameters {
-  day_adjustment_7d: string;
-  day_adjustment_15d: string;
-  day_adjustment_30d: string;
-  sales_weight_7d: string;
-  sales_weight_15d: string;
-  sales_weight_30d: string;
-  exchange_rate: string;
-}
-
-export interface DesktopVietnamSettingsState {
-  directory: string;
-  parameters: DesktopVietnamParameters | null;
-  parameters_error: string | null;
-  template: DesktopInputAssetVersion | null;
-  template_error: string | null;
 }
 
 export interface DesktopAmazonV2Settings {
@@ -729,11 +706,16 @@ export interface LxeDesktopBridge {
     selectWorkspace(): Promise<string | null>;
     getWorkspaceApplications(input?: { refresh?: boolean }): Promise<WorkspaceApplication[]>;
     openWorkspace(directory: string, applicationId?: string): Promise<void>;
+    detectZiniaoApps(): Promise<DesktopZiniaoApp[]>;
     selectZiniaoApp(): Promise<string | null>;
     selectZiniaoWebDriverDirectory(): Promise<string | null>;
     selectCloudEnrollment(): Promise<DesktopCloudEnrollmentSelection | null>;
     activateCloudEnrollment(input: DesktopCloudActivationInput): Promise<DesktopCloudState>;
     prepareCloudDependencies(): Promise<DesktopCloudState>;
+    getAccount(): Promise<DesktopAccountProfile | null>;
+    signInAccount(): Promise<DesktopAccountProfile>;
+    cancelAccountLogin(): Promise<void>;
+    signOutAccount(): Promise<void>;
     getCloudState(): Promise<DesktopCloudState>;
     retryCloudConnection(): Promise<DesktopCloudState>;
     clearCloudModelCache(): Promise<DesktopCloudState>;
@@ -748,46 +730,30 @@ export interface LxeDesktopBridge {
     getSetupState(): Promise<DesktopSetupState>;
     getUsageBalance(): Promise<DesktopUsageBalance>;
     saveSetup(input: DesktopSetupInput): Promise<DesktopSetupState>;
+    selectMediaSource(id: MediaSourceId, source: CredentialSource): Promise<DesktopSetupState>;
     saveLocalModelCredential(input: DesktopLocalModelCredentialInput): Promise<DesktopSetupState>;
     deleteLocalModelCredential(provider: DesktopModelProvider): Promise<DesktopSetupState>;
-    selectSyntheticPerformerSources(
-      kind: DesktopSyntheticPerformerSourceKind,
-    ): Promise<DesktopSyntheticPerformerSourceSelection | null>;
-    selectSyntheticPerformerOutput(): Promise<DesktopSyntheticPerformerOutputSelection | null>;
-    selectConversationFiles(): Promise<DesktopInputAttachmentPayload[]>;
+    selectConversationFiles(options?: { extensions?: string[]; multiple?: boolean }): Promise<DesktopInputAttachmentPayload[]>;
     stageDroppedConversationFiles(files: File[]): Promise<DesktopInputAttachmentPayload[]>;
     stagePastedConversationText(text: string, name: string): Promise<DesktopDraftAttachmentPayload>;
     stagePastedConversationFiles(files: File[]): Promise<DesktopDraftAttachmentPayload[]>;
     previewDraftConversationFile(attachmentId: string, variant?: "thumbnail" | "expanded"): Promise<{ data_url: string }>;
     discardConversationFiles(attachmentIds: string[]): Promise<void>;
-    startSyntheticPerformerTask(
-      input: DesktopSyntheticPerformerTaskInput,
-    ): Promise<DesktopSyntheticPerformerTask>;
-    getSyntheticPerformerTask(): Promise<DesktopSyntheticPerformerTask | null>;
-    cancelSyntheticPerformerTask(taskId: string): Promise<DesktopSyntheticPerformerTask | null>;
-    openSyntheticPerformerOutput(taskId: string): Promise<void>;
     listInputAssets(): Promise<DesktopInputAssetSlot[]>;
     revealInputAssetSlot(slot: string): Promise<void>;
-    getVietnamSettings(): Promise<DesktopVietnamSettingsState>;
-    saveVietnamParameters(input: DesktopVietnamParameters): Promise<DesktopVietnamSettingsState>;
-    uploadVietnamTemplate(): Promise<DesktopVietnamSettingsState | null>;
-    exportVietnamTemplate(): Promise<DesktopVietnamTemplateExportResult | null>;
     teamSkillsBrowser(mountSrc: string, command: TeamSkillsBrowserCommand): Promise<TeamSkillsBrowserState | null>;
     teamSkillsView(action: "show" | "hide" | "retry"): Promise<string | null>;
-    /** Answer a team catalog use request: no error once the draft is written, otherwise the actual error. */
+    /** Acknowledge task navigation or draft creation, reporting the actual failure if any. */
     teamSkillUseResult(requestId: string, error?: string): Promise<void>;
     getAmazonV2Settings(): Promise<DesktopAmazonV2Settings>;
     saveAmazonV2Settings(input: DesktopAmazonV2Settings): Promise<DesktopAmazonV2Settings>;
-    onSyntheticPerformerTaskChanged(
-      listener: (task: DesktopSyntheticPerformerTask) => void,
-    ): () => void;
     onCloudStateChanged(listener: (state: DesktopCloudState) => void): () => void;
     onConversationEvent(listener: (event: DesktopConversationEvent) => void): () => void;
     onSessionStatus(listener: (snapshot: SessionStatusSnapshot) => void): () => void;
     onConversationStreamEvent(listener: (event: DesktopConversationStreamEvent) => void): () => void;
     onExecUpdate(listener: (update: BackgroundTaskChangedPayload) => void): () => void;
     onDashboardInvalidated(listener: (invalidation: DesktopDashboardInvalidation) => void): () => void;
-    /** A team catalog card asked to start a conversation with this installed skill. */
+    /** Open a local task form or conversation for an installed team skill. */
     onTeamSkillUse(listener: (request: TeamUseRequest) => void): () => void;
     onStatusChanged(listener: (health: DesktopHealth) => void): () => void;
   };
@@ -846,6 +812,12 @@ const validateRequestPayload = (command: AgentCommand, payload: Record<string, u
   const requireObject = (name: string): void => {
     if (!objectValue(payload[name])) throw new Error(`agent protocol ${command}.${name} must be an object`);
   };
+  const requireStringArray = (name: string): void => {
+    const values = payload[name];
+    if (!Array.isArray(values) || values.some(value => typeof value !== "string")) {
+      throw new Error(`agent protocol ${command}.${name} must be a string array`);
+    }
+  };
   const requireWorkspace = (value: unknown, field: string): void => {
     const workspace = objectValue(value);
     if (!workspace) throw new Error(`agent protocol ${field} must be an object`);
@@ -875,20 +847,14 @@ const validateRequestPayload = (command: AgentCommand, payload: Record<string, u
       requireText("llm_config_root");
       requireText("data_root");
       requireWorkspace(payload.legacy_workspace, "initialize.legacy_workspace");
+      if (payload.host_mcp_servers !== undefined) payload.host_mcp_servers = parseHostMcpServers(payload.host_mcp_servers);
       if (payload.managed_llm_state !== undefined) parseManagedState(payload.managed_llm_state);
-      if (payload.allowed_skill_types !== undefined
-        && (!Array.isArray(payload.allowed_skill_types)
-          || payload.allowed_skill_types.some((value) => typeof value !== "string"))) {
-        throw new Error("agent protocol initialize.allowed_skill_types must be a string array");
-      }
+      if (payload.allowed_skill_types !== undefined) requireStringArray("allowed_skill_types");
+      if (payload.known_skill_types !== undefined) requireStringArray("known_skill_types");
       break;
     case "update_skill_permissions":
-      if (!Array.isArray(payload.allowed_skill_types)
-        || payload.allowed_skill_types.some((value) => typeof value !== "string")) {
-        throw new Error(
-          "agent protocol update_skill_permissions.allowed_skill_types must be a string array",
-        );
-      }
+      requireStringArray("allowed_skill_types");
+      if (payload.known_skill_types !== undefined) requireStringArray("known_skill_types");
       break;
     case "update_managed_llm_credential": {
       if (payload.state !== undefined) parseManagedState(payload.state);
@@ -1127,6 +1093,7 @@ export function decodeAgentEvent(notification: AgentNotification): AgentEvent {
 export function parseAgentWireValue(value: unknown): AgentWireMessage {
   const message = parseJsonRpcEnvelope(value);
   if (!("method" in message)) return message;
+  if (message.method.startsWith("host_mcp.")) return parseHostMcpNotification(message);
   if (!("id" in message) && agentEventTypes.has(message.method as AgentEvent["type"])) {
     const notification = message as AgentNotification;
     decodeAgentEvent(notification);

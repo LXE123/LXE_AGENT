@@ -1,3 +1,5 @@
+import { LoadingState } from "../../shared/ui/feedback";
+import { IconButton } from "../../shared/ui/button";
 import pdfCss from "pdfjs-dist/web/pdf_viewer.css?inline";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getDocument, GlobalWorkerOptions, TextLayer, type PDFDocumentProxy } from "pdfjs-dist";
@@ -73,14 +75,14 @@ export default function PdfViewer({ bytes, state, failed }: { bytes: Uint8Array;
     const next = Math.max(1, Math.min(pdf.numPages, value)); ref.current?.querySelector(`[data-page="${next}"]`)?.scrollIntoView({ block: "start" });
   };
   return <div className="file-visual"><style>{`@scope (.file-pdf) { ${pdfCss} }`}</style>
-    <div className="file-pdf-navigation"><label>{t.page} <input aria-label={t.page} type="number" min={1} max={pdf?.numPages ?? 1} value={page} onChange={e => jump(Number(e.target.value))} /> / {pdf?.numPages ?? "…"}</label><button title={t.rotate} aria-label={t.rotate} onClick={() => { state.pdf.rotation = (rotation + 90) % 360; setRotation(state.pdf.rotation); }}><RotateCw size={15} /></button></div>
+    <div className="file-pdf-navigation"><label>{t.page} <input aria-label={t.page} type="number" min={1} max={pdf?.numPages ?? 1} value={page} onChange={e => jump(Number(e.target.value))} /> / {pdf?.numPages ?? "…"}</label><IconButton size="sm" icon={RotateCw} label={t.rotate} onClick={() => { state.pdf.rotation = (rotation + 90) % 360; setRotation(state.pdf.rotation); }} /></div>
     <div className="file-pdf" ref={ref} onScroll={e => {
       if (restoring.current) return;
       const element = e.currentTarget, pages = [...element.querySelectorAll<HTMLElement>("[data-page]")];
       const current = pages.find(p => p.offsetTop + p.offsetHeight > element.scrollTop) ?? pages.at(-1);
       if (current) { state.pdf.page = Number(current.dataset.page); state.pdf.offset = Math.max(0, element.scrollTop - current.offsetTop); setPage(state.pdf.page); state.scroll.pdf = { top: element.scrollTop, left: element.scrollLeft }; }
     }}>
-      {!pdf ? <p className="file-preview-loading" role="status">{t.loading}</p> : sizes.map((size, i) => <Page key={i} document={pdf} number={i + 1} size={size} scale={scale} rotation={rotation} root={ref.current} failed={failed} />)}
+      {!pdf ? <LoadingState>{t.loading}</LoadingState> : sizes.map((size, i) => <Page key={i} document={pdf} number={i + 1} size={size} scale={scale} rotation={rotation} root={ref.current} failed={failed} />)}
     </div><ZoomBar zoom={zoom} fitPercent={fit} change={change} />
   </div>;
 }

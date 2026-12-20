@@ -19,11 +19,3 @@ export function indexImageView(db: Database, sessionId: string, view: RuntimeIma
     (session_id, view_id, turn_id, tool_call_id, path, name, media_type, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(sessionId, view.view_id, view.turn_id, view.tool_call_id, view.path, view.name, view.media_type, view.ts);
 }
-
-/** Presentation metadata is separate from model replay and contains no disk path. */
-export function attachImageView(message: JsonObject | undefined, view: RuntimeImageViewRecord): void {
-  if (!message) return;
-  const views = Array.isArray(message.image_views) ? message.image_views : [];
-  message.image_views = [...views, { view_id: view.view_id, turn_id: view.turn_id,
-    tool_call_id: view.tool_call_id, name: view.name, media_type: view.media_type }];
-}

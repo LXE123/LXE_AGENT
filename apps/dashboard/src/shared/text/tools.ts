@@ -1,0 +1,63 @@
+export const toolsZh = {
+  tools: {
+    subtitle: "查看并管理可供 Agent 调用的工具集。",
+    parameters: (count: string) => `${count} 个参数`,
+    resource: (name: string) => `资源 · ${name}`,
+    itemUnit: "个工具",
+    emptyToolset: "该 toolset 暂无可展示工具。",
+    servers: "MCP Servers",
+    serverUnit: "个 server",
+    mcpTools: "MCP Tools",
+    status: "状态",
+    enabled: "已启用",
+    disabled: "已关闭",
+    enable: "启用",
+    disable: "关闭",
+    saving: "保存中",
+    noServers: "尚未添加 MCP 服务"
+  },
+  mcp: {
+    title: "MCP 服务",
+    add: "添加服务", back: "返回服务列表", newTitle: "添加 MCP 服务", name: "服务名称", nameHint: "可使用英文字母、数字、下划线和连字符。",
+    transport: "连接方式", stdio: "本地程序", command: "启动程序", args: "启动参数", arg: "参数",
+    advanced: "更多连接选项", env: "环境变量", passEnv: "从 Agent 环境传入变量", cwd: "工作目录",
+    bearer: "Bearer Token 环境变量名", headers: "请求头", envHeaders: "从环境变量读取的请求头", key: "名称", value: "值", variable: "环境变量名",
+    remove: "移除", addRow: "添加一项", duplicate: "有重复的名称，请检查后保存。",
+    states: { ready: "已连接", connecting: "连接中", disconnected: "已断开", configured: "已配置", error: "连接失败", needs_auth: "需要登录" },
+    save: "保存", cancel: "取消", reconnect: "重新连接", reconnecting: "连接中…", details: "查看服务器响应",
+    description: "管理向 Agent 提供工具的外部服务。",
+  },
+  manualTools: { start: "开始", newTab: "新标签页", newTerminal: "新建终端", terminal: "终端", browser: "浏览器", filesDescription: "浏览此会话工作区里的文件", terminalDescription: "在工作区运行命令", browserDescription: "浏览网页", ended: "终端已结束", reopen: "重新打开", back: "后退", forward: "前进", address: "网页地址", go: "前往", openExternal: "用系统浏览器打开", restorePage: "恢复页面", enterAddress: "输入网址开始浏览" },
+};
+
+export const toolsEn: typeof toolsZh = {
+  tools: {
+    subtitle: "View and manage the toolsets available to the agent.",
+    parameters: (count: string) => `${count} parameters`,
+    resource: (name: string) => `Resource · ${name}`,
+    itemUnit: "tools",
+    emptyToolset: "This toolset has no tools to show.",
+    servers: "MCP Servers",
+    serverUnit: "servers",
+    mcpTools: "MCP Tools",
+    status: "Status",
+    enabled: "Enabled",
+    disabled: "Disabled",
+    enable: "Enable",
+    disable: "Disable",
+    saving: "Saving",
+    noServers: "No MCP services added yet."
+  },
+  mcp: {
+    title: "MCP services",
+    add: "Add service", back: "Back to services", newTitle: "Add MCP service", name: "Service name", nameHint: "Use letters, numbers, underscores or hyphens.",
+    transport: "Connection type", stdio: "Local program", command: "Executable", args: "Arguments", arg: "Argument",
+    advanced: "More connection options", env: "Environment variables", passEnv: "Pass variables from the agent environment", cwd: "Working directory",
+    bearer: "Bearer token environment variable", headers: "Headers", envHeaders: "Headers from environment variables", key: "Name", value: "Value", variable: "Variable name",
+    remove: "Remove", addRow: "Add item", duplicate: "Duplicate names. Check the entries and save again.",
+    states: { ready: "Connected", connecting: "Connecting", disconnected: "Disconnected", configured: "Configured", error: "Connection failed", needs_auth: "Sign-in required" },
+    save: "Save", cancel: "Cancel", reconnect: "Reconnect", reconnecting: "Connecting…", details: "View server response",
+    description: "Manage external services that provide tools to the agent.",
+  },
+  manualTools: { start: "Start", newTab: "New tab", newTerminal: "New terminal", terminal: "Terminal", browser: "Browser", filesDescription: "Browse this session’s workspace", terminalDescription: "Run commands in the workspace", browserDescription: "Browse web pages", ended: "Terminal has ended", reopen: "Reopen", back: "Back", forward: "Forward", address: "Web address", go: "Go", openExternal: "Open in system browser", restorePage: "Restore page", enterAddress: "Enter an address to browse" },
+};

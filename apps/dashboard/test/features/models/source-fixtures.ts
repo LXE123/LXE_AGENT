@@ -16,9 +16,14 @@ export function modelRow(provider: string, source: "cloud" | "local", label: str
   return {
     ...option, provider, credential_source: source, label,
     api_style: provider.startsWith("zhipuai") ? "openai-completions" : provider === "kimi_coding" ? "anthropic-messages" : "openai-responses",
-    configured, selectable: configured, disabled_reason: configured ? "" : "missing API key",
+    configured, selectable: configured, disabled_reason: configured ? "" : "diagnostic wording changed",
+    ...(!configured && { disabled_code: source === "local" ? "missing_api_key" as const : "cloud_unavailable" as const }),
     model_options: options, thinking_state: { enabled: true, level: "low", editable: true },
   };
+}
+
+export function composerModel(configured = true): ModelPayload {
+  return modelRow("deepseek", "local", "DeepSeek", [modelOption("fixture-model")], configured);
 }
 
 export function sourceFixtureModels(): ModelPayload[] {

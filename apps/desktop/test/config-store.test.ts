@@ -137,6 +137,7 @@ describe("DesktopConfigStore", () => {
     const environment = store.environment();
     expect(environment).toMatchObject({
       ZINIAO_PASSWORD: "ziniao-secret",
+      ZINIAO_WEBDRIVER_PATH: join(root, "drivers"),
       MABANG_PASSWORD: "mabang-secret",
       LXE_FEISHU_GATEWAY_ENABLED: "1",
       FEISHU_APP_SECRET: "feishu-secret",
@@ -329,6 +330,7 @@ describe("DesktopConfigStore", () => {
     mkdirSync(appPath);
     const store = new DesktopConfigStore(root, join(root, "workspace"), safeStorage, { platform: "darwin" });
     expect(store.state().logging).toMatchObject({ profile: "standard", retention_days: 7 });
+    expect(store.environment().ZINIAO_WEBDRIVER_PATH).toBe(join(root, "ziniao", "webdriver"));
     store.saveLocalModelCredential({ provider: "kimi_coding", api_key: "secret" });
     const state = store.save({
       workspace_root: join(root, "workspace"),
@@ -339,10 +341,19 @@ describe("DesktopConfigStore", () => {
         password: "secret",
         app_version: "v5",
         app_path: appPath,
-        webdriver_path: join(root, "drivers"),
+        webdriver_path: "",
       },
     });
-    expect(state.ziniao.app_version).toBe("v6");
+    const defaultPath = join(root, "ziniao", "webdriver");
+    expect(state.ziniao).toMatchObject({
+      app_version: "v6", configured: true, issues: [], app_path_missing: false, webdriver_path: "", webdriver_default_path: defaultPath,
+    });
+    expect(store.environment().ZINIAO_WEBDRIVER_PATH).toBe(defaultPath);
+    const persisted = JSON.parse(readFileSync(join(root, "config/settings.json"), "utf8")).integrations.ziniao;
+    expect(persisted.webdriver_path).toBe("");
+    expect(persisted).not.toHaveProperty("webdriver_default_path");
+    rmSync(appPath, { recursive: true });
+    expect(store.state().ziniao).toMatchObject({ configured: false, issues: ["紫鸟 APP 文件不存在"], app_path_missing: true });
   });
 
   test("fails closed when operating-system encryption is unavailable", () => {
@@ -609,7 +620,7 @@ describe("DesktopConfigStore", () => {
       credential_source: "cloud",
     });
     expect(store.environment()).toMatchObject({
-      LXE_DATA_SERVER_ENABLED: "0",
+      LXE_DATA_SERVER_ENABLED: "1",
       LXE_MANAGED_LLM_API_KEY: "",
     });
     encryptedSecrets = readFileSync(join(root, "config", "secrets.bin"), "utf8");
@@ -691,6 +702,49 @@ describe("DesktopConfigStore", () => {
     expect(reopened.deleteLocalModelCredential("google")).toMatchObject({ local_model_providers:
       expect.arrayContaining([expect.objectContaining({ provider: "google", configured: false })]) });
     expect(auth().google).toBeUndefined();
+  });
+
+  test("the desktop advertises chat and generation separately without duplicating OpenAI", () => {
+    const root = createRoot();
+    const store = new DesktopConfigStore(root, join(root, "workspace"), safeStorage);
+    const providers = store.state().local_model_providers;
+    expect(providers.filter(item => item.provider === "openai").map(item => item.capabilities)).toEqual([["chat", "image"]]);
+    expect(providers.filter(item => !item.capabilities.includes("chat")).map(item => item.provider))
+      .toEqual(["volcengine", "bailian"]);
+  });
+
+  test("Bailian saves a Beijing workspace and key together, without changing chat credentials", () => {
+    const root = createRoot();
+    const open = () => new DesktopConfigStore(root, join(root, "workspace"), safeStorage);
+    const store = open();
+    const before = store.state();
+    const input = { provider: "bailian", api_key: "test-bailian", workspace_id: "ws-one" };
+    const state = store.saveLocalModelCredential(input);
+    expect(state.provider).toBe(before.provider);
+    expect(JSON.stringify(state)).not.toContain(input.api_key);
+    expect(JSON.stringify(store.environment())).not.toContain(input.api_key);
+    expect(state.local_model_providers).toContainEqual({ provider: "bailian", capabilities: ["video"], label: "阿里云百炼", configured: true, workspace_id: "ws-one" });
+    store.saveLocalModelCredential({ provider: "volcengine", api_key: "test-ark" });
+    expect(open().bailianCredentials()).toEqual({ workspaceId: "ws-one", apiKey: "test-bailian" });
+    expect(() => store.saveLocalModelCredential({ ...input, workspace_id: "invalid.host" })).toThrow();
+    store.saveLocalModelCredential({ ...input, api_key: "new-bailian", workspace_id: "ws-two" });
+    expect(open().bailianCredentials()).toEqual({ workspaceId: "ws-two", apiKey: "new-bailian" });
+    store.deleteLocalModelCredential("bailian");
+    expect(open().bailianCredentials()).toEqual({ workspaceId: "", apiKey: "" });
+  });
+
+  test("the Ark image key persists separately from the active chat provider", () => {
+    const root = createRoot();
+    const open = () => new DesktopConfigStore(root, join(root, "workspace"), safeStorage);
+    const store = open();
+    const chat = store.saveLocalModelCredential({ provider: "openai", api_key: "chat-key" });
+    const image = store.saveLocalModelCredential({ provider: "volcengine", api_key: "image-key" });
+    expect(image.provider).toBe(chat.provider);
+    expect(image.local_provider).toBe(chat.local_provider);
+    expect(open().state().local_model_providers).toContainEqual({ provider: "volcengine", capabilities: ["image"], label: "火山方舟", configured: true });
+    const cleared = store.deleteLocalModelCredential("volcengine");
+    expect(cleared.provider).toBe(chat.provider);
+    expect(cleared.local_model_providers.find(item => item.provider === "volcengine")?.configured).toBe(false);
   });
 
   test("selects OpenRouter from the shipped catalog for local and managed credentials", () => {
@@ -823,9 +877,9 @@ describe("DesktopConfigStore", () => {
       managed_model_configured: true,
     });
     expect(store.deleteLocalModelCredential("deepseek")).toMatchObject({
-      complete: true,
-      provider: "kimi_coding",
-      credential_source: "cloud",
+      complete: false,
+      provider: "deepseek",
+      credential_source: "local",
       local_model_providers: expect.arrayContaining([
         expect.objectContaining({ provider: "deepseek", configured: false }),
       ]),
@@ -833,15 +887,15 @@ describe("DesktopConfigStore", () => {
     });
   });
 
-  test("falls back from a deleted active local key without selecting an unavailable model", () => {
+  test("keeps a deleted active model selected until the user explicitly changes it", () => {
     const root = createRoot();
     const store = new DesktopConfigStore(root, join(root, "workspace"), safeStorage);
     store.saveLocalModelCredential({ provider: "deepseek", api_key: "deepseek-secret" });
     store.saveLocalModelCredential({ provider: "kimi_coding", api_key: "kimi-secret" });
 
     expect(store.deleteLocalModelCredential("kimi_coding")).toMatchObject({
-      complete: true,
-      provider: "deepseek",
+      complete: false,
+      provider: "kimi_coding",
       credential_source: "local",
       local_model_providers: expect.arrayContaining([
         expect.objectContaining({ provider: "kimi_coding", configured: false }),

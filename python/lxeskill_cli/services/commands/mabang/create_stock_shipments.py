@@ -7,6 +7,8 @@ from typing import Any
 from uuid import UUID
 
 from services.commands.mabang import erp_purchase_batch as erp
+from services.commands.mabang.delivery_csv_inputs import delivery_path, parse_delivery_inputs
+from shared.workspace import resolve_workspace_input
 from services.commands._shared.json_cli import exception_text
 from services.commands.mabang import generate_restock_workbook as purchase_summary
 from services.commands.mabang.generate_fba_restock_workbook import (
@@ -18,10 +20,10 @@ from services.commands.mabang.shipment_quantity_validation import (
 
 
 def _build_stock_intent(
-    sp_no: str, quote_id: str, *, csv_dir: Path | None = None
+    sp_no: str, csv_path: Path, quote_id: str
 ) -> dict:
-    summary, _, (sp,), (file_name,) = purchase_summary.summarize_delivery_quantities(
-        [sp_no], csv_dir=csv_dir
+    summary, _, (sp,), (file_name,) = purchase_summary.summarize_explicit_delivery_quantities(
+        [(sp_no, csv_path)]
     )
     path = Path(file_name)
     quantities = defaultdict(Decimal)
@@ -66,8 +68,8 @@ def _build_stock_intent(
     return payload
 
 
-def _for_sp(sp_no: str, quote_id: str) -> dict[str, Any]:
-    payload = _build_stock_intent(sp_no, quote_id)
+def _for_sp(sp_no: str, csv_path: Path, quote_id: str) -> dict[str, Any]:
+    payload = _build_stock_intent(sp_no, csv_path, quote_id)
     status, result = erp.import_purchase_intent(payload)
     sp = payload["shipment"]
     validation_request = {
@@ -111,9 +113,10 @@ def _for_sp(sp_no: str, quote_id: str) -> dict[str, Any]:
 
 
 def run(arguments: dict[str, Any]) -> dict[str, Any]:
-    orders = [value.strip().upper() for value in arguments.get("delivery_no", [])]
-    if not orders or len(set(orders)) != len(orders):
-        return {"success": False, "error": {"code": "invalid_shipments", "message": "请提供不重复的 SP 单号。"}}
+    try:
+        orders = dict(parse_delivery_inputs(arguments))
+    except ValueError as exc:
+        return {"success": False, "error": {"code": "invalid_shipments", "message": str(exc)}}
     quotes: dict[str, str] = {}
     for item in arguments.get("confirm_quote", []):
         sp, _, value = item.partition("=")
@@ -127,15 +130,18 @@ def run(arguments: dict[str, Any]) -> dict[str, Any]:
         quotes[sp] = quote_id
 
     results = []
-    for sp in orders:
+    for sp, raw_path in orders.items():
+        source = raw_path
         try:
-            item = _for_sp(sp, quotes.get(sp, ""))
+            path = resolve_workspace_input(raw_path)
+            source = str(path)
+            item = _for_sp(sp, delivery_path(path), quotes.get(sp, ""))
         except (erp.PurchaseBatchClientError, erp.ErpHttpError) as exc:
             item = {"status": "error", "error": erp.client_error_payload(exc)}
         except Exception as exc:
             # A missing or unreadable delivery file must not hide another SP's result.
             item = {"status": "error", "error": {"code": type(exc).__name__, "message": exception_text(exc)}}
-        results.append({"sp_no": sp, **item})
+        results.append({"sp_no": sp, "delivery_csv_path": source, **item})
     completed = sum(item["status"] in {"created", "idempotent"} for item in results)
     success = all(
         item["status"] in {"created", "idempotent"}

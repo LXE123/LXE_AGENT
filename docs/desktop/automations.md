@@ -46,8 +46,8 @@ RRULE 计算在独立 Worker 中执行，单次计算最多一秒；超时会终
 ```mermaid
 flowchart LR
   UI[定时任务页面] -->|桌面 IPC| S[Electron / AutomationService]
-  A[Agent MCP Client] -->|STDIO| M[桌面 MCP 子进程]
-  M -->|带凭据的本机管道| S
+  A[agentcli MCP Client] -->|已有 JSON-RPC 通道| M[Electron / scheduler Host MCP]
+  M --> S
   S --> G[Gateway SessionScheduler]
   G -->|JSON-RPC stdin/stdout| R[agentcli 普通回合]
   S --> D[(gateway.sqlite3)]
@@ -60,7 +60,7 @@ flowchart LR
 | --- | --- |
 | `automations` | ID、版本、状态与 JSON 定义；名称、提示词、时区、时间规则、目标、计划锚点、名义/实际下次时间、上次触发和阻塞原因 |
 | `automation_runs` | 每次派发的不可变定义快照、触发来源、固定 session/turn ID、派发状态、时间和实际错误 |
-| `automation_settings` | 随机偏移盐、内置桌面 MCP 启停偏好 |
+| `automation_settings` | 随机偏移盐，以及旧版保存的 `desktop_mcp_enabled` 启动默认值 |
 
 派发前在同一 SQLite 事务内记录意图并推进计划；更新使用版本检查，领取使用完整计划状态比较。运行状态通过 `sessions.turn.lookup` 查询 Agent 的事实状态，不由桌面直接读取 Agent 数据库。重启对未确认派发进行查询，无法证实的标记“状态待确认”，不自动重发。需要用户查看会话再决定重新执行，避免重复外部副作用。这里不承诺跨进程的 exactly-once 执行。
 
@@ -68,20 +68,24 @@ flowchart LR
 
 ## 桌面 MCP 接口
 
-内置服务名 `lxe_desktop`，使用官方 SDK v2 的 STDIO 服务入口，客户端固定协商新版协议。独立进程只负责 MCP 协议适配，业务逻辑仍在 Electron；Windows 通过随机命名管道，macOS/Linux 通过私有临时目录的 Unix socket 连接。每次请求有 1 MiB 大小上限和 30 秒超时，取消及关闭会清理连接。
+Electron 启动 agentcli 时，在 `initialize.params.host_mcp_servers` 清单中注册 `scheduler`。服务端和四个工具处理器都运行在 Electron 主进程中。agentcli 的 MCP 客户端通过[已有 JSON-RPC 通道](gateway/agent-protocol.md#host-mcp)调用它，多个会话共享连接。任务页与 MCP 共用同一个 `AutomationService`。定时任务不再需要额外的 Node 进程、专用管道或令牌。
 
-启动时 Electron 注入命令、脚本、管道地址和随机凭据。agentcli 取得托管配置后从普通执行环境和 `process.env` 移除这些值；其他 CLI、exec 和第三方 MCP 不继承凭据。凭据不写入用户 MCP JSON 配置或命令参数。服务可在 MCP 管理页启停，偏好存在桌面数据库；关闭 MCP 不关闭定时调度或任务页。
+管理页将开关写入 `mcp_servers.local.json` 的 `managed_enabled.scheduler`。首次启动沿用旧开关，用户切换时再清理旧键，详见[配置来源与启停开关](../harness/runtime/tools/mcp.md#配置来源与启停开关)。关闭服务只会撤下对话中的工具，任务页和已有计划继续运行。
 
-桌面托管的 `lxe_desktop` 采用 `exposure: "codemode"`。只启用这项服务时，模型通过 `codemode` 发现定时任务工具。脚本用 `await searchTools("automation", { namespace: "lxe_desktop" })` 搜索，用 `await describeTool(name)` 查看调用签名，再用 `await tools[name](args)` 读取 MCP 结果。查询计划与运行记录沿用当前桌面回合身份；脚本返回选定的数据，顶层工具清单保持稳定。另有已启用的 `deferred` 服务时，桌面对话才会出现 `tool_search`。
+服务开启后，桌面对话和已接入的飞书私聊、群聊都可以查看、修改、删除和运行本机的定时任务。两个平台共用同一份任务列表和一个开关。任务仍由桌面应用执行，结果保留在桌面对话中。从飞书创建任务时，可以选择新建桌面对话，也可以指定已有桌面对话 ID。
 
-`lxe_desktop` 连接后提供四个定时任务工具：
+`scheduler` 采用 `exposure: "codemode"`。脚本用 `return await api("scheduler")` 了解工具，用 `return await api("scheduler.automation_list")` 查看具体签名，再用 `await tools.mcp__scheduler__automation_list({})` 读取任务列表。当前平台另有已启用的 `deferred` 服务时，模型才会看到 `tool_search`。
 
-- `automation_list`：列出计划、可选工作区与当前会话 ID。
-- `automation_update`：创建、查看、修改、暂停、恢复、删除；修改需当前版本。`session_id=current` 由宿主解析。
+`mcp__scheduler__` 命名空间提供四个工具。
+
+- `automation_list`：列出计划和可选工作区。仅桌面调用会返回 `current_session_id`。
+- `automation_update`：创建、查看、修改、暂停、恢复、删除。修改需当前版本。只有桌面对话可以用 `session_id=current` 绑定当前会话。
 - `automation_run_now`：立即执行一次，忙碌复用会话返回实际原因。
 - `automation_runs`：查询派发与执行状态、会话和 turn ID。
 
-调用身份由 Runtime 注入 MCP `_meta`，不由模型参数决定；Electron 再验证调用者确实属于当前桌面活动回合。飞书、已结束回合、无凭据请求不能调用。该边界隔离应用内调用来源，不防御已经控制同一操作系统账号的进程。
+Runtime 将调用身份注入 MCP `_meta`。Electron 通过调度器核对会话、回合和真实来源平台。缺少调用身份、平台不匹配、回合已取消或结束的请求都会被拒绝。
+
+创建、修改、恢复或立即执行时，目标对话的执行权限不能高于调用对话。复用模式按实际桌面对话的权限检查。新建模式默认使用 `workspace-write`，编辑已有的新建模式任务时保留用户设置。只有用户能在桌面任务编辑器里指定权限。
 
 ## 与参考实现的取舍及排查
 
@@ -89,4 +93,4 @@ flowchart LR
 
 遇到任务未运行，先看计划状态、下次时间和阻塞原因，再检查 Agent 是否就绪、工作区/模型是否仍可用。执行失败从运行记录打开原对话查看实际错误。连接失败会保留原始诊断，经脱敏和显式截断后返回，不以成功或空结果替代。
 
-源码验证入口：Gateway `automations.test.ts`、Desktop `automation-store.test.ts` / `desktop-mcp.test.ts` / `automation-electron.test.ts` / `automation-stop.test.ts`，以及 Runtime 历史窗口测试。手动页面验收可从仓库根启动 `bun apps/dashboard/test/features/automations/fixture-server.ts`；仅使用临时内存数据库与模拟执行，不读取真实业务数据。[Windows 实机记录](automations-windows-validation.md)覆盖命名管道、真实 Electron SQLite / Worker、退出恢复和页面状态；整机休眠、托盘长时间运行、安装包和真实供应商任务仍需另行验收。
+源码验证入口：Gateway `automations.test.ts`、Desktop `automation-store.test.ts` / `scheduler-mcp.test.ts` / `desktop-codemode.test.ts` / `automation-electron.test.ts` / `automation-stop.test.ts`，以及 Runtime 历史窗口测试。手动页面验收可从仓库根启动 `bun apps/dashboard/test/features/automations/fixture-server.ts`；仅使用临时内存数据库与模拟执行，不读取真实业务数据。[Windows 实机记录](automations-windows-validation.md)记录了旧版的命名管道、Electron SQLite / Worker、退出恢复和页面状态。整机休眠、托盘长时间运行、安装包和真实供应商任务仍需另行验收。

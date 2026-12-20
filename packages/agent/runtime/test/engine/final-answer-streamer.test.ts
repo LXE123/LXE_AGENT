@@ -22,10 +22,10 @@ describe("FinalAnswerStreamer display contract", () => {
         ...(desktop ? { emitDesktopBatch: async (batch: DesktopStreamBatchRequest) => {
           batches.push(batch);
           for (const mutation of batch.mutations) {
-            if (mutation.kind === "part_updated" && mutation.part.type === "tool" && mutation.part.tool_step.status === "running") started.resolve();
-            if (mutation.kind === "part_updated"
-              && mutation.part.type === "tool" && mutation.part.tool_step.status === "error") {
-              displayed.resolve(mutation.part.tool_step);
+            if (mutation.kind === "item_upsert" && mutation.item.kind === "tool" && mutation.item.tool.status === "running") started.resolve();
+            if (mutation.kind === "item_upsert"
+              && mutation.item.kind === "tool" && mutation.item.tool.status === "error") {
+              displayed.resolve(mutation.item.tool);
             }
           }
           return true;
@@ -40,14 +40,14 @@ describe("FinalAnswerStreamer display contract", () => {
         await streamer.pushToolFinish(call, "error", 10, { content });
         const step = await displayed.promise;
         if (desktop) {
-          const start = batches.flatMap(batch => batch.mutations).find(m => m.kind === "part_updated" && m.part.type === "tool" && m.part.tool_step.status === "running");
-          expect(start).toMatchObject({ part: { tool_step: { status: "running", input_block: step.input_block } } });
+          const start = batches.flatMap(batch => batch.mutations).find(m => m.kind === "item_upsert" && m.item.kind === "tool" && m.item.tool.status === "running");
+          expect(start).toMatchObject({ item: { tool: { status: "running", input_block: step.input_block } } });
           expect(JSON.parse(step.input_block!.content)).toEqual(call.arguments);
         } else expect(step.input_block).toBeUndefined();
         expect(JSON.parse(step.error_block!.content)).toEqual(content);
         expect(step.result_block).toBeUndefined();
         expect(frames.every(frame => frame.state === "delta")).toBe(true);
-        expect(batches.flatMap(batch => batch.mutations).filter(mutation => mutation.kind === "stream_updated")
+        expect(batches.flatMap(batch => batch.mutations).filter(mutation => mutation.kind === "turn_updated")
           .every(mutation => mutation.state === "delta")).toBe(true);
         expect(desktop ? batches.length : frames.length).toBeGreaterThan(0);
       } finally {
@@ -80,20 +80,47 @@ describe("FinalAnswerStreamer display contract", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(batches).toHaveLength(1);
-    expect(batches[0]?.mutations.filter((mutation) => mutation.kind === "part_delta")).toEqual([{
-      kind: "part_delta",
-      part_id: "text-1:0",
+    expect(batches[0]?.mutations.filter((mutation) => mutation.kind === "item_delta")).toEqual([{
+      kind: "item_delta",
+      revision: expect.any(Number), item_id: "text-1:0",
       field: "text",
       delta: "x".repeat(10_000),
     }]);
     expect(JSON.stringify(batches[0])).not.toContain("process_parts");
     expect(await streamer.finish("x".repeat(10_000))).toBe(true);
-    const terminal = emitted.at(-1);
-    expect(terminal?.emit_kind).toBe("stream");
-    if (terminal?.emit_kind !== "stream") throw new Error("terminal stream frame expected");
-    expect(terminal.seq).toBe((batches.at(-1)?.seq ?? 0) + 1);
-    expect(terminal.process_parts[0]).toEqual(expect.objectContaining({ text: "x".repeat(10_000) }));
+    expect(emitted).toHaveLength(0);
+    const terminal = batches.at(-1)!;
+    expect(terminal.mutations.at(-1)).toMatchObject({ kind: "turn_updated", state: "final" });
+    expect(terminal.mutations).toContainEqual(expect.objectContaining({
+      kind: "item_upsert", item: expect.objectContaining({ id: "text-1:0", text: "x".repeat(10_000), presentation: "final" }),
+    }));
   });
+  test("persisting a partial marks the matching live reasoning and text as errors with their transcript origin", async () => {
+    const batches: DesktopStreamBatchRequest[] = [];
+    const streamer = new FinalAnswerStreamer({
+      sessionId: "s", turnId: "turn", responseRouteId: "route", desktopBatchIntervalMs: 0,
+      emitDesktopBatch: async batch => { batches.push(batch); return true; }, emit: async () => true,
+    });
+    const thinking = { type: "thinking" as const, thinking: "", redacted: true };
+    const text = { type: "text" as const, text: "unfinished" };
+    const partial = messageFixture({ id: "partial", content: [thinking, { type: "text", text: "" }, text] });
+    await streamer.pushEvent({ type: "thinking_start", contentIndex: 0, partial });
+    await streamer.pushEvent({ type: "text_delta", contentIndex: 2, partial, delta: text.text });
+
+    const origin = { display_group_id: "saved-group", created_at: 1234 };
+    streamer.messagePersisted({ ...partial, stopReason: "aborted", content: [
+      { ...thinking, contentIndex: 0 }, { ...text, contentIndex: 2 },
+    ] }, "assistant_partial", { ...origin, persisted_revision: 3 });
+    await streamer.cancel();
+    const items = batches.flatMap(batch => batch.mutations).flatMap(m => m.kind === "item_upsert" ? [m.item] : []);
+    expect(items.filter(item => item.id === "partial:0").at(-1)).toMatchObject({
+      ...origin, kind: "thinking", status: "error", redacted_count: 1,
+    });
+    expect(items.filter(item => item.id === "partial:2").at(-1)).toMatchObject({
+      ...origin, kind: "text", status: "error", text: "unfinished",
+    });
+  });
+
   test("tracks overlapping tool timers independently", async () => {
     let clock = 1_000;
     const emitted: EmitRequest[] = [];
@@ -256,6 +283,9 @@ describe("FinalAnswerStreamer display contract", () => {
     await streamer.startPreparingContext();
     await flush();
     expect(emitted.at(-1)?.display_metrics?.phase).toBe("preparing_context");
+    await streamer.startCompactingContext();
+    await flush();
+    expect(emitted.at(-1)?.display_metrics?.phase).toBe("compacting_context");
     await streamer.startWaitingModel();
     await flush();
     expect(emitted.at(-1)?.display_metrics?.phase).toBe("waiting_model");
@@ -268,6 +298,13 @@ describe("FinalAnswerStreamer display contract", () => {
     await streamer.pushToolStart({ type: "tool_call", id: "tool-1", name: "read", arguments: {} });
     await flush();
     expect(emitted.at(-1)?.display_metrics?.phase).toBe("running_tool");
+    await streamer.finish("answer");
+    const finalFrameCount = emitted.length;
+    await streamer.startCompactingContext();
+    await flush();
+    expect(emitted).toHaveLength(finalFrameCount);
+    await streamer.updateContext({ tokens: 50, estimatedTokens: 50, source: "estimated", contextWindowTokens: 100 });
+    expect(emitted.at(-1)?.display_metrics).toMatchObject({ status: "completed", phase: "generating_answer", context_tokens: 50 });
   });
 
   test("keeps thinking, tools and narration in one stable ordered part sequence", async () => {

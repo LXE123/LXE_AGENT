@@ -58,6 +58,15 @@ export const sessionHandlers: DashboardHandlers = {
   },
 
   "sessions.send": async (call, context) => {
+    // Read the actual session selection, which may differ from the desktop default.
+    // An in-flight steering message continues a turn that already captured its key.
+    if (!call.input.steer_turn_id) {
+      const selected = await context.runtime.dashboardCall({ operation: "models.current",
+        input: call.input.session_id ? { session_id: call.input.session_id } : {} });
+      if (selected.credential_source === "local" && selected.disabled_code === "missing_api_key") {
+        return { state: "blocked", code: selected.disabled_code };
+      }
+    }
     const attachmentIds = call.input.attachment_ids ?? [];
     let held = false;
     let rollbackAdmission: (() => void) | undefined;

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   conversationModelChoices,
   currentModelDisplayName,
+  missingPersonalSelection,
   groupModelsByProvider,
   modelsInDisplayOrder,
   reconcileShowcaseSelections,
@@ -13,6 +14,18 @@ import {
 } from "../../../src/features/models/model";
 import { sourceFixtureModels } from "./source-fixtures";
 import type { ModelPayload } from "../../../src/api/payloads";
+
+test("only the conversation's own unavailable personal model is retained", () => {
+  const [personal, cloud] = sourceFixtureModels();
+  const selected = { ...personal!, selection_version: 1 };
+  expect(missingPersonalSelection(selected)).toBe(selected);
+  expect(missingPersonalSelection(personal!, personal!.model)).toBe(personal!);
+  expect(missingPersonalSelection(personal!)).toBeNull();
+  expect(missingPersonalSelection(personal!, "another-model")).toBeNull();
+  expect(missingPersonalSelection({ ...selected, selectable: true, disabled_reason: "" })).toBeNull();
+  expect(missingPersonalSelection({ ...selected, disabled_code: "unsupported_model", disabled_reason: "missing API key" })).toBeNull();
+  expect(missingPersonalSelection({ ...cloud!, selectable: false, disabled_code: "cloud_unavailable", disabled_reason: "missing API key" }, selected.model)).toBeNull();
+});
 
 const showcaseOption = (model: string) => ({
   model,
@@ -168,7 +181,7 @@ describe("conversation model choices", () => {
         disabled_reason: "",
         model_options: [{ model: "kimi-k2.5" }],
       },
-    ])).toEqual([
+    ], "Cloud")).toEqual([
       {
         provider: "deepseek", providerLabel: "DeepSeek", model: "deepseek-chat",
         credentialSource: "local", selectable: true, disabledReason: "", title: "DeepSeek Chat", subtitle: "DeepSeek",
@@ -180,7 +193,7 @@ describe("conversation model choices", () => {
       {
         provider: "deepseek", providerLabel: "DeepSeek", model: "deepseek-v4-flash",
         credentialSource: "cloud", selectable: false, disabledReason: "unsupported managed model",
-        title: "云端", subtitle: "DeepSeek · deepseek-v4-flash",
+        title: "Cloud", subtitle: "DeepSeek · deepseek-v4-flash",
       },
       {
         provider: "kimi_coding", providerLabel: "Kimi Coding", model: "kimi-k2.5",
@@ -198,7 +211,7 @@ describe("conversation model choices", () => {
       selectable: true,
       disabled_reason: "",
       model_options: [{ model: "glm-5.3" }, { model: "glm-5.3-flash" }],
-    })));
+    })), "Cloud");
 
     expect(choices.map(({ provider, model }) => `${provider}/${model}`)).toEqual([
       "zhipuai/glm-5.3",
@@ -302,7 +315,7 @@ describe("model selection across cloud publication rows", () => {
 
   test("resolves every displayed cloud choice with two models from the same provider", () => {
     for (const models of [[local, oldCloud, newCloud], [newCloud, oldCloud, local]]) {
-      for (const choice of conversationModelChoices(models)) {
+      for (const choice of conversationModelChoices(models, "Cloud")) {
         const selection = resolveModelSelection(models, choice.provider, choice.model, choice.credentialSource);
         expect(selection?.selectedOption.model).toBe(choice.model);
         expect(selection?.providerModel.credential_source).toBe(choice.credentialSource);

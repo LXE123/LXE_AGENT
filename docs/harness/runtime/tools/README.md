@@ -10,8 +10,8 @@ Registry 保存工具定义和 handler，Runtime 按当前回合及步骤生成�
 
 - Native direct tools：普通会话使用 read/write/edit/send_files/exec/wait 等内置工具。列目录、找文件和搜索内容默认通过 `exec`。
 - Desktop interaction：`ask_user_question` 只对真实来源为桌面的当前回合开放，返回答案后继续同一工具调用。
-- 外部命令：模型通过 `exec` 调用 `lxeskill`、`lark-cli` 等 CLI，不注册为独立的 model tool。lxeskill 的调用契约与统计归属查询见 [业务命令](tool_execution.md#lxeskill-业务命令)和 [Usage](tool_execution.md#usage)。
-- MCP tools：从已启用的服务动态发现，暴露方式由服务的 [exposure 配置](mcp.md#工具适配与上下文的边界) 决定。桌面宿主还注入 [桌面 MCP](../../../desktop/automations.md)，仅向桌面对话提供定时任务管理工具。
+- 外部命令：模型通过 `exec` 调用 `lxeskill`、`lark-cli` 等 CLI，不注册为独立的 model tool。业务命令调用和工具统计见 [业务命令](tool_execution.md#lxeskill-业务命令)和 [Usage](tool_execution.md#usage)。
+- MCP tools：从已启用的服务动态发现，暴露方式由服务的 [exposure 配置](mcp.md#工具适配与上下文的边界) 决定。桌面宿主还注入 [桌面 MCP](../../../desktop/automations.md)，向桌面和飞书对话提供定时任务管理工具。
 - Skill-owned tools：只有允许的 skill 被激活后才暴露。
 - `tool_search`：当前平台启用了 `deferred` 服务时出现。它搜索尚未加载的工具，命中后从下一次模型请求起可以直接调用；续聊和分叉按当前分支恢复已加载的工具。
 - `codemode`：在当前平台启用了 `codemode` 服务时出现。脚本可组合 MCP 工具与内置的 `read`、`edit`、`write`、`exec` 和 `wait`；脚本搜索保持顶层工具清单稳定。
@@ -25,6 +25,8 @@ Registry 保存工具定义和 handler，Runtime 按当前回合及步骤生成�
 
 ## 常用行为
 
+- 内置 `imagegen` MCP 服务通过 `codemode` 提供两个工具。`openai_imagegen` 默认使用 GPT Image 2.6 Flare，可指定 Sunburst 和渲染质量。`volcengine_imagegen` 使用火山方舟 Seedream 5.5。两者通过各自的官方 API 生图或编辑参考图，按次读取设置中对应的个人 Key，向调用方返回型号和 PNG 路径。原图按会话权限写入工作区的 `.lxeagent/artifacts/images/` 并通过产物通道交付。详见[图片生成与编辑 Skill](../../../../skills/imagegen/SKILL.md)。
+
 - 宿主可在注册编码工具时传入 `includeSearchTools: true` 启用专用的 [路径搜索](tool_schema.md#路径搜索-find)、[内容搜索](tool_schema.md#内容搜索-grep) 和 [目录分页](tool_schema.md#目录分页-ls)。普通会话默认关闭三项。
 - `read` 可以读取文本和受支持的图片；已知二进制文件会明确拒绝。文本输出有统一上限，大文件通过 `offset` 和 `limit` 分段继续，不把整文件一次塞给模型。
 - `edit` 支持同一文件的[批量编辑](tool_schema.md#批量编辑-edit)。
@@ -37,7 +39,7 @@ Registry 保存工具定义和 handler，Runtime 按当前回合及步骤生成�
 
 - [`registry.ts`](../../../../packages/agent/runtime/src/tooling/registry.ts)：工具注册与 exposure state。
 - [`coding/register.ts`](../../../../packages/agent/runtime/src/tooling/coding/register.ts)：文件、搜索、exec/wait 和文件交付工具的装配入口。
-- [`statistics/`](../../../../packages/agent/runtime/src/statistics/)：独立的调用统计与 `lxeskill list` 归属查询。
+- [`statistics/`](../../../../packages/agent/runtime/src/statistics/)：工具调用和 Skill 目录使用统计。
 - [`mcp.ts`](../../../../../packages/agent/runtime/src/tooling/mcp.ts)：MCP 公共入口，实现拆分在同级 `mcp/` 目录。
 - [`skills.ts`](../../../../packages/agent/runtime/src/tooling/skills.ts)：Skill 发现与提示词内容。
 - [`runtime-host.ts`](../../../../apps/agent-cli/src/runtime-host.ts)：工具、MCP、工作区和 CLI scope 的宿主装配。
@@ -70,7 +72,9 @@ Skill 为模型提供工作上下文，具体操作通过工具执行。编写�
 
 所有 handler 接收当前 `RunHandle`。Provider、MCP 和本次 `exec`/`wait` 的观察会监听 turn abort；但进程一旦创建成功，所有权就立即转交 Session 级 manager。最终回复、turn 失败或取消只结束当前观察，不 kill 命令。命令可以在同一应用运行期、同一 Session 的后续 turn 继续用 `wait` 观察。
 
-Session 删除、Runtime 停止和显式 `wait(terminate=true)` 会终止完整进程树。异步 exec 完成只发送 `background_task.changed` UI 事件，用于刷新原工具卡。模型通过 `wait` 获取后台任务结果。
+Session 删除、Runtime 停止和显式 `wait(terminate=true)` 会终止完整进程树。`background_task.changed` 负责实时刷新工具卡。已转入后台的进程退出时，agentcli 还会向会话记录追加一条 `exec_finished`，只保存原回合、工具调用和进程的标识，以及结束状态、退出码、耗时和结束时间。SQLite 索引可以从会话记录重建。
+
+这条记录只用于还原历史工具行，不会新增模型消息、触发下一轮或重复保存命令输出。模型仍通过 `wait` 获取后台任务结果。应用异常退出导致缺少结束记录时，历史界面不会推断命令执行成功。
 
 ## Model-visible result
 

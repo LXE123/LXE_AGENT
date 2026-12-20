@@ -1,14 +1,11 @@
-import { AutomationsPage } from "./features/automations/AutomationsPage";
-import { VietnamSettingsWorkbench } from "./features/workbench/vietnam-settings-view";
-import { AmazonV2SettingsWorkbench } from "./features/workbench/amazon-v2-settings-view";
-import { FbaCapacityWorkbench } from "./features/workbench/fba-capacity-view";
-import { SessionSidebar } from "./features/sessions/SessionSidebar";
-import { ConversationPage } from "./features/sessions/ConversationPage";
-import { CapabilitiesPage } from "./features/capabilities/CapabilitiesPage";
-import { useDashboardNavigation, browserStorage } from "./shared/use-dashboard-navigation";
+import { CompanionProvider } from "./shared/companions";
+import { Notice } from "./shared/ui/notice";
+import { dashboardNavigation, dashboardPages, PagePanel, type PageContext } from "./pages";
+import { HomeLayout, useHomeLayout } from "./HomeLayout";
+import { useDashboardNavigation } from "./shared/use-dashboard-navigation";
 import { useSessionWorkspace } from "./features/sessions/use-session-workspace";
 import { useModelActions } from "./api/model-actions";
-import { useMcpActions } from "./api/mcp-actions";
+import { usePageQueryReports } from "./shared/use-page-query-status";
 import { useConversationEvents } from "./features/sessions/use-conversation-events";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -18,9 +15,8 @@ import type {
 } from "@lxe/desktop-protocol";
 
 import "./styles.css";
-import "./features/home/theme.css";
+import "./shared/motion";
 import "./features/capabilities/theme.css";
-import "./features/stats/theme.css";
 import "./features/workbench/index-theme.css";
 import "./features/workbench/detail-theme.css";
 import "./desktop/update-control.css";
@@ -29,16 +25,7 @@ import "./shared/app-chrome.css";
 import "./shared/app-frame.css";
 import { SidebarStatus } from "./desktop/sidebar-status";
 import { DashboardQueryProvider } from "./api/query-client";
-import {
-  queryError,
-  useCommandsQuery,
-  useCurrentModelQuery,
-  useModelsQuery,
-  useSkillsQuery,
-  useToolsetsQuery,
-  useMcpServersQuery,
-} from "./api/queries";
-import { formatDate, formatNumber } from "./shared/format";
+import { useCurrentModelQuery, useModelsQuery } from "./api/queries";
 import {
   I18nContext,
   LANGUAGE_STORAGE_KEY,
@@ -56,79 +43,52 @@ import {
 } from "./shared/appearance";
 import type { DetailTarget } from "./shared/ui/detail-target";
 import { DetailModal } from "./features/details/view";
-import { DashboardHome } from "./features/home/view";
 import { RuntimeStatusPopover } from "./features/runtime-status/view";
-import { StatsView } from "./features/stats/view";
-import { TeamSkillsPage } from "./features/team-skills/view";
-import { SyntheticPerformerWorkbench } from "./features/workbench/view";
-import { WorkbenchIndex } from "./features/workbench/index-view";
-import { InputAssetsWorkbench, useInputAssetSlots } from "./features/workbench/input-assets-view";
+import { useInputAssetSlots } from "./features/workbench/input-assets-view";
 import { DesktopShell } from "./desktop/shell";
 import type { DesktopSettingsSection } from "./desktop/settings-model";
 import { DashboardRootErrorBoundary } from "./root-error-boundary";
-import { useThreeStateSidebar } from "./shared/use-three-state-sidebar";
-import { SidebarResizer } from "./shared/sidebar-resizer";
 import { NavigationRail } from "./shared/navigation-rail";
-import { workbenchParent, type DashboardSection } from "./shared/navigation";
+import { HOME_ENTRY, primarySectionFor, STANDALONE_PAGE_IDS } from "./shared/navigation";
+import { SkillTypeCatalogContext } from "./shared/skill-type-catalog";
 import { AppFrame } from "./shared/app-frame";
-const DOCS_HOME_PATH = "README.md";
 
 function App({
   desktopCloud,
   desktopHealth,
+  mediaKeysOnly,
   language,
-  onLanguageChange,
   onOpenDesktopSettings,
-  setupComplete,
 }: {
   desktopCloud: DesktopCloudState;
   desktopHealth: DesktopHealth;
+  mediaKeysOnly: boolean;
   language: Language;
-  onLanguageChange: (language: Language) => void;
   onOpenDesktopSettings?: (section?: DesktopSettingsSection) => void;
-  setupComplete: boolean;
 }) {
   const t = UI_TEXT[language];
-  const { activeSection, capabilityView, activityView, workbenchView, openDashboardSection, openWorkbenchView, openCapabilityView, openActivityView } = useDashboardNavigation();
+  const { route, navigate } = useDashboardNavigation();
+  const activeSection = route.section;
+  const activePage = dashboardPages[activeSection];
   const assetSlots = useInputAssetSlots();
-  const assetSlotStatus = assetSlots.slots
-    ? t.inputAssets.slotSummary(
-        assetSlots.slots.filter((slot) => slot.current !== null).length,
-        assetSlots.slots.length,
-      )
-    : "";
   const [error, setError] = useState("");
   const [detailTarget, setDetailTarget] = useState<DetailTarget>(null);
-  const sidebarAvailable = activeSection === "home" || activeSection === "sessions";
-  const sidebar = useThreeStateSidebar(browserStorage(), sidebarAvailable);
+  const home = useHomeLayout(activeSection);
   const dashboardRuntimeReady = desktopHealth.gateway === "ready"
     && desktopHealth.agent_cli === "ready";
 
   const workspace = useSessionWorkspace({
     activeSection, runtimeReady: dashboardRuntimeReady, defaultDirectory: desktopHealth.workspace_root,
-    onEnterSessions: () => openDashboardSection("sessions"), onOpenSearch: sidebar.openForSearch, onError: setError,
+    navigate, onOpenSearch: home.sidebar.openForSearch, onError: setError,
   });
-  const { selectedSessionId, newConversation, selectedSession } = workspace.selection;
-  const { openSession, startSkillConversation } = workspace.actions;
-  const capabilitiesOpen = activeSection === "capabilities";
-  const modelsQuery = useModelsQuery(
-    dashboardRuntimeReady
-      && (activeSection === "sessions" || (capabilitiesOpen && capabilityView === "models")),
-  );
+  const { selectedSessionId } = workspace.selection;
+  const waitingCount = workspace.sidebar.waitingStates.size;
+  const railItems = dashboardNavigation(t).map(item => item.id === HOME_ENTRY && waitingCount > 0
+    ? { ...item, attention: { label: t.nav.sessionsWaiting(item.label, waitingCount) } }
+    : item);
+  const modelsQuery = useModelsQuery(dashboardRuntimeReady && activeSection === "sessions");
   const currentModelQuery = useCurrentModelQuery(dashboardRuntimeReady);
   const sessionModelQuery = useCurrentModelQuery(dashboardRuntimeReady && Boolean(selectedSessionId), selectedSessionId || undefined);
-  const skillsQuery = useSkillsQuery(
-    dashboardRuntimeReady && capabilitiesOpen && capabilityView === "skills",
-  );
-  const commandsQuery = useCommandsQuery(
-    dashboardRuntimeReady && capabilitiesOpen && capabilityView === "skills",
-  );
-  const toolsetsQuery = useToolsetsQuery(
-    dashboardRuntimeReady && capabilitiesOpen && capabilityView === "tools",
-  );
-  const mcpServersQuery = useMcpServersQuery(
-    dashboardRuntimeReady && capabilitiesOpen && capabilityView === "connections",
-  );
   useConversationEvents();
 
   useEffect(() => {
@@ -139,55 +99,37 @@ function App({
     current: sessionModelQuery.data, sessionId: selectedSessionId || undefined,
     models: modelsQuery.data?.items ?? [], onError: setError,
   });
-  const { toggleMcpServer, savingId: mcpSavingId } = useMcpActions(setError);
+  const { reports, reportPageQueryStatus } = usePageQueryReports();
+  const report = reports[activeSection];
+  const showRefreshIndicator = dashboardRuntimeReady && activePage.showRefreshIndicator !== false && report?.refreshing;
+  const visibleError = dashboardRuntimeReady ? error || report?.refetchError : "";
 
-  const showDashboardHome = activeSection === "home";
-  const hasEmbeddedPageHeader = activeSection === "capabilities"
-    || activeSection === "team-skills"
-    || activeSection === "activity"
-    || activeSection === "workbench"
-    || activeSection === "sessions"
-    || activeSection === "automations";
-  const activeQueries = activeSection === "sessions"
-    ? [...workspace.queryStatus, modelsQuery, sessionModelQuery]
-    : activeSection === "capabilities" && capabilityView === "models"
-      ? [modelsQuery, currentModelQuery]
-      : activeSection === "capabilities" && capabilityView === "tools"
-        ? [toolsetsQuery]
-        : activeSection === "capabilities" && capabilityView === "skills"
-          ? [skillsQuery, commandsQuery]
-          : activeSection === "capabilities" && capabilityView === "connections"
-            ? [mcpServersQuery]
-            : [];
-  const showRefreshIndicator = dashboardRuntimeReady && activeSection !== "sessions"
-    && activeQueries.some((current) => current.isFetching && !current.isPending);
-  const backgroundError = dashboardRuntimeReady
-    ? activeQueries.find((current) => current.isRefetchError)?.error
-    : undefined;
-  const visibleError = dashboardRuntimeReady ? error || queryError(backgroundError) : "";
-
-  const tabs: Array<{ id: DashboardSection; label: string }> = [
-    { id: "home", label: t.nav.home },
-    { id: "sessions", label: t.nav.sessions },
-    { id: "workbench", label: t.nav.workbench },
-    { id: "automations", label: language === "zh" ? "定时任务" : "Automations" },
-    { id: "capabilities", label: t.nav.capabilities },
-    { id: "activity", label: t.nav.activity },
-    { id: "team-skills", label: t.teamSkills.name },
-  ];
-  const pageTitle = activeSection === "home"
-    ? t.home.title
-    : activeSection === "sessions"
-      ? newConversation ? t.conversation.newTitle : selectedSession?.title || t.sessions.title
-      : t.app.title;
-  const pageSubtitle = activeSection === "home"
-    ? ""
-    : activeSection === "sessions"
-      ? selectedSession
-        ? `${formatDate(selectedSession.last_active_at)} · ${formatNumber(selectedSession.input_tokens + selectedSession.output_tokens)} ${t.sessions.tokenSuffix}`
-        : ""
-      : "";
-  const runtimeStatusNavigationKey = `${activeSection}:${workbenchView}:${capabilityView}:${activityView}:${selectedSessionId}`;
+  const pageContext: PageContext = {
+    route, navigate, reportPageQueryStatus, runtimeReady: dashboardRuntimeReady,
+    workspace, assetSlots, setError, setDetailTarget,
+    modelsQuery, sessionModelQuery,
+    // Read the session query flags only when rendering the conversation.
+    get sessionModel() {
+      // The current model can be a default without credentials. Only the catalog tells us if there are alternatives.
+      const models = modelsQuery.data?.items;
+      const modelSetup = dashboardRuntimeReady && onOpenDesktopSettings && models
+        && !models.some(row => row.selectable && row.model_options.length)
+        ? { openSettings: onOpenDesktopSettings, mediaKeysOnly, signedIn: desktopCloud.auth_mode === "account" && !desktopCloud.account_expired }
+        : undefined;
+      return {
+        currentModel: dashboardRuntimeReady && selectedSessionId ? sessionModelQuery.data ?? null : null,
+        models: models ?? [],
+        modelSetup,
+        runtimeUnavailableMessage: desktopHealth.gateway === "starting" || desktopHealth.agent_cli === "starting"
+          ? t.conversation.starting : t.conversation.unavailable,
+        modelLoading: dashboardRuntimeReady && !modelSetup && (!selectedSessionId || modelsQuery.isPending || sessionModelQuery.isPending),
+        modelSaving, thinkingSaving,
+        onModelChange: setCurrentModel,
+        onThinkingLevelChange: setCurrentThinkingLevel,
+      };
+    },
+  };
+  const runtimeStatusNavigationKey = `${activeSection}:${route.view ?? ""}:${selectedSessionId}`;
   const runtimeStatusPopover = (
     <RuntimeStatusPopover
       currentModel={currentModelQuery.data ?? null}
@@ -195,162 +137,51 @@ function App({
       desktopHealth={desktopHealth}
       enabled={dashboardRuntimeReady}
       navigationKey={runtimeStatusNavigationKey}
-      onOpenModels={() => openCapabilityView("models")}
+      onOpenModels={() => navigate("capabilities", "models")}
       onOpenSettings={(section) => onOpenDesktopSettings?.(section)}
     />
   );
-  const shellClassName = [
-    "app-shell",
-    sidebarAvailable ? "" : "sidebar-unavailable",
-    sidebar.collapsed ? "sidebar-collapsed" : "",
-    sidebar.peekOpen ? "sidebar-peeking" : "",
-    activeSection === "sessions" ? "sessions-focus" : "",
-  ].filter(Boolean).join(" ");
+  const shellClassName = ["app-shell", home.className, activePage.focusClassName].filter(Boolean).join(" ");
+  const status = <>
+    {visibleError ? (
+      <Notice tone="danger" className="dashboard-query-notice"
+        onDismiss={() => {
+          if (error) setError("");
+          else if (report) reportPageQueryStatus(activeSection, { ...report, refetchError: "" });
+        }}>
+        {t.common.errorPrefix(t.errors.api, visibleError)}
+      </Notice>
+    ) : null}
+    {showRefreshIndicator ? (
+      <div className="dashboard-refresh-indicator" role="status">{t.common.updating}</div>
+    ) : null}
+  </>;
 
   return (
-    <>
+    <SkillTypeCatalogContext.Provider value={desktopCloud.skill_type_catalog}>
       <AppFrame className={shellClassName}
         navigation={<NavigationRail
-          items={tabs}
-          activeSection={activeSection}
+          items={railItems}
+          activeSection={primarySectionFor(activeSection)}
           label={t.nav.aria}
-          onNavigate={openDashboardSection}
-          footer={<SidebarStatus onOpen={() => onOpenDesktopSettings?.("status")} />}
+          onNavigate={navigate}
+          footer={<SidebarStatus onOpen={() => onOpenDesktopSettings?.()} />}
         />}
-        sidebar={<SessionSidebar sidebar={sidebar} data={workspace.sidebar} actions={workspace.actions} />}
-        resizer={<SidebarResizer expanded={sidebarAvailable && sidebar.expanded} storage={browserStorage()} />}
       >
-        <section className={showDashboardHome ? "main-panel dashboard-home-panel" : "main-panel"}>
-          {!showDashboardHome && !hasEmbeddedPageHeader ? (
-            <header className={`main-header tab-${activeSection}`}>
-              <div className="main-title">
-                <h2>{pageTitle}</h2>
-                {pageSubtitle ? <p>{pageSubtitle}</p> : null}
-              </div>
-            </header>
-          ) : null}
-          <section className={[
-            "content-panel",
-            activeSection === "sessions" ? "content-panel-fill" : "",
-            activeSection === "home" ? "home-theme" : "",
-            activeSection === "capabilities" ? "capabilities-theme" : "",
-            activeSection === "automations" ? "automations-theme" : "",
-            activeSection === "activity" ? "activity-theme" : "",
-            activeSection === "workbench" ? "workbench-theme" : "",
-            activeSection === "team-skills" ? "team-skills-panel" : "",
-          ].filter(Boolean).join(" ")}>
-            {visibleError ? (
-              <div className="dashboard-query-notice" role="status">
-                {t.common.errorPrefix(t.errors.api, visibleError)}
-              </div>
-            ) : null}
-            {showRefreshIndicator ? (
-              <div className="dashboard-refresh-indicator" role="status">{t.common.updating}</div>
-            ) : null}
-            {activeSection === "sessions" ? (
-              <ConversationPage
-                selection={workspace.selection}
-                conversation={workspace.conversation}
-                workspace={workspace.sidebar}
-                actions={workspace.actions}
-                setupComplete={setupComplete}
-                model={{
-                  currentModel: selectedSessionId ? sessionModelQuery.data ?? null : null,
-                  models: modelsQuery.data?.items ?? [],
-                  modelLoading: dashboardRuntimeReady && (!selectedSessionId || modelsQuery.isPending || sessionModelQuery.isPending),
-                  modelSaving, thinkingSaving,
-                  onModelChange: setCurrentModel,
-                  onThinkingLevelChange: setCurrentThinkingLevel,
-                }}
-              />
-            ) : null}
-            {activeSection === "automations" ? <AutomationsPage defaultWorkspaceId={workspace.sidebar.activeWorkspaceId} ready={dashboardRuntimeReady} onOpenSession={workspace.actions.openSessionRun} /> : null}
-            {activeSection === "home" ? (
-              <DashboardHome
-                enabled={dashboardRuntimeReady}
-                onOpenSession={openSession}
-                onOpenSessions={() => openDashboardSection("sessions")}
-                onOpenStats={() => openActivityView("stats")}
-              />
-            ) : null}
-            {activeSection === "workbench" && (workbenchView === "tasks" || workbenchView === "tools") ? (
-              <WorkbenchIndex
-                view={workbenchView}
-                assetStatus={assetSlotStatus}
-                onOpen={openWorkbenchView}
-                syntheticPerformerStatus=""
-              />
-            ) : null}
-            {activeSection === "workbench" && workbenchView === "synthetic-performer" ? (
-              <SyntheticPerformerWorkbench onBack={() => openWorkbenchView(workbenchParent(workbenchView))} />
-            ) : null}
-            {activeSection === "workbench" && workbenchView === "vietnam-settings" ? (
-              <VietnamSettingsWorkbench onBack={() => openWorkbenchView(workbenchParent(workbenchView))} />
-            ) : null}
-            {activeSection === "workbench" && workbenchView === "amazon-v2-settings" ? (
-              <AmazonV2SettingsWorkbench onBack={() => openWorkbenchView(workbenchParent(workbenchView))} />
-            ) : null}
-            {activeSection === "workbench" && workbenchView === "fba-capacity" ? (
-              <FbaCapacityWorkbench
-                ready={dashboardRuntimeReady}
-                defaultDirectory={desktopHealth.workspace_root}
-                onBack={() => openWorkbenchView(workbenchParent(workbenchView))}
-                onOpenSession={workspace.actions.openSessionRun}
-                onInstallSkill={() => openDashboardSection("team-skills")}
-              />
-            ) : null}
-            <TeamSkillsPage visible={activeSection === "team-skills"} />
-            {activeSection === "workbench" && workbenchView === "input-assets" ? (
-              <InputAssetsWorkbench
-                error={assetSlots.error}
-                loading={assetSlots.loading}
-                onBack={() => openWorkbenchView(workbenchParent(workbenchView))}
-                refresh={assetSlots.refresh}
-                slots={assetSlots.slots}
-              />
-            ) : null}
-            {activeSection === "capabilities" ? (
-              <CapabilitiesPage
-                capabilityView={capabilityView}
-                openCapabilityView={openCapabilityView}
-                dashboardRuntimeReady={dashboardRuntimeReady}
-                modelsQuery={modelsQuery}
-                currentModelQuery={currentModelQuery}
-                skillsQuery={skillsQuery}
-                commandsQuery={commandsQuery}
-                toolsetsQuery={toolsetsQuery}
-                mcpServersQuery={mcpServersQuery}
-                onOpenDetail={setDetailTarget}
-                startSkillConversation={startSkillConversation}
-                mcpSavingId={mcpSavingId}
-                toggleMcpServer={toggleMcpServer}
-              />
-            ) : null}
-            {activeSection === "activity" ? (
-              <section className="workspace-view">
-                <header className="workspace-view-header">
-                  <h1>{t.nav.activity}</h1>
-                  <p>{t.usage.description}</p>
-                </header>
-                <div className="workspace-view-content">
-                  <StatsView enabled={dashboardRuntimeReady} />
-                </div>
-              </section>
-            ) : null}
-          </section>
-        </section>
+        <HomeLayout layout={home} context={pageContext} status={status} />
+        <PagePanel ids={STANDALONE_PAGE_IDS} context={pageContext} status={status} />
       </AppFrame>
       <DetailModal
-        themeClassName={capabilitiesOpen ? "capabilities-theme" : undefined}
+        themeClassName={activePage.detailThemeClassName}
         enabled={dashboardRuntimeReady}
         target={detailTarget}
         onClose={() => setDetailTarget(null)}
       />
 
-      <div className={activeSection === "sessions" ? "runtime-status-host sessions-focus" : "runtime-status-host"}>
+      <div className={["runtime-status-host", activePage.focusClassName].filter(Boolean).join(" ")}>
         {runtimeStatusPopover}
       </div>
-    </>
+    </SkillTypeCatalogContext.Provider>
   );
 }
 
@@ -375,10 +206,16 @@ function DashboardApplication() {
 
   useLayoutEffect(() => {
     const resolved = resolveTheme(theme, prefersDark);
-    document.documentElement.dataset.theme = resolved;
+    const root = document.documentElement;
+    root.dataset.themeSwitching = "";
+    root.dataset.theme = resolved;
     // Native controls - scrollbars, selects, form widgets - follow this and
     // nothing else, so leaving it out gives light scrollbars on a dark page.
-    document.documentElement.style.colorScheme = resolved;
+    root.style.colorScheme = resolved;
+    // Paint the new palette once before restoring ordinary hover transitions.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => { delete root.dataset.themeSwitching; });
+    });
     // Preserve "system" so nativeTheme can release an earlier manual override.
     // Native chrome and embedded pages then receive the same browser preference.
     void window.lxe?.desktop?.applyAppearance(theme);
@@ -387,6 +224,10 @@ function DashboardApplication() {
     } catch {
       // The selected theme still applies when persistent storage is unavailable.
     }
+    return () => {
+      cancelAnimationFrame(frame);
+      delete root.dataset.themeSwitching;
+    };
   }, [theme, prefersDark]);
 
   useLayoutEffect(() => {
@@ -417,14 +258,13 @@ function DashboardApplication() {
         onThemeChange={setTheme}
         theme={theme}
       >
-        {({ cloud, health, openSettings, setupComplete }) => (
+        {({ cloud, health, openSettings, mediaKeysOnly }) => (
           <App
             desktopCloud={cloud}
+            mediaKeysOnly={mediaKeysOnly}
             desktopHealth={health}
             language={language}
-            onLanguageChange={setLanguage}
             onOpenDesktopSettings={window.lxe ? openSettings : undefined}
-            setupComplete={setupComplete}
           />
         )}
       </DesktopShell>
@@ -441,7 +281,7 @@ rootContainer.__appRoot = appRoot;
 appRoot.render(
   <DashboardRootErrorBoundary>
     <DashboardQueryProvider>
-      <DashboardApplication />
+      <CompanionProvider><DashboardApplication /></CompanionProvider>
     </DashboardQueryProvider>
   </DashboardRootErrorBoundary>
 );

@@ -14,6 +14,14 @@ export class UpdateJournal {
   const record=JSON.parse(readFileSync(this.path,"utf8"));
   this.write({...record,error:updateDiagnostic(error)});
  }
+ /** Target version of a recent, unconfirmed attempt whose installer handoff did not fail. */
+ pending(currentVersion:string,currentBuildId:string|undefined,maxAgeMs:number,now=Date.now()):string|undefined{
+  if(!existsSync(this.path))return;
+  const record=JSON.parse(readFileSync(this.path,"utf8"));
+  if(record.error||(record.version===currentVersion&&record.build_id===currentBuildId))return;
+  const age=now-Date.parse(record.started_at);
+  return age>=0&&age<=maxAgeMs?String(record.version):undefined;
+ }
  previous(currentVersion:string,currentBuildId?:string):string|undefined{
   if(!existsSync(this.path))return;
   const record=JSON.parse(readFileSync(this.path,"utf8"));

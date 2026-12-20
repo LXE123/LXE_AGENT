@@ -1,0 +1,3 @@
+.ui-spinner { flex: none; animation: ui-spinner-turn var(--spinner-period) steps(24) infinite; }
+
+@keyframes ui-spinner-turn { to { transform: rotate(360deg); } }

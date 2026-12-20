@@ -1,6 +1,8 @@
 import type { DesktopCloudState, DesktopSetupState } from "@lxe/desktop-protocol";
 
 export const cloudState = (patch: Partial<DesktopCloudState> = {}): DesktopCloudState => ({
+  auth_mode: "device",
+  native_access: { status: "connected", model_status: "ready", verified_at: 1, last_error: "", is_admin: false },
   configured: true,
   is_admin: false,
   device_name: "Finance-PC-01",
@@ -28,9 +30,12 @@ export const setupState = (patch: Partial<DesktopSetupState> = {}): DesktopSetup
   credential_source: "local",
   managed_model_configured: false,
   local_model_providers: [
-    { provider: "deepseek", label: "DeepSeek", configured: false },
-    { provider: "kimi_coding", label: "Kimi Coding", configured: true },
-    { provider: "openrouter", label: "OpenRouter", configured: false },
+    { provider: "deepseek", capabilities: ["chat"], label: "DeepSeek", configured: false },
+    { provider: "kimi_coding", capabilities: ["chat"], label: "Kimi Coding", configured: true },
+    { provider: "openrouter", capabilities: ["chat"], label: "OpenRouter", configured: false },
+    { provider: "openai", capabilities: ["chat", "image"], label: "OpenAI", configured: false },
+    { provider: "volcengine", capabilities: ["image"], label: "火山方舟", configured: true },
+    { provider: "bailian", capabilities: ["video"], label: "阿里云百炼", configured: true, workspace_id: "demo" },
   ],
   local_auth_path: "/data/var/config/auth.json",
   local_auth_error: "",
@@ -44,7 +49,9 @@ export const setupState = (patch: Partial<DesktopSetupState> = {}): DesktopSetup
     password_configured: false,
     app_version: "v6",
     app_path: "",
+    app_path_missing: false,
     webdriver_path: "",
+    webdriver_default_path: "/data/var/ziniao/webdriver",
   },
   mabangTms: { managed: false, configured: false, issues: [], account: "", password_configured: false },
   yacang: { managed: false, configured: false, issues: [], mobile: "", password_configured: false },

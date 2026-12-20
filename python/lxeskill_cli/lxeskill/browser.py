@@ -29,7 +29,7 @@ async def execute_browser_command(
             raise BrowserCliError(exc.code, str(exc)) from exc
         except (ValueError, OSError, TypeError) as exc:
             raise BrowserCliError("invalid_arguments", str(exc)) from exc
-        return data, [str(allowed_output_file(path, owner_skills=entry["owner_skills"])) for path in paths]
+        return data, [str(allowed_output_file(path)) for path in paths]
 
     from services.browser.tools import client as browser_client
 
@@ -48,11 +48,7 @@ async def execute_browser_command(
             str(result.error_message or "browser command failed"),
         )
     content = [dict(item or {}) for item in list(result.content or [])]
-    owners = [str(item) for item in list(entry.get("owner_skills") or [])]
-    validated_files = [
-        str(allowed_output_file(str(path), owner_skills=owners))
-        for path in list(result.files or [])
-    ]
+    validated_files = [str(allowed_output_file(str(path))) for path in result.files or []]
     return {"content": content}, validated_files
 
 

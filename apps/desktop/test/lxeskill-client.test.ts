@@ -18,21 +18,21 @@ const failure = async (promise: Promise<unknown>): Promise<LxeSkillError> => {
 describe("lxeskill client environment", () => {
   test("inherits the app environment without credentials, Agent-only or foreign Python settings", () => {
     const client = new LxeSkillClient({
-      executablePath: "/unused", dataRoot: "/data", managedPath: "/managed", skillsRoot: "/skills",
+      executablePath: "/unused", dataRoot: "/data", managedPath: "/managed",
       environment: () => ({
         PATH: "/usr/bin", HTTPS_PROXY: "http://proxy.invalid", SystemRoot: "C:\\Windows",
         LXE_YACANG_PASSWORD: "fixture", MABANG_COOKIE: "fixture", LXE_DATA_SERVER_API_KEY: "fixture", GH_TOKEN: "fixture",
-        LXE_AGENT_SESSION_ID: "turn", LXE_AGENT_SQLITE_DB_PATH: "/agent.sqlite3", LXESKILL_SKILL_SCOPE: "skill",
+        LXE_AGENT_SESSION_ID: "turn", LXE_AGENT_SQLITE_DB_PATH: "/agent.sqlite3",
         LXE_USER_SKILLS_ROOT: "/user-skills", LXE_SQLITE_DB_PATH: "/elsewhere.sqlite3", PYTHONPATH: "/other-checkout",
         LXE_DATA_ROOT: "/inherited-data",
       }),
     });
-    const environment = client.environment({ LXE_EXIFTOOL_PATH: "/tools/exiftool" });
+    const environment = client.environment({ LXE_TEST_TOOL_PATH: "/tools/fixture" });
     expect(environment).toEqual({
       PATH: ["/managed", "/usr/bin"].join(delimiter), HTTPS_PROXY: "http://proxy.invalid", SystemRoot: "C:\\Windows",
       LXE_DATA_ROOT: "/data", LXE_WORKSPACE_ROOT: join("/data", "workspace"), LXE_MANAGED_PATH: "/managed",
-      LXE_SKILLS_ROOT: "/skills", TMP: join("/data", "tmp"), TEMP: join("/data", "tmp"), TMPDIR: join("/data", "tmp"),
-      LXE_EXIFTOOL_PATH: "/tools/exiftool",
+      TMP: join("/data", "tmp"), TEMP: join("/data", "tmp"), TMPDIR: join("/data", "tmp"),
+      LXE_TEST_TOOL_PATH: "/tools/fixture",
       PYTHONNOUSERSITE: "1", PYTHONDONTWRITEBYTECODE: "1", PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8", PYTHONUNBUFFERED: "1",
     });
   });
@@ -55,9 +55,9 @@ emit({ type: "progress", stage: "scan", processed: 1 });
 emit({ type: "result", command: args.join(" "), ok: true, data: { input: JSON.parse(input), cwd: process.cwd(), tmp: process.env.TMPDIR }, files: ["a.xlsx"] });
 `);
     const progress: unknown[] = [];
-    const result = await client.run(["media", "scan"], { timeoutMs: 5_000, stdin: '{"n":1}', onProgress: record => progress.push(record) });
+    const result = await client.run(["fixture", "scan"], { timeoutMs: 5_000, stdin: '{"n":1}', onProgress: record => progress.push(record) });
     expect(progress).toEqual([{ protocol_version: "1", type: "progress", stage: "scan", processed: 1 }]);
-    expect(result.command).toBe("media scan");
+    expect(result.command).toBe("fixture scan");
     expect(result.files).toEqual(["a.xlsx"]);
     expect(result.data).toMatchObject({ input: { n: 1 }, tmp: join(dataRoot, "tmp") });
     expect(String(result.data.cwd)).toEndWith("data");
@@ -214,7 +214,7 @@ process.stderr.write(bytes.subarray(2)); process.exitCode = 1;
   });
 
   test("logs long stderr in bounded, redacted pieces without losing text", async () => {
-    const secret = "fixture-media-secret";
+    const secret = "fixture-stderr-secret";
     // 32 writes of about 4 KiB without a newline. One credential spans writes 10 and 11; another ends the stream.
     const writes = Array.from({ length: 32 }, (_, index) => `${index}:`.padEnd(4_000, "x"));
     writes[9] += secret.slice(0, 7);
@@ -229,7 +229,7 @@ process.stderr.write("\\nsecond line ${secret}\\n");
 process.exitCode = 1;
 `, { environment: () => ({ LXE_YACANG_PASSWORD: secret }) });
     const logged: string[] = [];
-    await failure(client.run(["media"], { timeoutMs: 10_000, onStderr: line => logged.push(line) }));
+    await failure(client.run(["fixture"], { timeoutMs: 10_000, onStderr: line => logged.push(line) }));
     expect(logged.length).toBeGreaterThan(30);
     expect(Math.max(...logged.map(line => line.length))).toBeLessThanOrEqual(4_096);
     expect(logged.join("").includes(secret)).toBe(false);

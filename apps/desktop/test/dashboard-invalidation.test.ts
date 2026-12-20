@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { type AgentEvent, type DesktopDashboardInvalidation } from "@lxe/desktop-protocol";
 
 import {
+  ALL_DASHBOARD_DATA_DOMAINS,
   DashboardInvalidationBatcher,
   dashboardDomainsForMutation,
   dashboardInvalidationForAgentEvent,
@@ -17,7 +18,7 @@ const lifecycleEvent = (
   payload: {},
 } as AgentEvent);
 
-const sessionChanged = (changes: Array<"messages" | "usage" | "artifacts" | "questions"> = ["messages"]): AgentEvent => ({
+const sessionChanged = (changes: Array<"messages" | "usage" | "artifacts" | "questions" | "permission"> = ["messages"]): AgentEvent => ({
 
   type: "session.changed",
   thread_id: "session-1",
@@ -79,6 +80,25 @@ describe("Dashboard invalidation bridge", () => {
   test("question changes and answer acknowledgements invalidate session snapshots", () => {
     expect(dashboardInvalidationForAgentEvent(sessionChanged(["questions"]))).toEqual({ domains: ["sessions"], sessionIds: ["session-1"] });
     expect(dashboardDomainsForMutation("sessions.answer")).toEqual(["sessions"]);
+  });
+  test("permission acknowledgements and events target one session without narrowing a restart", () => {
+    const published: DesktopDashboardInvalidation[] = [];
+    const batcher = new DashboardInvalidationBatcher(event => published.push(event));
+    const permission = dashboardInvalidationForAgentEvent(sessionChanged(["permission"]))!;
+    expect(permission).toEqual({ domains: ["sessions"], sessionIds: ["session-1"] });
+    batcher.pushMutation({ operation: "sessions.permission.set", input: { session_id: "session-1", permission_mode: "read-only" } });
+    batcher.flush();
+    batcher.push(permission.domains, permission.sessionIds);
+    batcher.pushMutation({ operation: "sessions.permission.set", input: { session_id: "session-1", permission_mode: "workspace-write" } });
+    batcher.flush();
+    batcher.push(ALL_DASHBOARD_DATA_DOMAINS);
+    batcher.push(permission.domains, permission.sessionIds);
+    batcher.flush();
+    expect(published).toEqual([
+      { revision: 1, domains: ["sessions"], session_ids: ["session-1"] },
+      { revision: 2, domains: ["sessions"], session_ids: ["session-1"] },
+      { revision: 3, domains: ALL_DASHBOARD_DATA_DOMAINS, session_ids: [] },
+    ]);
   });
   test("maps runtime events to the minimum data domains", () => {
     expect(dashboardInvalidationForAgentEvent(sessionChanged(["messages", "usage", "artifacts"]))).toEqual({

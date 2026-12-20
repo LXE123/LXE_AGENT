@@ -1,4 +1,9 @@
+import { randomBytes } from "node:crypto";
+import { startDesktopPipe } from "@lxe/desktop-protocol/local-pipe-server";
+import { pipeRecord } from "@lxe/desktop-protocol/local-pipe";
+import { IMAGE_CREDENTIAL_METHOD, IMAGE_CREDENTIAL_PIPE, IMAGE_CREDENTIAL_TOKEN, BAILIAN_CREDENTIAL_METHOD, VIDEO_CREDENTIAL_PIPE, VIDEO_CREDENTIAL_TOKEN } from "@lxe/desktop-protocol";
 import { DesktopAutomations } from "./automations";
+import type { DesktopHostMcp } from "./host-mcp";
 import { loadDesktopMcpPresets } from "./mcp-presets";
 import { AUTOMATION_OPERATIONS, type AutomationOperation } from "@lxe/desktop-protocol";
 import { FilePreviewService } from "../file-preview/service";
@@ -96,7 +101,11 @@ class SplitGatewayStorage implements DirectGatewayStorage {
 }
 
 export interface DesktopGatewayOptions {
+  hostMcpServers?: readonly DesktopHostMcp[];
+  mediaCredentials?: import("../cloud/desktop-cloud").DesktopCloudService["mediaCredentials"];
+  usageOwner?: () => string;
   beforeDeleteSession?: (sessionId: string) => Promise<void>;
+  cloudProxyEnvironment?: () => Record<string, string>;
   authBrowserEnvironment?: () => Record<string, string>;
   paths: DesktopPaths;
   config: DesktopConfigStore;
@@ -105,6 +114,7 @@ export interface DesktopGatewayOptions {
   desktopLoggingStatus: () => DesktopLoggingSinkStatus;
   attachments: DesktopConversationAttachmentService;
   allowedSkillTypes: () => readonly string[];
+  knownSkillTypes?: () => readonly string[] | undefined;
   onHealthChanged?: (health: DesktopHealth) => void;
   onDashboardInvalidated?: (
     domains: DesktopDashboardDataDomain[],
@@ -120,7 +130,10 @@ export interface DesktopGatewayOptions {
 
 export class DesktopGateway {
   private updatePreparing = false;
+  private stopping = false;
   private automations: DesktopAutomations | undefined;
+  private imageCredentialPipe?: Awaited<ReturnType<typeof startDesktopPipe>>;
+  private videoCredentialPipe?: Awaited<ReturnType<typeof startDesktopPipe>>;
   private readonly imageProcessor = new ElectronInboundImageProcessor();
   private composition: DirectGatewayComposition | undefined;
   private runtime: ProcessAgentRuntime | undefined;
@@ -189,6 +202,7 @@ export class DesktopGateway {
   async start(): Promise<void> {
     if (this.updatePreparing) throw new Error("Application update is preparing");
     if (this.composition) return;
+    this.stopping = false;
     this.gatewayState = "starting";
     this.publishHealth();
     const setup = this.options.config.state();
@@ -238,8 +252,8 @@ export class DesktopGateway {
       ...resolveDataServerRuntimeEnvironment({
         packaged: this.options.packaged,
         sourceEnvironment: { ...configuredEnvironment, ...processEnvironment },
-        managedEnvironment: configuredEnvironment,
-        machineIdentityPath: join(this.options.paths.dataRoot, "db", "machine_identity.json"),
+        managedEnvironment: { ...configuredEnvironment, ...this.options.cloudProxyEnvironment?.(),
+          LXE_USAGE_OWNER: this.options.usageOwner?.() ?? "device" },
       }),
     }), this.options.paths.managedPath);
     void this.lxeskillHealth?.stop();
@@ -256,6 +270,8 @@ export class DesktopGateway {
     const allowedSkillTypes = this.options.allowedSkillTypes();
     let composition: DirectGatewayComposition | undefined;
     const agentEnvironment = { ...environment };
+    const activeRun = (sessionId: string) => composition?.parts.scheduler.activeRun(sessionId);
+    const hostMcpServers = (this.options.hostMcpServers ?? []).map(register => register(activeRun));
     const runtime = new ProcessAgentRuntime({
       command: this.options.paths.agentCommand,
       arguments: this.options.paths.agentArguments,
@@ -267,7 +283,9 @@ export class DesktopGateway {
       dataRoot: this.options.paths.dataRoot,
       legacyWorkspace,
       allowedSkillTypes,
+      ...(this.options.knownSkillTypes ? { knownSkillTypes: this.options.knownSkillTypes } : {}),
       managedLlmState: this.options.config.managedLlmState(),
+      hostMcpServers,
       mcpServerPresets: loadDesktopMcpPresets(this.options.paths.mcpDefaultPath),
       onEmit: async (request) => {
         const emitter = composition?.parts.emitter;
@@ -352,14 +370,30 @@ export class DesktopGateway {
       this.automations = new DesktopAutomations({
         timeWorker: this.options.packaged ? join(process.resourcesPath, "app.asar.unpacked", "dist", "automation-time-worker.mjs")
           : join(this.options.paths.sourceRoot, "apps", "desktop", "dist", "automation-time-worker.mjs"),
-        store: store.automations!, composition, runtime, environment: agentEnvironment,
-        node: this.options.paths.officeNodePath,
-        script: this.options.packaged ? join(process.resourcesPath, "app.asar.unpacked", "dist", "desktop-mcp.mjs")
-          : join(this.options.paths.sourceRoot, "apps", "desktop", "dist", "desktop-mcp.mjs"),
+        store: store.automations!, composition, runtime,
         changed: () => this.options.onDashboardInvalidated?.(["automations"], []),
         onError: error => createLogger("desktop.automations").error("automation_dispatch_error", { error }),
       });
-      await this.automations.openPipe();
+      const token = randomBytes(32).toString("hex");
+      this.videoCredentialPipe = await startDesktopPipe({ token, call: async (method, params, signal) => {
+        if (method !== BAILIAN_CREDENTIAL_METHOD || this.stopping || !this.options.mediaCredentials) throw new Error("Video credential unavailable");
+        const { resume } = pipeRecord(params);
+        if (resume !== undefined && resume !== null && typeof resume !== "string") throw new Error("Invalid resume binding");
+        return this.options.mediaCredentials("video", "bailian", "happywan", signal, resume);
+      } });
+      const imageToken = randomBytes(32).toString("hex");
+      this.imageCredentialPipe = await startDesktopPipe({ token: imageToken, call: async (method, params, signal) => {
+        if (method !== IMAGE_CREDENTIAL_METHOD || this.stopping || !this.options.mediaCredentials) throw new Error("Image credential unavailable");
+        const { provider, model } = pipeRecord(params);
+        if (typeof provider !== "string" || typeof model !== "string") throw new Error("Invalid image target");
+        return this.options.mediaCredentials("image", provider, model, signal);
+      } });
+      agentEnvironment[IMAGE_CREDENTIAL_PIPE] = this.imageCredentialPipe.path;
+      agentEnvironment[IMAGE_CREDENTIAL_TOKEN] = imageToken;
+      agentEnvironment[VIDEO_CREDENTIAL_PIPE] = this.videoCredentialPipe.path;
+      agentEnvironment[VIDEO_CREDENTIAL_TOKEN] = token;
+      // The runtime reads the registrations at launch and on each child restart.
+      hostMcpServers.push(this.automations.hostMcp(activeRun));
       await composition.start();
       // Startup also removes unsent pastes that a crash or forced quit left without an owner.
       void this.collectPastedText(undefined, { orphans: true });
@@ -372,7 +406,7 @@ export class DesktopGateway {
       this.lastError = error.message;
       this.gatewayState = "error";
       await Promise.allSettled([composition.stop()]);
-      await this.closeDesktopPipes();
+      await this.closeGatewayServices();
       store.stop();
       this.composition = undefined;
       this.runtime = undefined;
@@ -397,12 +431,21 @@ export class DesktopGateway {
     return () => { this.updatePreparing = false; release(); };
   }
 
-  private async closeDesktopPipes(): Promise<void> {
-    await this.automations?.close(); this.automations = undefined;
+  private async closeGatewayServices(): Promise<void> {
+    await this.imageCredentialPipe?.close(); delete this.imageCredentialPipe;
+    await this.videoCredentialPipe?.close(); delete this.videoCredentialPipe;
+    await this.automations?.service.stop(); this.automations = undefined;
+  }
+
+  pauseForSwitch(): void {
+    this.stopping = true;
+    this.composition?.parts.scheduler?.beginUpdate(true);
   }
 
   async stop(strict = false): Promise<void> {
+    this.pauseForSwitch();
     await this.automations?.service.stop();
+    this.automations = undefined;
     await this.lxeskillHealth?.stop();
     await this.files?.dispose(); this.files = undefined;
     const composition = this.composition;
@@ -411,19 +454,20 @@ export class DesktopGateway {
     if (strict && composition?.parts.lifecycle.shutdownError) {
       throw new Error("更新前清理失败：" + composition.parts.lifecycle.shutdownError + "。请手动重启应用后重试");
     }
-    await this.closeDesktopPipes();
+    await this.closeGatewayServices();
     this.composition = undefined;
     this.store?.stop();
     this.store = undefined;
     this.runtime = undefined;
     this.dashboardObservedRuntimeReady = false;
+    this.stopping = false;
     this.gatewayState = "stopped";
     this.publishHealth();
   }
 
   async recoverAfterUpdate(): Promise<void> {
     if (this.runtime?.hasProcess) throw new Error("Agent process exit is unconfirmed; restart the application before retrying");
-    await this.closeDesktopPipes();
+    await this.closeGatewayServices();
     this.composition = undefined;
     this.store?.stop(); this.store = undefined; this.runtime = undefined;
     await this.start();
@@ -459,10 +503,10 @@ export class DesktopGateway {
     return this.health();
   }
 
-  async updateSkillPermissions(allowedSkillTypes: readonly string[]): Promise<void> {
+  async updateSkillPermissions(allowedSkillTypes: readonly string[], knownSkillTypes?: readonly string[]): Promise<void> {
     if (!this.runtime) return;
     try {
-      await this.runtime.updateSkillPermissions(allowedSkillTypes);
+      await this.runtime.updateSkillPermissions(allowedSkillTypes, knownSkillTypes);
     } catch {
       await this.runtime.restart();
     }
@@ -494,6 +538,7 @@ export class DesktopGateway {
   }
 
   async dashboardCall<O extends DashboardRpcOperation>(call: DashboardRpcCall<O>): Promise<DashboardRpcResult<O>> {
+    if (this.stopping) throw new Error("Desktop Gateway is stopping");
     if (call.operation === "commands.list") {
       if (!this.lxeskillQueryOptions) throw new Error("Desktop CLI configuration is not ready");
       return await listLxeSkillCommands(this.lxeskillQueryOptions) as DashboardRpcResult<O>;

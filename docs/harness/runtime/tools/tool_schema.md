@@ -26,7 +26,7 @@ Provider 只接收 name、description 和 input schema；handler、source metada
 
 所有 model name 在一个 registry 中全局唯一。重复注册直接抛错。MCP 名称先规范化 server/tool，再检查冲突并生成稳定唯一名；Dashboard 同时保留 raw/model mapping 便于诊断。
 
-`lxeskill` 业务命令不是独立 `ToolDefinition`，模型通过 `exec` 调用。命令契约由 lxeskillCLI 提供，agentcli 不加载其 `catalog.json`；调用与归属查询见 [业务命令](tool_execution.md#lxeskill-业务命令)和 [Usage](tool_execution.md#usage)。
+`lxeskill` 业务命令不是独立 `ToolDefinition`，模型通过 `exec` 调用。命令契约由 lxeskillCLI 提供，agentcli 不加载其 `catalog.json`。业务命令与工具统计见 [业务命令](tool_execution.md#lxeskill-业务命令)和 [Usage](tool_execution.md#usage)。
 
 ## JSON Schema
 
@@ -133,7 +133,7 @@ State 记录 exposed names 与 active skills，不修改全局 registry。不同
 
 ## Deferred search
 
-当前平台有启用的 `deferred` 服务时，模型可调用 `tool_search`。它与脚本中的 `searchTools()` 共用 BM25 排序，只在当前分支尚未加载的 `deferred` 和 `codemode` 工具中选取匹配项。结果列出工具名和首行简介；完整定义从下一次模型请求起可用。`searchTools()` 查询脚本可用的工具，保留现有模型声明。
+当前平台有启用的 `deferred` 服务时，模型可调用 `tool_search`。它与脚本中的 `api()` 和 `searchTools()` 共用 Pi 的 BM25 排序，只在当前分支尚未加载的 `deferred` 和 `codemode` 工具中选取匹配项。结果列出工具名和首行简介，完整定义从下一次模型请求起可用。脚本可按需[查询工具文档和服务指南](mcp.md#在-codemode-中查找和调用工具)，保留现有模型声明。
 
 搜索结果应返回可读名称和说明，不包含 handler、secret config 或 MCP transport details。
 

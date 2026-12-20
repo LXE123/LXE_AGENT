@@ -7,7 +7,6 @@ import type {
   DesktopHealth,
   DesktopDraftAttachmentPayload,
   DesktopPlatform,
-  DesktopSyntheticPerformerTask,
   LxeDesktopBridge,
 } from "@lxe/desktop-protocol";
 import { IPC_CHANNELS } from "./ipc-channels";
@@ -64,11 +63,16 @@ export function createDesktopBridge(
       selectWorkspace: () => ipc.invoke(IPC_CHANNELS.selectWorkspace),
       getWorkspaceApplications: input => ipc.invoke(IPC_CHANNELS.getWorkspaceApplications, input ?? {}),
       openWorkspace: (directory, applicationId) => ipc.invoke(IPC_CHANNELS.openWorkspace, directory, applicationId),
+      detectZiniaoApps: () => ipc.invoke(IPC_CHANNELS.detectZiniaoApps),
       selectZiniaoApp: () => ipc.invoke(IPC_CHANNELS.selectZiniaoApp),
       selectZiniaoWebDriverDirectory: () => ipc.invoke(IPC_CHANNELS.selectZiniaoWebDriverDirectory),
       selectCloudEnrollment: () => ipc.invoke(IPC_CHANNELS.selectCloudEnrollment),
       activateCloudEnrollment: (input) => ipc.invoke(IPC_CHANNELS.activateCloudEnrollment, input),
       prepareCloudDependencies: () => ipc.invoke(IPC_CHANNELS.prepareCloudDependencies),
+      getAccount: () => ipc.invoke(IPC_CHANNELS.getAccount),
+      signInAccount: () => ipc.invoke(IPC_CHANNELS.signInAccount),
+      cancelAccountLogin: () => ipc.invoke(IPC_CHANNELS.cancelAccountLogin),
+      signOutAccount: () => ipc.invoke(IPC_CHANNELS.signOutAccount),
       getCloudState: () => ipc.invoke(IPC_CHANNELS.getCloudState),
       clearCloudModelCache: () => ipc.invoke(IPC_CHANNELS.clearCloudModelCache),
       refreshCloudContext: () => ipc.invoke(IPC_CHANNELS.refreshCloudContext),
@@ -82,14 +86,11 @@ export function createDesktopBridge(
       getUsageBalance: () => ipc.invoke(IPC_CHANNELS.getUsageBalance),
       getSetupState: () => ipc.invoke(IPC_CHANNELS.getSetupState),
       saveSetup: (input) => ipc.invoke(IPC_CHANNELS.saveSetup, input),
+      selectMediaSource: (kind, source) => ipc.invoke(IPC_CHANNELS.selectMediaSource, kind, source),
       saveLocalModelCredential: (input) => ipc.invoke(IPC_CHANNELS.saveLocalModelCredential, input),
       deleteLocalModelCredential: (provider) => ipc.invoke(IPC_CHANNELS.deleteLocalModelCredential, provider),
-      selectSyntheticPerformerSources: (kind) =>
-        ipc.invoke(IPC_CHANNELS.selectSyntheticPerformerSources, kind),
-      selectSyntheticPerformerOutput: () =>
-        ipc.invoke(IPC_CHANNELS.selectSyntheticPerformerOutput),
-      selectConversationFiles: () =>
-        ipc.invoke(IPC_CHANNELS.selectConversationFiles),
+      selectConversationFiles: (...args) =>
+        ipc.invoke(IPC_CHANNELS.selectConversationFiles, ...args),
       stageDroppedConversationFiles: (droppedFiles) => {
         if (!files) return Promise.reject(new Error("Local file paths are unavailable"));
         return ipc.invoke(
@@ -110,20 +111,8 @@ export function createDesktopBridge(
         const input = await prepareConversationPaste(pastedFiles, (file) => files.getPathForFile(file));
         return ipc.invoke(IPC_CHANNELS.stagePastedConversationFiles, input);
       },
-      startSyntheticPerformerTask: (input) =>
-        ipc.invoke(IPC_CHANNELS.startSyntheticPerformerTask, input),
-      getSyntheticPerformerTask: () =>
-        ipc.invoke(IPC_CHANNELS.getSyntheticPerformerTask),
-      cancelSyntheticPerformerTask: (taskId) =>
-        ipc.invoke(IPC_CHANNELS.cancelSyntheticPerformerTask, taskId),
-      openSyntheticPerformerOutput: (taskId) =>
-        ipc.invoke(IPC_CHANNELS.openSyntheticPerformerOutput, taskId),
       listInputAssets: () => ipc.invoke(IPC_CHANNELS.listInputAssets),
       revealInputAssetSlot: (slot) => ipc.invoke(IPC_CHANNELS.revealInputAssetSlot, slot),
-      uploadVietnamTemplate: () => ipc.invoke(IPC_CHANNELS.uploadVietnamTemplate),
-      exportVietnamTemplate: () => ipc.invoke(IPC_CHANNELS.exportVietnamTemplate),
-      getVietnamSettings: () => ipc.invoke(IPC_CHANNELS.getVietnamSettings),
-      saveVietnamParameters: (input) => ipc.invoke(IPC_CHANNELS.saveVietnamParameters, input),
       teamSkillsBrowser: (mountSrc, command) => ipc.invoke(IPC_CHANNELS.teamSkillsBrowser, mountSrc, command),
       teamSkillsView: action => ipc.invoke(IPC_CHANNELS.teamSkillsView, action),
       teamSkillUseResult: (requestId, error) => ipc.invoke(IPC_CHANNELS.teamSkillUseResult, requestId, error),
@@ -171,12 +160,6 @@ export function createDesktopBridge(
         const handler: IpcListener = (_event, health) => listener(health as DesktopHealth);
         ipc.on(IPC_CHANNELS.statusChanged, handler);
         return () => ipc.removeListener(IPC_CHANNELS.statusChanged, handler);
-      },
-      onSyntheticPerformerTaskChanged: (listener) => {
-        const handler: IpcListener = (_event, task) =>
-          listener(task as DesktopSyntheticPerformerTask);
-        ipc.on(IPC_CHANNELS.syntheticPerformerTaskChanged, handler);
-        return () => ipc.removeListener(IPC_CHANNELS.syntheticPerformerTaskChanged, handler);
       },
     },
   };

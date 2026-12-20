@@ -1,0 +1,15 @@
+{
+  "fba-customs-declaration-fill": "FBA 报关资料填写",
+  "fba-erp-packing-upload": "FBA ERP 真实发货量上传",
+  "fba-export-tax-delivery-summary": "FBA 发货单退税产品汇总",
+  "fba-export-tax-products-manage": "出口退税产品管理",
+  "fba-invoice-template-fill": "FBA 发票模板填写",
+  "mabang-delivery-msku-export": "FBA MSKU 明细下载",
+  "fba-purchase-files-regenerate": "FBA 采购文件重新生成",
+  "fba-purchase-summary-create": "FBA 采购汇总与单据生成",
+  "fba-restock-workbook-create": "FBA 单 SP 备货单生成",
+  "mabang-delivery-export": "FBA 发货单下载",
+  "mabang-delivery-packing-list-export": "WMS 装箱数据下载",
+  "mabang-delivery-inventory-sku-export": "FBA 库存 SKU 表下载",
+  "fba-workflow-map": "FBA 流程导览"
+}

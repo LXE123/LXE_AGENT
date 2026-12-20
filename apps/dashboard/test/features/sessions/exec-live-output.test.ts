@@ -1,7 +1,10 @@
+import { detail, liveTurn, meta, tool, user } from "./conversation-fixture";
 import { expect, test } from "bun:test";
 import type { BackgroundTaskChangedPayload, DesktopConversationTurnPayload } from "@lxe/desktop-protocol";
 import { ConversationDisplayController } from "../../../src/features/sessions/display-controller";
-import type { SessionDetailPayload } from "../../../src/api/payloads";
+import { conversationLayout } from "../../../src/features/sessions/conversation-layout";
+import type { ConversationRow } from "../../../src/features/sessions/presentation";
+const rowStep = (row?: ConversationRow) => row?.item?.kind === "tool" ? row.item.tool : undefined;
 import { connectExecLiveOutput } from "../../../src/features/sessions/exec-live-output";
 
 const update = (revision: number, status: "running" | "failed" = "running"): BackgroundTaskChangedPayload => ({
@@ -28,7 +31,7 @@ test("recovery subscribes first, merges newer events and discards reads after le
     expect(receive).toBeDefined();
     return new Promise(done => { resolve = done; });
   }, error => { throw error; });
-  const body = () => controller.getSnapshot().rows.find(row => row.kind === "tool")?.liveTool?.result_block?.content;
+  const body = () => rowStep(controller.getSnapshot().rows.find(row => row.kind === "tool"))?.result_block?.content;
   const first = connection.refresh();
   await Promise.resolve();
   receive(update(3));
@@ -56,18 +59,34 @@ test("repeated call IDs in different turns do not share output and stale history
   controller.select("s");
   controller.receiveActivity({ session_id: "s", active: { ...turn(), state: "running", settled_at: 0 }, latest: turn("other"), queued: [] });
   controller.receiveExecUpdate(update(9));
-  const tool = (turnId: string) => controller.getSnapshot().rows.find(row => row.kind === "tool" && row.turnId === turnId)?.liveTool;
+  const tool = (turnId: string) => rowStep(controller.getSnapshot().rows.find(row => row.kind === "tool" && row.turnId === turnId));
   expect(tool("turn")?.result_block?.content).toBe("output-9");
   expect(tool("other")?.result_block?.content).toBe("output-0");
   controller.receiveExecUpdate({ ...update(12), task: { ...update(12).task, session_id: "other-session" } });
-  controller.receiveHistory({ session: { session_id: "s" }, messages: [], messages_page: {} } as unknown as SessionDetailPayload, "latest");
+  controller.receiveHistory(detail(), "latest");
   expect(tool("turn")?.result_block?.content).toBe("output-9");
 });
-const turn = (id = "turn"): DesktopConversationTurnPayload => ({
-  turn_id: id, message_id: id, text: "run", state: "completed", started_at: 1, user_persisted_at: 0, settled_at: 2,
-  stream: { seq: 1, state: "final", content: "done", thinking: "", redacted_thinking_count: 0, thinking_elapsed_ms: 0,
-    tool_pending: false, tool_elapsed_ms: 0, tool_steps: [update(0).step],
-    process_parts: [{ type: "tool", part_id: "call", sequence: 1, tool_step: update(0).step }], display_metrics: {} } as DesktopConversationTurnPayload["stream"],
+const turn = (id = "turn"): DesktopConversationTurnPayload => liveTurn([tool("call","exec",update(0).step,{turn_id:id})],
+  {turn_id:id,message_id:id,state:"completed",settled_at:2000});
+
+test("a settled turn needs a live task to keep an exec and its folded summary running", () => {
+  const controller = new ConversationDisplayController();
+  controller.select("s");
+  const exec = tool("call", "exec", { status: "running" });
+  const items = [exec, tool("read", "read")];
+  const batch = () => conversationLayout(controller.getSnapshot().rows).rows.find(row => row.toolBatch)!.toolBatch;
+  const row = () => controller.getSnapshot().rows.find(row => row.id === exec.id)!;
+  controller.receiveHistory(detail(items, [meta("turn", { status: "running" })]), "latest");
+  expect(batch()).toMatchObject({ running: true, expanded: true });
+  controller.receiveHistory(detail(items, [meta("turn", { revision: 2 })]), "latest");
+  controller.receiveExecSnapshot([], controller.getRevision());
+  expect(row().status).toBe("unconfirmed");
+  expect(batch()).toMatchObject({ running: false, expanded: false, failures: 0 });
+  controller.receiveExecUpdate(update(1));
+  expect(row().status).not.toBe("unconfirmed");
+  expect(batch()).toMatchObject({ running: true, expanded: true });
+  controller.receiveExecUpdate(update(2, "failed"));
+  expect(batch()).toMatchObject({ running: false, expanded: false, failures: 1 });
 });
 
 test("updates the original row after turn completion and ignores stale streams, snapshots and late running events", () => {
@@ -78,25 +97,23 @@ test("updates the original row after turn completion and ignores stale streams, 
   const rows = () => controller.getSnapshot().rows.filter(row => row.kind === "tool" && row.turnId === "turn");
   expect(rows()).toHaveLength(1);
   const id = rows()[0]!.id;
-  expect(rows()[0]?.liveTool?.result_block?.content).toBe("output-1");
-  controller.receiveHistory({ session: { session_id: "s" }, messages: [
-    { role: "user", content: "run", display_id: "user", display_group_id: "g", message_id: "turn",
-      turn: { turn_id: "turn", status: "completed" } },
-  ], messages_page: { group_cursors: ["g"], newest_cursor: "g", oldest_cursor: "g", fetched_at: 1 } } as SessionDetailPayload, "latest");
+  expect(rowStep(rows()[0])?.result_block?.content).toBe("output-1");
+  // The settled turn hands off to history, which saved the call before the turn ended.
+  controller.receiveHistory(detail([user("turn","run"),tool("call","exec",update(0).step)],[meta("turn",{revision:3})]), "latest");
   controller.receiveActivity({ session_id: "s", active: null, queued: [], latest: turn("next-turn") });
   controller.receiveExecUpdate(update(3));
   controller.receiveExecUpdate(update(2));
-  expect(rows()[0]?.liveTool?.result_block?.content).toBe("output-3");
+  expect(rowStep(rows()[0])?.result_block?.content).toBe("output-3");
   controller.receiveExecUpdate(update(4, "failed"));
   controller.receiveExecUpdate(update(5));
   controller.receiveActivity({ session_id: "s", active: null, queued: [], latest: turn() });
   expect(rows()).toHaveLength(1);
   expect(rows()[0]?.id).toBe(id);
-  expect(rows()[0]?.liveTool?.error_block?.content).toBe("output-4");
+  expect(rowStep(rows()[0])?.error_block?.content).toBe("output-4");
   controller.select("other");
   controller.receiveExecUpdate(update(6));
   expect(controller.getSnapshot().rows).toHaveLength(0);
   controller.select("s");
   controller.receiveActivity({ session_id: "s", active: null, queued: [], latest: turn() });
-  expect(rows()[0]?.liveTool?.result_block?.content).toBe("output-0");
+  expect(rowStep(rows()[0])?.result_block?.content).toBe("output-0");
 });

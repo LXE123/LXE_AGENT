@@ -39,7 +39,7 @@ describe("InputAssetsWorkbench", () => {
       </I18nContext.Provider>,
     );
     expect(markup).toContain(language === "zh" ? "FBA模版与数据源" : "FBA templates &amp; data sources");
-    expect(markup).not.toContain(UI_TEXT[language].vietnamSettings.title);
+    expect(markup).not.toContain("越南备货设置");
     expect(markup).not.toContain('class="asset-slot"');
   });
 });

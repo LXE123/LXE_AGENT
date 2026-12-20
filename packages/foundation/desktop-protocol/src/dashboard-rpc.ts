@@ -1,13 +1,14 @@
 import { validTeamSkillId, validTeamVersion, parseTeamInstallTicket, type TeamInstallTicket, type TeamInstallResult, type TeamUninstallTarget, type TeamUseTarget } from "./team-skills";
 import { AUTOMATION_OPERATIONS, parseAutomationCall, type AutomationRpcSpec, type AutomationOperation } from "./automations";
+import type { SkillTask } from "./skill-tasks";
 import { parsePermissionMode, type PermissionMode, type PendingApproval, type ApprovalDecision } from "@lxe/protocol";
 export type { PermissionMode, PendingApproval, ApprovalDecision } from "@lxe/protocol";
-import type { DesktopStreamMutation, DisplayMetrics, ToolStep, TurnProcessPart } from "@lxe/protocol";
+import type { ConversationItem, ConversationTurnMeta, DesktopInputAttachmentPayload, SessionArtifactPayload, DesktopStreamMutation, DisplayMetrics, ToolStep } from "@lxe/protocol";
 import type { BackgroundTaskChangedPayload } from "./index";
 import { parseUserQuestionSubmission, type PendingUserQuestion, type SubmitUserQuestionAnswer } from "@lxe/protocol/user-questions";
 export type { PendingUserQuestion, UserQuestion, UserQuestionAnswer, SubmitUserQuestionAnswer } from "@lxe/protocol/user-questions";
 import { validateSessionStatusRequest, type SessionStatusSnapshot } from "@lxe/protocol/session-status";
-export type { TurnProcessPart } from "@lxe/protocol";
+export type { ConversationItem, ConversationTurnMeta, DesktopInputAttachmentPayload, SessionArtifactPayload, TurnProcessPart } from "@lxe/protocol";
 
 export type CapabilityPayload = {
   provider: string;
@@ -36,6 +37,8 @@ export type ModelOptionPayload = {
   capabilities: CapabilityPayload;
 };
 
+export type ModelDisabledCode = "missing_api_key" | "unsupported_model" | "cloud_unavailable";
+
 export type ModelPayload = {
   session_id?: string;
   selection_version?: number;
@@ -46,6 +49,8 @@ export type ModelPayload = {
   model: string;
   configured: boolean;
   selectable: boolean;
+  /** Stable decision code. disabled_reason is diagnostic text only. */
+  disabled_code?: ModelDisabledCode;
   disabled_reason: string;
   model_options: ModelOptionPayload[];
   thinking_request_style: string;
@@ -124,20 +129,6 @@ export type SessionTurnDisplayPayload = {
   elapsed_ms: number | null;
 };
 
-export type DesktopInputAttachmentPayload = {
-  attachment_id: string;
-  name: string;
-  size_bytes: number;
-  media_type: string;
-};
-
-export type SessionArtifactPayload = {
-  artifact_id: string;
-  turn_id: string;
-  tool_call_id: string;
-  name: string;
-};
-
 export type DashboardContentTruncationPayload = {
   truncated: true;
   original_bytes: number;
@@ -165,29 +156,17 @@ export type SessionDetailPayload = {
   context_reset_at?: number;
   latest_turn_usage?: import("@lxe/protocol").ContextDisplayUsage | null;
   session: SessionPayload;
-  messages: SessionMessage[];
+  items: ConversationItem[];
+  turns: ConversationTurnMeta[];
   messages_page: MessagesPagePayload;
 };
 
-export type DesktopConversationTurnState =
-  | "queued"
-  | "running"
-  | "stopping"
-  | "completed"
-  | "cancelled"
-  | "error";
+export type DesktopConversationTurnState = NonNullable<ConversationTurnMeta["status"]>;
 
-export type DesktopConversationStreamPayload = {
+export type DesktopConversationStreamPayload = Pick<ConversationTurnMeta, "revision" | "persisted_revision"> & {
   seq: number;
   state: "delta" | "final" | "error";
-  content: string;
-  thinking: string;
-  redacted_thinking_count: number;
-  thinking_elapsed_ms: number;
-  tool_pending: boolean;
-  tool_elapsed_ms: number;
-  tool_steps: ToolStep[];
-  process_parts: TurnProcessPart[];
+  items: ConversationItem[];
   display_metrics: DisplayMetrics;
 };
 
@@ -304,20 +283,24 @@ export type SkillReferencePayload = {
 };
 
 export type SkillPayload = {
+  name_zh?: string;
   name: string;
   type: string;
   description: string;
-  commands: string[];
   location: string;
   references: SkillReferencePayload[];
   source?: "repository" | "user" | "shared";
   diagnostics?: Array<{
-    code: "user_skill_shadowed" | "skill_invalid" | "skill_name_conflict" | "skill_command_conflict";
+    code: "user_skill_shadowed" | "skill_invalid" | "skill_name_conflict";
     message: string;
     skill_name: string;
     repository_path?: string;
     user_path: string;
   }>;
+  /** Workbench tasks from the skill's valid `agents/lxe.yaml`. */
+  tasks?: SkillTask[];
+  /** Why `agents/lxe.yaml` was not used; the skill still works in conversations. */
+  tasks_error?: string;
 };
 
 export type UserSkillPayload = SkillPayload & {
@@ -352,7 +335,6 @@ export type CliCommandPayload = {
   command: string;
   name: string;
   visibility: "business" | "browser" | "maintenance" | "internal";
-  ownerSkills: string[];
 };
 
 export type ToolPayload = {
@@ -367,9 +349,9 @@ export type ToolPayload = {
 };
 
 export type McpServerAddInput =
-  | { name: string; transport: "stdio"; command: string; args?: string[]; env?: Record<string, string>; cwd?: string }
+  | { name: string; transport: "stdio"; command: string; args?: string[]; env?: Record<string, string>; cwd?: string; shared?: boolean }
   | { name: string; transport: "streamable-http"; url: string; headers?: Record<string, string>;
-      env_headers?: Record<string, string>; bearer_token_env_var?: string };
+      env_headers?: Record<string, string>; bearer_token_env_var?: string; shared?: boolean };
 
 /** Host-defined connection and description; enabled is used only when adding a missing entry. */
 export type McpServerPreset = McpServerAddInput & { enabled: boolean; connector_description?: string };
@@ -446,13 +428,10 @@ export type FeishuOwnerPayload = {
 };
 
 export type SkillStatPayload = {
+  name_zh?: string;
   name: string;
   module: string;
   activations: number;
-  executions: number;
-  failures: number;
-  execution_turns: number;
-  duration_ms: number;
   last_used_at: number;
 };
 
@@ -462,14 +441,6 @@ export type SkillUsageDetailPayload = {
   daily: Array<{
     day: string;
     activations: number;
-    executions: number;
-    failures: number;
-  }>;
-  recent_failures: Array<{
-    turn_id: string;
-    session_id: string;
-    started_at: number;
-    command: string;
   }>;
 };
 
@@ -494,23 +465,11 @@ export type StatsOverviewPayload = {
     input_tokens: number;
     output_tokens: number;
     skill_activations?: number;
-    skill_executions: number;
-    skill_failures: number;
   };
-  modules: Array<{
-    module: string;
-    skills: number;
-    turns: number;
-    executions: number;
-    failures: number;
-    duration_ms: number;
-  }>;
   daily: Array<{
     day: string;
     turns: number;
     tool_calls: number;
-    executions: number;
-    failures: number;
   }>;
 };
 
@@ -580,7 +539,9 @@ export interface DashboardRpcSpec extends AutomationRpcSpec {
   };
   "sessions.send": {
     input: { session_id?: string; directory?: string; text: string; attachment_ids?: string[]; client_message_id?: string; steer_turn_id?: string };
-    result: DesktopConversationSendPayload;
+    // The selection can lose its key after the composer checked it. A blocked
+    // message never entered the queue and has no session/turn receipt.
+    result: DesktopConversationSendPayload | { state: "blocked"; code: "missing_api_key" };
   };
   "sessions.stop": {
     input: { session_id: string; turn_id?: string };
@@ -799,8 +760,9 @@ function parseMcpServerAdd(input: Record<string, unknown>): McpServerAddInput {
       return [key, value] as const;
     }));
   }
+  const shared = input.shared === undefined ? undefined : booleanValue(input.shared, "shared");
   if (input.transport === "stdio") {
-    exactKeys(input, ["name", "transport", "command", "args", "env", "cwd"], "mcp.servers.add");
+    exactKeys(input, ["name", "transport", "command", "args", "env", "cwd", "shared"], "mcp.servers.add");
     const args = input.args;
     if (args !== undefined && (!Array.isArray(args) || !args.every(arg => typeof arg === "string" && !arg.includes("\0")))) {
       return rpcError("args must be an array of strings without NUL characters");
@@ -809,10 +771,10 @@ function parseMcpServerAdd(input: Record<string, unknown>): McpServerAddInput {
     const env = strings("env", envName, value => !value.includes("\0"));
     const cwd = textValue(input.cwd, "cwd", { optional: true });
     if (command.includes("\0") || cwd?.includes("\0")) return rpcError("MCP process paths cannot contain NUL characters");
-    return { name, transport: "stdio", command, ...(args && { args }), ...(env && { env }), ...(cwd && { cwd }) };
+    return { name, transport: "stdio", command, ...(args && { args }), ...(env && { env }), ...(cwd && { cwd }), ...(shared !== undefined && { shared }) };
   }
   if (input.transport !== "streamable-http") return rpcError("Unsupported MCP transport");
-  exactKeys(input, ["name", "transport", "url", "headers", "env_headers", "bearer_token_env_var"], "mcp.servers.add");
+  exactKeys(input, ["name", "transport", "url", "headers", "env_headers", "bearer_token_env_var", "shared"], "mcp.servers.add");
   const url = textValue(input.url, "url")!;
   if (!URL.canParse(url) || !["https:", "http:"].includes(new URL(url).protocol)) return rpcError("Expected an HTTP or HTTPS service URL");
   const token = textValue(input.bearer_token_env_var, "bearer_token_env_var", { optional: true });
@@ -822,7 +784,7 @@ function parseMcpServerAdd(input: Record<string, unknown>): McpServerAddInput {
   const names = [...Object.keys(headers ?? {}), ...Object.keys(envHeaders ?? {}), ...(token ? ["authorization"] : [])].map(k => k.toLowerCase());
   if (new Set(names).size !== names.length) return rpcError("Duplicate HTTP header");
   return { name, transport: "streamable-http", url, ...(headers && { headers }), ...(envHeaders && { env_headers: envHeaders }),
-    ...(token && { bearer_token_env_var: token }) };
+    ...(token && { bearer_token_env_var: token }), ...(shared !== undefined && { shared }) };
 }
 
 export function parseDashboardRpcCall(value: unknown): DashboardRpcCall {

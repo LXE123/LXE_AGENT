@@ -1,8 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { createLogger, type Logger } from "@lxe/core";
 import type { JsonObject } from "@lxe/protocol";
 import type { OutboundRequest } from "../../../src/state/models";
 import { FeishuCardKit, FeishuCardKitError, type FeishuRouteContext } from "../../../src/channels/feishu/cardkit";
+import * as cardBuilder from "../../../src/channels/feishu/card-builder";
 import { loadFeishuConfig } from "../../../src/channels/feishu/config";
 import { FeishuApiHttpError } from "../../../src/channels/feishu/response";
 
@@ -159,6 +160,15 @@ const invalidFreshCardReference = (message = "cardid is invalid"): FeishuApiHttp
   });
 
 describe("Feishu CardKit stream state", () => {
+  test("preserves the compaction phase in the card display metrics", async () => {
+    const state = setup();
+    const build = spyOn(cardBuilder, "buildStreamingCard");
+    try {
+      await state.cardkit.handle(request("delta", 1, { display_metrics: { phase: "compacting_context" } }), state.route);
+      expect(build.mock.calls[0]?.[0].metrics.phase).toBe("compacting_context");
+    } finally { build.mockRestore(); }
+  });
+
   test("creates/replies once, rejects stale frames and uses monotonic card sequences", async () => {
     const state = setup();
     await state.cardkit.handle(request("delta", 1), state.route);

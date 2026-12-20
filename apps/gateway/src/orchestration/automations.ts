@@ -6,6 +6,7 @@ import { validateAutomationTime } from "./automation-time";
 import { AutomationClock } from "./automation-clock";
 
 export class AutomationBlockedError extends Error {}
+export class AutomationPreparationError extends Error {}
 export class AutomationTargetMissingError extends Error {}
 
 export interface AutomationExecutionPort {
@@ -238,7 +239,7 @@ export class AutomationService {
         });
         run.dispatch_state = "accepted"; run.accepted_at = this.now();
       } catch (error) {
-        run.dispatch_state = error instanceof AutomationBlockedError ? "failed" : "unknown";
+        run.dispatch_state = error instanceof AutomationBlockedError || error instanceof AutomationPreparationError ? "failed" : "unknown";
         run.error = diagnostic(error);
         // Failed admission consumed no turn: retain the single scheduled opportunity.
         const current = this.options.store.get(id);

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { WorkspaceControl } from '../../../src/features/sessions/workspaces';
+import { WorkspaceOpenButton } from '../../../src/features/workspace-apps/WorkspaceOpenButton';
 import { FileTree } from '../../../src/features/file-preview/FileTree';
 import { readingState } from '../../../src/features/file-preview/reading-state';
 import { workspaceApplications } from '../../../src/features/workspace-apps/state';
@@ -18,6 +19,6 @@ setFileBridgeForTests({call:async(call:any)=>call.operation==='list'?{rootPath:'
 function Fixture(){
  const [path,setPath]=useState('/first');
  (window as any).fixture={calls, native, setPath, apps:(value:any)=>{apps=value;return workspaceApplications.load(true);}, fail:(value:string)=>failure=value, query:(value:string)=>{queryError=value;return workspaceApplications.load(true);}, hold:(value:boolean)=>hold=value, release:()=>release()};
- return <div style={{padding:20}}><div id="new"><WorkspaceControl workspaceId={"workspace:" + path} directory={path} workspaces={[{...emptyWorkspace(path),workspace_id:"workspace:" + path}]} defaultDirectory="/first" editable disabled={false} onChange={id=>setPath(id.slice("workspace:".length))} onChoose={async()=>{}} /></div><div id="existing"><WorkspaceControl workspaceId={"workspace:" + path} directory={path} workspaces={[{...emptyWorkspace(path),workspace_id:"workspace:" + path}]} defaultDirectory="/first" editable={false} disabled={false} onChange={id=>setPath(id.slice("workspace:".length))} onChoose={async()=>{}} /></div><div style={{display:'flex',height:420}}><FileTree session="a" state={readingState('a','tree')} open={()=>{}}/><BrowserPanel sessionId="a" tab={{key:'test',name:'Browser',kind:'browser'}} /></div></div>;
+ return <div style={{padding:20}}><div id="new-control"><WorkspaceControl workspaceId={"workspace:" + path} directory={path} workspaces={[{...emptyWorkspace(path),workspace_id:"workspace:" + path}]} defaultDirectory="/first" editable disabled={false} onChange={id=>setPath(id.slice("workspace:".length))} onChoose={async()=>{}} /></div><div id="second"><WorkspaceOpenButton directory={path} /></div><div id="existing"><WorkspaceControl workspaceId={"workspace:" + path} directory={path} workspaces={[{...emptyWorkspace(path),workspace_id:"workspace:" + path}]} defaultDirectory="/first" editable={false} disabled={false} onChange={id=>setPath(id.slice("workspace:".length))} onChoose={async()=>{}} /></div><div style={{display:'flex',height:420}}><FileTree session="a" state={readingState('a','tree')} open={()=>{}}/><BrowserPanel sessionId="a" tab={{key:'test',name:'Browser',kind:'browser'}} /></div></div>;
 }
 createRoot(document.getElementById('root')!).render(<Fixture/>);

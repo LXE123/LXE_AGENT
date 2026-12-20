@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import type { ConversationDisplayController } from "./display-controller";
 
-// Route visibility matters: returning from home can keep the same selected ID.
+// Route visibility matters: returning to Sessions can keep the same selected ID.
 export function useConversationEntry(controller: ConversationDisplayController, sessionId: string, visible: boolean) {
   const previous = useRef<string | null>(null);
   useLayoutEffect(() => {

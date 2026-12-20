@@ -2,6 +2,20 @@ import { describe, expect, test } from "bun:test";
 import { buildSystemPrompt, SYSTEM_PROMPT_CACHE_BREAKPOINT } from "../../src/engine/system-prompt";
 
 describe("system prompt builder", () => {
+  test.each(["desktop", "cli", "feishu"])("keeps task continuity in the stable prompt for %s", (platform) => {
+    const prompt = buildSystemPrompt({
+      platform, provider: "test", model: "test", skillPrompt: "",
+      workspace: { directory: "/workspace", worktree: "/workspace" },
+    });
+    const [stable = "", volatile] = prompt.split(SYSTEM_PROMPT_CACHE_BREAKPOINT);
+    const continuity = stable.split(/^## /m).find(section => section.startsWith("Task Continuity\n"));
+    expect(continuity).toBeDefined();
+    expect(continuity).toContain("preserving the original objective");
+    expect(continuity).toContain("continue unfinished work without waiting for another user message");
+    expect(continuity).toContain("pause, stop, report only, or change the objective");
+    expect(volatile).not.toContain("## Task Continuity");
+  });
+
   test("changes only volatile context when Lark availability changes", () => {
     const options = {
       platform: "desktop", provider: "test", model: "test", skillPrompt: "",
@@ -37,13 +51,15 @@ describe("system prompt builder", () => {
     }
   });
 
-  test.each(["desktop", "cli", "feishu"])("places file and line link examples in Communication for %s", (platform) => {
+  test.each(["desktop", "cli", "feishu"])("places file, inline image and line link examples in Communication for %s", (platform) => {
     const prompt = buildSystemPrompt({
       platform, provider: "test", model: "test", skillPrompt: "",
       workspace: { directory: "/workspace", worktree: "/workspace" },
     });
     const communication = prompt.split(/^## /m).find(section => section.startsWith("Communication\n"));
     expect(communication).toContain("[README.md](./README.md)");
+    expect(communication).toContain("![First frame](./frame.png)");
+    expect(communication).toContain("[frame.png](./frame.png)");
     expect(communication).toContain("[prepare-desktop-source.ts:42](./scripts/prepare-desktop-source.ts:42)");
     expect(communication).toContain("[prepare-desktop-source.ts:42-50](./scripts/prepare-desktop-source.ts:42-50)");
   });

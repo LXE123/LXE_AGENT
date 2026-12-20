@@ -1,0 +1,542 @@
+/* The caption and exposed corner share the shell background. The body owns
+   the chat canvas, including the dock and scroll fades, below the caption. */
+.conversation-view {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.conversation-body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.conversation-header {
+  position: relative;
+  z-index: calc(var(--layer-raised) + 1);
+  display: grid;
+  /* Keep the title row aligned with the sidebar while retaining 30px controls. */
+  min-height: var(--app-titlebar-height);
+  flex-shrink: 0;
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-8);
+  padding: calc((var(--app-titlebar-height) - 30px) / 2) var(--space-16);
+  /* The macOS shell draws the shared caption edge; retain the transcript fade. */
+  border-bottom: 0;
+  background: var(--bg);
+  backdrop-filter: none;
+}
+
+.desktop-platform-darwin .sessions-focus .conversation-header {
+  z-index: calc(var(--layer-frame) + 2);
+  background: var(--bg);
+}
+
+.desktop-window-frame .app-shell.sidebar-collapsed.sessions-focus .conversation-header {
+  padding-left: calc(var(--sidebar-control-left) + 44px - var(--app-navigation-width));
+}
+
+.conversation-header-copy {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.conversation-header-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+/* Match the regular weight of titles in the session list. */
+.conversation-header-copy h2 {
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-regular);
+  letter-spacing: -0.005em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversation-transcript {
+  padding: 0;
+  scrollbar-gutter: stable;
+  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.conversation-transcript:hover {
+  scrollbar-color: color-mix(in srgb, var(--text-muted) 60%, transparent) transparent;
+}
+
+.conversation-transcript::-webkit-scrollbar {
+  width: 10px;
+}
+
+.conversation-transcript::-webkit-scrollbar-track,
+.conversation-transcript::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.conversation-transcript::-webkit-scrollbar-thumb {
+  min-height: 44px;
+  border: 3px solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--border-strong);
+  background-clip: padding-box;
+}
+
+.conversation-transcript:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--text-muted) 60%, transparent);
+}
+
+.conversation-transcript::-webkit-scrollbar-thumb:hover {
+  background-color: var(--text-muted);
+}
+
+.conversation-transcript::-webkit-scrollbar-thumb:active {
+  background-color: var(--accent);
+}
+
+/* One centered column for user bubbles, tool traces, replies and the composer.
+   The shared cap leaves room on both sides without shrinking narrow windows. */
+.conversation-feed {
+  display: flex;
+  width: min(var(--assistant-content-width), calc(100% - 48px));
+  min-width: 0;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-inline: auto;
+  padding: var(--space-24) 0 var(--space-32);
+}
+
+.message-with-meta {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.message-with-meta.role-assistant {
+  width: 100%;
+  align-items: flex-start;
+}
+
+.message-with-meta.role-user {
+  margin-inline-start: auto;
+  position: relative;
+  width: fit-content;
+  max-width: min(620px, 78%);
+  align-self: flex-end;
+  align-items: flex-end;
+  padding-bottom: var(--space-32);
+}
+
+.conversation-feed .message-with-meta > .message-card {
+  margin-bottom: 0;
+}
+
+.conversation-feed .message-with-meta.role-user > .message-card.role-user {
+  width: 100%;
+  max-width: 100%;
+  align-self: stretch;
+}
+
+.message-meta {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  gap: var(--space-8);
+  margin-top: var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.message-meta.role-assistant {
+  width: min(100%, var(--assistant-content-width));
+  min-height: 19px;
+  justify-content: flex-start;
+  gap: var(--space-6);
+  margin-top: 0;
+  font-size: var(--font-size-caption);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-1px);
+  transition: opacity var(--duration-fast) ease, transform var(--duration-fast) ease;
+}
+
+/* Assistant meta mirrors the user bubble: only revealed while the pointer is
+   over this message's own content box. */
+.message-with-meta.role-assistant:hover .message-meta,
+.message-with-meta.role-assistant:focus-within .message-meta {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.message-meta.role-user {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  min-height: 25px;
+  justify-content: flex-end;
+  gap: var(--space-6);
+  margin-top: 0;
+  font-size: var(--font-size-caption);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-1px);
+  transition: opacity var(--duration-fast) ease, transform var(--duration-fast) ease;
+}
+
+.message-with-meta.role-user:hover .message-meta,
+.message-with-meta.role-user:focus-within .message-meta {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.message-meta time {
+  white-space: nowrap;
+}
+
+@media (hover: none) {
+  .message-meta.role-user,
+  .message-meta.role-assistant {
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+}
+
+.process-message-content {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4);
+}
+
+.process-thinking-text {
+  min-width: 0;
+  padding: 0;
+  color: var(--text-soft);
+  font-size: var(--font-size-ui);
+  line-height: var(--line-height-read);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.process-thinking-text.redacted {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.process-message-content > .message-markdown {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--font-size-ui);
+}
+
+.process-message-content > .message-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.conversation-feed .message-card {
+  min-width: 0;
+}
+
+.conversation-feed .message-card.role-assistant {
+  width: 100%;
+  margin-top: var(--space-8);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.conversation-feed .message-card.role-assistant.response-final-answer {
+  margin-top: 0;
+}
+
+.conversation-feed .message-card.role-assistant::before,
+.conversation-feed .message-card.role-assistant::after {
+  display: none;
+}
+
+.conversation-feed .message-card.role-user {
+  width: fit-content;
+  max-width: min(620px, 78%);
+  align-self: flex-end;
+  justify-self: end;
+  margin: var(--space-20) 0 1px;
+  padding: var(--space-10) var(--space-12);
+  border: 0;
+  border-radius: var(--radius-xl);
+  background: var(--fill);
+}
+
+.conversation-feed .message-card.role-user > .message-content,
+.conversation-feed .message-card.role-user .message-block-list {
+  justify-items: start;
+}
+
+.conversation-feed .message-card.role-user > .message-content > *,
+.conversation-feed .message-card.role-user .message-block {
+  max-width: 100%;
+}
+
+.conversation-feed .message-card.role-user.has-attachments {
+  min-width: min(320px, 100%);
+}
+
+.conversation-feed .message-card.role-user.has-attachments > .message-content > *,
+.conversation-feed .message-card.role-user.has-attachments .message-block {
+  width: 100%;
+}
+
+.conversation-feed .message-card.role-user .message-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.conversation-feed .message-card.role-system,
+.conversation-feed .message-card.role-unknown {
+  margin-block: var(--space-12);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border);
+  background: var(--bg);
+}
+
+.conversation-feed .message-text {
+  font-size: var(--font-size-body-sm);
+  font-weight: var(--font-weight-read);
+  line-height: var(--line-height-read);
+}
+
+.optimistic-message-state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--text-soft);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+}
+
+.optimistic-message-state {
+  justify-content: flex-end;
+  margin-top: var(--space-4);
+  opacity: 0.8;
+}
+
+.turn-file-section {
+  width: min(100%, var(--assistant-content-width));
+  margin: var(--space-8) 0 var(--space-12);
+}
+
+/* Two columns only while both are wide enough to hold a name. Below that a
+   fixed pair just truncates every row; one full-width column reads better than
+   two clipped ones. 330px is where the longest names stop fitting. */
+.turn-file-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr));
+  gap: var(--space-8);
+}
+
+.turn-file-item {
+  display: grid;
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-4) var(--space-8);
+  padding-right: var(--space-8);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: background-color var(--duration-base) ease;
+}
+
+.turn-file-card {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-10);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.turn-file-item:has(> .turn-file-card:hover:not(:disabled)) {
+  background: var(--fill);
+}
+
+.conversation-transcript:focus-visible,
+.turn-file-card:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  box-shadow: var(--focus-shadow-inset);
+}
+
+.turn-file-card:disabled {
+  cursor: progress;
+}
+
+.turn-file-name {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Sibling buttons share the outer card without nesting interactive controls. */
+.turn-file-reveal {
+  opacity: 0;
+}
+
+.turn-file-item:hover .turn-file-reveal,
+.turn-file-reveal:focus-visible {
+  opacity: 1;
+}
+
+/* Progress still belongs on the card itself. */
+.turn-file-action {
+  color: var(--text-soft);
+  opacity: 0;
+  transition: opacity var(--duration-fast) ease, color var(--duration-fast) ease;
+}
+
+.turn-file-card:hover:not(:disabled) .turn-file-action,
+.turn-file-card:focus-visible .turn-file-action,
+.turn-file-card:disabled .turn-file-action {
+  opacity: 1;
+  color: var(--accent);
+}
+
+/* Progress is feedback, not decoration - it shows whether or not you hover. */
+.turn-file-action.ui-spinner {
+  opacity: 1;
+}
+
+.turn-file-card-error {
+  grid-column: 1 / -1;
+  padding: 0 var(--space-10) var(--space-8);
+}
+
+.turn-file-list {
+  gap: var(--space-8);
+  padding: var(--space-8) 0 var(--space-2);
+}
+
+.turn-file-chip {
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  padding: var(--space-6) var(--space-8);
+}
+
+.conversation-composer-dock {
+  position: relative;
+  z-index: var(--layer-raised);
+  flex: 0 0 auto;
+  padding: 0 var(--space-24) var(--space-16);
+  background: linear-gradient(to bottom, transparent, var(--bg) 18px);
+}
+
+.conversation-body:has(.conversation-start) { overflow-y: auto; }
+
+.conversation-composer-dock.conversation-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-12);
+  margin-block: auto;
+  padding-block: var(--space-20);
+  background: transparent;
+}
+
+.conversation-companion { display: grid; justify-items: center; }
+.conversation-companion .brand-mark { width: clamp(48px, 10vh, 72px); margin-block: var(--space-8); }
+
+.conversation-start h1 {
+  margin: 0 0 var(--space-8);
+  color: var(--text);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  text-align: center;
+}
+
+.conversation-start > .conversation-workspace {
+  width: min(var(--assistant-content-width), 100%);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sessions-focus .runtime-status-floating {
+  right: 18px;
+  bottom: 18px;
+}
+
+@media (max-width: 1060px) {
+  .sessions-focus .runtime-status-floating {
+    right: 12px;
+    bottom: 114px;
+  }
+}
+
+@media (max-width: 760px) {
+  .conversation-header {
+    padding-inline: var(--space-10);
+  }
+
+  .conversation-feed {
+    width: calc(100% - 28px);
+    padding-block: var(--space-20) var(--space-24);
+  }
+
+  .conversation-feed .message-card.role-user {
+    max-width: 90%;
+  }
+
+  .conversation-feed .message-with-meta.role-user {
+    max-width: 90%;
+  }
+
+  .conversation-feed .message-with-meta.role-user > .message-card.role-user {
+    max-width: 100%;
+  }
+
+  .conversation-composer-dock {
+    padding: 0 var(--space-12) var(--space-12);
+  }
+
+  .sessions-focus .runtime-status-floating {
+    right: 12px;
+    bottom: 114px;
+  }
+}
+
+@container dashboard-main (max-width: 620px) {
+  .turn-file-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

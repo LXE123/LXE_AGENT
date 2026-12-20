@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve, basename, relative } from "node:path";
 import { createRequire } from "node:module";
 import { DesktopCloudService } from "../apps/desktop/src/main/cloud/desktop-cloud";
+import { validateCloudDestination } from "../apps/desktop/src/main/ipc-validation";
 import { DesktopConfigStore } from "../apps/desktop/src/main/config-store";
 import { DesktopCloudEnrollmentManager } from "../apps/desktop/src/main/cloud/rules/cloud-enrollment";
 import { DesktopCloudContextClient } from "../apps/desktop/src/main/cloud/cloud-context";
@@ -64,12 +65,12 @@ function App(){
  const [value,setValue]=React.useState(null),[busy,setBusy]=React.useState(false),[result,setResult]=React.useState("");
  const headingRef=React.useRef(null),lang=new URLSearchParams(location.search).get("lang") || "zh";
  async function run(action){setBusy(true);try{const next=await(await fetch("/"+action,{method:"POST"})).json();setValue(next);return next;}finally{setBusy(false);}}
- React.useEffect(()=>{window.lxe={desktop:{platform:location.search.includes("mac-dev")?"darwin":"win32",clearCloudModelCache:()=>run("clear")}};
+ React.useEffect(()=>{window.lxe={desktop:{platform:location.search.includes("mac-dev")?"darwin":"win32",getAccount:async()=>null,clearCloudModelCache:()=>run("clear")}};
  run("refresh");},[]);
  if(!value)return <p>Loading</p>;
  return <I18nContext.Provider value={UI_TEXT[lang]}><main style={{maxWidth:960,margin:"24px auto",padding:20}}>
  <p data-mode>{value.mode}</p>
- <DesktopCloudPanel cloud={value.cloud} activating={busy} enrollment={null} headingRef={headingRef} password="" enrollmentError=""
+ <DesktopCloudPanel desktop={window.lxe.desktop} cloud={value.cloud} activating={busy} enrollment={null} headingRef={headingRef} password="" enrollmentError=""
  onRefreshContext={()=>run("refresh")} onConfirmDevice={()=>run("confirm")} onRetry={()=>run("refresh")}
  onOpenDestination={async target=>{const r=await(await fetch("/open?target="+target,{method:"POST"})).json();setResult(r.result)}}
  onActivate={()=>{}} onPasswordChange={()=>{}} onPrepareDependencies={()=>{}} onSelect={()=>{}} onSwitchBinding={()=>{}}/>
@@ -95,7 +96,7 @@ const page=Bun.serve({hostname:"127.0.0.1",port:0,async fetch(req){
  if(u.pathname==="/confirm"){await cloud.confirmDevice();return Response.json(payload());}
  if(u.pathname==="/select"){config.saveRuntimePreference("deepseek",u.searchParams.get("model")!,"high","cloud");return Response.json(payload());}
  if(u.pathname==="/open"){
-   const target=u.searchParams.get("target");const url=target==="admin_dashboard"?await cloud.adminDashboardUrl():target==="erp_dashboard"?await cloud.erpDashboardUrl():cloud.state().device_context?.server_url+"/dashboard";
+   const url = await cloud.destinationUrl(validateCloudDestination(u.searchParams.get("target")));
    return Response.json({result:new URL(url).pathname}); // Never send the one-time code to the renderer fixture.
  }
  const asset=assets.get(u.pathname);if(asset)return new Response(Bun.file(asset.path));
@@ -122,9 +123,11 @@ app.whenReady().then(async()=>{try{
   await wait(w,'document.querySelectorAll("[role=menuitemradio]").length===2');
   await js(w,'Array.from(document.querySelectorAll("[role=menuitemradio]")).find(b=>b.textContent.includes("deepseek-v4-pro")).click()');
   await wait(w,'document.querySelector("[data-selection]").textContent==="deepseek-v4-pro"');
-  await click(w,'.desktop-cloud-shortcuts-grid button:nth-child(2)');
+  await click(w,'.desktop-cloud-shortcuts-grid button[data-destination=agent_dashboard]');
+  await wait(w,'document.querySelector("output").textContent==="/dashboard"');
+  await click(w,'.desktop-cloud-shortcuts-grid button[data-destination=erp_dashboard]');
   await wait(w,'document.querySelector("output").textContent==="/erp"');
-  await click(w,'.desktop-cloud-shortcuts-grid button:nth-child(3)');
+  await click(w,'.desktop-cloud-shortcuts-grid button[data-destination=admin_dashboard]');
   await wait(w,'document.querySelector("output").textContent==="/admin"');
   await js(w,'window.scrollTo(0,0)');
   if(mode==='windows-dev')fs.writeFileSync(artifacts+'/'+mode+'-'+lang+'.png',(await w.webContents.capturePage()).toPNG());
@@ -134,17 +137,20 @@ app.whenReady().then(async()=>{try{
  await wait(w,'document.body.innerText.includes("模型使用缓存")');
  if(await js(w,'document.querySelectorAll(".desktop-cloud-shortcuts-grid button:not(:disabled)").length'))throw Error('Offline login enabled');
  await js(w,"fetch('/scenario?value=denied')");await click(w,'.device-permission-refresh');
- await wait(w,'document.body.innerText.includes("设备访问被拒绝")');
+ await wait(w,'document.body.innerText.includes("云端访问被拒绝")');
  if(!await js(w,'document.querySelector(".conversation-model-trigger").disabled'))throw Error('Denied models selectable');
  await js(w,"fetch('/scenario?value=success')");await click(w,'.device-permission-refresh');
  await wait(w,'document.body.innerText.includes("云端模型已同步")');
- await js(w,'Array.from(document.querySelectorAll("button")).find(b=>b.textContent.includes("清除本目录模型缓存")).click()');
+ await click(w,'.desktop-cloud-advanced > summary');
+ await click(w,'.desktop-cloud-cache button');
+ await wait(w,'!!document.querySelector(".desktop-confirm-dialog:modal")');
+ await click(w,'.desktop-confirm-dialog [data-variant=danger]');
  await wait(w,'document.body.innerText.includes("暂无可用云端模型")');
  await click(w,'.device-permission-refresh');await wait(w,'document.body.innerText.includes("云端模型已同步")');
  w.setSize(390,1000);await new Promise(r=>setTimeout(r,200));
  if(await js(w,'document.documentElement.scrollWidth>innerWidth'))throw Error('Narrow overflow');
  fs.writeFileSync(artifacts+'/windows-dev-narrow.png',(await w.webContents.capturePage()).toPNG());
- await js(w,'document.querySelector(".device-permission-refresh").focus()');
+ await js(w,'document.querySelector(".desktop-cloud-shortcuts .ui-card:last-child button").focus()');
  w.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab'});w.webContents.sendInputEvent({type:'keyUp',keyCode:'Tab'});
  await wait(w,'document.activeElement.tagName==="SUMMARY"');
  console.log('PASS native cloud: three launch modes, both languages, model selection, scoped shortcuts, offline, denial, clear/refetch, narrow screen, keyboard');

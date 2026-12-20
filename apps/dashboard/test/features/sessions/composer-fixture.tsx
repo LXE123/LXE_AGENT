@@ -3,13 +3,15 @@ import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ConversationComposer } from "../../../src/features/sessions/view";
+import { composerModel } from "../models/source-fixtures";
 import "../../../src/styles.css";
+const model = composerModel();
 function Fixture() {
   const [key, setKey] = useState("paste-fixture");
   Object.assign(window, { fixtureSession: setKey });
   return <ConversationComposer
-    contextDetail={null} activity={null} conversationKey={key} currentModel={null}
-    modelLoading={false} models={[]} modelSaving={false} thinkingSaving={false}
+    contextDetail={null} activity={null} conversationKey={key} currentModel={model}
+    modelLoading={false} models={[model]} modelSaving={false} thinkingSaving={false}
     runtimeReady runtimeUnavailableMessage="" onModelChange={() => {}} onThinkingLevelChange={() => {}}
     onSend={async () => {}} onStop={async () => {}}
   />;

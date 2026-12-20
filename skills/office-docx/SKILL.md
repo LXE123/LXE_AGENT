@@ -1,6 +1,8 @@
 ---
 name: office-docx
 description: 创建、读取和修改 Word 文档（.docx），处理段落、表格、样式和图片，检查文档结构，并按需渲染页面或导出 PDF。用于 Word 文件输入或交付。
+metadata:
+  name_zh: Word 文档
 ---
 
 # Word 文档

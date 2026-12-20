@@ -4,6 +4,7 @@ import copy
 import json
 import math
 import re
+from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -1057,16 +1058,17 @@ def _sea_companion_air_sheet_data(xlsx_path: Path) -> tuple[Any, list[dict[str, 
     except Exception as exc:
         raise RuntimeError("缺少 openpyxl 依赖，无法读取备货算法配置表") from exc
 
-    workbook = load_workbook(xlsx_path, read_only=True, data_only=True)
-    try:
+    with ExitStack() as stack:
+        workbook = load_workbook(xlsx_path, read_only=True, data_only=True)
+        stack.callback(workbook.close)
         if SEA_COMPANION_AIR_SHEET not in workbook.sheetnames:
             raise ReplenishmentTemplateError(f"备货算法配置表缺少sheet: {SEA_COMPANION_AIR_SHEET}")
         worksheet = workbook[SEA_COMPANION_AIR_SHEET]
         enabled_value = worksheet.cell(row=2, column=2).value
+        rows = worksheet.iter_rows(min_row=5, max_col=2, values_only=True)
+        stack.callback(rows.close)
         records: list[dict[str, Any]] = []
-        for row_index in range(5, worksheet.max_row + 1):
-            range_value = worksheet.cell(row=row_index, column=1).value
-            days_value = worksheet.cell(row=row_index, column=2).value
+        for row_index, (range_value, days_value) in enumerate(rows, start=5):
             if _clean_text(range_value) == "修改说明":
                 break
             if not _clean_text(range_value) and not _clean_text(days_value):
@@ -1079,8 +1081,6 @@ def _sea_companion_air_sheet_data(xlsx_path: Path) -> tuple[Any, list[dict[str, 
                 }
             )
         return enabled_value, records
-    finally:
-        workbook.close()
 
 
 def _ensure_new_template_xlsx(xlsx_path: Path) -> None:

@@ -1,7 +1,7 @@
 import type { ManagedLlmState } from "@lxe/core";
 import type {
   DesktopCloudPermissionSnapshot,
-  CredentialSource,
+  CredentialSource, MediaSourceId,
   DesktopLocalModelCredentialInput,
   DesktopModelProvider,
   DesktopSetupInput,
@@ -42,7 +42,7 @@ export class DesktopConfigStore {
     const auth = new DesktopLocalAuthStore(
       dataRoot,
       validation.platform,
-      catalog.providers.map((provider) => provider.name),
+      [...catalog.providers.map((provider) => provider.name), "volcengine", "bailian"],
     );
     this.setup = new DesktopSetupService(
       dataRoot,
@@ -57,6 +57,7 @@ export class DesktopConfigStore {
     this.cloud = new DesktopCloudConfigService(repository);
     this.setup.migrateModelCredentialStorage();
     this.cloud.migrateManagedLlmOwner();
+    this.setup.initializeMediaSources([]);
   }
 
   state(): DesktopSetupState {
@@ -85,6 +86,11 @@ export class DesktopConfigStore {
   }
 
   deepSeekBalanceCredential() { return this.setup.deepSeekBalanceCredential(); }
+  initializeMediaSources(available: readonly MediaSourceId[]) { this.setup.initializeMediaSources(available); }
+  selectMediaSource(kind: MediaSourceId, source: CredentialSource) { return this.setup.selectMediaSource(kind, source); }
+  mediaSource(kind: MediaSourceId) { return this.setup.mediaSource(kind); }
+  personalImageKey(provider: "openai" | "volcengine") { return this.setup.personalImageKey(provider); }
+  bailianCredentials() { return this.setup.bailianCredentials(); }
 
   managedLlmState(): ManagedLlmState { return this.setup.managedLlmState(); }
 
@@ -148,25 +154,35 @@ export class DesktopConfigStore {
   managedLlmVerifiedAt(): number { return this.cloud.managedLlmVerifiedAt(); }
   saveManagedLlmOwner(owner: import("@lxe/desktop-protocol").DesktopObservedDevice | null, verifiedAt = 0): void { this.cloud.saveManagedLlmOwner(owner, verifiedAt); }
 
+  cloudCacheMatchesAccount(token: string): boolean { return this.cloud.matchesAccountSession(token); }
+
   cloudObservedDevice() { return this.cloud.observedDevice(); }
 
-  cloudPermissionSnapshot(): DesktopCloudPermissionSnapshot | null {
-    return this.cloud.permissionSnapshot();
+  cloudPermissionChecked(): boolean { return this.cloud.permissionChecked(); }
+
+  cloudPermissionSnapshot(expectedServerUrl?: string): DesktopCloudPermissionSnapshot | null {
+    return this.cloud.permissionSnapshot(expectedServerUrl);
   }
 
   cloudWireGuardConfiguration(): WireGuardTunnelConfiguration | null {
     return this.cloud.wireGuardConfiguration();
   }
 
-  clearCloudPermissionSnapshot(): void { this.cloud.clearPermissionSnapshot(); }
+  clearCloudPermissionSnapshot(clearObserved = false): void { this.cloud.clearPermissionSnapshot(clearObserved); }
 
   saveCloudPermissionSnapshot(
     snapshot: DesktopCloudPermissionSnapshot,
+    expectedServerUrl?: string,
+    accountToken?: string,
   ): DesktopCloudPermissionSnapshot {
-    return this.cloud.savePermissionSnapshot(snapshot);
+    return this.cloud.savePermissionSnapshot(snapshot, expectedServerUrl, accountToken);
   }
 
   environment(): Record<string, string> {
     return this.setup.environment();
+  }
+
+  loggingEnvironment(): Record<string, string> {
+    return this.setup.loggingEnvironment();
   }
 }

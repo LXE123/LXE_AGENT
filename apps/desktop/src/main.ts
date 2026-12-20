@@ -1,4 +1,3 @@
-import { DesktopVietnamSettingsService } from "./main/lxeskill/vietnam-settings";
 import { DesktopAmazonV2SettingsService } from "./main/lxeskill/amazon-v2-settings";
 import { sendEditingShortcut, titlebarMenuTemplate } from "./main/app-shell/titlebar-menu";
 import { conversationLinkMenuTemplate, type ConversationMenuCommand } from "./main/conversations/conversation-link-menu";
@@ -10,9 +9,10 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DeepSeekBalanceService } from "./main/deepseek-balance";
 import { UpdateJournal } from "./main/updates/update-journal";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { prepareUpdate } from "./main/updates/update-preparation";
-import { DesktopUpdateService } from "./main/updates/update-service";
+import { DesktopUpdateService, updateDiagnostic } from "./main/updates/update-service";
+import { DESKTOP_APP_ID, installerMutexName, installerRunning, UPDATE_INSTALL_PROBE_MS } from "./main/updates/update-in-progress";
 import { ElectronUpdateInstaller } from "./main/updates/update-electron";
 import { cleanUpdateCache } from "./main/updates/update-cache";
 import { getAppCacheDir } from "electron-updater/out/AppAdapter";
@@ -51,7 +51,6 @@ import type {
   DesktopModelProvider,
   DesktopSetupInput,
   DesktopSetupState,
-  DesktopSyntheticPerformerTask,
 } from "@lxe/desktop-protocol";
 import {
   developmentSecretEnvironment,
@@ -66,15 +65,15 @@ import { resolveDesktopBrandAssets } from "./main/app-shell/brand-assets";
 import { DesktopConversationAttachmentService } from "./main/conversations/conversation-attachments";
 import { prepareClipboardScreenshot } from "./main/conversations/inbound-image";
 import { DesktopCloudEnrollmentManager } from "./main/cloud/rules/cloud-enrollment";
-import { resolveCloudDestinationUrl } from "./main/cloud/cloud-destinations";
-import { DesktopConfigStore } from "./main/config-store";
+import { DesktopConfigStore, readDesktopLoggingEnvironment } from "./main/config-store";
+import { ensureStartupSecretsReady } from "./main/config-store/secrets-recovery";
 import { attachmentThumbnail } from "./main/conversations/attachment-thumbnail";
 import { DesktopCloudContextClient } from "./main/cloud/cloud-context";
+import { DesktopCloudProxy } from "./main/cloud/cloud-proxy";
 import { DesktopCloudService } from "./main/cloud/desktop-cloud";
 import {
   ALL_DASHBOARD_DATA_DOMAINS,
   DashboardInvalidationBatcher,
-  dashboardDomainsForMutation,
 } from "./main/gateway/dashboard-invalidation";
 import { DesktopGateway } from "./main/gateway/desktop-gateway";
 import { AuthBrowserHost } from "./main/auth-browser/auth-browser-host";
@@ -82,6 +81,8 @@ import { ElectronAuthBrowserSession } from "./main/auth-browser/auth-browser-ses
 import { editContextMenuTemplate } from "./main/app-shell/edit-context-menu";
 import { DesktopLoggingManager } from "./main/logging";
 import { MacOSWireGuardProvisioner } from "./main/cloud/macos-wireguard-provisioner";
+import { AccountCredential, FeishuAccount } from "./main/feishu-account";
+import { createNodeCloudFetch } from "./main/cloud/node-cloud-fetch";
 import { registerDesktopIpc, type DesktopIpcApplication } from "./main/ipc";
 import {
   isAllowedDesktopNavigation,
@@ -95,7 +96,6 @@ import { resolveDesktopPaths } from "./main/paths";
 import { configureElectronRuntimeState, prepareDesktopRuntimeState } from "./main/data/runtime-state";
 import { reportDesktopStartupFailure } from "./main/app-shell/startup-failure";
 import { DesktopInputAssetsService } from "./main/lxeskill/input-assets";
-import { DesktopSyntheticPerformerService } from "./main/lxeskill/synthetic-performer";
 import { desktopLxeSkillClient } from "./main/lxeskill/lxeskill-client";
 import {
   DESKTOP_TITLEBAR_COLOURS,
@@ -151,6 +151,27 @@ const desktopPaths = (() => { try { return resolveDesktopPaths({
   app.exit(1);
   throw error;
 } })();
+const installingUpdate = packagedRuntime && process.platform === "win32" ? (() => {
+  try {
+    const target = new UpdateJournal(join(desktopPaths.dataRoot, "updates", "last-attempt.json"))
+      .pending(app.getVersion(), dataIdentity.lxeBuildId, UPDATE_INSTALL_PROBE_MS);
+    return target && installerRunning(installerMutexName(dataIdentity.lxeDataAppId ?? DESKTOP_APP_ID)) ? target : undefined;
+  } catch (error) {
+    // Never block startup on the probe; the update panel still reports the attempt.
+    process.stderr.write(`desktop_update_install_probe_failed: ${updateDiagnostic(error)}\n`);
+    return undefined;
+  }
+})() : undefined;
+if (installingUpdate) {
+  // This is the old program. Starting it would hold files the installer must replace.
+  // The installer stops it before replacing files if the notice is still open.
+  void app.whenReady().then(() => dialog.showMessageBox({
+    type: "info", title: "LXE Agent 正在更新", buttons: ["知道了"],
+    message: `正在安装 ${installingUpdate}，完成后会自动打开新版本。`,
+    detail: "请等待安装窗口完成，无需重新打开应用。",
+  })).finally(() => app.exit(0));
+  return;
+}
 let runtimeStateReady = false;
 let needsDataBootstrap = false;
 let releaseDataLock: (() => void) | undefined;
@@ -194,12 +215,12 @@ let shutdownPromise: Promise<void> | undefined;
 let removeIpcHandlers: (() => void) | undefined;
 let activeGateway: DesktopGateway | undefined;
 let manualTools: ManualToolsService | undefined;
+let activeCloudProxy: DesktopCloudProxy | undefined;
 let activeAuthBrowserHost: AuthBrowserHost | undefined;
 const applicationWindows = (): BrowserWindow[] => window && !window.isDestroyed() ? [window] : [];
 let activeCloud: DesktopCloudService | undefined;
 let activeInvalidationBatcher: DashboardInvalidationBatcher | undefined;
 let activeLogging: DesktopLoggingManager | undefined;
-let activeSyntheticPerformer: DesktopSyntheticPerformerService | undefined;
 let activeConversationAttachments: DesktopConversationAttachmentService | undefined;
 let removeCloudResumeListener: (() => void) | undefined;
 
@@ -219,12 +240,6 @@ const shutdownApplication = (exitCode = 0): Promise<void> => {
       logger.error("desktop_cloud_stop_failed", { error });
     }
     activeCloud = undefined;
-    try {
-      await activeSyntheticPerformer?.stop();
-    } catch (error) {
-      logger.error("desktop_synthetic_performer_stop_failed", { error });
-    }
-    activeSyntheticPerformer = undefined;
     activeConversationAttachments?.clear();
     activeConversationAttachments = undefined;
     try {
@@ -233,6 +248,8 @@ const shutdownApplication = (exitCode = 0): Promise<void> => {
       logger.error("desktop_gateway_stop_failed", { error });
     }
     try { await manualTools?.stop(); } catch (error) { logger.error("manual_tools_stop_failed", { error }); }
+    await activeCloudProxy?.stop();
+    activeCloudProxy = undefined;
     await activeAuthBrowserHost?.stop();
     activeAuthBrowserHost = undefined;
     removeIpcHandlers?.();
@@ -255,6 +272,20 @@ const shutdownApplication = (exitCode = 0): Promise<void> => {
 async function bootstrap(): Promise<void> {
   const desktopEnvironment = process.env;
   const paths = desktopPaths;
+  let activeConfig: DesktopConfigStore | undefined;
+  let gateway: DesktopGateway | undefined;
+  const logging = new DesktopLoggingManager({
+    dataRoot: paths.dataRoot,
+    environment: () => ({
+      ...desktopEnvironment,
+      ...(activeConfig ? activeConfig.loggingEnvironment() : readDesktopLoggingEnvironment(paths.dataRoot)),
+    }),
+    onStatusChange: () => {
+      if (gateway) broadcastHealth(gateway.health());
+    },
+  });
+  activeLogging = logging;
+  logging.configure();
   const brandAssets = resolveDesktopBrandAssets({
     packaged: app.isPackaged,
     platform: desktopPlatform,
@@ -262,12 +293,33 @@ async function bootstrap(): Promise<void> {
     sourceRoot: paths.sourceRoot,
   });
   await migrateLegacyArtifacts(paths.dataRoot);
+  const recovery = await ensureStartupSecretsReady({
+    dataRoot: paths.dataRoot, safeStorage, platform: desktopPlatform, packaged: app.isPackaged,
+    appVersion: app.getVersion(), electronVersion: process.versions.electron, llmConfigRoot: paths.llmConfigRoot,
+    showMessageBox: options => dialog.showMessageBox(options),
+    openDiagnostic: async path => {
+      if (existsSync(path)) shell.showItemInFolder(path);
+      else {
+        const error = await shell.openPath(join(paths.dataRoot, "logs"));
+        if (error) throw new Error(error);
+      }
+    },
+  });
+  if (recovery.action === "exit") {
+    void shutdownApplication(1);
+    return;
+  }
   const sourceEnvironment = packagedRuntime
     ? {}
     : loadEnvironmentFiles({ paths: [join(paths.sourceRoot, ".env")], initial: {} });
   const sourceSecretEnvironment = packagedRuntime
     ? {}
     : developmentSecretEnvironment({ ...sourceEnvironment, ...desktopEnvironment });
+  const cloudFetch = createNodeCloudFetch({ resolveProxy: url => session.defaultSession.resolveProxy(url) });
+  const account = new FeishuAccount(new AccountCredential(join(paths.dataRoot, "config", "account-session.bin"), safeStorage),
+    url => shell.openExternal(url), cloudFetch,
+    packagedRuntime ? undefined : process.env.LXE_ACCOUNT_ORIGIN);
+  app.once("before-quit", () => account.cancel());
   const config = new DesktopConfigStore(
     paths.dataRoot,
     paths.defaultWorkspaceRoot,
@@ -278,12 +330,13 @@ async function bootstrap(): Promise<void> {
       llmConfigRoot: paths.llmConfigRoot,
     },
   );
+  activeConfig = config;
   const usageBalance = new DeepSeekBalanceService(() => config.deepSeekBalanceCredential());
-  const broadcastHealth = (health: DesktopHealth): void => {
+  function broadcastHealth(health: DesktopHealth): void {
     for (const browserWindow of applicationWindows()) {
       if (!browserWindow.isDestroyed()) browserWindow.webContents.send(IPC_CHANNELS.statusChanged, health);
     }
-  };
+  }
   const updateConnection = new UpdateConnectionMonitor();
   const broadcastCloudState = (state: DesktopCloudState): void => {
     if (updateConnection.restored(state)) activeUpdates?.wake();
@@ -305,13 +358,6 @@ async function bootstrap(): Promise<void> {
       }
     }
   };
-  const broadcastSyntheticPerformerTask = (task: DesktopSyntheticPerformerTask): void => {
-    for (const browserWindow of applicationWindows()) {
-      if (!browserWindow.isDestroyed()) {
-        browserWindow.webContents.send(IPC_CHANNELS.syntheticPerformerTaskChanged, task);
-      }
-    }
-  };
   const broadcastInvalidation = (invalidation: DesktopDashboardInvalidation): void => {
     for (const browserWindow of applicationWindows()) {
       if (!browserWindow.isDestroyed()) {
@@ -319,20 +365,6 @@ async function bootstrap(): Promise<void> {
       }
     }
   };
-  let gateway: DesktopGateway;
-  let cloud: DesktopCloudService | undefined;
-  const logging = new DesktopLoggingManager({
-    dataRoot: paths.dataRoot,
-    environment: () => ({
-      ...desktopEnvironment,
-      ...config.environment(),
-    }),
-    onStatusChange: () => {
-      if (gateway) broadcastHealth(gateway.health());
-    },
-  });
-  activeLogging = logging;
-  logging.configure();
   const invalidations = new DashboardInvalidationBatcher(broadcastInvalidation);
   activeInvalidationBatcher = invalidations;
   const conversationAttachments = new DesktopConversationAttachmentService({
@@ -340,10 +372,13 @@ async function bootstrap(): Promise<void> {
     prepare: prepareClipboardScreenshot,
   }, join(paths.dataRoot, "attachments", "pasted-text"));
   activeConversationAttachments = conversationAttachments;
+  const cloudProxy = new DesktopCloudProxy(account, cloudFetch);
+  await cloudProxy.start();
+  activeCloudProxy = cloudProxy;
   const authBrowserHost = new AuthBrowserHost(async headless => new ElectronAuthBrowserSession(headless));
   await authBrowserHost.start();
   activeAuthBrowserHost = authBrowserHost;
-  gateway = new DesktopGateway({
+  const desktopGateway: DesktopGateway = new DesktopGateway({
     beforeDeleteSession: sessionId => manualTools?.closeSession(sessionId) ?? Promise.resolve(),
     paths,
     config,
@@ -352,9 +387,11 @@ async function bootstrap(): Promise<void> {
     desktopLoggingStatus: () => logging.status(),
     attachments: conversationAttachments,
     authBrowserEnvironment: () => authBrowserHost.environment(),
-    allowedSkillTypes: () => cloud?.allowedSkillTypes()
-      ?? config.cloudPermissionSnapshot()?.allowed_skill_types
-      ?? [],
+    cloudProxyEnvironment: () => cloudProxy.environment(account.sessionMode(), account.serverOrigin),
+    mediaCredentials: (...args) => cloud.mediaCredentials(...args),
+    usageOwner: () => cloud.usageOwner(),
+    allowedSkillTypes: () => cloud.allowedSkillTypes(),
+    knownSkillTypes: () => cloud.knownSkillTypes(),
     onHealthChanged: broadcastHealth,
     onDashboardInvalidated: (domains, sessionIds) => invalidations.push(domains, sessionIds),
     onConversationActivity: broadcastConversationActivity,
@@ -373,11 +410,12 @@ async function bootstrap(): Promise<void> {
       config.invalidateManagedLlmCredential(revision);
       const credential = config.managedLlmCredential();
       // Startup may have awaited while the identity or cache changed. Read the current value.
-      await gateway.updateManagedLlmCredential(credential ? config.managedLlmCredential() : null);
+      await desktopGateway.updateManagedLlmCredential(credential ? config.managedLlmCredential() : null);
       invalidations.push(["models"]);
-      await cloud?.check();
+      await cloud.check();
     },
   });
+  gateway = desktopGateway;
   activeGateway = gateway;
   const cloudLogger = logger.child({ subsystem: "cloud_enrollment" });
   const cloudProvisioner = desktopPlatform === "darwin"
@@ -396,7 +434,11 @@ async function bootstrap(): Promise<void> {
         resourcesPath: process.resourcesPath,
         logger: cloudLogger,
       });
-  cloud = new DesktopCloudService({
+  let gatewayStartup: Promise<void> | undefined;
+  let gatewayRefresh = Promise.resolve();
+  const cloud = new DesktopCloudService({
+    account,
+    accountFetch: cloudFetch,
     dataRoot: paths.dataRoot,
     llmConfigRoot: paths.llmConfigRoot,
     supported: cloudProvisioner.supported(),
@@ -406,15 +448,29 @@ async function bootstrap(): Promise<void> {
     logger: cloudLogger,
     provisioner: cloudProvisioner,
     contextClient: new DesktopCloudContextClient({ executablePath: paths.lxeskillExecutablePath, cwd: paths.dataRoot }),
+    onChannelSwitching: async () => {
+      cloudProxy.rotateToken();
+      gateway.pauseForSwitch();
+      if (gatewayStartup && !updateShutdown && !quitting) {
+        gatewayRefresh = Promise.allSettled([gatewayStartup, gatewayRefresh]).then(() => gateway.stop());
+        await gatewayRefresh;
+      }
+      broadcastHealth(gateway.health());
+    },
     onConfigured: async () => {
-      await gateway.restart();
+      cloudProxy.rotateToken();
+      if (gatewayStartup && !updateShutdown && !quitting) {
+        gatewayRefresh = Promise.allSettled([gatewayStartup, gatewayRefresh]).then(() => gateway.restart());
+        await gatewayRefresh;
+      }
       invalidations.push(ALL_DASHBOARD_DATA_DOMAINS);
       broadcastHealth(gateway.health());
     },
-    onPermissionChanged: (allowedSkillTypes) =>
-      gateway.updateSkillPermissions(allowedSkillTypes),
+    onPermissionChanged: (allowedSkillTypes, knownSkillTypes) =>
+      gateway.updateSkillPermissions(allowedSkillTypes, knownSkillTypes),
     onManagedLlmCredentialChanged: async (credential) => {
-      if (gateway.health().gateway === "stopped") await gateway.start();
+      if (!gatewayStartup || updateShutdown || quitting) return;
+      await Promise.allSettled([gatewayStartup, gatewayRefresh]);
       // Startup may have awaited while the identity or cache changed. Read the current value.
       await gateway.updateManagedLlmCredential(credential ? config.managedLlmCredential() : null);
       if (config.state().complete) await gateway.syncModelConfiguration();
@@ -423,20 +479,14 @@ async function bootstrap(): Promise<void> {
     },
     onStateChanged: broadcastCloudState,
   });
+  account.onDidChange(() => {
+    if (account.sessionMode() === "account" && !account.isExpired()) cloudProxy.rotateToken();
+    void cloud.handleAccountChanged().catch(error => cloudLogger.error("account_channel_refresh_failed", { error }));
+  });
+  account.onProfileDidChange(() => cloud.refreshAccountState());
   activeCloud = cloud;
   const lxeskill = desktopLxeSkillClient(paths);
-  const syntheticPerformer = new DesktopSyntheticPerformerService({
-    platform: process.platform,
-    lxeskill,
-    exifToolPath: paths.exifToolPath,
-    onTaskChanged: broadcastSyntheticPerformerTask,
-    onStderr: (line) => {
-      if (line.trim()) process.stderr.write(`[lxeskill-media] ${line}\n`);
-    },
-  });
-  activeSyntheticPerformer = syntheticPerformer;
   const inputAssets = new DesktopInputAssetsService(lxeskill);
-  const vietnamSettings = new DesktopVietnamSettingsService(lxeskill);
   const amazonV2Settings = new DesktopAmazonV2SettingsService(lxeskill);
   const checkCloudAfterResume = (): void => { void cloud.check(); activeUpdates?.wake(); };
   powerMonitor.on("resume", checkCloudAfterResume);
@@ -456,17 +506,15 @@ async function bootstrap(): Promise<void> {
     recordError: error => updateJournal.error(error),
     supported: updateSupported,
     configured: () => updateConnectionReady(cloud.state()),
-    api: new DesktopUpdateApi(() => cloud.state(), app.getVersion(), installedBuild),
+    api: new DesktopUpdateApi(() => cloud.state(), app.getVersion(), installedBuild,
+      (url, init) => cloudFetch(url.href, init), { origin: account.serverOrigin, get mode() { return account.sessionMode(); },
+        get token() { return account.activeToken(); }, onUnauthorized: token => account.markSessionExpired(token) }),
     installer: updateSupported ? new ElectronUpdateInstaller(error => activeUpdates?.recordFailure(error), message => logger.info("desktop_update_download", {message}), updateCacheCleanup) : {
       download: async () => { throw new Error("Updates unsupported"); },
       verify: async () => {}, install: () => {},
     },
     prepareInstall: () => prepareUpdate({
-      snapshot: () => {
-        const task = syntheticPerformer.current();
-        return [...gateway.updateTasks(), ...(manualTools?.activity() ?? []),
-          ...(task && ["running", "queued"].includes(task.state) ? ["Synthetic " + task.task_id] : [])];
-      },
+      snapshot: () => [...gateway.updateTasks(), ...(manualTools?.activity() ?? [])],
       confirm: async tasks => {
         const options = {type: "warning" as const, title: "重启并更新 LXE Agent",
           message: tasks.length ? `将停止 ${tasks.length} 项运行中或排队的任务，然后安装更新。` : "将关闭 LXE Agent 并安装已下载的更新。",
@@ -486,13 +534,14 @@ async function bootstrap(): Promise<void> {
       gatewayStopStarted = false;
       await gateway.cancelUpdateTasks();
       await cloud.stop();
-      await syntheticPerformer.stop();
       await manualTools?.closeSession();
       gatewayStopStarted = true;
       await gateway.stop(true);
+      await cloudProxy.stop();
       await authBrowserHost.stop(true);
     },
     recover: async () => {
+      await cloudProxy.start();
       await authBrowserHost.start();
       if (gatewayStopStarted) await gateway.recoverAfterUpdate();
       gatewayStopStarted = false;
@@ -578,7 +627,7 @@ async function bootstrap(): Promise<void> {
     ): Promise<DashboardRpcResult<O>> => {
       if (call.operation === "skills.team.install") throw new Error("请从团队技能库卡片安装");
       const result = await gateway.dashboardCall(call);
-      invalidations.push(dashboardDomainsForMutation(call.operation));
+      invalidations.pushMutation(call);
       return result;
     },
     getHealth: () => gateway.health(),
@@ -606,6 +655,7 @@ async function bootstrap(): Promise<void> {
       broadcastHealth(gateway.health());
       return state;
     },
+    selectMediaSource: async (kind, source) => config.selectMediaSource(kind, source),
     saveLocalModelCredential: async (
       input: DesktopLocalModelCredentialInput,
     ): Promise<DesktopSetupState> => {
@@ -633,49 +683,20 @@ async function bootstrap(): Promise<void> {
     previewCloudEnrollment: (filePath) => cloud.select(filePath),
     activateCloudEnrollment: (input: DesktopCloudActivationInput) => cloud.activate(input),
     prepareCloudDependencies: () => cloud.prepareDependencies(),
+    account,
     getCloudState: () => cloud.state(),
     clearCloudModelCache: () => cloud.clearModelCache(),
     refreshCloudContext: () => cloud.check(),
     confirmCloudDevice: () => cloud.confirmDevice(),
     retryCloudConnection: () => cloud.retry(),
     openCloudDestination: async (destination: DesktopCloudDestination): Promise<void> => {
-      const state = cloud.state();
-      const dataServerUrl = state.device_context?.server_url ?? "";
-      if (destination === "admin_dashboard") {
-        await shell.openExternal(await cloud.adminDashboardUrl());
-        return;
-      }
-      if (destination === "erp_dashboard") {
-        await shell.openExternal(await cloud.erpDashboardUrl());
-        return;
-      }
-      await shell.openExternal(resolveCloudDestinationUrl({
-        configured: Boolean(state.device_context?.device),
-        connection: state.native_access?.status === "connected" ? "connected" : "offline",
-        dataServerUrl,
-        destination,
-        desktopFeatures: state.desktop_features,
-      }));
+      await shell.openExternal(await cloud.destinationUrl(destination));
     },
     logsDirectory: join(paths.dataRoot, "logs"),
-    registerSyntheticPerformerSources: (kind, selectedPaths) =>
-      syntheticPerformer.registerSources(kind, selectedPaths),
-    registerSyntheticPerformerOutput: (path) => syntheticPerformer.registerOutput(path),
-    startSyntheticPerformerTask: (input) => {
-      if (updateShutdown) throw new Error("正在准备更新，暂时不能启动任务");
-      return syntheticPerformer.start(input);
-    },
-    getSyntheticPerformerTask: () => syntheticPerformer.current(),
-    cancelSyntheticPerformerTask: (taskId) => syntheticPerformer.cancel(taskId),
-    syntheticPerformerOutputPath: (taskId) => syntheticPerformer.outputPath(taskId),
     listInputAssets: () => inputAssets.list(),
     inputAssetSlotDirectory: (slot) => inputAssets.directoryFor(slot),
-    getVietnamSettings: () => vietnamSettings.read(),
     getAmazonV2Settings: () => amazonV2Settings.read(),
     saveAmazonV2Settings: input => amazonV2Settings.save(input),
-    saveVietnamParameters: input => vietnamSettings.save(input),
-    installVietnamTemplate: sourcePath => vietnamSettings.uploadTemplate(sourcePath),
-    exportVietnamTemplate: path => vietnamSettings.exportTemplate(path),
     registerConversationFiles: (selectedPaths) => conversationAttachments.register(selectedPaths),
     registerPastedConversationText: (text, name) => conversationAttachments.registerTextPaste(text, name),
     registerPastedConversationFiles: (input) => conversationAttachments.registerPaste(input),
@@ -713,7 +734,8 @@ async function bootstrap(): Promise<void> {
 
   await cloud.start();
   try {
-    await gateway.start();
+    gatewayStartup = gateway.start();
+    await gatewayStartup;
   } catch (error) {
     logger.error("desktop_gateway_start_failed", { error });
   }
@@ -745,6 +767,28 @@ async function bootstrap(): Promise<void> {
     install: (ticket, replaceLocalName) => gateway.dashboardCall({ operation: "skills.team.install", input: { ticket, ...(replaceLocalName && { replaceLocalName }) } }),
     uninstallTarget: (id, version) => gateway.dashboardCall({ operation: "skills.team.uninstallTarget", input: { id, version } }),
     useTarget: id => gateway.dashboardCall({ operation: "skills.team.useTarget", input: { id } }),
+    chooseTask: tasks => new Promise<string | null>((resolve, reject) => {
+      const menu = Menu.buildFromTemplate(tasks.map(({ id, title }) => {
+        const label = tasks.some(task => task.id !== id && task.title === title) ? `${title} (${id})` : title;
+        return { label: desktopPlatform === "win32" ? label.replaceAll("&", "&&") : label, click: () => resolve(id) };
+      }));
+      const cancel = () => resolve(null);
+      catalogWindow.once("closed", cancel);
+      try {
+        menu.popup({ window: catalogWindow, callback: () => {
+          catalogWindow.removeListener("closed", cancel);
+          // A native click can arrive just after the menu closes.
+          setImmediate(cancel);
+        } });
+      } catch (error) {
+        catalogWindow.removeListener("closed", cancel);
+        reject(error);
+      }
+    }),
+    confirmConversation: async (name, reason) => (await dialog.showMessageBox(catalogWindow, {
+      type: "warning", title: "工作台表单不可用", message: `「${name}」的工作台表单无法加载，是否改用对话？`,
+      detail: reason, buttons: ["取消", "在对话中使用"], defaultId: 0, cancelId: 0, noLink: true,
+    })).response === 1,
     confirmUninstall: async (name, version) => (await dialog.showMessageBox(catalogWindow, {
       type: "question", title: "从本机卸载", message: `从这台电脑卸载「${name}」v${version}？`,
       detail: "LXE 会将本机技能文件夹和其中的修改一起移入回收目录。团队成员仍可使用技能库中的版本。",

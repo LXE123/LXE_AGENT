@@ -68,6 +68,21 @@ test("normalizes server exposure without rewriting user configuration", () => {
   }
 });
 
+for (const definition of [{ transport: "stdio", command: "node" }, { transport: "streamable-http", url: "https://example.com/mcp" }]) {
+  test(`${definition.transport} sharing is opt-in and requires a boolean`, () => {
+    const { path } = fixture();
+    for (const shared of [true, false, undefined]) {
+      writeFileSync(path, JSON.stringify({ servers: { example: { ...definition, shared } } }));
+      const config = loadMcpConfig(path, {});
+      expect(config.servers).toHaveLength(1);
+      expect(config.servers[0]!.shared).toBe(shared || undefined);
+    }
+    for (const shared of ["true", 1, null]) {
+      expect(() => addMcpServer(path, "invalid", { ...definition, shared }, {}, "")).toThrow("MCP invalid.shared must be a boolean");
+    }
+  });
+}
+
 test("bad entries are reported while valid servers remain loadable and editable", () => {
   const { path } = fixture();
   const source = { marker: "keep", servers: { broken: null, valid: { command: "node", enabled: false } } };

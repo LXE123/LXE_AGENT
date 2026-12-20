@@ -3,7 +3,8 @@ import { skillPathKey } from "./skill-files";
 import type { JsonObject, WorkspaceContext } from "@lxe/protocol";
 import type { RuntimeHandle, ToolExecutionResult, ToolSchema } from "../engine/types";
 import type { WorkspaceSearchService } from "./workspace-search";
-import { createToolSearchDocument, rankDocuments } from "./tool-search-ranking";
+import { searchCatalog } from "@earendil-works/pi-codemode/discovery";
+import { createDiscoveryCatalog } from "./discovery-catalog";
 import { referenceForTool, toolReferenceKey, type ToolReference } from "./tool-reference";
 
 export type ToolExposure = "direct" | "deferred" | "codemode" | "hidden";
@@ -42,6 +43,7 @@ export interface ToolDefinition extends ToolSchema {
     workspace: WorkspaceContext;
     platform?: string;
     workspaceSearch?: WorkspaceSearchService;
+    publishArtifact?: (path: string) => void;
   }): Promise<ToolExecutionResult>;
 }
 
@@ -200,7 +202,7 @@ export class ToolExposureState {
   find(query: string, limit = 8): ToolSchema[] {
     const candidates = this.scope === "codemode" ? this.callableTools() : this.registry.definitionsSnapshot().filter(tool =>
       (tool.exposure === "deferred" || tool.exposure === "codemode") && this.allowed(tool) && !this.active(tool));
-    return rankDocuments(query, candidates.map(createToolSearchDocument), limit).map(name => schemaOf(this.registry.definition(name)!));
+    return searchCatalog(createDiscoveryCatalog(candidates), query, limit).map(tool => schemaOf(this.registry.definition(tool.name)!));
   }
 
   search(query: string, limit = 8): Promise<ToolSchema[]> {

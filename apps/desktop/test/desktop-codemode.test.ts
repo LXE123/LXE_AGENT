@@ -7,6 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { resolveWorkspaceContext } from "@lxe/core";
 import { ProcessAgentRuntime, type DirectGatewayComposition } from "@lxe/gateway/desktop";
 import { RunHandle } from "../../gateway/src/orchestration/scheduler";
+import type { HostMcpServer } from "@lxe/desktop-protocol";
 import type { AgentJob } from "@lxe/protocol";
 import deepseek from "../../../config/llm/providers/deepseek.json";
 import { DesktopAutomations } from "../src/main/gateway/automations";
@@ -28,16 +29,15 @@ const discoverAndEdit = (dir: string) => `
   const photo = await tools.read({path: ${JSON.stringify(join(dir, "photo.jpg"))}});
   if (photo.type !== "image" || !photo.data || !photo.mimeType.startsWith("image/") || !photo.note) throw new Error("Invalid image result");
   const names = (await searchTools("automation_runs")).map(tool => tool.name);
-  store("desktopTools", names);
+  store("schedulerTools", names);
   return names;
 `;
 const reportFromStore = `
-  if (!load("desktopTools")?.includes("mcp__lxe_desktop__automation_runs")) throw new Error("Missing stored desktop tool");
+  if (!load("schedulerTools")?.includes("mcp__scheduler__automation_runs")) throw new Error("Missing stored desktop tool");
   ${desktopCodemodeReport}
 `;
 
-
-test.each(["compile", "build"] as const)("%s artifact discovers and calls desktop MCP with identical wire tools", async mode => {
+test.each(["compile", "build"] as const)("%s artifact discovers and calls scheduler Host MCP with identical wire tools", async mode => {
   const fixtureRoot = mkdtempSync(join(tmpdir(), "lxe-codemode-"));
   const root = join(fixtureRoot, "workspace"), temporary = join(fixtureRoot, "tmp");
   mkdirSync(root);
@@ -83,14 +83,14 @@ test.each(["compile", "build"] as const)("%s artifact discovers and calls deskto
     response_route_id: "route", user_id: "user", message_id: "message", is_group: false, job_kind: "turn",
     user_input: "List failed scheduled runs", sender_nick: "test", source: { platform: "desktop" },
     raw_data: {}, user_content_blocks: [], diagnostics: [], workspace };
-  const handle = new RunHandle(job);
+  let handle = new RunHandle(job);
+  const hostMcpServers: HostMcpServer[] = [];
   const runtime = new ProcessAgentRuntime({
     ...(mode === "compile" ? { command: executable } : { command: process.execPath, arguments: [join(bundleDir, "main.js")] }),
-    cwd: root, environment,
+    cwd: root, environment, hostMcpServers,
     skillsRoot: join(root, "skills"), userSkillsRoot: join(root, "user-skills"),
     dataRoot: root, llmConfigRoot, legacyWorkspace: workspace });
-  const app = new DesktopAutomations({ store, runtime, environment, node: process.execPath,
-    script: resolve(import.meta.dir, "../src/mcp/server.ts"), changed() {}, onError(error) { throw error; },
+  const app = new DesktopAutomations({ store, runtime, changed() {}, onError(error) { throw error; },
     composition: { parts: { scheduler: { activeRun: () => handle, runStatuses: () => [],
       isSessionDeletionFenced: () => false } } } as unknown as DirectGatewayComposition });
   try {
@@ -110,11 +110,14 @@ test.each(["compile", "build"] as const)("%s artifact discovers and calls deskto
     }));
     writeFileSync(join(root, "config", "auth.json"), JSON.stringify({ deepseek: { type: "api_key", key: "fixture" } }));
     const fixture = { command: process.execPath, args: [join(repo, "packages/agent/runtime/test/tooling/protocol-mcp-server.fixture.ts")] };
-    writeFileSync(join(root, "config", "mcp_servers.local.json"), JSON.stringify({ servers: {
-      reports: { ...fixture, enabled: false, exposure: "deferred" }, custom: { ...fixture, enabled: false },
-    } }));
-    await app.openPipe();
+    writeFileSync(join(root, "config", "mcp_servers.local.json"), JSON.stringify({
+      managed_enabled: { imagegen: false, videogen: false },
+      servers: { reports: { ...fixture, enabled: false, exposure: "deferred" }, custom: { ...fixture, enabled: false } },
+    }));
+    hostMcpServers.push(app.hostMcp(sessionId => handle.sessionId === sessionId ? handle : undefined));
     await runtime.start();
+    const services = await runtime.dashboardCall({ operation: "mcp.servers.list", input: {} });
+    expect(services.items.filter(item => item.transport === "host").map(item => item.name)).toEqual(["scheduler"]);
     await runtime.ensureSession({ session_id: job.session_id, source: job.source, workspace });
     const task = await app.service.save({ definition: { name: "Check", prompt: "check", timezone: "UTC",
       target: { mode: "reuse", session_id: job.session_id }, schedule: { kind: "interval", minutes: 60 } } });
@@ -126,11 +129,11 @@ test.each(["compile", "build"] as const)("%s artifact discovers and calls deskto
     const names = requests[0]!.tools.map(tool => tool.function.name);
     expect(names).not.toContain("tool_search");
     expect(names).toContain("codemode");
-    expect(names.some(name => name.startsWith("mcp__lxe_desktop__"))).toBe(false);
+    expect(names.some(name => name.startsWith("mcp__scheduler__"))).toBe(false);
     for (const body of requests.slice(1)) expect(body.tools).toEqual(requests[0]!.tools);
     const lastToolOutput = (index: number) => requests[index]!.messages.filter(m => m.role === "tool").at(-1)?.content;
     expect(lastToolOutput(1)).not.toContain("Script error:");
-    expect(lastToolOutput(1)).toContain("mcp__lxe_desktop__automation_runs");
+    expect(lastToolOutput(1)).toContain("mcp__scheduler__automation_runs");
     expect(readFileSync(join(files, "orders.txt"), "utf8")).toBe("  shipped\r\n");
     expect(lastToolOutput(2)).toContain("fixture dispatch failure");
     expect(lastToolOutput(2)).not.toContain("failed-turn");
@@ -149,8 +152,8 @@ test.each(["compile", "build"] as const)("%s artifact discovers and calls deskto
     };
     verifyFailedReport(3);
     const detail = await runtime.dashboardCall({ operation: "sessions.detail", input: { session_id: job.session_id } });
-    expect(detail.messages).toContainEqual(expect.objectContaining({
-      content: expect.arrayContaining([expect.objectContaining({ tool_call_id: "call_3", is_error: true })]),
+    expect(detail.items).toContainEqual(expect.objectContaining({
+      kind: "tool", call_id: "call_3", tool: expect.objectContaining({ status: "error" }),
     }));
 
     const piCli = process.env.LXE_TEST_PI_CLI;
@@ -158,23 +161,24 @@ test.each(["compile", "build"] as const)("%s artifact discovers and calls deskto
       resetOrder();
       const start = requests.length;
       nextCalls.push(...scripts.map(code => ({ name: "codemode", arguments: { code } })));
-      await runPiReference(piCli, root, provider.url.origin, environment, job.session_id, job.job_id);
+      await runPiReference(piCli, root, provider.url.origin);
       const piRequests = requests.slice(start);
       expect(piRequests).toHaveLength(4);
       expect(piRequests[0]!.tools.map(tool => tool.function.name)).toContain("codemode");
       for (const body of piRequests.slice(1)) expect(body.tools).toEqual(piRequests[0]!.tools);
       expect(lastToolOutput(start + 1)).not.toContain("Script error:");
-      expect(lastToolOutput(start + 1)).toContain("mcp__lxe_desktop__automation_runs");
+      expect(lastToolOutput(start + 1)).toContain("mcp__scheduler__automation_runs");
       expect(readFileSync(join(files, "orders.txt"), "utf8")).toBe("  shipped\r\n");
       expect(JSON.stringify(lastToolOutput(start + 2))).toContain("fixture dispatch failure");
       verifyFailedReport(start + 3);
     }
 
     const toggle = (name: string, enabled: boolean) => runtime.dashboardCall({ operation: "mcp.servers.update", input: { name, enabled } });
-    const nextTurn = async (id: string, sessionId = job.session_id) => {
-      const turn = { ...job, session_id: sessionId, session_key: sessionId, conversation_id: sessionId, message_id: id, job_id: id };
+    const nextTurn = async (id: string, sessionId = job.session_id, platform = "desktop") => {
+      const turn = { ...job, source: { platform }, session_id: sessionId, session_key: sessionId, conversation_id: sessionId, message_id: id, job_id: id };
       const start = requests.length;
-      expect((await runtime.runTurn(turn, new RunHandle(turn))).status).toBe("completed");
+      handle = new RunHandle(turn);
+      expect((await runtime.runTurn(turn, handle)).status).toBe("completed");
       return requests.slice(start).map(body => body.tools.map(tool => tool.function.name));
     };
     const searchOrders = process.platform === "win32"
@@ -219,11 +223,39 @@ test.each(["compile", "build"] as const)("%s artifact discovers and calls deskto
     expect(lastToolOutput(requests.length - 1)).toContain("No matching tools found.");
 
     await toggle("reports", false);
-    await app.setMcpEnabled(false);
+    await runtime.ensureSession({ session_id: "remote", source: { platform: "feishu" }, workspace });
+    const queryScheduler = () => nextCalls.push({ name: "codemode", arguments: { code: `
+      const docs = await api("scheduler.automation_list", "scheduler.automation_runs");
+      for (const name of ["automation_list", "automation_runs"]) {
+        if (!docs.includes("tools.mcp__scheduler__" + name + "(")) throw new Error("Missing API: " + docs);
+      }
+      const result = await tools.mcp.scheduler.automation_list({});
+      const list = JSON.parse(result.content[0].text);
+      return [list.items[0].name, list.current_session_id ?? "no-current-session"];` } });
+    queryScheduler();
+    await nextTurn("remote-list", "remote", "feishu");
+    expect(lastToolOutput(requests.length - 1)).toContain("no-current-session");
+    expect(lastToolOutput(requests.length - 1)).toContain("Check");
+    await toggle("scheduler", false);
+    expect(app.service.list()).toHaveLength(1);
     const [empty] = await nextTurn("disabled");
     expect(empty).not.toContain("codemode");
     expect(empty).not.toContain("tool_search");
     expect(empty).not.toContain("mcp__reports__echo");
+    await toggle("scheduler", true);
+    queryScheduler();
+    await nextTurn("desktop-list");
+    expect(lastToolOutput(requests.length - 1)).toContain("chat");
+    nextCalls.push({ name: "codemode", arguments: { code: `
+      const result = await tools.mcp__scheduler__automation_update({ mode: "create", definition: {
+        name: "From chat", prompt: "review", timezone: "UTC", schedule: {kind: "interval", minutes: 60},
+        target: {mode: "reuse", session_id: "current"}
+      } });
+      return result.content[0].text;` } });
+    await nextTurn("desktop-create");
+    expect(lastToolOutput(requests.length - 1)).toContain("From chat");
+    expect(app.service.list().find(item => item.name === "From chat")?.target).toEqual({ mode: "reuse", session_id: job.session_id });
+    await toggle("scheduler", false);
     await toggle("custom", true);
     nextCalls.push({ name: "codemode", arguments: { code: 'const [t] = await searchTools("mcp__custom__echo"); return (await tools[t.name]({})).content[0].text;' } });
     const custom = await nextTurn("custom-default");
@@ -235,7 +267,7 @@ test.each(["compile", "build"] as const)("%s artifact discovers and calls deskto
     expect(lastToolOutput(requests.length - 1)).toContain("fixture result");
   } finally {
     await runtime.stop();
-    await app.close();
+    await app.service.stop();
     await provider.stop(true);
     db.close(true);
     rmSync(fixtureRoot, { recursive: true, force: true });

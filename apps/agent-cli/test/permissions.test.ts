@@ -1,10 +1,10 @@
 import { expect, spyOn, test } from "bun:test";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PermissionApprovalService, PermissionPolicyService, SqliteRuntimeStore, ToolRegistry, registerCodingTools, type ToolDefinition } from "@lxe/runtime";
+import { PermissionApprovalService, PermissionPolicyService, SqliteRuntimeStore, ToolRegistry, registerCodingTools } from "@lxe/runtime";
 import { DashboardService } from "../src/dashboard-service";
-import { repositoryRoot } from "@lxe/core";
+import { repositoryRoot, resolveWorkspaceContext } from "@lxe/core";
 import { CodingProcessManager } from "../../../packages/agent/runtime/src/tooling/coding/process-manager";
 import { createAgentRuntimeHost } from "../src/runtime-host";
 
@@ -78,27 +78,78 @@ test("host shutdown still stops processes and releases resources when approval a
   }
 });
 
-test("Desktop host exposes exec without a managed lxeskill tool", async () => {
+test("workspace snapshots and dashboard visibility follow live Skill type dictionaries", async () => {
+  const root = mkdtempSync(join(tmpdir(), "lxe-host-skill-types-"));
+  const workspace = resolveWorkspaceContext(root);
+  const skills = join(root, "skills");
+  const name = "permission-test-planner";
+  mkdirSync(join(skills, name), { recursive: true });
+  writeFileSync(join(skills, name, "SKILL.md"), `---\nname: ${name}\ndescription: Planner\ntype: productivity\n---\n`);
+  const revisions: number[] = [];
+  const host = createAgentRuntimeHost({
+    dataRoot: root, legacyWorkspace: workspace, skillsRoot: skills, userSkillsRoot: join(root, "user"),
+    allowedSkillTypes: new Set(["default"]), knownSkillTypes: new Set(["default", "amazon_fba"]),
+    llmConfigRoot: join(repositoryRoot(import.meta.dir), "config", "llm"),
+    environment: { LOCAL_LOGS_ENABLED: "0", LXE_DATA_SERVER_ENABLED: "0" },
+    emitter: { emit: async () => {}, typing: async () => {} },
+    onSkillsChanged: revision => { revisions.push(revision); },
+  });
+  try {
+    await host.start();
+    const input = { session_id: "permission-test" };
+    await host.ensureSession({ ...input, workspace, source: {} });
+    const checkVisibility = async (visible: boolean) => {
+      const { items } = await host.dashboardCall({ operation: "skills.list", input });
+      expect(items.some(skill => skill.name === name)).toBe(visible);
+      const workspaceSnapshot = await host.dashboardCall({ operation: "sessions.workspace.reload", input });
+      expect(workspaceSnapshot.skill_count).toBe(items.length);
+    };
+    await checkVisibility(true);
+    host.updateSkillPermissions(["default"], ["productivity", "default", "amazon_fba"]);
+    await checkVisibility(false);
+    const afterUpdate = revisions.length;
+    host.updateSkillPermissions([" default "], ["default", " amazon_fba ", "productivity", "productivity"]);
+    await checkVisibility(false);
+    expect(revisions).toHaveLength(afterUpdate);
+    host.updateSkillPermissions(["default"], []);
+    await checkVisibility(true);
+    host.updateSkillPermissions(["default"]);
+    await checkVisibility(false);
+    expect(revisions).toHaveLength(afterUpdate + 2);
+  } finally {
+    await host.stop();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test.each([false, true])("Desktop host exec environment with source checkout %p", async (sourceCheckout) => {
   const root = mkdtempSync(join(tmpdir(), "lxe-exec-host-"));
   const workspaceRoot = join(root, "workspace"), skills = join(root, "skills");
   mkdirSync(workspaceRoot); mkdirSync(skills);
-  let managed: ToolDefinition | undefined;
-  const original = ToolRegistry.prototype.register;
-  const registration = spyOn(ToolRegistry.prototype, "register").mockImplementation(function(this: ToolRegistry, definition) {
-    if (definition.name === "managed_lxeskill") managed = definition;
-    return original.call(this, definition);
-  });
+  const registration = spyOn(ToolRegistry.prototype, "register");
+  const launch = spyOn(CodingProcessManager.prototype, "execute").mockResolvedValue({ status: "completed", output: "" });
   const host = createAgentRuntimeHost({
     dataRoot: root, legacyWorkspace: { directory: workspaceRoot, worktree: workspaceRoot },
+    allowedSkillTypes: new Set(["replenishment", "amazon_fba"]),
     skillsRoot: skills, userSkillsRoot: join(root, "user"),
     llmConfigRoot: join(repositoryRoot(import.meta.dir), "config", "llm"),
-    environment: { LOCAL_LOGS_ENABLED: "0", LXE_DATA_SERVER_ENABLED: "0", LXE_MANAGED_PYTHON: process.execPath },
+    environment: { LOCAL_LOGS_ENABLED: "0", LXE_DATA_SERVER_ENABLED: "0", LXE_MANAGED_PYTHON: process.execPath,
+      ...(sourceCheckout ? { LXE_SOURCE_ROOT: repositoryRoot(import.meta.dir) } : {}) },
     emitter: { emit: async () => {}, typing: async () => {} },
   });
   try {
-    expect(managed).toBeUndefined();
-    expect(registration.mock.calls.map(([definition]) => definition.name)).toContain("exec");
+    const tools = registration.mock.calls.map(([definition]) => definition);
+    expect(tools.some(tool => tool.name === "managed_lxeskill")).toBe(false);
+    const exec = tools.find(tool => tool.name === "exec")!;
+    host.updateSkillPermissions([]);
+    await exec.execute({ command: "lxeskill list" }, {
+      session_id: "session", workspace: { directory: workspaceRoot, worktree: workspaceRoot },
+      executionPolicy: { mode: "danger-full-access", workspaceRoot, sessionId: "session" },
+      handle: { signal: new AbortController().signal, cancelled: false, drainSteering: () => [], registerProcess: () => () => {} },
+    });
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(launch.mock.lastCall?.[0].env).toEqual(sourceCheckout ? { LXE_AGENT_CLI_BUN: process.execPath } : undefined);
   } finally {
-    registration.mockRestore(); await host.stop(); rmSync(root, { recursive: true, force: true });
+    launch.mockRestore(); registration.mockRestore(); await host.stop(); rmSync(root, { recursive: true, force: true });
   }
 });

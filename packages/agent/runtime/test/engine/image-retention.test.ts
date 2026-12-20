@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, readFile, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AgentJob, JsonObject } from "@lxe/protocol";
+import type { AgentJob, ConversationItem, DesktopStreamBatchRequest, JsonObject } from "@lxe/protocol";
 import { TypeScriptAgentRuntime } from "../../src/engine/runtime";
 import type { RuntimeMessage, RuntimeProvider } from "../../src/engine/types";
 import { SqliteRuntimeStore } from "../../src/state/storage";
@@ -38,7 +38,7 @@ for (const cancelled of [false, true]) {
     const controller = new AbortController();
     const handle = () => ({ signal: controller.signal, get cancelled() { return controller.signal.aborted; }, drainSteering: () => [], registerProcess: () => () => {} });
     const job = (turn: string, blocks: JsonObject[] = []): AgentJob => ({ job_id: turn, session_id: "s1", session_key: "s1", response_route_id: "r1", user_id: "u1", conversation_id: "c1", is_group: false, message_id: turn, user_input: "look", job_kind: "turn", sender_nick: "test", source: { platform: "desktop" }, raw_data: {}, user_content_blocks: blocks, diagnostics: [], workspace: resolveWorkspaceContext(root) });
-    const requests: RuntimeMessage[][] = [], stream: unknown[] = [];
+    const requests: RuntimeMessage[][] = [], stream: DesktopStreamBatchRequest[] = [];
     let calls = 0;
     const provider: RuntimeProvider = {
       summarize: async () => { throw new Error("unexpected compaction"); },
@@ -71,9 +71,24 @@ for (const cancelled of [false, true]) {
       const display = await store.sessionDetail("s1", { limit: 10 });
       expect(JSON.stringify(display)).not.toContain(png);
       expect(JSON.stringify(display)).toContain("attachment_id");
-      expect(JSON.stringify(display)).toContain("image_views");
-      const userDisplay = (display!.messages as JsonObject[]).find(message => Array.isArray(message.attachments));
-      expect(userDisplay!.content).toEqual([{ type: "text", text: "look" }]);
+      expect(JSON.stringify(display)).toContain("image_view");
+      const userDisplay = (display!.items as JsonObject[]).find(message => Array.isArray(message.attachments));
+      expect(userDisplay!.text).toBe("look");
+      const live = new Map<string, ConversationItem>();
+      let revision = 0;
+      let persisted = 0;
+      for (const mutation of stream.flatMap(batch => batch.mutations)) {
+        const next = mutation.kind === "item_upsert" ? mutation.item.revision : mutation.revision;
+        expect(next).toBeGreaterThan(revision);
+        revision = next;
+        if (mutation.kind === "item_upsert") live.set(mutation.item.id, mutation.item);
+        if (mutation.kind === "turn_updated" && mutation.persisted_revision) persisted = mutation.persisted_revision;
+      }
+      expect(persisted).toBeGreaterThan(0);
+      expect(display!.turns[0]!.persisted_revision).toBeGreaterThanOrEqual(persisted);
+      for (const { revision: _snapshotRevision, ...item } of display!.items) {
+        expect(live.get(item.id)).toMatchObject(item);
+      }
       const descriptor: ProviderDescriptor = {
         name: "test", model: "test", apiStyle: "anthropic_messages", baseURL: "https://example.invalid", apiKey: "test",
         maxTokens: 1000, defaultHeaders: {}, thinkingStyle: "none", thinkingLevels: [], thinkingDefault: "off",
@@ -105,7 +120,7 @@ for (const cancelled of [false, true]) {
       const liveHandle = { signal: new AbortController().signal, cancelled: false, drainSteering: () => [], registerProcess: () => () => {} };
       expect((await runtime.runTurn(job("t3"), liveHandle)).status).toBe("completed");
       expect(imageData(requests.at(-1))).toEqual([png, png, png]);
-      expect(JSON.stringify((await store.sessionDetail("s1", { limit: 1 }))?.messages)).not.toContain(png);
+      expect(JSON.stringify((await store.sessionDetail("s1", { limit: 1 }))?.items)).not.toContain(png);
       const transcript = await readFile(join(root, "session_transcripts", "s1.jsonl"), "utf8");
       expect(transcript).toContain(png);
       expect(transcript).not.toContain("processed_history_images");

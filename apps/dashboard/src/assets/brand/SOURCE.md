@@ -1,16 +1,22 @@
 # LXE Agent brand assets
 
-- `lxe-agent-logo.png` is derived from the user-provided application icon
-  supplied on 2026-07-17. The original squirrel, acorn, palette, gradients,
-  spacing, and rounded white container are preserved; only the opaque black
-  pixels outside the container were replaced with transparency.
-- `lxe-agent-tray-source.png` is the approved compact tray derivative. It keeps
-  the squirrel and acorn without the white tile and adds a restrained light
-  keyline for legibility on light and dark Windows taskbars.
+The application mark is a vermilion X (`#FF511C`) with a cream chevron and a four-point spark
+(`#FFFEF9`). The application icon has a transparent canvas. The sidebar, recovery page, installer
+and tray keep this identity when a user customizes the chat companion.
 
-Both masters were prepared with OpenAI built-in image editing followed by local
-chroma-key removal. Run `uv run python scripts/generate-brand-assets.py` to
-normalize the masters and regenerate the desktop PNG, ICO, and Template Image
-variants.
+After editing the geometry in `scripts/generate-brand-assets.py`, run
+`uv run --frozen python scripts/generate-brand-assets.py` at the repository root. It generates
+
+- `apps/dashboard/src/shared/ui/brand-mark-geometry.ts` for the inline X, including the LXE wordmark
+- `lxe-agent-favicon.svg` for browser tabs
+- `apps/desktop/build/icon-mac.png` and `icon-win.png` at 1024 px
+- `apps/desktop/build/tray-win.ico` with a separate frame for each size
+- `apps/desktop/build/tray-macTemplate.png` and `@2x` with transparent eyes
+- `apps/agent-cli/src/assets/lxe-agent-logo.data-url.txt` for the OAuth callback page
+
+The small assets enlarge and separate the eyes to keep both legible.
+`shared/ui/brand-mark.tsx` holds the other five silhouettes and the interchangeable expressions.
+Only the active companion and sidebar have idle gestures. They pause offscreen or while the
+document is hidden. The Animations setting in Appearance defaults to On. System follows the OS reduced motion preference. On and Off override it.
 
 The navigation rail renders the three paths from the Team Skill Library’s transparent `lxe-mark.svg` and `lxe-mark-dark.svg` inline in `shared/navigation-icons.tsx`. Both use the orange top layer, with dark lower strokes on light surfaces and white strokes on dark surfaces. The staggered layer motion is adapted from `lxe-mark-animated.svg` for a single hover or keyboard-focus response.

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { cachedSystemProxy, parseMacSystemProxy, parseWindowsSystemProxy } from "../../src/network/system-proxy";
+import { cachedSystemProxy, parseMacSystemProxy } from "../../src/network/system-proxy";
 import { bypassesProxy, environmentRoute, systemRoute } from "../../src/network/proxy-route";
 
 // scutil --proxy captured on macOS with Clash's manual HTTP/HTTPS proxy enabled.
@@ -49,16 +49,6 @@ describe("manual system proxy settings", () => {
     expect(parseMacSystemProxy("<dictionary> {\n}")).toEqual({ bypass: [] });
     expect(() => parseMacSystemProxy("permission denied")).toThrow("Invalid scutil");
     expect(() => parseMacSystemProxy(macSettings.replace("HTTPPort : 7897", "HTTPPort : 0"))).toThrow("Invalid system HTTP proxy");
-  });
-
-  test("Windows supports one manual proxy or separate protocol mappings", () => {
-    expect(parseWindowsSystemProxy(JSON.stringify({ ProxyEnable: 1, ProxyServer: "127.0.0.1:7897", ProxyOverride: "*.local;<local>;10.0.0.1" })))
-      .toEqual({ http: "http://127.0.0.1:7897/", https: "http://127.0.0.1:7897/", bypass: ["*.local", "<local>", "10.0.0.1"] });
-    expect(parseWindowsSystemProxy(JSON.stringify({ ProxyEnable: 1, ProxyServer: "http=one:8080;https=two:8443;socks=three:1080" })))
-      .toEqual({ http: "http://one:8080/", https: "http://two:8443/", bypass: [] });
-    expect(parseWindowsSystemProxy('{"ProxyEnable":0,"ProxyServer":"old:1234"}')).toEqual({ bypass: [] });
-    expect(parseWindowsSystemProxy("{}")).toEqual({ bypass: [] });
-    expect(() => parseWindowsSystemProxy('{"ProxyEnable":1}')).toThrow("missing ProxyServer");
   });
 
   test("concurrent requests share a read, and settings refresh after five seconds", async () => {

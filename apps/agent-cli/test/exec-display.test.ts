@@ -24,11 +24,15 @@ test("push and recovery use sanitized content, original paths, running bodies an
 });
 
 test("history fallback scopes repeated call IDs by turn and shares the preview formatter", () => {
-  const detail = { messages: ["turn", "other"].map(turn => ({ turn: { turn_id: turn }, content: [
-    { type: "tool_result", tool_call_id: "call", content: "original", display_status: "running" },
-  ] })) };
-  const preview = dashboardSessionDetailPreview(detail, [snapshot]) as typeof detail;
-  expect(preview.messages[0]!.content[0]!.content).toBe(execDisplayUpdate(snapshot)!.step.result_block!.content);
-  expect(preview.messages[1]!.content[0]!.content).toBe("original");
-  expect(detail.messages[0]!.content[0]!.content).toBe("original");
+  const items = ["turn", "other"].map(turn_id => ({
+    kind: "tool" as const, id: `tool:${turn_id}:call`, call_id: "call", display_group_id: turn_id, turn_id, created_at: 1, revision: 1,
+    tool: buildExecOutputStep({ ...snapshot, output_tail: "original" }),
+  }));
+  for (const status of ["running", "failed", "completed"]) {
+    const update = { ...snapshot, status };
+    const preview = dashboardSessionDetailPreview({ items }, [update]);
+    expect(preview.items[0]!.tool).toEqual(execDisplayUpdate(update)!.step);
+    expect(preview.items[1]).toEqual(items[1]);
+    expect(items[0]!.tool.result_block?.content).toContain("original");
+  }
 });

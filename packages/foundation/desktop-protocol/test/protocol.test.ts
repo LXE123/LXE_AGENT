@@ -134,8 +134,8 @@ describe("desktop agent protocol", () => {
       emit_id: "emit-1",
       seq: 1,
       mutations: [{
-        kind: "stream_updated",
-        state: "delta",
+        kind: "turn_updated",
+        revision: 3, state: "delta",
         display_metrics: {
           status: "running",
           phase: "waiting_model",
@@ -163,7 +163,7 @@ describe("desktop agent protocol", () => {
     expect(() => roundTripEvent({ ...event, payload: { ...payload, seq: 0 } }))
       .toThrow("payload is invalid");
     const mutation = payload.mutations[0]!;
-    if (mutation.kind !== "stream_updated") throw new Error("Expected stream_updated fixture");
+    if (mutation.kind !== "turn_updated") throw new Error("Expected turn_updated fixture");
     for (const invalidSource of ["unknown", null]) {
       expect(() => roundTripEvent({
         ...event,
@@ -244,6 +244,27 @@ describe("desktop agent protocol", () => {
         ...request,
         params: { allowed_skill_types: allowedSkillTypes },
       }))).toThrow("must be a string array");
+    }
+  });
+
+  test("validates the optional registered Skill type dictionary on initialize and hot updates", () => {
+    for (const request of [
+      { method: "initialize", params: {
+        protocol_version: AGENT_PROTOCOL_VERSION, skills_root: "/skills", user_skills_root: "/user",
+        llm_config_root: "/llm", data_root: "/data", legacy_workspace: { directory: "/work", worktree: "/work" },
+      } },
+      { method: "update_skill_permissions", params: { allowed_skill_types: ["default"] } },
+    ]) {
+      const wire = { jsonrpc: "2.0", id: "permission", ...request };
+      expect(parseAgentWireMessage(JSON.stringify(wire))).not.toHaveProperty("params.known_skill_types");
+      for (const known_skill_types of [[], ["default", "amazon_fba"]]) {
+        const message = { ...wire, params: { ...request.params, known_skill_types } };
+        expect(parseAgentWireMessage(JSON.stringify(message))).toHaveProperty("params.known_skill_types", known_skill_types);
+      }
+      for (const known_skill_types of [null, "default", ["default", 1]]) {
+        expect(() => parseAgentWireMessage(JSON.stringify({ ...wire, params: { ...request.params, known_skill_types } })))
+          .toThrow(`${request.method}.known_skill_types must be a string array`);
+      }
     }
   });
 

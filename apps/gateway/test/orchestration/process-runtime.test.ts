@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { once } from "node:events";
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -6,6 +8,7 @@ import { resolveWorkspaceContext } from "@lxe/core";
 import type { AgentJob } from "@lxe/protocol";
 import { AgentProtocolError, type AgentEvent } from "@lxe/desktop-protocol";
 import { ProcessAgentRuntime } from "../../src/orchestration/process-runtime";
+import { terminateWindowsProcessTree } from "../../src/orchestration/windows-process-tree";
 import { RunHandle } from "../../src/orchestration/scheduler";
 import { testWorkspace, workspaceFor } from "../workspace";
 import { legacyReply, type WireMessage } from "../../../../packages/agent/runtime/test/tooling/protocol-mcp-server.fixture";
@@ -132,6 +135,59 @@ describe("ProcessAgentRuntime", () => {
     try { expect(()=>process.kill(pid,0)).not.toThrow();await runtime.stop();expect(runtime.hasProcess).toBe(false);expect(()=>process.kill(pid,0)).toThrow(); }
     finally { try { process.kill(pid,"SIGKILL"); } catch {} }
   });
+  test.each([false, true])("restart joins a clean exit and an empty tree in either order (exit last=%s)", async exitLast => {
+    const environment = { ...process.env, FAKE_SHUTDOWN_WAIT_EOF: "1" };
+    const diagnostics: unknown[] = [];
+    const runtime = new ProcessAgentRuntime({
+      command: process.execPath, arguments: [resolve(import.meta.dirname, "fixtures/fake-agent-cli.mjs")],
+      cwd: process.cwd(), environment, ...resourcePaths(process.cwd()), dataRoot: process.cwd(), legacyWorkspace: testWorkspace,
+      logger: { debug() {}, info() {}, warn(message, fields) {
+        if (message === "agent_cli_exit_confirmed_after_taskkill_failure") diagnostics.push(fields?.error);
+      }, error() {}, child() { return this; } },
+    });
+    runtimes.push(runtime);
+    await runtime.start();
+    const control = runtime as unknown as {
+      child: ChildProcessWithoutNullStreams;
+      terminateProcessTree: typeof terminateWindowsProcessTree | undefined;
+    };
+    const first = control.child;
+    const original = control.terminateProcessTree;
+    let checked = false;
+    environment.FAKE_SHUTDOWN_WAIT_EOF = "0";
+    control.terminateProcessTree = (pid, acknowledged, signal) =>
+      terminateWindowsProcessTree(pid, acknowledged, signal, async file => {
+        if (file.endsWith("taskkill.exe")) {
+          expect(acknowledged).toBe(true);
+          if (!exitLast) {
+            const exited = once(first, "exit");
+            first.stdin.end();
+            await exited;
+          }
+          return { code: 128, stdout: "", stderr: `ERROR: The process "${pid}" not found.` };
+        }
+        expect(runtime.hasProcess).toBe(true);
+        expect(runtime.isReady).toBe(false);
+        if (exitLast) {
+          expect(first.exitCode).toBeNull();
+          setImmediate(() => first.stdin.end());
+        }
+        checked = true;
+        return { code: 0, stdout: "confirmed", stderr: "" };
+      });
+    try {
+      await runtime.restart();
+      expect(checked).toBe(true);
+      expect(first.exitCode).toBe(0);
+      expect(control.child).not.toBe(first);
+      expect(runtime.isReady).toBe(true);
+      expect(diagnostics).toHaveLength(1);
+      expect((diagnostics[0] as Error).message).toContain(`ERROR: The process "${first.pid}" not found.`);
+    } finally {
+      if (!first.stdin.destroyed && !first.stdin.writableEnded) first.stdin.end();
+      control.terminateProcessTree = original;
+    }
+  });
   test("an error from a live child preserves ownership until actual exit", async () => {
     const runtime=new ProcessAgentRuntime({command:process.execPath,arguments:[resolve(import.meta.dirname,"fixtures/fake-agent-cli.mjs")],cwd:process.cwd(),environment:process.env,...resourcePaths(process.cwd()),dataRoot:process.cwd(),legacyWorkspace:testWorkspace});
     runtimes.push(runtime);await runtime.start();
@@ -252,22 +308,33 @@ describe("ProcessAgentRuntime", () => {
     const fixture = resolve(import.meta.dirname, "fixtures/fake-agent-cli.mjs");
     const root = mkdtempSync(join(tmpdir(), "lxe-agent-permission-"));
     temporaryRoots.push(root);
-    const permissionPath = join(root, "permissions.json");
+    const permissionPath = join(root, "permissions.jsonl");
     const runtime = new ProcessAgentRuntime({
       command: process.execPath,
       arguments: [fixture],
       cwd: process.cwd(),
       environment: { ...process.env, FAKE_SKILL_PERMISSION_PATH: permissionPath },
+      knownSkillTypes: () => ["default", "amazon_fba"],
       ...resourcePaths(process.cwd()),
       dataRoot: root,
       legacyWorkspace: workspaceFor(root),
     });
     runtimes.push(runtime);
 
-    await runtime.start();
-    expect(JSON.parse(readFileSync(permissionPath, "utf8"))).toEqual([]);
-    await runtime.updateSkillPermissions(["amazon_fba", "default", "default"]);
-    expect(JSON.parse(readFileSync(permissionPath, "utf8"))).toEqual(["amazon_fba", "default"]);
+    const starting = runtime.start();
+    await runtime.updateSkillPermissions([], ["default"]);
+    await starting;
+    await runtime.updateSkillPermissions(["amazon_fba", "default", "default"], ["default"]);
+    await runtime.updateSkillPermissions(["default", "amazon_fba"], [" default ", "default"]);
+    await runtime.updateSkillPermissions(["default", "amazon_fba"], []);
+    await runtime.updateSkillPermissions(["default", "amazon_fba"]);
+    expect(readFileSync(permissionPath, "utf8").trim().split("\n").map(line => JSON.parse(line))).toEqual([
+      { allowed_skill_types: [], known_skill_types: ["default", "amazon_fba"] },
+      { allowed_skill_types: [], known_skill_types: ["default"] },
+      { allowed_skill_types: ["amazon_fba", "default"], known_skill_types: ["default"] },
+      { allowed_skill_types: ["default", "amazon_fba"], known_skill_types: [] },
+      { allowed_skill_types: ["default", "amazon_fba"] },
+    ]);
     await runtime.updateManagedLlmCredential({
       provider: "deepseek",
       model: "deepseek-v4-flash",
@@ -458,6 +525,23 @@ test.each([false,true])("parent exit cannot release ownership before tree termin
  }else{
   finish();await termination;expect(runtime.hasProcess).toBe(false);
  }
+});
+
+test.each([{ code: 1, signal: null }, { code: null, signal: "SIGTERM" }])("an abnormal exit cannot clear a failed taskkill ($code, $signal)", async exit => {
+  const { EventEmitter } = await import("node:events");
+  const child = Object.assign(new EventEmitter(), { pid: 424242, exitCode: null, signalCode: null });
+  const runtime = new ProcessAgentRuntime({
+    command: "must-not-start", cwd: process.cwd(), environment: {}, ...resourcePaths(process.cwd()),
+    dataRoot: process.cwd(), legacyWorkspace: testWorkspace,
+  });
+  const failure = new Error("taskkill fixture failure");
+  (runtime as any).child = child;
+  (runtime as any).terminateProcessTree = async () => ({ taskkillError: failure });
+  const termination = (runtime as any).terminateChild(child);
+  child.emit("exit", exit.code, exit.signal);
+  await expect(termination).rejects.toThrow(failure.message);
+  expect(runtime.hasProcess).toBe(true);
+  await expect(runtime.start()).rejects.toThrow(failure.message);
 });
 
 test.each([false, true])("concurrent protocol failures and stop share tree termination (failure=%s)", async fail => {

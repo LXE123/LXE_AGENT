@@ -6,14 +6,16 @@ export interface CompactionBoundary {
   nextId?: string;
 }
 
-/** Capture transcript order before turn grouping or live replacement moves rows. */
+export const isTimelineCompaction = (row: ConversationRow) => row.kind === "compaction" && !row.turnId;
+
+/** Anchor turnless markers before turn grouping or live replacement moves rows. */
 export function compactionBoundaries(rows: readonly ConversationRow[]): CompactionBoundary[] {
   const boundaries: CompactionBoundary[] = [];
   let previousId: string | undefined;
   let pending: CompactionBoundary[] = [];
   const seen = new Set<string>();
   for (const row of rows) {
-    if (row.kind === "compaction") {
+    if (isTimelineCompaction(row)) {
       if (seen.has(row.id)) continue;
       seen.add(row.id);
       const boundary = { row, previousId };

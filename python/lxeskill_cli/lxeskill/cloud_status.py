@@ -34,12 +34,11 @@ def run_cloud_status(arguments):
         result["error"] = {"code": "invalid_arguments", "message": diagnostic(str(exc))}
         return result, 2
     result["data"] = {"server_url": server, "checks": [], "upstream_queried": False}
-    client = CloudClient(server)
     for name, path in (("device_context", CONTEXT_PATH), ("mabang_access", MABANG_PATH)):
         check = {"name": name, "path": path, "ok": False}
         result["data"]["checks"].append(check)
         try:
-            response = query_device_context(client) if name == "device_context" else client.request_json("GET", path)
+            response = query_device_context(server) if name == "device_context" else CloudClient(server).request_json("GET", path)
         except CloudConnectionError as exc:
             if exc.http_status is not None:
                 check["http_status"] = exc.http_status

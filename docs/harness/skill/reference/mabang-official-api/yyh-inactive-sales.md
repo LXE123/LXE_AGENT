@@ -1,18 +1,6 @@
 # YYH-US 停售 MSKU 的近 7 天销量核查
 
-独立脚本 `scripts/check_yyh_inactive_sales.py` 使用马帮官方 `hwc-get-listing` 的 `pStatus=["Inactive"]` 查询停售商品，再与马帮 MSKU Excel 的 `7天销量` 列精确关联。Listing 接口本身不提供该销量字段。
-
-从仓库根运行：
-
-```bash
-uv run --frozen python scripts/check_yyh_inactive_sales.py \
-  --env-file /path/to/data-server.env \
-  --output-dir /path/to/new-validation-directory
-```
-
-默认使用已有浏览器认证服务下载新源表。可用 `--auth-state /path/to/state.json` 显式指定已有 Cookie 快照，凭据只在内存中使用，不复制到输出；也可用 `--source-xlsx /path/to/202609071111-Amazon-YYH-US_店铺MSKU数据.xlsx` 检查指定历史表。后者依然查询当前 Listing，两个数据时间分别记录，不视为同一历史截点。
-
-输出目录必须不存在。脚本写入 `.gitignore`、`summary.json`、`details.csv`、源表副本及脱敏官方响应。发生接口、分页或范围错误时退出非零并保存 `error.json`，不生成成功结论。不会修改正式备货参数，也不会覆盖已有源表或报表。
+2026 年 9 月的核查通过马帮 `hwc-get-listing` 的 `pStatus=["Inactive"]` 取得停售商品，再与 MSKU 源表的 `7天销量` 列关联。以下保留当时的判断规则和实测结果。
 
 ## 判断规则
 
@@ -31,5 +19,3 @@ uv run --frozen python scripts/check_yyh_inactive_sales.py \
 此前报错的 `Amazon.Found.B0CBMS5WT4` 与 `Amazon.Found.B0CCYC9R71` 本轮均为停售，近 7 天销量均为 0，不能据此推断其他停售商品也没有销量。
 
 本机证据目录：`outputs/yyh-inactive-sales-20260907-check1/`。另以源表 XLSX 内部 XML 独立核对全部 927 条已匹配记录的 MSKU、ASIN 和销量，结果一致。
-
-定向测试：`uv run --frozen pytest python/lxeskill_cli/tests/test_yyh_inactive_sales.py`，覆盖分页、跨店铺/站点、非停售混入、缺失值、重复冲突、无本地 SKU、跨 ASIN、空结果和 CSV 空值保留。

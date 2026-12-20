@@ -7,7 +7,6 @@ from decimal import Decimal, InvalidOperation, ROUND_UP
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 from typing import Mapping
@@ -17,6 +16,10 @@ from openpyxl.formula.translate import Translator
 from openpyxl.worksheet.formula import ArrayFormula
 
 from services.yacang.errors import safe_remote_detail
+from shared.filesystem import (
+    copy_file, display_path, display_path_errors, ensure_dir, filesystem_path, open_file,
+    resolve_display_path,
+)
 from shared.office.execution import run_kit_bounded
 
 from .asset_contract import (
@@ -50,13 +53,14 @@ def _office_diagnostic(value: object) -> str:
     return safe_remote_detail(value, secrets=secrets, limit=2000)
 
 
+@display_path_errors()
 def recalculate_with_office(
     input_path: str | Path, output_path: str | Path, *, timeout_seconds: float = 300
 ) -> None:
     """Use the host's managed LibreOffice Kit through the existing launcher."""
-    source = Path(input_path)
-    output = Path(output_path)
-    if source.resolve() == output.resolve():
+    source = display_path(input_path)
+    output = display_path(output_path)
+    if resolve_display_path(source) == resolve_display_path(output):
         raise WorkbookGenerationError("Office 重算的输入与输出路径不能相同")
     arguments = [
         "recalculate",
@@ -77,7 +81,8 @@ def recalculate_with_office(
     if result.returncode != 0:
         detail = _office_diagnostic(result.stderr or result.stdout or "无诊断输出")
         raise WorkbookGenerationError(f"Office 重算失败（退出码 {result.returncode}）: {detail}")
-    if not output.is_file() or output.stat().st_size == 0:
+    fs_output = filesystem_path(output)
+    if not fs_output.is_file() or fs_output.stat().st_size == 0:
         raise WorkbookGenerationError(
             f"Office 报告成功但没有生成有效文件: {output}；输出: {_office_diagnostic(result.stdout)}"
         )
@@ -296,8 +301,10 @@ def validate_recalculated_workbook(
     values = None
     skeleton = None
     try:
-        formulas = load_workbook(path, data_only=False)
-        values = load_workbook(path, data_only=True)
+        with open_file(path) as source:
+            formulas = load_workbook(source, data_only=False)
+            source.seek(0)
+            values = load_workbook(source, data_only=True)
         skeleton = _load_skeleton()
     except Exception as exc:
         for workbook in (formulas, values, skeleton):
@@ -470,6 +477,7 @@ def validate_recalculated_workbook(
         skeleton.close()
 
 
+@display_path_errors()
 def generate_vietnam_workbook(
     output_path: str | Path,
     *,
@@ -479,18 +487,19 @@ def generate_vietnam_workbook(
     parameters: Mapping[str, SkuParameters],
 ) -> Path:
     """Validate current results, then preserve the user's four operational tabs."""
-    output = Path(output_path)
-    if os.path.lexists(output):
+    output = display_path(output_path)
+    fs_output = filesystem_path(output)
+    if os.path.lexists(fs_output):
         raise FileExistsError(output)
     current_config = config if config is not None else RecommendationConfig()
     validate_sku_parameter_values(parameters, allow_empty=True)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(prefix=".vietnam-workbook-", dir=output.parent) as directory:
+    ensure_dir(output.parent)
+    with TemporaryDirectory(prefix=".vietnam-workbook-", dir=fs_output.parent) as directory:
         stage = Path(directory)
         draft = stage / "draft.xlsx"
         recalculated = stage / "recalculated.xlsx"
         template_snapshot = stage / "business-template.xlsx"
-        shutil.copyfile(template, template_snapshot)
+        copy_file(template, template_snapshot)
         write_vietnam_workbook(draft, sources, parameters, current_config, allow_empty_map=True)
         recalculate_with_office(draft, recalculated)
         validate_recalculated_workbook(
@@ -499,7 +508,7 @@ def generate_vietnam_workbook(
         )
         complete = stage / "complete.xlsx"
         combine_full_workbook(template_snapshot, recalculated, complete)
-        os.link(complete, output)
+        os.link(complete, fs_output)
     return output
 
 

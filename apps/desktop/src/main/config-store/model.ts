@@ -47,6 +47,8 @@ export interface DesktopConfig {
   llm: {
     provider: DesktopModelProvider;
     credential_source: CredentialSource;
+    chat_source_selected?: boolean;
+    media_sources?: import("@lxe/desktop-protocol").MediaSources;
     last_local_provider: DesktopModelProvider;
     managed_target: ManagedLlmTarget;
     profiles: Record<DesktopModelProvider, {
@@ -96,6 +98,8 @@ export interface DesktopSecrets {
   data_server_api_key: string;
   cloud_identity_candidate: string;
   cloud_permission_snapshot: DesktopCloudPermissionSnapshot | null;
+  cloud_permission_checked: boolean;
+  cloud_account_session_digest?: string;
   cloud_observed_device: DesktopObservedDevice | null;
   cloud_wireguard: WireGuardTunnelConfiguration | null;
   managed_llm_credential: ManagedLlmCredential | null;
@@ -170,6 +174,7 @@ const DEFAULT_SECRETS: DesktopSecrets = {
   data_server_api_key: "",
   cloud_identity_candidate: "",
   cloud_permission_snapshot: null,
+  cloud_permission_checked: false,
   cloud_observed_device: null,
   cloud_wireguard: null,
   managed_llm_credential: null,
@@ -266,9 +271,19 @@ export const parseSettings = (
   const llm = objectValue(value.llm);
   assertOnlyFields(
     llm,
-    ["provider", "credential_source", "last_local_provider", "managed_target", "profiles"],
+    ["provider", "credential_source", "last_local_provider", "managed_target", "profiles", "media_sources", "chat_source_selected"],
     "settings.llm",
   );
+  if (llm.chat_source_selected !== undefined && typeof llm.chat_source_selected !== "boolean") {
+    throw new Error("Invalid chat source selection");
+  }
+  if (llm.media_sources !== undefined) {
+    const sources = objectValue(llm.media_sources);
+    assertOnlyFields(sources, ["image", "openai_image", "video"], "settings.llm.media_sources");
+    if (sources !== llm.media_sources || Object.values(sources).some(v => v !== "local" && v !== "cloud")) {
+      throw new Error("Invalid media credential source");
+    }
+  }
   assertFieldTypes(llm, { provider: "string" }, "settings.llm");
   if (value.schema_version !== 4) {
     assertFieldTypes(llm, { credential_source: "string", last_local_provider: "string" }, "settings.llm");
@@ -415,6 +430,8 @@ export const parseConfig = (
     llm: {
       provider: normalizedProvider,
       credential_source: credentialSource,
+      ...(rawLlm.chat_source_selected === true ? { chat_source_selected: true } : {}),
+      ...(rawLlm.media_sources ? { media_sources: rawLlm.media_sources as NonNullable<DesktopConfig["llm"]["media_sources"]> } : {}),
       last_local_provider: lastLocalProvider,
       managed_target: (() => {
         const target = objectValue(rawLlm.managed_target);
@@ -507,6 +524,10 @@ export const parseSecrets = (raw: unknown): DesktopSecrets => {
     cloud_permission_snapshot: parseStoredDevicePermission(
       value.cloud_permission_snapshot,
     ),
+    cloud_account_session_digest: text(value.cloud_account_session_digest),
+    // Older clients kept the observed identity after discarding revoked grants.
+    cloud_permission_checked: value.cloud_permission_checked === true
+      || value.cloud_permission_snapshot != null || value.cloud_observed_device != null,
     cloud_observed_device: parseObservedDevice(value.cloud_observed_device),
     managed_llm_owner: parseObservedDevice(value.managed_llm_owner),
     managed_llm_verified_at: typeof value.managed_llm_verified_at === "number" && Number.isSafeInteger(value.managed_llm_verified_at) && value.managed_llm_verified_at >= 0 ? value.managed_llm_verified_at : 0,

@@ -3,8 +3,9 @@
 ## 当前流程
 
 继续下载马帮完整 MSKU XLSX，MSKU 与本地 SKU 的绑定采用原表。下载阶段去重本地 SKU，
-每批最多 50 个请求 `stock-skus/search`；精确命中的是普通库存 SKU。未命中项用 4 个工作协程
-查询 `combo-skus/search`，同一 SKU 的分页串行读取并精确匹配。
+每批最多 50 个请求 `stock-skus/search`，精确命中的是普通库存 SKU。其余按每批最多 20 个查询
+`combo-skus/search`，统一传 JSON 数组 `comboSkuList`，单个 SKU 也放入数组。最多 4 批并发，每批按页读取。
+`data.data` 中的记录按返回的 `comboSku` 匹配，完整读完该批分页后确定未命中项。
 
 两边都完整查询成功但未命中时，明确保存未核验结果，对应 MSKU 保留在源表和全量销量分析，
 在库存异常页写明原因，并由核验标识排除备货。API、分页、组件错误仍失败，不视为未命中。

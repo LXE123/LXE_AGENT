@@ -2,9 +2,10 @@ import { projectWorkspaceData, workspaceRemoved } from "../../api/workspace-memb
 import { projectSessionData } from "../../api/session-titles";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { DashboardRpcResult, DesktopConversationActivityPayload, DesktopInputAttachmentPayload, SkillPayload } from "@lxe/desktop-protocol";
+import type { DashboardRpcResult, DesktopConversationActivityPayload, DesktopInputAttachmentPayload, SkillPayload, TeamUseRequest } from "@lxe/desktop-protocol";
 import type { SessionPayload } from "../../api/payloads";
-import type { DashboardSection } from "../../shared/navigation";
+import { workbenchTaskView, type DashboardSection, type Navigate } from "../../shared/navigation";
+import { useChangeCompanion } from "../../shared/companions";
 import { useUiText } from "../../shared/i18n";
 import { dashboardQueryKeys } from "../../api/query-keys";
 import { sessionActions } from "../../api/session-actions";
@@ -19,6 +20,7 @@ import { moveConversationAttachments, forgetConversationAttachments } from "./at
 import { forgetComposerEditor } from "./ReferenceComposer";
 import { forgetPreviewSession } from "../file-preview/reading-state";
 import type { SkillConversationAction } from "../skills/user-view";
+import { sessionWaitingStates } from "./session-waiting";
 
 // Event handlers keep their latest closure without invalidating the sidebar on stream ticks.
 function useLatestCallback<A extends unknown[], R>(callback: (...args: A) => R) {
@@ -27,15 +29,16 @@ function useLatestCallback<A extends unknown[], R>(callback: (...args: A) => R) 
   return useCallback((...args: A) => latest.current(...args), []);
 }
 
-export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRuntimeReady, defaultDirectory, onEnterSessions, onOpenSearch, onError }: {
+export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRuntimeReady, defaultDirectory, navigate, onOpenSearch, onError }: {
   activeSection: DashboardSection;
   runtimeReady: boolean;
   defaultDirectory: string;
-  onEnterSessions: () => void;
+  navigate: Navigate;
   onOpenSearch: () => void;
   onError: (message: string) => void;
 }) {
   const t = useUiText();
+  const changeCompanion = useChangeCompanion();
   const queryClient = useQueryClient();
   const [renamingSession, setRenamingSession] = useState<SessionPayload | null>(null);
   const [query, setQuery] = useState("");
@@ -43,7 +46,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
   const [selectedSessionId, updateSelectedSessionId] = useState("");
   const [conversationDisplay] = useState(() => new ConversationDisplayController());
   const setSelectedSessionId = (id: string) => { workspaceSelectionRevision.current++; conversationDisplay.select(id); updateSelectedSessionId(id); };
-  const [newConversation, setNewConversation] = useState(false);
+  const [newConversation, setNewConversation] = useState(true);
   const [blankSession, setBlankSession] = useState<SessionPayload | null>(null);
   useConversationEntry(conversationDisplay, selectedSessionId, activeSection === "sessions");
   const [sessionSearchOpen, setSessionSearchOpen] = useState(false);
@@ -52,7 +55,6 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
   const workspacesQuery = useSessionWorkspacesQuery(dashboardRuntimeReady);
   const [expandedWorkspaces, setWorkspaceExpanded] = useWorkspaceExpanded(workspacesQuery.data?.items ?? [], workspacesQuery.isSuccess);
   const workspaceSelectionRevision = useRef(0);
-  const creatingSession = useRef(0);
   const deferredNewWorkspace = useRef<string | undefined>(undefined);
   useLayoutEffect(() => { workspaceSelectionRevision.current++; }, [activeSection]);
   const sessionDetailQuery = useSessionConversationQuery(
@@ -66,10 +68,10 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
   );
   const sessions = useMemo(() => flattenSessionPages(sessionsQuery.data?.pages), [sessionsQuery.data?.pages]);
   const questionsQuery = useUserQuestionsQuery(dashboardRuntimeReady, selectedSessionId);
-  const pendingQuestions = dashboardRuntimeReady ? questionsQuery.data?.items ?? [] : [];
+  const pendingQuestions = dashboardRuntimeReady ? questionsQuery.data?.items : undefined;
   const approvalsQuery = useApprovalsQuery(dashboardRuntimeReady, selectedSessionId);
-  const pendingApprovals = dashboardRuntimeReady ? approvalsQuery.data?.items ?? [] : [];
-  const waitingSessionIds = new Set([...pendingQuestions, ...pendingApprovals].map(q => q.session_id));
+  const pendingApprovals = dashboardRuntimeReady ? approvalsQuery.data?.items : undefined;
+  const waitingStates = useMemo(() => sessionWaitingStates(pendingQuestions, pendingApprovals), [pendingQuestions, pendingApprovals]);
   const sessionStatuses=useSessionStatus(sessions.items.map(session=>session.session_id),dashboardRuntimeReady,sessionDetailQuery.display,activeSection==="sessions"&&!newConversation);
 
   useEffect(() => {
@@ -89,16 +91,10 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
     setSessionSearchFocusKey((current) => current + 1);
   }
 
-  // Keep the focused conversation populated by default.
-  useEffect(() => {
-    if (activeSection === "sessions" && !newConversation && !selectedSessionId && !creatingSession.current && sessions.items.length > 0) {
-      setSelectedSessionId(sessions.items[0].session_id);
-    }
-  }, [activeSection, newConversation, selectedSessionId, sessions.items]);
-
   function openSession(session: SessionPayload) {
+    changeCompanion({ type: "enter", id: session.session_id, origin: "resume" });
     setWorkspaceExpanded(session.workspace_id ?? UNGROUPED_WORKSPACE, true);
-    onEnterSessions();
+    navigate("sessions");
     setSelectedSessionId(session.session_id);
     setNewConversation(session.blank === true);
   }
@@ -125,39 +121,38 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
     if (!target) throw new Error(t.workspaces.required);
     const revision = ++workspaceSelectionRevision.current;
     const before = conversationDisplay.getSnapshot().viewKey;
-    creatingSession.current++;
-    let session: SessionPayload;
-    try { session = await sessionActions.create(target); }
-    finally { creatingSession.current--; }
+    const session = await sessionActions.create(target);
     if (workspaceRemoved(target) || revision !== workspaceSelectionRevision.current || before !== conversationDisplay.getSnapshot().viewKey) return;
     if (carry) {
       const move = prepareDraftMove(before, session.session_id);
       moveConversationAttachments(before, session.session_id);
       move();
     }
+    changeCompanion({ type: "enter", id: session.session_id, origin: carry ? "carry" : "create" });
     setBlankSession(session);
     setWorkspaceExpanded(session.workspace_id ?? UNGROUPED_WORKSPACE, true);
-    onEnterSessions();
+    navigate("sessions");
     setSelectedSessionId(session.session_id); setNewConversation(true);
     return session;
   }
   function startNewConversation(workspaceId?: string): void {
     if (!dashboardRuntimeReady || !workspacesQuery.isSuccess) {
       deferredNewWorkspace.current = workspaceId ?? "";
-      onEnterSessions();
+      navigate("sessions");
       setSelectedSessionId(""); setNewConversation(true);
       return;
     }
     let target: string | undefined;
     try { target = newWorkspaceId(workspaceId); } catch (cause) { onError(queryError(cause)); return; }
     if (!target) {
-      onEnterSessions(); setSelectedSessionId(""); setNewConversation(true); setBlankSession(null);
+      navigate("sessions"); setSelectedSessionId(""); setNewConversation(true); setBlankSession(null);
       return;
     }
     void enterNewConversation(target).catch(cause => onError(queryError(cause)));
   }
+  // The start page and an explicitly deferred draft both need a workspace-backed blank.
   useEffect(() => {
-    if (!dashboardRuntimeReady || activeSection !== "sessions" || !newConversation || selectedSessionId || deferredNewWorkspace.current === undefined || !workspacesQuery.isSuccess) return;
+    if (!dashboardRuntimeReady || activeSection !== "sessions" || !newConversation || selectedSessionId || !workspacesQuery.isSuccess) return;
     const workspaceId = deferredNewWorkspace.current;
     deferredNewWorkspace.current = undefined;
     try {
@@ -166,7 +161,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
     } catch (cause) { onError(queryError(cause)); }
   }, [dashboardRuntimeReady, activeSection, newConversation, selectedSessionId, workspacesQuery.isSuccess]);
 
-  async function chooseWorkspace(newDraft: boolean): Promise<void> {
+  async function chooseConversationWorkspace(): Promise<void> {
     const revision = ++workspaceSelectionRevision.current;
     const before = conversationDisplay.getSnapshot().viewKey;
     const stillCurrent = () => revision === workspaceSelectionRevision.current && conversationDisplay.getSnapshot().viewKey === before;
@@ -180,7 +175,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
       current => ({ items: [...(current?.items ?? []).filter(item => item.workspace_id !== workspace.workspace_id), workspace] }),
     );
     if (!stillCurrent()) return;
-    await enterNewConversation(workspace.workspace_id, !newDraft);
+    await enterNewConversation(workspace.workspace_id, true);
   }
 
   async function renameWorkspace(workspaceId: string, display_name: string): Promise<void> {
@@ -216,23 +211,29 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
   async function startSkillConversation(action: SkillConversationAction, skill?: Pick<SkillPayload, "name">) {
     try { await writeSkillDraft(action, skill); } catch (cause) { onError(queryError(cause)); }
   }
-  const writeSkillDraftRef = useRef(writeSkillDraft);
-  writeSkillDraftRef.current = writeSkillDraft;
-  // 「开始使用」 on a team catalog card writes the same draft as the Skills page's use button,
-  // then reports back so the card shows a real failure instead of a silent no-op.
+  const launchTeamSkill = useLatestCallback(async ({ name, taskId }: TeamUseRequest) => {
+    if (taskId === undefined) {
+      await writeSkillDraft("use", { name }, true);
+      return;
+    }
+    // Don't initialize a form from a cached definition that predates the local install.
+    queryClient.removeQueries({ queryKey: dashboardQueryKeys.skills.list, exact: true, type: "inactive" });
+    navigate("workbench", workbenchTaskView(name, taskId));
+  });
   useEffect(() => {
     const desktop = window.lxe?.desktop;
-    return desktop?.onTeamSkillUse?.(({ requestId, name }) => {
-      void writeSkillDraftRef.current("use", { name }, true)
+    return desktop?.onTeamSkillUse?.(request => {
+      const { requestId } = request;
+      void launchTeamSkill(request)
         .then(() => desktop.teamSkillUseResult(requestId), cause => desktop.teamSkillUseResult(requestId, queryError(cause)))
         .catch(cause => console.error("Failed to report a team skill use result", cause));
     });
-  }, []);
+  }, [launchTeamSkill]);
 
   async function sendConversation(text: string, attachments: DesktopInputAttachmentPayload[]): Promise<void> {
     if (!selectedSessionId) throw new Error(t.workspaces.required);
     const { result, ticket, selected } = await sendConversationMessage(conversationDisplay, text, attachments,
-      sessionActions.send);
+      input => sessionActions.send(input, t.models));
     queryClient.setQueryData<DesktopConversationActivityPayload>(
       dashboardQueryKeys.sessions.activity(result.session_id),
       current => acknowledgeConversationSend(current, result, ticket.message),
@@ -281,6 +282,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
 
   async function deleteSession(session: SessionPayload): Promise<void> {
     await sessionActions.delete(session.session_id);
+    changeCompanion({ type: "forget", id: session.session_id });
     forgetPreviewSession(session.session_id); forgetComposerEditor(session.session_id);
     forgetConversationAttachments(session.session_id);
     writeQuotes(session.session_id, []);
@@ -291,26 +293,26 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
     await queryClient.invalidateQueries({ queryKey: dashboardQueryKeys.sessions.lists });
   }
 
-  async function openConversationFile(artifactId: string): Promise<void> {
+  const openConversationFile = useCallback(async (artifactId: string): Promise<void> => {
     if (!selectedSessionId) return;
     const result = await sessionActions.openFile(selectedSessionId, artifactId);
     // The operating system's own message is the only useful thing to show here.
     if (!result.opened) throw new Error(result.error);
-  }
+  }, [selectedSessionId]);
 
-  async function revealConversationFile(artifactId: string): Promise<void> {
+  const revealConversationFile = useCallback(async (artifactId: string): Promise<void> => {
     if (!selectedSessionId) return;
     const result = await sessionActions.revealFile(selectedSessionId, artifactId);
     // Only the filesystem's own text reaches here; a reveal past that point
     // has nothing to report either way.
     if (!result.revealed) throw new Error(result.error);
-  }
+  }, [selectedSessionId]);
 
-  async function openConversationAttachment(attachmentId: string): Promise<void> {
+  const openConversationAttachment = useCallback(async (attachmentId: string): Promise<void> => {
     if (!selectedSessionId) return;
     const result = await sessionActions.openAttachment(selectedSessionId, attachmentId);
     if (!result.opened) throw new Error(result.error);
-  }
+  }, [selectedSessionId]);
 
   const sessionDetail = sessionDetailQuery.data ?? null;
 
@@ -326,7 +328,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
     const renameKey = (event: KeyboardEvent) => {
       const primary = /Mac|iPhone|iPad/.test(navigator.platform) ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
       if (event.code !== "KeyG" || !primary || !event.altKey || event.shiftKey || event.repeat || event.isComposing
-        || document.querySelector("[role='dialog'][aria-modal='true']")) return;
+        || document.querySelector("dialog:modal")) return;
       event.preventDefault(); setRenamingSession(selectedSession);
     };
     window.addEventListener("keydown", renameKey);
@@ -362,7 +364,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
       workspacesLoading: dashboardRuntimeReady && workspacesQuery.isPending,
       sessions: sessions.items,
       statuses: sessionStatuses.items,
-      waitingSessionIds,
+      waitingStates,
       statusUnavailable: !sessionStatuses.ready,
       statusError: sessionStatuses.error,
       query,
@@ -378,9 +380,10 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
     } as const,
     conversation: {
       forking,
-      question: newConversation ? undefined : pendingQuestions.find(q => q.session_id === selectedSessionId),
-      approvals: pendingApprovals.filter(request => request.session_id === selectedSessionId),
+      question: newConversation ? undefined : pendingQuestions?.find(q => q.session_id === selectedSessionId),
+      approvals: pendingApprovals?.filter(request => request.session_id === selectedSessionId) ?? [],
       fallbackSession: selectedSession,
+      permissionMode: sessionDetailQuery.permissionMode,
       detail: sessionDetail,
       activity: conversationActivity,
       newConversation,
@@ -404,11 +407,10 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
       cancelSessionRename: () => setRenamingSession(null),
       openConversationFile, revealConversationFile, openConversationAttachment,
       openSearch: handleSessionSearchToggle,
-      changeSearch: (value: string) => setQuery(value),
+      changeSearch: setQuery,
       expandWorkspace: (id: string, expanded: boolean) => setWorkspaceExpanded(id, expanded),
       retryWorkspaces: () => { void workspacesQuery.refetch(); },
-      chooseNewWorkspace: () => { void chooseWorkspace(true).catch(cause => onError(queryError(cause))); },
-      chooseConversationWorkspace: () => chooseWorkspace(false),
+      chooseConversationWorkspace,
       switchConversationWorkspace: (id: string) => { void enterNewConversation(id, true).catch(cause => onError(queryError(cause))); },
       questionAnswered: () => { void questionsQuery.refetch(); },
       approvalChanged: () => { void approvalsQuery.refetch(); },

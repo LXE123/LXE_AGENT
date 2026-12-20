@@ -6,7 +6,7 @@ import { ConversationDisplayController } from "../../../src/features/sessions/di
 
 afterEach(() => { setDashboardTransportForTests(); clearSessionTitles(); });
 const session = (title: string, version: number, id = "rename-test") => ({ session_id: id, title, title_version: version, title_source: "user" } as SessionPayload);
-const detail = (row: SessionPayload) => ({ session: row, messages: [], messages_page: { group_cursors: [], total: 0, limit: 10, fetched_at: 1,
+const detail = (row: SessionPayload) => ({ session: row, items: [], turns: [], messages_page: { group_cursors: [], total: 0, limit: 10, fetched_at: 1,
   oldest_cursor: null, newest_cursor: null, previous_cursor: null, next_cursor: null, has_previous: false, has_next: false } } as unknown as SessionDetailPayload);
 
 test("late list and detail replies cannot overwrite a successful rename", async () => {

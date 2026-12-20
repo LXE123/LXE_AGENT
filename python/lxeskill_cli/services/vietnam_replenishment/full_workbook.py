@@ -17,6 +17,7 @@ from zipfile import BadZipFile, ZipFile
 
 from openpyxl import load_workbook
 
+from shared.filesystem import display_path, display_path_errors, ensure_dir, filesystem_path, open_file, remove_file
 
 MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -43,11 +44,12 @@ def _date_system(archive: ZipFile) -> str:
     return "1904" if flag in ("1", "true") else "1900"
 
 
+@display_path_errors()
 def validate_full_template(path: str | Path) -> None:
     """Check that a stored template can supply inputs and preserve four tabs."""
-    source = Path(path)
+    source = filesystem_path(path)
     if source.suffix.lower() != ".xlsx" or not source.is_file():
-        raise FullWorkbookError(f"越南备货模板必须是现有的 .xlsx 文件: {source}")
+        raise FullWorkbookError(f"越南备货模板必须是现有的 .xlsx 文件: {display_path(path)}")
     if source.stat().st_size > 40 * 1024 * 1024:
         raise FullWorkbookError("越南备货模板超过 40 MiB")
     try:
@@ -368,13 +370,14 @@ def _workbook_xml(data: bytes, row_count: int) -> bytes:
         return workbook.toxml(encoding="utf-8")
 
 
+@display_path_errors()
 def combine_full_workbook(template_path: str | Path, current_path: str | Path, output_path: str | Path) -> None:
     """Keep four original worksheet parts byte-for-byte and replace the five calculated parts."""
-    destination = Path(output_path)
+    destination = filesystem_path(output_path)
     if os.path.lexists(destination):
-        raise FileExistsError(destination)
+        raise FileExistsError(display_path(output_path))
     try:
-        with ZipFile(template_path) as template, ZipFile(current_path) as current:
+        with ZipFile(filesystem_path(template_path)) as template, ZipFile(filesystem_path(current_path)) as current:
             template_dates, current_dates = _date_system(template), _date_system(current)
             if template_dates != current_dates:
                 raise FullWorkbookError(
@@ -406,10 +409,10 @@ def combine_full_workbook(template_path: str | Path, current_path: str | Path, o
             dimension = first.find(f"{{{MAIN}}}dimension")
             row_count = int((dimension.attrib["ref"] if dimension is not None else "A1").split(":")[-1].lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
             replacements["xl/workbook.xml"] = _workbook_xml(template.read("xl/workbook.xml"), row_count)
-            destination.parent.mkdir(parents=True, exist_ok=True)
+            ensure_dir(destination.parent)
             created = False
             try:
-                with destination.open("xb") as handle:
+                with open_file(destination, "xb") as handle:
                     created = True
                     with ZipFile(handle, "w") as output:
                         output.comment = template.comment
@@ -438,7 +441,7 @@ def combine_full_workbook(template_path: str | Path, current_path: str | Path, o
                     raise FullWorkbookError(f"九表成品不可读: {type(exc).__name__}: {exc}") from exc
             except BaseException:
                 if created:
-                    destination.unlink(missing_ok=True)
+                    remove_file(destination)
                 raise
     except (KeyError, ET.ParseError, ValueError) as exc:
         if isinstance(exc, FullWorkbookError):

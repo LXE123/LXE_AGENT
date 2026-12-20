@@ -4,7 +4,7 @@
 
 Electron 模块是面向用户的应用层，也是 LXE_AGENT 的用户交互入口。它提供统一的交互界面，通过 JSON-RPC 2.0 对接 agentcli 的 Agent 能力，通过 lxeskillCLI 暴露的命令调用业务能力。
 
-对话入口将用户消息交给 agentcli，由模型推进任务；工作台和设置等明确的功能入口，由 Electron 调用相应应用服务或 lxeskillCLI 暴露的命令。少数工作台表单（如 FBA 库容报告）把参数拼成提示词，在默认工作区新建普通对话交给 agentcli 执行。Gateway 负责消息接入、会话绑定、任务调度和结果交付。
+对话入口将用户消息交给 agentcli，由模型推进任务；工作台和设置等明确的功能入口，由 Electron 调用相应应用服务或 lxeskillCLI 暴露的命令。工作台「技能任务」按技能自带的 `agents/lxe.yaml` 生成表单，把参数拼成提示词，在默认工作区新建普通对话交给 agentcli 执行。Gateway 负责消息接入、会话绑定、任务调度和结果交付。
 
 ## 1. 界面与交互模块
 
@@ -39,7 +39,7 @@ Dashboard 的 `AppFrame` 统一管理主内容区的边框、四角圆角和外�
 负责连接 agentcli 和 lxeskillCLI，将它们的能力接入桌面应用。
 
 - 启动和管理 agentcli 进程，通过 JSON-RPC 2.0 交换请求、响应和事件。
-- Electron 通过 lxeskillCLI 暴露的命令调用业务能力，例如工作台操作、业务设置和媒体处理。
+- Electron 通过 lxeskillCLI 暴露的命令调用业务能力，例如读取 FBA 模版与数据源、调整亚马逊备货旺季加成。
 - 为子进程配置工作目录、环境变量和数据路径。
 - 检查运行环境与依赖状态，处理进程退出、调用错误和诊断信息。
 

@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { IconButton } from "../../shared/ui/button";
+import { useEffect, type ReactNode } from "react";
 import { SessionRenameDialog } from "./session-rename";
 import { PanelLeft, Search } from "lucide-react";
 import { useUiText } from "../../shared/i18n";
@@ -9,45 +10,47 @@ import { useSidebarScrollbar } from "./use-sidebar-scrollbar";
 import "./sidebar-theme.css";
 
 type Props = Readonly<{
+  children?: ReactNode;
   sidebar: ReturnType<typeof useThreeStateSidebar>;
   data: SessionWorkspace["sidebar"];
-  actions: Pick<SessionWorkspace["actions"], "openSearch" | "expandWorkspace" | "renameWorkspace" | "deleteWorkspace" | "retryWorkspaces" | "chooseNewWorkspace" | "changeSearch" | "sessionIndex" | "renameSession" | "cancelSessionRename">;
+  actions: Pick<SessionWorkspace["actions"], "openSearch" | "expandWorkspace" | "renameWorkspace" | "deleteWorkspace" | "retryWorkspaces" | "changeSearch" | "sessionIndex" | "renameSession" | "cancelSessionRename">;
 }>;
 
-export function SessionSidebar({ sidebar, data, actions }: Props) {
+export function SessionSidebar({ sidebar, data, actions, children }: Props) {
   const t = useUiText();
+  // Only list inputs cross the memo boundary. In particular, display changes on every stream tick.
+  const {
+    currentBlank, expanded, display, workspaces, defaultDirectory, activeWorkspaceId, enabled,
+    workspaceError, workspacesLoading, renamingSession, ...index
+  } = data;
   const sessionSidebarExpanded = sidebar.expanded;
   const sidebarMode = sidebar.mode;
   const sidebarVisible = sidebar.visible;
   useSidebarScrollbar(sidebar.panelRef, sidebarVisible);
   useEffect(() => {
-    if (!data.renamingSession) return;
+    if (!renamingSession) return;
     sidebar.onTransientInteractionChange(true);
     return () => sidebar.onTransientInteractionChange(false);
-  }, [Boolean(data.renamingSession), sidebar.onTransientInteractionChange]);
+  }, [Boolean(renamingSession), sidebar.onTransientInteractionChange]);
   return <>
-    {data.renamingSession ? <SessionRenameDialog key={data.renamingSession.session_id} session={data.renamingSession} onClose={actions.cancelSessionRename} onRename={actions.renameSession} /> : null}
+    {renamingSession ? <SessionRenameDialog key={renamingSession.session_id} session={renamingSession} onClose={actions.cancelSessionRename} onRename={actions.renameSession} /> : null}
     <div
       hidden={!sidebar.available}
       className={sidebarVisible ? "sidebar-window-controls sidebar-visible" : "sidebar-window-controls"}
       {...sidebar.controlProps}
     >
-      <button
+      <IconButton
+        icon={PanelLeft}
         aria-controls="app-sidebar"
         aria-expanded={sidebarVisible}
-        aria-label={sessionSidebarExpanded ? t.sidebar.collapse : t.sidebar.expand}
+        label={sessionSidebarExpanded ? t.sidebar.collapse : t.sidebar.expand}
         className={
           sidebarVisible
             ? "sidebar-icon-button sidebar-toggle-button is-open"
             : "sidebar-icon-button sidebar-toggle-button"
         }
         onClick={sidebar.toggle}
-        ref={sidebar.toggleRef}
-        title={sessionSidebarExpanded ? t.sidebar.collapse : t.sidebar.expand}
-        type="button"
-      >
-        <PanelLeft size={17} strokeWidth={1.5} aria-hidden="true" />
-      </button>
+        ref={sidebar.toggleRef} />
     </div>
     {sidebar.available && sessionSidebarExpanded ? <button
       className="sidebar-dismiss"
@@ -68,34 +71,38 @@ export function SessionSidebar({ sidebar, data, actions }: Props) {
     >
       <div className="sidebar-list-header">
         <span>{t.app.title}</span>
-        <button
-          aria-label={t.sessions.searchAria}
-          aria-pressed={data.searchOpen}
+        <IconButton
+          icon={Search}
+          label={t.sessions.searchAria}
+          aria-pressed={index.searchOpen}
           className={
-            data.searchOpen
+            index.searchOpen
               ? "sidebar-icon-button sidebar-search-button is-selected"
               : "sidebar-icon-button sidebar-search-button"
           }
-          onClick={actions.openSearch}
-          title={t.sessions.searchAria}
-          type="button"
-        >
-          <Search size={17} />
-        </button>
+          onClick={actions.openSearch} />
       </div>
       <div className="sidebar-session-section">
         <WorkspacesIndex
-          {...data}
+          currentBlank={currentBlank}
+          expanded={expanded}
+          display={display}
+          workspaces={workspaces}
+          defaultDirectory={defaultDirectory}
+          activeWorkspaceId={activeWorkspaceId}
+          enabled={enabled}
+          workspaceError={workspaceError}
+          workspacesLoading={workspacesLoading}
           onExpandedChange={actions.expandWorkspace}
           onRename={actions.renameWorkspace}
           onDeleteWorkspace={actions.deleteWorkspace}
           onRetryWorkspaces={actions.retryWorkspaces}
-          onChoose={actions.chooseNewWorkspace}
-          onQueryChange={actions.changeSearch}
-          {...actions.sessionIndex}
-          onTransientInteractionChange={sidebar.onTransientInteractionChange}
-          visible={sidebarVisible}
-        />
+          index={{
+            ...index, ...actions.sessionIndex, embedded: true, visible: sidebarVisible,
+            onQueryChange: actions.changeSearch,
+            onTransientInteractionChange: sidebar.onTransientInteractionChange,
+          }}
+        >{children}</WorkspacesIndex>
       </div>
     </aside>
   </>;

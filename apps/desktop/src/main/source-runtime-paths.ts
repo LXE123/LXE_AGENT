@@ -16,7 +16,6 @@ export function sourceRuntimePaths(sourceRoot: string, platform: NodeJS.Platform
     officeRoot,
     officeCli: path.join(officeRoot, "node_modules", "@deepseek-ai", "libreoffice-kit", "lib", "cli.js"),
     toolsRoot,
-    exifTool: path.join(toolsRoot, "exiftool", platform === "win32" ? "exiftool.exe" : "exiftool"),
     fd: path.join(toolsRoot, platform === "win32" ? "fd.exe" : "fd"),
     sandboxRoot,
     sandboxRunner: path.join(sandboxRoot, "runner.mjs"),

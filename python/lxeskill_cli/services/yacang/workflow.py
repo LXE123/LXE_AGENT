@@ -7,7 +7,7 @@ import os
 from zoneinfo import ZoneInfo
 from openpyxl import load_workbook
 from shared.datasets import dataset_dir
-from shared.filesystem import display_path, filesystem_path
+from shared.filesystem import ensure_dir, open_file, remove_file, replace_path, resolve_display_path
 from .client import YacangClient
 from .auth_state import YacangAuthState
 from .contracts import Credentials, REPORTS, WAREHOUSES, normalize, tasks_for, task_key, export_parameters
@@ -25,7 +25,7 @@ def validate(path, task, diagnostic):
         count = validate_inventory_list_workbook(path, warehouse_code=task['warehouse'], diagnostic=diagnostic)
     else:
         count = validate_warehouse_products_workbook(path, diagnostic=diagnostic)
-    with filesystem_path(path).open("rb") as source:
+    with open_file(path, "rb") as source:
         wb = load_workbook(source, read_only=True)
         try:
             return {'row_count': count, 'sheet_names': wb.sheetnames}
@@ -49,8 +49,8 @@ def run(arguments, *, require_fresh=False):
         client = YacangClient(credentials, state)
         client.token = auth_state.session()
         client.secrets.append(client.token)
-        folder = filesystem_path(dataset_dir("yacang_exports", credentials.account_id, uuid.uuid4().hex))
-        folder.mkdir(parents=True, exist_ok=False)
+        folder = ensure_dir(dataset_dir("yacang_exports", credentials.account_id[:12], uuid.uuid4().hex[:12]),
+                            exist_ok=False)
         for task in tasks:
             spec = {k: task[k] for k in ('report', 'warehouse', 'created_date')}
             key = task_key(credentials.account_id, spec)
@@ -87,8 +87,8 @@ def run(arguments, *, require_fresh=False):
                     metadata = validate(temporary, spec, client.diagnostic)
                     if spec['report'] == 'inventory-sales':
                         remove_inventory_sales_creation_date(temporary)
-                    temporary.replace(target)
-                    artifact = {**spec, **metadata, 'filters': export_parameters(spec), 'path': str(display_path(target.resolve())), 'filename': filename,
+                    replace_path(temporary, target)
+                    artifact = {**spec, **metadata, 'filters': export_parameters(spec), 'path': str(resolve_display_path(target)), 'filename': filename,
                                 'source': 'yacang', 'notice': '没有数据行' if metadata['row_count'] == 0 else ''}
                     artifacts.append(artifact)
                     task.update(status='completed', artifact_path=artifact['path'], row_count=metadata['row_count'])
@@ -101,7 +101,7 @@ def run(arguments, *, require_fresh=False):
                         error['auth_cleanup_error'] = client.diagnostic(f'{type(cleanup).__name__}: {cleanup}')
                 if temporary is not None:
                     try:
-                        temporary.unlink(missing_ok=True)
+                        remove_file(temporary)
                     except OSError as cleanup:
                         error['cleanup_error'] = client.diagnostic(f'{type(cleanup).__name__}: {cleanup}')
                 task.update(status='failed', error=error)

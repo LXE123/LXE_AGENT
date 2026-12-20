@@ -277,6 +277,28 @@ def test_regenerates_summary_restock_and_contract_from_frozen_snapshot(
     assert _cell(contract_path, "厂家A", "F5") == 4.25
 
 
+def test_original_models_split_one_contract_in_summary_and_restock(monkeypatch, tmp_path):
+    template = tmp_path / "template.xlsx"
+    _write_template(template, ["厂家A"])
+    _output_dirs(monkeypatch, tmp_path)
+    snapshot = _snapshot()
+    details = snapshot["purchase_lines"][0]["allocation_details"]
+    details[1].update(quantity="1", source_contract_model="PG5-42-01")
+    details.append({**details[1], "quantity": "3", "carryover_entry_id": "lot-2",
+                    "source_contract_model": "PG5-42-02"})
+    _fake_snapshot(monkeypatch, snapshot)
+    result = cli.run({"batch_no": BATCH_NO, "contract_template_xlsx": str(template)})
+    assert result["success"], result
+    summary = _rows(Path(result["purchase_summary_xlsx"]), purchase_summary.SUMMARY_SHEET_NAME)
+    restock = _rows(Path(result["restock_xlsx_paths"][0]), restock_workbook.RESTOCK_SHEET_NAME)
+    for rows in (summary, restock):
+        assert [(row["型号"], row["计划发货量"], row["本次采购量"]) for row in rows] == [
+            ("M-1", 6, 6), ("PG5-42-01", 1, 0), ("PG5-42-02", 3, 0),
+        ]
+    assert [row["采购订单号"] for row in restock[1:]] == ["OLD20260101001"] * 2
+    assert _cell(Path(result["contract_xlsx_paths"][0]), "厂家A", "E5") == 6
+
+
 def test_regenerates_multiple_supplier_contracts(monkeypatch, tmp_path: Path) -> None:
     snapshot = _snapshot()
     snapshot["sps"][0]["planned_lines"].append(
@@ -612,3 +634,54 @@ def test_locked_restock_reports_already_regenerated_summary(
     assert result["restock_xlsx_paths"] == []
     assert restock_path.read_bytes() == original
     assert not list(restock_dir.glob(".*.part"))
+
+
+def test_stock_only_keeps_partial_contract_terms_and_writes_files_twice(monkeypatch, tmp_path):
+    first = _allocation(quantity="4", source_kind="carryover")
+    second = {**first, "quantity": "2", "carryover_entry_id": "lot-2", "source_contract_no": "OLD2",
+              "source_contract_model": "PG5-42-01"}
+    third = {**first, "quantity": "4", "carryover_entry_id": "lot-3", "historical_tax_unit_price": "4.25"}
+    line = _purchase_line(purchase_quantity="0", carryover_quantity="10", allocations=[first, second, third])
+    line.update(source_tax_unit_price=None, unit="", tax_rate="")
+    snapshot = _snapshot(purchase_line=line, contracts=[])
+    snapshot.update(inventory_deduction_mode="stock_only", stock_artifact_sources={
+        "carryover-1": {"model_match": "matched", "unit": "条", "tax_rate": "13%", "contract_product_name": "表带"},
+        "lot-2": {"model_match": "ambiguous"},
+        "lot-3": {"model_match": "matched", "unit": "个", "tax_rate": "", "contract_product_name": "配件"},
+    })
+    calls = _fake_snapshot(monkeypatch, snapshot)
+    _output_dirs(monkeypatch, tmp_path)
+    for _ in range(2):
+        result = cli.run({"batch_no": BATCH_NO})
+        assert result["success"], result
+        assert result["artifact_summary"] == {"delivery_count": 1, "restock_count": 1, "contract_count": 0, "deliverable_file_count": 2}
+        assert result["contracts"] == []
+        assert len(result["warnings"]) == 2
+        assert any(SP_NO in msg and "OLD2" in msg and "不唯一" in msg for msg in result["warnings"])
+        stock = _rows(Path(result["restock_xlsx_paths"][0]), restock_workbook.RESTOCK_SHEET_NAME)
+        assert [r["型号"] for r in stock] == ["M-1", "PG5-42-01", "M-1"]
+        assert [(r["采购订单号"], r["原价"], r["留存库存抵扣量"]) for r in stock] == [
+            ("OLD20260101001", 3.75, 4), ("OLD2", 3.75, 2), ("OLD20260101001", 4.25, 4)]
+        assert [r["单位"] for r in stock] == ["条", None, "个"]
+        assert [r["售价"] for r in stock] == [4.74, None, None]
+        assert [r["本次采购量"] for r in stock] == [0, 0, 0]
+        assert [r["总价（原价）"] for r in stock] == [15, 7.5, 17]
+        assert all(r["资料提示"] for r in stock[1:])
+        totals = _rows(Path(result["purchase_summary_xlsx"]), purchase_summary.SUMMARY_SHEET_NAME)
+        assert sum(r["计划发货量"] for r in totals) == 10
+        wb = load_workbook(result["restock_xlsx_paths"][0], data_only=True)
+        try:
+            sheet = wb[restock_workbook.RESTOCK_SHEET_NAME]
+            total = dict(zip((cell.value for cell in sheet[1]), (cell.value for cell in sheet[sheet.max_row])))
+            assert total["总价（售价）"] is None
+            assert total["总价（原价）"] == 39.5
+        finally:
+            wb.close()
+    assert len(calls) == 2  # _fake_snapshot only permits GET.
+
+
+def test_regeneration_requests_missing_template_only_for_new_contracts(monkeypatch):
+    _fake_snapshot(monkeypatch, _snapshot())
+    result = cli.run({"batch_no": BATCH_NO})
+    assert result["error"]["code"] == "input_required"
+    assert result["recovery"]["field"] == "contract_template_xlsx"

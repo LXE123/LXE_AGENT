@@ -6,9 +6,19 @@ import { createInterface } from "node:readline/promises";
 import { VERSION, verifyCandidate, writeJsonAtomic, type ReleaseCandidate } from "./release-candidate";
 
 import { cleanupCandidates } from "./release-retention";
+import { verifyWindowsCi } from "./github-ci";
 import { publishGitHubRelease } from "./github-release";
 
 type Action = "build" | "publish";
+const usage = "Usage: bun scripts/release-windows.ts build [--trust-ci] | publish";
+
+export function parseReleaseArgs([action, ...flags]: string[]): { action: Action; trustCi: boolean } {
+  if (flags[0] === "--") flags.shift();
+  if (action === "build" && flags.length === 1 && flags[0] === "--trust-ci") return { action, trustCi: true };
+  if ((action === "build" || action === "publish") && !flags.length) return { action, trustCi: false };
+  throw new Error(usage);
+}
+
 interface Source { commit: string; dirty: boolean }
 interface Current {
   schema_version: 1; status: "building" | "failed" | "ready";
@@ -17,6 +27,8 @@ interface Current {
 export interface WorkflowPorts {
   root: string;
   platform?: string; arch?: string;
+  trustCi?: boolean;
+  verifyWindowsCi?: (commit: string) => Promise<{ url?: string }>;
   source?: () => Source;
   run?: (command: string[], environment: Record<string, string>) => Promise<void>;
   interactive?: boolean;
@@ -25,6 +37,7 @@ export interface WorkflowPorts {
   githubRelease?: (candidate: ReleaseCandidate) => string | Promise<string>;
 }
 export async function runWorkflow(action: Action, ports: WorkflowPorts): Promise<void> {
+  if (action === "publish" && ports.trustCi) throw new Error(usage);
   if ((ports.platform ?? process.platform) !== "win32" || (ports.arch ?? process.arch) !== "x64") {
     throw new Error("Release commands require Windows x64");
   }
@@ -58,11 +71,13 @@ export async function runWorkflow(action: Action, ports: WorkflowPorts): Promise
     const code = await child.exited;
     if (code !== 0) throw new Error(`${command[0]} ${command.slice(1).join(" ")} failed with exit code ${code}`);
   });
-  const stage = async (label: string, command: string[], environment: Record<string, string> = {}) => {
+  const timedStage = async <T>(label: string, execute: () => Promise<T>) => {
     log(`==> ${label}`); const start = performance.now();
-    try { await run(command, environment); }
+    try { return await execute(); }
     finally { log(`<== ${label}: ${((performance.now() - start) / 1000).toFixed(2)}s`); }
   };
+  const stage = (label: string, command: string[], environment: Record<string, string> = {}) =>
+    timedStage(label, () => run(command, environment));
   const matches = (record: ReleaseCandidate, commit: string, release: { version: string; notes: string }) => {
     if (record.source_commit !== commit || record.version !== release.version || record.notes !== release.notes) {
       throw new Error("Candidate differs from current source or release notes; rebuild with bun run release:build");
@@ -76,27 +91,35 @@ export async function runWorkflow(action: Action, ports: WorkflowPorts): Promise
         writeJsonAtomic(currentPath, state);
         const commit = cleanSource(), release = intent();
         state.source_commit = commit; writeJsonAtomic(currentPath, state);
+        const ci = ports.trustCi === true
+          ? await timedStage("Check GitHub Actions verify:source (Windows)", () =>
+            ports.verifyWindowsCi ? ports.verifyWindowsCi(commit) : verifyWindowsCi(root, commit))
+          : undefined;
         const bun = process.execPath;
         await stage("Install frozen Bun dependencies", [bun, "install", "--frozen-lockfile"]);
         await stage("Sync frozen Python dependencies", ["uv", "sync", "--frozen"]);
         await stage("Prepare fd", [bun, "run", "desktop:tools:fd"]);
-        const descriptorPath = join(lock, "runtime-inputs.json");
-        await stage("Prepare verification runtime", ["powershell", "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass",
-          "-File", join(root, "scripts", "prepare-desktop-runtime.ps1")], { LXE_DESKTOP_RUNTIME_DESCRIPTOR: descriptorPath });
-        const runtime = JSON.parse(readFileSync(descriptorPath, "utf8").replace(/^\uFEFF/, ""));
-        if (runtime.schema_version !== 1 || runtime.platform !== "win32-x64") throw new Error("Incompatible verification runtime descriptor: " + descriptorPath);
-        if (![runtime.inputs?.node_root, runtime.inputs?.office_root].every(path => typeof path === "string" && isAbsolute(path))) {
-          throw new Error("Verification runtime requires absolute Node and Office roots: " + descriptorPath);
+        if (ci) {
+          log(`Skipping local verify:source because verify:source (Windows) passed for ${commit}${ci.url ? ` (${ci.url})` : ""}`);
+        } else {
+          const descriptorPath = join(lock, "runtime-inputs.json");
+          await stage("Prepare verification runtime", ["powershell", "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass",
+            "-File", join(root, "scripts", "prepare-desktop-runtime.ps1")], { LXE_DESKTOP_RUNTIME_DESCRIPTOR: descriptorPath });
+          const runtime = JSON.parse(readFileSync(descriptorPath, "utf8").replace(/^\uFEFF/, ""));
+          if (runtime.schema_version !== 1 || runtime.platform !== "win32-x64") throw new Error("Incompatible verification runtime descriptor: " + descriptorPath);
+          if (![runtime.inputs?.node_root, runtime.inputs?.office_root].every(path => typeof path === "string" && isAbsolute(path))) {
+            throw new Error("Verification runtime requires absolute Node and Office roots: " + descriptorPath);
+          }
+          const verificationEnvironment = {
+            LXE_OFFICE_NODE: join(runtime.inputs.node_root, "node.exe"),
+            LXE_OFFICE_CLI: join(runtime.inputs.office_root, "node_modules", "@deepseek-ai", "libreoffice-kit", "lib", "cli.js"),
+            PYTHONUTF8: "1",
+          };
+          for (const path of [verificationEnvironment.LXE_OFFICE_NODE, verificationEnvironment.LXE_OFFICE_CLI]) {
+            if (!statSync(path).isFile()) throw new Error("Office verification input is not a file: " + path);
+          }
+          await stage("Verify source", [bun, "run", "verify:source"], verificationEnvironment);
         }
-        const verificationEnvironment = {
-          LXE_OFFICE_NODE: join(runtime.inputs.node_root, "node.exe"),
-          LXE_OFFICE_CLI: join(runtime.inputs.office_root, "node_modules", "@deepseek-ai", "libreoffice-kit", "lib", "cli.js"),
-          PYTHONUTF8: "1",
-        };
-        for (const path of [verificationEnvironment.LXE_OFFICE_NODE, verificationEnvironment.LXE_OFFICE_CLI]) {
-          if (!statSync(path).isFile()) throw new Error("Office verification input is not a file: " + path);
-        }
-        await stage("Verify source", [bun, "run", "verify:source"], verificationEnvironment);
         if (cleanSource() !== commit || JSON.stringify(intent()) !== JSON.stringify(release)) throw new Error("Source changed during verification; rebuild");
         await stage("Build NSIS candidate", [bun, "run", "desktop:dist:win"], { LXE_RELEASE_CANDIDATE_RESULT: receipt });
         const result = JSON.parse(readFileSync(receipt, "utf8"));
@@ -151,7 +174,11 @@ export async function runWorkflow(action: Action, ports: WorkflowPorts): Promise
   } finally { rmSync(lock, { recursive: true, force: true }); }
 }
 if (import.meta.main) {
-  const action = process.argv[2];
-  if (action !== "build" && action !== "publish") { console.error("Use build or publish"); process.exitCode = 1; }
-  else await runWorkflow(action, { root: resolve(import.meta.dir, "..") }).catch(error => { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; });
+  try {
+    const { action, trustCi } = parseReleaseArgs(process.argv.slice(2));
+    await runWorkflow(action, { root: resolve(import.meta.dir, ".."), trustCi });
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }
 }

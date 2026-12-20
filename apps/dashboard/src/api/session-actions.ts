@@ -1,4 +1,5 @@
 import type { DashboardRpcCall } from "@lxe/desktop-protocol";
+import type { UiText } from "../shared/i18n";
 import { callDashboard } from "./client";
 
 // Protocol requests only. Selection, drafts and cache coordination belong to the session workflow.
@@ -9,7 +10,14 @@ export const sessionActions = {
   deleteWorkspace: (workspace_id: string) => callDashboard({ operation: "workspaces.delete", input: { workspace_id } }),
   setPermission: (session_id: string, permission_mode: DashboardRpcCall<"sessions.permission.set">["input"]["permission_mode"]) =>
     callDashboard({ operation: "sessions.permission.set", input: { session_id, permission_mode } }),
-  send: (input: DashboardRpcCall<"sessions.send">["input"]) => callDashboard({ operation: "sessions.send", input }),
+  send: async (input: DashboardRpcCall<"sessions.send">["input"], models: UiText["models"]) => {
+    const result = await callDashboard({ operation: "sessions.send", input });
+    if (result.state === "blocked") {
+      const messages = { missing_api_key: models.missingPersonalKey };
+      throw new Error(messages[result.code]);
+    }
+    return result;
+  },
   turnState: (session_id: string, turn_id: string) => callDashboard({ operation: "sessions.turn.lookup", input: { session_id, turn_id } }),
   questions: () => callDashboard({ operation: "sessions.questions", input: {} }),
   approvals: () => callDashboard({ operation: "sessions.approvals", input: {} }),

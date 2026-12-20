@@ -127,7 +127,7 @@ describe("JSON-RPC subprocess transport", () => {
     expect(runtime.isReady).toBe(true);
   });
 
-  test("invalid context source identifies its own field, not the part_updated branch", async () => {
+  test("invalid context source identifies its own field, not the item_upsert branch", async () => {
     const runtime = create("metrics", { environment: { ...process.env, RPC_FIXTURE_MODE: "metrics", RPC_CONTEXT_SOURCE: "bad-source" } });
     await runtime.start();
     await rejects(read(runtime), /\/display_metrics\/context_source/);

@@ -1,0 +1,13 @@
+# 工作台「技能任务」的表单定义；执行方式见 SKILL.md 的「工作台任务」一节。
+version: 1
+tasks:
+  - id: unlinked-shipments
+    title: 未关联货件
+    summary: 下载店铺待配货、待装箱、待关联货件，生成备货扣减快照。
+    icon: truck
+    fields:
+      - id: stores
+        label: 店铺
+        type: multi-choice
+        required: true
+        options: [Amazon-XIUTAI-US, Amazon-YYH-US, Amazon-YRZ-US, Amazon-HSP-US, Amazon-LEIXIUER-US, Amazon-Yunjian-US, Amazon-Liansheng-US]

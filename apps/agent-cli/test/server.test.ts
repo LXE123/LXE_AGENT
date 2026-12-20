@@ -8,6 +8,7 @@ import {
   AGENT_PROTOCOL_VERSION,
   DashboardRpcError,
   decodeAgentEvent,
+  isAgentEvent,
   type AgentServerOutput,
   type AgentEvent,
   type AgentResponse,
@@ -16,8 +17,9 @@ import { AgentProtocolServer, type AgentProtocolServerOptions } from "../src/ser
 
 const collect = (output: Array<AgentResponse | AgentEvent>, message: AgentServerOutput): void => {
   for (const item of Array.isArray(message) ? message : [message]) {
-    if ("method" in item && "id" in item) throw new Error("Unexpected reverse RPC");
-    output.push("method" in item ? decodeAgentEvent(item) : item);
+    if (isAgentEvent(item)) output.push(decodeAgentEvent(item));
+    else if ("method" in item) throw new Error(`Unexpected agent-cli call: ${item.method}`);
+    else output.push(item);
   }
 };
 
@@ -156,8 +158,8 @@ describe("AgentProtocolServer", () => {
       emit_id: "emit-1",
       seq: 1,
       mutations: [{
-        kind: "part_delta",
-        part_id: "part-1",
+        kind: "item_delta",
+        revision: 2, item_id: "part-1",
         field: "text",
         delta: "hello",
       }],
@@ -296,14 +298,14 @@ describe("AgentProtocolServer", () => {
 
   test("forwards hot Skill permission updates to the initialized runtime", async () => {
     const output: Array<AgentResponse | AgentEvent> = [];
-    const updates: string[][] = [];
+    const updates: Array<[readonly string[], readonly string[] | undefined]> = [];
     const credentialRevisions: string[] = [];
     const managedTargets: unknown[] = [];
-    const createHost = (() => ({
-      start: async () => undefined,
+    const createHost = ((options: Parameters<CreateHost>[0]) => ({
+      start: async () => { expect(options.knownSkillTypes).toEqual(new Set(["default", "amazon_fba"])); },
       stop: async () => undefined,
       health: () => ({ ready: true }),
-      updateSkillPermissions: (allowed: readonly string[]) => { updates.push([...allowed]); },
+      updateSkillPermissions: (allowed: readonly string[], known?: readonly string[]) => { updates.push([allowed, known]); },
       updateManagedLlmCredential: async (
         credential: { credential_revision: string } | null,
         target: unknown,
@@ -323,11 +325,17 @@ describe("AgentProtocolServer", () => {
       jsonrpc: "2.0",
       id: "initialize-permission",
       method: "initialize",
-      params: initializePayload(root),
+      params: { ...initializePayload(root), known_skill_types: ["default", "amazon_fba"] },
     }));
     await server.accept(JSON.stringify({
       jsonrpc: "2.0",
       id: "permission-update",
+      method: "update_skill_permissions",
+      params: { allowed_skill_types: ["shopee_operations", "default"], known_skill_types: [] },
+    }));
+    await server.accept(JSON.stringify({
+      jsonrpc: "2.0",
+      id: "permission-update-legacy",
       method: "update_skill_permissions",
       params: { allowed_skill_types: ["shopee_operations", "default"] },
     }));
@@ -349,7 +357,7 @@ describe("AgentProtocolServer", () => {
       },
     }));
 
-    expect(updates).toEqual([["shopee_operations", "default"]]);
+    expect(updates).toEqual([[["shopee_operations", "default"], []], [["shopee_operations", "default"], undefined]]);
     expect(output.find((message) => !("type" in message) && message.id === "permission-update"))
       .toMatchObject({ result: { updated: true } });
     expect(credentialRevisions).toEqual([revision]);
