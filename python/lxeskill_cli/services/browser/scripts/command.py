@@ -9,11 +9,15 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 from shared.bounded_worker import run_worker
 from shared.datasets import dataset_dir
+
+
+PROGRESS_PREFIX = "progress\t"
 
 
 class ScriptFailure(RuntimeError):
@@ -22,12 +26,16 @@ class ScriptFailure(RuntimeError):
         self.code = code
 
 
-def diagnostic(message: str, store_id: str) -> str:
+def diagnostic(message: str, store_id: str, *, provider: str = "ziniao") -> str:
     for key, value in os.environ.items():
         if value and re.search(r"password|secret|token|cookie|api.?key|authorization", key, re.I):
             message = message.replace(value, "[REDACTED]")
     if store_id:
         message = message.replace(store_id, "[store]")
+    if provider == "feikua":
+        from services.browser.feikua.client import diagnostic as feikua_diagnostic
+
+        return feikua_diagnostic(message)
     return message if len(message) <= 8192 else message[:8192] + " … [truncated]"
 
 
@@ -53,9 +61,33 @@ def _target(arguments: dict[str, Any], provider: str) -> tuple[dict, str, str]:
     return {"store_id": store_id.strip()}, "browser_store_agent", store_id
 
 
-def run_script(arguments: dict[str, Any], session_id: str, *, provider: str = "ziniao") -> tuple[dict, list[str]]:
+def _run_with_progress(request: dict, timeout: int, on_event) -> subprocess.CompletedProcess:
+    # communicate() retains stdin, stderr, timeouts and process-tree cleanup.
+    # Drain a separate stdout pipe concurrently, including on supervisor timeout.
+    def drain(stream):
+        output = []
+        for line in stream:
+            if line.startswith(PROGRESS_PREFIX):
+                on_event(json.loads(line.removeprefix(PROGRESS_PREFIX)))
+            else:
+                output.append(line)
+        return "".join(output)
+
+    request["progress"] = True
+    reader, writer = os.pipe()
+    with os.fdopen(reader, encoding="utf-8") as stream, ThreadPoolExecutor(max_workers=1) as pool:
+        with os.fdopen(writer, "wb") as pipe:
+            reply = pool.submit(drain, stream)
+            process = run_worker("services.browser.scripts.worker", [], stdout_target=pipe,
+                                 input_text=json.dumps(request, allow_nan=False), timeout_seconds=timeout)
+        process.stdout = reply.result()
+        return process
+
+
+def run_script(arguments: dict[str, Any], session_id: str, *, provider: str = "ziniao",
+               on_event=None) -> tuple[dict, list[str]]:
     target, dataset, store_id = _target(arguments, provider)
-    timeout = arguments.get("timeout_sec", 180)
+    timeout = arguments.get("timeout_sec", 360 if provider == "feikua" else 180)
     if type(timeout) is not int or not 1 <= timeout <= 600:
         raise ValueError("timeout_sec must be an integer from 1 to 600")
     if not isinstance(arguments.get("script_file"), str) or not arguments["script_file"].strip():
@@ -83,17 +115,21 @@ def run_script(arguments: dict[str, Any], session_id: str, *, provider: str = "z
         # the Node trigger stalls. The hard supervisor still bounds cleanup.
         if provider == "feikua":
             request["deadline"] = time.monotonic() + timeout
-        process = run_worker("services.browser.scripts.worker", [],
-                             input_text=json.dumps(request, allow_nan=False),
-                             timeout_seconds=timeout + (2 if provider == "feikua" else 0))
-        detail = diagnostic(process.stderr.strip(), store_id)
+        hard_timeout = timeout + (2 if provider == "feikua" else 0)
+        if provider == "feikua" and on_event:
+            on_event({"stage": "starting_worker", "message": "正在启动飞跨脚本进程。", "timeout_sec": timeout})
+            process = _run_with_progress(request, hard_timeout, on_event)
+        else:
+            process = run_worker("services.browser.scripts.worker", [],
+                                 input_text=json.dumps(request, allow_nan=False), timeout_seconds=hard_timeout)
+        detail = diagnostic(process.stderr.strip(), store_id, provider=provider)
         if detail:
             print(detail, file=sys.stderr)
         if not process.stdout.strip():
             raise ScriptFailure("script_failed", detail or f"Script worker exited with code {process.returncode}")
         reply = json.loads(process.stdout)
         if not reply["ok"]:
-            raise ScriptFailure(reply["code"], diagnostic(reply["error"], store_id))
+            raise ScriptFailure(reply["code"], diagnostic(reply["error"], store_id, provider=provider))
         if process.returncode:
             raise ScriptFailure("script_failed", detail or f"Script worker exited with code {process.returncode}")
         files = [*reply["downloads"], *reply["screenshots"]]
@@ -105,7 +141,7 @@ def run_script(arguments: dict[str, Any], session_id: str, *, provider: str = "z
         return {"result": reply["result"], "downloads": reply["downloads"],
                 "screenshots": reply["screenshots"]}, files
     except subprocess.TimeoutExpired as exc:
-        detail = diagnostic(str(exc.stderr or "").strip(), store_id)
+        detail = diagnostic(str(exc.stderr or "").strip(), store_id, provider=provider)
         raise ScriptFailure("script_timeout", f"Script exceeded {timeout}s" + (f"\n{detail}" if detail else "")) from exc
     finally:
         if not keep:

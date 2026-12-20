@@ -155,10 +155,10 @@ $ lxeskill help common
 飞跨浏览器：
   feikua doctor        检查飞跨主控、登录接口、Mac 辅助功能和驱动缓存，不启动店铺。
   feikua store list    列出当前账号的飞跨店铺，可按店名筛选。
-  feikua store status  查询飞跨店铺状态。对已运行的实例验证 Selenium 连接，首次按需下载驱动，不启动店铺。
-  feikua store open    打开或复用指定飞跨店铺并验证 Selenium 连接。无法确认身份时保留窗口。
+  feikua store status  核对飞跨店铺状态、进程和调试端点，不启动店铺或下载驱动。
+  feikua store open    打开或复用指定飞跨店铺，核对进程和调试端点，不下载驱动。
   feikua store close   仅在用户明确要求关闭时停止已确认的飞跨自动化店铺。
-  feikua script run    在已运行的飞跨店铺执行浏览器脚本，保留店铺并归档下载和截图。
+  feikua script run    在已运行的飞跨店铺执行 Selenium 脚本，按需从 Google 下载驱动，归档下载和截图。
 
 浏览器操作：
   browser store       管理紫鸟店铺浏览器
@@ -240,11 +240,13 @@ lxeskill feikua store close --shop-id <ID>
 
 `open` 和 `close` 需要 LXE 会话，桌面端会传入 `LXE_AGENT_SESSION_ID`，手动执行可传 `--session-id`。店铺操作用飞跨的 `--shop-id` 或唯一完整的 `--name` 二选一。Windows 按飞跨店铺进程参数识别，Mac 按原生窗口标题识别，Mac 上同名店铺无法安全区分时会拒绝操作。
 
-`list` 只读取飞跨报告的状态。`status` 不启动店铺，遇到已运行的可调试实例会短暂连接 Selenium。`open` 返回 `opened` 或 `reused`。两者都会在退出时断开驱动、保留店铺，下一次重新核对实时进程和端口。`browser.attachable` 表示本次接管是否成功，`page.state` 仅描述当前标签页。停在检测页、登录页或验证页时，仍需用户按提示处理。命令不会点击进入卖家中心。
+`list` 只读取飞跨报告的状态。`status` 不启动店铺，`open` 返回 `opened` 或 `reused`。两者都会核实进程和调试端点，不连接 Selenium 或下载驱动。`browser.attachable=true` 表示本次身份、进程和端点检查通过，实际连接和选取网页在 `script run` 中完成。打开窗口后仍需在网页确认登录状态。
 
-若手动打开的窗口没有可用调试端口，或实际进程与主控状态不一致，先让用户核实并处理原窗口。CLI 不会强制重启。若启动成功后驱动下载失败，保留已有窗口并用 `status` 重试即可。`close` 只对身份、进程和调试端口都已核实的实例发出一次停止请求，并复核退出状态。
+若手动打开的窗口没有可用调试端口，或实际进程与主控状态不一致，先让用户核实并处理原窗口。Windows 遇到空的进程启动参数会有限次重新读取，始终无法确认身份时返回实际错误。`open` 启动后最多等待 30 秒轮询进程就绪，单次查询另有超时。只发一次启动请求。`close` 只对身份、进程和端口都已核实的实例发出一次停止请求，并复核退出状态。
 
-驱动按实际 Chromium 版本的前三段匹配，在首次接管时通过 Selenium Manager 从 Google 按需下载。下载失败时按同一构建号从 [Chrome for Testing 官方源](https://github.com/GoogleChromeLabs/chrome-for-testing#json-api-endpoints) 直连重试，成功时 `manager_error` 保留首次失败原因。驱动保存在 `<数据目录>/feikua/webdriver/`，按平台和版本复用。没有持久化店铺与端口的映射，也不使用紫鸟的驱动目录。
+耗时操作在 stdout 逐行输出 `type=progress`，最后一条 `type=result` 的 `ok` 表示成败。失败时查看 `error.code`、`error.message` 和 `data.stage`，以及本次已确认的事实。例如 `start_accepted=true` 表示启动请求已被接受，先用 `status` 复查窗口。`script_dispatched=true` 表示脚本已交给 Node.js，重试前需要核实业务结果。
+
+只有 `script run` 才按实际 Chromium 版本前三段匹配驱动。缓存未命中时，直连 [Chrome for Testing 官方源](https://github.com/GoogleChromeLabs/chrome-for-testing#json-api-endpoints) 查询版本并下载，校验 ZIP 并仅提取当前平台的驱动，再检查实际版本。下载进度包含已收字节数，已知总长度时提供总字节数与百分比。驱动保存在 `<数据目录>/feikua/webdriver/`，按平台和版本复用，不持久化店铺与端口的映射。驱动下载失败时保留窗口，解决错误后重新执行 `script run`。
 
 ### 在已运行的飞跨店铺执行脚本
 
@@ -267,7 +269,7 @@ return { title, screenshot };
 
 - `params` 来自可选的 JSON 对象文件，默认值为 `{}`。`browser.navigate(url)` 切换页面，`browser.evaluate(fn, args)` 和 `browser.runScriptFile(path, args)` 执行页面脚本。`browser.uploadFile(selector, path)` 选择本地文件。页面脚本与上传文件的相对路径均从控制脚本所在目录解析。
 - 用 `await browser.download(() => browser.runScriptFile("./download.js", params))` 等待一个文件。回调期间，飞跨店铺浏览器的下载临时指向本次独立目录，结束时恢复默认设置。避免同一店铺的其他标签同时下载。若关闭店铺时出现下载确认框，先核对下载状态，再决定是否退出。
-- `data.result` 是脚本返回的 JSON 值，`files` 汇总 `data.downloads` 和 `data.screenshots`。文件归档到 `feikua_store_agent` 数据集，按会话和运行隔离。默认时限 180 秒，可调范围 1～600 秒。报错或超时后，先核对已执行的操作，再决定是否重试。
+- `data.result` 是脚本返回的 JSON 值，`files` 汇总 `data.downloads` 和 `data.screenshots`。文件归档到 `feikua_store_agent` 数据集，按会话和运行隔离。默认总时限 360 秒，包含驱动下载，可调范围 1～600 秒。报错或超时后，先核对已执行的操作，再决定是否重试。
 
 ## 维护这份手册
 

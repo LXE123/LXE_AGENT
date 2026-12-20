@@ -12,6 +12,13 @@ import subprocess
 from .client import FeikuaError, Shop, diagnostic
 
 
+class MissingCommandLine(FeikuaError):
+    """A Windows process is visible but its identity cannot yet be checked."""
+
+    def __init__(self, pid: int):
+        super().__init__("discovery_failed", f"无法读取飞跨进程的启动参数 (PID={pid}, CommandLine 为空)。")
+
+
 @dataclass(frozen=True)
 class Process:
     pid: int
@@ -111,7 +118,7 @@ class Snapshot:
             matches = []
             for process in self.browsers:
                 if not process.command:
-                    raise FeikuaError("discovery_failed", "无法读取飞跨进程的启动参数。")
+                    raise MissingCommandLine(process.pid)
                 store_id = _windows_shop_id(process.command)
                 if not store_id and process.debug:
                     raise FeikuaError("store_ambiguous", "无法确认飞跨调试实例所属店铺。")

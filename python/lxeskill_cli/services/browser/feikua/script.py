@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from .client import FeikuaError
 from .commands import locked_store
+from .progress import Progress
 
 
 def select_tab(browser, host: str | None) -> None:
@@ -58,8 +59,8 @@ def download_directory(browser, output: Path):
 
 
 @contextmanager
-def running_browser(selector: dict, tab_host: str | None, output: Path):
-    with locked_store(selector) as session:
+def running_browser(selector: dict, tab_host: str | None, output: Path, progress: Progress = Progress()):
+    with locked_store(selector, progress) as session:
         shop, process = session.current()
         if not process and shop.status == "idle":
             raise FeikuaError("store_not_running", "店铺未运行，请先执行 lxeskill feikua store open。")

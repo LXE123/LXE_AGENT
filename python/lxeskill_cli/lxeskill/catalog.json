@@ -60,7 +60,7 @@
       "timeout_ms": 420000,
       "exposed": true,
       "input_schema": {"type": "object", "properties": {"shop_id": {"type": "string", "x-lxe-single-occurrence": true, "description": "飞跨店铺 ID，与 --name 二选一。"}, "name": {"type": "string", "x-lxe-single-occurrence": true, "description": "唯一的完整店名，与 --shop-id 二选一。"}}, "additionalProperties": false, "oneOf": [{"required": ["shop_id"]},{"required": ["name"]}]},
-      "help": {"group": "common", "section": "飞跨浏览器", "summary": "查询飞跨店铺状态。对已运行的实例验证 Selenium 连接，首次按需下载驱动，不启动店铺。", "examples": ["lxeskill feikua store status --name \"示例店铺\""]}
+      "help": {"group": "common", "section": "飞跨浏览器", "summary": "核对飞跨店铺状态、进程和调试端点，不启动店铺或下载驱动。", "examples": ["lxeskill feikua store status --name \"示例店铺\""]}
     },
     {
       "name": "feikua_store_open",
@@ -71,7 +71,7 @@
       "timeout_ms": 600000,
       "exposed": true,
       "input_schema": {"type": "object", "properties": {"shop_id": {"type": "string", "x-lxe-single-occurrence": true, "description": "飞跨店铺 ID，与 --name 二选一。"}, "name": {"type": "string", "x-lxe-single-occurrence": true, "description": "唯一的完整店名，与 --shop-id 二选一。"}}, "additionalProperties": false, "oneOf": [{"required": ["shop_id"]},{"required": ["name"]}]},
-      "help": {"group": "common", "section": "飞跨浏览器", "summary": "打开或复用指定飞跨店铺并验证 Selenium 连接。无法确认身份时保留窗口。", "examples": ["lxeskill feikua store open --shop-id <ID>"]}
+      "help": {"group": "common", "section": "飞跨浏览器", "summary": "打开或复用指定飞跨店铺，核对进程和调试端点，不下载驱动。", "examples": ["lxeskill feikua store open --shop-id <ID>"]}
     },
     {
       "name": "feikua_store_close",
@@ -102,10 +102,10 @@
           "tab_host": {"type": "string", "x-lxe-single-occurrence": true, "description": "按主机名精确选择一个网页标签。省略时需要唯一普通网页，或仅有一个可用空白页。"},
           "script_file": {"type": "string", "minLength": 1, "x-lxe-single-occurrence": true, "description": "可信的本机 Node.js 控制脚本路径（.js），使用 browser 和 params。"},
           "params_file": {"type": "string", "minLength": 1, "description": "传给控制脚本的 JSON 对象文件，省略时为 {}。"},
-          "timeout_sec": {"type": "integer", "minimum": 1, "maximum": 600, "description": "整次执行时限（秒），默认 180。"}
+          "timeout_sec": {"type": "integer", "minimum": 1, "maximum": 600, "description": "含驱动下载的总时限（秒），默认 360。"}
         }
       },
-      "help": {"group": "common", "section": "飞跨浏览器", "summary": "在已运行的飞跨店铺执行浏览器脚本，保留店铺并归档下载和截图。", "examples": ["lxeskill feikua script run --shop-id <ID> --script-file workflow.js --params-file params.json"]}
+      "help": {"group": "common", "section": "飞跨浏览器", "summary": "在已运行的飞跨店铺执行 Selenium 脚本，按需从 Google 下载驱动，归档下载和截图。", "examples": ["lxeskill feikua script run --shop-id <ID> --script-file workflow.js --params-file params.json"]}
     },
     {
       "name": "ziniao_browser",

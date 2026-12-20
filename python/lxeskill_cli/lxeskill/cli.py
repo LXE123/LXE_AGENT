@@ -333,6 +333,10 @@ def _execute_mabang_auth() -> dict[str, Any]:
 
 def _run_entry(entry: dict[str, Any], argv: list[str]) -> int:
     command = _command_text(entry)
+
+    def progress(event: dict) -> None:
+        _emit({"type": "progress", "command": command, **{k: v for k, v in event.items() if k != "type"}})
+
     arguments, session_id = _input_arguments(entry, argv)
     asset_sources = _apply_stored_assets(entry, arguments)
     _require_uploaded_file_inputs(entry, arguments)
@@ -369,21 +373,37 @@ def _run_entry(entry: dict[str, Any], argv: list[str]) -> int:
         except Exception as exc:
             raise LxeSkillError("auth_browser_unavailable", _diagnostic(exc), exit_code=EXIT_ENVIRONMENT) from exc
         files = []
-    elif entry.get("handler") == "feikua":
+    elif entry.get("handler") == "feikua" or entry.get("name") == "feikua_script_run":
         from services.browser.feikua.commands import FeikuaError, execute
 
+        # A worker timeout may leave no terminal reply. Keep confirmed facts
+        # in the parent so failure is still useful without the progress stream.
+        observed: dict[str, Any] = {}
+
+        def feikua_progress(event: dict) -> None:
+            observed.update({k: v for k, v in event.items() if k not in {"type", "message"}})
+            progress(event)
+
         try:
-            data = execute(entry["command_path"][-1], arguments)
-        except FeikuaError as exc:
-            if exc.code == "invalid_arguments":
-                exit_code = EXIT_USAGE
-            elif exc.code in {"controller_unavailable", "accessibility_required", "platform_unsupported",
-                              "store_busy", "driver_busy", "feikua_environment", "driver_download_failed"}:
-                exit_code = EXIT_ENVIRONMENT
+            if entry["name"] == "feikua_script_run":
+                data, files = asyncio.run(execute_browser_command(entry, arguments, session_id, on_event=feikua_progress))
+                data = {**observed, **data}
             else:
-                exit_code = EXIT_BUSINESS
-            raise LxeSkillError(exc.code, str(exc), exit_code=exit_code) from exc
-        files = []
+                data = execute(entry["command_path"][-1], arguments, on_event=feikua_progress)
+                files = []
+        except KeyboardInterrupt:
+            _emit({"type": "result", "command": command, "ok": False, "data": observed, "files": [],
+                   "error": {"code": "cancelled", "message": "command cancelled"}})
+            return 130
+        except (FeikuaError, BrowserCliError) as exc:
+            _emit({"type": "result", "command": command, "ok": False, "data": observed, "files": [],
+                   "error": {"code": exc.code, "message": str(exc)}})
+            if exc.code == "invalid_arguments":
+                return EXIT_USAGE
+            if exc.code in {"controller_unavailable", "accessibility_required", "platform_unsupported",
+                            "store_busy", "driver_busy", "feikua_environment", "driver_download_failed"}:
+                return EXIT_ENVIRONMENT
+            return EXIT_BUSINESS
     elif str(entry.get("handler") or "") == "browser":
         try:
             data, files = asyncio.run(execute_browser_command(entry, arguments, session_id))
@@ -397,7 +417,6 @@ def _run_entry(entry: dict[str, Any], argv: list[str]) -> int:
     else:
         if session_id:
             os.environ["LXE_AGENT_SESSION_ID"] = session_id
-        progress = lambda event: _emit({"type": "progress", "command": command, **{k: v for k, v in event.items() if k != "type"}})
         ok, content, files, error = execute_module_json(
             entry,
             arguments,

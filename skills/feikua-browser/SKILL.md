@@ -19,8 +19,8 @@ lxeskill feikua doctor
 ```
 
 - 查看 `data` 中的 `ready`、`api_available`、`store_count` 和 `driver`。Mac 上若 `accessibility_trusted=false`，请用户在「系统设置 → 隐私与安全性 → 辅助功能」授权启动 CLI 的应用，再复查。
-- 首次接管时 CLI 按实际浏览器内核从 Google 按需下载并缓存 ChromeDriver，无需另装飞跨官方 CLI。若驱动下载失败，保留店铺，恢复网络后用 `store status` 复查。
-- 打开、关闭和执行脚本使用当前 LXE 会话提供的 `LXE_AGENT_SESSION_ID`。从标准输出读取最后一条 `type="result"`，按 `ok` 判断成败。失败时保留脱敏后的 `error.code` 和 `error.message`。
+- 打开、关闭和执行脚本使用当前 LXE 会话提供的 `LXE_AGENT_SESSION_ID`。无需另装飞跨官方 CLI。
+- 逐行读取标准输出。遇到 `type="progress"`，根据 `stage` 和 `message` 说明进度。命令仍在运行时继续等待或轮询原进程，直到收到最后一条 `type="result"`，再按 `ok` 判断成败。失败时同时查看 `data` 里已完成的步骤及 `error.code`、`error.message`。
 
 ## 定位与接管店铺
 
@@ -33,7 +33,7 @@ lxeskill feikua store status --name "示例店铺"
 
 `store status` 不启动店铺。结合返回的 `data.browser` 决定下一步。
 
-- `attachable=true` 时直接复用。脚本退出后窗口保留，下次用相同店铺 ID 重新接管，无需记录端口。
+- `attachable=true` 表示已核对进程和调试端点。需要操作网页时可直接执行脚本。脚本退出后保留窗口，下次用同一店铺 ID 重新接管。
 - `running=false` 且 `data.reported_status=idle` 时，任务需要进入该店铺才执行打开命令。
 - 窗口已运行但无法接管时，保留原窗口。手动打开的店铺可能没有调试端口。若需重新打开，请用户先保存工作并关闭原窗口，核实空闲后再用 CLI 打开。
 - 同一店铺的命令串行执行。遇到 `store_busy` 时等当前操作结束，再查询状态。
@@ -42,7 +42,7 @@ lxeskill feikua store status --name "示例店铺"
 lxeskill feikua store open --shop-id "<shop_id>"
 ```
 
-`data.action` 为 `opened` 或 `reused` 表示窗口已打开或复用。平台登录状态要从目标网页确认。`data.page.state` 只描述当前标签页。若只剩飞跨检测页，请用户完成线路检测并打开目标网页。遇到登录、验证码或安全验证时，暂停相关操作，等用户处理后重新核对目标。
+用户只要求打开店铺时，`data.action` 为 `opened` 或 `reused` 即可报告完成。`open` 和 `status` 都不下载驱动、不连接 Selenium，也不能据此判断网页或登录状态。若启动失败但 `data.start_accepted=true`，飞跨已接受请求，先用 `status` 复查，避免重复启动。
 
 ## 执行网页脚本
 
@@ -51,8 +51,9 @@ lxeskill feikua script run --shop-id "<shop_id>" --script-file "workflow.js"
 lxeskill feikua script run --shop-id "<shop_id>" --tab-host seller.example.com --script-file "report.js" --params-file "params.json"
 ```
 
+- 只有 `script run` 才按实际 Chromium 版本匹配 ChromeDriver，缓存未命中时直连 Google 下载。下载进度看 `downloaded_bytes`，已知总大小时还会返回 `total_bytes` 和 `percent`。
 - 脚本只连接已运行的店铺。默认选择唯一的 HTTP(S) 网页。没有普通网页时可用唯一的 `about:blank`。检测页和扩展页不能作为脚本起点。
-- 已知目标站点时，用实际主机名替换 `seller.example.com`，不带协议、端口或路径。`script_tab_missing` 时检查目标网页是否已打开。`script_tab_ambiguous` 时用 `--tab-host` 精确筛选。若同一主机仍有多个标签，请用户只保留一个目标页。
+- 已知目标站点时，用实际主机名替换 `seller.example.com`，不带协议、端口或路径。`script_tab_missing` 时检查目标网页是否已打开。若只剩检测页，请用户完成线路检测并打开目标页。遇到登录、验证码或安全验证时暂停，等用户处理。`script_tab_ambiguous` 时用 `--tab-host` 精确筛选。若同一主机仍有多个标签，请用户只保留一个目标页。
 - 控制脚本拥有本机进程权限，只运行可信的 UTF-8 `.js` 文件。使用桌面端提供的 Node.js，独立运行时需能从 PATH 找到 `node`。入口脚本和可选的 JSON 对象参数文件相对命令工作目录解析。路径含空格时用双引号。
 
 入口是异步函数体，直接使用 `browser`、`params`、`await` 和 `return`。`params` 默认为 `{}`。用户要求查看目标页并截图时，将下面的内容写入工作区的 `workflow.js`，再执行第一条脚本命令。
@@ -70,7 +71,9 @@ return { title, screenshot };
 - `browser.runScriptFile(path, args)` 在网页执行独立 JS 函数体，以 `params` 读取参数。`browser.uploadFile(selector, path)` 为唯一匹配的文件输入框选择文件。两者的相对路径都从控制脚本所在目录解析。
 - `await browser.download(() => browser.runScriptFile("./download.js", params))` 等待并归档一个文件。下载期间该店铺浏览器临时使用独立目录，避免在同店其他标签同时下载。
 
-成功时用 `data.result` 核对业务结果，`files` 汇总 `data.downloads` 和 `data.screenshots`。按需用 `read` 查看截图，用 `send_files` 交付用户要求的文件。总时限默认 180 秒，`--timeout-sec` 可设为 1～600 秒。超时或中断后先核实页面和业务状态，避免重复提交。
+成功时用 `data.result` 核对业务结果，`files` 汇总 `data.downloads` 和 `data.screenshots`。按需用 `read` 查看截图，用 `send_files` 交付用户要求的文件。总时限含驱动下载，默认 360 秒，`--timeout-sec` 可设为 1～600 秒。
+
+若在匹配或下载驱动时失败，保留店铺，按实际报错排查网络或缓存。恢复后重试 `script run`，`status` 只复查窗口。若 `data.script_dispatched=true`、已进入脚本执行阶段或进程中断且结果不明，先核实页面和业务状态，避免重复提交。
 
 ## 关闭店铺
 

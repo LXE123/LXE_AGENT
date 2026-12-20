@@ -87,6 +87,42 @@ def test_script_session_required(monkeypatch, capsys):
     assert json.loads(capsys.readouterr().out)["error"]["code"] == "session_required"
 
 
+def test_worker_timeout_preserves_live_download_progress_before_script(tmp_path, monkeypatch, capsys):
+    import threading
+
+    monkeypatch.setenv("LXE_AGENT_SESSION_ID", "test")
+    monkeypatch.setenv("LXE_DATA_ROOT", str(tmp_path))
+    monkeypatch.setenv("LXE_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("LXESKILL_COMMAND_USAGE", "off")
+    script = tmp_path / "never.js"
+    script.write_text("return 1;", encoding="utf-8")
+    flushed = threading.Event()
+    emit = cli._emit
+
+    def observe(event):
+        emit(event)
+        if event.get("downloaded_bytes") == 1024:
+            flushed.set()
+
+    def stalled_worker(module, args, *, stdout_target, input_text, timeout_seconds):
+        assert json.loads(input_text)["timeout"] == 360
+        event = {"stage": "driver_downloading", "downloaded_bytes": 1024, "total_bytes": 2048}
+        stdout_target.write((command.PROGRESS_PREFIX + json.dumps(event) + "\n").encode())
+        stdout_target.flush()
+        assert flushed.wait(3), "progress must reach the CLI before the worker returns"
+        raise subprocess.TimeoutExpired(module, timeout_seconds, stderr="read stalled")
+
+    monkeypatch.setattr(cli, "_emit", observe)
+    monkeypatch.setattr(command, "run_worker", stalled_worker)
+    assert cli.main(["feikua", "script", "run", "--shop-id", "f123", "--script-file", str(script)]) == cli.EXIT_BUSINESS
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [e["type"] for e in events] == ["progress", "progress", "result"]
+    result = events[-1]
+    assert result["error"]["code"] == "script_timeout" and "read stalled" in result["error"]["message"]
+    assert result["data"]["stage"] == "driver_downloading" and result["data"]["downloaded_bytes"] == 1024
+    assert "script_dispatched" not in result["data"] and not result["files"]
+
+
 def test_cli_worker_routes_by_name_and_id_and_resets_downloads(tmp_path):
     # Only replace the native processes, external Feikua service and WebDriver.
     (tmp_path / "sitecustomize.py").write_text("""
@@ -103,7 +139,7 @@ if "services.browser.scripts.worker" in sys.orig_argv:
     commands.snapshot = lambda: Snapshot(ctrl, 10039, [proc], "Windows")
     Client.stores = lambda self: [Shop("f1234", "mock shop", "running")]
     commands.endpoint = lambda port: Endpoint("140.0.7339.1", "/devtools/browser/id")
-    driver.resolve_driver = lambda _: None
+    driver.resolve_driver = lambda version, progress: driver.Driver(Path("fake"), version, True)
     def setting(method, params):
         assert method == "Browser.setDownloadBehavior"
         with open("settings", "a") as log:
@@ -132,13 +168,18 @@ return await browser.download(async () => {
         run = subprocess.run([sys.executable, "-m", "lxeskill.cli", "feikua", "script", "run",
                               "--script-file", script.name, "--params-file", "params.json", *args],
                              cwd=tmp_path, env=env, capture_output=True, encoding="utf-8", timeout=20)
-        record = json.loads(run.stdout)
+        events = [json.loads(line) for line in run.stdout.splitlines()]
+        assert [e["type"] for e in events] == ["progress"] * (len(events) - 1) + ["result"]
+        assert [e["stage"] for e in events[:3]] == ["starting_worker", "discovering", "checking_store"]
+        record = events[-1]
         assert record["ok"] == (run.returncode == 0), (record, run.stderr)
         return record
 
     settings = tmp_path / "settings"
     wrong = invoke("--shop-id", "f1234", "--tab-host", "b.invalid")
     assert wrong["error"]["code"] == "script_tab_missing" and not settings.exists()
+    assert wrong["data"]["stage"] == "selecting_tab" and wrong["data"]["selenium_connected"]
+    assert wrong["data"]["driver_cached"] and "tab_selected" not in wrong["data"]
     record = invoke("--name", "mock shop", "--tab-host", "a.invalid")
     assert record["ok"], record
     path = Path(record["data"]["result"])
@@ -149,9 +190,15 @@ return await browser.download(async () => {
     failed = invoke("--shop-id", "f1234")
     assert failed["error"]["code"] == "script_failed" and "code 4" in failed["error"]["message"]
     assert settings.read_text().splitlines() == ["allow", "default"] * 2
+    script.write_text("throw new Error('mock failure token=secret-value');", encoding="utf-8")
+    failure = invoke("--shop-id", "f1234")
+    assert failure["data"]["script_dispatched"] and failure["error"]["code"] == "script_failed"
+    assert "mock failure" in failure["error"]["message"] and "secret-value" not in json.dumps(failure)
     script.write_text("await browser.download(() => new Promise(() => {}));", encoding="utf-8")
     timeout = invoke("--name", "mock shop", "--timeout-sec", "3")
     assert timeout["error"]["code"] == "script_timeout"
+    assert timeout["data"]["stage"] == "script_running" and timeout["data"]["tab_selected"]
+    assert timeout["data"]["script_dispatched"] and "script_returned" not in timeout["data"]
     assert settings.read_text().splitlines() == ["allow", "default"] * 3
     assert not list(tmp_path.rglob(".download-*"))
     assert path.is_file()

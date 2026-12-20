@@ -16,6 +16,7 @@ async def execute_browser_command(
     entry: dict[str, Any],
     arguments: dict[str, Any],
     session_id: str,
+    *, on_event=None,
 ) -> tuple[dict[str, Any], list[str]]:
     safe_session_id = str(session_id or "").strip()
     if not safe_session_id:
@@ -25,7 +26,7 @@ async def execute_browser_command(
 
         try:
             provider = "feikua" if entry["name"] == "feikua_script_run" else "ziniao"
-            data, paths = run_script(arguments, safe_session_id, provider=provider)
+            data, paths = run_script(arguments, safe_session_id, provider=provider, on_event=on_event)
         except ScriptFailure as exc:
             raise BrowserCliError(exc.code, str(exc)) from exc
         except (ValueError, OSError, TypeError) as exc:
