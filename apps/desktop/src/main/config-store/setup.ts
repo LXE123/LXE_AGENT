@@ -13,6 +13,7 @@ import type {
   ManagedLlmCredential,
   ManagedLlmTarget,
 } from "@lxe/desktop-protocol";
+import { isFeishuAppId } from "@lxe/desktop-protocol/feishu";
 import type { LlmProviderCatalog } from "@lxe/core";
 import {
   cloneConfig,
@@ -27,7 +28,7 @@ import {
 import { type DesktopConfigRepository, readPlaintextDesktopSettings } from "./repository";
 import type { DesktopLocalAuthStore } from "./auth-store";
 import { effectiveDesktopSecrets } from "./secrets";
-import { ZINIAO_APP_NOT_FOUND, type DesktopConfigValidation } from "./validation";
+import { INVALID_FEISHU_APP_ID, ZINIAO_APP_NOT_FOUND, type DesktopConfigValidation } from "./validation";
 import { managedLlmTargetSupported } from "../cloud/rules/managed-llm";
 
 const sameManagedTarget = (
@@ -91,7 +92,7 @@ export class DesktopSetupService {
 
   state(): DesktopSetupState {
     const config = this.repository.readConfig();
-    const secrets = this.effectiveSecrets(undefined, config.integrations.shangman.managed, config.integrations.yacang.managed && !config.integrations.yacang.mobile, config.integrations.mabangTms.managed && !config.integrations.mabangTms.account);
+    const secrets = this.effectiveSecrets(config.integrations);
     const localAuth = this.auth.snapshot();
     const providerKeyConfigured = Boolean(localAuth.configured[config.llm.provider]);
     const localProvider = this.catalog.provider(config.llm.last_local_provider)?.name ?? this.catalog.defaultProvider;
@@ -197,7 +198,7 @@ export class DesktopSetupService {
     const workspaceRoot = this.validation.validateWorkspaceRoot(text(input.workspace_root) || this.defaultWorkspaceRoot);
     const config = this.repository.readConfig();
     const secrets = this.repository.readSecrets();
-    const effectiveSecrets = this.effectiveSecrets(secrets, config.integrations.shangman.managed, config.integrations.yacang.managed && !config.integrations.yacang.mobile, config.integrations.mabangTms.managed && !config.integrations.mabangTms.account);
+    const effectiveSecrets = this.effectiveSecrets(config.integrations, secrets);
     config.workspace_root = workspaceRoot;
 
     if (input.ziniao?.action === "clear") {
@@ -284,8 +285,9 @@ export class DesktopSetupService {
       secrets.feishu_app_secret = "";
     } else if (input.feishu?.action === "save") {
       const appId = text(input.feishu.app_id);
+      if (!isFeishuAppId(appId)) throw new Error(INVALID_FEISHU_APP_ID);
       const inputSecret = text(input.feishu.app_secret);
-      if (appId && config.integrations.feishu.app_id && config.integrations.feishu.app_id !== appId && !inputSecret) {
+      if (config.integrations.feishu.app_id && config.integrations.feishu.app_id !== appId && !inputSecret) {
         throw new Error("切换飞书应用时，请填写新应用的 App Secret");
       }
       const appSecret = inputSecret || effectiveSecrets.feishu_app_secret;
@@ -628,7 +630,7 @@ export class DesktopSetupService {
 
   environment(): Record<string, string> {
     const config = this.repository.readConfig();
-    const secrets = this.effectiveSecrets(undefined, config.integrations.shangman.managed, config.integrations.yacang.managed && !config.integrations.yacang.mobile, config.integrations.mabangTms.managed && !config.integrations.mabangTms.account);
+    const secrets = this.effectiveSecrets(config.integrations);
     const provider = config.llm.provider;
     const storedManagedCredential = config.cloud.switch_in_progress
       ? null
@@ -704,15 +706,18 @@ export class DesktopSetupService {
     };
   }
 
-  private effectiveSecrets(persisted = this.repository.readSecrets(), shangmanManaged = false, yacangCleared = false, mabangTmsCleared = false) {
+  private effectiveSecrets(integrations: DesktopConfig["integrations"], persisted = this.repository.readSecrets()) {
+    const { shangman, mabangTms, yacang, feishu } = integrations;
     const effective = effectiveDesktopSecrets(persisted, this.secretEnvironment);
-    if (shangmanManaged) {
+    if (shangman.managed) {
       effective.shangman_processed_password = persisted.shangman_processed_password;
     }
-    if (mabangTmsCleared) effective.mabang_tms_password = persisted.mabang_tms_password;
-    if (yacangCleared) {
+    if (mabangTms.managed && !mabangTms.account) effective.mabang_tms_password = persisted.mabang_tms_password;
+    if (yacang.managed && !yacang.mobile) {
       effective.yacang_password = persisted.yacang_password;
     }
+    // An explicit clear must not silently reactivate a development secret.
+    if (feishu.managed && !feishu.app_id) effective.feishu_app_secret = "";
     return effective;
   }
 }

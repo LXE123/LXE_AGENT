@@ -32,7 +32,7 @@ export function FeishuSection({ settings }: { settings: DesktopSettings }) {
         </div>
         <IntegrationIssues issues={setup.feishu.issues} />
         <div className="desktop-field-grid">
-          <Field layout="row" label="App ID">
+          <Field layout="row" label="App ID" error={feishu.dirty && feishu.invalidAppId ? t.feishu.invalidAppId : undefined}>
             <Input
               data-setting="app-id" autoComplete="off" spellCheck={false} placeholder="cli_…" disabled={settings.saving}
               onChange={(event) => actions.updateForm({ feishuAppId: event.target.value })}
@@ -44,7 +44,9 @@ export function FeishuSection({ settings }: { settings: DesktopSettings }) {
             <Input
               data-setting="app-secret" autoComplete="new-password" disabled={settings.saving}
               onChange={(event) => actions.updateForm({ feishuAppSecret: event.target.value })}
-              placeholder={feishu.keepSecret ? t.feishu.savedSecretHint : t.feishu.appSecretPlaceholder}
+              placeholder={feishu.keepSecret
+                ? (app_id ? t.feishu.savedSecretHint : t.feishu.environmentSecretHint)
+                : t.feishu.appSecretPlaceholder}
               type="password"
               value={form.feishuAppSecret}
             />

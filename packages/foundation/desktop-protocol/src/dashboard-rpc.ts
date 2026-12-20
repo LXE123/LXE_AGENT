@@ -420,6 +420,7 @@ export type ChannelHealthList = {
 export type FeishuOwnerPayload = {
   /** Pairing is available once the Feishu connection is ready to receive messages. */
   available: boolean;
+  connection_state?: "starting" | "reconnecting" | "failed";
   connection_error?: string;
   paired: boolean;
   owner_open_id_masked: string;
@@ -600,6 +601,7 @@ export interface DashboardRpcSpec extends AutomationRpcSpec {
   "channels.health": { input: DashboardRpcEmptyInput; result: ChannelHealthList };
   "channels.feishu.owner": { input: DashboardRpcEmptyInput; result: FeishuOwnerPayload };
   "channels.feishu.owner.pair": { input: DashboardRpcEmptyInput; result: FeishuOwnerPayload };
+  "channels.feishu.reconnect": { input: DashboardRpcEmptyInput; result: FeishuOwnerPayload };
   "stats.overview": { input: { days?: number }; result: StatsOverviewPayload };
   "stats.skills.list": { input: { days?: number }; result: ApiList<SkillStatPayload> & { days: number } };
   "stats.skills.detail": { input: { name: string; days?: number }; result: SkillUsageDetailPayload };
@@ -626,7 +628,8 @@ export type DashboardRpcResult<O extends DashboardRpcOperation> =
 
 export type AgentDashboardRpcOperation = Exclude<
   DashboardRpcOperation,
-  AutomationOperation | "commands.list" | "channels.health" | "channels.feishu.owner" | "channels.feishu.owner.pair" | "sessions.send" | "sessions.stop" | "sessions.activity"
+  AutomationOperation | "commands.list" | "channels.health" | "channels.feishu.owner" | "channels.feishu.owner.pair"
+    | "channels.feishu.reconnect" | "sessions.send" | "sessions.stop" | "sessions.activity"
     | "sessions.status.list" | "sessions.status.ack"
     | "sessions.file.open" | "sessions.file.reveal" | "sessions.attachment.open" | "sessions.attachment.preview" | "sessions.image_view.preview"
 >;
@@ -1004,6 +1007,7 @@ export function parseDashboardRpcCall(value: unknown): DashboardRpcCall {
     case "channels.health":
     case "channels.feishu.owner":
     case "channels.feishu.owner.pair":
+    case "channels.feishu.reconnect":
     case "models.list":
       return { operation, input: emptyInput(input, operation) } as DashboardRpcCall;
     case "skills.user.content":
@@ -1072,6 +1076,7 @@ export function parseAgentDashboardRpcCall(value: unknown): AgentDashboardRpcCal
     || call.operation === "channels.health"
     || call.operation === "channels.feishu.owner"
     || call.operation === "channels.feishu.owner.pair"
+    || call.operation === "channels.feishu.reconnect"
     || call.operation === "sessions.send"
     || call.operation === "sessions.stop"
     || call.operation === "sessions.activity"

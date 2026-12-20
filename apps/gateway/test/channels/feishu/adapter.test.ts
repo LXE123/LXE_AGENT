@@ -183,6 +183,43 @@ const setup = (options: SetupOptions = {}) => {
 };
 
 describe("FeishuAdapter lifecycle and delivery", () => {
+  test("only terminal failures allow manual retries, and a retry waits for SDK readiness", async () => {
+    const state = setup({ pendingHandshake: true });
+    const { adapter, calls } = state;
+    adapter.setInboundSink(async () => {});
+    await adapter.start();
+    await adapter.retryFailedConnection();
+    expect(calls).toEqual(["start"]);
+    state.callbacks.onError(new Error("config rejected"));
+    await Promise.all([adapter.retryFailedConnection(), adapter.retryFailedConnection()]);
+    expect(calls).toEqual(["start", "stop:false", "start"]);
+    expect(await adapter.health()).toMatchObject({ ready: false, connection_state: "restarting", last_error: "" });
+    state.callbacks.onReady();
+    await adapter.retryFailedConnection();
+    expect(await adapter.health()).toMatchObject({ ready: true, connection_state: "connected", last_error: "" });
+    state.callbacks.onReconnecting();
+    await adapter.retryFailedConnection();
+    expect(calls).toHaveLength(3);
+    await adapter.stop();
+    await adapter.retryFailedConnection();
+    expect(calls).toHaveLength(4);
+  });
+
+  test("a thrown retry preserves the error and allows another retry", async () => {
+    const options = { failStart: false };
+    const state = setup(options);
+    state.adapter.setInboundSink(async () => {});
+    await state.adapter.start();
+    state.callbacks.onError(new Error("disconnected"));
+    options.failStart = true;
+    await expect(state.adapter.retryFailedConnection()).rejects.toThrow("connect failed");
+    expect(await state.adapter.health()).toMatchObject({ ready: false, connection_state: "failed", last_error: "connect failed" });
+    options.failStart = false;
+    await state.adapter.retryFailedConnection();
+    expect(await state.adapter.health()).toMatchObject({ ready: true, last_error: "" });
+    await state.adapter.stop();
+  });
+
   test("a resolved SDK start does not mark a pending handshake as connected", async () => {
     const state = setup({ pendingHandshake: true });
     state.adapter.setInboundSink(async () => {});

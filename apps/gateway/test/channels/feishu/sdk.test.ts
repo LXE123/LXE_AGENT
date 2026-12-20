@@ -165,6 +165,14 @@ describe("official Feishu SDK factory", () => {
       method: "GET", url: "/open-apis/im/v1/files/folder-key/folder",
       params: { srctype: "message", srcid: "om-source", recursive: false },
     });
+    for (const all_count of [null, "", "  ", false, "n/a", 1]) {
+      apiResponse = { code: 0, data: { all_count } };
+      await expect(sdk.resources!.listFolder("om-source", "folder-key")).rejects.toThrow("missing items");
+    }
+    for (const all_count of [0, "0"]) {
+      apiResponse = { code: 0, data: { all_count } };
+      expect(await sdk.resources!.listFolder("om-source", "folder-key")).toEqual({ items: [], total: 0 });
+    }
     apiResponse = { code: 234040, msg: "The message is invisible to the operator.", log_id: "folder-error" };
     await expect(sdk.resources!.listFolder("om-source", "folder-key")).rejects.toMatchObject({
       api_code: 234040, log_id: "folder-error", operation: "list_folder",

@@ -127,6 +127,7 @@ test("Feishu owner pairing reports unavailable without the channel and starts a 
     available: false, paired: false, owner_open_id_masked: "", paired_at: "", pairing: null,
   });
   await expect(call("channels.feishu.owner.pair", {})({ parts: {} })).rejects.toThrow("飞书渠道未配置");
+  await expect(call("channels.feishu.reconnect", {})({ parts: {} })).rejects.toThrow("飞书渠道未配置");
 
   let pairing: { code: string; expires_at: string } | null = null;
   const feishuOwner = {
@@ -144,6 +145,13 @@ test("Feishu owner pairing reports unavailable without the channel and starts a 
   });
   expect((await call("channels.feishu.owner", {})({ parts })).pairing?.code).toBe("123456");
   ready = false;
-  expect(await call("channels.feishu.owner", {})({ parts })).toMatchObject({ available: false, pairing: null, connection_error: last_error });
+  expect(await call("channels.feishu.owner", {})({ parts })).toMatchObject({
+    available: false, pairing: null, connection_state: "failed", connection_error: last_error,
+  });
   await expect(call("channels.feishu.owner.pair", {})({ parts })).rejects.toThrow(last_error);
+  const reconnected = await call("channels.feishu.reconnect", {})({
+    parts: { ...parts, retryFeishuConnection: async () => { ready = true; } },
+  });
+  expect(reconnected).toMatchObject({ available: true, pairing: { code: "123456" } });
+  expect(reconnected).not.toHaveProperty("connection_error");
 });

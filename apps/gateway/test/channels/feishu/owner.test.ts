@@ -46,6 +46,14 @@ const access = (path: string, clock: { now: number }, appId = "cli_test") => new
 });
 
 describe("Feishu owner access", () => {
+  test("a blank sender cannot claim or consume a valid pairing code", () => {
+    const owner = access(ownerPath(), { now: 1_000 });
+    const { code } = owner.startPairing();
+    expect(owner.decide(snapshot({ open_id: "   ", text: code }))).toMatchObject({ allowed: false, reason: "owner_unpaired" });
+    expect(owner.status()).toMatchObject({ paired: false, pairing: { code } });
+    expect(owner.decide(snapshot({ text: code }))).toMatchObject({ reason: "pairing_completed" });
+  });
+
   test("refuses everyone until the owner pairs, then admits only the owner", () => {
     const path = ownerPath();
     const clock = { now: 1_000 };

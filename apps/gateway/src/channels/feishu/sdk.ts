@@ -220,7 +220,9 @@ export function createOfficialFeishuSdk(
       if (code !== 0) throw new FeishuApiResponseError({
         apiCode: code, logId, operation: "list_folder", message: `Feishu list_folder failed with code ${code}: ${msg}`,
       });
-      const total = Number(data.all_count);
+      const count = data.all_count;
+      const total = typeof count === "string" && /^\d+$/.test(count.trim()) ? Number(count) : count;
+      const validTotal = typeof total === "number" && Number.isSafeInteger(total) && total >= 0;
       const rows = data.items ?? (total === 0 ? [] : undefined);
       if (!Array.isArray(rows)) throw new Error("malformed Feishu folder listing: missing items");
       const items = rows.map((row) => {
@@ -228,7 +230,7 @@ export function createOfficialFeishuSdk(
         if (typeof item.file_key !== "string" || !item.file_key.trim()) throw new Error("malformed Feishu folder entry: missing file_key");
         return { fileKey: item.file_key, name: String(item.name ?? ""), isFolder: item.is_folder === true };
       });
-      return { items, total: Number.isFinite(total) ? total : items.length };
+      return { items, total: validTotal ? total : items.length };
     },
     download: async (messageId, fileKey, type, signal) => {
       try {

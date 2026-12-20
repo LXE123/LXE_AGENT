@@ -646,10 +646,14 @@ async function bootstrap(): Promise<void> {
       logging.configure();
       const nextEnvironment = config.environment();
       const runtimeConfigurationChanged = JSON.stringify(previousEnvironment) !== JSON.stringify(nextEnvironment);
-      const retryFeishu = input.feishu?.action === "save" && gateway.health().gateway === "error";
-      if (!wasComplete || runtimeConfigurationChanged || retryFeishu) await gateway.restart();
-      else if (state.workspace_root !== previousSetup.workspace_root) {
-        await gateway.dashboardCall({ operation: "workspaces.register", input: { directory: state.workspace_root } });
+      const savingFeishu = input.feishu?.action === "save";
+      if (!wasComplete || runtimeConfigurationChanged || (savingFeishu && gateway.health().gateway === "error")) {
+        await gateway.restart();
+      } else {
+        if (savingFeishu) await gateway.retryFeishuConnection();
+        if (state.workspace_root !== previousSetup.workspace_root) {
+          await gateway.dashboardCall({ operation: "workspaces.register", input: { directory: state.workspace_root } });
+        }
       }
       invalidations.push(ALL_DASHBOARD_DATA_DOMAINS);
       broadcastHealth(gateway.health());

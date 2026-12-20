@@ -499,11 +499,12 @@ describe("desktop agent protocol", () => {
       "sessions.image_view.preview": { session_id: "session-1", view_id: "view-1" },
       "channels.feishu.owner": {},
       "channels.feishu.owner.pair": {},
+      "channels.feishu.reconnect": {},
     };
     for (const operation of [
       "sessions.send", "sessions.stop", "sessions.activity", "sessions.file.open",
       "sessions.file.reveal", "sessions.attachment.open", "sessions.attachment.preview", "sessions.image_view.preview",
-      "channels.feishu.owner", "channels.feishu.owner.pair",
+      "channels.feishu.owner", "channels.feishu.owner.pair", "channels.feishu.reconnect",
     ]) {
       expect(() => parseAgentWireMessage(JSON.stringify({
         jsonrpc: "2.0",

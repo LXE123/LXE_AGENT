@@ -1,7 +1,7 @@
 import { ArrowUpRight, Check, Copy } from "lucide-react";
 import { useState } from "react";
 import type { FeishuOwnerPayload } from "@lxe/desktop-protocol";
-import { queryError, useFeishuOwnerPairing, useFeishuOwnerQuery } from "../api/queries";
+import { queryError, useFeishuOwnerAction, useFeishuOwnerQuery } from "../api/queries";
 import { copyTextToClipboard } from "../shared/content";
 import { useUiText } from "../shared/i18n";
 import { ICON } from "../shared/icon-size";
@@ -43,9 +43,10 @@ function PairingCode({ code, expires_at }: NonNullable<FeishuOwnerPayload["pairi
 export function FeishuOwnerPanel({ appId }: { appId: string }) {
   const t = useUiText().desktop.feishu.owner;
   const status = useFeishuOwnerQuery(appId);
-  const pair = useFeishuOwnerPairing(appId);
+  const action = useFeishuOwnerAction(appId);
   const owner = status.data;
-  const error = owner?.connection_error || (pair.error ? queryError(pair.error) : status.error ? queryError(status.error) : "");
+  const failed = owner?.connection_state === "failed" || Boolean(owner?.connection_error);
+  const error = action.error ?? status.error;
   return (
     <section className="desktop-feishu-owner" aria-labelledby="feishu-owner">
       <div className="desktop-feishu-heading">
@@ -58,8 +59,16 @@ export function FeishuOwnerPanel({ appId }: { appId: string }) {
           ) : null}
         </span>
       </div>
-      {!owner?.available ? (
-        <p role="status">{status.isPending ? t.loading : t.unavailable}</p>
+      {failed ? (
+        <Notice tone="danger" title={t.failed} action={
+          <Button loading={action.isPending} onClick={() => action.mutate("channels.feishu.reconnect")}>
+            {action.isPending ? t.reconnecting : t.reconnect}
+          </Button>
+        }>
+          {owner?.connection_error}
+        </Notice>
+      ) : !owner?.available ? (
+        <p role="status">{status.isPending ? t.loading : owner?.connection_state === "reconnecting" ? t.reconnecting : t.unavailable}</p>
       ) : (
         <>
           {owner.paired ? (
@@ -83,15 +92,15 @@ export function FeishuOwnerPanel({ appId }: { appId: string }) {
             ) : null}
             <Button
               variant={owner.paired || owner.pairing ? "secondary" : "primary"}
-              loading={pair.isPending}
-              onClick={() => pair.mutate()}
+              loading={action.isPending}
+              onClick={() => action.mutate("channels.feishu.owner.pair")}
             >
-              {pair.isPending ? t.starting : owner.pairing ? t.newCode : owner.paired ? t.rebind : t.pair}
+              {action.isPending ? t.starting : owner.pairing ? t.newCode : owner.paired ? t.rebind : t.pair}
             </Button>
           </div>
         </>
       )}
-      {error ? <Notice tone="danger">{error}</Notice> : null}
+      {error ? <Notice tone="danger">{queryError(error)}</Notice> : null}
     </section>
   );
 }

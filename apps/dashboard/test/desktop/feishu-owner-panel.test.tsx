@@ -54,11 +54,23 @@ test("a paired channel shows the masked owner and offers pairing again", () => {
   expect(html).toContain(UI_TEXT.zh.desktop.feishu.owner.rebind);
 });
 
-test("an unavailable channel explains it is not running and hides the button", () => {
-  const html = render({ ...owner, available: false, connection_error: "app_id or app_secret is invalid" });
+test("an unavailable channel waits while the SDK is connecting and offers no manual retry", () => {
+  const html = render({ ...owner, available: false, connection_state: "starting" });
   expect(html).toContain(UI_TEXT.zh.desktop.feishu.owner.unavailable);
-  expect(html).toContain("app_id or app_secret is invalid");
   expect(html).not.toContain("<button");
+  const reconnecting = render({ ...owner, available: false, connection_state: "reconnecting" });
+  expect(reconnecting).toContain(UI_TEXT.zh.desktop.feishu.owner.reconnecting);
+  expect(reconnecting).not.toContain("<button");
+});
+
+test.each(["zh", "en"] as const)("a failed socket offers retry and retains the actual error in %s", language => {
+  const html = render({ ...owner, available: false, connection_state: "failed", connection_error: "app_id or app_secret is invalid" }, language);
+  const t = UI_TEXT[language].desktop.feishu.owner;
+  expect(html).toContain(t.failed);
+  expect(html).toContain(t.reconnect);
+  expect(html).toContain("app_id or app_secret is invalid");
+  expect(html).not.toContain(t.unavailable);
+  expect(html).not.toContain(t.pair);
 });
 
 test("generating a replacement code still identifies the currently paired owner", () => {

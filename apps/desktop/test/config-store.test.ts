@@ -50,12 +50,33 @@ describe("DesktopConfigStore", () => {
     const saveBot = (app_id: string, app_secret?: string) => store.save({
       workspace_root, feishu: { action: "save", app_id, ...(app_secret ? { app_secret } : {}) },
     });
-    saveBot("cli_first", "first-secret");
-    saveBot("cli_first");
-    expect(() => saveBot("cli_second")).toThrow("App Secret");
-    expect(store.environment()).toMatchObject({ FEISHU_APP_ID: "cli_first", FEISHU_APP_SECRET: "first-secret" });
-    saveBot("cli_second", "second-secret");
-    expect(store.environment()).toMatchObject({ FEISHU_APP_ID: "cli_second", FEISHU_APP_SECRET: "second-secret" });
+    saveBot("cli_0123456789abcdef", "first-secret");
+    saveBot("cli_0123456789abcdef");
+    for (const id of ["cli_wrong", "cli_0123456789abcdeg", "cli_0123456789abcdef0", "app_0123456789abcdef"]) {
+      expect(() => saveBot(id, "invalid-bot-secret")).toThrow("App ID");
+    }
+    expect(() => saveBot("cli_fedcba9876543210")).toThrow("App Secret");
+    expect(store.environment()).toMatchObject({ FEISHU_APP_ID: "cli_0123456789abcdef", FEISHU_APP_SECRET: "first-secret" });
+    saveBot("cli_fedcba9876543210", "second-secret");
+    expect(store.environment()).toMatchObject({ FEISHU_APP_ID: "cli_fedcba9876543210", FEISHU_APP_SECRET: "second-secret" });
+  });
+
+  test("clearing Feishu suppresses the development secret across reloads until new credentials are provided", () => {
+    const root = createRoot();
+    const workspace_root = join(root, "workspace");
+    const open = () => new DesktopConfigStore(root, workspace_root, safeStorage, {
+      platform: "darwin", secretEnvironment: { FEISHU_APP_SECRET: "dev-secret" },
+    });
+    const first = open();
+    first.save({ workspace_root, feishu: { action: "save", app_id: "cli_0123456789abcdef", app_secret: "saved" } });
+    first.save({ workspace_root, feishu: { action: "clear" } });
+    const cleared = open();
+    expect(cleared.state().feishu).toMatchObject({ configured: false, app_id: "", app_secret_configured: false });
+    expect(cleared.environment()).toMatchObject({ LXE_FEISHU_GATEWAY_ENABLED: "0", FEISHU_APP_SECRET: "" });
+    const bot = { action: "save" as const, app_id: "cli_fedcba9876543210" };
+    expect(() => cleared.save({ workspace_root, feishu: bot })).toThrow("App Secret");
+    cleared.save({ workspace_root, feishu: { ...bot, app_secret: "replacement" } });
+    expect(open().environment()).toMatchObject({ FEISHU_APP_ID: bot.app_id, FEISHU_APP_SECRET: "replacement" });
   });
 
   test("balance credentials follow the selected source and respect revocation and cloud switches", () => {
@@ -112,7 +133,7 @@ describe("DesktopConfigStore", () => {
         webdriver_path: join(root, "drivers"),
       },
       mabang: { action: "save", account: "mabang-user", password: "mabang-secret" },
-      feishu: { action: "save", app_id: "cli_1234567890", app_secret: "feishu-secret" },
+      feishu: { action: "save", app_id: "cli_1234567890abcdef", app_secret: "feishu-secret" },
       logging: { profile: "diagnostic", retention_days: 14 },
     });
 
@@ -177,7 +198,7 @@ describe("DesktopConfigStore", () => {
     expect(store.save({
       workspace_root: join(root, "workspace"),
       mabang: { action: "save", account: "source-account" },
-      feishu: { action: "save", app_id: "source-app-id" },
+      feishu: { action: "save", app_id: "cli_1234567890ABCDEF" },
     })).toMatchObject({
       complete: true,
       mabang: { configured: true, password_configured: true },

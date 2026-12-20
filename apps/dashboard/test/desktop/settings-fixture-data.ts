@@ -67,7 +67,7 @@ export const setupState = (patch: Partial<DesktopSetupState> = {}): DesktopSetup
     managed: true,
     configured: true,
     issues: [],
-    app_id: "cli_test",
+    app_id: "cli_0123456789abcdef",
     app_secret_configured: true,
   },
   logging: {

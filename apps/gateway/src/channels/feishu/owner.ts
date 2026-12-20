@@ -13,7 +13,7 @@ export const FEISHU_PAIRING_TTL_MS = 10 * 60 * 1000;
 
 export const FEISHU_OWNER_REPLIES = Object.freeze({
   paired: "已绑定为所有者。之后私聊或在群里 @我，都会进入同一个个人会话。",
-  unpaired: "这个助手还没有绑定所有者。请在 LXE 设置 → 飞书里点「绑定所有者」，再把显示的配对码私聊发给我。",
+  unpaired: "这个助手还没有绑定账号。请打开 LXE 设置 → 飞书集成，在「账号绑定」下点「生成配对码」，再把配对码私聊发给我。",
   notOwner: "这是个人助手，只响应所有者的消息。",
 });
 
@@ -131,7 +131,7 @@ export class FeishuOwnerAccess {
   decide(snapshot: FeishuMessageSnapshot): FeishuAccessDecision {
     const sender = text(snapshot.sender_open_id);
     const pairing = this.activePairing();
-    if (pairing && snapshot.chat_type === "p2p" && messageText(snapshot) === pairing.code) {
+    if (sender && pairing && snapshot.chat_type === "p2p" && messageText(snapshot) === pairing.code) {
       this.options.file.write({ app_id: text(this.options.appId), open_id: sender, paired_at: new Date(this.now()).toISOString() });
       this.pending = undefined;
       return { allowed: false, reason: "pairing_completed", reply: FEISHU_OWNER_REPLIES.paired };

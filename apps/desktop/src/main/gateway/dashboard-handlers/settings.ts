@@ -41,7 +41,10 @@ async function feishuOwnerPayload({ feishuOwner, channels }: DashboardHandlerCon
   if (health?.ready !== true) {
     const error = health?.connection_state === "failed" && typeof health.last_error === "string" ? health.last_error : "";
     if (startPairing) throw new Error(error || "飞书长连接尚未就绪，无法生成配对码");
-    return { ...feishuOwner.status(), available: false, pairing: null, ...(error ? { connection_error: error } : {}) };
+    const state = health?.connection_state;
+    const connection_state = state === "failed" ? "failed"
+      : state === "reconnecting" || state === "restarting" ? "reconnecting" : "starting";
+    return { ...feishuOwner.status(), available: false, pairing: null, connection_state, ...(error ? { connection_error: error } : {}) };
   }
   if (startPairing) feishuOwner.startPairing();
   return { ...feishuOwner.status(), available: true };
@@ -56,6 +59,12 @@ export const settingsHandlers: DashboardHandlers = {
   "channels.feishu.owner": (_call, { parts }) => feishuOwnerPayload(parts),
 
   "channels.feishu.owner.pair": (_call, { parts }) => feishuOwnerPayload(parts, true),
+
+  "channels.feishu.reconnect": async (_call, { parts }) => {
+    if (!parts.retryFeishuConnection) throw new Error("飞书渠道未配置，无法重新连接");
+    await parts.retryFeishuConnection();
+    return feishuOwnerPayload(parts);
+  },
 
   "models.update": rememberModelChoice<"models.update">(),
   "models.thinking.update": rememberModelChoice<"models.thinking.update">(),

@@ -417,10 +417,11 @@ export function useFeishuOwnerQuery(appId: string) {
   });
 }
 
-export function useFeishuOwnerPairing(appId: string) {
+export function useFeishuOwnerAction(appId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => callDashboard({ operation: "channels.feishu.owner.pair", input: {} }),
+    mutationFn: (operation: "channels.feishu.owner.pair" | "channels.feishu.reconnect") =>
+      callDashboard({ operation, input: {} }),
     onSuccess: (next) => queryClient.setQueryData(dashboardQueryKeys.channelHealth.feishuOwner(appId), next),
   });
 }

@@ -21,7 +21,7 @@ test("Feishu only reuses a secret for the saved bot and can retry a failed gatew
   const setup = setupState();
   const saved = setup.feishu;
   const baseline = desktopSettingsForm(setup);
-  const next = { ...baseline, feishuAppId: "cli_next" };
+  const next = { ...baseline, feishuAppId: "cli_fedcba9876543210" };
   expect(feishuSettingsState(baseline, baseline, saved, "ready", null)).toMatchObject({
     dirty: false, keepSecret: true, action: "hidden",
   });
@@ -39,10 +39,17 @@ test("Feishu only reuses a secret for the saved bot and can retry a failed gatew
 test("an unconfigured Feishu bot needs both credentials and never submits during another save", () => {
   const saved = { managed: false, configured: false, app_id: "", app_secret_configured: false, issues: [] };
   const baseline = desktopSettingsForm(setupState({ feishu: saved }));
-  const draft = { ...baseline, feishuAppId: "cli_new" };
+  const draft = { ...baseline, feishuAppId: "cli_0123456789ABCDEF" };
   expect(feishuSettingsState(baseline, baseline, saved, "ready", null).action).toBe("blocked");
   expect(feishuSettingsState(draft, baseline, saved, "ready", null).action).toBe("blocked");
   const ready = { ...draft, feishuAppSecret: "new" };
+  expect(feishuSettingsState({ ...ready, feishuAppId: "cli_bad" }, baseline, saved, "ready", null))
+    .toMatchObject({ invalidAppId: true, action: "blocked" });
+  const fromEnvironment = { ...saved, app_secret_configured: true };
+  expect(feishuSettingsState(draft, baseline, fromEnvironment, "ready", null))
+    .toMatchObject({ keepSecret: true, action: "save" });
+  expect(feishuSettingsState(draft, baseline, { ...fromEnvironment, managed: true }, "ready", null))
+    .toMatchObject({ keepSecret: false, action: "blocked" });
   expect(feishuSettingsState(ready, baseline, saved, "ready", "general").action).toBe("blocked");
   expect(feishuSettingsState(ready, baseline, saved, "ready", null).action).toBe("save");
 });

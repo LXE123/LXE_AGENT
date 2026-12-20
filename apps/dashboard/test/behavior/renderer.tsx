@@ -345,6 +345,7 @@ let releaseApproval: (() => void) | undefined;
 let composerLanguage: "en" | "zh" = "en";
 let feishuPairing: { appId: string; code: string; expires_at: string } | undefined;
 let pairedFeishuApp: string | undefined;
+let feishuFailed = false;
 const dashboard = {
   async call(call: { operation: string; input: Record<string, unknown> }) {
     calls.push(structuredClone(call));
@@ -421,8 +422,14 @@ const dashboard = {
         alternativeAvailable ? modelRow("kimi_coding", "local", "Kimi", [modelOption("k3")]) : disabledCloudModel] };
       case "channels.health": return { items: {}, total: 0 };
       case "channels.feishu.owner":
+      case "channels.feishu.reconnect":
       case "channels.feishu.owner.pair": {
         const appId = (await desktop.getSetupState()).feishu.app_id;
+        if (call.operation === "channels.feishu.reconnect") feishuFailed = false;
+        if (feishuFailed) return {
+          available: false, connection_state: "failed", connection_error: "fixture connection rejected",
+          paired: false, owner_open_id_masked: "", paired_at: "", pairing: null,
+        };
         if (call.operation === "channels.feishu.owner.pair") {
           feishuPairing = { appId, code: "012345", expires_at: new Date(Date.now() + 600_000).toISOString() };
         }
@@ -703,6 +710,7 @@ const fixture = {
     else alternativeAvailable = true;
     invalidateDashboard("models");
   },
+  failFeishuConnection() { feishuFailed = true; },
   completeFeishuPairing() {
     if (!feishuPairing) throw new Error("No Feishu pairing code issued");
     pairedFeishuApp = feishuPairing.appId;

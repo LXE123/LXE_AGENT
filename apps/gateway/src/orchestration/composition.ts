@@ -80,6 +80,7 @@ export interface DirectGatewayComposition {
     emitter?: GatewayEmitter;
     /** Present only when the Feishu channel is configured. */
     feishuOwner?: FeishuOwnerAccess;
+    retryFeishuConnection?: () => Promise<void>;
   };
   start(): Promise<void>;
   stop(): Promise<void>;
@@ -170,15 +171,16 @@ export function createDirectGatewayComposition(options: DirectGatewayComposition
         appId: options.feishu.config.appId,
       })
     : undefined;
-  if (options.feishu) {
-    channels.register(new FeishuAdapter({
+  const feishuAdapter = options.feishu
+    ? new FeishuAdapter({
       ...options.feishu,
       ...(feishuOwner ? { owner: feishuOwner } : {}),
       projectRoot: options.projectRoot,
       store: options.storage,
       hasInflight: () => scheduler.hasInflightJobs(),
-    }));
-  }
+    })
+    : undefined;
+  if (feishuAdapter) channels.register(feishuAdapter);
   conversations = new LocalConversationController({
     storage: options.storage,
     scheduler,
@@ -237,6 +239,7 @@ export function createDirectGatewayComposition(options: DirectGatewayComposition
     lifecycle,
     ...(emitter ? { emitter } : {}),
     ...(feishuOwner ? { feishuOwner } : {}),
+    ...(feishuAdapter ? { retryFeishuConnection: () => feishuAdapter.retryFailedConnection() } : {}),
   };
   return {
     parts,

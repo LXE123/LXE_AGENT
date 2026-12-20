@@ -90,6 +90,7 @@ export class FeishuAdapter implements ChannelAdapter {
   private lastError = "";
   private startTask: Promise<void> | undefined;
   private stopTask: Promise<void> | undefined;
+  private restartTask: Promise<void> | undefined;
   private readonly delay: (milliseconds: number) => Promise<void>;
   private readonly stopTimeoutMs: number;
   private readonly logger = createLogger("gateway.feishu");
@@ -182,18 +183,14 @@ export class FeishuAdapter implements ChannelAdapter {
       onReady: () => {
         if (!this.desiredStarted) return;
         this.ready = true;
+        this.lastError = "";
         this.connectionState = "connected";
         this.lastConnectedAt = new Date().toISOString();
         this.logger.info("feishu_connected", { connection_state: this.connectionState });
       },
-      onError: (error) => {
-        this.ready = false;
-        this.connectionState = "failed";
-        this.lastError = error.message;
-        this.lastDisconnectedAt = new Date().toISOString();
-        this.logger.error("feishu_connection_failed", { connection_state: this.connectionState, error });
-      },
+      onError: (error) => this.connectionFailed(error),
       onReconnecting: () => {
+        if (!this.desiredStarted) return;
         this.ready = false;
         this.connectionState = "reconnecting";
         this.lastDisconnectedAt = new Date().toISOString();
@@ -202,6 +199,7 @@ export class FeishuAdapter implements ChannelAdapter {
       onReconnected: () => {
         if (!this.desiredStarted) return;
         this.ready = true;
+        this.lastError = "";
         this.connectionState = "connected";
         this.lastConnectedAt = new Date().toISOString();
         this.logger.info("feishu_reconnected", { connection_state: this.connectionState });
@@ -427,10 +425,7 @@ export class FeishuAdapter implements ChannelAdapter {
         this.restart.start();
       }
     } catch (cause) {
-      this.ready = false;
-      this.connectionState = "failed";
-      this.lastError = cause instanceof Error ? cause.message : String(cause);
-      this.logger.error("feishu_connection_failed", { connection_state: this.connectionState, error: cause });
+      this.connectionFailed(cause);
       await sdk.connection.stop(true).catch(() => undefined);
       throw cause;
     }
@@ -480,14 +475,41 @@ export class FeishuAdapter implements ChannelAdapter {
     this.logger.info("feishu_connection_stopped", { forced: !completed, connection_state: this.connectionState });
   }
 
-  private async restartConnection(): Promise<void> {
+  private connectionFailed(error: unknown): void {
+    if (!this.desiredStarted) return;
+    this.ready = false;
+    this.connectionState = "failed";
+    this.lastError = error instanceof Error ? error.message : String(error);
+    this.lastDisconnectedAt = new Date().toISOString();
+    this.logger.error("feishu_connection_failed", { connection_state: this.connectionState, error });
+  }
+
+  /** A stale retry click must not interrupt a live socket or an SDK reconnect. */
+  retryFailedConnection(): Promise<void> {
+    if (this.restartTask) return this.restartTask;
+    return this.connectionState === "failed" ? this.restartConnection() : Promise.resolve();
+  }
+
+  private restartConnection(): Promise<void> {
+    if (this.restartTask) return this.restartTask;
     const sdk = this.sdk;
-    if (!sdk || !this.desiredStarted) return;
+    if (!sdk || !this.desiredStarted) return Promise.resolve();
     this.ready = false;
     this.connectionState = "restarting";
-    await sdk.connection.stop(false);
-    if (!this.desiredStarted) return;
-    await this.startConnection(sdk);
+    this.lastError = "";
+    const task = (async () => {
+      try {
+        await sdk.connection.stop(false);
+        if (this.desiredStarted && this.sdk === sdk) await this.startConnection(sdk);
+      } catch (error) {
+        if (this.sdk === sdk) this.connectionFailed(error);
+        throw error;
+      }
+    })().finally(() => {
+      if (this.restartTask === task) this.restartTask = undefined;
+    });
+    this.restartTask = task;
+    return task;
   }
 
   private async startConnection(sdk: FeishuSdkServices): Promise<void> {
