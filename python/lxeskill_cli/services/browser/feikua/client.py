@@ -19,7 +19,7 @@ class FeikuaError(RuntimeError):
 
 def diagnostic(exc: object) -> str:
     text = str(exc)
-    text = re.sub(r"(?i)(?:https?|wss?)://\S+|/devtools/browser/\S+", "<url>", text)
+    text = re.sub(r"(?i)(?:https?|wss?|chrome-extension)://\S+|/devtools/browser/\S+", "<url>", text)
     text = re.sub(r"(?i)\b(token|password|cookie|authorization|sessionid)\b['\"]?\s*[:=]\s*[^\n,;]+",
                   r"\1=<redacted>", text)
     return text if len(text) <= 500 else text[:500] + " [truncated]"

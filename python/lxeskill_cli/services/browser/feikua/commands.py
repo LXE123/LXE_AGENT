@@ -10,7 +10,7 @@ import time
 from shared.process_lock import InterProcessLockTimeout, interprocess_lock
 from shared.repository import state_root
 
-from . import driver
+from . import driver, opening
 from .client import Client, Endpoint, FeikuaError, Shop, diagnostic, endpoint, resolve
 from .discovery import MissingCommandLine, Process, Snapshot, snapshot
 from .progress import Progress
@@ -76,10 +76,13 @@ class StoreSession:
             yield browser, shop, instance, binary
         self.verify(process, instance)
 
-    def probe(self, process: Process, action: str) -> dict:
-        instance = endpoint(process.debug)
-        shop = self.verify(process, instance)
-        return _result(shop, process, True, action=action, chromium_version=instance.version)
+    def open_page(self, process: Process, action: str) -> dict:
+        self.progress("store_ready", "已找到店铺窗口，正在准备检查网页。", action=action)
+        with self.connection(process) as (browser, shop, instance, binary):
+            page = opening.open_store(browser, shop.shop_name, self.progress,
+                                      lambda: self.verify(process, instance))
+        return _result(shop, process, True, action=action, chromium_version=instance.version,
+                       driver_cached=binary.cached, driver_version=binary.version, page=page)
 
     def open_idle(self) -> dict:
         try:
@@ -89,7 +92,7 @@ class StoreSession:
             if exc.code == "store_conflict":
                 shop, process = self.current()
                 if shop.status == "running" and process and process.bound:
-                    return self.probe(process, "reused")
+                    return self.open_page(process, "reused")
             raise
         self.progress("verifying_store", "飞跨已接受启动请求，正在核对店铺进程和端口。", start_accepted=True)
         try:
@@ -107,7 +110,7 @@ class StoreSession:
                     raise FeikuaError("store_changed", "实际店铺与 stores/start 返回的 PID 或端口不符。")
                 last = f"status={shop.status}, found={bool(process)}, bound={bool(process and process.bound)}"
                 if process and process.bound and shop.status == "running":
-                    return self.probe(process, "opened")
+                    break
             except FeikuaError as exc:
                 if not isinstance(exc, MissingCommandLine) and exc.code not in {"window_unavailable", "endpoint_unavailable"}:
                     raise
@@ -116,6 +119,8 @@ class StoreSession:
                 raise FeikuaError("start_unverified", f"stores/start 后未能确认可连接的店铺，未重启。{last}")
             self.progress("verifying_store", f"等待进程和端口就绪。{last}")
             time.sleep(0.6)
+        # Page operations are never retried by the startup polling loop.
+        return self.open_page(process, "opened")
 
     def close(self, process: Process) -> dict:
         self.verify(process, endpoint(process.debug))
@@ -155,7 +160,11 @@ class StoreSession:
             raise FeikuaError("store_unattachable", f"无法确认可接管的店铺，保留现有窗口。{reason}")
         if action == "close":
             return self.close(process)
-        return self.probe(process, "reused" if action == "open" else "status")
+        if action == "open":
+            return self.open_page(process, "reused")
+        instance = endpoint(process.debug)
+        return _result(self.verify(process, instance), process, True, action="status",
+                       chromium_version=instance.version)
 
 
 @contextmanager

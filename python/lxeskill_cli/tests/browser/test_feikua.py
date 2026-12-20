@@ -48,7 +48,8 @@ def api(tmp_path, monkeypatch):
     @contextmanager
     def attach(binary, port):
         runtime.connections.append(port)
-        yield SimpleNamespace(current_url="about:blank", window_handles=["test"])
+        yield SimpleNamespace(current_url="https://seller.example.com/", current_window_handle="test",
+                              window_handles=["test"])
 
     monkeypatch.setattr(Client, "request", request)
     monkeypatch.setattr(driver, "attached", attach)
@@ -68,7 +69,9 @@ def test_catalog_and_session_gate(api, capsys):
         assert json.loads(capsys.readouterr().out)["error"]["code"] == "session_required"
     assert cli.main(["feikua", "store", "open", "--shop-id", A.shop_id, "--session-id", "test"]) == 0
     records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    assert [r["type"] for r in records] == ["progress", "progress", "result"]
+    assert all(r["type"] == "progress" for r in records[:-1]) and records[-1]["type"] == "result"
+    assert any(r.get("selenium_connected") for r in records)
+    assert records[-1]["data"]["page"]["state"] == "existing"
     assert records[-1]["data"]["action"] == "reused"
     assert not api.calls
 
@@ -91,7 +94,8 @@ def test_ambiguous_name_or_partial_name_never_selects_first(api):
 
 
 def test_two_stores_survive_new_sessions_in_reverse_order(api, monkeypatch):
-    monkeypatch.setattr(driver, "resolve_driver", lambda *_: pytest.fail("lifecycle resolved a driver"))
+    resolve_driver = Mock(wraps=driver.resolve_driver)
+    monkeypatch.setattr(driver, "resolve_driver", resolve_driver)
     api.state = IDLE
     api.shops = [replace(A, status="idle"), B]
     args = {"shop_id": A.shop_id}
@@ -105,7 +109,8 @@ def test_two_stores_survive_new_sessions_in_reverse_order(api, monkeypatch):
     assert commands.execute("close", args)["action"] == "closed"
     assert commands.execute("close", args)["action"] == "already_closed"
     assert commands.execute("status", {"shop_id": B.shop_id})["browser"]["attachable"]
-    assert not api.connections
+    assert api.connections == [P.debug, P.debug]
+    assert resolve_driver.call_count == 2
     assert api.calls == ["start", "stop"]
 
 
@@ -168,6 +173,23 @@ def test_mac_blank_title_exact_identity_and_name_collision(api, monkeypatch):
     assert not api.calls
 
 
+def test_mac_inherited_controller_socket_keeps_manual_store_visible(api, monkeypatch):
+    manual = replace(P, ports=CTRL.ports, command="FeikuaBrowser --token=private --feikua-icon=icon")
+    native = SimpleNamespace(trusted=lambda: True, titles=lambda pid: [A.shop_name + " - Chromium"])
+    monkeypatch.setitem(sys.modules, "services.browser.feikua.macos", native)
+    monkeypatch.setattr(discovery.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(discovery, "_darwin", lambda: [manual, CTRL])
+    api.state = discovery.snapshot()
+    assert api.state.controller == CTRL and api.state.browsers == [manual]
+    api.shops = [replace(A, status="idle")]
+    with pytest.raises(FeikuaError, match="保留现有窗口"):
+        commands.execute("open", {"name": A.shop_name})
+    assert not api.calls and not api.connections
+    monkeypatch.setattr(discovery, "_darwin", lambda: [CTRL, replace(CTRL, pid=42)])
+    with pytest.raises(FeikuaError, match="2 个飞跨主控"):
+        discovery.snapshot()
+
+
 def test_windows_owner_session_and_command_field(api, monkeypatch):
     other = replace(P, session=9)
     unrelated = replace(P, command="feikua.exe https://example.test/?id=f12345")
@@ -181,10 +203,10 @@ def test_windows_owner_session_and_command_field(api, monkeypatch):
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="uses macOS accessibility bindings")
-def test_mac_download_bubbles_are_not_store_windows(monkeypatch):
+def test_mac_tooltips_and_download_bubbles_are_not_store_windows(monkeypatch):
     from services.browser.feikua import macos
 
-    windows = [("AXUnknown", "Recent Download History"), ("AXUnknown", ""),
+    windows = [("AXHelpTag", None), ("AXUnknown", "Recent Download History"), ("AXUnknown", ""),
                ("AXStandardWindow", "店铺 A - Chromium"), ("AXStandardWindow", "店铺 B - Chromium")]
     monkeypatch.setattr(macos, "trusted", lambda: True)
     monkeypatch.setattr(macos, "_application", lambda pid: pid)
@@ -192,7 +214,13 @@ def test_mac_download_bubbles_are_not_store_windows(monkeypatch):
     monkeypatch.setattr(macos, "_attribute", lambda *_: nullcontext(windows))
     monkeypatch.setattr(macos, "_count", len)
     monkeypatch.setattr(macos, "_item", lambda items, i: items[i])
-    monkeypatch.setattr(macos, "_string", lambda node, attr: node[0 if attr == b"AXSubrole" else 1])
+    def read_window(node, attr):
+        if attr == b"AXRole":
+            return "AXHelpTag" if node[0] == "AXHelpTag" else "AXWindow"
+        assert node[0] != "AXHelpTag"  # AXSubrole on the tooltip raises AXError=-25205.
+        return node[0 if attr == b"AXSubrole" else 1]
+
+    monkeypatch.setattr(macos, "_string", read_window)
     assert macos.titles(P.pid) == ["店铺 A - Chromium", "店铺 B - Chromium"]
     with pytest.raises(FeikuaError, match="标题不一致"):
         replace(LIVE, system="Darwin").find(A, [A, B])
@@ -331,7 +359,7 @@ def test_success_without_matching_live_process_is_not_open(api, monkeypatch):
 def test_windows_empty_command_line_retries_read_only_and_reports_progress(api, monkeypatch, capsys):
     api.state, api.shops = IDLE, [replace(A, status="idle"), B]
     partial = replace(LIVE, browsers=[P, replace(Q, command="")])
-    snapshots = iter([IDLE, IDLE, partial, LIVE, LIVE])
+    snapshots = iter([IDLE, IDLE, partial, LIVE, LIVE, LIVE])
     monkeypatch.setattr(commands, "snapshot", lambda: next(snapshots))
     monkeypatch.setattr(commands.time, "sleep", lambda _: None)
     assert cli.main(["feikua", "store", "open", "--shop-id", A.shop_id, "--session-id", "test"]) == 0
@@ -340,7 +368,7 @@ def test_windows_empty_command_line_retries_read_only_and_reports_progress(api, 
     assert events[-1]["data"]["action"] == "opened"
     assert any(e.get("start_accepted") for e in events)
     assert "CommandLine" in output and "PID=3" in output and "shop-user-data" not in output
-    assert api.calls == ["start"] and not api.connections
+    assert api.calls == ["start"] and api.connections == [P.debug]
 
 
 def test_start_timeout_preserves_start_response_and_actual_missing_pid(api, monkeypatch, capsys):

@@ -148,7 +148,15 @@ def snapshot() -> Snapshot:
     if configured and (not configured.isdecimal() or not 1024 <= int(configured) <= 65535):
         raise FeikuaError("invalid_arguments", "FEIKUA_CONTROL_PORT 超出 1024–65535。")
     candidates = [int(configured)] if configured else range(10039, 65536, 13)
-    controls = [(p, port) for p in processes if (p.service or system == "Darwin") and not p.debug
+
+    # On macOS manually launched stores can inherit the controller's listening
+    # socket. Keep them in browsers so an idle API response cannot hide a window.
+    def controller_candidate(p: Process) -> bool:
+        if system == "Windows":
+            return p.service
+        return not re.search(r'(?:^|\s)"?--(?:token|feikua-icon|store-unique|rpa)(?:[=\s"]|$)', p.command)
+
+    controls = [(p, port) for p in processes if controller_candidate(p) and not p.debug
                 for port in p.ports if port in candidates]
     if len(controls) != 1:
         raise FeikuaError("controller_unavailable", f"找到 {len(controls)} 个飞跨主控监听端点。"

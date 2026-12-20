@@ -156,7 +156,7 @@ $ lxeskill help common
   feikua doctor        检查飞跨主控、登录接口、Mac 辅助功能和驱动缓存，不启动店铺。
   feikua store list    列出当前账号的飞跨店铺，可按店名筛选。
   feikua store status  核对飞跨店铺状态、进程和调试端点，不启动店铺或下载驱动。
-  feikua store open    打开或复用指定飞跨店铺，核对进程和调试端点，不下载驱动。
+  feikua store open    打开或复用飞跨店铺，用 Selenium 确认网页，检测通过后自动点击打开店铺。首次使用按需下载驱动。
   feikua store close   仅在用户明确要求关闭时停止已确认的飞跨自动化店铺。
   feikua script run    在已运行的飞跨店铺执行 Selenium 脚本，按需从 Google 下载驱动，归档下载和截图。
 
@@ -240,17 +240,22 @@ lxeskill feikua store close --shop-id <ID>
 
 `open` 和 `close` 需要 LXE 会话，桌面端会传入 `LXE_AGENT_SESSION_ID`，手动执行可传 `--session-id`。店铺操作用飞跨的 `--shop-id` 或唯一完整的 `--name` 二选一。Windows 按飞跨店铺进程参数识别，Mac 按原生窗口标题识别，Mac 上同名店铺无法安全区分时会拒绝操作。
 
-`list` 只读取飞跨报告的状态。`status` 不启动店铺，`open` 返回 `opened` 或 `reused`。两者都会核实进程和调试端点，不连接 Selenium 或下载驱动。`browser.attachable=true` 表示本次身份、进程和端点检查通过，实际连接和选取网页在 `script run` 中完成。打开窗口后仍需在网页确认登录状态。
+`list` 只读取飞跨报告的状态。`status` 核实进程和调试端点，不启动店铺、连接 Selenium 或下载驱动。`browser.attachable=true` 表示本次身份、进程和端点检查通过。
+
+`store open` 通过 Selenium 检查新启动或已运行的店铺。只有飞跨内置检测页时，最多轮询 45 秒，核对店名、环境安全、线路优化、网络安全、IP 和按钮状态。通过后复核店铺身份，点击一次「打开店铺」，最多轮询 25 秒确认网页。单次查询另有超时。勾选了自动打开选项时，等待飞跨自行打开，保留用户设置。
+
+- `data.action` 表示窗口启动（`opened`）或复用（`reused`）。`data.page.state` 表示点击后出现网页（`opened`）或已有网页（`existing`，包括飞跨自动打开）。`page.host` 只返回主机名，请核对是否为目标站点。网页出现不保证账号已登录。
+- 检测失败（`store_check_failed`）或超时（`store_check_timeout`）时，查看 `data.detection` 和实际错误。窗口保留，不切换线路。点击后未确认网页（`store_page_timeout`）或出现 `click_attempted=true` 时先核实网页。多个网页（`store_page_ambiguous`）时不代选。登录或验证提示（`verification_required`）需人工处理。
 
 若手动打开的窗口没有可用调试端口，或实际进程与主控状态不一致，先让用户核实并处理原窗口。Windows 遇到空的进程启动参数会有限次重新读取，始终无法确认身份时返回实际错误。`open` 启动后最多等待 30 秒轮询进程就绪，单次查询另有超时。只发一次启动请求。`close` 只对身份、进程和端口都已核实的实例发出一次停止请求，并复核退出状态。
 
 耗时操作在 stdout 逐行输出 `type=progress`，最后一条 `type=result` 的 `ok` 表示成败。失败时查看 `error.code`、`error.message` 和 `data.stage`，以及本次已确认的事实。例如 `start_accepted=true` 表示启动请求已被接受，先用 `status` 复查窗口。`script_dispatched=true` 表示脚本已交给 Node.js，重试前需要核实业务结果。
 
-只有 `script run` 才按实际 Chromium 版本前三段匹配驱动。缓存未命中时，直连 [Chrome for Testing 官方源](https://github.com/GoogleChromeLabs/chrome-for-testing#json-api-endpoints) 查询版本并下载，校验 ZIP 并仅提取当前平台的驱动，再检查实际版本。下载进度包含已收字节数，已知总长度时提供总字节数与百分比。驱动保存在 `<数据目录>/feikua/webdriver/`，按平台和版本复用，不持久化店铺与端口的映射。驱动下载失败时保留窗口，解决错误后重新执行 `script run`。
+`store open` 和 `script run` 按实际 Chromium 版本前三段匹配驱动。缓存未命中时，直连 [Chrome for Testing 官方源](https://github.com/GoogleChromeLabs/chrome-for-testing#json-api-endpoints) 查询版本并下载，校验 ZIP 并仅提取当前平台的驱动，再检查实际版本。下载进度包含已收字节数，已知总长度时提供总字节数与百分比。驱动保存在 `<数据目录>/feikua/webdriver/`，按平台和版本复用，不持久化店铺与端口的映射。驱动下载失败时保留窗口，解决错误后重新执行原命令。
 
 ### 在已运行的飞跨店铺执行脚本
 
-`feikua script run` 与紫鸟的 `browser script run` 共用 Node.js 控制脚本和 Selenium 页面操作。先用 `store status` 确认店铺可接管，并在店铺窗口打开目标网页。只有飞跨检测页时，先按提示完成检测。脚本命令需要 LXE 会话，只连接已运行的店铺，退出后保留窗口。独立安装 CLI 时，确保 PATH 能找到 Node.js。控制脚本拥有本地进程权限，只运行可信文件。
+`feikua script run` 与紫鸟的 `browser script run` 共用 Node.js 控制脚本和 Selenium 页面操作。先用 `store status` 确认店铺可接管。只有飞跨检测页时，先执行 `store open`。脚本命令需要 LXE 会话，只连接已运行的店铺，退出后保留窗口。独立安装 CLI 时，确保 PATH 能找到 Node.js。控制脚本拥有本地进程权限，只运行可信文件。
 
 ```bash
 lxeskill feikua script run --shop-id <ID> --script-file workflow.js

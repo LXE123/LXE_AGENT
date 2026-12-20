@@ -33,7 +33,7 @@ lxeskill feikua store status --name "示例店铺"
 
 `store status` 不启动店铺。结合返回的 `data.browser` 决定下一步。
 
-- `attachable=true` 表示已核对进程和调试端点。需要操作网页时可直接执行脚本。脚本退出后保留窗口，下次用同一店铺 ID 重新接管。
+- `attachable=true` 表示已核对进程和调试端点。要进入店铺或窗口还停在检测页时执行 `store open`。目标网页已经打开时可直接执行脚本。
 - `running=false` 且 `data.reported_status=idle` 时，任务需要进入该店铺才执行打开命令。
 - 窗口已运行但无法接管时，保留原窗口。手动打开的店铺可能没有调试端口。若需重新打开，请用户先保存工作并关闭原窗口，核实空闲后再用 CLI 打开。
 - 同一店铺的命令串行执行。遇到 `store_busy` 时等当前操作结束，再查询状态。
@@ -42,7 +42,13 @@ lxeskill feikua store status --name "示例店铺"
 lxeskill feikua store open --shop-id "<shop_id>"
 ```
 
-用户只要求打开店铺时，`data.action` 为 `opened` 或 `reused` 即可报告完成。`open` 和 `status` 都不下载驱动、不连接 Selenium，也不能据此判断网页或登录状态。若启动失败但 `data.start_accepted=true`，飞跨已接受请求，先用 `status` 复查，避免重复启动。
+`store open` 启动或复用指定窗口，自动通过 Selenium 等待飞跨检测。三项通过、IP 匹配、店名和按钮状态核实后，CLI 最多点击一次「打开店铺」。若用户已勾选自动打开选项，CLI 等待飞跨自行打开。已有普通网页时直接复用。
+
+- 成功后根据 `data.page.host` 核对站点。`data.action` 的 `opened` / `reused` 描述窗口，`data.page.state` 的 `opened` / `existing` 区分本次点击后出现的网页和已有或自动打开的网页。只有确认业务页内容后才能判断账号是否登录。
+- `store_check_failed` 时按 `data.detection.checks` 告知用户哪些检测失败，保留窗口等用户处理线路。`store_check_timeout` 时查看检测进度和按钮状态。若出现 `verification_required`，等用户完成登录或验证。
+- `data.start_accepted=true` 表示飞跨已接受启动请求。若 `data.click_attempted=true` 或收到 `store_page_timeout`，先核对当前页面，避免重复点击。`store_page_ambiguous` 时请用户确认目标页，已知主机名可直接使用 `script run --tab-host`。
+
+`store open` 和 `script run` 共用 ChromeDriver 缓存，按实际 Chromium 版本匹配，未命中时直连 Google 官方源下载。进度看 `downloaded_bytes`，已知总大小时也有 `total_bytes` 和 `percent`。`store status` 不下载驱动。
 
 ## 执行网页脚本
 
@@ -51,9 +57,8 @@ lxeskill feikua script run --shop-id "<shop_id>" --script-file "workflow.js"
 lxeskill feikua script run --shop-id "<shop_id>" --tab-host seller.example.com --script-file "report.js" --params-file "params.json"
 ```
 
-- 只有 `script run` 才按实际 Chromium 版本匹配 ChromeDriver，缓存未命中时直连 Google 下载。下载进度看 `downloaded_bytes`，已知总大小时还会返回 `total_bytes` 和 `percent`。
 - 脚本只连接已运行的店铺。默认选择唯一的 HTTP(S) 网页。没有普通网页时可用唯一的 `about:blank`。检测页和扩展页不能作为脚本起点。
-- 已知目标站点时，用实际主机名替换 `seller.example.com`，不带协议、端口或路径。`script_tab_missing` 时检查目标网页是否已打开。若只剩检测页，请用户完成线路检测并打开目标页。遇到登录、验证码或安全验证时暂停，等用户处理。`script_tab_ambiguous` 时用 `--tab-host` 精确筛选。若同一主机仍有多个标签，请用户只保留一个目标页。
+- 已知目标站点时，用实际主机名替换 `seller.example.com`，不带协议、端口或路径。`script_tab_missing` 时检查目标网页是否已打开。若只剩检测页，执行 `store open`。遇到登录、验证码或安全验证时暂停，等用户处理。`script_tab_ambiguous` 时用 `--tab-host` 精确筛选。若同一主机仍有多个标签，请用户只保留一个目标页。
 - 控制脚本拥有本机进程权限，只运行可信的 UTF-8 `.js` 文件。使用桌面端提供的 Node.js，独立运行时需能从 PATH 找到 `node`。入口脚本和可选的 JSON 对象参数文件相对命令工作目录解析。路径含空格时用双引号。
 
 入口是异步函数体，直接使用 `browser`、`params`、`await` 和 `return`。`params` 默认为 `{}`。用户要求查看目标页并截图时，将下面的内容写入工作区的 `workflow.js`，再执行第一条脚本命令。
@@ -73,7 +78,7 @@ return { title, screenshot };
 
 成功时用 `data.result` 核对业务结果，`files` 汇总 `data.downloads` 和 `data.screenshots`。按需用 `read` 查看截图，用 `send_files` 交付用户要求的文件。总时限含驱动下载，默认 360 秒，`--timeout-sec` 可设为 1～600 秒。
 
-若在匹配或下载驱动时失败，保留店铺，按实际报错排查网络或缓存。恢复后重试 `script run`，`status` 只复查窗口。若 `data.script_dispatched=true`、已进入脚本执行阶段或进程中断且结果不明，先核实页面和业务状态，避免重复提交。
+若在匹配或下载驱动时失败，保留店铺，按实际报错排查网络或缓存。恢复后重试原命令。若 `data.script_dispatched=true`、已进入脚本执行阶段或进程中断且结果不明，先核实页面和业务状态，避免重复提交。
 
 ## 关闭店铺
 

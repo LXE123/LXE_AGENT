@@ -65,6 +65,9 @@ def titles(pid: int) -> list[str]:
         with _attribute(app, b"AXWindows", _array_type()) as windows:
             for i in range(_count(windows)):
                 node = _item(windows, i)
+                # Feikua also lists hover tooltips, which have no AXSubrole.
+                if _string(node, b"AXRole") == "AXHelpTag":
+                    continue
                 # Chromium also lists transient download bubbles as AXUnknown.
                 if _string(node, b"AXSubrole") == "AXStandardWindow":
                     result.append(_string(node, b"AXTitle"))

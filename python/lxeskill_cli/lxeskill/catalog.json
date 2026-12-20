@@ -71,7 +71,7 @@
       "timeout_ms": 600000,
       "exposed": true,
       "input_schema": {"type": "object", "properties": {"shop_id": {"type": "string", "x-lxe-single-occurrence": true, "description": "飞跨店铺 ID，与 --name 二选一。"}, "name": {"type": "string", "x-lxe-single-occurrence": true, "description": "唯一的完整店名，与 --shop-id 二选一。"}}, "additionalProperties": false, "oneOf": [{"required": ["shop_id"]},{"required": ["name"]}]},
-      "help": {"group": "common", "section": "飞跨浏览器", "summary": "打开或复用指定飞跨店铺，核对进程和调试端点，不下载驱动。", "examples": ["lxeskill feikua store open --shop-id <ID>"]}
+      "help": {"group": "common", "section": "飞跨浏览器", "summary": "打开或复用飞跨店铺，用 Selenium 确认网页，检测通过后自动点击打开店铺。首次使用按需下载驱动。", "examples": ["lxeskill feikua store open --shop-id <ID>"]}
     },
     {
       "name": "feikua_store_close",
