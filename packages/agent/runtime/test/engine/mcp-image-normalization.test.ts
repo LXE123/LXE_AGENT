@@ -41,7 +41,13 @@ test("real stdio MCP images are normalized before history and survive a cold nex
         : messageFixture({ content: [{ type: "text", text: "done" }] });
     },
   }, emitter: { emit: async () => {}, typing: async () => {}, desktopStream: async batch => { streams.push(batch); } } });
-  const job = (turn: string): AgentJob => ({ job_id: turn, session_id: "s1", session_key: "s1", response_route_id: "r1", user_id: "u1", conversation_id: "c1", is_group: false, message_id: turn, user_input: "capture", job_kind: "turn", sender_nick: "test", source: { platform: "desktop" }, raw_data: {}, user_content_blocks: [], diagnostics: [], workspace });
+  const job = (turn: string): AgentJob => ({
+    job_id: turn, session_id: "s1", session_key: "s1", response_route_id: "r1",
+    response_stream: { tool_use_mode: "full" }, user_id: "u1", conversation_id: "c1", is_group: false,
+    message_id: turn, user_input: "capture", job_kind: "turn", sender_nick: "test",
+    source: { platform: "desktop" }, raw_data: {}, user_content_blocks: [], diagnostics: [],
+    workspace,
+  });
   const handle = { signal: new AbortController().signal, cancelled: false, drainSteering: () => [], registerProcess: () => () => {} };
   let runtime = createRuntime();
   try {
@@ -65,6 +71,7 @@ test("real stdio MCP images are normalized before history and survive a cold nex
     expect(serialized).toContain("[MCP structured content]\\nfalse");
     expect(serialized).not.toContain("YWJj");
     expect(images(requests[1])).toEqual(retained);
+    expect(streams.length).toBeGreaterThan(0);
     expect(JSON.stringify(streams)).not.toContain(String(source.data));
     expect(JSON.stringify(await store.sessionDetail("s1", { limit: 10 }))).not.toContain(String(source.data));
     const transcript = await readFile(join(root, "session_transcripts", "s1.jsonl"), "utf8");
